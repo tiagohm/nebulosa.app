@@ -398,3 +398,10 @@ export function cancelStackingComposition(state: ImageStackingRuntime, jobId: st
 export function deleteStackingComposite(state: ImageStackingRuntime, compositeId: string, request: ApiFetch = browserFetch) {
 	return command(state, `composite:${compositeId}`, `${BASE_URL}/composites/${encodeURIComponent(compositeId)}`, { method: 'DELETE' }, request)
 }
+
+// Returns the latest job of a type of a project this tab has seen, or undefined before one.
+export function latestJob(jobs: Readonly<Record<string, StackingJobSummary>>, projectId: string, type: StackingJobSummary['type']) {
+	let latest: StackingJobSummary | undefined
+	for (const job of Object.values(jobs)) if (job.type === type && job.projectId === projectId && (!latest || job.createdAt > latest.createdAt)) latest = job
+	return latest
+}

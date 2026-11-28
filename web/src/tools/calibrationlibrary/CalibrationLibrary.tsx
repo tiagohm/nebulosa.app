@@ -35,7 +35,7 @@ import {
 import { cameraBindingsState, type CatalogCamera, catalogCameraName, catalogState, suggestedCameraId } from '../../equipment/catalog'
 import { FileExplorerModal } from '../../files/FileExplorerModal'
 import { IMAGE_EXTENSIONS } from '../../files/files'
-import { formatByteSize, formatCount, formatExposureTime, formatFixed, formatPercent, formatTemperature, formatZonedDateTime, MISSING } from '../../format'
+import { formatByteSize, formatCount, formatExposureTime, formatFixed, formatPercent, formatSentence, formatTemperature, formatZonedDateTime, MISSING } from '../../format'
 import { imagesState, openImage } from '../../images/images'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { activeProfile, profileState, setLastCalibrationDirectory } from '../../profile/profile'
@@ -90,6 +90,7 @@ import {
 	SOURCE_STATUS_TONES,
 	temperatureText,
 } from './library'
+import { EvidencedReadout, openInImages } from './parts'
 
 // Calibration Library tool: what calibration frames exist, what can be combined and why not, and which masters were made. It
 // works with no camera and starts no exposure; every capture stays in Images. State lives on the server, so a reload, another
@@ -258,7 +259,7 @@ function GroupsView({ filtered, selected, onSelect }: { readonly filtered: boole
 		<>
 			<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
 				<SectionHeading as="h2">Coverage</SectionHeading>
-				<p className="m-0 text-xs text-ink-200 tabular-nums">{`${formatCount(summary?.frames.available ?? 0)} frames available · ${formatCount((summary?.masters.ready ?? 0) + (summary?.masters.warning ?? 0))} usable masters`}</p>
+				{summary && <p className="m-0 text-xs text-ink-200 tabular-nums">{`${formatCount(summary.frames.available)} frames available · ${formatCount(summary.masters.ready + summary.masters.warning)} usable masters`}</p>}
 			</div>
 			<Coverage groups={items} cameras={cameras} />
 			<SectionHeading as="h2" className="mt-2">
@@ -366,12 +367,6 @@ function SelectionPanel({ selection, onGroup, onMaster, onDeleted }: { readonly 
 	return <SourcePanel onDeleted={onDeleted} />
 }
 
-// Opens a file of the server in Images.
-function openInImages(path: string) {
-	void openImage(imagesState, path)
-	navigate(routeState, { workspace: 'images' })
-}
-
 // Word that leads a finding that stops or holds a build, so its weight never rests on its colour alone.
 const SEVERITY_LABELS: Readonly<Record<Exclude<CompatibilityFinding['severity'], 'notice'>, string>> = { blocker: 'Blocks', review: 'Review' }
 
@@ -417,7 +412,7 @@ function GroupPanel({ onMaster, onDeleted }: { readonly onMaster: (masterId: num
 				<StatusBadge tone={READINESS_TONES[group.readiness]} label={READINESS_LABELS[group.readiness]} />
 				<DataRow label="Camera">{cameraText(group.metadata, cameras)}</DataRow>
 				<DataRow label="Settings">{settingsText(group.metadata)}</DataRow>
-				<DataRow label="Frames">{group.required === undefined ? `${group.usable} usable of ${group.total}` : `${group.usable} usable, ${group.required} planned`}</DataRow>
+				<DataRow label="Frames">{group.required === undefined ? `${formatCount(group.usable)} usable of ${formatCount(group.total)}` : `${formatCount(group.usable)} usable, ${formatCount(group.required)} planned`}</DataRow>
 				<Findings findings={group.findings} />
 				{group.readiness === 'needsReview' && <Notice>What is marked Review cannot be verified from the files. Accept it in Build Master to build anyway, and the master records it; or declare the missing value on each frame in Frames.</Notice>}
 			</CollapsibleSection>
@@ -481,7 +476,7 @@ function RemoveFramesButton({ title, message, files, disabled, tooltip, onConfir
 							calibrationLibraryView.deleteFiles = checked
 						}}
 					/>
-					<p className="m-0 text-xs leading-4 text-ink-300">{deleteFiles ? 'Deleted files cannot be recovered.' : 'The files stay where they are, and an import adds them again.'}</p>
+					<Notice>{deleteFiles ? 'Deleted files cannot be recovered.' : 'The files stay where they are, and an import adds them again.'}</Notice>
 				</div>
 				<ModalActions>
 					<Button variant="secondary" onClick={() => setOpen(false)} data-autofocus>
@@ -581,7 +576,7 @@ function BuildForm({ groupId, kind, shown, onMaster }: { readonly groupId: strin
 			{validation !== undefined && validation.spillBytes > 0 && <Notice>{`Needs about ${formatByteSize(validation.spillBytes)} of temporary disk.`}</Notice>}
 			{errors[key] && <Notice error>{errors[key]}</Notice>}
 			{errors[cancelKey] && <Notice error>{errors[cancelKey]}</Notice>}
-			{failure && !building && <Notice error>{`The last build failed: ${failure}`}</Notice>}
+			{failure && !building && <Notice error>{formatSentence(`The last build failed: ${failure}`)}</Notice>}
 			{job?.state === 'cancelled' && <Notice>The last build was cancelled; nothing was published.</Notice>}
 			{job?.state === 'completed' && job.masterId !== undefined && (
 				<div className="flex flex-wrap items-center justify-between gap-2">
@@ -606,17 +601,11 @@ function BuildForm({ groupId, kind, shown, onMaster }: { readonly groupId: strin
 				</div>
 			) : (
 				<Button disabled={requesting || !validation?.valid} title={reason ?? (validation === undefined ? 'The recipe is being checked' : undefined)} onClick={() => void buildMaster(calibrationLibraryRuntime, key, request())}>
-					{requesting && <span className="size-3.5 flex-none animate-spin rounded-full motion-reduce:animate-none border-2 border-current border-t-transparent" />}
 					{requesting ? 'Requesting' : 'Build Master'}
 				</Button>
 			)}
 		</>
 	)
-}
-
-// Value with how it is known, written by `format` (as is by default).
-function EvidencedReadout<T extends string | number>({ label, value, format = String }: { readonly label: string; readonly value: Evidenced<T>; readonly format?: (value: T) => string }) {
-	return <DataRow label={label}>{value.value === undefined ? 'Unknown' : `${format(value.value)} · ${EVIDENCE_LABELS[value.evidence]}`}</DataRow>
 }
 
 // Master, what went in, how to use it, and its deletion, last.
@@ -740,7 +729,7 @@ function SourcePanel({ onDeleted }: { readonly onDeleted: () => void }) {
 				<DataRow label="Image">{`${metadata.width}×${metadata.height}×${metadata.channels}, BITPIX ${metadata.bitpix}${metadata.cfa ? `, ${metadata.cfa}` : ''}`}</DataRow>
 				<DataRow label="Camera">{cameraText(metadata, cameras)}</DataRow>
 				<EvidencedReadout label="Exposure" value={metadata.exposure} format={(value) => formatExposureTime(value / 1000000)} />
-				<EvidencedReadout label="Target" value={metadata.setTemperature} format={(value) => `${value} °C`} />
+				<EvidencedReadout label="Target" value={metadata.setTemperature} format={formatTemperature} />
 				<EvidencedReadout label="Sensor" value={metadata.sensorTemperature} format={formatTemperature} />
 				<EvidencedReadout label="Gain" value={metadata.gain} />
 				<EvidencedReadout label="Offset" value={metadata.offset} />
@@ -920,13 +909,13 @@ function ImportReview({ jobId, onClose }: { readonly jobId: string; readonly onC
 		<div className="flex min-h-0 flex-col gap-3">
 			{!ended && (
 				<div className="flex items-center gap-3">
-					<Notice>{`Reading headers · ${job?.found ?? 0} files · ${formatByteSize(job?.bytes ?? 0)}`}</Notice>
+					<Notice>{`Reading headers · ${job?.found === undefined ? MISSING : formatCount(job.found)} files · ${job?.bytes === undefined ? MISSING : formatByteSize(job.bytes)}`}</Notice>
 					<Button variant="secondary" onClick={() => void cancelCalibrationImport(calibrationLibraryRuntime, jobId)}>
 						Cancel
 					</Button>
 				</div>
 			)}
-			{job?.error && <Notice error>{job.error}</Notice>}
+			{job?.error && <Notice error>{formatSentence(job.error)}</Notice>}
 			{job?.truncated && <Notice error>The limit of files was reached; only part of these directories was read.</Notice>}
 			{page && (
 				<>

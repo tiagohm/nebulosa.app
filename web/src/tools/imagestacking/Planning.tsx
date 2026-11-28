@@ -2,7 +2,7 @@ import type { StackingCalibration, StackingCohort, StackingFilterGroup, Stacking
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { catalogCameraName, catalogState } from '../../equipment/catalog'
-import { formatTemperature, MISSING } from '../../format'
+import { formatPixelLength, formatSentence, formatTemperature, MISSING } from '../../format'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { EmptyState } from '../../shell/WorkspaceLayout'
 import { Button } from '../../ui/Button'
@@ -16,7 +16,7 @@ import { StatusBadge } from '../../ui/StatusBadge'
 import { Cell, Row, Table } from '../../ui/Table'
 import { blocksAnalysis, cohortCalibration, cohortText, LIGHT_MASTER_KINDS, LIGHT_MASTER_LABELS, type LightMaster, masterText, metricText, registrationText, REJECTION_LABELS, selectionFields, selectionOf, SEVERITY_LABELS, SEVERITY_TONES, THRESHOLDS } from './format'
 import { JobProgress } from './JobProgress'
-import { cancelStackingAnalysis, imageStackingRuntime, jobEnded, startStackingAnalysis, updateStackingCohort, updateStackingSettings } from './projects'
+import { cancelStackingAnalysis, imageStackingRuntime, jobEnded, latestJob, startStackingAnalysis, updateStackingCohort, updateStackingSettings } from './projects'
 
 // Calibration and quality of an Image Stacking project. Calibration lists its cohorts, the lights of one filter that share
 // their acquisition settings, where an operator chooses each master among those of the Calibration Library that match
@@ -168,13 +168,6 @@ function ValidationList({ validation, onCalibration }: { readonly validation: St
 	)
 }
 
-// Returns the latest analysis of a project this tab has seen.
-export function latestAnalysis(jobs: Readonly<Record<string, StackingJobSummary>>, projectId: string) {
-	let latest: StackingJobSummary | undefined
-	for (const job of Object.values(jobs)) if (job.type === 'analysis' && job.projectId === projectId && (!latest || job.createdAt > latest.createdAt)) latest = job
-	return latest
-}
-
 export interface QualityViewProps {
 	readonly projectId: string
 	// Key of the filter group whose frames are listed.
@@ -191,7 +184,7 @@ export interface QualityViewProps {
 // What the server found, the settings of the analysis, the analysis, and the measured frames of one filter group.
 export function QualityView({ projectId, group, onGroup, selected, onSelect, onCalibration }: QualityViewProps) {
 	const { project, validation, groups, jobs, pending, errors } = useSnapshot(imageStackingRuntime)
-	const job = latestAnalysis(jobs, projectId)
+	const job = latestJob(jobs, projectId, 'analysis')
 	const running = job !== undefined && !jobEnded(job)
 	const filters = (groups ?? []) as readonly StackingFilterGroup[]
 	const blocker = validation?.findings.find(blocksAnalysis)
@@ -211,7 +204,7 @@ export function QualityView({ projectId, group, onGroup, selected, onSelect, onC
 			)}
 			{errors.analysis && <Notice error>{errors.analysis}</Notice>}
 			{errors[`analysis:${job?.jobId}`] && <Notice error>{errors[`analysis:${job?.jobId}`]}</Notice>}
-			{job?.state === 'failed' && job.error && <Notice error>{job.error}</Notice>}
+			{job?.state === 'failed' && job.error && <Notice error>{formatSentence(job.error)}</Notice>}
 			{job?.state === 'cancelled' && <Notice>The analysis was cancelled; what it measured is kept.</Notice>}
 			{filters.length > 0 && group !== undefined && (
 				<>
@@ -290,7 +283,7 @@ function frameState(frame: StackingFrameSummary) {
 	const { analysis } = frame
 	if (!analysis) return { tone: 'muted' as const, label: 'Not Measured' }
 	if (frame.stale) return { tone: 'warning' as const, label: 'Stale' }
-	if (analysis.error !== undefined) return { tone: 'danger' as const, label: analysis.error }
+	if (analysis.error !== undefined) return { tone: 'danger' as const, label: 'Failed', title: formatSentence(analysis.error) }
 	if (frame.rejected) return { tone: 'warning' as const, label: [...new Set(frame.rejected.map((reason) => REJECTION_LABELS[reason]))].join(', ') }
 	if (analysis.registration?.success === false) return { tone: 'danger' as const, label: 'Not Registered' }
 	return { tone: 'success' as const, label: 'Accepted' }
@@ -325,14 +318,14 @@ function QualityTable({ projectId, group, selected, onSelect }: { readonly proje
 						<Cell>{frame.name}</Cell>
 						<Cell>{quality?.starCount ?? MISSING}</Cell>
 						<Cell>{metricText(quality?.medianSNR, 1)}</Cell>
-						<Cell className="whitespace-nowrap">{metricText(quality?.medianHFD, 2, 'px')}</Cell>
-						<Cell className="whitespace-nowrap">{metricText(quality?.medianFWHM, 2, 'px')}</Cell>
+						<Cell className="whitespace-nowrap">{formatPixelLength(quality?.medianHFD ?? undefined)}</Cell>
+						<Cell className="whitespace-nowrap">{formatPixelLength(quality?.medianFWHM ?? undefined)}</Cell>
 						<Cell>{metricText(quality?.medianEccentricity)}</Cell>
 						<Cell>{metricText(quality?.estimatedBackground, 4)}</Cell>
 						<Cell>{metricText(quality?.normalizedScore)}</Cell>
 						<Cell>{registrationText(frame.analysis?.registration)}</Cell>
 						<Cell>
-							<StatusBadge tone={state.tone} label={state.label} />
+							<StatusBadge tone={state.tone} label={state.label} title={'title' in state ? state.title : undefined} />
 						</Cell>
 						<Cell>
 							<div className="flex items-center gap-2" onClick={(event) => event.stopPropagation()}>

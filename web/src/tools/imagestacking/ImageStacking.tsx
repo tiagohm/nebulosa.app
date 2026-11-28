@@ -4,7 +4,7 @@ import { useSnapshot } from 'valtio'
 import { catalogCameraName, catalogState } from '../../equipment/catalog'
 import { FileExplorerModal } from '../../files/FileExplorerModal'
 import { IMAGE_EXTENSIONS } from '../../files/files'
-import { formatByteSize, formatDuration, formatExposureTime, formatTemperature, formatZonedDateTime, MISSING } from '../../format'
+import { formatByteSize, formatCount, formatDuration, formatExposureTime, formatPixelLength, formatSentence, formatTemperature, formatZonedDateTime, MISSING } from '../../format'
 import { imagesState, openImage } from '../../images/images'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { activeProfile, profileState, setLastStackingDirectory } from '../../profile/profile'
@@ -16,7 +16,7 @@ import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
 import { ConfirmButton } from '../../ui/ConfirmButton'
 import { DataRow } from '../../ui/DataRow'
-import { Modal } from '../../ui/Modal'
+import { Modal, ModalActions } from '../../ui/Modal'
 import { Notice } from '../../ui/Notice'
 import { Pager } from '../../ui/Pager'
 import { Popover } from '../../ui/Popover'
@@ -26,6 +26,7 @@ import { StatusBadge } from '../../ui/StatusBadge'
 import { Cell, Row, Table } from '../../ui/Table'
 import { TextInput } from '../../ui/TextInput'
 import { EVIDENCE_LABELS, exposureText, settingsText, SOURCE_STATUS_LABELS, SOURCE_STATUS_TONES } from '../calibrationlibrary/library'
+import { EvidencedReadout, openInImages } from '../calibrationlibrary/parts'
 import { CompositionView } from './Composition'
 import { ALL_CANDIDATES, candidateChecked, candidateText, candidateUsable, committedCounts, type ImportSelection, isStackingSection, metricText, NO_CANDIDATES, registrationText, ROLE_LABELS, type StackingSection, stepStates, withCandidate } from './format'
 import { IntegrationView } from './Integration'
@@ -411,17 +412,6 @@ function FramesView({ selected, onSelect, onImport }: { readonly selected?: stri
 	)
 }
 
-// Value and how it is known.
-function EvidencedReadout({ label, value, format = String }: { readonly label: string; readonly value: Evidenced<string | number>; readonly format?: (value: string | number) => string }) {
-	return <DataRow label={label}>{value.value === undefined ? 'Unknown' : `${format(value.value)} · ${EVIDENCE_LABELS[value.evidence]}`}</DataRow>
-}
-
-// Opens a file of the server in Images.
-function openInImages(path: string) {
-	void openImage(imagesState, path)
-	navigate(routeState, { workspace: 'images' })
-}
-
 // Frame, how each value is known, what an operator may declare about it, and its removal from the project.
 function FramePanel({ onRemoved }: { readonly onRemoved: () => void }) {
 	const timeZone = useActiveTimeZone()
@@ -455,9 +445,9 @@ function FramePanel({ onRemoved }: { readonly onRemoved: () => void }) {
 				<EvidencedReadout label="Filter" value={metadata.filter} />
 				<DataRow label="Target">{frame.object ?? 'Unknown'}</DataRow>
 				<DataRow label="Camera">{frame.cameraId === undefined ? `${metadata.cameraName ?? 'Unknown'} (not recorded by a capture)` : catalogCameraName(cameras, frame.cameraId)}</DataRow>
-				<EvidencedReadout label="Exposure" value={metadata.exposure} format={(value) => formatExposureTime(Number(value) / 1000000)} />
+				<EvidencedReadout label="Exposure" value={metadata.exposure} format={(value) => formatExposureTime(value / 1000000)} />
 				<DataRow label="Settings">{settingsText(metadata)}</DataRow>
-				<EvidencedReadout label="Sensor" value={metadata.sensorTemperature} format={(value) => formatTemperature(Number(value))} />
+				<EvidencedReadout label="Sensor" value={metadata.sensorTemperature} format={formatTemperature} />
 				{frame.warnings.map((warning) => (
 					<Notice key={warning}>{warning}</Notice>
 				))}
@@ -465,12 +455,12 @@ function FramePanel({ onRemoved }: { readonly onRemoved: () => void }) {
 			</CollapsibleSection>
 			{frame.analysis && (
 				<CollapsibleSection id="stacking.analysis" title="Analysis">
-					{frame.analysis.error !== undefined && <Notice error>{frame.analysis.error}</Notice>}
+					{frame.analysis.error !== undefined && <Notice error>{formatSentence(frame.analysis.error)}</Notice>}
 					{frame.analysis.quality && (
 						<>
 							<DataRow label="Stars">{String(frame.analysis.quality.starCount)}</DataRow>
 							<DataRow label="SNR">{metricText(frame.analysis.quality.medianSNR, 1)}</DataRow>
-							<DataRow label="HFD">{metricText(frame.analysis.quality.medianHFD, 2, 'px')}</DataRow>
+							<DataRow label="HFD">{formatPixelLength(frame.analysis.quality.medianHFD ?? undefined)}</DataRow>
 							<DataRow label="Background">{metricText(frame.analysis.quality.estimatedBackground, 4)}</DataRow>
 							<DataRow label="Score">{metricText(frame.analysis.quality.normalizedScore)}</DataRow>
 						</>
@@ -589,7 +579,7 @@ function ImportDialog({ projectId, onClose }: { readonly projectId: string; read
 								{paths.map((path) => (
 									<div key={path} className="flex items-center gap-2 rounded-sm px-2 py-1 text-xs text-ink-200 hover:bg-base-300">
 										<span className="min-w-0 flex-1 break-all">{path}</span>
-										<Button size="sm" variant="secondary" onClick={() => setPaths(paths.filter((other) => other !== path))}>
+										<Button variant="secondary" onClick={() => setPaths(paths.filter((other) => other !== path))}>
 											Remove
 										</Button>
 									</div>
@@ -606,30 +596,30 @@ function ImportDialog({ projectId, onClose }: { readonly projectId: string; read
 						</Actions>
 						<Checkbox label="Include subdirectories" checked={recursive} onChange={setRecursive} />
 						{errors.import && <Notice error>{errors.import}</Notice>}
-						<div className="flex flex-wrap justify-end gap-2">
+						<ModalActions>
 							<Button variant="secondary" onClick={onClose}>
 								Cancel
 							</Button>
 							<Button disabled={paths.length === 0 || pending.import === true} title={paths.length === 0 ? 'Add a directory or files first' : undefined} onClick={() => void start()}>
 								Read Headers
 							</Button>
-						</div>
+						</ModalActions>
 					</>
 				)}
 				{jobId !== undefined && !ended && (
 					<div className="flex flex-wrap items-center gap-3">
-						<Notice>{`Reading headers · ${job?.found ?? 0} files · ${formatByteSize(job?.bytes ?? 0)}`}</Notice>
+						<Notice>{`Reading headers · ${job ? formatCount(job.found) : MISSING} files · ${job ? formatByteSize(job.bytes) : MISSING}`}</Notice>
 						<Button variant="secondary" onClick={() => void cancelStackingImport(imageStackingRuntime, jobId)}>
 							Cancel Reading
 						</Button>
 					</div>
 				)}
-				{job?.error && <Notice error>{job.error}</Notice>}
+				{job?.error && <Notice error>{formatSentence(job.error)}</Notice>}
 				{job?.state === 'cancelled' && <Notice>The import was cancelled.</Notice>}
 				{job?.truncated && <Notice error>The limit of files was reached; only part of these directories was read.</Notice>}
 				{page && (
 					<>
-						<Notice>{`${page.total} files found: ${counts.lights} lights and ${counts.unclassified} unclassified files will be added. Checked files and declared lights are kept across pages.`}</Notice>
+						<Notice>{`${formatCount(page.total)} files found: ${formatCount(counts.lights)} lights and ${formatCount(counts.unclassified)} unclassified files will be added. Checked files and declared lights are kept across pages.`}</Notice>
 						<Actions>
 							<Button disabled={totalCount === 0} variant="secondary" onClick={() => setSelection(ALL_CANDIDATES)}>
 								Select All
@@ -652,14 +642,14 @@ function ImportDialog({ projectId, onClose }: { readonly projectId: string; read
 						</Table>
 						<Pager page={pageIndex} total={page.total} pageSize={STACKING_PAGE_SIZE} noun="files" loading={loading} onPage={setPageIndex} />
 						{errors.import && <Notice error>{errors.import}</Notice>}
-						<div className="flex flex-wrap justify-end gap-2">
+						<ModalActions>
 							<Button variant="secondary" onClick={onClose}>
 								Cancel
 							</Button>
 							<Button disabled={totalCount === 0 || pending.import === true} title={totalCount === 0 ? 'Check at least one file' : undefined} onClick={() => void commit()}>
-								{`Add ${totalCount} ${totalCount === 1 ? 'Frame' : 'Frames'}`}
+								{`Add ${formatCount(totalCount)} ${totalCount === 1 ? 'Frame' : 'Frames'}`}
 							</Button>
-						</div>
+						</ModalActions>
 					</>
 				)}
 				{ended && job?.state !== 'completed' && (

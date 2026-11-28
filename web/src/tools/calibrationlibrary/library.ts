@@ -104,7 +104,7 @@ export function exposureText(metadata: Pick<CalibrationMetadata, 'exposure'>) {
 
 // Text of a temperature: the target when there is one, what the sensor read otherwise, and unverified without either.
 export function temperatureText({ setTemperature, sensorTemperature }: Pick<CalibrationMetadata, 'setTemperature' | 'sensorTemperature'>) {
-	if (setTemperature.value !== undefined) return `${setTemperature.value} °C`
+	if (setTemperature.value !== undefined) return formatTemperature(setTemperature.value)
 	return sensorTemperature.value === undefined ? 'Unverified' : formatTemperature(sensorTemperature.value)
 }
 

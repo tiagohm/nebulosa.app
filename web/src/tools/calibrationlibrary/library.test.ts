@@ -45,13 +45,13 @@ describe('text', () => {
 	})
 
 	test('a temperature never reads as a setpoint it did not have', () => {
-		expect(temperatureText(metadata())).toBe('-10 °C')
+		expect(temperatureText(metadata())).toBe('-10.0 °C')
 		expect(temperatureText(metadata({ setTemperature: unknown }))).toBe('-10.2 °C')
 		expect(temperatureText(metadata({ setTemperature: unknown, sensorTemperature: unknown }))).toBe('Unverified')
 	})
 
 	test('a group is named by what distinguishes it in its role', () => {
-		expect(groupTitle(group('dark'))).toBe('180 s · -10 °C')
+		expect(groupTitle(group('dark'))).toBe('180 s · -10.0 °C')
 		expect(groupTitle(group('bias'))).toBe('100×80')
 		expect(groupTitle(group('flat', { metadata: metadata({ filter: verified('L') }) }))).toBe('L · 180 s')
 		// A flat group may combine exposures; its title names their range instead of one of them.

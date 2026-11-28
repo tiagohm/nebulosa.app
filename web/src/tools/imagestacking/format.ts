@@ -19,7 +19,7 @@ import type {
 	StackingSettings,
 	StackingValidation,
 } from 'api'
-import { formatDegrees, formatExposureTime, formatFixed, MISSING } from '../../format'
+import { formatDegrees, formatExposureTime, formatFixed, formatSigned, formatSignedDegrees, MISSING } from '../../format'
 import type { StatusTone } from '../../ui/StatusBadge'
 import { masterName } from '../calibrationlibrary/library'
 
@@ -278,7 +278,7 @@ export function registrationText(registration: StackingRegistration | undefined)
 	if (!registration) return MISSING
 	if (!registration.success) return `Failed: ${registration.reason}`
 	const { translationX, translationY, rotation, rmsError } = registration.transform.summary
-	return `${formatFixed(translationX, 1)}, ${formatFixed(translationY, 1)} px · ${formatDegrees(rotation)} · ${formatFixed(rmsError, 2)} px rms`
+	return `${formatSigned(translationX, 1)}, ${formatSigned(translationY, 1)} px · ${formatSignedDegrees(rotation)} · ${formatFixed(rmsError, 2)} px rms`
 }
 
 // Text of a master offered to a cohort: its id, when it was published in a zone, the frames it integrated, and whether it carries

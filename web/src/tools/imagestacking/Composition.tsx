@@ -1,7 +1,7 @@
 import type { StackingCompositeSummary, StackingComposition, StackingJobSummary, StackingProductSummary } from 'api'
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatByteSize, formatPercent, formatZonedDateTime } from '../../format'
+import { formatByteSize, formatPercent, formatPixelPosition, formatSentence, formatZonedDateTime } from '../../format'
 import { imagesState, openImage } from '../../images/images'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { navigate, routeState } from '../../shell/route'
@@ -16,10 +16,11 @@ import { Select } from '../../ui/Select'
 import { Slider } from '../../ui/Slider'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { Cell, Row, Table } from '../../ui/Table'
+import { openInImages } from '../calibrationlibrary/parts'
 import { compositeText, PRODUCT_LABELS, PRODUCT_TONES } from './format'
 import { JobProgress } from './JobProgress'
 import { COMPOSITION_PRESETS, CUSTOM_PRESET, resolvePreset, weightOf, withoutSource, withWeight } from './presets'
-import { cancelStackingComposition, deleteStackingComposite, imageStackingRuntime, jobEnded, loadCompositionPreview, loadCompositionValidation, loadStackingComposite, startStackingComposition } from './projects'
+import { cancelStackingComposition, deleteStackingComposite, imageStackingRuntime, jobEnded, latestJob, loadCompositionPreview, loadCompositionValidation, loadStackingComposite, startStackingComposition } from './projects'
 
 // Color composition of an Image Stacking project: a preset or a hand-edited mix of its linear masters into RGB, one row
 // of fields for each master that wraps on a narrow screen and never clips its open lists, with an optional luminance,
@@ -39,19 +40,6 @@ const PREVIEW_DELAY = 400
 // Labels of the planes of a color master.
 const PLANE_LABELS = ['Red', 'Green', 'Blue'] as const
 
-// Opens a file of the server in Images.
-function openInImages(path: string) {
-	void openImage(imagesState, path)
-	navigate(routeState, { workspace: 'images' })
-}
-
-// Returns the latest composition of a project this tab has seen as a job.
-function latestComposition(jobs: Readonly<Record<string, StackingJobSummary>>, projectId: string) {
-	let latest: StackingJobSummary | undefined
-	for (const job of Object.values(jobs)) if (job.type === 'composition' && job.projectId === projectId && (!latest || job.createdAt > latest.createdAt)) latest = job
-	return latest
-}
-
 // Text of a master in a choice list.
 function masterLabel(product: StackingProductSummary, timeZone: string) {
 	return `${product.name} · ${formatZonedDateTime(product.createdAt, timeZone, false)}`
@@ -68,7 +56,7 @@ export function CompositionView({ projectId }: { readonly projectId: string }) {
 	const preset = chosen ?? COMPOSITION_PRESETS.find((item) => 'composition' in resolvePreset(item, masters))?.name ?? COMPOSITION_PRESETS[0].name
 	const [composition, setComposition] = useState<StackingComposition>()
 	const [preview, setPreview] = useState<string>()
-	const job = latestComposition(jobs, projectId)
+	const job = latestJob(jobs, projectId, 'composition')
 	const running = job !== undefined && !jobEnded(job)
 	const resolution =
 		preset === CUSTOM_PRESET
@@ -84,7 +72,8 @@ export function CompositionView({ projectId }: { readonly projectId: string }) {
 	const blocker = validation?.issues.find((issue) => issue.severity === 'blocker')
 	const reason = !composition ? 'Choose a preset or add a master' : !validation ? 'The mix is being checked' : !validation.ready ? (blocker?.message ?? 'The mix cannot be composed') : validation.reusedCompositeId !== undefined ? 'This mix is already published' : undefined
 
-	// Resolves the preset chosen against the masters, again when they change; Custom keeps the composition shown.
+	// Resolves the preset chosen against the masters, again when they change (the snapshot's own list, stable between
+	// renders, since `masters` is a new array whenever it is absent); Custom keeps the composition shown.
 	useEffect(() => {
 		if (preset === CUSTOM_PRESET) return
 		const resolved = resolvePreset(
@@ -92,12 +81,13 @@ export function CompositionView({ projectId }: { readonly projectId: string }) {
 			masters,
 		)
 		setComposition('composition' in resolved ? resolved.composition : undefined)
-	}, [preset, masters])
+	}, [preset, products])
 
-	// Validates the composition shown, again whenever the project changes.
+	// Validates the composition shown, again whenever the project or its composites change: the snapshot's own list, stable
+	// between renders, since `items` is a new array whenever it is absent and would validate again on every render.
 	useEffect(() => {
 		void loadCompositionValidation(imageStackingRuntime, projectId, composition)
-	}, [projectId, composition, items])
+	}, [projectId, composition, composites])
 
 	// Previews the composition shown once it stops changing; a newer one aborts the request of this one.
 	useEffect(() => {
@@ -185,7 +175,7 @@ export function CompositionView({ projectId }: { readonly projectId: string }) {
 									<Select label="Channel" className="w-24 flex-none" options={PLANE_LABELS.slice(0, master.channels).map((_, plane) => String(plane))} value={String(source.plane)} format={(plane) => PLANE_LABELS[Number(plane)]} onChange={(plane) => setSource(index, { plane: Number(plane) })} />
 								) : (
 									<Field label="Channel" className="w-24 flex-none">
-										<span className="flex h-9.5 items-center text-sm text-ink-300">Mono</span>
+										<span className="flex h-9.5 items-center text-sm text-ink-300 pointer-coarse:h-12.5">Mono</span>
 									</Field>
 								)}
 								<NumberInput label="Gain" className="w-40 min-w-0 flex-none" value={source.gain} min={0.05} max={20} step={0.05} onChange={(gain) => setSource(index, { gain })} />
@@ -253,7 +243,7 @@ export function CompositionView({ projectId }: { readonly projectId: string }) {
 			)}
 			{errors.compose && <Notice error>{errors.compose}</Notice>}
 			{errors[`compose:${job?.jobId}`] && <Notice error>{errors[`compose:${job?.jobId}`]}</Notice>}
-			{job?.state === 'failed' && job.error && <Notice error>{job.error}</Notice>}
+			{job?.state === 'failed' && job.error && <Notice error>{formatSentence(job.error)}</Notice>}
 			{items.length > 0 && (
 				<>
 					<SectionHeading as="h2" className="mt-2">
@@ -264,7 +254,7 @@ export function CompositionView({ projectId }: { readonly projectId: string }) {
 							<Row key={composite.compositeId}>
 								<Cell>{compositeText(composite, masters)}</Cell>
 								<Cell>{formatByteSize(composite.bytes)}</Cell>
-								<Cell>{`${composite.width}×${composite.height} at ${composite.left}, ${composite.top}`}</Cell>
+								<Cell>{`${composite.width}×${composite.height} at ${formatPixelPosition(composite.left, composite.top, 0)}`}</Cell>
 								<Cell>{formatZonedDateTime(composite.createdAt, timeZone, false)}</Cell>
 								<Cell>
 									<StatusBadge tone={PRODUCT_TONES[composite.status]} label={PRODUCT_LABELS[composite.status]} />

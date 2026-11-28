@@ -2,7 +2,7 @@ import type { StackingJobSummary, StackingProductSummary, StackingRecipe } from 
 import { nanoid } from 'nanoid'
 import { type ReactNode, useEffect } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatByteSize, formatDuration, formatZonedDateTime, MISSING } from '../../format'
+import { formatByteSize, formatDuration, formatSentence, formatZonedDateTime, MISSING } from '../../format'
 import { imagesState, openImage } from '../../images/images'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { navigate, routeState } from '../../shell/route'
@@ -15,9 +15,10 @@ import { SectionHeading } from '../../ui/SectionHeading'
 import { Select } from '../../ui/Select'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { Cell, Row, Table } from '../../ui/Table'
+import { openInImages } from '../calibrationlibrary/parts'
 import { byFilter, INTERPOLATION_LABELS, INTERPOLATIONS, memoryText, METHOD_LABELS, METHODS, NORMALIZATION_LABELS, NORMALIZATIONS, PRODUCT_LABELS, PRODUCT_TONES, recipeText, REJECTION_METHODS, REJECTION_MIN_FRAMES, samplesText, SIGMA_METHODS, WEIGHTING_LABELS, WEIGHTINGS } from './format'
 import { JobProgress } from './JobProgress'
-import { cancelStackingRun, deleteStackingProduct, editStackingDraft, imageStackingRuntime, type IntegrationDraft, jobEnded, loadStackingPreflight, loadStackingProduct, startStackingRun } from './projects'
+import { cancelStackingRun, deleteStackingProduct, editStackingDraft, imageStackingRuntime, type IntegrationDraft, jobEnded, latestJob, loadStackingPreflight, loadStackingProduct, startStackingRun } from './projects'
 
 // Integration of an Image Stacking project and the masters it published. The recipe an operator edits is kept for the
 // project while the tab lives, and a new one starts from the recipe of its newest ready master; while a run works, the
@@ -32,19 +33,6 @@ const DEFAULT_RECIPE: StackingRecipe = { method: 'weighted-sigma-clip', weightin
 // Default memory of an integration, in GiB.
 const DEFAULT_MEMORY_GIB = 2
 
-// Opens a file of the server in Images.
-function openInImages(path: string) {
-	void openImage(imagesState, path)
-	navigate(routeState, { workspace: 'images' })
-}
-
-// Returns the latest run of a project this tab has seen as a job.
-export function latestRun(jobs: Readonly<Record<string, StackingJobSummary>>, projectId: string) {
-	let latest: StackingJobSummary | undefined
-	for (const job of Object.values(jobs)) if (job.type === 'integration' && job.projectId === projectId && (!latest || job.createdAt > latest.createdAt)) latest = job
-	return latest
-}
-
 // Labelled group of fields of the recipe.
 function FieldGroup({ title, children }: { readonly title: string; readonly children: ReactNode }) {
 	return (
@@ -58,7 +46,7 @@ function FieldGroup({ title, children }: { readonly title: string; readonly chil
 // Recipe, what a run would do, the run working, and the masters of the project.
 export function IntegrationView({ projectId }: { readonly projectId: string }) {
 	const { preflight, jobs, pending, errors, changes, drafts, products } = useSnapshot(imageStackingRuntime)
-	const job = latestRun(jobs, projectId)
+	const job = latestJob(jobs, projectId, 'integration')
 	const running = job !== undefined && !jobEnded(job)
 	const newest = products?.find((product) => product.status === 'ready')
 	const draft: IntegrationDraft = drafts[projectId] ?? { recipe: newest?.recipe ?? DEFAULT_RECIPE, memory: DEFAULT_MEMORY_GIB }
@@ -141,7 +129,7 @@ export function IntegrationView({ projectId }: { readonly projectId: string }) {
 			)}
 			{errors.run && <Notice error>{errors.run}</Notice>}
 			{errors[`run:${job?.jobId}`] && <Notice error>{errors[`run:${job?.jobId}`]}</Notice>}
-			{job?.state === 'failed' && job.error && <Notice error>{job.error}</Notice>}
+			{job?.state === 'failed' && job.error && <Notice error>{formatSentence(job.error)}</Notice>}
 			{job?.state === 'cancelled' && <Notice>The run was cancelled; the masters it published stay below.</Notice>}
 			{job?.state === 'completed' && <Notice>{`The run ended: ${job.published ?? 0} ${job.published === 1 ? 'master' : 'masters'} published.`}</Notice>}
 			<SectionHeading as="h2" className="mt-2">

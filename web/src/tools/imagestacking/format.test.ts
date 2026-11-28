@@ -47,7 +47,7 @@ describe('planning', () => {
 		expect([metricText(2.345), metricText(null), metricText(undefined), metricText(Infinity), metricText(0.12345, 4)]).toEqual(['2.35', '—', '—', '—', '0.1235'])
 		const summary = { model: 'similarity' as const, translationX: 5.04, translationY: -3, scaleX: 1, scaleY: 1, rotation: Math.PI / 180, shear: 0, mirrored: false, inlierCount: 30, rmsError: 0.123 }
 		const transform = { a: 1, b: 0, tx: 5, ty: -3, mirrored: false }
-		expect(registrationText({ success: true, transform: { transform, inverseTransform: transform, summary } })).toBe('5.0, -3.0 px · 1.00° · 0.12 px rms')
+		expect(registrationText({ success: true, transform: { transform, inverseTransform: transform, summary } })).toBe('+5.0, −3.0 px · +1.00° · 0.12 px rms')
 		const still = { ...summary, translationX: -0.04, translationY: 0.01, rotation: -1e-6, rmsError: -0.001 }
 		expect(registrationText({ success: true, transform: { transform, inverseTransform: transform, summary: still } })).toBe('0.0, 0.0 px · 0.00° · 0.00 px rms')
 		expect(metricText(-0.001, 2, 'px')).toBe('0.00 px')

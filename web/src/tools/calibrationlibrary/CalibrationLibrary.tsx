@@ -221,7 +221,7 @@ export function CalibrationLibrary() {
 	return (
 		<WorkspaceLayout workspace="tools" title="Calibration Library" actions={actions} panelState={panelState} panel={panel ? { title: 'Details', content: panel } : undefined}>
 			<div className="flex h-full flex-col gap-3 overflow-y-auto bg-base-000 p-3">
-				{runtime.errors.refresh && <Notice error>{runtime.errors.refresh}</Notice>}
+				{runtime.errors.refresh && <Notice error>{formatSentence(runtime.errors.refresh)}</Notice>}
 				<div className="flex flex-wrap items-end gap-3">
 					<SegmentedControl options={LIBRARY_SECTIONS} value={section} format={(option) => SECTION_LABELS[option]} onChange={change(setSection)} />
 					<Select label="Frame type" className="w-36 flex-none" options={KIND_FILTERS} value={kind} format={(option) => (option === 'all' ? 'All Types' : KIND_LABELS[option])} onChange={change(setKind)} />
@@ -436,7 +436,7 @@ function GroupPanel({ onMaster, onDeleted }: { readonly onMaster: (masterId: num
 				</CollapsibleSection>
 			)}
 			<CollapsibleSection id="calibration.remove" title="Remove" defaultOpen={false}>
-				{errors[key] && <Notice error>{errors[key]}</Notice>}
+				{errors[key] && <Notice error>{formatSentence(errors[key])}</Notice>}
 				<Actions>
 					<RemoveFramesButton
 						title="Remove this group?"
@@ -574,8 +574,8 @@ function BuildForm({ groupId, kind, shown, onMaster }: { readonly groupId: strin
 			{added.length > 0 && <Findings findings={added} />}
 			{validation?.needsAcknowledgement && <Checkbox label="I reviewed the warnings and accept them" checked={form.acknowledged} onChange={(acknowledged) => edit({ acknowledged })} />}
 			{validation !== undefined && validation.spillBytes > 0 && <Notice>{`Needs about ${formatByteSize(validation.spillBytes)} of temporary disk.`}</Notice>}
-			{errors[key] && <Notice error>{errors[key]}</Notice>}
-			{errors[cancelKey] && <Notice error>{errors[cancelKey]}</Notice>}
+			{errors[key] && <Notice error>{formatSentence(errors[key])}</Notice>}
+			{errors[cancelKey] && <Notice error>{formatSentence(errors[cancelKey])}</Notice>}
 			{failure && !building && <Notice error>{formatSentence(`The last build failed: ${failure}`)}</Notice>}
 			{job?.state === 'cancelled' && <Notice>The last build was cancelled; nothing was published.</Notice>}
 			{job?.state === 'completed' && job.masterId !== undefined && (
@@ -679,7 +679,7 @@ function MasterPanel({ onGroup, onDeleted }: { readonly onGroup: (groupId: strin
 				</DataRow>
 			</CollapsibleSection>
 			<CollapsibleSection id="calibration.remove" title="Remove" defaultOpen={false}>
-				{errors[key] && <Notice error>{errors[key]}</Notice>}
+				{errors[key] && <Notice error>{formatSentence(errors[key])}</Notice>}
 				<Actions>
 					<ConfirmButton
 						title={`Delete master #${master.masterId}?`}
@@ -743,7 +743,7 @@ function SourcePanel({ onDeleted }: { readonly onDeleted: () => void }) {
 				<ReviewForm key={source.sourceId} source={source} />
 			</CollapsibleSection>
 			<CollapsibleSection id="calibration.remove" title="Remove" defaultOpen={false}>
-				{errors[removal] && <Notice error>{errors[removal]}</Notice>}
+				{errors[removal] && <Notice error>{formatSentence(errors[removal])}</Notice>}
 				<Actions>
 					<RemoveFramesButton title="Remove this frame?" message="The frame leaves the library. Masters made with it stay." files="Also delete its file from the disk, wherever it is" disabled={pending[removal] === true} onConfirm={(files) => void remove(source.sourceId, files)}>
 						Remove Frame
@@ -770,7 +770,7 @@ function ReviewForm({ source }: { readonly source: CalibrationSource }) {
 		<>
 			{field && <Select label="Field" options={fields} value={field} format={(option) => OVERRIDE_LABELS[option]} onChange={setField} />}
 			{field && <TextInput label="Value" value={value} onChange={(event) => setValue(event.target.value)} />}
-			{errors[key] && <Notice error>{errors[key]}</Notice>}
+			{errors[key] && <Notice error>{formatSentence(errors[key])}</Notice>}
 			<Actions>
 				{field && (
 					<Button variant="secondary" disabled={!value || pending[key] === true} onClick={declare}>
@@ -834,7 +834,7 @@ function ImportDialog({ onClose }: { readonly onClose: () => void }) {
 						</Button>
 					</Actions>
 					<Checkbox label="Include subdirectories" checked={recursive} onChange={setRecursive} />
-					{errors.import && <Notice error>{errors.import}</Notice>}
+					{errors.import && <Notice error>{formatSentence(errors.import)}</Notice>}
 					<ModalActions>
 						<Button variant="secondary" onClick={onClose}>
 							Cancel
@@ -964,7 +964,7 @@ function ImportReview({ jobId, onClose }: { readonly jobId: string; readonly onC
 					</Table>
 					<Pager page={pageIndex} total={page.total} pageSize={CALIBRATION_PAGE_SIZE} noun="files" loading={loading} onPage={setPageIndex} />
 					<Checkbox label="Copy into the library" checked={copy} onChange={setCopy} />
-					{errors.import && <Notice error>{errors.import}</Notice>}
+					{errors.import && <Notice error>{formatSentence(errors.import)}</Notice>}
 					<ModalActions>
 						<Button variant="secondary" onClick={onClose}>
 							Close

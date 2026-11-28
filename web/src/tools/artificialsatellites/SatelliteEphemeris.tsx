@@ -1,6 +1,6 @@
 import type { SatelliteEphemerisRow } from 'api'
 import { useSnapshot } from 'valtio'
-import { formatDateTime, formatDegrees, formatFullTurn, formatKilometers, formatSpeed, MISSING } from '../../format'
+import { formatDateTime, formatDegrees, formatFullTurn, formatKilometers, formatSpeed, MISSING, formatSentence } from '../../format'
 import type { GeographicLocation } from '../../location/site'
 import { type DisplayZone, describeDisplayZone } from '../../location/zone'
 import { EmptyState } from '../../shell/WorkspaceLayout'
@@ -80,7 +80,7 @@ export function SatelliteEphemeris({ observer, zone }: SatelliteEphemerisProps) 
 			</form>
 			{inputError && (
 				<div className="px-4 pt-3">
-					<Notice error>{inputError}</Notice>
+					<Notice error>{formatSentence(inputError)}</Notice>
 				</div>
 			)}
 			{!selectedId && <EmptyState title="No satellite selected" description="Search for a satellite in the toolbar, or choose a pass tonight." />}

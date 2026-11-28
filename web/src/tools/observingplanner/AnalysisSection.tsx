@@ -2,7 +2,7 @@ import type { PlannerEphemerisProvenance, TargetAnalysis } from 'api'
 import { parseAngle } from 'nebulosa/src/math/units/angle'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatAngularSize, formatArcsec, formatClockTime, formatDate, formatDateTime, formatDegrees, formatHours, formatPercent, formatSpan } from '../../format'
+import { formatAngularSize, formatArcsec, formatClockTime, formatDate, formatDateTime, formatDegrees, formatHours, formatPercent, formatSpan, formatSentence } from '../../format'
 import type { SiteLocation } from '../../location/site'
 import { EPHEMERIS_SKIP_REASONS } from '../../sky/ephemerissource'
 import { formatMagnitude, formatSolarSystemDistance } from '../../sky/format'
@@ -78,7 +78,7 @@ export function AnalysisSection({ location, activeSite, timeZone, onAdd }: Analy
 					</section>
 				</>
 			)}
-			{state.analysisError && <Notice error>{state.analysisError}</Notice>}
+			{state.analysisError && <Notice error>{formatSentence(state.analysisError)}</Notice>}
 			{state.analysisLoading && <p className="m-0 text-sm text-ink-300">Analyzing {selected?.name}…</p>}
 			{analysis && selected && (
 				<>
@@ -121,7 +121,7 @@ export function AnalysisSection({ location, activeSite, timeZone, onAdd }: Analy
 							))}
 						</Notice>
 					)}
-					{state.elementsError && <Notice error>{state.elementsError}</Notice>}
+					{state.elementsError && <Notice error>{formatSentence(state.elementsError)}</Notice>}
 					{analysis.samples.length > 0 && <NightChart analysis={analysis} timeZone={timeZone} cursor={Math.min(cursor, analysis.samples.length - 1)} onCursor={setCursor} now={now} />}
 					{analysis.target.kind === 'minorBody' && <MinorBodyDetails analysis={analysis} cursor={Math.min(cursor, analysis.samples.length - 1)} timeZone={timeZone} />}
 					<div className="grid gap-4 md:grid-cols-2">
@@ -244,7 +244,7 @@ function CoordinatesForm({ disabled, onAnalyze }: { readonly disabled: boolean; 
 					Analyze Coordinates
 				</Button>
 			</div>
-			{error && <Notice error>{error}</Notice>}
+			{error && <Notice error>{formatSentence(error)}</Notice>}
 		</form>
 	)
 }

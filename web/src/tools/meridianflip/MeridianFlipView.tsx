@@ -5,6 +5,7 @@ import { DeviceLink } from '../../equipment-control/DeviceLink'
 import { MOUNT_ROLE_BLOCKERS } from '../../equipment/equipment'
 import { EquipmentSetupButton } from '../../equipment/EquipmentSetupButton'
 import { useRoleDevice } from '../../equipment/useEquipment'
+import { formatSentence } from '../../format'
 import { activeProfile, meridianFlipSettings, profileCamera, profileState, setMeridianFlipSettings } from '../../profile/profile'
 import { WorkspaceLayout } from '../../shell/WorkspaceLayout'
 import { Actions } from '../../ui/Actions'
@@ -134,7 +135,7 @@ export function MeridianFlipView() {
 						{blocker && !monitor && <span className="text-ink-300">{blocker}</span>}
 						{mount.status === 'notSelected' && <EquipmentSetupButton />}
 					</div>
-					{error && <Notice error>{error}</Notice>}
+					{error && <Notice error>{formatSentence(error)}</Notice>}
 					<MeridianFlipReadout monitor={monitor} now={now} />
 					<MeridianFlipStrip mount={mount} monitor={monitor} />
 					<SegmentedControl options={TOOLS} value={section} onChange={show} className="max-w-xs" />

@@ -2,7 +2,7 @@ import type { ObservingTargetRef, OperationRecord, SkyObjectRef, SkyPosition } f
 import { useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { controlRuntime } from '../equipment-control/control'
-import { formatDegrees, formatFullTurn } from '../format'
+import { formatDegrees, formatFullTurn, formatSentence } from '../format'
 import { type GeographicLocation, siteObserver } from '../location/site'
 import { operationsState } from '../operations'
 import { addToObservingPlanner } from '../tools/observingplanner/observingplanner'
@@ -155,7 +155,7 @@ export function ObjectActions({ target, targetName, observer, onOpenFraming }: O
 			</div>
 			{connected && blocker && !moving && <Notice>{blocker}.</Notice>}
 			{mount && runtime.slew && <SlewStatus targetName={runtime.slew.targetName} operation={progress} />}
-			{mount && runtime.error && <Notice error>{runtime.error}</Notice>}
+			{mount && runtime.error && <Notice error>{formatSentence(runtime.error)}</Notice>}
 			<Modal open={!!preview} onClose={close} title={`Slew to ${what.toLowerCase()}?`} className="max-w-md">
 				<p className="m-0 text-sm">
 					Slew <strong className="text-ink-100">{mount?.name || 'the mount'}</strong> to <strong className="text-ink-100">{targetName}</strong>.

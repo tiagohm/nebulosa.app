@@ -170,7 +170,7 @@ export function ImageStacking() {
 	return (
 		<WorkspaceLayout workspace="tools" title="Image Stacking" actions={actions} panelState={panelState} panel={panel ? { title: 'Frame', content: panel } : undefined}>
 			<div className="flex h-full flex-col gap-3 overflow-y-auto bg-base-000 p-3">
-				{runtime.errors.refresh && <Notice error>{runtime.errors.refresh}</Notice>}
+				{runtime.errors.refresh && <Notice error>{formatSentence(runtime.errors.refresh)}</Notice>}
 				{projects.length === 0 && runtime.snapshot && <EmptyState title="No projects" description="A project holds the light frames of one target, saved on this server, grouped by filter." action={<Button onClick={() => setCreating(true)}>New Project</Button>} />}
 				{projects.length > 0 && (
 					<div className="flex flex-wrap items-end gap-3">
@@ -256,7 +256,7 @@ function NewProject({ onClose, onCreated }: { readonly onClose: () => void; read
 		<Modal open title="New Project" className="w-full max-w-md" onClose={onClose}>
 			<form className="flex flex-col gap-3" onSubmit={(event) => void create(event)}>
 				<TextInput label="Name" value={name} onChange={(event) => setName(event.target.value)} />
-				{errors.project && <Notice error>{errors.project}</Notice>}
+				{errors.project && <Notice error>{formatSentence(errors.project)}</Notice>}
 				<ModalActions>
 					<Button variant="secondary" onClick={onClose}>
 						Cancel
@@ -293,7 +293,7 @@ function EditProject({ onClose, onDeleted }: { readonly onClose: () => void; rea
 		<>
 			<form className="flex flex-col gap-2" onSubmit={(event) => void rename(event, project.projectId, project.revision)}>
 				<TextInput label="Name" className="w-64 max-w-full" value={name} onChange={(event) => setName(event.target.value)} />
-				{errors.project && <Notice error>{errors.project}</Notice>}
+				{errors.project && <Notice error>{formatSentence(errors.project)}</Notice>}
 				<div className="flex justify-end">
 					<Button type="submit" disabled={unchanged || pending.project === true} title={unchanged ? 'Type another name first' : undefined}>
 						Rename
@@ -485,7 +485,7 @@ function DeclareForm({ frame }: { readonly frame: StackingSourceDetail }) {
 	return (
 		<>
 			{unknownFilter && <TextInput label="Filter" value={filter} onChange={(event) => setFilter(event.target.value)} />}
-			{errors[key] && <Notice error>{errors[key]}</Notice>}
+			{errors[key] && <Notice error>{formatSentence(errors[key])}</Notice>}
 			<Actions>
 				{frame.role === 'unclassified' && (
 					<Button variant="secondary" disabled={busy} onClick={() => void updateStackingFrame(imageStackingRuntime, frame.sourceId, { light: true })}>
@@ -595,7 +595,7 @@ function ImportDialog({ projectId, onClose }: { readonly projectId: string; read
 							</Button>
 						</Actions>
 						<Checkbox label="Include subdirectories" checked={recursive} onChange={setRecursive} />
-						{errors.import && <Notice error>{errors.import}</Notice>}
+						{errors.import && <Notice error>{formatSentence(errors.import)}</Notice>}
 						<ModalActions>
 							<Button variant="secondary" onClick={onClose}>
 								Cancel
@@ -641,7 +641,7 @@ function ImportDialog({ projectId, onClose }: { readonly projectId: string; read
 							))}
 						</Table>
 						<Pager page={pageIndex} total={page.total} pageSize={STACKING_PAGE_SIZE} noun="files" loading={loading} onPage={setPageIndex} />
-						{errors.import && <Notice error>{errors.import}</Notice>}
+						{errors.import && <Notice error>{formatSentence(errors.import)}</Notice>}
 						<ModalActions>
 							<Button variant="secondary" onClick={onClose}>
 								Cancel

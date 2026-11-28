@@ -217,7 +217,7 @@ export function GuidingSections({ device, availability, guideOutput, mount, sett
 				)}
 				{blocker && <Notice>{blocker}</Notice>}
 				{!running && equipmentMissing && <EquipmentSetupButton />}
-				{error && <Notice error>{error}</Notice>}
+				{error && <Notice error>{formatSentence(error)}</Notice>}
 				{running && <Notice>While the session runs, only the guide exposure, the dark, and the settle and dither change; the other settings are locked.</Notice>}
 				{session && <SessionDetails session={session} pixelScale={pixelScale} onReview={() => setReview({ kind: 'session', sessionId: session.sessionId })} />}
 			</CollapsibleSection>

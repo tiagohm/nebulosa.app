@@ -88,7 +88,7 @@ export function KernelDetails({ kernel, onDeleted }: KernelDetailsProps) {
 				)}
 				{kernel.readiness === 'unsupported' && <Notice>No segment of this file can be evaluated: the server reads only J2000 segments of SPK types 2, 3, 9, 17, and 21.</Notice>}
 				{kernel.failure && <Notice error>{formatSentence(kernel.failure)}</Notice>}
-				{state.errors[key] && <Notice error>{state.errors[key]}</Notice>}
+				{state.errors[key] && <Notice error>{formatSentence(state.errors[key])}</Notice>}
 				<DataList>
 					<DataRow label="Source">
 						{SOURCE_LABELS[kernel.sourceKind]}

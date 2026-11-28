@@ -1,7 +1,7 @@
 import type { SpiceElementList, SpiceElementsObject, SpiceElementsPreview } from 'api'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatByteSize, formatDate, formatFixed } from '../../format'
+import { formatByteSize, formatDate, formatFixed, formatSentence } from '../../format'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
 import { Notice } from '../../ui/Notice'
@@ -131,9 +131,9 @@ export function ElementsImport({ onShowKernel }: ElementsImportProps) {
 					</>
 				)}
 			</div>
-			{error && <Notice error>{error}</Notice>}
+			{error && <Notice error>{formatSentence(error)}</Notice>}
 			{loaded && <ElementsPreview key={`${loaded.sourceRef}:${loaded.preview.objects.length}`} loaded={loaded} onShowKernel={onShowKernel} />}
-			{state.errors.integrate && <Notice error>{state.errors.integrate}</Notice>}
+			{state.errors.integrate && <Notice error>{formatSentence(state.errors.integrate)}</Notice>}
 		</LibrarySection>
 	)
 }

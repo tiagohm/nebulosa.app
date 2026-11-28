@@ -1,7 +1,7 @@
 import { DEG2RAD, RAD2DEG } from 'nebulosa/src/core/constants'
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatFixed } from '../../format'
+import { formatFixed, formatSentence } from '../../format'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { Button } from '../../ui/Button'
 import { Notice } from '../../ui/Notice'
@@ -75,7 +75,7 @@ export function GrsSettings({ timeZone }: GrsSettingsProps) {
 			<TextInput label="Source" value={sourceLabel} onChange={(event) => setSourceLabel(event.target.value)} placeholder="ALPO report of …" />
 			<TextInput label="Notes" value={notes} onChange={(event) => setNotes(event.target.value)} />
 			{skipped && <Notice error>The clocks skip this time in {timeZone}.</Notice>}
-			{grs.error && <Notice error>{grs.error}</Notice>}
+			{grs.error && <Notice error>{formatSentence(grs.error)}</Notice>}
 			{grs.conflict && (
 				<Notice error>
 					<span className="block">Another tab saved the model (revision {grs.conflict.revision}) after you started editing.</span>

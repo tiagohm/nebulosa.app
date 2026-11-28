@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MISSING } from '../../format'
+import { MISSING, formatSentence } from '../../format'
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
 import { DataRow } from '../../ui/DataRow'
@@ -62,7 +62,7 @@ export function ValueVectorEditor({ vector }: ValueVectorEditorProps) {
 				)
 			})}
 			{draft && changedOnDevice(draft, reported) && <Notice>The device changed an edited value since you started editing.</Notice>}
-			{error && <Notice error>{error}</Notice>}
+			{error && <Notice error>{formatSentence(error)}</Notice>}
 			<Actions>
 				<Button disabled={!result || !!error || writing} onClick={() => void apply()}>
 					Apply

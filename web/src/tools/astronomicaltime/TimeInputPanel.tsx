@@ -1,4 +1,5 @@
 import { useSnapshot } from 'valtio'
+import { formatSentence } from '../../format'
 import type { ResolvedLocation } from '../../location/site'
 import { TimeZoneSelect } from '../../location/TimeZoneSelect'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
@@ -84,7 +85,7 @@ export function TimeInputPanel({ zone, location, current }: TimeInputPanelProps)
 					{format === 'calendar' && <Select label="Read in" options={CALENDAR_READS} value={read} format={calendarReadLabel} onChange={(value) => setCalendarRead(astronomicalTimeState, value)} />}
 					{(format === 'jd' || format === 'mjd') && <Select label="Timescale" options={TIME_SCALE_NAMES} value={scale} onChange={(value) => setInputScale(astronomicalTimeState, value)} />}
 					<TextInput label={INPUT_FORMAT_LABELS[format]} placeholder={INPUT_FORMAT_EXAMPLES[format]} value={text} onChange={(e) => setEntryText(astronomicalTimeState, e.target.value)} />
-					{inputError && <Notice error>{inputError}</Notice>}
+					{inputError && <Notice error>{formatSentence(inputError)}</Notice>}
 					{ambiguous && (
 						<>
 							<Notice>The clocks of {zone} show this reading twice. Choose one.</Notice>
@@ -103,7 +104,7 @@ export function TimeInputPanel({ zone, location, current }: TimeInputPanelProps)
 					{format === 'unix' && <Notice>Unix time counts UTC days of 86400 s, so it has no timescale and no leap seconds.</Notice>}
 				</>
 			)}
-			{error && <Notice error>{error}</Notice>}
+			{error && <Notice error>{formatSentence(error)}</Notice>}
 			<div className="flex flex-wrap gap-2">
 				<Button variant="secondary" title="Copies the instant the Sky shows into a custom instant" onClick={() => takeSkyTime(astronomicalTimeState)}>
 					Use Sky Time

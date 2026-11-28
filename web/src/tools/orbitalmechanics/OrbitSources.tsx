@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { formatSentence } from '../../format'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { navigate, routeState } from '../../shell/route'
 import { Actions } from '../../ui/Actions'
@@ -90,7 +91,7 @@ export function OrbitSources() {
 				</Actions>
 			</div>
 
-			{lookup.error && <Notice error>{lookup.error}</Notice>}
+			{lookup.error && <Notice error>{formatSentence(lookup.error)}</Notice>}
 			{lookup.kernelProblem && (
 				<Actions>
 					<Button variant="ghost" onClick={() => navigate(routeState, { workspace: 'tools', tool: 'spice-kernel-library' })}>

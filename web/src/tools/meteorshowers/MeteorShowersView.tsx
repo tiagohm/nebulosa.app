@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { formatSentence } from '../../format'
 import { locationKey, openObservingSites, type SiteLocation } from '../../location/site'
 import { useActiveLocation, useDisplayZone } from '../../location/useLocation'
 import { describeDisplayZone } from '../../location/zone'
@@ -290,9 +291,9 @@ export function MeteorShowers() {
 								</Button>
 							</Notice>
 						)}
-						{nightSection && state.eveningError && <Notice error>{state.eveningError}</Notice>}
-						{!nightSection && state.pageError && <Notice error>{state.pageError}</Notice>}
-						{state.detailError && <Notice error>{state.detailError}</Notice>}
+						{nightSection && state.eveningError && <Notice error>{formatSentence(state.eveningError)}</Notice>}
+						{!nightSection && state.pageError && <Notice error>{formatSentence(state.pageError)}</Notice>}
+						{state.detailError && <Notice error>{formatSentence(state.detailError)}</Notice>}
 						<div className="flex flex-col gap-4 @5xl/meteors:min-h-0 @5xl/meteors:flex-1 @5xl/meteors:flex-row">
 							<div className="@container/list flex min-w-0 flex-col gap-2 @5xl/meteors:min-h-0 @5xl/meteors:flex-1 @5xl/meteors:overflow-y-auto">
 								{nightSection && site && !evening && state.eveningLoading && <Notice>Computing the showers of the night…</Notice>}
@@ -336,7 +337,7 @@ export function MeteorShowers() {
 								)}
 								{!nightSection && state.display === 'calendar' && (
 									<>
-										{state.calendarError && <Notice error>{state.calendarError}</Notice>}
+										{state.calendarError && <Notice error>{formatSentence(state.calendarError)}</Notice>}
 										{state.month && <MeteorShowerCalendar month={state.month} entries={state.calendar?.entries ?? []} annualEvents={state.calendar?.annualEvents ?? []} selected={state.selected} timeZone={zone} onMonth={(month) => (meteorShowersState.month = month)} onSelect={choose} />}
 										<Notice>{state.section === 'upcoming' ? 'Curated visual showers.' : 'Established, working, and to-be-established IAU showers; removed records are not shown.'}</Notice>
 									</>

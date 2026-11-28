@@ -1,7 +1,7 @@
 import type { SpiceKernelLibrarySnapshot } from 'api'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatByteSize } from '../format'
+import { formatByteSize, formatSentence } from '../format'
 import { navigate, routeState } from '../shell/route'
 import { EmptyState } from '../shell/WorkspaceLayout'
 import { epochDate, epochOf, READINESS } from '../tools/spicekernels/format'
@@ -80,7 +80,7 @@ function EphemerisSources({ snapshot, error }: EphemerisSourcesProps) {
 					<Checkbox label="Ephemeris offline" title="Never send an automatic request to JPL" checked={offline} disabled={saving} onChange={(value) => void change(value)} />
 					{saving && <span className="text-xs text-ink-300">Saving…</span>}
 				</div>
-				{error && <Notice error>{error}</Notice>}
+				{error && <Notice error>{formatSentence(error)}</Notice>}
 				<Notice>Applies to the whole server and every profile. While offline, nothing asks JPL on its own: an asteroid or comet no kernel covers, an orbit lookup, or a close approach is answered only if it was read before. Downloading or generating a kernel still uses the network.</Notice>
 			</section>
 			<section className="flex max-w-md flex-col gap-3">

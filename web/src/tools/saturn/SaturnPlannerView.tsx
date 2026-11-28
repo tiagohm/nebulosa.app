@@ -1,7 +1,7 @@
 import type { SaturnEvent, SaturnMoon } from 'api'
 import { useEffect, useMemo, useRef } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatArcsec, formatDegrees } from '../../format'
+import { formatArcsec, formatDegrees, formatSentence } from '../../format'
 import { openObservingSites, type SiteLocation } from '../../location/site'
 import { useActiveLocation, useDisplayZone } from '../../location/useLocation'
 import { describeDisplayZone } from '../../location/zone'
@@ -317,7 +317,7 @@ export function SaturnPlanner() {
 							<PanZoomSurface zoom={zoom} planetHalfWidth={PLANET_HALF_WIDTH} planet="Saturn" legend={<PlanetCompass orientation={state.orientation} />}>
 								<SaturnViewer rings={rings} model={model} moons={view?.moons} positions={positions} orientation={state.orientation} box={zoom.box} radiiPerPixel={zoom.radiiPerPixel} drawn={state.moons} highlight={state.highlight} showRings={state.showRings} />
 							</PanZoomSurface>
-							{state.moonsError && <Notice error>{state.moonsError}</Notice>}
+							{state.moonsError && <Notice error>{formatSentence(state.moonsError)}</Notice>}
 						</div>
 						{range && (
 							<div className="min-w-0 lg:col-span-2 lg:row-start-1">
@@ -340,7 +340,7 @@ export function SaturnPlanner() {
 								/>
 							)}
 							{state.trackLoading && <Notice>{state.track ? 'Computing the moons over the new period…' : 'Computing the moons over the period…'}</Notice>}
-							{state.trackError && <Notice error>{state.trackError}</Notice>}
+							{state.trackError && <Notice error>{formatSentence(state.trackError)}</Notice>}
 						</div>
 					</div>
 					<section className="@container/events flex flex-col gap-3">
@@ -352,7 +352,7 @@ export function SaturnPlanner() {
 							{count && <span className="text-sm text-ink-200 tabular-nums">{count}</span>}
 							{state.eventsLoading && <span className="text-sm text-ink-300">computing…</span>}
 						</div>
-						{state.eventsError && <Notice error>{state.eventsError}</Notice>}
+						{state.eventsError && <Notice error>{formatSentence(state.eventsError)}</Notice>}
 						{answer && phenomena.length === 0 && (
 							<Notice>
 								<span className="block">
@@ -394,7 +394,7 @@ export function SaturnPlanner() {
 					</section>
 					<section className="flex flex-col gap-2">
 						<h2 className="m-0 text-sm font-semibold text-ink-100">Ring events and greatest separations</h2>
-						{state.elongationsError && <Notice error>{state.elongationsError}</Notice>}
+						{state.elongationsError && <Notice error>{formatSentence(state.elongationsError)}</Notice>}
 						{listed.length === 0 && state.elongations && <Notice>No ring-plane event or greatest separation of the chosen moons falls in this period. Iapetus reaches its greatest separation only every 40 days.</Notice>}
 						{listed.length > 0 && <SaturnEventList events={listed} selected={state.selected} timeZone={displayZone.zone} onSelect={chooseListed} />}
 					</section>
@@ -406,7 +406,7 @@ export function SaturnPlanner() {
 								{rings ? <RingGeometry rings={rings} /> : <Notice>Computing the rings at the clock's instant…</Notice>}
 								<div className="min-w-0">
 									{ringsOpen && state.timeline && <RingHistoryChart timeline={state.timeline} time={state.time} timeZone={displayZone.zone} onTime={(time) => setTime(saturnPlannerState, time)} />}
-									{state.timelineError && <Notice error>{state.timelineError}</Notice>}
+									{state.timelineError && <Notice error>{formatSentence(state.timelineError)}</Notice>}
 								</div>
 							</div>
 						</div>

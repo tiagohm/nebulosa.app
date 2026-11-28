@@ -2,7 +2,7 @@ import type { SpiceBody, SpiceBodySegment, SpiceKernelSummary } from 'api'
 import { cn } from 'cn'
 import { useCallback } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatCount, MISSING } from '../../format'
+import { formatCount, MISSING, formatSentence } from '../../format'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { EmptyState } from '../../shell/WorkspaceLayout'
 import { ChartLegend, LegendItem } from '../../ui/ChartLegend'
@@ -128,7 +128,7 @@ export function BodyDetails({ body, kernels, names }: BodyDetailsProps) {
 				/>
 				{single && <Notice>Only one kernel has this body, so a preference changes nothing.</Notice>}
 				{disabledPreference && <Notice>The preferred kernel is disabled; the load order applies until it is enabled again.</Notice>}
-				{state.errors[key] && <Notice error>{state.errors[key]}</Notice>}
+				{state.errors[key] && <Notice error>{formatSentence(state.errors[key])}</Notice>}
 			</CollapsibleSection>
 			<CollapsibleSection id="spiceKernels.segments" title="Segments" summary={`${body.segments.length}`}>
 				<Timeline body={body} kernels={kernels} names={names} />

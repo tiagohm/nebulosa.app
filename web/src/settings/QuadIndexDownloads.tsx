@@ -1,7 +1,7 @@
 import type { QuadIndexBandItem, QuadIndexSource } from 'api'
 import { useEffect } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatByteSize, formatCount } from '../format'
+import { formatByteSize, formatCount, formatSentence } from '../format'
 import { formatFieldSize, missingText } from '../framing/OpticsFields'
 import { isSetupFraming, missingCameraName, type ResolvedFraming, useResolvedFramings } from '../framing/resolve'
 import { PanelSection } from '../shell/ContextualPanel'
@@ -123,7 +123,7 @@ function Band({ band, suits }: { readonly band: QuadIndexBandItem; readonly suit
 					</ConfirmButton>
 				</div>
 			)}
-			{error && <Notice error>{error}</Notice>}
+			{error && <Notice error>{formatSentence(error)}</Notice>}
 		</div>
 	)
 }

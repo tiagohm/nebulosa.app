@@ -266,7 +266,7 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 					))}
 				{!running && <CatalogCameraNotice device={device} lead="Frames will be recorded against" purpose="to acquire calibration frames" />}
 				{session?.pauseRequested && <Notice>A paused session keeps its devices, so other operations stay blocked until Resume or Stop.</Notice>}
-				{error && <Notice error>{error}</Notice>}
+				{error && <Notice error>{formatSentence(error)}</Notice>}
 				{session && running && <SessionReadings session={session} />}
 			</CollapsibleSection>
 			{session && <Results session={session} />}
@@ -434,7 +434,7 @@ function GroupRow({ index, group, count, problem, temperature, sensorTemperature
 			<NumberInput label="Frames" value={group.count} min={1} max={DARK_LIBRARY_WIZARD_MAXIMUM_COUNT} disabled={disabled} onChange={(frames) => onChange({ count: frames })} />
 			{temperature && <Checkbox label="Target temperature" checked={group.temperature !== undefined} disabled={disabled} onChange={(set) => onChange({ temperature: set ? proposedDarkTemperature(sensorTemperature) : undefined })} />}
 			{group.temperature !== undefined && <NumberInput label="Temperature" value={group.temperature} min={-60} max={40} step={1} suffix="°C" disabled={disabled} onChange={(value) => onChange({ temperature: value })} />}
-			{problem && <Notice error>{problem}</Notice>}
+			{problem && <Notice error>{formatSentence(problem)}</Notice>}
 			<div className="flex items-center gap-1">
 				{index > 0 && <IconButton icon="arrow" label={`Move group ${index + 1} up`} className={ICON_COMMAND_CLASS} disabled={disabled} onClick={() => onMove(-1)} />}
 				{index < count - 1 && <IconButton icon="arrow" label={`Move group ${index + 1} down`} className={`${ICON_COMMAND_CLASS} rotate-180`} disabled={disabled} onClick={() => onMove(1)} />}

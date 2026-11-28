@@ -4,7 +4,7 @@ import { type KeyboardEvent, useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import hipsSurveys from '../../../assets/hips.surveys.json.gz' with { type: 'file' }
 import { controlRuntime } from '../../equipment-control/control'
-import { formatFixed } from '../../format'
+import { formatFixed, formatSentence } from '../../format'
 import { createFraming, editFraming, framingsState } from '../../framing/framings'
 import { isFraming } from '../../framing/geometry'
 import { fieldSummary } from '../../framing/OpticsFields'
@@ -83,7 +83,7 @@ export function FramingView() {
 		<WorkspaceLayout workspace="tools" title="Framing" actions={actions} panelState={panel} panel={{ title: selected.name, actions: editable ? <SaveStatus id={selected.id} /> : undefined, content: <FramingEditor key={selected.id} framing={selected} /> }}>
 			<div className="h-full overflow-y-auto bg-base-000">
 				<div className="mx-auto flex max-w-7xl flex-col gap-4 p-4">
-					{error && <Notice error>{error}</Notice>}
+					{error && <Notice error>{formatSentence(error)}</Notice>}
 					<CenterControls />
 					<ViewControls />
 					<div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_18rem]">
@@ -205,7 +205,7 @@ function ViewControls() {
 			<SegmentedControl label="Background" options={SOURCES} value={preview.source} onChange={(source) => (framingPreviewState.source = source)} format={(source) => (source === 'sky' ? 'Mini-Sky' : 'Survey')} />
 			{preview.source === 'survey' &&
 				(surveysError ? (
-					<Notice error>{surveysError}</Notice>
+					<Notice error>{formatSentence(surveysError)}</Notice>
 				) : surveys && surveys.length === 0 ? (
 					<Notice>The survey catalog is empty; run bun make:surveys to download it.</Notice>
 				) : (

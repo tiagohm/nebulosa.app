@@ -52,7 +52,7 @@ export function JobItem({ job, onShowKernel }: JobItemProps) {
 			</div>
 			{active && <ProgressBar fraction={job.state === 'running' ? fraction : undefined} />}
 			{job.error && <Notice error>{formatSentence(job.error)}</Notice>}
-			{state.errors[`job:${job.jobId}`] && <Notice error>{state.errors[`job:${job.jobId}`]}</Notice>}
+			{state.errors[`job:${job.jobId}`] && <Notice error>{formatSentence(state.errors[`job:${job.jobId}`])}</Notice>}
 		</div>
 	)
 }

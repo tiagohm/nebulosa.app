@@ -2,7 +2,7 @@ import type { LocalLunarViewHandedness, LocalLunarViewOrientationMode, LunarEcli
 import { cn } from 'cn'
 import { Fragment, useRef } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatLongDateTime, formatLongDuration } from '../../format'
+import { formatLongDateTime, formatLongDuration, formatSentence } from '../../format'
 import { useDisplayZone, useToolLocation } from '../../location/useLocation'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { Button } from '../../ui/Button'
@@ -101,7 +101,7 @@ export function LunarEclipsePanel() {
 					</LocalContent>
 					{localError && (
 						<>
-							<Notice error>{localError}</Notice>
+							<Notice error>{formatSentence(localError)}</Notice>
 							<Button variant="secondary" className="self-start" onClick={() => void loadLocal(lunarEclipseState)}>
 								Retry
 							</Button>

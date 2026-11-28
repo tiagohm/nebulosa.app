@@ -171,7 +171,7 @@ export function DarvSections({ device, availability, mount, settings: identity }
 						Open {blockingMount.name} in Equipment Control
 					</LinkButton>
 				)}
-				{error && <Notice error>{error}</Notice>}
+				{error && <Notice error>{formatSentence(error)}</Notice>}
 				{session && <TrackingState session={session} />}
 			</CollapsibleSection>
 			{reading && <Result measurement={reading.measurement} />}

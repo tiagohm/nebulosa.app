@@ -256,7 +256,7 @@ function SessionSection({ document, camera, session, settings }: SessionSectionP
 						))}
 				</Actions>
 			)}
-			{error && <Notice error>{error}</Notice>}
+			{error && <Notice error>{formatSentence(error)}</Notice>}
 		</CollapsibleSection>
 	)
 }
@@ -617,7 +617,7 @@ function DisplaySection({ document, session }: SessionProps) {
 				</>
 			)}
 			{mode === 'color' && !field && <Notice>Color needs mono stacks of one field.</Notice>}
-			{runtime.errors[exportKey] && <Notice error>{runtime.errors[exportKey]}</Notice>}
+			{runtime.errors[exportKey] && <Notice error>{formatSentence(runtime.errors[exportKey])}</Notice>}
 			<Notice>Stretching and color mixing change only the display; saved stacks are linear.</Notice>
 		</CollapsibleSection>
 	)

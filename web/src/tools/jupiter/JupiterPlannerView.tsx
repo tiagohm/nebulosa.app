@@ -1,7 +1,7 @@
 import type { JupiterEvent } from 'api'
 import { useEffect, useMemo, useRef } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatArcsec, formatDegrees, formatFullTurn } from '../../format'
+import { formatArcsec, formatDegrees, formatFullTurn, formatSentence } from '../../format'
 import { openObservingSites, type SiteLocation } from '../../location/site'
 import { useActiveLocation, useDisplayZone } from '../../location/useLocation'
 import { describeDisplayZone } from '../../location/zone'
@@ -258,7 +258,7 @@ export function JupiterPlanner() {
 							<PanZoomSurface zoom={zoom} planetHalfWidth={PLANET_HALF_WIDTH} planet="Jupiter" legend={<PlanetCompass orientation={state.orientation} />}>
 								<JupiterViewer state={state.state} positions={positions} orientation={state.orientation} box={zoom.box} radiiPerPixel={zoom.radiiPerPixel} moons={state.moons} highlight={selected?.moons} highlightSpot={selected?.kind === 'grsTransit'} />
 							</PanZoomSurface>
-							{state.stateError && <Notice error>{state.stateError}</Notice>}
+							{state.stateError && <Notice error>{formatSentence(state.stateError)}</Notice>}
 							{grs.grs && !grs.grs.model && (
 								<Notice>
 									<span className="block">No Great Red Spot model: the spot is not drawn and its transits are not predicted.</span>
@@ -278,7 +278,7 @@ export function JupiterPlanner() {
 								<MoonChart track={state.track} poleAngle={state.state?.disk.poleAngle ?? 0} orientation={state.orientation} moons={state.moons} nights={answer?.nights ?? []} selected={selected} time={state.time} timeZone={displayZone.zone} onTime={(time) => setTime(jupiterPlannerState, time)} />
 							)}
 							{state.trackLoading && <Notice>{state.track ? 'Computing the moons over the new period…' : 'Computing the moons over the period…'}</Notice>}
-							{state.trackError && <Notice error>{state.trackError}</Notice>}
+							{state.trackError && <Notice error>{formatSentence(state.trackError)}</Notice>}
 						</div>
 					</div>
 					<section className="@container/events flex flex-col gap-3">
@@ -290,7 +290,7 @@ export function JupiterPlanner() {
 							{count && <span className="text-sm text-ink-200 tabular-nums">{count}</span>}
 							{state.eventsLoading && <span className="text-sm text-ink-300">computing…</span>}
 						</div>
-						{state.eventsError && <Notice error>{state.eventsError}</Notice>}
+						{state.eventsError && <Notice error>{formatSentence(state.eventsError)}</Notice>}
 						{answer && listed.length === 0 && (
 							<Notice>
 								<span className="block">

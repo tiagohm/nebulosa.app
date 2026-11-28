@@ -1,5 +1,5 @@
 import type { AstroWeatherForecast, MeteorActivityCurve, MeteorNightRanking as Ranking, MeteorObservingNight, MeteorShowerDetail, MeteorShowerOccurrence } from 'api'
-import { formatDate, formatFixed, formatSpeed, MISSING } from '../../format'
+import { formatDate, formatFixed, formatSpeed, MISSING, formatSentence } from '../../format'
 import type { SiteLocation } from '../../location/site'
 import { formatDeclination, formatRightAscension } from '../../sky/format'
 import { Actions } from '../../ui/Actions'
@@ -169,7 +169,7 @@ export function MeteorShowerDetails({ detail, night, nightLoading, nightError, m
 			<div className="flex flex-col gap-2">
 				<SectionHeading as="h3">{eveningDate ? `Night of ${formatEvening(eveningDate)}${eveningDate === tonightDate ? ' · tonight' : ''}` : 'Observing night'}</SectionHeading>
 				{!site && <Notice>Set the observing site of this profile to see when the radiant can be watched.</Notice>}
-				{site && nightError && <Notice error>{nightError}</Notice>}
+				{site && nightError && <Notice error>{formatSentence(nightError)}</Notice>}
 				{site && !night && nightLoading && <Notice>Computing the night…</Notice>}
 				{site && night && (
 					<>
@@ -263,7 +263,7 @@ export function MeteorShowerDetails({ detail, night, nightLoading, nightError, m
 							<Notice>{`Searching ${rankedNights} nights, under a second each.`}</Notice>
 						</div>
 					)}
-					{rankingError && <Notice error>{rankingError}</Notice>}
+					{rankingError && <Notice error>{formatSentence(rankingError)}</Notice>}
 					{ranking && <MeteorNightRanking ranking={ranking} eveningDate={eveningDate} onSelect={onEvening} />}
 				</div>
 			)}

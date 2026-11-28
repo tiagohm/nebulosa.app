@@ -2,6 +2,7 @@ import { cn } from 'cn'
 import { toDeg } from 'nebulosa/src/math/units/angle'
 import { type PointerEvent, useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { formatSentence } from '../../format'
 import { PanelSection } from '../../shell/ContextualPanel'
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
@@ -248,7 +249,7 @@ function ManualRotation({ connectionId, deviceId, disabled }: ManualRotationProp
 				<RotationButton direction="COUNTER_CLOCKWISE" label="Hold Counterclockwise" connectionId={connectionId} deviceId={deviceId} held={press?.direction === 'COUNTER_CLOCKWISE'} disabled={reason} />
 				<RotationButton direction="CLOCKWISE" label="Hold Clockwise" connectionId={connectionId} deviceId={deviceId} held={press?.direction === 'CLOCKWISE'} disabled={reason} />
 			</div>
-			{runtime.error && <Notice error>{runtime.error}</Notice>}
+			{runtime.error && <Notice error>{formatSentence(runtime.error)}</Notice>}
 		</>
 	)
 }

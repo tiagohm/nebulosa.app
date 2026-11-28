@@ -6,6 +6,7 @@ import { DeviceLink } from '../../equipment-control/DeviceLink'
 import { MOUNT_ROLE_BLOCKERS } from '../../equipment/equipment'
 import { EquipmentSetupButton } from '../../equipment/EquipmentSetupButton'
 import { useRoleDevice } from '../../equipment/useEquipment'
+import { formatSentence } from '../../format'
 import { activeProfile, mountRemoteBinding, profileCamera, profileState, setMountRemoteBinding } from '../../profile/profile'
 import { type CameraIdentity, MOUNT_REMOTE_PROTOCOLS } from '../../profile/schema'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
@@ -119,7 +120,7 @@ function ProtocolPanel({ protocol, device, identity, blocker }: ProtocolPanelPro
 					{!isLoopback(host) && <p className="m-0 text-xs leading-4 text-warning">Anyone on the network can move the mount: clients are not authenticated. Use 127.0.0.1 to accept only this computer.</p>}
 				</>
 			)}
-			{error && <Notice error>{error}</Notice>}
+			{error && <Notice error>{formatSentence(error)}</Notice>}
 			<div className="flex">
 				{server ? (
 					<Button variant="secondary" disabled={!!pending} title={pending ? 'Waiting for the server to answer.' : undefined} className="max-sm:flex-1" onClick={() => void stopRemoteServer(mountRemoteControlState, server.connectionId, server.deviceId, protocol)}>

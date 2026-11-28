@@ -1,6 +1,7 @@
 import type { OrbitCenterPayload } from 'api'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { formatSentence } from '../../format'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { useMediaQuery, WIDE_SCREEN } from '../../shell/useMediaQuery'
 import { Actions } from '../../ui/Actions'
@@ -96,7 +97,7 @@ export function OrbitEditor({ orbit }: { readonly orbit: ExplorerOrbit }) {
 			)}
 
 			<FieldProblem message={problemOf('center')} />
-			{orbit.error && <Notice error>{orbit.error}</Notice>}
+			{orbit.error && <Notice error>{formatSentence(orbit.error)}</Notice>}
 		</CollapsibleSection>
 	)
 }
@@ -147,7 +148,7 @@ export function CenterEditor() {
 
 // Why a draft cannot be solved, said under the field to fix; nothing when that field is fine.
 function FieldProblem({ message }: { readonly message?: string }) {
-	return message ? <Notice error>{message}</Notice> : null
+	return message ? <Notice error>{formatSentence(message)}</Notice> : null
 }
 
 // An instant typed as a Julian date TDB or as a TDB calendar date and time, with the problem of its value, if any.

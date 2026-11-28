@@ -153,7 +153,7 @@ export function MountPointingModel() {
 					<Checkbox label="Every mount" checked={all || !mount.device} onChange={setAll} disabled={!mount.device} title={mount.device ? 'List the models of every mount, which can be read but never used on this one.' : 'No Mount is assigned in Equipment Setup, so every model is listed.'} />
 				</div>
 				{'reason' in target && <Notice>{target.reason}</Notice>}
-				{importError && <Notice error>{importError}</Notice>}
+				{importError && <Notice error>{formatSentence(importError)}</Notice>}
 				{models.length === 0 ? (
 					<EmptyState title="No models" description="Build a model from the Main Camera, or import one." />
 				) : (
@@ -318,7 +318,7 @@ function ModelPanel({ context }: { readonly context: ModelContext }) {
 						Delete
 					</ConfirmButton>
 				</Actions>
-				{error && <Notice error>{error}</Notice>}
+				{error && <Notice error>{formatSentence(error)}</Notice>}
 			</CollapsibleSection>
 			{model ? (
 				<>

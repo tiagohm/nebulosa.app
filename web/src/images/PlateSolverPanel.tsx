@@ -307,7 +307,7 @@ function Execution({ documentKey, imageId, request, latest, shown, submitError, 
 				</Button>
 			</Actions>
 			{unavailable && <Notice>{unavailable} The settings apply to the next solve.</Notice>}
-			{submitError && <Notice error>{submitError}</Notice>}
+			{submitError && <Notice error>{formatSentence(submitError)}</Notice>}
 			{latest && status ? (
 				<div className="flex flex-col">
 					<DataRow label="Status" tone={status.tone}>
@@ -323,7 +323,7 @@ function Execution({ documentKey, imageId, request, latest, shown, submitError, 
 			{latest?.state === 'failed' && latest.error && <Notice error>{formatSentence(latest.error)}</Notice>}
 			{failedSearch && results[latest.jobId]?.warnings.map((warning) => <Notice key={warning}>{warning}</Notice>)}
 			{kept && <Notice>The solution of {formatClockTime(shown.queuedAt, timeZone, { seconds: true, named: true })} stays shown.</Notice>}
-			{resultError && <Notice error>{resultError}</Notice>}
+			{resultError && <Notice error>{formatSentence(resultError)}</Notice>}
 		</CollapsibleSection>
 	)
 }
@@ -489,7 +489,7 @@ function MountSync({ solution }: MountSyncProps) {
 				</ConfirmButton>
 			</Actions>
 			{blocker && <Notice>{blocker}</Notice>}
-			{error && <Notice error>{error}</Notice>}
+			{error && <Notice error>{formatSentence(error)}</Notice>}
 			{synced === key && !error && <Notice>The mount was synced on this solution.</Notice>}
 		</CollapsibleSection>
 	)

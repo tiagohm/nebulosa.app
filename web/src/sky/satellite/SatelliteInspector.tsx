@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatDegrees, formatFixed, formatFullTurn, formatLocalTime } from '../../format'
+import { formatDegrees, formatFixed, formatFullTurn, formatLocalTime, formatSentence } from '../../format'
 import type { SiteLocation } from '../../location/site'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { openArtificialSatellites } from '../../tools/artificialsatellites/artificialsatellites'
@@ -63,7 +63,7 @@ export function SatelliteInspector({ selection, observer, onSetObserver, timeZon
 				</div>
 			</CollapsibleSection>
 			<CollapsibleSection id="sky.position" title="Position" summary={position?.constellationName ?? position?.constellation}>
-				{positionError && <Notice error>{positionError}</Notice>}
+				{positionError && <Notice error>{formatSentence(positionError)}</Notice>}
 				{position && (
 					<>
 						<DataRow label="RA (of date)">{formatRightAscension(position.rightAscension)}</DataRow>
@@ -100,7 +100,7 @@ export function SatelliteInspector({ selection, observer, onSetObserver, timeZon
 						Show Next Pass
 					</Button>
 				)}
-				{nextPassError && <Notice error>{nextPassError}</Notice>}
+				{nextPassError && <Notice error>{formatSentence(nextPassError)}</Notice>}
 				{nextPass === null && <Notice>No pass above the horizon in the next two days.</Notice>}
 				{nextPass && (
 					<>

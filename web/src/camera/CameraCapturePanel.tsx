@@ -4,7 +4,7 @@ import { useSnapshot } from 'valtio'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
 import type { RoleAvailability } from '../equipment/availability'
 import { FileExplorerModal } from '../files/FileExplorerModal'
-import { formatClockDuration, formatTemperature, formatExposureTime, formatZonedDateTime } from '../format'
+import { formatClockDuration, formatTemperature, formatExposureTime, formatZonedDateTime, formatSentence } from '../format'
 import { cameraTabKey, releaseCameraFrame } from '../images/cameratabs'
 import { captureFramesState } from '../images/captureframes'
 import { imagesState } from '../images/images'
@@ -153,7 +153,7 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 					onResume={() => device && session && void resumeCapture(captureRuntime, device.connectionId, device.id, session.sessionId)}
 				/>
 				{!running && blocker && <Notice warning={availability.status === 'ready'}>{blocker}</Notice>}
-				{error && <Notice error>{error}</Notice>}
+				{error && <Notice error>{formatSentence(error)}</Notice>}
 			</CollapsibleSection>
 			{session && <CaptureState session={session} />}
 			{frame && <LastFrame frame={frame} />}
@@ -286,13 +286,13 @@ function CaptureState({ session }: CaptureStateProps) {
 				{session.endedAt !== undefined && <DataRow label="Ended">{formatZonedDateTime(session.endedAt, timeZone)}</DataRow>}
 				{dither && <DataRow label="Dithers">{String(dither.completed)}</DataRow>}
 			</DataList>
-			{dither?.error && <Notice error>{dither.error}</Notice>}
+			{dither?.error && <Notice error>{formatSentence(dither.error)}</Notice>}
 			{session.phase === 'failed' && session.captured > 0 && (
 				<Notice>
 					The capture did not complete: {session.captured} frames taken, {session.saved} saved.
 				</Notice>
 			)}
-			{session.previewError && <Notice error>{session.previewError}</Notice>}
+			{session.previewError && <Notice error>{formatSentence(session.previewError)}</Notice>}
 		</CollapsibleSection>
 	)
 }

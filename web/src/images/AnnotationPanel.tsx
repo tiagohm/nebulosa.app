@@ -366,7 +366,7 @@ function Analysis({ documentKey, imageId, request, context, view, wcsAvailable, 
 				</>
 			)}
 			{context && !context.observation && <Notice>The header has no observation date, so the stars are placed at the current time and no solar-system body can be searched.</Notice>}
-			{submitError && <Notice error>{submitError}</Notice>}
+			{submitError && <Notice error>{formatSentence(submitError)}</Notice>}
 			{latest ? <JobStatus latest={latest} shown={shown} noun="analysis" /> : imageId !== undefined && wcsAvailable && <Notice>No analysis of this image yet.</Notice>}
 			{shown && !active && !answered && <Notice warning>The WCS changed or the magnitude limit was raised since this result; run the analysis again to apply them.</Notice>}
 		</CollapsibleSection>
@@ -491,13 +491,13 @@ function SolarSystemBodies({ imageId, request, context, view, wcsAvailable, subm
 			</Actions>
 			{!result && <Notice>Online · IMCCE SkyBoT · predictions, not detections</Notice>}
 			{observation && !context.site && !result && <Notice>The header locates no site, so the bodies are geocentric: the Moon may be up to a degree off.</Notice>}
-			{submitError && <Notice error>{submitError}</Notice>}
+			{submitError && <Notice error>{formatSentence(submitError)}</Notice>}
 			{latest && <JobStatus latest={latest} shown={shown} noun="search" />}
 			{shown && !active && !answered && <Notice warning>The WCS changed or more groups were chosen since this result; search again to apply them.</Notice>}
 			{result?.warnings.map((warning) => (
 				<Notice key={warning}>{warning}</Notice>
 			))}
-			{resultError && <Notice error>{resultError}</Notice>}
+			{resultError && <Notice error>{formatSentence(resultError)}</Notice>}
 		</CollapsibleSection>
 	)
 }
@@ -563,7 +563,7 @@ function Objects({ local, solar, objects, annotation, selected, onSelect, onCent
 			{local.result?.warnings.map((warning) => (
 				<Notice key={warning}>{warning}</Notice>
 			))}
-			{local.resultError && <Notice error>{local.resultError}</Notice>}
+			{local.resultError && <Notice error>{formatSentence(local.resultError)}</Notice>}
 			{types.length > 2 && <Select label="Type" options={types} value={chosen} format={(option) => (option === ANY_TYPE ? 'All types' : option)} onChange={setType} />}
 			<Checkbox label="Center the selected object" checked={annotation.centerSelected} onChange={onCenterSelectedChange} />
 			{/* Every drawn object is listed, however many, in a frame of at most 280 px that draws only the rows in view. */}
@@ -672,7 +672,7 @@ function SelectedObject({ object, observationTime }: SelectedObjectProps) {
 					) : (
 						<Notice>This satellite cannot be opened in the Sky workspace.</Notice>
 					)}
-					{lookup?.id === object.id && lookup.error && <Notice error>{lookup.error}</Notice>}
+					{lookup?.id === object.id && lookup.error && <Notice error>{formatSentence(lookup.error)}</Notice>}
 				</>
 			) : (
 				<Notice>Click a marker in the image or an object in the list to inspect it.</Notice>

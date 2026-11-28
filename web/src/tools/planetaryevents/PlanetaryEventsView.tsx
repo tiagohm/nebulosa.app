@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useSnapshot } from 'valtio'
 import { downloadText } from '../../download'
-import { formatDate, MISSING } from '../../format'
+import { formatDate, MISSING, formatSentence } from '../../format'
 import { monthOf } from '../../location/calendar'
 import { openObservingSites, type SiteLocation } from '../../location/site'
 import { useActiveLocation, useDisplayZone } from '../../location/useLocation'
@@ -251,8 +251,8 @@ export function PlanetaryEvents() {
 								</Button>
 							</Notice>
 						)}
-						{state.searchError && <Notice error>{state.searchError}</Notice>}
-						{state.visibilityError && <Notice error>{state.visibilityError}</Notice>}
+						{state.searchError && <Notice error>{formatSentence(state.searchError)}</Notice>}
+						{state.visibilityError && <Notice error>{formatSentence(state.visibilityError)}</Notice>}
 						{answer && answer.events.length === 0 && (
 							<Notice>
 								<span className="block">{state.bodies.length === 0 ? 'No planet is chosen.' : state.kinds.length === 0 ? 'No kind of event is chosen.' : `No event of the chosen planets and kinds falls in this range.${unmatched.length > 0 ? ` ${unmatchedSentence(unmatched, state.bodies)}` : ''}`}</span>

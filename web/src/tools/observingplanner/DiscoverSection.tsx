@@ -2,7 +2,7 @@ import type { ObservingCandidate, SkyCatalogClass } from 'api'
 import { cn } from 'cn'
 import { type ReactNode, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatAngularSize, formatHours, formatSpan, MISSING } from '../../format'
+import { formatAngularSize, formatHours, formatSpan, MISSING, formatSentence } from '../../format'
 import type { Framing } from '../../framing/geometry'
 import type { SiteLocation } from '../../location/site'
 import { formatMagnitude } from '../../sky/format'
@@ -132,7 +132,7 @@ function CatalogDiscovery({ location, timeZone, onAdd }: DiscoverSectionProps) {
 				</div>
 				<Notice>Computed locally from the sky catalog and the analytical ephemerides; nothing is asked of the network or of a device.</Notice>
 			</section>
-			{state.discoveryError && <Notice error>{state.discoveryError}</Notice>}
+			{state.discoveryError && <Notice error>{formatSentence(state.discoveryError)}</Notice>}
 			{discovery && (
 				<section className="flex flex-col gap-2">
 					<div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -165,7 +165,7 @@ function CatalogDiscovery({ location, timeZone, onAdd }: DiscoverSectionProps) {
 				</section>
 			)}
 			{!discovery && state.discoveryLoading && <p className="m-0 text-sm text-ink-300">Evaluating the first targets…</p>}
-			{state.catalogError && <Notice error>{state.catalogError}</Notice>}
+			{state.catalogError && <Notice error>{formatSentence(state.catalogError)}</Notice>}
 			{catalog && (
 				<section className="flex flex-col gap-2">
 					<div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -406,7 +406,7 @@ function MinorBodySearch({ location, onAdd }: Pick<DiscoverSectionProps, 'locati
 				</div>
 				<Notice>Looked up in the JPL Small-Body Database. An analysis uses the SPK kernels, JPL Horizons, or saved orbital elements; offline, JPL is never asked.</Notice>
 			</form>
-			{search.error && <Notice error>{search.error}</Notice>}
+			{search.error && <Notice error>{formatSentence(search.error)}</Notice>}
 			{result?.kind === 'notFound' && <Notice>{result.message || 'No asteroid or comet matches this text.'}</Notice>}
 			{result?.kind === 'ambiguous' && (
 				<section className="flex flex-col gap-2">

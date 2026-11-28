@@ -6,7 +6,7 @@ import { catalogState } from '../../equipment/catalog'
 import { EquipmentSetupButton } from '../../equipment/EquipmentSetupButton'
 import { CAMERA_ROLES, type CameraRole, roleDefinition } from '../../equipment/roles'
 import { TelescopeModelSearch } from '../../equipment/TelescopeModelSearch'
-import { formatPixelSize, MISSING } from '../../format'
+import { formatPixelSize, MISSING, formatSentence } from '../../format'
 import { copyName, deleteFraming, discardFramingDraft, duplicateFraming, editFraming, framingSaveStatus, framingsState, overwriteFraming } from '../../framing/framings'
 import { FieldRows, SensorInputs, TelescopeInputs } from '../../framing/OpticsFields'
 import { nextFrameColor } from '../../framing/palette'
@@ -198,7 +198,7 @@ function NameSection({ id, name }: { readonly id: string; readonly name: string 
 			>
 				<TextInput label="Name" value={text} onChange={(event) => setText(event.target.value)} onBlur={commit} />
 			</form>
-			{error && <Notice error>{error}</Notice>}
+			{error && <Notice error>{formatSentence(error)}</Notice>}
 			<Actions>
 				<Button variant="secondary" onClick={() => void duplicate()}>
 					Duplicate

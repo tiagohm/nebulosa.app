@@ -2,7 +2,7 @@ import type { SpiceBody, SpiceCatalogItem, SpiceKernelSummary } from 'api'
 import { cn } from 'cn'
 import { type ChangeEvent, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatByteSize, MISSING } from '../../format'
+import { formatByteSize, MISSING, formatSentence } from '../../format'
 import { EmptyState, type WorkspacePanel, WorkspaceLayout, useWorkspacePanel } from '../../shell/WorkspaceLayout'
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
@@ -131,7 +131,7 @@ export function SpiceKernelLibrary() {
 			<div className="h-full overflow-y-auto bg-base-100">
 				{/* Installed and Bodies keep the column to the height of the workspace, so their lists scroll in their own frames below the headings. */}
 				<div className={cn('mx-auto flex max-w-7xl flex-col gap-4 p-4', (section === 'installed' || section === 'bodies') && 'h-full')}>
-					{state.errors.import && <Notice error>{state.errors.import}</Notice>}
+					{state.errors.import && <Notice error>{formatSentence(state.errors.import)}</Notice>}
 					{section === 'installed' && <Installed kernels={kernels} names={names} selected={selected} onSelect={setSelected} />}
 					{section === 'bodies' && <Bodies bodies={bodies} kernels={kernels} names={names} selected={selectedBody} onSelect={selectBody} />}
 					{section === 'calculate' && <Calculate bodies={bodies} kernels={kernels} names={names} />}

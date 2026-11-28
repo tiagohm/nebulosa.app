@@ -241,8 +241,8 @@ export function CompositionView({ projectId }: { readonly projectId: string }) {
 					{differs && validation.reusedCompositeId === undefined && <Notice>This mix differs from the latest composite.</Notice>}
 				</div>
 			)}
-			{errors.compose && <Notice error>{errors.compose}</Notice>}
-			{errors[`compose:${job?.jobId}`] && <Notice error>{errors[`compose:${job?.jobId}`]}</Notice>}
+			{errors.compose && <Notice error>{formatSentence(errors.compose)}</Notice>}
+			{errors[`compose:${job?.jobId}`] && <Notice error>{formatSentence(errors[`compose:${job?.jobId}`])}</Notice>}
 			{job?.state === 'failed' && job.error && <Notice error>{formatSentence(job.error)}</Notice>}
 			{items.length > 0 && (
 				<>

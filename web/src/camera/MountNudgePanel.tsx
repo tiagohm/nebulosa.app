@@ -8,7 +8,7 @@ import { roleAvailability } from '../equipment/availability'
 import { deviceState, ROLE_STATUS_LABELS, switchDevice } from '../equipment/equipment'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import type { RoleDevice } from '../equipment/useEquipment'
-import { MISSING } from '../format'
+import { MISSING, formatSentence } from '../format'
 import { operationsState, runningOn } from '../operations'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { useMediaQuery, WIDE_SCREEN } from '../shell/useMediaQuery'
@@ -216,7 +216,7 @@ export function MountNudgeSections({ mount, camera, orientation }: MountNudgeTar
 					<DataRow label="Camera">{cameraStatus(cameraSession)}</DataRow>
 				</DataList>
 				{!blocker && !captureRunning(cameraSession) && <Notice>Start a loop in Acquisition to watch the field move; it keeps running when you come back here.</Notice>}
-				{runtime.error && <Notice error>{runtime.error}</Notice>}
+				{runtime.error && <Notice error>{formatSentence(runtime.error)}</Notice>}
 			</CollapsibleSection>
 		</>
 	)

@@ -202,7 +202,7 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 						Open {blockingMount.name} in Equipment Control
 					</LinkButton>
 				)}
-				{error && <Notice error>{error}</Notice>}
+				{error && <Notice error>{formatSentence(error)}</Notice>}
 			</CollapsibleSection>
 			<CollapsibleSection id="images.target-centering.target" title="Target" summary={shownTarget?.label ?? targetText(shownTarget, coordinates)}>
 				<AngleField label="RA (J2000)" hour value={shownTarget?.rightAscension} placeholder="Such as 10h 45m 03s" disabled={locked} onChange={(rightAscension) => edit({ ...draft, rightAscension })} />
@@ -463,7 +463,7 @@ function SessionState({ session, style }: { readonly session: TargetCenteringSes
 				)}
 			</DataList>
 			{step === 'exposing' && <FrameProgress exposure={exposure} />}
-			{error && <Notice error>{error}</Notice>}
+			{error && <Notice error>{formatSentence(error)}</Notice>}
 			{warnings.length > 0 && <Notice warning>{formatSentence(warnings.at(-1)!)}</Notice>}
 			{senseSource && senseSource !== 'stored' && <Notice>{`Rotation sense of ${rotatorName ?? 'the rotator'}: ${TARGET_CENTERING_SENSE_SOURCE_LABELS[senseSource]}.`}</Notice>}
 		</>

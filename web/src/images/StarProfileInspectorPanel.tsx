@@ -2,7 +2,7 @@ import type { SampleConversion, StarProfileMeasured, StarProfileNoStarReason } f
 import type { MoffatFitFailureReason } from 'nebulosa/src/imaging/stars/profile.moffat'
 import { toArcsec } from 'nebulosa/src/math/units/angle'
 import { useSnapshot } from 'valtio'
-import { formatDegrees, formatFixed, formatPixelLength, formatPixelPosition, MISSING } from '../format'
+import { formatDegrees, formatFixed, formatPixelLength, formatPixelPosition, MISSING, formatSentence } from '../format'
 import { usePlateSolution } from '../platesolving/usePlateSolution'
 import { isotropicPixelScaleAt } from '../platesolving/wcs'
 import { activeProfile, profileState, setStarProfileSettings, starProfileSettings } from '../profile/profile'
@@ -155,7 +155,7 @@ function Selection({ documentKey, state, star, settings, unavailable, hidden, un
 			)}
 			{measuring && <Notice>Measuring…</Notice>}
 			{reason && <Notice warning>{NO_STAR_MESSAGES[reason]}</Notice>}
-			{state?.error && <Notice error>{state.error}</Notice>}
+			{state?.error && <Notice error>{formatSentence(state.error)}</Notice>}
 			{changed && !measuring && <Notice warning>The settings changed since this measurement; analyze the star again to apply them.</Notice>}
 		</CollapsibleSection>
 	)

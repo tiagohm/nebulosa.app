@@ -1,7 +1,7 @@
 import type { ObservatoryCamera } from 'api'
 import { type Ref, type RefObject, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatClockDuration } from '../../format'
+import { formatClockDuration, formatSentence } from '../../format'
 import { siteState } from '../../location/site'
 import { Button } from '../../ui/Button'
 import { Icon } from '../../ui/Icon'
@@ -76,7 +76,7 @@ export function CameraTile({ camera, arranging, canMove, onEdit, onEnlarge, onMo
 					<StatusBadge tone={status.tone} label={status.label} />
 				</div>
 				<CameraMeta camera={camera} />
-				{status.detail && <Notice error={status.tone === 'danger'}>{status.detail}</Notice>}
+				{status.detail && <Notice error={status.tone === 'danger'}>{formatSentence(status.detail)}</Notice>}
 				<div className="flex flex-wrap items-center gap-1">
 					<PlaybackControls camera={camera} video={video} onEnlarge={onEnlarge} />
 					<span className="ml-auto flex items-center gap-1">

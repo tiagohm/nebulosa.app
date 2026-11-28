@@ -2,7 +2,7 @@ import type { LocalViewHandedness, LocalViewOrientationMode } from 'api'
 import { cn } from 'cn'
 import { useRef } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatGeographic, formatKilometers, formatLongDateTime, formatLongDuration } from '../../format'
+import { formatGeographic, formatKilometers, formatLongDateTime, formatLongDuration, formatSentence } from '../../format'
 import { useDisplayZone, useToolLocation } from '../../location/useLocation'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { Button } from '../../ui/Button'
@@ -116,7 +116,7 @@ export function SolarEclipsePanel() {
 					</LocalContent>
 					{localError && (
 						<>
-							<Notice error>{localError}</Notice>
+							<Notice error>{formatSentence(localError)}</Notice>
 							<Button variant="secondary" className="self-start" onClick={() => void loadLocal(solarEclipseState)}>
 								Retry
 							</Button>

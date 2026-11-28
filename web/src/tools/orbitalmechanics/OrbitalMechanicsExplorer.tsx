@@ -3,6 +3,7 @@ import { cn } from 'cn'
 import { type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { downloadText } from '../../download'
+import { formatSentence } from '../../format'
 import { useActiveSite } from '../../location/useLocation'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { useMediaQuery, WIDE_SCREEN } from '../../shell/useMediaQuery'
@@ -200,7 +201,7 @@ function OrbitList() {
 
 	return (
 		<CollapsibleSection id="orbitalmechanics.orbits" title="Orbits" summary={`${state.orbits.length}`}>
-			{state.importError && <Notice error>{state.importError}</Notice>}
+			{state.importError && <Notice error>{formatSentence(state.importError)}</Notice>}
 			<div className="flex flex-col gap-1" onKeyDown={onKeyDown}>
 				{state.orbits.map((orbit) => (
 					<div key={orbit.id} className={cn('flex items-center gap-2 rounded-sm px-2 py-1', orbit.id === state.selected ? 'bg-accent-subtle' : 'hover:bg-base-300')}>

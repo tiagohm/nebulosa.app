@@ -1,6 +1,6 @@
 import type { PlanetaryEvent, PlanetaryEventBody, PlanetaryEventSeries, PlanetaryEventVisibility } from 'api'
 import { useState } from 'react'
-import { formatDate, formatDateTime, formatDegrees, formatFixed, formatFullTurn, formatPercent, formatSpan, formatZonedDateTime, MISSING } from '../../format'
+import { formatDate, formatDateTime, formatDegrees, formatFixed, formatFullTurn, formatPercent, formatSpan, formatZonedDateTime, MISSING, formatSentence } from '../../format'
 import type { SiteLocation } from '../../location/site'
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
@@ -91,7 +91,7 @@ export function PlanetaryEventDetails({
 				<SectionHeading>Curve</SectionHeading>
 				{chart && <PlanetaryEventChart series={chart} />}
 				{!chart && seriesLoading && <Notice>Sampling the curve…</Notice>}
-				{seriesError && <Notice error>{seriesError}</Notice>}
+				{seriesError && <Notice error>{formatSentence(seriesError)}</Notice>}
 			</div>
 			<details className="border-t border-line-100">
 				<DisclosureSummary title="Circumstances at the event" />

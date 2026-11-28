@@ -206,7 +206,7 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 				</Actions>
 				{!running && (blocker ? <Notice>{blocker}</Notice> : !followUp && catalogCamera !== undefined && <Notice>{preflight}</Notice>)}
 				{!running && <CatalogCameraNotice device={device} lead="Frames will be recorded against" purpose="to acquire calibration frames" />}
-				{error && <Notice error>{error}</Notice>}
+				{error && <Notice error>{formatSentence(error)}</Notice>}
 				{session && <SessionReadings session={session} />}
 			</CollapsibleSection>
 			{session && <Results session={session} />}
@@ -369,7 +369,7 @@ function FilterRow({ index, filter, name, wheel, named, brightness, open, remova
 			<NumberInput label="First exposure" value={filter.initialExposure} min={filter.minimumExposure} max={filter.maximumExposure} step={0.01} suffix="s" disabled={disabled} onChange={(initialExposure) => onChange({ initialExposure })} />
 			<NumberInput label="Min exposure" value={filter.minimumExposure} min={0.001} max={FLAT_WIZARD_MAXIMUM_EXPOSURE} step={0.001} suffix="s" disabled={disabled} onChange={(minimumExposure) => onChange({ minimumExposure })} />
 			<NumberInput label="Max exposure" value={filter.maximumExposure} min={0.001} max={FLAT_WIZARD_MAXIMUM_EXPOSURE} step={0.1} suffix="s" disabled={disabled} onChange={(maximumExposure) => onChange({ maximumExposure })} />
-			{problems.exposure && <Notice error>{problems.exposure}</Notice>}
+			{problems.exposure && <Notice error>{formatSentence(problems.exposure)}</Notice>}
 			<NumberInput label="Target min" value={filter.targetRange[0]} min={0} step={100} suffix="DN" disabled={disabled} onChange={(minimum) => onChange({ targetRange: [minimum, filter.targetRange[1]] })} />
 			<NumberInput label="Target max" value={filter.targetRange[1]} min={0} step={100} suffix="DN" disabled={disabled} onChange={(maximum) => onChange({ targetRange: [filter.targetRange[0], maximum] })} />
 			<Notice error={problems.target !== undefined}>{problems.target ?? 'The target applies to the brightest plane of the frame; the other planes of a color sensor are only checked for clipping.'}</Notice>
@@ -454,7 +454,7 @@ function Results({ session }: { readonly session: FlatWizardSessionSummary }) {
 				<Notice key={`${note.error}:${note.text}`} error={note.error}>{`${note.filters.join(', ')}: ${note.text}`}</Notice>
 			))}
 			{session.request.generateMasters && session.endedAt !== undefined && completed.length > 0 && <Notice>{`${completed.map((run) => run.name).join(', ')} went to the Calibration Library to become master flats.`}</Notice>}
-			{session.cleanupWarning && <Notice error>{session.cleanupWarning}</Notice>}
+			{session.cleanupWarning && <Notice error>{formatSentence(session.cleanupWarning)}</Notice>}
 		</CollapsibleSection>
 	)
 }

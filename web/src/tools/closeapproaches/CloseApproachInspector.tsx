@@ -1,7 +1,7 @@
 import type { CloseApproach, CloseApproachBody, MinorBody, MinorBodyDetails, MinorBodyPublishedValue } from 'api'
 import type { ReactNode } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatDate, formatDateTime, formatFixed, formatZonedDateTime, MISSING } from '../../format'
+import { formatDate, formatDateTime, formatFixed, formatZonedDateTime, MISSING, formatSentence } from '../../format'
 import type { DisplayZone } from '../../location/zone'
 import { CLOSE_APPROACH_BODIES, type CloseApproachDistanceDisplay } from '../../profile/schema'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
@@ -223,7 +223,7 @@ function OtherApproachesSection({ zone, distanceDisplay }: Omit<EncounterProps, 
 		<CollapsibleSection id="closeapproaches.other-approaches" title="Other Approaches" summary={history && `${history.total} in this span`} defaultOpen={false}>
 			<Select label="Target" options={CLOSE_APPROACH_BODIES} value={historyBody} format={(value: CloseApproachBody) => BODY_NAMES[value]} onChange={(value) => void filterCloseApproachHistory(closeApproachesState, { historyBody: value })} />
 			<Select label="Span" options={HISTORY_WINDOWS} value={historyWindow} format={(value) => HISTORY_WINDOW_LABELS[value]} onChange={(value) => void filterCloseApproachHistory(closeApproachesState, { historyWindow: value })} />
-			{historyError && <Notice error>{historyError}</Notice>}
+			{historyError && <Notice error>{formatSentence(historyError)}</Notice>}
 			{historyLoading && !history && <Notice>Reading from JPL…</Notice>}
 			{history?.rows.length === 0 && <Notice>No approaches in this span.</Notice>}
 			<ul className="m-0 flex list-none flex-col gap-1 p-0">

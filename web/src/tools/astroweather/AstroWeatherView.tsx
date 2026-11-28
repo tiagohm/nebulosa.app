@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatClockTime } from '../../format'
+import { formatClockTime, formatSentence } from '../../format'
 import { openObservingSites } from '../../location/site'
 import { useActiveLocation, useDisplayZone } from '../../location/useLocation'
 import { describeDisplayZone } from '../../location/zone'
@@ -126,7 +126,7 @@ export function AstroWeather() {
 							<p className="m-0 truncate">{describeDisplayZone(displayZone)}</p>
 						</div>
 					</div>
-					{nightError && <Notice error>{nightError}</Notice>}
+					{nightError && <Notice error>{formatSentence(nightError)}</Notice>}
 					{night && evaluation ? (
 						<>
 							<ForecastSummary forecast={shown} loaded={!!forecast} loading={forecastLoading} error={forecastError} night={night} evaluation={evaluation} mode={mode} timeZone={timeZone} />

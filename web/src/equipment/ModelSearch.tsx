@@ -1,5 +1,6 @@
 import { cn } from 'cn'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { formatSentence } from '../format'
 import { Notice } from '../ui/Notice'
 import { TextInput } from '../ui/TextInput'
 
@@ -120,7 +121,7 @@ export function ModelSearch<T extends { readonly model: string }>({ label, place
 					</ul>
 				)}
 			</div>
-			{catalog.state === 'failed' && <Notice error>{catalog.error}</Notice>}
+			{catalog.state === 'failed' && <Notice error>{formatSentence(catalog.error)}</Notice>}
 			{catalog.state === 'loaded' && catalog.models.length === 0 && <Notice>{empty}</Notice>}
 		</div>
 	)

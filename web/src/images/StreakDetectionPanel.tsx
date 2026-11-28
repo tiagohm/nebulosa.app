@@ -259,7 +259,7 @@ function Analysis({ imageId, request, latest, shown, submitError, unavailable }:
 				</Button>
 			</Actions>
 			{unavailable && <Notice>{unavailable} The settings apply to the next detection.</Notice>}
-			{submitError && <Notice error>{submitError}</Notice>}
+			{submitError && <Notice error>{formatSentence(submitError)}</Notice>}
 			{latest && status ? (
 				<DataList>
 					<DataRow label="Status" tone={status.tone}>
@@ -326,7 +326,7 @@ function Verdict({ job, result, resultError, selected, onSelect }: VerdictProps)
 			{result?.warnings.map((warning) => (
 				<Notice key={warning}>{warning}</Notice>
 			))}
-			{resultError && <Notice error>{resultError}</Notice>}
+			{resultError && <Notice error>{formatSentence(resultError)}</Notice>}
 			{count === 0 ? (
 				<Notice>No streaks cross this frame longer than the minimum length.</Notice>
 			) : (

@@ -210,7 +210,7 @@ export function PointingModelBuilderSections({ device, availability, role, mount
 						Open {blockingMount.name} in Equipment Control
 					</LinkButton>
 				)}
-				{error && <Notice error>{error}</Notice>}
+				{error && <Notice error>{formatSentence(error)}</Notice>}
 			</CollapsibleSection>
 			{model?.latest && <Results model={model} verifying={running && session?.kind === 'verification'} locked={locked || blocker !== undefined} blocker={blocker} onVerify={verify} />}
 			<CollapsibleSection id="images.pointing-model-builder.point-generation" title="Point Generation" summary={`${PATTERN_LABELS[shown.pattern]} · ${shown.count} points · ≥${shown.minimumAltitude}°`}>

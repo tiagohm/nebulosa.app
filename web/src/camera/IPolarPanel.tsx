@@ -207,7 +207,7 @@ export function IPolarSections({ device, availability, mount, settings: identity
 						Open {mount.device.name} in Equipment Control
 					</LinkButton>
 				)}
-				{error && <Notice error>{error}</Notice>}
+				{error && <Notice error>{formatSentence(error)}</Notice>}
 				{session && <SessionNotes session={session} />}
 			</CollapsibleSection>
 			{session && <Calibration session={session} details={details} />}

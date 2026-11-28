@@ -223,7 +223,7 @@ function Execution({ imageId, request, job, submitError, unavailable }: Executio
 				</Button>
 			</Actions>
 			{unavailable && <Notice>{unavailable} The settings apply to the next detection.</Notice>}
-			{submitError && <Notice error>{submitError}</Notice>}
+			{submitError && <Notice error>{formatSentence(submitError)}</Notice>}
 			{job && status ? (
 				<div className="flex flex-col">
 					<DataRow label="Status" tone={status.tone}>
@@ -268,7 +268,7 @@ function Measurement({ job, result, resultError }: MeasurementProps) {
 			{result?.warnings.map((warning) => (
 				<Notice key={warning}>{warning}</Notice>
 			))}
-			{resultError && <Notice error>{resultError}</Notice>}
+			{resultError && <Notice error>{formatSentence(resultError)}</Notice>}
 		</CollapsibleSection>
 	)
 }

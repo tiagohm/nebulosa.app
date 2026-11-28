@@ -126,7 +126,7 @@ function CohortCard({ projectId, cohort }: { readonly projectId: string; readonl
 					A flat needs a dark or a bias: divided by the flat, the pedestal of the lights would imprint its dust and vignetting inverted.
 				</Notice>
 			)}
-			{errors[key] && <Notice error>{errors[key]}</Notice>}
+			{errors[key] && <Notice error>{formatSentence(errors[key])}</Notice>}
 		</div>
 	)
 }
@@ -202,8 +202,8 @@ export function QualityView({ projectId, group, onGroup, selected, onSelect, onC
 					</Button>
 				</div>
 			)}
-			{errors.analysis && <Notice error>{errors.analysis}</Notice>}
-			{errors[`analysis:${job?.jobId}`] && <Notice error>{errors[`analysis:${job?.jobId}`]}</Notice>}
+			{errors.analysis && <Notice error>{formatSentence(errors.analysis)}</Notice>}
+			{errors[`analysis:${job?.jobId}`] && <Notice error>{formatSentence(errors[`analysis:${job?.jobId}`])}</Notice>}
 			{job?.state === 'failed' && job.error && <Notice error>{formatSentence(job.error)}</Notice>}
 			{job?.state === 'cancelled' && <Notice>The analysis was cancelled; what it measured is kept.</Notice>}
 			{filters.length > 0 && group !== undefined && (
@@ -271,7 +271,7 @@ function SettingsForm({ project, groups }: { readonly project: StackingProjectDe
 						Save Settings
 					</Button>
 				</div>
-				{errors.settings && <Notice error>{errors.settings}</Notice>}
+				{errors.settings && <Notice error>{formatSentence(errors.settings)}</Notice>}
 				<Notice className="max-w-prose">Frames failing a threshold stay in the project and out of the stack. A threshold of 0 checks nothing. Every filter registers onto the reference of the project reference filter.</Notice>
 			</div>
 		</details>

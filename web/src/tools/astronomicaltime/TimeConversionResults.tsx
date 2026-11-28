@@ -3,7 +3,7 @@ import { cn } from 'cn'
 import { formatHMS } from 'nebulosa/src/math/units/angle'
 import { useEffect, useRef, useState } from 'react'
 import { copyText } from '../../clipboard'
-import { formatDegrees, formatHourAngle } from '../../format'
+import { formatDegrees, formatHourAngle, formatSentence } from '../../format'
 import { describeDisplayZone, type DisplayZone } from '../../location/zone'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { DataList, DataRow } from '../../ui/DataRow'
@@ -155,7 +155,7 @@ export function TimeConversionResults({ result, zone, located, current, rightAsc
 			{(hourAngle !== undefined || rightAscensionError) && (
 				<CollapsibleSection id="tools.astronomicalTime.hourAngleResult" title="Hour Angle">
 					{rightAscensionError ? (
-						<Notice error>{rightAscensionError}</Notice>
+						<Notice error>{formatSentence(rightAscensionError)}</Notice>
 					) : (
 						hourAngle !== undefined && (
 							<>

@@ -3,7 +3,7 @@ import { AU_KM, DAYSEC } from 'nebulosa/src/core/constants'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { downloadText } from '../../download'
-import { formatSignificant } from '../../format'
+import { formatSignificant, formatSentence } from '../../format'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
@@ -158,7 +158,7 @@ export function OrbitComparison() {
 				)}
 			</Actions>
 			{refusal && <Notice>{refusal}</Notice>}
-			{state.comparisonError && <Notice error>{state.comparisonError}</Notice>}
+			{state.comparisonError && <Notice error>{formatSentence(state.comparisonError)}</Notice>}
 			{comparison && (
 				<>
 					<DataRow label="Target">{comparison.response.name}</DataRow>

@@ -1,6 +1,7 @@
 import type { ObservingConstraints } from 'api'
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { formatSentence } from '../../format'
 import type { SiteLocation } from '../../location/site'
 import { Button } from '../../ui/Button'
 import { Modal, ModalActions } from '../../ui/Modal'
@@ -96,7 +97,7 @@ export function AddToPlan({ target, onClose, location, siteId, eveningDate, cons
 						This plan is for the night of <span className="whitespace-nowrap">{chosen.eveningDate}</span>, not <span className="whitespace-nowrap">{eveningDate}</span>: the target is judged against that night's windows and the plan's constraints.
 					</p>
 				)}
-				{error && <Notice error>{error}</Notice>}
+				{error && <Notice error>{formatSentence(error)}</Notice>}
 			</div>
 			<ModalActions>
 				<Button variant="secondary" onClick={onClose}>

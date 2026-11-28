@@ -1,5 +1,6 @@
 import { cn } from 'cn'
 import { createContext, type KeyboardEvent, type ReactNode, useContext, useId, useState } from 'react'
+import { formatSentence } from '../../format'
 import type { OpticalConfiguration } from '../../framing/geometry'
 import { Button } from '../../ui/Button'
 import { DataRow } from '../../ui/DataRow'
@@ -140,7 +141,7 @@ export function NumberField({ label, field = label, value, onChange, suffix, opt
 				/>
 				{suffix && <InputSuffix>{suffix}</InputSuffix>}
 			</StepperFrame>
-			{issue && <Notice error>{issue.reason}</Notice>}
+			{issue && <Notice error>{formatSentence(issue.reason)}</Notice>}
 		</Field>
 	)
 }

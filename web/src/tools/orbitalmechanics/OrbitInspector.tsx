@@ -1,7 +1,7 @@
 import type { OrbitAngle, OrbitElementsPayload, OrbitSolveResponse, OrbitVector, OrbitWarning } from 'api'
 import { RAD2DEG } from 'nebulosa/src/core/constants'
 import { useSnapshot } from 'valtio'
-import { formatDateTime, formatDegrees, formatFixed, formatFullTurn, formatZonedDateTime, MISSING } from '../../format'
+import { formatDateTime, formatDegrees, formatFixed, formatFullTurn, formatZonedDateTime, MISSING, formatSentence } from '../../format'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { useMediaQuery, WIDE_SCREEN } from '../../shell/useMediaQuery'
@@ -96,7 +96,7 @@ export function OrbitInspector({ orbit }: { readonly orbit: ExplorerOrbit }) {
 				</span>
 				{state.inspecting && <Notice>Reading exact values…</Notice>}
 				{stale && <Notice>These values belong to the last valid definition, dashed in the scene, until the new one is solved.</Notice>}
-				{state.inspectionError && <Notice error>{state.inspectionError}</Notice>}
+				{state.inspectionError && <Notice error>{formatSentence(state.inspectionError)}</Notice>}
 				{solution.warnings.map((e) => (
 					<Notice key={e} warning>{`Warning: ${WARNING_TEXTS[e]}`}</Notice>
 				))}

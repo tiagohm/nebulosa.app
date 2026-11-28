@@ -5,7 +5,7 @@ import { DeviceLink } from '../equipment-control/DeviceLink'
 import { type RoleAvailability, roleAvailability } from '../equipment/availability'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import { type RoleDevice, useRoleDevice } from '../equipment/useEquipment'
-import { formatClockDuration, formatExposureTime, formatPixelLength, formatZonedDateTime, MISSING } from '../format'
+import { formatClockDuration, formatExposureTime, formatPixelLength, formatZonedDateTime, MISSING, formatSentence } from '../format'
 import { useActiveTimeZone } from '../location/useLocation'
 import { operationsState } from '../operations'
 import { activeProfile, autoFocusSettings, exposureSettings, profileState, setAutoFocusSettings, starDetectionSettings } from '../profile/profile'
@@ -138,7 +138,7 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 				{blocker && <Notice>{blocker}</Notice>}
 				{!running && !focuserDevice && <EquipmentSetupButton />}
 				{running && <Notice>{session!.request.restoreOnStop ? 'A stop moves the focuser back to the start position; a second stop leaves it where it stands.' : 'A stop leaves the focuser where it stands.'}</Notice>}
-				{error && <Notice error>{error}</Notice>}
+				{error && <Notice error>{formatSentence(error)}</Notice>}
 			</CollapsibleSection>
 			<CollapsibleSection id="images.auto-focus.algorithm" summary={`${FITTING_MODE_LABELS[settings.fittingMode]} · ${stepSize} steps`} title="Algorithm">
 				<Select label="Curve fitting" options={FITTING_MODES} value={settings.fittingMode} format={(mode) => FITTING_MODE_LABELS[mode]} disabled={locked} onChange={(fittingMode) => update({ fittingMode })} />

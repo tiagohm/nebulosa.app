@@ -1,7 +1,7 @@
 import type { MinorBody, SpiceCatalogItem, SpiceCatalogSystem, SpiceKernelGenerationSource } from 'api'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatByteSize } from '../../format'
+import { formatByteSize, formatSentence } from '../../format'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { searchMinorBodies } from '../../sky/sky'
 import { Actions } from '../../ui/Actions'
@@ -202,7 +202,7 @@ export function CatalogDetails({ item, onShowKernel }: CatalogDetailsProps) {
 			</DataList>
 			<span className="text-xs leading-4 break-all text-ink-300">{item.url}</span>
 			{job && <JobItem job={job} onShowKernel={onShowKernel} />}
-			{state.errors[key] && <Notice error>{state.errors[key]}</Notice>}
+			{state.errors[key] && <Notice error>{formatSentence(state.errors[key])}</Notice>}
 			<Actions>
 				{item.kernelId ? (
 					<Button variant="secondary" onClick={() => item.kernelId && onShowKernel(item.kernelId)}>
@@ -333,7 +333,7 @@ function SmallBody({ onShowKernel }: { readonly onShowKernel: (id: string) => vo
 				</>
 			)}
 			{job && <JobItem job={job} onShowKernel={onShowKernel} />}
-			{state.errors.generate && <Notice error>{state.errors.generate}</Notice>}
+			{state.errors.generate && <Notice error>{formatSentence(state.errors.generate)}</Notice>}
 		</LibrarySection>
 	)
 }

@@ -3,7 +3,7 @@ import { cn } from 'cn'
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { isActive } from '../analysis'
-import { formatCount, formatFixed, formatPercent, formatSampleValue, MISSING } from '../format'
+import { formatCount, formatFixed, formatPercent, formatSampleValue, MISSING, formatSentence } from '../format'
 import { collapsibleSections, sectionOpen } from '../shell/collapsible'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { Actions } from '../ui/Actions'
@@ -143,7 +143,7 @@ export function ImageStatisticsSection({ document, view }: ImageStatisticsSectio
 						</Button>
 					</Actions>
 					{view?.statistics.areaDropped && <Notice>The area was cleared: the frame shown has another size.</Notice>}
-					{error && <Notice error>{error}</Notice>}
+					{error && <Notice error>{formatSentence(error)}</Notice>}
 					{active && <Notice>Measuring{job?.state === 'queued' ? ' (queued)' : ''}…</Notice>}
 					{result && <StatisticsBody key={result.jobId} result={result} choices={choices} onChoices={setChoices} />}
 				</>

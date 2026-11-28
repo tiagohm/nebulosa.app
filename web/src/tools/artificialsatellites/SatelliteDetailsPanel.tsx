@@ -1,6 +1,6 @@
 import type { SatelliteQuality } from 'api'
 import { useSnapshot } from 'valtio'
-import { formatClockTime, formatDegrees, formatDuration, formatFixed, formatFullTurn, formatGeographic, formatKilometers, formatSpan, formatSpeed, formatZonedDateTime } from '../../format'
+import { formatClockTime, formatDegrees, formatDuration, formatFixed, formatFullTurn, formatGeographic, formatKilometers, formatSpan, formatSpeed, formatZonedDateTime, formatSentence } from '../../format'
 import { type GeographicLocation, openObservingSites } from '../../location/site'
 import type { DisplayZone } from '../../location/zone'
 import { activeProfile, profileState, satelliteFavorites, setSatelliteFavorite } from '../../profile/profile'
@@ -104,7 +104,7 @@ function NextPassSection({ name, observer, timeZone }: NextPassSectionProps) {
 
 	return (
 		<CollapsibleSection id="satellites.nextPass" title="Next Visible Pass" summary={summary}>
-			{nextPassError && <Notice error>{nextPassError}</Notice>}
+			{nextPassError && <Notice error>{formatSentence(nextPassError)}</Notice>}
 			{nextPassLoading && nextPass === undefined && <Notice>{`Searching the next ${days} days…`}</Notice>}
 			{nextPass === null && <Notice>{`No visible pass above ${NEXT_PASS_MIN_ALTITUDE}° in the next ${days} days.`}</Notice>}
 			{nextPass && first && last && highest && (
@@ -164,7 +164,7 @@ export function SatelliteDetailsPanel({ observer, zone }: SatelliteDetailsPanelP
 		<>
 			<CollapsibleSection id="satellites.satellite" title="Satellite" summary={name}>
 				<ObjectTitle name={name} />
-				{detailsError && <Notice error>{detailsError}</Notice>}
+				{detailsError && <Notice error>{formatSentence(detailsError)}</Notice>}
 				<DataList>
 					<DataRow label="NORAD ID">{selectedId}</DataRow>
 					{object?.cosparId && <DataRow label="COSPAR ID">{object.cosparId}</DataRow>}
@@ -194,7 +194,7 @@ export function SatelliteDetailsPanel({ observer, zone }: SatelliteDetailsPanelP
 
 			{elements && (
 				<CollapsibleSection id="satellites.position" title="Position Now" summary={p?.altitude === undefined ? undefined : `altitude ${formatDegrees(p.altitude, 1)}`}>
-					{positionError && <Notice error>{positionError}</Notice>}
+					{positionError && <Notice error>{formatSentence(positionError)}</Notice>}
 					{p && position && (
 						<DataList>
 							<DataRow label="Time">{formatZonedDateTime(p.time, timeZone)}</DataRow>

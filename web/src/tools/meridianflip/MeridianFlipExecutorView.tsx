@@ -134,7 +134,7 @@ export function MeridianFlipExecutorView({ mount, monitor }: { readonly mount: R
 	return (
 		<div className="grid gap-x-8 gap-y-5 md:grid-cols-2">
 			<FlipSection title="Flip">
-				{error && <Notice error>{error}</Notice>}
+				{error && <Notice error>{formatSentence(error)}</Notice>}
 				<DataList>
 					<DataRow label="Window opens">{opensAt === undefined ? MISSING : `${formatLocalTime(opensAt, timeZone, now)}, ${formatFromNow(opensAt, now)}`}</DataRow>
 					<DataRow label="Window closes">{monitor?.timing.windowClosesAt === undefined ? MISSING : `${formatLocalTime(monitor.timing.windowClosesAt, timeZone, now)}, ${formatFromNow(monitor.timing.windowClosesAt, now)}`}</DataRow>

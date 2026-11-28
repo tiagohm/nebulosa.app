@@ -1,6 +1,7 @@
 import type { ObservatoryCamera } from 'api'
 import { useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { formatSentence } from '../../format'
 import { siteState } from '../../location/site'
 import { useActiveSite } from '../../location/useLocation'
 import { navigate, routeState } from '../../shell/route'
@@ -82,8 +83,8 @@ export function ObservatoryCamerasView() {
 							<IconButton icon="grip" label={cameras.length < 2 ? 'Arranging needs two cameras or more' : arranging ? 'Stop arranging the cameras' : 'Arrange the cameras'} pressed={arranging} disabled={cameras.length < 2 && !arranging} onClick={() => setArranging(!arranging)} />
 						</span>
 					</div>
-					{moveError && <Notice error>{moveError}</Notice>}
-					{state.loadError && !state.loaded && <Notice error>{state.loadError}</Notice>}
+					{moveError && <Notice error>{formatSentence(moveError)}</Notice>}
+					{state.loadError && !state.loaded && <Notice error>{formatSentence(state.loadError)}</Notice>}
 					{state.loaded && cameras.length === 0 ? (
 						<div className="rounded-md border border-line-100 bg-base-100">
 							<EmptyState
@@ -132,7 +133,7 @@ function FeatureNotices({ cameraCount }: { readonly cameraCount: number }) {
 					{gateway.status === 'restarting' && ' It is restarting.'}
 				</Notice>
 			)}
-			{secretKey && (secretKey.status === 'invalid' || (secretKey.status === 'unavailable' && cameraCount > 0)) && secretKey.message && <Notice error>{secretKey.message}</Notice>}
+			{secretKey && (secretKey.status === 'invalid' || (secretKey.status === 'unavailable' && cameraCount > 0)) && secretKey.message && <Notice error>{formatSentence(secretKey.message)}</Notice>}
 			{noVideo && icePort !== undefined && <Notice error>No video reached this browser. The video comes straight from the server over UDP port {icePort}: allow that port in the firewall of the server and of this network.</Notice>}
 		</>
 	)
@@ -166,7 +167,7 @@ function EnlargedCamera({ camera, onClose }: EnlargedCameraProps) {
 						<CameraMeta camera={camera} />
 					</div>
 				</div>
-				{status.detail && <Notice error={status.tone === 'danger'}>{status.detail}</Notice>}
+				{status.detail && <Notice error={status.tone === 'danger'}>{formatSentence(status.detail)}</Notice>}
 				<div className="flex flex-wrap items-center gap-1">
 					<PlaybackControls camera={camera} video={video} />
 				</div>

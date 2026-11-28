@@ -1,7 +1,7 @@
 import type { ObservingConstraints, ObservingPlanDocument, ObservingPlanItem, ObservingPlanItemPreview, ObservingPlanPreview } from 'api'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatDegrees, formatHours, formatSpan } from '../../format'
+import { formatDegrees, formatHours, formatSpan, formatSentence } from '../../format'
 import type { SiteLocation } from '../../location/site'
 import { useDisplayZone } from '../../location/useLocation'
 import { wallTimeToInstant, zonedWallTime } from '../../location/zone'
@@ -308,8 +308,8 @@ export function PlanSection({ planId, location, siteId, activeSite, onAnalyze }:
 					</span>
 				</Notice>
 			)}
-			{plans.errors[id] && <Notice error>{plans.errors[id]}</Notice>}
-			{tool.previewError && <Notice error>{tool.previewError}</Notice>}
+			{plans.errors[id] && <Notice error>{formatSentence(plans.errors[id])}</Notice>}
+			{tool.previewError && <Notice error>{formatSentence(tool.previewError)}</Notice>}
 			{preview && items.length > 0 && <PlanTotals preview={preview} count={items.length} />}
 			{items.length === 0 ? (
 				<div className="flex flex-col items-start gap-3 rounded-md border border-dashed border-line-200 p-4">
@@ -503,7 +503,7 @@ function ItemEditor({ item, preview, timeZone, first, last, names, canSchedule, 
 			</div>
 			<TextInput key={`notes-${item.notes}`} label="Notes" defaultValue={item.notes} onBlur={(event) => event.target.value !== item.notes && onChange((current) => ({ ...current, notes: event.target.value }))} />
 			<Notice>The priority (1 to 5) is a note for you: it never reorders or schedules anything.</Notice>
-			{startError && <Notice error>{startError}</Notice>}
+			{startError && <Notice error>{formatSentence(startError)}</Notice>}
 			{preview && preview.conflicts.length > 0 && (
 				<ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm text-danger">
 					{preview.conflicts.map((conflict) => (

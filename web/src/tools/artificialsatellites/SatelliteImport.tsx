@@ -1,5 +1,6 @@
 import { cn } from 'cn'
 import { useSnapshot } from 'valtio'
+import { formatSentence } from '../../format'
 import { Button } from '../../ui/Button'
 import { inputClassName } from '../../ui/Field'
 import { Notice } from '../../ui/Notice'
@@ -19,7 +20,7 @@ export function SatelliteImport() {
 			<Button className="self-start" disabled={importing || !importText.trim()} onClick={() => void importSatelliteElements(artificialSatellitesState)}>
 				Import
 			</Button>
-			{importError && <Notice error>{importError}</Notice>}
+			{importError && <Notice error>{formatSentence(importError)}</Notice>}
 			{importResult && (
 				<Notice>
 					{importResult.imported.length} imported{importResult.imported.length > 0 ? `: ${importResult.imported.map((entry) => entry.name).join(', ')}` : ''}.

@@ -1,7 +1,7 @@
 import type { MeteorRadiantPath, MeteorShowerDetail, MeteorShowerStates } from 'api'
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatDate, formatDateTime, formatDegrees, formatFullTurn, formatPercent } from '../../format'
+import { formatDate, formatDateTime, formatDegrees, formatFullTurn, formatPercent, formatSentence } from '../../format'
 import { browserFetch, fetchJson, jsonInit } from '../../http'
 import { siteObserver, type SiteLocation } from '../../location/site'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
@@ -117,7 +117,7 @@ export function MeteorShowerInspector({ selection, observer, onSetObserver, time
 			<CollapsibleSection id="sky.meteor.info" summary={detail?.name ?? selection.name} title="Meteor Shower">
 				<ObjectTitle name={detail?.name ?? selection.name} kind="Meteor shower radiant" designations={detail && [detail.code, detail.number === undefined ? undefined : `IAU ${detail.number}`, STATUS_LABELS[detail.status]].filter(Boolean).join(' · ')} />
 				{activity && state && <StatusBadge tone={activity.tone} label={`${activity.label} (${BASIS_LABELS[state.activityBasis]})`} />}
-				{error && <Notice error>{error}</Notice>}
+				{error && <Notice error>{formatSentence(error)}</Notice>}
 				<Actions>
 					<Button variant="secondary" disabled={!radiant} onClick={() => radiant && showCoordinateInSky(skyImageState, [radiant.rightAscension, radiant.declination], detail?.name ?? selection.name, false)}>
 						Center on Radiant

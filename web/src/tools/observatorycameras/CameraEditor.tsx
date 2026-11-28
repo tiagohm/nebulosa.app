@@ -2,6 +2,7 @@ import type { ObservatoryCamera, RtspTransport } from 'api'
 import { nanoid } from 'nanoid'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { formatSentence } from '../../format'
 import { siteState } from '../../location/site'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
@@ -88,7 +89,7 @@ export function CameraEditor({ camera, defaultSiteId, onClose }: CameraEditorPro
 				</div>
 				<Checkbox label="Enabled" checked={enabled} onChange={setEnabled} />
 				<Notice>The address is stored encrypted on the server and never shown again. Prefer an H.264 stream without B-frames, such as a substream of the camera; video is relayed as the camera sends it, never transcoded.</Notice>
-				{error && <Notice error>{error}</Notice>}
+				{error && <Notice error>{formatSentence(error)}</Notice>}
 				<ModalActions>
 					{camera && (
 						<ConfirmButton title="Delete the camera?" message={`${camera.name} and its address are deleted from the server.`} confirmLabel="Delete" destructive onConfirm={() => void remove()}>

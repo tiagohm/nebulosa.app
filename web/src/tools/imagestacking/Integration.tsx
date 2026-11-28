@@ -127,8 +127,8 @@ export function IntegrationView({ projectId }: { readonly projectId: string }) {
 					{plan && plan.groups.length > 0 && current && <Notice>Every filter already has a master of these frames and recipe.</Notice>}
 				</div>
 			)}
-			{errors.run && <Notice error>{errors.run}</Notice>}
-			{errors[`run:${job?.jobId}`] && <Notice error>{errors[`run:${job?.jobId}`]}</Notice>}
+			{errors.run && <Notice error>{formatSentence(errors.run)}</Notice>}
+			{errors[`run:${job?.jobId}`] && <Notice error>{formatSentence(errors[`run:${job?.jobId}`])}</Notice>}
 			{job?.state === 'failed' && job.error && <Notice error>{formatSentence(job.error)}</Notice>}
 			{job?.state === 'cancelled' && <Notice>The run was cancelled; the masters it published stay below.</Notice>}
 			{job?.state === 'completed' && <Notice>{`The run ended: ${job.published ?? 0} ${job.published === 1 ? 'master' : 'masters'} published.`}</Notice>}

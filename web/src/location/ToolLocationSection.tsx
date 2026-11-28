@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatElevation, formatGeographic } from '../format'
+import { formatElevation, formatGeographic, formatSentence } from '../format'
 import { activeProfile, profileState } from '../profile/profile'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { Button } from '../ui/Button'
@@ -88,7 +88,7 @@ function ManualForm({ start, elevation, onApply }: ManualFormProps) {
 			{elevation && <TextInput label="Elevation" suffix="m" inputMode="decimal" value={height} onChange={(e) => setHeight(e.target.value)} />}
 			<VirtualSelect label="Time zone of the place" options={TIME_ZONES} value={timeZone} onChange={setTimeZone} searchable searchPlaceholder="Zone, such as Sao_Paulo…" />
 			<Notice>Degrees, north and east positive, or with N, S, E, or W. The zone names the place's local days and nights; it is never guessed from the coordinates.</Notice>
-			{error && <Notice error>{error}</Notice>}
+			{error && <Notice error>{formatSentence(error)}</Notice>}
 			<Button type="submit" variant="secondary" className="self-start">
 				Apply Location
 			</Button>

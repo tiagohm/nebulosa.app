@@ -1,7 +1,7 @@
 import type { ExternalToolCheck, ExternalToolConfig, ExternalToolState, GatewayStatus } from 'api'
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatZonedDateTime, MISSING } from '../format'
+import { formatZonedDateTime, MISSING, formatSentence } from '../format'
 import { useActiveTimeZone } from '../location/useLocation'
 import { PanelSection } from '../shell/ContextualPanel'
 import { observatoryCamerasState } from '../tools/observatorycameras/observatorycameras'
@@ -91,7 +91,7 @@ function GatewayRow() {
 			<DataRow label="Gateway" tone={tone}>
 				{GATEWAY_LABELS[gateway.status]}
 			</DataRow>
-			{gateway.status === 'unavailable' && gateway.message && <Notice error>{gateway.message}</Notice>}
+			{gateway.status === 'unavailable' && gateway.message && <Notice error>{formatSentence(gateway.message)}</Notice>}
 			{gateway.status === 'stopped' && <Notice>It starts once an observatory camera is enabled.</Notice>}
 		</>
 	)
@@ -246,7 +246,7 @@ export function ExternalToolDetail({ tool, onDirtyChange }: ExternalToolDetailPr
 						{dirty && <span className="text-xs text-warning">Unsaved Changes</span>}
 					</Actions>
 					{dirty && (display === 'notFound' || display === 'failed') && <Notice warning>The test found a problem with these values: once saved, what uses {tool.name} fails until they are fixed.</Notice>}
-					{error && <Notice error>{error}</Notice>}
+					{error && <Notice error>{formatSentence(error)}</Notice>}
 				</PanelSection>
 				{folders && <QuadIndexDownloads indexDirectory={draft.indexDirectory ?? ''} onUseDefault={() => edit({ ...draft, indexDirectory: '' })} />}
 				<PanelSection title="Usage">

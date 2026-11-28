@@ -1,6 +1,7 @@
 import type { SkySearchResult } from 'api'
 import { cn } from 'cn'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { formatSentence } from '../../format'
 import type { FramePoint } from '../../framing/geometry'
 import { aborted } from '../../http'
 import { createRequestGuard } from '../../sky/selection'
@@ -137,7 +138,7 @@ export function CenterSearch({ onPick }: CenterSearchProps) {
 					</ul>
 				)}
 			</div>
-			{error && <Notice error>{error}</Notice>}
+			{error && <Notice error>{formatSentence(error)}</Notice>}
 		</div>
 	)
 }

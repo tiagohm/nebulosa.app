@@ -2,7 +2,7 @@ import type { SpiceBody, SpiceChainLink, SpiceEvaluation, SpiceEvaluationResult,
 import { AU_KM } from 'nebulosa/src/core/constants'
 import { formatHMS, formatSignedDMS } from 'nebulosa/src/math/units/angle'
 import { useCallback, useMemo, useState } from 'react'
-import { formatArcsec, formatDateTime, formatDegrees, formatFixed, formatFullTurn, formatKilometers, formatSigned, formatSpeed, MISSING } from '../../format'
+import { formatArcsec, formatDateTime, formatDegrees, formatFixed, formatFullTurn, formatKilometers, formatSigned, formatSpeed, MISSING, formatSentence } from '../../format'
 import { EmptyState } from '../../shell/WorkspaceLayout'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
@@ -136,7 +136,7 @@ export function Calculate({ bodies, kernels, names }: CalculateProps) {
 						</Button>
 					</div>
 					<Notice className="max-w-3xl">Geometric state in the J2000 (ICRF) axes, without light time, aberration, or deflection. A source segment is evaluated whatever segment the ephemeris would select, and joined to the center through the selection.</Notice>
-					{error && <Notice error>{error}</Notice>}
+					{error && <Notice error>{formatSentence(error)}</Notice>}
 				</form>
 			</LibrarySection>
 			{computed && <Results computed={computed} kernels={kernels} names={names} />}

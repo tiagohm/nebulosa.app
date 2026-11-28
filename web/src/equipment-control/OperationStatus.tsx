@@ -2,6 +2,7 @@ import type { OperationRecord } from 'api'
 import { cn } from 'cn'
 import { useSnapshot } from 'valtio'
 import { deviceState } from '../equipment/equipment'
+import { formatSentence } from '../format'
 import { OPERATION_LABELS, operationsState, runningOn } from '../operations'
 import { controlRuntime } from './control'
 import type { DeviceGroup } from './groups'
@@ -65,10 +66,10 @@ export function OperationStatus({ group }: OperationStatusProps) {
 			))}
 			{errors.map((error) => (
 				<Line key={error} tone="error">
-					{error}
+					{formatSentence(error)}
 				</Line>
 			))}
-			{connection && <Line tone="error">{connection}</Line>}
+			{connection && <Line tone="error">{formatSentence(connection)}</Line>}
 		</output>
 	)
 }

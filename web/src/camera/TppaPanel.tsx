@@ -162,7 +162,7 @@ export function TppaSections({ device, availability, mount, settings: identity }
 						Open {blockingMount.name} in Equipment Control
 					</LinkButton>
 				)}
-				{error && <Notice error>{error}</Notice>}
+				{error && <Notice error>{formatSentence(error)}</Notice>}
 				{session && <SessionNotes session={session} />}
 			</CollapsibleSection>
 			{session && <Points session={session} details={details} />}

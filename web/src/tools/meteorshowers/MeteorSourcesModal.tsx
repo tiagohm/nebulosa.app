@@ -1,5 +1,5 @@
 import { useSnapshot } from 'valtio'
-import { formatDateTime } from '../../format'
+import { formatDateTime, formatSentence } from '../../format'
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
 import { DataList, DataRow } from '../../ui/DataRow'
@@ -45,7 +45,7 @@ export function MeteorSourcesModal({ open, onClose, timeZone }: { readonly open:
 					) : (
 						<Notice>Reading the sources…</Notice>
 					)}
-					{state.error && <Notice error>{state.error}</Notice>}
+					{state.error && <Notice error>{formatSentence(state.error)}</Notice>}
 					<Actions>
 						<Button disabled={state.refreshing || iau?.refreshing} onClick={() => void refreshIauCatalog(meteorShowerSourcesState)}>
 							{state.refreshing ? 'Updating…' : 'Update Catalog'}

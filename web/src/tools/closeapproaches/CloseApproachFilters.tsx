@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { formatSentence } from '../../format'
 import { profileState, setCloseApproachPreferences } from '../../profile/profile'
 import { CLOSE_APPROACH_BODIES, CLOSE_APPROACH_DISTANCE_UNITS } from '../../profile/schema'
 import { useMediaQuery, WIDE_SCREEN } from '../../shell/useMediaQuery'
@@ -119,7 +120,7 @@ export function CloseApproachFilters() {
 			</div>
 			{neoOnly && <Notice>{NEO_ONLY_HELP}</Notice>}
 			{phaOnly && <Notice>{PHA_ONLY_HELP}</Notice>}
-			{inputError && <Notice error>{inputError}</Notice>}
+			{inputError && <Notice error>{formatSentence(inputError)}</Notice>}
 		</form>
 	)
 }

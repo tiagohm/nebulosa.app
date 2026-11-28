@@ -1,9 +1,8 @@
 import type { GuidingCalibrationProgress } from 'api'
 import { cn } from 'cn'
-import { formatFixed, MISSING } from '../format'
+import { formatFixed, formatPulse, MISSING } from '../format'
 import { Notice } from '../ui/Notice'
 import { ProgressBar } from '../ui/ProgressBar'
-import { formatPulse } from './guiding'
 
 // Progress of a guiding calibration in the Session section of the Guiding panel, while it runs or as a failed one left
 // it: one bar per leg (the RA move, the RA return to the start, the DEC move past the backlash, and the DEC return to

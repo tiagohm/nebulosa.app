@@ -1,8 +1,7 @@
 import type { GuidingEventRecord, GuidingSessionSummary, GuidingTelemetrySample } from 'api'
-import { formatFixed } from '../format'
+import { formatFixed, formatPulse } from '../format'
 import { CHART_TEXT_PX, formatTick, ticks, useFrameWidth } from '../ui/chart'
 import { ChartLegend, LegendItem } from '../ui/ChartLegend'
-import { formatPulse } from './guiding'
 
 // Guiding graph of a session, drawn under the viewer: the RA and DEC guide errors of the latest guide steps, in
 // arcseconds when the pixel scale is known and in guide pixels otherwise, with the corrections issued for each step as

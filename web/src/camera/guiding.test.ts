@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { GuidingEventRecord, GuidingSessionSummary, GuidingTelemetrySample } from 'api'
 import { proxy } from 'valtio'
+import { formatPulse } from '../format'
 import { DEFAULT_EXPOSURE_SETTINGS, DEFAULT_GUIDING_SETTINGS, GUIDING_MAXIMUM_PULSE as GUIDING_MAXIMUM_PULSE_CLAMP } from '../profile/schema'
 import { DEFAULT_STAR_DETECTION_SETTINGS } from '../stars/stars'
 import { cameraKey } from './capture'
@@ -8,7 +9,6 @@ import {
 	formatCalibrationAdaptation,
 	formatCalibrationPlace,
 	formatCalibrationRate,
-	formatPulse,
 	guideFocalLength,
 	GUIDING_TELEMETRY_KEPT,
 	guidingBlocker,

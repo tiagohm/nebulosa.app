@@ -2,9 +2,10 @@ import type { MountCoordinate, MountState } from 'api'
 import { formatDEC, formatRA, toDeg } from 'nebulosa/src/math/units/angle'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatDegrees, formatElevation, formatGeographic, formatZonedDateTime } from '../../format'
+import { formatDegrees, formatElevation, formatFullTurn, formatGeographic, formatZonedDateTime } from '../../format'
 import { connectionCameraTab } from '../../images/cameratabs'
 import { imagesState, selectImage, selectImageTool } from '../../images/images'
+import { openObservingSites } from '../../location/site'
 import { useActiveSite, useActiveTimeZone } from '../../location/useLocation'
 import { activeProfile, activeSetup, profileState } from '../../profile/profile'
 import { PanelSection } from '../../shell/ContextualPanel'
@@ -108,12 +109,21 @@ export function MountControls({ device }: InterfaceProps) {
 				{horizontal && (
 					<>
 						<DataRow label="Altitude">{formatDegrees(horizontal.altitude)}</DataRow>
-						<DataRow label="Azimuth">{formatDegrees(horizontal.azimuth)}</DataRow>
+						<DataRow label="Azimuth">{formatFullTurn(horizontal.azimuth)}</DataRow>
 					</>
 				)}
 				{mount.hasPierSide && <DataRow label="Pier side">{PIER_SIDE_LABELS[mount.pierSide]}</DataRow>}
 				{siteDiffers && observer && <Notice warning>The mount reports another site than {observer.name}, so it converts coordinates for another place. Send the active site to it in Configuration.</Notice>}
-				<Notice>{horizontal ? 'Altitude and azimuth are geometric, for the observing site of the profile.' : 'Select an observing site in the top bar to see altitude and azimuth.'}</Notice>
+				{horizontal ? (
+					<Notice>Altitude and azimuth are geometric, for the observing site of the profile.</Notice>
+				) : (
+					<>
+						<Notice>Altitude and azimuth need an observing site.</Notice>
+						<Button variant="secondary" className="self-start" onClick={() => openObservingSites()}>
+							Set Location
+						</Button>
+					</>
+				)}
 			</PanelSection>
 			<TargetSection mount={mount} deviceId={device.id} busy={busy} observer={observer} />
 			{(mount.canTracking || mount.trackModes.length > 1 || mount.slewRates.length > 0) && (

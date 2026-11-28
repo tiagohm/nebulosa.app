@@ -17,6 +17,10 @@ export function suffixPadding(suffix: string) {
 	return `calc(${suffix.length}ch + 1.25rem)`
 }
 
+// Classes of the label of a field: the uppercase Label type above a control, also for a name beside a control that is
+// not a Field.
+export const fieldLabelClassName = 'text-xs font-medium tracking-[0.08em] text-ink-200 uppercase'
+
 export interface FieldProps {
 	readonly label?: string
 	// Id of the control the label names, so the label gives the control its name and a click on it focuses the control;
@@ -30,7 +34,7 @@ export function Field({ label, htmlFor, className, children }: FieldProps) {
 	return (
 		<div className={cn('flex min-w-fit flex-col gap-1', className)}>
 			{label && (
-				<label htmlFor={htmlFor} className="text-xs font-medium tracking-[0.08em] text-ink-200 uppercase">
+				<label htmlFor={htmlFor} className={fieldLabelClassName}>
 					{label}
 				</label>
 			)}

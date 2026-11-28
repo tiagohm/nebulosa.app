@@ -1,5 +1,5 @@
 import type { DeviceSummary, ManagedDeviceType } from 'api'
-import { formatDegrees, formatFixed, formatPercent, formatTemperature } from '../format'
+import { formatDegrees, formatFixed, formatFullTurn, formatPercent, formatTemperature } from '../format'
 import { formatDeclination, formatRightAscension } from '../sky/format'
 import { type ControlStates, deviceStateOf } from './control'
 import { DEVICE_TYPE_LABELS, type DeviceGroup } from './groups'
@@ -61,7 +61,7 @@ export function readoutOf(device: Pick<DeviceSummary, 'type' | 'id'>, states: Re
 			const state = domeStateWord(dome)
 			// A shutter in motion is already the state word, so it is not said twice.
 			const shutter = dome.hasShutter && !state.startsWith('Shutter') ? ` · shutter ${SHUTTER_LABELS[dome.shutterState].toLowerCase()}` : ''
-			return { value: formatDegrees(dome.azimuth.value, 1), caption: `Azimuth · ${state}${shutter}` }
+			return { value: formatFullTurn(dome.azimuth.value, 1), caption: `Azimuth · ${state}${shutter}` }
 		}
 		case 'cover': {
 			const cover = deviceStateOf(states, 'cover', device.id)

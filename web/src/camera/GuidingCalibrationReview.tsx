@@ -1,14 +1,14 @@
 import type { GuidingCalibrationCandidate, GuidingCalibrationEvidence, GuidingCalibrationSummary, GuidingSessionCalibration } from 'api'
 import { arcsec } from 'nebulosa/src/math/units/angle'
 import { useEffect, useState } from 'react'
-import { formatDegrees, formatFixed, formatPercent, formatZonedDateTime } from '../format'
+import { formatDegrees, formatFixed, formatPercent, formatPulse, formatZonedDateTime } from '../format'
 import { useActiveTimeZone } from '../location/useLocation'
 import { formatPixelScale } from '../platesolving/coordinates'
 import { DataList, DataRow } from '../ui/DataRow'
 import { Modal } from '../ui/Modal'
 import { Notice } from '../ui/Notice'
 import { SectionHeading } from '../ui/SectionHeading'
-import { formatCalibrationAdaptation, formatCalibrationPlace, formatCalibrationRate, formatPulse, loadSavedCalibration, loadSessionCalibration } from './guiding'
+import { formatCalibrationAdaptation, formatCalibrationPlace, formatCalibrationRate, loadSavedCalibration, loadSessionCalibration } from './guiding'
 import { GuidingCalibrationPlot } from './GuidingCalibrationPlot'
 
 // Review Calibration: the measured steps of a guiding calibration (GuidingCalibrationPlot), the solution as it was measured

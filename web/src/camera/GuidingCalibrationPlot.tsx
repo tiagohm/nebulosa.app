@@ -1,8 +1,7 @@
 import type { GuidingSessionCalibration } from 'api'
-import { formatFixed } from '../format'
+import { formatFixed, formatPulse } from '../format'
 import { useFrameWidth, viewBoxTextSize } from '../ui/chart'
 import { ChartLegend, LegendItem } from '../ui/ChartLegend'
-import { formatPulse } from './guiding'
 
 // Measured steps of a guiding calibration on the guide image, as the camera sees them: X to the right and Y down, in guide
 // pixels from where the star was when the calibration started, both axes to one scale. The RA steps out, the RA steps

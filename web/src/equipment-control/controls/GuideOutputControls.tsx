@@ -1,7 +1,7 @@
 import type { GuidePulseRequest } from 'api'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatFixed } from '../../format'
+import { formatFixed, formatPulse } from '../../format'
 import { activeProfile, activeSetup, profileState } from '../../profile/profile'
 import { PanelSection } from '../../shell/ContextualPanel'
 import { Actions } from '../../ui/Actions'
@@ -60,7 +60,7 @@ export function GuideOutputControls({ device }: InterfaceProps) {
 									key={direction}
 									variant="secondary"
 									disabled={!!pulseReason}
-									title={pulseReason ?? `Pulse ${label.toLowerCase()} for ${duration} ms`}
+									title={pulseReason ?? `Pulse ${label.toLowerCase()} for ${formatPulse(duration)}`}
 									onClick={() => void startCommand(controlRuntime, { type: 'guideOutput', deviceId: device.id, action: 'pulse', label: `Pulse ${label}`, body: { direction, duration, ...(mount && { mount }) } })}
 								>
 									{label}

@@ -10,7 +10,7 @@ import { CatalogCameraNotice } from '../equipment/CatalogCameraNotice'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import { useProfileTelescopes } from '../equipment/telescopes'
 import type { RoleDevice } from '../equipment/useEquipment'
-import { formatDegrees, formatExposureTime, formatFixed, formatMillimeters, formatPixelPosition, formatTemperature, formatZonedDateTime } from '../format'
+import { formatDegrees, formatExposureTime, formatFixed, formatMillimeters, formatPixelPosition, formatPulse, formatTemperature, formatZonedDateTime } from '../format'
 import { useActiveTimeZone } from '../location/useLocation'
 import { operationsState } from '../operations'
 import { formatPixelScale } from '../platesolving/coordinates'
@@ -66,7 +66,6 @@ import {
 	stopGuiding,
 	stopGuidingSession,
 	formatCalibrationAdaptation,
-	formatPulse,
 	formatCalibrationPlace,
 	formatCalibrationRate,
 } from './guiding'

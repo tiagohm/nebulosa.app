@@ -2,7 +2,7 @@ import { formatAngle, normalizeAngle, toArcmin, toArcsec, toDeg } from 'nebulosa
 
 // Display formats shared by every screen for quantities that are not tied to one feature: fixed and signed numbers,
 // percentages, angles in degrees (signed, or on a full turn), arcminutes, and arcseconds, hour angles, geographic positions and elevations, temperatures, lengths in pixels
-// with their sky size, pixel sizes, optical lengths and focal ratios, positions in an image, distances in kilometers, speeds, exposure times, durations, elapsed and signed clocks, instants
+// with their sky size, pixel sizes, optical lengths and focal ratios, positions in an image, distances in kilometers, speeds, exposure times, guide pulses, durations, elapsed and signed clocks, instants
 // in an IANA time zone (named unless it is the active site's, their years in astronomical numbering), civil dates and months, byte sizes, messages as sentences, and measurements of a wide dynamic range. Every Intl.DateTimeFormat of the
 // web is built and cached here (`dateTimeFormat`), and every civil time a screen shows is one of the formats below.
 // Each takes the value in its computational unit (radians, seconds, °C, pixels, bytes) and returns text only, so a
@@ -182,6 +182,12 @@ export function formatDuration(seconds: number) {
 	if (total < 3600) return `${Math.floor(total / 60)} min ${String(total % 60).padStart(2, '0')} s`
 	const minutes = Math.round(seconds / 60)
 	return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`
+}
+
+// Returns a guide pulse or a DEC backlash in milliseconds, whole, the resolution a pulse is commanded at: "250 ms", or
+// MISSING when it is not finite.
+export function formatPulse(milliseconds: number) {
+	return withUnit(formatFixed(milliseconds, 0), ' ms')
 }
 
 // Returns an exposure time set on a camera or recorded with a frame, in seconds, as entered: six significant digits at

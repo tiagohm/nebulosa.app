@@ -7,6 +7,7 @@ import { activeProfile, activeSetup, assignDevice, guideCameraRotates, profileSt
 import { navigate, routeState } from '../shell/route'
 import { Button } from '../ui/Button'
 import { ConfirmButton } from '../ui/ConfirmButton'
+import { fieldLabelClassName } from '../ui/Field'
 import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { LinkButton } from '../ui/LinkButton'
@@ -58,9 +59,6 @@ const GROUP_OPTICS: Partial<Record<RoleGroup, 'mainTelescope' | 'guideTelescope'
 
 // Classes of one entry of a group: a role row or the optics of the group.
 const ENTRY_CLASS_NAME = 'rounded-md border border-line-100 bg-base-100 px-3 py-2.5'
-
-// Classes of the name of an entry, in the uppercase Label style.
-const ENTRY_LABEL_CLASS_NAME = 'text-xs font-medium tracking-[0.08em] text-ink-200 uppercase'
 
 // Equipment Setup modal, shown while deviceState.open is true; works on the active profile only.
 export function EquipmentModal() {
@@ -259,7 +257,7 @@ function TelescopeSection({ title, telescope, missing, onChange, children }: Tel
 
 	return (
 		<div className={`flex flex-col gap-2 ${ENTRY_CLASS_NAME}`}>
-			<span className={ENTRY_LABEL_CLASS_NAME}>{title}</span>
+			<span className={fieldLabelClassName}>{title}</span>
 			<div className="flex flex-wrap items-end gap-2">
 				<Select label="Catalog" className="min-w-48 flex-1" options={options} value={chosen} format={format} onChange={choose} />
 				<IconButton icon="edit" label={referenced ? `Edit ${referenced.name} in the Equipment Catalog` : 'Choose a telescope of the catalog to edit it'} disabled={!referenced} onClick={editTelescope} />
@@ -404,7 +402,7 @@ function RoleRow({ definition, setup, devices, device, status, error, offlineRea
 		<li className={`grid grid-cols-[auto_minmax(0,1fr)_7.5rem_7rem] items-center gap-x-3 gap-y-1 max-sm:grid-cols-[auto_minmax(0,1fr)_auto] max-sm:items-start ${ENTRY_CLASS_NAME}`}>
 			<Icon name={deviceType} className="text-ink-300 max-sm:mt-0.5" />
 			<div title={offlineReason && `${offlineReason} and change the assignment`} className="flex min-w-0 items-center gap-3 max-sm:col-span-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-1">
-				<span className={`w-32 flex-none max-sm:w-auto ${ENTRY_LABEL_CLASS_NAME}`}>{label}</span>
+				<span className={`w-32 flex-none max-sm:w-auto ${fieldLabelClassName}`}>{label}</span>
 				<Select options={options} value={assigned ?? NONE} onChange={handleChange} format={format} disabledReason={disabledReason} disabled={!serverOpen} />
 			</div>
 			<span className="max-sm:col-start-2 max-sm:self-center max-sm:justify-self-start">

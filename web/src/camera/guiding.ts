@@ -83,6 +83,18 @@ export const guidingRuntime = proxy<GuidingRuntime>({ sessions: {}, events: {}, 
 const GUIDING_SESSIONS: CameraSessionSource = { url: '/api/guiding', refreshes: new SnapshotRefreshes() }
 
 // Label of each guider state.
+// Why a guiding session ended, completing "The session ended: …", by the reason the server reports.
+export const GUIDING_FAILURE_REASONS: Readonly<Record<NonNullable<GuidingSessionSummary['failure']>['reason'], string>> = {
+	busy: 'a device was busy',
+	aborted: 'it was aborted',
+	disconnected: 'a device disconnected',
+	removed: 'a device was removed',
+	timeout: 'it timed out',
+	alert: 'the driver reported an alert',
+	commandFailed: 'a command failed',
+	unexpectedState: 'a device reached an unexpected state',
+}
+
 export const GUIDING_STATE_LABELS: Readonly<Record<GuidingSessionSummary['state'], string>> = {
 	stopped: 'Stopped',
 	looping: 'Looping',

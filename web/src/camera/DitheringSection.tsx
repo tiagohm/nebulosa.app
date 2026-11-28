@@ -2,6 +2,7 @@ import type { CaptureDither, CaptureSession } from 'api'
 import { useSnapshot } from 'valtio'
 import { DeviceLink } from '../equipment-control/DeviceLink'
 import type { RoleDevice } from '../equipment/useEquipment'
+import { formatArcsec, formatFixed } from '../format'
 import { activeProfile, ditherSettings, guidingSettings, mountDitherSettings, profileState, setDitherSettings, setMountDitherSettings } from '../profile/profile'
 import { type CameraAcquisitionSettings, type CameraDitherSettings, type CameraIdentity, DITHER_MAXIMUM_AMOUNT, DITHER_MAXIMUM_EVERY_FRAMES, DITHER_MAXIMUM_SETTLE, DITHER_MINIMUM_AMOUNT, GUIDING_MAXIMUM_PULSE, GUIDING_MINIMUM_PULSE, type MountDitherSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
@@ -131,11 +132,15 @@ export function DitheringSection({ camera, acquisition, devices, session, runnin
 }
 
 interface DitherFormProps {
+	// Camera whose dithering is set; absent before one is chosen.
 	readonly camera?: CameraIdentity
+	// Dithering settings of the camera.
 	readonly settings: Readonly<CameraDitherSettings>
+	// Devices the dithering uses.
 	readonly devices: DitherDevices
 	// Whether the acquisition mode and frame type can dither.
 	readonly applicable: boolean
+	// Whether the settings cannot be changed, while a capture runs.
 	readonly locked: boolean
 }
 
@@ -172,8 +177,8 @@ function DitherForm({ camera, settings, devices, applicable, locked }: DitherFor
 						<DataRow label="Guide Camera">
 							<DeviceLink device={devices.guideCamera.device} fallback="Not assigned" />
 						</DataRow>
-						<DataRow label="Dither">{`${guiding.ditherPixels} px${guiding.ditherRaOnly ? ' · RA only' : ''}`}</DataRow>
-						<DataRow label="Settle">{`${guiding.settle.pixels} px for ${guiding.settle.time} s, at most ${guiding.settle.timeout} s`}</DataRow>
+						<DataRow label="Dither">{`${formatFixed(guiding.ditherPixels, 1)} px${guiding.ditherRaOnly ? ' · RA only' : ''}`}</DataRow>
+						<DataRow label="Settle">{`${formatFixed(guiding.settle.pixels, 1)} px for ${guiding.settle.time} s, at most ${guiding.settle.timeout} s`}</DataRow>
 					</DataList>
 					<Notice>After the delay, the guiding session dithers and settles with the Dither and Settle settings of Guiding.</Notice>
 				</>
@@ -224,7 +229,7 @@ function RunningDither({ dither }: RunningDitherProps) {
 		['Every', `${dither.everyFrames} frames`],
 	]
 
-	if (dither.method === 'guided') rows.push(['Dither', dither.amount.unit === 'guidePixel' ? `${dither.amount.value} px` : 'Angle'])
+	if (dither.method === 'guided') rows.push(['Dither', dither.amount.unit === 'guidePixel' ? `${formatFixed(dither.amount.value, 1)} px` : formatArcsec(dither.amount.value)])
 	else rows.push(['Dither', `${dither.amount}″ · ${PATTERN_LABELS[dither.pattern]}`], ['Settle', `${dither.settleTime} s`])
 	if (dither.raOnly) rows.push(['Axes', 'RA only'])
 

@@ -1,7 +1,7 @@
 import type { GuidingCalibrationCandidate, GuidingCalibrationEvidence, GuidingCalibrationSummary, GuidingSessionCalibration } from 'api'
 import { arcsec } from 'nebulosa/src/math/units/angle'
 import { useEffect, useState } from 'react'
-import { formatDegrees, formatFixed, formatPercent, formatPulse, formatZonedDateTime } from '../format'
+import { formatDegrees, formatFixed, formatPercent, formatPulse, formatSentence, formatZonedDateTime } from '../format'
 import { useActiveTimeZone } from '../location/useLocation'
 import { formatPixelScale } from '../platesolving/coordinates'
 import { DataList, DataRow } from '../ui/DataRow'
@@ -45,6 +45,9 @@ export const CALIBRATION_FINDING_LABELS: Readonly<Record<GuidingCalibrationSumma
 // Labels of the grades.
 export const CALIBRATION_QUALITY_LABELS: Readonly<Record<GuidingCalibrationSummary['assessment']['quality'], string>> = { good: 'Good', warning: 'Usable with warnings', poor: 'Poor' }
 
+// Tones of the grades, the same in the Guiding panel and in the review.
+export const CALIBRATION_QUALITY_TONES: Readonly<Record<GuidingCalibrationSummary['assessment']['quality'], 'success' | 'warning' | 'danger'>> = { good: 'success', warning: 'warning', poor: 'danger' }
+
 // Labels of how a saved calibration fits a session.
 export const CALIBRATION_CANDIDATE_LABELS: Readonly<Record<GuidingCalibrationCandidate['status'], string>> = {
 	direct: 'Fits as it is',
@@ -81,6 +84,7 @@ export interface GuidingCalibrationReviewProps {
 	readonly source?: GuidingCalibrationReviewSource
 	// Arcseconds per guide pixel, for the rates on the sky; absent shows pixels only.
 	readonly pixelScale?: number
+	// Closes the dialog.
 	readonly onClose: () => void
 }
 
@@ -118,8 +122,8 @@ export function GuidingCalibrationReview({ source, pixelScale, onClose }: Guidin
 
 	return (
 		<Modal open={source !== undefined} onClose={onClose} title="Review Calibration" className="max-w-4xl">
-			{error && <Notice error>{error}</Notice>}
-			{!data && !error && <p className="m-0 text-sm text-ink-300">Loading…</p>}
+			{error && <Notice error>{formatSentence(error)}</Notice>}
+			{!data && !error && <Notice>Loading…</Notice>}
 			{data && (
 				<div className="grid grid-cols-[minmax(0,20rem)_minmax(0,1fr)] gap-6 max-md:grid-cols-1">
 					<GuidingCalibrationPlot calibration={data.record.calibration} />
@@ -198,11 +202,11 @@ function QualitySection({ assessment }: { readonly assessment: ReviewData['asses
 		<section className="flex flex-col gap-1">
 			<SectionHeading>Quality</SectionHeading>
 			<DataList>
-				<DataRow label="Grade" tone={assessment.quality === 'poor' ? 'danger' : assessment.quality === 'good' ? 'success' : 'default'}>
+				<DataRow label="Grade" tone={CALIBRATION_QUALITY_TONES[assessment.quality]}>
 					{CALIBRATION_QUALITY_LABELS[assessment.quality]}
 				</DataRow>
 				{assessment.findings.map((finding) => (
-					<DataRow key={`${finding.code}:${finding.axis ?? ''}`} label={`${CALIBRATION_FINDING_LABELS[finding.code]}${finding.axis ? ` (${finding.axis.toUpperCase()})` : ''}`} tone={finding.severity === 'critical' ? 'danger' : 'default'}>
+					<DataRow key={`${finding.code}:${finding.axis ?? ''}`} label={`${CALIBRATION_FINDING_LABELS[finding.code]}${finding.axis ? ` (${finding.axis.toUpperCase()})` : ''}`} tone={finding.severity === 'critical' ? 'danger' : 'warning'}>
 						{formatFinding(finding)}
 					</DataRow>
 				))}

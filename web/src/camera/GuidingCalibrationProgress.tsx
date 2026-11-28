@@ -79,7 +79,7 @@ export function CalibrationProgress({ progress, failed = false }: CalibrationPro
 			<Leg label="DEC" state={dec} fraction={dec === 'done' ? 1 : clampFraction(decDistance / decTarget)} detail={`${decSteps}/${maxDecSteps} steps · ${dec !== 'pending' && !decMoving ? 'clearing the backlash' : `${formatFixed(decDistance, 1)} of ${decTarget} px`}`} />
 			{decReturn && <Leg label="DEC return" state={decReturning} fraction={decReturning === 'done' ? 1 : decReturnSteps > 0 ? decReturned : 0} detail={`${decReturnSteps} steps · ${decReturning === 'pending' ? MISSING : `${formatFixed(decReturnDistance, 1)} px from the start`}`} />}
 			{backlash > 0 && <Notice>{`DEC backlash so far: ${formatPulse(backlash)}`}</Notice>}
-			{badFrames > 0 && !failed && <Notice error>{`${badFrames} of ${maxBadFrames} unusable frames in a row; one more than the limit fails the calibration.`}</Notice>}
+			{badFrames > 0 && !failed && <Notice warning>{`${badFrames} of ${maxBadFrames} unusable frames in a row; one more than the limit fails the calibration.`}</Notice>}
 		</div>
 	)
 }

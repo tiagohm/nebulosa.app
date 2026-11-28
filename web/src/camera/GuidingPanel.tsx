@@ -10,7 +10,7 @@ import { CatalogCameraNotice } from '../equipment/CatalogCameraNotice'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import { useProfileTelescopes } from '../equipment/telescopes'
 import type { RoleDevice } from '../equipment/useEquipment'
-import { formatDegrees, formatExposureTime, formatFixed, formatMillimeters, formatPixelPosition, formatPulse, formatTemperature, formatZonedDateTime } from '../format'
+import { formatArcsec, formatDegrees, formatExposureTime, formatFixed, formatList, formatMillimeters, formatPixelLength, formatPixelPosition, formatPulse, formatSentence, formatTemperature, formatZonedDateTime } from '../format'
 import { useActiveTimeZone } from '../location/useLocation'
 import { operationsState } from '../operations'
 import { formatPixelScale } from '../platesolving/coordinates'
@@ -18,6 +18,7 @@ import { activeProfile, exposureSettings, guidingSettings, profileState, setGuid
 import { type CameraIdentity, GUIDING_MAXIMUM_PULSE, GUIDING_MAXIMUM_SEARCH_REGION, GUIDING_MINIMUM_PULSE, GUIDING_MINIMUM_SEARCH_REGION, type GuidingDitherMode, type GuidingSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { CameraStarDetectionSection } from '../stars/CameraStarDetectionSection'
+import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { ConfirmButton } from '../ui/ConfirmButton'
@@ -65,12 +66,13 @@ import {
 	startGuidingSession,
 	stopGuiding,
 	stopGuidingSession,
+	GUIDING_FAILURE_REASONS,
 	formatCalibrationAdaptation,
 	formatCalibrationPlace,
 	formatCalibrationRate,
 } from './guiding'
 import { CalibrationProgress } from './GuidingCalibrationProgress'
-import { CALIBRATION_CANDIDATE_LABELS, CALIBRATION_QUALITY_LABELS, CALIBRATION_REJECTION_LABELS, GuidingCalibrationReview, type GuidingCalibrationReviewSource } from './GuidingCalibrationReview'
+import { CALIBRATION_CANDIDATE_LABELS, CALIBRATION_QUALITY_LABELS, CALIBRATION_QUALITY_TONES, CALIBRATION_REJECTION_LABELS, GuidingCalibrationReview, type GuidingCalibrationReviewSource } from './GuidingCalibrationReview'
 import { StarProfileSection } from './GuidingStarProfile'
 import { SessionStateText } from './SessionStateText'
 
@@ -334,7 +336,7 @@ function sessionStateText(session: GuidingSessionSummary): string {
 
 // Returns a length of the guide frame in arcseconds when the pixel scale (arcsec/px) is known, else in pixels.
 function formatGuideLength(pixels: number, pixelScale: number | undefined): string {
-	return pixelScale === undefined ? `${formatFixed(pixels, 2)} px` : `${formatFixed(pixels * pixelScale, 2)}″`
+	return pixelScale === undefined ? formatPixelLength(pixels) : formatArcsec(arcsec(pixels * pixelScale), 2)
 }
 
 // Returns the one-line summary of the Session section while collapsed: the state, and the RMS total once guided.
@@ -351,6 +353,7 @@ function usableCandidate(candidate: GuidingCalibrationCandidate): boolean {
 // Saved calibrations of the equipment of a running session and how each fits it, as the server last told; absent while
 // the first read runs or no session runs.
 interface CalibrationCandidates {
+	// The saved calibrations and how each fits the session.
 	readonly candidates?: readonly GuidingCalibrationCandidate[]
 	// Why the latest read or action failed.
 	readonly error?: string
@@ -370,6 +373,7 @@ function useCalibrationCandidates(session: GuidingSessionSummary | undefined): C
 	useEffect(() => {
 		if (!sessionId) {
 			setCandidates(undefined)
+			setError(undefined)
 			return
 		}
 
@@ -414,6 +418,7 @@ interface DarkSectionProps {
 	readonly session?: GuidingSessionSummary
 	// Whether the form subtracts a dark.
 	readonly enabled: boolean
+	// Whether the dark cannot be changed.
 	readonly disabled: boolean
 	// Changes whether the form subtracts a dark.
 	readonly onEnabled: (enabled: boolean) => void
@@ -471,7 +476,7 @@ function DarkSection({ device, session, enabled, disabled, onEnabled }: DarkSect
 						disabled={disabled}
 						onChange={(option) => void setGuidingDark(guidingRuntime, session, option === 'auto' ? { enabled: true } : { enabled: true, masterId: Number(option) })}
 					/>
-					{dark.reason && <Notice error={dark.state === 'failed'}>{dark.reason}</Notice>}
+					{dark.reason && <Notice error={dark.state === 'failed'}>{formatSentence(dark.reason)}</Notice>}
 				</>
 			)}
 			<Notice>A master of the Calibration Library is matched to the frames by size, binning, gain, offset, temperature and the exact exposure time; without a match the frames are guided without one. The preview shows the frames as taken.</Notice>
@@ -506,9 +511,9 @@ function SavedCalibrations({ session, saved: { candidates, error, act }, onRevie
 						<span className="text-sm text-ink-100 tabular-nums">{`${formatZonedDateTime(candidate.createdAt, timeZone, false)}${candidate.quality ? ` · ${CALIBRATION_QUALITY_LABELS[candidate.quality]}` : ''}${inUse ? ' · in use' : ''}`}</span>
 						<span className={fits ? 'text-xs text-success' : 'text-xs text-ink-300'}>
 							{CALIBRATION_CANDIDATE_LABELS[candidate.status]}
-							{!fits && candidate.reasons.length > 0 && `: ${candidate.reasons.map((reason) => CALIBRATION_REJECTION_LABELS[reason]).join(', ')}`}
+							{!fits && candidate.reasons.length > 0 && `: ${formatList(candidate.reasons.map((reason) => CALIBRATION_REJECTION_LABELS[reason]))}`}
 						</span>
-						<div className="flex flex-wrap gap-2">
+						<Actions>
 							{candidate.status !== 'invalid' && (
 								<Button variant="secondary" onClick={() => onReview(candidate.calibrationId)}>
 									Review
@@ -524,11 +529,11 @@ function SavedCalibrations({ session, saved: { candidates, error, act }, onRevie
 									{candidate.status === 'disabled' ? 'Enable' : 'Disable'}
 								</Button>
 							)}
-						</div>
+						</Actions>
 					</div>
 				)
 			})}
-			{error && <Notice error>{error}</Notice>}
+			{error && <Notice error>{formatSentence(error)}</Notice>}
 		</CollapsibleSection>
 	)
 }
@@ -558,7 +563,7 @@ function SessionControls({ session, settings, pending, restorable, calibrationWa
 	return (
 		<>
 			{!guiding && (
-				<div className="flex flex-wrap gap-2">
+				<Actions>
 					<Button disabled={busy} onClick={() => void startGuiding(guidingRuntime, session, guidingStartRequest(settings))}>
 						{calibrates ? 'Calibrate and Guide' : 'Start Guiding'}
 					</Button>
@@ -586,11 +591,11 @@ function SessionControls({ session, settings, pending, restorable, calibrationWa
 							Clear Calibration
 						</ConfirmButton>
 					)}
-				</div>
+				</Actions>
 			)}
 			{!guiding && calibrates && calibrationWarning && <Notice warning>{calibrationWarning}</Notice>}
 			{guiding && (
-				<div className="flex flex-wrap gap-2">
+				<Actions>
 					<Button disabled={pending} onClick={() => void stopGuiding(guidingRuntime, session)}>
 						Stop Guiding
 					</Button>
@@ -618,7 +623,7 @@ function SessionControls({ session, settings, pending, restorable, calibrationWa
 							</>
 						)
 					)}
-				</div>
+				</Actions>
 			)}
 			<Button variant="secondary" className="self-start" disabled={pending} title="Stop the guide exposures and end the session" onClick={() => void stopGuidingSession(guidingRuntime, session)}>
 				Stop Looping
@@ -658,7 +663,7 @@ function SessionStatus({ session, pixelScale }: SessionStatusProps) {
 			)}
 			{session.active && !calibrating && calibrationFailure && <CalibrationFailure failure={calibrationFailure} />}
 			{session.interruption && <Notice error>The mount slewed while guiding, commanded outside Nebulosa, so guiding stopped and the star was cleared. Select a star and start guiding again.</Notice>}
-			{session.failure && <Notice error>{session.failure.error ? guidingCommandErrorText(session.failure.error) : `The session ended: ${session.failure.reason}.`}</Notice>}
+			{session.failure && <Notice error>{session.failure.error ? guidingCommandErrorText(session.failure.error) : `The session ended: ${GUIDING_FAILURE_REASONS[session.failure.reason]}.`}</Notice>}
 		</>
 	)
 }
@@ -701,7 +706,7 @@ function SessionDetails({ session, pixelScale, onReview }: SessionDetailsProps) 
 				{session.lockPosition && <DataRow label="Lock">{formatPixelPosition(session.lockPosition[0], session.lockPosition[1])}</DataRow>}
 				{calibration && (
 					<>
-						<DataRow label="Calibration" tone={calibration.assessment.quality === 'poor' ? 'danger' : 'default'}>
+						<DataRow label="Calibration" tone={CALIBRATION_QUALITY_TONES[calibration.assessment.quality]}>
 							{`${calibration.origin === 'restored' ? 'Restored' : 'Solved'} · ${CALIBRATION_QUALITY_LABELS[calibration.assessment.quality]}`}
 						</DataRow>
 						<DataRow label="Calibrated At">{formatCalibrationPlace(calibration.source)}</DataRow>
@@ -724,7 +729,7 @@ function SessionDetails({ session, pixelScale, onReview }: SessionDetailsProps) 
 					Review Calibration
 				</Button>
 			)}
-			{calibration && !calibration.saved && <Notice error>{`The calibration was not saved for later sessions${calibration.saveError ? `: ${calibration.saveError}` : '.'}`}</Notice>}
+			{calibration && !calibration.saved && <Notice error>{formatSentence(`The calibration was not saved for later sessions${calibration.saveError ? `: ${calibration.saveError}` : ''}`)}</Notice>}
 		</>
 	)
 }

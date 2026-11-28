@@ -1,5 +1,5 @@
 import type { GuidingStarProfile } from 'api'
-import { formatDegrees, formatFixed, formatPixelLength, formatPixelPosition, MISSING } from '../format'
+import { formatDegrees, formatFixed, formatList, formatPixelLength, formatPixelPosition, formatSentence, MISSING } from '../format'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { FLAG_LABELS, formatFlux, formatLevel, formatSignal } from '../stars/starprofile.format'
 import { consecutiveOffsets } from '../stars/starprofile.plot'
@@ -32,7 +32,7 @@ export function StarProfileSection({ star, pixelScale, frameId }: StarProfileSec
 	const conversion = { unit: star.adu > 1 ? 'adu' : 'source', scale: star.adu > 1 ? star.adu : 1, offset: 0, rescaled: false } as const
 
 	return (
-		<CollapsibleSection id="images.guiding.star-profile" title="Star Profile" summary={`HFD ${formatFixed(star.hfd, 2)} px · SNR ${formatFixed(star.snr, 1)}`} defaultOpen={false}>
+		<CollapsibleSection id="images.guiding.star-profile" title="Star Profile" summary={`HFD ${formatPixelLength(star.hfd)} · SNR ${formatFixed(star.snr, 1)}`} defaultOpen={false}>
 			<StarProfilePlot
 				series={[
 					{ offsets: consecutiveOffsets(horizontal.from, horizontal.values.length), values: horizontal.values, stroke: 'var(--color-axis-1)' },
@@ -53,8 +53,8 @@ export function StarProfileSection({ star, pixelScale, frameId }: StarProfileSec
 			<DataList>
 				<DataRow label="Frame">{`#${star.frameId}`}</DataRow>
 				<DataRow label="Position">{formatPixelPosition(star.x, star.y)}</DataRow>
-				<DataRow label="Valid">
-					<span className={star.valid ? 'text-success' : 'text-danger'}>{star.valid ? 'Yes' : 'No'}</span>
+				<DataRow label="Valid" tone={star.valid ? 'success' : 'danger'}>
+					{star.valid ? 'Yes' : 'No'}
 				</DataRow>
 				<DataRow label="Quality">{formatFixed(star.quality, 2)}</DataRow>
 				<DataRow label="SNR">{formatFixed(star.snr, 1)}</DataRow>
@@ -70,7 +70,7 @@ export function StarProfileSection({ star, pixelScale, frameId }: StarProfileSec
 				<DataRow label="Orientation">{star.theta === undefined ? MISSING : formatDegrees(star.theta, 1)}</DataRow>
 				<DataRow label="Model">{star.model === 'moffat' ? 'Moffat' : 'Moments'}</DataRow>
 			</DataList>
-			{star.flags.length > 0 && <Notice>{star.flags.map((flag) => FLAG_LABELS[flag]).join(', ')}.</Notice>}
+			{star.flags.length > 0 && <Notice>{formatSentence(formatList(star.flags.map((flag) => FLAG_LABELS[flag])))}</Notice>}
 			{stale && <Notice>The latest frame was not measured; this is the star of frame #{star.frameId}.</Notice>}
 		</CollapsibleSection>
 	)

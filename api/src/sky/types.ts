@@ -457,7 +457,8 @@ export interface SkyPositionRequest {
 export interface SkyPositionResponse {
 	// Position at the requested instant.
 	readonly position: SkyPosition
-	// Rise, transit, and set; absent without an observer or without a local model. Computed locally in both modes.
+	// Next rise, transit, and set after the instant; absent without an observer or without a local model. Computed locally
+	// in both modes.
 	readonly events?: SkyEvents
 }
 

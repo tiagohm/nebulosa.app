@@ -191,8 +191,9 @@ test('catalog positions come from their astrometry', async () => {
 
 	const events = ephemeris.events({ type: 'catalog', object: sirius }, TIME, observer, 'catalog:32263')!
 	expect(events.state).toBe('normal')
-	// Sirius culminates near 08:05 UTC from São Paulo on 2026-10-18.
-	expect(Math.abs(events.transit! - Date.UTC(2026, 9, 18, 8, 5, 26))).toBeLessThan(120_000)
+	// Sirius culminated near 08:05 UTC from São Paulo on 2026-10-18, before the instant: the next transit is a sidereal day
+	// later, near 08:01 UTC on 2026-10-19.
+	expect(Math.abs(events.transit! - Date.UTC(2026, 9, 19, 8, 1, 30))).toBeLessThan(120_000)
 	expect(toDeg(events.transitAltitude!)).toBeCloseTo(83.2, 0)
 })
 
@@ -226,13 +227,20 @@ test('find events in sampled altitudes', () => {
 	const times = Array.from({ length: 145 }, (_, i) => i * 600_000)
 	// One sinusoidal day: rises at 6 h, culminates at 12 h, sets at 18 h.
 	const altitudes = times.map((t) => Math.sin(((t / 3_600_000 - 6) / 24) * 2 * Math.PI))
-	const events = findEvents(times, altitudes, hourAngles(times), 0, 12 * 3_600_000)
+	const events = findEvents(times, altitudes, hourAngles(times), 0, 0)
 
 	expect(events.state).toBe('normal')
 	expect(events.rise! / 3_600_000).toBeCloseTo(6, 2)
 	expect(events.transit! / 3_600_000).toBeCloseTo(12, 2)
 	expect(events.transitAltitude!).toBeCloseTo(1, 3)
 	expect(events.set! / 3_600_000).toBeCloseTo(18, 2)
+
+	// After the transit, only the set is still ahead in the window; the events before the instant are never given.
+	const later = findEvents(times, altitudes, hourAngles(times), 0, 13 * 3_600_000)
+	expect(later.state).toBe('normal')
+	expect(later.rise).toBeUndefined()
+	expect(later.transit).toBeUndefined()
+	expect(later.set! / 3_600_000).toBeCloseTo(18, 2)
 
 	expect(
 		findEvents(
@@ -259,7 +267,7 @@ const GREENWICH = { latitude: 51.4779, longitude: 0, elevation: 46 }
 
 test('rise and set of a point are at the standard horizon of 34 arcminutes', () => {
 	const sirius = { rightAscension: 1.7677953696, declination: -0.2917512585, pmRA: 0, pmDEC: 0 }
-	const events = new SkyEphemeris({ observer: horizons(undefined).observe }).events({ type: 'catalog', object: sirius }, Date.UTC(2024, 3, 15, 17, 0, 0), GREENWICH, 'sirius')!
+	const events = new SkyEphemeris({ observer: horizons(undefined).observe }).events({ type: 'catalog', object: sirius }, Date.UTC(2024, 3, 15, 12, 0, 0), GREENWICH, 'sirius')!
 
 	expect(events.state).toBe('normal')
 	expect(Math.abs(events.rise! - 1713184458586)).toBeLessThan(10_000)
@@ -267,7 +275,7 @@ test('rise and set of a point are at the standard horizon of 34 arcminutes', () 
 })
 
 test('the Moon rises with its upper limb at the standard horizon, and transits on the meridian, not at its highest point', () => {
-	const events = new SkyEphemeris({ observer: horizons(undefined).observe }).events({ type: 'body', code: '301' }, Date.UTC(2024, 2, 20, 15, 0, 0), GREENWICH, 'moon')!
+	const events = new SkyEphemeris({ observer: horizons(undefined).observe }).events({ type: 'body', code: '301' }, Date.UTC(2024, 2, 20, 12, 0, 0), GREENWICH, 'moon')!
 
 	expect(Math.abs(events.rise! - 1710938956431)).toBeLessThan(15_000)
 	expect(Math.abs(events.transit! - 1710969092930)).toBeLessThan(15_000)

@@ -226,7 +226,7 @@ describe('Moon above the horizon', () => {
 		const midnight = Date.UTC(2026, 9, 31, 3)
 		const events = new SkyEphemeris().events({ type: 'body', code: '301' }, midnight, SAO_PAULO, 'moon')!
 		const up = intervals.find((e) => e.end > midnight)!
-		expect(Math.abs(up.start - events.rise!)).toBeLessThan(2 * 60_000)
+		expect(Math.abs(up.end - events.set!)).toBeLessThan(2 * 60_000)
 		expect(up.start).toBeLessThan(midnight)
 		expect(up.end).toBeGreaterThan(midnight)
 	})

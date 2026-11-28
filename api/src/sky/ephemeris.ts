@@ -58,9 +58,13 @@ const SAMPLE_STEP_MS = 600_000
 // One hour in milliseconds.
 const HOUR_MS = 3_600_000
 
-// Half-width of the window around the instant in which rise, transit, and set are searched, in
-// milliseconds: the events nearest the instant within ±12 h.
+// Half-width of the window of a Horizons table around the instant, in milliseconds (12 h).
 const EVENT_HALF_WINDOW_MS = 12 * HOUR_MS
+
+// Length of the window after the instant in which the next rise, transit, and set are searched, in milliseconds: 25 h,
+// longer than a sidereal day and the Moon's mean day of about 24 h 50 min, so every object that crosses the horizon
+// rises, transits, and sets once in it.
+const EVENT_WINDOW_MS = 25 * HOUR_MS
 
 // Minor bodies located per chunk of a batch of map positions (SkyEphemeris.mapPositions), between which the event loop
 // runs, so thousands of bodies never hold it for long.
@@ -185,7 +189,7 @@ export interface SkyPosition {
 	readonly constellationName?: string
 }
 
-// Rise, transit, and set nearest the instant, within ±12 h, for an observer: rise and set with the standard horizon
+// Next rise, transit, and set after the instant, within 25 h, for an observer: rise and set with the standard horizon
 // (34′ of refraction, and the upper limb of the Sun and the Moon; the 0° horizon for a fixed point of the sky), and the
 // transit on the meridian, which for the Moon can be minutes from its highest point. Times are Unix milliseconds (UTC); a
 // missing time means the event does not happen in the window.
@@ -885,19 +889,20 @@ export class SkyEphemeris {
 		return { time: request.time, ...results[0], source: provenance.source, mode: provenance.mode, attempts: provenance.attempts, ...(provenance.kernels && { kernels: provenance.kernels }) }
 	}
 
-	// Rise, transit, and set nearest `time` within ±12 h for an observer, sampled every 10 minutes over the fast ephemeris
+	// Next rise, transit, and set after `time` within 25 h for an observer, sampled every 10 minutes over the fast ephemeris
 	// chain without Horizons: the kernels when they cover the whole window, else the local model; undefined for a minor
-	// body without either. Cached per target, observer, hour, and kernel generation.
+	// body without either. Cached per target, observer, 10-minute step, and kernel generation, so a cached event is at most
+	// one step before `time`.
 	events(target: EphemerisTarget, time: number, observer: SkyObserver, key: string): SkyEvents | undefined {
 		const snapshot = this.#kernels.current()
-		const cacheKey = `${key}|${observerKey(observer)}|${Math.floor(time / HOUR_MS)}|${snapshot.generation}`
+		const cacheKey = `${key}|${observerKey(observer)}|${Math.floor(time / SAMPLE_STEP_MS)}|${snapshot.generation}`
 		const cached = this.#events.get(cacheKey)
 		if (cached) return cached
 
 		let events: SkyEvents
 
 		if (target.type === 'catalog') {
-			const source = interpolatedEphemerisSource(solarSystemSource(snapshot, [], [time - EVENT_HALF_WINDOW_MS, time + EVENT_HALF_WINDOW_MS]).source)
+			const source = interpolatedEphemerisSource(solarSystemSource(snapshot, [], [time - SAMPLE_STEP_MS, time + EVENT_WINDOW_MS + SAMPLE_STEP_MS]).source)
 			events = this.#sampleEvents(target, time, (t) => {
 				const { geometricAltitude, hourAngle } = catalogPlace(target.object, makeTime(t, observer), source)
 				return { altitude: geometricAltitude!, hourAngle: hourAngle! }
@@ -932,8 +937,8 @@ export class SkyEphemeris {
 		return events
 	}
 
-	// Rise, transit, and set nearest time from a horizontal model sampled every 10 minutes over ±12 h; a fixed point of the
-	// sky crosses the 0° horizon and keeps its transit altitude geometric.
+	// Next rise, transit, and set after time from a horizontal model sampled every 10 minutes over the next 25 h; a fixed
+	// point of the sky crosses the 0° horizon and keeps its transit altitude geometric.
 	#sampleEvents(target: EphemerisTarget, time: number, horizontalAt: (time: number) => HorizontalSample): SkyEvents {
 		const geometric = target.type === 'catalog' && !!target.geometric
 		const threshold = target.type === 'body' ? (RISE_SET_ALTITUDE[solarSystemBody(target.code)?.kind ?? 'mercury'] ?? HORIZON_ALTITUDE) : geometric ? 0 : HORIZON_ALTITUDE
@@ -942,7 +947,7 @@ export class SkyEphemeris {
 		const altitudes: number[] = []
 		const hourAngles: number[] = []
 
-		for (let t = center - EVENT_HALF_WINDOW_MS; t <= center + EVENT_HALF_WINDOW_MS; t += SAMPLE_STEP_MS) {
+		for (let t = center; t <= center + EVENT_WINDOW_MS + SAMPLE_STEP_MS; t += SAMPLE_STEP_MS) {
 			const { altitude, hourAngle } = horizontalAt(t)
 			times.push(t)
 			altitudes.push(altitude)
@@ -978,17 +983,18 @@ export class SkyEphemeris {
 	}
 }
 
-// Finds rise, transit, and set nearest `time` from airless altitudes and hour angles (radians, (−π, π]) sampled at
-// increasing times. Crossings of `threshold` are interpolated linearly; the transit is the crossing of the meridian
-// nearest `time`, where the hour angle goes from negative to positive, interpolated linearly, with its altitude from
-// a parabola through the samples around it, refracted when `refracted`. The hour angle's own wrap, at ±π, is the lower
-// transit and is skipped.
+// Finds the first rise, transit, and set at or after `time` from airless altitudes and hour angles (radians, (−π, π])
+// sampled at increasing times. Crossings of `threshold` are interpolated linearly; the transit is the first crossing of
+// the meridian at or after `time`, where the hour angle goes from negative to positive, interpolated linearly, with its
+// altitude from a parabola through the samples around it, refracted when `refracted`. The hour angle's own wrap, at ±π,
+// is the lower transit and is skipped. The state is of the whole sampled window.
 export function findEvents(times: readonly number[], altitudes: readonly number[], hourAngles: readonly number[], threshold: number, time: number, refracted: boolean = true): SkyEvents {
 	let rise: number | undefined
 	let set: number | undefined
 	let transit: number | undefined
 	let transitAltitude: number | undefined
-	const nearest = (current: number | undefined, candidate: number) => (current === undefined || Math.abs(candidate - time) < Math.abs(current - time) ? candidate : current)
+	// Whether a crossing is at or after `time` and earlier than the one kept.
+	const next = (current: number | undefined, candidate: number) => candidate >= time && (current === undefined || candidate < current)
 
 	for (let i = 1; i < altitudes.length; i++) {
 		const a = altitudes[i - 1] - threshold
@@ -996,8 +1002,9 @@ export function findEvents(times: readonly number[], altitudes: readonly number[
 
 		if ((a < 0 && b >= 0) || (a >= 0 && b < 0)) {
 			const crossing = times[i - 1] + ((times[i] - times[i - 1]) * a) / (a - b)
-			if (a < 0) rise = nearest(rise, crossing)
-			else set = nearest(set, crossing)
+			if (a < 0) {
+				if (next(rise, crossing)) rise = crossing
+			} else if (next(set, crossing)) set = crossing
 		}
 
 		const ha0 = hourAngles[i - 1]
@@ -1007,7 +1014,7 @@ export function findEvents(times: readonly number[], altitudes: readonly number[
 			const fraction = ha0 / (ha0 - ha1)
 			const candidate = times[i - 1] + (times[i] - times[i - 1]) * fraction
 
-			if (transit === undefined || Math.abs(candidate - time) < Math.abs(transit - time)) {
+			if (next(transit, candidate)) {
 				const j = i < altitudes.length - 1 ? i : i - 1
 				const s = fraction + i - 1 - j
 				const y0 = altitudes[j - 1]

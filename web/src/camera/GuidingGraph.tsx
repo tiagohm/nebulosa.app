@@ -1,5 +1,6 @@
 import type { GuidingEventRecord, GuidingSessionSummary, GuidingTelemetrySample } from 'api'
 import { useEffect, useRef, useState } from 'react'
+import { formatFixed } from '../format'
 import { ticks } from './FocusCurve'
 
 // Guiding graph of a session, drawn under the viewer: the RA and DEC guide errors of the latest guide steps, in
@@ -150,7 +151,7 @@ function Chart({ samples, events, pixelScale, width }: ChartProps) {
 				const dec = (sample.dec.duration / longest) * PULSE_BAND
 				return (
 					<g key={sample.cursor}>
-						<title>{sample.lost ? `#${sample.frameId}: star lost` : `#${sample.frameId}: RA ${sample.ra.duration} ms ${sample.ra.direction ?? ''}, DEC ${sample.dec.duration} ms ${sample.dec.direction ?? ''}, SNR ${sample.snr.toFixed(1)}`}</title>
+						<title>{sample.lost ? `#${sample.frameId}: star lost` : `#${sample.frameId}: RA ${sample.ra.duration} ms ${sample.ra.direction ?? ''}, DEC ${sample.dec.duration} ms ${sample.dec.direction ?? ''}, SNR ${formatFixed(sample.snr, 1)}`}</title>
 						{sample.lost && <rect x={x} y={MARGIN.top} width={slot} height={plotHeight} fill="var(--color-danger)" fillOpacity={0.12} />}
 						{ra > 0 && <rect x={x + slot * 0.1} y={band + PULSE_BAND - ra} width={slot * 0.4} height={ra} fill="var(--color-axis-1)" fillOpacity={sample.ra.limited ? 1 : 0.5} />}
 						{dec > 0 && <rect x={x + slot * 0.5} y={band + PULSE_BAND - dec} width={slot * 0.4} height={dec} fill="var(--color-axis-2)" fillOpacity={sample.dec.limited ? 1 : 0.5} />}

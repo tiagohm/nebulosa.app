@@ -1,7 +1,7 @@
 import type { PlanetElongations, PlanetSiteNight, PlanetSpan, PlanetState, PlanetWindows } from 'api'
 import { RAD2DEG } from 'nebulosa/src/core/constants'
 import type { ReactNode } from 'react'
-import { formatArcsec, formatCivilDate, formatClockTime, formatDegrees, formatFixed, formatPercent, formatSigned, formatSpan, formatZonedDateTime } from '../../format'
+import { formatArcsec, formatCivilDate, formatClockTime, formatDegrees, formatDuration, formatFixed, formatPercent, formatSigned, formatSpan, formatZonedDateTime } from '../../format'
 import { formatPositionAngle } from '../../platesolving/coordinates'
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
@@ -126,7 +126,6 @@ export function PlanetNow({ state, sunLimitDegrees }: PlanetNowProps) {
 	const { info, disk, features, planet } = state
 	const longitude = info.centralMeridian !== undefined ? undefined : features.longitude === 'west' ? `${fullTurn(-info.subEarthLongitude).toFixed(1)}° W` : features.longitude === 'east' ? `${fullTurn(info.subEarthLongitude).toFixed(1)}° E` : undefined
 	const tooClose = features.daylight && info.elongation * RAD2DEG < sunLimitDegrees
-	const lightMinutes = info.lightTime / 60_000
 	const cap = info.solarLongitude !== undefined ? retreatingCap(info.solarLongitude) : undefined
 
 	return (
@@ -144,7 +143,7 @@ export function PlanetNow({ state, sunLimitDegrees }: PlanetNowProps) {
 					</DataRow>
 				)}
 				<DataRow label="Distance">{`${formatFixed(info.distance, 4)} AU`}</DataRow>
-				<DataRow label="Light time">{lightMinutes < 60 ? `${lightMinutes.toFixed(1)} min` : `${(lightMinutes / 60).toFixed(2)} h`}</DataRow>
+				<DataRow label="Light time">{formatDuration(info.lightTime / 1000)}</DataRow>
 				<DataRow label="From the Sun">{`${formatFixed(info.sunDistance, 4)} AU`}</DataRow>
 				<DataRow label="Pole position angle">{formatPositionAngle(disk.polePositionAngle, 1)}</DataRow>
 				<DataRow label="Sub-Earth latitude" title={`The ${info.subEarthLatitude >= 0 ? 'north' : 'south'} pole is tilted toward the Earth`}>{`${formatSigned(info.subEarthLatitude * RAD2DEG, 1)}° (${info.subEarthLatitude >= 0 ? 'north' : 'south'} pole in view)`}</DataRow>

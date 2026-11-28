@@ -39,14 +39,17 @@ export function ReadoutFigure({ muted = false, announced = false, children }: Re
 export interface ReadoutProps extends ReadoutFigureProps {
 	// Name of the reading above its figure; absent when the caption says what it is.
 	readonly label?: string
-	// What the reading is, how or when it was measured, below its figure; absent when the label says it.
+	// What the reading is, its state in words, or how or when it was measured, below its figure; absent when the label
+	// says it.
 	readonly caption?: ReactNode
+	// Tooltip of the reading, such as how it is measured; absent for a reading its label or caption explains.
+	readonly title?: string
 }
 
 // A reading stacked over what it is.
-export function Readout({ label, caption, muted, announced, children }: ReadoutProps) {
+export function Readout({ label, caption, title, muted, announced, children }: ReadoutProps) {
 	return (
-		<div className="flex flex-col gap-0.5">
+		<div title={title} className="flex min-w-0 flex-col gap-0.5">
 			{label && <span className="text-xs leading-4 text-ink-300">{label}</span>}
 			<ReadoutFigure muted={muted} announced={announced}>
 				{children}

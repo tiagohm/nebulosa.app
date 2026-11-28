@@ -1,7 +1,7 @@
 import type { OrbitAngle, OrbitElementsPayload, OrbitSolveResponse, OrbitVector, OrbitWarning } from 'api'
 import { RAD2DEG } from 'nebulosa/src/core/constants'
 import { useSnapshot } from 'valtio'
-import { formatDegrees, MISSING, formatZonedDateTime } from '../../format'
+import { formatDateTime, formatDegrees, MISSING, formatZonedDateTime } from '../../format'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { useMediaQuery, WIDE_SCREEN } from '../../shell/useMediaQuery'
@@ -92,7 +92,7 @@ export function OrbitInspector({ orbit }: { readonly orbit: ExplorerOrbit }) {
 			<CollapsibleSection id="orbitalmechanics.instant" title="Exact Values" summary={instantNote} defaultOpen={wide}>
 				<Notice>Exact values {instantNote}.</Notice>
 				<span className="text-xs text-ink-300 tabular-nums">
-					{formatTdb(solution.time)} · JD {solution.time.toFixed(6)} · {new Date(solution.utc).toISOString().replace('T', ' ').slice(0, 19)} UTC
+					{formatTdb(solution.time)} · JD {solution.time.toFixed(6)} · {formatDateTime(solution.utc, 'UTC')} UTC
 				</span>
 				{state.inspecting && <Notice>Reading exact values…</Notice>}
 				{stale && <Notice>These values belong to the last valid definition, dashed in the scene, until the new one is solved.</Notice>}

@@ -95,7 +95,7 @@ export function zoneShortName(timeZone: string, time: number) {
 
 // Wall-clock reading of an instant in a time zone. Months are 1-12.
 export interface WallTime {
-	// Calendar year.
+	// Calendar year, in astronomical numbering: 0 is 1 BC, −1 is 2 BC.
 	readonly year: number
 	// Month, 1-12.
 	readonly month: number
@@ -112,19 +112,32 @@ export interface WallTime {
 // Milliseconds in one day.
 const DAY_MS = 86_400_000
 
-// Returns the wall-clock reading of an instant (Unix milliseconds) in a time zone. Seconds are truncated.
+// Returns the wall-clock reading of an instant (Unix milliseconds) in a time zone. Seconds are truncated. Intl numbers
+// the years of an era from 1, so a year before the Common Era is turned into the astronomical numbering.
 export function zonedWallTime(time: number, timeZone: string): WallTime {
-	const formatter = dateTimeFormat({ timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' })
+	const formatter = dateTimeFormat({ timeZone, hourCycle: 'h23', era: 'short', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' })
 	const parts: Record<string, number> = {}
-	for (const part of formatter.formatToParts(time)) if (part.type !== 'literal') parts[part.type] = +part.value
-	return { year: parts.year, month: parts.month, day: parts.day, hour: parts.hour, minute: parts.minute, second: parts.second }
+	let beforeCommonEra = false
+
+	for (const part of formatter.formatToParts(time)) {
+		if (part.type === 'era') beforeCommonEra = part.value === 'BC'
+		else if (part.type !== 'literal') parts[part.type] = +part.value
+	}
+
+	return { year: beforeCommonEra ? 1 - parts.year : parts.year, month: parts.month, day: parts.day, hour: parts.hour, minute: parts.minute, second: parts.second }
+}
+
+// Returns the Unix milliseconds of a wall-clock reading taken as UTC. Unlike Date.UTC, a year from 0 to 99 is that year,
+// not one of the 1900s.
+export function wallTimeAsUtc(wall: WallTime) {
+	return new Date(0).setUTCFullYear(wall.year, wall.month - 1, wall.day) + ((wall.hour * 60 + wall.minute) * 60 + wall.second) * 1000
 }
 
 // Returns the offset of a time zone from UTC at an instant, in milliseconds (east positive).
 function zoneOffset(time: number, timeZone: string) {
 	const whole = Math.floor(time / 1000) * 1000
 	const wall = zonedWallTime(whole, timeZone)
-	return Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second) - whole
+	return wallTimeAsUtc(wall) - whole
 }
 
 // How far ahead nextOffsetChange looks by default, in milliseconds: a year and two days, so a change made once a year is
@@ -190,7 +203,7 @@ export type WallTimeInstant = { readonly kind: 'exact'; readonly time: number } 
 // Returns the instant (Unix milliseconds) at which the clocks of a time zone read a wall time, the two instants of a
 // reading they repeat, or none for a reading they skip. Never chooses between them or moves a skipped reading.
 export function wallTimeToInstant(wall: WallTime, timeZone: string): WallTimeInstant {
-	const local = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second)
+	const local = wallTimeAsUtc(wall)
 	const candidates = new Set([local - zoneOffset(local - DAY_MS, timeZone), local - zoneOffset(local + DAY_MS, timeZone)])
 	const valid = [...candidates].filter((time) => time + zoneOffset(time, timeZone) === local).sort((a, b) => a - b)
 	if (valid.length === 0) return { kind: 'nonexistent' }

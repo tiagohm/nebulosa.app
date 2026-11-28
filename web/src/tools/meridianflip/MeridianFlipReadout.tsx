@@ -3,7 +3,7 @@ import { cn } from 'cn'
 import { formatClockTime, formatLocalTime } from '../../format'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { Notice } from '../../ui/Notice'
-import { ReadoutFigure } from '../../ui/Readout'
+import { Readout } from '../../ui/Readout'
 import { StatusBadge, type StatusTone } from '../../ui/StatusBadge'
 import { formatFromNow, formatTransitOffset, MERIDIAN_AVAILABILITY_LABELS, meridianPhaseText, nextMeridianEvent, secondsToTransit } from './meridianflip'
 
@@ -67,9 +67,10 @@ export function MeridianFlipReadout({ monitor, now }: { readonly monitor?: Merid
 
 	if (!monitor) {
 		return (
-			<section className="flex flex-col gap-1">
-				<ReadoutFigure muted>Not monitoring</ReadoutFigure>
-				<p className="m-0 text-sm leading-5 text-ink-200">Enable the monitor to follow the target the mount tracks. It runs on the server, so it keeps going when this tab closes.</p>
+			<section>
+				<Readout caption="Enable the monitor to follow the target the mount tracks. It runs on the server, so it keeps going when this tab closes." muted>
+					Not monitoring
+				</Readout>
 			</section>
 		)
 	}
@@ -86,18 +87,9 @@ export function MeridianFlipReadout({ monitor, now }: { readonly monitor?: Merid
 	return (
 		<section className="flex flex-col gap-4">
 			<div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
-				<div className="flex min-w-0 flex-col gap-1">
-					<ReadoutFigure muted={!forecast}>{headline}</ReadoutFigure>
-					<p className="m-0 text-sm leading-5 text-ink-200 tabular-nums">
-						{phase}
-						{next && (
-							<span className="text-ink-300">
-								{' · '}
-								{next.label} {formatFromNow(next.at, now)}, at {formatLocalTime(next.at, timeZone, now)}
-							</span>
-						)}
-					</p>
-				</div>
+				<Readout caption={next ? `${phase} · ${next.label} ${formatFromNow(next.at, now)}, at ${formatLocalTime(next.at, timeZone, now)}` : phase} muted={!forecast}>
+					{headline}
+				</Readout>
 				<StatusBadge tone={tone} label={mechanical} title={monitor.reason ? REASONS[monitor.reason] : undefined} />
 			</div>
 			{forecast && <Timeline monitor={monitor} now={now} />}

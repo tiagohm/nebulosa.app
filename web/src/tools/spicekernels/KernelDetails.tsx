@@ -1,7 +1,7 @@
 import type { SpiceKernelDetails, SpiceKernelSegment, SpiceKernelSummary } from 'api'
 import { useCallback, useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatByteSize, formatZonedDateTime } from '../../format'
+import { formatByteSize, formatDate, formatZonedDateTime } from '../../format'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { Actions } from '../../ui/Actions'
@@ -97,7 +97,7 @@ export function KernelDetails({ kernel, onDeleted }: KernelDetailsProps) {
 					{kernel.provenance && <DataRow label="Provenance">{kernel.provenance}</DataRow>}
 					{kernel.requestedStart !== undefined && kernel.requestedEnd !== undefined && (
 						<DataRow label="Requested">
-							{new Date(kernel.requestedStart).toISOString().slice(0, 10)} – {new Date(kernel.requestedEnd).toISOString().slice(0, 10)} UTC
+							{formatDate(kernel.requestedStart, 'UTC')} – {formatDate(kernel.requestedEnd, 'UTC')} UTC
 						</DataRow>
 					)}
 					<DataRow label="Added">{formatZonedDateTime(kernel.createdAt, timeZone, false)}</DataRow>

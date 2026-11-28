@@ -2,7 +2,7 @@ import type { SpiceBody, SpiceChainLink, SpiceEvaluation, SpiceEvaluationResult,
 import { AU_KM } from 'nebulosa/src/core/constants'
 import { formatHMS, formatSignedDMS } from 'nebulosa/src/math/units/angle'
 import { useCallback, useMemo, useState } from 'react'
-import { formatArcsec, formatDegrees, formatFixed, formatKilometers, formatSpeed, MISSING } from '../../format'
+import { formatArcsec, formatDateTime, formatDegrees, formatFixed, formatKilometers, formatSpeed, MISSING } from '../../format'
 import { EmptyState } from '../../shell/WorkspaceLayout'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
@@ -221,7 +221,7 @@ function Results({ computed: { target, center, time, results }, kernels, names }
 	return (
 		<LibrarySection title="Result">
 			<p className="m-0 text-sm text-ink-100">
-				{naifName(target, names)} relative to {naifName(center, names)} at {new Date(time).toISOString().slice(0, 19).replace('T', ' ')} UTC
+				{naifName(target, names)} relative to {naifName(center, names)} at {formatDateTime(time, 'UTC')} UTC
 			</p>
 			{results.map((result, i) => !result.ok && <Notice key={labels[i]} error>{`${labels[i]}: ${missText(result, kernels, names)}`}</Notice>)}
 			{difference && (

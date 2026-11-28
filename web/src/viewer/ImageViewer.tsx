@@ -1,6 +1,6 @@
 import { cn } from 'cn'
 import { type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { MISSING } from '../format'
+import { formatPercent, MISSING } from '../format'
 import { IconButton } from '../ui/IconButton'
 import { type GestureEvent, type GestureState, IDLE_GESTURE, isPanning, routeGesture, type ViewerInteraction } from './interaction'
 import { centered, FIT_VIEW, manualView, type OverlayView, panBy, type Point, pixelAt, type Size, toImage, type ViewerView, type ViewTransform, viewTransform, visibleRegion, ZOOM_STEP, zoomAt } from './transform'
@@ -390,10 +390,9 @@ export function StatusLabel({ children }: { readonly children: ReactNode }) {
 	return <span className="text-ink-300">{children}</span>
 }
 
-// Returns a zoom scale as a percentage with up to one decimal.
+// Returns a zoom scale as a percentage, whole from 10% and with one decimal below.
 function formatZoom(scale: number): string {
-	const percent = scale * 100
-	return `${percent >= 10 ? Math.round(percent) : percent.toFixed(1)}%`
+	return formatPercent(scale, scale >= 0.1 ? 0 : 1)
 }
 
 interface ViewerMessageProps {

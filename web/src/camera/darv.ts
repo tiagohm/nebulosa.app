@@ -3,6 +3,7 @@ import { nanoid } from 'nanoid'
 import type { DarvAnalysisFailureReason } from 'nebulosa/src/observation/alignment/darv.analysis'
 import { proxy } from 'valtio'
 import type { RoleAvailability } from '../equipment/availability'
+import { formatFixed, MISSING } from '../format'
 import { type ApiFetch, browserFetch, deviceUrl, jsonInit } from '../http'
 import type { CameraExposureSettings, DarvSettings } from '../profile/schema'
 import { SnapshotRefreshes } from '../refresh'
@@ -142,9 +143,11 @@ export function darvMeasurementRequest(settings: Readonly<DarvSettings>, exposur
 }
 
 // Returns the separation drift of a measurement in pixels per second: three decimals, or exponential notation below
-// 0.01 px/s, so a nearly aligned axis never reads as no drift at all: "0.123 px/s", "4.2e-3 px/s".
+// 0.01 px/s, so a nearly aligned axis never reads as no drift at all: "0.123 px/s", "4.2e-3 px/s", or MISSING when it is
+// not finite.
 export function formatDarvDrift(drift: number) {
-	return `${drift < 0.01 ? drift.toExponential(1) : drift.toFixed(3)} px/s`
+	if (!Number.isFinite(drift)) return MISSING
+	return `${drift < 0.01 ? drift.toExponential(1) : formatFixed(drift, 3)} px/s`
 }
 
 // Returns whether a session is measuring.

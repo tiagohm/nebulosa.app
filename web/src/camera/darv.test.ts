@@ -4,7 +4,7 @@ import { deg } from 'nebulosa/src/math/units/angle'
 import { proxy } from 'valtio'
 import { DEFAULT_DARV_SETTINGS, DEFAULT_EXPOSURE_SETTINGS } from '../profile/schema'
 import { cameraKey } from './capture'
-import { darvAdvice, darvBlocker, darvDriftReading, darvProgress, darvFrameMeasurement, darvMeasurementRequest, darvMountSupport, type DarvRuntime, darvSlewRate, darvTrendText, handleDarvEvent, refreshDarv, repeatDarv, startDarv } from './darv'
+import { darvAdvice, darvBlocker, darvDriftReading, darvProgress, darvFrameMeasurement, darvMeasurementRequest, darvMountSupport, type DarvRuntime, darvSlewRate, darvTrendText, handleDarvEvent, refreshDarv, repeatDarv, startDarv, formatDarvDrift } from './darv'
 
 function newState() {
 	return proxy<DarvRuntime>({ sessions: {}, details: {}, pending: {}, errors: {} })
@@ -193,4 +193,10 @@ test('a frame without a measured drift gets a remedy, never the knob loop', () =
 	expect(darvAdvice(inconclusive, undefined)).not.toContain('knob')
 	expect(darvAdvice(measurement({ state: 'aborted' }), undefined)).toBeUndefined()
 	expect(darvAdvice(measurement({ state: 'outbound' }), undefined)).toBeUndefined()
+})
+
+test('a drift reads three decimals, exponential below 0.01 px/s, and missing when it is not finite', () => {
+	expect(formatDarvDrift(0.1234)).toBe('0.123 px/s')
+	expect(formatDarvDrift(0.0042)).toBe('4.2e-3 px/s')
+	expect(formatDarvDrift(Number.NaN)).toBe('—')
 })

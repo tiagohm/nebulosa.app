@@ -1,7 +1,7 @@
 import type { SpiceElementList, SpiceElementsObject, SpiceElementsPreview } from 'api'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatByteSize, formatFixed } from '../../format'
+import { formatByteSize, formatDate, formatFixed } from '../../format'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
 import { Notice } from '../../ui/Notice'
@@ -42,7 +42,7 @@ interface LoadedElements {
 
 // Calendar date (YYYY-MM-DD) of a Julian date, in its own time scale.
 function epochDate(julianDate: number) {
-	return new Date((julianDate - UNIX_EPOCH_JULIAN_DATE) * 86_400_000).toISOString().slice(0, 10)
+	return formatDate((julianDate - UNIX_EPOCH_JULIAN_DATE) * 86_400_000, 'UTC')
 }
 
 // Duration of an estimate, rounded for people.

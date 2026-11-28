@@ -1,5 +1,5 @@
 import type { SpiceKernelJob, SpiceKernelReadiness, SpiceKernelSourceKind, SpiceKernelSummary, SpiceSegmentUsage } from 'api'
-import { MISSING } from '../../format'
+import { formatDate, formatDateTime, MISSING } from '../../format'
 import type { StatusTone } from '../../ui/StatusBadge'
 
 // Display formats of the SPICE Kernel Library tool: NAIF body names, including the small bodies the library's own kernels
@@ -164,8 +164,7 @@ export function epochOf(time: number) {
 // UTC date (YYYY-MM-DD) of an epoch in TDB seconds past J2000. The leap seconds since 2000 (under 10 s) and the TDB-TT
 // difference (under 2 ms) are ignored, which never matters at the precision of a date.
 export function epochDate(seconds: number) {
-	const date = new Date(J2000_UNIX_MS + seconds * 1000)
-	return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 10) : MISSING
+	return formatDate(J2000_UNIX_MS + seconds * 1000, 'UTC')
 }
 
 // Label and tone of each readiness.
@@ -189,8 +188,7 @@ export const USAGE: Readonly<Record<SpiceSegmentUsage, { readonly label: string;
 // UTC date and time (YYYY-MM-DD HH:MM) of an epoch in TDB seconds past J2000, to the minute, under the same
 // approximation as epochDate.
 export function epochDateTime(seconds: number) {
-	const date = new Date(J2000_UNIX_MS + seconds * 1000)
-	return Number.isFinite(date.getTime()) ? `${date.toISOString().slice(0, 10)} ${date.toISOString().slice(11, 16)}` : MISSING
+	return formatDateTime(J2000_UNIX_MS + seconds * 1000, 'UTC', false)
 }
 
 // Label of each source.

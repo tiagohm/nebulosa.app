@@ -9,7 +9,7 @@ import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { DataList, DataRow } from '../../ui/DataRow'
 import { IconButton } from '../../ui/IconButton'
 import { Notice } from '../../ui/Notice'
-import { ReadoutFigure } from '../../ui/Readout'
+import { Readout } from '../../ui/Readout'
 import { astronomicalTimeState, formatUnixSeconds, type InputFormat, qualityNotes, TIME_SCALE_NAMES, takeAsInput } from './astronomicaltime'
 
 // Results of the Astronomical Time Converter, as the server answered them. The apparent sidereal time leads in large
@@ -95,11 +95,9 @@ function SiderealReadout({ result, current }: { readonly result: AstronomicalTim
 
 	return (
 		<section className="flex flex-col gap-1 border-b border-line-100 px-4 pt-4 pb-3">
-			<span className="text-xs leading-4 text-ink-300">{sidereal.last === undefined ? 'Greenwich apparent sidereal time' : 'Local apparent sidereal time'}</span>
-			<ReadoutFigure announced>{formatHMS(sidereal.last ?? sidereal.gast, false)}</ReadoutFigure>
-			<span className="text-sm leading-5 wrap-break-word text-ink-200 tabular-nums">
-				{current ? 'At' : 'Out of date: at'} {civil.local} local time
-			</span>
+			<Readout label={sidereal.last === undefined ? 'Greenwich apparent sidereal time' : 'Local apparent sidereal time'} caption={`${current ? 'At' : 'Out of date: at'} ${civil.local} local time`} muted={!current} announced>
+				{formatHMS(sidereal.last ?? sidereal.gast, false)}
+			</Readout>
 			{quality.eop.status !== 'covered' && <Notice warning>Approximate: UT1 is taken as UTC.</Notice>}
 		</section>
 	)

@@ -1,6 +1,6 @@
 import type { SatellitePassPrediction } from 'api'
 import { useSnapshot } from 'valtio'
-import { formatClockTime, formatDateTime, formatDegrees, formatDuration, formatKilometers } from '../../format'
+import { formatClockTime, formatDateTime, formatDegrees, formatDuration, formatFixed, formatKilometers } from '../../format'
 import { type GeographicLocation, openObservingSites } from '../../location/site'
 import { type DisplayZone, describeDisplayZone } from '../../location/zone'
 import { EmptyState } from '../../shell/WorkspaceLayout'
@@ -98,28 +98,28 @@ function PassProfile({ pass, timeZone }: PassProfileProps) {
 			{pass.visible.map((part) => (
 				<g key={part.start}>
 					<rect x={x(part.start)} y={MARGIN.top} width={Math.max(1, x(part.end) - x(part.start))} height={HEIGHT - MARGIN.top - MARGIN.bottom} fill="url(#visible-hatch)" opacity={0.35} />
-					<text x={(x(part.start) + x(part.end)) / 2} y={MARGIN.top + 10} textAnchor="middle" className="fill-success text-[10px]">
+					<text x={(x(part.start) + x(part.end)) / 2} y={MARGIN.top + 10} textAnchor="middle" className="fill-success text-xs">
 						visible
 					</text>
 				</g>
 			))}
 			<line x1={MARGIN.left} y1={HEIGHT - MARGIN.bottom} x2={WIDTH - MARGIN.right} y2={HEIGHT - MARGIN.bottom} stroke="currentColor" />
 			<line x1={MARGIN.left} y1={MARGIN.top} x2={MARGIN.left} y2={HEIGHT - MARGIN.bottom} stroke="currentColor" />
-			<text x={MARGIN.left - 4} y={y(peak) + 4} textAnchor="end" className="fill-current text-[10px]">
-				{peak.toFixed(0)}°
+			<text x={MARGIN.left - 4} y={y(peak) + 4} textAnchor="end" className="fill-current text-xs">
+				{formatFixed(peak, 0)}°
 			</text>
-			<text x={MARGIN.left - 4} y={HEIGHT - MARGIN.bottom + 4} textAnchor="end" className="fill-current text-[10px]">
+			<text x={MARGIN.left - 4} y={HEIGHT - MARGIN.bottom + 4} textAnchor="end" className="fill-current text-xs">
 				0°
 			</text>
-			<text x={MARGIN.left} y={HEIGHT - 8} className="fill-current text-[10px]">
+			<text x={MARGIN.left} y={HEIGHT - 8} className="fill-current text-xs">
 				{`${pass.startsBeforeWindow ? 'window start' : 'start'} ${formatClockTime(start, timeZone)}`}
 			</text>
-			<text x={WIDTH - MARGIN.right} y={HEIGHT - 8} textAnchor="end" className="fill-current text-[10px]">
+			<text x={WIDTH - MARGIN.right} y={HEIGHT - 8} textAnchor="end" className="fill-current text-xs">
 				{`${pass.endsAfterWindow ? 'window end' : 'end'} ${formatClockTime(pass.end.time, timeZone)}`}
 			</text>
 			<path d={path} fill="none" className="stroke-accent" strokeWidth="2" />
 			<circle cx={xc} cy={yc} r="4" className="fill-accent" />
-			<text x={xc} y={yc - 8} textAnchor="middle" className="fill-ink-100 text-[10px]">
+			<text x={xc} y={yc - 8} textAnchor="middle" className="fill-ink-100 text-xs">
 				{`highest ${formatDegrees(pass.culmination.altitude, 1)} at ${formatClockTime(pass.culmination.time, timeZone)}`}
 			</text>
 		</svg>

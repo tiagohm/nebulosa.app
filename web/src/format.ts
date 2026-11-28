@@ -3,7 +3,7 @@ import { formatAngle, toArcmin, toArcsec, toDeg } from 'nebulosa/src/math/units/
 // Display formats shared by every screen for quantities that are not tied to one feature: fixed and signed numbers,
 // percentages, angles in degrees, arcminutes, and arcseconds, hour angles, geographic positions and elevations, temperatures, lengths in pixels
 // with their sky size, pixel sizes, optical lengths and focal ratios, positions in an image, distances in kilometers, speeds, exposure times, durations, elapsed and signed clocks, instants
-// in an IANA time zone (named unless it is the active site's), byte sizes, and measurements of a wide dynamic range. Every Intl.DateTimeFormat of the
+// in an IANA time zone (named unless it is the active site's, their years in astronomical numbering), byte sizes, and measurements of a wide dynamic range. Every Intl.DateTimeFormat of the
 // web is built and cached here (`dateTimeFormat`), and every civil time a screen shows is one of the formats below.
 // Each takes the value in its computational unit (radians, seconds, °C, pixels, bytes) and returns text only, so a
 // value is never rounded before it is used elsewhere. The decimals are a presentation choice, never a claim of
@@ -313,18 +313,52 @@ export function dateTimeFormat(options: Intl.DateTimeFormatOptions, locale: stri
 // Locale whose short date and medium time styles are ISO 8601: "2026-11-05 14:23:05".
 const ISO_LOCALE = 'sv-SE'
 
-// Returns the calendar date of an instant (Unix milliseconds) in an IANA time zone as YYYY-MM-DD: "2026-11-05", or
-// MISSING when it is not finite.
+// Earliest and latest UTC years whose calendar year in every zone (offsets under a day) has four digits and is in the
+// Common Era, so Intl writes it as ISO 8601 does. Intl writes any other year without its era and without padding: both
+// 1 BC and AD 1 read "1", and AD 500 reads "500".
+const FOUR_DIGIT_YEARS = [1001, 9998] as const
+
+// Returns an astronomical year (0 is 1 BC, −1 is 2 BC) as ISO 8601 and the server write it: four digits at least, with
+// a minus sign before a year before 0: "2026", "0500", "0000", "-0500", "17191". With `padded` false, the digits are
+// not padded: "500", "0", "-500".
+function yearText(year: number, padded: boolean) {
+	const digits = String(Math.abs(year))
+	return `${year < 0 ? '-' : ''}${padded ? digits.padStart(4, '0') : digits}`
+}
+
+// Returns the astronomical year of the calendar date of an instant (Unix milliseconds) in an IANA time zone.
+function zonedYear(time: number, timeZone: string) {
+	const parts = dateTimeFormat({ timeZone, era: 'short', year: 'numeric' }).formatToParts(time)
+	const year = Number(parts.find((part) => part.type === 'year')!.value)
+	return parts.find((part) => part.type === 'era')?.value === 'BC' ? 1 - year : year
+}
+
+// Returns an instant (Unix milliseconds, finite) written by a formatter of the zone `timeZone`, with its year in
+// astronomical numbering, padded or not (see yearText). A year of four digits in the Common Era is the formatter's own
+// text, so the common case costs one format.
+function formatWithYear(formatter: Intl.DateTimeFormat, time: number, timeZone: string, padded: boolean) {
+	const utcYear = new Date(time).getUTCFullYear()
+	if (utcYear >= FOUR_DIGIT_YEARS[0] && utcYear <= FOUR_DIGIT_YEARS[1]) return formatter.format(time)
+	const year = yearText(zonedYear(time, timeZone), padded)
+	return formatter
+		.formatToParts(time)
+		.map((part) => (part.type === 'year' ? year : part.value))
+		.join('')
+}
+
+// Returns the calendar date of an instant (Unix milliseconds) in an IANA time zone as YYYY-MM-DD, the year in
+// astronomical numbering: "2026-11-05", "-0500-03-04", or MISSING when it is not finite.
 export function formatDate(time: number, timeZone: string) {
 	if (!Number.isFinite(time)) return MISSING
-	return dateTimeFormat({ timeZone, dateStyle: 'short' }, ISO_LOCALE).format(time)
+	return formatWithYear(dateTimeFormat({ timeZone, dateStyle: 'short' }, ISO_LOCALE), time, timeZone, true)
 }
 
 // Returns an instant (Unix milliseconds) in an IANA time zone to the second, or to the minute when `seconds` is false,
-// as YYYY-MM-DD HH:mm:ss on 24 hours: "2026-11-05 14:23:05", "2026-11-05 14:23", or MISSING when it is not finite.
+// as YYYY-MM-DD HH:mm:ss on 24 hours, the year in astronomical numbering: "2026-11-05 14:23:05", "2026-11-05 14:23",
+// "-0500-03-04 06:00:00", or MISSING when it is not finite.
 export function formatDateTime(time: number, timeZone: string, seconds: boolean = true) {
 	if (!Number.isFinite(time)) return MISSING
-	return dateTimeFormat({ timeZone, dateStyle: 'short', timeStyle: seconds ? 'medium' : 'short' }, ISO_LOCALE).format(time)
+	return formatWithYear(dateTimeFormat({ timeZone, dateStyle: 'short', timeStyle: seconds ? 'medium' : 'short' }, ISO_LOCALE), time, timeZone, true)
 }
 
 // Zone of the active profile's observing site, the zone the times of the app are read in by default: a time shown in it
@@ -390,17 +424,23 @@ export function formatLocalTime(time: number, timeZone: string, reference: numbe
 	return dateTimeFormat({ timeZone, hour: '2-digit', minute: '2-digit', second: seconds ? '2-digit' : undefined, hourCycle: 'h23', timeZoneName: namesZone(timeZone) ? 'short' : undefined, ...(dated && { month: 'short', day: 'numeric' }) }).format(time)
 }
 
+// Matches a civil date written as YYYY-MM-DD, the year in astronomical numbering and maybe signed.
+const CIVIL_DATE_REGEX = /^(-?\d+)-(\d+)-(\d+)$/
+
 // Returns a civil date given as YYYY-MM-DD (a night's evening, which belongs to no zone) in the style of
-// formatLongDateTime's date: "Nov 05, 2026".
+// formatLongDateTime's date: "Nov 05, 2026", "Mar 04, -500", or MISSING when it is not such a date.
 export function formatCivilDate(date: string) {
-	const [year, month, day] = date.split('-').map(Number)
-	return dateTimeFormat({ timeZone: 'UTC', year: 'numeric', month: 'short', day: '2-digit' }).format(Date.UTC(year, month - 1, day))
+	const match = CIVIL_DATE_REGEX.exec(date)
+	if (!match) return MISSING
+	const time = new Date(0).setUTCFullYear(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+	return formatWithYear(dateTimeFormat({ timeZone: 'UTC', year: 'numeric', month: 'short', day: '2-digit' }), time, 'UTC', false)
 }
 
 // Returns an instant (Unix milliseconds) as its date and time to the second in an IANA time zone, with the zone named
-// unless it is the active site's, so a time past midnight shows its day: "Sep 16, 1997, 18:47:11 UTC", or MISSING when it
-// is not finite.
+// unless it is the active site's, so a time past midnight shows its day, the year in astronomical numbering:
+// "Sep 16, 1997, 18:47:11 UTC", "Mar 04, -500, 06:00:00 UTC", or MISSING when it is not finite.
 export function formatLongDateTime(time: number, timeZone: string) {
 	if (!Number.isFinite(time)) return MISSING
-	return dateTimeFormat({ timeZone, year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZoneName: namesZone(timeZone) ? 'short' : undefined }).format(time)
+	const formatter = dateTimeFormat({ timeZone, year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZoneName: namesZone(timeZone) ? 'short' : undefined })
+	return formatWithYear(formatter, time, timeZone, false)
 }

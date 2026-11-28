@@ -4,7 +4,7 @@ import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { dateTimeFormat, formatLocalTime } from '../format'
 import { aborted } from '../http'
-import { nextOffsetChange, type WallTime, wallTimeToInstant, zonedWallTime, zoneShortName } from '../location/zone'
+import { nextOffsetChange, type WallTime, wallTimeAsUtc, wallTimeToInstant, zonedWallTime, zoneShortName } from '../location/zone'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
 import { Select } from '../ui/Select'
@@ -132,7 +132,7 @@ function repeatedNotice(wall: WallTime, earlier: number, later: number, second: 
 
 // Notice of a reading the clocks skip, offering the first reading after the gap.
 function skippedNotice(wall: WallTime, timeZone: string): Omit<ClockNotice, 'clock'> {
-	const local = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second)
+	const local = wallTimeAsUtc(wall)
 	const change = nextOffsetChange(timeZone, local - 2 * 86_400_000, 4 * 86_400_000)
 
 	if (!change) return { text: `${timeValue(wall)} does not exist on ${dateValue(wall)} in ${timeZone}: the clocks skip it.`, tone: 'warning' }

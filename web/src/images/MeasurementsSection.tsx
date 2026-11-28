@@ -1,7 +1,7 @@
 import type { PlateSolution } from 'nebulosa/src/astrometry/solvers/platesolver'
 import type { ReactNode } from 'react'
-import { formatAngularSize, formatFixed, formatSignedAngle, MISSING } from '../format'
-import { type CoordinateStyle, formatDeclinationAs, formatPixel, formatPositionAngle, formatRightAscensionAs } from '../platesolving/coordinates'
+import { formatAngularSize, formatFixed, formatPixelPosition, formatSignedAngle, MISSING } from '../format'
+import { type CoordinateStyle, formatDeclinationAs, formatPositionAngle, formatRightAscensionAs } from '../platesolving/coordinates'
 import { type AstrometricMarker, type AstrometrySelection, circleValues, distanceValues, type Measurement, rectangleValues } from '../platesolving/measurement'
 import { skyAt, wcsFrame } from '../platesolving/wcs'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
@@ -231,7 +231,7 @@ function MarkerValues({ solution, marker, image, style, name }: MarkerValuesProp
 		<>
 			<DataRow label={`RA${frame}`}>{sky ? formatRightAscensionAs(sky[0], style) : MISSING}</DataRow>
 			<DataRow label={`Dec${frame}`}>{sky ? formatDeclinationAs(sky[1], style) : MISSING}</DataRow>
-			<DataRow label="Pixel (x, y from 0)">{pixel ? formatPixel(pixel) : MISSING}</DataRow>
+			<DataRow label="Pixel (x, y from 0)">{pixel ? formatPixelPosition(pixel.x, pixel.y, 0) : MISSING}</DataRow>
 			<Actions>
 				<Button variant="secondary" disabled={!sky} title={sky ? undefined : 'The solution cannot locate this marker.'} onClick={() => sky && openInSky(sky, name)}>
 					Open in Sky

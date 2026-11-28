@@ -51,7 +51,8 @@ export function formatSkyPosition([rightAscension, declination]: readonly [numbe
 	return `${formatRightAscensionAs(rightAscension, style)} ${formatDeclinationAs(declination, style)} (${frame})`
 }
 
-// Returns a zero-based pixel as "x, y".
+// Returns a zero-based pixel as "x, y", without a unit: the text the image menu copies and shows in its title. A data row
+// writes a pixel with formatPixelPosition.
 export function formatPixel(pixel: Point): string {
 	return `${pixel.x}, ${pixel.y}`
 }

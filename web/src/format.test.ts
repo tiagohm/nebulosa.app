@@ -277,6 +277,24 @@ describe('positions, distances, and instants', () => {
 		expect(formatDate(Number.NaN, 'UTC')).toBe(MISSING)
 	})
 
+	test('a year outside four digits of the Common Era is written in astronomical numbering, as the server writes it', () => {
+		const at = (year: number, hour: number = 6) => new Date(Date.UTC(2000, 2, 4, hour)).setUTCFullYear(year)
+		expect(formatDate(at(-13200), 'UTC')).toBe('-13200-03-04')
+		expect(formatDateTime(at(-500), 'UTC')).toBe('-0500-03-04 06:00:00')
+		expect(formatDateTime(at(0), 'UTC', false)).toBe('0000-03-04 06:00')
+		expect(formatDate(at(1), 'UTC')).toBe('0001-03-04')
+		expect(formatDate(at(500), 'UTC')).toBe('0500-03-04')
+		expect(formatDate(at(17191), 'UTC')).toBe('17191-03-04')
+		expect(formatDate(at(2026), 'UTC')).toBe('2026-03-04')
+		// The year of the zone's date, not of UTC's: 1 BC ends in Tokyo while it is still its last evening in UTC.
+		expect(formatDate(new Date(Date.UTC(2000, 11, 31, 20)).setUTCFullYear(0), 'Asia/Tokyo')).toBe('0001-01-01')
+		expect(formatLongDateTime(at(-500), 'UTC')).toBe('Mar 04, -500, 06:00:00 UTC')
+		expect(formatLongDateTime(at(0), 'UTC')).toBe('Mar 04, 0, 06:00:00 UTC')
+		expect(formatCivilDate('-0500-03-04')).toBe('Mar 04, -500')
+		expect(formatCivilDate('0050-03-04')).toBe('Mar 04, 50')
+		expect(formatCivilDate('not a date')).toBe(MISSING)
+	})
+
 	test('a span reads its two times of day in the zone, and a length its hours and minutes', () => {
 		expect(formatSpan(Date.UTC(2026, 9, 31, 23, 10), Date.UTC(2026, 10, 1, 6, 45), 'America/Sao_Paulo')).toBe('20:10–03:45')
 		expect(formatSpan(Date.UTC(2026, 9, 31, 23, 10), Number.NaN, 'UTC')).toBe(`23:10–${MISSING}`)

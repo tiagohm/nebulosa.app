@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { describeDisplayZone, type DisplayZoneOverride, nextOffsetChange, resolveDisplayZone, wallTimeToInstant, zonedWallTime, zoneSolarDifference } from './zone'
+import { describeDisplayZone, type DisplayZoneOverride, nextOffsetChange, resolveDisplayZone, wallTimeAsUtc, wallTimeToInstant, zonedWallTime, zoneSolarDifference } from './zone'
 
 const HOME = { timeZone: 'America/Sao_Paulo' }
 const BROWSER = 'Europe/Berlin'
@@ -87,4 +87,14 @@ test('the solar difference of a zone is its offset less the longitude in hours, 
 	expect(zoneSolarDifference('Asia/Tokyo', -46.6, july)).toBeCloseTo(9 + 46.6 / 15, 9)
 	expect(zoneSolarDifference('Europe/Madrid', -8, july)).toBeCloseTo(1 + 8 / 15, 9)
 	expect(zoneSolarDifference('Europe/Madrid', -8, Date.UTC(2026, 0, 1))).toBeCloseTo(1 + 8 / 15, 9)
+})
+
+test('a wall time before the Common Era or in the first century keeps its astronomical year both ways', () => {
+	for (const year of [-500, 0, 1, 50]) {
+		const time = new Date(Date.UTC(2000, 5, 15, 12, 30, 15)).setUTCFullYear(year)
+		const wall = zonedWallTime(time, 'UTC')
+		expect(wall).toEqual({ year, month: 6, day: 15, hour: 12, minute: 30, second: 15 })
+		expect(wallTimeAsUtc(wall)).toBe(time)
+		expect(wallTimeToInstant(wall, 'UTC')).toEqual({ kind: 'exact', time })
+	}
 })

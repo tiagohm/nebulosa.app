@@ -5,7 +5,7 @@ import { calibrationLibraryRuntime } from '../calibrationlibrary/calibrationlibr
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
 import { DeviceLink } from '../equipment-control/DeviceLink'
 import { CatalogCameraNotice, useBoundCamera } from '../equipment/CatalogCameraNotice'
-import { formatByteSize, formatDuration, formatExposureTime, formatTemperature } from '../format'
+import { formatByteSize, formatCount, formatDuration, formatExposureTime, formatSentence, formatTemperature } from '../format'
 import type { CameraOperationContext } from '../images/cameracontext'
 import { selectCameraFrame } from '../images/cameratabs'
 import { captureFramesState } from '../images/captureframes'
@@ -156,11 +156,6 @@ function SessionSection({ document, camera, session, settings }: SessionSectionP
 						<DataRow label="State">
 							<StatusBadge tone={noneStacked ? 'warning' : STATE_TONES[session.state]} label={liveStateLabel(session)} />
 						</DataRow>
-						{session.error && (
-							<DataRow label="Error" tone="danger">
-								{session.error}
-							</DataRow>
-						)}
 						<DataRow label="Capture">{session.capture ? `${session.capture.outputMode === 'preview-only' ? 'Preview only' : 'Preview and save'}${session.capture.ended ? ', ended' : ''}` : 'No frame yet'}</DataRow>
 						{session.counters.rejected > 0 && <DataRow label="Rejected">{frameCount(session.counters.rejected)}</DataRow>}
 						{session.counters.skipped > 0 && (
@@ -169,13 +164,13 @@ function SessionSection({ document, camera, session, settings }: SessionSectionP
 							</DataRow>
 						)}
 						{session.counters.deliveryFailed > 0 && (
-							<DataRow label="Not delivered" tone="warning">
+							<DataRow label="Not Delivered" tone="warning">
 								{frameCount(session.counters.deliveryFailed)}
 							</DataRow>
 						)}
 						{(active || stopping) && (
 							<DataRow label="Backlog">
-								{session.counters.queued} queued · {session.counters.processing} integrating{session.counters.held > 0 && ` · ${session.counters.held} held for a new field`}
+								{formatCount(session.counters.queued)} queued · {formatCount(session.counters.processing)} integrating{session.counters.held > 0 && ` · ${formatCount(session.counters.held)} held for a new field`}
 							</DataRow>
 						)}
 						<DataRow label="Memory">
@@ -185,6 +180,7 @@ function SessionSection({ document, camera, session, settings }: SessionSectionP
 					</>
 				)}
 			</DataList>
+			{session?.error && <Notice error>{formatSentence(session.error)}</Notice>}
 			{skips.length > 0 && <Notice warning={noneStacked}>{skips.map(({ reason, count }) => `${frameCount(count)} ${LIVE_SKIP_LABELS[reason]}.`).join(' ')}</Notice>}
 			{!fed && (!session || active) && (
 				<>
@@ -267,7 +263,7 @@ function SessionSection({ document, camera, session, settings }: SessionSectionP
 
 // Text of a count of frames, such as "1 frame" or "12 frames".
 function frameCount(count: number) {
-	return `${count} ${count === 1 ? 'frame' : 'frames'}`
+	return `${formatCount(count)} ${count === 1 ? 'frame' : 'frames'}`
 }
 
 // What a session stacked, read from across the room: its integration time, or that nothing is stacked yet, over its
@@ -277,7 +273,7 @@ function SessionReadout({ session }: { readonly session: LiveStackingSession }) 
 	const frames = session.counters.accepted
 
 	return (
-		<Readout muted={frames === 0} caption={frames > 0 ? `${frameCount(frames)} stacked in ${stacks.length} ${stacks.length === 1 ? 'stack' : 'stacks'}` : 'Stacked frames add up here'}>
+		<Readout muted={frames === 0} caption={frames > 0 ? `${frameCount(frames)} stacked in ${formatCount(stacks.length)} ${stacks.length === 1 ? 'stack' : 'stacks'}` : 'Stacked frames add up here'}>
 			{frames > 0 ? formatDuration(liveIntegration(session)) : 'Nothing stacked'}
 		</Readout>
 	)
@@ -383,7 +379,7 @@ function CalibrationSection({ camera, session, settings }: FormProps) {
 							if (option === NO_MASTER) return 'None'
 							const master = masters[kind].find((candidate) => String(candidate.masterId) === option)
 							return master
-								? `#${master.masterId} · ${master.frames} frames${master.metadata.exposure.value !== undefined ? ` · ${formatExposureTime(master.metadata.exposure.value / 1000000)}` : ''}${master.metadata.setTemperature.value !== undefined ? ` · ${formatTemperature(master.metadata.setTemperature.value)}` : ''}`
+								? `#${master.masterId} · ${frameCount(master.frames)}${master.metadata.exposure.value !== undefined ? ` · ${formatExposureTime(master.metadata.exposure.value / 1000000)}` : ''}${master.metadata.setTemperature.value !== undefined ? ` · ${formatTemperature(master.metadata.setTemperature.value)}` : ''}`
 								: option
 						}
 						return <Select key={kind} label={LIVE_MASTER_LABELS[kind]} options={options} value={value} format={format} onChange={(option) => choose(name, kind, option)} />
@@ -413,7 +409,7 @@ function CalibrationSection({ camera, session, settings }: FormProps) {
 					</Button>
 				</div>
 			)}
-			{wheelNames && <SegmentedControl label="Other filters" options={['uncalibrated', 'skip'] as const} value={calibration.otherwise} format={(option) => LIVE_FALLBACK_LABELS[option]} onChange={(otherwise) => update({ ...calibration, otherwise })} />}
+			{wheelNames && <SegmentedControl label="Other Filters" options={['uncalibrated', 'skip'] as const} value={calibration.otherwise} format={(option) => LIVE_FALLBACK_LABELS[option]} onChange={(otherwise) => update({ ...calibration, otherwise })} />}
 			{session && liveSessionActive(session) && (
 				<>
 					<Notice>Applying the masters to the running session starts other stacks for the frames that follow; its stacks so far are never recalibrated.</Notice>
@@ -443,8 +439,8 @@ function IntegrationSection({ camera, session, settings }: FormProps) {
 			{shown.method === 'weighted-average' && <Select label="Weighting" options={['quality', 'snr', 'inverse-hfd', 'stars'] as const} value={shown.weighting} format={(weighting) => LIVE_WEIGHTING_LABELS[weighting]} onChange={(weighting) => update({ weighting })} disabled={locked} />}
 			<Select label="Normalization" options={['background-scale', 'scale', 'none'] as const} value={shown.normalization} format={(normalization) => LIVE_NORMALIZATION_LABELS[normalization]} onChange={(normalization) => update({ normalization })} disabled={locked} />
 			<Select label="Resampling" options={['bilinear', 'bicubic', 'nearest'] as const} value={shown.interpolation} format={(interpolation) => LIVE_INTERPOLATION_LABELS[interpolation]} onChange={(interpolation) => update({ interpolation })} disabled={locked} />
-			<NumberInput label="Minimum stars" value={shown.minStars} min={3} max={100} onChange={(minStars) => update({ minStars })} disabled={locked} />
-			<NumberInput label="Minimum overlap" value={Math.round(shown.minOverlap * 100)} min={0} max={100} suffix="%" onChange={(overlap) => update({ minOverlap: overlap / 100 })} disabled={locked} />
+			<NumberInput label="Minimum Stars" value={shown.minStars} min={3} max={100} onChange={(minStars) => update({ minStars })} disabled={locked} />
+			<NumberInput label="Minimum Overlap" value={Math.round(shown.minOverlap * 100)} min={0} max={100} suffix="%" onChange={(overlap) => update({ minOverlap: overlap / 100 })} disabled={locked} />
 			<Checkbox label="Reject frames above an HFD" checked={shown.maxHfd !== undefined} disabled={locked} onChange={(limited) => update({ maxHfd: limited ? DEFAULT_MAX_HFD : undefined })} />
 			{shown.maxHfd !== undefined && <NumberInput label="Maximum HFD" value={shown.maxHfd} min={0.1} max={50} step={0.1} suffix="px" onChange={(maxHfd) => update({ maxHfd })} disabled={locked} />}
 			<Checkbox label="Reject frames below an SNR" checked={shown.minSnr !== undefined} disabled={locked} onChange={(limited) => update({ minSnr: limited ? DEFAULT_MIN_SNR : undefined })} />
@@ -580,12 +576,12 @@ function DisplaySection({ document, session }: SessionProps) {
 								const cohort = session.cohorts.find((candidate) => candidate.cohortId === source.cohortId)
 								return (
 									<div key={source.cohortId} className="flex flex-col gap-1 border-l border-line-200 pl-2">
-										<p className="m-0 text-xs text-ink-200">{cohort ? `${cohort.filter} · ${liveAcquisitionLabel(cohort)}` : 'Unknown stack'}</p>
+										<SectionHeading>{cohort ? `${cohort.filter} · ${liveAcquisitionLabel(cohort)}` : 'Unknown stack'}</SectionHeading>
 										<div className="flex flex-col gap-2">
 											{(['red', 'green', 'blue'] as const).map((channel) => (
 												<NumberInput
 													key={channel}
-													label={channel === 'red' ? 'Red weight' : channel === 'green' ? 'Green weight' : 'Blue weight'}
+													label={channel === 'red' ? 'Red Weight' : channel === 'green' ? 'Green Weight' : 'Blue Weight'}
 													value={channelWeight(shownComposition, channel, index)}
 													min={0}
 													max={10}

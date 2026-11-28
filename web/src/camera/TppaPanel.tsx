@@ -13,6 +13,7 @@ import { activeProfile, cameraPlateSolving, exposureSettings, profileState, setT
 import { type CameraIdentity, TPPA_MAXIMUM_ROTATION, TPPA_MINIMUM_ROTATION, type TppaSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { navigate, routeState } from '../shell/route'
+import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
@@ -131,7 +132,7 @@ export function TppaSections({ device, availability, mount, settings: identity }
 				{!running && blocker === undefined && session?.state !== 'failed' && tppaNearPole(mountState) && (
 					<Notice warning>The telescope points within {Math.round(toDeg(TPPA_MINIMUM_POLAR_DISTANCE))}° of the celestial pole, where TPPA refuses the first point; point it farther from the pole, near the meridian, first.</Notice>
 				)}
-				<div className="flex flex-wrap gap-2">
+				<Actions>
 					{running ? (
 						<>
 							{(session!.state === 'readyToRefine' || session!.state === 'refinementPaused') && (
@@ -153,7 +154,7 @@ export function TppaSections({ device, availability, mount, settings: identity }
 							Start Polar Alignment
 						</Button>
 					)}
-				</div>
+				</Actions>
 				{blocker && <Notice>{blocker}</Notice>}
 				{!running && (mountAvailability.status === 'notSelected' || mountAvailability.status === 'unsupported') && <EquipmentSetupButton />}
 				{blockingMount && (
@@ -328,7 +329,7 @@ function SessionNotes({ session }: { readonly session: TppaSessionSummary }) {
 				<Notice>{session.endedAt !== undefined ? 'The tracking started for the session was left on.' : session.request.stopTracking ? 'The tracking was started for the session and is stopped again once it ends.' : 'The tracking was started for the session and is left on once it ends.'}</Notice>
 			)}
 			{session.trackingStopped === true && <Notice>The tracking started for the session was stopped.</Notice>}
-			{session.warnings.length > 0 && <Notice warning>{session.warnings.at(-1)}</Notice>}
+			{session.warnings.length > 0 && <Notice warning>{formatSentence(session.warnings.at(-1)!)}</Notice>}
 		</>
 	)
 }

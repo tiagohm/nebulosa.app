@@ -8,7 +8,7 @@ import { DeviceLink } from '../equipment-control/DeviceLink'
 import { deviceAvailability, type RoleAvailability, roleAvailability } from '../equipment/availability'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import type { RoleDevice } from '../equipment/useEquipment'
-import { formatAngularSize, formatExposureTime, formatFixed, formatSignedAngle, MISSING } from '../format'
+import { formatAngularSize, formatExposureTime, formatFixed, formatSentence, formatSignedAngle, MISSING } from '../format'
 import { framingsState, sortedFramings } from '../framing/framings'
 import { operationsState } from '../operations'
 import { CameraPlateSolvingSection } from '../platesolving/CameraPlateSolvingSection'
@@ -171,7 +171,7 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 			<CollapsibleSection id="images.target-centering.session" title={running ? 'Current Session' : session ? 'Last Session' : 'Session'} summary={session && targetCenteringStateText(session)}>
 				{session && <SessionState session={session} style={coordinates} />}
 				{stale && <Notice>This result is for the previous target; Center or Verify Only measures the one entered now.</Notice>}
-				<div className="flex flex-wrap gap-2">
+				<Actions>
 					{running ? (
 						<Button variant="secondary" title={session!.state === 'blocked' ? 'Dismiss the session; check the mount first' : 'Stop the session and the mount'} disabled={pending || session!.state === 'stopping'} onClick={() => void stopTargetCentering(targetCenteringRuntime, session!)}>
 							{session!.state === 'blocked' ? 'Dismiss' : session!.state === 'stopping' ? 'Stopping…' : 'Stop'}
@@ -194,7 +194,7 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 							</Button>
 						</>
 					)}
-				</div>
+				</Actions>
 				{!running && <BlockerNotice center={centerBlocker} verify={verifyBlocker} maximumCorrection={settings.maximumCorrection} />}
 				{!running && mountAvailability.status === 'notSelected' && <EquipmentSetupButton />}
 				{blockingMount && (
@@ -464,7 +464,7 @@ function SessionState({ session, style }: { readonly session: TargetCenteringSes
 			</DataList>
 			{step === 'exposing' && <FrameProgress exposure={exposure} />}
 			{error && <Notice error>{error}</Notice>}
-			{warnings.length > 0 && <Notice warning>{warnings.at(-1)}</Notice>}
+			{warnings.length > 0 && <Notice warning>{formatSentence(warnings.at(-1)!)}</Notice>}
 			{senseSource && senseSource !== 'stored' && <Notice>{`Rotation sense of ${rotatorName ?? 'the rotator'}: ${TARGET_CENTERING_SENSE_SOURCE_LABELS[senseSource]}.`}</Notice>}
 		</>
 	)

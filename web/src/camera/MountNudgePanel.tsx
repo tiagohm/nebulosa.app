@@ -151,13 +151,13 @@ export function MountNudgeSections({ mount, camera, orientation }: MountNudgeTar
 
 	return (
 		<>
-			<CollapsibleSection id="images.mount-nudge.equipment" title="Equipment" summary={device?.name ?? (mount.status === 'notSelected' ? 'No mount' : undefined)} defaultOpen={wide}>
+			<CollapsibleSection id="images.mount-nudge.equipment" title="Equipment" summary={device?.name ?? (mount.status === 'notSelected' ? 'Not assigned' : 'Unavailable')} defaultOpen={wide}>
 				<DataList>
 					<DataRow label="Camera">
 						<DeviceLink device={camera} />
 					</DataRow>
 					<DataRow label="Mount">
-						<DeviceLink device={device} fallback={mount.status === 'notSelected' ? 'None selected' : 'Unavailable'} />
+						<DeviceLink device={device} fallback={mount.status === 'notSelected' ? 'Not assigned' : 'Unavailable'} />
 					</DataRow>
 				</DataList>
 			</CollapsibleSection>

@@ -14,6 +14,7 @@ import { activeProfile, darkLibraryWizardSettings, exposureSettings, profileStat
 import { type CameraIdentity, DARK_LIBRARY_WIZARD_MAXIMUM_COUNT, DARK_LIBRARY_WIZARD_MAXIMUM_GROUPS, DARK_LIBRARY_WIZARD_MAXIMUM_REJECTIONS, DEFAULT_DARK_LIBRARY_WIZARD_GROUP, type DarkLibraryWizardSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { navigate, routeState } from '../shell/route'
+import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
@@ -222,7 +223,7 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 		<>
 			<CollapsibleSection id="images.dark-library-wizard.session" title={running ? 'Current Session' : session ? 'Last Session' : 'Session'} summary={session && DARK_LIBRARY_WIZARD_STATE_LABELS[session.state]}>
 				{session && <SessionState session={session} />}
-				<div className="flex flex-wrap gap-2">
+				<Actions>
 					{running && session ? (
 						<>
 							{session.pending && <ContinueButton session={session} step={session.pending} pending={pending} />}
@@ -252,7 +253,7 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 							</Button>
 						</>
 					)}
-				</div>
+				</Actions>
 				{!running &&
 					(blocker ? (
 						<Notice>{blocker}</Notice>

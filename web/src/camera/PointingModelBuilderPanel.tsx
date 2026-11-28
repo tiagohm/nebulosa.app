@@ -9,7 +9,7 @@ import { type RoleAvailability, roleAvailability } from '../equipment/availabili
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import type { CameraRole } from '../equipment/roles'
 import type { RoleDevice } from '../equipment/useEquipment'
-import { formatArcsec, formatExposureTime, formatGeographic, formatSentence, MISSING } from '../format'
+import { formatArcsec, formatCount, formatExposureTime, formatGeographic, formatSentence, MISSING } from '../format'
 import {
 	changesMountPointingPlan,
 	discardMountPointingPlan,
@@ -36,6 +36,7 @@ import { activeProfile, cameraPlateSolving, exposureSettings, pointingModelSetti
 import { type CameraIdentity, POINTING_MODEL_MAXIMUM_POINTS, POINTING_MODEL_MINIMUM_POINTS, POINTING_MODEL_PRESETS, type PointingModelSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { navigate, routeState } from '../shell/route'
+import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { ConfirmButton } from '../ui/ConfirmButton'
@@ -173,11 +174,11 @@ export function PointingModelBuilderSections({ device, availability, role, mount
 				{session && <SessionState session={session} />}
 				{unfitted && (
 					<Notice>
-						The {unfitted.acceptedCount} samples are kept in {unfitted.label}. Fit them in Tools → Mount Pointing Model to measure the model; Verify on the Sky follows once the fit passes.
+						{unfitted.acceptedCount === 1 ? 'The sample is' : `The ${formatCount(unfitted.acceptedCount)} samples are`} kept in {unfitted.label}. Fit them in Tools → Mount Pointing Model to measure the model; Verify on the Sky follows once the fit passes.
 					</Notice>
 				)}
 				{!running && unknownType && <Checkbox label="This mount is equatorial" checked={confirmed} onChange={setConfirmed} />}
-				<div className="flex flex-wrap gap-2">
+				<Actions>
 					{running ? (
 						<>
 							{session!.state === 'paused' ? (
@@ -201,7 +202,7 @@ export function PointingModelBuilderSections({ device, availability, role, mount
 							</ConfirmButton>
 						</>
 					)}
-				</div>
+				</Actions>
 				{blocker && <Notice>{blocker}</Notice>}
 				{!running && (mountAvailability.status === 'notSelected' || mountAvailability.status === 'unsupported' || role !== 'MAIN_CAMERA') && <EquipmentSetupButton />}
 				{blockingMount && (
@@ -351,7 +352,7 @@ function SessionState({ session }: { readonly session: MountPointingSessionSumma
 			</DataList>
 			{step === 'exposing' && <FrameProgress exposure={exposure} />}
 			{error && <Notice error>{formatSentence(error)}</Notice>}
-			{warnings.length > 0 && <Notice warning>{warnings.at(-1)}</Notice>}
+			{warnings.length > 0 && <Notice warning>{formatSentence(warnings.at(-1)!)}</Notice>}
 		</>
 	)
 }
@@ -396,7 +397,7 @@ function Results({ model, verifying, locked, blocker, onVerify }: ResultsProps) 
 				</DataRow>
 			</DataList>
 			<Notice>{GATE_NOTES[gate]}</Notice>
-			<div className="flex flex-wrap gap-2">
+			<Actions>
 				{gate === 'passed' && (
 					<ConfirmButton
 						variant="secondary"
@@ -413,7 +414,7 @@ function Results({ model, verifying, locked, blocker, onVerify }: ResultsProps) 
 				<Button variant="secondary" onClick={() => openModel(model.modelId)}>
 					Open Mount Pointing Model
 				</Button>
-			</div>
+			</Actions>
 		</CollapsibleSection>
 	)
 }

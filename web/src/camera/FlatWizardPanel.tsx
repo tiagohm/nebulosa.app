@@ -16,6 +16,7 @@ import { activeProfile, exposureSettings, flatWizardSettings, profileState, setD
 import { type CameraIdentity, DEFAULT_FLAT_WIZARD_EFFECTIVE_CLIP, DEFAULT_FLAT_WIZARD_FILTER, FLAT_WIZARD_MAXIMUM_COUNT, FLAT_WIZARD_MAXIMUM_EXPOSURE, FLAT_WIZARD_MAXIMUM_FILTERS, FLAT_WIZARD_MAXIMUM_REJECTIONS, FLAT_WIZARD_MAXIMUM_TRIALS, type FlatWizardSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { navigate, routeState } from '../shell/route'
+import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
@@ -173,7 +174,7 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 		<>
 			<CollapsibleSection id="images.flat-wizard.session" title={running ? 'Current Session' : session ? 'Last Session' : 'Session'} summary={session && FLAT_WIZARD_STATE_LABELS[session.state]}>
 				{session && <SessionState session={session} />}
-				<div className="flex flex-wrap gap-2">
+				<Actions>
 					{running && session ? (
 						<>
 							{session.pending && (
@@ -202,7 +203,7 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 							</Button>
 						</>
 					)}
-				</div>
+				</Actions>
 				{!running && (blocker ? <Notice>{blocker}</Notice> : !followUp && catalogCamera !== undefined && <Notice>{preflight}</Notice>)}
 				{!running && <CatalogCameraNotice device={device} lead="Frames will be recorded against" purpose="to acquire calibration frames" />}
 				{error && <Notice error>{error}</Notice>}

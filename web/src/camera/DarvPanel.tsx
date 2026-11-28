@@ -12,6 +12,7 @@ import { activeProfile, darvSettings, exposureSettings, profileState, setDarvSet
 import { type CameraIdentity, DARV_MAXIMUM_LEG_DURATION, DARV_MINIMUM_LEG_DURATION, type DarvSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { navigate, routeState } from '../shell/route'
+import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
@@ -144,7 +145,7 @@ export function DarvSections({ device, availability, mount, settings: identity }
 						{sameMount ? 'Repeat' : 'Start'} moves {mount.device?.name ?? 'the mount'} {DARV_DIRECTION_LABELS[shown.direction].toLowerCase()} in RA for {shown.legDuration} s and back{rate ? ` at ${rate}` : ''}; make sure it is clear to move.
 					</Notice>
 				)}
-				<div className="flex flex-wrap gap-2">
+				<Actions>
 					{measuring ? (
 						<Button variant="secondary" title="Stop the mount and discard the frame" disabled={pending} onClick={() => void abortDarv(darvRuntime, session!)}>
 							Abort
@@ -161,7 +162,7 @@ export function DarvSections({ device, availability, mount, settings: identity }
 							)}
 						</>
 					)}
-				</div>
+				</Actions>
 				{open && session!.trackingStarted && <Checkbox label="Stop the tracking when finishing" checked={settings.stopTracking} disabled={pending} onChange={(stopTracking) => update({ stopTracking })} />}
 				{blocker && <Notice>{blocker}</Notice>}
 				{!measuring && (mountAvailability.status === 'notSelected' || mountAvailability.status === 'unsupported') && <EquipmentSetupButton />}

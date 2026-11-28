@@ -2,6 +2,7 @@ import type { CalibrationMasterSummary, DeviceSummary, IPolarSession, IPolarSess
 import { toArcsec, toDeg } from 'nebulosa/src/math/units/angle'
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { calibrationLibraryRuntime } from '../calibrationlibrary/calibrationlibrary'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
 import { DeviceLink } from '../equipment-control/DeviceLink'
 import { type RoleAvailability, roleAvailability } from '../equipment/availability'
@@ -9,7 +10,8 @@ import type { BindableDevice } from '../equipment/catalog'
 import { CatalogCameraNotice, useBoundCamera } from '../equipment/CatalogCameraNotice'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import type { RoleDevice } from '../equipment/useEquipment'
-import { formatArcmin, formatArcsec, formatClockDuration, formatClockTime, formatDegrees, formatExposureTime, formatFixed, formatSentence, formatTemperature, MISSING } from '../format'
+import { formatArcmin, formatArcsec, formatClockDuration, formatClockTime, formatCount, formatDegrees, formatExposureTime, formatFixed, formatSentence, formatTemperature, MISSING } from '../format'
+import { openObservingSites } from '../location/site'
 import { useActiveSite, useDisplayZone } from '../location/useLocation'
 import { operationsState } from '../operations'
 import { CameraPlateSolvingSection } from '../platesolving/CameraPlateSolvingSection'
@@ -17,6 +19,7 @@ import { activeProfile, cameraPlateSolving, exposureSettings, ipolarSettings, pr
 import { type CameraIdentity, DEFAULT_IPOLAR_DARK_SETTINGS, IPOLAR_MAXIMUM_ROTATION, IPOLAR_MINIMUM_ROTATION, type IPolarDarkSettings, type IPolarSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { navigate, routeState } from '../shell/route'
+import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
@@ -154,7 +157,7 @@ export function IPolarSections({ device, availability, mount, settings: identity
 					</Notice>
 				)}
 				{!running && blocker === undefined && !automatic && <Notice>After the first frame, you turn the RA axis by hand; nothing is moved by the software.</Notice>}
-				<div className="flex flex-wrap gap-2">
+				<Actions>
 					{running ? (
 						<>
 							{session!.state === 'waitingForRotation' && (
@@ -191,13 +194,13 @@ export function IPolarSections({ device, availability, mount, settings: identity
 							Start Polar Alignment
 						</Button>
 					)}
-				</div>
+				</Actions>
 				{blocker && <Notice>{blocker}</Notice>}
 				{fix === 'setup' && <EquipmentSetupButton />}
 				{fix === 'site' && (
-					<LinkButton className="self-start text-xs" onClick={() => navigate(routeState, { workspace: 'settings', section: 'observing-sites' })}>
-						Open the observing sites in Settings
-					</LinkButton>
+					<Button variant="secondary" className="self-start" onClick={() => openObservingSites()}>
+						Set Location
+					</Button>
 				)}
 				{fix === 'mount' && mount.device && (
 					<LinkButton className="self-start text-xs" onClick={() => navigate(routeState, { workspace: 'equipment', device: mount.device!.id })}>
@@ -387,7 +390,7 @@ function SessionNotes({ session }: { readonly session: IPolarSessionSummary }) {
 	return (
 		<>
 			{session.slewRateRestored === true && session.previousSlewRate && <Notice>The slew rate was restored to {session.previousSlewRate}.</Notice>}
-			{session.warnings.length > 0 && <Notice warning>{session.warnings.at(-1)}</Notice>}
+			{session.warnings.length > 0 && <Notice warning>{formatSentence(session.warnings.at(-1)!)}</Notice>}
 		</>
 	)
 }
@@ -406,9 +409,14 @@ function Calibration({ session, details }: CalibrationProps) {
 	const rejected = details?.attempts.at(-1)
 
 	return (
-		<CollapsibleSection id="images.ipolar.calibration" title="Calibration" defaultOpen={session.measurement === undefined} summary={calibration ? `${formatDegrees(calibration.rotation, 1)} · ${calibration.verified ? 'watched' : 'stated'} RA-only` : `${session.frameCount} frames`}>
+		<CollapsibleSection
+			id="images.ipolar.calibration"
+			title="Calibration"
+			defaultOpen={session.measurement === undefined}
+			summary={calibration ? `${formatDegrees(calibration.rotation, 1)} · ${calibration.verified ? 'watched' : 'stated'} RA-only` : `${formatCount(session.frameCount)} ${session.frameCount === 1 ? 'frame' : 'frames'}`}
+		>
 			<DataList>
-				<DataRow label="Frames">{session.frameCount}</DataRow>
+				<DataRow label="Frames">{formatCount(session.frameCount)}</DataRow>
 				<DataRow label="Rotation Attempts">{session.attemptCount}</DataRow>
 				<DataRow label="RA Rotation">{calibration ? `${formatDegrees(calibration.rotation, 1)}${calibration.preferred ? '' : ' (outside 20°–40°)'}` : MISSING}</DataRow>
 				<DataRow label="Fit Residual">{calibration ? formatArcsec(calibration.residual) : MISSING}</DataRow>
@@ -450,22 +458,31 @@ const NO_MASTER = ''
 // waits for its master, which blocks a start.
 function DarkSection({ device, dark, exposureTime, locked, session, onChange }: DarkSectionProps) {
 	const [masters, setMasters] = useState<readonly CalibrationMasterSummary[]>()
+	const [mastersFailed, setMastersFailed] = useState(false)
+	const library = useSnapshot(calibrationLibraryRuntime)
 	const exposure = Math.round(exposureTime * 1e6)
 	const cameraId = useBoundCamera(device)
 	const unchosen = dark.enabled && dark.masterId === undefined
 
+	// Fetches the master darks offered, again whenever the Calibration Library changes; a failed fetch keeps the masters
+	// known.
 	useEffect(() => {
 		if (!dark.enabled || session) return
 		let current = true
-		void loadLiveMasters('dark', cameraId).then((loaded) => current && setMasters(loaded))
+		void loadLiveMasters('dark', cameraId).then((loaded) => {
+			if (!current) return
+			setMastersFailed(loaded === undefined)
+			if (loaded) setMasters(loaded)
+		})
 		return () => {
 			current = false
 		}
-	}, [dark.enabled, session, cameraId])
+	}, [dark.enabled, session, cameraId, library.changes])
 
 	const ids = (masters ?? []).map((master) => String(master.masterId))
 	const selected = dark.masterId === undefined ? NO_MASTER : String(dark.masterId)
-	const listed = selected === NO_MASTER || ids.includes(selected)
+	// Whether the pinned master is among those listed; true until the masters are read, so a pin is not called gone early.
+	const listed = selected === NO_MASTER || masters === undefined || ids.includes(selected)
 	const policy = dark.onUnavailable === 'continue' ? 'solve without' : 'stop'
 
 	function describe(id: string) {
@@ -480,7 +497,7 @@ function DarkSection({ device, dark, exposureTime, locked, session, onChange }: 
 			metadata.gain.value === undefined ? undefined : `gain ${metadata.gain.value}`,
 			metadata.binX.value === undefined ? undefined : `bin ${metadata.binX.value}×${metadata.binY.value ?? metadata.binX.value}`,
 			temperature === undefined ? undefined : formatTemperature(temperature),
-			`${master.frames} frames`,
+			`${formatCount(master.frames)} ${master.frames === 1 ? 'frame' : 'frames'}`,
 			metadata.cameraName,
 		]
 		return parts.filter(Boolean).join(' · ')
@@ -513,6 +530,7 @@ function DarkSection({ device, dark, exposureTime, locked, session, onChange }: 
 						/>
 					)}
 					<SegmentedControl label="When It Does Not Fit" options={['continue', 'stop'] as const} value={dark.onUnavailable} format={(policy) => (policy === 'continue' ? 'Solve Without' : 'Stop')} disabled={locked} onChange={(onUnavailable) => onChange({ onUnavailable })} />
+					{!session && mastersFailed && <Notice error>The master darks of the Calibration Library could not be read; the list may be out of date.</Notice>}
 					{!session && masters !== undefined && masters.length === 0 && <Notice>The Calibration Library has no master dark yet; make one with the Dark Library Wizard.</Notice>}
 					{!session && !listed && <Notice>The dark #{dark.masterId} is no longer in the Calibration Library; choose another one.</Notice>}
 					{session?.dark && <Notice error={session.dark.state === 'failed' || (session.dark.state === 'notApplied' && dark.onUnavailable === 'stop')}>{ipolarDarkText(session.dark, dark.onUnavailable)}</Notice>}

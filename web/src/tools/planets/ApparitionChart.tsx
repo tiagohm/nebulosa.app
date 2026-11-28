@@ -1,4 +1,5 @@
 import type { PlanetApparition, PlanetaryEvent, PlanetVisibilityPhaseKind } from 'api'
+import { RAD2DEG } from 'nebulosa/src/core/constants'
 import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from 'react'
 import { formatDate } from '../../format'
 import { moveIndex } from '../../ui/navigation'
@@ -35,9 +36,6 @@ const CHARACTER_PX = 6.6
 
 // Average length of a month, milliseconds.
 const MONTH_MS = (365.25 * 86_400_000) / 12
-
-// Degrees per radian.
-const DEGREES = 180 / Math.PI
 
 // Name of each visibility phase.
 export const VISIBILITY_PHASE_LABELS: Readonly<Record<PlanetVisibilityPhaseKind, string>> = {
@@ -125,11 +123,11 @@ export function ApparitionChart({ apparition, events, time, timeZone, hasSite, o
 
 	const { times, start, end } = apparition
 	const panels: Panel[] = [
-		{ name: 'Diameter', values: apparition.diameter.map((v) => v * DEGREES * 3600), format: (v) => `${v.toFixed(v < 10 ? 2 : 1)}″` },
+		{ name: 'Diameter', values: apparition.diameter.map((v) => v * (RAD2DEG * 3600)), format: (v) => `${v.toFixed(v < 10 ? 2 : 1)}″` },
 		{ name: 'Magnitude', values: apparition.magnitude, format: (v) => v.toFixed(2), reversed: true },
 		{ name: 'Illuminated', values: apparition.illuminatedFraction.map((v) => v * 100), format: (v) => `${v.toFixed(v > 99 ? 2 : 0)}%` },
-		{ name: 'Elongation', values: apparition.elongation.map((v) => v * DEGREES), format: (v) => `${Math.abs(v).toFixed(1)}° ${v >= 0 ? 'E' : 'W'}`, zero: true, wrap: 180 },
-		...(hasSite ? [{ name: 'Best altitude', values: apparition.bestAltitude.map((v) => (v === null ? null : v * DEGREES)), format: (v: number) => `${v.toFixed(0)}°` }] : []),
+		{ name: 'Elongation', values: apparition.elongation.map((v) => v * RAD2DEG), format: (v) => `${Math.abs(v).toFixed(1)}° ${v >= 0 ? 'E' : 'W'}`, zero: true, wrap: 180 },
+		...(hasSite ? [{ name: 'Best altitude', values: apparition.bestAltitude.map((v) => (v === null ? null : v * RAD2DEG)), format: (v: number) => `${v.toFixed(0)}°` }] : []),
 	]
 	const width = measured > 0 ? measured : INITIAL_WIDTH
 	const plotWidth = width - MARGIN.left - MARGIN.right
@@ -240,7 +238,7 @@ export function ApparitionChart({ apparition, events, time, timeZone, hasSite, o
 			</div>
 			<div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-300">
 				<span className="inline-flex items-center gap-1.5">
-					<span className="inline-block size-0 border-x-[5px] border-t-[8px] border-x-transparent border-t-ink-200" />
+					<span className="inline-block size-0 border-x-[5px] border-t-8 border-x-transparent border-t-ink-200" />
 					Planetary Events
 				</span>
 				{apparition.heliacal.length > 0 && (

@@ -1,4 +1,5 @@
 import type { SaturnMoon, SaturnMoonState, SaturnRingModel, SaturnRings } from 'api'
+import { RAD2DEG } from 'nebulosa/src/core/constants'
 import { useId } from 'react'
 import type { ViewBox } from '../planetary/PanZoom'
 import { type MoonPosition, type PlanetOrientation, screenOffset } from '../planetary/planetary'
@@ -37,9 +38,6 @@ const MINIMUM_RING_MINOR = 0.004
 
 // Schematic fill opacity of each annulus: the dense B ring brightest, the C ring faint, the Cassini Division nearly empty.
 const RING_OPACITY: Readonly<Record<SaturnRingModel['annuli'][number]['name'], number>> = { C: 0.3, B: 0.85, cassini: 0.08, A: 0.6 }
-
-// Degrees per radian.
-const DEGREES = 180 / Math.PI
 
 export interface SaturnViewerProps {
 	// Disk and rings of the instant, when answered: from the moons answer, or the rings answer on their own.
@@ -132,7 +130,7 @@ export function SaturnViewer({ rings, model, moons, positions, orientation, box,
 	const sinB = Math.abs(Math.sin(rings.earthOpening))
 	// Screen direction of the projected north pole, which carries the minor axes.
 	const [px, py] = screenOffset(Math.sin(rings.polePositionAngle), Math.cos(rings.polePositionAngle), orientation)
-	const rotation = Math.atan2(py, px) * DEGREES + 90
+	const rotation = Math.atan2(py, px) * RAD2DEG + 90
 	const far = farHalfSign(rings.earthOpening)
 	const outer = model.annuli.at(-1)!.outer / model.equatorialRadiusKm
 	// Opposite faces: the Earth sees the unlit face, drawn dimmer.

@@ -1,4 +1,5 @@
 import type { PlanetState, PlannerMoon } from 'api'
+import { RAD2DEG } from 'nebulosa/src/core/constants'
 import type { Mat3 } from 'nebulosa/src/math/linear-algebra/mat3'
 import type { Vec3 } from 'nebulosa/src/math/linear-algebra/vec3'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -54,9 +55,6 @@ const SCALE_FRACTION = 0.2
 
 // Arcseconds of the scale bar, the first that is at most SCALE_FRACTION of the view.
 const SCALE_STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 30, 60, 120, 300] as const
-
-// Degrees per radian.
-const DEGREES = 180 / Math.PI
 
 export interface PlanetViewerProps {
 	readonly state?: PlanetState
@@ -162,7 +160,7 @@ export function PlanetViewer({ state, positions, orientation, box, radiiPerPixel
 	const ratio = disk.polarRadius / disk.equatorialRadius
 	// Screen direction of the projected north pole, which carries the minor axis.
 	const [px, py] = screenOffset(Math.sin(disk.polePositionAngle), Math.cos(disk.polePositionAngle), orientation)
-	const rotation = Math.atan2(py, px) * DEGREES + 90
+	const rotation = Math.atan2(py, px) * RAD2DEG + 90
 	const toScreen = ([east, north]: readonly [number, number]) => screenOffset(east, north, orientation)
 	const path = (points: readonly (readonly [number, number])[], close: boolean) => points.map((p, i) => `${i === 0 ? 'M' : 'L'}${toScreen(p)[0].toFixed(4)},${toScreen(p)[1].toFixed(4)}`).join('') + (close ? 'Z' : '')
 	const globe = planet === 'mars' && showMap
@@ -273,7 +271,7 @@ export function PlanetViewer({ state, positions, orientation, box, radiiPerPixel
 	}
 
 	// The angular scale bar: the longest of SCALE_STEPS that fits SCALE_FRACTION of the view, in the lower left corner.
-	const radiusArcsec = disk.equatorialRadius * DEGREES * 3600
+	const radiusArcsec = disk.equatorialRadius * RAD2DEG * 3600
 	const scale = SCALE_STEPS.toReversed().find((arcsec) => arcsec / radiusArcsec <= box.width * SCALE_FRACTION)
 	const scaleLength = scale && scale / radiusArcsec
 	const scaleX = box.x + 16 * pixel
@@ -318,7 +316,7 @@ export function PlanetViewer({ state, positions, orientation, box, radiiPerPixel
 					</path>
 					{info.centralMeridian !== undefined && (
 						<line x1={south[0]} y1={south[1]} x2={north[0]} y2={north[1]} stroke="var(--color-ink-200)" strokeOpacity={0.8} strokeDasharray={`${4 * pixel} ${2 * pixel}`}>
-							<title>{`Central meridian, ${(info.centralMeridian * DEGREES).toFixed(1)}° W`}</title>
+							<title>{`Central meridian, ${(info.centralMeridian * RAD2DEG).toFixed(1)}° W`}</title>
 						</line>
 					)}
 				</g>

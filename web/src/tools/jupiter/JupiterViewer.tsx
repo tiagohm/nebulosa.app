@@ -1,4 +1,5 @@
 import type { JupiterState } from 'api'
+import { RAD2DEG } from 'nebulosa/src/core/constants'
 import { useId } from 'react'
 import { formatDegrees } from '../../format'
 import type { ViewBox } from '../planetary/PanZoom'
@@ -26,9 +27,6 @@ const RING_STROKE_PX = 1.5
 
 // Half-axes of the schematic Great Red Spot, in Jupiter radii: about 16 000 by 12 000 km.
 const GRS_AXES = [0.11, 0.08] as const
-
-// Degrees per radian.
-const DEGREES = 180 / Math.PI
 
 export interface JupiterViewerProps {
 	// Exact view of the instant, when answered.
@@ -69,7 +67,7 @@ export function JupiterViewer({ state, positions, orientation, box, radiiPerPixe
 	const ratio = disk.polarRadius / disk.equatorialRadius
 	// Screen direction of the projected north pole, which carries the disk's minor axis.
 	const [px, py] = screenOffset(Math.sin(disk.poleAngle), Math.cos(disk.poleAngle), orientation)
-	const rotation = Math.atan2(py, px) * DEGREES + 90
+	const rotation = Math.atan2(py, px) * RAD2DEG + 90
 	const minimum = MINIMUM_RADIUS_PX * pixel
 	const label = LABEL_PX * pixel
 	const drawn = GALILEAN_MOONS.filter((moon) => moons.includes(moon))

@@ -1,4 +1,5 @@
 import type { PlanetElongations, PlanetState, PlanetWindows } from 'api'
+import { RAD2DEG } from 'nebulosa/src/core/constants'
 import { formatArcsec, formatClockTime, formatDegrees, formatFixed, formatPercent, formatSpan, formatZonedDateTime } from '../../format'
 import { formatPositionAngle } from '../../platesolving/coordinates'
 import { DataList, DataRow } from '../../ui/DataRow'
@@ -14,15 +15,12 @@ import { dustSeason, MERIDIAN_STEPS, type MeridianStep, marsSeason, meridianDela
 // period with the transits and, for Mars, the central meridian over the twilight windows. Every value is the server's;
 // the season notes of Mars are climatology read from Ls, never a forecast. Angles are radians, times Unix milliseconds.
 
-// Degrees per radian.
-const DEGREES = 180 / Math.PI
-
 // Sentence of the dust-storm season, a climatological note.
 const DUST_NOTE = 'Dust-storm season (Ls 180°–360°, perihelic southern spring and summer): global dust events cluster here. Climatology, not a forecast.'
 
 // Degrees of an angle in [0, 360).
 function fullTurn(angle: number) {
-	return (((angle * DEGREES) % 360) + 360) % 360
+	return (((angle * RAD2DEG) % 360) + 360) % 360
 }
 
 export interface PlanetNowProps {
@@ -35,7 +33,7 @@ export interface PlanetNowProps {
 export function PlanetNow({ state, sunLimitDegrees }: PlanetNowProps) {
 	const { info, disk, features, planet } = state
 	const longitude = info.centralMeridian !== undefined ? undefined : features.longitude === 'west' ? `${fullTurn(-info.subEarthLongitude).toFixed(1)}° W` : features.longitude === 'east' ? `${fullTurn(info.subEarthLongitude).toFixed(1)}° E` : undefined
-	const tooClose = features.daylight && info.elongation * DEGREES < sunLimitDegrees
+	const tooClose = features.daylight && info.elongation * RAD2DEG < sunLimitDegrees
 	const lightMinutes = info.lightTime / 60_000
 
 	return (
@@ -44,7 +42,7 @@ export function PlanetNow({ state, sunLimitDegrees }: PlanetNowProps) {
 				<DataRow label="Diameter">{`${formatArcsec(2 * disk.equatorialRadius, 2)} × ${formatArcsec(2 * disk.polarRadius, 2)}`}</DataRow>
 				<DataRow label="Magnitude">{info.magnitude === undefined ? 'not modelled here' : `${formatFixed(info.magnitude, 2)}${planet === 'pluto' ? ' (approximate)' : ''}`}</DataRow>
 				<DataRow label="Illuminated">{`${formatPercent(info.illuminatedFraction, 1)} · phase angle ${formatDegrees(info.phaseAngle, 1)}`}</DataRow>
-				{info.defect > 0.01 / 3600 / DEGREES && <DataRow label="Defect of illumination">{formatArcsec(info.defect, 2)}</DataRow>}
+				{info.defect > 0.01 / 3600 / RAD2DEG && <DataRow label="Defect of illumination">{formatArcsec(info.defect, 2)}</DataRow>}
 				<DataRow label="Elongation">
 					<span className="inline-flex flex-wrap items-center gap-2">
 						{`${formatDegrees(info.elongation, 1)} ${info.east ? 'east (evening)' : 'west (morning)'}`}
@@ -58,9 +56,9 @@ export function PlanetNow({ state, sunLimitDegrees }: PlanetNowProps) {
 				<DataRow label="Pole position angle">{formatPositionAngle(disk.polePositionAngle, 1)}</DataRow>
 				<DataRow label="Sub-Earth latitude">{`${info.subEarthLatitude >= 0 ? '+' : '−'}${formatDegrees(Math.abs(info.subEarthLatitude), 1)} (${info.subEarthLatitude >= 0 ? 'north' : 'south'} pole toward the Earth)`}</DataRow>
 				{longitude && <DataRow label="Sub-Earth longitude">{longitude}</DataRow>}
-				{info.centralMeridian !== undefined && <DataRow label="Central meridian">{`${(info.centralMeridian * DEGREES).toFixed(1)}° W`}</DataRow>}
+				{info.centralMeridian !== undefined && <DataRow label="Central meridian">{`${(info.centralMeridian * RAD2DEG).toFixed(1)}° W`}</DataRow>}
 				{info.centralMeridianDailyDrift !== undefined && info.centralMeridianRate !== undefined && (
-					<DataRow label="Same meridian tomorrow">{`${meridianDelayMinutes(info.centralMeridianDailyDrift, info.centralMeridianRate).toFixed(0)} min later (${(info.centralMeridianDailyDrift * DEGREES).toFixed(1)}° a day)`}</DataRow>
+					<DataRow label="Same meridian tomorrow">{`${meridianDelayMinutes(info.centralMeridianDailyDrift, info.centralMeridianRate).toFixed(0)} min later (${(info.centralMeridianDailyDrift * RAD2DEG).toFixed(1)}° a day)`}</DataRow>
 				)}
 				{info.solarLongitude !== undefined && <DataRow label="Season (Ls)">{`${fullTurn(info.solarLongitude).toFixed(1)}° · ${marsSeason(info.solarLongitude)}`}</DataRow>}
 				{info.marsYear && <DataRow label="Mars Year">{`${info.marsYear.year} (began ${formatZonedDateTime(info.marsYear.start, 'UTC', false).slice(0, 10)})`}</DataRow>}
@@ -140,7 +138,7 @@ export function PlanetTonight({ windows, timeZone, meridianStep, onMeridianStep,
 					</Row>
 				))}
 			</Table>
-			{windows.sunLimit !== undefined && <Notice>{`Daylight windows keep ${PLANET_LABELS[windows.planet]} at or above 25° and at least ${Math.round(windows.sunLimit * DEGREES)}° from the Sun, whatever the Sun's altitude. Never point a telescope near the Sun.`}</Notice>}
+			{windows.sunLimit !== undefined && <Notice>{`Daylight windows keep ${PLANET_LABELS[windows.planet]} at or above 25° and at least ${Math.round(windows.sunLimit * RAD2DEG)}° from the Sun, whatever the Sun's altitude. Never point a telescope near the Sun.`}</Notice>}
 			{meridians && (
 				<div className="flex flex-col gap-2">
 					<div className="flex flex-wrap items-center gap-3">
@@ -152,7 +150,7 @@ export function PlanetTonight({ windows, timeZone, meridianStep, onMeridianStep,
 							(night.centralMeridians ?? []).map((entry) => (
 								<Row key={`${night.eveningDate}|${entry.time}`} onSelect={() => onTime(entry.time)}>
 									<Cell>{formatZonedDateTime(entry.time, timeZone, false)}</Cell>
-									<Cell>{`${(entry.value * DEGREES).toFixed(1)}°`}</Cell>
+									<Cell>{`${(entry.value * RAD2DEG).toFixed(1)}°`}</Cell>
 								</Row>
 							)),
 						)}

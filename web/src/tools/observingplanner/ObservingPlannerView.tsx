@@ -1,4 +1,5 @@
 import type { ObservingMode } from 'api'
+import { DEG2RAD, RAD2DEG } from 'nebulosa/src/core/constants'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { formatDegrees, formatHours } from '../../format'
@@ -27,9 +28,6 @@ import { PlanSection } from './PlanSection'
 // the server from local data. The tool always observes from the active profile's site, followed live; nights are named in
 // the site's zone, and the display zone of the profile only formats times.
 // Nothing here moves the mount, changes the Sky clock, or starts an operation.
-
-// Degrees per radian.
-const DEGREES = 180 / Math.PI
 
 // Milliseconds per minute.
 const MINUTE_MS = 60_000
@@ -92,10 +90,10 @@ export function ObservingPlanner() {
 			{constraints && state.presets && (
 				<CollapsibleSection id="observingPlanner.constraints" title="Constraints">
 					<Select label="Mode" options={OBSERVING_MODES} value={constraints.mode} format={(mode: ObservingMode) => MODE_LABELS[mode]} onChange={(mode) => selectMode(observingPlannerState, mode)} />
-					<NumberInput label="Minimum altitude" suffix="°" value={Math.round(constraints.minimumAltitude * DEGREES)} min={0} max={89} onChange={(value) => setConstraint('minimumAltitude', value / DEGREES)} />
+					<NumberInput label="Minimum altitude" suffix="°" value={Math.round(constraints.minimumAltitude * RAD2DEG)} min={0} max={89} onChange={(value) => setConstraint('minimumAltitude', value * DEG2RAD)} />
 					<NumberInput label="Maximum airmass (0 for none)" value={constraints.maximumAirmass ?? 0} min={0} max={10} step={0.1} onChange={(value) => setConstraint('maximumAirmass', value >= 1 ? value : undefined)} />
-					<NumberInput label="Maximum Sun altitude" suffix="°" value={Math.round(constraints.maximumSunAltitude * DEGREES)} min={-18} max={0} onChange={(value) => setConstraint('maximumSunAltitude', value / DEGREES)} />
-					<NumberInput label="Moon separation while up (0 for none)" suffix="°" value={Math.round((constraints.minimumMoonSeparation ?? 0) * DEGREES)} min={0} max={180} onChange={(value) => setConstraint('minimumMoonSeparation', value > 0 ? value / DEGREES : undefined)} />
+					<NumberInput label="Maximum Sun altitude" suffix="°" value={Math.round(constraints.maximumSunAltitude * RAD2DEG)} min={-18} max={0} onChange={(value) => setConstraint('maximumSunAltitude', value * DEG2RAD)} />
+					<NumberInput label="Moon separation while up (0 for none)" suffix="°" value={Math.round((constraints.minimumMoonSeparation ?? 0) * RAD2DEG)} min={0} max={180} onChange={(value) => setConstraint('minimumMoonSeparation', value > 0 ? value * DEG2RAD : undefined)} />
 					<NumberInput label="Minimum continuous time" suffix="min" value={Math.round(constraints.minimumContinuousMs / MINUTE_MS)} min={state.presets.minimumContinuousMs / MINUTE_MS} max={720} step={5} onChange={(value) => setConstraint('minimumContinuousMs', value * MINUTE_MS)} />
 					<FoldedNote summary="Hard limits: a target outside them is never ranked.">
 						Altitudes are geometric, without refraction or a local horizon. The Moon separation counts only while the Moon is above the horizon. Windows shorter than {formatHours(constraints.minimumContinuousMs)} are left out.

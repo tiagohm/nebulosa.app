@@ -1,3 +1,4 @@
+import { DEG2RAD, RAD2DEG } from 'nebulosa/src/core/constants'
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
@@ -15,9 +16,6 @@ import { type JupiterGrsState, jupiterGrsState, keepTheirGrs, saveJupiterGrs, sa
 // the longitude, the instant it was measured, and the drift are entered. The numbers are text fields with the decimal
 // keypad, read as NumberInput reads them, so an empty field stays empty instead of showing a zero.
 // A save from an outdated revision shows what the other tab saved and lets the operator keep it or save over it.
-
-// Degrees per radian.
-const DEGREES = 180 / Math.PI
 
 // Label and tone of each quality of the model.
 const QUALITY_LABELS = { unconfigured: { label: 'Not set', tone: 'muted' }, current: { label: 'Current', tone: 'success' }, stale: { label: 'Stale', tone: 'warning' } } as const satisfies Record<string, { readonly label: string; readonly tone: StatusTone }>
@@ -40,9 +38,9 @@ export function GrsSettings({ timeZone }: GrsSettingsProps) {
 
 	// The form shows the saved model whenever a new revision arrives, and stays empty without one.
 	useEffect(() => {
-		setLongitudeText(model ? String(Number((model.longitude * DEGREES).toFixed(2))) : '')
+		setLongitudeText(model ? String(Number((model.longitude * RAD2DEG).toFixed(2))) : '')
 		setReference(model ? localInput(model.referenceTime, timeZone) : '')
-		setDriftText(model ? String(Number((model.drift * DEGREES).toFixed(4))) : '')
+		setDriftText(model ? String(Number((model.drift * RAD2DEG).toFixed(4))) : '')
 		setSourceLabel(model?.sourceLabel ?? '')
 		setNotes(model?.notes ?? '')
 	}, [grs.grs?.revision, timeZone])
@@ -59,7 +57,7 @@ export function GrsSettings({ timeZone }: GrsSettingsProps) {
 	function save() {
 		if (longitude === undefined || drift === undefined || referenceTime === undefined) return
 		const normalized = ((longitude % 360) + 360) % 360
-		void saveJupiterGrs(jupiterGrsState, { longitude: normalized / DEGREES, referenceTime, drift: drift / DEGREES, sourceLabel: sourceLabel.trim() || undefined, notes: notes.trim() || undefined })
+		void saveJupiterGrs(jupiterGrsState, { longitude: normalized * DEG2RAD, referenceTime, drift: drift * DEG2RAD, sourceLabel: sourceLabel.trim() || undefined, notes: notes.trim() || undefined })
 	}
 
 	return (

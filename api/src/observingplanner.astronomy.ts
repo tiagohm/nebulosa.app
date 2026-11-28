@@ -15,6 +15,7 @@ import { moonInterference, type ObservationScoreFactors, observationScore, obser
 import { greenwichApparentSiderealTime, precessionNutationMatrix, type Time, type TimeProviders, timeShift, timeToUnixMillis, timeUnix, ut1 } from 'nebulosa/src/astronomy/time/time'
 import { DEG2RAD, J2000, TAU } from 'nebulosa/src/core/constants'
 import { type Vec3, vecAngle, vecLength } from 'nebulosa/src/math/linear-algebra/vec3'
+import type { Angle } from 'nebulosa/src/math/units/angle'
 import { type AstroWeatherNight, type AstroWeatherNightRequest, type AstroWeatherSunNight, sunNight } from './astroweather.night'
 import { type EphemerisAttempt, type EphemerisMode, type EphemerisSourceKind, NO_EPHEMERIS_KERNELS } from './ephemeris.chain'
 import { solarSystemBody } from './sky/bodies'
@@ -100,13 +101,13 @@ export interface ObservingConstraints {
 	// Kind of observation.
 	readonly mode: ObservingMode
 	// Minimum geometric altitude of the target.
-	readonly minimumAltitude: number
+	readonly minimumAltitude: Angle
 	// Maximum Kasten–Young airmass of the target, >= 1; absent sets no limit.
 	readonly maximumAirmass?: number
 	// Maximum geometric altitude of the Sun's center.
-	readonly maximumSunAltitude: number
+	readonly maximumSunAltitude: Angle
 	// Minimum target–Moon separation, enforced only while the Moon is above the geometric horizon; absent sets no limit.
-	readonly minimumMoonSeparation?: number
+	readonly minimumMoonSeparation?: Angle
 	// Shortest continuous stretch a window must last, >= MINIMUM_CONTINUOUS_MS.
 	readonly minimumContinuousMs: number
 }

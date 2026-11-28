@@ -1,4 +1,5 @@
 import type { SaturnRingEvent, SaturnRingTimeline } from 'api'
+import { RAD2DEG } from 'nebulosa/src/core/constants'
 import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from 'react'
 import { formatDate, formatDegrees } from '../../format'
 import { moveIndex } from '../../ui/navigation'
@@ -37,9 +38,6 @@ const EXTENT = 30
 
 // Openings of the grid lines, in degrees.
 const GRID = [-30, -15, 0, 15, 30] as const
-
-// Degrees per radian.
-const DEGREES = 180 / Math.PI
 
 // Months between two time labels, the first that leaves room for them.
 const MONTH_STEPS = [1, 2, 3, 6, 12, 24, 60, 120] as const
@@ -93,7 +91,7 @@ export interface RingHistoryChartProps {
 // Path of a series of openings (radians) against the samples.
 function seriesPath(times: readonly number[], values: readonly number[], x: (time: number) => number, y: (degrees: number) => number) {
 	let d = ''
-	for (let i = 0; i < times.length; i++) d += `${i === 0 ? 'M' : 'L'}${x(times[i]).toFixed(1)},${y(values[i] * DEGREES).toFixed(1)}`
+	for (let i = 0; i < times.length; i++) d += `${i === 0 ? 'M' : 'L'}${x(times[i]).toFixed(1)},${y(values[i] * RAD2DEG).toFixed(1)}`
 	return d
 }
 
@@ -196,7 +194,7 @@ export function RingHistoryChart({ timeline, time, timeZone, onTime }: RingHisto
 								onTime(event.time)
 							}}
 						>
-							{eventMark(event, x(event.time), y((event.kind === 'solarPlaneCrossing' ? event.solarOpening : event.earthOpening) * DEGREES))}
+							{eventMark(event, x(event.time), y((event.kind === 'solarPlaneCrossing' ? event.solarOpening : event.earthOpening) * RAD2DEG))}
 							<title>{`${RING_EVENT_LABELS[event.kind]} · ${formatDate(event.time, timeZone)} · B ${formatDegrees(event.earthOpening, 2)} · B′ ${formatDegrees(event.solarOpening, 2)}`}</title>
 						</g>
 					))}

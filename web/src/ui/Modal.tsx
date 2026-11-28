@@ -1,7 +1,7 @@
 import { cn } from 'cn'
 import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from './Button'
-import { Icon } from './Icon'
+import { IconButton } from './IconButton'
 
 // Lets the ModalActions of a modal's content tell the nearest Modal that it closes itself from the bottom: called when
 // the actions mount, it returns the call that reports their unmount. Absent outside a Modal.
@@ -69,14 +69,7 @@ export function Modal({ open, onClose, title, className, fit = false, children }
 			>
 				<header className="flex items-start gap-4 px-6 pt-6">
 					<h2 className="m-0 min-w-0 flex-1 text-xl leading-7 font-semibold tracking-[-0.01em] text-ink-100">{title}</h2>
-					<button
-						type="button"
-						title="Close"
-						onClick={onClose}
-						className="-mt-1 -mr-2 flex size-8 flex-none cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-ink-200 transition-colors duration-150 hover:bg-base-300 hover:text-ink-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-					>
-						<Icon name="close" strokeWidth={1.8} />
-					</button>
+					<IconButton icon="close" label="Close" onClick={onClose} className="-my-1.5 -mr-2" />
 				</header>
 				<ModalActionsContext value={registerActions}>
 					<div className={cn('px-6 pt-4 pb-6 leading-6 text-ink-200', fit && 'flex min-h-0 flex-col')}>{children}</div>

@@ -2,7 +2,7 @@ import type { SpiceBody, SpiceBodySegment, SpiceKernelSummary } from 'api'
 import { cn } from 'cn'
 import { useCallback } from 'react'
 import { useSnapshot } from 'valtio'
-import { MISSING } from '../../format'
+import { formatCount, MISSING } from '../../format'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { EmptyState } from '../../shell/WorkspaceLayout'
 import { ChartLegend, LegendItem } from '../../ui/ChartLegend'
@@ -41,7 +41,7 @@ function bodyKey(body: SpiceBody) {
 
 // Caption of the search: how many bodies are shown of all of them.
 function bodyCount(shown: number, total: number) {
-	return shown === total ? `${total} bodies` : `${shown} of ${total} bodies`
+	return shown === total ? `${formatCount(total)} ${total === 1 ? 'body' : 'bodies'}` : `${formatCount(shown)} of ${formatCount(total)} bodies`
 }
 
 // Text of a search without matches.

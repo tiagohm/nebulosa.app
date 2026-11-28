@@ -6,7 +6,7 @@ import { analysisElapsed, isActive } from '../analysis'
 import { isAnnotationShown } from '../annotations/AnnotationOverlay'
 import { annotationAnswers, annotationKey, annotationPlateSolveJobId, annotationRequest, annotationsState, cancelAnnotation, requestedBodies, resolveMinorBody, runAnnotation } from '../annotations/annotations'
 import { type AnnotationResultView, useAnnotationContext, useAnnotationResult } from '../annotations/useAnnotationResult'
-import { formatClockTime, formatDuration, formatElevation, formatGeographic, formatSentence, formatZonedDateTime, MISSING } from '../format'
+import { formatClockTime, formatCount, formatDuration, formatElevation, formatGeographic, formatSentence, formatZonedDateTime, MISSING } from '../format'
 import { useActiveSite, useActiveTimeZone } from '../location/useLocation'
 import { formatPositionAngle } from '../platesolving/coordinates'
 import { usePlateSolution } from '../platesolving/usePlateSolution'
@@ -52,6 +52,11 @@ import type { ImageToolPanelProps } from './tools'
 // Text an object is searched by in the list: its name and every designation.
 function objectSearchText(object: AnnotationObject) {
 	return [object.name, ...object.designations].join(' ')
+}
+
+// Count of the objects listed, in the label of the search field.
+function objectCount(shown: number, total: number) {
+	return shown === total ? `${formatCount(total)} ${total === 1 ? 'object' : 'objects'}` : `${formatCount(shown)} of ${formatCount(total)} objects`
 }
 
 // Id of an object, its key in the list.
@@ -572,6 +577,7 @@ function Objects({ local, solar, objects, annotation, selected, onSelect, onCent
 				onSelect={(object) => onSelect(object.id)}
 				search={objectSearchText}
 				searchPlaceholder="Name or designation"
+				count={objectCount}
 				emptyText={objects.length > 0 ? 'No object is drawn; check the layers under Display and the magnitude limit.' : 'No catalog object in this field.'}
 				className="max-h-80"
 			/>

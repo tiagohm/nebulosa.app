@@ -1,5 +1,7 @@
 import { cn } from 'cn'
 import { type KeyboardEvent, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { formatCount } from '../format'
+import { COARSE_POINTER, useMediaQuery } from '../shell/useMediaQuery'
 import { moveIndex } from './navigation'
 import { TextInput } from './TextInput'
 import { useRowWindow, useSearch } from './virtual'
@@ -16,6 +18,10 @@ const ROW_HEIGHT = 31.5
 
 // Height of a row with a title and a description, in pixels: a 17.5 px and a 14 px line between 7 px paddings.
 const DESCRIBED_ROW_HEIGHT = 45.5
+
+// Least height of a row under a coarse pointer, in pixels: the 43.75 px touch target (12.5 spacing units) of the
+// controls, which a described row already exceeds.
+const TOUCH_ROW_HEIGHT = 43.75
 
 // Space between two rows, in pixels.
 const ROW_GAP = 3.5
@@ -54,7 +60,8 @@ export interface VirtualListProps<T> {
 	readonly search?: (item: T) => string
 	// Placeholder of the search field.
 	readonly searchPlaceholder?: string
-	// Caption beside the search field from the shown and the total number of items; "shown of total" by default.
+	// Count in the label of the search field from the shown and the total number of items, naming its noun ("12 of 40
+	// bodies"); the bare "shown of total" by default.
 	readonly count?: (shown: number, total: number) => string
 	// Text shown in place of the rows when no item matches the query; "Nothing matches “query”." by default.
 	readonly noMatchText?: (query: string) => string
@@ -64,7 +71,7 @@ export interface VirtualListProps<T> {
 
 // Default caption of the search field.
 function defaultCount(shown: number, total: number) {
-	return shown === total ? `${total}` : `${shown} of ${total}`
+	return shown === total ? formatCount(total) : `${formatCount(shown)} of ${formatCount(total)}`
 }
 
 // Default text of a search without matches.
@@ -86,7 +93,8 @@ export function VirtualList<T>({ items, itemKey, title, description, meta, toolt
 	const searchRef = useRef<HTMLInputElement>(null)
 	const shown = useSearch(items, search, query)
 	const total = shown?.length ?? items.length
-	const pitch = (description ? DESCRIBED_ROW_HEIGHT : ROW_HEIGHT) + ROW_GAP
+	const coarse = useMediaQuery(COARSE_POINTER)
+	const pitch = Math.max(description ? DESCRIBED_ROW_HEIGHT : ROW_HEIGHT, coarse ? TOUCH_ROW_HEIGHT : 0) + ROW_GAP
 	const { first, last, frame, frameRef, onScroll, reveal, rewind } = useRowWindow(total, pitch, FRAME_INSET)
 	const selectedPosition = useMemo(() => positionOf(items, shown, itemKey, selected), [items, shown, itemKey, selected])
 	// Row that the keys move from: the focused one while it is shown, else the selected one, else none.
@@ -189,7 +197,7 @@ export function VirtualList<T>({ items, itemKey, title, description, meta, toolt
 		<section className={cn('flex min-h-0 min-w-0 flex-col gap-2 text-ink-100', className)}>
 			{search && (
 				<div className="flex flex-wrap items-end gap-x-3 gap-y-2">
-					<TextInput ref={searchRef} label={`Search (${count(total, items.length)} objects)`} className="w-full" value={query} placeholder={searchPlaceholder} onChange={(e) => handleQuery(e.target.value)} onKeyDown={handleSearchKeyDown} />
+					<TextInput ref={searchRef} label={`Search (${count(total, items.length)})`} className="w-full" value={query} placeholder={searchPlaceholder} onChange={(e) => handleQuery(e.target.value)} onKeyDown={handleSearchKeyDown} />
 				</div>
 			)}
 			{total > 0 ? (

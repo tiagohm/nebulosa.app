@@ -21,7 +21,6 @@ export interface SelectProps<T extends string> {
 	readonly group?: (value: T) => string
 }
 
-// Select-only combobox (WAI-ARIA) with a custom listbox, so the open list matches the theme.
 // Largest height of the open list, in pixels (the max-h-88 default).
 export const LIST_MAX_HEIGHT = 352
 
@@ -56,6 +55,7 @@ export function listPlacement(trigger: HTMLElement): { readonly up: boolean; rea
 	return { up, room: Math.max(120, (up ? above : below) - 12) }
 }
 
+// Select-only combobox (WAI-ARIA) with a custom listbox, so the open list matches the theme.
 export function Select<T extends string>({ label, options, value, onChange, className, format = String, disabledReason, disabled = false, group, title }: SelectProps<T>) {
 	const [open, setOpen] = useState(false)
 	const [active, setActive] = useState(-1)
@@ -220,7 +220,7 @@ export function Select<T extends string>({ label, options, value, onChange, clas
 								onMouseMove={() => active !== index && setActive(index)}
 								onClick={() => choose(index)}
 								className={cn(
-									'flex items-start gap-2 rounded-sm py-2 pr-3 pl-2',
+									'flex items-start gap-2 rounded-sm py-2 pr-3 pl-2 pointer-coarse:min-h-12.5 pointer-coarse:py-3.5',
 									reason ? 'cursor-not-allowed text-ink-300' : 'cursor-pointer',
 									index === active && (index === selectedIndex && !reason ? 'bg-accent-subtle' : 'bg-base-300'),
 									!reason && (index === selectedIndex ? 'text-accent' : 'text-ink-100'),

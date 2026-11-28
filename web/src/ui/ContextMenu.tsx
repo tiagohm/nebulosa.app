@@ -109,7 +109,7 @@ export function ContextMenu({ at, title, items, status, onClose }: ContextMenuPr
 					disabled={item.disabledReason !== undefined}
 					title={item.disabledReason}
 					onClick={() => void run(item)}
-					className="cursor-pointer border-0 bg-transparent px-3 py-1.5 text-left text-ink-100 hover:bg-base-300 focus-visible:bg-base-300 focus-visible:outline-none disabled:cursor-default disabled:text-ink-300 disabled:hover:bg-transparent"
+					className="cursor-pointer border-0 bg-transparent px-3 py-1.5 text-left text-ink-100 pointer-coarse:min-h-12.5 hover:bg-base-300 focus-visible:bg-base-300 focus-visible:outline-none disabled:cursor-default disabled:text-ink-300 disabled:hover:bg-transparent"
 				>
 					{item.label}
 				</button>

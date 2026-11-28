@@ -70,7 +70,7 @@ export function Slider({ label, value, onChange, min, max, step, disabled, class
 					className="box-border h-6 w-20 rounded-sm border border-line-200 bg-base-200 px-1.5 text-right font-mono text-xs text-ink-100 tabular-nums hover:border-ink-300 focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:text-ink-300"
 				/>
 			</div>
-			<input id={id} type="range" disabled={disabled} min={min} max={max} step={step} value={value} onChange={(e) => commit(+e.target.value)} className="h-4 w-full cursor-pointer accent-accent disabled:cursor-not-allowed max-sm:h-8" />
+			<input id={id} type="range" disabled={disabled} min={min} max={max} step={step} value={value} onChange={(e) => commit(+e.target.value)} className="h-4 w-full cursor-pointer accent-accent disabled:cursor-not-allowed pointer-coarse:h-8" />
 		</div>
 	)
 }

@@ -1,7 +1,7 @@
 import type { SpiceKernelDetails, SpiceKernelSegment, SpiceKernelSummary } from 'api'
 import { useCallback, useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatByteSize, formatDate, formatSentence, formatZonedDateTime } from '../../format'
+import { formatByteSize, formatCount, formatDate, formatSentence, formatZonedDateTime } from '../../format'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { Actions } from '../../ui/Actions'
@@ -184,7 +184,7 @@ function segmentName(segment: SpiceKernelSegment) {
 
 // Caption of the search: how many segments are shown of all of them.
 function segmentCount(shown: number, total: number) {
-	return shown === total ? `${total} ${total === 1 ? 'segment' : 'segments'}` : `${shown} of ${total} segments`
+	return shown === total ? `${formatCount(total)} ${total === 1 ? 'segment' : 'segments'}` : `${formatCount(shown)} of ${formatCount(total)} segments`
 }
 
 // Text of a search without matches.

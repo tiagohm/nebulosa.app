@@ -167,7 +167,10 @@ export function SortHeader({ direction, title, onClick, children }: SortHeaderPr
 			type="button"
 			title={title}
 			onClick={onClick}
-			className={cn('inline-flex cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 font-mono text-xs font-medium whitespace-nowrap hover:text-ink-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent', direction ? 'text-accent' : 'text-ink-300')}
+			className={cn(
+				'inline-flex cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 pointer-coarse:min-h-12.5 font-mono text-xs font-medium whitespace-nowrap hover:text-ink-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+				direction ? 'text-accent' : 'text-ink-300',
+			)}
 		>
 			{children}
 			{direction && <Icon name="arrow" className={cn('size-3', direction === 'down' && 'rotate-180')} />}
@@ -215,7 +218,7 @@ export function Row({ selected = false, onSelect, title, children }: RowProps) {
 			tabIndex={onSelect ? 0 : undefined}
 			onClick={onSelect}
 			onKeyDown={onSelect ? press : undefined}
-			className={cn('border-b border-line-100 last:border-b-0', onSelect && 'cursor-pointer hover:bg-base-200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent', selected && 'bg-accent-subtle hover:bg-accent-subtle')}
+			className={cn('border-b border-line-100 last:border-b-0', onSelect && 'cursor-pointer hover:bg-base-200 pointer-coarse:h-12.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent', selected && 'bg-accent-subtle hover:bg-accent-subtle')}
 		>
 			{children}
 		</tr>
@@ -251,7 +254,7 @@ export interface CellProps {
 	readonly children?: ReactNode
 }
 
-// Cell of a row, on one line.
+// Cell of a row; its text keeps its line breaks and wraps.
 export function Cell({ numeric = false, className, title, children }: CellProps) {
 	return (
 		<td title={title} className={cn('px-2 py-1.5 whitespace-pre-wrap', numeric && 'text-right', className)}>

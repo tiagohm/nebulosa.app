@@ -2,13 +2,13 @@ import type { SkyObjectCategory, SkyObjectRef, SkyPosition } from 'api'
 import { DEG2RAD, TAU } from 'nebulosa/src/core/constants'
 import { proxy, snapshot, subscribe } from 'valtio'
 import { type FramePoint, framePolygon, isFraming, type OpticalConfiguration, resolveFraming } from '../framing/geometry'
+import { formatFieldSize } from '../framing/OpticsFields'
 import { type GeographicLocation, locationKey, siteObserver } from '../location/site'
 import { spiceKernelsState } from '../tools/spicekernels/spicekernels'
 import { Celestial, type CelestialObject, type CelestialOptions, type ConstellationLine, type CoordinateSystem, type MovingBody, type MovingBodyType, type RenderState, type SelectionTarget } from './celestial/celestial'
 import { SKY_REALTIME_TICK_MS, type SkyClockMode, skyClock, skyTime } from './clock'
 import { applySkyDisplay, MAP_STAR_MAGNITUDE_LIMIT, type SkyDisplaySettings } from './display'
 import { fromDate, type ImageFootprint, ofDateMatrix, outlineLabel, type ScreenPoint, type SkyCoordinateIntent, type SkyPoint, toDate } from './footprint'
-import { formatApparentSize } from './format'
 import { isCometSpkId, type KernelBody, kernelBodies } from './kernels.sky'
 import { mapDataCovers, type SkyMapCatalog, skyMapAt } from './mapdata'
 import { MeteorRadiantLayer, type MeteorRadiantTargets } from './meteors.sky'
@@ -194,20 +194,22 @@ function traceOutline(ctx: CanvasRenderingContext2D, state: RenderState, outline
 	return projected
 }
 
-// Draws the label of an outline above its topmost point (see outlineLabel), when it is large enough on screen.
+// Draws the label of an outline above its topmost point (see outlineLabel), when it is large enough on screen. Returns the
+// width of the outline on screen in pixels, 0 when none of its points is projected.
 function drawOutlineLabel(ctx: CanvasRenderingContext2D, projected: readonly ScreenPoint[], label: string, color: string) {
 	const placement = outlineLabel(projected)
-	if (!placement || placement.width < FRAMING_LABEL_MIN_PX) return
+	if (!placement || placement.width < FRAMING_LABEL_MIN_PX) return placement?.width ?? 0
 
 	ctx.fillStyle = color
 	ctx.font = skyMapFont(11)
 	ctx.textAlign = placement.align
 	ctx.textBaseline = 'bottom'
 	ctx.fillText(label, placement.x, placement.y - 4)
+	return placement.width
 }
 
 // Strokes the outline of a field of view (equatorial points in radians) in a colour, breaking it where points cannot be
-// projected, with its label when it is large enough on screen.
+// projected, with its label when it is large enough on screen. Returns the width of the outline on screen in pixels.
 function drawFraming(ctx: CanvasRenderingContext2D, state: RenderState, outline: readonly FramePoint[], label: string, color: string) {
 	ctx.beginPath()
 	const projected = traceOutline(ctx, state, outline)
@@ -216,7 +218,7 @@ function drawFraming(ctx: CanvasRenderingContext2D, state: RenderState, outline:
 	ctx.lineWidth = 1.5
 	ctx.stroke()
 
-	drawOutlineLabel(ctx, projected, label, color)
+	return drawOutlineLabel(ctx, projected, label, color)
 }
 
 // Strokes the footprint of a solved image (points of date in radians, undefined where its WCS could not unproject),
@@ -315,6 +317,9 @@ export interface PlanetariumState {
 	// Whether the coordinate requested last from an image cannot be projected (below the local horizon at the instant
 	// shown, or outside the part of the sky the chart projects), so the view could not be panned to it.
 	coordinateHidden?: boolean
+	// Whether every field of view drawn is narrower on screen than its label needs (FRAMING_LABEL_MIN_PX), so the fields
+	// are too small to make out at the zoom shown; false while none is drawn.
+	framingsSmall?: boolean
 }
 
 // Loading state of the map data of the current map.
@@ -396,6 +401,9 @@ export class Planetarium {
 	readonly #rememberedShapes = new Set<string>()
 	// Ids of the framings whose field of view shape is on the map.
 	readonly #framings = new Set<string>()
+	// Width on screen in pixels of each field of view at its latest draw, by framing id; a field whose center is below the
+	// horizon is never drawn, so never measured.
+	readonly #framingWidths = new Map<string, number>()
 	// Framings, visibility, and center (radians) the fields of view were last drawn for; absent before the first.
 	#framingsDrawn?: { readonly frames: readonly SkyFrame[]; readonly visible: boolean; readonly center?: FramePoint }
 	// Footprint of a solved image to draw; absent when none is shown.
@@ -661,15 +669,33 @@ export class Planetarium {
 				const framing = resolveFraming(optics)
 				if (!isFraming(framing)) continue
 				const outline = framePolygon(center, framing.width, framing.height, optics.rotation * DEG2RAD, FRAMING_EDGE_SAMPLES)
-				const label = `${name} · ${formatApparentSize(framing.width)} × ${formatApparentSize(framing.height)} · PA ${optics.rotation.toFixed(1)}°`
+				const label = `${name} · ${formatFieldSize(framing.width, framing.height)} · PA ${optics.rotation.toFixed(1)}°`
 				drawn.add(id)
-				this.celestial.addShape({ id: `${FRAMING_SHAPE_PREFIX}${id}`, coordinate: { ...center }, selectable: false, render: (_, ctx, state) => drawFraming(ctx, state.state, outline, label, color) })
+				this.celestial.addShape({ id: `${FRAMING_SHAPE_PREFIX}${id}`, coordinate: { ...center }, selectable: false, render: (_, ctx, state) => this.#measureFraming(id, drawFraming(ctx, state.state, outline, label, color)) })
 			}
 		}
 
 		for (const id of this.#framings) if (!drawn.has(id)) this.celestial.removeShape(`${FRAMING_SHAPE_PREFIX}${id}`)
 		this.#framings.clear()
 		for (const id of drawn) this.#framings.add(id)
+		this.#framingWidths.clear()
+		this.#updateFramingsSmall()
+	}
+
+	// Keeps the width on screen in pixels a field of view was just drawn at, and whether all of them are too small to make
+	// out (planetariumState.framingsSmall); it runs at every frame drawn, so the state is written only when it changes.
+	#measureFraming(id: string, width: number) {
+		this.#framingWidths.set(id, width)
+		this.#updateFramingsSmall()
+	}
+
+	// Sets planetariumState.framingsSmall from the widths measured: whether the widest is below FRAMING_LABEL_MIN_PX, false
+	// while none is measured.
+	#updateFramingsSmall() {
+		let widest = -1
+		for (const width of this.#framingWidths.values()) widest = Math.max(widest, width)
+		const small = widest >= 0 && widest < FRAMING_LABEL_MIN_PX
+		if ((planetariumState.framingsSmall ?? false) !== small) planetariumState.framingsSmall = small
 	}
 
 	// Draws the footprint of a solved image (J2000 points), or removes it when absent. It is converted to the frame of

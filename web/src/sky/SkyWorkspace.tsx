@@ -194,12 +194,14 @@ export function SkyWorkspace() {
 
 	// Selects a search result as a click would; a minor body is first drawn at its position now. Where the panel is a
 	// drawer, which starts closed, it opens on the Object Inspector, so choosing a result always shows what was chosen
-	// even when the map does not (an object below the horizon or outside the view).
+	// even when the map does not (an object below the horizon or outside the view); a drawer already open on the framings
+	// stays on them, since they name and are drawn around what was chosen.
 	function handleSearchSelect(result: SkySearchResult, minorBody?: MinorBody) {
+		const framingShown = panelShows('framing')
 		selectSkyObject(skyState, { ref: result.ref, source: 'search', name: result.name, category: result.category, minorBody }, observer)
 		map.syncSelection()
 		if (result.ref.kind === 'minorBody') void map.locateMinorBody(result.ref)
-		if (!panelState.docked) openPanel('inspector')
+		if (!panelState.docked) openPanel(framingShown ? 'framing' : 'inspector')
 	}
 
 	// Selects the mount marker, as a click on it would, and centers the view on it.
@@ -267,7 +269,7 @@ export function SkyWorkspace() {
 	const panels: Record<SkyPanelView, () => WorkspacePanel> = {
 		inspector: () => ({ title: 'Object Inspector', actions: inspectorActions, content: <ObjectInspector observer={observer} onSetObserver={() => openObservingSites(observer?.id)} timeZone={displayZone.zone} onOpenFraming={openFraming} onSelect={handleSearchSelect} /> }),
 		display: () => ({ title: 'Display', content: <DisplayPanel sky={settings} local={coordinateSystem === 'horizontal'} /> }),
-		framing: () => ({ title: 'Framing', content: <FramingPanel framings={framings} framing={framing} hasTarget={!!selectionCenter} /> }),
+		framing: () => ({ title: 'Framing', content: <FramingPanel framings={framings} framing={framing} target={selectionCenter && sky.selection && { name: sky.selection.name, belowHorizon: hiddenSelection !== undefined }} onOpenFraming={openFraming} /> }),
 	}
 
 	return (

@@ -171,7 +171,8 @@ export function fetchSkyBodies(time: number, observer: SkyObserver | undefined, 
 	return postJson<SkyBodyPosition[]>(io, '/api/sky/bodies', { time, observer }, signal)
 }
 
-// Selects an object and loads its details and position for an observer, which stops following the previous one.
+// Selects an object and loads its details and position for an observer, which stops following the previous one, and
+// shows the Object Inspector, unless the panel shows the framings, which are drawn around the selection and so stay.
 // Selecting the object already selected only refreshes its position.
 export function selectSkyObject(state: SkyState, input: SkySelectionInput, observer: GeographicLocation | undefined, io: SkyIo = browserSkyIo) {
 	const key = refKey(input.ref)
@@ -185,7 +186,7 @@ export function selectSkyObject(state: SkyState, input: SkySelectionInput, obser
 	deferredRefresh = undefined
 	state.following = false
 	state.selection = { ref: input.ref, key, source: input.source, category: input.category, name: input.name, minorBody: input.minorBody, loading: true }
-	state.panel = 'inspector'
+	if (state.panel !== 'framing') state.panel = 'inspector'
 	void loadSelection(state, observer, io, true, 'accurate')
 }
 

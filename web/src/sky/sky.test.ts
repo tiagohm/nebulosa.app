@@ -45,6 +45,16 @@ test('a late response of a previous selection is discarded', async () => {
 	expect(state.selection?.loading).toBe(false)
 })
 
+test('a new selection keeps the framings in the panel', () => {
+	const state = proxy<SkyState>({ following: false, panel: 'framing' })
+	const { io } = fakeApi()
+
+	selectSkyObject(state, { ref: { kind: 'catalog', id: 1 }, source: 'map', name: 'A' }, undefined, io)
+
+	expect(state.panel).toBe('framing')
+	expect(state.selection?.name).toBe('A')
+})
+
 test('catalog details and position of a selection', async () => {
 	const state = proxy<SkyState>({ following: false, panel: 'inspector' })
 	const { io, release } = fakeApi()

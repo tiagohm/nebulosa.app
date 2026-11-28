@@ -16,10 +16,12 @@ import { mountRuntime, mountView, slewBlocker, slewMount, slewProgress, stopMoun
 import { createRequestGuard } from './selection'
 import { fetchSkyPosition } from './sky'
 
-// Actions of the selected object in the Object section of the Object Inspector: Open in Framing (the Framing tool centered
-// on the object's J2000 position), Add to Observing Planner for
-// a catalog object, a major body other than the Sun, a minor body, or the Sky point as fixed coordinates (which opens the tool to choose a plan, changing nothing else), and
-// Slew to Object (Slew to Point for the Sky point) while the profile's mount is connected. A slew points the mount at the object after an explicit
+// Actions of the selected object in the Object section of the Object Inspector. Slew to Object (Slew to Point for the Sky
+// point), while the profile's mount is connected, is the one primary action and comes first, beside Stop while the mount
+// moves, which then leads instead. The tools follow on one row, named by the tool they open, with the full command as
+// their tooltip: Framing (the Framing tool centered on the object's J2000 position), Planner (Add to Observing Planner,
+// for a catalog object, a major body other than the Sun, a minor body, or the Sky point as fixed coordinates named by
+// them, which opens the tool to choose a plan, changing nothing else), and Orbit for a minor body. A slew points the mount at the object after an explicit
 // confirmation, then shows the real outcome of the operation as the server reports it, as a status in words. The target is
 // resolved by the server at the real current time, whatever instant the Sky shows; the dialog previews where the object is
 // now for the observer, and Slew waits for that preview: it stays disabled while the object is located or below the
@@ -50,13 +52,14 @@ const FAILURE_REASONS: Readonly<Record<NonNullable<OperationRecord['reason']>, s
 }
 
 // Target of the Observing Planner for an object named `name`: a catalog object, a major body other than the Sun, a minor
-// body by its SPK-ID, or fixed coordinates (the Sky point) under that name; undefined for what the planner does not
-// evaluate (the Sun, constellations, satellites, meteor shower radiants).
+// body by its SPK-ID, or fixed coordinates (the Sky point) under that name followed by the coordinates, so two points
+// added to a plan never share a name; undefined for what the planner does not evaluate (the Sun, constellations,
+// satellites, meteor shower radiants).
 export function plannerTarget(ref: SkyObjectRef, name: string): ObservingTargetRef | undefined {
 	if (ref.kind === 'catalog') return { kind: 'catalog', id: ref.id }
 	if (ref.kind === 'body' && ref.code !== '10') return { kind: 'body', code: ref.code }
 	if (ref.kind === 'minorBody') return { kind: 'minorBody', spkId: ref.spkId, designation: ref.designation }
-	if (ref.kind === 'coordinates') return { kind: 'coordinates', name, rightAscension: ref.rightAscension, declination: ref.declination }
+	if (ref.kind === 'coordinates') return { kind: 'coordinates', name: `${name} (${formatRightAscension(ref.rightAscension)}, ${formatDeclination(ref.declination)})`, rightAscension: ref.rightAscension, declination: ref.declination }
 	return undefined
 }
 
@@ -71,7 +74,7 @@ export function ObjectActions({ target, targetName, observer, onOpenFraming }: O
 	// Lookup of the place in the confirmation: a closed confirmation, or a later one, ignores an earlier answer.
 	const lookup = useRef(createRequestGuard())
 	const mount = runtime.target
-	const blocker = observer ? slewBlocker(runtime, operations) : 'Set the observer location to check the horizon'
+	const blocker = observer ? slewBlocker(runtime, operations) : 'Set an observing site to check the horizon'
 	const progress = slewProgress(runtime, operations)
 	const moving = runtime.state?.slewing === true || progress?.state === 'running'
 	const connected = !!mount && runtime.state?.connected === true
@@ -115,28 +118,30 @@ export function ObjectActions({ target, targetName, observer, onOpenFraming }: O
 
 	return (
 		<>
+			{connected && (
+				<div className="flex flex-wrap gap-2">
+					<Button variant={moving ? 'secondary' : 'primary'} disabled={!!blocker} title={blocker} onClick={confirm}>
+						Slew to {what}
+					</Button>
+					{moving && (
+						<Button disabled={!runtime.state?.canAbort} onClick={() => void stopMount(mountRuntime)}>
+							Stop
+						</Button>
+					)}
+				</div>
+			)}
 			<div className="flex flex-wrap gap-2">
-				<Button variant="secondary" disabled={!onOpenFraming} title={onOpenFraming ? undefined : 'The position of the object is not known yet'} onClick={onOpenFraming}>
-					Open in Framing
+				<Button variant="secondary" disabled={!onOpenFraming} title={onOpenFraming ? 'Open in Framing' : 'Open in Framing: the position of the object is not known yet'} onClick={onOpenFraming}>
+					Framing
 				</Button>
 				{plannable && (
-					<Button variant="secondary" onClick={() => addToObservingPlanner({ target: plannable, name: targetName })}>
-						Add to Observing Planner
+					<Button variant="secondary" title="Add to Observing Planner" onClick={() => addToObservingPlanner({ target: plannable, name: targetName })}>
+						Planner
 					</Button>
 				)}
 				{target.kind === 'minorBody' && (
-					<Button variant="secondary" onClick={() => exploreMinorBody({ spkId: target.spkId, name: targetName })}>
-						Explore Orbit
-					</Button>
-				)}
-				{connected && (
-					<Button variant="secondary" disabled={!!blocker} title={blocker} onClick={confirm}>
-						Slew to {what}
-					</Button>
-				)}
-				{connected && moving && (
-					<Button variant="secondary" disabled={!runtime.state?.canAbort} onClick={() => void stopMount(mountRuntime)}>
-						Stop
+					<Button variant="secondary" title="Explore the orbit in the Orbital Mechanics Explorer" onClick={() => exploreMinorBody({ spkId: target.spkId, name: targetName })}>
+						Orbit
 					</Button>
 				)}
 			</div>

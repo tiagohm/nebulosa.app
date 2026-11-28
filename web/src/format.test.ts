@@ -3,6 +3,7 @@ import { arcmin, arcsec, deg, hour } from 'nebulosa/src/math/units/angle'
 import {
 	dateTimeFormat,
 	formatAge,
+	formatTimeUntil,
 	formatCivilDate,
 	formatAngularSize,
 	formatCount,
@@ -345,4 +346,12 @@ test('formats the age of an instant', () => {
 	expect(formatAge(0, 5 * 60_000)).toBe('5 min ago')
 	expect(formatAge(0, 3 * 3_600_000)).toBe('3 h ago')
 	expect(formatAge(0, 50 * 3_600_000)).toBe('2 d ago')
+})
+
+test('format the time until an instant', () => {
+	expect(formatTimeUntil(29_000, 0)).toBe('now')
+	expect(formatTimeUntil(45 * 60_000, 0)).toBe('in 45 min')
+	expect(formatTimeUntil(125 * 60_000, 0)).toBe('in 2 h 05 min')
+	expect(formatTimeUntil(0, 45 * 60_000)).toBe('45 min ago')
+	expect(formatTimeUntil(Number.NaN, 0)).toBe('—')
 })

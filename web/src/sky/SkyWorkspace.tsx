@@ -265,7 +265,7 @@ export function SkyWorkspace() {
 	const hiddenSelection = coordinateSystem === 'horizontal' && selectionAltitude !== undefined && selectionAltitude < 0 ? sky.selection?.name : undefined
 
 	const panels: Record<SkyPanelView, () => WorkspacePanel> = {
-		inspector: () => ({ title: 'Object Inspector', actions: inspectorActions, content: <ObjectInspector observer={observer} onSetObserver={() => openObservingSites(observer?.id)} timeZone={displayZone.zone} onOpenFraming={openFraming} /> }),
+		inspector: () => ({ title: 'Object Inspector', actions: inspectorActions, content: <ObjectInspector observer={observer} onSetObserver={() => openObservingSites(observer?.id)} timeZone={displayZone.zone} onOpenFraming={openFraming} onSelect={handleSearchSelect} /> }),
 		display: () => ({ title: 'Display', content: <DisplayPanel sky={settings} local={coordinateSystem === 'horizontal'} /> }),
 		framing: () => ({ title: 'Framing', content: <FramingPanel framings={framings} framing={framing} hasTarget={!!selectionCenter} /> }),
 	}

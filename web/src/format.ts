@@ -14,6 +14,10 @@ import { formatAngle, toArcmin, toArcsec, toDeg } from 'nebulosa/src/math/units/
 // Text of a value that is not available.
 export const MISSING = '—'
 
+// No-break space (U+00A0), which joins the parts of a value, such as "HD 172167" or "in 2 h 05 min", so a line never
+// breaks inside it; written by code point so it stays visible in the source.
+export const NO_BREAK_SPACE = String.fromCodePoint(0xa0)
+
 // Minus sign of signed differences (U+2212), as wide as the plus sign so signed values align.
 const MINUS = '−'
 
@@ -217,6 +221,17 @@ export function formatAge(time: number, now: number) {
 	const hours = Math.floor(minutes / 60)
 	if (hours < 24) return `${hours} h ago`
 	return `${Math.floor(hours / 24)} d ago`
+}
+
+// Returns how far an instant is from another, both Unix milliseconds (UTC), in whole minutes: "now" within a minute,
+// "in 45 min" or "in 2 h 05 min" ahead, "45 min ago" or "2 h 05 min ago" behind. For an event beside its time of day, so
+// its time says whether it is still to come.
+export function formatTimeUntil(time: number, now: number) {
+	if (!Number.isFinite(time) || !Number.isFinite(now)) return MISSING
+	const minutes = Math.round(Math.abs(time - now) / 60000)
+	if (minutes < 1) return 'now'
+	const span = minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`
+	return time > now ? `in ${span}` : `${span} ago`
 }
 
 // Returns a measurement of a wide dynamic range, such as a flux or a signal, with four significant digits, in exponential

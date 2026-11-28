@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatDegrees, formatFixed, formatLocalTime } from '../../format'
+import { formatDegrees, formatFixed, formatFullTurn, formatLocalTime } from '../../format'
 import type { SiteLocation } from '../../location/site'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { openArtificialSatellites } from '../../tools/artificialsatellites/artificialsatellites'
@@ -81,7 +81,7 @@ export function SatelliteInspector({ selection, observer, onSetObserver, timeZon
 				{!observer && (
 					<>
 						<Notice>Select an observing site to see the altitude and the passes of the satellite.</Notice>
-						<Button variant="ghost" className="self-start" onClick={onSetObserver}>
+						<Button variant="secondary" className="self-start" onClick={onSetObserver}>
 							Set Location
 						</Button>
 					</>
@@ -89,7 +89,7 @@ export function SatelliteInspector({ selection, observer, onSetObserver, timeZon
 				{observer && position?.altitude !== undefined && (
 					<>
 						<DataRow label="Altitude">{`${formatDegrees(position.altitude)} (${position.altitude > 0 ? 'above' : 'below'} the horizon)`}</DataRow>
-						{position.azimuth !== undefined && <DataRow label="Azimuth">{formatDegrees(position.azimuth)}</DataRow>}
+						{position.azimuth !== undefined && <DataRow label="Azimuth">{formatFullTurn(position.azimuth)}</DataRow>}
 					</>
 				)}
 				{observer && (
@@ -101,9 +101,9 @@ export function SatelliteInspector({ selection, observer, onSetObserver, timeZon
 				{nextPass === null && <Notice>No pass above the horizon in the next two days.</Notice>}
 				{nextPass && (
 					<>
-						<DataRow label="Rises">{`${formatLocalTime(nextPass.start.time, timeZone, Date.now())} · ${formatDegrees(nextPass.start.azimuth)}`}</DataRow>
+						<DataRow label="Rises">{`${formatLocalTime(nextPass.start.time, timeZone, Date.now())} · ${formatFullTurn(nextPass.start.azimuth)}`}</DataRow>
 						<DataRow label="Highest">{`${formatLocalTime(nextPass.culmination.time, timeZone, Date.now())} · ${formatDegrees(nextPass.culmination.altitude)}`}</DataRow>
-						<DataRow label="Sets">{`${formatLocalTime(nextPass.end.time, timeZone, Date.now())} · ${formatDegrees(nextPass.end.azimuth)}`}</DataRow>
+						<DataRow label="Sets">{`${formatLocalTime(nextPass.end.time, timeZone, Date.now())} · ${formatFullTurn(nextPass.end.azimuth)}`}</DataRow>
 						<DataRow label="Visible">{nextPass.visible.length > 0 ? 'Yes, sunlit in a dark sky' : 'No (daylight or in the shadow)'}</DataRow>
 					</>
 				)}

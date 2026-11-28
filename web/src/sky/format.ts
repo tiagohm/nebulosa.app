@@ -1,9 +1,10 @@
 import { AU_KM } from 'nebulosa/src/core/constants'
 import { formatDEC, formatRA, toArcmin, toArcsec } from 'nebulosa/src/math/units/angle'
-import { formatFixed, formatKilometers, MISSING } from '../format'
+import { formatCount, formatFixed, formatKilometers, MISSING } from '../format'
 
 // Display formats of the Sky workspace: equatorial angles, apparent angular sizes, distances, and
-// magnitudes. Altitudes, azimuths, and position angles are plain degrees, written by `formatDegrees` of `format.ts`, and instants
+// magnitudes. Altitudes are plain degrees (`formatDegrees` of `format.ts`), azimuths and other angles on a full turn
+// `formatFullTurn`, signed angles `formatSignedDegrees`, position angles `formatPositionAngle`, and instants
 // by its time formats (`formatLocalTime` names the zone, so a time is never ambiguous). Right ascension and declination are
 // always sexagesimal with the toolkit's default decimals, which carry a rounded 60 into the next field. Every format
 // follows the rules of `format.ts`: a value that is not finite reads MISSING, and a unit or a number of decimals is
@@ -14,11 +15,6 @@ const AU_PER_LIGHT_YEAR = 63_241.077
 
 // Distance below which a solar-system distance is shown in kilometers, in AU (about 2.6 lunar distances).
 const KILOMETER_DISTANCE_LIMIT = 0.007
-
-// Returns a number with thousands separators and no decimals: "1,344".
-function formatWhole(value: number) {
-	return Math.round(value).toLocaleString('en-US')
-}
 
 // Formats a right ascension in radians as hours, minutes, and seconds: "06 45 08.93".
 export function formatRightAscension(angle: number) {
@@ -54,10 +50,12 @@ export function formatStellarDistance(au: number) {
 
 	if (Math.round(ly) >= 1e6) {
 		const mly = ly / 1e6
-		return `${Number(mly.toFixed(1)) < 100 ? mly.toFixed(1) : formatWhole(mly)} Mly`
+		const text = formatFixed(mly, 1)
+		return `${Number(text) < 100 ? text : formatCount(Math.round(mly))} Mly`
 	}
 
-	return `${Number(ly.toFixed(1)) < 100 ? ly.toFixed(1) : formatWhole(ly)} ly`
+	const text = formatFixed(ly, 1)
+	return `${Number(text) < 100 ? text : formatCount(Math.round(ly))} ly`
 }
 
 // Formats a visual magnitude with two decimals: "-1.46", "8.00".

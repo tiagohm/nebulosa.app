@@ -143,7 +143,7 @@ export function DisplayPanel({ sky, local, onSetObserver }: DisplayPanelProps) {
 							<>
 								<Notice>The local meridian needs an observing site.</Notice>
 								<Button variant="secondary" className="self-start" onClick={onSetObserver}>
-									Set Observing Site
+									Set Location
 								</Button>
 							</>
 						)}

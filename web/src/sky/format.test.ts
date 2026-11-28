@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { arcmin, deg, hour } from 'nebulosa/src/math/units/angle'
 import { MISSING } from '../format'
 import { formatApparentSize, formatDeclination, formatMagnitude, formatRightAscension, formatSolarSystemDistance, formatStellarDistance } from './format'
+import { formatSelenographic } from './moon/MoonPhysicalSection'
 
 // AU per light-year, as the module converts them.
 const LY = 63_241.077
@@ -41,4 +42,10 @@ test('magnitudes', () => {
 	expect(formatMagnitude(-1.4)).toBe('-1.40')
 	expect(formatMagnitude(-0.001)).toBe('0.00')
 	expect(formatMagnitude(Number.NaN)).toBe(MISSING)
+})
+
+test('selenographic angles name their hemisphere, the positive one once they round to zero', () => {
+	expect(formatSelenographic(deg(3.214), 'E', 'W')).toBe('3.21° E')
+	expect(formatSelenographic(deg(-3.214), 'E', 'W')).toBe('3.21° W')
+	expect(formatSelenographic(deg(-0.001), 'E', 'W')).toBe('0.00° E')
 })

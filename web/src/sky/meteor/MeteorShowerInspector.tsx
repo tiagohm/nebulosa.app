@@ -1,7 +1,7 @@
 import type { MeteorRadiantPath, MeteorShowerDetail, MeteorShowerStates } from 'api'
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatDate, formatDateTime, formatDegrees, formatPercent } from '../../format'
+import { formatDate, formatDateTime, formatDegrees, formatFullTurn, formatPercent } from '../../format'
 import { browserFetch, fetchJson, jsonInit } from '../../http'
 import { siteObserver, type SiteLocation } from '../../location/site'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
@@ -144,7 +144,7 @@ export function MeteorShowerInspector({ selection, observer, onSetObserver, time
 				{observer && state?.altitude !== undefined && state.azimuth !== undefined && (
 					<>
 						<DataRow label="Altitude (geometric)">{formatDegrees(state.altitude, 1)}</DataRow>
-						<DataRow label="Azimuth">{formatDegrees(state.azimuth, 1)}</DataRow>
+						<DataRow label="Azimuth">{formatFullTurn(state.azimuth, 1)}</DataRow>
 					</>
 				)}
 				{observer && states?.sunAltitude !== undefined && <DataRow label="Sun altitude">{formatDegrees(states.sunAltitude, 1)}</DataRow>}
@@ -152,12 +152,12 @@ export function MeteorShowerInspector({ selection, observer, onSetObserver, time
 					<DataRow label="Moon">{`${formatPercent(states.moonIllumination)} lit${states.moonAltitude !== undefined ? `, ${formatDegrees(states.moonAltitude, 0)} high` : ''}${state?.moonSeparation !== undefined ? `, ${formatDegrees(state.moonSeparation, 0)} from the radiant` : ''}`}</DataRow>
 				)}
 				{!observer && (
-					<Notice>
-						<span className="block">Without a site the radiant is geocentric: no altitude or azimuth.</span>
-						<Button variant="secondary" className="mt-2" onClick={onSetObserver}>
+					<>
+						<Notice>Without a site the radiant is geocentric: no altitude or azimuth.</Notice>
+						<Button variant="secondary" className="self-start" onClick={onSetObserver}>
 							Set Location
 						</Button>
-					</Notice>
+					</>
 				)}
 				{path?.start !== undefined && path.end !== undefined && path.segments.length > 0 && <Notice>{`The dashed line on the map is the radiant moved by its drift over ${formatDate(path.start, timeZone)} to ${formatDate(path.end, timeZone)}, drawn in the frame of the map's stars.`}</Notice>}
 				{state?.altitude !== undefined && state.altitude < 0 && <Notice>The radiant is below the horizon: no meteor of the shower is seen from here now.</Notice>}

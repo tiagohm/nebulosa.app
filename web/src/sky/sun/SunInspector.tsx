@@ -2,7 +2,7 @@ import type { SkyObjectRef, SkyPosition, SunLocalDay } from 'api'
 import { SUN_RADIUS_AU } from 'nebulosa/src/core/constants'
 import { useEffect } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatDegrees, formatLocalTime, formatLongDuration } from '../../format'
+import { formatDegrees, formatFullTurn, formatLocalTime, formatLongDuration } from '../../format'
 import type { SiteLocation } from '../../location/site'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { Button } from '../../ui/Button'
@@ -66,16 +66,14 @@ function VisibilitySection({ position, day, hasObserver, onSetObserver, timeZone
 			{!hasObserver ? (
 				<>
 					<Notice>Altitude, azimuth, sunrise, and sunset need an observing site.</Notice>
-					<div>
-						<Button variant="secondary" onClick={onSetObserver}>
-							Set Location
-						</Button>
-					</div>
+					<Button variant="secondary" className="self-start" onClick={onSetObserver}>
+						Set Location
+					</Button>
 				</>
 			) : (
 				<>
 					{position?.altitude !== undefined && <DataRow label="Altitude">{formatDegrees(position.altitude)}</DataRow>}
-					{position?.azimuth !== undefined && <DataRow label="Azimuth">{formatDegrees(position.azimuth)}</DataRow>}
+					{position?.azimuth !== undefined && <DataRow label="Azimuth">{formatFullTurn(position.azimuth)}</DataRow>}
 					{day ? (
 						<>
 							{daylightState(day) && <DataRow label="Day">{daylightState(day)}</DataRow>}

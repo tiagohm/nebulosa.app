@@ -1,6 +1,6 @@
 import { useSnapshot } from 'valtio'
 import { controlRuntime } from '../equipment-control/control'
-import { formatDegrees } from '../format'
+import { formatDegrees, formatFullTurn } from '../format'
 import type { GeographicLocation } from '../location/site'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { Button } from '../ui/Button'
@@ -61,7 +61,7 @@ export function MountInspector({ mountRef, observer, onOpenFraming }: MountInspe
 						{horizontal && (
 							<>
 								<DataRow label="Altitude">{formatDegrees(horizontal.altitude)}</DataRow>
-								<DataRow label="Azimuth">{formatDegrees(horizontal.azimuth)}</DataRow>
+								<DataRow label="Azimuth">{formatFullTurn(horizontal.azimuth)}</DataRow>
 							</>
 						)}
 						<Notice>As reported by the mount now{horizontal ? '; altitude is geometric, for the observing site of the profile' : ''}.</Notice>

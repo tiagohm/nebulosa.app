@@ -1,6 +1,6 @@
 import type { SkyEvents, SkyPosition } from 'api'
 import type { ReactNode } from 'react'
-import { formatDegrees, formatLocalTime, formatPercent, formatTimeUntil, NO_BREAK_SPACE } from '../format'
+import { formatDegrees, formatFullTurn, formatLocalTime, formatPercent, formatTimeUntil, NO_BREAK_SPACE } from '../format'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { Button } from '../ui/Button'
 import { DataRow } from '../ui/DataRow'
@@ -116,7 +116,7 @@ export function ObserverSection({ position, events, hasObserver, onSetObserver, 
 			<CollapsibleSection id="sky.visibility" title="Visibility">
 				<Notice>Altitude, azimuth, rise, and set need an observing site.</Notice>
 				<Button variant="secondary" className="self-start" onClick={onSetObserver}>
-					Set Observing Site
+					Set Location
 				</Button>
 			</CollapsibleSection>
 		)
@@ -142,7 +142,7 @@ export function ObserverSection({ position, events, hasObserver, onSetObserver, 
 			>
 				{formatDegrees(position.altitude)}
 			</Readout>
-			<DataRow label="Azimuth">{formatDegrees(position.azimuth)}</DataRow>
+			<DataRow label="Azimuth">{formatFullTurn(position.azimuth)}</DataRow>
 			{upcoming.map((event) => (
 				<VisibilityEventRows key={event.label} event={event} now={now} timeZone={timeZone} title={event.label === 'Transit' ? 'Crossing of the meridian' : horizon} transitAltitude={event.label === 'Transit' ? events?.transitAltitude : undefined} />
 			))}

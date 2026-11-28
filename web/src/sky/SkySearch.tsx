@@ -6,6 +6,7 @@ import { activeProfile, profileState, satelliteFavorites, skyFavorites } from '.
 import { FavoriteButton } from '../ui/FavoriteButton'
 import { inputClassName } from '../ui/Field'
 import { IconButton } from '../ui/IconButton'
+import { SectionHeading } from '../ui/SectionHeading'
 import { filterFavorites, isSkyFavorite, searchFavoriteSatellites, setSkyObjectFavorite } from './favorites'
 import { formatMagnitude } from './format'
 import { createRequestGuard } from './selection'
@@ -272,7 +273,7 @@ export function SkySearch({ onSelect, inputRef: focusRef }: SkySearchProps) {
 
 							return (
 								<div key={section} className="py-1">
-									<p className="m-0 px-3 pb-1 text-xs font-medium tracking-[0.08em] text-ink-300 uppercase">{section}</p>
+									<SectionHeading className="px-3 pb-1">{section}</SectionHeading>
 									{entries.map(({ item, index }) => (
 										<div key={item.kind === 'result' ? `${item.section}:${JSON.stringify(item.result.ref)}` : `refine:${item.designation}`} onMouseEnter={() => setActive(index)} className={cn('flex items-center pr-1', index === activeIndex ? 'bg-base-300' : 'bg-transparent')}>
 											<button type="button" onClick={() => choose(item)} className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-2 border-0 bg-transparent px-3 py-1.5 text-left">

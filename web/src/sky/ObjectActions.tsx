@@ -2,7 +2,7 @@ import type { ObservingTargetRef, OperationRecord, SkyObjectRef, SkyPosition } f
 import { useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { controlRuntime } from '../equipment-control/control'
-import { formatDegrees } from '../format'
+import { formatDegrees, formatFullTurn } from '../format'
 import { type GeographicLocation, siteObserver } from '../location/site'
 import { operationsState } from '../operations'
 import { addToObservingPlanner } from '../tools/observingplanner/observingplanner'
@@ -171,7 +171,7 @@ export function ObjectActions({ target, targetName, observer, onOpenFraming }: O
 							</p>
 							{preview.position.altitude !== undefined && preview.position.azimuth !== undefined && (
 								<p className="m-0 font-mono">
-									Alt {formatDegrees(preview.position.altitude)} · Az {formatDegrees(preview.position.azimuth)}
+									Alt {formatDegrees(preview.position.altitude)} · Az {formatFullTurn(preview.position.azimuth)}
 								</p>
 							)}
 							{preview.position.altitude !== undefined && preview.position.altitude < 0 && <p className="mt-1 mb-0 text-danger">The object is below the horizon now.</p>}

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { formatCount, formatSentence } from '../../format'
 import { Button } from '../../ui/Button'
 import { DisclosureSummary } from '../../ui/DisclosureSummary'
 import { Notice } from '../../ui/Notice'
@@ -49,7 +50,7 @@ export function IndiPropertiesPanel({ connectionId, hardwareId }: IndiProperties
 	}
 
 	if (!present) return <Message>The INDI server no longer reports this device.</Message>
-	if (view.status === 'refused') return <Message error>{view.error ?? 'The properties of this device cannot be shown.'}</Message>
+	if (view.status === 'refused') return <Message error>{view.error ? formatSentence(view.error) : 'The properties of this device cannot be shown.'}</Message>
 	if (view.vectors.length === 0) return <Message>{view.status === 'ready' ? 'The driver defines no property.' : 'Loading the properties…'}</Message>
 
 	return (
@@ -57,13 +58,13 @@ export function IndiPropertiesPanel({ connectionId, hardwareId }: IndiProperties
 			<div className="flex flex-wrap items-center gap-2 border-b border-line-100 px-4 py-3">
 				<TextInput className="min-w-48 flex-1" placeholder="Search properties" value={query} onChange={(event) => setQuery(event.target.value)} />
 				<span className="text-xs text-ink-300">
-					{shown.length} {shown.length === 1 ? 'group' : 'groups'} · {count} {count === 1 ? 'property' : 'properties'}
+					{formatCount(shown.length)} {shown.length === 1 ? 'group' : 'groups'} · {formatCount(count)} {count === 1 ? 'property' : 'properties'}
 				</span>
 				<Button variant="secondary" onClick={() => setExpanded(new Set(groups.map((group) => group.name)))}>
-					Expand all
+					Expand All
 				</Button>
 				<Button variant="secondary" onClick={() => setExpanded(new Set())}>
-					Collapse all
+					Collapse All
 				</Button>
 			</div>
 			<Message>Values go to the driver as entered. Only the switches that start a lasting motion or replace a reference ask first.</Message>

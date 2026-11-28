@@ -1,6 +1,7 @@
 import type { FocuserBacklashConfig, FocuserBacklashMode, FocuserState } from 'api'
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { formatSentence } from '../../format'
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
@@ -54,7 +55,7 @@ export function FocuserBacklash({ focuser }: FocuserBacklashProps) {
 	if (!backlash)
 		return (
 			<CollapsedSection title="Backlash Compensation" summary={loadError ? 'Not loaded' : 'Loading…'}>
-				{loadError ? <Notice error>{loadError}</Notice> : <Notice>Loading…</Notice>}
+				{loadError ? <Notice error>{formatSentence(loadError)}</Notice> : <Notice>Loading…</Notice>}
 			</CollapsedSection>
 		)
 
@@ -101,7 +102,7 @@ export function FocuserBacklash({ focuser }: FocuserBacklashProps) {
 			</Actions>
 			{dirty && <Notice>{focuser.moving ? 'Unsaved changes. The move in progress keeps the applied settings.' : 'Unsaved changes. Moves use the applied settings.'}</Notice>}
 			{apply.status === 'conflict' && <Notice error>Another tab changed these settings; the form shows them now.</Notice>}
-			{apply.status === 'error' && <Notice error>{`Save failed: ${apply.error}`}</Notice>}
+			{apply.status === 'error' && <Notice error>{formatSentence(`Save failed: ${apply.error}`)}</Notice>}
 			{focuser.backlashEnabled &&
 				(driverConflict ? <Notice error>{`The driver compensates the backlash itself (${focuser.backlash.value} steps), so compensated moves are refused. Turn one of them off.`}</Notice> : <Notice>{`The driver compensates the backlash itself (${focuser.backlash.value} steps).`}</Notice>)}
 			<Notice>Backlash compensation is applied automatically to supported focuser positioning commands across Nebulosa.</Notice>

@@ -1,5 +1,6 @@
 import { type Dispatch, type SetStateAction, useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { formatSentence } from '../../format'
 import { operationsState } from '../../operations'
 import { Notice } from '../../ui/Notice'
 import { FAILURE_REASONS } from '../parts'
@@ -30,7 +31,7 @@ export function IndiWriteStatus({ name }: IndiWriteStatusProps) {
 
 	if (!write) return null
 	if (write.sending) return <Notice>Sending…</Notice>
-	if (write.error) return <Notice error>{write.code === 'conflict' ? `${write.error}. Review the values and apply again.` : write.error}</Notice>
+	if (write.error) return <Notice error>{write.code === 'conflict' ? `${formatSentence(write.error)} Review the values and apply again.` : formatSentence(write.error)}</Notice>
 
 	const operation = write.operationId ? operations.operations[write.operationId] : undefined
 

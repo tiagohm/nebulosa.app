@@ -74,14 +74,16 @@ export function FocuserControls({ device }: InterfaceProps) {
 					</div>
 				)}
 				{(focuser.canRelativeMove || focuser.canAbsoluteMove) && (
-					<div className="flex items-end gap-2">
-						<NumberInput className="min-w-0 flex-1" label="Relative move" value={steps} min={1} max={position.max - position.min || undefined} step={step} suffix="steps" onChange={setSteps} />
-						<Button variant="secondary" disabled={!!relativeReason} title={relativeReason} onClick={() => move('move', 'Move In', { direction: 'IN', steps })}>
-							Move In
-						</Button>
-						<Button variant="secondary" disabled={!!relativeReason} title={relativeReason} onClick={() => move('move', 'Move Out', { direction: 'OUT', steps })}>
-							Move Out
-						</Button>
+					<div className="flex flex-wrap items-end gap-2">
+						<NumberInput className="min-w-32 flex-1" label="Relative move" value={steps} min={1} max={position.max - position.min || undefined} step={step} suffix="steps" onChange={setSteps} />
+						<div className="flex gap-2">
+							<Button variant="secondary" disabled={!!relativeReason} title={relativeReason} onClick={() => move('move', 'Move In', { direction: 'IN', steps })}>
+								Move In
+							</Button>
+							<Button variant="secondary" disabled={!!relativeReason} title={relativeReason} onClick={() => move('move', 'Move Out', { direction: 'OUT', steps })}>
+								Move Out
+							</Button>
+						</div>
 					</div>
 				)}
 				{!focuser.canAbort && <Notice>This focuser cannot be stopped once moving.</Notice>}

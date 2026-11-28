@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { copyText } from '../../clipboard'
-import { formatDateTime } from '../../format'
-import { useActiveSite, useDisplayZone } from '../../location/useLocation'
+import { formatCount, formatDateTime, formatSentence } from '../../format'
+import { useActiveTimeZone } from '../../location/useLocation'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
 import { Notice } from '../../ui/Notice'
@@ -40,7 +40,7 @@ export function IndiMessagesPanel({ connectionId, hardwareId, name }: IndiMessag
 	useIndiMessages(connectionId, hardwareId, present)
 
 	const view = useSnapshot(indiMessagesView)
-	const { zone } = useDisplayZone(useActiveSite())
+	const zone = useActiveTimeZone()
 	const [query, setQuery] = useState('')
 	const [follow, setFollow] = useState(true)
 	const [copy, setCopy] = useState<CopyResult>()
@@ -62,7 +62,7 @@ export function IndiMessagesPanel({ connectionId, hardwareId, name }: IndiMessag
 	}
 
 	if (!present) return <Message>The INDI server no longer reports this device.</Message>
-	if (view.status === 'refused') return <Message error>{view.error ?? 'The messages of this device cannot be shown.'}</Message>
+	if (view.status === 'refused') return <Message error>{view.error ? formatSentence(view.error) : 'The messages of this device cannot be shown.'}</Message>
 	if (view.messages.length === 0) return <Message>{view.status === 'loading' || view.status === 'idle' ? 'Loading the messages…' : 'No messages received for this device.'}</Message>
 
 	return (
@@ -70,7 +70,7 @@ export function IndiMessagesPanel({ connectionId, hardwareId, name }: IndiMessag
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-100 px-4 py-3">
 				<TextInput className="min-w-48 flex-1" placeholder="Search messages" value={query} onChange={(event) => setQuery(event.target.value)} />
 				<span className="text-xs text-ink-300">
-					{shown.length} of {view.messages.length} {view.messages.length === 1 ? 'message' : 'messages'}
+					{formatCount(shown.length)} of {formatCount(view.messages.length)} {view.messages.length === 1 ? 'message' : 'messages'}
 				</span>
 				<Checkbox label="Follow latest" checked={follow} onChange={setFollow} />
 				<Button variant="secondary" disabled={shown.length === 0} onClick={() => void copyShown()}>

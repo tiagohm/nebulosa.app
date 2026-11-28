@@ -148,10 +148,9 @@ export function PlanetViewer({ state, positions, orientation, box, radiiPerPixel
 
 	if (!state) {
 		return (
-			<div ref={frame} className="rounded border border-line-100 bg-base-000">
-				<svg viewBox={viewBox} className="block h-auto w-full">
-					<title>The planet is being computed</title>
-				</svg>
+			<div ref={frame} className="relative rounded border border-line-100 bg-base-000">
+				<svg viewBox={viewBox} className="block h-auto w-full" />
+				<p className="absolute inset-0 m-0 flex items-center justify-center p-4 text-center text-sm text-ink-300">Computing the planet at the clock's instant…</p>
 			</div>
 		)
 	}

@@ -1,5 +1,6 @@
-import type { PlanetApparition, PlanetaryEvent, PlanetaryEventBody, PlanetaryEventsSearch, PlanetaryFallbackReason, PlanetElongation, PlanetElongations, PlanetSignature, PlanetSourceReport, PlanetState, PlanetTrack, PlanetWindows, PlannerMoon, PlannerPlanet } from 'api'
+import type { PlanetApparition, PlanetaryEvent, PlanetaryEventBody, PlanetaryEventsSearch, PlanetaryFallbackReason, PlanetElongation, PlanetElongations, PlanetSignature, PlanetSiteNight, PlanetSourceReport, PlanetSpan, PlanetState, PlanetTrack, PlanetWindows, PlannerMoon, PlannerPlanet } from 'api'
 import { proxy } from 'valtio'
+import { dateTimeFormat, formatDate, formatFixed } from '../../format'
 import { aborted, fetchJson, jsonInit } from '../../http'
 import type { SiteLocation } from '../../location/site'
 import type { ViewEntry } from '../../profile/view'
@@ -7,7 +8,7 @@ import { navigate, type RouteState, routeState } from '../../shell/route'
 import { type SkyClock, skyClock } from '../../sky/clock'
 import { createRequestGuard } from '../../sky/selection'
 import { planningSite, showTargetInSky } from '../observingplanner/observingplanner'
-import { browserPlannerIo, errorMessage, eveningOf, interpolateTrack as interpolateMoons, type MoonPosition, type PlanetOrientation, type PlanetPeriod, type PlanetRate, type PlannerIo, playClock, periodRange, scheduleLoad, syncSkyClock } from '../planetary/planetary'
+import { browserPlannerIo, errorMessage, eveningOf, interpolateTrack as interpolateMoons, type MoonPosition, type PlanetOrientation, type PlanetPeriod, type PlanetRate, type PlannerIo, playClock, periodRange, scheduleLoad, setTime, syncSkyClock } from '../planetary/planetary'
 import { EVENT_KINDS, planetaryEventsState } from '../planetaryevents/planetaryevents'
 
 // Planet Observing Planner of the tab: the planet chosen (Mercury, Venus, Mars, Uranus, Neptune or Pluto), the
@@ -70,6 +71,10 @@ export const PLANET_HALF_WIDTH = 1.9
 // Oberon at 22.8 Uranus radii, Triton at 14.3 Neptune radii, Charon at 16.5 Pluto radii); the close-up for Mercury and
 // Venus.
 export const SYSTEM_HALF_WIDTH: Readonly<Record<PlannerPlanet, number>> = { mercury: 2, venus: 2, mars: 17, uranus: 52, neptune: 34, pluto: 38 }
+
+// Half-width the viewer opens each planet with, in planet radii: the close-up where the disk is the subject (Mercury,
+// Venus, and Mars, whose two moons are faint and close beside its glare), the whole system where the moons are.
+export const OPENING_HALF_WIDTH: Readonly<Record<PlannerPlanet, number>> = { mercury: SYSTEM_HALF_WIDTH.mercury, venus: SYSTEM_HALF_WIDTH.venus, mars: PLANET_HALF_WIDTH, uranus: SYSTEM_HALF_WIDTH.uranus, neptune: SYSTEM_HALF_WIDTH.neptune, pluto: SYSTEM_HALF_WIDTH.pluto }
 
 // Above this ratio of the minor to the major axis of the apparent orbits, the moons' orbits are seen nearly face-on and
 // a time-down chart of one axis would mislead, so it is not drawn.
@@ -155,6 +160,9 @@ export interface PlanetPlannerState {
 	time?: number
 	playing: boolean
 	following: boolean
+	// Whether the tool still waits for the first windows of the site to open on tonight's best altitude (openingTime);
+	// cleared by that answer, and never set again in the tab.
+	opening: boolean
 	rate: PlanetRate
 	// Orientation of the viewer.
 	orientation: PlanetOrientation
@@ -193,7 +201,7 @@ export interface PlanetPlannerState {
 
 // Creates the tab state of the tool.
 export function createPlanetPlannerState(): PlanetPlannerState {
-	return { planet: 'mars', period: 3, playing: false, following: false, rate: 600, orientation: 'north', showOrbits: true, showMap: true, showFeatures: true, tab: 'apparition', meridianStep: 30, trackLoading: false, apparitionLoading: false, windowsLoading: false }
+	return { planet: 'mars', period: 3, playing: false, following: false, opening: false, rate: 600, orientation: 'north', showOrbits: true, showMap: true, showFeatures: true, tab: 'apparition', meridianStep: 30, trackLoading: false, apparitionLoading: false, windowsLoading: false }
 }
 
 // Tab state of the tool.
@@ -360,6 +368,131 @@ export function selectElongation(state: PlanetPlannerState, event: PlanetElongat
 	state.following = false
 }
 
+// Moves the tool's clock to an instant chosen on the page (a chart, a table, the night summary), stopping play and the
+// following of real now, and moves the period to that instant's evening when the instant lies outside it, so the
+// windows, the moon tracks and the elongations always describe the instant shown. `timeZone` names the evenings.
+export function moveClock(state: PlanetPlannerState, time: number, timeZone: string) {
+	setTime(state, time)
+	if (!state.eveningDate) return
+	const range = periodRange(state.eveningDate, state.period, timeZone)
+	if (time < range.start || time >= range.end) state.eveningDate = eveningOf(time, timeZone)
+}
+
+// Shortest twilight or daylight window the planner lists, milliseconds (10 min): a shorter one, such as the minutes
+// Venus may clear 25° just before sunrise, leaves no time to observe.
+export const MIN_WINDOW_MS = 600_000
+
+// Gap under which two daylight windows are one, milliseconds (1 min): the server splits a window at the Sun's upper
+// transit, where one night ends and the next begins.
+const JOIN_MS = 60_000
+
+// The windows of a list long enough to observe in (MIN_WINDOW_MS at least), in order.
+export function usableWindows(spans: readonly PlanetSpan[] | undefined): PlanetSpan[] {
+	return (spans ?? []).filter((span) => span.end - span.start >= MIN_WINDOW_MS)
+}
+
+// The night of the windows holding an instant (Unix milliseconds), else the first one after it; undefined when the
+// instant is past the period.
+export function nightOf(windows: PlanetWindows, time: number): PlanetSiteNight | undefined {
+	return windows.nights.find((night) => time >= night.start && time < night.end) ?? windows.nights.find((night) => night.start > time)
+}
+
+// The instant of a night's highest altitude inside its usable twilight windows (Unix milliseconds): the transit when a
+// window holds it, else the end of a window nearest to it, since the altitude only falls away from the transit; the
+// start of the first window when the night has no transit; undefined without a usable window.
+export function bestAltitudeTime(night: PlanetSiteNight): number | undefined {
+	const spans = usableWindows(night.twilight)
+	if (spans.length === 0) return undefined
+	const transit = night.transit?.time
+	if (transit === undefined) return spans[0].start
+	let best = spans[0].start
+	let distance = Number.POSITIVE_INFINITY
+
+	for (const span of spans) {
+		const nearest = Math.max(span.start, Math.min(span.end, transit))
+		if (Math.abs(nearest - transit) < distance) {
+			best = nearest
+			distance = Math.abs(nearest - transit)
+		}
+	}
+
+	return best
+}
+
+// The instant the tool opens on instead of real now (Unix milliseconds): the best altitude of the first usable twilight
+// window still to come in the period, so the viewer shows what the site will see tonight. Undefined while real now is
+// already inside a usable window, or when no window is left, and the clock keeps following real now.
+export function openingTime(windows: PlanetWindows, now: number): number | undefined {
+	for (const night of windows.nights) {
+		if (night.end <= now) continue
+		const spans = usableWindows(night.twilight).filter((span) => span.end > now)
+		if (spans.some((span) => now >= span.start)) return undefined
+		const best = bestAltitudeTime({ ...night, twilight: spans })
+		if (best !== undefined) return Math.max(now, best)
+	}
+
+	return undefined
+}
+
+// Opens the tool on tonight's best altitude once the first windows of the site arrive: while the clock still follows
+// real now, it moves to openingTime, and stays on real now when the site is already inside a window or has none left.
+// The opening happens once; a clock set by hand before the answer is left alone.
+export function applyOpening(state: PlanetPlannerState, windows: PlanetWindows, now: number) {
+	if (!state.opening) return
+	state.opening = false
+	if (!state.following) return
+	const time = openingTime(windows, now)
+	if (time !== undefined) setTime(state, time)
+}
+
+// The central meridians of Mars (west longitudes, radians) at the start and the end of a window, from the night's table;
+// undefined when the table has no entry inside the window.
+export function meridianSpan(night: PlanetSiteNight, span: PlanetSpan): readonly [number, number] | undefined {
+	const inside = (night.centralMeridians ?? []).filter((entry) => entry.time >= span.start && entry.time <= span.end)
+	return inside.length > 0 ? [inside[0].value, inside.at(-1)!.value] : undefined
+}
+
+// Daylight windows of one civil day of the display zone.
+export interface DaylightDay {
+	// Civil date, YYYY-MM-DD.
+	readonly date: string
+	readonly spans: readonly PlanetSpan[]
+}
+
+// The daylight windows of a period by civil day of a zone: the windows the server splits at the Sun's upper transit
+// joined again, then those shorter than MIN_WINDOW_MS left out, so a day reads as its mornings and afternoons in order.
+export function daylightDays(windows: PlanetWindows, timeZone: string): DaylightDay[] {
+	const joined: PlanetSpan[] = []
+
+	for (const span of windows.nights.flatMap((night) => night.daylight ?? []).toSorted((a, b) => a.start - b.start)) {
+		const last = joined.at(-1)
+		if (last && span.start - last.end <= JOIN_MS) joined[joined.length - 1] = { start: last.start, end: Math.max(last.end, span.end) }
+		else joined.push(span)
+	}
+
+	const days: { date: string; spans: PlanetSpan[] }[] = []
+
+	for (const span of usableWindows(joined)) {
+		const date = formatDate(span.start, timeZone)
+		const day = days.at(-1)
+		if (day?.date === date) day.spans.push(span)
+		else days.push({ date, spans: [span] })
+	}
+
+	return days
+}
+
+// Name of the night that begins on the evening of a civil date (YYYY-MM-DD): the evening's month and day, then the
+// morning's day, with its month when the month changes: "Nov 28→29", "Nov 30→Dec 1".
+export function nightLabel(eveningDate: string) {
+	const [year, month, day] = eveningDate.split('-').map(Number)
+	const evening = Date.UTC(year, month - 1, day)
+	const morning = evening + DAY_MS
+	const short = dateTimeFormat({ timeZone: 'UTC', month: 'short', day: 'numeric' })
+	const sameMonth = new Date(morning).getUTCMonth() === new Date(evening).getUTCMonth()
+	return `${short.format(evening)}→${sameMonth ? new Date(morning).getUTCDate() : short.format(morning)}`
+}
+
 // Positions of the moons at an instant by linear interpolation between the samples of the tracks, for display only;
 // undefined outside the tracks.
 export function interpolateTrack(track: PlanetTrack | undefined, time: number): Partial<Record<PlannerMoon, MoonPosition>> | undefined {
@@ -450,4 +583,9 @@ export function openPlanetPlanner(planet: PlannerPlanet, route: RouteState = rou
 // thumb m = 2.7 + 5 log10(D in mm); a moon beside a bright planet needs more, and a camera reaches fainter.
 export function visualAperture(magnitude: number) {
 	return 10 ** ((magnitude - 2.7) / 5) / 10
+}
+
+// A planet's magnitude to two decimals with a true minus sign (U+2212): "0.49", "−1.23"; MISSING when not finite.
+export function formatMagnitude(value: number | undefined) {
+	return formatFixed(value, 2).replace('-', '−')
 }

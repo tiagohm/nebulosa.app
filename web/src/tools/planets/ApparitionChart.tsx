@@ -5,13 +5,15 @@ import { formatDate } from '../../format'
 import { moveIndex } from '../../ui/navigation'
 import { KIND_LABELS } from '../planetaryevents/planetaryevents.format'
 import { calendarTicks } from '../saturn/RingHistoryChart'
+import { formatMagnitude } from './planets'
 
 // Apparition chart of the Planet Observing Planner: the planet's apparent diameter, magnitude, illuminated fraction,
 // elongation from the Sun and the site's best observing altitude over months, as small multiples on one time axis (one
 // quantity per panel, never two scales on one), with the clock's cursor, the planet's events of Planetary Events and the
 // first and last naked-eye visibilities of Mercury and Venus as markers, and a readout of the values under the pointer.
-// The curves are the server's samples and the markers its searched instants, never read off the curves. Clicking or the
-// arrow keys move the tool's clock only.
+// The curves are the server's samples and the markers its searched instants, never read off the curves; the readout
+// names the marker of the day it reads. Clicking, the arrow keys, or a focused marker's Enter or Space move the tool's
+// clock only.
 
 // Height of a panel's plot, in CSS pixels.
 const PANEL_HEIGHT = 64
@@ -33,6 +35,9 @@ const TEXT_PX = 11
 
 // Width of a character of the chart's text, in CSS pixels.
 const CHARACTER_PX = 6.6
+
+// Half-width of the touch and pointer target of a marker, in CSS pixels.
+const MARKER_HIT = 8
 
 // Average length of a month, milliseconds.
 const MONTH_MS = (365.25 * 86_400_000) / 12
@@ -71,6 +76,15 @@ export interface ApparitionChartProps {
 	readonly hasSite: boolean
 	// Receives an instant chosen on the chart.
 	readonly onTime: (time: number) => void
+}
+
+// A marker of the chart: an instant and its name.
+interface Marker {
+	readonly key: string
+	readonly time: number
+	readonly label: string
+	// Whether it is a first or last naked-eye visibility, drawn as a ring, rather than an event of Planetary Events.
+	readonly heliacal: boolean
 }
 
 // The plotted range of the finite values (widened by a margin, or around a constant), then their smallest and largest.
@@ -124,7 +138,7 @@ export function ApparitionChart({ apparition, events, time, timeZone, hasSite, o
 	const { times, start, end } = apparition
 	const panels: Panel[] = [
 		{ name: 'Diameter', values: apparition.diameter.map((v) => v * (RAD2DEG * 3600)), format: (v) => `${v.toFixed(v < 10 ? 2 : 1)}″` },
-		{ name: 'Magnitude', values: apparition.magnitude, format: (v) => v.toFixed(2), reversed: true },
+		{ name: 'Magnitude', values: apparition.magnitude, format: formatMagnitude, reversed: true },
 		{ name: 'Illuminated', values: apparition.illuminatedFraction.map((v) => v * 100), format: (v) => `${v.toFixed(v > 99 ? 2 : 0)}%` },
 		{ name: 'Elongation', values: apparition.elongation.map((v) => v * RAD2DEG), format: (v) => `${Math.abs(v).toFixed(1)}° ${v >= 0 ? 'E' : 'W'}`, zero: true, wrap: 180 },
 		...(hasSite ? [{ name: 'Best altitude', values: apparition.bestAltitude.map((v) => (v === null ? null : v * RAD2DEG)), format: (v: number) => `${v.toFixed(0)}°` }] : []),
@@ -143,6 +157,11 @@ export function ApparitionChart({ apparition, events, time, timeZone, hasSite, o
 	const cursorIndex = time === undefined ? 0 : indexAt(time)
 	const readout = hover ?? (time !== undefined && time >= start && time < end ? cursorIndex : undefined)
 	const bottom = panelTop(panels.length - 1) + PANEL_HEIGHT
+	const marks: Marker[] = [...events.map((event) => ({ key: event.id, time: event.time, label: KIND_LABELS[event.kind], heliacal: false })), ...apparition.heliacal.map((phase) => ({ key: `${phase.kind}|${phase.time}`, time: phase.time, label: VISIBILITY_PHASE_LABELS[phase.kind], heliacal: true }))].toSorted(
+		(a, b) => a.time - b.time,
+	)
+	// Names of the markers on the day the readout reads.
+	const named = readout !== undefined ? marks.filter((mark) => Math.abs(mark.time - times[readout]) <= apparition.step / 2).map((mark) => mark.label) : []
 
 	// The instant under a pointer.
 	const instantAt = (event: MouseEvent<SVGSVGElement>) => {
@@ -161,7 +180,7 @@ export function ApparitionChart({ apparition, events, time, timeZone, hasSite, o
 	return (
 		<div className="flex flex-col gap-2">
 			<p className="m-0 min-h-5 text-xs text-ink-200 tabular-nums">
-				{readout !== undefined ? [formatDate(times[readout], timeZone), ...panels.map((panel) => (panel.values[readout] === null ? `${panel.name.toLowerCase()} —` : `${panel.name.toLowerCase()} ${panel.format(panel.values[readout])}`))].join(' · ') : 'Point at the chart to read the values of a day.'}
+				{readout !== undefined ? [formatDate(times[readout], timeZone), ...named, ...panels.map((panel) => (panel.values[readout] === null ? `${panel.name.toLowerCase()} —` : `${panel.name.toLowerCase()} ${panel.format(panel.values[readout])}`))].join(' · ') : 'Point at the chart to read the values of a day.'}
 			</p>
 			<div ref={frame} className="min-w-0">
 				<svg
@@ -191,10 +210,10 @@ export function ApparitionChart({ apparition, events, time, timeZone, hasSite, o
 								<text x={MARGIN.left - 6} y={y(panel.reversed ? highest : lowest)} dy="0.35em" textAnchor="end" fill="var(--color-ink-300)">
 									{panel.format(panel.reversed ? highest : lowest)}
 								</text>
-								<text x={MARGIN.left + 4} y={top + 10} fill="var(--color-ink-200)">
+								<path d={seriesPath(times, panel.values, x, y, panel.wrap)} fill="none" stroke="var(--color-ink-100)" strokeWidth={2} strokeLinejoin="round" />
+								<text x={MARGIN.left + 4} y={top + 10} fill="var(--color-ink-200)" stroke="var(--color-base-000)" strokeWidth={4} strokeLinejoin="round" paintOrder="stroke">
 									{panel.name}
 								</text>
-								<path d={seriesPath(times, panel.values, x, y, panel.wrap)} fill="none" stroke="var(--color-ink-100)" strokeWidth={2} strokeLinejoin="round" />
 								{readout !== undefined && panel.values[readout] !== null && <circle cx={x(times[readout])} cy={y(panel.values[readout])} r={3} fill="var(--color-ink-100)" stroke="var(--color-base-000)" strokeWidth={2} />}
 							</g>
 						)
@@ -207,31 +226,41 @@ export function ApparitionChart({ apparition, events, time, timeZone, hasSite, o
 							</text>
 						</g>
 					))}
-					{events.map((event) => (
-						<g
-							key={event.id}
-							onClick={(e) => {
-								e.stopPropagation()
-								onTime(event.time)
-							}}
-						>
-							<line x1={x(event.time)} x2={x(event.time)} y1={MARGIN.top + MARKER_LANE} y2={bottom} stroke="var(--color-ink-300)" strokeOpacity={0.5} strokeDasharray="2 3" />
-							<path d={`M${x(event.time)},${MARGIN.top + MARKER_LANE - 2}l-5,-9h10z`} fill="var(--color-ink-200)" />
-							<title>{`${KIND_LABELS[event.kind]} · ${formatDate(event.time, timeZone)}`}</title>
-						</g>
-					))}
-					{apparition.heliacal.map((phase) => (
-						<g
-							key={`${phase.kind}|${phase.time}`}
-							onClick={(e) => {
-								e.stopPropagation()
-								onTime(phase.time)
-							}}
-						>
-							<circle cx={x(phase.time)} cy={MARGIN.top + MARKER_LANE / 2} r={4} fill="none" stroke="var(--color-saturn-sun)" strokeWidth={1.5} />
-							<title>{`${VISIBILITY_PHASE_LABELS[phase.kind]} · ${formatDate(phase.time, timeZone)}`}</title>
-						</g>
-					))}
+					{marks.map((mark) => {
+						const at = x(mark.time)
+						const lane = MARGIN.top + MARKER_LANE / 2
+						return (
+							<g
+								key={mark.key}
+								tabIndex={0}
+								className="group cursor-pointer outline-hidden"
+								onClick={(e) => {
+									e.stopPropagation()
+									onTime(mark.time)
+								}}
+								onKeyDown={(e) => {
+									if (e.key !== 'Enter' && e.key !== ' ') return
+									e.preventDefault()
+									e.stopPropagation()
+									onTime(mark.time)
+								}}
+								onFocus={() => setHover(indexAt(mark.time))}
+								onBlur={() => setHover(undefined)}
+								onMouseEnter={() => setHover(indexAt(mark.time))}
+							>
+								<rect x={at - MARKER_HIT} y={MARGIN.top} width={2 * MARKER_HIT} height={MARKER_LANE} fill="transparent" />
+								{mark.heliacal ? (
+									<circle cx={at} cy={lane} r={4} fill="none" strokeWidth={1.5} className="stroke-saturn-sun group-focus-visible:stroke-accent" />
+								) : (
+									<>
+										<line x1={at} x2={at} y1={MARGIN.top + MARKER_LANE} y2={bottom} stroke="var(--color-ink-300)" strokeOpacity={0.5} strokeDasharray="2 3" />
+										<path d={`M${at},${MARGIN.top + MARKER_LANE - 2}l-5,-9h10z`} className="fill-ink-200 group-focus-visible:fill-accent" />
+									</>
+								)}
+								<title>{`${mark.label} · ${formatDate(mark.time, timeZone)}`}</title>
+							</g>
+						)
+					})}
 					{time !== undefined && time >= start && time <= end && <line x1={x(time)} x2={x(time)} y1={MARGIN.top + MARKER_LANE} y2={bottom} stroke="var(--color-accent)" strokeWidth={1.5} />}
 					{hover !== undefined && <line x1={x(times[hover])} x2={x(times[hover])} y1={MARGIN.top + MARKER_LANE} y2={bottom} stroke="var(--color-ink-300)" strokeDasharray="3 3" />}
 				</svg>

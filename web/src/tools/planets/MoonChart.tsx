@@ -1,14 +1,15 @@
 import type { PlanetTrack, PlannerMoon } from 'api'
-import { type MouseEvent, useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from 'react'
 import { formatClockTime, formatDate } from '../../format'
-import { equatorOffset, midnights, type PlanetOrientation } from '../planetary/planetary'
+import { equatorOffset, midnights, type PlanetOrientation, STEP_MS } from '../planetary/planetary'
 import { MOON_COLORS, MOON_LABELS } from './planets'
 
 // Time-down moon chart of the Planet Observing Planner, for Mars and Neptune while their moons' orbits are not seen
 // face-on: each moon's offset along the planet's projected equator (in planet radii, across) against time (down), the
 // classic chart of the almanacs, with the planet's band in the middle, the local midnights, and the clock's cursor. The
 // offsets are the server's sampled tracks projected on the equator at the period's pole angle; with nearly face-on
-// orbits the projection would mislead, so the planner does not draw the chart then. Clicking moves the tool's clock.
+// orbits the projection would mislead, so the planner does not draw the chart then. Clicking, or the arrow keys (ten
+// minutes) and Page Up and Page Down (an hour) on the focused chart, move the tool's clock.
 
 // Height of the chart per day of the period, in CSS pixels, between these bounds.
 const DAY_PX = 140
@@ -23,6 +24,9 @@ const INITIAL_WIDTH = 360
 
 // Size of the chart's text, in CSS pixels.
 const TEXT_PX = 11
+
+// Step of Page Up and Page Down on the chart, milliseconds (one hour).
+const PAGE_MS = 3_600_000
 
 export interface MoonChartProps {
 	readonly track: PlanetTrack
@@ -73,10 +77,27 @@ export function MoonChart({ track, orientation, time, timeZone, onTime }: MoonCh
 		onTime(Math.max(start, Math.min(end, t)))
 	}
 
+	// Moves the clock down (later) or up (earlier) the chart with the keyboard, inside the tracks.
+	function onKeyDown(event: KeyboardEvent<SVGSVGElement>) {
+		const step = event.key === 'ArrowDown' ? STEP_MS : event.key === 'ArrowUp' ? -STEP_MS : event.key === 'PageDown' ? PAGE_MS : event.key === 'PageUp' ? -PAGE_MS : 0
+		if (step === 0) return
+		event.preventDefault()
+		onTime(Math.max(start, Math.min(end, (time ?? start) + step)))
+	}
+
 	return (
 		<div ref={frame} className="min-w-0">
-			<svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} onClick={onClick} fontSize={TEXT_PX} className="block max-w-full cursor-pointer rounded border border-line-100 bg-base-000">
-				<title>Offsets of the moons along the planet's equator (across) against time (down); click to move the clock.</title>
+			<svg
+				viewBox={`0 0 ${width} ${height}`}
+				width={width}
+				height={height}
+				tabIndex={0}
+				onClick={onClick}
+				onKeyDown={onKeyDown}
+				fontSize={TEXT_PX}
+				className="block max-w-full cursor-pointer rounded border border-line-100 bg-base-000 outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-accent"
+			>
+				<title>Offsets of the moons along the planet's equator (across) against time (down). Click, or use the arrow keys and Page Up and Page Down, to move the clock.</title>
 				<rect x={Math.min(x(-1), x(1))} y={MARGIN.top} width={Math.abs(x(1) - x(-1))} height={plotHeight} fill="var(--color-ink-300)" fillOpacity={0.15} />
 				<text x={MARGIN.left + 4} y={12} fill="var(--color-ink-300)">
 					{orientation === 'north' ? 'E' : 'W'}

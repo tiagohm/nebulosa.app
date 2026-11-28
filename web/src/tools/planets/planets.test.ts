@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'bun:test'
-import type { PlanetWindows } from 'api'
+import type { PlanetSiteNight, PlanetWindows } from 'api'
 import { parseRoute, routePath } from '../../shell/route'
 import { elongationVisibility } from './ElongationTable'
 import { catalogFeatures } from './mars'
-import { apparitionRange, choosePlanet, createPlanetPlannerState, dustSeason, isPlannerPlanet, marsSeason, meridianDelayMinutes, planetPlannerViewEntry, restoredSunLimit, retreatingCap, sourceName, visualAperture } from './planets'
+import { applyOpening, apparitionRange, bestAltitudeTime, choosePlanet, createPlanetPlannerState, daylightDays, dustSeason, isPlannerPlanet, marsSeason, meridianDelayMinutes, moveClock, nightLabel, openingTime, planetPlannerViewEntry, restoredSunLimit, retreatingCap, sourceName, visualAperture } from './planets'
 import { globeView } from './PlanetViewer'
 
 const DEG = Math.PI / 180
+const MINUTE = 60_000
 
 describe('sun limit', () => {
 	test('restores only a limit inside 10° to 45°', () => {
@@ -114,6 +115,72 @@ describe('planner', () => {
 	test('names the sources and the apertures', () => {
 		expect(sourceName({ modelVersion: 1, planet: 'pluto', scope: 'moons', source: { kind: 'analytical', planetary: 'VSOP87E+Meeus', satellites: 'synchronous', fallbackReason: 'noKernel' }, offline: false, generation: 0 })).toBe('Meeus Pluto + synchronous model')
 		expect(visualAperture(13.6)).toBeCloseTo(15.1, 0)
+	})
+
+	test('a time outside the period moves the period to its evening', () => {
+		const state = createPlanetPlannerState()
+		state.eveningDate = '2026-11-28'
+		state.following = true
+		moveClock(state, Date.UTC(2026, 10, 29, 6), 'America/Sao_Paulo')
+		expect(state.eveningDate).toBe('2026-11-28')
+		expect(state.following).toBeFalse()
+		moveClock(state, Date.UTC(2026, 11, 17, 12), 'America/Sao_Paulo')
+		expect(state.eveningDate).toBe('2026-12-16')
+		expect(state.time).toBe(Date.UTC(2026, 11, 17, 12))
+	})
+
+	test('the best altitude is the transit inside a window, else the window end nearest to it', () => {
+		const night = { eveningDate: '2026-11-28', start: 0, end: 1000 * MINUTE, twilight: [{ start: 100 * MINUTE, end: 200 * MINUTE }], transit: { time: 150 * MINUTE, altitude: 1 } } as PlanetSiteNight
+		expect(bestAltitudeTime(night)).toBe(150 * MINUTE)
+		expect(bestAltitudeTime({ ...night, transit: { time: 300 * MINUTE, altitude: 1 } })).toBe(200 * MINUTE)
+		expect(bestAltitudeTime({ ...night, transit: undefined })).toBe(100 * MINUTE)
+		expect(bestAltitudeTime({ ...night, twilight: [{ start: 100 * MINUTE, end: 102 * MINUTE }] })).toBeUndefined()
+	})
+
+	test('the tool opens on the next best altitude unless real now is inside a window', () => {
+		const night = { eveningDate: '2026-11-28', start: 0, end: 1000 * MINUTE, twilight: [{ start: 400 * MINUTE, end: 500 * MINUTE }], transit: { time: 450 * MINUTE, altitude: 1 } } as PlanetSiteNight
+		const windows = { planet: 'mars', start: 0, end: 1000 * MINUTE, nights: [night] } as PlanetWindows
+		expect(openingTime(windows, 100 * MINUTE)).toBe(450 * MINUTE)
+		expect(openingTime(windows, 420 * MINUTE)).toBeUndefined()
+		expect(openingTime(windows, 600 * MINUTE)).toBeUndefined()
+
+		const state = createPlanetPlannerState()
+		state.opening = true
+		state.following = true
+		applyOpening(state, windows, 100 * MINUTE)
+		expect(state.time).toBe(450 * MINUTE)
+		expect(state.opening).toBeFalse()
+		state.following = true
+		state.time = 0
+		applyOpening(state, windows, 100 * MINUTE)
+		expect(state.time).toBe(0)
+	})
+
+	test('joins the daylight windows split at the Sun transit and names the nights', () => {
+		const noon = Date.UTC(2026, 10, 28, 15)
+		const windows = {
+			planet: 'mercury',
+			start: 0,
+			end: 0,
+			sunLimit: 0.26,
+			nights: [
+				{ eveningDate: '2026-11-27', start: noon - 86_400_000, end: noon, twilight: [], daylight: [{ start: noon - 200 * MINUTE, end: noon }] },
+				{
+					eveningDate: '2026-11-28',
+					start: noon,
+					end: noon + 86_400_000,
+					twilight: [],
+					daylight: [
+						{ start: noon, end: noon + 120 * MINUTE },
+						{ start: noon + 130 * MINUTE, end: noon + 134 * MINUTE },
+					],
+				},
+			],
+		} as PlanetWindows
+		expect(daylightDays(windows, 'America/Sao_Paulo')).toEqual([{ date: '2026-11-28', spans: [{ start: noon - 200 * MINUTE, end: noon + 120 * MINUTE }] }])
+		expect(nightLabel('2026-11-28')).toBe('Nov 28→29')
+		expect(nightLabel('2026-11-30')).toBe('Nov 30→Dec 1')
+		expect(nightLabel('2026-12-31')).toBe('Dec 31→Jan 1')
 	})
 
 	test('the route carries the planet', () => {

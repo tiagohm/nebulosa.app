@@ -177,10 +177,10 @@
 	--color-moon-phobos: oklch(0.7 0.015 80);
 	--color-moon-deimos: oklch(0.74 0.07 225);
 	--color-moon-miranda: oklch(0.72 0.08 305);
-	--color-moon-ariel: oklch(0.86 0.025 230);
-	--color-moon-umbriel: oklch(0.64 0.05 255);
-	--color-moon-titania: oklch(0.76 0.07 115);
-	--color-moon-oberon: oklch(0.72 0.06 195);
+	--color-moon-ariel: oklch(0.82 0.09 100);
+	--color-moon-umbriel: oklch(0.66 0.08 255);
+	--color-moon-titania: oklch(0.74 0.09 150);
+	--color-moon-oberon: oklch(0.74 0.08 200);
 	--color-moon-triton: oklch(0.8 0.05 10);
 	--color-moon-charon: oklch(0.72 0.015 80);
 }

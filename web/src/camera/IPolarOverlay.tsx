@@ -3,6 +3,7 @@ import { useSnapshot } from 'valtio'
 import { formatArcmin } from '../format'
 import type { ImageDocument } from '../images/images'
 import { fitsToViewer } from '../platesolving/wcs'
+import { OVERLAY_LABEL_PX, overlayHalo } from '../viewer/overlayText'
 import type { OverlayView, Point, Rect } from '../viewer/transform'
 import { cameraKey } from './capture'
 import { ipolarCorrectionText, ipolarRuntime, ipolarWithinTarget } from './ipolar'
@@ -26,9 +27,6 @@ const MARKER_RADIUS = 8
 // Length of the arrow of an off-screen point, in screen pixels.
 const ARROW_LENGTH = 18
 
-// Font size of the labels, in screen pixels.
-const LABEL_SIZE = 11
-
 // Width of the strokes, in screen pixels.
 const STROKE = 1.5
 
@@ -41,16 +39,8 @@ const READOUT_SIZE = 22
 // Font size of the moves under the polar error, in screen pixels.
 const MOVE_SIZE = 14
 
-// Width of the dark outline that keeps the text legible over stars and nebulosity, in screen pixels.
-const HALO = 3
-
 // Advance of a character of the monospace face as a fraction of its font size (JetBrains Mono: 600 of 1000 units).
 const CHARACTER_WIDTH = 0.6
-
-// Outline of the text, in image pixels per screen pixel unit: the darkest base drawn under the fill.
-function halo(unit: number) {
-	return { stroke: 'var(--color-base-000)', strokeWidth: HALO * unit, strokeLinejoin: 'round', paintOrder: 'stroke' } as const
-}
 
 // Overlay of the camera of a document, when it belongs to the image the document shows now or to an earlier frame of
 // the same session.
@@ -144,7 +134,7 @@ function Marker({ projection, unit, label, color, shape, leading }: MarkerProps)
 	const radius = MARKER_RADIUS * unit
 	const offset = radius * (shape === 'ring' ? 1.6 : 1) + 3 * unit
 	const text = (
-		<text x={leading ? center.x - offset : center.x + offset} y={center.y - radius} textAnchor={leading ? 'end' : 'start'} fill={color} fontSize={LABEL_SIZE * unit} {...halo(unit)}>
+		<text x={leading ? center.x - offset : center.x + offset} y={center.y - radius} textAnchor={leading ? 'end' : 'start'} fill={color} fontSize={OVERLAY_LABEL_PX * unit} {...overlayHalo(unit)}>
 			{projection.kind === 'visible' ? label : `${label} (off frame)`}
 		</text>
 	)
@@ -211,13 +201,13 @@ function Readout({ point, unit, visible, measurement, within }: ReadoutProps) {
 
 	return (
 		<g className="tabular-nums" textAnchor={anchor}>
-			<text x={x} y={y} fill={within ? 'var(--color-success)' : 'var(--color-ink-100)'} fontSize={READOUT_SIZE * unit} fontWeight={600} {...halo(unit)}>
+			<text x={x} y={y} fill={within ? 'var(--color-success)' : 'var(--color-ink-100)'} fontSize={READOUT_SIZE * unit} fontWeight={600} {...overlayHalo(unit)}>
 				{lines.readout}
 			</text>
-			<text x={x} y={y + (MOVE_SIZE + 6) * unit} fill="var(--color-ink-200)" fontSize={MOVE_SIZE * unit} {...halo(unit)}>
+			<text x={x} y={y + (MOVE_SIZE + 6) * unit} fill="var(--color-ink-200)" fontSize={MOVE_SIZE * unit} {...overlayHalo(unit)}>
 				{lines.azimuth}
 			</text>
-			<text x={x} y={y + (2 * MOVE_SIZE + 10) * unit} fill="var(--color-ink-200)" fontSize={MOVE_SIZE * unit} {...halo(unit)}>
+			<text x={x} y={y + (2 * MOVE_SIZE + 10) * unit} fill="var(--color-ink-200)" fontSize={MOVE_SIZE * unit} {...overlayHalo(unit)}>
 				{lines.altitude}
 			</text>
 		</g>

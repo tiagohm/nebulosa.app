@@ -62,17 +62,20 @@ export function Readout({ label, caption, title, muted, announced, children }: R
 export interface HeadedReadoutProps {
 	// Heading of the section the reading leads, before it.
 	readonly label: string
+	// The reading in another unit or how it was measured, under the figure; absent for none.
+	readonly caption?: ReactNode
 	// The reading with its unit.
 	readonly children: ReactNode
 }
 
 // A reading at the end of its section heading, such as the count or the measurement a result section leads with.
-export function HeadedReadout({ label, children }: HeadedReadoutProps) {
+export function HeadedReadout({ label, caption, children }: HeadedReadoutProps) {
 	return (
 		<div className="flex flex-wrap items-baseline justify-between gap-x-3">
 			<SectionHeading>{label}</SectionHeading>
-			<div className="ml-auto">
+			<div className="ml-auto flex flex-col items-end gap-0.5">
 				<ReadoutFigure>{children}</ReadoutFigure>
+				{caption && <p className="m-0 text-xs leading-4 text-ink-300 tabular-nums">{caption}</p>}
 			</div>
 		</div>
 	)

@@ -1,11 +1,13 @@
 import { type PointerEvent, useState } from 'react'
 import { formatCount, formatSampleValue, MISSING } from '../format'
+import { ChartLegend, LegendItem } from '../ui/ChartLegend'
 import { binAt, HISTOGRAM_HEIGHT, HISTOGRAM_MARGIN, HISTOGRAM_WIDTH, type HistogramSeries, histogramPath, histogramRange, histogramScale, valueAt } from './statistics.plot'
 
 // Histogram of the Image Inspector: the step outline of each plane shown over a common axis in source units, linear or
 // logarithmic counts. A drag across the plot zooms to the values it spans, a double click returns to the whole range,
 // within the values the series cover, and hovering reads the count of each plane at the value under the pointer. A
-// muted plane is drawn faint under the others, so the plane whose statistics are listed stands out among them. Nothing
+// muted plane is drawn faint under the others, so the plane whose statistics are listed stands out among them, and a
+// legend names the planes whenever more than one is drawn. Nothing
 // here measures anything: zoom, scale, and hover only redraw the counts already fetched.
 
 // Distance a drag must span to zoom, in SVG units; a shorter one is a click.
@@ -93,6 +95,15 @@ export function StatisticsHistogram({ series, log, zoom, onZoom }: StatisticsHis
 				<span>{log ? 'log count' : 'count'}</span>
 				<span>{formatSampleValue(range[1])}</span>
 			</div>
+			{series.length > 1 && (
+				<ChartLegend>
+					{series.map((s) => (
+						<LegendItem key={s.label} label={s.label}>
+							<line x1="0" y1="5" x2="16" y2="5" stroke={s.stroke} strokeWidth={s.muted ? 1 : 1.5} strokeOpacity={s.muted ? 0.4 : 1} strokeDasharray={s.dash} />
+						</LegendItem>
+					))}
+				</ChartLegend>
+			)}
 			<p className="m-0 min-h-4 text-xs text-ink-200 tabular-nums">
 				{hovered === undefined
 					? 'Drag to zoom, double-click to reset.'

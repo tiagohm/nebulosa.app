@@ -20,7 +20,7 @@ import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
-import { ReadoutFigure } from '../ui/Readout'
+import { HeadedReadout } from '../ui/Readout'
 import { SectionHeading } from '../ui/SectionHeading'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { clearStarProfile, type ImageStarProfileState, imagesState, imageUnavailableReason, isMosaic } from './images'
@@ -207,13 +207,9 @@ function Measurement({ imageId, star, settings, selected, stale }: MeasurementPr
 	return (
 		<>
 			<CollapsibleSection id="images.star-profile.summary" title="Star" summary={`HFD ${hfd} · ${status.label}`} className={className}>
-				<div className="flex flex-wrap items-baseline justify-between gap-x-3">
-					<SectionHeading>HFD</SectionHeading>
-					<div className="ml-auto flex flex-col items-end">
-						<ReadoutFigure>{hfd}</ReadoutFigure>
-						{pixelScale !== undefined && profile.hfd !== undefined && <span className="text-sm leading-5 text-ink-200 tabular-nums">{formatFixed(profile.hfd * pixelScale, 2)}″</span>}
-					</div>
-				</div>
+				<HeadedReadout label="HFD" caption={pixelScale !== undefined && profile.hfd !== undefined ? `${formatFixed(profile.hfd * pixelScale, 2)}″` : undefined}>
+					{hfd}
+				</HeadedReadout>
 				<DataList>
 					<DataRow label="Status" tone={status.tone}>
 						{status.label}

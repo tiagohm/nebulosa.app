@@ -1,5 +1,6 @@
 import type { PlateSolution } from 'nebulosa/src/astrometry/solvers/platesolver'
 import { useMemo } from 'react'
+import { OVERLAY_LABEL_PX, overlayHalo } from '../viewer/overlayText'
 import type { OverlayView, Point, Size } from '../viewer/transform'
 import { cachedGrid, type GridLabel, gridLabels } from './grid'
 import { type AstrometryGridSettings, GRID_COLOR_VALUES } from './preferences'
@@ -9,9 +10,6 @@ import { type AstrometryGridSettings, GRID_COLOR_VALUES } from './preferences'
 // the color of their axis. The geometry (grid.ts) follows the visible region and the zoom and is reused while the view
 // stays near it, so the grid stays correct whatever panel is open and whichever solution is selected; labels keep their
 // size on screen and stay horizontal whatever the rotation or parity of the image.
-
-// Font size of the labels, in screen pixels.
-const LABEL_SIZE = 11
 
 // Most labels drawn.
 const LABEL_BUDGET = 48
@@ -42,7 +40,7 @@ export function WcsGridOverlay({ solution, image, view, settings }: WcsGridOverl
 	const { x, y, width, height } = view.visible
 	const paths = useMemo(() => geometry?.lines.flatMap((line) => line.paths.map((path, i) => ({ key: `${line.key}:${i}`, axis: line.axis, major: line.major, d: pathData(path) }))), [geometry])
 	// Recomputed only when the view changes, never on a pointer move, which renders the overlays again.
-	const labels = useMemo(() => geometry && gridLabels(geometry, { width: image.width, height: image.height }, { scale: view.scale, visible: { x, y, width, height } }, LABEL_SIZE, LABEL_BUDGET), [geometry, image.width, image.height, view.scale, x, y, width, height])
+	const labels = useMemo(() => geometry && gridLabels(geometry, { width: image.width, height: image.height }, { scale: view.scale, visible: { x, y, width, height } }, OVERLAY_LABEL_PX, LABEL_BUDGET), [geometry, image.width, image.height, view.scale, x, y, width, height])
 	if (!geometry || !paths || !labels) return null
 
 	const colors = GRID_COLOR_VALUES[settings.color]
@@ -69,7 +67,7 @@ export function WcsGridOverlay({ solution, image, view, settings }: WcsGridOverl
 					))}
 			</g>
 			{settings.labels && (
-				<g stroke="var(--color-base-000)" strokeOpacity={0.85} strokeWidth={3 * unit} paintOrder="stroke" fontSize={LABEL_SIZE * unit} className="font-mono tabular-nums">
+				<g {...overlayHalo(unit)} fontSize={OVERLAY_LABEL_PX * unit} className="font-mono tabular-nums">
 					{labels.map((label) => (
 						<Label key={label.key} label={label} unit={unit} color={colors[label.axis]} bounds={bounds} />
 					))}
@@ -95,8 +93,8 @@ interface LabelProps {
 function Label({ label, unit, color, bounds }: LabelProps) {
 	const { point, edge, text } = label
 	const gap = LABEL_GAP * unit
-	const halfWidth = (text.length * CHARACTER_ADVANCE * LABEL_SIZE * unit) / 2
-	const halfHeight = (LABEL_SIZE * unit) / 2
+	const halfWidth = (text.length * CHARACTER_ADVANCE * OVERLAY_LABEL_PX * unit) / 2
+	const halfHeight = (OVERLAY_LABEL_PX * unit) / 2
 	const x = clamp(point.x, bounds.x + gap + halfWidth, bounds.x + bounds.width - gap - halfWidth)
 	const y = clamp(point.y, bounds.y + gap + halfHeight, bounds.y + bounds.height - gap - halfHeight)
 	const position =

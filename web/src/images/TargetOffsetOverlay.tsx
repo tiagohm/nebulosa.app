@@ -2,6 +2,7 @@ import type { PlateSolution } from 'nebulosa/src/astrometry/solvers/platesolver'
 import { useMemo } from 'react'
 import { formatAngularSize } from '../format'
 import { type AstrometricMarker, type AstrometryTarget, targetOffset, targetPosition } from '../platesolving/measurement'
+import { OVERLAY_LABEL_PX, overlayHalo } from '../viewer/overlayText'
 import type { OverlayView, Size } from '../viewer/transform'
 
 // Target of Target Offset over the shared image viewer: inside the image, a ring at the target and a dashed line from
@@ -16,9 +17,6 @@ const ARROW = 36
 
 // Distance of the arrow from the border of the image, in screen pixels.
 const INSET = 12
-
-// Font size of the label, in screen pixels.
-const LABEL_SIZE = 11
 
 // Color of the target.
 const COLOR = 'var(--color-accent)'
@@ -47,7 +45,7 @@ export function TargetOffsetOverlay({ solution, image, view, target, markers }: 
 	const unit = 1 / view.scale
 	const center = { x: image.width / 2, y: image.height / 2 }
 	const label = formatAngularSize(values.offset.separation)
-	const text = { fill: COLOR, stroke: 'var(--color-base-000)', strokeOpacity: 0.85, strokeWidth: 3 * unit, paintOrder: 'stroke' as const, fontSize: LABEL_SIZE * unit, className: 'font-mono tabular-nums' }
+	const text = { fill: COLOR, ...overlayHalo(unit), fontSize: OVERLAY_LABEL_PX * unit, className: 'font-mono tabular-nums' }
 
 	if (values.pixel) {
 		const { x, y } = values.pixel

@@ -5,6 +5,7 @@ import { greatCircle, layoutLabels, skyPolyline } from '../annotations/geometry'
 import { formatAngularSize } from '../format'
 import { bounds, circleOutline, circleValues, draftMeasurement, handlesOf, type Measurement, rectangleValues } from '../platesolving/measurement'
 import { skyAt, skyOffset } from '../platesolving/wcs'
+import { OVERLAY_LABEL_PX, overlayHalo } from '../viewer/overlayText'
 import type { OverlayView, Point, Size } from '../viewer/transform'
 import { astrometryDraft } from './astrometryTool'
 import type { ImageAstrometryState } from './images'
@@ -21,9 +22,6 @@ const HANDLE_SIZE = 4
 
 // Half size of a marker, in screen pixels.
 const MARKER_SIZE = 7
-
-// Font size of the labels, in screen pixels.
-const LABEL_SIZE = 11
 
 // Most labels placed.
 const LABEL_BUDGET = 64
@@ -66,7 +64,7 @@ export function MeasurementOverlay({ solution, imageId, image, view, astrometry 
 			...markers.map(({ marker, name }) => ({ key: marker.id, anchor: marker.point, text: name, priority: isSelected('marker', marker.id) ? 0 : 2, clearance: MARKER_SIZE })),
 		],
 		view,
-		LABEL_SIZE,
+		OVERLAY_LABEL_PX,
 		LABEL_BUDGET,
 		selected?.id,
 	)
@@ -95,7 +93,7 @@ export function MeasurementOverlay({ solution, imageId, image, view, astrometry 
 				))}
 				{placing && <MarkerSymbol point={placing} unit={unit} color="var(--color-accent)" />}
 			</g>
-			<g fill="var(--color-ink-100)" stroke="var(--color-base-000)" strokeOpacity={0.85} strokeWidth={3 * unit} paintOrder="stroke" fontSize={LABEL_SIZE * unit} className="font-mono tabular-nums">
+			<g fill="var(--color-ink-100)" {...overlayHalo(unit)} fontSize={OVERLAY_LABEL_PX * unit} className="font-mono tabular-nums">
 				{labels.map((label) => (
 					<text key={label.key} x={label.x} y={label.y} textAnchor={label.textAnchor} dominantBaseline={label.baseline}>
 						{label.text}

@@ -1,7 +1,7 @@
 import type { GuidingStarProfile } from 'api'
 import { formatDegrees, formatFixed, formatPixelLength, formatPixelPosition, MISSING } from '../format'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
-import { FLAG_LABELS } from '../stars/starprofile.format'
+import { FLAG_LABELS, formatFlux, formatLevel, formatSignal } from '../stars/starprofile.format'
 import { consecutiveOffsets } from '../stars/starprofile.plot'
 import { StarProfilePlot } from '../stars/StarProfilePlot'
 import { ChartLegend, LegendItem } from '../ui/ChartLegend'
@@ -28,6 +28,8 @@ interface StarProfileSectionProps {
 export function StarProfileSection({ star, pixelScale, frameId }: StarProfileSectionProps) {
 	const stale = frameId !== undefined && frameId !== star.frameId
 	const { horizontal, vertical } = star
+	// Whole ADU for an integer frame, the normalized samples of a floating one, written as the Star Profile Inspector does.
+	const conversion = { unit: star.adu > 1 ? 'adu' : 'source', scale: star.adu > 1 ? star.adu : 1, offset: 0, rescaled: false } as const
 
 	return (
 		<CollapsibleSection id="images.guiding.star-profile" title="Star Profile" summary={`HFD ${formatFixed(star.hfd, 2)} px · SNR ${formatFixed(star.snr, 1)}`} defaultOpen={false}>
@@ -56,10 +58,10 @@ export function StarProfileSection({ star, pixelScale, frameId }: StarProfileSec
 				</DataRow>
 				<DataRow label="Quality">{formatFixed(star.quality, 2)}</DataRow>
 				<DataRow label="SNR">{formatFixed(star.snr, 1)}</DataRow>
-				<DataRow label="Flux">{formatIntensity(star.flux, star.adu)}</DataRow>
-				<DataRow label="Peak">{formatIntensity(star.peak, star.adu)}</DataRow>
-				<DataRow label="Background">{formatIntensity(star.background, star.adu)}</DataRow>
-				<DataRow label="Noise (σ)">{formatIntensity(star.deviation, star.adu)}</DataRow>
+				<DataRow label="Flux">{formatFlux(star.flux, conversion)}</DataRow>
+				<DataRow label="Peak">{formatSignal(star.peak, conversion)}</DataRow>
+				<DataRow label="Background">{formatLevel(star.background, conversion)}</DataRow>
+				<DataRow label="Noise (σ)">{formatSignal(star.deviation, conversion)}</DataRow>
 				<DataRow label="HFD">{formatPixelLength(star.hfd, pixelScale)}</DataRow>
 				<DataRow label="FWHM">{formatPixelLength(star.fwhm, pixelScale)}</DataRow>
 				<DataRow label="FWHM Major / Minor">{star.major === undefined || star.minor === undefined ? MISSING : `${formatFixed(star.major, 2)} / ${formatFixed(star.minor, 2)} px`}</DataRow>
@@ -72,11 +74,4 @@ export function StarProfileSection({ star, pixelScale, frameId }: StarProfileSec
 			{stale && <Notice>The latest frame was not measured; this is the star of frame #{star.frameId}.</Notice>}
 		</CollapsibleSection>
 	)
-}
-
-// Formats an optional intensity given in normalized samples: whole ADU when adu (ADU per normalized unit) is above 1,
-// else the normalized value.
-function formatIntensity(value: number | undefined, adu: number) {
-	if (value === undefined) return MISSING
-	return adu > 1 ? `${formatFixed(value * adu, 0)} ADU` : formatFixed(value, 4)
 }

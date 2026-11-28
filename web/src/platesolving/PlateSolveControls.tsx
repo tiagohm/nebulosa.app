@@ -2,7 +2,7 @@ import type { PlateSolveHints, PlateSolveRequest, PlateSolveStrategy, ResolvedPl
 import { arcsec, deg, parseAngle, toArcsec, toDeg } from 'nebulosa/src/math/units/angle'
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatFixed } from '../format'
+import { formatFixed, formatPercent } from '../format'
 import { externalToolsState } from '../settings/externaltools'
 import { summaryOf } from '../settings/ExternalToolStatus'
 import { navigate, routeState } from '../shell/route'
@@ -92,7 +92,7 @@ export function hintsSummary({ strategy, hints = {} }: Pick<PlateSolveRequest, '
 
 // Returns the one-line summary of the advanced settings of a request: its scale tolerance.
 export function advancedSummary({ scaleTolerance }: Pick<PlateSolveRequest, 'scaleTolerance'>): string {
-	return `Tolerance ${Math.round((scaleTolerance ?? DEFAULT_SCALE_TOLERANCE) * 100)} %`
+	return `Tolerance ${formatPercent(scaleTolerance ?? DEFAULT_SCALE_TOLERANCE)}`
 }
 
 // Hints of the request: the position (assisted only), the search radius, and the image scale.

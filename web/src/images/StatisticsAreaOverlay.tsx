@@ -1,15 +1,13 @@
 import type { ImageRect } from 'api'
 import { useSnapshot } from 'valtio'
 import { formatCount } from '../format'
+import { OVERLAY_LABEL_PX, overlayHalo } from '../viewer/overlayText'
 import type { OverlayView } from '../viewer/transform'
 import { statisticsAreaSelection } from './statisticsArea'
 
 // Area the Histogram and Statistics section of the Image Inspector measures, over the shared image viewer: the committed
 // rectangle dashed along its pixel edges, and the rectangle being drawn solid with its size in pixels. It subscribes to
 // the selection itself, so drawing renders only this overlay.
-
-// Font size of the size label, in screen pixels.
-const LABEL_SIZE = 11
 
 export interface StatisticsAreaOverlayProps {
 	// Committed area of the document; absent for the whole image.
@@ -24,7 +22,7 @@ export interface StatisticsAreaOverlayProps {
 export function StatisticsAreaOverlay({ area, imageId, view }: StatisticsAreaOverlayProps) {
 	const { draft } = useSnapshot(statisticsAreaSelection)
 	const drawing = draft?.imageId === imageId ? draft.rect : undefined
-	const size = LABEL_SIZE / view.scale
+	const size = OVERLAY_LABEL_PX / view.scale
 
 	return (
 		<g pointerEvents="none">
@@ -32,7 +30,7 @@ export function StatisticsAreaOverlay({ area, imageId, view }: StatisticsAreaOve
 			{drawing && (
 				<>
 					<rect x={drawing.left} y={drawing.top} width={drawing.width} height={drawing.height} fill="var(--color-accent)" fillOpacity={0.08} stroke="var(--color-accent)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
-					<text x={drawing.left} y={drawing.top - size * 0.4} fontSize={size} fill="var(--color-accent)">
+					<text x={drawing.left} y={drawing.top - size * 0.4} fontSize={size} fill="var(--color-accent)" {...overlayHalo(1 / view.scale)}>
 						{formatCount(drawing.width)} × {formatCount(drawing.height)} px
 					</text>
 				</>

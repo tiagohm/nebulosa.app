@@ -3,7 +3,7 @@ import type { DetectedStar } from 'nebulosa/src/imaging/stars/detector'
 import type { ReactNode } from 'react'
 import { useSnapshot } from 'valtio'
 import { analysisElapsed, isActive } from '../analysis'
-import { formatClockTime, formatDuration, formatFixed, formatPixelLength, formatPixelPosition, formatSignificant } from '../format'
+import { formatClockTime, formatDuration, formatFixed, formatPixelLength, formatPixelPosition, formatSentence, formatSignificant } from '../format'
 import { useActiveTimeZone } from '../location/useLocation'
 import { activeProfile, profileState, setStarDetectionSettings, starDetectionSettings } from '../profile/profile'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
@@ -234,7 +234,7 @@ function Execution({ imageId, request, job, submitError, unavailable }: Executio
 			) : (
 				imageId !== undefined && <Notice>No detection of this image yet.</Notice>
 			)}
-			{job?.error && <Notice error>{job.error}</Notice>}
+			{job?.error && <Notice error>{formatSentence(job.error)}</Notice>}
 			{changed && <Notice warning>The settings changed since this detection; run it again to apply them.</Notice>}
 		</CollapsibleSection>
 	)

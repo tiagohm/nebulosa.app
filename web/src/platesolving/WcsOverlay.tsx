@@ -1,5 +1,6 @@
 import type { PlateSolution } from 'nebulosa/src/astrometry/solvers/platesolver'
 import { useMemo } from 'react'
+import { OVERLAY_LABEL_PX, overlayHalo } from '../viewer/overlayText'
 import type { OverlayView, Point, Size } from '../viewer/transform'
 import { skyDirections } from './wcs'
 
@@ -16,9 +17,6 @@ const ARROW_LENGTH = 56
 
 // Size of the centre marker, in screen pixels.
 const MARKER_SIZE = 10
-
-// Font size of the arrow labels, in screen pixels.
-const LABEL_SIZE = 12
 
 // Longest arrow as a fraction of the image's smaller dimension. When zoomed out past it, the arrows, marker, and labels
 // shrink with the image instead of staying constant on screen; their strokes keep their width.
@@ -85,12 +83,12 @@ function Arrow({ from, direction, unit, label, color }: ArrowProps) {
 		const sin = Math.sin(angle)
 		return `${tip.x - head * (direction.x * cos - direction.y * sin)} ${tip.y - head * (direction.x * sin + direction.y * cos)}`
 	}
-	const text = { x: from.x + direction.x * (length + LABEL_SIZE * unit), y: from.y + direction.y * (length + LABEL_SIZE * unit) }
+	const text = { x: from.x + direction.x * (length + OVERLAY_LABEL_PX * unit), y: from.y + direction.y * (length + OVERLAY_LABEL_PX * unit) }
 
 	return (
 		<g stroke={color}>
 			<path d={`M${from.x} ${from.y}L${tip.x} ${tip.y}M${barb(0.44)}L${tip.x} ${tip.y}L${barb(-0.44)}`} strokeWidth={SYMBOL_STROKE} vectorEffect="non-scaling-stroke" />
-			<text x={text.x} y={text.y} fill={color} stroke="none" fontSize={LABEL_SIZE * unit} textAnchor="middle" dominantBaseline="central">
+			<text x={text.x} y={text.y} fill={color} {...overlayHalo(unit)} fontSize={OVERLAY_LABEL_PX * unit} textAnchor="middle" dominantBaseline="central">
 				{label}
 			</text>
 		</g>

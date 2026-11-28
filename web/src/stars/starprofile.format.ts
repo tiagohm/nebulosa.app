@@ -1,6 +1,6 @@
 import type { SampleConversion } from 'api'
 import type { StarProfileFlag } from 'nebulosa/src/imaging/stars/profile'
-import { MISSING } from '../format'
+import { formatFixed, formatSignificant, MISSING } from '../format'
 
 // Texts of a star's profile, shared by the Star Profile of the Guiding panel and the Star Profile Inspector. Intensities
 // arrive as normalized samples and are written in the scale of the image's source: ADU, or that of the source when it has
@@ -20,9 +20,12 @@ export const FLAG_LABELS: Readonly<Record<StarProfileFlag, string>> = {
 	poorFit: 'Poor fit',
 }
 
-// Formats a value already in the scale of the source: whole ADU, or four significant digits of a unit it does not name.
+// Formats a value already in the scale of the source: whole ADU, or four significant digits (formatSignificant) of a
+// unit it does not name; MISSING when it is not finite.
 function formatConverted(value: number, unit: SampleConversion['unit'], suffix = '') {
-	return unit === 'adu' ? `${Math.round(value)} ADU${suffix}` : `${value.toPrecision(4)}${suffix}`
+	const text = unit === 'adu' ? formatFixed(value, 0) : formatSignificant(value)
+	if (text === MISSING) return MISSING
+	return unit === 'adu' ? `${text} ADU${suffix}` : `${text}${suffix}`
 }
 
 // Formats an optional level given in normalized samples, such as a sky background, or a dash when it is absent.

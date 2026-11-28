@@ -1,4 +1,5 @@
 import type { StreakDetectionResult } from 'api'
+import { OVERLAY_LABEL_PX, overlayHalo } from '../viewer/overlayText'
 import type { OverlayView } from '../viewer/transform'
 import { streakSegments } from './streaks'
 
@@ -11,9 +12,6 @@ import { streakSegments } from './streaks'
 
 // Half length of the ticks across the endpoints, in screen pixels.
 const TICK = 4
-
-// Size of the labels, in screen pixels.
-const LABEL_SIZE = 11
 
 // Distance of a label from the first endpoint, in screen pixels.
 const LABEL_OFFSET = 8
@@ -32,7 +30,7 @@ export interface StreakOverlayProps {
 // Streak lines of a result.
 export function StreakOverlay({ result, view, labels, selected }: StreakOverlayProps) {
 	const unit = 1 / view.scale
-	const segments = streakSegments(result, view.visible, (LABEL_OFFSET + LABEL_SIZE) * unit)
+	const segments = streakSegments(result, view.visible, (LABEL_OFFSET + OVERLAY_LABEL_PX) * unit)
 
 	return (
 		<g fill="none" strokeLinecap="round">
@@ -49,7 +47,7 @@ export function StreakOverlay({ result, view, labels, selected }: StreakOverlayP
 						<line x1={start.x} y1={start.y} x2={end.x} y2={end.y} strokeWidth={isSelected ? 2.5 : 1.5} vectorEffect="non-scaling-stroke" />
 						<path d={`M${start.x - nx} ${start.y - ny}L${start.x + nx} ${start.y + ny}M${end.x - nx} ${end.y - ny}L${end.x + nx} ${end.y + ny}`} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
 						{labels && (
-							<text x={start.x + nx * (LABEL_OFFSET / TICK)} y={start.y + ny * (LABEL_OFFSET / TICK)} fill={isSelected ? 'var(--color-ink-100)' : 'var(--color-ink-200)'} stroke="none" fontSize={LABEL_SIZE * unit} textAnchor="middle" dominantBaseline="central">
+							<text x={start.x + nx * (LABEL_OFFSET / TICK)} y={start.y + ny * (LABEL_OFFSET / TICK)} fill={isSelected ? 'var(--color-ink-100)' : 'var(--color-ink-200)'} {...overlayHalo(unit)} fontSize={OVERLAY_LABEL_PX * unit} textAnchor="middle" dominantBaseline="central">
 								{index + 1}
 							</text>
 						)}

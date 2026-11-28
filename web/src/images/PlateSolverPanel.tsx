@@ -9,7 +9,7 @@ import { sendToTargetCentering, targetCenteringHandoffBlocker } from '../camera/
 import { controlRuntime, sendCommand, watchedDeviceState } from '../equipment-control/control'
 import { roleAvailability } from '../equipment/availability'
 import { useRoleDevice } from '../equipment/useEquipment'
-import { formatArcmin, formatClockTime, formatDegrees, formatDuration, MISSING } from '../format'
+import { formatArcmin, formatClockTime, formatDegrees, formatDuration, formatSentence, MISSING } from '../format'
 import { useActiveTimeZone } from '../location/useLocation'
 import { operationsState } from '../operations'
 import { type CoordinateStyle, formatDeclinationAs, formatPixelScale, formatPositionAngle, formatRightAscensionAs } from '../platesolving/coordinates'
@@ -320,7 +320,7 @@ function Execution({ documentKey, imageId, request, latest, shown, submitError, 
 			) : (
 				imageId !== undefined && <Notice>This image is not solved yet.</Notice>
 			)}
-			{latest?.state === 'failed' && latest.error && <Notice error>{latest.error}</Notice>}
+			{latest?.state === 'failed' && latest.error && <Notice error>{formatSentence(latest.error)}</Notice>}
 			{failedSearch && results[latest.jobId]?.warnings.map((warning) => <Notice key={warning}>{warning}</Notice>)}
 			{kept && <Notice>The solution of {formatClockTime(shown.queuedAt, timeZone, { seconds: true, named: true })} stays shown.</Notice>}
 			{resultError && <Notice error>{resultError}</Notice>}

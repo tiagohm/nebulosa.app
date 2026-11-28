@@ -1,6 +1,7 @@
 import type { AnnotationLayer, AnnotationObject } from 'api'
 import { useId } from 'react'
 import type { ImageAnnotationState } from '../images/images'
+import { OVERLAY_LABEL_PX, overlayHalo } from '../viewer/overlayText'
 import type { OverlayView } from '../viewer/transform'
 import { type AnnotationProjection, type LabelCandidate, layoutLabels, type ProjectedAnnotation } from './geometry'
 
@@ -13,9 +14,6 @@ import { type AnnotationProjection, type LabelCandidate, layoutLabels, type Proj
 // while strokes, markers, and labels keep their size on screen; only the objects in view are drawn, and only the labels
 // are laid out again when the view changes. The caller shows it only over the image the results annotated, with the WCS
 // they were computed with.
-
-// Size of the labels, in screen pixels.
-const LABEL_SIZE = 11
 
 // Size of the constellation names, in screen pixels.
 const CONSTELLATION_LABEL_SIZE = 13
@@ -100,7 +98,7 @@ export function AnnotationOverlay({ projection, view, state, selected }: Annotat
 		priority: LAYER_PRIORITY[projected.object.layer] * 1000 + (projected.object.magnitude ?? UNKNOWN_MAGNITUDE),
 		clearance: outlined(projected) ? Math.min(MAX_CLEARANCE, (projected.extent * view.scale) / 2) : MARKER_RADIUS,
 	}))
-	const labels = state.labels ? layoutLabels(candidates, view, LABEL_SIZE, LABEL_BUDGETS[state.density], selected) : []
+	const labels = state.labels ? layoutLabels(candidates, view, OVERLAY_LABEL_PX, LABEL_BUDGETS[state.density], selected) : []
 
 	return (
 		<g fill="none">
@@ -143,20 +141,7 @@ export function AnnotationOverlay({ projection, view, state, selected }: Annotat
 				)
 			})}
 			{labels.map((label) => (
-				<text
-					key={label.key}
-					x={label.x}
-					y={label.y}
-					fill={label.key === selected ? 'var(--color-ink-100)' : 'var(--color-ink-200)'}
-					stroke="var(--color-base-000)"
-					strokeWidth={3}
-					strokeOpacity={0.7}
-					paintOrder="stroke"
-					fontSize={LABEL_SIZE * unit}
-					textAnchor={label.textAnchor}
-					dominantBaseline={label.baseline}
-					vectorEffect="non-scaling-stroke"
-				>
+				<text key={label.key} x={label.x} y={label.y} fill={label.key === selected ? 'var(--color-ink-100)' : 'var(--color-ink-200)'} {...overlayHalo(unit)} fontSize={OVERLAY_LABEL_PX * unit} textAnchor={label.textAnchor} dominantBaseline={label.baseline}>
 					{label.text}
 				</text>
 			))}

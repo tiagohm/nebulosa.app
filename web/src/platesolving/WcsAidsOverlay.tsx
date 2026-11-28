@@ -2,6 +2,7 @@ import type { PlateSolution } from 'nebulosa/src/astrometry/solvers/platesolver'
 import { useMemo } from 'react'
 import { formatAngularSize } from '../format'
 import type { ViewerCursor } from '../viewer/ImageViewer'
+import { OVERLAY_LABEL_PX, overlayHalo } from '../viewer/overlayText'
 import type { OverlayView, Point, Size } from '../viewer/transform'
 import { cornerAnchor, scaleBar, visibleImage } from './aids'
 import { skyDirections } from './wcs'
@@ -16,9 +17,6 @@ const CORNER_INSET = 44
 
 // Length of the compact arrows, in screen pixels.
 const CORNER_ARROW = 28
-
-// Font size of the letters and the scale bar label, in screen pixels.
-const LABEL_SIZE = 11
 
 // Height of the end ticks of the scale bar, in screen pixels.
 const BAR_TICK = 6
@@ -72,7 +70,7 @@ export function WcsAidsOverlay({ solution, image, view, cursor, crosshair, corne
 			{aids.bar && (
 				<g stroke="var(--color-ink-100)" strokeWidth={1.5}>
 					<path d={`M${aids.bar.from.x} ${aids.bar.from.y - BAR_TICK * unit}V${aids.bar.from.y}H${aids.bar.to.x}V${aids.bar.to.y - BAR_TICK * unit}`} vectorEffect="non-scaling-stroke" />
-					<text x={(aids.bar.from.x + aids.bar.to.x) / 2} y={aids.bar.from.y - 4 * unit} textAnchor="middle" fill="var(--color-ink-100)" stroke="var(--color-base-000)" strokeOpacity={0.85} strokeWidth={3 * unit} paintOrder="stroke" fontSize={LABEL_SIZE * unit} className="font-mono tabular-nums">
+					<text x={(aids.bar.from.x + aids.bar.to.x) / 2} y={aids.bar.from.y - 4 * unit} textAnchor="middle" fill="var(--color-ink-100)" {...overlayHalo(unit)} fontSize={OVERLAY_LABEL_PX * unit} className="font-mono tabular-nums">
 						{formatAngularSize(aids.bar.angle).replace(/\.0+(?=[″′°])/, '')}
 					</text>
 				</g>
@@ -101,12 +99,12 @@ function CornerArrow({ from, direction, unit, label, color }: CornerArrowProps) 
 	const head = 5 * unit
 	// The two barbs of the head, 25° off the shaft.
 	const barb = (angle: number) => `${tip.x - head * (direction.x * Math.cos(angle) - direction.y * Math.sin(angle))} ${tip.y - head * (direction.x * Math.sin(angle) + direction.y * Math.cos(angle))}`
-	const text = { x: from.x + direction.x * (length + LABEL_SIZE * unit), y: from.y + direction.y * (length + LABEL_SIZE * unit) }
+	const text = { x: from.x + direction.x * (length + OVERLAY_LABEL_PX * unit), y: from.y + direction.y * (length + OVERLAY_LABEL_PX * unit) }
 
 	return (
 		<g stroke={color}>
 			<path d={`M${from.x} ${from.y}L${tip.x} ${tip.y}M${barb(0.44)}L${tip.x} ${tip.y}L${barb(-0.44)}`} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
-			<text x={text.x} y={text.y} fill={color} stroke="var(--color-base-000)" strokeOpacity={0.85} strokeWidth={3 * unit} paintOrder="stroke" fontSize={LABEL_SIZE * unit} textAnchor="middle" dominantBaseline="central">
+			<text x={text.x} y={text.y} fill={color} {...overlayHalo(unit)} fontSize={OVERLAY_LABEL_PX * unit} textAnchor="middle" dominantBaseline="central">
 				{label}
 			</text>
 		</g>

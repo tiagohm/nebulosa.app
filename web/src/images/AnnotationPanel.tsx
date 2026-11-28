@@ -6,7 +6,7 @@ import { analysisElapsed, isActive } from '../analysis'
 import { isAnnotationShown } from '../annotations/AnnotationOverlay'
 import { annotationAnswers, annotationKey, annotationPlateSolveJobId, annotationRequest, annotationsState, cancelAnnotation, requestedBodies, resolveMinorBody, runAnnotation } from '../annotations/annotations'
 import { type AnnotationResultView, useAnnotationContext, useAnnotationResult } from '../annotations/useAnnotationResult'
-import { formatClockTime, formatDuration, formatElevation, formatGeographic, formatZonedDateTime, MISSING } from '../format'
+import { formatClockTime, formatDuration, formatElevation, formatGeographic, formatSentence, formatZonedDateTime, MISSING } from '../format'
 import { useActiveSite, useActiveTimeZone } from '../location/useLocation'
 import { formatPositionAngle } from '../platesolving/coordinates'
 import { usePlateSolution } from '../platesolving/usePlateSolution'
@@ -291,7 +291,7 @@ function JobStatus({ latest, shown, noun }: JobStatusProps) {
 				</DataRow>
 				<DataRow label={active ? 'Elapsed' : 'Duration'}>{formatDuration(analysisElapsed(latest, now) / 1000)}</DataRow>
 			</DataList>
-			{latest.state === 'failed' && latest.error && <Notice error>{latest.error}</Notice>}
+			{latest.state === 'failed' && latest.error && <Notice error>{formatSentence(latest.error)}</Notice>}
 			{kept &&
 				(active ? (
 					<Notice>

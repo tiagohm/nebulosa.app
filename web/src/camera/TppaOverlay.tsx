@@ -4,6 +4,7 @@ import { useSnapshot } from 'valtio'
 import { formatArcmin, formatArcsec } from '../format'
 import type { ImageDocument } from '../images/images'
 import { fitsToViewer } from '../platesolving/wcs'
+import { OVERLAY_LABEL_PX, overlayHalo } from '../viewer/overlayText'
 import type { OverlayView, Point, Rect } from '../viewer/transform'
 import { cameraKey } from './capture'
 import { tppaAligned, tppaCorrectionText, tppaRuntime } from './tppa'
@@ -24,9 +25,6 @@ const MARKER_RADIUS = 7
 // Length of the arrow of an off-screen point, in screen pixels.
 const ARROW_LENGTH = 18
 
-// Font size of the labels, in screen pixels.
-const LABEL_SIZE = 11
-
 // Width of the strokes, in screen pixels.
 const STROKE = 1.5
 
@@ -35,9 +33,6 @@ const READOUT_SIZE = 22
 
 // Font size of the moves under the polar error, in screen pixels.
 const MOVE_SIZE = 14
-
-// Width of the dark outline that keeps the text legible over stars and nebulosity, in screen pixels.
-const HALO = 3
 
 // Advance of a character of the monospace face as a fraction of its font size (JetBrains Mono: 600 of 1000 units).
 const CHARACTER_WIDTH = 0.6
@@ -143,7 +138,7 @@ function Marker({ point, unit, label, color, small, target, leading }: MarkerPro
 	const radius = (small ? MARKER_RADIUS * 0.6 : MARKER_RADIUS) * unit
 	const offset = radius + 3 * unit
 	const text = (
-		<text x={leading ? center.x - offset : center.x + offset} y={center.y - radius} textAnchor={leading ? 'end' : 'start'} fill={color} stroke="none" fontSize={LABEL_SIZE * unit}>
+		<text x={leading ? center.x - offset : center.x + offset} y={center.y - radius} textAnchor={leading ? 'end' : 'start'} fill={color} {...overlayHalo(unit)} fontSize={OVERLAY_LABEL_PX * unit}>
 			{point.onScreen ? label : `${label} (off frame)`}
 		</text>
 	)
@@ -201,7 +196,7 @@ function GuideReadout({ point, unit, visible, alignment }: GuideReadoutProps) {
 	const below = center.y + gap + height <= visible.y + visible.height
 	const x = anchor === 'start' ? center.x + MARKER_RADIUS * unit : anchor === 'end' ? center.x - MARKER_RADIUS * unit : Math.min(Math.max(center.x, visible.x + width / 2), visible.x + visible.width - width / 2)
 	const y = below ? center.y + gap + READOUT_SIZE * unit : center.y - gap - height + READOUT_SIZE * unit
-	const halo = { stroke: 'var(--color-base-000)', strokeWidth: HALO * unit, strokeLinejoin: 'round', paintOrder: 'stroke' } as const
+	const halo = overlayHalo(unit)
 
 	return (
 		<g className="tabular-nums" textAnchor={anchor}>
@@ -236,7 +231,7 @@ function ContourLabel({ contour, unit }: ContourLabelProps) {
 	}
 	if (!top || bottom - top.y < LABELLED_CONTOUR * unit) return null
 	return (
-		<text x={top.x} y={top.y - 3 * unit} fill="var(--color-ink-200)" fontSize={LABEL_SIZE * unit} textAnchor="middle" stroke="var(--color-base-000)" strokeWidth={HALO * unit} strokeLinejoin="round" paintOrder="stroke">
+		<text x={top.x} y={top.y - 3 * unit} fill="var(--color-ink-200)" fontSize={OVERLAY_LABEL_PX * unit} textAnchor="middle" {...overlayHalo(unit)}>
 			{formatTppaTolerance(contour.tolerance)}
 		</text>
 	)

@@ -4,7 +4,7 @@ import type { Streak } from 'nebulosa/src/imaging/analysis/streak/types'
 import type { ReactNode } from 'react'
 import { useSnapshot } from 'valtio'
 import { analysisElapsed, isActive } from '../analysis'
-import { formatClockTime, formatDegrees, formatDuration, formatExposureTime, formatFixed, formatLocalTime, formatPercent, formatPixelLength, formatPixelPosition, formatSignificant, MISSING } from '../format'
+import { formatClockTime, formatDegrees, formatDuration, formatExposureTime, formatFixed, formatLocalTime, formatPercent, formatPixelLength, formatPixelPosition, formatSentence, formatSignificant, MISSING } from '../format'
 import { useActiveTimeZone } from '../location/useLocation'
 import { usePlateSolution } from '../platesolving/usePlateSolution'
 import { activeProfile, profileState, setStreakDetectionSettings, streakDetectionSettings } from '../profile/profile'
@@ -270,7 +270,7 @@ function Analysis({ imageId, request, latest, shown, submitError, unavailable }:
 			) : (
 				imageId !== undefined && <Notice>No detection of this image yet.</Notice>
 			)}
-			{latest?.state === 'failed' && latest.error && <Notice error>{latest.error}</Notice>}
+			{latest?.state === 'failed' && latest.error && <Notice error>{formatSentence(latest.error)}</Notice>}
 			{kept && (active ? <Notice>A new detection is running; the result of {kept} stays shown until it completes.</Notice> : <Notice>The result of {kept} stays shown.</Notice>)}
 			{shown && !active && !answered && <Notice warning>The settings or the classification context changed since this result; run the detection again to apply them.</Notice>}
 		</CollapsibleSection>

@@ -5,7 +5,7 @@ import { computeSeries, PLANETARY_EVENTS_MODEL_VERSION, type PlanetaryEvent, typ
 import { computeVisibility, type PlanetaryEventsVisibility, type PlanetaryEventsVisibilityRequest, type PlanetaryEventVisibility, type PlanetaryVisibilityEvent } from './planetaryevents.visibility'
 import type { SpiceKernelSnapshot } from './spicekernels.runtime'
 
-// Planetary Events service: a read-only almanac of the geocentric phenomena of Mercury to Neptune over a range (see
+// Planetary Events service: a read-only almanac of the geocentric phenomena of Mercury to Neptune and Pluto over a range (see
 // planetaryevents.astronomy.ts), the visibility of a batch of them from a site (planetaryevents.visibility.ts), and the
 // sampled curves of one for a chart. Answers are computed on request and kept in bounded in-memory caches whose keys hold
 // every input that changes them: the search and the curves by the kernel generation and the offline switch, never by a

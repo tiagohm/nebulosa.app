@@ -205,7 +205,7 @@ export const TOOL_DEFINITIONS: Readonly<Record<ToolId, ToolDefinition>> = {
 		label: 'Planetary Events',
 		summary: 'Lists conjunctions and oppositions.',
 		description: 'Conjunctions, oppositions, elongations, stations, and close approaches of the planets, with when your site can watch them.',
-		keywords: ['planets', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune', 'conjunction', 'opposition', 'quadrature', 'elongation', 'greatest elongation', 'appulse', 'station', 'stationary', 'retrograde', 'dichotomy', 'greatest brightness', 'almanac'],
+		keywords: ['planets', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Pluto', 'conjunction', 'opposition', 'quadrature', 'elongation', 'greatest elongation', 'appulse', 'station', 'stationary', 'retrograde', 'dichotomy', 'greatest brightness', 'almanac'],
 		icon: 'planetAlignment',
 		view: PlanetaryEvents,
 	},

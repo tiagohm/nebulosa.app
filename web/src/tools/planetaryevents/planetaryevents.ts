@@ -18,7 +18,7 @@ import { BODY_LABELS } from './planetaryevents.format'
 // (UTC); angles radians.
 
 // Every planet, in order from the Sun.
-export const EVENT_BODIES: readonly PlanetaryEventBody[] = ['199', '299', '499', '599', '699', '799', '899']
+export const EVENT_BODIES: readonly PlanetaryEventBody[] = ['199', '299', '499', '599', '699', '799', '899', '999']
 
 // Every kind, in the order of a listing.
 export const EVENT_KINDS: readonly PlanetaryEventKind[] = ['solarConjunction', 'opposition', 'quadrature', 'greatestElongation', 'station', 'planetaryConjunction', 'planetaryAppulse', 'closestEarthApproach', 'greatestBrightness', 'halfIllumination']
@@ -42,8 +42,8 @@ export const VISIBILITY_FILTERS: readonly VisibilityFilter[] = ['all', 'observab
 // Planets that can have each kind of event, for the kinds limited to some of them (the inner or the outer planets);
 // every other single-planet kind happens to every planet, and a pair kind needs two planets.
 export const KIND_BODIES: Readonly<Partial<Record<PlanetaryEventKind, readonly PlanetaryEventBody[]>>> = {
-	opposition: ['499', '599', '699', '799', '899'],
-	quadrature: ['499', '599', '699', '799', '899'],
+	opposition: ['499', '599', '699', '799', '899', '999'],
+	quadrature: ['499', '599', '699', '799', '899', '999'],
 	greatestElongation: ['199', '299'],
 	halfIllumination: ['199', '299'],
 	greatestBrightness: ['299'],

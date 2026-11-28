@@ -1,4 +1,4 @@
-import { planetMagnitude } from 'nebulosa/src/astronomy/bodies/photometry'
+import { planetMagnitude, plutoMagnitude } from 'nebulosa/src/astronomy/bodies/photometry'
 import { apparentDirection, type LightDeflector, SUN_LIGHT_DEFLECTOR_LIMITER, SUN_LIGHT_DEFLECTOR_MASS } from 'nebulosa/src/astronomy/coordinates/apparent'
 import type { PositionAndVelocityOverTime, PositionOverTime } from 'nebulosa/src/astronomy/coordinates/astrometry'
 import { eraNut06a, eraPnm06a } from 'nebulosa/src/astronomy/coordinates/erfa/erfa'
@@ -15,28 +15,28 @@ import { normalizePI } from 'nebulosa/src/math/units/angle'
 import { type PlanetaryFallbackReason, type PlanetaryKernels, type PlanetarySource, type PlanetarySourceMiss, type SatelliteSourceConfig, type SourcedResult, toolkitTime, withSatelliteSource } from './planetary.source'
 import type { SpiceKernelSnapshot } from './spicekernels.runtime'
 
-// Astronomy of the Planetary Events almanac: the geocentric phenomena of Mercury to Neptune over a range, defined as an
+// Astronomy of the Planetary Events almanac: the geocentric phenomena of Mercury to Neptune and Pluto over a range, defined as an
 // almanac defines them and found with the toolkit's planetary finders. Conjunctions with the Sun, oppositions and
 // quadratures are conditions on the difference of true ecliptic longitudes of date (planetaryLongitude*); greatest
 // elongations are maxima of the separation from the Sun; stations are roots of the longitude rate; a conjunction of two
 // planets is their equal longitude and an appulse their least separation, two separate events; the closest approach is
 // the minimum of the geometric Earth–planet distance; Venus's greatest brilliancy is a minimum of the Mallama and Hilton
-// magnitude; a half illumination is the dichotomy of Mercury or Venus. Directions are geocentric apparent (three
+// magnitude, Pluto's the toolkit's linear phase law; a half illumination is the dichotomy of Mercury or Venus. Directions are geocentric apparent (three
 // light-time iterations, the Sun's deflection and the Earth's aberration), distances, phases and magnitudes geometric at
 // the instant. Every computation takes all its states from one source (planetary.source.ts): the SPICE kernels when the
-// set resolves the Sun, the Earth and every selected planet, each planet by its centre (199–899) when the set has it and
-// by its system barycentre (1–8) otherwise, else VSOP87E. The barycentre offset is at most about 300 km (Saturn, Titan),
-// under 0.1″ seen from the Earth, far below VSOP87E's own error. A site never changes an event. Times are Unix
+// set resolves the Sun, the Earth and every selected planet, each planet by its centre (199–999) when the set has it and
+// by its system barycentre (1–9) otherwise, else VSOP87E and the Meeus Pluto theory of the Pluto-Charon barycentre. The
+// barycentre offset is at most about 300 km for the planets (Saturn, Titan) and 2,130 km for Pluto (Charon), under 0.1″ seen from the Earth, far below VSOP87E's own error. A site never changes an event. Times are Unix
 // milliseconds (UTC), angles radians, distances AU.
 
 // Version of the planetary events model; changes whenever the meaning of a computed field changes.
 export const PLANETARY_EVENTS_MODEL_VERSION = 1
 
-// NAIF code of a planet, Mercury to Neptune, as the Observing Planner names it.
-export type PlanetaryEventBody = '199' | '299' | '499' | '599' | '699' | '799' | '899'
+// NAIF code of a planet, Mercury to Neptune, or Pluto, as the Observing Planner names it.
+export type PlanetaryEventBody = '199' | '299' | '499' | '599' | '699' | '799' | '899' | '999'
 
 // Every planet of the almanac, in order from the Sun.
-export const PLANETARY_EVENT_BODIES: readonly PlanetaryEventBody[] = ['199', '299', '499', '599', '699', '799', '899']
+export const PLANETARY_EVENT_BODIES: readonly PlanetaryEventBody[] = ['199', '299', '499', '599', '699', '799', '899', '999']
 
 // The phenomena of the almanac.
 export type PlanetaryEventKind = 'solarConjunction' | 'opposition' | 'quadrature' | 'greatestElongation' | 'station' | 'planetaryConjunction' | 'planetaryAppulse' | 'closestEarthApproach' | 'greatestBrightness' | 'halfIllumination'
@@ -47,8 +47,8 @@ export const PLANETARY_EVENT_KINDS: readonly PlanetaryEventKind[] = ['solarConju
 // The planets each single-body kind applies to; the pair kinds apply to every pair of selected planets.
 export const PLANETARY_EVENT_APPLICABILITY: Readonly<Record<Exclude<PlanetaryEventKind, 'planetaryConjunction' | 'planetaryAppulse'>, readonly PlanetaryEventBody[]>> = {
 	solarConjunction: PLANETARY_EVENT_BODIES,
-	opposition: ['499', '599', '699', '799', '899'],
-	quadrature: ['499', '599', '699', '799', '899'],
+	opposition: ['499', '599', '699', '799', '899', '999'],
+	quadrature: ['499', '599', '699', '799', '899', '999'],
 	greatestElongation: ['199', '299'],
 	station: PLANETARY_EVENT_BODIES,
 	closestEarthApproach: PLANETARY_EVENT_BODIES,
@@ -57,28 +57,29 @@ export const PLANETARY_EVENT_APPLICABILITY: Readonly<Record<Exclude<PlanetaryEve
 }
 
 // Bodies of a computation: the Sun, the Earth and the planets.
-type Body = 'sun' | 'earth' | 'mercury' | 'venus' | 'mars' | 'jupiter' | 'saturn' | 'uranus' | 'neptune'
+type Body = 'sun' | 'earth' | 'mercury' | 'venus' | 'mars' | 'jupiter' | 'saturn' | 'uranus' | 'neptune' | 'pluto'
 
 // Toolkit body of each planet code.
-const BODY_OF: Readonly<Record<PlanetaryEventBody, Exclude<Body, 'sun' | 'earth'>>> = { '199': 'mercury', '299': 'venus', '499': 'mars', '599': 'jupiter', '699': 'saturn', '799': 'uranus', '899': 'neptune' }
+const BODY_OF: Readonly<Record<PlanetaryEventBody, Exclude<Body, 'sun' | 'earth'>>> = { '199': 'mercury', '299': 'venus', '499': 'mars', '599': 'jupiter', '699': 'saturn', '799': 'uranus', '899': 'neptune', '999': 'pluto' }
 
 // NAIF code of the body's centre.
-const CENTRE: Readonly<Record<Body, number>> = { sun: 10, earth: 399, mercury: 199, venus: 299, mars: 499, jupiter: 599, saturn: 699, uranus: 799, neptune: 899 }
+const CENTRE: Readonly<Record<Body, number>> = { sun: 10, earth: 399, mercury: 199, venus: 299, mars: 499, jupiter: 599, saturn: 699, uranus: 799, neptune: 899, pluto: 999 }
 
 // NAIF code a kernel set must have for each body: the Sun and the Earth themselves, a planet its system barycentre,
 // which every planetary kernel such as de440s holds; the centre is preferred when present (resolvedNaif).
-const REQUIRED: Readonly<Record<Body, number>> = { sun: 10, earth: 399, mercury: 1, venus: 2, mars: 4, jupiter: 5, saturn: 6, uranus: 7, neptune: 8 }
+const REQUIRED: Readonly<Record<Body, number>> = { sun: 10, earth: 399, mercury: 1, venus: 2, mars: 4, jupiter: 5, saturn: 6, uranus: 7, neptune: 8, pluto: 9 }
 
 // Interpolation node spacing in days of each body (six-point Lagrange): one day keeps the error far below a kilometre for
 // Mercury (a·n⁶ ≈ 7.5 km/day⁶) and the Earth's monthly wobble about the Earth–Moon barycentre; the outer planets move
-// slowly enough for two days.
-const NODE_STEP: Readonly<Record<Body, number>> = { sun: 1, earth: 1, mercury: 1, venus: 1, mars: 1, jupiter: 2, saturn: 2, uranus: 2, neptune: 2 }
+// slowly enough for two days; Pluto's centre, which a kernel gives circling the Pluto-Charon barycentre at 2,130 km in
+// 6.4 days, needs six hours.
+const NODE_STEP: Readonly<Record<Body, number>> = { sun: 1, earth: 1, mercury: 1, venus: 1, mars: 1, jupiter: 2, saturn: 2, uranus: 2, neptune: 2, pluto: 0.25 }
 
 // The bodies of a computation as an Earth-centred system without moons, so the toolkit's coherent satellite-system
 // machinery (one kernel set, misses, interpolation) serves the planets.
 const SYSTEM: SatelliteSystem<Body, never> = {
 	planet: 'earth',
-	bodies: ['sun', 'earth', 'mercury', 'venus', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'],
+	bodies: ['sun', 'earth', 'mercury', 'venus', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune', 'pluto'],
 	moons: [],
 	naif: REQUIRED,
 	nodeStep: NODE_STEP,
@@ -478,7 +479,7 @@ class Providers {
 		const sunToPlanet = vecMinus(geometric, this.geometric('sun')(time))
 		const eclipticVector = ecliptic(apparent, time, vecZero())
 		const phase = vecAngle(vecNegate(geometric), vecNegate(sunToPlanet))
-		const magnitude = planetMagnitude(body, sunToPlanet, geometric, { year: julianYear(time) })
+		const magnitude = body === 'pluto' ? plutoMagnitude(vecLength(sunToPlanet), vecLength(geometric), phase) : planetMagnitude(body, sunToPlanet, geometric, { year: julianYear(time) })
 		return {
 			body: code,
 			longitude: vecLongitude(eclipticVector),
@@ -550,7 +551,10 @@ function scanEvents(providers: Providers, request: PlanetaryEventsSearchRequest,
 	}
 
 	for (const code of single('greatestBrightness')) {
-		for (const event of planetaryBrightnessMaxima(BODY_OF[code], providers.geometric(BODY_OF[code]), geometricSun, from, to, SEARCH_OPTIONS)) {
+		const body = BODY_OF[code]
+		if (body === 'pluto') continue
+
+		for (const event of planetaryBrightnessMaxima(body, providers.geometric(body), geometricSun, from, to, SEARCH_OPTIONS)) {
 			if (event.phaseAngle > VENUS_BRILLIANCY_PHASE[0] && event.phaseAngle < VENUS_BRILLIANCY_PHASE[1]) events.push({ kind: 'greatestBrightness', magnitude: event.magnitude, phaseAngle: event.phaseAngle, ...at(event.time, code) })
 		}
 	}

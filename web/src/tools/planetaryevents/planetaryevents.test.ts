@@ -103,7 +103,7 @@ describe('range', () => {
 		initialize(state, fakeIo().io)
 		expect(state.start).toBe(NOW)
 		expect(searchRequest(state)).toMatchObject({ start: NOW, end: Date.UTC(2027, 10, 8, 15), appulseThreshold: 5 * DEG })
-		expect(searchRequest(state)!.bodies).toHaveLength(7)
+		expect(searchRequest(state)!.bodies).toHaveLength(8)
 		expect(searchRequest(state)!.kinds).toHaveLength(10)
 		expect({ ...skyClock }).toEqual(sky)
 	})

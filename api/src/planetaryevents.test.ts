@@ -294,3 +294,18 @@ describe('series', () => {
 		expect(numbers(series).every(Number.isFinite)).toBeTrue()
 	})
 })
+
+describe('pluto', () => {
+	test('finds the opposition and stations of Pluto', async () => {
+		const { events } = await outer.service.search(request(['999'], Date.UTC(2027, 0, 1), Date.UTC(2028, 0, 1)))
+		// Pluto comes to opposition on 2027 July 29 (two days later each year from 2024 July 23) and turns retrograde and
+		// direct once a year each.
+		const [opposition] = find(events, 'opposition', '999')
+		expect(Math.abs(opposition.time - Date.UTC(2027, 6, 29, 12))).toBeLessThan(DAY)
+		expect(find(events, 'station', '999').length).toBe(2)
+		expect(find(events, 'solarConjunction', '999').length).toBe(1)
+		expect(events.some((e) => e.kind === 'greatestElongation')).toBeFalse()
+		// Pluto shines at about magnitude 14.5 at opposition.
+		expect(opposition.circumstances[0].magnitude!).toBeCloseTo(14.5, 1)
+	})
+})

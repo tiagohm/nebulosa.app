@@ -48,7 +48,7 @@ import { BODY_LABELS, describeSource, eventsCsv, KIND_LABELS, sourceName, unmatc
 import { PlanetaryEventsCalendar } from './PlanetaryEventsCalendar'
 import { PlanetaryEventsTimeline } from './PlanetaryEventsTimeline'
 
-// Planetary Events tool: the almanac phenomena of Mercury to Neptune over a range, as a list or a month, with how each
+// Planetary Events tool: the almanac phenomena of Mercury to Neptune and Pluto over a range, as a list or a month, with how each
 // can be watched from the tool's location. The server finds every event at its geocentric instant from one ephemeris
 // source it names; a site and a display zone only add visibility and format. The range opens on real now; nothing here
 // moves the mount, changes a site or the profile, or changes the Sky clock unless asked for an event's time.

@@ -10,7 +10,7 @@ import type { StatusTone } from '../../ui/StatusBadge'
 // milliseconds (UTC).
 
 // Name of each planet.
-export const BODY_LABELS: Readonly<Record<PlanetaryEventBody, string>> = { '199': 'Mercury', '299': 'Venus', '499': 'Mars', '599': 'Jupiter', '699': 'Saturn', '799': 'Uranus', '899': 'Neptune' }
+export const BODY_LABELS: Readonly<Record<PlanetaryEventBody, string>> = { '199': 'Mercury', '299': 'Venus', '499': 'Mars', '599': 'Jupiter', '699': 'Saturn', '799': 'Uranus', '899': 'Neptune', '999': 'Pluto' }
 
 // Name of each kind.
 export const KIND_LABELS: Readonly<Record<PlanetaryEventKind, string>> = {

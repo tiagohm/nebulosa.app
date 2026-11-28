@@ -183,6 +183,7 @@ export const CREDIT_GROUPS: readonly CreditGroup[] = [
 			{ name: "Measurement of the Earth's rotation", owner: 'F. R. Stephenson, L. V. Morrison, and C. Y. Hohenkerk', url: 'https://doi.org/10.1098/rspa.2016.0404', use: 'Difference between TT and UT1 over history.', notice: 'Proc. R. Soc. A 472 (2016).' },
 			{ name: 'Rotational elements', owner: 'IAU Working Group on Cartographic Coordinates and Rotational Elements', url: 'https://doi.org/10.1007/s10569-017-9805-5', use: 'Rotation of the Moon and orientation of its surface, and the radii of the planets.' },
 			{ name: 'Planetary magnitudes', owner: 'A. Mallama and J. L. Hilton', url: 'https://doi.org/10.1016/j.ascom.2018.08.002', use: 'Apparent magnitudes of the planets.', notice: 'Astronomy and Computing, 2018.' },
+			{ name: 'Pluto photometry', owner: 'D. J. Tholen and E. F. Tedesco', url: 'https://doi.org/10.1006/icar.1994.1054', use: 'Phase coefficient of the apparent magnitude of Pluto, with the absolute magnitude of the Astronomical Almanac.', notice: 'Icarus 108, 200 (1994).' },
 			{ name: 'H-G magnitudes', owner: 'E. Bowell et al.', url: 'https://ui.adsabs.harvard.edu/abs/1989aste.conf..524B', use: 'Magnitude of asteroids with their phase angle.', notice: 'Asteroids II, 524 (1989).' },
 			{
 				name: 'Meteor shower activity profiles',

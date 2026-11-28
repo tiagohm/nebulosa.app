@@ -171,7 +171,7 @@ export function ArtificialSatellites() {
 	)
 
 	return (
-		<WorkspaceLayout workspace="tools" title="Artificial Satellites" actions={actions} panel={{ title: 'Satellite', content: panel ?? <EmptyState title="No satellite selected" description="Search for a satellite, or choose a pass tonight." /> }}>
+		<WorkspaceLayout workspace="tools" title="Artificial Satellites" actions={actions} compactActions panel={{ title: 'Satellite', content: panel ?? <EmptyState title="No satellite selected" description="Search for a satellite, or choose a pass tonight." /> }}>
 			<div className="flex h-full min-h-0 flex-col">
 				{toolbar}
 				<div className="min-h-0 flex-1">{views[state.tab]}</div>

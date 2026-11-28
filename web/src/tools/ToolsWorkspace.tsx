@@ -108,7 +108,7 @@ function ToolsCatalog() {
 	const filter = <TextInput ref={filterRef} type="search" title="Find a tool by what it does, such as dew, FOV, Moon, or flip; Enter opens the only match" placeholder="Filter tools" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={handleFilterKeyDown} className="w-56 max-sm:w-40" />
 
 	return (
-		<WorkspaceLayout workspace="tools" title="Tools" actions={filter}>
+		<WorkspaceLayout workspace="tools" title="Tools" actions={filter} compactActions>
 			<div ref={scrollRef} className="h-full overflow-y-auto overscroll-contain p-4">
 				{groups.length === 0 ? (
 					<EmptyState

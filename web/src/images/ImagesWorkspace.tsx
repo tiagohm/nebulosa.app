@@ -257,7 +257,16 @@ export function ImagesWorkspace() {
 	const savingDocument = state.documents.find((d) => d.key === saving?.key)
 
 	return (
-		<WorkspaceLayout workspace="images" title="Images" actions={openButton} context={toolBar} contextFill panelState={panelState} panel={{ title: definition.panelTitle, content: <Panel key={document?.key} document={document} view={view} camera={camera} onOpen={() => setChoosing(true)} />, sheet: true }}>
+		<WorkspaceLayout
+			workspace="images"
+			title="Images"
+			actions={openButton}
+			compactActions
+			context={toolBar}
+			contextFill
+			panelState={panelState}
+			panel={{ title: definition.panelTitle, content: <Panel key={document?.key} document={document} view={view} camera={camera} onOpen={() => setChoosing(true)} />, sheet: true }}
+		>
 			<div ref={viewerRef} className="flex h-full flex-col bg-base-000">
 				{state.documents.length > 0 && <DocumentTabs documents={state.documents} activeKey={state.activeKey} onClose={(key) => closeImage(imagesState, key)} />}
 				<div className="relative min-h-0 flex-1">

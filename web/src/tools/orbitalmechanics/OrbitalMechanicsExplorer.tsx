@@ -76,7 +76,7 @@ export function OrbitalMechanicsExplorer() {
 	const actions = orbit && source?.kind === 'sbdb' && <IconButton icon="reticle" label="Show in Sky (selects the body there; the Sky's clock does not change)" onClick={() => showMinorBodyInSky(source, orbit.name, site)} />
 
 	return (
-		<WorkspaceLayout workspace="tools" title="Orbital Mechanics Explorer" actions={<ExplorerActions />} panel={{ title: orbit?.name ?? 'Orbit', content: panel, actions: actions || undefined, sheet: true }}>
+		<WorkspaceLayout workspace="tools" title="Orbital Mechanics Explorer" actions={<ExplorerActions />} compactActions panel={{ title: orbit?.name ?? 'Orbit', content: panel, actions: actions || undefined, sheet: true }}>
 			<div className="flex h-full min-h-0 flex-col">
 				<div className="relative min-h-0 flex-1">
 					{state.referenceError ? <EmptyState title="The explorer could not start" description={state.referenceError} action={<Button onClick={() => void openOrbitalMechanics(orbitalMechanicsState)}>Retry</Button>} /> : <OrbitScene />}

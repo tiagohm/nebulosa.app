@@ -17,7 +17,7 @@ import { FavoriteButton } from '../ui/FavoriteButton'
 import { IconButton } from '../ui/IconButton'
 import type { CoordinateSystem } from './celestial/celestial'
 import { setSkyTimeNow, skyClock } from './clock'
-import { isSkyLayerVisible, METEOR_RADIANTS_LAYER, SATELLITE_TRACKS_LIMIT, SATELLITES_LAYER } from './display'
+import { isSkyLayerVisible, METEOR_RADIANTS_LAYER, MOVING_BODIES_LAYER, SATELLITE_TRACKS_LIMIT, SATELLITES_LAYER } from './display'
 import { DisplayPanel } from './DisplayPanel'
 import { addSkyObjectFavorite, isSkyFavorite, removeSkyObjectFavorite, selectionResult } from './favorites'
 import { clearImageFootprint, clearSkyCoordinate, skyImageState, toggleImageFootprint } from './footprint'
@@ -112,6 +112,8 @@ export function SkyWorkspace() {
 	// Draws the radiants of the active meteor showers while the display shows them, and the selected shower's radiant,
 	// following the catalog.
 	const showRadiants = isSkyLayerVisible(display, METEOR_RADIANTS_LAYER)
+	// Whether the Solar System bodies are drawn: the all asteroids and comets toggle changes nothing while they are hidden.
+	const showMovingBodies = isSkyLayerVisible(display, MOVING_BODIES_LAYER)
 	const selectedShower = sky.selection?.ref.kind === 'meteorShower' ? sky.selection.ref.id : undefined
 	const selectedShowerName = selectedShower ? sky.selection?.name : undefined
 	const { revision: meteorRevision } = useSnapshot(meteorShowerSourcesState)
@@ -268,8 +270,9 @@ export function SkyWorkspace() {
 
 	const panels: Record<SkyPanelView, () => WorkspacePanel> = {
 		inspector: () => ({ title: 'Object Inspector', actions: inspectorActions, content: <ObjectInspector observer={observer} onSetObserver={() => openObservingSites(observer?.id)} timeZone={displayZone.zone} onOpenFraming={openFraming} onSelect={handleSearchSelect} /> }),
-		display: () => ({ title: 'Display', content: <DisplayPanel sky={settings} local={coordinateSystem === 'horizontal'} /> }),
-		framing: () => ({ title: 'Framing', content: <FramingPanel framings={framings} framing={framing} target={selectionCenter && sky.selection && { name: sky.selection.name, belowHorizon: hiddenSelection !== undefined }} onOpenFraming={openFraming} /> }),
+		// Display and Framing change the map itself, so on a phone they open as a sheet under it rather than a drawer over it.
+		display: () => ({ title: 'Display', sheet: true, content: <DisplayPanel sky={settings} local={coordinateSystem === 'horizontal'} onSetObserver={() => openObservingSites()} /> }),
+		framing: () => ({ title: 'Framing', sheet: true, content: <FramingPanel framings={framings} framing={framing} target={selectionCenter && sky.selection && { name: sky.selection.name, belowHorizon: hiddenSelection !== undefined }} onOpenFraming={openFraming} /> }),
 	}
 
 	return (
@@ -289,7 +292,14 @@ export function SkyWorkspace() {
 						/>
 						{footprint && <IconButton icon="images" label={`${handoffs.footprintHidden ? 'Show' : 'Hide'} the footprint of ${footprint.name}`} pressed={!handoffs.footprintHidden} onClick={() => toggleImageFootprint(skyImageState)} className={TOUCH_BUTTON} />}
 						{handoffs.intent?.mark && <IconButton icon="pin" label={`Clear the mark of ${handoffs.intent.label}`} onClick={() => clearSkyCoordinate(skyImageState)} className={TOUCH_BUTTON} />}
-						<IconButton icon="smallBodies" label="All Asteroids & Comets" pressed={display?.allSmallBodies === true} onClick={() => setSkyAllSmallBodiesVisible(profileState, display?.allSmallBodies !== true)} className={TOUCH_BUTTON} />
+						<IconButton
+							icon="smallBodies"
+							label={showMovingBodies ? 'All Asteroids & Comets' : `All Asteroids & Comets (show ${MOVING_BODIES_LAYER.label} in Display first)`}
+							disabled={!showMovingBodies}
+							pressed={showMovingBodies && display?.allSmallBodies === true}
+							onClick={() => setSkyAllSmallBodiesVisible(profileState, display?.allSmallBodies !== true)}
+							className={TOUCH_BUTTON}
+						/>
 						<IconButton icon="clock" label="Time Bar" pressed={settings.timeBar === true} onClick={() => setSkyTimeBarVisible(profileState, settings.timeBar !== true)} className={TOUCH_BUTTON} />
 						<IconButton icon="frame" label="Framing" pressed={panelShows('framing')} onClick={() => togglePanel('framing')} className={TOUCH_BUTTON} />
 						<IconButton icon="layers" label="Display" pressed={panelShows('display')} onClick={() => togglePanel('display')} className={TOUCH_BUTTON} />

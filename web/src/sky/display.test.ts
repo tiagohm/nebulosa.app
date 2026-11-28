@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { applySkyDisplay, type SkyDisplayTarget } from './display'
+import { applySkyDisplay, isSkyLayerAvailable, SKY_LAYERS, type SkyDisplayTarget } from './display'
 
 // Map that records the calls of the display preferences.
 function fakeMap() {
@@ -37,4 +37,9 @@ test('preferences are applied, and the local meridian only on the local sky', ()
 	expect(layers.constellationBoundaries).toBe(true)
 	expect(lines).toEqual({ celestialEquator: true, ecliptic: false, localMeridian: false })
 	expect(state).toEqual({ labels: false, magnitude: 4.5, allSmallBodies: true })
+})
+
+test('only the local meridian is missing from the equatorial chart', () => {
+	expect(SKY_LAYERS.filter((layer) => !isSkyLayerAvailable(layer, false)).map((layer) => layer.id)).toEqual(['localMeridian'])
+	expect(SKY_LAYERS.every((layer) => isSkyLayerAvailable(layer, true))).toBe(true)
 })

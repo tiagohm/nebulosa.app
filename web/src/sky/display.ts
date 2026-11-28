@@ -50,6 +50,12 @@ export interface SkyDisplayTarget {
 	readonly setAllSmallBodiesVisible: (visible: boolean) => void
 }
 
+// Layer of the stars, whose faintest magnitude drawn is a preference of its own.
+export const STARS_LAYER: SkyLayerDefinition = { id: 'stars', label: 'Stars', visible: true }
+
+// Layer of the bodies of the Solar System: the Sun, the Moon, the planets, asteroids, and comets.
+export const MOVING_BODIES_LAYER: SkyLayerDefinition = { id: 'movingBodies', label: 'Solar System bodies', visible: true }
+
 // Layer of the artificial satellites: the selected satellite and the profile's favorites.
 export const SATELLITES_LAYER: SkyLayerDefinition = { id: 'satellites', label: 'Artificial satellites', visible: true }
 
@@ -58,10 +64,10 @@ export const METEOR_RADIANTS_LAYER: SkyLayerDefinition = { id: 'meteorRadiants',
 
 // Layers in display order, with their defaults (the map's look before preferences existed).
 export const SKY_LAYERS: readonly SkyLayerDefinition[] = [
-	{ id: 'stars', label: 'Stars', visible: true },
+	STARS_LAYER,
 	{ id: 'starLabels', label: 'Star names', visible: true },
 	{ id: 'deepSky', label: 'Deep-sky objects', visible: true },
-	{ id: 'movingBodies', label: 'Solar system, asteroids & comets', visible: true },
+	MOVING_BODIES_LAYER,
 	SATELLITES_LAYER,
 	METEOR_RADIANTS_LAYER,
 	{ id: 'constellations', label: 'Constellation lines', visible: true },
@@ -88,11 +94,16 @@ export function isSkyLayerVisible(display: Readonly<SkyDisplaySettings> | undefi
 	return display?.layers[layer.id] ?? layer.visible
 }
 
+// Whether a layer exists on the map: a layer of the local sky only on a map of the observer's local sky (`local`).
+export function isSkyLayerAvailable(layer: SkyLayerDefinition, local: boolean) {
+	return local || !layer.localOnly
+}
+
 // Applies display preferences to a map of the observer's local sky or of the whole sky, starting from
 // a faintest magnitude of `maxMagnitude` when none is chosen.
 export function applySkyDisplay(target: SkyDisplayTarget, display: Readonly<SkyDisplaySettings> | undefined, local: boolean, maxMagnitude: number) {
 	for (const layer of SKY_LAYERS) {
-		const visible = isSkyLayerVisible(display, layer) && (local || !layer.localOnly)
+		const visible = isSkyLayerVisible(display, layer) && isSkyLayerAvailable(layer, local)
 
 		switch (layer.id) {
 			case 'starLabels':

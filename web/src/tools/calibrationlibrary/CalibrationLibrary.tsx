@@ -259,7 +259,7 @@ function GroupsView({ filtered, selected, onSelect }: { readonly filtered: boole
 		<>
 			<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
 				<SectionHeading as="h2">Coverage</SectionHeading>
-				{summary && <p className="m-0 text-xs text-ink-200 tabular-nums">{`${formatCount(summary.frames.available)} frames available · ${formatCount(summary.masters.ready + summary.masters.warning)} usable masters`}</p>}
+				{summary && <p className="m-0 text-xs text-ink-200 tabular-nums">{`${formatCount(summary.frames.available ?? 0)} frames available · ${formatCount((summary.masters.ready ?? 0) + (summary.masters.warning ?? 0))} usable masters`}</p>}
 			</div>
 			<Coverage groups={items} cameras={cameras} />
 			<SectionHeading as="h2" className="mt-2">

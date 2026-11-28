@@ -257,14 +257,14 @@ function NewProject({ onClose, onCreated }: { readonly onClose: () => void; read
 			<form className="flex flex-col gap-3" onSubmit={(event) => void create(event)}>
 				<TextInput label="Name" value={name} onChange={(event) => setName(event.target.value)} />
 				{errors.project && <Notice error>{errors.project}</Notice>}
-				<Actions>
+				<ModalActions>
 					<Button variant="secondary" onClick={onClose}>
 						Cancel
 					</Button>
 					<Button type="submit" disabled={!ready} title={name.trim() === '' ? 'Name the project first' : undefined}>
 						Create
 					</Button>
-				</Actions>
+				</ModalActions>
 			</form>
 		</Modal>
 	)

@@ -2,6 +2,7 @@ import type { SaveFormat } from 'api'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { FileExplorerModal } from '../files/FileExplorerModal'
+import { formatSentence } from '../format'
 import { activeProfile, profileState, setLastSaveDirectory } from '../profile/profile'
 import { Button } from '../ui/Button'
 import { Modal, ModalActions } from '../ui/Modal'
@@ -24,6 +25,7 @@ function directoryOf(path: string | undefined): string | undefined {
 // Labels of the save formats, in the dialog title.
 const FORMAT_LABELS: Readonly<Record<SaveFormat, string>> = { fits: 'FITS', xisf: 'XISF', jpeg: 'JPEG' }
 
+// Props of the dialog that saves an image on the server.
 export interface SaveImageModalProps {
 	// Document to save; the modal is hidden when absent.
 	readonly document?: ImageDocument
@@ -59,7 +61,7 @@ export function SaveImageModal({ document, format, onClose }: SaveImageModalProp
 		setBusy(false)
 
 		if (outcome.status === 'exists') setReplacing({ path: target, directory })
-		else if (outcome.status === 'failed') setMessage(outcome.error)
+		else if (outcome.status === 'failed') setMessage(formatSentence(outcome.error))
 		else {
 			setLastSaveDirectory(profileState, directory)
 			close()

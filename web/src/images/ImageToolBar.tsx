@@ -4,6 +4,7 @@ import { COARSE_POINTER, useMediaQuery } from '../shell/useMediaQuery'
 import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { Popover } from '../ui/Popover'
+import { SectionHeading } from '../ui/SectionHeading'
 import { fitImageToolBar, IMAGE_TOOL_DEFINITIONS, imageToolGroup, type ImageToolId, imageToolUnavailable, TOOL_BAR_BUTTON_WIDTH, TOOL_BAR_TOUCH_BUTTON_WIDTH } from './tools'
 
 // Tool bar of the Images header: a button with the icon of each tool of the active document, the image tools and the
@@ -11,6 +12,7 @@ import { fitImageToolBar, IMAGE_TOOL_DEFINITIONS, imageToolGroup, type ImageTool
 // in a popover. The bar takes the width the header leaves it and refits whenever that width or the pointer changes, its
 // buttons being larger on a coarse pointer; the selected tool always keeps its button.
 
+// Props of the tool bar of the Images workspace.
 export interface ImageToolBarProps {
 	// Tools of the active document, in tool bar order.
 	readonly tools: readonly ImageToolId[]
@@ -75,13 +77,13 @@ export function ImageToolBar({ tools, selected, disabled = false, onSelect }: Im
 
 							return (
 								<Fragment key={id}>
-									{startsGroup && <span className={cn('px-2 pb-1 text-xs font-medium tracking-wide text-ink-300 uppercase select-none', index > 0 ? 'mt-1 border-t border-line-100 pt-2' : 'pt-1')}>{heading}</span>}
+									{startsGroup && <SectionHeading className={cn('px-2 pb-1 select-none', index > 0 ? 'mt-1 border-t border-line-100 pt-2' : 'pt-1')}>{heading}</SectionHeading>}
 									<button
 										type="button"
 										title={toolTitle(id)}
 										disabled={!!imageToolUnavailable(id)}
 										onClick={() => select(id)}
-										className="flex cursor-pointer items-center gap-2.5 rounded-sm border-0 bg-transparent px-2 py-1.5 text-left font-mono text-sm whitespace-nowrap text-ink-100 transition-colors duration-150 hover:bg-base-300 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:text-ink-300 disabled:hover:bg-transparent motion-reduce:transition-none"
+										className="flex cursor-pointer items-center gap-2.5 rounded-sm border-0 bg-transparent px-2 py-1.5 text-left font-mono text-sm whitespace-nowrap text-ink-100 transition-colors duration-150 hover:bg-base-300 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:text-ink-300 disabled:hover:bg-transparent motion-reduce:transition-none pointer-coarse:min-h-12.5"
 									>
 										<Icon name={IMAGE_TOOL_DEFINITIONS[id].icon} className="text-ink-200" />
 										{IMAGE_TOOL_DEFINITIONS[id].label}

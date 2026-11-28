@@ -2,8 +2,8 @@ import type { CaptureFrameSummary } from 'api'
 import { cn } from 'cn'
 import { type KeyboardEvent, useEffect, useRef } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatClockTime, formatExposureTime, formatZonedDateTime, MISSING } from '../format'
-import { useActiveSite, useDisplayZone } from '../location/useLocation'
+import { formatClockTime, formatExposureTime, formatSentence, formatZonedDateTime, MISSING } from '../format'
+import { useActiveTimeZone } from '../location/useLocation'
 import { Icon } from '../ui/Icon'
 import { moveIndex } from '../ui/navigation'
 import { type CameraFrameSelection, selectCameraFrame } from './cameratabs'
@@ -18,6 +18,7 @@ import { type ImageDocument, imagesState } from './images'
 // Enter or Space selects one. The saved frames of the camera are fetched when its tab is shown, and its older saved
 // frames a page at a time by the Older Frames card at the end of the strip.
 
+// Props of the frames carousel of a camera tab.
 interface CaptureFramesCarouselProps {
 	// Camera tab.
 	readonly document: ImageDocument
@@ -25,11 +26,6 @@ interface CaptureFramesCarouselProps {
 
 // Card of the carousel: the Latest card or a saved frame.
 type Card = { readonly kind: 'latest'; readonly frame?: CaptureFrameSummary } | { readonly kind: 'saved'; readonly frame: CaptureFrameSummary }
-
-// Returns the time of day of a Unix time in milliseconds in a zone, to the minute.
-function timeOf(time: number, timeZone: string): string {
-	return formatClockTime(time, timeZone)
-}
 
 // Returns the tooltip of a frame: its id, time in a zone, exposure, size, file, and availability.
 function frameTooltip(frame: CaptureFrameSummary, timeZone: string): string {
@@ -45,6 +41,7 @@ function frameTooltip(frame: CaptureFrameSummary, timeZone: string): string {
 // Carousel of the frames of a camera tab.
 export function CaptureFramesCarousel({ document }: CaptureFramesCarouselProps) {
 	const frames = useSnapshot(captureFramesState)
+	const timeZone = useActiveTimeZone()
 	const stripRef = useRef<HTMLDivElement>(null)
 	const camera = document.camera
 	const source = document.source.kind === 'camera' ? document.source : undefined
@@ -96,7 +93,7 @@ export function CaptureFramesCarousel({ document }: CaptureFramesCarouselProps) 
 	}
 
 	return (
-		<div ref={stripRef} onKeyDown={handleKeyDown} className="flex gap-2 overflow-x-auto px-3 pt-0.5 pb-2">
+		<div ref={stripRef} onKeyDown={handleKeyDown} className="flex gap-2 overflow-x-auto px-3 pt-1 pb-2">
 			{cards.map((card, index) => (
 				<FrameCard
 					key={card.kind === 'latest' ? 'latest' : card.frame.frameId}
@@ -107,10 +104,11 @@ export function CaptureFramesCarousel({ document }: CaptureFramesCarouselProps) 
 					error={isSelected(card, camera.selection) ? camera.error : undefined}
 					restored={card.kind === 'latest' && summary?.latestRestored === true}
 					newer={card.kind === 'latest' && newer}
+					timeZone={timeZone}
 					onSelect={() => choose(index)}
 				/>
 			))}
-			{frames.next[key] !== undefined && <OlderFramesCard loading={frames.loading[key] === true} onLoad={() => void loadOlderFrames(captureFramesState, source.connectionId, source.deviceId)} />}
+			{(frames.next[key] !== undefined || frames.errors[key] !== undefined) && <OlderFramesCard loading={frames.loading[key] === true} failure={frames.errors[key]} onLoad={() => void (frames.frames[key] ? loadOlderFrames : loadRecentFrames)(captureFramesState, source.connectionId, source.deviceId)} />}
 		</div>
 	)
 }
@@ -120,6 +118,7 @@ function isSelected(card: Card, selection: CameraFrameSelection): boolean {
 	return card.kind === 'latest' ? selection.kind === 'latest' : (selection.kind === 'saved' || selection.kind === 'inspect') && selection.frameId === card.frame.frameId
 }
 
+// Props of a card of the carousel.
 interface FrameCardProps {
 	// Card shown.
 	readonly card: Card
@@ -135,21 +134,21 @@ interface FrameCardProps {
 	readonly restored: boolean
 	// Whether the Latest card has a newer frame than the one shown, while another card is selected.
 	readonly newer: boolean
+	// IANA time zone the time of the frame is written in.
+	readonly timeZone: string
 	// Selects it.
 	readonly onSelect: () => void
 }
 
 // Card of a frame: an icon in the area reserved for a thumbnail, its label, the time of its acquisition,
-// its exposure, a textual state only when it is loading, failed, or missing, and a floppy disk icon on the right once
-// its file is written, the Latest one included; the selected card is outlined. A saved frame that cannot be
+// its exposure, a textual state only when it is loading, failed, or missing, a New mark on the Latest card when it has a
+// newer frame than the one shown, and a floppy disk icon on the right once its file is written, the Latest one included;
+// the selected card is outlined. A saved frame that cannot be
 // opened shows why and cannot be selected.
-function FrameCard({ card, selected, focusable, loading, error, restored, newer, onSelect }: FrameCardProps) {
-	const observer = useActiveSite()
-	const displayZone = useDisplayZone(observer)
-
+function FrameCard({ card, selected, focusable, loading, error, restored, newer, timeZone, onSelect }: FrameCardProps) {
 	const { frame } = card
 	const unavailable = frame ? frameUnavailableReason(frame) : undefined
-	const state = unavailable ?? (error ? 'Error' : loading ? 'Loading…' : frame ? undefined : 'No frame yet') ?? (card.kind === 'latest' ? (restored ? 'Latest saved' : 'Latest') : frame?.generation ? `#${frame.generation}` : undefined)
+	const state = unavailable ?? (error ? 'Failed' : loading ? 'Loading…' : frame ? undefined : 'No frame yet') ?? (card.kind === 'latest' ? (restored ? 'Latest saved' : 'Latest') : frame?.generation ? `#${frame.generation}` : undefined)
 
 	return (
 		<button
@@ -157,7 +156,7 @@ function FrameCard({ card, selected, focusable, loading, error, restored, newer,
 			data-card
 			tabIndex={focusable ? 0 : -1}
 			disabled={card.kind === 'saved' && !!unavailable}
-			title={[frame ? frameTooltip(frame, displayZone.zone) : 'No captured image available', error].filter(Boolean).join('\n')}
+			title={[frame ? frameTooltip(frame, timeZone) : 'No captured image available', error && formatSentence(error)].filter(Boolean).join('\n')}
 			onClick={onSelect}
 			className={cn(
 				'flex h-36 w-36 flex-none cursor-pointer flex-col gap-1 rounded-sm border bg-base-000 p-1.5 text-left font-mono text-xs text-ink-200 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60 max-sm:h-auto max-sm:w-32',
@@ -168,37 +167,41 @@ function FrameCard({ card, selected, focusable, loading, error, restored, newer,
 				<Icon name={card.kind === 'latest' ? 'camera' : 'images'} className="size-8" />
 			</span>
 			<span className="flex items-baseline justify-between gap-1 text-ink-300">
-				<span>{frame ? timeOf(frame.time, displayZone.zone) : MISSING}</span>
+				<span>{frame ? formatClockTime(frame.time, timeZone) : MISSING}</span>
 				{frame?.acquisition?.exposure !== undefined && <span>{formatExposureTime(frame.acquisition.exposure)}</span>}
 			</span>
 			<span className="flex h-4 items-center gap-1">
 				<span className={cn('min-w-0 flex-1 truncate', error || unavailable ? 'text-danger' : 'text-ink-100')}>{state}</span>
-				{newer && <span className="flex-none rounded-xs border border-line-200 px-1 leading-3.5 text-ink-100">New</span>}
+				{newer && <span className="flex-none rounded-sm border border-line-200 px-1 leading-3.5 text-ink-100">New</span>}
 				{frame?.file === 'saved' && <Icon name="save" className="size-3.5 flex-none text-ink-300" />}
 			</span>
 		</button>
 	)
 }
 
+// Props of the card that fetches older saved frames, or the frames again after a failed read.
 interface OlderFramesCardProps {
 	// Whether frames of the camera are being fetched.
 	readonly loading: boolean
+	// Why the latest read of the frames failed; absent once one succeeds.
+	readonly failure?: string
 	// Fetches the next page of older saved frames.
 	readonly onLoad: () => void
 }
 
-// Card at the end of the strip that fetches the next page of older saved frames, while the camera has some.
-function OlderFramesCard({ loading, onLoad }: OlderFramesCardProps) {
+// Card at the end of the strip that fetches the next page of older saved frames, while the camera has some, or reads
+// the frames again after a failed read, with why in its tooltip.
+function OlderFramesCard({ loading, failure, onLoad }: OlderFramesCardProps) {
 	return (
 		<button
 			type="button"
 			disabled={loading}
-			title="Show older saved frames"
+			title={failure ? `${formatSentence(failure)} Press to try again.` : 'Show older saved frames'}
 			onClick={onLoad}
 			className="flex h-36 w-28 flex-none cursor-pointer flex-col items-center justify-center gap-2 rounded-sm border border-dashed border-line-100 bg-base-000 p-1.5 font-mono text-xs text-ink-300 hover:border-line-200 hover:text-ink-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-60 max-sm:h-auto max-sm:flex-row"
 		>
 			<Icon name="images" className="size-5" />
-			<span>{loading ? 'Loading…' : 'Older frames'}</span>
+			<span className={failure && !loading ? 'text-danger' : undefined}>{loading ? 'Loading…' : failure ? 'Not loaded' : 'Older frames'}</span>
 		</button>
 	)
 }

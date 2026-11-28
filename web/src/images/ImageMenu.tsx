@@ -14,6 +14,7 @@ import { openInSky } from './skyHandoff'
 // Text shown when a copy fails.
 const COPY_FAILED = 'Could not copy to the clipboard.'
 
+// Props of the context menu of the image.
 export interface ImageMenuProps {
 	// Image point the menu acts on, in viewer coordinates, inside the image.
 	readonly point: Point

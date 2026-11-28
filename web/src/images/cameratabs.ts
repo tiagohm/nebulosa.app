@@ -48,8 +48,9 @@ export type CameraFrameSelection = { readonly kind: 'latest' } | { readonly kind
 
 // Snapshot of a live stack shown by a camera tab.
 export interface CameraLiveShown {
-	// Session and what it shows.
+	// Live Stacking session it belongs to.
 	readonly sessionId: string
+	// Stack or composition of the session it shows.
 	readonly target: LiveStackingViewTarget
 	// Revision of the stacks it shows: their accepted frames when it was taken.
 	readonly revision: number
@@ -286,9 +287,11 @@ export async function showCameraFrame(state: ImagesState, key: string, frameId: 
 
 // Renderings of an image about to be shown by a camera tab, with the settings they were made with.
 interface RenderedShown {
+	// Rendering with the settings of the tab.
 	readonly rendering: ImageRendering
 	// Original rendering, made during Show Original.
 	readonly original?: ImageRendering
+	// Settings the rendering was made with.
 	readonly settings: DisplaySettings
 	// Settings that were being applied when the rendering started, which become the applied ones.
 	readonly applying?: DisplaySettings

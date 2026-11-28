@@ -13,6 +13,7 @@ import { type PixelReading, pixelTiles, readPixel, type SampleTileCache } from '
 // Labels of the channels of an RGB pixel.
 const RGB_LABELS = ['R', 'G', 'B'] as const
 
+// Props of the pixel reading under the cursor.
 export interface PixelCursorStatusProps {
 	// Id of the image shown.
 	readonly imageId: string

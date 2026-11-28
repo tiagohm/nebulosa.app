@@ -1,5 +1,6 @@
 import type { SaveFormat } from 'api'
 import { useState } from 'react'
+import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { Popover } from '../ui/Popover'
@@ -25,6 +26,7 @@ const SAVE_FORMAT_HINTS: Readonly<Record<SaveFormat, string>> = {
 	jpeg: 'The view as shown, with its display settings applied.',
 }
 
+// Props of the Save popover of the viewer toolbar.
 export interface SaveImagePopoverProps {
 	// Document shown.
 	readonly document: ImageDocument
@@ -56,7 +58,7 @@ export function SaveImagePopover({ document, view, onSaveToServer }: SaveImagePo
 		<Popover icon="save" label="Save" open={open} onOpenChange={setOpen} disabled={!info || !shown}>
 			<SegmentedControl label="Format" options={SAVE_FORMATS} value={format} format={(f) => SAVE_FORMAT_LABELS[f]} onChange={setFormat} />
 			<Notice>{SAVE_FORMAT_HINTS[format]}</Notice>
-			<div className="flex flex-wrap justify-end gap-2">
+			<Actions>
 				<Button variant="secondary" onClick={download}>
 					Download
 				</Button>
@@ -68,7 +70,7 @@ export function SaveImagePopover({ document, view, onSaveToServer }: SaveImagePo
 				>
 					Save to Server…
 				</Button>
-			</div>
+			</Actions>
 		</Popover>
 	)
 }

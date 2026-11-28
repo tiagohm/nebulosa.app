@@ -18,6 +18,7 @@ import { useTargetCenteringOverlay } from '../camera/targetcentering.overlay'
 import { TppaOverlay, useTppaOverlay } from '../camera/TppaOverlay'
 import { FileExplorerModal } from '../files/FileExplorerModal'
 import { IMAGE_EXTENSIONS } from '../files/files'
+import { formatCount, formatSentence, MISSING } from '../format'
 import { MOUNT_POINTING_STATE_LABELS, mountPointingRuntime } from '../mountpointing/mountpointing'
 import { PointingMapView } from '../mountpointing/PointingMapView'
 import { ASTROMETRY_MODES, type AstrometryMode } from '../platesolving/measurement'
@@ -37,7 +38,7 @@ import { useStarResult } from '../stars/useStarResult'
 import { StreakOverlay } from '../streaks/StreakOverlay'
 import { pickStreak } from '../streaks/streaks'
 import { useStreakResult } from '../streaks/useStreakResult'
-import { Button } from '../ui/Button'
+import { Button, TOUCH_TARGET_CLASS } from '../ui/Button'
 import { Icon, type IconName } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { moveIndex } from '../ui/navigation'
@@ -141,9 +142,8 @@ export function ImagesWorkspace() {
 	const state = useSnapshot(imagesState)
 	const profiles = useSnapshot(profileState)
 	const [choosing, setChoosing] = useState(false)
-	// Whether camera tabs show their bottom area (frames carousel or Focus Curve); collapsing it keeps the selection.
+	// Whether camera tabs show their bottom area (frames carousel or a session view); collapsing it keeps the selection.
 	const framesShown = cameraFramesShown(activeProfile(profiles).settings)
-	// View of the bottom area of each camera tab, by document key; the frames carousel when absent.
 	// Camera tabs whose viewer draws the central reticle, by document key; a presentation choice of the tab only.
 	const [reticles, setReticles] = useState<Readonly<Record<string, boolean>>>({})
 	// Document being saved and the format of its file.
@@ -158,6 +158,8 @@ export function ImagesWorkspace() {
 	const document = activeDocument(state)
 	const view = activeView(state)
 	const shown = view && shownRendering(view)
+	// Why the viewer shows no image: the document, its camera frame, or its rendering.
+	const viewerError = document?.error ?? document?.camera?.error ?? view?.error
 	const tool = activeTool(state)?.tool ?? 'inspector'
 	const definition = IMAGE_TOOL_DEFINITIONS[tool]
 	const Panel = definition.panel ?? ImageInspector
@@ -275,7 +277,7 @@ export function ImagesWorkspace() {
 						onViewChange={(next) => document && setImageView(imagesState, document.key, next)}
 						image={shown && document?.info ? { url: shown.url, width: document.info.width, height: document.info.height } : undefined}
 						loading={document?.status === 'loading' || view?.renderPending || !!document?.camera?.requested}
-						error={document?.error ?? document?.camera?.error ?? view?.error}
+						error={viewerError && formatSentence(viewerError)}
 						toolbar={
 							document &&
 							view && (
@@ -440,6 +442,7 @@ export function ImagesWorkspace() {
 	)
 }
 
+// Props of the toggle between the original image and the display settings.
 interface OriginalToggleProps {
 	// Key of the document.
 	readonly documentKey: string
@@ -486,6 +489,7 @@ interface MeasureControl {
 	readonly onChange: (mode: AstrometryMode) => void
 }
 
+// Props of the toolbar of the viewer.
 interface ViewerToolbarProps {
 	// Document shown.
 	readonly document: ImageDocument
@@ -610,6 +614,7 @@ function ToggleButton({ toggle }: { readonly toggle: MenuToggle }) {
 	return <IconButton icon={toggle.icon} label={toggle.title ?? toggle.label} pressed={toggle.pressed} disabled={toggle.disabled} onClick={toggle.onSelect} />
 }
 
+// Props of the menu of the viewer toolbar that holds what does not fit.
 interface MoreMenuProps {
 	// Toggles of the menu, in display order.
 	readonly items: readonly MenuToggle[]
@@ -636,7 +641,7 @@ function MoreMenu({ items, children }: MoreMenuProps) {
 							item.onSelect()
 						}}
 						className={cn(
-							'flex cursor-pointer items-center gap-2.5 rounded-sm border-0 px-2 py-1.5 text-left font-mono text-sm whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:bg-transparent disabled:text-ink-300 motion-reduce:transition-none pointer-coarse:min-h-11',
+							'flex cursor-pointer items-center gap-2.5 rounded-sm border-0 px-2 py-1.5 text-left font-mono text-sm whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:bg-transparent disabled:text-ink-300 motion-reduce:transition-none pointer-coarse:min-h-12.5',
 							item.pressed ? 'bg-accent-subtle text-accent' : 'bg-transparent text-ink-100 hover:bg-base-300',
 						)}
 					>
@@ -665,9 +670,9 @@ function CameraSelectionCaption({ document }: { readonly document: ImageDocument
 	const restored = camera.selection.kind === 'latest' && source?.latestRestored && !!camera.shown
 
 	return (
-		<span title={camera.error} className={camera.error ? 'text-danger' : undefined}>
+		<span title={camera.error && formatSentence(camera.error)} className={camera.error ? 'text-danger' : undefined}>
 			{restored ? 'Latest saved' : SELECTION_LABELS[camera.selection.kind]}
-			{camera.live && ` · ${camera.live.revision} frames`}
+			{camera.live && ` · ${formatCount(camera.live.revision)} ${camera.live.revision === 1 ? 'frame' : 'frames'}`}
 		</span>
 	)
 }
@@ -679,7 +684,7 @@ function CameraFrameButton({ document }: { readonly document: ImageDocument }) {
 	if (!camera) return null
 
 	return camera.selection.kind === 'latest' ? (
-		<IconButton icon="pin" label="Hold for analysis" disabled={!camera.shown} onClick={() => holdCameraFrame(imagesState, document.key)} />
+		<IconButton icon="pin" label="Hold for Analysis" disabled={!camera.shown} onClick={() => holdCameraFrame(imagesState, document.key)} />
 	) : (
 		<IconButton icon="skipToEnd" label="Return to Latest" onClick={() => void selectCameraFrame(imagesState, document.key, { kind: 'latest' }, captureFramesState)} />
 	)
@@ -691,6 +696,7 @@ const BOTTOM_VIEW_LABELS: Readonly<Record<BottomView, string>> = { frames: 'Capt
 // Short label of each view of the bottom area, so every view fits the header of a phone beside the state.
 const BOTTOM_VIEW_SHORT_LABELS: Readonly<Record<BottomView, string>> = { frames: 'Frames', curve: 'Curve', guiding: 'Guiding', pointing: 'Pointing' }
 
+// Props of the bottom area of a camera tab.
 interface CameraBottomProps {
 	// Camera tab.
 	readonly document: ImageDocument
@@ -733,8 +739,17 @@ function CameraBottom({ document, expanded, compact, onToggle }: CameraBottomPro
 	const chosen = bottom.views[document.key] ?? 'frames'
 	const view = available.includes(chosen) ? chosen : 'frames'
 	const frameKey = frameSourceKey(source.connectionId, source.deviceId)
-	const savedCount = frames.sources[frameKey]?.count ?? frames.frames[frameKey]?.length ?? 0
-	const state = view === 'frames' ? `${savedCount} saved` : view === 'pointing' && pointing ? MOUNT_POINTING_STATE_LABELS[pointing.state] : view === 'guiding' && guiding ? (guiding.active ? GUIDING_STATE_LABELS[guiding.state] : 'Stopped') : session && AUTO_FOCUS_STATE_LABELS[session.state]
+	const savedCount = frames.sources[frameKey]?.count ?? frames.frames[frameKey]?.length
+	const state =
+		view === 'frames'
+			? `${savedCount === undefined ? MISSING : formatCount(savedCount)} saved`
+			: view === 'pointing' && pointing
+				? MOUNT_POINTING_STATE_LABELS[pointing.state]
+				: view === 'guiding' && guiding
+					? guiding.active
+						? GUIDING_STATE_LABELS[guiding.state]
+						: 'Stopped'
+					: session && AUTO_FOCUS_STATE_LABELS[session.state]
 	const labels = compact ? BOTTOM_VIEW_SHORT_LABELS : BOTTOM_VIEW_LABELS
 
 	// Shows a view, expanding the area when it is collapsed.
@@ -754,12 +769,12 @@ function CameraBottom({ document, expanded, compact, onToggle }: CameraBottomPro
 
 	return (
 		<div className={cn('flex flex-none flex-col border-t border-line-100 bg-base-100', compact && 'max-h-1/2')}>
-			<div className={cn('flex min-h-8 flex-none items-center pr-3 pl-1 font-mono text-xs tracking-wide text-ink-300 uppercase', compact ? 'gap-2' : 'gap-3')}>
+			<div className={cn('flex min-h-8 flex-none items-center pr-3 pl-1 font-mono text-xs tracking-wide text-ink-300 uppercase pointer-coarse:min-h-12.5', compact ? 'gap-2' : 'gap-3')}>
 				<button
 					type="button"
 					title={`${expanded ? 'Hide' : 'Show'} ${BOTTOM_VIEW_LABELS[view]}`}
 					onClick={onToggle}
-					className="flex size-7 flex-none cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-ink-300 transition-colors duration-150 hover:bg-base-300 hover:text-ink-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none pointer-coarse:size-9"
+					className="flex size-7 flex-none cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-ink-300 transition-colors duration-150 hover:bg-base-300 hover:text-ink-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none pointer-coarse:size-12.5"
 				>
 					<Icon name="stepForward" className={cn('size-3.5 transition-transform duration-150 motion-reduce:transition-none', expanded && 'rotate-90')} />
 				</button>
@@ -777,7 +792,8 @@ function CameraBottom({ document, expanded, compact, onToggle }: CameraBottomPro
 								title={compact ? BOTTOM_VIEW_LABELS[option] : undefined}
 								className={cn(
 									'flex-none cursor-pointer border-0 bg-transparent font-mono text-xs tracking-wide whitespace-nowrap uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
-									compact ? 'px-1.5 py-2 focus-visible:-outline-offset-2 pointer-coarse:py-3' : 'p-0',
+									compact ? 'px-1.5 py-2 focus-visible:-outline-offset-2' : 'p-0',
+									TOUCH_TARGET_CLASS,
 									option === view ? 'text-accent' : 'text-ink-300 hover:text-ink-100',
 								)}
 							>
@@ -806,6 +822,7 @@ function CameraBottom({ document, expanded, compact, onToggle }: CameraBottomPro
 	)
 }
 
+// Props of the strip of document tabs.
 interface DocumentTabsProps {
 	// Open documents in tab order.
 	readonly documents: readonly ImageDocument[]
@@ -819,7 +836,7 @@ interface DocumentTabsProps {
 // be opened, when it could not.
 function documentTooltip(document: ImageDocument): string {
 	const subject = document.camera ? `Frames of ${document.name}${document.camera.shown ? `, showing frame #${document.camera.shown.frame.generation}` : ''}` : (documentPath(document) ?? document.name)
-	return document.status === 'error' && document.error ? `${subject}\nCould not open: ${document.error}` : subject
+	return document.status === 'error' && document.error ? `${subject}\n${formatSentence(`Could not open: ${document.error}`)}` : subject
 }
 
 // Name of a document as its tab and the list of open documents show it: a camera icon for a camera tab, and an error
@@ -874,14 +891,18 @@ function DocumentTabs({ documents, activeKey, onClose }: DocumentTabsProps) {
 	}
 
 	return (
-		<div className="flex h-9 flex-none items-end border-b border-line-100 bg-base-100">
+		<div className="flex h-9 flex-none items-end border-b border-line-100 bg-base-100 pointer-coarse:h-12.5">
 			<div ref={stripRef} onKeyDown={handleKeyDown} className="flex min-w-0 flex-1 items-end gap-px overflow-x-auto px-2 scrollbar-none">
 				{documents.map((document) => {
 					const active = document.key === activeKey
 					const closable = isClosable(document)
 
 					return (
-						<div key={document.key} data-active={active || undefined} className={cn('group flex h-8 max-w-56 flex-none items-center rounded-t-sm border border-b-0', active ? 'border-line-100 bg-base-000 text-ink-100' : 'border-transparent text-ink-300 hover:bg-base-200 hover:text-ink-100')}>
+						<div
+							key={document.key}
+							data-active={active || undefined}
+							className={cn('group flex h-8 max-w-56 flex-none items-center rounded-t-sm border border-b-0 pointer-coarse:h-12', active ? 'border-line-100 bg-base-000 text-ink-100' : 'border-transparent text-ink-300 hover:bg-base-200 hover:text-ink-100')}
+						>
 							<button
 								type="button"
 								data-tab
@@ -900,7 +921,7 @@ function DocumentTabs({ documents, activeKey, onClose }: DocumentTabsProps) {
 									title={`Close ${document.name} (Delete)`}
 									onClick={() => onClose(document.key)}
 									className={cn(
-										'mr-1 flex size-5 flex-none cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-ink-300 hover:bg-base-300 hover:text-ink-100 pointer-coarse:size-7',
+										'mr-1 flex size-5 flex-none cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-ink-300 hover:bg-base-300 hover:text-ink-100 pointer-coarse:mr-0 pointer-coarse:h-full pointer-coarse:w-10',
 										active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100',
 									)}
 								>
@@ -912,7 +933,7 @@ function DocumentTabs({ documents, activeKey, onClose }: DocumentTabsProps) {
 				})}
 			</div>
 			{overflowing && (
-				<Popover icon="stack" label="Open Documents" open={listOpen} onOpenChange={setListOpen} className="mr-1 self-center [&>button]:size-7">
+				<Popover icon="stack" label="Open Documents" open={listOpen} onOpenChange={setListOpen} className="mr-1 self-center pointer-fine:[&>button]:size-7">
 					<div className="-mx-1 flex max-h-80 flex-col overflow-y-auto">
 						{documents.map((document) => (
 							<button
@@ -924,7 +945,7 @@ function DocumentTabs({ documents, activeKey, onClose }: DocumentTabsProps) {
 									selectImage(imagesState, document.key)
 								}}
 								className={cn(
-									'flex min-w-0 cursor-pointer items-center gap-2 rounded-sm border-0 px-2 py-1.5 text-left font-mono text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none pointer-coarse:min-h-11',
+									'flex min-w-0 cursor-pointer items-center gap-2 rounded-sm border-0 px-2 py-1.5 text-left font-mono text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none pointer-coarse:min-h-12.5',
 									document.key === activeKey ? 'bg-accent-subtle text-accent' : 'bg-transparent text-ink-100 hover:bg-base-300',
 								)}
 							>

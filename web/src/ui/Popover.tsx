@@ -1,16 +1,16 @@
 import { cn, type ClassValue } from 'cn'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { IconName } from './Icon'
 import { IconButton } from './IconButton'
 import { useLightDismiss } from './useLightDismiss'
 
 // Toolbar icon button that opens a small floating panel of controls below it. The panel is fixed to the viewport, so
 // no scrolling or clipping ancestor of the toolbar cuts it, and is mounted only while open: whatever state its
-// content keeps is discarded when it closes. It closes when the button is pressed again, on a press outside both,
-// on Escape (unless a control inside it handled the key first, such as an open select), and when the window resizes.
-
-// Width of the panel, in CSS pixels, when the viewport has room for it.
-const PANEL_WIDTH = 288
+// content keeps is discarded when it closes. It takes the width of its content, at most the viewport's less the gutters,
+// and starts at the left edge of the button, moved left as far as it needs to stay inside the viewport. It closes when
+// the button is pressed again, on a press outside both, on Escape (unless a control inside it handled the key first,
+// such as an open select), when the window resizes, and when anything but the panel scrolls, which would leave it
+// apart from its button.
 
 // Smallest distance kept between the panel and the edges of the viewport, in CSS pixels.
 const VIEWPORT_GUTTER = 16
@@ -39,23 +39,33 @@ export interface PopoverProps {
 interface PanelPosition {
 	// Distance from the top of the viewport.
 	readonly top: number
-	// Distance from the left of the viewport.
-	readonly left: number
+	// Distance of the left edge of the button from the left of the viewport, where the panel starts when it fits.
+	readonly anchor: number
+	// Distance from the left of the viewport, once the panel was measured; absent before.
+	readonly left?: number
 }
 
 // Icon button with a floating panel.
 export function Popover({ icon, label, open, onOpenChange, disabled = false, children, className }: PopoverProps) {
 	const rootRef = useRef<HTMLSpanElement>(null)
+	const panelRef = useRef<HTMLDivElement>(null)
 	const [position, setPosition] = useState<PanelPosition>()
 
-	// Places the panel under the button, aligned with its left edge but kept inside the viewport.
+	// Places the panel under the button; its left edge is settled once its width is known.
 	function show() {
 		const rect = rootRef.current?.getBoundingClientRect()
 		if (!rect) return
-		const width = Math.min(PANEL_WIDTH, window.innerWidth - 2 * VIEWPORT_GUTTER)
-		setPosition({ top: rect.bottom + PANEL_GAP, left: Math.max(VIEWPORT_GUTTER, Math.min(rect.left, window.innerWidth - width - VIEWPORT_GUTTER)) })
+		setPosition({ top: rect.bottom + PANEL_GAP, anchor: rect.left })
 		onOpenChange(true)
 	}
+
+	// Keeps the panel inside the viewport by its measured width, before it is painted.
+	useLayoutEffect(() => {
+		const panel = panelRef.current
+		if (!open || !panel || !position || position.left !== undefined) return
+		const width = panel.getBoundingClientRect().width
+		setPosition({ ...position, left: Math.max(VIEWPORT_GUTTER, Math.min(position.anchor, window.innerWidth - width - VIEWPORT_GUTTER)) })
+	}, [open, position])
 
 	useEffect(() => {
 		if (open && disabled) onOpenChange(false)
@@ -73,15 +83,24 @@ export function Popover({ icon, label, open, onOpenChange, disabled = false, chi
 			onOpenChange(false)
 		}
 
+		// Closes on a scroll of the page or of an ancestor of the button, but not of a list inside the panel.
+		function handleScroll(e: Event) {
+			if (!(e.target instanceof Node && panelRef.current?.contains(e.target))) onOpenChange(false)
+		}
+
 		window.addEventListener('resize', handleResize)
-		return () => window.removeEventListener('resize', handleResize)
+		window.addEventListener('scroll', handleScroll, true)
+		return () => {
+			window.removeEventListener('resize', handleResize)
+			window.removeEventListener('scroll', handleScroll, true)
+		}
 	}, [open, onOpenChange])
 
 	return (
 		<span ref={rootRef} className={cn('flex flex-none', className)}>
 			<IconButton icon={icon} label={label} pressed={open} disabled={disabled} onClick={() => (open ? onOpenChange(false) : show())} />
 			{open && position && (
-				<div style={{ top: position.top, left: position.left }} className="min-w-fit fixed z-30 box-border flex max-w-[calc(100vw-32px)] flex-col gap-2 rounded-md border border-line-100 bg-base-200 p-3 text-sm shadow-[0_12px_32px_rgb(0_0_0/0.45)]">
+				<div ref={panelRef} style={{ top: position.top, left: position.left ?? position.anchor }} className="min-w-fit fixed z-30 box-border flex max-w-[calc(100vw-32px)] flex-col gap-2 rounded-md border border-line-100 bg-base-200 p-3 text-sm shadow-[0_12px_32px_rgb(0_0_0/0.45)]">
 					<h4 className="m-0 text-xs font-medium text-ink-100">{label}</h4>
 					{children}
 				</div>

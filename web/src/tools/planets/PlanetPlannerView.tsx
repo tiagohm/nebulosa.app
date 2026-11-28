@@ -89,7 +89,7 @@ const TAB_LABELS: Readonly<Record<PlanetTab, string>> = { apparition: 'Apparitio
 function PlanetViewerPanel({ state }: { readonly state: PlanetPlannerState }) {
 	const planet = state.planet
 	const half = SYSTEM_HALF_WIDTH[planet]
-	const zoom = usePanZoom({ maxHalfWidth: half, minHalfWidth: 0.5, initialHalfWidth: planet === 'mercury' || planet === 'venus' ? half : Math.min(half, planet === 'mars' ? 4 : half), aspect: ASPECT })
+	const zoom = usePanZoom({ maxHalfWidth: half, minHalfWidth: 0.5, initialHalfWidth: half, aspect: ASPECT })
 	const positions = state.playing && state.time !== undefined ? interpolateTrack(state.track, state.time) : undefined
 	const answer = state.state?.planet === planet ? state.state : undefined
 
@@ -223,7 +223,7 @@ export function PlanetPlanner() {
 			{(planet === 'mercury' || planet === 'venus') && (
 				<CollapsibleSection id="planets.daylight" title="Daylight" summary={`${view.sunLimitDegrees}° from the Sun`}>
 					<NumberInput label="Sun separation" value={view.sunLimitDegrees} min={SUN_LIMIT_DEGREES.min} max={SUN_LIMIT_DEGREES.max} step={1} suffix="°" onChange={(value) => (planetPlannerView.sunLimitDegrees = Math.max(SUN_LIMIT_DEGREES.min, Math.min(SUN_LIMIT_DEGREES.max, Math.round(value))))} />
-					<Notice>The daylight windows keep the planet at least this far from the Sun, never under 10°. Never point a telescope near the Sun; this browser remembers the limit.</Notice>
+					<Notice>The daylight windows keep the planet at least this far from the Sun, never under 10°. Never point a telescope near the Sun.</Notice>
 				</CollapsibleSection>
 			)}
 			<CollapsibleSection id="planets.ephemeris" title="Ephemeris" summary={sourceName(answer?.moons?.signature) ?? sourceName(answer?.signature)} defaultOpen={false}>

@@ -54,7 +54,7 @@ const MAX_FEATURES = 24
 const SCALE_FRACTION = 0.2
 
 // Arcseconds of the scale bar, the first that is at most SCALE_FRACTION of the view.
-const SCALE_STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 30, 60, 120, 300] as const
+const SCALE_STEPS = [0.01, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 30, 60, 120, 300, 500, 750, 1000].toReversed()
 
 export interface PlanetViewerProps {
 	readonly state?: PlanetState
@@ -272,7 +272,7 @@ export function PlanetViewer({ state, positions, orientation, box, radiiPerPixel
 
 	// The angular scale bar: the longest of SCALE_STEPS that fits SCALE_FRACTION of the view, in the lower left corner.
 	const radiusArcsec = disk.equatorialRadius * RAD2DEG * 3600
-	const scale = SCALE_STEPS.toReversed().find((arcsec) => arcsec / radiusArcsec <= box.width * SCALE_FRACTION)
+	const scale = SCALE_STEPS.find((arcsec) => arcsec / radiusArcsec <= box.width * SCALE_FRACTION)
 	const scaleLength = scale && scale / radiusArcsec
 	const scaleX = box.x + 16 * pixel
 	const scaleY = box.y + box.height - 16 * pixel

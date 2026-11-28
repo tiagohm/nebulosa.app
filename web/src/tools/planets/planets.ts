@@ -69,7 +69,7 @@ export const PLANET_HALF_WIDTH = 1.9
 // Widest half-width of the viewer, in planet radii: the outermost major moon with a margin (Deimos at 6.9 Mars radii,
 // Oberon at 22.8 Uranus radii, Triton at 14.3 Neptune radii, Charon at 16.5 Pluto radii); the close-up for Mercury and
 // Venus.
-export const SYSTEM_HALF_WIDTH: Readonly<Record<PlannerPlanet, number>> = { mercury: 2, venus: 2, mars: 8.5, uranus: 26, neptune: 17, pluto: 19 }
+export const SYSTEM_HALF_WIDTH: Readonly<Record<PlannerPlanet, number>> = { mercury: 2, venus: 2, mars: 17, uranus: 52, neptune: 34, pluto: 38 }
 
 // Above this ratio of the minor to the major axis of the apparent orbits, the moons' orbits are seen nearly face-on and
 // a time-down chart of one axis would mislead, so it is not drawn.

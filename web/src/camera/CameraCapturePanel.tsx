@@ -12,7 +12,7 @@ import { useActiveTimeZone } from '../location/useLocation'
 import { acquisitionSettings, activeProfile, exposureSettings, profileState, setAcquisitionSettings, setExposureSettings } from '../profile/profile'
 import type { CameraAcquisitionSettings, CameraExposureSettings, CameraIdentity } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
-import { Button, TOUCH_TARGET_CLASS } from '../ui/Button'
+import { Button } from '../ui/Button'
 import { DataList, DataRow } from '../ui/DataRow'
 import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
@@ -226,7 +226,7 @@ interface CaptureCommandsProps {
 function CaptureCommands({ session, capabilities, mode, pending, startable, blocker, onStart, onStop, onAbort, onResume }: CaptureCommandsProps) {
 	if (!captureRunning(session)) {
 		return (
-			<Button className={TOUCH_TARGET_CLASS} disabled={!startable || pending} title={startable ? undefined : blocker} onClick={onStart}>
+			<Button disabled={!startable || pending} title={startable ? undefined : blocker} onClick={onStart}>
 				{START_LABELS[mode]}
 			</Button>
 		)
@@ -237,15 +237,15 @@ function CaptureCommands({ session, capabilities, mode, pending, startable, bloc
 	return (
 		<div className="flex gap-2">
 			{session!.suspension?.state === 'released' && (
-				<Button className={`flex-1 ${TOUCH_TARGET_CLASS}`} title="Resume the capture a tool paused" disabled={pending || stopping} onClick={onResume}>
+				<Button className="flex-1" title="Resume the capture a tool paused" disabled={pending || stopping} onClick={onResume}>
 					Resume
 				</Button>
 			)}
-			<Button className={`flex-1 ${TOUCH_TARGET_CLASS}`} variant="secondary" title={stopping ? 'The capture stops once the frame being exposed is done' : 'Finish the frame being exposed, then stop'} disabled={pending || stopping} onClick={onStop}>
+			<Button className="flex-1" variant="secondary" title={stopping ? 'The capture stops once the frame being exposed is done' : 'Finish the frame being exposed, then stop'} disabled={pending || stopping} onClick={onStop}>
 				{stopping ? 'Stopping…' : 'Stop'}
 			</Button>
 			{capabilities?.canAbort && (
-				<Button className={`flex-1 ${TOUCH_TARGET_CLASS}`} variant="secondary" title="Stop now; the frame being exposed is discarded" disabled={pending} onClick={onAbort}>
+				<Button className="flex-1" variant="secondary" title="Stop now; the frame being exposed is discarded" disabled={pending} onClick={onAbort}>
 					Abort
 				</Button>
 			)}

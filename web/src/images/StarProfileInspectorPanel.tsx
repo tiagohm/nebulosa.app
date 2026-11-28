@@ -137,12 +137,12 @@ function Selection({ documentKey, state, star, settings, unavailable, hidden, un
 						{star && !measuring && <DataRow label="Centroid">{formatPixelPosition(star.profile.x, star.profile.y, 2)}</DataRow>}
 					</DataList>
 					<Actions>
-						<Button variant={changed && !measuring ? 'primary' : 'secondary'} className="pointer-coarse:min-h-12.5" disabled={measuring} title={measuring ? 'The star is being measured.' : undefined} onClick={() => void reinspectStar(imagesState, documentKey, settings)}>
+						<Button variant={changed && !measuring ? 'primary' : 'secondary'} disabled={measuring} title={measuring ? 'The star is being measured.' : undefined} onClick={() => void reinspectStar(imagesState, documentKey, settings)}>
 							Analyze Star
 						</Button>
 						<Button
 							variant="secondary"
-							className="pointer-coarse:min-h-12.5"
+
 							onClick={() => {
 								const view = imagesState.views[documentKey]
 								if (view) clearStarProfile(view)

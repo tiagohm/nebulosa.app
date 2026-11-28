@@ -2,7 +2,7 @@ import { clamp } from 'nebulosa/src/math/numerical/math'
 import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { anchoredTransform, beginGesture, type GestureAnchor, type GesturePointer, gestureTransform } from '../../sky/celestial/gesture'
 import type { ViewTransform } from '../../sky/celestial/types'
-import { IconButton, TOUCH_ICON_CLASS } from '../../ui/IconButton'
+import { IconButton } from '../../ui/IconButton'
 
 // Pan and zoom of a planetary viewer, and of the Local Views of the eclipse maps: one view that goes from the whole
 // satellite system (or diagram) down to the planet's (or a disk's) close-up.
@@ -215,10 +215,10 @@ export function PanZoomSurface({ zoom, planetHalfWidth, planet, focus, wholeLabe
 				{children}
 			</div>
 			<div className="flex flex-wrap items-center gap-1">
-				<IconButton icon="zoomOut" label="Zoom out" className={TOUCH_ICON_CLASS} disabled={zoom.widest} onClick={() => zoom.zoomBy(1 / BUTTON_ZOOM)} />
-				<IconButton icon="zoomIn" label="Zoom in" className={TOUCH_ICON_CLASS} disabled={zoom.closest} onClick={() => zoom.zoomBy(BUTTON_ZOOM)} />
-				<IconButton icon="actualSize" label={`${planet} close up`} className={TOUCH_ICON_CLASS} onClick={() => zoom.show(planetHalfWidth, focus)} />
-				<IconButton icon="fit" label={wholeLabel} className={TOUCH_ICON_CLASS} disabled={zoom.widest} onClick={() => zoom.show(Number.POSITIVE_INFINITY)} />
+				<IconButton icon="zoomOut" label="Zoom out" disabled={zoom.widest} onClick={() => zoom.zoomBy(1 / BUTTON_ZOOM)} />
+				<IconButton icon="zoomIn" label="Zoom in" disabled={zoom.closest} onClick={() => zoom.zoomBy(BUTTON_ZOOM)} />
+				<IconButton icon="actualSize" label={`${planet} close up`} onClick={() => zoom.show(planetHalfWidth, focus)} />
+				<IconButton icon="fit" label={wholeLabel} disabled={zoom.widest} onClick={() => zoom.show(Number.POSITIVE_INFINITY)} />
 				{legend && <span className="ml-auto flex items-center">{legend}</span>}
 			</div>
 		</div>

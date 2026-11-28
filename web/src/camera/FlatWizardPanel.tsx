@@ -16,7 +16,7 @@ import { activeProfile, exposureSettings, flatWizardSettings, profileState, setD
 import { type CameraIdentity, DEFAULT_FLAT_WIZARD_EFFECTIVE_CLIP, DEFAULT_FLAT_WIZARD_FILTER, FLAT_WIZARD_MAXIMUM_COUNT, FLAT_WIZARD_MAXIMUM_EXPOSURE, FLAT_WIZARD_MAXIMUM_FILTERS, FLAT_WIZARD_MAXIMUM_REJECTIONS, FLAT_WIZARD_MAXIMUM_TRIALS, type FlatWizardSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { navigate, routeState } from '../shell/route'
-import { Button, TOUCH_TARGET_CLASS } from '../ui/Button'
+import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
 import { Icon } from '../ui/Icon'
@@ -177,11 +177,11 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 					{running && session ? (
 						<>
 							{session.pending && (
-								<Button className={TOUCH_TARGET_CLASS} disabled={pending} onClick={() => void continueFlatWizard(flatWizardRuntime, session, session.pending!.stepId)}>
+								<Button disabled={pending} onClick={() => void continueFlatWizard(flatWizardRuntime, session, session.pending!.stepId)}>
 									Continue
 								</Button>
 							)}
-							<Button variant="secondary" className={TOUCH_TARGET_CLASS} title="Stop the session: the exposure in flight is lost, and the frames already saved stay" disabled={pending || session.state === 'stopping'} onClick={() => void stopFlatWizard(flatWizardRuntime, session)}>
+							<Button variant="secondary" title="Stop the session: the exposure in flight is lost, and the frames already saved stay" disabled={pending || session.state === 'stopping'} onClick={() => void stopFlatWizard(flatWizardRuntime, session)}>
 								{session.state === 'stopping' ? 'Stopping…' : 'Stop'}
 							</Button>
 						</>
@@ -189,15 +189,15 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 						<>
 							{followUp && (
 								<>
-									<Button className={TOUCH_TARGET_CLASS} title="Fill the Dark Library Wizard with the exposures of these flats; nothing moves until it is started" onClick={prepareDarkFlats}>
+									<Button title="Fill the Dark Library Wizard with the exposures of these flats; nothing moves until it is started" onClick={prepareDarkFlats}>
 										Prepare Matching Dark Flats
 									</Button>
-									<Button variant="secondary" className={TOUCH_TARGET_CLASS} onClick={() => navigate(routeState, { workspace: 'tools', tool: 'calibration-library' })}>
+									<Button variant="secondary" onClick={() => navigate(routeState, { workspace: 'tools', tool: 'calibration-library' })}>
 										Open Calibration Library
 									</Button>
 								</>
 							)}
-							<Button variant={followUp ? 'secondary' : 'primary'} className={TOUCH_TARGET_CLASS} title={startBlocker ?? preflight} disabled={startBlocker !== undefined || pending || device === undefined} onClick={start}>
+							<Button variant={followUp ? 'secondary' : 'primary'} title={startBlocker ?? preflight} disabled={startBlocker !== undefined || pending || device === undefined} onClick={start}>
 								{session ? 'Start Again' : 'Start'}
 							</Button>
 						</>
@@ -374,12 +374,12 @@ function FilterRow({ index, filter, name, wheel, named, brightness, open, remova
 			<Notice error={problems.target !== undefined}>{problems.target ?? 'The target applies to the brightest plane of the frame; the other planes of a color sensor are only checked for clipping.'}</Notice>
 			{brightness && (
 				<>
-					<Checkbox label="Set Panel Brightness" className={TOUCH_TARGET_CLASS} checked={filter.brightness !== undefined} disabled={disabled} onChange={(set) => onChange({ brightness: set ? brightness.value : undefined })} />
+					<Checkbox label="Set Panel Brightness" checked={filter.brightness !== undefined} disabled={disabled} onChange={(set) => onChange({ brightness: set ? brightness.value : undefined })} />
 					{filter.brightness !== undefined && <NumberInput label="Brightness" value={filter.brightness} min={brightness.min} max={brightness.max > brightness.min ? brightness.max : undefined} disabled={disabled} onChange={(value) => onChange({ brightness: value })} />}
 				</>
 			)}
 			{removable && (
-				<Button variant="secondary" className={`self-start ${TOUCH_TARGET_CLASS}`} disabled={disabled} onClick={onRemove}>
+				<Button variant="secondary" className="self-start" disabled={disabled} onClick={onRemove}>
 					Remove Filter
 				</Button>
 			)}

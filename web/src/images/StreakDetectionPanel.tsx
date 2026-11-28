@@ -251,10 +251,10 @@ function Analysis({ imageId, request, latest, shown, submitError, unavailable }:
 	return (
 		<CollapsibleSection id="images.streak-detection.analysis" title="Analysis" summary={status?.label}>
 			<Actions>
-				<Button className="pointer-coarse:min-h-12.5" disabled={reason !== undefined} title={reason} onClick={() => imageId !== undefined && void runStreakDetection(streaksState, imageId, request)}>
+				<Button disabled={reason !== undefined} title={reason} onClick={() => imageId !== undefined && void runStreakDetection(streaksState, imageId, request)}>
 					Run Detection
 				</Button>
-				<Button variant="secondary" className="pointer-coarse:min-h-12.5" disabled={!active} title={active ? undefined : 'No detection of this image is running.'} onClick={() => latest && void cancelStreakDetection(latest.jobId)}>
+				<Button variant="secondary" disabled={!active} title={active ? undefined : 'No detection of this image is running.'} onClick={() => latest && void cancelStreakDetection(latest.jobId)}>
 					Cancel
 				</Button>
 			</Actions>

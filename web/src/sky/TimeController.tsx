@@ -6,7 +6,7 @@ import { dateTimeFormat, formatLocalTime } from '../format'
 import { aborted } from '../http'
 import { nextOffsetChange, type WallTime, wallTimeAsUtc, wallTimeToInstant, zonedWallTime, zoneShortName } from '../location/zone'
 import { Button } from '../ui/Button'
-import { IconButton, TOUCH_ICON_CLASS } from '../ui/IconButton'
+import { IconButton } from '../ui/IconButton'
 import { Select } from '../ui/Select'
 import { StatusBadge, type StatusTone } from '../ui/StatusBadge'
 import { pauseSkyTime, playSkyTime, SKY_TIME_RATES, type SkyClock, setSkyTime, setSkyTimeNow, skyClock, skyTime, stepSkyTime } from './clock'
@@ -60,7 +60,7 @@ const inputClass = 'box-border h-9.5 min-w-0 rounded-sm border border-line-200 b
 
 // Classes of the bar's selects: wide enough for their longest option, 43.75 px tall on a coarse pointer like the
 // buttons, and on phones taking the room their row leaves.
-const SELECT_CLASS = 'w-36 flex-none max-sm:w-auto max-sm:flex-1 pointer-coarse:[&_[role=combobox]]:h-12.5'
+const SELECT_CLASS = 'w-36 flex-none max-sm:w-auto max-sm:flex-1'
 
 // Formats a rate in simulated seconds per real second, negative backwards: "1 min/s", "−1 h/s", "10×".
 function formatRate(rate: number) {
@@ -277,7 +277,7 @@ export function TimeController({ timeZone, observer }: TimeControllerProps) {
 						? `${which}: ${SUN_EVENT_NAMES[event.kind]} ${formatLocalTime(event.time, timeZone, time, false)}`
 						: `No ${direction > 0 ? 'later' : 'earlier'} sunset, astronomical twilight, or sunrise within a day`
 
-		return <IconButton icon={direction > 0 ? 'skipToEnd' : 'skipToStart'} label={label} disabled={!event} onClick={() => event && setSkyTime(skyClock, event.time)} className={TOUCH_ICON_CLASS} />
+		return <IconButton icon={direction > 0 ? 'skipToEnd' : 'skipToStart'} label={label} disabled={!event} onClick={() => event && setSkyTime(skyClock, event.time)} />
 	}
 
 	const status: { readonly tone: StatusTone; readonly label: string; readonly title: string } =
@@ -289,7 +289,7 @@ export function TimeController({ timeZone, observer }: TimeControllerProps) {
 
 	return (
 		<div className="flex min-h-12 flex-none flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line-100 bg-base-100 px-2 py-1.5">
-			<Button variant="secondary" disabled={clock.mode === 'now'} onClick={() => setSkyTimeNow(skyClock)} title={clock.mode === 'now' ? 'The map already shows the real current time' : 'Show the real current time (N)'} className="flex-none max-sm:order-3 pointer-coarse:h-12.5">
+			<Button variant="secondary" disabled={clock.mode === 'now'} onClick={() => setSkyTimeNow(skyClock)} title={clock.mode === 'now' ? 'The map already shows the real current time' : 'Show the real current time (N)'} className="flex-none max-sm:order-3">
 				Now
 			</Button>
 			<div className="flex min-w-0 items-center gap-2 max-sm:order-1 max-sm:w-full">
@@ -317,14 +317,14 @@ export function TimeController({ timeZone, observer }: TimeControllerProps) {
 			</div>
 			<div className="flex items-center gap-1 max-sm:order-2 max-sm:w-full">
 				{sunEventButton(-1)}
-				<IconButton icon="stepBack" label={`Back ${step}`} onClick={() => stepSkyTime(skyClock, -STEPS[step])} className={TOUCH_ICON_CLASS} />
+				<IconButton icon="stepBack" label={`Back ${step}`} onClick={() => stepSkyTime(skyClock, -STEPS[step])} />
 				<Select title="Step" options={STEP_LABELS} value={step} format={(label) => STEP_TEXT[label]} onChange={setStep} className={SELECT_CLASS} />
-				<IconButton icon="stepForward" label={`Forward ${step}`} onClick={() => stepSkyTime(skyClock, STEPS[step])} className={TOUCH_ICON_CLASS} />
+				<IconButton icon="stepForward" label={`Forward ${step}`} onClick={() => stepSkyTime(skyClock, STEPS[step])} />
 				{sunEventButton(1)}
 			</div>
 			<div className="flex items-center gap-1 max-sm:order-3 max-sm:min-w-0 max-sm:flex-1">
-				<IconButton icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} onClick={() => (playing ? pauseSkyTime(skyClock) : playSkyTime(skyClock, clock.rate))} className={TOUCH_ICON_CLASS} />
-				<IconButton icon="reverse" label={backwards ? 'Running backwards: run forwards' : 'Run backwards'} pressed={backwards} onClick={() => (playing ? playSkyTime(skyClock, -clock.rate) : (skyClock.rate = -clock.rate))} className={TOUCH_ICON_CLASS} />
+				<IconButton icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} onClick={() => (playing ? pauseSkyTime(skyClock) : playSkyTime(skyClock, clock.rate))} />
+				<IconButton icon="reverse" label={backwards ? 'Running backwards: run forwards' : 'Run backwards'} pressed={backwards} onClick={() => (playing ? playSkyTime(skyClock, -clock.rate) : (skyClock.rate = -clock.rate))} />
 				<Select
 					title="Speed"
 					options={RATE_OPTIONS}

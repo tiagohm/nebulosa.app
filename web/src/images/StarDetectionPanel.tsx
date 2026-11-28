@@ -215,10 +215,10 @@ function Execution({ imageId, request, job, submitError, unavailable }: Executio
 	return (
 		<CollapsibleSection id="images.star-detection.analysis" title="Analysis" summary={status?.label}>
 			<Actions>
-				<Button className="pointer-coarse:min-h-12.5" disabled={reason !== undefined} title={reason} onClick={() => imageId !== undefined && void runDetection(starsState, imageId, request)}>
+				<Button disabled={reason !== undefined} title={reason} onClick={() => imageId !== undefined && void runDetection(starsState, imageId, request)}>
 					Run Detection
 				</Button>
-				<Button variant="secondary" className="pointer-coarse:min-h-12.5" disabled={!active} title={active ? undefined : 'No detection of this image is running.'} onClick={() => job && void cancelDetection(job.jobId)}>
+				<Button variant="secondary" disabled={!active} title={active ? undefined : 'No detection of this image is running.'} onClick={() => job && void cancelDetection(job.jobId)}>
 					Cancel
 				</Button>
 			</Actions>

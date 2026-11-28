@@ -409,7 +409,7 @@ export function FileExplorerModal(props: FileExplorerModalProps) {
 					void browse(typed.trim())
 				}}
 			>
-				<IconButton icon="arrow" label={listing?.parent === undefined ? 'Parent directory: this is the top' : 'Parent directory (Backspace)'} disabled={listing?.parent === undefined || !!error} onClick={goUp} className="pointer-coarse:size-12.5" />
+				<IconButton icon="arrow" label={listing?.parent === undefined ? 'Parent directory: this is the top' : 'Parent directory (Backspace)'} disabled={listing?.parent === undefined || !!error} onClick={goUp} />
 				<input
 					ref={pathRef}
 					value={typed}
@@ -419,10 +419,10 @@ export function FileExplorerModal(props: FileExplorerModalProps) {
 					enterKeyHint="go"
 					autoCapitalize="off"
 					spellCheck={false}
-					className={cn(inputClassName, 'pointer-coarse:h-12.5')}
+					className={inputClassName}
 				/>
-				<IconButton icon="refresh" label="Refresh" disabled={loading || !listing} onClick={() => listing && void browse(listing.path, { keep: true })} className="pointer-coarse:size-12.5" />
-				<IconButton icon="newFolder" label={listing?.path ? 'New folder' : 'New folder: choose a drive first'} pressed={naming} disabled={!listing?.path || !!error} onClick={() => (naming ? cancelFolder() : setFolder(''))} className="pointer-coarse:size-12.5" />
+				<IconButton icon="refresh" label="Refresh" disabled={loading || !listing} onClick={() => listing && void browse(listing.path, { keep: true })} />
+				<IconButton icon="newFolder" label={listing?.path ? 'New folder' : 'New folder: choose a drive first'} pressed={naming} disabled={!listing?.path || !!error} onClick={() => (naming ? cancelFolder() : setFolder(''))} />
 			</form>
 			{shortcuts.length > 0 && (
 				<div className="no-scrollbar -mx-1 mt-2 flex flex-none gap-1.5 overflow-x-auto px-1 pb-0.5">
@@ -508,7 +508,7 @@ export function FileExplorerModal(props: FileExplorerModalProps) {
 										}}
 										autoCapitalize="off"
 										spellCheck={false}
-										className={cn(inputClassName, 'pointer-coarse:h-12.5')}
+										className={inputClassName}
 									/>
 									<Button type="submit" variant="secondary" disabled={!folder.trim() || folderTaken || creating} title={folderTaken ? 'A file or folder already has this name' : undefined}>
 										{creating ? 'Creating…' : 'Create'}
@@ -583,7 +583,7 @@ export function FileExplorerModal(props: FileExplorerModalProps) {
 					}}
 				>
 					<label className="flex-none text-sm text-ink-300">File name</label>
-					<input value={name} onChange={(e) => setName(e.target.value)} data-autofocus autoCapitalize="off" spellCheck={false} className={cn(inputClassName, 'pointer-coarse:h-12.5')} />
+					<input value={name} onChange={(e) => setName(e.target.value)} data-autofocus autoCapitalize="off" spellCheck={false} className={inputClassName} />
 				</form>
 			)}
 			{message && <p className="m-0 mt-3 text-sm text-danger">{message}</p>}

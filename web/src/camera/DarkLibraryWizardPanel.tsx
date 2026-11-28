@@ -14,7 +14,7 @@ import { activeProfile, darkLibraryWizardSettings, exposureSettings, profileStat
 import { type CameraIdentity, DARK_LIBRARY_WIZARD_MAXIMUM_COUNT, DARK_LIBRARY_WIZARD_MAXIMUM_GROUPS, DARK_LIBRARY_WIZARD_MAXIMUM_REJECTIONS, DEFAULT_DARK_LIBRARY_WIZARD_GROUP, type DarkLibraryWizardSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { navigate, routeState } from '../shell/route'
-import { Button, TOUCH_TARGET_CLASS } from '../ui/Button'
+import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
 import { Icon } from '../ui/Icon'
@@ -70,7 +70,7 @@ import { SessionStateText } from './SessionStateText'
 // browsing, importing, and building them are the Calibration Library's.
 
 // Classes of the icon buttons of a row: 38.5 px on a fine pointer, the 43.75 px touch target on a coarse one.
-const ICON_COMMAND_CLASS = 'size-11 pointer-coarse:size-12.5'
+const ICON_COMMAND_CLASS = 'size-11'
 
 // Camera a Dark Library Wizard panel acquires with, the devices of its setup, and the forms it edits.
 export interface DarkLibraryWizardTarget {
@@ -227,13 +227,12 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 						<>
 							{session.pending && <ContinueButton session={session} step={session.pending} pending={pending} />}
 							{session.pauseRequested ? (
-								<Button variant="secondary" className={TOUCH_TARGET_CLASS} title="Resume the session: resuming is your assertion of the light protection, and the temperature is confirmed again" disabled={pending} onClick={() => void resumeDarkLibraryWizard(darkLibraryWizardRuntime, session)}>
+								<Button variant="secondary" title="Resume the session: resuming is your assertion of the light protection, and the temperature is confirmed again" disabled={pending} onClick={() => void resumeDarkLibraryWizard(darkLibraryWizardRuntime, session)}>
 									Resume
 								</Button>
 							) : (
 								<Button
 									variant="secondary"
-									className={TOUCH_TARGET_CLASS}
 									title="Pause after the current frame: every device stays held, so other operations stay blocked until Resume or Stop"
 									disabled={pending || session.state === 'stopping' || session.state === 'restoring'}
 									onClick={() => void pauseDarkLibraryWizard(darkLibraryWizardRuntime, session)}
@@ -241,24 +240,14 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 									Pause
 								</Button>
 							)}
-							<Button
-								variant="secondary"
-								className={TOUCH_TARGET_CLASS}
-								title="Stop the session: the exposure in flight is lost, and the frames already saved stay"
-								disabled={pending || session.state === 'stopping' || session.state === 'restoring'}
-								onClick={() => void stopDarkLibraryWizard(darkLibraryWizardRuntime, session)}
-							>
+							<Button variant="secondary" title="Stop the session: the exposure in flight is lost, and the frames already saved stay" disabled={pending || session.state === 'stopping' || session.state === 'restoring'} onClick={() => void stopDarkLibraryWizard(darkLibraryWizardRuntime, session)}>
 								{session.state === 'stopping' ? 'Stopping…' : 'Stop'}
 							</Button>
 						</>
 					) : (
 						<>
-							{followUp && (
-								<Button className={TOUCH_TARGET_CLASS} onClick={() => navigate(routeState, { workspace: 'tools', tool: 'calibration-library' })}>
-									Open Calibration Library
-								</Button>
-							)}
-							<Button variant={followUp ? 'secondary' : 'primary'} className={TOUCH_TARGET_CLASS} title={startBlocker ?? warning} disabled={startBlocker !== undefined || pending || device === undefined} onClick={start}>
+							{followUp && <Button onClick={() => navigate(routeState, { workspace: 'tools', tool: 'calibration-library' })}>Open Calibration Library</Button>}
+							<Button variant={followUp ? 'secondary' : 'primary'} title={startBlocker ?? warning} disabled={startBlocker !== undefined || pending || device === undefined} onClick={start}>
 								{session ? 'Start Again' : 'Start'}
 							</Button>
 						</>
@@ -321,7 +310,7 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 					))}
 				</div>
 				{groups.length < DARK_LIBRARY_WIZARD_MAXIMUM_GROUPS && (
-					<Button variant="secondary" className={`self-start ${TOUCH_TARGET_CLASS}`} disabled={locked} onClick={addGroup}>
+					<Button variant="secondary" className="self-start" disabled={locked} onClick={addGroup}>
 						Add Group
 					</Button>
 				)}
@@ -334,7 +323,7 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 				<Notice>Estimates only: downloads, cooling, and rejected frames add to them. Groups of one temperature run together.</Notice>
 			</CollapsibleSection>
 			<CollapsibleSection id="images.dark-library-wizard.protection" title="Light Protection" summary={darkLibraryWizardProtectionSummary(protection)}>
-				<Checkbox label="Use Dark Filter" className={TOUCH_TARGET_CLASS} checked={protection.useDarkFilter} disabled={locked || !wheelAssigned} onChange={(useDarkFilter) => update({ useDarkFilter, ...(useDarkFilter && wheelState && { darkSlot: proposedDarkSlot(wheelState.names, settings.darkSlot) }) })} />
+				<Checkbox label="Use Dark Filter" checked={protection.useDarkFilter} disabled={locked || !wheelAssigned} onChange={(useDarkFilter) => update({ useDarkFilter, ...(useDarkFilter && wheelState && { darkSlot: proposedDarkSlot(wheelState.names, settings.darkSlot) }) })} />
 				{protection.useDarkFilter && wheelState && (
 					<Select
 						label="Dark Slot"
@@ -345,9 +334,9 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 						onChange={(value) => update({ darkSlot: Number(value) })}
 					/>
 				)}
-				<Checkbox label="Close Dust Cover" className={TOUCH_TARGET_CLASS} checked={protection.closeCover} disabled={locked || !coverAssigned} onChange={(closeCover) => update({ closeCover })} />
-				<Checkbox label="Turn Off Flat Panel" className={TOUCH_TARGET_CLASS} checked={protection.panelOff} disabled={locked || !panelAssigned} onChange={(panelOff) => update({ panelOff })} />
-				<Checkbox label="Verify With Test Frame" className={TOUCH_TARGET_CLASS} checked={protection.verifyFirstFrame} disabled={locked} onChange={(verifyFirstFrame) => update({ verifyFirstFrame })} />
+				<Checkbox label="Close Dust Cover" checked={protection.closeCover} disabled={locked || !coverAssigned} onChange={(closeCover) => update({ closeCover })} />
+				<Checkbox label="Turn Off Flat Panel" checked={protection.panelOff} disabled={locked || !panelAssigned} onChange={(panelOff) => update({ panelOff })} />
+				<Checkbox label="Verify With Test Frame" checked={protection.verifyFirstFrame} disabled={locked} onChange={(verifyFirstFrame) => update({ verifyFirstFrame })} />
 				{darkLibraryWizardManualCap(protection) && <Notice>With none of these selected, you block the light yourself with an opaque cap over the optical path.</Notice>}
 				{protection.panelOff && <Notice>An unlit panel may still let daylight through, so it may need another barrier.</Notice>}
 				{protection.useDarkFilter && <Notice>The name of a slot proves nothing: you confirm that it really holds an opaque filter.</Notice>}
@@ -377,7 +366,7 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 					<IconButton icon="folder" label="Choose directory" className={ICON_COMMAND_CLASS} disabled={locked} onClick={() => setChoosingDirectory(true)} />
 				</div>
 				<NumberInput label="Rejections per Group" value={settings.maximumRejections} min={0} max={DARK_LIBRARY_WIZARD_MAXIMUM_REJECTIONS} disabled={locked} onChange={(maximumRejections) => update({ maximumRejections })} />
-				<Checkbox label="Generate masters after acquisition" className={TOUCH_TARGET_CLASS} checked={settings.generateMasters === true} disabled={locked} onChange={(generateMasters) => update({ generateMasters: generateMasters || undefined })} />
+				<Checkbox label="Generate masters after acquisition" checked={settings.generateMasters === true} disabled={locked} onChange={(generateMasters) => update({ generateMasters: generateMasters || undefined })} />
 				<Notice>Frames are saved raw in darks/, named by date, camera, exposure, and temperature, never replacing a file. Rejected frames are kept in darks/rejected and do not count; the session fails when a group rejects more than this.</Notice>
 			</CollapsibleSection>
 			<CameraAcquisitionSection
@@ -442,7 +431,7 @@ function GroupRow({ index, group, count, problem, temperature, sensorTemperature
 		<GroupDisclosure title={`${index + 1}. ${groupLabel(group)}`} status={problem ? 'Invalid group' : counted(group.count, 'frame')} invalid={problem !== undefined} open={open} onToggle={onToggle}>
 			<ExposureTimeInput value={group.exposure} exposure={exposure} disabled={disabled} onChange={(value) => onChange({ exposure: value })} />
 			<NumberInput label="Frames" value={group.count} min={1} max={DARK_LIBRARY_WIZARD_MAXIMUM_COUNT} disabled={disabled} onChange={(frames) => onChange({ count: frames })} />
-			{temperature && <Checkbox label="Target Temperature" className={TOUCH_TARGET_CLASS} checked={group.temperature !== undefined} disabled={disabled} onChange={(set) => onChange({ temperature: set ? proposedDarkTemperature(sensorTemperature) : undefined })} />}
+			{temperature && <Checkbox label="Target Temperature" checked={group.temperature !== undefined} disabled={disabled} onChange={(set) => onChange({ temperature: set ? proposedDarkTemperature(sensorTemperature) : undefined })} />}
 			{group.temperature !== undefined && <NumberInput label="Temperature" value={group.temperature} min={-60} max={40} step={1} suffix="°C" disabled={disabled} onChange={(value) => onChange({ temperature: value })} />}
 			{problem && <Notice error>{problem}</Notice>}
 			<div className="flex items-center gap-1">
@@ -450,7 +439,7 @@ function GroupRow({ index, group, count, problem, temperature, sensorTemperature
 				{index < count - 1 && <IconButton icon="arrow" label={`Move group ${index + 1} down`} className={`${ICON_COMMAND_CLASS} rotate-180`} disabled={disabled} onClick={() => onMove(1)} />}
 				{count < DARK_LIBRARY_WIZARD_MAXIMUM_GROUPS && <IconButton icon="duplicate" label={`Duplicate group ${index + 1}`} className={ICON_COMMAND_CLASS} disabled={disabled} onClick={onDuplicate} />}
 				{count > 1 && (
-					<Button variant="secondary" className={`ml-auto ${TOUCH_TARGET_CLASS}`} disabled={disabled} onClick={onRemove}>
+					<Button variant="secondary" className="ml-auto" disabled={disabled} onClick={onRemove}>
 						Remove Group
 					</Button>
 				)}
@@ -502,14 +491,14 @@ function ContinueButton({ session, step, pending }: ContinueButtonProps) {
 
 	if (step.kind === 'protectionLost') {
 		return (
-			<Button className={TOUCH_TARGET_CLASS} title="Continue once the protection is back; it is checked again before the next frame" disabled={pending} onClick={confirm}>
+			<Button title="Continue once the protection is back; it is checked again before the next frame" disabled={pending} onClick={confirm}>
 				Continue
 			</Button>
 		)
 	}
 
 	return (
-		<Button variant="secondary" className={TOUCH_TARGET_CLASS} title="Keep this frame, accepted with warnings, and go on; Stop discards it into darks/rejected" disabled={pending} onClick={confirm}>
+		<Button variant="secondary" title="Keep this frame, accepted with warnings, and go on; Stop discards it into darks/rejected" disabled={pending} onClick={confirm}>
 			Continue Despite Warning
 		</Button>
 	)

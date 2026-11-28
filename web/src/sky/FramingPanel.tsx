@@ -16,7 +16,7 @@ import { profileState, setFramingShownInSky, setFramingVisible } from '../profil
 import type { SkyFramingSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { showFraming } from '../tools/framing/framing'
-import { Button, TOUCH_TARGET_CLASS } from '../ui/Button'
+import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { LinkButton } from '../ui/LinkButton'
 import { Notice } from '../ui/Notice'
@@ -98,15 +98,15 @@ export function FramingPanel({ framings, framing, target, onOpenFraming }: Frami
 	return (
 		<>
 			<CollapsibleSection id="sky.framing.display" title="Fields of View" summary={visible ? (target ? `Around ${target.name}` : 'On') : 'Off'}>
-				<Checkbox label="Show fields of view" checked={visible} onChange={(next) => setFramingVisible(profileState, next)} className={TOUCH_TARGET_CLASS} />
+				<Checkbox label="Show fields of view" checked={visible} onChange={(next) => setFramingVisible(profileState, next)} />
 				{visible && <Notice>{drawingState(target, drawn, framingsSmall === true)}</Notice>}
 				<div>
 					{onOpenFraming ? (
-						<Button variant="secondary" className={TOUCH_TARGET_CLASS} title={target && `Open the Framing tool centered on ${target.name}`} onClick={onOpenFraming}>
+						<Button variant="secondary" title={target && `Open the Framing tool centered on ${target.name}`} onClick={onOpenFraming}>
 							Open in Framing
 						</Button>
 					) : (
-						<Button variant="secondary" className={TOUCH_TARGET_CLASS} onClick={() => showFraming(saved[0]?.id ?? framings[0].id)}>
+						<Button variant="secondary" onClick={() => showFraming(saved[0]?.id ?? framings[0].id)}>
 							Open Framing
 						</Button>
 					)}
@@ -184,7 +184,7 @@ function FramingRow({ framing, visible, shown, actions }: FramingRowProps) {
 		<li className="flex flex-col">
 			<div className="flex items-center gap-2">
 				{drawable ? (
-					<Checkbox label={framing.name} checked={shown} disabled={!visible} title={visible ? undefined : 'Turn on Show fields of view to draw it.'} onChange={(next) => setFramingShownInSky(profileState, framing.id, next)} className={cn('min-w-0 flex-1 wrap-anywhere', TOUCH_TARGET_CLASS)} />
+					<Checkbox label={framing.name} checked={shown} disabled={!visible} title={visible ? undefined : 'Turn on Show fields of view to draw it.'} onChange={(next) => setFramingShownInSky(profileState, framing.id, next)} className="min-w-0 flex-1 wrap-anywhere" />
 				) : (
 					<span className={cn('min-w-0 flex-1 text-sm leading-5 text-ink-300 wrap-anywhere', ROW_INDENT)}>{framing.name}</span>
 				)}

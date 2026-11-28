@@ -36,7 +36,7 @@ import { activeProfile, cameraPlateSolving, exposureSettings, pointingModelSetti
 import { type CameraIdentity, POINTING_MODEL_MAXIMUM_POINTS, POINTING_MODEL_MINIMUM_POINTS, POINTING_MODEL_PRESETS, type PointingModelSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { navigate, routeState } from '../shell/route'
-import { Button, TOUCH_TARGET_CLASS } from '../ui/Button'
+import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { ConfirmButton } from '../ui/ConfirmButton'
 import { DataList, DataRow } from '../ui/DataRow'
@@ -181,41 +181,22 @@ export function PointingModelBuilderSections({ device, availability, role, mount
 					{running ? (
 						<>
 							{session!.state === 'paused' ? (
-								<Button className={TOUCH_TARGET_CLASS} title="Go on with the next point" disabled={pending} onClick={() => void resumeMountPointing(mountPointingRuntime, session!)}>
+								<Button title="Go on with the next point" disabled={pending} onClick={() => void resumeMountPointing(mountPointingRuntime, session!)}>
 									Resume
 								</Button>
 							) : (
-								<Button
-									variant="secondary"
-									className={TOUCH_TARGET_CLASS}
-									title="Stop after the current point; the samples are kept"
-									disabled={pending || session!.state === 'blocked' || session!.state === 'pausing' || session!.state === 'stopping'}
-									onClick={() => void pauseMountPointing(mountPointingRuntime, session!)}
-								>
+								<Button variant="secondary" title="Stop after the current point; the samples are kept" disabled={pending || session!.state === 'blocked' || session!.state === 'pausing' || session!.state === 'stopping'} onClick={() => void pauseMountPointing(mountPointingRuntime, session!)}>
 									{session!.state === 'pausing' ? 'Pausing…' : 'Pause'}
 								</Button>
 							)}
-							<Button variant="secondary" className={TOUCH_TARGET_CLASS} title="End the session and keep its samples" disabled={pending || session!.state === 'stopping'} onClick={() => void stopMountPointing(mountPointingRuntime, session!)}>
+							<Button variant="secondary" title="End the session and keep its samples" disabled={pending || session!.state === 'stopping'} onClick={() => void stopMountPointing(mountPointingRuntime, session!)}>
 								{session!.state === 'stopping' ? 'Stopping…' : 'Stop'}
 							</Button>
 						</>
 					) : (
 						<>
-							{unfitted && (
-								<Button className={TOUCH_TARGET_CLASS} onClick={() => openModel(unfitted.modelId)}>
-									Open Mount Pointing Model
-								</Button>
-							)}
-							<ConfirmButton
-								variant={unfitted ? 'secondary' : 'primary'}
-								className={TOUCH_TARGET_CLASS}
-								disabled={blocker !== undefined || pending}
-								tooltip={blocker}
-								title={`Slew ${mount.device?.name ?? 'the mount'} across the sky?`}
-								confirmLabel="Start Sampling"
-								onConfirm={start}
-								message={startMessage(mountName, plan, settings)}
-							>
+							{unfitted && <Button onClick={() => openModel(unfitted.modelId)}>Open Mount Pointing Model</Button>}
+							<ConfirmButton variant={unfitted ? 'secondary' : 'primary'} disabled={blocker !== undefined || pending} tooltip={blocker} title={`Slew ${mount.device?.name ?? 'the mount'} across the sky?`} confirmLabel="Start Sampling" onConfirm={start} message={startMessage(mountName, plan, settings)}>
 								Start Sampling
 							</ConfirmButton>
 						</>
@@ -419,7 +400,6 @@ function Results({ model, verifying, locked, blocker, onVerify }: ResultsProps) 
 				{gate === 'passed' && (
 					<ConfirmButton
 						variant="secondary"
-						className={TOUCH_TARGET_CLASS}
 						disabled={locked || verifying}
 						tooltip={blocker}
 						title="Verify this revision on the sky?"
@@ -430,7 +410,7 @@ function Results({ model, verifying, locked, blocker, onVerify }: ResultsProps) 
 						{latest.verified ? 'Verify Again' : 'Verify on the Sky'}
 					</ConfirmButton>
 				)}
-				<Button variant="secondary" className={TOUCH_TARGET_CLASS} onClick={() => openModel(model.modelId)}>
+				<Button variant="secondary" onClick={() => openModel(model.modelId)}>
 					Open Mount Pointing Model
 				</Button>
 			</div>

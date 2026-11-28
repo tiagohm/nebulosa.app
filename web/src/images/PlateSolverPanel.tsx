@@ -299,10 +299,10 @@ function Execution({ documentKey, imageId, request, latest, shown, submitError, 
 	return (
 		<CollapsibleSection id="images.plate-solver.execution" title="Solve" summary={status?.label}>
 			<Actions>
-				<Button className="pointer-coarse:min-h-12.5" disabled={reason !== undefined} title={reason} onClick={() => void solve()}>
+				<Button disabled={reason !== undefined} title={reason} onClick={() => void solve()}>
 					Solve Image
 				</Button>
-				<Button variant="secondary" className="pointer-coarse:min-h-12.5" disabled={!active} title={active ? undefined : 'No solve of this image is running.'} onClick={() => latest && void cancelPlateSolve(latest.jobId)}>
+				<Button variant="secondary" disabled={!active} title={active ? undefined : 'No solve of this image is running.'} onClick={() => latest && void cancelPlateSolve(latest.jobId)}>
 					Cancel
 				</Button>
 			</Actions>

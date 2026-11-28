@@ -15,7 +15,7 @@ import type { LiveStackingSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { CUSTOM_PRESET } from '../tools/imagestacking/presets'
 import { Actions } from '../ui/Actions'
-import { Button, TOUCH_TARGET_CLASS } from '../ui/Button'
+import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { ConfirmButton } from '../ui/ConfirmButton'
 import { DataList, DataRow } from '../ui/DataRow'
@@ -201,11 +201,11 @@ function SessionSection({ document, camera, session, settings }: SessionSectionP
 			{!active && !stopping && (
 				<Actions>
 					{discards ? (
-						<ConfirmButton className={TOUCH_TARGET_CLASS} variant="secondary" disabled={busy} title="Start a new session?" message={`Starting a new session closes this one. ${discards}`} confirmLabel="Discard and Start" destructive onConfirm={start}>
+						<ConfirmButton variant="secondary" disabled={busy} title="Start a new session?" message={`Starting a new session closes this one. ${discards}`} confirmLabel="Discard and Start" destructive onConfirm={start}>
 							Start New Session
 						</ConfirmButton>
 					) : (
-						<Button className={TOUCH_TARGET_CLASS} disabled={busy} onClick={start}>
+						<Button disabled={busy} onClick={start}>
 							{session ? 'Start New Session' : 'Start'}
 						</Button>
 					)}
@@ -214,18 +214,18 @@ function SessionSection({ document, camera, session, settings }: SessionSectionP
 			{active && (
 				<Actions>
 					{session?.state === 'paused' ? (
-						<Button className={TOUCH_TARGET_CLASS} disabled={busy} title="Stack the frames that arrive again" onClick={() => send('resume')}>
+						<Button disabled={busy} title="Stack the frames that arrive again" onClick={() => send('resume')}>
 							Resume
 						</Button>
 					) : (
-						<Button className={TOUCH_TARGET_CLASS} variant="secondary" disabled={busy} title="Skip the frames that arrive; those already queued are still stacked" onClick={() => send('pause')}>
+						<Button variant="secondary" disabled={busy} title="Skip the frames that arrive; those already queued are still stacked" onClick={() => send('pause')}>
 							Pause
 						</Button>
 					)}
-					<Button className={TOUCH_TARGET_CLASS} variant="secondary" disabled={busy} title="Stack the frames already queued, then stop; the stacks stay" onClick={() => send('stop')}>
+					<Button variant="secondary" disabled={busy} title="Stack the frames already queued, then stop; the stacks stay" onClick={() => send('stop')}>
 						Stop
 					</Button>
-					<Button className={TOUCH_TARGET_CLASS} variant="secondary" disabled={busy} title="Start a new field with the next good frame, as after a slew to another target" onClick={() => send('fields')}>
+					<Button variant="secondary" disabled={busy} title="Start a new field with the next good frame, as after a slew to another target" onClick={() => send('fields')}>
 						New Field
 					</Button>
 				</Actions>
@@ -233,38 +233,28 @@ function SessionSection({ document, camera, session, settings }: SessionSectionP
 			{session && (
 				<Actions>
 					{(active || stopping) && (
-						<Button className={TOUCH_TARGET_CLASS} variant="secondary" disabled={busy} title="Stop now: the queued frames are skipped, the frame being stacked completes, and the stacks stay" onClick={() => send('abort')}>
+						<Button variant="secondary" disabled={busy} title="Stop now: the queued frames are skipped, the frame being stacked completes, and the stacks stay" onClick={() => send('abort')}>
 							Abort
 						</Button>
 					)}
 					{session.state !== 'failed' &&
 						(discards ? (
-							<ConfirmButton
-								className={TOUCH_TARGET_CLASS}
-								variant="secondary"
-								disabled={busy}
-								tooltip="Discard every stack and start over; frames already queued go into new stacks"
-								title="Reset the session?"
-								message={discards}
-								confirmLabel="Discard the Stacks"
-								destructive
-								onConfirm={() => send('reset')}
-							>
+							<ConfirmButton variant="secondary" disabled={busy} tooltip="Discard every stack and start over; frames already queued go into new stacks" title="Reset the session?" message={discards} confirmLabel="Discard the Stacks" destructive onConfirm={() => send('reset')}>
 								Reset
 							</ConfirmButton>
 						) : (
-							<Button className={TOUCH_TARGET_CLASS} variant="secondary" disabled={busy} title="Start over; the session holds no stack yet" onClick={() => send('reset')}>
+							<Button variant="secondary" disabled={busy} title="Start over; the session holds no stack yet" onClick={() => send('reset')}>
 								Reset
 							</Button>
 						))}
 					{!active &&
 						!stopping &&
 						(discards ? (
-							<ConfirmButton className={TOUCH_TARGET_CLASS} variant="secondary" disabled={busy} tooltip="Close the session; its stacks are discarded" title="Close the session?" message={discards} confirmLabel="Discard and Close" destructive onConfirm={close}>
+							<ConfirmButton variant="secondary" disabled={busy} tooltip="Close the session; its stacks are discarded" title="Close the session?" message={discards} confirmLabel="Discard and Close" destructive onConfirm={close}>
 								Close
 							</ConfirmButton>
 						) : (
-							<Button className={TOUCH_TARGET_CLASS} variant="secondary" disabled={busy} title="Close the session" onClick={close}>
+							<Button variant="secondary" disabled={busy} title="Close the session" onClick={close}>
 								Close
 							</Button>
 						))}

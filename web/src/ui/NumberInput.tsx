@@ -24,7 +24,7 @@ const stepButtonClassName =
 
 // Look of the text field between the step buttons: square corners against the buttons, centered tabular figures,
 // raised while focused so its focus ring is drawn over the buttons, and as tall as the frame on a coarse pointer.
-export const stepperInputClassName = cn(inputClassName, 'relative flex-1 rounded-none text-center tabular-nums focus:z-1 pointer-coarse:h-12.5')
+export const stepperInputClassName = cn(inputClassName, 'relative flex-1 rounded-none text-center tabular-nums focus:z-1')
 
 // Props of the frame of a numeric field.
 export interface StepperFrameProps {

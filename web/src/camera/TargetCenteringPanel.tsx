@@ -22,7 +22,7 @@ import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { navigate, routeState } from '../shell/route'
 import { skyState } from '../sky/sky'
 import { Actions } from '../ui/Actions'
-import { Button, TOUCH_TARGET_CLASS } from '../ui/Button'
+import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { ConfirmButton } from '../ui/ConfirmButton'
 import { DataList, DataRow } from '../ui/DataRow'
@@ -173,20 +173,13 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 				{stale && <Notice>This result is for the previous target; Center or Verify Only measures the one entered now.</Notice>}
 				<div className="flex flex-wrap gap-2">
 					{running ? (
-						<Button
-							variant="secondary"
-							className={TOUCH_TARGET_CLASS}
-							title={session!.state === 'blocked' ? 'Dismiss the session; check the mount first' : 'Stop the session and the mount'}
-							disabled={pending || session!.state === 'stopping'}
-							onClick={() => void stopTargetCentering(targetCenteringRuntime, session!)}
-						>
+						<Button variant="secondary" title={session!.state === 'blocked' ? 'Dismiss the session; check the mount first' : 'Stop the session and the mount'} disabled={pending || session!.state === 'stopping'} onClick={() => void stopTargetCentering(targetCenteringRuntime, session!)}>
 							{session!.state === 'blocked' ? 'Dismiss' : session!.state === 'stopping' ? 'Stopping…' : 'Stop'}
 						</Button>
 					) : (
 						<>
 							<ConfirmButton
 								variant="primary"
-								className={TOUCH_TARGET_CLASS}
 								disabled={centerBlocker !== undefined || pending}
 								tooltip={centerBlocker}
 								title={`Center ${draft?.label ?? 'the target'} with ${mountName}?`}
@@ -196,7 +189,7 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 							>
 								Center
 							</ConfirmButton>
-							<Button variant="secondary" className={TOUCH_TARGET_CLASS} title={verifyBlocker ?? 'Expose and solve to measure the distance; the mount is not moved'} disabled={verifyBlocker !== undefined || pending} onClick={() => run('verifyOnly')}>
+							<Button variant="secondary" title={verifyBlocker ?? 'Expose and solve to measure the distance; the mount is not moved'} disabled={verifyBlocker !== undefined || pending} onClick={() => run('verifyOnly')}>
 								Verify Only
 							</Button>
 						</>

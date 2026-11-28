@@ -12,7 +12,7 @@ import { activeProfile, darvSettings, exposureSettings, profileState, setDarvSet
 import { type CameraIdentity, DARV_MAXIMUM_LEG_DURATION, DARV_MINIMUM_LEG_DURATION, type DarvSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { navigate, routeState } from '../shell/route'
-import { Button, TOUCH_TARGET_CLASS } from '../ui/Button'
+import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
 import { LinkButton } from '../ui/LinkButton'
@@ -146,16 +146,16 @@ export function DarvSections({ device, availability, mount, settings: identity }
 				)}
 				<div className="flex flex-wrap gap-2">
 					{measuring ? (
-						<Button variant="secondary" className={TOUCH_TARGET_CLASS} title="Stop the mount and discard the frame" disabled={pending} onClick={() => void abortDarv(darvRuntime, session!)}>
+						<Button variant="secondary" title="Stop the mount and discard the frame" disabled={pending} onClick={() => void abortDarv(darvRuntime, session!)}>
 							Abort
 						</Button>
 					) : (
 						<>
-							<Button className={TOUCH_TARGET_CLASS} title={blocker} disabled={blocker !== undefined || pending} onClick={measure}>
+							<Button title={blocker} disabled={blocker !== undefined || pending} onClick={measure}>
 								{sameMount ? 'Repeat Measurement' : 'Start Measurement'}
 							</Button>
 							{open && (
-								<Button variant="secondary" className={TOUCH_TARGET_CLASS} title="End the session; the mount stays where it is" disabled={pending} onClick={() => void finishDarv(darvRuntime, session!, settings.stopTracking)}>
+								<Button variant="secondary" title="End the session; the mount stays where it is" disabled={pending} onClick={() => void finishDarv(darvRuntime, session!, settings.stopTracking)}>
 									Finish Session
 								</Button>
 							)}

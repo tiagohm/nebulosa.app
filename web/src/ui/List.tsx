@@ -67,7 +67,7 @@ export interface ListItemProps {
 	readonly description?: ReactNode
 	// Trailing content before the chevron, such as a count or a status badge.
 	readonly meta?: ReactNode
-	// Whether the item is the selected one, marked in Ember and named "Selected" for screen readers.
+	// Whether the item is the selected one, marked in Ember.
 	readonly selected?: boolean
 	// Whether the item takes the focus when it mounts and when the modal holding it opens.
 	readonly autoFocus?: boolean

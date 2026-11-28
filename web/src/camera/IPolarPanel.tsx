@@ -17,7 +17,7 @@ import { activeProfile, cameraPlateSolving, exposureSettings, ipolarSettings, pr
 import { type CameraIdentity, DEFAULT_IPOLAR_DARK_SETTINGS, IPOLAR_MAXIMUM_ROTATION, IPOLAR_MINIMUM_ROTATION, type IPolarDarkSettings, type IPolarSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { navigate, routeState } from '../shell/route'
-import { Button, TOUCH_TARGET_CLASS } from '../ui/Button'
+import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
 import { LinkButton } from '../ui/LinkButton'
@@ -158,28 +158,27 @@ export function IPolarSections({ device, availability, mount, settings: identity
 					{running ? (
 						<>
 							{session!.state === 'waitingForRotation' && (
-								<Button className={TOUCH_TARGET_CLASS} title="Tell iPolar the RA axis was turned; nothing is moved" disabled={pending} onClick={() => void confirmIPolarRotation(ipolarRuntime, session!)}>
+								<Button title="Tell iPolar the RA axis was turned; nothing is moved" disabled={pending} onClick={() => void confirmIPolarRotation(ipolarRuntime, session!)}>
 									Rotation Done
 								</Button>
 							)}
 							{(session!.state === 'readyToRefine' || session!.state === 'refinementPaused') && (
-								<Button className={TOUCH_TARGET_CLASS} title="Take frames and refresh the error while you turn the knobs" disabled={pending} onClick={() => void startIPolarRefinement(ipolarRuntime, session!)}>
+								<Button title="Take frames and refresh the error while you turn the knobs" disabled={pending} onClick={() => void startIPolarRefinement(ipolarRuntime, session!)}>
 									{session!.state === 'readyToRefine' ? 'Start Refinement' : 'Resume Refinement'}
 								</Button>
 							)}
 							{session!.state === 'refining' && (
-								<Button variant="secondary" className={TOUCH_TARGET_CLASS} title="Stop taking frames; the devices stay held" disabled={pending} onClick={() => void stopIPolarRefinement(ipolarRuntime, session!)}>
+								<Button variant="secondary" title="Stop taking frames; the devices stay held" disabled={pending} onClick={() => void stopIPolarRefinement(ipolarRuntime, session!)}>
 									Pause Refinement
 								</Button>
 							)}
 							{session!.calibration && session!.state !== 'stopping' && (
-								<Button variant="secondary" className={TOUCH_TARGET_CLASS} title="End the session as completed and keep its last measurement" disabled={pending} onClick={() => void finishIPolar(ipolarRuntime, session!)}>
+								<Button variant="secondary" title="End the session as completed and keep its last measurement" disabled={pending} onClick={() => void finishIPolar(ipolarRuntime, session!)}>
 									Finish
 								</Button>
 							)}
 							<Button
 								variant={session!.state === 'rotating' ? 'primary' : 'secondary'}
-								className={TOUCH_TARGET_CLASS}
 								title={session!.state === 'rotating' ? 'Stop the RA rotation and end the session' : 'End the session as stopped'}
 								disabled={pending || session!.state === 'stopping'}
 								onClick={() => void stopIPolar(ipolarRuntime, session!)}
@@ -188,7 +187,7 @@ export function IPolarSections({ device, availability, mount, settings: identity
 							</Button>
 						</>
 					) : (
-						<Button className={TOUCH_TARGET_CLASS} title={blocker} disabled={blocker !== undefined || pending} onClick={start}>
+						<Button title={blocker} disabled={blocker !== undefined || pending} onClick={start}>
 							Start Polar Alignment
 						</Button>
 					)}

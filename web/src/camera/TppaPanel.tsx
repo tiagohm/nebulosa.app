@@ -13,7 +13,7 @@ import { activeProfile, cameraPlateSolving, exposureSettings, profileState, setT
 import { type CameraIdentity, TPPA_MAXIMUM_ROTATION, TPPA_MINIMUM_ROTATION, type TppaSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { navigate, routeState } from '../shell/route'
-import { Button, TOUCH_TARGET_CLASS } from '../ui/Button'
+import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
 import { LinkButton } from '../ui/LinkButton'
@@ -135,21 +135,21 @@ export function TppaSections({ device, availability, mount, settings: identity }
 					{running ? (
 						<>
 							{(session!.state === 'readyToRefine' || session!.state === 'refinementPaused') && (
-								<Button className={TOUCH_TARGET_CLASS} title="Take frames and refresh the error while you turn the knobs" disabled={pending} onClick={() => void startTppaRefinement(tppaRuntime, session!)}>
+								<Button title="Take frames and refresh the error while you turn the knobs" disabled={pending} onClick={() => void startTppaRefinement(tppaRuntime, session!)}>
 									{session!.state === 'readyToRefine' ? 'Start Refinement' : 'Resume Refinement'}
 								</Button>
 							)}
 							{session!.state === 'refining' && (
-								<Button variant="secondary" className={TOUCH_TARGET_CLASS} title="Stop taking frames; the devices stay held" disabled={pending} onClick={() => void stopTppaRefinement(tppaRuntime, session!)}>
+								<Button variant="secondary" title="Stop taking frames; the devices stay held" disabled={pending} onClick={() => void stopTppaRefinement(tppaRuntime, session!)}>
 									Pause Refinement
 								</Button>
 							)}
-							<Button variant="secondary" className={TOUCH_TARGET_CLASS} title="End the session and keep its last estimate" disabled={pending || session!.state === 'stopping'} onClick={() => void stopTppa(tppaRuntime, session!)}>
+							<Button variant="secondary" title="End the session and keep its last estimate" disabled={pending || session!.state === 'stopping'} onClick={() => void stopTppa(tppaRuntime, session!)}>
 								{session!.state === 'stopping' ? 'Stopping…' : 'Stop'}
 							</Button>
 						</>
 					) : (
-						<Button className={TOUCH_TARGET_CLASS} title={blocker} disabled={blocker !== undefined || pending} onClick={start}>
+						<Button title={blocker} disabled={blocker !== undefined || pending} onClick={start}>
 							Start Polar Alignment
 						</Button>
 					)}

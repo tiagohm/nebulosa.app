@@ -161,7 +161,7 @@ function CenterControls() {
 				<div className="flex flex-wrap gap-2 self-end">
 					<Button
 						variant="secondary"
-						className="pointer-coarse:min-h-12.5"
+
 						disabled={typeof target === 'string'}
 						title={typeof target === 'string' ? target : `Centers the preview on ${target.source === 'sky' ? target.name : 'the selection'}.`}
 						onClick={() => typeof target !== 'string' && target.source === 'sky' && setPreviewCenter(framingPreviewState, target, target.name)}
@@ -170,7 +170,7 @@ function CenterControls() {
 					</Button>
 					<Button
 						variant="secondary"
-						className="pointer-coarse:min-h-12.5"
+
 						disabled={!pointing}
 						title={pointing ? `Centers the preview where ${mountName} points now.` : mount.target ? `${mountName} is not connected.` : 'The profile has no mount on an open connection: assign one in the Equipment Setup.'}
 						onClick={() => pointing && setPreviewCenter(framingPreviewState, mountCenter(pointing, Date.now()), mountName)}
@@ -261,7 +261,7 @@ function SelectionStrip({ framing, panel, onRotate }: SelectionStripProps) {
 				</span>
 			</div>
 			{editable && <RotationInput className="w-48" value={framing.optics.rotation} onChange={onRotate} />}
-			<Button variant="secondary" className="pointer-coarse:min-h-12.5" onClick={() => panel.setOpen(true)}>
+			<Button variant="secondary" onClick={() => panel.setOpen(true)}>
 				{editable ? 'Edit Framing' : 'Show Details'}
 			</Button>
 		</div>
@@ -346,7 +346,7 @@ function FramingLegend({ framings, selectedId, hidden, empty }: FramingLegendPro
 									</span>
 								</span>
 							</button>
-							<IconButton icon={off ? 'eyeOff' : 'eye'} label={off ? `Show ${framing.name} on the preview` : `Hide ${framing.name} from the preview`} onClick={() => setFramingHidden(framingPreviewState, framing.id, !off)} className="mr-1.5 flex-none pointer-coarse:size-12.5" />
+							<IconButton icon={off ? 'eyeOff' : 'eye'} label={off ? `Show ${framing.name} on the preview` : `Hide ${framing.name} from the preview`} onClick={() => setFramingHidden(framingPreviewState, framing.id, !off)} className="mr-1.5 flex-none" />
 						</li>
 					)
 				})}

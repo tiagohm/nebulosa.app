@@ -18,7 +18,7 @@ export interface CheckboxProps {
 	readonly className?: string
 	// Tooltip of the box and its label, such as what checking it selects.
 	readonly title?: string
-	// Whether the label is read only by assistive technology, for a box whose column or row already says what it is.
+	// Whether the label is left out, for a box whose column or row already says what it is; its title names it then.
 	readonly hideLabel?: boolean
 }
 

@@ -10,7 +10,7 @@ import { activeProfile, mountRemoteBinding, profileCamera, profileState, setMoun
 import { type CameraIdentity, MOUNT_REMOTE_PROTOCOLS } from '../../profile/schema'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { WorkspaceLayout } from '../../shell/WorkspaceLayout'
-import { Button, TOUCH_TARGET_CLASS } from '../../ui/Button'
+import { Button } from '../../ui/Button'
 import { DataList, DataRow } from '../../ui/DataRow'
 import { Notice } from '../../ui/Notice'
 import { NumberInput } from '../../ui/NumberInput'
@@ -122,11 +122,11 @@ function ProtocolPanel({ protocol, device, identity, blocker }: ProtocolPanelPro
 			{error && <Notice error>{error}</Notice>}
 			<div className="flex">
 				{server ? (
-					<Button variant="secondary" disabled={!!pending} title={pending ? 'Waiting for the server to answer.' : undefined} className={cn(TOUCH_TARGET_CLASS, 'max-sm:flex-1')} onClick={() => void stopRemoteServer(mountRemoteControlState, server.connectionId, server.deviceId, protocol)}>
+					<Button variant="secondary" disabled={!!pending} title={pending ? 'Waiting for the server to answer.' : undefined} className="max-sm:flex-1" onClick={() => void stopRemoteServer(mountRemoteControlState, server.connectionId, server.deviceId, protocol)}>
 						{pending === 'stop' ? 'Stopping…' : 'Stop'}
 					</Button>
 				) : (
-					<Button disabled={!device || startReason !== undefined} title={startReason} className={cn(TOUCH_TARGET_CLASS, 'max-sm:flex-1')} onClick={start}>
+					<Button disabled={!device || startReason !== undefined} title={startReason} className="max-sm:flex-1" onClick={start}>
 						{pending === 'start' ? 'Starting…' : 'Start'}
 					</Button>
 				)}
@@ -181,7 +181,7 @@ function ClientList({ server }: { readonly server: MountRemoteServer }) {
 						return (
 							<li key={client.id} className="flex items-center justify-between gap-3 text-sm leading-5">
 								<span className="min-w-0 truncate text-ink-100 tabular-nums">{formatEndpoint(client.ip, client.port)}</span>
-								<Button variant="secondary" disabled={disconnecting} title={disconnecting ? 'Waiting for the server to answer.' : undefined} className={TOUCH_TARGET_CLASS} onClick={() => void disconnectRemoteClient(mountRemoteControlState, server, client.id)}>
+								<Button variant="secondary" disabled={disconnecting} title={disconnecting ? 'Waiting for the server to answer.' : undefined} onClick={() => void disconnectRemoteClient(mountRemoteControlState, server, client.id)}>
 									{disconnecting ? 'Disconnecting…' : 'Disconnect'}
 								</Button>
 							</li>

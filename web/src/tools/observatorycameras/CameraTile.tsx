@@ -5,7 +5,7 @@ import { formatClockDuration } from '../../format'
 import { siteState } from '../../location/site'
 import { Button } from '../../ui/Button'
 import { Icon } from '../../ui/Icon'
-import { IconButton, TOUCH_ICON_CLASS } from '../../ui/IconButton'
+import { IconButton } from '../../ui/IconButton'
 import { Notice } from '../../ui/Notice'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { CameraVideo, requestFullscreen } from './CameraVideo'
@@ -95,11 +95,11 @@ export function CameraTile({ camera, arranging, canMove, onEdit, onEnlarge, onMo
 					<span className="ml-auto flex items-center gap-1">
 						{arranging && (
 							<>
-								<IconButton icon="arrow" label={canMove.up ? 'Move up' : 'The camera is first'} className={TOUCH_ICON_CLASS} disabled={!canMove.up} onClick={() => onMove(camera, -1)} />
-								<IconButton icon="arrow" label={canMove.down ? 'Move down' : 'The camera is last'} className={`rotate-180 ${TOUCH_ICON_CLASS}`} disabled={!canMove.down} onClick={() => onMove(camera, 1)} />
+								<IconButton icon="arrow" label={canMove.up ? 'Move up' : 'The camera is first'} disabled={!canMove.up} onClick={() => onMove(camera, -1)} />
+								<IconButton icon="arrow" label={canMove.down ? 'Move down' : 'The camera is last'} className="rotate-180" disabled={!canMove.down} onClick={() => onMove(camera, 1)} />
 							</>
 						)}
-						<IconButton icon="edit" label="Edit" className={TOUCH_ICON_CLASS} onClick={() => onEdit(camera)} />
+						<IconButton icon="edit" label="Edit" onClick={() => onEdit(camera)} />
 					</span>
 				</div>
 			</div>
@@ -181,9 +181,9 @@ export function PlaybackControls({ camera, video, onEnlarge }: PlaybackControlsP
 					{player ? 'Retry' : 'Play'}
 				</Button>
 			)}
-			{onEnlarge && <IconButton icon="zoomIn" label={blocked ?? 'Enlarge'} className={TOUCH_ICON_CLASS} disabled={blocked !== undefined} onClick={() => onEnlarge(camera)} />}
-			<IconButton icon="expand" label={fullScreenLabel} className={TOUCH_ICON_CLASS} disabled={!playing || inPictureInPicture} onClick={() => requestFullscreen(video.current)} />
-			{canPictureInPicture() && <IconButton icon="pictureInPicture" label={pictureInPictureLabel} className={TOUCH_ICON_CLASS} pressed={inPictureInPicture} disabled={!playing && !inPictureInPicture} onClick={() => void togglePictureInPicture(camera.id)} />}
+			{onEnlarge && <IconButton icon="zoomIn" label={blocked ?? 'Enlarge'} disabled={blocked !== undefined} onClick={() => onEnlarge(camera)} />}
+			<IconButton icon="expand" label={fullScreenLabel} disabled={!playing || inPictureInPicture} onClick={() => requestFullscreen(video.current)} />
+			{canPictureInPicture() && <IconButton icon="pictureInPicture" label={pictureInPictureLabel} pressed={inPictureInPicture} disabled={!playing && !inPictureInPicture} onClick={() => void togglePictureInPicture(camera.id)} />}
 		</>
 	)
 }

@@ -4,7 +4,7 @@ import { type ChangeEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { DeviceLink } from '../../equipment-control/DeviceLink'
 import { useRoleDevice } from '../../equipment/useEquipment'
-import { formatArcsec, formatDate, MISSING } from '../../format'
+import { formatArcsec, formatDate, formatSentence, MISSING } from '../../format'
 import { imagesState, selectImage, selectImageTool } from '../../images/images'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { activatePointingModel, deactivatePointingModel, deletePointingModel, fitPointingModel, importPointingModel, mountPointingRuntime, patchPointingModel, pointingModelExportUrl, selectPointingModel } from '../../mountpointing/mountpointing'
@@ -239,7 +239,7 @@ function ModelView({ context }: { readonly context: ModelContext }) {
 					<div className="aspect-square w-full">
 						<PointingMap model={model} residuals={revision?.residuals} vectors={vectors} selected={view.sampleId} onSelect={(sampleId) => update({ sampleId })} excluded={draft.excluded} />
 					</div>
-					<PointingMapLegend model={model} excluded={draft.excluded} />
+					<PointingMapLegend model={model} excluded={draft.excluded} vectors={vectors} />
 				</div>
 				<div className="flex min-w-64 flex-1 flex-col gap-4">
 					{sample ? <PointingSampleInspector sample={sample} revision={revision} excluded={draft.excluded.has(sample.id)} onExclude={(excluded) => update({ draft: withExclusion(draft, sample.id, excluded) })} /> : <Notice>Select a point of the map, or a row of Samples, to see its sample.</Notice>}
@@ -336,7 +336,7 @@ function ModelPanel({ context }: { readonly context: ModelContext }) {
 								? 'A fit adds the first revision of the model.'
 								: `Starts from Revision ${number} as it was fitted, with ${draft.excluded.size === 0 ? 'every sample' : `${draft.excluded.size} ${draft.excluded.size === 1 ? 'sample' : 'samples'} left out`}. A fit adds a revision and leaves the earlier ones as they were.`}
 						</Notice>
-						{fit?.error && <Notice error>{fit.error}</Notice>}
+						{fit?.error && <Notice error>{formatSentence(fit.error)}</Notice>}
 					</CollapsibleSection>
 					<SamplesSection context={context} />
 					<CollapsibleSection id="tools.mount-pointing-model.validation" title="Validation" summary={revision ? GATE_LABELS[revision.gate] : 'Not fitted'}>

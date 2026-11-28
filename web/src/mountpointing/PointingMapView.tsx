@@ -45,7 +45,7 @@ export function PointingMapView({ session }: { readonly session: MountPointingSe
 			<div className="aspect-square h-full flex-none max-sm:mx-auto max-sm:h-56">{map}</div>
 			<div className="flex min-w-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
 				<PointingVerdict model={model} revision={revision} />
-				<PointingMapLegend model={model} current={kind === 'acquisition' ? waypoint : undefined} />
+				<PointingMapLegend model={model} current={kind === 'acquisition' ? waypoint : undefined} vectors={vectors} />
 				<PointingMeasures model={model} revision={revision} />
 				<div className="flex flex-wrap items-center gap-2">
 					<SegmentedControl options={VECTORS} value={vectors} format={(option) => VECTOR_LABELS[option]} onChange={setVectors} />

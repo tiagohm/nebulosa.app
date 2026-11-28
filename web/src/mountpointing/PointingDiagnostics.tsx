@@ -1,7 +1,7 @@
 import type { PointingModelDetail, PointingRevision, PointingSampleRecord } from 'api'
 import { cn } from 'cn'
 import type { ReactNode } from 'react'
-import { formatArcsec, formatPercent, formatPixelLength, formatZonedDateTime, MISSING } from '../format'
+import { formatArcsec, formatPercent, formatPixelLength, formatSignedAngle, formatZonedDateTime, MISSING } from '../format'
 import { useActiveTimeZone } from '../location/useLocation'
 import { formatPixelScale, formatPositionAngle } from '../platesolving/coordinates'
 import { formatDeclination, formatRightAscension } from '../sky/format'
@@ -167,8 +167,8 @@ export function PointingSampleInspector({ sample, revision, excluded = false, on
 				<DataRow label="Pier Side">{PIER_SIDE_WORDS[sample.pierSide]}</DataRow>
 				<DataRow label="Scale">{sample.scale === undefined ? MISSING : formatPixelScale(sample.scale)}</DataRow>
 				<DataRow label="Rotation">{formatPositionAngle(sample.orientation)}</DataRow>
-				<DataRow label="Error">{residual ? `${formatArcsec(residual.rawDx)} E, ${formatArcsec(residual.rawDy)} N` : MISSING}</DataRow>
-				<DataRow label="Left by Model">{residual ? `${formatArcsec(residual.dx)} E, ${formatArcsec(residual.dy)} N` : MISSING}</DataRow>
+				<DataRow label="Error">{residual ? `${formatSignedAngle(residual.rawDx)} E, ${formatSignedAngle(residual.rawDy)} N` : MISSING}</DataRow>
+				<DataRow label="Left by Model">{residual ? `${formatSignedAngle(residual.dx)} E, ${formatSignedAngle(residual.dy)} N` : MISSING}</DataRow>
 				{sample.reason && (
 					<DataRow label="Rejected" tone="danger">
 						{sample.reason}

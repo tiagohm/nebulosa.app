@@ -178,13 +178,13 @@ export function DarvSections({ device, availability, mount, settings: identity }
 			{session && session.measurements.length > 1 && <History measurements={session.measurements} mountState={mountState} />}
 			<CollapsibleSection id="images.darv.measurement" title="Measurement" summary={`${DARV_AXIS_LABELS[shown.axis]} · ${DARV_DIRECTION_LABELS[shown.direction]} · ${rate ?? 'no rate'} · ${shown.legDuration} s`} defaultOpen={false}>
 				<SegmentedControl label="Axis" options={DARV_AXES} value={shown.axis} format={(axis) => DARV_AXIS_LABELS[axis]} disabled={locked} onChange={(axis) => update({ axis })} />
-				<SegmentedControl label="First Motion" options={DARV_DIRECTIONS} value={shown.direction} format={(direction) => DARV_DIRECTION_LABELS[direction]} disabled={locked} onChange={(direction) => update({ direction })} />
+				<SegmentedControl label="First motion" options={DARV_DIRECTIONS} value={shown.direction} format={(direction) => DARV_DIRECTION_LABELS[direction]} disabled={locked} onChange={(direction) => update({ direction })} />
 				{slewRates.length > 0 ? (
-					<Select label="Slew Rate" options={slewRates.map((rate) => rate.name)} value={slewRate ?? slewRates[0].name} format={(name) => slewRateLabel(name, mountState)} disabled={locked} onChange={(name) => update({ slewRate: name })} />
+					<Select label="Slew rate" options={slewRates.map((rate) => rate.name)} value={slewRate ?? slewRates[0].name} format={(name) => slewRateLabel(name, mountState)} disabled={locked} onChange={(name) => update({ slewRate: name })} />
 				) : (
-					<Notice>Slew Rate: {measuring ? shown.slewRate : mountState ? 'the mount reports no preset yet.' : 'chosen once the mount is connected.'}</Notice>
+					<Notice>Slew rate: {measuring ? shown.slewRate : mountState ? 'the mount reports no preset yet.' : 'chosen once the mount is connected.'}</Notice>
 				)}
-				<NumberInput label="Leg Duration" value={shown.legDuration} min={DARV_MINIMUM_LEG_DURATION} max={DARV_MAXIMUM_LEG_DURATION} step={5} suffix="s" disabled={locked} onChange={(legDuration) => update({ legDuration })} />
+				<NumberInput label="Leg duration" value={shown.legDuration} min={DARV_MINIMUM_LEG_DURATION} max={DARV_MAXIMUM_LEG_DURATION} step={5} suffix="s" disabled={locked} onChange={(legDuration) => update({ legDuration })} />
 				<Notice>The mount moves in RA only, out and back; the slowest preset that draws a long enough trail works best.</Notice>
 			</CollapsibleSection>
 			<CameraAcquisitionSection

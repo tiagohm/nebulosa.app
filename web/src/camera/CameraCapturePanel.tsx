@@ -134,12 +134,12 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 	return (
 		<>
 			<ExposureSection settings={exposure} capabilities={capabilities} disabled={locked} onChange={updateExposure}>
-				<Select label="Frame Type" options={FRAME_TYPES} value={settings.frameType} disabled={locked} onChange={(frameType) => update({ frameType })} />
+				<Select label="Frame type" options={FRAME_TYPES} value={settings.frameType} disabled={locked} onChange={(frameType) => update({ frameType })} />
 			</ExposureSection>
 			<CollapsibleSection id="images.camera-acquisition.acquisition" title="Acquisition">
 				<SegmentedControl label="Mode" options={EXPOSURE_MODES} value={settings.exposureMode} format={(mode) => EXPOSURE_MODE_LABELS[mode]} disabled={locked} onChange={(exposureMode) => update({ exposureMode })} />
-				{settings.exposureMode === 'fixed' && <NumberInput label="Frame Count" value={settings.count} min={1} max={MAX_FRAME_COUNT} disabled={locked} onChange={(count) => update({ count })} />}
-				{settings.exposureMode !== 'single' && <NumberInput label="Delay Between Frames" suffix="s" value={settings.delay} min={0} disabled={locked} onChange={(delay) => update({ delay })} />}
+				{settings.exposureMode === 'fixed' && <NumberInput label="Frame count" value={settings.count} min={1} max={MAX_FRAME_COUNT} disabled={locked} onChange={(count) => update({ count })} />}
+				{settings.exposureMode !== 'single' && <NumberInput label="Delay between frames" suffix="s" value={settings.delay} min={0} disabled={locked} onChange={(delay) => update({ delay })} />}
 				<CaptureCommands
 					session={session}
 					capabilities={capabilities}
@@ -164,10 +164,10 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 				{settings.output.mode === 'preview-save' && (
 					<>
 						<div className="flex items-end gap-1">
-							<TextInput label="Server Directory" className="flex-1" placeholder="~/Nebulosa/captures" value={settings.output.directory ?? ''} disabled={locked} onChange={(e) => updateOutput({ directory: e.target.value.trim() || undefined })} />
+							<TextInput label="Server directory" className="flex-1" placeholder="~/Nebulosa/captures" value={settings.output.directory ?? ''} disabled={locked} onChange={(e) => updateOutput({ directory: e.target.value.trim() || undefined })} />
 							<IconButton icon="folder" label="Choose directory" disabled={locked} onClick={() => setChoosingDirectory(true)} />
 						</div>
-						<TextInput label="Filename Template" placeholder="{date}_{time}_{camera}_{type}_{seq}" value={settings.output.filenameTemplate ?? ''} disabled={locked} onChange={(e) => updateOutput({ filenameTemplate: e.target.value || undefined })} />
+						<TextInput label="Filename template" placeholder="{date}_{time}_{camera}_{type}_{seq}" value={settings.output.filenameTemplate ?? ''} disabled={locked} onChange={(e) => updateOutput({ filenameTemplate: e.target.value || undefined })} />
 						<Notice>Existing files are never replaced.</Notice>
 						<Select label="Format" options={xisf ? (['FITS', 'XISF'] as const) : (['FITS'] as const)} value={xisf ? settings.output.format : 'FITS'} disabled={locked} onChange={(format) => updateOutput({ format })} />
 					</>

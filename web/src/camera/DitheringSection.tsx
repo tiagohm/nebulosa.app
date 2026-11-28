@@ -203,9 +203,9 @@ function DitherForm({ camera, settings, devices, applicable, locked }: DitherFor
 					{settings.movement === 'pulse' && <Notice>Pulses go in the mount's nominal directions. If this mount moves the other way, the dithers, Spiral and Grid included, come out mirrored: reverse a direction under Advanced.</Notice>}
 					{settings.movement === 'pulse' && (
 						<CollapsibleSection id="images.camera-acquisition.dithering.advanced" title="Advanced" defaultOpen={false}>
-							<Select label="+RA Pulse" options={RA_DIRECTIONS} value={pulse.rightAscensionDirection} format={directionLabel} disabled={fieldsDisabled || !mountIdentity} onChange={(rightAscensionDirection) => updatePulse({ rightAscensionDirection })} />
-							<Select label="+DEC Pulse" options={DEC_DIRECTIONS} value={pulse.declinationDirection} format={directionLabel} disabled={fieldsDisabled || !mountIdentity} onChange={(declinationDirection) => updatePulse({ declinationDirection })} />
-							<NumberInput label="Max Pulse" suffix="ms" value={pulse.maxPulseDuration} min={GUIDING_MINIMUM_PULSE} max={GUIDING_MAXIMUM_PULSE} step={100} disabled={fieldsDisabled || !mountIdentity} onChange={(maxPulseDuration) => updatePulse({ maxPulseDuration })} />
+							<Select label="+RA pulse" options={RA_DIRECTIONS} value={pulse.rightAscensionDirection} format={directionLabel} disabled={fieldsDisabled || !mountIdentity} onChange={(rightAscensionDirection) => updatePulse({ rightAscensionDirection })} />
+							<Select label="+DEC pulse" options={DEC_DIRECTIONS} value={pulse.declinationDirection} format={directionLabel} disabled={fieldsDisabled || !mountIdentity} onChange={(declinationDirection) => updatePulse({ declinationDirection })} />
+							<NumberInput label="Max pulse" suffix="ms" value={pulse.maxPulseDuration} min={GUIDING_MINIMUM_PULSE} max={GUIDING_MAXIMUM_PULSE} step={100} disabled={fieldsDisabled || !mountIdentity} onChange={(maxPulseDuration) => updatePulse({ maxPulseDuration })} />
 							<Notice>The guide directions that move this mount toward east and north; no calibration measures them.</Notice>
 						</CollapsibleSection>
 					)}

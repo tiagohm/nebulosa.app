@@ -49,7 +49,7 @@ function valueOf(option: ZoneOption): DisplayZoneOverride {
 }
 
 // Selector of the zone of a tool's civil times.
-export function TimeZoneSelect({ label = 'Time Zone', value, onChange, site, selectedSite = false, className }: TimeZoneSelectProps) {
+export function TimeZoneSelect({ label = 'Time zone', value, onChange, site, selectedSite = false, className }: TimeZoneSelectProps) {
 	const profiles = useSnapshot(profileState)
 	const preferences = dateTimePreferences(activeProfile(profiles).settings)
 	const siteName = selectedSite ? 'Selected Site' : 'Observing Site'

@@ -94,7 +94,7 @@ export function autoFocusBlocker(camera: RoleAvailability, focuser: RoleAvailabi
 	if (sweep && focuserState.position) {
 		const { min, max } = focuserState.position
 		const beyond = [sweep.far, sweep.near].find((position) => position < min || position > max)
-		if (beyond !== undefined) return `The sweep would move the focuser to ${beyond} steps, outside its travel of ${min} to ${max} steps. Lower Step Size or Positions per Side.`
+		if (beyond !== undefined) return `The sweep would move the focuser to ${beyond} steps, outside its travel of ${min} to ${max} steps. Lower the step size or the positions per side.`
 	}
 
 	return undefined
@@ -121,9 +121,9 @@ export function autoFocusFailureText(session: Pick<AutoFocusSessionSummary, 'rea
 // Returns what to change before running again after a failed session, from its cause and the request it ran; undefined
 // when nothing in the form would help.
 export function autoFocusRemedy(session: Pick<AutoFocusSessionSummary, 'failure' | 'reason' | 'request'>): string | undefined {
-	if (session.failure === 'outOfRange') return 'Lower Step Size or Positions per Side so the sweep stays within the focuser’s travel.'
-	if (session.failure === 'curveRejected') return `Widen Step Size so the sweep crosses focus well on both sides${session.request.rmsdThreshold > 0 ? ', or raise Max RMSD / HFD' : ''}.`
-	if (session.reason === 'timeout') return `Raise Measurement Timeout, ${session.request.measureTimeout} s, in Advanced Settings.`
+	if (session.failure === 'outOfRange') return 'Lower the step size or the positions per side so the sweep stays within the focuser’s travel.'
+	if (session.failure === 'curveRejected') return `Widen the step size so the sweep crosses focus well on both sides${session.request.rmsdThreshold > 0 ? ', or raise the max RMSD / HFD' : ''}.`
+	if (session.reason === 'timeout') return `Raise the measurement timeout, ${session.request.measureTimeout} s, in Advanced Settings.`
 	return undefined
 }
 

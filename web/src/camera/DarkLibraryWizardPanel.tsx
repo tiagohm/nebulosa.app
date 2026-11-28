@@ -283,7 +283,7 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 				{wheel === undefined && <Notice>Only the Main Camera of the equipment setup uses its filter wheel, flat panel, and cover, so for this camera only a manual cap can block the light.</Notice>}
 			</CollapsibleSection>
 			<CollapsibleSection id="images.dark-library-wizard.plan" title="Capture Plan" summary={`${DARK_FRAME_TYPE_LABELS[purpose]} · ${counted(groups.length, 'group')} · ${counted(estimate.frames, 'frame')}`}>
-				<SegmentedControl label="Frame Type" options={DARK_FRAME_TYPES} value={purpose} format={(type) => DARK_FRAME_TYPE_LABELS[type]} disabled={locked} onChange={(type) => update({ purpose: type === 'darkFlat' ? 'darkFlat' : undefined })} />
+				<SegmentedControl label="Frame type" options={DARK_FRAME_TYPES} value={purpose} format={(type) => DARK_FRAME_TYPE_LABELS[type]} disabled={locked} onChange={(type) => update({ purpose: type === 'darkFlat' ? 'darkFlat' : undefined })} />
 				<Notice>
 					{purpose === 'darkFlat'
 						? 'Dark-flats are light-blocked frames at the exposures of your flats, which they calibrate; give each group the exposure of a filter of the Flat Wizard. The plan records them as dark-flats.'
@@ -324,10 +324,10 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 				<Notice>Estimates only: downloads, cooling, and rejected frames add to them. Groups of one temperature run together.</Notice>
 			</CollapsibleSection>
 			<CollapsibleSection id="images.dark-library-wizard.protection" title="Light Protection" summary={darkLibraryWizardProtectionSummary(protection)}>
-				<Checkbox label="Use Dark Filter" checked={protection.useDarkFilter} disabled={locked || !wheelAssigned} onChange={(useDarkFilter) => update({ useDarkFilter, ...(useDarkFilter && wheelState && { darkSlot: proposedDarkSlot(wheelState.names, settings.darkSlot) }) })} />
+				<Checkbox label="Use dark filter" checked={protection.useDarkFilter} disabled={locked || !wheelAssigned} onChange={(useDarkFilter) => update({ useDarkFilter, ...(useDarkFilter && wheelState && { darkSlot: proposedDarkSlot(wheelState.names, settings.darkSlot) }) })} />
 				{protection.useDarkFilter && wheelState && (
 					<Select
-						label="Dark Slot"
+						label="Dark slot"
 						options={Array.from({ length: Math.max(wheelState.count, protection.darkSlot + 1) }, (_, slot) => String(slot))}
 						value={String(protection.darkSlot)}
 						format={(value) => `${Number(value) + 1}: ${wheelState.names[Number(value)]?.trim() || `Filter ${Number(value) + 1}`}`}
@@ -335,9 +335,9 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 						onChange={(value) => update({ darkSlot: Number(value) })}
 					/>
 				)}
-				<Checkbox label="Close Dust Cover" checked={protection.closeCover} disabled={locked || !coverAssigned} onChange={(closeCover) => update({ closeCover })} />
-				<Checkbox label="Turn Off Flat Panel" checked={protection.panelOff} disabled={locked || !panelAssigned} onChange={(panelOff) => update({ panelOff })} />
-				<Checkbox label="Verify With Test Frame" checked={protection.verifyFirstFrame} disabled={locked} onChange={(verifyFirstFrame) => update({ verifyFirstFrame })} />
+				<Checkbox label="Close dust cover" checked={protection.closeCover} disabled={locked || !coverAssigned} onChange={(closeCover) => update({ closeCover })} />
+				<Checkbox label="Turn off flat panel" checked={protection.panelOff} disabled={locked || !panelAssigned} onChange={(panelOff) => update({ panelOff })} />
+				<Checkbox label="Verify with test frame" checked={protection.verifyFirstFrame} disabled={locked} onChange={(verifyFirstFrame) => update({ verifyFirstFrame })} />
 				{darkLibraryWizardManualCap(protection) && <Notice>With none of these selected, you block the light yourself with an opaque cap over the optical path.</Notice>}
 				{protection.panelOff && <Notice>An unlit panel may still let daylight through, so it may need another barrier.</Notice>}
 				{protection.useDarkFilter && <Notice>The name of a slot proves nothing: you confirm that it really holds an opaque filter.</Notice>}
@@ -363,10 +363,10 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 			</CollapsibleSection>
 			<CollapsibleSection id="images.dark-library-wizard.output" title="Output & Quality" summary={`${settings.directory ?? 'Default directory'} · ${counted(settings.maximumRejections, 'rejection')}${settings.generateMasters ? ' · masters' : ''}`} defaultOpen={false}>
 				<div className="flex items-end gap-1">
-					<TextInput label="Server Directory" className="flex-1" placeholder="~/Nebulosa/captures" value={settings.directory ?? ''} disabled={locked} onChange={(e) => update({ directory: e.target.value.trim() || undefined })} />
+					<TextInput label="Server directory" className="flex-1" placeholder="~/Nebulosa/captures" value={settings.directory ?? ''} disabled={locked} onChange={(e) => update({ directory: e.target.value.trim() || undefined })} />
 					<IconButton icon="folder" label="Choose directory" className={ICON_COMMAND_CLASS} disabled={locked} onClick={() => setChoosingDirectory(true)} />
 				</div>
-				<NumberInput label="Rejections per Group" value={settings.maximumRejections} min={0} max={DARK_LIBRARY_WIZARD_MAXIMUM_REJECTIONS} disabled={locked} onChange={(maximumRejections) => update({ maximumRejections })} />
+				<NumberInput label="Rejections per group" value={settings.maximumRejections} min={0} max={DARK_LIBRARY_WIZARD_MAXIMUM_REJECTIONS} disabled={locked} onChange={(maximumRejections) => update({ maximumRejections })} />
 				<Checkbox label="Generate masters after acquisition" checked={settings.generateMasters === true} disabled={locked} onChange={(generateMasters) => update({ generateMasters: generateMasters || undefined })} />
 				<Notice>Frames are saved raw in darks/, named by date, camera, exposure, and temperature, never replacing a file. Rejected frames are kept in darks/rejected and do not count; the session fails when a group rejects more than this.</Notice>
 			</CollapsibleSection>
@@ -432,7 +432,7 @@ function GroupRow({ index, group, count, problem, temperature, sensorTemperature
 		<GroupDisclosure title={`${index + 1}. ${groupLabel(group)}`} status={problem ? 'Invalid group' : counted(group.count, 'frame')} invalid={problem !== undefined} open={open} onToggle={onToggle}>
 			<ExposureTimeInput value={group.exposure} exposure={exposure} disabled={disabled} onChange={(value) => onChange({ exposure: value })} />
 			<NumberInput label="Frames" value={group.count} min={1} max={DARK_LIBRARY_WIZARD_MAXIMUM_COUNT} disabled={disabled} onChange={(frames) => onChange({ count: frames })} />
-			{temperature && <Checkbox label="Target Temperature" checked={group.temperature !== undefined} disabled={disabled} onChange={(set) => onChange({ temperature: set ? proposedDarkTemperature(sensorTemperature) : undefined })} />}
+			{temperature && <Checkbox label="Target temperature" checked={group.temperature !== undefined} disabled={disabled} onChange={(set) => onChange({ temperature: set ? proposedDarkTemperature(sensorTemperature) : undefined })} />}
 			{group.temperature !== undefined && <NumberInput label="Temperature" value={group.temperature} min={-60} max={40} step={1} suffix="°C" disabled={disabled} onChange={(value) => onChange({ temperature: value })} />}
 			{problem && <Notice error>{problem}</Notice>}
 			<div className="flex items-center gap-1">

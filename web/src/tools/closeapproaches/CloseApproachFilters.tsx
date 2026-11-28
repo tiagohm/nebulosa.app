@@ -86,11 +86,11 @@ export function CloseApproachFilters() {
 				<div className="flex min-w-0 flex-wrap items-end gap-2">
 					<Select label="Target" className="w-36 max-w-full flex-none" options={CLOSE_APPROACH_BODIES} value={body} format={(value) => BODY_NAMES[value]} onChange={(value) => (closeApproachesState.draft.body = value)} />
 					<Select label="Period" className="w-40 max-w-full flex-none" options={CLOSE_APPROACH_PERIODS} value={period} format={(value) => PERIOD_LABELS[value]} onChange={(value) => setCloseApproachPeriod(closeApproachesState, value)} />
-					<TextInput label="First Day (TDB)" title={TDB_HELP} type="date" className="w-40" value={dateMin} onChange={(e) => setCloseApproachDate(closeApproachesState, 'dateMin', e.target.value)} />
-					<TextInput label="Last Day (TDB)" title={TDB_HELP} type="date" className="w-40" value={dateMax} onChange={(e) => setCloseApproachDate(closeApproachesState, 'dateMax', e.target.value)} />
+					<TextInput label="First day (TDB)" title={TDB_HELP} type="date" className="w-40" value={dateMin} onChange={(e) => setCloseApproachDate(closeApproachesState, 'dateMin', e.target.value)} />
+					<TextInput label="Last day (TDB)" title={TDB_HELP} type="date" className="w-40" value={dateMax} onChange={(e) => setCloseApproachDate(closeApproachesState, 'dateMax', e.target.value)} />
 				</div>
 				<div className="flex flex-none items-end gap-1">
-					<NumberInput label="Largest Distance" className="w-48 min-w-0" suffix={distanceUnit === 'au' ? 'AU' : distanceUnit} min={0} step={distanceStep(distanceUnit)} value={distanceMax} onChange={(value) => (closeApproachesState.draft.distanceMax = value)} />
+					<NumberInput label="Largest distance" className="w-48 min-w-0" suffix={distanceUnit === 'au' ? 'AU' : distanceUnit} min={0} step={distanceStep(distanceUnit)} value={distanceMax} onChange={(value) => (closeApproachesState.draft.distanceMax = value)} />
 					<SegmentedControl options={CLOSE_APPROACH_DISTANCE_UNITS} value={distanceUnit} format={(value) => (value === 'au' ? 'AU' : value)} onChange={(value) => (closeApproachesState.draft.distanceUnit = value)} />
 				</div>
 				<div className="flex min-w-0 flex-wrap items-end gap-2">

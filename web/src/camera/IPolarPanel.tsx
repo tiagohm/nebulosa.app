@@ -150,7 +150,7 @@ export function IPolarSections({ device, availability, mount, settings: identity
 				)}
 				{session?.state === 'readyToRefine' && <Notice>Start the refinement, then turn the azimuth and altitude knobs of the mount base while the error refreshes.</Notice>}
 				{session?.state === 'refining' && <Notice>Turn the azimuth and altitude knobs of the mount base until the pole marker sits on the RA axis marker; the mount is not moved. The error refreshes with every frame.</Notice>}
-				{!running && <SegmentedControl label="RA Rotation" options={IPOLAR_MODES} value={shown.mode} format={(mode) => IPOLAR_MODE_LABELS[mode]} disabled={locked} onChange={(mode) => update({ mode })} />}
+				{!running && <SegmentedControl label="RA rotation" options={IPOLAR_MODES} value={shown.mode} format={(mode) => IPOLAR_MODE_LABELS[mode]} disabled={locked} onChange={(mode) => update({ mode })} />}
 				{!running && blocker === undefined && automatic && (
 					<Notice warning>
 						Start turns {mount.device?.name ?? 'the mount'} in RA by itself, about {formatFixed(shown.rotation, 0)}° towards the {direction.toLowerCase()}: make sure counterweights, cables, the pier, and the roof leave it clear.
@@ -214,16 +214,16 @@ export function IPolarSections({ device, availability, mount, settings: identity
 			<CollapsibleSection id="images.ipolar.rotation" title="Rotation" summary={automatic ? `${IPOLAR_MODE_LABELS.automatic} · ${direction} · ${formatFixed(shown.rotation, 0)}° · settle ${shown.settleDelay} s` : `${IPOLAR_MODE_LABELS.manual} · settle ${shown.settleDelay} s`} defaultOpen={false}>
 				{automatic && (
 					<>
-						<SegmentedControl label="RA Direction" options={IPOLAR_DIRECTIONS} value={shown.direction} format={(direction) => IPOLAR_DIRECTION_LABELS[direction]} disabled={locked} onChange={(direction) => update({ direction })} />
+						<SegmentedControl label="RA direction" options={IPOLAR_DIRECTIONS} value={shown.direction} format={(direction) => IPOLAR_DIRECTION_LABELS[direction]} disabled={locked} onChange={(direction) => update({ direction })} />
 						{slewRates.length > 0 ? (
-							<Select label="Slew Rate" options={slewRates.map((rate) => rate.name)} value={slewRate ?? slewRates[0].name} format={(name) => slewRates.find((rate) => rate.name === name)?.label.trim() || name} disabled={locked} onChange={(name) => update({ slewRate: name })} />
+							<Select label="Slew rate" options={slewRates.map((rate) => rate.name)} value={slewRate ?? slewRates[0].name} format={(name) => slewRates.find((rate) => rate.name === name)?.label.trim() || name} disabled={locked} onChange={(name) => update({ slewRate: name })} />
 						) : (
-							<Notice>Slew Rate: {running ? shown.slewRate : 'the mount reports no preset yet.'}</Notice>
+							<Notice>Slew rate: {running ? shown.slewRate : 'the mount reports no preset yet.'}</Notice>
 						)}
-						<NumberInput label="RA Rotation" value={shown.rotation} min={IPOLAR_MINIMUM_ROTATION} max={IPOLAR_MAXIMUM_ROTATION} step={1} suffix="°" disabled={locked} onChange={(rotation) => update({ rotation })} />
+						<NumberInput label="RA rotation" value={shown.rotation} min={IPOLAR_MINIMUM_ROTATION} max={IPOLAR_MAXIMUM_ROTATION} step={1} suffix="°" disabled={locked} onChange={(rotation) => update({ rotation })} />
 					</>
 				)}
-				<NumberInput label="Settle Time" value={shown.settleDelay} min={0} max={120} step={0.5} suffix="s" disabled={locked} onChange={(settleDelay) => update({ settleDelay })} />
+				<NumberInput label="Settle time" value={shown.settleDelay} min={0} max={120} step={0.5} suffix="s" disabled={locked} onChange={(settleDelay) => update({ settleDelay })} />
 				<Notice>
 					{automatic ? 'The mount turns in bounded steps; the rotation is measured by plate solving, never assumed from the motion time.' : 'The rotation is measured by plate solving.'} The camera must be fixed to the part of the mount that turns in RA: moving DEC, the camera, or the optics after the
 					calibration needs a new one.
@@ -254,8 +254,8 @@ export function IPolarSections({ device, availability, mount, settings: identity
 				)}
 			/>
 			<CollapsibleSection id="images.ipolar.refinement" title="Refinement" summary={`every ${shown.refinementDelay} s · target ${shown.completionThreshold}″`} defaultOpen={false}>
-				<NumberInput label="Refinement Interval" value={shown.refinementDelay} min={0} max={600} step={0.5} suffix="s" disabled={locked} onChange={(refinementDelay) => update({ refinementDelay })} />
-				<NumberInput label="Target Error" value={shown.completionThreshold} min={1} max={3600} step={5} suffix="″" disabled={locked} onChange={(completionThreshold) => update({ completionThreshold })} />
+				<NumberInput label="Refinement interval" value={shown.refinementDelay} min={0} max={600} step={0.5} suffix="s" disabled={locked} onChange={(refinementDelay) => update({ refinementDelay })} />
+				<NumberInput label="Target error" value={shown.completionThreshold} min={1} max={3600} step={5} suffix="″" disabled={locked} onChange={(completionThreshold) => update({ completionThreshold })} />
 				<Checkbox label="Correct for atmospheric refraction" checked={shown.refraction} disabled={locked} onChange={(refraction) => update({ refraction })} />
 				<Notice>The target error is a requested threshold, not a measure of accuracy.</Notice>
 			</CollapsibleSection>
@@ -529,7 +529,7 @@ function DarkSection({ device, dark, exposureTime, locked, session, onChange }: 
 							onChange={choose}
 						/>
 					)}
-					<SegmentedControl label="When It Does Not Fit" options={['continue', 'stop'] as const} value={dark.onUnavailable} format={(policy) => (policy === 'continue' ? 'Solve Without' : 'Stop')} disabled={locked} onChange={(onUnavailable) => onChange({ onUnavailable })} />
+					<SegmentedControl label="When it does not fit" options={['continue', 'stop'] as const} value={dark.onUnavailable} format={(policy) => (policy === 'continue' ? 'Solve Without' : 'Stop')} disabled={locked} onChange={(onUnavailable) => onChange({ onUnavailable })} />
 					{!session && mastersFailed && <Notice error>The master darks of the Calibration Library could not be read; the list may be out of date.</Notice>}
 					{!session && masters !== undefined && masters.length === 0 && <Notice>The Calibration Library has no master dark yet; make one with the Dark Library Wizard.</Notice>}
 					{!session && !listed && <Notice>The dark #{dark.masterId} is no longer in the Calibration Library; choose another one.</Notice>}

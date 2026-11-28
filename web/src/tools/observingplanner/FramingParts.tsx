@@ -64,7 +64,7 @@ export function FrameLine({ frame }: { readonly frame: PlannerFrame }) {
 
 	return (
 		<div className="flex flex-col gap-2">
-			<FramingSelect label="Judged Framing" value={frame.id} onChange={(id) => setPlannerFraming(profileState, id)} />
+			<FramingSelect label="Judged framing" value={frame.id} onChange={(id) => setPlannerFraming(profileState, id)} />
 			<Notice>{line}</Notice>
 		</div>
 	)

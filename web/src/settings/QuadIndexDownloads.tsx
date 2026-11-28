@@ -21,9 +21,9 @@ import { bandsForField, changeQuadIndex, formatBandAngle, formatBandRange, quadI
 // download runs on the server and outlives the tab; its progress arrives through the store.
 
 export interface QuadIndexDownloadsProps {
-	// Index Folder of the draft of the settings.
+	// Index folder of the draft of the settings.
 	readonly indexDirectory: string
-	// Empties the Index Folder of the draft, so the solver searches the default index folder once saved.
+	// Empties the index folder of the draft, so the solver searches the default index folder once saved.
 	readonly onUseDefault: () => void
 }
 
@@ -265,7 +265,7 @@ export function QuadIndexDownloads({ indexDirectory, onUseDefault }: QuadIndexDo
 				{!snapshot.searched &&
 					(indexDirectory.trim() ? (
 						<>
-							<Notice warning>The Index Folder is set to another folder, so the downloaded bands are not searched. Empty it to search them.</Notice>
+							<Notice warning>The index folder is set to another folder, so the downloaded bands are not searched. Empty it to search them.</Notice>
 							<div>
 								<Button variant="secondary" onClick={onUseDefault}>
 									Use the Default Folder

@@ -237,7 +237,7 @@ export function GuidingSections({ device, availability, guideOutput, mount, sett
 			<CameraStarDetectionSection id="images.guiding.star-detection" device={device} defaultOpen={false} description={(detector) => <>Stars are detected with the Star Detection settings ({detector} detector), chosen when looping starts; the guider accepts those of 5 sigma or more.</>} />
 			<CollapsibleSection id="images.guiding.tracking" title="Tracking" summary={`${TRACKING_LABELS[settings.trackingMode]} · ${settings.searchRegion} px${settings.stickyLockPosition ? ' · sticky' : ''}`} defaultOpen={false}>
 				<SegmentedControl label="Tracking" options={['singleStar', 'multiStar'] as const} value={settings.trackingMode} format={(mode) => TRACKING_LABELS[mode]} disabled={running || pending} onChange={(trackingMode) => update({ trackingMode })} />
-				<NumberInput label="Search Region" value={settings.searchRegion} min={GUIDING_MINIMUM_SEARCH_REGION} max={GUIDING_MAXIMUM_SEARCH_REGION} step={4} suffix="px" disabled={running || pending} onChange={(searchRegion) => update({ searchRegion: Math.round(searchRegion) })} />
+				<NumberInput label="Search region" value={settings.searchRegion} min={GUIDING_MINIMUM_SEARCH_REGION} max={GUIDING_MAXIMUM_SEARCH_REGION} step={4} suffix="px" disabled={running || pending} onChange={(searchRegion) => update({ searchRegion: Math.round(searchRegion) })} />
 				<Checkbox label="Sticky lock position" checked={settings.stickyLockPosition} disabled={running || pending} onChange={(stickyLockPosition) => update({ stickyLockPosition })} />
 				<Notice>The guide star is searched in a square of this side around the lock. A sticky lock stays where it is when guiding starts again, instead of moving to the star.</Notice>
 			</CollapsibleSection>
@@ -249,7 +249,7 @@ export function GuidingSections({ device, availability, guideOutput, mount, sett
 				<Notice>Scales the RA response of a calibration reused at another declination. Turn it off for a mount that scales its RA guide rate by the declination itself, or one that is not equatorial.</Notice>
 				<Checkbox label="Assume DEC orthogonal to RA" checked={settings.assumeDecOrthogonalToRa} disabled={running || pending} onChange={(assumeDecOrthogonalToRa) => update({ assumeDecOrthogonalToRa })} />
 				<div className="flex flex-col gap-2">
-					<NumberInput label="Calibration Step" value={settings.calibrationPulse} min={GUIDING_MINIMUM_PULSE} max={GUIDING_MAXIMUM_PULSE} step={50} suffix="ms" disabled={running || pending} onChange={(calibrationPulse) => update({ calibrationPulse })} className="flex-1" />
+					<NumberInput label="Calibration step" value={settings.calibrationPulse} min={GUIDING_MINIMUM_PULSE} max={GUIDING_MAXIMUM_PULSE} step={50} suffix="ms" disabled={running || pending} onChange={(calibrationPulse) => update({ calibrationPulse })} className="flex-1" />
 					<Button
 						variant="secondary"
 						disabled={running || pending || calibrationPulse === undefined}
@@ -265,12 +265,12 @@ export function GuidingSections({ device, availability, guideOutput, mount, sett
 				<Notice>Applies when a calibration is flipped for the other side of the pier; leave it off for a mount that reverses it itself.</Notice>
 			</CollapsibleSection>
 			<CollapsibleSection id="images.guiding.corrections" title="Corrections" summary={`RA ${formatFixed(settings.aggressivenessRA, 2)} · DEC ${formatFixed(settings.aggressivenessDEC, 2)}`} defaultOpen={false}>
-				<NumberInput label="RA Aggressiveness" value={settings.aggressivenessRA} min={0} max={1} step={0.05} disabled={running || pending} onChange={(aggressivenessRA) => update({ aggressivenessRA })} />
-				<NumberInput label="DEC Aggressiveness" value={settings.aggressivenessDEC} min={0} max={1} step={0.05} disabled={running || pending} onChange={(aggressivenessDEC) => update({ aggressivenessDEC })} />
-				<NumberInput label="RA Max Pulse" value={settings.maximumPulseRA} min={GUIDING_MINIMUM_PULSE} max={GUIDING_MAXIMUM_PULSE} step={100} suffix="ms" disabled={running || pending} onChange={(maximumPulseRA) => update({ maximumPulseRA })} />
-				<NumberInput label="DEC Max Pulse" value={settings.maximumPulseDEC} min={GUIDING_MINIMUM_PULSE} max={GUIDING_MAXIMUM_PULSE} step={100} suffix="ms" disabled={running || pending} onChange={(maximumPulseDEC) => update({ maximumPulseDEC })} />
+				<NumberInput label="RA aggressiveness" value={settings.aggressivenessRA} min={0} max={1} step={0.05} disabled={running || pending} onChange={(aggressivenessRA) => update({ aggressivenessRA })} />
+				<NumberInput label="DEC aggressiveness" value={settings.aggressivenessDEC} min={0} max={1} step={0.05} disabled={running || pending} onChange={(aggressivenessDEC) => update({ aggressivenessDEC })} />
+				<NumberInput label="RA max pulse" value={settings.maximumPulseRA} min={GUIDING_MINIMUM_PULSE} max={GUIDING_MAXIMUM_PULSE} step={100} suffix="ms" disabled={running || pending} onChange={(maximumPulseRA) => update({ maximumPulseRA })} />
+				<NumberInput label="DEC max pulse" value={settings.maximumPulseDEC} min={GUIDING_MINIMUM_PULSE} max={GUIDING_MAXIMUM_PULSE} step={100} suffix="ms" disabled={running || pending} onChange={(maximumPulseDEC) => update({ maximumPulseDEC })} />
 				<SegmentedControl
-					label="DEC Backlash Compensation"
+					label="DEC backlash compensation"
 					options={['off', 'adaptive'] as const}
 					value={settings.decBacklash.enabled ? 'adaptive' : 'off'}
 					format={(mode) => (mode === 'off' ? 'Off' : 'Adaptive')}
@@ -279,9 +279,9 @@ export function GuidingSections({ device, availability, guideOutput, mount, sett
 				/>
 				{settings.decBacklash.enabled && (
 					<>
-						<NumberInput label="Initial Backlash" value={settings.decBacklash.initialMs} min={0} max={settings.decBacklash.maximumMs} step={50} suffix="ms" disabled={running || pending} onChange={(initialMs) => update({ decBacklash: { ...settings.decBacklash, initialMs } })} />
+						<NumberInput label="Initial backlash" value={settings.decBacklash.initialMs} min={0} max={settings.decBacklash.maximumMs} step={50} suffix="ms" disabled={running || pending} onChange={(initialMs) => update({ decBacklash: { ...settings.decBacklash, initialMs } })} />
 						<NumberInput
-							label="Largest Compensation"
+							label="Largest compensation"
 							value={settings.decBacklash.maximumMs}
 							min={0}
 							max={GUIDING_MAXIMUM_PULSE}
@@ -290,7 +290,7 @@ export function GuidingSections({ device, availability, guideOutput, mount, sett
 							disabled={running || pending}
 							onChange={(maximumMs) => update({ decBacklash: { ...settings.decBacklash, maximumMs, initialMs: Math.min(settings.decBacklash.initialMs, maximumMs) } })}
 						/>
-						<NumberInput label="Adaptation Rate" value={settings.decBacklash.adaptationRate} min={0} max={1} step={0.05} disabled={running || pending} onChange={(adaptationRate) => update({ decBacklash: { ...settings.decBacklash, adaptationRate } })} />
+						<NumberInput label="Adaptation rate" value={settings.decBacklash.adaptationRate} min={0} max={1} step={0.05} disabled={running || pending} onChange={(adaptationRate) => update({ decBacklash: { ...settings.decBacklash, adaptationRate } })} />
 						{session?.calibration && session.calibration.backlash > 0 && !running && (
 							<Button variant="secondary" className="self-start" disabled={pending} onClick={() => update({ decBacklash: { ...settings.decBacklash, initialMs: Math.min(Math.round(session.calibration!.backlash), settings.decBacklash.maximumMs) } })}>
 								{`Start from the calibration's ${formatPulse(session.calibration.backlash)}`}
@@ -303,11 +303,11 @@ export function GuidingSections({ device, availability, guideOutput, mount, sett
 				<Checkbox label="Stop guiding when the mount slews" checked={settings.stopGuidingOnSlew} disabled={running || pending} onChange={(stopGuidingOnSlew) => update({ stopGuidingOnSlew })} />
 			</CollapsibleSection>
 			<CollapsibleSection id="images.guiding.settle-and-dither" title="Settle and Dither" summary={`${formatFixed(settings.settle.pixels, 1)} px · ${settings.settle.time} s`} defaultOpen={false}>
-				<NumberInput label="Settle Within" value={settings.settle.pixels} min={0.1} max={50} step={0.1} suffix="px" disabled={pending} onChange={(pixels) => update({ settle: { ...settings.settle, pixels } })} />
-				<NumberInput label="Settle For" value={settings.settle.time} min={0} max={600} step={1} suffix="s" disabled={pending} onChange={(time) => update({ settle: { ...settings.settle, time } })} />
-				<NumberInput label="Settle Timeout" value={settings.settle.timeout} min={1} max={3600} step={5} suffix="s" disabled={pending} onChange={(timeout) => update({ settle: { ...settings.settle, timeout } })} />
+				<NumberInput label="Settle within" value={settings.settle.pixels} min={0.1} max={50} step={0.1} suffix="px" disabled={pending} onChange={(pixels) => update({ settle: { ...settings.settle, pixels } })} />
+				<NumberInput label="Settle for" value={settings.settle.time} min={0} max={600} step={1} suffix="s" disabled={pending} onChange={(time) => update({ settle: { ...settings.settle, time } })} />
+				<NumberInput label="Settle timeout" value={settings.settle.timeout} min={1} max={3600} step={5} suffix="s" disabled={pending} onChange={(timeout) => update({ settle: { ...settings.settle, timeout } })} />
 				<NumberInput label="Dither" value={settings.ditherPixels} min={0.1} max={100} step={0.5} suffix="px" disabled={pending} onChange={(ditherPixels) => update({ ditherPixels })} />
-				<Select label="Dither Pattern" options={DITHER_MODES} value={settings.ditherMode} format={(mode) => DITHER_MODE_LABELS[mode]} disabled={running || pending} onChange={(ditherMode) => update({ ditherMode })} />
+				<Select label="Dither pattern" options={DITHER_MODES} value={settings.ditherMode} format={(mode) => DITHER_MODE_LABELS[mode]} disabled={running || pending} onChange={(ditherMode) => update({ ditherMode })} />
 				<Checkbox label="Dither in RA only" checked={settings.ditherRaOnly} disabled={pending} onChange={(ditherRaOnly) => update({ ditherRaOnly })} />
 				<Checkbox label="Fast recenter after calibration or dither" checked={settings.fastRecenter} disabled={running || pending} onChange={(fastRecenter) => update({ fastRecenter })} />
 			</CollapsibleSection>

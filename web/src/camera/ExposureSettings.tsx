@@ -89,7 +89,7 @@ export function CameraSettings({ device, settings, capabilities, disabled, onCha
 			{bin && <NumberInput label="Binning" value={Math.min(bin.x, settings.binX)} min={1} max={Math.min(bin.x, bin.y)} disabled={disabled} onChange={(value) => onChange({ binX: value, binY: value })} />}
 			{formats.length > 0 && (
 				<Select
-					label="Readout Mode"
+					label="Readout mode"
 					options={formats}
 					value={formats.includes(settings.frameFormat) ? settings.frameFormat : capabilities.frameFormat || formats[0]}
 					format={(name) => frameFormats.find((format) => format.name === name)?.label || name}

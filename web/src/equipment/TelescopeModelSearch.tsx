@@ -10,7 +10,7 @@ import { loadTelescopeModels, searchTelescopeModels, telescopeModelDescription }
 export interface TelescopeModelSearchProps {
 	// Called with the model chosen.
 	readonly onPick: (model: TelescopeModel) => void
-	// Label of the field; "Fill From Model" when absent.
+	// Label of the field; "Fill from model" when absent.
 	readonly label?: string
 	// Placeholder of the field; an example to search when absent.
 	readonly placeholder?: string
@@ -26,7 +26,7 @@ function load() {
 }
 
 // Field that searches the telescope model catalog, with the models that match in a floating list below it.
-export function TelescopeModelSearch({ onPick, label = 'Fill From Model', placeholder = 'Search telescopes, such as Esprit 100', value, onValueChange }: TelescopeModelSearchProps) {
+export function TelescopeModelSearch({ onPick, label = 'Fill from model', placeholder = 'Search telescopes, such as Esprit 100', value, onValueChange }: TelescopeModelSearchProps) {
 	return (
 		<ModelSearch
 			label={label}

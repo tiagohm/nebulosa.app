@@ -220,7 +220,7 @@ export function CatalogTelescopeEditor({ telescope, onDirtyChange, onSaved, onCl
 							{shown('name') && <Notice error>{shown('name')}</Notice>}
 						</div>
 						<TelescopeModelSearch label="Model" placeholder="Search AstroBin…" value={draft.model} onValueChange={(model) => edit({ model })} onPick={fillFrom} />
-						<TextInput label="Serial Number" value={draft.serial} onChange={(e) => edit({ serial: e.target.value })} />
+						<TextInput label="Serial number" value={draft.serial} onChange={(e) => edit({ serial: e.target.value })} />
 						<TextInput label="Notes" value={draft.notes} onChange={(e) => edit({ notes: e.target.value })} />
 						<Notice>Only the name tells telescopes apart; the model, serial number, and notes are never compared.</Notice>
 					</PanelSection>
@@ -231,7 +231,7 @@ export function CatalogTelescopeEditor({ telescope, onDirtyChange, onSaved, onCl
 								{shown('aperture') && <Notice error>{shown('aperture')}</Notice>}
 							</div>
 							<div className="flex flex-col gap-1">
-								<TextInput label="Focal Length" suffix="mm" inputMode="decimal" placeholder={UNDECLARED} value={draft.focalLength} onChange={(e) => edit({ focalLength: e.target.value })} />
+								<TextInput label="Focal length" suffix="mm" inputMode="decimal" placeholder={UNDECLARED} value={draft.focalLength} onChange={(e) => edit({ focalLength: e.target.value })} />
 								{shown('focalLength') && <Notice error>{shown('focalLength')}</Notice>}
 							</div>
 						</div>

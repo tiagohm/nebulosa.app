@@ -46,7 +46,7 @@ export function sameConfig(a: ExternalToolConfig, b: ExternalToolConfig) {
 	return a.executable === b.executable && a.timeout === b.timeout && (a.indexDirectory ?? '') === (b.indexDirectory ?? '')
 }
 
-// Whether the settings of a program are set up enough to be used: an executable. The built-in solver always is, since an empty Index Folder stands for its default index folder.
+// Whether the settings of a program are set up enough to be used: an executable. The built-in solver always is, since an empty index folder stands for its default index folder.
 export function hasSettings(tool: Pick<ExternalToolState, 'fields'>, { executable }: ExternalToolConfig) {
 	return tool.fields.includes('indexDirectory') || executable.trim() !== ''
 }

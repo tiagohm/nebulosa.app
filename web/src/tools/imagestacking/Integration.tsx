@@ -77,8 +77,8 @@ export function IntegrationView({ projectId }: { readonly projectId: string }) {
 					<Select label="Method" className="w-56 flex-none" options={METHODS} value={recipe.method} disabled={running} format={(method) => METHOD_LABELS[method]} onChange={(method) => edit({ method })} />
 					{SIGMA_METHODS.has(recipe.method) && (
 						<>
-							<NumberInput label="Sigma Low" className="w-40 min-w-0 flex-none" value={recipe.sigmaLower} min={0.5} max={10} step={0.5} suffix="σ" disabled={running} onChange={(sigmaLower) => edit({ sigmaLower })} />
-							<NumberInput label="Sigma High" className="w-40 min-w-0 flex-none" value={recipe.sigmaUpper} min={0.5} max={10} step={0.5} suffix="σ" disabled={running} onChange={(sigmaUpper) => edit({ sigmaUpper })} />
+							<NumberInput label="Sigma low" className="w-40 min-w-0 flex-none" value={recipe.sigmaLower} min={0.5} max={10} step={0.5} suffix="σ" disabled={running} onChange={(sigmaLower) => edit({ sigmaLower })} />
+							<NumberInput label="Sigma high" className="w-40 min-w-0 flex-none" value={recipe.sigmaUpper} min={0.5} max={10} step={0.5} suffix="σ" disabled={running} onChange={(sigmaUpper) => edit({ sigmaUpper })} />
 						</>
 					)}
 				</FieldGroup>
@@ -88,7 +88,7 @@ export function IntegrationView({ projectId }: { readonly projectId: string }) {
 				</FieldGroup>
 				<FieldGroup title="Grid">
 					<Select label="Interpolation" className="w-36 flex-none" options={INTERPOLATIONS} value={recipe.interpolation} disabled={running} format={(interpolation) => INTERPOLATION_LABELS[interpolation]} onChange={(interpolation) => edit({ interpolation })} />
-					<NumberInput label="Minimum Coverage" className="w-40 min-w-0 flex-none" value={Math.round(recipe.minimumCoverage * 100)} min={1} max={100} suffix="%" disabled={running} onChange={(value) => edit({ minimumCoverage: value / 100 })} />
+					<NumberInput label="Minimum coverage" className="w-40 min-w-0 flex-none" value={Math.round(recipe.minimumCoverage * 100)} min={1} max={100} suffix="%" disabled={running} onChange={(value) => edit({ minimumCoverage: value / 100 })} />
 				</FieldGroup>
 				<FieldGroup title="Resources">
 					<NumberInput label="Memory" className="w-44 min-w-0 flex-none" value={memory} min={0.25} max={64} step={0.25} suffix="GiB" disabled={running} onChange={(value) => editStackingDraft(imageStackingRuntime, projectId, { ...draft, memory: value })} />

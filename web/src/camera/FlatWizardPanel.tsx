@@ -253,7 +253,7 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 			</CollapsibleSection>
 			<CollapsibleSection id="images.flat-wizard.output" title="Output" summary={`${shown.directory ?? 'Default directory'}${shown.generateMasters ? ' · masters' : ''}`} defaultOpen={false}>
 				<div className="flex items-end gap-1">
-					<TextInput label="Server Directory" className="flex-1" placeholder="~/Nebulosa/captures" value={shown.directory ?? ''} disabled={locked} onChange={(e) => update({ directory: e.target.value.trim() || undefined })} />
+					<TextInput label="Server directory" className="flex-1" placeholder="~/Nebulosa/captures" value={shown.directory ?? ''} disabled={locked} onChange={(e) => update({ directory: e.target.value.trim() || undefined })} />
 					<IconButton icon="folder" label="Choose directory" className="size-11" disabled={locked} onClick={() => setChoosingDirectory(true)} />
 				</div>
 				<Notice>Accepted frames are saved in its flats/ folder; existing files are never replaced.</Notice>
@@ -261,16 +261,16 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 				{shown.generateMasters === true && <Notice>Each filter that completes becomes a master flat in the Calibration Library, corrected by the newest master dark-flat, or else the newest master bias, that matches its frames. Without one, its flats wait there for you.</Notice>}
 			</CollapsibleSection>
 			<CollapsibleSection id="images.flat-wizard.limits" title="Limits" summary={limitsSummary(shown)} defaultOpen={false}>
-				<Checkbox label="Known Effective Clipping" checked={shown.effectiveClip !== undefined} disabled={locked} onChange={(known) => update({ effectiveClip: known ? DEFAULT_FLAT_WIZARD_EFFECTIVE_CLIP : undefined })} />
-				{shown.effectiveClip !== undefined && <NumberInput label="Effective Clipping" value={shown.effectiveClip} min={1} step={1} suffix="DN" disabled={locked} onChange={(effectiveClip) => update({ effectiveClip })} />}
+				<Checkbox label="Known effective clipping" checked={shown.effectiveClip !== undefined} disabled={locked} onChange={(known) => update({ effectiveClip: known ? DEFAULT_FLAT_WIZARD_EFFECTIVE_CLIP : undefined })} />
+				{shown.effectiveClip !== undefined && <NumberInput label="Effective clipping" value={shown.effectiveClip} min={1} step={1} suffix="DN" disabled={locked} onChange={(effectiveClip) => update({ effectiveClip })} />}
 				<Notice>
 					{shown.effectiveClip === undefined
 						? 'Without the level at which the sensor saturates, a frame inside its target is accepted, but the absence of saturation is reported as unknown.'
 						: 'Samples at or above this level are clipped; a clipped frame is rejected. Keep it a little below the highest value the camera writes, which can be under the 65535 DN of the file format.'}
 				</Notice>
-				{panelAssigned && <NumberInput label="Settle Time" value={shown.settleTime} min={0} max={600} step={0.5} suffix="s" disabled={locked} onChange={(settleTime) => update({ settleTime })} />}
+				{panelAssigned && <NumberInput label="Settle time" value={shown.settleTime} min={0} max={600} step={0.5} suffix="s" disabled={locked} onChange={(settleTime) => update({ settleTime })} />}
 				<div className="grid grid-cols-2 gap-2">
-					<NumberInput label="Trial Frames" value={shown.maximumTrials} min={1} max={FLAT_WIZARD_MAXIMUM_TRIALS} disabled={locked} onChange={(maximumTrials) => update({ maximumTrials })} />
+					<NumberInput label="Trial frames" value={shown.maximumTrials} min={1} max={FLAT_WIZARD_MAXIMUM_TRIALS} disabled={locked} onChange={(maximumTrials) => update({ maximumTrials })} />
 					<NumberInput label="Rejections" value={shown.maximumRejections} min={0} max={FLAT_WIZARD_MAXIMUM_REJECTIONS} disabled={locked} onChange={(maximumRejections) => update({ maximumRejections })} />
 				</div>
 				<Notice>Trial frames search the exposure of each filter and are never saved; rejected frames are deleted. A filter fails beyond these limits.</Notice>
@@ -358,24 +358,24 @@ function FilterRow({ index, filter, name, wheel, named, brightness, open, remova
 
 	return (
 		<GroupDisclosure title={`${index + 1}. ${name}`} status={invalid ? 'Check the fields' : `${filter.count} ${filter.count === 1 ? 'frame' : 'frames'} · ${filter.targetRange[0]}–${filter.targetRange[1]} DN`} invalid={invalid} open={open} onToggle={onToggle}>
-			{named && <TextInput label="Filter Name" placeholder={`Filter ${filter.slot + 1}`} value={filter.name ?? ''} disabled={disabled} onChange={(e) => onChange({ name: e.target.value || undefined })} />}
+			{named && <TextInput label="Filter name" placeholder={`Filter ${filter.slot + 1}`} value={filter.name ?? ''} disabled={disabled} onChange={(e) => onChange({ name: e.target.value || undefined })} />}
 			{slots ? (
-				<Select label="Wheel Slot" options={slots} value={String(filter.slot)} format={(value) => `${Number(value) + 1}: ${flatWizardFilterName(wheel?.names ?? [], Number(value))}`} disabled={disabled} onChange={(value) => onChange({ slot: Number(value) })} />
+				<Select label="Wheel slot" options={slots} value={String(filter.slot)} format={(value) => `${Number(value) + 1}: ${flatWizardFilterName(wheel?.names ?? [], Number(value))}`} disabled={disabled} onChange={(value) => onChange({ slot: Number(value) })} />
 			) : (
-				<NumberInput label="Filter Slot" value={filter.slot + 1} min={1} disabled={disabled} onChange={(slot) => onChange({ slot: slot - 1 })} />
+				<NumberInput label="Filter slot" value={filter.slot + 1} min={1} disabled={disabled} onChange={(slot) => onChange({ slot: slot - 1 })} />
 			)}
 			<NumberInput label="Frames" value={filter.count} min={1} max={FLAT_WIZARD_MAXIMUM_COUNT} disabled={disabled} onChange={(count) => onChange({ count })} />
 			{filter.count < FLAT_WIZARD_STABILITY_FRAMES && <Notice warning>{`With fewer than ${FLAT_WIZARD_STABILITY_FRAMES} frames, the flats are saved but their stability is not assessed.`}</Notice>}
-			<NumberInput label="First Exposure" value={filter.initialExposure} min={filter.minimumExposure} max={filter.maximumExposure} step={0.01} suffix="s" disabled={disabled} onChange={(initialExposure) => onChange({ initialExposure })} />
-			<NumberInput label="Min Exposure" value={filter.minimumExposure} min={0.001} max={FLAT_WIZARD_MAXIMUM_EXPOSURE} step={0.001} suffix="s" disabled={disabled} onChange={(minimumExposure) => onChange({ minimumExposure })} />
-			<NumberInput label="Max Exposure" value={filter.maximumExposure} min={0.001} max={FLAT_WIZARD_MAXIMUM_EXPOSURE} step={0.1} suffix="s" disabled={disabled} onChange={(maximumExposure) => onChange({ maximumExposure })} />
+			<NumberInput label="First exposure" value={filter.initialExposure} min={filter.minimumExposure} max={filter.maximumExposure} step={0.01} suffix="s" disabled={disabled} onChange={(initialExposure) => onChange({ initialExposure })} />
+			<NumberInput label="Min exposure" value={filter.minimumExposure} min={0.001} max={FLAT_WIZARD_MAXIMUM_EXPOSURE} step={0.001} suffix="s" disabled={disabled} onChange={(minimumExposure) => onChange({ minimumExposure })} />
+			<NumberInput label="Max exposure" value={filter.maximumExposure} min={0.001} max={FLAT_WIZARD_MAXIMUM_EXPOSURE} step={0.1} suffix="s" disabled={disabled} onChange={(maximumExposure) => onChange({ maximumExposure })} />
 			{problems.exposure && <Notice error>{problems.exposure}</Notice>}
-			<NumberInput label="Target Min" value={filter.targetRange[0]} min={0} step={100} suffix="DN" disabled={disabled} onChange={(minimum) => onChange({ targetRange: [minimum, filter.targetRange[1]] })} />
-			<NumberInput label="Target Max" value={filter.targetRange[1]} min={0} step={100} suffix="DN" disabled={disabled} onChange={(maximum) => onChange({ targetRange: [filter.targetRange[0], maximum] })} />
+			<NumberInput label="Target min" value={filter.targetRange[0]} min={0} step={100} suffix="DN" disabled={disabled} onChange={(minimum) => onChange({ targetRange: [minimum, filter.targetRange[1]] })} />
+			<NumberInput label="Target max" value={filter.targetRange[1]} min={0} step={100} suffix="DN" disabled={disabled} onChange={(maximum) => onChange({ targetRange: [filter.targetRange[0], maximum] })} />
 			<Notice error={problems.target !== undefined}>{problems.target ?? 'The target applies to the brightest plane of the frame; the other planes of a color sensor are only checked for clipping.'}</Notice>
 			{brightness && (
 				<>
-					<Checkbox label="Set Panel Brightness" checked={filter.brightness !== undefined} disabled={disabled} onChange={(set) => onChange({ brightness: set ? brightness.value : undefined })} />
+					<Checkbox label="Set panel brightness" checked={filter.brightness !== undefined} disabled={disabled} onChange={(set) => onChange({ brightness: set ? brightness.value : undefined })} />
 					{filter.brightness !== undefined && <NumberInput label="Brightness" value={filter.brightness} min={brightness.min} max={brightness.max > brightness.min ? brightness.max : undefined} disabled={disabled} onChange={(value) => onChange({ brightness: value })} />}
 				</>
 			)}

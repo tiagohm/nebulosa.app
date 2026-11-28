@@ -324,7 +324,7 @@ function ModelPanel({ context }: { readonly context: ModelContext }) {
 				<>
 					<CollapsibleSection id="tools.mount-pointing-model.fit" title="Fit & Strategy" summary={FIT_STRATEGY_LABELS[draft.form.strategy]}>
 						<Select label="Strategy" options={FIT_STRATEGIES} value={draft.form.strategy} format={(strategy: PointingFitStrategy) => FIT_STRATEGY_LABELS[strategy]} onChange={(strategy) => edit({ strategy })} />
-						<Select label="Robust Regression" options={ROBUST_METHODS} value={draft.form.robust} format={(method) => ROBUST_METHOD_LABELS[method]} onChange={(robust) => edit({ robust })} />
+						<Select label="Robust regression" options={ROBUST_METHODS} value={draft.form.robust} format={(method) => ROBUST_METHOD_LABELS[method]} onChange={(robust) => edit({ robust })} />
 						<Checkbox label="Altitude terms" checked={draft.form.altitudeTerms} onChange={(altitudeTerms) => edit({ altitudeTerms })} />
 						<Checkbox label="Hour angle terms" checked={draft.form.hourAngleTerms} onChange={(hourAngleTerms) => edit({ hourAngleTerms })} />
 						<Checkbox label="Declination terms" checked={draft.form.declinationTerms} onChange={(declinationTerms) => edit({ declinationTerms })} />

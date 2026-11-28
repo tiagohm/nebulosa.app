@@ -226,9 +226,9 @@ export function PointingModelBuilderSections({ device, availability, role, mount
 					}}
 				/>
 				<NumberInput label="Points" value={shown.count} min={POINTING_MODEL_MINIMUM_POINTS} max={POINTING_MODEL_MAXIMUM_POINTS} step={1} disabled={locked} onChange={(count) => update({ count })} />
-				<NumberInput label="Minimum Altitude" value={shown.minimumAltitude} min={5} max={75} step={1} suffix="°" disabled={locked} onChange={(minimumAltitude) => update({ minimumAltitude })} />
-				<NumberInput label="Meridian Avoidance" value={shown.meridianAvoidance} min={0} max={30} step={1} suffix="°" disabled={locked} onChange={(meridianAvoidance) => update({ meridianAvoidance })} />
-				<NumberInput label="Settle Time" value={shown.settleDelay} min={0} max={120} step={0.5} suffix="s" disabled={locked} onChange={(settleDelay) => update({ settleDelay })} />
+				<NumberInput label="Minimum altitude" value={shown.minimumAltitude} min={5} max={75} step={1} suffix="°" disabled={locked} onChange={(minimumAltitude) => update({ minimumAltitude })} />
+				<NumberInput label="Meridian avoidance" value={shown.meridianAvoidance} min={0} max={30} step={1} suffix="°" disabled={locked} onChange={(meridianAvoidance) => update({ meridianAvoidance })} />
+				<NumberInput label="Settle time" value={shown.settleDelay} min={0} max={120} step={0.5} suffix="s" disabled={locked} onChange={(settleDelay) => update({ settleDelay })} />
 				<Checkbox label="Stop the tracking when the session ends" checked={shown.stopTracking} disabled={locked} onChange={(stopTracking) => update({ stopTracking })} />
 				{!running && <PlanState plan={plan} error={blocker === undefined ? planError : undefined} refused={planError !== undefined} connected={mountDevice !== undefined && mountState !== undefined} />}
 				{running && plan && <PlanSummary plan={plan} />}
@@ -328,7 +328,7 @@ function PlanSummary({ plan }: { readonly plan: Readonly<PointingPlan> }) {
 			<Notice>
 				{waypoints.length} of {requestedCount} points fit the allowed sky, {pierSideCounts.WEST} east of the meridian and {pierSideCounts.EAST} west; {heldOutCount} are withheld from the fit to test it.
 			</Notice>
-			{oneSided && <Notice warning>Every point falls on one side of the meridian, so the model would hold there only. Lower the Minimum Altitude or the Meridian Avoidance.</Notice>}
+			{oneSided && <Notice warning>Every point falls on one side of the meridian, so the model would hold there only. Lower the minimum altitude or the meridian avoidance.</Notice>}
 		</>
 	)
 }

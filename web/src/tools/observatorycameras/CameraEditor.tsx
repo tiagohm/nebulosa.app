@@ -80,10 +80,10 @@ export function CameraEditor({ camera, defaultSiteId, onClose }: CameraEditorPro
 				}}
 			>
 				<TextInput label="Name" value={name} onChange={(event) => setName(event.target.value)} data-autofocus maxLength={80} />
-				<Select label="Observing Site" options={siteOptions} value={siteId} onChange={setSiteId} format={(value) => (value === SHARED ? 'Every site' : (sites.find((site) => site.id === value)?.name ?? value))} />
-				<TextInput label="RTSP Address" inputMode="url" value={source} onChange={(event) => setSource(event.target.value)} placeholder={camera ? `Saved for ${camera.sourceHost}; type to replace it` : 'rtsp://user:password@host:554/path'} />
+				<Select label="Observing site" options={siteOptions} value={siteId} onChange={setSiteId} format={(value) => (value === SHARED ? 'Every site' : (sites.find((site) => site.id === value)?.name ?? value))} />
+				<TextInput label="RTSP address" inputMode="url" value={source} onChange={(event) => setSource(event.target.value)} placeholder={camera ? `Saved for ${camera.sourceHost}; type to replace it` : 'rtsp://user:password@host:554/path'} />
 				<div className="flex flex-col gap-2">
-					<SegmentedControl label="RTSP Transport" options={TRANSPORTS} value={transport} onChange={setTransport} format={(value) => TRANSPORT_LABELS[value]} />
+					<SegmentedControl label="RTSP transport" options={TRANSPORTS} value={transport} onChange={setTransport} format={(value) => TRANSPORT_LABELS[value]} />
 					<Notice>TCP is the most reliable over Wi-Fi and through firewalls. Automatic lets MediaMTX try UDP first and fall back to TCP.</Notice>
 				</div>
 				<Checkbox label="Enabled" checked={enabled} onChange={setEnabled} />

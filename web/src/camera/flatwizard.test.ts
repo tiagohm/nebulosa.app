@@ -72,10 +72,10 @@ test('an assigned device that cannot be used, or an incomplete form, blocks the 
 	expect(flatWizardBlocker(READY, undefined, undefined, DEFAULT_FLAT_WIZARD_SETTINGS, undefined, { status: 'unsupported', message: 'The cover cannot be opened and closed.' })).toBe('The cover cannot be opened and closed.')
 	const wheelState = { count: 3, names: ['L', 'R', ''] }
 	expect(flatWizardBlocker(READY, READY, undefined, { ...DEFAULT_FLAT_WIZARD_SETTINGS, filters: [{ ...DEFAULT_FLAT_WIZARD_FILTER, slot: 3 }] }, wheelState)).toBe('The wheel has no slot 4.')
-	expect(flatWizardBlocker(READY, READY, undefined, { ...DEFAULT_FLAT_WIZARD_SETTINGS, filters: [{ ...DEFAULT_FLAT_WIZARD_FILTER, slot: 1, targetRange: [5, 5] }] }, wheelState)).toBe('R: Target Max must be above Target Min.')
-	expect(flatWizardBlocker(READY, undefined, undefined, { ...DEFAULT_FLAT_WIZARD_SETTINGS, filters: [{ ...DEFAULT_FLAT_WIZARD_FILTER, name: 'Ha', minimumExposure: 2, maximumExposure: 1 }] })).toBe('Ha: Max Exposure must be above Min Exposure.')
+	expect(flatWizardBlocker(READY, READY, undefined, { ...DEFAULT_FLAT_WIZARD_SETTINGS, filters: [{ ...DEFAULT_FLAT_WIZARD_FILTER, slot: 1, targetRange: [5, 5] }] }, wheelState)).toBe('R: Target max must be above target min.')
+	expect(flatWizardBlocker(READY, undefined, undefined, { ...DEFAULT_FLAT_WIZARD_SETTINGS, filters: [{ ...DEFAULT_FLAT_WIZARD_FILTER, name: 'Ha', minimumExposure: 2, maximumExposure: 1 }] })).toBe('Ha: Max exposure must be above min exposure.')
 	expect(flatWizardBlocker(READY, undefined, undefined, { ...DEFAULT_FLAT_WIZARD_SETTINGS, filters: [{ ...DEFAULT_FLAT_WIZARD_FILTER, slot: 7 }] }, wheelState)).toBeUndefined()
-	expect(flatWizardBlocker(READY, undefined, undefined, { ...DEFAULT_FLAT_WIZARD_SETTINGS, filters: [{ ...DEFAULT_FLAT_WIZARD_FILTER, targetRange: [5, 5] }] })).toBe('Filter 1: Target Max must be above Target Min.')
+	expect(flatWizardBlocker(READY, undefined, undefined, { ...DEFAULT_FLAT_WIZARD_SETTINGS, filters: [{ ...DEFAULT_FLAT_WIZARD_FILTER, targetRange: [5, 5] }] })).toBe('Filter 1: Target max must be above target min.')
 })
 
 test('events are applied in revision order and a new exposure or the end fetches the record', async () => {

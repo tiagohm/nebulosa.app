@@ -409,7 +409,7 @@ function CalibrationSection({ camera, session, settings }: FormProps) {
 					</Button>
 				</div>
 			)}
-			{wheelNames && <SegmentedControl label="Other Filters" options={['uncalibrated', 'skip'] as const} value={calibration.otherwise} format={(option) => LIVE_FALLBACK_LABELS[option]} onChange={(otherwise) => update({ ...calibration, otherwise })} />}
+			{wheelNames && <SegmentedControl label="Other filters" options={['uncalibrated', 'skip'] as const} value={calibration.otherwise} format={(option) => LIVE_FALLBACK_LABELS[option]} onChange={(otherwise) => update({ ...calibration, otherwise })} />}
 			{session && liveSessionActive(session) && (
 				<>
 					<Notice>Applying the masters to the running session starts other stacks for the frames that follow; its stacks so far are never recalibrated.</Notice>
@@ -439,8 +439,8 @@ function IntegrationSection({ camera, session, settings }: FormProps) {
 			{shown.method === 'weighted-average' && <Select label="Weighting" options={['quality', 'snr', 'inverse-hfd', 'stars'] as const} value={shown.weighting} format={(weighting) => LIVE_WEIGHTING_LABELS[weighting]} onChange={(weighting) => update({ weighting })} disabled={locked} />}
 			<Select label="Normalization" options={['background-scale', 'scale', 'none'] as const} value={shown.normalization} format={(normalization) => LIVE_NORMALIZATION_LABELS[normalization]} onChange={(normalization) => update({ normalization })} disabled={locked} />
 			<Select label="Resampling" options={['bilinear', 'bicubic', 'nearest'] as const} value={shown.interpolation} format={(interpolation) => LIVE_INTERPOLATION_LABELS[interpolation]} onChange={(interpolation) => update({ interpolation })} disabled={locked} />
-			<NumberInput label="Minimum Stars" value={shown.minStars} min={3} max={100} onChange={(minStars) => update({ minStars })} disabled={locked} />
-			<NumberInput label="Minimum Overlap" value={Math.round(shown.minOverlap * 100)} min={0} max={100} suffix="%" onChange={(overlap) => update({ minOverlap: overlap / 100 })} disabled={locked} />
+			<NumberInput label="Minimum stars" value={shown.minStars} min={3} max={100} onChange={(minStars) => update({ minStars })} disabled={locked} />
+			<NumberInput label="Minimum overlap" value={Math.round(shown.minOverlap * 100)} min={0} max={100} suffix="%" onChange={(overlap) => update({ minOverlap: overlap / 100 })} disabled={locked} />
 			<Checkbox label="Reject frames above an HFD" checked={shown.maxHfd !== undefined} disabled={locked} onChange={(limited) => update({ maxHfd: limited ? DEFAULT_MAX_HFD : undefined })} />
 			{shown.maxHfd !== undefined && <NumberInput label="Maximum HFD" value={shown.maxHfd} min={0.1} max={50} step={0.1} suffix="px" onChange={(maxHfd) => update({ maxHfd })} disabled={locked} />}
 			<Checkbox label="Reject frames below an SNR" checked={shown.minSnr !== undefined} disabled={locked} onChange={(limited) => update({ minSnr: limited ? DEFAULT_MIN_SNR : undefined })} />
@@ -581,7 +581,7 @@ function DisplaySection({ document, session }: SessionProps) {
 											{(['red', 'green', 'blue'] as const).map((channel) => (
 												<NumberInput
 													key={channel}
-													label={channel === 'red' ? 'Red Weight' : channel === 'green' ? 'Green Weight' : 'Blue Weight'}
+													label={channel === 'red' ? 'Red weight' : channel === 'green' ? 'Green weight' : 'Blue weight'}
 													value={channelWeight(shownComposition, channel, index)}
 													min={0}
 													max={10}

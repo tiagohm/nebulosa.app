@@ -166,9 +166,9 @@ export function StatusBarSettings() {
 			<section className="flex max-w-md flex-col gap-3">
 				<SectionHeading as="h2">Astronomical Clock</SectionHeading>
 				<Checkbox label="Show the clock in the status bar" checked={enabled} onChange={(value) => setAstronomicalClockPreferences(profileState, { enabled: value })} />
-				<Select label="Primary Reading" title={clockOff} disabled={!enabled} options={ASTRONOMICAL_CLOCK_READINGS} value={primary} format={(reading) => ASTRONOMICAL_CLOCK_READING_LABELS[reading]} onChange={choosePrimary} />
+				<Select label="Primary reading" title={clockOff} disabled={!enabled} options={ASTRONOMICAL_CLOCK_READINGS} value={primary} format={(reading) => ASTRONOMICAL_CLOCK_READING_LABELS[reading]} onChange={choosePrimary} />
 				<Select
-					label="Secondary Reading"
+					label="Secondary reading"
 					title={clockOff}
 					disabled={!enabled}
 					options={SECONDARY_READINGS}

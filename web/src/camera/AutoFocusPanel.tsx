@@ -141,9 +141,9 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 				{error && <Notice error>{error}</Notice>}
 			</CollapsibleSection>
 			<CollapsibleSection id="images.auto-focus.algorithm" summary={`${FITTING_MODE_LABELS[settings.fittingMode]} · ${stepSize} steps`} title="Algorithm">
-				<Select label="Curve Fitting" options={FITTING_MODES} value={settings.fittingMode} format={(mode) => FITTING_MODE_LABELS[mode]} disabled={locked} onChange={(fittingMode) => update({ fittingMode })} />
-				<NumberInput label="Step Size" value={stepSize} min={1} max={focuserState?.connected ? Math.max(1, focuserState.position.max - focuserState.position.min) : undefined} suffix="steps" disabled={locked} onChange={(value) => update({ stepSize: value })} />
-				<NumberInput label="Positions per Side" value={settings.initialOffsetSteps} min={1} max={50} disabled={locked} onChange={(initialOffsetSteps) => update({ initialOffsetSteps })} />
+				<Select label="Curve fitting" options={FITTING_MODES} value={settings.fittingMode} format={(mode) => FITTING_MODE_LABELS[mode]} disabled={locked} onChange={(fittingMode) => update({ fittingMode })} />
+				<NumberInput label="Step size" value={stepSize} min={1} max={focuserState?.connected ? Math.max(1, focuserState.position.max - focuserState.position.min) : undefined} suffix="steps" disabled={locked} onChange={(value) => update({ stepSize: value })} />
+				<NumberInput label="Positions per side" value={settings.initialOffsetSteps} min={1} max={50} disabled={locked} onChange={(initialOffsetSteps) => update({ initialOffsetSteps })} />
 				<Notice>
 					{sweep
 						? `The sweep runs from ${sweep.far} to ${sweep.near} steps, then extends until both sides of the minimum have ${settings.initialOffsetSteps} positions.`
@@ -153,8 +153,8 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 			</CollapsibleSection>
 			<CollapsibleSection id="images.auto-focus.advanced-settings" title="Advanced Settings" defaultOpen={false}>
 				<Checkbox label="Start the sweep inward" checked={settings.reversed} disabled={locked} onChange={(reversed) => update({ reversed })} />
-				<NumberInput label="Settle Time" value={settings.settleDelay} min={0} max={600} step={0.1} suffix="s" disabled={locked} onChange={(settleDelay) => update({ settleDelay })} />
-				<NumberInput label="Measurement Timeout" value={settings.measureTimeout} min={1} max={3600} suffix="s" disabled={locked} onChange={(measureTimeout) => update({ measureTimeout })} />
+				<NumberInput label="Settle time" value={settings.settleDelay} min={0} max={600} step={0.1} suffix="s" disabled={locked} onChange={(settleDelay) => update({ settleDelay })} />
+				<NumberInput label="Measurement timeout" value={settings.measureTimeout} min={1} max={3600} suffix="s" disabled={locked} onChange={(measureTimeout) => update({ measureTimeout })} />
 				<NumberInput label="Max RMSD / HFD" value={settings.rmsdThreshold} min={0} max={10} step={0.01} disabled={locked} onChange={(rmsdThreshold) => update({ rmsdThreshold })} />
 				<Notice>A fitted curve whose error exceeds this fraction of its best HFD is rejected; 0 accepts any fit. Backlash is compensated as saved for the focuser in Equipment Control.</Notice>
 			</CollapsibleSection>

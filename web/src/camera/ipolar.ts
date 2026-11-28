@@ -47,7 +47,7 @@ export const IPOLAR_STATE_LABELS: Readonly<Record<IPolarState, string>> = {
 	preparing: 'Preparing',
 	capturing: 'Exposing',
 	solving: 'Solving',
-	waitingForRotation: 'Waiting for the RA Rotation',
+	waitingForRotation: 'Waiting for the RA rotation',
 	rotating: 'Rotating in RA',
 	readyToRefine: 'Ready to Refine',
 	refining: 'Refining',

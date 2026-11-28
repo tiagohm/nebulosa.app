@@ -29,7 +29,7 @@ export function HourAnglePanel() {
 
 	return (
 		<CollapsibleSection id="tools.astronomicalTime.hourAngle" title="Hour Angle" summary={hourAngleSummary(rightAscension, rightAscensionError, result?.hourAngle)} defaultOpen={false}>
-			<TextInput label="Apparent RA of Date" suffix="h" placeholder="05 30 00" value={rightAscension} onChange={(e) => (astronomicalTimeState.rightAscension = e.target.value)} />
+			<TextInput label="Apparent RA of date" suffix="h" placeholder="05 30 00" value={rightAscension} onChange={(e) => (astronomicalTimeState.rightAscension = e.target.value)} />
 			{rightAscensionError && <Notice error>{rightAscensionError}</Notice>}
 			<Button variant="secondary" disabled={!position} title={position ? 'Copies the apparent right ascension of date of the Sky selection' : 'Select an object in the Sky first'} onClick={() => position && (astronomicalTimeState.rightAscension = formatRA(position.rightAscension, 2))}>
 				Use Sky Selection

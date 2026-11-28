@@ -285,13 +285,13 @@ export function CatalogCameraEditor({ camera, initial, onDirtyChange, onSaved, o
 							{shown('name') && <Notice error>{shown('name')}</Notice>}
 						</div>
 						<CameraModelSearch label="Model" placeholder="Search AstroBin…" value={draft.model} onValueChange={(model) => edit({ model })} onPick={fillFrom} />
-						<TextInput label="Serial Number" value={draft.serial} onChange={(e) => edit({ serial: e.target.value })} />
+						<TextInput label="Serial number" value={draft.serial} onChange={(e) => edit({ serial: e.target.value })} />
 						<TextInput label="Notes" value={draft.notes} onChange={(e) => edit({ notes: e.target.value })} />
 						<Notice>Only the name tells cameras apart; the model, serial number, and notes are never compared.</Notice>
 					</PanelSection>
 					<PanelSection title="Sensor">
 						<Select
-							label="Fill From"
+							label="Fill from"
 							options={[NO_DEVICE, ...connected.map((device) => device.id)]}
 							value={NO_DEVICE}
 							format={(id) => (id === NO_DEVICE ? (connected.length > 0 ? 'A connected camera…' : 'No camera is connected') : (connected.find((device) => device.id === id)?.name ?? id))}
@@ -309,16 +309,16 @@ export function CatalogCameraEditor({ camera, initial, onDirtyChange, onSaved, o
 								{shown('height') && <Notice error>{shown('height')}</Notice>}
 							</div>
 							<div className="flex flex-col gap-1">
-								<TextInput label="Pixel Size" suffix="µm" inputMode="decimal" placeholder={UNDECLARED} value={draft.pixelSize} onChange={(e) => edit({ pixelSize: e.target.value })} />
+								<TextInput label="Pixel size" suffix="µm" inputMode="decimal" placeholder={UNDECLARED} value={draft.pixelSize} onChange={(e) => edit({ pixelSize: e.target.value })} />
 								{shown('pixelSize') && <Notice error>{shown('pixelSize')}</Notice>}
 							</div>
 							<div className="flex flex-col gap-1">
-								<TextInput label="Bit Depth" suffix="bits" inputMode="numeric" placeholder={UNDECLARED} value={draft.bits} onChange={(e) => edit({ bits: e.target.value })} />
+								<TextInput label="Bit depth" suffix="bits" inputMode="numeric" placeholder={UNDECLARED} value={draft.bits} onChange={(e) => edit({ bits: e.target.value })} />
 								{shown('bits') && <Notice error>{shown('bits')}</Notice>}
 							</div>
 						</div>
 						<div className="flex flex-col gap-1">
-							<Select label="CFA Pattern" options={CFA_OPTIONS} value={draft.cfa} format={(cfa) => (cfa === MONO ? 'Mono' : cfa)} onChange={(cfa) => edit({ cfa })} />
+							<Select label="CFA pattern" options={CFA_OPTIONS} value={draft.cfa} format={(cfa) => (cfa === MONO ? 'Mono' : cfa)} onChange={(cfa) => edit({ cfa })} />
 							{picked && <Notice warning>AstroBin gives no CFA pattern: a color sensor keeps the one chosen, or {DEFAULT_COLOR_CFA} when it was mono. Check it.</Notice>}
 						</div>
 						<Notice>Unbinned. Leave a value blank when it is not declared; a bound device that reports another sensor is only warned about.</Notice>

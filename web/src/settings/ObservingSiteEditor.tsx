@@ -244,7 +244,7 @@ export function ObservingSiteEditor({ site, onDirtyChange, onSaved, onClosed }: 
 								<Notice>Height above the WGS84 ellipsoid, not above sea level; the two differ by up to about 100 m.</Notice>
 							</div>
 							<div className="flex flex-col gap-1">
-								<VirtualSelect label="Time Zone" options={TIME_ZONES} value={draft.timeZone} onChange={(timeZone) => edit({ timeZone })} format={zoneLabel} searchable searchPlaceholder="Zone or UTC offset…" />
+								<VirtualSelect label="Time zone" options={TIME_ZONES} value={draft.timeZone} onChange={(timeZone) => edit({ timeZone })} format={zoneLabel} searchable searchPlaceholder="Zone or UTC offset…" />
 								{Math.abs(solarDifference) > ZONE_SOLAR_LIMIT && (
 									<Notice warning>
 										{draft.timeZone} runs {formatFixed(Math.abs(solarDifference), 1)} h {solarDifference > 0 ? 'ahead of' : 'behind'} the solar time at this longitude. Check that it is the zone of the site.

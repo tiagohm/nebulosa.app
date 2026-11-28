@@ -191,7 +191,7 @@ export function MountNudgeSections({ mount, camera, orientation }: MountNudgeTar
 				)}
 				{slewRates.length > 0 ? (
 					<Select
-						label="Manual Speed"
+						label="Manual speed"
 						options={slewRates.map((rate) => rate.name)}
 						value={slewRate?.name ?? slewRates[0].name}
 						format={(name) => slewRates.find((rate) => rate.name === name)?.label || name}

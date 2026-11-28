@@ -216,19 +216,19 @@ export function ExternalToolDetail({ tool, onDirtyChange }: ExternalToolDetailPr
 				<PanelSection title="Configuration">
 					{tool.fields.includes('executable') && (
 						<>
-							<TextInput label="Executable Path" placeholder={`Full path on the server, or a name on its PATH, such as ${EXECUTABLE_EXAMPLES[tool.id] ?? tool.id}`} value={draft.executable} onChange={(e) => edit({ ...draft, executable: e.target.value })} />
+							<TextInput label="Executable path" placeholder={`Full path on the server, or a name on its PATH, such as ${EXECUTABLE_EXAMPLES[tool.id] ?? tool.id}`} value={draft.executable} onChange={(e) => edit({ ...draft, executable: e.target.value })} />
 							<Notice>The path is resolved on the computer running the Nebulosa server, not on this browser's computer. A name without a folder is looked up on the server's PATH.</Notice>
 						</>
 					)}
 					{tool.fields.includes('indexDirectory') && (
 						<>
-							<TextInput label="Index Folder" placeholder="Empty for the default index folder" value={draft.indexDirectory ?? ''} onChange={(e) => edit({ ...draft, indexDirectory: e.target.value })} />
+							<TextInput label="Index folder" placeholder="Empty for the default index folder" value={draft.indexDirectory ?? ''} onChange={(e) => edit({ ...draft, indexDirectory: e.target.value })} />
 							<Notice>
 								Folder of Nebulosa (.nqi) and Astrometry.net (index-*.fits) quad index files on the server, searched with its subfolders. They solve images anywhere on the sky at the scales of their bands. Empty, the default index folder is searched, where the downloaded index bands are installed.
 							</Notice>
 						</>
 					)}
-					<NumberInput label={gateway ? 'Startup Time Limit' : 'Run Time Limit'} suffix="s" min={min / 1000} max={max / 1000} step={1} value={draft.timeout / 1000} onChange={(seconds) => edit({ ...draft, timeout: seconds * 1000 })} />
+					<NumberInput label={gateway ? 'Startup time limit' : 'Run time limit'} suffix="s" min={min / 1000} max={max / 1000} step={1} value={draft.timeout / 1000} onChange={(seconds) => edit({ ...draft, timeout: seconds * 1000 })} />
 					<Notice>
 						{gateway
 							? `Time ${tool.name} may take to become ready after starting, from ${formatLimit(min)} to ${formatLimit(max)}. The server keeps it running while any observatory camera is enabled, and saving restarts it.`

@@ -239,7 +239,7 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 				{(running && session ? session.request.orientation !== undefined : draft?.oriented) && (
 					<>
 						<NumberInput
-							label="PA of Image Top (N→E)"
+							label="PA of image top (N→E)"
 							value={toDeg((running && session ? session.request.orientation?.positionAngle : draft?.positionAngle) ?? 0)}
 							min={0}
 							max={359.99}
@@ -278,16 +278,16 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 			<CollapsibleSection id="images.target-centering.settings" title="Centering Settings" summary={`${shown.tolerance}″ · ${shown.maximumCorrections} corrections · settle ${shown.settleDelay} s`} defaultOpen={false}>
 				<NumberInput label="Tolerance" value={shown.tolerance} min={TOLERANCE[0]} max={TOLERANCE[1]} step={1} suffix="″" disabled={locked} onChange={(tolerance) => update({ tolerance })} />
 				<NumberInput label="Corrections" value={shown.maximumCorrections} min={CORRECTIONS[0]} max={CORRECTIONS[1]} step={1} disabled={locked} onChange={(maximumCorrections) => update({ maximumCorrections })} />
-				<NumberInput label="Settle Time" value={shown.settleDelay} min={SETTLE[0]} max={SETTLE[1]} step={0.5} suffix="s" disabled={locked} onChange={(settleDelay) => update({ settleDelay })} />
+				<NumberInput label="Settle time" value={shown.settleDelay} min={SETTLE[0]} max={SETTLE[1]} step={0.5} suffix="s" disabled={locked} onChange={(settleDelay) => update({ settleDelay })} />
 				<Checkbox label="Stop guiding for the motion and restore it after, recalibrating" checked={shown.coordinateGuiding} disabled={locked} onChange={(coordinateGuiding) => update({ coordinateGuiding })} />
-				<NumberInput label="PA Tolerance" value={shown.orientationTolerance} min={ORIENTATION_TOLERANCE[0]} max={ORIENTATION_TOLERANCE[1]} step={0.05} suffix="°" disabled={locked} onChange={(orientationTolerance) => update({ orientationTolerance })} />
+				<NumberInput label="PA tolerance" value={shown.orientationTolerance} min={ORIENTATION_TOLERANCE[0]} max={ORIENTATION_TOLERANCE[1]} step={0.05} suffix="°" disabled={locked} onChange={(orientationTolerance) => update({ orientationTolerance })} />
 				<Checkbox label="Allow 180° flip: a PA and the one opposite frame the same field" checked={shown.halfTurn} disabled={locked} onChange={(halfTurn) => update({ halfTurn })} />
 			</CollapsibleSection>
 			<CollapsibleSection id="images.target-centering.advanced" title="Advanced" summary={`≤${shown.maximumCorrection}° · ${shown.maximumFrames} frames`} defaultOpen={false}>
-				<NumberInput label="Largest Correction" value={shown.maximumCorrection} min={CORRECTION[0]} max={CORRECTION[1]} step={0.1} suffix="°" disabled={locked} onChange={(maximumCorrection) => update({ maximumCorrection })} />
+				<NumberInput label="Largest correction" value={shown.maximumCorrection} min={CORRECTION[0]} max={CORRECTION[1]} step={0.1} suffix="°" disabled={locked} onChange={(maximumCorrection) => update({ maximumCorrection })} />
 				<Notice>Center slews first only when the mount stands farther from the target than this, and refuses a larger correction.</Notice>
 				<NumberInput label="Frames" value={shown.maximumFrames} min={FRAMES[0]} max={FRAMES[1]} step={1} disabled={locked} onChange={(maximumFrames) => update({ maximumFrames })} />
-				<NumberInput label="Retries Without a Solution" value={shown.noSolutionRetries} min={RETRIES[0]} max={RETRIES[1]} step={1} disabled={locked} onChange={(noSolutionRetries) => update({ noSolutionRetries })} />
+				<NumberInput label="Retries without a solution" value={shown.noSolutionRetries} min={RETRIES[0]} max={RETRIES[1]} step={1} disabled={locked} onChange={(noSolutionRetries) => update({ noSolutionRetries })} />
 				<Checkbox label="Search the whole sky after an assisted solve finds nothing" checked={shown.blindRetry} disabled={locked} onChange={(blindRetry) => update({ blindRetry })} />
 			</CollapsibleSection>
 			<CameraAcquisitionSection

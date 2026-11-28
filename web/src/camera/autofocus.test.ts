@@ -207,8 +207,8 @@ test('the first pass of a sweep is planned from the start position, and one beyo
 	expect(autoFocusSweep(50000, { initialOffsetSteps: 4, reversed: false }, 500)).toEqual({ far: 52000, near: 49500 })
 	expect(autoFocusSweep(50000, { initialOffsetSteps: 4, reversed: true }, 500)).toEqual({ far: 48000, near: 50500 })
 	expect(autoFocusBlocker(ready, ready, focuser, { far: 52000, near: 49500 })).toBeUndefined()
-	expect(autoFocusBlocker(ready, ready, focuser, { far: 170000, near: 20000 })).toBe('The sweep would move the focuser to 170000 steps, outside its travel of 0 to 100000 steps. Lower Step Size or Positions per Side.')
-	expect(autoFocusBlocker(ready, ready, focuser, { far: 4000, near: -1000 })).toBe('The sweep would move the focuser to -1000 steps, outside its travel of 0 to 100000 steps. Lower Step Size or Positions per Side.')
+	expect(autoFocusBlocker(ready, ready, focuser, { far: 170000, near: 20000 })).toBe('The sweep would move the focuser to 170000 steps, outside its travel of 0 to 100000 steps. Lower the step size or the positions per side.')
+	expect(autoFocusBlocker(ready, ready, focuser, { far: 4000, near: -1000 })).toBe('The sweep would move the focuser to -1000 steps, outside its travel of 0 to 100000 steps. Lower the step size or the positions per side.')
 })
 
 test('a form without a saved step size takes a two-hundredth of the travel of a connected focuser, else a fixed one', () => {
@@ -225,10 +225,10 @@ test('a session that did not complete says why, what to change, and where it lef
 
 	expect(autoFocusFailureText(failed)).toBe('Auto Focus failed: the sweep would move Focuser to 170000 steps, outside its travel of 0 to 100000 steps.')
 	expect(autoFocusFailureText(summary({ state: 'failed', reason: 'disconnected' }))).toBe('Auto Focus failed: a device disconnected.')
-	expect(autoFocusRemedy(failed)).toBe('Lower Step Size or Positions per Side so the sweep stays within the focuser’s travel.')
-	expect(autoFocusRemedy(summary({ state: 'failed', failure: 'curveRejected' }))).toBe('Widen Step Size so the sweep crosses focus well on both sides.')
-	expect(autoFocusRemedy({ ...summary({ state: 'failed', failure: 'curveRejected' }), request: { ...summary().request, rmsdThreshold: 0.1 } })).toBe('Widen Step Size so the sweep crosses focus well on both sides, or raise Max RMSD / HFD.')
-	expect(autoFocusRemedy(summary({ state: 'failed', reason: 'timeout' }))).toBe(`Raise Measurement Timeout, ${summary().request.measureTimeout} s, in Advanced Settings.`)
+	expect(autoFocusRemedy(failed)).toBe('Lower the step size or the positions per side so the sweep stays within the focuser’s travel.')
+	expect(autoFocusRemedy(summary({ state: 'failed', failure: 'curveRejected' }))).toBe('Widen the step size so the sweep crosses focus well on both sides.')
+	expect(autoFocusRemedy({ ...summary({ state: 'failed', failure: 'curveRejected' }), request: { ...summary().request, rmsdThreshold: 0.1 } })).toBe('Widen the step size so the sweep crosses focus well on both sides, or raise the max RMSD / HFD.')
+	expect(autoFocusRemedy(summary({ state: 'failed', reason: 'timeout' }))).toBe(`Raise the measurement timeout, ${summary().request.measureTimeout} s, in Advanced Settings.`)
 	expect(autoFocusRemedy(summary({ state: 'failed', reason: 'disconnected' }))).toBeUndefined()
 
 	expect(autoFocusLeftAt(failed, 50000)).toBe('The focuser stands at its start position, 50000 steps.')

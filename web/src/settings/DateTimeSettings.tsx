@@ -104,7 +104,7 @@ export function DateTimeSettings() {
 						Set Location
 					</Button>
 				)}
-				<Notice>Changes only how dates and times are written, on every screen of this profile. Positions, rise and set times, sidereal times, and which night a date belongs to always follow the site. A tool with its own Time Zone selector can choose another zone for itself.</Notice>
+				<Notice>Changes only how dates and times are written, on every screen of this profile. Positions, rise and set times, sidereal times, and which night a date belongs to always follow the site. A tool with its own time zone selector can choose another zone for itself.</Notice>
 			</section>
 			<section className="flex max-w-md flex-col gap-3">
 				<SectionHeading as="h2">Zone in Effect</SectionHeading>

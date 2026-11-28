@@ -110,10 +110,10 @@ export function HintControls({ request, onChange, offered, disabled }: PlateSolv
 					<AngleField label="Approximate RA" hour value={hints.rightAscension} placeholder={offered?.rightAscension && formatRightAscension(offered.rightAscension.value)} disabled={disabled} onChange={(rightAscension) => edit({ rightAscension })} />
 					<AngleField label="Approximate Dec" value={hints.declination} placeholder={offered?.declination && formatDeclination(offered.declination.value)} disabled={disabled} onChange={(declination) => edit({ declination })} />
 					{half && <Notice warning>Type both RA and Dec: with only one, {offered?.rightAscension ? 'the header pointing is searched' : 'the whole sky is searched'}.</Notice>}
-					<NumberInput label="Search Radius" suffix="°" min={0} max={180} step={0.5} value={hints.radius === undefined ? 0 : toDeg(hints.radius)} disabled={disabled} onChange={(degrees) => edit({ radius: degrees > 0 ? deg(degrees) : undefined })} />
+					<NumberInput label="Search radius" suffix="°" min={0} max={180} step={0.5} value={hints.radius === undefined ? 0 : toDeg(hints.radius)} disabled={disabled} onChange={(degrees) => edit({ radius: degrees > 0 ? deg(degrees) : undefined })} />
 				</>
 			)}
-			<NumberInput label="Pixel Scale" suffix="″/px" min={0} step={0.01} value={hints.scale === undefined ? 0 : toArcsec(hints.scale)} disabled={disabled} onChange={(seconds) => edit({ scale: seconds > 0 ? arcsec(seconds) : undefined })} />
+			<NumberInput label="Pixel scale" suffix="″/px" min={0} step={0.01} value={hints.scale === undefined ? 0 : toArcsec(hints.scale)} disabled={disabled} onChange={(seconds) => edit({ scale: seconds > 0 ? arcsec(seconds) : undefined })} />
 			{request.strategy === 'assisted' ? (
 				<Notice>
 					RA and Dec are used together. Empty fields and 0 are taken from the image: {offered?.rightAscension ? `the header pointing (${offered.rightAscension.source})` : 'no pointing'}, {offeredScale ? `a scale of ${offeredScale}` : 'no scale'}. A search radius of 0 searches within 10°.
@@ -129,7 +129,7 @@ export function HintControls({ request, onChange, offered, disabled }: PlateSolv
 export function AdvancedControls({ request, onChange, disabled }: PlateSolveControlsProps) {
 	return (
 		<>
-			<NumberInput label="Scale Tolerance" suffix="%" min={1} max={90} step={1} value={(request.scaleTolerance ?? DEFAULT_SCALE_TOLERANCE) * 100} disabled={disabled} onChange={(percent) => onChange({ ...request, scaleTolerance: percent / 100 })} />
+			<NumberInput label="Scale tolerance" suffix="%" min={1} max={90} step={1} value={(request.scaleTolerance ?? DEFAULT_SCALE_TOLERANCE) * 100} disabled={disabled} onChange={(percent) => onChange({ ...request, scaleTolerance: percent / 100 })} />
 			<Notice>The scale is searched within the tolerance around the pixel scale, when one is known.</Notice>
 		</>
 	)

@@ -224,7 +224,7 @@ export function CalibrationLibrary() {
 				{runtime.errors.refresh && <Notice error>{runtime.errors.refresh}</Notice>}
 				<div className="flex flex-wrap items-end gap-3">
 					<SegmentedControl options={LIBRARY_SECTIONS} value={section} format={(option) => SECTION_LABELS[option]} onChange={change(setSection)} />
-					<Select label="Frame Type" className="w-36 flex-none" options={KIND_FILTERS} value={kind} format={(option) => (option === 'all' ? 'All Types' : KIND_LABELS[option])} onChange={change(setKind)} />
+					<Select label="Frame type" className="w-36 flex-none" options={KIND_FILTERS} value={kind} format={(option) => (option === 'all' ? 'All Types' : KIND_LABELS[option])} onChange={change(setKind)} />
 					<Select label="Camera" className="w-52 flex-none" options={cameras} value={cameraId} format={(option) => (option ? catalogCameraName(catalog, option) : 'All Cameras')} onChange={change(setCameraId)} />
 					{section === 'frames' && <TextInput label="Search" className="w-52 flex-none" value={search} onChange={(event) => change(setSearch)(event.target.value)} />}
 				</div>
@@ -565,8 +565,8 @@ function BuildForm({ groupId, kind, shown, onMaster }: { readonly groupId: strin
 			<Select label="Combination" options={RECIPE_METHODS} value={form.method} format={(option) => METHOD_LABELS[option]} onChange={(method) => edit({ method })} />
 			{form.method === 'sigmaClip' && (
 				<div className="flex flex-col gap-2">
-					<NumberInput label="Low Sigma" value={form.sigmaLow} min={1} max={10} step={0.5} onChange={(sigmaLow) => edit({ sigmaLow })} />
-					<NumberInput label="High Sigma" value={form.sigmaHigh} min={1} max={10} step={0.5} onChange={(sigmaHigh) => edit({ sigmaHigh })} />
+					<NumberInput label="Low sigma" value={form.sigmaLow} min={1} max={10} step={0.5} onChange={(sigmaLow) => edit({ sigmaLow })} />
+					<NumberInput label="High sigma" value={form.sigmaHigh} min={1} max={10} step={0.5} onChange={(sigmaHigh) => edit({ sigmaHigh })} />
 					<NumberInput label="Passes" value={form.maxIterations} min={1} max={20} onChange={(maxIterations) => edit({ maxIterations })} />
 				</div>
 			)}

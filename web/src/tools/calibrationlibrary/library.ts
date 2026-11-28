@@ -67,16 +67,16 @@ export const CALIBRATION_STATE_LABELS: Readonly<Record<MasterCalibrationState, s
 // Fields that can be declared, in control order, with their labels.
 export const OVERRIDE_LABELS: Readonly<Record<OverridableField, string>> = {
 	exposure: 'Exposure (s)',
-	setTemperature: 'Target Temperature (°C)',
-	sensorTemperature: 'Sensor Temperature (°C)',
+	setTemperature: 'Target temperature (°C)',
+	sensorTemperature: 'Sensor temperature (°C)',
 	gain: 'Gain',
 	offset: 'Offset',
 	binX: 'Binning X',
 	binY: 'Binning Y',
-	readoutMode: 'Readout Mode',
+	readoutMode: 'Readout mode',
 	filter: 'Filter',
 	telescope: 'Telescope',
-	focalLength: 'Focal Length (mm)',
+	focalLength: 'Focal length (mm)',
 }
 
 // Whether a field holds text rather than a number.

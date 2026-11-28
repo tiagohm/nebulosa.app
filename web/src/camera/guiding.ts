@@ -246,16 +246,16 @@ export function guidingCalibrationWarning({ focalLength, pixelSize, guideRate, d
 
 // What went wrong in a failed calibration and what to do about it, by the reason of the toolkit's calibrator.
 export const GUIDING_CALIBRATION_FAILURES: Readonly<Record<GuidingCalibrationFailureSummary['code'], { readonly problem: string; readonly remedy: string }>> = {
-	invalid_config: { problem: 'The calibration settings are invalid.', remedy: 'Stop looping and check the Calibration Step in Calibration.' },
+	invalid_config: { problem: 'The calibration settings are invalid.', remedy: 'Stop looping and check the calibration step in Calibration.' },
 	no_usable_star: { problem: 'No usable star to calibrate on.', remedy: 'Select a brighter star or lengthen the guide exposure.' },
 	bad_frame: { problem: 'Too many frames could not be measured.', remedy: 'Select a brighter star or lengthen the guide exposure, and check the focus and the clouds.' },
 	star_lost: { problem: 'The star was lost.', remedy: 'Select a brighter star or lengthen the guide exposure, and check the focus and the clouds.' },
 	star_near_edge: { problem: 'The star came too close to the edge of the frame.', remedy: 'Select a star nearer the centre of the frame.' },
 	impossible_jump: { problem: 'The star jumped farther than a step can move it.', remedy: 'Check that the mount tracks and nothing else moves it, and select an isolated star.' },
-	insufficient_ra_movement: { problem: 'The star did not travel far enough in RA.', remedy: 'Stop looping, raise the Calibration Step or Calculate it, and calibrate again.' },
-	insufficient_dec_movement: { problem: 'The star did not travel far enough in DEC.', remedy: 'Check the DEC backlash, stop looping to raise the Calibration Step, and calibrate again.' },
+	insufficient_ra_movement: { problem: 'The star did not travel far enough in RA.', remedy: 'Stop looping, raise the calibration step or Calculate it, and calibrate again.' },
+	insufficient_dec_movement: { problem: 'The star did not travel far enough in DEC.', remedy: 'Check the DEC backlash, stop looping to raise the calibration step, and calibrate again.' },
 	too_many_ra_no_motion_steps: { problem: 'RA pulses did not move the star.', remedy: 'Slew away from the pole, check that the mount tracks and that the guide output reaches it, then calibrate again.' },
-	too_many_dec_no_motion_steps: { problem: 'DEC pulses did not move the star.', remedy: 'Check the DEC backlash and that the guide output reaches the mount, stop looping to raise the Calibration Step, and calibrate again.' },
+	too_many_dec_no_motion_steps: { problem: 'DEC pulses did not move the star.', remedy: 'Check the DEC backlash and that the guide output reaches the mount, stop looping to raise the calibration step, and calibrate again.' },
 	ra_clearing_failed: { problem: 'The star did not come back near its start after the RA leg.', remedy: 'Check the RA backlash and the balance, then calibrate again.' },
 	axis_rate_invalid: { problem: 'An axis moved the star at an implausible rate.', remedy: 'Check the guide rate the mount reports and the guide focal length, then calibrate again.' },
 	axis_direction_inconsistent: { problem: 'An axis moved the star back and forth instead of steadily.', remedy: 'Check the balance, the backlash and the wind, then calibrate again.' },

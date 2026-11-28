@@ -243,8 +243,8 @@ export interface FlatWizardFilterProblems {
 // Returns what keeps a filter group from starting, said as the fix, for the fields to show under them.
 export function flatWizardFilterProblems(filter: Pick<FlatWizardSettings['filters'][number], 'minimumExposure' | 'maximumExposure' | 'targetRange'>): FlatWizardFilterProblems {
 	return {
-		...(!(filter.minimumExposure > 0 && filter.minimumExposure < filter.maximumExposure) && { exposure: 'Max Exposure must be above Min Exposure.' }),
-		...(!(filter.targetRange[0] < filter.targetRange[1]) && { target: 'Target Max must be above Target Min.' }),
+		...(!(filter.minimumExposure > 0 && filter.minimumExposure < filter.maximumExposure) && { exposure: 'Max exposure must be above min exposure.' }),
+		...(!(filter.targetRange[0] < filter.targetRange[1]) && { target: 'Target max must be above target min.' }),
 	}
 }
 

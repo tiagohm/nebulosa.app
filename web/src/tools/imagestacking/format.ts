@@ -243,11 +243,11 @@ export const REJECTION_LABELS: Readonly<Record<NonNullable<StackingFrameSummary[
 // (eccentricity is 0 to 1, and the background is a fraction of the full scale). No threshold is meaningful at 0, which
 // stands for none: a minimum of 0 rejects nothing, and a maximum of 0 would reject every frame.
 export const THRESHOLDS = [
-	{ key: 'minStars', label: 'Minimum Stars', unit: '', step: 1 },
+	{ key: 'minStars', label: 'Minimum stars', unit: '', step: 1 },
 	{ key: 'minMedianSNR', label: 'Minimum SNR', unit: '', step: 0.5 },
 	{ key: 'maxMedianHFD', label: 'Maximum HFD', unit: 'px', step: 0.1 },
-	{ key: 'maxMedianEccentricity', label: 'Maximum Eccentricity', unit: '', step: 0.01, max: 1 },
-	{ key: 'maxBackground', label: 'Maximum Background', unit: '', step: 0.001, max: 1 },
+	{ key: 'maxMedianEccentricity', label: 'Maximum eccentricity', unit: '', step: 0.01, max: 1 },
+	{ key: 'maxBackground', label: 'Maximum background', unit: '', step: 0.001, max: 1 },
 ] as const satisfies readonly { readonly key: keyof StackingSettings['selection']; readonly label: string; readonly unit: string; readonly step: number; readonly max?: number }[]
 
 // Threshold an operator edits.

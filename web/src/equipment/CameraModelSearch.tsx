@@ -10,7 +10,7 @@ import { ModelSearch } from './ModelSearch'
 export interface CameraModelSearchProps {
 	// Called with the model chosen.
 	readonly onPick: (model: CameraModel) => void
-	// Label of the field; "Fill From Model" when absent.
+	// Label of the field; "Fill from model" when absent.
 	readonly label?: string
 	// Placeholder of the field; an example to search when absent.
 	readonly placeholder?: string
@@ -26,6 +26,6 @@ function load() {
 }
 
 // Field that searches the camera model catalog, with the models that match in a floating list below it.
-export function CameraModelSearch({ onPick, label = 'Fill From Model', placeholder = 'Search cameras, such as ASI2600MM', value, onValueChange }: CameraModelSearchProps) {
+export function CameraModelSearch({ onPick, label = 'Fill from model', placeholder = 'Search cameras, such as ASI2600MM', value, onValueChange }: CameraModelSearchProps) {
 	return <ModelSearch label={label} placeholder={placeholder} value={value} onValueChange={onValueChange} load={load} search={searchCameraModels} describe={cameraModelDescription} noMatch="No camera model matches." empty="The camera model catalog is empty; run bun make:cameras to download it." onPick={onPick} />
 }

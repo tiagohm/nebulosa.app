@@ -245,7 +245,7 @@ function SettingsForm({ project, groups }: { readonly project: StackingProjectDe
 				<div className="flex flex-wrap gap-x-7 gap-y-3">
 					<div className="flex flex-col gap-2">
 						<SectionHeading>Registration</SectionHeading>
-						<Select label="Project Reference" className="w-44 flex-none" options={['', ...groups.map((item) => item.key)]} value={referenceGroup} format={(key) => (key === '' ? 'Automatic' : key)} onChange={setReferenceGroup} />
+						<Select label="Project reference" className="w-44 flex-none" options={['', ...groups.map((item) => item.key)]} value={referenceGroup} format={(key) => (key === '' ? 'Automatic' : key)} onChange={setReferenceGroup} />
 					</div>
 					<div className="flex flex-col gap-2">
 						<SectionHeading>Thresholds</SectionHeading>

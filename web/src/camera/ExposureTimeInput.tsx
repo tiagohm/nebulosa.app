@@ -67,7 +67,7 @@ export function ExposureTimeInput({ value, onChange, exposure, disabled, units =
 
 	return (
 		<>
-			<NumberInput label="Exposure Time" suffix={unit} value={Math.max(1, Math.round(fromSeconds(value, unit)))} min={min} max={max !== undefined && max >= min ? max : undefined} disabled={disabled} onChange={(count) => onChange(toSeconds(count, unit))} />
+			<NumberInput label="Exposure time" suffix={unit} value={Math.max(1, Math.round(fromSeconds(value, unit)))} min={min} max={max !== undefined && max >= min ? max : undefined} disabled={disabled} onChange={(count) => onChange(toSeconds(count, unit))} />
 			<RadioGroup
 				options={options}
 				value={unit}

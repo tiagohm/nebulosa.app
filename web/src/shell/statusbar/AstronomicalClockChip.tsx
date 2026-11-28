@@ -4,6 +4,7 @@ import { useSnapshot } from 'valtio'
 import type { AstronomicalClockReading } from '../../profile/schema'
 import { openAstronomicalTimeConverter, qualityNotes } from '../../tools/astronomicaltime/astronomicaltime'
 import { astronomicalClockRuntime, clockApproximate, clockFreshness, clockReadingText, clockTitle, liveClock } from './astronomicalclock'
+import { HIT_CLASS } from './StatusItems'
 
 // Readings of the status bar clock: a chip per reading that opens the Astronomical Time Converter and nothing else, with
 // the full readout in its title. Each one keeps its own one-second timer, so the bar and its equipment selectors are not
@@ -56,7 +57,7 @@ export function AstronomicalClockChip({ reading, timeZone, showSeconds, hasSite,
 			tabIndex={measure ? -1 : undefined}
 			title={clockTitle(live, timeZone, hasSite, notes, approximate)}
 			onClick={() => openAstronomicalTimeConverter()}
-			className={cn('flex flex-none cursor-pointer items-center gap-1 tabular-nums hover:text-ink-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent', freshness === 'fresh' ? 'text-ink-200' : 'text-ink-300')}
+			className={cn('flex flex-none cursor-pointer items-center gap-1 tabular-nums hover:text-ink-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent', HIT_CLASS, freshness === 'fresh' ? 'text-ink-200' : 'text-ink-300')}
 		>
 			<span className="text-ink-300">{label}</span>
 			{value}

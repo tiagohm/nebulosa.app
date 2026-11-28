@@ -15,7 +15,7 @@ import { mountMotion } from '../../equipment-control/mountActivity'
 import { mountSiteDiffers, mountSiteDistance } from '../../equipment-control/mountSite'
 import { ROLE_STATUS_LABELS, type RoleStatus } from '../../equipment/equipment'
 import type { EquipmentRole } from '../../equipment/roles'
-import { formatClockDuration, formatDegrees, formatFixed, formatKilometers, MISSING } from '../../format'
+import { formatClockDuration, formatDegrees, formatFixed, formatFullTurn, formatKilometers, MISSING } from '../../format'
 import type { MountPointingRuntime } from '../../mountpointing/mountpointing'
 import type { ServerLink } from '../../notifications/notifications'
 import { OPERATION_LABELS } from '../../operations'
@@ -327,7 +327,8 @@ function chipReading(readings: ChipReadings, fields: readonly StatusChipField[],
 }
 
 // Returns a sensor temperature in degrees Celsius rounded to 0.1 °C, such as "-10.2°C", or undefined when the driver
-// reports none or a non-finite one. Rounding to -0 reads 0.0.
+// reports none or a non-finite one. Rounding to -0 reads 0.0. The unit is joined to the number, unlike
+// formatTemperature, because a chip separates its fields with spaces and a reading must stay one of them.
 function temperatureText(temperature: number | undefined) {
 	const text = formatFixed(temperature, 1)
 	return text === MISSING ? undefined : `${text}°C`
@@ -413,7 +414,7 @@ const SHUTTER_TEXT: Readonly<Partial<Record<DomeState['shutterState'], string>>>
 export function domeChip(state: Pick<DomeState, 'moving' | 'homing' | 'parking' | 'parked' | 'hasShutter' | 'shutterState' | 'azimuth'> | undefined, fields: readonly StatusChipField[] = DEFAULT_STATUS_CHIPS.DOME.fields): ChipValue {
 	if (!state) return { ...UNREPORTED, text: '--' }
 	const shutterMoving = state.hasShutter && (state.shutterState === 'OPENING' || state.shutterState === 'CLOSING')
-	const azimuth = formatDegrees(state.azimuth.value, 1)
+	const azimuth = formatFullTurn(state.azimuth.value, 1)
 	const rotation = state.parking ? 'Parking' : state.homing ? 'Homing' : state.moving ? 'Moving' : state.parked ? 'Parked' : undefined
 	const shutterText = state.hasShutter ? SHUTTER_TEXT[state.shutterState] : undefined
 	const shutterOnly = shutterMoving && (rotation === undefined || rotation === 'Parked')

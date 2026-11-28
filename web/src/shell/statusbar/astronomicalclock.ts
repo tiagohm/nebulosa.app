@@ -1,7 +1,7 @@
 import type { AstronomicalTimeReference, SkyObserver } from 'api'
 import { formatAngle, formatHMS, normalizeAngle } from 'nebulosa/src/math/units/angle'
 import { proxy } from 'valtio'
-import { formatClockTime } from '../../format'
+import { formatClockTime, formatFixed } from '../../format'
 import { type ApiFetch, browserFetch, fetchJson, jsonInit } from '../../http'
 import type { AstronomicalClockPreferences, AstronomicalClockReading } from '../../profile/schema'
 import { createRequestGuard } from '../../sky/selection'
@@ -155,9 +155,9 @@ export function clockReadingText(reading: AstronomicalClockReading, live: LiveCl
 			return { label, value: angle === undefined ? '--' : `${approximate ? '~' : ''}${siderealText(angle, showSeconds)}` }
 		}
 		case 'jd':
-			return { label, value: live.jd.toFixed(JULIAN_DECIMALS) }
+			return { label, value: formatFixed(live.jd, JULIAN_DECIMALS) }
 		case 'mjd':
-			return { label, value: (live.jd - MJD_ORIGIN).toFixed(JULIAN_DECIMALS) }
+			return { label, value: formatFixed(live.jd - MJD_ORIGIN, JULIAN_DECIMALS) }
 		case 'utc':
 			return { label, value: formatClockTime(live.unixMillis, 'UTC', { seconds: showSeconds }) }
 		case 'local':

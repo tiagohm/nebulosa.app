@@ -3,7 +3,7 @@ import { cn } from 'cn'
 import { type Ref, useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { controlRuntime } from '../../equipment-control/control'
-import { formatDegrees, formatLocalTime } from '../../format'
+import { formatDegrees, formatFullTurn, formatLocalTime } from '../../format'
 import { locationKey, siteObserver } from '../../location/site'
 import { useActiveSite, useDisplayZone } from '../../location/useLocation'
 import { profileState, setPanelOpen } from '../../profile/profile'
@@ -159,7 +159,7 @@ function SkySelectionPanel({ ref, placement, selection, onClose }: SkySelectionP
 							<DataRow label="RA (of date)">{formatRightAscension(position.rightAscension)}</DataRow>
 							<DataRow label="Dec (of date)">{formatDeclination(position.declination)}</DataRow>
 							{position.altitude !== undefined && <DataRow label="Altitude">{formatDegrees(position.altitude)}</DataRow>}
-							{position.azimuth !== undefined && <DataRow label="Azimuth">{formatDegrees(position.azimuth)}</DataRow>}
+							{position.azimuth !== undefined && <DataRow label="Azimuth">{formatFullTurn(position.azimuth)}</DataRow>}
 							{position.altitude !== undefined && position.altitude < 0 && <p className="m-0 text-warning">Below the horizon now.</p>}
 							{events?.state === 'circumpolar' && <DataRow label="Rise and set">Circumpolar</DataRow>}
 							{events?.state === 'belowHorizon' && <DataRow label="Rise and set">Below the horizon all day</DataRow>}

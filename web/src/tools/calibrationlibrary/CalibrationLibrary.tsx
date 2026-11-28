@@ -650,9 +650,9 @@ function MasterPanel({ onGroup, onDeleted }: { readonly onGroup: (groupId: strin
 			<CollapsibleSection id="calibration.diagnostics" title="Integration">
 				<DataRow label="Frames">{`${diagnostics.integratedFrames} of ${diagnostics.requestedFrames}`}</DataRow>
 				<DataRow label="Method">{METHOD_LABELS[diagnostics.method]}</DataRow>
-				<DataRow label="Rejected Samples">{`${formatCount(diagnostics.rejectedLow)} low, ${formatCount(diagnostics.rejectedHigh)} high`}</DataRow>
-				{diagnostics.hotPixels !== undefined && <DataRow label="Hot Pixels">{formatCount(diagnostics.hotPixels)}</DataRow>}
-				{diagnostics.invalidResponsePixels !== undefined && <DataRow label="Invalid Response">{formatCount(diagnostics.invalidResponsePixels)}</DataRow>}
+				<DataRow label="Rejected samples">{`${formatCount(diagnostics.rejectedLow)} low, ${formatCount(diagnostics.rejectedHigh)} high`}</DataRow>
+				{diagnostics.hotPixels !== undefined && <DataRow label="Hot pixels">{formatCount(diagnostics.hotPixels)}</DataRow>}
+				{diagnostics.invalidResponsePixels !== undefined && <DataRow label="Invalid response">{formatCount(diagnostics.invalidResponsePixels)}</DataRow>}
 				{diagnostics.planes.map(({ plane, median, sigma }) => (
 					<DataRow key={plane} label={`Plane ${plane + 1}`}>{`${formatFixed(median, master.units === 'DN' ? 1 : 4)} ± ${formatFixed(sigma, master.units === 'DN' ? 1 : 4)}`}</DataRow>
 				))}

@@ -252,8 +252,8 @@ function Measurement({ imageId, star, settings, selected, stale }: MeasurementPr
 			<CollapsibleSection id="images.star-profile.shape" title="Shape" summary={`FWHM ${formatFixed(profile.major, 2)} × ${formatFixed(profile.minor, 2)} px`} defaultOpen={false} className={className}>
 				<DataList>
 					<DataRow label="HFR">{formatPixelLength(hfr, pixelScale)}</DataRow>
-					<DataRow label="FWHM Major">{formatPixelLength(profile.major, pixelScale)}</DataRow>
-					<DataRow label="FWHM Minor">{formatPixelLength(profile.minor, pixelScale)}</DataRow>
+					<DataRow label="FWHM major">{formatPixelLength(profile.major, pixelScale)}</DataRow>
+					<DataRow label="FWHM minor">{formatPixelLength(profile.minor, pixelScale)}</DataRow>
 					<DataRow label="Orientation" title="Of the major axis, clockwise from the image's +X; a dash for a star too round to have one.">
 						{profile.theta === undefined ? MISSING : formatDegrees(profile.theta, 1)}
 					</DataRow>
@@ -310,7 +310,7 @@ function FitRows({ fit, conversion }: FitRowsProps) {
 	return (
 		<>
 			<DataRow label="Moffat β">{formatFixed(fit.beta, 2)}</DataRow>
-			<DataRow label="Moffat α Major / Minor">{`${formatFixed(fit.alphaMajor, 2)} / ${formatFixed(fit.alphaMinor, 2)} px`}</DataRow>
+			<DataRow label="Moffat α major / minor">{`${formatFixed(fit.alphaMajor, 2)} / ${formatFixed(fit.alphaMinor, 2)} px`}</DataRow>
 			<DataRow label="Fit RMS">{formatSignal(fit.rms, conversion)}</DataRow>
 			<DataRow label="Fit iterations">{fit.iterations}</DataRow>
 		</>

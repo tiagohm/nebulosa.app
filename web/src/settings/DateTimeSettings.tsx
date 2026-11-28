@@ -112,7 +112,7 @@ export function DateTimeSettings() {
 					<DataRow label="Zone">{resolved.zone}</DataRow>
 					<DataRow label="Now">{formatDateTime(now, resolved.zone, false)}</DataRow>
 					<DataRow label="Offset from UTC">{formatOffset(resolved.zone, now)}</DataRow>
-					<DataRow label="Next Offset Change" tone={change && change.time - now < DAY_MS ? 'warning' : 'default'}>
+					<DataRow label="Next offset change" tone={change && change.time - now < DAY_MS ? 'warning' : 'default'}>
 						{change ? `${formatChangeTime(change.time, resolved.zone)} → ${formatOffset(resolved.zone, change.time)}` : 'None within a year'}
 					</DataRow>
 				</DataList>

@@ -139,8 +139,8 @@ export function AnalysisSection({ location, activeSite, timeZone, onAdd }: Analy
 								</DataList>
 							)}
 							<DataList>
-								<DataRow label="Usable Time">{formatHours(analysis.summary.totalUsableMs)}</DataRow>
-								<DataRow label="Longest Window">{formatHours(analysis.summary.longestWindowMs)}</DataRow>
+								<DataRow label="Usable time">{formatHours(analysis.summary.totalUsableMs)}</DataRow>
+								<DataRow label="Longest window">{formatHours(analysis.summary.longestWindowMs)}</DataRow>
 								<DataRow label="Culmination">{analysis.summary.culminationAt === undefined ? 'Not during this night' : `${formatClockTime(analysis.summary.culminationAt, timeZone)} at ${formatDegrees(analysis.summary.culminationAltitude ?? 0, 1)}`}</DataRow>
 							</DataList>
 						</section>
@@ -193,10 +193,10 @@ function MinorBodyDetails({ analysis, cursor, timeZone }: { readonly analysis: T
 				<DataList>
 					<DataRow label="Source">{SOURCE_LABELS[ephemeris.source]}</DataRow>
 					{ephemeris.kernels && <DataRow label="Kernels">{`Generation ${ephemeris.kernels.generation} · ${ephemeris.kernels.kernelIds.length} kernel${ephemeris.kernels.kernelIds.length === 1 ? '' : 's'}`}</DataRow>}
-					{ephemeris.orbitEpoch !== undefined && <DataRow label="Elements Epoch">{formatDate((ephemeris.orbitEpoch - UNIX_EPOCH_JD) * 86_400_000, timeZone)}</DataRow>}
-					{ephemeris.solutionDate && <DataRow label="Orbit Solution">{ephemeris.solutionDate}</DataRow>}
-					{ephemeris.elementsFetchedAt !== undefined && <DataRow label="Elements Read">{formatDateTime(ephemeris.elementsFetchedAt, timeZone, false)}</DataRow>}
-					{motion !== undefined && <DataRow label="Fastest Motion">{`${formatArcsec(motion, 1)}/min`}</DataRow>}
+					{ephemeris.orbitEpoch !== undefined && <DataRow label="Elements epoch">{formatDate((ephemeris.orbitEpoch - UNIX_EPOCH_JD) * 86_400_000, timeZone)}</DataRow>}
+					{ephemeris.solutionDate && <DataRow label="Orbit solution">{ephemeris.solutionDate}</DataRow>}
+					{ephemeris.elementsFetchedAt !== undefined && <DataRow label="Elements read">{formatDateTime(ephemeris.elementsFetchedAt, timeZone, false)}</DataRow>}
+					{motion !== undefined && <DataRow label="Fastest motion">{`${formatArcsec(motion, 1)}/min`}</DataRow>}
 					{sample && (
 						<DataRow label={`At ${formatClockTime(sample.time, timeZone)}`}>{`${sample.distance === undefined ? 'Distance unknown' : formatSolarSystemDistance(sample.distance)} · ${sample.magnitude === undefined ? 'magnitude unavailable' : `mag ${formatMagnitude(sample.magnitude)} (estimate)`}`}</DataRow>
 					)}

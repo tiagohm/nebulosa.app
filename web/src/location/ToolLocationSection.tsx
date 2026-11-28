@@ -124,7 +124,7 @@ export function ToolLocationSection({ value, location, onChange, elevation = fal
 				<>
 					<DataRow label="Place">{formatGeographic(location.latitude, location.longitude)}</DataRow>
 					{elevation && <DataRow label="Elevation">{formatElevation(location.elevation)}</DataRow>}
-					<DataRow label="Time Zone">{location.timeZone}</DataRow>
+					<DataRow label="Time zone">{location.timeZone}</DataRow>
 				</>
 			) : value.mode === 'active' ? (
 				<>

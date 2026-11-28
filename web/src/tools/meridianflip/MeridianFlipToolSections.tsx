@@ -85,10 +85,10 @@ export function MeridianFlipToolSections({ camera, focuser, policy }: MeridianFl
 					<DataRow label="After the flip">{policy.recenterAfterFlip ? 'Recenter' : 'Off'}</DataRow>
 					<DataRow label="Tolerance">{`${formatFixed(centering.tolerance, 0)}″`}</DataRow>
 					<DataRow label="Corrections">{centering.maximumCorrections}</DataRow>
-					<DataRow label="Settle Time">{formatExposureTime(centering.settleDelay)}</DataRow>
-					<DataRow label="Largest Correction">{`${formatFixed(centering.maximumCorrection, 1)}°`}</DataRow>
+					<DataRow label="Settle time">{formatExposureTime(centering.settleDelay)}</DataRow>
+					<DataRow label="Largest correction">{`${formatFixed(centering.maximumCorrection, 1)}°`}</DataRow>
 					<DataRow label="Frames">{centering.maximumFrames}</DataRow>
-					<DataRow label="Retries Without a Solution">{centering.noSolutionRetries}</DataRow>
+					<DataRow label="Retries without a solution">{centering.noSolutionRetries}</DataRow>
 					<DataRow label="Whole-sky retry">{centering.blindRetry ? 'Yes' : 'No'}</DataRow>
 				</DataList>
 				<Notice>The settings of Target Centering for the main camera, used to recenter and to infer the flip. The flip suspends and restores guiding itself, so the guiding option of Target Centering does not apply.</Notice>
@@ -102,10 +102,10 @@ export function MeridianFlipToolSections({ camera, focuser, policy }: MeridianFl
 				<CollapsibleSection id="meridianFlip.autoFocus" title="Auto Focus" summary={policy.autofocusAfterFlip ? FITTING_MODE_LABELS[focus.fittingMode] : 'Off'} defaultOpen={false}>
 					<DataList>
 						<DataRow label="After the flip">{policy.autofocusAfterFlip ? 'Run' : 'Off'}</DataRow>
-						<DataRow label="Curve Fitting">{FITTING_MODE_LABELS[focus.fittingMode]}</DataRow>
-						<DataRow label="Step Size">{stepSize === undefined ? 'Follows the focuser' : `${stepSize} ${stepSize === 1 ? 'step' : 'steps'}`}</DataRow>
-						<DataRow label="Positions per Side">{focus.initialOffsetSteps}</DataRow>
-						<DataRow label="Settle Time">{formatExposureTime(focus.settleDelay)}</DataRow>
+						<DataRow label="Curve fitting">{FITTING_MODE_LABELS[focus.fittingMode]}</DataRow>
+						<DataRow label="Step size">{stepSize === undefined ? 'Follows the focuser' : `${stepSize} ${stepSize === 1 ? 'step' : 'steps'}`}</DataRow>
+						<DataRow label="Positions per side">{focus.initialOffsetSteps}</DataRow>
+						<DataRow label="Settle time">{formatExposureTime(focus.settleDelay)}</DataRow>
 						<DataRow label="Max RMSD / HFD">{focus.rmsdThreshold === 0 ? 'Any fit' : formatFixed(focus.rmsdThreshold, 2)}</DataRow>
 						<DataRow label="Star Detection">{detectionSummary(detection)}</DataRow>
 					</DataList>

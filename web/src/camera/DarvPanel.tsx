@@ -278,7 +278,7 @@ function Result({ measurement }: { readonly measurement: DarvMeasurement }) {
 			<DataList>
 				<DataRow label="Result">{DARV_STATUS_LABELS[result.status]}</DataRow>
 				<DataRow label="Trails">{`${result.usableCount} of ${result.trailCount} usable`}</DataRow>
-				<DataRow label="Fit Quality" title="How well the trails fit straight legs; not how well the mount is aligned">
+				<DataRow label="Fit quality" title="How well the trails fit straight legs; not how well the mount is aligned">
 					{formatPercent(result.confidence)}
 				</DataRow>
 			</DataList>

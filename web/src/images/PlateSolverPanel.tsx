@@ -371,12 +371,12 @@ function Solution({ job, latest, solution, style, name, acquisition }: SolutionP
 			</Notice>
 			{newer && isActive(newer) && <Notice>A new solve is running; this solution stays until it finds one.</Notice>}
 			<div className="flex flex-col">
-				<DataRow label="Pixel Scale">{formatPixelScale(solution.scale)}</DataRow>
-				<DataRow label="Field of View">
+				<DataRow label="Pixel scale">{formatPixelScale(solution.scale)}</DataRow>
+				<DataRow label="Field of view">
 					{formatArcmin(solution.width)} × {formatArcmin(solution.height)}
 				</DataRow>
 				<DataRow label="Radius">{formatArcmin(Math.hypot(solution.width / 2, solution.height / 2))}</DataRow>
-				<DataRow label="PA of Image Top">{formatPositionAngle(topAngle)}</DataRow>
+				<DataRow label="PA of image top">{formatPositionAngle(topAngle)}</DataRow>
 				<DataRow label="Parity">{solution.parity === 'NORMAL' ? 'Normal' : 'Flipped'}</DataRow>
 			</div>
 			{topAngle !== undefined && <CenterOnFrame solution={solution} positionAngle={topAngle} name={name} acquisition={acquisition} />}

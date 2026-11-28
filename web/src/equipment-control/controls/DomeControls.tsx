@@ -201,7 +201,7 @@ export function DomeControls({ device }: InterfaceProps) {
 				<CollapsedSection title="Geometry">
 					<DataRow label="Radius">{`${dome.measurements.radius} m`}</DataRow>
 					<DataRow label="Shutter width">{`${dome.measurements.shutterWidth} m`}</DataRow>
-					<DataRow label="Mount offset N / E / Up">{`${dome.measurements.northDisplacement} / ${dome.measurements.eastDisplacement} / ${dome.measurements.upDisplacement} m`}</DataRow>
+					<DataRow label="Mount offset N / E / up">{`${dome.measurements.northDisplacement} / ${dome.measurements.eastDisplacement} / ${dome.measurements.upDisplacement} m`}</DataRow>
 					<DataRow label="OTA offset">{`${dome.measurements.otaOffset} m · ${dome.measurements.otaSide.toLowerCase()}`}</DataRow>
 				</CollapsedSection>
 			)}

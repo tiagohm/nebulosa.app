@@ -189,7 +189,7 @@ export function TimeConversionResults({ result, zone, located, current, rightAsc
 				<DataList>
 					<ResultRow label="Julian(TT)" value={`J${epochs.julian.toFixed(6)}`} current={current} />
 					<ResultRow label="Besselian(TT)" value={`B${epochs.besselian.toFixed(6)}`} current={current} />
-					<ResultRow label="Day of Year" value={`${epochs.dayOfYear}`} current={current} />
+					<ResultRow label="Day of year" value={`${epochs.dayOfYear}`} current={current} />
 				</DataList>
 			</CollapsibleSection>
 			<CollapsibleSection id="tools.astronomicalTime.quality" title="Accuracy">

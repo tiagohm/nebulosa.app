@@ -249,7 +249,7 @@ function Points({ session, details }: PointsProps) {
 					)
 				})}
 				<DataRow label="Frames">{session.frameCount}</DataRow>
-				{geometry && <DataRow label="Total Rotation">{formatDegrees(geometry.rotation13, 1)}</DataRow>}
+				{geometry && <DataRow label="Total rotation">{formatDegrees(geometry.rotation13, 1)}</DataRow>}
 				{geometry && <DataRow label="Geometry">{`${geometry.acceptable ? 'Good' : 'Rejected'}, quality ${formatFixed(geometry.quality, 3)}`}</DataRow>}
 			</DataList>
 			{rejected?.reason && !session.geometry && (
@@ -295,7 +295,7 @@ function PolarError({ alignment, details, ended }: PolarErrorProps) {
 			<DataList>
 				<DataRow label="Azimuth">{correction.azimuth}</DataRow>
 				<DataRow label="Altitude">{correction.altitude}</DataRow>
-				{alignment.stage === 'refinement' && <DataRow label="Last Turn">{`Az ${formatSignedArcmin(alignment.azimuthAdjustment)} · Alt ${formatSignedArcmin(alignment.altitudeAdjustment)}`}</DataRow>}
+				{alignment.stage === 'refinement' && <DataRow label="Last turn">{`Az ${formatSignedArcmin(alignment.azimuthAdjustment)} · Alt ${formatSignedArcmin(alignment.altitudeAdjustment)}`}</DataRow>}
 			</DataList>
 			{overlay?.geometry && <Notice>{guideKey(overlay.geometry.contours.filter((contour) => contour.visible).map((contour) => contour.tolerance))}</Notice>}
 			{overlay?.failure && <Notice warning>The correction guide could not be drawn: {TPPA_OVERLAY_FAILURE_LABELS[overlay.failure]}.</Notice>}

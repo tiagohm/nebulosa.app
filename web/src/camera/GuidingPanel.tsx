@@ -317,8 +317,8 @@ export function GuidingSections({ device, availability, guideOutput, mount, sett
 						<DeviceLink device={device} />
 					</DataRow>
 					<DataRow label="Guide Output">{guideOutput ? <DeviceLink device={guideOutput.device} fallback="Not assigned" /> : 'Guide Camera only'}</DataRow>
-					<DataRow label="Guide Focal Length">{focalLength !== undefined ? formatMillimeters(focalLength) : 'Not set'}</DataRow>
-					{pixelScale !== undefined && <DataRow label="Pixel Scale">{formatPixelScale(arcsec(pixelScale))}</DataRow>}
+					<DataRow label="Guide focal length">{focalLength !== undefined ? formatMillimeters(focalLength) : 'Not set'}</DataRow>
+					{pixelScale !== undefined && <DataRow label="Pixel scale">{formatPixelScale(arcsec(pixelScale))}</DataRow>}
 				</DataList>
 				{!running && outputAvailability && outputAvailability.status !== 'ready' && outputAvailability.status !== 'busy' && <Notice>{outputAvailability.message}</Notice>}
 				{!running && focalLength === undefined && <Notice>Enter the Guide Telescope in Equipment Setup for the pixel scale of the RMS in arcseconds and the calibration step.</Notice>}
@@ -709,11 +709,11 @@ function SessionDetails({ session, pixelScale, onReview }: SessionDetailsProps) 
 						<DataRow label="Calibration" tone={CALIBRATION_QUALITY_TONES[calibration.assessment.quality]}>
 							{`${calibration.origin === 'restored' ? 'Restored' : 'Solved'} · ${CALIBRATION_QUALITY_LABELS[calibration.assessment.quality]}`}
 						</DataRow>
-						<DataRow label="Calibrated At">{formatCalibrationPlace(calibration.source)}</DataRow>
+						<DataRow label="Calibrated at">{formatCalibrationPlace(calibration.source)}</DataRow>
 						{calibration.transformations.length > 0 && <DataRow label="Adapted">{formatCalibrationAdaptation(calibration)}</DataRow>}
-						<DataRow label="RA Rate">{`${formatCalibrationRate(calibration.raRate, pixelScale)} at ${formatDegrees(calibration.raAngle, 1)}`}</DataRow>
-						<DataRow label="DEC Rate">{`${formatCalibrationRate(calibration.decRate, pixelScale)} at ${formatDegrees(calibration.decAngle, 1)}`}</DataRow>
-						{calibration.backlash > 0 && <DataRow label="DEC Backlash">{formatPulse(calibration.backlash)}</DataRow>}
+						<DataRow label="RA rate">{`${formatCalibrationRate(calibration.raRate, pixelScale)} at ${formatDegrees(calibration.raAngle, 1)}`}</DataRow>
+						<DataRow label="DEC rate">{`${formatCalibrationRate(calibration.decRate, pixelScale)} at ${formatDegrees(calibration.decAngle, 1)}`}</DataRow>
+						{calibration.backlash > 0 && <DataRow label="DEC backlash">{formatPulse(calibration.backlash)}</DataRow>}
 					</>
 				)}
 				{command && (

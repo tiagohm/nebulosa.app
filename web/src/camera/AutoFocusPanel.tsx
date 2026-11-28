@@ -235,11 +235,11 @@ function SessionState({ session, position, moving }: SessionStateProps) {
 			{remedy && <Notice>{remedy}</Notice>}
 			{leftAt && <Notice>{leftAt}</Notice>}
 			<DataList>
-				{session.initialPosition !== undefined && <DataRow label="Start Position">{`${session.initialPosition} steps`}</DataRow>}
+				{session.initialPosition !== undefined && <DataRow label="Start position">{`${session.initialPosition} steps`}</DataRow>}
 				<DataRow label="Samples">{running && session.measurementCount < firstPass ? `${session.measurementCount} of ${firstPass} in the first pass` : session.measurementCount}</DataRow>
 				{running && last && <DataRow label="Last HFD">{`${formatPixelLength(last.hfd)} at ${last.requestedPosition} steps`}</DataRow>}
-				{running && last && <DataRow label="Accepted Stars">{`${last.acceptedCount} of ${last.detectedCount}`}</DataRow>}
-				{(running || estimatedPosition !== undefined) && <DataRow label="Estimated Best">{estimatedPosition === undefined ? MISSING : `${estimatedPosition} steps${estimatedHfd === undefined ? '' : `, ${formatPixelLength(estimatedHfd)}`}`}</DataRow>}
+				{running && last && <DataRow label="Accepted stars">{`${last.acceptedCount} of ${last.detectedCount}`}</DataRow>}
+				{(running || estimatedPosition !== undefined) && <DataRow label="Estimated best">{estimatedPosition === undefined ? MISSING : `${estimatedPosition} steps${estimatedHfd === undefined ? '' : `, ${formatPixelLength(estimatedHfd)}`}`}</DataRow>}
 				{session.endedAt !== undefined && <DataRow label="Ended">{formatZonedDateTime(session.endedAt, timeZone)}</DataRow>}
 				<DataRow label={running ? 'Elapsed' : 'Duration'}>{formatClockDuration(((session.endedAt ?? now) - session.startedAt) / 1000)}</DataRow>
 			</DataList>

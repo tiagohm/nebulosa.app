@@ -396,7 +396,7 @@ function SensorReadout({ sensor }: { readonly sensor: CatalogCamera['sensor'] })
 			<DataRow label="Resolution">
 				{width} × {height} px · {formatFixed((width * height) / 1e6, 1)} MP
 			</DataRow>
-			{pixelSize !== undefined && <DataRow label="Pixel Size">{formatPixelSize(pixelSize)}</DataRow>}
+			{pixelSize !== undefined && <DataRow label="Pixel size">{formatPixelSize(pixelSize)}</DataRow>}
 			{physical && (
 				<DataRow label="Size">
 					{formatMillimeters(physical.width)} × {formatMillimeters(physical.height)}
@@ -404,7 +404,7 @@ function SensorReadout({ sensor }: { readonly sensor: CatalogCamera['sensor'] })
 			)}
 			{physical && <DataRow label="Diagonal">{formatMillimeters(Math.hypot(physical.width, physical.height))}</DataRow>}
 			<DataRow label="Color">{cfa ? `Color, ${cfa}` : 'Mono'}</DataRow>
-			{bits !== undefined && <DataRow label="Bit Depth">{bits} bits</DataRow>}
+			{bits !== undefined && <DataRow label="Bit depth">{bits} bits</DataRow>}
 		</DataList>
 	)
 }

@@ -282,7 +282,7 @@ function CaptureState({ session }: CaptureStateProps) {
 				<DataRow label="Frames">{frames}</DataRow>
 				<DataRow label="Saved">{session.request.output.mode === 'preview-save' ? String(session.saved) : 'Preview only'}</DataRow>
 				<DataRow label="Elapsed">{formatClockDuration(captureElapsed(session, now))}</DataRow>
-				{remaining !== undefined && <DataRow label="Time Left">{`at least ${formatClockDuration(remaining)}`}</DataRow>}
+				{remaining !== undefined && <DataRow label="Time left">{`at least ${formatClockDuration(remaining)}`}</DataRow>}
 				{session.endedAt !== undefined && <DataRow label="Ended">{formatZonedDateTime(session.endedAt, timeZone)}</DataRow>}
 				{dither && <DataRow label="Dithers">{String(dither.completed)}</DataRow>}
 			</DataList>
@@ -321,7 +321,7 @@ function LastFrame({ frame }: LastFrameProps) {
 	if (acquisition.gain !== undefined) rows.push(['Gain', String(acquisition.gain)])
 	if (acquisition.offset !== undefined) rows.push(['Offset', String(acquisition.offset)])
 	if (acquisition.binning) rows.push(['Binning', `${acquisition.binning.x} × ${acquisition.binning.y}`])
-	if (frame.bitpix !== undefined) rows.push(['Bit Depth', frame.bitpix < 0 ? `${-frame.bitpix}-bit float` : `${frame.bitpix}-bit`])
+	if (frame.bitpix !== undefined) rows.push(['Bit depth', frame.bitpix < 0 ? `${-frame.bitpix}-bit float` : `${frame.bitpix}-bit`])
 	if (acquisition.temperature !== undefined) rows.push(['Temperature', formatTemperature(acquisition.temperature)])
 	rows.push(['Acquired', formatZonedDateTime(frame.time, timeZone)])
 

@@ -226,7 +226,7 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 							</DataRow>
 						)}
 						{position && (
-							<DataRow label="From the Mount" title="Distance from where the mount reports it points">
+							<DataRow label="From the mount" title="Distance from where the mount reports it points">
 								{formatAngularSize(position.distance)}
 							</DataRow>
 						)}
@@ -439,7 +439,7 @@ function SessionState({ session, style }: { readonly session: TargetCenteringSes
 				<DataRow label={request.mode === 'verifyOnly' ? 'Measuring' : 'Centering'}>{target}</DataRow>
 				<DataRow label="Frames">{`${targetCenteringFrameCount(session)} of ${request.maximumFrames}`}</DataRow>
 				<DataRow label="Distance">{finalSeparation === undefined ? MISSING : formatAngularSize(finalSeparation)}</DataRow>
-				{request.orientation && <DataRow label="PA Error">{finalPositionAngleError === undefined ? MISSING : formatSignedDegrees(finalPositionAngleError)}</DataRow>}
+				{request.orientation && <DataRow label="PA error">{finalPositionAngleError === undefined ? MISSING : formatSignedDegrees(finalPositionAngleError)}</DataRow>}
 				{ended && state === 'completed' && (
 					<DataRow label="Position" tone={positionVerified ? 'success' : 'warning'}>
 						{positionVerified ? 'Verified' : 'Not verified'}
@@ -457,7 +457,7 @@ function SessionState({ session, style }: { readonly session: TargetCenteringSes
 					</DataRow>
 				)}
 				{ended && (
-					<DataRow label="Ready for Imaging" tone={readyForImaging ? 'success' : 'default'}>
+					<DataRow label="Ready for imaging" tone={readyForImaging ? 'success' : 'default'}>
 						{readyForImaging ? 'Yes' : 'No'}
 					</DataRow>
 				)}
@@ -499,7 +499,7 @@ function Diagnostics({ session: { attempts, model, request, finalSeparation } }:
 				))}
 			</Table>
 			<DataList>
-				<DataRow label="Pointing Model">{model ? model.revisionId : 'None applied'}</DataRow>
+				<DataRow label="Pointing model">{model ? model.revisionId : 'None applied'}</DataRow>
 			</DataList>
 			<Notice>Offsets are those of the solved center from the target, on the sky: they are not turned with the image.{request.orientation && ' The PA is that of the image top at the pixel of the target; the rotator angle is mechanical.'}</Notice>
 		</CollapsibleSection>

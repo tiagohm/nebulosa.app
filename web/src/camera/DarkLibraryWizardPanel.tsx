@@ -319,7 +319,7 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 				<DataList>
 					<DataRow label="Frames">{estimate.frames}</DataRow>
 					<DataRow label="Exposure">{`at least ${formatDuration(estimate.exposure)}`}</DataRow>
-					{estimate.bytes !== undefined && <DataRow label="Disk Space">{`~ ${formatByteSize(estimate.bytes[0])} (mono) to ${formatByteSize(estimate.bytes[1])}`}</DataRow>}
+					{estimate.bytes !== undefined && <DataRow label="Disk space">{`~ ${formatByteSize(estimate.bytes[0])} (mono) to ${formatByteSize(estimate.bytes[1])}`}</DataRow>}
 				</DataList>
 				<Notice>Estimates only: downloads, cooling, and rejected frames add to them. Groups of one temperature run together.</Notice>
 			</CollapsibleSection>
@@ -517,13 +517,13 @@ function SessionReadings({ session }: SessionProps) {
 			<DataList>
 				{run && <DataRow label="Group">{`${groupLabel(run)} (${session.group + 1} of ${session.groups.length})`}</DataRow>}
 				{session.temperature !== undefined && <DataRow label="Sensor">{formatTemperature(session.temperature)}</DataRow>}
-				{attempt?.verdict && <DataRow label="Last Frame">{attempt.verdict === 'acceptedWithWarnings' ? 'Accepted with warnings' : attempt.verdict === 'accepted' ? 'Accepted' : 'Rejected'}</DataRow>}
+				{attempt?.verdict && <DataRow label="Last frame">{attempt.verdict === 'acceptedWithWarnings' ? 'Accepted with warnings' : attempt.verdict === 'accepted' ? 'Accepted' : 'Rejected'}</DataRow>}
 				{attempt?.planes.map((plane) => (
 					<DataRow key={plane.plane} label={DARK_PLANE_LABELS[plane.plane]}>
 						{plane.median === undefined ? MISSING : `${Math.round(plane.median)} DN`}
 					</DataRow>
 				))}
-				{remaining > 0 && <DataRow label="Exposure Left">{`at least ${formatDuration(remaining)}`}</DataRow>}
+				{remaining > 0 && <DataRow label="Exposure left">{`at least ${formatDuration(remaining)}`}</DataRow>}
 			</DataList>
 			{session.previewError && <Notice>{session.previewError}</Notice>}
 		</>

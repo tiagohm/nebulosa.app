@@ -194,9 +194,9 @@ export function NightChart({ analysis, timeZone, cursor, onCursor, now }: NightC
 					<DataRow label="Altitude">{formatDegrees(sample.altitude, 1)}</DataRow>
 					<DataRow label="Azimuth">{formatFullTurn(sample.azimuth, 1)}</DataRow>
 					<DataRow label="Airmass">{sample.airmass === undefined ? 'Below the horizon' : formatFixed(sample.airmass, 2)}</DataRow>
-					<DataRow label="Sun Altitude">{formatDegrees(sample.sunAltitude, 1)}</DataRow>
-					<DataRow label="Moon Altitude">{formatDegrees(sample.moonAltitude, 1)}</DataRow>
-					<DataRow label="Moon Separation">{formatDegrees(sample.moonSeparation, 1)}</DataRow>
+					<DataRow label="Sun altitude">{formatDegrees(sample.sunAltitude, 1)}</DataRow>
+					<DataRow label="Moon altitude">{formatDegrees(sample.moonAltitude, 1)}</DataRow>
+					<DataRow label="Moon separation">{formatDegrees(sample.moonSeparation, 1)}</DataRow>
 					<DataRow label="Score">{sample.score === undefined ? 'Outside the windows' : formatScore(sample.score)}</DataRow>
 				</DataList>
 			)}

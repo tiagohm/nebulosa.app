@@ -64,7 +64,7 @@ export function StarProfileSection({ star, pixelScale, frameId }: StarProfileSec
 				<DataRow label="Noise (σ)">{formatSignal(star.deviation, conversion)}</DataRow>
 				<DataRow label="HFD">{formatPixelLength(star.hfd, pixelScale)}</DataRow>
 				<DataRow label="FWHM">{formatPixelLength(star.fwhm, pixelScale)}</DataRow>
-				<DataRow label="FWHM Major / Minor">{star.major === undefined || star.minor === undefined ? MISSING : `${formatFixed(star.major, 2)} / ${formatFixed(star.minor, 2)} px`}</DataRow>
+				<DataRow label="FWHM major / minor">{star.major === undefined || star.minor === undefined ? MISSING : `${formatFixed(star.major, 2)} / ${formatFixed(star.minor, 2)} px`}</DataRow>
 				<DataRow label="Eccentricity">{formatFixed(star.eccentricity, 3)}</DataRow>
 				<DataRow label="Elongation">{formatFixed(star.elongation, 3)}</DataRow>
 				<DataRow label="Orientation">{star.theta === undefined ? MISSING : formatDegrees(star.theta, 1)}</DataRow>

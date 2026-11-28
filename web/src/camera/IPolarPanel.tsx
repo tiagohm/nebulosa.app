@@ -417,11 +417,11 @@ function Calibration({ session, details }: CalibrationProps) {
 		>
 			<DataList>
 				<DataRow label="Frames">{formatCount(session.frameCount)}</DataRow>
-				<DataRow label="Rotation Attempts">{session.attemptCount}</DataRow>
-				<DataRow label="RA Rotation">{calibration ? `${formatDegrees(calibration.rotation, 1)}${calibration.preferred ? '' : ' (outside 20°–40°)'}` : MISSING}</DataRow>
-				<DataRow label="Fit Residual">{calibration ? formatArcsec(calibration.residual) : MISSING}</DataRow>
-				<DataRow label="Error at Calibration">{calibration ? formatArcmin(calibration.axisOffset) : MISSING}</DataRow>
-				<DataRow label="RA-Only Motion">{calibration ? (calibration.verified ? 'Watched on the mount' : 'Operator stated') : MISSING}</DataRow>
+				<DataRow label="Rotation attempts">{session.attemptCount}</DataRow>
+				<DataRow label="RA rotation">{calibration ? `${formatDegrees(calibration.rotation, 1)}${calibration.preferred ? '' : ' (outside 20°–40°)'}` : MISSING}</DataRow>
+				<DataRow label="Fit residual">{calibration ? formatArcsec(calibration.residual) : MISSING}</DataRow>
+				<DataRow label="Error at calibration">{calibration ? formatArcmin(calibration.axisOffset) : MISSING}</DataRow>
+				<DataRow label="RA-only motion">{calibration ? (calibration.verified ? 'Watched on the mount' : 'Operator stated') : MISSING}</DataRow>
 			</DataList>
 			{!calibration && rejected && (
 				<Notice>

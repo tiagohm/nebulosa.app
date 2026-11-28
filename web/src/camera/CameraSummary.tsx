@@ -21,7 +21,7 @@ export function CameraSummary({ exposure: { gain, offset, binX, binY, subframe, 
 			<DataRow label="Offset">{offset}</DataRow>
 			<DataRow label="Binning">{`${binX} x ${binY}`}</DataRow>
 			<DataRow label="Frame">{subframe ? `${x} ${y} ${width} ${height}` : 'Full sensor'}</DataRow>
-			<DataRow label="Readout Mode">{format}</DataRow>
+			<DataRow label="Readout mode">{format}</DataRow>
 		</DataList>
 	)
 }

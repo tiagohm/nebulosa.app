@@ -102,16 +102,16 @@ export function PointingMeasures({ model, revision }: { readonly model: Pick<Poi
 				<Measure label="P95">{formatArcsec(fitted.p95)}</Measure>
 			</MeasureGroup>
 			<MeasureGroup title="Unseen Sky">
-				<Measure label="Leave-One-Out">{formatArcsec(offline?.looRms)}</Measure>
+				<Measure label="Leave-one-out">{formatArcsec(offline?.looRms)}</Measure>
 				<Measure label="Withheld RMS">{formatArcsec(offline?.heldOutRms)}</Measure>
-				<Measure label="Withheld Median">{formatArcsec(withheld.median)}</Measure>
+				<Measure label="Withheld median">{formatArcsec(withheld.median)}</Measure>
 				<Measure label="Withheld P95">{formatArcsec(offline?.heldOutP95)}</Measure>
 			</MeasureGroup>
 			<MeasureGroup title="Coverage">
 				<Measure label="Accepted">{`${accepted} of ${model.plan.waypoints.length}`}</Measure>
-				<Measure label="East Side">{formatSamples(offline?.perSide.EAST)}</Measure>
-				<Measure label="West Side">{formatSamples(offline?.perSide.WEST)}</Measure>
-				<Measure label="Sky Coverage">{coverage === undefined ? MISSING : formatPercent(coverage)}</Measure>
+				<Measure label="East side">{formatSamples(offline?.perSide.EAST)}</Measure>
+				<Measure label="West side">{formatSamples(offline?.perSide.WEST)}</Measure>
+				<Measure label="Sky coverage">{coverage === undefined ? MISSING : formatPercent(coverage)}</Measure>
 			</MeasureGroup>
 		</div>
 	)
@@ -164,11 +164,11 @@ export function PointingSampleInspector({ sample, revision, excluded = false, on
 				<DataRow label="Taken">{formatZonedDateTime(sample.time, timeZone)}</DataRow>
 				<DataRow label="Command">{`${formatRightAscension(sample.command.rightAscension)} ${formatDeclination(sample.command.declination)}`}</DataRow>
 				<DataRow label="Solved">{sample.solved ? `${formatRightAscension(sample.solved.rightAscension)} ${formatDeclination(sample.solved.declination)}` : MISSING}</DataRow>
-				<DataRow label="Pier Side">{PIER_SIDE_WORDS[sample.pierSide]}</DataRow>
+				<DataRow label="Pier side">{PIER_SIDE_WORDS[sample.pierSide]}</DataRow>
 				<DataRow label="Scale">{sample.scale === undefined ? MISSING : formatPixelScale(sample.scale)}</DataRow>
 				<DataRow label="Rotation">{formatPositionAngle(sample.orientation)}</DataRow>
 				<DataRow label="Error">{residual ? `${formatSignedAngle(residual.rawDx)} E, ${formatSignedAngle(residual.rawDy)} N` : MISSING}</DataRow>
-				<DataRow label="Left by Model">{residual ? `${formatSignedAngle(residual.dx)} E, ${formatSignedAngle(residual.dy)} N` : MISSING}</DataRow>
+				<DataRow label="Left by model">{residual ? `${formatSignedAngle(residual.dx)} E, ${formatSignedAngle(residual.dy)} N` : MISSING}</DataRow>
 				{sample.reason && (
 					<DataRow label="Rejected" tone="danger">
 						{sample.reason}

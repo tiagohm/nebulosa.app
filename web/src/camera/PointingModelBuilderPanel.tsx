@@ -381,7 +381,7 @@ function Results({ model, verifying, locked, blocker, onVerify }: ResultsProps) 
 	return (
 		<CollapsibleSection id="images.pointing-model-builder.results" title="Results" summary={`${GATE_LABELS[gate]} · ${formatArcsec(offline.heldOutRms)}`}>
 			<DataList>
-				<DataRow label="Offline Quality" tone={gate === 'passed' ? 'success' : 'danger'}>
+				<DataRow label="Offline quality" tone={gate === 'passed' ? 'success' : 'danger'}>
 					{GATE_LABELS[gate]}
 				</DataRow>
 				<DataRow label="Withheld RMS" title="Error the fit leaves on samples it never saw; it decides the offline quality">
@@ -390,9 +390,9 @@ function Results({ model, verifying, locked, blocker, onVerify }: ResultsProps) 
 				<DataRow label="Raw RMS" title="Error of the samples before correction">
 					{formatArcsec(offline.rawRms)}
 				</DataRow>
-				<DataRow label="Leave-One-Out RMS">{formatArcsec(offline.looRms)}</DataRow>
-				<DataRow label="Fit Residual RMS">{formatArcsec(offline.trainingRms)}</DataRow>
-				<DataRow label="Verified on the Sky" tone={latest.verified ? 'success' : undefined}>
+				<DataRow label="Leave-one-out RMS">{formatArcsec(offline.looRms)}</DataRow>
+				<DataRow label="Fit residual RMS">{formatArcsec(offline.trainingRms)}</DataRow>
+				<DataRow label="Verified on the sky" tone={latest.verified ? 'success' : undefined}>
 					{latest.verified ? 'Yes' : 'No'}
 				</DataRow>
 			</DataList>

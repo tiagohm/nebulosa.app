@@ -294,7 +294,7 @@ function PlaneRows({ plane, domain, format }: PlaneRowsProps) {
 					{formatCount(plane.nonFiniteCount)}
 				</DataRow>
 			)}
-			<DataRow label="Min / Max">
+			<DataRow label="Min / max">
 				{format(plane.min)} / {format(plane.max)}
 			</DataRow>
 			<DataRow label="Mean">{format(plane.mean)}</DataRow>
@@ -303,7 +303,7 @@ function PlaneRows({ plane, domain, format }: PlaneRowsProps) {
 				{approximate}
 				{format(plane.median)}
 			</DataRow>
-			<DataRow label="MAD / Robust σ">
+			<DataRow label="MAD / robust σ">
 				{approximate}
 				{format(plane.mad)} / {format(plane.robustSigma)}
 			</DataRow>

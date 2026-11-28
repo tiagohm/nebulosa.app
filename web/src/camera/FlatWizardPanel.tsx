@@ -421,7 +421,7 @@ function SessionReadings({ session }: { readonly session: FlatWizardSessionSumma
 				{flatWizardShowsStep(session.state) && <DataRow label="Step">{FLAT_WIZARD_FILTER_STATE_LABELS[run.state]}</DataRow>}
 				{run.exposure !== undefined ? <DataRow label="Exposure">{formatExposureTime(run.exposure)}</DataRow> : run.candidateExposure !== undefined && <DataRow label="Trying">{formatExposureTime(run.candidateExposure)}</DataRow>}
 				<DataRow label="Accepted">{`${run.accepted} of ${run.required}`}</DataRow>
-				{attempt && <DataRow label="Last Frame">{`${FLAT_WIZARD_VERDICT_LABELS[attempt.verdict]}, ${formatExposureTime(attempt.exposure)}`}</DataRow>}
+				{attempt && <DataRow label="Last frame">{`${FLAT_WIZARD_VERDICT_LABELS[attempt.verdict]}, ${formatExposureTime(attempt.exposure)}`}</DataRow>}
 				{attempt?.planes.map((plane) => (
 					<DataRow key={plane.plane} label={FLAT_WIZARD_PLANE_LABELS[plane.plane]}>
 						{plane.median === undefined ? MISSING : `${Math.round(plane.median)} DN${plane.upperClipping === 'present' ? ', clipped' : ''}`}

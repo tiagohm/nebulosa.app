@@ -262,8 +262,8 @@ export function CatalogTelescopeEditor({ telescope, onDirtyChange, onSaved, onCl
 							) : (
 								<DataList>
 									{telescope.aperture !== undefined && <DataRow label="Aperture">{formatMillimeters(telescope.aperture)}</DataRow>}
-									{telescope.focalLength !== undefined && <DataRow label="Focal Length">{formatMillimeters(telescope.focalLength)}</DataRow>}
-									{telescope.aperture !== undefined && telescope.focalLength !== undefined && <DataRow label="Focal Ratio">{formatFocalRatio(telescope.focalLength / telescope.aperture)}</DataRow>}
+									{telescope.focalLength !== undefined && <DataRow label="Focal length">{formatMillimeters(telescope.focalLength)}</DataRow>}
+									{telescope.aperture !== undefined && telescope.focalLength !== undefined && <DataRow label="Focal ratio">{formatFocalRatio(telescope.focalLength / telescope.aperture)}</DataRow>}
 								</DataList>
 							)}
 						</PanelSection>

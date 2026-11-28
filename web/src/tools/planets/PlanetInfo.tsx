@@ -149,7 +149,7 @@ export function PlanetNow({ state, sunLimitDegrees }: PlanetNowProps) {
 					<DataRow label="Same meridian tomorrow" title={`The central meridian drifts ${formatSignedDegrees(info.centralMeridianDailyDrift, 1)} a day at the same clock time`}>{`${formatFixed(meridianDelayMinutes(info.centralMeridianDailyDrift, info.centralMeridianRate), 0)} min later`}</DataRow>
 				)}
 				{info.solarLongitude !== undefined && <DataRow label="Season">{`Ls ${formatFullTurn(info.solarLongitude, 1)}`}</DataRow>}
-				{info.marsYear && <DataRow label="Mars Year">{`${info.marsYear.year} (began ${formatDate(info.marsYear.start, 'UTC')})`}</DataRow>}
+				{info.marsYear && <DataRow label="Mars year">{`${info.marsYear.year} (began ${formatDate(info.marsYear.start, 'UTC')})`}</DataRow>}
 			</DataList>
 			{info.solarLongitude !== undefined && (
 				<Notice>

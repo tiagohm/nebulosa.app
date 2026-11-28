@@ -153,11 +153,11 @@ function MeasuredSection({ record, pixelScale }: { readonly record: ReviewData['
 				<DataRow label="Where">{formatCalibrationPlace(context)}</DataRow>
 				<DataRow label="RA">{formatAxis(calibration.ra.ratePxPerMs, calibration.ra.angle, review.raSamples.length, calibration.ra.totalTravelPx, calibration.ra.rmsOrthogonalResidualPx, pixelScale)}</DataRow>
 				<DataRow label="DEC">{formatAxis(review.measuredDec.ratePxPerMs, review.measuredDec.angle, review.decSamples.length, review.measuredDec.totalTravelPx, review.measuredDec.rmsOrthogonalResidualPx, pixelScale)}</DataRow>
-				{calibration.orthogonalAssumed && <DataRow label="DEC Assumed">{`${formatCalibrationRate(calibration.dec.ratePxPerMs, pixelScale)} at ${formatDegrees(calibration.dec.angle, 1)}, perpendicular to RA`}</DataRow>}
-				<DataRow label="Off Perpendicular">{formatDegrees(review.orthogonalityError, 1)}</DataRow>
-				<DataRow label="DEC Backlash">{formatPulse(calibration.backlash)}</DataRow>
+				{calibration.orthogonalAssumed && <DataRow label="DEC assumed">{`${formatCalibrationRate(calibration.dec.ratePxPerMs, pixelScale)} at ${formatDegrees(calibration.dec.angle, 1)}, perpendicular to RA`}</DataRow>}
+				<DataRow label="Off perpendicular">{formatDegrees(review.orthogonalityError, 1)}</DataRow>
+				<DataRow label="DEC backlash">{formatPulse(calibration.backlash)}</DataRow>
 				<DataRow label="Returns">{`${calibration.clearingSteps} RA, ${calibration.decReturnSteps} DEC steps`}</DataRow>
-				{review.excludedSamples.length > 0 && <DataRow label="Left Out">{`${review.excludedSamples.length} steps`}</DataRow>}
+				{review.excludedSamples.length > 0 && <DataRow label="Left out">{`${review.excludedSamples.length} steps`}</DataRow>}
 			</DataList>
 		</section>
 	)
@@ -189,8 +189,8 @@ function EquipmentSection({ evidence }: { readonly evidence: GuidingCalibrationE
 				<DataRow label="Guide Output">{evidence.guideOutput.name}</DataRow>
 				{evidence.mount && <DataRow label="Mount">{evidence.mount.name}</DataRow>}
 				<DataRow label="Frames">{`${evidence.width} × ${evidence.height} px, bin ${evidence.binX}×${evidence.binY}`}</DataRow>
-				{evidence.pixelScale !== undefined && <DataRow label="Pixel Scale">{formatPixelScale(arcsec(evidence.pixelScale))}</DataRow>}
-				{evidence.guideRate && <DataRow label="Guide Rate">{`RA ${formatFixed(evidence.guideRate.rightAscension, 2)}×, DEC ${formatFixed(evidence.guideRate.declination, 2)}× sidereal`}</DataRow>}
+				{evidence.pixelScale !== undefined && <DataRow label="Pixel scale">{formatPixelScale(arcsec(evidence.pixelScale))}</DataRow>}
+				{evidence.guideRate && <DataRow label="Guide rate">{`RA ${formatFixed(evidence.guideRate.rightAscension, 2)}×, DEC ${formatFixed(evidence.guideRate.declination, 2)}× sidereal`}</DataRow>}
 			</DataList>
 		</section>
 	)

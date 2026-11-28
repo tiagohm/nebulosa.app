@@ -164,7 +164,7 @@ function SessionSection({ document, camera, session, settings }: SessionSectionP
 							</DataRow>
 						)}
 						{session.counters.deliveryFailed > 0 && (
-							<DataRow label="Not Delivered" tone="warning">
+							<DataRow label="Not delivered" tone="warning">
 								{frameCount(session.counters.deliveryFailed)}
 							</DataRow>
 						)}

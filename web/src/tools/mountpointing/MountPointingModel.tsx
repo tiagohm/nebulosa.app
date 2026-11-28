@@ -302,7 +302,7 @@ function ModelPanel({ context }: { readonly context: ModelContext }) {
 				<DataList>
 					<DataRow label="Mount">{summary.mount.name}</DataRow>
 					<DataRow label="Camera">{summary.optics.cameraName}</DataRow>
-					<DataRow label="Image Scale">{summary.optics.scale === undefined ? MISSING : formatPixelScale(summary.optics.scale)}</DataRow>
+					<DataRow label="Image scale">{summary.optics.scale === undefined ? MISSING : formatPixelScale(summary.optics.scale)}</DataRow>
 					<DataRow label="Origin">{summary.origin === 'import' ? 'Imported' : 'Measured'}</DataRow>
 					<DataRow label="Acquisition">{ACQUISITION_STATE_LABELS[summary.acquisition.state]}</DataRow>
 				</DataList>
@@ -359,11 +359,11 @@ function ValidationRows({ model, revision }: { readonly model: PointingModelDeta
 	return (
 		<DataList>
 			<DataRow label="Revision">{`${revisionNumber(model, revision.revisionId)} of ${model.revisions.length}, ${FIT_STRATEGY_LABELS[revision.fitted.strategy]}`}</DataRow>
-			<DataRow label="Offline Quality" tone={revision.gate === 'passed' ? 'success' : 'danger'}>
+			<DataRow label="Offline quality" tone={revision.gate === 'passed' ? 'success' : 'danger'}>
 				{GATE_LABELS[revision.gate]}
 			</DataRow>
-			<DataRow label="Withheld Samples">{revision.offline.heldOutCount}</DataRow>
-			<DataRow label="On Sky" tone={verification ? (verification.passed ? 'success' : 'danger') : undefined}>
+			<DataRow label="Withheld samples">{revision.offline.heldOutCount}</DataRow>
+			<DataRow label="On sky" tone={verification ? (verification.passed ? 'success' : 'danger') : undefined}>
 				{verification ? (verification.passed ? 'Passed' : 'Failed') : 'Not verified'}
 			</DataRow>
 			{verification && <DataRow label="Corrected RMS">{formatArcsec(verification.correctedRms)}</DataRow>}
@@ -450,7 +450,7 @@ function SoftwareCorrection({ context, pending }: { readonly context: ModelConte
 							<DataRow label="Latest GoTo" tone={last.refused ? 'danger' : undefined}>
 								{last.refused ? 'Refused' : 'Corrected'}
 							</DataRow>
-							<DataRow label="Asked For">{`${formatRightAscension(last.requested.rightAscension)} ${formatDeclination(last.requested.declination)}`}</DataRow>
+							<DataRow label="Asked for">{`${formatRightAscension(last.requested.rightAscension)} ${formatDeclination(last.requested.declination)}`}</DataRow>
 							{last.command && <DataRow label="Sent">{`${formatRightAscension(last.command.rightAscension)} ${formatDeclination(last.command.declination)}`}</DataRow>}
 						</>
 					)}

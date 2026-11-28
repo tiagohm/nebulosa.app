@@ -3,7 +3,7 @@ import type { SaturnElongations, SaturnEvent, SaturnRingTimeline, SaturnSignatur
 import { proxy } from 'valtio'
 import { skyClock } from '../../sky/clock'
 import type { PlannerIo } from '../planetary/planetary'
-import { chartExtent, gridStep, labeledGridLines, stackLabels } from './MoonChart'
+import { chartExtent, gridStep, labeledGridLines, offsetLabelPlacement, stackLabels } from './MoonChart'
 import { createSaturnPlannerState, describeSource, frameHalfWidth, historyRange, listedEvents, listedId, listedPhenomena, loadEvents, loadState, PLANET_HALF_WIDTH, phenomenonName, selectEvent, selectPhenomenon, shownPhenomena } from './saturn'
 import { annulusPath, farHalfSign, placeLabels } from './SaturnViewer'
 
@@ -197,6 +197,12 @@ describe('labels', () => {
 	test('end labels spread apart and stay inside the plot', () => {
 		expect(stackLabels([50, 52, 10], 12, 0, 100)).toEqual([50, 62, 10])
 		expect(stackLabels([98, 99], 12, 0, 100)).toEqual([88, 100])
+	})
+
+	test('an outer offset label stays inside the chart', () => {
+		expect(offsetLabelPlacement(150, '187″ W', 300)).toEqual({ x: 150, anchor: 'middle' })
+		expect(offsetLabelPlacement(295, '187″ W', 300)).toEqual({ x: 300, anchor: 'end' })
+		expect(offsetLabelPlacement(5, '187″ E', 300)).toEqual({ x: 0, anchor: 'start' })
 	})
 
 	test('offset labels thin out from the centre line when the grid is dense', () => {

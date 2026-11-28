@@ -140,6 +140,25 @@ function moonPaths(track: SaturnTrack, moon: SaturnMoon, x: (offset: number) => 
 	return { solid, faint }
 }
 
+// Returns where a label of the offset axis is drawn in a chart `width` CSS pixels wide: centred on its grid line at x, or
+// against the edge it would run past, so an outer label is never cut off on a narrow chart.
+export function offsetLabelPlacement(x: number, text: string, width: number): { readonly x: number; readonly anchor: 'start' | 'middle' | 'end' } {
+	const half = (text.length * CHART_CHARACTER_PX) / 2
+	if (x - half < 0) return { x: 0, anchor: 'start' }
+	if (x + half > width) return { x: width, anchor: 'end' }
+	return { x, anchor: 'middle' }
+}
+
+// Label of a grid line of the offset axis, kept inside the chart.
+function OffsetLabel({ x, y, width, text }: { readonly x: number; readonly y: number; readonly width: number; readonly text: string }) {
+	const placement = offsetLabelPlacement(x, text, width)
+	return (
+		<text x={placement.x} y={y} textAnchor={placement.anchor} fill="var(--color-ink-300)">
+			{text}
+		</text>
+	)
+}
+
 // Chart of the moons over the period.
 export function MoonChart({ track, equatorialRadius, ringRadius, orientation, moons, nights, selected, time, timeZone, onTime }: MoonChartProps) {
 	const [frame, measured] = useFrameWidth()
@@ -222,11 +241,7 @@ export function MoonChart({ track, equatorialRadius, ringRadius, orientation, mo
 					{grid.map((offset, i) => (
 						<g key={offset}>
 							<line x1={x(offset)} x2={x(offset)} y1={MARGIN.top} y2={MARGIN.top + plotHeight} stroke="var(--color-line-100)" />
-							{labeled[i] && (
-								<text x={x(offset)} y={height - 7} textAnchor="middle" fill="var(--color-ink-300)">
-									{offset === 0 ? '0″' : `${Math.round(Math.abs(offset) * equatorialRadius * ARCSEC)}″ ${offset > 0 ? 'E' : 'W'}`}
-								</text>
-							)}
+							{labeled[i] && <OffsetLabel x={x(offset)} y={height - 7} width={width} text={offset === 0 ? '0″' : `${Math.round(Math.abs(offset) * equatorialRadius * ARCSEC)}″ ${offset > 0 ? 'E' : 'W'}`} />}
 						</g>
 					))}
 					{labels.map((t) => (

@@ -8,6 +8,7 @@ import { Button } from '../../ui/Button'
 import { DataRow } from '../../ui/DataRow'
 import { Notice } from '../../ui/Notice'
 import { ObjectTitle } from '../../ui/ObjectTitle'
+import { Readout } from '../../ui/Readout'
 import { skyClock, skyTime } from '../clock'
 import { formatDeclination, formatRightAscension, formatSolarSystemDistance } from '../format'
 import { type SkySelection, skyState } from '../sky'
@@ -88,7 +89,9 @@ export function SatelliteInspector({ selection, observer, onSetObserver, timeZon
 				)}
 				{observer && position?.altitude !== undefined && (
 					<>
-						<DataRow label="Altitude">{`${formatDegrees(position.altitude)} (${position.altitude > 0 ? 'above' : 'below'} the horizon)`}</DataRow>
+						<Readout label="Altitude" title="Geometric altitude, without refraction" caption={<span className="text-ink-100">{position.altitude > 0 ? 'Above the horizon' : 'Below the horizon'}</span>} announced>
+							{formatDegrees(position.altitude)}
+						</Readout>
 						{position.azimuth !== undefined && <DataRow label="Azimuth">{formatFullTurn(position.azimuth)}</DataRow>}
 					</>
 				)}

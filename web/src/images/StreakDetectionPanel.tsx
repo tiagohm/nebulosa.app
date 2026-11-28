@@ -383,11 +383,9 @@ function SelectedStreak({ index, streak, classification }: SelectedStreakProps) 
 		<CollapsibleSection id="images.streak-detection.selected-streak" title="Selected Streak" summary={streak ? `${classLabel(classification)} · ${formatFixed(streak.length, 0)} px · SNR ${formatFixed(streak.snr, 1)}` : undefined}>
 			{streak && index !== undefined ? (
 				<>
-					<div className="flex flex-wrap items-baseline justify-between gap-x-3">
-						<SectionHeading>Streak {index + 1}</SectionHeading>
-						<span className={classification ? 'ml-auto text-base leading-6 font-semibold text-ink-100' : 'ml-auto text-sm leading-5 text-ink-200'}>{classLabel(classification)}</span>
-					</div>
 					<DataList>
+						<DataRow label="Streak">{index + 1}</DataRow>
+						<DataRow label="Class">{classLabel(classification)}</DataRow>
 						{classification && (
 							<DataRow label="Evidence score" title={SCORE_NOTE}>
 								{formatFixed(classification.confidence, 2)}

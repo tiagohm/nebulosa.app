@@ -1,5 +1,6 @@
 import type { PlanetVisibilityStatus } from 'api'
 import { type ApiFetch, browserFetch } from '../../http'
+import { civilDateTime } from '../../location/calendar'
 import { wallTimeToInstant, zonedWallTime } from '../../location/zone'
 import { navigate, type RouteState, routeState } from '../../shell/route'
 import { type SkyClock, setSkyTime, setSkyTimeNow, skyClock } from '../../sky/clock'
@@ -132,7 +133,7 @@ export function midnights(start: number, end: number, timeZone: string) {
 export function periodRange(eveningDate: string, days: number, timeZone: string) {
 	const [year, month, day] = eveningDate.split('-').map(Number)
 	const instant = wallTimeToInstant({ year, month, day, hour: 12, minute: 0, second: 0 }, timeZone)
-	const start = instant.kind === 'exact' ? instant.time : instant.kind === 'ambiguous' ? instant.earlier : Date.UTC(year, month - 1, day, 12)
+	const start = instant.kind === 'exact' ? instant.time : instant.kind === 'ambiguous' ? instant.earlier : civilDateTime(eveningDate) + 43_200_000
 	return { start, end: start + days * DAY_MS }
 }
 

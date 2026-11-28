@@ -2,6 +2,7 @@ import type { PlanetApparition, PlanetaryEvent, PlanetaryEventBody, PlanetaryEve
 import { proxy } from 'valtio'
 import { dateTimeFormat, formatDate, formatFixed } from '../../format'
 import { aborted, fetchJson, jsonInit } from '../../http'
+import { civilDateTime } from '../../location/calendar'
 import type { SiteLocation } from '../../location/site'
 import type { ViewEntry } from '../../profile/view'
 import { navigate, type RouteState, routeState } from '../../shell/route'
@@ -485,8 +486,7 @@ export function daylightDays(windows: PlanetWindows, timeZone: string): Daylight
 // Name of the night that begins on the evening of a civil date (YYYY-MM-DD): the evening's month and day, then the
 // morning's day, with its month when the month changes: "Nov 28→29", "Nov 30→Dec 1".
 export function nightLabel(eveningDate: string) {
-	const [year, month, day] = eveningDate.split('-').map(Number)
-	const evening = Date.UTC(year, month - 1, day)
+	const evening = civilDateTime(eveningDate)
 	const morning = evening + DAY_MS
 	const short = dateTimeFormat({ timeZone: 'UTC', month: 'short', day: 'numeric' })
 	const sameMonth = new Date(morning).getUTCMonth() === new Date(evening).getUTCMonth()

@@ -2,10 +2,11 @@ import type { PlanetaryEvent } from 'api'
 import { cn } from 'cn'
 import { type KeyboardEvent, useState } from 'react'
 import { formatCivilMonth, formatClockTime, formatDate } from '../../format'
+import { shiftMonth } from '../../location/calendar'
 import { Button } from '../../ui/Button'
 import { moveIndex } from '../../ui/navigation'
 import { StatusBadge } from '../../ui/StatusBadge'
-import { calendarWeeks, type SiteVisibility, shiftMonth, visibilityStatus } from './planetaryevents'
+import { calendarWeeks, type SiteVisibility, visibilityStatus } from './planetaryevents'
 import { BODY_LABELS, eventName, SHORT_KIND_LABELS, STATUS_LABELS, STATUS_TONES, statusTitle } from './planetaryevents.format'
 
 // Month view of the events of the range: a Monday-first grid of the civil dates of the display zone, each with its

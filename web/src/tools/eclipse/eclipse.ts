@@ -1,5 +1,6 @@
 import { formatFixed, MISSING } from '../../format'
 import { type ApiFetch, browserFetch } from '../../http'
+import { civilDateTime } from '../../location/calendar'
 import type { GeographicLocation, ToolLocation } from '../../location/site'
 
 // Place and formatting rules shared by the Lunar and Solar Eclipse Map tools. Each tool observes from a ToolLocation
@@ -54,8 +55,7 @@ export function utcDate(time: number): string {
 
 // Returns the Unix milliseconds of 00:00 UTC of a calendar date (YYYY-MM-DD).
 export function utcDateStart(date: string): number {
-	const [year, month, day] = date.split('-').map(Number)
-	return Date.UTC(year, month - 1, day)
+	return civilDateTime(date)
 }
 
 // Returns an angle the eclipse API gives in degrees (an altitude, an azimuth, or a position or zenith angle of a contact)

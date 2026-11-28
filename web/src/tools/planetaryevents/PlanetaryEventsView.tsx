@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useSnapshot } from 'valtio'
 import { downloadText } from '../../download'
 import { formatDate, MISSING } from '../../format'
+import { monthOf } from '../../location/calendar'
 import { openObservingSites, type SiteLocation } from '../../location/site'
 import { useActiveLocation, useDisplayZone } from '../../location/useLocation'
 import { describeDisplayZone } from '../../location/zone'
@@ -30,7 +31,6 @@ import {
 	loadSearch,
 	loadSeries,
 	loadVisibility,
-	monthOf,
 	type PlanetaryEventsState,
 	planetaryEventsState,
 	RANGE_MONTHS,

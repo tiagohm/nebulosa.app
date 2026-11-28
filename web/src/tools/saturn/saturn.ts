@@ -243,7 +243,7 @@ export interface Range {
 export function historyRange(history: RingHistory, time: number): Range {
 	if (history === 'year') {
 		const year = new Date(time).getUTCFullYear()
-		return { start: Date.UTC(year, 0, 1), end: Date.UTC(year + 1, 0, 1) }
+		return { start: new Date(0).setUTCFullYear(year, 0, 1), end: new Date(0).setUTCFullYear(year + 1, 0, 1) }
 	}
 
 	const half = history === 'decade' ? 5 * YEAR_MS : SATURN_YEAR_MS / 2

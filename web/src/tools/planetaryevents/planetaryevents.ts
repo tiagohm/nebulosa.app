@@ -2,6 +2,7 @@ import type { PlanetaryEvent, PlanetaryEventBody, PlanetaryEventKind, PlanetaryE
 import { proxy } from 'valtio'
 import { formatDate } from '../../format'
 import { aborted, fetchJson, jsonInit } from '../../http'
+import { monthGrid } from '../../location/calendar'
 import type { SiteLocation } from '../../location/site'
 import { wallTimeToInstant, zonedWallTime } from '../../location/zone'
 import { type SkyClock, setSkyTime, skyClock, skyTime } from '../../sky/clock'
@@ -299,36 +300,11 @@ export interface CalendarDay {
 	readonly events: readonly PlanetaryEvent[]
 }
 
-// Month, YYYY-MM, of an instant in a zone.
-export function monthOf(time: number, timeZone: string) {
-	return formatDate(time, timeZone).slice(0, 7)
-}
-
-// Month, YYYY-MM, `delta` months after `month`.
-export function shiftMonth(month: string, delta: number) {
-	const [year, value] = month.split('-').map(Number)
-	const date = new Date(Date.UTC(year, value - 1 + delta, 1))
-	return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`
-}
-
 // Weeks of a month, Monday first, each of seven days, with the events of each civil date in the zone.
 export function calendarWeeks(month: string, events: readonly PlanetaryEvent[], timeZone: string): CalendarDay[][] {
-	const [year, value] = month.split('-').map(Number)
 	const byDate = new Map<string, PlanetaryEvent[]>()
 	for (const group of groupByDay(events, timeZone)) byDate.set(group.date, group.events)
-	const first = new Date(Date.UTC(year, value - 1, 1))
-	const offset = (first.getUTCDay() + 6) % 7
-	const days = new Date(Date.UTC(year, value, 0)).getUTCDate()
-	const weeks: CalendarDay[][] = []
-
-	for (let index = -offset; index < days || (index - -offset) % 7 !== 0; index++) {
-		const date = new Date(Date.UTC(year, value - 1, 1 + index))
-		const iso = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`
-		if ((index + offset) % 7 === 0) weeks.push([])
-		weeks.at(-1)!.push({ date: iso, day: date.getUTCDate(), inMonth: index >= 0 && index < days, events: byDate.get(iso) ?? [] })
-	}
-
-	return weeks
+	return monthGrid(month).map((week) => week.map(({ date, day, inMonth }) => ({ date, day, inMonth, events: byDate.get(date) ?? [] })))
 }
 
 // Instant of the first moment of a civil date in a zone, for the start of a custom range; undefined for a date the

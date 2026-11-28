@@ -2,6 +2,7 @@ import type { MeteorShowersCalendar, MeteorShowersCalendarEntry } from 'api'
 import { cn } from 'cn'
 import type { KeyboardEvent } from 'react'
 import { formatCivilMonth, formatDate } from '../../format'
+import { monthGrid, shiftMonth } from '../../location/calendar'
 import { Button } from '../../ui/Button'
 import { moveIndex } from '../../ui/navigation'
 import { Notice } from '../../ui/Notice'
@@ -34,13 +35,6 @@ function EventMark() {
 	)
 }
 
-// Month, YYYY-MM, `delta` months after `month`.
-export function shiftMonth(month: string, delta: number) {
-	const [year, value] = month.split('-').map(Number)
-	const date = new Date(Date.UTC(year, value - 1 + delta, 1))
-	return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`
-}
-
 // A day of the grid.
 export interface MeteorCalendarDay {
 	// Civil date, YYYY-MM-DD.
@@ -60,7 +54,6 @@ export interface MeteorCalendarDay {
 // Weeks of a month, Monday first, with the maxima and the active showers of each civil date of the zone. A date is active
 // for a shower when its period (visual, else IAU) holds the date's noon UTC, a count good to a day.
 export function meteorCalendarWeeks(month: string, entries: readonly MeteorShowersCalendarEntry[], timeZone: string, annualEvents: MeteorShowersCalendar['annualEvents'] = []): MeteorCalendarDay[][] {
-	const [year, value] = month.split('-').map(Number)
 	const peaks = new Map<string, MeteorShowersCalendarEntry[]>()
 
 	for (const entry of entries) {
@@ -76,25 +69,17 @@ export function meteorCalendarWeeks(month: string, entries: readonly MeteorShowe
 		events.set(date, [...(events.get(date) ?? []), event])
 	}
 
-	const first = new Date(Date.UTC(year, value - 1, 1))
-	const offset = (first.getUTCDay() + 6) % 7
-	const days = new Date(Date.UTC(year, value, 0)).getUTCDate()
-	const weeks: MeteorCalendarDay[][] = []
-
-	for (let index = -offset; index < days || (index + offset) % 7 !== 0; index++) {
-		const date = new Date(Date.UTC(year, value - 1, 1 + index))
-		const iso = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`
-		const noon = date.getTime() + 12 * 3_600_000
-		const active = entries.filter(({ occurrence }) => {
-			const start = occurrence.visual?.start ?? occurrence.iau?.start
-			const end = occurrence.visual?.end ?? occurrence.iau?.end
-			return start !== undefined && end !== undefined && start <= noon && end >= noon
-		}).length
-		if ((index + offset) % 7 === 0) weeks.push([])
-		weeks.at(-1)!.push({ date: iso, day: date.getUTCDate(), inMonth: index >= 0 && index < days, peaks: peaks.get(iso) ?? [], active, events: events.get(iso) ?? [] })
-	}
-
-	return weeks
+	return monthGrid(month).map((week) =>
+		week.map(({ date, time, day, inMonth }) => {
+			const noon = time + 12 * 3_600_000
+			const active = entries.filter(({ occurrence }) => {
+				const start = occurrence.visual?.start ?? occurrence.iau?.start
+				const end = occurrence.visual?.end ?? occurrence.iau?.end
+				return start !== undefined && end !== undefined && start <= noon && end >= noon
+			}).length
+			return { date, day, inMonth, peaks: peaks.get(date) ?? [], active, events: events.get(date) ?? [] }
+		}),
+	)
 }
 
 // Calendar of a month.

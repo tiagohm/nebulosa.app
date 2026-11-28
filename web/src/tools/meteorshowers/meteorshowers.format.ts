@@ -1,6 +1,7 @@
 import type { MeteorActivityState, MeteorAnnualEvent, MeteorDataBasis, MeteorNoWindowReason, MeteorObservingWindow, MeteorShowerGap, MeteorShowerOccurrence, MeteorShowerStatus, MeteorShowerSummary, MeteorSolutionSelection } from 'api'
 import { AU_KM, DAYSEC } from 'nebulosa/src/core/constants'
 import { formatClockTime, formatDate, formatDateTime, formatDegrees, formatFullTurn, formatPercent, formatSpan, MISSING } from '../../format'
+import { civilDateTime } from '../../location/calendar'
 import type { StatusTone } from '../../ui/StatusBadge'
 
 // Labels and formatting of the Meteor Showers tool: the names of the states, sources, and reasons the server answers,
@@ -87,8 +88,7 @@ const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 // An evening, YYYY-MM-DD, with its weekday: "Tue 2026-11-17".
 export function formatEvening(date: string) {
-	const [year, month, day] = date.split('-').map(Number)
-	return `${WEEKDAY_NAMES[new Date(Date.UTC(year, month - 1, day)).getUTCDay()]} ${date}`
+	return `${WEEKDAY_NAMES[new Date(civilDateTime(date)).getUTCDay()]} ${date}`
 }
 
 // Decimals of the published maximum below which only the date is meaningful.

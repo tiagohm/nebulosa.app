@@ -1,6 +1,7 @@
 import type { AstroWeatherForecast, MeteorActivityCurve, MeteorNightRanking, MeteorNightsRequest, MeteorObservingNight, MeteorObservingRequest, MeteorShowerDetail, MeteorShowerListPage, MeteorShowerOccurrence, MeteorShowersCalendar, MeteorShowersCalendarRequest, MeteorShowersNight, MeteorShowerStatus } from 'api'
 import { proxy } from 'valtio'
 import { aborted, fetchJson, jsonInit } from '../../http'
+import { addCivilDays, civilDaysBetween } from '../../location/calendar'
 import type { SiteLocation } from '../../location/site'
 import { navigate, type RouteState, routeState } from '../../shell/route'
 import { type SkyClock, setSkyTime, skyClock } from '../../sky/clock'
@@ -304,17 +305,12 @@ export function eveningOf(time: number, timeZone: string) {
 
 // Civil date, YYYY-MM-DD, `days` days after another.
 export function addDays(date: string, days: number) {
-	const [year, month, day] = date.split('-').map(Number)
-	return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10)
+	return addCivilDays(date, days)
 }
 
 // Whole days from one civil date, YYYY-MM-DD, to another; negative when the second comes first.
 export function daysBetween(from: string, to: string) {
-	const [a, b] = [from, to].map((date) => {
-		const [year, month, day] = date.split('-').map(Number)
-		return Date.UTC(year, month - 1, day)
-	})
-	return Math.round((b - a) / 86400000)
+	return civilDaysBetween(from, to)
 }
 
 // Moves the tab's evening by whole days from the one shown (tonight when none is), or to an evening given.

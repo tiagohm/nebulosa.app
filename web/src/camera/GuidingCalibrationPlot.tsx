@@ -1,5 +1,7 @@
 import type { GuidingSessionCalibration } from 'api'
 import { formatFixed } from '../format'
+import { useFrameWidth, viewBoxTextSize } from '../ui/chart'
+import { ChartLegend, LegendItem } from '../ui/ChartLegend'
 import { formatPulse } from './guiding'
 
 // Measured steps of a guiding calibration on the guide image, as the camera sees them: X to the right and Y down, in guide
@@ -14,6 +16,9 @@ const HALF = 100
 
 // Margin around the plot area, for the labels, in drawing units.
 const MARGIN = 14
+
+// Side of the drawing, in drawing units.
+const SIDE = 2 * (HALF + MARGIN)
 
 // Smallest half side of the plot, in guide pixels, so a short calibration is not magnified beyond reason.
 const MINIMUM_EXTENT = 5
@@ -66,6 +71,8 @@ export interface GuidingCalibrationPlotProps {
 // Measured steps of a calibration, square, with its legend.
 export function GuidingCalibrationPlot({ calibration }: GuidingCalibrationPlotProps) {
 	const { review, startX, startY, decStartX, decStartY } = calibration
+	// Drawn width of the plot, so its labels keep the caption size.
+	const [plot, plotWidth] = useFrameWidth()
 	const extent = calibrationPlotExtent(calibration)
 	const factor = HALF / extent
 	const at = (x: number, y: number) => [(x - startX) * factor, (y - startY) * factor] as const
@@ -77,7 +84,7 @@ export function GuidingCalibrationPlot({ calibration }: GuidingCalibrationPlotPr
 
 	return (
 		<figure className="m-0 flex flex-col items-center gap-2">
-			<svg viewBox={`${-HALF - MARGIN} ${-HALF - MARGIN} ${2 * (HALF + MARGIN)} ${2 * (HALF + MARGIN)}`} className="aspect-square w-full max-w-80">
+			<svg ref={plot} viewBox={`${-HALF - MARGIN} ${-HALF - MARGIN} ${SIDE} ${SIDE}`} className="aspect-square w-full max-w-80">
 				<rect x={-HALF} y={-HALF} width={2 * HALF} height={2 * HALF} fill="none" stroke="var(--color-line-100)" vectorEffect="non-scaling-stroke" />
 				<path d={`M${-HALF} 0H${HALF}M0 ${-HALF}V${HALF}`} fill="none" stroke="var(--color-line-100)" strokeDasharray="2 3" vectorEffect="non-scaling-stroke" />
 				{raEnd && <line x1={0} y1={0} x2={at(raEnd.x, raEnd.y)[0]} y2={at(raEnd.x, raEnd.y)[1]} stroke={CALIBRATION_LEGS.raForward.color} strokeOpacity={0.6} vectorEffect="non-scaling-stroke" />}
@@ -104,7 +111,7 @@ export function GuidingCalibrationPlot({ calibration }: GuidingCalibrationPlotPr
 				<circle r={3.5} fill="none" stroke="var(--color-ink-100)" vectorEffect="non-scaling-stroke">
 					<title>Start</title>
 				</circle>
-				<g fill="var(--color-ink-300)" fontSize={10} dominantBaseline="central">
+				<g fill="var(--color-ink-300)" fontSize={viewBoxTextSize(SIDE, plotWidth)} dominantBaseline="central">
 					<text x={HALF + 3} y={0}>
 						X
 					</text>
@@ -113,17 +120,24 @@ export function GuidingCalibrationPlot({ calibration }: GuidingCalibrationPlotPr
 					</text>
 				</g>
 			</svg>
-			<figcaption className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs text-ink-300 tabular-nums">
+			<ChartLegend>
 				{Object.entries(CALIBRATION_LEGS).map(([leg, { color, label }]) => (
-					<span key={leg} className="flex items-center gap-1">
-						<svg viewBox="-4 -4 8 8" className="size-2.5">
-							<circle r={3} fill={color} />
-						</svg>
-						{label}
-					</span>
+					<LegendItem key={leg} label={label}>
+						<circle cx="8" cy="5" r="3" fill={color} />
+					</LegendItem>
 				))}
-				<span>{`hollow: left out · half side ${formatFixed(extent, 1)} px${calibration.orthogonalAssumed ? ' · dashed: DEC assumed' : ''}`}</span>
-			</figcaption>
+				{review.excludedSamples.length > 0 && (
+					<LegendItem label="Left out of the fit">
+						<circle cx="8" cy="5" r="3" fill="none" stroke="var(--color-ink-200)" />
+					</LegendItem>
+				)}
+				{calibration.orthogonalAssumed && (
+					<LegendItem label="DEC assumed">
+						<line x1="0" y1="5" x2="16" y2="5" stroke={CALIBRATION_LEGS.decForward.color} strokeDasharray="5 3" />
+					</LegendItem>
+				)}
+				<span className="tabular-nums">{`half side ${formatFixed(extent, 1)} px`}</span>
+			</ChartLegend>
 		</figure>
 	)
 }

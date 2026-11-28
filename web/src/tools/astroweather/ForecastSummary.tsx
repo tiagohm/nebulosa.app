@@ -1,5 +1,5 @@
 import type { AstroWeatherForecast, AstroWeatherNight, AstroWeatherSource } from 'api'
-import { formatClockTime, formatFixed, formatHours, formatPercent, formatTemperature } from '../../format'
+import { formatClockTime, formatFixed, formatHours, formatPercent, formatSentence, formatTemperature } from '../../format'
 import type { AstroWeatherMode } from '../../profile/schema'
 import { DataRow } from '../../ui/DataRow'
 import { Icon, type IconName } from '../../ui/Icon'
@@ -51,11 +51,6 @@ function moonText({ moon }: AstroWeatherNight, timeZone: string) {
 function darknessText({ sun }: AstroWeatherNight) {
 	if (sun.darkness.length === 0) return 'None'
 	return formatHours(sun.darkness.reduce((sum, span) => sum + span.end - span.start, 0))
-}
-
-// Returns a message as a sentence, closed by a period unless it already ends with punctuation.
-function sentence(text: string) {
-	return /[.!?…]$/.test(text) ? text : `${text}.`
 }
 
 // Notices of one service for a night.
@@ -145,7 +140,7 @@ function ForecastState({ loading, error }: Pick<ForecastSummaryProps, 'loading' 
 				<Icon name="warning" className="size-5 flex-none text-warning" />
 				No forecast
 			</h2>
-			<p className="m-0 text-sm leading-5 text-pretty text-ink-200">{error ? sentence(error) : 'The forecast services cannot be reached.'} The darkness and the Moon below are computed locally; Refresh tries the forecast again.</p>
+			<p className="m-0 text-sm leading-5 text-pretty text-ink-200">{error ? formatSentence(error) : 'The forecast services cannot be reached.'} The darkness and the Moon below are computed locally; Refresh tries the forecast again.</p>
 		</div>
 	)
 }
@@ -156,7 +151,7 @@ export function ForecastSummary({ forecast, loaded, loading, error, night, evalu
 	const facts = nightFacts(forecast, scope)
 	const readAt = forecast.meteorology.source.fetchedAt ?? forecast.astronomy.source.fetchedAt
 	const notices = loaded ? [...sourceNotices(forecast.meteorology.source, night, timeZone), ...sourceNotices(forecast.astronomy.source, night, timeZone)] : []
-	if (loaded && error) notices.unshift(`Refresh failed: ${sentence(error)} Showing the forecast read at ${readAt === undefined ? 'an earlier time' : formatClockTime(readAt, timeZone)}.`)
+	if (loaded && error) notices.unshift(`Refresh failed: ${formatSentence(error)} Showing the forecast read at ${readAt === undefined ? 'an earlier time' : formatClockTime(readAt, timeZone)}.`)
 	const heading = usable ? `Usable for ${MODE_LABELS[mode]}: ${formatClockTime(usable.start, timeZone)}–${formatClockTime(usable.end, timeZone)}` : 'The whole night'
 
 	return (

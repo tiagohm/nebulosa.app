@@ -42,6 +42,7 @@ import {
 	formatFullTurn,
 	formatSignedArcmin,
 	formatSignificant,
+	formatSentence,
 	formatSpan,
 	formatSpeed,
 	formatTemperature,
@@ -112,6 +113,12 @@ describe('angles', () => {
 		expect(formatSignedArcmin(arcmin(2.04))).toBe('+2.0′')
 		expect(formatSignedArcmin(arcmin(-2.04))).toBe('−2.0′')
 		expect(formatSignedArcmin(arcmin(-0.04))).toBe('0.0′')
+	})
+
+	test('messages as sentences', () => {
+		expect(formatSentence('plate solving failed')).toBe('Plate solving failed.')
+		expect(formatSentence('No star found!')).toBe('No star found!')
+		expect(formatSentence('Done.')).toBe('Done.')
 	})
 
 	test('signed degrees', () => {

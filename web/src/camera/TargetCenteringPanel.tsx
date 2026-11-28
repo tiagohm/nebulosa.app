@@ -22,7 +22,7 @@ import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { navigate, routeState } from '../shell/route'
 import { skyState } from '../sky/sky'
 import { Actions } from '../ui/Actions'
-import { Button } from '../ui/Button'
+import { Button, TOUCH_TARGET_CLASS } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { ConfirmButton } from '../ui/ConfirmButton'
 import { DataList, DataRow } from '../ui/DataRow'
@@ -72,9 +72,6 @@ import { TargetCenteringBullseye } from './TargetCenteringBullseye'
 
 // Limits of the settings, as the number inputs take them.
 const { tolerance: TOLERANCE, maximumCorrections: CORRECTIONS, noSolutionRetries: RETRIES, maximumFrames: FRAMES, settleDelay: SETTLE, maximumCorrection: CORRECTION, orientationTolerance: ORIENTATION_TOLERANCE } = TARGET_CENTERING_LIMITS
-
-// Classes of the session commands: a touch target of 44 px on a coarse pointer, since they are pressed at the mount.
-const COMMAND_CLASS = 'pointer-coarse:min-h-[44px]'
 
 // Camera a Target Centering panel works with and the form it edits.
 export interface TargetCenteringPanelTarget {
@@ -178,7 +175,7 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 					{running ? (
 						<Button
 							variant="secondary"
-							className={COMMAND_CLASS}
+							className={TOUCH_TARGET_CLASS}
 							title={session!.state === 'blocked' ? 'Dismiss the session; check the mount first' : 'Stop the session and the mount'}
 							disabled={pending || session!.state === 'stopping'}
 							onClick={() => void stopTargetCentering(targetCenteringRuntime, session!)}
@@ -189,7 +186,7 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 						<>
 							<ConfirmButton
 								variant="primary"
-								className={COMMAND_CLASS}
+								className={TOUCH_TARGET_CLASS}
 								disabled={centerBlocker !== undefined || pending}
 								tooltip={centerBlocker}
 								title={`Center ${draft?.label ?? 'the target'} with ${mountName}?`}
@@ -199,7 +196,7 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 							>
 								Center
 							</ConfirmButton>
-							<Button variant="secondary" className={COMMAND_CLASS} title={verifyBlocker ?? 'Expose and solve to measure the distance; the mount is not moved'} disabled={verifyBlocker !== undefined || pending} onClick={() => run('verifyOnly')}>
+							<Button variant="secondary" className={TOUCH_TARGET_CLASS} title={verifyBlocker ?? 'Expose and solve to measure the distance; the mount is not moved'} disabled={verifyBlocker !== undefined || pending} onClick={() => run('verifyOnly')}>
 								Verify Only
 							</Button>
 						</>

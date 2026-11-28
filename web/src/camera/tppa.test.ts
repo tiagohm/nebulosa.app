@@ -5,6 +5,7 @@ import { proxy } from 'valtio'
 import { DEFAULT_CAMERA_PLATE_SOLVING, DEFAULT_EXPOSURE_SETTINGS, DEFAULT_TPPA_SETTINGS } from '../profile/schema'
 import { cameraKey } from './capture'
 import { handleTppaEvent, refreshTppa, startTppa, stopTppaRefinement, tppaAligned, tppaBlocker, tppaCorrectionText, tppaFrameRole, tppaMountSupport, tppaNearPole, tppaRequest, type TppaRuntime, tppaSlewRate, tppaSummaryText } from './tppa'
+import { formatTppaTolerance } from './TppaOverlay'
 
 function newState() {
 	return proxy<TppaRuntime>({ sessions: {}, details: {}, pending: {}, errors: {} })
@@ -193,4 +194,10 @@ test('a TPPA session is summarized by its state and its error or point', () => {
 	expect(tppaSummaryText({ state: 'capturing', point: 2 })).toBe('Exposing · point 2/3')
 	expect(tppaSummaryText({ state: 'failed', point: 1, endedAt: 2 })).toBe('Failed')
 	expect(tppaSummaryText({ state: 'refining', alignment: { totalError: arcmin(2.5) } as TppaSessionSummary['alignment'] })).toBe('Refining · 2.5′')
+})
+
+test('a contour radius is whole, in arcminutes once it rounds to one', () => {
+	expect(formatTppaTolerance(arcmin(0.5))).toBe('30″')
+	expect(formatTppaTolerance(arcmin(59.6 / 60))).toBe('1′')
+	expect(formatTppaTolerance(arcmin(5.4))).toBe('5′')
 })

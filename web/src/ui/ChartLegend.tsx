@@ -13,12 +13,14 @@ export interface LegendItemProps {
 	readonly label: string
 	// The swatch, SVG elements in a 16 × 10 box (viewBox units, which are CSS pixels), centered on y = 5.
 	readonly children: ReactNode
+	// Tooltip of the entry, such as what the mark is not; absent for one its label explains.
+	readonly title?: string
 }
 
 // Entry of a legend: its swatch and its label.
-export function LegendItem({ label, children }: LegendItemProps) {
+export function LegendItem({ label, children, title }: LegendItemProps) {
 	return (
-		<span className="inline-flex items-center gap-1.5">
+		<span title={title} className="inline-flex items-center gap-1.5">
 			<svg viewBox="0 0 16 10" className="h-2.5 w-4 flex-none overflow-visible">
 				{children}
 			</svg>

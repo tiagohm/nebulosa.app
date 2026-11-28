@@ -3,7 +3,7 @@ import { formatAngle, normalizeAngle, toArcmin, toArcsec, toDeg } from 'nebulosa
 // Display formats shared by every screen for quantities that are not tied to one feature: fixed and signed numbers,
 // percentages, angles in degrees (signed, or on a full turn), arcminutes, and arcseconds, hour angles, geographic positions and elevations, temperatures, lengths in pixels
 // with their sky size, pixel sizes, optical lengths and focal ratios, positions in an image, distances in kilometers, speeds, exposure times, durations, elapsed and signed clocks, instants
-// in an IANA time zone (named unless it is the active site's, their years in astronomical numbering), civil dates and months, byte sizes, and measurements of a wide dynamic range. Every Intl.DateTimeFormat of the
+// in an IANA time zone (named unless it is the active site's, their years in astronomical numbering), civil dates and months, byte sizes, messages as sentences, and measurements of a wide dynamic range. Every Intl.DateTimeFormat of the
 // web is built and cached here (`dateTimeFormat`), and every civil time a screen shows is one of the formats below.
 // Each takes the value in its computational unit (radians, seconds, °C, pixels, bytes) and returns text only, so a
 // value is never rounded before it is used elsewhere. The decimals are a presentation choice, never a claim of
@@ -270,6 +270,15 @@ export function formatSampleValue(value: number) {
 	const size = Math.abs(value)
 	const text = value !== 0 && (size >= 1e7 || size < 1e-4) ? value.toExponential(3) : String(Number(value.toPrecision(6)))
 	return text.startsWith('-') ? `${MINUS}${text.slice(1)}` : text
+}
+
+const SENTENCE_REGEX = /[.!?…]$/
+
+// Returns a message, such as the failure detail a server reports, as a sentence: its first letter in upper case and a
+// final period unless it already ends with punctuation: "Plate solving failed.", "No star found!".
+export function formatSentence(text: string) {
+	const capitalized = text.charAt(0).toUpperCase() + text.slice(1)
+	return SENTENCE_REGEX.test(capitalized) ? capitalized : `${capitalized}.`
 }
 
 // Returns a count of samples or pixels with thousands separators: "1,048,576".

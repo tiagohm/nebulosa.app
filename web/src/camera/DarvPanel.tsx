@@ -6,13 +6,13 @@ import { DeviceLink } from '../equipment-control/DeviceLink'
 import { type RoleAvailability, roleAvailability } from '../equipment/availability'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import type { RoleDevice } from '../equipment/useEquipment'
-import { formatPercent } from '../format'
+import { formatExposureTime, formatPercent, formatSentence } from '../format'
 import { operationsState } from '../operations'
 import { activeProfile, darvSettings, exposureSettings, profileState, setDarvSettings } from '../profile/profile'
 import { type CameraIdentity, DARV_MAXIMUM_LEG_DURATION, DARV_MINIMUM_LEG_DURATION, type DarvSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { navigate, routeState } from '../shell/route'
-import { Button } from '../ui/Button'
+import { Button, TOUCH_TARGET_CLASS } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
 import { LinkButton } from '../ui/LinkButton'
@@ -68,9 +68,6 @@ import { SessionStateText } from './SessionStateText'
 // applied while a measurement runs; the session is the server's, shown here whichever tab started it, and keeps
 // running when the panel unmounts. The drift is in pixels per second: DARV never solves its frames, so it is never
 // converted into a polar error, and it is compared only between measurements of equal settings.
-
-// Classes of the session commands: a touch target of 44 px on a coarse pointer, since they are pressed at the mount.
-const COMMAND_CLASS = 'pointer-coarse:min-h-[44px]'
 
 // Camera a DARV panel measures with and the forms it edits.
 export interface DarvTarget {
@@ -149,16 +146,16 @@ export function DarvSections({ device, availability, mount, settings: identity }
 				)}
 				<div className="flex flex-wrap gap-2">
 					{measuring ? (
-						<Button variant="secondary" className={COMMAND_CLASS} title="Stop the mount and discard the frame" disabled={pending} onClick={() => void abortDarv(darvRuntime, session!)}>
+						<Button variant="secondary" className={TOUCH_TARGET_CLASS} title="Stop the mount and discard the frame" disabled={pending} onClick={() => void abortDarv(darvRuntime, session!)}>
 							Abort
 						</Button>
 					) : (
 						<>
-							<Button className={COMMAND_CLASS} title={blocker} disabled={blocker !== undefined || pending} onClick={measure}>
+							<Button className={TOUCH_TARGET_CLASS} title={blocker} disabled={blocker !== undefined || pending} onClick={measure}>
 								{sameMount ? 'Repeat Measurement' : 'Start Measurement'}
 							</Button>
 							{open && (
-								<Button variant="secondary" className={COMMAND_CLASS} title="End the session; the mount stays where it is" disabled={pending} onClick={() => void finishDarv(darvRuntime, session!, settings.stopTracking)}>
+								<Button variant="secondary" className={TOUCH_TARGET_CLASS} title="End the session; the mount stays where it is" disabled={pending} onClick={() => void finishDarv(darvRuntime, session!, settings.stopTracking)}>
 									Finish Session
 								</Button>
 							)}
@@ -195,10 +192,10 @@ export function DarvSections({ device, availability, mount, settings: identity }
 				exposure={acquisition}
 				capabilities={capabilities}
 				defaultOpen={false}
-				summary={`${darvExposureTime(shown.legDuration)} s · ${acquisition.binX}×${acquisition.binY}`}
+				summary={`${formatExposureTime(darvExposureTime(shown.legDuration))} · ${acquisition.binX}×${acquisition.binY}`}
 				description="The frame is a LIGHT taken with the camera settings of Camera Acquisition; its exposure covers both legs and a few seconds of margin, and is shown as the latest frame of the camera, kept in memory only."
 			>
-				<DataRow label="Exposure">{`${darvExposureTime(shown.legDuration)} s`}</DataRow>
+				<DataRow label="Exposure">{formatExposureTime(darvExposureTime(shown.legDuration))}</DataRow>
 			</CameraAcquisitionSection>
 			<CollapsibleSection id="images.darv.equipment" title="Equipment" summary={mount.device?.name ?? 'No mount'} defaultOpen={false}>
 				<DataList>
@@ -248,7 +245,7 @@ function SessionState({ session, latest }: SessionStateProps) {
 	return (
 		<>
 			<SessionStateText failed={failed}>{`${DARV_STATE_LABELS[latest.state]} · #${latest.generation}`}</SessionStateText>
-			{failed && latest.error && <Notice error>{latest.error}</Notice>}
+			{failed && latest.error && <Notice error>{formatSentence(latest.error)}</Notice>}
 			{latest.slewRateRestored === false && latest.previousSlewRate && <Notice>The slew rate could not be restored to {latest.previousSlewRate}.</Notice>}
 		</>
 	)
@@ -347,7 +344,7 @@ function MeasurementProgress({ measurement }: { readonly measurement: DarvMeasur
 			<ProgressBar fraction={fraction} />
 			<p className="m-0 flex justify-between text-xs leading-4 text-ink-300 tabular-nums">
 				<span>{step !== undefined ? `Step ${step} of ${DARV_PHASES.length}` : ''}</span>
-				{elapsed !== undefined && <span>{`${Math.floor(elapsed)} / ${measurement.exposure} s · ${Math.ceil(measurement.exposure - elapsed)} s left`}</span>}
+				{elapsed !== undefined && <span>{`${Math.floor(elapsed)} / ${formatExposureTime(measurement.exposure)} · ${Math.ceil(measurement.exposure - elapsed)} s left`}</span>}
 			</p>
 		</div>
 	)

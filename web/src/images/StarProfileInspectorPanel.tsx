@@ -15,6 +15,7 @@ import { MAXIMUM_RADIUS_RANGE, MINIMUM_SNR_RANGE, sameMeasurement, SEARCH_RADIUS
 import { StarProfilePlot, type StarProfileSeries } from '../stars/StarProfilePlot'
 import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
+import { ChartLegend, LegendItem } from '../ui/ChartLegend'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
 import { Notice } from '../ui/Notice'
@@ -234,14 +235,22 @@ function Measurement({ imageId, star, settings, selected, stale }: MeasurementPr
 			</CollapsibleSection>
 			<CollapsibleSection id="images.star-profile.intensity" title="Intensity Profile" summary={`Peak ${formatSignal(profile.peak, conversion)}`} className={className}>
 				<StarProfilePlot title={`Horizontal and vertical cuts through the star, peak ${formatSignal(profile.peak, conversion)}`} series={plotSeries(star, settings.modelCurves)} halfMaximum={profile.peak === undefined ? undefined : profile.peak / 2} />
-				<p className="m-0 flex flex-wrap gap-x-3 text-xs leading-4 text-ink-300">
-					<span className="whitespace-nowrap text-axis-1">— Horizontal</span>
-					<span className="whitespace-nowrap text-axis-2">— Vertical</span>
-					{moffat && settings.modelCurves && <span className="whitespace-nowrap">··· Moffat fit</span>}
-					<span className="whitespace-nowrap" title="Half the peak, which is not the FWHM of the star.">
-						- - Half peak
-					</span>
-				</p>
+				<ChartLegend>
+					<LegendItem label="Horizontal">
+						<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-axis-1)" strokeWidth="1.5" />
+					</LegendItem>
+					<LegendItem label="Vertical">
+						<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-axis-2)" strokeWidth="1.5" />
+					</LegendItem>
+					{moffat && settings.modelCurves && (
+						<LegendItem label="Moffat fit">
+							<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-ink-200)" strokeWidth="1.5" strokeDasharray="1 3" />
+						</LegendItem>
+					)}
+					<LegendItem label="Half peak" title="Half the peak, which is not the FWHM of the star.">
+						<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-ink-300)" strokeDasharray="3 3" />
+					</LegendItem>
+				</ChartLegend>
 				<Notice>{`${horizontal.offsets.length} × ${vertical.offsets.length} samples through the centre pixel: pixels from the centroid against the signal above the background.`}</Notice>
 			</CollapsibleSection>
 			<CollapsibleSection id="images.star-profile.shape" title="Shape" summary={`FWHM ${formatFixed(profile.major, 2)} × ${formatFixed(profile.minor, 2)} px`} defaultOpen={false} className={className}>

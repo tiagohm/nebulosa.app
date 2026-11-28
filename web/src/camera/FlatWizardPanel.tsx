@@ -8,7 +8,7 @@ import { CatalogCameraNotice, useBoundCamera } from '../equipment/CatalogCameraN
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import type { RoleDevice } from '../equipment/useEquipment'
 import { FileExplorerModal } from '../files/FileExplorerModal'
-import { formatExposureTime, MISSING } from '../format'
+import { formatExposureTime, formatSentence, MISSING } from '../format'
 import { cameraTabKey } from '../images/cameratabs'
 import { imagesState, selectImageTool } from '../images/images'
 import { operationsState } from '../operations'
@@ -16,7 +16,7 @@ import { activeProfile, exposureSettings, flatWizardSettings, profileState, setD
 import { type CameraIdentity, DEFAULT_FLAT_WIZARD_EFFECTIVE_CLIP, DEFAULT_FLAT_WIZARD_FILTER, FLAT_WIZARD_MAXIMUM_COUNT, FLAT_WIZARD_MAXIMUM_EXPOSURE, FLAT_WIZARD_MAXIMUM_FILTERS, FLAT_WIZARD_MAXIMUM_REJECTIONS, FLAT_WIZARD_MAXIMUM_TRIALS, type FlatWizardSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { navigate, routeState } from '../shell/route'
-import { Button } from '../ui/Button'
+import { Button, TOUCH_TARGET_CLASS } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
 import { Icon } from '../ui/Icon'
@@ -50,6 +50,7 @@ import {
 	stopFlatWizard,
 } from './flatwizard'
 import { FrameProgress } from './FrameProgress'
+import { GroupDisclosure } from './GroupDisclosure'
 import { SessionStateText } from './SessionStateText'
 
 // Contextual panel sections of Flat Wizard, a camera operation of the Images camera tabs. The session leads: its state,
@@ -64,9 +65,6 @@ import { SessionStateText } from './SessionStateText'
 // (DN), never the stretched view. The form is the camera's, kept in the profile, and shows the values applied while a
 // session runs; the session is the server's, shown here whichever tab started it, and keeps running when the panel
 // unmounts. A manual step is confirmed only by its Continue button.
-
-// Classes of the session commands: a touch target of 44 px on a coarse pointer, since they are pressed at the scope.
-const COMMAND_CLASS = 'pointer-coarse:min-h-[44px]'
 
 // Camera a Flat Wizard panel acquires with, the devices of its setup, and the forms it edits.
 export interface FlatWizardTarget {
@@ -179,11 +177,11 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 					{running && session ? (
 						<>
 							{session.pending && (
-								<Button className={COMMAND_CLASS} disabled={pending} onClick={() => void continueFlatWizard(flatWizardRuntime, session, session.pending!.stepId)}>
+								<Button className={TOUCH_TARGET_CLASS} disabled={pending} onClick={() => void continueFlatWizard(flatWizardRuntime, session, session.pending!.stepId)}>
 									Continue
 								</Button>
 							)}
-							<Button variant="secondary" className={COMMAND_CLASS} title="Stop the session: the exposure in flight is lost, and the frames already saved stay" disabled={pending || session.state === 'stopping'} onClick={() => void stopFlatWizard(flatWizardRuntime, session)}>
+							<Button variant="secondary" className={TOUCH_TARGET_CLASS} title="Stop the session: the exposure in flight is lost, and the frames already saved stay" disabled={pending || session.state === 'stopping'} onClick={() => void stopFlatWizard(flatWizardRuntime, session)}>
 								{session.state === 'stopping' ? 'Stopping…' : 'Stop'}
 							</Button>
 						</>
@@ -191,15 +189,15 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 						<>
 							{followUp && (
 								<>
-									<Button className={COMMAND_CLASS} title="Fill the Dark Library Wizard with the exposures of these flats; nothing moves until it is started" onClick={prepareDarkFlats}>
+									<Button className={TOUCH_TARGET_CLASS} title="Fill the Dark Library Wizard with the exposures of these flats; nothing moves until it is started" onClick={prepareDarkFlats}>
 										Prepare Matching Dark Flats
 									</Button>
-									<Button variant="secondary" className={COMMAND_CLASS} onClick={() => navigate(routeState, { workspace: 'tools', tool: 'calibration-library' })}>
+									<Button variant="secondary" className={TOUCH_TARGET_CLASS} onClick={() => navigate(routeState, { workspace: 'tools', tool: 'calibration-library' })}>
 										Open Calibration Library
 									</Button>
 								</>
 							)}
-							<Button variant={followUp ? 'secondary' : 'primary'} className={COMMAND_CLASS} title={startBlocker ?? preflight} disabled={startBlocker !== undefined || pending || device === undefined} onClick={start}>
+							<Button variant={followUp ? 'secondary' : 'primary'} className={TOUCH_TARGET_CLASS} title={startBlocker ?? preflight} disabled={startBlocker !== undefined || pending || device === undefined} onClick={start}>
 								{session ? 'Start Again' : 'Start'}
 							</Button>
 						</>
@@ -358,41 +356,34 @@ function FilterRow({ index, filter, name, wheel, named, brightness, open, remova
 	const invalid = problems.exposure !== undefined || problems.target !== undefined
 
 	return (
-		<details open={open} onToggle={(e) => e.currentTarget.open !== open && onToggle(e.currentTarget.open)} className="border-t border-line-200 first:border-t-0">
-			<summary className="flex cursor-pointer list-none items-center gap-2 py-2 select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent pointer-coarse:min-h-[44px] [&::-webkit-details-marker]:hidden">
-				<Icon name="stepForward" className="size-3.5 flex-none text-ink-300 transition-transform duration-150 motion-reduce:transition-none [details[open]>summary>&]:rotate-90" />
-				<span className="min-w-0 flex-1 truncate text-ink-100">{`${index + 1}. ${name}`}</span>
-				<span className={invalid ? 'flex-none text-xs text-danger' : 'flex-none text-xs text-ink-200 tabular-nums'}>{invalid ? 'Check the fields' : `${filter.count} ${filter.count === 1 ? 'frame' : 'frames'} · ${filter.targetRange[0]}–${filter.targetRange[1]} DN`}</span>
-			</summary>
-			<div className="flex flex-col gap-2 pb-3">
-				{named && <TextInput label="Filter Name" placeholder={`Filter ${filter.slot + 1}`} value={filter.name ?? ''} disabled={disabled} onChange={(e) => onChange({ name: e.target.value || undefined })} />}
-				{slots ? (
-					<Select label="Wheel Slot" options={slots} value={String(filter.slot)} format={(value) => `${Number(value) + 1}: ${flatWizardFilterName(wheel?.names ?? [], Number(value))}`} disabled={disabled} onChange={(value) => onChange({ slot: Number(value) })} />
-				) : (
-					<NumberInput label="Filter Slot" value={filter.slot + 1} min={1} disabled={disabled} onChange={(slot) => onChange({ slot: slot - 1 })} />
-				)}
-				<NumberInput label="Frames" value={filter.count} min={1} max={FLAT_WIZARD_MAXIMUM_COUNT} disabled={disabled} onChange={(count) => onChange({ count })} />
-				{filter.count < FLAT_WIZARD_STABILITY_FRAMES && <Notice warning>{`With fewer than ${FLAT_WIZARD_STABILITY_FRAMES} frames, the flats are saved but their stability is not assessed.`}</Notice>}
-				<NumberInput label="First Exposure" value={filter.initialExposure} min={filter.minimumExposure} max={filter.maximumExposure} step={0.01} suffix="s" disabled={disabled} onChange={(initialExposure) => onChange({ initialExposure })} />
-				<NumberInput label="Min Exposure" value={filter.minimumExposure} min={0.001} max={FLAT_WIZARD_MAXIMUM_EXPOSURE} step={0.001} suffix="s" disabled={disabled} onChange={(minimumExposure) => onChange({ minimumExposure })} />
-				<NumberInput label="Max Exposure" value={filter.maximumExposure} min={0.001} max={FLAT_WIZARD_MAXIMUM_EXPOSURE} step={0.1} suffix="s" disabled={disabled} onChange={(maximumExposure) => onChange({ maximumExposure })} />
-				{problems.exposure && <Notice error>{problems.exposure}</Notice>}
-				<NumberInput label="Target Min" value={filter.targetRange[0]} min={0} step={100} suffix="DN" disabled={disabled} onChange={(minimum) => onChange({ targetRange: [minimum, filter.targetRange[1]] })} />
-				<NumberInput label="Target Max" value={filter.targetRange[1]} min={0} step={100} suffix="DN" disabled={disabled} onChange={(maximum) => onChange({ targetRange: [filter.targetRange[0], maximum] })} />
-				<Notice error={problems.target !== undefined}>{problems.target ?? 'The target applies to the brightest plane of the frame; the other planes of a color sensor are only checked for clipping.'}</Notice>
-				{brightness && (
-					<>
-						<Checkbox label="Set Panel Brightness" checked={filter.brightness !== undefined} disabled={disabled} onChange={(set) => onChange({ brightness: set ? brightness.value : undefined })} />
-						{filter.brightness !== undefined && <NumberInput label="Brightness" value={filter.brightness} min={brightness.min} max={brightness.max > brightness.min ? brightness.max : undefined} disabled={disabled} onChange={(value) => onChange({ brightness: value })} />}
-					</>
-				)}
-				{removable && (
-					<Button variant="secondary" className="self-start" disabled={disabled} onClick={onRemove}>
-						Remove Filter
-					</Button>
-				)}
-			</div>
-		</details>
+		<GroupDisclosure title={`${index + 1}. ${name}`} status={invalid ? 'Check the fields' : `${filter.count} ${filter.count === 1 ? 'frame' : 'frames'} · ${filter.targetRange[0]}–${filter.targetRange[1]} DN`} invalid={invalid} open={open} onToggle={onToggle}>
+			{named && <TextInput label="Filter Name" placeholder={`Filter ${filter.slot + 1}`} value={filter.name ?? ''} disabled={disabled} onChange={(e) => onChange({ name: e.target.value || undefined })} />}
+			{slots ? (
+				<Select label="Wheel Slot" options={slots} value={String(filter.slot)} format={(value) => `${Number(value) + 1}: ${flatWizardFilterName(wheel?.names ?? [], Number(value))}`} disabled={disabled} onChange={(value) => onChange({ slot: Number(value) })} />
+			) : (
+				<NumberInput label="Filter Slot" value={filter.slot + 1} min={1} disabled={disabled} onChange={(slot) => onChange({ slot: slot - 1 })} />
+			)}
+			<NumberInput label="Frames" value={filter.count} min={1} max={FLAT_WIZARD_MAXIMUM_COUNT} disabled={disabled} onChange={(count) => onChange({ count })} />
+			{filter.count < FLAT_WIZARD_STABILITY_FRAMES && <Notice warning>{`With fewer than ${FLAT_WIZARD_STABILITY_FRAMES} frames, the flats are saved but their stability is not assessed.`}</Notice>}
+			<NumberInput label="First Exposure" value={filter.initialExposure} min={filter.minimumExposure} max={filter.maximumExposure} step={0.01} suffix="s" disabled={disabled} onChange={(initialExposure) => onChange({ initialExposure })} />
+			<NumberInput label="Min Exposure" value={filter.minimumExposure} min={0.001} max={FLAT_WIZARD_MAXIMUM_EXPOSURE} step={0.001} suffix="s" disabled={disabled} onChange={(minimumExposure) => onChange({ minimumExposure })} />
+			<NumberInput label="Max Exposure" value={filter.maximumExposure} min={0.001} max={FLAT_WIZARD_MAXIMUM_EXPOSURE} step={0.1} suffix="s" disabled={disabled} onChange={(maximumExposure) => onChange({ maximumExposure })} />
+			{problems.exposure && <Notice error>{problems.exposure}</Notice>}
+			<NumberInput label="Target Min" value={filter.targetRange[0]} min={0} step={100} suffix="DN" disabled={disabled} onChange={(minimum) => onChange({ targetRange: [minimum, filter.targetRange[1]] })} />
+			<NumberInput label="Target Max" value={filter.targetRange[1]} min={0} step={100} suffix="DN" disabled={disabled} onChange={(maximum) => onChange({ targetRange: [filter.targetRange[0], maximum] })} />
+			<Notice error={problems.target !== undefined}>{problems.target ?? 'The target applies to the brightest plane of the frame; the other planes of a color sensor are only checked for clipping.'}</Notice>
+			{brightness && (
+				<>
+					<Checkbox label="Set Panel Brightness" className={TOUCH_TARGET_CLASS} checked={filter.brightness !== undefined} disabled={disabled} onChange={(set) => onChange({ brightness: set ? brightness.value : undefined })} />
+					{filter.brightness !== undefined && <NumberInput label="Brightness" value={filter.brightness} min={brightness.min} max={brightness.max > brightness.min ? brightness.max : undefined} disabled={disabled} onChange={(value) => onChange({ brightness: value })} />}
+				</>
+			)}
+			{removable && (
+				<Button variant="secondary" className={`self-start ${TOUCH_TARGET_CLASS}`} disabled={disabled} onClick={onRemove}>
+					Remove Filter
+				</Button>
+			)}
+		</GroupDisclosure>
 	)
 }
 
@@ -407,7 +398,7 @@ function SessionState({ session }: { readonly session: FlatWizardSessionSummary 
 				{FLAT_WIZARD_STATE_LABELS[session.state]}
 			</SessionStateText>
 			{session.state === 'exposing' && <FrameProgress exposure={session.exposure} />}
-			{failed && session.error && <Notice error>{session.error}</Notice>}
+			{failed && session.error && <Notice error>{formatSentence(session.error)}</Notice>}
 			{session.pending && <p className="m-0 text-sm leading-5 text-pretty text-ink-100">{flatWizardStepText(session.pending, session.filters, session.panel !== undefined)}</p>}
 		</>
 	)

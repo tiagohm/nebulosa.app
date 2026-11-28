@@ -4,6 +4,7 @@ import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { FLAG_LABELS } from '../stars/starprofile.format'
 import { consecutiveOffsets } from '../stars/starprofile.plot'
 import { StarProfilePlot } from '../stars/StarProfilePlot'
+import { ChartLegend, LegendItem } from '../ui/ChartLegend'
 import { DataList, DataRow } from '../ui/DataRow'
 import { Notice } from '../ui/Notice'
 
@@ -36,11 +37,17 @@ export function StarProfileSection({ star, pixelScale, frameId }: StarProfileSec
 					{ offsets: consecutiveOffsets(vertical.from, vertical.values.length), values: vertical.values, stroke: 'var(--color-axis-2)' },
 				]}
 			/>
-			<p className="m-0 flex flex-wrap gap-x-3 text-xs leading-4 text-ink-300">
-				<span className="whitespace-nowrap text-axis-1">— Horizontal</span>
-				<span className="whitespace-nowrap text-axis-2">— Vertical</span>
-				<span className="whitespace-nowrap">- - Half maximum</span>
-			</p>
+			<ChartLegend>
+				<LegendItem label="Horizontal">
+					<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-axis-1)" strokeWidth="1.5" />
+				</LegendItem>
+				<LegendItem label="Vertical">
+					<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-axis-2)" strokeWidth="1.5" />
+				</LegendItem>
+				<LegendItem label="Half maximum">
+					<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-ink-300)" strokeDasharray="3 3" />
+				</LegendItem>
+			</ChartLegend>
 			<DataList>
 				<DataRow label="Frame">{`#${star.frameId}`}</DataRow>
 				<DataRow label="Position">{formatPixelPosition(star.x, star.y)}</DataRow>
@@ -71,5 +78,5 @@ export function StarProfileSection({ star, pixelScale, frameId }: StarProfileSec
 // else the normalized value.
 function formatIntensity(value: number | undefined, adu: number) {
 	if (value === undefined) return MISSING
-	return adu > 1 ? `${Math.round(value * adu)} ADU` : formatFixed(value, 4)
+	return adu > 1 ? `${formatFixed(value * adu, 0)} ADU` : formatFixed(value, 4)
 }

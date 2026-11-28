@@ -9,7 +9,7 @@ import { type RoleAvailability, roleAvailability } from '../equipment/availabili
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import type { CameraRole } from '../equipment/roles'
 import type { RoleDevice } from '../equipment/useEquipment'
-import { formatArcsec, formatExposureTime, formatGeographic, MISSING } from '../format'
+import { formatArcsec, formatExposureTime, formatGeographic, formatSentence, MISSING } from '../format'
 import {
 	changesMountPointingPlan,
 	discardMountPointingPlan,
@@ -36,7 +36,7 @@ import { activeProfile, cameraPlateSolving, exposureSettings, pointingModelSetti
 import { type CameraIdentity, POINTING_MODEL_MAXIMUM_POINTS, POINTING_MODEL_MINIMUM_POINTS, POINTING_MODEL_PRESETS, type PointingModelSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { navigate, routeState } from '../shell/route'
-import { Button } from '../ui/Button'
+import { Button, TOUCH_TARGET_CLASS } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { ConfirmButton } from '../ui/ConfirmButton'
 import { DataList, DataRow } from '../ui/DataRow'
@@ -64,9 +64,6 @@ import { SessionStateText } from './SessionStateText'
 // Wait after the last change of the sky of the form before its plan is previewed again, in milliseconds, so the steppers
 // of a held field ask for one plan instead of one per step.
 const PLAN_PREVIEW_DELAY = 400
-
-// Classes of the session commands: a touch target of 44 px on a coarse pointer, since they are pressed at the mount.
-const COMMAND_CLASS = 'pointer-coarse:min-h-[44px]'
 
 // Pattern labels of the plan.
 const PATTERN_LABELS: Readonly<Record<PointingModelSettings['pattern'], string>> = { goldenSpiral: 'Golden Spiral', altAzGrid: 'Alt/Az Grid' }
@@ -184,13 +181,13 @@ export function PointingModelBuilderSections({ device, availability, role, mount
 					{running ? (
 						<>
 							{session!.state === 'paused' ? (
-								<Button className={COMMAND_CLASS} title="Go on with the next point" disabled={pending} onClick={() => void resumeMountPointing(mountPointingRuntime, session!)}>
+								<Button className={TOUCH_TARGET_CLASS} title="Go on with the next point" disabled={pending} onClick={() => void resumeMountPointing(mountPointingRuntime, session!)}>
 									Resume
 								</Button>
 							) : (
 								<Button
 									variant="secondary"
-									className={COMMAND_CLASS}
+									className={TOUCH_TARGET_CLASS}
 									title="Stop after the current point; the samples are kept"
 									disabled={pending || session!.state === 'blocked' || session!.state === 'pausing' || session!.state === 'stopping'}
 									onClick={() => void pauseMountPointing(mountPointingRuntime, session!)}
@@ -198,20 +195,20 @@ export function PointingModelBuilderSections({ device, availability, role, mount
 									{session!.state === 'pausing' ? 'Pausing…' : 'Pause'}
 								</Button>
 							)}
-							<Button variant="secondary" className={COMMAND_CLASS} title="End the session and keep its samples" disabled={pending || session!.state === 'stopping'} onClick={() => void stopMountPointing(mountPointingRuntime, session!)}>
+							<Button variant="secondary" className={TOUCH_TARGET_CLASS} title="End the session and keep its samples" disabled={pending || session!.state === 'stopping'} onClick={() => void stopMountPointing(mountPointingRuntime, session!)}>
 								{session!.state === 'stopping' ? 'Stopping…' : 'Stop'}
 							</Button>
 						</>
 					) : (
 						<>
 							{unfitted && (
-								<Button className={COMMAND_CLASS} onClick={() => openModel(unfitted.modelId)}>
+								<Button className={TOUCH_TARGET_CLASS} onClick={() => openModel(unfitted.modelId)}>
 									Open Mount Pointing Model
 								</Button>
 							)}
 							<ConfirmButton
 								variant={unfitted ? 'secondary' : 'primary'}
-								className={COMMAND_CLASS}
+								className={TOUCH_TARGET_CLASS}
 								disabled={blocker !== undefined || pending}
 								tooltip={blocker}
 								title={`Slew ${mount.device?.name ?? 'the mount'} across the sky?`}
@@ -318,12 +315,6 @@ function formatSite(state: MountState | undefined) {
 	return formatGeographic(toDeg(state.site.latitude), toDeg(state.site.longitude), 2)
 }
 
-// Returns a server message as a sentence: its first letter in upper case and a final period.
-function sentence(text: string) {
-	const capitalized = text.charAt(0).toUpperCase() + text.slice(1)
-	return capitalized.endsWith('.') ? capitalized : `${capitalized}.`
-}
-
 interface PlanStateProps {
 	// Plan of the form, once the server answered.
 	readonly plan?: Readonly<PointingPlan>
@@ -339,7 +330,7 @@ interface PlanStateProps {
 // for the mount. A refusal the blocker already explains shows nothing.
 function PlanState({ plan, error, refused, connected }: PlanStateProps) {
 	if (plan) return <PlanSummary plan={plan} />
-	if (error) return <Notice error>{sentence(error)}</Notice>
+	if (error) return <Notice error>{formatSentence(error)}</Notice>
 	if (refused) return null
 	return <Notice>{connected ? 'Planning the points…' : 'The plan shows once the mount is connected.'}</Notice>
 }
@@ -378,7 +369,7 @@ function SessionState({ session }: { readonly session: MountPointingSessionSumma
 				<DataRow label="Skipped">{skippedCount}</DataRow>
 			</DataList>
 			{step === 'exposing' && <FrameProgress exposure={exposure} />}
-			{error && <Notice error>{sentence(error)}</Notice>}
+			{error && <Notice error>{formatSentence(error)}</Notice>}
 			{warnings.length > 0 && <Notice warning>{warnings.at(-1)}</Notice>}
 		</>
 	)
@@ -428,7 +419,7 @@ function Results({ model, verifying, locked, blocker, onVerify }: ResultsProps) 
 				{gate === 'passed' && (
 					<ConfirmButton
 						variant="secondary"
-						className={COMMAND_CLASS}
+						className={TOUCH_TARGET_CLASS}
 						disabled={locked || verifying}
 						tooltip={blocker}
 						title="Verify this revision on the sky?"
@@ -439,7 +430,7 @@ function Results({ model, verifying, locked, blocker, onVerify }: ResultsProps) 
 						{latest.verified ? 'Verify Again' : 'Verify on the Sky'}
 					</ConfirmButton>
 				)}
-				<Button variant="secondary" className={COMMAND_CLASS} onClick={() => openModel(model.modelId)}>
+				<Button variant="secondary" className={TOUCH_TARGET_CLASS} onClick={() => openModel(model.modelId)}>
 					Open Mount Pointing Model
 				</Button>
 			</div>

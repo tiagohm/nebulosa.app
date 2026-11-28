@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react'
 
 // Shared pieces of the app's SVG charts: the size of their text, the width of the frame a chart is drawn at (one SVG unit
-// to a CSS pixel, so its labels keep the caption size on a phone and a desktop), and the round values and calendar
-// boundaries their axes are labeled on.
+// to a CSS pixel, so its labels keep the caption size on a phone and a desktop), the text size of a plot that scales its
+// viewBox instead, and the round values and calendar boundaries their axes are labeled on, with the text of a tick.
 
 // Size of a chart's text, in CSS pixels: the caption size of the interface (text-xs).
 export const CHART_TEXT_PX = 10.5
@@ -16,19 +16,34 @@ const LABEL_ROOM_PX = 14
 // Months between two calendar labels, the first that leaves room for them.
 const MONTH_STEPS = [1, 2, 3, 6, 12, 24, 60, 120] as const
 
-// Returns the ref of the frame a chart is drawn in and the frame's content width in CSS pixels, 0 until it is measured,
-// kept current while the frame is resized. The observer is released when the frame leaves the page.
+// Returns the ref of the frame a chart is drawn in (an element, or the <svg> of a plot that scales its viewBox) and its
+// width in CSS pixels, 0 until it is attached, kept current while it is resized. The width is read when the element is
+// attached, before the first paint, so a chart never shows a frame at a guessed width; the observer then follows the
+// content box and is released when the element leaves the page.
 export function useFrameWidth() {
 	const [width, setWidth] = useState(0)
 
-	const frame = useCallback((element: HTMLElement | null) => {
+	const frame = useCallback((element: Element | null) => {
 		if (!element) return undefined
+		setWidth(element.getBoundingClientRect().width)
 		const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
 		observer.observe(element)
 		return () => observer.disconnect()
 	}, [])
 
 	return [frame, width] as const
+}
+
+// Returns the size of the text of a plot whose viewBox is `viewBoxWidth` units wide and is drawn `width` CSS pixels wide,
+// in viewBox units, so its labels read at CHART_TEXT_PX whatever its drawn size; CHART_TEXT_PX before it is measured.
+export function viewBoxTextSize(viewBoxWidth: number, width: number) {
+	return width > 0 ? (CHART_TEXT_PX * viewBoxWidth) / width : CHART_TEXT_PX
+}
+
+// Returns the text of a round tick value of an axis: whole from 100 in magnitude, else three significant digits without
+// trailing zeros: "12500", "2.5", "-0.05".
+export function formatTick(value: number) {
+	return Math.abs(value) >= 100 ? String(Math.round(value)) : String(Number(value.toPrecision(3)))
 }
 
 // Returns about `count` round values (steps of 1, 2, or 5 times a power of ten) spanning [min, max], or [min] for an

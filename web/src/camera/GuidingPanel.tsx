@@ -18,7 +18,7 @@ import { activeProfile, exposureSettings, guidingSettings, profileState, setGuid
 import { type CameraIdentity, GUIDING_MAXIMUM_PULSE, GUIDING_MAXIMUM_SEARCH_REGION, GUIDING_MINIMUM_PULSE, GUIDING_MINIMUM_SEARCH_REGION, type GuidingDitherMode, type GuidingSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { CameraStarDetectionSection } from '../stars/CameraStarDetectionSection'
-import { Button } from '../ui/Button'
+import { Button, TOUCH_TARGET_CLASS } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { ConfirmButton } from '../ui/ConfirmButton'
 import { DataList, DataRow } from '../ui/DataRow'
@@ -210,7 +210,7 @@ export function GuidingSections({ device, availability, guideOutput, mount, sett
 				{session && running ? (
 					<SessionControls session={session} settings={settings} pending={pending} restorable={saved.candidates?.some(usableCandidate)} calibrationWarning={calibrationWarning} />
 				) : (
-					<Button title={blocker} disabled={blocker !== undefined || pending} onClick={start}>
+					<Button className={TOUCH_TARGET_CLASS} title={blocker} disabled={blocker !== undefined || pending} onClick={start}>
 						Start Looping
 					</Button>
 				)}
@@ -252,7 +252,7 @@ export function GuidingSections({ device, availability, guideOutput, mount, sett
 					<Button
 						variant="secondary"
 						disabled={running || pending || calibrationPulse === undefined}
-						title={running ? 'Stop the session to change the step' : (calculateBlocker ?? (calibrationPulse === undefined ? undefined : `${calibrationPulse} ms`))}
+						title={running ? 'Stop the session to change the step' : (calculateBlocker ?? (calibrationPulse === undefined ? undefined : formatPulse(calibrationPulse)))}
 						onClick={() => calibrationPulse !== undefined && update({ calibrationPulse })}
 					>
 						Calculate
@@ -560,24 +560,25 @@ function SessionControls({ session, settings, pending, restorable, calibrationWa
 		<>
 			{!guiding && (
 				<div className="flex flex-wrap gap-2">
-					<Button disabled={busy} onClick={() => void startGuiding(guidingRuntime, session, guidingStartRequest(settings))}>
+					<Button className={TOUCH_TARGET_CLASS} disabled={busy} onClick={() => void startGuiding(guidingRuntime, session, guidingStartRequest(settings))}>
 						{calibrates ? 'Calibrate and Guide' : 'Start Guiding'}
 					</Button>
 					{!calibrates && (
-						<Button variant="secondary" disabled={busy} onClick={() => void startGuiding(guidingRuntime, session, guidingStartRequest(settings, true))}>
+						<Button className={TOUCH_TARGET_CLASS} variant="secondary" disabled={busy} onClick={() => void startGuiding(guidingRuntime, session, guidingStartRequest(settings, true))}>
 							Force Recalibrate
 						</Button>
 					)}
-					<Button variant="secondary" disabled={busy} onClick={() => void selectGuidingTarget(guidingRuntime, session)}>
+					<Button className={TOUCH_TARGET_CLASS} variant="secondary" disabled={busy} onClick={() => void selectGuidingTarget(guidingRuntime, session)}>
 						Auto Select Star
 					</Button>
 					{session.lockPosition && (
-						<Button variant="secondary" disabled={busy} onClick={() => void clearGuidingTarget(guidingRuntime, session)}>
+						<Button className={TOUCH_TARGET_CLASS} variant="secondary" disabled={busy} onClick={() => void clearGuidingTarget(guidingRuntime, session)}>
 							Clear Star
 						</Button>
 					)}
 					{session.calibrated && (
 						<ConfirmButton
+							className={TOUCH_TARGET_CLASS}
 							disabled={busy}
 							title="Clear the calibration?"
 							message="The session forgets the calibration it uses, so the next Start Guiding restores a saved one or calibrates again. The saved calibrations are kept."
@@ -592,23 +593,24 @@ function SessionControls({ session, settings, pending, restorable, calibrationWa
 			{!guiding && calibrates && calibrationWarning && <Notice warning>{calibrationWarning}</Notice>}
 			{guiding && (
 				<div className="flex flex-wrap gap-2">
-					<Button disabled={pending} onClick={() => void stopGuiding(guidingRuntime, session)}>
+					<Button className={TOUCH_TARGET_CLASS} disabled={pending} onClick={() => void stopGuiding(guidingRuntime, session)}>
 						Stop Guiding
 					</Button>
 					{paused ? (
-						<Button variant="secondary" disabled={busy} onClick={() => void resumeGuiding(guidingRuntime, session, { ...settings.settle })}>
+						<Button className={TOUCH_TARGET_CLASS} variant="secondary" disabled={busy} onClick={() => void resumeGuiding(guidingRuntime, session, { ...settings.settle })}>
 							Resume
 						</Button>
 					) : (
 						session.state !== 'calibrating' && (
 							<>
-								<Button variant="secondary" disabled={busy} onClick={() => void pauseGuiding(guidingRuntime, session, 'corrections')}>
+								<Button className={TOUCH_TARGET_CLASS} variant="secondary" disabled={busy} onClick={() => void pauseGuiding(guidingRuntime, session, 'corrections')}>
 									Pause Corrections
 								</Button>
-								<Button variant="secondary" disabled={busy} onClick={() => void pauseGuiding(guidingRuntime, session, 'all')}>
+								<Button className={TOUCH_TARGET_CLASS} variant="secondary" disabled={busy} onClick={() => void pauseGuiding(guidingRuntime, session, 'all')}>
 									Pause All
 								</Button>
 								<Button
+									className={TOUCH_TARGET_CLASS}
 									variant="secondary"
 									disabled={busy || session.state !== 'guiding'}
 									title={busy ? undefined : session.state === 'lostLock' ? 'Available once the star is found again' : session.state !== 'guiding' ? 'Available while guiding' : undefined}
@@ -621,7 +623,7 @@ function SessionControls({ session, settings, pending, restorable, calibrationWa
 					)}
 				</div>
 			)}
-			<Button variant="secondary" className="self-start" disabled={pending} title="Stop the guide exposures and end the session" onClick={() => void stopGuidingSession(guidingRuntime, session)}>
+			<Button variant="secondary" className={`self-start ${TOUCH_TARGET_CLASS}`} disabled={pending} title="Stop the guide exposures and end the session" onClick={() => void stopGuidingSession(guidingRuntime, session)}>
 				Stop Looping
 			</Button>
 			{!guiding && <Notice>{session.lockPosition ? 'Click another star on the current frame to move the lock to it.' : 'Click a star on the current frame to select it.'}</Notice>}

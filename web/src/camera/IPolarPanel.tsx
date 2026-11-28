@@ -9,7 +9,7 @@ import type { BindableDevice } from '../equipment/catalog'
 import { CatalogCameraNotice, useBoundCamera } from '../equipment/CatalogCameraNotice'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import type { RoleDevice } from '../equipment/useEquipment'
-import { formatArcmin, formatArcsec, formatClockDuration, formatClockTime, formatDegrees, formatExposureTime, formatFixed, formatTemperature, MISSING } from '../format'
+import { formatArcmin, formatArcsec, formatClockDuration, formatClockTime, formatDegrees, formatExposureTime, formatFixed, formatSentence, formatTemperature, MISSING } from '../format'
 import { useActiveSite, useDisplayZone } from '../location/useLocation'
 import { operationsState } from '../operations'
 import { CameraPlateSolvingSection } from '../platesolving/CameraPlateSolvingSection'
@@ -17,7 +17,7 @@ import { activeProfile, cameraPlateSolving, exposureSettings, ipolarSettings, pr
 import { type CameraIdentity, DEFAULT_IPOLAR_DARK_SETTINGS, IPOLAR_MAXIMUM_ROTATION, IPOLAR_MINIMUM_ROTATION, type IPolarDarkSettings, type IPolarSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { navigate, routeState } from '../shell/route'
-import { Button } from '../ui/Button'
+import { Button, TOUCH_TARGET_CLASS } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
 import { LinkButton } from '../ui/LinkButton'
@@ -71,9 +71,6 @@ import { SessionStateText } from './SessionStateText'
 // equipment setup, required only for the automatic rotation. The forms are the camera's, kept in the profile, and stay
 // locked showing the values applied while a session runs. The session is the server's, shown here whichever tab
 // started it, and keeps running when the panel unmounts.
-
-// Classes of the session commands: a touch target of 44 px on a coarse pointer, since they are pressed at the mount.
-const COMMAND_CLASS = 'pointer-coarse:min-h-[44px]'
 
 // Time a frame has been solving after which the panel says a solve over the whole sky can take minutes, in seconds.
 const SLOW_SOLVE = 20
@@ -161,28 +158,28 @@ export function IPolarSections({ device, availability, mount, settings: identity
 					{running ? (
 						<>
 							{session!.state === 'waitingForRotation' && (
-								<Button className={COMMAND_CLASS} title="Tell iPolar the RA axis was turned; nothing is moved" disabled={pending} onClick={() => void confirmIPolarRotation(ipolarRuntime, session!)}>
+								<Button className={TOUCH_TARGET_CLASS} title="Tell iPolar the RA axis was turned; nothing is moved" disabled={pending} onClick={() => void confirmIPolarRotation(ipolarRuntime, session!)}>
 									Rotation Done
 								</Button>
 							)}
 							{(session!.state === 'readyToRefine' || session!.state === 'refinementPaused') && (
-								<Button className={COMMAND_CLASS} title="Take frames and refresh the error while you turn the knobs" disabled={pending} onClick={() => void startIPolarRefinement(ipolarRuntime, session!)}>
+								<Button className={TOUCH_TARGET_CLASS} title="Take frames and refresh the error while you turn the knobs" disabled={pending} onClick={() => void startIPolarRefinement(ipolarRuntime, session!)}>
 									{session!.state === 'readyToRefine' ? 'Start Refinement' : 'Resume Refinement'}
 								</Button>
 							)}
 							{session!.state === 'refining' && (
-								<Button variant="secondary" className={COMMAND_CLASS} title="Stop taking frames; the devices stay held" disabled={pending} onClick={() => void stopIPolarRefinement(ipolarRuntime, session!)}>
+								<Button variant="secondary" className={TOUCH_TARGET_CLASS} title="Stop taking frames; the devices stay held" disabled={pending} onClick={() => void stopIPolarRefinement(ipolarRuntime, session!)}>
 									Pause Refinement
 								</Button>
 							)}
 							{session!.calibration && session!.state !== 'stopping' && (
-								<Button variant="secondary" className={COMMAND_CLASS} title="End the session as completed and keep its last measurement" disabled={pending} onClick={() => void finishIPolar(ipolarRuntime, session!)}>
+								<Button variant="secondary" className={TOUCH_TARGET_CLASS} title="End the session as completed and keep its last measurement" disabled={pending} onClick={() => void finishIPolar(ipolarRuntime, session!)}>
 									Finish
 								</Button>
 							)}
 							<Button
 								variant={session!.state === 'rotating' ? 'primary' : 'secondary'}
-								className={COMMAND_CLASS}
+								className={TOUCH_TARGET_CLASS}
 								title={session!.state === 'rotating' ? 'Stop the RA rotation and end the session' : 'End the session as stopped'}
 								disabled={pending || session!.state === 'stopping'}
 								onClick={() => void stopIPolar(ipolarRuntime, session!)}
@@ -191,7 +188,7 @@ export function IPolarSections({ device, availability, mount, settings: identity
 							</Button>
 						</>
 					) : (
-						<Button className={COMMAND_CLASS} title={blocker} disabled={blocker !== undefined || pending} onClick={start}>
+						<Button className={TOUCH_TARGET_CLASS} title={blocker} disabled={blocker !== undefined || pending} onClick={start}>
 							Start Polar Alignment
 						</Button>
 					)}
@@ -331,7 +328,7 @@ function SessionState({ session, details }: SessionStateProps) {
 				</p>
 			)}
 			{waiting && session.state === 'solving' && elapsed >= SLOW_SOLVE && <Notice>A frame solved over the whole sky can take minutes.</Notice>}
-			{failed && session.error && <Notice error>{sentence(session.error)}</Notice>}
+			{failed && session.error && <Notice error>{formatSentence(session.error)}</Notice>}
 		</>
 	)
 }
@@ -525,10 +522,4 @@ function DarkSection({ device, dark, exposureTime, locked, session, onChange }: 
 			)}
 		</CollapsibleSection>
 	)
-}
-
-// Returns a failure detail as a sentence: its first letter in upper case and a final period.
-function sentence(text: string) {
-	const capitalized = text.charAt(0).toUpperCase() + text.slice(1)
-	return capitalized.endsWith('.') ? capitalized : `${capitalized}.`
 }

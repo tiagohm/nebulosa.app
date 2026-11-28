@@ -2,6 +2,8 @@ import type { GuidingSessionSummary, GuidingTelemetrySample } from 'api'
 import { useState } from 'react'
 import { formatFixed } from '../format'
 import { Button } from '../ui/Button'
+import { useFrameWidth, viewBoxTextSize } from '../ui/chart'
+import { ChartLegend, LegendItem } from '../ui/ChartLegend'
 
 // Target graph of a guiding session, drawn under the viewer beside the history: the RA and DEC errors of the latest guide
 // steps around the lock at the center, RA to the right and DEC up, in arcseconds when the pixel scale is known and in
@@ -15,6 +17,9 @@ const RADIUS = 100
 
 // Margin around the outer ring, for the labels of the axes, in drawing units.
 const MARGIN = 18
+
+// Side of the drawing, in drawing units.
+const SIDE = 2 * (RADIUS + MARGIN)
 
 // Rings of the target.
 const RINGS = 4
@@ -77,6 +82,8 @@ export interface GuidingTargetGraphProps {
 export function GuidingTargetGraph({ session, telemetry, points }: GuidingTargetGraphProps) {
 	// Cursor of the latest sample when the display was cleared; the samples after it are drawn.
 	const [after, setAfter] = useState(0)
+	// Drawn width of the plot, so its labels keep the caption size.
+	const [plot, plotWidth] = useFrameWidth()
 	const scale = session.pixelScale ?? 1
 	const unit = session.pixelScale === undefined ? ' px' : '″'
 	const samples = guidingTargetSamples(telemetry ?? [], after, points)
@@ -88,7 +95,7 @@ export function GuidingTargetGraph({ session, telemetry, points }: GuidingTarget
 
 	return (
 		<figure className="m-0 flex items-center gap-4 max-sm:flex-col">
-			<svg viewBox={`${-RADIUS - MARGIN} ${-RADIUS - MARGIN} ${2 * (RADIUS + MARGIN)} ${2 * (RADIUS + MARGIN)}`} className="h-44 max-w-full flex-none">
+			<svg ref={plot} viewBox={`${-RADIUS - MARGIN} ${-RADIUS - MARGIN} ${SIDE} ${SIDE}`} className="h-44 max-w-full flex-none">
 				<g fill="none" stroke="var(--color-line-100)">
 					{Array.from({ length: RINGS }, (_, index) => (
 						<circle key={index} r={((index + 1) * RADIUS) / RINGS} vectorEffect="non-scaling-stroke" />
@@ -96,7 +103,7 @@ export function GuidingTargetGraph({ session, telemetry, points }: GuidingTarget
 					<path d={`M${-RADIUS} 0H${RADIUS}M0 ${-RADIUS}V${RADIUS}`} vectorEffect="non-scaling-stroke" />
 				</g>
 				{rms && <circle r={rms.total * factor} fill="none" stroke="var(--color-ink-200)" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />}
-				<g fill="var(--color-ink-300)" fontSize={11} textAnchor="middle" dominantBaseline="central">
+				<g fill="var(--color-ink-300)" fontSize={viewBoxTextSize(SIDE, plotWidth)} textAnchor="middle" dominantBaseline="central">
 					<text x={RADIUS + 9}>RA</text>
 					<text y={-RADIUS - 9}>DEC</text>
 				</g>
@@ -117,11 +124,27 @@ export function GuidingTargetGraph({ session, telemetry, points }: GuidingTarget
 					<>
 						<span>{`RMS RA ${format(rms.ra)}`}</span>
 						<span>{`RMS DEC ${format(rms.dec)}`}</span>
-						<span>{`RMS total ${format(rms.total)} (${rms.count}), the dashed ring`}</span>
+						<span>{`RMS total ${format(rms.total)} (${rms.count} steps)`}</span>
 					</>
 				) : (
 					<span>No guiding step yet</span>
 				)}
+				<ChartLegend>
+					<LegendItem label="Guiding step">
+						<circle cx="8" cy="5" r="2.5" fill="var(--color-axis-1)" fillOpacity={0.7} />
+					</LegendItem>
+					<LegendItem label="Settling">
+						<circle cx="8" cy="5" r="2.5" fill="none" stroke="var(--color-ink-300)" />
+					</LegendItem>
+					<LegendItem label="Latest">
+						<circle cx="8" cy="5" r="4" fill="var(--color-ink-100)" />
+					</LegendItem>
+					{rms && (
+						<LegendItem label="RMS total">
+							<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-ink-200)" strokeDasharray="4 3" />
+						</LegendItem>
+					)}
+				</ChartLegend>
 				<Button variant="secondary" className="self-start" disabled={values.length === 0} onClick={() => setAfter(telemetry?.at(-1)?.cursor ?? 0)}>
 					Clear Display
 				</Button>

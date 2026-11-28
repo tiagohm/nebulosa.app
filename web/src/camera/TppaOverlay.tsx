@@ -1,7 +1,7 @@
 import type { TppaAlignment, TppaOverlay as TppaOverlayRecord } from 'api'
 import { toArcmin, toArcsec } from 'nebulosa/src/math/units/angle'
 import { useSnapshot } from 'valtio'
-import { formatArcmin } from '../format'
+import { formatArcmin, formatArcsec } from '../format'
 import type { ImageDocument } from '../images/images'
 import { fitsToViewer } from '../platesolving/wcs'
 import type { OverlayView, Point, Rect } from '../viewer/transform'
@@ -252,8 +252,8 @@ function contourPath(points: readonly Point[]) {
 		.join(' ')
 }
 
-// Formats a contour radius in radians: arcseconds below one arcminute, else arcminutes.
+// Formats a contour radius in radians, whole: arcseconds below one arcminute, else arcminutes, the unit chosen after
+// rounding so 59.6″ reads "1′" rather than "60″".
 export function formatTppaTolerance(tolerance: number) {
-	const seconds = toArcsec(tolerance)
-	return seconds < 60 ? `${Math.round(seconds)}″` : `${Math.round(toArcmin(tolerance))}′`
+	return Math.round(toArcsec(tolerance)) < 60 ? formatArcsec(tolerance, 0) : formatArcmin(tolerance, 0)
 }

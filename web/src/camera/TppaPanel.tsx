@@ -6,14 +6,14 @@ import { DeviceLink } from '../equipment-control/DeviceLink'
 import { type RoleAvailability, roleAvailability } from '../equipment/availability'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import type { RoleDevice } from '../equipment/useEquipment'
-import { formatArcmin, formatDegrees, formatExposureTime, formatFixed, formatSignedArcmin, MISSING } from '../format'
+import { formatArcmin, formatDegrees, formatExposureTime, formatFixed, formatSentence, formatSignedArcmin, MISSING } from '../format'
 import { operationsState } from '../operations'
 import { CameraPlateSolvingSection } from '../platesolving/CameraPlateSolvingSection'
 import { activeProfile, cameraPlateSolving, exposureSettings, profileState, setTppaSettings, tppaSettings } from '../profile/profile'
 import { type CameraIdentity, TPPA_MAXIMUM_ROTATION, TPPA_MINIMUM_ROTATION, type TppaSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { navigate, routeState } from '../shell/route'
-import { Button } from '../ui/Button'
+import { Button, TOUCH_TARGET_CLASS } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
 import { LinkButton } from '../ui/LinkButton'
@@ -63,9 +63,6 @@ import { formatTppaTolerance } from './TppaOverlay'
 // stay locked showing the values applied while a session runs; the session is the server's, shown here whichever tab
 // started it, and keeps running when the panel unmounts. Its frames are shown by the latest frame of the camera with
 // the correction guide drawn over them.
-
-// Classes of the session commands: a touch target of 44 px on a coarse pointer, since they are pressed at the mount.
-const COMMAND_CLASS = 'pointer-coarse:min-h-[44px]'
 
 // Camera a TPPA panel aligns with and the forms it edits.
 export interface TppaTarget {
@@ -138,21 +135,21 @@ export function TppaSections({ device, availability, mount, settings: identity }
 					{running ? (
 						<>
 							{(session!.state === 'readyToRefine' || session!.state === 'refinementPaused') && (
-								<Button className={COMMAND_CLASS} title="Take frames and refresh the error while you turn the knobs" disabled={pending} onClick={() => void startTppaRefinement(tppaRuntime, session!)}>
+								<Button className={TOUCH_TARGET_CLASS} title="Take frames and refresh the error while you turn the knobs" disabled={pending} onClick={() => void startTppaRefinement(tppaRuntime, session!)}>
 									{session!.state === 'readyToRefine' ? 'Start Refinement' : 'Resume Refinement'}
 								</Button>
 							)}
 							{session!.state === 'refining' && (
-								<Button variant="secondary" className={COMMAND_CLASS} title="Stop taking frames; the devices stay held" disabled={pending} onClick={() => void stopTppaRefinement(tppaRuntime, session!)}>
+								<Button variant="secondary" className={TOUCH_TARGET_CLASS} title="Stop taking frames; the devices stay held" disabled={pending} onClick={() => void stopTppaRefinement(tppaRuntime, session!)}>
 									Pause Refinement
 								</Button>
 							)}
-							<Button variant="secondary" className={COMMAND_CLASS} title="End the session and keep its last estimate" disabled={pending || session!.state === 'stopping'} onClick={() => void stopTppa(tppaRuntime, session!)}>
+							<Button variant="secondary" className={TOUCH_TARGET_CLASS} title="End the session and keep its last estimate" disabled={pending || session!.state === 'stopping'} onClick={() => void stopTppa(tppaRuntime, session!)}>
 								{session!.state === 'stopping' ? 'Stopping…' : 'Stop'}
 							</Button>
 						</>
 					) : (
-						<Button className={COMMAND_CLASS} title={blocker} disabled={blocker !== undefined || pending} onClick={start}>
+						<Button className={TOUCH_TARGET_CLASS} title={blocker} disabled={blocker !== undefined || pending} onClick={start}>
 							Start Polar Alignment
 						</Button>
 					)}
@@ -316,7 +313,7 @@ function SessionState({ session }: { readonly session: TppaSessionSummary }) {
 		<>
 			<SessionStateText failed={failed}>{TPPA_STATE_LABELS[session.state]}</SessionStateText>
 			{exposing && <FrameProgress exposure={session.exposure} />}
-			{failed && session.error && <Notice error>{sentence(session.error)}</Notice>}
+			{failed && session.error && <Notice error>{formatSentence(session.error)}</Notice>}
 		</>
 	)
 }
@@ -340,10 +337,4 @@ function SessionNotes({ session }: { readonly session: TppaSessionSummary }) {
 function guideKey(tolerances: readonly number[]) {
 	const rings = tolerances.length === 0 ? '' : `; rings, ${tolerances.map(formatTppaTolerance).join(', ')} of error left`
 	return `On the frame: ember line, the azimuth move; green line, the altitude move to the target; dashed line, the whole move${rings}.`
-}
-
-// Returns a failure detail as a sentence: its first letter in upper case and a final period.
-function sentence(text: string) {
-	const capitalized = text.charAt(0).toUpperCase() + text.slice(1)
-	return capitalized.endsWith('.') ? capitalized : `${capitalized}.`
 }

@@ -28,7 +28,7 @@ import type {
 import { nanoid } from 'nanoid'
 import { proxy } from 'valtio'
 import type { RoleAvailability } from '../equipment/availability'
-import { formatDegrees, formatFixed, MISSING } from '../format'
+import { formatDegrees, formatFixed, formatSentence, MISSING } from '../format'
 import type { TelescopeOptics } from '../framing/geometry'
 import { type ApiFetch, ApiResponseError, browserFetch, deviceUrl, fetchJson, jsonInit, responseError } from '../http'
 import { type CameraExposureSettings, GUIDING_MAXIMUM_EXPOSURE, GUIDING_MAXIMUM_PULSE, GUIDING_MINIMUM_EXPOSURE, GUIDING_MINIMUM_PULSE, type GuidingSettings } from '../profile/schema'
@@ -266,9 +266,7 @@ export function guidingCalibrationWarningsText(warnings: readonly string[]): str
 // lead, starting with a capital and ending with a period.
 export function guidingCommandErrorText(error: string): string {
 	const text = error.replace(/^settle failed with status \d+(: )?/, '').trim()
-	if (text === '') return 'Guiding did not settle.'
-	const sentence = text[0].toUpperCase() + text.slice(1)
-	return /[.!?]$/.test(sentence) ? sentence : `${sentence}.`
+	return text === '' ? 'Guiding did not settle.' : formatSentence(text)
 }
 
 // Labels of the phases of a calibration, as the session shows them.

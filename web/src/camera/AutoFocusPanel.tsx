@@ -12,7 +12,7 @@ import { activeProfile, autoFocusSettings, exposureSettings, profileState, setAu
 import type { AutoFocusSettings, CameraIdentity } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { CameraStarDetectionSection } from '../stars/CameraStarDetectionSection'
-import { Button } from '../ui/Button'
+import { Button, TOUCH_TARGET_CLASS } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
 import { Notice } from '../ui/Notice'
@@ -123,6 +123,7 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 				{session && <SessionState session={session} position={position} moving={focuserState?.moving} />}
 				{running ? (
 					<Button
+						className={TOUCH_TARGET_CLASS}
 						variant="secondary"
 						title={session!.request.restoreOnStop ? 'Stop the sweep and move the focuser back to the start position' : 'Stop the sweep and leave the focuser where it stands'}
 						disabled={pending || session!.state === 'stopping'}
@@ -131,7 +132,7 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 						{session!.state === 'stopping' ? 'Stopping…' : 'Stop'}
 					</Button>
 				) : (
-					<Button title={blocker} disabled={blocker !== undefined || pending} onClick={start}>
+					<Button className={TOUCH_TARGET_CLASS} title={blocker} disabled={blocker !== undefined || pending} onClick={start}>
 						Run Auto Focus
 					</Button>
 				)}

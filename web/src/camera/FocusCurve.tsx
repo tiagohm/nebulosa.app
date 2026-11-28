@@ -1,7 +1,7 @@
 import type { AutoFocusSession, AutoFocusSessionSummary, FocusCurveSeriesKind } from 'api'
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { formatPixelLength } from '../format'
-import { ticks } from '../ui/chart'
+import { CHART_TEXT_PX, formatTick, ticks, useFrameWidth } from '../ui/chart'
+import { ChartLegend, LegendItem } from '../ui/ChartLegend'
 
 // Focus Curve of an Auto Focus session, drawn under the viewer: the HFD measured at each focuser position, the
 // curves the server's runner fitted (sampled by the server from its own regressions, never recomputed here),
@@ -72,24 +72,13 @@ export interface FocusCurveProps {
 
 // Focus Curve chart, sized to its container's width.
 export function FocusCurve({ summary, session }: FocusCurveProps) {
-	const container = useRef<HTMLDivElement>(null)
-	const [width, setWidth] = useState(0)
-
 	// Measured before the first paint, so a session with measurements never shows the empty text for a frame.
-	useLayoutEffect(() => {
-		const element = container.current
-		if (!element) return
-		setWidth(element.getBoundingClientRect().width)
-		const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
-		observer.observe(element)
-		return () => observer.disconnect()
-	}, [])
-
+	const [frame, width] = useFrameWidth()
 	const bounds = session && curveBounds(session)
 
 	return (
-		<div className="flex flex-col gap-1">
-			<div ref={container} className="relative w-full" style={{ height: HEIGHT }}>
+		<div className="flex flex-col gap-2">
+			<div ref={frame} className="relative w-full" style={{ height: HEIGHT }}>
 				{!bounds ? <p className="m-0 flex h-full items-center justify-center text-xs text-ink-300">{summary.endedAt === undefined ? 'Waiting for the first measurements…' : 'No measurements.'}</p> : width > 0 && <Chart session={session} bounds={bounds} width={width} />}
 			</div>
 			{session && bounds && <Legend summary={summary} session={session} />}
@@ -107,56 +96,44 @@ function Legend({ summary, session }: { readonly summary: AutoFocusSessionSummar
 	const best = summary.state === 'completed' && finalPosition !== undefined ? `Best focus ${finalPosition} steps${verifiedHfd === undefined ? '' : `, ${formatPixelLength(verifiedHfd)} verified`}` : estimatedPosition !== undefined ? `Estimated best ${estimatedPosition} steps` : undefined
 
 	return (
-		<div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs leading-4 text-ink-300">
+		<ChartLegend>
 			{best && <span className="text-ink-100 tabular-nums">{best}</span>}
 			{measured && (
 				<LegendItem label="Sample">
-					<circle cx={6} cy={6} r={3.5} fill="var(--color-ink-100)" />
+					<circle cx="8" cy="5" r="3.5" fill="var(--color-ink-100)" />
 				</LegendItem>
 			)}
 			{missing && (
 				<LegendItem label="No HFD">
-					<path d="M3,3l6,6m0,-6l-6,6" stroke="var(--color-danger)" strokeWidth={1.5} />
+					<path d="M5,2l6,6m0,-6l-6,6" stroke="var(--color-danger)" strokeWidth="1.5" />
 				</LegendItem>
 			)}
 			{fitted && (
 				<LegendItem label="Fitted curve">
-					<line x1={0} x2={12} y1={6} y2={6} stroke="var(--color-ink-200)" strokeWidth={1.5} />
+					<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-ink-200)" strokeWidth="1.5" />
 				</LegendItem>
 			)}
 			{trends && (
 				<LegendItem label="Trend lines">
-					<line x1={0} x2={12} y1={6} y2={6} stroke="var(--color-ink-300)" strokeWidth={1.5} strokeDasharray="4 3" />
+					<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-ink-300)" strokeWidth="1.5" strokeDasharray="4 3" />
 				</LegendItem>
 			)}
 			{estimatedPosition !== undefined && (
 				<LegendItem label="Estimated best">
-					<line x1={6} x2={6} y1={0} y2={12} stroke="var(--color-ink-100)" strokeDasharray="2 3" />
+					<line x1="8" y1="0" x2="8" y2="10" stroke="var(--color-ink-100)" strokeDasharray="2 3" />
 				</LegendItem>
 			)}
 			{finalPosition !== undefined && (
 				<LegendItem label="Final position">
-					<path d="M6,6l-4,6h8z" fill="var(--color-success)" />
+					<path d="M8,4l-4,6h8z" fill="var(--color-success)" />
 				</LegendItem>
 			)}
 			{finalPosition !== undefined && verifiedHfd !== undefined && (
 				<LegendItem label="Verified HFD">
-					<rect x={2} y={2} width={8} height={8} fill="none" stroke="var(--color-success)" strokeWidth={2} />
+					<rect x="3.5" y="0.5" width="9" height="9" fill="none" stroke="var(--color-success)" strokeWidth="2" />
 				</LegendItem>
 			)}
-		</div>
-	)
-}
-
-// Swatch of one kind of mark, drawn in a 12 px square, beside its name.
-function LegendItem({ label, children }: { readonly label: string; readonly children: ReactNode }) {
-	return (
-		<span className="inline-flex items-center gap-1">
-			<svg width={12} height={12} className="block flex-none">
-				{children}
-			</svg>
-			{label}
-		</span>
+		</ChartLegend>
 	)
 }
 
@@ -179,7 +156,7 @@ function Chart({ session, bounds, width }: ChartProps) {
 	const yTicks = ticks(bounds.y[0], bounds.y[1], 4)
 
 	return (
-		<svg width={width} height={HEIGHT} className="block text-xs">
+		<svg width={width} height={HEIGHT} fontSize={CHART_TEXT_PX} className="block">
 			<title>Focus curve: HFD over focuser position</title>
 			{yTicks.map((y) => (
 				<g key={`y${y}`}>
@@ -224,9 +201,4 @@ function Chart({ session, bounds, width }: ChartProps) {
 			{finalPosition !== undefined && <path d={`M${sx(finalPosition)},${bottom}l-4,6h8z`} fill="var(--color-success)" />}
 		</svg>
 	)
-}
-
-// Formats a tick value compactly, such as 12500 or 2.5.
-function formatTick(value: number) {
-	return Math.abs(value) >= 100 ? String(Math.round(value)) : String(Number(value.toPrecision(3)))
 }

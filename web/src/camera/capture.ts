@@ -3,6 +3,7 @@ import { nanoid } from 'nanoid'
 import type { CameraCaptureTime } from 'nebulosa/src/observation/capture/types'
 import { proxy } from 'valtio'
 import type { EquipmentSetup } from '../equipment/roles'
+import { formatExposureTime } from '../format'
 import { type ApiFetch, browserFetch, deviceUrl, jsonInit, responseError } from '../http'
 import type { CameraAcquisitionSettings, CameraDitherSettings, CameraExposureSettings, GuidingSettings, MountDitherSettings } from '../profile/schema'
 import { SnapshotRefreshes } from '../refresh'
@@ -232,11 +233,6 @@ export function captureSnoop(setup: Readonly<EquipmentSetup>): CaptureSnoop {
 	return { mount: setup.MOUNT?.id, focuser: setup.FOCUSER?.id, wheel: setup.FILTER_WHEEL?.id, rotator: setup.ROTATOR?.id }
 }
 
-// Formats a duration in seconds with at most three decimals, such as 3.2 or 0.001.
-function seconds(value: number) {
-	return String(Math.round(value * 1000) / 1000)
-}
-
 // Formats a running countdown in seconds to the tenth, such as 3.2 or 12.0, so its width holds still as it ticks.
 function tenths(value: number) {
 	return (Math.round(value * 10) / 10).toFixed(1)
@@ -265,7 +261,7 @@ export function captureStatus(session: CaptureSession): string {
 		case 'starting':
 			return 'Starting'
 		case 'exposing':
-			return exposure ? `Exposing — ${tenths(exposure.elapsedTime / 1000000)} / ${seconds(total)} s` : 'Exposing'
+			return exposure ? `Exposing — ${tenths(exposure.elapsedTime / 1000000)} / ${formatExposureTime(total)}` : 'Exposing'
 		case 'reading':
 			return 'Reading Frame'
 		case 'saving':

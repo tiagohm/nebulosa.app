@@ -1,4 +1,5 @@
 import type { MinorBody, SkySearchResult } from 'api'
+import { cn } from 'cn'
 import { useEffect, useMemo, useRef } from 'react'
 import { useSnapshot } from 'valtio'
 import { controlRuntime } from '../equipment-control/control'
@@ -259,9 +260,22 @@ export function SkyWorkspace() {
 				}
 			: undefined
 
-	// The active site is named by the top bar alone; the header says only when there is none or the time is simulated, at
-	// every width: both change what the map shows, and the time bar that also says the time is simulated can be hidden.
-	const context = [!observer && 'No observing site', clock.mode !== 'now' && 'Simulated time'].filter(Boolean).join(' · ')
+	// The active site is named by the top bar alone; the header says only when there is none, and that the time is simulated
+	// and whether it plays, since both change what the map shows. The time bar's status says the latter instead while the
+	// bar is shown, except on phones, where that status gives way to the bar's controls.
+	const simulated = clock.mode === 'now' ? undefined : clock.mode === 'playing' ? 'Simulated time, playing' : 'Simulated time'
+	const context =
+		!observer || simulated ? (
+			<span className="truncate text-xs text-ink-300">
+				{!observer && 'No observing site'}
+				{simulated && (
+					<span className={cn(settings.timeBar === true && 'sm:hidden')}>
+						{!observer && ' · '}
+						{simulated}
+					</span>
+				)}
+			</span>
+		) : undefined
 
 	// Name of the selection when the local sky cannot draw it, its altitude at the instant shown being negative;
 	// undefined otherwise, and always on the equatorial chart, which has no horizon.
@@ -276,7 +290,7 @@ export function SkyWorkspace() {
 	}
 
 	return (
-		<WorkspaceLayout workspace="sky" title="Sky" context={context ? <span className="truncate text-xs text-ink-300">{context}</span> : undefined} panel={panels[sky.panel]()} panelState={panelState}>
+		<WorkspaceLayout workspace="sky" title="Sky" context={context} panel={panels[sky.panel]()} panelState={panelState}>
 			<div className="flex h-full flex-col bg-base-000">
 				<div className="flex flex-none items-center gap-2 border-b border-line-100 bg-base-100 px-2 max-sm:flex-wrap max-sm:gap-y-1 max-sm:py-1 sm:h-11">
 					<SkySearch onSelect={handleSearchSelect} inputRef={searchRef} />
@@ -333,7 +347,7 @@ export function SkyWorkspace() {
 						</div>
 					)}
 				</div>
-				{settings.timeBar === true && <TimeController timeZone={displayZone.zone} />}
+				{settings.timeBar === true && <TimeController timeZone={displayZone.zone} observer={observer} />}
 			</div>
 		</WorkspaceLayout>
 	)

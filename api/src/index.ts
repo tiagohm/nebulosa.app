@@ -691,7 +691,7 @@ export type { SolarActiveRegion, SunActiveRegionsErrorCode, SunActiveRegionsResp
 export type { MoonAlmanacRequest, MoonAlmanacResponse, MoonApsisEvent, MoonAppearance, MoonPhaseEvent, MoonPhaseName, MoonPrincipalPhase, MoonSurfacePoint } from './sky/moon'
 export type { LunarFeatureCategory, LunarFeatureRow, MoonFeatureCatalog, MoonFeatureCatalogSource } from './sky/moon.features'
 export type { SunImageChannel, SunImageErrorCode, SunImageSize } from './sky/sdo'
-export type { SolarAstronomicalNight, SolarDailyState, SolarSeasonEvent, SolarSeasonKind, SolarTwilightCrossings, SunAlmanacRequest, SunAlmanacResponse, SunLocalDay, SunLocalNight, SunPhysicalData, TimeSpan } from './sky/sun'
+export type { SolarAstronomicalNight, SolarDailyState, SolarSeasonEvent, SolarSeasonKind, SolarTwilightCrossings, SunAlmanacRequest, SunAlmanacResponse, SunEvent, SunEventKind, SunEventsRequest, SunEventsResponse, SunLocalDay, SunLocalNight, SunPhysicalData, TimeSpan } from './sky/sun'
 export type {
 	MinorBody,
 	MinorBodyAlternateOrbit,

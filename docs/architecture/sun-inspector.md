@@ -18,6 +18,7 @@ It tells the operator when the day ends and the night begins at the site, and gi
 - Reads the next solar eclipse and its local circumstances from the [Eclipse Ephemeris](eclipse-ephemeris.md) and opens the [Solar Eclipse Map](solar-eclipse-map.md) on it.
 - Names the local day in the active site's zone and shows times in the profile's display zone (see [Observing Sites and Time Zones](observing-sites-and-time-zones.md)).
 - Its almanac convention is the one [Astro Weather](astro-weather.md) uses for its nights.
+- Its almanac also gives the time bar of the [Sky Map](sky-map.md) the sunsets, astronomical twilights, and sunrises it jumps between.
 - Slew to Object is the generic action of the Sky, a mount slew like any other.
 
 ## Rules and Limitations

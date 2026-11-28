@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { analyticalEphemerisSource } from 'nebulosa/src/astronomy/ephemeris/source'
 import { geographic } from './ephemeris'
-import { createSunAlmanacRoutes, nextSeasons, SunAlmanac, sunNightAt, sunPhysicalData, yearSeasons, zonedDate, zonedDay } from './sun'
+import { createSunAlmanacRoutes, nextSeasons, SunAlmanac, type SunEventsResponse, sunEvents, sunNightAt, sunPhysicalData, yearSeasons, zonedDate, zonedDay } from './sun'
 
 const MINUTE = 60_000
 const SOURCE = analyticalEphemerisSource
@@ -143,6 +143,23 @@ test('the almanac route answers without an observer', async () => {
 	expect(body.localDay).toBeUndefined()
 	expect(body.seasons).toHaveLength(4)
 	expect(body.physical.source).toBe('local')
+})
+
+test('the events route lists three civil days of sunsets, twilights, and sunrises in order', async () => {
+	const routes = createSunAlmanacRoutes(almanac)
+	const time = Date.UTC(2026, 10, 28, 23)
+	const request = new Request('http://localhost/api/sky/sun/events', { method: 'POST', body: JSON.stringify({ time, observer: saoPaulo, timeZone: 'America/Sao_Paulo' }) })
+	const response = await routes['/api/sky/sun/events'].POST(request as never)
+	const body = (await response.json()) as SunEventsResponse
+	expect(body.start).toBe(zonedDate('2026-11-27', 'America/Sao_Paulo').start)
+	expect(body.end).toBe(zonedDate('2026-11-29', 'America/Sao_Paulo').end)
+	expect(body.events.map((event) => event.kind)).toEqual(['astronomicalDawn', 'sunrise', 'sunset', 'astronomicalDusk', 'astronomicalDawn', 'sunrise', 'sunset', 'astronomicalDusk', 'astronomicalDawn', 'sunrise', 'sunset', 'astronomicalDusk'])
+	for (let i = 1; i < body.events.length; i++) expect(body.events[i].time).toBeGreaterThan(body.events[i - 1].time)
+	expect(body.events.every((event) => event.time >= body.start && event.time < body.end)).toBe(true)
+})
+
+test('a polar summer day has neither a sunset nor a dark night', () => {
+	expect(sunEvents(almanac.localDay(Date.UTC(2026, 5, 21, 12), tromso, 'Europe/Oslo'))).toEqual([])
 })
 
 describe('nights', () => {

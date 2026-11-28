@@ -17,7 +17,8 @@ import { apparentRightAscension, geographic, type SkyObserver, solarSystemSource
 // Solar almanac of the Sun Inspector: the Sun's day for an observer's civil date in an IANA time zone
 // (sunrise, transit, sunset, daylight, civil, nautical, and astronomical twilight, astronomical night),
 // the next four equinoxes and solstices, and the equation of time and Carrington rotation at an instant,
-// plus the Sun's night from one transit to the next, which Astro Weather reads.
+// plus the Sun's night from one transit to the next, which Astro Weather reads, and the sunsets, astronomical twilights,
+// and sunrises around an instant, between which the Sky's time bar jumps.
 // Everything is computed locally, never from the network: the Sun and the Earth of the day come from the SPK kernels of
 // the SPICE Kernel Library when they cover it, else from VSOP87E (the fast ephemeris chain), and so do those of the
 // equinoxes and solstices, the toolkit's series instants refined on that source (seasonOf). Rise and set and the
@@ -174,6 +175,35 @@ export interface SunAlmanacResponse {
 	readonly seasons: readonly SolarSeasonEvent[]
 	// Physical data at the instant.
 	readonly physical: SunPhysicalData
+}
+
+// Sun event the Sky clock jumps between: the sunset and the sunrise, and the astronomical dusk and dawn (−18°) that bound
+// the dark night.
+export type SunEventKind = 'sunset' | 'astronomicalDusk' | 'astronomicalDawn' | 'sunrise'
+
+// Instant of a Sun event.
+export interface SunEvent {
+	// Which event.
+	readonly kind: SunEventKind
+	// Instant, Unix milliseconds.
+	readonly time: number
+}
+
+// Body of POST /api/sky/sun/events.
+export interface SunEventsRequest {
+	// Instant, Unix milliseconds: the instant the Sky clock shows.
+	readonly time: number
+	// Observer whose events are computed.
+	readonly observer: SkyObserver
+	// IANA time zone that defines the civil dates.
+	readonly timeZone: string
+}
+
+// Sun events of the civil date of an instant and of the dates before and after it. The span is complete: every event
+// between its start and end is listed, so the first one after an instant inside it, if listed, is the next one.
+export interface SunEventsResponse extends TimeSpan {
+	// Events of the span, in time order; empty when the Sun crosses neither threshold in three days.
+	readonly events: readonly SunEvent[]
 }
 
 // Toolkit seasons in calendar order, with the month names used by the API.
@@ -425,6 +455,16 @@ export function sunNightAt(location: GeographicPosition, time: number, timeZone:
 	}
 }
 
+// Returns the sunset, sunrise, and astronomical dusk and dawn of a local day that happen, in time order.
+export function sunEvents(day: SunLocalDay): SunEvent[] {
+	const events: SunEvent[] = []
+	if (day.astronomical.dawn !== undefined) events.push({ kind: 'astronomicalDawn', time: day.astronomical.dawn })
+	if (day.sunrise !== undefined) events.push({ kind: 'sunrise', time: day.sunrise })
+	if (day.sunset !== undefined) events.push({ kind: 'sunset', time: day.sunset })
+	if (day.astronomical.dusk !== undefined) events.push({ kind: 'astronomicalDusk', time: day.astronomical.dusk })
+	return events.sort((a, b) => a.time - b.time)
+}
+
 // Astronomical night beginning with the day's astronomical dusk: the first upward crossing of −18°
 // within 36 hours ends it.
 function astronomicalNight(altitude: (time: Time) => number, { dusk, state }: SolarTwilightCrossings): SolarAstronomicalNight {
@@ -490,6 +530,13 @@ export class SunAlmanac {
 		return seasons
 	}
 
+	// Returns the Sun events of an observer on the civil date of an instant and on the dates before and after it.
+	events({ time, observer, timeZone }: SunEventsRequest): SunEventsResponse {
+		const day = zonedDay(time, timeZone)
+		const days = [this.localDay(day.start - 1, observer, timeZone), this.localDay(time, observer, timeZone), this.localDay(day.end, observer, timeZone)]
+		return { start: days[0].start, end: days[2].end, events: days.flatMap(sunEvents) }
+	}
+
 	// Returns the Sun's day of an observer on the civil date of an instant (Unix milliseconds) in a time zone.
 	localDay(time: number, observer: SkyObserver, timeZone: string) {
 		const day = zonedDay(time, timeZone)
@@ -512,6 +559,10 @@ export function createSunAlmanacRoutes(service: SunAlmanac) {
 		'/api/sky/sun/almanac': {
 			// Solar almanac at the instant of the body (SunAlmanacRequest), with the observer's day when there is one.
 			POST: async (req) => Response.json(service.almanac((await req.json()) as SunAlmanacRequest) satisfies SunAlmanacResponse),
+		},
+		'/api/sky/sun/events': {
+			// Sun events around the instant of the body (SunEventsRequest) for its observer.
+			POST: async (req) => Response.json(service.events((await req.json()) as SunEventsRequest) satisfies SunEventsResponse),
 		},
 	} as const satisfies Bun.Serve.Routes<undefined, string>
 }

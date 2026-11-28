@@ -8,29 +8,37 @@ import { ObservingSiteMenu } from '../location/ObservingSiteMenu'
 import { NotificationButton } from '../notifications/NotificationButton'
 import { ProfileMenu } from '../profile/ProfileMenu'
 import { navigate, routeState } from '../shell/route'
+import { NARROW_SCREEN, useMediaQuery } from '../shell/useMediaQuery'
 import { Icon } from '../ui/Icon'
 import { Menu, MenuItem, NavigationMenu } from '../ui/NavigationMenu'
 
 // Application top bar: logo and the primary-action menus on the left, the observing site switcher, the connection
-// status, the notification bell, the Settings page button, and the profile switcher on the right.
+// status, the notification bell, the Settings page button, and the profile switcher on the right. On a coarse pointer
+// every control is the app's 43.75 px touch target; on a phone held upright, where those no longer fit one row, the logo
+// is left out and Settings moves into the Management menu, as a toolbar keeps one row by moving its less used controls
+// into a menu.
 
 // Classes of the round icon buttons of the right side of the bar.
-const ICON_BUTTON_CLASS = 'relative flex size-9 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-ink-200 transition-colors duration-150 hover:bg-base-300 hover:text-ink-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
+const ICON_BUTTON_CLASS =
+	'relative flex size-9 pointer-coarse:size-12.5 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-ink-200 transition-colors duration-150 hover:bg-base-300 hover:text-ink-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 
 // Top bar of the application window.
 export function TopBar() {
+	const narrow = useMediaQuery(NARROW_SCREEN)
+
 	return (
 		<header className="box-border flex h-14 flex-none items-center justify-between gap-4 border-b border-line-100 bg-base-000 px-4">
 			<div className="flex min-w-0 items-center gap-4">
-				<div className="flex flex-none items-center gap-2">
+				<div className="flex flex-none items-center gap-2 max-sm:hidden">
 					<img src={logo} alt="" className="size-7" />
-					<span className="text-lg leading-8 font-semibold max-sm:hidden">Nebulosa</span>
+					<span className="text-lg leading-8 font-semibold">Nebulosa</span>
 				</div>
 				<NavigationMenu>
 					<Menu id="management" label="Management">
 						<MenuItem onSelect={() => (connectionState.open = true)}>Connections</MenuItem>
 						<MenuItem onSelect={() => (deviceState.open = true)}>Equipment Setup</MenuItem>
 						<MenuItem onSelect={() => navigate(routeState, { workspace: 'equipment' })}>Equipment Control</MenuItem>
+						{narrow && <MenuItem onSelect={() => navigate(routeState, { workspace: 'settings' })}>Settings</MenuItem>}
 					</Menu>
 				</NavigationMenu>
 			</div>
@@ -38,7 +46,7 @@ export function TopBar() {
 				<ObservingSiteMenu />
 				<ConnectionIndicator />
 				<NotificationButton className={ICON_BUTTON_CLASS} />
-				<SettingsButton />
+				{!narrow && <SettingsButton />}
 				<ProfileMenu />
 			</div>
 		</header>

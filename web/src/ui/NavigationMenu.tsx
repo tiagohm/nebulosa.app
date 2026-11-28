@@ -268,7 +268,7 @@ export function Menu({ id, label, align = 'start', triggerClassName, children }:
 				}}
 				onKeyDown={handleKeyDown}
 				className={cn(
-					'flex h-9 cursor-pointer items-center gap-2 rounded-sm border-0 bg-transparent px-3 text-sm leading-5 font-medium whitespace-nowrap transition-colors duration-150 hover:bg-base-300 hover:text-ink-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+					'flex h-9 pointer-coarse:h-12.5 pointer-coarse:min-w-12.5 cursor-pointer items-center justify-center gap-2 rounded-sm border-0 bg-transparent px-3 text-sm leading-5 font-medium whitespace-nowrap transition-colors duration-150 hover:bg-base-300 hover:text-ink-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
 					open ? 'bg-base-300 text-ink-100' : 'text-ink-200',
 					triggerClassName,
 				)}

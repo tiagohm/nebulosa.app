@@ -32,6 +32,7 @@ import { ConfirmButton } from '../ui/ConfirmButton'
 import { DataRow } from '../ui/DataRow'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
+import { HeadedReadout } from '../ui/Readout'
 import { SectionHeading } from '../ui/SectionHeading'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
@@ -362,8 +363,8 @@ function Solution({ job, latest, solution, style, name, acquisition }: SolutionP
 	return (
 		<CollapsibleSection id="images.plate-solver.solution" title="Solution" summary={`${formatRightAscensionAs(solution.rightAscension, style)} ${formatDeclinationAs(solution.declination, style)}`}>
 			<div className="flex flex-col">
-				<CentreRow label="RA">{formatRightAscensionAs(solution.rightAscension, style)}</CentreRow>
-				<CentreRow label="Dec">{formatDeclinationAs(solution.declination, style)}</CentreRow>
+				<HeadedReadout label="RA">{formatRightAscensionAs(solution.rightAscension, style)}</HeadedReadout>
+				<HeadedReadout label="Dec">{formatDeclinationAs(solution.declination, style)}</HeadedReadout>
 			</div>
 			<Notice>
 				{wcsFrame(solution)} · {source}
@@ -421,16 +422,6 @@ function CenterOnFrame({ solution, positionAngle, name, acquisition }: CenterOnF
 			</Actions>
 			{solution.parity === 'FLIPPED' && otherCamera && <Notice warning>This frame is mirrored and was taken by another camera: the Main Camera frames the same field unmirrored.</Notice>}
 		</>
-	)
-}
-
-// One coordinate of the solved centre at the Readout size, its name beside it.
-function CentreRow({ label, children }: { readonly label: string; readonly children: string }) {
-	return (
-		<div className="flex flex-wrap items-baseline justify-between gap-x-3">
-			<SectionHeading>{label}</SectionHeading>
-			<span className="ml-auto text-3xl leading-9 font-semibold tracking-[-0.01em] text-ink-100 tabular-nums">{children}</span>
-		</div>
 	)
 }
 

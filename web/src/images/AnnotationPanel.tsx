@@ -6,8 +6,9 @@ import { analysisElapsed, isActive } from '../analysis'
 import { isAnnotationShown } from '../annotations/AnnotationOverlay'
 import { annotationAnswers, annotationKey, annotationPlateSolveJobId, annotationRequest, annotationsState, cancelAnnotation, requestedBodies, resolveMinorBody, runAnnotation } from '../annotations/annotations'
 import { type AnnotationResultView, useAnnotationContext, useAnnotationResult } from '../annotations/useAnnotationResult'
-import { formatClockTime, formatDegrees, formatDuration, formatElevation, formatGeographic, formatZonedDateTime, MISSING } from '../format'
+import { formatClockTime, formatDuration, formatElevation, formatGeographic, formatZonedDateTime, MISSING } from '../format'
 import { useActiveSite, useActiveTimeZone } from '../location/useLocation'
+import { formatPositionAngle } from '../platesolving/coordinates'
 import { usePlateSolution } from '../platesolving/usePlateSolution'
 import { pointAt } from '../platesolving/wcs'
 import { profileState, setAnnotationPreferences } from '../profile/profile'
@@ -24,6 +25,7 @@ import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
+import { HeadedReadout } from '../ui/Readout'
 import { SectionHeading } from '../ui/SectionHeading'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
@@ -545,10 +547,7 @@ function Objects({ local, solar, objects, annotation, selected, onSelect, onCent
 
 	return (
 		<CollapsibleSection id="images.annotation.objects-in-field" title="Objects in Field" summary={tally}>
-			<div className="flex flex-wrap items-baseline justify-between gap-x-3">
-				<SectionHeading>Objects</SectionHeading>
-				<span className="ml-auto text-3xl leading-9 font-semibold tracking-[-0.01em] text-ink-100 tabular-nums">{total}</span>
-			</div>
+			<HeadedReadout label="Objects">{total}</HeadedReadout>
 			<DataList>
 				{counts.map(([layer, count]) => (
 					<DataRow key={layer} label={LAYER_LABELS[layer]}>
@@ -649,7 +648,7 @@ function SelectedObject({ object, observationTime }: SelectedObjectProps) {
 						<DataRow label="Right ascension (J2000)">{formatRightAscension(object.rightAscension)}</DataRow>
 						<DataRow label="Declination (J2000)">{formatDeclination(object.declination)}</DataRow>
 						{object.majorAxis !== undefined && <DataRow label="Size">{object.minorAxis === undefined ? formatApparentSize(object.majorAxis) : `${formatApparentSize(object.majorAxis)} × ${formatApparentSize(object.minorAxis)}`}</DataRow>}
-						{elongated && object.orientation !== undefined && <DataRow label="Position angle">{formatDegrees(object.orientation)}</DataRow>}
+						{elongated && object.orientation !== undefined && <DataRow label="Position angle">{formatPositionAngle(object.orientation)}</DataRow>}
 						{object.positionError !== undefined && <DataRow label="Position uncertainty">{formatUncertainty(object.positionError)}</DataRow>}
 						{object.center && <DataRow label="Position">{CENTER_LABELS[object.center]}</DataRow>}
 					</DataList>

@@ -8,6 +8,7 @@ import { Field, InputSuffix, suffixPadding } from '../../ui/Field'
 import { Notice } from '../../ui/Notice'
 import { StepperFrame, stepperInputClassName } from '../../ui/NumberInput'
 import { isNumberText } from '../../ui/numberinput.step'
+import { Readout } from '../../ui/Readout'
 import { SectionHeading } from '../../ui/SectionHeading'
 import { Select } from '../../ui/Select'
 import { type DraftEntry, importDraft, importOptics, isOriginCurrent, type OpticsSourceId, opticsSources, type SourceContext, sourceGroup, sourceLabel } from './sources'
@@ -147,10 +148,9 @@ export function NumberField({ label, field = label, value, onChange, suffix, opt
 // Principal result, shown as the readout of the tool, announced when it changes.
 export function Primary({ label, children }: { readonly label: string; readonly children: ReactNode }) {
 	return (
-		<div className="flex flex-col gap-0.5">
-			<span className="text-xs text-ink-300">{label}</span>
-			<output className="block text-3xl leading-9 font-semibold tracking-[-0.01em] wrap-break-word text-ink-100 tabular-nums">{children}</output>
-		</div>
+		<Readout label={label} announced>
+			{children}
+		</Readout>
 	)
 }
 

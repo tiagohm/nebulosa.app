@@ -24,6 +24,7 @@ import { ConfirmButton } from '../ui/ConfirmButton'
 import { DataList, DataRow } from '../ui/DataRow'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
+import { Readout } from '../ui/Readout'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import { CameraAcquisitionSection } from './CameraAcquisitionSection'
@@ -647,7 +648,7 @@ function SessionStatus({ session, pixelScale }: SessionStatusProps) {
 				{sessionStateText(session)}
 			</SessionStateText>
 			{session.active && <FrameProgress exposure={session.exposureProgress} />}
-			{rms && rms.samples > 0 && !calibrating && <GuidingReadout value={formatGuideLength(rms.total, pixelScale)} caption={`RMS total of the last ${rms.samples === 1 ? 'step' : `${rms.samples} steps`} · RA ${formatGuideLength(rms.ra, pixelScale)} · DEC ${formatGuideLength(rms.dec, pixelScale)}`} />}
+			{rms && rms.samples > 0 && !calibrating && <Readout caption={`RMS total of the last ${rms.samples === 1 ? 'step' : `${rms.samples} steps`} · RA ${formatGuideLength(rms.ra, pixelScale)} · DEC ${formatGuideLength(rms.dec, pixelScale)}`}>{formatGuideLength(rms.total, pixelScale)}</Readout>}
 			{calibrating && session.calibrating && (
 				<>
 					<DataList>
@@ -660,16 +661,6 @@ function SessionStatus({ session, pixelScale }: SessionStatusProps) {
 			{session.interruption && <Notice error>The mount slewed while guiding, commanded outside Nebulosa, so guiding stopped and the star was cleared. Select a star and start guiding again.</Notice>}
 			{session.failure && <Notice error>{session.failure.error ? guidingCommandErrorText(session.failure.error) : `The session ended: ${session.failure.reason}.`}</Notice>}
 		</>
-	)
-}
-
-// The one live reading of the panel, read from across the room: the RMS total over what it is.
-function GuidingReadout({ value, caption }: { readonly value: string; readonly caption: string }) {
-	return (
-		<div className="flex flex-col gap-0.5">
-			<p className="m-0 text-3xl leading-9 font-semibold tracking-[-0.01em] text-ink-100 tabular-nums">{value}</p>
-			<p className="m-0 text-xs leading-4 text-ink-300 tabular-nums">{caption}</p>
-		</div>
 	)
 }
 

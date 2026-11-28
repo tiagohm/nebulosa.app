@@ -6,7 +6,7 @@ import { ipolarFrameRole, ipolarRuntime } from '../camera/ipolar'
 import { liveAcquisitionLabel, liveCalibrationLabel } from '../camera/livestacking'
 import { tppaFrameRole, tppaRuntime } from '../camera/tppa'
 import { connectionState } from '../connection/connection'
-import { formatDuration, formatFixed, formatTemperature, MISSING, formatZonedDateTime } from '../format'
+import { formatDuration, formatExposureTime, formatFixed, formatMillimeters, formatTemperature, MISSING, formatZonedDateTime } from '../format'
 import { useActiveTimeZone } from '../location/useLocation'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { EmptyState } from '../shell/WorkspaceLayout'
@@ -32,7 +32,7 @@ const CHANNEL_NAMES = ['R', 'G', 'B'] as const
 const ACQUISITION_FIELDS: readonly (readonly [label: string, format: (acquisition: ImageAcquisition) => string | undefined])[] = [
 	['Object', (a) => a.object],
 	['Date (UTC)', (a) => a.date && formatDate(a.date)],
-	['Exposure', (a) => (a.exposure === undefined ? undefined : `${a.exposure} s`)],
+	['Exposure', (a) => (a.exposure === undefined ? undefined : formatExposureTime(a.exposure))],
 	['Filter', (a) => a.filter],
 	['Gain', (a) => a.gain?.toString()],
 	['Offset', (a) => a.offset?.toString()],
@@ -40,7 +40,7 @@ const ACQUISITION_FIELDS: readonly (readonly [label: string, format: (acquisitio
 	['Binning', (a) => a.binning && `${a.binning.x}×${a.binning.y}`],
 	['Camera', (a) => a.camera],
 	['Telescope', (a) => a.telescope],
-	['Focal length', (a) => (a.focalLength === undefined ? undefined : `${Number(a.focalLength.toFixed(1))} mm`)],
+	['Focal length', (a) => (a.focalLength === undefined ? undefined : formatMillimeters(a.focalLength))],
 ]
 
 // Inspector of the active image document.

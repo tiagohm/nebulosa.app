@@ -20,6 +20,7 @@ import { DataList, DataRow } from '../ui/DataRow'
 import { List, ListItem } from '../ui/List'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
+import { HeadedReadout } from '../ui/Readout'
 import { SectionHeading } from '../ui/SectionHeading'
 import { useNow } from '../useNow'
 import { type ImageStreaksState, imagesState, imageUnavailableReason, selectStreak, setStreakView } from './images'
@@ -319,10 +320,7 @@ function Verdict({ job, result, resultError, selected, onSelect }: VerdictProps)
 
 	return (
 		<CollapsibleSection id="images.streak-detection.results" title="Result" summary={tally ? `${streakCount(count)} · ${tally}` : streakCount(count)}>
-			<div className="flex flex-wrap items-baseline justify-between gap-x-3">
-				<SectionHeading>Streaks</SectionHeading>
-				<span className="ml-auto text-3xl leading-9 font-semibold tracking-[-0.01em] text-ink-100 tabular-nums">{count}</span>
-			</div>
+			<HeadedReadout label="Streaks">{count}</HeadedReadout>
 			{tally && <DataRow label="Classes">{tally}</DataRow>}
 			<Notice>{caption}</Notice>
 			{result?.warnings.map((warning) => (

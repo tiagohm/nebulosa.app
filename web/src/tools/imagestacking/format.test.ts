@@ -48,6 +48,9 @@ describe('planning', () => {
 		const summary = { model: 'similarity' as const, translationX: 5.04, translationY: -3, scaleX: 1, scaleY: 1, rotation: Math.PI / 180, shear: 0, mirrored: false, inlierCount: 30, rmsError: 0.123 }
 		const transform = { a: 1, b: 0, tx: 5, ty: -3, mirrored: false }
 		expect(registrationText({ success: true, transform: { transform, inverseTransform: transform, summary } })).toBe('5.0, -3.0 px · 1.00° · 0.12 px rms')
+		const still = { ...summary, translationX: -0.04, translationY: 0.01, rotation: -1e-6, rmsError: -0.001 }
+		expect(registrationText({ success: true, transform: { transform, inverseTransform: transform, summary: still } })).toBe('0.0, 0.0 px · 0.00° · 0.00 px rms')
+		expect(metricText(-0.001, 2, 'px')).toBe('0.00 px')
 		expect(registrationText({ success: false, reason: 'match-failed' })).toBe('Failed: match-failed')
 		expect(registrationText(undefined)).toBe('—')
 		expect(masterText({ masterId: 12, createdAt: 0, frames: 30, status: 'warning' }, 'UTC')).toMatch(/^#12 · .+ · 30 frames · warnings$/)

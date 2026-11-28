@@ -19,6 +19,7 @@ import { LinkButton } from '../ui/LinkButton'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
 import { ProgressBar } from '../ui/ProgressBar'
+import { Readout } from '../ui/Readout'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import { useNow } from '../useNow'
@@ -267,12 +268,7 @@ function DriftReadout({ reading, ended }: DriftReadoutProps) {
 	const label = `${ended ? 'Last drift' : 'Drift'} of #${measurement.generation}`
 	const comparison = previous && trend ? darvTrendText(trend, previous) : changed ? `not compared with #${changed.generation}, whose settings differ` : undefined
 
-	return (
-		<div className="flex flex-col gap-0.5">
-			<p className="m-0 text-3xl leading-9 font-semibold tracking-[-0.01em] text-ink-100 tabular-nums">{formatDarvDrift(measurement.result!.driftMagnitude!)}</p>
-			<p className="m-0 text-xs leading-4 text-ink-300 tabular-nums">{comparison ? `${label} · ${comparison}` : label}</p>
-		</div>
-	)
+	return <Readout caption={comparison ? `${label} · ${comparison}` : label}>{formatDarvDrift(measurement.result!.driftMagnitude!)}</Readout>
 }
 
 // Details of the latest measured measurement: its outcome, how many trails were paired, and the fit quality.

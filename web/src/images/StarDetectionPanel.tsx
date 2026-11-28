@@ -16,6 +16,7 @@ import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataRow } from '../ui/DataRow'
 import { Notice } from '../ui/Notice'
+import { HeadedReadout } from '../ui/Readout'
 import { SectionHeading } from '../ui/SectionHeading'
 import { useNow } from '../useNow'
 import { type ImageStarsState, imagesState, imageUnavailableReason, setStarMarkers } from './images'
@@ -259,12 +260,7 @@ function Measurement({ job, result, resultError }: MeasurementProps) {
 
 	return (
 		<CollapsibleSection id="images.star-detection.results" title="Measurement" summary={hfd ? `HFD ${hfd} · ${summary.acceptedCount} stars` : jobStatus(job).label}>
-			{hfd && (
-				<div className="flex flex-wrap items-baseline justify-between gap-x-3">
-					<SectionHeading>HFD</SectionHeading>
-					<span className="ml-auto text-3xl leading-9 font-semibold tracking-[-0.01em] text-ink-100 tabular-nums">{hfd}</span>
-				</div>
-			)}
+			{hfd && <HeadedReadout label="HFD">{hfd}</HeadedReadout>}
 			<DataRow label="Accepted stars">{accepted}</DataRow>
 			<Notice>Median HFD of the accepted stars · {formatClockTime(job.queuedAt, timeZone, { seconds: true, named: true })}</Notice>
 			{summary.measurement === 'noStars' && <Notice warning>No stars were detected in this image.</Notice>}

@@ -1,5 +1,4 @@
 import type { CalibrationMasterSummary, DeviceSummary, IPolarSession, IPolarSessionSummary } from 'api'
-import { cn } from 'cn'
 import { toArcsec, toDeg } from 'nebulosa/src/math/units/angle'
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
@@ -24,6 +23,7 @@ import { DataList, DataRow } from '../ui/DataRow'
 import { LinkButton } from '../ui/LinkButton'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
+import { Readout } from '../ui/Readout'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import { useNow } from '../useNow'
@@ -357,14 +357,18 @@ function PolarError({ session, ended, timeZone }: PolarErrorProps) {
 
 	return (
 		<>
-			<div className="flex flex-col gap-0.5">
-				<p className={cn('m-0 text-3xl leading-9 font-semibold tracking-[-0.01em] tabular-nums', session.current ? 'text-ink-100' : 'text-ink-300')}>{formatArcmin(measurement.totalError)}</p>
-				<p className="m-0 text-xs leading-4 text-ink-300">
-					{within && <span className="text-success">Within target · </span>}
-					{!session.current && <span className="text-warning">Stale · </span>}
-					{`${ended ? 'Last polar error' : 'Polar error'}, frame #${measurement.frame} at ${formatClockTime(measurement.time, zone, { seconds: true })}`}
-				</p>
-			</div>
+			<Readout
+				muted={!session.current}
+				caption={
+					<>
+						{within && <span className="text-success">Within target · </span>}
+						{!session.current && <span className="text-warning">Stale · </span>}
+						{`${ended ? 'Last polar error' : 'Polar error'}, frame #${measurement.frame} at ${formatClockTime(measurement.time, zone, { seconds: true })}`}
+					</>
+				}
+			>
+				{formatArcmin(measurement.totalError)}
+			</Readout>
 			<DataList>
 				<DataRow label="Azimuth">{correction.azimuth}</DataRow>
 				<DataRow label="Altitude">{correction.altitude}</DataRow>

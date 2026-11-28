@@ -1,5 +1,4 @@
 import type { CalibrationMasterSummary, LiveMasterKind, LiveStackingCohort, LiveStackingComposition, LiveStackingRecipe, LiveStackingSession } from 'api'
-import { cn } from 'cn'
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { calibrationLibraryRuntime } from '../calibrationlibrary/calibrationlibrary'
@@ -22,6 +21,7 @@ import { ConfirmButton } from '../ui/ConfirmButton'
 import { DataList, DataRow } from '../ui/DataRow'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
+import { Readout } from '../ui/Readout'
 import { SectionHeading } from '../ui/SectionHeading'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
@@ -277,10 +277,9 @@ function SessionReadout({ session }: { readonly session: LiveStackingSession }) 
 	const frames = session.counters.accepted
 
 	return (
-		<div className="flex flex-col gap-0.5">
-			<p className={cn('m-0 text-3xl leading-9 font-semibold tracking-[-0.01em] tabular-nums', frames > 0 ? 'text-ink-100' : 'text-ink-300')}>{frames > 0 ? formatDuration(liveIntegration(session)) : 'Nothing stacked'}</p>
-			<p className="m-0 text-xs leading-4 text-ink-300 tabular-nums">{frames > 0 ? `${frameCount(frames)} stacked in ${stacks.length} ${stacks.length === 1 ? 'stack' : 'stacks'}` : 'Stacked frames add up here'}</p>
-		</div>
+		<Readout muted={frames === 0} caption={frames > 0 ? `${frameCount(frames)} stacked in ${stacks.length} ${stacks.length === 1 ? 'stack' : 'stacks'}` : 'Stacked frames add up here'}>
+			{frames > 0 ? formatDuration(liveIntegration(session)) : 'Nothing stacked'}
+		</Readout>
 	)
 }
 

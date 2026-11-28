@@ -3,6 +3,7 @@ import { cn } from 'cn'
 import { formatClockTime, formatLocalTime } from '../../format'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { Notice } from '../../ui/Notice'
+import { ReadoutFigure } from '../../ui/Readout'
 import { StatusBadge, type StatusTone } from '../../ui/StatusBadge'
 import { formatFromNow, formatTransitOffset, MERIDIAN_AVAILABILITY_LABELS, meridianPhaseText, nextMeridianEvent, secondsToTransit } from './meridianflip'
 
@@ -67,7 +68,7 @@ export function MeridianFlipReadout({ monitor, now }: { readonly monitor?: Merid
 	if (!monitor) {
 		return (
 			<section className="flex flex-col gap-1">
-				<p className="m-0 text-3xl leading-9 font-semibold tracking-[-0.01em] text-ink-300">Not monitoring</p>
+				<ReadoutFigure muted>Not monitoring</ReadoutFigure>
 				<p className="m-0 text-sm leading-5 text-ink-200">Enable the monitor to follow the target the mount tracks. It runs on the server, so it keeps going when this tab closes.</p>
 			</section>
 		)
@@ -86,7 +87,7 @@ export function MeridianFlipReadout({ monitor, now }: { readonly monitor?: Merid
 		<section className="flex flex-col gap-4">
 			<div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
 				<div className="flex min-w-0 flex-col gap-1">
-					<p className={cn('m-0 text-3xl leading-9 font-semibold tracking-[-0.01em] tabular-nums', forecast ? 'text-ink-100' : 'text-ink-200')}>{headline}</p>
+					<ReadoutFigure muted={!forecast}>{headline}</ReadoutFigure>
 					<p className="m-0 text-sm leading-5 text-ink-200 tabular-nums">
 						{phase}
 						{next && (

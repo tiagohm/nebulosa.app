@@ -9,6 +9,7 @@ import { Button } from '../ui/Button'
 import { ConfirmButton } from '../ui/ConfirmButton'
 import { Icon } from '../ui/Icon'
 import { Notice } from '../ui/Notice'
+import { ReadoutFigure } from '../ui/Readout'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { controlRuntime, deviceStateOf, stopCommand } from './control'
 import { CameraControls } from './controls/CameraControls'
@@ -157,7 +158,7 @@ function DeviceReadout({ group, primary }: { readonly group: DeviceGroup; readon
 		<div className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-2">
 			{readout && (
 				<div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
-					<span className="text-3xl leading-9 font-semibold tracking-[-0.01em] text-ink-100 tabular-nums">{readout.value}</span>
+					<ReadoutFigure>{readout.value}</ReadoutFigure>
 					{readout.caption && <span className="text-sm leading-5 text-ink-300 tabular-nums">{readout.caption}</span>}
 				</div>
 			)}

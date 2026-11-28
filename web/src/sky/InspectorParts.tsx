@@ -5,6 +5,7 @@ import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { Button } from '../ui/Button'
 import { DataRow } from '../ui/DataRow'
 import { Notice } from '../ui/Notice'
+import { ReadoutFigure } from '../ui/Readout'
 import { describeEphemerisSource } from './ephemerissource'
 import { formatDeclination, formatRightAscension, formatSolarSystemDistance } from './format'
 import type { SkySelection } from './sky'
@@ -130,7 +131,7 @@ export function ObserverSection({ position, events, hasObserver, onSetObserver, 
 		<CollapsibleSection id="sky.visibility" title="Visibility" summary={`${formatDegrees(position.altitude)} · ${state.word}`}>
 			<div className="flex flex-col" title={geometric ? 'Geometric altitude, without refraction' : 'Refracted altitude'}>
 				<span className="text-xs leading-4 text-ink-300">Altitude</span>
-				<output className="text-3xl leading-9 font-semibold tracking-[-0.01em] text-ink-100 tabular-nums">{formatDegrees(position.altitude)}</output>
+				<ReadoutFigure announced>{formatDegrees(position.altitude)}</ReadoutFigure>
 				<span className="text-sm leading-5 text-ink-100">
 					{state.word}
 					{state.detail && <span className="text-ink-200"> · {state.detail}</span>}

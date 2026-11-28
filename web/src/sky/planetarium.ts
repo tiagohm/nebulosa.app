@@ -1,6 +1,7 @@
 import type { SkyObjectCategory, SkyObjectRef, SkyPosition } from 'api'
 import { DEG2RAD, TAU } from 'nebulosa/src/core/constants'
 import { proxy, snapshot, subscribe } from 'valtio'
+import { formatFixed } from '../format'
 import { type FramePoint, framePolygon, isFraming, type OpticalConfiguration, resolveFraming } from '../framing/geometry'
 import { formatFieldSize } from '../framing/OpticsFields'
 import { type GeographicLocation, locationKey, siteObserver } from '../location/site'
@@ -669,7 +670,7 @@ export class Planetarium {
 				const framing = resolveFraming(optics)
 				if (!isFraming(framing)) continue
 				const outline = framePolygon(center, framing.width, framing.height, optics.rotation * DEG2RAD, FRAMING_EDGE_SAMPLES)
-				const label = `${name} · ${formatFieldSize(framing.width, framing.height)} · PA ${optics.rotation.toFixed(1)}°`
+				const label = `${name} · ${formatFieldSize(framing.width, framing.height)} · PA ${formatFixed(optics.rotation, 1)}°`
 				drawn.add(id)
 				this.celestial.addShape({ id: `${FRAMING_SHAPE_PREFIX}${id}`, coordinate: { ...center }, selectable: false, render: (_, ctx, state) => this.#measureFraming(id, drawFraming(ctx, state.state, outline, label, color)) })
 			}

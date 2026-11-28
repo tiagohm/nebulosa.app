@@ -1,8 +1,9 @@
 import type { MinorBody, SkyCatalogObject, SkySearchResult } from 'api'
 import { toMas } from 'nebulosa/src/math/units/angle'
 import { useSnapshot } from 'valtio'
-import { formatDegrees, formatFixed, NO_BREAK_SPACE } from '../format'
+import { formatFixed, NO_BREAK_SPACE } from '../format'
 import type { SiteLocation } from '../location/site'
+import { formatPositionAngle } from '../platesolving/coordinates'
 import { activeProfile, profileState, skyFavorites } from '../profile/profile'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { useMediaQuery, WIDE_SCREEN } from '../shell/useMediaQuery'
@@ -186,7 +187,7 @@ function CatalogSection({ catalog }: { readonly catalog: SkyCatalogObject }) {
 					{catalog.minorAxis !== undefined && ` × ${formatApparentSize(catalog.minorAxis)}`}
 				</DataRow>
 			)}
-			{catalog.orientation !== undefined && catalog.majorAxis !== undefined && <DataRow label="Position angle">{formatDegrees(catalog.orientation)}</DataRow>}
+			{catalog.orientation !== undefined && catalog.majorAxis !== undefined && <DataRow label="Position angle">{formatPositionAngle(catalog.orientation)}</DataRow>}
 			{catalog.distance !== undefined && <DataRow label="Distance">{formatStellarDistance(catalog.distance)}</DataRow>}
 			{pm && (
 				<DataRow label="Proper motion" title="μα·cos δ and μδ">

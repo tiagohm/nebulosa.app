@@ -17,6 +17,7 @@ import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
+import { Readout } from '../ui/Readout'
 import { Select } from '../ui/Select'
 import { useNow } from '../useNow'
 import {
@@ -226,9 +227,9 @@ function SessionState({ session, position, moving }: SessionStateProps) {
 				{AUTO_FOCUS_STATE_LABELS[session.state]}
 			</SessionStateText>
 			{(session.state === 'exposing' || session.state === 'verifying') && <FrameProgress exposure={session.exposure} />}
-			{running && <FocuserReadout value={position === undefined ? MISSING : `${position} steps`} caption={`Focuser position${moving ? `, moving${session.target === undefined ? '' : ` to ${session.target} steps`}` : ''}`} />}
+			{running && <Readout caption={`Focuser position${moving ? `, moving${session.target === undefined ? '' : ` to ${session.target} steps`}` : ''}`}>{position === undefined ? MISSING : `${position} steps`}</Readout>}
 			{completed && session.finalPosition !== undefined && (
-				<FocuserReadout value={`${session.finalPosition} steps`} caption={session.verification === 'measured' && session.verifiedHfd !== undefined ? `Best focus, ${formatPixelLength(session.verifiedHfd)} HFD verified there` : `Best focus. ${VERIFICATION_LABELS[session.verification]}.`} />
+				<Readout caption={session.verification === 'measured' && session.verifiedHfd !== undefined ? `Best focus, ${formatPixelLength(session.verifiedHfd)} HFD verified there` : `Best focus. ${VERIFICATION_LABELS[session.verification]}.`}>{`${session.finalPosition} steps`}</Readout>
 			)}
 			{failed && <Notice error>{autoFocusFailureText(session)}</Notice>}
 			{remedy && <Notice>{remedy}</Notice>}
@@ -245,15 +246,5 @@ function SessionState({ session, position, moving }: SessionStateProps) {
 			{running && last && last.warnings.length > 0 && <Notice>{last.warnings.join(' ')}</Notice>}
 			{session.verificationError && <Notice>{session.verificationError}</Notice>}
 		</>
-	)
-}
-
-// The one live reading of the panel, read from across the room: a focuser position over what it is.
-function FocuserReadout({ value, caption }: { readonly value: string; readonly caption: string }) {
-	return (
-		<div className="flex flex-col gap-0.5">
-			<p className="m-0 text-3xl leading-9 font-semibold tracking-[-0.01em] text-ink-100 tabular-nums">{value}</p>
-			<p className="m-0 text-xs leading-4 text-ink-300 tabular-nums">{caption}</p>
-		</div>
 	)
 }

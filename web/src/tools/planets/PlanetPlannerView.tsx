@@ -2,7 +2,7 @@ import type { PlanetElongation, PlannerPlanet } from 'api'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import marsFeatures from '../../../assets/mars/mars.features.json.gz' with { type: 'file' }
-import { formatDate } from '../../format'
+import { formatDate, formatPercent } from '../../format'
 import { openObservingSites, type SiteLocation } from '../../location/site'
 import { useActiveLocation, useDisplayZone } from '../../location/useLocation'
 import { describeDisplayZone } from '../../location/zone'
@@ -357,7 +357,7 @@ export function PlanetPlanner() {
 							</section>
 						</div>
 						<div className="flex min-w-0 flex-col gap-2">
-							<CollapsibleSection id="planets.now" title="Now" summary={answer ? `${(answer.info.illuminatedFraction * 100).toFixed(0)}% lit` : undefined}>
+							<CollapsibleSection id="planets.now" title="Now" summary={answer ? `${formatPercent(answer.info.illuminatedFraction)} lit` : undefined}>
 								{answer ? <PlanetNow state={answer} sunLimitDegrees={view.sunLimitDegrees} /> : <Notice>Computing the planet at the clock's instant…</Notice>}
 							</CollapsibleSection>
 							{hasMoons && answer?.moons && (

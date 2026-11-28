@@ -19,7 +19,7 @@ import type {
 	StackingSettings,
 	StackingValidation,
 } from 'api'
-import { MISSING } from '../../format'
+import { formatDegrees, formatFixed, MISSING } from '../../format'
 import type { StatusTone } from '../../ui/StatusBadge'
 import { masterName } from '../calibrationlibrary/library'
 
@@ -270,7 +270,7 @@ export function selectionFields(selection: StackingSettings['selection']): Recor
 // Infinity as null.
 export function metricText(value: number | null | undefined, digits: number = 2, unit?: string) {
 	if (value === null || value === undefined || !Number.isFinite(value)) return MISSING
-	return unit ? `${value.toFixed(digits)} ${unit}` : value.toFixed(digits)
+	return unit ? `${formatFixed(value, digits)} ${unit}` : formatFixed(value, digits)
 }
 
 // Text of a registration: the shift in pixels and the rotation in degrees, or why it failed.
@@ -278,7 +278,7 @@ export function registrationText(registration: StackingRegistration | undefined)
 	if (!registration) return MISSING
 	if (!registration.success) return `Failed: ${registration.reason}`
 	const { translationX, translationY, rotation, rmsError } = registration.transform.summary
-	return `${translationX.toFixed(1)}, ${translationY.toFixed(1)} px · ${((rotation * 180) / Math.PI).toFixed(2)}° · ${rmsError.toFixed(2)} px rms`
+	return `${formatFixed(translationX, 1)}, ${formatFixed(translationY, 1)} px · ${formatDegrees(rotation)} · ${formatFixed(rmsError, 2)} px rms`
 }
 
 // Text of a master offered to a cohort: its id, when it was published in a zone, the frames it integrated, and whether it carries

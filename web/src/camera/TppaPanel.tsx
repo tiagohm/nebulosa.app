@@ -19,6 +19,7 @@ import { DataList, DataRow } from '../ui/DataRow'
 import { LinkButton } from '../ui/LinkButton'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
+import { Readout } from '../ui/Readout'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import { CameraAcquisitionSection } from './CameraAcquisitionSection'
@@ -283,13 +284,16 @@ function PolarError({ alignment, details, ended }: PolarErrorProps) {
 
 	return (
 		<>
-			<div className="flex flex-col gap-0.5">
-				<p className="m-0 text-3xl leading-9 font-semibold tracking-[-0.01em] text-ink-100 tabular-nums">{formatArcmin(alignment.totalError)}</p>
-				<p className="m-0 text-xs leading-4 text-ink-300">
-					{aligned && <span className="text-success">Aligned within {formatArcmin(TPPA_ALIGNED_ERROR, 0)} · </span>}
-					{`${ended ? 'Last polar error' : 'Polar error'}, ${estimate}`}
-				</p>
-			</div>
+			<Readout
+				caption={
+					<>
+						{aligned && <span className="text-success">Aligned within {formatArcmin(TPPA_ALIGNED_ERROR, 0)} · </span>}
+						{`${ended ? 'Last polar error' : 'Polar error'}, ${estimate}`}
+					</>
+				}
+			>
+				{formatArcmin(alignment.totalError)}
+			</Readout>
 			<DataList>
 				<DataRow label="Azimuth">{correction.azimuth}</DataRow>
 				<DataRow label="Altitude">{correction.altitude}</DataRow>

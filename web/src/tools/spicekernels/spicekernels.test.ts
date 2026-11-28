@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { SpiceEvaluation, SpiceKernelJob, SpiceKernelLibrarySnapshot, SpiceKernelSummary } from 'api'
-import { bodyNames, naifName, withMinus } from './format'
+import { bodyNames, epochDate, epochDateTime, naifName, withMinus } from './format'
 import { activeJobs, applySpiceKernelSnapshot, downloadSpiceKernel, evaluationDifference, findJob, handleSpiceKernelEvent, importSpiceKernel, refreshSpiceKernels, setEphemerisOffline, type SpiceKernelsState, strandedKernels, timelinePlacement, timelineSpan, updateSpiceKernel } from './spicekernels'
 
 function snapshot(epoch: string, revision: number, jobs: SpiceKernelJob[] = []): SpiceKernelLibrarySnapshot {
@@ -185,4 +185,12 @@ test('a started download answers its job, which the snapshot then tracks', async
 	expect(findJob(snapshot('a', 1, [job('j1', 'running')]), answered?.jobId)?.state).toBe('running')
 	expect(await downloadSpiceKernel(s, 'de440s', () => respond({ message: 'Queue full' }, 503))).toBeUndefined()
 	expect(s.errors['download:de440s']).toBeDefined()
+})
+
+test('epochs read as UTC dates and minutes, and an unreadable epoch as missing', () => {
+	expect(epochDate(0)).toBe('2000-01-01')
+	expect(epochDateTime(0)).toBe('2000-01-01 11:58')
+	expect(epochDateTime(86_400 * 366 + 3_599)).toBe('2001-01-01 12:58')
+	expect(epochDate(Number.NaN)).toBe('—')
+	expect(epochDateTime(Number.POSITIVE_INFINITY)).toBe('—')
 })

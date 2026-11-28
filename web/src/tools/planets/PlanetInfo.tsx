@@ -30,11 +30,6 @@ function fullTurn(angle: number) {
 	return (((angle * RAD2DEG) % 360) + 360) % 360
 }
 
-// A west longitude of Mars's central meridian (radians), in degrees: "123.4°".
-function formatMeridian(value: number) {
-	return `${(value * RAD2DEG).toFixed(1)}°`
-}
-
 export interface TimeButtonProps {
 	// Instant the button moves the clock to, Unix milliseconds.
 	readonly time: number
@@ -103,7 +98,7 @@ export function PlanetNightSummary({ night, state, daylight, timeZone, onTime }:
 			<div className="grid grid-cols-[repeat(auto-fill,minmax(min(20rem,100%),1fr))] gap-x-8 gap-y-1">
 				<DataRow label="Twilight window">{spans.length > 0 ? spans.map((span) => formatSpan(span.start, span.end, timeZone)).join(', ') : 'none above 25°'}</DataRow>
 				<DataRow label="Transit">{night.transit ? `${formatClockTime(night.transit.time, timeZone)} · ${formatDegrees(night.transit.altitude, 0)}` : 'none this night'}</DataRow>
-				{meridians && <DataRow label="Central meridian">{`${formatMeridian(meridians[0])} → ${formatMeridian(meridians[1])} W`}</DataRow>}
+				{meridians && <DataRow label="Central meridian">{`${formatDegrees(meridians[0], 1)} → ${formatDegrees(meridians[1], 1)} W`}</DataRow>}
 				{daylight && <DataRow label={`Daylight, ${formatCivilDate(daylight.date)}`}>{daylight.spans.length > 0 ? daylight.spans.map((span) => formatSpan(span.start, span.end, timeZone)).join(', ') : 'none'}</DataRow>}
 				{state && <DataRow label="Diameter">{formatArcsec(2 * state.disk.equatorialRadius, 2)}</DataRow>}
 				{state && <DataRow label="Magnitude">{state.info.magnitude === undefined ? 'not modeled here' : formatMagnitude(state.info.magnitude)}</DataRow>}
@@ -154,7 +149,7 @@ export function PlanetNow({ state, sunLimitDegrees }: PlanetNowProps) {
 				<DataRow label="Pole position angle">{formatPositionAngle(disk.polePositionAngle, 1)}</DataRow>
 				<DataRow label="Sub-Earth latitude" title={`The ${info.subEarthLatitude >= 0 ? 'north' : 'south'} pole is tilted toward the Earth`}>{`${formatSigned(info.subEarthLatitude * RAD2DEG, 1)}° (${info.subEarthLatitude >= 0 ? 'north' : 'south'} pole in view)`}</DataRow>
 				{longitude && <DataRow label="Sub-Earth longitude">{longitude}</DataRow>}
-				{info.centralMeridian !== undefined && <DataRow label="Central meridian">{`${formatMeridian(info.centralMeridian)} W`}</DataRow>}
+				{info.centralMeridian !== undefined && <DataRow label="Central meridian">{`${formatDegrees(info.centralMeridian, 1)} W`}</DataRow>}
 				{info.centralMeridianDailyDrift !== undefined && info.centralMeridianRate !== undefined && (
 					<DataRow label="Same meridian tomorrow" title={`The central meridian drifts ${formatSigned(info.centralMeridianDailyDrift * RAD2DEG, 1)}° a day at the same clock time`}>{`${meridianDelayMinutes(info.centralMeridianDailyDrift, info.centralMeridianRate).toFixed(0)} min later`}</DataRow>
 				)}
@@ -245,7 +240,7 @@ export function PlanetTonight({ windows, timeZone, onTime }: PlanetTonightProps)
 								{spans
 									.map((span) => meridianSpan(night, span))
 									.filter((span) => span !== undefined)
-									.map(([start, end]) => `${formatMeridian(start)} → ${formatMeridian(end)}`)
+									.map(([start, end]) => `${formatDegrees(start, 1)} → ${formatDegrees(end, 1)}`)
 									.join(', ') || '—'}
 							</Cell>
 						)}
@@ -277,7 +272,7 @@ export function PlanetMeridianTable({ windows, timeZone, meridianStep, onMeridia
 					(night.centralMeridians ?? []).map((entry) => (
 						<Row key={`${night.eveningDate}|${entry.time}`} onSelect={() => onTime(entry.time)}>
 							<Cell>{formatZonedDateTime(entry.time, timeZone, false)}</Cell>
-							<Cell>{formatMeridian(entry.value)}</Cell>
+							<Cell>{formatDegrees(entry.value, 1)}</Cell>
 						</Row>
 					)),
 				)}

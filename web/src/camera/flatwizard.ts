@@ -3,6 +3,7 @@ import { nanoid } from 'nanoid'
 import type { FlatDiagnosticCode, FlatPlane } from 'nebulosa/src/imaging/analysis/flat/types'
 import { proxy } from 'valtio'
 import type { RoleAvailability } from '../equipment/availability'
+import { formatList } from '../format'
 import { type ApiFetch, browserFetch, deviceUrl, jsonInit } from '../http'
 import type { CameraExposureSettings, FlatWizardSettings } from '../profile/schema'
 import { SnapshotRefreshes } from '../refresh'
@@ -120,9 +121,6 @@ export function flatWizardShowsStep(state: FlatWizardState) {
 	return EXPOSURE_STATES.has(state)
 }
 
-// Conjunction of a list in English, such as "L, R, and G".
-const LIST = new Intl.ListFormat('en', { type: 'conjunction' })
-
 // Names of the devices a start uses, absent for a step the operator does by hand.
 export interface FlatWizardPreflightDevices {
 	// Name of the filter wheel moved through the filters.
@@ -139,9 +137,9 @@ export function flatWizardPreflight({ wheel, panel, cover }: FlatWizardPreflight
 	const actions: string[] = []
 	if (cover) actions.push(`closes ${cover} (opened again at the end unless it was already closed)`)
 	if (panel) actions.push(`lights ${panel}`)
-	actions.push(wheel ? `moves ${wheel} through ${LIST.format(filters)}` : `asks you to put ${LIST.format(filters)} in place`)
+	actions.push(wheel ? `moves ${wheel} through ${formatList(filters)}` : `asks you to put ${formatList(filters)} in place`)
 	if (!panel) actions.push(wheel ? 'asks you to switch the light on' : 'to switch the light on')
-	return `Start ${LIST.format(actions)}, then saves ${frames} ${frames === 1 ? 'flat' : 'flats'}.`
+	return `Start ${formatList(actions)}, then saves ${frames} ${frames === 1 ? 'flat' : 'flats'}.`
 }
 
 // Returns the instruction of the manual step a session waits for: the filter to put in place, with the light to switch

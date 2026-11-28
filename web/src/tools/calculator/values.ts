@@ -1,3 +1,5 @@
+import { formatList } from '../../format'
+
 // Calculation contract shared by the calculators of the Calculator tool: the outcome of a calculation with the issue of
 // each field it cannot use, the reading of the text a field holds into a number within its domain (the domains of real
 // optics among them), and the stepping of that text with the arrow keys. A draft holds the text of its fields as typed,
@@ -152,9 +154,6 @@ export function optionalOutcome<T>(texts: readonly string[], read: (check: Check
 	return outcome(check, compute)
 }
 
-// Writes the names of the missing fields as a list in a sentence: "focal length and pixel size".
-const MISSING_LIST = new Intl.ListFormat('en', { type: 'conjunction' })
-
 // Returns a field name as it reads inside a sentence: its first letter in lower case, unless the name opens with an
 // abbreviation such as FWHM.
 function inSentence(label: string) {
@@ -164,7 +163,7 @@ function inSentence(label: string) {
 // Returns the sentence that explains an outcome without a value: the fields to enter, why an input cannot be used,
 // or why the model has no finite result.
 export function outcomeMessage(outcome: Exclude<Outcome<unknown>, { readonly status: 'ready' }>) {
-	if (outcome.status === 'incomplete') return `Enter ${MISSING_LIST.format(outcome.missing.map(inSentence))}.`
+	if (outcome.status === 'incomplete') return `Enter ${formatList(outcome.missing.map(inSentence))}.`
 	return outcome.status === 'invalid' ? outcome.reason : outcome.explanation
 }
 

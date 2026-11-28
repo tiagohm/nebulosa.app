@@ -8,6 +8,7 @@ import { routeState } from '../shell/route'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { ConfirmButton } from '../ui/ConfirmButton'
+import { SectionHeading } from '../ui/SectionHeading'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { NotificationItem } from './NotificationItem'
 import { connectionName, dismissNotifications, groupNotifications, markNotificationsRead, type NotificationGroup, needsOperator, notificationsState, visibleNotifications } from './notifications'
@@ -164,7 +165,7 @@ interface NotificationSectionProps {
 function NotificationSection({ title, children }: NotificationSectionProps) {
 	return (
 		<section className="flex flex-col">
-			{title && <h3 className="m-0 px-1 pt-3 pb-1 text-xs font-medium tracking-[0.08em] text-ink-300 uppercase">{title}</h3>}
+			{title && <SectionHeading className="px-1 pt-3 pb-1">{title}</SectionHeading>}
 			<ul className="m-0 flex list-none flex-col p-0">{children}</ul>
 		</section>
 	)

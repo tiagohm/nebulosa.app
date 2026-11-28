@@ -8,7 +8,7 @@ import { DEFAULT_COLOR_CFA, modelCfa } from '../equipment/cameramodels'
 import { CameraModelSearch } from '../equipment/CameraModelSearch'
 import { cameraBindingsState, type CatalogCamera, catalogState, deviceFields, removeCatalogCamera, saveCatalogCamera } from '../equipment/catalog'
 import { deviceState } from '../equipment/equipment'
-import { formatMillimeters, formatPixelSize } from '../format'
+import { formatFixed, formatMillimeters, formatPixelSize } from '../format'
 import { CFA_PATTERNS } from '../images/display'
 import { PanelSection } from '../shell/ContextualPanel'
 import { Actions } from '../ui/Actions'
@@ -394,7 +394,7 @@ function SensorReadout({ sensor }: { readonly sensor: CatalogCamera['sensor'] })
 	return (
 		<DataList>
 			<DataRow label="Resolution">
-				{width} × {height} px · {((width * height) / 1e6).toFixed(1)} MP
+				{width} × {height} px · {formatFixed((width * height) / 1e6, 1)} MP
 			</DataRow>
 			{pixelSize !== undefined && <DataRow label="Pixel Size">{formatPixelSize(pixelSize)}</DataRow>}
 			{physical && (

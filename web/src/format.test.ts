@@ -43,6 +43,7 @@ import {
 	formatSignedArcmin,
 	formatSignificant,
 	formatSentence,
+	formatList,
 	formatSpan,
 	formatSpeed,
 	formatTemperature,
@@ -113,6 +114,12 @@ describe('angles', () => {
 		expect(formatSignedArcmin(arcmin(2.04))).toBe('+2.0′')
 		expect(formatSignedArcmin(arcmin(-2.04))).toBe('−2.0′')
 		expect(formatSignedArcmin(arcmin(-0.04))).toBe('0.0′')
+	})
+
+	test('lists in English', () => {
+		expect(formatList(['L'])).toBe('L')
+		expect(formatList(['L', 'R'])).toBe('L and R')
+		expect(formatList(['L', 'R', 'G'])).toBe('L, R, and G')
 	})
 
 	test('messages as sentences', () => {

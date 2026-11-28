@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatGeographic } from '../format'
+import { formatFixed, formatGeographic } from '../format'
 import { activeSite, forgetSite, MAX_SITE_ELEVATION, MIN_SITE_ELEVATION, type ObservingSite, type ObservingSiteInput, parseGeographicAngle, removeSite, SITE_DECIMALS, saveSite, selectSite, siteState } from '../location/site'
 import { BROWSER_TIME_ZONE, formatUtcOffset, TIME_ZONES, zoneSolarDifference } from '../location/zone'
 import { activeProfile, profileState } from '../profile/profile'
@@ -247,7 +247,7 @@ export function ObservingSiteEditor({ site, onDirtyChange, onSaved, onClosed }: 
 								<VirtualSelect label="Time Zone" options={TIME_ZONES} value={draft.timeZone} onChange={(timeZone) => edit({ timeZone })} format={zoneLabel} searchable searchPlaceholder="Zone or UTC offset…" />
 								{Math.abs(solarDifference) > ZONE_SOLAR_LIMIT && (
 									<Notice warning>
-										{draft.timeZone} runs {Math.abs(solarDifference).toFixed(1)} h {solarDifference > 0 ? 'ahead of' : 'behind'} the solar time at this longitude. Check that it is the zone of the site.
+										{draft.timeZone} runs {formatFixed(Math.abs(solarDifference), 1)} h {solarDifference > 0 ? 'ahead of' : 'behind'} the solar time at this longitude. Check that it is the zone of the site.
 									</Notice>
 								)}
 								<Notice>The civil time zone of the site, which names its local days and nights. It is never guessed from the coordinates.</Notice>

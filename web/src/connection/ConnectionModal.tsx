@@ -2,6 +2,7 @@ import type { ConnectionType, DiscoveredAlpacaServer } from 'api'
 import { type SubmitEvent, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { deviceState } from '../equipment/equipment'
+import { formatList } from '../format'
 import { aborted } from '../http'
 import { activeProfile, forgetConnection, profileState, selectConnection } from '../profile/profile'
 import { Button } from '../ui/Button'
@@ -78,7 +79,7 @@ function saveBlocker({ name, host, type }: ConnectionInput): string | undefined 
 
 // Returns the confirmation message of removing a saved connection, naming the profiles that lose it and its equipment setup.
 function removalMessage(profileNames: readonly string[]): string {
-	const loss = profileNames.length === 0 ? 'No profile uses it.' : `${new Intl.ListFormat('en', { type: 'conjunction' }).format(profileNames.map((name) => `“${name}”`))} ${profileNames.length === 1 ? 'loses' : 'lose'} this connection and its equipment setup.`
+	const loss = profileNames.length === 0 ? 'No profile uses it.' : `${formatList(profileNames.map((name) => `“${name}”`))} ${profileNames.length === 1 ? 'loses' : 'lose'} this connection and its equipment setup.`
 	return `${loss} This cannot be undone.`
 }
 

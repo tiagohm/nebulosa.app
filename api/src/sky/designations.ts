@@ -254,6 +254,12 @@ const GREEK_LETTERS: readonly (readonly [string, string])[] = [
 	['ω', 'Ome'],
 ]
 
+// Greek letter of each HYG Bayer abbreviation, such as "Sig" → "σ".
+const GREEK_BY_ABBREVIATION = new Map<string, string>(GREEK_LETTERS.map(([letter, abbreviation]) => [abbreviation, letter]))
+
+// Superscript digits 0 to 9, which number the components of a Bayer designation: "π³ Ori".
+const SUPERSCRIPT_DIGITS = '⁰¹²³⁴⁵⁶⁷⁸⁹'
+
 // Bayer letter abbreviation by lowercase abbreviation or full Greek name, such as "alpha" → "Alp".
 const BAYER_LETTERS = new Map<string, string>()
 
@@ -331,15 +337,26 @@ export function catalogPrefix(type: number) {
 	return PREFIXES[type] ?? ''
 }
 
-// Formats a stored designation for display: "M 31", "Alp CMa", "58 Ori", or the proper name itself.
+// Formats a stored designation for display: "M 31", "α CMa", "π³ Ori", "58 Ori", or the proper name itself; a Bayer
+// designation is written with its Greek letter and the superscript number of its component, as in the atlases.
 // constellation is the object's index into CONSTELLATION_LIST.
 export function formatDesignation(type: number, name: string, constellation: number) {
 	if (type === CATALOG.BAYER || type === CATALOG.FLAMSTEED) {
 		const abbreviation = CONSTELLATIONS[CONSTELLATION_LIST[constellation]]?.iau
-		return abbreviation ? `${name} ${abbreviation}` : name
+		const designation = type === CATALOG.BAYER ? greekBayer(name) : name
+		return abbreviation ? `${designation} ${abbreviation}` : designation
 	}
 
 	return `${catalogPrefix(type)}${name}`
+}
+
+// Writes a stored Bayer name ("Alp", "Pi-3") with its Greek letter and superscript component ("α", "π³"); a name of
+// an unknown letter is returned unchanged.
+function greekBayer(name: string) {
+	const [abbreviation, component] = name.split('-')
+	const letter = GREEK_BY_ABBREVIATION.get(abbreviation)
+	if (!letter) return name
+	return component && /^\d+$/.test(component) ? `${letter}${component.replaceAll(/\d/g, (digit) => SUPERSCRIPT_DIGITS[+digit])}` : letter
 }
 
 // Returns the IAU abbreviation of a constellation index, such as 9 → "CMa"; undefined when out of range.
@@ -380,9 +397,10 @@ export function parseDesignationQuery(query: string): ParsedDesignation[] {
 	return result
 }
 
-// Reads a Flamsteed ("58 Ori") or Bayer ("Alp CMa", "α CMa", "alpha CMa", "alf CMa", "Pi1 Ori", "Pi-1 Ori")
+// Reads a Flamsteed ("58 Ori") or Bayer ("Alp CMa", "α CMa", "alpha CMa", "alf CMa", "Pi1 Ori", "Pi-1 Ori", "π¹ Ori")
 // designation followed by a constellation's IAU abbreviation or genitive ("Alpha Centauri"); undefined for anything else.
-function parseStellarDesignation(text: string): ParsedDesignation | undefined {
+function parseStellarDesignation(query: string): ParsedDesignation | undefined {
+	const text = query.replaceAll(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, (digit) => String(SUPERSCRIPT_DIGITS.indexOf(digit)))
 	const flamsteed = /^(\d+) ([A-Za-z]{3,}(?: [A-Za-z]+)?)$/.exec(text)
 
 	if (flamsteed) {

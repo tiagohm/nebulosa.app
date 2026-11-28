@@ -30,8 +30,9 @@ test('search by designation', () => {
 })
 
 test('search bayer components', () => {
-	expect(searchCatalog(db, 'Pi Ori').map((e) => e.name)).toEqual(['Tabit', 'Pi-2 Ori'])
-	expect(searchCatalog(db, 'Pi2 Ori').map((e) => e.name)).toEqual(['Pi-2 Ori'])
+	expect(searchCatalog(db, 'Pi Ori').map((e) => e.name)).toEqual(['Tabit', 'π² Ori'])
+	expect(searchCatalog(db, 'Pi2 Ori').map((e) => e.name)).toEqual(['π² Ori'])
+	expect(searchCatalog(db, 'π² Ori').map((e) => e.name)).toEqual(['π² Ori'])
 })
 
 test('search by name and alias', () => {
@@ -54,7 +55,7 @@ test('search result contents', () => {
 
 	const [sirius] = searchCatalog(db, 'Sirius')
 	expect(sirius.category).toBe('star')
-	expect(sirius.designations[0]).toBe('Alp CMa')
+	expect(sirius.designations[0]).toBe('α CMa')
 })
 
 test('search without results', () => {
@@ -88,7 +89,7 @@ test('render stars at their J2000 position with their proper motion', () => {
 	const stars = renderStars(db)
 	expect(stars.ids).toEqual([32263, 27919, 22449, 22509])
 	expect(stars.names).toEqual(['Sirius', 'Betelgeuse', 'Tabit', ''])
-	expect(stars.designations).toEqual(['Alp CMa', 'Alp Ori', 'Pi-3 Ori', 'Pi-2 Ori'])
+	expect(stars.designations).toEqual(['α CMa', 'α Ori', 'π³ Ori', 'π² Ori'])
 	expect(stars.mag[0]).toBe(-1.44)
 	expect(stars.bv[0]).toBe(0.65)
 	expect(stars.ra[0]).toBeCloseTo(1.7677953696021995, 7)
@@ -136,9 +137,9 @@ describe('field objects', () => {
 
 	test('stars within a cone with their names', () => {
 		const objects = fieldObjects(db, { ...field, rightAscension: 1.2669, declination: 0.1221 })
-		expect(objects.stars.map((e) => e.name)).toEqual(['Tabit', 'Pi-2 Ori'])
+		expect(objects.stars.map((e) => e.name)).toEqual(['Tabit', 'π² Ori'])
 		expect(objects.stars[0]).toMatchObject({ id: 22449, category: 'star', typeName: 'Star', rightAscension: 1.2669, declination: 0.1221, magnitude: 3.19 })
-		expect(objects.stars[0].designations).toContain('Pi-3 Ori')
+		expect(objects.stars[0].designations).toContain('π³ Ori')
 		expect(objects.deepSky).toBeEmpty()
 		expect(objects.truncated).toBeFalse()
 	})

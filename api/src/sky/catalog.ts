@@ -204,7 +204,7 @@ export function searchCatalog(db: Database, query: string, limit: number = 20): 
 		if (!object) continue
 
 		const { name, designations, catalogDesignation } = objectNames(names.get(id) ?? [], object.constellation)
-		// The catalog designation is listed first so proper-named objects still show "M 31" or "Alp CMa".
+		// The catalog designation is listed first so proper-named objects still show "M 31" or "α CMa".
 		const listed = catalogDesignation ? [catalogDesignation, ...designations.filter((e) => e !== catalogDesignation)] : designations
 		const result: SkySearchResult = {
 			ref: { kind: 'catalog', id },
@@ -417,7 +417,7 @@ interface StarRow {
 	readonly pmDEC: number
 	// Primary proper name, or empty.
 	readonly name: string
-	// Preferred catalog designation, such as "Alp CMa" or "HIP 32349", or empty.
+	// Preferred catalog designation, such as "α CMa" or "HIP 32349", or empty.
 	readonly designation: string
 }
 

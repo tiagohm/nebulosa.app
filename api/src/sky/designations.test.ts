@@ -7,7 +7,8 @@ test('format designations', () => {
 	expect(formatDesignation(CATALOG.M, '31', 0)).toBe('M 31')
 	expect(formatDesignation(CATALOG.NGC, '224', 0)).toBe('NGC 224')
 	expect(formatDesignation(CATALOG.SH2, '281', 0)).toBe('Sh 2-281')
-	expect(formatDesignation(CATALOG.BAYER, 'Alp', cma)).toBe('Alp CMa')
+	expect(formatDesignation(CATALOG.BAYER, 'Alp', cma)).toBe('α CMa')
+	expect(formatDesignation(CATALOG.BAYER, 'Pi-3', CONSTELLATION_LIST.indexOf('ORI'))).toBe('π³ Ori')
 	expect(formatDesignation(CATALOG.FLAMSTEED, '9', cma)).toBe('9 CMa')
 	expect(formatDesignation(CATALOG.NAME, 'Sirius', cma)).toBe('Sirius')
 })
@@ -29,6 +30,7 @@ test('parse catalog designations', () => {
 test('parse stellar designations', () => {
 	expect(parseDesignationQuery('Alp CMa')).toEqual([{ type: CATALOG.BAYER, name: 'Alp', constellation: 'CMA', components: true }])
 	expect(parseDesignationQuery('α CMa')).toEqual([{ type: CATALOG.BAYER, name: 'Alp', constellation: 'CMA', components: true }])
+	expect(parseDesignationQuery('π³ Ori')).toEqual(parseDesignationQuery('Pi-3 Ori'))
 	expect(parseDesignationQuery('alpha cma')).toEqual([{ type: CATALOG.BAYER, name: 'Alp', constellation: 'CMA', components: true }])
 	expect(parseDesignationQuery('Pi1 Ori')).toEqual([{ type: CATALOG.BAYER, name: 'Pi-1', constellation: 'ORI' }])
 	expect(parseDesignationQuery('Pi-1 Ori')).toEqual([{ type: CATALOG.BAYER, name: 'Pi-1', constellation: 'ORI' }])

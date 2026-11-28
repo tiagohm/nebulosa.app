@@ -24,7 +24,7 @@ The tool tells the operator which events are coming, which ones can be seen from
 
 - Directions are geocentric apparent, on the true ecliptic and equinox of date; every event keeps its geocentric UTC instant, which a site or a zone never changes.
 - One computation never mixes sources: a miss reruns it whole from the theories.
-- A planet comes from its system barycentre when the kernels lack its centre, an exception to the rule of the [Jupiter Observing Planner](jupiter-observing-planner.md) and the [Saturn Observing Planner](saturn-observing-planner.md) that this almanac alone may take, since it needs no moon.
+- A planet comes from its system barycentre when the kernels lack its centre, an exception to the rule of the [Jupiter Observing Planner](jupiter-observing-planner.md) and the [Saturn Observing Planner](saturn-observing-planner.md) that this almanac and the planet answers of the [Planet Observing Planner](planet-observing-planner.md) may take, since they need no moon.
 - A conjunction and an appulse of the same pair are two events, never merged, and the appulse threshold never filters a conjunction.
 - Visibility is geometric, with no terrain, horizon mask, or weather; a solar conjunction is never recommended, and without a site no event is dropped.
 - It opens on real now, never on the Sky clock, and searches at most 24 months.

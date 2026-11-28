@@ -123,3 +123,53 @@ test('rejects a strip that decodes to the wrong size', () => {
 	expect(() => decodeLzw(encodeLzw(new Uint8Array(10)), new Uint8Array(11))).toThrow('truncated')
 	expect(() => decodeLzw(encodeLzw(new Uint8Array(10)), new Uint8Array(9))).toThrow('past its size')
 })
+
+// Builds a one-strip, one-sample TIFF of 32-bit floats stored as separate planes, as USGS writes its mosaics.
+function floatTiff(width: number, height: number, values: Float32Array, little: boolean) {
+	const raw = new Uint8Array(values.length * 4)
+	const view = new DataView(raw.buffer)
+	for (const [i, value] of values.entries()) view.setFloat32(i * 4, value, little)
+	const tags: [number, number, number, number][] = [
+		[256, 3, 1, width],
+		[257, 3, 1, height],
+		[258, 3, 1, 32],
+		[259, 3, 1, 1],
+		[262, 3, 1, 1],
+		[273, 4, 1, 0],
+		[277, 3, 1, 1],
+		[278, 3, 1, height],
+		[279, 4, 1, raw.length],
+		[284, 3, 1, 2],
+		[339, 3, 1, 3],
+	]
+	const ifdSize = 2 + tags.length * 12 + 4
+	const file = new Uint8Array(8 + ifdSize + raw.length)
+	const header = new DataView(file.buffer)
+	file[0] = file[1] = little ? 0x49 : 0x4d
+	header.setUint16(2, 42, little)
+	header.setUint32(4, 8, little)
+	header.setUint16(8, tags.length, little)
+
+	for (const [i, [tag, type, count, value]] of tags.entries()) {
+		const entry = 10 + i * 12
+		header.setUint16(entry, tag, little)
+		header.setUint16(entry + 2, type, little)
+		header.setUint32(entry + 4, count, little)
+		if (type === 3) header.setUint16(entry + 8, value, little)
+		else header.setUint32(entry + 8, tag === 273 ? 8 + ifdSize : value, little)
+	}
+
+	file.set(raw, 8 + ifdSize)
+	return file
+}
+
+test('reads single-sample 32-bit float images in either byte order', () => {
+	const expected = new Float32Array(12 * 6)
+	for (let i = 0; i < expected.length; i++) expected[i] = 0.08 + i * 0.0031
+
+	for (const little of [true, false]) {
+		const image = readTiff(floatTiff(12, 6, expected, little))
+		expect(image).toMatchObject({ width: 12, height: 6, samplesPerPixel: 1, bitsPerSample: 32 })
+		expect(image.data).toEqual(expected)
+	}
+})

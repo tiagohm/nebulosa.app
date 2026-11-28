@@ -1,7 +1,8 @@
-// Minimal baseline TIFF reader for the generator's NASA textures: the first image of the file, stored
-// in strips with interleaved samples (planar configuration 1), uncompressed or LZW without a predictor,
-// 8 or 16 bits per sample, in either byte order. Anything else (tiles, other compressions, predictors,
-// separate planes) fails instead of returning a wrong image.
+// Minimal baseline TIFF reader for the generators' NASA and USGS textures: the first image of the file, stored
+// in strips with interleaved samples (planar configuration 1, or a single sample), uncompressed or LZW without a
+// predictor, 8 or 16 bits per unsigned sample or 32-bit IEEE floating-point samples, in either byte order. Anything
+// else (tiles, other compressions, predictors, separate planes of several samples, other sample formats) fails
+// instead of returning a wrong image.
 
 // TIFF tags read by the reader.
 const TAG = {
@@ -16,10 +17,17 @@ const TAG = {
 	planarConfiguration: 284,
 	predictor: 317,
 	tileWidth: 322,
+	sampleFormat: 339,
 } as const
 
 // Byte size of each TIFF field type that may hold the tags read: BYTE, ASCII, SHORT, LONG, RATIONAL.
 const TYPE_SIZES: Readonly<Record<number, number>> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8 }
+
+// Sample format of unsigned integer samples.
+const UNSIGNED_SAMPLES = 1
+
+// Sample format of IEEE floating-point samples.
+const FLOAT_SAMPLES = 3
 
 // Compression of an uncompressed image.
 const NO_COMPRESSION = 1
@@ -44,10 +52,10 @@ export interface TiffImage {
 	readonly height: number
 	// Samples per pixel (3 for RGB).
 	readonly samplesPerPixel: number
-	// Bits per sample: 8 or 16.
-	readonly bitsPerSample: 8 | 16
+	// Bits per sample: 8 or 16 for unsigned samples, 32 for floating-point ones.
+	readonly bitsPerSample: 8 | 16 | 32
 	// Samples row by row from the top-left pixel, interleaved per pixel.
-	readonly data: Uint8Array | Uint16Array
+	readonly data: Uint8Array | Uint16Array | Float32Array
 }
 
 // Decodes the first image of a TIFF file.
@@ -91,13 +99,15 @@ export function readTiff(file: Uint8Array): TiffImage {
 	const counts = tags.get(TAG.stripByteCounts)
 
 	if (tags.has(TAG.tileWidth)) throw new Error('tiled TIFF images are not supported')
-	if (one(TAG.planarConfiguration, 1) !== 1) throw new Error('separate TIFF planes are not supported')
+	if (one(TAG.planarConfiguration, 1) !== 1 && samplesPerPixel !== 1) throw new Error('separate TIFF planes are not supported')
 	if (one(TAG.predictor, 1) !== 1) throw new Error('TIFF predictors are not supported')
 	if (compression !== NO_COMPRESSION && compression !== LZW_COMPRESSION) throw new Error(`TIFF compression ${compression} is not supported`)
-	if ((bits.length !== 1 && bits.length !== samplesPerPixel) || bits.some((e) => e !== bits[0]) || (bits[0] !== 8 && bits[0] !== 16)) throw new Error(`TIFF samples of ${bits.join(', ')} bits are not supported`)
+	const format = one(TAG.sampleFormat, UNSIGNED_SAMPLES)
+	const supported = format === FLOAT_SAMPLES ? bits[0] === 32 : format === UNSIGNED_SAMPLES && (bits[0] === 8 || bits[0] === 16)
+	if ((bits.length !== 1 && bits.length !== samplesPerPixel) || bits.some((e) => e !== bits[0]) || !supported) throw new Error(`TIFF samples of ${bits.join(', ')} bits in format ${format} are not supported`)
 	if (!offsets || !counts || offsets.length !== counts.length || offsets.length !== Math.ceil(height / rowsPerStrip)) throw new Error('corrupt TIFF strips')
 
-	const bitsPerSample = bits[0] === 8 ? 8 : 16
+	const bitsPerSample = bits[0] === 8 ? 8 : bits[0] === 16 ? 16 : 32
 	const bytesPerRow = (width * samplesPerPixel * bitsPerSample) / 8
 	const bytes = new Uint8Array(bytesPerRow * height)
 
@@ -112,9 +122,15 @@ export function readTiff(file: Uint8Array): TiffImage {
 	}
 
 	if (bitsPerSample === 8) return { width, height, samplesPerPixel, bitsPerSample, data: bytes }
+	const words = new DataView(bytes.buffer)
+
+	if (bitsPerSample === 32) {
+		const floats = new Float32Array(bytes.byteLength / 4)
+		for (let i = 0; i < floats.length; i++) floats[i] = words.getFloat32(i * 4, little)
+		return { width, height, samplesPerPixel, bitsPerSample, data: floats }
+	}
 
 	const samples = new Uint16Array(bytes.byteLength / 2)
-	const words = new DataView(bytes.buffer)
 	for (let i = 0; i < samples.length; i++) samples[i] = words.getUint16(i * 2, little)
 	return { width, height, samplesPerPixel, bitsPerSample, data: samples }
 }

@@ -13,7 +13,7 @@ It shows how the rings open and close and when the moons can be seen crossing th
 
 - Hosted by the Tools workspace, with its own clock, never the Sky clock.
 - Takes its states from the fast [Ephemeris Chain](ephemeris-chain.md): the kernels of the [SPICE Kernel Library](spice-kernel-library.md) when they hold every body of the scope, else the theories, through the toolkit's Saturn ring and satellite geometry and phenomena; the rings and the moons choose their source apart.
-- Shares its source selection and visibility with the [Jupiter Observing Planner](jupiter-observing-planner.md), and judges visibility on the nights of [Astro Weather](astro-weather.md) from the active site (see [Observing Sites and Time Zones](observing-sites-and-time-zones.md)).
+- Shares its source selection and visibility with the [Jupiter Observing Planner](jupiter-observing-planner.md) and its source selection and moon geometry with the [Planet Observing Planner](planet-observing-planner.md), and judges visibility on the nights of [Astro Weather](astro-weather.md) from the active site (see [Observing Sites and Time Zones](observing-sites-and-time-zones.md)).
 - Reads everything again when the kernel generation changes.
 - Opens the [SPICE Kernel Library](spice-kernel-library.md) (Manage Kernels) and the [Sky Map](sky-map.md) (Show in Sky, which sets the Sky clock to the tool's instant and selects Saturn).
 - Stores nothing and publishes no event.

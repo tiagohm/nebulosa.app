@@ -16,6 +16,7 @@ describe('registry', () => {
 			'framing',
 			'jupiter-observing-planner',
 			'saturn-observing-planner',
+			'planet-observing-planner',
 			'planetary-events',
 			'meteor-showers',
 			'artificial-satellites',

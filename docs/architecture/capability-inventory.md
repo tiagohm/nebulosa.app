@@ -92,6 +92,7 @@ Sky, ephemerides, and planning:
 - **Observing Planner**: Implemented ([Observing Planner](observing-planner.md)).
 - **Jupiter Observing Planner**: Implemented ([Jupiter Observing Planner](jupiter-observing-planner.md)).
 - **Saturn Observing Planner**: Implemented ([Saturn Observing Planner](saturn-observing-planner.md)).
+- **Planet Observing Planner**: Implemented ([Planet Observing Planner](planet-observing-planner.md)).
 - **Planetary Events**: Implemented ([Planetary Events](planetary-events.md)).
 - **Meteor Showers**: Implemented ([Meteor Showers](meteor-showers.md)).
 - **Artificial satellites**: Partial, mount tracking, brightness, and screening are not provided ([Artificial Satellites](artificial-satellites.md)).

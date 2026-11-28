@@ -155,6 +155,7 @@ Reading order for a new contributor: the [Glossary](#glossary), the [Architectur
 - [Observing Planner](architecture/observing-planner.md)
 - [Jupiter Observing Planner](architecture/jupiter-observing-planner.md)
 - [Saturn Observing Planner](architecture/saturn-observing-planner.md)
+- [Planet Observing Planner](architecture/planet-observing-planner.md)
 - [Astro Weather](architecture/astro-weather.md)
 - [Calculator](architecture/calculator.md)
 - [Astronomical Time Converter](architecture/astronomical-time-converter.md)

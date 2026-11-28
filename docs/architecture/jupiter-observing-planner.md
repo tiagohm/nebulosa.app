@@ -13,7 +13,7 @@ Planetary observers need to know when the moons, their shadows, and the Great Re
 
 - Hosted by the Tools workspace, with its own clock, never the Sky clock.
 - Takes every state from one source of the fast [Ephemeris Chain](ephemeris-chain.md): the kernels of the [SPICE Kernel Library](spice-kernel-library.md) when they hold every Jovian body, else the theories, through the toolkit's Jovian satellite geometry and phenomena.
-- Shares its source selection (`api/src/planetary.source.ts`) and its visibility (`api/src/planetary.visibility.ts`) with the [Saturn Observing Planner](saturn-observing-planner.md).
+- Shares its source selection (`api/src/planetary.source.ts`) and its visibility (`api/src/planetary.visibility.ts`) with the [Saturn Observing Planner](saturn-observing-planner.md), and its source selection with the [Planet Observing Planner](planet-observing-planner.md).
 - Judges visibility on the nights of [Astro Weather](astro-weather.md) and the planetary windows of the [Observing Planner](observing-planner.md), from the active site (see [Observing Sites and Time Zones](observing-sites-and-time-zones.md)).
 - Persists only the Great Red Spot model, one per server, entered by the operator, and publishes its changes (see [Persistence and State](persistence-and-state.md)).
 - Opens the [SPICE Kernel Library](spice-kernel-library.md) (Manage Kernels) and the [Sky Map](sky-map.md) (Show in Sky, which sets the Sky clock to the tool's instant and selects Jupiter).

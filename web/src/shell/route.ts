@@ -3,7 +3,7 @@ import { proxy } from 'valtio'
 // Navigation state of the tab: the active workspace, and for Tools the standalone tool shown. The URL path is the
 // source of truth, so each tab navigates independently and a reload reopens the same context.
 // Paths are /images, /sky, /tools, /tools/<tool>, /tools/calculator/<calculator id>, /tools/solar-eclipse-map/<eclipse id>,
-// /tools/lunar-eclipse-map/<eclipse id>, /tools/calibration-library/<group id>, /tools/image-stacking/<project id>/<step>,
+// /tools/lunar-eclipse-map/<eclipse id>, /tools/planet-observing-planner/<planet>, /tools/calibration-library/<group id>, /tools/image-stacking/<project id>/<step>,
 // /tools/artificial-satellites/<NORAD id>, /tools/observing-planner/<plan id>, /tools/framing/<framing id>, the Equipment
 // Control page
 // /equipment, /equipment/<device id>, /equipment/<device id>/indi for the INDI properties of the device, and
@@ -31,6 +31,7 @@ export const TOOL_IDS = [
 	'framing',
 	'jupiter-observing-planner',
 	'saturn-observing-planner',
+	'planet-observing-planner',
 	'planetary-events',
 	'meteor-showers',
 	'artificial-satellites',
@@ -76,6 +77,9 @@ export interface ToolsRoute {
 	readonly framing?: string
 	// Id of the shower Meteor Showers shows (such as iau:4); absent for its own choice and for every other tool.
 	readonly meteorShower?: string
+	// Planet the Planet Observing Planner shows (mercury, venus, mars, uranus, neptune or pluto, as the tool checks); absent
+	// for its own choice and for every other tool.
+	readonly planet?: string
 	// Id of the calculator the Calculator shows (such as sampling); absent for its first one and for every other tool.
 	readonly calculator?: string
 }
@@ -197,6 +201,7 @@ export function parseRoute(pathname: string): Route {
 		if (first === 'artificial-satellites' && second) return { workspace, tool: first, satellite: decodeURIComponent(second) }
 		if (first === 'observing-planner' && second) return { workspace, tool: first, plan: decodeURIComponent(second) }
 		if (first === 'meteor-showers' && second) return { workspace, tool: first, meteorShower: decodeURIComponent(second) }
+		if (first === 'planet-observing-planner' && second) return { workspace, tool: first, planet: decodeURIComponent(second) }
 		if (first === 'framing' && second) return { workspace, tool: first, framing: decodeURIComponent(second) }
 		if (first === 'calculator' && second) return { workspace, tool: first, calculator: decodeURIComponent(second) }
 		return ECLIPSE_MAP_TOOLS.has(first) && second ? { workspace, tool: first, eclipse: decodeURIComponent(second) } : { workspace, tool: first }
@@ -212,6 +217,7 @@ export function routePath(route: Route): string {
 	if (route.workspace === 'tools' && route.tool === 'artificial-satellites' && route.satellite) return `/tools/${route.tool}/${encodeURIComponent(route.satellite)}`
 	if (route.workspace === 'tools' && route.tool === 'observing-planner' && route.plan) return `/tools/${route.tool}/${encodeURIComponent(route.plan)}`
 	if (route.workspace === 'tools' && route.tool === 'meteor-showers' && route.meteorShower) return `/tools/${route.tool}/${encodeURIComponent(route.meteorShower)}`
+	if (route.workspace === 'tools' && route.tool === 'planet-observing-planner' && route.planet) return `/tools/${route.tool}/${encodeURIComponent(route.planet)}`
 	if (route.workspace === 'tools' && route.tool === 'framing' && route.framing) return `/tools/${route.tool}/${encodeURIComponent(route.framing)}`
 	if (route.workspace === 'tools' && route.tool === 'calculator' && route.calculator) return `/tools/${route.tool}/${encodeURIComponent(route.calculator)}`
 	if (route.workspace === 'tools' && route.tool) return ECLIPSE_MAP_TOOLS.has(route.tool) && route.eclipse ? `/tools/${route.tool}/${encodeURIComponent(route.eclipse)}` : `/tools/${route.tool}`

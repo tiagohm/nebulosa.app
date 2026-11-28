@@ -7,6 +7,7 @@ import { type GeographicLocation, siteObserver } from '../location/site'
 import { operationsState } from '../operations'
 import { addToObservingPlanner } from '../tools/observingplanner/observingplanner'
 import { exploreMinorBody } from '../tools/orbitalmechanics/orbitalmechanics.sources'
+import { openPlanetPlanner, PLANNER_PLANET_OF_CODE } from '../tools/planets/planets'
 import { Button } from '../ui/Button'
 import { Modal, ModalActions } from '../ui/Modal'
 import { Notice } from '../ui/Notice'
@@ -21,7 +22,8 @@ import { fetchSkyPosition } from './sky'
 // moves, which then leads instead. The tools follow on one row, named by the tool they open, with the full command as
 // their tooltip: Framing (the Framing tool centered on the object's J2000 position), Planner (Add to Observing Planner,
 // for a catalog object, a major body other than the Sun, a minor body, or the Sky point as fixed coordinates named by
-// them, which opens the tool to choose a plan, changing nothing else), and Orbit for a minor body. A slew points the mount at the object after an explicit
+// them, which opens the tool to choose a plan, changing nothing else), Planets (Open in Planet Observing Planner, for
+// Mercury, Venus, Mars, Uranus, Neptune and Pluto, on that planet), and Orbit for a minor body. A slew points the mount at the object after an explicit
 // confirmation, then shows the real outcome of the operation as the server reports it, as a status in words. The target is
 // resolved by the server at the real current time, whatever instant the Sky shows; the dialog previews where the object is
 // now for the observer, and Slew waits for that preview: it stays disabled while the object is located or below the
@@ -79,6 +81,7 @@ export function ObjectActions({ target, targetName, observer, onOpenFraming }: O
 	const moving = runtime.state?.slewing === true || progress?.state === 'running'
 	const connected = !!mount && runtime.state?.connected === true
 	const plannable = plannerTarget(target, targetName)
+	const planet = target.kind === 'body' ? PLANNER_PLANET_OF_CODE[target.code] : undefined
 	// What the slew points at, in the button and the confirmation.
 	const what = target.kind === 'coordinates' ? 'Point' : 'Object'
 
@@ -137,6 +140,11 @@ export function ObjectActions({ target, targetName, observer, onOpenFraming }: O
 				{plannable && (
 					<Button variant="secondary" title="Add to Observing Planner" onClick={() => addToObservingPlanner({ target: plannable, name: targetName })}>
 						Planner
+					</Button>
+				)}
+				{planet && (
+					<Button variant="secondary" title="Open in Planet Observing Planner" onClick={() => openPlanetPlanner(planet)}>
+						Planets
 					</Button>
 				)}
 				{target.kind === 'minorBody' && (

@@ -70,6 +70,7 @@ import { createOperationHistoryRoutes, OperationRecorder } from './operationhist
 import { createOperationRoutes, OperationRegistry } from './operations'
 import { createOrbitalMechanicsRoutes, OrbitalMechanicsService } from './orbitalmechanics'
 import { createPlanetaryEventsRoutes, PlanetaryEventsService } from './planetaryevents'
+import { createPlanetRoutes, PlanetPlannerService } from './planets'
 import { createPlateSolvingRoutes, PlateSolvingService } from './platesolving'
 import { createQuadIndexDownloadRoutes, DEFAULT_QUAD_INDEX_DIRECTORY, QuadIndexDownloads } from './platesolving.downloads'
 import { createRotatorRoutes, RotatorCommands } from './rotators'
@@ -586,6 +587,41 @@ export type {
 	StationEvent,
 } from './planetaryevents.astronomy'
 export type { PlanetaryAtEvent, PlanetaryBodyHorizontal, PlanetaryEventsVisibility, PlanetaryEventsVisibilityRequest, PlanetaryEventVisibility, PlanetaryObservingWindow, PlanetaryVisibilityEvent, PlanetaryVisibilityProfile, PlanetaryVisibilityReason, PlanetaryVisibilityStatus } from './planetaryevents.visibility'
+export type { PlanetErrorCode } from './planets'
+export type {
+	AnalyticalPlanetSource,
+	PlanetApparition,
+	PlanetApparitionRequest,
+	PlanetCentralMeridian,
+	PlanetDisk,
+	PlanetElongation,
+	PlanetElongations,
+	PlanetElongationsRequest,
+	PlanetFallbackReason,
+	PlanetFeatures,
+	PlanetHeliacalPhase,
+	PlanetInfo,
+	PlanetLongitudeConvention,
+	PlanetMoons,
+	PlanetMoonState,
+	PlanetScope,
+	PlanetSignature,
+	PlanetSiteNight,
+	PlanetSource,
+	PlanetSourceReport,
+	PlanetSourceRequest,
+	PlanetSpan,
+	PlanetState,
+	PlanetStateRequest,
+	PlanetTrack,
+	PlanetTrackMoon,
+	PlanetTrackRequest,
+	PlanetVisibilityPhaseKind,
+	PlanetWindows,
+	PlanetWindowsRequest,
+	PlannerMoon,
+	PlannerPlanet,
+} from './planets.astronomy'
 export type { SaturnErrorCode, SaturnEvents } from './saturn'
 export type {
 	SaturnElongation,
@@ -1335,6 +1371,10 @@ const jupiterPlanner = new JupiterPlannerService({ kernels: spiceKernels, night:
 const saturnPlanner = new SaturnPlannerService({ kernels: spiceKernels, night: (request) => astroWeather.night(request) })
 const planetaryEvents = new PlanetaryEventsService({ kernels: spiceKernels })
 
+// Read-only predictions of the Planet Observing Planner (Mercury, Venus, Mars, Uranus, Neptune and Pluto) over the SPICE
+// kernels or the analytical theories, with the site's windows over the nights of Astro Weather.
+const planetPlanner = new PlanetPlannerService({ kernels: spiceKernels, night: (request) => astroWeather.night(request) })
+
 // Meteor shower catalog of the IAU Meteor Data Center with its curated visual subset, its snapshots in the operational
 // database, and the observing nights of a shower over the nights of Astro Weather; a refreshed catalog is sent to every tab.
 const meteorShowers = new MeteorShowersService({ store: new MeteorShowerStore(database), night: (request) => astroWeather.night(request), kernels: spiceKernels, publish: broadcast })
@@ -1596,6 +1636,7 @@ export const routes = {
 	...createJupiterRoutes(jupiterPlanner),
 	...createSaturnRoutes(saturnPlanner),
 	...createPlanetaryEventsRoutes(planetaryEvents),
+	...createPlanetRoutes(planetPlanner),
 	...createMeteorShowersRoutes(meteorShowers),
 	...createAstronomicalTimeRoutes(astronomicalTime),
 	...createSatelliteRoutes(satellites),

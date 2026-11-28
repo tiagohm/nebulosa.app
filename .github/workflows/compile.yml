@@ -40,6 +40,9 @@ jobs:
             - name: Generate Moon Assets
               run: bun make:moon
 
+            - name: Generate Mars Assets
+              run: bun make:mars
+
             - name: Generate Meteor Shower Catalog
               run: bun make:meteors
 

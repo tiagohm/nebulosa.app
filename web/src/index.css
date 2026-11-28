@@ -160,6 +160,31 @@
 	--color-moon-iapetus: oklch(0.64 0.07 255);
 }
 
+/* Colours of the Planet Observing Planner's viewer, moon chart, and apparition chart (web/src/tools/planets): each
+   planet's schematic disk toned down like Jupiter's and Saturn's, so it is never the brightest fill of a night screen
+   (warm gray Mercury, cream Venus, rust Mars, pale cyan Uranus, blue Neptune, beige Pluto), its night side a near-black
+   step; and the moons at the map hues' low chroma, a step apart in lightness within each system (gray Phobos and
+   icy-blue Deimos; mauve Miranda, icy Ariel, slate Umbriel, khaki Titania, gray-teal Oberon; pink-ice Triton; gray
+   Charon), kept away from the signal colours and from the ember accent, which rings the moon of the selected event. */
+@theme static {
+	--color-planet-mercury: oklch(0.66 0.015 70);
+	--color-planet-venus: oklch(0.8 0.04 90);
+	--color-planet-mars: oklch(0.62 0.09 45);
+	--color-planet-uranus: oklch(0.76 0.05 200);
+	--color-planet-neptune: oklch(0.62 0.07 255);
+	--color-planet-pluto: oklch(0.7 0.04 70);
+	--color-planet-night: oklch(0.2 0.005 260);
+	--color-moon-phobos: oklch(0.7 0.015 80);
+	--color-moon-deimos: oklch(0.74 0.07 225);
+	--color-moon-miranda: oklch(0.72 0.08 305);
+	--color-moon-ariel: oklch(0.86 0.025 230);
+	--color-moon-umbriel: oklch(0.64 0.05 255);
+	--color-moon-titania: oklch(0.76 0.07 115);
+	--color-moon-oberon: oklch(0.72 0.06 195);
+	--color-moon-triton: oklch(0.8 0.05 10);
+	--color-moon-charon: oklch(0.72 0.015 80);
+}
+
 @layer base {
 	html {
 		color-scheme: dark;

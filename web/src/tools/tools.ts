@@ -19,6 +19,7 @@ import { ObservatoryCamerasView } from './observatorycameras/ObservatoryCamerasV
 import { ObservingPlanner } from './observingplanner/ObservingPlannerView'
 import { OrbitalMechanicsExplorer } from './orbitalmechanics/OrbitalMechanicsExplorer'
 import { PlanetaryEvents } from './planetaryevents/PlanetaryEventsView'
+import { PlanetPlanner } from './planets/PlanetPlannerView'
 import { SaturnPlanner } from './saturn/SaturnPlannerView'
 import { SolarEclipseMap } from './solareclipse/SolarEclipseMap'
 import { SpiceKernelLibrary } from './spicekernels/SpiceKernelLibrary'
@@ -200,6 +201,45 @@ export const TOOL_DEFINITIONS: Readonly<Record<ToolId, ToolDefinition>> = {
 		icon: 'saturn',
 		view: SaturnPlanner,
 	},
+	'planet-observing-planner': {
+		id: 'planet-observing-planner',
+		label: 'Planet Observing Planner',
+		summary: 'Shows Mercury to Pluto and their moons.',
+		description: 'The disk, phase, and moons of Mercury, Venus, Mars, Uranus, Neptune, and Pluto, the Martian central meridian and season, greatest elongations of the moons, the apparition over months, and the windows of your site, with daylight windows for Mercury and Venus.',
+		keywords: [
+			'planets',
+			'Mercury',
+			'Venus',
+			'Mars',
+			'Uranus',
+			'Neptune',
+			'Pluto',
+			'Phobos',
+			'Deimos',
+			'Miranda',
+			'Ariel',
+			'Umbriel',
+			'Titania',
+			'Oberon',
+			'Triton',
+			'Charon',
+			'moons',
+			'phase',
+			'dichotomy',
+			'central meridian',
+			'CM',
+			'Ls',
+			'Mars season',
+			'Mars Year',
+			'albedo features',
+			'dust storm',
+			'daylight',
+			'apparition',
+			'greatest elongation',
+		],
+		icon: 'planet',
+		view: PlanetPlanner,
+	},
 	'planetary-events': {
 		id: 'planetary-events',
 		label: 'Planetary Events',
@@ -318,7 +358,7 @@ export interface ToolGroup {
 export const TOOL_GROUPS: readonly ToolGroup[] = [
 	{
 		label: 'Planning',
-		tools: ['astro-weather', 'observing-planner', 'framing', 'planetary-events', 'meteor-showers', 'jupiter-observing-planner', 'saturn-observing-planner', 'artificial-satellites', 'close-approaches', 'solar-eclipse-map', 'lunar-eclipse-map'],
+		tools: ['astro-weather', 'observing-planner', 'framing', 'planetary-events', 'meteor-showers', 'jupiter-observing-planner', 'saturn-observing-planner', 'planet-observing-planner', 'artificial-satellites', 'close-approaches', 'solar-eclipse-map', 'lunar-eclipse-map'],
 	},
 	{ label: 'Rig & Observatory', tools: ['meridian-flip', 'mount-remote-control', 'mount-pointing-model', 'observatory-cameras', 'alpaca-server'] },
 	{ label: 'Frames', tools: ['calibration-library', 'image-stacking'] },

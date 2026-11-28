@@ -101,7 +101,7 @@ export function EquipmentModal() {
 	}
 
 	return (
-		<Modal open={open} onClose={close} title="Equipment Setup" className="max-w-[760px]" fit>
+		<Modal open={open} onClose={close} title="Equipment Setup" className="max-w-3xl" fit>
 			<div className="flex min-h-0 flex-col gap-5">
 				<div className="flex flex-col gap-1">
 					<p className="m-0">Assign and connect the devices of this profile, and enter the telescope optics no device reports.</p>

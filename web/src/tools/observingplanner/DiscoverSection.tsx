@@ -8,6 +8,7 @@ import type { SiteLocation } from '../../location/site'
 import { formatMagnitude } from '../../sky/format'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
+import { Field } from '../../ui/Field'
 import { IconButton } from '../../ui/IconButton'
 import { Notice } from '../../ui/Notice'
 import { NumberInput } from '../../ui/NumberInput'
@@ -53,9 +54,6 @@ const CATALOG_COLUMNS: readonly TableColumn[] = ['Target', 'Type', 'Const.', { k
 // What Discover can list, in display order, and the label of each.
 const DISCOVER_SOURCES: readonly DiscoverSource[] = ['catalog', 'minorBodies']
 const DISCOVER_SOURCE_LABELS: Readonly<Record<DiscoverSource, string>> = { catalog: 'Sky Catalog', minorBodies: 'Asteroids & Comets' }
-
-// Uppercase label of a group of controls, the field label style.
-const GROUP_LABEL = 'm-0 text-xs font-medium tracking-[0.08em] text-ink-200 uppercase'
 
 export interface DiscoverSectionProps {
 	// Location of the tool; undefined without one, which leaves only the catalog listing.
@@ -105,21 +103,19 @@ function CatalogDiscovery({ location, timeZone, onAdd }: DiscoverSectionProps) {
 					<NumberInput label="Faintest magnitude" className="w-40" value={filter.maximumMagnitude} min={-2} max={20} step={0.5} onChange={(value) => (observingPlannerState.filter.maximumMagnitude = value)} />
 				</div>
 				<div className="flex flex-wrap gap-x-8 gap-y-3">
-					<div className="flex flex-col gap-2">
-						<p className={GROUP_LABEL}>Classes</p>
+					<Field label="Classes">
 						<div className="flex flex-wrap gap-x-4 gap-y-2">
 							{CATALOG_CLASSES.map((value) => (
 								<Checkbox key={value} label={CLASS_LABELS[value]} checked={filter.classes.includes(value)} onChange={(checked) => toggleClass(value, checked)} />
 							))}
 						</div>
-					</div>
-					<div className="flex flex-col gap-2">
-						<p className={GROUP_LABEL}>Also include</p>
+					</Field>
+					<Field label="Also include">
 						<div className="flex flex-wrap gap-x-4 gap-y-2">
 							<Checkbox label="Moon and planets" checked={filter.includeBodies} onChange={(checked) => (observingPlannerState.filter.includeBodies = checked)} />
 							<Checkbox label="Unknown magnitudes" checked={filter.includeUnknownMagnitude} onChange={(checked) => (observingPlannerState.filter.includeUnknownMagnitude = checked)} />
 						</div>
-					</div>
+					</Field>
 				</div>
 				<div className="flex flex-wrap gap-2">
 					<Button disabled={!ready || state.discoveryLoading} title={ready ? undefined : 'Set the observing site of this profile to rank the targets of a night'} onClick={() => location && void discover(observingPlannerState, location)}>

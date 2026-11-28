@@ -12,6 +12,7 @@ import { Button } from '../../ui/Button'
 import { FavoriteButton } from '../../ui/FavoriteButton'
 import { inputClassName } from '../../ui/Field'
 import { IconButton } from '../../ui/IconButton'
+import { SectionHeading } from '../../ui/SectionHeading'
 import { artificialSatellitesState, searchSatelliteList, selectSatellite } from './artificialsatellites'
 
 // Satellite search of the Artificial Satellites toolbar, as the Sky's object search: the server's catalog (never
@@ -146,7 +147,7 @@ export function SatelliteSearch({ observer, onOpenGroups, inputRef }: SatelliteS
 				/>
 				{open && (
 					<div onMouseDown={(e) => e.preventDefault()} className="absolute top-full right-0 left-0 z-30 mt-1 sm:right-auto sm:w-[max(100%,22rem)] max-h-[min(28rem,70vh)] overflow-y-auto rounded-md border border-line-100 bg-base-200 py-1 shadow-[0_12px_32px_rgb(0_0_0/0.45)]">
-						<p className="m-0 px-3 pt-1 pb-1 text-xs font-medium tracking-[0.08em] text-ink-300 uppercase">{showFavorites ? 'Favorites' : 'Satellites'}</p>
+						<SectionHeading className="px-3 pt-1 pb-1">{showFavorites ? 'Favorites' : 'Satellites'}</SectionHeading>
 						{items.map((satellite, index) => (
 							<div key={satellite.noradId} onMouseEnter={() => setActive(index)} className={cn('flex items-center pr-1', index === activeIndex ? 'bg-base-300' : 'bg-transparent')}>
 								<button type="button" title={satellite.noradId === selectedId ? 'Selected' : `Selects ${satellite.name}.`} onClick={() => choose(satellite)} className="flex min-w-0 flex-1 cursor-pointer flex-col border-0 bg-transparent px-3 py-1.5 text-left">

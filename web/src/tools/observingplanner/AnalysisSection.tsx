@@ -10,6 +10,7 @@ import { Button } from '../../ui/Button'
 import { DataList, DataRow } from '../../ui/DataRow'
 import { DisclosureSummary } from '../../ui/DisclosureSummary'
 import { Notice } from '../../ui/Notice'
+import { HeadedReadout } from '../../ui/Readout'
 import { SectionHeading } from '../../ui/SectionHeading'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { TextInput } from '../../ui/TextInput'
@@ -144,10 +145,9 @@ export function AnalysisSection({ location, activeSite, timeZone, onAdd }: Analy
 							</DataList>
 						</section>
 						<section className="flex flex-col gap-2 rounded-md border border-line-100 bg-base-100 p-4">
-							<SectionHeading>Score</SectionHeading>
 							{analysis.score ? (
 								<>
-									<p className="m-0 text-2xl font-medium text-ink-100 tabular-nums">{formatScore(analysis.score.value)}</p>
+									<HeadedReadout label="Score">{formatScore(analysis.score.value)}</HeadedReadout>
 									<DataList>
 										{(Object.keys(FACTOR_LABELS) as (keyof typeof FACTOR_LABELS)[]).map((factor) => {
 											const value = analysis.score!.factors[factor]
@@ -161,7 +161,10 @@ export function AnalysisSection({ location, activeSite, timeZone, onAdd }: Analy
 									<FoldedNote summary="A relative ranking, not a predicted signal-to-noise ratio or sky brightness.">It ranks the windows that pass the hard constraints (model {analysis.score.modelVersion}). Altitudes are geometric, without refraction or a local horizon.</FoldedNote>
 								</>
 							) : (
-								<p className="m-0 text-sm text-ink-300">Scored only inside a window.</p>
+								<>
+									<SectionHeading>Score</SectionHeading>
+									<p className="m-0 text-sm text-ink-300">Scored only inside a window.</p>
+								</>
 							)}
 						</section>
 					</div>

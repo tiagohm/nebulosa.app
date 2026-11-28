@@ -19,7 +19,7 @@ import type {
 	StackingSettings,
 	StackingValidation,
 } from 'api'
-import { formatDegrees, formatFixed, MISSING } from '../../format'
+import { formatDegrees, formatExposureTime, formatFixed, MISSING } from '../../format'
 import type { StatusTone } from '../../ui/StatusBadge'
 import { masterName } from '../calibrationlibrary/library'
 
@@ -289,7 +289,7 @@ export function masterText(candidate: Pick<StackingMasterCandidate, 'masterId' |
 
 // Title of a cohort: its filter, exposure, and frames.
 export function cohortText(cohort: Pick<StackingCohort, 'groupKey' | 'target' | 'frames'>) {
-	const exposure = cohort.target.exposure === undefined ? 'unknown exposure' : `${cohort.target.exposure} s`
+	const exposure = cohort.target.exposure === undefined ? 'unknown exposure' : formatExposureTime(cohort.target.exposure)
 	return `${cohort.groupKey} · ${exposure} · ${cohort.frames === 1 ? '1 frame' : `${cohort.frames} frames`}`
 }
 

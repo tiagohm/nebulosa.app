@@ -223,7 +223,7 @@ export function SolarEclipseMap() {
 							<LegendItem layer="labels" label="Names of the points" swatch={<span className="font-mono text-xs font-semibold text-ink-100">P1</span>} checked={layers.labels} />
 						</EclipseMapLegend>
 					)}
-					{loading && <p className="pointer-events-none absolute top-3 left-3 m-0 text-xs text-ink-300">Computing the eclipse…</p>}
+					{loading && <p className="pointer-events-none absolute top-3 left-3 m-0 rounded-sm bg-base-100/90 px-2 py-1 text-xs text-ink-200">Computing the eclipse…</p>}
 					{notice && !loading && <p className="pointer-events-none absolute top-3 left-3 m-0 rounded-sm bg-base-100/90 px-2 py-1 text-xs text-ink-200">{notice}</p>}
 					{error && (
 						<div className="absolute inset-0 bg-base-000/80">

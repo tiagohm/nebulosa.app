@@ -1,7 +1,7 @@
 import type { CloseApproach, CloseApproachBody, CloseApproachErrorCode, CloseApproachFilters, CloseApproachHistoryFilters, CloseApproachPageResponse, CloseApproachSort, CloseApproachSortField, MinorBody, MinorBodyDetailsResponse, SkyPositionResponse } from 'api'
 import { AU_KM } from 'nebulosa/src/core/constants'
 import { proxy } from 'valtio'
-import { formatSpeed } from '../../format'
+import { formatCount, formatKilometers, formatSpeed } from '../../format'
 import { type ApiFetch, ApiResponseError, browserFetch, fetchJson } from '../../http'
 import { type GeographicLocation, locationKey, siteObserver } from '../../location/site'
 import { type CloseApproachDistanceDisplay, type CloseApproachPreferences, DEFAULT_CLOSE_APPROACH_PREFERENCES } from '../../profile/schema'
@@ -579,13 +579,13 @@ const DISTANCE_UNIT_NAMES: Readonly<Record<CloseApproachDistanceDisplay, string>
 // Writes a number with `digits` significant digits, never in exponential notation: a value with more whole digits than
 // that is rounded to a whole number, grouped by thousands.
 function significant(value: number, digits: number) {
-	return Math.abs(value) >= 10 ** digits ? Math.round(value).toLocaleString('en-US') : value.toPrecision(digits)
+	return Math.abs(value) >= 10 ** digits ? formatCount(Math.round(value)) : value.toPrecision(digits)
 }
 
 // Formats a distance in AU in a unit. A kilometer has no fraction worth showing, and its thousands are grouped.
 export function formatDistance(au: number, unit: CloseApproachDistanceDisplay) {
 	const value = distanceValue(au, unit)
-	return unit === 'km' ? `${Math.round(value).toLocaleString('en-US')} km` : `${significant(value, 4)} ${DISTANCE_UNIT_NAMES[unit]}`
+	return unit === 'km' ? formatKilometers(value) : `${significant(value, 4)} ${DISTANCE_UNIT_NAMES[unit]}`
 }
 
 // Formats the 3-sigma bounds of a distance in AU in one unit, with the digits that tell them apart; absent without both.

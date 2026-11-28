@@ -111,7 +111,7 @@ function Curated({ catalog, selected, onSelect }: CuratedProps) {
 						{ key: 'size', label: 'Size', numeric: true, className: 'max-sm:hidden' },
 						{ key: 'action', label: '' },
 					]}
-					className="max-h-[32rem]"
+					className="max-h-128"
 				>
 					{shown.map((item) => (
 						<CatalogRow key={item.id} item={item} selected={item.id === selected} onSelect={() => onSelect(item.id)} />

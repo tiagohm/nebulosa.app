@@ -18,7 +18,7 @@ import { Calculate } from './Calculate'
 import { type BodyNames, bodyNames, epochDate, naifName, READINESS, SOURCE_LABELS } from './format'
 import { KernelDetails, KernelSegments } from './KernelDetails'
 import { LibrarySection } from './LibrarySection'
-import { fetchSpiceBodies, fetchSpiceCatalog, importSpiceKernel, spiceKernelsState, updateSpiceKernel } from './spicekernels'
+import { fetchSpiceBodies, fetchSpiceCatalog, importSpiceKernel, refreshSpiceKernels, spiceKernelsState, updateSpiceKernel } from './spicekernels'
 
 // SPICE Kernel Library tool: the SPK files the server evaluates for accurate solar-system positions, shared by every tab
 // and profile. Installed lists them by precedence with their readiness, enabled flag, and coverage, and a selected one
@@ -157,7 +157,21 @@ function Installed({ kernels, names, selected, onSelect }: InstalledProps) {
 	const state = useSnapshot(spiceKernelsState)
 	const snapshot = state.snapshot
 
-	if (!snapshot) return <EmptyState title="Loading" description="Reading the library of the server." />
+	if (!snapshot) {
+		return state.loadFailed ? (
+			<EmptyState
+				title="Library not read"
+				description="The server is unreachable. The library is read again when the connection returns."
+				action={
+					<Button variant="secondary" onClick={() => void refreshSpiceKernels(spiceKernelsState)}>
+						Try Again
+					</Button>
+				}
+			/>
+		) : (
+			<EmptyState title="Loading" description="Reading the library of the server." />
+		)
+	}
 	if (kernels.length === 0) return <EmptyState title="No kernels" description="Download the planetary kernel or generate a small-body kernel in Add Kernel, or import a .bsp file." />
 
 	const usable = kernels.filter((e) => e.readiness === 'ready').length

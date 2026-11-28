@@ -1,7 +1,7 @@
 import type { SpiceKernelDetails, SpiceKernelSegment, SpiceKernelSummary } from 'api'
 import { useCallback, useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatByteSize, formatDate, formatZonedDateTime } from '../../format'
+import { formatByteSize, formatDate, formatSentence, formatZonedDateTime } from '../../format'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { Actions } from '../../ui/Actions'
@@ -87,7 +87,7 @@ export function KernelDetails({ kernel, onDeleted }: KernelDetailsProps) {
 					</Notice>
 				)}
 				{kernel.readiness === 'unsupported' && <Notice>No segment of this file can be evaluated: the server reads only J2000 segments of SPK types 2, 3, 9, 17, and 21.</Notice>}
-				{kernel.failure && <Notice error>{kernel.failure}</Notice>}
+				{kernel.failure && <Notice error>{formatSentence(kernel.failure)}</Notice>}
 				{state.errors[key] && <Notice error>{state.errors[key]}</Notice>}
 				<DataList>
 					<DataRow label="Source">

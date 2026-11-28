@@ -5,11 +5,12 @@ import { useSnapshot } from 'valtio'
 import { MISSING } from '../../format'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { EmptyState } from '../../shell/WorkspaceLayout'
+import { ChartLegend, LegendItem } from '../../ui/ChartLegend'
 import { Notice } from '../../ui/Notice'
 import { Select } from '../../ui/Select'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { VirtualList } from '../../ui/VirtualList'
-import { type BodyNames, epochDate, epochDateTime, epochOf, naifName, USAGE } from './format'
+import { type BodyNames, epochDate, epochDateTime, epochOf, kernelName, naifName, USAGE } from './format'
 import { LibrarySection } from './LibrarySection'
 import { setSpiceBodyPreference, spiceKernelsState, timelinePlacement, timelineSpan } from './spicekernels'
 
@@ -21,11 +22,6 @@ import { setSpiceBodyPreference, spiceKernelsState, timelinePlacement, timelineS
 
 // Value of the preference control that follows the load order alone.
 const LOAD_ORDER = ''
-
-// Name of a kernel by its id, or the id when the library no longer has it.
-function kernelName(kernels: readonly SpiceKernelSummary[], id: string) {
-	return kernels.find((e) => e.id === id)?.name ?? id
-}
 
 interface BodiesProps {
 	// Bodies of the current set; undefined while they are read.
@@ -179,9 +175,24 @@ function Timeline({ body, kernels, names }: BodyDetailsProps) {
 			</ol>
 			<div className="flex justify-between text-xs leading-4 text-ink-300">
 				<span>{epochDate(span.start)}</span>
-				{today !== undefined && <span>Line: today</span>}
 				<span>{epochDate(span.end)}</span>
 			</div>
+			<ChartLegend>
+				<LegendItem label="Coverage">
+					<rect y="1" width="16" height="8" rx="1" fill="var(--color-line-200)" />
+				</LegendItem>
+				<LegendItem label="Selected">
+					<rect y="1" width="16" height="8" rx="1" fill="var(--color-ink-200)" />
+				</LegendItem>
+				<LegendItem label="Unsupported">
+					<rect y="1" width="16" height="8" rx="1" fill="var(--color-danger)" fillOpacity={0.6} />
+				</LegendItem>
+				{today !== undefined && (
+					<LegendItem label="Today">
+						<line x1="8" y1="0" x2="8" y2="10" stroke="var(--color-ink-100)" />
+					</LegendItem>
+				)}
+			</ChartLegend>
 		</div>
 	)
 }

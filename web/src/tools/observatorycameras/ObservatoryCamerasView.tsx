@@ -85,7 +85,7 @@ export function ObservatoryCamerasView() {
 					{moveError && <Notice error>{moveError}</Notice>}
 					{state.loadError && !state.loaded && <Notice error>{state.loadError}</Notice>}
 					{state.loaded && cameras.length === 0 ? (
-						<div className="rounded-sm border border-line-100 bg-base-100">
+						<div className="rounded-md border border-line-100 bg-base-100">
 							<EmptyState
 								title={Object.keys(state.cameras).length === 0 ? 'No camera yet' : 'No camera of this site'}
 								description="Add the RTSP address of an IP camera watching the observatory; its video is relayed to this browser only while you watch it."

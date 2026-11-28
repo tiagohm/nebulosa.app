@@ -2,7 +2,7 @@ import type { SpiceBody, SpiceChainLink, SpiceEvaluation, SpiceEvaluationResult,
 import { AU_KM } from 'nebulosa/src/core/constants'
 import { formatHMS, formatSignedDMS } from 'nebulosa/src/math/units/angle'
 import { useCallback, useMemo, useState } from 'react'
-import { formatArcsec, formatDateTime, formatDegrees, formatFixed, formatFullTurn, formatKilometers, formatSpeed, MISSING } from '../../format'
+import { formatArcsec, formatDateTime, formatDegrees, formatFixed, formatFullTurn, formatKilometers, formatSigned, formatSpeed, MISSING } from '../../format'
 import { EmptyState } from '../../shell/WorkspaceLayout'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
@@ -11,7 +11,7 @@ import { Select } from '../../ui/Select'
 import { Cell, Row, Table } from '../../ui/Table'
 import { TextInput } from '../../ui/TextInput'
 import { VirtualSelect } from '../../ui/VirtualSelect'
-import { type BodyNames, epochDate, naifName, withMinus } from './format'
+import { type BodyNames, epochDate, kernelName, naifName, withMinus } from './format'
 import { LibrarySection } from './LibrarySection'
 import { evaluateSpice, evaluationDifference } from './spicekernels'
 
@@ -144,11 +144,6 @@ export function Calculate({ bodies, kernels, names }: CalculateProps) {
 	)
 }
 
-// Name of a kernel by its id, or the id when the library no longer has it.
-function kernelName(kernels: readonly SpiceKernelSummary[], id: string) {
-	return kernels.find((e) => e.id === id)?.name ?? id
-}
-
 // Text of a chain: each link as "body → center: kernel #segment".
 function chainText(chain: readonly SpiceChainLink[], kernels: readonly SpiceKernelSummary[], names: BodyNames) {
 	return chain.map((e) => `${naifName(e.body, names)} → ${naifName(e.center, names)}: ${kernelName(kernels, e.kernelId)} #${e.segment}${e.preferred ? ' (preferred)' : ''}`)
@@ -179,9 +174,9 @@ interface Quantity {
 	readonly difference?: (a: SpiceEvaluation, b: SpiceEvaluation) => string
 }
 
-// Signed difference with a fixed number of decimals.
+// Signed difference with a fixed number of decimals and a unit.
 function signed(value: number, digits: number, unit: string) {
-	return `${value >= 0 ? '+' : '−'}${formatFixed(Math.abs(value), digits)} ${unit}`
+	return `${formatSigned(value, digits)} ${unit}`
 }
 
 // Quantities shown for each source.

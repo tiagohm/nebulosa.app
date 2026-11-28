@@ -2,6 +2,7 @@ import type { MeridianFlipMonitor, MeridianMechanicalAssessment, MeridianMonitor
 import { cn } from 'cn'
 import { formatClockTime, formatLocalTime } from '../../format'
 import { useActiveTimeZone } from '../../location/useLocation'
+import { ChartLegend } from '../../ui/ChartLegend'
 import { Notice } from '../../ui/Notice'
 import { Readout } from '../../ui/Readout'
 import { StatusBadge, type StatusTone } from '../../ui/StatusBadge'
@@ -136,14 +137,14 @@ function Timeline({ monitor, now }: { readonly monitor: MeridianFlipMonitor; rea
 				<span>Closes {formatLocalTime(windowClosesAt, timeZone, now)}</span>
 			</div>
 			{!inside && <Notice>{now < start ? 'Now is before the timeline, which starts shortly before the early warning.' : 'Now is past the end of the timeline: the window closed.'}</Notice>}
-			<ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-xs leading-4 text-ink-300">
+			<ChartLegend>
 				{TIMELINE_LEGEND.map(({ mark, label }) => (
-					<li key={label} className="flex items-center gap-1.5">
+					<span key={label} className="inline-flex items-center gap-1.5">
 						<span className={cn('flex-none', mark)} />
 						{label}
-					</li>
+					</span>
 				))}
-			</ul>
+			</ChartLegend>
 		</div>
 	)
 }

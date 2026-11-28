@@ -8,6 +8,7 @@ import { Icon } from '../../ui/Icon'
 import { IconButton } from '../../ui/IconButton'
 import { Notice } from '../../ui/Notice'
 import { StatusBadge } from '../../ui/StatusBadge'
+import { useNow } from '../../useNow'
 import { CameraVideo, requestFullscreen } from './CameraVideo'
 import { observatoryCamerasState } from './observatorycameras'
 import { canPictureInPicture, togglePictureInPicture } from './pictureinpicture'
@@ -35,20 +36,6 @@ export interface CameraTileProps {
 	readonly onEnlarge: (camera: ObservatoryCamera) => void
 	// Moves the camera up (-1) or down (1).
 	readonly onMove: (camera: ObservatoryCamera, direction: -1 | 1) => void
-}
-
-// Returns the seconds elapsed since startedAt (milliseconds since the Unix epoch), updated every second; undefined
-// without a start.
-export function useElapsed(startedAt: number | undefined) {
-	const [now, setNow] = useState(Date.now)
-
-	useEffect(() => {
-		if (startedAt === undefined) return
-		const timer = setInterval(() => setNow(Date.now()), 1000)
-		return () => clearInterval(timer)
-	}, [startedAt])
-
-	return startedAt === undefined ? undefined : (now - startedAt) / 1000
 }
 
 // Returns why a camera cannot play now, or undefined when it can.
@@ -81,7 +68,7 @@ export function CameraTile({ camera, arranging, canMove, onEdit, onEnlarge, onMo
 	}, [camera.id])
 
 	return (
-		<article className="flex min-w-0 flex-col overflow-hidden rounded-sm border border-line-100 bg-base-100">
+		<article className="flex min-w-0 flex-col overflow-hidden rounded-md border border-line-100 bg-base-100">
 			<CameraFrame cameraId={camera.id} frameRef={frame} videoRef={video} />
 			<div className="flex flex-col gap-2 p-3">
 				<div className="flex min-w-0 items-center gap-2">
@@ -140,7 +127,9 @@ export function CameraMeta({ camera }: { readonly camera: ObservatoryCamera }) {
 	const { streams } = useSnapshot(observatoryCamerasState)
 	const { sites } = useSnapshot(siteState)
 	const player = players[camera.id]
-	const elapsed = useElapsed(player?.status === 'playing' ? player.startedAt : undefined)
+	const startedAt = player?.status === 'playing' ? player.startedAt : undefined
+	const now = useNow(startedAt !== undefined)
+	const elapsed = startedAt === undefined ? undefined : (now - startedAt) / 1000
 	const site = camera.observingSiteId === undefined ? 'Every site' : (sites.find((s) => s.id === camera.observingSiteId)?.name ?? 'Every site')
 	const viewers = otherViewers(streams[camera.id]?.readers ?? 0, player?.stream !== undefined)
 	const parts = [site, camera.sourceHost, viewers, elapsed !== undefined && `live for ${formatClockDuration(elapsed)}`].filter((part) => typeof part === 'string' && part.length > 0)

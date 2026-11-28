@@ -1,6 +1,6 @@
 import type { SpiceKernelJob } from 'api'
 import { useSnapshot } from 'valtio'
-import { formatByteSize } from '../../format'
+import { formatByteSize, formatSentence } from '../../format'
 import { Button } from '../../ui/Button'
 import { Notice } from '../../ui/Notice'
 import { ProgressBar } from '../../ui/ProgressBar'
@@ -51,7 +51,7 @@ export function JobItem({ job, onShowKernel }: JobItemProps) {
 				</span>
 			</div>
 			{active && <ProgressBar fraction={job.state === 'running' ? fraction : undefined} />}
-			{job.error && <Notice error>{job.error}</Notice>}
+			{job.error && <Notice error>{formatSentence(job.error)}</Notice>}
 			{state.errors[`job:${job.jobId}`] && <Notice error>{state.errors[`job:${job.jobId}`]}</Notice>}
 		</div>
 	)

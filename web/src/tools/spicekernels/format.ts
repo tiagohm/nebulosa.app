@@ -204,3 +204,8 @@ export const JOB_STATE_LABELS: Readonly<Record<SpiceKernelJob['state'], string>>
 	failed: 'Failed',
 	cancelled: 'Cancelled',
 }
+
+// Name of a kernel by its id, or the id when the library no longer has it.
+export function kernelName(kernels: readonly SpiceKernelSummary[], id: string) {
+	return kernels.find((e) => e.id === id)?.name ?? id
+}

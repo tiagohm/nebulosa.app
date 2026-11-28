@@ -6,7 +6,7 @@ import { cameraKey, captureRunning, captureRuntime, captureSnoop } from '../../c
 import { targetCenteringRequest } from '../../camera/targetcentering'
 import { controlRuntime, deviceStateOf, watchedDeviceState } from '../../equipment-control/control'
 import { type RoleDevice, useRoleDevice } from '../../equipment/useEquipment'
-import { formatDuration, formatLocalTime, MISSING } from '../../format'
+import { formatDuration, formatLocalTime, formatSentence, MISSING } from '../../format'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { activeProfile, activeSetup, autoFocusSettings, cameraPlateSolving, exposureSettings, meridianFlipExecutorPolicy, profileCamera, profileState, starDetectionSettings, targetCenteringSettings } from '../../profile/profile'
 import { Actions } from '../../ui/Actions'
@@ -148,7 +148,7 @@ export function MeridianFlipExecutorView({ mount, monitor }: { readonly mount: R
 					)}
 				</DataList>
 				{decided && <Notice>{decided.reason}.</Notice>}
-				{decision && 'error' in decision && <Notice error>{decision.error}</Notice>}
+				{decision && 'error' in decision && <Notice error>{formatSentence(decision.error)}</Notice>}
 				{blocker && <Notice>{blocker}</Notice>}
 				<Actions>
 					<ConfirmButton
@@ -249,7 +249,7 @@ function LatestFlip({ execution }: { readonly execution?: MeridianFlipExecution 
 				{outcome?.guidingRestoration && <DataRow label="Guiding">{RESTORATIONS[outcome.guidingRestoration]}</DataRow>}
 				{outcome?.captureRestoration && <DataRow label="Capture">{RESTORATIONS[outcome.captureRestoration]}</DataRow>}
 			</DataList>
-			{execution.error && <Notice error={tone === 'danger'}>{execution.error}</Notice>}
+			{execution.error && <Notice error={tone === 'danger'}>{formatSentence(execution.error)}</Notice>}
 			{execution.steps.length > 0 && (
 				<Table columns={['Time', 'Step', 'Outcome']}>
 					{execution.steps.map((step, index) => {

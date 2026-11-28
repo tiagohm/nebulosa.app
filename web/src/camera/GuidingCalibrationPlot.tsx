@@ -120,6 +120,9 @@ export function GuidingCalibrationPlot({ calibration }: GuidingCalibrationPlotPr
 				</g>
 			</svg>
 			<ChartLegend>
+				<LegendItem label="Start">
+					<circle cx="8" cy="5" r="3.5" fill="none" stroke="var(--color-ink-100)" />
+				</LegendItem>
 				{Object.entries(CALIBRATION_LEGS).map(([leg, { color, label }]) => (
 					<LegendItem key={leg} label={label}>
 						<circle cx="8" cy="5" r="3" fill={color} />

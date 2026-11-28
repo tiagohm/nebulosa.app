@@ -1,6 +1,6 @@
 import type { SkyEvents, SkyPosition } from 'api'
 import type { ReactNode } from 'react'
-import { formatDegrees, formatFullTurn, formatLocalTime, formatPercent, formatTimeUntil, NO_BREAK_SPACE } from '../format'
+import { formatDegrees, formatFullTurn, formatLocalTime, formatPercent, formatTimeUntil, NO_BREAK_SPACE, formatSentence } from '../format'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { Button } from '../ui/Button'
 import { DataRow } from '../ui/DataRow'
@@ -54,7 +54,7 @@ export function PositionSection({ selection, timeZone, constellationRow = true, 
 			) : (
 				!positionError && <Notice>{loading ? 'Computing the position…' : 'No position.'}</Notice>
 			)}
-			{positionError && <RetryNotice onRetry={onRetry}>Position unavailable: {positionError}</RetryNotice>}
+			{positionError && <RetryNotice onRetry={onRetry}>{formatSentence(`Position unavailable: ${positionError}`)}</RetryNotice>}
 		</CollapsibleSection>
 	)
 }

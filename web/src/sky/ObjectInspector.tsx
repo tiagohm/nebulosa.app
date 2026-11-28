@@ -1,7 +1,7 @@
 import type { MinorBody, SkyCatalogObject, SkySearchResult } from 'api'
 import { toMas } from 'nebulosa/src/math/units/angle'
 import { useSnapshot } from 'valtio'
-import { formatFixed, NO_BREAK_SPACE } from '../format'
+import { formatFixed, NO_BREAK_SPACE, formatSentence } from '../format'
 import type { SiteLocation } from '../location/site'
 import { formatPositionAngle } from '../platesolving/coordinates'
 import { activeProfile, profileState, skyFavorites } from '../profile/profile'
@@ -103,7 +103,7 @@ export function ObjectInspector({ observer, onSetObserver, timeZone, onOpenFrami
 			<CollapsibleSection id="sky.object" title="Object" summary={selection.name}>
 				<ObjectTitle name={selection.name} kind={selectionType(selection)} designations={joinDesignations(designations)} />
 				{magnitude !== undefined && <DataRow label="Magnitude">{formatMagnitude(magnitude)}</DataRow>}
-				{selection.detailsError && <RetryNotice onRetry={retry}>Details unavailable: {selection.detailsError}</RetryNotice>}
+				{selection.detailsError && <RetryNotice onRetry={retry}>{formatSentence(`Details unavailable: ${selection.detailsError}`)}</RetryNotice>}
 				{docked && actions}
 			</CollapsibleSection>
 			{position && <ObserverSection position={position} events={events} hasObserver={!!observer} onSetObserver={onSetObserver} isSolarSystem={ref.kind === 'body' || ref.kind === 'minorBody'} geometric={ref.kind === 'coordinates' || ref.kind === 'constellation'} timeZone={timeZone} />}

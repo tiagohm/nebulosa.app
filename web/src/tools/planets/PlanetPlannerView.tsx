@@ -2,7 +2,7 @@ import type { PlanetElongation, PlannerPlanet } from 'api'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import marsFeatures from '../../../assets/mars/mars.features.json.gz' with { type: 'file' }
-import { formatDate, formatPercent } from '../../format'
+import { formatDate, formatPercent, formatSentence } from '../../format'
 import { openObservingSites, type SiteLocation } from '../../location/site'
 import { useActiveLocation, useDisplayZone } from '../../location/useLocation'
 import { describeDisplayZone } from '../../location/zone'
@@ -97,7 +97,7 @@ const LONGEST_PERIOD = 14
 function ErrorNotice({ what, message, onRetry }: { readonly what: string; readonly message: string; readonly onRetry: () => void }) {
 	return (
 		<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-			<Notice error>{`${what} could not be computed: ${message}`}</Notice>
+			<Notice error>{formatSentence(`${what} could not be computed: ${message}`)}</Notice>
 			<Button variant="secondary" onClick={onRetry}>
 				Try Again
 			</Button>

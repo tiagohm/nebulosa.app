@@ -2,7 +2,7 @@ import type { SkyObjectRef, SkyPosition, SunLocalDay } from 'api'
 import { SUN_RADIUS_AU } from 'nebulosa/src/core/constants'
 import { useEffect } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatDegrees, formatFullTurn, formatLocalTime, formatLongDuration } from '../../format'
+import { formatDegrees, formatFullTurn, formatLocalTime, formatLongDuration, formatSentence } from '../../format'
 import type { SiteLocation } from '../../location/site'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { Button } from '../../ui/Button'
@@ -148,7 +148,7 @@ export function SunInspector({ selection, observer, onSetObserver, timeZone, onO
 			<SolarPhysicalSection physical={almanac.value?.physical} time={almanac.value?.time} timeZone={timeZone} />
 			{almanac.error && (
 				<CollapsibleSection id="sky.almanac" title="Almanac">
-					<Notice error>Almanac unavailable: {almanac.error}</Notice>
+					<Notice error>{formatSentence(`Almanac unavailable: ${almanac.error}`)}</Notice>
 				</CollapsibleSection>
 			)}
 		</>

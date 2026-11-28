@@ -1,7 +1,7 @@
 import type { MinorBody } from 'api'
 import { useEffect } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatDateTime, formatDegrees, formatFullTurn, formatLocalTime } from '../../format'
+import { formatDateTime, formatDegrees, formatFullTurn, formatLocalTime, formatSentence } from '../../format'
 import { type ObservingSite, openObservingSites } from '../../location/site'
 import type { CloseApproachDistanceDisplay } from '../../profile/schema'
 import { collapsibleSections, sectionOpen } from '../../shell/collapsible'
@@ -97,7 +97,7 @@ export function CloseApproachObservability({ body, time, site, timeZone, distanc
 			{observabilityLoading && !position && <Notice>Computing the position…</Notice>}
 			{observabilityError && (
 				<>
-					<Notice error>Position unavailable: {observabilityError}</Notice>
+					<Notice error>{formatSentence(`Position unavailable: ${observabilityError}`)}</Notice>
 					<Button variant="secondary" className="self-start" onClick={load}>
 						Retry
 					</Button>

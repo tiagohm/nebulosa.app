@@ -2,6 +2,7 @@ import type { SkyObjectRef } from 'api'
 import { AU_KM } from 'nebulosa/src/core/constants'
 import { useEffect } from 'react'
 import { useSnapshot } from 'valtio'
+import { formatSentence } from '../../format'
 import type { SiteLocation } from '../../location/site'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { DataRow } from '../../ui/DataRow'
@@ -83,7 +84,7 @@ export function MoonInspector({ selection, observer, onSetObserver, timeZone, on
 			<MoonPhysicalSection appearance={almanac.value?.appearance} time={almanac.value?.time} timeZone={timeZone} />
 			{almanac.error && (
 				<CollapsibleSection id="sky.almanac" title="Almanac">
-					<Notice error>Almanac unavailable: {almanac.error}</Notice>
+					<Notice error>{formatSentence(`Almanac unavailable: ${almanac.error}`)}</Notice>
 				</CollapsibleSection>
 			)}
 		</>

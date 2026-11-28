@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
 import moon2k from '../../../assets/moon/moon.2k.jpg'
-import { formatPercent } from '../../format'
+import { formatPercent, formatSentence } from '../../format'
 import { Notice } from '../../ui/Notice'
 import { almanacCurrent, MOON_IMAGE_CREDIT, MOON_PHASE_NAMES, moonOrientationCaption, moonState } from './moon'
 import { MoonCanvas } from './MoonCanvas'
@@ -39,7 +39,7 @@ export function MoonImage({ time, observer }: { readonly time?: number; readonly
 					</Notice>
 				</>
 			)}
-			{almanac.error && <Notice error>Almanac unavailable: {almanac.error}</Notice>}
+			{almanac.error && <Notice error>{formatSentence(`Almanac unavailable: ${almanac.error}`)}</Notice>}
 			{shown && <MoonImageModal open={open} onClose={() => setOpen(false)} almanac={shown} />}
 		</div>
 	)

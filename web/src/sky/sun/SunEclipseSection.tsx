@@ -1,5 +1,5 @@
 import { useSnapshot } from 'valtio'
-import { formatLongDateTime } from '../../format'
+import { formatLongDateTime, formatSentence } from '../../format'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { navigate, routeState } from '../../shell/route'
 import { formatEclipseMagnitude, utcDate } from '../../tools/eclipse/eclipse'
@@ -37,7 +37,7 @@ export function SunEclipseSection({ hasObserver, timeZone }: { readonly hasObser
 			) : (
 				!error && <Notice>{loading ? 'Searching the next eclipse…' : 'No eclipse.'}</Notice>
 			)}
-			{error && <Notice error>Eclipse unavailable: {error}</Notice>}
+			{error && <Notice error>{formatSentence(`Eclipse unavailable: ${error}`)}</Notice>}
 		</CollapsibleSection>
 	)
 }

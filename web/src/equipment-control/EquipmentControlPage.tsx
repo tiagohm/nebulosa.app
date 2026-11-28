@@ -3,6 +3,7 @@ import { useSnapshot } from 'valtio'
 import { connectionState } from '../connection/connection'
 import { useSelectedConnection } from '../connection/useSelectedConnection'
 import { useWatchedDevices } from '../equipment/useEquipment'
+import { formatSentence } from '../format'
 import { navigate, routeState } from '../shell/route'
 import { useMediaQuery, WIDE_SCREEN } from '../shell/useMediaQuery'
 import { EmptyState } from '../shell/WorkspaceLayout'
@@ -84,7 +85,7 @@ export function EquipmentControlPage() {
 			<ConnectionHeader />
 			{control.loadError && status === 'connected' && (
 				<div className="flex-none border-b border-line-100 px-4 py-2">
-					<Notice error>The device states could not be loaded: {control.loadError}</Notice>
+					<Notice error>{formatSentence(`The device states could not be loaded: ${control.loadError}`)}</Notice>
 				</div>
 			)}
 			<div className="relative flex min-h-0 flex-1 flex-col">{body()}</div>

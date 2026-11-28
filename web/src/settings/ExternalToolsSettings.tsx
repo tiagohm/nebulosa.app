@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { formatSentence } from '../format'
 import { navigate, routeState, setLeaveGuard } from '../shell/route'
 import { useMediaQuery, WIDE_SCREEN } from '../shell/useMediaQuery'
 import { EmptyState } from '../shell/WorkspaceLayout'
@@ -82,7 +83,7 @@ export function ExternalToolsSettings({ tool }: ExternalToolsSettingsProps) {
 		<>
 			{loadError && (
 				<div className="flex-none border-b border-line-100 px-4 py-2">
-					<Notice error>The external tools could not be loaded: {loadError}</Notice>
+					<Notice error>{formatSentence(`The external tools could not be loaded: ${loadError}`)}</Notice>
 				</div>
 			)}
 			<div className="relative flex min-h-0 flex-1 flex-col">{body()}</div>

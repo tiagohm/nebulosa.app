@@ -3,7 +3,7 @@ import { cn } from 'cn'
 import { type Ref, useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { controlRuntime } from '../../equipment-control/control'
-import { formatDegrees, formatFullTurn, formatLocalTime } from '../../format'
+import { formatDegrees, formatFullTurn, formatLocalTime, formatSentence } from '../../format'
 import { locationKey, siteObserver } from '../../location/site'
 import { useActiveSite, useDisplayZone } from '../../location/useLocation'
 import { profileState, setPanelOpen } from '../../profile/profile'
@@ -153,7 +153,7 @@ function SkySelectionPanel({ ref, placement, selection, onClose }: SkySelectionP
 						<span className="text-ink-300">{observer ? `From ${observer.name ?? 'the active site'}` : 'Geocentric'}</span>
 					</div>
 					{(!selectedPosition || selectedPosition.status === 'loading') && <p className="m-0 text-ink-300">Locating the object now…</p>}
-					{selectedPosition?.status === 'error' && <Notice error>The current position is unavailable: {selectedPosition.error}</Notice>}
+					{selectedPosition?.status === 'error' && <Notice error>{formatSentence(`The current position is unavailable: ${selectedPosition.error}`)}</Notice>}
 					{position && (
 						<>
 							<DataRow label="RA (of date)">{formatRightAscension(position.rightAscension)}</DataRow>

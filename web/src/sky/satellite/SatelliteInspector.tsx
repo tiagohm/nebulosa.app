@@ -49,7 +49,7 @@ export function SatelliteInspector({ selection, observer, onSetObserver, timeZon
 			<CollapsibleSection id="sky.object" title="Object" summary={object?.name ?? selection.name}>
 				<ObjectTitle name={object?.name ?? selection.name} kind={OBJECT_TYPE_NAMES[object?.objectType ?? 'unknown']} designations={[`NORAD ${noradId}`, object?.cosparId].filter(Boolean).join(' · ')} />
 				<DataRow label="Brightness">Unknown</DataRow>
-				{detailsError && <Notice error>Details unavailable: {detailsError}</Notice>}
+				{detailsError && <Notice error>{formatSentence(`Details unavailable: ${detailsError}`)}</Notice>}
 				<div className="flex flex-wrap gap-2">
 					<Button variant={following ? 'primary' : 'secondary'} disabled={!position} title="Keeps the view on the satellite, as Follow Selection does; panning the map stops it." onClick={() => (skyState.following = !following)}>
 						{following ? 'Stop Tracking' : 'Track on Sky'}

@@ -458,7 +458,7 @@ function SoftwareCorrection({ context, pending }: { readonly context: ModelConte
 			) : (
 				<Notice>No model corrects the GoTos of this mount.</Notice>
 			)}
-			{activation?.reason && <Notice error>{`${activation.reason}. GoTos go uncorrected until a model is activated again.`}</Notice>}
+			{activation?.reason && <Notice error>{`${formatSentence(activation.reason)} GoTos go uncorrected until a model is activated again.`}</Notice>}
 			{last?.pierSideMismatch && <Notice error>The mount took another pier side than the one the latest correction was made for.</Notice>}
 			{!shownActive && !blocker && <Checkbox label="No native pointing model corrects the same error, and this mount is equatorial" checked={acknowledged} onChange={setAcknowledged} />}
 			{!shownActive && (

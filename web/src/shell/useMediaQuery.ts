@@ -10,6 +10,9 @@ export const WIDE_SCREEN = '(min-width: 64rem)'
 // less used controls into a menu.
 export const NARROW_SCREEN = '(width < 40rem)'
 
+// Media query of a coarse pointer (a finger), on which the controls take the app's touch size whatever the width.
+export const COARSE_POINTER = '(pointer: coarse)'
+
 // Returns whether a media query matches, updating when it starts or stops matching.
 export function useMediaQuery(query: string): boolean {
 	// The subscription only changes with the query, so a render does not remove and add the listener again.

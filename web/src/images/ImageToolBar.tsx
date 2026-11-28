@@ -1,14 +1,15 @@
 import { cn } from 'cn'
 import { Fragment, useLayoutEffect, useRef, useState } from 'react'
+import { COARSE_POINTER, useMediaQuery } from '../shell/useMediaQuery'
 import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { Popover } from '../ui/Popover'
-import { fitImageToolBar, IMAGE_TOOL_DEFINITIONS, imageToolGroup, type ImageToolId, imageToolUnavailable } from './tools'
+import { fitImageToolBar, IMAGE_TOOL_DEFINITIONS, imageToolGroup, type ImageToolId, imageToolUnavailable, TOOL_BAR_BUTTON_WIDTH, TOOL_BAR_TOUCH_BUTTON_WIDTH } from './tools'
 
 // Tool bar of the Images header: a button with the icon of each tool of the active document, the image tools and the
 // camera operations apart, and, when the header has no room for all of them, a button at its end that lists the rest
-// in a popover. The bar takes the width the header leaves it and refits whenever that width changes; the selected tool
-// always keeps its button.
+// in a popover. The bar takes the width the header leaves it and refits whenever that width or the pointer changes, its
+// buttons being larger on a coarse pointer; the selected tool always keeps its button.
 
 export interface ImageToolBarProps {
 	// Tools of the active document, in tool bar order.
@@ -37,6 +38,7 @@ export function ImageToolBar({ tools, selected, disabled = false, onSelect }: Im
 	const ref = useRef<HTMLDivElement>(null)
 	const [width, setWidth] = useState<number>()
 	const [open, setOpen] = useState(false)
+	const buttonWidth = useMediaQuery(COARSE_POINTER) ? TOOL_BAR_TOUCH_BUTTON_WIDTH : TOOL_BAR_BUTTON_WIDTH
 
 	// Measured before paint, so the bar never shows buttons it has no room for.
 	useLayoutEffect(() => {
@@ -48,7 +50,7 @@ export function ImageToolBar({ tools, selected, disabled = false, onSelect }: Im
 		return () => observer.disconnect()
 	}, [])
 
-	const { shown, overflow } = width === undefined ? { shown: tools, overflow: [] } : fitImageToolBar(tools, selected, width)
+	const { shown, overflow } = width === undefined ? { shown: tools, overflow: [] } : fitImageToolBar(tools, selected, width, buttonWidth)
 
 	// Selects a tool and closes the overflow list.
 	function select(id: ImageToolId) {

@@ -22,7 +22,7 @@ Where each feature lives is the [Workspace Responsibility Matrix](workspace-resp
 - The contextual panel is the column of the current context, docked on wide screens and a drawer otherwise; a workspace whose content is a live view its controls change (such as the Orbital Mechanics Explorer's scene, or the Images viewer, whatever its tool) asks for a sheet under that content instead of a drawer over it, so both stay in sight on a phone. It holds no operational state, so collapsing or replacing it never stops what its controls started.
 - The panel shows one content at a time: Images the panel of the selected tool, Sky the selected panel view. Choosing a tool or a view opens the panel, drawer or sheet included, so what was chosen is always in sight; an Images tool chosen from another page, such as Mount Nudge from Equipment Control, opens it too.
 - A workspace whose own controls show the panel holds its visibility with `useWorkspacePanel`, so a control that needs the panel opens it in either form.
-- A contextual panel holds collapsible sections only, at its top level, each keyed by a namespaced id that keeps its expanded state; it never nests a disclosure inside a section, and `EmptyState` replaces a whole panel that has nothing to show.
+- A contextual panel holds collapsible sections only, at its top level, each keyed by a namespaced id that keeps its expanded state; it never nests a disclosure inside a section, except the list of frame groups of the Flat and Dark Library Wizards, whose rows open into the fields of one group so a long plan stays readable, and `EmptyState` replaces a whole panel that has nothing to show.
 - Pages (Equipment Control, Settings) use a list and a detail area instead of a contextual panel.
 
 ## Availability

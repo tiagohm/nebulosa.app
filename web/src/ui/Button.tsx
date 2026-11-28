@@ -22,9 +22,9 @@ const button = tv({
 	},
 })
 
-// Class of a control pressed at the telescope, such as a session command or a row of a wizard: a touch target of 44 px
-// on a coarse pointer, unchanged on a fine one.
-export const TOUCH_TARGET_CLASS = 'pointer-coarse:min-h-[44px]'
+// Class of a control pressed at the telescope, such as a session command or a row of a wizard: the app's touch target,
+// 43.75 px tall on a coarse pointer (a phone or a tablet, whatever its width), unchanged on a fine one.
+export const TOUCH_TARGET_CLASS = 'pointer-coarse:min-h-12.5'
 
 // Classes of a button of a variant and a size, for an element that acts as one without being a button, such as a link
 // that downloads a file.

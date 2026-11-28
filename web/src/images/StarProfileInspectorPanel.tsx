@@ -137,12 +137,12 @@ function Selection({ documentKey, state, star, settings, unavailable, hidden, un
 						{star && !measuring && <DataRow label="Centroid">{formatPixelPosition(star.profile.x, star.profile.y, 2)}</DataRow>}
 					</DataList>
 					<Actions>
-						<Button variant={changed && !measuring ? 'primary' : 'secondary'} className="max-sm:min-h-12.5" disabled={measuring} title={measuring ? 'The star is being measured.' : undefined} onClick={() => void reinspectStar(imagesState, documentKey, settings)}>
+						<Button variant={changed && !measuring ? 'primary' : 'secondary'} className="pointer-coarse:min-h-12.5" disabled={measuring} title={measuring ? 'The star is being measured.' : undefined} onClick={() => void reinspectStar(imagesState, documentKey, settings)}>
 							Analyze Star
 						</Button>
 						<Button
 							variant="secondary"
-							className="max-sm:min-h-12.5"
+							className="pointer-coarse:min-h-12.5"
 							onClick={() => {
 								const view = imagesState.views[documentKey]
 								if (view) clearStarProfile(view)
@@ -331,10 +331,10 @@ function Visualization({ settings, fitted }: VisualizationProps) {
 
 	return (
 		<CollapsibleSection id="images.star-profile.visualization" title="Visualization" summary={`${shown} of 4 shown`} defaultOpen={false}>
-			<Checkbox label="Pixel grid" className="max-sm:min-h-11" checked={settings.grid} onChange={(grid) => edit({ grid })} />
-			<Checkbox label="FWHM ellipse" className="max-sm:min-h-11" checked={settings.ellipse} onChange={(ellipse) => edit({ ellipse })} />
-			<Checkbox label="Half-flux circle" className="max-sm:min-h-11" checked={settings.halfFlux} onChange={(halfFlux) => edit({ halfFlux })} />
-			<Checkbox label="Moffat curves" className="max-sm:min-h-11" checked={settings.modelCurves} disabled={!fitted} title={fitted ? undefined : 'The star shown has no accepted Moffat fit to draw.'} onChange={(modelCurves) => edit({ modelCurves })} />
+			<Checkbox label="Pixel grid" checked={settings.grid} onChange={(grid) => edit({ grid })} />
+			<Checkbox label="FWHM ellipse" checked={settings.ellipse} onChange={(ellipse) => edit({ ellipse })} />
+			<Checkbox label="Half-flux circle" checked={settings.halfFlux} onChange={(halfFlux) => edit({ halfFlux })} />
+			<Checkbox label="Moffat curves" checked={settings.modelCurves} disabled={!fitted} title={fitted ? undefined : 'The star shown has no accepted Moffat fit to draw.'} onChange={(modelCurves) => edit({ modelCurves })} />
 		</CollapsibleSection>
 	)
 }

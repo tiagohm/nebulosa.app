@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { formatLongDateTime } from '../../format'
-import { IconButton } from '../../ui/IconButton'
+import { IconButton, TOUCH_ICON_CLASS } from '../../ui/IconButton'
 import { Select } from '../../ui/Select'
 import { Slider } from '../../ui/Slider'
 import { TextInput } from '../../ui/TextInput'
@@ -12,7 +12,7 @@ import { adjacentEvent, FOLLOW_INTERVAL_MS, followedEvening, followNow, inputIns
 // FOLLOW_INTERVAL_MS, and as soon as the tab is shown again, moving the period to tonight once real now leaves it, until
 // another instant or another first evening is chosen or play starts. Every
 // transport button has its own glyph, a media player's: the clock for now, skip for the events, step for ten minutes;
-// on a coarse pointer each is a 44 px target.
+// on a coarse pointer each is a 43.75 px target.
 
 // The clock and period of a planner.
 export interface PlannerTimeState extends PlannerClock {
@@ -42,9 +42,6 @@ export interface TimeBarProps {
 
 // Milliseconds per hour.
 const HOUR_MS = 3_600_000
-
-// Classes of the transport buttons: the 44 px touch target on a coarse pointer.
-const BUTTON_CLASS = 'pointer-coarse:size-[44px]'
 
 // Clock of a planner.
 export function TimeBar({ state, store, range, events, timeZone, eveningZone, now }: TimeBarProps) {
@@ -96,21 +93,21 @@ export function TimeBar({ state, store, range, events, timeZone, eveningZone, no
 					}}
 				/>
 				<span className="flex items-center gap-1">
-					<IconButton icon="clock" label={state.following ? 'Following now, updated every 30 s' : 'Now'} className={BUTTON_CLASS} pressed={state.following} onClick={() => followNow(store, now())} />
-					<IconButton icon="skipToStart" label="Previous event" className={BUTTON_CLASS} disabled={!previous} onClick={() => previous && setTime(store, previous.maximum)} />
-					<IconButton icon="stepBack" label="Back 10 minutes" className={BUTTON_CLASS} onClick={() => setTime(store, time - STEP_MS)} />
+					<IconButton icon="clock" label={state.following ? 'Following now, updated every 30 s' : 'Now'} className={TOUCH_ICON_CLASS} pressed={state.following} onClick={() => followNow(store, now())} />
+					<IconButton icon="skipToStart" label="Previous event" className={TOUCH_ICON_CLASS} disabled={!previous} onClick={() => previous && setTime(store, previous.maximum)} />
+					<IconButton icon="stepBack" label="Back 10 minutes" className={TOUCH_ICON_CLASS} onClick={() => setTime(store, time - STEP_MS)} />
 					<IconButton
 						icon={state.playing ? 'pause' : 'play'}
 						label={state.playing ? 'Pause' : 'Play'}
-						className={BUTTON_CLASS}
+						className={TOUCH_ICON_CLASS}
 						pressed={state.playing}
 						onClick={() => {
 							store.playing = !state.playing
 							store.following = false
 						}}
 					/>
-					<IconButton icon="stepForward" label="Forward 10 minutes" className={BUTTON_CLASS} onClick={() => setTime(store, time + STEP_MS)} />
-					<IconButton icon="skipToEnd" label="Next event" className={BUTTON_CLASS} disabled={!next} onClick={() => next && setTime(store, next.maximum)} />
+					<IconButton icon="stepForward" label="Forward 10 minutes" className={TOUCH_ICON_CLASS} onClick={() => setTime(store, time + STEP_MS)} />
+					<IconButton icon="skipToEnd" label="Next event" className={TOUCH_ICON_CLASS} disabled={!next} onClick={() => next && setTime(store, next.maximum)} />
 				</span>
 				<Select label="Speed" className="w-32 flex-none" options={PLANET_RATES.map(String)} value={String(state.rate)} format={(rate) => RATE_LABELS[Number(rate) as PlanetRate]} onChange={(rate) => (store.rate = Number(rate) as PlanetRate)} />
 			</div>

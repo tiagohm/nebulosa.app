@@ -16,7 +16,7 @@ import { profileState, setFramingShownInSky, setFramingVisible } from '../profil
 import type { SkyFramingSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { showFraming } from '../tools/framing/framing'
-import { Button } from '../ui/Button'
+import { Button, TOUCH_TARGET_CLASS } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { LinkButton } from '../ui/LinkButton'
 import { Notice } from '../ui/Notice'
@@ -31,11 +31,9 @@ import { skyState } from './sky'
 // view state of the profile. A saved framing can also send the selected object with its rotation to the Target Centering
 // of the Main Camera, which only fills that form.
 
-// Classes of the panel's commands: 44 px touch targets on a coarse pointer, as at the telescope.
-const TOUCH_CLASS = 'pointer-coarse:min-h-[44px]'
-
-// Classes of a framing's link commands: at least 44 px square on a coarse pointer, the label kept on the left.
-const LINK_TOUCH_CLASS = 'text-left pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]'
+// Classes of a framing's link commands: at least the 43.75 px touch target square on a coarse pointer, the label kept on
+// the left.
+const LINK_TOUCH_CLASS = 'text-left pointer-coarse:min-h-12.5 pointer-coarse:min-w-12.5'
 
 // Indent that lines up a framing's details and name with the label of its checkbox: the 12.25 px box and the 7 px gap.
 const ROW_INDENT = 'pl-5.5'
@@ -100,15 +98,15 @@ export function FramingPanel({ framings, framing, target, onOpenFraming }: Frami
 	return (
 		<>
 			<CollapsibleSection id="sky.framing.display" title="Fields of View" summary={visible ? (target ? `Around ${target.name}` : 'On') : 'Off'}>
-				<Checkbox label="Show fields of view" checked={visible} onChange={(next) => setFramingVisible(profileState, next)} className={TOUCH_CLASS} />
+				<Checkbox label="Show fields of view" checked={visible} onChange={(next) => setFramingVisible(profileState, next)} className={TOUCH_TARGET_CLASS} />
 				{visible && <Notice>{drawingState(target, drawn, framingsSmall === true)}</Notice>}
 				<div>
 					{onOpenFraming ? (
-						<Button variant="secondary" className={TOUCH_CLASS} title={target && `Open the Framing tool centered on ${target.name}`} onClick={onOpenFraming}>
+						<Button variant="secondary" className={TOUCH_TARGET_CLASS} title={target && `Open the Framing tool centered on ${target.name}`} onClick={onOpenFraming}>
 							Open in Framing
 						</Button>
 					) : (
-						<Button variant="secondary" className={TOUCH_CLASS} onClick={() => showFraming(saved[0]?.id ?? framings[0].id)}>
+						<Button variant="secondary" className={TOUCH_TARGET_CLASS} onClick={() => showFraming(saved[0]?.id ?? framings[0].id)}>
 							Open Framing
 						</Button>
 					)}
@@ -186,7 +184,7 @@ function FramingRow({ framing, visible, shown, actions }: FramingRowProps) {
 		<li className="flex flex-col">
 			<div className="flex items-center gap-2">
 				{drawable ? (
-					<Checkbox label={framing.name} checked={shown} disabled={!visible} title={visible ? undefined : 'Turn on Show fields of view to draw it.'} onChange={(next) => setFramingShownInSky(profileState, framing.id, next)} className={cn('min-w-0 flex-1 wrap-anywhere', TOUCH_CLASS)} />
+					<Checkbox label={framing.name} checked={shown} disabled={!visible} title={visible ? undefined : 'Turn on Show fields of view to draw it.'} onChange={(next) => setFramingShownInSky(profileState, framing.id, next)} className={cn('min-w-0 flex-1 wrap-anywhere', TOUCH_TARGET_CLASS)} />
 				) : (
 					<span className={cn('min-w-0 flex-1 text-sm leading-5 text-ink-300 wrap-anywhere', ROW_INDENT)}>{framing.name}</span>
 				)}

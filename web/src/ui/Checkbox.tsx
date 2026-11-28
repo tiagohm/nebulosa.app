@@ -23,11 +23,11 @@ export interface CheckboxProps {
 }
 
 // Labeled checkbox. The label is pressable 3.5 px above and below its line, a margin it takes back, so the target grows to
-// 24.5 px without moving the layout; on phones a labeled box is a 43.75 px row instead, the touch target of the panels'
+// 24.5 px without moving the layout; on a coarse pointer a labeled box is a 43.75 px row instead, the touch target of the panels'
 // section headers. A box whose label is hidden sits in a table row, which sets its height.
 export function Checkbox({ label, checked, onChange, disabled, className, title, hideLabel = false }: CheckboxProps) {
 	return (
-		<label title={title} className={cn('-my-1 flex cursor-pointer items-center gap-2 py-1 text-sm text-ink-200 select-none has-disabled:cursor-not-allowed has-disabled:text-ink-300', !hideLabel && 'max-sm:my-0 max-sm:min-h-12.5', className)}>
+		<label title={title} className={cn('-my-1 flex cursor-pointer items-center gap-2 py-1 text-sm text-ink-200 select-none has-disabled:cursor-not-allowed has-disabled:text-ink-300', !hideLabel && 'pointer-coarse:my-0 pointer-coarse:min-h-12.5', className)}>
 			<input
 				type="checkbox"
 				checked={checked}

@@ -124,7 +124,7 @@ export function CenterSearch({ onPick }: CenterSearchProps) {
 								onMouseDown={(event) => event.preventDefault()}
 								onMouseMove={() => active !== index && setActive(index)}
 								onClick={() => void pick(result)}
-								className={cn('flex cursor-pointer flex-col rounded-sm px-2 py-2 max-sm:min-h-12.5', index === active && 'bg-base-300')}
+								className={cn('flex cursor-pointer flex-col rounded-sm px-2 py-2 pointer-coarse:min-h-12.5', index === active && 'bg-base-300')}
 							>
 								<span className={index === active ? 'text-accent' : 'text-ink-100'}>{result.name}</span>
 								<span className="text-xs leading-4 text-ink-300">

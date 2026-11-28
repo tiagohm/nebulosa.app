@@ -409,7 +409,7 @@ export function FileExplorerModal(props: FileExplorerModalProps) {
 					void browse(typed.trim())
 				}}
 			>
-				<IconButton icon="arrow" label={listing?.parent === undefined ? 'Parent directory: this is the top' : 'Parent directory (Backspace)'} disabled={listing?.parent === undefined || !!error} onClick={goUp} className="pointer-coarse:size-[44px]" />
+				<IconButton icon="arrow" label={listing?.parent === undefined ? 'Parent directory: this is the top' : 'Parent directory (Backspace)'} disabled={listing?.parent === undefined || !!error} onClick={goUp} className="pointer-coarse:size-12.5" />
 				<input
 					ref={pathRef}
 					value={typed}
@@ -419,10 +419,10 @@ export function FileExplorerModal(props: FileExplorerModalProps) {
 					enterKeyHint="go"
 					autoCapitalize="off"
 					spellCheck={false}
-					className={cn(inputClassName, 'pointer-coarse:h-[44px]')}
+					className={cn(inputClassName, 'pointer-coarse:h-12.5')}
 				/>
-				<IconButton icon="refresh" label="Refresh" disabled={loading || !listing} onClick={() => listing && void browse(listing.path, { keep: true })} className="pointer-coarse:size-[44px]" />
-				<IconButton icon="newFolder" label={listing?.path ? 'New folder' : 'New folder: choose a drive first'} pressed={naming} disabled={!listing?.path || !!error} onClick={() => (naming ? cancelFolder() : setFolder(''))} className="pointer-coarse:size-[44px]" />
+				<IconButton icon="refresh" label="Refresh" disabled={loading || !listing} onClick={() => listing && void browse(listing.path, { keep: true })} className="pointer-coarse:size-12.5" />
+				<IconButton icon="newFolder" label={listing?.path ? 'New folder' : 'New folder: choose a drive first'} pressed={naming} disabled={!listing?.path || !!error} onClick={() => (naming ? cancelFolder() : setFolder(''))} className="pointer-coarse:size-12.5" />
 			</form>
 			{shortcuts.length > 0 && (
 				<div className="no-scrollbar -mx-1 mt-2 flex flex-none gap-1.5 overflow-x-auto px-1 pb-0.5">
@@ -435,7 +435,7 @@ export function FileExplorerModal(props: FileExplorerModalProps) {
 							className={buttonClassName({
 								variant: 'secondary',
 								size: 'sm',
-								className: cn('flex-none pointer-coarse:min-h-[44px]', listing?.path === place.path && !error ? 'border-ink-300 bg-base-300' : 'text-ink-200'),
+								className: cn('flex-none pointer-coarse:min-h-12.5', listing?.path === place.path && !error ? 'border-ink-300 bg-base-300' : 'text-ink-200'),
 							})}
 						>
 							{place.name}
@@ -508,7 +508,7 @@ export function FileExplorerModal(props: FileExplorerModalProps) {
 										}}
 										autoCapitalize="off"
 										spellCheck={false}
-										className={cn(inputClassName, 'pointer-coarse:h-[44px]')}
+										className={cn(inputClassName, 'pointer-coarse:h-12.5')}
 									/>
 									<Button type="submit" variant="secondary" disabled={!folder.trim() || folderTaken || creating} title={folderTaken ? 'A file or folder already has this name' : undefined}>
 										{creating ? 'Creating…' : 'Create'}
@@ -543,7 +543,7 @@ export function FileExplorerModal(props: FileExplorerModalProps) {
 												onDoubleClick={() => (!multiple || entry.directory) && activate(entry)}
 												className={cn(
 													ROW_GRID,
-													'w-full cursor-pointer rounded-sm border-0 px-2 py-1.5 text-left font-mono text-sm leading-5 select-none pointer-coarse:min-h-[44px]',
+													'w-full cursor-pointer rounded-sm border-0 px-2 py-1.5 text-left font-mono text-sm leading-5 select-none pointer-coarse:min-h-12.5',
 													multiple && !entry.directory
 														? cn(isChecked ? 'bg-accent-subtle text-ink-100' : 'bg-transparent text-ink-100 hover:bg-base-300', cursor && 'outline-1 -outline-offset-1 outline-line-200')
 														: cursor
@@ -583,7 +583,7 @@ export function FileExplorerModal(props: FileExplorerModalProps) {
 					}}
 				>
 					<label className="flex-none text-sm text-ink-300">File name</label>
-					<input value={name} onChange={(e) => setName(e.target.value)} data-autofocus autoCapitalize="off" spellCheck={false} className={cn(inputClassName, 'pointer-coarse:h-[44px]')} />
+					<input value={name} onChange={(e) => setName(e.target.value)} data-autofocus autoCapitalize="off" spellCheck={false} className={cn(inputClassName, 'pointer-coarse:h-12.5')} />
 				</form>
 			)}
 			{message && <p className="m-0 mt-3 text-sm text-danger">{message}</p>}

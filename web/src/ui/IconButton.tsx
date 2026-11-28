@@ -2,6 +2,10 @@ import type { ComponentProps } from 'react'
 import { tv } from 'tailwind-variants'
 import { Icon, type IconName } from './Icon'
 
+// Class of an icon button pressed at the telescope: the app's touch target, 43.75 px square on a coarse pointer (a phone
+// or a tablet, whatever its width), unchanged on a fine one.
+export const TOUCH_ICON_CLASS = 'pointer-coarse:size-12.5'
+
 // Compact square button showing only an icon, for toolbars and panel headers. The label is the tooltip
 // and is also read by assistive technology through visually hidden text.
 

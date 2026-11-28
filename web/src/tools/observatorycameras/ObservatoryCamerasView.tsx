@@ -6,13 +6,13 @@ import { useActiveSite } from '../../location/useLocation'
 import { navigate, routeState } from '../../shell/route'
 import { EmptyState, WorkspaceLayout } from '../../shell/WorkspaceLayout'
 import { Button } from '../../ui/Button'
-import { IconButton } from '../../ui/IconButton'
+import { IconButton, TOUCH_ICON_CLASS } from '../../ui/IconButton'
 import { Modal } from '../../ui/Modal'
 import { Notice } from '../../ui/Notice'
 import { Select } from '../../ui/Select'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { CameraEditor } from './CameraEditor'
-import { CameraFrame, CameraMeta, CameraTile, PlaybackControls, TOUCH_BUTTON } from './CameraTile'
+import { CameraFrame, CameraMeta, CameraTile, PlaybackControls } from './CameraTile'
 import { ALL_SITES, filterCameras, moveCamera, observatoryCamerasState, observatoryCamerasView, siteFilter, sortedCameras } from './observatorycameras'
 import { isTileOnscreen, playerState, startPlayer, stopAllPlayers } from './player'
 import { cameraStatus } from './status'
@@ -78,8 +78,15 @@ export function ObservatoryCamerasView() {
 						{sites.length > 1 && <Select label="Cameras of" className="w-64 flex-none" options={filterOptions} value={filter} onChange={setFilter} format={(value) => (value === ALL_SITES ? 'All sites' : (sites.find((site) => site.id === value)?.name ?? value))} />}
 						<span className="pb-2 text-sm text-ink-300">{playing === 0 ? 'No preview is playing.' : `${playing} playing in this tab`}</span>
 						<span className="ml-auto flex items-center gap-1">
-							<IconButton icon="moon" label={dimmed ? 'Show the video at full brightness' : 'Dim the video'} pressed={dimmed} className={TOUCH_BUTTON} onClick={() => (observatoryCamerasView.dimmed = !dimmed)} />
-							<IconButton icon="grip" label={cameras.length < 2 ? 'Arranging needs two cameras or more' : arranging ? 'Stop arranging the cameras' : 'Arrange the cameras'} pressed={arranging} className={TOUCH_BUTTON} disabled={cameras.length < 2 && !arranging} onClick={() => setArranging(!arranging)} />
+							<IconButton icon="moon" label={dimmed ? 'Show the video at full brightness' : 'Dim the video'} pressed={dimmed} className={TOUCH_ICON_CLASS} onClick={() => (observatoryCamerasView.dimmed = !dimmed)} />
+							<IconButton
+								icon="grip"
+								label={cameras.length < 2 ? 'Arranging needs two cameras or more' : arranging ? 'Stop arranging the cameras' : 'Arrange the cameras'}
+								pressed={arranging}
+								className={TOUCH_ICON_CLASS}
+								disabled={cameras.length < 2 && !arranging}
+								onClick={() => setArranging(!arranging)}
+							/>
 						</span>
 					</div>
 					{moveError && <Notice error>{moveError}</Notice>}

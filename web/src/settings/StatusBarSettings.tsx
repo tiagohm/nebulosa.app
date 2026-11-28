@@ -30,9 +30,6 @@ import { Select } from '../ui/Select'
 // Options of the secondary reading, in display order.
 const SECONDARY_READINGS: readonly (AstronomicalClockReading | 'none')[] = ['none', ...ASTRONOMICAL_CLOCK_READINGS]
 
-// Classes of every checkbox of the page: a row a thumb can press below 640 px.
-const CHECKBOX_CLASS = 'max-sm:min-h-10'
-
 // Returns the name of an option of the secondary reading.
 function secondaryLabel(reading: AstronomicalClockReading | 'none') {
 	return reading === 'none' ? 'None' : ASTRONOMICAL_CLOCK_READING_LABELS[reading]
@@ -107,7 +104,7 @@ function DeviceChipSettings({ role, settings, device, preview }: DeviceChipSetti
 	return (
 		<div className="flex flex-col gap-2">
 			<div className="flex min-w-0 items-center gap-3">
-				<Checkbox label={label} className={cn(CHECKBOX_CLASS, 'min-w-0 flex-1 font-medium text-ink-100')} checked={visible} onChange={(value) => setStatusChipPreferences(profileState, role, { visible: value })} />
+				<Checkbox label={label} className="min-w-0 flex-1 font-medium text-ink-100" checked={visible} onChange={(value) => setStatusChipPreferences(profileState, role, { visible: value })} />
 				{preview && <ChipReading role={role} preview={preview} />}
 			</div>
 			{device && <p className="m-0 -mt-1 truncate pl-5.5 text-xs leading-4 text-ink-200">{device}</p>}
@@ -116,7 +113,6 @@ function DeviceChipSettings({ role, settings, device, preview }: DeviceChipSetti
 					<Checkbox
 						key={field}
 						label={CHIP_FIELD_LABELS[field]}
-						className={CHECKBOX_CLASS}
 						disabled={!visible}
 						title={visible ? undefined : `Check ${label} to choose what its chip reads`}
 						checked={fields.includes(field)}
@@ -169,7 +165,7 @@ export function StatusBarSettings() {
 			<Notice className="max-w-md">Applies to the profile {profile.name}. A change shows in the status bar at once.</Notice>
 			<section className="flex max-w-md flex-col gap-3">
 				<SectionHeading as="h2">Astronomical Clock</SectionHeading>
-				<Checkbox label="Show the clock in the status bar" className={CHECKBOX_CLASS} checked={enabled} onChange={(value) => setAstronomicalClockPreferences(profileState, { enabled: value })} />
+				<Checkbox label="Show the clock in the status bar" checked={enabled} onChange={(value) => setAstronomicalClockPreferences(profileState, { enabled: value })} />
 				<Select label="Primary Reading" title={clockOff} disabled={!enabled} options={ASTRONOMICAL_CLOCK_READINGS} value={primary} format={(reading) => ASTRONOMICAL_CLOCK_READING_LABELS[reading]} onChange={choosePrimary} />
 				<Select
 					label="Secondary Reading"
@@ -181,7 +177,7 @@ export function StatusBarSettings() {
 					disabledReason={(reading) => (reading === primary ? 'Already the primary reading' : undefined)}
 					onChange={(reading) => setAstronomicalClockPreferences(profileState, { secondary: reading })}
 				/>
-				<Checkbox label="Show seconds" className={CHECKBOX_CLASS} title={clockOff} disabled={!enabled} checked={showSeconds} onChange={(value) => setAstronomicalClockPreferences(profileState, { showSeconds: value })} />
+				<Checkbox label="Show seconds" title={clockOff} disabled={!enabled} checked={showSeconds} onChange={(value) => setAstronomicalClockPreferences(profileState, { showSeconds: value })} />
 				{siteless && (
 					<>
 						<Notice warning>{siteless}</Notice>

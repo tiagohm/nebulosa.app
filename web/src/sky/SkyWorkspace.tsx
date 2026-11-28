@@ -15,7 +15,7 @@ import { openFramingAt, skySelectionCenter } from '../tools/framing/framing'
 import { meteorShowerSourcesState } from '../tools/meteorshowers/meteorshowers.sources'
 import { Button } from '../ui/Button'
 import { FavoriteButton } from '../ui/FavoriteButton'
-import { IconButton } from '../ui/IconButton'
+import { IconButton, TOUCH_ICON_CLASS } from '../ui/IconButton'
 import type { CoordinateSystem } from './celestial/celestial'
 import { setSkyTimeNow, skyClock } from './clock'
 import { isSkyLayerVisible, METEOR_RADIANTS_LAYER, MOVING_BODIES_LAYER, SATELLITE_TRACKS_LIMIT, SATELLITES_LAYER } from './display'
@@ -46,10 +46,6 @@ import { TimeController } from './TimeController'
 // and clears the mark. The toolbar centers the view on the mount, selecting it, and makes the view follow the selection,
 // whatever it is, until the user pans or selects another object. Keyboard shortcuts (./shortcuts) focus the search, zoom,
 // and return to the real time.
-
-// Classes of the toolbar's icon buttons: 43.75 px touch targets on phones, where the buttons take a line of their own,
-// and the compact 28 px toolbar size elsewhere.
-const TOUCH_BUTTON = 'max-sm:size-12.5'
 
 // Place (locationKey) the selection's position was last computed for; undefined before the workspace is first shown.
 let appliedObserver: string | undefined
@@ -295,28 +291,28 @@ export function SkyWorkspace() {
 				<div className="flex flex-none items-center gap-2 border-b border-line-100 bg-base-100 px-2 max-sm:flex-wrap max-sm:gap-y-1 max-sm:py-1 sm:h-11">
 					<SkySearch onSelect={handleSearchSelect} inputRef={searchRef} />
 					<div className="ml-auto flex flex-none items-center gap-1 max-sm:w-full max-sm:flex-wrap max-sm:justify-end">
-						<IconButton icon="mount" label={mountCenter ? 'Center on Mount' : 'Center on Mount (the mount position is shown in real time only, while connected)'} disabled={!mountCenter} onClick={centerOnMount} className={TOUCH_BUTTON} />
+						<IconButton icon="mount" label={mountCenter ? 'Center on Mount' : 'Center on Mount (the mount position is shown in real time only, while connected)'} disabled={!mountCenter} onClick={centerOnMount} className={TOUCH_ICON_CLASS} />
 						<IconButton
-							className={TOUCH_BUTTON}
+							className={TOUCH_ICON_CLASS}
 							icon="reticle"
 							label={selectionCenter ? `Follow ${sky.selection?.name || 'Selection'}` : 'Follow Selection (select an object whose position is known)'}
 							disabled={!selectionCenter}
 							pressed={sky.following && !!selectionCenter}
 							onClick={() => (skyState.following = !skyState.following)}
 						/>
-						{footprint && <IconButton icon="images" label={`${handoffs.footprintHidden ? 'Show' : 'Hide'} the footprint of ${footprint.name}`} pressed={!handoffs.footprintHidden} onClick={() => toggleImageFootprint(skyImageState)} className={TOUCH_BUTTON} />}
-						{handoffs.intent?.mark && <IconButton icon="pin" label={`Clear the mark of ${handoffs.intent.label}`} onClick={() => clearSkyCoordinate(skyImageState)} className={TOUCH_BUTTON} />}
+						{footprint && <IconButton icon="images" label={`${handoffs.footprintHidden ? 'Show' : 'Hide'} the footprint of ${footprint.name}`} pressed={!handoffs.footprintHidden} onClick={() => toggleImageFootprint(skyImageState)} className={TOUCH_ICON_CLASS} />}
+						{handoffs.intent?.mark && <IconButton icon="pin" label={`Clear the mark of ${handoffs.intent.label}`} onClick={() => clearSkyCoordinate(skyImageState)} className={TOUCH_ICON_CLASS} />}
 						<IconButton
 							icon="smallBodies"
 							label={showMovingBodies ? 'All Asteroids & Comets' : `All Asteroids & Comets (show ${MOVING_BODIES_LAYER.label} in Display first)`}
 							disabled={!showMovingBodies}
 							pressed={showMovingBodies && display?.allSmallBodies === true}
 							onClick={() => setSkyAllSmallBodiesVisible(profileState, display?.allSmallBodies !== true)}
-							className={TOUCH_BUTTON}
+							className={TOUCH_ICON_CLASS}
 						/>
-						<IconButton icon="clock" label="Time Bar" pressed={settings.timeBar === true} onClick={() => setSkyTimeBarVisible(profileState, settings.timeBar !== true)} className={TOUCH_BUTTON} />
-						<IconButton icon="frame" label="Framing" pressed={panelShows('framing')} onClick={() => togglePanel('framing')} className={TOUCH_BUTTON} />
-						<IconButton icon="layers" label="Display" pressed={panelShows('display')} onClick={() => togglePanel('display')} className={TOUCH_BUTTON} />
+						<IconButton icon="clock" label="Time Bar" pressed={settings.timeBar === true} onClick={() => setSkyTimeBarVisible(profileState, settings.timeBar !== true)} className={TOUCH_ICON_CLASS} />
+						<IconButton icon="frame" label="Framing" pressed={panelShows('framing')} onClick={() => togglePanel('framing')} className={TOUCH_ICON_CLASS} />
+						<IconButton icon="layers" label="Display" pressed={panelShows('display')} onClick={() => togglePanel('display')} className={TOUCH_ICON_CLASS} />
 					</div>
 				</div>
 				<div className="relative isolate min-h-0 flex-1">

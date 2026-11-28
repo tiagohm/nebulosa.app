@@ -344,10 +344,10 @@ function Analysis({ documentKey, imageId, request, context, view, wcsAvailable, 
 	return (
 		<CollapsibleSection id="images.annotation.analysis" title="Analysis" summary={latest && jobStatus(latest).label}>
 			<Actions>
-				<Button className="max-sm:min-h-12.5" disabled={reason !== undefined} title={reason} onClick={() => imageId !== undefined && void runAnnotation(annotationsState, imageId, request)}>
+				<Button className="pointer-coarse:min-h-12.5" disabled={reason !== undefined} title={reason} onClick={() => imageId !== undefined && void runAnnotation(annotationsState, imageId, request)}>
 					Run Analysis
 				</Button>
-				<Button variant="secondary" className="max-sm:min-h-12.5" disabled={!active} title={active ? undefined : 'No analysis of this image is running.'} onClick={() => latest && void cancelAnnotation(latest.jobId)}>
+				<Button variant="secondary" className="pointer-coarse:min-h-12.5" disabled={!active} title={active ? undefined : 'No analysis of this image is running.'} onClick={() => latest && void cancelAnnotation(latest.jobId)}>
 					Cancel Analysis
 				</Button>
 			</Actions>
@@ -355,7 +355,7 @@ function Analysis({ documentKey, imageId, request, context, view, wcsAvailable, 
 			{!unavailable && imageId !== undefined && !wcsAvailable && (
 				<>
 					<Notice>This image has no WCS, so nothing can be identified in it until it is solved.</Notice>
-					<Button variant="secondary" className="self-start max-sm:min-h-12.5" onClick={() => selectImageTool(imagesState, documentKey, 'plate-solver')}>
+					<Button variant="secondary" className="self-start pointer-coarse:min-h-12.5" onClick={() => selectImageTool(imagesState, documentKey, 'plate-solver')}>
 						Open Plate Solving
 					</Button>
 				</>
@@ -477,10 +477,10 @@ function SolarSystemBodies({ imageId, request, context, view, wcsAvailable, subm
 			))}
 			{wcsAvailable && observation && <DataRow label="Positions">{CENTER_LABELS[observation.center]}</DataRow>}
 			<Actions>
-				<Button variant="secondary" className="max-sm:min-h-12.5" disabled={reason !== undefined} title={reason ?? SKYBOT_NOTE} onClick={() => void runAnnotation(annotationsState, imageId, request)}>
+				<Button variant="secondary" className="pointer-coarse:min-h-12.5" disabled={reason !== undefined} title={reason ?? SKYBOT_NOTE} onClick={() => void runAnnotation(annotationsState, imageId, request)}>
 					Find Bodies Online
 				</Button>
-				<Button variant="secondary" className="max-sm:min-h-12.5" disabled={!active} title={active ? undefined : 'No search of this image is running.'} onClick={() => latest && void cancelAnnotation(latest.jobId)}>
+				<Button variant="secondary" className="pointer-coarse:min-h-12.5" disabled={!active} title={active ? undefined : 'No search of this image is running.'} onClick={() => latest && void cancelAnnotation(latest.jobId)}>
 					Cancel Search
 				</Button>
 			</Actions>
@@ -654,11 +654,11 @@ function SelectedObject({ object, observationTime }: SelectedObjectProps) {
 					</DataList>
 					{opens ? (
 						<Actions>
-							<Button variant="secondary" className="max-sm:min-h-12.5" disabled={looking} title={lookingReason} onClick={() => void open(object)}>
+							<Button variant="secondary" className="pointer-coarse:min-h-12.5" disabled={looking} title={lookingReason} onClick={() => void open(object)}>
 								Open in Sky Now
 							</Button>
 							{observationTime !== undefined && (
-								<Button variant="secondary" className="max-sm:min-h-12.5" disabled={looking} title={lookingReason} onClick={() => void open(object, observationTime)}>
+								<Button variant="secondary" className="pointer-coarse:min-h-12.5" disabled={looking} title={lookingReason} onClick={() => void open(object, observationTime)}>
 									Open in Sky at Image Time
 								</Button>
 							)}
@@ -705,7 +705,7 @@ function Display({ annotation, onChange }: DisplayProps) {
 			{LAYER_TOGGLES.map(([toggle, label]) => (
 				<Checkbox key={toggle} label={label} checked={annotation.layers[toggle]} onChange={(checked) => onChange({ layers: { [toggle]: checked } })} />
 			))}
-			<Button variant="secondary" className="self-start max-sm:min-h-12.5" onClick={() => onChange({ layers: allLayers(!all) })}>
+			<Button variant="secondary" className="self-start pointer-coarse:min-h-12.5" onClick={() => onChange({ layers: allLayers(!all) })}>
 				{all ? 'Hide All Layers' : 'Show All Layers'}
 			</Button>
 			<Group title="Labels and Marks">

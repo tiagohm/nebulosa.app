@@ -1,7 +1,7 @@
 import type { JupiterEvent } from 'api'
 import { useEffect, useMemo, useRef } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatArcsec, formatDegrees } from '../../format'
+import { formatArcsec, formatDegrees, formatFullTurn } from '../../format'
 import { openObservingSites, type SiteLocation } from '../../location/site'
 import { useActiveLocation, useDisplayZone } from '../../location/useLocation'
 import { describeDisplayZone } from '../../location/zone'
@@ -241,7 +241,7 @@ export function JupiterPlanner() {
 						<span>{describeDisplayZone(displayZone)}</span>
 						{state.state && (
 							<span className="tabular-nums">
-								· CM II {formatDegrees(state.state.disk.centralMeridian.II, 1)} · diameter {formatArcsec(state.state.disk.equatorialRadius * 2, 1)}
+								· CM II {formatFullTurn(state.state.disk.centralMeridian.II, 1)} · diameter {formatArcsec(state.state.disk.equatorialRadius * 2, 1)}
 							</span>
 						)}
 					</p>

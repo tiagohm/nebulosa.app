@@ -1,5 +1,5 @@
 import type { JupiterEvent, JupiterEvents } from 'api'
-import { formatDegrees, formatFixed, formatLongDateTime } from '../../format'
+import { formatDegrees, formatFixed, formatFullTurn, formatLongDateTime } from '../../format'
 import { Button } from '../../ui/Button'
 import { DataList, DataRow } from '../../ui/DataRow'
 import { StatusBadge } from '../../ui/StatusBadge'
@@ -90,7 +90,7 @@ export function EventInspector({ event, all, answer, timeZone, onShowViewer }: E
 						<DataRow label="Viewing window starts">{formatLongDateTime(event.start, timeZone)}</DataRow>
 						<DataRow label="On the central meridian">{formatLongDateTime(event.maximum, timeZone)}</DataRow>
 						<DataRow label="Viewing window ends">{formatLongDateTime(event.end, timeZone)}</DataRow>
-						{event.grs && <DataRow label="Spot longitude (System II)">{formatDegrees(event.grs.longitude, 1)}</DataRow>}
+						{event.grs && <DataRow label="Spot longitude (System II)">{formatFullTurn(event.grs.longitude, 1)}</DataRow>}
 						{event.grs && <DataRow label="Model reference age">{`${formatFixed(event.grs.referenceAgeDays, 1)} days`}</DataRow>}
 					</>
 				) : (

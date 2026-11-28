@@ -587,7 +587,7 @@ function ImportDialog({ projectId, onClose }: { readonly projectId: string; read
 						{paths.length > 0 && (
 							<div className="flex min-h-0 flex-col gap-0 overflow-y-auto">
 								{paths.map((path) => (
-									<div key={path} className="flex items-center gap-2 rounded px-2 py-1 text-xs text-ink-200 hover:bg-base-300">
+									<div key={path} className="flex items-center gap-2 rounded-sm px-2 py-1 text-xs text-ink-200 hover:bg-base-300">
 										<span className="min-w-0 flex-1 break-all">{path}</span>
 										<Button size="sm" variant="secondary" onClick={() => setPaths(paths.filter((other) => other !== path))}>
 											Remove

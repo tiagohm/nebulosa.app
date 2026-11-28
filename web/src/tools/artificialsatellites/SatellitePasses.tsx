@@ -1,10 +1,11 @@
 import type { SatellitePassPrediction } from 'api'
 import { useSnapshot } from 'valtio'
-import { formatClockTime, formatDateTime, formatDegrees, formatDuration, formatFixed, formatKilometers } from '../../format'
+import { formatClockTime, formatDateTime, formatDegrees, formatDuration, formatFixed, formatFullTurn, formatKilometers } from '../../format'
 import { type GeographicLocation, openObservingSites } from '../../location/site'
 import { type DisplayZone, describeDisplayZone } from '../../location/zone'
 import { EmptyState } from '../../shell/WorkspaceLayout'
 import { Button } from '../../ui/Button'
+import { CHART_TEXT_PX, useFrameWidth } from '../../ui/chart'
 import { Checkbox } from '../../ui/Checkbox'
 import { DataList } from '../../ui/DataRow'
 import { Notice } from '../../ui/Notice'
@@ -23,8 +24,11 @@ import { QualityRow } from './SatelliteDetailsPanel'
 // instead of showing a start or an end, and the culmination is the highest point, not a meridian transit. The profile of
 // the pass selected is drawn above the table as altitude against time.
 
-// Width and height of the profile in its own units, and its margins.
-const WIDTH = 640
+// Narrowest width the profile is drawn at, in CSS pixels; it is drawn at the width of its frame, one SVG unit to a CSS
+// pixel, so its labels keep the caption size on a phone.
+const MIN_WIDTH = 280
+
+// Height of the profile and its margins, in CSS pixels.
 const HEIGHT = 200
 const MARGIN = { left: 40, right: 12, top: 24, bottom: 28 }
 
@@ -72,10 +76,12 @@ interface PassProfileProps {
 // Profile of a pass: altitude (degrees) against time, its start, highest point, and end written with their times of day,
 // the visible parts shaded with a hatch and labeled.
 function PassProfile({ pass, timeZone }: PassProfileProps) {
+	const [frame, measured] = useFrameWidth()
+	const width = Math.max(MIN_WIDTH, measured)
 	const start = pass.start.time
 	const span = Math.max(1, pass.end.time - start)
 	const peak = Math.max(10, (pass.culmination.altitude * 180) / Math.PI)
-	const x = (time: number) => MARGIN.left + ((time - start) / span) * (WIDTH - MARGIN.left - MARGIN.right)
+	const x = (time: number) => MARGIN.left + ((time - start) / span) * (width - MARGIN.left - MARGIN.right)
 	const y = (altitude: number) => HEIGHT - MARGIN.bottom - (Math.max(0, altitude) / peak) * (HEIGHT - MARGIN.top - MARGIN.bottom)
 	// The pass is drawn through its three known points, rise, highest point, and set, by a quarter sine on each side:
 	// steep at the ends and level at the top. The points between are not computed, so the curve only shows its shape.
@@ -88,41 +94,43 @@ function PassProfile({ pass, timeZone }: PassProfileProps) {
 	const path = `M ${points.join(' L ')}`
 
 	return (
-		<svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="h-auto w-full max-w-3xl text-ink-300">
-			<title>Altitude of the pass against time; hatched parts are visible.</title>
-			<defs>
-				<pattern id="visible-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-					<line x1="0" y1="0" x2="0" y2="6" className="stroke-success" strokeWidth="2" />
-				</pattern>
-			</defs>
-			{pass.visible.map((part) => (
-				<g key={part.start}>
-					<rect x={x(part.start)} y={MARGIN.top} width={Math.max(1, x(part.end) - x(part.start))} height={HEIGHT - MARGIN.top - MARGIN.bottom} fill="url(#visible-hatch)" opacity={0.35} />
-					<text x={(x(part.start) + x(part.end)) / 2} y={MARGIN.top + 10} textAnchor="middle" className="fill-success text-xs">
-						visible
-					</text>
-				</g>
-			))}
-			<line x1={MARGIN.left} y1={HEIGHT - MARGIN.bottom} x2={WIDTH - MARGIN.right} y2={HEIGHT - MARGIN.bottom} stroke="currentColor" />
-			<line x1={MARGIN.left} y1={MARGIN.top} x2={MARGIN.left} y2={HEIGHT - MARGIN.bottom} stroke="currentColor" />
-			<text x={MARGIN.left - 4} y={y(peak) + 4} textAnchor="end" className="fill-current text-xs">
-				{formatFixed(peak, 0)}°
-			</text>
-			<text x={MARGIN.left - 4} y={HEIGHT - MARGIN.bottom + 4} textAnchor="end" className="fill-current text-xs">
-				0°
-			</text>
-			<text x={MARGIN.left} y={HEIGHT - 8} className="fill-current text-xs">
-				{`${pass.startsBeforeWindow ? 'window start' : 'start'} ${formatClockTime(start, timeZone)}`}
-			</text>
-			<text x={WIDTH - MARGIN.right} y={HEIGHT - 8} textAnchor="end" className="fill-current text-xs">
-				{`${pass.endsAfterWindow ? 'window end' : 'end'} ${formatClockTime(pass.end.time, timeZone)}`}
-			</text>
-			<path d={path} fill="none" className="stroke-accent" strokeWidth="2" />
-			<circle cx={xc} cy={yc} r="4" className="fill-accent" />
-			<text x={xc} y={yc - 8} textAnchor="middle" className="fill-ink-100 text-xs">
-				{`highest ${formatDegrees(pass.culmination.altitude, 1)} at ${formatClockTime(pass.culmination.time, timeZone)}`}
-			</text>
-		</svg>
+		<div ref={frame} className="w-full max-w-3xl">
+			<svg viewBox={`0 0 ${width} ${HEIGHT}`} width={width} height={HEIGHT} fontSize={CHART_TEXT_PX} className="block max-w-full text-ink-300">
+				<title>Altitude of the pass against time; hatched parts are visible.</title>
+				<defs>
+					<pattern id="visible-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+						<line x1="0" y1="0" x2="0" y2="6" className="stroke-success" strokeWidth="2" />
+					</pattern>
+				</defs>
+				{pass.visible.map((part) => (
+					<g key={part.start}>
+						<rect x={x(part.start)} y={MARGIN.top} width={Math.max(1, x(part.end) - x(part.start))} height={HEIGHT - MARGIN.top - MARGIN.bottom} fill="url(#visible-hatch)" opacity={0.35} />
+						<text x={(x(part.start) + x(part.end)) / 2} y={MARGIN.top + 10} textAnchor="middle" className="fill-success">
+							visible
+						</text>
+					</g>
+				))}
+				<line x1={MARGIN.left} y1={HEIGHT - MARGIN.bottom} x2={width - MARGIN.right} y2={HEIGHT - MARGIN.bottom} stroke="currentColor" />
+				<line x1={MARGIN.left} y1={MARGIN.top} x2={MARGIN.left} y2={HEIGHT - MARGIN.bottom} stroke="currentColor" />
+				<text x={MARGIN.left - 4} y={y(peak)} dy="0.35em" textAnchor="end" className="fill-current">
+					{formatFixed(peak, 0)}°
+				</text>
+				<text x={MARGIN.left - 4} y={HEIGHT - MARGIN.bottom} dy="0.35em" textAnchor="end" className="fill-current">
+					0°
+				</text>
+				<text x={MARGIN.left} y={HEIGHT - 8} className="fill-current">
+					{`${pass.startsBeforeWindow ? 'window start' : 'start'} ${formatClockTime(start, timeZone)}`}
+				</text>
+				<text x={width - MARGIN.right} y={HEIGHT - 8} textAnchor="end" className="fill-current">
+					{`${pass.endsAfterWindow ? 'window end' : 'end'} ${formatClockTime(pass.end.time, timeZone)}`}
+				</text>
+				<path d={path} fill="none" className="stroke-accent" strokeWidth="2" />
+				<circle cx={xc} cy={yc} r="4" className="fill-accent" />
+				<text x={xc} y={yc - 8} textAnchor="middle" className="fill-ink-100">
+					{`highest ${formatDegrees(pass.culmination.altitude, 1)} at ${formatClockTime(pass.culmination.time, timeZone)}`}
+				</text>
+			</svg>
+		</div>
 	)
 }
 
@@ -161,14 +169,14 @@ function PassRow({ pass, index, timeZone, selected }: PassRowProps) {
 				{formatDateTime(pass.start.time, timeZone)}
 				{pass.startsBeforeWindow && <span className="ml-1 text-ink-300">(in progress)</span>}
 			</Cell>
-			<Cell numeric>{formatDegrees(pass.start.azimuth, 0)}</Cell>
+			<Cell numeric>{formatFullTurn(pass.start.azimuth, 0)}</Cell>
 			<Cell>{formatClockTime(pass.culmination.time, timeZone, { seconds: true })}</Cell>
 			<Cell numeric>{formatDegrees(pass.culmination.altitude, 1)}</Cell>
 			<Cell>
 				{formatClockTime(pass.end.time, timeZone, { seconds: true })}
 				{pass.endsAfterWindow && <span className="ml-1 text-ink-300">(continues)</span>}
 			</Cell>
-			<Cell numeric>{formatDegrees(pass.end.azimuth, 0)}</Cell>
+			<Cell numeric>{formatFullTurn(pass.end.azimuth, 0)}</Cell>
 			<Cell numeric>{formatDuration((pass.end.time - pass.start.time) / 1000)}</Cell>
 			<Cell numeric>{formatKilometers(pass.culmination.rangeKm)}</Cell>
 			<Cell>{pass.visible.length > 0 ? 'Visible' : pass.culminationSunAltitude > 0 ? 'Daylight' : SHADOW_LABELS[pass.culminationShadow]}</Cell>

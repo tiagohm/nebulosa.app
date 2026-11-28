@@ -1,5 +1,5 @@
 import { formatDEC, formatRA, normalizeAngle, toArcsec, toDeg } from 'nebulosa/src/math/units/angle'
-import { formatFixed, MISSING } from '../format'
+import { formatFixed, formatFullTurn, MISSING } from '../format'
 import type { Point } from '../viewer/transform'
 import type { CoordinateFormat } from './preferences'
 import type { WcsFrame } from './wcs'
@@ -20,19 +20,11 @@ export interface CoordinateStyle {
 	readonly precision: number
 }
 
-// Returns an angle in radians as degrees in [0, 360) with `digits` decimals, wrapped after rounding: "0.00°", never
-// "360.00°".
-function fullTurnDegrees(angle: number, digits: number) {
-	const text = formatFixed(toDeg(normalizeAngle(angle)), digits)
-	if (text === MISSING) return MISSING
-	return `${Number(text) >= 360 ? formatFixed(0, digits) : text}°`
-}
-
 // Returns a right ascension in radians as hours, minutes, and seconds ("10 44 04.2"), or decimal degrees in [0, 360)
 // ("161.01758°").
 export function formatRightAscensionAs(rightAscension: number, style: CoordinateStyle): string {
 	if (!Number.isFinite(rightAscension)) return MISSING
-	if (style.format === 'decimal') return fullTurnDegrees(rightAscension, style.precision + 4)
+	if (style.format === 'decimal') return formatFullTurn(rightAscension, style.precision + 4)
 	return formatRA(normalizeAngle(rightAscension), style.precision === 0 ? false : style.precision)
 }
 
@@ -60,7 +52,7 @@ export function formatPixel(pixel: Point): string {
 // Returns a position angle in radians as degrees from north through east in [0, 360) with `digits` decimals (2 by
 // default): "123.45°", or MISSING when undefined.
 export function formatPositionAngle(angle: number | undefined, digits: number = 2): string {
-	return angle === undefined ? MISSING : fullTurnDegrees(angle, digits)
+	return angle === undefined ? MISSING : formatFullTurn(angle, digits)
 }
 
 // Returns a pixel scale in radians per pixel as arcseconds per pixel ("2.736″/px").

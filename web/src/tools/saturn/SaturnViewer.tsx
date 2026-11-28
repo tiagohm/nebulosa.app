@@ -1,6 +1,7 @@
 import type { SaturnMoon, SaturnMoonState, SaturnRingModel, SaturnRings } from 'api'
 import { RAD2DEG } from 'nebulosa/src/core/constants'
 import { useId } from 'react'
+import { formatFixed } from '../../format'
 import type { ViewBox } from '../planetary/PanZoom'
 import { type MoonPosition, type PlanetOrientation, screenOffset } from '../planetary/planetary'
 import { MOON_COLORS, MOON_INITIALS, MOON_LABELS, SATURN_MOONS } from './saturn'
@@ -120,7 +121,7 @@ export function SaturnViewer({ rings, model, moons, positions, orientation, box,
 
 	if (!rings || !model) {
 		return (
-			<svg viewBox={viewBox} className="block h-auto w-full rounded border border-line-100 bg-base-000">
+			<svg viewBox={viewBox} className="block h-auto w-full rounded-md border border-line-100 bg-base-000">
 				<title>Saturn is being computed</title>
 			</svg>
 		)
@@ -213,8 +214,8 @@ export function SaturnViewer({ rings, model, moons, positions, orientation, box,
 	}
 
 	return (
-		<svg viewBox={viewBox} className="block h-auto w-full rounded border border-line-100 bg-base-000">
-			<title>{`Saturn, its rings and its moons, ${halfWidth.toFixed(1)} Saturn radii either side, ${orientation === 'north' ? 'north up and east left' : orientation === 'south' ? 'south up' : 'north up and east right'}`}</title>
+		<svg viewBox={viewBox} className="block h-auto w-full rounded-md border border-line-100 bg-base-000">
+			<title>{`Saturn, its rings and its moons, ${formatFixed(halfWidth, 1)} Saturn radii either side, ${orientation === 'north' ? 'north up and east left' : orientation === 'south' ? 'south up' : 'north up and east right'}`}</title>
 			<defs>
 				<clipPath id={diskClip}>
 					<ellipse cx={0} cy={0} rx={1} ry={ratio} transform={`rotate(${rotation})`} />

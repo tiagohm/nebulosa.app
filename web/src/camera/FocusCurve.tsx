@@ -1,6 +1,7 @@
 import type { AutoFocusSession, AutoFocusSessionSummary, FocusCurveSeriesKind } from 'api'
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { formatPixelLength } from '../format'
+import { ticks } from '../ui/chart'
 
 // Focus Curve of an Auto Focus session, drawn under the viewer: the HFD measured at each focuser position, the
 // curves the server's runner fitted (sampled by the server from its own regressions, never recomputed here),
@@ -223,17 +224,6 @@ function Chart({ session, bounds, width }: ChartProps) {
 			{finalPosition !== undefined && <path d={`M${sx(finalPosition)},${bottom}l-4,6h8z`} fill="var(--color-success)" />}
 		</svg>
 	)
-}
-
-// Returns about count round values spanning [min, max].
-export function ticks(min: number, max: number, count: number): number[] {
-	if (!(max > min) || count < 1) return [min]
-	const raw = (max - min) / count
-	const magnitude = 10 ** Math.floor(Math.log10(raw))
-	const step = [1, 2, 5, 10].map((factor) => factor * magnitude).find((candidate) => candidate >= raw) ?? raw
-	const values: number[] = []
-	for (let value = Math.ceil(min / step) * step; value <= max; value += step) values.push(Number(value.toPrecision(12)))
-	return values
 }
 
 // Formats a tick value compactly, such as 12500 or 2.5.

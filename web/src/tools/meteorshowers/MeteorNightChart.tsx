@@ -1,6 +1,8 @@
 import type { MeteorNightSample, MeteorObservingNight } from 'api'
-import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type MouseEvent, useState } from 'react'
 import { formatClockTime, formatDegrees } from '../../format'
+import { CHART_TEXT_PX, useFrameWidth } from '../../ui/chart'
+import { ChartLegend, LegendItem } from '../../ui/ChartLegend'
 import { DataList, DataRow } from '../../ui/DataRow'
 import { moveIndex } from '../../ui/navigation'
 import { type SkyBand, skyBands } from '../astroweather/astroweather'
@@ -22,9 +24,6 @@ const HEIGHT = 200
 
 // Margins of the plot, CSS pixels.
 const MARGIN = { top: 10, right: 10, bottom: 24, left: 34 } as const
-
-// Size of the labels, CSS pixels: the caption size.
-const FONT_SIZE = 10.5
 
 // Altitudes of the grid lines, degrees.
 const GRID = [0, 30, 60, 90] as const
@@ -94,32 +93,13 @@ function startTime(night: MeteorObservingNight, now: number) {
 	return dark ? (dark.start + dark.end) / 2 : (start + end) / 2
 }
 
-// A short line of the legend, drawn in the chart's own stroke.
-function Swatch({ stroke, dash, width = 2 }: { readonly stroke: string; readonly dash?: string; readonly width?: number }) {
-	return (
-		<svg width={16} height={8} className="flex-none">
-			<line x1={0} x2={16} y1={4} y2={4} stroke={stroke} strokeWidth={width} strokeDasharray={dash} />
-		</svg>
-	)
-}
-
 // Chart of a radiant over a night.
 export function MeteorNightChart({ night, name, minimumAltitude, timeZone }: MeteorNightChartProps) {
 	const { samples, windows } = night
 	const { start, end } = night.night.display
 	const [cursor, setCursor] = useState(() => nearestSample(samples, startTime(night, Date.now())))
-	const frame = useRef<HTMLDivElement>(null)
-	const [measured, setMeasured] = useState(0)
+	const [frame, measured] = useFrameWidth()
 	const width = Math.max(MIN_WIDTH, measured)
-
-	// Follows the width of the frame.
-	useEffect(() => {
-		const element = frame.current
-		if (!element) return
-		const observer = new ResizeObserver(([entry]) => setMeasured(entry.contentRect.width))
-		observer.observe(element)
-		return () => observer.disconnect()
-	}, [])
 
 	const span = Math.max(1, end - start)
 	const plotWidth = width - MARGIN.left - MARGIN.right
@@ -149,7 +129,16 @@ export function MeteorNightChart({ night, name, minimumAltitude, timeZone }: Met
 	return (
 		<figure className="m-0 flex flex-col gap-2">
 			<div ref={frame} className="w-full">
-				<svg viewBox={`0 0 ${width} ${HEIGHT}`} width={width} height={HEIGHT} tabIndex={0} onClick={onClick} onKeyDown={onKeyDown} className="block max-w-full cursor-pointer outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-accent">
+				<svg
+					viewBox={`0 0 ${width} ${HEIGHT}`}
+					width={width}
+					height={HEIGHT}
+					tabIndex={0}
+					onClick={onClick}
+					onKeyDown={onKeyDown}
+					fontSize={CHART_TEXT_PX}
+					className="block max-w-full cursor-pointer outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-accent"
+				>
 					<title>{`Altitude of the radiant of the ${name} and of the Moon over the night; shaded stretches are the observing windows. Arrow keys move the cursor 10 minutes, Page Up and Page Down an hour.`}</title>
 					<defs>
 						<pattern id="meteor-window" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -169,7 +158,7 @@ export function MeteorNightChart({ night, name, minimumAltitude, timeZone }: Met
 					{GRID.map((degrees) => (
 						<g key={degrees}>
 							<line x1={MARGIN.left} x2={width - MARGIN.right} y1={y((degrees * Math.PI) / 180)} y2={y((degrees * Math.PI) / 180)} stroke="var(--color-line-100)" />
-							<text x={MARGIN.left - 4} y={y((degrees * Math.PI) / 180)} dy="0.35em" textAnchor="end" fontSize={FONT_SIZE} fill="var(--color-ink-300)">
+							<text x={MARGIN.left - 4} y={y((degrees * Math.PI) / 180)} dy="0.35em" textAnchor="end" fill="var(--color-ink-300)">
 								{degrees}°
 							</text>
 						</g>
@@ -178,7 +167,7 @@ export function MeteorNightChart({ night, name, minimumAltitude, timeZone }: Met
 						<title>Lowest radiant altitude</title>
 					</line>
 					{labels.map((time) => (
-						<text key={time} x={x(time)} y={HEIGHT - 7} textAnchor="middle" fontSize={FONT_SIZE} fill="var(--color-ink-300)">
+						<text key={time} x={x(time)} y={HEIGHT - 7} textAnchor="middle" fill="var(--color-ink-300)">
 							{formatClockTime(time, timeZone)}
 						</text>
 					))}
@@ -188,26 +177,23 @@ export function MeteorNightChart({ night, name, minimumAltitude, timeZone }: Met
 					{sample && <line x1={x(sample.time)} x2={x(sample.time)} y1={MARGIN.top} y2={MARGIN.top + plotHeight} stroke="var(--color-ink-100)" strokeDasharray="1 3" />}
 				</svg>
 			</div>
-			<figcaption className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-300">
-				<span className="flex items-center gap-1.5">
-					<Swatch stroke={RADIANT} />
-					Radiant
-				</span>
-				<span className="flex items-center gap-1.5">
-					<Swatch stroke="var(--color-ink-300)" dash="5 4" width={1.5} />
-					Moon
-				</span>
-				<span className="flex items-center gap-1.5">
-					<Swatch stroke="var(--color-ink-300)" dash="1 3" width={1} />
-					Lowest radiant altitude
-				</span>
-				<span className="flex items-center gap-1.5">
-					<svg width={12} height={10} className="flex-none">
-						<rect width={12} height={10} fill="url(#meteor-window)" opacity={0.6} />
-					</svg>
-					Window
-				</span>
-			</figcaption>
+			<ChartLegend>
+				<LegendItem label="Radiant">
+					<line x1="0" y1="5" x2="16" y2="5" stroke={RADIANT} strokeWidth="2" />
+				</LegendItem>
+				<LegendItem label="Moon">
+					<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-ink-300)" strokeWidth="1.5" strokeDasharray="5 4" />
+				</LegendItem>
+				<LegendItem label="Lowest radiant altitude">
+					<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-ink-300)" strokeDasharray="1 3" />
+				</LegendItem>
+				<LegendItem label="Window">
+					<rect x="0" y="0" width="16" height="10" fill="url(#meteor-window)" opacity={0.6} />
+				</LegendItem>
+				<LegendItem label="Best instant">
+					<circle cx="8" cy="5" r="3.5" fill={RADIANT} />
+				</LegendItem>
+			</ChartLegend>
 			{sample && (
 				<DataList>
 					<DataRow label="Time">{formatClockTime(sample.time, timeZone)}</DataRow>

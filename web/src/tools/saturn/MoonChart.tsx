@@ -1,7 +1,9 @@
 import type { SaturnEvent, SaturnMoon, SaturnNight, SaturnTrack } from 'api'
-import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from 'react'
+import type { KeyboardEvent, MouseEvent } from 'react'
 import { formatClockTime, formatDate } from '../../format'
 import { zonedWallTime } from '../../location/zone'
+import { CHART_CHARACTER_PX, CHART_TEXT_PX, useFrameWidth } from '../../ui/chart'
+import { ChartLegend, LegendItem } from '../../ui/ChartLegend'
 import { moveIndex } from '../../ui/navigation'
 import { equatorOffset, midnights, type PlanetOrientation } from '../planetary/planetary'
 import { MOON_COLORS, MOON_INITIALS, MOON_LABELS, SATURN_MOONS } from './saturn'
@@ -27,14 +29,8 @@ const INITIAL_WIDTH = 480
 // Margins of the plot, in CSS pixels: the times on the left, the initials above, the offsets below.
 const MARGIN = { top: 22, right: 10, bottom: 22, left: 78 } as const
 
-// Size of the chart's text, in CSS pixels.
-const TEXT_PX = 11
-
-// Width of a character of the chart's text, in CSS pixels: JetBrains Mono's advance of 0.6 em at TEXT_PX.
-const CHARACTER_PX = 6.6
-
 // Smallest horizontal distance between two initials above the curves, in CSS pixels: two characters and a gap.
-const INITIAL_GAP_PX = 2 * CHARACTER_PX + 4
+const INITIAL_GAP_PX = 2 * CHART_CHARACTER_PX + 4
 
 // Smallest vertical distance between two time labels, in CSS pixels.
 const LABEL_GAP_PX = 30
@@ -146,18 +142,7 @@ function moonPaths(track: SaturnTrack, moon: SaturnMoon, x: (offset: number) => 
 
 // Chart of the moons over the period.
 export function MoonChart({ track, equatorialRadius, ringRadius, orientation, moons, nights, selected, time, timeZone, onTime }: MoonChartProps) {
-	const frame = useRef<HTMLDivElement>(null)
-	const [measured, setMeasured] = useState(0)
-
-	// Follows the width of the frame.
-	useEffect(() => {
-		const element = frame.current
-		if (!element) return undefined
-		const observer = new ResizeObserver(([entry]) => setMeasured(entry.contentRect.width))
-		observer.observe(element)
-		return () => observer.disconnect()
-	}, [])
-
+	const [frame, measured] = useFrameWidth()
 	const width = measured > 0 ? measured : INITIAL_WIDTH
 	const height = Math.round(Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, width)))
 	const drawn = SATURN_MOONS.filter((moon) => moons.includes(moon))
@@ -189,8 +174,8 @@ export function MoonChart({ track, equatorialRadius, ringRadius, orientation, mo
 	const initials = stackLabels(
 		drawn.map((moon) => x(equatorOffset(track.moons[moon].east[0], track.moons[moon].north[0], track.poleAngle))),
 		INITIAL_GAP_PX,
-		MARGIN.left + CHARACTER_PX,
-		MARGIN.left + plotWidth - CHARACTER_PX,
+		MARGIN.left + CHART_CHARACTER_PX,
+		MARGIN.left + plotWidth - CHART_CHARACTER_PX,
 	)
 
 	// Moves the clock to the instant clicked.
@@ -218,8 +203,8 @@ export function MoonChart({ track, equatorialRadius, ringRadius, orientation, mo
 					tabIndex={0}
 					onClick={onClick}
 					onKeyDown={onKeyDown}
-					fontSize={TEXT_PX}
-					className="block max-w-full cursor-pointer rounded border border-line-100 bg-base-000 outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-accent"
+					fontSize={CHART_TEXT_PX}
+					className="block max-w-full cursor-pointer rounded-md border border-line-100 bg-base-000 outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-accent"
 				>
 					<title>{`Offsets of Saturn's moons along the ring plane over the period, in arcseconds, time running down and east on the ${east < 0 ? 'left' : 'right'}; gaps are the moons behind the planet and faint stretches the moons in its shadow. Click or use the arrow keys to move the clock.`}</title>
 					{windows.map((window) => (
@@ -274,27 +259,24 @@ export function MoonChart({ track, equatorialRadius, ringRadius, orientation, mo
 					{time !== undefined && time >= start && time <= end && <line x1={MARGIN.left} x2={width - MARGIN.right} y1={y(time)} y2={y(time)} stroke="var(--color-ink-100)" strokeDasharray="3 3" />}
 				</svg>
 			</div>
-			<div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-300">
+			<ChartLegend>
 				{drawn.map((moon) => (
-					<span key={moon} className="inline-flex items-center gap-1.5">
-						<span className="inline-block h-0.5 w-3.5 rounded-full" style={{ backgroundColor: MOON_COLORS[moon] }} />
-						{MOON_INITIALS[moon]} {MOON_LABELS[moon]}
-					</span>
+					<LegendItem key={moon} label={`${MOON_INITIALS[moon]} ${MOON_LABELS[moon]}`}>
+						<line x1="0" y1="5" x2="16" y2="5" stroke={MOON_COLORS[moon]} strokeWidth="1.75" />
+					</LegendItem>
 				))}
 				{drawn.length > 0 && <span>gap: behind Saturn</span>}
 				{drawn.length > 0 && (
-					<span className="inline-flex items-center gap-1.5">
-						<span className="inline-block w-3.5 border-t border-dashed border-ink-300" />
-						in Saturn's shadow
-					</span>
+					<LegendItem label="in Saturn's shadow">
+						<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-ink-300)" strokeWidth="1.5" strokeDasharray="2 3" />
+					</LegendItem>
 				)}
 				{windows.length > 0 && (
-					<span className="inline-flex items-center gap-1.5">
-						<span className="inline-block size-2.5 rounded-xs bg-success/30" />
-						Saturn watchable from the site
-					</span>
+					<LegendItem label="Saturn watchable from the site">
+						<rect x="0" y="0" width="16" height="10" fill="var(--color-success)" opacity={0.3} />
+					</LegendItem>
 				)}
-			</div>
+			</ChartLegend>
 		</div>
 	)
 }

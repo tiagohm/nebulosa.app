@@ -1,6 +1,6 @@
 import type { SatelliteQuality } from 'api'
 import { useSnapshot } from 'valtio'
-import { formatClockTime, formatDegrees, formatDuration, formatFixed, formatGeographic, formatKilometers, formatSpan, formatSpeed, formatZonedDateTime } from '../../format'
+import { formatClockTime, formatDegrees, formatDuration, formatFixed, formatFullTurn, formatGeographic, formatKilometers, formatSpan, formatSpeed, formatZonedDateTime } from '../../format'
 import { type GeographicLocation, openObservingSites } from '../../location/site'
 import type { DisplayZone } from '../../location/zone'
 import { activeProfile, profileState, satelliteFavorites, setSatelliteFavorite } from '../../profile/profile'
@@ -112,7 +112,7 @@ function NextPassSection({ name, observer, timeZone }: NextPassSectionProps) {
 					<DataRow label="Visible">{formatSpan(first.start, last.end, timeZone)}</DataRow>
 					<DataRow label="Starts">{countdown}</DataRow>
 					<DataRow label="Highest">{`${formatClockTime(highest.time, timeZone)} · ${formatDegrees(highest.altitude, 1)}`}</DataRow>
-					<DataRow label="Azimuth">{`${formatDegrees(nextPass.start.azimuth, 0)} to ${formatDegrees(nextPass.end.azimuth, 0)}`}</DataRow>
+					<DataRow label="Azimuth">{`${formatFullTurn(nextPass.start.azimuth, 0)} to ${formatFullTurn(nextPass.end.azimuth, 0)}`}</DataRow>
 				</DataList>
 			)}
 			<Actions>
@@ -200,7 +200,7 @@ export function SatelliteDetailsPanel({ observer, zone }: SatelliteDetailsPanelP
 							<DataRow label="Time">{formatZonedDateTime(p.time, timeZone)}</DataRow>
 							<DataRow label="Seen from">{p.center === 'topocentric' ? 'The observing site' : "The Earth's center"}</DataRow>
 							{p.altitude !== undefined && <DataRow label="Altitude">{`${formatDegrees(p.altitude)} (${p.altitude > 0 ? 'above' : 'below'} the horizon)`}</DataRow>}
-							{p.azimuth !== undefined && <DataRow label="Azimuth">{formatDegrees(p.azimuth)}</DataRow>}
+							{p.azimuth !== undefined && <DataRow label="Azimuth">{formatFullTurn(p.azimuth)}</DataRow>}
 							<DataRow label="RA (of date)">{formatRightAscension(p.rightAscension)}</DataRow>
 							<DataRow label="Dec (of date)">{formatDeclination(p.declination)}</DataRow>
 							<DataRow label="RA (J2000)">{formatRightAscension(p.rightAscensionJ2000)}</DataRow>

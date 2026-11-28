@@ -1,7 +1,7 @@
 import type { MeteorRadiantPath, MeteorShowerDetail, MeteorShowerStates } from 'api'
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatDateTime, formatDegrees, formatPercent } from '../../format'
+import { formatDate, formatDateTime, formatDegrees, formatPercent } from '../../format'
 import { browserFetch, fetchJson, jsonInit } from '../../http'
 import { siteObserver, type SiteLocation } from '../../location/site'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
@@ -159,9 +159,7 @@ export function MeteorShowerInspector({ selection, observer, onSetObserver, time
 						</Button>
 					</Notice>
 				)}
-				{path?.start !== undefined && path.end !== undefined && path.segments.length > 0 && (
-					<Notice>{`The dashed line on the map is the radiant moved by its drift over ${formatDateTime(path.start, timeZone, false).slice(0, 10)} to ${formatDateTime(path.end, timeZone, false).slice(0, 10)}, drawn in the frame of the map's stars.`}</Notice>
-				)}
+				{path?.start !== undefined && path.end !== undefined && path.segments.length > 0 && <Notice>{`The dashed line on the map is the radiant moved by its drift over ${formatDate(path.start, timeZone)} to ${formatDate(path.end, timeZone)}, drawn in the frame of the map's stars.`}</Notice>}
 				{state?.altitude !== undefined && state.altitude < 0 && <Notice>The radiant is below the horizon: no meteor of the shower is seen from here now.</Notice>}
 			</CollapsibleSection>
 			{detail && (

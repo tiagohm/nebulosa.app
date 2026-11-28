@@ -1,6 +1,6 @@
 import type { SatelliteGroupStatus } from 'api'
 import { useSnapshot } from 'valtio'
-import { formatCivilDate, formatClockTime, formatDegrees, formatDuration, formatSpan } from '../../format'
+import { formatCivilDate, formatClockTime, formatDegrees, formatDuration, formatFullTurn, formatSpan } from '../../format'
 import { openObservingSites, type SiteLocation } from '../../location/site'
 import { type DisplayZone, describeDisplayZone } from '../../location/zone'
 import { EmptyState } from '../../shell/WorkspaceLayout'
@@ -100,8 +100,8 @@ function TonightRow({ entry, index, timeZone, now, observer }: TonightRowProps) 
 			<Cell>{formatSpan(pass.visible[0].start, pass.visible.at(-1)!.end, timeZone)}</Cell>
 			<Cell numeric>{formatClockTime(highest.time, timeZone)}</Cell>
 			<Cell numeric>{formatDegrees(highest.altitude, 1)}</Cell>
-			<Cell numeric>{formatDegrees(pass.start.azimuth, 0)}</Cell>
-			<Cell numeric>{formatDegrees(pass.end.azimuth, 0)}</Cell>
+			<Cell numeric>{formatFullTurn(pass.start.azimuth, 0)}</Cell>
+			<Cell numeric>{formatFullTurn(pass.end.azimuth, 0)}</Cell>
 		</Row>
 	)
 }

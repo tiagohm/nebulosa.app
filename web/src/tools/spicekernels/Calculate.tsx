@@ -2,7 +2,7 @@ import type { SpiceBody, SpiceChainLink, SpiceEvaluation, SpiceEvaluationResult,
 import { AU_KM } from 'nebulosa/src/core/constants'
 import { formatHMS, formatSignedDMS } from 'nebulosa/src/math/units/angle'
 import { useCallback, useMemo, useState } from 'react'
-import { formatArcsec, formatDateTime, formatDegrees, formatFixed, formatKilometers, formatSpeed, MISSING } from '../../format'
+import { formatArcsec, formatDateTime, formatDegrees, formatFixed, formatFullTurn, formatKilometers, formatSpeed, MISSING } from '../../format'
 import { EmptyState } from '../../shell/WorkspaceLayout'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
@@ -198,7 +198,7 @@ const QUANTITIES: readonly Quantity[] = [
 	{ label: 'Light time', value: (e) => `${formatFixed(e.lightTime, 3)} s` },
 	{ label: 'Right ascension (ICRF)', value: (e) => formatHMS(e.rightAscension, 3) },
 	{ label: 'Declination (ICRF)', value: (e) => formatSignedDMS(e.declination, 2) },
-	{ label: 'Ecliptic longitude (J2000)', value: (e) => formatDegrees(e.eclipticLongitude, 6) },
+	{ label: 'Ecliptic longitude (J2000)', value: (e) => formatFullTurn(e.eclipticLongitude, 6) },
 	{ label: 'Ecliptic latitude (J2000)', value: (e) => formatDegrees(e.eclipticLatitude, 6) },
 	{ label: 'TDB', value: (e) => `JD ${formatFixed(e.tdbJulianDate, 6)} · ${formatFixed(e.tdbSeconds, 3)} s past J2000` },
 ]

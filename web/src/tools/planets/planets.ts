@@ -584,8 +584,3 @@ export function openPlanetPlanner(planet: PlannerPlanet, route: RouteState = rou
 export function visualAperture(magnitude: number) {
 	return 10 ** ((magnitude - 2.7) / 5) / 10
 }
-
-// A planet's magnitude to two decimals with a true minus sign (U+2212): "0.49", "−1.23"; MISSING when not finite.
-export function formatMagnitude(value: number | undefined) {
-	return formatFixed(value, 2).replace('-', '−')
-}

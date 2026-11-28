@@ -1,7 +1,7 @@
 import type { MeteorShowersCalendar, MeteorShowersCalendarEntry } from 'api'
 import { cn } from 'cn'
 import type { KeyboardEvent } from 'react'
-import { formatDate } from '../../format'
+import { formatCivilMonth, formatDate } from '../../format'
 import { Button } from '../../ui/Button'
 import { moveIndex } from '../../ui/navigation'
 import { Notice } from '../../ui/Notice'
@@ -32,12 +32,6 @@ function EventMark() {
 			<path d="M0,0 L8,0 L4,7 Z" fill="var(--color-ink-100)" />
 		</svg>
 	)
-}
-
-// Name of a month, YYYY-MM, such as "December 2026".
-function monthName(month: string) {
-	const [year, value] = month.split('-').map(Number)
-	return new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(Date.UTC(year, value - 1, 1))
 }
 
 // Month, YYYY-MM, `delta` months after `month`.
@@ -131,7 +125,7 @@ export function MeteorShowerCalendar({
 				<Button variant="secondary" onClick={() => onMonth(shiftMonth(month, -1))}>
 					Previous
 				</Button>
-				<h2 className="m-0 flex-1 text-center text-sm font-semibold text-ink-100">{monthName(month)}</h2>
+				<h2 className="m-0 flex-1 text-center text-sm font-semibold text-ink-100">{formatCivilMonth(month)}</h2>
 				<Button variant="secondary" onClick={() => onMonth(shiftMonth(month, 1))}>
 					Next
 				</Button>

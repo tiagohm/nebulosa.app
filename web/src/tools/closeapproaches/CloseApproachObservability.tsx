@@ -1,7 +1,7 @@
 import type { MinorBody } from 'api'
 import { useEffect } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatDateTime, formatDegrees, formatLocalTime } from '../../format'
+import { formatDateTime, formatDegrees, formatFullTurn, formatLocalTime } from '../../format'
 import { type ObservingSite, openObservingSites } from '../../location/site'
 import type { CloseApproachDistanceDisplay } from '../../profile/schema'
 import { collapsibleSections, sectionOpen } from '../../shell/collapsible'
@@ -108,7 +108,7 @@ export function CloseApproachObservability({ body, time, site, timeZone, distanc
 					<DataRow label={`At (${timeZone})`}>{formatDateTime(position.time, timeZone)}</DataRow>
 					{position.altitude !== undefined && <DataRow label="Altitude">{formatDegrees(position.altitude)}</DataRow>}
 					{position.altitude !== undefined && position.altitude < 0 && <Notice>Below the horizon at this instant.</Notice>}
-					{position.azimuth !== undefined && <DataRow label="Azimuth">{formatDegrees(position.azimuth)}</DataRow>}
+					{position.azimuth !== undefined && <DataRow label="Azimuth">{formatFullTurn(position.azimuth)}</DataRow>}
 					<DataRow label="RA (of date)">{formatRightAscension(position.rightAscension)}</DataRow>
 					<DataRow label="Dec (of date)">{formatDeclination(position.declination)}</DataRow>
 					<DataRow label="Constellation">{position.constellationName ?? position.constellation}</DataRow>

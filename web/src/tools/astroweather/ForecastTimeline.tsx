@@ -1,6 +1,8 @@
 import type { AstronomicalSample, AstroWeatherForecast, AstroWeatherNight, MeteorologySample } from 'api'
-import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from 'react'
+import type { KeyboardEvent, MouseEvent } from 'react'
 import { formatClockTime } from '../../format'
+import { CHART_TEXT_PX, useFrameWidth } from '../../ui/chart'
+import { ChartLegend, LegendItem } from '../../ui/ChartLegend'
 import { moveIndex } from '../../ui/navigation'
 import { OUTLOOK_LABELS, type SkyBand, skyBands } from './astroweather'
 import type { NightEvaluation, ObservingWindow, Outlook, OutlookSegment } from './observing'
@@ -139,19 +141,10 @@ export interface ForecastTimelineProps {
 
 // Timeline, sized to its container's width.
 export function ForecastTimeline(props: ForecastTimelineProps) {
-	const container = useRef<HTMLDivElement>(null)
-	const [width, setWidth] = useState(0)
-
-	useEffect(() => {
-		const element = container.current
-		if (!element) return
-		const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
-		observer.observe(element)
-		return () => observer.disconnect()
-	}, [])
+	const [frame, width] = useFrameWidth()
 
 	return (
-		<div ref={container} className="w-full" style={{ minHeight: CHART_HEIGHT }}>
+		<div ref={frame} className="w-full" style={{ minHeight: CHART_HEIGHT }}>
 			{width > 0 && <Chart {...props} width={width} />}
 		</div>
 	)
@@ -343,8 +336,8 @@ function Chart({ forecast, night, evaluation, timeZone, cursor, onCursor, now, w
 	}
 
 	return (
-		<>
-			<svg width={width} height={height} tabIndex={0} onClick={onClick} onKeyDown={onKeyDown} className="block cursor-pointer text-xs outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent">
+		<div className="flex flex-col gap-2">
+			<svg width={width} height={height} tabIndex={0} onClick={onClick} onKeyDown={onKeyDown} fontSize={CHART_TEXT_PX} className="block cursor-pointer outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-accent">
 				<title>Forecast timeline of the night: use the arrow keys to choose an hour</title>
 				{skyBands(night).map((band) => (
 					<rect key={band.start} x={scale.x(band.start)} y={AXIS_HEIGHT} width={Math.max(0, scale.x(band.end) - scale.x(band.start))} height={height - AXIS_HEIGHT} fill={SKY_FILLS[band.band]}>
@@ -469,12 +462,11 @@ function Chart({ forecast, night, evaluation, timeZone, cursor, onCursor, now, w
 				{now > display.start && now < display.end && <line x1={scale.x(now)} x2={scale.x(now)} y1={AXIS_HEIGHT} y2={height} stroke="var(--color-ink-100)" strokeDasharray="1 3" />}
 				{selected && <rect x={scale.x(selected.start)} y={AXIS_HEIGHT} width={Math.max(1, scale.x(selected.end) - scale.x(selected.start) - MARK_GAP)} height={height - AXIS_HEIGHT} rx={2} fill="none" stroke="var(--color-accent)" strokeWidth={1.5} pointerEvents="none" />}
 			</svg>
-			<p className="m-0 mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs leading-4 text-ink-300">
+			<ChartLegend>
 				{(['day', 'twilight', 'dark'] as const).map((band) => (
-					<span key={band} className="inline-flex items-center gap-1.5">
-						<span className="inline-block size-2.5 rounded-xs border border-line-200" style={{ background: SKY_FILLS[band] }} />
-						{SKY_LABELS[band]}
-					</span>
+					<LegendItem key={band} label={SKY_LABELS[band]}>
+						<rect x="3.5" y="0.5" width="9" height="9" rx="1.5" fill={SKY_FILLS[band]} stroke="var(--color-line-200)" />
+					</LegendItem>
 				))}
 				<span>
 					{OUTLOOK_SYMBOLS.favorable} {OUTLOOK_LABELS.favorable}
@@ -488,16 +480,14 @@ function Chart({ forecast, night, evaluation, timeZone, cursor, onCursor, now, w
 				<span>
 					{OUTLOOK_SYMBOLS.unavailable} {OUTLOOK_LABELS.unavailable}
 				</span>
-				<span className="inline-flex items-center gap-1.5">
-					<span className="inline-block h-2.5 w-4 rounded-xs border-[1.5px] border-ink-100" />
-					Best window
-				</span>
-				<span className="inline-flex items-center gap-1.5">
-					<span className="inline-block h-2.5 w-4 rounded-xs border-[1.5px] border-accent" />
-					Hour chosen
-				</span>
+				<LegendItem label="Best window">
+					<rect x="0.75" y="0.75" width="14.5" height="8.5" rx="2" fill="none" stroke="var(--color-ink-100)" strokeWidth="1.5" />
+				</LegendItem>
+				<LegendItem label="Hour chosen">
+					<rect x="0.75" y="0.75" width="14.5" height="8.5" rx="2" fill="none" stroke="var(--color-accent)" strokeWidth="1.5" />
+				</LegendItem>
 				<span>Seeing and transparency: class 1 best, 8 worst, every 3 hours</span>
-			</p>
-		</>
+			</ChartLegend>
+		</div>
 	)
 }

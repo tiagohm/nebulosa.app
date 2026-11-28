@@ -1,6 +1,8 @@
 import type { ObservingSample, TargetAnalysis } from 'api'
-import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react'
-import { formatClockTime, formatDegrees, formatFixed } from '../../format'
+import type { KeyboardEvent, MouseEvent } from 'react'
+import { formatClockTime, formatDegrees, formatFixed, formatFullTurn } from '../../format'
+import { CHART_TEXT_PX, useFrameWidth } from '../../ui/chart'
+import { ChartLegend, LegendItem } from '../../ui/ChartLegend'
 import { DataList, DataRow } from '../../ui/DataRow'
 import { moveIndex } from '../../ui/navigation'
 import { type SkyBand, skyBands } from '../astroweather/astroweather'
@@ -80,18 +82,8 @@ function linePath(samples: readonly ObservingSample[], x: (time: number) => numb
 // Chart of a target over a night.
 export function NightChart({ analysis, timeZone, cursor, onCursor, now }: NightChartProps) {
 	const { samples, night, windows, constraints, summary } = analysis
-	const frame = useRef<HTMLDivElement>(null)
-	const [measured, setMeasured] = useState(0)
+	const [frame, measured] = useFrameWidth()
 	const width = Math.max(MIN_WIDTH, measured)
-
-	// Follows the width of the frame.
-	useEffect(() => {
-		const element = frame.current
-		if (!element) return
-		const observer = new ResizeObserver(([entry]) => setMeasured(entry.contentRect.width))
-		observer.observe(element)
-		return () => observer.disconnect()
-	}, [])
 	const { start, end } = night.display
 	const span = Math.max(1, end - start)
 	const plotWidth = width - MARGIN.left - MARGIN.right
@@ -122,9 +114,9 @@ export function NightChart({ analysis, timeZone, cursor, onCursor, now }: NightC
 	}
 
 	return (
-		<div className="flex flex-col gap-3">
+		<div className="flex flex-col gap-2">
 			<div ref={frame}>
-				<svg viewBox={`0 0 ${width} ${HEIGHT}`} tabIndex={0} onClick={onClick} onKeyDown={onKeyDown} className="block h-auto w-full cursor-pointer text-xs outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent">
+				<svg viewBox={`0 0 ${width} ${HEIGHT}`} tabIndex={0} onClick={onClick} onKeyDown={onKeyDown} fontSize={CHART_TEXT_PX} className="block h-auto w-full cursor-pointer outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-accent">
 					<title>{`Altitude of ${analysis.name} and of the Moon over the night; shaded stretches are the observing windows.`}</title>
 					<defs>
 						<pattern id="observing-window" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -179,7 +171,7 @@ export function NightChart({ analysis, timeZone, cursor, onCursor, now }: NightC
 					{sample && <line x1={x(sample.time)} x2={x(sample.time)} y1={MARGIN.top} y2={MARGIN.top + plotHeight} stroke="var(--color-ink-100)" strokeDasharray="1 3" />}
 				</svg>
 			</div>
-			<div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-300">
+			<ChartLegend>
 				<LegendItem label={analysis.name}>
 					<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-accent)" strokeWidth="2" />
 				</LegendItem>
@@ -195,12 +187,12 @@ export function NightChart({ analysis, timeZone, cursor, onCursor, now }: NightC
 				<LegendItem label="culmination">
 					<circle cx="8" cy="5" r="3.5" fill="var(--color-accent)" />
 				</LegendItem>
-			</div>
+			</ChartLegend>
 			{sample && (
 				<DataList>
 					<DataRow label="Time">{formatClockTime(sample.time, timeZone)}</DataRow>
 					<DataRow label="Altitude">{formatDegrees(sample.altitude, 1)}</DataRow>
-					<DataRow label="Azimuth">{formatDegrees(sample.azimuth, 1)}</DataRow>
+					<DataRow label="Azimuth">{formatFullTurn(sample.azimuth, 1)}</DataRow>
 					<DataRow label="Airmass">{sample.airmass === undefined ? 'Below the horizon' : formatFixed(sample.airmass, 2)}</DataRow>
 					<DataRow label="Sun Altitude">{formatDegrees(sample.sunAltitude, 1)}</DataRow>
 					<DataRow label="Moon Altitude">{formatDegrees(sample.moonAltitude, 1)}</DataRow>
@@ -209,17 +201,5 @@ export function NightChart({ analysis, timeZone, cursor, onCursor, now }: NightC
 				</DataList>
 			)}
 		</div>
-	)
-}
-
-// Entry of the chart's legend: a 16 × 10 px swatch drawn like its line or area, and its label.
-function LegendItem({ label, children }: { readonly label: string; readonly children: ReactNode }) {
-	return (
-		<span className="inline-flex items-center gap-1.5">
-			<svg viewBox="0 0 16 10" className="h-2.5 w-4 flex-none overflow-visible">
-				{children}
-			</svg>
-			{label}
-		</span>
 	)
 }

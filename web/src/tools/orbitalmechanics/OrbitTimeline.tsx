@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useSnapshot } from 'valtio'
+import { formatFixed } from '../../format'
 import { IconButton } from '../../ui/IconButton'
 import { Select } from '../../ui/Select'
 import { advanceClock, FRAME_GAP_LIMIT, formatTdb, nearestRate, type OrbitalMechanicsState, orbitalMechanicsState, rateOptions, selectedOrbit, setPlaying, setTime, timelineOf } from './orbitalmechanics'
@@ -91,7 +92,7 @@ export function OrbitTimeline() {
 			/>
 			<div className="flex min-w-0 flex-col text-xs leading-4 tabular-nums">
 				<span className="text-ink-100">{formatTdb(state.time)}</span>
-				<span className="text-ink-300">JD {state.time.toFixed(5)} TDB</span>
+				<span className="text-ink-300">JD {formatFixed(state.time, 5)} TDB</span>
 			</div>
 			<Select
 				options={options.map((e) => e.label)}

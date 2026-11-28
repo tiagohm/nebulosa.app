@@ -1,0 +1,88 @@
+import { useCallback, useState } from 'react'
+
+// Shared pieces of the app's SVG charts: the size of their text, the width of the frame a chart is drawn at (one SVG unit
+// to a CSS pixel, so its labels keep the caption size on a phone and a desktop), and the round values and calendar
+// boundaries their axes are labeled on.
+
+// Size of a chart's text, in CSS pixels: the caption size of the interface (text-xs).
+export const CHART_TEXT_PX = 10.5
+
+// Advance of a character of a chart's text, in CSS pixels: JetBrains Mono's 0.6 em at CHART_TEXT_PX, to fit labels.
+export const CHART_CHARACTER_PX = 0.6 * CHART_TEXT_PX
+
+// Smallest horizontal room between two time labels, in CSS pixels.
+const LABEL_ROOM_PX = 14
+
+// Months between two calendar labels, the first that leaves room for them.
+const MONTH_STEPS = [1, 2, 3, 6, 12, 24, 60, 120] as const
+
+// Returns the ref of the frame a chart is drawn in and the frame's content width in CSS pixels, 0 until it is measured,
+// kept current while the frame is resized. The observer is released when the frame leaves the page.
+export function useFrameWidth() {
+	const [width, setWidth] = useState(0)
+
+	const frame = useCallback((element: HTMLElement | null) => {
+		if (!element) return undefined
+		const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
+		observer.observe(element)
+		return () => observer.disconnect()
+	}, [])
+
+	return [frame, width] as const
+}
+
+// Returns about `count` round values (steps of 1, 2, or 5 times a power of ten) spanning [min, max], or [min] for an
+// empty span or no count.
+export function ticks(min: number, max: number, count: number): number[] {
+	if (!(max > min) || count < 1) return [min]
+	const raw = (max - min) / count
+	const magnitude = 10 ** Math.floor(Math.log10(raw))
+	const step = [1, 2, 5, 10].map((factor) => factor * magnitude).find((candidate) => candidate >= raw) ?? raw
+	const first = Math.ceil(Number((min / step).toPrecision(12)))
+	const values: number[] = []
+
+	// Each value from its index, rounded to 12 digits, so neither accumulated error nor noise drops or shifts the last one.
+	for (let i = first; ; i++) {
+		const value = Number((i * step).toPrecision(12))
+		if (value > max) break
+		values.push(value)
+	}
+
+	return values
+}
+
+// A label of a time axis: its instant (Unix milliseconds) and text.
+export interface CalendarTick {
+	readonly time: number
+	readonly label: string
+}
+
+// Returns the labels of a time axis between start and end (Unix milliseconds) on calendar boundaries in UTC: the first
+// month step whose labels, `pixelsPerMonth` apart per month, leave room for their text, then every month start on a
+// whole multiple of it, named YYYY-MM below a year and YYYY from a year.
+export function calendarTicks(start: number, end: number, pixelsPerMonth: number): CalendarTick[] {
+	const room = (months: number) => (months < 12 ? 7 : 4) * CHART_CHARACTER_PX + LABEL_ROOM_PX
+	const step = MONTH_STEPS.find((months) => months * pixelsPerMonth >= room(months)) ?? MONTH_STEPS.at(-1)!
+	const first = new Date(start)
+	const out: CalendarTick[] = []
+
+	for (let index = first.getUTCFullYear() * 12 + first.getUTCMonth(); ; index++) {
+		const year = Math.floor(index / 12)
+		const month = index - year * 12
+		// setUTCFullYear, unlike Date.UTC, keeps the years 0 to 99.
+		const time = new Date(0).setUTCFullYear(year, month, 1)
+		if (time > end) break
+		if (time < start || index % step !== 0) continue
+		out.push({ time, label: step < 12 ? `${year}-${String(month + 1).padStart(2, '0')}` : `${year}` })
+	}
+
+	return out
+}
+
+// Returns the calendar ticks that fit whole inside a chart `width` CSS pixels wide, `x` placing an instant.
+export function fittingCalendarTicks(ticks: readonly CalendarTick[], x: (time: number) => number, width: number) {
+	return ticks.filter((tick) => {
+		const half = (tick.label.length * CHART_CHARACTER_PX) / 2
+		return x(tick.time) - half >= 0 && x(tick.time) + half <= width
+	})
+}

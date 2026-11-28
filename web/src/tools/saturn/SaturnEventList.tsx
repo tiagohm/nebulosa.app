@@ -1,4 +1,4 @@
-import { formatArcsec, formatDegrees, formatZonedDateTime } from '../../format'
+import { formatArcsec, formatDegrees, formatSignedDegrees, formatZonedDateTime } from '../../format'
 import { formatPositionAngle } from '../../platesolving/coordinates'
 import { Cell, Row, Table } from '../../ui/Table'
 import { listedId, MOON_LABELS, RING_EVENT_DEFINITIONS, RING_EVENT_LABELS, type SaturnListedEvent } from './saturn'
@@ -18,7 +18,7 @@ export function listedName(event: SaturnListedEvent) {
 
 // Value of a listed event: the openings of a ring-plane event, the separation and position angle of a maximum.
 function listedValue(event: SaturnListedEvent) {
-	if (event.type === 'ring') return `B ${formatDegrees(event.earthOpening, 2)} · B′ ${formatDegrees(event.solarOpening, 2)}`
+	if (event.type === 'ring') return `B ${formatSignedDegrees(event.earthOpening, 2)} · B′ ${formatSignedDegrees(event.solarOpening, 2)}`
 	return `${formatArcsec(event.separation, 1)} at PA ${formatPositionAngle(event.positionAngle, 1)}`
 }
 

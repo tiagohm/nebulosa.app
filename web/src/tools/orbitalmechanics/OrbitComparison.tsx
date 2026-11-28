@@ -2,11 +2,13 @@ import type { OrbitCompareNode } from 'api'
 import { AU_KM, DAYSEC } from 'nebulosa/src/core/constants'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { ticks } from '../../camera/FocusCurve'
 import { downloadText } from '../../download'
+import { formatSignificant } from '../../format'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
+import { CHART_TEXT_PX, ticks, useFrameWidth } from '../../ui/chart'
+import { ChartLegend, LegendItem } from '../../ui/ChartLegend'
 import { DataRow } from '../../ui/DataRow'
 import { Notice } from '../../ui/Notice'
 import { NumberInput } from '../../ui/NumberInput'
@@ -20,15 +22,15 @@ import { TargetPicker } from './OrbitSources'
 // difference, and their RTN components plotted against time. The difference is between two models; it is zero at the
 // anchor by construction and is never an uncertainty of either.
 
-// Size of a chart, in viewBox units; drawn about 280 CSS pixels wide in the panel, so a unit is about 0.875 px.
-const WIDTH = 320
+// Narrowest width a chart is drawn at, in CSS pixels; it is drawn at the width of its frame, one SVG unit to a CSS
+// pixel, so its labels keep the caption size in the docked panel and in a drawer.
+const MIN_WIDTH = 240
+
+// Height of a chart, in CSS pixels.
 const HEIGHT = 156
 
-// Margins of a chart, in viewBox units: room for the unit above the value axis and for the tick labels.
+// Margins of a chart, in CSS pixels: room for the unit above the value axis and for the tick labels.
 const MARGIN = { top: 18, right: 8, bottom: 24, left: 52 } as const
-
-// Size of the tick labels and the unit, in viewBox units: about the caption size (10.5 px) at the panel's width.
-const TICK_FONT = 12
 
 // A series of a chart: its values by node, its label, and its CSS color token.
 interface Series {
@@ -49,12 +51,14 @@ function ms(auPerDay: number) {
 
 // Line chart of series against the instants of the nodes (days from the anchor), with the anchor marked.
 function ResidualChart({ nodes, anchor, series, unit }: { readonly nodes: readonly OrbitCompareNode[]; readonly anchor: number; readonly series: readonly Series[]; readonly unit: string }) {
+	const [frame, measured] = useFrameWidth()
+	const width = Math.max(MIN_WIDTH, measured)
 	const days = nodes.map((e) => e.time - anchor)
 	let low = 0
 	let high = 0
 	for (const { values } of series) for (const value of values) if (value !== undefined && Number.isFinite(value)) [low, high] = [Math.min(low, value), Math.max(high, value)]
 	if (high === low) high = low + 1
-	const x = (day: number) => MARGIN.left + ((day - days[0]) / (days.at(-1)! - days[0] || 1)) * (WIDTH - MARGIN.left - MARGIN.right)
+	const x = (day: number) => MARGIN.left + ((day - days[0]) / (days.at(-1)! - days[0] || 1)) * (width - MARGIN.left - MARGIN.right)
 	const y = (value: number) => HEIGHT - MARGIN.bottom - ((value - low) / (high - low)) * (HEIGHT - MARGIN.top - MARGIN.bottom)
 
 	const path = (values: readonly (number | undefined)[]) => {
@@ -73,38 +77,39 @@ function ResidualChart({ nodes, anchor, series, unit }: { readonly nodes: readon
 	}
 
 	return (
-		<figure className="m-0 flex flex-col gap-1">
-			<svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="w-full">
-				{ticks(low, high, 4).map((value) => (
-					<g key={value}>
-						<line x1={MARGIN.left} x2={WIDTH - MARGIN.right} y1={y(value)} y2={y(value)} stroke="var(--color-line-100)" strokeWidth={0.5} />
-						<text x={MARGIN.left - 4} y={y(value) + 4} textAnchor="end" fontSize={TICK_FONT} fill="var(--color-ink-300)" className="tabular-nums">
-							{Number(value.toPrecision(3))}
+		<figure className="m-0 flex flex-col gap-2">
+			<div ref={frame} className="w-full">
+				<svg viewBox={`0 0 ${width} ${HEIGHT}`} width={width} height={HEIGHT} fontSize={CHART_TEXT_PX} className="block max-w-full">
+					{ticks(low, high, 4).map((value) => (
+						<g key={value}>
+							<line x1={MARGIN.left} x2={width - MARGIN.right} y1={y(value)} y2={y(value)} stroke="var(--color-line-100)" />
+							<text x={MARGIN.left - 4} y={y(value)} dy="0.35em" textAnchor="end" fill="var(--color-ink-300)">
+								{Number(value.toPrecision(3))}
+							</text>
+						</g>
+					))}
+					{ticks(days[0], days.at(-1)!, 5).map((day) => (
+						<text key={day} x={x(day)} y={HEIGHT - 7} textAnchor="middle" fill="var(--color-ink-300)">
+							{Number(day.toPrecision(3))}
 						</text>
-					</g>
-				))}
-				{ticks(days[0], days.at(-1)!, 5).map((day) => (
-					<text key={day} x={x(day)} y={HEIGHT - 6} textAnchor="middle" fontSize={TICK_FONT} fill="var(--color-ink-300)" className="tabular-nums">
-						{Number(day.toPrecision(3))}
+					))}
+					<text x={MARGIN.left - 4} y={10} textAnchor="end" fill="var(--color-ink-300)">
+						{unit}
 					</text>
-				))}
-				<text x={MARGIN.left - 4} y={MARGIN.top - 6} textAnchor="end" fontSize={TICK_FONT} fill="var(--color-ink-300)">
-					{unit}
-				</text>
-				<line x1={x(0)} x2={x(0)} y1={MARGIN.top} y2={HEIGHT - MARGIN.bottom} stroke="var(--color-ink-300)" strokeDasharray="2 2" strokeWidth={0.75} />
+					<line x1={x(0)} x2={x(0)} y1={MARGIN.top} y2={HEIGHT - MARGIN.bottom} stroke="var(--color-ink-300)" strokeDasharray="2 2" strokeWidth={0.75} />
+					{series.map((e) => (
+						<path key={e.label} d={path(e.values)} fill="none" stroke={`var(${e.color})`} strokeWidth={1.25} />
+					))}
+				</svg>
+			</div>
+			<ChartLegend>
 				{series.map((e) => (
-					<path key={e.label} d={path(e.values)} fill="none" stroke={`var(${e.color})`} strokeWidth={1.25} />
-				))}
-			</svg>
-			<figcaption className="flex flex-wrap gap-x-3 text-xs text-ink-300">
-				{series.map((e) => (
-					<span key={e.label} className="flex items-center gap-1">
-						<span className="inline-block h-0.5 w-3" style={{ background: `var(${e.color})` }} />
-						{e.label}
-					</span>
+					<LegendItem key={e.label} label={e.label}>
+						<line x1="0" y1="5" x2="16" y2="5" stroke={`var(${e.color})`} strokeWidth="1.25" />
+					</LegendItem>
 				))}
 				<span>{unit} against days from the anchor</span>
-			</figcaption>
+			</ChartLegend>
 		</figure>
 	)
 }
@@ -129,7 +134,7 @@ export function OrbitComparison() {
 	const sameCenter = comparison?.request.center === center
 
 	return (
-		<CollapsibleSection id="orbitalmechanics.comparison" title="Compare with SPICE" summary={comparison ? `${comparison.response.name}, max ${km(comparison.response.summary.maxDistance).toPrecision(4)} km` : undefined} defaultOpen={false}>
+		<CollapsibleSection id="orbitalmechanics.comparison" title="Compare with SPICE" summary={comparison ? `${comparison.response.name}, max ${formatSignificant(km(comparison.response.summary.maxDistance))} km` : undefined} defaultOpen={false}>
 			<Notice>
 				Starts a two-body orbit from the target&apos;s SPK state at the clock&apos;s instant, about {state.center?.name ?? 'the center'}, and compares it with the installed SPICE kernels over the span. The difference is between two models, zero at the anchor by construction, and not an uncertainty or a
 				prediction of an impact.
@@ -158,8 +163,8 @@ export function OrbitComparison() {
 				<>
 					<DataRow label="Target">{comparison.response.name}</DataRow>
 					<DataRow label="Anchor">{formatTdb(comparison.request.anchor)}</DataRow>
-					<DataRow label="Largest separation">{`${km(comparison.response.summary.maxDistance).toPrecision(5)} km at ${formatTdb(comparison.response.summary.maxDistanceTime)}`}</DataRow>
-					<DataRow label="Largest speed difference">{`${ms(comparison.response.summary.maxSpeed).toPrecision(5)} m/s`}</DataRow>
+					<DataRow label="Largest separation">{`${formatSignificant(km(comparison.response.summary.maxDistance))} km at ${formatTdb(comparison.response.summary.maxDistanceTime)}`}</DataRow>
+					<DataRow label="Largest speed difference">{`${formatSignificant(ms(comparison.response.summary.maxSpeed))} m/s`}</DataRow>
 					{comparison.response.source.kind === 'spk' && <DataRow label="Kernels">{`${kernelNames(comparison.response.source.kernels, library.snapshot?.kernels ?? [])} (generation ${comparison.response.source.generation})`}</DataRow>}
 					{!sameCenter && <Notice>The scene is about another center now, so this comparison is not drawn in it.</Notice>}
 					<ResidualChart nodes={nodes} anchor={comparison.request.anchor} unit="km" series={[{ label: '|Δr|', color: '--color-ink-200', values: nodes.map((e) => km(e.distance)) }]} />

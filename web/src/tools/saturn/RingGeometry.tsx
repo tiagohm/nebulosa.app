@@ -1,5 +1,5 @@
 import type { SaturnRings } from 'api'
-import { formatArcsec, formatDegrees, formatFixed } from '../../format'
+import { formatArcsec, formatDegrees, formatFixed, formatSignedDegrees } from '../../format'
 import { DataList, DataRow } from '../../ui/DataRow'
 import { Notice } from '../../ui/Notice'
 
@@ -25,8 +25,8 @@ export function RingGeometry({ rings }: RingGeometryProps) {
 	return (
 		<div className="flex flex-col gap-2">
 			<DataList>
-				<DataRow label="Earth opening B">{`${rings.earthOpening >= 0 ? '+' : '−'}${formatDegrees(Math.abs(rings.earthOpening), 3)} (${face} face)`}</DataRow>
-				<DataRow label="Solar opening B′">{`${rings.solarOpening >= 0 ? '+' : '−'}${formatDegrees(Math.abs(rings.solarOpening), 3)} (${rings.solarOpening > 0 ? 'north' : rings.solarOpening < 0 ? 'south' : 'neither'} face lit)`}</DataRow>
+				<DataRow label="Earth opening B">{`${formatSignedDegrees(rings.earthOpening, 3)} (${face} face)`}</DataRow>
+				<DataRow label="Solar opening B′">{`${formatSignedDegrees(rings.solarOpening, 3)} (${rings.solarOpening > 0 ? 'north' : rings.solarOpening < 0 ? 'south' : 'neither'} face lit)`}</DataRow>
 				<DataRow label="Pole position angle P">{formatDegrees(rings.polePositionAngle, 2)}</DataRow>
 				<DataRow label="Rings (outer A edge)">{`${formatArcsec(2 * rings.ringSemiMajor, 2)} × ${formatArcsec(2 * rings.ringSemiMinor, 2)}`}</DataRow>
 				<DataRow label="Disk">{`${formatArcsec(2 * rings.equatorialRadius, 2)} × ${formatArcsec(2 * rings.polarRadius, 2)}`}</DataRow>

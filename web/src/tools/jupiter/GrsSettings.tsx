@@ -1,6 +1,7 @@
 import { DEG2RAD, RAD2DEG } from 'nebulosa/src/core/constants'
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { formatFixed } from '../../format'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { Button } from '../../ui/Button'
 import { Notice } from '../../ui/Notice'
@@ -64,7 +65,7 @@ export function GrsSettings({ timeZone }: GrsSettingsProps) {
 		<CollapsibleSection id="jupiter.grs" title="Great Red Spot" summary={quality.label} defaultOpen={false}>
 			<span className="flex flex-wrap items-center gap-2 text-xs text-ink-300">
 				<StatusBadge tone={quality.tone} label={quality.label} />
-				{status?.referenceAgeDays !== undefined && `reference ${Math.abs(status.referenceAgeDays).toFixed(0)} days ${status.referenceAgeDays >= 0 ? 'old' : 'ahead'}`}
+				{status?.referenceAgeDays !== undefined && `reference ${formatFixed(Math.abs(status.referenceAgeDays), 0)} days ${status.referenceAgeDays >= 0 ? 'old' : 'ahead'}`}
 			</span>
 			{!model && <Notice>Enter the spot's System II longitude from a recent observer report (such as ALPO or JUPOS) to predict its transits. Everything else works without it.</Notice>}
 			{status?.quality === 'stale' && <Notice>The reference is more than 60 days from now; the drift is extrapolated and the transits may be off by tens of minutes.</Notice>}

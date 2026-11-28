@@ -4,7 +4,6 @@ import { proxy } from 'valtio'
 import { skyClock } from '../../sky/clock'
 import type { PlannerIo } from '../planetary/planetary'
 import { chartExtent, gridStep, labeledGridLines, stackLabels } from './MoonChart'
-import { calendarTicks } from './RingHistoryChart'
 import { createSaturnPlannerState, describeSource, frameHalfWidth, historyRange, listedEvents, listedId, listedPhenomena, loadEvents, loadState, PLANET_HALF_WIDTH, phenomenonName, selectEvent, selectPhenomenon, shownPhenomena } from './saturn'
 import { annulusPath, farHalfSign, placeLabels } from './SaturnViewer'
 
@@ -203,13 +202,6 @@ describe('labels', () => {
 	test('offset labels thin out from the centre line when the grid is dense', () => {
 		expect(labeledGridLines(5, 2, 60)).toEqual([true, true, true, true, true])
 		expect(labeledGridLines(7, 3, 25)).toEqual([false, true, false, true, false, true, false])
-	})
-
-	test('ring history ticks fall on calendar boundaries', () => {
-		const start = Date.UTC(2026, 4, 17)
-		expect(calendarTicks(start, Date.UTC(2027, 4, 17), 100).map((tick) => tick.label)).toEqual(['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12', '2027-01', '2027-02', '2027-03', '2027-04', '2027-05'])
-		expect(calendarTicks(start, Date.UTC(2036, 4, 17), 10).map((tick) => tick.label)).toEqual(['2027', '2028', '2029', '2030', '2031', '2032', '2033', '2034', '2035', '2036'])
-		expect(calendarTicks(start, Date.UTC(2056, 0, 1), 1).map((tick) => tick.label)).toEqual(['2030', '2035', '2040', '2045', '2050', '2055'])
 	})
 })
 

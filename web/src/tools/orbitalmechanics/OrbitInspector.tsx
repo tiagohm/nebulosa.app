@@ -1,7 +1,7 @@
 import type { OrbitAngle, OrbitElementsPayload, OrbitSolveResponse, OrbitVector, OrbitWarning } from 'api'
 import { RAD2DEG } from 'nebulosa/src/core/constants'
 import { useSnapshot } from 'valtio'
-import { formatDateTime, formatDegrees, MISSING, formatZonedDateTime } from '../../format'
+import { formatDateTime, formatDegrees, formatFixed, formatFullTurn, formatZonedDateTime, MISSING } from '../../format'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { useMediaQuery, WIDE_SCREEN } from '../../shell/useMediaQuery'
@@ -92,7 +92,7 @@ export function OrbitInspector({ orbit }: { readonly orbit: ExplorerOrbit }) {
 			<CollapsibleSection id="orbitalmechanics.instant" title="Exact Values" summary={instantNote} defaultOpen={wide}>
 				<Notice>Exact values {instantNote}.</Notice>
 				<span className="text-xs text-ink-300 tabular-nums">
-					{formatTdb(solution.time)} · JD {solution.time.toFixed(6)} · {formatDateTime(solution.utc, 'UTC')} UTC
+					{formatTdb(solution.time)} · JD {formatFixed(solution.time, 6)} · {formatDateTime(solution.utc, 'UTC')} UTC
 				</span>
 				{state.inspecting && <Notice>Reading exact values…</Notice>}
 				{stale && <Notice>These values belong to the last valid definition, dashed in the scene, until the new one is solved.</Notice>}
@@ -113,10 +113,10 @@ export function OrbitInspector({ orbit }: { readonly orbit: ExplorerOrbit }) {
 // Classical elements on the reference plane.
 function ElementsSection({ elements, unit, plane, defaultOpen }: { readonly elements: OrbitElementsPayload; readonly unit: DistanceUnit; readonly plane: OrbitalMechanicsState['plane']; readonly defaultOpen: boolean }) {
 	return (
-		<CollapsibleSection id="orbitalmechanics.elements" title="Elements" summary={`${elements.conic}, e = ${elements.eccentricity.toFixed(6)}`} defaultOpen={defaultOpen}>
+		<CollapsibleSection id="orbitalmechanics.elements" title="Elements" summary={`${elements.conic}, e = ${formatFixed(elements.eccentricity, 6)}`} defaultOpen={defaultOpen}>
 			<DataRow label="Referred to">{plane === 'ecliptic' ? 'J2000 ecliptic' : 'J2000 equator'}</DataRow>
 			<DataRow label="Class">{elements.conic}</DataRow>
-			<DataRow label="Eccentricity e">{elements.eccentricity.toPrecision(10)}</DataRow>
+			<DataRow label="Eccentricity e">{significant(elements.eccentricity, 10)}</DataRow>
 			<DataRow label="Semi-major axis a">{elements.semiMajorAxis === undefined ? 'undefined (parabolic)' : distance(elements.semiMajorAxis, unit)}</DataRow>
 			<DataRow label="Inclination i">{formatDegrees(elements.inclination, 4)}</DataRow>
 			<DataRow label="Ascending node Ω">{angle(elements.node)}</DataRow>
@@ -124,7 +124,7 @@ function ElementsSection({ elements, unit, plane, defaultOpen }: { readonly elem
 			<DataRow label="Longitude of periapsis ϖ">{angle(elements.longitudeOfPeriapsis)}</DataRow>
 			<DataRow label="True anomaly ν">{angle(elements.trueAnomaly)}</DataRow>
 			<DataRow label="Argument of latitude u">{angle(elements.argumentOfLatitude)}</DataRow>
-			<DataRow label="True longitude">{formatDegrees(elements.trueLongitude, 4)}</DataRow>
+			<DataRow label="True longitude">{formatFullTurn(elements.trueLongitude, 4)}</DataRow>
 			<DataRow label={elements.eccentricity > 1 ? 'Hyperbolic anomaly H' : 'Eccentric anomaly E'}>{elements.eccentricAnomaly === undefined ? 'undefined' : formatDegrees(elements.eccentricAnomaly, 4)}</DataRow>
 			<DataRow label="Mean anomaly M">{elements.meanAnomaly === undefined ? 'undefined' : formatDegrees(elements.meanAnomaly, 4)}</DataRow>
 			<DataRow label="Periapsis time">{elements.periapsisTime === undefined ? 'undefined (circular)' : formatTdb(elements.periapsisTime)}</DataRow>
@@ -143,7 +143,7 @@ function GeometrySection({ elements, solution, unit, defaultOpen }: { readonly e
 			<DataRow label="Semi-latus rectum p">{distance(elements.semiLatusRectum, unit)}</DataRow>
 			<DataRow label="Period">{elements.period === undefined ? 'none (open orbit)' : duration(elements.period)}</DataRow>
 			<DataRow label="Mean motion n">{elements.meanMotion === undefined ? 'not applicable' : `${significant(elements.meanMotion * RAD2DEG)} °/day`}</DataRow>
-			<DataRow label="Plane normal (J2000)">{n.map((e) => e.toFixed(6)).join(', ')}</DataRow>
+			<DataRow label="Plane normal (J2000)">{n.map((e) => formatFixed(e, 6)).join(', ')}</DataRow>
 		</CollapsibleSection>
 	)
 }

@@ -1,7 +1,7 @@
 import type { GuidingEventRecord, GuidingSessionSummary, GuidingTelemetrySample } from 'api'
 import { useEffect, useRef, useState } from 'react'
 import { formatFixed } from '../format'
-import { ticks } from './FocusCurve'
+import { ticks } from '../ui/chart'
 
 // Guiding graph of a session, drawn under the viewer: the RA and DEC guide errors of the latest guide steps, in
 // arcseconds when the pixel scale is known and in guide pixels otherwise, with the corrections issued for each step as

@@ -1,7 +1,9 @@
 import type { SaturnRingEvent, SaturnRingTimeline } from 'api'
 import { RAD2DEG } from 'nebulosa/src/core/constants'
-import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from 'react'
-import { formatDate, formatDegrees } from '../../format'
+import type { KeyboardEvent, MouseEvent } from 'react'
+import { formatDate, formatDegrees, formatSignedDegrees } from '../../format'
+import { CHART_TEXT_PX, calendarTicks, fittingCalendarTicks, useFrameWidth } from '../../ui/chart'
+import { ChartLegend, LegendItem } from '../../ui/ChartLegend'
 import { moveIndex } from '../../ui/navigation'
 import { RING_EVENT_LABELS } from './saturn'
 
@@ -24,23 +26,11 @@ const INITIAL_WIDTH = 520
 // Margins of the plot, in CSS pixels.
 const MARGIN = { top: 12, right: 12, bottom: 24, left: 44 } as const
 
-// Size of the chart's text, in CSS pixels.
-const TEXT_PX = 11
-
-// Width of a character of the chart's text, in CSS pixels: JetBrains Mono's advance of 0.6 em at TEXT_PX.
-const CHARACTER_PX = 6.6
-
-// Smallest horizontal room between two time labels, in CSS pixels.
-const LABEL_ROOM_PX = 14
-
 // Largest opening drawn, in degrees: Saturn's obliquity bounds both openings near ±29°.
 const EXTENT = 30
 
 // Openings of the grid lines, in degrees.
 const GRID = [-30, -15, 0, 15, 30] as const
-
-// Months between two time labels, the first that leaves room for them.
-const MONTH_STEPS = [1, 2, 3, 6, 12, 24, 60, 120] as const
 
 // Average length of a month, milliseconds (a Julian year over twelve).
 const MONTH_MS = (365.25 * 86_400_000) / 12
@@ -50,33 +40,6 @@ const EARTH_COLOR = 'var(--color-ink-100)'
 
 // Colour of the solar opening: the muted Sun gold of web/src/index.css.
 const SUN_COLOR = 'var(--color-saturn-sun)'
-
-// A label of the time axis: its instant and text.
-export interface CalendarTick {
-	readonly time: number
-	readonly label: string
-}
-
-// Labels of the time axis between start and end (Unix milliseconds) on calendar boundaries in UTC: the first month step
-// whose labels, `pixelsPerMonth` apart per month, leave room for their text, then every month start on a whole multiple
-// of it, named YYYY-MM below a year and YYYY from a year.
-export function calendarTicks(start: number, end: number, pixelsPerMonth: number): CalendarTick[] {
-	const room = (months: number) => (months < 12 ? 7 : 4) * CHARACTER_PX + LABEL_ROOM_PX
-	const step = MONTH_STEPS.find((months) => months * pixelsPerMonth >= room(months)) ?? MONTH_STEPS.at(-1)!
-	const first = new Date(start)
-	const out: CalendarTick[] = []
-
-	for (let index = first.getUTCFullYear() * 12 + first.getUTCMonth(); ; index++) {
-		const year = Math.floor(index / 12)
-		const month = index % 12
-		const time = Date.UTC(year, month, 1)
-		if (time > end) break
-		if (time < start || index % step !== 0) continue
-		out.push({ time, label: step < 12 ? `${year}-${String(month + 1).padStart(2, '0')}` : `${year}` })
-	}
-
-	return out
-}
 
 export interface RingHistoryChartProps {
 	readonly timeline: SaturnRingTimeline
@@ -108,18 +71,7 @@ function eventMark(event: SaturnRingEvent, x: number, y: number) {
 
 // Chart of the ring openings over the history span.
 export function RingHistoryChart({ timeline, time, timeZone, onTime }: RingHistoryChartProps) {
-	const frame = useRef<HTMLDivElement>(null)
-	const [measured, setMeasured] = useState(0)
-
-	// Follows the width of the frame.
-	useEffect(() => {
-		const element = frame.current
-		if (!element) return undefined
-		const observer = new ResizeObserver(([entry]) => setMeasured(entry.contentRect.width))
-		observer.observe(element)
-		return () => observer.disconnect()
-	}, [])
-
+	const [frame, measured] = useFrameWidth()
 	const width = measured > 0 ? measured : INITIAL_WIDTH
 	const height = Math.round(Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, width * 0.4)))
 	const { times } = timeline
@@ -130,10 +82,7 @@ export function RingHistoryChart({ timeline, time, timeZone, onTime }: RingHisto
 	const plotHeight = height - MARGIN.top - MARGIN.bottom
 	const x = (t: number) => MARGIN.left + ((t - start) / span) * plotWidth
 	const y = (degrees: number) => MARGIN.top + ((EXTENT - Math.max(-EXTENT, Math.min(EXTENT, degrees))) / (2 * EXTENT)) * plotHeight
-	const ticks = calendarTicks(start, end, (plotWidth * MONTH_MS) / span).filter((tick) => {
-		const half = (tick.label.length * CHARACTER_PX) / 2
-		return x(tick.time) - half >= 0 && x(tick.time) + half <= width
-	})
+	const ticks = fittingCalendarTicks(calendarTicks(start, end, (plotWidth * MONTH_MS) / span), x, width)
 	const cursorIndex = time === undefined ? 0 : Math.max(0, Math.min(times.length - 1, Math.round((time - start) / timeline.step)))
 	// Extrema first, so the crossings are drawn over them.
 	const events = [...timeline.events].sort((a, b) => Number(a.kind === 'earthPlaneCrossing' || a.kind === 'solarPlaneCrossing') - Number(b.kind === 'earthPlaneCrossing' || b.kind === 'solarPlaneCrossing'))
@@ -164,8 +113,8 @@ export function RingHistoryChart({ timeline, time, timeZone, onTime }: RingHisto
 					tabIndex={0}
 					onClick={onClick}
 					onKeyDown={onKeyDown}
-					fontSize={TEXT_PX}
-					className="block max-w-full cursor-pointer rounded border border-line-100 bg-base-000 outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-accent"
+					fontSize={CHART_TEXT_PX}
+					className="block max-w-full cursor-pointer rounded-md border border-line-100 bg-base-000 outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-accent"
 				>
 					<title>Signed ring openings toward the Earth (B) and the Sun (B′) over the span; diamonds are the crossings of the ring plane found by search. Click or use the arrow keys to move the clock.</title>
 					{GRID.map((degrees) => (
@@ -195,32 +144,33 @@ export function RingHistoryChart({ timeline, time, timeZone, onTime }: RingHisto
 							}}
 						>
 							{eventMark(event, x(event.time), y((event.kind === 'solarPlaneCrossing' ? event.solarOpening : event.earthOpening) * RAD2DEG))}
-							<title>{`${RING_EVENT_LABELS[event.kind]} · ${formatDate(event.time, timeZone)} · B ${formatDegrees(event.earthOpening, 2)} · B′ ${formatDegrees(event.solarOpening, 2)}`}</title>
+							<title>{`${RING_EVENT_LABELS[event.kind]} · ${formatDate(event.time, timeZone)} · B ${formatSignedDegrees(event.earthOpening, 2)} · B′ ${formatSignedDegrees(event.solarOpening, 2)}`}</title>
 						</g>
 					))}
 					{time !== undefined && time >= start && time <= end && <line x1={x(time)} x2={x(time)} y1={MARGIN.top} y2={MARGIN.top + plotHeight} stroke="var(--color-ink-200)" strokeDasharray="3 3" />}
 				</svg>
 			</div>
-			<div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-300">
-				<span className="inline-flex items-center gap-1.5">
-					<span className="inline-block h-0.5 w-3.5 rounded-full bg-ink-100" />
-					Earth opening B (+ north face)
-				</span>
-				<span className="inline-flex items-center gap-1.5">
-					<span className="inline-block w-3.5 border-t-2 border-dashed border-saturn-sun" />
-					Solar opening B′ (+ north face lit)
-				</span>
+			<ChartLegend>
+				<LegendItem label="Earth opening B (+ north face)">
+					<line x1="0" y1="5" x2="16" y2="5" stroke={EARTH_COLOR} strokeWidth="1.75" />
+				</LegendItem>
+				<LegendItem label="Solar opening B′ (+ north face lit)">
+					<line x1="0" y1="5" x2="16" y2="5" stroke={SUN_COLOR} strokeWidth="1.5" strokeDasharray="5 3" />
+				</LegendItem>
 				{crossings && (
-					<span className="inline-flex items-center gap-1.5">
-						<span className="inline-block size-2 rotate-45 bg-ink-200" />
-						Ring-plane crossing
-					</span>
+					<LegendItem label="Ring-plane crossing">
+						<path d="M8,0L13,5L8,10L3,5Z" fill="var(--color-ink-200)" />
+					</LegendItem>
 				)}
-				<span className="inline-flex items-center gap-1.5">
-					<span className="inline-block size-1 rounded-full bg-ink-300" />
-					Widest or narrowest opening
-				</span>
-			</div>
+				{timeline.events.some((event) => event.kind === 'nearPlaneApproach') && (
+					<LegendItem label={RING_EVENT_LABELS.nearPlaneApproach}>
+						<circle cx="8" cy="5" r="4" fill="none" stroke={EARTH_COLOR} strokeWidth="1.5" />
+					</LegendItem>
+				)}
+				<LegendItem label="Widest or narrowest opening">
+					<circle cx="8" cy="5" r="2" fill="var(--color-ink-300)" opacity={0.7} />
+				</LegendItem>
+			</ChartLegend>
 		</div>
 	)
 }

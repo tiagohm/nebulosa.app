@@ -1,7 +1,7 @@
 import type { JupiterState } from 'api'
 import { RAD2DEG } from 'nebulosa/src/core/constants'
 import { useId } from 'react'
-import { formatDegrees } from '../../format'
+import { formatDegrees, formatFixed, formatFullTurn } from '../../format'
 import type { ViewBox } from '../planetary/PanZoom'
 import { type MoonPosition, type PlanetOrientation, screenOffset } from '../planetary/planetary'
 import { type GalileanMoon, GALILEAN_MOONS, MOON_COLORS, MOON_INITIALS, MOON_LABELS } from './jupiter'
@@ -57,7 +57,7 @@ export function JupiterViewer({ state, positions, orientation, box, radiiPerPixe
 
 	if (!state) {
 		return (
-			<svg viewBox={viewBox} className="block h-auto w-full rounded border border-line-100 bg-base-000">
+			<svg viewBox={viewBox} className="block h-auto w-full rounded-md border border-line-100 bg-base-000">
 				<title>Jupiter is being computed</title>
 			</svg>
 		)
@@ -102,8 +102,8 @@ export function JupiterViewer({ state, positions, orientation, box, radiiPerPixe
 	const spot = state.grs?.visible ? screenOffset(state.grs.east, state.grs.north, orientation) : undefined
 
 	return (
-		<svg viewBox={viewBox} className="block h-auto w-full rounded border border-line-100 bg-base-000">
-			<title>{`Jupiter and its moons, ${halfWidth.toFixed(1)} Jupiter radii either side, ${orientation === 'north' ? 'north up and east left' : orientation === 'south' ? 'south up' : 'north up and east right'}`}</title>
+		<svg viewBox={viewBox} className="block h-auto w-full rounded-md border border-line-100 bg-base-000">
+			<title>{`Jupiter and its moons, ${formatFixed(halfWidth, 1)} Jupiter radii either side, ${orientation === 'north' ? 'north up and east left' : orientation === 'south' ? 'south up' : 'north up and east right'}`}</title>
 			<defs>
 				<clipPath id={clip}>
 					<ellipse cx={0} cy={0} rx={1} ry={ratio} transform={`rotate(${rotation})`} />
@@ -127,7 +127,7 @@ export function JupiterViewer({ state, positions, orientation, box, radiiPerPixe
 			<g clipPath={`url(#${clip})`}>
 				{spot && state.grs && (
 					<ellipse cx={spot[0]} cy={spot[1]} rx={GRS_AXES[0]} ry={GRS_AXES[1]} transform={`rotate(${rotation} ${spot[0]} ${spot[1]})`} fill="var(--color-jupiter-spot)">
-						<title>{`Great Red Spot from your model, System II ${formatDegrees(state.grs.longitude, 1)}, drawn at a schematic 22° S`}</title>
+						<title>{`Great Red Spot from your model, System II ${formatFullTurn(state.grs.longitude, 1)}, drawn at a schematic 22° S`}</title>
 					</ellipse>
 				)}
 				{drawn.map((moon) => {

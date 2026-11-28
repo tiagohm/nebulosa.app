@@ -1,6 +1,8 @@
 import type { MeteorActivityCurve } from 'api'
-import { useEffect, useRef, useState } from 'react'
-import { formatDate } from '../../format'
+import { useState } from 'react'
+import { formatFixed, formatMonthDay } from '../../format'
+import { CHART_TEXT_PX, ticks, useFrameWidth } from '../../ui/chart'
+import { ChartLegend, LegendItem } from '../../ui/ChartLegend'
 import { Notice } from '../../ui/Notice'
 import { SegmentedControl } from '../../ui/SegmentedControl'
 import { formatPeak, formatSolarLongitude } from './meteorshowers.format'
@@ -21,26 +23,11 @@ const HEIGHT = 180
 // Margins of the plot, CSS pixels.
 const MARGIN = { top: 18, right: 10, bottom: 24, left: 38 } as const
 
-// Size of the labels, CSS pixels: the caption size.
-const FONT_SIZE = 10.5
-
 // Colour of the profile: the meteor radiant hue of the Sky.
 const PROFILE = 'var(--color-map-radiant)'
 
 // Axis of the curve.
 type ActivityAxis = 'date' | 'solarLongitude'
-
-// Ticks of an axis between two values: about `count` round steps.
-function ticks(min: number, max: number, count: number) {
-	const span = max - min
-	if (!(span > 0)) return [min]
-	const raw = span / count
-	const magnitude = 10 ** Math.floor(Math.log10(raw))
-	const step = [1, 2, 5, 10].map((factor) => factor * magnitude).find((candidate) => candidate >= raw) ?? raw
-	const values: number[] = []
-	for (let value = Math.ceil(min / step) * step; value <= max; value += step) values.push(value)
-	return values
-}
 
 // Mark of a year-specific event: a small downward triangle in Starlight Cream, centred on x with its tip at y.
 function eventMark(x: number, y: number) {
@@ -59,20 +46,10 @@ export interface MeteorActivityChartProps {
 // Activity chart of a shower.
 export function MeteorActivityChart({ curve, timeZone, now }: MeteorActivityChartProps) {
 	const [axis, setAxis] = useState<ActivityAxis>('date')
-	const frame = useRef<HTMLDivElement>(null)
-	const [measured, setMeasured] = useState(0)
+	const [frame, measured] = useFrameWidth()
 	const width = Math.max(MIN_WIDTH, measured)
 	const profile = curve.profile
 	const visual = curve.visual
-
-	// Follows the width of the frame.
-	useEffect(() => {
-		const element = frame.current
-		if (!element) return
-		const observer = new ResizeObserver(([entry]) => setMeasured(entry.contentRect.width))
-		observer.observe(element)
-		return () => observer.disconnect()
-	}, [profile])
 
 	if (!profile) {
 		return (
@@ -113,22 +90,22 @@ export function MeteorActivityChart({ curve, timeZone, now }: MeteorActivityChar
 		<figure className="m-0 flex flex-col gap-2">
 			<SegmentedControl className="self-start" options={['date', 'solarLongitude'] as const} value={axis} format={(value) => (value === 'date' ? 'Date' : 'Solar longitude')} onChange={setAxis} />
 			<div ref={frame} className="w-full">
-				<svg viewBox={`0 0 ${width} ${HEIGHT}`} width={width} height={HEIGHT} className="block max-w-full">
+				<svg viewBox={`0 0 ${width} ${HEIGHT}`} width={width} height={HEIGHT} fontSize={CHART_TEXT_PX} className="block max-w-full">
 					<title>ZHR of the published activity profile over its support; the IMO maximum is marked apart.</title>
-					<text x={MARGIN.left - 4} y={10} textAnchor="end" fontSize={FONT_SIZE} fill="var(--color-ink-300)">
+					<text x={MARGIN.left - 4} y={10} textAnchor="end" fill="var(--color-ink-300)">
 						ZHR
 					</text>
 					{ticks(0, maxZhr, 4).map((zhr) => (
 						<g key={zhr}>
 							<line x1={MARGIN.left} x2={width - MARGIN.right} y1={y(zhr)} y2={y(zhr)} stroke="var(--color-line-100)" />
-							<text x={MARGIN.left - 4} y={y(zhr)} dy="0.35em" textAnchor="end" fontSize={FONT_SIZE} fill="var(--color-ink-300)">
+							<text x={MARGIN.left - 4} y={y(zhr)} dy="0.35em" textAnchor="end" fill="var(--color-ink-300)">
 								{zhr}
 							</text>
 						</g>
 					))}
 					{xTicks.map((value) => (
-						<text key={value} x={x(value)} y={HEIGHT - 7} textAnchor="middle" fontSize={FONT_SIZE} fill="var(--color-ink-300)">
-							{axis === 'date' ? formatDate(value, timeZone).slice(5) : `${(value % 360).toFixed(value % 1 === 0 ? 0 : 1)}°`}
+						<text key={value} x={x(value)} y={HEIGHT - 7} textAnchor="middle" fill="var(--color-ink-300)">
+							{axis === 'date' ? formatMonthDay(value, timeZone) : `${formatFixed(value % 360, value % 1 === 0 ? 0 : 1)}°`}
 						</text>
 					))}
 					<path d={path} fill="none" stroke={PROFILE} strokeWidth={2} />
@@ -147,39 +124,27 @@ export function MeteorActivityChart({ curve, timeZone, now }: MeteorActivityChar
 					{nowX !== undefined && <line x1={x(nowX)} x2={x(nowX)} y1={MARGIN.top} y2={MARGIN.top + plotHeight} stroke="var(--color-ink-100)" strokeDasharray="1 3" />}
 				</svg>
 			</div>
-			<figcaption className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-300">
-				<span className="flex items-center gap-1.5">
-					<svg width={16} height={8} className="flex-none">
-						<line x1={0} x2={16} y1={4} y2={4} stroke={PROFILE} strokeWidth={2} />
-					</svg>
-					Profile ZHR (published model), its maximum {formatSolarLongitude(profile.peakSolarLongitude, 2)}
-				</span>
+			<ChartLegend>
+				<LegendItem label={`Profile ZHR (published model), its maximum ${formatSolarLongitude(profile.peakSolarLongitude, 2)}`}>
+					<line x1="0" y1="5" x2="16" y2="5" stroke={PROFILE} strokeWidth="2" />
+				</LegendItem>
 				{visualX !== undefined && (
-					<span className="flex items-center gap-1.5">
-						<svg width={16} height={10} className="flex-none">
-							<line x1={8} x2={8} y1={0} y2={10} stroke="var(--color-ink-200)" strokeDasharray="3 2" />
-							<circle cx={8} cy={5} r={3} fill="var(--color-base-100)" stroke="var(--color-ink-100)" strokeWidth={1.5} />
-						</svg>
-						IMO maximum and typical ZHR
-					</span>
+					<LegendItem label="IMO maximum and typical ZHR">
+						<line x1="8" y1="0" x2="8" y2="10" stroke="var(--color-ink-200)" strokeDasharray="4 3" />
+						<circle cx="8" cy="5" r="3" fill="var(--color-base-100)" stroke="var(--color-ink-100)" strokeWidth="1.5" />
+					</LegendItem>
 				)}
 				{events.length > 0 && (
-					<span className="flex items-center gap-1.5">
-						<svg width={10} height={8} className="flex-none">
-							<path d={eventMark(5, 7)} fill="var(--color-ink-100)" />
-						</svg>
-						Year-specific event, never drawn into the curve
-					</span>
+					<LegendItem label="Year-specific event, never drawn into the curve">
+						<path d={eventMark(8, 8)} fill="var(--color-ink-100)" />
+					</LegendItem>
 				)}
 				{nowX !== undefined && (
-					<span className="flex items-center gap-1.5">
-						<svg width={8} height={10} className="flex-none">
-							<line x1={4} x2={4} y1={0} y2={10} stroke="var(--color-ink-100)" strokeDasharray="1 3" />
-						</svg>
-						Now
-					</span>
+					<LegendItem label="Now">
+						<line x1="8" y1="0" x2="8" y2="10" stroke="var(--color-ink-100)" strokeDasharray="1 3" />
+					</LegendItem>
 				)}
-			</figcaption>
+			</ChartLegend>
 		</figure>
 	)
 }

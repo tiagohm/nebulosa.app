@@ -1,6 +1,6 @@
 import type { PlanetaryEvent, PlanetaryEventBody, PlanetaryEventSeries, PlanetaryEventVisibility } from 'api'
 import { useState } from 'react'
-import { formatDate, formatDateTime, formatDegrees, formatFixed, formatPercent, formatSpan, formatZonedDateTime, MISSING } from '../../format'
+import { formatDate, formatDateTime, formatDegrees, formatFixed, formatFullTurn, formatPercent, formatSpan, formatZonedDateTime, MISSING } from '../../format'
 import type { SiteLocation } from '../../location/site'
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
@@ -101,7 +101,7 @@ export function PlanetaryEventDetails({
 							<h4 className="m-0 text-sm font-semibold text-ink-200">{BODY_LABELS[body.body]}</h4>
 							<DataList>
 								<DataRow label="Ecliptic longitude, latitude">
-									{formatDegrees(body.longitude, 2)}, {formatDegrees(body.latitude, 2)}
+									{formatFullTurn(body.longitude, 2)}, {formatDegrees(body.latitude, 2)}
 								</DataRow>
 								<DataRow label="Elongation from the Sun">{formatDegrees(body.elongation, 1)}</DataRow>
 								<DataRow label="Distance from the Earth">{formatDistance(body.earthDistance)}</DataRow>
@@ -155,7 +155,7 @@ function VisibilitySection({ visibility, event, timeZone }: { readonly visibilit
 				</DataRow>
 				{atEvent.bodies.map((body) => (
 					<DataRow key={body.body} label={`${BODY_LABELS[body.body]} at the event`}>
-						altitude {formatDegrees(body.altitude, 1)}, azimuth {formatDegrees(body.azimuth, 0)}
+						altitude {formatDegrees(body.altitude, 1)}, azimuth {formatFullTurn(body.azimuth, 0)}
 					</DataRow>
 				))}
 				<DataRow label="Sun at the event">{formatDegrees(atEvent.sunAltitude, 1)}</DataRow>

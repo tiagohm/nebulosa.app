@@ -73,7 +73,7 @@ export function TimeBar({ state, store, range, events, timeZone, eveningZone, no
 	}, [state.following, state.time, range.start, range.end, eveningZone, store])
 
 	return (
-		<div className="flex flex-col gap-2 rounded border border-line-100 bg-base-100 p-3">
+		<div className="flex flex-col gap-2 rounded-md border border-line-100 bg-base-100 p-3">
 			<div className="flex flex-wrap items-end gap-2">
 				<TextInput
 					label="First evening"

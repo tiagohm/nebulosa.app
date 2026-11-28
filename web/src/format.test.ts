@@ -14,7 +14,9 @@ import {
 	formatClockDuration,
 	formatClockTime,
 	formatHours,
+	formatCivilMonth,
 	formatDate,
+	formatMonthDay,
 	formatDateTime,
 	formatDegrees,
 	formatDuration,
@@ -36,6 +38,8 @@ import {
 	formatSigned,
 	formatSignedClockDuration,
 	formatSignedAngle,
+	formatSignedDegrees,
+	formatFullTurn,
 	formatSignedArcmin,
 	formatSignificant,
 	formatSpan,
@@ -73,6 +77,8 @@ describe('numbers', () => {
 
 	test('wide-range measurements keep four significant digits', () => {
 		expect(formatSignificant(1234.56)).toBe('1235')
+		expect(formatSignificant(36984.4)).toBe('36980')
+		expect(formatSignificant(-99996)).toBe('-1.000e+5')
 		expect(formatSignificant(0.123456)).toBe('0.1235')
 		expect(formatSignificant(123456)).toBe('1.235e+5')
 		expect(formatSignificant(0.001234)).toBe('1.234e-3')
@@ -106,6 +112,21 @@ describe('angles', () => {
 		expect(formatSignedArcmin(arcmin(2.04))).toBe('+2.0′')
 		expect(formatSignedArcmin(arcmin(-2.04))).toBe('−2.0′')
 		expect(formatSignedArcmin(arcmin(-0.04))).toBe('0.0′')
+	})
+
+	test('signed degrees', () => {
+		expect(formatSignedDegrees(deg(26.714), 2)).toBe('+26.71°')
+		expect(formatSignedDegrees(deg(-6.111), 3)).toBe('−6.111°')
+		expect(formatSignedDegrees(deg(-0.0004), 3)).toBe('0.000°')
+		expect(formatSignedDegrees(Number.NaN)).toBe(MISSING)
+	})
+
+	test('angles on a full turn wrap after rounding', () => {
+		expect(formatFullTurn(deg(359.96), 1)).toBe('0.0°')
+		expect(formatFullTurn(deg(359.94), 1)).toBe('359.9°')
+		expect(formatFullTurn(deg(-90), 0)).toBe('270°')
+		expect(formatFullTurn(deg(725), 0)).toBe('5°')
+		expect(formatFullTurn(Number.POSITIVE_INFINITY)).toBe(MISSING)
 	})
 
 	test('angular sizes use the unit that suits them, chosen after rounding', () => {
@@ -293,6 +314,13 @@ describe('positions, distances, and instants', () => {
 		expect(formatCivilDate('-0500-03-04')).toBe('Mar 04, -500')
 		expect(formatCivilDate('0050-03-04')).toBe('Mar 04, 50')
 		expect(formatCivilDate('not a date')).toBe(MISSING)
+		expect(formatMonthDay(at(-500), 'UTC')).toBe('03-04')
+		expect(formatMonthDay(at(17191), 'UTC')).toBe('03-04')
+		expect(formatMonthDay(Number.NaN, 'UTC')).toBe(MISSING)
+		expect(formatCivilMonth('2026-12')).toBe('December 2026')
+		expect(formatCivilMonth('-0500-03')).toBe('March -500')
+		expect(formatCivilMonth('0050-03')).toBe('March 50')
+		expect(formatCivilMonth('not a month')).toBe(MISSING)
 	})
 
 	test('a span reads its two times of day in the zone, and a length its hours and minutes', () => {

@@ -1,7 +1,7 @@
 import type { PlanetaryEvent } from 'api'
 import { cn } from 'cn'
 import { type KeyboardEvent, useState } from 'react'
-import { formatClockTime, formatDate } from '../../format'
+import { formatCivilMonth, formatClockTime, formatDate } from '../../format'
 import { Button } from '../../ui/Button'
 import { moveIndex } from '../../ui/navigation'
 import { StatusBadge } from '../../ui/StatusBadge'
@@ -20,12 +20,6 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 // Most dots a day shows below 48 rem; the count says the rest.
 const MAX_DOTS = 3
-
-// Name of a month, YYYY-MM, such as "February 2027".
-function monthName(month: string) {
-	const [year, value] = month.split('-').map(Number)
-	return new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(Date.UTC(year, value - 1, 1))
-}
 
 // Short name of an event in a day of the grid, kind first so a cut name keeps it: "Opposition · Mars".
 function chipName(event: PlanetaryEvent) {
@@ -86,7 +80,7 @@ export function PlanetaryEventsCalendar({
 				<Button variant="secondary" disabled={month <= first} title={month <= first ? 'The range starts in this month' : undefined} onClick={() => change(shiftMonth(month, -1))}>
 					Previous
 				</Button>
-				<h2 className="m-0 flex-1 text-center text-sm font-semibold text-ink-100">{monthName(month)}</h2>
+				<h2 className="m-0 flex-1 text-center text-sm font-semibold text-ink-100">{formatCivilMonth(month)}</h2>
 				<Button variant="secondary" disabled={month >= last} title={month >= last ? 'The range ends in this month' : undefined} onClick={() => change(shiftMonth(month, 1))}>
 					Next
 				</Button>

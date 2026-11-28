@@ -1,6 +1,6 @@
 import type { MeteorActivityState, MeteorAnnualEvent, MeteorDataBasis, MeteorNoWindowReason, MeteorObservingWindow, MeteorShowerGap, MeteorShowerOccurrence, MeteorShowerStatus, MeteorShowerSummary, MeteorSolutionSelection } from 'api'
 import { AU_KM, DAYSEC } from 'nebulosa/src/core/constants'
-import { formatClockTime, formatDate, formatDateTime, formatDegrees, formatPercent, formatSpan, MISSING } from '../../format'
+import { formatClockTime, formatDate, formatDateTime, formatDegrees, formatFullTurn, formatPercent, formatSpan, MISSING } from '../../format'
 import type { StatusTone } from '../../ui/StatusBadge'
 
 // Labels and formatting of the Meteor Showers tool: the names of the states, sources, and reasons the server answers,
@@ -104,7 +104,7 @@ export function formatPeak(time: number, decimals: number, timeZone: string): st
 
 // Solar longitude, degrees with the given decimals and the sign λ☉.
 export function formatSolarLongitude(radians: number, decimals: number = 1) {
-	return `λ☉ ${((radians * 180) / Math.PI).toFixed(decimals)}°`
+	return `λ☉ ${formatFullTurn(radians, decimals)}`
 }
 
 // Instant that stands for an occurrence when listing it: the visual maximum, else the IAU reference, else its start.

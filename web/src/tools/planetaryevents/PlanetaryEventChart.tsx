@@ -1,6 +1,6 @@
 import type { PlanetaryEventSeries } from 'api'
-import { useEffect, useRef, useState } from 'react'
-import { ticks } from '../../camera/FocusCurve'
+import { CHART_TEXT_PX, ticks, useFrameWidth } from '../../ui/chart'
+import { ChartLegend, LegendItem } from '../../ui/ChartLegend'
 import { QUANTITY_LABELS, QUANTITY_UNITS, quantityValue } from './planetaryevents.format'
 
 // Small line chart of the server's sampled curves around an event, against days from the event. The event is marked at
@@ -17,26 +17,13 @@ const HEIGHT = 168
 // Margins around the plot, CSS pixels.
 const MARGIN = { top: 18, right: 10, bottom: 22, left: 46 }
 
-// Size of the labels, CSS pixels: the caption size.
-const FONT_SIZE = 10.5
-
 // Colours of the curves, as CSS variables.
 const COLORS = ['--color-accent', '--color-warning']
 
 // Chart of the curves of one event.
 export function PlanetaryEventChart({ series }: { readonly series: PlanetaryEventSeries }) {
-	const frame = useRef<HTMLDivElement>(null)
-	const [measured, setMeasured] = useState(0)
+	const [frame, measured] = useFrameWidth()
 	const width = Math.max(MIN_WIDTH, measured)
-
-	// Follows the width of the frame.
-	useEffect(() => {
-		const element = frame.current
-		if (!element) return
-		const observer = new ResizeObserver(([entry]) => setMeasured(entry.contentRect.width))
-		observer.observe(element)
-		return () => observer.disconnect()
-	}, [])
 
 	const days = series.times.map((t) => (t - series.time) / 86_400_000)
 	const curves = series.curves.map((curve) => ({ quantity: curve.quantity, values: curve.values.map((v) => (v === null ? undefined : quantityValue(curve.quantity, v))) }))
@@ -75,27 +62,27 @@ export function PlanetaryEventChart({ series }: { readonly series: PlanetaryEven
 	}
 
 	return (
-		<figure className="m-0 flex flex-col gap-1">
+		<figure className="m-0 flex flex-col gap-2">
 			<div ref={frame} className="w-full">
-				<svg viewBox={`0 0 ${width} ${HEIGHT}`} width={width} height={HEIGHT} className="block max-w-full">
+				<svg viewBox={`0 0 ${width} ${HEIGHT}`} width={width} height={HEIGHT} fontSize={CHART_TEXT_PX} className="block max-w-full">
 					{unit && (
-						<text x={MARGIN.left - 6} y={10} textAnchor="end" fontSize={FONT_SIZE} fill="var(--color-ink-300)">
+						<text x={MARGIN.left - 6} y={10} textAnchor="end" fill="var(--color-ink-300)">
 							{unit}
 						</text>
 					)}
-					<text x={x(0)} y={10} textAnchor="middle" fontSize={FONT_SIZE} fill="var(--color-ink-300)">
+					<text x={x(0)} y={10} textAnchor="middle" fill="var(--color-ink-300)">
 						event
 					</text>
 					{ticks(low, high, 6).map((value) => (
 						<g key={value}>
-							<line x1={MARGIN.left} x2={width - MARGIN.right} y1={y(value)} y2={y(value)} stroke="var(--color-line-100)" strokeWidth={0.5} />
-							<text x={MARGIN.left - 6} y={y(value) + 3.5} textAnchor="end" fontSize={FONT_SIZE} fill="var(--color-ink-300)">
+							<line x1={MARGIN.left} x2={width - MARGIN.right} y1={y(value)} y2={y(value)} stroke="var(--color-line-100)" />
+							<text x={MARGIN.left - 6} y={y(value)} dy="0.35em" textAnchor="end" fill="var(--color-ink-300)">
 								{Number(value.toPrecision(4))}
 							</text>
 						</g>
 					))}
 					{ticks(days[0], days.at(-1)!, 6).map((day) => (
-						<text key={day} x={x(day)} y={HEIGHT - 6} textAnchor="middle" fontSize={FONT_SIZE} fill="var(--color-ink-300)">
+						<text key={day} x={x(day)} y={HEIGHT - 7} textAnchor="middle" fill="var(--color-ink-300)">
 							{Number(day.toPrecision(3))}
 						</text>
 					))}
@@ -105,15 +92,14 @@ export function PlanetaryEventChart({ series }: { readonly series: PlanetaryEven
 					))}
 				</svg>
 			</div>
-			<figcaption className="flex flex-wrap gap-x-3 text-xs text-ink-300">
+			<ChartLegend>
 				{curves.map((curve, i) => (
-					<span key={curve.quantity} className="flex items-center gap-1">
-						<span className="inline-block h-0.5 w-3" style={{ background: `var(${COLORS[i % COLORS.length]})` }} />
-						{QUANTITY_LABELS[curve.quantity]}
-					</span>
+					<LegendItem key={curve.quantity} label={QUANTITY_LABELS[curve.quantity]}>
+						<line x1="0" y1="5" x2="16" y2="5" stroke={`var(${COLORS[i % COLORS.length]})`} strokeWidth="1.25" />
+					</LegendItem>
 				))}
 				<span>against days from the event</span>
-			</figcaption>
+			</ChartLegend>
 		</figure>
 	)
 }

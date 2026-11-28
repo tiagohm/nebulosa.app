@@ -1,8 +1,9 @@
 import type { PlanetElongations, PlanetSiteNight, PlanetSpan, PlanetState, PlanetWindows } from 'api'
 import { RAD2DEG } from 'nebulosa/src/core/constants'
 import type { ReactNode } from 'react'
-import { formatArcsec, formatCivilDate, formatClockTime, formatDegrees, formatDuration, formatFixed, formatPercent, formatSigned, formatSpan, formatZonedDateTime } from '../../format'
+import { formatArcsec, formatCivilDate, formatClockTime, formatDate, formatDegrees, formatDuration, formatFixed, formatFullTurn, formatPercent, formatSigned, formatSignedDegrees, formatSpan, formatZonedDateTime } from '../../format'
 import { formatPositionAngle } from '../../platesolving/coordinates'
+import { formatMagnitude } from '../../sky/format'
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
 import { DataList, DataRow } from '../../ui/DataRow'
@@ -11,7 +12,7 @@ import { NumberInput } from '../../ui/NumberInput'
 import { SegmentedControl } from '../../ui/SegmentedControl'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { Cell, Row, Table } from '../../ui/Table'
-import { bestAltitudeTime, type DaylightDay, dustSeason, formatMagnitude, MERIDIAN_STEPS, type MeridianStep, marsSeason, meridianDelayMinutes, meridianSpan, MOON_LABELS, nextElongation, nightLabel, PLANET_LABELS, retreatingCap, SUN_LIMIT_DEGREES, usableWindows, visualAperture } from './planets'
+import { bestAltitudeTime, type DaylightDay, dustSeason, MERIDIAN_STEPS, type MeridianStep, marsSeason, meridianDelayMinutes, meridianSpan, MOON_LABELS, nextElongation, nightLabel, PLANET_LABELS, retreatingCap, SUN_LIMIT_DEGREES, usableWindows, visualAperture } from './planets'
 
 // The information panels of the Planet Observing Planner: the summary of the night holding the tool's instant (its
 // windows, transit, and for Mars the central meridian over the window, with the moves to the window and to the best
@@ -24,11 +25,6 @@ import { bestAltitudeTime, type DaylightDay, dustSeason, formatMagnitude, MERIDI
 
 // Sentence of the dust-storm season, a climatological note.
 const DUST_NOTE = 'Dust-storm season (Ls 180°–360°, perihelic southern spring and summer): global dust events cluster here. Climatology, not a forecast.'
-
-// Degrees of an angle in [0, 360).
-function fullTurn(angle: number) {
-	return (((angle * RAD2DEG) % 360) + 360) % 360
-}
 
 export interface TimeButtonProps {
 	// Instant the button moves the clock to, Unix milliseconds.
@@ -93,12 +89,12 @@ export function PlanetNightSummary({ night, state, daylight, timeZone, onTime }:
 	const meridians = spans.length > 0 ? meridianSpan(night, spans[0]) : undefined
 
 	return (
-		<section className="flex flex-col gap-3 rounded border border-line-100 bg-base-100 p-3">
+		<section className="flex flex-col gap-3 rounded-md border border-line-100 bg-base-100 p-3">
 			<h2 className="m-0 text-sm font-semibold text-ink-100">{`Night of ${nightLabel(night.eveningDate)}`}</h2>
 			<div className="grid grid-cols-[repeat(auto-fill,minmax(min(20rem,100%),1fr))] gap-x-8 gap-y-1">
 				<DataRow label="Twilight window">{spans.length > 0 ? spans.map((span) => formatSpan(span.start, span.end, timeZone)).join(', ') : 'none above 25°'}</DataRow>
 				<DataRow label="Transit">{night.transit ? `${formatClockTime(night.transit.time, timeZone)} · ${formatDegrees(night.transit.altitude, 0)}` : 'none this night'}</DataRow>
-				{meridians && <DataRow label="Central meridian">{`${formatDegrees(meridians[0], 1)} → ${formatDegrees(meridians[1], 1)} W`}</DataRow>}
+				{meridians && <DataRow label="Central meridian">{`${formatFullTurn(meridians[0], 1)} → ${formatFullTurn(meridians[1], 1)} W`}</DataRow>}
 				{daylight && <DataRow label={`Daylight, ${formatCivilDate(daylight.date)}`}>{daylight.spans.length > 0 ? daylight.spans.map((span) => formatSpan(span.start, span.end, timeZone)).join(', ') : 'none'}</DataRow>}
 				{state && <DataRow label="Diameter">{formatArcsec(2 * state.disk.equatorialRadius, 2)}</DataRow>}
 				{state && <DataRow label="Magnitude">{state.info.magnitude === undefined ? 'not modeled here' : formatMagnitude(state.info.magnitude)}</DataRow>}
@@ -124,7 +120,7 @@ export interface PlanetNowProps {
 // What the planet looks like at the instant.
 export function PlanetNow({ state, sunLimitDegrees }: PlanetNowProps) {
 	const { info, disk, features, planet } = state
-	const longitude = info.centralMeridian !== undefined ? undefined : features.longitude === 'west' ? `${fullTurn(-info.subEarthLongitude).toFixed(1)}° W` : features.longitude === 'east' ? `${fullTurn(info.subEarthLongitude).toFixed(1)}° E` : undefined
+	const longitude = info.centralMeridian !== undefined ? undefined : features.longitude === 'west' ? `${formatFullTurn(-info.subEarthLongitude, 1)} W` : features.longitude === 'east' ? `${formatFullTurn(info.subEarthLongitude, 1)} E` : undefined
 	const tooClose = features.daylight && info.elongation * RAD2DEG < sunLimitDegrees
 	const cap = info.solarLongitude !== undefined ? retreatingCap(info.solarLongitude) : undefined
 
@@ -146,14 +142,14 @@ export function PlanetNow({ state, sunLimitDegrees }: PlanetNowProps) {
 				<DataRow label="Light time">{formatDuration(info.lightTime / 1000)}</DataRow>
 				<DataRow label="From the Sun">{`${formatFixed(info.sunDistance, 4)} AU`}</DataRow>
 				<DataRow label="Pole position angle">{formatPositionAngle(disk.polePositionAngle, 1)}</DataRow>
-				<DataRow label="Sub-Earth latitude" title={`The ${info.subEarthLatitude >= 0 ? 'north' : 'south'} pole is tilted toward the Earth`}>{`${formatSigned(info.subEarthLatitude * RAD2DEG, 1)}° (${info.subEarthLatitude >= 0 ? 'north' : 'south'} pole in view)`}</DataRow>
+				<DataRow label="Sub-Earth latitude" title={`The ${info.subEarthLatitude >= 0 ? 'north' : 'south'} pole is tilted toward the Earth`}>{`${formatSignedDegrees(info.subEarthLatitude, 1)} (${info.subEarthLatitude >= 0 ? 'north' : 'south'} pole in view)`}</DataRow>
 				{longitude && <DataRow label="Sub-Earth longitude">{longitude}</DataRow>}
-				{info.centralMeridian !== undefined && <DataRow label="Central meridian">{`${formatDegrees(info.centralMeridian, 1)} W`}</DataRow>}
+				{info.centralMeridian !== undefined && <DataRow label="Central meridian">{`${formatFullTurn(info.centralMeridian, 1)} W`}</DataRow>}
 				{info.centralMeridianDailyDrift !== undefined && info.centralMeridianRate !== undefined && (
-					<DataRow label="Same meridian tomorrow" title={`The central meridian drifts ${formatSigned(info.centralMeridianDailyDrift * RAD2DEG, 1)}° a day at the same clock time`}>{`${meridianDelayMinutes(info.centralMeridianDailyDrift, info.centralMeridianRate).toFixed(0)} min later`}</DataRow>
+					<DataRow label="Same meridian tomorrow" title={`The central meridian drifts ${formatSignedDegrees(info.centralMeridianDailyDrift, 1)} a day at the same clock time`}>{`${formatFixed(meridianDelayMinutes(info.centralMeridianDailyDrift, info.centralMeridianRate), 0)} min later`}</DataRow>
 				)}
-				{info.solarLongitude !== undefined && <DataRow label="Season">{`Ls ${fullTurn(info.solarLongitude).toFixed(1)}°`}</DataRow>}
-				{info.marsYear && <DataRow label="Mars Year">{`${info.marsYear.year} (began ${formatZonedDateTime(info.marsYear.start, 'UTC', false).slice(0, 10)})`}</DataRow>}
+				{info.solarLongitude !== undefined && <DataRow label="Season">{`Ls ${formatFullTurn(info.solarLongitude, 1)}`}</DataRow>}
+				{info.marsYear && <DataRow label="Mars Year">{`${info.marsYear.year} (began ${formatDate(info.marsYear.start, 'UTC')})`}</DataRow>}
 			</DataList>
 			{info.solarLongitude !== undefined && (
 				<Notice>
@@ -190,7 +186,7 @@ export function PlanetMoonsTable({ state, elongations, timeZone }: PlanetMoonsTa
 							<Cell>{MOON_LABELS[moon.moon]}</Cell>
 							<Cell>{formatArcsec(moon.separation, state.planet === 'pluto' ? 2 : 1)}</Cell>
 							<Cell>{formatPositionAngle(moon.positionAngle, 1)}</Cell>
-							<Cell title="Approximate: the mean opposition magnitude scaled by distance, without a phase law">{`≈${moon.magnitude.toFixed(1)}`}</Cell>
+							<Cell title="Approximate: the mean opposition magnitude scaled by distance, without a phase law">{`≈${formatFixed(moon.magnitude, 1)}`}</Cell>
 							<Cell title="Visual, dark sky, by m = 2.7 + 5 log10 D(mm); more beside the planet's glare, less for a camera">{`≈${Math.max(5, Math.ceil(visualAperture(moon.magnitude) / 5) * 5)} cm`}</Cell>
 							<Cell>{next ? `${formatZonedDateTime(next.time, timeZone, false)} · ${formatArcsec(next.separation, state.planet === 'pluto' ? 2 : 1)}` : '—'}</Cell>
 						</Row>
@@ -239,7 +235,7 @@ export function PlanetTonight({ windows, timeZone, onTime }: PlanetTonightProps)
 								{spans
 									.map((span) => meridianSpan(night, span))
 									.filter((span) => span !== undefined)
-									.map(([start, end]) => `${formatDegrees(start, 1)} → ${formatDegrees(end, 1)}`)
+									.map(([start, end]) => `${formatFullTurn(start, 1)} → ${formatFullTurn(end, 1)}`)
 									.join(', ') || '—'}
 							</Cell>
 						)}
@@ -271,7 +267,7 @@ export function PlanetMeridianTable({ windows, timeZone, meridianStep, onMeridia
 					(night.centralMeridians ?? []).map((entry) => (
 						<Row key={`${night.eveningDate}|${entry.time}`} onSelect={() => onTime(entry.time)}>
 							<Cell>{formatZonedDateTime(entry.time, timeZone, false)}</Cell>
-							<Cell>{formatDegrees(entry.value, 1)}</Cell>
+							<Cell>{formatFullTurn(entry.value, 1)}</Cell>
 						</Row>
 					)),
 				)}

@@ -1,9 +1,9 @@
-import { formatAngle, toArcmin, toArcsec, toDeg } from 'nebulosa/src/math/units/angle'
+import { formatAngle, normalizeAngle, toArcmin, toArcsec, toDeg } from 'nebulosa/src/math/units/angle'
 
 // Display formats shared by every screen for quantities that are not tied to one feature: fixed and signed numbers,
-// percentages, angles in degrees, arcminutes, and arcseconds, hour angles, geographic positions and elevations, temperatures, lengths in pixels
+// percentages, angles in degrees (signed, or on a full turn), arcminutes, and arcseconds, hour angles, geographic positions and elevations, temperatures, lengths in pixels
 // with their sky size, pixel sizes, optical lengths and focal ratios, positions in an image, distances in kilometers, speeds, exposure times, durations, elapsed and signed clocks, instants
-// in an IANA time zone (named unless it is the active site's, their years in astronomical numbering), byte sizes, and measurements of a wide dynamic range. Every Intl.DateTimeFormat of the
+// in an IANA time zone (named unless it is the active site's, their years in astronomical numbering), civil dates and months, byte sizes, and measurements of a wide dynamic range. Every Intl.DateTimeFormat of the
 // web is built and cached here (`dateTimeFormat`), and every civil time a screen shows is one of the formats below.
 // Each takes the value in its computational unit (radians, seconds, °C, pixels, bytes) and returns text only, so a
 // value is never rounded before it is used elsewhere. The decimals are a presentation choice, never a claim of
@@ -45,6 +45,21 @@ function withUnit(text: string, unit: string) {
 // Returns an angle in radians as degrees with `digits` decimals (2 by default): "265.36°".
 export function formatDegrees(angle: number, digits: number = 2) {
 	return withUnit(formatFixed(toDeg(angle), digits), '°')
+}
+
+// Returns a signed angle in radians as degrees with `digits` decimals (2 by default) and its sign, such as a ring opening
+// or a sub-Earth latitude: "+26.71°", "−6.11°", "0.00°" when it rounds to zero.
+export function formatSignedDegrees(angle: number, digits: number = 2) {
+	return withUnit(formatSigned(toDeg(angle), digits), '°')
+}
+
+// Returns an angle on a full turn in radians (an azimuth, a longitude, a position angle) as degrees in [0, 360) with
+// `digits` decimals (2 by default), wrapped after rounding, or MISSING when it is not finite: "359.95°", "0.0°", never
+// "360.0°".
+export function formatFullTurn(angle: number, digits: number = 2) {
+	const text = formatFixed(toDeg(normalizeAngle(angle)), digits)
+	if (text === MISSING) return MISSING
+	return `${Number(text) >= 360 ? formatFixed(0, digits) : text}°`
 }
 
 // Returns an angle in radians as arcminutes with `digits` decimals (1 by default): "12.3′".
@@ -235,11 +250,14 @@ export function formatTimeUntil(time: number, now: number) {
 }
 
 // Returns a measurement of a wide dynamic range, such as a flux or a signal, with four significant digits, in exponential
-// notation from 1e5 and below 1e-2 in magnitude: "1234", "0.1235", "1.235e+5".
+// notation from 1e5 and below 1e-2 in magnitude: "1234", "36980", "0.1235", "1.235e+5".
 export function formatSignificant(value: number) {
 	if (!Number.isFinite(value)) return MISSING
-	const size = Math.abs(value)
-	return value !== 0 && (size >= 1e5 || size < 1e-2) ? value.toExponential(3) : value.toPrecision(4)
+	// The notation is chosen after rounding, so 99996 reads "1.000e+5" rather than "100000".
+	const size = Math.abs(Number(value.toPrecision(4)))
+	if (value !== 0 && (size >= 1e5 || size < 1e-2)) return value.toExponential(3)
+	// toPrecision writes five integer digits in exponential notation, so they are rounded to four and written whole.
+	return size >= 1e4 ? Number(value.toPrecision(4)).toFixed(0) : value.toPrecision(4)
 }
 
 // Returns an image sample level or dispersion, in ADU or the unit of its source, with six significant digits and no
@@ -353,6 +371,13 @@ export function formatDate(time: number, timeZone: string) {
 	return formatWithYear(dateTimeFormat({ timeZone, dateStyle: 'short' }, ISO_LOCALE), time, timeZone, true)
 }
 
+// Returns the month and day of the calendar date of an instant (Unix milliseconds) in an IANA time zone as MM-DD, the
+// short date of an axis whose span names its year elsewhere: "11-05", or MISSING when it is not finite.
+export function formatMonthDay(time: number, timeZone: string) {
+	const date = formatDate(time, timeZone)
+	return date === MISSING ? MISSING : date.slice(-5)
+}
+
 // Returns an instant (Unix milliseconds) in an IANA time zone to the second, or to the minute when `seconds` is false,
 // as YYYY-MM-DD HH:mm:ss on 24 hours, the year in astronomical numbering: "2026-11-05 14:23:05", "2026-11-05 14:23",
 // "-0500-03-04 06:00:00", or MISSING when it is not finite.
@@ -434,6 +459,18 @@ export function formatCivilDate(date: string) {
 	if (!match) return MISSING
 	const time = new Date(0).setUTCFullYear(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
 	return formatWithYear(dateTimeFormat({ timeZone: 'UTC', year: 'numeric', month: 'short', day: '2-digit' }), time, 'UTC', false)
+}
+
+// Matches a civil month written as YYYY-MM, the year in astronomical numbering and maybe signed.
+const CIVIL_MONTH_REGEX = /^(-?\d+)-(\d+)$/
+
+// Returns a civil month given as YYYY-MM (the month of a calendar grid, which belongs to no zone) by its name and year:
+// "December 2026", "March -500", or MISSING when it is not such a month.
+export function formatCivilMonth(month: string) {
+	const match = CIVIL_MONTH_REGEX.exec(month)
+	if (!match) return MISSING
+	const time = new Date(0).setUTCFullYear(Number(match[1]), Number(match[2]) - 1, 1)
+	return formatWithYear(dateTimeFormat({ timeZone: 'UTC', year: 'numeric', month: 'long' }), time, 'UTC', false)
 }
 
 // Returns an instant (Unix milliseconds) as its date and time to the second in an IANA time zone, with the zone named

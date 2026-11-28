@@ -1,11 +1,12 @@
 import type { PlanetApparition, PlanetaryEvent, PlanetVisibilityPhaseKind } from 'api'
 import { RAD2DEG } from 'nebulosa/src/core/constants'
-import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from 'react'
-import { formatDate, formatFixed } from '../../format'
+import { type KeyboardEvent, type MouseEvent, useState } from 'react'
+import { formatDate, formatFixed, formatPercent } from '../../format'
+import { formatMagnitude } from '../../sky/format'
+import { CHART_TEXT_PX, calendarTicks, fittingCalendarTicks, useFrameWidth } from '../../ui/chart'
+import { ChartLegend, LegendItem } from '../../ui/ChartLegend'
 import { moveIndex } from '../../ui/navigation'
 import { KIND_LABELS } from '../planetaryevents/planetaryevents.format'
-import { calendarTicks } from '../saturn/RingHistoryChart'
-import { formatMagnitude } from './planets'
 
 // Apparition chart of the Planet Observing Planner: the planet's apparent diameter, magnitude, illuminated fraction,
 // elongation from the Sun and the site's best observing altitude over months, as small multiples on one time axis (one
@@ -29,12 +30,6 @@ const MARGIN = { top: 4, right: 12, bottom: 24, left: 64 } as const
 
 // Width assumed before the frame is measured, in CSS pixels.
 const INITIAL_WIDTH = 640
-
-// Size of the chart's text, in CSS pixels.
-const TEXT_PX = 11
-
-// Width of a character of the chart's text, in CSS pixels.
-const CHARACTER_PX = 6.6
 
 // Half-width of the touch and pointer target of a marker, in CSS pixels.
 const MARKER_HIT = 8
@@ -122,24 +117,14 @@ function seriesPath(times: readonly number[], values: readonly (number | null)[]
 
 // Apparition chart.
 export function ApparitionChart({ apparition, events, time, timeZone, hasSite, onTime }: ApparitionChartProps) {
-	const frame = useRef<HTMLDivElement>(null)
-	const [measured, setMeasured] = useState(0)
+	const [frame, measured] = useFrameWidth()
 	const [hover, setHover] = useState<number>()
-
-	// Follows the width of the frame.
-	useEffect(() => {
-		const element = frame.current
-		if (!element) return undefined
-		const observer = new ResizeObserver(([entry]) => setMeasured(entry.contentRect.width))
-		observer.observe(element)
-		return () => observer.disconnect()
-	}, [])
 
 	const { times, start, end } = apparition
 	const panels: Panel[] = [
 		{ name: 'Diameter', values: apparition.diameter.map((v) => v * (RAD2DEG * 3600)), format: (v) => `${formatFixed(v, v < 10 ? 2 : 1)}″` },
 		{ name: 'Magnitude', values: apparition.magnitude, format: formatMagnitude, reversed: true },
-		{ name: 'Illuminated', values: apparition.illuminatedFraction.map((v) => v * 100), format: (v) => `${formatFixed(v, v > 99 ? 2 : 0)}%` },
+		{ name: 'Illuminated', values: apparition.illuminatedFraction, format: (v) => formatPercent(v, v > 0.99 ? 2 : 0) },
 		{ name: 'Elongation', values: apparition.elongation.map((v) => v * RAD2DEG), format: (v) => `${formatFixed(Math.abs(v), 1)}° ${v >= 0 ? 'E' : 'W'}`, zero: true, wrap: 180 },
 		...(hasSite ? [{ name: 'Best altitude', values: apparition.bestAltitude.map((v) => (v === null ? null : v * RAD2DEG)), format: (v: number) => `${formatFixed(v, 0)}°` }] : []),
 	]
@@ -149,10 +134,7 @@ export function ApparitionChart({ apparition, events, time, timeZone, hasSite, o
 	const span = Math.max(1, end - start)
 	const x = (t: number) => MARGIN.left + ((t - start) / span) * plotWidth
 	const panelTop = (i: number) => MARGIN.top + MARKER_LANE + i * (PANEL_HEIGHT + PANEL_GAP)
-	const ticks = calendarTicks(start, end, (plotWidth * MONTH_MS) / span).filter((tick) => {
-		const half = (tick.label.length * CHARACTER_PX) / 2
-		return x(tick.time) - half >= 0 && x(tick.time) + half <= width
-	})
+	const ticks = fittingCalendarTicks(calendarTicks(start, end, (plotWidth * MONTH_MS) / span), x, width)
 	const indexAt = (t: number) => Math.max(0, Math.min(times.length - 1, Math.round((t - start) / apparition.step)))
 	const cursorIndex = time === undefined ? 0 : indexAt(time)
 	const readout = hover ?? (time !== undefined && time >= start && time < end ? cursorIndex : undefined)
@@ -192,8 +174,8 @@ export function ApparitionChart({ apparition, events, time, timeZone, hasSite, o
 					onMouseMove={(event) => setHover(indexAt(instantAt(event)))}
 					onMouseLeave={() => setHover(undefined)}
 					onKeyDown={onKeyDown}
-					fontSize={TEXT_PX}
-					className="block max-w-full cursor-pointer rounded border border-line-100 bg-base-000 outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-accent"
+					fontSize={CHART_TEXT_PX}
+					className="block max-w-full cursor-pointer rounded-md border border-line-100 bg-base-000 outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-accent"
 				>
 					<title>The planet's apparent diameter, magnitude, illuminated fraction, elongation and best observing altitude over the span. Click or use the arrow keys to move the clock.</title>
 					{panels.map((panel, i) => {
@@ -265,19 +247,17 @@ export function ApparitionChart({ apparition, events, time, timeZone, hasSite, o
 					{hover !== undefined && <line x1={x(times[hover])} x2={x(times[hover])} y1={MARGIN.top + MARKER_LANE} y2={bottom} stroke="var(--color-ink-300)" strokeDasharray="3 3" />}
 				</svg>
 			</div>
-			<div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-300">
-				<span className="inline-flex items-center gap-1.5">
-					<span className="inline-block size-0 border-x-[5px] border-t-8 border-x-transparent border-t-ink-200" />
-					Planetary Events
-				</span>
+			<ChartLegend>
+				<LegendItem label="Planetary Events">
+					<path d="M8,10l-5,-9h10z" fill="var(--color-ink-200)" />
+				</LegendItem>
 				{apparition.heliacal.length > 0 && (
-					<span className="inline-flex items-center gap-1.5">
-						<span className="inline-block size-2 rounded-full border-[1.5px] border-saturn-sun" />
-						First or last naked-eye visibility
-					</span>
+					<LegendItem label="First or last naked-eye visibility">
+						<circle cx="8" cy="5" r="4" fill="none" strokeWidth="1.5" stroke="var(--color-saturn-sun)" />
+					</LegendItem>
 				)}
 				{hasSite && <span>Best altitude: at −6° Sun for Mercury and Venus, else the highest with the Sun at or below −6°</span>}
-			</div>
+			</ChartLegend>
 		</div>
 	)
 }

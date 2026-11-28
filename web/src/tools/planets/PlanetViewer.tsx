@@ -2,10 +2,12 @@ import type { PlanetState, PlannerMoon } from 'api'
 import { RAD2DEG } from 'nebulosa/src/core/constants'
 import type { Mat3 } from 'nebulosa/src/math/linear-algebra/mat3'
 import type { Vec3 } from 'nebulosa/src/math/linear-algebra/vec3'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { useSnapshot } from 'valtio'
 import marsTexture from '../../../assets/mars/mars.2k.jpg'
+import { formatFixed, formatFullTurn } from '../../format'
 import { MoonRenderer } from '../../sky/moon/moon.renderer'
+import { useFrameWidth } from '../../ui/chart'
 import type { ViewBox } from '../planetary/PanZoom'
 import { type MoonPosition, type PlanetOrientation, screenOffset } from '../planetary/planetary'
 import { placeLabels } from '../saturn/SaturnViewer'
@@ -133,22 +135,13 @@ export function PlanetViewer({ state, positions, orientation, box, radiiPerPixel
 	const viewBox = `${box.x} ${box.y} ${box.width} ${box.height}`
 	const pixel = radiiPerPixel ?? box.width / 600
 	const id = useId()
-	const frame = useRef<HTMLDivElement>(null)
-	const [width, setWidth] = useState(0)
+	// Width of the view, which places the globe's canvas; followed on the frame shown, the placeholder or the view.
+	const [frame, width] = useFrameWidth()
 	const catalog = useSnapshot(marsFeaturesState).features
-
-	// Follows the width of the view, which places the globe's canvas.
-	useEffect(() => {
-		const element = frame.current
-		if (!element) return undefined
-		const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
-		observer.observe(element)
-		return () => observer.disconnect()
-	}, [])
 
 	if (!state) {
 		return (
-			<div ref={frame} className="relative rounded border border-line-100 bg-base-000">
+			<div ref={frame} className="relative rounded-md border border-line-100 bg-base-000">
 				<svg viewBox={viewBox} className="block h-auto w-full" />
 				<p className="absolute inset-0 m-0 flex items-center justify-center p-4 text-center text-sm text-ink-300">Computing the planet at the clock's instant…</p>
 			</div>
@@ -279,10 +272,10 @@ export function PlanetViewer({ state, positions, orientation, box, radiiPerPixel
 	const outline = <ellipse cx={0} cy={0} rx={1} ry={ratio} transform={`rotate(${rotation})`} />
 
 	return (
-		<div ref={frame} className="relative overflow-hidden rounded border border-line-100 bg-base-000">
+		<div ref={frame} className="relative overflow-hidden rounded-md border border-line-100 bg-base-000">
 			{view && width > 0 && <MarsGlobe view={view} sun={sun} box={box} width={width} />}
 			<svg viewBox={viewBox} className="relative block h-auto w-full">
-				<title>{`${PLANET_LABELS[planet]}${moons.length > 0 ? ' and its moons' : ''}, ${(box.width / 2).toFixed(1)} radii either side, ${orientation === 'north' ? 'north up and east left' : orientation === 'south' ? 'south up' : 'north up and east right'}`}</title>
+				<title>{`${PLANET_LABELS[planet]}${moons.length > 0 ? ' and its moons' : ''}, ${formatFixed(box.width / 2, 1)} radii either side, ${orientation === 'north' ? 'north up and east left' : orientation === 'south' ? 'south up' : 'north up and east right'}`}</title>
 				<defs>
 					<clipPath id={diskClip}>{outline}</clipPath>
 					<mask id={outsideMask}>
@@ -315,7 +308,7 @@ export function PlanetViewer({ state, positions, orientation, box, radiiPerPixel
 					</path>
 					{info.centralMeridian !== undefined && (
 						<line x1={south[0]} y1={south[1]} x2={north[0]} y2={north[1]} stroke="var(--color-ink-200)" strokeOpacity={0.8} strokeDasharray={`${4 * pixel} ${2 * pixel}`}>
-							<title>{`Central meridian, ${(info.centralMeridian * RAD2DEG).toFixed(1)}° W`}</title>
+							<title>{`Central meridian, ${formatFullTurn(info.centralMeridian, 1)} W`}</title>
 						</line>
 					)}
 				</g>

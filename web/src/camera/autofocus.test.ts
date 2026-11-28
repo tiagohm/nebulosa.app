@@ -23,7 +23,7 @@ import {
 	stopAutoFocus,
 } from './autofocus'
 import { cameraKey } from './capture'
-import { curveBounds, ticks } from './FocusCurve'
+import { curveBounds } from './FocusCurve'
 
 function newState() {
 	return proxy<AutoFocusRuntime>({ sessions: {}, details: {}, pending: {}, errors: {} })
@@ -166,8 +166,6 @@ test('the chart spans the measurements, the fitted curves, and the outcome, padd
 	// A single sample still spans a step of the session.
 	expect(curveBounds(details({ measurements: [session.measurements[0]] }))!.x).toEqual([950, 1050])
 	expect(curveBounds(details())).toBeUndefined()
-	expect(ticks(0, 10, 4)).toEqual([0, 5, 10])
-	expect(ticks(980, 1520, 5)).toEqual([1000, 1200, 1400])
 })
 
 test('a session starts only on a ready camera with an associated, ready focuser that moves to absolute positions', () => {

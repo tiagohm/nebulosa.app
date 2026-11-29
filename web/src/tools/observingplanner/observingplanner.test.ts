@@ -103,6 +103,24 @@ describe('plans mirror', () => {
 })
 
 describe('plan edits', () => {
+	test('a draft whose write failed is written again when the plans are read on a socket open', async () => {
+		const state = plansState()
+		state.plans.a = plan('a', 1)
+		let down = true
+		const { io: fake, requests, flush } = io((url, init) => (url.endsWith('/plans') ? respond({ plans: [plan('a', 1)] }) : down ? Promise.reject(new Error('The server is unreachable')) : respond({ ...plan('a', 2), name: (JSON.parse(init!.body as string) as ObservingPlan).name })))
+		editPlan(state, 'a', (document) => ({ ...document, name: 'Kept' }), fake)
+		flush()
+		await Bun.sleep(0)
+		expect(planSaveStatus(state, 'a')).toBe('failed')
+
+		down = false
+		await refreshObservingPlans(state, fake)
+		expect(requests.map((request) => request.url)).toEqual(['/api/observing-planner/plans/a', '/api/observing-planner/plans', '/api/observing-planner/plans/a'])
+		expect(requests[2].body).toMatchObject({ name: 'Kept', revision: 1 })
+		expect(planSaveStatus(state, 'a')).toBe('saved')
+		expect(state.plans.a).toMatchObject({ name: 'Kept', revision: 2 })
+	})
+
 	test('edits close together are written once from the revision they were made on', async () => {
 		const state = plansState()
 		state.plans.a = plan('a', 1)

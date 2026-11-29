@@ -640,7 +640,8 @@ function applyPlan(state: ObservingPlansState, plan: ObservingPlan) {
 }
 
 // Reads every saved plan, keeping the newer revisions and the plans events or this tab brought while the read was in
-// flight and leaving out the plans removed meanwhile.
+// flight and leaving out the plans removed meanwhile, then writes again the drafts whose last write failed, since the
+// server answers again. Called on every socket (re)open.
 export async function refreshObservingPlans(state: ObservingPlansState, io: Pick<ObservingPlannerIo, 'fetch'> = browserObservingPlannerIo) {
 	const generation = ++plansGeneration
 	removedSinceRead = new Set()
@@ -655,7 +656,14 @@ export async function refreshObservingPlans(state: ObservingPlansState, io: Pick
 		state.loaded = true
 	} catch {
 		// Read again on the next socket open.
+		return
 	}
+
+	await Promise.all(
+		Object.keys(state.drafts)
+			.filter((id) => state.errors[id])
+			.map((id) => flushPlan(state, id, io)),
+	)
 }
 
 // Applies an event of the saved plans. A plan another tab deleted while this one holds a draft of it stays, as a read of
@@ -721,7 +729,7 @@ function documentOf({ name, eveningDate, observingSiteId, site, constraints, ite
 }
 
 // Writes the draft of a plan, one write at a time; a draft changed during the write is written again after it.
-export async function flushPlan(state: ObservingPlansState, id: string, io: ObservingPlannerIo = browserObservingPlannerIo) {
+export async function flushPlan(state: ObservingPlansState, id: string, io: Pick<ObservingPlannerIo, 'fetch'> = browserObservingPlannerIo) {
 	const draft = state.drafts[id]
 	if (!draft || state.saving[id] || id in state.conflicts) return
 	const sent = draft.document

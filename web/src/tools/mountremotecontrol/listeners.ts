@@ -180,14 +180,17 @@ export async function disconnectRemoteClient(state: MountRemoteControlState, ser
 
 	state.disconnecting[pending] = true
 	delete state.errors[key]
+	// A disconnection the server accepted stays pending until the client leaves; a refused or failed one can be asked again.
+	let accepted = false
 
 	try {
 		const response = await request(`${remoteUrl(connectionId, deviceId, protocol)}/clients/${encodeURIComponent(clientId)}`, { method: 'DELETE' })
+		accepted = response.ok
 		if (!response.ok) state.errors[key] = await responseError(response, 'The client could not be disconnected.')
 	} catch {
 		state.errors[key] = 'The server is unreachable.'
 	} finally {
-		if (!state.servers[key]?.clients.some((client) => client.id === clientId)) delete state.disconnecting[pending]
+		if (!accepted || !state.servers[key]?.clients.some((client) => client.id === clientId)) delete state.disconnecting[pending]
 	}
 }
 

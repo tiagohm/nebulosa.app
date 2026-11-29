@@ -109,6 +109,16 @@ describe('requests', () => {
 		handleMountRemoteControlEvent(state, event('e', 2, server(2)))
 		expect(state.disconnecting).toEqual({})
 	})
+
+	test('a disconnection that failed can be asked again', async () => {
+		const state = newState()
+		handleMountRemoteControlEvent(state, event('e', 1, server(1, { clients: [{ id: 'x', ip: '::1', port: 5000 }] })))
+
+		const offline = (() => Promise.reject(new TypeError('fetch failed'))) as unknown as typeof fetch
+		await disconnectRemoteClient(state, server(1), 'x', offline)
+		expect(state.errors[KEY]).toBe('The server is unreachable.')
+		expect(state.disconnecting).toEqual({})
+	})
 })
 
 test('formats endpoints and recognizes loopback hosts', () => {

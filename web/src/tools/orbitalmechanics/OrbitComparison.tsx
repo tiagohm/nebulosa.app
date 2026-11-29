@@ -1,6 +1,6 @@
 import type { OrbitCompareNode } from 'api'
 import { AU_KM, DAYSEC } from 'nebulosa/src/core/constants'
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { downloadText } from '../../download'
 import { formatSignificant, formatSentence } from '../../format'
@@ -13,7 +13,7 @@ import { DataRow } from '../../ui/DataRow'
 import { Notice } from '../../ui/Notice'
 import { NumberInput } from '../../ui/NumberInput'
 import { spiceKernelsState } from '../spicekernels/spicekernels'
-import { formatTdb, kernelNames, type OrbitalMechanicsState, orbitalMechanicsState, selectedOrbit } from './orbitalmechanics'
+import { formatTdb, kernelNames, type OrbitalMechanicsState, type OrbitComparison as OrbitComparisonResult, orbitalMechanicsState, selectedOrbit } from './orbitalmechanics'
 import { COMPARE_COUNT_LIMIT, comparisonCsv, comparisonRefusal, DEFAULT_COMPARE_COUNT, runComparison } from './orbitalmechanics.sources'
 import { TargetPicker } from './OrbitSources'
 
@@ -114,6 +114,29 @@ function ResidualChart({ nodes, anchor, series, unit }: { readonly nodes: readon
 	)
 }
 
+// Charts of a comparison: the separation, its RTN components, and the speed difference. Memoized on the comparison, so
+// the clock playing, which renders the section again on every frame, never draws them again.
+const ComparisonCharts = memo(({ comparison }: { readonly comparison: OrbitComparisonResult }) => {
+	const nodes = comparison.response.nodes
+
+	return (
+		<>
+			<ResidualChart nodes={nodes} anchor={comparison.request.anchor} unit="km" series={[{ label: '|Δr|', color: '--color-ink-200', values: nodes.map((e) => km(e.distance)) }]} />
+			<ResidualChart
+				nodes={nodes}
+				anchor={comparison.request.anchor}
+				unit="km"
+				series={[
+					{ label: 'Radial', color: '--color-orbit-1', values: nodes.map((e) => e.rtnPosition && km(e.rtnPosition[0])) },
+					{ label: 'Along-track', color: '--color-orbit-3', values: nodes.map((e) => e.rtnPosition && km(e.rtnPosition[1])) },
+					{ label: 'Normal', color: '--color-orbit-5', values: nodes.map((e) => e.rtnPosition && km(e.rtnPosition[2])) },
+				]}
+			/>
+			<ResidualChart nodes={nodes} anchor={comparison.request.anchor} unit="m/s" series={[{ label: '|Δv|', color: '--color-ink-200', values: nodes.map((e) => ms(e.speed)) }]} />
+		</>
+	)
+})
+
 // Comparison of the two-body model with the SPICE kernels.
 export function OrbitComparison() {
 	const state = useSnapshot(orbitalMechanicsState) as OrbitalMechanicsState
@@ -130,7 +153,6 @@ export function OrbitComparison() {
 	const request = { target, center: center ?? 0, anchor, start: anchor - halfSpan, end: anchor + halfSpan, count }
 	const refusal = !known ? 'Comparing needs a scene about a DE440 center, not a custom one.' : state.reference && comparisonRefusal(request, state.reference.limits)
 	const comparison = state.comparison
-	const nodes = comparison?.response.nodes ?? []
 	const sameCenter = comparison?.request.center === center
 
 	return (
@@ -167,18 +189,7 @@ export function OrbitComparison() {
 					<DataRow label="Largest speed difference">{`${formatSignificant(ms(comparison.response.summary.maxSpeed))} m/s`}</DataRow>
 					{comparison.response.source.kind === 'spk' && <DataRow label="Kernels">{`${kernelNames(comparison.response.source.kernels, library.snapshot?.kernels ?? [])} (generation ${comparison.response.source.generation})`}</DataRow>}
 					{!sameCenter && <Notice>The scene is about another center now, so this comparison is not drawn in it.</Notice>}
-					<ResidualChart nodes={nodes} anchor={comparison.request.anchor} unit="km" series={[{ label: '|Δr|', color: '--color-ink-200', values: nodes.map((e) => km(e.distance)) }]} />
-					<ResidualChart
-						nodes={nodes}
-						anchor={comparison.request.anchor}
-						unit="km"
-						series={[
-							{ label: 'Radial', color: '--color-orbit-1', values: nodes.map((e) => e.rtnPosition && km(e.rtnPosition[0])) },
-							{ label: 'Along-track', color: '--color-orbit-3', values: nodes.map((e) => e.rtnPosition && km(e.rtnPosition[1])) },
-							{ label: 'Normal', color: '--color-orbit-5', values: nodes.map((e) => e.rtnPosition && km(e.rtnPosition[2])) },
-						]}
-					/>
-					<ResidualChart nodes={nodes} anchor={comparison.request.anchor} unit="m/s" series={[{ label: '|Δv|', color: '--color-ink-200', values: nodes.map((e) => ms(e.speed)) }]} />
+					<ComparisonCharts comparison={comparison} />
 				</>
 			)}
 		</CollapsibleSection>

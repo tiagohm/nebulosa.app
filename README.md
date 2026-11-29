@@ -10,11 +10,7 @@ Nebulosa is an integrated astronomical imaging application built with Bun, React
 ```sh
 git clone --recurse-submodules https://github.com/tiagohm/nebulosa.app
 bun i
-bun run make:catalog --force
-bun run make:moon --force
-bun run make:meteors --force
-bun run make:cameras --force
-bun run make:telescopes --force
+bun run make
 ```
 
 | Command                               | Description                                        |

@@ -217,6 +217,16 @@ describe('Great Red Spot model', () => {
 		expect(state.conflict).toBeUndefined()
 	})
 
+	test('a save sends the revision its edit started from, though a newer one arrived meanwhile', async () => {
+		const state = proxy<JupiterGrsState>({ grs: grs(2), saving: false })
+		const model = { longitude: 2, referenceTime: 0, drift: 0 }
+		const { io, requests } = fakeIo(() => json({ error: 'changed', code: 'conflict', grs: grs(2, 3) }, 409))
+
+		await saveJupiterGrs(state, model, io, 1)
+		expect(requests[0].body).toEqual({ model, revision: 1 })
+		expect(state.conflict?.revision).toBe(2)
+	})
+
 	test('keeping theirs drops the refused save', () => {
 		const state = proxy<JupiterGrsState>({ grs: grs(1), saving: false, conflict: grs(2, 3), pending: { longitude: 2, referenceTime: 0, drift: 0 } })
 		keepTheirGrs(state)

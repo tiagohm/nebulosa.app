@@ -287,6 +287,16 @@ function ModelPanel({ context }: { readonly context: ModelContext }) {
 	const pending = runtime.pending[modelId] === true
 	const error = runtime.errors[modelId]
 	const [label, setLabel] = useState(summary.label)
+	// Name and file revision the name field was edited from, which Rename sends, so a name another tab gave the model
+	// meanwhile is refused as a conflict instead of being put back.
+	const [base, setBase] = useState({ label: summary.label, revision: fileRevision })
+
+	// A new revision of the file moves the base while its name is the one edited from, or the one typed; an unchanged
+	// field follows a new name.
+	if (fileRevision !== base.revision && (summary.label === base.label || label === base.label || label === summary.label)) {
+		if (label === base.label) setLabel(summary.label)
+		setBase({ label: summary.label, revision: fileRevision })
+	}
 	const edit = (patch: Partial<FitForm>) => update({ draft: { ...draft, form: { ...draft.form, ...patch } } })
 	const number = model && revision ? revisionNumber(model, revision.revisionId) : undefined
 
@@ -308,7 +318,7 @@ function ModelPanel({ context }: { readonly context: ModelContext }) {
 				</DataList>
 				{summary.origin === 'import' && <Notice>An imported model cannot prove the mount and the optics it was measured on.</Notice>}
 				<Actions>
-					<Button variant="secondary" disabled={pending || label.trim() === '' || label === summary.label} onClick={() => void patchPointingModel(mountPointingRuntime, modelId, { expectedRevision: fileRevision, label: label.trim() })}>
+					<Button variant="secondary" disabled={pending || label.trim() === '' || label === summary.label} onClick={() => void patchPointingModel(mountPointingRuntime, modelId, { expectedRevision: base.revision, label: label.trim() })}>
 						Rename
 					</Button>
 					<a href={pointingModelExportUrl(modelId)} download className={buttonClassName({ variant: 'secondary' })}>

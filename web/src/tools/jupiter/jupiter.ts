@@ -350,10 +350,10 @@ export function handleJupiterGrsEvent(state: JupiterGrsState, event: ServerEvent
 	void refreshJupiterGrs(state, io)
 }
 
-// Saves a model edited from the revision the tab knows. A refusal keeps the model and shows what the other tab saved,
-// until the operator keeps theirs or saves this one over it.
-export async function saveJupiterGrs(state: JupiterGrsState, model: JupiterGrsModel, io: Pick<PlannerIo, 'fetch'> = browserPlannerIo) {
-	const revision = state.conflict?.revision ?? state.grs?.revision ?? 0
+// Saves a model edited from baseRevision, the revision its edit started from (the one the tab knows when absent). A
+// refusal keeps the model and shows what the other tab saved, until the operator keeps theirs or saves this one over it.
+export async function saveJupiterGrs(state: JupiterGrsState, model: JupiterGrsModel, io: Pick<PlannerIo, 'fetch'> = browserPlannerIo, baseRevision?: number) {
+	const revision = state.conflict?.revision ?? baseRevision ?? state.grs?.revision ?? 0
 	state.saving = true
 	state.error = undefined
 

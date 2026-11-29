@@ -36,15 +36,27 @@ export function GrsSettings({ timeZone }: GrsSettingsProps) {
 	const [driftText, setDriftText] = useState('')
 	const [sourceLabel, setSourceLabel] = useState('')
 	const [notes, setNotes] = useState('')
+	// Whether the operator changed the form since it showed the saved model, and the revision it showed then, which a save
+	// sends, so a model another tab saved meanwhile is answered as a conflict instead of being overwritten.
+	const [edited, setEdited] = useState(false)
+	const [baseRevision, setBaseRevision] = useState(grs.grs?.revision)
 
-	// The form shows the saved model whenever a new revision arrives, and stays empty without one.
+	// The form shows the saved model whenever a new revision arrives while it is not edited, and stays empty without one.
 	useEffect(() => {
+		if (edited) return
 		setLongitudeText(model ? String(Number((model.longitude * RAD2DEG).toFixed(2))) : '')
 		setReference(model ? localInput(model.referenceTime, timeZone) : '')
 		setDriftText(model ? String(Number((model.drift * RAD2DEG).toFixed(4))) : '')
 		setSourceLabel(model?.sourceLabel ?? '')
 		setNotes(model?.notes ?? '')
-	}, [grs.grs?.revision, timeZone])
+		setBaseRevision(grs.grs?.revision)
+	}, [grs.grs?.revision, timeZone, edited])
+
+	// Keeps a change of a field of the form, which the saved model no longer replaces.
+	function change(set: (value: string) => void, value: string) {
+		set(value)
+		setEdited(true)
+	}
 
 	const longitude = parseNumberText(longitudeText)
 	const drift = parseNumberText(driftText)
@@ -55,10 +67,16 @@ export function GrsSettings({ timeZone }: GrsSettingsProps) {
 	const quality = QUALITY_LABELS[status?.quality ?? 'unconfigured']
 	const blocked = grs.conflict ? 'Resolve the conflict first' : missing.length > 0 ? `Enter ${missing.length > 1 ? `${missing.slice(0, -1).join(', ')} and ${missing.at(-1)}` : missing[0]}` : skipped ? 'The clocks skip the time measured' : undefined
 
-	function save() {
+	async function save() {
 		if (longitude === undefined || drift === undefined || referenceTime === undefined) return
 		const normalized = ((longitude % 360) + 360) % 360
-		void saveJupiterGrs(jupiterGrsState, { longitude: normalized * DEG2RAD, referenceTime, drift: drift * DEG2RAD, sourceLabel: sourceLabel.trim() || undefined, notes: notes.trim() || undefined })
+		await saveJupiterGrs(jupiterGrsState, { longitude: normalized * DEG2RAD, referenceTime, drift: drift * DEG2RAD, sourceLabel: sourceLabel.trim() || undefined, notes: notes.trim() || undefined }, undefined, baseRevision)
+		if (!jupiterGrsState.conflict && !jupiterGrsState.error) setEdited(false)
+	}
+
+	async function saveMine() {
+		await saveMineGrs(jupiterGrsState)
+		if (!jupiterGrsState.conflict && !jupiterGrsState.error) setEdited(false)
 	}
 
 	return (
@@ -69,27 +87,33 @@ export function GrsSettings({ timeZone }: GrsSettingsProps) {
 			</span>
 			{!model && <Notice>Enter the spot's System II longitude from a recent observer report (such as ALPO or JUPOS) to predict its transits. Everything else works without it.</Notice>}
 			{status?.quality === 'stale' && <Notice>The reference is more than 60 days from now; the drift is extrapolated and the transits may be off by tens of minutes.</Notice>}
-			<TextInput label="Longitude (System II, west)" suffix="°" inputMode="decimal" placeholder="From the report" value={longitudeText} onChange={(event) => isNumberText(event.target.value) && setLongitudeText(event.target.value)} />
-			<TextInput label={`Measured at (${timeZone})`} type="datetime-local" value={reference} onChange={(event) => setReference(event.target.value)} />
-			<TextInput label="Drift (positive westward)" suffix="°/day" inputMode="decimal" placeholder="From the report" value={driftText} onChange={(event) => isNumberText(event.target.value) && setDriftText(event.target.value)} />
-			<TextInput label="Source" value={sourceLabel} onChange={(event) => setSourceLabel(event.target.value)} placeholder="ALPO report of …" />
-			<TextInput label="Notes" value={notes} onChange={(event) => setNotes(event.target.value)} />
+			<TextInput label="Longitude (System II, west)" suffix="°" inputMode="decimal" placeholder="From the report" value={longitudeText} onChange={(event) => isNumberText(event.target.value) && change(setLongitudeText, event.target.value)} />
+			<TextInput label={`Measured at (${timeZone})`} type="datetime-local" value={reference} onChange={(event) => change(setReference, event.target.value)} />
+			<TextInput label="Drift (positive westward)" suffix="°/day" inputMode="decimal" placeholder="From the report" value={driftText} onChange={(event) => isNumberText(event.target.value) && change(setDriftText, event.target.value)} />
+			<TextInput label="Source" value={sourceLabel} onChange={(event) => change(setSourceLabel, event.target.value)} placeholder="ALPO report of …" />
+			<TextInput label="Notes" value={notes} onChange={(event) => change(setNotes, event.target.value)} />
 			{skipped && <Notice error>The clocks skip this time in {timeZone}.</Notice>}
 			{grs.error && <Notice error>{formatSentence(grs.error)}</Notice>}
 			{grs.conflict && (
 				<Notice error>
 					<span className="block">Another tab saved the model (revision {grs.conflict.revision}) after you started editing.</span>
 					<span className="mt-2 flex flex-wrap gap-2">
-						<Button variant="secondary" onClick={() => keepTheirGrs(jupiterGrsState)}>
+						<Button
+							variant="secondary"
+							onClick={() => {
+								keepTheirGrs(jupiterGrsState)
+								setEdited(false)
+							}}
+						>
 							Keep Theirs
 						</Button>
-						<Button variant="secondary" onClick={() => void saveMineGrs(jupiterGrsState)}>
+						<Button variant="secondary" onClick={() => void saveMine()}>
 							Save Mine
 						</Button>
 					</span>
 				</Notice>
 			)}
-			<Button onClick={save} disabled={grs.saving || blocked !== undefined} title={blocked}>
+			<Button onClick={() => void save()} disabled={grs.saving || blocked !== undefined} title={blocked}>
 				{grs.saving ? 'Saving…' : 'Save Model'}
 			</Button>
 		</CollapsibleSection>

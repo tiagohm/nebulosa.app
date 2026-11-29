@@ -239,6 +239,21 @@ describe('mount pointing sessions', () => {
 		await waitUntil(() => summary()?.endedAt !== undefined)
 	})
 
+	test.skipIf(SKIP)('a repeated token answers its session once a newer session of the camera replaced it', async () => {
+		const { id, cameraId, sessions, mountDevice, summary } = await setup()
+		const body = request(mountDevice)
+		const first = await start(sessions, id, cameraId, body)
+		sessions.stop(first.sessionId)
+		await waitUntil(() => summary()?.sessionId === first.sessionId && summary()?.endedAt !== undefined)
+
+		const second = await start(sessions, id, cameraId, request(mountDevice))
+		sessions.stop(second.sessionId)
+		await waitUntil(() => summary()?.sessionId === second.sessionId && summary()?.endedAt !== undefined)
+
+		expect(await start(sessions, id, cameraId, body)).toEqual(first)
+		expect(summary()?.sessionId).toBe(second.sessionId)
+	})
+
 	test.skipIf(SKIP)('a pause releases the devices, a resume is a new operation that finishes only what is missing', async () => {
 		const { id, cameraId, sessions, mountDevice, summary, released, store, events, operations, camera } = await setup()
 		const { sessionId, modelId, operationId } = await start(sessions, id, cameraId, request(mountDevice))

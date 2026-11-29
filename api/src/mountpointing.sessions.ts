@@ -250,6 +250,9 @@ const SITE_TOLERANCE = 0.001 * DEG2RAD
 // Warnings kept per session.
 const MAXIMUM_WARNINGS = 20
 
+// Operations whose session a repeated token still finds; the oldest are forgotten, as command tokens are.
+const MAX_OPERATIONS = 256
+
 // Fewest targets a verification must measure to say anything.
 const MINIMUM_VERIFICATION_TARGETS = 3
 
@@ -333,7 +336,8 @@ function appendWarning(warnings: readonly string[], warning: string) {
 export class MountPointingSessions {
 	// Latest session of each camera, by camera resource key.
 	readonly #sessions = new Map<string, Session>()
-	// Session of each operation a command token started, so a repeated start or resume answers it.
+	// Session of each operation a command token started, oldest first, so a repeated start or resume answers it, also once a
+	// newer session of the camera replaced it (see MAX_OPERATIONS).
 	readonly #byOperation = new Map<string, Session>()
 
 	// Creates the service. client resolves an open connection id to its client, operations holds and publishes every
@@ -393,7 +397,7 @@ export class MountPointingSessions {
 	// or the sky allows no waypoint.
 	async start(connectionId: string, deviceId: string, request: MountPointingRequest): Promise<Response> {
 		const repeated = this.#repeated(request.token)
-		if (repeated) return this.#accepted(repeated)
+		if (repeated) return this.#answer(repeated)
 
 		// The settings of the solver are resolved first, so nothing can take the devices between the checks below and the start.
 		const preparation = await this.plateSolving.prepare(request.solving)
@@ -429,7 +433,7 @@ export class MountPointingSessions {
 
 		if (raced || !this.operations.available(camera) || !this.operations.available(mount)) {
 			if (!continued) await this.models.store.delete(model.modelId)
-			return raced ? this.#accepted(raced) : busy()
+			return raced ? this.#answer(raced) : busy()
 		}
 
 		const { token, ...settings } = request
@@ -469,7 +473,6 @@ export class MountPointingSessions {
 			failures: 0,
 		}
 
-		if (previous) this.#byOperation.delete(previous.summary.operationId)
 		this.#sessions.set(key, session)
 		this.#begin(session, token)
 		void this.#saveAcquisition(session, 'running')
@@ -482,7 +485,7 @@ export class MountPointingSessions {
 	// when the mount cannot be sampled or the revision did not pass its offline gate.
 	async verify(modelId: string, request: MountPointingVerifyRequest): Promise<Response> {
 		const repeated = this.#repeated(request.token)
-		if (repeated) return this.#accepted(repeated)
+		if (repeated) return this.#answer(repeated)
 
 		const model = await this.models.store.get(modelId)
 		if (!model) return notFound('Model')
@@ -549,7 +552,6 @@ export class MountPointingSessions {
 			verification: { fitted: revision.fitted, uncorrected: [], corrected: [] },
 		}
 
-		if (previous) this.#byOperation.delete(previous.summary.operationId)
 		this.#sessions.set(key, session)
 		this.#begin(session, token)
 		return this.#accepted(session)
@@ -561,7 +563,7 @@ export class MountPointingSessions {
 	// be sampled any more.
 	async resume(sessionId: string, { token }: CommandRequest): Promise<Response> {
 		const repeated = this.#repeated(token)
-		if (repeated) return this.#accepted(repeated)
+		if (repeated) return this.#answer(repeated)
 
 		const session = this.#find(sessionId)
 		if (!session || session.summary.endedAt !== undefined) return notFound('Session')
@@ -660,6 +662,7 @@ export class MountPointingSessions {
 		})
 
 		this.#byOperation.set(record.operationId, session)
+		if (this.#byOperation.size > MAX_OPERATIONS) this.#byOperation.delete(this.#byOperation.keys().next().value!)
 		this.#update(session, { operationId: record.operationId, state: 'preparing', reason: undefined, error: undefined })
 		void this.operations.follow(settledResult(session.handle!.result).then((result) => this.#operationEnded(session, result)))
 	}
@@ -1028,10 +1031,17 @@ export class MountPointingSessions {
 		}
 	}
 
-	// Returns the session of a token already used.
-	#repeated(token: string) {
+	// Returns the session of a token already used, the answer to a token whose session is no longer known (it started work
+	// already, and must never start more for one request), or undefined for a new token.
+	#repeated(token: string): Session | Response | undefined {
 		const known = this.operations.started(token)
-		return known && this.#byOperation.get(known.operationId)
+		if (!known) return undefined
+		return this.#byOperation.get(known.operationId) ?? errorResponse('The session of this request is no longer known', 404, 'notFound')
+	}
+
+	// Answers a repeated token: the session it started, or why it is no longer known.
+	#answer(repeated: Session | Response) {
+		return repeated instanceof Response ? repeated : this.#accepted(repeated)
 	}
 
 	// Responds that a session was accepted.

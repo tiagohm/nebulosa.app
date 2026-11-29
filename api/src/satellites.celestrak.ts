@@ -138,10 +138,11 @@ async function readBody(response: Response) {
 }
 
 // Sends one query to CelesTrak and classifies the answer. A 200 answer whose text says nothing matched (CelesTrak
-// answers a query without data with a short message instead of an empty list) is an empty list. Never throws.
-export async function fetchCelestrak(fetch: CelestrakFetch, query: CelestrakQuery, userAgent: string, now: number): Promise<CelestrakAnswer> {
+// answers a query without data with a short message instead of an empty list) is an empty list. `stop`, when it aborts,
+// ends the request as unreachable. Never throws.
+export async function fetchCelestrak(fetch: CelestrakFetch, query: CelestrakQuery, userAgent: string, now: number, stop?: AbortSignal): Promise<CelestrakAnswer> {
 	const url = celestrakUrl(query)
-	const signal = AbortSignal.timeout(CELESTRAK_TIMEOUT_MS)
+	const signal = stop ? AbortSignal.any([AbortSignal.timeout(CELESTRAK_TIMEOUT_MS), stop]) : AbortSignal.timeout(CELESTRAK_TIMEOUT_MS)
 	let response: Response
 
 	try {

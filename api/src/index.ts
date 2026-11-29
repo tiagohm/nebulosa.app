@@ -1488,6 +1488,8 @@ export async function stopServer(): Promise<ConnectRequest[]> {
 	// A master or a stacking product being published is finished before the next run recovers them from the disk, and the
 	// stacking jobs end before the masters they lease.
 	await imageStacking.close()
+	// A CelesTrak download in flight ends without counting as an attempt, so the next run may ask it again.
+	await satelliteSync.close()
 	await calibrationLibrary.close()
 
 	for (const resource of RESOURCES) {

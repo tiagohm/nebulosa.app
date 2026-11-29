@@ -75,6 +75,8 @@ export class SatelliteSync {
 	readonly #flights = new Map<string, Promise<SatelliteRefreshResult>>()
 	#queue: Promise<unknown> = Promise.resolve()
 	#userAgent = celestrakUserAgent()
+	// Aborted by close, which ends the download in flight.
+	readonly #stopped = new AbortController()
 
 	// Creates the downloads of store; `changed` is called after each successful publication.
 	constructor(
@@ -89,6 +91,14 @@ export class SatelliteSync {
 	// Names the running version in the User-Agent of the next requests.
 	identify(version: string) {
 		this.#userAgent = celestrakUserAgent(version)
+	}
+
+	// Stops a server in place: ends the download in flight, which leaves its source as before the attempt, so the next run
+	// may ask it again at once, and refuses the downloads queued behind it. Resolves once they ended, before the database
+	// closes. Never rejects.
+	async close() {
+		this.#stopped.abort()
+		await this.#queue
 	}
 
 	// Earliest instant a source may be downloaded, Unix milliseconds: its own next allowed instant, or a later block of
@@ -122,6 +132,7 @@ export class SatelliteSync {
 		const download = this.#queue.then(() => {
 			const blocked = this.#refusal(query)
 			if (blocked) throw blocked
+			if (this.#stopped.signal.aborted) throw new SatelliteRefreshError('The server is stopping', 'upstreamUnavailable')
 			return this.#download(query, this.store.source(query.sourceKey))
 		})
 		this.#queue = download.catch(() => undefined)
@@ -150,7 +161,13 @@ export class SatelliteSync {
 		const base: SatelliteSourceState = previous ?? { sourceKey: query.sourceKey, provider: query.provider, query: `${query.type}=${query.value}`, nextAllowedAt: 0, failures: 0, revision: 0 }
 		this.store.saveSource({ ...base, lastAttemptAt: attemptAt, nextAllowedAt: attemptAt + interval })
 
-		const answer = await fetchCelestrak(this.#fetch, query, this.#userAgent, attemptAt)
+		const answer = await fetchCelestrak(this.#fetch, query, this.#userAgent, attemptAt, this.#stopped.signal)
+
+		// A stop ended the request: it was never answered, so the source stays as it was before the attempt.
+		if (this.#stopped.signal.aborted) {
+			this.store.saveSource(previous ?? base)
+			throw new SatelliteRefreshError('The server stopped during the download', 'upstreamUnavailable')
+		}
 
 		if (answer.status !== 'ok') {
 			if (answer.status === 'refused') this.#fail(base, attemptAt, interval, answer.message, 'upstreamUnavailable', answer.httpStatus, answer.retryAfter)

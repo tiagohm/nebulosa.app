@@ -204,6 +204,24 @@ test('a source whose only download never ended is refused by when it was attempt
 	expect(error.message).toContain(`was last attempted at ${new Date(clock.now - HOUR).toISOString()}`)
 })
 
+test('a stop ends the download in flight, which leaves its source free to download again', async () => {
+	// CelesTrak answers only once the request is aborted, as a hanging connection does.
+	const fetch = (_: string, init: RequestInit) =>
+		new Promise<Response>((_, reject) => {
+			init.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+		})
+	const sync = new SatelliteSync(new SatelliteStore(AppDatabase.memory()), () => undefined, { fetch, now: () => 1_800_000_000_000 })
+	const download = refused(sync.refresh('gp:GROUP:STATIONS'))
+	const queued = refused(sync.refresh('gp:GROUP:VISUAL'))
+	await Bun.sleep(10)
+
+	await sync.close()
+	expect((await download).code).toBe('upstreamUnavailable')
+	expect((await queued).code).toBe('upstreamUnavailable')
+	expect(sync.nextAllowedAt('gp:GROUP:STATIONS')).toBe(0)
+	expect(sync.store.source('gp:GROUP:STATIONS')?.lastAttemptAt).toBeUndefined()
+})
+
 test('the block never exceeds a day, whatever the failures', async () => {
 	const { clock, sync, store } = setup([{ status: 500 }])
 	store.saveSource({ sourceKey: 'satcat:GROUP:GEO', provider: 'satcat', query: 'GROUP=GEO', nextAllowedAt: 0, failures: 5, revision: 0 })

@@ -383,7 +383,7 @@ describe('iPolar dark', () => {
 		const { header } = images.metadata((await session(sessionId)).poses[0].imageId!)!
 		await ipolar.stop(sessionId)
 		await waitUntil(ended)
-		return { header, metadata: inspectHeader(header, 'fits', false).metadata }
+		return { header, metadata: inspectHeader(header, 'fits').metadata }
 	}
 
 	// A Calibration Library holding master dark #7 ('digest'): a zero dark of the simulator's frame geometry with the

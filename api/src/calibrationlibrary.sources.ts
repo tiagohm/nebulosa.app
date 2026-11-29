@@ -1,7 +1,7 @@
 import { open, readdir, realpath, stat } from 'fs/promises'
 import { extname, join, resolve } from 'path'
 import { fileHandleSource } from 'nebulosa/src/io/file'
-import { type FitsHeader, FitsImageReader, readFits } from 'nebulosa/src/io/formats/fits/fits'
+import { type FitsHeader, readFits } from 'nebulosa/src/io/formats/fits/fits'
 import { readFitsProvenance } from 'nebulosa/src/io/formats/fits/provenance'
 import { cfaPatternKeyword, numericKeyword, uncompressedBitpixKeyword, uncompressedHeightKeyword, uncompressedNumberOfChannelsKeyword, uncompressedWidthKeyword } from 'nebulosa/src/io/formats/fits/util'
 import { readXisf } from 'nebulosa/src/io/formats/xisf/xisf'
@@ -54,8 +54,6 @@ function fromPlan<T>(plan: T | undefined, header: unknown): Evidenced<T> {
 export interface FileInspection {
 	// Format of the file.
 	readonly format: SourceFormat
-	// Whether a job can read its rows without decoding it whole; other files are spilled to staging first.
-	readonly rowAddressable: boolean
 	// Role written in the file; absent when it does not say or says something else.
 	readonly kind?: CalibrationKind
 	// Whether it is not a calibration frame: a light, or an already integrated master.
@@ -64,8 +62,6 @@ export interface FileInspection {
 	readonly metadata: HeaderMetadata
 	// What should be said about it.
 	readonly warnings: readonly string[]
-	// Full scale of its samples, in digital numbers.
-	readonly fullScale: number
 	// Target the header names (OBJECT), a hint that never proves where the frame points.
 	readonly object?: string
 	// Start of the exposure the header gives, Unix milliseconds (UTC).
@@ -78,7 +74,7 @@ export function digitalFullScale(bitpix: number) {
 }
 
 // Describes a header: nothing here is inferred from a file name.
-export function inspectHeader(header: FitsHeader, format: SourceFormat, rowAddressable: boolean, imageType?: string): FileInspection {
+export function inspectHeader(header: FitsHeader, format: SourceFormat, imageType?: string): FileInspection {
 	const provenance = readFitsProvenance(imageType === undefined ? header : { ...header, IMAGETYP: header.IMAGETYP ?? imageType })
 	const acquisition = imageAcquisition(header)
 	const warnings = provenance.diagnostics.map(({ message }) => message)
@@ -113,7 +109,7 @@ export function inspectHeader(header: FitsHeader, format: SourceFormat, rowAddre
 	}
 
 	const observedAt = acquisition.date === undefined ? undefined : Date.parse(acquisition.date)
-	return { format, rowAddressable, kind, rejectedRole, metadata, warnings, fullScale: digitalFullScale(bitpix), object: acquisition.object, observedAt }
+	return { format, kind, rejectedRole, metadata, warnings, object: acquisition.object, observedAt }
 }
 
 // Reads the header of a FITS or XISF file. Returns undefined when it holds no image. Throws when it cannot be opened.
@@ -123,12 +119,12 @@ export async function inspectFile(path: string): Promise<FileInspection | undefi
 	if (extname(path).toLowerCase() === '.xisf') {
 		const xisf = await readXisf(source)
 		const image = xisf?.images[0]
-		return image && inspectHeader(image.header, 'xisf', false, image.imageType)
+		return image && inspectHeader(image.header, 'xisf', image.imageType)
 	}
 
 	const fits = await readFits(source)
 	const hdu = fits?.hdus.find((candidate) => uncompressedWidthKeyword(candidate.header, 0) > 0)
-	return hdu && inspectHeader(hdu.header, 'fits', new FitsImageReader(hdu).rowAddressable)
+	return hdu && inspectHeader(hdu.header, 'fits')
 }
 
 // Builds the row of a frame from what is known about it. The id comes from the path, so a frame keeps it across

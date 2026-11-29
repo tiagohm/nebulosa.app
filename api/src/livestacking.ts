@@ -385,11 +385,11 @@ async function inspectBytes(bytes: Uint8Array<ArrayBuffer>): Promise<FileInspect
 
 	if (isXisf(bytes)) {
 		const image = (await readXisf(source))?.images[0]
-		return image && inspectHeader(image.header, 'xisf', false, image.imageType)
+		return image && inspectHeader(image.header, 'xisf', image.imageType)
 	}
 
 	const hdu = (await readFits(source))?.hdus.find((candidate) => uncompressedWidthKeyword(candidate.header, 0) > 0)
-	return hdu && inspectHeader(hdu.header, 'fits', false)
+	return hdu && inspectHeader(hdu.header, 'fits')
 }
 
 // Returns the acquisition summary of a cohort from the header of its first frame.

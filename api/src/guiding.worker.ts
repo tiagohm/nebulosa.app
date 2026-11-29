@@ -34,7 +34,7 @@ const master = new LatestMasterDark()
 async function calibrated(bytes: Buffer, dark: GuidingWorkerDark): Promise<{ readonly image?: Image; readonly outcome: GuidingWorkerDarkOutcome }> {
 	try {
 		const light = await readDigitalFrom(bufferSource(bytes), isXisf(bytes))
-		const exposure = inspectHeader(light.header, 'fits', false).metadata.exposure.value
+		const exposure = inspectHeader(light.header, 'fits').metadata.exposure.value
 		if (exposure !== dark.exposure) return { outcome: { masterId: dark.masterId, applied: false, reason: exposure === undefined ? 'The frame does not state its exposure' : `The frame was exposed ${exposure / 1000} ms, the dark ${dark.exposure / 1000} ms` } }
 		const image = calibrateLight(light, { dark: await master.image(String(dark.masterId), dark.path, dark.fullScale) })
 		return { image, outcome: { masterId: dark.masterId, applied: true } }
@@ -66,7 +66,7 @@ async function handle({ jobId, bytes, encoding, detection, regions, dark }: Guid
 			const stars = enrichGuideStars(regions ? detectStarsInRegions(image, regions, detection) : detectStars(image, detection), image)
 			// The decoded bytes may be a view of a larger buffer, which must not be transferred along with them.
 			const file = decoded.byteOffset === 0 && decoded.byteLength === decoded.buffer.byteLength ? new Uint8Array(decoded.buffer) : new Uint8Array(decoded)
-			const metadata = inspectHeader(read.image.header, 'fits', false).metadata
+			const metadata = inspectHeader(read.image.header, 'fits').metadata
 			response = { jobId, status: 'decoded', image, stars, bytes: file, metadata, ...(calibration && { dark: calibration.outcome }) }
 			transfer = file.buffer === image.raw.buffer ? [image.raw.buffer] : [image.raw.buffer, file.buffer]
 		}

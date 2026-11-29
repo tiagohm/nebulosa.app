@@ -774,7 +774,7 @@ export class IPolarSessions {
 		this.#darkStatus(session, { frame: number, state: 'pending', masterId })
 
 		const master = await this.library.pinnedMaster({ masterId, digest })
-		const assessment = master ? assessDarkForFrame(inspectHeader(header, 'fits', false).metadata, master) : ({ eligible: false, code: 'unavailable', reason: `The dark #${masterId} is no longer in the Calibration Library, or it changed` } as const)
+		const assessment = master ? assessDarkForFrame(inspectHeader(header, 'fits').metadata, master) : ({ eligible: false, code: 'unavailable', reason: `The dark #${masterId} is no longer in the Calibration Library, or it changed` } as const)
 		let outcome: IPolarDarkStatus
 
 		if (master && assessment.eligible) {

@@ -466,6 +466,25 @@ describe('shared view state', () => {
 		expect(saves.map((s) => s.settings)).toEqual([{ ...ORIGINAL_DISPLAY_SETTINGS, gamma: 2 }])
 	})
 
+	test('settings a new frame took from an aborted apply are those the next patch builds on', async () => {
+		const { io, calls, gated, release } = fakeIo()
+		const state = await cameraTab(io, 's:1')
+		gated.set('img-1', () => undefined)
+		const applying = applyDisplay(state, KEY, { gamma: 2 }, io)
+		await Bun.sleep(0)
+
+		gated.set('img-2', () => undefined)
+		handleCapturedFrame(state, event(frame(2)), io, 'page')
+		await Bun.sleep(10)
+		release('img-1')
+		await applying
+
+		void applyDisplay(state, KEY, { contrast: 3 }, io)
+		await Bun.sleep(0)
+		expect(renders(calls).at(-1)).toMatchObject({ body: { settings: { gamma: 2, contrast: 3 } } })
+		release('img-2')
+	})
+
 	test('settings applied while the next frame renders render that frame with them', async () => {
 		const { io, calls, gated, release } = fakeIo()
 		const state = await cameraTab(io, 's:1')

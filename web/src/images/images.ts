@@ -602,7 +602,9 @@ async function renderDisplay(state: ImagesState, key: string, settings: DisplayS
 	view.display.showOriginal = false
 	applies.set(key, settings)
 	const rendering = await requestRendering(state, key, documentOf(state, key)?.info?.id, settings, io)
-	if (applies.get(key) === settings) applies.delete(key)
+	// A rendering still in progress is the next frame of a camera tab, which aborted this one and took the settings: they
+	// stay being applied until it shows them (settleApplying).
+	if (applies.get(key) === settings && !renders.has(key)) applies.delete(key)
 	const current = state.views[key]
 	if (!rendering || !current) return false
 

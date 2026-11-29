@@ -726,7 +726,7 @@ export class ImageStackingStore {
 		})
 	}
 
-		// Forgets a frame of a project, never its file.
+	// Forgets a frame of a project, never its file.
 	removeSource(projectId: string, sourceId: string, now: number) {
 		this.database.write(() => {
 			this.database.db.query('DELETE FROM stack_sources WHERE source_id = ?').run(sourceId)

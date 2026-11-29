@@ -192,8 +192,8 @@ export type {
 } from './captureframes'
 export type { CloseApproach, CloseApproachErrorCode, CloseApproachFilters, CloseApproachHistoryFilters, CloseApproachPageResponse } from './closeapproaches'
 export type { CloseApproachBody, CloseApproachSort, CloseApproachSortField } from 'nebulosa/src/adapters/orbits/sbd'
-export type { ConnectionCloseCause, ConnectionEvent, ConnectionRegistryEvent, ConnectionStatus, ConnectionType, ConnectRequest, RemoteConnectRequest } from './connection'
-export type { DiscoveredAlpacaDevice, DiscoveredAlpacaServer } from './connection.discovery'
+export type { ConnectionCloseCause, ConnectionErrorCode, ConnectionEvent, ConnectionRegistryEvent, ConnectionStatus, ConnectionType, ConnectRequest, RemoteConnectRequest } from './connection'
+export type { AlpacaDiscoveryErrorCode, DiscoveredAlpacaDevice, DiscoveredAlpacaServer } from './connection.discovery'
 export type { CommandAccepted, CommandError, CommandErrorCode, CommandRequest } from './commands'
 export type { EclipseDirection, EclipseLocation } from './eclipses'
 export type { ApiError } from './http'
@@ -292,7 +292,7 @@ export type { LeasedPhase, LeasedSession, LeasedStartResponse, LeaseOptions } fr
 export type { CreateDirectoryRequest, DirectoryListing, FileEntry, FileErrorCode, FilePlace, FilePlaces } from './files'
 export type { FlatPanelIntensityRequest, FlatPanelLightRequest } from './flatpanels'
 export type { FocuserBacklashConfig, FocuserBacklashMode } from './focuserbacklash'
-export type { FocuserBacklashEvent, FocuserBacklashSaveRequest, FocuserBacklashState, FocuserDirection, FocuserMoveRequest, FocuserMoveToRequest, FocuserReverseRequest, FocuserSyncRequest } from './focusers'
+export type { FocuserBacklashErrorCode, FocuserBacklashEvent, FocuserBacklashSaveRequest, FocuserBacklashState, FocuserDirection, FocuserMoveRequest, FocuserMoveToRequest, FocuserReverseRequest, FocuserSyncRequest } from './focusers'
 export type { GuidePulseRequest, GuideRateRequest } from './guideoutputs'
 export type {
 	IndiClientMessage,

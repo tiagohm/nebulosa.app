@@ -61,6 +61,12 @@ export type ConnectionEvent = { readonly type: 'connection:open'; readonly conne
 // Event the connection registry publishes: a connection opening or closing, or an event of the devices it provides.
 export type ConnectionRegistryEvent = ConnectionEvent | DeviceEvent
 
+// Stable code of a refused connection request:
+// - notFound: the connection is not open, or has no such device.
+// - unreachable: the endpoint cannot be reached, or an Alpaca server has no configured device.
+// - cancelled: a disconnect cancelled the opening; the endpoint may well be reachable.
+export type ConnectionErrorCode = 'notFound' | 'unreachable' | 'cancelled'
+
 // Receiver of connection and device events.
 export type ConnectionListener = (event: ConnectionRegistryEvent) => void
 
@@ -330,7 +336,7 @@ export function createConnectionRoutes(connections: ConnectionManager) {
 	// device:updated event) and 404 when the connection is not open or has no such device.
 	function switchDevice(id: string, deviceId: string, connect: boolean): Response {
 		const client = connections.client(id)
-		if (!client || !connections.devices.switch(client, deviceId, connect)) return errorResponse('Device not found', 404, 'notFound')
+		if (!client || !connections.devices.switch(client, deviceId, connect)) return errorResponse('Device not found', 404, 'notFound' satisfies ConnectionErrorCode)
 		return new Response(null, { status: 202 })
 	}
 
@@ -344,27 +350,27 @@ export function createConnectionRoutes(connections: ConnectionManager) {
 				try {
 					return Response.json(await connections.connect((await req.json()) as ConnectRequest))
 				} catch (error) {
-					if (error instanceof ConnectionCancelledError) return errorResponse(error.message, 409, 'cancelled')
-					return errorResponse(Error.isError(error) ? error.message : 'Unable to connect', 502, 'unreachable')
+					if (error instanceof ConnectionCancelledError) return errorResponse(error.message, 409, 'cancelled' satisfies ConnectionErrorCode)
+					return errorResponse(Error.isError(error) ? error.message : 'Unable to connect', 502, 'unreachable' satisfies ConnectionErrorCode)
 				}
 			},
 		},
 		'/api/connections/:id': {
 			// Closes the connection for every tab; 404 when it is not open.
-			DELETE: (req) => (connections.disconnect(req.params.id) ? new Response(null, { status: 204 }) : errorResponse('Connection not found', 404, 'notFound')),
+			DELETE: (req) => (connections.disconnect(req.params.id) ? new Response(null, { status: 204 }) : errorResponse('Connection not found', 404, 'notFound' satisfies ConnectionErrorCode)),
 		},
 		'/api/connections/:id/devices': {
 			// The managed devices of an open connection; 404 when it is not open.
 			GET: (req) => {
 				const client = connections.client(req.params.id)
-				return client ? Response.json(connections.devices.list(client)) : errorResponse('Connection not found', 404, 'notFound')
+				return client ? Response.json(connections.devices.list(client)) : errorResponse('Connection not found', 404, 'notFound' satisfies ConnectionErrorCode)
 			},
 		},
 		'/api/connections/:id/states': {
 			// The control state of every managed device of an open connection, by type; 404 when it is not open.
 			GET: (req) => {
 				const client = connections.client(req.params.id)
-				return client ? Response.json(connections.devices.states(client)) : errorResponse('Connection not found', 404, 'notFound')
+				return client ? Response.json(connections.devices.states(client)) : errorResponse('Connection not found', 404, 'notFound' satisfies ConnectionErrorCode)
 			},
 		},
 		'/api/connections/:id/devices/:deviceId/connect': {

@@ -1,4 +1,4 @@
-import type { FocuserBacklashConfig, FocuserBacklashState, ServerEvent } from 'api'
+import type { ApiError, FocuserBacklashConfig, FocuserBacklashErrorCode, FocuserBacklashState, ServerEvent } from 'api'
 import { proxy } from 'valtio'
 import { type ApiFetch, browserFetch, deviceUrl, jsonInit, responseError } from '../http'
 
@@ -68,7 +68,7 @@ export async function saveFocuserBacklash(state: FocuserBacklashRuntime, connect
 		}
 
 		if (response.status === 409) {
-			const body = (await response.json()) as { error: string; code: string; backlash?: FocuserBacklashState }
+			const body = (await response.json()) as ApiError<FocuserBacklashErrorCode> & { readonly backlash?: FocuserBacklashState }
 			if (body.code === 'conflict' && body.backlash) {
 				upsert(state, body.backlash)
 				return { status: 'conflict' }

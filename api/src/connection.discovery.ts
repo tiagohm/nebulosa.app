@@ -10,6 +10,10 @@ import { errorResponse } from './http'
 // the operator waits on it.
 const DISCOVERY_WINDOW = 3000
 
+// Stable code of a failed discovery: discoveryFailed when the probe cannot be sent, such as without a usable network
+// interface.
+export type AlpacaDiscoveryErrorCode = 'discoveryFailed'
+
 // Device configured on a discovered Alpaca server.
 export interface DiscoveredAlpacaDevice {
 	// Name the server gives the device.
@@ -97,7 +101,7 @@ export function createAlpacaDiscoveryRoutes() {
 				try {
 					return Response.json(await discoverAlpacaServers({ signal: req.signal }))
 				} catch (error) {
-					return errorResponse(Error.isError(error) ? error.message : 'Unable to search the network', 500, 'discoveryFailed')
+					return errorResponse(Error.isError(error) ? error.message : 'Unable to search the network', 500, 'discoveryFailed' satisfies AlpacaDiscoveryErrorCode)
 				}
 			},
 		},

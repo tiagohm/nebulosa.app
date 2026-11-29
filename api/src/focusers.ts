@@ -81,6 +81,12 @@ export interface FocuserBacklashSaveRequest {
 	readonly revision: number
 }
 
+// Stable code of a refused read or save of the backlash compensation of a focuser:
+// - notFound: the connection is not open or has no such focuser.
+// - conflict: another revision was saved since the one the settings were edited from; the body carries the current state.
+// - writeFailed: the database cannot be written.
+export type FocuserBacklashErrorCode = 'notFound' | 'conflict' | 'writeFailed'
+
 // Notification published when the settings or the offset of the backlash compensation of a focuser change.
 export interface FocuserBacklashEvent {
 	readonly type: 'focuserBacklash:updated'
@@ -230,13 +236,13 @@ export class FocuserCommands implements DeviceHandler<Focuser>, Disposable {
 
 		try {
 			const outcome = this.backlash.save(connectionId, deviceId, config, revision)
-			if (outcome.status === 'conflict') return errorResponse('The settings were changed by another client', 409, 'conflict', { backlash: this.#backlashState(connectionId, focuser) })
+			if (outcome.status === 'conflict') return errorResponse('The settings were changed by another client', 409, 'conflict' satisfies FocuserBacklashErrorCode, { backlash: this.#backlashState(connectionId, focuser) })
 			this.#compensations.delete(focuser)
 			const backlash = this.#backlashState(connectionId, focuser)
 			this.listener?.({ type: 'focuserBacklash:updated', backlash })
 			return Response.json(backlash)
 		} catch (error) {
-			return errorResponse(`Unable to write the focuser settings: ${Error.isError(error) ? error.message : String(error)}`, 500, 'writeFailed')
+			return errorResponse(`Unable to write the focuser settings: ${Error.isError(error) ? error.message : String(error)}`, 500, 'writeFailed' satisfies FocuserBacklashErrorCode)
 		}
 	}
 

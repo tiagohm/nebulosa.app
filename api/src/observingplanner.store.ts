@@ -226,14 +226,15 @@ export class ObservingPlanStore {
 		})
 	}
 
-	// Writes a plan row and replaces its items; runs inside a transaction.
+	// Writes a plan row and replaces its items; runs inside a transaction. A site of origin deleted meanwhile is no longer
+	// linked, as its deletion unlinks the plans already saved.
 	#write(id: string, document: ObservingPlanDocument, revision: number, createdAt: number, updatedAt: number) {
 		const db = this.database.db
 		const { name, eveningDate, observingSiteId, site, constraints, items } = document
 
 		db.query(
 			`INSERT INTO observing_plans (id, name, evening_date, observing_site_id, site_name, latitude, longitude, elevation, time_zone, mode, minimum_altitude, maximum_airmass, maximum_sun_altitude, minimum_moon_separation, minimum_continuous_ms, revision, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			VALUES (?, ?, ?, (SELECT id FROM observing_sites WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (id) DO UPDATE SET name = excluded.name, evening_date = excluded.evening_date, observing_site_id = excluded.observing_site_id, site_name = excluded.site_name, latitude = excluded.latitude, longitude = excluded.longitude, elevation = excluded.elevation, time_zone = excluded.time_zone, mode = excluded.mode, minimum_altitude = excluded.minimum_altitude, maximum_airmass = excluded.maximum_airmass, maximum_sun_altitude = excluded.maximum_sun_altitude, minimum_moon_separation = excluded.minimum_moon_separation, minimum_continuous_ms = excluded.minimum_continuous_ms, revision = excluded.revision, updated_at = excluded.updated_at`,
 		).run(
 			id,

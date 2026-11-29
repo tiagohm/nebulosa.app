@@ -90,5 +90,9 @@ describe('list, duplicate, and remove', () => {
 		workspace.removeSite('s1')
 		expect(store.get('p1')).toMatchObject({ site: SITE, revision: 1 })
 		expect(store.get('p1')!.observingSiteId).toBeUndefined()
+
+		// A tab that has not seen the deletion saves the plan with the site it knew, which is no longer linked.
+		expect(store.save('p1', { ...PLAN, observingSiteId: 's1', revision: 1 })).toMatchObject({ status: 'saved', plan: { revision: 2 } })
+		expect(store.get('p1')!.observingSiteId).toBeUndefined()
 	})
 })

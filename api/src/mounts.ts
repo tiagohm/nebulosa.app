@@ -5,10 +5,9 @@ import { type MountCommandOptions, MountCommander, type MountFlipExecution, type
 import type { Client, Mount, MountTargetCoordinate, MountTargetCoordinateType, TrackMode } from 'nebulosa/src/devices/indi/device'
 import { mountTargetEquatorial } from 'nebulosa/src/devices/indi/manager/mount'
 import { failedOperationResult, type OperationContext, type OperationResult, type OperationScope } from 'nebulosa/src/devices/orchestration/operation'
-import { deviceKey, resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { type Angle, deg } from 'nebulosa/src/math/units/angle'
 import { meter } from 'nebulosa/src/math/units/distance'
-import { admissionResponse, admitCommand, busy, type CommandAdmission, type CommandErrorCode, type CommandRefusal, type CommandRequest, disconnected, failureCode, failureResponse, findDevice, notFound, refusal, resolveConnected, settle, startCommand, unsupported, repeatedResponse, repeatedAdmission } from './commands'
+import { admissionResponse, admitCommand, busy, type CommandAdmission, type CommandErrorCode, type CommandRefusal, type CommandRequest, disconnected, failureResponse, findDevice, notFound, refusal, resolveConnected, settle, startCommand, stopResponse, unsupported, repeatedResponse, repeatedAdmission } from './commands'
 import type { DeviceRegistry } from './devices'
 import { type EphemerisAttempt, ephemerisUnavailableResponse } from './ephemeris.chain'
 import { errorResponse } from './http'
@@ -354,7 +353,7 @@ export class MountCommands implements Disposable {
 		if (!mount.connected) return errorResponse('The mount is disconnected', 409, 'disconnected')
 		if (!mount.canGoTo) return errorResponse('The mount cannot go to a target', 422, 'unsupported')
 		if (mount.parked || mount.parking) return errorResponse('The mount is parked', 409, 'unsupported')
-		if (this.operations.arbiter.availability(resourceKey(mount)) !== 'available') return errorResponse('The mount is busy', 409, 'busy')
+		if (!this.operations.available(mount)) return errorResponse('The mount is busy', 409, 'busy')
 
 		const time = Date.now()
 		let position: SkyPosition | undefined
@@ -377,7 +376,7 @@ export class MountCommands implements Disposable {
 		if (planned.status === 'refused') return errorResponse(planned.error, 422, 'correctionRefused')
 		// Locating the object may take seconds, during which the mount may have been parked or taken by another operation.
 		if (mount.parked || mount.parking) return errorResponse('The mount is parked', 409, 'unsupported')
-		if (this.operations.arbiter.availability(resourceKey(mount)) !== 'available') return errorResponse('The mount is busy', 409, 'busy')
+		if (!this.operations.available(mount)) return errorResponse('The mount is busy', 409, 'busy')
 		const below = planned.status === 'corrected' ? slewRefusal('mount.goto', mount, planned.target, observer) : undefined
 		if (below) return errorResponse(...below)
 
@@ -390,13 +389,9 @@ export class MountCommands implements Disposable {
 	// Cancels the operation holding a mount and stops its motion, resolving once it has stopped. Responds
 	// 204 when stopped, 404 for an unknown mount, and 409 when it could not be stopped.
 	async stop(connectionId: string, deviceId: string): Promise<Response> {
-		const client = this.client(connectionId)
-		const mount = client && this.devices.mount(client, deviceId)
+		const mount = findDevice(this, connectionId, 'mount', deviceId)
 		if (!mount) return notFound('Mount')
-
-		await this.operations.coordinator.cancelByDevice(deviceKey(mount))
-		const result = await this.#commander.stopMotion(mount)
-		return result.ok ? new Response(null, { status: 204 }) : errorResponse(result.error ?? `The mount did not stop (${result.reason})`, 409, failureCode(result.reason))
+		return await stopResponse(this.operations, mount, () => this.#commander.stopMotion(mount))
 	}
 
 	// Starts a goto to a coordinate. Responds 202 with the operation id, or with why the mount cannot go

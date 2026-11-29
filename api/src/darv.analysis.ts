@@ -2,6 +2,7 @@ import type { DarvAnalysisFailureReason, DarvAnalysisInput, DarvImageAnalysisRes
 import type { DarvRunTiming } from 'nebulosa/src/observation/alignment/darv.runner'
 import type { PolarAlignmentDirection } from 'nebulosa/src/observation/alignment/polaralignment'
 import type { ImageStore } from './images'
+import { runPooledWorkerJob, WorkerPool } from './workerjob'
 
 // Analysis of DARV frames: the toolkit's analyzeDarvImage on a worker of its own (`darv.worker.ts`), fed the
 // grayscale copy of a document prepared by the image worker, with the timing the runner measured and no sky
@@ -78,18 +79,18 @@ type DarvWorker = Worker & Pick<Bun.Worker, 'unref'>
 
 // Analyzes DARV frames of the image store.
 export class DarvAnalyzer implements Disposable {
-	// Worker kept between analyses.
-	#idle?: DarvWorker
+	// Workers kept between analyses; a cancelled, timed out, or crashed analysis terminates its worker.
+	readonly #workers = new WorkerPool(() => this.#startWorker())
 	// Settles when the previous analysis ended; analyses run one at a time.
 	#queue: Promise<unknown> = Promise.resolve()
 
 	// Creates the analyzer over the documents of images.
 	constructor(readonly images: Pick<ImageStore, 'detectionImage'>) {}
 
-	// Terminates the idle worker, for a server stopping in place; an analysis still queued starts a new one.
+	// Terminates the idle workers, for a server stopping in place; an analysis still queued runs on a new worker, terminated
+	// once it ends.
 	[Symbol.dispose]() {
-		this.#idle?.terminate()
-		this.#idle = undefined
+		this.#workers[Symbol.dispose]()
 	}
 
 	// Analyzes the open or retained document imageId as a DARV frame of the given timing, whose outbound motion
@@ -101,60 +102,45 @@ export class DarvAnalyzer implements Disposable {
 		return run
 	}
 
-	// Runs one analysis on the worker.
+	// Runs one analysis on a worker of the pool.
 	async #analyze(imageId: string, timing: DarvRunTiming, direction: PolarAlignmentDirection, signal: AbortSignal): Promise<DarvAnalysis> {
 		signal.throwIfAborted()
 		const image = await this.images.detectionImage(imageId)
 		if (!image) throw new Error('The frame was released before it could be analyzed')
 		signal.throwIfAborted()
 
-		const worker = this.#idle ?? this.#startWorker()
-		this.#idle = undefined
-		const { promise, resolve, reject } = Promise.withResolvers<DarvImageAnalysisResult>()
 		const jobId = Bun.randomUUIDv7()
-		let reusable = false
-
-		const onMessage = (event: MessageEvent<DarvWorkerResponse>) => {
-			const response = event.data
-			if (response.jobId !== jobId) return
-			// An analysis that threw leaves the worker usable; only a crash, a timeout, or a cancel does not.
-			reusable = true
-			if (response.status === 'analyzed') resolve(response.result)
-			else reject(new Error(`The DARV analysis failed: ${response.error}`))
+		const input: DarvAnalysisInput = {
+			image,
+			exposure: timing.exposure,
+			legDuration: (timing.outbound + timing.inbound) / 2,
+			outboundDuration: timing.outbound,
+			returnDuration: timing.inbound,
+			turnaroundDuration: timing.turnaround,
+			leadingDuration: timing.leading,
+			trailingDuration: timing.trailing,
+			firstDirection: direction === 'EAST' ? 'east' : 'west',
 		}
 
-		const onError = (event: ErrorEvent) => reject(new Error(`The DARV analysis worker died: ${event.message}`))
-		const onAbort = () => reject(signal.reason)
-		const timer = setTimeout(() => reject(new Error(`The DARV analysis did not finish within ${ANALYSIS_TIMEOUT / 1000} s`)), ANALYSIS_TIMEOUT)
+		// An analysis that threw leaves its worker usable; a crash, a timeout, or a cancel does not, since it cannot be
+		// interrupted.
+		const result = await runPooledWorkerJob<DarvWorkerResponse, DarvImageAnalysisResult>({
+			pool: this.#workers,
+			request: { jobId, input } satisfies DarvWorkerRequest,
+			transfer: [image.raw.buffer],
+			signal,
+			timeout: ANALYSIS_TIMEOUT,
+			timedOut: () => new Error(`The DARV analysis did not finish within ${ANALYSIS_TIMEOUT / 1000} s`),
+			crashed: (event) => new Error(`The DARV analysis worker died: ${event.message}`),
+			cancelled: () => (Error.isError(signal.reason) ? signal.reason : new Error(String(signal.reason))),
+			receive: (response, { resolve, reject }) => {
+				if (response.jobId !== jobId) return
+				if (response.status === 'analyzed') resolve(response.result)
+				else reject(new Error(`The DARV analysis failed: ${response.error}`))
+			},
+		})
 
-		worker.addEventListener('message', onMessage)
-		worker.addEventListener('error', onError)
-		signal.addEventListener('abort', onAbort, { once: true })
-
-		try {
-			const input: DarvAnalysisInput = {
-				image,
-				exposure: timing.exposure,
-				legDuration: (timing.outbound + timing.inbound) / 2,
-				outboundDuration: timing.outbound,
-				returnDuration: timing.inbound,
-				turnaroundDuration: timing.turnaround,
-				leadingDuration: timing.leading,
-				trailingDuration: timing.trailing,
-				firstDirection: direction === 'EAST' ? 'east' : 'west',
-			}
-
-			worker.postMessage({ jobId, input } satisfies DarvWorkerRequest, [image.raw.buffer])
-			return darvAnalysis(await promise)
-		} finally {
-			clearTimeout(timer)
-			worker.removeEventListener('message', onMessage)
-			worker.removeEventListener('error', onError)
-			signal.removeEventListener('abort', onAbort)
-			// The analysis cannot be interrupted, so a worker still running one is terminated.
-			if (reusable) this.#idle = worker
-			else worker.terminate()
-		}
+		return darvAnalysis(result)
 	}
 
 	// Starts an analysis worker.

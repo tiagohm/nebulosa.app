@@ -560,10 +560,17 @@ export function previewKey(document: Pick<ObservingPlanDocument, 'site' | 'eveni
 	return JSON.stringify([document.site, document.eveningDate, document.constraints, document.items])
 }
 
-// Computes the preview of a plan document of a plan (`owner`, its id); a document already previewed is not asked again.
+// Computes the preview of a plan document of a plan (`owner`, its id); a document already previewed is not asked again,
+// and the preview of another document still asked for, which no longer answers the one shown, is abandoned.
 export async function previewPlan(state: ObservingPlannerState, owner: string, document: Pick<ObservingPlanDocument, 'site' | 'eveningDate' | 'constraints' | 'items'>, io: ObservingPlannerIo = browserObservingPlannerIo) {
 	const key = previewKey(document)
-	if (state.preview?.key === key) return
+
+	if (state.preview?.key === key && state.preview.owner === owner) {
+		previewGuard.cancel()
+		state.previewLoading = false
+		return
+	}
+
 	const request = previewGuard.begin()
 	state.previewLoading = true
 	state.previewError = undefined

@@ -23,6 +23,8 @@ import {
 	planDocument,
 	planLabel,
 	planSaveStatus,
+	previewKey,
+	previewPlan,
 	refreshObservingPlans,
 	sameTarget,
 	searchMinorBody,
@@ -364,4 +366,22 @@ describe('minor body search', () => {
 		expect(state.minorBodySearch.error).toBe('SBDB cannot be reached')
 		expect(state.minorBodySearch.loading).toBe(false)
 	})
+})
+
+test('a preview asked for a document no longer shown never replaces the one shown again', async () => {
+	const state = proxy(createObservingPlannerState())
+	const a = { site: SITE, eveningDate: '2026-01-15', constraints: CONSTRAINTS, items: [] }
+	const b = { ...a, eveningDate: '2026-01-16' }
+	const pending = Promise.withResolvers<Response>()
+	const { io: planner } = io((_, init) => (JSON.parse(init!.body as string).eveningDate === b.eveningDate ? pending.promise : respond({ items: [] })))
+
+	await previewPlan(state, 'p', a, planner)
+	const asked = previewPlan(state, 'p', b, planner)
+	// An undo brings the document back to the one previewed before the answer for the edit arrives.
+	await previewPlan(state, 'p', a, planner)
+	pending.resolve(new Response(JSON.stringify({ items: [] })))
+	await asked
+
+	expect(state.preview?.key).toBe(previewKey(a))
+	expect(state.previewLoading).toBeFalse()
 })

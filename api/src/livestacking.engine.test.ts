@@ -179,6 +179,20 @@ describe('live stacking engine', () => {
 		expect((await engine.integrate(await request('s:4', frame(FIELD_A, 1, 0, 1, 4), 'Ha', engine.retainedBytes))).outcomes[0].status).toBe('accepted')
 	})
 
+	test('a frame no newer field has room for is still taken by the older field whose stack it joins', async () => {
+		const engine = new LiveStackingEngine(DEFAULT_LIVE_STACKING_RECIPE)
+		const a = (await engine.integrate(await request('s:1', frame(FIELD_A, 0, 0), 'Ha'))).outcomes[0]
+		if (a.status !== 'accepted') throw new Error('not accepted')
+		engine.startNewField()
+		const b = (await engine.integrate(await request('s:2', frame(FIELD_B, 0, 0, 1, 2), 'OIII'))).outcomes[0]
+		expect(b).toMatchObject({ status: 'accepted', newField: true })
+
+		// The newer field B has no Ha stack and no room for one; field A has its Ha stack.
+		const joined = (await engine.integrate(await request('s:3', frame(FIELD_A, 1, 0, 1, 3), 'Ha', engine.retainedBytes))).outcomes[0]
+		expect(joined).toMatchObject({ status: 'accepted', fieldId: a.fieldId, cohortId: a.cohortId })
+		expect((await engine.integrate(await request('s:4', frame(FIELD_B, 1, 0, 1, 4), 'Ha', engine.retainedBytes))).outcomes[0]).toMatchObject({ status: 'rejected', reason: 'capacityExceeded' })
+	})
+
 	test('an export writes the linear stack and its coverage, and a reset forgets the stacks', async () => {
 		const engine = new LiveStackingEngine({ ...DEFAULT_LIVE_STACKING_RECIPE, method: 'weighted-average' })
 		const accepted = (await engine.integrate(await request('s:1', frame(FIELD_A, 0, 0)))).outcomes[0]

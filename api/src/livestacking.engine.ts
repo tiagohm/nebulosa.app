@@ -317,12 +317,17 @@ export class LiveStackingEngine {
 			return this.#result([outcome])
 		}
 
+		// A field without room for a new stack of the frame's segment may not be its field, so the older ones are tried too;
+		// that refusal stands only when none of them takes the frame.
+		let refused: LiveEngineOutcome | undefined
+
 		for (const field of fields) {
 			const outcome = this.#addTo(field, prepared, frame.budget)
-			if (outcome) return this.#result([outcome, ...(outcome.status === 'accepted' ? this.#dropCandidates('unconfirmedField', 'A later frame matched an existing field') : [])])
+			if (outcome?.status === 'rejected' && outcome.reason === 'capacityExceeded') refused ??= outcome
+			else if (outcome) return this.#result([outcome, ...(outcome.status === 'accepted' ? this.#dropCandidates('unconfirmedField', 'A later frame matched an existing field') : [])])
 		}
 
-		return this.#result(this.#hold(prepared, frame.budget))
+		return this.#result(refused ? [refused] : this.#hold(prepared, frame.budget))
 	}
 
 	// Returns a snapshot of a cohort: its current linear mean on its field, with 0 where no frame covered a pixel for

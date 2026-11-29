@@ -1,13 +1,12 @@
-import { open } from 'fs/promises'
 import { analyzeFlat } from 'nebulosa/src/imaging/analysis/flat/flat'
 import type { FlatPlane } from 'nebulosa/src/imaging/analysis/flat/types'
-import { readImageFromFits } from 'nebulosa/src/imaging/model/image'
 import type { DigitalImage } from 'nebulosa/src/imaging/model/types'
-import { fileHandleSource } from 'nebulosa/src/io/file'
-import { type FitsHeader, readFits } from 'nebulosa/src/io/formats/fits/fits'
-import { textKeyword, uncompressedBitpixKeyword, uncompressedHeightKeyword, uncompressedWidthKeyword } from 'nebulosa/src/io/formats/fits/util'
+import type { FitsHeader } from 'nebulosa/src/io/formats/fits/fits'
+import { textKeyword, uncompressedHeightKeyword, uncompressedWidthKeyword } from 'nebulosa/src/io/formats/fits/util'
 import { medianOf } from 'nebulosa/src/math/numerical/statistics'
-import { imageAcquisition, precisionOf } from './images'
+import { readDigitalFits } from './imagedecode'
+import { imageAcquisition } from './images'
+import { runPooledWorkerJob, WorkerPool } from './workerjob'
 
 // Measurement and assessment of Dark Library Wizard frames. The acquired FITS file is read in the digital numbers of its
 // source on a worker of its own (`darklibrarywizard.worker.ts`), never through the normalized documents of the viewer;
@@ -213,13 +212,7 @@ export function measureDarkImage(image: DigitalImage): DarkFrameMeasurement {
 // Reads a FITS file in digital numbers, with the precision its BITPIX needs, and measures it. Throws when the file
 // cannot be opened or holds no readable FITS image.
 export async function measureDarkFile(path: string): Promise<DarkFrameMeasurement> {
-	await using source = fileHandleSource(await open(path, 'r'))
-	const fits = await readFits(source)
-	if (!fits) throw new Error('The frame is not a FITS file')
-	const precision = fits.hdus.some((hdu) => precisionOf(uncompressedBitpixKeyword(hdu.header, 0)) === 64) ? 64 : 32
-	const image = await readImageFromFits(fits, source, { sampleScale: 'digital', raw: precision })
-	if (!image) throw new Error('The FITS file holds no readable image')
-	return measureDarkImage(image)
+	return measureDarkImage(await readDigitalFits(path))
 }
 
 // Returns the failures a frame proves against the settings it was requested with, and what its header cannot verify.
@@ -319,8 +312,8 @@ export function advanceThermalHold(since: number | undefined, temperature: numbe
 // Measures acquired dark frames in digital numbers, one at a time and in arrival order; a cancelled or timed out one
 // terminates its worker.
 export class DarkLibraryWizardAnalyzer {
-	// Worker kept between measurements.
-	#idle?: DarkWorker
+	// Workers kept between measurements; a cancelled, timed out, or crashed measurement terminates its worker.
+	readonly #workers = new WorkerPool(() => this.startWorker())
 	// Settles when the previous measurement ended.
 	#queue: Promise<unknown> = Promise.resolve()
 
@@ -338,10 +331,9 @@ export class DarkLibraryWizardAnalyzer {
 		return run
 	}
 
-	// Terminates the idle worker. Measurements still queued start a new one.
+	// Terminates the idle workers. Measurements still queued run on a new worker, terminated once they end.
 	dispose() {
-		this.#idle?.terminate()
-		this.#idle = undefined
+		this.#workers[Symbol.dispose]()
 	}
 
 	// Same as dispose, so the analyzer can be scoped with `using`.
@@ -349,44 +341,25 @@ export class DarkLibraryWizardAnalyzer {
 		this.dispose()
 	}
 
-	// Runs one measurement on the worker.
+	// Runs one measurement on a worker of the pool. A measurement that threw leaves its worker usable; a crash, a timeout,
+	// or a cancel does not, since a measurement cannot be interrupted.
 	async #measure(request: DarkWorkerRequest, signal: AbortSignal): Promise<DarkFrameMeasurement> {
 		signal.throwIfAborted()
 
-		const worker = this.#idle ?? this.startWorker()
-		this.#idle = undefined
-		const { promise, resolve, reject } = Promise.withResolvers<DarkFrameMeasurement>()
-		let reusable = false
-
-		const onMessage = (event: MessageEvent<DarkWorkerResponse>) => {
-			const response = event.data
-			if (response.jobId !== request.jobId) return
-			// A measurement that threw leaves the worker usable; only a crash, a timeout, or a cancel does not.
-			reusable = true
-			if (response.status === 'measured') resolve(response.result)
-			else reject(new Error(`The dark measurement failed: ${response.error}`))
-		}
-
-		const onError = (event: ErrorEvent) => reject(new Error(`The dark measurement worker died: ${event.message}`))
-		const onAbort = () => reject(signal.reason)
-		const timer = setTimeout(() => reject(new Error(`The dark measurement did not finish within ${this.timeout / 1000} s`)), this.timeout)
-
-		worker.addEventListener('message', onMessage)
-		worker.addEventListener('error', onError)
-		signal.addEventListener('abort', onAbort, { once: true })
-
-		try {
-			worker.postMessage(request, [])
-			return await promise
-		} finally {
-			clearTimeout(timer)
-			worker.removeEventListener('message', onMessage)
-			worker.removeEventListener('error', onError)
-			signal.removeEventListener('abort', onAbort)
-			// The measurement cannot be interrupted, so a worker still running one is terminated.
-			if (reusable) this.#idle = worker
-			else worker.terminate()
-		}
+		return await runPooledWorkerJob<DarkWorkerResponse, DarkFrameMeasurement>({
+			pool: this.#workers,
+			request,
+			signal,
+			timeout: this.timeout,
+			timedOut: () => new Error(`The dark measurement did not finish within ${this.timeout / 1000} s`),
+			crashed: (event) => new Error(`The dark measurement worker died: ${event.message}`),
+			cancelled: () => (Error.isError(signal.reason) ? signal.reason : new Error(String(signal.reason))),
+			receive: (response, { resolve, reject }) => {
+				if (response.jobId !== request.jobId) return
+				if (response.status === 'measured') resolve(response.result)
+				else reject(new Error(`The dark measurement failed: ${response.error}`))
+			},
+		})
 	}
 }
 

@@ -1,5 +1,6 @@
 import type { FlatSequenceSample } from 'nebulosa/src/imaging/analysis/flat/sequence'
 import type { FlatAnalysis, FlatFrame, FlatSequenceOptions } from 'nebulosa/src/imaging/analysis/flat/types'
+import { runPooledWorkerJob, WorkerPool } from './workerjob'
 
 // Measurement of Flat Wizard frames: the toolkit's flat analysis on a worker of its own
 // (`flatwizard.worker.ts`), reading the acquired FITS file in the digital-number scale of its source. The
@@ -54,8 +55,8 @@ export type FlatWorkerFactory = () => FlatWorker
 
 // Measures acquired flat frames in digital numbers.
 export class FlatWizardAnalyzer {
-	// Worker kept between measurements.
-	#idle?: FlatWorker
+	// Workers kept between measurements; a cancelled, timed out, or crashed measurement terminates its worker.
+	readonly #workers = new WorkerPool(() => this.startWorker())
 	// Settles when the previous measurement ended; measurements run one at a time.
 	#queue: Promise<unknown> = Promise.resolve()
 
@@ -74,10 +75,9 @@ export class FlatWizardAnalyzer {
 		return run
 	}
 
-	// Terminates the idle worker. Measurements still queued start a new one.
+	// Terminates the idle workers. Measurements still queued run on a new worker, terminated once they end.
 	dispose() {
-		this.#idle?.terminate()
-		this.#idle = undefined
+		this.#workers[Symbol.dispose]()
 	}
 
 	// Same as dispose, so the analyzer can be scoped with `using`.
@@ -85,44 +85,25 @@ export class FlatWizardAnalyzer {
 		this.dispose()
 	}
 
-	// Runs one measurement on the worker.
+	// Runs one measurement on a worker of the pool. A measurement that threw leaves its worker usable; a crash, a timeout,
+	// or a cancel does not, since a measurement cannot be interrupted.
 	async #measure(request: FlatWorkerRequest, signal: AbortSignal): Promise<FlatFrameMeasurement> {
 		signal.throwIfAborted()
 
-		const worker = this.#idle ?? this.startWorker()
-		this.#idle = undefined
-		const { promise, resolve, reject } = Promise.withResolvers<FlatFrameMeasurement>()
-		let reusable = false
-
-		const onMessage = (event: MessageEvent<FlatWorkerResponse>) => {
-			const response = event.data
-			if (response.jobId !== request.jobId) return
-			// A measurement that threw leaves the worker usable; only a crash, a timeout, or a cancel does not.
-			reusable = true
-			if (response.status === 'measured') resolve(response.result)
-			else reject(new Error(`The flat measurement failed: ${response.error}`))
-		}
-
-		const onError = (event: ErrorEvent) => reject(new Error(`The flat measurement worker died: ${event.message}`))
-		const onAbort = () => reject(signal.reason)
-		const timer = setTimeout(() => reject(new Error(`The flat measurement did not finish within ${this.timeout / 1000} s`)), this.timeout)
-
-		worker.addEventListener('message', onMessage)
-		worker.addEventListener('error', onError)
-		signal.addEventListener('abort', onAbort, { once: true })
-
-		try {
-			worker.postMessage(request, [])
-			return await promise
-		} finally {
-			clearTimeout(timer)
-			worker.removeEventListener('message', onMessage)
-			worker.removeEventListener('error', onError)
-			signal.removeEventListener('abort', onAbort)
-			// The measurement cannot be interrupted, so a worker still running one is terminated.
-			if (reusable) this.#idle = worker
-			else worker.terminate()
-		}
+		return await runPooledWorkerJob<FlatWorkerResponse, FlatFrameMeasurement>({
+			pool: this.#workers,
+			request,
+			signal,
+			timeout: this.timeout,
+			timedOut: () => new Error(`The flat measurement did not finish within ${this.timeout / 1000} s`),
+			crashed: (event) => new Error(`The flat measurement worker died: ${event.message}`),
+			cancelled: () => (Error.isError(signal.reason) ? signal.reason : new Error(String(signal.reason))),
+			receive: (response, { resolve, reject }) => {
+				if (response.jobId !== request.jobId) return
+				if (response.status === 'measured') resolve(response.result)
+				else reject(new Error(`The flat measurement failed: ${response.error}`))
+			},
+		})
 	}
 }
 

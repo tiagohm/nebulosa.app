@@ -1,4 +1,4 @@
-import type { ExecutorEligibility, FlipTrigger, FlipVerification, FlipVerificationMode, MeridianFlipArm, MeridianFlipExecuteRequest, MeridianFlipExecution, MeridianFlipExecutionRequest, MeridianFlipExecutionState, MeridianFlipExecutorSnapshot, MeridianFlipStep, ServerEvent } from 'api'
+import type { ExecutorEligibility, FlipTrigger, FlipVerification, FlipVerificationMode, MeridianFlipArm, MeridianFlipExecuteRequest, MeridianFlipExecution, MeridianFlipExecutionRequest, MeridianFlipExecutionState, MeridianFlipExecutorSnapshot, MeridianFlipMonitor, MeridianFlipStep, ServerEvent } from 'api'
 import { nanoid } from 'nanoid'
 import { proxy } from 'valtio'
 import { cameraKey } from '../../camera/capture'
@@ -99,6 +99,15 @@ export async function meridianFlipEligibility(connectionId: string, deviceId: st
 	} catch {
 		return { error: 'The server is unreachable.' }
 	}
+}
+
+// Situation a decision asked for with meridianFlipEligibility answers, as a comparable string: the mount by monitorKey,
+// the enablement and settings revision of its monitor, the passage, whether the monitor follows a target and where the
+// target stands in its passage, and the latest execution of the mount. A decision is shown only while the situation is
+// the same, since the server decides again on every request; undefined without a mount or a monitor.
+export function eligibilityContext(key: string | undefined, monitor: Pick<MeridianFlipMonitor, 'monitorId' | 'settingsRevision' | 'episodeId' | 'availability' | 'timing'> | undefined, execution: Pick<MeridianFlipExecution, 'sessionId'> | undefined): string | undefined {
+	if (!key || !monitor) return undefined
+	return JSON.stringify([key, monitor.monitorId, monitor.settingsRevision, monitor.episodeId, monitor.availability, monitor.timing.phase, execution?.sessionId])
 }
 
 // Flips a mount now, or once its window opens. Returns whether the server accepted it; a refusal is kept in errors.

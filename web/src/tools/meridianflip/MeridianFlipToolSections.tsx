@@ -1,6 +1,6 @@
 import type { MeridianFlipExecutorPolicy } from 'api'
 import { useSnapshot } from 'valtio'
-import { defaultStepSize, FITTING_MODE_LABELS } from '../../camera/autofocus'
+import { autoFocusStepSize, FITTING_MODE_LABELS } from '../../camera/autofocus'
 import { CameraAcquisitionSection } from '../../camera/CameraAcquisitionSection'
 import { controlRuntime, deviceStateOf, watchedDeviceState } from '../../equipment-control/control'
 import type { RoleDevice } from '../../equipment/useEquipment'
@@ -51,7 +51,8 @@ export function MeridianFlipToolSections({ camera, focuser, policy }: MeridianFl
 	const focus = autoFocusSettings(profile.settings, identity)
 	const detection = starDetectionSettings(profile.settings)
 	const focuserState = focuser.device && deviceStateOf(control.states, 'focuser', focuser.device.id)
-	const stepSize = focus.stepSize ?? (focuserState ? defaultStepSize(focuserState.position.min, focuserState.position.max) : undefined)
+	// The step size a flip sends, as the Auto Focus form computes it.
+	const stepSize = autoFocusStepSize(focus.stepSize, focuserState)
 
 	return (
 		<>
@@ -103,7 +104,7 @@ export function MeridianFlipToolSections({ camera, focuser, policy }: MeridianFl
 					<DataList>
 						<DataRow label="After the flip">{policy.autofocusAfterFlip ? 'Run' : 'Off'}</DataRow>
 						<DataRow label="Curve fitting">{FITTING_MODE_LABELS[focus.fittingMode]}</DataRow>
-						<DataRow label="Step size">{stepSize === undefined ? 'Follows the focuser' : `${stepSize} ${stepSize === 1 ? 'step' : 'steps'}`}</DataRow>
+						<DataRow label="Step size">{`${stepSize} ${stepSize === 1 ? 'step' : 'steps'}`}</DataRow>
 						<DataRow label="Positions per side">{focus.initialOffsetSteps}</DataRow>
 						<DataRow label="Settle time">{formatExposureTime(focus.settleDelay)}</DataRow>
 						<DataRow label="Max RMSD / HFD">{focus.rmsdThreshold === 0 ? 'Any fit' : formatFixed(focus.rmsdThreshold, 2)}</DataRow>

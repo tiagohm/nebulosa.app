@@ -3,7 +3,7 @@ import type { MeridianFlipArm, MeridianFlipExecution, MeridianFlipExecutorEvent,
 import { proxy } from 'valtio'
 import { DEFAULT_MERIDIAN_FLIP_EXECUTOR_POLICY } from '../../profile/schema'
 import { monitorKey } from './meridianflip'
-import { applyMeridianFlipExecutorSnapshot, cancelMeridianFlip, capturePausedBy, disarmMeridianFlip, executeMeridianFlip, handleMeridianFlipExecutorEvent, latestExecution, meridianFlipExecutionHeadline, type MeridianFlipExecutorState, resumePausedCapture } from './meridianflipexecutor'
+import { applyMeridianFlipExecutorSnapshot, cancelMeridianFlip, capturePausedBy, disarmMeridianFlip, eligibilityContext, executeMeridianFlip, handleMeridianFlipExecutorEvent, latestExecution, meridianFlipExecutionHeadline, type MeridianFlipExecutorState, resumePausedCapture } from './meridianflipexecutor'
 
 function newState() {
 	return proxy<MeridianFlipExecutorState>({ revision: 0, executions: {}, arms: {}, pending: {}, errors: {} })
@@ -152,5 +152,26 @@ describe('requests', () => {
 			{ url: '/api/meridian-flip/executions/x/cancel', body: undefined },
 			{ url: '/api/connections/c/cameras/cam/capture/resume', body: { sessionId: 'capture' } },
 		])
+	})
+})
+
+describe('eligibility context', () => {
+	const watched = { monitorId: 'm', settingsRevision: 1, episodeId: 'e', availability: 'monitoring', timing: { phase: 'windowOpen', quality: 'valid' } } as const
+
+	test('stays the same while the situation of the mount does', () => {
+		expect(eligibilityContext('c:d', watched, execution('x', 1))).toBe(eligibilityContext('c:d', { ...watched }, execution('x', 1, { revision: 2 })))
+	})
+
+	test('changes with the mount, the enablement, the settings, the passage, the phase, and a new execution', () => {
+		const context = eligibilityContext('c:d', watched, undefined)
+		expect(eligibilityContext(undefined, watched, undefined)).toBeUndefined()
+		expect(eligibilityContext('c:d', undefined, undefined)).toBeUndefined()
+		expect(eligibilityContext('c:other', watched, undefined)).not.toBe(context)
+		expect(eligibilityContext('c:d', { ...watched, monitorId: 'n' }, undefined)).not.toBe(context)
+		expect(eligibilityContext('c:d', { ...watched, settingsRevision: 2 }, undefined)).not.toBe(context)
+		expect(eligibilityContext('c:d', { ...watched, episodeId: 'f' }, undefined)).not.toBe(context)
+		expect(eligibilityContext('c:d', { ...watched, availability: 'idle' }, undefined)).not.toBe(context)
+		expect(eligibilityContext('c:d', { ...watched, timing: { phase: 'pastDeadline', quality: 'valid' } }, undefined)).not.toBe(context)
+		expect(eligibilityContext('c:d', watched, execution('x', 1))).not.toBe(context)
 	})
 })

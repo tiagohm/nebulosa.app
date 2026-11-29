@@ -1,7 +1,7 @@
 import type { ExecutorEligibility, FlipStrategyChoice, MeridianFlipExecution, MeridianFlipExecutionRequest, MeridianFlipExecutorPolicy, MeridianFlipMonitor, MeridianFlipStepOutcome, OperationDevice } from 'api'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { autoFocusRequest, defaultStepSize } from '../../camera/autofocus'
+import { autoFocusRequest, autoFocusStepSize } from '../../camera/autofocus'
 import { cameraKey, captureRunning, captureRuntime, captureSnoop } from '../../camera/capture'
 import { targetCenteringRequest } from '../../camera/targetcentering'
 import { controlRuntime, deviceStateOf, watchedDeviceState } from '../../equipment-control/control'
@@ -18,7 +18,7 @@ import { StatusBadge } from '../../ui/StatusBadge'
 import { Cell, Row, Table } from '../../ui/Table'
 import { useNow } from '../../useNow'
 import { formatFromNow, MERIDIAN_AVAILABILITY_LABELS, MERIDIAN_PIER_SIDES, monitorKey } from './meridianflip'
-import { executeMeridianFlip, FLIP_VERIFICATION_LABELS, FLIP_VERIFICATION_MODE_LABELS, latestExecution, MERIDIAN_FLIP_STEP_LABELS, meridianFlipEligibility, meridianFlipExecutionHeadline, meridianFlipExecutorState } from './meridianflipexecutor'
+import { eligibilityContext, executeMeridianFlip, FLIP_VERIFICATION_LABELS, FLIP_VERIFICATION_MODE_LABELS, latestExecution, MERIDIAN_FLIP_STEP_LABELS, meridianFlipEligibility, meridianFlipExecutionHeadline, meridianFlipExecutorState } from './meridianflipexecutor'
 import { FlipSection } from './MeridianFlipSection'
 
 // Executor section of the Meridian Flip tool, for the MOUNT of the Equipment Setup and its monitor: when the window opens
@@ -64,7 +64,10 @@ export function MeridianFlipExecutorView({ mount, monitor }: { readonly mount: R
 	const pending = key ? state.pending[key] : undefined
 	const error = key ? state.errors[key] : undefined
 	const running = execution?.state === 'running'
-	const [decision, setDecision] = useState<{ readonly decision: ExecutorEligibility } | { readonly error: string }>()
+	// Situation of the mount a Check Now answer is shown for; another mount, monitor, passage, or phase hides it.
+	const context = eligibilityContext(key, monitor, execution)
+	const [checked, setChecked] = useState<{ readonly context?: string; readonly answer: { readonly decision: ExecutorEligibility } | { readonly error: string } }>()
+	const decision = checked && checked.context === context ? checked.answer : undefined
 	const connected = mount.status === 'connected' && device !== undefined
 	const blocker = !connected ? 'The mount of the Equipment Setup is not connected.' : !monitor ? 'Enable the monitor first; the Executor follows its forecast.' : undefined
 	const busy = pending ? 'Waiting for the server to answer the last request.' : running ? 'A flip of this mount is running.' : undefined
@@ -105,7 +108,7 @@ export function MeridianFlipExecutorView({ mount, monitor }: { readonly mount: R
 			if (focuserDevice && focuser.device) {
 				const focus = autoFocusSettings(profile.settings, cameraIdentity)
 				const focuserState = deviceStateOf(control.states, 'focuser', focuser.device.id)
-				const stepSize = focus.stepSize ?? (focuserState ? defaultStepSize(focuserState.position.min, focuserState.position.max) : 100)
+				const stepSize = autoFocusStepSize(focus.stepSize, focuserState)
 				const { focuser: _focuser, ...request } = autoFocusRequest(focus, starDetectionSettings(profile.settings), exposure, focuserDevice, stepSize, captureSnoop(activeSetup(profile)), capabilities)
 				autoFocus = request
 			}
@@ -117,12 +120,13 @@ export function MeridianFlipExecutorView({ mount, monitor }: { readonly mount: R
 	async function check() {
 		const request = body()
 		if (!device || !request) return
-		setDecision(await meridianFlipEligibility(device.connectionId, device.id, { ...request, trigger: 'manual' }))
+		// The answer is kept with the situation it was asked in, so one arriving after a change of mount is never shown.
+		setChecked({ context, answer: await meridianFlipEligibility(device.connectionId, device.id, { ...request, trigger: 'manual' }) })
 	}
 
 	function execute(mode: 'now' | 'whenEligible') {
 		const request = body()
-		setDecision(undefined)
+		setChecked(undefined)
 		if (device && request) void executeMeridianFlip(meridianFlipExecutorState, device.connectionId, device.id, mode, request)
 	}
 

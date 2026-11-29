@@ -4,8 +4,8 @@ import { arcmin, deg } from 'nebulosa/src/math/units/angle'
 import { proxy } from 'valtio'
 import { bandsForField, changeQuadIndex, formatBandAngle, formatBandRange, handleQuadIndexEvent, type QuadIndexesState, refreshQuadIndexes } from './quadindexes'
 
-function snapshot(revision: number): QuadIndexDownloadsSnapshot {
-	return { revision, directory: '/home/nebulosa/quad-indexes', searched: true, sources: [], bands: [] }
+function snapshot(revision: number, epoch = 'run-1'): QuadIndexDownloadsSnapshot {
+	return { epoch, revision, directory: '/home/nebulosa/quad-indexes', searched: true, sources: [], bands: [] }
 }
 
 function newState(): QuadIndexesState {
@@ -21,6 +21,17 @@ test('keeps the latest snapshot of the events and the responses', async () => {
 
 	handleQuadIndexEvent(state, { type: 'quadIndexes:updated', snapshot: snapshot(6) })
 	expect(state.snapshot?.revision).toBe(6)
+})
+
+test('a snapshot of a restarted server replaces the one of the previous run, whatever its revision', async () => {
+	const state = newState()
+	handleQuadIndexEvent(state, { type: 'quadIndexes:updated', snapshot: snapshot(40) })
+	await refreshQuadIndexes(state, () => Promise.resolve(Response.json(snapshot(1, 'run-2'))))
+
+	expect(state.snapshot).toMatchObject({ epoch: 'run-2', revision: 1 })
+
+	await refreshQuadIndexes(state, () => Promise.resolve(Response.json(snapshot(40))))
+	expect(state.snapshot).toMatchObject({ epoch: 'run-1', revision: 40 })
 })
 
 test('sends the request of a band and keeps why it failed', async () => {

@@ -91,7 +91,9 @@ export interface QuadIndexBandItem extends Omit<QuadIndexBand, 'driveId' | 'sha2
 
 // Downloadable bands and their state.
 export interface QuadIndexDownloadsSnapshot {
-	// Increases with every snapshot of a run of the server, so a client keeps the latest of two it received.
+	// Id of the run of the server that took the snapshot; a revision compares only with one of the same run.
+	readonly epoch: string
+	// Increases with every snapshot of a run of the server, so a client keeps the latest of two of the same epoch.
 	readonly revision: number
 	// Default index folder, where downloads are installed, one subfolder per source.
 	readonly directory: string
@@ -473,6 +475,8 @@ export class QuadIndexDownloads implements Disposable {
 	readonly #installed = new Map<string, { readonly files: number; readonly bytes: number }>()
 	#running = false
 	#published = 0
+	// Id of this run of the server, the epoch of its snapshots.
+	readonly #epoch = Bun.randomUUIDv7()
 	#revision = 0
 
 	// Creates the downloads into directory (the default index folder); settings gives the saved Index Folder, and publish
@@ -618,7 +622,7 @@ export class QuadIndexDownloads implements Disposable {
 			return { ...rest, ...fieldsOf(band), published: !!driveId, installed, installedFiles: files, installedBytes: bytes, ...(job && { job }) }
 		})
 
-		return { revision: ++this.#revision, directory: this.directory, searched, sources: this.#sources, bands }
+		return { epoch: this.#epoch, revision: ++this.#revision, directory: this.directory, searched, sources: this.#sources, bands }
 	}
 
 	// Publishes the bands at once and returns them.

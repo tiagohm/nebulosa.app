@@ -30,9 +30,10 @@ export const quadIndexesState = proxy<QuadIndexesState>({ pending: {}, errors: {
 // Base URL of the routes of the bands.
 const INDEXES_URL = '/api/settings/external-tools/nebulosa/indexes'
 
-// Stores a snapshot unless the store already holds a later one.
+// Stores a snapshot unless the store already holds a later one of the same run of the server; a snapshot of another run,
+// after the server restarted, replaces it whatever its revision.
 function store(state: QuadIndexesState, snapshot: QuadIndexDownloadsSnapshot) {
-	if (!state.snapshot || snapshot.revision >= state.snapshot.revision) state.snapshot = snapshot
+	if (!state.snapshot || snapshot.epoch !== state.snapshot.epoch || snapshot.revision >= state.snapshot.revision) state.snapshot = snapshot
 }
 
 // Fetches the bands, their installed files read again by the server.

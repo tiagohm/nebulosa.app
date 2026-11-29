@@ -30,6 +30,10 @@ import type { SkySelection } from '../sky'
 // across the sky, and its drift against the stars is negligible over a minute.
 const STATE_STEP_MS = 60_000
 
+// Interval at which a playing clock is read again, real milliseconds: the cadence the Sky refreshes the selection at
+// while playing, so the state never lags the map by more than a few simulated steps at any rate.
+const PLAYING_TICK_MS = 2_000
+
 // Requests of the inspector, through the browser's fetch.
 const INSPECTOR_IO = { fetch: browserFetch }
 
@@ -58,25 +62,29 @@ export function MeteorShowerInspector({ selection, observer, onSetObserver, time
 	const [now, setNow] = useState(() => Date.now())
 	const [states, setStates] = useState<MeteorShowerStates>()
 	const [detail, setDetail] = useState<MeteorShowerDetail>()
-	const [error, setError] = useState<string>()
+	const [stateError, setStateError] = useState<string>()
+	const [detailError, setDetailError] = useState<string>()
 	const [path, setPath] = useState<MeteorRadiantPath>()
 	const time = Math.floor(skyTime(clock, now) / STATE_STEP_MS) * STATE_STEP_MS
 	const place = observer ? `${observer.latitude},${observer.longitude},${observer.elevation}` : ''
 
-	// The instant moves with the Sky clock; a real-time or playing clock is followed every STATE_STEP_MS.
+	// The instant moves with the Sky clock: a real-time clock is followed every STATE_STEP_MS, a playing one every
+	// PLAYING_TICK_MS; a new anchor or rate is read at once.
 	useEffect(() => {
+		setNow(Date.now())
 		if (clock.mode === 'fixed') return
-		const timer = setInterval(() => setNow(Date.now()), STATE_STEP_MS)
+		const timer = setInterval(() => setNow(Date.now()), clock.mode === 'playing' ? PLAYING_TICK_MS : STATE_STEP_MS)
 		return () => clearInterval(timer)
-	}, [clock.mode])
+	}, [clock.mode, clock.anchor, clock.rate])
 
 	// The detail follows the shower and the catalog.
 	useEffect(() => {
 		const request = detailGuard.begin()
 		setDetail(undefined)
+		setDetailError(undefined)
 		fetchJson<MeteorShowerDetail>(INSPECTOR_IO, `/api/meteor-showers/${encodeURIComponent(id)}`, { signal: request.signal }).then(
 			(answer) => request.current() && setDetail(answer),
-			(cause: unknown) => request.current() && setError(cause instanceof Error ? cause.message : String(cause)),
+			(cause: unknown) => request.current() && setDetailError(cause instanceof Error ? cause.message : String(cause)),
 		)
 		return () => detailGuard.cancel()
 	}, [id, revision])
@@ -100,9 +108,9 @@ export function MeteorShowerInspector({ selection, observer, onSetObserver, time
 			(answer) => {
 				if (!request.current()) return
 				setStates(answer)
-				setError(undefined)
+				setStateError(undefined)
 			},
-			(cause: unknown) => request.current() && setError(cause instanceof Error ? cause.message : String(cause)),
+			(cause: unknown) => request.current() && setStateError(cause instanceof Error ? cause.message : String(cause)),
 		)
 		return () => stateGuard.cancel()
 	}, [id, time, place, revision])
@@ -117,7 +125,8 @@ export function MeteorShowerInspector({ selection, observer, onSetObserver, time
 			<CollapsibleSection id="sky.meteor.info" summary={detail?.name ?? selection.name} title="Meteor Shower">
 				<ObjectTitle name={detail?.name ?? selection.name} kind="Meteor shower radiant" designations={detail && [detail.code, detail.number === undefined ? undefined : `IAU ${detail.number}`, STATUS_LABELS[detail.status]].filter(Boolean).join(' · ')} />
 				{activity && state && <StatusBadge tone={activity.tone} label={`${activity.label} (${BASIS_LABELS[state.activityBasis]})`} />}
-				{error && <Notice error>{formatSentence(error)}</Notice>}
+				{stateError && <Notice error>{formatSentence(stateError)}</Notice>}
+				{detailError && <Notice error>{formatSentence(detailError)}</Notice>}
 				<Actions>
 					<Button variant="secondary" disabled={!radiant} onClick={() => radiant && showCoordinateInSky(skyImageState, [radiant.rightAscension, radiant.declination], detail?.name ?? selection.name, false)}>
 						Center on Radiant

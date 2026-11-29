@@ -1,7 +1,23 @@
 import { describe, expect, test } from 'bun:test'
 import type { ImageStackingSnapshot, StackingJobSummary } from 'api'
 import { proxy } from 'valtio'
-import { cancelStackingRun, framesQuery, handleImageStackingEvent, type ImageStackingRuntime, jobEnded, loadStackingPreflight, startStackingRun, loadStackingFrames, loadStackingProject, refreshImageStacking, startStackingAnalysis, updateStackingCohort, updateStackingFrame } from './projects'
+import {
+	cancelStackingRun,
+	framesQuery,
+	handleImageStackingEvent,
+	type ImageStackingRuntime,
+	jobEnded,
+	loadCompositionPreview,
+	loadStackingFrame,
+	loadStackingPreflight,
+	startStackingRun,
+	loadStackingFrames,
+	loadStackingProject,
+	refreshImageStacking,
+	startStackingAnalysis,
+	updateStackingCohort,
+	updateStackingFrame,
+} from './projects'
 
 function runtime() {
 	return proxy<ImageStackingRuntime>({ jobs: {}, changes: 0, loading: false, pending: {}, errors: {}, drafts: {} })
@@ -144,5 +160,30 @@ describe('requests', () => {
 		expect(await updateStackingFrame(state, 'f', { filter: 'Ha' }, refused.request)).toBeUndefined()
 		expect(state.errors['frame:f']).toContain('does not name')
 		expect(JSON.parse(refused.calls[0].init!.body as string)).toEqual({ filter: 'Ha' })
+	})
+})
+
+describe('switching and failures', () => {
+	test('another project drops the plan, the frames, and the frame of the previous one', async () => {
+		const state = runtime()
+		state.project = { projectId: 'a' } as ImageStackingRuntime['project']
+		state.preflight = {} as ImageStackingRuntime['preflight']
+		state.frames = { items: [], total: 0 }
+		await loadStackingProject(state, 'b', fakeFetch({}).request)
+		expect(state.preflight).toBeUndefined()
+		expect(state.frames).toBeUndefined()
+	})
+
+	test('a frame no longer in the project is said to be missing', async () => {
+		const state = runtime()
+		await loadStackingFrame(state, 'gone', fakeFetch({}).request)
+		expect(state.frame).toBeUndefined()
+		expect(state.frameMissing).toBeTrue()
+	})
+
+	test('a preview says whether it was superseded or refused', async () => {
+		const composition = { preset: 'SHO', sources: [], mix: { red: [], green: [], blue: [] } } as unknown as Parameters<typeof loadCompositionPreview>[1]
+		expect(await loadCompositionPreview('p', composition, undefined, fakeFetch({ '/api': { error: 'A newer preview was asked for', code: 'superseded' } }, 409).request)).toEqual({ status: 'superseded' })
+		expect(await loadCompositionPreview('p', composition, undefined, fakeFetch({ '/api': { error: 'The masters differ in size', code: 'notReady' } }, 409).request)).toEqual({ status: 'failed', error: 'The masters differ in size' })
 	})
 })

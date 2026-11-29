@@ -72,6 +72,8 @@ export interface ImageStackingRuntime {
 	frames?: Page<StackingFrameSummary>
 	// Frame shown in detail, with its path.
 	frame?: StackingSourceDetail
+	// Whether the frame asked for in detail is not in the project any more, or could not be read.
+	frameMissing?: true
 	// Whether a page of frames is on its way.
 	loading: boolean
 	// Commands of this tab waiting for the server, by key.
@@ -194,6 +196,16 @@ export async function loadStackingProject(state: ImageStackingRuntime, projectId
 		return
 	}
 
+	// Another project drops what the previous one showed and asked for, so nothing of it is shown or edited under this one.
+	if (state.project?.projectId !== projectId) {
+		for (const key of ['preflight', 'frames', 'frame', 'composition']) requests[key] = (requests[key] ?? 0) + 1
+		state.preflight = undefined
+		state.frames = undefined
+		state.frame = undefined
+		delete state.frameMissing
+		state.composition = undefined
+	}
+
 	const url = projectUrl(projectId)
 	const [project, groups, cohorts, validation, products, composites] = await Promise.all([
 		latest('project', tryFetchJson<StackingProjectDetail>(url, request)),
@@ -229,13 +241,22 @@ export async function loadCompositionValidation(state: ImageStackingRuntime, pro
 	if (answer?.value) state.composition = answer.value
 }
 
-// Fetches the preview of a composition as a JPEG, or undefined when it was refused, superseded, or aborted.
-export async function loadCompositionPreview(projectId: string, composition: StackingComposition, signal?: AbortSignal, request: ApiFetch = browserFetch) {
+// Answer of a preview of a composition: its JPEG, a refusal with why, or superseded by a newer preview, of this tab or
+// another, since the server computes only the latest.
+export type CompositionPreviewAnswer = { readonly status: 'ok'; readonly blob: Blob } | { readonly status: 'superseded' } | { readonly status: 'failed'; readonly error: string }
+
+// Fetches the preview of a composition as a JPEG; undefined when the request was aborted.
+export async function loadCompositionPreview(projectId: string, composition: StackingComposition, signal?: AbortSignal, request: ApiFetch = browserFetch): Promise<CompositionPreviewAnswer | undefined> {
 	try {
 		const response = await request(`${projectUrl(projectId)}/compositions/preview`, jsonInit('POST', composition, signal))
-		return response.ok ? await response.blob() : undefined
-	} catch {
-		return undefined
+		if (response.ok) return { status: 'ok', blob: await response.blob() }
+		const body = (await response
+			.clone()
+			.json()
+			.catch(() => undefined)) as { readonly code?: string } | undefined
+		return body?.code === 'superseded' ? { status: 'superseded' } : { status: 'failed', error: await responseError(response) }
+	} catch (error) {
+		return signal?.aborted ? undefined : { status: 'failed', error: error instanceof Error ? error.message : 'The preview failed' }
 	}
 }
 
@@ -275,11 +296,15 @@ export async function loadStackingFrame(state: ImageStackingRuntime, sourceId: s
 	if (sourceId === undefined) {
 		requests.frame = (requests.frame ?? 0) + 1
 		state.frame = undefined
+		delete state.frameMissing
 		return
 	}
 
 	const frame = await latest('frame', tryFetchJson<StackingSourceDetail>(`${BASE_URL}/frames/${encodeURIComponent(sourceId)}`, request))
-	if (frame) state.frame = frame.value
+	if (!frame) return
+	state.frame = frame.value
+	if (frame.value) delete state.frameMissing
+	else state.frameMissing = true
 }
 
 // Sends a command and records its failure. Resolves its JSON answer, or undefined when it failed.

@@ -415,9 +415,19 @@ function FramesView({ selected, onSelect, onImport }: { readonly selected?: stri
 // Frame, how each value is known, what an operator may declare about it, and its removal from the project.
 function FramePanel({ onRemoved }: { readonly onRemoved: () => void }) {
 	const timeZone = useActiveTimeZone()
-	const { frame, pending } = useSnapshot(imageStackingRuntime)
+	const { frame, frameMissing, pending } = useSnapshot(imageStackingRuntime)
 	const { cameras } = useSnapshot(catalogState)
-	if (!frame) return <LoadingSection id="stacking.frame" title="File" />
+
+	if (!frame) {
+		return frameMissing ? (
+			<CollapsibleSection id="stacking.frame" title="File">
+				<Notice>This frame is no longer in the project, or could not be read.</Notice>
+			</CollapsibleSection>
+		) : (
+			<LoadingSection id="stacking.frame" title="File" />
+		)
+	}
+
 	const { metadata } = frame
 
 	async function remove(sourceId: string) {

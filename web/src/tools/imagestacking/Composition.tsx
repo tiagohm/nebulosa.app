@@ -56,6 +56,9 @@ export function CompositionView({ projectId }: { readonly projectId: string }) {
 	const preset = chosen ?? COMPOSITION_PRESETS.find((item) => 'composition' in resolvePreset(item, masters))?.name ?? COMPOSITION_PRESETS[0].name
 	const [composition, setComposition] = useState<StackingComposition>()
 	const [preview, setPreview] = useState<string>()
+	// Why the latest preview was not made, and a count the operator raises to ask for a superseded one again.
+	const [previewProblem, setPreviewProblem] = useState<{ readonly superseded: boolean; readonly message: string }>()
+	const [previewAgain, setPreviewAgain] = useState(0)
 	const job = latestJob(jobs, projectId, 'composition')
 	const running = job !== undefined && !jobEnded(job)
 	const resolution =
@@ -89,20 +92,23 @@ export function CompositionView({ projectId }: { readonly projectId: string }) {
 		void loadCompositionValidation(imageStackingRuntime, projectId, composition)
 	}, [projectId, composition, composites])
 
-	// Previews the composition shown once it stops changing; a newer one aborts the request of this one.
+	// Previews the composition shown once it stops changing; a newer one aborts the request of this one. The preview of
+	// the composition before is never shown under this one, and a preview not made says why: a newer one, of this tab or
+	// another, superseded it (asked again on request, never by itself, so two tabs never take turns), or it was refused.
 	useEffect(() => {
-		if (!composition) {
-			setPreview(undefined)
-			return
-		}
+		setPreview(undefined)
+		setPreviewProblem(undefined)
+		if (!composition) return
 
 		const controller = new AbortController()
 		let url: string | undefined
 
 		const timer = setTimeout(() => {
-			void loadCompositionPreview(projectId, composition, controller.signal).then((blob) => {
-				if (!blob || controller.signal.aborted) return
-				url = URL.createObjectURL(blob)
+			void loadCompositionPreview(projectId, composition, controller.signal).then((answer) => {
+				if (!answer || controller.signal.aborted) return
+				if (answer.status === 'superseded') return setPreviewProblem({ superseded: true, message: 'A newer preview, perhaps of another tab, was asked for meanwhile.' })
+				if (answer.status === 'failed') return setPreviewProblem({ superseded: false, message: answer.error })
+				url = URL.createObjectURL(answer.blob)
 				setPreview(url)
 			})
 		}, PREVIEW_DELAY)
@@ -112,7 +118,7 @@ export function CompositionView({ projectId }: { readonly projectId: string }) {
 			controller.abort()
 			if (url) URL.revokeObjectURL(url)
 		}
-	}, [projectId, composition])
+	}, [projectId, composition, previewAgain])
 
 	function edit(next: StackingComposition) {
 		setPreset(CUSTOM_PRESET)
@@ -147,6 +153,16 @@ export function CompositionView({ projectId }: { readonly projectId: string }) {
 				</Button>
 			</div>
 			{resolution && 'missing' in resolution && <Notice error>{`${preset} needs a mono master of ${resolution.missing.join(', ')}. Integrate those filters, or choose another preset.`}</Notice>}
+			{previewProblem && (
+				<Notice error={!previewProblem.superseded}>
+					{formatSentence(previewProblem.message)}
+					{previewProblem.superseded && (
+						<Button variant="secondary" className="ml-2" onClick={() => setPreviewAgain((count) => count + 1)}>
+							Preview Again
+						</Button>
+					)}
+				</Notice>
+			)}
 			{preview && composition && (
 				<figure className="m-0 flex w-fit max-w-full flex-col gap-1.5 self-start">
 					<img src={preview} alt={`Preview of ${mixName}`} className="max-h-96 w-fit max-w-full rounded-md border border-line-100" />

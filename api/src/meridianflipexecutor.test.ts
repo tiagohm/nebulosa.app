@@ -92,6 +92,9 @@ async function setup(mountPatch: Partial<Mount> = {}) {
 	const calls: string[] = []
 	let monitor: MeridianFlipMonitor | undefined = openWindow(id, mountId)
 	let flip: MountFlipExecution | OperationResult<never> | Error = moved()
+	// Whether the mount tracks after the flip, and what switching it on answers.
+	let trackingAfterFlip = true
+	let tracking: OperationResult<void> = successfulOperationResult(undefined)
 	const camera: OperationDevice = { connectionId: id, deviceId: cameraId }
 	const guide: OperationDevice = { connectionId: id, deviceId: 'st4' }
 
@@ -118,8 +121,14 @@ async function setup(mountPatch: Partial<Mount> = {}) {
 				calls.push(`flip:${request.strategy}:${invocation && operations.reserves(mount, invocation) ? 'reserved' : 'unreserved'}`)
 				const record = { operationId: 'flip', kind: 'mount.flip', devices: [], state: 'running', startedAt: Date.now() } as const
 				flipped = true
+				mount.tracking = trackingAfterFlip
 				const result = flip instanceof Error ? Promise.reject(flip) : 'ok' in flip ? Promise.resolve(flip) : Promise.resolve(successfulOperationResult(flip))
 				return { ok: true, admission: { record, finished: Promise.resolve({ ...record, state: 'succeeded' }), repeated: false }, result }
+			},
+			startTracking: (_, invocation) => {
+				calls.push(`tracking:${operations.reserves(mount, invocation) ? 'reserved' : 'unreserved'}`)
+				if (tracking.ok) mount.tracking = true
+				return Promise.resolve(tracking)
 			},
 		},
 		captures: {
@@ -224,6 +233,8 @@ async function setup(mountPatch: Partial<Mount> = {}) {
 		ended,
 		setMonitor: (value: MeridianFlipMonitor | undefined) => (monitor = value),
 		setFlip: (value: MountFlipExecution | OperationResult<never> | Error) => (flip = value),
+		setTrackingAfterFlip: (value: boolean) => (trackingAfterFlip = value),
+		setTracking: (value: OperationResult<void>) => (tracking = value),
 		setGuiding: (value: GuidingSessionSummary['state'] | undefined) => (guiding = value),
 		setRestoration: (value: GuidingRestoration) => (restoration = value),
 		setCaptureRunning: (value: boolean) => (captureRunning = value),
@@ -270,6 +281,26 @@ test('a flip without movement or side change is never retried and leaves the cap
 	expect(context.calls).not.toContain('center:center')
 	expect(context.calls).not.toContain('guiding:restore')
 	expect(context.calls).toContain('capture:release')
+})
+
+test('a flip that left the mount not tracking has it track again before imaging goes on', async () => {
+	const context = await setup()
+	context.setTrackingAfterFlip(false)
+	const execution = await context.ended(context.execute('now'))
+
+	expect(execution).toMatchObject({ state: 'completed' })
+	expect(context.calls).toContain('tracking:reserved')
+	expect(context.calls).toContain('capture:resume')
+})
+
+test('a flip after which the mount cannot track again keeps imaging paused', async () => {
+	const context = await setup()
+	context.setTrackingAfterFlip(false)
+	context.setTracking(failedOperationResult('timeout', 'the mount did not report tracking'))
+	const execution = await context.ended(context.execute('now'))
+
+	expect(execution).toMatchObject({ state: 'failed', code: 'notReady' })
+	expect(context.calls).not.toContain('capture:resume')
 })
 
 test('a flip whose command threw fails without resuming anything, never completed', async () => {

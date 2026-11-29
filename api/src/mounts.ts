@@ -13,7 +13,7 @@ import { type EphemerisAttempt, ephemerisUnavailableResponse } from './ephemeris
 import { errorResponse } from './http'
 import { DEFAULT_LEASE_OPTIONS, type LeasedMotion, LeasedMotions, type LeasedPhase, type LeasedSession, type LeasedStartResponse, type LeaseOptions } from './leases'
 import type { MountCorrectionPlan, MountCorrections } from './mountpointing.corrections'
-import type { OperationAdmission, OperationRegistry, ToolInvocation } from './operations'
+import { type OperationAdmission, type OperationRegistry, settledResult, type ToolInvocation } from './operations'
 import { EphemerisUnavailableError, HorizonsEphemerisError, type SkyObserver, type SkyPosition, type SkyPositionSource } from './sky/ephemeris'
 import type { SkyLocator } from './sky/routes'
 import type { SkyObjectRef } from './sky/types'
@@ -460,6 +460,12 @@ export class MountCommands implements Disposable {
 		if (refused) return errorResponse(...refused)
 
 		return startCommand(this.operations, 'mount.flip', connectionId, mount, request, () => this.#commander.flip(this.operations.coordinator, mount, coordinate))
+	}
+
+	// Switches the tracking of a mount on under the reservation of a tool that left it not tracking, such as a meridian flip, and
+	// resolves once the mount reports it; a command that failed or threw resolves as a failure. Never rejects.
+	async startTracking(mount: Mount, invocation: ToolInvocation): Promise<OperationResult<void>> {
+		return await settledResult(this.#commander.setTracking(this.operations.scope(invocation), mount, true))
 	}
 
 	// Admits a meridian flip with an explicit strategy, under the invocation's reservation when given, as a mount.flip

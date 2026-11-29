@@ -257,7 +257,7 @@ export type MeridianFlipExecutorEvent =
 // Services an execution composes, as far as it uses them.
 export interface MeridianFlipExecutorServices {
 	readonly monitor: Pick<MeridianFlipService, 'monitor'>
-	readonly mounts: Pick<MountCommands, 'admitMeridianFlip'>
+	readonly mounts: Pick<MountCommands, 'admitMeridianFlip' | 'startTracking'>
 	readonly captures: Pick<CameraCaptures, 'snapshot' | 'suspendForMotion'>
 	readonly guiding: Pick<GuidingSessions, 'runsOn' | 'hold' | 'suspendForMotion' | 'restoreAfterMotion'>
 	readonly targetCentering: Pick<TargetCenteringSessions, 'admit' | 'interrupt' | 'solutionsOf'>
@@ -786,6 +786,13 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 						this.#stepEnd(session, execution.outcome === 'moved' ? 'done' : 'failed')
 					}
 				}
+			}
+
+			// A flip that left the mount not tracking has it track again before anything measures or images, else imaging stays
+			// paused.
+			if (!outcomeOf.failure && !signal.aborted && dispatched && !mount.tracking) {
+				const tracked = await this.services.mounts.startTracking(mount, invocation)
+				if (!tracked.ok) fail('failed', 'notReady', `${mount.name} does not track after the flip: ${tracked.error ?? tracked.reason}`)
 			}
 
 			// Lets the mount settle, then measures and classifies the evidence.

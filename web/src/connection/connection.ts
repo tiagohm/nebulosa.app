@@ -182,6 +182,35 @@ function removeServer(state: ConnectionState, id: string) {
 	state.servers = state.servers.filter((s) => s.id !== id)
 }
 
+// Connection events a store applied: how many, and the number of the latest one about each server connection, so the
+// answer to a connect or a disconnect never undoes an event that arrived after the request was sent.
+interface ConnectionEvents {
+	// Events applied so far.
+	count: number
+	// Number of the latest event about each server connection, by its id.
+	readonly latest: Map<string, number>
+}
+
+// Connection events applied by each store.
+const connectionEvents = new WeakMap<ConnectionState, ConnectionEvents>()
+
+// Returns the connection events a store applied.
+function eventsOf(state: ConnectionState): ConnectionEvents {
+	let events = connectionEvents.get(state)
+
+	if (!events) {
+		events = { count: 0, latest: new Map() }
+		connectionEvents.set(state, events)
+	}
+
+	return events
+}
+
+// Whether an event about a server connection arrived after the given count of events, so it is newer than an answer.
+function eventSince(state: ConnectionState, id: string, count: number) {
+	return (eventsOf(state).latest.get(id) ?? 0) > count
+}
+
 // Opens the server connection of a saved connection, or reuses it when another tab opened it. Ignored
 // while another request is pending. A failure is stored under the connection's id in state.errors.
 export async function connect(state: ConnectionState, connection: Connection) {
@@ -189,12 +218,16 @@ export async function connect(state: ConnectionState, connection: Connection) {
 
 	state.loading = { kind: 'connect', connectionId: connection.id }
 	delete state.errors[connection.id]
+	const sent = eventsOf(state).count
 
 	try {
 		const response = await fetch('/api/connections', jsonInit('POST', connectRequest(connection)))
 
-		if (response.ok) addServer(state, (await response.json()) as ConnectionStatus)
-		else state.errors[connection.id] = await responseError(response)
+		if (response.ok) {
+			const status = (await response.json()) as ConnectionStatus
+			// Its open event, or the close of another tab after it, already says where it stands.
+			if (!eventSince(state, status.id, sent)) addServer(state, status)
+		} else state.errors[connection.id] = await responseError(response)
 	} catch (error) {
 		state.errors[connection.id] = error instanceof Error ? error.message : 'Unable to connect'
 	} finally {
@@ -210,12 +243,15 @@ export async function disconnect(state: ConnectionState, connection: Connection)
 
 	state.loading = { kind: 'disconnect', connectionId: connection.id }
 	delete state.errors[connection.id]
+	const sent = eventsOf(state).count
 
 	try {
 		const response = await fetch(`/api/connections/${encodeURIComponent(server.id)}`, { method: 'DELETE' })
 
-		if (response.ok || response.status === 404) removeServer(state, server.id)
-		else state.errors[connection.id] = await responseError(response)
+		if (response.ok || response.status === 404) {
+			// Its close event, or an open of another tab after it, already says where it stands.
+			if (!eventSince(state, server.id, sent)) removeServer(state, server.id)
+		} else state.errors[connection.id] = await responseError(response)
 	} catch (error) {
 		state.errors[connection.id] = error instanceof Error ? error.message : 'Unable to disconnect'
 	} finally {
@@ -226,6 +262,9 @@ export async function disconnect(state: ConnectionState, connection: Connection)
 // Applies a server event: an open or close from any tab, or from the server itself, updates the open
 // server connections.
 export function handleConnectionEvent(state: ConnectionState, event: ServerEvent) {
+	if (event.type !== 'connection:open' && event.type !== 'connection:close') return
+	const events = eventsOf(state)
+	events.latest.set(event.type === 'connection:open' ? event.connection.id : event.id, ++events.count)
 	if (event.type === 'connection:open') addServer(state, event.connection)
-	else if (event.type === 'connection:close') removeServer(state, event.id)
+	else removeServer(state, event.id)
 }

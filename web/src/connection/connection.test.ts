@@ -128,6 +128,37 @@ describe('connect and disconnect', () => {
 		expect(state.errors).toEqual({ [indi.id]: 'Unable to connect' })
 	})
 
+	test('a late connect answer never brings back a connection another tab closed meanwhile', async () => {
+		const state = newState()
+		const sim = saveConnection(state, { name: 'Sim', host: '', port: 7624, type: 'SIMULATOR' })!
+		const answer = Promise.withResolvers<Response>()
+		fetchSpy.mockReturnValue(answer.promise)
+
+		const pending = connect(state, sim)
+		handleConnectionEvent(state, { type: 'connection:open', connection: { type: 'SIMULATOR', id: 'server-1' } })
+		handleConnectionEvent(state, { type: 'connection:close', id: 'server-1', cause: 'requested' })
+		answer.resolve(Response.json({ type: 'SIMULATOR', id: 'server-1' }))
+		await pending
+
+		expect(state.servers).toBeEmpty()
+	})
+
+	test('a late disconnect answer never closes a connection another tab opened again meanwhile', async () => {
+		const state = newState()
+		const sim = saveConnection(state, { name: 'Sim', host: '', port: 7624, type: 'SIMULATOR' })!
+		state.servers = [{ type: 'SIMULATOR', id: 'server-1' }]
+		const answer = Promise.withResolvers<Response>()
+		fetchSpy.mockReturnValue(answer.promise)
+
+		const pending = disconnect(state, sim)
+		handleConnectionEvent(state, { type: 'connection:close', id: 'server-1', cause: 'requested' })
+		handleConnectionEvent(state, { type: 'connection:open', connection: { type: 'SIMULATOR', id: 'server-1' } })
+		answer.resolve(new Response(null, { status: 204 }))
+		await pending
+
+		expect(state.servers).toEqual([{ type: 'SIMULATOR', id: 'server-1' }])
+	})
+
 	test('disconnect forgets the server connection, also when the server no longer has it', async () => {
 		for (const status of [204, 404]) {
 			const state = newState()

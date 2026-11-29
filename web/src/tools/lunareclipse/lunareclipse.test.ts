@@ -17,6 +17,7 @@ import {
 	selectEvent,
 	selectMapPlace,
 	setViewFraction,
+	settleViewFraction,
 	setViewSettings,
 	showLunarEclipse,
 	syncPlace,
@@ -203,15 +204,37 @@ test('a visible-only search that finds nothing keeps the eclipse shown and says 
 	expect(state.loading).toBe(false)
 })
 
+test('a fraction moved on the slider is asked for once it rests, or at once when the panel closes', async () => {
+	const state = newState()
+	state.eclipse = A
+	const { io, requested } = fakeApi()
+
+	void syncPlace(state, { latitude: 0, longitude: 10, elevation: 0 }, io)
+	const before = requested.length
+	void setViewFraction(state, 0.1, io, 5)
+	void setViewFraction(state, 0.2, io, 5)
+	expect(state.viewFraction).toBe(0.2)
+	expect(requested.length).toBe(before)
+	await Bun.sleep(20)
+	expect(requested.length).toBe(before + 1)
+	expect(requested.at(-1)).toContain('&event=0.2&')
+
+	void setViewFraction(state, 0.3, io, 1000)
+	void settleViewFraction(state, io)
+	expect(requested.at(-1)).toContain('&event=0.3&')
+	void settleViewFraction(state, io)
+	expect(requested.length).toBe(before + 2)
+})
+
 test('the Local View draws a fraction of the eclipse until a contact is chosen, and keeps it for another place', () => {
 	const state = newState()
 	state.eclipse = A
 	const { io, requested } = fakeApi()
 
 	void syncPlace(state, { latitude: 0, longitude: 10, elevation: 0 }, io)
-	void setViewFraction(state, 0.25, io)
+	void setViewFraction(state, 0.25, io, 0)
 	expect(requested.at(-1)).toContain('&event=0.25&')
-	void setViewFraction(state, 0.25, io)
+	void setViewFraction(state, 0.25, io, 0)
 	expect(requested.length).toBe(2)
 
 	void selectMapPlace(state, { longitude: 30, latitude: 0 }, io)

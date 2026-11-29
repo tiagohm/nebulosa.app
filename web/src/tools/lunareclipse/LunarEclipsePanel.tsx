@@ -1,6 +1,6 @@
 import type { LocalLunarViewHandedness, LocalLunarViewOrientationMode, LunarEclipseSummary } from 'api'
 import { cn } from 'cn'
-import { Fragment, useRef } from 'react'
+import { Fragment, useEffect } from 'react'
 import { useSnapshot } from 'valtio'
 import { formatLongDateTime, formatLongDuration, formatSentence } from '../../format'
 import { useDisplayZone, useToolLocation } from '../../location/useLocation'
@@ -13,7 +13,7 @@ import { SegmentedControl } from '../../ui/SegmentedControl'
 import { Slider } from '../../ui/Slider'
 import { formatEclipseAngle, formatEclipseMagnitude, viewFractionOf } from '../eclipse/eclipse'
 import { EclipseLocationSection, EclipseZoneSelect, LocalContent } from '../eclipse/EclipsePanelParts'
-import { CONTACT_NAMES, ECLIPSE_TYPE_NAMES, isStaleLocal, loadLocal, lunarEclipseState, PHASE_NAMES, phaseAt, phaseDurations, selectEvent, setViewSettings, visibilityHeadline } from './lunareclipse'
+import { CONTACT_NAMES, ECLIPSE_TYPE_NAMES, isStaleLocal, loadLocal, lunarEclipseState, PHASE_NAMES, phaseAt, phaseDurations, selectEvent, setViewFraction, setViewSettings, settleViewFraction, visibilityHeadline } from './lunareclipse'
 import { LunarEclipseLocalView } from './LunarEclipseLocalView'
 
 // Local Circumstances panel of the Lunar Eclipse Map: the location (the shared Location section), what the place sees
@@ -70,16 +70,10 @@ export function LunarEclipsePanel() {
 	const fraction = state.viewFraction ?? (local && viewFractionOf(local, 'P1', 'P4'))
 	const durations = eclipse && phaseDurations(eclipse)
 	const stale = isStaleLocal(local, place)
-	const viewFractionTimer = useRef<Timer | undefined>(undefined)
 	const drawnAt = local?.view.selectedEvent ? ` at ${local.view.selectedEvent}` : ''
 
-	function handleViewFraction(percent: number) {
-		const fraction = percent / 100
-		if (lunarEclipseState.viewFraction === fraction) return
-		lunarEclipseState.viewFraction = fraction
-		clearTimeout(viewFractionTimer.current)
-		viewFractionTimer.current = setTimeout(loadLocal, 500, lunarEclipseState)
-	}
+	// A Local View still waiting for the slider to rest is asked for at once when the panel closes.
+	useEffect(() => () => void settleViewFraction(lunarEclipseState), [])
 
 	return (
 		<>
@@ -149,7 +143,7 @@ export function LunarEclipsePanel() {
 				<CollapsibleSection id="lunarEclipse.localView" title="Local View">
 					<LocalContent stale={stale}>
 						<LunarEclipseLocalView view={local.view} />
-						{fraction !== undefined && <Slider label="Instant drawn, % from P1 to P4" value={Math.round(fraction * 1000) / 10} min={0} max={100} step={0.1} onChange={handleViewFraction} />}
+						{fraction !== undefined && <Slider label="Instant drawn, % from P1 to P4" value={Math.round(fraction * 1000) / 10} min={0} max={100} step={0.1} onChange={(percent) => void setViewFraction(lunarEclipseState, percent / 100)} />}
 						{local.view.time !== undefined && <DataRow label="Drawn at">{formatLongDateTime(local.view.time, timeZone)}</DataRow>}
 						{local.view.altitude !== undefined && local.view.azimuth !== undefined && local.view.observable !== undefined && <DataRow label={`Moon${drawnAt}`}>{moonPosition(local.view.altitude, local.view.azimuth, local.view.observable)}</DataRow>}
 						{local.view.positionAngle !== undefined && <DataRow label={`Position angle${drawnAt}`}>{formatEclipseAngle(local.view.positionAngle)}</DataRow>}

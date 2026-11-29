@@ -264,11 +264,33 @@ export function selectEvent(state: LunarEclipseState, kind: LunarEclipseContactK
 	return loadLocal(state, io)
 }
 
-// Draws the Local View at a fraction of the local eclipse, 0 being P1 and 1 being P4, between its contacts;
-// only the local circumstances are asked for again.
-export function setViewFraction(state: LunarEclipseState, fraction: number, io: EclipseIo = browserEclipseIo) {
+// Time the instant of the Local View rests before it is asked for, milliseconds: a slider being dragged asks once.
+const VIEW_FRACTION_DELAY_MS = 500
+
+// Request of the Local View at the fraction held, waiting for the fraction to rest; undefined when none waits.
+let viewFractionTimer: ReturnType<typeof setTimeout> | undefined
+
+// Draws the Local View at a fraction of the local eclipse, 0 being P1 and 1 being P4, between its contacts. The
+// fraction is held at once; only the local circumstances are asked for again, once it has rested for delay
+// milliseconds (at once for 0), a newer fraction replacing the request still waiting.
+export function setViewFraction(state: LunarEclipseState, fraction: number, io: EclipseIo = browserEclipseIo, delay: number = VIEW_FRACTION_DELAY_MS) {
 	if (state.viewFraction === fraction) return
 	state.viewFraction = fraction
+	clearTimeout(viewFractionTimer)
+	viewFractionTimer = undefined
+	if (delay <= 0) return loadLocal(state, io)
+	viewFractionTimer = setTimeout(() => {
+		viewFractionTimer = undefined
+		void loadLocal(state, io)
+	}, delay)
+}
+
+// Asks at once for the Local View of a fraction still waiting to rest, as when the panel closes, so no timer outlives
+// the panel and the view drawn matches the fraction held; nothing is asked when none waits.
+export function settleViewFraction(state: LunarEclipseState, io: EclipseIo = browserEclipseIo) {
+	if (viewFractionTimer === undefined) return
+	clearTimeout(viewFractionTimer)
+	viewFractionTimer = undefined
 	return loadLocal(state, io)
 }
 

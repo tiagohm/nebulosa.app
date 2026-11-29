@@ -1,6 +1,6 @@
 import type { LocalViewHandedness, LocalViewOrientationMode } from 'api'
 import { cn } from 'cn'
-import { useRef } from 'react'
+import { useEffect } from 'react'
 import { useSnapshot } from 'valtio'
 import { formatGeographic, formatKilometers, formatLongDateTime, formatLongDuration, formatSentence } from '../../format'
 import { useDisplayZone, useToolLocation } from '../../location/useLocation'
@@ -14,7 +14,7 @@ import { Slider } from '../../ui/Slider'
 import { formatEclipseAngle, formatEclipseMagnitude, viewFractionOf } from '../eclipse/eclipse'
 import { EclipseLocationSection, EclipseZoneSelect, LocalContent } from '../eclipse/EclipsePanelParts'
 import { GlobalPointIcon } from './GlobalPointMarker'
-import { centralLineText, contactName, ECLIPSE_TYPE_NAMES, GLOBAL_POINTS, type GlobalPoint, globalPoints, loadLocal, selectEvent, selectMapPlace, selectPoint, setViewSettings, solarEclipseState, isStaleLocal, visibilityHeadline } from './solareclipse'
+import { centralLineText, contactName, ECLIPSE_TYPE_NAMES, GLOBAL_POINTS, type GlobalPoint, globalPoints, loadLocal, selectEvent, selectMapPlace, selectPoint, setViewFraction, setViewSettings, settleViewFraction, solarEclipseState, isStaleLocal, visibilityHeadline } from './solareclipse'
 import { SolarEclipseLocalView } from './SolarEclipseLocalView'
 
 // Local Circumstances panel of the Solar Eclipse Map, in the order an observer needs it: the location (the shared
@@ -89,15 +89,9 @@ export function SolarEclipsePanel() {
 	// Stage of the eclipse the Local View draws, as the slider holds it while its answer is on the way.
 	const fraction = state.viewFraction ?? (local && viewFractionOf(local, 'C1', 'C4'))
 	const stale = isStaleLocal(local, place)
-	const viewFractionTimer = useRef<Timer | undefined>(undefined)
 
-	function handleViewFraction(percent: number) {
-		const fraction = percent / 100
-		if (solarEclipseState.viewFraction === fraction) return
-		solarEclipseState.viewFraction = fraction
-		clearTimeout(viewFractionTimer.current)
-		viewFractionTimer.current = setTimeout(loadLocal, 500, solarEclipseState)
-	}
+	// A Local View still waiting for the slider to rest is asked for at once when the panel closes.
+	useEffect(() => () => void settleViewFraction(solarEclipseState), [])
 
 	return (
 		<>
@@ -166,7 +160,7 @@ export function SolarEclipsePanel() {
 				<CollapsibleSection id="solarEclipse.localView" title="Local View">
 					<LocalContent stale={stale}>
 						<SolarEclipseLocalView view={local.view} />
-						{fraction !== undefined && <Slider label="Instant drawn, % from C1 to C4" value={Math.round(fraction * 1000) / 10} min={0} max={100} step={0.1} onChange={handleViewFraction} />}
+						{fraction !== undefined && <Slider label="Instant drawn, % from C1 to C4" value={Math.round(fraction * 1000) / 10} min={0} max={100} step={0.1} onChange={(percent) => void setViewFraction(solarEclipseState, percent / 100)} />}
 						{local.view.time !== undefined && <DataRow label="Drawn at">{formatLongDateTime(local.view.time, timeZone)}</DataRow>}
 						{local.view.positionAngle !== undefined && <DataRow label={`Position angle${local.view.selectedEvent ? ` at ${local.view.selectedEvent}` : ''}`}>{formatEclipseAngle(local.view.positionAngle)}</DataRow>}
 						{local.view.zenithAngle !== undefined && <DataRow label={`Zenith angle${local.view.selectedEvent ? ` at ${local.view.selectedEvent}` : ''}`}>{formatEclipseAngle(local.view.zenithAngle)}</DataRow>}

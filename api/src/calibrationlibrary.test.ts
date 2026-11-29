@@ -427,6 +427,23 @@ describe('imports', () => {
 		expect(group.metadata.cameraName).toBe('Model')
 	})
 
+	test('a copy that fails removes the copies made before it, and the import can be committed again', async () => {
+		const { library, store } = open(local)
+		const folder = directory('import-copy')
+		const keywords = { GAIN: 0, IMAGETYP: 'Bias Frame' }
+		await writeFrame(join(folder, 'a.fit'), () => 100, keywords)
+		await writeFrame(join(folder, 'b.fit'), () => 100, keywords)
+		const job = await settled(library, (await library.startImport({ paths: [folder] })).jobId)
+		renameSync(join(folder, 'b.fit'), join(folder, 'b.away'))
+
+		await expect(library.commitImport(job.jobId, { cameraId: 'camera', copy: true })).rejects.toMatchObject({ code: 'importFailed' })
+		expect(existsSync(store.sourcesDirectory(job.jobId))).toBeFalse()
+		expect((await library.sources({}, 0, 50)).total).toBe(0)
+
+		renameSync(join(folder, 'b.away'), join(folder, 'b.fit'))
+		expect((await library.commitImport(job.jobId, { cameraId: 'camera', copy: true })).committed).toBe(2)
+	})
+
 	test('scans directories and single files together, finds a file once, and refuses a path it cannot read', async () => {
 		const { library } = open(local)
 		const folder = directory('import')

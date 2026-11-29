@@ -1137,6 +1137,25 @@ export class CalibrationLibrary implements Disposable {
 		const uncataloged = entering.filter((candidate) => (cameras[candidate.path] ?? cameraId) === undefined).length
 		if (uncataloged > 0) throw new LibraryError(`Choose the camera of the Equipment Catalog of ${uncataloged} files`, 409, 'cameraRequired')
 
+		let sources: CalibrationSource[]
+
+		try {
+			sources = await this.#importSources(jobId, entering, { classifications, cameraId, cameras, copy })
+			this.store.putSources(sources)
+		} catch (error) {
+			// Nothing entered: the copies made so far go, so the import can be committed again.
+			if (copy) await rm(this.store.sourcesDirectory(jobId), { recursive: true, force: true }).catch(() => undefined)
+			throw new LibraryError(`The files could not be imported (${errorCode(error) ?? (Error.isError(error) ? error.message : 'unexpected error')})`, 500, 'importFailed')
+		}
+
+		this.#saveImport(job, { candidates: undefined, scan: { ...job.scan!, committed: sources.length } })
+		this.#changed()
+		return { committed: sources.length }
+	}
+
+	// Returns the frames of the candidates an import commits, copying each file into the directory of the import when copy
+	// is set. Throws the failure of a copy, leaving the copies made before it.
+	async #importSources(jobId: string, entering: readonly EnteringCandidate[], { classifications = {}, cameraId, cameras = {}, copy = false }: Omit<ImportCommit, 'paths'>) {
 		const sources: CalibrationSource[] = []
 
 		for (const candidate of entering) {
@@ -1162,14 +1181,10 @@ export class CalibrationLibrary implements Disposable {
 				warnings.push(`Copied from ${candidate.path}`)
 			}
 
-			const source = makeSource('import', jobId, kind, path, candidate.format, bytes, mtimeMillis, { ...candidate.metadata, cameraId: camera }, warnings, { supported: candidate.metadata.bitpix !== 64 })
-			sources.push(source)
+			sources.push(makeSource('import', jobId, kind, path, candidate.format, bytes, mtimeMillis, { ...candidate.metadata, cameraId: camera }, warnings, { supported: candidate.metadata.bitpix !== 64 }))
 		}
 
-		this.store.putSources(sources)
-		this.#saveImport(job, { candidates: undefined, scan: { ...job.scan!, committed: sources.length } })
-		this.#changed()
-		return { committed: sources.length }
+		return sources
 	}
 
 	// Registers a frame the Flat Wizard published, as it is on the disk, after the frames of its session registered before. What a

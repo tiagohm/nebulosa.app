@@ -1,9 +1,10 @@
+import { open } from 'fs/promises'
 import { readImageFromFits, readImageFromXisf } from 'nebulosa/src/imaging/model/image'
 import { type CfaPattern, type Image, makeImageRawTypedArray, shiftCfaPattern } from 'nebulosa/src/imaging/model/types'
 import { clone } from 'nebulosa/src/imaging/processing/arithmetic'
 import { debayer } from 'nebulosa/src/imaging/processing/debayer'
 import { grayscale } from 'nebulosa/src/imaging/processing/geometry'
-import type { fileHandleSource } from 'nebulosa/src/io/file'
+import { fileHandleSource } from 'nebulosa/src/io/file'
 import { readFits } from 'nebulosa/src/io/formats/fits/fits'
 import { numericKeyword, uncompressedBitpixKeyword } from 'nebulosa/src/io/formats/fits/util'
 import { readXisf } from 'nebulosa/src/io/formats/xisf/xisf'
@@ -12,7 +13,8 @@ import { type ImageFormat, type ImageRect, precisionOf, type SampleConversion } 
 
 // Decoding of FITS and XISF images and of the grayscale copies star detection measures, whole or of one small region,
 // shared by the worker threads that decode them: the image worker of the image store and the guide frame worker of the
-// guiding sessions.
+// guiding sessions; and the read of a FITS file in the digital numbers of its source, shared by the frame measurements of
+// the Flat and Dark Library Wizards.
 
 // Seekable source of a FITS or XISF image: an open file or bytes in memory.
 export type ImageSource = ReturnType<typeof fileHandleSource> | ReturnType<typeof bufferSource>
@@ -32,6 +34,18 @@ export async function readImageFrom(source: ImageSource): Promise<{ readonly for
 	if (xisfImage) return { format: 'xisf', image: xisfImage }
 
 	return undefined
+}
+
+// Reads the image of a FITS file in the digital numbers of its source, with the precision its BITPIX needs (64 bits when
+// any of its HDUs needs them). Throws when the file cannot be opened or holds no readable FITS image.
+export async function readDigitalFits(path: string) {
+	await using source = fileHandleSource(await open(path, 'r'))
+	const fits = await readFits(source)
+	if (!fits) throw new Error('The frame is not a FITS file')
+	const precision = fits.hdus.some((hdu) => precisionOf(uncompressedBitpixKeyword(hdu.header, 0)) === 64) ? 64 : 32
+	const image = await readImageFromFits(fits, source, { sampleScale: 'digital', raw: precision })
+	if (!image) throw new Error('The FITS file holds no readable image')
+	return image
 }
 
 // Returns the grayscale copy of an image a star detection measures: a clone of a mono image, the luminance of an RGB

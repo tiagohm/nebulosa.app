@@ -1,13 +1,9 @@
-import { open } from 'fs/promises'
 import { analyzeFlat } from 'nebulosa/src/imaging/analysis/flat/flat'
 import { measureFlatSequenceFrame } from 'nebulosa/src/imaging/analysis/flat/sequence'
-import { readImageFromFits } from 'nebulosa/src/imaging/model/image'
 import type { DigitalImage } from 'nebulosa/src/imaging/model/types'
-import { fileHandleSource } from 'nebulosa/src/io/file'
-import { readFits } from 'nebulosa/src/io/formats/fits/fits'
 import { uncompressedBitpixKeyword } from 'nebulosa/src/io/formats/fits/util'
 import type { FlatFrameMeasurement, FlatWorkerRequest, FlatWorkerResponse } from './flatwizard.analysis'
-import { precisionOf } from './images'
+import { readDigitalFits } from './imagedecode'
 
 // Worker thread of the Flat Wizard frame analysis. It reads one acquired FITS file at a time from disk in
 // the digital-number scale of its source, never through the normalized documents of the image worker, runs
@@ -17,18 +13,6 @@ import { precisionOf } from './images'
 // worker to cancel one, or when it runs out of time.
 
 declare const self: Worker
-
-// Reads the image of a FITS file in digital numbers, with the precision its BITPIX needs. Throws when the
-// file cannot be opened or holds no readable FITS image.
-async function readDigitalFits(path: string) {
-	await using source = fileHandleSource(await open(path, 'r'))
-	const fits = await readFits(source)
-	if (!fits) throw new Error('The frame is not a FITS file')
-	const precision = fits.hdus.some((hdu) => precisionOf(uncompressedBitpixKeyword(hdu.header, 0)) === 64) ? 64 : 32
-	const image = await readImageFromFits(fits, source, { sampleScale: 'digital', raw: precision })
-	if (!image) throw new Error('The FITS file holds no readable image')
-	return image
-}
 
 // Returns the output bit depth of an image read from FITS: its BITPIX when it stores integers, undefined for floats.
 function outputBitDepth(image: DigitalImage) {

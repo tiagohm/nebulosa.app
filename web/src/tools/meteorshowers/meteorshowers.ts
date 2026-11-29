@@ -9,6 +9,7 @@ import { createRequestGuard } from '../../sky/selection'
 import { browserSkyIo, selectSkyObject, type SkyIo, type SkyState, skyState } from '../../sky/sky'
 import { addToObservingPlanner, planningSite, tonight } from '../observingplanner/observingplanner'
 import { browserPlannerIo, errorMessage, type PlannerIo } from '../planetary/planetary'
+import { occurrenceInstant } from './meteorshowers.format'
 
 // Meteor Showers of the tab: the section listed (the curated showers of one night at the tool's location, the curated
 // showers by their next maximum, the showers active now, or the whole IAU catalog), the evening of the night, the search
@@ -92,7 +93,7 @@ export interface MeteorShowersState {
 	eveningError?: string
 	// Month the calendar shows, YYYY-MM (UTC); absent until shown.
 	month?: string
-	// Occurrences of the month.
+	// Occurrences of the month and of the months beside it (calendarRequests).
 	calendar?: MeteorShowersCalendar
 	// Why the month could not be read.
 	calendarError?: string
@@ -217,22 +218,43 @@ export function monthOfTime(time: number) {
 	return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`
 }
 
-// Request of the calendar of a month: the curated showers in the upcoming section, every established or working shower
-// otherwise, never the removed records.
-export function calendarRequest(month: string, section: MeteorShowersSection): MeteorShowersCalendarRequest {
+// Requests of the calendar of a month (YYYY-MM): the month and the one on each side of it, since the server keeps the
+// events of a span inside its UTC months while the calendar lays them on the dates of the display zone, so an event near
+// a boundary of the UTC month may fall on a date of the month shown. A request names months of one civil UTC year, so a
+// month at the turn of a year takes two. They list the curated showers in the upcoming section, every established or
+// working shower otherwise, never the removed records.
+export function calendarRequests(month: string, section: MeteorShowersSection): MeteorShowersCalendarRequest[] {
 	const [year, value] = month.split('-').map(Number)
-	return { year, fromMonth: value, toMonth: value, filter: section === 'upcoming' ? { visual: true } : { status: ['established', 'working', 'toBeEstablished'] } }
+	const filter: MeteorShowersCalendarRequest['filter'] = section === 'upcoming' ? { visual: true } : { status: ['established', 'working', 'toBeEstablished'] }
+	const requests: MeteorShowersCalendarRequest[] = [{ year, fromMonth: Math.max(1, value - 1), toMonth: Math.min(12, value + 1), filter }]
+	if (value === 1) requests.unshift({ year: year - 1, fromMonth: 12, toMonth: 12, filter })
+	if (value === 12) requests.push({ year: year + 1, fromMonth: 1, toMonth: 1, filter })
+	return requests
 }
 
-// Reads the occurrences of the calendar's month, dropping the answer of a superseded request.
+// Merges the calendars of consecutive spans, in time order, into the calendar of their whole span: each occurrence and
+// each event once, an occurrence overlapping two spans being answered by both, in the order the server gives them.
+export function mergeCalendars(calendars: readonly MeteorShowersCalendar[]): MeteorShowersCalendar {
+	const entries = new Map(calendars.flatMap((calendar) => calendar.entries.map((entry) => [`${entry.id}|${JSON.stringify(entry.occurrence)}`, entry] as const)))
+	const events = new Map(calendars.flatMap((calendar) => calendar.annualEvents.map((event) => [event.id, event] as const)))
+	return {
+		revision: calendars[0].revision,
+		start: calendars[0].start,
+		end: calendars.at(-1)!.end,
+		entries: [...entries.values()].sort((a, b) => (occurrenceInstant(a.occurrence) ?? 0) - (occurrenceInstant(b.occurrence) ?? 0) || a.id.localeCompare(b.id)),
+		annualEvents: [...events.values()].sort((a, b) => a.time - b.time),
+	}
+}
+
+// Reads the occurrences of the calendar's month and of the months beside it, dropping the answer of a superseded request.
 export async function loadCalendar(state: MeteorShowersState, io: PlannerIo = browserPlannerIo) {
 	const month = (state.month ??= monthOfTime(io.time()))
 	const request = calendarGuard.begin()
 
 	try {
-		const calendar = await fetchJson<MeteorShowersCalendar>(io, '/api/meteor-showers/calendar', jsonInit('POST', calendarRequest(month, state.section), request.signal))
+		const calendars = await Promise.all(calendarRequests(month, state.section).map((body) => fetchJson<MeteorShowersCalendar>(io, '/api/meteor-showers/calendar', jsonInit('POST', body, request.signal))))
 		if (!request.current()) return
-		state.calendar = calendar
+		state.calendar = mergeCalendars(calendars)
 		state.calendarError = undefined
 	} catch (error) {
 		if (aborted(error) || !request.current()) return

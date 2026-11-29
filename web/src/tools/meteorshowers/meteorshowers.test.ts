@@ -4,7 +4,7 @@ import { shiftMonth } from '../../location/calendar'
 import { parseRoute, routePath } from '../../shell/route'
 import type { PlannerIo } from '../planetary/planetary'
 import { meteorCalendarWeeks } from './MeteorShowerCalendar'
-import { addDays, calendarRequest, createMeteorShowersState, daysBetween, listQuery, loadActivity, loadEvening, loadForecast, loadNight, loadPage, observingRequest, rankingRequest, rankingStartEvening, selectShower, setEvening } from './meteorshowers'
+import { addDays, calendarRequests, createMeteorShowersState, daysBetween, listQuery, loadActivity, loadCalendar, loadEvening, loadForecast, loadNight, loadPage, observingRequest, rankingRequest, rankingStartEvening, selectShower, setEvening } from './meteorshowers'
 import { bestWindow, formatEvening, formatNightsAway, formatOccurrencePeak, formatOccurrencePeriod, formatPeak, occurrenceInstant } from './meteorshowers.format'
 import { handleMeteorShowersEvent, type MeteorShowerSourcesState, refreshIauCatalog } from './meteorshowers.sources'
 import { windowsWeather } from './meteorshowers.weather'
@@ -46,8 +46,41 @@ describe('requests', () => {
 	})
 
 	test('the calendar of the upcoming section is the curated showers, never the removed records', () => {
-		expect(calendarRequest('2026-12', 'upcoming')).toEqual({ year: 2026, fromMonth: 12, toMonth: 12, filter: { visual: true } })
-		expect(calendarRequest('2027-01', 'all').filter).toEqual({ status: ['established', 'working', 'toBeEstablished'] })
+		expect(calendarRequests('2026-06', 'upcoming')).toEqual([{ year: 2026, fromMonth: 5, toMonth: 7, filter: { visual: true } }])
+		expect(calendarRequests('2027-01', 'all')[0].filter).toEqual({ status: ['established', 'working', 'toBeEstablished'] })
+	})
+
+	test('the calendar of a month reads the months beside it, across the turn of a year', () => {
+		const filter = { visual: true }
+		expect(calendarRequests('2026-12', 'upcoming')).toEqual([
+			{ year: 2026, fromMonth: 11, toMonth: 12, filter },
+			{ year: 2027, fromMonth: 1, toMonth: 1, filter },
+		])
+		expect(calendarRequests('2027-01', 'upcoming')).toEqual([
+			{ year: 2026, fromMonth: 12, toMonth: 12, filter },
+			{ year: 2027, fromMonth: 1, toMonth: 2, filter },
+		])
+	})
+
+	test('an event early on the first UTC day of the next month is shown on the last date of the month west of UTC', async () => {
+		const event = { id: 'QUA-2027-1', number: 10, year: 2027, kind: 'outburst', relation: 'secondary', time: Date.UTC(2027, 0, 1, 2), showerId: 'iau:10', attribution: 'Test', confidence: 'low' }
+		const occurrence = { visual: { start: Date.UTC(2026, 11, 28), end: Date.UTC(2027, 0, 12), peak: Date.UTC(2027, 0, 4) } }
+		const entry = { id: 'iau:10', name: 'Quadrantids', status: 'established', visual: true, occurrence }
+		const december = { revision: 1, start: Date.UTC(2026, 10, 1), end: Date.UTC(2027, 0, 1), entries: [entry], annualEvents: [] }
+		const january = { revision: 1, start: Date.UTC(2027, 0, 1), end: Date.UTC(2027, 1, 1), entries: [entry], annualEvents: [event] }
+		const { io, requests } = fakeIo(
+			() => json(december),
+			() => json(january),
+		)
+		const state = { ...createMeteorShowersState(), section: 'upcoming' as const, month: '2026-12' }
+		await loadCalendar(state, io)
+		expect(requests).toHaveLength(2)
+		expect(state.calendar?.entries).toHaveLength(1)
+		const day = meteorCalendarWeeks('2026-12', state.calendar!.entries, 'America/Sao_Paulo', state.calendar!.annualEvents)
+			.flat()
+			.find((each) => each.date === '2026-12-31')
+		expect(day?.inMonth).toBeTrue()
+		expect(day?.events.map((each) => each.id)).toEqual(['QUA-2027-1'])
 	})
 
 	test('a night asks for the darkness and altitudes in radians, and the evening defaults to tonight', async () => {

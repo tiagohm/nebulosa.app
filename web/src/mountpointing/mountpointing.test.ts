@@ -286,6 +286,23 @@ test('the models in force follow their sequence, and a restart of the server lea
 	expect(state.activations).toEqual({})
 })
 
+test('an activation event during the read of the models in force keeps the other mounts of the snapshot', async () => {
+	const state = runtime()
+	const suspended = { hardwareId: 'a', modelId: 'm1', state: 'suspended', reason: 'synced' } as PointingActivation
+	state.activations.a = { ...suspended, state: 'active' }
+	const answer = Promise.withResolvers<Response>()
+	const read = refreshMountPointing(state, (url: string) => (url.endsWith('/activations') ? answer.promise : json(snapshot({ sessions: [] } as never))))
+
+	// A corrected GoTo of another mount is audited while the snapshot is read.
+	handleMountPointingEvent(state, { type: 'mountPointing:activation', hardwareId: 'b', activation: { ...suspended, hardwareId: 'b', state: 'active' }, sequence: 8 }, ignore)
+	answer.resolve(Response.json({ activations: [suspended], sequence: 7 }))
+	await read
+
+	expect(state.activations.a.state).toBe('suspended')
+	expect(state.activations.b.state).toBe('active')
+	expect(state.activationSequence).toBe(8)
+})
+
 test('a preview keeps the plan of its camera and reports a refusal', async () => {
 	const state = runtime()
 	const mount = { connectionId: 'c', deviceId: 'm' }

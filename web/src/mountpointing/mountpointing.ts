@@ -80,6 +80,13 @@ let appliedSinceRefresh = 0
 // Refreshes of the sessions, ordered against the events applied meanwhile.
 const sessionRefreshes = new SnapshotRefreshes()
 
+// Refreshes of the models in force, ordered against the activation events applied meanwhile, by mount hardware id.
+const activationRefreshes = new SnapshotRefreshes()
+
+// Highest sequence of the activation events applied since the latest refresh of the models in force started, 0 for none;
+// the sequence of a snapshot restarts with the server.
+let activationsSinceRefresh = 0
+
 // Label of each session state.
 export const MOUNT_POINTING_STATE_LABELS: Readonly<Record<MountPointingState, string>> = {
 	preparing: 'Preparing',
@@ -256,6 +263,8 @@ function applySessionEvent(state: MountPointingRuntime, session: MountPointingSe
 function applyActivationEvent(state: MountPointingRuntime, { hardwareId, activation, sequence }: Extract<ServerEvent, { readonly type: 'mountPointing:activation' }>) {
 	if (sequence <= state.activationSequence) return
 	state.activationSequence = sequence
+	activationsSinceRefresh = Math.max(activationsSinceRefresh, sequence)
+	activationRefreshes.updated(hardwareId)
 	if (activation) state.activations[hardwareId] = activation
 	else delete state.activations[hardwareId]
 }
@@ -274,20 +283,23 @@ export async function refreshMountPointing(state: MountPointingRuntime, request:
 	await Promise.all([refreshModels(state, request), refreshSessions(state, request), refreshActivations(state, request)])
 }
 
-// Replaces the models in force with the server's, which holds none after a restart. A snapshot older than an event applied
-// meanwhile is dropped.
+// Replaces the models in force with the server's, which holds none after a restart, leaving the mounts an activation event
+// changed during the request as the event set them.
 async function refreshActivations(state: MountPointingRuntime, request: ApiFetch) {
-	const started = state.activationSequence
+	const token = activationRefreshes.start()
+	activationsSinceRefresh = 0
 
 	try {
 		const response = await request('/api/mount-pointing/activations')
-		if (!response.ok) return
+		if (!response.ok || !activationRefreshes.current(token)) return
 		const { activations, sequence } = (await response.json()) as PointingActivationsSnapshot
-		if (state.activationSequence !== started) return
-		state.activations = Object.fromEntries(activations.map((activation) => [activation.hardwareId, activation]))
-		state.activationSequence = sequence
+		if (!activationRefreshes.current(token)) return
+		state.activations = activationRefreshes.merge(state.activations, activations, (activation) => activation.hardwareId)
+		state.activationSequence = Math.max(sequence, activationsSinceRefresh)
 	} catch {
 		// The server is unreachable; the next socket open refreshes the models in force.
+	} finally {
+		activationRefreshes.end(token)
 	}
 }
 

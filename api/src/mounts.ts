@@ -386,11 +386,12 @@ export class MountCommands implements Disposable {
 		if (azimuth === undefined || altitude === undefined) return errorResponse('An observer is required', 422, 'invalidParameter')
 		if (altitude < 0) return errorResponse('The target is below the horizon', 422, 'invalidParameter')
 
-		const planned = this.#planned(mount, { type: 'JNOW', JNOW: { x: rightAscension, y: declination } })
-		if (planned.status === 'refused') return errorResponse(planned.error, 422, 'correctionRefused')
-		// Locating the object may take seconds, during which the mount may have been parked or taken by another operation.
+		// Locating the object may take seconds, during which the mount may have been parked or taken by another operation; both
+		// are refused before the plan, whose audit would otherwise name a GoTo that never ran.
 		if (mount.parked || mount.parking) return errorResponse('The mount is parked', 409, 'unsupported')
 		if (!this.operations.available(mount)) return errorResponse('The mount is busy', 409, 'busy')
+		const planned = this.#planned(mount, { type: 'JNOW', JNOW: { x: rightAscension, y: declination } })
+		if (planned.status === 'refused') return errorResponse(planned.error, 422, 'correctionRefused')
 		const below = planned.status === 'corrected' ? slewRefusal('mount.goto', mount, planned.target, observer) : undefined
 		if (below) return errorResponse(...below)
 
@@ -435,6 +436,8 @@ export class MountCommands implements Disposable {
 		const coordinate = targetCoordinate(request.target)
 		const refused = slewRefusal('mount.goto', mount, coordinate, request.observer)
 		if (refused) return refusal(...refused)
+		// Refused before the plan, whose audit would otherwise name a GoTo that never ran.
+		if (!this.operations.admits(mount, invocation)) return refusal('The device is busy', 409, 'busy')
 
 		const planned = this.#planned(mount, coordinate)
 		if (planned.status === 'refused') return refusal(planned.error, 422, 'correctionRefused')

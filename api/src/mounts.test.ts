@@ -179,6 +179,23 @@ test('a GoTo from inside an operation refused by the model or the horizon comman
 	expect(goTo).not.toHaveBeenCalled()
 })
 
+test('a GoTo refused because the mount is held never asks the model for a plan', async () => {
+	const { id, commands, operations, mount, plans } = await setupCorrected((target) => ({ status: 'corrected', target: target as MountTargetCoordinate<number>, options: { tolerance: 0 }, pierSide: 'WEST', modelId: 'model', revisionId: 'revision' }))
+	const { observer } = zenithOf(mount)
+	const released = Promise.withResolvers<void>()
+	const holder = operations.coordinator.start('holder', [{ key: resourceKey(mount), device: mount }], async () => {
+		await released.promise
+		return successfulOperationResult(undefined)
+	})
+
+	const refused = commands.goTo(id, mount.id, { token: 'held', target: currentTarget(mount, deg(1)), observer })
+	expect(refused.status).toBe(409)
+	expect(plans).toHaveLength(0)
+
+	released.resolve()
+	await holder.result
+})
+
 test('a GoTo without a model in force goes as asked from inside an operation', async () => {
 	const { commands, operations, mount } = await setupCorrected((target) => ({ status: 'uncorrected', target }))
 	const { target, observer } = zenithOf(mount)

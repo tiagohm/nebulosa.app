@@ -63,9 +63,9 @@ export function AddToPlan({ target, onClose, location, siteId, eveningDate, cons
 		}
 
 		if (!location || !eveningDate || !constraints) return
-		const id = await createPlan(observingPlansState, newPlanDocument(name.trim() || `Night of ${eveningDate}`, location, siteId, eveningDate, constraints, [newItem(target, constraints)]))
+		const { id, error } = await createPlan(observingPlansState, newPlanDocument(name.trim() || `Night of ${eveningDate}`, location, siteId, eveningDate, constraints, [newItem(target, constraints)]))
 		if (!id) {
-			setError('The plan could not be created.')
+			setError(`The plan could not be created: ${error}`)
 			return
 		}
 

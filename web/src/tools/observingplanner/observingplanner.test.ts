@@ -9,6 +9,7 @@ import type { SkyIo, SkyState } from '../../sky/sky'
 import {
 	addToObservingPlanner,
 	analyze,
+	createPlan,
 	listCatalog,
 	conflictSentence,
 	createObservingPlannerState,
@@ -417,4 +418,23 @@ test('analyzing another target drops the analysis of the one before', () => {
 	const { io: planner } = io(() => new Promise<Response>(() => {}))
 	void analyze(state, SITE, { target: { kind: 'catalog', id: 2 }, name: 'B' }, planner)
 	expect(state.analysis).toBeUndefined()
+})
+
+test('a plan deleted elsewhere while this tab edits it stays until its save meets the deletion', () => {
+	const state = plansState()
+	state.plans.a = plan('a', 1)
+	state.drafts.a = { document: plan('a', 1), revision: 1 }
+	handleObservingPlanEvent(state, { type: 'observingPlan:removed', id: 'a' })
+	expect(state.plans.a).toBeDefined()
+
+	handleObservingPlanEvent(state, { type: 'observingPlan:removed', id: 'b' })
+	expect(state.plans.b).toBeUndefined()
+})
+
+test('a refused creation says why and leaves no error on a plan', async () => {
+	const state = plansState()
+	const { io: planner } = io(() => respond({ error: 'The site is not valid' }, 400))
+	const created = await createPlan(state, plan('x', 0), planner)
+	expect(created).toEqual({ error: 'The site is not valid' })
+	expect(state.errors).toEqual({})
 })

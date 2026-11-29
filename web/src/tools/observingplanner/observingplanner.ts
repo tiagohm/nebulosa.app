@@ -658,12 +658,13 @@ export async function refreshObservingPlans(state: ObservingPlansState, io: Pick
 	}
 }
 
-// Applies an event of the saved plans.
+// Applies an event of the saved plans. A plan another tab deleted while this one holds a draft of it stays, as a read of
+// the plans keeps it, so the save of the draft meets the deletion as a conflict the operator answers.
 export function handleObservingPlanEvent(state: ObservingPlansState, event: ServerEvent) {
 	if (event.type === 'observingPlan:updated') applyPlan(state, event.plan)
 	else if (event.type === 'observingPlan:removed') {
 		removedSinceRead.add(event.id)
-		delete state.plans[event.id]
+		if (!state.drafts[event.id]) delete state.plans[event.id]
 	}
 }
 
@@ -765,31 +766,33 @@ export async function overwritePlan(state: ObservingPlansState, id: string, io: 
 	await flushPlan(state, id, io)
 }
 
-// Creates a plan and returns its id; undefined when the server refused it.
-export async function createPlan(state: ObservingPlansState, document: ObservingPlanDocument, io: ObservingPlannerIo = browserObservingPlannerIo) {
+// Outcome of creating or copying a plan: the id of the new plan, or why the server refused it.
+export type PlanCreation = { readonly id: string; readonly error?: undefined } | { readonly id?: undefined; readonly error: string }
+
+// Creates a plan and answers its id, or why the server refused it.
+export async function createPlan(state: ObservingPlansState, document: ObservingPlanDocument, io: ObservingPlannerIo = browserObservingPlannerIo): Promise<PlanCreation> {
 	const id = io.id()
 
 	try {
 		const plan = await fetchJson<ObservingPlan>(io, `/api/observing-planner/plans/${encodeURIComponent(id)}`, jsonInit('PUT', { ...documentOf(document), revision: 0 }))
 		applyPlan(state, plan)
-		return id
+		return { id }
 	} catch (error) {
-		state.errors[id] = errorMessage(error)
-		return undefined
+		return { error: errorMessage(error) }
 	}
 }
 
-// Copies a plan under a new name and returns the id of the copy; undefined when the server refused it.
-export async function duplicatePlan(state: ObservingPlansState, id: string, name: string, io: ObservingPlannerIo = browserObservingPlannerIo) {
+// Copies a plan under a new name and answers the id of the copy, or why the server refused it; the plan copied is left
+// as it is, its own save status included.
+export async function duplicatePlan(state: ObservingPlansState, id: string, name: string, io: ObservingPlannerIo = browserObservingPlannerIo): Promise<PlanCreation> {
 	const copy = io.id()
 
 	try {
 		const plan = await fetchJson<ObservingPlan>(io, `/api/observing-planner/plans/${encodeURIComponent(id)}/duplicate`, jsonInit('POST', { id: copy, name }))
 		applyPlan(state, plan)
-		return copy
+		return { id: copy }
 	} catch (error) {
-		state.errors[id] = errorMessage(error)
-		return undefined
+		return { error: errorMessage(error) }
 	}
 }
 

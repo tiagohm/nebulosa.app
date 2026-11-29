@@ -1,4 +1,4 @@
-import type { ObservingConstraints, ObservingPlanDocument, ObservingPlanItem, ObservingPlanItemPreview, ObservingPlanPreview } from 'api'
+import type { ObservingConstraints, ObservingPlan, ObservingPlanDocument, ObservingPlanItem, ObservingPlanItemPreview, ObservingPlanPreview } from 'api'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { formatDegrees, formatHours, formatSpan, formatSentence } from '../../format'
@@ -140,6 +140,8 @@ export function PlanSection({ planId, location, siteId, onAnalyze }: PlanSection
 	const timeZone = displayZone.zone
 	const now = useNow(!!document, NOW_INTERVAL_MS)
 	const [creating, setCreating] = useState(false)
+	// Why the latest creation or copy of a plan was refused; cleared by the next one.
+	const [actionError, setActionError] = useState<string>()
 	const [removed, setRemoved] = useState<RemovedItem>()
 	const [selection, setSelection] = useState<string>()
 
@@ -158,10 +160,20 @@ export function PlanSection({ planId, location, siteId, onAnalyze }: PlanSection
 	async function create() {
 		if (!location || !tool.eveningDate || !tool.constraints) return
 		setCreating(true)
-		const id = await createPlan(observingPlansState, newPlanDocument(`Night of ${tool.eveningDate}`, location, siteId, tool.eveningDate, tool.constraints))
+		const { id, error } = await createPlan(observingPlansState, newPlanDocument(`Night of ${tool.eveningDate}`, location, siteId, tool.eveningDate, tool.constraints))
 		setCreating(false)
+		setActionError(error)
 		if (id) openPlan(observingPlannerState, id)
 	}
+
+	// Copies the plan shown and opens the copy, or says why it could not be copied.
+	async function duplicate(plan: ObservingPlan) {
+		const { id, error } = await duplicatePlan(observingPlansState, plan.id, `${plan.name} (copy)`)
+		setActionError(error)
+		if (id) openPlan(observingPlannerState, id)
+	}
+
+	const actionNotice = actionError && <Notice error>{formatSentence(actionError)}</Notice>
 
 	const newPlan = (
 		<Button disabled={!location || !tool.eveningDate || !tool.constraints || creating} title={location ? undefined : 'Set the observing site of this profile first'} onClick={() => void create()}>
@@ -176,6 +188,7 @@ export function PlanSection({ planId, location, siteId, onAnalyze }: PlanSection
 					<h2 className="m-0 text-base font-medium text-ink-100">Saved plans</h2>
 					{newPlan}
 				</div>
+				{actionNotice}
 				{!plans.loaded ? (
 					<p className="m-0 text-sm text-ink-300">Loading the plans…</p>
 				) : list.length === 0 ? (
@@ -198,51 +211,47 @@ export function PlanSection({ planId, location, siteId, onAnalyze }: PlanSection
 	}
 
 	const header = (
-		<div className="flex flex-wrap items-end gap-2">
-			<VirtualSelect
-				label="Plan"
-				searchable
-				searchPlaceholder="Plan name…"
-				className="min-w-56 flex-1"
-				options={['', ...list.map((plan) => plan.id)]}
-				value={planId && saved ? planId : ''}
-				onChange={(id) => openPlan(observingPlannerState, id || undefined)}
-				format={(id) => (id && plans.plans[id] ? planLabel(plans.plans[id]) : 'All plans')}
-			/>
-			{saved && (
-				<span className="flex h-9.5 items-center">
-					<StatusBadge {...SAVE_STATUS_LABELS[planSaveStatus(plans, saved.id)]} />
-				</span>
-			)}
-			{newPlan}
-			{saved && (
-				<>
-					<Button
-						variant="secondary"
-						onClick={() =>
-							void duplicatePlan(observingPlansState, saved.id, `${saved.name} (copy)`).then((id) => {
-								if (id) openPlan(observingPlannerState, id)
-							})
-						}
-					>
-						Duplicate
-					</Button>
-					<ConfirmButton
-						title="Delete plan?"
-						message={`Delete ${saved.name} and its ${itemCount(saved.items.length)}? This cannot be undone.`}
-						confirmLabel="Delete"
-						destructive
-						onConfirm={() =>
-							void deletePlan(observingPlansState, saved.id).then(() => {
-								if (!observingPlansState.plans[saved.id]) openPlan(observingPlannerState, undefined)
-							})
-						}
-					>
-						Delete
-					</ConfirmButton>
-				</>
-			)}
-		</div>
+		<>
+			<div className="flex flex-wrap items-end gap-2">
+				<VirtualSelect
+					label="Plan"
+					searchable
+					searchPlaceholder="Plan name…"
+					className="min-w-56 flex-1"
+					options={['', ...list.map((plan) => plan.id)]}
+					value={planId && saved ? planId : ''}
+					onChange={(id) => openPlan(observingPlannerState, id || undefined)}
+					format={(id) => (id && plans.plans[id] ? planLabel(plans.plans[id]) : 'All plans')}
+				/>
+				{saved && (
+					<span className="flex h-9.5 items-center">
+						<StatusBadge {...SAVE_STATUS_LABELS[planSaveStatus(plans, saved.id)]} />
+					</span>
+				)}
+				{newPlan}
+				{saved && (
+					<>
+						<Button variant="secondary" onClick={() => void duplicate(saved)}>
+							Duplicate
+						</Button>
+						<ConfirmButton
+							title="Delete plan?"
+							message={`Delete ${saved.name} and its ${itemCount(saved.items.length)}? This cannot be undone.`}
+							confirmLabel="Delete"
+							destructive
+							onConfirm={() =>
+								void deletePlan(observingPlansState, saved.id).then(() => {
+									if (!observingPlansState.plans[saved.id]) openPlan(observingPlannerState, undefined)
+								})
+							}
+						>
+							Delete
+						</ConfirmButton>
+					</>
+				)}
+			</div>
+			{actionNotice}
+		</>
 	)
 
 	if (!document || !saved) {

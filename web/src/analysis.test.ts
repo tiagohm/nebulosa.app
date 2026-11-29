@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { AnalysisJob } from 'api'
-import { type AnalysisJobs, analysisElapsed, trackJob } from './analysis'
+import { type AnalysisJobs, analysisElapsed, FetchedImages, MAX_FETCHED_IMAGES, trackJob } from './analysis'
 
 function job(patch: Partial<AnalysisJob> & { readonly summary?: { readonly elapsed: number } } = {}) {
 	return { jobId: 'job', imageId: 'image', state: 'queued', queuedAt: 0, ...patch } as const
@@ -27,4 +27,18 @@ test('the jobs of images of their own stay bounded, the newest kept', () => {
 	expect(Object.keys(state.results).length).toBeLessThanOrEqual(257)
 	expect(state.latest.frame999).toBe('j999')
 	expect(state.jobs.j0).toBeUndefined()
+})
+
+test('the images fetched stay bounded, the ones added longest ago forgotten first', () => {
+	const fetched = new FetchedImages()
+	for (let i = 0; i < MAX_FETCHED_IMAGES; i++) expect(fetched.add(`i${i}`)).toEqual([])
+
+	// Adding an image again makes it the newest.
+	fetched.add('i0')
+	expect(fetched.add('new')).toEqual(['i1'])
+	expect(fetched.has('i0')).toBeTrue()
+	expect(fetched.has('i1')).toBeFalse()
+
+	fetched.delete('new')
+	expect(fetched.has('new')).toBeFalse()
 })

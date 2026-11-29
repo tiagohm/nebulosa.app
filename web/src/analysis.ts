@@ -21,6 +21,37 @@ export function setAnalysisImagesInUse(images: () => Iterable<string>) {
 	imagesInUse = images
 }
 
+// Most images whose kept jobs or context a store remembers having fetched: every frame a camera tab shows asks for its
+// own, so the oldest are forgotten, and asked for again if shown again.
+export const MAX_FETCHED_IMAGES = 64
+
+// Ids of the images a store fetched something of, or is fetching, the least recently added first, at most
+// MAX_FETCHED_IMAGES.
+export class FetchedImages {
+	// Ids in the order they were added.
+	readonly #ids = new Set<string>()
+
+	// Whether an image was fetched, or is being fetched.
+	has(imageId: string) {
+		return this.#ids.has(imageId)
+	}
+
+	// Records an image as fetched, forgetting the images added longest ago beyond MAX_FETCHED_IMAGES; returns the ids
+	// forgotten, whose fetched data the store may drop.
+	add(imageId: string): string[] {
+		this.#ids.delete(imageId)
+		this.#ids.add(imageId)
+		const forgotten = [...this.#ids].slice(0, Math.max(0, this.#ids.size - MAX_FETCHED_IMAGES))
+		for (const id of forgotten) this.#ids.delete(id)
+		return forgotten
+	}
+
+	// Forgets an image, so the next request fetches it again.
+	delete(imageId: string) {
+		this.#ids.delete(imageId)
+	}
+}
+
 // Order of the states of a job: waiting, running, then ended.
 const STATE_ORDER: Readonly<Record<AnalysisJobState, number>> = { queued: 0, running: 1, completed: 2, failed: 2, cancelled: 2 }
 

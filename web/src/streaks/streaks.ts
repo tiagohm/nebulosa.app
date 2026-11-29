@@ -2,7 +2,7 @@ import type { ServerEvent, StreakDetectionJob, StreakDetectionRequest, StreakDet
 import type { StreakClass } from 'nebulosa/src/imaging/analysis/streak/classification.types'
 import { DEFAULT_STREAK_DETECTION_OPTIONS } from 'nebulosa/src/imaging/analysis/streak/types'
 import { proxy, ref } from 'valtio'
-import { latestOf, trackJob } from '../analysis'
+import { FetchedImages, latestOf, trackJob } from '../analysis'
 import { type ApiFetch, browserFetch, jsonInit, responseError } from '../http'
 import type { Point, Rect } from '../viewer/transform'
 
@@ -99,7 +99,7 @@ export function handleStreaksEvent(state: StreaksState, event: ServerEvent) {
 }
 
 // Images whose kept jobs were fetched, or are being fetched, by this tab.
-const fetchedImages = new Set<string>()
+const fetchedImages = new FetchedImages()
 
 // Fetches once the completed jobs the server keeps for an image, which may be older than the jobs of the snapshot.
 export async function loadImageStreakJobs(state: StreaksState, imageId: string, request: ApiFetch = browserFetch) {

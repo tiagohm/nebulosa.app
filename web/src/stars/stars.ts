@@ -1,6 +1,6 @@
 import type { ServerEvent, StarAcceptance, StarDetectionJob, StarDetectionRequest, StarDetectionResult, StarDetectionSettings, StarDetectionSnapshot } from 'api'
 import { proxy, ref } from 'valtio'
-import { latestOf, trackJob } from '../analysis'
+import { FetchedImages, latestOf, trackJob } from '../analysis'
 import { type ApiFetch, browserFetch, jsonInit, responseError } from '../http'
 import type { Point, Rect } from '../viewer/transform'
 
@@ -109,7 +109,7 @@ export function handleStarsEvent(state: StarsState, event: ServerEvent) {
 }
 
 // Images whose kept jobs were fetched, or are being fetched, by this tab.
-const fetchedImages = new Set<string>()
+const fetchedImages = new FetchedImages()
 
 // Fetches once the completed jobs the server keeps for an image, such as the Auto Focus measurement of a frame
 // shown later, which may be older than the jobs of the snapshot.

@@ -1,6 +1,6 @@
 import type { AnnotationBodies, AnnotationImageContext, AnnotationJob, AnnotationKind, AnnotationObject, AnnotationRequest, AnnotationResult, AnnotationSnapshot, MinorBody, MinorBodySearchResponse, ServerEvent } from 'api'
 import { proxy, ref } from 'valtio'
-import { latestOf, trackJob } from '../analysis'
+import { FetchedImages, latestOf, trackJob } from '../analysis'
 import { type ApiFetch, browserFetch, jsonInit, responseError } from '../http'
 
 // Annotation jobs of the server as this tab knows them, for the Annotation tool of the Images workspace. The server
@@ -33,10 +33,10 @@ export const annotationsState = proxy<AnnotationsState>({ jobs: {}, latest: {}, 
 const fetching = new Set<string>()
 
 // Images whose context was fetched, or is being fetched, by this tab.
-const fetchedContexts = new Set<string>()
+const fetchedContexts = new FetchedImages()
 
 // Images whose kept jobs were fetched, or are being fetched, by this tab.
-const fetchedImages = new Set<string>()
+const fetchedImages = new FetchedImages()
 
 // Returns the key of the latest job of a kind of an image.
 export function annotationKey(imageId: string, kind: AnnotationKind): string {
@@ -220,10 +220,12 @@ export async function resolveMinorBody(object: Pick<AnnotationObject, 'id'>, req
 }
 
 // Fetches once the observation date and site an image header gives, which its annotations use. An image's
-// header never changes, so the context is never fetched again; a failed fetch is retried by the next call.
+// header never changes, so the context is not fetched again while it is among the MAX_FETCHED_IMAGES images fetched last;
+// a failed fetch is retried by the next call.
 export async function loadAnnotationContext(state: AnnotationsState, imageId: string, request: ApiFetch = browserFetch) {
 	if (fetchedContexts.has(imageId)) return
-	fetchedContexts.add(imageId)
+	// The context of an image forgotten is dropped too, and fetched again if it is shown again.
+	for (const forgotten of fetchedContexts.add(imageId)) delete state.contexts[forgotten]
 
 	try {
 		const response = await request(`/api/images/${encodeURIComponent(imageId)}/annotations/context`)

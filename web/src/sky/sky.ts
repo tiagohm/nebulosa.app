@@ -119,8 +119,10 @@ export const skyState = proxy<SkyState>({ following: false, panel: 'inspector' }
 // Requests of the current selection; a new selection supersedes them.
 const selectionGuard = createRequestGuard()
 
-// Forced refresh asked while the selection was loading, run once that load ends; a new selection drops it.
+// Latest refresh asked while the selection was loading, run once that load ends; a new selection drops it.
 let deferredRefresh: (() => void) | undefined
+// Whether the deferred refresh is forced, so a later refresh that is not never replaces it.
+let deferredForced = false
 
 // Download of the J2000 map catalog of the tab, started on the first visit to the workspace.
 let mapCatalog: Promise<SkyMapCatalog> | undefined
@@ -184,6 +186,7 @@ export function selectSkyObject(state: SkyState, input: SkySelectionInput, obser
 	}
 
 	deferredRefresh = undefined
+	deferredForced = false
 	state.following = false
 	state.selection = { ref: input.ref, key, source: input.source, category: input.category, name: input.name, minorBody: input.minorBody, loading: true }
 	if (state.panel !== 'framing') state.panel = 'inspector'
@@ -194,6 +197,7 @@ export function selectSkyObject(state: SkyState, input: SkySelectionInput, obser
 export function clearSkySelection(state: SkyState) {
 	selectionGuard.cancel()
 	deferredRefresh = undefined
+	deferredForced = false
 	state.following = false
 	state.selection = undefined
 }
@@ -202,13 +206,18 @@ export function clearSkySelection(state: SkyState) {
 // instant shown), keeping its details. The map passes the instant of its own update, so the map, the
 // position, and the events show the same instant. Skips a selection still loading or whose latest request
 // was within the tolerance of the instant, so remounting the workspace, a fast clock, or a failing service
-// never piles up requests. A forced refresh of a selection still loading waits for that load to end instead.
+// never piles up requests. The latest refresh asked while the selection loads waits for that load to end instead and
+// then runs for the instant shown, so a clock moved meanwhile is followed; a forced one is kept over a later one.
 export async function refreshSkySelection(state: SkyState, observer: GeographicLocation | undefined, options: SkyRefreshOptions = REALTIME_REFRESH, io: SkyIo = browserSkyIo, time: number = io.time()): Promise<void> {
 	const selection = state.selection
 	if (!selection) return
 
 	if (selection.loading) {
-		if (options.force) deferredRefresh = () => void refreshSkySelection(state, observer, options, io)
+		if (options.force || !deferredForced) {
+			deferredRefresh = () => void refreshSkySelection(state, observer, options, io)
+			deferredForced = !!options.force
+		}
+
 		return
 	}
 
@@ -318,6 +327,7 @@ async function loadSelection(state: SkyState, observer: GeographicLocation | und
 	state.selection!.loading = false
 	const deferred = deferredRefresh
 	deferredRefresh = undefined
+	deferredForced = false
 	deferred?.()
 }
 

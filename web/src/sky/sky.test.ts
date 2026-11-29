@@ -217,6 +217,26 @@ test('a forced refresh asked while the selection loads runs once that load ends'
 	expect(pending.filter((e) => e.url === '/api/sky/position')).toHaveLength(0)
 })
 
+test('a refresh asked while the selection loads runs once that load ends, for the instant shown then', async () => {
+	const state = proxy<SkyState>({ following: false, panel: 'inspector' })
+	const { io, pending, release } = fakeApi()
+	let time = 1_000
+	const clock: SkyIo = { ...io, time: () => time }
+
+	selectSkyObject(state, { ref: { kind: 'body', code: '599' }, source: 'map', name: 'Jupiter', category: 'solarSystem' }, undefined, clock)
+
+	// The operator steps a fixed clock while the first position loads.
+	time = 5_000_000
+	void refreshSkySelection(state, undefined, { tolerance: 0, mode: 'accurate' }, clock)
+	expect(pending.filter((e) => e.url === '/api/sky/position')).toHaveLength(1)
+
+	await release((url) => url === '/api/sky/position', { position: position(1) })
+	const next = pending.filter((e) => e.url === '/api/sky/position')
+	expect(next).toHaveLength(1)
+	expect((next[0].body as { time: number }).time).toBe(5_000_000)
+	expect(state.selection?.requestedTime).toBe(5_000_000)
+})
+
 test('a new selection drops the forced refresh of the previous one', async () => {
 	const state = proxy<SkyState>({ following: false, panel: 'inspector' })
 	const { io, pending, release } = fakeApi()

@@ -29,9 +29,12 @@ export function useAnnotationResult(imageId: string | undefined, kind: Annotatio
 	const job = imageId === undefined ? undefined : shownAnnotationJob(annotations, imageId, kind)
 	const completed = job?.jobId
 
+	// Fetched again when its result was forgotten to bound the results kept, while it is still the one shown.
+	const missing = completed !== undefined && annotations.results[completed] === undefined && annotations.resultErrors[completed] === undefined
+
 	useEffect(() => {
 		if (completed) void loadAnnotationResult(annotationsState, completed)
-	}, [completed])
+	}, [completed, missing])
 
 	useEffect(() => {
 		if (imageId && !latest) void loadImageAnnotations(annotationsState, imageId)

@@ -28,9 +28,12 @@ export function useStreakResult(imageId: string | undefined): StreakResultView {
 	const job = imageId === undefined ? undefined : shownStreakJob(streaks, imageId)
 	const completed = job?.jobId
 
+	// Fetched again when its result was forgotten to bound the results kept, while it is still the one shown.
+	const missing = completed !== undefined && streaks.results[completed] === undefined && streaks.resultErrors[completed] === undefined
+
 	useEffect(() => {
 		if (completed) void loadStreakResult(streaksState, completed)
-	}, [completed])
+	}, [completed, missing])
 
 	useEffect(() => {
 		if (imageId && !latest) void loadImageStreakJobs(streaksState, imageId)

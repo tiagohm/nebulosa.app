@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { PlateSolveJob, PlateSolveResult } from 'api'
 import type { PlateSolution } from 'nebulosa/src/astrometry/solvers/platesolver'
 import { proxy } from 'valtio'
+import { setAnalysisImagesInUse } from '../analysis'
 import {
 	completedJobs,
 	effectivePlateSolveRequest,
@@ -242,4 +243,20 @@ describe('mount sync', () => {
 		expect(mountSyncBlocker(ready, { parked: false, parking: false }, true)).toBe('A command of the mount is in flight.')
 		expect(mountSyncBlocker(ready, { parked: false, parking: false }, false)).toBeUndefined()
 	})
+})
+
+test('the solution an image shows stays while the jobs of hundreds of other images are forgotten', () => {
+	const s = state()
+	setAnalysisImagesInUse(() => ['A'])
+	handlePlateSolvingEvent(s, { type: 'plateSolving:updated', job: job({ jobId: 'a1', imageId: 'A', state: 'completed', queuedAt: 1, summary: { outcome: 'solved' } as PlateSolveJob['summary'] }) })
+	s.results.a1 = result({ jobId: 'a1', imageId: 'A' })
+	// A solve again of A ends without a solution: A keeps showing the solution of a1.
+	handlePlateSolvingEvent(s, { type: 'plateSolving:updated', job: job({ jobId: 'a2', imageId: 'A', state: 'completed', queuedAt: 2, summary: { outcome: 'noSolution' } as PlateSolveJob['summary'] }) })
+
+	// A camera operation solves every frame, each an image of its own.
+	for (let i = 0; i < 300; i++) handlePlateSolvingEvent(s, { type: 'plateSolving:updated', job: job({ jobId: `f${i}`, imageId: `frame${i}`, state: 'completed', queuedAt: 10 + i }) })
+
+	expect(Object.keys(s.jobs).length).toBeLessThanOrEqual(258)
+	expect(selectedSolution(s, 'A', undefined)).toEqual(SOLUTION)
+	setAnalysisImagesInUse(() => [])
 })

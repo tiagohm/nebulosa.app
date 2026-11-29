@@ -36,9 +36,12 @@ export function usePlateSolution(imageId: string | undefined, selected?: string)
 		if (imageId) void loadSolutions(plateSolvingState, imageId)
 	}, [imageId])
 
+	// Fetched again when its result was forgotten to bound the results kept, while it is still the one shown.
+	const missing = completed !== undefined && state.results[completed] === undefined && state.resultErrors[completed] === undefined
+
 	useEffect(() => {
 		if (completed) void loadPlateSolveResult(plateSolvingState, completed)
-	}, [completed])
+	}, [completed, missing])
 
 	if (!imageId) return {}
 	// Results and headers are valtio refs, so the snapshot hands out the stored objects themselves.

@@ -12,6 +12,15 @@ const MAX_JOBS = 256
 // Fetched results kept at most beyond those of the latest jobs.
 const MAX_RESULTS = 8
 
+// Ids of the images the tab shows, whose jobs and results pruning never forgets; none until the image store gives them
+// (see setAnalysisImagesInUse).
+let imagesInUse: () => Iterable<string> = () => []
+
+// Gives pruning the images the tab shows, read when something is to be forgotten.
+export function setAnalysisImagesInUse(images: () => Iterable<string>) {
+	imagesInUse = images
+}
+
 // Order of the states of a job: waiting, running, then ended.
 const STATE_ORDER: Readonly<Record<AnalysisJobState, number>> = { queued: 0, running: 1, completed: 2, failed: 2, cancelled: 2 }
 
@@ -53,24 +62,29 @@ export function latestOf<J extends AnalysisJob, R>(state: Pick<AnalysisJobs<J, R
 // so the latest values of a running job are kept and an ended job stays ended. A job seen for the first time becomes
 // the latest under key unless a newer one is known; a job already known never takes it back, so an update or a
 // snapshot cannot undo a submission. submitted makes the job the latest whatever its age, as the answer to a submission
-// of this tab, which may be an equivalent earlier job.
-export function trackJob<J extends AnalysisJob, R>(state: AnalysisJobs<J, R>, job: J, key: string, submitted = false) {
+// of this tab, which may be an equivalent earlier job. shown, when given, names the jobs the store shows beside the latest
+// ones, such as the older solution of an image whose latest solve did not solve, which pruning keeps as it keeps them.
+export function trackJob<J extends AnalysisJob, R>(state: AnalysisJobs<J, R>, job: J, key: string, submitted = false, shown?: (state: AnalysisJobs<J, R>) => Iterable<string>) {
 	const known = state.jobs[job.jobId]
 	if (!known || STATE_ORDER[job.state] >= STATE_ORDER[known.state]) state.jobs[job.jobId] = job
 	const latest = latestOf(state, key)
 	if (submitted || !latest || (!known && latest.queuedAt <= job.queuedAt)) state.latest[key] = job.jobId
-	pruneJobs(state)
+	pruneJobs(state, shown)
 }
 
-// Forgets the oldest ended jobs beyond MAX_JOBS, those that are the latest of an image only once no other is left, as
-// when every frame of a camera is an image of its own; the oldest results beyond MAX_RESULTS, never those of a latest
-// job; and the latest entries of forgotten jobs. An image whose latest job was forgotten is analyzed again when asked.
-function pruneJobs<J extends AnalysisJob, R>(state: AnalysisJobs<J, R>) {
-	const latest = new Set(Object.values(state.latest))
+// Forgets the oldest ended jobs beyond MAX_JOBS, those that are the latest of an image or shown (see trackJob) only once
+// no other is left, as when every frame of a camera is an image of its own, and never those of an image the tab shows
+// (setAnalysisImagesInUse); the oldest results beyond MAX_RESULTS, never those of a latest or shown job; and the latest
+// entries of forgotten jobs. An image whose latest job was forgotten is analyzed again when asked. What is shown is asked
+// for only when something is to be forgotten.
+function pruneJobs<J extends AnalysisJob, R>(state: AnalysisJobs<J, R>, shown?: (state: AnalysisJobs<J, R>) => Iterable<string>) {
 	const ids = Object.keys(state.jobs)
+	if (ids.length <= MAX_JOBS && Object.keys(state.results).length <= MAX_RESULTS) return
+	const latest = new Set([...Object.values(state.latest), ...(shown?.(state) ?? [])])
+	const inUse = new Set(imagesInUse())
 
 	if (ids.length > MAX_JOBS) {
-		const forgettable = ids.filter((id) => !isActive(state.jobs[id])).sort((a, b) => Number(latest.has(a)) - Number(latest.has(b)) || state.jobs[a].queuedAt - state.jobs[b].queuedAt)
+		const forgettable = ids.filter((id) => !isActive(state.jobs[id]) && !inUse.has(state.jobs[id].imageId)).sort((a, b) => Number(latest.has(a)) - Number(latest.has(b)) || state.jobs[a].queuedAt - state.jobs[b].queuedAt)
 
 		for (const id of forgettable.slice(0, ids.length - MAX_JOBS)) {
 			delete state.jobs[id]

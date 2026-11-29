@@ -2,6 +2,7 @@ import type { ServerEvent } from 'api'
 import { StrictMode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { subscribe as subscribeState } from 'valtio'
+import { setAnalysisImagesInUse } from './analysis'
 import { annotationsState, handleAnnotationsEvent, refreshAnnotations } from './annotations/annotations'
 import { App } from './App'
 import { calibrationLibraryRuntime, calibrationLibraryView, calibrationLibraryViewEntry, handleCalibrationLibraryEvent, refreshCalibrationLibrary } from './calibrationlibrary/calibrationlibrary'
@@ -153,6 +154,9 @@ const SERVER_STORES: readonly ServerStore[] = [
 	{ handle: (event) => handleCapturedFrame(imagesState, event) },
 	{ handle: (event) => followLiveStacks(imagesState, event, captureFramesState) },
 ]
+
+// The analyses of the images the tab shows are never forgotten to bound what the tab keeps.
+setAnalysisImagesInUse(() => imagesState.documents.flatMap((document) => (document.info ? [document.info.id] : [])))
 
 // Functions that stop this run's persistence and event subscriptions.
 const stops = [

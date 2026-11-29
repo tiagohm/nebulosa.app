@@ -135,7 +135,13 @@ export function mountSyncBlocker(mount: RoleAvailability, state: Pick<MountState
 // Records a job as a job of its image (trackJob); submitted makes it the latest of its image, as the answer to a
 // submission of this tab, which may be an equivalent earlier job.
 function track(state: PlateSolvingState, job: PlateSolveJob, submitted = false) {
-	trackJob(state, job, job.imageId, submitted)
+	trackJob(state, job, job.imageId, submitted, solutionJobs)
+}
+
+// Ids of the jobs the latest solution of each image comes from (latestSolvedJob), which pruning keeps: a solve that ended
+// without a solution never takes away the solution shown.
+function solutionJobs(state: Pick<PlateSolvingState, 'jobs' | 'latest'>): string[] {
+	return Object.keys(state.latest).flatMap((imageId) => latestSolvedJob(state, imageId)?.jobId ?? [])
 }
 
 // Applies a server event to the store; other events are ignored.

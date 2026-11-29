@@ -730,9 +730,12 @@ export class WorkspaceSync {
 		else this.catalog.telescopes.push(local)
 	}
 
-	// Removes a profile the server no longer holds, unless the tab is creating or changing it (or force).
+	// Removes a profile the server no longer holds, unless the tab is creating or changing it (or force), or it is the last
+	// one of the tab: the tab then deleted the others before it heard of this deletion, and the server refuses the deletion
+	// of its last profile, after which the workspace is read again.
 	#removeProfile(id: string, force = false) {
 		if (!force && this.#busy(unitKey(profileUnit(id)))) return
+		if (this.profiles.profiles.length === 1 && this.profiles.profiles[0].id === id) return
 		this.#revisions.delete(unitKey(profileUnit(id)))
 		this.profiles.profiles = this.profiles.profiles.filter((profile) => profile.id !== id)
 	}

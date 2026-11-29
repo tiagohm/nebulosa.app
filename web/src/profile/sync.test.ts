@@ -334,6 +334,17 @@ describe('other tabs', () => {
 		expect(profiles.activeId).toBe('p1')
 	})
 
+	test('the last profile of the tab stays when another tab deleted it while this one deleted the other', async () => {
+		const { profiles, sync } = setup({ connections: [], sites: [], cameras: [], telescopes: [], profiles: [record('p1'), record('p2', { sortOrder: 1 })] })
+		await sync.refresh()
+
+		deleteProfile(profiles, 'p2')
+		await Bun.sleep(0)
+		sync.handle({ type: 'profile:removed', id: 'p1' })
+		expect(profiles.profiles.map(({ id }) => id)).toEqual(['p1'])
+		expect(profiles.activeId).toBe('p1')
+	})
+
 	test('an event does not overwrite a change the tab has not written yet', async () => {
 		const { profiles, sync, sent } = setup()
 		await sync.refresh()

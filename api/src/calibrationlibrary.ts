@@ -1396,6 +1396,8 @@ function makeKnownId(path: string) {
 // Answers a failure of a route with its status and code.
 function failure(error: unknown) {
 	if (error instanceof LibraryError) return errorResponse(error.message, error.status, error.code)
+	// A failure no rule of the library answers is logged, as the error handler of the server logs the failures it answers.
+	console.error('calibration library: a request failed', error)
 	return errorResponse(Error.isError(error) ? error.message : String(error), 500, 'processingFailed')
 }
 

@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useSnapshot } from 'valtio'
 import { formatDateTime, formatSentence } from '../../format'
 import { Actions } from '../../ui/Actions'
@@ -6,11 +7,16 @@ import { DataList, DataRow } from '../../ui/DataRow'
 import { Modal, ModalActions } from '../../ui/Modal'
 import { Notice } from '../../ui/Notice'
 import { SectionHeading } from '../../ui/SectionHeading'
-import { meteorShowerSourcesState, refreshIauCatalog } from './meteorshowers.sources'
+import { meteorShowerSourcesState, refreshIauCatalog, refreshMeteorShowerSources } from './meteorshowers.sources'
 
 // Sources of the Meteor Showers tool: the IAU catalog in use (bundled or downloaded, its version, checksum, counts, and the
 // outcome of the last refresh) with Update Catalog, which downloads the official document again and keeps the catalog in
-// use when anything fails, and the curated visual data with its editions. Nothing refreshes by itself.
+// use when anything fails, and the curated visual data with its editions. Nothing downloads by itself, but the sources are
+// read again when the modal opens and while a refresh another tab asked for runs, since the server announces only a
+// refresh that installs a new catalog, not one that fails or finds it unchanged.
+
+// Interval between two reads of the sources while a refresh another tab asked for runs, in milliseconds.
+const SOURCES_POLL_MS = 5_000
 
 // Why a refresh failed, by its code.
 const FAILURE_LABELS: Readonly<Record<string, string>> = {
@@ -25,6 +31,17 @@ export function MeteorSourcesModal({ open, onClose, timeZone }: { readonly open:
 	const state = useSnapshot(meteorShowerSourcesState)
 	const iau = state.sources?.iau
 	const visual = state.sources?.visual
+	// Whether the server reports a refresh this tab did not ask for.
+	const elsewhere = iau?.refreshing === true && !state.refreshing
+
+	// Reads the sources when the modal opens, and again while a refresh another tab asked for runs, until it ends.
+	useEffect(() => {
+		if (!open) return undefined
+		void refreshMeteorShowerSources(meteorShowerSourcesState)
+		if (!elsewhere) return undefined
+		const timer = setInterval(() => void refreshMeteorShowerSources(meteorShowerSourcesState), SOURCES_POLL_MS)
+		return () => clearInterval(timer)
+	}, [open, elsewhere])
 
 	return (
 		<Modal open={open} onClose={onClose} title="Meteor Shower Sources">

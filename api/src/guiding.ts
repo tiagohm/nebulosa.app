@@ -1061,11 +1061,17 @@ export class GuidingSessions implements Disposable {
 		client.addHandler({ event: (_, event) => this.#event(session, event), frame: (_, frame) => this.#frame(session, frame) })
 
 		const record = this.operations.run('camera.guiding', [cameraDevice], request.token, async () => {
-			this.#snoop(connectionId, camera, request.snoop)
-			const configuration = { ...request.camera, frameType: 'LIGHT', transferFormat: 'FITS', compressed: false } as const
-			const looped = await interactive.startLoop(session.scope, { exposure: request.exposure, camera: configuration })
-			this.#sync(session)
-			if (!looped.ok) this.#end(session, looped)
+			try {
+				this.#snoop(connectionId, camera, request.snoop)
+				const configuration = { ...request.camera, frameType: 'LIGHT', transferFormat: 'FITS', compressed: false } as const
+				const looped = await interactive.startLoop(session.scope, { exposure: request.exposure, camera: configuration })
+				this.#sync(session)
+				if (!looped.ok) this.#end(session, looped)
+			} catch (error) {
+				// A start that threw ends the session as a loop that failed would, so its handlers and its camera are released.
+				this.#end(session, failedOperationResult('commandFailed', Error.isError(error) ? error.message : String(error)))
+			}
+
 			return await session.ended.promise
 		})
 

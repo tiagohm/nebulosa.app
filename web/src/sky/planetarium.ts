@@ -409,9 +409,8 @@ export class Planetarium {
 	#framingsDrawn?: { readonly frames: readonly SkyFrame[]; readonly visible: boolean; readonly center?: FramePoint }
 	// Footprint of a solved image to draw; absent when none is shown.
 	#footprint?: ImageFootprint
-	// Coordinate requested last from an image, and the request number already applied.
+	// Coordinate requested last from an image.
 	#coordinate?: SkyCoordinateIntent
-	#coordinateSeq = 0
 	// Mount marker on the map, whose coordinate is moved in place as the mount moves; absent while not drawn.
 	#mountMarker?: { readonly coordinate: { rightAscension: number; declination: number }; readonly data: MountMarkerData }
 	// Key of the Sky point marked on the map; absent while none is.
@@ -734,11 +733,27 @@ export class Planetarium {
 		if (coordinate?.mark && point) this.celestial.addShape({ id: COORDINATE_SHAPE_ID, coordinate: point, selectable: false, render: (_, ctx, state) => drawCoordinateMark(ctx, state.x, state.y, coordinate.label) })
 		else this.celestial.removeShape(COORDINATE_SHAPE_ID)
 
-		if (coordinate && point && coordinate.seq !== this.#coordinateSeq) {
-			this.#coordinateSeq = coordinate.seq
+		if (coordinate && point && coordinate.seq !== appliedCoordinateSeq) {
+			appliedCoordinateSeq = coordinate.seq
 			skyState.following = false
 			planetariumState.coordinateHidden = !this.celestial.centerOnCoordinate(point.rightAscension, point.declination)
+		} else {
+			this.#checkCoordinateHidden()
 		}
+	}
+
+	// Clears coordinateHidden of planetariumState once the coordinate requested last can be projected, at a later instant
+	// or on another chart, so the notice that the view was not moved never outlives its reason.
+	#checkCoordinateHidden() {
+		const coordinate = this.#coordinate
+		if (!planetariumState.coordinateHidden) return
+		if (!coordinate || this.#dataTime === undefined) {
+			planetariumState.coordinateHidden = undefined
+			return
+		}
+
+		const point = framePoint(toDate(ofDateMatrix(this.#dataTime), [coordinate.rightAscension, coordinate.declination]))
+		if (this.celestial.canProject(point.rightAscension, point.declination)) planetariumState.coordinateHidden = undefined
 	}
 
 	// Draws the mount marker at a point of date (radians), moving the existing marker in place so a
@@ -970,6 +985,7 @@ export class Planetarium {
 			this.#shownTime = time
 			this.celestial.setTime(time)
 			this.#followEpoch(time)
+			this.#checkCoordinateHidden()
 			if (mode !== 'fixed' && ticks++ % (mode === 'playing' ? PLAYING_SELECTION_TICKS : 1) === 0) this.#refreshSelection(mode, time)
 		}
 
@@ -1123,6 +1139,10 @@ const remembered = new RememberedObjects()
 
 // Star map of the tab; absent until the Sky workspace is first shown.
 let current: Planetarium | undefined
+
+// Number of the coordinate request from an image the maps of the tab applied last, so a map that replaces one of the
+// other kind never pans to a request applied before it.
+let appliedCoordinateSeq = 0
 
 // Returns the tab's star map for a kind of chart, replacing the map of the other kind.
 export function planetarium(coordinateSystem: CoordinateSystem, observer?: GeographicLocation): Planetarium {

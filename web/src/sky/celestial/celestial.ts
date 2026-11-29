@@ -752,6 +752,12 @@ export class Celestial {
 		return true
 	}
 
+	// Whether a right ascension and declination of date in radians can be projected now, as centerOnCoordinate needs:
+	// false below the local horizon or outside the part of the sky the chart projects.
+	canProject(ra: number, dec: number): boolean {
+		return this.projectEquatorialToScreen(ra, dec, this.#tempScreen)
+	}
+
 	// Selects a loaded object by id without moving the view, or clears the selection with null, and redraws
 	// the highlight. Unlike a click, it does not emit selectionChange: the caller already knows. Returns the
 	// selected object, or null (with the selection cleared) when no loaded object has the id.

@@ -348,11 +348,14 @@ export class DarvSessions {
 		return new Response(null, { status: 204 })
 	}
 
-	// Answers the measurement a token already started, or undefined.
+	// Answers the measurement a token already started, or undefined for a new token. A token whose measurement was
+	// forgotten, its session replaced or past MAXIMUM_MEASUREMENTS, is answered notFound: it started a measurement already,
+	// and starting another would move the mount twice for one request.
 	#repeated(token: string): Response | undefined {
 		const known = this.operations.started(token)
-		const repeated = known && this.#byOperation.get(known.operationId)
-		if (!repeated) return undefined
+		if (!known) return undefined
+		const repeated = this.#byOperation.get(known.operationId)
+		if (!repeated) return errorResponse('The measurement of this request is no longer known', 404, 'notFound')
 		return Response.json({ sessionId: repeated.session.summary.sessionId, operationId: known.operationId, generation: repeated.generation } satisfies DarvStartResponse, { status: 202 })
 	}
 

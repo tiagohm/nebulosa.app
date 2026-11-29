@@ -322,6 +322,21 @@ describe('DARV sessions', () => {
 		expect(summary()!.measurements).toHaveLength(1)
 		expect(summary()!.revision).toBeGreaterThan(1)
 	})
+
+	test.skipIf(SKIP)('a token whose measurement was forgotten with its session never starts another', async () => {
+		const { id, cameraId, darv, mountDevice, summary } = await setup()
+		const body = request(mountDevice)
+		const first = await start(darv, id, cameraId, body)
+		await waitUntil(() => summary()?.sessionId === first.sessionId && summary()?.state === 'idle', 60000)
+
+		// A newer session of the camera replaces the first and forgets its measurement.
+		const second = await start(darv, id, cameraId, request(mountDevice))
+		await waitUntil(() => summary()?.sessionId === second.sessionId && summary()?.state === 'idle', 60000)
+
+		const retried = darv.start(id, cameraId, body)
+		expect(retried.status).toBe(404)
+		expect(darv.snapshot().sessions.map(({ sessionId, state }) => [sessionId, state])).toEqual([[second.sessionId, 'idle']])
+	})
 })
 
 // A toolkit trail with fields replaced.

@@ -372,9 +372,8 @@ interface RunPlan extends StackingPreflight {
 	readonly width: number
 	readonly height: number
 	readonly referenceSourceId: string
-	// Masters of each cohort integrated, by cohort id, and their pins, which the run leases.
+	// Masters of each cohort integrated, by cohort id.
 	readonly calibrations: Readonly<Record<string, AnalysisCalibration>>
-	readonly pins: readonly MasterReference[]
 	// Code of the first problem.
 	readonly code?: ImageStackingErrorCode
 }
@@ -1010,10 +1009,21 @@ export class ImageStacking implements Disposable {
 		const cohorts = await this.#cohorts(projectId)
 		if (cohorts.length === 0) throw new StackingError('No included light with an available file belongs to a filter group', 409, 'conflict')
 
+		// The masters chosen are leased before they are checked, so none can be deleted between its check and the analysis.
+		const release = this.masters.lease(cohorts.flatMap((cohort) => pinsOf(cohort.calibration).map(([, pin]) => pin)))
+
+		try {
+			return this.#analysisStarted(projectId, cohorts, await this.#analysisCalibrations(cohorts), release)
+		} catch (error) {
+			release()
+			throw error
+		}
+	}
+
+	// Reads the masters chosen for the cohorts of an analysis, as the worker reads them. Throws masterUnavailable for a master
+	// no longer available.
+	async #analysisCalibrations(cohorts: readonly CohortState[]) {
 		const calibrations: Record<string, AnalysisCalibration> = {}
-		const references: MasterReference[] = []
-		const frames: AnalysisFrame[] = []
-		const fingerprints = new Map<string, string>()
 
 		for (const cohort of cohorts) {
 			const calibration: { -readonly [K in keyof AnalysisCalibration]: AnalysisCalibration[K] } = {}
@@ -1022,11 +1032,20 @@ export class ImageStacking implements Disposable {
 				const master = await this.masters.pinnedMaster(pin)
 				if (!master) throw new StackingError(`The ${kind} chosen for the ${cohort.groupKey} frames is no longer available`, 409, 'masterUnavailable')
 				calibration[kind] = { path: master.path, fullScale: master.units === 'dimensionless' ? 1 : master.fullScaleDn }
-				references.push(pin)
 			}
 
 			calibrations[cohort.cohortId] = calibration
+		}
 
+		return calibrations
+	}
+
+	// Starts the analysis of the frames of the cohorts measured with other inputs, with the masters it leased (release).
+	#analysisStarted(projectId: string, cohorts: readonly CohortState[], calibrations: Record<string, AnalysisCalibration>, release: () => void) {
+		const frames: AnalysisFrame[] = []
+		const fingerprints = new Map<string, string>()
+
+		for (const cohort of cohorts) {
 			for (const source of cohort.sources) {
 				const fingerprint = analysisFingerprint(source, cohort.calibration)
 				// A measurement of the same inputs is kept, unless it failed: a failure may be passing (an I/O error, a master
@@ -1041,7 +1060,6 @@ export class ImageStacking implements Disposable {
 		const job = this.#saveJob({ jobId: Bun.randomUUIDv7(), projectId, type: 'analysis', state: 'analyzing', createdAt: now, updatedAt: now, found: frames.length, bytes: frames.reduce((sum, frame) => sum + frame.bytes, 0), truncated: false, measured: 0, failures: 0 })
 		const controller = new AbortController()
 		this.#scans.set(job.jobId, controller)
-		const release = this.masters.lease(references)
 		this.#background(job, this.#analyze(job, { jobId: job.jobId, frames, calibrations }, fingerprints, controller.signal).finally(release))
 		return jobSummary(job)
 	}
@@ -1355,21 +1373,18 @@ export class ImageStacking implements Disposable {
 		this.#preview?.abort(new DOMException('Superseded', 'AbortError'))
 		const controller = new AbortController()
 		this.#preview = controller
+		// The masters are held before they are validated, so none can be deleted between its check and the preview.
+		const release = this.#read(composition.sources.map((source) => source.productId))
 
 		try {
-			const { products, input } = await this.#compositionInput(projectId, composition, Bun.randomUUIDv7())
+			const { input } = await this.#compositionInput(projectId, composition, Bun.randomUUIDv7())
 			controller.signal.throwIfAborted()
-			const release = this.#read(products.map((product) => product.productId))
-
-			try {
-				return await this.compositor.preview({ ...input, size: PREVIEW_SIZE }, controller.signal)
-			} finally {
-				release()
-			}
+			return await this.compositor.preview({ ...input, size: PREVIEW_SIZE }, controller.signal)
 		} catch (error) {
 			if (controller.signal.aborted) throw new StackingError('A newer preview was asked for', 409, 'superseded')
 			throw error
 		} finally {
+			release()
 			if (this.#preview === controller) this.#preview = undefined
 		}
 	}
@@ -1383,12 +1398,29 @@ export class ImageStacking implements Disposable {
 		return await this.#settingUp('composition', () => this.#startComposition(project, composition))
 	}
 
-	// Sets up and starts a composition once startComposition admitted it.
+	// Sets up and starts a composition once startComposition admitted it. Its masters are held before they are validated,
+	// so none can be deleted between its check and the composition.
 	async #startComposition(project: StackingProject, composition: StackingComposition) {
+		const release = this.#read(composition.sources.map((source) => source.productId))
+
+		try {
+			return await this.#compositionStarted(project, composition, release)
+		} catch (error) {
+			release()
+			throw error
+		}
+	}
+
+	// Starts a composition with the masters it holds (release), or answers the composite it reuses, which releases them.
+	async #compositionStarted(project: StackingProject, composition: StackingComposition, release: () => void) {
 		const { projectId } = project
 		const jobId = Bun.randomUUIDv7()
 		const { validation, products, input } = await this.#compositionInput(projectId, composition, jobId)
-		if (validation.reusedCompositeId !== undefined) return { composite: await this.#compositeSummary(this.store.composite(validation.reusedCompositeId)!), reused: true }
+
+		if (validation.reusedCompositeId !== undefined) {
+			release()
+			return { composite: await this.#compositeSummary(this.store.composite(validation.reusedCompositeId)!), reused: true }
+		}
 
 		const objects = [...new Set(this.store.facts(projectId).flatMap((fact) => (fact.role === 'light' && fact.object ? fact.object : [])))]
 		const channels = (['red', 'green', 'blue'] as const).map((channel) => `${channel[0].toUpperCase()} = ${composition.mix[channel].flatMap(({ plane, weight }) => (weight > 0 ? `${weight}·${products[plane].name}` : [])).join(' + ')}`)
@@ -1402,7 +1434,6 @@ export class ImageStacking implements Disposable {
 		const job = this.#saveJob({ jobId, projectId, type: 'composition', state: 'composing', createdAt: now, updatedAt: now, found: products.length, bytes: 0, truncated: false, rowsCombined: 0, rowsTotal: input.height * 2 })
 		const controller = new AbortController()
 		this.#scans.set(jobId, controller)
-		const release = this.#read(products.map((product) => product.productId))
 		const staging = this.store.stagingDirectory(jobId)
 		this.#background(job, this.#compose(job, composition, validation.fingerprint, { ...input, header, staging, memoryBudget: COMPOSITION_MEMORY_BUDGET }, controller.signal).finally(release))
 		return { job: jobSummary(job) }
@@ -1512,13 +1543,12 @@ export class ImageStacking implements Disposable {
 
 		for (const finding of (await this.validate(projectId)).findings) if (finding.severity === 'blocker') problem(finding.message, 'notReady')
 		const reference = analysis?.referenceSourceId === undefined ? undefined : this.store.source(analysis.referenceSourceId)
-		const empty = { recipe, memoryBudget, freeBytes, groups: [], width: 0, height: 0, referenceSourceId: '', calibrations: {}, pins: [] }
+		const empty = { recipe, memoryBudget, freeBytes, groups: [], width: 0, height: 0, referenceSourceId: '', calibrations: {} }
 		if (!analysis || !reference) return { ...empty, problems: problems.length > 0 ? problems : ['Analyze the project first'], code: code ?? 'notReady' }
 
 		const { width, height } = reference.metadata
 		const cohorts = await this.#cohorts(projectId)
 		const calibrations: Record<string, AnalysisCalibration> = {}
-		const pins: MasterReference[] = []
 		const groups: GroupPlan[] = []
 		const keys = [...new Set(cohorts.map((cohort) => cohort.groupKey))].filter((key) => request.groups === undefined || request.groups.includes(key))
 
@@ -1579,7 +1609,6 @@ export class ImageStacking implements Disposable {
 						const master = await this.masters.pinnedMaster(pin)
 						if (!master) problem(`The ${kind} chosen for the ${name} frames is no longer available`, 'masterUnavailable')
 						else masters[kind] = { path: master.path, fullScale: master.units === 'dimensionless' ? 1 : master.fullScaleDn }
-						pins.push(pin)
 					}
 
 					calibrations[cohortId] = masters
@@ -1591,7 +1620,7 @@ export class ImageStacking implements Disposable {
 		}
 
 		if (groups.length === 0 && problems.length === 0) problem('No filter group has a frame to integrate', 'notReady')
-		return { recipe, memoryBudget, freeBytes, groups, problems, width, height, referenceSourceId: reference.sourceId, calibrations, pins, code }
+		return { recipe, memoryBudget, freeBytes, groups, problems, width, height, referenceSourceId: reference.sourceId, calibrations, code }
 	}
 
 	// Answers what a run of a project would do, without starting it.
@@ -1628,11 +1657,24 @@ export class ImageStacking implements Disposable {
 		}
 	}
 
-	// Plans and starts a run once startRun admitted it.
+	// Plans and starts a run once startRun admitted it. The masters chosen are leased before the plan checks them, so none
+	// can be deleted between its check and the run.
 	async #startRun(project: StackingProject, request: StackingRunRequest) {
+		const release = this.masters.lease(this.store.cohorts(project.projectId).flatMap((decision) => pinsOf(decision.calibration).map(([, pin]) => pin)))
+
+		try {
+			const plan = await this.#planRun(project, request)
+			if (plan.problems.length > 0) throw new StackingError(plan.problems[0], 409, plan.code ?? 'notReady')
+			return this.#runStarted(project, request, plan, release)
+		} catch (error) {
+			release()
+			throw error
+		}
+	}
+
+	// Starts the run of a plan with the masters it leased (release), or ends it at once when every group reuses its master.
+	#runStarted(project: StackingProject, request: StackingRunRequest, plan: RunPlan, release: () => void) {
 		const { projectId } = project
-		const plan = await this.#planRun(project, request)
-		if (plan.problems.length > 0) throw new StackingError(plan.problems[0], 409, plan.code ?? 'notReady')
 
 		const now = Date.now()
 		const jobId = Bun.randomUUIDv7()
@@ -1655,6 +1697,7 @@ export class ImageStacking implements Disposable {
 		})
 
 		if (pending.length === 0) {
+			release()
 			const ended = this.#saveJob(job, { state: 'completed' })
 			this.#changed()
 			return jobSummary(ended)
@@ -1673,7 +1716,6 @@ export class ImageStacking implements Disposable {
 
 		const controller = new AbortController()
 		this.#scans.set(jobId, controller)
-		const release = this.masters.lease(plan.pins)
 		this.#background(job, this.#integrate(job, plan, work, controller.signal).finally(release))
 		return jobSummary(job)
 	}

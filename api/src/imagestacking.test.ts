@@ -603,6 +603,24 @@ describe('calibration and registration planning', () => {
 		expect(shifted?.success && [Math.round(shifted.transform.summary.translationX), Math.round(shifted.transform.summary.translationY)]).toEqual([-4, 7])
 	})
 
+	test('the masters of an analysis are leased before they are checked, and released when one is gone', async () => {
+		const library = masters()
+		const checked: number[] = []
+		const pinned = library.library.pinnedMaster
+		const { fake } = analyzer(measurements())
+		const { stacking } = open({ ...library.library, pinnedMaster: (reference) => (checked.push(library.leases.held), pinned(reference)) }, fake)
+		const { projectId } = await project(stacking)
+		await decide(stacking, projectId)
+
+		await settled(stacking, (await stacking.startAnalysis(projectId)).jobId)
+		expect(checked.length).toBeGreaterThan(0)
+		expect(checked.every((held) => held > 0)).toBeTrue()
+
+		library.available.delete(FLAT)
+		await expect(stacking.startAnalysis(projectId)).rejects.toThrow('no longer available')
+		expect(library.leases.held).toBe(0)
+	})
+
 	test('two analyses asked at once start one, and two runs with one token answer one job', async () => {
 		const { fake } = analyzer(measurements())
 		const { stacking } = open(masters().library, fake)

@@ -14,7 +14,7 @@ import { ConfirmButton } from '../../ui/ConfirmButton'
 import { Notice } from '../../ui/Notice'
 import { SegmentedControl } from '../../ui/SegmentedControl'
 import { useNow } from '../../useNow'
-import { disableMeridianFlip, enableMeridianFlip, loadMeridianFlipTransitions, type MeridianFlipSection, meridianFlipState, meridianFlipView, monitorKey, normalizeMeridianFlipSettings, updateMeridianFlipSettings } from './meridianflip'
+import { disableMeridianFlip, enableMeridianFlip, loadMeridianFlipTransitions, type MeridianFlipSection, meridianFlipState, meridianFlipView, monitorKey, normalizeMeridianFlipSettings, sameMeridianFlipSettings, updateMeridianFlipSettings } from './meridianflip'
 import { latestExecution, meridianFlipExecutorState } from './meridianflipexecutor'
 import { MeridianFlipExecutorView } from './MeridianFlipExecutorView'
 import { MeridianFlipGuide } from './MeridianFlipGuide'
@@ -53,6 +53,9 @@ export function MeridianFlipView() {
 	const identity = profileCamera(profile, device?.id)
 	const saved = meridianFlipSettings(profile.settings, identity)
 	const [draft, setDraft] = useState<MeridianFlipSettings>(() => monitor?.settings ?? saved)
+	// Settings of the running monitor the draft was edited from, with their revision, which Apply sends, so a change another
+	// tab applied meanwhile is refused as a conflict instead of being overwritten.
+	const [base, setBase] = useState<{ readonly settings: MeridianFlipSettings; readonly revision?: number }>(() => ({ settings: monitor?.settings ?? saved, revision: monitor?.settingsRevision }))
 
 	// Section shown: the one this tab showed last, and the Executor whenever a flip of the mount starts running or gets
 	// armed, including once the mirror of the Executor loads after a reload.
@@ -73,6 +76,13 @@ export function MeridianFlipView() {
 	if (draftOf !== draftKey) {
 		setDraftOf(draftKey)
 		setDraft(monitor?.settings ?? saved)
+		setBase({ settings: monitor?.settings ?? saved, revision: monitor?.settingsRevision })
+	}
+
+	// Settings another tab applied are followed while the draft is unchanged, or already holds them.
+	if (monitor && monitor.settingsRevision !== base.revision && (base.revision === undefined || sameMeridianFlipSettings(draft, base.settings) || sameMeridianFlipSettings(draft, monitor.settings))) {
+		setBase({ settings: monitor.settings, revision: monitor.settingsRevision })
+		setDraft(monitor.settings)
 	}
 
 	useEffect(() => {
@@ -92,11 +102,17 @@ export function MeridianFlipView() {
 		void enableMeridianFlip(meridianFlipState, device.connectionId, device.id, settings)
 	}
 
-	// Remembers the flip window being edited and applies it to the running monitor.
-	function apply() {
+	// Remembers the flip window being edited and applies it to the running monitor, from the revision it was edited from.
+	// A conflict keeps the draft and shows why; Apply again, then, deliberately replaces the settings applied elsewhere.
+	async function apply() {
 		const settings = normalizeMeridianFlipSettings(draft)
 		setMeridianFlipSettings(profileState, identity, settings)
-		if (device && monitor) void updateMeridianFlipSettings(meridianFlipState, device.connectionId, device.id, settings, monitor.settingsRevision)
+		if (!device || !monitor || !key) return
+		const applied = await updateMeridianFlipSettings(meridianFlipState, device.connectionId, device.id, settings, base.revision ?? monitor.settingsRevision)
+		const current = meridianFlipState.monitors[key]
+		if (!current) return
+		setBase({ settings: current.settings, revision: current.settingsRevision })
+		if (applied) setDraft(current.settings)
 	}
 
 	function disable() {
@@ -121,7 +137,7 @@ export function MeridianFlipView() {
 		</Actions>
 	)
 
-	const panel = <MeridianFlipPanel mount={mount} monitor={monitor} draft={draft} onDraftChange={(settings) => setDraft(normalizeMeridianFlipSettings(settings))} saved={saved} pending={!!pending} onApply={apply} />
+	const panel = <MeridianFlipPanel mount={mount} monitor={monitor} draft={draft} onDraftChange={(settings) => setDraft(normalizeMeridianFlipSettings(settings))} saved={saved} pending={!!pending} onApply={() => void apply()} />
 
 	return (
 		<WorkspaceLayout workspace="tools" title="Meridian Flip" actions={actions} panel={{ title: 'Flip Settings', content: panel }}>

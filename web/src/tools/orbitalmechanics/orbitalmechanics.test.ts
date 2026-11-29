@@ -297,6 +297,20 @@ describe('exchange', () => {
 		expect(other.orbits[0].definition).toEqual(MOLNIYA)
 	})
 
+	test('a scenario keeps its rate when a preset was still waiting to choose one', async () => {
+		const { io, flush } = fakeIo()
+		const state = proxy<OrbitalMechanicsState>(initialOrbitalMechanicsState())
+		state.reference = REFERENCE
+		state.center = EARTH
+		state.ratePending = true
+		importScenario(state, JSON.stringify({ kind: 'nebulosa-orbital-mechanics-scenario', version: 1, center: EARTH, plane: 'equator', time: 2451545, rate: 10, overlays: {}, orbits: [{ name: 'Molniya', definition: MOLNIYA }] }), io)
+		await flush()
+		expect(state.importError).toBeUndefined()
+		expect(state.orbits[0].solution).toBeDefined()
+		expect(state.rate).toBe(10)
+		expect(state.ratePending).toBeFalse()
+	})
+
 	test('a scenario orbit missing a field of its kind is refused, and an unreadable source reads as manual', async () => {
 		const { io, flush } = fakeIo()
 		const state = proxy<OrbitalMechanicsState>(initialOrbitalMechanicsState())

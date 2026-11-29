@@ -607,7 +607,7 @@ export function loadPreset(state: OrbitalMechanicsState, preset: OrbitPreset, io
 	state.ratePending = true
 }
 
-// Forgets every orbit and its requests.
+// Forgets every orbit and its requests, and a rate still to be chosen from one of them.
 export function clearOrbits(state: OrbitalMechanicsState) {
 	for (const orbit of state.orbits) forgetGuards(orbit.id)
 	inspectionGuard.cancel()
@@ -617,6 +617,7 @@ export function clearOrbits(state: OrbitalMechanicsState) {
 	state.inspecting = false
 	state.inspectionError = undefined
 	state.playing = false
+	state.ratePending = false
 }
 
 // Anchor of a definition: its epoch, or its periapsis time, Julian date TDB.

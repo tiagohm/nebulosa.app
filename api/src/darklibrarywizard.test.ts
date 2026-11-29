@@ -310,6 +310,15 @@ describe('Dark Library Wizard sessions', () => {
 		expect((await service.stop(sessionId)).status).toBe(204)
 	})
 
+	test('an assigned device the protection did not select may be disconnected', async () => {
+		const { id, cameraId, wizard, directory, wheel, wheelDevice, manager, client, summary } = await setup()
+		manager.devices.switch(client, wheel.id, false)
+		await waitUntil(() => !wheel.connected)
+		const { sessionId } = await start(wizard, id, cameraId, request(directory, { groups: [{ exposure: 30, count: 1 }], wheel: wheelDevice }))
+		await waitUntil(() => summary()?.state === 'exposing')
+		expect((await wizard.stop(sessionId)).status).toBe(204)
+	})
+
 	test('a selected device that is missing, a slot the wheel lacks, or an uncoolable target is refused without moving anything', async () => {
 		const { id, cameraId, wizard, directory, wheel, wheelDevice, events } = await setup()
 		const protection = { closeCover: false, panelOff: false, verifyFirstFrame: true }

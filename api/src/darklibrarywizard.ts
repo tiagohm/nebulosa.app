@@ -506,11 +506,13 @@ export class DarkLibraryWizardSessions implements Disposable {
 		if (camera instanceof Response) return camera
 		const cameraId = this.catalog.cameraOf({ connectionId, deviceId })
 		if (cameraId === undefined) return errorResponse('Bind the camera to a camera of the Equipment Catalog in the Equipment Setup first', 409, 'cameraNotCataloged')
-		const wheel = request.wheel && connectedDevice(this, request.wheel.connectionId, 'wheel', request.wheel.deviceId, 'Filter wheel')
+		// Each device is needed only when the protection selected it; one it leaves alone may be absent or disconnected.
+		const { darkFilter, panelOff, closeCover } = request.protection
+		const wheel = darkFilter && request.wheel ? connectedDevice(this, request.wheel.connectionId, 'wheel', request.wheel.deviceId, 'Filter wheel') : undefined
 		if (wheel instanceof Response) return wheel
-		const panel = request.panel && connectedDevice(this, request.panel.connectionId, 'flatPanel', request.panel.deviceId, 'Flat panel')
+		const panel = panelOff && request.panel ? connectedDevice(this, request.panel.connectionId, 'flatPanel', request.panel.deviceId, 'Flat panel') : undefined
 		if (panel instanceof Response) return panel
-		const cover = request.cover && connectedDevice(this, request.cover.connectionId, 'cover', request.cover.deviceId, 'Cover')
+		const cover = closeCover && request.cover ? connectedDevice(this, request.cover.connectionId, 'cover', request.cover.deviceId, 'Cover') : undefined
 		if (cover instanceof Response) return cover
 
 		const key = resourceKey(camera)

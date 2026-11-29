@@ -51,11 +51,9 @@ import type { WorkspaceEvent } from './workspace'
 // handles only the types it owns. The services that handle them identify the asker by the socket itself, never by
 // its client id, so what a socket asked for ends with it.
 
-// Any event pushed to the browser tabs: connection and device events of the connection registry, the operation events
-// of the operation registry, the events of the capture, Auto Focus, TPPA, iPolar, mount pointing, mount nudge, mount remote control, meridian flip monitor, and dome manual rotation services,
-// the captured frames of the frame registry, the guiding sessions, the changes of the external program settings, of the observatory cameras, and of the focuser backlash
-// compensations, the star detection, streak detection, plate solving, and annotation jobs, the created notifications, the changes and acquisition jobs of the SPICE Kernel Library, the saves of the Jupiter Great Red Spot model, the refreshed meteor shower catalog, the INDI device directory
-// and property streams, and the INDI message streams and global messages.
+// Any event pushed to the browser tabs: the union of the event types each service owns and exports from its own module,
+// whether it is published through the dispatcher of events.ts or broadcast directly. The INDI property and message streams
+// are part of it, though they are sent only to the socket that asked for them.
 export type ServerEvent =
 	| ConnectionRegistryEvent
 	| OperationEvent

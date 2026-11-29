@@ -16,10 +16,8 @@ import {
 	ensureSatelliteGroundTrack,
 	ensureSatellitePasses,
 	ensureTonight,
+	followSatelliteCatalog,
 	followSatelliteObserver,
-	loadNextVisiblePass,
-	loadSatelliteDetails,
-	loadSatelliteGroundTrack,
 	loadSatellitePosition,
 	POSITION_REFRESH_MS,
 	SATELLITE_TAB_LABELS,
@@ -111,8 +109,10 @@ export function ArtificialSatellites() {
 			const profile = activeProfile(profileState)
 			const site = activeSite(profile, siteState.sites)
 			const current = satelliteFavorites(profile.settings)
-			const shown = artificialSatellitesState.tonight?.source ?? ''
-			ensureTonight(artificialSatellitesState, shown, current, site, tonightKey(shown, current, site, satelliteCatalogState.revision))
+			// The list chosen, as the view lists it, never the one the answer shown was for.
+			const known = satelliteCatalogState.snapshot
+			const chosen = !known || tonightGroups(known.groups).some((group) => group.key === artificialSatellitesState.tonightSource) ? artificialSatellitesState.tonightSource : ''
+			ensureTonight(artificialSatellitesState, chosen, current, site, tonightKey(chosen, current, site, satelliteCatalogState.revision))
 		}, TONIGHT_CHECK_MS)
 		return () => clearInterval(timer)
 	}, [state.tab])
@@ -128,14 +128,8 @@ export function ArtificialSatellites() {
 		return () => window.removeEventListener('keydown', onKeyDown)
 	}, [])
 
-	// Reads the details and the position again after a change of the catalog, such as a download of new elements.
-	useEffect(() => {
-		if (!revision) return
-		void loadSatelliteDetails(artificialSatellitesState)
-		void loadSatellitePosition(artificialSatellitesState, observer)
-		void loadNextVisiblePass(artificialSatellitesState, observer)
-		if (artificialSatellitesState.groundTrack) void loadSatelliteGroundTrack(artificialSatellitesState)
-	}, [revision])
+	// Reads the predictions again after a change of the catalog, such as a download of new elements.
+	useEffect(() => followSatelliteCatalog(artificialSatellitesState, revision, observer), [revision])
 
 	// Selects the satellite the URL names.
 	useEffect(() => {

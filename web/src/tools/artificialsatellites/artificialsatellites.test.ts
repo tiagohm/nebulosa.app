@@ -10,6 +10,7 @@ import {
 	ensureSatelliteGroundTrack,
 	ensureSatellitePasses,
 	ensureTonight,
+	followSatelliteCatalog,
 	ephemerisCsv,
 	ephemerisDraftError,
 	followSatelliteObserver,
@@ -473,4 +474,20 @@ test('tonight lists the first members of a group, counting the others, and keys 
 	expect(tonightKey('gp:GROUP:STATIONS', ['1'], OBSERVER, 3)).toBe(tonightKey('gp:GROUP:STATIONS', ['2'], OBSERVER, 3))
 	expect(tonightKey('', ['1'], OBSERVER, 3)).not.toBe(tonightKey('', ['2'], OBSERVER, 3))
 	expect(tonightKey('gp:GROUP:STATIONS', [], OBSERVER, 3)).not.toBe(tonightKey('gp:GROUP:STATIONS', [], OBSERVER, 4))
+})
+
+test('a new catalog revision drops the predictions made from the elements before', () => {
+	const tool = state()
+	const { io, calls } = routedIo(() => Response.json({}))
+	tool.selectedId = '25544'
+	followSatelliteCatalog(tool, 100, OBSERVER, io)
+	tool.passes = { passes: [] } as unknown as typeof tool.passes
+	tool.ephemeris = { samples: [] } as unknown as typeof tool.ephemeris
+
+	followSatelliteCatalog(tool, 100, OBSERVER, io)
+	expect(tool.passes).toBeDefined()
+	followSatelliteCatalog(tool, 101, OBSERVER, io)
+	expect(tool.passes).toBeUndefined()
+	expect(tool.ephemeris).toBeUndefined()
+	expect(calls.some((call) => call.url === '/api/satellites/25544')).toBeTrue()
 })

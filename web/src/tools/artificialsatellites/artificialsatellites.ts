@@ -17,7 +17,7 @@ import type {
 import { proxy } from 'valtio'
 import { downloadText } from '../../download'
 import { formatDateTime } from '../../format'
-import { aborted, type ApiFetch, browserFetch, fetchJson, jsonInit } from '../../http'
+import { aborted, type ApiFetch, browserFetch, fetchJson, jsonInit, responseError } from '../../http'
 import { type GeographicLocation, locationKey, type SiteLocation, siteObserver } from '../../location/site'
 import { navigate, type RouteState, routeState } from '../../shell/route'
 import { setSkyTime, type SkyClock, skyClock, skyTime } from '../../sky/clock'
@@ -330,6 +330,23 @@ function dropPredictions(state: ArtificialSatellitesState) {
 	state.ephemerisLoading = false
 	passesGuard.cancel()
 	ephemerisGuard.cancel()
+}
+
+// Revision of the satellite catalog the predictions of the tab were made with; undefined before the first one followed.
+let followedRevision: number | undefined
+
+// Follows a revision of the satellite catalog, such as a download or an import of new elements: on a new one, the passes
+// and the ephemeris of the selected satellite, made from the elements before, are dropped (their views ask for them
+// again), and its details, position, next pass, and ground track are read again.
+export function followSatelliteCatalog(state: ArtificialSatellitesState, revision: number, observer: GeographicLocation | undefined, io: ArtificialSatellitesIo = browserIo) {
+	const changed = followedRevision !== undefined && followedRevision !== revision
+	followedRevision = revision
+	if (!revision) return
+	if (changed) dropPredictions(state)
+	void loadSatelliteDetails(state, io)
+	void loadSatellitePosition(state, observer, io)
+	void loadNextVisiblePass(state, observer, io)
+	if (state.groundTrack) void loadSatelliteGroundTrack(state, io)
 }
 
 // Drops the next visible pass shown and cancels the one being read.
@@ -708,7 +725,7 @@ export async function setSatelliteElementSource(state: ArtificialSatellitesState
 
 	try {
 		const response = await io.fetch(`/api/satellites/${encodeURIComponent(noradId)}/element-source`, jsonInit('PUT', { kind }))
-		if (!response.ok) throw new Error(`${response.status}`)
+		if (!response.ok) throw new Error(await responseError(response))
 	} catch (error) {
 		state.detailsError = messageOf(error)
 		return

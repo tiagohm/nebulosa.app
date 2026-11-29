@@ -6,7 +6,6 @@ import { SiteNightCache } from './planetary.visibility'
 import {
 	computeElongations,
 	computeMoonsState,
-	computeRingState,
 	computeRingTimeline,
 	computeSource,
 	computeTrack,
@@ -16,7 +15,6 @@ import {
 	type SaturnElongationsRequest,
 	type SaturnKernels,
 	type SaturnMoonsState,
-	type SaturnRingState,
 	type SaturnRingTimeline,
 	type SaturnRingTimelineRequest,
 	type SaturnSignature,
@@ -86,12 +84,6 @@ export class SaturnPlannerService {
 
 	constructor(readonly options: SaturnPlannerOptions) {
 		this.#nights = new SiteNightCache(options.night, options.kernels)
-	}
-
-	// The disk and ring geometry at an instant, from a rings source.
-	async ringState({ time }: SaturnStateRequest, signal?: AbortSignal): Promise<SaturnRingState> {
-		const { results, source, snapshot } = await withSaturnianSource(this.options.kernels, 'rings', 1, (ephemeris) => computeRingState(ephemeris, time), undefined, signal)
-		return { time, rings: results[0], model: SATURN_RING_DRAWING, signature: saturnSignature('rings', source, snapshot) }
 	}
 
 	// The ring openings and ring-plane events over a range, cached by range and kernel identity.
@@ -175,13 +167,6 @@ async function answer(compute: () => Promise<unknown>): Promise<Response> {
 // of a scope answers 503 generationChanged when the kernels kept changing during it, without affecting the other scope.
 export function createSaturnRoutes(service: SaturnPlannerService) {
 	return {
-		'/api/saturn/rings/state': {
-			// The disk and ring geometry at the instant of the body (SaturnStateRequest → SaturnRingState).
-			POST: async (req) => {
-				const request = (await req.json()) as SaturnStateRequest
-				return answer(() => service.ringState(request, req.signal))
-			},
-		},
 		'/api/saturn/rings/timeline': {
 			// The ring openings and ring-plane events over the range of the body (SaturnRingTimelineRequest → SaturnRingTimeline).
 			POST: async (req) => {

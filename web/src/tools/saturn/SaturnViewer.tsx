@@ -41,7 +41,7 @@ const MINIMUM_RING_MINOR = 0.004
 const RING_OPACITY: Readonly<Record<SaturnRingModel['annuli'][number]['name'], number>> = { C: 0.3, B: 0.85, cassini: 0.08, A: 0.6 }
 
 export interface SaturnViewerProps {
-	// Disk and rings of the instant, when answered: from the moons answer, or the rings answer on their own.
+	// Disk and rings of the instant, when answered, from the moons answer.
 	readonly rings?: SaturnRings
 	readonly model?: SaturnRingModel
 	// Exact moons of the instant; absent when they could not be computed.

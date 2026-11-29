@@ -64,7 +64,7 @@ import { SaturnViewer } from './SaturnViewer'
 // Saturn Observing Planner tool: Saturn's disk, rings and seven major moons at the tool's own instant, the moons over the
 // period, the period's phenomena with their visibility from the active site, the ring-plane events and greatest
 // separations, and the ring geometry with its seasons over years, all computed by the server from the ephemeris source
-// it names for the rings and for the moons. The rings stay available when the moons cannot be computed. The tool's clock
+// it names for the rings and for the moons. The disk and the rings of the instant come with the moons, so they fail with them. The tool's clock
 // is its own, never the Sky's: it opens following real now (read again every 30 s until another instant is chosen),
 // choosing an event or a point of a chart only moves it, and Show in Sky hands it to the Sky clock. The page leads with
 // what the night decides: on a phone the viewer comes first, then the clock and the chart; from 1024 px the clock spans
@@ -403,7 +403,7 @@ export function SaturnPlanner() {
 						<div className="flex flex-col gap-3 pb-1">
 							<SegmentedControl options={RING_HISTORIES} value={state.history} format={(value) => RING_HISTORY_LABELS[value]} onChange={(value) => (saturnPlannerState.history = value)} className="self-start" />
 							<div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-								{rings ? <RingGeometry rings={rings} /> : <Notice>Computing the rings at the clock's instant…</Notice>}
+								{rings ? <RingGeometry rings={rings} /> : state.moonsError ? <Notice error>{formatSentence(state.moonsError)}</Notice> : <Notice>Computing the rings at the clock's instant…</Notice>}
 								<div className="min-w-0">
 									{ringsOpen && state.timeline && <RingHistoryChart timeline={state.timeline} time={state.time} timeZone={displayZone.zone} onTime={(time) => setTime(saturnPlannerState, time)} />}
 									{state.timelineError && <Notice error>{formatSentence(state.timelineError)}</Notice>}

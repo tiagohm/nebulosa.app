@@ -5,7 +5,7 @@ import { join } from 'path'
 import { AstroWeatherNights } from './astroweather.night'
 import type { PlanningSite } from './observingplanner.astronomy'
 import { createSaturnRoutes, type SaturnEvents, SaturnPlannerService } from './saturn'
-import type { SaturnElongations, SaturnKernels, SaturnMoonsState, SaturnRingState, SaturnRingTimeline, SaturnSourceReport, SaturnTrack } from './saturn.astronomy'
+import type { SaturnElongations, SaturnKernels, SaturnMoonsState, SaturnRingTimeline, SaturnSourceReport, SaturnTrack } from './saturn.astronomy'
 import { spkFixture, type SpkFixtureSegment } from './spicekernels.fixture'
 import { SpiceKernelRuntime, type SpiceKernelSnapshot } from './spicekernels.runtime'
 
@@ -125,16 +125,14 @@ describe('state', () => {
 		const { runtime, ids } = await runtimeOf(true, RING_KERNEL)
 		const { routes } = setup(runtime)
 
-		const rings = (await (await routes['/api/saturn/rings/state'].POST(post({ time: NOV_1 }))).json()) as SaturnRingState
+		const rings = (await (await routes['/api/saturn/rings/timeline'].POST(post({ start: NOV_1, end: NOV_1 + 86_400_000 }))).json()) as SaturnRingTimeline
 		expect(rings.signature).toMatchObject({ scope: 'rings', source: { kind: 'spk', kernels: { saturn: [ids[0]] } }, offline: true })
-		// Saturn is north of the Earth's orbit plane, so the Earth sees the rings at a finite opening.
-		expect(Number.isFinite(rings.rings.earthOpening)).toBeTrue()
 	})
 
 	test('falls back to the theories for the moons only', async () => {
 		const { runtime } = await runtimeOf(false, RING_KERNEL)
 		const { routes } = setup(runtime)
-		const rings = (await (await routes['/api/saturn/rings/state'].POST(post({ time: NOV_1 }))).json()) as SaturnRingState
+		const rings = (await (await routes['/api/saturn/rings/timeline'].POST(post({ start: NOV_1, end: NOV_1 + 86_400_000 }))).json()) as SaturnRingTimeline
 		const moons = (await (await routes['/api/saturn/moons/state'].POST(post({ time: NOV_1 }))).json()) as SaturnMoonsState
 		expect(rings.signature.source.kind).toBe('spk')
 		expect(moons.signature.source).toMatchObject({ kind: 'analytical', satellites: 'TASS1.7', fallbackReason: 'targetMissing' })

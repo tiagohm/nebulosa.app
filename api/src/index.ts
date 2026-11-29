@@ -633,7 +633,6 @@ export type {
 	SaturnRingEvent,
 	SaturnRingModel,
 	SaturnRings,
-	SaturnRingState,
 	SaturnRingTimeline,
 	SaturnRingTimelineRequest,
 	SaturnScope,

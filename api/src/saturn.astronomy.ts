@@ -144,20 +144,6 @@ export interface SaturnStateRequest {
 	readonly time: number
 }
 
-// Saturn's disk and rings at an instant (rings scope).
-export interface SaturnRingState {
-	// Observed instant, Unix milliseconds.
-	readonly time: number
-	readonly rings: SaturnRings
-	readonly model: SaturnRingModel
-	readonly signature: SaturnSignature
-}
-
-// Computes the disk and ring geometry at an instant.
-export function computeRingState(ephemeris: SaturnianEphemeris, time: number): SaturnRings {
-	return ringsOf(saturnRingGeometry(ephemeris, toolkitTime(time)))
-}
-
 // The centre of a moon's shadow on Saturn's globe.
 export interface SaturnShadow {
 	// Sky offset toward the east, in apparent equatorial radii of Saturn.

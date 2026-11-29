@@ -2,25 +2,7 @@ import { expect, test } from 'bun:test'
 import type { NotificationRecord, ServerEvent } from 'api'
 import { proxy } from 'valtio'
 import type { ConnectionInput } from '../connection/connection'
-import {
-	connectionName,
-	dismissNotifications,
-	dismissToast,
-	handleNotificationEvent,
-	inScope,
-	MAX_TOASTS,
-	markNotificationsRead,
-	needsOperator,
-	groupNotifications,
-	type NotificationsState,
-	refreshNotifications,
-	setServerLink,
-	toastDuration,
-	unreadCount,
-	unreadText,
-	visibleNotifications,
-	worstLevel,
-} from './notifications'
+import { connectionName, dismissNotifications, dismissToast, handleNotificationEvent, inScope, MAX_TOASTS, markNotificationsRead, needsOperator, groupNotifications, type NotificationsState, refreshNotifications, setServerLink, toastDuration, unreadText, visibleNotifications, worstLevel } from './notifications'
 
 const pi: ConnectionInput = { name: 'Pi', type: 'INDI', host: 'PI.local', port: 7624 }
 
@@ -185,12 +167,6 @@ test('scopes notifications to the endpoint of the active connection', () => {
 	const records = [global, other, mine]
 	expect(visibleNotifications(records, pi).map((r) => r.id)).toEqual(['global', 'mine'])
 	expect(visibleNotifications(records, pi, true).map((r) => r.id)).toEqual(['global', 'other', 'mine'])
-})
-
-test('counts the unread notifications of the connection scope only', () => {
-	const records = [notification('a', 1), notification('b', 2, { read: true }), notification('c', 3, { source: { kind: 'capture', connectionId: 'd', endpoint: { type: 'SIMULATOR' } } })]
-	expect(unreadCount(records, pi)).toBe(1)
-	expect(unreadCount(records, undefined)).toBe(0)
 })
 
 test('applies what any tab read or dismissed, removing the dismissed toasts', async () => {

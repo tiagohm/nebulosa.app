@@ -125,8 +125,6 @@ interface ToastContentProps {
 	readonly message: string
 	// Notifications the toast stands for; a count shows beside the severity from 2.
 	readonly count?: number
-	// Whether the toast opens a context, said by a View cue at the end of the severity line.
-	readonly viewable?: boolean
 }
 
 // Severity icon and word, title, and message of a toast; the title and the message wrap rather than being cut.
@@ -185,7 +183,7 @@ function Toast({ toast: { record, ids } }: ToastProps) {
 	}
 
 	const viewable = targetAvailable(record.target, { documents, devices })
-	const content = <ToastContent level={record.level} title={record.title} message={record.message} count={ids.length} viewable={viewable} />
+	const content = <ToastContent level={record.level} title={record.title} message={record.message} count={ids.length} />
 
 	return (
 		<div onPointerEnter={() => setHovered(true)} onPointerLeave={() => setHovered(false)} onFocus={() => setFocused(true)} onBlur={handleBlur} className={cn(TOAST_CLASS, LEVEL_BORDER_CLASS[record.level])}>

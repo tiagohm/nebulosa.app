@@ -64,7 +64,6 @@ import {
 	selectConnection,
 	selectProfile,
 	setAcquisitionSettings,
-	framingShownInSky,
 	setFramingShownInSky,
 	setFramingVisible,
 	setPlannerFraming,
@@ -393,15 +392,13 @@ describe('sky settings', () => {
 	test('the Sky draws every framing but those hidden, and the planner judges against the one chosen', () => {
 		const state = load()
 		const settings = () => state.profiles[0].settings
-		expect(framingShownInSky(settings(), 'equipment')).toBeTrue()
+		expect(settings().sky.framing?.hidden).toBeUndefined()
 
 		setFramingVisible(state, true)
 		setFramingShownInSky(state, 'f1', false)
 		setFramingShownInSky(state, 'f2', false)
 		setFramingShownInSky(state, 'f1', true)
 		expect(settings().sky.framing).toEqual({ visible: true, hidden: ['f2'] })
-		expect(framingShownInSky(settings(), 'f1')).toBeTrue()
-		expect(framingShownInSky(settings(), 'f2')).toBeFalse()
 
 		setPlannerFraming(state, 'f2')
 		expect(settings().plannerFramingId).toBe('f2')

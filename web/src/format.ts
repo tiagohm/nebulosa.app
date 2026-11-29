@@ -206,15 +206,6 @@ export function formatClockDuration(seconds: number) {
 	return h > 0 ? `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${s}` : `${String(m).padStart(2, '0')}:${s}`
 }
 
-// Returns a signed time in seconds, such as one before or after an instant, as a running clock with its sign: "+4:05",
-// "−1:02:05", whole seconds truncated toward zero as formatClockDuration does, "0:00" without a sign when it truncates to
-// zero, or MISSING when it is not finite.
-export function formatSignedClockDuration(seconds: number) {
-	if (!Number.isFinite(seconds)) return MISSING
-	const text = formatClockDuration(Math.abs(seconds))
-	return Math.abs(seconds) < 1 ? text : `${seconds < 0 ? MINUS : '+'}${text}`
-}
-
 // Returns a length in milliseconds as whole hours and minutes, such as "5 h 20 min" or "0 h 45 min", or MISSING when it is
 // not finite.
 export function formatHours(ms: number) {

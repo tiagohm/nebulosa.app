@@ -485,16 +485,12 @@ function DisplaySection({ document, session }: SessionProps) {
 	const [fieldId, setFieldId] = useState(mono[0]?.fieldId)
 	const field = mono.find((candidate) => candidate.fieldId === fieldId) ?? mono[0]
 	const presets = field ? livePresets(session.cohorts, field.fieldId) : []
-	const [composition, setComposition] = useState<LiveStackingComposition | undefined>()
 	const [saved, setSaved] = useState<string>()
 	const exportKey = `export:${session.sessionId}`
 
 	const show = (target: { readonly cohortId: string } | { readonly composition: LiveStackingComposition }) => void selectCameraFrame(imagesState, document.key, { kind: 'liveStack', sessionId: session.sessionId, target }, captureFramesState)
 
-	const showComposition = (next: LiveStackingComposition) => {
-		setComposition(next)
-		show({ composition: next })
-	}
+	const showComposition = (next: LiveStackingComposition) => show({ composition: next })
 
 	const changeMode = (next: DisplayMode) => {
 		if (next === 'frame') return void selectCameraFrame(imagesState, document.key, { kind: 'latest' }, captureFramesState)
@@ -504,7 +500,7 @@ function DisplaySection({ document, session }: SessionProps) {
 		else if (field) showComposition(customComposition(session.cohorts, field.fieldId))
 	}
 
-	const shownComposition = selection?.kind === 'liveStack' && 'composition' in selection.target ? selection.target.composition : composition
+	const shownComposition = selection?.kind === 'liveStack' && 'composition' in selection.target ? selection.target.composition : undefined
 	const shownCohort = selection?.kind === 'liveStack' && 'cohortId' in selection.target ? selection.target.cohortId : undefined
 	const presetNames = [...presets.map(({ preset }) => preset.name), CUSTOM_PRESET]
 	const presetMissing = (name: string) => {

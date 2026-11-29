@@ -684,12 +684,6 @@ export function setFramingVisible(state: ProfileState, visible: boolean) {
 	framing.visible = visible
 }
 
-// Returns whether the Sky of a profile draws a framing (by id, EQUIPMENT_FRAMING_ID or GUIDE_FRAMING_ID for the Equipment
-// Setup's).
-export function framingShownInSky(settings: Pick<ProfileSettings, 'sky'>, id: string) {
-	return !settings.sky.framing?.hidden?.includes(id)
-}
-
 // Hides or shows one framing in the Sky of the active profile, which keeps drawing the others.
 export function setFramingShownInSky(state: ProfileState, id: string, shown: boolean) {
 	const framing = framingOf(activeProfile(state))

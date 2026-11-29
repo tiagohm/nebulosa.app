@@ -34,8 +34,6 @@ import { draftOutdated } from './draft'
 export interface CatalogCameraEditorProps {
 	// Camera edited; absent while a new one is created.
 	readonly camera?: CatalogCamera
-	// Fields a new camera starts from, such as those copied from a connected camera.
-	readonly initial?: CatalogCameraFields
 	// Reports whether the draft differs from what was saved.
 	readonly onDirtyChange: (dirty: boolean) => void
 	// Called with the camera once saved.
@@ -171,13 +169,13 @@ function deleteMessage(bound: number) {
 }
 
 // Editor of a camera of the Equipment Catalog.
-export function CatalogCameraEditor({ camera, initial, onDirtyChange, onSaved, onClosed }: CatalogCameraEditorProps) {
+export function CatalogCameraEditor({ camera, onDirtyChange, onSaved, onClosed }: CatalogCameraEditorProps) {
 	const { devices } = useSnapshot(deviceState)
 	const control = useSnapshot(controlRuntime)
 	const { cameras } = useSnapshot(catalogState)
 	const { summary } = useSnapshot(calibrationLibraryRuntime)
 	const { bindings } = useSnapshot(cameraBindingsState)
-	const [base, setBase] = useState(() => draftOf(camera ?? initial))
+	const [base, setBase] = useState(() => draftOf(camera))
 	const [draft, setDraft] = useState(base)
 	// Whether the camera was just saved, until the next edit.
 	const [justSaved, setJustSaved] = useState(false)

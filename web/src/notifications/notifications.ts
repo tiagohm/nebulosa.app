@@ -192,11 +192,6 @@ export function visibleNotifications(records: readonly NotificationRecord[], con
 	return records.filter((record) => inScope(record, connection, all))
 }
 
-// Number of unread notifications of the active profile's connection.
-export function unreadCount(records: readonly NotificationRecord[], connection: ConnectionInput | undefined) {
-	return visibleNotifications(records, connection).filter((record) => !record.read).length
-}
-
 // Severities from the most to the least pressing: what failed, what needs a look, what to know, and what went well.
 const LEVEL_ORDER: readonly NotificationLevel[] = ['error', 'warning', 'info', 'success']
 

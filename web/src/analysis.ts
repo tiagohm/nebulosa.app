@@ -6,7 +6,7 @@ import type { AnalysisJob, AnalysisJobState } from 'api'
 // state of a known job only moves forward, so a snapshot fetched before an event, or the answer to a submission
 // arriving after the events of a fast job, never takes an ended job back to waiting or running.
 
-// Jobs kept at most; the oldest ended ones beyond it that are not the latest of an image are forgotten.
+// Jobs kept at most; the oldest ended ones beyond it are forgotten, those that are the latest of an image last.
 const MAX_JOBS = 256
 
 // Fetched results kept at most beyond those of the latest jobs.
@@ -62,14 +62,15 @@ export function trackJob<J extends AnalysisJob, R>(state: AnalysisJobs<J, R>, jo
 	pruneJobs(state)
 }
 
-// Forgets the oldest ended jobs beyond MAX_JOBS and the oldest results beyond MAX_RESULTS, never those of a latest
-// job, and the latest entries of forgotten jobs.
+// Forgets the oldest ended jobs beyond MAX_JOBS, those that are the latest of an image only once no other is left, as
+// when every frame of a camera is an image of its own; the oldest results beyond MAX_RESULTS, never those of a latest
+// job; and the latest entries of forgotten jobs. An image whose latest job was forgotten is analyzed again when asked.
 function pruneJobs<J extends AnalysisJob, R>(state: AnalysisJobs<J, R>) {
 	const latest = new Set(Object.values(state.latest))
 	const ids = Object.keys(state.jobs)
 
 	if (ids.length > MAX_JOBS) {
-		const forgettable = ids.filter((id) => !latest.has(id) && !isActive(state.jobs[id])).sort((a, b) => state.jobs[a].queuedAt - state.jobs[b].queuedAt)
+		const forgettable = ids.filter((id) => !isActive(state.jobs[id])).sort((a, b) => Number(latest.has(a)) - Number(latest.has(b)) || state.jobs[a].queuedAt - state.jobs[b].queuedAt)
 
 		for (const id of forgettable.slice(0, ids.length - MAX_JOBS)) {
 			delete state.jobs[id]

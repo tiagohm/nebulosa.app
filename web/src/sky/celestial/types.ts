@@ -244,16 +244,6 @@ export type PartialThemeOptions = {
 	[K in keyof ThemeOptions]?: ThemeOptions[K] extends Record<string, unknown> ? Partial<ThemeOptions[K]> : ThemeOptions[K]
 }
 
-// Auto-update options; astronomical updates run on a timer independent from animation frames.
-export interface AutoUpdateOptions {
-	// Follow the wall clock or advance a simulated clock.
-	mode?: 'realtime' | 'simulation'
-	// Timer period in milliseconds.
-	interval?: number
-	// Simulated time advanced per tick in milliseconds; defaults to the interval.
-	timeStep?: number
-}
-
 // Star layer options.
 export interface StarLayerOptions {
 	// Faintest magnitude projected and drawn.
@@ -337,8 +327,6 @@ export interface CelestialOptions {
 	projection?: ProjectionType
 	// Frame the view is oriented in; fixed for the instance lifetime.
 	coordinateSystem?: CoordinateSystem
-	// Default auto-update interval in milliseconds.
-	updateInterval?: number
 	// Star layer options.
 	stars?: StarLayerOptions
 	// Reference line styles.
@@ -367,8 +355,6 @@ export interface ResolvedCelestialOptions {
 	observer: ObserverLocation
 	// Observation instant as Unix time in milliseconds (UTC).
 	time: number
-	// Default auto-update interval in milliseconds.
-	updateInterval: number
 	// Star layer options.
 	readonly stars: Required<StarLayerOptions>
 	// Reference line styles.

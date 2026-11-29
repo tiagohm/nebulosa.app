@@ -13,9 +13,6 @@ export const DEFAULT_HEIGHT = 800
 // Device pixel ratio cap; limits the quadratic canvas backing-store growth on high-density displays.
 const DEFAULT_MAX_DEVICE_PIXEL_RATIO = 2
 
-// Realtime update interval in milliseconds; lower updates sky positions more often, higher reduces work.
-const DEFAULT_UPDATE_INTERVAL = 10000
-
 // CSS keyword for a fill that draws nothing.
 export const TRANSPARENT = 'transparent'
 
@@ -151,7 +148,7 @@ const DEFAULT_INTERACTION_OPTIONS: Required<InteractionOptions> = {
 }
 
 // Returns a supported projection, falling back to the azimuthal equidistant one.
-export function validateProjection(value: ProjectionType): ProjectionType {
+function validateProjection(value: ProjectionType): ProjectionType {
 	switch (value) {
 		case 'azimuthalEquidistant':
 		case 'azimuthalEqualArea':
@@ -230,7 +227,6 @@ export function resolveOptions(options: CelestialOptions, time: number): Resolve
 		coordinateSystem: options.coordinateSystem ?? 'horizontal',
 		observer: DEFAULT_OBSERVER,
 		time,
-		updateInterval: Math.max(1, Math.floor(options.updateInterval ?? DEFAULT_UPDATE_INTERVAL)),
 		stars: { ...DEFAULT_STAR_OPTIONS, ...options.stars },
 		referenceLines: mergeReferenceLines(options.referenceLines),
 		layers,

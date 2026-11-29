@@ -1,5 +1,4 @@
 import type { EquatorialCoordinate } from 'nebulosa/src/astronomy/coordinates/coordinate'
-import { PIOVERTWO } from 'nebulosa/src/core/constants'
 import type { Writable } from 'nebulosa/src/core/types'
 import { type NumberArray, clamp } from 'nebulosa/src/math/numerical/math'
 import { normalizeAngle } from 'nebulosa/src/math/units/angle'
@@ -26,12 +25,11 @@ import {
 import { anchoredTransform, beginGesture, type GestureAnchor, type GesturePointer, gestureTransform } from './gesture'
 import { SkyLabelSpace } from './labels'
 import { BackgroundLayer, CONSTELLATION_LABEL_MIN_ZOOM, ConstellationBoundaryLayer, ConstellationLabelLayer, ConstellationLineLayer, DeepSkyObjectLayer, GridLayer, HorizonLayer, InteractionOverlayLayer, MilkyWayLayer, MovingBodyLayer, ReferenceLineLayer, ShapeLayer, StarLayer } from './layers'
-import { resolveOptions, validateObserver, validateProjection } from './options'
+import { resolveOptions, validateObserver } from './options'
 import { FixedGridSpatialIndex, isPickableLayerId, movingBodyLayerId, objectLayerId, PICK_TYPE_CONSTELLATION_LABEL, PICK_TYPE_DSO, PICK_TYPE_MOVING_BODY, PICK_TYPE_SHAPE, PICK_TYPE_STAR, type PickIndex, pickMatchesObject, sameObject } from './picking'
 import { CanvasRenderer } from './renderer'
 import { type CelestialTime, unixTimeOf } from './time'
 import type {
-	AutoUpdateOptions,
 	CelestialEventCallback,
 	CelestialEventName,
 	CelestialObject,
@@ -43,7 +41,6 @@ import type {
 	MilkyWayStep,
 	MovingBody,
 	ObserverLocation,
-	ProjectionType,
 	RenderState,
 	ResolvedCelestialOptions,
 	ResolvedReferenceLinesOptions,
@@ -175,8 +172,6 @@ export class Celestial {
 	#transform: ViewTransform = { x: 0, y: 0, k: 1 }
 	#hoverObject: CelestialObject | null = null
 	#selectedObject: CelestialObject | null = null
-	#autoUpdateTimer: Timer | null = null
-	#autoUpdateOptions: Required<AutoUpdateOptions> | null = null
 	#frameId = 0
 	#updateQueued = false
 	#projectedGeometryRevision = 0
@@ -244,16 +239,6 @@ export class Celestial {
 		}
 	}
 
-	// Changes the map projection and reprojects immediately.
-	setProjection(projection: ProjectionType) {
-		projection = validateProjection(projection)
-
-		if (projection !== this.#options.projection) {
-			this.#options.projection = projection
-			this.queueProjectionOnly()
-		}
-	}
-
 	// Sets the faintest star magnitude projected and drawn.
 	setMagnitudeLimit(limit: number) {
 		if (limit !== this.#options.stars.maxMagnitude) {
@@ -308,57 +293,6 @@ export class Celestial {
 		}
 	}
 
-	// Sets the default auto-update interval in milliseconds, restarting a running auto-update; non-positive
-	// values emit an error.
-	setUpdateInterval(ms: number) {
-		if (!isFiniteNumber(ms) || ms <= 0) {
-			this.emitError(new Error('Invalid update interval'))
-			return
-		}
-
-		const interval = Math.floor(ms)
-
-		if (interval !== this.#options.updateInterval) {
-			this.#options.updateInterval = interval
-
-			if (this.#autoUpdateOptions) {
-				this.startAutoUpdate({ ...this.#autoUpdateOptions, interval })
-			}
-		}
-	}
-
-	// Starts a timer that follows the wall clock (realtime, applied immediately) or advances the observation
-	// time by the time step on each tick (simulation); replaces any running auto-update.
-	startAutoUpdate(options?: AutoUpdateOptions) {
-		this.stopAutoUpdate()
-
-		const mode = options?.mode ?? 'realtime'
-		const interval = Math.max(1, Math.floor(options?.interval ?? this.#options.updateInterval))
-		const timeStep = Math.floor(options?.timeStep ?? options?.interval ?? this.#options.updateInterval)
-
-		this.#autoUpdateOptions = { mode, interval, timeStep }
-
-		const tick = () => {
-			this.setTime(mode === 'simulation' ? this.#options.time + timeStep : Date.now())
-		}
-
-		if (mode === 'realtime') {
-			tick()
-		}
-
-		this.#autoUpdateTimer = setInterval(tick, interval)
-	}
-
-	// Stops the auto-update timer.
-	stopAutoUpdate() {
-		if (this.#autoUpdateTimer) {
-			clearInterval(this.#autoUpdateTimer)
-			this.#autoUpdateTimer = null
-		}
-
-		this.#autoUpdateOptions = null
-	}
-
 	// Resizes the map to a size in pixels and reprojects without recreating the instance. The cached
 	// element rect is dropped even when the size is unchanged, since the map may have moved (for example,
 	// re-attached to another container). An unchanged size does nothing else unless the device pixel ratio changed.
@@ -394,12 +328,11 @@ export class Celestial {
 		return this.#options.layers[layerId] !== false
 	}
 
-	// Stops timers, removes listeners and canvases, and drops loaded data; later calls are ignored.
+	// Cancels the pending frame, removes listeners and canvases, and drops loaded data; later calls are ignored.
 	destroy() {
 		if (this.#destroyed) return
 
 		this.#destroyed = true
-		this.stopAutoUpdate()
 		this.unbindInteractions()
 		this.#dprQuery?.removeEventListener('change', this.handleDevicePixelRatioChange)
 		this.#dprQuery = undefined
@@ -474,33 +407,6 @@ export class Celestial {
 		this.requestRender()
 	}
 
-	// Refreshes cached deep-sky coordinates after the caller mutated one object (by id) or all of them;
-	// returns false when nothing is loaded or the id is unknown.
-	markDeepSkyObjectsChanged(id?: DeepSkyObject['id']) {
-		const catalog = this.#deepSkyCatalog
-		if (!catalog) return false
-
-		let index: number | undefined
-
-		if (id !== undefined) {
-			index = this.findDeepSkyObjectIndex(id)
-			if (index < 0) return false
-		}
-
-		catalog.refreshEquatorialVectors(index)
-		this.syncSelectedDeepSkyObject()
-		this.syncHoverDeepSkyObject()
-		this.projectDeepSkyObjects()
-		this.#pickingDirty = true
-
-		if (id === undefined || (this.#selectedObject?.type === 'deepSky' && this.#selectedObject.object.id === id) || (this.#hoverObject?.type === 'deepSky' && this.#hoverObject.object.id === id)) {
-			this.#renderer.markDirty('overlay')
-		}
-
-		this.requestRender()
-		return true
-	}
-
 	// Adds or replaces a moving body by id and returns the id; call markMovingBodyDirty() to redraw.
 	addMovingBody(object: MovingBody) {
 		const id = object.id
@@ -546,24 +452,6 @@ export class Celestial {
 		}
 
 		return true
-	}
-
-	// Removes every moving body.
-	clearMovingBodies() {
-		if (this.#movingBodies.size === 0) return
-
-		this.#movingBodies.clear()
-		this.#movingBodyList.length = 0
-
-		if (this.#selectedObject?.type === 'movingBody') {
-			this.#selectedObject = null
-			this.#renderer.markDirty('overlay')
-		}
-
-		if (this.#hoverObject?.type === 'movingBody') {
-			this.#hoverObject = null
-			this.#renderer.markDirty('overlay')
-		}
 	}
 
 	// Redraws moving bodies after the caller mutated one (by id) or several; returns false for an unknown id. Satellites
@@ -644,26 +532,6 @@ export class Celestial {
 		return true
 	}
 
-	// Removes every custom shape.
-	clearShapes() {
-		if (this.#shapes.size === 0) return
-
-		this.#shapes.clear()
-		this.#shapeList.length = 0
-
-		if (this.#selectedObject?.type === 'shape') {
-			this.#selectedObject = null
-			this.#renderer.markDirty('overlay')
-		}
-
-		if (this.#hoverObject?.type === 'shape') {
-			this.#hoverObject = null
-			this.#renderer.markDirty('overlay')
-		}
-
-		this.markShapeChanged()
-	}
-
 	// Redraws custom shapes after the caller mutated one (by id) or several; returns false for an unknown id.
 	markShapeChanged(id?: string) {
 		if (id !== undefined && !this.#shapes.has(id)) {
@@ -704,26 +572,6 @@ export class Celestial {
 		}
 
 		this.requestRender()
-	}
-
-	// Centers the view on a right ascension and declination in radians, celestial north up.
-	centerOnEquatorial(ra: number, dec: number) {
-		writeRaDecUnitVector(normalizeAngle(ra), clamp(dec, -PIOVERTWO, PIOVERTWO), this.#centerVector)
-		this.#referenceUp[0] = 0
-		this.#referenceUp[1] = 0
-		this.#referenceUp[2] = 1
-		this.writeCurrentViewMatrix()
-		this.queueProjectionOnly()
-	}
-
-	// Centers the view on an azimuth and altitude in radians, north up.
-	centerOnHorizontal(az: number, alt: number) {
-		writeHorizontalUnitVector(normalizeAngle(az), clamp(alt, -PIOVERTWO, PIOVERTWO), this.#centerVector)
-		this.#referenceUp[0] = 0
-		this.#referenceUp[1] = 1
-		this.#referenceUp[2] = 0
-		this.writeCurrentViewMatrix()
-		this.queueProjectionOnly()
 	}
 
 	// Zooms the view by `factor` (above 1 zooms in) around the middle of the viewport, as the wheel would there, within the
@@ -773,28 +621,11 @@ export class Celestial {
 		return object
 	}
 
-	// Current navigation state, for restoring the view in another instance.
+	// Current navigation state: the view center and up vectors and the screen transform.
 	get viewState(): ViewState {
 		const c = this.#centerVector
 		const u = this.#referenceUp
 		return { center: [c[0], c[1], c[2]], up: [u[0], u[1], u[2]], transform: { ...this.#transform } }
-	}
-
-	// Restores a navigation state taken from viewState, clamping the zoom to the configured range.
-	setViewState(state: ViewState) {
-		this.#centerVector.set(state.center)
-		this.#referenceUp.set(state.up)
-
-		if (!normalizeVector(this.#centerVector) || !normalizeVector(this.#referenceUp)) {
-			this.resetViewCenter()
-		} else {
-			this.writeCurrentViewMatrix()
-		}
-
-		this.writeViewTransform(this.normalizeViewTransform(state.transform))
-		this.restartGesture()
-		this.queueProjectionOnly()
-		this.afterTransformChanged()
 	}
 
 	// Converts map-local screen pixels into right ascension [0, 2π) and declination in radians; returns null

@@ -13,8 +13,9 @@ import { yieldToEventLoop } from './util'
 // Site visibility shared by the planetary satellite planners (Jupiter, Saturn). A phenomenon is geocentric; a site only
 // decides when it can be watched: the parts of its physically visible interval inside the site's planetary windows,
 // with the planet at or above the Observing Planner's planetary minimum altitude (25°) and the Sun at or below its limit
-// (−6°), computed from the planet's local VSOP87E position on the site's Astro Weather nights. Nothing here changes the
-// geocentric contacts. Times are Unix milliseconds (UTC) and angles radians.
+// (−6°), computed on the site's Astro Weather nights from the planet's position of the fast ephemeris chain (the SPK
+// kernels when they cover the night, else VSOP87E; see PlanningNight). Nothing here changes the geocentric contacts.
+// Times are Unix milliseconds (UTC) and angles radians.
 
 // Whether an event can be watched from the site.
 export type PlanetVisibilityStatus = 'observable' | 'partial' | 'notObservable' | 'unknownNoSite'

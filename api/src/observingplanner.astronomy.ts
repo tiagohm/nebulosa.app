@@ -27,9 +27,9 @@ import type { SpiceKernelSnapshot } from './spicekernels.runtime'
 
 // Astronomy of the Observing Planner: the night of a site and civil evening date, and the analysis of one target over
 // it (visibility windows, display samples, culmination, reasons, and an explainable score). Fixed targets and major
-// bodies are computed locally from the sky catalog and the toolkit's analytical models, never JPL; a minor body arrives
-// as a trajectory already prepared for the whole night (observingplanner.minorbodies.ts), so the analysis itself stays
-// synchronous and local. Directions given to the toolkit are ICRS-oriented vectors in AU: fixed targets are their J2000
+// bodies are computed locally from the sky catalog and the fast ephemeris chain (the SPK kernels when they cover the
+// night, else the toolkit's analytical models), never asking JPL; a minor body arrives as a trajectory already prepared
+// for the whole night (observingplanner.minorbodies.ts), so the analysis itself stays synchronous and local. Directions given to the toolkit are ICRS-oriented vectors in AU: fixed targets are their J2000
 // place moved by proper motion, and the Sun, the Moon, the planets, and minor bodies are geometric vectors from the
 // observer (topocentric, so parallax is included once). Altitudes are
 // geometric (airless) everywhere: constraints, airmass, samples, and score. Angles are radians and times Unix

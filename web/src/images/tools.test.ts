@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { fitImageToolBar, IMAGE_TOOL_DEFINITIONS, IMAGE_TOOLS, imageToolBarWidth, imageToolGroup, imageToolsFor, imageToolUnavailable, TOOL_BAR_BUTTON_WIDTH, TOOL_BAR_DIVIDER_WIDTH, TOOL_BAR_GAP, TOOL_BAR_TOUCH_BUTTON_WIDTH } from './tools'
+import { fitImageToolBar, IMAGE_TOOL_DEFINITIONS, IMAGE_TOOLS, imageToolBarWidth, imageToolGroup, imageToolsFor, imageToolUnavailable, TOOL_BAR_BUTTON_WIDTH, TOOL_BAR_DIVIDER_WIDTH, TOOL_BAR_GAP } from './tools'
 
 const CAMERA_TAB = { source: { kind: 'camera', connectionId: 'conn', deviceId: 'cam' } } as const
 const FILE = { source: { kind: 'file', path: '/images/m42.fits' } } as const
@@ -64,13 +64,6 @@ describe('tool bar', () => {
 		expect(layout.shown).toEqual(['inspector', 'plate-solver', 'guiding'])
 		expect(layout.overflow).not.toContain('guiding')
 		expect(layout.shown.length + layout.overflow.length).toBe(IMAGE_TOOLS.length)
-	})
-
-	test('fits fewer buttons in the same width at the touch size', () => {
-		const width = imageToolBarWidth(IMAGE_ONLY, false)
-		const touch = fitImageToolBar(IMAGE_ONLY, 'inspector', width, TOOL_BAR_TOUCH_BUTTON_WIDTH)
-		expect(touch.overflow.length).toBeGreaterThan(0)
-		expect(imageToolBarWidth(touch.shown, true, TOOL_BAR_TOUCH_BUTTON_WIDTH)).toBeLessThanOrEqual(width)
 	})
 
 	test('shows at least the selected tool however narrow the bar is', () => {

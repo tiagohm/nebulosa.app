@@ -1,6 +1,5 @@
 import { cn } from 'cn'
 import type { ReactNode } from 'react'
-import { TOUCH_TARGET_CLASS } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 
 // One row of a wizard's list of frame groups (the filters of the Flat Wizard, the exposure groups of the Dark Library
@@ -26,7 +25,7 @@ export interface GroupDisclosureProps {
 export function GroupDisclosure({ title, status, invalid, open, onToggle, children }: GroupDisclosureProps) {
 	return (
 		<details open={open} onToggle={(e) => e.currentTarget.open !== open && onToggle(e.currentTarget.open)} className="border-t border-line-200 first:border-t-0">
-			<summary className={cn('flex cursor-pointer list-none items-center gap-2 py-2 select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden', TOUCH_TARGET_CLASS)}>
+			<summary className={cn('flex cursor-pointer list-none items-center gap-2 py-2 select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden')}>
 				<Icon name="stepForward" className="size-3.5 flex-none text-ink-300 transition-transform duration-150 motion-reduce:transition-none [details[open]>summary>&]:rotate-90" />
 				<span className="min-w-0 flex-1 truncate text-ink-100 tabular-nums">{title}</span>
 				<span className={cn('flex-none text-xs', invalid ? 'text-danger' : 'text-ink-200 tabular-nums')}>{status}</span>

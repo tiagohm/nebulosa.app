@@ -51,7 +51,7 @@ const MenuLevelContext = createContext<MenuLevelContextValue | undefined>(undefi
 const listClassName = 'absolute z-30 m-0 box-border min-w-48 list-none rounded-md border border-line-100 bg-base-200 p-1 text-sm leading-5 shadow-[0_12px_32px_rgb(0_0_0/0.45)]'
 
 // Shared look of a list item button; keyboard and hover both move focus, so focus drives the highlight.
-const itemClassName = 'flex w-full cursor-pointer items-center gap-2 rounded-sm border-0 bg-transparent py-2 pr-3 pl-2 text-left pointer-coarse:min-h-12.5 text-ink-100 outline-none whitespace-nowrap focus:bg-base-300 disabled:cursor-not-allowed disabled:text-ink-300'
+const itemClassName = 'flex w-full cursor-pointer items-center gap-2 rounded-sm border-0 bg-transparent py-2 pr-3 pl-2 text-left text-ink-100 outline-none whitespace-nowrap focus:bg-base-300 disabled:cursor-not-allowed disabled:text-ink-300'
 
 // Returns the NavigationMenu context, throwing when a menu is rendered outside of one.
 function useNavigationMenu(): NavigationMenuContextValue {
@@ -268,7 +268,7 @@ export function Menu({ id, label, align = 'start', triggerClassName, children }:
 				}}
 				onKeyDown={handleKeyDown}
 				className={cn(
-					'flex h-9.5 pointer-coarse:h-12.5 pointer-coarse:min-w-12.5 cursor-pointer items-center justify-center gap-2 rounded-sm border-0 bg-transparent px-3 text-sm leading-5 font-medium whitespace-nowrap transition-colors duration-150 hover:bg-base-300 hover:text-ink-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+					'flex h-9.5 cursor-pointer items-center justify-center gap-2 rounded-sm border-0 bg-transparent px-3 text-sm leading-5 font-medium whitespace-nowrap transition-colors duration-150 hover:bg-base-300 hover:text-ink-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
 					open ? 'bg-base-300 text-ink-100' : 'text-ink-200',
 					triggerClassName,
 				)}

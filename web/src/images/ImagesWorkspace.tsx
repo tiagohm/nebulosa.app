@@ -38,7 +38,7 @@ import { useStarResult } from '../stars/useStarResult'
 import { StreakOverlay } from '../streaks/StreakOverlay'
 import { pickStreak } from '../streaks/streaks'
 import { useStreakResult } from '../streaks/useStreakResult'
-import { Button, TOUCH_TARGET_CLASS } from '../ui/Button'
+import { Button } from '../ui/Button'
 import { Icon, type IconName } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { moveIndex } from '../ui/navigation'
@@ -641,7 +641,7 @@ function MoreMenu({ items, children }: MoreMenuProps) {
 							item.onSelect()
 						}}
 						className={cn(
-							'flex cursor-pointer items-center gap-2.5 rounded-sm border-0 px-2 py-1.5 text-left font-mono text-sm whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:bg-transparent disabled:text-ink-300 motion-reduce:transition-none pointer-coarse:min-h-12.5',
+							'flex cursor-pointer items-center gap-2.5 rounded-sm border-0 px-2 py-1.5 text-left font-mono text-sm whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:bg-transparent disabled:text-ink-300 motion-reduce:transition-none',
 							item.pressed ? 'bg-accent-subtle text-accent' : 'bg-transparent text-ink-100 hover:bg-base-300',
 						)}
 					>
@@ -769,12 +769,12 @@ function CameraBottom({ document, expanded, compact, onToggle }: CameraBottomPro
 
 	return (
 		<div className={cn('flex flex-none flex-col border-t border-line-100 bg-base-100', compact && 'max-h-1/2')}>
-			<div className={cn('flex min-h-8 flex-none items-center pr-3 pl-1 font-mono text-xs tracking-wide text-ink-300 uppercase pointer-coarse:min-h-12.5', compact ? 'gap-2' : 'gap-3')}>
+			<div className={cn('flex min-h-8 flex-none items-center pr-3 pl-1 font-mono text-xs tracking-wide text-ink-300 uppercase', compact ? 'gap-2' : 'gap-3')}>
 				<button
 					type="button"
 					title={`${expanded ? 'Hide' : 'Show'} ${BOTTOM_VIEW_LABELS[view]}`}
 					onClick={onToggle}
-					className="flex size-7 flex-none cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-ink-300 transition-colors duration-150 hover:bg-base-300 hover:text-ink-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none pointer-coarse:size-12.5"
+					className="flex size-7 flex-none cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-ink-300 transition-colors duration-150 hover:bg-base-300 hover:text-ink-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none"
 				>
 					<Icon name="stepForward" className={cn('size-3.5 transition-transform duration-150 motion-reduce:transition-none', expanded && 'rotate-90')} />
 				</button>
@@ -793,7 +793,6 @@ function CameraBottom({ document, expanded, compact, onToggle }: CameraBottomPro
 								className={cn(
 									'flex-none cursor-pointer border-0 bg-transparent font-mono text-xs tracking-wide whitespace-nowrap uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
 									compact ? 'px-1.5 py-2 focus-visible:-outline-offset-2' : 'p-0',
-									TOUCH_TARGET_CLASS,
 									option === view ? 'text-accent' : 'text-ink-300 hover:text-ink-100',
 								)}
 							>
@@ -891,18 +890,14 @@ function DocumentTabs({ documents, activeKey, onClose }: DocumentTabsProps) {
 	}
 
 	return (
-		<div className="flex h-9 flex-none items-end border-b border-line-100 bg-base-100 pointer-coarse:h-12.5">
+		<div className="flex h-9 flex-none items-end border-b border-line-100 bg-base-100">
 			<div ref={stripRef} onKeyDown={handleKeyDown} className="flex min-w-0 flex-1 items-end gap-px overflow-x-auto px-2 scrollbar-none">
 				{documents.map((document) => {
 					const active = document.key === activeKey
 					const closable = isClosable(document)
 
 					return (
-						<div
-							key={document.key}
-							data-active={active || undefined}
-							className={cn('group flex h-8 max-w-56 flex-none items-center rounded-t-sm border border-b-0 pointer-coarse:h-12', active ? 'border-line-100 bg-base-000 text-ink-100' : 'border-transparent text-ink-300 hover:bg-base-200 hover:text-ink-100')}
-						>
+						<div key={document.key} data-active={active || undefined} className={cn('group flex h-8 max-w-56 flex-none items-center rounded-t-sm border border-b-0', active ? 'border-line-100 bg-base-000 text-ink-100' : 'border-transparent text-ink-300 hover:bg-base-200 hover:text-ink-100')}>
 							<button
 								type="button"
 								data-tab
@@ -920,10 +915,7 @@ function DocumentTabs({ documents, activeKey, onClose }: DocumentTabsProps) {
 									tabIndex={-1}
 									title={`Close ${document.name} (Delete)`}
 									onClick={() => onClose(document.key)}
-									className={cn(
-										'mr-1 flex size-5 flex-none cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-ink-300 hover:bg-base-300 hover:text-ink-100 pointer-coarse:mr-0 pointer-coarse:h-full pointer-coarse:w-10',
-										active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100',
-									)}
+									className={cn('mr-1 flex size-5 flex-none cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-ink-300 hover:bg-base-300 hover:text-ink-100', active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100')}
 								>
 									<Icon name="close" className="size-3.5" strokeWidth={2} />
 								</button>
@@ -933,7 +925,7 @@ function DocumentTabs({ documents, activeKey, onClose }: DocumentTabsProps) {
 				})}
 			</div>
 			{overflowing && (
-				<Popover icon="stack" label="Open Documents" open={listOpen} onOpenChange={setListOpen} className="mr-1 self-center pointer-fine:[&>button]:size-7">
+				<Popover icon="stack" label="Open Documents" open={listOpen} onOpenChange={setListOpen} className="mr-1 self-center [&>button]:size-7">
 					<div className="-mx-1 flex max-h-80 flex-col overflow-y-auto">
 						{documents.map((document) => (
 							<button
@@ -945,7 +937,7 @@ function DocumentTabs({ documents, activeKey, onClose }: DocumentTabsProps) {
 									selectImage(imagesState, document.key)
 								}}
 								className={cn(
-									'flex min-w-0 cursor-pointer items-center gap-2 rounded-sm border-0 px-2 py-1.5 text-left font-mono text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none pointer-coarse:min-h-12.5',
+									'flex min-w-0 cursor-pointer items-center gap-2 rounded-sm border-0 px-2 py-1.5 text-left font-mono text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none',
 									document.key === activeKey ? 'bg-accent-subtle text-accent' : 'bg-transparent text-ink-100 hover:bg-base-300',
 								)}
 							>

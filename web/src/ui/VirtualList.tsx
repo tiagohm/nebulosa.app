@@ -1,7 +1,6 @@
 import { cn } from 'cn'
 import { type KeyboardEvent, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { formatCount } from '../format'
-import { COARSE_POINTER, useMediaQuery } from '../shell/useMediaQuery'
 import { moveIndex } from './navigation'
 import { TextInput } from './TextInput'
 import { useRowWindow, useSearch } from './virtual'
@@ -18,10 +17,6 @@ const ROW_HEIGHT = 31.5
 
 // Height of a row with a title and a description, in pixels: a 17.5 px and a 14 px line between 7 px paddings.
 const DESCRIBED_ROW_HEIGHT = 45.5
-
-// Least height of a row under a coarse pointer, in pixels: the 43.75 px touch target (12.5 spacing units) of the
-// controls, which a described row already exceeds.
-const TOUCH_ROW_HEIGHT = 43.75
 
 // Space between two rows, in pixels.
 const ROW_GAP = 3.5
@@ -93,8 +88,7 @@ export function VirtualList<T>({ items, itemKey, title, description, meta, toolt
 	const searchRef = useRef<HTMLInputElement>(null)
 	const shown = useSearch(items, search, query)
 	const total = shown?.length ?? items.length
-	const coarse = useMediaQuery(COARSE_POINTER)
-	const pitch = Math.max(description ? DESCRIBED_ROW_HEIGHT : ROW_HEIGHT, coarse ? TOUCH_ROW_HEIGHT : 0) + ROW_GAP
+	const pitch = (description ? DESCRIBED_ROW_HEIGHT : ROW_HEIGHT) + ROW_GAP
 	const { first, last, frame, frameRef, onScroll, reveal, rewind } = useRowWindow(total, pitch, FRAME_INSET)
 	const selectedPosition = useMemo(() => positionOf(items, shown, itemKey, selected), [items, shown, itemKey, selected])
 	// Row that the keys move from: the focused one while it is shown, else the selected one, else none.

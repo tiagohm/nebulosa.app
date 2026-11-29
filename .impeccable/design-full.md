@@ -286,7 +286,7 @@ The root font is 14 px, so every rem-based size is a multiple of 14 px (Tailwind
 
 ## Layout
 
-The application is a fixed console frame around one workspace. From top to bottom: the top bar (49 px), then the navigation rail (56 px wide) beside the workspace, then the status bar (24.5 px, 35 px below 640 px). Only the workspace swaps on navigation.
+The application is a fixed console frame around one workspace. From top to bottom: the top bar (49 px), then the navigation rail (56 px wide) beside the workspace, then the status bar (24.5 px). Only the workspace swaps on navigation.
 
 Each workspace has a header at least 42 px tall (title, context controls, actions, panel toggle; actions wrap to their own line rather than clip), its content, which scrolls itself, and the contextual panel on the right: 280 px, 308 px from 1280 px, docked from 1024 px and a drawer over the content below it, or, for a live view its controls change, a flat sheet taking the lower half under that content. Pages (Equipment Control, Settings) use a sidebar list and a detail area instead.
 
@@ -398,3 +398,4 @@ The contextual panel is a stack of collapsible sections: the heading is the togg
 - **Don't** add a second typeface.
 - **Don't** let colour carry a state alone.
 - **Don't** add a status surface, toolbar zone, or frame outside the fixed shell.
+- **Don't** enlarge controls for touch or a coarse pointer; phones keep the desktop's compact sizes, since touch targets cost the vertical space a small screen lacks.

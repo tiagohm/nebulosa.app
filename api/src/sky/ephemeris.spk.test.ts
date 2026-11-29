@@ -7,6 +7,7 @@ import { timeUnix } from 'nebulosa/src/astronomy/time/time'
 import { spkFixture, type SpkFixtureSegment } from '../spicekernels.fixture'
 import { type SpiceKernelSnapshot, SpiceKernelRuntime } from '../spicekernels.runtime'
 import { EphemerisUnavailableError, type HorizonsObserver, SkyEphemeris } from './ephemeris'
+import { fixtureCatalog } from './fixture'
 import { MinorBodies } from './minorbodies'
 import { createSkyRoutes } from './routes'
 import type { SkyMinorBodyPosition } from './types'
@@ -168,7 +169,7 @@ test('offline, a minor body is resolved without SBDB', async () => {
 	const snapshot: SpiceKernelSnapshot = { generation: 1, offline: true, loading: false, readiness: new Map() }
 	const { observe, calls } = horizons()
 	const routes = createSkyRoutes({
-		catalog: (await import('./fixture')).fixtureCatalog(),
+		catalog: fixtureCatalog(),
 		constellations: { lines: [], boundaries: [], labels: [] },
 		ephemeris: new SkyEphemeris({ observer: observe, kernels: { current: () => snapshot } }),
 		minorBodies: new MinorBodies({
@@ -214,7 +215,7 @@ test('the map locates its minor bodies together, locally, without events or remo
 	let sbdb = 0
 	const { ephemeris, calls } = await ephemerisOf(false, PLANETARY, CERES)
 	const routes = createSkyRoutes({
-		catalog: (await import('./fixture')).fixtureCatalog(),
+		catalog: fixtureCatalog(),
 		constellations: { lines: [], boundaries: [], labels: [] },
 		ephemeris,
 		minorBodies: new MinorBodies({

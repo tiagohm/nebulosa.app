@@ -221,6 +221,7 @@ Don't:
 - Don't add a second typeface.
 - Don't let colour carry a state alone.
 - Don't add a status surface, toolbar zone, or frame outside the fixed shell.
+- Don't enlarge controls for touch or a coarse pointer; phones keep the desktop's compact sizes, since touch targets cost the vertical space a small screen lacks.
 
 Do:
 

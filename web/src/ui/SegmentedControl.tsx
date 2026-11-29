@@ -45,7 +45,7 @@ export function SegmentedControl<T extends string>({ label, options, value, onCh
 
 	return (
 		<Field label={label} className={className}>
-			<div className="flex h-9.5 items-stretch pointer-coarse:h-12.5">
+			<div className="flex h-9.5 items-stretch">
 				{options.map((option, index) => (
 					<button
 						key={option}

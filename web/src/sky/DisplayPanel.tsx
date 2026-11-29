@@ -134,7 +134,7 @@ export function DisplayPanel({ sky, local, onSetObserver }: DisplayPanelProps) {
 						})}
 						{group.layers.includes('localMeridian') && local && (
 							<LegendRow swatch="horizon">
-								<span title="Always drawn on the local sky" className="flex min-w-0 flex-1 items-center pl-5.5 text-sm text-ink-300 pointer-coarse:min-h-12.5">
+								<span title="Always drawn on the local sky" className="flex min-w-0 flex-1 items-center pl-5.5 text-sm text-ink-300">
 									Horizon
 								</span>
 							</LegendRow>

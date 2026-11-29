@@ -139,11 +139,8 @@ export function imageToolUnavailable(id: ImageToolId): string | undefined {
 	return IMAGE_TOOL_DEFINITIONS[id].panel ? undefined : 'Not available yet.'
 }
 
-// Width of a button of the tool bar on a fine pointer, in CSS pixels: an IconButton (`size-9.5`).
+// Width of a button of the tool bar, in CSS pixels: an IconButton (`size-9.5`).
 export const TOOL_BAR_BUTTON_WIDTH = 33.25
-
-// Width of a button of the tool bar on a coarse pointer, in CSS pixels: an IconButton's touch size (`size-12.5`).
-export const TOOL_BAR_TOUCH_BUTTON_WIDTH = 43.75
 
 // Space between two items of the tool bar, in CSS pixels (`gap-0.5`).
 export const TOOL_BAR_GAP = 2
@@ -162,11 +159,10 @@ export interface ImageToolBarLayout {
 }
 
 // Returns the width, in CSS pixels, of a tool bar with a button for each of the given tools, in tool bar order, a
-// divider wherever the category changes, and the overflow button when overflow is true, its buttons buttonWidth CSS
-// pixels wide.
-export function imageToolBarWidth(tools: readonly ImageToolId[], overflow: boolean, buttonWidth: number = TOOL_BAR_BUTTON_WIDTH): number {
+// divider wherever the category changes, and the overflow button when overflow is true.
+export function imageToolBarWidth(tools: readonly ImageToolId[], overflow: boolean): number {
 	let items = tools.length + (overflow ? 1 : 0)
-	let width = items * buttonWidth
+	let width = items * TOOL_BAR_BUTTON_WIDTH
 
 	for (let i = 1; i < tools.length; i++) {
 		if (IMAGE_TOOL_DEFINITIONS[tools[i]].category !== IMAGE_TOOL_DEFINITIONS[tools[i - 1]].category) {
@@ -186,18 +182,18 @@ function leadingTools(tools: readonly ImageToolId[], selected: ImageToolId, coun
 }
 
 // Splits the tools of a tool bar, in tool bar order, between buttons and the overflow list for a bar width CSS pixels
-// wide, with buttons buttonWidth CSS pixels wide: every tool has a button when they all fit; otherwise as many leading
-// tools as fit beside the overflow button, the selected tool always among them, so the active tool stays visible. At
-// least one button is shown however narrow the bar is.
-export function fitImageToolBar(tools: readonly ImageToolId[], selected: ImageToolId, width: number, buttonWidth: number = TOOL_BAR_BUTTON_WIDTH): ImageToolBarLayout {
-	if (tools.length <= 1 || imageToolBarWidth(tools, false, buttonWidth) <= width) return { shown: tools, overflow: [] }
+// wide: every tool has a button when they all fit; otherwise as many leading tools as fit beside the overflow button,
+// the selected tool always among them, so the active tool stays visible. At least one button is shown however narrow the
+// bar is.
+export function fitImageToolBar(tools: readonly ImageToolId[], selected: ImageToolId, width: number): ImageToolBarLayout {
+	if (tools.length <= 1 || imageToolBarWidth(tools, false) <= width) return { shown: tools, overflow: [] }
 
 	let shown = leadingTools(tools, selected, 1)
 
 	for (let count = tools.length - 1; count > 1; count--) {
 		const candidate = leadingTools(tools, selected, count)
 
-		if (imageToolBarWidth(candidate, true, buttonWidth) <= width) {
+		if (imageToolBarWidth(candidate, true) <= width) {
 			shown = candidate
 			break
 		}

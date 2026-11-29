@@ -435,7 +435,7 @@ export function FileExplorerModal(props: FileExplorerModalProps) {
 							className={buttonClassName({
 								variant: 'secondary',
 								size: 'sm',
-								className: cn('flex-none pointer-coarse:min-h-12.5', listing?.path === place.path && !error ? 'border-ink-300 bg-base-300' : 'text-ink-200'),
+								className: cn('flex-none', listing?.path === place.path && !error ? 'border-ink-300 bg-base-300' : 'text-ink-200'),
 							})}
 						>
 							{place.name}
@@ -543,7 +543,7 @@ export function FileExplorerModal(props: FileExplorerModalProps) {
 												onDoubleClick={() => (!multiple || entry.directory) && activate(entry)}
 												className={cn(
 													ROW_GRID,
-													'w-full cursor-pointer rounded-sm border-0 px-2 py-1.5 text-left font-mono text-sm leading-5 select-none pointer-coarse:min-h-12.5',
+													'w-full cursor-pointer rounded-sm border-0 px-2 py-1.5 text-left font-mono text-sm leading-5 select-none',
 													multiple && !entry.directory
 														? cn(isChecked ? 'bg-accent-subtle text-ink-100' : 'bg-transparent text-ink-100 hover:bg-base-300', cursor && 'outline-1 -outline-offset-1 outline-line-200')
 														: cursor

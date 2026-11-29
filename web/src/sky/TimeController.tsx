@@ -54,12 +54,10 @@ const REDRAW_MS = { playing: 250, idle: 1_000 } as const
 // value typed at once, so a year is shown when complete, short enough that a date picked from the calendar shows at once.
 const COMMIT_DELAY_MS = 600
 
-// Classes of the native date and time inputs: the working size with aligned digits, 43.75 px tall on a coarse pointer,
-// and sharing their row on phones.
-const inputClass = 'box-border h-9.5 min-w-0 rounded-sm border border-line-200 bg-base-200 px-2 font-mono text-sm text-ink-100 tabular-nums [color-scheme:dark] hover:border-ink-300 focus:border-accent focus:outline-none pointer-coarse:h-12.5 max-sm:flex-1'
+// Classes of the native date and time inputs: the working size with aligned digits, and sharing their row on phones.
+const inputClass = 'box-border h-9.5 min-w-0 rounded-sm border border-line-200 bg-base-200 px-2 font-mono text-sm text-ink-100 tabular-nums [color-scheme:dark] hover:border-ink-300 focus:border-accent focus:outline-none max-sm:flex-1'
 
-// Classes of the bar's selects: wide enough for their longest option, 43.75 px tall on a coarse pointer like the
-// buttons, and on phones taking the room their row leaves.
+// Classes of the bar's selects: wide enough for their longest option, and on phones taking the room their row leaves.
 const SELECT_CLASS = 'w-36 flex-none max-sm:w-auto max-sm:flex-1'
 
 // Formats a rate in simulated seconds per real second, negative backwards: "1 min/s", "−1 h/s", "10×".

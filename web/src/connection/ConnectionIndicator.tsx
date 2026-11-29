@@ -33,7 +33,7 @@ export function ConnectionIndicator() {
 			type="button"
 			title={title}
 			onClick={() => (connectionState.open = true)}
-			className="flex h-8 pointer-coarse:h-12.5 pointer-coarse:min-w-12.5 max-w-56 cursor-pointer items-center justify-center gap-2 rounded-full border border-line-100 bg-base-100 px-3 text-xs text-ink-200 transition-colors duration-150 hover:border-line-200 hover:text-ink-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent max-sm:px-2.5"
+			className="flex h-8 max-w-56 cursor-pointer items-center justify-center gap-2 rounded-full border border-line-100 bg-base-100 px-3 text-xs text-ink-200 transition-colors duration-150 hover:border-line-200 hover:text-ink-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent max-sm:px-2.5"
 		>
 			<span className="relative flex size-2 flex-none">
 				<span className={ring()} />

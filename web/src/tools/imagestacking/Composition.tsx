@@ -191,7 +191,7 @@ export function CompositionView({ projectId }: { readonly projectId: string }) {
 									<Select label="Channel" className="w-24 flex-none" options={PLANE_LABELS.slice(0, master.channels).map((_, plane) => String(plane))} value={String(source.plane)} format={(plane) => PLANE_LABELS[Number(plane)]} onChange={(plane) => setSource(index, { plane: Number(plane) })} />
 								) : (
 									<Field label="Channel" className="w-24 flex-none">
-										<span className="flex h-9.5 items-center text-sm text-ink-300 pointer-coarse:h-12.5">Mono</span>
+										<span className="flex h-9.5 items-center text-sm text-ink-300">Mono</span>
 									</Field>
 								)}
 								<NumberInput label="Gain" className="w-40 min-w-0 flex-none" value={source.gain} min={0.05} max={20} step={0.05} onChange={(gain) => setSource(index, { gain })} />

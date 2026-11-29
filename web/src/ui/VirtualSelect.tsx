@@ -1,6 +1,5 @@
 import { cn } from 'cn'
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { COARSE_POINTER, useMediaQuery } from '../shell/useMediaQuery'
 import { Field, inputClassName } from './Field'
 import { LIST_MAX_HEIGHT, listPlacement, type SelectProps } from './Select'
 import { selectRows, useRowWindow, useSearch } from './virtual'
@@ -14,10 +13,6 @@ import { selectRows, useRowWindow, useSearch } from './virtual'
 
 // Height of an option or a group heading, in pixels: one 17.5 px line between 7 px paddings.
 const OPTION_HEIGHT = 31.5
-
-// Height of an option or a group heading under a coarse pointer, in pixels: the 43.75 px touch target (12.5 spacing
-// units) of the controls.
-const TOUCH_OPTION_HEIGHT = 43.75
 
 // Space between the list's edge and its first and last rows, in pixels.
 const LIST_INSET = 3.5
@@ -53,8 +48,7 @@ export function VirtualSelect<T extends string>({ label, options, value, onChang
 	// Rows with the group headings; absent when ungrouped, where the row of an option is its position.
 	const grouped = useMemo(() => group && selectRows(total, (position) => group(options[shown ? shown[position] : position])), [group, total, options, shown])
 	const rowCount = grouped?.rows.length ?? total
-	const optionHeight = useMediaQuery(COARSE_POINTER) ? TOUCH_OPTION_HEIGHT : OPTION_HEIGHT
-	const { first, last, frameRef, onScroll, reveal, rewind } = useRowWindow(rowCount, optionHeight, LIST_INSET)
+	const { first, last, frameRef, onScroll, reveal, rewind } = useRowWindow(rowCount, OPTION_HEIGHT, LIST_INSET)
 	const current = active < total ? active : -1
 
 	function optionAt(position: number) {
@@ -121,7 +115,7 @@ export function VirtualSelect<T extends string>({ label, options, value, onChang
 	// Keys of the open list, from the trigger or the search field; returns whether the key was handled.
 	function handleListKey(e: KeyboardEvent<HTMLElement>) {
 		const { key } = e
-		const page = Math.max(1, Math.floor(((room === undefined ? LIST_MAX_HEIGHT : Math.min(room, LIST_MAX_HEIGHT)) - LIST_INSET * 2) / optionHeight) - 1)
+		const page = Math.max(1, Math.floor(((room === undefined ? LIST_MAX_HEIGHT : Math.min(room, LIST_MAX_HEIGHT)) - LIST_INSET * 2) / OPTION_HEIGHT) - 1)
 
 		if (key === 'ArrowDown' || key === 'PageDown') {
 			if (total > 0) moveTo(Math.min(total - 1, current + (key === 'PageDown' ? page : 1)))
@@ -204,11 +198,11 @@ export function VirtualSelect<T extends string>({ label, options, value, onChang
 	if (open) {
 		for (let row = first; row < last; row++) {
 			const item = grouped?.rows[row]
-			const top = LIST_INSET + row * optionHeight
+			const top = LIST_INSET + row * OPTION_HEIGHT
 
 			if (item?.kind === 'heading') {
 				rows.push(
-					<div key={`group:${row}`} style={{ top, height: optionHeight }} className={cn('absolute inset-x-1 box-border flex items-end truncate px-2 pb-1.5 text-xs font-medium tracking-wide text-ink-300 uppercase select-none', row > 0 && 'mt-1 border-t border-line-100')}>
+					<div key={`group:${row}`} style={{ top, height: OPTION_HEIGHT }} className={cn('absolute inset-x-1 box-border flex items-end truncate px-2 pb-1.5 text-xs font-medium tracking-wide text-ink-300 uppercase select-none', row > 0 && 'mt-1 border-t border-line-100')}>
 						{item.text}
 					</div>,
 				)
@@ -227,7 +221,7 @@ export function VirtualSelect<T extends string>({ label, options, value, onChang
 					title={reason}
 					onMouseMove={() => position !== current && setActive(position)}
 					onClick={() => choose(position)}
-					style={{ top, height: optionHeight }}
+					style={{ top, height: OPTION_HEIGHT }}
 					className={cn(
 						'absolute inset-x-1 box-border flex items-center gap-2 rounded-sm pr-3 pl-2 select-none',
 						reason ? 'cursor-not-allowed text-ink-300' : 'cursor-pointer',
@@ -288,7 +282,7 @@ export function VirtualSelect<T extends string>({ label, options, value, onChang
 						)}
 						{total > 0 ? (
 							<div ref={frameRef} tabIndex={-1} onScroll={onScroll} onMouseDown={(e) => e.preventDefault()} className="min-h-0 overflow-y-auto overscroll-contain">
-								<div className="relative" style={{ height: rowCount * optionHeight + LIST_INSET * 2 }}>
+								<div className="relative" style={{ height: rowCount * OPTION_HEIGHT + LIST_INSET * 2 }}>
 									{rows}
 								</div>
 							</div>

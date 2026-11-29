@@ -24,13 +24,15 @@ const ALLOWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 	},
 }
 
+const TEST_FILE_REGEX = /\.test\.tsx?$/
+
 // Source files of api and web, without tests, by path relative to the repository root.
 async function sources() {
 	const files: { path: string; text: string }[] = []
 
 	for (const workspace of ['api/src', 'web/src']) {
 		for await (const file of new Bun.Glob('**/*.{ts,tsx}').scan({ cwd: join(ROOT, workspace) })) {
-			if (/\.test\.tsx?$/.test(file)) continue
+			if (TEST_FILE_REGEX.test(file)) continue
 			const path = `${workspace}/${file.replaceAll('\\', '/')}`
 			files.push({ path, text: await Bun.file(join(ROOT, path)).text() })
 		}
@@ -39,8 +41,9 @@ async function sources() {
 	return files
 }
 
+const files = await sources()
+
 test('no source writes operational state outside the database', async () => {
-	const files = await sources()
 	expect(files.length).toBeGreaterThan(100)
 
 	for (const [pattern, allowed] of Object.entries(ALLOWED)) {
@@ -50,7 +53,7 @@ test('no source writes operational state outside the database', async () => {
 })
 
 test('the web keeps only the view state of the tab in browser storage', async () => {
-	const web = (await sources()).filter(({ path }) => path.startsWith('web/'))
+	const web = files.filter(({ path }) => path.startsWith('web/'))
 	// The view state of the tab (panels, last directories, the active profile, …), never operational state.
 	expect(web.filter(({ text }) => /\b(localStorage|sessionStorage|indexedDB)\b/.test(text)).map(({ path }) => path)).toEqual(['web/src/profile/view.ts'])
 })

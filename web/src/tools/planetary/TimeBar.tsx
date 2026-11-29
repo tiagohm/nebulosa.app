@@ -11,8 +11,7 @@ import { adjacentEvent, FOLLOW_INTERVAL_MS, followedEvening, followNow, inputIns
 // display zone. Now makes the clock follow real now: the button stays pressed and the clock reads real now again every
 // FOLLOW_INTERVAL_MS, and as soon as the tab is shown again, moving the period to tonight once real now leaves it, until
 // another instant or another first evening is chosen or play starts. Every
-// transport button has its own glyph, a media player's: the clock for now, skip for the events, step for ten minutes;
-// on a coarse pointer each is a 43.75 px target.
+// transport button has its own glyph, a media player's: the clock for now, skip for the events, step for ten minutes.
 
 // The clock and period of a planner.
 export interface PlannerTimeState extends PlannerClock {

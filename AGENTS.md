@@ -137,6 +137,7 @@ Follow the OXC configuration (`.oxfmtrc.json`, `.oxlintrc.json`) and `.editorcon
 - Avoid using size="sm" on buttons, unless it is highly recommended for the layout.
 - Never call "crypto.randomUUID", use nanoid instead.
 - Never use "sr-only" or anything related to screen readers.
+- Never enlarge controls for touch or mobile: no `pointer-coarse:`/`pointer-fine:` variants, `(pointer: …)` media queries, or touch target sizes. Phones and tablets get the same compact sizes as the desktop, because larger targets eat the vertical space a small screen lacks.
 
 ## Documentation Comments
 

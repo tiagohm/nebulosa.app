@@ -21,8 +21,8 @@ const SKY_FILLS: Readonly<Record<SkyBand, string>> = { day: 'bg-base-300', twili
 // Hatch of an observing window, in the success tone.
 const WINDOW_HATCH = 'bg-[repeating-linear-gradient(45deg,var(--color-success)_0_1.5px,transparent_1.5px_6px)] opacity-40'
 
-// Height of a lane and of its label: 31.5 px, and the app's 43.75 px touch target on a coarse pointer.
-const LANE_HEIGHT = 'h-9 pointer-coarse:h-12.5'
+// Height of a lane and of its label: 31.5 px.
+const LANE_HEIGHT = 'h-9'
 
 // Milliseconds per minute.
 const MINUTE_MS = 60_000

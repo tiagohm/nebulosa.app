@@ -334,7 +334,7 @@ function FramingLegend({ framings, selectedId, hidden, empty }: FramingLegendPro
 								data-framing={framing.id}
 								tabIndex={selected ? 0 : -1}
 								onClick={() => showFraming(framing.id)}
-								className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-sm border-0 bg-transparent py-2 pr-1 pl-3 text-left font-mono focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent pointer-coarse:min-h-12.5"
+								className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-sm border-0 bg-transparent py-2 pr-1 pl-3 text-left font-mono focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
 							>
 								<span className={cn('mt-1.5 size-3 flex-none rounded-full', frameSwatch(framing.color), off && 'opacity-40')} />
 								<span className="flex min-w-0 flex-1 flex-col">

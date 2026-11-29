@@ -2,12 +2,12 @@ import type { ComponentProps } from 'react'
 import { tv } from 'tailwind-variants'
 import { Icon, type IconName } from './Icon'
 
-// Compact square button showing only an icon, for toolbars and panel headers: 33.25 px, and the app's 43.75 px touch
-// target on a coarse pointer (a phone or a tablet, whatever its width). The label is its tooltip.
+// Compact square button showing only an icon, for toolbars and panel headers: 33.25 px. The label is its
+// tooltip.
 
 // Styles of the button, plain or pressed (a toggle that is on).
 const iconButton = tv({
-	base: 'relative flex size-9.5 pointer-coarse:size-12.5 flex-none cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:text-ink-300 disabled:hover:bg-transparent motion-reduce:transition-none',
+	base: 'relative flex size-9.5 flex-none cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:text-ink-300 disabled:hover:bg-transparent motion-reduce:transition-none',
 	variants: {
 		pressed: {
 			true: 'bg-accent-subtle text-accent hover:bg-accent-subtle',

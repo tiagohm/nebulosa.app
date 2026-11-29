@@ -108,7 +108,7 @@ export function WorkspaceLayout({ workspace, title, context, contextFill = false
 									type="button"
 									title="Back to the Tools catalog"
 									onClick={() => navigate(routeState, { workspace: 'tools' })}
-									className="-mx-1.5 flex-none cursor-pointer rounded-sm border-0 bg-transparent px-1.5 py-1.5 text-ink-300 pointer-coarse:min-h-12.5 transition-colors duration-150 hover:bg-base-300 hover:text-ink-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none"
+									className="-mx-1.5 flex-none cursor-pointer rounded-sm border-0 bg-transparent px-1.5 py-1.5 text-ink-300 transition-colors duration-150 hover:bg-base-300 hover:text-ink-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none"
 								>
 									Tools
 								</button>

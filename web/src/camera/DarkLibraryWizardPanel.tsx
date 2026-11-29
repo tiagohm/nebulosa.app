@@ -70,7 +70,7 @@ import { SessionStateText } from './SessionStateText'
 // button. Every start makes a new plan, which is never listed or reused here; a plan may ask for its masters, and
 // browsing, importing, and building them are the Calibration Library's.
 
-// Classes of the icon buttons of a row: 38.5 px on a fine pointer, the 43.75 px touch target on a coarse one.
+// Classes of the icon buttons of a row: 38.5 px square.
 const ICON_COMMAND_CLASS = 'size-11'
 
 // Camera a Dark Library Wizard panel acquires with, the devices of its setup, and the forms it edits.

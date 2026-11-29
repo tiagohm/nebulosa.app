@@ -220,7 +220,7 @@ export function Select<T extends string>({ label, options, value, onChange, clas
 								onMouseMove={() => active !== index && setActive(index)}
 								onClick={() => choose(index)}
 								className={cn(
-									'flex items-start gap-2 rounded-sm py-2 pr-3 pl-2 pointer-coarse:min-h-12.5 pointer-coarse:py-3.5',
+									'flex items-start gap-2 rounded-sm py-2 pr-3 pl-2',
 									reason ? 'cursor-not-allowed text-ink-300' : 'cursor-pointer',
 									index === active && (index === selectedIndex && !reason ? 'bg-accent-subtle' : 'bg-base-300'),
 									!reason && (index === selectedIndex ? 'text-accent' : 'text-ink-100'),

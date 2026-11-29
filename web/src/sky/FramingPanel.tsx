@@ -31,9 +31,8 @@ import { skyState } from './sky'
 // view state of the profile. A saved framing can also send the selected object with its rotation to the Target Centering
 // of the Main Camera, which only fills that form.
 
-// Classes of a framing's link commands: at least the 43.75 px touch target square on a coarse pointer, the label kept on
-// the left.
-const LINK_TOUCH_CLASS = 'text-left pointer-coarse:min-h-12.5 pointer-coarse:min-w-12.5'
+// Classes of a framing's link commands: the label kept on the left.
+const LINK_CLASS = 'text-left'
 
 // Indent that lines up a framing's details and name with the label of its checkbox: the 12.25 px box and the 7 px gap.
 const ROW_INDENT = 'pl-5.5'
@@ -129,16 +128,11 @@ export function FramingPanel({ framings, framing, target, onOpenFraming }: Frami
 									each,
 									<>
 										{isFraming(each.field) && (
-											<LinkButton
-												className={LINK_TOUCH_CLASS}
-												disabled={centerBlocker !== undefined}
-												title={centerBlocker ?? `Fill the Target Centering of ${mainCamera?.name ?? 'the Main Camera'} with the selected object at PA ${formatFixed(each.optics.rotation, 1)}°`}
-												onClick={() => centerHere(each)}
-											>
+											<LinkButton className={LINK_CLASS} disabled={centerBlocker !== undefined} title={centerBlocker ?? `Fill the Target Centering of ${mainCamera?.name ?? 'the Main Camera'} with the selected object at PA ${formatFixed(each.optics.rotation, 1)}°`} onClick={() => centerHere(each)}>
 												Center Here
 											</LinkButton>
 										)}
-										<LinkButton className={LINK_TOUCH_CLASS} title={`Edit ${each.name} in the Framing tool`} onClick={() => showFraming(each.id)}>
+										<LinkButton className={LINK_CLASS} title={`Edit ${each.name} in the Framing tool`} onClick={() => showFraming(each.id)}>
 											Edit
 										</LinkButton>
 									</>,

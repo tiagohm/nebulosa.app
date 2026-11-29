@@ -653,7 +653,9 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 		}
 		const reservation = reserved.reservation
 		const invocation = { reservation }
-		const hold = setup.guideOutput && this.services.guiding.hold(setup.guideOutput, HOLDER)
+		// Keeps guiding of the setup from starting or dithering once the capture paused; taken before, it would refuse the dither
+		// of a capture finishing its frame, which ends that capture.
+		let hold: Disposable | undefined
 
 		let capture: CaptureSuspensionHandle | undefined
 		const suspensions: GuidingSuspension[] = []
@@ -697,6 +699,7 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 
 			// Suspends the guiding of the setup into the reservation.
 			if (!outcomeOf.failure && setup.guideOutput) {
+				hold = this.services.guiding.hold(setup.guideOutput, HOLDER)
 				const runs = this.services.guiding.runsOn(setup.guideOutput)
 
 				if (runs.length > 0) {

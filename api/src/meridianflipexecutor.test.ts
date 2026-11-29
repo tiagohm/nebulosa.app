@@ -257,7 +257,7 @@ test('a verified flip pauses the capture, suspends guiding into the reservation,
 
 	expect(execution).toMatchObject({ state: 'completed', strategy: 'forcedGoto', verificationMode: 'driverPierSide', captureSessionId: 'capture', target: { source: 'derivedFromMount' } })
 	expect(execution.outcome).toMatchObject({ verification: 'verified', pierSideBefore: 'WEST', pierSideAfter: 'EAST', recentering: 'completed', autofocus: 'skipped', guidingRestoration: 'restored', captureRestoration: 'resumed', readyForImaging: 'ready' })
-	expect(context.calls).toEqual(['guiding:hold', 'capture:suspend', 'guiding:suspend:reservation', 'flip:forcedGoto:reserved', 'center:center', 'capture:reclaim', 'guiding:restore', 'guiding:unhold', 'capture:resume'])
+	expect(context.calls).toEqual(['capture:suspend', 'guiding:hold', 'guiding:suspend:reservation', 'flip:forcedGoto:reserved', 'center:center', 'capture:reclaim', 'guiding:restore', 'guiding:unhold', 'capture:resume'])
 	// The recentering ran under the reservation, which is released at the end.
 	expect(context.centered[0].invocation?.reservation.ownerId).toBe(execution.sessionId)
 	expect(context.operations.arbiter.reservationOwnerOf(resourceKey(context.mount))).toBeUndefined()

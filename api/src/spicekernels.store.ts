@@ -373,10 +373,15 @@ export class SpiceKernelStore {
 		}
 	}
 
-	// SHA-256 of the file of a kernel, read again from disk.
-	async hashObject(sha256: string) {
+	// SHA-256 of the file of a kernel, read again from disk. An abort of signal stops the read and rejects with its reason.
+	async hashObject(sha256: string, signal?: AbortSignal) {
 		const hasher = new Bun.CryptoHasher('sha256')
-		for await (const chunk of Bun.file(this.objectPath(sha256)).stream()) hasher.update(chunk)
+
+		for await (const chunk of Bun.file(this.objectPath(sha256)).stream()) {
+			signal?.throwIfAborted()
+			hasher.update(chunk)
+		}
+
 		return hasher.digest('hex')
 	}
 

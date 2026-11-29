@@ -58,6 +58,27 @@ async function started(options: SpiceKernelLibraryOptions = {}) {
 	return context
 }
 
+test('a library stopped in place while it checks its kernels stops quietly before the closed database', async () => {
+	const { library, database, directory } = await started()
+	await library.importFile('planets.bsp', stream(PLANETARY))
+	library[Symbol.dispose]()
+	library.runtime[Symbol.dispose]()
+	libraries.splice(libraries.indexOf(library), 1)
+
+	const errors = spyOn(console, 'error').mockImplementation(() => {})
+
+	try {
+		const restarted = setup({}, database, directory).library
+		const starting = restarted.start()
+		restarted[Symbol.dispose]()
+		database.close()
+		await starting
+		expect(errors).not.toHaveBeenCalled()
+	} finally {
+		errors.mockRestore()
+	}
+})
+
 // Waits for a job to end, from the published events.
 async function ended(events: readonly SpiceKernelEvent[], jobId: string): Promise<SpiceKernelJob> {
 	for (let i = 0; i < 200; i++) {

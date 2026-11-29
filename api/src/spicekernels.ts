@@ -390,6 +390,9 @@ export class SpiceKernelLibrary implements Disposable {
 	#revision = 0
 	#loading = true
 	#chain: Promise<unknown> = Promise.resolve()
+	// Aborted when the library is disposed, so a start still checking the kernels of a server stopped in place (a hot
+	// reload) stops before it reaches a database that was closed.
+	readonly #stopped = new AbortController()
 	readonly #failures = new Map<string, string>()
 	readonly #jobs: SpiceKernelJobs
 	readonly #fetch: NonNullable<SpiceKernelLibraryOptions['fetch']>
@@ -418,37 +421,50 @@ export class SpiceKernelLibrary implements Disposable {
 	// Finishes what a previous run left, then opens the enabled kernels: clears staging, completes pending deletions,
 	// marks kernels whose file is gone as missing and those whose content changed as invalid, records again which segments
 	// the toolkit can evaluate, and publishes the first generation. Never rejects; a kernel that cannot be opened is marked
-	// invalid and the others still load.
+	// invalid and the others still load. A disposal stops it between two kernels, or while a kernel is read, leaving what
+	// is left for the next start.
 	start() {
+		const { signal } = this.#stopped
+
 		return this.#exclusive(async () => {
 			try {
 				await this.store.clearStaging()
 
 				for (const kernel of this.store.kernels()) {
+					signal.throwIfAborted()
+
 					if (kernel.state === 'pendingDelete') {
 						await this.store.removeObject(kernel.sha256)
 						this.store.delete(kernel.id)
 					} else if (!(await this.store.hasObject(kernel.sha256))) {
 						this.store.setState(kernel.id, 'missing')
 					} else {
-						if (kernel.enabled || kernel.state !== 'ready') this.#check(kernel, (await this.store.hashObject(kernel.sha256)) === kernel.sha256)
+						if (kernel.enabled || kernel.state !== 'ready') {
+							const digest = await this.store.hashObject(kernel.sha256, signal)
+							signal.throwIfAborted()
+							this.#check(kernel, digest === kernel.sha256)
+						}
+
 						if (this.store.kernel(kernel.id)?.state === 'ready') await this.#refreshSupport(kernel)
 					}
 				}
 			} catch (error) {
+				if (signal.aborted) return
 				console.error('The SPICE kernels could not be checked', error)
 			}
 
+			if (signal.aborted) return
 			this.#loading = false
 
 			try {
 				await this.#rebuild()
 			} catch (error) {
+				if (signal.aborted) return
 				console.error('The SPICE kernels could not be opened', error)
 			}
 
 			// Published whatever happened, so the tabs stop showing the library as loading.
-			this.#changed()
+			if (!signal.aborted) this.#changed()
 		})
 	}
 
@@ -681,8 +697,9 @@ export class SpiceKernelLibrary implements Disposable {
 		})
 	}
 
-	// Aborts the jobs, for a server stopping in place.
+	// Aborts the jobs and a start still checking the kernels, for a server stopping in place.
 	[Symbol.dispose]() {
+		this.#stopped.abort()
 		this.#jobs[Symbol.dispose]()
 	}
 

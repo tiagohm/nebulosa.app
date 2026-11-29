@@ -1024,12 +1024,6 @@ CREATE TABLE observing_plan_items (
 	requested_duration_ms INTEGER NOT NULL CHECK (requested_duration_ms > 0),
 	-- Start the operator chose, Unix milliseconds (UTC); null while unscheduled.
 	scheduled_start_at INTEGER,
-	-- Constraints replacing those of the plan, with the plan's units; null keeps the plan's.
-	minimum_altitude REAL,
-	maximum_airmass REAL CHECK (maximum_airmass IS NULL OR maximum_airmass >= 1),
-	maximum_sun_altitude REAL,
-	minimum_moon_separation REAL CHECK (minimum_moon_separation IS NULL OR minimum_moon_separation >= 0),
-	minimum_continuous_ms INTEGER CHECK (minimum_continuous_ms IS NULL OR minimum_continuous_ms > 0),
 	-- Notes of the operator.
 	notes TEXT NOT NULL,
 	PRIMARY KEY (plan_id, id),

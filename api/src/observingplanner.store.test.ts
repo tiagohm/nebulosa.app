@@ -7,7 +7,7 @@ import { Workspace } from './workspace'
 const SITE = { name: 'Backyard', latitude: -23.55, longitude: -46.633, elevation: 760, timeZone: 'America/Sao_Paulo' }
 
 const M42: ObservingPlanItem = { id: 'i1', target: { kind: 'catalog', id: 1001879 }, targetName: 'Great Orion Nebula', priority: 3, requestedDurationMs: 7_200_000, notes: '' }
-const SATURN: ObservingPlanItem = { id: 'i2', target: { kind: 'body', code: '699' }, targetName: 'Saturn', priority: 5, requestedDurationMs: 1_800_000, scheduledStartAt: 1_768_520_000_000, constraints: { minimumAltitude: 0.5, maximumAirmass: 1.5 }, notes: 'barlow' }
+const SATURN: ObservingPlanItem = { id: 'i2', target: { kind: 'body', code: '699' }, targetName: 'Saturn', priority: 5, requestedDurationMs: 1_800_000, scheduledStartAt: 1_768_520_000_000, notes: 'barlow' }
 const FIELD: ObservingPlanItem = { id: 'i3', target: { kind: 'coordinates', name: 'Field', rightAscension: 1.2, declination: -0.3 }, targetName: 'Field', priority: 1, requestedDurationMs: 600_000, notes: '' }
 const VESTA: ObservingPlanItem = { id: 'i4', target: { kind: 'minorBody', spkId: '2000004', designation: '4' }, targetName: '4 Vesta', priority: 2, requestedDurationMs: 1_200_000, scheduledStartAt: 1_768_530_000_000, notes: '' }
 

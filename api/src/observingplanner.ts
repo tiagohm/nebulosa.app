@@ -46,7 +46,7 @@ import type { SsdRequestQueue } from './ssd'
 // committed; they never command a device or start an operation. Angles are radians and times Unix milliseconds (UTC).
 
 export type { ObservingScheduleConflict, ObservingScheduleConflictCode, ScheduleItemDiagnostics, ScheduleTotals } from './observingplanner.schedule'
-export type { ObservingConstraintsOverride, ObservingPlan, ObservingPlanDocument, ObservingPlanItem, ObservingPlanSaveRequest } from './observingplanner.store'
+export type { ObservingPlan, ObservingPlanDocument, ObservingPlanItem, ObservingPlanSaveRequest } from './observingplanner.store'
 
 export type { ObservingConstraints, ObservingMode, ObservingReasonCode, ObservingSample, ObservingScore, ObservingStatus, ObservingSummary, ObservingTargetRef, ObservingWindow, PlannerEphemerisProvenance, PlanningBodyCode, PlanningSite, TargetAnalysis, TargetAnalysisRequest } from './observingplanner.astronomy'
 import { yieldToEventLoop } from './util'
@@ -195,7 +195,7 @@ export interface ObservingPlanDuplicateRequest {
 // Body of POST /api/observing-planner/preview: a plan document, saved or not.
 export type ObservingPlanPreviewRequest = Pick<ObservingPlanDocument, 'site' | 'eveningDate' | 'constraints' | 'items'>
 
-// Preview of one item: its analysis with its effective constraints and the problems of its schedule.
+// Preview of one item: its analysis with the constraints of its plan and the problems of its schedule.
 export interface ObservingPlanItemPreview extends ScheduleItemDiagnostics {
 	// Id of the item.
 	readonly itemId: string
@@ -306,12 +306,12 @@ export class ObservingPlannerService {
 		this.options.minorBodyStore.reconcile((spkId) => this.options.minorBodies.cached(spkId))
 	}
 
-	// Analyzes every item of a plan with its effective constraints and diagnoses the schedule; nothing is stored. Minor
+	// Analyzes every item of a plan with the constraints of the plan and diagnoses the schedule; nothing is stored. Minor
 	// bodies are prepared one after the other; an item without a trajectory is diagnosed as such and the others go on.
 	async preview({ site, eveningDate, constraints, items }: ObservingPlanPreviewRequest, signal?: AbortSignal): Promise<ObservingPlanPreview> {
 		const night = this.planningNight(site, eveningDate)
 		const analyses: TargetAnalysis[] = []
-		for (const item of items) analyses.push(await this.analyze({ target: item.target, site, eveningDate, constraints: { ...constraints, ...item.constraints }, requestedDurationMs: item.requestedDurationMs }, signal))
+		for (const item of items) analyses.push(await this.analyze({ target: item.target, site, eveningDate, constraints, requestedDurationMs: item.requestedDurationMs }, signal))
 		const scope = night.sunWindows(constraints.maximumSunAltitude)
 		const entries = items.map((item, i) => ({ id: item.id, requestedDurationMs: item.requestedDurationMs, scheduledStartAt: item.scheduledStartAt, status: analyses[i].status, windows: analyses[i].windows }))
 		const { items: diagnostics, totals } = diagnoseSchedule(entries, night.night.sun, scope)

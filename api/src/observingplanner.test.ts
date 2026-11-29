@@ -287,8 +287,8 @@ describe('plans', () => {
 		expect(preview.totals.scopeMs).toBeGreaterThan(0)
 	})
 
-	test('an item replaces only the constraints it names', async () => {
-		const strict = await service.preview({ ...plan, items: [{ ...plan.items[0], constraints: { minimumAltitude: 80 * DEG2RAD } }] })
+	test('every item is analyzed with the constraints of its plan', async () => {
+		const strict = await service.preview({ ...plan, constraints: { ...OBSERVING_PRESETS.deepSky, minimumAltitude: 80 * DEG2RAD } })
 		expect(strict.items[0].analysis.constraints).toEqual({ ...OBSERVING_PRESETS.deepSky, minimumAltitude: 80 * DEG2RAD })
 		expect(strict.items[0].conflicts).toEqual([{ code: 'notObservable' }])
 	})

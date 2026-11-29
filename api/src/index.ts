@@ -371,7 +371,6 @@ export type {
 	ObservingConstraints,
 	ObservingDiscoveryPage,
 	ObservingDiscoveryRequest,
-	ObservingConstraintsOverride,
 	ObservingMinorBodyRefresh,
 	ObservingMode,
 	ObservingPlan,

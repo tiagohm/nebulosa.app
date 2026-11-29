@@ -968,8 +968,8 @@ export class CalibrationLibrary implements Disposable {
 
 	// Deletes one master with its directory. Its id is never used again, and a master another master depends on, or a master
 	// being built depends on, cannot go. The master is recorded as deleting before its directory goes, so a crash between
-	// them is finished on the next start. Throws when unknown, in use, or its directory could not be deleted, which leaves it
-	// published.
+	// them is finished on the next start. Throws when unknown, in use, or its directory could not be deleted with its file
+	// still there, which leaves it published; once its file is gone, what is left of the directory goes at the next start.
 	async deleteMaster(masterId: number) {
 		await this.master(masterId)
 		if (this.store.isDependency(masterId)) throw new LibraryError('A master flat was corrected by this master; delete that flat first', 409, 'masterInUse')
@@ -981,6 +981,14 @@ export class CalibrationLibrary implements Disposable {
 		try {
 			await rm(this.store.masterDirectory(masterId), { recursive: true, force: true })
 		} catch (error) {
+			// A master whose file is gone stays deleting, hidden from every list and consumer, and the next start removes what is
+			// left of its directory; one still whole is offered again.
+			if (!(await Bun.file(this.#masterFile(masterId)).exists())) {
+				console.warn('calibration library: what is left of a deleted master is removed at the next start', masterId, error)
+				this.#changed()
+				return { masterId }
+			}
+
 			this.store.setDeleting(masterId, false)
 			throw new LibraryError(`The master could not be deleted (${errorCode(error) ?? 'unexpected error'})`, 500, 'deleteFailed')
 		}

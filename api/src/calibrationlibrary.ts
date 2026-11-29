@@ -1,4 +1,4 @@
-import { constants } from 'fs'
+import { constants, type Stats } from 'fs'
 import { copyFile, mkdir, rename, rm, stat } from 'fs/promises'
 import { basename, join, relative } from 'path'
 import { fileDigest, type IntegrationResult, IntegrationError, masterHeader, MasterIntegrator, type MasterWorkerRequest } from './calibrationlibrary.analysis'
@@ -486,15 +486,15 @@ export class CalibrationLibrary implements Disposable {
 		return info?.size === master.bytes && (await fileDigest(file)) === master.contentDigest
 	}
 
-	// Marks a master unavailable while its file is missing or of another size, stale while a master it depends on is
-	// unavailable, and gives it back the state it was published with once neither holds.
+	// Marks a master unavailable while its file is missing or not the one published (see matchesFile), stale while a master
+	// it depends on is unavailable, and gives it back the state it was published with once neither holds.
 	async #reconcileMasters() {
 		const masters = this.store.allMasters()
 		const unavailable = new Set<number>()
 
 		for (const master of masters) {
 			const info = await stat(this.#masterFile(master.masterId)).catch(() => undefined)
-			if (info?.size !== master.bytes) unavailable.add(master.masterId)
+			if (!matchesFile(info, master)) unavailable.add(master.masterId)
 		}
 
 		const changes: { masterId: number; status: 'unavailable' | 'stale' | 'published' }[] = []
@@ -882,6 +882,9 @@ export class CalibrationLibrary implements Disposable {
 		if (build.correction && !(await stat(this.#masterFile(build.correction.masterId)).catch(() => undefined))) throw new IntegrationError('sourceMissing', 'The correction master is not available')
 
 		const warned = build.acknowledged.length > 0 || build.partial || result.diagnostics.lowSampleCount
+		const product = join(staging, 'product')
+		// A rename keeps the modification time, so the one of the staged file is the one of the published master.
+		const { mtimeMs } = await stat(join(product, MASTER_FILE))
 
 		const recorded: Omit<CalibrationMaster, 'masterId'> = {
 			kind: build.kind,
@@ -899,11 +902,11 @@ export class CalibrationLibrary implements Disposable {
 			acknowledged: build.acknowledged,
 			contentDigest: result.contentDigest,
 			bytes: result.bytes,
+			mtimeMillis: mtimeMs,
 			createdAt: Date.now(),
 			status: warned ? 'warning' : 'ready',
 		}
 
-		const product = join(staging, 'product')
 		const failed = (error: unknown) => Object.assign(new Error(`The master could not be published (${errorCode(error) ?? (Error.isError(error) ? error.message : 'unexpected error')})`), { code: 'publicationFailed' })
 		let master: CalibrationMaster
 
@@ -1336,7 +1339,9 @@ export class CalibrationLibrary implements Disposable {
 		await this.#usable()
 		const master = this.store.master(reference.masterId)
 		if (!master || master.contentDigest !== reference.digest || master.status === 'unavailable' || master.status === 'stale') return undefined
-		return { ...master, path: this.#masterFile(master.masterId) }
+		// The file must still be the one published, which no refresh may have looked at since it was put in place.
+		const path = this.#masterFile(master.masterId)
+		return matchesFile(await stat(path).catch(() => undefined), master) ? { ...master, path } : undefined
 	}
 
 	// Holds masters while another tool reads their files, so none of them can be deleted meanwhile. Returns the function
@@ -1370,6 +1375,12 @@ export class CalibrationLibrary implements Disposable {
 	[Symbol.dispose]() {
 		void this.close()
 	}
+}
+
+// Whether the file of a master is the one it published: of the same size and modification time, so a file put in its place,
+// even one of the same size, is never read as the content chosen.
+function matchesFile(info: Stats | undefined, { bytes, mtimeMillis }: Pick<CalibrationMaster, 'bytes' | 'mtimeMillis'>) {
+	return info !== undefined && info.size === bytes && info.mtimeMs === mtimeMillis
 }
 
 // Candidate of an import that can enter the library once it has a role: its header and format are known.

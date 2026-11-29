@@ -1090,4 +1090,19 @@ describe('pins', () => {
 		await library.deleteMaster(masterId)
 		expect(await library.pinnedMaster(pin)).toBeUndefined()
 	})
+
+	test('a master file put in place of the one published, even of the same size, is neither handed out nor offered', async () => {
+		const { library, masterId } = await published()
+		const master = await library.master(masterId)
+		const pin = { masterId, digest: master.contentDigest }
+		const bytes = readFileSync(master.path)
+		bytes[bytes.length - 1] ^= 0xff
+		writeFileSync(master.path, bytes)
+		const info = statSync(master.path)
+		expect(info.size).toBe(master.bytes)
+
+		expect(await library.pinnedMaster(pin)).toBeUndefined()
+		await library.refresh()
+		expect((await library.master(masterId)).status).toBe('unavailable')
+	})
 })

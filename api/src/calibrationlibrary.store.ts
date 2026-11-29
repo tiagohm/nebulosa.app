@@ -163,6 +163,9 @@ export interface CalibrationMaster {
 	readonly contentDigest: string
 	// Size of its FITS file, in bytes.
 	readonly bytes: number
+	// Modification time of its FITS file as it was published, Unix milliseconds; with the size, what tells the file chosen
+	// from another put in its place.
+	readonly mtimeMillis: number
 	// When it was published.
 	readonly createdAt: number
 	// State.
@@ -322,11 +325,12 @@ interface MasterRow {
 	readonly created_at: number
 	readonly content_digest: string
 	readonly bytes: number
+	readonly mtime_ms: number
 	readonly master: string
 }
 
 // Columns of calibration_masters read into a CalibrationMaster.
-const MASTER_COLUMNS = 'master_id, publication, status, kind, group_id, key, created_at, content_digest, bytes, master'
+const MASTER_COLUMNS = 'master_id, publication, status, kind, group_id, key, created_at, content_digest, bytes, mtime_ms, master'
 
 // Row of calibration_master_sources.
 interface MasterSourceRow {
@@ -514,6 +518,7 @@ export class CalibrationLibraryStore {
 			acknowledged: content.acknowledged,
 			contentDigest: row.content_digest,
 			bytes: row.bytes,
+			mtimeMillis: row.mtime_ms,
 			createdAt: row.created_at,
 			status: row.status,
 		}
@@ -578,8 +583,10 @@ export class CalibrationLibraryStore {
 			const status = master.status === 'warning' ? 'warning' : 'ready'
 
 			const { masterId } = db
-				.query<{ masterId: number }, (string | number)[]>("INSERT INTO calibration_masters (publication, status, published_status, kind, camera_id, filter, group_id, key, created_at, content_digest, bytes, master) VALUES ('publishing', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING master_id AS masterId")
-				.get(status, status, master.kind, metadata.cameraId, metadata.filter.value ?? '', master.groupId, master.key, master.createdAt, master.contentDigest, master.bytes, JSON.stringify(content))!
+				.query<{ masterId: number }, (string | number)[]>(
+					"INSERT INTO calibration_masters (publication, status, published_status, kind, camera_id, filter, group_id, key, created_at, content_digest, bytes, mtime_ms, master) VALUES ('publishing', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING master_id AS masterId",
+				)
+				.get(status, status, master.kind, metadata.cameraId, metadata.filter.value ?? '', master.groupId, master.key, master.createdAt, master.contentDigest, master.bytes, master.mtimeMillis, JSON.stringify(content))!
 
 			const source = db.query('INSERT INTO calibration_master_sources (master_id, position, source_id, digest, name) VALUES (?, ?, ?, ?, ?)')
 			for (const [position, sourceId] of master.sourceIds.entries()) source.run(masterId, position, sourceId, master.sourceDigests[position], master.sourceNames[position])

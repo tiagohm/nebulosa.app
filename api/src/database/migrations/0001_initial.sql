@@ -550,9 +550,10 @@ CREATE TABLE calibration_masters (
 	key TEXT NOT NULL,
 	-- When it was published, Unix milliseconds (UTC).
 	created_at INTEGER NOT NULL,
-	-- SHA-256 and size in bytes of its FITS file.
+	-- SHA-256, size in bytes, and modification time (Unix milliseconds) of its FITS file as it was published.
 	content_digest TEXT NOT NULL,
 	bytes INTEGER NOT NULL,
+	mtime_ms REAL NOT NULL,
 	-- The rest of the master (CalibrationMaster): what its pixels contain, units, usage, full scale in DN, recipe,
 	-- metadata, diagnostics, and what an operator accepted.
 	master TEXT NOT NULL CHECK (json_valid(master))

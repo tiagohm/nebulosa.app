@@ -3,7 +3,7 @@ import type { MountFlipExecution } from 'nebulosa/src/devices/commanders/mount'
 import { DEFAULT_MOUNT, type Mount } from 'nebulosa/src/devices/indi/device'
 import { deg, hour } from 'nebulosa/src/math/units/angle'
 import type { MeridianFlipMonitor } from './meridianflip'
-import { acceptsVerification, classifyFlip, compareWcs, DEFAULT_MERIDIAN_FLIP_EXECUTOR_POLICY, type EligibilityInput, evaluateEligibility, FLIP_DURATION_SECONDS, passageKey } from './meridianflipexecutor.policy'
+import { acceptsVerification, classifyFlip, compareWcs, DEFAULT_MERIDIAN_FLIP_EXECUTOR_POLICY, type EligibilityInput, evaluateEligibility, FLIP_DURATION_SECONDS, PASSAGE_TOLERANCE, passageKey, passageOf } from './meridianflipexecutor.policy'
 
 const NOW = Date.UTC(2026, 10, 7, 2, 0, 0)
 
@@ -31,7 +31,7 @@ function monitor(patch: Partial<MeridianFlipMonitor> = {}, timing: Partial<Merid
 }
 
 function input(patch: Partial<EligibilityInput> = {}): EligibilityInput {
-	return { now: NOW, trigger: 'manual', monitor: monitor(), mount: mount(), policy: DEFAULT_MERIDIAN_FLIP_EXECUTOR_POLICY, canInfer: true, boundarySeconds: 0, serviced: new Set(), ...patch }
+	return { now: NOW, trigger: 'manual', monitor: monitor(), mount: mount(), policy: DEFAULT_MERIDIAN_FLIP_EXECUTOR_POLICY, canInfer: true, boundarySeconds: 0, serviced: [], ...patch }
 }
 
 function execution(patch: Partial<MountFlipExecution> = {}): MountFlipExecution {
@@ -65,7 +65,7 @@ describe('eligibility', () => {
 		expect(evaluateEligibility(input({ monitor: monitor({ mechanical: 'alreadyOnExpectedSide' }) }))).toMatchObject({ decision: 'refuse', code: 'alreadyFlipped' })
 		const eligible = evaluateEligibility(input())
 		if (eligible.decision !== 'eligible') throw new Error('not eligible')
-		expect(evaluateEligibility(input({ serviced: new Set([eligible.passage]) }))).toMatchObject({ decision: 'refuse', code: 'alreadyServiced' })
+		expect(evaluateEligibility(input({ serviced: [eligible.passage] }))).toMatchObject({ decision: 'refuse', code: 'alreadyServiced' })
 		expect(evaluateEligibility(input({ expectedContextId: 'another' }))).toMatchObject({ decision: 'refuse', code: 'staleContext' })
 	})
 
@@ -99,13 +99,23 @@ describe('eligibility', () => {
 		}
 	})
 
-	test('names one passage across monitor restarts and right ascension wrap', () => {
-		const a = passageKey('mount', monitor({ monitorId: 'a', episodeId: 'a' }), hour(5))
-		const b = passageKey('mount', monitor({ monitorId: 'b', episodeId: 'b' }), hour(5) + deg(0.001))
-		expect(a).toBe(b)
-		expect(passageKey('mount', monitor({}, { transitAt: NOW - 400000 + 86164000 }), hour(5))).not.toBe(a)
-		expect(passageKey('mount', monitor({}, { transitAt: undefined }), hour(5))).toBeUndefined()
-		expect(passageKey('mount', monitor(), deg(359.999))).toBe(passageKey('mount', monitor(), deg(359.999)))
+	test('names one passage across monitor restarts, a forecast that drifts, and the pointing left after a flip', () => {
+		const a = passageOf(monitor({ monitorId: 'a', episodeId: 'a' }))!
+		expect(passageOf(monitor({ monitorId: 'b', episodeId: 'b' }))).toEqual(a)
+		expect(passageKey(a)).toBe(passageKey(passageOf(monitor({}, { transitAt: a.transitAt + 1000 }))!))
+		expect(passageOf(monitor({}, { transitAt: undefined }))).toBeUndefined()
+
+		// A flip that lands a few arcminutes off, or a forecast across a minute boundary, is the same passage.
+		const eligible = evaluateEligibility(input())
+		if (eligible.decision !== 'eligible') throw new Error('not eligible')
+		const flipped = { ...eligible.passage, transitAt: eligible.passage.transitAt + 50000 }
+		expect(passageKey(flipped)).not.toBe(passageKey(eligible.passage))
+		expect(evaluateEligibility(input({ serviced: [flipped] }))).toMatchObject({ decision: 'refuse', code: 'alreadyServiced' })
+
+		// A target farther in right ascension, the next day's passage, or another mount is not.
+		expect(evaluateEligibility(input({ serviced: [{ ...eligible.passage, transitAt: eligible.passage.transitAt + PASSAGE_TOLERANCE + 1 }] }))).toMatchObject({ decision: 'eligible' })
+		expect(evaluateEligibility(input({ serviced: [{ ...eligible.passage, transitAt: eligible.passage.transitAt - 86164000 }] }))).toMatchObject({ decision: 'eligible' })
+		expect(evaluateEligibility(input({ serviced: [{ ...eligible.passage, mount: 'other' }] }))).toMatchObject({ decision: 'eligible' })
 	})
 })
 

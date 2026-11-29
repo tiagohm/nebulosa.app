@@ -92,7 +92,7 @@ export type MeridianFlipExecutorErrorCode =
 // - wait: not yet; decide again at reevaluateAt, or on the next monitor update when it is absent.
 // - refuse: it may not, for code.
 export type ExecutorEligibility =
-	| { readonly decision: 'eligible'; readonly strategy: MountFlipStrategy; readonly verificationMode: FlipVerificationMode; readonly contextId: string; readonly passage: string; readonly reason: string }
+	| { readonly decision: 'eligible'; readonly strategy: MountFlipStrategy; readonly verificationMode: FlipVerificationMode; readonly contextId: string; readonly passage: MeridianPassage; readonly reason: string }
 	| { readonly decision: 'wait'; readonly reevaluateAt?: number; readonly code: MeridianFlipExecutorErrorCode; readonly reason: string }
 	| { readonly decision: 'refuse'; readonly code: MeridianFlipExecutorErrorCode; readonly reason: string }
 
@@ -112,8 +112,8 @@ export interface EligibilityInput {
 	readonly canInfer: boolean
 	// Seconds the flip may still wait for the capture to reach a frame boundary, and for its dither and settle; >= 0.
 	readonly boundarySeconds: number
-	// Passages of the mount already flipped or being flipped (see passageKey).
-	readonly serviced: ReadonlySet<string>
+	// Passages already flipped or being flipped (see samePassage).
+	readonly serviced: readonly MeridianPassage[]
 	// Context the request was decided for, when it must still be the monitor's (a scheduled flip).
 	readonly expectedContextId?: string
 }
@@ -134,13 +134,36 @@ export const ORIENTATION_TOLERANCE = deg(10)
 // Largest change of a rotator angle between the two plate solutions of an inferred flip, in degrees.
 export const ROTATOR_TOLERANCE = 0.1
 
-// Identity of the meridian passage a monitor follows for a mount: the mount's resource key, the right ascension of the
-// target to the arcminute, and the minute of its transit. Two decisions of the same passage share it however often the
-// monitor is enabled again or the episode renamed; undefined without a forecast.
-export function passageKey(mountKey: string, monitor: MeridianFlipMonitor, rightAscension: Angle): string | undefined {
+// Meridian passage a monitor follows for a mount, whichever target it observes: every target transits at the instant its
+// right ascension crosses the meridian, so the instant alone tells the passage, however often the monitor is enabled again
+// or the episode renamed.
+export interface MeridianPassage {
+	// Identity of the mount: its connection and device ids.
+	readonly mount: string
+	// Forecast instant of the transit, in Unix milliseconds.
+	readonly transitAt: number
+}
+
+// Largest difference between two forecasts of the transit of one passage, in milliseconds (2 minutes, 30′ of right
+// ascension). It absorbs the drift of the forecast between monitor updates and the pointing error left after a flip or a
+// recentering, and still tells apart targets more than half a degree apart in right ascension, whose flips are due apart.
+export const PASSAGE_TOLERANCE = 120000
+
+// Returns the passage a monitor follows for a mount, or undefined without a forecast of the transit.
+export function passageOf(monitor: MeridianFlipMonitor): MeridianPassage | undefined {
 	const transitAt = monitor.timing.transitAt
-	if (transitAt === undefined) return undefined
-	return `${mountKey}:${Math.round((rightAscension * 10800) / Math.PI)}:${Math.round(transitAt / 60000)}`
+	return transitAt === undefined ? undefined : { mount: `${monitor.connectionId}:${monitor.deviceId}`, transitAt }
+}
+
+// Returns whether two passages are the same: of one mount, with transits forecast within PASSAGE_TOLERANCE.
+export function samePassage(a: MeridianPassage, b: MeridianPassage): boolean {
+	return a.mount === b.mount && Math.abs(a.transitAt - b.transitAt) <= PASSAGE_TOLERANCE
+}
+
+// Returns the name of a passage, unique among passages that are not the same (samePassage): the mount and the minute of
+// the transit.
+export function passageKey({ mount, transitAt }: MeridianPassage): string {
+	return `${mount}:${Math.round(transitAt / 60000)}`
 }
 
 // Resolves the strategy the mount supports for a choice, or undefined when it supports none of it.
@@ -169,9 +192,9 @@ export function evaluateEligibility({ now, trigger, monitor, mount, policy, canI
 	if (expectedContextId !== undefined && monitor.contextId !== expectedContextId) return refuse('staleContext', 'The mount observes another target than the one the flip was asked for')
 	if (monitor.mechanical === 'alreadyOnExpectedSide') return refuse('alreadyFlipped', `${mount.name} already stands on the side of the pier expected past the meridian`)
 
-	const passage = passageKey(monitor.connectionId + ':' + monitor.deviceId, monitor, mount.equatorialCoordinate.rightAscension)
+	const passage = passageOf(monitor)
 	if (passage === undefined) return refuse('notTracking', 'The monitor has no forecast of the transit')
-	if (serviced.has(passage)) return refuse('alreadyServiced', 'This meridian passage was already flipped')
+	if (serviced.some((other) => samePassage(passage, other))) return refuse('alreadyServiced', 'This meridian passage was already flipped')
 
 	const { phase, transitAt, windowOpensAt, windowClosesAt } = monitor.timing
 
@@ -249,7 +272,7 @@ export function acceptsVerification(verification: FlipVerification, policy: Pick
 }
 
 // Builds an eligible decision.
-function eligible(strategy: MountFlipStrategy, verificationMode: FlipVerificationMode, contextId: string, passage: string, reason: string): ExecutorEligibility {
+function eligible(strategy: MountFlipStrategy, verificationMode: FlipVerificationMode, contextId: string, passage: MeridianPassage, reason: string): ExecutorEligibility {
 	return { decision: 'eligible', strategy, verificationMode, contextId, passage, reason }
 }
 

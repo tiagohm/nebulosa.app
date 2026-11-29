@@ -27,6 +27,8 @@ import {
 	MAXIMUM_REEVALUATION_DELAY,
 	type MeridianFlipExecutorErrorCode,
 	type MeridianFlipExecutorPolicy,
+	type MeridianPassage,
+	passageKey,
 	type WcsEvidence,
 	type WcsMeasurement,
 } from './meridianflipexecutor.policy'
@@ -192,7 +194,7 @@ export interface MeridianFlipExecution {
 	// How the flip is commanded and verified.
 	readonly strategy: MountFlipStrategy
 	readonly verificationMode: FlipVerificationMode
-	// Monitor context and passage it was decided for.
+	// Monitor context it was decided for, and the name of its passage (passageKey).
 	readonly contextId: string
 	readonly passage: string
 	// Capture session it paused, when it paused one.
@@ -348,8 +350,8 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 	readonly #active = new Map<string, Session>()
 	// Arm of each mount, by resource key.
 	readonly #arms = new Map<string, Arm>()
-	// Passages flipped or being flipped, with the instant they are forgotten.
-	readonly #passages = new Map<string, number>()
+	// Passages flipped or being flipped by their name (passageKey), with the instant they are forgotten.
+	readonly #passages = new Map<string, { readonly passage: MeridianPassage; readonly until: number }>()
 	// Answers of the remembered tokens.
 	readonly #tokens = new Map<string, Response>()
 
@@ -506,8 +508,7 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 	#decide(connectionId: string, deviceId: string, mount: Mount, request: MeridianFlipExecutionRequest, trigger: FlipTrigger, expectedContextId?: string, recheck?: string): ExecutorEligibility {
 		this.#forgetPassages()
 		const capture = recheck === undefined ? this.#capture(request.setup) : undefined
-		const serviced = new Set(this.#passages.keys())
-		if (recheck !== undefined) serviced.delete(recheck)
+		const serviced = Array.from(this.#passages).flatMap(([key, { passage }]) => (key === recheck ? [] : [passage]))
 
 		return evaluateEligibility({
 			now: this.options.now(),
@@ -586,7 +587,8 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 	#start(connectionId: string, deviceId: string, mount: Mount, request: MeridianFlipExecutionRequest, target: FrozenTarget, trigger: FlipTrigger, decision: Extract<ExecutorEligibility, { decision: 'eligible' }>): Session {
 		const now = this.options.now()
 		const key = resourceKey(mount)
-		this.#passages.set(decision.passage, now + PASSAGE_MEMORY)
+		const passage = passageKey(decision.passage)
+		this.#passages.set(passage, { passage: decision.passage, until: now + PASSAGE_MEMORY })
 
 		const session: Session = {
 			execution: {
@@ -603,7 +605,7 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 				strategy: decision.strategy,
 				verificationMode: decision.verificationMode,
 				contextId: decision.contextId,
-				passage: decision.passage,
+				passage,
 				warnings: [],
 				startedAt: now,
 				revision: 0,
@@ -1012,7 +1014,7 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 	// Forgets the passages whose memory expired.
 	#forgetPassages() {
 		const now = this.options.now()
-		for (const [passage, until] of this.#passages) if (until <= now) this.#passages.delete(passage)
+		for (const [key, { until }] of this.#passages) if (until <= now) this.#passages.delete(key)
 	}
 }
 

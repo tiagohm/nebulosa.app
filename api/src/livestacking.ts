@@ -733,7 +733,9 @@ export class LiveStacking implements Disposable {
 			this.listener({ type: 'liveStacking:products', epoch: this.epoch, revision: ++this.#revision })
 			return this.#detail(product)
 		} finally {
-			await rm(staging, { recursive: true, force: true })
+			// Clearing what was staged never replaces the outcome: a staging that cannot be reached (ENOTDIR when a file stands
+			// in its path) leaves nothing to clear, and whatever stays is removed at the next start.
+			await rm(staging, { recursive: true, force: true }).catch(() => undefined)
 		}
 	}
 

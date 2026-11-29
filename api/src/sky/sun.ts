@@ -510,9 +510,11 @@ export class SunAlmanac {
 	constructor(private readonly kernels: EphemerisKernels = NO_EPHEMERIS_KERNELS) {}
 
 	// Computes the almanac of a request: its seasons and physical data on one source of the fast ephemeris chain, the SPK
-	// kernels when they cover the instant and the end of the next year, where the last season can fall, else the theories.
+	// kernels when they cover the instant and the seasons of its year and the next, which start before it, else the
+	// theories.
 	almanac({ time, observer, timeZone }: SunAlmanacRequest): SunAlmanacResponse {
-		const { source, key } = solarSystemSource(this.kernels.current(), [], [time, Date.UTC(new Date(time).getUTCFullYear() + 2, 0, 1)])
+		const year = new Date(time).getUTCFullYear()
+		const { source, key } = solarSystemSource(this.kernels.current(), [], [Date.UTC(year, 0, 1), time, Date.UTC(year + 2, 0, 1)])
 		const seasons = nextSeasons(time, (year) => this.yearSeasons(year, source, key))
 		return { time, localDay: observer && this.localDay(time, observer, timeZone), seasons, physical: sunPhysicalData(time, source) }
 	}

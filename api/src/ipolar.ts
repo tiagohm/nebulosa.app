@@ -932,6 +932,8 @@ export class IPolarSessions {
 	// its end, so a tab sees the session ended only once the mount is as it was, and a session started from that end finds
 	// the mount free.
 	async #ended(session: Session, result: OperationResult<void>) {
+		// Whether a Finish ended the operation, read now: one that arrives during the restoration below finishes nothing.
+		const finished = session.finishing
 		session.frame = undefined
 		// Nothing reads the dark any more: its lease and its worker end with the session.
 		session.dark?.release()
@@ -950,7 +952,7 @@ export class IPolarSessions {
 		}
 
 		const ended = { ...restoration, warnings, exposure: undefined, endedAt: Date.now() }
-		if (result.ok || (result.reason === 'aborted' && session.finishing)) this.#sessions.update(session, { state: 'completed', ...ended })
+		if (result.ok || (result.reason === 'aborted' && finished)) this.#sessions.update(session, { state: 'completed', ...ended })
 		else if (result.reason === 'aborted') this.#sessions.update(session, { state: 'cancelled', ...ended })
 		else if (session.failure) this.#sessions.update(session, { state: 'failed', reason: session.failure.reason, error: session.failure.error, ...ended })
 		else this.#sessions.update(session, { state: 'failed', reason: result.reason, ...(result.error !== undefined && { error: ipolarErrorText(result.error) }), ...ended })

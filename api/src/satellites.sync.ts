@@ -114,20 +114,32 @@ export class SatelliteSync {
 		const flight = this.#flights.get(query.sourceKey)
 		if (flight) return flight
 
-		const state = this.store.source(query.sourceKey)
-		const next = this.nextAllowedAt(query.sourceKey)
+		const refused = this.#refusal(query)
+		if (refused) return Promise.reject(refused)
 
-		if (this.#now() < next) {
-			const blocked = (state?.failures ?? 0) > 0 || next !== state?.nextAllowedAt
-			const message = blocked ? `CelesTrak is not queried until ${new Date(next).toISOString()} after a failed download` : `${query.sourceKey} was downloaded at ${new Date(state?.lastSuccessAt ?? 0).toISOString()}; CelesTrak updates it no sooner than every ${intervalOf(query) / 3_600_000} hours`
-			return Promise.reject(new SatelliteRefreshError(message, blocked ? 'sourceBlocked' : 'sourceCooldown', state ? { ...state, nextAllowedAt: next } : undefined))
-		}
-
-		const download = this.#queue.then(() => this.#download(query, state))
+		// A download queued behind another is checked again once its turn comes, since the one before may have blocked
+		// every source.
+		const download = this.#queue.then(() => {
+			const blocked = this.#refusal(query)
+			if (blocked) throw blocked
+			return this.#download(query, this.store.source(query.sourceKey))
+		})
 		this.#queue = download.catch(() => undefined)
 		const shared = download.finally(() => this.#flights.delete(query.sourceKey))
 		this.#flights.set(query.sourceKey, shared)
 		return shared
+	}
+
+	// Returns why a source may not be downloaded now, inside its interval or a block of CelesTrak, or undefined when it may.
+	#refusal(query: CelestrakQuery): SatelliteRefreshError | undefined {
+		const state = this.store.source(query.sourceKey)
+		const next = this.nextAllowedAt(query.sourceKey)
+		if (this.#now() >= next) return undefined
+
+		const blocked = (state?.failures ?? 0) > 0 || next !== state?.nextAllowedAt
+		const last = state?.lastSuccessAt === undefined ? `was last attempted at ${new Date(state?.lastAttemptAt ?? 0).toISOString()}` : `was downloaded at ${new Date(state.lastSuccessAt).toISOString()}`
+		const message = blocked ? `CelesTrak is not queried until ${new Date(next).toISOString()} after a failed download` : `${query.sourceKey} ${last}; CelesTrak updates it no sooner than every ${intervalOf(query) / 3_600_000} hours`
+		return new SatelliteRefreshError(message, blocked ? 'sourceBlocked' : 'sourceCooldown', state ? { ...state, nextAllowedAt: next } : undefined)
 	}
 
 	// Downloads and publishes one source. The attempt is recorded before the request, with the next download pushed past

@@ -187,6 +187,23 @@ test('a 403, 429, 301, or 5xx blocks every source, at least for its Retry-After'
 	expect(sync.nextAllowedAt('gp:GROUP:GEO')).toBe(clock.now + 12 * HOUR)
 })
 
+test('a download queued behind one that blocks every source sends nothing', async () => {
+	const { celestrak, sync } = setup([{ status: 429 }, json([gp(5)])])
+	const first = refused(sync.refresh('gp:GROUP:STATIONS'))
+	const second = refused(sync.refresh('gp:GROUP:VISUAL'))
+	expect((await first).source?.lastStatus).toBe(429)
+	expect((await second).code).toBe('sourceBlocked')
+	expect(celestrak.requests).toHaveLength(1)
+})
+
+test('a source whose only download never ended is refused by when it was attempted', async () => {
+	const { clock, store, sync } = setup([])
+	store.saveSource({ sourceKey: 'gp:GROUP:STATIONS', provider: 'gp', query: 'GROUP=STATIONS', lastAttemptAt: clock.now - HOUR, nextAllowedAt: clock.now + HOUR, failures: 0, revision: 0 })
+	const error = await refused(sync.refresh('gp:GROUP:STATIONS'))
+	expect(error.code).toBe('sourceCooldown')
+	expect(error.message).toContain(`was last attempted at ${new Date(clock.now - HOUR).toISOString()}`)
+})
+
 test('the block never exceeds a day, whatever the failures', async () => {
 	const { clock, sync, store } = setup([{ status: 500 }])
 	store.saveSource({ sourceKey: 'satcat:GROUP:GEO', provider: 'satcat', query: 'GROUP=GEO', nextAllowedAt: 0, failures: 5, revision: 0 })

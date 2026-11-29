@@ -4,7 +4,7 @@ import { formatPositionAngle } from '../../platesolving/coordinates'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { Cell, Row, Table } from '../../ui/Table'
 import { VISIBILITY_LABELS } from '../planetary/planetary'
-import { elongationId, MOON_LABELS } from './planets'
+import { elongationId, MOON_LABELS, usableWindows } from './planets'
 
 // Greatest elongations of the moons over the period: when each moon is farthest from the planet on the sky, its
 // separation and position angle, and whether the site can watch that instant (inside a twilight window of the planetary
@@ -12,10 +12,11 @@ import { elongationId, MOON_LABELS } from './planets'
 // separation, not an east-west one, so the nearly face-on orbits of Uranus's moons and Charon have them too. Choosing one
 // moves only the tool's clock.
 
-// Whether the site can watch an instant: inside one of its twilight windows; unknown without a site.
+// Whether the site can watch an instant: inside one of its twilight windows long enough to observe in (usableWindows),
+// as the rest of the tool counts them; unknown without a site.
 export function elongationVisibility(time: number, windows: PlanetWindows | undefined, hasSite: boolean): PlanetVisibilityStatus {
 	if (!hasSite || !windows) return 'unknownNoSite'
-	return windows.nights.some((night) => night.twilight.some((window) => time >= window.start && time <= window.end)) ? 'observable' : 'notObservable'
+	return windows.nights.some((night) => usableWindows(night.twilight).some((window) => time >= window.start && time <= window.end)) ? 'observable' : 'notObservable'
 }
 
 export interface ElongationTableProps {

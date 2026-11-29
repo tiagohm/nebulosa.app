@@ -125,11 +125,22 @@ describe('planner', () => {
 		expect(apparitionRange('mars', time + 3_600_000, 'America/Sao_Paulo')).toEqual(mars)
 	})
 
-	test('an elongation is observable inside a twilight window of the site', () => {
-		const windows = { nights: [{ twilight: [{ start: 100, end: 200 }] }] } as unknown as PlanetWindows
-		expect(elongationVisibility(150, windows, true)).toBe('observable')
-		expect(elongationVisibility(250, windows, true)).toBe('notObservable')
-		expect(elongationVisibility(150, windows, false)).toBe('unknownNoSite')
+	test('an elongation is observable inside a twilight window of the site long enough to observe in', () => {
+		const windows = {
+			nights: [
+				{
+					twilight: [
+						{ start: 100 * MINUTE, end: 200 * MINUTE },
+						{ start: 300 * MINUTE, end: 305 * MINUTE },
+					],
+				},
+			],
+		} as unknown as PlanetWindows
+		expect(elongationVisibility(150 * MINUTE, windows, true)).toBe('observable')
+		expect(elongationVisibility(250 * MINUTE, windows, true)).toBe('notObservable')
+		// A 5-minute sliver is thrown away as too short, as in the night summary.
+		expect(elongationVisibility(302 * MINUTE, windows, true)).toBe('notObservable')
+		expect(elongationVisibility(150 * MINUTE, windows, false)).toBe('unknownNoSite')
 	})
 
 	test('names the sources and the apertures', () => {

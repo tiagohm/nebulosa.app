@@ -618,8 +618,3 @@ export function formatDiameter(diameter: number, sigma?: number) {
 export function bodyName(body: string) {
 	return BODY_NAMES[body as CloseApproachBody] ?? body
 }
-
-// Returns the number of pages of a total of rows, at least one.
-export function pageCount(total: number, pageSize: number) {
-	return Math.max(1, Math.ceil(total / pageSize))
-}

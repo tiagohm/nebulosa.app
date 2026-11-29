@@ -30,7 +30,6 @@ import {
 	observabilityKey,
 	openCloseApproaches,
 	pageCloseApproaches,
-	pageCount,
 	periodDates,
 	searchCloseApproaches,
 	selectCloseApproach,
@@ -528,10 +527,5 @@ describe('formats', () => {
 	test('a diameter names its uncertainty only when there is one', () => {
 		expect(formatDiameter(0.34, 0.04)).toBe('0.34 ± 0.04 km')
 		expect(formatDiameter(0.34)).toBe('0.34 km')
-	})
-
-	test('there is always one page', () => {
-		expect(pageCount(0, 50)).toBe(1)
-		expect(pageCount(51, 50)).toBe(2)
 	})
 })

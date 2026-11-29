@@ -168,11 +168,8 @@ export interface SatelliteGroundTrackResponse extends SatelliteGroundTrack {
 
 // Body of POST /api/satellites/tracks.
 export interface SatelliteTracksRequest {
-	// Objects to sample; with `group`, the group's members are added.
-	readonly ids?: readonly string[]
-	// Source key of a group whose members above the observer's horizon at `start` are added, highest first (the first
-	// ones by NORAD id without an observer).
-	readonly group?: string
+	// Objects to sample.
+	readonly ids: readonly string[]
 	// Observer; absent for the Earth's center.
 	readonly observer?: SkyObserver
 	// Window and step, Unix milliseconds (UTC) and milliseconds.
@@ -408,11 +405,10 @@ export class SatelliteService {
 		}
 	}
 
-	// Samples the tracks of objects for the Sky map: the ids asked for, then the members of a group above the horizon,
-	// at most SATELLITE_LIMITS.seriesObjects objects and SATELLITE_LIMITS.seriesSamples samples in all. An object that
-	// cannot be sampled is answered with its code.
+	// Samples the tracks of the objects asked for, for the Sky map: at most SATELLITE_LIMITS.seriesObjects objects and
+	// SATELLITE_LIMITS.seriesSamples samples in all. An object that cannot be sampled is answered with its code.
 	tracks(request: SatelliteTracksRequest): SatelliteTracksResponse {
-		const ids = [...new Set([...(request.ids ?? []), ...(request.group ? this.#visibleMembers(request.group, request.start, request.observer) : [])])].slice(0, SATELLITE_LIMITS.seriesObjects)
+		const ids = [...new Set(request.ids)].slice(0, SATELLITE_LIMITS.seriesObjects)
 		const perObject = Math.max(1, Math.floor(SATELLITE_LIMITS.seriesSamples / Math.max(1, ids.length)))
 		const times = [request.start, request.end]
 
@@ -431,33 +427,6 @@ export class SatelliteService {
 		})
 
 		return { tracks }
-	}
-
-	// Members of a group to draw: with an observer, those above its horizon at `time`, highest first; without one, the
-	// first ones by NORAD id. Uses the look angles alone, the cheapest SGP4 geometry, since a group can have thousands.
-	#visibleMembers(group: string, time: number, observer: SkyObserver | undefined) {
-		const members = this.store.members(group)
-		if (!observer) return members.slice(0, SATELLITE_LIMITS.seriesObjects)
-		const site = geographic(observer)
-		const t = timeUnix(time / 1000, true)
-		const visible: { readonly noradId: string; readonly altitude: number }[] = []
-
-		for (const noradId of members) {
-			const elements = this.store.elements(noradId)
-			if (!elements) continue
-
-			try {
-				const { altitude } = satelliteLookAngles(this.ephemeris.record(elements), site, t)
-				if (altitude > 0) visible.push({ noradId, altitude })
-			} catch {
-				// An object SGP4 cannot place is not drawn.
-			}
-		}
-
-		return visible
-			.sort((a, b) => b.altitude - a.altitude)
-			.slice(0, SATELLITE_LIMITS.seriesObjects)
-			.map((entry) => entry.noradId)
 	}
 
 	// Returns an object, or throws notFound.

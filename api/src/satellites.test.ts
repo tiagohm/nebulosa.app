@@ -178,31 +178,17 @@ test('the element source can be switched back to GP', async () => {
 	expect((await call(routes, '/api/satellites/:noradId/element-source', 'PUT', { noradId: '9' }, { kind: 'gp' })).status).toBe(404)
 })
 
-test('tracks sample the objects asked for, then the members of a group above the horizon', async () => {
-	// Sixty objects of the ISS orbit with their nodes and mean anomalies spread, so some are above the site and most are not.
-	const group = Array.from({ length: 60 }, (_, i) => ({ ...gp(1000 + i, `OBJECT ${i}`), RA_OF_ASC_NODE: i * 6, MEAN_ANOMALY: (i * 37) % 360 }))
-	const { routes } = setup(group)
-	await call(routes, '/api/satellites/sources/:sourceKey/refresh', 'POST', { sourceKey: 'gp:GROUP:VISUAL' })
+test('tracks sample the objects asked for, each answered with its code when it cannot be', async () => {
+	const { routes } = setup([gp(25544, 'ISS (ZARYA)')])
 	await call(routes, '/api/satellites/import', 'POST', {}, { text: ISS_TLE })
 
-	const request = { ids: ['1', '25544'], group: 'gp:GROUP:VISUAL', observer: SITE, start: ISS_EPOCH, end: ISS_EPOCH + 60_000, step: 10_000 }
+	const request = { ids: ['1', '25544'], observer: SITE, start: ISS_EPOCH, end: ISS_EPOCH + 60_000, step: 10_000 }
 	const { body } = (await call(routes, '/api/satellites/tracks', 'POST', {}, request)) as Reply<SatelliteTracksResponse>
-	expect(body.tracks.slice(0, 2)).toMatchObject([
+	expect(body.tracks).toMatchObject([
 		{ noradId: '1', code: 'notFound' },
 		{ noradId: '25544', name: 'ISS (ZARYA)', elements: { kind: 'manual' } },
 	])
-	const members = body.tracks.slice(2)
-	expect(members.length).toBeGreaterThan(0)
-	expect(members.length).toBeLessThan(60)
-	const altitudes = members.map((entry) => ('track' in entry ? entry.track.altitude![0] : Number.NaN))
-	for (const altitude of altitudes) expect(altitude).toBeGreaterThan(0)
-	expect(altitudes).toEqual([...altitudes].sort((a, b) => b - a))
 	expect('track' in body.tracks[1] && body.tracks[1].track.times).toEqual([0, 1, 2, 3, 4, 5, 6].map((i) => ISS_EPOCH + i * 10_000))
-
-	// Without an observer, the first members by NORAD id, at most fifty objects in all.
-	const geocentric = (await call(routes, '/api/satellites/tracks', 'POST', {}, { ...request, observer: undefined })) as Reply<SatelliteTracksResponse>
-	expect(geocentric.body.tracks).toHaveLength(50)
-	expect(geocentric.body.tracks[2].noradId).toBe('1000')
 })
 
 test('groups turned on are downloaded at the start, never again inside their interval, and not after release', async () => {

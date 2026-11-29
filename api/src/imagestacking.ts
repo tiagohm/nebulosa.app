@@ -662,6 +662,8 @@ export class ImageStacking implements Disposable {
 	readonly #jobs = new Map<string, StackingJob>()
 	// Scans and analyses running, by job.
 	readonly #scans = new Map<string, AbortController>()
+	// Work of the jobs running in the background, by job, with the project it belongs to (see #background).
+	readonly #running = new Map<string, { readonly projectId: string; readonly done: Promise<void> }>()
 	// Kinds of job whose start is being set up (see #settingUp).
 	readonly #starting = new Set<'work' | 'composition'>()
 	// Runs being set up, by project and token, so a request sent again meanwhile answers the same job.
@@ -801,6 +803,9 @@ export class ImageStacking implements Disposable {
 		for (const job of this.#jobs.values()) {
 			if (job.projectId === projectId) this.#scans.get(job.jobId)?.abort(new DOMException('Project deleted', 'AbortError'))
 		}
+
+		// A job publishing a product or composite finishes it first, so the deletion below finds its row and its directory.
+		await Promise.all(Array.from(this.#running.values()).flatMap(({ projectId: owner, done }) => (owner === projectId ? [done] : [])))
 
 		for (const { compositeId } of this.store.composites(projectId)) {
 			this.store.setCompositePublication(compositeId, 'deleting')
@@ -1037,7 +1042,7 @@ export class ImageStacking implements Disposable {
 		const controller = new AbortController()
 		this.#scans.set(job.jobId, controller)
 		const release = this.masters.lease(references)
-		void this.#analyze(job, { jobId: job.jobId, frames, calibrations }, fingerprints, controller.signal).finally(release)
+		this.#background(job, this.#analyze(job, { jobId: job.jobId, frames, calibrations }, fingerprints, controller.signal).finally(release))
 		return jobSummary(job)
 	}
 
@@ -1393,7 +1398,7 @@ export class ImageStacking implements Disposable {
 		this.#scans.set(jobId, controller)
 		const release = this.#read(products.map((product) => product.productId))
 		const staging = this.store.stagingDirectory(jobId)
-		void this.#compose(job, composition, validation.fingerprint, { ...input, header, staging, memoryBudget: COMPOSITION_MEMORY_BUDGET }, controller.signal).finally(release)
+		this.#background(job, this.#compose(job, composition, validation.fingerprint, { ...input, header, staging, memoryBudget: COMPOSITION_MEMORY_BUDGET }, controller.signal).finally(release))
 		return { job: jobSummary(job) }
 	}
 
@@ -1663,7 +1668,7 @@ export class ImageStacking implements Disposable {
 		const controller = new AbortController()
 		this.#scans.set(jobId, controller)
 		const release = this.masters.lease(plan.pins)
-		void this.#integrate(job, plan, work, controller.signal).finally(release)
+		this.#background(job, this.#integrate(job, plan, work, controller.signal).finally(release))
 		return jobSummary(job)
 	}
 
@@ -1940,7 +1945,7 @@ export class ImageStacking implements Disposable {
 		const job = this.#saveJob({ jobId: Bun.randomUUIDv7(), projectId, type: 'import', state: 'scanning', createdAt: now, updatedAt: now, found: 0, bytes: 0, truncated: false })
 		const controller = new AbortController()
 		this.#scans.set(job.jobId, controller)
-		void this.#scan(job, paths, recursive, controller.signal)
+		this.#background(job, this.#scan(job, paths, recursive, controller.signal))
 		return jobSummary(job)
 	}
 
@@ -2041,10 +2046,27 @@ export class ImageStacking implements Disposable {
 	}
 
 	// Stops a server in place: aborts every job and the composition preview, so their workers end with the run that
-	// started them instead of writing beside the next one.
-	[Symbol.dispose]() {
+	// started them instead of writing beside the next one. Resolves once the jobs ended, publications included, so the
+	// database can be closed and the next run recover from the disk. Never rejects.
+	async close() {
 		for (const scan of this.#scans.values()) scan.abort(new DOMException('Stopped', 'AbortError'))
 		this.#preview?.abort(new DOMException('Stopped', 'AbortError'))
+		await Promise.all(Array.from(this.#running.values(), ({ done }) => done))
+	}
+
+	// Stops a server in place (close); stopServer awaits the end of the jobs first.
+	[Symbol.dispose]() {
+		void this.close()
+	}
+
+	// Follows the work of a job running in the background until it ends, so a deletion of its project and close can wait for
+	// it. The work ends its job itself; a rejection that escapes it is logged.
+	#background(job: StackingJob, work: Promise<unknown>) {
+		const done = work.then(
+			() => undefined,
+			(error: unknown) => console.error(`The image stacking job ${job.jobId} failed`, error),
+		)
+		this.#running.set(job.jobId, { projectId: job.projectId, done: done.finally(() => this.#running.delete(job.jobId)) })
 	}
 
 	// Cancels the scan of an import or an analysis. Throws when it already ended.

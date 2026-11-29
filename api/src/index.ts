@@ -1485,7 +1485,9 @@ export async function stopServer(): Promise<ConnectRequest[]> {
 	const open = connections.list().map(connectRequestOf)
 	await stopOperations()
 	await stopObservatoryCameras()
-	// A master being published is finished before the next run recovers the masters from the disk.
+	// A master or a stacking product being published is finished before the next run recovers them from the disk, and the
+	// stacking jobs end before the masters they lease.
+	await imageStacking.close()
 	await calibrationLibrary.close()
 
 	for (const resource of RESOURCES) {

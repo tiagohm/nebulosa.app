@@ -729,6 +729,33 @@ describe('calibration and registration planning', () => {
 		expect(await settled(stacking, job.jobId)).toMatchObject({ state: 'cancelled', measured: 1, failures: 1 })
 		expect((await stacking.frames(projectId, {}, 0, 50)).items.filter((frame) => frame.analysis?.error)).toHaveLength(1)
 	})
+
+	test('a project deletion and a stop wait for the end of the jobs they abort', async () => {
+		// An analysis that takes a while to end once aborted, as a worker finishing a write does.
+		const lingering: FrameAnalyzer = {
+			analyze: async (_, __, signal) => {
+				const aborted = Promise.withResolvers<void>()
+				signal.addEventListener('abort', () => aborted.resolve(), { once: true })
+				await aborted.promise
+				await Bun.sleep(50)
+				signal.throwIfAborted()
+			},
+			register: registerInThread,
+		}
+
+		const { stacking } = open(masters().library, lingering)
+		const deleted = await project(stacking)
+		await decide(stacking, deleted.projectId)
+		const first = await stacking.startAnalysis(deleted.projectId)
+		await stacking.deleteProject(deleted.projectId)
+		expect((await stacking.job(first.jobId)).state).toBe('cancelled')
+
+		const stopped = await project(stacking)
+		await decide(stacking, stopped.projectId)
+		const second = await stacking.startAnalysis(stopped.projectId)
+		await stacking.close()
+		expect((await stacking.job(second.jobId)).state).toBe('cancelled')
+	})
 })
 
 describe('integration and publication', () => {

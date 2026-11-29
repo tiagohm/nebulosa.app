@@ -2,7 +2,7 @@ import type { DeviceSummary } from 'api'
 import { useEffect } from 'react'
 import { useSnapshot } from 'valtio'
 import { useActiveServerId } from '../equipment/useEquipment'
-import { deviceBusy, OPERATION_LABELS, operationsState, runningOn } from '../operations'
+import { OPERATION_LABELS, operationsState, runningOn } from '../operations'
 import { controlRuntime, watchControl } from './control'
 
 // React binding of the control runtime: keeps it mirroring the active profile's server connection, for the
@@ -16,15 +16,6 @@ export function useWatchControl() {
 	useEffect(() => {
 		watchControl(controlRuntime, serverId)
 	}, [serverId])
-}
-
-// Returns whether the commands of a device wait: this tab has one in flight, or a running operation holds the device,
-// whichever tab or service started it (a filter change, a slew, a capture, guiding), which the server would refuse as
-// busy. The stops never wait, so their buttons do not use it.
-export function useDeviceBusy(device: Pick<DeviceSummary, 'connectionId' | 'id'>): boolean {
-	const control = useSnapshot(controlRuntime)
-	const operations = useSnapshot(operationsState)
-	return control.pending[device.id] !== undefined || deviceBusy(operations, device.connectionId, device.id)
 }
 
 // Returns why the commands of a device wait, as the tooltip of a disabled command: the command this tab has in flight,

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { FocuserBacklashState } from 'api'
 import { proxy } from 'valtio'
-import { type FocuserBacklashRuntime, focuserBacklashKey, handleFocuserBacklashEvent, loadFocuserBacklash, saveFocuserBacklash } from './focuserBacklash'
+import { editFocuserBacklash, type FocuserBacklashRuntime, focuserBacklashKey, handleFocuserBacklashEvent, loadFocuserBacklash, saveFocuserBacklash } from './focuserBacklash'
 
 function backlash(patch: Partial<FocuserBacklashState> = {}): FocuserBacklashState {
 	return { connectionId: 'c', deviceId: 'f', config: { enabled: false, mode: 'OVERSHOOT', backlashIn: 0, backlashOut: 0 }, revision: 0, offset: 0, ...patch }
@@ -91,4 +91,13 @@ test('a save refused by a newer revision stores the newer settings', async () =>
 		),
 	).toEqual({ status: 'saved' })
 	expect(state.states[focuserBacklashKey('c', 'f')]?.config).toEqual(config)
+})
+
+test('an edit keeps the revision it started from while another tab saves', () => {
+	const first = editFocuserBacklash(undefined, backlash({ revision: 1 }), { backlashIn: 40 })
+	expect(first.revision).toBe(1)
+
+	// Another tab saved revision 2 meanwhile: the next edit of this panel still says it edits revision 1, so its save conflicts.
+	const second = editFocuserBacklash(first, backlash({ revision: 2, config: { ...backlash().config, enabled: true } }), { backlashOut: 20 })
+	expect(second).toEqual({ config: { ...first.config, backlashOut: 20 }, revision: 1 })
 })

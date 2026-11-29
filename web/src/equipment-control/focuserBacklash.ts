@@ -18,6 +18,21 @@ export interface FocuserBacklashRuntime {
 // newer settings), or an error message.
 export type FocuserBacklashSaveResult = { readonly status: 'saved' } | { readonly status: 'conflict' } | { readonly status: 'error'; readonly error: string }
 
+// Edit of the compensation of a focuser in a panel: the settings edited and the revision they were edited from, which
+// the save sends, so a change another tab saved meanwhile is answered as a conflict instead of being overwritten.
+export interface FocuserBacklashDraft {
+	// Settings as edited.
+	readonly config: FocuserBacklashConfig
+	// Revision of the saved settings the edit started from.
+	readonly revision: number
+}
+
+// Returns a draft with a patch applied: over the draft, or over the saved settings, from their revision, when no edit
+// was started.
+export function editFocuserBacklash(draft: FocuserBacklashDraft | undefined, saved: FocuserBacklashState, patch: Partial<FocuserBacklashConfig>): FocuserBacklashDraft {
+	return { config: { ...(draft?.config ?? saved.config), ...patch }, revision: draft?.revision ?? saved.revision }
+}
+
 // Mirror of the compensation state of the focusers, shared by every component of the tab.
 export const focuserBacklashRuntime = proxy<FocuserBacklashRuntime>({ states: {}, errors: {} })
 

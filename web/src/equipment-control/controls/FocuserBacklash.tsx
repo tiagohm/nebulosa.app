@@ -9,7 +9,7 @@ import { DataRow } from '../../ui/DataRow'
 import { Notice } from '../../ui/Notice'
 import { NumberInput } from '../../ui/NumberInput'
 import { Select } from '../../ui/Select'
-import { focuserBacklashKey, focuserBacklashRuntime, loadFocuserBacklash, saveFocuserBacklash } from '../focuserBacklash'
+import { editFocuserBacklash, type FocuserBacklashDraft, focuserBacklashKey, focuserBacklashRuntime, loadFocuserBacklash, saveFocuserBacklash } from '../focuserBacklash'
 import { CollapsedSection } from '../parts'
 
 // Backlash compensation of a focuser, in a section closed by default that opens by itself while the compensation
@@ -43,7 +43,7 @@ export function FocuserBacklash({ focuser }: FocuserBacklashProps) {
 	const key = focuserBacklashKey(connectionId, id)
 	const backlash = runtime.states[key]
 	const loadError = runtime.errors[key]
-	const [draft, setDraft] = useState<FocuserBacklashConfig>()
+	const [draft, setDraft] = useState<FocuserBacklashDraft>()
 	const [apply, setApply] = useState<ApplyStatus>({ status: 'idle' })
 
 	useEffect(() => {
@@ -60,7 +60,7 @@ export function FocuserBacklash({ focuser }: FocuserBacklashProps) {
 		)
 
 	const saved = backlash.config
-	const edited = draft ?? saved
+	const edited = draft?.config ?? saved
 	const dirty = !sameConfig(edited, saved)
 	const supported = focuser.canAbsoluteMove
 	const status = !supported ? 'Unsupported' : saved.enabled ? `Enabled (${MODE_LABELS[saved.mode]})` : 'Disabled'
@@ -68,13 +68,13 @@ export function FocuserBacklash({ focuser }: FocuserBacklashProps) {
 	const driverConflict = focuser.backlashEnabled && saved.enabled
 
 	function edit(patch: Partial<FocuserBacklashConfig>) {
-		setDraft({ ...edited, ...patch })
+		setDraft(editFocuserBacklash(draft, backlash, patch))
 		if (apply.status !== 'saving') setApply({ status: 'idle' })
 	}
 
 	async function save() {
 		setApply({ status: 'saving' })
-		const result = await saveFocuserBacklash(focuserBacklashRuntime, connectionId, id, edited, backlash.revision)
+		const result = await saveFocuserBacklash(focuserBacklashRuntime, connectionId, id, edited, draft?.revision ?? backlash.revision)
 		if (result.status !== 'error') setDraft(undefined)
 		setApply(result.status === 'saved' ? { status: 'idle' } : result)
 	}

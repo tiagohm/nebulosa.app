@@ -33,12 +33,13 @@ export interface TrackPoint {
 }
 
 // Returns the window to ask for at an instant and a clock rate (simulated seconds per second, 1 for real time): a
-// window that lasts about ten real minutes at that rate, between TRACK_MIN_SPAN_MS and TRACK_MAX_SPAN_MS, starting a
-// tenth of it before the instant so a small step back stays inside, aligned to its step so neighboring requests repeat.
+// window that lasts about ten real minutes at that rate, between TRACK_MIN_SPAN_MS and TRACK_MAX_SPAN_MS, reaching a
+// tenth of it behind the instant so a small step against the play stays inside, the rest ahead in the direction of play
+// (later when playing forward or stopped, earlier when playing back), aligned to its step so neighboring requests repeat.
 export function trackWindow(time: number, rate: number): TrackWindow {
 	const span = Math.min(TRACK_MAX_SPAN_MS, Math.max(TRACK_MIN_SPAN_MS, TRACK_MIN_SPAN_MS * Math.abs(rate)))
 	const step = Math.ceil(span / TRACK_SAMPLES / 1000) * 1000
-	const start = Math.floor((time - span / 10) / step) * step
+	const start = Math.floor((rate >= 0 ? time - span / 10 : time + span / 10 - step * TRACK_SAMPLES) / step) * step
 	return { start, end: start + step * TRACK_SAMPLES, step }
 }
 

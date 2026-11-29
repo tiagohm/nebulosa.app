@@ -46,6 +46,24 @@ test('windows last ten real minutes at the clock rate, within their bounds, and 
 	expect(windowServes(undefined, now, 1)).toBeFalse()
 })
 
+test('a window played back serves as long as one played forward', () => {
+	const now = Date.UTC(2026, 10, 4, 12, 0, 3)
+
+	// Real seconds a window serves an instant moving at the rate, from the instant it was asked for.
+	const lasting = (rate: number) => {
+		const window = trackWindow(now, rate)
+		let seconds = 0
+		while (windowServes(window, now + seconds * rate * 1000, rate)) seconds++
+		return seconds
+	}
+
+	// Both are aligned to their step, so they differ by at most one step, in real seconds at the rate.
+	for (const rate of [1, 60, 3600]) expect(Math.abs(lasting(-rate) - lasting(rate))).toBeLessThanOrEqual(trackWindow(now, rate).step / 1000 / rate + 1)
+	const back = trackWindow(now, -1)
+	expect(back.end).toBeGreaterThanOrEqual(now + 60_000)
+	expect(windowServes(back, now, -1)).toBeTrue()
+})
+
 test('interpolation between 10 s samples of a low orbit stays within an arcsecond of the circle', () => {
 	const coarse = orbit(10_000, 61)
 	const dense = orbit(1000, 601)

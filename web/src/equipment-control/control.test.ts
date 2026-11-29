@@ -166,4 +166,8 @@ test('a stop is sent even while another command of the device is in flight', asy
 	const failing = fakeFetch(() => Response.json({ error: 'The focuser did not stop', code: 'timeout' }, { status: 504 }))
 	expect(await stopCommand(state, { type: 'focuser', deviceId: 'f', action: 'stop' }, failing.request)).toBeFalse()
 	expect(state.errors.f).toBe('The focuser did not stop')
+
+	// A stop that succeeds afterwards says the device is no longer left moving.
+	expect(await stopCommand(state, { type: 'focuser', deviceId: 'f', action: 'stop' }, request)).toBeTrue()
+	expect(state.errors.f).toBeUndefined()
 })

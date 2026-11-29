@@ -250,14 +250,19 @@ export async function sendCommand(state: ControlRuntime, command: DeviceCommand,
 
 // Sends a stop or abort. Unlike other commands it is sent even while another command of the device is in
 // flight, since stopping a motion must never wait for the request that started it, and it marks nothing as
-// pending. Resolves true when the server confirmed the stop.
+// pending. Resolves true when the server confirmed the stop, which clears an error an earlier command of the device left.
 export async function stopCommand(state: ControlRuntime, { type, deviceId, action }: Omit<DeviceCommand, 'label' | 'body'>, request: ApiFetch = browserFetch): Promise<boolean> {
 	const serverId = state.watched
 	if (!serverId) return false
 
 	try {
 		const response = await request(deviceUrl(serverId, type, deviceId, action), { method: 'POST' })
-		if (response.ok) return true
+
+		if (response.ok) {
+			if (state.watched === serverId) delete state.errors[deviceId]
+			return true
+		}
+
 		if (state.watched === serverId) state.errors[deviceId] = await responseError(response)
 	} catch {
 		if (state.watched === serverId) state.errors[deviceId] = 'Unable to reach the server; the device may still be moving.'

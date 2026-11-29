@@ -177,6 +177,10 @@ test('minor bodies with elements have a local model', async () => {
 	expect(position.distance).toBeGreaterThan(1)
 	expect(position.magnitude).toBeGreaterThan(6)
 	expect(position.magnitude).toBeLessThan(10)
+
+	// A newer solution of the same body is propagated, not the orbit of the first one.
+	const moved = await ephemeris.position({ type: 'minorBody', spkId: '20000001', elements: { ...elements, tpqr: { a: 2.7656, ma: deg(300) } } }, { time: TIME, observer, mode: 'fast' })
+	expect(moved.rightAscension).not.toBeCloseTo(position.rightAscension, 2)
 })
 
 test('catalog positions come from their astrometry', async () => {

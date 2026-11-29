@@ -49,6 +49,10 @@ export const HORIZONS_BREAKER_OPEN_MS = 30_000
 // Horizons tables kept in memory.
 const HORIZONS_CACHE_LIMIT = 64
 
+// Kepler orbits of minor bodies kept in memory: as many as the minor bodies the server keeps (MINOR_BODY_CACHE_LIMIT of
+// minorbodies.ts), so a map drawing all of them builds each orbit once.
+const MINOR_BODY_ORBIT_LIMIT = 128
+
 // Event windows kept in memory.
 const EVENTS_CACHE_LIMIT = 256
 
@@ -467,6 +471,13 @@ export const BARYCENTRIC_KEPLER_AXIS = 5.5
 // Gravitational parameter (AU³/day²) of the barycentric conic: the Sun, the planets, and the Moon of DE440.
 const GM_SOLAR_SYSTEM = DE440_PERTURBERS.reduce((sum, e) => sum + e.gm, 0)
 
+// Kepler orbit of a minor body with the elements it was built from.
+interface CachedKeplerOrbit {
+	// Elements of the solution the orbit propagates.
+	readonly elements: MinorBodyElements
+	readonly orbit: MinorBodyKeplerOrbit
+}
+
 // A two-body orbit of a minor body and the body it is relative to: the Sun (10), or the solar-system barycenter (0) for a
 // closed orbit beyond BARYCENTRIC_KEPLER_AXIS. Positions are the orbit's state plus the state of its center, ICRF.
 export interface MinorBodyKeplerOrbit {
@@ -553,21 +564,23 @@ export function minorBodyMagnitude(elements: Pick<MinorBodyElements, 'h' | 'g' |
 // Model of a body or minor body over a source: a body is the source's state of its code, a minor body the Kepler orbit of
 // its elements around the source's Sun or barycenter (see keplerOrbit), with the photometry of the library as the
 // fallback of its magnitude; undefined when there is none (minor body without usable elements).
-function solarSystemModel(target: Exclude<EphemerisTarget, { type: 'catalog' }>, orbits: LruCache<MinorBodyKeplerOrbit>, source: EphemerisSource, photometry?: SpiceTargetPhotometry): SolarSystemModel | undefined {
+function solarSystemModel(target: Exclude<EphemerisTarget, { type: 'catalog' }>, orbits: LruCache<CachedKeplerOrbit>, source: EphemerisSource, photometry?: SpiceTargetPhotometry): SolarSystemModel | undefined {
 	if (target.type === 'body') return { state: (t) => source.state(Number(target.code), t), magnitude: magnitudeModel(target) }
 
 	const elements = target.elements
 	if (!elements) return undefined
 
+	// Another solution of the body, such as one SBDB published since, builds its orbit again.
 	let orbit = orbits.get(target.spkId)
 
-	if (!orbit) {
-		orbit = keplerOrbit(elements)
-		if (!orbit) return undefined
+	if (orbit?.elements !== elements) {
+		const built = keplerOrbit(elements)
+		if (!built) return undefined
+		orbit = { elements, orbit: built }
 		orbits.set(target.spkId, orbit)
 	}
 
-	const { orbit: kepler, center } = orbit
+	const { orbit: kepler, center } = orbit.orbit
 
 	return { state: (t) => addStates(source.state(center, t), kepler.at(t)), magnitude: magnitudeModel(target, photometry) }
 }
@@ -760,7 +773,7 @@ export class SkyEphemeris {
 	readonly #timeoutMs: number
 	readonly #breaker: HorizonsCircuitBreaker
 	readonly #tables = new LruCache<Promise<readonly HorizonsSample[]>>(HORIZONS_CACHE_LIMIT)
-	readonly #orbits = new LruCache<MinorBodyKeplerOrbit>(HORIZONS_CACHE_LIMIT)
+	readonly #orbits = new LruCache<CachedKeplerOrbit>(MINOR_BODY_ORBIT_LIMIT)
 	readonly #events = new LruCache<SkyEvents>(EVENTS_CACHE_LIMIT)
 	readonly #kernels: EphemerisKernels
 

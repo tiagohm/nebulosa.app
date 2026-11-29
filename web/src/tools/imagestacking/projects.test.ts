@@ -15,6 +15,7 @@ import {
 	loadStackingProject,
 	refreshImageStacking,
 	startStackingAnalysis,
+	startStackingImport,
 	updateStackingCohort,
 	updateStackingFrame,
 } from './projects'
@@ -69,6 +70,16 @@ describe('events', () => {
 		handleImageStackingEvent(state, { type: 'imageStacking:jobUpdated', epoch: 'a', revision: 4, job: job('j', 'completed', 20) })
 		await refreshImageStacking(state, fakeFetch({ '/api/image-stacking': snapshot('a', 3, [job('j', 'scanning', 10)]) }).request)
 		expect(state.jobs.j.state).toBe('completed')
+	})
+
+	test('a started import is known from its answer, and a new process forgets it', async () => {
+		const state = runtime()
+		handleImageStackingEvent(state, { type: 'imageStacking:changed', revision: 1, snapshot: snapshot('a', 1) })
+		await startStackingImport(state, 'p', ['/frames'], true, fakeFetch({ '/api/image-stacking/projects/p/imports': job('i', 'scanning', 1) }).request)
+		expect(state.jobs.i?.state).toBe('scanning')
+
+		handleImageStackingEvent(state, { type: 'imageStacking:jobUpdated', epoch: 'b', revision: 1, job: job('other', 'scanning', 1) })
+		expect(state.jobs.i).toBeUndefined()
 	})
 
 	test('the snapshot is fetched, and an unreachable server leaves what is known', async () => {

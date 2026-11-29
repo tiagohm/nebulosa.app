@@ -350,9 +350,13 @@ export function refreshStackingProject(state: ImageStackingRuntime, projectId: s
 	return command(state, 'refresh', `${projectUrl(projectId)}/refresh`, jsonInit('POST'), request)
 }
 
-// Starts looking at directories and files of the server for a project; its progress arrives as events.
-export function startStackingImport(state: ImageStackingRuntime, projectId: string, paths: readonly string[], recursive: boolean, request: ApiFetch = browserFetch) {
-	return command<StackingJobSummary>(state, 'import', `${projectUrl(projectId)}/imports`, jsonInit('POST', { paths, recursive }), request)
+// Starts looking at directories and files of the server for a project, and records the job it answers; its progress
+// arrives as events. A recorded job leaves the tab only with a new epoch, so an import whose job is gone ended with the
+// server process that ran it.
+export async function startStackingImport(state: ImageStackingRuntime, projectId: string, paths: readonly string[], recursive: boolean, request: ApiFetch = browserFetch) {
+	const job = await command<StackingJobSummary>(state, 'import', `${projectUrl(projectId)}/imports`, jsonInit('POST', { paths, recursive }), request)
+	if (job) recordJob(state, job)
+	return job
 }
 
 // Fetches what an import found.

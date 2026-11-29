@@ -19,7 +19,7 @@ import type {
 	StackingSettings,
 	StackingValidation,
 } from 'api'
-import { formatDegrees, formatExposureTime, formatFixed, formatSigned, formatSignedDegrees, MISSING } from '../../format'
+import { formatExposureTime, formatFixed, formatSigned, formatSignedDegrees, MISSING } from '../../format'
 import type { StatusTone } from '../../ui/StatusBadge'
 import { masterName } from '../calibrationlibrary/library'
 

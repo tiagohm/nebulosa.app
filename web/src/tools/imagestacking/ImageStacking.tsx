@@ -527,7 +527,9 @@ function ImportDialog({ projectId, onClose }: { readonly projectId: string; read
 	const [declared, setDeclared] = useState<ReadonlySet<string>>(new Set())
 	const [selection, setSelection] = useState<ImportSelection>(ALL_CANDIDATES)
 	const job = jobId === undefined ? undefined : jobs[jobId]
-	const ended = job !== undefined && jobEnded(job)
+	// Whether the job started is gone: the start recorded it, so only a new server process, which knows nothing of it, took it.
+	const gone = jobId !== undefined && job === undefined
+	const ended = gone || (job !== undefined && jobEnded(job))
 
 	// Fetches the page of what was found shown, once the scan ended; a late page of another index is dropped.
 	useEffect(() => {
@@ -624,6 +626,7 @@ function ImportDialog({ projectId, onClose }: { readonly projectId: string; read
 						</Button>
 					</div>
 				)}
+				{gone && <Notice error>The server restarted, which ended this import. Close this dialog and import again.</Notice>}
 				{job?.error && <Notice error>{formatSentence(job.error)}</Notice>}
 				{job?.state === 'cancelled' && <Notice>The import was cancelled.</Notice>}
 				{job?.truncated && <Notice error>The limit of files was reached; only part of these directories was read.</Notice>}
@@ -662,7 +665,7 @@ function ImportDialog({ projectId, onClose }: { readonly projectId: string; read
 						</ModalActions>
 					</>
 				)}
-				{ended && job?.state !== 'completed' && (
+				{ended && job?.state !== 'completed' && !page && (
 					<div className="flex justify-end">
 						<Button variant="secondary" onClick={onClose}>
 							Close

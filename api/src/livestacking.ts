@@ -328,6 +328,8 @@ interface FrameEntry {
 	awaitingFile: boolean
 	// Whether its capture snooped a filter wheel, so a header without a filter means an unknown one.
 	readonly wheelSnooped: boolean
+	// Masters chosen per filter when it arrived, which it is calibrated with whatever is chosen while it waits.
+	readonly calibration: LiveStackingCalibration
 	route?: FrameRoute
 }
 
@@ -620,8 +622,9 @@ export class LiveStacking implements Disposable {
 		return this.#publish(session)
 	}
 
-	// Replaces the masters chosen per filter, for the frames integrated from now on: a filter whose masters change starts
-	// other stacks, and its stacks so far are never recalibrated.
+	// Replaces the masters chosen per filter, for the frames that arrive from now on; the frames already received keep the
+	// masters chosen when they arrived. A filter whose masters change starts other stacks, and its stacks so far are never
+	// recalibrated.
 	setCalibration(sessionId: string, calibration: LiveStackingCalibration) {
 		const session = this.#session(sessionId)
 		if (session.phase === 'stopped' || session.phase === 'failed') throw new LiveStackingError('The session no longer admits frames', 409, 'invalidState')
@@ -775,7 +778,7 @@ export class LiveStacking implements Disposable {
 
 		const outputMode = frame.request.output.mode
 		session.summary = { ...session.summary, capture: { sessionId: frame.sessionId, outputMode, ended: false } }
-		const entry: FrameEntry = { frameId: frame.frameId, captureSessionId: frame.sessionId, outputMode, state: 'queued', awaitingFile: outputMode === 'preview-save', wheelSnooped: !!frame.request.snoop?.wheel }
+		const entry: FrameEntry = { frameId: frame.frameId, captureSessionId: frame.sessionId, outputMode, state: 'queued', awaitingFile: outputMode === 'preview-save', wheelSnooped: !!frame.request.snoop?.wheel, calibration: session.summary.calibration }
 		session.counters.received++
 		session.counters.queued++
 
@@ -939,8 +942,8 @@ export class LiveStacking implements Disposable {
 		entry.temperature = metadata.sensorTemperature.value
 		if (filter === undefined) return this.#skip(session, entry, 'unknownFilter', true)
 
-		const chosen = filterCalibration(session.summary.calibration, filter)
-		if (!chosen && session.summary.calibration.otherwise === 'skip') return this.#skip(session, entry, 'otherFilter', true)
+		const chosen = filterCalibration(entry.calibration, filter)
+		if (!chosen && entry.calibration.otherwise === 'skip') return this.#skip(session, entry, 'otherFilter', true)
 
 		const calibration: { -readonly [K in keyof AnalysisCalibration]: AnalysisCalibration[K] } = {}
 		const pins: MasterReference[] = []

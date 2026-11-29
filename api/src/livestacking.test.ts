@@ -238,6 +238,39 @@ describe('live stacking', () => {
 		expect(stacking.session(sessionId).skips).toMatchObject({ otherFilter: 1 })
 	})
 
+	test('a frame keeps the masters chosen when it arrived, whatever is chosen while it waits', async () => {
+		const waiting: (() => void)[] = []
+		const processor = (recipe: LiveStackingRecipe) => {
+			const inner = new InThreadProcessor(recipe)
+			return Object.assign(Object.create(inner) as LiveStackingProcessor, {
+				integrate: async (frame: LiveEngineFrame) => {
+					await new Promise<void>((resolve) => {
+						waiting.push(resolve)
+					})
+					return inner.integrate(frame)
+				},
+				[Symbol.dispose]: () => inner[Symbol.dispose](),
+			})
+		}
+
+		const { stacking, deliver, start } = setup({ processor })
+		const sessionId = start('t1', { calibration: { filters: {}, otherwise: 'uncalibrated' } })
+		await deliver(captured('cap', 1), await fits(0, 0, { FILTER: 'L' }))
+		await waitUntil(() => waiting.length === 1)
+		await deliver(captured('cap', 2), await fits(1, 0, { FILTER: 'L' }, 1, 2))
+
+		// Frames of filters without masters are skipped from now on; the frame already queued is not.
+		stacking.setCalibration(sessionId, { filters: {}, otherwise: 'skip' })
+		waiting[0]()
+		await waitUntil(() => waiting.length === 2)
+		waiting[1]()
+		await waitUntil(() => stacking.session(sessionId).counters.accepted === 2)
+
+		await deliver(captured('cap', 3), await fits(2, 0, { FILTER: 'L' }, 1, 3))
+		await waitUntil(() => stacking.session(sessionId).counters.skipped === 1)
+		expect(stacking.session(sessionId).skips).toMatchObject({ otherFilter: 1 })
+	})
+
 	test('chosen masters are checked against each frame and leased while it is read', async () => {
 		const pinnedMaster = (reference: { masterId: number }) => Promise.resolve({ kind: reference.masterId === 1 ? ('dark' as const) : ('flat' as const), metadata: masterMetadata(), path: '/missing/master.fit', units: 'DN' as const, fullScaleDn: 65535 })
 		const { stacking, sink, deliver, start, leases } = setup({ masters: { pinnedMaster } })

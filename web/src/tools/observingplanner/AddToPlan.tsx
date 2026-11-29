@@ -8,7 +8,7 @@ import { Modal, ModalActions } from '../../ui/Modal'
 import { Notice } from '../../ui/Notice'
 import { TextInput } from '../../ui/TextInput'
 import { VirtualSelect } from '../../ui/VirtualSelect'
-import { createPlan, defaultPlanFor, editPlan, planLabel, type NamedTarget, newItem, newPlanDocument, observingPlannerState, observingPlansState, openPlan, sortedPlans } from './observingplanner'
+import { createPlan, defaultPlanFor, editPlan, planLabel, type NamedTarget, newItem, newPlanDocument, observingPlannerState, observingPlansState, openPlan, planDocument, sortedPlans } from './observingplanner'
 
 // Dialog adding a target to a night plan: an existing plan, or a new one for the active site and the tool's night and constraints.
 // It proposes the plan of the tool's night (at the tool's place first), else a new plan, and says so when the plan chosen
@@ -55,8 +55,15 @@ export function AddToPlan({ target, onClose, location, siteId, eveningDate, cons
 		if (!target) return
 
 		if (selected !== NEW_PLAN) {
-			const plan = observingPlansState.plans[selected]
-			editPlan(observingPlansState, selected, (document) => ({ ...document, items: [...document.items, newItem(target, plan.constraints)] }))
+			// The plan chosen may have been deleted, here or in another tab, while the dialog was open.
+			const document = planDocument(observingPlansState, selected)
+
+			if (!document) {
+				setError('The plan was deleted meanwhile; choose another.')
+				return
+			}
+
+			editPlan(observingPlansState, selected, (current) => ({ ...current, items: [...current.items, newItem(target, document.constraints)] }))
 			openPlan(observingPlannerState, selected)
 			onClose()
 			return

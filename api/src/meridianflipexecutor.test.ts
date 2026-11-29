@@ -378,6 +378,22 @@ test('a flip is refused before the window when asked now, scheduled when eligibl
 	expect(await again.json()).toMatchObject({ code: 'alreadyServiced' })
 })
 
+test('a flip armed while the mount slews flips the target it settles on', async () => {
+	const context = await setup()
+	context.setMonitor(openWindow(context.id, context.mountId, { availability: 'repositioning', contextId: 'previous' }))
+	expect(context.execute('whenEligible').status).toBe(202)
+	expect(context.executor.snapshot().arms[0]).toMatchObject({ decision: { decision: 'wait', code: 'notTracking' } })
+
+	Object.assign(context.mount, { equatorialCoordinate: { rightAscension: hour(6), declination: deg(40) } })
+	context.setMonitor(openWindow(context.id, context.mountId))
+	context.executor.consume({ type: 'meridianFlip:updated', epoch: 'epoch', revision: 2, key: { connectionId: context.id, deviceId: context.mountId } })
+
+	const running = context.executor.snapshot().executions[0]
+	expect(running).toMatchObject({ trigger: 'scheduled', contextId: 'context', target: { source: 'derivedFromMount' } })
+	expect(running.target.declination).toBeCloseTo(deg(40), 1)
+	expect(await context.executor.ended(running.sessionId)).toMatchObject({ state: 'completed' })
+})
+
 test('a mount without a usable pier side is scheduled to be inferred, and disarming commands nothing', async () => {
 	const context = await setup({ client: { type: 'SIMULATOR', id: 'simulator' } })
 

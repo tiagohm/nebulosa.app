@@ -329,10 +329,9 @@ interface ExecutionFailure {
 interface Arm {
 	arm: MeridianFlipArm
 	readonly request: MeridianFlipExecutionRequest
-	// Target frozen when it was armed.
-	readonly target: FrozenTarget
-	// Context the arm was decided for once the mount tracked a target.
-	contextId?: string
+	// Target and monitor context frozen at the first decision where the monitor followed a settled target, so an arm taken
+	// while the mount slews or is parked flips the target it settles on; absent until then.
+	frozen?: { readonly target: FrozenTarget; readonly contextId: string }
 	// Timer of the next decision.
 	timer?: Timer
 }
@@ -465,8 +464,6 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 		const arm: Arm = {
 			arm: { armId: Bun.randomUUIDv7(), connectionId, deviceId, mountName: prepared.mount.name, armedAt: this.options.now(), decision, policy: request.policy },
 			request,
-			target: this.#frozen(prepared.mount, request),
-			contextId: decision.decision === 'eligible' ? decision.contextId : this.services.monitor.monitor(connectionId, deviceId)?.contextId,
 		}
 
 		this.#arms.set(key, arm)
@@ -537,13 +534,16 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 		const mount = findDevice(this, connectionId, 'mount', deviceId)
 		if (!mount) return this.#removeArm(key)
 
-		const decision = this.#decide(connectionId, deviceId, mount, arm.request, 'scheduled', arm.contextId)
+		const monitor = this.services.monitor.monitor(connectionId, deviceId)
+		if (!arm.frozen && monitor?.availability === 'monitoring' && monitor.contextId !== undefined) arm.frozen = { target: this.#frozen(mount, arm.request), contextId: monitor.contextId }
+
+		const decision = this.#decide(connectionId, deviceId, mount, arm.request, 'scheduled', arm.frozen?.contextId)
 		arm.arm = { ...arm.arm, decision }
 		this.#publishArm(arm)
 
 		if (decision.decision === 'eligible') {
 			this.#removeArm(key)
-			this.#start(connectionId, deviceId, mount, arm.request, arm.target, 'scheduled', decision)
+			this.#start(connectionId, deviceId, mount, arm.request, arm.frozen?.target ?? this.#frozen(mount, arm.request), 'scheduled', decision)
 		} else if (decision.decision === 'wait') {
 			const delay = Math.min(MAXIMUM_REEVALUATION_DELAY, Math.max(1000, (decision.reevaluateAt ?? this.options.now() + MAXIMUM_REEVALUATION_DELAY) - this.options.now()))
 			arm.timer = setTimeout(() => this.#reevaluate(key), delay)

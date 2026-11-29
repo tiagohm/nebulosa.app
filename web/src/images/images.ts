@@ -1,4 +1,4 @@
-import type { AnnotationBodies, DisplaySettings, ImageFormat, ImageInfo, ImageOpenRequest, ImageRect, PlateSolveRequest, RenderRequest, RenderResult, SaveFormat, SaveRequest, StarProfileRequest, StarProfileResult, Stretch } from 'api'
+import type { AnnotationBodies, ApiError, DisplaySettings, ImageErrorCode, ImageFormat, ImageInfo, ImageOpenRequest, ImageRect, PlateSolveRequest, RenderRequest, RenderResult, SaveFormat, SaveRequest, StarProfileRequest, StarProfileResult, Stretch } from 'api'
 import { nanoid } from 'nanoid'
 import { proxy, ref } from 'valtio'
 import { deviceState } from '../equipment/equipment'
@@ -529,7 +529,7 @@ export async function saveImage(state: ImagesState, key: string, path: string, f
 		const response = await io.fetch(`/api/images/${encodeURIComponent(id)}/save`, jsonInit('POST', request))
 
 		if (response.status === 409) {
-			const body = (await response.json()) as { readonly error: string; readonly code: string }
+			const body = (await response.json()) as ApiError<ImageErrorCode>
 			return body.code === 'exists' ? { status: 'exists' } : { status: 'failed', error: body.error }
 		}
 

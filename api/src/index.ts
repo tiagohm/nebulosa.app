@@ -733,6 +733,7 @@ export type {
 	DisplayStretch,
 	ImageAcquisition,
 	ImageCapture,
+	ImageErrorCode,
 	ImageFormat,
 	ImageInfo,
 	ImageClaimRequest,

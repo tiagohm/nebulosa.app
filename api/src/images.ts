@@ -413,6 +413,16 @@ export type ImageWorkerResponse =
 // Outcome of a render: the rendering, or why there is none (see ImageWorkerResponse).
 export type RenderOutcome = ({ readonly status: 'rendered' } & Rendering) | { readonly status: 'missing' } | { readonly status: 'superseded' } | { readonly status: 'invalid'; readonly error: string }
 
+// Stable code of a refused image request:
+// - notFound: the document is not open, no client holds it, or the file does not exist.
+// - unsupportedFormat: the file is not a FITS or XISF image.
+// - superseded: a newer rendering of the document, or an aborted request, dropped the rendering before it started.
+// - invalidSettings: the display settings cannot be applied to the image.
+// - original: the target of a save is the file of an open document.
+// - exists: the target of a save exists and overwriting was not allowed.
+// - writeFailed: the file of a save cannot be written.
+export type ImageErrorCode = 'notFound' | 'unsupportedFormat' | 'superseded' | 'invalidSettings' | 'original' | 'exists' | 'writeFailed'
+
 // Response header carrying the RenderResult of a rendering.
 export const RENDER_HEADER = 'X-Image-Render'
 
@@ -955,7 +965,7 @@ export function createImageRoutes(images: ImageStore) {
 				try {
 					return Response.json(await images.open(path, client), { status: 201 })
 				} catch (error) {
-					if (error instanceof ImageOpenError) return errorResponse(error.message, error.status, error.status === 404 ? 'notFound' : 'unsupportedFormat')
+					if (error instanceof ImageOpenError) return errorResponse(error.message, error.status, error.status === 404 ? ('notFound' satisfies ImageErrorCode) : ('unsupportedFormat' satisfies ImageErrorCode))
 					throw error
 				}
 			},
@@ -966,7 +976,7 @@ export function createImageRoutes(images: ImageStore) {
 			DELETE: (req) => {
 				const client = new URL(req.url).searchParams.get('client')
 				const closed = client === null ? images.close(req.params.id) : images.relinquish(req.params.id, client)
-				return closed ? new Response(null, { status: 204 }) : errorResponse('Image not found', 404, 'notFound')
+				return closed ? new Response(null, { status: 204 }) : errorResponse('Image not found', 404, 'notFound' satisfies ImageErrorCode)
 			},
 		},
 		'/api/images/:id/claim': {
@@ -975,7 +985,7 @@ export function createImageRoutes(images: ImageStore) {
 			POST: async (req) => {
 				const { client } = (await req.json()) as ImageClaimRequest
 				const info = images.claim(req.params.id, client)
-				return info ? Response.json(info) : errorResponse('Image not found', 404, 'notFound')
+				return info ? Response.json(info) : errorResponse('Image not found', 404, 'notFound' satisfies ImageErrorCode)
 			},
 		},
 		'/api/images/:id/render': {
@@ -984,9 +994,9 @@ export function createImageRoutes(images: ImageStore) {
 			// it, and 422 when the settings cannot be applied to the image.
 			POST: async (req) => {
 				const outcome = await images.render(req.params.id, (await req.json()) as RenderRequest, req.signal)
-				if (outcome.status === 'missing') return errorResponse('Image not found', 404, 'notFound')
-				if (outcome.status === 'superseded') return errorResponse('Rendering superseded', 409, 'superseded')
-				if (outcome.status === 'invalid') return errorResponse(outcome.error, 422, 'invalidSettings')
+				if (outcome.status === 'missing') return errorResponse('Image not found', 404, 'notFound' satisfies ImageErrorCode)
+				if (outcome.status === 'superseded') return errorResponse('Rendering superseded', 409, 'superseded' satisfies ImageErrorCode)
+				if (outcome.status === 'invalid') return errorResponse(outcome.error, 422, 'invalidSettings' satisfies ImageErrorCode)
 				return new Response(outcome.jpeg, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', [RENDER_HEADER]: JSON.stringify(outcome.result) } })
 			},
 		},
@@ -998,13 +1008,13 @@ export function createImageRoutes(images: ImageStore) {
 			POST: async (req) => {
 				try {
 					const outcome = await images.save(req.params.id, (await req.json()) as SaveRequest)
-					if (outcome.status === 'missing') return errorResponse('Image not found', 404, 'notFound')
-					if (outcome.status === 'original') return errorResponse('An open image is read from this file; choose another one', 409, 'original')
-					if (outcome.status === 'exists') return errorResponse('The file already exists', 409, 'exists')
+					if (outcome.status === 'missing') return errorResponse('Image not found', 404, 'notFound' satisfies ImageErrorCode)
+					if (outcome.status === 'original') return errorResponse('An open image is read from this file; choose another one', 409, 'original' satisfies ImageErrorCode)
+					if (outcome.status === 'exists') return errorResponse('The file already exists', 409, 'exists' satisfies ImageErrorCode)
 					return Response.json({ path: outcome.path } satisfies SaveResult)
 				} catch (error) {
-					if (error instanceof DisplayError) return errorResponse(error.message, 422, 'invalidSettings')
-					return errorResponse(`Unable to write the file: ${Error.isError(error) ? error.message : String(error)}`, 500, 'writeFailed')
+					if (error instanceof DisplayError) return errorResponse(error.message, 422, 'invalidSettings' satisfies ImageErrorCode)
+					return errorResponse(`Unable to write the file: ${Error.isError(error) ? error.message : String(error)}`, 500, 'writeFailed' satisfies ImageErrorCode)
 				}
 			},
 		},
@@ -1015,7 +1025,7 @@ export function createImageRoutes(images: ImageStore) {
 				const query = new URL(req.url).searchParams
 				const rect = { left: Number(query.get('left')), top: Number(query.get('top')), width: Number(query.get('width')), height: Number(query.get('height')) }
 				const tile = await images.samples(req.params.id, rect)
-				if (!tile) return errorResponse('Image not found', 404, 'notFound')
+				if (!tile) return errorResponse('Image not found', 404, 'notFound' satisfies ImageErrorCode)
 				const body = encodeSampleTile({ ...tile.rect, channels: tile.channels, conversion: tile.conversion, ...(tile.cfa && { cfa: tile.cfa }) }, tile.samples)
 				return new Response(body, { headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' } })
 			},
@@ -1027,7 +1037,7 @@ export function createImageRoutes(images: ImageStore) {
 				const id = req.params.id
 				const format = (new URL(req.url).searchParams.get('format') ?? 'fits') as ImageFormat
 				const bytes = await images.encode(id, format)
-				if (!bytes) return errorResponse('Image not found', 404, 'notFound')
+				if (!bytes) return errorResponse('Image not found', 404, 'notFound' satisfies ImageErrorCode)
 				const name = downloadName(images.name(id) ?? 'image', format)
 				// The plain filename keeps only ASCII for old clients; filename* carries the exact UTF-8 name.
 				const disposition = `attachment; filename="${name.replaceAll(/[^\u0020-\u007E]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`

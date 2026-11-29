@@ -2,7 +2,7 @@
 
 Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
-The Jupiter Observing Planner predicts, on request and read-only, the view of Jupiter and its Galilean satellites at an instant, beside the other moons the enabled kernels place, any of them inspected on a click, their tracks over a period, and their phenomena: Great Red Spot transits, satellite and shadow transits, occultations and eclipses, and mutual events, with their visibility from the active site.
+The Jupiter Observing Planner predicts, on request and read-only, the view of Jupiter and its Galilean satellites at an instant, beside the other moons the enabled kernels place, any of them inspected on a click and its apparent orbit drawn (every orbit on request), their tracks over a period, and their phenomena: Great Red Spot transits, satellite and shadow transits, occultations and eclipses, and mutual events, with their visibility from the active site.
 The server is `api/src/jupiter.ts` with `jupiter.astronomy.ts` and `jupiter.store.ts`, and the tool is `web/src/tools/jupiter/`, built on the planetary planner pieces of `web/src/tools/planetary/`.
 
 ## Purpose

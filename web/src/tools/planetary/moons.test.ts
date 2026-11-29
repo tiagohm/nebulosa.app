@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { KernelMoonState } from 'api'
-import { kernelMoonDetail, kernelMoonName, majorMoonDetail, type MajorMoonState, selectedMoon, viewHalfWidth } from './moons'
+import { kernelMoonDetail, kernelMoonName, kernelOrbitRequest, majorMoonDetail, type MajorMoonState, orbitShown, selectedMoon, viewHalfWidth } from './moons'
 
 function kernelMoon(code: number, east: number, north = 0): KernelMoonState {
 	return { code, east, north, depth: -1, separation: 1e-4, positionAngle: 0.5, distance: 0.001, elements: { period: 0.498, semiMajorAxis: 0.0012, eccentricity: 0.003, inclination: 0.007 }, kernels: ['jup365'] }
@@ -36,4 +36,15 @@ test('a major moon names its state and where its position comes from', () => {
 	expect(majorMoonDetail('io', 'Io', 501, moon, 'Jupiter', { kind: 'analytical' }, 'L1.2 theory')).toMatchObject({ name: 'Io', status: "In transit over Jupiter, in Jupiter's penumbra", source: 'L1.2 theory', magnitude: 5 })
 	expect(majorMoonDetail('io', 'Io', 501, { ...moon, disk: 'clear', eclipse: 'umbra' }, 'Jupiter', { kind: 'spk', kernels: { io: ['jup365'] } }, 'L1.2 theory')).toMatchObject({ status: "In Jupiter's shadow", source: 'jup365' })
 	expect(majorMoonDetail('io', 'Io', 501, { ...moon, disk: 'clear', eclipse: 'none' }, 'Jupiter', { kind: 'analytical' }, 'L1.2 theory').status).toBeUndefined()
+})
+
+test('a view asks for the selected kernel moon orbit, or every one, and draws the orbits of the same moons', () => {
+	expect(kernelOrbitRequest(undefined, false, true)).toBeUndefined()
+	expect(kernelOrbitRequest('io', false, true)).toBeUndefined()
+	expect(kernelOrbitRequest(505, false, true)).toEqual([505])
+	expect(kernelOrbitRequest(505, true, true)).toBe('all')
+	expect(kernelOrbitRequest(505, true, false)).toBeUndefined()
+	expect(orbitShown('io', 'io', false)).toBeTrue()
+	expect(orbitShown('europa', 'io', false)).toBeFalse()
+	expect(orbitShown(505, undefined, true)).toBeTrue()
 })

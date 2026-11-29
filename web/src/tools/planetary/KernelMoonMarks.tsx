@@ -1,12 +1,14 @@
 import type { KernelMoonState } from 'api'
 import type { BodyNames } from '../spicekernels/format'
-import { kernelMoonName } from './moons'
+import { MoonOrbit } from './MoonOrbit'
+import { kernelMoonName, type MoonSelection, orbitShown } from './moons'
 import { type PlanetOrientation, screenOffset } from './planetary'
 
 // The SVG marks of the moons a planetary planner's View draws from the kernels beside its major moons: a small dot of a
 // fixed size in CSS pixels, named by its tooltip, labelled and ringed in the accent only while selected so dozens of
 // irregular moons never crowd the view. A viewer draws the moons behind the planet before its disk and the others
-// after, so the disk hides the occulted ones. Offsets are in apparent equatorial radii of the planet.
+// after, so the disk hides the occulted ones. Their apparent orbits are drawn by KernelMoonOrbits, the selected moon's or
+// every one. Offsets are in apparent equatorial radii of the planet.
 
 // Radius of a kernel moon's dot, in CSS pixels.
 const DOT_PX = 2.5
@@ -57,4 +59,24 @@ export function KernelMoonMarks({ moons, orientation, pixel, selected, names, on
 			</g>
 		)
 	})
+}
+
+export interface KernelMoonOrbitsProps {
+	readonly moons: readonly KernelMoonState[]
+	// Which half of the orbits is drawn: the far half before the disk, the near half after it.
+	readonly half: 'near' | 'far'
+	// The moon selected for the inspector, whose orbit is drawn.
+	readonly selected?: MoonSelection
+	// Whether every orbit the server sampled is drawn.
+	readonly showAll: boolean
+	readonly names?: BodyNames
+	readonly orientation: PlanetOrientation
+	// Planet radii per CSS pixel of the drawing.
+	readonly pixel: number
+}
+
+// One half of the apparent orbits of the kernel moons: the selected moon's, or every sampled one while all orbits are
+// drawn.
+export function KernelMoonOrbits({ moons, half, selected, showAll, names, orientation, pixel }: KernelMoonOrbitsProps) {
+	return moons.map((moon) => moon.orbit && orbitShown(moon.code, selected, showAll) && <MoonOrbit key={moon.code} orbit={moon.orbit} half={half} name={kernelMoonName(moon.code, names)} color="var(--color-ink-300)" orientation={orientation} pixel={pixel} />)
 }

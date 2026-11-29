@@ -2,8 +2,9 @@ import type { KernelMoonState, SaturnMoon, SaturnMoonState, SaturnRingModel, Sat
 import { RAD2DEG } from 'nebulosa/src/core/constants'
 import { useId } from 'react'
 import { formatFixed } from '../../format'
-import { KernelMoonMarks } from '../planetary/KernelMoonMarks'
-import type { MoonSelection } from '../planetary/moons'
+import { KernelMoonMarks, KernelMoonOrbits } from '../planetary/KernelMoonMarks'
+import { MoonOrbit } from '../planetary/MoonOrbit'
+import { type MoonSelection, orbitShown } from '../planetary/moons'
 import type { ViewBox } from '../planetary/PanZoom'
 import { type MoonPosition, type PlanetOrientation, screenOffset } from '../planetary/planetary'
 import type { BodyNames } from '../spicekernels/format'
@@ -16,7 +17,8 @@ import { MOON_COLORS, MOON_INITIALS, MOON_LABELS, SATURN_MOONS } from './saturn'
 // The rings' far half is drawn before the disk and their near half after it; which half is far follows the sign of B.
 // Moons are layered by their depth and their geometric overlap with the rings; a moon the rings may hide is outlined,
 // never claimed hidden. The moons of the event chosen last are ringed in the accent, as is the moon selected for the
-// inspector, and a click on a moon selects it; the other moons the kernels place are small dots (KernelMoonMarks). Marks and labels are sized in CSS
+// inspector, whose apparent orbit is drawn (every orbit with showAllOrbits, MoonOrbit), and a click on a moon selects
+// it; the other moons the kernels place are small dots (KernelMoonMarks). Marks and labels are sized in CSS
 // pixels, so they read the same at every zoom and width, and a label that would cover another moves beside its moon;
 // the compass is drawn beside the view (PlanetCompass). Colours are the saturn-* and moon-* tokens of web/src/index.css,
 // schematic, not photometric; ring and globe shadows are not drawn.
@@ -71,6 +73,8 @@ export interface SaturnViewerProps {
 	readonly selectedMoon?: MoonSelection
 	// Selects a moon, major or from the kernels.
 	readonly onSelectMoon?: (moon: MoonSelection) => void
+	// Whether the apparent orbit of every moon is drawn; otherwise only the selected moon's.
+	readonly showAllOrbits?: boolean
 }
 
 // A mark a label belongs to: its centre and radius, in the view's units.
@@ -122,7 +126,7 @@ export function farHalfSign(earthOpening: number) {
 }
 
 // Schematic view of Saturn, its rings and its moons.
-export function SaturnViewer({ rings, model, moons, positions, orientation, box, radiiPerPixel, drawn, highlight = [], showRings, kernelMoons = [], names, selectedMoon, onSelectMoon }: SaturnViewerProps) {
+export function SaturnViewer({ rings, model, moons, positions, orientation, box, radiiPerPixel, drawn, highlight = [], showRings, kernelMoons = [], names, selectedMoon, onSelectMoon, showAllOrbits = false }: SaturnViewerProps) {
 	const viewBox = `${box.x} ${box.y} ${box.width} ${box.height}`
 	const halfWidth = box.width / 2
 	const pixel = radiiPerPixel ?? box.width / 600
@@ -184,6 +188,18 @@ export function SaturnViewer({ rings, model, moons, positions, orientation, box,
 		shown.filter((moon) => place(moon).depth >= 0 && overlap(moon) !== 'behind'),
 	]
 
+	// The shown moons whose apparent orbits are drawn: the selected one, or every one.
+	const orbited = shown.filter((moon) => orbitShown(moon, selectedMoon, showAllOrbits) && exact.get(moon)!.orbit)
+	// One half of the apparent orbits, of the major moons and of the kernel moons.
+	const orbits = (half: 'near' | 'far') => (
+		<>
+			{orbited.map((moon) => (
+				<MoonOrbit key={moon} orbit={exact.get(moon)!.orbit!} half={half} name={MOON_LABELS[moon]} color={MOON_COLORS[moon]} orientation={orientation} pixel={pixel} />
+			))}
+			<KernelMoonOrbits moons={kernelMoons} half={half} selected={selectedMoon} showAll={showAllOrbits} names={names} orientation={orientation} pixel={pixel} />
+		</>
+	)
+
 	// The annuli, in the frame turned with the pole, clipped to one half.
 	const ringLayer = (clip: string) =>
 		showRings && (
@@ -239,6 +255,7 @@ export function SaturnViewer({ rings, model, moons, positions, orientation, box,
 					<rect x={-outer - 1} y={far < 0 ? 0 : -outer - 1} width={2 * outer + 2} height={outer + 1} />
 				</clipPath>
 			</defs>
+			{orbits('far')}
 			<KernelMoonMarks moons={kernelMoons.filter((moon) => moon.depth < 0)} orientation={orientation} pixel={pixel} selected={typeof selectedMoon === 'number' ? selectedMoon : undefined} names={names} onSelect={onSelectMoon} />
 			{layers[0].map(moonMark)}
 			{ringLayer(farClip)}
@@ -258,6 +275,7 @@ export function SaturnViewer({ rings, model, moons, positions, orientation, box,
 			</g>
 			{layers[2].map(moonMark)}
 			{ringLayer(nearClip)}
+			{orbits('near')}
 			{layers[3].map(moonMark)}
 			<KernelMoonMarks moons={kernelMoons.filter((moon) => moon.depth >= 0)} orientation={orientation} pixel={pixel} selected={typeof selectedMoon === 'number' ? selectedMoon : undefined} names={names} onSelect={onSelectMoon} />
 		</svg>

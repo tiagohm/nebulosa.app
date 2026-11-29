@@ -151,6 +151,7 @@ describe('state', () => {
 		expect(io.shadow?.visible).toBeTrue()
 		// Io circles Jupiter in 1.769 days.
 		expect(io.elements?.period).toBeCloseTo(1.769, 1)
+		expect(io.orbit?.east).toHaveLength(49)
 		expect(io.positionAngle).toBeCloseTo(Math.atan2(io.east, io.north), 12)
 		expect(io.separation).toBeGreaterThan(0)
 		expect(state.kernelMoons).toBeUndefined()

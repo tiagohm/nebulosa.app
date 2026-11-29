@@ -8,8 +8,9 @@ import marsTexture from '../../../assets/mars/mars.2k.jpg'
 import { formatFixed, formatFullTurn } from '../../format'
 import { MoonRenderer } from '../../sky/moon/moon.renderer'
 import { useFrameWidth } from '../../ui/chart'
-import { KernelMoonMarks } from '../planetary/KernelMoonMarks'
-import type { MoonSelection } from '../planetary/moons'
+import { KernelMoonMarks, KernelMoonOrbits } from '../planetary/KernelMoonMarks'
+import { MoonOrbit } from '../planetary/MoonOrbit'
+import { type MoonSelection, orbitShown } from '../planetary/moons'
 import type { ViewBox } from '../planetary/PanZoom'
 import { type MoonPosition, type PlanetOrientation, screenOffset } from '../planetary/planetary'
 import { placeLabels } from '../saturn/SaturnViewer'
@@ -21,13 +22,14 @@ import { MOON_COLORS, MOON_INITIALS, MOON_LABELS, PLANET_COLORS, PLANET_LABELS }
 // Everything is drawn in the planet's apparent equatorial radii on the sky (east, north) from the server's geometry,
 // with exactly one orientation transform: the oblate outline turned by the position angle of the pole, its night side,
 // the sunlit polygon the server computed for the spheroid (the phase and the defect of illumination), the pole, the
-// visible half of the equator, the central meridian of Mars, the sub-solar point, the apparent orbits of the moons
-// (their far halves dashed and hidden by the disk), and the moons layered by depth, the moon of the elongation chosen
-// last and the moon selected for the inspector ringed in the accent (a click on a moon selects it), and the other moons
-// the kernels place as small dots (KernelMoonMarks). Mars can be drawn as a globe instead, the albedo map of web/assets/mars lit by the Sun and
-// turned as the Earth sees it, on a canvas under the drawing (with the renderer of the Moon Inspector), and its classical
-// albedo features named. Marks and labels are sized in CSS pixels, so they read the same at every zoom; the compass is
-// drawn beside the view. Colours are the planet-* and moon-* tokens of web/src/index.css, schematic, not photometric.
+// visible half of the equator, the central meridian of Mars, the sub-solar point, the apparent orbit of the selected
+// moon or of every moon (MoonOrbit: the far halves dashed and hidden by the disk), and the moons layered by depth, the
+// moon of the elongation chosen last and the moon selected for the inspector ringed in the accent (a click on a moon
+// selects it), and the other moons the kernels place as small dots (KernelMoonMarks). Mars can be drawn as a globe
+// instead, the albedo map of web/assets/mars lit by the Sun and turned as the Earth sees it, on a canvas under the
+// drawing (with the renderer of the Moon Inspector), and its classical albedo features named. Marks and labels are
+// sized in CSS pixels, so they read the same at every zoom; the compass is drawn beside the view. Colours are the
+// planet-* and moon-* tokens of web/src/index.css, schematic, not photometric.
 
 // Smallest drawn radius of a moon, in CSS pixels, so it stays visible at any zoom.
 const MINIMUM_RADIUS_PX = 3
@@ -73,7 +75,8 @@ export interface PlanetViewerProps {
 	readonly radiiPerPixel?: number
 	// Moon of the elongation chosen last, ringed in the accent.
 	readonly highlight?: PlannerMoon
-	readonly showOrbits: boolean
+	// Whether the apparent orbit of every moon is drawn; otherwise only the selected moon's.
+	readonly showAllOrbits: boolean
 	// Whether Mars is drawn as a globe of its albedo map, and whether its albedo features are named.
 	readonly showMap: boolean
 	readonly showFeatures: boolean
@@ -143,7 +146,7 @@ function MarsGlobe({ view, sun, box, width }: { readonly view: Mat3; readonly su
 }
 
 // Schematic view of a planet and its moons.
-export function PlanetViewer({ state, positions, orientation, box, radiiPerPixel, highlight, showOrbits, showMap, showFeatures, kernelMoons = [], names, selectedMoon, onSelectMoon }: PlanetViewerProps) {
+export function PlanetViewer({ state, positions, orientation, box, radiiPerPixel, highlight, showAllOrbits, showMap, showFeatures, kernelMoons = [], names, selectedMoon, onSelectMoon }: PlanetViewerProps) {
 	const viewBox = `${box.x} ${box.y} ${box.width} ${box.height}`
 	const pixel = radiiPerPixel ?? box.width / 600
 	const id = useId()
@@ -192,6 +195,8 @@ export function PlanetViewer({ state, positions, orientation, box, radiiPerPixel
 	const south = pole(-1)
 	const subSolar = toScreen([disk.subSolar.east, disk.subSolar.north])
 	const moons = state.moons?.moons ?? []
+	// The major moons whose apparent orbits are drawn: the selected one, or every one.
+	const orbited = moons.filter((moon) => orbitShown(moon.moon, selectedMoon, showAllOrbits))
 	const place = (moon: PlannerMoon) => positions?.[moon] ?? moons.find((e) => e.moon === moon)!
 	// Screen centre and drawn radius of each moon, and the reach of its accent ring, which its label keeps clear of.
 	const marks = moons.map((moon) => {
@@ -243,20 +248,6 @@ export function PlanetViewer({ state, positions, orientation, box, radiiPerPixel
 		}
 	}
 
-	// An apparent orbit split into its near and far halves, as screen paths.
-	const orbitPaths = (orbit: NonNullable<PlanetState['moons']>['moons'][number]['orbit']) => {
-		let near = ''
-		let far = ''
-		for (let k = 1; k < orbit.east.length; k++) {
-			const [x0, y0] = screenOffset(orbit.east[k - 1], orbit.north[k - 1], orientation)
-			const [x1, y1] = screenOffset(orbit.east[k], orbit.north[k], orientation)
-			const segment = `M${x0.toFixed(4)},${y0.toFixed(4)}L${x1.toFixed(4)},${y1.toFixed(4)}`
-			if (orbit.depth[k - 1] + orbit.depth[k] >= 0) near += segment
-			else far += segment
-		}
-		return { near, far }
-	}
-
 	// A moon: a filled disk, ringed in the accent when its elongation was chosen, with its label.
 	const moonMark = ({ moon, x, y, r }: (typeof marks)[number]) => {
 		const ringed = highlight === moon.moon || selectedMoon === moon.moon
@@ -295,13 +286,12 @@ export function PlanetViewer({ state, positions, orientation, box, radiiPerPixel
 						<ellipse cx={0} cy={0} rx={1} ry={ratio} transform={`rotate(${rotation})`} fill="black" />
 					</mask>
 				</defs>
-				{showOrbits && (
-					<g mask={`url(#${outsideMask})`}>
-						{moons.map((moon) => (
-							<path key={moon.moon} d={orbitPaths(moon.orbit).far} fill="none" stroke={MOON_COLORS[moon.moon]} strokeOpacity={0.45} strokeWidth={pixel} strokeDasharray={`${3 * pixel} ${3 * pixel}`} />
-						))}
-					</g>
-				)}
+				<g mask={`url(#${outsideMask})`}>
+					{orbited.map((moon) => (
+						<MoonOrbit key={moon.moon} orbit={moon.orbit} half="far" name={MOON_LABELS[moon.moon]} color={MOON_COLORS[moon.moon]} orientation={orientation} pixel={pixel} />
+					))}
+					<KernelMoonOrbits moons={kernelMoons} half="far" selected={selectedMoon} showAll={showAllOrbits} names={names} orientation={orientation} pixel={pixel} />
+				</g>
 				<g mask={`url(#${outsideMask})`}>
 					<KernelMoonMarks moons={kernelMoons.filter((moon) => moon.depth < 0)} orientation={orientation} pixel={pixel} selected={typeof selectedMoon === 'number' ? selectedMoon : undefined} names={names} onSelect={onSelectMoon} />
 					{behind.map(moonMark)}
@@ -343,12 +333,10 @@ export function PlanetViewer({ state, positions, orientation, box, radiiPerPixel
 						</text>
 					</g>
 				))}
-				{showOrbits &&
-					moons.map((moon) => (
-						<path key={moon.moon} d={orbitPaths(moon.orbit).near} fill="none" stroke={MOON_COLORS[moon.moon]} strokeOpacity={0.6} strokeWidth={pixel}>
-							<title>{`Apparent orbit of ${MOON_LABELS[moon.moon]}`}</title>
-						</path>
-					))}
+				{orbited.map((moon) => (
+					<MoonOrbit key={moon.moon} orbit={moon.orbit} half="near" name={MOON_LABELS[moon.moon]} color={MOON_COLORS[moon.moon]} orientation={orientation} pixel={pixel} />
+				))}
+				<KernelMoonOrbits moons={kernelMoons} half="near" selected={selectedMoon} showAll={showAllOrbits} names={names} orientation={orientation} pixel={pixel} />
 				{front.map(moonMark)}
 				<KernelMoonMarks moons={kernelMoons.filter((moon) => moon.depth >= 0)} orientation={orientation} pixel={pixel} selected={typeof selectedMoon === 'number' ? selectedMoon : undefined} names={names} onSelect={onSelectMoon} />
 				{scale !== undefined && scaleLength !== undefined && (

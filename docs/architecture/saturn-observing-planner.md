@@ -2,7 +2,7 @@
 
 Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
-The Saturn Observing Planner predicts, on request and read-only, the geometry of Saturn's disk and rings at an instant and over years, the view of the rings and seven major moons beside the other moons the enabled kernels place, any of them inspected on a click, the moons' tracks and greatest separations, and their phenomena (transits, shadow transits, occultations, eclipses, and mutual events) with their visibility from the active site.
+The Saturn Observing Planner predicts, on request and read-only, the geometry of Saturn's disk and rings at an instant and over years, the view of the rings and seven major moons beside the other moons the enabled kernels place, any of them inspected on a click and its apparent orbit drawn (every orbit on request), the moons' tracks and greatest separations, and their phenomena (transits, shadow transits, occultations, eclipses, and mutual events) with their visibility from the active site.
 The server is `api/src/saturn.ts` with `saturn.astronomy.ts` and `saturn.events.ts`, and the tool is `web/src/tools/saturn/`, built on the planetary planner pieces of `web/src/tools/planetary/`.
 
 ## Purpose

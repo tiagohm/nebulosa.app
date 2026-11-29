@@ -79,6 +79,16 @@ describe('kernel moons at an instant', () => {
 		expect(Math.hypot(moon.east, moon.north) * (JUPITER_MODEL.equatorialRadius / 4)).toBeLessThanOrEqual(RADIUS / 4 + 1e-12)
 		expect(moon.elements?.semiMajorAxis).toBeCloseTo(RADIUS, 8)
 	})
+
+	test('samples the apparent orbits asked for, closed over one period', () => {
+		const set = kernelSet({ 505: 599, 506: 5 })
+		expect(kernelMoonsAt(snapshot(set), SYSTEM, NOW)!.moons.every((moon) => moon.orbit === undefined)).toBeTrue()
+		const [amalthea, himalia] = kernelMoonsAt(snapshot(set), SYSTEM, NOW, [505])!.moons
+		expect(amalthea.orbit?.east).toHaveLength(49)
+		expect(amalthea.orbit!.east[0]).toBeCloseTo(amalthea.orbit!.east[48], 3)
+		expect(himalia.orbit).toBeUndefined()
+		expect(kernelMoonsAt(snapshot(set), SYSTEM, NOW, 'all')!.moons.every((moon) => moon.orbit !== undefined)).toBeTrue()
+	})
 })
 
 describe('moon orbit', () => {

@@ -17,7 +17,7 @@ import { SegmentedControl } from '../../ui/SegmentedControl'
 import { Select } from '../../ui/Select'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { MoonInspector } from '../planetary/MoonInspector'
-import { viewHalfWidth } from '../planetary/moons'
+import { kernelOrbitRequest, viewHalfWidth } from '../planetary/moons'
 import { PanZoomSurface, usePanZoom } from '../planetary/PanZoom'
 import { browserPlannerIo, eveningOf, followNow, openKernelLibrary, ORIENTATION_LABELS, PLANET_ORIENTATIONS, type PlanetOrientation, periodRange } from '../planetary/planetary'
 import { PlanetCompass } from '../planetary/PlanetCompass'
@@ -128,7 +128,7 @@ function PlanetViewerPanel({ state }: { readonly state: PlanetPlannerState }) {
 	const answer = state.state?.planet === planet ? state.state : undefined
 
 	return (
-		<div className="relative">
+		<div className="flex flex-col gap-2">
 			<PanZoomSurface zoom={zoom} planetHalfWidth={PLANET_HALF_WIDTH} planet={PLANET_LABELS[planet]} wholeLabel={answer?.moons ? 'Whole system' : 'Whole view'} legend={<PlanetCompass orientation={state.orientation} />}>
 				<PlanetViewer
 					state={answer}
@@ -137,7 +137,7 @@ function PlanetViewerPanel({ state }: { readonly state: PlanetPlannerState }) {
 					box={zoom.box}
 					radiiPerPixel={zoom.radiiPerPixel}
 					highlight={state.highlight}
-					showOrbits={state.showOrbits}
+					showAllOrbits={state.showAllOrbits}
 					showMap={state.showMap}
 					showFeatures={state.showFeatures}
 					kernelMoons={kernelMoons}
@@ -227,11 +227,14 @@ export function PlanetPlanner() {
 		void loadPlanetEvents(planetPlannerState, span)
 	}, [planet, span?.start, span?.end, siteKey, kernelKey, attempt])
 
+	// The kernel moons whose orbits the view asks for; a new selection or toggle reads the view again.
+	const orbitKey = JSON.stringify(kernelOrbitRequest(state.selectedMoon, state.showAllOrbits, state.showKernelMoons) ?? null)
+
 	// The exact view follows the clock once it settles; while playing, the play loop asks for it.
 	useEffect(() => {
 		if (!state.playing && state.time !== undefined) return scheduleState(planetPlannerState)
 		return undefined
-	}, [planet, state.time, state.playing, kernelKey])
+	}, [planet, state.time, state.playing, kernelKey, orbitKey])
 
 	// Play moves the clock; a hidden tab stops it.
 	useEffect(() => {
@@ -301,7 +304,7 @@ export function PlanetPlanner() {
 		<>
 			<CollapsibleSection id="planets.view" title="View" summary={ORIENTATION_LABELS[state.orientation]}>
 				<Select label="Orientation" options={PLANET_ORIENTATIONS} value={state.orientation} format={(value: PlanetOrientation) => ORIENTATION_LABELS[value]} onChange={(value) => (planetPlannerState.orientation = value)} />
-				{hasMoons && <Checkbox label="Apparent orbits" checked={state.showOrbits} onChange={(on) => (planetPlannerState.showOrbits = on)} />}
+				{hasMoons && <Checkbox label="All orbits" checked={state.showAllOrbits} onChange={(on) => (planetPlannerState.showAllOrbits = on)} />}
 				{(answer?.kernelMoons?.moons.length ?? 0) > 0 && <Checkbox label="Minor moons" checked={state.showKernelMoons} onChange={(on) => (planetPlannerState.showKernelMoons = on)} />}
 				{planet === 'mars' && <Checkbox label="Albedo map" checked={state.showMap} onChange={(on) => (planetPlannerState.showMap = on)} />}
 				{planet === 'mars' && state.showMap && <Checkbox label="Albedo feature names" checked={state.showFeatures} onChange={(on) => (planetPlannerState.showFeatures = on)} />}

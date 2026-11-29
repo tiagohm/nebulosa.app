@@ -1,12 +1,13 @@
 import { interpolatedSaturnianEphemeris, interpolatedSaturnianRingEphemeris, SATURNIAN_BODIES, SATURNIAN_MOONS, SATURNIAN_NAIF, SATURNIAN_RING_BODIES, type SaturnianBody, type SaturnianEphemeris, type SaturnianMoon, saturnianEphemeris } from 'nebulosa/src/astronomy/ephemeris/saturnian'
 import type { EphemerisSource } from 'nebulosa/src/astronomy/ephemeris/source'
-import { planetPole, planetSystemState, type SatelliteDiskState, type SatelliteEclipseState, type SkyBasis } from 'nebulosa/src/astronomy/events/satellites.geometry'
+import { planetSystemState, type SatelliteDiskState, type SatelliteEclipseState, type SkyBasis } from 'nebulosa/src/astronomy/events/satellites.geometry'
+import { satelliteOrbitOutline } from 'nebulosa/src/astronomy/events/satellites.view'
 import { type SaturnianMoonView, saturnianMoonView, saturnianSeparationMaxima, saturnianView, type SaturnRingOverlap } from 'nebulosa/src/astronomy/events/saturn.geometry'
 import { SATURN_MODEL, SATURN_RING_MODEL, type SaturnRingAnnulus, type SaturnRingEventKind, saturnRingEvents, type SaturnRingGeometry, saturnRingGeometry, type SaturnRingIllumination, saturnRingOpenings } from 'nebulosa/src/astronomy/events/saturn.rings'
 import { precessionNutationMatrix, timeToUnixMillis } from 'nebulosa/src/astronomy/time/time'
 import { SATURN_EQUATORIAL_RADIUS_KM, SATURN_POLAR_RADIUS_KM } from 'nebulosa/src/core/constants'
 import { type Vec3, vecCross, vecNormalize } from 'nebulosa/src/math/linear-algebra/vec3'
-import { type KernelMoons, type KernelMoonSystem, type MoonFacts, moonFacts, type MoonOrbit } from './planetary.moons'
+import { type KernelMoons, type KernelMoonSystem, type KernelOrbitRequest, type MoonFacts, moonFacts, type MoonOrbit, type MoonOrbitOutline } from './planetary.moons'
 import { kernelReadiness, type PlanetaryFallbackReason, type PlanetaryKernels, type PlanetaryReadinessReport, type PlanetarySource, type PlanetarySourceMiss, type SatelliteSourceConfig, type SourcedResult, toolkitTime, withSatelliteSource } from './planetary.source'
 import type { SpiceKernelSnapshot } from './spicekernels.runtime'
 
@@ -143,6 +144,8 @@ function ringsOf(geometry: SaturnRingGeometry): SaturnRings {
 export interface SaturnStateRequest {
 	// Observed instant, Unix milliseconds.
 	readonly time: number
+	// The kernel moons whose apparent orbits are sampled; none when absent.
+	readonly kernelOrbits?: KernelOrbitRequest
 }
 
 // The centre of a moon's shadow on Saturn's globe.
@@ -185,6 +188,9 @@ export interface SaturnMoonState {
 	readonly distance: number
 	// Osculating orbit about Saturn's centre; absent when it cannot be evaluated.
 	readonly elements?: MoonOrbit
+	// The apparent orbit over one osculating period from the instant, closed, on the sky of the instant; absent without a
+	// bound osculating orbit.
+	readonly orbit?: MoonOrbitOutline
 }
 
 // Saturn, its rings and its moons at an instant, from one source (moons scope).
@@ -208,16 +214,21 @@ const SATURN_BARYCENTRE = 6
 // Saturn as the kernel moons need it: its disk, centre and barycentre, and the seven moons the planner draws itself.
 export const SATURN_KERNEL_MOONS: KernelMoonSystem = { model: SATURN_MODEL, centre: SATURNIAN_NAIF.saturn, barycentre: SATURN_BARYCENTRE, major: SATURNIAN_MOONS.map((moon) => SATURNIAN_NAIF[moon]) }
 
-// A moon of the answer from the toolkit's view and its distance and orbit about Saturn.
-function moonOf({ moon, east, north, depth, radius, separation, positionAngle, diskClearance, ringClearance, ringOverlap, disk, eclipse, shadow }: SaturnianMoonView, facts: MoonFacts): SaturnMoonState {
-	return { moon, east, north, depth, radius, separation, positionAngle, diskClearance, ringClearance, ringOverlap, disk, eclipse, ...(shadow && { shadow }), ...facts }
+// A moon of the answer from the toolkit's view, its distance and osculating orbit about Saturn, and its apparent orbit.
+function moonOf({ moon, east, north, depth, radius, separation, positionAngle, diskClearance, ringClearance, ringOverlap, disk, eclipse, shadow }: SaturnianMoonView, facts: MoonFacts, orbit: MoonOrbitOutline | undefined): SaturnMoonState {
+	return { moon, east, north, depth, radius, separation, positionAngle, diskClearance, ringClearance, ringOverlap, disk, eclipse, ...(shadow && { shadow }), ...facts, ...(orbit && { orbit }) }
 }
 
 // Computes Saturn, its rings and its seven moons at an instant.
 export function computeMoonsState(ephemeris: SaturnianEphemeris, time: number): Omit<SaturnMoonsState, 'model' | 'signature'> {
 	const view = saturnianView(ephemeris, toolkitTime(time))
-	const pole = planetPole(SATURN_MODEL.rotation, view.emissionTime)
-	return { time, rings: ringsOf(view), moons: view.moons.map((moon) => moonOf(moon, moonFacts(ephemeris.position, moon.moon, 'saturn', view.emissionTime, SATURN_BARYCENTRE, pole))) }
+	const system = planetSystemState(SATURN_MODEL, ephemeris, view.time)
+	const moons = view.moons.map((moon) => {
+		const facts = moonFacts(ephemeris.position, moon.moon, 'saturn', view.emissionTime, SATURN_BARYCENTRE, system.pole)
+		const period = facts.elements?.period
+		return moonOf(moon, facts, period !== undefined ? satelliteOrbitOutline(SATURN_MODEL, ephemeris, system, view.basis, moon.moon, period) : undefined)
+	})
+	return { time, rings: ringsOf(view), moons }
 }
 
 // Most samples of a ring timeline.

@@ -6,7 +6,7 @@ import { type SkyClock, skyClock } from '../../sky/clock'
 import { createRequestGuard } from '../../sky/selection'
 import type { StatusTone } from '../../ui/StatusBadge'
 import { planningSite, showTargetInSky } from '../observingplanner/observingplanner'
-import { type KernelFileNames, kernelMoonDetail, majorMoonDetail, type MoonDetail, type MoonSelection, selectedMoon } from '../planetary/moons'
+import { type KernelFileNames, kernelMoonDetail, kernelOrbitRequest, majorMoonDetail, type MoonDetail, type MoonSelection, selectedMoon } from '../planetary/moons'
 import { browserPlannerIo, errorMessage, eveningOf, interpolateTrack as interpolateMoons, type MoonPosition, type PlanetOrientation, type PlanetPeriod, type PlanetRate, type PlannerIo, playClock, scheduleLoad, screenOffset, setTime, syncSkyClock, VISIBILITY_LABELS } from '../planetary/planetary'
 import type { BodyNames } from '../spicekernels/format'
 
@@ -173,6 +173,8 @@ export interface SaturnPlannerState {
 	selectedMoon?: MoonSelection
 	// Whether the other moons the kernels place are drawn.
 	showKernelMoons: boolean
+	// Whether the apparent orbit of every drawn moon is drawn, not only the selected moon's.
+	showAllOrbits: boolean
 	// Span of the ring history.
 	history: RingHistory
 	// Id of the event selected in the list.
@@ -225,6 +227,7 @@ export function createSaturnPlannerState(): SaturnPlannerState {
 		orientation: 'north',
 		showRings: true,
 		showKernelMoons: true,
+		showAllOrbits: false,
 		history: 'decade',
 		timelineLoading: false,
 		trackLoading: false,
@@ -267,7 +270,7 @@ export async function loadState(state: SaturnPlannerState, io: PlannerIo = brows
 	const request = stateGuard.begin()
 
 	try {
-		const answer = await fetchJson<SaturnMoonsState>(io, '/api/saturn/moons/state', jsonInit('POST', { time: state.time }, request.signal))
+		const answer = await fetchJson<SaturnMoonsState>(io, '/api/saturn/moons/state', jsonInit('POST', { time: state.time, kernelOrbits: kernelOrbitRequest(state.selectedMoon, state.showAllOrbits, state.showKernelMoons) }, request.signal))
 		if (!request.current()) return
 		state.moonsState = answer
 		state.moonsError = undefined

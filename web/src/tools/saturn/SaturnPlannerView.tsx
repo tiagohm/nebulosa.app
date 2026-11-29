@@ -18,7 +18,7 @@ import { SegmentedControl } from '../../ui/SegmentedControl'
 import { Select } from '../../ui/Select'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { MoonInspector } from '../planetary/MoonInspector'
-import { viewHalfWidth } from '../planetary/moons'
+import { kernelOrbitRequest, viewHalfWidth } from '../planetary/moons'
 import { PanZoomSurface, usePanZoom } from '../planetary/PanZoom'
 import { browserPlannerIo, eveningOf, followNow, openKernelLibrary, ORIENTATION_LABELS, PLANET_ORIENTATIONS, type PlanetOrientation, periodRange, setTime } from '../planetary/planetary'
 import { PlanetCompass } from '../planetary/PlanetCompass'
@@ -156,11 +156,14 @@ export function SaturnPlanner() {
 		if (history) void loadTimeline(saturnPlannerState, history)
 	}, [history?.start, history?.end, kernelKey])
 
+	// The kernel moons whose orbits the view asks for; a new selection or toggle reads the view again.
+	const orbitKey = JSON.stringify(kernelOrbitRequest(state.selectedMoon, state.showAllOrbits, state.showKernelMoons) ?? null)
+
 	// The exact view follows the clock once it settles; while playing, the play loop asks for it.
 	useEffect(() => {
 		if (!state.playing && state.time !== undefined) return scheduleState(saturnPlannerState)
 		return undefined
-	}, [state.time, state.playing, kernelKey])
+	}, [state.time, state.playing, kernelKey, orbitKey])
 
 	// Play moves the clock; a hidden tab stops it.
 	useEffect(() => {
@@ -281,6 +284,7 @@ export function SaturnPlanner() {
 				<Select label="Orientation" options={PLANET_ORIENTATIONS} value={state.orientation} format={(value: PlanetOrientation) => ORIENTATION_LABELS[value]} onChange={(value) => (saturnPlannerState.orientation = value)} />
 				<Checkbox label="Rings" checked={state.showRings} onChange={(on) => (saturnPlannerState.showRings = on)} />
 				{(state.moonsState?.kernelMoons?.moons.length ?? 0) > 0 && <Checkbox label="Minor moons" checked={state.showKernelMoons} onChange={(on) => (saturnPlannerState.showKernelMoons = on)} />}
+				<Checkbox label="All orbits" checked={state.showAllOrbits} onChange={(on) => (saturnPlannerState.showAllOrbits = on)} />
 			</CollapsibleSection>
 			<CollapsibleSection id="saturn.ephemeris" title="Ephemeris" summary={sourceName('moons') ?? sourceName('rings')} defaultOpen={false}>
 				<Notice>Rings: {describeSource(ringSignature) ?? 'not computed yet.'}</Notice>
@@ -327,27 +331,26 @@ export function SaturnPlanner() {
 					)}
 					<div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
 						<div ref={viewer} className="flex min-w-0 scroll-mt-4 flex-col gap-2 lg:col-start-1 lg:row-start-2">
-							<div className="relative">
-								<PanZoomSurface zoom={zoom} planetHalfWidth={PLANET_HALF_WIDTH} planet="Saturn" legend={<PlanetCompass orientation={state.orientation} />}>
-									<SaturnViewer
-										rings={rings}
-										model={model}
-										moons={view?.moons}
-										positions={positions}
-										orientation={state.orientation}
-										box={zoom.box}
-										radiiPerPixel={zoom.radiiPerPixel}
-										drawn={state.moons}
-										highlight={state.highlight}
-										showRings={state.showRings}
-										kernelMoons={kernelMoons}
-										names={names}
-										selectedMoon={state.selectedMoon}
-										onSelectMoon={(moon) => selectMoon(saturnPlannerState, moon)}
-									/>
-								</PanZoomSurface>
-								{inspected && <MoonInspector moon={inspected} planet="Saturn" planetRadiusKm={SATURN_EQUATORIAL_RADIUS_KM} onClose={() => (saturnPlannerState.selectedMoon = undefined)} />}
-							</div>
+							<PanZoomSurface zoom={zoom} planetHalfWidth={PLANET_HALF_WIDTH} planet="Saturn" legend={<PlanetCompass orientation={state.orientation} />}>
+								<SaturnViewer
+									rings={rings}
+									model={model}
+									moons={view?.moons}
+									positions={positions}
+									orientation={state.orientation}
+									box={zoom.box}
+									radiiPerPixel={zoom.radiiPerPixel}
+									drawn={state.moons}
+									highlight={state.highlight}
+									showRings={state.showRings}
+									kernelMoons={kernelMoons}
+									names={names}
+									selectedMoon={state.selectedMoon}
+									onSelectMoon={(moon) => selectMoon(saturnPlannerState, moon)}
+									showAllOrbits={state.showAllOrbits}
+								/>
+							</PanZoomSurface>
+							{inspected && <MoonInspector moon={inspected} planet="Saturn" planetRadiusKm={SATURN_EQUATORIAL_RADIUS_KM} onClose={() => (saturnPlannerState.selectedMoon = undefined)} />}
 							{state.moonsError && <Notice error>{formatSentence(state.moonsError)}</Notice>}
 						</div>
 						{range && (

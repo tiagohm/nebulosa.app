@@ -1,4 +1,4 @@
-import type { KernelMoonState, MoonOrbit } from 'api'
+import type { KernelMoonState, KernelOrbitRequest, MoonOrbit } from 'api'
 import { AU_KM } from 'nebulosa/src/core/constants'
 import { type BodyNames, naifName } from '../spicekernels/format'
 
@@ -31,6 +31,20 @@ export interface MoonDetail {
 	readonly status?: string
 	// Where its position comes from: the kernels that placed it, or the planner's source.
 	readonly source: string
+}
+
+// The kernel moons whose apparent orbits a view asks the server for: every one while all orbits are drawn, else the
+// selected kernel moon; none while the kernel moons are hidden or no kernel moon is selected.
+export function kernelOrbitRequest(selection: MoonSelection | undefined, showAll: boolean, showKernelMoons: boolean): KernelOrbitRequest | undefined {
+	if (!showKernelMoons) return undefined
+	if (showAll) return 'all'
+	return typeof selection === 'number' ? [selection] : undefined
+}
+
+// Whether the apparent orbit of a moon (a major moon's key or a kernel moon's NAIF code) is drawn: while it is selected,
+// or while every orbit is drawn.
+export function orbitShown(moon: MoonSelection, selection: MoonSelection | undefined, showAll: boolean) {
+	return showAll || moon === selection
 }
 
 // Margin past the farthest kernel moon of the widest view, as a fraction of its offset.

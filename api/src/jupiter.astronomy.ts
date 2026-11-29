@@ -3,7 +3,7 @@ import { greatRedSpotLongitude, type GreatRedSpotModel, greatRedSpotTransitsWith
 import { JUPITER_MODEL, type JovianDiskState, type JovianEclipseState, type JovianMoonMargins, jovianMoonMargins, jovianSystemState, jovianView, projectJovianSurfacePoint } from 'nebulosa/src/astronomy/events/jupiter.geometry'
 import { type JovianPhenomenon, type JovianPhenomenonKind, jovianPhenomena } from 'nebulosa/src/astronomy/events/jupiter.phenomena'
 import { findGalileanMutualEvents, type MutualEvent } from 'nebulosa/src/astronomy/events/mutual'
-import { planetPole } from 'nebulosa/src/astronomy/events/satellites.geometry'
+import { satelliteOrbitOutline } from 'nebulosa/src/astronomy/events/satellites.view'
 import { precessionNutationMatrix, type Time, tdb, timeShift, timeToUnixMillis } from 'nebulosa/src/astronomy/time/time'
 import { DEG2RAD, JUPITER_EQUATORIAL_RADIUS_AU } from 'nebulosa/src/core/constants'
 import { type Vec3, vecCross, vecDot, vecMinus, vecNormalize } from 'nebulosa/src/math/linear-algebra/vec3'
@@ -12,7 +12,7 @@ import { normalizePI } from 'nebulosa/src/math/units/angle'
 import type { AstroWeatherNight, AstroWeatherNightRequest } from './astroweather.night'
 import type { JupiterGrsModel } from './jupiter.store'
 import type { PlanningSite } from './observingplanner.astronomy'
-import { type KernelMoons, type KernelMoonSystem, moonFacts, type MoonOrbit } from './planetary.moons'
+import { type KernelMoons, type KernelMoonSystem, type KernelOrbitRequest, moonFacts, type MoonOrbit, type MoonOrbitOutline } from './planetary.moons'
 import { kernelReadiness as planetaryReadiness, type PlanetaryFallbackReason, type PlanetaryKernels, type PlanetarySource, type PlanetarySourceMiss, type SatelliteSourceConfig, type SourcedResult as PlanetarySourcedResult, toolkitTime, withSatelliteSource } from './planetary.source'
 import { definedContacts, type HiddenIntervals, hiddenIntervals, type MoonEventContacts, overlapsOf, physicallyVisible, type PlanetEventVisibility, type PlanetNight, type PlanetVisibilityStatus, rank, siteNights, type SiteReasons, siteVisibility, unixMillisOf } from './planetary.visibility'
 import type { SpiceKernelSnapshot } from './spicekernels.runtime'
@@ -179,6 +179,9 @@ export interface JupiterMoonState {
 	readonly distance: number
 	// Osculating orbit about Jupiter's centre; absent when it cannot be evaluated.
 	readonly elements?: MoonOrbit
+	// The apparent orbit over one osculating period from the instant, closed, on the sky of the instant; absent without a
+	// bound osculating orbit.
+	readonly orbit?: MoonOrbitOutline
 }
 
 // The schematic Great Red Spot marker at an instant.
@@ -199,6 +202,8 @@ export interface JupiterGrsMarker {
 export interface JupiterStateRequest {
 	// Observed instant, Unix milliseconds.
 	readonly time: number
+	// The kernel moons whose apparent orbits are sampled; none when absent.
+	readonly kernelOrbits?: KernelOrbitRequest
 }
 
 // View of Jupiter and its moons at an instant.
@@ -221,12 +226,15 @@ export interface JupiterState {
 // the schematic Great Red Spot marker when a model is given.
 export function computeState(ephemeris: JovianEphemeris, time: number, model: JupiterGrsModel | undefined): Omit<JupiterState, 'signature' | 'grsStatus'> {
 	const view = jovianView(ephemeris, toolkitTime(time))
-	const pole = planetPole(JUPITER_MODEL.rotation, view.emissionTime)
+	const system = jovianSystemState(ephemeris, view.time)
+	const pole = system.pole
 	// Angle subtended by one apparent equatorial radius per unit of gnomonic offset.
 	const unit = JUPITER_EQUATORIAL_RADIUS_AU / view.distance
 	const moons = view.moons.map(({ moon, east, north, depth, radius, disk, eclipse, shadow }): JupiterMoonState => {
 		const facts = moonFacts(ephemeris.position, moon, 'jupiter', view.emissionTime, JUPITER_BARYCENTRE, pole)
-		return { moon, east, north, depth, radius, disk, eclipse, ...(shadow && { shadow }), separation: Math.atan(Math.hypot(east, north) * unit), positionAngle: Math.atan2(east, north), ...facts }
+		const period = facts.elements?.period
+		const orbit = period !== undefined ? satelliteOrbitOutline(JUPITER_MODEL, ephemeris, system, view.basis, moon, period) : undefined
+		return { moon, east, north, depth, radius, disk, eclipse, ...(shadow && { shadow }), separation: Math.atan(Math.hypot(east, north) * unit), positionAngle: Math.atan2(east, north), ...facts, ...(orbit && { orbit }) }
 	})
 	const { distance, equatorialRadius, polarRadius, poleAngle, subEarthLatitude, subSolarLatitude, phaseAngle, centralMeridian } = view
 	const disk: JupiterDisk = { distance, equatorialRadius, polarRadius, poleAngle, subEarthLatitude, subSolarLatitude, phaseAngle, centralMeridian }

@@ -80,9 +80,10 @@ export class PlanetPlannerService {
 		this.#nights = new SiteNightCache(options.night, options.kernels)
 	}
 
-	// The disk and information (planet scope) and the moons (moons scope) at an instant; never cached.
-	state({ planet, time }: PlanetStateRequest, signal?: AbortSignal): Promise<PlanetState> {
-		return PLANET_ENTRIES[planet].state(this.options.kernels, time, signal)
+	// The disk and information (planet scope), the moons (moons scope) and the kernel moons at an instant, with the
+	// apparent orbits of the kernel moons asked for; never cached.
+	state({ planet, time, kernelOrbits }: PlanetStateRequest, signal?: AbortSignal): Promise<PlanetState> {
+		return PLANET_ENTRIES[planet].state(this.options.kernels, time, signal, kernelOrbits)
 	}
 
 	// The sampled tracks of the moons over a range, cached by planet, range and kernel identity.

@@ -17,7 +17,7 @@ import { SegmentedControl } from '../../ui/SegmentedControl'
 import { Select } from '../../ui/Select'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { MoonInspector } from '../planetary/MoonInspector'
-import { viewHalfWidth } from '../planetary/moons'
+import { kernelOrbitRequest, viewHalfWidth } from '../planetary/moons'
 import { PanZoomSurface, usePanZoom } from '../planetary/PanZoom'
 import { browserPlannerIo, eveningOf, followNow, openKernelLibrary, ORIENTATION_LABELS, PLANET_ORIENTATIONS, type PlanetOrientation, periodRange, setTime } from '../planetary/planetary'
 import { PlanetCompass } from '../planetary/PlanetCompass'
@@ -128,11 +128,14 @@ export function JupiterPlanner() {
 		if (range) void loadTrack(jupiterPlannerState, range)
 	}, [range?.start, range?.end, kernelKey])
 
+	// The kernel moons whose orbits the view asks for; a new selection or toggle reads the view again.
+	const orbitKey = JSON.stringify(kernelOrbitRequest(state.selectedMoon, state.showAllOrbits, state.showKernelMoons) ?? null)
+
 	// The exact view follows the clock once it settles; while playing, the play loop asks for it.
 	useEffect(() => {
 		if (!state.playing && state.time !== undefined) return scheduleState(jupiterPlannerState)
 		return undefined
-	}, [state.time, state.playing, grsRevision, kernelKey])
+	}, [state.time, state.playing, grsRevision, kernelKey, orbitKey])
 
 	// Play moves the clock; a hidden tab stops it.
 	useEffect(() => {
@@ -229,6 +232,7 @@ export function JupiterPlanner() {
 			<CollapsibleSection id="jupiter.view" title="View" summary={ORIENTATION_LABELS[state.orientation]} defaultOpen={false}>
 				<Select label="Orientation" options={PLANET_ORIENTATIONS} value={state.orientation} format={(value: PlanetOrientation) => ORIENTATION_LABELS[value]} onChange={(value) => (jupiterPlannerState.orientation = value)} />
 				{(state.state?.kernelMoons?.moons.length ?? 0) > 0 && <Checkbox label="Minor moons" checked={state.showKernelMoons} onChange={(on) => (jupiterPlannerState.showKernelMoons = on)} />}
+				<Checkbox label="All orbits" checked={state.showAllOrbits} onChange={(on) => (jupiterPlannerState.showAllOrbits = on)} />
 			</CollapsibleSection>
 			<GrsSettings timeZone={displayZone.zone} />
 			<CollapsibleSection id="jupiter.ephemeris" title="Ephemeris" summary={source ? (source.kind === 'spk' ? 'SPICE kernels' : 'VSOP87E + L1.2') : undefined} defaultOpen={false}>
@@ -272,25 +276,24 @@ export function JupiterPlanner() {
 					)}
 					<div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
 						<div ref={viewer} className="flex min-w-0 scroll-mt-4 flex-col gap-2 lg:col-start-1 lg:row-start-2">
-							<div className="relative">
-								<PanZoomSurface zoom={zoom} planetHalfWidth={PLANET_HALF_WIDTH} planet="Jupiter" legend={<PlanetCompass orientation={state.orientation} />}>
-									<JupiterViewer
-										state={state.state}
-										positions={positions}
-										orientation={state.orientation}
-										box={zoom.box}
-										radiiPerPixel={zoom.radiiPerPixel}
-										moons={state.moons}
-										highlight={selected?.moons}
-										highlightSpot={selected?.kind === 'grsTransit'}
-										kernelMoons={kernelMoons}
-										names={names}
-										selectedMoon={state.selectedMoon}
-										onSelectMoon={(moon) => selectMoon(jupiterPlannerState, moon)}
-									/>
-								</PanZoomSurface>
-								{inspected && <MoonInspector moon={inspected} planet="Jupiter" planetRadiusKm={JUPITER_EQUATORIAL_RADIUS_KM} onClose={() => (jupiterPlannerState.selectedMoon = undefined)} />}
-							</div>
+							<PanZoomSurface zoom={zoom} planetHalfWidth={PLANET_HALF_WIDTH} planet="Jupiter" legend={<PlanetCompass orientation={state.orientation} />}>
+								<JupiterViewer
+									state={state.state}
+									positions={positions}
+									orientation={state.orientation}
+									box={zoom.box}
+									radiiPerPixel={zoom.radiiPerPixel}
+									moons={state.moons}
+									highlight={selected?.moons}
+									highlightSpot={selected?.kind === 'grsTransit'}
+									kernelMoons={kernelMoons}
+									names={names}
+									selectedMoon={state.selectedMoon}
+									onSelectMoon={(moon) => selectMoon(jupiterPlannerState, moon)}
+									showAllOrbits={state.showAllOrbits}
+								/>
+							</PanZoomSurface>
+							{inspected && <MoonInspector moon={inspected} planet="Jupiter" planetRadiusKm={JUPITER_EQUATORIAL_RADIUS_KM} onClose={() => (jupiterPlannerState.selectedMoon = undefined)} />}
 							{state.stateError && <Notice error>{formatSentence(state.stateError)}</Notice>}
 							{grs.grs && !grs.grs.model && (
 								<Notice>

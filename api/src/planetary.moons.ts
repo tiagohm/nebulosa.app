@@ -1,7 +1,8 @@
 import type { SpkKernelSet } from 'nebulosa/src/astronomy/ephemeris/kernels/spk.kernelset'
-import { satelliteEphemeris, type SatelliteSystem } from 'nebulosa/src/astronomy/ephemeris/satellites'
+import { type SatelliteEphemeris, satelliteEphemeris, type SatelliteSystem } from 'nebulosa/src/astronomy/ephemeris/satellites'
 import { EphemerisMiss, spkEphemerisSource } from 'nebulosa/src/astronomy/ephemeris/source'
-import { type PlanetModel, planetSystemState, retard, skyBasis } from 'nebulosa/src/astronomy/events/satellites.geometry'
+import { type PlanetModel, type PlanetSystemState, planetSystemState, retard, type SkyBasis, skyBasis } from 'nebulosa/src/astronomy/events/satellites.geometry'
+import { type SatelliteOrbitOutline, satelliteOrbitOutline } from 'nebulosa/src/astronomy/events/satellites.view'
 import { orbitalElements, orbitCenter } from 'nebulosa/src/astronomy/orbits/mechanics'
 import { type Time, timeShift } from 'nebulosa/src/astronomy/time/time'
 import { type Vec3, vecAngle, vecCross, vecDot, vecLength, vecMinus } from 'nebulosa/src/math/linear-algebra/vec3'
@@ -49,7 +50,17 @@ export interface KernelMoonState {
 	readonly elements?: MoonOrbit
 	// Ids of the kernels whose segments placed the moon.
 	readonly kernels: readonly string[]
+	// The apparent orbit over one osculating period from the instant, closed, on the sky of the instant; only for the moons
+	// whose orbits were asked, with a bound orbit the kernels cover over the whole period.
+	readonly orbit?: MoonOrbitOutline
 }
+
+// The apparent orbit of a moon, one value per sample: sky offsets toward the east and the north, in apparent equatorial
+// radii of the planet, and line-of-sight distances in front of the planet's centre, in equatorial radii.
+export type MoonOrbitOutline = SatelliteOrbitOutline
+
+// The kernel moons whose apparent orbits a view asks for: every one, or those NAIF codes.
+export type KernelOrbitRequest = 'all' | readonly number[]
 
 // The kernel moons of a planet at an instant, all from one kernel generation.
 export interface KernelMoons {
@@ -117,6 +128,17 @@ export function moonOrbit(offsetAt: (time: Time) => Vec3, time: Time, mu: number
 	return { ...(bound && { period, semiMajorAxis }), eccentricity, inclination }
 }
 
+// The apparent orbit of a moon over `period` days on the sky of `state` and `basis`, or undefined when the kernels do not
+// cover all of it.
+function orbitOutline(model: PlanetModel<string, string>, ephemeris: SatelliteEphemeris<string, string, unknown>, state: PlanetSystemState, basis: SkyBasis, moon: string, period: number): MoonOrbitOutline | undefined {
+	try {
+		return satelliteOrbitOutline(model, ephemeris, state, basis, moon, period)
+	} catch (error) {
+		if (error instanceof EphemerisMiss) return undefined
+		throw error
+	}
+}
+
 // GM of a planet's system, AU³/day² (DE440), the GM of the planet's moons' orbits.
 export function systemGm(barycentre: number) {
 	return orbitCenter(barycentre)?.mu
@@ -142,9 +164,10 @@ export function moonFacts<B extends string>(position: (body: B, time: Time) => V
 
 // The kernel moons of a planet at an instant (Unix milliseconds), from the kernels of `snapshot` alone, or undefined
 // when the kernels cannot place the planet: no set, a loading library, or no segment (or no coverage) of the Sun, the
-// Earth, or the planet's centre. A moon the kernels do not resolve at the instant is left out. Synchronous on the
-// snapshot's set, so it never reads a closed kernel.
-export function kernelMoonsAt(snapshot: SpiceKernelSnapshot, system: KernelMoonSystem, time: number): KernelMoons | undefined {
+// Earth, or the planet's centre. A moon the kernels do not resolve at the instant is left out. The apparent orbits
+// of the moons `orbits` asks for are sampled over their osculating period. Synchronous on the snapshot's set, so it never
+// reads a closed kernel.
+export function kernelMoonsAt(snapshot: SpiceKernelSnapshot, system: KernelMoonSystem, time: number, orbits?: KernelOrbitRequest): KernelMoons | undefined {
 	const { set } = snapshot
 	if (snapshot.loading || !set || !set.bodies.has(system.centre) || !set.bodies.has(10) || !set.bodies.has(399)) return undefined
 
@@ -168,7 +191,7 @@ export function kernelMoonsAt(snapshot: SpiceKernelSnapshot, system: KernelMoonS
 	const mu = systemGm(system.barycentre)
 	// The moons' orbits are referred to the barycentre, which the outer and Plutonian moons circle, when the set has it.
 	const reference = set.bodies.has(system.barycentre) ? BARYCENTRE : planet
-	let state: ReturnType<typeof planetSystemState>
+	let state: PlanetSystemState
 
 	try {
 		state = planetSystemState(bare, ephemeris, toolkitTime(time))
@@ -193,7 +216,8 @@ export function kernelMoonsAt(snapshot: SpiceKernelSnapshot, system: KernelMoonS
 			const distance = vecLength(vecMinus(seen.position, ephemeris.position(planet, seen.emissionTime)))
 			const elements = mu !== undefined ? moonOrbit((t) => vecMinus(ephemeris.position(key, t), ephemeris.position(reference, t)), seen.emissionTime, mu, state.pole) : undefined
 			const kernels = [...(ephemeris.kernelsByBody?.get(key) ?? [])]
-			moons.push({ code: codes[i], east, north, depth: (state.distance - along) / a, separation: vecAngle(direction, state.lineOfSight), positionAngle: Math.atan2(east, north), distance, ...(elements && { elements }), kernels })
+			const orbit = elements?.period !== undefined && (orbits === 'all' || orbits?.includes(codes[i])) ? orbitOutline(bare, ephemeris, state, basis, key, elements.period) : undefined
+			moons.push({ code: codes[i], east, north, depth: (state.distance - along) / a, separation: vecAngle(direction, state.lineOfSight), positionAngle: Math.atan2(east, north), distance, ...(elements && { elements }), kernels, ...(orbit && { orbit }) })
 		} catch (error) {
 			if (!(error instanceof EphemerisMiss)) throw error
 		}

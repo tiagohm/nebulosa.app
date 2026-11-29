@@ -5,9 +5,9 @@ import { DataList, DataRow } from '../../ui/DataRow'
 import { IconButton } from '../../ui/IconButton'
 import { type MoonDetail, moonDistanceKm } from './moons'
 
-// The card of the moon selected in a planetary planner's View, laid over a corner of the View: where the moon is
-// against the planet (its separation, position angle, distance, and side of the planet), its osculating orbit, and,
-// for a major moon, its magnitude and state; and where its position comes from. Every value is the server's.
+// The card of the moon selected in a planetary planner's View, shown under the View: where the moon is against the
+// planet (its separation, position angle, distance, and side of the planet) beside its osculating orbit, for a major
+// moon its magnitude and state, and where its position comes from. Every value is the server's.
 
 export interface MoonInspectorProps {
 	readonly moon: MoonDetail
@@ -37,7 +37,7 @@ export function MoonInspector({ moon, planet, planetRadiusKm, onClose }: MoonIns
 	const retrograde = elements !== undefined && elements.inclination > Math.PI / 2
 
 	return (
-		<div className="pointer-events-auto absolute top-2 right-2 z-10 flex w-[min(288px,calc(100%-16px))] flex-col gap-2 rounded-md border border-line-100 bg-base-200/95 p-3 text-ink-100 shadow-[0_12px_32px_rgb(0_0_0/0.45)]">
+		<section className="flex flex-col gap-3 rounded-md border border-line-100 bg-base-100 p-3">
 			<div className="flex items-start justify-between gap-2">
 				<div className="flex min-w-0 flex-col">
 					<span className="truncate font-semibold">{moon.name}</span>
@@ -45,37 +45,39 @@ export function MoonInspector({ moon, planet, planetRadiusKm, onClose }: MoonIns
 				</div>
 				<IconButton icon="close" label="Close" onClick={onClose} />
 			</div>
-			<DataList>
-				<DataRow label="Separation">{formatAngularSize(moon.separation)}</DataRow>
-				<DataRow label="Position angle">{formatPositionAngle(moon.positionAngle, 1)}</DataRow>
-				<DataRow label={`Distance from ${planet}`}>{formatDistance(moonDistanceKm(moon.distance), planetRadiusKm, planet)}</DataRow>
-				<DataRow label="Side">{moon.depth >= 0 ? `In front of ${planet}` : `Behind ${planet}`}</DataRow>
-				{moon.status && <DataRow label="State">{moon.status}</DataRow>}
-				{moon.magnitude !== undefined && (
-					<DataRow label="Magnitude" title="Approximate, from the mean opposition magnitude">
-						{formatMagnitude(moon.magnitude)}
-					</DataRow>
-				)}
-			</DataList>
-			{elements && (
+			<div className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
 				<DataList>
-					{elements.period !== undefined && (
-						<DataRow label="Period" title="Osculating, two-body with the system's mass">
-							{formatPeriod(elements.period)}
+					<DataRow label="Separation">{formatAngularSize(moon.separation)}</DataRow>
+					<DataRow label="Position angle">{formatPositionAngle(moon.positionAngle, 1)}</DataRow>
+					<DataRow label={`Distance from ${planet}`}>{formatDistance(moonDistanceKm(moon.distance), planetRadiusKm, planet)}</DataRow>
+					<DataRow label="Side">{moon.depth >= 0 ? `In front of ${planet}` : `Behind ${planet}`}</DataRow>
+					{moon.status && <DataRow label="State">{moon.status}</DataRow>}
+					{moon.magnitude !== undefined && (
+						<DataRow label="Magnitude" title="Approximate, from the mean opposition magnitude">
+							{formatMagnitude(moon.magnitude)}
 						</DataRow>
 					)}
-					{elements.semiMajorAxis !== undefined && <DataRow label="Semi-major axis">{formatKilometers(moonDistanceKm(elements.semiMajorAxis))}</DataRow>}
-					<DataRow label="Eccentricity">{formatFixed(elements.eccentricity, 4)}</DataRow>
-					<DataRow label="Inclination" title={`To ${planet}'s equator`}>
-						{`${formatDegrees(elements.inclination, 1)}${retrograde ? ' (retrograde)' : ''}`}
-					</DataRow>
 				</DataList>
-			)}
+				{elements && (
+					<DataList>
+						{elements.period !== undefined && (
+							<DataRow label="Period" title="Osculating, two-body with the system's mass">
+								{formatPeriod(elements.period)}
+							</DataRow>
+						)}
+						{elements.semiMajorAxis !== undefined && <DataRow label="Semi-major axis">{formatKilometers(moonDistanceKm(elements.semiMajorAxis))}</DataRow>}
+						<DataRow label="Eccentricity">{formatFixed(elements.eccentricity, 4)}</DataRow>
+						<DataRow label="Inclination" title={`To ${planet}'s equator`}>
+							{`${formatDegrees(elements.inclination, 1)}${retrograde ? ' (retrograde)' : ''}`}
+						</DataRow>
+					</DataList>
+				)}
+			</div>
 			<DataList>
 				<DataRow label="Source" title="Where the position comes from">
 					{moon.source}
 				</DataRow>
 			</DataList>
-		</div>
+		</section>
 	)
 }

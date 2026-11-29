@@ -8,6 +8,8 @@ import { plannerTarget } from '../../sky/ObjectActions'
 import type { SkyIo, SkyState } from '../../sky/sky'
 import {
 	addToObservingPlanner,
+	analyze,
+	listCatalog,
 	conflictSentence,
 	createObservingPlannerState,
 	defaultPlanFor,
@@ -396,4 +398,23 @@ test('a plan brought while the plans are read stays, though the snapshot predate
 	await read
 
 	expect(Object.keys(state.plans)).toEqual(['new'])
+})
+
+test('the catalog listing never pages a filter with the cursor of another', async () => {
+	const state = proxy(createObservingPlannerState())
+	const { io: planner, requests } = io(() => respond({ entries: [{ id: 1 }], total: 60, nextCursor: 'c1' }))
+	await listCatalog(state, false, planner)
+	state.filter.text = 'M 42'
+	await listCatalog(state, true, planner)
+	expect(requests[1].url).not.toContain('cursor=')
+	expect(state.catalog?.entries).toHaveLength(1)
+})
+
+test('analyzing another target drops the analysis of the one before', () => {
+	const state = proxy(createObservingPlannerState())
+	state.selected = { target: { kind: 'catalog', id: 1 }, name: 'A' }
+	state.analysis = { name: 'A' } as unknown as typeof state.analysis
+	const { io: planner } = io(() => new Promise<Response>(() => {}))
+	void analyze(state, SITE, { target: { kind: 'catalog', id: 2 }, name: 'B' }, planner)
+	expect(state.analysis).toBeUndefined()
 })

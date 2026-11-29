@@ -1,6 +1,6 @@
 import type { PlannerEphemerisProvenance, TargetAnalysis } from 'api'
 import { parseAngle } from 'nebulosa/src/math/units/angle'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { formatAngularSize, formatArcsec, formatClockTime, formatDate, formatDateTime, formatDegrees, formatHours, formatPercent, formatSpan, formatSentence } from '../../format'
 import type { SiteLocation } from '../../location/site'
@@ -46,10 +46,8 @@ const UNIX_EPOCH_JD = 2440587.5
 const NOW_INTERVAL_MS = 30_000
 
 export interface AnalysisSectionProps {
-	// Location of the tool; undefined without one.
+	// Location of the tool, from which the Sky selects; undefined without one.
 	readonly location?: SiteLocation
-	// Active observing site of the profile, from which the Sky selects.
-	readonly activeSite?: SiteLocation
 	// IANA zone the times are shown in.
 	readonly timeZone: string
 	// Asks to add a target to a plan.
@@ -57,7 +55,10 @@ export interface AnalysisSectionProps {
 }
 
 // Analysis section of the Observing Planner.
-export function AnalysisSection({ location, activeSite, timeZone, onAdd }: AnalysisSectionProps) {
+export function AnalysisSection({ location, timeZone, onAdd }: AnalysisSectionProps) {
+	// The location of the latest render, which a refresh of orbital elements reads once they arrived.
+	const current = useRef(location)
+	current.current = location
 	const state = useSnapshot(observingPlannerState) as ObservingPlannerState
 	const { analysis, selected } = state
 	const now = useNow(!!analysis, NOW_INTERVAL_MS)
@@ -93,7 +94,7 @@ export function AnalysisSection({ location, activeSite, timeZone, onAdd }: Analy
 						<div className="flex flex-wrap items-center gap-2">
 							<StatusBadge tone={STATUS_LABELS[analysis.status].tone} label={STATUS_LABELS[analysis.status].label} />
 							{fit && <FitLabel assessment={fit} frame={frame.frame} />}
-							<Button variant="secondary" disabled={analysis.status === 'unresolved'} onClick={() => showTargetInSky(selected, activeSite)}>
+							<Button variant="secondary" disabled={analysis.status === 'unresolved'} onClick={() => showTargetInSky(selected, location)}>
 								Show in Sky
 							</Button>
 							{analysis.target.kind === 'meteorShower' && location && (
@@ -102,7 +103,7 @@ export function AnalysisSection({ location, activeSite, timeZone, onAdd }: Analy
 								</Button>
 							)}
 							{analysis.target.kind === 'minorBody' && (
-								<Button variant="secondary" disabled={!location || state.elementsRefreshing} title="Read the orbital elements of this body again from the Small-Body Database" onClick={() => location && void refreshOrbitalElements(observingPlannerState, location)}>
+								<Button variant="secondary" disabled={!location || state.elementsRefreshing} title="Read the orbital elements of this body again from the Small-Body Database" onClick={() => location && void refreshOrbitalElements(observingPlannerState, () => current.current)}>
 									{state.elementsRefreshing ? 'Refreshing…' : 'Refresh Orbital Elements'}
 								</Button>
 							)}

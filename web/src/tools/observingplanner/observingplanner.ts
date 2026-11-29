@@ -175,6 +175,14 @@ export interface CatalogListing {
 	readonly total: number
 	// Cursor of the next page.
 	readonly nextCursor?: string
+	// Filter the listing is for (catalogFilterKey); its cursor never pages another filter.
+	readonly filter: string
+}
+
+// Identity of the filter of the catalog listing, which a cursor belongs to.
+export function catalogFilterKey(filter: ObservingPlannerState['filter']) {
+	const { text, classes, maximumMagnitude, includeUnknownMagnitude } = filter
+	return JSON.stringify([text, classes, maximumMagnitude, includeUnknownMagnitude])
 }
 
 // What the Discover section lists: the embedded catalog, or asteroids and comets searched in the Small-Body Database.
@@ -371,13 +379,15 @@ export function nightKey(site: PlanningSite, eveningDate: string, constraints: O
 	return JSON.stringify([site.latitude, site.longitude, site.elevation, site.timeZone, eveningDate, constraints])
 }
 
-// Reads the first page of the catalog for the filter, or the next one with `more`.
+// Reads the first page of the catalog for the filter, or the next one with `more` while the listing shown is for the
+// same filter; a filter changed since reads its first page.
 export async function listCatalog(state: ObservingPlannerState, more: boolean = false, io: ObservingPlannerIo = browserObservingPlannerIo) {
 	const request = catalogGuard.begin()
 	const { text, classes, maximumMagnitude, includeUnknownMagnitude } = state.filter
+	const filter = catalogFilterKey(state.filter)
 	const params = new URLSearchParams({ text, maximumMagnitude: String(maximumMagnitude), includeUnknownMagnitude: String(includeUnknownMagnitude), limit: '50' })
 	if (classes.length > 0) params.set('classes', classes.join(','))
-	const cursor = more ? state.catalog?.nextCursor : undefined
+	const cursor = more && state.catalog?.filter === filter ? state.catalog.nextCursor : undefined
 	if (cursor) params.set('cursor', cursor)
 	state.catalogLoading = true
 	state.catalogError = undefined
@@ -385,7 +395,7 @@ export async function listCatalog(state: ObservingPlannerState, more: boolean = 
 	try {
 		const page = await fetchJson<SkyCatalogPage>(io, `/api/observing-planner/catalog?${params}`, { signal: request.signal })
 		if (!request.current()) return
-		state.catalog = { entries: [...(cursor ? (state.catalog?.entries ?? []) : []), ...page.entries], total: page.total, nextCursor: page.nextCursor }
+		state.catalog = { entries: [...(cursor ? (state.catalog?.entries ?? []) : []), ...page.entries], total: page.total, nextCursor: page.nextCursor, filter }
 	} catch (error) {
 		if (!request.current() || aborted(error)) return
 		state.catalogError = errorMessage(error)
@@ -490,8 +500,9 @@ export function minorBodyTarget(body: Pick<MinorBody, 'spkId' | 'designation' | 
 	return { target: { kind: 'minorBody', spkId: body.spkId, designation: body.designation }, name: body.name }
 }
 
-// Reads the orbital elements of the analyzed minor body again from SBDB, then analyzes it again with them.
-export async function refreshOrbitalElements(state: ObservingPlannerState, location: SiteLocation, io: ObservingPlannerIo = browserObservingPlannerIo) {
+// Reads the orbital elements of the analyzed minor body again from SBDB, then analyzes it again with them for the
+// location `location` gives once they arrived.
+export async function refreshOrbitalElements(state: ObservingPlannerState, location: () => SiteLocation | undefined, io: ObservingPlannerIo = browserObservingPlannerIo) {
 	const target = state.selected?.target
 	if (target?.kind !== 'minorBody' || state.elementsRefreshing) return
 	state.elementsRefreshing = true
@@ -500,7 +511,9 @@ export async function refreshOrbitalElements(state: ObservingPlannerState, locat
 	try {
 		await fetchJson<ObservingMinorBodyRefresh>(io, `/api/observing-planner/minor-bodies/${encodeURIComponent(target.spkId)}/refresh`, { method: 'POST' })
 		state.elementsRefreshing = false
-		await refreshAnalysis(state, location, io)
+		// The location of now, which may have changed while the elements were read.
+		const current = location()
+		if (current) await refreshAnalysis(state, current, io)
 	} catch (error) {
 		state.elementsRefreshing = false
 		state.elementsError = errorMessage(error)
@@ -509,6 +522,8 @@ export async function refreshOrbitalElements(state: ObservingPlannerState, locat
 
 // Analyzes a target over the tool's night and shows the Analysis section.
 export async function analyze(state: ObservingPlannerState, location: SiteLocation, target: NamedTarget, io: ObservingPlannerIo = browserObservingPlannerIo) {
+	// The analysis of another target is never shown beside the actions of this one.
+	if (state.selected && !sameTarget(state.selected.target, target.target)) state.analysis = undefined
 	state.selected = target
 	state.section = 'analysis'
 	await refreshAnalysis(state, location, io)

@@ -72,8 +72,6 @@ export interface PlanSectionProps {
 	readonly location?: SiteLocation
 	// Saved site the location is.
 	readonly siteId?: string
-	// Active observing site of the profile, from which the Sky selects.
-	readonly activeSite?: SiteLocation
 	// Asks to analyze a target with the tool's location and night.
 	readonly onAnalyze: (target: NamedTarget) => void
 }
@@ -132,7 +130,7 @@ function firstStart(preview: ObservingPlanItemPreview | undefined, nightStart: n
 }
 
 // Night Plan section of the Observing Planner.
-export function PlanSection({ planId, location, siteId, activeSite, onAnalyze }: PlanSectionProps) {
+export function PlanSection({ planId, location, siteId, onAnalyze }: PlanSectionProps) {
 	const plans = useSnapshot(observingPlansState) as ObservingPlansState
 	const tool = useSnapshot(observingPlannerState) as ObservingPlannerState
 	const list = sortedPlans(plans)
@@ -355,7 +353,7 @@ export function PlanSection({ planId, location, siteId, activeSite, onAnalyze }:
 					onSchedule={() => schedule(selected.id)}
 					onMove={(by) => move(selectedIndex, by)}
 					onRemove={() => remove(selected, selectedIndex)}
-					onShow={() => showTargetInSky({ target: selected.target, name: selected.targetName }, activeSite)}
+					onShow={() => showTargetInSky({ target: selected.target, name: selected.targetName }, location)}
 					onAnalyze={() => onAnalyze({ target: selected.target, name: selected.targetName })}
 				/>
 			)}

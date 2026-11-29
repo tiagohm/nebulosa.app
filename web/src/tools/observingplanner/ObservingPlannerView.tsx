@@ -134,8 +134,8 @@ export function ObservingPlanner() {
 						)
 					)}
 					{state.section === 'discover' && <DiscoverSection location={location} timeZone={displayZone.zone} onAdd={setAdding} />}
-					{state.section === 'analysis' && <AnalysisSection location={location} activeSite={location} timeZone={displayZone.zone} onAdd={setAdding} />}
-					{state.section === 'plan' && <PlanSection planId={planId} location={location} siteId={siteId} activeSite={location} onAnalyze={(target) => location && void analyze(observingPlannerState, location, target)} />}
+					{state.section === 'analysis' && <AnalysisSection location={location} timeZone={displayZone.zone} onAdd={setAdding} />}
+					{state.section === 'plan' && <PlanSection planId={planId} location={location} siteId={siteId} onAnalyze={(target) => location && void analyze(observingPlannerState, location, target)} />}
 				</div>
 			</div>
 			<AddToPlan target={adding} onClose={() => setAdding(undefined)} location={location} siteId={siteId} eveningDate={state.eveningDate} constraints={constraints} />

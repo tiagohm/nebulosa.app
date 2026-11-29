@@ -466,6 +466,28 @@ describe('shared view state', () => {
 		expect(saves.map((s) => s.settings)).toEqual([{ ...ORIGINAL_DISPLAY_SETTINGS, gamma: 2 }])
 	})
 
+	test('settings applied while the next frame renders render that frame with them', async () => {
+		const { io, calls, gated, release } = fakeIo()
+		const state = await cameraTab(io, 's:1')
+		gated.set('img-2', () => undefined)
+
+		handleCapturedFrame(state, event(frame(2)), io, 'page')
+		await Bun.sleep(10)
+		const applying = applyDisplay(state, KEY, { gamma: 2 }, io)
+		await Bun.sleep(10)
+		// The rendering of the frame answers aborted; it is made again, no longer held.
+		release('img-2')
+		gated.delete('img-2')
+		await applying
+		await Bun.sleep(10)
+
+		const camera = state.documents.find((d) => d.key === KEY)?.camera
+		expect(camera?.shown?.frame.frameId).toBe('s:2')
+		expect(camera?.error).toBeUndefined()
+		expect(state.views[KEY].display.applied).toMatchObject({ gamma: 2 })
+		expect(renders(calls).at(-1)).toMatchObject({ url: '/api/images/img-2/render', body: { settings: { gamma: 2 } } })
+	})
+
 	test('Show Original renders the original of the next frame too', async () => {
 		const { io, calls } = fakeIo()
 		const state = await cameraTab(io, 's:1')

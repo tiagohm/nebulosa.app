@@ -102,6 +102,10 @@ function cameraTabRank({ role }: CameraTabSource) {
 	return role === undefined ? 2 : CAMERA_TAB_RANK[role]
 }
 
+// Renderings of a frame a camera tab asks for at most, each one after another rendering of the tab aborted the previous;
+// each abort is an action of the operator, so a frame is not left unshown by a few of them in a row.
+const MAX_SHOWN_RENDERINGS = 3
+
 // View state, tool context, and selection of a saved or held frame of each camera tab removed with its camera, by
 // document key; given back when the camera reconnects, so a frame held for analysis is shown again rather than lost to
 // a dropped connection. They hold no rendering.
@@ -262,7 +266,10 @@ export async function showCameraFrame(state: ImagesState, key: string, frameId: 
 		return
 	}
 
-	const rendered = await renderShown(state, key, opened.info, asked.source, io)
+	// A rendering another one of the tab aborted, as display settings applied while the frame renders do, is made again
+	// with the settings then being applied while the tab still asks for this frame; a failure keeps its error.
+	let rendered = await renderShown(state, key, opened.info, asked.source, io)
+	for (let attempt = 1; !rendered && attempt < MAX_SHOWN_RENDERINGS && current() && state.views[key]?.error === undefined; attempt++) rendered = await renderShown(state, key, opened.info, asked.source, io)
 	const document = current()
 
 	if (!document || !rendered) {

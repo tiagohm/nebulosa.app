@@ -8,11 +8,8 @@ import { nanoid } from 'nanoid'
 // page with a client id, the same for every reopen while the page lives, so the server keeps what the page holds
 // (such as the captured frames its Images tabs show) while its socket is closed, such as when a phone locks. A
 // few views also send control messages over the socket, such as the subscription to the INDI properties of a
-// device, which the server ties to the socket itself, so they send them again on every open.
-
-// Id of this page for the server, generated on load: the documents of the page do not survive a reload, so
-// neither does the id.
-export const clientId = nanoid()
+// device, which the server ties to the socket itself, so they send them again on every open. A hot reload of this module
+// under the development server keeps the connection of the page (see Connection).
 
 // Receiver of server events.
 export type ServerEventListener = (event: ServerEvent) => void
@@ -26,16 +23,36 @@ export type OpenListener = () => void
 // Receiver of the closes of an open socket.
 export type CloseListener = () => void
 
-// Listeners registered by this tab.
-const listeners = new Set<ServerEventListener>()
-// Listeners called on every socket open.
-const openListeners = new Set<OpenListener>()
-// Listeners called when an open socket closes; a socket that never opened closes silently.
-const closeListeners = new Set<CloseListener>()
-// Whether the socket was opened once; afterwards it reopens itself.
-let started = false
-// Socket of the tab while it is open.
-let current: WebSocket | undefined
+// Connection of the page to the server events: one per page. A hot reload of this module under the development server
+// evaluates it again but only rebinds the imports of the modules that use it, so the listeners they registered stay
+// with the connection of the previous run; each run hands the connection to the next one through import.meta.hot,
+// which is absent at runtime, in tests, and in the executable. The page thus keeps one socket and one client id.
+interface Connection {
+	// Id of this page for the server, generated on load: the documents of the page do not survive a reload, so neither
+	// does the id.
+	readonly clientId: string
+	// Listeners registered by this tab.
+	readonly listeners: Set<ServerEventListener>
+	// Listeners called on every socket open.
+	readonly openListeners: Set<OpenListener>
+	// Listeners called when an open socket closes; a socket that never opened closes silently.
+	readonly closeListeners: Set<CloseListener>
+	// Whether the socket was opened once; afterwards it reopens itself.
+	started: boolean
+	// Socket of the tab while it is open.
+	current?: WebSocket
+}
+
+// Returns the connection of a page that has not opened its socket yet.
+function newConnection(): Connection {
+	return { clientId: nanoid(), listeners: new Set(), openListeners: new Set(), closeListeners: new Set(), started: false }
+}
+
+// Connection of this page, handed over by the previous run of this module after a hot reload.
+const connection: Connection = import.meta.hot ? (import.meta.hot.data.connection ??= newConnection()) : newConnection()
+
+// Id of this page for the server (see Connection).
+export const clientId = connection.clientId
 
 // Opens the socket and schedules a reopen when it closes.
 function open() {
@@ -46,19 +63,19 @@ function open() {
 	const socket = new WebSocket(url)
 
 	socket.addEventListener('open', () => {
-		current = socket
-		for (const listener of openListeners) listener()
+		connection.current = socket
+		for (const listener of connection.openListeners) listener()
 	})
 
 	socket.addEventListener('message', (message: MessageEvent<string>) => {
 		const event = JSON.parse(message.data) as ServerEvent
-		for (const listener of listeners) listener(event)
+		for (const listener of connection.listeners) listener(event)
 	})
 
 	socket.addEventListener('close', () => {
-		if (current === socket) {
-			current = undefined
-			for (const listener of closeListeners) listener()
+		if (connection.current === socket) {
+			connection.current = undefined
+			for (const listener of connection.closeListeners) listener()
 		}
 
 		setTimeout(open, RECONNECT_DELAY)
@@ -67,30 +84,31 @@ function open() {
 
 // Opens the socket once.
 function start() {
-	if (started) return
-	started = true
+	if (connection.started) return
+	connection.started = true
 	open()
 }
 
 // Registers a listener for server events, opening the socket on first use. Returns a function that
 // removes the listener.
 export function subscribe(listener: ServerEventListener): () => void {
-	listeners.add(listener)
+	connection.listeners.add(listener)
 	start()
-	return () => listeners.delete(listener)
+	return () => connection.listeners.delete(listener)
 }
 
 // Registers a listener called whenever the socket opens or reopens, opening it on first use. Returns a
 // function that removes the listener.
 export function onOpen(listener: OpenListener): () => void {
-	openListeners.add(listener)
+	connection.openListeners.add(listener)
 	start()
-	return () => openListeners.delete(listener)
+	return () => connection.openListeners.delete(listener)
 }
 
 // Sends a control message over the socket. Returns false when the socket is not open, so the message was not
 // sent; its sender sends it again from an open listener.
 export function send(message: ClientMessage): boolean {
+	const { current } = connection
 	if (current?.readyState !== WebSocket.OPEN) return false
 	current.send(JSON.stringify(message))
 	return true
@@ -99,7 +117,7 @@ export function send(message: ClientMessage): boolean {
 // Registers a listener called whenever an open socket closes, opening the socket on first use. A failed attempt to
 // reopen it is not reported again. Returns a function that removes the listener.
 export function onClose(listener: CloseListener): () => void {
-	closeListeners.add(listener)
+	connection.closeListeners.add(listener)
 	start()
-	return () => closeListeners.delete(listener)
+	return () => connection.closeListeners.delete(listener)
 }

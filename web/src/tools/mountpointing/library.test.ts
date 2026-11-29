@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { PointingModelSummary, PointingRevision, PointingSampleRecord } from 'api'
 import { cameraTabKey } from '../../images/cameratabs'
-import { buildTarget, DEFAULT_FIT_FORM, draftFrom, fitOptions, fitRequest, listedModels, openingRevision, revisionNumber, sampleRows } from './library'
+import { buildTarget, DEFAULT_FIT_FORM, draftFrom, fitOptions, fitRequest, followFit, listedModels, openingRevision, revisionNumber, sampleRows } from './library'
 
 function model(modelId: string, hardwareId: string, createdAt: number) {
 	return { modelId, createdAt, mount: { hardwareId } } as PointingModelSummary
@@ -83,4 +83,26 @@ test('samples are rows of accepted samples, by point or by the error left, large
 	])
 	expect(sampleRows(samples, shown, 'error').map((row) => row.sample.id)).toEqual(['c', 'a', 'b'])
 	expect(sampleRows(samples, undefined, 'error').map((row) => row.sample.id)).toEqual(['a', 'b', 'c'])
+})
+
+test('a fit of this tab is followed until it adds a revision or fails', () => {
+	const marker = { revisionCount: 1, revisionId: 'r1' }
+	const revisions = [{ revisionId: 'r1' }]
+
+	expect(followFit(marker, revisions, undefined)).toEqual({ state: 'waiting', marker })
+	expect(followFit(marker, revisions, { running: true })).toEqual({ state: 'waiting', marker })
+	expect(followFit(marker, [...revisions, { revisionId: 'r2' }], undefined)).toEqual({ state: 'added', revisionId: 'r2' })
+	expect(followFit(marker, revisions, { running: false, error: 'Singular matrix' })).toEqual({ state: 'failed' })
+})
+
+test('the failure of an earlier fit does not end the wait, unless the fit ran and failed the same way', () => {
+	const marker = { revisionCount: 1, revisionId: 'r1', earlierError: 'Singular matrix' }
+	const revisions = [{ revisionId: 'r1' }]
+
+	expect(followFit(marker, revisions, { running: false, error: 'Singular matrix' })).toEqual({ state: 'waiting', marker })
+	expect(followFit(marker, revisions, { running: false, error: 'Too few samples' })).toEqual({ state: 'failed' })
+
+	const running = followFit(marker, revisions, { running: true })
+	expect(running).toEqual({ state: 'waiting', marker: { revisionCount: 1, revisionId: 'r1' } })
+	if (running.state === 'waiting') expect(followFit(running.marker, revisions, { running: false, error: 'Singular matrix' })).toEqual({ state: 'failed' })
 })

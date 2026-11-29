@@ -1,10 +1,10 @@
-import type { PointingAcquisitionState, PointingActivation, PointingFitModelRequest, PointingFitStrategy, PointingModelDetail, PointingModelSummary, PointingRevision, PointingSampleRecord } from 'api'
+import type { PointingAcquisitionState, PointingActivation, PointingFitModelRequest, PointingFitState, PointingFitStrategy, PointingModelDetail, PointingModelSummary, PointingRevision, PointingSampleRecord } from 'api'
 import type { PointingFitOptions } from 'nebulosa/src/observation/mount/pointing'
 import { cameraTabKey } from '../../images/cameratabs'
 
 // Pure logic of the Mount Pointing Model tool: which models a mount lists, which revision opens, the draft of a refit
-// started from the revision shown, the samples as rows to curate, where Build New Model goes, and what a form of fit
-// options sends. Nothing here decides whether a model is valid: that is the server's.
+// started from the revision shown, how a fit asked for here is followed, the samples as rows to curate, where Build New
+// Model goes, and what a form of fit options sends. Nothing here decides whether a model is valid: that is the server's.
 
 // Choices of the strategy of a fit, in selector order.
 export const FIT_STRATEGIES: readonly PointingFitStrategy[] = ['auto', 'semiPhysical', 'hybrid', 'empirical']
@@ -63,6 +63,32 @@ export function draftFrom(revision: Pick<PointingRevision, 'revisionId' | 'reque
 		declinationTerms: featureConfiguration?.includeDeclinationTerms !== false,
 	}
 	return { revisionId: revision.revisionId, form, excluded: new Set(samples.filter((sample) => sample.status === 'accepted' && !fitted.has(sample.id)).map((sample) => sample.id)) }
+}
+
+// Fit this tab asked for and whose revision has not arrived yet.
+export interface FitMarker {
+	// Number of revisions of the model when the fit was asked for.
+	readonly revisionCount: number
+	// Revision shown when the fit was asked for; absent for a model never fitted.
+	readonly revisionId?: string
+	// Failure of an earlier fit the model reported when the fit was asked for, which says nothing of this one; dropped once
+	// the fit is seen running.
+	readonly earlierError?: string
+}
+
+// Where a fit of this tab stands: still waiting for its revision, with the marker to keep; done, with the revision it
+// added; or failed, which ends the wait.
+export type FitProgress = { readonly state: 'waiting'; readonly marker: FitMarker } | { readonly state: 'added'; readonly revisionId: string } | { readonly state: 'failed' }
+
+// Follows a fit this tab asked for from the revisions of the model (undefined until loaded) and the state of its fit:
+// added once the model holds more revisions than when it was asked for; failed once the fit reports a failure other than
+// the earlier one; else still waiting, forgetting the earlier failure once the fit runs, since the server clears it then.
+export function followFit(marker: FitMarker, revisions: readonly Pick<PointingRevision, 'revisionId'>[] | undefined, fit: PointingFitState | undefined): FitProgress {
+	const latest = revisions?.at(-1)
+	if (latest && revisions && revisions.length > marker.revisionCount) return { state: 'added', revisionId: latest.revisionId }
+	if (fit?.running) return { state: 'waiting', marker: marker.earlierError === undefined ? marker : { revisionCount: marker.revisionCount, revisionId: marker.revisionId } }
+	if (fit?.error !== undefined && fit.error !== marker.earlierError) return { state: 'failed' }
+	return { state: 'waiting', marker }
 }
 
 // Returns the revision a model opens on: the one in force on its mount when this model is in force, else the latest.

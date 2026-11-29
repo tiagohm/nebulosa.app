@@ -27,7 +27,7 @@ import { Select } from '../../ui/Select'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { Cell, Row, SortHeader, Table } from '../../ui/Table'
 import { TextInput } from '../../ui/TextInput'
-import { ACQUISITION_STATE_LABELS, buildTarget, draftFrom, type FitDraft, FIT_STRATEGIES, FIT_STRATEGY_LABELS, type FitForm, fitRequest, listedModels, openingRevision, revisionNumber, ROBUST_METHOD_LABELS, ROBUST_METHODS, type SampleOrder, sampleRows } from './library'
+import { ACQUISITION_STATE_LABELS, buildTarget, draftFrom, type FitDraft, type FitMarker, FIT_STRATEGIES, FIT_STRATEGY_LABELS, type FitForm, fitRequest, followFit, listedModels, openingRevision, revisionNumber, ROBUST_METHOD_LABELS, ROBUST_METHODS, type SampleOrder, sampleRows } from './library'
 
 // Mount Pointing Model tool: the library of the models of the MOUNT of the active equipment setup. It lists and inspects
 // models revision by revision, refits them with other options or without some samples, and imports, exports, renames, and
@@ -59,8 +59,8 @@ interface ModelViewState {
 	readonly draft?: FitDraft
 	// Sample selected on the map or in the table.
 	readonly sampleId?: string
-	// Fit this tab asked for and whose revision has not arrived yet: how many revisions there were, and the one shown.
-	readonly fitFrom?: { readonly revisionCount: number; readonly revisionId?: string }
+	// Fit this tab asked for and whose revision has not arrived yet; cleared once it adds one or fails.
+	readonly fitFrom?: FitMarker
 	// Revision the latest fit of this tab added, and the revision it started from.
 	readonly added?: { readonly revisionId: string; readonly previousId?: string }
 }
@@ -98,20 +98,22 @@ export function MountPointingModel() {
 	const selected = models.find((model) => model.modelId === runtime.selectedModelId)
 	const target = buildTarget(images.documents, camera.device)
 	const context = selected && modelContext(selected, runtime.details[selected.modelId], runtime.activations[selected.mount.hardwareId], views[selected.modelId] ?? {}, (patch) => setViews((current) => ({ ...current, [selected.modelId]: { ...current[selected.modelId], ...patch } })))
-	const revisionCount = context?.model?.revisions.length
+	const fit = selected ? runtime.fits[selected.modelId] : undefined
 
 	// Follows a model until the operator picks another, so the page never opens empty.
 	useEffect(() => {
 		if (!selected && models.length > 0) selectPointingModel(mountPointingRuntime, models[0].modelId)
 	}, [selected, models])
 
-	// Shows the revision a fit of this tab added as soon as it arrives.
+	// Shows the revision a fit of this tab added as soon as it arrives, and stops waiting for one when the fit fails.
 	useEffect(() => {
 		const fitFrom = context?.view.fitFrom
-		const latest = context?.model?.revisions.at(-1)
-		if (!fitFrom || !latest || revisionCount === undefined || revisionCount <= fitFrom.revisionCount) return
-		context.update({ fitFrom: undefined, revisionId: latest.revisionId, draft: undefined, added: { revisionId: latest.revisionId, previousId: fitFrom.revisionId } })
-	}, [context, revisionCount])
+		if (!fitFrom) return
+		const progress = followFit(fitFrom, context.model?.revisions, fit)
+		if (progress.state === 'added') context.update({ fitFrom: undefined, revisionId: progress.revisionId, draft: undefined, added: { revisionId: progress.revisionId, previousId: fitFrom.revisionId } })
+		else if (progress.state === 'failed') context.update({ fitFrom: undefined })
+		else if (progress.marker !== fitFrom) context.update({ fitFrom: progress.marker })
+	}, [context, fit])
 
 	function build() {
 		if (!('key' in target)) return
@@ -300,9 +302,10 @@ function ModelPanel({ context }: { readonly context: ModelContext }) {
 	const edit = (patch: Partial<FitForm>) => update({ draft: { ...draft, form: { ...draft.form, ...patch } } })
 	const number = model && revision ? revisionNumber(model, revision.revisionId) : undefined
 
-	function startFit() {
-		update({ fitFrom: { revisionCount: model?.revisions.length ?? 0, revisionId: revision?.revisionId } })
-		void fitPointingModel(mountPointingRuntime, modelId, fitRequest(fileRevision, draft.form, draft.excluded))
+	// Asks for a fit and waits for its revision; a refused request ends the wait.
+	async function startFit() {
+		update({ fitFrom: { revisionCount: model?.revisions.length ?? 0, revisionId: revision?.revisionId, earlierError: fit?.error } })
+		if (!(await fitPointingModel(mountPointingRuntime, modelId, fitRequest(fileRevision, draft.form, draft.excluded)))) update({ fitFrom: undefined })
 	}
 
 	return (
@@ -338,7 +341,7 @@ function ModelPanel({ context }: { readonly context: ModelContext }) {
 						<Checkbox label="Altitude terms" checked={draft.form.altitudeTerms} onChange={(altitudeTerms) => edit({ altitudeTerms })} />
 						<Checkbox label="Hour angle terms" checked={draft.form.hourAngleTerms} onChange={(hourAngleTerms) => edit({ hourAngleTerms })} />
 						<Checkbox label="Declination terms" checked={draft.form.declinationTerms} onChange={(declinationTerms) => edit({ declinationTerms })} />
-						<Button variant="secondary" disabled={pending || fit?.running === true} onClick={startFit}>
+						<Button variant="secondary" disabled={pending || fit?.running === true} onClick={() => void startFit()}>
 							{fit?.running ? 'Fitting…' : 'Fit'}
 						</Button>
 						<Notice>

@@ -839,7 +839,9 @@ export class DarkLibraryWizardSessions implements Disposable {
 			if (thermal) return thermal
 
 			since = advanceThermalHold(since, camera.temperature, target, tolerance, now)
-			this.#update(session, { state: since === undefined ? 'cooling' : 'stabilizing', temperature: camera.temperature })
+			// Published only on a change, so a sensor holding its temperature sends no event every second.
+			const state = since === undefined ? 'cooling' : 'stabilizing'
+			if (session.summary.state !== state || session.summary.temperature !== camera.temperature) this.#update(session, { state, temperature: camera.temperature })
 
 			if (since !== undefined && now - since >= hold * 1000) {
 				session.stable = target
@@ -972,7 +974,8 @@ export class DarkLibraryWizardSessions implements Disposable {
 		const sample = () => {
 			if (!camera.hasThermometer || trace === undefined) return
 			trace = advanceTemperatureTrace(trace, camera.temperature, performance.now(), this.#temperatureAge(camera), group.temperature, tolerance)
-			this.#update(session, { temperature: camera.temperature })
+			// Published only on a change, so an exposure at a steady temperature sends no event every second.
+			if (session.summary.temperature !== camera.temperature) this.#update(session, { temperature: camera.temperature })
 		}
 		const timer = setInterval(sample, TEMPERATURE_POLL)
 

@@ -483,6 +483,17 @@ describe('Dark Library Wizard sessions', () => {
 		expect(frame.rejections).toEqual([])
 	})
 
+	test('a sensor holding its temperature publishes nothing while it stabilizes', async () => {
+		const { id, cameraId, wizard, directory, camera, ended, events } = await setup()
+		const target = Math.round(camera.temperature) - 2
+		await start(wizard, id, cameraId, request(directory, { groups: [{ exposure: 0.01, count: 1, temperature: target }], thermal: { tolerance: 0.5, hold: 3, timeout: 60 } }))
+		await waitUntil(ended, 60000)
+
+		const thermal = events.map(({ session }) => session).filter((session) => session.state === 'cooling' || session.state === 'stabilizing')
+		expect(thermal.some((session) => session.state === 'stabilizing')).toBeTrue()
+		for (let i = 1; i < thermal.length; i++) expect([thermal[i].state, thermal[i].temperature]).not.toEqual([thermal[i - 1].state, thermal[i - 1].temperature])
+	})
+
 	test('a target the sensor does not reach in time fails', async () => {
 		const { id, cameraId, wizard, directory, camera, summary, ended } = await setup()
 		await start(wizard, id, cameraId, request(directory, { groups: [{ exposure: 0.01, count: 1, temperature: camera.temperature - 40 }], thermal: { tolerance: 0.5, hold: 1, timeout: 0.5 } }))

@@ -462,6 +462,22 @@ export async function showOpenedImage(state: ImagesState, key: string, info: Ima
 	await renderDisplay(state, key, initialDisplaySettings(info, saved ?? io.loadDisplay(document.source)), io)
 }
 
+// Gives a ready document the image of its file opened again, as after the server closed the one it held: its view and
+// applied display stay, the selections bound to the jobs of the previous image go (a header solution stays), and it
+// renders again. Resolves to whether the document was still open.
+export async function showReopenedImage(state: ImagesState, key: string, info: ImageInfo, io: ImagesIo): Promise<boolean> {
+	const document = documentOf(state, key)
+	const view = state.views[key]
+	if (!document || !view) return false
+	document.info = ref(info)
+	view.stars.selected = undefined
+	view.streaks.selected = undefined
+	view.annotation.selected = undefined
+	if (view.plateSolving.selected !== 'header') view.plateSolving.selected = undefined
+	await renderDisplay(state, key, view.display.applied ?? initialDisplaySettings(info, io.loadDisplay(document.source)), io)
+	return true
+}
+
 // Marks a document that could not be opened as failed, with why.
 export function failImage(state: ImagesState, key: string, error: unknown) {
 	const document = documentOf(state, key)

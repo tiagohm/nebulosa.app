@@ -5,7 +5,26 @@ import { jsonInit } from '../http'
 import { type WorkspaceSyncState, workspaceSyncState } from '../profile/sync'
 import type { ViewEntry } from '../profile/view'
 import type { ViewerView } from '../viewer/transform'
-import { addDocument, browserIo, documentOf, failImage, fileName, type ImageAnnotationState, type ImageAstrometryState, type ImageDocument, type ImagePlateSolvingState, type ImagesIo, type ImagesState, type ImageStreaksState, type ImageToolContext, type ImageViewState, openImageFile, showOpenedImage } from './images'
+import {
+	addDocument,
+	browserIo,
+	documentOf,
+	failImage,
+	fileName,
+	type ImageAnnotationState,
+	type ImageAstrometryState,
+	type ImageDocument,
+	type ImagePlateSolvingState,
+	type ImagesIo,
+	type ImagesState,
+	type ImageStreaksState,
+	type ImageToolContext,
+	type ImageViewState,
+	openImageFile,
+	release,
+	showOpenedImage,
+	showReopenedImage,
+} from './images'
 import { type ImageToolId, imageToolsFor } from './tools'
 
 // Open Images: the files open in the Images workspace of a tab come back after a reload of that tab, in the same order,
@@ -120,6 +139,25 @@ export async function restoreImage(state: ImagesState, kept: KeptImage, io: Imag
 		await showOpenedImage(state, key, claimed ?? (await openImageFile(path, io, client)), kept.view.display, io, client)
 	} catch (error) {
 		failImage(state, key, error)
+	}
+}
+
+// Claims again the images of the file documents the tab shows, as the socket opens: the server closes them after a restart
+// or once the page was gone longer than its grace, and such a document then opens its file again (showReopenedImage),
+// keeping its view and applied display. A document closed meanwhile releases the image opened for it; one whose file
+// cannot be opened again shows why.
+export async function reclaimOpenImages(state: ImagesState, io: ImagesIo = browserIo, client: string = clientId) {
+	for (const document of state.documents) {
+		const { key, info, source, status } = document
+		if (source.kind !== 'file' || status !== 'ready' || !info) continue
+
+		try {
+			if (await claimImage(info.id, io, client)) continue
+			const reopened = await openImageFile(source.path, io, client)
+			if (documentOf(state, key)?.info?.id !== info.id || !(await showReopenedImage(state, key, reopened, io))) release(reopened.id, io, client)
+		} catch (error) {
+			failImage(state, key, error)
+		}
 	}
 }
 

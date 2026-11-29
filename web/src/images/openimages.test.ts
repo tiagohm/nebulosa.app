@@ -4,7 +4,7 @@ import { proxy, snapshot } from 'valtio'
 import { keepViewEntries } from '../profile/view'
 import { ORIGINAL_DISPLAY_SETTINGS } from './display'
 import { DEFAULT_IMAGE_TOOL_PREFERENCES, type ImagesIo, type ImagesState, openImage, setImageView } from './images'
-import { type KeptImage, keptImage, openImagesEntry, restoreImage } from './openimages'
+import { type KeptImage, keptImage, openImagesEntry, reclaimOpenImages, restoreImage } from './openimages'
 
 interface Call {
 	readonly url: string
@@ -125,6 +125,23 @@ describe('restore', () => {
 		const again = newState()
 		await restoreImage(again, header, fakeIo(false).io, 'after')
 		expect(again.views.k1.plateSolving.selected).toBe('header')
+	})
+
+	test('an open file whose image the server closed is opened again as the socket opens, keeping its view', async () => {
+		const state = newState()
+		const { io, calls } = fakeIo()
+		await restoreImage(state, { ...(await kept()), key: 'k1', imageId: 'held' }, io, 'page')
+		const key = 'k1'
+
+		// Its image is still held: nothing is opened again.
+		await reclaimOpenImages(state, io, 'page')
+		expect(calls.filter((call) => call.url === '/api/images')).toHaveLength(0)
+
+		// The server restarted and no longer holds it.
+		await reclaimOpenImages(state, fakeIo(false).io, 'page')
+		expect(state.documents[0]).toMatchObject({ key, status: 'ready', info: { id: 'opened-1' } })
+		expect(state.views[key].view).toMatchObject({ kind: 'manual', scale: 2 })
+		expect(state.views[key].plateSolving.selected).toBeUndefined()
 	})
 
 	test('a file that cannot be opened again shows why, and a document closed meanwhile releases the image', async () => {

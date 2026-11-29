@@ -31,7 +31,7 @@ import { cameraBottomViews, cameraBottomViewsEntry } from './images/bottomview'
 import { type CameraTabSource, followLiveStacks, handleCapturedFrame, reconcileCameraTabs, reconcileCapturedFrames, releaseLeasesOnHide } from './images/cameratabs'
 import { captureFramesState, handleCaptureFramesEvent, refreshCaptureFrames } from './images/captureframes'
 import { imagesState } from './images/images'
-import { openImagesEntry } from './images/openimages'
+import { openImagesEntry, reclaimOpenImages } from './images/openimages'
 import { pixelInspection } from './images/pixeltiles'
 import { handleStatisticsEvent, refreshStatistics, statisticsState } from './images/statistics'
 import { siteState, watchActiveSiteZone } from './location/site'
@@ -152,6 +152,8 @@ const SERVER_STORES: readonly ServerStore[] = [
 	{ handle: (event) => handleAnnotationsEvent(annotationsState, event), refresh: () => refreshAnnotations(annotationsState) },
 	{ handle: (event) => handleCaptureFramesEvent(captureFramesState, event), refresh: () => refreshCaptureFrames(captureFramesState).then(() => reconcileCapturedFrames(imagesState, captureFramesState)) },
 	{ handle: (event) => handleCapturedFrame(imagesState, event) },
+	// The file documents claim their images again, which a restarted server or a long time offline closed.
+	{ handle: () => undefined, refresh: () => reclaimOpenImages(imagesState) },
 	{ handle: (event) => followLiveStacks(imagesState, event, captureFramesState) },
 ]
 

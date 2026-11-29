@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { ImageStatisticsJob, ImageStatisticsReport } from 'api'
 import { proxy } from 'valtio'
-import { handleStatisticsEvent, latestStatistics, loadStatisticsResult, refreshStatistics, runStatistics, type StatisticsState, statisticsKey, statisticsView, submittedActive } from './statistics'
+import { handleStatisticsEvent, loadStatisticsResult, refreshStatistics, runStatistics, type StatisticsState, statisticsKey, statisticsView, submittedActive } from './statistics'
 import { binAt, binRange, HISTOGRAM_HEIGHT, HISTOGRAM_MARGIN, HISTOGRAM_WIDTH, histogramPath, histogramRange, histogramScale, plotX, valueAt } from './statistics.plot'
 
 function state(): StatisticsState {
@@ -36,10 +36,10 @@ describe('jobs', () => {
 
 		expect(statisticsKey('image-1')).toBe('image-1:full')
 		expect(statisticsKey('image-1', AREA)).toBe('image-1:1,2,3,4')
-		expect(latestStatistics(statistics, 'image-1')?.jobId).toBe('job-1')
-		expect(latestStatistics(statistics, 'image-1', AREA)?.jobId).toBe('job-2')
-		expect(latestStatistics(statistics, 'image-2')?.jobId).toBe('job-3')
-		expect(latestStatistics(statistics, 'image-2', AREA)).toBeUndefined()
+		expect(statistics.latest[statisticsKey('image-1')]).toBe('job-1')
+		expect(statistics.latest[statisticsKey('image-1', AREA)]).toBe('job-2')
+		expect(statistics.latest[statisticsKey('image-2')]).toBe('job-3')
+		expect(statistics.latest[statisticsKey('image-2', AREA)]).toBeUndefined()
 	})
 
 	test('an ended job is never taken back by a late snapshot', async () => {
@@ -55,7 +55,7 @@ describe('jobs', () => {
 		await Promise.all([runStatistics(statistics, 'doc', 'image-1', AREA, request), runStatistics(statistics, 'doc', 'image-1', AREA, request)])
 
 		expect(calls).toEqual([{ url: '/api/images/image-1/statistics', body: JSON.stringify({ area: AREA }) }])
-		expect(latestStatistics(statistics, 'image-1', AREA)?.jobId).toBe('job-1')
+		expect(statistics.latest[statisticsKey('image-1', AREA)]).toBe('job-1')
 		expect(submittedActive(statistics, 'doc')).toBeTrue()
 		handleStatisticsEvent(statistics, { type: 'statistics:updated', job: job({ request: { area: AREA }, state: 'completed' }) })
 		expect(submittedActive(statistics, 'doc')).toBeFalse()

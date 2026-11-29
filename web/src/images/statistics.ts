@@ -35,11 +35,6 @@ export function statisticsKey(imageId: string, area?: ImageRect): string {
 	return area ? `${imageId}:${area.left},${area.top},${area.width},${area.height}` : `${imageId}:full`
 }
 
-// Returns the latest job of an image and area.
-export function latestStatistics(state: Pick<StatisticsState, 'jobs' | 'latest'>, imageId: string, area?: ImageRect): ImageStatisticsJob | undefined {
-	return latestOf(state, statisticsKey(imageId, area))
-}
-
 // Whether a submission of a document is on its way to the server, or the latest scan it submitted is still waiting or
 // running.
 export function submittedActive(state: Pick<StatisticsState, 'jobs' | 'submitted' | 'sending'>, documentKey: string): boolean {

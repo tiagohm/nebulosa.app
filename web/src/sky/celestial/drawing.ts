@@ -40,7 +40,7 @@ const ZENITH_LABEL_POINT = new Float32Array(2)
 const OBJECT_HIGHLIGHT_POINT = new Float32Array(2)
 
 // Path target of clipped polylines: a canvas context or a Path2D.
-export type ProjectedPathSink = Pick<CanvasRenderingContext2D, 'moveTo' | 'lineTo'>
+type ProjectedPathSink = Pick<CanvasRenderingContext2D, 'moveTo' | 'lineTo'>
 
 // Samples a curve at parameter t in [0, 1], writing its screen position at `out[0..1]` (NaN when not
 // projectable), and returns its horizon visibility (negative below the horizon).

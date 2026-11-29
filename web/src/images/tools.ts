@@ -71,11 +71,6 @@ export interface ImageToolPanelProps {
 	readonly onOpen: () => void
 }
 
-// What running an image tool's operation produces: a new rendering of the document (display), or data and overlays
-// about the document that leave its pixels untouched (analysis). The output also names the tool's main action: Apply
-// to View, or Run Analysis.
-export type ImageOperationOutput = 'display' | 'analysis'
-
 // Properties common to every Images contextual tool.
 interface ImageToolBase {
 	// Tool identifier.
@@ -93,8 +88,6 @@ interface ImageToolBase {
 // Definition of an image tool, which works on any document.
 export interface ImageToolOnImage extends ImageToolBase {
 	readonly category: 'image'
-	// Outputs the tool's operation supports, the default first.
-	readonly outputs: readonly [ImageOperationOutput, ...ImageOperationOutput[]]
 }
 
 // Definition of a camera operation, which works only on a camera tab; its frames reach the tab through the latest
@@ -108,12 +101,12 @@ export type ImageToolDefinition = ImageToolOnImage | CameraOperationTool
 
 // Definition of every Images contextual tool, by id.
 export const IMAGE_TOOL_DEFINITIONS: Readonly<Record<ImageToolId, ImageToolDefinition>> = {
-	inspector: { id: 'inspector', label: 'Image Inspector', panelTitle: 'Image Inspector', icon: 'histogram', category: 'image', outputs: ['display'], panel: ImageInspector },
-	'plate-solver': { id: 'plate-solver', label: 'Plate Solving', panelTitle: 'Plate Solving', icon: 'plateSolve', category: 'image', outputs: ['analysis'], panel: PlateSolverPanel },
-	'star-detection': { id: 'star-detection', label: 'Star Detection', panelTitle: 'Star Detection', icon: 'starDetection', category: 'image', outputs: ['analysis'], panel: StarDetectionPanel },
-	'star-profile': { id: 'star-profile', label: 'Star Profile Inspector', panelTitle: 'Star Profile Inspector', icon: 'starProfile', category: 'image', outputs: ['analysis'], panel: StarProfileInspectorPanel },
-	'streak-detection': { id: 'streak-detection', label: 'Streak Detection', panelTitle: 'Streak Detection', icon: 'streakDetection', category: 'image', outputs: ['analysis'], panel: StreakDetectionPanel },
-	annotation: { id: 'annotation', label: 'Annotation', panelTitle: 'Annotation', icon: 'annotation', category: 'image', outputs: ['analysis'], panel: AnnotationPanel },
+	inspector: { id: 'inspector', label: 'Image Inspector', panelTitle: 'Image Inspector', icon: 'histogram', category: 'image', panel: ImageInspector },
+	'plate-solver': { id: 'plate-solver', label: 'Plate Solving', panelTitle: 'Plate Solving', icon: 'plateSolve', category: 'image', panel: PlateSolverPanel },
+	'star-detection': { id: 'star-detection', label: 'Star Detection', panelTitle: 'Star Detection', icon: 'starDetection', category: 'image', panel: StarDetectionPanel },
+	'star-profile': { id: 'star-profile', label: 'Star Profile Inspector', panelTitle: 'Star Profile Inspector', icon: 'starProfile', category: 'image', panel: StarProfileInspectorPanel },
+	'streak-detection': { id: 'streak-detection', label: 'Streak Detection', panelTitle: 'Streak Detection', icon: 'streakDetection', category: 'image', panel: StreakDetectionPanel },
+	annotation: { id: 'annotation', label: 'Annotation', panelTitle: 'Annotation', icon: 'annotation', category: 'image', panel: AnnotationPanel },
 	'camera-acquisition': { id: 'camera-acquisition', label: 'Acquisition', panelTitle: 'Acquisition', icon: 'shutter', category: 'camera', panel: CameraAcquisitionTool },
 	'live-stacking': { id: 'live-stacking', label: 'Live Stacking', panelTitle: 'Live Stacking', icon: 'liveStack', category: 'camera', panel: LiveStackingTool },
 	'auto-focus': { id: 'auto-focus', label: 'Auto Focus', panelTitle: 'Auto Focus', icon: 'focusCurve', category: 'camera', panel: AutoFocusTool },

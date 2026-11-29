@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { SampleTileHeader } from 'api'
-import { formatPixelReading } from './PixelCursorStatus'
+import { pixelReadingParts } from './PixelCursorStatus'
 import { cfaPhaseAt, decodeSampleTile, readPixel, SampleTileCache, type SampleTile, sourceValue, tileRect } from './pixeltiles'
 
 const CONVERSION = { unit: 'adu', scale: 1000, offset: 10, rescaled: false } as const
@@ -56,9 +56,13 @@ describe('tiles', () => {
 	})
 
 	test('formats readings by layout', () => {
-		expect(formatPixelReading({ values: [1019.5] })).toBe('Value 1019.5')
-		expect(formatPixelReading({ values: [1, 2, 3] })).toBe('R 1  G 2  B 3')
-		expect(formatPixelReading({ values: [Number.NaN], phase: 'G2' })).toBe('G2 NaN')
+		expect(pixelReadingParts({ values: [1019.5] })).toEqual([['Value', '1019.5']])
+		expect(pixelReadingParts({ values: [1, 2, 3] })).toEqual([
+			['R', '1'],
+			['G', '2'],
+			['B', '3'],
+		])
+		expect(pixelReadingParts({ values: [Number.NaN], phase: 'G2' })).toEqual([['G2', 'NaN']])
 	})
 })
 

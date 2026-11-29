@@ -15,7 +15,7 @@ describe('tool registry', () => {
 
 	test('the Star Profile Inspector is an analysis of any document, right after Star Detection', () => {
 		expect(IMAGE_TOOLS[IMAGE_TOOLS.indexOf('star-detection') + 1]).toBe('star-profile')
-		expect(IMAGE_TOOL_DEFINITIONS['star-profile']).toMatchObject({ label: 'Star Profile Inspector', category: 'image', outputs: ['analysis'] })
+		expect(IMAGE_TOOL_DEFINITIONS['star-profile']).toMatchObject({ label: 'Star Profile Inspector', category: 'image' })
 		expect(imageToolsFor(FILE)).toContain('star-profile')
 	})
 

@@ -34,13 +34,6 @@ export function pixelReadingParts(reading?: PixelReading): readonly (readonly [l
 	return [[phase ?? 'Value', formatSampleValue(values[0])]]
 }
 
-// Returns the text of a reading.
-export function formatPixelReading(reading: PixelReading): string {
-	return pixelReadingParts(reading)
-		.map(([label, value]) => `${label} ${value}`)
-		.join('  ')
-}
-
 // Samples of the pixel under the pointer.
 export function PixelCursorStatus({ imageId, image, cursor, cache = pixelTiles }: PixelCursorStatusProps) {
 	useSnapshot(cache.state)

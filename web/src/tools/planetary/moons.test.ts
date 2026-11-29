@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { KernelMoonState } from 'api'
-import { kernelMoonDetail, kernelMoonName, kernelOrbitRequest, majorMoonDetail, type MajorMoonState, orbitDisplay, orbitShown, selectedMoon, viewHalfWidth } from './moons'
+import { kernelMoonDetail, kernelMoonName, kernelMoonRequest, kernelOrbitRequest, majorMoonDetail, type MajorMoonState, orbitDisplay, orbitShown, selectedMoon, viewHalfWidth } from './moons'
 
 function kernelMoon(code: number, east: number, north = 0): KernelMoonState {
 	return { code, east, north, depth: -1, separation: 1e-4, positionAngle: 0.5, distance: 0.001, elements: { period: 0.498, semiMajorAxis: 0.0012, eccentricity: 0.003, inclination: 0.007 }, kernels: ['jup365'] }
@@ -52,4 +52,8 @@ test('a view asks for the selected kernel moon orbit, every one, or none, and dr
 	expect(orbitShown('europa', 'io', 'selected')).toBeFalse()
 	expect(orbitShown(505, undefined, 'all')).toBeTrue()
 	expect(orbitShown('io', 'io', 'none')).toBeFalse()
+	expect(kernelMoonRequest(505, 'none', true)).toEqual({ kernelMoon: 505 })
+	expect(kernelMoonRequest(505, 'selected', true)).toEqual({ kernelOrbits: [505], kernelMoon: 505 })
+	expect(kernelMoonRequest('io', 'all', true)).toEqual({ kernelOrbits: 'all' })
+	expect(kernelMoonRequest(505, 'all', false)).toEqual({})
 })

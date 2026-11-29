@@ -22,7 +22,7 @@ It shows how the rings open and close and when the moons can be seen crossing th
 ## Rules and Limitations
 
 - Contacts are geocentric and never change with the site; a drawing never joins two sources, except that a moon only the kernels hold is placed wholly from the kernels, Saturn's centre included, beside major moons from the theories, and is named by the kernels that placed it.
-- Hyperion and the other moons beyond the seven are only drawn and inspected at the instant, from the kernels: no track, separation, or phenomenon is planned for them, and the orbit a moon's inspector shows is osculating, two-body with the system's mass.
+- Hyperion and the other moons beyond the seven are only drawn and inspected at the instant, from the kernels: no track, separation, or phenomenon is planned for them, and the orbital elements a moon's inspector shows are osculating, two-body with the system's mass, beside its real period, the time it takes to come back to the same direction on the ephemeris.
 - Ring occultations, ring shadows, the rings' optical depth, and photometry are not modeled: a phenomenon the rings may hide is flagged as uncertain, never claimed as a ring occultation.
 - A kernel change during a scan restarts it; nothing partial is answered.
 - Show in Sky is its one change of the Sky clock; nothing here moves the mount, changes a site or the profile, or starts an operation.

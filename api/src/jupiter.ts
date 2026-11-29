@@ -88,10 +88,10 @@ export class JupiterPlannerService {
 
 	// The view of Jupiter and its moons at an instant, with the Great Red Spot marker when a model exists and the other
 	// moons the enabled kernels place.
-	async state({ time, kernelOrbits }: JupiterStateRequest, signal?: AbortSignal): Promise<JupiterState> {
+	async state({ time, kernelOrbits, kernelMoon }: JupiterStateRequest, signal?: AbortSignal): Promise<JupiterState> {
 		const { model, revision } = this.options.store.get()
 		const { results, source, snapshot } = await withJovianSource(this.options.kernels, 1, (ephemeris) => computeState(ephemeris, time, model), false, signal)
-		const kernelMoons = kernelMoonsAt(this.options.kernels.current(), JUPITER_KERNEL_MOONS, time, kernelOrbits)
+		const kernelMoons = kernelMoonsAt(this.options.kernels.current(), JUPITER_KERNEL_MOONS, time, kernelOrbits, kernelMoon)
 		return { ...results[0], grsStatus: grsStatus(model, revision, time), signature: signature(source, snapshot, model ? revision : undefined), ...(kernelMoons && { kernelMoons }) }
 	}
 

@@ -17,7 +17,7 @@ import { SegmentedControl } from '../../ui/SegmentedControl'
 import { Select } from '../../ui/Select'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { MoonInspector } from '../planetary/MoonInspector'
-import { kernelOrbitRequest, orbitDisplay, viewHalfWidth } from '../planetary/moons'
+import { kernelMoonRequest, orbitDisplay, viewHalfWidth } from '../planetary/moons'
 import { PanZoomSurface, usePanZoom } from '../planetary/PanZoom'
 import { browserPlannerIo, eveningOf, followNow, openKernelLibrary, ORIENTATION_LABELS, PLANET_ORIENTATIONS, type PlanetOrientation, periodRange, setTime } from '../planetary/planetary'
 import { PlanetCompass } from '../planetary/PlanetCompass'
@@ -128,8 +128,8 @@ export function JupiterPlanner() {
 		if (range) void loadTrack(jupiterPlannerState, range)
 	}, [range?.start, range?.end, kernelKey])
 
-	// The kernel moons whose orbits the view asks for; a new selection or toggle reads the view again.
-	const orbitKey = JSON.stringify(kernelOrbitRequest(state.selectedMoon, orbitDisplay(state.showOrbits, state.showAllOrbits), state.showKernelMoons) ?? null)
+	// What the view asks of its kernel moons (orbits and the selected moon); a new selection or toggle reads the view again.
+	const orbitKey = JSON.stringify(kernelMoonRequest(state.selectedMoon, orbitDisplay(state.showOrbits, state.showAllOrbits), state.showKernelMoons))
 
 	// The exact view follows the clock once it settles; while playing, the play loop asks for it.
 	useEffect(() => {

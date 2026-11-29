@@ -180,6 +180,8 @@ export interface PlanetStateRequest {
 	readonly time: number
 	// The kernel moons whose apparent orbits are sampled; none when absent.
 	readonly kernelOrbits?: KernelOrbitRequest
+	// NAIF code of the kernel moon selected in the view, whose return period is solved even without its orbit.
+	readonly kernelMoon?: number
 }
 
 // A moon at an instant.
@@ -581,7 +583,7 @@ export interface PlanetEntry {
 	readonly name: PlannerPlanet
 	readonly features: PlanetFeatures
 	// The disk and information at an instant (planet scope) and the moons (moons scope).
-	readonly state: (kernels: PlanetKernels, time: number, signal?: AbortSignal, kernelOrbits?: KernelOrbitRequest) => Promise<PlanetState>
+	readonly state: (kernels: PlanetKernels, time: number, signal?: AbortSignal, kernelOrbits?: KernelOrbitRequest, kernelMoon?: number) => Promise<PlanetState>
 	readonly track: (kernels: PlanetKernels, request: PlanetTrackRequest, signal?: AbortSignal) => Promise<Sourced<PlanetTrack>>
 	readonly elongations: (kernels: PlanetKernels, request: PlanetElongationsRequest, signal?: AbortSignal) => Promise<Sourced<PlanetElongations>>
 	readonly apparition: (kernels: PlanetKernels, request: PlanetApparitionRequest, signal?: AbortSignal) => Promise<Sourced<PlanetApparition>>
@@ -778,7 +780,7 @@ function planetEntry<B extends string, M extends B>(definition: PlanetDefinition
 		name,
 		features,
 
-		async state(kernels, time, signal, kernelOrbits) {
+		async state(kernels, time, signal, kernelOrbits, kernelMoon) {
 			const planetAnswer = await sourced(kernels, 'planet', 1, (ephemeris) => diskAt(ephemeris, time), false, signal)
 			const { disk, info } = planetAnswer.results[0]
 			let moonsAnswer: PlanetMoons | undefined
@@ -787,7 +789,7 @@ function planetEntry<B extends string, M extends B>(definition: PlanetDefinition
 			if (moons.length > 0) {
 				const answer = await sourced(kernels, 'moons', 1, (ephemeris) => moonsAt(ephemeris, time), false, signal)
 				moonsAnswer = { ...answer.results[0], signature: signatureOf('moons', answer.source, answer.snapshot) }
-				kernelMoons = kernelMoonsAt(kernels.current(), kernelSystem, time, kernelOrbits)
+				kernelMoons = kernelMoonsAt(kernels.current(), kernelSystem, time, kernelOrbits, kernelMoon)
 			}
 
 			return { planet: name, time, features, disk, info, signature: signatureOf('planet', planetAnswer.source, planetAnswer.snapshot), ...(moonsAnswer && { moons: moonsAnswer }), ...(kernelMoons && { kernelMoons }) }

@@ -203,6 +203,8 @@ export interface JupiterStateRequest {
 	readonly time: number
 	// The kernel moons whose apparent orbits are sampled; none when absent.
 	readonly kernelOrbits?: KernelOrbitRequest
+	// NAIF code of the kernel moon selected in the view, whose return period is solved even without its orbit.
+	readonly kernelMoon?: number
 }
 
 // View of Jupiter and its moons at an instant.

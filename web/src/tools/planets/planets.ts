@@ -10,7 +10,7 @@ import { navigate, type RouteState, routeState } from '../../shell/route'
 import { type SkyClock, skyClock } from '../../sky/clock'
 import { createRequestGuard } from '../../sky/selection'
 import { planningSite, showTargetInSky } from '../observingplanner/observingplanner'
-import { type KernelFileNames, kernelMoonDetail, kernelOrbitRequest, orbitDisplay, majorMoonDetail, type MoonDetail, type MoonSelection, selectedMoon } from '../planetary/moons'
+import { type KernelFileNames, kernelMoonDetail, kernelMoonRequest, orbitDisplay, majorMoonDetail, type MoonDetail, type MoonSelection, selectedMoon } from '../planetary/moons'
 import { browserPlannerIo, errorMessage, eveningOf, interpolateTrack as interpolateMoons, type MoonPosition, type PlanetOrientation, type PlanetPeriod, type PlanetRate, type PlannerIo, playClock, periodRange, scheduleLoad, setTime, syncSkyClock } from '../planetary/planetary'
 import { EVENT_KINDS, planetaryEventsState } from '../planetaryevents/planetaryevents'
 import type { BodyNames } from '../spicekernels/format'
@@ -310,7 +310,7 @@ async function load<T>(guard: ReturnType<typeof createRequestGuard>, path: strin
 export async function loadState(state: PlanetPlannerState, io: PlannerIo = browserPlannerIo) {
 	if (state.time === undefined) return
 	const planet = state.planet
-	await load<PlanetState>(stateGuard, '/api/planets/state', { planet, time: state.time, kernelOrbits: kernelOrbitRequest(state.selectedMoon, orbitDisplay(state.showOrbits, state.showAllOrbits), state.showKernelMoons) }, io, (answer, error) => {
+	await load<PlanetState>(stateGuard, '/api/planets/state', { planet, time: state.time, ...kernelMoonRequest(state.selectedMoon, orbitDisplay(state.showOrbits, state.showAllOrbits), state.showKernelMoons) }, io, (answer, error) => {
 		if (state.planet !== planet) return
 		if (answer) state.state = answer
 		state.stateError = error

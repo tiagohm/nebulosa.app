@@ -127,6 +127,7 @@ describe('state', () => {
 		expect((titan.distance * AU_KM) / 1e6).toBeCloseTo(1.22, 1)
 		expect(titan.elements!.inclination / (Math.PI / 180)).toBeLessThan(2)
 		expect(titan.orbit?.north).toHaveLength(49)
+		expect(titan.elements?.returnPeriod).toBeCloseTo(15.95, 1)
 		expect(state.kernelMoons).toBeUndefined()
 		expect(numbers(state).every(Number.isFinite)).toBeTrue()
 	})

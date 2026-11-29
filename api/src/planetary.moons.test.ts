@@ -108,6 +108,9 @@ describe('kernel moons at an instant', () => {
 		expect(amalthea.orbit!.east[0]).toBeCloseTo(amalthea.orbit!.east[48], 3)
 		expect(himalia.orbit).toBeUndefined()
 		expect(kernelMoonsAt(snapshot(set), SYSTEM, NOW, 'all')!.moons.every((moon) => moon.orbit !== undefined)).toBeTrue()
+		const [first, second] = kernelMoonsAt(snapshot(set), SYSTEM, NOW, undefined, 506)!.moons
+		expect(first.elements?.returnPeriod).toBeUndefined()
+		expect(second.elements!.returnPeriod! / ((2 * Math.PI) / MOTION)).toBeCloseTo(1, 6)
 	})
 })
 
@@ -134,11 +137,11 @@ describe('return period', () => {
 	const period = (2 * Math.PI) / MOTION
 
 	test('finds when a moon is back on its starting direction from an approximate period', () => {
-		expect(returnPeriod((t) => circular(t), start, period * 1.02) / period).toBeCloseTo(1, 9)
-		expect(returnPeriod((t) => circular(t, true), start, period * 0.97) / period).toBeCloseTo(1, 9)
+		expect(returnPeriod((t) => circular(t), start, period * 1.02)! / period).toBeCloseTo(1, 9)
+		expect(returnPeriod((t) => circular(t, true), start, period * 0.97)! / period).toBeCloseTo(1, 9)
 	})
 
-	test('keeps a guess too far from any return', () => {
-		expect(returnPeriod((t) => circular(t), start, period * 1.5)).toBe(period * 1.5)
+	test('settles on nothing from a guess too far from any return', () => {
+		expect(returnPeriod((t) => circular(t), start, period * 1.5)).toBeUndefined()
 	})
 })

@@ -49,6 +49,22 @@ export function kernelOrbitRequest(selection: MoonSelection | undefined, display
 	return typeof selection === 'number' ? [selection] : undefined
 }
 
+// What a view asks the server for its kernel moons, beside the instant.
+export interface KernelMoonRequest {
+	// The kernel moons whose apparent orbits are sampled.
+	readonly kernelOrbits?: KernelOrbitRequest
+	// The selected kernel moon, whose real period the card shows even without its orbit.
+	readonly kernelMoon?: number
+}
+
+// The kernel moon fields of a view's state request: the orbits it draws (kernelOrbitRequest) and the selected kernel
+// moon, while the kernel moons are shown.
+export function kernelMoonRequest(selection: MoonSelection | undefined, display: OrbitDisplay, showKernelMoons: boolean): KernelMoonRequest {
+	const kernelOrbits = kernelOrbitRequest(selection, display, showKernelMoons)
+	const kernelMoon = showKernelMoons && typeof selection === 'number' ? selection : undefined
+	return { ...(kernelOrbits && { kernelOrbits }), ...(kernelMoon !== undefined && { kernelMoon }) }
+}
+
 // Whether the apparent orbit of a moon (a major moon's key or a kernel moon's NAIF code) is drawn: every orbit, or the
 // selected moon's, as `display` says.
 export function orbitShown(moon: MoonSelection, selection: MoonSelection | undefined, display: OrbitDisplay) {

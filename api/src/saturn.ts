@@ -102,9 +102,9 @@ export class SaturnPlannerService {
 
 	// Saturn, its rings and its moons at an instant, all from one moons source, and the other moons the enabled kernels
 	// place.
-	async moonsState({ time, kernelOrbits }: SaturnStateRequest, signal?: AbortSignal): Promise<SaturnMoonsState> {
+	async moonsState({ time, kernelOrbits, kernelMoon }: SaturnStateRequest, signal?: AbortSignal): Promise<SaturnMoonsState> {
 		const { results, source, snapshot } = await withSaturnianSource(this.options.kernels, 'moons', 1, (ephemeris) => computeMoonsState(ephemeris, time), undefined, signal)
-		const kernelMoons = kernelMoonsAt(this.options.kernels.current(), SATURN_KERNEL_MOONS, time, kernelOrbits)
+		const kernelMoons = kernelMoonsAt(this.options.kernels.current(), SATURN_KERNEL_MOONS, time, kernelOrbits, kernelMoon)
 		return { ...results[0], model: SATURN_RING_DRAWING, signature: saturnSignature('moons', source, snapshot), ...(kernelMoons && { kernelMoons }) }
 	}
 

@@ -145,6 +145,8 @@ export interface SaturnStateRequest {
 	readonly time: number
 	// The kernel moons whose apparent orbits are sampled; none when absent.
 	readonly kernelOrbits?: KernelOrbitRequest
+	// NAIF code of the kernel moon selected in the view, whose return period is solved even without its orbit.
+	readonly kernelMoon?: number
 }
 
 // The centre of a moon's shadow on Saturn's globe.

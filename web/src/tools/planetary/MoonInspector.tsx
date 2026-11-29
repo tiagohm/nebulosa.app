@@ -6,8 +6,9 @@ import { IconButton } from '../../ui/IconButton'
 import { type MoonDetail, moonDistanceKm } from './moons'
 
 // The card of the moon selected in a planetary planner's View, shown under the View: where the moon is against the
-// planet (its separation, position angle, distance, and side of the planet) beside its osculating orbit, for a major
-// moon its magnitude and state, and where its position comes from. Every value is the server's.
+// planet (its separation, position angle, distance, and side of the planet) beside its orbit (its real period and its
+// osculating elements), for a major moon its magnitude and state, and where its position comes from. Every value is
+// the server's.
 
 export interface MoonInspectorProps {
 	readonly moon: MoonDetail
@@ -35,6 +36,8 @@ function formatDistance(km: number, radiusKm: number, planet: string) {
 export function MoonInspector({ moon, planet, planetRadiusKm, onClose }: MoonInspectorProps) {
 	const { elements } = moon
 	const retrograde = elements !== undefined && elements.inclination > Math.PI / 2
+	// The real period, the time to come back to the same direction, when the server solved it; else the two-body one.
+	const period = elements?.returnPeriod ?? elements?.period
 
 	return (
 		<section className="flex flex-col gap-3 rounded-md border border-line-100 bg-base-100 p-3">
@@ -60,12 +63,16 @@ export function MoonInspector({ moon, planet, planetRadiusKm, onClose }: MoonIns
 				</DataList>
 				{elements && (
 					<DataList>
-						{elements.period !== undefined && (
-							<DataRow label="Period" title="Osculating, two-body with the system's mass">
-								{formatPeriod(elements.period)}
+						{period !== undefined && (
+							<DataRow label="Period" title={elements.returnPeriod !== undefined ? 'Time to come back to the same direction, from the ephemeris' : "Osculating, two-body with the system's mass"}>
+								{formatPeriod(period)}
 							</DataRow>
 						)}
-						{elements.semiMajorAxis !== undefined && <DataRow label="Semi-major axis">{formatKilometers(moonDistanceKm(elements.semiMajorAxis))}</DataRow>}
+						{elements.semiMajorAxis !== undefined && (
+							<DataRow label="Semi-major axis" title="Osculating, two-body with the system's mass">
+								{formatKilometers(moonDistanceKm(elements.semiMajorAxis))}
+							</DataRow>
+						)}
 						<DataRow label="Eccentricity">{formatFixed(elements.eccentricity, 4)}</DataRow>
 						<DataRow label="Inclination" title={`To ${planet}'s equator`}>
 							{`${formatDegrees(elements.inclination, 1)}${retrograde ? ' (retrograde)' : ''}`}

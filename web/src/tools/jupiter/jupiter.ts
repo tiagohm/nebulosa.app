@@ -5,7 +5,7 @@ import type { SiteLocation } from '../../location/site'
 import { type SkyClock, skyClock } from '../../sky/clock'
 import { createRequestGuard } from '../../sky/selection'
 import { planningSite, showTargetInSky } from '../observingplanner/observingplanner'
-import { type KernelFileNames, kernelMoonDetail, kernelOrbitRequest, orbitDisplay, majorMoonDetail, type MoonDetail, type MoonSelection, selectedMoon } from '../planetary/moons'
+import { type KernelFileNames, kernelMoonDetail, kernelMoonRequest, orbitDisplay, majorMoonDetail, type MoonDetail, type MoonSelection, selectedMoon } from '../planetary/moons'
 import { browserPlannerIo, errorMessage, eveningOf, interpolateTrack as interpolateMoons, type MoonPosition, type PlanetOrientation, type PlanetPeriod, type PlanetRate, type PlannerIo, playClock, scheduleLoad, screenOffset, setTime, syncSkyClock } from '../planetary/planetary'
 import type { BodyNames } from '../spicekernels/format'
 
@@ -185,7 +185,7 @@ export async function loadState(state: JupiterPlannerState, io: PlannerIo = brow
 	const request = stateGuard.begin()
 
 	try {
-		const answer = await fetchJson<JupiterState>(io, '/api/jupiter/state', jsonInit('POST', { time: state.time, kernelOrbits: kernelOrbitRequest(state.selectedMoon, orbitDisplay(state.showOrbits, state.showAllOrbits), state.showKernelMoons) }, request.signal))
+		const answer = await fetchJson<JupiterState>(io, '/api/jupiter/state', jsonInit('POST', { time: state.time, ...kernelMoonRequest(state.selectedMoon, orbitDisplay(state.showOrbits, state.showAllOrbits), state.showKernelMoons) }, request.signal))
 		if (!request.current()) return
 		state.state = answer
 		state.stateError = undefined

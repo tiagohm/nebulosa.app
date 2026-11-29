@@ -23,7 +23,7 @@ Planetary observers need to know when the moons, their shadows, and the Great Re
 
 - Contacts are geocentric and never change with the site; the site only decides what can be watched.
 - Horizons is never asked; a kernel computation that misses anything is rerun whole on the theories, so one answer never mixes sources.
-- A moon only the kernels hold is placed wholly from the kernels, Jupiter's centre included, even beside Galileans from the theories, and is named by the kernels that placed it; it is only drawn and inspected at the instant, with no track or phenomenon, and the orbit its inspector shows is osculating, two-body with the system's mass.
+- A moon only the kernels hold is placed wholly from the kernels, Jupiter's centre included, even beside Galileans from the theories, and is named by the kernels that placed it; it is only drawn and inspected at the instant, with no track or phenomenon, and the orbital elements its inspector shows are osculating, two-body with the system's mass, beside its real period, the time it takes to come back to the same direction on the ephemeris.
 - A kernel change during a scan restarts it; nothing partial is answered.
 - Without a Great Red Spot model no transit is predicted; the model is never fetched or defaulted, and an old one is marked stale but still used.
 - Mutual events carry no photometry, and tracks are for display only, never for contacts.

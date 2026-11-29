@@ -23,13 +23,14 @@ import { type ApiFetch, browserFetch, jsonInit, responseError } from '../../http
 // this mirror is fed by GET /api/spice-kernels, the spiceKernels:changed events (which make it read the snapshot again)
 // and the spiceKernels:jobUpdated events (which carry a job), and no tab, profile, or route change starts, stops, or
 // changes anything in it. Revisions order the snapshot and the events within one server process (epoch), so a snapshot
-// older than an event already applied never brings back a stale state.
+// older than an event already applied never brings back a stale state. A job update changes no kernel, so it never
+// advances the revision of the library the views read again on; it is applied over every snapshot older than it.
 
 // Library known to the tab and the requests in flight.
 export interface SpiceKernelsState {
 	// Server process the library belongs to; absent before the first snapshot.
 	epoch?: string
-	// Latest revision applied from the server.
+	// Latest revision of the library applied from the server: of its snapshot, never of a job update.
 	revision: number
 	// Latest snapshot; absent before the first one.
 	snapshot?: SpiceKernelLibrarySnapshot
@@ -47,14 +48,25 @@ export const spiceKernelsState = proxy<SpiceKernelsState>({ revision: 0, pending
 // Generation of the latest snapshot request; an older response is dropped.
 let generation = 0
 
+// Latest update of each job applied since the snapshot, with its revision, applied again over a snapshot older than it.
+let jobUpdates = new Map<string, { readonly revision: number; readonly job: SpiceKernelJob }>()
+
 // Replaces the library with a snapshot of the server, unless it is older than the events already applied. A change of the
 // offline switch, from this tab or another, drops the failure of the last attempt of this tab to change it.
 export function applySpiceKernelSnapshot(state: SpiceKernelsState, snapshot: SpiceKernelLibrarySnapshot) {
 	if (snapshot.epoch === state.epoch && snapshot.revision < state.revision) return
 	if (state.snapshot && state.snapshot.offline !== snapshot.offline) delete state.errors.settings
+	if (snapshot.epoch !== state.epoch) jobUpdates = new Map()
 	state.epoch = snapshot.epoch
 	state.revision = snapshot.revision
-	state.snapshot = snapshot
+	let shown = snapshot
+
+	for (const [jobId, update] of jobUpdates) {
+		if (update.revision <= snapshot.revision) jobUpdates.delete(jobId)
+		else shown = withJob(shown, update.job)
+	}
+
+	state.snapshot = shown
 }
 
 // Fetches the library again; called on every socket (re)open and after every change event. A failure of the latest
@@ -85,7 +97,9 @@ export function handleSpiceKernelEvent(state: SpiceKernelsState, event: ServerEv
 	if (event.epoch === state.epoch && event.revision <= state.revision) return
 
 	if (event.type === 'spiceKernels:jobUpdated' && event.epoch === state.epoch && state.snapshot) {
-		state.revision = event.revision
+		const known = jobUpdates.get(event.job.jobId)
+		if (known && known.revision >= event.revision) return
+		jobUpdates.set(event.job.jobId, { revision: event.revision, job: event.job })
 		state.snapshot = withJob(state.snapshot, event.job)
 		return
 	}

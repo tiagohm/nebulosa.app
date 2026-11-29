@@ -57,9 +57,28 @@ test('a job update replaces its job without reading the snapshot', () => {
 
 	handleSpiceKernelEvent(s, { type: 'spiceKernels:jobUpdated', epoch: 'a', revision: 2, job: { ...job('j1', 'running'), bytes: 10, totalBytes: 100 } }, request)
 
-	expect(s.revision).toBe(2)
+	// A job update changes no kernel, so the views that read the library again on its revision are left alone.
+	expect(s.revision).toBe(1)
 	expect(s.snapshot?.jobs).toEqual([{ ...job('j1', 'running'), bytes: 10, totalBytes: 100 }])
 	expect(activeJobs(s.snapshot).map((e) => e.jobId)).toEqual(['j1'])
+})
+
+test('a change read while a job progresses is applied, with the job as its latest update says', async () => {
+	const s = state()
+	applySpiceKernelSnapshot(s, snapshot('a', 9, [job('j1', 'running')]))
+	const pending = Promise.withResolvers<Response>()
+	const request = (() => pending.promise) as unknown as typeof fetch
+
+	// A kernel is enabled while a download runs: its progress reaches the tab before the snapshot of the change.
+	handleSpiceKernelEvent(s, { type: 'spiceKernels:changed', epoch: 'a', revision: 10 }, request)
+	handleSpiceKernelEvent(s, { type: 'spiceKernels:jobUpdated', epoch: 'a', revision: 11, job: { ...job('j1', 'running'), bytes: 50, totalBytes: 100 } }, request)
+	const kernel = { id: 'k1' } as unknown as SpiceKernelSummary
+	pending.resolve(new Response(JSON.stringify({ ...snapshot('a', 10, [{ ...job('j1', 'running'), bytes: 20, totalBytes: 100 }]), kernels: [kernel] })))
+	await Bun.sleep(0)
+
+	expect(s.snapshot?.kernels).toEqual([kernel])
+	expect(s.revision).toBe(10)
+	expect(s.snapshot?.jobs).toEqual([{ ...job('j1', 'running'), bytes: 50, totalBytes: 100 }])
 })
 
 test('a snapshot request answered after a newer one is dropped', async () => {

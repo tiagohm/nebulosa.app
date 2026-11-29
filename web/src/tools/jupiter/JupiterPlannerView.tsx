@@ -1,4 +1,5 @@
 import type { JupiterEvent } from 'api'
+import { JUPITER_EQUATORIAL_RADIUS_KM } from 'nebulosa/src/core/constants'
 import { useEffect, useMemo, useRef } from 'react'
 import { useSnapshot } from 'valtio'
 import { formatArcsec, formatDegrees, formatFullTurn, formatSentence } from '../../format'
@@ -15,10 +16,13 @@ import { Notice } from '../../ui/Notice'
 import { SegmentedControl } from '../../ui/SegmentedControl'
 import { Select } from '../../ui/Select'
 import { StatusBadge } from '../../ui/StatusBadge'
+import { MoonInspector } from '../planetary/MoonInspector'
+import { viewHalfWidth } from '../planetary/moons'
 import { PanZoomSurface, usePanZoom } from '../planetary/PanZoom'
 import { browserPlannerIo, eveningOf, followNow, openKernelLibrary, ORIENTATION_LABELS, PLANET_ORIENTATIONS, type PlanetOrientation, periodRange, setTime } from '../planetary/planetary'
 import { PlanetCompass } from '../planetary/PlanetCompass'
 import { TimeBar } from '../planetary/TimeBar'
+import { bodyNames } from '../spicekernels/format'
 import { spiceKernelsState } from '../spicekernels/spicekernels'
 import { EventInspector, EventTimeline } from './EventTimeline'
 import { GrsSettings } from './GrsSettings'
@@ -28,6 +32,7 @@ import {
 	eventHalfWidth,
 	FALLBACK_LABELS,
 	GALILEAN_MOONS,
+	inspectedMoon,
 	interpolateTrack,
 	type JupiterPlannerState,
 	type JupiterVisibilityFilter,
@@ -43,8 +48,10 @@ import {
 	play,
 	scheduleState,
 	selectEvent,
+	selectMoon,
 	shownEvents,
 	showJupiterInSky,
+	shownKernelMoons,
 	VISIBILITY_FILTERS,
 } from './jupiter'
 import { JupiterViewer } from './JupiterViewer'
@@ -92,7 +99,12 @@ export function JupiterPlanner() {
 	const kernels = useSnapshot(spiceKernelsState)
 	// A new kernel generation may change every answer, so they are all read again.
 	const kernelKey = `${kernels.snapshot?.generation ?? -1}`
-	const zoom = usePanZoom(ZOOM)
+	const kernelMoons = shownKernelMoons(state)
+	// The whole system reaches the farthest moon the kernels place while they are shown.
+	const zoom = usePanZoom({ ...ZOOM, maxHalfWidth: viewHalfWidth(ZOOM.maxHalfWidth, kernelMoons) })
+	const names = bodyNames(kernels.snapshot?.kernels ?? [])
+	const files = new Map((kernels.snapshot?.kernels ?? []).map((kernel) => [kernel.id, kernel.name]))
+	const inspected = inspectedMoon(state, names, files)
 	const panelState = useWorkspacePanel('tools')
 	const scroller = useRef<HTMLDivElement>(null)
 	const viewer = useRef<HTMLDivElement>(null)
@@ -216,6 +228,7 @@ export function JupiterPlanner() {
 			</CollapsibleSection>
 			<CollapsibleSection id="jupiter.view" title="View" summary={ORIENTATION_LABELS[state.orientation]} defaultOpen={false}>
 				<Select label="Orientation" options={PLANET_ORIENTATIONS} value={state.orientation} format={(value: PlanetOrientation) => ORIENTATION_LABELS[value]} onChange={(value) => (jupiterPlannerState.orientation = value)} />
+				{(state.state?.kernelMoons?.moons.length ?? 0) > 0 && <Checkbox label="Minor moons" checked={state.showKernelMoons} onChange={(on) => (jupiterPlannerState.showKernelMoons = on)} />}
 			</CollapsibleSection>
 			<GrsSettings timeZone={displayZone.zone} />
 			<CollapsibleSection id="jupiter.ephemeris" title="Ephemeris" summary={source ? (source.kind === 'spk' ? 'SPICE kernels' : 'VSOP87E + L1.2') : undefined} defaultOpen={false}>
@@ -259,9 +272,25 @@ export function JupiterPlanner() {
 					)}
 					<div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
 						<div ref={viewer} className="flex min-w-0 scroll-mt-4 flex-col gap-2 lg:col-start-1 lg:row-start-2">
-							<PanZoomSurface zoom={zoom} planetHalfWidth={PLANET_HALF_WIDTH} planet="Jupiter" legend={<PlanetCompass orientation={state.orientation} />}>
-								<JupiterViewer state={state.state} positions={positions} orientation={state.orientation} box={zoom.box} radiiPerPixel={zoom.radiiPerPixel} moons={state.moons} highlight={selected?.moons} highlightSpot={selected?.kind === 'grsTransit'} />
-							</PanZoomSurface>
+							<div className="relative">
+								<PanZoomSurface zoom={zoom} planetHalfWidth={PLANET_HALF_WIDTH} planet="Jupiter" legend={<PlanetCompass orientation={state.orientation} />}>
+									<JupiterViewer
+										state={state.state}
+										positions={positions}
+										orientation={state.orientation}
+										box={zoom.box}
+										radiiPerPixel={zoom.radiiPerPixel}
+										moons={state.moons}
+										highlight={selected?.moons}
+										highlightSpot={selected?.kind === 'grsTransit'}
+										kernelMoons={kernelMoons}
+										names={names}
+										selectedMoon={state.selectedMoon}
+										onSelectMoon={(moon) => selectMoon(jupiterPlannerState, moon)}
+									/>
+								</PanZoomSurface>
+								{inspected && <MoonInspector moon={inspected} planet="Jupiter" planetRadiusKm={JUPITER_EQUATORIAL_RADIUS_KM} onClose={() => (jupiterPlannerState.selectedMoon = undefined)} />}
+							</div>
 							{state.stateError && <Notice error>{formatSentence(state.stateError)}</Notice>}
 							{grs.grs && !grs.grs.model && (
 								<Notice>

@@ -16,10 +16,13 @@ import { Notice } from '../../ui/Notice'
 import { SegmentedControl } from '../../ui/SegmentedControl'
 import { Select } from '../../ui/Select'
 import { StatusBadge } from '../../ui/StatusBadge'
+import { MoonInspector } from '../planetary/MoonInspector'
+import { viewHalfWidth } from '../planetary/moons'
 import { PanZoomSurface, usePanZoom } from '../planetary/PanZoom'
 import { browserPlannerIo, eveningOf, followNow, openKernelLibrary, ORIENTATION_LABELS, PLANET_ORIENTATIONS, type PlanetOrientation, periodRange } from '../planetary/planetary'
 import { PlanetCompass } from '../planetary/PlanetCompass'
 import { TimeBar } from '../planetary/TimeBar'
+import { bodyNames } from '../spicekernels/format'
 import { spiceKernelsState } from '../spicekernels/spicekernels'
 import { ApparitionChart } from './ApparitionChart'
 import { ElongationTable, elongationVisibility } from './ElongationTable'
@@ -36,6 +39,7 @@ import {
 	describeSource,
 	FACE_ON_RATIO,
 	FALLBACK_LABELS,
+	inspectedMoon,
 	interpolateTrack,
 	isPlannerPlanet,
 	loadApparition,
@@ -53,6 +57,7 @@ import {
 	PLANET_HALF_WIDTH,
 	PLANET_HAS_MOONS,
 	PLANET_LABELS,
+	PLANET_RADIUS_KM,
 	type PlanetPlannerState,
 	type PlanetTab,
 	PLANNER_PLANETS,
@@ -61,7 +66,9 @@ import {
 	play,
 	scheduleState,
 	selectElongation,
+	selectMoon,
 	showPlanetInSky,
+	shownKernelMoons,
 	sourceName,
 	SYSTEM_HALF_WIDTH,
 } from './planets'
@@ -109,15 +116,38 @@ function ErrorNotice({ what, message, onRetry }: { readonly what: string; readon
 // its own view (OPENING_HALF_WIDTH): the close-up of Mercury, Venus, and Mars, the whole system of the others.
 function PlanetViewerPanel({ state }: { readonly state: PlanetPlannerState }) {
 	const planet = state.planet
-	const half = SYSTEM_HALF_WIDTH[planet]
+	const kernels = useSnapshot(spiceKernelsState)
+	const kernelMoons = shownKernelMoons(state)
+	// The whole system reaches the farthest moon the kernels place while they are shown.
+	const half = viewHalfWidth(SYSTEM_HALF_WIDTH[planet], kernelMoons)
+	const names = bodyNames(kernels.snapshot?.kernels ?? [])
+	const files = new Map((kernels.snapshot?.kernels ?? []).map((kernel) => [kernel.id, kernel.name]))
+	const inspected = inspectedMoon(state, names, files)
 	const zoom = usePanZoom({ maxHalfWidth: half, minHalfWidth: 0.5, initialHalfWidth: OPENING_HALF_WIDTH[planet], aspect: ASPECT })
 	const positions = state.playing && state.time !== undefined ? interpolateTrack(state.track, state.time) : undefined
 	const answer = state.state?.planet === planet ? state.state : undefined
 
 	return (
-		<PanZoomSurface zoom={zoom} planetHalfWidth={PLANET_HALF_WIDTH} planet={PLANET_LABELS[planet]} wholeLabel={answer?.moons ? 'Whole system' : 'Whole view'} legend={<PlanetCompass orientation={state.orientation} />}>
-			<PlanetViewer state={answer} positions={positions} orientation={state.orientation} box={zoom.box} radiiPerPixel={zoom.radiiPerPixel} highlight={state.highlight} showOrbits={state.showOrbits} showMap={state.showMap} showFeatures={state.showFeatures} />
-		</PanZoomSurface>
+		<div className="relative">
+			<PanZoomSurface zoom={zoom} planetHalfWidth={PLANET_HALF_WIDTH} planet={PLANET_LABELS[planet]} wholeLabel={answer?.moons ? 'Whole system' : 'Whole view'} legend={<PlanetCompass orientation={state.orientation} />}>
+				<PlanetViewer
+					state={answer}
+					positions={positions}
+					orientation={state.orientation}
+					box={zoom.box}
+					radiiPerPixel={zoom.radiiPerPixel}
+					highlight={state.highlight}
+					showOrbits={state.showOrbits}
+					showMap={state.showMap}
+					showFeatures={state.showFeatures}
+					kernelMoons={kernelMoons}
+					names={names}
+					selectedMoon={state.selectedMoon}
+					onSelectMoon={(moon) => selectMoon(planetPlannerState, moon)}
+				/>
+			</PanZoomSurface>
+			{inspected && <MoonInspector moon={inspected} planet={PLANET_LABELS[planet]} planetRadiusKm={PLANET_RADIUS_KM[planet]} onClose={() => (planetPlannerState.selectedMoon = undefined)} />}
+		</div>
 	)
 }
 
@@ -272,6 +302,7 @@ export function PlanetPlanner() {
 			<CollapsibleSection id="planets.view" title="View" summary={ORIENTATION_LABELS[state.orientation]}>
 				<Select label="Orientation" options={PLANET_ORIENTATIONS} value={state.orientation} format={(value: PlanetOrientation) => ORIENTATION_LABELS[value]} onChange={(value) => (planetPlannerState.orientation = value)} />
 				{hasMoons && <Checkbox label="Apparent orbits" checked={state.showOrbits} onChange={(on) => (planetPlannerState.showOrbits = on)} />}
+				{(answer?.kernelMoons?.moons.length ?? 0) > 0 && <Checkbox label="Minor moons" checked={state.showKernelMoons} onChange={(on) => (planetPlannerState.showKernelMoons = on)} />}
 				{planet === 'mars' && <Checkbox label="Albedo map" checked={state.showMap} onChange={(on) => (planetPlannerState.showMap = on)} />}
 				{planet === 'mars' && state.showMap && <Checkbox label="Albedo feature names" checked={state.showFeatures} onChange={(on) => (planetPlannerState.showFeatures = on)} />}
 			</CollapsibleSection>

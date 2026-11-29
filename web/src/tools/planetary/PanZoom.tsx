@@ -98,6 +98,16 @@ export function usePanZoom({ maxHalfWidth, minHalfWidth, initialHalfWidth, aspec
 	const pointers = useRef(new Map<number, GesturePointer>())
 	const anchor = useRef<GestureAnchor>(undefined)
 	const press = useRef<{ x: number; y: number; dragged: boolean }>(undefined)
+	// Half-width of the whole system the transform was made for. A new one, such as when the other moons the kernels
+	// place widen the system, rescales the zoom so the visible view stays where it is (its offset in pixels keeps its
+	// centre); a view wider than the new whole system becomes the whole system.
+	const [scaledFor, setScaledFor] = useState(maxHalfWidth)
+
+	if (scaledFor !== maxHalfWidth) {
+		setScaledFor(maxHalfWidth)
+		const k = (transform.k * maxHalfWidth) / scaledFor
+		setTransform(k < 1 ? WHOLE : { ...transform, k: Math.min(k, maxZoom) })
+	}
 
 	// Follows the surface's width, which sets the pixels of the transform, and zooms around the pointer with the wheel
 	// held with Ctrl or ⌘, as a trackpad pinch arrives; the listener is not passive so that wheel neither zooms the page

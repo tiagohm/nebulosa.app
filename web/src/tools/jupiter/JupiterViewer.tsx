@@ -1,9 +1,12 @@
-import type { JupiterState } from 'api'
+import type { JupiterState, KernelMoonState } from 'api'
 import { RAD2DEG } from 'nebulosa/src/core/constants'
 import { useId } from 'react'
 import { formatDegrees, formatFixed, formatFullTurn } from '../../format'
+import { KernelMoonMarks } from '../planetary/KernelMoonMarks'
+import type { MoonSelection } from '../planetary/moons'
 import type { ViewBox } from '../planetary/PanZoom'
 import { type MoonPosition, type PlanetOrientation, screenOffset } from '../planetary/planetary'
+import type { BodyNames } from '../spicekernels/format'
 import { type GalileanMoon, GALILEAN_MOONS, MOON_COLORS, MOON_INITIALS, MOON_LABELS } from './jupiter'
 
 // Schematic view of Jupiter and its Galilean satellites at the tool's instant, over the rectangle the pan and zoom show: the oblate disk turned by the position angle
@@ -11,8 +14,9 @@ import { type GalileanMoon, GALILEAN_MOONS, MOON_COLORS, MOON_INITIALS, MOON_LAB
 // the Great Red Spot from the operator's model at a schematic latitude. Sizes and offsets are in Jupiter's apparent
 // equatorial radii, from the server; the faint belts are decoration, not observed cloud features. Moon positions may be
 // interpolated from the tracks while the clock plays; states, shadows, and the spot are the exact view's. The moons of
-// the selected event (and the spot of a selected transit) are ringed in the accent. Marks and labels are sized in CSS
-// pixels, so they read the same at every zoom and width; the compass is drawn beside the view (PlanetCompass), never
+// the selected event (and the spot of a selected transit) are ringed in the accent, as is the moon selected for the
+// inspector, and a click on a moon selects it; the other moons the kernels place are small dots (KernelMoonMarks).
+// Marks and labels are sized in CSS pixels, so they read the same at every zoom and width; the compass is drawn beside the view (PlanetCompass), never
 // over a moon. Colours are the jupiter-* and moon-* tokens of web/src/index.css.
 
 // Smallest drawn radius of a moon and of a shadow, in CSS pixels, so they stay visible at any zoom.
@@ -44,10 +48,18 @@ export interface JupiterViewerProps {
 	readonly highlight?: readonly GalileanMoon[]
 	// Whether the Great Red Spot is ringed, for a selected transit of it.
 	readonly highlightSpot?: boolean
+	// The other moons the kernels place, drawn as small dots; absent or empty to draw none.
+	readonly kernelMoons?: readonly KernelMoonState[]
+	// Names the kernels give their moons.
+	readonly names?: BodyNames
+	// The moon selected for the inspector, ringed in the accent.
+	readonly selectedMoon?: MoonSelection
+	// Selects a moon, major or from the kernels.
+	readonly onSelectMoon?: (moon: MoonSelection) => void
 }
 
 // Schematic view of Jupiter and its moons.
-export function JupiterViewer({ state, positions, orientation, box, radiiPerPixel, moons, highlight = [], highlightSpot = false }: JupiterViewerProps) {
+export function JupiterViewer({ state, positions, orientation, box, radiiPerPixel, moons, highlight = [], highlightSpot = false, kernelMoons = [], names, selectedMoon, onSelectMoon }: JupiterViewerProps) {
 	const viewBox = `${box.x} ${box.y} ${box.width} ${box.height}`
 	const halfWidth = box.width / 2
 	const pixel = radiiPerPixel ?? box.width / 600
@@ -84,10 +96,10 @@ export function JupiterViewer({ state, positions, orientation, box, radiiPerPixe
 		const [x, y] = screenOffset(east, north, orientation)
 		const r = Math.max(exact.radius, minimum)
 		const umbra = exact.eclipse === 'umbra'
-		const ringed = highlight.includes(moon)
+		const ringed = highlight.includes(moon) || selectedMoon === moon
 		const ring = r + RING_GAP_PX * pixel
 		return (
-			<g key={moon}>
+			<g key={moon} className={onSelectMoon ? 'cursor-pointer' : undefined} onClick={onSelectMoon && (() => onSelectMoon(moon))}>
 				<circle cx={x} cy={y} r={r} fill={umbra ? 'none' : MOON_COLORS[moon]} fillOpacity={exact.eclipse === 'penumbra' ? 0.5 : 1} stroke={MOON_COLORS[moon]} strokeWidth={r * 0.35} strokeDasharray={umbra ? `${r * 0.6} ${r * 0.4}` : undefined}>
 					<title>{`${MOON_LABELS[moon]}${exact.disk === 'transit' ? ', in transit' : exact.disk === 'occulted' ? ', behind Jupiter' : ''}${umbra ? ", in Jupiter's shadow" : exact.eclipse === 'penumbra' ? ", in Jupiter's penumbra" : ''}${ringed ? ', taking part in the selected event' : ''}`}</title>
 				</circle>
@@ -112,6 +124,7 @@ export function JupiterViewer({ state, positions, orientation, box, radiiPerPixe
 					<ellipse cx={0} cy={0} rx={1} ry={ratio} />
 				</clipPath>
 			</defs>
+			<KernelMoonMarks moons={kernelMoons.filter((moon) => moon.depth < 0)} orientation={orientation} pixel={pixel} selected={typeof selectedMoon === 'number' ? selectedMoon : undefined} names={names} onSelect={onSelectMoon} />
 			{behind.map(moonMark)}
 			<g transform={`rotate(${rotation})`}>
 				<ellipse cx={0} cy={0} rx={1} ry={ratio} fill="var(--color-jupiter-disk)" stroke="var(--color-line-200)" strokeWidth={pixel} />
@@ -143,6 +156,7 @@ export function JupiterViewer({ state, positions, orientation, box, radiiPerPixe
 			</g>
 			{spot && highlightSpot && <ellipse cx={spot[0]} cy={spot[1]} rx={GRS_AXES[0] + RING_GAP_PX * pixel} ry={GRS_AXES[1] + RING_GAP_PX * pixel} transform={`rotate(${rotation} ${spot[0]} ${spot[1]})`} fill="none" stroke="var(--color-accent)" strokeWidth={RING_STROKE_PX * pixel} />}
 			{front.map(moonMark)}
+			<KernelMoonMarks moons={kernelMoons.filter((moon) => moon.depth >= 0)} orientation={orientation} pixel={pixel} selected={typeof selectedMoon === 'number' ? selectedMoon : undefined} names={names} onSelect={onSelectMoon} />
 		</svg>
 	)
 }

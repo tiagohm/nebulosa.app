@@ -6,6 +6,7 @@ import {
 	computeState,
 	computeTrack,
 	grsStatus,
+	JUPITER_KERNEL_MOONS,
 	JUPITER_MODEL_VERSION,
 	type JupiterEvents,
 	type JupiterEventsRequest,
@@ -24,6 +25,7 @@ import {
 } from './jupiter.astronomy'
 import type { JupiterGrsSaveOutcome, JupiterGrsSaveRequest, JupiterGrsSettings, JupiterGrsStore } from './jupiter.store'
 import { LruCache } from './lrucache'
+import { kernelMoonsAt } from './planetary.moons'
 import type { PlanetarySourceErrorCode } from './planetary.source'
 import { SiteNightCache } from './planetary.visibility'
 import type { SpiceKernelSnapshot } from './spicekernels.runtime'
@@ -32,7 +34,8 @@ import type { SpiceKernelSnapshot } from './spicekernels.runtime'
 // instant, the satellite tracks over a range, and the phenomena over a range with their visibility from a site), and
 // the server's Great Red Spot model, the only thing it stores. Predictions are computed on request from one ephemeris
 // source each (see jupiter.astronomy.ts) and kept in bounded in-memory caches whose keys hold every input that changes
-// them, including the kernel generation, the offline switch, and the Great Red Spot revision. Nothing here moves a
+// them, including the kernel generation, the offline switch, and the Great Red Spot revision. The view also carries the other
+// moons the enabled kernels place at the instant, from the kernels alone (planetary.moons.ts). Nothing here moves a
 // device, changes the Sky clock or a site, starts an operation, or asks a remote service.
 
 // Stable codes of the planner's error responses: 409 conflict of a Great Red Spot save, 500 writeFailed, and 503 when the
@@ -83,11 +86,13 @@ export class JupiterPlannerService {
 		return this.options.store.save(model, revision)
 	}
 
-	// The view of Jupiter and its moons at an instant, with the Great Red Spot marker when a model exists.
+	// The view of Jupiter and its moons at an instant, with the Great Red Spot marker when a model exists and the other
+	// moons the enabled kernels place.
 	async state({ time }: JupiterStateRequest, signal?: AbortSignal): Promise<JupiterState> {
 		const { model, revision } = this.options.store.get()
 		const { results, source, snapshot } = await withJovianSource(this.options.kernels, 1, (ephemeris) => computeState(ephemeris, time, model), false, signal)
-		return { ...results[0], grsStatus: grsStatus(model, revision, time), signature: signature(source, snapshot, model ? revision : undefined) }
+		const kernelMoons = kernelMoonsAt(this.options.kernels.current(), JUPITER_KERNEL_MOONS, time)
+		return { ...results[0], grsStatus: grsStatus(model, revision, time), signature: signature(source, snapshot, model ? revision : undefined), ...(kernelMoons && { kernelMoons }) }
 	}
 
 	// The sampled tracks of the moons over a range, cached by range and kernel identity.

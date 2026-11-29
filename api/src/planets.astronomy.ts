@@ -19,13 +19,15 @@ import { DEG2RAD } from 'nebulosa/src/core/constants'
 import { type Vec3, vecAngle, vecCross, vecDot, vecLength, vecMinus, vecNormalize } from 'nebulosa/src/math/linear-algebra/vec3'
 import { normalizePI } from 'nebulosa/src/math/units/angle'
 import type { PlanningBodyCode, PlanningSite } from './observingplanner.astronomy'
+import { type KernelMoons, kernelMoonsAt, moonFacts, type MoonOrbit } from './planetary.moons'
 import { kernelReadiness, type PlanetaryFallbackReason, type PlanetaryKernels, type PlanetaryReadinessReport, type PlanetarySource, type SatelliteSourceConfig, toolkitTime, withSatelliteSource } from './planetary.source'
 import { geographic } from './sky/ephemeris'
 import type { SpiceKernelSnapshot } from './spicekernels.runtime'
 
 // Astronomy of the Planet Observing Planner: Mercury, Venus, Mars, Uranus, Neptune and Pluto at an instant (the apparent
 // disk with its phase, pole and sub-points, the magnitude, and for Mars the central meridian and the season), the
-// apparent view and orbits of their major moons (Phobos and Deimos; Miranda to Oberon; Triton; Charon), the moons'
+// apparent view and orbits of their major moons (Phobos and Deimos; Miranda to Oberon; Triton; Charon) with their
+// distance and osculating orbit, the other moons the kernels place at the instant (planetary.moons.ts), the moons'
 // sampled tracks and greatest elongations over a period, and the apparition curves over months with the site's best
 // observing altitude. Each planet is one entry of a typed registry that decides which parts exist: Mercury and Venus have
 // no moons, only Mars has a central meridian and a season.
@@ -201,6 +203,10 @@ export interface PlanetMoonState {
 	readonly magnitude: number
 	// The apparent orbit over one revolution from the instant, closed, on the sky of the instant.
 	readonly orbit: { readonly east: readonly number[]; readonly north: readonly number[]; readonly depth: readonly number[] }
+	// Distance from the planet's centre at the planet's emission instant, AU.
+	readonly distance: number
+	// Osculating orbit about the planet's centre; absent when it cannot be evaluated.
+	readonly elements?: MoonOrbit
 }
 
 // The moons of a planet at an instant, from one moons source.
@@ -223,6 +229,9 @@ export interface PlanetState {
 	readonly signature: PlanetSignature
 	// The moons; absent for a planet without moons.
 	readonly moons?: PlanetMoons
+	// The other moons the enabled kernels place at the instant, from the kernels alone; absent for a planet without
+	// moons or when the kernels cannot place the planet.
+	readonly kernelMoons?: KernelMoons
 }
 
 // Milliseconds per day.
@@ -656,6 +665,8 @@ function planetEntry<B extends string, M extends B>(definition: PlanetDefinition
 	}
 
 	const bodiesOf = (scope: PlanetScope) => (scope === 'moons' ? system.bodies : planetBodies)
+	// The planet as the kernel moons need it: its disk, its centre, its barycentre and the moons drawn as major.
+	const kernelSystem = { model, centre, barycentre: definition.barycentre, major: moons.map((moon) => system.naif[moon]) }
 
 	// Runs `count` chunks of a computation of `scope` on one source.
 	const sourced = <T>(kernels: PlanetKernels, scope: PlanetScope, count: number, chunk: (ephemeris: E, index: number) => T, interpolated: boolean, signal?: AbortSignal) => withSatelliteSource(kernels, configs[scope], bodiesOf(scope), count, chunk, interpolated ? ephemerisOf(scope, true) : undefined, signal)
@@ -754,7 +765,8 @@ function planetEntry<B extends string, M extends B>(definition: PlanetDefinition
 			}
 			orbitRatio = major > 0 ? minor / major : 0
 			const { east, north, depth, radius, separation, positionAngle, diskClearance, disk, eclipse } = view
-			return { moon: moon as PlannerMoon, east, north, depth, radius, separation, positionAngle, diskClearance, disk, eclipse, magnitude, orbit }
+			const facts = moonFacts(ephemeris.position, moon as K, planet, state.emissionTime, definition.barycentre, state.pole)
+			return { moon: moon as PlannerMoon, east, north, depth, radius, separation, positionAngle, diskClearance, disk, eclipse, magnitude, orbit, ...facts }
 		})
 
 		return { moons: states, orbitRatio }
@@ -768,13 +780,15 @@ function planetEntry<B extends string, M extends B>(definition: PlanetDefinition
 			const planetAnswer = await sourced(kernels, 'planet', 1, (ephemeris) => diskAt(ephemeris, time), false, signal)
 			const { disk, info } = planetAnswer.results[0]
 			let moonsAnswer: PlanetMoons | undefined
+			let kernelMoons: KernelMoons | undefined
 
 			if (moons.length > 0) {
 				const answer = await sourced(kernels, 'moons', 1, (ephemeris) => moonsAt(ephemeris, time), false, signal)
 				moonsAnswer = { ...answer.results[0], signature: signatureOf('moons', answer.source, answer.snapshot) }
+				kernelMoons = kernelMoonsAt(kernels.current(), kernelSystem, time)
 			}
 
-			return { planet: name, time, features, disk, info, signature: signatureOf('planet', planetAnswer.source, planetAnswer.snapshot), ...(moonsAnswer && { moons: moonsAnswer }) }
+			return { planet: name, time, features, disk, info, signature: signatureOf('planet', planetAnswer.source, planetAnswer.snapshot), ...(moonsAnswer && { moons: moonsAnswer }), ...(kernelMoons && { kernelMoons }) }
 		},
 
 		async track(kernels, { start, end }, signal) {

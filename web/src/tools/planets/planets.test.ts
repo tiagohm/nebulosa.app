@@ -8,6 +8,7 @@ import {
 	apparitionRange,
 	bestAltitudeTime,
 	choosePlanet,
+	inspectedMoon,
 	createPlanetPlannerState,
 	loadTrack,
 	daylightDays,
@@ -21,6 +22,7 @@ import {
 	planetPlannerViewEntry,
 	restoredSunLimit,
 	retreatingCap,
+	selectMoon,
 	sourceName,
 	visualAperture,
 } from './planets'
@@ -236,4 +238,26 @@ test('a moon track answered for a planet no longer chosen is dropped, and a fail
 	state.planet = 'mars'
 	await loadTrack(state, { start: 0, end: 86_400_000 }, { fetch: () => Promise.resolve(Response.json({ error: 'The ephemeris is unavailable' }, { status: 503 })), time: () => 0 })
 	expect(state.trackError).toBe('The ephemeris is unavailable')
+})
+
+test('a moon selected in the View is inspected while drawn, toggled by a second click, and dropped with the planet', () => {
+	const state = createPlanetPlannerState()
+	state.planet = 'pluto'
+	const moon = { moon: 'charon', separation: 4e-6, positionAngle: 0, distance: 1.3e-4, depth: 1, disk: 'clear', eclipse: 'none', magnitude: 17 }
+	const nix = { code: 902, east: 40, north: 0, depth: 1, separation: 1e-5, positionAngle: 1, distance: 3.2e-4, kernels: ['plu060'] }
+	state.state = { planet: 'pluto', moons: { moons: [moon], signature: { source: { kind: 'analytical', planetary: 'VSOP87E+Meeus', satellites: 'synchronous', fallbackReason: 'noKernel' } } }, kernelMoons: { moons: [nix], generation: 1, offline: false } } as never
+
+	selectMoon(state, 902)
+	expect(inspectedMoon(state)).toMatchObject({ name: 'Nix', code: 902, source: 'plu060' })
+	state.showKernelMoons = false
+	expect(inspectedMoon(state)).toBeUndefined()
+
+	selectMoon(state, 'charon')
+	expect(inspectedMoon(state)).toMatchObject({ name: 'Charon', code: 901, magnitude: 17 })
+	selectMoon(state, 'charon')
+	expect(state.selectedMoon).toBeUndefined()
+
+	selectMoon(state, 'charon')
+	choosePlanet(state, 'mars')
+	expect(state.selectedMoon).toBeUndefined()
 })

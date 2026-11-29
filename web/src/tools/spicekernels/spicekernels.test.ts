@@ -182,6 +182,14 @@ test('deleting the only enabled kernel with the Sun strands the enabled small-bo
 	).toEqual([])
 })
 
+test("the satellites of JPL's satellite ephemerides are named, provisional ones in the IAU form", () => {
+	expect(naifName(619)).toBe('Ymir (619)')
+	expect(naifName(519)).toBe('Megaclite (519)')
+	expect(naifName(65067)).toBe('S/2004 S 31 (65067)')
+	expect(naifName(55527)).toBe('S/2011 J 4 (55527)')
+	expect(naifName(75052)).toBe('S/2025 U 1 (75052)')
+})
+
 test('small bodies are named by the kernels that hold them, and negative values by the minus sign', () => {
 	const names = bodyNames([
 		kernel('h', { sourceKind: 'horizons', name: '1 Ceres (A801 AA) (20000001)', targets: [20000001] }),

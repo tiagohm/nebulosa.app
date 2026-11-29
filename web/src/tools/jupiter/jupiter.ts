@@ -5,7 +5,9 @@ import type { SiteLocation } from '../../location/site'
 import { type SkyClock, skyClock } from '../../sky/clock'
 import { createRequestGuard } from '../../sky/selection'
 import { planningSite, showTargetInSky } from '../observingplanner/observingplanner'
+import { type KernelFileNames, kernelMoonDetail, majorMoonDetail, type MoonDetail, type MoonSelection, selectedMoon } from '../planetary/moons'
 import { browserPlannerIo, errorMessage, eveningOf, interpolateTrack as interpolateMoons, type MoonPosition, type PlanetOrientation, type PlanetPeriod, type PlanetRate, type PlannerIo, playClock, scheduleLoad, screenOffset, setTime, syncSkyClock } from '../planetary/planetary'
+import type { BodyNames } from '../spicekernels/format'
 
 // Jupiter Observing Planner of the tab: the tool-local clock and period, the filters, the answers of the server (the view
 // at the clock's instant, the satellite tracks and the events over the period), and the mirror of the server's Great Red
@@ -23,6 +25,9 @@ export const GALILEAN_MOONS: readonly GalileanMoon[] = ['io', 'europa', 'ganymed
 
 // Name of each moon.
 export const MOON_LABELS: Readonly<Record<GalileanMoon, string>> = { io: 'Io', europa: 'Europa', ganymede: 'Ganymede', callisto: 'Callisto' }
+
+// NAIF code of each moon.
+export const MOON_CODES: Readonly<Record<GalileanMoon, number>> = { io: 501, europa: 502, ganymede: 503, callisto: 504 }
 
 // Initial of each moon, drawn beside it.
 export const MOON_INITIALS: Readonly<Record<GalileanMoon, string>> = { io: 'I', europa: 'E', ganymede: 'G', callisto: 'C' }
@@ -117,6 +122,10 @@ export interface JupiterPlannerState {
 	order: JupiterEventOrder
 	// Id of the event selected.
 	selected?: string
+	// Moon selected in the View for the inspector: a Galilean moon or the NAIF code of a moon the kernels place.
+	selectedMoon?: MoonSelection
+	// Whether the other moons the kernels place are drawn.
+	showKernelMoons: boolean
 	// View at the clock's instant, the latest answered.
 	state?: JupiterState
 	// Why the view could not be computed.
@@ -149,6 +158,7 @@ export function createJupiterPlannerState(): JupiterPlannerState {
 		orientation: 'north',
 		visibilityFilter: 'watchable',
 		order: 'time',
+		showKernelMoons: true,
 		trackLoading: false,
 		eventsLoading: false,
 	}
@@ -297,6 +307,29 @@ export function describeSource(signature: JupiterSignature | undefined) {
 	}
 
 	return `VSOP87E + L1.2, because ${FALLBACK_LABELS[source.fallbackReason]}`
+}
+
+// The other moons the kernels place in the view, when they are shown; empty otherwise.
+export function shownKernelMoons(state: Readonly<Pick<JupiterPlannerState, 'state' | 'showKernelMoons'>>) {
+	return state.showKernelMoons ? (state.state?.kernelMoons?.moons ?? []) : []
+}
+
+// The inspector's details of the moon selected in the View: a drawn Galilean moon or a shown kernel moon, named by
+// `names` when a kernel names it; undefined without a selection or when the view does not draw it.
+// Its kernels are named by `files`.
+export function inspectedMoon(state: Readonly<Pick<JupiterPlannerState, 'state' | 'selectedMoon' | 'showKernelMoons' | 'moons'>>, names?: BodyNames, files?: KernelFileNames): MoonDetail | undefined {
+	const view = state.state
+	if (!view) return undefined
+	const major = view.moons.filter((moon) => state.moons.includes(moon.moon))
+	const moon = selectedMoon(state.selectedMoon, major, shownKernelMoons(state))
+	if (!moon) return undefined
+	if ('code' in moon) return kernelMoonDetail(moon, names, files)
+	return majorMoonDetail(moon.moon, MOON_LABELS[moon.moon], MOON_CODES[moon.moon], moon, 'Jupiter', view.signature.source, 'L1.2 theory', files)
+}
+
+// Selects a moon of the View for the inspector, or clears the selection when the moon is selected already.
+export function selectMoon(state: JupiterPlannerState, moon: MoonSelection) {
+	state.selectedMoon = state.selectedMoon === moon ? undefined : moon
 }
 
 // Schedules the request of the exact view after the clock settles, returning its cancellation.

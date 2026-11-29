@@ -149,6 +149,11 @@ describe('state', () => {
 		const io = state.moons[0]
 		expect(io.disk).toBe('transit')
 		expect(io.shadow?.visible).toBeTrue()
+		// Io circles Jupiter in 1.769 days.
+		expect(io.elements?.period).toBeCloseTo(1.769, 1)
+		expect(io.positionAngle).toBeCloseTo(Math.atan2(io.east, io.north), 12)
+		expect(io.separation).toBeGreaterThan(0)
+		expect(state.kernelMoons).toBeUndefined()
 		expect(state.disk.equatorialRadius).toBeGreaterThan(0)
 		expect(state.grs).toBeUndefined()
 		expect(state.grsStatus.quality).toBe('unconfigured')

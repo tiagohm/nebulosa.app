@@ -124,6 +124,12 @@ describe('state', () => {
 		// Mars turns 350.89° a day; near opposition the changing geometry shortens the daily drift to about −8.7°.
 		expect(state.info.centralMeridianDailyDrift! / DEG).toBeCloseTo(-8.7, 0)
 		expect(state.moons?.signature).toMatchObject({ scope: 'moons', source: { kind: 'analytical', satellites: 'MARSSAT' } })
+		// Phobos circles Mars in 0.319 days, prograde near the equator; no kernel places any other moon.
+		const phobos = state.moons!.moons[0]
+		expect(phobos.elements?.period).toBeCloseTo(0.319, 2)
+		expect(phobos.elements!.inclination / DEG).toBeLessThan(3)
+		expect(phobos.distance).toBeGreaterThan(0)
+		expect(state.kernelMoons).toBeUndefined()
 	})
 
 	test('uses a planetary kernel for the planet and the theories for the moons', async () => {

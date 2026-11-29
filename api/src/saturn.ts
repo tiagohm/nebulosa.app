@@ -1,6 +1,7 @@
 import type { AstroWeatherNight, AstroWeatherNightRequest } from './astroweather.night'
 import { ephemerisUnavailableResponse, EphemerisUnavailableError } from './ephemeris.chain'
 import { LruCache } from './lrucache'
+import { kernelMoonsAt } from './planetary.moons'
 import type { PlanetarySourceErrorCode } from './planetary.source'
 import { SiteNightCache } from './planetary.visibility'
 import {
@@ -10,6 +11,7 @@ import {
 	computeSource,
 	computeTrack,
 	SATURN_MODEL_VERSION,
+	SATURN_KERNEL_MOONS,
 	SATURN_RING_DRAWING,
 	type SaturnElongations,
 	type SaturnElongationsRequest,
@@ -33,7 +35,8 @@ import type { SpiceKernelSnapshot } from './spicekernels.runtime'
 // seasons over a range) and of its seven major moons (the view at an instant, their tracks, their greatest separations,
 // and their phenomena with their visibility from a site). Each answer is computed on request from one ephemeris source of its scope (see saturn.astronomy.ts), so
 // a rings answer survives a missing satellite kernel, and kept in bounded in-memory caches whose keys hold every input
-// that changes it, including the kernel generation and the offline switch. Nothing is stored; nothing here moves a
+// that changes it, including the kernel generation and the offline switch. The moons view also carries the other moons the
+// enabled kernels place at the instant (Hyperion, Phoebe, Janus…), from the kernels alone (planetary.moons.ts). Nothing is stored; nothing here moves a
 // device, changes the Sky clock or a site, starts an operation, or asks a remote service.
 
 // Stable codes of the planner's error responses: 503 when the kernel set kept changing during a computation of a scope
@@ -97,10 +100,12 @@ export class SaturnPlannerService {
 		return answer
 	}
 
-	// Saturn, its rings and its moons at an instant, all from one moons source.
+	// Saturn, its rings and its moons at an instant, all from one moons source, and the other moons the enabled kernels
+	// place.
 	async moonsState({ time }: SaturnStateRequest, signal?: AbortSignal): Promise<SaturnMoonsState> {
 		const { results, source, snapshot } = await withSaturnianSource(this.options.kernels, 'moons', 1, (ephemeris) => computeMoonsState(ephemeris, time), undefined, signal)
-		return { ...results[0], model: SATURN_RING_DRAWING, signature: saturnSignature('moons', source, snapshot) }
+		const kernelMoons = kernelMoonsAt(this.options.kernels.current(), SATURN_KERNEL_MOONS, time)
+		return { ...results[0], model: SATURN_RING_DRAWING, signature: saturnSignature('moons', source, snapshot), ...(kernelMoons && { kernelMoons }) }
 	}
 
 	// The sampled tracks of the moons over a range, cached by range and kernel identity.

@@ -192,6 +192,7 @@ export const CREDIT_GROUPS: readonly CreditGroup[] = [
 				notice: 'AJ 137, 4322 (2009); Icarus 246, 317 (2015).',
 			},
 			{ name: 'Planetary Satellite Physical Parameters', owner: 'NASA/JPL Solar System Dynamics', url: 'https://ssd.jpl.nasa.gov/sats/phys_par/', use: 'Radii, orbital periods, and mean opposition magnitudes of the moons of the Planet Observing Planner.' },
+			{ name: 'Planetary Satellite Ephemerides', owner: 'NASA/JPL Solar System Dynamics', url: 'https://ssd.jpl.nasa.gov/sats/ephem/', use: 'Names and NAIF codes of the planetary satellites shown by the SPICE Kernel Library and the planetary planners.' },
 			{ name: 'Mars Year', owner: 'R. T. Clancy et al.', url: 'https://doi.org/10.1029/1999JE001089', use: 'Numbering of the Mars Years in the Planet Observing Planner.', notice: 'JGR 105, 9553 (2000).' },
 			{ name: 'Arcus visionis', owner: 'Claudius Ptolemy', url: 'https://en.wikipedia.org/wiki/Almagest', use: 'Arcs of vision of Mercury (10°) and Venus (5°) for their first and last naked-eye visibility in the Planet Observing Planner.', notice: 'Almagest, Book XIII.' },
 			{ name: 'SGP4', owner: 'D. A. Vallado, P. Crawford, R. Hujsak, and T. S. Kelso', url: 'https://celestrak.org/publications/AIAA/2006-6753/', use: 'Propagation of the element sets of artificial satellites.', notice: 'Revisiting Spacetrack Report #3, AIAA 2006-6753.' },

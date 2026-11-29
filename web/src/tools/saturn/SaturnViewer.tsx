@@ -1,9 +1,12 @@
-import type { SaturnMoon, SaturnMoonState, SaturnRingModel, SaturnRings } from 'api'
+import type { KernelMoonState, SaturnMoon, SaturnMoonState, SaturnRingModel, SaturnRings } from 'api'
 import { RAD2DEG } from 'nebulosa/src/core/constants'
 import { useId } from 'react'
 import { formatFixed } from '../../format'
+import { KernelMoonMarks } from '../planetary/KernelMoonMarks'
+import type { MoonSelection } from '../planetary/moons'
 import type { ViewBox } from '../planetary/PanZoom'
 import { type MoonPosition, type PlanetOrientation, screenOffset } from '../planetary/planetary'
+import type { BodyNames } from '../spicekernels/format'
 import { MOON_COLORS, MOON_INITIALS, MOON_LABELS, SATURN_MOONS } from './saturn'
 
 // Schematic view of Saturn, its rings and its major moons at the tool's instant, over the rectangle the pan and zoom show. Everything is drawn in Saturn's apparent
@@ -12,7 +15,8 @@ import { MOON_COLORS, MOON_INITIALS, MOON_LABELS, SATURN_MOONS } from './saturn'
 // projected circle of its radius, foreshortened by the Earth opening B, so a ring seen nearly edge-on is nearly a line.
 // The rings' far half is drawn before the disk and their near half after it; which half is far follows the sign of B.
 // Moons are layered by their depth and their geometric overlap with the rings; a moon the rings may hide is outlined,
-// never claimed hidden. The moons of the event chosen last are ringed in the accent. Marks and labels are sized in CSS
+// never claimed hidden. The moons of the event chosen last are ringed in the accent, as is the moon selected for the
+// inspector, and a click on a moon selects it; the other moons the kernels place are small dots (KernelMoonMarks). Marks and labels are sized in CSS
 // pixels, so they read the same at every zoom and width, and a label that would cover another moves beside its moon;
 // the compass is drawn beside the view (PlanetCompass). Colours are the saturn-* and moon-* tokens of web/src/index.css,
 // schematic, not photometric; ring and globe shadows are not drawn.
@@ -59,6 +63,14 @@ export interface SaturnViewerProps {
 	readonly highlight?: readonly SaturnMoon[]
 	// Whether the ring annuli are drawn.
 	readonly showRings: boolean
+	// The other moons the kernels place, drawn as small dots; absent or empty to draw none.
+	readonly kernelMoons?: readonly KernelMoonState[]
+	// Names the kernels give their moons.
+	readonly names?: BodyNames
+	// The moon selected for the inspector, ringed in the accent.
+	readonly selectedMoon?: MoonSelection
+	// Selects a moon, major or from the kernels.
+	readonly onSelectMoon?: (moon: MoonSelection) => void
 }
 
 // A mark a label belongs to: its centre and radius, in the view's units.
@@ -110,7 +122,7 @@ export function farHalfSign(earthOpening: number) {
 }
 
 // Schematic view of Saturn, its rings and its moons.
-export function SaturnViewer({ rings, model, moons, positions, orientation, box, radiiPerPixel, drawn, highlight = [], showRings }: SaturnViewerProps) {
+export function SaturnViewer({ rings, model, moons, positions, orientation, box, radiiPerPixel, drawn, highlight = [], showRings, kernelMoons = [], names, selectedMoon, onSelectMoon }: SaturnViewerProps) {
 	const viewBox = `${box.x} ${box.y} ${box.width} ${box.height}`
 	const halfWidth = box.width / 2
 	const pixel = radiiPerPixel ?? box.width / 600
@@ -150,7 +162,7 @@ export function SaturnViewer({ rings, model, moons, positions, orientation, box,
 			const { east, north } = place(moon)
 			const [x, y] = screenOffset(east, north, orientation)
 			const r = Math.max(exact.get(moon)!.radius, minimum)
-			const reach = r + (highlight.includes(moon) ? gap + stroke : 0) + (overlap(moon) === 'behind' ? gap + stroke : 0)
+			const reach = r + (highlight.includes(moon) || selectedMoon === moon ? gap + stroke : 0) + (overlap(moon) === 'behind' ? gap + stroke : 0)
 			return [moon, { x, y, r, reach }] as const
 		}),
 	)
@@ -195,12 +207,12 @@ export function SaturnViewer({ rings, model, moons, positions, orientation, box,
 		const state = exact.get(moon)!
 		const umbra = state.eclipse === 'umbra'
 		const uncertain = state.ringOverlap === 'behind'
-		const ringed = highlight.includes(moon)
+		const ringed = highlight.includes(moon) || selectedMoon === moon
 		const accentRadius = r + gap
 		const warningRadius = (ringed ? accentRadius : r) + gap
 		const text = labelPlaces.get(moon)!
 		return (
-			<g key={moon}>
+			<g key={moon} className={onSelectMoon ? 'cursor-pointer' : undefined} onClick={onSelectMoon && (() => onSelectMoon(moon))}>
 				<circle cx={x} cy={y} r={r} fill={umbra ? 'none' : MOON_COLORS[moon]} fillOpacity={state.eclipse === 'penumbra' ? 0.5 : 1} stroke={MOON_COLORS[moon]} strokeWidth={r * 0.35} strokeDasharray={umbra ? `${r * 0.6} ${r * 0.4}` : undefined}>
 					<title>{`${MOON_LABELS[moon]}${state.disk === 'transit' ? ', in transit' : state.disk === 'occulted' ? ', behind Saturn' : ''}${umbra ? ", in Saturn's shadow" : state.eclipse === 'penumbra' ? ", in Saturn's penumbra" : ''}${uncertain ? ', possibly hidden by the rings' : ''}${ringed ? ', taking part in the chosen event' : ''}`}</title>
 				</circle>
@@ -227,6 +239,7 @@ export function SaturnViewer({ rings, model, moons, positions, orientation, box,
 					<rect x={-outer - 1} y={far < 0 ? 0 : -outer - 1} width={2 * outer + 2} height={outer + 1} />
 				</clipPath>
 			</defs>
+			<KernelMoonMarks moons={kernelMoons.filter((moon) => moon.depth < 0)} orientation={orientation} pixel={pixel} selected={typeof selectedMoon === 'number' ? selectedMoon : undefined} names={names} onSelect={onSelectMoon} />
 			{layers[0].map(moonMark)}
 			{ringLayer(farClip)}
 			{layers[1].map(moonMark)}
@@ -246,6 +259,7 @@ export function SaturnViewer({ rings, model, moons, positions, orientation, box,
 			{layers[2].map(moonMark)}
 			{ringLayer(nearClip)}
 			{layers[3].map(moonMark)}
+			<KernelMoonMarks moons={kernelMoons.filter((moon) => moon.depth >= 0)} orientation={orientation} pixel={pixel} selected={typeof selectedMoon === 'number' ? selectedMoon : undefined} names={names} onSelect={onSelectMoon} />
 		</svg>
 	)
 }

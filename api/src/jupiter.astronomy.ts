@@ -1,8 +1,9 @@
 import { GALILEAN_MOONS, type GalileanMoon, interpolatedJovianEphemeris, JOVIAN_BODIES, JOVIAN_NAIF, type JovianBody, type JovianEphemeris, jovianEphemeris } from 'nebulosa/src/astronomy/ephemeris/jovian'
 import { greatRedSpotLongitude, type GreatRedSpotModel, greatRedSpotTransitsWithDrift, jupiterCentralMeridian } from 'nebulosa/src/astronomy/events/jupiter'
-import { type JovianDiskState, type JovianEclipseState, type JovianMoonMargins, jovianMoonMargins, jovianSystemState, jovianView, projectJovianSurfacePoint } from 'nebulosa/src/astronomy/events/jupiter.geometry'
+import { JUPITER_MODEL, type JovianDiskState, type JovianEclipseState, type JovianMoonMargins, jovianMoonMargins, jovianSystemState, jovianView, projectJovianSurfacePoint } from 'nebulosa/src/astronomy/events/jupiter.geometry'
 import { type JovianPhenomenon, type JovianPhenomenonKind, jovianPhenomena } from 'nebulosa/src/astronomy/events/jupiter.phenomena'
 import { findGalileanMutualEvents, type MutualEvent } from 'nebulosa/src/astronomy/events/mutual'
+import { planetPole } from 'nebulosa/src/astronomy/events/satellites.geometry'
 import { precessionNutationMatrix, type Time, tdb, timeShift, timeToUnixMillis } from 'nebulosa/src/astronomy/time/time'
 import { DEG2RAD, JUPITER_EQUATORIAL_RADIUS_AU } from 'nebulosa/src/core/constants'
 import { type Vec3, vecCross, vecDot, vecMinus, vecNormalize } from 'nebulosa/src/math/linear-algebra/vec3'
@@ -11,12 +12,14 @@ import { normalizePI } from 'nebulosa/src/math/units/angle'
 import type { AstroWeatherNight, AstroWeatherNightRequest } from './astroweather.night'
 import type { JupiterGrsModel } from './jupiter.store'
 import type { PlanningSite } from './observingplanner.astronomy'
+import { type KernelMoons, type KernelMoonSystem, moonFacts, type MoonOrbit } from './planetary.moons'
 import { kernelReadiness as planetaryReadiness, type PlanetaryFallbackReason, type PlanetaryKernels, type PlanetarySource, type PlanetarySourceMiss, type SatelliteSourceConfig, type SourcedResult as PlanetarySourcedResult, toolkitTime, withSatelliteSource } from './planetary.source'
 import { definedContacts, type HiddenIntervals, hiddenIntervals, type MoonEventContacts, overlapsOf, physicallyVisible, type PlanetEventVisibility, type PlanetNight, type PlanetVisibilityStatus, rank, siteNights, type SiteReasons, siteVisibility, unixMillisOf } from './planetary.visibility'
 import type { SpiceKernelSnapshot } from './spicekernels.runtime'
 import { yieldToEventLoop } from './util'
 
-// Astronomy of the Jupiter Observing Planner: the apparent view of Jupiter and its Galilean satellites at an instant, the
+// Astronomy of the Jupiter Observing Planner: the apparent view of Jupiter and its Galilean satellites at an instant (with each
+// satellite's distance and osculating orbit), the
 // sampled tracks of the satellites, and the phenomena over a range (Great Red Spot transits, satellite transits, shadow
 // transits, occultations, eclipses, and mutual events) with their visibility from a site. Every computation takes all its
 // states from one source chosen once with the shared orchestration of planetary.source.ts: the kernels of the SPICE
@@ -28,6 +31,12 @@ import { yieldToEventLoop } from './util'
 
 // NAIF code of Jupiter's centre in the Observing Planner's planning bodies.
 const JUPITER_CODE = '599'
+
+// NAIF code of the Jovian system barycentre.
+const JUPITER_BARYCENTRE = 5
+
+// Jupiter as the kernel moons need it: its disk, centre and barycentre, and the Galileans the planner draws itself.
+export const JUPITER_KERNEL_MOONS: KernelMoonSystem = { model: JUPITER_MODEL, centre: JOVIAN_NAIF.jupiter, barycentre: JUPITER_BARYCENTRE, major: GALILEAN_MOONS.map((moon) => JOVIAN_NAIF[moon]) }
 
 // Version of the Jupiter prediction model; changes whenever the meaning of a computed field changes.
 export const JUPITER_MODEL_VERSION = 1
@@ -162,6 +171,14 @@ export interface JupiterMoonState {
 	readonly eclipse: JovianEclipseState
 	// Centre of the moon's shadow on Jupiter, when its axis meets the planet.
 	readonly shadow?: { readonly east: number; readonly north: number; readonly visible: boolean }
+	// Angular separation from Jupiter's apparent centre.
+	readonly separation: number
+	// Position angle from Jupiter's centre, from the true celestial north toward the east, in (−π, π].
+	readonly positionAngle: number
+	// Distance from Jupiter's centre at Jupiter's emission instant, AU.
+	readonly distance: number
+	// Osculating orbit about Jupiter's centre; absent when it cannot be evaluated.
+	readonly elements?: MoonOrbit
 }
 
 // The schematic Great Red Spot marker at an instant.
@@ -196,13 +213,21 @@ export interface JupiterState {
 	// Great Red Spot model state at the instant.
 	readonly grsStatus: JupiterGrsStatus
 	readonly signature: JupiterSignature
+	// The other moons the enabled kernels place at the instant, from the kernels alone; absent when they cannot place Jupiter.
+	readonly kernelMoons?: KernelMoons
 }
 
 // Computes the view of Jupiter and its moons at an instant with one source, from the toolkit's apparent geometry, with
 // the schematic Great Red Spot marker when a model is given.
 export function computeState(ephemeris: JovianEphemeris, time: number, model: JupiterGrsModel | undefined): Omit<JupiterState, 'signature' | 'grsStatus'> {
 	const view = jovianView(ephemeris, toolkitTime(time))
-	const moons = view.moons.map(({ moon, east, north, depth, radius, disk, eclipse, shadow }): JupiterMoonState => ({ moon, east, north, depth, radius, disk, eclipse, ...(shadow && { shadow }) }))
+	const pole = planetPole(JUPITER_MODEL.rotation, view.emissionTime)
+	// Angle subtended by one apparent equatorial radius per unit of gnomonic offset.
+	const unit = JUPITER_EQUATORIAL_RADIUS_AU / view.distance
+	const moons = view.moons.map(({ moon, east, north, depth, radius, disk, eclipse, shadow }): JupiterMoonState => {
+		const facts = moonFacts(ephemeris.position, moon, 'jupiter', view.emissionTime, JUPITER_BARYCENTRE, pole)
+		return { moon, east, north, depth, radius, disk, eclipse, ...(shadow && { shadow }), separation: Math.atan(Math.hypot(east, north) * unit), positionAngle: Math.atan2(east, north), ...facts }
+	})
 	const { distance, equatorialRadius, polarRadius, poleAngle, subEarthLatitude, subSolarLatitude, phaseAngle, centralMeridian } = view
 	const disk: JupiterDisk = { distance, equatorialRadius, polarRadius, poleAngle, subEarthLatitude, subSolarLatitude, phaseAngle, centralMeridian }
 	if (!model) return { time, disk, moons }

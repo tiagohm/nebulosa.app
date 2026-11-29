@@ -1,4 +1,5 @@
 import type { SaturnEvent, SaturnMoon } from 'api'
+import { SATURN_EQUATORIAL_RADIUS_KM } from 'nebulosa/src/core/constants'
 import { useEffect, useMemo, useRef } from 'react'
 import { useSnapshot } from 'valtio'
 import { formatArcsec, formatDegrees, formatSentence } from '../../format'
@@ -16,10 +17,13 @@ import { Notice } from '../../ui/Notice'
 import { SegmentedControl } from '../../ui/SegmentedControl'
 import { Select } from '../../ui/Select'
 import { StatusBadge } from '../../ui/StatusBadge'
+import { MoonInspector } from '../planetary/MoonInspector'
+import { viewHalfWidth } from '../planetary/moons'
 import { PanZoomSurface, usePanZoom } from '../planetary/PanZoom'
 import { browserPlannerIo, eveningOf, followNow, openKernelLibrary, ORIENTATION_LABELS, PLANET_ORIENTATIONS, type PlanetOrientation, periodRange, setTime } from '../planetary/planetary'
 import { PlanetCompass } from '../planetary/PlanetCompass'
 import { TimeBar } from '../planetary/TimeBar'
+import { bodyNames } from '../spicekernels/format'
 import { spiceKernelsState } from '../spicekernels/spicekernels'
 import { MoonChart } from './MoonChart'
 import { RingGeometry } from './RingGeometry'
@@ -30,6 +34,7 @@ import {
 	FALLBACK_LABELS,
 	frameHalfWidth,
 	historyRange,
+	inspectedMoon,
 	interpolateTrack,
 	KIND_LABELS,
 	listedEvents,
@@ -52,8 +57,10 @@ import {
 	saturnPlannerState,
 	scheduleState,
 	selectEvent,
+	selectMoon,
 	selectPhenomenon,
 	showSaturnInSky,
+	shownKernelMoons,
 	shownPhenomena,
 	VISIBILITY_FILTERS,
 } from './saturn'
@@ -104,7 +111,12 @@ export function SaturnPlanner() {
 	const state = useSnapshot(saturnPlannerState) as SaturnPlannerState
 	const kernels = useSnapshot(spiceKernelsState)
 	const sections = useSnapshot(collapsibleSections)
-	const zoom = usePanZoom(ZOOM)
+	const kernelMoons = shownKernelMoons(state)
+	// The whole system reaches the farthest moon the kernels place while they are shown.
+	const zoom = usePanZoom({ ...ZOOM, maxHalfWidth: viewHalfWidth(ZOOM.maxHalfWidth, kernelMoons) })
+	const names = bodyNames(kernels.snapshot?.kernels ?? [])
+	const files = new Map((kernels.snapshot?.kernels ?? []).map((kernel) => [kernel.id, kernel.name]))
+	const inspected = inspectedMoon(state, names, files)
 	const panelState = useWorkspacePanel('tools')
 	const scroller = useRef<HTMLDivElement>(null)
 	const viewer = useRef<HTMLDivElement>(null)
@@ -268,6 +280,7 @@ export function SaturnPlanner() {
 			<CollapsibleSection id="saturn.view" title="View" summary={`${ORIENTATION_LABELS[state.orientation]}${state.showRings ? '' : ', no rings'}`} defaultOpen={false}>
 				<Select label="Orientation" options={PLANET_ORIENTATIONS} value={state.orientation} format={(value: PlanetOrientation) => ORIENTATION_LABELS[value]} onChange={(value) => (saturnPlannerState.orientation = value)} />
 				<Checkbox label="Rings" checked={state.showRings} onChange={(on) => (saturnPlannerState.showRings = on)} />
+				{(state.moonsState?.kernelMoons?.moons.length ?? 0) > 0 && <Checkbox label="Minor moons" checked={state.showKernelMoons} onChange={(on) => (saturnPlannerState.showKernelMoons = on)} />}
 			</CollapsibleSection>
 			<CollapsibleSection id="saturn.ephemeris" title="Ephemeris" summary={sourceName('moons') ?? sourceName('rings')} defaultOpen={false}>
 				<Notice>Rings: {describeSource(ringSignature) ?? 'not computed yet.'}</Notice>
@@ -314,9 +327,27 @@ export function SaturnPlanner() {
 					)}
 					<div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
 						<div ref={viewer} className="flex min-w-0 scroll-mt-4 flex-col gap-2 lg:col-start-1 lg:row-start-2">
-							<PanZoomSurface zoom={zoom} planetHalfWidth={PLANET_HALF_WIDTH} planet="Saturn" legend={<PlanetCompass orientation={state.orientation} />}>
-								<SaturnViewer rings={rings} model={model} moons={view?.moons} positions={positions} orientation={state.orientation} box={zoom.box} radiiPerPixel={zoom.radiiPerPixel} drawn={state.moons} highlight={state.highlight} showRings={state.showRings} />
-							</PanZoomSurface>
+							<div className="relative">
+								<PanZoomSurface zoom={zoom} planetHalfWidth={PLANET_HALF_WIDTH} planet="Saturn" legend={<PlanetCompass orientation={state.orientation} />}>
+									<SaturnViewer
+										rings={rings}
+										model={model}
+										moons={view?.moons}
+										positions={positions}
+										orientation={state.orientation}
+										box={zoom.box}
+										radiiPerPixel={zoom.radiiPerPixel}
+										drawn={state.moons}
+										highlight={state.highlight}
+										showRings={state.showRings}
+										kernelMoons={kernelMoons}
+										names={names}
+										selectedMoon={state.selectedMoon}
+										onSelectMoon={(moon) => selectMoon(saturnPlannerState, moon)}
+									/>
+								</PanZoomSurface>
+								{inspected && <MoonInspector moon={inspected} planet="Saturn" planetRadiusKm={SATURN_EQUATORIAL_RADIUS_KM} onClose={() => (saturnPlannerState.selectedMoon = undefined)} />}
+							</div>
 							{state.moonsError && <Notice error>{formatSentence(state.moonsError)}</Notice>}
 						</div>
 						{range && (

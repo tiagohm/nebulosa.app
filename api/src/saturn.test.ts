@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import { AU_KM } from 'nebulosa/src/core/constants'
 import { AstroWeatherNights } from './astroweather.night'
 import type { PlanningSite } from './observingplanner.astronomy'
 import { createSaturnRoutes, type SaturnEvents, SaturnPlannerService } from './saturn'
@@ -70,6 +71,9 @@ const RING_KERNEL: SpkFixtureSegment[] = [
 	{ center: 6, target: 699, ...COVERAGE, position: [0, 0, 100] },
 ]
 
+// Hyperion alone on the system barycenter, a moon no theory of the planner has.
+const HYPERION_KERNEL: SpkFixtureSegment[] = [{ center: 6, target: 607, ...COVERAGE, position: [0, -1481100, 0] }]
+
 // The major moons on the system barycenter, as in sat441.bsp.
 const MOON_KERNEL: SpkFixtureSegment[] = [
 	{ center: 6, target: 601, ...COVERAGE, position: [185540, 0, 0] },
@@ -118,6 +122,11 @@ describe('state', () => {
 		// Titan sits about 28.6″ from Saturn on 2026 November 1 (Horizons: −19.5″ east, −21.1″ north).
 		const titan = state.moons.find((m) => m.moon === 'titan')!
 		expect(titan.separation / ARCSEC).toBeCloseTo(28.7, 0)
+		// Titan circles Saturn in 15.95 days at about 1.22 million km.
+		expect(titan.elements?.period).toBeCloseTo(15.95, 0)
+		expect((titan.distance * AU_KM) / 1e6).toBeCloseTo(1.22, 1)
+		expect(titan.elements!.inclination / (Math.PI / 180)).toBeLessThan(2)
+		expect(state.kernelMoons).toBeUndefined()
 		expect(numbers(state).every(Number.isFinite)).toBeTrue()
 	})
 
@@ -136,6 +145,18 @@ describe('state', () => {
 		const moons = (await (await routes['/api/saturn/moons/state'].POST(post({ time: NOV_1 }))).json()) as SaturnMoonsState
 		expect(rings.signature.source.kind).toBe('spk')
 		expect(moons.signature.source).toMatchObject({ kind: 'analytical', satellites: 'TASS1.7', fallbackReason: 'targetMissing' })
+	})
+
+	test('draws the moons only the kernels hold beside the theory moons', async () => {
+		const { runtime, ids } = await runtimeOf(false, RING_KERNEL, HYPERION_KERNEL)
+		const { routes } = setup(runtime)
+		const state = (await (await routes['/api/saturn/moons/state'].POST(post({ time: NOV_1 }))).json()) as SaturnMoonsState
+		expect(state.signature.source).toMatchObject({ kind: 'analytical', fallbackReason: 'targetMissing' })
+		expect(state.kernelMoons?.moons.map((m) => m.code)).toEqual([607])
+		const [hyperion] = state.kernelMoons!.moons
+		expect(hyperion.kernels).toContain(ids[1])
+		expect(hyperion.distance * AU_KM).toBeCloseTo(1481100, -2)
+		expect(numbers(state.kernelMoons).every(Number.isFinite)).toBeTrue()
 	})
 
 	test('uses a complete satellite kernel for the moons', async () => {

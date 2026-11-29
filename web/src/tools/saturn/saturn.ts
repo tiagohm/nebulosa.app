@@ -6,7 +6,9 @@ import { type SkyClock, skyClock } from '../../sky/clock'
 import { createRequestGuard } from '../../sky/selection'
 import type { StatusTone } from '../../ui/StatusBadge'
 import { planningSite, showTargetInSky } from '../observingplanner/observingplanner'
+import { type KernelFileNames, kernelMoonDetail, majorMoonDetail, type MoonDetail, type MoonSelection, selectedMoon } from '../planetary/moons'
 import { browserPlannerIo, errorMessage, eveningOf, interpolateTrack as interpolateMoons, type MoonPosition, type PlanetOrientation, type PlanetPeriod, type PlanetRate, type PlannerIo, playClock, scheduleLoad, screenOffset, setTime, syncSkyClock, VISIBILITY_LABELS } from '../planetary/planetary'
+import type { BodyNames } from '../spicekernels/format'
 
 // Saturn Observing Planner of the tab: the tool-local clock and period, the moons drawn, the view, which phenomena are
 // listed and in what order, the moons of the event chosen last, which the viewer frames and rings, and the answers of the
@@ -21,6 +23,9 @@ export const SATURN_MOONS: readonly SaturnMoon[] = ['mimas', 'enceladus', 'tethy
 
 // Name of each moon.
 export const MOON_LABELS: Readonly<Record<SaturnMoon, string>> = { mimas: 'Mimas', enceladus: 'Enceladus', tethys: 'Tethys', dione: 'Dione', rhea: 'Rhea', titan: 'Titan', iapetus: 'Iapetus' }
+
+// NAIF code of each moon.
+export const MOON_CODES: Readonly<Record<SaturnMoon, number>> = { mimas: 601, enceladus: 602, tethys: 603, dione: 604, rhea: 605, titan: 606, iapetus: 608 }
 
 // Short label of each moon, drawn beside it.
 export const MOON_INITIALS: Readonly<Record<SaturnMoon, string>> = { mimas: 'Mi', enceladus: 'En', tethys: 'Te', dione: 'Di', rhea: 'Rh', titan: 'Ti', iapetus: 'Ia' }
@@ -164,6 +169,10 @@ export interface SaturnPlannerState {
 	orientation: PlanetOrientation
 	// Whether the ring annuli are drawn.
 	showRings: boolean
+	// Moon selected in the View for the inspector: a major moon or the NAIF code of a moon the kernels place.
+	selectedMoon?: MoonSelection
+	// Whether the other moons the kernels place are drawn.
+	showKernelMoons: boolean
 	// Span of the ring history.
 	history: RingHistory
 	// Id of the event selected in the list.
@@ -215,6 +224,7 @@ export function createSaturnPlannerState(): SaturnPlannerState {
 		eventsLoading: false,
 		orientation: 'north',
 		showRings: true,
+		showKernelMoons: true,
 		history: 'decade',
 		timelineLoading: false,
 		trackLoading: false,
@@ -460,6 +470,29 @@ export function describeSource(signature: SaturnSignature | undefined) {
 	}
 
 	return `${source.satellites ? 'VSOP87E + TASS 1.7' : 'VSOP87E'}, because ${FALLBACK_LABELS[source.fallbackReason]}`
+}
+
+// The other moons the kernels place in the view, when they are shown; empty otherwise.
+export function shownKernelMoons(state: Readonly<Pick<SaturnPlannerState, 'moonsState' | 'showKernelMoons'>>) {
+	return state.showKernelMoons ? (state.moonsState?.kernelMoons?.moons ?? []) : []
+}
+
+// The inspector's details of the moon selected in the View: a drawn major moon or a shown kernel moon, named by
+// `names` when a kernel names it; undefined without a selection or when the view does not draw it.
+// Its kernels are named by `files`.
+export function inspectedMoon(state: Readonly<Pick<SaturnPlannerState, 'moonsState' | 'selectedMoon' | 'showKernelMoons' | 'moons'>>, names?: BodyNames, files?: KernelFileNames): MoonDetail | undefined {
+	const view = state.moonsState
+	if (!view) return undefined
+	const major = view.moons.filter((moon) => state.moons.includes(moon.moon))
+	const moon = selectedMoon(state.selectedMoon, major, shownKernelMoons(state))
+	if (!moon) return undefined
+	if ('code' in moon) return kernelMoonDetail(moon, names, files)
+	return majorMoonDetail(moon.moon, MOON_LABELS[moon.moon], MOON_CODES[moon.moon], moon, 'Saturn', view.signature.source, 'TASS 1.7 theory', files)
+}
+
+// Selects a moon of the View for the inspector, or clears the selection when the moon is selected already.
+export function selectMoon(state: SaturnPlannerState, moon: MoonSelection) {
+	state.selectedMoon = state.selectedMoon === moon ? undefined : moon
 }
 
 // Schedules the request of the exact view after the clock settles, returning its cancellation.

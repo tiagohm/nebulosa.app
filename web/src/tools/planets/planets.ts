@@ -1,4 +1,5 @@
 import type { PlanetApparition, PlanetaryEvent, PlanetaryEventBody, PlanetaryEventsSearch, PlanetaryFallbackReason, PlanetElongation, PlanetElongations, PlanetSignature, PlanetSiteNight, PlanetSourceReport, PlanetSpan, PlanetState, PlanetTrack, PlanetWindows, PlannerMoon, PlannerPlanet } from 'api'
+import { MARS_EQUATORIAL_RADIUS_KM, MERCURY_EQUATORIAL_RADIUS_KM, NEPTUNE_EQUATORIAL_RADIUS_KM, PLUTO_RADIUS_KM, URANUS_EQUATORIAL_RADIUS_KM, VENUS_RADIUS_KM } from 'nebulosa/src/core/constants'
 import { proxy } from 'valtio'
 import { dateTimeFormat, formatDate, formatFixed } from '../../format'
 import { aborted, fetchJson, jsonInit } from '../../http'
@@ -9,8 +10,10 @@ import { navigate, type RouteState, routeState } from '../../shell/route'
 import { type SkyClock, skyClock } from '../../sky/clock'
 import { createRequestGuard } from '../../sky/selection'
 import { planningSite, showTargetInSky } from '../observingplanner/observingplanner'
+import { type KernelFileNames, kernelMoonDetail, majorMoonDetail, type MoonDetail, type MoonSelection, selectedMoon } from '../planetary/moons'
 import { browserPlannerIo, errorMessage, eveningOf, interpolateTrack as interpolateMoons, type MoonPosition, type PlanetOrientation, type PlanetPeriod, type PlanetRate, type PlannerIo, playClock, periodRange, scheduleLoad, setTime, syncSkyClock } from '../planetary/planetary'
 import { EVENT_KINDS, planetaryEventsState } from '../planetaryevents/planetaryevents'
+import type { BodyNames } from '../spicekernels/format'
 
 // Planet Observing Planner of the tab: the planet chosen (Mercury, Venus, Mars, Uranus, Neptune or Pluto), the
 // tool-local clock and period, the view, the apparition span, and the answers of the server (the disk, the information
@@ -35,6 +38,12 @@ export const PLANNER_PLANET_OF_CODE: Readonly<Record<string, PlannerPlanet>> = {
 
 // Name of each moon.
 export const MOON_LABELS: Readonly<Record<PlannerMoon, string>> = { phobos: 'Phobos', deimos: 'Deimos', miranda: 'Miranda', ariel: 'Ariel', umbriel: 'Umbriel', titania: 'Titania', oberon: 'Oberon', triton: 'Triton', charon: 'Charon' }
+
+// NAIF code of each moon.
+export const MOON_CODES: Readonly<Record<PlannerMoon, number>> = { phobos: 401, deimos: 402, miranda: 705, ariel: 701, umbriel: 702, titania: 703, oberon: 704, triton: 801, charon: 901 }
+
+// Equatorial radius of each planet, kilometres (IAU), which expresses the moons' distances in planet radii.
+export const PLANET_RADIUS_KM: Readonly<Record<PlannerPlanet, number>> = { mercury: MERCURY_EQUATORIAL_RADIUS_KM, venus: VENUS_RADIUS_KM, mars: MARS_EQUATORIAL_RADIUS_KM, uranus: URANUS_EQUATORIAL_RADIUS_KM, neptune: NEPTUNE_EQUATORIAL_RADIUS_KM, pluto: PLUTO_RADIUS_KM }
 
 // Short label of each moon, drawn beside it.
 export const MOON_INITIALS: Readonly<Record<PlannerMoon, string>> = { phobos: 'Ph', deimos: 'De', miranda: 'Mi', ariel: 'Ar', umbriel: 'Um', titania: 'Ti', oberon: 'Ob', triton: 'Tr', charon: 'Ch' }
@@ -179,6 +188,10 @@ export interface PlanetPlannerState {
 	meridianStep: MeridianStep
 	// Moon of the elongation chosen last, which the viewer rings.
 	highlight?: PlannerMoon
+	// Moon selected in the View for the inspector: a major moon or the NAIF code of a moon the kernels place.
+	selectedMoon?: MoonSelection
+	// Whether the other moons the kernels place are drawn.
+	showKernelMoons: boolean
 	// Id of the elongation selected.
 	selected?: string
 	// Answers at the clock's instant, the latest answered.
@@ -202,7 +215,7 @@ export interface PlanetPlannerState {
 
 // Creates the tab state of the tool.
 export function createPlanetPlannerState(): PlanetPlannerState {
-	return { planet: 'mars', period: 3, playing: false, following: false, opening: false, rate: 600, orientation: 'north', showOrbits: true, showMap: true, showFeatures: true, tab: 'apparition', meridianStep: 30, trackLoading: false, apparitionLoading: false, windowsLoading: false }
+	return { planet: 'mars', period: 3, playing: false, following: false, opening: false, rate: 600, orientation: 'north', showOrbits: true, showKernelMoons: true, showMap: true, showFeatures: true, tab: 'apparition', meridianStep: 30, trackLoading: false, apparitionLoading: false, windowsLoading: false }
 }
 
 // Tab state of the tool.
@@ -245,6 +258,7 @@ export function choosePlanet(state: PlanetPlannerState, planet: PlannerPlanet) {
 	state.source = undefined
 	state.highlight = undefined
 	state.selected = undefined
+	state.selectedMoon = undefined
 	if (planet === 'mercury' || planet === 'venus') state.tab = 'apparition'
 }
 
@@ -514,6 +528,30 @@ export function sourceName(signature: PlanetSignature | undefined) {
 	const { source } = signature
 	if (source.kind === 'spk') return 'SPICE kernels'
 	return source.satellites ? `${THEORY_LABELS[source.planetary]} + ${THEORY_LABELS[source.satellites]}` : THEORY_LABELS[source.planetary]
+}
+
+// The other moons the kernels place in the view, when they are shown; empty otherwise.
+export function shownKernelMoons(state: Readonly<Pick<PlanetPlannerState, 'state' | 'showKernelMoons' | 'planet'>>) {
+	const answer = state.state?.planet === state.planet ? state.state : undefined
+	return state.showKernelMoons ? (answer?.kernelMoons?.moons ?? []) : []
+}
+
+// The inspector's details of the moon selected in the View: a major moon or a shown kernel moon, named by `names` when
+// a kernel names it; undefined without a selection or when the view does not draw it.
+// Its kernels are named by `files`.
+export function inspectedMoon(state: Readonly<Pick<PlanetPlannerState, 'state' | 'selectedMoon' | 'showKernelMoons' | 'planet'>>, names?: BodyNames, files?: KernelFileNames): MoonDetail | undefined {
+	const answer = state.state?.planet === state.planet ? state.state : undefined
+	if (!answer) return undefined
+	const moon = selectedMoon(state.selectedMoon, answer.moons?.moons, shownKernelMoons(state))
+	if (!moon) return undefined
+	if ('code' in moon) return kernelMoonDetail(moon, names, files)
+	const planet = PLANET_LABELS[answer.planet]
+	return majorMoonDetail(moon.moon, MOON_LABELS[moon.moon], MOON_CODES[moon.moon], moon, planet, answer.moons!.signature.source, sourceName(answer.moons!.signature) ?? 'Analytical theories', files)
+}
+
+// Selects a moon of the View for the inspector, or clears the selection when the moon is selected already.
+export function selectMoon(state: PlanetPlannerState, moon: MoonSelection) {
+	state.selectedMoon = state.selectedMoon === moon ? undefined : moon
 }
 
 // One-line description of the source of an answer.

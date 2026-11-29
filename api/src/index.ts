@@ -502,6 +502,7 @@ export type { SatelliteElementsRef, SatelliteEphemerisRow, SatelliteGroundTrack,
 export type { SatelliteCatalogMetadata, SatelliteElementKind, SatelliteObjectType, SatelliteProvider, SatelliteSearchPage, SatelliteSourceState, SatelliteSummary } from './satellites.store'
 export type { SatelliteRefreshErrorCode } from './satellites.sync'
 export type { PlanetaryFallbackReason, PlanetaryKernelReadiness, PlanetaryReadinessReport, PlanetarySourceErrorCode, PlanetarySourceMiss } from './planetary.source'
+export type { KernelMoons, KernelMoonState, MoonFacts, MoonOrbit } from './planetary.moons'
 export type { PlanetEventVisibility, PlanetNight, PlanetVisibilityStatus } from './planetary.visibility'
 export type { PlanetaryEventsErrorCode, PlanetaryEventsSearch } from './planetaryevents'
 export type {

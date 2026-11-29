@@ -39,6 +39,14 @@ describe('events', () => {
 		expect(state.jobs.j.state).toBe('integrating')
 	})
 
+	test('a snapshot taken before a job ended never brings it back running', async () => {
+		const state = runtime()
+		handleCalibrationLibraryEvent(state, { type: 'calibrationLibrary:changed', revision: 3, summary: snapshot('a', 3, [job('j', 'integrating', 10)]) })
+		handleCalibrationLibraryEvent(state, { type: 'calibrationLibrary:jobUpdated', epoch: 'a', revision: 4, job: job('j', 'completed', 20) })
+		await refreshCalibrationLibrary(state, () => Promise.resolve(Response.json(snapshot('a', 3, [job('j', 'integrating', 10)]))))
+		expect(state.jobs.j.state).toBe('completed')
+	})
+
 	test('a job that ends asks the views to fetch again, and one in progress does not', () => {
 		const state = runtime()
 		handleCalibrationLibraryEvent(state, { type: 'calibrationLibrary:jobUpdated', epoch: 'a', revision: 1, job: job('j', 'integrating', 1) })

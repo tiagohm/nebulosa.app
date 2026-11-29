@@ -120,12 +120,20 @@ function adoptEpoch(state: ImageStackingRuntime, epoch: string) {
 	}
 }
 
+// Records a job unless the tab knows a later update of it. The events of a job raise the revision of the server without
+// changing the snapshot the tab keeps, so a snapshot taken before a job ended may pass the revision of the snapshot and
+// must not bring that job back.
+function recordJob(state: ImageStackingRuntime, job: StackingJobSummary) {
+	const known = state.jobs[job.jobId]
+	if (!known || known.updatedAt <= job.updatedAt) state.jobs[job.jobId] = job
+}
+
 // Applies a snapshot, unless a newer one of the same process was applied.
 function applySnapshot(state: ImageStackingRuntime, snapshot: ImageStackingSnapshot) {
 	adoptEpoch(state, snapshot.epoch)
 	if (state.snapshot && state.snapshot.revision > snapshot.revision) return
 	state.snapshot = snapshot
-	for (const job of snapshot.jobs) state.jobs[job.jobId] = job
+	for (const job of snapshot.jobs) recordJob(state, job)
 	state.changes++
 }
 
@@ -135,9 +143,7 @@ export function handleImageStackingEvent(state: ImageStackingRuntime, event: Ser
 		applySnapshot(state, event.snapshot)
 	} else if (event.type === 'imageStacking:jobUpdated') {
 		adoptEpoch(state, event.epoch)
-		const known = state.jobs[event.job.jobId]
-		if (known && known.updatedAt > event.job.updatedAt) return
-		state.jobs[event.job.jobId] = event.job
+		recordJob(state, event.job)
 	}
 }
 

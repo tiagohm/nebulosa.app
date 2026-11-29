@@ -47,6 +47,14 @@ describe('events', () => {
 		expect(state.jobs.j.state).toBe('completed')
 	})
 
+	test('a snapshot taken before a job ended never brings it back running', async () => {
+		const state = runtime()
+		handleImageStackingEvent(state, { type: 'imageStacking:changed', revision: 3, snapshot: snapshot('a', 3, [job('j', 'scanning', 10)]) })
+		handleImageStackingEvent(state, { type: 'imageStacking:jobUpdated', epoch: 'a', revision: 4, job: job('j', 'completed', 20) })
+		await refreshImageStacking(state, fakeFetch({ '/api/image-stacking': snapshot('a', 3, [job('j', 'scanning', 10)]) }).request)
+		expect(state.jobs.j.state).toBe('completed')
+	})
+
 	test('the snapshot is fetched, and an unreachable server leaves what is known', async () => {
 		const state = runtime()
 		await refreshImageStacking(state, fakeFetch({ '/api/image-stacking': snapshot('a', 3) }).request)

@@ -17,8 +17,8 @@ import { Workspace } from './workspace'
 const root = mkdtempSync(join(tmpdir(), 'nebulosa-calibration-test-'))
 const libraries: CalibrationLibrary[] = []
 
-afterEach(() => {
-	for (const library of libraries.splice(0)) library.close()
+afterEach(async () => {
+	await Promise.all(libraries.splice(0).map((library) => library.close()))
 })
 
 afterAll(() => rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
@@ -221,6 +221,14 @@ describe('darks', () => {
 		expect((await other.library.validate({ groupId: darkFlats.groupId, kind: 'dark' })).valid).toBeFalse()
 	})
 
+	test('a library closed with its database while it opens stops quietly, leaving the rest to the next start', async () => {
+		const { library, base } = open(local)
+		const opening = library.ready()
+		await library.close()
+		databases.get(base)!.close()
+		expect(await opening).toBeUndefined()
+	})
+
 	test('a missing file comes back once it is there again', async () => {
 		const { library, base } = open(local)
 		await plan(library, base, 2)
@@ -253,8 +261,8 @@ describe('darks', () => {
 })
 
 // Closes the libraries opened so far, as a stopped server does.
-function stop() {
-	for (const library of libraries.splice(0)) library.close()
+async function stop() {
+	await Promise.all(libraries.splice(0).map((library) => library.close()))
 }
 
 // Builds the master of a plan of 3 frames and returns it with its library.
@@ -280,7 +288,7 @@ describe('restart', () => {
 		const masterId = await built(library, { groupId: group.groupId })
 		const source = store.sourcesOf()[0]
 		await library.exclude(source.sourceId, true)
-		stop()
+		await stop()
 
 		const reopened = open(local, undefined, base)
 		const master = await reopened.library.master(masterId)
@@ -290,7 +298,7 @@ describe('restart', () => {
 
 	test('a crash after the rename and before the commit publishes the master', async () => {
 		const { store, base, masterId } = await published()
-		stop()
+		await stop()
 		interrupt(store, 'publishing')
 
 		const reopened = open(local, undefined, base)
@@ -300,7 +308,7 @@ describe('restart', () => {
 
 	test('a crash before the rename forgets the master and never uses its id again', async () => {
 		const { store, base, masterId, directory, group } = await published()
-		stop()
+		await stop()
 		interrupt(store, 'publishing')
 		rmSync(directory, { recursive: true })
 
@@ -313,7 +321,7 @@ describe('restart', () => {
 
 	test('a published file that is not the recorded one is never adopted, and moves to orphaned', async () => {
 		const { store, base, masterId, directory } = await published()
-		stop()
+		await stop()
 		interrupt(store, 'publishing')
 		writeFileSync(join(directory, MASTER_FILE), 'not the master')
 
@@ -327,7 +335,7 @@ describe('restart', () => {
 
 	test('a crash while deleting finishes the deletion', async () => {
 		const { store, base, masterId, directory } = await published()
-		stop()
+		await stop()
 		interrupt(store, 'deleting')
 
 		const reopened = open(local, undefined, base)
@@ -339,7 +347,7 @@ describe('restart', () => {
 	test('a master directory without a row moves to orphaned, never adopted nor deleted', async () => {
 		const { library, base } = open(local)
 		await library.ready()
-		stop()
+		await stop()
 		const directory = join(base, 'library', 'products', '7')
 		mkdirSync(directory, { recursive: true })
 		writeFileSync(join(directory, MASTER_FILE), 'kept')
@@ -354,12 +362,12 @@ describe('restart', () => {
 
 	test('a master whose file went away is unavailable, and ready again once it is back', async () => {
 		const { store, base, masterId, directory } = await published()
-		stop()
+		await stop()
 		renameSync(join(directory, MASTER_FILE), join(base, MASTER_FILE))
 		expect((await open(local, undefined, base).library.master(masterId)).status).toBe('unavailable')
 		expect((await libraries[0].masters({ status: 'unavailable' }, 0, 10)).total).toBe(1)
 
-		stop()
+		await stop()
 		renameSync(join(base, MASTER_FILE), join(directory, MASTER_FILE))
 		expect((await open(local, undefined, base).library.master(masterId)).status).toBe('warning')
 		expect(store.allMasters()).toHaveLength(1)
@@ -687,7 +695,7 @@ describe('masters', () => {
 		const { jobId } = await library.requestMaster({ groupId: group.groupId })
 		await Bun.sleep(30)
 		expect(existsSync(join(base, 'library', 'staging', jobId))).toBeTrue()
-		library.close()
+		await library.close()
 		libraries.length = 0
 		// A stopped server never overlaps the next one, so the cleanup of the cancelled job ends before the library opens again.
 		for (let attempt = 0; attempt < 200 && existsSync(join(base, 'library', 'staging', jobId)); attempt++) await Bun.sleep(10)
@@ -717,7 +725,7 @@ describe('masters', () => {
 		expect(second).toBe(first + 1)
 		expect(readdirSync(join(base, 'library', 'products'))).toEqual([String(second)])
 
-		library.close()
+		await library.close()
 		libraries.length = 0
 		const reopened = open(local, undefined, base)
 		expect((await reopened.library.masters({}, 0, 10)).items.map(({ masterId }) => masterId)).toEqual([second])
@@ -735,7 +743,7 @@ describe('masters', () => {
 		expect((await library.master(masterId)).status).not.toBe('unavailable')
 		await expect(library.deleteGroup(group.groupId, true)).rejects.toThrow('Unknown group')
 
-		library.close()
+		await library.close()
 		libraries.length = 0
 		const reopened = open(local, undefined, base)
 		expect((await reopened.library.groups({}, 0, 50)).total).toBe(0)
@@ -788,7 +796,7 @@ describe('masters', () => {
 		expect((await library.sources({}, 0, 50)).total).toBe(2)
 		await expect(library.deleteSource(frame.sourceId, true)).rejects.toThrow('Unknown frame')
 
-		library.close()
+		await library.close()
 		libraries.length = 0
 		const reopened = open(local, undefined, base)
 		expect((await reopened.library.sources({}, 0, 50)).total).toBe(2)

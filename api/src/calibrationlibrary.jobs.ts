@@ -210,6 +210,8 @@ export class CalibrationJobs {
 	#retry?: Timer
 	// Whether the queue was stopped, which starts nothing more.
 	#stopped = false
+	// Settles once the latest job started ended, its publication and the removal of its staging included.
+	#ended: Promise<void> = Promise.resolve()
 
 	// Creates the queue, which runs nothing until start.
 	constructor(
@@ -275,12 +277,15 @@ export class CalibrationJobs {
 		this.pump()
 	}
 
-	// Stops the job running and any wait, for a server that ends or a test.
-	stop() {
+	// Stops the job running and any wait, for a server that ends or a test. Resolves once the job running ended: an
+	// integration ends at once, a publication already started is finished, so the next run of a server stopped in place
+	// never recovers a master that is still being published.
+	stop(): Promise<void> {
 		this.#stopped = true
 		clearTimeout(this.#retry)
 		this.#retry = undefined
 		this.#running?.controller.abort(new DOMException('Stopped', 'AbortError'))
+		return this.#ended
 	}
 
 	// Cancels a job that is queued, validating, or integrating: a queued one ends at once, a running one once its worker
@@ -314,7 +319,7 @@ export class CalibrationJobs {
 			return
 		}
 
-		void this.#run(job)
+		this.#ended = this.#run(job)
 	}
 
 	// Runs one job to its end. Failures end in the job, never in the queue.

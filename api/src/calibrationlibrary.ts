@@ -403,6 +403,8 @@ export class CalibrationLibrary implements Disposable {
 	#opened?: Promise<void>
 	// Import scans running, by job.
 	readonly #scans = new Map<string, AbortController>()
+	// Whether the library was closed, after which an opening still running writes nothing more.
+	#closed = false
 	// Masters another tool is reading, by id, with how many holders.
 	readonly #leases = new Map<number, number>()
 	// Last registration of a flat of each Flat Wizard session, so the end of a session waits for its frames.
@@ -438,13 +440,20 @@ export class CalibrationLibrary implements Disposable {
 		return this.#opened
 	}
 
-	// Finishes what a crash interrupted, checks the masters, and resumes the jobs.
+	// Finishes what a crash interrupted, checks the masters, and resumes the jobs. A library closed meanwhile, as a server
+	// stopped in place closes it with its database, stops between the steps and never reports what its closed database
+	// refused: the next start finishes the work.
 	async #open() {
-		await this.#recoverMasters()
-		await this.#reconcileMasters()
-		await this.jobs.start()
-		await this.#refreshFiles()
-		this.#changed()
+		try {
+			for (const step of [() => this.#recoverMasters(), () => this.#reconcileMasters(), () => this.jobs.start(), () => this.#refreshFiles()]) {
+				if (this.#closed) return
+				await step()
+			}
+
+			if (!this.#closed) this.#changed()
+		} catch (error) {
+			if (!this.#closed) throw error
+		}
 	}
 
 	// Waits until the library is open.
@@ -1367,15 +1376,17 @@ export class CalibrationLibrary implements Disposable {
 		}
 	}
 
-	// Stops the running job and the scans.
-	close() {
-		this.jobs.stop()
+	// Stops the running job and the scans, and keeps an opening still running from writing anything more. Resolves once the
+	// running job ended (see CalibrationJobs.stop).
+	close(): Promise<void> {
+		this.#closed = true
 		for (const scan of this.#scans.values()) scan.abort(new DOMException('Stopped', 'AbortError'))
+		return this.jobs.stop()
 	}
 
-	// Stops a server in place (close).
+	// Stops a server in place (close); stopServer awaits the end of the running job first.
 	[Symbol.dispose]() {
-		this.close()
+		void this.close()
 	}
 }
 

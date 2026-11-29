@@ -1495,6 +1495,8 @@ export async function stopServer(): Promise<ConnectRequest[]> {
 	const open = connections.list().map(connectRequestOf)
 	await stopOperations()
 	await stopObservatoryCameras()
+	// A master being published is finished before the next run recovers the masters from the disk.
+	await calibrationLibrary.close()
 
 	for (const resource of RESOURCES) {
 		try {

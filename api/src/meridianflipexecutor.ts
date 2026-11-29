@@ -31,7 +31,7 @@ import {
 	type WcsMeasurement,
 } from './meridianflipexecutor.policy'
 import type { MountCommands } from './mounts'
-import type { OperationDevice, OperationRegistry } from './operations'
+import { type OperationDevice, type OperationRegistry, settledResult } from './operations'
 import type { TargetCenteringMode, TargetCenteringRequest, TargetCenteringSessions, TargetCenteringSessionSummary } from './targetcentering'
 import type { ServerEvent } from './websocket'
 
@@ -665,8 +665,9 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 		let recentering: MeridianFlipOutcome['recentering'] = 'skipped'
 		let autofocus: MeridianFlipOutcome['autofocus'] = 'skipped'
 		let captureSessionId: string | undefined
+		// A cancel names any failure of the steps but a blocked mount, which needs the operator's eyes whatever stopped it.
 		const fail = (state: 'failed' | 'blocked' | 'cancelled', code: MeridianFlipExecutorErrorCode, error: string) => {
-			outcomeOf.failure ??= signal.aborted ? { state: 'cancelled', code: 'cancelled', error: 'The execution was cancelled' } : { state, code, error }
+			outcomeOf.failure ??= signal.aborted && state !== 'blocked' ? { state: 'cancelled', code: 'cancelled', error: 'The execution was cancelled' } : { state, code, error }
 		}
 
 		try {
@@ -771,7 +772,7 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 					this.#stepEnd(session, 'failed', admitted.error)
 				} else {
 					dispatched = true
-					const result = await admitted.result
+					const result = await settledResult(admitted.result)
 
 					if (!result.ok) {
 						// The motion ended in a state nothing established; the mount needs the operator's eyes.
@@ -831,6 +832,11 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 				this.#stepEnd(session, focused ? 'done' : 'failed')
 				if (!focused) fail('failed', 'notReady', 'Auto Focus did not complete')
 			}
+		} catch (error) {
+			// A step that threw ended in a state nothing established: the execution is never ready, and a mount the flip was sent
+			// to that still moves is blocked, as after a failed flip.
+			const stuck = dispatched && mount.connected && !isDeviceQuiescent(mount)
+			fail(stuck ? 'blocked' : 'failed', 'unknownResult', Error.isError(error) ? error.message : String(error))
 		} finally {
 			// Gives back what the execution took, whatever happened: its operations end first, so nothing of it still holds a
 			// device, then the camera goes back to the capture, guiding is restored, and the capture goes on only when ready.

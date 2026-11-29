@@ -91,7 +91,7 @@ async function setup(mountPatch: Partial<Mount> = {}) {
 
 	const calls: string[] = []
 	let monitor: MeridianFlipMonitor | undefined = openWindow(id, mountId)
-	let flip: MountFlipExecution | OperationResult<never> = moved()
+	let flip: MountFlipExecution | OperationResult<never> | Error = moved()
 	const camera: OperationDevice = { connectionId: id, deviceId: cameraId }
 	const guide: OperationDevice = { connectionId: id, deviceId: 'st4' }
 
@@ -118,7 +118,7 @@ async function setup(mountPatch: Partial<Mount> = {}) {
 				calls.push(`flip:${request.strategy}:${invocation && operations.reserves(mount, invocation) ? 'reserved' : 'unreserved'}`)
 				const record = { operationId: 'flip', kind: 'mount.flip', devices: [], state: 'running', startedAt: Date.now() } as const
 				flipped = true
-				const result = 'ok' in flip ? Promise.resolve(flip) : Promise.resolve(successfulOperationResult(flip))
+				const result = flip instanceof Error ? Promise.reject(flip) : 'ok' in flip ? Promise.resolve(flip) : Promise.resolve(successfulOperationResult(flip))
 				return { ok: true, admission: { record, finished: Promise.resolve({ ...record, state: 'succeeded' }), repeated: false }, result }
 			},
 		},
@@ -223,7 +223,7 @@ async function setup(mountPatch: Partial<Mount> = {}) {
 		execute,
 		ended,
 		setMonitor: (value: MeridianFlipMonitor | undefined) => (monitor = value),
-		setFlip: (value: MountFlipExecution | OperationResult<never>) => (flip = value),
+		setFlip: (value: MountFlipExecution | OperationResult<never> | Error) => (flip = value),
 		setGuiding: (value: GuidingSessionSummary['state'] | undefined) => (guiding = value),
 		setRestoration: (value: GuidingRestoration) => (restoration = value),
 		setCaptureRunning: (value: boolean) => (captureRunning = value),
@@ -270,6 +270,17 @@ test('a flip without movement or side change is never retried and leaves the cap
 	expect(context.calls).not.toContain('center:center')
 	expect(context.calls).not.toContain('guiding:restore')
 	expect(context.calls).toContain('capture:release')
+})
+
+test('a flip whose command threw fails without resuming anything, never completed', async () => {
+	const context = await setup()
+	context.setFlip(new Error('the driver went away'))
+	const execution = await context.ended(context.execute('now'))
+
+	expect(execution).toMatchObject({ code: 'unknownResult' })
+	expect(['failed', 'blocked']).toContain(execution.state)
+	expect(execution.outcome).toMatchObject({ readyForImaging: 'notReady', captureRestoration: 'leftSuspended' })
+	expect(context.calls).not.toContain('capture:resume')
 })
 
 test('a flip with an unknown outcome blocks or fails, without retrying or resuming', async () => {

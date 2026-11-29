@@ -465,7 +465,8 @@ export class AutoFocusSessions {
 			moveTo: async (scope, focuser, position, options) => {
 				const moved = await mover.moveTo(scope, focuser, position, options)
 				if (!moved.ok || !(settleDelay > 0)) return moved
-				this.#sessions.update(session, { state: 'settling' })
+				// A session being stopped keeps showing it until it ended, as its progress does.
+				if (session.summary.state !== 'stopping') this.#sessions.update(session, { state: 'settling' })
 				return await scope.start<void>('autofocusSettle', [], (context) => abortableDelay(settleDelay * 1000, context.signal)).result
 			},
 		}

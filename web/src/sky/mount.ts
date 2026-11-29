@@ -1,4 +1,5 @@
-import type { MountSlewResponse, MountState, OperationRecord, SkyObjectRef, SkyObserver } from 'api'
+import type { MountSlewRequest, MountSlewResponse, MountState, OperationRecord, SkyObjectRef, SkyObserver } from 'api'
+import { nanoid } from 'nanoid'
 import { proxy } from 'valtio'
 import { type ControlRuntime, watchedDeviceState } from '../equipment-control/control'
 import { type ApiFetch, browserFetch, deviceUrl, jsonInit, responseError } from '../http'
@@ -136,8 +137,8 @@ export function slewBlocker(runtime: Pick<MountView, 'target' | 'state' | 'sendi
 }
 
 // Asks the server to slew the followed mount to an object, resolved by the server at its current time
-// for the observer. On acceptance the slew is recorded and its outcome arrives as operation:updated events;
-// on refusal the server's reason is kept in error.
+// for the observer, under a token of its own, so the server never slews twice for one request. On acceptance the slew
+// is recorded and its outcome arrives as operation:updated events; on refusal the server's reason is kept in error.
 export async function slewMount(runtime: MountRuntime, target: SkyObjectRef, targetName: string, observer: SkyObserver, request: ApiFetch = browserFetch) {
 	const mount = runtime.target
 	if (!mount || runtime.sending) return
@@ -146,7 +147,7 @@ export async function slewMount(runtime: MountRuntime, target: SkyObjectRef, tar
 	runtime.error = undefined
 
 	try {
-		const response = await request(deviceUrl(mount.connectionId, 'mount', mount.id, 'slew'), jsonInit('POST', { target, observer }))
+		const response = await request(deviceUrl(mount.connectionId, 'mount', mount.id, 'slew'), jsonInit('POST', { target, observer, token: nanoid() } satisfies MountSlewRequest))
 		if (!sameMount(runtime.target, mount)) return
 
 		if (response.ok) {

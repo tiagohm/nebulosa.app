@@ -34,8 +34,8 @@ import type { SkyObjectRef } from './sky/types'
 // through the toolkit's MountCommander, whose operation checks connection, capability, lease, driver
 // alerts, timeout, and arrival, under the process-wide operation registry, so no other operation can
 // hold the mount meanwhile. The HTTP response only says the command was accepted; the outcome is
-// published later as an operation:updated event (kind mount.slew) from the real operation result. Every
-// command addresses one device of one connection by its exact id.
+// published later as an operation:updated event (kind mount.slew) from the real operation result, and a request
+// repeated with its token answers that slew. Every command addresses one device of one connection by its exact id.
 //
 // A nudge is manual motion authorized only while a tab keeps renewing it, run by the leased sessions of
 // leases.ts as a mount.nudge operation that holds the mount from the start request until both axes were
@@ -51,7 +51,7 @@ import type { SkyObjectRef } from './sky/types'
 export type MountGoToWithin = { readonly status: 'refused'; readonly error: string; readonly code: CommandErrorCode } | { readonly status: 'sent'; readonly result: OperationResult<MountSlewResult>; readonly correction?: { readonly modelId: string; readonly revisionId: string } }
 
 // Body of POST /api/connections/:id/mounts/:deviceId/slew.
-export interface MountSlewRequest {
+export interface MountSlewRequest extends CommandRequest {
 	// Object to point at.
 	readonly target: SkyObjectRef
 	// Observer whose horizon the target must be above; the mount points from the same site.
@@ -137,6 +137,10 @@ export interface MountMeridianFlipRequest extends CommandRequest {
 
 // Meridian flip admitted inside the process: its operation, and the evidence it leaves once it ended.
 export type MountMeridianFlipAdmission = { readonly ok: true; readonly admission: OperationAdmission; readonly result: Promise<OperationResult<MountFlipExecution>> } | CommandRefusal
+
+// Slew responses remembered by token, so a repeated slew request answers the response of its first one; older ones are
+// forgotten, as command tokens are.
+const MAX_SLEWS = 256
 
 // Flip results remembered by operation id, so a repeated token still finds the evidence of its flip; older ones are
 // forgotten, as command tokens are.
@@ -259,6 +263,8 @@ export class MountCommands implements Disposable {
 	readonly #nudges: LeasedMotions<MountNudgeSession>
 	// Evidence of the recent in-process meridian flips, by operation id, oldest first (see MAX_FLIP_RESULTS).
 	readonly #flips = new Map<string, Promise<OperationResult<MountFlipExecution>>>()
+	// Response of each recent slew to an object, by the token of its request, oldest first (see MAX_SLEWS).
+	readonly #slews = new Map<string, MountSlewResponse>()
 
 	// Creates the commands over the device registry. client resolves an open connection id to its client,
 	// locate resolves sky objects, operations runs and publishes every mount operation, listener receives
@@ -343,10 +349,14 @@ export class MountCommands implements Disposable {
 	}
 
 	// Slews a mount to an object resolved now. Responds 202 with MountSlewResponse once the command
-	// started; 404 for an unknown mount or object, 409 when the mount is disconnected, parked, or busy,
+	// started, and a request repeated with the same token, even while the first one is still locating the object, with the
+	// response of the first slew, without locating or commanding again; 404 for an unknown mount or object, 409 when the mount is disconnected, parked, or busy,
 	// 422 when it cannot go to a target or the target is below the horizon, 502 rejected when Horizons rejects the
 	// target, and 503 with the code of the ephemeris chain (ephemeris.chain.ts) when no source can compute it.
-	async slew(connectionId: string, deviceId: string, { target, observer }: MountSlewRequest, signal?: AbortSignal): Promise<Response> {
+	async slew(connectionId: string, deviceId: string, { token, target, observer }: MountSlewRequest, signal?: AbortSignal): Promise<Response> {
+		const repeated = this.#repeatedSlew(token)
+		if (repeated) return repeated
+
 		const client = this.client(connectionId)
 		const mount = client && this.devices.mount(client, deviceId)
 		if (!mount) return notFound('Mount')
@@ -366,6 +376,10 @@ export class MountCommands implements Disposable {
 			throw error
 		}
 
+		// The same request, sent twice, may have started its slew while this one located the object.
+		const raced = this.#repeatedSlew(token)
+		if (raced) return raced
+
 		if (!position) return errorResponse('Object not found', 404, 'notFound')
 
 		const { rightAscension, declination, azimuth, altitude } = position
@@ -380,10 +394,18 @@ export class MountCommands implements Disposable {
 		const below = planned.status === 'corrected' ? slewRefusal('mount.goto', mount, planned.target, observer) : undefined
 		if (below) return errorResponse(...below)
 
-		const result = this.#goTo(mount, planned)
-		const { operationId } = this.operations.track('mount.slew', [{ connectionId, deviceId: mount.id }], result)
+		const { operationId } = this.operations.run('mount.slew', [{ connectionId, deviceId: mount.id }], token, () => this.#goTo(mount, planned))
+		const response: MountSlewResponse = { operationId, time, rightAscension, declination, azimuth, altitude, source: position.source, ...(position.attempts && { attempts: position.attempts }) }
+		this.#slews.set(token, response)
+		if (this.#slews.size > MAX_SLEWS) this.#slews.delete(this.#slews.keys().next().value!)
 
-		return Response.json({ operationId, time, rightAscension, declination, azimuth, altitude, source: position.source, ...(position.attempts && { attempts: position.attempts }) } satisfies MountSlewResponse, { status: 202 })
+		return Response.json(response, { status: 202 })
+	}
+
+	// Responds 202 with the response of the slew a token already started, or undefined for a new token.
+	#repeatedSlew(token: string): Response | undefined {
+		const known = this.#slews.get(token)
+		return known && Response.json(known, { status: 202 })
 	}
 
 	// Cancels the operation holding a mount and stops its motion, resolving once it has stopped. Responds

@@ -124,13 +124,16 @@ test('records an accepted slew and keeps the reason of a refused one', async () 
 
 	await slewMount(value, { kind: 'body', code: '499' }, 'Mars', observer, accepted.request)
 	expect(accepted.requests[0].url).toBe('/api/connections/a/mounts/m1/slew')
-	expect(JSON.parse(accepted.requests[0].init?.body as string)).toEqual({ target: { kind: 'body', code: '499' }, observer })
+	const first = JSON.parse(accepted.requests[0].init?.body as string) as Record<string, unknown>
+	expect(first).toEqual({ target: { kind: 'body', code: '499' }, observer, token: expect.any(String) })
 	expect(value.slew?.operationId).toBe('op')
 	expect(value.sending).toBeFalse()
 
 	const refused = fakeFetch(() => Response.json({ error: 'The target is below the horizon' }, { status: 422 }))
 	await slewMount(value, { kind: 'body', code: '499' }, 'Mars', observer, refused.request)
 	expect(value.error).toBe('The target is below the horizon')
+	// Every slew asked for is a request of its own, never a repeat of the previous one.
+	expect((JSON.parse(refused.requests[0].init?.body as string) as Record<string, unknown>).token).not.toBe(first.token)
 })
 
 test('a point at the local sidereal time and the latitude is at the zenith', () => {

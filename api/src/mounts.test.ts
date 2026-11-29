@@ -77,7 +77,8 @@ async function connectMount(manager: ConnectionManager, client: NonNullable<Retu
 	return mount
 }
 
-const request: MountSlewRequest = { target: TARGET, observer: OBSERVER }
+// A slew request of its own, as each action of a tab sends it.
+const request = (): MountSlewRequest => ({ token: Bun.randomUUIDv7(), target: TARGET, observer: OBSERVER })
 
 test('slews to an object resolved at the real current time and reports the real outcome', async () => {
 	const { manager, id, client, commands, operations, events, fake, mountId } = await setup()
@@ -85,7 +86,7 @@ test('slews to an object resolved at the real current time and reports the real 
 	fake.setBase({ ...mount.equatorialCoordinate })
 
 	const before = Date.now()
-	const response = await commands.slew(id, mountId, request)
+	const response = await commands.slew(id, mountId, request())
 	expect(response.status).toBe(202)
 	const body = (await response.json()) as MountSlewResponse
 
@@ -215,7 +216,7 @@ test('a slew whose mount another operation took while the object was located is 
 	)
 	disposables.push(commands)
 
-	const response = await commands.slew(id, mountId, request)
+	const response = await commands.slew(id, mountId, request())
 	expect(response.status).toBe(409)
 	expect(await response.json()).toMatchObject({ code: 'busy' })
 
@@ -227,7 +228,7 @@ test('refuses a target below the horizon', async () => {
 	const { manager, id, client, commands, events, mountId } = await setup(deg(2), deg(-5))
 	await connectMount(manager, client, mountId)
 
-	const response = await commands.slew(id, mountId, request)
+	const response = await commands.slew(id, mountId, request())
 	expect(response.status).toBe(422)
 	expect(events).toBeEmpty()
 })
@@ -235,9 +236,9 @@ test('refuses a target below the horizon', async () => {
 test('refuses an unknown mount, another connection, and a disconnected mount', async () => {
 	const { id, commands, mountId } = await setup()
 
-	expect((await commands.slew(id, 'unknown', request)).status).toBe(404)
-	expect((await commands.slew('other', mountId, request)).status).toBe(404)
-	expect((await commands.slew(id, mountId, request)).status).toBe(409)
+	expect((await commands.slew(id, 'unknown', request())).status).toBe(404)
+	expect((await commands.slew('other', mountId, request())).status).toBe(404)
+	expect((await commands.slew(id, mountId, request())).status).toBe(409)
 	expect(commands.state(id, mountId).status).toBe(200)
 	expect(commands.state('other', mountId).status).toBe(404)
 })
@@ -248,8 +249,8 @@ test('refuses a second slew while the first holds the mount, and stop aborts it'
 	manager.devices.mounts.slewRate(mount, 'SPEED_1')
 	fake.setBase({ ...mount.equatorialCoordinate })
 
-	expect((await commands.slew(id, mountId, request)).status).toBe(202)
-	expect((await commands.slew(id, mountId, request)).status).toBe(409)
+	expect((await commands.slew(id, mountId, request())).status).toBe(202)
+	expect((await commands.slew(id, mountId, request())).status).toBe(409)
 
 	await waitUntil(() => mount.slewing)
 	expect((await commands.stop(id, mountId)).status).toBe(204)
@@ -425,20 +426,43 @@ test('refuses a nudge of an unknown or disconnected mount', async () => {
 	expect((await nudge(commands, id, mountId, 'c', 'N')).status).toBe(409)
 })
 
+test('a slew repeated with its token answers the first one, even while that one locates the object, and never slews twice', async () => {
+	const { manager, id, client, commands, events, fake, mountId } = await setup(deg(60))
+	const mount = await connectMount(manager, client, mountId)
+	manager.devices.mounts.slewRate(mount, 'SPEED_1')
+	fake.setBase({ ...mount.equatorialCoordinate })
+	const retried = request()
+
+	const [first, raced] = await Promise.all([commands.slew(id, mountId, retried), commands.slew(id, mountId, retried)])
+	expect([first.status, raced.status]).toEqual([202, 202])
+	const body = (await first.json()) as MountSlewResponse
+	expect(await raced.json()).toEqual(body)
+
+	const repeated = await commands.slew(id, mountId, retried)
+	expect(repeated.status).toBe(202)
+	expect(await repeated.json()).toEqual(body)
+	expect(fake.requests).toHaveLength(2)
+	expect(events.filter(({ operation }) => operation.state === 'running')).toHaveLength(1)
+	expect((await commands.slew(id, mountId, request())).status).toBe(409)
+
+	expect((await commands.stop(id, mountId)).status).toBe(204)
+	await waitUntil(() => events.length === 2)
+})
+
 test('arbitrates nudges against slews, other presses, and slew rate changes', async () => {
 	const { manager, id, client, commands, events, fake, mountId } = await setup(deg(60))
 	const mount = await connectMount(manager, client, mountId)
 	manager.devices.mounts.slewRate(mount, 'SPEED_1')
 	fake.setBase({ ...mount.equatorialCoordinate })
 
-	expect((await commands.slew(id, mountId, request)).status).toBe(202)
+	expect((await commands.slew(id, mountId, request())).status).toBe(202)
 	expect((await nudge(commands, id, mountId, 'during-slew', 'N')).status).toBe(409)
 	expect((await commands.stop(id, mountId)).status).toBe(204)
 	await waitUntil(() => events.length === 2)
 
 	expect((await nudge(commands, id, mountId, 'first-tab', 'S')).status).toBe(202)
 	expect((await nudge(commands, id, mountId, 'second-tab', 'N')).status).toBe(409)
-	expect((await commands.slew(id, mountId, request)).status).toBe(409)
+	expect((await commands.slew(id, mountId, request())).status).toBe(409)
 	expect((await commands.setSlewRate(id, mountId, { name: 'SPEED_3' })).status).toBe(409)
 	expect((await commands.stopNudge('first-tab')).status).toBe(204)
 })

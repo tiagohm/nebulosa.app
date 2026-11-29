@@ -220,23 +220,20 @@ export class OperationRegistry implements Disposable {
 	}
 
 	// Publishes an operation of a kind holding devices as running, and as succeeded or failed once its
-	// result settles; a rejected result fails with reason commandFailed. Returns the running record, whose
+	// result settles; a rejected result fails as settledResult does. Returns the running record, whose
 	// id names the operation in every later event.
 	track(kind: OperationKind, devices: readonly OperationDevice[], result: Promise<OperationResult<unknown>>): OperationRecord {
 		return this.#track(Bun.randomUUIDv7(), kind, devices, () => result).record
 	}
 
 	// Publishes the operation operationId as running, then starts it with start, and publishes it as finished once the
-	// result settles; a start that throws fails it with reason commandFailed. Returns its admission, not repeated.
+	// result settles; a start that throws or rejects fails it as settledResult does. Returns its admission, not repeated.
 	#track(operationId: string, kind: OperationKind, devices: readonly OperationDevice[], start: () => Promise<OperationResult<unknown>>): OperationAdmission {
 		const record: OperationRecord = { operationId, kind, devices, state: 'running', startedAt: Date.now() }
 		this.#running.set(record.operationId, record)
 		this.listener({ type: 'operation:updated', operation: record })
 
-		const finished = Promise.try(start).then(
-			(outcome) => this.#finish(outcome.ok ? { ...record, state: 'succeeded' } : { ...record, state: 'failed', reason: outcome.reason, error: outcome.error }),
-			(error: unknown) => this.#finish({ ...record, state: 'failed', reason: 'commandFailed', error: Error.isError(error) ? error.message : undefined }),
-		)
+		const finished = settledResult(Promise.try(start)).then((outcome) => this.#finish(outcome.ok ? { ...record, state: 'succeeded' } : { ...record, state: 'failed', reason: outcome.reason, error: outcome.error }))
 
 		return { record, finished, repeated: false }
 	}

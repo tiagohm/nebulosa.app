@@ -14,7 +14,7 @@ import { TimeInputPanel } from './TimeInputPanel'
 // value and the tool shows them; it starts no operation and commands no device. The active profile's observing site is the
 // default location, and neither a location chosen here nor the instant ever changes the profile, its site, or the Sky,
 // except through the explicit Set Sky Time. The header says in a word whether the values follow the real current time,
-// are of the instant entered, or are kept from earlier inputs, and Edit Instant reaches the entry from anywhere.
+// are of the instant entered, or are kept from earlier inputs.
 
 // State of the values shown, in words.
 interface ResultStatus {

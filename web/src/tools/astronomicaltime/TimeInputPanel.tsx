@@ -45,10 +45,7 @@ function calendarReadLabel(read: CalendarRead) {
 }
 
 // Identifier of the section of the instant, which keys its expanded state.
-export const INSTANT_SECTION_ID = 'tools.astronomicalTime.input'
-
-// Element id of the controls of the instant, whose first control Edit Instant focuses.
-export const INSTANT_CONTROLS_ID = 'astronomical-time-instant'
+const INSTANT_SECTION_ID = 'tools.astronomicalTime.input'
 
 // Returns why Set Sky Time cannot send the instant shown; undefined when it can.
 function skyTimeBlocker(unixMillis: number | undefined, current: boolean) {
@@ -75,9 +72,7 @@ export function TimeInputPanel({ zone, location, current }: TimeInputPanelProps)
 
 	return (
 		<CollapsibleSection id={INSTANT_SECTION_ID} title="Instant">
-			<div id={INSTANT_CONTROLS_ID} className="contents">
-				<SegmentedControl label="Mode" options={MODES} value={mode} format={(value) => MODE_LABELS[value]} onChange={(value) => setConverterMode(astronomicalTimeState, value)} />
-			</div>
+			<SegmentedControl label="Mode" options={MODES} value={mode} format={(value) => MODE_LABELS[value]} onChange={(value) => setConverterMode(astronomicalTimeState, value)} />
 			<TimeZoneSelect value={override} onChange={(value) => setConverterZone(astronomicalTimeState, value)} site={location} selectedSite={location !== undefined && location.source !== 'active'} />
 			{custom && (
 				<>

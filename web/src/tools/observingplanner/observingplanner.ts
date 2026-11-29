@@ -124,7 +124,7 @@ export const REASON_LABELS: Readonly<Record<ObservingReasonCode, string>> = {
 }
 
 // Sentence of each schedule problem.
-export const CONFLICT_LABELS: Readonly<Record<ObservingScheduleConflictCode, string>> = {
+const CONFLICT_LABELS: Readonly<Record<ObservingScheduleConflictCode, string>> = {
 	unresolvedTarget: 'The catalog or the Small-Body Database does not know this object.',
 	ephemerisUnavailable: 'No ephemeris covers this body tonight; its windows are unknown.',
 	notObservable: 'Not observable this night.',
@@ -306,7 +306,7 @@ export interface ObservingPlannerState {
 }
 
 // Default static filter: deep-sky objects with a magnitude down to 10.
-export const DEFAULT_FILTER: CatalogFilter = { text: '', classes: ['galaxy', 'nebula', 'cluster'], maximumMagnitude: 10, includeUnknownMagnitude: false, includeBodies: true }
+const DEFAULT_FILTER: CatalogFilter = { text: '', classes: ['galaxy', 'nebula', 'cluster'], maximumMagnitude: 10, includeUnknownMagnitude: false, includeBodies: true }
 
 // Creates the tab state of the tool.
 export function createObservingPlannerState(): ObservingPlannerState {
@@ -393,7 +393,7 @@ export function selectMode(state: ObservingPlannerState, mode: ObservingMode) {
 }
 
 // Key of what a night's results depend on: the place, its zone, the evening, and the constraints; never the display zone.
-export function nightKey(site: PlanningSite, eveningDate: string, constraints: ObservingConstraints) {
+function nightKey(site: PlanningSite, eveningDate: string, constraints: ObservingConstraints) {
 	return JSON.stringify([site.latitude, site.longitude, site.elevation, site.timeZone, eveningDate, constraints])
 }
 
@@ -429,7 +429,7 @@ function rank(candidates: readonly ObservingCandidate[]) {
 
 // Key of what a discovery depends on for the tool as it is now (the location, the night, the constraints, and the filter);
 // undefined until the night and the constraints are known.
-export function discoveryKey(state: Pick<ObservingPlannerState, 'eveningDate' | 'constraints' | 'filter'>, location: SiteLocation) {
+function discoveryKey(state: Pick<ObservingPlannerState, 'eveningDate' | 'constraints' | 'filter'>, location: SiteLocation) {
 	const { eveningDate, constraints, filter } = state
 	if (!eveningDate || !constraints) return undefined
 	return JSON.stringify([nightKey(planningSite(location), eveningDate, constraints), filter])
@@ -747,7 +747,7 @@ function documentOf({ name, eveningDate, observingSiteId, site, constraints, ite
 }
 
 // Writes the draft of a plan, one write at a time; a draft changed during the write is written again after it.
-export async function flushPlan(state: ObservingPlansState, id: string, io: Pick<ObservingPlannerIo, 'fetch'> = browserObservingPlannerIo) {
+async function flushPlan(state: ObservingPlansState, id: string, io: Pick<ObservingPlannerIo, 'fetch'> = browserObservingPlannerIo) {
 	const draft = state.drafts[id]
 	if (!draft || state.saving[id] || id in state.conflicts) return
 	const sent = draft.document

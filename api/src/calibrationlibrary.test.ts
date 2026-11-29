@@ -235,6 +235,21 @@ describe('darks', () => {
 		await library.refresh()
 		expect((await library.groups({}, 0, 50)).items[0].unavailable).toBe(0)
 	})
+
+	test('a frame deleted while a refresh reads the disk stays deleted', async () => {
+		const { library, base } = open(local)
+		await plan(library, base, 3)
+		await library.ready()
+		const path = join(base, 'frames', '1.fit')
+		const frame = (await library.sources({}, 0, 50)).items.find((source) => source.name === '1.fit')!
+		renameSync(path, `${path}.away`)
+
+		const refreshing = library.refresh()
+		expect(await library.deleteSource(frame.sourceId, false)).toEqual({ deleted: 1 })
+		await refreshing
+
+		expect((await library.sources({}, 0, 50)).items.map((source) => source.sourceId)).not.toContain(frame.sourceId)
+	})
 })
 
 // Closes the libraries opened so far, as a stopped server does.

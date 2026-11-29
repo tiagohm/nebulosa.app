@@ -39,6 +39,7 @@ import {
 	type ProductStatus,
 	type SourceFilter,
 	type SourceStatus,
+	type SourceStatusChange,
 	sourceSummary,
 	type StoredGroup,
 } from './calibrationlibrary.store'
@@ -521,10 +522,11 @@ export class CalibrationLibrary implements Disposable {
 		return join(this.store.masterDirectory(masterId), MASTER_FILE)
 	}
 
-	// Compares every indexed file with the disk, which can bring a missing file back. Returns whether anything changed.
+	// Compares every indexed file with the disk, which can bring a missing file back. Returns whether anything changed. The
+	// disk is read after the frames, so only their status is written, and only to the frames still as they were read.
 	async #refreshFiles() {
 		const sources = this.store.sourcesOf()
-		const changed: CalibrationSource[] = []
+		const changed: SourceStatusChange[] = []
 		let next = 0
 
 		const check = async () => {
@@ -534,13 +536,12 @@ export class CalibrationLibrary implements Disposable {
 				if (info === null) continue
 
 				const status: SourceStatus = info === undefined ? 'missing' : info.size === source.bytes && info.mtimeMs === source.mtimeMillis ? 'available' : 'changed'
-				if (status !== source.status) changed.push({ ...source, status })
+				if (status !== source.status) changed.push({ sourceId: source.sourceId, from: source.status, status, bytes: source.bytes, mtimeMillis: source.mtimeMillis })
 			}
 		}
 
 		await Promise.all(Array.from({ length: REFRESH_CONCURRENCY }, check))
-		if (changed.length > 0) this.store.putSources(changed)
-		return changed.length > 0
+		return this.store.setSourceStatuses(changed) > 0
 	}
 
 	// Compares the files with the disk on request: the indexed frames and the files of the masters, so a master removed or

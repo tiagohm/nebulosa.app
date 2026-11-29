@@ -268,6 +268,20 @@ interface SourceRow {
 	readonly warnings: string
 }
 
+// Status a check of the disk found for a frame, with what the row was when the check read it.
+export interface SourceStatusChange {
+	// Id of the frame.
+	readonly sourceId: string
+	// Status of the row the check read.
+	readonly from: SourceStatus
+	// Status the check found.
+	readonly status: SourceStatus
+	// Size of the file the row recorded, in bytes.
+	readonly bytes: number
+	// Modification time of the file the row recorded, Unix milliseconds.
+	readonly mtimeMillis: number
+}
+
 // Columns of calibration_sources read into a CalibrationSource.
 const SOURCE_COLUMNS = 'source_id, group_id, key, kind, status, origin, origin_id, path, format, bytes, mtime_ms, digest, excluded, required, supported, metadata, warnings'
 
@@ -358,6 +372,20 @@ export class CalibrationLibraryStore {
 	// Directory of a master.
 	masterDirectory(masterId: number) {
 		return join(this.productsDirectory, String(masterId))
+	}
+
+	// Changes the status of frames a check of the disk found changed, each one only while its row is still the one the check
+	// compared (the status it had, and the same size and modification time), so a frame deleted, edited, or indexed again
+	// while the disk was read keeps what was done to it. Returns how many frames changed.
+	setSourceStatuses(changes: readonly SourceStatusChange[]): number {
+		if (changes.length === 0) return 0
+
+		return this.database.write(() => {
+			const statement = this.database.db.query('UPDATE calibration_sources SET status = ? WHERE source_id = ? AND status = ? AND bytes = ? AND mtime_ms = ?')
+			let changed = 0
+			for (const { sourceId, from, status, bytes, mtimeMillis } of changes) changed += statement.run(status, sourceId, from, bytes, mtimeMillis).changes
+			return changed
+		})
 	}
 
 	// Writes frames in one transaction.

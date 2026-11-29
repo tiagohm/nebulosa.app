@@ -155,6 +155,25 @@ describe('requests', () => {
 		expect(requests).toHaveLength(1)
 		expect(state.visibility?.byId.a.status).toBe('nearby')
 	})
+
+	test('a search that fails while the visibility loads leaves nothing loading', async () => {
+		const state = proxy(createPlanetaryEventsState())
+		state.start = NOW
+		state.search = answer([opposition('a', NOW)])
+		const visibility = deferred<Response>()
+		const { io } = fakeIo(
+			() => visibility.promise,
+			() => json({ error: 'The SPK kernels are being opened' }, 503),
+		)
+
+		const seeing = loadVisibility(state, SITE, io)
+		await loadSearch(state, io)
+		visibility.resolve(json({ visibility: { a: seen('nearby') } }))
+		await seeing
+
+		expect(state.searchError).toBeDefined()
+		expect(state.visibilityLoading).toBeFalse()
+	})
 })
 
 describe('listing', () => {

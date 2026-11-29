@@ -158,7 +158,9 @@ export async function loadSearch(state: PlanetaryEventsState, io: PlannerIo = br
 	const body = searchRequest(state)
 	if (!body) return
 	const request = searchGuard.begin()
+	// The visibility asked for the previous answer is abandoned, and no longer loads, whatever this search answers.
 	visibilityGuard.cancel()
+	state.visibilityLoading = false
 	state.searchLoading = true
 
 	try {
@@ -184,7 +186,8 @@ export function siteKey(site: SiteLocation) {
 	return JSON.stringify([site.latitude, site.longitude, site.elevation])
 }
 
-// Reads the visibility of every event of the answer from a site, dropping the answer of a superseded request.
+// Reads the visibility of every event of the answer from a site, dropping the answer of a superseded request or of an
+// answer the events no longer are.
 export async function loadVisibility(state: PlanetaryEventsState, site: SiteLocation, io: PlannerIo = browserPlannerIo) {
 	const search = state.search
 	if (!search) return
@@ -200,7 +203,7 @@ export async function loadVisibility(state: PlanetaryEventsState, site: SiteLoca
 
 	try {
 		const answer = await fetchJson<PlanetaryEventsVisibility>(io, '/api/planetary-events/visibility', jsonInit('POST', body, request.signal))
-		if (!request.current()) return
+		if (!request.current() || state.search !== search) return
 		state.visibility = { site: key, byId: answer.visibility }
 		state.visibilityError = undefined
 	} catch (error) {

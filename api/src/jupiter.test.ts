@@ -361,6 +361,15 @@ describe('track', () => {
 		expect(track.moons.io.eclipse).toContain('umbra')
 	})
 
+	test('carries the pole angle of the middle of its range, as the state there gives it', async () => {
+		const { routes } = setup()
+		const track = (await (await routes['/api/jupiter/track'].POST(post({ start: DEC_1, end: DEC_1 + DAY }))).json()) as JupiterTrack
+		const state = (await (await routes['/api/jupiter/state'].POST(post({ time: DEC_1 + DAY / 2 }))).json()) as JupiterState
+		expect(track.poleAngle).toBeCloseTo(state.disk.poleAngle, 6)
+		// Jupiter's pole strays well away from the celestial north, which the chart assumed before the track carried it.
+		expect(Math.abs(track.poleAngle)).toBeGreaterThan(0.1)
+	})
+
 	test('a one-day track is sampled every minute', async () => {
 		const { service } = setup()
 		const track = await service.track({ start: DEC_1, end: DEC_1 + DAY })

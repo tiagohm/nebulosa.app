@@ -278,9 +278,7 @@ export function JupiterPlanner() {
 							</div>
 						)}
 						<div className="flex min-w-0 flex-col gap-2 lg:col-start-2 lg:row-start-2">
-							{state.track && (
-								<MoonChart track={state.track} poleAngle={state.state?.disk.poleAngle ?? 0} orientation={state.orientation} moons={state.moons} nights={answer?.nights ?? []} selected={selected} time={state.time} timeZone={displayZone.zone} onTime={(time) => setTime(jupiterPlannerState, time)} />
-							)}
+							{state.track && <MoonChart track={state.track} poleAngle={state.track.poleAngle} orientation={state.orientation} moons={state.moons} nights={answer?.nights ?? []} selected={selected} time={state.time} timeZone={displayZone.zone} onTime={(time) => setTime(jupiterPlannerState, time)} />}
 							{state.trackLoading && <Notice>{state.track ? 'Computing the moons over the new period…' : 'Computing the moons over the period…'}</Notice>}
 							{state.trackError && <Notice error>{formatSentence(state.trackError)}</Notice>}
 						</div>

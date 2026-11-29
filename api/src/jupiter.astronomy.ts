@@ -252,6 +252,9 @@ export interface JupiterTrack {
 	readonly step: number
 	// Instants of the samples, Unix milliseconds.
 	readonly times: readonly number[]
+	// Position angle of Jupiter's north pole at the middle of the range, radians east of the true celestial north: the
+	// axis the moon chart measures the offsets along the equator from, which changes too slowly to vary over a track.
+	readonly poleAngle: number
 	// Each moon's samples.
 	readonly moons: Readonly<Record<GalileanMoon, JupiterTrackMoon>>
 	readonly signature: JupiterSignature
@@ -326,10 +329,22 @@ export async function computeTrack(kernels: JupiterKernels, { start, end }: Jupi
 	const times: number[] = []
 	for (let time = start; time <= end; time += step) times.push(time)
 
-	const pnm = precessionNutationMatrix(toolkitTime((start + end) / 2))
+	const middle = toolkitTime((start + end) / 2)
+	const pnm = precessionNutationMatrix(middle)
 	const truePole: Vec3 = [pnm[6], pnm[7], pnm[8]]
 	const chunks = Math.max(1, Math.ceil(times.length / TRACK_CHUNK_SAMPLES))
-	const { results, source, snapshot } = await withJovianSource(kernels, chunks, (ephemeris, i) => computeTrackChunk(ephemeris, times.slice(i * TRACK_CHUNK_SAMPLES, (i + 1) * TRACK_CHUNK_SAMPLES), truePole), true, signal)
+	let poleAngle = 0
+
+	const { results, source, snapshot } = await withJovianSource(
+		kernels,
+		chunks,
+		(ephemeris, i) => {
+			if (i === 0) poleAngle = jovianView(ephemeris, middle).poleAngle
+			return computeTrackChunk(ephemeris, times.slice(i * TRACK_CHUNK_SAMPLES, (i + 1) * TRACK_CHUNK_SAMPLES), truePole)
+		},
+		true,
+		signal,
+	)
 
 	const moons = emptyTrack()
 
@@ -345,7 +360,7 @@ export async function computeTrack(kernels: JupiterKernels, { start, end }: Jupi
 		}
 	}
 
-	return { start, step, times, moons, sourced: { source, snapshot } }
+	return { start, step, times, poleAngle, moons, sourced: { source, snapshot } }
 }
 
 // Contacts of an event, Unix milliseconds; each only where it is computed and reached (see the toolkit's

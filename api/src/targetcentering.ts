@@ -971,7 +971,7 @@ export class TargetCenteringSessions {
 		const failure = { reason: result.reason, ...(result.error !== undefined && { error: result.error }) }
 
 		if (session.summary.trackingStarted) {
-			const stopped = !mount.tracking || (mount.connected && this.operations.admits(mount, session.invocation) && (await this.commander.setTracking(this.operations.scope(session.invocation), mount, false)).ok)
+			const stopped = !mount.tracking || (mount.connected && this.operations.admits(mount, session.invocation) && (await settledResult(this.commander.setTracking(this.operations.scope(session.invocation), mount, false))).ok)
 			if (stopped) this.#sessions.update(session, { trackingStopped: true })
 			else this.#warn(session, `The tracking of ${mount.name} that the session started was left on.`)
 		}

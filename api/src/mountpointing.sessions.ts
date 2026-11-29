@@ -994,7 +994,8 @@ export class MountPointingSessions {
 		const { mount } = session
 
 		if (session.summary.trackingStarted && session.summary.request.stopTracking) {
-			const stopped = !mount.tracking || (mount.connected && this.operations.available(mount) && (await this.commander.setTracking(this.operations.coordinator, mount, false)).ok)
+			// A command whose executor threw is a failure like any other, so the session still ends.
+			const stopped = !mount.tracking || (mount.connected && this.operations.available(mount) && (await settledResult(this.commander.setTracking(this.operations.coordinator, mount, false))).ok)
 			if (stopped) this.#update(session, { trackingStopped: true })
 			else this.#update(session, { trackingStopped: false, warnings: appendWarning(session.summary.warnings, `The tracking of ${mount.name} that the session started was left on.`) })
 		}

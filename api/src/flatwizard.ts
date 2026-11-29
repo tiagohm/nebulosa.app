@@ -897,7 +897,7 @@ export class FlatWizardSessions {
 		if (session.lightOn && panel) {
 			// The operation released the panel, so the cleanup takes it again for itself; another operation that took
 			// it first, or a disconnection, leaves the light on.
-			const disabled = panel.connected && this.operations.available(panel) ? await this.panels.disable(this.operations.coordinator, panel) : undefined
+			const disabled = panel.connected && this.operations.available(panel) ? await settledResult(this.panels.disable(this.operations.coordinator, panel)) : undefined
 			if (disabled?.ok) session.lightOn = false
 			else warnings.push(`The light of ${panel.name} was left on: ${disabled && !disabled.ok ? (disabled.error ?? disabled.reason) : 'the panel was not available'}`)
 		}
@@ -907,7 +907,7 @@ export class FlatWizardSessions {
 			// the light, the cover is taken again only if no other operation took it first and it is still connected.
 			if (session.lightOn && panel) warnings.push(`The cover ${cover.name} stayed closed because the panel light could not be confirmed off`)
 			else {
-				const opened = cover.connected && this.operations.available(cover) ? await this.covers.unpark(this.operations.coordinator, cover) : undefined
+				const opened = cover.connected && this.operations.available(cover) ? await settledResult(this.covers.unpark(this.operations.coordinator, cover)) : undefined
 				if (opened?.ok) session.coverClosed = false
 				else warnings.push(`The cover ${cover.name} was left closed: ${opened && !opened.ok ? (opened.error ?? opened.reason) : 'the cover was not available'}`)
 			}

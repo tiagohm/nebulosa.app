@@ -669,13 +669,13 @@ export class TppaSessions {
 		// The operation released the mount, so each restoration takes it again for itself; another operation that took
 		// it first, or a disconnection, leaves the mount as the session left it.
 		if (previous !== undefined && mount.slewRate !== previous) {
-			const restored = mount.connected && this.operations.available(mount) ? await this.commander.setSlewRate(this.operations.coordinator, mount, previous) : undefined
+			const restored = mount.connected && this.operations.available(mount) ? await settledResult(this.commander.setSlewRate(this.operations.coordinator, mount, previous)) : undefined
 			restoration.slewRateRestored = restored?.ok === true
 			if (!restored?.ok) warnings = appendWarning(warnings, `The slew rate of ${mount.name} was left at ${mount.slewRate ?? 'an unknown preset'} instead of ${previous}.`)
 		}
 
 		if (session.summary.trackingStarted && session.summary.request.stopTracking) {
-			const stopped = !mount.tracking || (mount.connected && this.operations.available(mount) && (await this.commander.setTracking(this.operations.coordinator, mount, false)).ok)
+			const stopped = !mount.tracking || (mount.connected && this.operations.available(mount) && (await settledResult(this.commander.setTracking(this.operations.coordinator, mount, false))).ok)
 			restoration.trackingStopped = stopped
 			if (!stopped) warnings = appendWarning(warnings, `The tracking of ${mount.name} that the session started was left on.`)
 		}

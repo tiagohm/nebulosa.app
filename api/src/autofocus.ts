@@ -641,7 +641,7 @@ export class AutoFocusSessions {
 		session.restore = restore
 
 		try {
-			return (await restore.result).ok
+			return (await settledResult(restore.result)).ok
 		} finally {
 			session.restore = undefined
 		}

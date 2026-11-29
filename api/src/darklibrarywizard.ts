@@ -1199,21 +1199,21 @@ export class DarkLibraryWizardSessions implements Disposable {
 		if (protection.panelOff && panel) {
 			if (panel.connected && !panel.enabled) panelOff = true
 			else {
-				const disabled = panel.connected && this.operations.available(panel) ? await this.panels.disable(this.operations.coordinator, panel) : undefined
+				const disabled = panel.connected && this.operations.available(panel) ? await settledResult(this.panels.disable(this.operations.coordinator, panel)) : undefined
 				panelOff = disabled?.ok === true
 				if (!panelOff) warnings.push(`The light of ${panel.name} may be on: ${disabled && !disabled.ok ? (disabled.error ?? disabled.reason) : 'the panel was not available'}`)
 			}
 		}
 
 		if (session.wheelMoved && wheel && session.wheelSlot !== undefined) {
-			const moved = wheel.connected && this.operations.available(wheel) ? await this.wheels.moveTo(this.operations.coordinator, wheel, session.wheelSlot) : undefined
+			const moved = wheel.connected && this.operations.available(wheel) ? await settledResult(this.wheels.moveTo(this.operations.coordinator, wheel, session.wheelSlot)) : undefined
 			if (!moved?.ok) warnings.push(`${wheel.name} stayed away from slot ${session.wheelSlot + 1}: ${moved && !moved.ok ? (moved.error ?? moved.reason) : 'the wheel was not available'}`)
 		}
 
 		if (session.coverClosed && cover) {
 			if (!panelOff) warnings.push(`The cover ${cover.name} stayed closed because the panel light could not be confirmed off`)
 			else {
-				const opened = cover.connected && this.operations.available(cover) ? await this.covers.unpark(this.operations.coordinator, cover) : undefined
+				const opened = cover.connected && this.operations.available(cover) ? await settledResult(this.covers.unpark(this.operations.coordinator, cover)) : undefined
 				if (!opened?.ok) warnings.push(`The cover ${cover.name} was left closed: ${opened && !opened.ok ? (opened.error ?? opened.reason) : 'the cover was not available'}`)
 			}
 		}

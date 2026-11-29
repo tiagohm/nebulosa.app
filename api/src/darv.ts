@@ -340,7 +340,7 @@ export class DarvSessions {
 			const client = this.client(connectionId)
 			const mount = client && this.devices.mount(client, deviceId)
 			session.finishing = true
-			trackingStopped = mount !== undefined && (!mount.tracking || (mount.connected && this.operations.available(mount) && (await this.commander.setTracking(this.operations.coordinator, mount, false)).ok))
+			trackingStopped = mount !== undefined && (!mount.tracking || (mount.connected && this.operations.available(mount) && (await settledResult(this.commander.setTracking(this.operations.coordinator, mount, false))).ok))
 			session.finishing = false
 		}
 
@@ -489,7 +489,7 @@ export class DarvSessions {
 
 		// The operation released the mount, so the restoration takes it again for itself; another operation that took
 		// it first, or a disconnection, leaves the preset changed.
-		const restored = mount.connected && this.operations.available(mount) ? await this.commander.setSlewRate(this.operations.coordinator, mount, previous) : undefined
+		const restored = mount.connected && this.operations.available(mount) ? await settledResult(this.commander.setSlewRate(this.operations.coordinator, mount, previous)) : undefined
 		this.#patch(session, generation, { slewRateRestored: restored?.ok === true })
 	}
 

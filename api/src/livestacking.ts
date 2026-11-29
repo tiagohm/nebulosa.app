@@ -275,7 +275,7 @@ export type LiveStackingEvent =
 	| { readonly type: 'liveStacking:products'; readonly epoch: string; readonly revision: number }
 
 // Stable code of a failed request.
-export type LiveStackingErrorCode = 'notFound' | 'sessionConflict' | 'invalidState' | 'incompatibleFrame' | 'capacityExceeded' | 'saveFailed' | 'workerFailed'
+export type LiveStackingErrorCode = 'notFound' | 'sessionConflict' | 'invalidState' | 'incompatibleFrame' | 'saveFailed' | 'workerFailed'
 
 // What Live Stacking reads of the Calibration Library: chosen masters with their metadata, and leases while a frame reads them.
 export interface LiveStackingMasters {

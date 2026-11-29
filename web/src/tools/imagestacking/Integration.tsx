@@ -61,10 +61,13 @@ export function IntegrationView({ projectId }: { readonly projectId: string }) {
 	const few = REJECTION_METHODS.has(recipe.method) ? (plan?.groups.filter((group) => group.reusedProductId === undefined && group.frames < REJECTION_MIN_FRAMES).map((group) => group.name) ?? []) : []
 	const reason = !plan ? 'Working out what a run would do' : plan.problems.length > 0 ? plan.problems[0] : current ? 'Every filter already has a master of these frames and recipe' : undefined
 
-	// Asks the server what a run would do, again whenever the recipe or the project changes.
+	// Asks the server what a run would do, again whenever the recipe or the project changes. The recipe of a running job is
+	// a new object at each of its progress events, so its values, not its identity, say whether it changed.
+	const recipeKey = JSON.stringify(recipe)
+
 	useEffect(() => {
 		void loadStackingPreflight(imageStackingRuntime, projectId, { recipe, memoryBudget })
-	}, [projectId, recipe, memoryBudget, changes])
+	}, [projectId, recipeKey, memoryBudget, changes])
 
 	function edit(patch: Partial<StackingRecipe>) {
 		editStackingDraft(imageStackingRuntime, projectId, { ...draft, recipe: { ...draft.recipe, ...patch } })

@@ -116,6 +116,8 @@ describe('clock', () => {
 		)
 
 		frames.shift()!(1000)
+		// The next view is asked once the one before answered.
+		await Bun.sleep(0)
 		frames.shift()!(2000)
 		expect(state.time).toBe(600_000)
 		frames.shift()!(2500)

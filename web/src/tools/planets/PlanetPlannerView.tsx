@@ -331,6 +331,7 @@ export function PlanetPlanner() {
 								<PlanetViewerPanel key={planet} state={state} />
 							</div>
 							{state.stateError && <ErrorNotice what={PLANET_LABELS[planet]} message={state.stateError} onRetry={retry} />}
+							{MOON_CHART_PLANETS.has(planet) && state.trackError && <ErrorNotice what="The moon tracks" message={state.trackError} onRetry={retry} />}
 							{moonChart && state.track && <MoonChart track={state.track} orientation={state.orientation} time={state.time} timeZone={displayZone.zone} onTime={goTo} />}
 							<section className="flex flex-col gap-3">
 								{hasMoons ? (

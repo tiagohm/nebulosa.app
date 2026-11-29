@@ -267,6 +267,9 @@ export function playClock(clock: PlannerClock, reducedMotion: boolean, load: () 
 	let last: number | undefined
 	let lastState = 0
 	let id = 0
+	// Whether a load is answering: the next one waits for it, then asks for the instant reached by then, so a server
+	// slower than the interval still answers instead of every load superseding the one before.
+	let loading = false
 
 	const tick = (now: number) => {
 		if (!clock.playing || clock.time === undefined) return
@@ -276,9 +279,14 @@ export function playClock(clock: PlannerClock, reducedMotion: boolean, load: () 
 			last = now
 		}
 
-		if (now - lastState >= PLAY_STATE_INTERVAL_MS) {
+		if (!loading && now - lastState >= PLAY_STATE_INTERVAL_MS) {
 			lastState = now
+			loading = true
 			void load()
+				.catch(() => undefined)
+				.finally(() => {
+					loading = false
+				})
 		}
 
 		id = frame(tick)

@@ -235,7 +235,10 @@ export function choosePlanet(state: PlanetPlannerState, planet: PlannerPlanet) {
 	state.planet = planet
 	state.state = undefined
 	state.track = undefined
+	state.trackError = undefined
+	state.trackLoading = false
 	state.elongations = undefined
+	state.elongationsError = undefined
 	state.apparition = undefined
 	state.windows = undefined
 	state.events = undefined
@@ -280,19 +283,23 @@ export async function loadState(state: PlanetPlannerState, io: PlannerIo = brows
 	})
 }
 
-// Reads the moon tracks of a period.
+// Reads the moon tracks of a period; an answer for a planet no longer chosen is dropped.
 export async function loadTrack(state: PlanetPlannerState, range: Range, io: PlannerIo = browserPlannerIo) {
+	const planet = state.planet
 	state.trackLoading = true
-	await load<PlanetTrack>(trackGuard, '/api/planets/track', { planet: state.planet, ...range }, io, (answer, error) => {
+	await load<PlanetTrack>(trackGuard, '/api/planets/track', { planet, ...range }, io, (answer, error) => {
+		if (state.planet !== planet) return
 		state.track = answer
 		state.trackError = error
 		state.trackLoading = false
 	})
 }
 
-// Reads the greatest elongations of a period.
+// Reads the greatest elongations of a period; an answer for a planet no longer chosen is dropped.
 export async function loadElongations(state: PlanetPlannerState, range: Range, io: PlannerIo = browserPlannerIo) {
-	await load<PlanetElongations>(elongationsGuard, '/api/planets/elongations', { planet: state.planet, ...range }, io, (answer, error) => {
+	const planet = state.planet
+	await load<PlanetElongations>(elongationsGuard, '/api/planets/elongations', { planet, ...range }, io, (answer, error) => {
+		if (state.planet !== planet) return
 		state.elongations = answer
 		state.elongationsError = error
 	})

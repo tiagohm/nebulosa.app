@@ -72,7 +72,7 @@ describe('clock', () => {
 		expect(sky).toMatchObject({ mode: 'playing', anchor: 2 * HOUR, startedAt: 400 })
 	})
 
-	test('playing advances the clock at its rate and loads at intervals', () => {
+	test('playing advances the clock at its rate and loads at intervals', async () => {
 		const clock = proxy<PlannerClock>({ time: 0, playing: true, following: false, rate: 600 })
 		const frames: ((now: number) => void)[] = []
 		let loads = 0
@@ -88,6 +88,7 @@ describe('clock', () => {
 		)
 
 		frames.shift()!(1000)
+		await Bun.sleep(0)
 		frames.shift()!(2000)
 		expect(clock.time).toBe(600_000)
 		frames.shift()!(2500)
@@ -96,6 +97,29 @@ describe('clock', () => {
 		clock.playing = false
 		frames.shift()!(3000)
 		expect(frames).toHaveLength(0)
+	})
+
+	test('a load slower than the interval is answered before the next is asked', async () => {
+		const clock = proxy<PlannerClock>({ time: 0, playing: true, following: false, rate: 600 })
+		const frames: ((now: number) => void)[] = []
+		const answers: (() => void)[] = []
+		playClock(
+			clock,
+			false,
+			() =>
+				new Promise<void>((resolve) => {
+					answers.push(resolve)
+				}),
+			(run) => frames.push(run),
+			() => undefined,
+		)
+
+		for (const now of [1000, 2000, 3000, 4000]) frames.shift()!(now)
+		expect(answers).toHaveLength(1)
+		answers[0]()
+		await Bun.sleep(0)
+		frames.shift()!(5000)
+		expect(answers).toHaveLength(2)
 	})
 })
 

@@ -3,7 +3,27 @@ import type { PlanetSiteNight, PlanetWindows } from 'api'
 import { parseRoute, routePath } from '../../shell/route'
 import { elongationVisibility } from './ElongationTable'
 import { catalogFeatures } from './mars'
-import { applyOpening, apparitionRange, bestAltitudeTime, choosePlanet, createPlanetPlannerState, daylightDays, dustSeason, isPlannerPlanet, marsSeason, meridianDelayMinutes, moveClock, nightLabel, openingTime, planetPlannerViewEntry, restoredSunLimit, retreatingCap, sourceName, visualAperture } from './planets'
+import {
+	applyOpening,
+	apparitionRange,
+	bestAltitudeTime,
+	choosePlanet,
+	createPlanetPlannerState,
+	loadTrack,
+	daylightDays,
+	dustSeason,
+	isPlannerPlanet,
+	marsSeason,
+	meridianDelayMinutes,
+	moveClock,
+	nightLabel,
+	openingTime,
+	planetPlannerViewEntry,
+	restoredSunLimit,
+	retreatingCap,
+	sourceName,
+	visualAperture,
+} from './planets'
 import { globeView } from './PlanetViewer'
 
 const DEG = Math.PI / 180
@@ -188,4 +208,21 @@ describe('planner', () => {
 		expect(routePath({ workspace: 'tools', tool: 'planet-observing-planner', planet: 'uranus' })).toBe('/tools/planet-observing-planner/uranus')
 		expect(routePath({ workspace: 'tools', tool: 'planet-observing-planner' })).toBe('/tools/planet-observing-planner')
 	})
+})
+
+test('a moon track answered for a planet no longer chosen is dropped, and a failed one is kept to show', async () => {
+	const state = createPlanetPlannerState()
+	state.planet = 'mars'
+	const answer = Promise.withResolvers<Response>()
+	const io = { fetch: () => answer.promise, time: () => 0 }
+	const reading = loadTrack(state, { start: 0, end: 86_400_000 }, io)
+	choosePlanet(state, 'venus')
+	answer.resolve(Response.json({ planet: 'mars', times: [], moons: {} }))
+	await reading
+	expect(state.track).toBeUndefined()
+	expect(state.trackLoading).toBeFalse()
+
+	state.planet = 'mars'
+	await loadTrack(state, { start: 0, end: 86_400_000 }, { fetch: () => Promise.resolve(Response.json({ error: 'The ephemeris is unavailable' }, { status: 503 })), time: () => 0 })
+	expect(state.trackError).toBe('The ephemeris is unavailable')
 })

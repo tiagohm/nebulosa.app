@@ -25,7 +25,7 @@ It explains every decision and every blocker of a stack instead of guessing, so 
 - Frame files are never written, moved, copied, or deleted, and files inside Nebulosa's own directories cannot be added.
 - Roles and filters come from headers, never from names; filter names are taken exactly, so names spelled differently are different filters, and an operator's declaration never overrides what a header says.
 - Lights are calibrated only with masters the operator chose among those the library matches; a group with none is not calibrated.
-- One analysis, run, or composition works at a time; measurements are kept as they arrive, so a later analysis resumes.
+- One analysis or run works at a time across projects, and one composition beside it, since a composition reads only published masters; measurements are kept as they arrive, so a later analysis resumes.
 - Products and composites are immutable: published group by group, reused when their inputs match, and marked stale or unavailable instead of rewritten.
 - Composition mixes masters of one project, never light frames.
 - There is no drizzle, masters and composites carry no WCS, and jobs live only in server memory.

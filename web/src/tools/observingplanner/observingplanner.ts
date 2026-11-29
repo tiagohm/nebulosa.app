@@ -613,23 +613,29 @@ let plansGeneration = 0
 // Ids of the plans removed since the latest read started, which its answer may still list.
 let removedSinceRead = new Set<string>()
 
+// Plans an event, a creation, or a duplication of this tab brought since the latest read started, which its snapshot,
+// taken before, may not list yet.
+let appliedSinceRead = new Set<string>()
+
 // Keeps a plan unless the tab already knows a newer revision of it.
 function applyPlan(state: ObservingPlansState, plan: ObservingPlan) {
+	appliedSinceRead.add(plan.id)
 	const known = state.plans[plan.id]
 	if (!known || known.revision <= plan.revision) state.plans[plan.id] = plan
 }
 
-// Reads every saved plan, keeping the newer revisions events brought while the read was in flight and leaving out the
-// plans removed meanwhile.
+// Reads every saved plan, keeping the newer revisions and the plans events or this tab brought while the read was in
+// flight and leaving out the plans removed meanwhile.
 export async function refreshObservingPlans(state: ObservingPlansState, io: Pick<ObservingPlannerIo, 'fetch'> = browserObservingPlannerIo) {
 	const generation = ++plansGeneration
 	removedSinceRead = new Set()
+	appliedSinceRead = new Set()
 
 	try {
 		const { plans } = await fetchJson<ObservingPlansSnapshot>(io, '/api/observing-planner/plans')
 		if (generation !== plansGeneration) return
 		const listed = new Set(plans.map((plan) => plan.id))
-		for (const id of Object.keys(state.plans)) if (!listed.has(id) && !state.drafts[id]) delete state.plans[id]
+		for (const id of Object.keys(state.plans)) if (!listed.has(id) && !state.drafts[id] && !appliedSinceRead.has(id)) delete state.plans[id]
 		for (const plan of plans) if (!removedSinceRead.has(plan.id)) applyPlan(state, plan)
 		state.loaded = true
 	} catch {

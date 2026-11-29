@@ -385,3 +385,15 @@ test('a preview asked for a document no longer shown never replaces the one show
 	expect(state.preview?.key).toBe(previewKey(a))
 	expect(state.previewLoading).toBeFalse()
 })
+
+test('a plan brought while the plans are read stays, though the snapshot predates it', async () => {
+	const state = plansState()
+	const pending = Promise.withResolvers<Response>()
+	const read = refreshObservingPlans(state, { fetch: () => pending.promise })
+
+	handleObservingPlanEvent(state, { type: 'observingPlan:updated', plan: plan('new', 1) })
+	pending.resolve(new Response(JSON.stringify({ plans: [] })))
+	await read
+
+	expect(Object.keys(state.plans)).toEqual(['new'])
+})

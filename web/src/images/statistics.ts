@@ -17,10 +17,12 @@ export interface StatisticsState extends AnalysisJobs<ImageStatisticsJob, ImageS
 	submitErrors: Record<string, string>
 	// Latest job each document submitted, by document key.
 	submitted: Record<string, string>
+	// statisticsKey of the submission each document has on its way to the server, by document key; absent when none is.
+	sending: Record<string, string>
 }
 
 // Mirror of the server's image statistics jobs, shared by every component of the tab.
-export const statisticsState = proxy<StatisticsState>({ jobs: {}, latest: {}, results: {}, resultErrors: {}, submitErrors: {}, submitted: {} })
+export const statisticsState = proxy<StatisticsState>({ jobs: {}, latest: {}, results: {}, resultErrors: {}, submitErrors: {}, submitted: {}, sending: {} })
 
 // Keys of the submissions on their way to the server.
 const submitting = new Set<string>()
@@ -38,8 +40,10 @@ export function latestStatistics(state: Pick<StatisticsState, 'jobs' | 'latest'>
 	return latestOf(state, statisticsKey(imageId, area))
 }
 
-// Whether the latest scan a document submitted is still waiting or running.
-export function submittedActive(state: Pick<StatisticsState, 'jobs' | 'submitted'>, documentKey: string): boolean {
+// Whether a submission of a document is on its way to the server, or the latest scan it submitted is still waiting or
+// running.
+export function submittedActive(state: Pick<StatisticsState, 'jobs' | 'submitted' | 'sending'>, documentKey: string): boolean {
+	if (state.sending[documentKey] !== undefined) return true
 	const jobId = state.submitted[documentKey]
 	return jobId !== undefined && isActive(state.jobs[jobId])
 }
@@ -74,6 +78,7 @@ export async function runStatistics(state: StatisticsState, documentKey: string,
 	const key = statisticsKey(imageId, area)
 	if (submitting.has(key)) return
 	submitting.add(key)
+	state.sending[documentKey] = key
 	delete state.submitErrors[key]
 
 	try {
@@ -93,6 +98,7 @@ export async function runStatistics(state: StatisticsState, documentKey: string,
 		state.submitErrors[key] = 'Unable to reach the server'
 	} finally {
 		submitting.delete(key)
+		if (state.sending[documentKey] === key) delete state.sending[documentKey]
 	}
 }
 
@@ -135,7 +141,7 @@ export interface StatisticsView {
 }
 
 // Returns what a document shows of the statistics of an image and area. open is whether the section is expanded.
-export function statisticsView(state: Pick<StatisticsState, 'jobs' | 'latest' | 'results' | 'resultErrors' | 'submitErrors' | 'submitted'>, documentKey: string, imageId: string | undefined, area: ImageRect | undefined, open: boolean): StatisticsView {
+export function statisticsView(state: Pick<StatisticsState, 'jobs' | 'latest' | 'results' | 'resultErrors' | 'submitErrors' | 'submitted' | 'sending'>, documentKey: string, imageId: string | undefined, area: ImageRect | undefined, open: boolean): StatisticsView {
 	if (imageId === undefined) return { due: false }
 	const key = statisticsKey(imageId, area)
 	const job = latestOf(state, key)

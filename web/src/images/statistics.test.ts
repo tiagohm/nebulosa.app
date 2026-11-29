@@ -5,7 +5,7 @@ import { handleStatisticsEvent, latestStatistics, loadStatisticsResult, refreshS
 import { binAt, binRange, HISTOGRAM_HEIGHT, HISTOGRAM_MARGIN, HISTOGRAM_WIDTH, histogramPath, histogramRange, histogramScale, plotX, valueAt } from './statistics.plot'
 
 function state(): StatisticsState {
-	return proxy<StatisticsState>({ jobs: {}, latest: {}, results: {}, resultErrors: {}, submitErrors: {}, submitted: {} })
+	return proxy<StatisticsState>({ jobs: {}, latest: {}, results: {}, resultErrors: {}, submitErrors: {}, submitted: {}, sending: {} })
 }
 
 function job(patch: Partial<ImageStatisticsJob> = {}): ImageStatisticsJob {
@@ -90,6 +90,19 @@ describe('view', () => {
 		statistics.submitted.doc = 'job-0'
 		expect(statisticsView(statistics, 'doc', 'frame-1', undefined, true).due).toBeFalse()
 		statistics.jobs['job-0'] = job({ jobId: 'job-0', imageId: 'frame-0', state: 'completed' })
+		expect(statisticsView(statistics, 'doc', 'frame-1', undefined, true).due).toBeTrue()
+	})
+
+	test('a camera tab whose submission of the previous frame is on its way waits for its answer', async () => {
+		const statistics = state()
+		const answer = Promise.withResolvers<Response>()
+		const request = (() => answer.promise) as unknown as typeof fetch
+
+		const sending = runStatistics(statistics, 'doc', 'frame-0', undefined, request)
+		expect(statisticsView(statistics, 'doc', 'frame-1', undefined, true).due).toBeFalse()
+
+		answer.resolve(Response.json(job({ jobId: 'job-0', imageId: 'frame-0', state: 'completed' })))
+		await sending
 		expect(statisticsView(statistics, 'doc', 'frame-1', undefined, true).due).toBeTrue()
 	})
 

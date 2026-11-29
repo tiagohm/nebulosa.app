@@ -1,5 +1,5 @@
 import { constants } from 'fs'
-import { copyFile, link, mkdir, rm, unlink } from 'fs/promises'
+import { copyFile, link, mkdir, rm } from 'fs/promises'
 import { join } from 'path'
 import { TIMEZONE } from 'nebulosa/src/astronomy/time/temporal'
 import type { CoverCommander } from 'nebulosa/src/devices/commanders/cover'
@@ -1053,10 +1053,16 @@ function assessSequence(frames: readonly AcceptedFrame[], options: FlatMeasureme
 	}
 }
 
+// Attempts to remove the staged copy of a published frame, and the wait between them, in milliseconds: a handle another
+// process still holds on Windows, such as an antivirus scan, is usually released within them.
+const STAGED_REMOVAL_RETRIES = 5
+const STAGED_REMOVAL_DELAY = 200
+
 // Publishes the original bytes of a staged frame under its final path, never replacing an existing file: a hard
-// link on the same file system, or an exclusive copy where links are unsupported. The staged file is removed once
-// the final one exists. Throws when the final path exists or cannot be written.
-export async function publishFrame(staged: string, path: string) {
+// link on the same file system, or an exclusive copy where links are unsupported. The staged file is then removed;
+// resolves whether it is gone, since the frame is published once its final file exists, whatever becomes of the staged
+// copy. Throws when the final path exists or cannot be written.
+export async function publishFrame(staged: string, path: string): Promise<boolean> {
 	try {
 		await link(staged, path)
 	} catch (error) {
@@ -1071,7 +1077,13 @@ export async function publishFrame(staged: string, path: string) {
 		}
 	}
 
-	await unlink(staged)
+	return await rm(staged, { force: true, maxRetries: STAGED_REMOVAL_RETRIES, retryDelay: STAGED_REMOVAL_DELAY }).then(
+		() => true,
+		(error: unknown) => {
+			console.warn('flat wizard: the staged copy of a published frame could not be removed', staged, error)
+			return false
+		},
+	)
 }
 
 // Returns a failure with a detail meant for people, keeping its reason.

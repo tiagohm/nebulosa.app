@@ -1,4 +1,4 @@
-import { mkdir, readdir, rmdir, stat } from 'fs/promises'
+import { mkdir, readdir, rm, rmdir, stat } from 'fs/promises'
 import { join } from 'path'
 import { TIMEZONE } from 'nebulosa/src/astronomy/time/temporal'
 import type { CameraCommander } from 'nebulosa/src/devices/commanders/camera'
@@ -332,6 +332,9 @@ interface Session {
 	readonly sizes: Map<number, { readonly width: number; readonly height: number }>
 	// Latest sequence number per group.
 	readonly sequences: Map<number, number>
+	// Staged files of frames published or rejected whose staged copy could not be removed: the end of the session removes
+	// them again instead of quarantining them as unexamined frames.
+	readonly published: Set<string>
 	// Settles once the session ended and its cleanup ran.
 	readonly ended: PromiseWithResolvers<void>
 }
@@ -638,6 +641,7 @@ export class DarkLibraryWizardSessions implements Disposable {
 			accepted: new Map(),
 			sizes: new Map(),
 			sequences: new Map(),
+			published: new Set(),
 			ended: Promise.withResolvers(),
 		}
 	}
@@ -1053,7 +1057,7 @@ export class DarkLibraryWizardSessions implements Disposable {
 
 		try {
 			await mkdir(rejected, { recursive: true })
-			await publishFrame(frame.staged, join(rejected, this.#fileName(session, index, frame)))
+			if (!(await publishFrame(frame.staged, join(rejected, this.#fileName(session, index, frame))))) session.published.add(frame.staged)
 		} catch (error) {
 			return this.#failWith(session, 'publicationFailed', failedOperationResult('commandFailed', `Unable to keep a rejected frame: ${Error.isError(error) ? error.message : String(error)}`))
 		}
@@ -1080,7 +1084,7 @@ export class DarkLibraryWizardSessions implements Disposable {
 		try {
 			const { size } = await stat(staged)
 			record = { ...this.#frameRecord(session, index, frame, path, size, verdict), ...(acknowledged && { acknowledged }) }
-			await publishFrame(staged, path)
+			if (!(await publishFrame(staged, path))) session.published.add(staged)
 		} catch (error) {
 			return this.#failWith(session, 'publicationFailed', failedOperationResult('commandFailed', `Unable to save ${name}: ${Error.isError(error) ? error.message : String(error)}`))
 		}
@@ -1230,17 +1234,31 @@ export class DarkLibraryWizardSessions implements Disposable {
 	}
 
 	// Moves whatever the staging directory of a session holds into the rejected directory: the session examined none of it,
-	// so it must neither count nor vanish. The staging directory of the session goes once it is empty.
-	async #quarantine({ plan }: Session) {
+	// so it must neither count nor vanish, and each such frame is counted as incomplete in its group (named by the staged
+	// name, `${index + 1}_${sequence}.fit`). The staged copy of a frame already published is removed instead. The staging
+	// directory of the session goes once it is empty.
+	async #quarantine(session: Session) {
+		const { plan } = session
 		const staging = stagingDirectory(plan)
 		const files = await readdir(staging).catch(() => [] as string[])
+		const incomplete = new Map<number, number>()
 
-		if (files.length > 0) {
+		for (const file of files) {
+			const staged = join(staging, file)
+
+			if (session.published.has(staged)) {
+				await rm(staged, { force: true }).catch(() => undefined)
+				continue
+			}
+
 			const rejected = join(darksDirectory(plan), REJECTED_DIRECTORY)
 			await mkdir(rejected, { recursive: true })
-			for (const file of files) await publishFrame(join(staging, file), join(rejected, `incomplete_${Bun.randomUUIDv7()}.fit`))
+			await publishFrame(staged, join(rejected, `incomplete_${Bun.randomUUIDv7()}.fit`))
+			const index = Number(/^(\d+)_/.exec(file)?.[1]) - 1
+			if (Number.isInteger(index) && index >= 0 && index < plan.groups.length) incomplete.set(index, (incomplete.get(index) ?? 0) + 1)
 		}
 
+		for (const [index, count] of incomplete) this.#patch(session, index, { incomplete: session.summary.groups[index].incomplete + count })
 		await rmdir(staging).catch(() => undefined)
 	}
 

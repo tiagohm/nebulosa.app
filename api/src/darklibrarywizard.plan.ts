@@ -140,8 +140,9 @@ export interface DarkCapturePlan {
 // - accepted: counts, nothing to report.
 // - acceptedWithWarnings: counts, its warnings and whether the operator acknowledged them are recorded.
 // - rejected: a proven failure, kept in the rejected directory; never counts.
-// - incomplete: never examined, kept in the rejected directory; never counts.
-export type DarkFrameVerdict = 'accepted' | 'acceptedWithWarnings' | 'rejected' | 'incomplete'
+// A frame never examined has no verdict: the end of its session keeps it in the rejected directory and counts it in the
+// incomplete frames of its group.
+export type DarkFrameVerdict = 'accepted' | 'acceptedWithWarnings' | 'rejected'
 
 // Record of one examined frame.
 export interface DarkFrameRecord extends DarkFrameAssessment {

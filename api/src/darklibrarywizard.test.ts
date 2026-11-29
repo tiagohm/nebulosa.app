@@ -432,11 +432,11 @@ describe('Dark Library Wizard sessions', () => {
 		expect(summary()?.groups[0].attempted).toBe(1)
 		await wizard.stop(sessionId)
 
-		expect(summary()?.groups[0]).toMatchObject({ accepted: 0, missing: 2 })
+		expect(summary()?.groups[0]).toMatchObject({ accepted: 0, missing: 2, incomplete: 1 })
 		expect(published).toEqual([])
 		const { files, rejected } = filesOf(join(directory, 'darks'))
 		expect(files).toEqual([])
-		expect(rejected).toHaveLength(1)
+		expect(rejected).toEqual([expect.stringMatching(/^incomplete_/)])
 	})
 
 	test('without first-frame verification one suspicion is only recorded, and two in a row stop', async () => {

@@ -555,6 +555,6 @@ function Results({ session }: SessionProps) {
 // Counts of one group of a session.
 function GroupProgress({ group }: { readonly group: DarkLibraryWizardGroupRun }) {
 	const done = group.accepted + group.acceptedWithWarnings
-	const notes = [group.acceptedWithWarnings > 0 && `${group.acceptedWithWarnings} with warnings`, group.rejected > 0 && `${group.rejected} rejected`, group.failedTransfer > 0 && `${group.failedTransfer} failed`].filter(Boolean).join(', ')
+	const notes = [group.acceptedWithWarnings > 0 && `${group.acceptedWithWarnings} with warnings`, group.rejected > 0 && `${group.rejected} rejected`, group.incomplete > 0 && `${group.incomplete} unexamined`, group.failedTransfer > 0 && `${group.failedTransfer} failed`].filter(Boolean).join(', ')
 	return <DataRow label={groupLabel(group)}>{`${done} of ${group.required} saved${notes ? `, ${notes}` : ''}`}</DataRow>
 }

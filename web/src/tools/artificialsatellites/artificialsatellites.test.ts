@@ -376,6 +376,19 @@ test('tonight is the next night once the morning twilight is past, and lists the
 	expect(tool.tonight).toMatchObject({ predicted: 3, leftOut: 0 })
 })
 
+test('a list chosen while tonight is read supersedes that read', () => {
+	const tool = state()
+	tool.tab = 'tonight'
+	const { io, calls } = routedIo(() => new Promise<Response>(() => {}) as unknown as Response)
+
+	ensureTonight(tool, '', ['25544'], OBSERVER, 'favorites', io)
+	ensureTonight(tool, '', ['25544'], OBSERVER, 'favorites', io)
+	expect(calls).toHaveLength(1)
+	ensureTonight(tool, 'gp:GROUP:STATIONS', ['25544'], OBSERVER, 'stations', io)
+	expect(calls).toHaveLength(2)
+	expect(tool.tonightKey).toBe('stations')
+})
+
 test('tonight searches nothing when the Sun never goes below the twilight limit, and waits for a site and a favorite', async () => {
 	const tool = state()
 	const { io, calls } = routedIo((url) => Response.json(url.startsWith('/api/satellites?') ? page('25544') : night(NOW - 6 * HOUR, undefined, undefined, 'continuousAbove')))

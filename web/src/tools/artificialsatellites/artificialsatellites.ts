@@ -530,9 +530,10 @@ export async function loadTonight(state: ArtificialSatellitesState, source: Toni
 }
 
 // Reads tonight's passes when the view shows them and the answer shown, if any, is for other inputs (key) or for a night
-// already over; a failed read waits for Retry.
+// already over; a failed read waits for Retry. A read in flight for other inputs, such as a list chosen meanwhile, is
+// superseded by the read of these.
 export function ensureTonight(state: ArtificialSatellitesState, source: TonightSource, favorites: readonly string[], observer: SiteLocation | undefined, key: string, io: ArtificialSatellitesIo = browserIo) {
-	if (state.tab !== 'tonight' || state.tonightLoading || (!source && favorites.length === 0) || !observer) return
+	if (state.tab !== 'tonight' || (state.tonightLoading && state.tonightKey === key) || (!source && favorites.length === 0) || !observer) return
 	if (state.tonightError && state.tonightKey === key) return
 	if (state.tonight && state.tonightKey === key && state.tonight.end > io.now()) return
 	void loadTonight(state, source, favorites, observer, key, io)

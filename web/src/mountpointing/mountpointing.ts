@@ -73,6 +73,10 @@ export const mountPointingRuntime = proxy<MountPointingRuntime>({ models: {}, fi
 // Refreshes of the models, ordered against the events applied meanwhile.
 const refreshes = new SnapshotRefreshes()
 
+// Highest sequence of the model events applied since the latest refresh of the models started, 0 for none. The
+// sequence of a snapshot restarts with the server, so a refresh takes it, unless an event applied meanwhile is later.
+let appliedSinceRefresh = 0
+
 // Refreshes of the sessions, ordered against the events applied meanwhile.
 const sessionRefreshes = new SnapshotRefreshes()
 
@@ -214,6 +218,7 @@ export async function loadPointingModel(state: MountPointingRuntime, modelId: st
 function applyModelEvent(state: MountPointingRuntime, event: PointingModelEvent, request: ApiFetch) {
 	if (event.sequence <= state.sequence) return
 	state.sequence = event.sequence
+	appliedSinceRefresh = Math.max(appliedSinceRefresh, event.sequence)
 
 	if (event.type === 'mountPointing:modelRemoved') {
 		refreshes.updated(event.modelId)
@@ -312,6 +317,7 @@ async function refreshSessions(state: MountPointingRuntime, request: ApiFetch) {
 // Replaces the models with the server's snapshot.
 async function refreshModels(state: MountPointingRuntime, request: ApiFetch) {
 	const token = refreshes.start()
+	appliedSinceRefresh = 0
 
 	try {
 		const response = await request('/api/mount-pointing/models')
@@ -328,7 +334,7 @@ async function refreshModels(state: MountPointingRuntime, request: ApiFetch) {
 		for (const model of snapshot.models) if (!refreshes.changed(model.modelId)) state.models[model.modelId] = model
 		for (const [modelId, fit] of Object.entries(snapshot.fits)) if (!refreshes.changed(modelId)) state.fits[modelId] = fit
 
-		state.sequence = Math.max(state.sequence, snapshot.sequence)
+		state.sequence = Math.max(snapshot.sequence, appliedSinceRefresh)
 		for (const modelId of Object.keys(state.details)) void loadPointingModel(state, modelId, request)
 	} catch {
 		// The server is unreachable; the next socket open refreshes the models.

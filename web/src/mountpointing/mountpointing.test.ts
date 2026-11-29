@@ -120,6 +120,17 @@ test('a snapshot replaces the models but leaves what an event changed during the
 	expect(state.sequence).toBe(2)
 })
 
+test('the events of a restarted server apply after its snapshot', async () => {
+	const state = runtime()
+	handleMountPointingEvent(state, updated(40, { modelId: 'old' }), ignore)
+
+	// The server restarted: its snapshot and its events count from 0 again.
+	await refreshMountPointing(state, () => Promise.resolve(Response.json(snapshot({ sequence: 0 }))))
+	handleMountPointingEvent(state, updated(1, { modelId: 'new' }), ignore)
+	expect(Object.keys(state.models)).toEqual(['new'])
+	expect(state.sequence).toBe(1)
+})
+
 test('a fit sends the revision it was made from and reports a refusal', async () => {
 	const state = runtime()
 	let body: unknown

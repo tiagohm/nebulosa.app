@@ -8,7 +8,7 @@ import { readFitsProvenance } from 'nebulosa/src/io/formats/fits/provenance'
 import { bufferSink, bufferSource } from 'nebulosa/src/io/io'
 import { CalibrationLibrary, type CalibrationLibraryEvent } from './calibrationlibrary'
 import { integrateMaster, IntegrationError, type IntegrationFrame, type IntegrationProgress, type MasterWorkerRequest } from './calibrationlibrary.analysis'
-import type { Integrator } from './calibrationlibrary.jobs'
+import type { CalibrationJob, Integrator } from './calibrationlibrary.jobs'
 import { CalibrationLibraryStore, MASTER_FILE } from './calibrationlibrary.store'
 import { type DarkCapturePlan, type DarkFrameRecord, STAGING_DIRECTORY } from './darklibrarywizard.plan'
 import { AppDatabase } from './database'
@@ -635,6 +635,16 @@ describe('masters', () => {
 		const instants = events.flatMap((event) => (event.type === 'calibrationLibrary:jobUpdated' && event.job.jobId === jobId ? [event.job.updatedAt] : []))
 		expect(instants.length).toBeGreaterThan(2)
 		for (let i = 1; i < instants.length; i++) expect(instants[i]).toBeGreaterThan(instants[i - 1])
+	})
+
+	test('the snapshot keeps the latest jobs of the wizards whatever number of manual jobs ended after them', async () => {
+		const { library } = open(local)
+		await library.ready()
+		const job = (jobId: string, automatic: boolean): CalibrationJob => ({ jobId, type: 'master', state: 'completed', createdAt: 1, updatedAt: 1, automatic, progress: { framesValidated: 0, rowsCombined: 0, rowsTotal: 0, bytesWritten: 0 } })
+		library.jobs.save(job('wizard', true))
+		for (let i = 0; i < 60; i++) library.jobs.save(job(`manual-${i}`, false))
+
+		expect(library.snapshot().recentJobs.map(({ jobId }) => jobId)).toEqual(['wizard'])
 	})
 
 	test('a failed master keeps its failure in the job, and a new request builds it', async () => {

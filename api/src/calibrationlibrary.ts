@@ -61,7 +61,7 @@ import { errorCode } from './util'
 // Rows of a page unless a request asks otherwise.
 const DEFAULT_PAGE_SIZE = 50
 
-// Latest jobs a snapshot looks at for the ones of the wizards.
+// Latest jobs of the wizards a snapshot lists.
 const RECENT_JOBS = 50
 
 // Files checked at once when refreshing what is on the disk.
@@ -573,9 +573,11 @@ export class CalibrationLibrary implements Disposable {
 		}
 
 		const activeJobs = this.jobs.inStates(ACTIVE_JOB_STATES).map(jobSummary)
+		// The jobs of the wizards are chosen before the limit, so manual jobs never push them out.
 		const recentJobs = this.jobs
-			.latest(RECENT_JOBS)
+			.latest(Number.POSITIVE_INFINITY)
 			.filter(({ automatic }) => automatic)
+			.slice(0, RECENT_JOBS)
 			.map(jobSummary)
 		return { epoch: this.#epoch, revision: this.#revision, frames, framesByKind, masters: mastersByState, mastersByKind, cameras, activeJobs, recentJobs }
 	}

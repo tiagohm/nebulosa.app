@@ -12,7 +12,7 @@ import { busy, type ClientResolver, connectedDevice, notFound, unsupported } fro
 import type { DeviceRegistry } from './devices'
 import { type EphemerisKernels, NO_EPHEMERIS_KERNELS } from './ephemeris.chain'
 import { errorResponse } from './http'
-import type { PointingModels } from './mountpointing'
+import type { PointingErrorCode, PointingModels } from './mountpointing'
 import { apparentFromIcrs, type EquatorialPosition, POINTING_MODEL_FRAME, pointingEphemeris, type PointingSite } from './mountpointing.frames'
 import type { PointingModelFile, PointingRevision } from './mountpointing.store'
 import type { OperationRegistry } from './operations'
@@ -339,8 +339,8 @@ export class PointingActivations {
 		const mount = connectedDevice(this, device.connectionId, 'mount', device.deviceId, 'Mount')
 		if (mount instanceof Response) return mount
 		if (mount.mountType === 'ALTAZ') return unsupported(`${mount.name} is not an equatorial mount`)
-		if (model.mount.hardwareId !== resourceKey(mount)) return errorResponse('The model belongs to another mount', 409, 'incompatible')
-		if (!sameSite(mount, model.site)) return errorResponse('The model was measured at another site', 409, 'incompatible')
+		if (model.mount.hardwareId !== resourceKey(mount)) return errorResponse('The model belongs to another mount', 409, 'incompatible' satisfies PointingErrorCode)
+		if (!sameSite(mount, model.site)) return errorResponse('The model was measured at another site', 409, 'incompatible' satisfies PointingErrorCode)
 		if (!this.operations.available(mount)) return busy()
 
 		const saved = await this.models.store.update(modelId, (each) => ({ ...each, lastActiveAt: Date.now() }))

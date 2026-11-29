@@ -469,9 +469,9 @@ export class IPolarSessions {
 
 	// Starts a session. Responds 202 with IPolarStartResponse once accepted (a repeated token answers its first session);
 	// its progress and outcome arrive as ipolar:updated and operation:updated events. Responds 404 for an unknown camera
-	// or mount, 409 when either is disconnected or held by another operation, and 422 when the plate solver is not
-	// configured or, in automatic mode, there is no mount or the mount cannot turn in RA at the preset (not equatorial, no
-	// west-east motion or abort, no such preset, or parked). A mount in manual mode is never refused for what it cannot do,
+	// or mount, 409 when either is disconnected or held by another operation, and 422 when, in automatic mode, there is no
+	// mount or the mount cannot turn in RA at the preset (not equatorial, no west-east motion or abort, no such preset, or
+	// parked). A mount in manual mode is never refused for what it cannot do,
 	// since it is only watched.
 	async start(connectionId: string, deviceId: string, request: IPolarRequest): Promise<Response> {
 		const repeated = this.#sessions.repeated(request.token)

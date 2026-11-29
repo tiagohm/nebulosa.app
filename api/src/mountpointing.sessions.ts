@@ -28,7 +28,7 @@ import type { DeviceRegistry } from './devices'
 import { type EphemerisKernels, NO_EPHEMERIS_KERNELS } from './ephemeris.chain'
 import { errorResponse } from './http'
 import type { ImageStore } from './images'
-import type { PointingModels } from './mountpointing'
+import type { PointingErrorCode, PointingModels } from './mountpointing'
 import { CORRECTION_REFUSALS, correctedCommand } from './mountpointing.corrections'
 import { apparentFromIcrs, type EquatorialPosition, pointingEphemeris, type PointingSite } from './mountpointing.frames'
 import type { PointingAcquisitionState, PointingModelFile, PointingMountIdentity, PointingOpticsFingerprint, PointingSampleRecord, PointingVerification } from './mountpointing.store'
@@ -389,8 +389,8 @@ export class MountPointingSessions {
 	// Starts a session. Responds 202 with MountPointingStartResponse once accepted (a repeated token answers its first
 	// session); its progress and outcome arrive as mountPointing:updated and operation:updated events. Responds 404 for an
 	// unknown camera, mount, or model; 409 when either device is disconnected or held, when the camera has a session that
-	// did not end, or when a model to continue belongs to another mount or site; and 422 when the plate solver is not
-	// configured, the mount cannot be sampled, or the sky allows no waypoint.
+	// did not end, or when a model to continue belongs to another mount or site; and 422 when the mount cannot be sampled
+	// or the sky allows no waypoint.
 	async start(connectionId: string, deviceId: string, request: MountPointingRequest): Promise<Response> {
 		const repeated = this.#repeated(request.token)
 		if (repeated) return this.#accepted(repeated)
@@ -414,8 +414,8 @@ export class MountPointingSessions {
 		const continued = request.modelId === undefined ? undefined : await this.models.store.get(request.modelId)
 		if (request.modelId !== undefined && !continued) return notFound('Model')
 		if (continued && this.#holds(continued.modelId)) return errorResponse('The model is in use', 409, 'busy')
-		if (continued && continued.mount.hardwareId !== resourceKey(mount)) return errorResponse('The model belongs to another mount', 409, 'incompatible')
-		if (continued && !sameSite(continued.site, site)) return errorResponse('The model was measured at another site', 409, 'incompatible')
+		if (continued && continued.mount.hardwareId !== resourceKey(mount)) return errorResponse('The model belongs to another mount', 409, 'incompatible' satisfies PointingErrorCode)
+		if (continued && !sameSite(continued.site, site)) return errorResponse('The model was measured at another site', 409, 'incompatible' satisfies PointingErrorCode)
 
 		const plan = continued ? undefined : pointingPlan(request.plan, site.latitude)
 		if (plan?.waypoints.length === 0) return unsupported('The allowed sky holds no waypoint')
@@ -498,10 +498,10 @@ export class MountPointingSessions {
 		if (mount instanceof Response) return mount
 		const refused = mountRefusal(mount, true)
 		if (refused) return unsupported(refused)
-		if (model.mount.hardwareId !== resourceKey(mount)) return errorResponse('The model belongs to another mount', 409, 'incompatible')
+		if (model.mount.hardwareId !== resourceKey(mount)) return errorResponse('The model belongs to another mount', 409, 'incompatible' satisfies PointingErrorCode)
 
 		const site = siteOf(mount)
-		if (!sameSite(model.site, site)) return errorResponse('The model was measured at another site', 409, 'incompatible')
+		if (!sameSite(model.site, site)) return errorResponse('The model was measured at another site', 409, 'incompatible' satisfies PointingErrorCode)
 		if (!this.operations.available(camera) || !this.operations.available(mount)) return busy()
 
 		const key = resourceKey(camera)
@@ -565,7 +565,7 @@ export class MountPointingSessions {
 
 		const session = this.#find(sessionId)
 		if (!session || session.summary.endedAt !== undefined) return notFound('Session')
-		if (session.summary.state === 'blocked') return errorResponse('The mount could not be confirmed stopped; stop it and the session', 409, 'blocked')
+		if (session.summary.state === 'blocked') return errorResponse('The mount could not be confirmed stopped; stop it and the session', 409, 'blocked' satisfies PointingErrorCode)
 		if (session.summary.state !== 'paused') return errorResponse('The session is not paused', 409, 'busy')
 
 		const { camera: cameraDevice, mount: mountDevice, request } = session.summary
@@ -577,8 +577,8 @@ export class MountPointingSessions {
 		if (mount instanceof Response) return mount
 		const refused = mountRefusal(mount, request.equatorialConfirmed)
 		if (refused) return unsupported(refused)
-		if (resourceKey(mount) !== resourceKey(session.mount)) return errorResponse('The mount changed', 409, 'incompatible')
-		if (!sameSite(siteOf(mount), session.site)) return errorResponse('The mount reports another site', 409, 'incompatible')
+		if (resourceKey(mount) !== resourceKey(session.mount)) return errorResponse('The mount changed', 409, 'incompatible' satisfies PointingErrorCode)
+		if (!sameSite(siteOf(mount), session.site)) return errorResponse('The mount reports another site', 409, 'incompatible' satisfies PointingErrorCode)
 		if (!this.operations.available(camera) || !this.operations.available(mount)) return busy()
 		if (session.summary.state !== 'paused') return errorResponse('The session is not paused', 409, 'busy')
 

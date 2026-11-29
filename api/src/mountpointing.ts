@@ -1,5 +1,5 @@
 import type { PointingFitOptions } from 'nebulosa/src/observation/mount/pointing'
-import { notFound } from './commands'
+import { type CommandErrorCode, notFound } from './commands'
 import { errorResponse } from './http'
 import type { PointingFitSample, PointingFitStrategy, PointingModelFitter } from './mountpointing.fit'
 import { exportPointingModel, type PointingModelExport, type PointingModelFile, pointingModelImportRefusal, type PointingModelStore, type PointingModelSummary, pointingModelSummary, type PointingRevision, type PointingSampleRecord } from './mountpointing.store'
@@ -30,6 +30,13 @@ export interface PointingFitModelRequest {
 	// Accepted samples left out of this fit, training or withheld.
 	readonly excludedSampleIds?: readonly string[]
 }
+
+// Stable code of a refused request of the pointing models, sessions, and corrections: a code of the device commands
+// (CommandErrorCode), or
+// - conflict: the model was changed since it was read (the body carries it);
+// - incompatible: the model or the session belongs to another mount or site;
+// - blocked: the mount of the session could not be confirmed stopped.
+export type PointingErrorCode = CommandErrorCode | 'conflict' | 'incompatible' | 'blocked'
 
 // Body of PATCH /api/mount-pointing/models/:modelId.
 export interface PointingModelPatch {
@@ -86,7 +93,7 @@ function samplesOf(model: Readonly<PointingModelFile>, role: PointingSampleRecor
 
 // Responds 409 with the current model.
 function conflict(model: Readonly<PointingModelFile>) {
-	return errorResponse('The model was changed since it was read', 409, 'conflict', { model: pointingModelSummary(model) })
+	return errorResponse('The model was changed since it was read', 409, 'conflict' satisfies PointingErrorCode, { model: pointingModelSummary(model) })
 }
 
 // Model library, persisted by a store and fitted by a fitter.

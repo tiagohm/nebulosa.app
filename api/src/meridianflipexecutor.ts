@@ -390,7 +390,7 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 
 	// Executes a flip now (refused unless eligible at once) or arms a one-shot flip for its window. Responds 202 with the
 	// execution or the arm, and refuses with { error, code }: 404 unknown mount or device; 409 disconnected, busy (an execution
-	// runs or an arm waits), or a decision refusing it; 422 when the setup lacks what the policy needs.
+	// runs), conflict (an arm waits), or a decision refusing it; 422 when the setup lacks what the policy needs.
 	execute(connectionId: string, deviceId: string, request: MeridianFlipExecuteRequest): Response {
 		return this.#remembered(request.token, () => (request.mode === 'now' ? this.#now(connectionId, deviceId, request) : this.#arm(connectionId, deviceId, request)))
 	}

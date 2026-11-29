@@ -924,6 +924,7 @@ export type {
 	GuidingExposureRequest,
 	GuidingFrameOverlay,
 	GuidingMountContext,
+	GuidingErrorCode,
 	GuidingPage,
 	GuidingPauseRequest,
 	GuidingRestoreCalibrationRequest,
@@ -943,7 +944,7 @@ export type {
 } from './guiding'
 export type { GuidingCalibrationCandidate, GuidingCalibrationEntry, GuidingCalibrationEvidence, GuidingCalibrationRejection, StoredGuidingCalibration } from './guidingcalibration'
 export type { GuidingCalibrationHeader } from './guidingcalibration.store'
-export type { PointingFitModelRequest, PointingFitState, PointingModelDetail, PointingModelEvent, PointingModelPatch, PointingModelsSnapshot } from './mountpointing'
+export type { PointingErrorCode, PointingFitModelRequest, PointingFitState, PointingModelDetail, PointingModelEvent, PointingModelPatch, PointingModelsSnapshot } from './mountpointing'
 export type { PointingFitStrategy, PointingGate, PointingOfflineMetrics, PointingSampleResidual } from './mountpointing.fit'
 export type { CorrectionRefusal, PointingActivateRequest, PointingActivation, PointingActivationEvent, PointingActivationsSnapshot, PointingCorrectionAudit } from './mountpointing.corrections'
 export type { EquatorialPosition, PointingSite } from './mountpointing.frames'

@@ -343,9 +343,9 @@ export class TppaSessions {
 
 	// Starts a session. Responds 202 with TppaStartResponse once accepted (a repeated token answers its first session);
 	// its progress and outcome arrive as tppa:updated and operation:updated events. Responds 404 for an unknown camera
-	// or mount, 409 when either is disconnected or held by another operation, and 422 when the plate solver is not
-	// configured or the mount cannot run a polar alignment (not equatorial, no west-east motion or abort, no such slew
-	// rate, no site, parked, or not tracking and unable to switch tracking).
+	// or mount, 409 when either is disconnected or held by another operation, and 422 when the mount cannot run a polar
+	// alignment (not equatorial, no west-east motion or abort, no such slew rate, no site, parked, or not tracking and
+	// unable to switch tracking).
 	async start(connectionId: string, deviceId: string, request: TppaRequest): Promise<Response> {
 		const repeated = this.#sessions.repeated(request.token)
 		if (repeated) return accepted(repeated)

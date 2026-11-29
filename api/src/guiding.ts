@@ -23,7 +23,7 @@ import type { HeaderMetadata } from './calibrationlibrary.compatibility'
 import { CameraSessionRegistry } from './camerasessions'
 import type { CaptureFrameRegistry } from './captureframes'
 import type { CaptureFrame, CaptureSettings, CaptureSnoop } from './captures'
-import { type ClientResolver, type CommandRefusal, type CommandRequest, failureResponse, findDevice, notFound, refusal, refusalResponse, resolveConnected } from './commands'
+import { type ClientResolver, type CommandErrorCode, type CommandRefusal, type CommandRequest, failureResponse, findDevice, notFound, refusal, refusalResponse, resolveConnected } from './commands'
 import type { DeviceRegistry } from './devices'
 import { type CameraBindings, NO_CAMERA_BINDINGS } from './equipmentcatalog'
 import type { GuideRegions } from './guideregions'
@@ -207,6 +207,10 @@ export interface GuidingCommandStatus {
 	// Detail of the failure, meant for people.
 	readonly error?: string
 }
+
+// Stable code of a refused guiding request: a code of the device commands (CommandErrorCode), or calibrationIncompatible
+// when a saved calibration does not apply to the equipment and the mount as they are now (the body names the reasons).
+export type GuidingErrorCode = CommandErrorCode | 'calibrationIncompatible'
 
 // Body of POST /api/guiding/:sessionId/calibration/restore.
 export interface GuidingRestoreCalibrationRequest {
@@ -1448,16 +1452,16 @@ export class GuidingSessions implements Disposable {
 		if (session.summary.guideOutputHeld) return errorResponse('The calibration is in use while guiding', 409, 'busy')
 		const entry = this.calibrations.get(calibrationId)
 		if (!entry) return notFound('Guiding calibration')
-		if (entry.status === 'invalid') return errorResponse(`The saved calibration cannot be read: ${entry.reason}`, 422, 'calibrationIncompatible', { reasons: ['invalid'] })
-		if (entry.disabled) return errorResponse('The saved calibration is disabled', 422, 'calibrationIncompatible', { reasons: ['disabled'] })
+		if (entry.status === 'invalid') return errorResponse(`The saved calibration cannot be read: ${entry.reason}`, 422, 'calibrationIncompatible' satisfies GuidingErrorCode, { reasons: ['invalid'] })
+		if (entry.disabled) return errorResponse('The saved calibration is disabled', 422, 'calibrationIncompatible' satisfies GuidingErrorCode, { reasons: ['disabled'] })
 		const evidence = this.#evidence(session)
 		if (!evidence) return errorResponse('No guide frame was taken yet to compare the equipment with', 409, 'busy')
 		const mismatches = evidenceRejections(entry.evidence, evidence)
-		if (mismatches.length > 0) return errorResponse('The saved calibration was measured with other equipment or geometry', 422, 'calibrationIncompatible', { reasons: mismatches })
+		if (mismatches.length > 0) return errorResponse('The saved calibration was measured with other equipment or geometry', 422, 'calibrationIncompatible' satisfies GuidingErrorCode, { reasons: mismatches })
 
 		const context = this.#mountContext(session)
 		const { candidates } = selectGuidingCalibration([entry], evidence, context, this.#transformOptions(session))
-		if (candidates[0].status !== 'direct' && candidates[0].status !== 'transformed') return errorResponse('The saved calibration does not apply to the mount as it is now', 422, 'calibrationIncompatible', { reasons: candidates[0].reasons })
+		if (candidates[0].status !== 'direct' && candidates[0].status !== 'transformed') return errorResponse('The saved calibration does not apply to the mount as it is now', 422, 'calibrationIncompatible' satisfies GuidingErrorCode, { reasons: candidates[0].reasons })
 		if (!this.#restore(session, entry.calibrationId, entry.record, entry.assessment, context)) return errorResponse('The calibration is in use', 409, 'busy')
 		this.#sync(session)
 		return new Response(null, { status: 204 })

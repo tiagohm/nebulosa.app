@@ -238,6 +238,15 @@ function isXisf(bytes: Uint8Array) {
 	return bytes.length >= 8 && String.fromCharCode(...bytes.subarray(0, 8)) === 'XISF0100'
 }
 
+// Most memory one frame can add to an engine, in bytes, before it is read: the frame itself, kept as a candidate or as
+// the reference of a new field, a new stack of its segment, and the masters of its calibration (`masters` of them),
+// counted at 8 bytes a sample, the widest precision an image is read with, with a mosaic debayered to three channels.
+// An upper bound, never a measurement.
+export function liveFrameGrowthBytes(width: number, height: number, channels: number, mosaic: boolean, masters: number) {
+	const planes = mosaic ? 3 : channels
+	return width * height * (planes * 8 * (1 + masters)) + liveStackerMemoryBytes(width, height, planes, 4)
+}
+
 // Returns the bytes of the samples of an image, in its precision.
 function imageBytes(image: Image) {
 	return image.raw.byteLength

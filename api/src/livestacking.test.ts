@@ -12,7 +12,7 @@ import { AppDatabase } from './database'
 import type { DeviceRegistry } from './devices'
 import type { ImageInfo, ImageProvenance } from './images'
 import { createLiveStackingRoutes, LiveStacking, type LiveStackingCounters, type LiveStackingEvent, type LiveStackingMasters, MAX_PENDING_PAYLOADS } from './livestacking'
-import { InThreadProcessor, type LiveEngineFrame, type LiveEngineResult, type LiveStackingProcessor, type LiveStackingRecipe, LiveWorkerFailure, type LiveWorkerRequest, type LiveWorkerResponse } from './livestacking.engine'
+import { InThreadProcessor, type LiveEngineFrame, type LiveEngineResult, liveFrameGrowthBytes, type LiveStackingProcessor, type LiveStackingRecipe, LiveWorkerFailure, type LiveWorkerRequest, type LiveWorkerResponse } from './livestacking.engine'
 import { LiveStackingStore } from './livestacking.store'
 
 const root = mkdtempSync(join(tmpdir(), 'nebulosa-livestacking-'))
@@ -104,7 +104,7 @@ function masterMetadata(): CalibrationMetadata {
 	}
 }
 
-// Sets up a service over fake captures, a camera c1/cam, masters, and image store, with an in-thread engine.
+// Sets up a service over fake captures, the cameras c1/cam and c1/cam2, masters, and image store, with an in-thread engine.
 function setup(options: { processor?: (recipe: LiveStackingRecipe) => LiveStackingProcessor; masters?: Partial<LiveStackingMasters>; memoryBudget?: number; adopting?: Promise<void> } = {}) {
 	let sink: CaptureFrameSink | undefined
 	const captures = {
@@ -113,7 +113,7 @@ function setup(options: { processor?: (recipe: LiveStackingRecipe) => LiveStacki
 			return () => (sink = undefined)
 		},
 	}
-	const devices = { camera: (_: Client, deviceId: string) => (deviceId === 'cam' ? { name: 'Camera' } : undefined) } as unknown as DeviceRegistry
+	const devices = { camera: (_: Client, deviceId: string) => (deviceId === 'cam' || deviceId === 'cam2' ? { name: 'Camera' } : undefined) } as unknown as DeviceRegistry
 	const leases: string[] = []
 	const masters: LiveStackingMasters = { pinnedMaster: () => Promise.resolve(undefined), lease: (references) => (leases.push(references.map(({ masterId }) => masterId).join(',')), () => undefined), ...options.masters }
 	const closed: string[] = []
@@ -350,6 +350,35 @@ describe('live stacking', () => {
 		await waitUntil(() => waiting.length === 3)
 		waiting[2]()
 		await waitUntil(() => stacking.session(sessionId).counters.accepted === 3)
+	})
+
+	test('two cameras integrating at once never both count on the same free memory', async () => {
+		const budgets: number[] = []
+		const first = Promise.withResolvers<void>()
+		const processor = (recipe: LiveStackingRecipe) => {
+			const inner = new InThreadProcessor(recipe)
+			return Object.assign(Object.create(inner) as LiveStackingProcessor, {
+				integrate: async (frame: LiveEngineFrame) => {
+					budgets.push(frame.budget)
+					if (budgets.length === 1) await first.promise
+					return inner.integrate(frame)
+				},
+				[Symbol.dispose]: () => inner[Symbol.dispose](),
+			})
+		}
+
+		const memoryBudget = 1024 ** 3
+		const { stacking, deliver, start } = setup({ processor, memoryBudget })
+		start('t1')
+		stacking.start('c1', 'cam2', { token: 't2' })
+		await deliver(captured('cap', 1), await fits(0, 0, { FILTER: 'L' }))
+		await waitUntil(() => budgets.length === 1)
+		await deliver({ ...captured('other', 1), deviceId: 'cam2' }, await fits(0, 0, { FILTER: 'L' }))
+		await waitUntil(() => budgets.length === 2)
+		first.resolve()
+
+		expect(budgets[0]).toBe(memoryBudget)
+		expect(budgets[1]).toBe(memoryBudget - liveFrameGrowthBytes(SIZE, SIZE, 1, false, 0))
 	})
 
 	test('a failed worker fails the session and its frames, never the capture', async () => {

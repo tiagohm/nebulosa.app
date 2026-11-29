@@ -30,6 +30,7 @@ import {
 	LiveWorkerFailure,
 	LIVE_COVERAGE_FILE,
 	LIVE_PRODUCT_FILE,
+	liveFrameGrowthBytes,
 	WorkerProcessor,
 } from './livestacking.engine'
 import { calibrationPolicyId, classifyFilter, filterCalibration, filterGroupOf, frameTarget, geometryKeyOf, LIVE_MASTER_KINDS, type LiveFilterCalibration, type LiveStackingCalibration, missingMetadata, segmentKeyOf } from './livestacking.groups'
@@ -449,6 +450,9 @@ function viewKey(target: LiveStackingViewTarget) {
 export class LiveStacking implements Disposable {
 	readonly epoch = Bun.randomUUIDv7()
 	readonly #sessions = new Map<string, Session>()
+	// Most memory each frame being integrated can add (liveFrameGrowthBytes), by session id, so sessions integrating at
+	// once never each count on the same free memory.
+	readonly #integrating = new Map<string, number>()
 	// Start tokens of the closed sessions, oldest first (see MAX_CLOSED_TOKENS).
 	readonly #closedTokens = new Set<string>()
 	readonly #processor: LiveProcessorFactory
@@ -966,11 +970,15 @@ export class LiveStacking implements Disposable {
 
 		try {
 			const source = bytes ? ({ kind: 'bytes', bytes } as const) : ({ kind: 'file', path: path! } as const)
-			const budget = this.memoryBudget - (this.#memoryUsed() - session.summary.retainedBytes)
-			const result = await session.processor.integrate({ frameId: entry.frameId, source, segment, geometry: geometryKeyOf(metadata), ...(pins.length > 0 && { calibration }), budget })
+			// The budget of this frame leaves out what the other sessions retain and what the frames they integrate can add.
+			let others = this.#memoryUsed() - session.summary.retainedBytes
+			for (const [sessionId, bytes] of this.#integrating) if (sessionId !== session.summary.sessionId) others += bytes
+			this.#integrating.set(session.summary.sessionId, liveFrameGrowthBytes(metadata.width, metadata.height, metadata.channels, metadata.cfa !== undefined, pins.length))
+			const result = await session.processor.integrate({ frameId: entry.frameId, source, segment, geometry: geometryKeyOf(metadata), ...(pins.length > 0 && { calibration }), budget: this.memoryBudget - others })
 			session.summary = { ...session.summary, retainedBytes: result.retainedBytes }
 			this.#settle(session, result.outcomes, entry)
 		} finally {
+			this.#integrating.delete(session.summary.sessionId)
 			release()
 		}
 	}

@@ -352,7 +352,7 @@ describe('live stacking', () => {
 		expect(reconciled(counters)).toBeTrue()
 	})
 
-	test('one session per camera: its token returns it, another conflicts, and a stopped one is replaced', async () => {
+	test('one session per camera: its token returns it, also stopped, another conflicts, and a stopped one is replaced', async () => {
 		const { stacking, sink, deliver, start } = setup()
 		const first = start('a')
 		expect(stacking.start('c1', 'cam', { token: 'a' })).toMatchObject({ created: false, session: { sessionId: first } })
@@ -365,9 +365,13 @@ describe('live stacking', () => {
 		expect(stacking.session(first).counters.accepted).toBe(1)
 		expect(sink().wants('c1', 'cam')).toBeFalse()
 
+		// A start repeated once its session stopped answers that session, and once it was closed starts nothing.
+		expect(stacking.start('c1', 'cam', { token: 'a' })).toMatchObject({ created: false, session: { sessionId: first, state: 'stopped', counters: { accepted: 1 } } })
 		const second = start('b')
 		expect(second).not.toBe(first)
 		expect(() => stacking.session(first)).toThrow('Live Stacking session not found')
+		expect(() => stacking.start('c1', 'cam', { token: 'a' })).toThrow('The session this token started was closed')
+		expect(stacking.session(second).state).not.toBe('stopped')
 	})
 
 	test('an export while a frame is integrated describes the frames its pixels hold', async () => {

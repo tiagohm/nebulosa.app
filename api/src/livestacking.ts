@@ -91,6 +91,10 @@ export const SNAPSHOT_INTERVAL = 1500
 // Snapshot documents a session keeps open at most; the oldest is closed first.
 const MAX_VIEW_DOCUMENTS = 4
 
+// Start tokens of closed sessions remembered, so a start repeated after its session was closed is answered notFound
+// instead of starting another; oldest first out.
+const MAX_CLOSED_TOKENS = 256
+
 // Keywords of a snapshot that describe its data layout, kept under the header of its stacks.
 const STRUCTURAL_KEYWORDS = new Set(['SIMPLE', 'BITPIX', 'NAXIS', 'NAXIS1', 'NAXIS2', 'NAXIS3', 'EXTEND'])
 
@@ -443,6 +447,8 @@ function viewKey(target: LiveStackingViewTarget) {
 export class LiveStacking implements Disposable {
 	readonly epoch = Bun.randomUUIDv7()
 	readonly #sessions = new Map<string, Session>()
+	// Start tokens of the closed sessions, oldest first (see MAX_CLOSED_TOKENS).
+	readonly #closedTokens = new Set<string>()
 	readonly #processor: LiveProcessorFactory
 	readonly memoryBudget: number
 	// Camera of the Equipment Catalog each camera is bound to.
@@ -495,20 +501,20 @@ export class LiveStacking implements Disposable {
 		return this.#summary(this.#session(sessionId))
 	}
 
-	// Starts a session for a camera, or returns the one its token already started. Throws notFound for an unknown camera and
-	// sessionConflict while another session of the camera runs; a stopped or failed one is closed first.
+	// Starts a session for a camera, or returns the one its token already started, also once it stopped or failed. Throws
+	// notFound for an unknown camera and for a token whose session was closed, and sessionConflict while another session of
+	// the camera runs; a stopped or failed one is closed first.
 	start(connectionId: string, deviceId: string, request: LiveStackingStartRequest): { readonly session: LiveStackingSession; readonly created: boolean } {
 		const client = this.client(connectionId)
 		const camera = client && this.devices.camera(client, deviceId)
 		if (!camera) throw new LiveStackingError('Camera not found', 404, 'notFound')
+		if (this.#closedTokens.has(request.token)) throw new LiveStackingError('The session this token started was closed', 404, 'notFound')
 
 		const existing = this.#cameraSession(connectionId, deviceId)
 
 		if (existing) {
-			if (existing.phase !== 'stopped' && existing.phase !== 'failed') {
-				if (existing.token === request.token) return { session: this.#summary(existing), created: false }
-				throw new LiveStackingError('Live Stacking already runs for this camera', 409, 'sessionConflict')
-			}
+			if (existing.token === request.token) return { session: this.#summary(existing), created: false }
+			if (existing.phase !== 'stopped' && existing.phase !== 'failed') throw new LiveStackingError('Live Stacking already runs for this camera', 409, 'sessionConflict')
 
 			this.#close(existing)
 		}
@@ -1221,6 +1227,8 @@ export class LiveStacking implements Disposable {
 	// Closes a session: its worker, gates, and snapshots are released. published says whether tabs are told.
 	#close(session: Session, published = true) {
 		this.#sessions.delete(session.summary.sessionId)
+		this.#closedTokens.add(session.token)
+		if (this.#closedTokens.size > MAX_CLOSED_TOKENS) this.#closedTokens.delete(this.#closedTokens.values().next().value!)
 		if (session.phase !== 'stopped' && session.phase !== 'failed') session.phase = 'stopped'
 		session.processor[Symbol.dispose]()
 		this.#closeViews(session)

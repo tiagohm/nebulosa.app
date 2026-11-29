@@ -190,3 +190,19 @@ export function jobFraction({ progress, frames }: Pick<CalibrationJobSummary, 'p
 	if (progress.rowsTotal > 0) return Math.min(1, progress.rowsCombined / progress.rowsTotal)
 	return frames ? Math.min(1, progress.framesValidated / frames) : 0
 }
+
+// Import a review follows, as its start answered.
+export interface StartedImport {
+	// Job the start answered.
+	readonly job: CalibrationJobSummary
+	// Epoch of the server process the tab knew when the start answered; undefined when it knew none.
+	readonly epoch?: string
+}
+
+// Returns the job of an import as this tab knows it: its latest update, else the start answer. Undefined once the
+// server process that ran it is gone, the epoch the tab knows no longer being the one it started on, since a new
+// process knows nothing of it and sends nothing more.
+export function importJob(jobs: Readonly<Record<string, CalibrationJobSummary>>, epoch: string | undefined, started: StartedImport): CalibrationJobSummary | undefined {
+	if (started.epoch !== undefined && started.epoch !== epoch) return undefined
+	return jobs[started.job.jobId] ?? started.job
+}

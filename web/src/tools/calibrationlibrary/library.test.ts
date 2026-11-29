@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import type { CalibrationGroupSummary, CalibrationMetadata } from 'api'
-import { cameraText, coverage, exposureText, groupTitle, jobFraction, masterName, masterWarnings, overrideIsText, overrideValue, temperatureText } from './library'
+import type { CalibrationGroupSummary, CalibrationJobSummary, CalibrationMetadata } from 'api'
+import { cameraText, coverage, exposureText, groupTitle, importJob, jobFraction, masterName, masterWarnings, overrideIsText, overrideValue, temperatureText } from './library'
 
 const unknown = { evidence: 'unknown' } as const
 
@@ -116,5 +116,18 @@ describe('jobs', () => {
 		expect(jobFraction({ progress, frames: 10 })).toBe(0.5)
 		expect(jobFraction({ progress: { ...progress, rowsCombined: 3, rowsTotal: 12 }, frames: 10 })).toBe(0.25)
 		expect(jobFraction({ progress })).toBe(0)
+	})
+
+	test('import job follows its updates and ends with the server process that ran it', () => {
+		const progress = { framesValidated: 0, rowsCombined: 0, rowsTotal: 0, bytesWritten: 0 }
+		const answered: CalibrationJobSummary = { jobId: 'i1', type: 'import', state: 'validating', createdAt: 1, updatedAt: 1, automatic: false, progress }
+		const updated: CalibrationJobSummary = { ...answered, found: 12, updatedAt: 2 }
+		const started = { job: answered, epoch: 'e1' }
+
+		expect(importJob({}, 'e1', started)).toBe(answered)
+		expect(importJob({ i1: updated }, 'e1', started)).toBe(updated)
+		expect(importJob({}, 'e2', started)).toBeUndefined()
+		expect(importJob({}, undefined, started)).toBeUndefined()
+		expect(importJob({}, 'e2', { job: answered })).toBe(answered)
 	})
 })

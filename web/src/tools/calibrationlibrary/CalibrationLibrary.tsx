@@ -1,4 +1,4 @@
-import type { CalibrationGroupSummary, CalibrationJobSummary, CalibrationKind, CalibrationMasterSummary, CalibrationSource, CalibrationSourceSummary, CompatibilityFinding, Evidenced, ImportCandidatePage, MasterRequest, OverridableField, RecipeValidation } from 'api'
+import type { CalibrationGroupSummary, CalibrationJobSummary, CalibrationKind, CalibrationMasterSummary, CalibrationSource, CalibrationSourceSummary, CompatibilityFinding, ImportCandidatePage, MasterRequest, OverridableField, RecipeValidation } from 'api'
 import { cn } from 'cn'
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
@@ -36,7 +36,6 @@ import { cameraBindingsState, type CatalogCamera, catalogCameraName, catalogStat
 import { FileExplorerModal } from '../../files/FileExplorerModal'
 import { IMAGE_EXTENSIONS } from '../../files/files'
 import { formatByteSize, formatCount, formatExposureTime, formatFixed, formatPercent, formatSentence, formatTemperature, formatZonedDateTime, MISSING } from '../../format'
-import { imagesState, openImage } from '../../images/images'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { activeProfile, profileState, setLastCalibrationDirectory } from '../../profile/profile'
 import { CollapsibleSection, LoadingSection } from '../../shell/CollapsibleSection'
@@ -63,9 +62,9 @@ import {
 	CALIBRATION_STATE_LABELS,
 	cameraText,
 	coverage,
-	EVIDENCE_LABELS,
 	exposureText,
 	groupTitle,
+	importJob,
 	jobFraction,
 	KIND_FILTERS,
 	KIND_LABELS,
@@ -88,6 +87,7 @@ import {
 	settingsText,
 	SOURCE_STATUS_LABELS,
 	SOURCE_STATUS_TONES,
+	type StartedImport,
 	temperatureText,
 } from './library'
 import { EvidencedReadout, openInImages } from './parts'
@@ -793,7 +793,7 @@ function ImportDialog({ onClose }: { readonly onClose: () => void }) {
 	const [paths, setPaths] = useState<readonly string[]>([])
 	const [recursive, setRecursive] = useState(true)
 	const [choosing, setChoosing] = useState<'directory' | 'open'>()
-	const [jobId, setJobId] = useState<string>()
+	const [started, setStarted] = useState<StartedImport>()
 	const lastDirectory = activeProfile(profiles).settings.lastCalibrationDirectory
 
 	// Adds chosen directories or files to where the import looks, each once, and remembers the directory listed.
@@ -805,12 +805,12 @@ function ImportDialog({ onClose }: { readonly onClose: () => void }) {
 
 	async function start() {
 		const job = await startCalibrationImport(calibrationLibraryRuntime, paths, recursive)
-		if (job) setJobId(job.jobId)
+		if (job) setStarted({ job, epoch: calibrationLibraryRuntime.summary?.epoch })
 	}
 
 	return (
 		<Modal open title="Import Calibration Frames" fit className="w-full max-w-4xl" onClose={onClose}>
-			{jobId === undefined ? (
+			{started === undefined ? (
 				<div className="flex min-h-0 flex-col gap-3">
 					<Notice>Choose directories or files of this server. Their roles come from their headers, never from their names.</Notice>
 					{paths.length > 0 && (
@@ -845,7 +845,7 @@ function ImportDialog({ onClose }: { readonly onClose: () => void }) {
 					</ModalActions>
 				</div>
 			) : (
-				<ImportReview jobId={jobId} onClose={onClose} />
+				<ImportReview started={started} onClose={onClose} />
 			)}
 			<FileExplorerModal open={choosing === 'directory'} title="Add Directory" mode="directory" initialPath={lastDirectory} onChoose={(path, directory) => add([path], directory)} onClose={() => setChoosing(undefined)} />
 			<FileExplorerModal open={choosing === 'open'} title="Add Files" mode="open" action="Add" multiple initialPath={lastDirectory} extensions={IMAGE_EXTENSIONS} onChoose={add} onClose={() => setChoosing(undefined)} />
@@ -854,10 +854,12 @@ function ImportDialog({ onClose }: { readonly onClose: () => void }) {
 }
 
 // Review of what an import found, inside its dialog: nothing enters the library until it is committed, which closes it.
-function ImportReview({ jobId, onClose }: { readonly jobId: string; readonly onClose: () => void }) {
-	const { jobs, pending, errors } = useSnapshot(calibrationLibraryRuntime)
-	const job = jobs[jobId]
-	const ended = job !== undefined && jobEnded(job)
+// A restart of the server ends it, since the new process knows nothing of the scan.
+function ImportReview({ started, onClose }: { readonly started: StartedImport; readonly onClose: () => void }) {
+	const { jobs, summary, pending, errors } = useSnapshot(calibrationLibraryRuntime)
+	const jobId = started.job.jobId
+	const job = importJob(jobs, summary?.epoch, started)
+	const ended = job === undefined || jobEnded(job)
 	const [pageIndex, setPageIndex] = useState(0)
 	const [page, setPage] = useState<ImportCandidatePage>()
 	const [loading, setLoading] = useState(false)
@@ -915,6 +917,7 @@ function ImportReview({ jobId, onClose }: { readonly jobId: string; readonly onC
 					</Button>
 				</div>
 			)}
+			{job === undefined && <Notice error>The server restarted, which ended this scan. Close this dialog and import again.</Notice>}
 			{job?.error && <Notice error>{formatSentence(job.error)}</Notice>}
 			{job?.truncated && <Notice error>The limit of files was reached; only part of these directories was read.</Notice>}
 			{page && (

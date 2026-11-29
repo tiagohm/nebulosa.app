@@ -100,6 +100,8 @@ async function setup(mountPatch: Partial<Mount> = {}) {
 
 	// A running loop capture of the main camera, paused by the Executor.
 	let captureRunning = true
+	// What taking the camera back to resume the capture answers.
+	let captureResume: 'resumed' | 'busy' = 'resumed'
 	let suspendGate: Promise<void> = Promise.resolve()
 	const captureSession = { sessionId: 'capture', connectionId: id, deviceId: cameraId, request: { exposureTime: 60, delay: 0 } } as unknown as CaptureSession
 
@@ -147,7 +149,7 @@ async function setup(mountPatch: Partial<Mount> = {}) {
 						generation: 3,
 						ended: new Promise(() => {}),
 						reclaim: () => (calls.push('capture:reclaim'), 'reclaimed'),
-						resume: () => (calls.push('capture:resume'), 'resumed'),
+						resume: () => (calls.push('capture:resume'), captureResume),
 						release: () => (calls.push('capture:release'), 'released'),
 					},
 				}
@@ -235,6 +237,7 @@ async function setup(mountPatch: Partial<Mount> = {}) {
 		setFlip: (value: MountFlipExecution | OperationResult<never> | Error) => (flip = value),
 		setTrackingAfterFlip: (value: boolean) => (trackingAfterFlip = value),
 		setTracking: (value: OperationResult<void>) => (tracking = value),
+		setCaptureResume: (value: 'resumed' | 'busy') => (captureResume = value),
 		setGuiding: (value: GuidingSessionSummary['state'] | undefined) => (guiding = value),
 		setRestoration: (value: GuidingRestoration) => (restoration = value),
 		setCaptureRunning: (value: boolean) => (captureRunning = value),
@@ -301,6 +304,15 @@ test('a flip after which the mount cannot track again keeps imaging paused', asy
 
 	expect(execution).toMatchObject({ state: 'failed', code: 'notReady' })
 	expect(context.calls).not.toContain('capture:resume')
+})
+
+test('a capture whose camera cannot be taken back is left paused to the operator', async () => {
+	const context = await setup()
+	context.setCaptureResume('busy')
+	const execution = await context.ended(context.execute('now'))
+
+	expect(execution.outcome).toMatchObject({ captureRestoration: 'leftSuspended' })
+	expect(context.calls.slice(-2)).toEqual(['capture:resume', 'capture:release'])
 })
 
 test('a flip whose command threw fails without resuming anything, never completed', async () => {

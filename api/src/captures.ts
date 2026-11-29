@@ -183,7 +183,9 @@ export interface CaptureSuspensionHandle {
 	// Takes everything back and lets the capture go on with its next frame; busy or ended as reclaim. Once resumed, the
 	// handle does nothing more.
 	readonly resume: () => 'resumed' | 'busy' | 'ended'
-	// Takes everything back and leaves the capture paused, for the operator to resume or stop; busy or ended as reclaim.
+	// Takes everything back and leaves the capture paused, for the operator to resume or stop; ended as reclaim. Busy when
+	// the camera or the dither reservation cannot be taken back now: the capture is left to the operator all the same, and
+	// the resume route takes them back once it can.
 	readonly release: () => 'released' | 'busy' | 'ended'
 }
 
@@ -917,9 +919,8 @@ export class CameraCaptures implements Disposable {
 			release: () => {
 				if (!current()) return 'ended'
 				const reclaimed = this.#reclaim(suspension)
-				if (reclaimed !== 'reclaimed') return reclaimed
 				this.#update(capture, { suspension: { holder: suspension.requester.holder, state: 'released' } })
-				return 'released'
+				return reclaimed === 'reclaimed' ? 'released' : reclaimed
 			},
 		})
 	}

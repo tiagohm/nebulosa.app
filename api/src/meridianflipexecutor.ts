@@ -882,7 +882,9 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 				// Imaging goes on when everything succeeded, or when nothing moved and guiding is as the capture left it.
 				const guidingKept = guidingRestoration === 'restored' || guidingRestoration === 'notNeeded'
 				const resume = guidingKept && (outcomeOf.failure === undefined || !dispatched)
-				const answer = resume ? capture.resume() : capture.release()
+				// A camera that cannot be taken back now leaves the capture to the operator, whose resume takes it back once it can.
+				const resumed = resume ? capture.resume() : undefined
+				const answer = resumed === undefined || resumed === 'busy' ? capture.release() : resumed
 				captureRestoration = answer === 'resumed' ? 'resumed' : answer === 'ended' ? 'externallyChanged' : 'leftSuspended'
 				this.#stepEnd(session, captureRestoration === 'resumed' ? 'done' : 'skipped', captureRestoration === 'leftSuspended' ? 'The capture stays paused for the operator' : undefined)
 			}

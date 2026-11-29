@@ -612,6 +612,30 @@ test('a released capture stays paused until the operator resumes it', async () =
 	expect(await capture.ended).toMatchObject({ phase: 'aborted' })
 })
 
+test('a capture released while the tool still holds its camera waits for the operator, who resumes it once it can', async () => {
+	const { id, cameraId, captures, operations, camera, session } = await setup()
+	const reservation = toolReservation(operations)
+	const capture = admitted(captures, id, cameraId, request({ exposureMode: 'loop' }))
+	await capture.started
+
+	const suspended = await captures.suspendForMotion(capture.sessionId, { id: 'flip', holder: 'Meridian Flip Executor', reservation }, new AbortController().signal)
+	if (!('status' in suspended) || suspended.status !== 'suspended') throw new Error('not suspended')
+
+	// An exposure of the tool still holds the camera when it gives the capture back.
+	const borrowed = captures.capturer.start(operations.scope({ reservation }), camera, { ...structuredClone(DEFAULT_CAMERA_CAPTURE_START), exposureTime: 1, exposureTimeUnit: 'second', width: 16, height: 16, subframe: true })
+	await waitUntil(() => operations.arbiter.availability(resourceKey(camera)) === 'leased' && !operations.admits(camera, { reservation }))
+	expect(suspended.handle.release()).toBe('busy')
+	expect(session()).toMatchObject({ phase: 'paused', suspension: { state: 'released' } })
+
+	const resume = () => captures.resume(id, cameraId, { sessionId: capture.sessionId })
+	expect(await resume().json()).toMatchObject({ code: 'busy', error: 'The camera cannot be taken back now' })
+	await borrowed.result
+	expect(resume().status).toBe(204)
+
+	await captures.abortSession(capture.sessionId)
+	expect(await capture.ended).toMatchObject({ phase: 'aborted' })
+})
+
 test('a stop while paused ends the capture and the handle reports it ended', async () => {
 	const { id, cameraId, captures, operations } = await setup()
 	const reservation = toolReservation(operations)

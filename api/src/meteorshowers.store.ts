@@ -105,6 +105,15 @@ export class MeteorShowerStore {
 		})
 	}
 
+	// Records a refresh that found the snapshot in use unchanged, clearing the last failure. Throws when the database cannot
+	// be written.
+	recordUnchanged() {
+		this.database.write(() => {
+			this.#ensureSource()
+			this.database.db.query('UPDATE meteor_catalog_source SET last_failure_at = NULL, last_error_code = NULL WHERE singleton = 1').run()
+		})
+	}
+
 	// Writes a validated snapshot and makes it the active one in one transaction, raising the revision, clearing the last
 	// failure, and removing the snapshots beyond the active and the previous one. Returns the new revision. Throws when the
 	// database cannot be written; the active snapshot is then unchanged.

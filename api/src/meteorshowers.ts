@@ -468,7 +468,10 @@ export class MeteorShowersService {
 			}
 
 			const hash = sha256(text)
-			if (hash === current.sha256) return await this.sources()
+			if (hash === current.sha256) {
+				this.#persist(() => this.options.store.recordUnchanged())
+				return await this.sources()
+			}
 
 			const retrievedAt = this.#now()
 			const revision = this.#persist(() => this.options.store.install({ version: index.version, sha256: hash, url: IAU_METEOR_SHOWER_CATALOG_URL, retrievedAt, recordCount: index.recordCount, solutionCount: index.solutionCount, payload: text }))

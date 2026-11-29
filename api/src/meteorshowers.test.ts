@@ -162,10 +162,14 @@ describe('refresh', () => {
 		expect((await restarted.service.sources()).iau).toMatchObject({ origin: 'refreshed', version: '2026-11-03', revision: 1 })
 	})
 
-	test('the same document again changes nothing and publishes nothing', async () => {
-		const { service, events } = setup({ responses: [json(catalog('2026-11-03')), json(catalog('2026-11-03'))] })
+	test('the same document again changes nothing and publishes nothing, but clears the last failure', async () => {
+		const { service, events } = setup({ responses: [json(catalog('2026-11-03')), () => new Response('down', { status: 503 }), json(catalog('2026-11-03'))] })
 		await service.refresh()
-		expect((await service.refresh()).iau.revision).toBe(1)
+		await expect(service.refresh()).rejects.toMatchObject({ code: 'upstreamUnavailable' })
+		const again = await service.refresh()
+		expect(again.iau.revision).toBe(1)
+		expect(again.iau.lastErrorCode).toBeUndefined()
+		expect(again.iau.lastFailureAt).toBeUndefined()
 		expect(events).toHaveLength(1)
 	})
 

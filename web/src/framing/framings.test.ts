@@ -144,3 +144,15 @@ describe('edits', () => {
 		expect(state.framings.id1).toBeUndefined()
 	})
 })
+
+test('a framing brought while the framings are read stays, though the snapshot predates it', async () => {
+	const state = framingsState()
+	const pending = Promise.withResolvers<Response>()
+	const read = refreshFramings(state, { fetch: () => pending.promise })
+
+	handleFramingEvent(state, { type: 'framing:updated', framing: framing('new', 1) })
+	pending.resolve(new Response(JSON.stringify({ framings: [] })))
+	await read
+
+	expect(Object.keys(state.framings)).toEqual(['new'])
+})

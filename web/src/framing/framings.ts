@@ -59,6 +59,10 @@ let generation = 0
 // Ids of the framings removed since the latest read started, which its answer may still list.
 let removedSinceRead = new Set<string>()
 
+// Framings an event or a creation of this tab brought since the latest read started, which its snapshot, taken before,
+// may not list yet.
+let appliedSinceRead = new Set<string>()
+
 // Pending writes of the framings, by id.
 const scheduled = new Map<string, () => void>()
 
@@ -79,21 +83,23 @@ function documentOf({ name, optics, rotation, color }: FramingDocument): Framing
 
 // Keeps a framing unless the tab already knows a newer revision of it.
 function applyFraming(state: FramingsState, framing: SavedFraming) {
+	appliedSinceRead.add(framing.id)
 	const known = state.framings[framing.id]
 	if (!known || known.revision <= framing.revision) state.framings[framing.id] = framing
 }
 
-// Reads every framing, keeping the newer revisions events brought while the read was in flight and leaving out the
-// framings removed meanwhile.
+// Reads every framing, keeping the newer revisions and the framings events or this tab brought while the read was in
+// flight and leaving out the framings removed meanwhile.
 export async function refreshFramings(state: FramingsState, io: Pick<FramingsIo, 'fetch'> = browserFramingsIo) {
 	const current = ++generation
 	removedSinceRead = new Set()
+	appliedSinceRead = new Set()
 
 	try {
 		const { framings } = await fetchJson<FramingsSnapshot>(io, '/api/framings')
 		if (current !== generation) return
 		const listed = new Set(framings.map((framing) => framing.id))
-		for (const id of Object.keys(state.framings)) if (!listed.has(id) && !state.drafts[id]) delete state.framings[id]
+		for (const id of Object.keys(state.framings)) if (!listed.has(id) && !state.drafts[id] && !appliedSinceRead.has(id)) delete state.framings[id]
 		for (const framing of framings) if (!removedSinceRead.has(framing.id)) applyFraming(state, framing)
 		state.loaded = true
 	} catch {

@@ -15,6 +15,7 @@ import { WorldMap, type WorldMapHandle, WorldMapSymbol } from '../../ui/WorldMap
 import { DEGREE_PLANE_TRANSFORM } from '../../ui/worldmap.geometry'
 import { utcDate } from '../eclipse/eclipse'
 import { EclipseHeading, EclipseMapLegend, FRAME_MAX_ZOOM, framePadding } from '../eclipse/EclipseMapParts'
+import { spiceKernelsState } from '../spicekernels/spicekernels'
 import { GlobalPointIcon, GlobalPointMarker } from './GlobalPointMarker'
 import { ECLIPSE_TYPE_NAMES, eclipseBounds, findEclipseFrom, GLOBAL_POINTS, type GlobalPointKind, globalPoints, labelRows, limitName, nextEclipse, openSolarEclipseMap, previousEclipse, retryEclipse, type SolarEclipseLayers, selectMapPlace, setLayer, showEclipse, solarEclipseState, syncPlace } from './solareclipse'
 import { SolarEclipsePanel } from './SolarEclipsePanel'
@@ -123,6 +124,18 @@ export function SolarEclipseMap() {
 		if (linked) void showEclipse(solarEclipseState, linked)
 		openSolarEclipseMap(solarEclipseState, location)
 	}, [linked])
+
+	// A new kernel generation may change the contacts, the map, and the local circumstances of the eclipse shown, which are
+	// asked for again, so one eclipse never mixes the sources of two generations.
+	const generation = useSnapshot(spiceKernelsState).snapshot?.generation
+	const shownGeneration = useRef(generation)
+
+	useEffect(() => {
+		if (generation === undefined || generation === shownGeneration.current) return
+		shownGeneration.current = generation
+		const id = solarEclipseState.eclipse?.id
+		if (id) void showEclipse(solarEclipseState, id, undefined, true)
+	}, [generation])
 
 	// Asks for the local circumstances again when the place of the location changes, such as when the active site or
 	// one of its coordinates changes; syncPlace ignores a change of elevation alone.

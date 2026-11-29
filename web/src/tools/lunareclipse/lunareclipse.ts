@@ -154,11 +154,12 @@ export function findEclipseFrom(state: LunarEclipseState, date: string, io: Ecli
 	return findEclipse(state, utcDateStart(date) - 1, 'next', io)
 }
 
-// Shows the eclipse an id names with its map, as a link to it asks; does nothing when it is already shown. The
+// Shows the eclipse an id names with its map, as a link to it asks; does nothing when it is already shown, unless
+// forced, as a new kernel generation does, which may change the contacts, the map, and the local circumstances. The
 // eclipse shown before is cleared at once, so an id that names no eclipse shows the error, never another eclipse. A
 // newer search or id discards this one's late answers.
-export async function showLunarEclipse(state: LunarEclipseState, id: string, io: EclipseIo = browserEclipseIo) {
-	if (state.eclipse?.id === id && state.map && !state.loading) return
+export async function showLunarEclipse(state: LunarEclipseState, id: string, io: EclipseIo = browserEclipseIo, force = false) {
+	if (!force && state.eclipse?.id === id && state.map && !state.loading) return
 
 	const request = eclipseGuard.begin()
 

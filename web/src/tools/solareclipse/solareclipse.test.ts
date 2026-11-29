@@ -140,7 +140,7 @@ test('a linked eclipse replaces the one shown, with its local circumstances', as
 	expect(requested.at(-1)).toStartWith(`/api/eclipses/solar/${B.id}/local?longitude=10&latitude=20`)
 })
 
-test('the linked eclipse already shown is not loaded again', () => {
+test('the linked eclipse already shown is not loaded again, unless forced', () => {
 	const state = newState()
 	state.eclipse = A
 	state.map = mapOf(A)
@@ -148,6 +148,11 @@ test('the linked eclipse already shown is not loaded again', () => {
 
 	void showEclipse(state, A.id, io)
 	expect(requested).toEqual([])
+
+	// A new kernel generation asks for it again.
+	void showEclipse(state, A.id, io, true)
+	expect(requested).toEqual([`/api/eclipses/solar/${A.id}/map`])
+	expect(state.eclipse).toEqual(A)
 })
 
 test('a linked eclipse supersedes a search in progress, and an unknown id is an error', async () => {

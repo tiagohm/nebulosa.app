@@ -28,7 +28,7 @@ Guiding is what keeps every long light frame sharp, and the capture, centering, 
 ## Rules and Limitations
 
 - The Equipment Setup says which mount a guide output drives; services that move a mount coordinate with the guiding of exactly the setup's guide output, since a guide output on a camera's ST4 port shares no device with the mount.
-- Losing the guide camera, the guide output, or the mount ends the session; a reconnected device needs a new session.
+- Losing the guide camera ends the session, and so does losing the guide output or the mount while a run holds them; a session that only loops holds neither, so their loss shows only when Start Guiding is refused. A reconnected device needs a new session.
 - A slew commanded elsewhere stops guiding unless the request says otherwise, and guiding never starts again by itself.
 - A calibration that fails releases the guide output and the mount, and the session keeps looping; it keeps the failed calibration, with the progress of its legs, until another calibration starts or one is solved or restored. A settle that fails while guiding keeps them held.
 - A caller inside the process can admit a session under a reservation that holds the guide camera and the guide output; every command of the session then runs inside it, whoever sends it.

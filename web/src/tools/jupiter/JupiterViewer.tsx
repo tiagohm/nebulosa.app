@@ -4,7 +4,7 @@ import { useId } from 'react'
 import { formatDegrees, formatFixed, formatFullTurn } from '../../format'
 import { KernelMoonMarks, KernelMoonOrbits } from '../planetary/KernelMoonMarks'
 import { MoonOrbit } from '../planetary/MoonOrbit'
-import { type MoonSelection, orbitShown } from '../planetary/moons'
+import { type MoonSelection, type OrbitDisplay, orbitShown } from '../planetary/moons'
 import type { ViewBox } from '../planetary/PanZoom'
 import { type MoonPosition, type PlanetOrientation, screenOffset } from '../planetary/planetary'
 import type { BodyNames } from '../spicekernels/format'
@@ -16,7 +16,7 @@ import { type GalileanMoon, GALILEAN_MOONS, MOON_COLORS, MOON_INITIALS, MOON_LAB
 // equatorial radii, from the server; the faint belts are decoration, not observed cloud features. Moon positions may be
 // interpolated from the tracks while the clock plays; states, shadows, and the spot are the exact view's. The moons of
 // the selected event (and the spot of a selected transit) are ringed in the accent, as is the moon selected for the
-// inspector, whose apparent orbit is drawn (every orbit with showAllOrbits, MoonOrbit), and a click on a moon selects
+// inspector, whose apparent orbit is drawn (none or every orbit as `orbits` says, MoonOrbit), and a click on a moon selects
 // it; the other moons the kernels place are small dots (KernelMoonMarks).
 // Marks and labels are sized in CSS pixels, so they read the same at every zoom and width; the compass is drawn beside the view (PlanetCompass), never
 // over a moon. Colours are the jupiter-* and moon-* tokens of web/src/index.css.
@@ -58,12 +58,12 @@ export interface JupiterViewerProps {
 	readonly selectedMoon?: MoonSelection
 	// Selects a moon, major or from the kernels.
 	readonly onSelectMoon?: (moon: MoonSelection) => void
-	// Whether the apparent orbit of every moon is drawn; otherwise only the selected moon's.
-	readonly showAllOrbits?: boolean
+	// Which apparent orbits are drawn: none, the selected moon's (by default), or every moon's.
+	readonly orbits?: OrbitDisplay
 }
 
 // Schematic view of Jupiter and its moons.
-export function JupiterViewer({ state, positions, orientation, box, radiiPerPixel, moons, highlight = [], highlightSpot = false, kernelMoons = [], names, selectedMoon, onSelectMoon, showAllOrbits = false }: JupiterViewerProps) {
+export function JupiterViewer({ state, positions, orientation, box, radiiPerPixel, moons, highlight = [], highlightSpot = false, kernelMoons = [], names, selectedMoon, onSelectMoon, orbits: display = 'selected' }: JupiterViewerProps) {
 	const viewBox = `${box.x} ${box.y} ${box.width} ${box.height}`
 	const halfWidth = box.width / 2
 	const pixel = radiiPerPixel ?? box.width / 600
@@ -92,14 +92,14 @@ export function JupiterViewer({ state, positions, orientation, box, radiiPerPixe
 	const behind = drawn.filter((moon) => place(moon).depth < 0)
 	const front = drawn.filter((moon) => place(moon).depth >= 0)
 	// The drawn moons whose apparent orbits are drawn: the selected one, or every one.
-	const orbited = drawn.filter((moon) => orbitShown(moon, selectedMoon, showAllOrbits) && view.get(moon)!.orbit)
+	const orbited = drawn.filter((moon) => orbitShown(moon, selectedMoon, display) && view.get(moon)!.orbit)
 	// One half of the apparent orbits, of the Galileans and of the kernel moons.
 	const orbits = (half: 'near' | 'far') => (
 		<>
 			{orbited.map((moon) => (
 				<MoonOrbit key={moon} orbit={view.get(moon)!.orbit!} half={half} name={MOON_LABELS[moon]} color={MOON_COLORS[moon]} orientation={orientation} pixel={pixel} />
 			))}
-			<KernelMoonOrbits moons={kernelMoons} half={half} selected={selectedMoon} showAll={showAllOrbits} names={names} orientation={orientation} pixel={pixel} />
+			<KernelMoonOrbits moons={kernelMoons} half={half} selected={selectedMoon} display={display} names={names} orientation={orientation} pixel={pixel} />
 		</>
 	)
 

@@ -10,7 +10,7 @@ import { navigate, type RouteState, routeState } from '../../shell/route'
 import { type SkyClock, skyClock } from '../../sky/clock'
 import { createRequestGuard } from '../../sky/selection'
 import { planningSite, showTargetInSky } from '../observingplanner/observingplanner'
-import { type KernelFileNames, kernelMoonDetail, kernelOrbitRequest, majorMoonDetail, type MoonDetail, type MoonSelection, selectedMoon } from '../planetary/moons'
+import { type KernelFileNames, kernelMoonDetail, kernelOrbitRequest, orbitDisplay, majorMoonDetail, type MoonDetail, type MoonSelection, selectedMoon } from '../planetary/moons'
 import { browserPlannerIo, errorMessage, eveningOf, interpolateTrack as interpolateMoons, type MoonPosition, type PlanetOrientation, type PlanetPeriod, type PlanetRate, type PlannerIo, playClock, periodRange, scheduleLoad, setTime, syncSkyClock } from '../planetary/planetary'
 import { EVENT_KINDS, planetaryEventsState } from '../planetaryevents/planetaryevents'
 import type { BodyNames } from '../spicekernels/format'
@@ -176,6 +176,8 @@ export interface PlanetPlannerState {
 	rate: PlanetRate
 	// Orientation of the viewer.
 	orientation: PlanetOrientation
+	// Whether apparent orbits are drawn at all; while off, no orbit is drawn, not even the selected moon's.
+	showOrbits: boolean
 	// Whether the apparent orbit of every drawn moon is drawn, not only the selected moon's.
 	showAllOrbits: boolean
 	// Whether the Mars albedo map is drawn on the disk.
@@ -215,7 +217,25 @@ export interface PlanetPlannerState {
 
 // Creates the tab state of the tool.
 export function createPlanetPlannerState(): PlanetPlannerState {
-	return { planet: 'mars', period: 3, playing: false, following: false, opening: false, rate: 600, orientation: 'north', showAllOrbits: false, showKernelMoons: true, showMap: true, showFeatures: true, tab: 'apparition', meridianStep: 30, trackLoading: false, apparitionLoading: false, windowsLoading: false }
+	return {
+		planet: 'mars',
+		period: 3,
+		playing: false,
+		following: false,
+		opening: false,
+		rate: 600,
+		orientation: 'north',
+		showOrbits: true,
+		showAllOrbits: false,
+		showKernelMoons: true,
+		showMap: true,
+		showFeatures: true,
+		tab: 'apparition',
+		meridianStep: 30,
+		trackLoading: false,
+		apparitionLoading: false,
+		windowsLoading: false,
+	}
 }
 
 // Tab state of the tool.
@@ -290,7 +310,7 @@ async function load<T>(guard: ReturnType<typeof createRequestGuard>, path: strin
 export async function loadState(state: PlanetPlannerState, io: PlannerIo = browserPlannerIo) {
 	if (state.time === undefined) return
 	const planet = state.planet
-	await load<PlanetState>(stateGuard, '/api/planets/state', { planet, time: state.time, kernelOrbits: kernelOrbitRequest(state.selectedMoon, state.showAllOrbits, state.showKernelMoons) }, io, (answer, error) => {
+	await load<PlanetState>(stateGuard, '/api/planets/state', { planet, time: state.time, kernelOrbits: kernelOrbitRequest(state.selectedMoon, orbitDisplay(state.showOrbits, state.showAllOrbits), state.showKernelMoons) }, io, (answer, error) => {
 		if (state.planet !== planet) return
 		if (answer) state.state = answer
 		state.stateError = error

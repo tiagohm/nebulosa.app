@@ -3,7 +3,7 @@ import type { SpkCandidate, SpkKernelSet, SpkStateResult } from 'nebulosa/src/as
 import { JUPITER_MODEL } from 'nebulosa/src/astronomy/events/jupiter.geometry'
 import { timeUnix, type Time } from 'nebulosa/src/astronomy/time/time'
 import type { Vec3 } from 'nebulosa/src/math/linear-algebra/vec3'
-import { kernelMoonCodes, kernelMoonsAt, type KernelMoonSystem, moonOrbit, systemGm } from './planetary.moons'
+import { kernelMoonCodes, kernelMoonsAt, type KernelMoonSystem, moonOrbit, returnPeriod, systemGm } from './planetary.moons'
 import type { SpiceKernelSnapshot } from './spicekernels.runtime'
 
 const SYSTEM: KernelMoonSystem = { model: JUPITER_MODEL, centre: 599, barycentre: 5, major: [501, 502, 503, 504] }
@@ -28,16 +28,21 @@ function circular(time: Time, retrograde = false): Vec3 {
 	return [RADIUS * Math.cos(angle), RADIUS * Math.sin(angle), 0]
 }
 
-// A fake kernel set: Jupiter at 5 AU, the Earth at 1 AU, and moons on circular orbits centred on `centres`.
-function kernelSet(centres: Readonly<Record<number, number>>, uncovered: readonly number[] = []): SpkKernelSet {
+// A fake kernel set: the barycentre at 5 AU, the Earth at 1 AU, moons on circular orbits about the barycentre named
+// by `centres`, and the planet's centre circling the barycentre at `wobble` AU, 3.16 times per moon orbit, as Pluto
+// does under Styx.
+function kernelSet(centres: Readonly<Record<number, number>>, uncovered: readonly number[] = [], wobble = 0): SpkKernelSet {
 	const bodies = new Set([0, 5, 10, 399, 599, ...Object.keys(centres).map(Number)])
 
 	const stateAt = (body: number, time: Time): SpkStateResult => {
 		if (uncovered.includes(body)) return { ok: false, reason: 'coverage', body }
 		let position: Vec3 = [0, 0, 0]
 		if (body === 399) position = [1, 0, 0]
-		else if (body === 5 || body === 599) position = JUPITER
-		else if (body !== 10 && body !== 0) {
+		else if (body === 5) position = JUPITER
+		else if (body === 599) {
+			const angle = 3.16 * MOTION * days(time)
+			position = [JUPITER[0] + wobble * Math.cos(angle), wobble * Math.sin(angle), 0]
+		} else if (body !== 10 && body !== 0) {
 			const offset = circular(time, body === 509)
 			position = [JUPITER[0] + offset[0], offset[1], offset[2]]
 		}
@@ -80,6 +85,21 @@ describe('kernel moons at an instant', () => {
 		expect(moon.elements?.semiMajorAxis).toBeCloseTo(RADIUS, 8)
 	})
 
+	test("draws an orbit about the barycentre around its current place, closed whatever the planet's wobble", () => {
+		const wobble = RADIUS / 30
+		const [moon] = kernelMoonsAt(snapshot(kernelSet({ 506: 5 }, [], wobble)), SYSTEM, NOW, [506])!.moons
+		const { east, north } = moon.orbit!
+		expect(east[0]).toBeCloseTo(east[48], 4)
+		expect(north[0]).toBeCloseTo(north[48], 4)
+		// Every sample lies on one circle about the barycentre: the midpoint of opposite samples is the same point, within the
+		// perspective of the projection; the wobble alone would move it by 0.07 radii.
+		const centre = [(east[0] + east[24]) / 2, (north[0] + north[24]) / 2]
+		for (let k = 1; k < 24; k++) {
+			expect((east[k] + east[k + 24]) / 2).toBeCloseTo(centre[0], 2)
+			expect((north[k] + north[k + 24]) / 2).toBeCloseTo(centre[1], 2)
+		}
+	})
+
 	test('samples the apparent orbits asked for, closed over one period', () => {
 		const set = kernelSet({ 505: 599, 506: 5 })
 		expect(kernelMoonsAt(snapshot(set), SYSTEM, NOW)!.moons.every((moon) => moon.orbit === undefined)).toBeTrue()
@@ -106,5 +126,19 @@ describe('moon orbit', () => {
 	test('measures a retrograde orbit above a right angle from the pole', () => {
 		const orbit = moonOrbit((t) => circular(t, true), time, MU, pole)!
 		expect(orbit.inclination).toBeCloseTo(Math.PI, 6)
+	})
+})
+
+describe('return period', () => {
+	const start = timeUnix(NOW / 1000, true)
+	const period = (2 * Math.PI) / MOTION
+
+	test('finds when a moon is back on its starting direction from an approximate period', () => {
+		expect(returnPeriod((t) => circular(t), start, period * 1.02) / period).toBeCloseTo(1, 9)
+		expect(returnPeriod((t) => circular(t, true), start, period * 0.97) / period).toBeCloseTo(1, 9)
+	})
+
+	test('keeps a guess too far from any return', () => {
+		expect(returnPeriod((t) => circular(t), start, period * 1.5)).toBe(period * 1.5)
 	})
 })

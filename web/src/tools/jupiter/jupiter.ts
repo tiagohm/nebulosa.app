@@ -5,7 +5,7 @@ import type { SiteLocation } from '../../location/site'
 import { type SkyClock, skyClock } from '../../sky/clock'
 import { createRequestGuard } from '../../sky/selection'
 import { planningSite, showTargetInSky } from '../observingplanner/observingplanner'
-import { type KernelFileNames, kernelMoonDetail, kernelOrbitRequest, majorMoonDetail, type MoonDetail, type MoonSelection, selectedMoon } from '../planetary/moons'
+import { type KernelFileNames, kernelMoonDetail, kernelOrbitRequest, orbitDisplay, majorMoonDetail, type MoonDetail, type MoonSelection, selectedMoon } from '../planetary/moons'
 import { browserPlannerIo, errorMessage, eveningOf, interpolateTrack as interpolateMoons, type MoonPosition, type PlanetOrientation, type PlanetPeriod, type PlanetRate, type PlannerIo, playClock, scheduleLoad, screenOffset, setTime, syncSkyClock } from '../planetary/planetary'
 import type { BodyNames } from '../spicekernels/format'
 
@@ -126,6 +126,8 @@ export interface JupiterPlannerState {
 	selectedMoon?: MoonSelection
 	// Whether the other moons the kernels place are drawn.
 	showKernelMoons: boolean
+	// Whether apparent orbits are drawn at all; while off, no orbit is drawn, not even the selected moon's.
+	showOrbits: boolean
 	// Whether the apparent orbit of every drawn moon is drawn, not only the selected moon's.
 	showAllOrbits: boolean
 	// View at the clock's instant, the latest answered.
@@ -161,6 +163,7 @@ export function createJupiterPlannerState(): JupiterPlannerState {
 		visibilityFilter: 'watchable',
 		order: 'time',
 		showKernelMoons: true,
+		showOrbits: true,
 		showAllOrbits: false,
 		trackLoading: false,
 		eventsLoading: false,
@@ -182,7 +185,7 @@ export async function loadState(state: JupiterPlannerState, io: PlannerIo = brow
 	const request = stateGuard.begin()
 
 	try {
-		const answer = await fetchJson<JupiterState>(io, '/api/jupiter/state', jsonInit('POST', { time: state.time, kernelOrbits: kernelOrbitRequest(state.selectedMoon, state.showAllOrbits, state.showKernelMoons) }, request.signal))
+		const answer = await fetchJson<JupiterState>(io, '/api/jupiter/state', jsonInit('POST', { time: state.time, kernelOrbits: kernelOrbitRequest(state.selectedMoon, orbitDisplay(state.showOrbits, state.showAllOrbits), state.showKernelMoons) }, request.signal))
 		if (!request.current()) return
 		state.state = answer
 		state.stateError = undefined

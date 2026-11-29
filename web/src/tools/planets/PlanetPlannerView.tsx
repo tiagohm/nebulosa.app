@@ -17,7 +17,7 @@ import { SegmentedControl } from '../../ui/SegmentedControl'
 import { Select } from '../../ui/Select'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { MoonInspector } from '../planetary/MoonInspector'
-import { kernelOrbitRequest, viewHalfWidth } from '../planetary/moons'
+import { kernelOrbitRequest, orbitDisplay, viewHalfWidth } from '../planetary/moons'
 import { PanZoomSurface, usePanZoom } from '../planetary/PanZoom'
 import { browserPlannerIo, eveningOf, followNow, openKernelLibrary, ORIENTATION_LABELS, PLANET_ORIENTATIONS, type PlanetOrientation, periodRange } from '../planetary/planetary'
 import { PlanetCompass } from '../planetary/PlanetCompass'
@@ -137,7 +137,7 @@ function PlanetViewerPanel({ state }: { readonly state: PlanetPlannerState }) {
 					box={zoom.box}
 					radiiPerPixel={zoom.radiiPerPixel}
 					highlight={state.highlight}
-					showAllOrbits={state.showAllOrbits}
+					orbits={orbitDisplay(state.showOrbits, state.showAllOrbits)}
 					showMap={state.showMap}
 					showFeatures={state.showFeatures}
 					kernelMoons={kernelMoons}
@@ -228,7 +228,7 @@ export function PlanetPlanner() {
 	}, [planet, span?.start, span?.end, siteKey, kernelKey, attempt])
 
 	// The kernel moons whose orbits the view asks for; a new selection or toggle reads the view again.
-	const orbitKey = JSON.stringify(kernelOrbitRequest(state.selectedMoon, state.showAllOrbits, state.showKernelMoons) ?? null)
+	const orbitKey = JSON.stringify(kernelOrbitRequest(state.selectedMoon, orbitDisplay(state.showOrbits, state.showAllOrbits), state.showKernelMoons) ?? null)
 
 	// The exact view follows the clock once it settles; while playing, the play loop asks for it.
 	useEffect(() => {
@@ -304,7 +304,12 @@ export function PlanetPlanner() {
 		<>
 			<CollapsibleSection id="planets.view" title="View" summary={ORIENTATION_LABELS[state.orientation]}>
 				<Select label="Orientation" options={PLANET_ORIENTATIONS} value={state.orientation} format={(value: PlanetOrientation) => ORIENTATION_LABELS[value]} onChange={(value) => (planetPlannerState.orientation = value)} />
-				{hasMoons && <Checkbox label="All orbits" checked={state.showAllOrbits} onChange={(on) => (planetPlannerState.showAllOrbits = on)} />}
+				{hasMoons && (
+					<>
+						<Checkbox label="Orbits" title="Draws the apparent orbit of the selected moon" checked={state.showOrbits} onChange={(on) => (planetPlannerState.showOrbits = on)} />
+						<Checkbox label="All orbits" disabled={!state.showOrbits} checked={state.showAllOrbits} onChange={(on) => (planetPlannerState.showAllOrbits = on)} />
+					</>
+				)}
 				{(answer?.kernelMoons?.moons.length ?? 0) > 0 && <Checkbox label="Minor moons" checked={state.showKernelMoons} onChange={(on) => (planetPlannerState.showKernelMoons = on)} />}
 				{planet === 'mars' && <Checkbox label="Albedo map" checked={state.showMap} onChange={(on) => (planetPlannerState.showMap = on)} />}
 				{planet === 'mars' && state.showMap && <Checkbox label="Albedo feature names" checked={state.showFeatures} onChange={(on) => (planetPlannerState.showFeatures = on)} />}

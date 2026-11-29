@@ -2,10 +2,10 @@ import type { SpkKernelSet } from 'nebulosa/src/astronomy/ephemeris/kernels/spk.
 import { type SatelliteEphemeris, satelliteEphemeris, type SatelliteSystem } from 'nebulosa/src/astronomy/ephemeris/satellites'
 import { EphemerisMiss, spkEphemerisSource } from 'nebulosa/src/astronomy/ephemeris/source'
 import { type PlanetModel, type PlanetSystemState, planetSystemState, retard, type SkyBasis, skyBasis } from 'nebulosa/src/astronomy/events/satellites.geometry'
-import { type SatelliteOrbitOutline, satelliteOrbitOutline } from 'nebulosa/src/astronomy/events/satellites.view'
+import { type SatelliteOrbitAnomaly, type SatelliteOrbitOutline, type SatelliteOrbitOutlineOptions, satelliteOrbitOutline } from 'nebulosa/src/astronomy/events/satellites.view'
 import { orbitalElements, orbitCenter } from 'nebulosa/src/astronomy/orbits/mechanics'
 import { type Time, timeShift } from 'nebulosa/src/astronomy/time/time'
-import { type Vec3, vecAngle, vecCross, vecDot, vecLength, vecMinus } from 'nebulosa/src/math/linear-algebra/vec3'
+import { type Vec3, vecAngle, vecCross, vecDot, vecLength, vecMinus, vecNormalize, vecPlus } from 'nebulosa/src/math/linear-algebra/vec3'
 import { toolkitTime } from './planetary.source'
 import type { SpiceKernelSnapshot } from './spicekernels.runtime'
 
@@ -109,34 +109,101 @@ export function kernelMoonCodes(set: Pick<SpkKernelSet, 'bodies' | 'candidates'>
 	return codes.sort((a, b) => a - b)
 }
 
-// The osculating orbit of a moon at `time` from its offsets (AU, ICRF) relative to the body it orbits, with the GM
-// `mu` (AU³/day²) and the planet's north pole `pole` (unit, ICRF): the velocity by a central difference of the
-// offsets, the elements by the toolkit's classical elements. Undefined for a degenerate state.
-export function moonOrbit(offsetAt: (time: Time) => Vec3, time: Time, mu: number, pole: Vec3): MoonOrbit | undefined {
+// The osculating elements of a moon at `time` from its offsets (AU, ICRF) relative to the body it orbits, with the GM
+// `mu` (AU³/day²): the velocity by a central difference of the offsets, the elements by the toolkit's classical
+// elements, with the angular momentum (AU²/day). Undefined for a degenerate state.
+function osculating(offsetAt: (time: Time) => Vec3, time: Time, mu: number) {
 	const position = offsetAt(time)
 	const before = offsetAt(timeShift(time, -VELOCITY_HALF_SPAN))
 	const after = offsetAt(timeShift(time, VELOCITY_HALF_SPAN))
 	const k = 1 / (2 * VELOCITY_HALF_SPAN)
 	const velocity: Vec3 = [(after[0] - before[0]) * k, (after[1] - before[1]) * k, (after[2] - before[2]) * k]
 	const momentum = vecCross(position, velocity)
-	const h = vecLength(momentum)
-	if (!(h > 0)) return undefined
+	if (!(vecLength(momentum) > 0)) return undefined
+	return { elements: orbitalElements(time, position, velocity, mu, 'equator'), momentum }
+}
 
-	const { period, semiMajorAxis, eccentricity } = orbitalElements(time, position, velocity, mu, 'equator')
+// The osculating orbit of a moon at `time` from its offsets (AU, ICRF) relative to the body it orbits, with the GM
+// `mu` (AU³/day²) and the planet's north pole `pole` (unit, ICRF). Undefined for a degenerate state.
+export function moonOrbit(offsetAt: (time: Time) => Vec3, time: Time, mu: number, pole: Vec3): MoonOrbit | undefined {
+	const found = osculating(offsetAt, time, mu)
+	if (!found) return undefined
+	const { period, semiMajorAxis, eccentricity } = found.elements
+	const { momentum } = found
 	const inclination = Math.atan2(vecLength(vecCross(momentum, pole)), vecDot(momentum, pole))
 	const bound = period !== undefined
 	return { ...(bound && { period, semiMajorAxis }), eccentricity, inclination }
 }
 
-// The apparent orbit of a moon over `period` days on the sky of `state` and `basis`, or undefined when the kernels do not
-// cover all of it.
-function orbitOutline(model: PlanetModel<string, string>, ephemeris: SatelliteEphemeris<string, string, unknown>, state: PlanetSystemState, basis: SkyBasis, moon: string, period: number): MoonOrbitOutline | undefined {
+// The Keplerian spacing of a moon's apparent orbit from its offsets relative to the body it orbits at `time` (the
+// outline's start), with the GM `mu` (AU³/day²): its osculating eccentricity and eccentric anomaly (0 on a circular
+// orbit, whose spacing is even in time either way). Undefined for a degenerate or unbound state.
+export function orbitAnomaly(offsetAt: (time: Time) => Vec3, time: Time, mu: number): SatelliteOrbitAnomaly | undefined {
+	const elements = osculating(offsetAt, time, mu)?.elements
+	if (!elements || !(elements.eccentricity < 1)) return undefined
+	return { eccentricity: elements.eccentricity, eccentricAnomaly: elements.eccentricAnomaly ?? 0 }
+}
+
+// Days of the first step of the return-period search, as a fraction of the guess.
+const RETURN_STEP = 1e-3
+
+// Largest relative change of the return period from its guess that is trusted; past it the guess is kept.
+const RETURN_RANGE = 0.2
+
+// Angle (radians) under which the moon is back on its starting direction.
+const RETURN_TOLERANCE = 1e-9
+
+// Largest angle (radians) left at the end of the search for which its period is trusted.
+const RETURN_ACCEPTED = 1e-6
+
+// The time after `start` at which a moon's offset from the body it orbits (AU, ICRF) points again where it pointed at
+// `start`, in days, refined from the `guess` period by the secant method on the angle swept about the orbit's normal.
+// It closes the outline of a moon whose two-body period is off, such as a circumbinary moon of Pluto and Charon (Hydra's
+// osculating period is 38.9 days, its true one 38.2). The guess when the search does not settle near it.
+export function returnPeriod(offsetAt: (time: Time) => Vec3, start: Time, guess: number) {
+	const origin = offsetAt(start)
+	const normal = vecNormalize(vecCross(origin, offsetAt(timeShift(start, guess * RETURN_STEP))))
+	// Signed angle from the starting direction to the moon's after `days`, about the orbit's normal, in (−π, π].
+	const swept = (days: number) => {
+		const offset = offsetAt(timeShift(start, days))
+		return Math.atan2(vecDot(vecCross(origin, offset), normal), vecDot(origin, offset))
+	}
+
+	let t0 = guess
+	let f0 = swept(t0)
+	let t1 = guess * (1 + RETURN_STEP)
+	let f1 = swept(t1)
+
+	for (let i = 0; i < 8 && Math.abs(f1) > RETURN_TOLERANCE && f1 !== f0; i++) {
+		const t2 = t1 - (f1 * (t1 - t0)) / (f1 - f0)
+		t0 = t1
+		f0 = f1
+		t1 = t2
+		f1 = swept(t1)
+	}
+
+	return Number.isFinite(t1) && Math.abs(t1 - guess) <= RETURN_RANGE * guess && Math.abs(f1) <= RETURN_ACCEPTED ? t1 : guess
+}
+
+// The apparent orbit of a moon over `period` days on the sky of `state` and `basis`, sampled as `options` says, or
+// undefined when the kernels do not cover all of it.
+function orbitOutline(model: PlanetModel<string, string>, ephemeris: SatelliteEphemeris<string, string, unknown>, state: PlanetSystemState, basis: SkyBasis, moon: string, period: number, options: SatelliteOrbitOutlineOptions): MoonOrbitOutline | undefined {
 	try {
-		return satelliteOrbitOutline(model, ephemeris, state, basis, moon, period)
+		return satelliteOrbitOutline(model, ephemeris, state, basis, moon, period, options)
 	} catch (error) {
 		if (error instanceof EphemerisMiss) return undefined
 		throw error
 	}
+}
+
+// The apparent orbit of a major moon over `period` days on the sky of `state` and `basis`, spaced evenly in its
+// osculating eccentric anomaly about the planet's centre (with the GM of the system of `barycentre`, NAIF code), so an
+// eccentric orbit keeps its periapsis curved, over the time it takes to return to its starting direction (returnPeriod).
+export function majorMoonOutline<B extends string, M extends B>(model: PlanetModel<B, M>, ephemeris: SatelliteEphemeris<NoInfer<B> | 'sun' | 'earth', NoInfer<M>, unknown>, state: PlanetSystemState, basis: SkyBasis, moon: M, period: number, barycentre: number): MoonOrbitOutline {
+	const mu = systemGm(barycentre)
+	const offsetAt = (t: Time) => vecMinus(ephemeris.position(moon, t), ephemeris.position(model.planet, t))
+	const anomaly = mu !== undefined ? orbitAnomaly(offsetAt, state.emissionTime, mu) : undefined
+	return satelliteOrbitOutline(model, ephemeris, state, basis, moon, returnPeriod(offsetAt, state.emissionTime, period), anomaly ? { anomaly } : {})
 }
 
 // GM of a planet's system, AU³/day² (DE440), the GM of the planet's moons' orbits.
@@ -202,6 +269,18 @@ export function kernelMoonsAt(snapshot: SpiceKernelSnapshot, system: KernelMoonS
 
 	const basis = skyBasis(state.time, state.lineOfSight)
 	const moons: KernelMoonState[] = []
+	const start = state.emissionTime
+
+	// The apparent orbit of a kernel moon about the reference body over `period` days, spaced in its eccentric anomaly
+	// and drawn around the reference body's current place, so a moon of a double planet (Pluto's small moons) traces its
+	// closed orbit about the barycentre instead of adding the planet's own wobble about it.
+	const kernelOrbit = (key: string, period: number, gm: number) => {
+		const anchor = vecMinus(ephemeris.position(reference, start), ephemeris.position(planet, start))
+		const relative = (t: Time) => vecMinus(ephemeris.position(key, t), ephemeris.position(reference, t))
+		const anomaly = orbitAnomaly(relative, start, gm)
+		const offset = (t: Time) => vecPlus(relative(t), anchor)
+		return orbitOutline(bare, ephemeris, state, basis, key, returnPeriod(relative, start, period), { offset, ...(anomaly && { anomaly }) })
+	}
 
 	for (let i = 0; i < codes.length; i++) {
 		const key = keys[i]
@@ -216,7 +295,7 @@ export function kernelMoonsAt(snapshot: SpiceKernelSnapshot, system: KernelMoonS
 			const distance = vecLength(vecMinus(seen.position, ephemeris.position(planet, seen.emissionTime)))
 			const elements = mu !== undefined ? moonOrbit((t) => vecMinus(ephemeris.position(key, t), ephemeris.position(reference, t)), seen.emissionTime, mu, state.pole) : undefined
 			const kernels = [...(ephemeris.kernelsByBody?.get(key) ?? [])]
-			const orbit = elements?.period !== undefined && (orbits === 'all' || orbits?.includes(codes[i])) ? orbitOutline(bare, ephemeris, state, basis, key, elements.period) : undefined
+			const orbit = elements?.period !== undefined && (orbits === 'all' || orbits?.includes(codes[i])) && mu !== undefined ? kernelOrbit(key, elements.period, mu) : undefined
 			moons.push({ code: codes[i], east, north, depth: (state.distance - along) / a, separation: vecAngle(direction, state.lineOfSight), positionAngle: Math.atan2(east, north), distance, ...(elements && { elements }), kernels, ...(orbit && { orbit }) })
 		} catch (error) {
 			if (!(error instanceof EphemerisMiss)) throw error

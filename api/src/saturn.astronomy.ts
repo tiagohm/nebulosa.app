@@ -1,13 +1,12 @@
 import { interpolatedSaturnianEphemeris, interpolatedSaturnianRingEphemeris, SATURNIAN_BODIES, SATURNIAN_MOONS, SATURNIAN_NAIF, SATURNIAN_RING_BODIES, type SaturnianBody, type SaturnianEphemeris, type SaturnianMoon, saturnianEphemeris } from 'nebulosa/src/astronomy/ephemeris/saturnian'
 import type { EphemerisSource } from 'nebulosa/src/astronomy/ephemeris/source'
 import { planetSystemState, type SatelliteDiskState, type SatelliteEclipseState, type SkyBasis } from 'nebulosa/src/astronomy/events/satellites.geometry'
-import { satelliteOrbitOutline } from 'nebulosa/src/astronomy/events/satellites.view'
 import { type SaturnianMoonView, saturnianMoonView, saturnianSeparationMaxima, saturnianView, type SaturnRingOverlap } from 'nebulosa/src/astronomy/events/saturn.geometry'
 import { SATURN_MODEL, SATURN_RING_MODEL, type SaturnRingAnnulus, type SaturnRingEventKind, saturnRingEvents, type SaturnRingGeometry, saturnRingGeometry, type SaturnRingIllumination, saturnRingOpenings } from 'nebulosa/src/astronomy/events/saturn.rings'
 import { precessionNutationMatrix, timeToUnixMillis } from 'nebulosa/src/astronomy/time/time'
 import { SATURN_EQUATORIAL_RADIUS_KM, SATURN_POLAR_RADIUS_KM } from 'nebulosa/src/core/constants'
 import { type Vec3, vecCross, vecNormalize } from 'nebulosa/src/math/linear-algebra/vec3'
-import { type KernelMoons, type KernelMoonSystem, type KernelOrbitRequest, type MoonFacts, moonFacts, type MoonOrbit, type MoonOrbitOutline } from './planetary.moons'
+import { type KernelMoons, type KernelMoonSystem, type KernelOrbitRequest, majorMoonOutline, type MoonFacts, moonFacts, type MoonOrbit, type MoonOrbitOutline } from './planetary.moons'
 import { kernelReadiness, type PlanetaryFallbackReason, type PlanetaryKernels, type PlanetaryReadinessReport, type PlanetarySource, type PlanetarySourceMiss, type SatelliteSourceConfig, type SourcedResult, toolkitTime, withSatelliteSource } from './planetary.source'
 import type { SpiceKernelSnapshot } from './spicekernels.runtime'
 
@@ -226,7 +225,7 @@ export function computeMoonsState(ephemeris: SaturnianEphemeris, time: number): 
 	const moons = view.moons.map((moon) => {
 		const facts = moonFacts(ephemeris.position, moon.moon, 'saturn', view.emissionTime, SATURN_BARYCENTRE, system.pole)
 		const period = facts.elements?.period
-		return moonOf(moon, facts, period !== undefined ? satelliteOrbitOutline(SATURN_MODEL, ephemeris, system, view.basis, moon.moon, period) : undefined)
+		return moonOf(moon, facts, period !== undefined ? majorMoonOutline(SATURN_MODEL, ephemeris, system, view.basis, moon.moon, period, SATURN_BARYCENTRE) : undefined)
 	})
 	return { time, rings: ringsOf(view), moons }
 }

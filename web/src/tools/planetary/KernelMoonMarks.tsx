@@ -1,7 +1,7 @@
 import type { KernelMoonState } from 'api'
 import type { BodyNames } from '../spicekernels/format'
 import { MoonOrbit } from './MoonOrbit'
-import { kernelMoonName, type MoonSelection, orbitShown } from './moons'
+import { kernelMoonName, type MoonSelection, type OrbitDisplay, orbitShown } from './moons'
 import { type PlanetOrientation, screenOffset } from './planetary'
 
 // The SVG marks of the moons a planetary planner's View draws from the kernels beside its major moons: a small dot of a
@@ -67,16 +67,15 @@ export interface KernelMoonOrbitsProps {
 	readonly half: 'near' | 'far'
 	// The moon selected for the inspector, whose orbit is drawn.
 	readonly selected?: MoonSelection
-	// Whether every orbit the server sampled is drawn.
-	readonly showAll: boolean
+	// Which orbits are drawn: none, the selected moon's, or every one the server sampled.
+	readonly display: OrbitDisplay
 	readonly names?: BodyNames
 	readonly orientation: PlanetOrientation
 	// Planet radii per CSS pixel of the drawing.
 	readonly pixel: number
 }
 
-// One half of the apparent orbits of the kernel moons: the selected moon's, or every sampled one while all orbits are
-// drawn.
-export function KernelMoonOrbits({ moons, half, selected, showAll, names, orientation, pixel }: KernelMoonOrbitsProps) {
-	return moons.map((moon) => moon.orbit && orbitShown(moon.code, selected, showAll) && <MoonOrbit key={moon.code} orbit={moon.orbit} half={half} name={kernelMoonName(moon.code, names)} color="var(--color-ink-300)" orientation={orientation} pixel={pixel} />)
+// One half of the apparent orbits of the kernel moons: none, the selected moon's, or every sampled one, as `display` says.
+export function KernelMoonOrbits({ moons, half, selected, display, names, orientation, pixel }: KernelMoonOrbitsProps) {
+	return moons.map((moon) => moon.orbit && orbitShown(moon.code, selected, display) && <MoonOrbit key={moon.code} orbit={moon.orbit} half={half} name={kernelMoonName(moon.code, names)} color="var(--color-ink-300)" orientation={orientation} pixel={pixel} />)
 }

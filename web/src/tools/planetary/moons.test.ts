@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { KernelMoonState } from 'api'
-import { kernelMoonDetail, kernelMoonName, kernelOrbitRequest, majorMoonDetail, type MajorMoonState, orbitShown, selectedMoon, viewHalfWidth } from './moons'
+import { kernelMoonDetail, kernelMoonName, kernelOrbitRequest, majorMoonDetail, type MajorMoonState, orbitDisplay, orbitShown, selectedMoon, viewHalfWidth } from './moons'
 
 function kernelMoon(code: number, east: number, north = 0): KernelMoonState {
 	return { code, east, north, depth: -1, separation: 1e-4, positionAngle: 0.5, distance: 0.001, elements: { period: 0.498, semiMajorAxis: 0.0012, eccentricity: 0.003, inclination: 0.007 }, kernels: ['jup365'] }
@@ -38,13 +38,18 @@ test('a major moon names its state and where its position comes from', () => {
 	expect(majorMoonDetail('io', 'Io', 501, { ...moon, disk: 'clear', eclipse: 'none' }, 'Jupiter', { kind: 'analytical' }, 'L1.2 theory').status).toBeUndefined()
 })
 
-test('a view asks for the selected kernel moon orbit, or every one, and draws the orbits of the same moons', () => {
-	expect(kernelOrbitRequest(undefined, false, true)).toBeUndefined()
-	expect(kernelOrbitRequest('io', false, true)).toBeUndefined()
-	expect(kernelOrbitRequest(505, false, true)).toEqual([505])
-	expect(kernelOrbitRequest(505, true, true)).toBe('all')
-	expect(kernelOrbitRequest(505, true, false)).toBeUndefined()
-	expect(orbitShown('io', 'io', false)).toBeTrue()
-	expect(orbitShown('europa', 'io', false)).toBeFalse()
-	expect(orbitShown(505, undefined, true)).toBeTrue()
+test('a view asks for the selected kernel moon orbit, every one, or none, and draws the orbits of the same moons', () => {
+	expect(orbitDisplay(true, false)).toBe('selected')
+	expect(orbitDisplay(true, true)).toBe('all')
+	expect(orbitDisplay(false, true)).toBe('none')
+	expect(kernelOrbitRequest(undefined, 'selected', true)).toBeUndefined()
+	expect(kernelOrbitRequest('io', 'selected', true)).toBeUndefined()
+	expect(kernelOrbitRequest(505, 'selected', true)).toEqual([505])
+	expect(kernelOrbitRequest(505, 'all', true)).toBe('all')
+	expect(kernelOrbitRequest(505, 'all', false)).toBeUndefined()
+	expect(kernelOrbitRequest(505, 'none', true)).toBeUndefined()
+	expect(orbitShown('io', 'io', 'selected')).toBeTrue()
+	expect(orbitShown('europa', 'io', 'selected')).toBeFalse()
+	expect(orbitShown(505, undefined, 'all')).toBeTrue()
+	expect(orbitShown('io', 'io', 'none')).toBeFalse()
 })

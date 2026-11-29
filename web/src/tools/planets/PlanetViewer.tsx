@@ -10,7 +10,7 @@ import { MoonRenderer } from '../../sky/moon/moon.renderer'
 import { useFrameWidth } from '../../ui/chart'
 import { KernelMoonMarks, KernelMoonOrbits } from '../planetary/KernelMoonMarks'
 import { MoonOrbit } from '../planetary/MoonOrbit'
-import { type MoonSelection, orbitShown } from '../planetary/moons'
+import { type MoonSelection, type OrbitDisplay, orbitShown } from '../planetary/moons'
 import type { ViewBox } from '../planetary/PanZoom'
 import { type MoonPosition, type PlanetOrientation, screenOffset } from '../planetary/planetary'
 import { placeLabels } from '../saturn/SaturnViewer'
@@ -75,8 +75,8 @@ export interface PlanetViewerProps {
 	readonly radiiPerPixel?: number
 	// Moon of the elongation chosen last, ringed in the accent.
 	readonly highlight?: PlannerMoon
-	// Whether the apparent orbit of every moon is drawn; otherwise only the selected moon's.
-	readonly showAllOrbits: boolean
+	// Which apparent orbits are drawn: none, the selected moon's (by default), or every moon's.
+	readonly orbits?: OrbitDisplay
 	// Whether Mars is drawn as a globe of its albedo map, and whether its albedo features are named.
 	readonly showMap: boolean
 	readonly showFeatures: boolean
@@ -146,7 +146,7 @@ function MarsGlobe({ view, sun, box, width }: { readonly view: Mat3; readonly su
 }
 
 // Schematic view of a planet and its moons.
-export function PlanetViewer({ state, positions, orientation, box, radiiPerPixel, highlight, showAllOrbits, showMap, showFeatures, kernelMoons = [], names, selectedMoon, onSelectMoon }: PlanetViewerProps) {
+export function PlanetViewer({ state, positions, orientation, box, radiiPerPixel, highlight, orbits: display = 'selected', showMap, showFeatures, kernelMoons = [], names, selectedMoon, onSelectMoon }: PlanetViewerProps) {
 	const viewBox = `${box.x} ${box.y} ${box.width} ${box.height}`
 	const pixel = radiiPerPixel ?? box.width / 600
 	const id = useId()
@@ -196,7 +196,7 @@ export function PlanetViewer({ state, positions, orientation, box, radiiPerPixel
 	const subSolar = toScreen([disk.subSolar.east, disk.subSolar.north])
 	const moons = state.moons?.moons ?? []
 	// The major moons whose apparent orbits are drawn: the selected one, or every one.
-	const orbited = moons.filter((moon) => orbitShown(moon.moon, selectedMoon, showAllOrbits))
+	const orbited = moons.filter((moon) => orbitShown(moon.moon, selectedMoon, display))
 	const place = (moon: PlannerMoon) => positions?.[moon] ?? moons.find((e) => e.moon === moon)!
 	// Screen centre and drawn radius of each moon, and the reach of its accent ring, which its label keeps clear of.
 	const marks = moons.map((moon) => {
@@ -290,7 +290,7 @@ export function PlanetViewer({ state, positions, orientation, box, radiiPerPixel
 					{orbited.map((moon) => (
 						<MoonOrbit key={moon.moon} orbit={moon.orbit} half="far" name={MOON_LABELS[moon.moon]} color={MOON_COLORS[moon.moon]} orientation={orientation} pixel={pixel} />
 					))}
-					<KernelMoonOrbits moons={kernelMoons} half="far" selected={selectedMoon} showAll={showAllOrbits} names={names} orientation={orientation} pixel={pixel} />
+					<KernelMoonOrbits moons={kernelMoons} half="far" selected={selectedMoon} display={display} names={names} orientation={orientation} pixel={pixel} />
 				</g>
 				<g mask={`url(#${outsideMask})`}>
 					<KernelMoonMarks moons={kernelMoons.filter((moon) => moon.depth < 0)} orientation={orientation} pixel={pixel} selected={typeof selectedMoon === 'number' ? selectedMoon : undefined} names={names} onSelect={onSelectMoon} />
@@ -336,7 +336,7 @@ export function PlanetViewer({ state, positions, orientation, box, radiiPerPixel
 				{orbited.map((moon) => (
 					<MoonOrbit key={moon.moon} orbit={moon.orbit} half="near" name={MOON_LABELS[moon.moon]} color={MOON_COLORS[moon.moon]} orientation={orientation} pixel={pixel} />
 				))}
-				<KernelMoonOrbits moons={kernelMoons} half="near" selected={selectedMoon} showAll={showAllOrbits} names={names} orientation={orientation} pixel={pixel} />
+				<KernelMoonOrbits moons={kernelMoons} half="near" selected={selectedMoon} display={display} names={names} orientation={orientation} pixel={pixel} />
 				{front.map(moonMark)}
 				<KernelMoonMarks moons={kernelMoons.filter((moon) => moon.depth >= 0)} orientation={orientation} pixel={pixel} selected={typeof selectedMoon === 'number' ? selectedMoon : undefined} names={names} onSelect={onSelectMoon} />
 				{scale !== undefined && scaleLength !== undefined && (

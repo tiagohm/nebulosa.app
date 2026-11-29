@@ -33,18 +33,26 @@ export interface MoonDetail {
 	readonly source: string
 }
 
+// Which apparent orbits a View draws: none, the selected moon's, or every drawn moon's.
+export type OrbitDisplay = 'none' | 'selected' | 'all'
+
+// The orbits a View draws from its two checkboxes: no orbit while orbits are off, whatever "All orbits" says.
+export function orbitDisplay(showOrbits: boolean, showAllOrbits: boolean): OrbitDisplay {
+	return !showOrbits ? 'none' : showAllOrbits ? 'all' : 'selected'
+}
+
 // The kernel moons whose apparent orbits a view asks the server for: every one while all orbits are drawn, else the
-// selected kernel moon; none while the kernel moons are hidden or no kernel moon is selected.
-export function kernelOrbitRequest(selection: MoonSelection | undefined, showAll: boolean, showKernelMoons: boolean): KernelOrbitRequest | undefined {
-	if (!showKernelMoons) return undefined
-	if (showAll) return 'all'
+// selected kernel moon; none while orbits or the kernel moons are hidden or no kernel moon is selected.
+export function kernelOrbitRequest(selection: MoonSelection | undefined, display: OrbitDisplay, showKernelMoons: boolean): KernelOrbitRequest | undefined {
+	if (!showKernelMoons || display === 'none') return undefined
+	if (display === 'all') return 'all'
 	return typeof selection === 'number' ? [selection] : undefined
 }
 
-// Whether the apparent orbit of a moon (a major moon's key or a kernel moon's NAIF code) is drawn: while it is selected,
-// or while every orbit is drawn.
-export function orbitShown(moon: MoonSelection, selection: MoonSelection | undefined, showAll: boolean) {
-	return showAll || moon === selection
+// Whether the apparent orbit of a moon (a major moon's key or a kernel moon's NAIF code) is drawn: every orbit, or the
+// selected moon's, as `display` says.
+export function orbitShown(moon: MoonSelection, selection: MoonSelection | undefined, display: OrbitDisplay) {
+	return display === 'all' || (display === 'selected' && moon === selection)
 }
 
 // Margin past the farthest kernel moon of the widest view, as a fraction of its offset.

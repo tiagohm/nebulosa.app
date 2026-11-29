@@ -3,7 +3,6 @@ import { greatRedSpotLongitude, type GreatRedSpotModel, greatRedSpotTransitsWith
 import { JUPITER_MODEL, type JovianDiskState, type JovianEclipseState, type JovianMoonMargins, jovianMoonMargins, jovianSystemState, jovianView, projectJovianSurfacePoint } from 'nebulosa/src/astronomy/events/jupiter.geometry'
 import { type JovianPhenomenon, type JovianPhenomenonKind, jovianPhenomena } from 'nebulosa/src/astronomy/events/jupiter.phenomena'
 import { findGalileanMutualEvents, type MutualEvent } from 'nebulosa/src/astronomy/events/mutual'
-import { satelliteOrbitOutline } from 'nebulosa/src/astronomy/events/satellites.view'
 import { precessionNutationMatrix, type Time, tdb, timeShift, timeToUnixMillis } from 'nebulosa/src/astronomy/time/time'
 import { DEG2RAD, JUPITER_EQUATORIAL_RADIUS_AU } from 'nebulosa/src/core/constants'
 import { type Vec3, vecCross, vecDot, vecMinus, vecNormalize } from 'nebulosa/src/math/linear-algebra/vec3'
@@ -12,7 +11,7 @@ import { normalizePI } from 'nebulosa/src/math/units/angle'
 import type { AstroWeatherNight, AstroWeatherNightRequest } from './astroweather.night'
 import type { JupiterGrsModel } from './jupiter.store'
 import type { PlanningSite } from './observingplanner.astronomy'
-import { type KernelMoons, type KernelMoonSystem, type KernelOrbitRequest, moonFacts, type MoonOrbit, type MoonOrbitOutline } from './planetary.moons'
+import { type KernelMoons, type KernelMoonSystem, type KernelOrbitRequest, majorMoonOutline, moonFacts, type MoonOrbit, type MoonOrbitOutline } from './planetary.moons'
 import { kernelReadiness as planetaryReadiness, type PlanetaryFallbackReason, type PlanetaryKernels, type PlanetarySource, type PlanetarySourceMiss, type SatelliteSourceConfig, type SourcedResult as PlanetarySourcedResult, toolkitTime, withSatelliteSource } from './planetary.source'
 import { definedContacts, type HiddenIntervals, hiddenIntervals, type MoonEventContacts, overlapsOf, physicallyVisible, type PlanetEventVisibility, type PlanetNight, type PlanetVisibilityStatus, rank, siteNights, type SiteReasons, siteVisibility, unixMillisOf } from './planetary.visibility'
 import type { SpiceKernelSnapshot } from './spicekernels.runtime'
@@ -233,7 +232,7 @@ export function computeState(ephemeris: JovianEphemeris, time: number, model: Ju
 	const moons = view.moons.map(({ moon, east, north, depth, radius, disk, eclipse, shadow }): JupiterMoonState => {
 		const facts = moonFacts(ephemeris.position, moon, 'jupiter', view.emissionTime, JUPITER_BARYCENTRE, pole)
 		const period = facts.elements?.period
-		const orbit = period !== undefined ? satelliteOrbitOutline(JUPITER_MODEL, ephemeris, system, view.basis, moon, period) : undefined
+		const orbit = period !== undefined ? majorMoonOutline(JUPITER_MODEL, ephemeris, system, view.basis, moon, period, JUPITER_BARYCENTRE) : undefined
 		return { moon, east, north, depth, radius, disk, eclipse, ...(shadow && { shadow }), separation: Math.atan(Math.hypot(east, north) * unit), positionAngle: Math.atan2(east, north), ...facts, ...(orbit && { orbit }) }
 	})
 	const { distance, equatorialRadius, polarRadius, poleAngle, subEarthLatitude, subSolarLatitude, phaseAngle, centralMeridian } = view

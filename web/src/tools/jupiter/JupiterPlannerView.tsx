@@ -17,7 +17,7 @@ import { SegmentedControl } from '../../ui/SegmentedControl'
 import { Select } from '../../ui/Select'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { MoonInspector } from '../planetary/MoonInspector'
-import { kernelOrbitRequest, viewHalfWidth } from '../planetary/moons'
+import { kernelOrbitRequest, orbitDisplay, viewHalfWidth } from '../planetary/moons'
 import { PanZoomSurface, usePanZoom } from '../planetary/PanZoom'
 import { browserPlannerIo, eveningOf, followNow, openKernelLibrary, ORIENTATION_LABELS, PLANET_ORIENTATIONS, type PlanetOrientation, periodRange, setTime } from '../planetary/planetary'
 import { PlanetCompass } from '../planetary/PlanetCompass'
@@ -129,7 +129,7 @@ export function JupiterPlanner() {
 	}, [range?.start, range?.end, kernelKey])
 
 	// The kernel moons whose orbits the view asks for; a new selection or toggle reads the view again.
-	const orbitKey = JSON.stringify(kernelOrbitRequest(state.selectedMoon, state.showAllOrbits, state.showKernelMoons) ?? null)
+	const orbitKey = JSON.stringify(kernelOrbitRequest(state.selectedMoon, orbitDisplay(state.showOrbits, state.showAllOrbits), state.showKernelMoons) ?? null)
 
 	// The exact view follows the clock once it settles; while playing, the play loop asks for it.
 	useEffect(() => {
@@ -232,7 +232,10 @@ export function JupiterPlanner() {
 			<CollapsibleSection id="jupiter.view" title="View" summary={ORIENTATION_LABELS[state.orientation]} defaultOpen={false}>
 				<Select label="Orientation" options={PLANET_ORIENTATIONS} value={state.orientation} format={(value: PlanetOrientation) => ORIENTATION_LABELS[value]} onChange={(value) => (jupiterPlannerState.orientation = value)} />
 				{(state.state?.kernelMoons?.moons.length ?? 0) > 0 && <Checkbox label="Minor moons" checked={state.showKernelMoons} onChange={(on) => (jupiterPlannerState.showKernelMoons = on)} />}
-				<Checkbox label="All orbits" checked={state.showAllOrbits} onChange={(on) => (jupiterPlannerState.showAllOrbits = on)} />
+				<>
+					<Checkbox label="Orbits" title="Draws the apparent orbit of the selected moon" checked={state.showOrbits} onChange={(on) => (jupiterPlannerState.showOrbits = on)} />
+					<Checkbox label="All orbits" disabled={!state.showOrbits} checked={state.showAllOrbits} onChange={(on) => (jupiterPlannerState.showAllOrbits = on)} />
+				</>
 			</CollapsibleSection>
 			<GrsSettings timeZone={displayZone.zone} />
 			<CollapsibleSection id="jupiter.ephemeris" title="Ephemeris" summary={source ? (source.kind === 'spk' ? 'SPICE kernels' : 'VSOP87E + L1.2') : undefined} defaultOpen={false}>
@@ -290,7 +293,7 @@ export function JupiterPlanner() {
 									names={names}
 									selectedMoon={state.selectedMoon}
 									onSelectMoon={(moon) => selectMoon(jupiterPlannerState, moon)}
-									showAllOrbits={state.showAllOrbits}
+									orbits={orbitDisplay(state.showOrbits, state.showAllOrbits)}
 								/>
 							</PanZoomSurface>
 							{inspected && <MoonInspector moon={inspected} planet="Jupiter" planetRadiusKm={JUPITER_EQUATORIAL_RADIUS_KM} onClose={() => (jupiterPlannerState.selectedMoon = undefined)} />}

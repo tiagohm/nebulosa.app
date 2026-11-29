@@ -12,14 +12,14 @@ import { marsCentralMeridian, marsSolarLongitude, marsYear } from 'nebulosa/src/
 import { planetDiskView, type PlanetDiskPoint } from 'nebulosa/src/astronomy/events/planet.disk'
 import { MARS_MODEL, MERCURY_MODEL, NEPTUNE_MODEL, PLUTO_MODEL, URANUS_MODEL, VENUS_MODEL } from 'nebulosa/src/astronomy/events/planet.models'
 import { type PlanetModel, planetSystemState, retard, type SatelliteDiskState, type SatelliteEclipseState, type SkyBasis, skyBasis } from 'nebulosa/src/astronomy/events/satellites.geometry'
-import { satelliteMoonView, satelliteOrbitOutline, satelliteSeparationMaxima } from 'nebulosa/src/astronomy/events/satellites.view'
+import { satelliteMoonView, satelliteSeparationMaxima } from 'nebulosa/src/astronomy/events/satellites.view'
 import { type GeographicPosition, localSiderealTime } from 'nebulosa/src/astronomy/observer/location'
 import { precessionNutationMatrix, type Time, timeShift, timeToUnixMillis, toJulianEpoch } from 'nebulosa/src/astronomy/time/time'
 import { DEG2RAD } from 'nebulosa/src/core/constants'
 import { type Vec3, vecAngle, vecCross, vecDot, vecLength, vecMinus, vecNormalize } from 'nebulosa/src/math/linear-algebra/vec3'
 import { normalizePI } from 'nebulosa/src/math/units/angle'
 import type { PlanningBodyCode, PlanningSite } from './observingplanner.astronomy'
-import { type KernelMoons, kernelMoonsAt, type KernelOrbitRequest, moonFacts, type MoonOrbit } from './planetary.moons'
+import { type KernelMoons, kernelMoonsAt, type KernelOrbitRequest, majorMoonOutline, moonFacts, type MoonOrbit } from './planetary.moons'
 import { kernelReadiness, type PlanetaryFallbackReason, type PlanetaryKernels, type PlanetaryReadinessReport, type PlanetarySource, type SatelliteSourceConfig, toolkitTime, withSatelliteSource } from './planetary.source'
 import { geographic } from './sky/ephemeris'
 import type { SpiceKernelSnapshot } from './spicekernels.runtime'
@@ -754,7 +754,7 @@ function planetEntry<B extends string, M extends B>(definition: PlanetDefinition
 
 		const states = moons.map((moon): PlanetMoonState => {
 			const view = satelliteMoonView(model, ephemeris, state, basis, moon)
-			const orbit = satelliteOrbitOutline(model, ephemeris, state, basis, moon, definition.period[moon])
+			const orbit = majorMoonOutline(model, ephemeris, state, basis, moon, definition.period[moon], definition.barycentre)
 			const position = ephemeris.position(moon, state.emissionTime)
 			const magnitude = satelliteMagnitude(definition.opposition[moon], definition.semiMajorAxis, vecLength(vecMinus(position, state.sun)), vecLength(vecMinus(position, state.earth)))
 			// The axes of the apparent orbit: its largest and smallest extents from the planet.

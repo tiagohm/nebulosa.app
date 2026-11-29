@@ -18,7 +18,7 @@ import { SegmentedControl } from '../../ui/SegmentedControl'
 import { Select } from '../../ui/Select'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { MoonInspector } from '../planetary/MoonInspector'
-import { kernelOrbitRequest, viewHalfWidth } from '../planetary/moons'
+import { kernelOrbitRequest, orbitDisplay, viewHalfWidth } from '../planetary/moons'
 import { PanZoomSurface, usePanZoom } from '../planetary/PanZoom'
 import { browserPlannerIo, eveningOf, followNow, openKernelLibrary, ORIENTATION_LABELS, PLANET_ORIENTATIONS, type PlanetOrientation, periodRange, setTime } from '../planetary/planetary'
 import { PlanetCompass } from '../planetary/PlanetCompass'
@@ -157,7 +157,7 @@ export function SaturnPlanner() {
 	}, [history?.start, history?.end, kernelKey])
 
 	// The kernel moons whose orbits the view asks for; a new selection or toggle reads the view again.
-	const orbitKey = JSON.stringify(kernelOrbitRequest(state.selectedMoon, state.showAllOrbits, state.showKernelMoons) ?? null)
+	const orbitKey = JSON.stringify(kernelOrbitRequest(state.selectedMoon, orbitDisplay(state.showOrbits, state.showAllOrbits), state.showKernelMoons) ?? null)
 
 	// The exact view follows the clock once it settles; while playing, the play loop asks for it.
 	useEffect(() => {
@@ -284,7 +284,10 @@ export function SaturnPlanner() {
 				<Select label="Orientation" options={PLANET_ORIENTATIONS} value={state.orientation} format={(value: PlanetOrientation) => ORIENTATION_LABELS[value]} onChange={(value) => (saturnPlannerState.orientation = value)} />
 				<Checkbox label="Rings" checked={state.showRings} onChange={(on) => (saturnPlannerState.showRings = on)} />
 				{(state.moonsState?.kernelMoons?.moons.length ?? 0) > 0 && <Checkbox label="Minor moons" checked={state.showKernelMoons} onChange={(on) => (saturnPlannerState.showKernelMoons = on)} />}
-				<Checkbox label="All orbits" checked={state.showAllOrbits} onChange={(on) => (saturnPlannerState.showAllOrbits = on)} />
+				<>
+					<Checkbox label="Orbits" title="Draws the apparent orbit of the selected moon" checked={state.showOrbits} onChange={(on) => (saturnPlannerState.showOrbits = on)} />
+					<Checkbox label="All orbits" disabled={!state.showOrbits} checked={state.showAllOrbits} onChange={(on) => (saturnPlannerState.showAllOrbits = on)} />
+				</>
 			</CollapsibleSection>
 			<CollapsibleSection id="saturn.ephemeris" title="Ephemeris" summary={sourceName('moons') ?? sourceName('rings')} defaultOpen={false}>
 				<Notice>Rings: {describeSource(ringSignature) ?? 'not computed yet.'}</Notice>
@@ -347,7 +350,7 @@ export function SaturnPlanner() {
 									names={names}
 									selectedMoon={state.selectedMoon}
 									onSelectMoon={(moon) => selectMoon(saturnPlannerState, moon)}
-									showAllOrbits={state.showAllOrbits}
+									orbits={orbitDisplay(state.showOrbits, state.showAllOrbits)}
 								/>
 							</PanZoomSurface>
 							{inspected && <MoonInspector moon={inspected} planet="Saturn" planetRadiusKm={SATURN_EQUATORIAL_RADIUS_KM} onClose={() => (saturnPlannerState.selectedMoon = undefined)} />}

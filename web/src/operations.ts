@@ -116,6 +116,18 @@ export function runningOn(state: Pick<OperationsState, 'operations'>, connection
 		.sort((a, b) => a.startedAt - b.startedAt)
 }
 
+// Returns what disconnecting devices would end: each running operation holding one of them, once, named for the operator
+// with the device it holds, such as "Capture on Main Camera"; empty when none runs.
+export function operationsEndedBy(state: Pick<OperationsState, 'operations'>, devices: readonly { readonly connectionId: string; readonly id: string; readonly name: string }[]): string[] {
+	const ended = new Map<string, string>()
+
+	for (const device of devices) {
+		for (const operation of runningOn(state, device.connectionId, device.id)) if (!ended.has(operation.operationId)) ended.set(operation.operationId, `${OPERATION_LABELS[operation.kind][1]} on ${device.name}`)
+	}
+
+	return [...ended.values()]
+}
+
 // Returns whether a running operation holds a device.
 export function deviceBusy(state: Pick<OperationsState, 'operations'>, connectionId: string, deviceId: string): boolean {
 	return runningOn(state, connectionId, deviceId).length > 0

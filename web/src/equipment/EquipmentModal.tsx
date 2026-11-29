@@ -3,6 +3,7 @@ import { Fragment, type ReactNode, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { connect, connectionState, serverOf } from '../connection/connection'
 import { DEFAULT_TELESCOPE, type TelescopeOptics } from '../framing/geometry'
+import { operationsEndedBy, operationsState } from '../operations'
 import { activeProfile, activeSetup, assignDevice, guideCameraRotates, profileState, setGuideCameraRotates, setGuideTelescopeOptics, setMainTelescopeOptics } from '../profile/profile'
 import { navigate, routeState } from '../shell/route'
 import { Button } from '../ui/Button'
@@ -66,6 +67,7 @@ export function EquipmentModal() {
 	const profiles = useSnapshot(profileState)
 	const { connections, servers, loading, errors } = useSnapshot(connectionState)
 	const runtime = useWatchedDevices()
+	const operations = useSnapshot(operationsState)
 	const profile = activeProfile(profiles)
 	const setup = activeSetup(profile)
 	const connection = connections.find((c) => c.id === profile.connectionId)
@@ -86,6 +88,8 @@ export function EquipmentModal() {
 	const offlineReason = connection && !serverOpen ? `Connect ${connection.name} to list its devices` : undefined
 	const connectAllReason = offlineReason ?? (present.length === 0 ? 'No assigned device is on this connection' : toConnect.length === 0 ? 'Every assigned device is connected or switching' : undefined)
 	const disconnectAllReason = offlineReason ?? (toDisconnect.length === 0 ? 'No assigned device is connected' : undefined)
+	// Operations Disconnect all would end, since a disconnection cancels every operation holding the device.
+	const endedByAll = operationsEndedBy(operations, toDisconnect)
 
 	// Closes this modal.
 	function close() {
@@ -177,7 +181,7 @@ export function EquipmentModal() {
 						disabled={disconnectAllReason !== undefined}
 						tooltip={disconnectAllReason}
 						title="Disconnect all devices?"
-						message={`Disconnects ${toDisconnect.length === 1 ? 'the one connected device' : `the ${toDisconnect.length} connected devices`} of this setup, used as ${disconnectRoles.join(', ')}.`}
+						message={`Disconnects ${toDisconnect.length === 1 ? 'the one connected device' : `the ${toDisconnect.length} connected devices`} of this setup, used as ${disconnectRoles.join(', ')}.${endedByAll.length > 0 ? ` It ends ${endedByAll.join(', ')}.` : ''}`}
 						confirmLabel="Disconnect all"
 						onConfirm={() => void switchSetup(deviceState, setup, false)}
 					>
@@ -414,7 +418,7 @@ function RoleRow({ definition, setup, devices, device, status, error, offlineRea
 			{orphan && (
 				<p className="col-start-2 -col-end-1 m-0 text-xs leading-4 text-ink-300">
 					{`${orphan.name} is still connected. `}
-					<LinkButton onClick={() => void switchDevice(deviceState, orphan.id, false)}>Disconnect it</LinkButton>
+					<DisconnectOrphan device={orphan} />
 				</p>
 			)}
 			{deviceType === 'camera' && assigned && <CatalogBinding deviceId={assigned} device={device} />}
@@ -434,10 +438,34 @@ interface DeviceActionProps {
 function DeviceAction({ device, status }: DeviceActionProps) {
 	const busy = status === 'connecting' || status === 'disconnecting'
 	const connected = device.connected
+	const ended = operationsEndedBy(useSnapshot(operationsState), [device])
+
+	// A disconnection cancels the operations holding the device, so it asks first while one runs.
+	if (connected && !busy && ended.length > 0) {
+		return (
+			<ConfirmButton title={`Disconnect ${device.name}?`} message={`Disconnecting it ends ${ended.join(', ')}.`} confirmLabel="Disconnect" onConfirm={() => void switchDevice(deviceState, device.id, false)}>
+				Disconnect
+			</ConfirmButton>
+		)
+	}
 
 	return (
 		<Button variant="secondary" disabled={busy} onClick={() => void switchDevice(deviceState, device.id, !connected)}>
 			{status === 'connecting' ? 'Connecting…' : status === 'disconnecting' ? 'Disconnecting…' : connected ? 'Disconnect' : 'Connect'}
 		</Button>
+	)
+}
+
+// Disconnects a device no role of the setup names any more; asks first while an operation holds it.
+function DisconnectOrphan({ device }: { readonly device: DeviceSummary }) {
+	const ended = operationsEndedBy(useSnapshot(operationsState), [device])
+	const disconnect = () => void switchDevice(deviceState, device.id, false)
+
+	return ended.length > 0 ? (
+		<ConfirmButton title={`Disconnect ${device.name}?`} message={`Disconnecting it ends ${ended.join(', ')}.`} confirmLabel="Disconnect" onConfirm={disconnect}>
+			Disconnect it
+		</ConfirmButton>
+	) : (
+		<LinkButton onClick={disconnect}>Disconnect it</LinkButton>
 	)
 }

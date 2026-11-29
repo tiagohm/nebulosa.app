@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { OperationRecord } from 'api'
 import { proxy } from 'valtio'
-import { deviceBusy, handleOperationEvent, type OperationsState, refreshOperations, runningOn } from './operations'
+import { deviceBusy, handleOperationEvent, operationsEndedBy, type OperationsState, refreshOperations, runningOn } from './operations'
 
 function operation(operationId: string, state: OperationRecord['state'] = 'running', connectionId = 'a', deviceId = 'm1', startedAt = 1): OperationRecord {
 	return { operationId, kind: 'mount.slew', devices: [{ connectionId, deviceId }], state, startedAt }
@@ -85,4 +85,24 @@ test('a device is busy only while a running operation holds exactly it', () => {
 	expect(runningOn(state, 'a', 'm1').map((o) => o.operationId)).toEqual(['a', 'b'])
 	expect(deviceBusy(state, 'b', 'm1')).toBeFalse()
 	expect(deviceBusy(state, 'a', 'm2')).toBeFalse()
+})
+
+test('a disconnection names each running operation it ends once, with the device it holds', () => {
+	const state = newState()
+	state.operations.o1 = {
+		...operation('o1'),
+		devices: [
+			{ connectionId: 'a', deviceId: 'm1' },
+			{ connectionId: 'a', deviceId: 'g1' },
+		],
+	}
+	state.operations.o2 = operation('o2', 'succeeded')
+
+	expect(
+		operationsEndedBy(state, [
+			{ connectionId: 'a', id: 'm1', name: 'Mount' },
+			{ connectionId: 'a', id: 'g1', name: 'Guider' },
+		]),
+	).toEqual(['Slew on Mount'])
+	expect(operationsEndedBy(state, [{ connectionId: 'a', id: 'x', name: 'Focuser' }])).toEqual([])
 })

@@ -3,7 +3,7 @@ import type { AstroWeatherForecast, AstroWeatherNight } from 'api'
 import { proxy } from 'valtio'
 import { resolveDisplayZone } from '../../location/zone'
 import type { EclipseIo } from '../eclipse/eclipse'
-import { type AstroWeatherState, coverage, firstNight, followSite, hasNextNight, loadCurrentNight, loadForecast, loadNight, nightEnded, nightTitle, siteKey, skyBands, stepNight } from './astroweather'
+import { type AstroWeatherState, coverage, firstNight, followSite, hasNextNight, keepNightsCurrent, loadCurrentNight, loadForecast, loadNight, nightEnded, nightTitle, siteKey, skyBands, stepNight } from './astroweather'
 
 const SITE = { latitude: -22.4, longitude: -45.45, elevation: 850, timeZone: 'America/Sao_Paulo' }
 const OTHER = { ...SITE, latitude: 10 }
@@ -159,6 +159,35 @@ describe('requests', () => {
 		expect(state.night?.sun.localDate).toBe('2026-11-01')
 		expect(firstNight(state.night!, io.time(), state.currentNightStart)).toBeTrue()
 		expect(firstNight(state.night!, io.time())).toBeFalse()
+	})
+
+	test('the current night moves on when it ends while a later night is shown, which stays shown', async () => {
+		const state = newState()
+		const next = { ...NIGHT, sun: { ...NIGHT.sun, localDate: '2026-11-01', start: NIGHT.sun.end, end: NIGHT.sun.end + 24 * HOUR }, display: { start: NIGHT.display.start + 24 * HOUR, end: NIGHT.display.end + 24 * HOUR } }
+		const later = { ...NIGHT, sun: { ...NIGHT.sun, localDate: '2026-11-02', start: next.sun.end, end: next.sun.end + 24 * HOUR }, display: { start: next.display.start + 24 * HOUR, end: next.display.end + 24 * HOUR } }
+		let now = NOW
+		const io: EclipseIo = { time: () => now, fetch: (_, init) => Promise.resolve(Response.json(JSON.parse(init!.body as string).time < NIGHT.sun.end ? NIGHT : next)) }
+		state.siteKey = siteKey(SITE)
+
+		await loadCurrentNight(state, SITE, io)
+		expect(state.currentNightEnd).toBe(NIGHT.display.end)
+		state.night = later
+		expect(nightTitle(state.night, state.currentNightStart)).toBe('Mon 2026-11-02')
+
+		now = NIGHT.display.end + HOUR
+		await keepNightsCurrent(state, SITE, now, io)
+		expect(state.night?.sun.localDate).toBe('2026-11-02')
+		expect(state.currentNightStart).toBe(next.sun.start)
+		expect(state.currentNightEnd).toBe(next.display.end)
+		expect(nightTitle(state.night, state.currentNightStart)).toBe('Tomorrow, Mon 2026-11-02')
+		expect(firstNight(next, now, state.currentNightStart)).toBeTrue()
+	})
+
+	test('a renewal of the current night for a site no longer followed changes nothing', async () => {
+		const state = newState({ night: NIGHT, currentNightStart: NIGHT.sun.start, currentNightEnd: NIGHT.display.start, siteKey: siteKey(OTHER) })
+		const { io } = answering()
+		await keepNightsCurrent(state, SITE, NIGHT.display.start, io)
+		expect(state.currentNightEnd).toBe(NIGHT.display.start)
 	})
 
 	test('stepping leaves the current night where it is', async () => {

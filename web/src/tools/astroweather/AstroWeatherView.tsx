@@ -11,7 +11,7 @@ import { Button } from '../../ui/Button'
 import { IconButton } from '../../ui/IconButton'
 import { Notice } from '../../ui/Notice'
 import { SegmentedControl } from '../../ui/SegmentedControl'
-import { type AstroWeatherState, astroWeatherState, EMPTY_FORECAST, firstNight, followSite, hasNextNight, loadCurrentNight, loadForecast, MODE_LABELS, nightEnded, nightTitle, OUTLOOK_LABELS, siteKey, stepNight } from './astroweather'
+import { type AstroWeatherState, astroWeatherState, EMPTY_FORECAST, firstNight, followSite, hasNextNight, keepNightsCurrent, loadForecast, MODE_LABELS, nightTitle, OUTLOOK_LABELS, siteKey, stepNight } from './astroweather'
 import { AstronomicalConditions, SkyConditions, Sources, WeatherConditions } from './ForecastDetails'
 import { ForecastSummary, reasonsText } from './ForecastSummary'
 import { ForecastTimeline } from './ForecastTimeline'
@@ -47,9 +47,9 @@ export function AstroWeather() {
 		return () => clearInterval(timer)
 	}, [])
 
-	// Moves on when the night shown ends with the tool open; asks for no forecast.
+	// Moves on when the night shown or the current night ends with the tool open; asks for no forecast.
 	useEffect(() => {
-		if (location && night && nightEnded(night, now)) void loadCurrentNight(astroWeatherState, location)
+		if (location && night) void keepNightsCurrent(astroWeatherState, location, now)
 	}, [night, now])
 
 	const shown = forecast ?? EMPTY_FORECAST

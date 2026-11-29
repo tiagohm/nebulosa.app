@@ -72,6 +72,8 @@ export interface AstroWeatherState {
 	night?: AstroWeatherNight
 	// Start of the current night, the first one offered, Unix milliseconds.
 	currentNightStart?: number
+	// End of the display window of the current night, Unix milliseconds; once passed, the next night is the current one.
+	currentNightEnd?: number
 	// Whether a night is being computed.
 	nightLoading: boolean
 	// Why the night could not be read.
@@ -93,6 +95,9 @@ const forecastGuard = createRequestGuard()
 
 // Guard of the night requests.
 const nightGuard = createRequestGuard()
+
+// Guard of the requests that renew the current night while a later one is shown.
+const currentNightGuard = createRequestGuard()
 
 // Returns the key of what the values of a location depend on: its place, and its own zone, which names its nights. The
 // display zone is no part of it, so choosing one never clears or requests anything.
@@ -135,7 +140,10 @@ async function showNight(state: AstroWeatherState, read: (signal: AbortSignal) =
 		const night = await read(request.signal)
 		if (!request.current()) return
 		state.night = night
-		if (current) state.currentNightStart = night.sun.start
+		if (current) {
+			state.currentNightStart = night.sun.start
+			state.currentNightEnd = night.display.end
+		}
 		state.cursor = undefined
 		state.nightLoading = false
 	} catch (error) {
@@ -150,18 +158,42 @@ export function loadNight(state: AstroWeatherState, site: SiteLocation, time: nu
 	return showNight(state, (signal) => readNight(site, time, signal, io), false)
 }
 
-// Computes the current night of a site: the one containing now, or the next one once the display window of that one has ended,
-// since a night runs until the upper transit of the next day but has nothing left to show after the morning.
+// Reads the current night of a site: the one containing now, or the next one once the display window of that one has
+// ended, since a night runs until the upper transit of the next day but has nothing left to show after the morning.
+async function readCurrentNight(site: SiteLocation, signal: AbortSignal, io: EclipseIo) {
+	const now = io.time()
+	const night = await readNight(site, now, signal, io)
+	return now < night.display.end ? night : readNight(site, night.sun.end, signal, io)
+}
+
+// Computes and shows the current night of a site.
 export function loadCurrentNight(state: AstroWeatherState, site: SiteLocation, io: EclipseIo = browserEclipseIo) {
-	return showNight(
-		state,
-		async (signal) => {
-			const now = io.time()
-			const night = await readNight(site, now, signal, io)
-			return now < night.display.end ? night : readNight(site, night.sun.end, signal, io)
-		},
-		true,
-	)
+	return showNight(state, (signal) => readCurrentNight(site, signal, io), true)
+}
+
+// Renews the current night of a site without changing the night shown, so a later night stays shown while the one before
+// it becomes Tonight and the ended one can no longer be stepped back to. A failure or an answer for a site no longer
+// followed changes nothing; the next call asks again.
+export async function renewCurrentNight(state: AstroWeatherState, site: SiteLocation, io: EclipseIo = browserEclipseIo) {
+	const request = currentNightGuard.begin()
+	const key = siteKey(site)
+
+	try {
+		const night = await readCurrentNight(site, request.signal, io)
+		if (!request.current() || state.siteKey !== key) return
+		state.currentNightStart = night.sun.start
+		state.currentNightEnd = night.display.end
+	} catch {
+		// The current night stays as it was until the next call.
+	}
+}
+
+// Keeps the nights of a site current at an instant now (Unix milliseconds): shows the current night when none is shown or
+// the night shown has ended, and otherwise renews the current night alone once its display window has ended.
+export function keepNightsCurrent(state: AstroWeatherState, site: SiteLocation, now: number, io: EclipseIo = browserEclipseIo) {
+	if (!state.night || nightEnded(state.night, now)) return loadCurrentNight(state, site, io)
+	if (state.currentNightEnd !== undefined && now >= state.currentNightEnd) return renewCurrentNight(state, site, io)
+	return undefined
 }
 
 // One day in milliseconds, the rough distance between the starts of consecutive nights.
@@ -196,6 +228,7 @@ export function followSite(state: AstroWeatherState, site: SiteLocation, io: Ecl
 		state.forecastError = undefined
 		state.night = undefined
 		state.currentNightStart = undefined
+		state.currentNightEnd = undefined
 		state.nightError = undefined
 		state.cursor = undefined
 	}
@@ -203,11 +236,12 @@ export function followSite(state: AstroWeatherState, site: SiteLocation, io: Ecl
 	const now = io.time()
 	const fetchedAt = state.forecast?.generatedAt
 	if (fetchedAt === undefined || now - fetchedAt >= FORECAST_REFRESH_MS) void loadForecast(state, site, io)
-	if (!state.night || nightEnded(state.night, now)) void loadCurrentNight(state, site, io)
+	void keepNightsCurrent(state, site, now, io)
 
 	return () => {
 		forecastGuard.cancel()
 		nightGuard.cancel()
+		currentNightGuard.cancel()
 		state.forecastLoading = false
 		state.nightLoading = false
 	}

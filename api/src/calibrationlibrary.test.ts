@@ -535,6 +535,30 @@ describe('imports', () => {
 })
 
 describe('masters', () => {
+	test('a master job reports completed only once its staging is removed', async () => {
+		const base = directory('library')
+		const database = cataloged(AppDatabase.memory())
+		databases.set(base, database)
+		const store = new CalibrationLibraryStore(database, join(base, 'library'))
+		// Whether the staging of the job was still there when each update of it was published.
+		const staged = new Map<string, boolean>()
+		const library = new CalibrationLibrary(
+			store,
+			(event) => {
+				if (event.type === 'calibrationLibrary:jobUpdated') staged.set(event.job.state, existsSync(store.stagingDirectory(event.job.jobId)))
+			},
+			undefined,
+			local,
+		)
+		libraries.push(library)
+		await plan(library, base, 3)
+		const [group] = (await library.groups({}, 0, 50)).items
+
+		await built(library, { groupId: group.groupId, acknowledged: true })
+		expect(staged.get('publishing')).toBeTrue()
+		expect(staged.get('completed')).toBeFalse()
+	})
+
 	test('publishes an immutable product that reads back in digital numbers with a truthful header', async () => {
 		const { library, base, store } = open(local)
 		await plan(library, base, 5)

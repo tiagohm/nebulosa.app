@@ -348,10 +348,11 @@ export class CalibrationJobs {
 			signal.throwIfAborted()
 			job = this.#save(job, { state: 'publishing' })
 			const masterId = await this.host.publish(job, result, staging)
-			job = this.#save(job, { state: 'completed', masterId })
-			// The master is published; a staging that cannot be removed now, such as one a Windows handle still holds, is
-			// removed by the next start (see start), never failing the job.
+			// The master is published, so the job is reported completed only once nothing of its work is left: a staging that
+			// cannot be removed now, such as one a Windows handle still holds, is removed by the next start (see start), never
+			// failing the job.
 			await rm(staging, { recursive: true, force: true, maxRetries: STAGING_REMOVAL_RETRIES, retryDelay: STAGING_REMOVAL_DELAY }).catch(() => undefined)
+			job = this.#save(job, { state: 'completed', masterId })
 		} catch (error) {
 			if (!signal.aborted) {
 				this.#save(job, { state: 'failed', code: failureCode(error), error: Error.isError(error) ? error.message : String(error) })

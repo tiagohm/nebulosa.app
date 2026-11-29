@@ -35,7 +35,7 @@ export function GuidingGraphs({ session, telemetry, events }: GuidingGraphsProps
 				<SegmentedControl options={['history', 'target'] as const} value={view.mode} format={(mode) => MODE_LABELS[mode]} onChange={(mode) => setGuidingGraphView(profileState, { mode })} />
 				{view.mode === 'target' && <Select title="Steps drawn" options={points} value={String(view.points)} format={(count) => `${count} steps`} onChange={(count) => setGuidingGraphView(profileState, { points: Number(count) })} className="w-36 flex-none" />}
 			</div>
-			{view.mode === 'target' ? <GuidingTargetGraph session={session} telemetry={telemetry} points={view.points} /> : <GuidingGraph session={session} telemetry={telemetry} events={events} />}
+			{view.mode === 'target' ? <GuidingTargetGraph key={session.sessionId} session={session} telemetry={telemetry} points={view.points} /> : <GuidingGraph session={session} telemetry={telemetry} events={events} />}
 		</div>
 	)
 }

@@ -80,7 +80,8 @@ export interface GuidingTargetGraphProps {
 
 // Target graph of a session, square, as wide as its container allows up to its height.
 export function GuidingTargetGraph({ session, telemetry, points }: GuidingTargetGraphProps) {
-	// Cursor of the latest sample when the display was cleared; the samples after it are drawn.
+	// Cursor of the latest sample when the display was cleared; the samples after it are drawn. Cursors restart with every
+	// session, so the graph is keyed by the session and a new one starts uncleared.
 	const [after, setAfter] = useState(0)
 	// Drawn width of the plot, so its labels keep the caption size.
 	const [plot, plotWidth] = useFrameWidth()

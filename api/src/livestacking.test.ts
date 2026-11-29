@@ -402,6 +402,24 @@ describe('live stacking', () => {
 		expect(await stacking.products()).toEqual([])
 	})
 
+	test('a stack whose files cannot be written fails its save and keeps the session and its stacks', async () => {
+		const { stacking, deliver, start, directory } = setup()
+		const sessionId = start()
+		await deliver(captured('cap', 1), await fits(0, 0, { FILTER: 'Ha' }))
+		await waitUntil(() => stacking.session(sessionId).counters.accepted === 1)
+		const [cohort] = stacking.session(sessionId).cohorts
+
+		// The staging directory cannot be made: a file stands where it goes, once the store cleared what was staged.
+		await stacking.ready()
+		writeFileSync(join(directory, 'staging'), '')
+		await expect(stacking.export(sessionId, { cohortId: cohort.cohortId })).rejects.toMatchObject({ code: 'saveFailed', status: 500 })
+		expect(stacking.session(sessionId)).toMatchObject({ state: 'waiting', counters: { accepted: 1 } })
+		expect(stacking.session(sessionId).cohorts).toHaveLength(1)
+
+		rmSync(join(directory, 'staging'))
+		expect(await stacking.export(sessionId, { cohortId: cohort.cohortId })).toMatchObject({ kind: 'stack', frames: 1 })
+	})
+
 	test('a view is a snapshot document kept between frames, and a reset closes it and forgets the stacks', async () => {
 		const { stacking, sink, deliver, start, closed, adopted } = setup()
 		const sessionId = start()

@@ -188,6 +188,9 @@ export const LIVE_COVERAGE_FILE = 'coverage.fit'
 // Failure of a request about the stacks, such as an unknown cohort or an invalid composition.
 export class LiveEngineError extends Error {}
 
+// Failure to write the files of an export, such as a full disk; the stacks are untouched.
+export class LiveExportError extends Error {}
+
 // A frame read, calibrated, and measured.
 interface PreparedFrame {
 	readonly frameId: string
@@ -404,22 +407,27 @@ export class LiveStackingEngine {
 		const coverage = 'cohortId' in target ? this.#cohort(target.cohortId)?.stacker.snapshot()?.coverageMap : undefined
 		const { width, height, channels } = snapshot.image.metadata
 		const pixels = width * height
-		await mkdir(directory, { recursive: true })
 
-		const master = await writePlanes(join(directory, LIVE_PRODUCT_FILE), width, height, channels, header, async (write) => {
-			const plane = new Float32Array(pixels)
+		try {
+			await mkdir(directory, { recursive: true })
 
-			for (let channel = 0; channel < channels; channel++) {
-				for (let pixel = 0, i = channel; pixel < pixels; pixel++, i += channels) plane[pixel] = snapshot.image.raw[i]
-				await write(plane, pixels)
-			}
-		})
+			const master = await writePlanes(join(directory, LIVE_PRODUCT_FILE), width, height, channels, header, async (write) => {
+				const plane = new Float32Array(pixels)
 
-		if (!coverage) return { contentDigest: master.digest, bytes: master.bytes, width, height, channels }
+				for (let channel = 0; channel < channels; channel++) {
+					for (let pixel = 0, i = channel; pixel < pixels; pixel++, i += channels) plane[pixel] = snapshot.image.raw[i]
+					await write(plane, pixels)
+				}
+			})
 
-		const counts = Float32Array.from(coverage)
-		const covered = await writePlanes(join(directory, LIVE_COVERAGE_FILE), width, height, 1, { BUNIT: 'frames', HISTORY: 'Number of accepted frames that covered each pixel of the live stack' }, (write) => write(counts, pixels))
-		return { contentDigest: master.digest, bytes: master.bytes, coverageDigest: covered.digest, coverageBytes: covered.bytes, width, height, channels }
+			if (!coverage) return { contentDigest: master.digest, bytes: master.bytes, width, height, channels }
+
+			const counts = Float32Array.from(coverage)
+			const covered = await writePlanes(join(directory, LIVE_COVERAGE_FILE), width, height, 1, { BUNIT: 'frames', HISTORY: 'Number of accepted frames that covered each pixel of the live stack' }, (write) => write(counts, pixels))
+			return { contentDigest: master.digest, bytes: master.bytes, coverageDigest: covered.digest, coverageBytes: covered.bytes, width, height, channels }
+		} catch (error) {
+			throw new LiveExportError(Error.isError(error) ? error.message : String(error))
+		}
 	}
 
 	// Reads, calibrates, and measures a frame. Throws LiveEngineError when its masters cannot be read, and any other
@@ -659,12 +667,12 @@ export type LiveWorkerRequest =
 	| { readonly id: number; readonly type: 'export'; readonly directory: string; readonly target: LiveExportTarget; readonly header: FitsHeader }
 
 // Response of the worker of a session. A snapshot transfers its samples to the server. A failure says whether the
-// engine refused the request, or the worker could not answer it.
+// engine refused the request, could not write the files of an export, or failed in a state nothing established.
 export type LiveWorkerResponse =
 	| { readonly id: number; readonly status: 'result'; readonly result: LiveEngineResult }
 	| { readonly id: number; readonly status: 'snapshot'; readonly snapshot?: LiveSnapshot }
 	| { readonly id: number; readonly status: 'exported'; readonly files: LiveExport }
-	| { readonly id: number; readonly status: 'failed'; readonly error: string; readonly refused: boolean }
+	| { readonly id: number; readonly status: 'failed'; readonly error: string; readonly failure: 'refused' | 'unwritten' | 'failed' }
 
 // Answers one request with an engine, in the thread that owns it, with the buffers its response transfers.
 export async function answerLiveRequest(engine: LiveStackingEngine, request: LiveWorkerRequest): Promise<{ readonly response: LiveWorkerResponse; readonly transfer: Transferable[] }> {
@@ -694,7 +702,8 @@ export async function answerLiveRequest(engine: LiveStackingEngine, request: Liv
 				return { response: { id, status: 'exported', files: await engine.export(request.directory, request.target, request.header) }, transfer: [] }
 		}
 	} catch (error) {
-		return { response: { id, status: 'failed', error: Error.isError(error) ? error.message : String(error), refused: error instanceof LiveEngineError }, transfer: [] }
+		const failure = error instanceof LiveEngineError ? 'refused' : error instanceof LiveExportError ? 'unwritten' : 'failed'
+		return { response: { id, status: 'failed', error: Error.isError(error) ? error.message : String(error), failure }, transfer: [] }
 	}
 }
 
@@ -702,7 +711,8 @@ export async function answerLiveRequest(engine: LiveStackingEngine, request: Liv
 export class LiveWorkerFailure extends Error {}
 
 // The engine of a session, behind the thread that owns it. Requests run one at a time, in order. A refusal rejects with
-// LiveEngineError; a failure of the thread rejects with LiveWorkerFailure, and so does every later request.
+// LiveEngineError, an export whose files could not be written with LiveExportError; a failure of the thread rejects with
+// LiveWorkerFailure, and so does every later request.
 export interface LiveStackingProcessor extends Disposable {
 	readonly integrate: (frame: LiveEngineFrame) => Promise<LiveEngineResult>
 	readonly startNewField: () => Promise<LiveEngineResult>
@@ -752,7 +762,7 @@ abstract class RequestProcessor implements LiveStackingProcessor {
 
 	// Throws the failure of a response.
 	#checked(response: LiveWorkerResponse) {
-		if (response.status === 'failed') throw response.refused ? new LiveEngineError(response.error) : new LiveWorkerFailure(response.error)
+		if (response.status === 'failed') throw response.failure === 'refused' ? new LiveEngineError(response.error) : response.failure === 'unwritten' ? new LiveExportError(response.error) : new LiveWorkerFailure(response.error)
 		return response
 	}
 

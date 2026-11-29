@@ -20,6 +20,7 @@ import {
 	DEFAULT_LIVE_STACKING_RECIPE,
 	type LiveEngineOutcome,
 	LiveEngineError,
+	LiveExportError,
 	type LiveExportTarget,
 	type LiveProcessorFactory,
 	type LiveSnapshot,
@@ -1088,6 +1089,7 @@ export class LiveStacking implements Disposable {
 			}
 
 			if (error instanceof LiveEngineError) throw new LiveStackingError(error.message, 422, 'incompatibleFrame')
+			if (error instanceof LiveExportError) throw new LiveStackingError(`The stack could not be saved: ${error.message}`, 500, 'saveFailed')
 			throw error
 		}
 	}

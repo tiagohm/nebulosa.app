@@ -17,7 +17,8 @@ import { type WorkspaceSyncState, workspaceSyncState } from './sync'
 // VIEW_STORAGE says, for each one, the browser storage areas it is kept in: sessionStorage keeps it for this tab across
 // its reloads, localStorage for every tab of the browser across its restarts, and one kept in both is read from the first
 // area that holds it and written to all of them. Each area holds one document per profile, written whenever a field kept
-// there changes, and removed with its profile, and one document per view entry. A document of another VIEW_VERSION, or that cannot
+// there changes, and removed with its profile (or, for a profile deleted while the browser was away, when the workspace
+// is first loaded), and one document per view entry. A document of another VIEW_VERSION, or that cannot
 // be read, is ignored and replaced; nothing is migrated. A storage that cannot be used (a private window, blocked site
 // data, a full quota) leaves the field in memory only. The server, other browsers, and the workspace synchronization never
 // see any of it.
@@ -26,7 +27,7 @@ import { type WorkspaceSyncState, workspaceSyncState } from './sync'
 export type ViewStorageArea = 'local' | 'session'
 
 // Storage areas of the browser, or none where one cannot be used.
-export type ViewStorages = Readonly<Partial<Record<ViewStorageArea, Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>>>>
+export type ViewStorages = Readonly<Partial<Record<ViewStorageArea, Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>>>>
 
 // Version of the shape of the documents; a document of another version is ignored and replaced, never migrated. 4: the
 // Sky draws the framings of the Framing tool (skyFraming keeps whether they are shown and which are hidden, no preset or
@@ -230,11 +231,13 @@ export class ViewPersistence {
 		}
 	}
 
-	// Restores the view of every profile not restored yet, and, once, the active profile of the tab.
+	// Restores the view of every profile not restored yet, and, once, the active profile of the tab, removing then the
+	// documents of the profiles the workspace no longer has.
 	#restoreAll() {
 		for (const profile of this.profiles.profiles) this.#restore(profile.id)
 		if (this.#activeRestored) return
 		this.#activeRestored = true
+		this.#prune()
 
 		for (const area of VIEW_STORAGE.activeProfile) {
 			const id = this.#read(area, ACTIVE_PROFILE_KEY)
@@ -243,6 +246,31 @@ export class ViewPersistence {
 				this.profiles.activeId = id
 				break
 			}
+		}
+	}
+
+	// Removes the view documents of the profiles the loaded workspace does not have, as one deleted in another browser
+	// leaves them.
+	#prune() {
+		const present = new Set(this.profiles.profiles.map(({ id }) => id))
+		const prefix = documentKey('')
+
+		for (const area of ['local', 'session'] as const) {
+			const orphans: string[] = []
+
+			try {
+				const storage = this.storages[area]
+				if (!storage) continue
+
+				for (let i = 0; i < storage.length; i++) {
+					const key = storage.key(i)
+					if (key?.startsWith(prefix) && !present.has(key.slice(prefix.length))) orphans.push(key)
+				}
+			} catch {
+				// A blocked storage holds nothing to remove.
+			}
+
+			for (const key of orphans) this.#write(area, key, undefined)
 		}
 	}
 

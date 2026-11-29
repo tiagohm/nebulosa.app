@@ -26,6 +26,14 @@ class MemoryStorage {
 	removeItem(key: string) {
 		this.items.delete(key)
 	}
+
+	key(index: number) {
+		return [...this.items.keys()][index] ?? null
+	}
+
+	get length() {
+		return this.items.size
+	}
 }
 
 // Storage that refuses every access, as a private window or blocked site data does.
@@ -37,6 +45,12 @@ const BLOCKED = {
 		throw new Error('QuotaExceededError')
 	},
 	removeItem: () => {
+		throw new Error('SecurityError')
+	},
+	key: () => {
+		throw new Error('SecurityError')
+	},
+	get length(): number {
 		throw new Error('SecurityError')
 	},
 }
@@ -121,6 +135,18 @@ describe('view state', () => {
 
 		const after = await tab(storages, { connections: [], sites: [], cameras: [], telescopes: [], profiles: [record('p1')] })
 		expect(after.profiles.activeId).toBe('p1')
+	})
+
+	test('documents of profiles deleted while the browser was away are removed when the workspace loads', async () => {
+		const storages = { local: new MemoryStorage(), session: new MemoryStorage() }
+		storages.local.setItem('nebulosa:view:gone', JSON.stringify({ version: 4, fields: { lastImageDirectory: '/old' } }))
+		storages.session.setItem('nebulosa:view:gone', JSON.stringify({ version: 4, fields: {} }))
+		storages.local.setItem('nebulosa:sections', 'kept')
+
+		await tab(storages)
+		expect(storages.local.items.has('nebulosa:view:gone')).toBeFalse()
+		expect(storages.session.items.has('nebulosa:view:gone')).toBeFalse()
+		expect(storages.local.items.get('nebulosa:sections')).toBe('kept')
 	})
 
 	test('a document of another version, or unreadable, is ignored and replaced', async () => {

@@ -160,7 +160,15 @@ describe('restore', () => {
 
 	test('the files of a page come back after a reload of the tab, in order, without taking the view', async () => {
 		const items = new Map<string, string>()
-		const session = { getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => void items.set(key, value), removeItem: (key: string) => void items.delete(key) }
+		const session = {
+			getItem: (key: string) => items.get(key) ?? null,
+			setItem: (key: string, value: string) => void items.set(key, value),
+			removeItem: (key: string) => void items.delete(key),
+			key: (index: number) => [...items.keys()][index] ?? null,
+			get length() {
+				return items.size
+			},
+		}
 		const before = newState()
 		const { io } = fakeIo(false)
 		const stopBefore = keepViewEntries([openImagesEntry(before, io, 'before', proxy({ loaded: true }))], { session })

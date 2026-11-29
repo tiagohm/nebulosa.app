@@ -60,7 +60,8 @@ test('a window played back serves as long as one played forward', () => {
 	// Both are aligned to their step, so they differ by at most one step, in real seconds at the rate.
 	for (const rate of [1, 60, 3600]) expect(Math.abs(lasting(-rate) - lasting(rate))).toBeLessThanOrEqual(trackWindow(now, rate).step / 1000 / rate + 1)
 	const back = trackWindow(now, -1)
-	expect(back.end).toBeGreaterThanOrEqual(now + 60_000)
+	// A tenth of the span behind the instant played back, within its alignment to the step.
+	expect(back.end).toBeGreaterThan(now + 60_000 - back.step)
 	expect(windowServes(back, now, -1)).toBeTrue()
 })
 

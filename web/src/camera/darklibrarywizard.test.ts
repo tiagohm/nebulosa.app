@@ -28,7 +28,7 @@ import {
 } from './darklibrarywizard'
 
 function newState() {
-	return proxy<DarkLibraryWizardRuntime>({ sessions: {}, details: {}, pending: {}, errors: {} })
+	return proxy<DarkLibraryWizardRuntime>({ sessions: {}, pending: {}, errors: {} })
 }
 
 const READY = { status: 'ready' } as const
@@ -220,38 +220,37 @@ test('a session runs until it ended', () => {
 
 test('a late event never replaces a newer state', () => {
 	const state = newState()
-	const { request } = server()
 	const event = (session: DarkLibraryWizardSessionSummary): ServerEvent => ({ type: 'darkLibraryWizard:updated', session })
 
-	handleDarkLibraryWizardEvent(state, event(summary({ revision: 5 })), request)
-	handleDarkLibraryWizardEvent(state, event(summary({ revision: 4, state: 'cooling' })), request)
+	handleDarkLibraryWizardEvent(state, event(summary({ revision: 5 })))
+	handleDarkLibraryWizardEvent(state, event(summary({ revision: 4, state: 'cooling' })))
 	expect(state.sessions[KEY]).toMatchObject({ revision: 5, state: 'exposing' })
 
-	handleDarkLibraryWizardEvent(state, event(summary({ sessionId: 'old', startedAt: 0, revision: 9 })), request)
+	handleDarkLibraryWizardEvent(state, event(summary({ sessionId: 'old', startedAt: 0, revision: 9 })))
 	expect(state.sessions[KEY].sessionId).toBe('s1')
 
-	handleDarkLibraryWizardEvent(state, { type: 'capture:updated' } as never, request)
+	handleDarkLibraryWizardEvent(state, { type: 'capture:updated' } as never)
 	expect(state.sessions[KEY].revision).toBe(5)
 })
 
-test('a snapshot replaces the sessions, and fetches their records', async () => {
+test('a snapshot replaces the sessions, and fetches nothing else', async () => {
 	const state = newState()
 	state.sessions.gone = summary({ sessionId: 'gone' })
 	const session = summary()
-	const { request, calls } = server({ '/api/dark-library-wizard/s1': { ...session, attempts: [] }, '/api/dark-library-wizard': { sessions: [session] } })
+	const { request, calls } = server({ '/api/dark-library-wizard': { sessions: [session] } })
 	await refreshDarkLibraryWizard(state, request)
 	expect(Object.keys(state.sessions)).toEqual([KEY])
-	expect(calls.map(({ url }) => url)).toContain('/api/dark-library-wizard/s1')
+	expect(calls.map(({ url }) => url)).toEqual(['/api/dark-library-wizard'])
 })
 
 test('a snapshot leaves a session an event ended during its request', async () => {
 	const state = newState()
 	const snapshot = Promise.withResolvers<Response>()
 	const ended = summary({ state: 'completed', endedAt: 5000, revision: 2 })
-	const request = ((url: string) => (url === '/api/dark-library-wizard' ? snapshot.promise : Promise.resolve(Response.json({ ...ended, attempts: [] })))) as typeof fetch
+	const request = (() => snapshot.promise) as unknown as typeof fetch
 
 	const refreshing = refreshDarkLibraryWizard(state, request)
-	handleDarkLibraryWizardEvent(state, { type: 'darkLibraryWizard:updated', session: ended }, request)
+	handleDarkLibraryWizardEvent(state, { type: 'darkLibraryWizard:updated', session: ended })
 	snapshot.resolve(Response.json({ sessions: [summary()] }))
 	await refreshing
 

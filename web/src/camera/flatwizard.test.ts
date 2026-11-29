@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test'
-import type { FlatWizardFilterRun, FlatWizardSession, FlatWizardSessionSummary } from 'api'
+import type { FlatWizardFilterRun, FlatWizardSessionSummary } from 'api'
 import { proxy } from 'valtio'
 import { DEFAULT_EXPOSURE_SETTINGS, DEFAULT_FLAT_WIZARD_FILTER, DEFAULT_FLAT_WIZARD_SETTINGS, type FlatWizardSettings } from '../profile/schema'
 import { cameraKey } from './capture'
 import { continueFlatWizard, darkFlatGroups, flatWizardBlocker, flatWizardFilterName, flatWizardPreflight, flatWizardRequest, flatWizardResultNotes, flatWizardStepText, flatWizardRunning, type FlatWizardRuntime, handleFlatWizardEvent, refreshFlatWizard, startFlatWizard, stopFlatWizard } from './flatwizard'
 
 function newState() {
-	return proxy<FlatWizardRuntime>({ sessions: {}, details: {}, pending: {}, errors: {} })
+	return proxy<FlatWizardRuntime>({ sessions: {}, pending: {}, errors: {} })
 }
 
 const READY = { status: 'ready' } as const
@@ -27,10 +27,6 @@ function summary(patch: Partial<FlatWizardSessionSummary> = {}): FlatWizardSessi
 		revision: 1,
 		...patch,
 	}
-}
-
-function details(patch: Partial<FlatWizardSession> = {}): FlatWizardSession {
-	return { ...summary(), attempts: [], ...patch }
 }
 
 // Fetch fake answering each URL with the response its handler builds, recording the requests.
@@ -78,60 +74,44 @@ test('an assigned device that cannot be used, or an incomplete form, blocks the 
 	expect(flatWizardBlocker(READY, undefined, undefined, { ...DEFAULT_FLAT_WIZARD_SETTINGS, filters: [{ ...DEFAULT_FLAT_WIZARD_FILTER, targetRange: [5, 5] }] })).toBe('Filter 1: Target max must be above target min.')
 })
 
-test('events are applied in revision order and a new exposure or the end fetches the record', async () => {
+test('events are applied in revision order, and a new session of the camera replaces an older one', () => {
 	const state = newState()
-	const { request, requests } = fakeFetch(() => Response.json(details({ revision: 3 })))
 
-	handleFlatWizardEvent(state, { type: 'flatWizard:updated', session: summary({ revision: 2 }) }, request)
+	handleFlatWizardEvent(state, { type: 'flatWizard:updated', session: summary({ revision: 2 }) })
 	expect(state.sessions[KEY].revision).toBe(2)
-	expect(requests).toHaveLength(1)
 
-	handleFlatWizardEvent(state, { type: 'flatWizard:updated', session: summary({ revision: 1, state: 'failed' }) }, request)
+	handleFlatWizardEvent(state, { type: 'flatWizard:updated', session: summary({ revision: 1, state: 'failed' }) })
 	expect(state.sessions[KEY].state).toBe('exposing')
 
-	handleFlatWizardEvent(state, { type: 'flatWizard:updated', session: summary({ revision: 3, state: 'measuring' }) }, request)
-	expect(requests).toHaveLength(1)
-
-	const attempt = { index: 1, filter: 0, kind: 'trial', exposure: 1, time: 1, planes: [], verdict: 'usable', reasons: [] } as const
-	handleFlatWizardEvent(state, { type: 'flatWizard:updated', session: summary({ revision: 4, lastAttempt: attempt }) }, request)
-	handleFlatWizardEvent(state, { type: 'flatWizard:updated', session: summary({ revision: 5, lastAttempt: attempt, state: 'completed', endedAt: 9 }) }, request)
-	expect(requests.map((r) => r.url)).toEqual(['/api/flat-wizard/s1', '/api/flat-wizard/s1', '/api/flat-wizard/s1'])
-	await Bun.sleep(0)
-	expect(state.details.s1.revision).toBe(3)
+	handleFlatWizardEvent(state, { type: 'flatWizard:updated', session: summary({ revision: 5, state: 'completed', endedAt: 9 }) })
 	expect(flatWizardRunning(state.sessions[KEY])).toBeFalse()
-})
 
-test('an older session of the camera never replaces a newer one, and a newer one drops the old record', () => {
-	const state = newState()
-	const { request } = fakeFetch(() => new Response(null, { status: 404 }))
-	state.details.s1 = details()
-
-	handleFlatWizardEvent(state, { type: 'flatWizard:updated', session: summary({ sessionId: 's2', startedAt: 2000 }) }, request)
+	handleFlatWizardEvent(state, { type: 'flatWizard:updated', session: summary({ sessionId: 's2', startedAt: 2000 }) })
 	expect(state.sessions[KEY].sessionId).toBe('s2')
-	expect(state.details.s1).toBeUndefined()
 
-	handleFlatWizardEvent(state, { type: 'flatWizard:updated', session: summary({ sessionId: 's1', startedAt: 1000, revision: 9 }) }, request)
+	handleFlatWizardEvent(state, { type: 'flatWizard:updated', session: summary({ sessionId: 's1', startedAt: 1000, revision: 9 }) })
 	expect(state.sessions[KEY].sessionId).toBe('s2')
 })
 
-test('the snapshot leaves a session an event ended during its request', async () => {
+test('the snapshot leaves a session an event ended during its request, and fetches nothing else', async () => {
 	const state = newState()
 	const snapshot = Promise.withResolvers<Response>()
-	const { request } = fakeFetch((url) => (url === '/api/flat-wizard' ? snapshot.promise : Response.json(details({ state: 'completed', endedAt: 5000, revision: 2 }))))
+	const { request, requests } = fakeFetch(() => snapshot.promise)
 
 	const refreshing = refreshFlatWizard(state, request)
-	handleFlatWizardEvent(state, { type: 'flatWizard:updated', session: summary({ state: 'completed', endedAt: 5000, revision: 2 }) }, request)
+	handleFlatWizardEvent(state, { type: 'flatWizard:updated', session: summary({ state: 'completed', endedAt: 5000, revision: 2 }) })
 	snapshot.resolve(Response.json({ sessions: [summary()] }))
 	await refreshing
 
 	expect(state.sessions[KEY].endedAt).toBe(5000)
+	expect(requests.map((r) => r.url)).toEqual(['/api/flat-wizard'])
 })
 
 test('the snapshot replaces the sessions, and a late snapshot is dropped', async () => {
 	const state = newState()
 	const late = Promise.withResolvers<Response>()
-	const slow = fakeFetch((url) => (url === '/api/flat-wizard' ? late.promise : Response.json(details())))
-	const fast = fakeFetch((url) => (url === '/api/flat-wizard' ? Response.json({ sessions: [summary({ sessionId: 'new' })] }) : Response.json(details({ sessionId: 'new' }))))
+	const slow = fakeFetch(() => late.promise)
+	const fast = fakeFetch(() => Response.json({ sessions: [summary({ sessionId: 'new' })] }))
 
 	const first = refreshFlatWizard(state, slow.request)
 	await refreshFlatWizard(state, fast.request)

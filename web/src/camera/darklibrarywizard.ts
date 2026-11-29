@@ -1,4 +1,4 @@
-import type { CameraCapabilities, CaptureSnoop, DarkGroup, DarkLibraryWizardCaptureSettings, DarkLibraryWizardRequest, DarkLibraryWizardSession, DarkLibraryWizardSessionSummary, DarkLibraryWizardState, DarkLightSuspicion, OperationDevice, ServerEvent, WheelState } from 'api'
+import type { CameraCapabilities, CaptureSnoop, DarkGroup, DarkLibraryWizardCaptureSettings, DarkLibraryWizardRequest, DarkLibraryWizardSessionSummary, DarkLibraryWizardState, DarkLightSuspicion, OperationDevice, ServerEvent, WheelState } from 'api'
 import { nanoid } from 'nanoid'
 import type { FlatPlane } from 'nebulosa/src/imaging/analysis/flat/types'
 import { proxy } from 'valtio'
@@ -7,7 +7,7 @@ import { type ApiFetch, browserFetch, deviceUrl, jsonInit } from '../http'
 import { type CameraExposureSettings, DARK_LIBRARY_WIZARD_MAXIMUM_COUNT, DARK_LIBRARY_WIZARD_MAXIMUM_FRAMES, DARK_LIBRARY_WIZARD_MAXIMUM_GROUPS, type DarkLibraryWizardSettings } from '../profile/schema'
 import { SnapshotRefreshes } from '../refresh'
 import { cameraKey, fitExposure, frameProgress } from './capture'
-import { applySession, type CameraSessionKind, type CameraSessionRecords, refreshSessionRecords, sendSessionCommand } from './sessions'
+import { acceptSession, type CameraSessions, type CameraSessionSource, refreshSessions, sendSessionCommand } from './sessions'
 
 // Dark Library Wizard sessions as this tab knows them. The server owns every session, whichever tab started it, so this
 // store only mirrors them: the summary of the latest session of each camera arrives with every darkLibraryWizard:updated
@@ -19,18 +19,13 @@ import { applySession, type CameraSessionKind, type CameraSessionRecords, refres
 // Celsius, sizes bytes.
 
 // Dark Library Wizard state of the tab.
-export type DarkLibraryWizardRuntime = CameraSessionRecords<DarkLibraryWizardSessionSummary, DarkLibraryWizardSession>
+export type DarkLibraryWizardRuntime = CameraSessions<DarkLibraryWizardSessionSummary>
 
 // Dark Library Wizard state of the tab.
-export const darkLibraryWizardRuntime = proxy<DarkLibraryWizardRuntime>({ sessions: {}, details: {}, pending: {}, errors: {} })
+export const darkLibraryWizardRuntime = proxy<DarkLibraryWizardRuntime>({ sessions: {}, pending: {}, errors: {} })
 
-// How the sessions are mirrored (sessions.ts): the complete record is fetched again when the summary reports
-// a new session, a new exposure, or its end.
-const DARK_LIBRARY_WIZARD_SESSIONS: CameraSessionKind<DarkLibraryWizardSessionSummary, DarkLibraryWizardSession> = {
-	url: '/api/dark-library-wizard',
-	refreshes: new SnapshotRefreshes(),
-	stale: (session, known) => known?.sessionId !== session.sessionId || known.endedAt !== session.endedAt || known.lastAttempt?.index !== session.lastAttempt?.index,
-}
+// Where the sessions are read and the refreshes of their snapshot (sessions.ts); the summary is all the panel shows.
+const DARK_LIBRARY_WIZARD_SESSIONS: CameraSessionSource = { url: '/api/dark-library-wizard', refreshes: new SnapshotRefreshes() }
 
 // Size of a FITS block, in bytes: the header and the data of a file are each padded to a whole number of blocks.
 const FITS_BLOCK_SIZE = 2880
@@ -251,14 +246,14 @@ export function darkLibraryWizardWarning(settings: Pick<DarkLibraryWizardSetting
 	return `Before starting, make sure that ${asserted.length === 1 ? asserted[0] : `${asserted.slice(0, -1).join(', ')} and ${asserted.at(-1)}`}.`
 }
 
-// Applies a Dark Library Wizard event (applySession); any other event is ignored.
-export function handleDarkLibraryWizardEvent(state: DarkLibraryWizardRuntime, event: ServerEvent, request: ApiFetch = browserFetch) {
-	if (event.type === 'darkLibraryWizard:updated') applySession(state, DARK_LIBRARY_WIZARD_SESSIONS, event.session, request)
+// Applies a Dark Library Wizard event (acceptSession); any other event is ignored.
+export function handleDarkLibraryWizardEvent(state: DarkLibraryWizardRuntime, event: ServerEvent) {
+	if (event.type === 'darkLibraryWizard:updated') acceptSession(state, DARK_LIBRARY_WIZARD_SESSIONS.refreshes, event.session)
 }
 
-// Replaces the sessions with the server's snapshot and fetches their complete records (refreshSessionRecords).
+// Replaces the sessions with the server's snapshot (refreshSessions).
 export function refreshDarkLibraryWizard(state: DarkLibraryWizardRuntime, request: ApiFetch = browserFetch) {
-	return refreshSessionRecords(state, DARK_LIBRARY_WIZARD_SESSIONS, request)
+	return refreshSessions(state, DARK_LIBRARY_WIZARD_SESSIONS, request, () => undefined)
 }
 
 // Sends a command of a camera (sendSessionCommand).

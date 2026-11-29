@@ -1,4 +1,4 @@
-import type { CameraCapabilities, CaptureSnoop, DarkGroup, FlatWizardCaptureSettings, FlatWizardFilterRun, FlatWizardFilterState, FlatWizardPendingStep, FlatWizardRequest, FlatWizardSession, FlatWizardSessionSummary, FlatWizardState, FlatWizardVerdict, OperationDevice, ServerEvent, WheelState } from 'api'
+import type { CameraCapabilities, CaptureSnoop, DarkGroup, FlatWizardCaptureSettings, FlatWizardFilterRun, FlatWizardFilterState, FlatWizardPendingStep, FlatWizardRequest, FlatWizardSessionSummary, FlatWizardState, FlatWizardVerdict, OperationDevice, ServerEvent, WheelState } from 'api'
 import { nanoid } from 'nanoid'
 import type { FlatDiagnosticCode, FlatPlane } from 'nebulosa/src/imaging/analysis/flat/types'
 import { proxy } from 'valtio'
@@ -8,30 +8,24 @@ import { type ApiFetch, browserFetch, deviceUrl, jsonInit } from '../http'
 import type { CameraExposureSettings, FlatWizardSettings } from '../profile/schema'
 import { SnapshotRefreshes } from '../refresh'
 import { cameraKey, fitExposure } from './capture'
-import { applySession, type CameraSessionKind, type CameraSessionRecords, refreshSessionRecords, sendSessionCommand } from './sessions'
+import { acceptSession, type CameraSessions, type CameraSessionSource, refreshSessions, sendSessionCommand } from './sessions'
 
 // Flat Wizard sessions as this tab knows them. The server owns every session, whichever tab started it, and every
 // filter change, exposure, measurement, and saved file of it, so this store only mirrors it: the summary of the latest
-// session of each camera arrives with every flatWizard:updated event and, on every socket (re)open, with the snapshot;
-// the complete record (the latest exposures) is fetched when a summary reports a new exposure or an end. Summaries are
-// ordered by their revision, so a late event never replaces a newer state. Cameras, wheels, and panels are addressed
+// session of each camera arrives with every flatWizard:updated event and, on every socket (re)open, with the snapshot,
+// and is all the panel shows: the latest exposure and each filter's result. Summaries are ordered by their revision, so a late event never replaces a newer state. Cameras, wheels, and panels are addressed
 // by their exact connection and device ids, never by role. A start carries a token, so a retried request answers the
 // session of the first one; a manual step is confirmed with the step id the server published, so a stale or repeated
 // confirmation never skips a later step.
 
 // Flat Wizard state of the tab.
-export type FlatWizardRuntime = CameraSessionRecords<FlatWizardSessionSummary, FlatWizardSession>
+export type FlatWizardRuntime = CameraSessions<FlatWizardSessionSummary>
 
 // Flat Wizard state of the tab.
-export const flatWizardRuntime = proxy<FlatWizardRuntime>({ sessions: {}, details: {}, pending: {}, errors: {} })
+export const flatWizardRuntime = proxy<FlatWizardRuntime>({ sessions: {}, pending: {}, errors: {} })
 
-// How the sessions are mirrored (sessions.ts): the complete record is fetched again when the summary reports
-// a new session, a new exposure, or its end.
-const FLAT_WIZARD_SESSIONS: CameraSessionKind<FlatWizardSessionSummary, FlatWizardSession> = {
-	url: '/api/flat-wizard',
-	refreshes: new SnapshotRefreshes(),
-	stale: (session, known) => known?.sessionId !== session.sessionId || known.lastAttempt?.index !== session.lastAttempt?.index || known.endedAt !== session.endedAt,
-}
+// Where the sessions are read and the refreshes of their snapshot (sessions.ts).
+const FLAT_WIZARD_SESSIONS: CameraSessionSource = { url: '/api/flat-wizard', refreshes: new SnapshotRefreshes() }
 
 // Label of each session state.
 export const FLAT_WIZARD_STATE_LABELS: Readonly<Record<FlatWizardState, string>> = {
@@ -248,14 +242,14 @@ export function flatWizardFilterProblems(filter: Pick<FlatWizardSettings['filter
 	}
 }
 
-// Applies a Flat Wizard event (applySession); any other event is ignored.
-export function handleFlatWizardEvent(state: FlatWizardRuntime, event: ServerEvent, request: ApiFetch = browserFetch) {
-	if (event.type === 'flatWizard:updated') applySession(state, FLAT_WIZARD_SESSIONS, event.session, request)
+// Applies a Flat Wizard event (acceptSession); any other event is ignored.
+export function handleFlatWizardEvent(state: FlatWizardRuntime, event: ServerEvent) {
+	if (event.type === 'flatWizard:updated') acceptSession(state, FLAT_WIZARD_SESSIONS.refreshes, event.session)
 }
 
-// Replaces the sessions with the server's snapshot and fetches their complete records (refreshSessionRecords).
+// Replaces the sessions with the server's snapshot (refreshSessions).
 export function refreshFlatWizard(state: FlatWizardRuntime, request: ApiFetch = browserFetch) {
-	return refreshSessionRecords(state, FLAT_WIZARD_SESSIONS, request)
+	return refreshSessions(state, FLAT_WIZARD_SESSIONS, request, () => undefined)
 }
 
 // Sends a command of a camera (sendSessionCommand).

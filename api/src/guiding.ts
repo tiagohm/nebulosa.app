@@ -1916,6 +1916,14 @@ export class GuidingSessions implements Disposable {
 
 			try {
 				const info = await this.images.openCapture(bytes, `${cameraName} guide #${frameId}`, { connectionId: camera.connectionId, deviceId: camera.deviceId, frameId: `${sessionId}:${frameId}`, time })
+
+				// A session that ended or was replaced while the frame was decoded no longer shows it: it would become the latest
+				// frame of a camera that other work now uses.
+				if (session.ending || !this.#sessions.latest(session)) {
+					this.images.close(info.id)
+					continue
+				}
+
 				const record: CaptureFrame = {
 					imageId: info.id,
 					sessionId,

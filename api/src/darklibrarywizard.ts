@@ -772,6 +772,8 @@ export class DarkLibraryWizardSessions implements Disposable {
 			session.resume = undefined
 		}
 
+		// The operation runs again, so the status bar no longer shows it paused.
+		session.report?.(undefined)
 		session.stable = undefined
 		return successfulOperationResult(undefined)
 	}

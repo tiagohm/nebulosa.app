@@ -76,8 +76,9 @@ export interface OperationProgress {
 	readonly message: string
 }
 
-// Reports the progress of the operation it was given to.
-export type OperationProgressReporter = (progress: OperationProgress) => void
+// Reports the progress of the operation it was given to, or, with undefined, that the step it reported is over and the
+// operation runs without one.
+export type OperationProgressReporter = (progress: OperationProgress | undefined) => void
 
 // Operation as published to clients.
 export interface OperationRecord {
@@ -95,7 +96,7 @@ export interface OperationRecord {
 	readonly error?: string
 	// Instant the operation started, Unix milliseconds (UTC).
 	readonly startedAt: number
-	// Latest progress reported while running; absent from a finished record.
+	// Latest progress reported while running; absent before the first report, once cleared, and from a finished record.
 	readonly progress?: OperationProgress
 }
 
@@ -238,11 +239,13 @@ export class OperationRegistry implements Disposable {
 		return { record, finished, repeated: false }
 	}
 
-	// Publishes the progress of a running operation; ignored once it finished.
-	#progress(operationId: string, progress: OperationProgress) {
+	// Publishes the progress of a running operation, or clears it with undefined; ignored once it finished, and a clear of
+	// an operation without progress publishes nothing.
+	#progress(operationId: string, progress: OperationProgress | undefined) {
 		const record = this.#running.get(operationId)
-		if (!record) return
-		const updated: OperationRecord = { ...record, progress }
+		if (!record || (progress === undefined && record.progress === undefined)) return
+		const { progress: _, ...rest } = record
+		const updated: OperationRecord = progress === undefined ? rest : { ...rest, progress }
 		this.#running.set(operationId, updated)
 		this.listener({ type: 'operation:updated', operation: updated })
 	}

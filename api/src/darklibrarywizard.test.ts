@@ -14,7 +14,7 @@ import { type DarkCapturePlan, STAGING_DIRECTORY } from './darklibrarywizard.pla
 import { AppDatabase } from './database'
 import { FlatPanelCommands } from './flatpanels'
 import { ImageStore } from './images'
-import { OperationRegistry } from './operations'
+import { type OperationEvent, OperationRegistry } from './operations'
 import { WheelCommands } from './wheels'
 
 const root = mkdtempSync(join(tmpdir(), 'nebulosa-darkwizard-test-'))
@@ -68,7 +68,8 @@ async function setup(edit: Parameters<typeof analyzer>[0] = (measurement) => mea
 	disposables.push(manager)
 	const { id } = await manager.connect({ type: 'SIMULATOR' })
 	const client = manager.client(id)!
-	const operations = new OperationRegistry(manager.devices, () => {})
+	const operationEvents: OperationEvent[] = []
+	const operations = new OperationRegistry(manager.devices, (event) => operationEvents.push(event))
 	disposables.push(operations)
 	const images = new ImageStore()
 	const frames = new CaptureFrameRegistry(images, () => {}, { database: AppDatabase.memory() })
@@ -139,6 +140,7 @@ async function setup(edit: Parameters<typeof analyzer>[0] = (measurement) => mea
 		manager,
 		client,
 		operations,
+		operationEvents,
 		cameras,
 		wheels,
 		panels,
@@ -370,7 +372,7 @@ describe('Dark Library Wizard sessions', () => {
 	})
 
 	test('a pause takes effect between frames, keeps the devices, and a resume continues at once', async () => {
-		const { id, cameraId, wizard, directory, camera, operations, summary, ended } = await setup()
+		const { id, cameraId, wizard, directory, camera, operations, operationEvents, summary, ended } = await setup()
 		const { sessionId } = await start(wizard, id, cameraId, request(directory, { groups: [{ exposure: 0.01, count: 3 }] }))
 		expect(wizard.pause(sessionId).status).toBe(204)
 		expect(wizard.pause(sessionId).status).toBe(204)
@@ -383,6 +385,11 @@ describe('Dark Library Wizard sessions', () => {
 		expect(wizard.resume(sessionId).status).toBe(409)
 		await waitUntil(ended, 60000)
 		expect(summary()).toMatchObject({ state: 'completed', pauseRequested: false, groups: [{ accepted: 3 }] })
+
+		// Once resumed, the operation no longer shows the pause.
+		const running = operationEvents.map(({ operation }) => operation).filter((operation) => operation.state === 'running')
+		expect(running.some((operation) => operation.progress?.message === 'Paused, devices held')).toBeTrue()
+		expect(running.at(-1)?.progress).toBeUndefined()
 	})
 
 	test('a device that leaves its verified state stops the frames until it returns', async () => {

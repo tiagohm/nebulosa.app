@@ -1351,19 +1351,25 @@ export class ImageStacking implements Disposable {
 	// computed: a newer request aborts this one, which then answers 409 superseded.
 	async previewComposition(projectId: string, composition: StackingComposition) {
 		await this.ready()
-		const { products, input } = await this.#compositionInput(projectId, composition, Bun.randomUUIDv7())
+		// The newest request supersedes the others as soon as it arrives, whichever of them validates first.
 		this.#preview?.abort(new DOMException('Superseded', 'AbortError'))
 		const controller = new AbortController()
 		this.#preview = controller
-		const release = this.#read(products.map((product) => product.productId))
 
 		try {
-			return await this.compositor.preview({ ...input, size: PREVIEW_SIZE }, controller.signal)
+			const { products, input } = await this.#compositionInput(projectId, composition, Bun.randomUUIDv7())
+			controller.signal.throwIfAborted()
+			const release = this.#read(products.map((product) => product.productId))
+
+			try {
+				return await this.compositor.preview({ ...input, size: PREVIEW_SIZE }, controller.signal)
+			} finally {
+				release()
+			}
 		} catch (error) {
 			if (controller.signal.aborted) throw new StackingError('A newer preview was asked for', 409, 'superseded')
 			throw error
 		} finally {
-			release()
 			if (this.#preview === controller) this.#preview = undefined
 		}
 	}

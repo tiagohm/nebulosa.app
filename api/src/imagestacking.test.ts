@@ -1199,6 +1199,31 @@ describe('composition', () => {
 		expect(await first).toBe('A newer preview was asked for')
 		expect(await second).toEqual(new Uint8Array([0xff, 0xd8]))
 	})
+
+	test('a newer preview is computed even when an earlier one validates after it', async () => {
+		const preview: FrameCompositor = { compose: () => Promise.reject(new Error('unused')), preview: (_, signal) => (signal.throwIfAborted(), Promise.resolve(new Uint8Array([0xff, 0xd8]))) }
+		const { stacking } = open(masters().library, undefined, undefined, preview)
+		const { projectId, ha, oiii } = await masters2(stacking)
+		const composition = hoo(ha.productId, oiii.productId)
+
+		// The validation of the earlier request ends only once the newer one has validated.
+		const gate = Promise.withResolvers<void>()
+		const validate = stacking.validateComposition.bind(stacking)
+		spyOn(stacking, 'validateComposition').mockImplementationOnce(async (...args) => {
+			await gate.promise
+			return await validate(...args)
+		})
+
+		const first = stacking.previewComposition(projectId, composition).then(
+			() => 'computed',
+			(error: unknown) => (Error.isError(error) ? error.message : 'failed'),
+		)
+		const second = stacking.previewComposition(projectId, composition)
+		await Bun.sleep(20)
+		gate.resolve()
+		expect(await first).toBe('A newer preview was asked for')
+		expect(await second).toEqual(new Uint8Array([0xff, 0xd8]))
+	})
 })
 
 describe('frame measurement', () => {

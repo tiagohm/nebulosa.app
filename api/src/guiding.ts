@@ -1702,17 +1702,19 @@ export class GuidingSessions implements Disposable {
 	#command(sessionId: string, token: string, command: GuidingCommand, run: (session: Session) => Promise<OperationResult<unknown>>, claim?: DitherClaimOwner): GuidingCommandAdmission {
 		const session = this.#living(sessionId)
 		if (!session) return refusal('No guiding session is running with this id', 404, 'notFound')
+		// A repeated token answers its first command whatever holds the session since, as a lost response is retried.
+		const known = session.tokens.get(token)
+		if (known) return { ...known, repeated: true }
+
 		const holders = this.#holds.get(guideOutputKey(session.summary.guideOutput))
 		if (HELD_COMMANDS.has(command) && holders) return refusal(`${holders[0]} is moving the mount`, 409, 'busy')
 		if (command === 'dither' && session.claim && session.claim !== claim) return refusal(`${session.claim.holder} is dithering with this guiding session`, 409, 'busy')
 
-		const known = session.tokens.get(token)
-		if (known) return { ...known, repeated: true }
-
 		const commandId = Bun.randomUUIDv7()
 		this.#update(session, { command: { commandId, command, state: 'running' } })
 
-		const settled = this.#settle(session, commandId, command, run(session)).then((result): GuidingCommandStatus => (result.ok ? { commandId, command, state: 'succeeded' } : { commandId, command, state: 'failed', reason: result.reason, ...(result.error !== undefined && { error: result.error }) }))
+		// A command that throws before its first await settles as a failure too, never left running.
+		const settled = this.#settle(session, commandId, command, Promise.try(() => run(session))).then((result): GuidingCommandStatus => (result.ok ? { commandId, command, state: 'succeeded' } : { commandId, command, state: 'failed', reason: result.reason, ...(result.error !== undefined && { error: result.error }) }))
 		const admitted: GuidingCommandAdmitted = { ok: true, commandId, repeated: false, settled }
 		session.tokens.set(token, admitted)
 		if (session.tokens.size > MAX_TOKENS) session.tokens.delete(session.tokens.keys().next().value!)

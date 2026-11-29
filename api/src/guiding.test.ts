@@ -317,11 +317,21 @@ describe('guiding', () => {
 		hold[Symbol.dispose]()
 		expect((await context.guiding.startGuiding(sessionId, { token: `token-${tokens++}`, recalibrate: true, settle: SETTLE }).json()) as object).toEqual({ error: 'Camera Acquisition is moving the mount', code: 'busy' })
 		other[Symbol.dispose]()
-		expect(context.guiding.startGuiding(sessionId, { token: `token-${tokens++}`, recalibrate: true, settle: SETTLE }).status).toBe(202)
+		const startToken = `token-${tokens++}`
+		const started = context.guiding.startGuiding(sessionId, { token: startToken, recalibrate: true, settle: SETTLE })
+		expect(started.status).toBe(202)
+		const { commandId } = (await started.json()) as { commandId: string }
 		await waitUntil(() => context.summary()?.guideOutputHeld === true)
 		expect(context.guiding.runsOn(guideOutput).map((run) => run.sessionId)).toEqual([sessionId])
 		expect(context.guiding.runsOn(another)).toBeEmpty()
 		unrelated[Symbol.dispose]()
+
+		// A start repeated after a lost response answers its first command, whatever holds the guide output since.
+		const late = context.guiding.hold(guideOutput, 'Meridian Flip')
+		const repeated = context.guiding.startGuiding(sessionId, { token: startToken, recalibrate: true, settle: SETTLE })
+		expect(repeated.status).toBe(202)
+		expect(((await repeated.json()) as { commandId: string }).commandId).toBe(commandId)
+		late[Symbol.dispose]()
 
 		expect((await context.guiding.stop(sessionId)).status).toBe(204)
 		expect(context.guiding.runsOn(guideOutput)).toBeEmpty()

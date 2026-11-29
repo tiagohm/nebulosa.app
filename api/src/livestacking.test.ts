@@ -298,6 +298,10 @@ describe('live stacking', () => {
 		await Bun.sleep(50)
 		expect(passed).toBeFalse()
 
+		// A frame that arrives past the gate while the queue is full, as after a pause, is refused rather than held.
+		sink().captured(captured('past', 1), await fits(9, 0, { FILTER: 'L' }))
+		expect(stacking.session(sessionId).counters).toMatchObject({ deliveryFailed: 1 })
+
 		waiting[0]()
 		await waitUntil(() => passed)
 

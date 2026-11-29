@@ -785,7 +785,7 @@ export class LiveStacking implements Disposable {
 		if (outputMode === 'preview-only') {
 			if (!bytes) return this.#finish(session, entry, 'deliveryFailed')
 			// The gate keeps the queue within its limit; a frame beyond it arrived while the session could not hold the capture.
-			if (this.#pendingPayloads(session) > MAX_PENDING_PAYLOADS) return this.#finish(session, entry, 'deliveryFailed')
+			if (this.#pendingPayloads(session) >= MAX_PENDING_PAYLOADS) return this.#finish(session, entry, 'deliveryFailed')
 			entry.bytes = bytes
 		} else if (session.queue.length >= MAX_SAVED_BACKLOG) {
 			return this.#finish(session, entry, 'deliveryFailed')

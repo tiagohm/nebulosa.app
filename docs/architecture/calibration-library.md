@@ -25,7 +25,7 @@ The library is that single owner: every feature that calibrates frames takes its
 
 ## Rules and Limitations
 
-- The library lists the masters that match a target and never picks one; the operator chooses, and a consumer keeps the master and content digest it used.
+- The library lists the masters that match a target and never picks one; the operator chooses, and a consumer keeps the master and content digest it used. The one exception is the correction of a master flat a wizard asks for, which the library chooses: the newest matching master dark-flat, else the newest matching master bias.
 - A chosen master is read only while its content is the one chosen and it is available, and a master cannot be deleted while a master, a job, or an analysis depends on it.
 - Frames are referenced, never written; nothing is inferred from a file or directory name; only an operator deletes.
   Removing a frame or a group forgets it, and deletes its files only when the operator asks; deleting a master always deletes its file.

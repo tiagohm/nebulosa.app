@@ -68,25 +68,7 @@ const RECENT_JOBS = 50
 const REFRESH_CONCURRENCY = 32
 
 // Stable code of a failed request.
-export type CalibrationLibraryErrorCode =
-	| 'incompatibleFrames'
-	| 'unknownMetadata'
-	| 'sourceMissing'
-	| 'sourceChanged'
-	| 'unsupportedFormat'
-	| 'insufficientFrames'
-	| 'invalidFlatCorrection'
-	| 'invalidFlatSignal'
-	| 'jobConflict'
-	| 'processingFailed'
-	| 'publicationFailed'
-	| 'productUnavailable'
-	| 'notFound'
-	| 'verifiedMetadata'
-	| 'importFailed'
-	| 'masterInUse'
-	| 'deleteFailed'
-	| 'cameraRequired'
+export type CalibrationLibraryErrorCode = 'incompatibleFrames' | 'unknownMetadata' | 'sourceMissing' | 'insufficientFrames' | 'invalidFlatCorrection' | 'jobConflict' | 'processingFailed' | 'notFound' | 'verifiedMetadata' | 'importFailed' | 'masterInUse' | 'deleteFailed' | 'cameraRequired'
 
 // Failure of a request, with its status and stable code.
 class LibraryError extends Error {

@@ -83,7 +83,7 @@ export type CalibrationSourceSummary = Omit<CalibrationSource, 'path'> & {
 // State of a master:
 // - ready: its file is there, as it was published.
 // - warning: published with something an operator accepted.
-// - stale: a dependency or a source changed after it was published; it still is what its row says.
+// - stale: a master it depends on, such as the correction of a master flat, is unavailable; it still is what its row says.
 // - unavailable: its file is not there, or does not match.
 export type ProductStatus = 'ready' | 'warning' | 'stale' | 'unavailable'
 

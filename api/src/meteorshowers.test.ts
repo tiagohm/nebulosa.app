@@ -201,6 +201,14 @@ describe('refresh', () => {
 		}
 	})
 
+	test('a saved document this version no longer reads leaves the bundled one in use, and a refresh replaces it', async () => {
+		const database = AppDatabase.memory()
+		new MeteorShowerStore(database).install({ version: '2026-11-03', sha256: 'x', url: 'u', retrievedAt: NOW, recordCount: 1, solutionCount: 1, payload: '{"source":"IAU Meteor Data Center"}' })
+		const { service } = setup({ database, responses: [json(catalog('2026-11-04'))] })
+		expect((await service.sources()).iau).toMatchObject({ origin: 'bundled', version: '2026-01-01' })
+		expect((await service.refresh()).iau).toMatchObject({ origin: 'refreshed', version: '2026-11-04' })
+	})
+
 	test('a bundled document dated after the downloaded one is used instead', async () => {
 		const database = AppDatabase.memory()
 		await setup({ database, responses: [json(catalog('2026-11-03'))] }).service.refresh()

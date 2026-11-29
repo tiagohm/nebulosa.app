@@ -385,9 +385,14 @@ export class MeteorShowersService {
 	}
 
 	// The catalog in use, loaded on first use: the active snapshot of the database, unless the bundled document has a later
-	// ISO date as its version (an application upgraded past an older download); the bundled one when none is active.
+	// ISO date as its version (an application upgraded past an older download) or the snapshot no longer reads; the bundled
+	// one when none is active.
 	#catalog(): Promise<ActiveCatalog> {
-		this.#active ??= this.#load()
+		// A load that failed, such as a bundled catalog that could not be read, is tried again by the next request.
+		this.#active ??= this.#load().catch((error: unknown) => {
+			this.#active = undefined
+			throw error
+		})
 		return this.#active
 	}
 
@@ -397,7 +402,13 @@ export class MeteorShowersService {
 		const bundled = indexMeteorCatalog(bundledText)
 
 		if (snapshot !== undefined && !(isIsoDate(bundled.version) && isIsoDate(snapshot.version) && bundled.version > snapshot.version)) {
-			return { index: indexMeteorCatalog(snapshot.payload), origin: 'refreshed', sha256: snapshot.sha256, url: snapshot.url, retrievedAt: snapshot.retrievedAt }
+			try {
+				return { index: indexMeteorCatalog(snapshot.payload), origin: 'refreshed', sha256: snapshot.sha256, url: snapshot.url, retrievedAt: snapshot.retrievedAt }
+			} catch (error) {
+				// A snapshot this version no longer reads, valid when it was saved, leaves the bundled catalog in use until a
+				// refresh replaces it.
+				if (!(error instanceof MeteorCatalogInvalidError)) throw error
+			}
 		}
 
 		return { index: bundled, origin: 'bundled', sha256: sha256(bundledText), url: IAU_METEOR_SHOWER_CATALOG_URL }

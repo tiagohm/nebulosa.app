@@ -1720,7 +1720,8 @@ export class GuidingSessions implements Disposable {
 		this.#update(session, { command: { commandId, command, state: 'running' } })
 
 		// A command that throws before its first await settles as a failure too, never left running.
-		const settled = this.#settle(session, commandId, command, Promise.try(() => run(session))).then((result): GuidingCommandStatus => (result.ok ? { commandId, command, state: 'succeeded' } : { commandId, command, state: 'failed', reason: result.reason, ...(result.error !== undefined && { error: result.error }) }))
+		const running = Promise.try(() => run(session))
+		const settled = this.#settle(session, commandId, command, running).then((result): GuidingCommandStatus => (result.ok ? { commandId, command, state: 'succeeded' } : { commandId, command, state: 'failed', reason: result.reason, ...(result.error !== undefined && { error: result.error }) }))
 		const admitted: GuidingCommandAdmitted = { ok: true, commandId, repeated: false, settled }
 		session.tokens.set(token, admitted)
 		if (session.tokens.size > MAX_TOKENS) session.tokens.delete(session.tokens.keys().next().value!)

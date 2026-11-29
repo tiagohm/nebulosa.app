@@ -50,7 +50,11 @@ export async function refreshIndiDirectory(state: IndiDirectoryState, request: A
 	} catch {
 		// The server is unreachable; the next socket open refreshes the list.
 	} finally {
-		if (current === generation) state.loading = false
+		// Events queued for a listing that failed are never replayed onto a later one, which lists the devices of its own time.
+		if (current === generation) {
+			state.loading = false
+			queued = []
+		}
 	}
 }
 
@@ -71,7 +75,11 @@ export function handleIndiDirectoryEvent(state: IndiDirectoryState, event: Serve
 			if (event.connection.id === state.watched) void refreshIndiDirectory(state, request)
 			return
 		case 'connection:close':
-			if (event.id === state.watched) state.devices = []
+			if (event.id === state.watched) {
+				state.devices = []
+				queued = []
+			}
+
 			return
 		case 'indi:deviceAdded':
 		case 'indi:deviceUpdated':

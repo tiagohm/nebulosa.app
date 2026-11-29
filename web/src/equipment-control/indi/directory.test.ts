@@ -36,6 +36,21 @@ test('lists the watched connection, replaying the events received while it loads
 	expect(state.devices).toEqual([])
 })
 
+test('events received during a failed listing are never replayed onto a later one', async () => {
+	const state = proxy<IndiDirectoryState>({ devices: [], loading: false })
+	const failed = Promise.withResolvers<Response>()
+	const answers = [failed.promise, Promise.resolve(Response.json([]))]
+	const request = (() => answers.shift()!) as unknown as typeof fetch
+
+	watchIndiDirectory(state, 'c', request)
+	handleIndiDirectoryEvent(state, { type: 'indi:deviceAdded', device: device('ghost') }, request)
+	failed.reject(new TypeError('fetch failed'))
+	await Bun.sleep(0)
+
+	await refreshIndiDirectory(state, request)
+	expect(state.devices).toEqual([])
+})
+
 test('a refused listing lists no device', async () => {
 	const state = proxy<IndiDirectoryState>({ watched: 's', devices: [device('stale', 's')], loading: false })
 	await refreshIndiDirectory(state, () => Promise.resolve(Response.json({ error: 'no', code: 'notFound' }, { status: 404 })))

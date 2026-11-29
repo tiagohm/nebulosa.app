@@ -183,6 +183,8 @@ export interface GroundTrackAnchor {
 	readonly start: SatelliteWindowStart
 	// Instant, Unix milliseconds (UTC).
 	readonly time: number
+	// Orbits asked for after the instant, 1 to MAX_GROUND_TRACK_ORBITS.
+	readonly orbits: number
 }
 
 // Layers of the ground track map that can be hidden; the track and the satellite are always drawn.
@@ -346,7 +348,7 @@ export function followSatelliteCatalog(state: ArtificialSatellitesState, revisio
 	void loadSatelliteDetails(state, io)
 	void loadSatellitePosition(state, observer, io)
 	void loadNextVisiblePass(state, observer, io)
-	if (state.groundTrack) void loadSatelliteGroundTrack(state, io)
+	reloadSatelliteGroundTrack(state, io)
 }
 
 // Drops the next visible pass shown and cancels the one being read.
@@ -648,24 +650,22 @@ function dropGroundTrack(state: ArtificialSatellitesState) {
 	groundTrackGuard.cancel()
 }
 
-// Reads the ground track of the satellite selected around the instant of the draft, with its orbits. The cursor goes
-// back to the anchor, or to the real current time when the ground track follows it.
-export async function loadSatelliteGroundTrack(state: ArtificialSatellitesState, io: ArtificialSatellitesIo = browserIo) {
+// Reads the ground track of the satellite selected for an anchor. The cursor goes back to the anchor, or to the real
+// current time when the ground track follows it, unless keepCursor keeps an instant chosen that the new track covers.
+async function readGroundTrack(state: ArtificialSatellitesState, anchor: GroundTrackAnchor, keepCursor: boolean, io: ArtificialSatellitesIo) {
 	const noradId = state.selectedId
 	if (!noradId) return
 	const request = groundTrackGuard.begin()
-	const { start, orbits } = state.groundTrackDraft
-	const anchor: GroundTrackAnchor = { start, time: windowStart(start, io) }
-	const body = { time: anchor.time, orbits: Math.min(Math.max(Math.round(orbits), 1), MAX_GROUND_TRACK_ORBITS) }
 	state.groundTrackLoading = true
 	state.groundTrackError = undefined
 
 	try {
-		const track = await fetchJson<SatelliteGroundTrackResponse>(io, `/api/satellites/${encodeURIComponent(noradId)}/ground-track`, jsonInit('POST', body, request.signal))
+		const track = await fetchJson<SatelliteGroundTrackResponse>(io, `/api/satellites/${encodeURIComponent(noradId)}/ground-track`, jsonInit('POST', { time: anchor.time, orbits: anchor.orbits }, request.signal))
 		if (!request.current()) return
+		const cursor = state.groundTrackCursor
 		state.groundTrack = track
 		state.groundTrackAnchor = anchor
-		state.groundTrackCursor = undefined
+		state.groundTrackCursor = keepCursor && cursor !== undefined && cursor >= track.start && cursor <= track.end ? cursor : undefined
 		state.groundTrackNow = anchor.time
 	} catch (error) {
 		if (!request.current() || aborted(error)) return
@@ -675,6 +675,21 @@ export async function loadSatelliteGroundTrack(state: ArtificialSatellitesState,
 	}
 
 	state.groundTrackLoading = false
+}
+
+// Reads the ground track of the satellite selected around the instant of the draft, with its orbits: what Compute asks
+// for. The cursor goes back to the anchor, or to the real current time when the ground track follows it.
+export function loadSatelliteGroundTrack(state: ArtificialSatellitesState, io: ArtificialSatellitesIo = browserIo) {
+	const { start, orbits } = state.groundTrackDraft
+	return readGroundTrack(state, { start, time: windowStart(start, io), orbits: Math.min(Math.max(Math.round(orbits), 1), MAX_GROUND_TRACK_ORBITS) }, false, io)
+}
+
+// Reads the ground track shown again, as new elements or an orbit gone by ask, never with the draft, which only Compute
+// applies: the same orbits around the real current time when it follows it, else around the same instant. An instant
+// chosen that the new track covers stays chosen. Nothing is read without a ground track shown.
+function reloadSatelliteGroundTrack(state: ArtificialSatellitesState, io: ArtificialSatellitesIo) {
+	const anchor = state.groundTrackAnchor
+	if (anchor) void readGroundTrack(state, anchor.start === 'now' ? { ...anchor, time: io.now() } : anchor, true, io)
 }
 
 // Reads the ground track when the view shows it for a satellite with elements and none was read or is being read.
@@ -690,7 +705,7 @@ export function tickSatelliteGroundTrack(state: ArtificialSatellitesState, io: A
 	if (!track || anchor?.start !== 'now' || state.groundTrackCursor !== undefined || state.groundTrackLoading) return
 	const now = io.now()
 	state.groundTrackNow = now
-	if (now > anchor.time + track.periodMinutes * 60_000) void loadSatelliteGroundTrack(state, io)
+	if (now > anchor.time + track.periodMinutes * 60_000) reloadSatelliteGroundTrack(state, io)
 }
 
 // Instant the ground track shows, Unix milliseconds (UTC): the instant chosen, else the real current time of the latest

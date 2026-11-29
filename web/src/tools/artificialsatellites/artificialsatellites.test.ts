@@ -215,7 +215,7 @@ test('a ground track is asked around the instant chosen, and an older answer nev
 	calls[0].resolve(Response.json(groundTrack(NOW + 3_600_000)))
 	await first
 	expect(tool.groundTrack?.start).toBe(NOW - 5_400_000)
-	expect(tool.groundTrackAnchor).toEqual({ start: 'now', time: NOW })
+	expect(tool.groundTrackAnchor).toEqual({ start: 'now', time: NOW, orbits: 5 })
 	expect(groundTrackInstant(tool)).toBe(NOW)
 	tool.groundTrackCursor = NOW + 60_000
 	expect(groundTrackInstant(tool)).toBe(NOW + 60_000)
@@ -265,6 +265,38 @@ test('a ground track following the real time is read again once an orbit has gon
 	tickSatelliteGroundTrack(tool, clock)
 	expect(calls).toHaveLength(3)
 	expect(groundTrackInstant(tool)).toBe(NOW + 3_600_000)
+})
+
+test('an automatic ground track reload keeps the track shown and leaves the draft for Compute', async () => {
+	const tool = state()
+	const { io, calls } = deferredIo()
+	let now = NOW
+	const clock: ArtificialSatellitesIo = { ...io, now: () => now }
+	tool.selectedId = '25544'
+	tool.groundTrackDraft = { start: 'now', orbits: 3 }
+	const load = loadSatelliteGroundTrack(tool, clock)
+	calls[0].resolve(Response.json(groundTrack(NOW)))
+	await load
+
+	// The draft edited without Compute is not applied by the reload of an orbit gone by.
+	tool.groundTrackDraft = { start: 'sky', orbits: 1 }
+	now = NOW + 91 * 60_000
+	tickSatelliteGroundTrack(tool, clock)
+	expect(calls[1].body).toEqual({ time: now, orbits: 3 })
+	calls[1].resolve(Response.json(groundTrack(now)))
+	await Bun.sleep(0)
+	expect(tool.groundTrackAnchor).toEqual({ start: 'now', time: now, orbits: 3 })
+
+	// New elements read it again with the instant chosen kept.
+	tool.groundTrackCursor = now + 60_000
+	followSatelliteCatalog(tool, 200, OBSERVER, clock)
+	followSatelliteCatalog(tool, 201, OBSERVER, clock)
+	const reloads = calls.filter((call) => call.url === '/api/satellites/25544/ground-track')
+	expect(reloads).toHaveLength(4)
+	expect(reloads[3].body).toEqual({ time: now, orbits: 3 })
+	reloads[3].resolve(Response.json(groundTrack(now)))
+	await Bun.sleep(0)
+	expect(tool.groundTrackCursor).toBe(now + 60_000)
 })
 
 test('a ground track is read when its view shows a satellite with elements', () => {

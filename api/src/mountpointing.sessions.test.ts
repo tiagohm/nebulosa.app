@@ -430,10 +430,17 @@ describe('mount pointing sessions', () => {
 		expect(model.samples.filter((sample) => sample.sessionId === second.sessionId)).toHaveLength(6 - taken)
 	})
 
-	test.skipIf(SKIP)('a model of another mount cannot be continued, and an unknown one is 404', async () => {
+	test.skipIf(SKIP)('a model of another mount, camera, or binning cannot be continued, and an unknown one is 404', async () => {
 		const { id, cameraId, sessions, mountDevice, store, summary } = await setup()
 		const { modelId } = await start(sessions, id, cameraId, request(mountDevice))
 		await waitUntil(() => summary()?.endedAt !== undefined)
+
+		const binned = await sessions.start(id, cameraId, request(mountDevice, { modelId, capture: { ...request(mountDevice).capture, binX: 2, binY: 2 } }))
+		expect(binned.status).toBe(409)
+		expect(await binned.json()).toMatchObject({ code: 'incompatible' })
+		await store.update(modelId, (model) => ({ ...model, optics: { ...model.optics, cameraId: 'other' } }))
+		expect((await sessions.start(id, cameraId, request(mountDevice, { modelId }))).status).toBe(409)
+		await store.update(modelId, (model) => ({ ...model, optics: { ...model.optics, cameraId } }))
 
 		await store.update(modelId, (model) => ({ ...model, mount: { ...model.mount, hardwareId: 'other' } }))
 		expect((await sessions.start(id, cameraId, request(mountDevice, { modelId }))).status).toBe(409)

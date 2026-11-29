@@ -393,7 +393,7 @@ export class MountPointingSessions {
 	// Starts a session. Responds 202 with MountPointingStartResponse once accepted (a repeated token answers its first
 	// session); its progress and outcome arrive as mountPointing:updated and operation:updated events. Responds 404 for an
 	// unknown camera, mount, or model; 409 when either device is disconnected or held, when the camera has a session that
-	// did not end, or when a model to continue belongs to another mount or site; and 422 when the mount cannot be sampled
+	// did not end, or when a model to continue belongs to another mount, site, camera, or binning; and 422 when the mount cannot be sampled
 	// or the sky allows no waypoint.
 	async start(connectionId: string, deviceId: string, request: MountPointingRequest): Promise<Response> {
 		const repeated = this.#repeated(request.token)
@@ -420,6 +420,8 @@ export class MountPointingSessions {
 		if (continued && this.#holds(continued.modelId)) return errorResponse('The model is in use', 409, 'busy')
 		if (continued && continued.mount.hardwareId !== resourceKey(mount)) return errorResponse('The model belongs to another mount', 409, 'incompatible' satisfies PointingErrorCode)
 		if (continued && !sameSite(continued.site, site)) return errorResponse('The model was measured at another site', 409, 'incompatible' satisfies PointingErrorCode)
+		// The samples of a model share one image scale, which judges every new solution and gives its optics.
+		if (continued && (continued.optics.cameraId !== camera.id || continued.optics.binning !== request.capture.binX)) return errorResponse('The model was measured with another camera or binning', 409, 'incompatible' satisfies PointingErrorCode)
 
 		const plan = continued ? undefined : pointingPlan(request.plan, site.latitude)
 		if (plan?.waypoints.length === 0) return unsupported('The allowed sky holds no waypoint')

@@ -693,7 +693,9 @@ export class CalibrationLibrary implements Disposable {
 		await this.#usable()
 		const { sources } = this.store.group(groupId)
 		if (sources.length === 0) throw new LibraryError('Unknown group', 404, 'notFound')
-		if (this.jobs.inStates(ACTIVE_JOB_STATES).some(({ build }) => build?.groupId === groupId)) throw new LibraryError('A master of this group is being built', 409, 'jobConflict')
+		// A build may combine frames of compatible groups, so it is found by its frames, as for deleteSource, not by its group.
+		const members = new Set(sources.map(({ sourceId }) => sourceId))
+		if (this.jobs.inStates(ACTIVE_JOB_STATES).some(({ build }) => build?.frames.some((frame) => members.has(frame.sourceId)))) throw new LibraryError('A master of this group is being built', 409, 'jobConflict')
 		return await this.#deleteSources(sources, files)
 	}
 

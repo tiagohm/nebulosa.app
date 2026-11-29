@@ -374,10 +374,12 @@ export class AutoFocusSessions {
 
 		this.#sessions.adopt(resourceKey(camera), session, record.operationId)
 
-		void settledResult(session.handle!.result).then(async (result) => {
-			await this.#ended(session, result)
-			session.ended.resolve(session.summary)
-		})
+		void this.operations.follow(
+			settledResult(session.handle!.result).then(async (result) => {
+				await this.#ended(session, result)
+				session.ended.resolve(session.summary)
+			}),
+		)
 		return admitted(session, false)
 	}
 

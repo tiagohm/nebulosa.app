@@ -417,11 +417,8 @@ describe('Flat Wizard sessions', () => {
 		await waitUntil(() => panel.enabled || ended(), 60000)
 		expect(panel.enabled).toBeTrue()
 
+		// The light is switched off by the end of the session, after its operation, which the stop follows too.
 		await operations.stop(3000)
-		// The light is switched off by the end of the session, not by its operation, so the stop alone does not wait for it.
-		expect(ended()).toBeFalse()
-
-		await flatWizard.settled()
 		expect(ended()).toBeTrue()
 		expect(summary()).toMatchObject({ state: 'cancelled' })
 		expect(panel.enabled).toBeFalse()

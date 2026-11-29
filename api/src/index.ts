@@ -1419,23 +1419,12 @@ export function closeDatabase() {
 // a console window that is being closed, leaving time to close the database.
 const STOP_TIMEOUT = 3000
 
-// Cancels every running device operation and waits, at most STOP_TIMEOUT in all, for each one to stop what it commanded,
-// then for the wizards to restore what their sessions changed once their operations ended (a flat panel light switched on,
-// a cover closed), so a server about to exit never leaves a device moving, such as a mount under a held nudge, whose
-// driver keeps the motion once the connection closes, nor a light on. Called by the app before it closes the database;
-// never rejects.
-export async function stopOperations() {
-	const deadline = performance.now() + STOP_TIMEOUT
-	await operations.stop(STOP_TIMEOUT)
-
-	const { promise: timedOut, resolve } = Promise.withResolvers<void>()
-	const timer = setTimeout(resolve, Math.max(0, deadline - performance.now()))
-	const restored = Promise.all([flatWizard.settled(), darkLibraryWizard.settled()]).then(
-		() => undefined,
-		(error: unknown) => console.error('The wizards could not restore their devices', error),
-	)
-	await Promise.race([restored, timedOut])
-	clearTimeout(timer)
+// Cancels every running device operation and waits, at most STOP_TIMEOUT in all, for each one to stop what it commanded
+// and for the sessions to restore what they changed once their operations ended (a slew rate, the tracking, a flat panel
+// light), so a server about to exit never leaves a device moving, such as a mount under a held nudge, whose driver keeps
+// the motion once the connection closes, nor a light on. Called by the app before it closes the database; never rejects.
+export function stopOperations() {
+	return operations.stop(STOP_TIMEOUT)
 }
 
 // Services holding devices, sockets, listeners, timers, or workers, in the order a server stopping in place releases them:

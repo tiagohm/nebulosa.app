@@ -438,12 +438,6 @@ export class FlatWizardSessions {
 		return { sessions: this.#sessions.summaries() }
 	}
 
-	// Resolves once every session ended, after its operation, with the light it switched on switched off and the cover it
-	// closed opened again, as far as they could be; a server about to stop awaits it (see stopOperations in index.ts).
-	async settled(): Promise<void> {
-		await Promise.all(Array.from(this.#sessions.sessions(), (session) => session.ended.promise))
-	}
-
 	// Responds with a complete session, or 404 when it is not the latest of its camera.
 	session(sessionId: string): Response {
 		const session = this.#sessions.find(sessionId)
@@ -512,7 +506,7 @@ export class FlatWizardSessions {
 
 		this.#sessions.adopt(key, session, record.operationId)
 
-		void settledResult(session.handle!.result).then((result) => this.#ended(session, devices, result))
+		void this.operations.follow(settledResult(session.handle!.result).then((result) => this.#ended(session, devices, result)))
 		return Response.json({ sessionId: session.summary.sessionId, operationId: record.operationId } satisfies FlatWizardStartResponse, { status: 202 })
 	}
 

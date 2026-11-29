@@ -83,6 +83,31 @@ test('a stop cancels every operation and waits for its cleanup, but never longer
 	expect(operations.arbiter.availability(resourceKey(mount))).toBe('available')
 })
 
+test('a stop waits for the work followed after an operation, within what is left of its timeout', async () => {
+	const { operations, mount } = await setup()
+	const restored = Promise.withResolvers<void>()
+	const operation = hold(operations, mount)
+	let done = false
+	void operations.follow(
+		operation.result.then(async () => {
+			await restored.promise
+			done = true
+		}),
+	)
+
+	setTimeout(() => restored.resolve(), 30)
+	await operations.stop(10000)
+	expect(done).toBeTrue()
+
+	const failing = operations.follow(Promise.reject(new Error('lost')))
+	expect(await failing).toBeUndefined()
+
+	void operations.follow(new Promise(() => {}))
+	const start = performance.now()
+	await operations.stop(50)
+	expect(performance.now() - start).toBeLessThan(1000)
+})
+
 test('lists running operations and publishes their outcome', async () => {
 	const { id, operations, events, mount, mountId } = await setup()
 

@@ -546,7 +546,7 @@ export class IPolarSessions {
 
 		this.#sessions.adopt(resourceKey(camera), session, record.operationId)
 
-		void settledResult(session.handle!.result).then((result) => this.#ended(session, result))
+		void this.operations.follow(settledResult(session.handle!.result).then((result) => this.#ended(session, result)))
 		return accepted(session)
 	}
 

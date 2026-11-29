@@ -383,7 +383,7 @@ export class DarvSessions {
 		this.#byOperation.set(record.operationId, { session, generation })
 		this.#update(session, { state: 'measuring', measurements })
 
-		void settledResult(running.handle!.result).then((result) => this.#ended(session, running, mount, result))
+		void this.operations.follow(settledResult(running.handle!.result).then((result) => this.#ended(session, running, mount, result)))
 		return Response.json({ sessionId: session.summary.sessionId, operationId: record.operationId, generation } satisfies DarvStartResponse, { status: 202 })
 	}
 

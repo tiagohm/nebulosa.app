@@ -774,7 +774,7 @@ export class CameraCaptures implements Disposable {
 			capture.ended.resolve(capture.session)
 		}
 
-		void settledResult(handle.result).then(end)
+		void this.operations.follow(settledResult(handle.result).then(end))
 
 		return capture.admitted
 	}

@@ -596,7 +596,7 @@ export class TargetCenteringSessions {
 		})
 
 		this.#sessions.adopt(key, session, record.operationId)
-		void settledResult(session.handle!.result).then((result) => this.#operationEnded(session, result))
+		void this.operations.follow(settledResult(session.handle!.result).then((result) => this.#operationEnded(session, result)))
 		return admitted(session, false)
 	}
 

@@ -661,7 +661,7 @@ export class MountPointingSessions {
 
 		this.#byOperation.set(record.operationId, session)
 		this.#update(session, { operationId: record.operationId, state: 'preparing', reason: undefined, error: undefined })
-		void settledResult(session.handle!.result).then((result) => this.#operationEnded(session, result))
+		void this.operations.follow(settledResult(session.handle!.result).then((result) => this.#operationEnded(session, result)))
 	}
 
 	// Runs a stretch of work holding the camera and the mount.

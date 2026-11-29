@@ -42,6 +42,6 @@ What an operation is, who may hold a device, and how tools compose.
 ## Process Lifetime
 
 - Nothing survives the process: operations and in-memory sessions end with a stop or a reload, and nothing resumes them.
-- A server stopped by a signal first cancels every running operation and waits briefly for their cleanups to stop what they commanded, since a driver keeps a motion once its client is gone, and for the sessions that restore their devices after their operation, such as a flat panel light a wizard switched on; a second signal ends the process at once.
+- A server stopped by a signal first cancels every running operation and waits briefly for their cleanups to stop what they commanded, since a driver keeps a motion once its client is gone, and for the sessions that restore their devices after their operation, such as a slew rate, the tracking, or a flat panel light they changed; a second signal ends the process at once.
 - A hot reload stops the previous run in place before the new one serves, and opens again the connections it had open.
 - An operation still running when the server stopped is recorded as interrupted when it starts again.

@@ -135,6 +135,19 @@ export function settledResult<T>(result: Promise<OperationResult<T>>): Promise<O
 	return result.catch((error: unknown) => failedOperationResult('commandFailed', Error.isError(error) ? error.message : String(error)))
 }
 
+// Resolves once promise settles or once timeout milliseconds passed, whichever comes first; a rejection is reported.
+// Never rejects.
+async function within(promise: Promise<unknown>, timeout: number) {
+	const { promise: timedOut, resolve } = Promise.withResolvers<void>()
+	const timer = setTimeout(resolve, Math.max(0, timeout))
+
+	try {
+		await Promise.race([promise.catch((error: unknown) => console.error('The running operations could not be stopped', error)), timedOut])
+	} finally {
+		clearTimeout(timer)
+	}
+}
+
 // Process-wide registry of device operations.
 export class OperationRegistry implements Disposable {
 	// Arbiter granting each physical device to one operation at a time.
@@ -149,6 +162,8 @@ export class OperationRegistry implements Disposable {
 	readonly #tokens = new Map<string, OperationAdmission>()
 	// Stops the lifecycle bridge following the registry's devices.
 	readonly #unobserve: VoidFunction
+	// Work services run once operations of theirs ended (see follow), until it settles.
+	readonly #following = new Set<Promise<void>>()
 
 	// Creates the registry over the devices of every open connection; listener receives every operation
 	// event synchronously.
@@ -257,20 +272,28 @@ export class OperationRegistry implements Disposable {
 		return record
 	}
 
+	// Follows work a service runs once an operation of its own ended, through commands of its own: a session restoring what
+	// it changed (a slew rate, the tracking, a light, a focuser position) or recording how it ended, so stop waits for it as
+	// for the operations. A failure of the work is reported, never thrown, since it belongs to no request. Returns a
+	// promise of its end that never rejects.
+	follow(work: Promise<unknown>): Promise<void> {
+		const followed: Promise<void> = work
+			.then(
+				() => undefined,
+				(error: unknown) => console.error('The end of an operation could not be completed', error),
+			)
+			.finally(() => this.#following.delete(followed))
+		this.#following.add(followed)
+		return followed
+	}
+
 	// Cancels every running operation and resolves once each one finished its cleanup, which stops what it commanded (a
-	// held motion, a slew, an exposure), or once timeout milliseconds passed, whichever comes first, so a cleanup that
-	// never ends cannot hold its caller. Never rejects.
+	// held motion, a slew, an exposure), and the work services follow after them (see follow) ended, or once timeout
+	// milliseconds passed in all, whichever comes first, so a cleanup that never ends cannot hold its caller. Never rejects.
 	async stop(timeout: number): Promise<void> {
-		const { promise, resolve } = Promise.withResolvers<void>()
-		const timer = setTimeout(resolve, timeout)
-
-		void this.coordinator.cancelAll().then(resolve, (error: unknown) => {
-			console.error('The running operations could not be stopped', error)
-			resolve()
-		})
-
-		await promise
-		clearTimeout(timer)
+		const deadline = performance.now() + timeout
+		await within(this.coordinator.cancelAll(), timeout)
+		await within(Promise.all(this.#following), deadline - performance.now())
 	}
 
 	// Cancels every running operation and stops following the devices.

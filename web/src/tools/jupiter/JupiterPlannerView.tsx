@@ -19,6 +19,7 @@ import { PanZoomSurface, usePanZoom } from '../planetary/PanZoom'
 import { browserPlannerIo, eveningOf, followNow, openKernelLibrary, ORIENTATION_LABELS, PLANET_ORIENTATIONS, type PlanetOrientation, periodRange, setTime } from '../planetary/planetary'
 import { PlanetCompass } from '../planetary/PlanetCompass'
 import { TimeBar } from '../planetary/TimeBar'
+import { spiceKernelsState } from '../spicekernels/spicekernels'
 import { EventInspector, EventTimeline } from './EventTimeline'
 import { GrsSettings } from './GrsSettings'
 import {
@@ -88,6 +89,9 @@ export function JupiterPlanner() {
 	const range = useMemo(() => (state.eveningDate ? periodRange(state.eveningDate, state.period, namingZone) : undefined), [state.eveningDate, state.period, namingZone])
 	const siteKey = site && JSON.stringify([site.latitude, site.longitude, site.elevation, site.timeZone])
 	const grsRevision = grs.grs?.revision ?? 0
+	const kernels = useSnapshot(spiceKernelsState)
+	// A new kernel generation may change every answer, so they are all read again.
+	const kernelKey = `${kernels.snapshot?.generation ?? -1}`
 	const zoom = usePanZoom(ZOOM)
 	const panelState = useWorkspacePanel('tools')
 	const scroller = useRef<HTMLDivElement>(null)
@@ -101,22 +105,22 @@ export function JupiterPlanner() {
 		jupiterPlannerState.eveningDate ??= eveningOf(now, namingZone)
 	}, [])
 
-	// The period's answers follow the period, the site, and the Great Red Spot model.
+	// The period's answers follow the period, the site, the Great Red Spot model, and the kernels.
 	useEffect(() => {
 		if (!range) return
 		void loadEvents(jupiterPlannerState, range, site)
 		void loadSource(jupiterPlannerState, range)
-	}, [range?.start, range?.end, siteKey, grsRevision])
+	}, [range?.start, range?.end, siteKey, grsRevision, kernelKey])
 
 	useEffect(() => {
 		if (range) void loadTrack(jupiterPlannerState, range)
-	}, [range?.start, range?.end])
+	}, [range?.start, range?.end, kernelKey])
 
 	// The exact view follows the clock once it settles; while playing, the play loop asks for it.
 	useEffect(() => {
 		if (!state.playing && state.time !== undefined) return scheduleState(jupiterPlannerState)
 		return undefined
-	}, [state.time, state.playing, grsRevision])
+	}, [state.time, state.playing, grsRevision, kernelKey])
 
 	// Play moves the clock; a hidden tab stops it.
 	useEffect(() => {

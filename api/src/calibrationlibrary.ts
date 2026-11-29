@@ -1193,15 +1193,26 @@ export class CalibrationLibrary implements Disposable {
 		return sources
 	}
 
+	// Makes registered the last registration of a session in chains, which the next one of the session waits for, and forgets
+	// it once it settled while it still is the last, so the registrations of a session that never asks for masters leave
+	// nothing behind.
+	#chain(chains: Map<string, Promise<void>>, key: string, registered: Promise<unknown>) {
+		const settled = registered.then(
+			() => undefined,
+			() => undefined,
+		)
+		chains.set(key, settled)
+		void settled.then(() => {
+			if (chains.get(key) === settled) chains.delete(key)
+		})
+	}
+
 	// Registers a frame the Flat Wizard published, as it is on the disk, after the frames of its session registered before. What a
 	// file taken without a wheel leaves out comes from the session, as declared by its plan. Failures are the caller's to swallow:
 	// a flat that cannot be indexed stays on the disk.
 	registerFlat(frame: FlatFrameRegistration) {
 		const registered = (this.#flatRegistrations.get(frame.sessionId) ?? Promise.resolve()).then(() => this.#registerFlat(frame))
-		this.#flatRegistrations.set(
-			frame.sessionId,
-			registered.catch(() => undefined),
-		)
+		this.#chain(this.#flatRegistrations, frame.sessionId, registered)
 		return registered
 	}
 
@@ -1264,10 +1275,7 @@ export class CalibrationLibrary implements Disposable {
 	registerDark(registration: DarkFrameRegistration) {
 		const { planId } = registration.plan
 		const registered = (this.#darkRegistrations.get(planId) ?? Promise.resolve()).then(() => this.#registerDark(registration))
-		this.#darkRegistrations.set(
-			planId,
-			registered.catch(() => undefined),
-		)
+		this.#chain(this.#darkRegistrations, planId, registered)
 		return registered
 	}
 

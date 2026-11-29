@@ -716,7 +716,17 @@ export class ImageStackingStore {
 		})
 	}
 
-	// Forgets a frame of a project, never its file.
+	// Writes the status of frames of a project and marks it changed at `now`, in one transaction; frames removed meanwhile, and
+	// a project deleted meanwhile, are skipped. Nothing else of a frame is written, so concurrent edits of it are kept.
+	setStatuses(projectId: string, statuses: readonly { readonly sourceId: string; readonly status: SourceStatus }[], now: number) {
+		this.database.write(() => {
+			const statement = this.database.db.query('UPDATE stack_sources SET status = ? WHERE source_id = ?')
+			for (const { sourceId, status } of statuses) statement.run(status, sourceId)
+			this.#touch(projectId, now)
+		})
+	}
+
+		// Forgets a frame of a project, never its file.
 	removeSource(projectId: string, sourceId: string, now: number) {
 		this.database.write(() => {
 			this.database.db.query('DELETE FROM stack_sources WHERE source_id = ?').run(sourceId)

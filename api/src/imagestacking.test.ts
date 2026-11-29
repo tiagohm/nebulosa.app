@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, spyOn, test } from 'bun:test'
 import { linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { basename, join } from 'path'
@@ -393,6 +393,31 @@ describe('image stacking projects', () => {
 		expect((await stacking.project(project.projectId)).frames).toBe(2)
 		expect(readdirSync(folder)).toContainAllValues(['a.fit', 'c.fit'])
 		expect(readFileSync(kept).length).toBeGreaterThan(0)
+	})
+
+	test('a refresh writes only the status of frames, keeping what changed while it looked at the disk', async () => {
+		const { stacking } = open()
+		const folder = directory('refreshing')
+		const gone = await writeFrame(join(folder, 'a.fit'), light('L'))
+		await writeFrame(join(folder, 'b.fit'), light('L'))
+		const project = await stacking.createProject({ name: 'Refreshing' })
+		await importAll(stacking, project.projectId, [folder])
+		const ids = Object.fromEntries((await stacking.frames(project.projectId, {}, 0, 50)).items.map((frame) => [frame.name, frame.sourceId]))
+
+		// The operator removes one frame and leaves the other out while the refresh looks at their files.
+		rmSync(gone)
+		const { store } = stacking
+		const sourcesOf = store.sourcesOf.bind(store)
+		spyOn(store, 'sourcesOf').mockImplementationOnce((projectId) => {
+			const sources = sourcesOf(projectId)
+			store.removeSource(project.projectId, ids['a.fit'], Date.now())
+			store.putSources(project.projectId, [{ ...store.source(ids['b.fit'])!, excluded: true }], Date.now())
+			return sources
+		})
+		await stacking.refresh(project.projectId)
+
+		const frames = (await stacking.frames(project.projectId, {}, 0, 50)).items
+		expect(frames.map((frame) => [frame.name, frame.excluded])).toEqual([['b.fit', true]])
 	})
 
 	test('a rename needs the revision it was edited from, and a deletion keeps the files', async () => {

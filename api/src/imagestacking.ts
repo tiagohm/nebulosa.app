@@ -1903,7 +1903,7 @@ export class ImageStacking implements Disposable {
 	// header stays corrupt.
 	async #refreshFiles(projectId?: string) {
 		const sources = this.store.sourcesOf(projectId)
-		const changed = new Map<string, StackingSource[]>()
+		const changed = new Map<string, { sourceId: string; status: SourceStatus }[]>()
 		let next = 0
 
 		const check = async () => {
@@ -1914,7 +1914,7 @@ export class ImageStacking implements Disposable {
 				const status: SourceStatus = !info ? 'missing' : info.size === source.bytes && info.mtimeMs === source.mtimeMillis ? 'available' : 'changed'
 				if (status === source.status) continue
 				const list = changed.get(source.projectId)
-				const updated = { ...source, status }
+				const updated = { sourceId: source.sourceId, status }
 				if (list) list.push(updated)
 				else changed.set(source.projectId, [updated])
 			}
@@ -1922,7 +1922,7 @@ export class ImageStacking implements Disposable {
 
 		await Promise.all(Array.from({ length: REFRESH_CONCURRENCY }, check))
 		const now = Date.now()
-		for (const [project, list] of changed) this.store.putSources(project, list, now)
+		for (const [project, list] of changed) this.store.setStatuses(project, list, now)
 	}
 
 	// Starts looking at directories and files of the server for a project. The scan keeps running after this returns,

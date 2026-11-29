@@ -409,6 +409,24 @@ describe('Flat Wizard sessions', () => {
 		expect(released()).toBeTrue()
 	})
 
+	test('a server stopping its operations waits for the session to switch its light off, which happens after its operation', async () => {
+		const { id, cameraId, flatWizard, operations, panel, panelDevice, directory, summary, ended } = await setup()
+		const { sessionId } = await start(flatWizard, id, cameraId, request(directory, { panel: panelDevice, filters: [filter({ count: 20 })] }))
+		await waitUntil(() => summary()?.pending !== undefined)
+		expect(flatWizard.continue(sessionId, { stepId: summary()!.pending!.stepId }).status).toBe(204)
+		await waitUntil(() => panel.enabled || ended(), 60000)
+		expect(panel.enabled).toBeTrue()
+
+		await operations.stop(3000)
+		// The light is switched off by the end of the session, not by its operation, so the stop alone does not wait for it.
+		expect(ended()).toBeFalse()
+
+		await flatWizard.settled()
+		expect(ended()).toBeTrue()
+		expect(summary()).toMatchObject({ state: 'cancelled' })
+		expect(panel.enabled).toBeFalse()
+	})
+
 	test('a light too bright for the minimum exposure fails with an explanation', async () => {
 		const { id, cameraId, flatWizard, directory, summary, ended, released } = await setup(() => 10_000_000)
 		await start(flatWizard, id, cameraId, request(directory, { filters: [filter({ initialExposure: 0.04, minimumExposure: 0.01 })] }))

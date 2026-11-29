@@ -486,6 +486,12 @@ export class DarkLibraryWizardSessions implements Disposable {
 		return { sessions: this.#sessions.summaries() }
 	}
 
+	// Resolves once every session ended, after its operation, with its unexamined frames quarantined and the devices its
+	// protection moved restored, as far as they could be; a server about to stop awaits it (see stopOperations in index.ts).
+	async settled(): Promise<void> {
+		await Promise.all(Array.from(this.#sessions.sessions(), (session) => session.ended.promise))
+	}
+
 	// Responds with a complete session, or 404 when it is not the latest of its camera.
 	session(sessionId: string): Response {
 		const session = this.#sessions.find(sessionId)

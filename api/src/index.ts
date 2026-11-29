@@ -885,6 +885,7 @@ export type { DarkFrameRecord, DarkFrameVerdict, DarkGroup, DarkGroupProgress, D
 export type {
 	FlatWizardAttempt,
 	FlatWizardCaptureSettings,
+	FlatWizardErrorCode,
 	FlatWizardContinueRequest,
 	FlatWizardEvent,
 	FlatWizardFilter,

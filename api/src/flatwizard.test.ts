@@ -518,14 +518,18 @@ describe('Flat Wizard sessions', () => {
 				}),
 		)
 
-		expect(flatWizard.start(id, cameraId, request(directory, { wheel: wheelDevice })).status).toBe(409)
+		const held = flatWizard.start(id, cameraId, request(directory, { wheel: wheelDevice }))
+		expect(held.status).toBe(409)
+		expect(await held.json()).toMatchObject({ code: 'busy' })
 		expect(events).toEqual([])
 		await hold.cancel()
 
 		const body = request(directory)
 		const first = await start(flatWizard, id, cameraId, body)
 		expect(await start(flatWizard, id, cameraId, body)).toEqual(first)
-		expect(flatWizard.start(id, cameraId, request(directory)).status).toBe(409)
+		const running = flatWizard.start(id, cameraId, request(directory))
+		expect(running.status).toBe(409)
+		expect(await running.json()).toMatchObject({ code: 'alreadyRunning' })
 		expect(flatWizard.snapshot().sessions).toHaveLength(1)
 		expect(flatWizard.start('unknown', cameraId, request(directory)).status).toBe(404)
 		cover.canPark = false

@@ -304,6 +304,17 @@ export interface FlatWizardSnapshot {
 	readonly sessions: readonly FlatWizardSessionSummary[]
 }
 
+// Stable code of a refused Flat Wizard request:
+// - notFound: the session, the camera, or an assigned device is unknown.
+// - disconnected: the camera or an assigned device is disconnected.
+// - busy: another operation holds the camera or an assigned device.
+// - unsupported: the assigned cover cannot be opened and closed.
+// - cameraNotCataloged: the camera is bound to no camera of the Equipment Catalog.
+// - alreadyRunning: a session of the camera is running.
+// - staleStep: the session is not waiting for the step answered.
+// - notRunning: the session already ended.
+export type FlatWizardErrorCode = 'notFound' | 'disconnected' | 'busy' | 'unsupported' | 'cameraNotCataloged' | 'alreadyRunning' | 'staleStep' | 'notRunning'
+
 // Response of an accepted start.
 export interface FlatWizardStartResponse {
 	// Id of the session, repeated by its flatWizard:updated events.
@@ -436,13 +447,14 @@ export class FlatWizardSessions {
 	// Responds with a complete session, or 404 when it is not the latest of its camera.
 	session(sessionId: string): Response {
 		const session = this.#sessions.find(sessionId)
-		return session ? Response.json({ ...session.summary, attempts: session.attempts } satisfies FlatWizardSession) : errorResponse('Flat Wizard session not found', 404, 'notFound')
+		return session ? Response.json({ ...session.summary, attempts: session.attempts } satisfies FlatWizardSession) : errorResponse('Flat Wizard session not found', 404, 'notFound' satisfies FlatWizardErrorCode)
 	}
 
 	// Starts a session, replacing the ended session of the camera. Responds 202 with FlatWizardStartResponse once
 	// accepted (a repeated token answers its session); progress and outcome arrive as flatWizard:updated and
-	// operation:updated events. Responds 404 for an unknown camera, wheel, or panel, and 409 when one is
-	// disconnected or held by another operation, or the camera's session is running.
+	// operation:updated events. Responds 404 for an unknown camera, wheel, panel, or cover, 409 when one is disconnected
+	// or held by another operation, when the camera is bound to no camera of the Equipment Catalog, or when its session is
+	// running, and 422 when the cover cannot be opened and closed (FlatWizardErrorCode).
 	start(connectionId: string, deviceId: string, { token, ...request }: FlatWizardRequest): Response {
 		const repeated = this.#sessions.repeated(token)
 		if (repeated) return Response.json({ sessionId: repeated.summary.sessionId, operationId: repeated.summary.operationId } satisfies FlatWizardStartResponse, { status: 202 })
@@ -450,7 +462,7 @@ export class FlatWizardSessions {
 		const camera = connectedDevice(this, connectionId, 'camera', deviceId, 'Camera')
 		if (camera instanceof Response) return camera
 		const cameraId = this.catalog.cameraOf({ connectionId, deviceId })
-		if (cameraId === undefined) return errorResponse('Bind the camera to a camera of the Equipment Catalog in the Equipment Setup first', 409, 'cameraNotCataloged')
+		if (cameraId === undefined) return errorResponse('Bind the camera to a camera of the Equipment Catalog in the Equipment Setup first', 409, 'cameraNotCataloged' satisfies FlatWizardErrorCode)
 		const wheel = request.wheel && connectedDevice(this, request.wheel.connectionId, 'wheel', request.wheel.deviceId, 'Filter wheel')
 		if (wheel instanceof Response) return wheel
 		const panel = request.panel && connectedDevice(this, request.panel.connectionId, 'flatPanel', request.panel.deviceId, 'Flat panel')
@@ -461,7 +473,7 @@ export class FlatWizardSessions {
 
 		const key = resourceKey(camera)
 		const previous = this.#sessions.of(key)
-		if (previous && previous.summary.endedAt === undefined) return errorResponse('A Flat Wizard session is running on this camera', 409, 'busy')
+		if (previous && previous.summary.endedAt === undefined) return errorResponse('A Flat Wizard session is running on this camera', 409, 'alreadyRunning' satisfies FlatWizardErrorCode)
 		if (!this.operations.available(camera) || [wheel, panel, cover].some((device) => device && !this.operations.available(device))) return busy()
 
 		const devices: SessionDevices = { camera, wheel, panel, cover }
@@ -508,8 +520,8 @@ export class FlatWizardSessions {
 	// waits for no step or for another one, so a stale or repeated confirmation never skips a later step.
 	continue(sessionId: string, { stepId }: FlatWizardContinueRequest): Response {
 		const session = this.#sessions.find(sessionId)
-		if (!session) return errorResponse('Flat Wizard session not found', 404, 'notFound')
-		if (session.gate?.stepId !== stepId) return errorResponse('The Flat Wizard session is not waiting for this step', 409, 'staleStep')
+		if (!session) return errorResponse('Flat Wizard session not found', 404, 'notFound' satisfies FlatWizardErrorCode)
+		if (session.gate?.stepId !== stepId) return errorResponse('The Flat Wizard session is not waiting for this step', 409, 'staleStep' satisfies FlatWizardErrorCode)
 
 		session.gate.confirm()
 		return new Response(null, { status: 204 })
@@ -521,8 +533,8 @@ export class FlatWizardSessions {
 	// already ended.
 	async stop(sessionId: string): Promise<Response> {
 		const session = this.#sessions.find(sessionId)
-		if (!session) return errorResponse('Flat Wizard session not found', 404, 'notFound')
-		if (session.summary.endedAt !== undefined) return errorResponse('The Flat Wizard session already ended', 409, 'notRunning')
+		if (!session) return errorResponse('Flat Wizard session not found', 404, 'notFound' satisfies FlatWizardErrorCode)
+		if (session.summary.endedAt !== undefined) return errorResponse('The Flat Wizard session already ended', 409, 'notRunning' satisfies FlatWizardErrorCode)
 
 		if (session.summary.state !== 'stopping') this.#update(session, { state: 'stopping', pending: undefined })
 		await session.handle?.cancel('aborted')

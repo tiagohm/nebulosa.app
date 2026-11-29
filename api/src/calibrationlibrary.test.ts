@@ -613,6 +613,18 @@ describe('masters', () => {
 		expect((await settled(library, again.jobId)).state).toBe('completed')
 	})
 
+	test('a failure of the filesystem ends the job with a code of a job, never its own', async () => {
+		const denied: Integrator = {
+			integrate: () => Promise.reject(Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' })),
+		}
+
+		const { library, base } = open(denied)
+		await plan(library, base, 3)
+		const [group] = (await library.groups({}, 0, 50)).items
+		const { jobId } = await library.requestMaster({ groupId: group.groupId })
+		expect(await settled(library, jobId)).toMatchObject({ state: 'failed', code: 'processingFailed' })
+	})
+
 	test('a job that was working when the server stopped is forgotten with its staging, never published', async () => {
 		const blocked = blockedIntegrator()
 		const { library, base } = open(blocked)

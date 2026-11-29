@@ -1,8 +1,9 @@
 import { rm } from 'fs/promises'
 import type { ImportCandidate } from './calibrationlibrary'
-import { DEFAULT_MEMORY_BUDGET, type IntegrationErrorCode, type IntegrationFrame, type IntegrationProgress, type IntegrationResult, type MasterWorkerRequest } from './calibrationlibrary.analysis'
+import { DEFAULT_MEMORY_BUDGET, IntegrationError, type IntegrationErrorCode, type IntegrationFrame, type IntegrationProgress, type IntegrationResult, type MasterWorkerRequest } from './calibrationlibrary.analysis'
 import type { CalibrationKind, CalibrationMetadata, CalibrationRecipe, CompatibilityFinding, MasterReference } from './calibrationlibrary.compatibility'
 import type { CalibrationLibraryStore } from './calibrationlibrary.store'
+import { errorCode } from './util'
 
 // Jobs of the Calibration Library: the master builds and the import scans of this process, kept in memory only. A job
 // outlives the tab that asked for it, never the server: nothing of it is written but the staging of a running build, which
@@ -148,6 +149,13 @@ const AUTOMATIC_RETRY_DELAY = 15000
 // Attempts to remove staging a terminated worker may still hold open, and the wait between them, in milliseconds.
 const STAGING_REMOVAL_RETRIES = 5
 const STAGING_REMOVAL_DELAY = 200
+
+// Returns the stable code of the failure of a job: the code of an integration or a publication, or processingFailed for
+// any other failure, such as a staging that cannot be created, whose own code (EACCES, SQLITE_BUSY) is not one of a job.
+function failureCode(error: unknown): CalibrationJobErrorCode {
+	if (error instanceof IntegrationError) return error.code
+	return errorCode(error) === 'publicationFailed' ? 'publicationFailed' : 'processingFailed'
+}
 
 // Removes the server paths of a job.
 export function jobSummary(job: CalibrationJob): CalibrationJobSummary {
@@ -333,12 +341,13 @@ export class CalibrationJobs {
 			signal.throwIfAborted()
 			job = this.#save(job, { state: 'publishing' })
 			const masterId = await this.host.publish(job, result, staging)
-			await rm(staging, { recursive: true, force: true })
-			this.#save(job, { state: 'completed', masterId })
+			job = this.#save(job, { state: 'completed', masterId })
+			// The master is published; a staging that cannot be removed now, such as one a Windows handle still holds, is
+			// removed by the next start (see start), never failing the job.
+			await rm(staging, { recursive: true, force: true, maxRetries: STAGING_REMOVAL_RETRIES, retryDelay: STAGING_REMOVAL_DELAY }).catch(() => undefined)
 		} catch (error) {
 			if (!signal.aborted) {
-				const code = (error as { readonly code?: CalibrationJobErrorCode }).code
-				this.#save(job, { state: 'failed', code: code ?? 'processingFailed', error: Error.isError(error) ? error.message : String(error) })
+				this.#save(job, { state: 'failed', code: failureCode(error), error: Error.isError(error) ? error.message : String(error) })
 			} else if (!this.#stopped) {
 				this.#save(job, { state: 'cancelled' })
 			}

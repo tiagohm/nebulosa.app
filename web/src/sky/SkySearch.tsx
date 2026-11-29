@@ -99,7 +99,8 @@ export interface SkySearchProps {
 export function SkySearch({ onSelect, inputRef: focusRef }: SkySearchProps) {
 	const [query, setQuery] = useState('')
 	const [open, setOpen] = useState(false)
-	const [local, setLocal] = useState<readonly SkySearchResult[]>([])
+	// Local results with the text they answer, so the results of an earlier text are never listed or chosen for a newer one.
+	const [answered, setAnswered] = useState<{ readonly text: string; readonly results: readonly SkySearchResult[] }>()
 	const [localStatus, setLocalStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
 	const [remote, setRemote] = useState<RemoteState>({ status: 'idle' })
 	const [active, setActive] = useState(0)
@@ -114,6 +115,7 @@ export function SkySearch({ onSelect, inputRef: focusRef }: SkySearchProps) {
 
 	const text = query.trim()
 	const showFavorites = favoritesOnly || !text
+	const local = answered?.text === text ? answered.results : []
 	const favorites = skyFavorites(settings)
 	const satelliteIds = satelliteFavorites(settings).join(',')
 	const hasFavorites = favorites.length > 0 || satelliteIds.length > 0
@@ -127,7 +129,7 @@ export function SkySearch({ onSelect, inputRef: focusRef }: SkySearchProps) {
 		setActive(0)
 
 		if (!text || favoritesOnly) {
-			setLocal([])
+			setAnswered(undefined)
 			setLocalStatus('idle')
 			setRemote({ status: 'idle' })
 			return
@@ -141,7 +143,7 @@ export function SkySearch({ onSelect, inputRef: focusRef }: SkySearchProps) {
 			searchSky(text, request.signal).then(
 				(results) => {
 					if (!request.current()) return
-					setLocal(results)
+					setAnswered({ text, results })
 					setLocalStatus('done')
 				},
 				() => request.current() && setLocalStatus('error'),

@@ -1103,13 +1103,23 @@ export class ImageStacking implements Disposable {
 		const outcome = await this.analyzer.register({ jobId: Bun.randomUUIDv7(), groups: input, ...(project.settings.referenceGroup !== undefined && { referenceGroup: project.settings.referenceGroup }), now: Date.now() }, onProgress, signal)
 		if (!this.store.project(projectId)) return
 		const updates: { sourceId: string; analysis: StackingFrameAnalysis }[] = []
+		const registered = new Set<string>()
 
 		for (const { frames } of input) {
 			for (const { sourceId, analysis } of frames) {
 				const { registration: _, ...rest } = analysis
 				const registration = outcome.frames.get(sourceId)
 				updates.push({ sourceId, analysis: registration ? { ...rest, registration } : rest })
+				registered.add(sourceId)
 			}
+		}
+
+		// A frame left out (excluded, missing, or measured for another calibration) loses a transform onto a reference that may
+		// have changed, so it registers again before it can be stacked.
+		for (const { sourceId, analysis } of this.store.sourcesOf(projectId)) {
+			if (analysis?.registration === undefined || registered.has(sourceId)) continue
+			const { registration: _, ...rest } = analysis
+			updates.push({ sourceId, analysis: rest })
 		}
 
 		this.store.setAnalyses(updates)

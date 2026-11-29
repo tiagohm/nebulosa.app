@@ -559,6 +559,25 @@ describe('calibration and registration planning', () => {
 		expect((await stacking.validate(projectId)).findings.some((finding) => finding.code === 'masterUnavailable')).toBeTrue()
 	})
 
+	test('a frame left out of a registration onto another reference registers again before it is stacked', async () => {
+		const { fake } = analyzer(measurements())
+		const { stacking } = open(masters().library, fake)
+		const { projectId, ids } = await project(stacking)
+		await decide(stacking, projectId)
+		await settled(stacking, (await stacking.startAnalysis(projectId)).jobId)
+
+		await stacking.updateFrame(ids.ha0, { excluded: true })
+		await stacking.updateSettings(projectId, { references: { Ha: ids.ha2 }, selection: {} })
+		await settled(stacking, (await stacking.startAnalysis(projectId)).jobId)
+		expect((await stacking.project(projectId)).analysis?.groups.Ha.referenceSourceId).toBe(ids.ha2)
+
+		await stacking.updateFrame(ids.ha0, { excluded: false })
+		expect((await stacking.validate(projectId)).findings.find((finding) => finding.groupKey === 'Ha')).toMatchObject({ severity: 'blocker', code: 'analysisStale' })
+		await settled(stacking, (await stacking.startAnalysis(projectId)).jobId)
+		const shifted = (await stacking.frames(projectId, {}, 0, 50)).items.find((frame) => frame.sourceId === ids.ha0)?.analysis?.registration
+		expect(shifted?.success && [Math.round(shifted.transform.summary.translationX), Math.round(shifted.transform.summary.translationY)]).toEqual([-4, 7])
+	})
+
 	test('two analyses asked at once start one, and two runs with one token answer one job', async () => {
 		const { fake } = analyzer(measurements())
 		const { stacking } = open(masters().library, fake)

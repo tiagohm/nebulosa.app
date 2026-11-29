@@ -1052,7 +1052,9 @@ export class CalibrationLibrary implements Disposable {
 
 	// Saves a change of an import job and publishes it.
 	#saveImport(job: CalibrationJob, patch: Partial<CalibrationJob>) {
-		const next = { ...job, ...patch, updatedAt: Date.now() }
+		// The update instant always moves forward, even within one millisecond, so a client that keeps the later of two copies of
+		// a job by updatedAt never takes an earlier state for the latest one.
+		const next = { ...job, ...patch, updatedAt: Math.max(Date.now(), job.updatedAt + 1) }
 		this.jobs.save(next)
 		return next
 	}

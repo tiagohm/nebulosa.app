@@ -625,6 +625,18 @@ describe('masters', () => {
 		expect((await library.masters({}, 0, 10)).total).toBe(0)
 	})
 
+	test('every update of a job is published with a later instant than the one before', async () => {
+		const { library, base, events } = open(local)
+		await plan(library, base, 3)
+		const [group] = (await library.groups({}, 0, 50)).items
+		const { jobId } = await library.requestMaster({ groupId: group.groupId })
+		await settled(library, jobId)
+
+		const instants = events.flatMap((event) => (event.type === 'calibrationLibrary:jobUpdated' && event.job.jobId === jobId ? [event.job.updatedAt] : []))
+		expect(instants.length).toBeGreaterThan(2)
+		for (let i = 1; i < instants.length; i++) expect(instants[i]).toBeGreaterThan(instants[i - 1])
+	})
+
 	test('a failed master keeps its failure in the job, and a new request builds it', async () => {
 		let attempts = 0
 		const flaky: Integrator = {

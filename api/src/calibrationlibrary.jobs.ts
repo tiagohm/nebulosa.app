@@ -256,7 +256,9 @@ export class CalibrationJobs {
 
 	// Applies a change to a job, records it, and publishes it.
 	#save(job: CalibrationJob, patch: Partial<CalibrationJob>) {
-		const next = { ...job, ...patch, updatedAt: Date.now() }
+		// The update instant always moves forward, even within one millisecond, so a client that keeps the later of two copies of
+		// a job by updatedAt never takes an earlier state for the latest one.
+		const next = { ...job, ...patch, updatedAt: Math.max(Date.now(), job.updatedAt + 1) }
 		this.save(next)
 		return next
 	}

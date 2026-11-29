@@ -717,7 +717,9 @@ export class ImageStacking implements Disposable {
 
 	// Saves a job, keeps only the latest ended ones, and publishes it.
 	#saveJob(job: StackingJob, patch: Partial<StackingJob> = {}) {
-		const next: StackingJob = { ...job, ...patch, updatedAt: Date.now() }
+		// The update instant always moves forward, even within one millisecond, so a client that keeps the later of two copies of
+		// a job by updatedAt never takes an earlier state for the latest one.
+		const next: StackingJob = { ...job, ...patch, updatedAt: Math.max(Date.now(), job.updatedAt + 1) }
 		this.#jobs.set(next.jobId, next)
 
 		const ended = [...this.#jobs.values()].filter((other) => !ACTIVE_JOB_STATES.has(other.state)).toSorted((a, b) => b.updatedAt - a.updatedAt)

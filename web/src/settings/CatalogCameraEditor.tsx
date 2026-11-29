@@ -20,6 +20,7 @@ import { Notice } from '../ui/Notice'
 import { Select } from '../ui/Select'
 import { StatusBadge } from '../ui/StatusBadge'
 import { TextInput } from '../ui/TextInput'
+import { draftOutdated } from './draft'
 
 // Editor of one camera of the Equipment Catalog: its name, model, serial number, notes, the sensor it declares, and
 // whether it is archived, edited as a local draft that only Save writes. Each field names its own problem, and Save
@@ -191,6 +192,8 @@ export function CatalogCameraEditor({ camera, initial, onDirtyChange, onSaved, o
 		setDraft(saved)
 	}
 
+	// A draft edited from values another tab has saved over since would undo them: it is reloaded before it can be saved.
+	const outdated = draftOutdated(base, camera && saved, draft, sameDraft)
 	useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange])
 	// An editor that goes away, such as one whose record another tab deleted, leaves no unsaved changes behind.
 	useEffect(() => () => onDirtyChange(false), [onDirtyChange])
@@ -205,7 +208,7 @@ export function CatalogCameraEditor({ camera, initial, onDirtyChange, onSaved, o
 	// Problem shown under a field: only once it, or for the sensor any of its fields, differs from the saved text, so an
 	// empty new form is not all errors.
 	const shown = (field: CheckedField) => ((field === 'name' ? draft.name !== base.name : sensorChanged) ? problems[field] : undefined)
-	const saveBlocked = firstProblem ?? (camera && !dirty ? 'No changes to save' : undefined)
+	const saveBlocked = outdated ? 'Reload the values saved elsewhere first' : (firstProblem ?? (camera && !dirty ? 'No changes to save' : undefined))
 	const deleteBlocked = used ? 'Calibration frames or masters are recorded against this camera; archive it instead' : undefined
 	// Whether the device of a binding is connected now.
 	const isConnected = (deviceId: string) => devices.some((device) => device.id === deviceId && device.connected)
@@ -246,6 +249,12 @@ export function CatalogCameraEditor({ camera, initial, onDirtyChange, onSaved, o
 		setPicked(false)
 		setJustSaved(true)
 		onSaved(result.camera)
+	}
+
+	// Takes the values saved elsewhere, discarding the draft.
+	function reload() {
+		setBase(saved)
+		setDraft(saved)
 	}
 
 	function cancel() {
@@ -329,6 +338,12 @@ export function CatalogCameraEditor({ camera, initial, onDirtyChange, onSaved, o
 					</PanelSection>
 					<div className="px-4 py-3">
 						<Actions>
+							{outdated && <Notice error>Saved elsewhere since you started editing. Reload to continue; your changes will be discarded.</Notice>}
+							{outdated && (
+								<Button variant="secondary" onClick={reload}>
+									Reload
+								</Button>
+							)}
 							<Button type="submit" disabled={saveBlocked !== undefined} title={saveBlocked}>
 								{camera ? 'Save' : 'Add Camera'}
 							</Button>

@@ -14,6 +14,7 @@ import { TextInput } from '../ui/TextInput'
 import { VirtualSelect } from '../ui/VirtualSelect'
 import { WorldMap, type WorldMapHandle, WorldMapSymbol } from '../ui/WorldMap'
 import { project, WORLD_MAP_HOME, type WorldMapView } from '../ui/worldmap.geometry'
+import { draftOutdated } from './draft'
 
 // Editor of one observing site: its name, latitude and longitude (decimal or sexagesimal, signed or with a hemisphere
 // letter, kept in decimal degrees), height above the ellipsoid, and IANA time zone, edited as a local draft that only
@@ -139,6 +140,8 @@ export function ObservingSiteEditor({ site, onDirtyChange, onSaved, onClosed }: 
 		setDraft(saved)
 	}
 
+	// A draft edited from values another tab has saved over since would undo them: it is reloaded before it can be saved.
+	const outdated = draftOutdated(base, site && saved, draft, sameDraft)
 	useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange])
 	// An editor that goes away, such as one whose record another tab deleted, leaves no unsaved changes behind.
 	useEffect(() => () => onDirtyChange(false), [onDirtyChange])
@@ -157,7 +160,7 @@ export function ObservingSiteEditor({ site, onDirtyChange, onSaved, onClosed }: 
 	const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000
 	const zoneLabel = useCallback((zone: string) => `${zone} (${formatUtcOffset(zone, hour)})`, [hour])
 	const solarDifference = located ? zoneSolarDifference(draft.timeZone, longitude, hour) : 0
-	const saveBlocked = firstProblem ?? (site && !dirty ? 'No changes to save' : undefined)
+	const saveBlocked = outdated ? 'Reload the values saved elsewhere first' : (firstProblem ?? (site && !dirty ? 'No changes to save' : undefined))
 
 	// Brings the coordinates typed into view on the map, moving it only when they are off screen.
 	useEffect(() => {
@@ -178,6 +181,12 @@ export function ObservingSiteEditor({ site, onDirtyChange, onSaved, onClosed }: 
 		setDraft(next)
 		setJustSaved(true)
 		onSaved(result)
+	}
+
+	// Takes the values saved elsewhere, discarding the draft.
+	function reload() {
+		setBase(saved)
+		setDraft(saved)
 	}
 
 	function cancel() {
@@ -258,6 +267,12 @@ export function ObservingSiteEditor({ site, onDirtyChange, onSaved, onClosed }: 
 								</Button>
 							)}
 							<Actions>
+								{outdated && <Notice error>Saved elsewhere since you started editing. Reload to continue; your changes will be discarded.</Notice>}
+								{outdated && (
+									<Button variant="secondary" onClick={reload}>
+										Reload
+									</Button>
+								)}
 								<Button type="submit" disabled={saveBlocked !== undefined} title={saveBlocked}>
 									{site ? 'Save' : 'Add Site'}
 								</Button>

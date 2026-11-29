@@ -15,6 +15,7 @@ import { DataList, DataRow } from '../ui/DataRow'
 import { Notice } from '../ui/Notice'
 import { StatusBadge } from '../ui/StatusBadge'
 import { TextInput } from '../ui/TextInput'
+import { draftOutdated } from './draft'
 
 // Editor of one telescope or lens of the Equipment Catalog: its name, model, serial number, notes, the aperture and native
 // focal length it declares, and whether it is archived, edited as a local draft that only Save writes. Each field names
@@ -140,6 +141,8 @@ export function CatalogTelescopeEditor({ telescope, onDirtyChange, onSaved, onCl
 		setDraft(saved)
 	}
 
+	// A draft edited from values another tab has saved over since would undo them: it is reloaded before it can be saved.
+	const outdated = draftOutdated(base, telescope && saved, draft, sameDraft)
 	useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange])
 	// An editor that goes away, such as one whose record another tab deleted, leaves no unsaved changes behind.
 	useEffect(() => () => onDirtyChange(false), [onDirtyChange])
@@ -157,7 +160,7 @@ export function CatalogTelescopeEditor({ telescope, onDirtyChange, onSaved, onCl
 	const firstProblem = CHECKED_FIELDS.map((field) => problems[field]).find((problem) => problem !== undefined)
 	// Problem shown under a field: only once its text differs from the saved one, so an empty new form is not all errors.
 	const shown = (field: CheckedField) => (draft[field] !== base[field] ? problems[field] : undefined)
-	const saveBlocked = firstProblem ?? (telescope && !dirty ? 'No changes to save' : undefined)
+	const saveBlocked = outdated ? 'Reload the values saved elsewhere first' : (firstProblem ?? (telescope && !dirty ? 'No changes to save' : undefined))
 
 	function edit(patch: Partial<Draft>) {
 		setDraft({ ...draft, ...patch })
@@ -181,6 +184,12 @@ export function CatalogTelescopeEditor({ telescope, onDirtyChange, onSaved, onCl
 		setPickedRange(false)
 		setJustSaved(true)
 		onSaved(result.telescope)
+	}
+
+	// Takes the values saved elsewhere, discarding the draft.
+	function reload() {
+		setBase(saved)
+		setDraft(saved)
 	}
 
 	function cancel() {
@@ -244,6 +253,12 @@ export function CatalogTelescopeEditor({ telescope, onDirtyChange, onSaved, onCl
 					</PanelSection>
 					<div className="px-4 py-3">
 						<Actions>
+							{outdated && <Notice error>Saved elsewhere since you started editing. Reload to continue; your changes will be discarded.</Notice>}
+							{outdated && (
+								<Button variant="secondary" onClick={reload}>
+									Reload
+								</Button>
+							)}
 							<Button type="submit" disabled={saveBlocked !== undefined} title={saveBlocked}>
 								{telescope ? 'Save' : 'Add Telescope'}
 							</Button>

@@ -103,8 +103,9 @@ const STRUCTURAL_KEYWORDS = new Set(['SIMPLE', 'BITPIX', 'NAXIS', 'NAXIS1', 'NAX
 // - failed: its worker failed; its stacks are lost.
 export type LiveStackingState = 'waiting' | 'processing' | 'paused' | 'stopping' | 'stopped' | 'failed'
 
-// Where a frame the session still knows is: admitted and waiting, being integrated, or held as a candidate of a new field.
-type FrameState = 'queued' | 'processing' | 'held'
+// Where a frame the session still knows is: admitted and waiting, being integrated, held as a candidate of a new field, or
+// counted in its outcome, once and for all.
+type FrameState = 'queued' | 'processing' | 'held' | 'finished'
 
 // Final outcome of a frame, the counter it ends in.
 type FrameResult = 'accepted' | 'rejected' | 'skipped' | 'deliveryFailed'
@@ -1025,13 +1026,15 @@ export class LiveStacking implements Disposable {
 		session.cohorts.set(cohortId, { ...cohort, accepted: cohort.accepted + 1, exposure: cohort.exposure + exposure, ...(range && { temperature: range }), updatedAt: now })
 	}
 
-	// Counts the final outcome of a frame and forgets it. processing says it was being integrated, otherwise it was queued or
-	// held.
+	// Counts the final outcome of a frame and forgets it, once: a frame already counted, such as one a failed session failed
+	// while it was integrated, is not counted again. processing says it was being integrated, otherwise it was queued or held.
 	#finish(session: Session, entry: FrameEntry, result: FrameResult, processing = false) {
+		if (entry.state === 'finished') return
 		if (processing) session.counters.processing--
 		else if (entry.state === 'held') session.counters.held--
 		else session.counters.queued--
 
+		entry.state = 'finished'
 		entry.bytes = undefined
 		session.counters[result]++
 		this.#publish(session)
@@ -1039,6 +1042,7 @@ export class LiveStacking implements Disposable {
 
 	// Counts a skipped frame under its reason, then as skipped. processing says it was being integrated.
 	#skip(session: Session, entry: FrameEntry, reason: LiveSkipReason, processing = false) {
+		if (entry.state === 'finished') return
 		session.skips[reason]++
 		this.#finish(session, entry, 'skipped', processing)
 	}
@@ -1064,7 +1068,9 @@ export class LiveStacking implements Disposable {
 	#fail(session: Session, current: FrameEntry | undefined, message: string) {
 		if (session.phase === 'failed') return
 		session.phase = 'failed'
-		if (current) this.#finish(session, current, 'deliveryFailed', true)
+		// The frame being integrated fails too, whichever request saw the worker fail first.
+		const integrating = current ?? session.current
+		if (integrating) this.#finish(session, integrating, 'deliveryFailed', true)
 		for (const entry of session.queue.splice(0)) this.#finish(session, entry, 'deliveryFailed')
 		for (const entry of session.held.values()) this.#finish(session, entry, 'deliveryFailed')
 		session.held.clear()

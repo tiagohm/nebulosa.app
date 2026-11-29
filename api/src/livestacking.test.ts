@@ -331,6 +331,27 @@ describe('live stacking', () => {
 		expect(() => stacking.reset(sessionId)).toThrow()
 	})
 
+	test('a worker that fails while a frame is integrated fails that frame once, whichever request saw it first', async () => {
+		const integrating = Promise.withResolvers<LiveEngineResult>()
+		const processor = (recipe: LiveStackingRecipe) =>
+			Object.assign(new InThreadProcessor(recipe), {
+				integrate: () => integrating.promise,
+				startNewField: (): Promise<LiveEngineResult> => Promise.reject(new LiveWorkerFailure('The live stacking worker crashed')),
+			})
+		const { stacking, deliver, start } = setup({ processor })
+		const sessionId = start()
+
+		await deliver(captured('cap', 1), await fits(0, 0, { FILTER: 'L' }))
+		await waitUntil(() => stacking.session(sessionId).counters.processing === 1)
+		await expect(stacking.startNewField(sessionId)).rejects.toMatchObject({ code: 'workerFailed' })
+		integrating.reject(new LiveWorkerFailure('The live stacking worker crashed'))
+		await Bun.sleep(20)
+
+		const { state, counters } = stacking.session(sessionId)
+		expect([state, counters.processing, counters.deliveryFailed]).toEqual(['failed', 0, 1])
+		expect(reconciled(counters)).toBeTrue()
+	})
+
 	test('one session per camera: its token returns it, another conflicts, and a stopped one is replaced', async () => {
 		const { stacking, sink, deliver, start } = setup()
 		const first = start('a')

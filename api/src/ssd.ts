@@ -151,9 +151,9 @@ export class SsdRequestQueue {
 		}
 	}
 
-	// Fetches a URL with the identity of the client, inside a task. Pauses the queue and rejects with SsdThrottledError
-	// when JPL answers 429 or 503; any other answer is returned for the caller to read.
-	async fetch(url: string, signal: AbortSignal): Promise<Response> {
+	// Fetches a URL with the identity of the client, inside a task whose `signal` it takes. Pauses the queue and rejects
+	// with SsdThrottledError when JPL answers 429 or 503; any other answer is returned for the caller to read.
+	async fetch(url: string, signal?: AbortSignal): Promise<Response> {
 		const response = await this.#fetch(url, { signal, headers: this.headers })
 		if (response.status !== 429 && response.status !== 503) return response
 

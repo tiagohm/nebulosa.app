@@ -115,6 +115,34 @@ test('a refusal of the JPL queue falls back without counting against Horizons', 
 	expect(calls).toHaveLength(1)
 })
 
+test('a Horizons that answers no answer falls back to the theories, and a throttling one pauses the queue', async () => {
+	let now = TIME
+	const statuses = [503, 500]
+	const requests: string[] = []
+	const fetch = (url: string) => {
+		requests.push(url)
+		return Promise.resolve(new Response('<html>Service Unavailable</html>', { status: statuses.shift() ?? 500, headers: { 'Retry-After': '120' } }))
+	}
+	const queue = new SsdRequestQueue({ fetch: fetch as typeof globalThis.fetch, now: () => now })
+	const ephemeris = new SkyEphemeris({ queue, now: () => now })
+
+	// A 503 pauses the queue for its Retry-After, so the next position asks nothing of Horizons.
+	for (let i = 0; i < 2; i++) {
+		const position = await ephemeris.position({ type: 'body', code: '599' }, { time: TIME + i * 3_600_000, observer })
+		expect(position.source).toBe('analytical')
+		expect(position.attempts?.at(-1)).toEqual({ source: 'horizons', reason: 'timeout' })
+	}
+
+	expect(requests).toHaveLength(1)
+
+	// Once the pause is over, a 500 is a failure of the service, not a rejection of the target.
+	now += 120_000
+	const failed = await ephemeris.position({ type: 'body', code: '599' }, { time: TIME, observer })
+	expect(failed.source).toBe('analytical')
+	expect(failed.attempts?.at(-1)).toEqual({ source: 'horizons', reason: 'network' })
+	expect(requests).toHaveLength(2)
+})
+
 test('Horizons is asked in a turn of the JPL queue, with the identity of the client', async () => {
 	const queue = new SsdRequestQueue()
 	queue.identify('1.2.3')

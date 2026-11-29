@@ -1,4 +1,4 @@
-import { spkFile } from 'nebulosa/src/adapters/ephemeris/horizons'
+import { HorizonsUnavailableError, spkFile } from 'nebulosa/src/adapters/ephemeris/horizons'
 import { type MPCOrbitSolution, orbit as mpcOrbit } from 'nebulosa/src/adapters/orbits/mpc'
 import type { PositionAndVelocity } from 'nebulosa/src/astronomy/coordinates/astrometry'
 import { equatorialToEclipticJ2000 } from 'nebulosa/src/astronomy/coordinates/coordinate'
@@ -376,6 +376,7 @@ function failureOf(error: unknown): { message: string; code: SpiceKernelErrorCod
 	if (error instanceof SpiceKernelQueueFullError) return { message: error.message, code: 'queueFull' }
 	if (error instanceof SsdThrottledError || error instanceof SsdBusyError) return { message: 'JPL is busy or asked to slow down. Try again later.', code: 'rateLimited' }
 	if (Error.isError(error) && error.name === 'TimeoutError') return { message: 'Horizons did not answer in time.', code: 'generationFailed' }
+	if (error instanceof HorizonsUnavailableError) return { message: `Horizons is unavailable (HTTP ${error.status}). Try again later.`, code: 'generationFailed' }
 	return { message: Error.isError(error) ? error.message : String(error), code: 'processingFailed' }
 }
 
@@ -778,7 +779,9 @@ export class SpiceKernelLibrary implements Disposable {
 	// Asks Horizons for a small-body SPK through the JPL queue, stages it, and publishes it.
 	async #generateFile(request: SpiceKernelGenerateRequest, window: SpiceKernelWindow, label: string, context: SpiceKernelJobContext) {
 		const id = Number(request.spkId)
-		const file = await this.queue.run((signal) => this.#generate(id, window.start, window.end, signal, { headers: this.queue.headers }), { timeoutMs: GENERATION_TIMEOUT_MS, signal: context.signal, key: `spk:${request.spkId}:${window.start}:${window.end}` })
+		// The fetch of the queue pauses it when JPL asks to slow down.
+		const options = { headers: this.queue.headers, fetch: (url: string, { signal }: { readonly signal?: AbortSignal }) => this.queue.fetch(url, signal) }
+		const file = await this.queue.run((signal) => this.#generate(id, window.start, window.end, signal, options), { timeoutMs: GENERATION_TIMEOUT_MS, signal: context.signal, key: `spk:${request.spkId}:${window.start}:${window.end}` })
 
 		if (!file.spk) throw new SpiceKernelError(file.error?.trim() || 'Horizons did not generate the kernel.', 502, 'generationFailed')
 

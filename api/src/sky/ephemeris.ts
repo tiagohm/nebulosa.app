@@ -1,4 +1,4 @@
-import { observer as horizonsObserver, type ObserverWithOsculatingElements, Quantity } from 'nebulosa/src/adapters/ephemeris/horizons'
+import { type HorizonsFetch, observer as horizonsObserver, type ObserverWithOsculatingElements, Quantity } from 'nebulosa/src/adapters/ephemeris/horizons'
 import { planetMagnitude } from 'nebulosa/src/astronomy/bodies/photometry'
 import { cirsToObserved, icrsToCirs, lightTime, refractedAltitude, type PositionAndVelocity, type PositionAndVelocityOverTime, phaseAngle, topocentricDirection } from 'nebulosa/src/astronomy/coordinates/astrometry'
 import { constellation as constellationOf, CONSTELLATIONS } from 'nebulosa/src/astronomy/coordinates/constellation'
@@ -769,6 +769,8 @@ interface PositionComputation {
 // Ephemeris service with its Horizons cache, circuit breaker, Kepler orbit cache, and event cache.
 export class SkyEphemeris {
 	readonly #queue: SsdRequestQueue
+	// Fetch of the Horizons requests: the one of the JPL queue, which pauses it when JPL asks to slow down.
+	readonly #fetch: HorizonsFetch = (url, { signal }) => this.#queue.fetch(url, signal)
 	readonly #observer: HorizonsObserver
 	readonly #timeoutMs: number
 	readonly #breaker: HorizonsCircuitBreaker
@@ -985,11 +987,11 @@ export class SkyEphemeris {
 		return promise
 	}
 
-	// Requests and parses one Horizons table in a turn of the JPL queue; the chain records the outcome in the circuit
-	// breaker. An empty answer is a semantic failure.
+	// Requests and parses one Horizons table in a turn of the JPL queue, which pauses on a throttling answer; the chain
+	// records the outcome in the circuit breaker. An empty answer is a semantic failure.
 	async #fetchTable(command: string, start: number, end: number, observer?: SkyObserver): Promise<readonly HorizonsSample[]> {
 		const site = observer ? geographic(observer) : undefined
-		const options = { stepSize: SAMPLE_STEP_MS / 60_000, stepSizeUnit: 'm', refractionCorrection: false, headers: this.#queue.headers } as const
+		const options = { stepSize: SAMPLE_STEP_MS / 60_000, stepSizeUnit: 'm', refractionCorrection: false, headers: this.#queue.headers, fetch: this.#fetch } as const
 		const rows = await this.#queue.run((signal) => this.#observer(command, site ? 'coord' : 'geo', site ? [site.longitude, site.latitude, site.elevation] : undefined, start, end, HORIZONS_QUANTITIES, options, signal), { timeoutMs: this.#timeoutMs })
 		if (rows.length === 0) throw new HorizonsEphemerisError(`Horizons returned no ephemeris for ${command}`)
 		return rows.map((row, i) => parseHorizonsRow(row, start + i * SAMPLE_STEP_MS))

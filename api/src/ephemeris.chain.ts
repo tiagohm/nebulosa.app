@@ -1,3 +1,4 @@
+import { HorizonsUnavailableError } from 'nebulosa/src/adapters/ephemeris/horizons'
 import type { SpkKernelSet, SpkMissReason } from 'nebulosa/src/astronomy/ephemeris/kernels/spk.kernelset'
 import { EphemerisMiss } from 'nebulosa/src/astronomy/ephemeris/source'
 import { type Time, timeToUnixMillis } from 'nebulosa/src/astronomy/time/time'
@@ -155,10 +156,12 @@ export function isQueueRefusal(error: unknown) {
 	return error instanceof SsdBusyError || error instanceof SsdThrottledError
 }
 
-// Why a Horizons failure is transient, so the chain goes on: a queue refusal or a timeout, or a network failure;
-// undefined for a semantic failure (an unknown target, an empty answer), which is rethrown.
+// Why a Horizons failure is transient, so the chain goes on: a queue refusal or a timeout, or a network failure, which
+// an answer that is no answer, such as a 500 or 502, is; undefined for a semantic failure (an unknown target, an empty
+// answer), which is rethrown.
 export function horizonsFailureReason(error: unknown): 'timeout' | 'network' | undefined {
 	if (isQueueRefusal(error)) return 'timeout'
+	if (error instanceof HorizonsUnavailableError) return 'network'
 	if (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')) return 'timeout'
 	if (error instanceof TypeError) return 'network'
 	if (error instanceof Error && 'code' in error) return 'network'

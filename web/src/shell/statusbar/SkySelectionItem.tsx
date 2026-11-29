@@ -88,7 +88,7 @@ export function SkySelectionItem({ measure }: SkySelectionItemProps) {
 }
 
 // Place of the selection now, or why it is not known.
-type SkySelectionPosition = { readonly status: 'loading' } | { readonly status: 'ready'; readonly position: SkyPosition } | { readonly status: 'error'; readonly error: string }
+type SkySelectionPosition = { readonly status: 'loading' } | { readonly status: 'ready'; readonly position: SkyPosition; readonly identity: string } | { readonly status: 'error'; readonly error: string }
 
 interface SkySelectionPanelProps {
 	// Element of the panel, focused when it opens.
@@ -116,14 +116,16 @@ function SkySelectionPanel({ ref, placement, selection, onClose }: SkySelectionP
 	const timeZone = displayZone.zone
 	const designations = selection.catalog ? selection.catalog.designations : selection.constellation ? [selection.constellation.abbreviation, selection.constellation.genitive] : []
 
-	// Locates the object at the real current time for the observing site, again when the selection or the site changes; a
-	// later request or a closed panel ignores an earlier answer.
+	// Locates the object at the real current time for the observing site, again every half minute and when the selection
+	// or the site changes; a later request or a closed panel ignores an earlier answer. The position of the same object
+	// and site stays shown while the next one is read.
 	useEffect(() => {
 		if (!target) return
 		const controller = new AbortController()
-		setSelectedPosition({ status: 'loading' })
+		const identity = `${selection.key}|${place}`
+		setSelectedPosition((current) => (current?.status === 'ready' && current.identity === identity ? current : { status: 'loading' }))
 		fetchSkyPosition(target, now, siteObserver(observer), 'accurate', controller.signal).then(
-			(response) => !controller.signal.aborted && setSelectedPosition({ status: 'ready', position: response.position }),
+			(response) => !controller.signal.aborted && setSelectedPosition({ status: 'ready', position: response.position, identity }),
 			(error: unknown) => !controller.signal.aborted && setSelectedPosition({ status: 'error', error: error instanceof Error ? error.message : 'Request failed' }),
 		)
 		return () => controller.abort()

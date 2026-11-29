@@ -449,7 +449,8 @@ export interface SkyPositionRequest {
 	readonly time: number
 	// Observer; the geocenter when absent, which also omits azimuth, altitude, and events.
 	readonly observer?: SkyObserver
-	// `accurate` (default) asks Horizons first for solar-system objects; `fast` is local only.
+	// `accurate` (default) asks Horizons first for solar-system objects; `fast` asks it last, only when no kernel or local
+	// model covers the object, such as a minor body without elements.
 	readonly mode?: EphemerisMode
 }
 

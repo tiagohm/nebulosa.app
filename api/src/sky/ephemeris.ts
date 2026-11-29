@@ -363,7 +363,7 @@ function lerpOptional(a: number | undefined, b: number | undefined, t: number) {
 
 // Position at `time` from a Horizons table, interpolated linearly between the enclosing rows; undefined
 // when the table does not cover the instant.
-function horizonsPositionAt(samples: readonly HorizonsSample[], time: number, topocentric: boolean): Omit<SkyPosition, 'source' | 'fallbackReason'> | undefined {
+function horizonsPositionAt(samples: readonly HorizonsSample[], time: number, topocentric: boolean): Omit<SkyPosition, 'source'> | undefined {
 	const index = samples.findIndex((e) => e.time > time)
 	if (index <= 0) return undefined
 
@@ -616,7 +616,7 @@ function catalogPlace(object: CatalogAstrometry, time: Time, source: EphemerisSo
 
 // Local position of a catalog object: J2000 place moved by proper motion, then to the apparent place with the Earth of a
 // source. `geometric` gives the airless altitude of a fixed point of the sky instead of the refracted one.
-function catalogPosition(object: CatalogAstrometry, time: Time, source: EphemerisSource, geometric: boolean): Omit<SkyPosition, 'source' | 'fallbackReason' | 'time'> {
+function catalogPosition(object: CatalogAstrometry, time: Time, source: EphemerisSource, geometric: boolean): Omit<SkyPosition, 'source' | 'time'> {
 	const { rightAscension, declination, azimuth, altitude, geometricAltitude } = catalogPlace(object, time, source)
 	const apparent = { rightAscension, declination, azimuth, altitude: geometric ? geometricAltitude : altitude }
 
@@ -670,7 +670,7 @@ export function apparentRightAscension(source: EphemerisSource, naif: number, ti
 
 // Local position of a solar-system target: light-time corrected direction from the observer, apparent
 // place, magnitude, illumination, and elongation. The Earth and the Sun come from a source.
-function solarSystemPosition(model: SolarSystemModel, time: Time, isSun: boolean, source: EphemerisSource): Omit<SkyPosition, 'source' | 'fallbackReason' | 'time'> {
+function solarSystemPosition(model: SolarSystemModel, time: Time, isSun: boolean, source: EphemerisSource): Omit<SkyPosition, 'source' | 'time'> {
 	const direction: MutVec3 = [0, 0, 0]
 	topocentricDirection(model.state, (t) => observerBarycentric(t, source), time, LIGHT_TIME_ITERATIONS, direction)
 	const [rightAscensionJ2000, declinationJ2000] = eraC2s(...direction)

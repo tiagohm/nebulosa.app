@@ -35,7 +35,7 @@ function cohort(cohortId: string, filter: string, fieldId = 'f1', updatedAt = 1,
 }
 
 function newRuntime() {
-	return proxy<LiveStackingRuntime>({ sessions: {}, memoryBudget: 0, memoryUsed: 0, pending: {}, errors: {} })
+	return proxy<LiveStackingRuntime>({ sessions: {}, memoryBudget: 0, pending: {}, errors: {} })
 }
 
 describe('live stacking store', () => {
@@ -62,7 +62,7 @@ describe('live stacking store', () => {
 		await refreshLiveStacking(state, () => Promise.resolve(Response.json(snapshot)))
 		expect(state.sessions.s1.state).toBe('paused')
 		expect(state.sessions.s2.revision).toBe(1)
-		expect(state).toMatchObject({ memoryBudget: 100, memoryUsed: 10 })
+		expect(state).toMatchObject({ memoryBudget: 100 })
 	})
 
 	test('a session closed while a snapshot is fetched stays closed', async () => {
@@ -156,4 +156,13 @@ describe('session status', () => {
 		expect(liveDiscardText(session(1, { cohorts: [cohort('a', 'L'), cohort('b', 'R')] }))).toBe('Its 2 stacks of 2 frames (2 min 00 s of integration) will be discarded. None of it was saved. Captured files are never touched.')
 		expect(liveDiscardText(session(1, { cohorts: [cohort('a', 'L')], products: ['p1'] }))).toBe('Its stack of 1 frame (1 min 00 s of integration) will be discarded. What was saved from it stays as it was saved. Captured files are never touched.')
 	})
+})
+
+test('a session closed in the run of the server never comes back from a late answer', () => {
+	const state = newRuntime()
+	handleLiveStackingEvent(state, { type: 'liveStacking:updated', epoch: 'e1', revision: 2, session: session(2) })
+	handleLiveStackingEvent(state, { type: 'liveStacking:closed', epoch: 'e1', revision: 3, sessionId: session(2).sessionId })
+	// A command answered after the close carries the session as it was.
+	handleLiveStackingEvent(state, { type: 'liveStacking:updated', epoch: 'e1', revision: 2, session: session(2) })
+	expect(state.sessions).toEqual({})
 })

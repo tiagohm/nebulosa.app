@@ -17,7 +17,7 @@ Live Stacking gives that view, calibrated when the operator chooses masters, and
 - Groups frames by filter and acquisition cohort as [Image Stacking](image-stacking.md) keys them, and composes color views of mono stacks as it composes masters, sharing its color presets.
 - Calibrates with the masters the operator chose from the [Calibration Library](calibration-library.md), limited to the camera's [Equipment Catalog](equipment-catalog.md) camera, leased while read.
 - Serves its views as derived documents of the image store, so the viewer shows them and saves what it integrates.
-- Saves stacks as products recorded in the database and on disk, listed to open in Images (see [Persistence and State](persistence-and-state.md)).
+- Saves stacks as products recorded in the database and on disk; a stack just saved opens in Images (see [Persistence and State](persistence-and-state.md)).
 - Shows each session of the profile's connection in the status bar, though it is no operation, and reports a failed session and a capture that ended with nothing stacked through [Notifications](notifications.md).
 
 ## Rules and Limitations

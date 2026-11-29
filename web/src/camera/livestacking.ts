@@ -1,4 +1,4 @@
-import type { CalibrationMasterSummary, LiveExportTarget, LiveMasterKind, LiveSkipReason, LiveStackingCalibration, LiveStackingCohort, LiveStackingProduct, LiveStackingProductDetail, LiveStackingRecipe, LiveStackingSession, LiveStackingSnapshot, LiveStackingState, ServerEvent } from 'api'
+import type { CalibrationMasterSummary, LiveExportTarget, LiveMasterKind, LiveSkipReason, LiveStackingCalibration, LiveStackingCohort, LiveStackingProductDetail, LiveStackingRecipe, LiveStackingSession, LiveStackingSnapshot, LiveStackingState, ServerEvent } from 'api'
 import { nanoid } from 'nanoid'
 import { proxy, ref } from 'valtio'
 import { formatDuration } from '../format'
@@ -21,18 +21,18 @@ export interface LiveStackingRuntime {
 	epoch?: string
 	// Sessions, by id.
 	sessions: Record<string, LiveStackingSession>
-	// Memory budget of every session together, and what they use, in bytes.
+	// Memory budget of every session together, in bytes.
 	memoryBudget: number
-	memoryUsed: number
-	// Saved stacks, newest first; absent before they were fetched.
-	products?: readonly LiveStackingProduct[]
 	// Commands in flight and their failures, by command key.
 	pending: Record<string, boolean>
 	errors: Record<string, string>
 }
 
 // Live Stacking state of the tab.
-export const liveStackingRuntime = proxy<LiveStackingRuntime>({ sessions: {}, memoryBudget: 0, memoryUsed: 0, pending: {}, errors: {} })
+export const liveStackingRuntime = proxy<LiveStackingRuntime>({ sessions: {}, memoryBudget: 0, pending: {}, errors: {} })
+
+// Sessions of each runtime closed in the run of the server it follows, whose late answers never bring them back.
+const closedSessions = new WeakMap<LiveStackingRuntime, Set<string>>()
 
 // Base of the routes of Live Stacking.
 const BASE_URL = '/api/live-stacking'
@@ -136,10 +136,12 @@ function adoptEpoch(state: LiveStackingRuntime, epoch: string) {
 	if (state.epoch === epoch) return
 	state.epoch = epoch
 	state.sessions = {}
+	closedSessions.delete(state)
 }
 
-// Applies a session unless a newer revision of it is known.
+// Applies a session unless a newer revision of it is known or it was closed, as a command answered after its close is.
 function applySession(state: LiveStackingRuntime, session: LiveStackingSession) {
+	if (closedSessions.get(state)?.has(session.sessionId)) return
 	const known = state.sessions[session.sessionId]
 	if (known && known.revision > session.revision) return
 	state.sessions[session.sessionId] = ref(session)
@@ -154,10 +156,10 @@ export function handleLiveStackingEvent(state: LiveStackingRuntime, event: Serve
 	} else if (event.type === 'liveStacking:closed') {
 		adoptEpoch(state, event.epoch)
 		refreshes.updated(event.sessionId)
+		const closed = closedSessions.get(state) ?? new Set<string>()
+		closed.add(event.sessionId)
+		closedSessions.set(state, closed)
 		delete state.sessions[event.sessionId]
-	} else if (event.type === 'liveStacking:products') {
-		adoptEpoch(state, event.epoch)
-		if (state.products) void loadLiveProducts(state)
 	}
 }
 
@@ -182,7 +184,6 @@ export async function refreshLiveStacking(state: LiveStackingRuntime, request: A
 
 		state.sessions = sessions
 		state.memoryBudget = snapshot.memoryBudget
-		state.memoryUsed = snapshot.memoryUsed
 	} catch {
 		// The server is unreachable; the next socket open refreshes the snapshot.
 	} finally {
@@ -263,16 +264,6 @@ export async function closeLiveSession(state: LiveStackingRuntime, sessionId: st
 // Saves a stack or a composition of a session as a product. Resolves the product with the paths of its files.
 export function saveLiveStack(state: LiveStackingRuntime, sessionId: string, target: LiveExportTarget, request: ApiFetch = browserFetch) {
 	return command<LiveStackingProductDetail>(state, `export:${sessionId}`, `${BASE_URL}/sessions/${encodeURIComponent(sessionId)}/exports`, jsonInit('POST', target), request)
-}
-
-// Fetches the saved stacks.
-export async function loadLiveProducts(state: LiveStackingRuntime, request: ApiFetch = browserFetch) {
-	try {
-		const response = await request(`${BASE_URL}/products`)
-		if (response.ok) state.products = ref((await response.json()) as LiveStackingProduct[])
-	} catch {
-		// The server is unreachable; the products shown stay.
-	}
 }
 
 // Kinds of master a stack can be calibrated with, in the order they are chosen and described.

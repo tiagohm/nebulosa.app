@@ -917,9 +917,8 @@ export class ImageStore implements Disposable, ClientListener {
 		this.#retained.clear()
 		for (const id of lost) for (const listener of this.#discardListeners) listener(id)
 
-		const pending = [...this.#pending.values()]
+		const pending = this.#pending.values().toArray()
 		this.#pending.clear()
-
 		for (const resolvers of pending) resolvers.reject(new Error(reason))
 	}
 }

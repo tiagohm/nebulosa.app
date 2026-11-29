@@ -99,8 +99,11 @@ export class SpiceKernelJobs implements Disposable {
 
 	// Every job, active ones first, then the ended ones, newest first.
 	list(): SpiceKernelJob[] {
-		const jobs = [...this.#entries.values()].map((e) => e.job)
-		return jobs.sort((a, b) => Number(isEnded(a.state)) - Number(isEnded(b.state)) || b.createdAt - a.createdAt)
+		return this.#entries
+			.values()
+			.map((e) => e.job)
+			.toArray()
+			.sort((a, b) => Number(isEnded(a.state)) - Number(isEnded(b.state)) || b.createdAt - a.createdAt)
 	}
 
 	// Submits work under an intent key, or returns the queued or running job with the same key. Throws
@@ -192,7 +195,11 @@ export class SpiceKernelJobs implements Disposable {
 
 	// Forgets the oldest ended jobs beyond MAX_ENDED_JOBS.
 	#trim() {
-		const ended = [...this.#entries.values()].filter((e) => isEnded(e.job.state)).sort((a, b) => b.job.createdAt - a.job.createdAt)
+		const ended = this.#entries
+			.values()
+			.filter((e) => isEnded(e.job.state))
+			.toArray()
+			.sort((a, b) => b.job.createdAt - a.job.createdAt)
 		for (const entry of ended.slice(MAX_ENDED_JOBS)) this.#entries.delete(entry.job.jobId)
 	}
 }

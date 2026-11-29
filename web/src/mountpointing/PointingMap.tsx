@@ -69,7 +69,10 @@ export function PointingMap({ model, residuals, vectors, current, selected, onSe
 	const waypoints = useMemo(() => mapWaypoints(plan, samples, current, RADIUS), [plan, samples, current])
 	const errors = useMemo(() => new Map(residuals?.map((residual) => [residual.id, vectors === 'raw' ? ([residual.rawDx, residual.rawDy] as const) : ([residual.dx, residual.dy] as const)])), [residuals, vectors])
 	const magnification = errorMagnification(
-		[...errors.values()].map(([dx, dy]) => Math.hypot(dx, dy)),
+		errors
+			.values()
+			.map(([dx, dy]) => Math.hypot(dx, dy))
+			.toArray(),
 		RADIUS,
 	)
 	const size = RADIUS + MARGIN

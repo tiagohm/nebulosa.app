@@ -111,7 +111,10 @@ async function setup(calibrations = new GuidingCalibrationStore(AppDatabase.memo
 	const running = (kind: string) => {
 		const states = new Map<string, OperationEvent['operation']>()
 		for (const { operation } of operationEvents) if (operation.kind === kind) states.set(operation.operationId, operation)
-		return [...states.values()].filter((operation) => operation.state === 'running')
+		return states
+			.values()
+			.filter((operation) => operation.state === 'running')
+			.toArray()
 	}
 
 	watched.mount = mount

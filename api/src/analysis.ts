@@ -213,7 +213,7 @@ export class AnalysisScheduler<J extends AnalysisJob, R, P, V extends string> {
 
 	// Returns the jobs waiting or running and the latest ended ones, oldest first.
 	snapshot(): J[] {
-		const jobs = [...this.#recent.values(), ...[...this.#entries.values()].map((entry) => entry.job)]
+		const jobs = [...this.#recent.values(), ...this.#entries.values().map((entry) => entry.job)]
 		return jobs.sort((a, b) => a.queuedAt - b.queuedAt)
 	}
 

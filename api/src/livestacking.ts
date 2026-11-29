@@ -1277,7 +1277,7 @@ export class LiveStacking implements Disposable {
 		const state: LiveStackingState = session.phase === 'active' ? (session.current ? 'processing' : 'waiting') : session.phase
 		let backlogBytes = 0
 		for (const entry of session.queue) backlogBytes += entry.bytes?.byteLength ?? 0
-		return { ...session.summary, state, counters: { ...session.counters }, skips: { ...session.skips }, backlogBytes, fields: [...session.fields], cohorts: [...session.cohorts.values()] }
+		return { ...session.summary, state, counters: { ...session.counters }, skips: { ...session.skips }, backlogBytes, fields: [...session.fields], cohorts: session.cohorts.values().toArray() }
 	}
 
 	// Publishes a changed session and returns its state.

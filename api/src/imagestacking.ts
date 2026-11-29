@@ -706,7 +706,11 @@ export class ImageStacking implements Disposable {
 	// Builds the snapshot.
 	snapshot(): ImageStackingSnapshot {
 		const projects = this.store.projects().map((project) => projectSummary(project, this.store.facts(project.projectId)))
-		const jobs = [...this.#jobs.values()].toSorted((a, b) => b.createdAt - a.createdAt).map(jobSummary)
+		const jobs = this.#jobs
+			.values()
+			.map(jobSummary)
+			.toArray()
+			.sort((a, b) => b.createdAt - a.createdAt)
 		return { epoch: this.#epoch, revision: this.#revision, projects, jobs }
 	}
 
@@ -723,7 +727,11 @@ export class ImageStacking implements Disposable {
 		const next: StackingJob = { ...job, ...patch, updatedAt: Math.max(Date.now(), job.updatedAt + 1) }
 		this.#jobs.set(next.jobId, next)
 
-		const ended = [...this.#jobs.values()].filter((other) => !ACTIVE_JOB_STATES.has(other.state)).toSorted((a, b) => b.updatedAt - a.updatedAt)
+		const ended = this.#jobs
+			.values()
+			.filter((other) => !ACTIVE_JOB_STATES.has(other.state))
+			.toArray()
+			.sort((a, b) => b.updatedAt - a.updatedAt)
 		for (const old of ended.slice(KEPT_JOBS)) this.#jobs.delete(old.jobId)
 
 		this.listener({ type: 'imageStacking:jobUpdated', epoch: this.#epoch, revision: ++this.#revision, job: jobSummary(next) })
@@ -1151,7 +1159,7 @@ export class ImageStacking implements Disposable {
 
 	// Throws while an analysis or a run works, since both read and write the measurements of frames.
 	#ensureIdle() {
-		if (this.#starting.has('work') || [...this.#jobs.values()].some((job) => (job.type === 'analysis' || job.type === 'integration') && ACTIVE_JOB_STATES.has(job.state))) throw new StackingError('Another analysis or integration is running', 409, 'jobConflict')
+		if (this.#starting.has('work') || this.#jobs.values().some((job) => (job.type === 'analysis' || job.type === 'integration') && ACTIVE_JOB_STATES.has(job.state))) throw new StackingError('Another analysis or integration is running', 409, 'jobConflict')
 	}
 
 	// Runs setUp, which creates a job of kind after awaiting what it needs, as the one start of kind in progress: until it
@@ -1394,7 +1402,7 @@ export class ImageStacking implements Disposable {
 	async startComposition(projectId: string, composition: StackingComposition) {
 		await this.ready()
 		const project = this.#project(projectId)
-		if (this.#starting.has('composition') || [...this.#jobs.values()].some((job) => job.type === 'composition' && ACTIVE_JOB_STATES.has(job.state))) throw new StackingError('Another composition is running', 409, 'jobConflict')
+		if (this.#starting.has('composition') || this.#jobs.values().some((job) => job.type === 'composition' && ACTIVE_JOB_STATES.has(job.state))) throw new StackingError('Another composition is running', 409, 'jobConflict')
 		return await this.#settingUp('composition', () => this.#startComposition(project, composition))
 	}
 
@@ -1640,7 +1648,7 @@ export class ImageStacking implements Disposable {
 	async startRun(projectId: string, request: StackingRunRequest) {
 		await this.ready()
 		const project = this.#project(projectId)
-		const known = [...this.#jobs.values()].find((job) => job.type === 'integration' && job.projectId === projectId && job.token === request.token)
+		const known = this.#jobs.values().find((job) => job.type === 'integration' && job.projectId === projectId && job.token === request.token)
 		if (known) return jobSummary(known)
 		const key = `${projectId}:${request.token}`
 		const starting = this.#runStarts.get(key)

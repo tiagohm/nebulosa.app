@@ -182,7 +182,11 @@ class IndexCache {
 		}
 
 		for (const tiles of groups.values()) {
-			const paths = [...tiles.values()].map(({ path }) => path).sort()
+			const paths = tiles
+				.values()
+				.map(({ path }) => path)
+				.toArray()
+				.sort()
 
 			try {
 				this.#nebulosa.push(new NebulosaQuadIndex(paths))

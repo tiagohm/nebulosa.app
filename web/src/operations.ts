@@ -125,7 +125,7 @@ export function operationsEndedBy(state: Pick<OperationsState, 'operations'>, de
 		for (const operation of runningOn(state, device.connectionId, device.id)) if (!ended.has(operation.operationId)) ended.set(operation.operationId, `${OPERATION_LABELS[operation.kind][1]} on ${device.name}`)
 	}
 
-	return [...ended.values()]
+	return ended.values().toArray()
 }
 
 // Returns whether a running operation holds a device.

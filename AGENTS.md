@@ -118,6 +118,7 @@ Follow the OXC configuration (`.oxfmtrc.json`, `.oxlintrc.json`) and `.editorcon
 - Use `import type`, `export type`, `satisfies`, and `as const` where they preserve intent and inference.
 - Await promises. Mark intentional fire-and-forget work with `void` and explicit error handling.
 - Throw only `Error` instances. Normalize unknown failures at API boundaries.
+- Prefer iterator helpers on map values instead of spreading them into arrays.
 
 ### Backend (`api`)
 

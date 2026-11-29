@@ -178,7 +178,7 @@ export function flatWizardResultNotes(filters: readonly Pick<FlatWizardFilterRun
 		else notes.set(key, { filters: [name], ...note })
 	}
 
-	return [...notes.values()]
+	return notes.values().toArray()
 }
 
 // Builds the start request of the Flat Wizard form of a camera. The frames take the camera settings of Camera

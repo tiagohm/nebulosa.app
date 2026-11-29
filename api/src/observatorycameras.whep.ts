@@ -167,7 +167,7 @@ export class WhepBroker {
 
 	// Forgets every session at once, as when the gateway process ended.
 	clear() {
-		const cameras = new Set([...this.#sessions.values()].map((session) => session.cameraId))
+		const cameras = new Set(this.#sessions.values().map((session) => session.cameraId))
 		this.#sessions.clear()
 		for (const cameraId of cameras) this.listener(cameraId)
 	}

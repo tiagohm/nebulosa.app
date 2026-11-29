@@ -336,8 +336,8 @@ test('a frame sink receives every light frame of a preview-only capture with an 
 
 	const { sessionId } = session()!
 	expect(calls).toEqual([...[1, 2, 3, 4].map((generation) => ['captured', `${sessionId}:${generation}`, generation, true] as const), ['ended', sessionId]])
-	expect(new Set([...bytes.values()].map((data) => data.buffer)).size).toBe(4)
-	expect([...bytes.values()].every((data) => data.byteLength > 2880)).toBeTrue()
+	expect(new Set(bytes.values().map((data) => data.buffer)).size).toBe(4)
+	expect(bytes.values().every((data) => data.byteLength > 2880)).toBeTrue()
 	expect(frames().length).toBeLessThanOrEqual(4)
 })
 

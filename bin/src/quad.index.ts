@@ -412,8 +412,11 @@ async function gaiaConeStars(cone: SkyCone, nside: number, perCell: number) {
 		}
 	}
 
-	const selected = [...byCell.values()].flatMap((list) => list.sort(SelectedStarComparator).slice(0, 2 * perCell))
-	selected.sort(SelectedStarComparator)
+	const selected = byCell
+		.values()
+		.flatMap((list) => list.sort(SelectedStarComparator).slice(0, 2 * perCell))
+		.toArray()
+		.sort(SelectedStarComparator)
 
 	const n = selected.length
 	const vectors = new Float64Array(n * 3)

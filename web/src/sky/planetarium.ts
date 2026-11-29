@@ -1074,7 +1074,7 @@ export class Planetarium {
 		if (key === this.#minorKey || !this.celestial.isLayerVisible('movingBodies')) return
 
 		const selected = skyState.selection?.key
-		const objects = [...remembered.values(), ...[...this.#kernelBodies.values()].filter((object) => !remembered.get(object.key))].filter((object) => object.ref.kind === 'minorBody' && object.key !== selected)
+		const objects = [...remembered.values(), ...this.#kernelBodies.values().filter((object) => !remembered.get(object.key))].filter((object) => object.ref.kind === 'minorBody' && object.key !== selected)
 		this.#minorKey = key
 		if (objects.length === 0) return
 

@@ -149,7 +149,7 @@ export function normalizeOmmRecords(records: readonly unknown[]): NormalizedBatc
 		else accepted.set(result.noradId, result)
 	}
 
-	return { records: [...accepted.values()], rejected }
+	return { records: accepted.values().toArray(), rejected }
 }
 
 // Normalizes a CelesTrak SATCAT JSON answer. Fields the catalog leaves null or blank stay absent; a record without a
@@ -186,7 +186,7 @@ export function normalizeSatcatRecords(records: readonly unknown[]): NormalizedB
 		accepted.set(noradId, { noradId, name, cosparId: text(source.OBJECT_ID), catalog })
 	}
 
-	return { records: [...accepted.values()], rejected }
+	return { records: accepted.values().toArray(), rejected }
 }
 
 // Converts the epoch of a TLE (two-digit year and 1-based fractional day of year) to an OMM epoch with microseconds.
@@ -268,5 +268,5 @@ export function normalizeImport(input: string): NormalizedBatch<NormalizedElemen
 		i++
 	}
 
-	return found ? { records: [...accepted.values()], rejected } : undefined
+	return found ? { records: accepted.values().toArray(), rejected } : undefined
 }

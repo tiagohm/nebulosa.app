@@ -152,7 +152,7 @@ export class EquipmentCatalog implements CameraBindings {
 
 		const { hardwareId } = device
 		const binding: CameraBinding = { hardwareId, connectionId, deviceId, deviceName: device.name, cameraId, boundAt: now }
-		const previous = [...bindings.values()].filter((entry) => entry.hardwareId !== hardwareId && entry.cameraId === cameraId)
+		const previous = bindings.values().filter((entry) => entry.hardwareId !== hardwareId && entry.cameraId === cameraId)
 		this.database.write(() => {
 			this.database.db.query('DELETE FROM equipment_camera_bindings WHERE camera_id = ? AND hardware_id <> ?').run(cameraId, hardwareId)
 			this.database.db

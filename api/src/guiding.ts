@@ -825,8 +825,10 @@ interface Session {
 	// Scope the root, the runs, and the commands of the session acquire with: the coordinator, or the token scope of the
 	// reservation a caller composing tools admitted it under.
 	readonly scope: OperationScope
-	// Ends the guideOutput.guiding record of the open run.
-	run?: { readonly id: string; readonly ended: PromiseWithResolvers<OperationResult<void>> }
+	// Open run, whose guideOutput.guiding record follows the result of its operation: the run's own end, once its cleanup
+	// released the guide output. ended is the end the session resolves instead for a run whose operation had already ended
+	// when the session saw it.
+	run?: { readonly id: string; readonly ended?: PromiseWithResolvers<OperationResult<void>> }
 	preview: { decoding: boolean; next?: PendingPreview }
 	// Whether the session is ending or ended.
 	ending: boolean
@@ -1976,14 +1978,17 @@ export class GuidingSessions implements Disposable {
 
 		if (run !== undefined && run.id !== snapshot.runId) {
 			session.run = undefined
-			run.ended.resolve(snapshot.lost && snapshot.failure ? failedOperationResult(snapshot.failure.reason, snapshot.failure.detail) : successfulOperationResult(undefined))
+			run.ended?.resolve(snapshot.lost && snapshot.failure ? failedOperationResult(snapshot.failure.reason, snapshot.failure.detail) : successfulOperationResult(undefined))
 			this.#update(session, { runOperationId: undefined })
 		}
 
 		if (session.run === undefined && snapshot.runId !== undefined) {
-			const ended = Promise.withResolvers<OperationResult<void>>()
-			session.run = { id: snapshot.runId, ended }
-			const record = this.operations.track('guideOutput.guiding', session.summary.mount ? [session.summary.guideOutput, session.summary.mount] : [session.summary.guideOutput], ended.promise)
+			// The record ends with the run's operation, which the toolkit leaves only once its cleanup proved the guide output
+			// at rest, failed if it could not: never when the guider merely let the run go.
+			const handle = this.operations.coordinator.get<void>(snapshot.runId)
+			const ended = handle ? undefined : Promise.withResolvers<OperationResult<void>>()
+			session.run = { id: snapshot.runId, ...(ended && { ended }) }
+			const record = this.operations.track('guideOutput.guiding', session.summary.mount ? [session.summary.guideOutput, session.summary.mount] : [session.summary.guideOutput], handle ? handle.result : ended!.promise)
 			this.#update(session, { runOperationId: record.operationId })
 		}
 
@@ -2004,7 +2009,7 @@ export class GuidingSessions implements Disposable {
 		session.decoder[Symbol.dispose]()
 		this.#dropDark(session)
 		session.preview.next = undefined
-		session.run?.ended.resolve(result)
+		session.run?.ended?.resolve(result)
 		session.run = undefined
 		this.#update(session, { active: false, guideOutputHeld: false, pulsesAdmitted: false, runOperationId: undefined, exposureProgress: undefined, ...(failure && { failure }), endedAt: Date.now() })
 		session.ended.resolve(result)

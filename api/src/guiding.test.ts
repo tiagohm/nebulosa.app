@@ -5,6 +5,7 @@ import { join } from 'path'
 import { localSiderealTime } from 'nebulosa/src/astronomy/observer/location'
 import { timeUnix } from 'nebulosa/src/astronomy/time/time'
 import { GuideOutputCommander } from 'nebulosa/src/devices/commanders/guideoutput'
+import type { Mount } from 'nebulosa/src/devices/indi/device'
 import { type OperationContext, type OperationResult, successfulOperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { writeFits } from 'nebulosa/src/io/formats/fits/fits'
@@ -61,7 +62,14 @@ async function setup(calibrations = new GuidingCalibrationStore(AppDatabase.memo
 	const { id } = await manager.connect({ type: 'SIMULATOR' })
 	const client = manager.client(id)!
 	const operationEvents: OperationEvent[] = []
-	const operations = new OperationRegistry(manager.devices, (event) => operationEvents.push(event))
+	// Whether the mount was free when each operation published its end, by operation id.
+	const mountFreeAtEnd = new Map<string, boolean>()
+	// Mount watched, known once the devices connected.
+	const watched: { mount?: Mount } = {}
+	const operations = new OperationRegistry(manager.devices, (event) => {
+		operationEvents.push(event)
+		if (event.operation.state !== 'running' && watched.mount) mountFreeAtEnd.set(event.operation.operationId, operations.available(watched.mount))
+	})
 	disposables.push(operations)
 	const images = new ImageStore()
 	const frameEvents: CaptureFrameEvent[] = []
@@ -106,7 +114,8 @@ async function setup(calibrations = new GuidingCalibrationStore(AppDatabase.memo
 		return [...states.values()].filter((operation) => operation.state === 'running')
 	}
 
-	return { manager, client, id, operations, operationEvents, images, frames, frameEvents, guiding, events, camera, cameraId, mount, mountId, guideOutputId, summary, running }
+	watched.mount = mount
+	return { manager, client, id, operations, operationEvents, images, frames, frameEvents, guiding, events, camera, cameraId, mount, mountId, guideOutputId, summary, running, mountFreeAtEnd }
 }
 
 type Setup = Awaited<ReturnType<typeof setup>>
@@ -270,7 +279,8 @@ describe('guiding', () => {
 		const progress = () => context.events.findLast((event) => event.type === 'guiding:updated' && event.session.calibrating !== undefined)
 		await waitUntil(() => progress() !== undefined)
 		expect(progress()).toMatchObject({ session: { calibrating: { maxRaSteps: 20, raTarget: 12, decTarget: 10, clearingTarget: 4, decReturn: true, maxBadFrames: 3 } } })
-		expect(context.summary()?.runOperationId).toBe(context.running('guideOutput.guiding')[0].operationId)
+		const runOperationId = context.summary()?.runOperationId
+		expect(runOperationId).toBe(context.running('guideOutput.guiding')[0].operationId)
 		expect(context.operations.available(context.mount)).toBeFalse()
 		// The target is in use while guiding.
 		expect(context.guiding.clearTarget(sessionId).status).toBe(422)
@@ -282,6 +292,8 @@ describe('guiding', () => {
 		expect(context.summary()?.calibrating).toBeUndefined()
 		await waitUntil(() => context.running('guideOutput.guiding').length === 0)
 		expect(context.operations.available(context.mount)).toBeTrue()
+		// The record of the run ends with the run itself, once its cleanup released the guide output and the mount.
+		expect(context.mountFreeAtEnd.get(runOperationId!)).toBeTrue()
 		expect(context.guiding.clearTarget(sessionId).status).toBe(204)
 
 		// The control events are kept in order, and the page says when the requested position is still covered.

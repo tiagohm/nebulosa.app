@@ -584,13 +584,14 @@ function geometryAt(night: PlanningNight, target: ResolvedTarget, time: number):
 	return { ...geometry, distance: vecLength(direction), magnitude: magnitude !== undefined && Number.isFinite(magnitude) ? magnitude : undefined }
 }
 
-// Score inputs of an instant inside a window of a given length.
-function scoreInput(geometry: InstantGeometry, constraints: ObservingConstraints, windowMs: number, requiredMs: number) {
+// Score inputs of an instant inside a window of a given length; `moon` says the target is the Moon, which its own light
+// never interferes with.
+function scoreInput(geometry: InstantGeometry, constraints: ObservingConstraints, windowMs: number, requiredMs: number, moon: boolean) {
 	const sky = constraints.mode !== 'planetary'
 	return {
 		altitude: geometry.altitude,
 		sunAltitude: sky ? geometry.sunAltitude : undefined,
-		moonInterference: sky ? moonInterference(geometry.moonIllumination, geometry.moonAltitude, geometry.moonSeparation) : undefined,
+		moonInterference: sky && !moon ? moonInterference(geometry.moonIllumination, geometry.moonAltitude, geometry.moonSeparation) : undefined,
 		availableDurationHours: windowMs / HOUR_MS,
 		requiredDurationHours: requiredMs / HOUR_MS,
 	}
@@ -634,7 +635,10 @@ function diagnose(night: PlanningNight, target: ResolvedTarget, constraints: Obs
 // Analyzes a resolved target over a night: its windows under the constraints, its culmination, its display samples, the
 // reasons it is not (fully) observable, and its best score. Pure and synchronous; a long night of a slow body costs a
 // few tens of milliseconds.
-export function analyzeTarget(night: PlanningNight, target: ResolvedTarget, constraints: ObservingConstraints, requestedDurationMs?: number): TargetAnalysis {
+export function analyzeTarget(night: PlanningNight, target: ResolvedTarget, requested: ObservingConstraints, requestedDurationMs?: number): TargetAnalysis {
+	// The Moon is never kept away from itself: its separation from the Moon is always zero.
+	const moon = target.ref.kind === 'body' && target.ref.code === '301'
+	const constraints = moon ? { ...requested, minimumMoonSeparation: undefined } : requested
 	const step = target.step ?? SEARCH_STEP_DAYS
 	const sources = { sunAt: night.sunAt, moonAt: night.moonAt, step }
 	const all = visibilityWindows(target.directionAt, night.location, night.start, night.end, visibilityConstraints(constraints), sources).map((e) => ({ start: timeToUnixMillis(e.start), end: timeToUnixMillis(e.end) }))
@@ -656,7 +660,7 @@ export function analyzeTarget(night: PlanningNight, target: ResolvedTarget, cons
 		let bestGeometry = candidates[0][1]
 
 		for (const [time, geometry] of candidates) {
-			const value = observationScore(scoreInput(geometry, constraints, durationMs, required), options)
+			const value = observationScore(scoreInput(geometry, constraints, durationMs, required, moon), options)
 
 			if (value > bestScore) {
 				bestScore = value
@@ -668,14 +672,14 @@ export function analyzeTarget(night: PlanningNight, target: ResolvedTarget, cons
 		windows.push({ start: stretch.start, end: stretch.end, durationMs, bestScore, bestAt })
 
 		if (!score || bestScore > score.value) {
-			score = { value: bestScore, at: bestAt, factors: observationScoreFactors(scoreInput(bestGeometry, constraints, durationMs, required), options), modelVersion: OBSERVING_SCORE_MODEL_VERSION }
+			score = { value: bestScore, at: bestAt, factors: observationScoreFactors(scoreInput(bestGeometry, constraints, durationMs, required, moon), options), modelVersion: OBSERVING_SCORE_MODEL_VERSION }
 		}
 	}
 
 	for (const [time, geometry] of geometries) {
 		const window = windows.find((e) => time >= e.start && time <= e.end)
 		const airmass = geometry.altitude > 0 ? airmassKastenYoung(geometry.altitude) : undefined
-		const value = window ? observationScore(scoreInput(geometry, constraints, window.durationMs, required), options) : undefined
+		const value = window ? observationScore(scoreInput(geometry, constraints, window.durationMs, required, moon), options) : undefined
 		samples.push({ time, altitude: geometry.altitude, azimuth: geometry.azimuth, airmass, sunAltitude: geometry.sunAltitude, moonAltitude: geometry.moonAltitude, moonSeparation: geometry.moonSeparation, score: value, distance: geometry.distance, magnitude: geometry.magnitude })
 	}
 

@@ -161,6 +161,13 @@ describe('analysis', () => {
 		expectFinite(analysis)
 	})
 
+	test('the Moon is not kept away from itself by a Moon separation limit', async () => {
+		const analysis = await analyze({ target: { kind: 'body', code: '301' }, eveningDate: '2026-11-24', constraints: OBSERVING_PRESETS.visual })
+		expect(analysis.reasons).not.toContain('moonTooClose')
+		expect(analysis.status).not.toBe('notObservable')
+		expect(analysis.score?.factors.moon).toBeUndefined()
+	})
+
 	test('an unknown catalog object is unresolved, not an error', async () => {
 		expect(await analyze({ target: { kind: 'catalog', id: 999 } })).toMatchObject({ status: 'unresolved', reasons: ['unresolvedTarget'], name: 'Catalog object 999', windows: [], samples: [] })
 	})

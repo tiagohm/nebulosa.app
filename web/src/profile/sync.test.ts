@@ -66,6 +66,22 @@ async function settle(sync: WorkspaceSync) {
 }
 
 describe('loading', () => {
+	test('a first read the server did not answer is read again until the workspace loads', async () => {
+		const connections = proxy<ConnectionState>({ open: false, connections: [], servers: [], errors: {} })
+		const profiles = proxy<ProfileState>({ profiles: [], activeId: '', open: false })
+		const status = proxy<WorkspaceSyncState>({ loaded: false })
+		let reads = 0
+		const request = (() => (++reads === 1 ? Promise.resolve(Response.json({ error: 'The database is locked' }, { status: 500 })) : Promise.resolve(Response.json(NEW_WORKSPACE)))) as unknown as typeof fetch
+		const sync = new WorkspaceSync(connections, profiles, proxy<SiteState>({ sites: [] }), status, request, 0, proxy<CatalogState>({ cameras: [], telescopes: [] }))
+		stops.push(sync.start())
+
+		expect(await sync.refresh()).toBeFalse()
+		expect(status.loaded).toBeFalse()
+		await Bun.sleep(3200)
+		expect(reads).toBe(2)
+		expect(status.loaded).toBeTrue()
+	})
+
 	test('the workspace of the server becomes the tab, on the first profile', async () => {
 		const workspace: WorkspaceSnapshot = {
 			connections: [{ id: 'c1', name: 'Simulator', type: 'SIMULATOR', host: '', port: 7624, revision: 2 }],

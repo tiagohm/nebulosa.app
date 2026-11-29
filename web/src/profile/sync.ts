@@ -21,7 +21,8 @@ import { type CameraSettings, type MountRemoteBinding, type Profile, PROFILE_SET
 // Delay after the latest change before the changes are written, in milliseconds, so an edit typed key by key is written once.
 export const WRITE_DELAY = 400
 
-// Delay before writing again after the server could not be reached, in milliseconds.
+// Delay before writing again after the server could not be reached, or reading again a workspace never loaded that it did
+// not answer, in milliseconds.
 const RETRY_DELAY = 3000
 
 // Most times a snapshot is read again because a write completed while it was read.
@@ -323,6 +324,10 @@ export class WorkspaceSync {
 	readonly #writing = new Map<string, string | undefined>()
 	// Timer of the next write.
 	#timer?: ReturnType<typeof setTimeout>
+	// Read of the workspace again, while it was never loaded and the latest read failed.
+	#retry?: ReturnType<typeof setTimeout>
+	// Whether the synchronization runs (see start).
+	#running = false
 	// Writes in progress, while they run.
 	#flushing?: Promise<void>
 	// Number of the latest refresh, so an older one never applies.
@@ -356,19 +361,24 @@ export class WorkspaceSync {
 		const stops = [subscribe(this.connections, () => this.#scan()), subscribe(this.sites, () => this.#scan()), subscribe(this.catalog, () => this.#scan()), subscribe(this.profiles, () => this.#scan())]
 		const hide = () => void this.flush()
 		globalThis.addEventListener?.('pagehide', hide)
+		this.#running = true
 
 		return () => {
 			for (const stop of stops) stop()
 			globalThis.removeEventListener?.('pagehide', hide)
 			clearTimeout(this.#timer)
+			clearTimeout(this.#retry)
+			this.#running = false
 		}
 	}
 
 	// Reads the workspace from the server and applies it to every unit the tab is not writing; the first one makes the
-	// workspace loaded. Read again when a write completed meanwhile. Returns false when the server is unreachable or a
-	// later refresh started.
+	// workspace loaded. Read again when a write completed meanwhile, and after RETRY_DELAY while the workspace was never
+	// loaded and the server did not answer it, since the shell waits for it and a socket already open never reopens.
+	// Returns false when the server is unreachable or a later refresh started.
 	async refresh(): Promise<boolean> {
 		const refresh = ++this.#refreshes
+		clearTimeout(this.#retry)
 		this.#refreshing = true
 		this.#touched.clear()
 		// Events held for a load an earlier refresh failed to make are older than this snapshot.
@@ -380,6 +390,7 @@ export class WorkspaceSync {
 			if (refresh === this.#refreshes) {
 				this.#refreshing = false
 				this.#touched.clear()
+				if (!this.status.loaded && this.#running) this.#retry = setTimeout(() => void this.refresh(), RETRY_DELAY)
 			}
 		}
 	}

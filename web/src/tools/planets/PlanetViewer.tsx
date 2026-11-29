@@ -343,7 +343,7 @@ export function PlanetViewer({ state, positions, orientation, box, radiiPerPixel
 					<g>
 						<line x1={scaleX} x2={scaleX + scaleLength} y1={scaleY} y2={scaleY} stroke="var(--color-ink-200)" strokeWidth={stroke} />
 						<text x={scaleX} y={scaleY - 6 * pixel} fontSize={11 * pixel} fill="var(--color-ink-300)">
-							{scale < 1 ? `${scale}″` : scale < 60 ? `${scale}″` : `${scale / 60}′`}
+							{scale < 1 ? `${Number(scale.toFixed(2))}″` : scale < 60 ? `${Number(scale.toFixed(2))}″` : `${Number((scale / 60).toFixed(2))}′`}
 						</text>
 					</g>
 				)}

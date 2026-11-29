@@ -50,9 +50,11 @@ export function openNotificationTarget(target: NotificationTarget | undefined, c
 		navigate(context.route, { workspace: 'tools', tool: target.tool, group: target.group }, context.history)
 	} else if (target.kind === 'cameraTool') {
 		const key = cameraTabKey(target.connectionId, target.deviceId)
-		selectImage(context.images, key)
-		selectImageTool(context.images, key, target.tool)
-		navigate(context.route, { workspace: 'images' }, context.history)
+		// The camera tab and its tool are chosen only once the leave guard lets the tab go to Images.
+		navigate(context.route, { workspace: 'images' }, context.history, () => {
+			selectImage(context.images, key)
+			selectImageTool(context.images, key, target.tool)
+		})
 	} else {
 		navigate(context.route, { workspace: 'equipment', device: target.deviceId }, context.history)
 	}

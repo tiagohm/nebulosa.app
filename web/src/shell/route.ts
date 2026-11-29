@@ -248,10 +248,12 @@ export function setLeaveGuard(guard: LeaveGuard): () => void {
 }
 
 // Navigates the tab to a route, adding a history entry when the path changes, once the leave guard lets it leave the
-// path shown. Navigation only changes what is shown: it never connects, disconnects, or stops anything.
-export function navigate(state: RouteState, route: Route, history: Pick<History, 'pushState'> = window.history) {
+// path shown; entering runs then, right before the route is shown, to prepare what it shows (never when the guard holds
+// the navigation for good). Navigation only changes what is shown: it never connects, disconnects, or stops anything.
+export function navigate(state: RouteState, route: Route, history: Pick<History, 'pushState'> = window.history, entering?: () => void) {
 	const go = () => {
 		if (routePath(route) !== routePath(state.route)) history.pushState(null, '', routePath(route))
+		entering?.()
 		show(state, route)
 	}
 

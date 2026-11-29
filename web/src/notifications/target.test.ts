@@ -3,7 +3,7 @@ import type { NotificationTarget } from 'api'
 import { proxy } from 'valtio'
 import { cameraTabKey } from '../images/cameratabs'
 import type { ImagesState } from '../images/images'
-import type { RouteState } from '../shell/route'
+import { type RouteState, setLeaveGuard } from '../shell/route'
 import { openNotificationTarget, targetAvailable, unavailableReason } from './target'
 
 const tab = cameraTabKey('c', 'cam')
@@ -25,6 +25,25 @@ test('opens the tool of the camera tab of a session', () => {
 	expect(context.images.tools[tab]?.tool).toBe('guiding')
 	expect(context.route.route).toEqual({ workspace: 'images' })
 	expect(context.paths).toEqual(['/images'])
+})
+
+test('a camera tab is chosen only once the leave guard lets the tab go', () => {
+	const context = newContext()
+	let proceed: (() => void) | undefined
+	const removeGuard = setLeaveGuard((go) => {
+		proceed = go
+		return false
+	})
+
+	expect(openNotificationTarget({ kind: 'cameraTool', connectionId: 'c', deviceId: 'cam', tool: 'guiding' }, context)).toBeTrue()
+	expect(context.images.activeKey).toBe('file:a')
+	expect(context.images.tools[tab]?.tool).toBe('inspector')
+
+	proceed?.()
+	removeGuard()
+	expect(context.images.activeKey).toBe(tab)
+	expect(context.images.tools[tab]?.tool).toBe('guiding')
+	expect(context.route.route).toEqual({ workspace: 'images' })
 })
 
 test('opens a device of the watched connection in Equipment Control', () => {

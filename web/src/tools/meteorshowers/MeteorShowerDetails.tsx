@@ -127,8 +127,10 @@ export interface MeteorShowerDetailsProps {
 	readonly constraints: string
 	// Opens the constraints in the panel.
 	readonly onConstraints: () => void
-	// Activity curve of the year of the next occurrence; absent while reading.
+	// Activity curve of the year of the next occurrence; absent while reading or when it could not be read.
 	readonly activity?: MeteorActivityCurve
+	// Why the activity curve could not be read.
+	readonly activityError?: string
 	// Ranking of nights, its state, and how many evenings it spans.
 	readonly ranking?: Ranking
 	readonly rankingLoading: boolean
@@ -140,7 +142,7 @@ export interface MeteorShowerDetailsProps {
 }
 
 // Details of a shower.
-export function MeteorShowerDetails({ detail, night, nightLoading, nightError, minimumAltitude, site, timeZone, eveningDate, tonightDate, onEvening, nightBar, constraints, onConstraints, activity, ranking, rankingLoading, rankingError, rankedNights, onRank, forecast }: MeteorShowerDetailsProps) {
+export function MeteorShowerDetails({ detail, night, nightLoading, nightError, minimumAltitude, site, timeZone, eveningDate, tonightDate, onEvening, nightBar, constraints, onConstraints, activity, activityError, ranking, rankingLoading, rankingError, rankedNights, onRank, forecast }: MeteorShowerDetailsProps) {
 	const activityNow = ACTIVITY_LABELS[detail.activityNow.state]
 	const visual = detail.visual
 	// Evenings are named in the site's zone, whatever zone the instants are read in.
@@ -270,7 +272,7 @@ export function MeteorShowerDetails({ detail, night, nightLoading, nightError, m
 
 			<div className="flex flex-col gap-2">
 				<SectionHeading as="h3">Activity</SectionHeading>
-				{activity ? <MeteorActivityChart curve={activity} timeZone={timeZone} now={Date.now()} /> : <Notice>Reading the activity…</Notice>}
+				{activity ? <MeteorActivityChart curve={activity} timeZone={timeZone} now={Date.now()} /> : activityError ? <Notice error>{formatSentence(activityError)}</Notice> : <Notice>Reading the activity…</Notice>}
 				{activity?.profile && <Notice>Profile of Moorhead et al. (2019), the NASA Meteoroid Environment Office forecast parameters: a model of a typical year.</Notice>}
 			</div>
 

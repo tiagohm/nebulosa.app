@@ -4,7 +4,7 @@ import { shiftMonth } from '../../location/calendar'
 import { parseRoute, routePath } from '../../shell/route'
 import type { PlannerIo } from '../planetary/planetary'
 import { meteorCalendarWeeks } from './MeteorShowerCalendar'
-import { addDays, calendarRequest, createMeteorShowersState, daysBetween, listQuery, loadEvening, loadNight, loadPage, observingRequest, rankingRequest, rankingStartEvening, selectShower, setEvening } from './meteorshowers'
+import { addDays, calendarRequest, createMeteorShowersState, daysBetween, listQuery, loadActivity, loadEvening, loadForecast, loadNight, loadPage, observingRequest, rankingRequest, rankingStartEvening, selectShower, setEvening } from './meteorshowers'
 import { bestWindow, formatEvening, formatNightsAway, formatOccurrencePeak, formatOccurrencePeriod, formatPeak, occurrenceInstant } from './meteorshowers.format'
 import { handleMeteorShowersEvent, type MeteorShowerSourcesState, refreshIauCatalog } from './meteorshowers.sources'
 import { windowsWeather } from './meteorshowers.weather'
@@ -216,4 +216,28 @@ describe('weather', () => {
 		expect(windowsWeather(forecast('stale', 10, 5), [window])[0].assessment).toBe('unassessed')
 		expect(windowsWeather(forecast('fresh', 10, 5), [{ start: NOW + 10 * HOUR, end: NOW + 12 * HOUR }])[0]).toMatchObject({ assessment: 'notCovered', cloudCover: undefined })
 	})
+})
+
+test('the forecast of a place is read again once older than the server keeps it fresh', async () => {
+	const state = createMeteorShowersState()
+	const site = { name: 'Home', latitude: -23.5, longitude: -46.6, elevation: 760, timeZone: 'America/Sao_Paulo' }
+	let now = NOW
+	const requests: string[] = []
+	const io: PlannerIo = { fetch: (url) => (requests.push(url), Promise.resolve(json({ meteorology: { samples: [] } }))), time: () => now }
+
+	await loadForecast(state, site, 'p', io)
+	await loadForecast(state, site, 'p', io)
+	expect(requests).toHaveLength(1)
+	now += 31 * 60_000
+	await loadForecast(state, site, 'p', io)
+	expect(requests).toHaveLength(2)
+})
+
+test('a failed activity curve is kept to show why', async () => {
+	const state = createMeteorShowersState()
+	state.selected = 'iau:4'
+	const { io } = fakeIo(() => json({ error: 'The catalog is not available' }, 503))
+	await loadActivity(state, 2026, io)
+	expect(state.activity).toBeUndefined()
+	expect(state.activityError).toBe('The catalog is not available')
 })

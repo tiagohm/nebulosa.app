@@ -94,8 +94,6 @@ export interface MeteorShowersState {
 	month?: string
 	// Occurrences of the month.
 	calendar?: MeteorShowersCalendar
-	// Whether the month is being read.
-	calendarLoading: boolean
 	// Why the month could not be read.
 	calendarError?: string
 	// Id of the shower selected.
@@ -128,18 +126,14 @@ export interface MeteorShowersState {
 	activityError?: string
 	// Evenings the ranking spans.
 	rankedNights: number
-	// First evening of the ranking shown, YYYY-MM-DD; absent without one.
-	rankingStart?: string
 	// Ranking of the nights of the selected shower.
 	ranking?: MeteorNightRanking
 	// Whether the ranking is being computed.
 	rankingLoading: boolean
 	// Why the ranking could not be computed.
 	rankingError?: string
-	// Astro Weather forecast of the location, with the place it is for (locationKey).
-	forecast?: { readonly place: string; readonly forecast: AstroWeatherForecast }
-	// Why the forecast could not be read.
-	forecastError?: string
+	// Astro Weather forecast of the location, with the place it is for (locationKey) and when it was read, Unix milliseconds.
+	forecast?: { readonly place: string; readonly forecast: AstroWeatherForecast; readonly readAt: number }
 }
 
 // Creates the tab state of the tool.
@@ -153,7 +147,6 @@ export function createMeteorShowersState(): MeteorShowersState {
 		reachable: false,
 		offset: 0,
 		pageLoading: false,
-		calendarLoading: false,
 		detailLoading: false,
 		darkness: 'astronomical',
 		minimumAltitude: DEFAULT_MINIMUM_RADIANT_ALTITUDE,
@@ -235,7 +228,6 @@ export function calendarRequest(month: string, section: MeteorShowersSection): M
 export async function loadCalendar(state: MeteorShowersState, io: PlannerIo = browserPlannerIo) {
 	const month = (state.month ??= monthOfTime(io.time()))
 	const request = calendarGuard.begin()
-	state.calendarLoading = true
 
 	try {
 		const calendar = await fetchJson<MeteorShowersCalendar>(io, '/api/meteor-showers/calendar', jsonInit('POST', calendarRequest(month, state.section), request.signal))
@@ -246,8 +238,6 @@ export async function loadCalendar(state: MeteorShowersState, io: PlannerIo = br
 		if (aborted(error) || !request.current()) return
 		state.calendar = undefined
 		state.calendarError = errorMessage(error)
-	} finally {
-		if (request.current()) state.calendarLoading = false
 	}
 }
 
@@ -417,7 +407,6 @@ export async function loadRanking(state: MeteorShowersState, site: SiteLocation,
 	if (id === undefined) return
 	const request = rankingGuard.begin()
 	state.rankingLoading = true
-	state.rankingStart = start
 
 	try {
 		const ranking = await fetchJson<MeteorNightRanking>(io, `/api/meteor-showers/${encodeURIComponent(id)}/nights`, jsonInit('POST', rankingRequest(state, site, start), request.signal))
@@ -437,7 +426,6 @@ export async function loadRanking(state: MeteorShowersState, site: SiteLocation,
 export function clearRanking(state: MeteorShowersState) {
 	rankingGuard.cancel()
 	state.ranking = undefined
-	state.rankingStart = undefined
 	state.rankingLoading = false
 	state.rankingError = undefined
 }
@@ -471,21 +459,24 @@ export function clearEvening(state: MeteorShowersState) {
 	state.eveningError = undefined
 }
 
-// Reads the Astro Weather forecast of a site once per place, dropping the answer of a superseded request; a failure keeps
-// the tool working without weather.
+// Age from which a forecast read before is read again, in milliseconds (30 minutes): the time the server keeps an
+// Open-Meteo forecast fresh, so the verdicts of a tab left open never come from one it would have renewed.
+const FORECAST_MAX_AGE_MS = 30 * 60_000
+
+// Reads the Astro Weather forecast of a site once per place, and again once older than FORECAST_MAX_AGE_MS, dropping the
+// answer of a superseded request; a failure keeps the tool working without weather.
 export async function loadForecast(state: MeteorShowersState, site: SiteLocation, place: string, io: PlannerIo = browserPlannerIo) {
-	if (state.forecast?.place === place) return
+	if (state.forecast?.place === place && io.time() - state.forecast.readAt < FORECAST_MAX_AGE_MS) return
 	const request = forecastGuard.begin()
 
 	try {
 		const forecast = await fetchJson<AstroWeatherForecast>(io, `/api/astro-weather/forecast?latitude=${site.latitude}&longitude=${site.longitude}`, { signal: request.signal })
 		if (!request.current()) return
-		state.forecast = { place, forecast }
-		state.forecastError = undefined
+		state.forecast = { place, forecast, readAt: io.time() }
 	} catch (error) {
 		if (aborted(error) || !request.current()) return
+		// A failure keeps the tool working without weather.
 		state.forecast = undefined
-		state.forecastError = errorMessage(error)
 	}
 }
 

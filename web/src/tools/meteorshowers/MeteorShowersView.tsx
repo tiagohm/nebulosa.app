@@ -360,6 +360,7 @@ export function MeteorShowers() {
 										constraints={constraints}
 										onConstraints={() => panelState.setOpen(true)}
 										activity={state.activity}
+										activityError={state.activityError}
 										ranking={state.ranking}
 										rankingLoading={state.rankingLoading}
 										rankingError={state.rankingError}

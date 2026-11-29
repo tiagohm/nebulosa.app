@@ -357,6 +357,24 @@ export function tonight(time: number, timeZone: string) {
 	return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 
+// Step between the instants hourLabels reads the clock at, in milliseconds: 15 minutes, of which every time zone offset in
+// use is a whole multiple.
+const LABEL_PROBE_MS = 15 * 60_000
+
+// Returns the labels of a time axis from start to end (Unix milliseconds, end excluded) in a time zone: the instants at
+// which its wall clock reads a whole hour that is a multiple of `hours` (a divisor of 24), so a zone with a half-hour
+// offset or an odd one is labeled on its own even hours, not on those of UTC.
+export function hourLabels(start: number, end: number, hours: number, timeZone: string): number[] {
+	const labels: number[] = []
+
+	for (let time = Math.ceil(start / LABEL_PROBE_MS) * LABEL_PROBE_MS; time < end; time += LABEL_PROBE_MS) {
+		const { hour, minute } = zonedWallTime(time, timeZone)
+		if (minute === 0 && hour % hours === 0) labels.push(time)
+	}
+
+	return labels
+}
+
 // Reads the presets once, and gives the tool the constraints of its default mode when it has none.
 export async function loadPresets(state: ObservingPlannerState, io: ObservingPlannerIo = browserObservingPlannerIo) {
 	if (state.presets) return

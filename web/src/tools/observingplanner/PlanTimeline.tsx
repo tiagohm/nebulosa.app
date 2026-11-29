@@ -5,7 +5,7 @@ import { formatClockTime, formatSpan } from '../../format'
 import { Icon } from '../../ui/Icon'
 import { moveIndex } from '../../ui/navigation'
 import { type SkyBand, skyBands } from '../astroweather/astroweather'
-import { conflictSentence } from './observingplanner'
+import { conflictSentence, hourLabels } from './observingplanner'
 
 // Timeline of a night plan, the main surface of the Night Plan: one lane per item over the displayed night, in plan order,
 // over the bands of the sky, with the item's windows hatched, its scheduled block filled, and a line at the current time
@@ -24,9 +24,8 @@ const WINDOW_HATCH = 'bg-[repeating-linear-gradient(45deg,var(--color-success)_0
 // Height of a lane and of its label: 31.5 px, and the app's 43.75 px touch target on a coarse pointer.
 const LANE_HEIGHT = 'h-9 pointer-coarse:h-12.5'
 
-// Milliseconds per minute and per hour.
+// Milliseconds per minute.
 const MINUTE_MS = 60_000
-const HOUR_MS = 3_600_000
 
 // Hours between two labels of the time axis.
 const LABEL_HOURS = 2
@@ -75,8 +74,7 @@ export function PlanTimeline({ plan, preview, timeZone, now, selected, onSelect,
 	const at = (time: number) => `${(Math.min(1, Math.max(0, (time - start) / span)) * 100).toFixed(3)}%`
 	const width = (from: number, to: number) => `${(Math.max(0, (Math.min(end, to) - Math.max(start, from)) / span) * 100).toFixed(3)}%`
 	const nowShown = now >= start && now <= end
-	const labels: number[] = []
-	for (let time = Math.ceil(start / (LABEL_HOURS * HOUR_MS)) * LABEL_HOURS * HOUR_MS; time < end; time += LABEL_HOURS * HOUR_MS) if (!nowShown || Math.abs(time - now) > NOW_CLEARANCE_MS) labels.push(time)
+	const labels = hourLabels(start, end, LABEL_HOURS, timeZone).filter((time) => !nowShown || Math.abs(time - now) > NOW_CLEARANCE_MS)
 	const index = plan.items.findIndex((item) => item.id === selected)
 
 	// Selects a lane with the vertical keys, moves the selected block with the horizontal ones, and schedules it with Enter.

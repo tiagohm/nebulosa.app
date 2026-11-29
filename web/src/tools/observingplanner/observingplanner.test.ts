@@ -20,6 +20,7 @@ import {
 	discoveryStale,
 	editPlan,
 	handleObservingPlanEvent,
+	hourLabels,
 	type ObservingPlannerIo,
 	type ObservingPlansState,
 	overwritePlan,
@@ -455,4 +456,13 @@ test('a refused creation says why and leaves no error on a plan', async () => {
 	const created = await createPlan(state, plan('x', 0), planner)
 	expect(created).toEqual({ error: 'The site is not valid' })
 	expect(state.errors).toEqual({})
+})
+
+test('time-axis labels fall on the even hours of the display zone', () => {
+	const start = Date.UTC(2026, 0, 15, 12, 10)
+	const end = Date.UTC(2026, 0, 15, 18)
+	expect(hourLabels(start, end, 2, 'UTC')).toEqual([Date.UTC(2026, 0, 15, 14), Date.UTC(2026, 0, 15, 16)])
+	expect(hourLabels(start, end, 2, 'Asia/Kolkata')).toEqual([Date.UTC(2026, 0, 15, 12, 30), Date.UTC(2026, 0, 15, 14, 30), Date.UTC(2026, 0, 15, 16, 30)])
+	expect(hourLabels(start, end, 2, 'America/St_Johns')).toEqual([Date.UTC(2026, 0, 15, 13, 30), Date.UTC(2026, 0, 15, 15, 30), Date.UTC(2026, 0, 15, 17, 30)])
+	expect(hourLabels(start, end, 2, 'America/New_York')).toEqual([Date.UTC(2026, 0, 15, 13), Date.UTC(2026, 0, 15, 15), Date.UTC(2026, 0, 15, 17)])
 })

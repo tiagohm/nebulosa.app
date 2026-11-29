@@ -7,7 +7,7 @@ import { DataList, DataRow } from '../../ui/DataRow'
 import { moveIndex } from '../../ui/navigation'
 import { type SkyBand, skyBands } from '../astroweather/astroweather'
 import { formatScore } from './format'
-import { nearestSample } from './observingplanner'
+import { hourLabels, nearestSample } from './observingplanner'
 
 // Chart of a target over a night: its geometric altitude and the Moon's against time, over bands of how dark the sky is,
 // with the windows shaded, the minimum altitude drawn, and a line at the current time while the night shown contains it. The lines join the display samples of the server; the windows
@@ -43,9 +43,6 @@ const MINIMUM_DASH = '1.5 3'
 
 // Hours between two labels of the time axis.
 const LABEL_HOURS = 2
-
-// Milliseconds per hour.
-const HOUR_MS = 3_600_000
 
 export interface NightChartProps {
 	// Analysis drawn.
@@ -92,9 +89,7 @@ export function NightChart({ analysis, timeZone, cursor, onCursor, now }: NightC
 	// Altitudes from −10° to 90°, so a target just under the horizon still shows its course; lower ones are drawn outside
 	// the plot and clipped, never flattened onto its floor.
 	const y = (altitude: number) => MARGIN.top + ((90 - (altitude * 180) / Math.PI) / 100) * plotHeight
-	const firstLabel = Math.ceil(start / (LABEL_HOURS * HOUR_MS)) * LABEL_HOURS * HOUR_MS
-	const labels: number[] = []
-	for (let time = firstLabel; time < end; time += LABEL_HOURS * HOUR_MS) labels.push(time)
+	const labels = hourLabels(start, end, LABEL_HOURS, timeZone)
 	const sample = samples[cursor]
 	const nowShown = now >= start && now <= end
 

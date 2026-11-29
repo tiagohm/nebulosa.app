@@ -837,6 +837,24 @@ describe('flats', () => {
 		return { flat, correction }
 	}
 
+	test('measuring the flats proves the integration alive after every frame', async () => {
+		const reports: IntegrationProgress[] = []
+		const recording: Integrator = {
+			integrate: (request, onProgress) =>
+				integrateMaster(request, (progress) => {
+					if (request.kind === 'flat') reports.push(progress)
+					onProgress(progress)
+				}),
+		}
+
+		const { library, base } = open(recording)
+		const { flat, correction } = await prepared(library, base, 1000)
+		await built(library, { groupId: flat.groupId, correction, acknowledged: true })
+		// The pass that measures the 4 flats runs once the rows are counted and before any row is combined.
+		const measuring = reports.filter(({ rowsTotal, rowsCombined }) => rowsTotal > 0 && rowsCombined === 0)
+		expect(measuring.length).toBeGreaterThanOrEqual(1 + 4)
+	})
+
 	test('a session that asked for masters builds each completed filter with the newest matching correction', async () => {
 		const { library, base, store } = open(local)
 		const { correction } = await prepared(library, base, 1000)

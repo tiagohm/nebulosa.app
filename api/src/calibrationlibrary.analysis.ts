@@ -475,8 +475,9 @@ async function integrateRaw(request: MasterWorkerRequest, readers: readonly RowR
 }
 
 // Measures every corrected flat, and leaves out what cannot be normalized: a plane so bright it is nonlinear, or so dim
-// its division is noise. Returns the levels of the frames kept, in the order of `readers`.
-async function measureFlats(request: MasterWorkerRequest, readers: readonly RowReader[], layout: FrameLayout, correction: RowReader, fullScale: number, strip: number) {
+// its division is noise. Returns the levels of the frames kept, in the order of `readers`. Reports the progress as it
+// stands after every frame, which keeps a long pass over many large flats from being taken for a stalled worker.
+async function measureFlats(request: MasterWorkerRequest, readers: readonly RowReader[], layout: FrameLayout, correction: RowReader, fullScale: number, strip: number, progress: (patch: Partial<IntegrationProgress>) => void) {
 	const { width, height, channels } = layout
 	const mosaic = layout.cfa !== undefined
 	const planes = calibrationPlaneCount(mosaic, channels)
@@ -503,6 +504,7 @@ async function measureFlats(request: MasterWorkerRequest, readers: readonly RowR
 		if (medians.some((median) => !(median < SATURATED_FLAT_LEVEL * fullScale))) excluded.push({ sourceId: request.frames[frame].sourceId, reason: 'A plane is close to saturation' })
 		else if (medians.some((median) => !(median > MINIMUM_FLAT_LEVEL))) excluded.push({ sourceId: request.frames[frame].sourceId, reason: 'A plane has too little signal after the correction' })
 		else kept.push({ frame, levels: medians })
+		progress({})
 	}
 
 	return { kept, excluded }
@@ -521,7 +523,7 @@ async function integrateFlat(request: MasterWorkerRequest, readers: readonly Row
 	const strip = stripHeight(request.memoryBudget, readers.length + 1, width, 8, height)
 	const correctionHdu = await firstImage(request.correction)
 	const correction = fitsRows(request.correction, correctionHdu)
-	const { kept, excluded } = await measureFlats(request, readers, layout, correction, fullScale, strip)
+	const { kept, excluded } = await measureFlats(request, readers, layout, correction, fullScale, strip, progress)
 	if (kept.length === 0) throw new IntegrationError('invalidFlatSignal', 'No flat has a usable signal after the correction')
 
 	await mkdir(join(request.staging, 'product'), { recursive: true })

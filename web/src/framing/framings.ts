@@ -107,19 +107,24 @@ export async function refreshFramings(state: FramingsState, io: Pick<FramingsIo,
 	}
 }
 
+// Forgets a framing the server no longer has, with its pending write, draft, conflict, and failure. A write in flight
+// clears its own saving mark when it ends.
+function forgetFraming(state: FramingsState, id: string) {
+	scheduled.get(id)?.()
+	scheduled.delete(id)
+	delete state.framings[id]
+	delete state.drafts[id]
+	delete state.conflicts[id]
+	delete state.errors[id]
+}
+
 // Applies an event of the framings.
 export function handleFramingEvent(state: FramingsState, event: ServerEvent) {
 	if (event.type === 'framing:updated') applyFraming(state, event.framing)
 	else if (event.type === 'framing:removed') {
 		removedSinceRead.add(event.id)
-		delete state.framings[event.id]
-		delete state.drafts[event.id]
+		forgetFraming(state, event.id)
 	}
-}
-
-// Returns the document of a framing as the tab shows it: its draft, or what the server saved.
-export function framingDocument(state: Pick<FramingsState, 'framings' | 'drafts'>, id: string): FramingDocument | undefined {
-	return state.drafts[id]?.document ?? state.framings[id]
 }
 
 // Returns the framings as the tab shows them (drafts applied), by name without regard to case.
@@ -223,7 +228,9 @@ export async function duplicateFraming(state: FramingsState, id: string, name: s
 	return copy
 }
 
-// Deletes a framing at the revision the tab knows; a newer revision is a conflict. Rejects with the server's reason.
+// Deletes a framing at the revision the tab knows. Rejects with the server's reason; a revision saved since, by another
+// tab or by a write of this one, is kept and learned, the draft whose write the delete cancelled is written again, and
+// the rejection asks to delete again, which deletes the revision then known.
 export async function deleteFraming(state: FramingsState, id: string, io: FramingsIo = browserFramingsIo) {
 	const framing = state.framings[id]
 	if (!framing) return
@@ -232,13 +239,13 @@ export async function deleteFraming(state: FramingsState, id: string, io: Framin
 	const response = await io.fetch(`/api/framings/${encodeURIComponent(id)}?revision=${framing.revision}`, { method: 'DELETE' })
 
 	if (response.status === 409) {
-		state.conflicts[id] = ((await response.json()) as { framing: SavedFraming | null }).framing
+		applyFraming(state, ((await response.json()) as { framing: SavedFraming }).framing)
+		void flushFraming(state, id, io)
+		throw new ApiResponseError('This framing was changed since it was shown here. Delete it again to delete it as it is now', 409, 'conflict')
 	} else if (!response.ok && response.status !== 404) {
 		throw new ApiResponseError(await responseError(response), response.status)
 	} else {
-		delete state.framings[id]
-		delete state.drafts[id]
-		delete state.errors[id]
+		forgetFraming(state, id)
 	}
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Framing as SavedFraming } from 'api'
 import { proxy } from 'valtio'
-import { copyName, createFraming, deleteFraming, discardFramingDraft, editFraming, framingDocument, framingSaveStatus, type FramingsIo, type FramingsState, handleFramingEvent, overwriteFraming, refreshFramings, sortedFramings } from './framings'
+import { copyName, createFraming, deleteFraming, discardFramingDraft, editFraming, framingSaveStatus, type FramingsIo, type FramingsState, handleFramingEvent, overwriteFraming, refreshFramings, sortedFramings } from './framings'
 
 function framing(id: string, revision: number, name: string = id): SavedFraming {
 	return {
@@ -85,7 +85,7 @@ describe('edits', () => {
 		const { io: fake, requests, flush } = io((_, init) => respond({ ...framing('a', 2), name: (JSON.parse(init!.body as string) as SavedFraming).name }))
 		editFraming(state, 'a', (document) => ({ ...document, name: 'One' }), fake)
 		editFraming(state, 'a', (document) => ({ ...document, rotation: 45, name: 'Two' }), fake)
-		expect(framingDocument(state, 'a')?.name).toBe('Two')
+		expect(state.drafts.a?.document.name).toBe('Two')
 		expect(framingSaveStatus(state, 'a')).toBe('saving')
 		flush()
 		await Bun.sleep(0)
@@ -116,7 +116,8 @@ describe('edits', () => {
 		state.drafts.a = { document: framing('a', 6, 'Draft'), revision: 6 }
 		state.conflicts.a = null
 		discardFramingDraft(state, 'a')
-		expect(framingDocument(state, 'a')?.name).toBe('Mine')
+		expect(state.drafts.a).toBeUndefined()
+		expect(state.framings.a.name).toBe('Mine')
 	})
 
 	test('a name another framing has fails the write and keeps the draft, without a conflict', async () => {
@@ -128,7 +129,7 @@ describe('edits', () => {
 		await Bun.sleep(0)
 		expect(state.conflicts.a).toBeUndefined()
 		expect(state.errors.a).toBe('Another framing has this name')
-		expect(framingDocument(state, 'a')?.name).toBe('Taken')
+		expect(state.drafts.a?.document.name).toBe('Taken')
 		expect(framingSaveStatus(state, 'a')).toBe('failed')
 	})
 
@@ -142,6 +143,40 @@ describe('edits', () => {
 		await deleteFraming(state, 'id1', fake)
 		expect(requests[1]).toMatchObject({ url: '/api/framings/id1?revision=1', method: 'DELETE' })
 		expect(state.framings.id1).toBeUndefined()
+	})
+
+	test('a delete refused by a newer revision keeps it, without a conflict, and deleting again deletes that revision', async () => {
+		const state = framingsState()
+		state.framings.a = framing('a', 1)
+		let refused = true
+		const { io: fake, requests } = io(() => (refused ? respond({ error: 'changed', code: 'conflict', framing: framing('a', 2, 'Theirs') }, 409) : Promise.resolve(new Response(null, { status: 204 }))))
+		await expect(deleteFraming(state, 'a', fake)).rejects.toThrow('Delete it again')
+		await Bun.sleep(0)
+		expect(state.framings.a).toMatchObject({ name: 'Theirs', revision: 2 })
+		expect(state.conflicts.a).toBeUndefined()
+		expect(framingSaveStatus(state, 'a')).toBe('saved')
+
+		refused = false
+		await deleteFraming(state, 'a', fake)
+		expect(requests.at(-1)).toMatchObject({ url: '/api/framings/a?revision=2', method: 'DELETE' })
+		expect(state.framings.a).toBeUndefined()
+	})
+
+	test('a framing removed elsewhere leaves no conflict, failure, or pending write behind', async () => {
+		const state = framingsState()
+		state.framings.a = framing('a', 1)
+		const { io: fake, requests, flush } = io(() => respond(framing('a', 2)))
+		editFraming(state, 'a', (document) => ({ ...document, name: 'Mine' }), fake)
+		state.conflicts.a = null
+		state.errors.a = 'failed'
+		handleFramingEvent(state, { type: 'framing:removed', id: 'a' })
+		flush()
+		await Bun.sleep(0)
+		expect(requests).toHaveLength(0)
+		expect(state.framings.a).toBeUndefined()
+		expect(state.drafts.a).toBeUndefined()
+		expect(state.conflicts.a).toBeUndefined()
+		expect(state.errors.a).toBeUndefined()
 	})
 })
 

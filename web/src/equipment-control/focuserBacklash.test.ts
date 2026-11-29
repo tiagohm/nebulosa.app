@@ -31,6 +31,27 @@ test('loads a focuser and keeps a later revision received from an event', async 
 	expect(state.states[focuserBacklashKey('c', 'f')]?.offset).toBe(0)
 })
 
+test('a fetch answered after an offset event of the same revision keeps the offset of the event, and a quiet one applies', async () => {
+	const state = newState()
+	const key = focuserBacklashKey('c', 'g')
+	handleFocuserBacklashEvent(state, { type: 'focuserBacklash:updated', backlash: backlash({ deviceId: 'g', revision: 3, offset: 0 }) })
+	const response = Promise.withResolvers<Response>()
+	const loading = loadFocuserBacklash(state, 'c', 'g', () => response.promise)
+
+	handleFocuserBacklashEvent(state, { type: 'focuserBacklash:updated', backlash: backlash({ deviceId: 'g', revision: 3, offset: 40 }) })
+	response.resolve(Response.json(backlash({ deviceId: 'g', revision: 3, offset: 0 })))
+	await loading
+	expect(state.states[key]?.offset).toBe(40)
+
+	await loadFocuserBacklash(
+		state,
+		'c',
+		'g',
+		fakeFetch(() => Response.json(backlash({ deviceId: 'g', revision: 3, offset: 0 }))),
+	)
+	expect(state.states[key]?.offset).toBe(0)
+})
+
 test('records why a focuser could not be loaded', async () => {
 	const state = newState()
 	await loadFocuserBacklash(

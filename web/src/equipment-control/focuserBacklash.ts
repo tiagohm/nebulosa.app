@@ -26,21 +26,28 @@ export function focuserBacklashKey(connectionId: string, deviceId: string) {
 	return `${connectionId}:${deviceId}`
 }
 
-// Stores the state of a focuser unless the store holds one of a later saved revision.
-function upsert(state: FocuserBacklashRuntime, backlash: FocuserBacklashState) {
+// Number of focuserBacklash:updated events applied for each focuser, by focuserBacklashKey. The offset of a focuser
+// changes without a new revision, so a fetch answered after one of these events may be older than it at the same
+// revision.
+const eventCounts = new Map<string, number>()
+
+// Stores the state of a focuser unless the store holds one of a later saved revision, or, when stale, one of the same
+// revision, which an event applied while the state was fetched left newer.
+function upsert(state: FocuserBacklashRuntime, backlash: FocuserBacklashState, stale = false) {
 	const key = focuserBacklashKey(backlash.connectionId, backlash.deviceId)
 	const known = state.states[key]
-	if (!known || backlash.revision >= known.revision) state.states[key] = backlash
+	if (!known || backlash.revision > known.revision || (backlash.revision === known.revision && !stale)) state.states[key] = backlash
 	delete state.errors[key]
 }
 
 // Fetches the compensation state of a focuser.
 export async function loadFocuserBacklash(state: FocuserBacklashRuntime, connectionId: string, deviceId: string, request: ApiFetch = browserFetch) {
 	const key = focuserBacklashKey(connectionId, deviceId)
+	const events = eventCounts.get(key) ?? 0
 
 	try {
 		const response = await request(deviceUrl(connectionId, 'focuser', deviceId, 'backlash'))
-		if (response.ok) upsert(state, (await response.json()) as FocuserBacklashState)
+		if (response.ok) upsert(state, (await response.json()) as FocuserBacklashState, (eventCounts.get(key) ?? 0) !== events)
 		else state.errors[key] = await responseError(response)
 	} catch {
 		state.errors[key] = 'Unable to reach the server'
@@ -54,7 +61,10 @@ export async function refreshFocuserBacklash(state: FocuserBacklashRuntime, requ
 
 // Applies a server event to the store; other events are ignored.
 export function handleFocuserBacklashEvent(state: FocuserBacklashRuntime, event: ServerEvent) {
-	if (event.type === 'focuserBacklash:updated') upsert(state, event.backlash)
+	if (event.type !== 'focuserBacklash:updated') return
+	const key = focuserBacklashKey(event.backlash.connectionId, event.backlash.deviceId)
+	eventCounts.set(key, (eventCounts.get(key) ?? 0) + 1)
+	upsert(state, event.backlash)
 }
 
 // Saves the compensation of a focuser, edited from revision.

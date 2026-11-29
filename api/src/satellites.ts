@@ -224,7 +224,10 @@ export class SatelliteError extends Error {
 
 // Satellite catalog and predictions.
 export class SatelliteService {
-	#revision = 0
+	// Revision of the catalog, starting from the instant the process started, in Unix milliseconds, so a process never
+	// publishes a revision an earlier one published (it would need more changes than milliseconds it ran) and a tab that
+	// saw the previous process reads its data again.
+	#revision = Date.now()
 
 	// Creates the service over its catalog, downloads, and predictions; `publish` receives the events.
 	constructor(

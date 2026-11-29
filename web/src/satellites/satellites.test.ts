@@ -33,6 +33,16 @@ test('an older snapshot never replaces a newer one', async () => {
 	expect(catalog.snapshot?.groups[0].members).toBe(20)
 })
 
+test('a read after the server restarted takes its revision, so the views read their data again', async () => {
+	const catalog = state()
+	catalog.revision = 5
+	const { request, pending } = deferredFetch()
+	const read = refreshSatelliteCatalog(catalog, request)
+	pending[0].resolve(Response.json(snapshot(9, 20)))
+	await read
+	expect(catalog.revision).toBe(9)
+})
+
 test('a change of the catalog sets its revision and reads the sources again', async () => {
 	const catalog = state()
 	const { request, pending } = deferredFetch()

@@ -27,8 +27,8 @@ export const satelliteCatalogState = proxy<SatelliteCatalogState>({ revision: 0,
 // Generation of the latest snapshot request; an older response is dropped.
 let generation = 0
 
-// Fetches the sources again; called on every socket (re)open and after every change of the catalog, since a download
-// of another tab changes them.
+// Fetches the sources again, with the revision of the catalog; called on every socket (re)open and after every change
+// of the catalog, since a download of another tab changes them.
 export async function refreshSatelliteCatalog(state: SatelliteCatalogState, request: ApiFetch = browserFetch) {
 	const current = ++generation
 
@@ -36,7 +36,10 @@ export async function refreshSatelliteCatalog(state: SatelliteCatalogState, requ
 		const response = await request('/api/satellites/sources')
 		if (!response.ok || current !== generation) return
 		const snapshot = (await response.json()) as SatelliteSourcesSnapshot
-		if (current === generation) state.snapshot = snapshot
+		if (current !== generation) return
+		// The latest read names the revision of the server, also once it restarted with another one.
+		state.snapshot = snapshot
+		state.revision = snapshot.revision
 	} catch {
 		// The server is unreachable; the next socket open refreshes the sources.
 	}

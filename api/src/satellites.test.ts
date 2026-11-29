@@ -75,6 +75,7 @@ async function call(routes: Routes, path: keyof Routes, method: string, params: 
 }
 
 test('a group download is searchable and its SATCAT is downloaded along with it', async () => {
+	const startedAt = Date.now()
 	const { routes, events, requests } = setup([gp(25544, 'ISS (ZARYA)'), gp(48274, 'CSS (TIANHE)')], [{ OBJECT_NAME: 'ISS (ZARYA)', OBJECT_ID: '1998-067A', NORAD_CAT_ID: 25544, OBJECT_TYPE: 'PAY', OPS_STATUS_CODE: '+' }])
 
 	const { status, body } = (await call(routes, '/api/satellites/sources/:sourceKey/refresh', 'POST', { sourceKey: encodeURIComponent('gp:GROUP:STATIONS') })) as Reply<SatelliteRefreshResponse>
@@ -84,14 +85,17 @@ test('a group download is searchable and its SATCAT is downloaded along with it'
 		{ sourceKey: 'satcat:GROUP:STATIONS', records: 1, rejected: 0 },
 	])
 	expect(requests).toEqual(['https://celestrak.org/NORAD/elements/gp.php?GROUP=STATIONS&FORMAT=JSON', 'https://celestrak.org/satcat/records.php?GROUP=STATIONS&FORMAT=JSON'])
+	// Revisions follow each other from the start of the process, never one an earlier process published.
+	const first = (events[0] as { revision: number }).revision
+	expect(first).toBeGreaterThan(startedAt)
 	expect(events).toEqual([
-		{ type: 'satellites:changed', revision: 1 },
-		{ type: 'satellites:changed', revision: 2 },
+		{ type: 'satellites:changed', revision: first },
+		{ type: 'satellites:changed', revision: first + 1 },
 	])
 	const stations = body.snapshot.groups.find((group) => group.group === 'STATIONS')!
 	expect(stations).toMatchObject({ members: 2, large: false, gp: { recordCount: 2 }, satcat: { recordCount: 1 } })
 	expect(stations.gpAllowedAt).toBeGreaterThan(Date.now())
-	expect(body.snapshot).toMatchObject({ revision: 2, objects: 2, imported: 0 })
+	expect(body.snapshot).toMatchObject({ revision: first + 1, objects: 2, imported: 0 })
 
 	const page = (await call(routes, '/api/satellites', 'GET', {}, undefined, '?q=zarya&limit=10')) as Reply<SatelliteSearchPage>
 	expect(page.body.items.map((item) => [item.noradId, item.objectType])).toEqual([['25544', 'payload']])

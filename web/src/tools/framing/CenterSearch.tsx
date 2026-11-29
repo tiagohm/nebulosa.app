@@ -38,6 +38,8 @@ export function CenterSearch({ onPick }: CenterSearchProps) {
 	const [search, setSearch] = useState<SearchState>({ status: 'idle' })
 	const [error, setError] = useState<string>()
 	const guard = useRef(createRequestGuard())
+	// Guard of the position of the object picked last, so an earlier pick answering later never centers the preview.
+	const pickGuard = useRef(createRequestGuard())
 	const listRef = useRef<HTMLUListElement>(null)
 	const results = search.status === 'done' ? search.results : []
 	const shown = open && query.trim() !== '' && search.status !== 'idle'
@@ -62,24 +64,32 @@ export function CenterSearch({ onPick }: CenterSearchProps) {
 		return () => clearTimeout(timer)
 	}, [query])
 
-	useEffect(() => () => guard.current.cancel(), [])
+	useEffect(
+		() => () => {
+			guard.current.cancel()
+			pickGuard.current.cancel()
+		},
+		[],
+	)
 
 	useEffect(() => {
 		if (shown) listRef.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' })
 	}, [shown, active])
 
-	// Centers the preview on an object, reading its J2000 position.
+	// Centers the preview on an object, reading its J2000 position; a later pick replaces one still reading.
 	async function pick(result: SkySearchResult | undefined) {
 		if (!result) return
 		setOpen(false)
 		setError(undefined)
+		const request = pickGuard.current.begin()
 
 		try {
-			const { position } = await fetchSkyPosition(result.ref, Date.now(), undefined, 'fast')
+			const { position } = await fetchSkyPosition(result.ref, Date.now(), undefined, 'fast', request.signal)
+			if (!request.current()) return
 			setQuery('')
 			onPick({ rightAscension: position.rightAscensionJ2000, declination: position.declinationJ2000 }, result.name)
 		} catch (failure) {
-			setError(failure instanceof Error ? failure.message : String(failure))
+			if (request.current() && !aborted(failure)) setError(failure instanceof Error ? failure.message : String(failure))
 		}
 	}
 

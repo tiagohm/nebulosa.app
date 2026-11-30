@@ -43,7 +43,7 @@ async function sources() {
 
 const files = await sources()
 
-test('no source writes operational state outside the database', async () => {
+test('no source writes operational state outside the database', () => {
 	expect(files.length).toBeGreaterThan(100)
 
 	for (const [pattern, allowed] of Object.entries(ALLOWED)) {
@@ -52,7 +52,7 @@ test('no source writes operational state outside the database', async () => {
 	}
 })
 
-test('the web keeps only the view state of the tab in browser storage', async () => {
+test('the web keeps only the view state of the tab in browser storage', () => {
 	const web = files.filter(({ path }) => path.startsWith('web/'))
 	// The view state of the tab (panels, last directories, the active profile, …), never operational state.
 	expect(web.filter(({ text }) => /\b(localStorage|sessionStorage|indexedDB)\b/.test(text)).map(({ path }) => path)).toEqual(['web/src/profile/view.ts'])

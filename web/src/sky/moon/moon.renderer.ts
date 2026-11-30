@@ -171,7 +171,7 @@ export class MoonRenderer {
 
 	// Releases the GPU resources and the listeners.
 	dispose() {
-		cancelAnimationFrame(this.#frame)
+		this.#cancel()
 		this.#canvas.removeEventListener('webglcontextlost', this.#lost)
 		this.#canvas.removeEventListener('webglcontextrestored', this.#restored)
 
@@ -213,10 +213,22 @@ export class MoonRenderer {
 		gpu.texture = texture
 	}
 
-	// Asks for one frame.
+	// Asks for one frame, unless one is already pending: that one draws the last scene. Cancelling it to ask again would
+	// starve the drawing when render is called on every frame, as from an effect of a state the play loop of a planner
+	// sets in its own animation frame callback, which runs before this one and so would always cancel it.
 	#schedule() {
+		if (this.#frame !== 0) return
+
+		this.#frame = requestAnimationFrame(() => {
+			this.#frame = 0
+			this.#draw()
+		})
+	}
+
+	// Cancels the pending frame, if any.
+	#cancel() {
 		cancelAnimationFrame(this.#frame)
-		this.#frame = requestAnimationFrame(() => this.#draw())
+		this.#frame = 0
 	}
 
 	// Draws the last scene, if there is a scene and a texture.
@@ -278,7 +290,7 @@ export class MoonRenderer {
 	// Stops drawing until the context is restored.
 	readonly #lost = (event: Event) => {
 		event.preventDefault()
-		cancelAnimationFrame(this.#frame)
+		this.#cancel()
 	}
 
 	// Recreates the GPU resources and draws the last scene again.

@@ -2,12 +2,14 @@ import type { PlateSolution } from 'nebulosa/src/astrometry/solvers/platesolver'
 import { useMemo } from 'react'
 import { formatAngularSize } from '../format'
 import { type AstrometricMarker, type AstrometryTarget, targetOffset, targetPosition } from '../platesolving/measurement'
+import { screenDirection, uprightAt } from '../viewer/orientation'
 import { OVERLAY_LABEL_PX, overlayHalo } from '../viewer/overlayText'
 import type { OverlayView, Size } from '../viewer/transform'
 
 // Target of Target Offset over the shared image viewer: inside the image, a ring at the target and a dashed line from
 // the solved centre; outside it, an arrow at the border of the image along the direction from the centre towards the
-// target, labelled with its separation, never a position off the image. Sizes are constant on screen.
+// target, labelled with its separation, never a position off the image. Sizes are constant on screen, and labels read
+// upright whatever the orientation of the view.
 
 // Radius of the ring of a target inside the image, in screen pixels.
 const RING = 10
@@ -54,7 +56,7 @@ export function TargetOffsetOverlay({ solution, image, view, target, markers }: 
 			<g fill="none" stroke={COLOR}>
 				<path d={`M${center.x} ${center.y}L${x} ${y}`} strokeWidth={1} strokeDasharray="5 4" vectorEffect="non-scaling-stroke" />
 				<circle cx={x} cy={y} r={RING * unit} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
-				<text x={x + (RING + 4) * unit} y={y} dominantBaseline="central" {...text}>
+				<text x={x + (RING + 4) * unit} y={y} transform={uprightAt(view, values.pixel)} dominantBaseline="central" {...text}>
 					Target {label}
 				</text>
 			</g>
@@ -74,12 +76,15 @@ export function TargetOffsetOverlay({ solution, image, view, target, markers }: 
 	const head = 7 * unit
 	// The two barbs of the head, 25° off the shaft.
 	const barb = (angle: number) => `${tip.x - head * (dx * Math.cos(angle) - dy * Math.sin(angle))} ${tip.y - head * (dx * Math.sin(angle) + dy * Math.cos(angle))}`
-	const anchor = dx > 0.3 ? 'end' : dx < -0.3 ? 'start' : 'middle'
+	// The label ends before the arrow on screen: its alignment follows the direction as shown.
+	const shown = screenDirection(view.orientation, values.direction).x
+	const anchor = shown > 0.3 ? 'end' : shown < -0.3 ? 'start' : 'middle'
+	const at = { x: tail.x - dx * 6 * unit, y: tail.y - dy * 6 * unit }
 
 	return (
 		<g fill="none" stroke={COLOR}>
 			<path d={`M${tail.x} ${tail.y}L${tip.x} ${tip.y}M${barb(0.44)}L${tip.x} ${tip.y}L${barb(-0.44)}`} strokeWidth={2} vectorEffect="non-scaling-stroke" />
-			<text x={tail.x - dx * 6 * unit} y={tail.y - dy * 6 * unit} textAnchor={anchor} dominantBaseline="central" {...text}>
+			<text x={at.x} y={at.y} transform={uprightAt(view, at)} textAnchor={anchor} dominantBaseline="central" {...text}>
 				Target outside the image · {label}
 			</text>
 		</g>

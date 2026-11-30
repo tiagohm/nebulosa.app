@@ -3,7 +3,8 @@ import type { MountNudgeDirection } from 'api'
 import type { FitsHeader } from 'nebulosa/src/io/formats/fits/fits'
 import { deg } from 'nebulosa/src/math/units/angle'
 import { skyDirections } from '../platesolving/wcs'
-import { frameOrientation, orientationStale, PAD_GRID, type PadCell, padMapping } from './nudgepad'
+import { screenDirection } from '../viewer/orientation'
+import { frameOrientation, orientationStale, PAD_GRID, type PadCell, padMapping, shownOrientation } from './nudgepad'
 
 // A TAN solution of a 2000×1000 image, s degrees per pixel, rotated by angle degrees, mirrored when flipped.
 function solution({ angle = 0, flipped = false, s = 0.0005, dec = -17 } = {}): FitsHeader {
@@ -72,5 +73,21 @@ describe('pier side', () => {
 		expect(orientationStale(west, { hasPierSide: false, pierSide: 'EAST' })).toBe(false)
 		expect(orientationStale(west, undefined)).toBe(false)
 		expect(orientationStale(unknown, { hasPierSide: true, pierSide: 'EAST' })).toBe(false)
+	})
+})
+
+describe('shown orientation', () => {
+	const views = ([0, 1, 2, 3] as const).flatMap((quarterTurns) => [false, true].map((mirrored) => ({ quarterTurns, mirrored })))
+
+	test.each(views.flatMap((view) => [0, 47, 160].flatMap((angle) => [false, true].map((flipped) => ({ view, angle, flipped })))))('follows the view as drawn ($angle°, flipped $flipped, %#)', ({ view, angle, flipped }) => {
+		const header = solution({ angle, flipped })
+		const { north, east } = skyDirections(header, { x: 1000, y: 500 })
+		const shownNorth = screenDirection(view, north!)
+		const shownEast = screenDirection(view, east!)
+		const shown = shownOrientation(frameOrientation(header, 2000, 1000)!, view)
+		const snapped = Math.round(Math.atan2(shownNorth.y, shownNorth.x) / (Math.PI / 4))
+
+		expect(shown.north).toBe(((snapped % 8) + 8) % 8)
+		expect(shown.parity).toBe(shownNorth.x * shownEast.y - shownNorth.y * shownEast.x < 0 ? -1 : 1)
 	})
 })

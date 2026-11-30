@@ -1,4 +1,5 @@
 import type { StreakDetectionResult } from 'api'
+import { uprightAt } from '../viewer/orientation'
 import { OVERLAY_LABEL_PX, overlayHalo } from '../viewer/overlayText'
 import type { OverlayView } from '../viewer/transform'
 import { streakSegments } from './streaks'
@@ -7,7 +8,8 @@ import { streakSegments } from './streaks'
 // short ticks across its ends and, when labeled, its number. The lines are Moonlight and the selected one Ember Clay
 // with a heavier stroke, as the list marks it, so Ember only ever means the selection. No arrow is drawn: a
 // streak of a single frame has no known direction of motion. It is a pure function of the result and draws in image
-// pixel coordinates, so the viewer's zoom and pan move it while strokes, ticks, and labels keep their size on screen;
+// pixel coordinates, so the viewer's zoom and pan move it while strokes, ticks, and labels keep their size on screen
+// and labels read upright whatever the orientation of the view;
 // the caller shows it only over the image the result measured. Only the streaks inside the view are drawn.
 
 // Half length of the ticks across the endpoints, in screen pixels.
@@ -41,13 +43,15 @@ export function StreakOverlay({ result, view, labels, selected }: StreakOverlayP
 				// Unit normal of the segment, for the ticks across its ends.
 				const nx = (-(end.y - start.y) / length) * TICK * unit
 				const ny = ((end.x - start.x) / length) * TICK * unit
+				// Position of the number, beside the first endpoint along the normal.
+				const label = { x: start.x + nx * (LABEL_OFFSET / TICK), y: start.y + ny * (LABEL_OFFSET / TICK) }
 
 				return (
 					<g key={index} stroke={color} strokeOpacity={isSelected ? 1 : 0.85}>
 						<line x1={start.x} y1={start.y} x2={end.x} y2={end.y} strokeWidth={isSelected ? 2.5 : 1.5} vectorEffect="non-scaling-stroke" />
 						<path d={`M${start.x - nx} ${start.y - ny}L${start.x + nx} ${start.y + ny}M${end.x - nx} ${end.y - ny}L${end.x + nx} ${end.y + ny}`} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
 						{labels && (
-							<text x={start.x + nx * (LABEL_OFFSET / TICK)} y={start.y + ny * (LABEL_OFFSET / TICK)} fill={isSelected ? 'var(--color-ink-100)' : 'var(--color-ink-200)'} {...overlayHalo(unit)} fontSize={OVERLAY_LABEL_PX * unit} textAnchor="middle" dominantBaseline="central">
+							<text x={label.x} y={label.y} transform={uprightAt(view, label)} fill={isSelected ? 'var(--color-ink-100)' : 'var(--color-ink-200)'} {...overlayHalo(unit)} fontSize={OVERLAY_LABEL_PX * unit} textAnchor="middle" dominantBaseline="central">
 								{index + 1}
 							</text>
 						)}

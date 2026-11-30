@@ -3,7 +3,7 @@
 Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 The overlay mechanism lets image tools draw over a document and take pointer input from it without the viewer knowing what they draw or measure.
-`ImageViewer` (`web/src/viewer/ImageViewer.tsx`, gestures in `web/src/viewer/interaction.ts`) hands its consumers SVG layers in image pixel coordinates, clicks, gestures, a context menu, and a status line, and applies zoom and pan itself.
+`ImageViewer` (`web/src/viewer/ImageViewer.tsx`, gestures in `web/src/viewer/interaction.ts`) hands its consumers SVG layers in image pixel coordinates, clicks, gestures, a context menu, and a status line, and applies zoom, pan, and the orientation of the view (quarter turns and mirrors, `web/src/viewer/orientation.ts`) itself.
 The celestial-coordinate overlays and aids (centre and orientation, the RA/Dec grid, the coordinate readout, the scale bar) live in `web/src/platesolving/`, and the rectangle selection of a region of interest in `web/src/viewer/rectangleSelection.ts`.
 
 ## Purpose
@@ -26,3 +26,5 @@ A single mechanism keeps every tool's drawings aligned with the pixels at any zo
 - Hiding every overlay of a document also disables clicks, measure modes, and drawing actions, so nothing acts on what cannot be seen; the Guiding star pick and the coordinate readout stay.
 - A region of interest is a region in image pixels and never changes a camera's physical subframe.
 - There is no screen-space layer: sizes constant on screen are derived from the view scale.
+- The orientation of a view turns the image by quarter turns and mirrors it on screen only: pixels, results, clicks, the cursor, and every coordinate stay in native image pixels, and the image is never resampled.
+- Text reads upright and aids placed by the screen (corners, sides, readouts beside a marker, the scale bar) follow the screen whatever the orientation, through the helpers of `web/src/viewer/orientation.ts`; geometry tied to the sky, such as the north and east arrows, turns and mirrors with the image.

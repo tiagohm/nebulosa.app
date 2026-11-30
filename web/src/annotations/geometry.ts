@@ -1,6 +1,7 @@
 import type { AnnotationObject, AnnotationResult } from 'api'
 import type { FitsHeader } from 'nebulosa/src/io/formats/fits/fits'
 import { pointAt } from '../platesolving/wcs'
+import { overlayFromScreen, overlayToScreen } from '../viewer/orientation'
 import type { OverlayView, Point } from '../viewer/transform'
 
 // Pure geometry of the annotation overlay of the Images workspace, in viewer coordinates (image pixels whose origin is
@@ -9,7 +10,7 @@ import type { OverlayView, Point } from '../viewer/transform'
 // FITS half-pixel offset is applied there only. The extent of a deep-sky object is an ellipse sampled on the sphere
 // around its center and then projected, never an ellipse rotated on screen. Constellation figures are sampled along
 // great circles and broken where the projection fails or jumps. Labels are placed in screen pixels by a deterministic
-// greedy pass over a spatial grid, by priority, and never hide a marker.
+// greedy pass over a spatial grid, by priority, and never hide a marker, on screen whatever the orientation of the view.
 
 // Vertices of the outline of an extended object.
 const OUTLINE_VERTICES = 48
@@ -248,9 +249,9 @@ export interface PlacedLabel {
 	readonly x: number
 	// Position of the text, in viewer coordinates.
 	readonly y: number
-	// Horizontal alignment of the text at its position.
+	// Horizontal alignment of the text at its position, on screen once drawn upright about it.
 	readonly textAnchor: 'start' | 'middle' | 'end'
-	// Vertical alignment of the text at its position.
+	// Vertical alignment of the text at its position, on screen once drawn upright about it.
 	readonly baseline: 'central' | 'auto' | 'hanging'
 }
 
@@ -312,11 +313,12 @@ class BoxGrid {
 // Places at most `budget` labels of the candidates whose marker is in the visible region of a view, in order of
 // priority (the pinned key first, then priority, then key), each at the first of eight positions around its marker
 // where it overlaps neither a label already placed nor any marker; a label without such a position is left out, its
-// marker staying drawn. fontSize is in screen pixels. Deterministic for the same candidates and view.
+// marker staying drawn. Positions are tried on screen, whatever the orientation of the view, and a placed label is
+// drawn upright about its position (uprightAt). fontSize is in screen pixels. Deterministic for the same candidates and view.
 export function layoutLabels(candidates: readonly LabelCandidate[], view: OverlayView, fontSize: number, budget: number, pinned?: string): PlacedLabel[] {
-	const { scale, visible } = view
+	const { visible } = view
 	// Screen position of a viewer point, relative to the visible region.
-	const screen = (point: Point) => ({ x: (point.x - visible.x) * scale, y: (point.y - visible.y) * scale })
+	const screen = (point: Point) => overlayToScreen(view, point)
 	const inView = candidates.filter(({ anchor }) => anchor.x >= visible.x && anchor.x <= visible.x + visible.width && anchor.y >= visible.y && anchor.y <= visible.y + visible.height)
 	const grid = new BoxGrid()
 
@@ -343,11 +345,12 @@ export function layoutLabels(candidates: readonly LabelCandidate[], view: Overla
 			if (grid.collides(box)) continue
 
 			grid.add(box)
+			const at = overlayFromScreen(view, { x: dx > 0 ? box.left : dx < 0 ? box.right : x, y: dy > 0 ? box.top : dy < 0 ? box.bottom : y })
 			placed.push({
 				key: candidate.key,
 				text: candidate.text,
-				x: visible.x + (dx > 0 ? box.left : dx < 0 ? box.right : x) / scale,
-				y: visible.y + (dy > 0 ? box.top : dy < 0 ? box.bottom : y) / scale,
+				x: at.x,
+				y: at.y,
 				textAnchor: dx > 0 ? 'start' : dx < 0 ? 'end' : 'middle',
 				baseline: dy > 0 ? 'hanging' : dy < 0 ? 'auto' : 'central',
 			})

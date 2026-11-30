@@ -44,6 +44,22 @@ describe('scale bar', () => {
 		expect(close.to.x).toBeLessThanOrEqual(1025)
 	})
 
+	test('runs right on screen from the bottom-left corner of a turned view', () => {
+		const header = solution()
+		const turned: OverlayView = { ...WHOLE, orientation: { quarterTurns: 1, mirrored: false } }
+		const bar = scaleBar(header, IMAGE, turned)!
+		const a = skyAt(header, bar.from)!
+		const b = skyAt(header, bar.to)!
+
+		// Turned a quarter clockwise, screen right is image up and the bottom left of the screen is the image's bottom right.
+		expect(bar.to.x).toBeCloseTo(bar.from.x, 9)
+		expect(bar.to.y).toBeLessThan(bar.from.y)
+		expect(bar.from.x).toBeCloseTo(2000 - 24 / WHOLE.scale, 9)
+		expect(bar.from.y).toBeCloseTo(1000 - 24 / WHOLE.scale, 9)
+		expect(bar.length).toBeCloseTo(bar.from.y - bar.to.y, 9)
+		expect(sphericalSeparation(a[0], a[1], b[0], b[1])).toBeCloseTo(bar.angle, 9)
+	})
+
 	test('is left out when the scales of the two axes differ', () => {
 		expect(scaleBar({ ...solution(), CD2_2: 0.0008 }, IMAGE, WHOLE)).toBeUndefined()
 	})
@@ -57,6 +73,16 @@ describe('scale bar', () => {
 describe('corner anchor', () => {
 	test('is inside the top-right corner of the visible image', () => {
 		expect(cornerAnchor(IMAGE, { scale: 2, visible: { x: -100, y: 200, width: 600, height: 300 } }, 40)).toEqual({ x: 480, y: 220 })
+	})
+
+	test('is inside the top-right corner on screen of a turned or mirrored view', () => {
+		const visible = { x: -100, y: 200, width: 600, height: 300 }
+		// Turned a quarter clockwise, the image's top-left corner shows at the top right of the screen.
+		expect(cornerAnchor(IMAGE, { scale: 2, visible, orientation: { quarterTurns: 1, mirrored: false } }, 40)).toEqual({ x: 20, y: 220 })
+		// Mirrored left to right, the image's top-left corner shows at the top right too.
+		expect(cornerAnchor(IMAGE, { scale: 2, visible, orientation: { quarterTurns: 0, mirrored: true } }, 40)).toEqual({ x: 20, y: 220 })
+		// Upside down, the image's bottom-left corner shows at the top right.
+		expect(cornerAnchor(IMAGE, { scale: 2, visible, orientation: { quarterTurns: 2, mirrored: false } }, 40)).toEqual({ x: 20, y: 480 })
 	})
 
 	test('is left out when the visible image is too small on screen', () => {

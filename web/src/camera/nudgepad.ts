@@ -2,12 +2,13 @@ import type { MountNudgeDirection, MountState } from 'api'
 import type { FitsHeader } from 'nebulosa/src/io/formats/fits/fits'
 import { proxy } from 'valtio'
 import { skyDirections } from '../platesolving/wcs'
+import { isUpright, type Orientation } from '../viewer/orientation'
 
 // Layout of the Mount Nudge pad and how its cells map to the mount's directions. The pad has eight cells around STOP,
 // named by where they sit on screen. Without an orientation each cell keeps the hand-controller convention of the mount
 // axes (north up, east right). With the orientation of a solved frame of the camera, each cell moves the field toward
-// that edge of the frame as the viewer draws it (which never rotates or mirrors an image), so the stars drift the
-// other way: the cell takes the mount direction whose sky direction lies closest to it on screen, the compass turned
+// that edge of the frame as the viewer draws it, turned and mirrored by the orientation of the view (shownOrientation),
+// so the stars drift the other way: the cell takes the mount direction whose sky direction lies closest to it on screen, the compass turned
 // and, for a mirrored optical train, reflected onto the pad, so the eight cells always hold the eight directions. An
 // orientation records the pier side of the frame it came from, and is stale once the mount reports the other one,
 // since a meridian flip turns the field. The orientations of the tab's cameras live in nudgeOrientations.
@@ -70,6 +71,17 @@ export function frameOrientation(solution: FitsHeader, width: number, height: nu
 	const parity = north.x * east.y - north.y * east.x < 0 ? -1 : 1
 	const pierSide = header?.PIERSIDE
 	return { north: octant(snapped), parity, skew: Math.abs(angle - (snapped * Math.PI) / 4), ...((pierSide === 'EAST' || pierSide === 'WEST') && { pierSide }) }
+}
+
+// Returns the orientation of a camera's frames as the viewer shows them with the orientation of its view
+// (viewer/orientation.ts): north mirrored left to right first when the view is mirrored, which reverses the parity,
+// then turned clockwise a quarter turn (two eighths) per quarter turn of the view. An upright or absent view keeps it.
+export function shownOrientation(orientation: NudgeOrientation, view?: Orientation): NudgeOrientation {
+	if (!view || isUpright(view)) return orientation
+	// A mirror of the screen's x axis sends the direction at θ clockwise from the right to π − θ.
+	const north = view.mirrored ? 4 - orientation.north : orientation.north
+	const parity = view.mirrored ? (orientation.parity === 1 ? -1 : 1) : orientation.parity
+	return { ...orientation, north: octant(north + 2 * view.quarterTurns), parity }
 }
 
 // Returns the mount direction of each cell for an orientation: the compass turned so north takes the cell nearest to

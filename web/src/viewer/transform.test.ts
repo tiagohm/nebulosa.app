@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { adaptView, centered, centerView, FIT_VIEW, fit, MAX_SCALE, MIN_SCALE, manualView, panBy, pixelAt, toImage, viewTransform, zoomAt } from './transform'
+import type { Orientation } from './orientation'
+import { adaptView, centered, centerView, FIT_VIEW, fit, MAX_SCALE, MIN_SCALE, manualView, panBy, type Point, pixelAt, toImage, transformMatrix, type ViewTransform, viewTransform, visibleRegion, withOrientation, zoomAt } from './transform'
 
 describe('fit', () => {
 	test('fits the limiting dimension and centers the other', () => {
@@ -80,6 +81,73 @@ describe('viewer view', () => {
 		const manual = viewTransform(centerView({ kind: 'manual', scale: 3, center: { x: 0, y: 0 } }, point), image, viewport)
 		expect(manual.scale).toBe(3)
 		expect(toImage(manual, { x: 100, y: 100 })).toEqual(point)
+	})
+})
+
+describe('orientation', () => {
+	const ALL: readonly Orientation[] = ([0, 1, 2, 3] as const).flatMap((quarterTurns) => [false, true].map((mirrored) => ({ quarterTurns, mirrored })))
+	const image = { width: 400, height: 200 }
+	const viewport = { width: 300, height: 500 }
+
+	// Applies the matrix of a transform to an image point, as the viewer draws it.
+	function forward(view: ViewTransform, point: Point): Point {
+		const [a, b, c, d, e, f] = transformMatrix(view)
+		return { x: a * point.x + c * point.y + e, y: b * point.x + d * point.y + f }
+	}
+
+	test.each(ALL)('the image point under a viewport point is drawn there with %o', (orientation) => {
+		const view = viewTransform({ kind: 'manual', scale: 3, center: { x: 120, y: 80 }, orientation }, image, viewport)
+		const point = toImage(view, { x: 40, y: 70 })
+		const back = forward(view, point)
+		expect(back.x).toBeCloseTo(40, 9)
+		expect(back.y).toBeCloseTo(70, 9)
+		expect(toImage(view, { x: 150, y: 250 })).toEqual({ x: 120, y: 80 })
+	})
+
+	test.each(ALL)('zooming and panning keep %o and the point under the cursor', (orientation) => {
+		const view = viewTransform({ kind: 'manual', scale: 2, center: { x: 100, y: 50 }, orientation }, image, viewport)
+		const at = { x: 30, y: 400 }
+		const zoomed = zoomAt(view, 1.5, at)
+		const before = toImage(view, at)
+		const after = toImage(zoomed, at)
+		expect(after.x).toBeCloseTo(before.x, 9)
+		expect(after.y).toBeCloseTo(before.y, 9)
+		expect(zoomed.orientation).toEqual(view.orientation)
+		expect(panBy(view, 5, 5).orientation).toEqual(view.orientation)
+		expect(manualView(zoomed, viewport).orientation).toEqual(view.orientation)
+	})
+
+	test('a quarter turn fits the image by its turned size', () => {
+		const turned = fit(image, { width: 200, height: 400 }, { quarterTurns: 1, mirrored: false })
+		expect(turned.scale).toBe(1)
+		expect(visibleRegion(turned, { width: 200, height: 400 })).toEqual({ x: 0, y: 0, width: 400, height: 200 })
+	})
+
+	test.each(ALL)('the visible region of %o is the box of the viewport', (orientation) => {
+		const view = viewTransform({ kind: 'manual', scale: 2, center: { x: 200, y: 100 }, orientation }, image, viewport)
+		const visible = visibleRegion(view, viewport)
+		const turned = orientation.quarterTurns % 2 === 1
+		expect(visible.width).toBeCloseTo((turned ? viewport.height : viewport.width) / 2, 9)
+		expect(visible.height).toBeCloseTo((turned ? viewport.width : viewport.height) / 2, 9)
+		expect(visible.x + visible.width / 2).toBeCloseTo(200, 9)
+		expect(visible.y + visible.height / 2).toBeCloseTo(100, 9)
+	})
+
+	test('an upright orientation is left out of views and transforms', () => {
+		expect(withOrientation({ kind: 'fit', orientation: { quarterTurns: 1, mirrored: false } }, { quarterTurns: 0, mirrored: false })).toEqual(FIT_VIEW)
+		expect(viewTransform(FIT_VIEW, image, viewport)).not.toHaveProperty('orientation')
+	})
+
+	test('changing the orientation keeps the zoom kind and the center', () => {
+		const orientation = { quarterTurns: 3, mirrored: true } as const
+		expect(withOrientation(FIT_VIEW, orientation)).toEqual({ kind: 'fit', orientation })
+		expect(withOrientation({ kind: 'manual', scale: 2, center: { x: 1, y: 2 } }, orientation)).toEqual({ kind: 'manual', scale: 2, center: { x: 1, y: 2 }, orientation })
+	})
+
+	test('a new image keeps the orientation of the view', () => {
+		const orientation = { quarterTurns: 2, mirrored: false } as const
+		expect(adaptView({ kind: 'manual', scale: 2, center: { x: 100, y: 50 }, orientation }, { width: 400, height: 200 }, { width: 200, height: 100 })).toEqual({ kind: 'manual', scale: 4, center: { x: 50, y: 25 }, orientation })
+		expect(adaptView({ kind: 'fit', center: { x: 100, y: 50 }, orientation }, { width: 400, height: 200 }, { width: 200, height: 100 })).toEqual({ kind: 'fit', center: { x: 50, y: 25 }, orientation })
 	})
 })
 

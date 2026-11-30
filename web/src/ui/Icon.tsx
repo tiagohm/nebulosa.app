@@ -157,6 +157,14 @@ export const ICONS = {
 	pixelInspect: 'M3 3h8v8H3zM7 3v8M3 7h8M15.5 10a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9M18.7 18.2L21.5 21',
 	// An open eye: shown.
 	eye: 'M2.5 12s3.5-6.5 9.5-6.5s9.5 6.5 9.5 6.5s-3.5 6.5-9.5 6.5s-9.5-6.5-9.5-6.5zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
+	// A frame with an arrow turning clockwise over it: a quarter turn to the right.
+	rotateRight: 'M3 11h10v10H3zM9 5h3a7 7 0 0 1 7 7v2M16.5 11.5L19 14l2.5-2.5',
+	// A frame with an arrow turning counterclockwise over it: a quarter turn to the left.
+	rotateLeft: 'M11 11h10v10H11zM15 5h-3a7 7 0 0 0-7 7v2M2.5 11.5L5 14l2.5-2.5',
+	// Two triangles reflected across a dashed vertical axis: mirrored left to right.
+	mirrorHorizontal: 'M12 3v2M12 8v2M12 13v2M12 18v3M9 6L3 18h6zM15 6l6 12h-6z',
+	// Two triangles reflected across a dashed horizontal axis: mirrored top to bottom.
+	mirrorVertical: 'M3 12h2M8 12h2M13 12h2M18 12h3M6 9L18 3v6zM6 15l12 6v-6z',
 	// An eye struck through: hidden.
 	eyeOff: 'M3 3l18 18M10.6 5.6a8.6 8.6 0 0 1 1.4-.1c6 0 9.5 6.5 9.5 6.5a16.4 16.4 0 0 1-2.6 3.3M6.6 6.6C3.9 8.3 2.5 12 2.5 12s3.5 6.5 9.5 6.5a9 9 0 0 0 4.8-1.4M9.9 9.9a3 3 0 0 0 4.2 4.2',
 } as const satisfies Readonly<Record<string, string>>

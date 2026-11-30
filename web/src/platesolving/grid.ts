@@ -1,5 +1,6 @@
 import type { FitsHeader } from 'nebulosa/src/io/formats/fits/fits'
 import { normalizeAngle } from 'nebulosa/src/math/units/angle'
+import { type Edge, overlayToScreen, screenEdgeOf } from '../viewer/orientation'
 import type { OverlayView, Point, Rect, Size } from '../viewer/transform'
 import { pixelScaleAt, pointAt, skyAt } from './wcs'
 
@@ -140,8 +141,8 @@ export interface GridLabel {
 	readonly text: string
 	// Crossing of the boundary, in viewer coordinates.
 	readonly point: Point
-	// Side of the visible part of the image it crosses.
-	readonly edge: 'left' | 'right' | 'top' | 'bottom'
+	// Side of the visible part of the image it crosses, as it shows on screen whatever the orientation of the view.
+	readonly edge: Edge
 }
 
 // Geometry cached per solution, reused while the view stays inside its region and near its zoom.
@@ -206,27 +207,26 @@ export function gridGeometry(solution: FitsHeader, image: Size, view: OverlayVie
 }
 
 // Returns the labels of the major lines of a grid where they cross the boundary of the visible part of an image:
-// declinations on the left side (else the right), right ascensions on the bottom (else the top), each at most once,
-// keeping on each side only labels that do not overlap one already kept, in order along the side, at most budget
-// labels. fontSize is the label size in screen pixels.
+// declinations on the left side of the screen (else the right), right ascensions on the bottom (else the top), each at
+// most once, keeping on each side only labels that do not overlap one already kept on screen, in order along the side,
+// at most budget labels. Sides are those of the screen whatever the orientation of the view. fontSize is the label size
+// in screen pixels.
 export function gridLabels(geometry: GridGeometry, image: Size, view: OverlayView, fontSize: number, budget: number): readonly GridLabel[] {
 	const visible = intersect(view.visible, { x: 0, y: 0, ...image })
 	if (!visible) return []
 
 	const epsilon = 1e-6 * Math.max(image.width, image.height)
-	const edgeOf = (point: Point): GridLabel['edge'] | undefined => {
-		if (Math.abs(point.x - visible.x) <= epsilon) return 'left'
-		if (Math.abs(point.x - visible.x - visible.width) <= epsilon) return 'right'
-		if (Math.abs(point.y - visible.y) <= epsilon) return 'top'
-		if (Math.abs(point.y - visible.y - visible.height) <= epsilon) return 'bottom'
-		return undefined
+	// Side of the screen of a point on the boundary of the visible image, undefined inside it.
+	const edgeOf = (point: Point): Edge | undefined => {
+		const edge = Math.abs(point.x - visible.x) <= epsilon ? 'left' : Math.abs(point.x - visible.x - visible.width) <= epsilon ? 'right' : Math.abs(point.y - visible.y) <= epsilon ? 'top' : Math.abs(point.y - visible.y - visible.height) <= epsilon ? 'bottom' : undefined
+		return edge && screenEdgeOf(view.orientation, edge)
 	}
 
 	const candidates: GridLabel[] = []
 
 	for (const line of geometry.lines) {
-		const preferred: readonly GridLabel['edge'][] = line.axis === 'declination' ? ['left', 'right', 'bottom', 'top'] : ['bottom', 'top', 'left', 'right']
-		const crossings: { readonly point: Point; readonly edge: GridLabel['edge'] }[] = []
+		const preferred: readonly Edge[] = line.axis === 'declination' ? ['left', 'right', 'bottom', 'top'] : ['bottom', 'top', 'left', 'right']
+		const crossings: { readonly point: Point; readonly edge: Edge }[] = []
 
 		if (!line.major) continue
 
@@ -245,13 +245,18 @@ export function gridLabels(geometry: GridGeometry, image: Size, view: OverlayVie
 	}
 
 	const labels: GridLabel[] = []
-	const gap = 4 / view.scale
+	// Least space between two labels of a side, in screen pixels.
+	const gap = 4
 
 	for (const edge of ['left', 'right', 'bottom', 'top'] as const) {
 		const vertical = edge === 'left' || edge === 'right'
-		const along = (label: GridLabel) => (vertical ? label.point.y : label.point.x)
-		// Extent of a label along its side, image pixels: its height on a vertical side, its width on a horizontal one.
-		const extent = (label: GridLabel) => (vertical ? fontSize * 1.2 : label.text.length * fontSize * 0.6) / view.scale / 2
+		// Position of a label along its side on screen, in screen pixels.
+		const along = (label: GridLabel) => {
+			const point = overlayToScreen(view, label.point)
+			return vertical ? point.y : point.x
+		}
+		// Half the extent of a label along its side, screen pixels: its height on a vertical side, its width on a horizontal one.
+		const extent = (label: GridLabel) => (vertical ? fontSize * 1.2 : label.text.length * fontSize * 0.6) / 2
 		let end = -Infinity
 
 		for (const label of candidates.filter((candidate) => candidate.edge === edge).toSorted((a, b) => along(a) - along(b))) {

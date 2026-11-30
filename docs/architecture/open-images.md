@@ -8,7 +8,7 @@ Open Images brings back, after a reload of a tab, the files that tab had open in
 ## Purpose
 
 A reload (a deploy of the development server, a page refresh, a phone that discarded the tab) used to close every file the operator had open and lose how each was looked at.
-The operator finds the same files, in the same order, at the same zoom and pan, with the same display settings, overlays, plate solving request, measurements, and statistics area.
+The operator finds the same files, in the same order, at the same zoom, pan, and orientation, with the same display settings, overlays, plate solving request, measurements, and statistics area.
 
 ## Relations
 

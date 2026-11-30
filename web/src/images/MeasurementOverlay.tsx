@@ -5,6 +5,7 @@ import { greatCircle, layoutLabels, skyPolyline } from '../annotations/geometry'
 import { formatAngularSize } from '../format'
 import { bounds, circleOutline, circleValues, draftMeasurement, handlesOf, type Measurement, rectangleValues } from '../platesolving/measurement'
 import { skyAt, skyOffset } from '../platesolving/wcs'
+import { type Orientation, rectCorner, uprightAt } from '../viewer/orientation'
 import { OVERLAY_LABEL_PX, overlayHalo } from '../viewer/overlayText'
 import type { OverlayView, Point, Size } from '../viewer/transform'
 import { astrometryDraft } from './astrometryTool'
@@ -54,8 +55,8 @@ export function MeasurementOverlay({ solution, imageId, image, view, astrometry 
 	const shown = useMemo(() => {
 		const measurements = astrometry.measurements.filter((m) => m.visible).map((m) => (current && m.id === current.id ? current : m))
 		if (current && !current.id) measurements.push(current)
-		return measurements.map((measurement) => drawing(solution, measurement, image, view.scale))
-	}, [solution, astrometry.measurements, current, image.width, image.height, view.scale])
+		return measurements.map((measurement) => drawing(solution, measurement, image, view.scale, view.orientation))
+	}, [solution, astrometry.measurements, current, image.width, image.height, view.scale, view.orientation])
 	const markers = astrometry.markers.flatMap((marker, index) => (marker.visible ? [{ marker: moving?.id === marker.id ? moving : marker, name: marker.label ?? `M${index + 1}` }] : []))
 	const unit = 1 / view.scale
 	const labels = layoutLabels(
@@ -95,7 +96,7 @@ export function MeasurementOverlay({ solution, imageId, image, view, astrometry 
 			</g>
 			<g fill="var(--color-ink-100)" {...overlayHalo(unit)} fontSize={OVERLAY_LABEL_PX * unit} className="font-mono tabular-nums">
 				{labels.map((label) => (
-					<text key={label.key} x={label.x} y={label.y} textAnchor={label.textAnchor} dominantBaseline={label.baseline}>
+					<text key={label.key} x={label.x} y={label.y} transform={uprightAt(view, label)} textAnchor={label.textAnchor} dominantBaseline={label.baseline}>
 						{label.text}
 					</text>
 				))}
@@ -127,16 +128,17 @@ function MarkerSymbol({ point, unit, color }: MarkerSymbolProps) {
 	)
 }
 
-// Returns how a measurement is drawn with a solution at a zoom: the measurement, its path as SVG path data, whether it
-// follows the sky, the text of its value, and the point its label is placed next to, in viewer coordinates.
-function drawing(solution: PlateSolution, measurement: Measurement, image: Size, scale: number) {
+// Returns how a measurement is drawn with a solution at a zoom (viewport pixels per image pixel) and an orientation of
+// the view: the measurement, its path as SVG path data, whether it follows the sky, the text of its value, and the point
+// its label is placed next to, in viewer coordinates (the top-right corner on screen of a rectangle).
+function drawing(solution: PlateSolution, measurement: Measurement, image: Size, scale: number, orientation?: Orientation) {
 	const { a, b } = measurement
 
 	if (measurement.kind === 'rectangle') {
 		const { left, top, right, bottom } = bounds(measurement)
 		const { centerLines } = rectangleValues(solution, measurement)
 		const text = centerLines ? `${formatAngularSize(centerLines.width)} × ${formatAngularSize(centerLines.height)}` : ''
-		return { measurement, path: `M${left} ${top}H${right}V${bottom}H${left}Z`, sky: !!centerLines, text, anchor: { x: right, y: top } }
+		return { measurement, path: `M${left} ${top}H${right}V${bottom}H${left}Z`, sky: !!centerLines, text, anchor: rectCorner({ x: left, y: top, width: right - left, height: bottom - top }, orientation, 'top-right') }
 	}
 
 	if (measurement.kind === 'circle') {

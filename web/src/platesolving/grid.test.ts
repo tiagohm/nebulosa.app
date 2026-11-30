@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { FitsHeader } from 'nebulosa/src/io/formats/fits/fits'
 import { deg, toArcsec, toDeg } from 'nebulosa/src/math/units/angle'
+import { overlayScreenSize, overlayToScreen } from '../viewer/orientation'
 import type { OverlayView } from '../viewer/transform'
 import { cachedGrid, clipPolyline, formatGridValue, gridGeometry, gridLabels } from './grid'
 
@@ -122,6 +123,24 @@ describe('edges', () => {
 			expect(label.point.y).toBeLessThanOrEqual(visible.y + visible.height + 1e-6)
 		}
 		expect(new Set(labels.map((label) => label.key)).size).toBe(labels.length)
+	})
+
+	test.each([
+		{ quarterTurns: 1, mirrored: false },
+		{ quarterTurns: 2, mirrored: true },
+		{ quarterTurns: 3, mirrored: false },
+	] as const)('name the side of the screen they show on with %o', (orientation) => {
+		const shown = { ...view(2), orientation }
+		const geometry = gridGeometry(solution(42, 17, { angle: 20 }), IMAGE, shown)!
+		const labels = gridLabels(geometry, IMAGE, shown, 11, 48)
+		const screen = overlayScreenSize(shown)
+
+		expect(labels.length).toBeGreaterThan(0)
+		for (const label of labels) {
+			const { x, y } = overlayToScreen(shown, label.point)
+			const distance = { left: x, right: screen.width - x, top: y, bottom: screen.height - y }[label.edge]
+			expect(distance).toBeCloseTo(0, 6)
+		}
 	})
 
 	test('respect the label budget', () => {

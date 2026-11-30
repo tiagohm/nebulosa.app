@@ -1,9 +1,12 @@
 import { cn } from 'cn'
 import { type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { formatPercent, MISSING } from '../format'
+import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
+import { Popover } from '../ui/Popover'
 import { type GestureEvent, type GestureState, IDLE_GESTURE, isPanning, routeGesture, type ViewerInteraction } from './interaction'
-import { centered, FIT_VIEW, manualView, type OverlayView, panBy, type Point, pixelAt, type Size, toImage, type ViewerView, type ViewTransform, viewTransform, visibleRegion, ZOOM_STEP, zoomAt } from './transform'
+import { formatOrientation, isUpright, mirrorHorizontally, mirrorVertically, type Orientation, rotateClockwise, rotateCounterclockwise, UPRIGHT } from './orientation'
+import { centered, FIT_VIEW, manualView, type OverlayView, panBy, type Point, pixelAt, type Size, toImage, transformMatrix, type ViewerView, type ViewTransform, viewTransform, visibleRegion, withOrientation, ZOOM_STEP, zoomAt } from './transform'
 
 // Reusable image viewer: a toolbar, a viewport with zoom, pan, overlays, and clicks on the image, and a status line. It
 // renders a bitmap it is given and knows nothing about where the image came from (a capture or an opened
@@ -13,7 +16,8 @@ import { centered, FIT_VIEW, manualView, type OverlayView, panBy, type Point, pi
 // interaction (interaction.ts routes each gesture to the pan, a pinch, or the tool), read the cursor in its overlays
 // and in the status line, and handle the context menu of the image; Space held on the focused viewport always pans.
 // The pointer over the image is a crosshair, since any point of it can be clicked, read, or drawn from, and the hand of
-// the pan only while the image is being dragged or Space is held.
+// the pan only while the image is being dragged or Space is held. The view may turn the image by quarter turns and
+// mirror it (orientation.ts); it is display-only, so the cursor, clicks, and overlays stay in native image pixels.
 
 // Pointer over the image.
 export interface ViewerCursor {
@@ -49,7 +53,7 @@ export interface ImageViewerProps {
 	// Called with the new view when the user zooms or pans.
 	readonly onViewChange: (view: ViewerView) => void
 	// Draws SVG elements over the image, given its size and the current view, in image pixel coordinates; they
-	// follow zoom and pan, applied as an SVG transform. Use vectorEffect="non-scaling-stroke" for strokes (and dashes)
+	// follow zoom, pan, and orientation, applied as an SVG transform, and text turns against the orientation with uprightAt. Use vectorEffect="non-scaling-stroke" for strokes (and dashes)
 	// that keep their width on screen, and the view's scale for other sizes that do. The cursor is the pointer over the
 	// viewport, absent while it is elsewhere.
 	readonly overlays?: (image: Size, view: OverlayView, cursor?: ViewerCursor) => ReactNode
@@ -80,6 +84,9 @@ const WHEEL_ZOOM_RATE = 0.0015
 // Distance a press may move and still count as a click, in client pixels.
 const CLICK_TOLERANCE = 4
 
+// Screen-space operation on the orientation of each key of the focused viewport: brackets turn, H and V mirror.
+const ORIENTATION_KEYS: Readonly<Partial<Record<string, (orientation: Orientation) => Orientation>>> = { '[': rotateCounterclockwise, ']': rotateClockwise, h: mirrorHorizontally, v: mirrorVertically }
+
 // Image viewer.
 export function ImageViewer({ image, loading = false, error, empty, view, onViewChange, overlays, onImageClick, interaction, onImageContextMenu, status, caption, toolbar }: ImageViewerProps) {
 	const viewportRef = useRef<HTMLDivElement>(null)
@@ -101,10 +108,12 @@ export function ImageViewer({ image, loading = false, error, empty, view, onView
 	const width = image?.width ?? 0
 	const height = image?.height ?? 0
 	const transform = viewTransform(view, { width, height }, viewport)
-	// Transform and viewport of the latest change, so several pointer or wheel events arriving before the
-	// owner's new view is rendered accumulate instead of each starting from the same stale transform.
-	const latest = useRef({ transform, viewport, onViewChange, interaction, onImageClick, spaceHeld })
-	latest.current = { transform, viewport, onViewChange, interaction, onImageClick, spaceHeld }
+	// View, transform, and viewport of the latest change, so several pointer, wheel, or key events arriving before the
+	// owner's new view is rendered accumulate instead of each starting from the same stale view.
+	const latest = useRef({ view, transform, viewport, onViewChange, interaction, onImageClick, spaceHeld })
+	latest.current = { view, transform, viewport, onViewChange, interaction, onImageClick, spaceHeld }
+	// Whether the Orientation popover is open.
+	const [orientationOpen, setOrientationOpen] = useState(false)
 
 	useLayoutEffect(() => {
 		const element = viewportRef.current
@@ -133,7 +142,22 @@ export function ImageViewer({ image, loading = false, error, empty, view, onView
 	function change(next: ViewTransform) {
 		const current = latest.current
 		current.transform = next
-		current.onViewChange(manualView(next, current.viewport))
+		current.view = manualView(next, current.viewport)
+		current.onViewChange(current.view)
+	}
+
+	// Applies a new view as it is, such as a fitted one.
+	function changeView(next: ViewerView) {
+		const current = latest.current
+		current.view = next
+		current.transform = viewTransform(next, { width, height }, current.viewport)
+		current.onViewChange(next)
+	}
+
+	// Turns or mirrors the image on screen by a screen-space operation, keeping the zoom and the image point at the center.
+	function orient(operation: (orientation: Orientation) => Orientation) {
+		const { view } = latest.current
+		changeView(withOrientation(view, operation(view.orientation ?? UPRIGHT)))
 	}
 
 	// Zooms around a viewport point, the viewport center when absent.
@@ -147,17 +171,18 @@ export function ImageViewer({ image, loading = false, error, empty, view, onView
 	}
 
 	function actualSize() {
-		change(centered({ width, height }, viewport, 1))
+		change(centered({ width, height }, viewport, 1, latest.current.view.orientation))
 	}
 
+	// Fits the image to the viewport, as it is turned and mirrored.
 	function fitView() {
-		onViewChange(FIT_VIEW)
+		changeView(withOrientation(FIT_VIEW, latest.current.view.orientation ?? UPRIGHT))
 	}
 
-	// Zoom and visible region of the latest change, as overlays and tools get them.
+	// Zoom, visible region, and orientation of the latest change, as overlays and tools get them.
 	function overlayView(): OverlayView {
 		const { transform, viewport } = latest.current
-		return { scale: transform.scale, visible: visibleRegion(transform, viewport) }
+		return overlayViewOf(transform, viewport)
 	}
 
 	// Image point under the client position of a pointer event.
@@ -252,6 +277,14 @@ export function ImageViewer({ image, loading = false, error, empty, view, onView
 	function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
 		if (!image) return
 		const step = Math.max(viewport.width, viewport.height) * KEY_PAN_FRACTION
+		// A modifier leaves the orientation keys to the browser and the page, such as Ctrl+V.
+		const operation = e.ctrlKey || e.metaKey || e.altKey ? undefined : ORIENTATION_KEYS[e.key]
+
+		if (operation) {
+			orient(operation)
+			e.preventDefault()
+			return
+		}
 
 		switch (e.key) {
 			case ' ':
@@ -310,6 +343,17 @@ export function ImageViewer({ image, loading = false, error, empty, view, onView
 				<IconButton icon="zoomIn" label="Zoom in (+)" disabled={!image} onClick={() => zoom(ZOOM_STEP)} className="max-sm:hidden" />
 				<IconButton icon="fit" label="Fit to view (0)" disabled={!image} onClick={fitView} />
 				<IconButton icon="actualSize" label="Actual size (1)" disabled={!image} onClick={actualSize} className="max-sm:hidden" />
+				<Popover icon="rotateRight" label="Orientation" disabled={!image} open={orientationOpen} onOpenChange={setOrientationOpen}>
+					<div className="flex items-center gap-1">
+						<IconButton icon="rotateLeft" label="Rotate left ([)" onClick={() => orient(rotateCounterclockwise)} />
+						<IconButton icon="rotateRight" label="Rotate right (])" onClick={() => orient(rotateClockwise)} />
+						<IconButton icon="mirrorHorizontal" label="Mirror horizontally (H)" onClick={() => orient(mirrorHorizontally)} />
+						<IconButton icon="mirrorVertical" label="Mirror vertically (V)" onClick={() => orient(mirrorVertically)} />
+					</div>
+					<Button variant="secondary" disabled={isUpright(view.orientation)} onClick={() => orient(() => UPRIGHT)}>
+						Reset
+					</Button>
+				</Popover>
 				{toolbar && <span className="mx-1 h-5 w-px bg-line-100" />}
 				{toolbar}
 			</div>
@@ -333,7 +377,7 @@ export function ImageViewer({ image, loading = false, error, empty, view, onView
 				}
 			>
 				{image && (
-					<div className="absolute top-0 left-0 origin-top-left" style={{ width, height, transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})` }}>
+					<div className="absolute top-0 left-0 origin-top-left" style={{ width, height, transform: `matrix(${transformMatrix(transform).join(', ')})` }}>
 						<img src={image.url} alt="" draggable={false} className="block size-full max-w-none" style={{ imageRendering: transform.scale >= 2 ? 'pixelated' : 'auto' }} />
 					</div>
 				)}
@@ -341,7 +385,7 @@ export function ImageViewer({ image, loading = false, error, empty, view, onView
 					// Outside the CSS-transformed image, with the same zoom and pan as an SVG transform, so that
 					// non-scaling-stroke sees the zoom and keeps strokes constant on screen.
 					<svg className="pointer-events-none absolute inset-0 size-full">
-						<g transform={`translate(${transform.x} ${transform.y}) scale(${transform.scale})`}>{overlays({ width, height }, { scale: transform.scale, visible: visibleRegion(transform, viewport) }, viewerCursor)}</g>
+						<g transform={`matrix(${transformMatrix(transform).join(' ')})`}>{overlays({ width, height }, overlayViewOf(transform, viewport), viewerCursor)}</g>
 					</svg>
 				)}
 				{!image && <div className="absolute inset-0">{error ? <ViewerMessage tone="error">{error}</ViewerMessage> : loading ? <ViewerMessage>Loading image…</ViewerMessage> : empty}</div>}
@@ -355,6 +399,7 @@ export function ImageViewer({ image, loading = false, error, empty, view, onView
 							{width} × {height} <StatusLabel>px</StatusLabel>
 						</span>
 						<span>{formatZoom(transform.scale)}</span>
+						{!isUpright(transform.orientation) && <span>{formatOrientation(transform.orientation)}</span>}
 						<span>
 							<StatusLabel>x</StatusLabel> {pixel ? pixel.x : MISSING} <StatusLabel>y</StatusLabel> {pixel ? pixel.y : MISSING}
 						</span>
@@ -388,6 +433,12 @@ function pinchSpan(pointers: ReadonlyMap<number, Point>): PinchSpan | undefined 
 // Label of a value of the status line, in the muted tone, so the values read first.
 export function StatusLabel({ children }: { readonly children: ReactNode }) {
 	return <span className="text-ink-300">{children}</span>
+}
+
+// Returns what overlays and tools get of a transform shown in a viewport: its zoom, the visible region, and the orientation.
+function overlayViewOf(transform: ViewTransform, viewport: Size): OverlayView {
+	const visible = visibleRegion(transform, viewport)
+	return transform.orientation ? { scale: transform.scale, visible, orientation: transform.orientation } : { scale: transform.scale, visible }
 }
 
 // Returns a zoom scale as a percentage, whole from 10% and with one decimal below.

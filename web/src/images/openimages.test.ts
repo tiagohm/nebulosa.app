@@ -82,6 +82,17 @@ describe('kept images', () => {
 		expect(JSON.stringify(value)).not.toContain('blob:')
 	})
 
+	test('the orientation of a view is kept', async () => {
+		const state = newState()
+		await openImage(state, '/data/m31.fits', fakeIo().io, 'before')
+		const { key } = state.documents[0]
+		const orientation = { quarterTurns: 3, mirrored: true } as const
+		setImageView(state, key, { kind: 'fit', orientation })
+		const value = keptImage(state.documents[0], state.views[key], state.tools[key])!
+
+		expect(JSON.parse(JSON.stringify(value)).view.view).toEqual({ kind: 'fit', orientation })
+	})
+
 	test('only file documents are kept, in tab order, and nothing when none is open', () => {
 		const state = newState()
 		const entry = openImagesEntry(state, fakeIo().io, 'page', proxy({ loaded: true }))

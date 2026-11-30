@@ -4,8 +4,9 @@ import { useSnapshot } from 'valtio'
 import { formatArcmin, formatArcsec } from '../format'
 import type { ImageDocument } from '../images/images'
 import { fitsToViewer } from '../platesolving/wcs'
+import { type Orientation, overlayScreenSize, overlayToScreen, uprightAt } from '../viewer/orientation'
 import { OVERLAY_LABEL_PX, overlayHalo } from '../viewer/overlayText'
-import type { OverlayView, Point, Rect } from '../viewer/transform'
+import type { OverlayView, Point } from '../viewer/transform'
 import { cameraKey } from './capture'
 import { tppaAligned, tppaCorrectionText, tppaRuntime } from './tppa'
 
@@ -16,7 +17,7 @@ import { tppaAligned, tppaCorrectionText, tppaRuntime } from './tppa'
 // the knobs reads it on the frame without the panel. The geometry is the toolkit's
 // (computeThreePointPolarAlignmentOverlay, computed by the server in the continuous FITS pixel convention), so this
 // only converts it to viewer coordinates (fitsToViewer) and draws it in image pixels; markers and text keep their size
-// on screen. A point outside the frame is drawn as an arrow at the border, along its direction. Zoom, pan, and frame
+// on screen, and text is placed on screen and reads upright whatever the orientation of the view. A point outside the frame is drawn as an arrow at the border, along its direction. Zoom, pan, and frame
 // changes never request anything of the session.
 
 // Radius of the markers, in screen pixels.
@@ -81,15 +82,15 @@ export function TppaOverlay({ geometry, alignment, view }: TppaOverlayProps) {
 				))}
 			</g>
 			{contours.map((contour) => (
-				<ContourLabel key={contour.tolerance} contour={contour} unit={unit} />
+				<ContourLabel key={contour.tolerance} contour={contour} view={view} />
 			))}
 			{totalSegment.visible && <Segment from={totalSegment.from} to={totalSegment.to} color="var(--color-ink-100)" dashed />}
 			{azimuthSegment.visible && <Segment from={azimuthSegment.from} to={azimuthSegment.to} color="var(--color-accent)" />}
 			{altitudeSegment.visible && <Segment from={altitudeSegment.from} to={altitudeSegment.to} color="var(--color-success)" />}
-			<Marker point={currentPoint} unit={unit} label="Star" color="var(--color-ink-100)" leading />
-			<Marker point={azimuthTargetPoint} unit={unit} label="Az" color="var(--color-accent)" small />
-			<Marker point={targetPoint} unit={unit} label="Target" color="var(--color-success)" target />
-			{alignment && <GuideReadout point={targetPoint} unit={unit} visible={view.visible} alignment={alignment} />}
+			<Marker point={currentPoint} unit={unit} orientation={view.orientation} label="Star" color="var(--color-ink-100)" leading />
+			<Marker point={azimuthTargetPoint} unit={unit} orientation={view.orientation} label="Az" color="var(--color-accent)" small />
+			<Marker point={targetPoint} unit={unit} orientation={view.orientation} label="Target" color="var(--color-success)" target />
+			{alignment && <GuideReadout point={targetPoint} view={view} alignment={alignment} />}
 		</g>
 	)
 }
@@ -119,6 +120,8 @@ interface MarkerProps {
 	readonly point: GuidePoint
 	// Image pixels per screen pixel.
 	readonly unit: number
+	// Orientation of the view, which the label is turned against to read upright beside the marker; absent when upright.
+	readonly orientation?: Orientation
 	// Label drawn beside the marker.
 	readonly label: string
 	// Stroke and text color.
@@ -133,12 +136,12 @@ interface MarkerProps {
 }
 
 // Marker of a point, or an arrow at the border pointing to it when it lies outside the frame.
-function Marker({ point, unit, label, color, small, target, leading }: MarkerProps) {
+function Marker({ point, unit, orientation, label, color, small, target, leading }: MarkerProps) {
 	const center = fitsToViewer(point.display.x, point.display.y)
 	const radius = (small ? MARKER_RADIUS * 0.6 : MARKER_RADIUS) * unit
 	const offset = radius + 3 * unit
 	const text = (
-		<text x={leading ? center.x - offset : center.x + offset} y={center.y - radius} textAnchor={leading ? 'end' : 'start'} fill={color} {...overlayHalo(unit)} fontSize={OVERLAY_LABEL_PX * unit}>
+		<text x={leading ? center.x - offset : center.x + offset} y={center.y - radius} transform={uprightAt({ orientation }, center)} textAnchor={leading ? 'end' : 'start'} fill={color} {...overlayHalo(unit)} fontSize={OVERLAY_LABEL_PX * unit}>
 			{point.onScreen ? label : `${label} (off frame)`}
 		</text>
 	)
@@ -169,10 +172,8 @@ function Marker({ point, unit, label, color, small, target, leading }: MarkerPro
 interface GuideReadoutProps {
 	// Target of the overlay, which the readout stands under.
 	readonly point: GuidePoint
-	// Image pixels per screen pixel.
-	readonly unit: number
-	// Region of the image on screen, in image pixels.
-	readonly visible: Rect
+	// Zoom, visible region, and orientation of the viewer.
+	readonly view: OverlayView
 	// Estimate the guide belongs to.
 	readonly alignment: TppaAlignment
 }
@@ -180,9 +181,15 @@ interface GuideReadoutProps {
 // Polar error of the estimate beside the target, said "Aligned" within TPPA_ALIGNED_ERROR, and the azimuth and altitude
 // moves in the colors of their segments, each outlined in the darkest base so it reads over the sky. It stands on the
 // right of the target, else left of it, else centered under it within the screen, and above the target when it is low
-// on the screen.
-function GuideReadout({ point, unit, visible, alignment }: GuideReadoutProps) {
+// on the screen. It is laid out about the target in the frame upright on screen and drawn upright, whatever the
+// orientation of the view.
+function GuideReadout({ point, view, alignment }: GuideReadoutProps) {
+	const unit = 1 / view.scale
 	const center = fitsToViewer(point.display.x, point.display.y)
+	// The screen in the frame upright about the target (image pixels, x right and y down on screen).
+	const at = overlayToScreen(view, center)
+	const screen = overlayScreenSize(view)
+	const visible = { x: center.x - at.x * unit, y: center.y - at.y * unit, width: screen.width * unit, height: screen.height * unit }
 	const aligned = tppaAligned(alignment.totalError)
 	const { azimuth, altitude } = tppaCorrectionText(alignment)
 	const total = formatArcmin(alignment.totalError)
@@ -199,7 +206,7 @@ function GuideReadout({ point, unit, visible, alignment }: GuideReadoutProps) {
 	const halo = overlayHalo(unit)
 
 	return (
-		<g className="tabular-nums" textAnchor={anchor}>
+		<g className="tabular-nums" textAnchor={anchor} transform={uprightAt(view, center)}>
 			<text x={x} y={y} fill={aligned ? 'var(--color-success)' : 'var(--color-ink-100)'} fontSize={READOUT_SIZE * unit} fontWeight={600} {...halo}>
 				{lines.readout}
 			</text>
@@ -216,22 +223,30 @@ function GuideReadout({ point, unit, visible, alignment }: GuideReadoutProps) {
 interface ContourLabelProps {
 	// Contour of constant residual polar error.
 	readonly contour: NonNullable<TppaOverlayRecord['geometry']>['contours'][number]
-	// Image pixels per screen pixel.
-	readonly unit: number
+	// Zoom, visible region, and orientation of the viewer.
+	readonly view: OverlayView
 }
 
-// Residual error of a contour, written over its topmost point on screen; none on a ring smaller than LABELLED_CONTOUR.
-function ContourLabel({ contour, unit }: ContourLabelProps) {
+// Residual error of a contour, written upright over its topmost point on screen; none on a ring smaller than
+// LABELLED_CONTOUR.
+function ContourLabel({ contour, view }: ContourLabelProps) {
+	const unit = 1 / view.scale
 	let top: Point | undefined
-	let bottom = Number.NEGATIVE_INFINITY
+	// Heights on screen of the topmost and bottommost points, in screen pixels.
+	let topY = Number.POSITIVE_INFINITY
+	let bottomY = Number.NEGATIVE_INFINITY
 	for (const point of contour.points) {
 		const position = fitsToViewer(point.x, point.y)
-		if (!top || position.y < top.y) top = position
-		bottom = Math.max(bottom, position.y)
+		const { y } = overlayToScreen(view, position)
+		if (y < topY) {
+			top = position
+			topY = y
+		}
+		bottomY = Math.max(bottomY, y)
 	}
-	if (!top || bottom - top.y < LABELLED_CONTOUR * unit) return null
+	if (!top || bottomY - topY < LABELLED_CONTOUR) return null
 	return (
-		<text x={top.x} y={top.y - 3 * unit} fill="var(--color-ink-200)" fontSize={OVERLAY_LABEL_PX * unit} textAnchor="middle" {...overlayHalo(unit)}>
+		<text x={top.x} y={top.y - 3 * unit} transform={uprightAt(view, top)} fill="var(--color-ink-200)" fontSize={OVERLAY_LABEL_PX * unit} textAnchor="middle" {...overlayHalo(unit)}>
 			{formatTppaTolerance(contour.tolerance)}
 		</text>
 	)

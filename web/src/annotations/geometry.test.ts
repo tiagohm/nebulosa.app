@@ -149,6 +149,15 @@ describe('labels', () => {
 		expect(a.textAnchor).not.toBe('start')
 	})
 
+	test('labels are placed to the right on screen whatever the orientation', () => {
+		// Turned a quarter clockwise, screen right is image up: the label sits above its marker in the image.
+		const turned: OverlayView = { ...view, orientation: { quarterTurns: 1, mirrored: false } }
+		const [label] = layoutLabels([candidate('a', 100, 100)], turned, 11, 1)
+		expect(label).toMatchObject({ textAnchor: 'start', baseline: 'central' })
+		expect(label.x).toBeCloseTo(100, 9)
+		expect(label.y).toBeCloseTo(100 - 8, 9)
+	})
+
 	test('only the markers in view are labeled, in viewer coordinates', () => {
 		const zoomed: OverlayView = { scale: 2, visible: { x: 50, y: 50, width: 100, height: 100 } }
 		const [label] = layoutLabels([candidate('a', 100, 100), candidate('b', 10, 10)], zoomed, 11, 10)

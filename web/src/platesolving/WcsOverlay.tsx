@@ -1,5 +1,6 @@
 import type { PlateSolution } from 'nebulosa/src/astrometry/solvers/platesolver'
 import { useMemo } from 'react'
+import { type Orientation, uprightAt } from '../viewer/orientation'
 import { OVERLAY_LABEL_PX, overlayHalo } from '../viewer/overlayText'
 import type { OverlayView, Point, Size } from '../viewer/transform'
 import { skyDirections } from './wcs'
@@ -10,7 +11,7 @@ import { skyDirections } from './wcs'
 // its rotation and parity). The directions are computed once per solution; zoom and pan only change sizes kept constant
 // on screen. The grid is drawn apart (WcsGridOverlay), so it shows whether or not the centre does. It draws in image
 // pixel coordinates and is a pure function of the solution and the image shown, which the caller guarantees is the
-// image it solved.
+// image it solved; the letters read upright whatever the orientation of the view.
 
 // Length of the direction arrows, in screen pixels.
 const ARROW_LENGTH = 56
@@ -53,8 +54,8 @@ export function WcsOverlay({ solution, image, view, marker, arrows }: WcsOverlay
 					<line x1={center.x} y1={center.y - MARKER_SIZE * unit} x2={center.x} y2={center.y + MARKER_SIZE * unit} vectorEffect="non-scaling-stroke" />
 				</g>
 			)}
-			{arrows && north && <Arrow from={center} direction={north} unit={unit} label="N" color="var(--color-ink-100)" />}
-			{arrows && east && <Arrow from={center} direction={east} unit={unit} label="E" color="var(--color-ink-200)" />}
+			{arrows && north && <Arrow from={center} direction={north} unit={unit} orientation={view.orientation} label="N" color="var(--color-ink-100)" />}
+			{arrows && east && <Arrow from={center} direction={east} unit={unit} orientation={view.orientation} label="E" color="var(--color-ink-200)" />}
 		</g>
 	)
 }
@@ -66,6 +67,8 @@ interface ArrowProps {
 	readonly direction: Point
 	// Image pixels per screen pixel of the symbol, at most the viewer's.
 	readonly unit: number
+	// Orientation of the view, which the letter is turned against to read upright; absent when upright.
+	readonly orientation?: Orientation
 	// Letter drawn past the tip.
 	readonly label: string
 	// Stroke and text color.
@@ -73,7 +76,7 @@ interface ArrowProps {
 }
 
 // Arrow of a sky direction, constant in length on screen unless capped by the image, with its letter.
-function Arrow({ from, direction, unit, label, color }: ArrowProps) {
+function Arrow({ from, direction, unit, orientation, label, color }: ArrowProps) {
 	const length = ARROW_LENGTH * unit
 	const tip = { x: from.x + direction.x * length, y: from.y + direction.y * length }
 	const head = 7 * unit
@@ -88,7 +91,7 @@ function Arrow({ from, direction, unit, label, color }: ArrowProps) {
 	return (
 		<g stroke={color}>
 			<path d={`M${from.x} ${from.y}L${tip.x} ${tip.y}M${barb(0.44)}L${tip.x} ${tip.y}L${barb(-0.44)}`} strokeWidth={SYMBOL_STROKE} vectorEffect="non-scaling-stroke" />
-			<text x={text.x} y={text.y} fill={color} {...overlayHalo(unit)} fontSize={OVERLAY_LABEL_PX * unit} textAnchor="middle" dominantBaseline="central">
+			<text x={text.x} y={text.y} transform={uprightAt({ orientation }, text)} fill={color} {...overlayHalo(unit)} fontSize={OVERLAY_LABEL_PX * unit} textAnchor="middle" dominantBaseline="central">
 				{label}
 			</text>
 		</g>

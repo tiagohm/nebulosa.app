@@ -23,7 +23,7 @@ const SAVE_FORMAT_LABELS: Readonly<Record<SaveFormat, string>> = { fits: 'FITS',
 const SAVE_FORMAT_HINTS: Readonly<Record<SaveFormat, string>> = {
 	fits: 'The image data, in the scale of its source, with its header.',
 	xisf: 'The image data, in the scale of its source, with its header.',
-	jpeg: 'The view as shown, with its display settings applied.',
+	jpeg: 'The image with its display settings applied, upright and not mirrored.',
 }
 
 // Props of the Save popover of the viewer toolbar.

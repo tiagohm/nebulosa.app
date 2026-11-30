@@ -1,6 +1,7 @@
 import type { AnnotationLayer, AnnotationObject } from 'api'
 import { useId } from 'react'
 import type { ImageAnnotationState } from '../images/images'
+import { uprightAt } from '../viewer/orientation'
 import { OVERLAY_LABEL_PX, overlayHalo } from '../viewer/overlayText'
 import type { OverlayView } from '../viewer/transform'
 import { type AnnotationProjection, type LabelCandidate, layoutLabels, type ProjectedAnnotation } from './geometry'
@@ -114,7 +115,7 @@ export function AnnotationOverlay({ projection, view, state, selected }: Annotat
 			)}
 			{state.layers.constellationLabels &&
 				projection.labels.map(({ name, point }) => (
-					<text key={name} x={point.x} y={point.y} fill="var(--color-ink-300)" fillOpacity={0.8} fontSize={CONSTELLATION_LABEL_SIZE * unit} textAnchor="middle" dominantBaseline="central" letterSpacing={2 * unit}>
+					<text key={name} x={point.x} y={point.y} transform={uprightAt(view, point)} fill="var(--color-ink-300)" fillOpacity={0.8} fontSize={CONSTELLATION_LABEL_SIZE * unit} textAnchor="middle" dominantBaseline="central" letterSpacing={2 * unit}>
 						{name.toUpperCase()}
 					</text>
 				))}
@@ -141,7 +142,7 @@ export function AnnotationOverlay({ projection, view, state, selected }: Annotat
 				)
 			})}
 			{labels.map((label) => (
-				<text key={label.key} x={label.x} y={label.y} fill={label.key === selected ? 'var(--color-ink-100)' : 'var(--color-ink-200)'} {...overlayHalo(unit)} fontSize={OVERLAY_LABEL_PX * unit} textAnchor={label.textAnchor} dominantBaseline={label.baseline}>
+				<text key={label.key} x={label.x} y={label.y} transform={uprightAt(view, label)} fill={label.key === selected ? 'var(--color-ink-100)' : 'var(--color-ink-200)'} {...overlayHalo(unit)} fontSize={OVERLAY_LABEL_PX * unit} textAnchor={label.textAnchor} dominantBaseline={label.baseline}>
 					{label.text}
 				</text>
 			))}

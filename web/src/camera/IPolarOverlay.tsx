@@ -3,8 +3,9 @@ import { useSnapshot } from 'valtio'
 import { formatArcmin } from '../format'
 import type { ImageDocument } from '../images/images'
 import { fitsToViewer } from '../platesolving/wcs'
+import { type Orientation, overlayScreenSize, overlayToScreen, uprightAt } from '../viewer/orientation'
 import { OVERLAY_LABEL_PX, overlayHalo } from '../viewer/overlayText'
-import type { OverlayView, Point, Rect } from '../viewer/transform'
+import type { OverlayView, Point } from '../viewer/transform'
 import { cameraKey } from './capture'
 import { ipolarCorrectionText, ipolarRuntime, ipolarWithinTarget } from './ipolar'
 
@@ -15,7 +16,8 @@ import { ipolarCorrectionText, ipolarRuntime, ipolarWithinTarget } from './ipola
 // knobs reads it on the frame without the panel. Shapes and labels tell the markers apart, not only colors: the pole is
 // green only while the error is within the target. Text is outlined in the darkest base so it reads over the sky. The
 // projections are the server's (FITS 1-based pixels of that frame), so this only converts them to viewer coordinates
-// (fitsToViewer) and draws them in image pixels; markers and text keep their size on screen. A point outside the frame
+// (fitsToViewer) and draws them in image pixels; markers and text keep their size on screen, and text is placed on
+// screen and reads upright whatever the orientation of the view. A point outside the frame
 // is an arrow at the border along its direction, and a point the frame cannot represent is not drawn. A measurement a
 // later frame left stale is drawn dimmed. On a later frame of the same session, not measured yet or giving no
 // measurement, the last markers stay drawn dimmed and say their frame, since the axis is fixed to the camera and the
@@ -89,9 +91,9 @@ export function IPolarOverlay({ overlay, stale, earlier, measurement, within, vi
 	return (
 		<g fill="none" strokeWidth={STROKE} opacity={stale ? STALE_OPACITY : 1}>
 			{axis && pole && <Line from={pole} to={axis} />}
-			<Marker projection={overlay.axis} unit={unit} label={`RA axis${suffix}`} color="var(--color-ink-100)" shape="ring" leading />
-			<Marker projection={overlay.pole} unit={unit} label={`Pole${suffix}`} color={within ? 'var(--color-success)' : 'var(--color-ink-200)'} shape="diamond" />
-			{measurement && overlay.pole.kind === 'visible' && <Readout point={overlay.pole.position} unit={unit} visible={view.visible} measurement={measurement} within={within} />}
+			<Marker projection={overlay.axis} unit={unit} orientation={view.orientation} label={`RA axis${suffix}`} color="var(--color-ink-100)" shape="ring" leading />
+			<Marker projection={overlay.pole} unit={unit} orientation={view.orientation} label={`Pole${suffix}`} color={within ? 'var(--color-success)' : 'var(--color-ink-200)'} shape="diamond" />
+			{measurement && overlay.pole.kind === 'visible' && <Readout point={overlay.pole.position} unit={unit} view={view} measurement={measurement} within={within} />}
 		</g>
 	)
 }
@@ -115,18 +117,20 @@ interface MarkerProps {
 	readonly projection: IPolarOverlayRecord['axis']
 	// Image pixels per screen pixel.
 	readonly unit: number
+	// Orientation of the view, which the label is turned against to read upright beside the marker; absent when upright.
+	readonly orientation?: Orientation
 	// Label drawn beside the marker.
 	readonly label: string
 	// Stroke and text color.
 	readonly color: string
 	// Ring with a cross for the axis, diamond for the pole.
 	readonly shape: 'ring' | 'diamond'
-	// Whether the label is drawn on the left of the marker, so it never meets a label drawn on the right of the other.
+	// Whether the label is drawn on the left of the marker on screen, so it never meets a label drawn on the right of the other.
 	readonly leading?: boolean
 }
 
 // Marker of a point, an arrow at the border pointing to it when it lies outside the frame, or nothing.
-function Marker({ projection, unit, label, color, shape, leading }: MarkerProps) {
+function Marker({ projection, unit, orientation, label, color, shape, leading }: MarkerProps) {
 	if (projection.kind === 'unprojectable') return null
 
 	const point = projection.kind === 'visible' ? projection.position : projection.border
@@ -134,7 +138,7 @@ function Marker({ projection, unit, label, color, shape, leading }: MarkerProps)
 	const radius = MARKER_RADIUS * unit
 	const offset = radius * (shape === 'ring' ? 1.6 : 1) + 3 * unit
 	const text = (
-		<text x={leading ? center.x - offset : center.x + offset} y={center.y - radius} textAnchor={leading ? 'end' : 'start'} fill={color} fontSize={OVERLAY_LABEL_PX * unit} {...overlayHalo(unit)}>
+		<text x={leading ? center.x - offset : center.x + offset} y={center.y - radius} transform={uprightAt({ orientation }, center)} textAnchor={leading ? 'end' : 'start'} fill={color} fontSize={OVERLAY_LABEL_PX * unit} {...overlayHalo(unit)}>
 			{projection.kind === 'visible' ? label : `${label} (off frame)`}
 		</text>
 	)
@@ -173,8 +177,8 @@ interface ReadoutProps {
 	readonly point: Point
 	// Image pixels per screen pixel.
 	readonly unit: number
-	// Region of the image on screen, in image pixels.
-	readonly visible: Rect
+	// Zoom, visible region, and orientation of the viewer.
+	readonly view: OverlayView
 	// Measurement the markers belong to.
 	readonly measurement: IPolarMeasurementSummary
 	// Whether it is current and within the requested threshold.
@@ -183,9 +187,14 @@ interface ReadoutProps {
 
 // Polar error of the measurement beside the pole, said within the target when it is, and the azimuth and altitude moves
 // of the mount pole in words. It stands on the right of the pole, else left of it, else centered under it within the
-// screen, and above the pole when it is low on the screen.
-function Readout({ point, unit, visible, measurement, within }: ReadoutProps) {
+// screen, and above the pole when it is low on the screen. It is laid out about the pole in the frame upright on screen
+// and drawn upright, whatever the orientation of the view.
+function Readout({ point, unit, view, measurement, within }: ReadoutProps) {
 	const center = fitsToViewer(point.x, point.y)
+	// The screen in the frame upright about the pole (image pixels, x right and y down on screen).
+	const at = overlayToScreen(view, center)
+	const screen = overlayScreenSize(view)
+	const visible = { x: center.x - at.x * unit, y: center.y - at.y * unit, width: screen.width * unit, height: screen.height * unit }
 	const { azimuth, altitude } = ipolarCorrectionText(measurement)
 	const total = formatArcmin(measurement.totalError)
 	const lines = { readout: within ? `Within target ${total}` : total, azimuth: `Az · ${azimuth}`, altitude: `Alt · ${altitude}` }
@@ -200,7 +209,7 @@ function Readout({ point, unit, visible, measurement, within }: ReadoutProps) {
 	const y = below ? center.y + gap + READOUT_SIZE * unit : center.y - gap - height + READOUT_SIZE * unit
 
 	return (
-		<g className="tabular-nums" textAnchor={anchor}>
+		<g className="tabular-nums" textAnchor={anchor} transform={uprightAt(view, center)}>
 			<text x={x} y={y} fill={within ? 'var(--color-success)' : 'var(--color-ink-100)'} fontSize={READOUT_SIZE * unit} fontWeight={600} {...overlayHalo(unit)}>
 				{lines.readout}
 			</text>

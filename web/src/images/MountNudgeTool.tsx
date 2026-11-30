@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { useSnapshot } from 'valtio'
 import { cameraKey } from '../camera/capture'
 import { MountNudgeSections } from '../camera/MountNudgePanel'
-import { frameOrientation, nudgeOrientations } from '../camera/nudgepad'
+import { frameOrientation, nudgeOrientations, shownOrientation } from '../camera/nudgepad'
 import { usePlateSolution } from '../platesolving/usePlateSolution'
 import { EmptyState } from '../shell/WorkspaceLayout'
 import type { ImageToolPanelProps } from './tools'
@@ -12,7 +12,8 @@ import type { ImageToolPanelProps } from './tools'
 // so switching tool or camera tab unmounts it and releases any press it holds; the viewer keeps showing the tab's
 // frames, and nudging never needs a new exposure. On narrow screens it is a sheet under the viewer, as every Images panel. The
 // plate solution of the frame shown, or else the one its header carries, records the orientation of the camera's frames
-// (nudgeOrientations), which the pad then moves by; a later unsolved frame keeps the last one.
+// (nudgeOrientations), which the pad then moves by as the tab's view shows the frames, turned and mirrored; a later
+// unsolved frame keeps the last one.
 
 // Mount Nudge contextual panel.
 export function MountNudgeTool({ camera, document, view }: ImageToolPanelProps) {
@@ -29,5 +30,6 @@ export function MountNudgeTool({ camera, document, view }: ImageToolPanelProps) 
 	}, [key, measured])
 
 	if (!camera) return <EmptyState title="No camera tab" description="Select a camera tab to move the mount associated with its camera." />
-	return <MountNudgeSections mount={camera.mount} camera={camera.device.device} orientation={key ? (measured ?? orientations[key]) : undefined} />
+	const orientation = key ? (measured ?? orientations[key]) : undefined
+	return <MountNudgeSections mount={camera.mount} camera={camera.device.device} orientation={orientation && shownOrientation(orientation, view?.view.orientation)} />
 }

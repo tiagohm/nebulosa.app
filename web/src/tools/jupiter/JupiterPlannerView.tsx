@@ -301,9 +301,6 @@ export function JupiterPlanner() {
 							{grs.grs && !grs.grs.model && (
 								<Notice>
 									<span className="block">No Great Red Spot model: the spot is not drawn and its transits are not predicted.</span>
-									<Button variant="secondary" className="mt-2" onClick={openGrs}>
-										Set Spot Model
-									</Button>
 								</Notice>
 							)}
 						</div>

@@ -247,7 +247,7 @@ export function CompositionView({ projectId }: { readonly projectId: string }) {
 				</Notice>
 			))}
 			{running ? (
-				<JobProgress job={job} cancelLabel="Cancel Composition" cancelling={pending[`compose:${job.jobId}`] === true} onCancel={() => void cancelStackingComposition(imageStackingRuntime, job.jobId)} />
+				<JobProgress job={job} cancelling={pending[`compose:${job.jobId}`] === true} onCancel={() => void cancelStackingComposition(imageStackingRuntime, job.jobId)} />
 			) : (
 				<div className="flex flex-wrap items-center gap-3">
 					<Button disabled={reason !== undefined || pending.compose === true} title={reason} onClick={() => composition && void startStackingComposition(imageStackingRuntime, projectId, composition)}>

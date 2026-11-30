@@ -114,7 +114,7 @@ export function DomeControls({ device }: InterfaceProps) {
 									altitude.reset()
 								}}
 							>
-								Move Shutter
+								Move
 							</Button>
 						</div>
 					)}

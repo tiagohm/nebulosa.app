@@ -211,7 +211,7 @@ function NameSection({ id, name }: { readonly id: string; readonly name: string 
 							Delete <strong className="text-ink-100">{savedName}</strong>? Every profile and tool that chose it falls back to the Equipment Setup, and this cannot be undone.
 						</>
 					}
-					confirmLabel="Delete Framing"
+					confirmLabel="Delete"
 					onConfirm={() => void remove()}
 				>
 					Delete

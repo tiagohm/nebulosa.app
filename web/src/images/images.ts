@@ -32,7 +32,7 @@ import type { ImageToolId } from './tools'
 // memory only: it survives switching tabs and workspaces but is not restored after a reload.
 //
 // The star detection of a document keeps how its markers are shown; its request is the profile's, shared by every
-// document and sent only by Run Detection. Neither zoom, pan, display settings, nor the markers ever run a detection.
+// document and sent only by Run of Star Detection. Neither zoom, pan, display settings, nor the markers ever run a detection.
 // The Star Profile Inspector keeps the latest star measured here too, so it leaves with the document or its frame.
 //
 // Saving or downloading any document writes a copy and never renames it nor binds it to the new file.
@@ -176,7 +176,7 @@ export interface ImageAnnotationState {
 
 // Plate solving of a document as the tab shows it: the request being edited, the solution shown, and its overlay.
 export interface ImagePlateSolvingState {
-	// Request the next Solve Image sends; editing it never solves.
+	// Request the next Solve sends; editing it never solves.
 	request: PlateSolveRequest
 	// Solution shown: a job id of the image, 'header' for the WCS of its header, or absent for its latest job. Only a
 	// choice of the operator changes it; a job that ends never does.
@@ -705,7 +705,7 @@ export function selectStreak(state: ImagesState, key: string, selected?: ImageSt
 	if (streaks) streaks.selected = selected
 }
 
-// Replaces the plate solving request of a document, which only the next Solve Image sends. Ignored for an unknown key.
+// Replaces the plate solving request of a document, which only the next Solve sends. Ignored for an unknown key.
 export function setPlateSolveRequest(state: ImagesState, key: string, request: PlateSolveRequest) {
 	const plateSolving = state.views[key]?.plateSolving
 	if (plateSolving) plateSolving.request = request

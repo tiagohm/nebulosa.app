@@ -274,7 +274,7 @@ export function ObservingSiteEditor({ site, onDirtyChange, onSaved, onClosed }: 
 									</Button>
 								)}
 								<Button type="submit" disabled={saveBlocked !== undefined} title={saveBlocked}>
-									{site ? 'Save' : 'Add Site'}
+									{site ? 'Save' : 'Add'}
 								</Button>
 								<Button variant="secondary" disabled={site !== undefined && !dirty} title={site !== undefined && !dirty ? 'No changes to cancel' : undefined} onClick={cancel}>
 									Cancel
@@ -303,8 +303,8 @@ export function ObservingSiteEditor({ site, onDirtyChange, onSaved, onClosed }: 
 						<PanelSection title="Delete">
 							<Notice>Profiles that observe from this site will observe from none; running operations keep the place they started with.</Notice>
 							<Actions>
-								<ConfirmButton destructive title={`Delete ${site.name}?`} message={deleteMessage(users)} confirmLabel="Delete Site" onConfirm={remove}>
-									Delete Site
+								<ConfirmButton destructive title={`Delete ${site.name}?`} message={deleteMessage(users)} confirmLabel="Delete" onConfirm={remove}>
+									Delete
 								</ConfirmButton>
 							</Actions>
 						</PanelSection>

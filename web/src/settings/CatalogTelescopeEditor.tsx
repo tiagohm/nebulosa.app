@@ -260,7 +260,7 @@ export function CatalogTelescopeEditor({ telescope, onDirtyChange, onSaved, onCl
 								</Button>
 							)}
 							<Button type="submit" disabled={saveBlocked !== undefined} title={saveBlocked}>
-								{telescope ? 'Save' : 'Add Telescope'}
+								{telescope ? 'Save' : 'Add'}
 							</Button>
 							<Button variant="secondary" disabled={telescope !== undefined && !dirty} title={telescope !== undefined && !dirty ? 'No changes to cancel' : undefined} onClick={cancel}>
 								Cancel
@@ -302,8 +302,8 @@ export function CatalogTelescopeEditor({ telescope, onDirtyChange, onSaved, onCl
 						<PanelSection title="Delete">
 							<Notice>{users.length > 0 ? 'The profiles that use this telescope keep the aperture and focal length last copied from it.' : 'No profile uses this telescope, and nothing is recorded against it.'}</Notice>
 							<Actions>
-								<ConfirmButton destructive title={`Delete ${telescope.name}?`} message={deleteMessage(users.length)} confirmLabel="Delete Telescope" onConfirm={remove}>
-									Delete Telescope
+								<ConfirmButton destructive title={`Delete ${telescope.name}?`} message={deleteMessage(users.length)} confirmLabel="Delete" onConfirm={remove}>
+									Delete
 								</ConfirmButton>
 							</Actions>
 						</PanelSection>

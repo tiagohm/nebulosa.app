@@ -100,7 +100,7 @@ export function TargetOffsetSection({ documentKey, solution, image, astrometry, 
 					{!values && <Notice>{solution ? 'The target or the centre of the image cannot be located with the solution shown.' : 'Target Offset needs a solution of this image.'}</Notice>}
 					<Actions>
 						<Button variant="secondary" onClick={() => choose(undefined)}>
-							Clear Target
+							Clear
 						</Button>
 					</Actions>
 				</div>

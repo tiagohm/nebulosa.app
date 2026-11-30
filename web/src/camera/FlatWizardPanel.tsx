@@ -247,7 +247,7 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 				</div>
 				{shown.filters.length < FLAT_WIZARD_MAXIMUM_FILTERS && (
 					<Button variant="secondary" className="self-start" disabled={locked} onClick={addFilter}>
-						Add Filter
+						Add
 					</Button>
 				)}
 			</CollapsibleSection>
@@ -381,7 +381,7 @@ function FilterRow({ index, filter, name, wheel, named, brightness, open, remova
 			)}
 			{removable && (
 				<Button variant="secondary" className="self-start" disabled={disabled} onClick={onRemove}>
-					Remove Filter
+					Remove
 				</Button>
 			)}
 		</GroupDisclosure>

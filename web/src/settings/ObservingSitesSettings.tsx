@@ -125,7 +125,7 @@ export function ObservingSitesSettings({ site: routeSite }: ObservingSitesSettin
 						Keep Editing
 					</Button>
 					<Button variant="danger" onClick={discard}>
-						Discard Changes
+						Discard
 					</Button>
 				</ModalActions>
 			</Modal>

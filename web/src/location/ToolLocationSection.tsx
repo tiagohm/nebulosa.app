@@ -90,7 +90,7 @@ function ManualForm({ start, elevation, onApply }: ManualFormProps) {
 			<Notice>Degrees, north and east positive, or with N, S, E, or W. The zone names the place's local days and nights; it is never guessed from the coordinates.</Notice>
 			{error && <Notice error>{formatSentence(error)}</Notice>}
 			<Button type="submit" variant="secondary" className="self-start">
-				Apply Location
+				Apply
 			</Button>
 		</form>
 	)

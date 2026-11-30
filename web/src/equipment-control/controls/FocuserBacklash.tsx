@@ -92,7 +92,7 @@ export function FocuserBacklash({ focuser }: FocuserBacklashProps) {
 			</div>
 			<Actions>
 				<Button disabled={!dirty || apply.status === 'saving'} title={apply.status === 'saving' ? 'Saving the compensation' : dirty ? undefined : 'Change a setting first'} onClick={() => void save()}>
-					Apply Configuration
+					Apply
 				</Button>
 				{dirty && (
 					<Button variant="secondary" disabled={apply.status === 'saving'} onClick={() => setDraft(undefined)}>

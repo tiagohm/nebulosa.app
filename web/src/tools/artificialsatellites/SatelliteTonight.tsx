@@ -15,7 +15,7 @@ import { artificialSatellitesState, highestVisiblePoint, loadTonight, selectSate
 // Tonight view of Artificial Satellites, the one the tool opens on: the passes of the profile's favorites, or of the
 // members of a downloaded group, that can be seen tonight from the observing site of the active profile (sunlit while
 // the Sun is below the twilight limit), in the order they appear, each with how long until it does. What is listed is
-// chosen at once; the altitude and the twilight wait for Find Passes. Choosing a pass selects its satellite, whose
+// chosen at once; the altitude and the twilight wait for Find. Choosing a pass selects its satellite, whose
 // details are the contextual panel; its passes over more days are one view away. Times are in the display zone.
 
 // Interval of the countdowns, in milliseconds: the nearest minute is enough to plan by.
@@ -149,7 +149,7 @@ export function SatelliteTonight({ observer, zone, favorites, source, groups, in
 				<NumberInput label="Minimum altitude" suffix="°" className="w-36" min={0} max={89} value={tonightDraft.minAltitude} onChange={(value) => (draft.minAltitude = value)} />
 				<Select label="Twilight" className="w-52 max-w-full flex-none" options={TWILIGHTS} value={tonightDraft.twilight} format={(value) => TWILIGHT_LABELS[value]} onChange={(value) => (draft.twilight = value)} />
 				<Button type="submit" className="ml-auto" disabled={tonightLoading || noFavorites} title={noFavorites ? 'Mark satellites as favorites first, or list a group.' : undefined}>
-					Find Passes
+					Find
 				</Button>
 			</form>
 			{noFavorites && (

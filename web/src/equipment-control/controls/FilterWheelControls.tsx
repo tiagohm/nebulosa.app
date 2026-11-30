@@ -68,7 +68,7 @@ export function FilterWheelControls({ device }: InterfaceProps) {
 									Cancel
 								</Button>
 								<Button disabled={!!blocked} title={blocked} onClick={() => void saveNames(names)}>
-									Save Names
+									Save
 								</Button>
 							</Actions>
 						</>
@@ -81,7 +81,7 @@ export function FilterWheelControls({ device }: InterfaceProps) {
 							))}
 							<Actions>
 								<Button variant="secondary" disabled={wheel.count === 0} title={wheel.count === 0 ? 'The wheel reports no slot' : undefined} onClick={() => setNames(Array.from({ length: wheel.count }, (_, index) => wheel.names[index] ?? ''))}>
-									Edit Names
+									Edit
 								</Button>
 							</Actions>
 						</>

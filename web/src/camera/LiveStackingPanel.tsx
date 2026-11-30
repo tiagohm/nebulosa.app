@@ -415,7 +415,7 @@ function CalibrationSection({ camera, session, settings }: FormProps) {
 					<Notice>Applying the masters to the running session starts other stacks for the frames that follow; its stacks so far are never recalibrated.</Notice>
 					<Actions>
 						<Button variant="secondary" disabled={runtime.pending[sessionKey]} onClick={() => void setLiveCalibration(liveStackingRuntime, session.sessionId, calibration)}>
-							Apply to Session
+							Apply
 						</Button>
 					</Actions>
 				</>

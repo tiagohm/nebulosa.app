@@ -121,7 +121,7 @@ export function IntegrationView({ projectId }: { readonly projectId: string }) {
 				</Notice>
 			))}
 			{running ? (
-				<JobProgress job={job} cancelLabel="Cancel Integration" cancelling={pending[`run:${job.jobId}`] === true} onCancel={() => void cancelStackingRun(imageStackingRuntime, job.jobId)} />
+				<JobProgress job={job} cancelling={pending[`run:${job.jobId}`] === true} onCancel={() => void cancelStackingRun(imageStackingRuntime, job.jobId)} />
 			) : (
 				<div className="flex flex-wrap items-center gap-3">
 					<Button disabled={reason !== undefined || pending.run === true} title={reason} onClick={() => void startStackingRun(imageStackingRuntime, projectId, { token: nanoid(), recipe, memoryBudget })}>

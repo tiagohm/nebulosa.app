@@ -441,7 +441,7 @@ function GroupRow({ index, group, count, problem, temperature, sensorTemperature
 				{count < DARK_LIBRARY_WIZARD_MAXIMUM_GROUPS && <IconButton icon="duplicate" label={`Duplicate group ${index + 1}`} className={ICON_COMMAND_CLASS} disabled={disabled} onClick={onDuplicate} />}
 				{count > 1 && (
 					<Button variant="secondary" className="ml-auto" disabled={disabled} onClick={onRemove}>
-						Remove Group
+						Remove
 					</Button>
 				)}
 			</div>
@@ -500,7 +500,7 @@ function ContinueButton({ session, step, pending }: ContinueButtonProps) {
 
 	return (
 		<Button variant="secondary" title="Keep this frame, accepted with warnings, and go on; Stop discards it into darks/rejected" disabled={pending} onClick={confirm}>
-			Continue Despite Warning
+			Continue Anyway
 		</Button>
 	)
 }

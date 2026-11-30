@@ -13,7 +13,7 @@ import { formatFromNow, monitorKey } from './meridianflip'
 import { cancelMeridianFlip, capturePausedBy, disarmMeridianFlip, latestExecution, meridianFlipExecutionHeadline, meridianFlipExecutorState, resumePausedCapture } from './meridianflipexecutor'
 
 // Flip strip of the Meridian Flip tool, shown above both of its sections: the flip of the MOUNT of the Equipment Setup
-// that runs, is armed or scheduled, or left the capture paused, with the one command each of those asks for (Stop Flip,
+// that runs, is armed or scheduled, or left the capture paused, with the one command each of those asks for (Stop,
 // Disarm, or Resume Capture), so it can be answered from either section. Every command is the server's to carry out.
 
 // Live flip of the mount of the Equipment Setup, shown above both sections of the tool while one runs, is armed or
@@ -45,13 +45,13 @@ export function MeridianFlipStrip({ mount, monitor }: { readonly mount: RoleDevi
 			<ConfirmButton
 				title="Stop the meridian flip?"
 				message={`The flip of ${execution.mountName} ends at its current step, and the operations it runs are cancelled. If the mount already moved across the meridian, the capture stays paused and guiding suspended for you; if it has not, imaging goes on as before.`}
-				confirmLabel="Stop Flip"
+				confirmLabel="Stop"
 				destructive
 				disabled={pending}
 				tooltip={pending ? 'Waiting for the server to answer the last request.' : undefined}
 				onConfirm={() => void cancelMeridianFlip(meridianFlipExecutorState, execution)}
 			>
-				Stop Flip
+				Stop
 			</ConfirmButton>
 		)
 	} else if (arm) {

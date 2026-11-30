@@ -46,12 +46,12 @@ import type { ImageToolPanelProps } from './tools'
 // Plate Solver tool of the Images workspace: solves the active document on the server with the built-in solver, and
 // shows the solution (centre in the frame of its WCS, scale, rotation, parity, field of view), the hints it used with
 // their origins, and its overlay. The panel has two states: before the
-// document shows a solution it is Solve Image above the settings; once it shows one, the settings fold into one
+// document shows a solution it is Solve above the settings; once it shows one, the settings fold into one
 // collapsed section and the solution and the tools built on it (Sync Mount, Sky, measurements, markers, target offset,
 // what is drawn) take the panel. The settings are those the profile shares between the documents, or on a camera tab
 // those of its camera, which the operations of that camera share; a document keeps only its hints. They are sent only
-// by Solve Image; zoom, pan, stretch, or the overlay never solve. The settings are editable before the document has an
-// image (a camera tab waiting for its first frame), with Solve Image disabled until it has one. A job stays bound to the
+// by Solve; zoom, pan, stretch, or the overlay never solve. The settings are editable before the document has an
+// image (a camera tab waiting for its first frame), with Solve disabled until it has one. A job stays bound to the
 // image it solved, so switching documents never shows its solution on another one. The latest solution is that of the
 // newest solve that found one, so a solve that runs, fails, or ends without a solution keeps the solution shown, and a
 // solution chosen in Solutions stays shown whatever ends. The index folder of the solver is set in Settings → External
@@ -108,7 +108,7 @@ interface PlateSolverProps {
 	readonly camera?: CameraIdentity
 }
 
-// Sections of the Plate Solver panel of a document: Solve Image and the latest solve always, then the settings until a
+// Sections of the Plate Solver panel of a document: Solve and the latest solve always, then the settings until a
 // solution is shown, or the solution and its tools once one is, with the settings folded.
 function PlateSolver({ documentKey, imageId, image, acquisition, name, plateSolving, astrometry, unavailable, camera }: PlateSolverProps) {
 	const state = useSnapshot(plateSolvingState)
@@ -271,7 +271,7 @@ interface ExecutionProps {
 	readonly resultError?: string
 }
 
-// Solve Image and Cancel, with the state of the latest solve of the image: its step and time while it runs, and its
+// Solve and Cancel, with the state of the latest solve of the image: its step and time while it runs, and its
 // outcome once it ends. A solve that ends without the solution shown says which solution stays.
 function Execution({ documentKey, imageId, request, latest, shown, submitError, resultError, unavailable }: ExecutionProps) {
 	const active = isActive(latest)
@@ -300,7 +300,7 @@ function Execution({ documentKey, imageId, request, latest, shown, submitError, 
 		<CollapsibleSection id="images.plate-solver.execution" title="Solve" summary={status?.label}>
 			<Actions>
 				<Button disabled={reason !== undefined} title={reason} onClick={() => void solve()}>
-					Solve Image
+					Solve
 				</Button>
 				<Button variant="secondary" disabled={!active} title={active ? undefined : 'No solve of this image is running.'} onClick={() => latest && void cancelPlateSolve(latest.jobId)}>
 					Cancel

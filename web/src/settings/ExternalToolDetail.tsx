@@ -208,7 +208,7 @@ export function ExternalToolDetail({ tool, onDirtyChange }: ExternalToolDetailPr
 					{check && <CheckDiagnostics check={check} folders={folders} />}
 					<Actions>
 						<Button variant="secondary" disabled={testing} title={testing ? 'A test is in progress' : undefined} onClick={() => void runTest()}>
-							{testing ? 'Testing…' : 'Test Settings'}
+							{testing ? 'Testing…' : 'Test'}
 						</Button>
 					</Actions>
 					<Notice>{folders ? 'Test looks for the index files in the index folder on the server, without saving; it does not read them nor analyze an image.' : `Test starts ${tool.name} once on the server to print its version, without saving; it does not analyze an image.`}</Notice>
@@ -236,11 +236,11 @@ export function ExternalToolDetail({ tool, onDirtyChange }: ExternalToolDetailPr
 					</Notice>
 					<Actions>
 						<Button disabled={saveReason !== undefined} title={saveReason} onClick={() => void save()}>
-							{saving ? 'Saving…' : 'Save Changes'}
+							{saving ? 'Saving…' : 'Save'}
 						</Button>
 						{dirty && (
 							<Button variant="secondary" disabled={saving} onClick={() => edit(base.config)}>
-								Reset Changes
+								Reset
 							</Button>
 						)}
 						{dirty && <span className="text-xs text-warning">Unsaved Changes</span>}

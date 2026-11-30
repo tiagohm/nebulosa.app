@@ -13,7 +13,7 @@ import { type JupiterGrsState, jupiterGrsState, keepTheirGrs, saveJupiterGrs, sa
 
 // Editor of the server's Great Red Spot model: the System II longitude at a reference instant and its drift, in degrees,
 // with where they came from. The values are the operator's, from an observer bulletin; nothing is fetched or defaulted:
-// without a saved model every field is empty, and Save Model stays disabled, with what is missing as its tooltip, until
+// without a saved model every field is empty, and Save stays disabled, with what is missing as its tooltip, until
 // the longitude, the instant it was measured, and the drift are entered. The numbers are text fields with the decimal
 // keypad, read as NumberInput reads them, so an empty field stays empty instead of showing a zero.
 // A save from an outdated revision shows what the other tab saved and lets the operator keep it or save over it.
@@ -114,7 +114,7 @@ export function GrsSettings({ timeZone }: GrsSettingsProps) {
 				</Notice>
 			)}
 			<Button onClick={() => void save()} disabled={grs.saving || blocked !== undefined} title={blocked}>
-				{grs.saving ? 'Saving…' : 'Save Model'}
+				{grs.saving ? 'Saving…' : 'Save'}
 			</Button>
 		</CollapsibleSection>
 	)

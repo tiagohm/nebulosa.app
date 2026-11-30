@@ -39,13 +39,13 @@ import type { ImageToolPanelProps } from './tools'
 // server, and reads the frame as an answer to "what is in it": how many objects of each group, the list of them, which
 // the viewer centers when one is selected, and the object selected in the list or the viewer, which opens in the Sky
 // workspace at the current time or at the time of the image. The panel has two states: before the image has an
-// annotation it is Run Analysis above its settings (the WCS, the observation date and site of the image, and the
+// annotation it is the Analysis section above its settings (the WCS, the observation date and site of the image, and the
 // magnitude limit); once one runs or has a result, the settings fold into one collapsed section and the result takes
 // the panel, with the optional online search of the solar-system bodies and how the overlay is drawn folded below. The
 // result shown of each kind is that of its newest completed run, so a run that waits, fails, or is cancelled keeps it.
 // The WCS is the plate solution shown when it is a completed job of the image, else the WCS of its header; nothing is
-// solved implicitly, and the date and site always come from the image. Run Analysis is the only action that queries the
-// catalog, and Find Bodies Online the only one that asks the SkyBoT service for the solar-system bodies: showing,
+// solved implicitly, and the date and site always come from the image. Run is the only action that queries the
+// catalog, and Find the only one that asks the SkyBoT service for the solar-system bodies: showing,
 // hiding, or restyling the overlay, or a brighter magnitude limit, never does. A result always belongs to the image it
 // annotated.
 
@@ -124,7 +124,7 @@ const CENTER_LABELS: Readonly<Record<AnnotationCenter, string>> = { geocentricCo
 // Display names of where a site came from.
 const SITE_SOURCE_LABELS: Readonly<Record<AnnotationSiteSource, string>> = { obsgeoXyz: 'OBSGEO-X/Y/Z', obsgeoBlh: 'OBSGEO-B/L/H', siteKeywords: 'SITELAT/SITELONG/SITEELEV' }
 
-// What Find Bodies Online does, its tooltip while it can run.
+// What Find does, its tooltip while it can run.
 const SKYBOT_NOTE = 'Asks the IMCCE SkyBoT service over the internet for the bodies at the date of the image; it may take several seconds.'
 
 // Tone of a status word.
@@ -316,7 +316,7 @@ interface AnalysisProps {
 	readonly imageId?: string
 	// Why no analysis can run yet.
 	readonly unavailable?: string
-	// Request Run Analysis sends.
+	// Request Run sends.
 	readonly request: AnnotationRequest
 	// Observation date and site the image header gives, once fetched.
 	readonly context?: AnnotationImageContext
@@ -328,8 +328,8 @@ interface AnalysisProps {
 	readonly submitError?: string
 }
 
-// Run Analysis and Cancel Analysis, each saying why while disabled, with the outcome of the latest local annotation of
-// the image. Run Analysis is disabled while the result shown already answers the request, since a brighter magnitude
+// Run and Cancel, each saying why while disabled, with the outcome of the latest local annotation of
+// the image. Run is disabled while the result shown already answers the request, since a brighter magnitude
 // limit only hides objects of it. An image without a WCS offers its Plate Solving tool; nothing is solved implicitly.
 function Analysis({ documentKey, imageId, request, context, view, wcsAvailable, submitError, unavailable }: AnalysisProps) {
 	const { latest, job: shown } = view
@@ -350,10 +350,10 @@ function Analysis({ documentKey, imageId, request, context, view, wcsAvailable, 
 		<CollapsibleSection id="images.annotation.analysis" title="Analysis" summary={latest && jobStatus(latest).label}>
 			<Actions>
 				<Button disabled={reason !== undefined} title={reason} onClick={() => imageId !== undefined && void runAnnotation(annotationsState, imageId, request)}>
-					Run Analysis
+					Run
 				</Button>
 				<Button variant="secondary" disabled={!active} title={active ? undefined : 'No analysis of this image is running.'} onClick={() => latest && void cancelAnnotation(latest.jobId)}>
-					Cancel Analysis
+					Cancel
 				</Button>
 			</Actions>
 			{unavailable && <Notice>{unavailable}</Notice>}
@@ -416,7 +416,7 @@ interface SolarSystemBodiesProps {
 	readonly imageId: string
 	// Why no search can run yet.
 	readonly unavailable?: string
-	// Request Find Bodies Online sends, with the groups it lists.
+	// Request Find sends, with the groups it lists.
 	readonly request: AnnotationRequest
 	// Observation date and site the image header gives, once fetched.
 	readonly context?: AnnotationImageContext
@@ -447,7 +447,7 @@ interface SearchConditions {
 	readonly answered: boolean
 }
 
-// Returns why Find Bodies Online cannot run, the first condition that fails, or undefined when it can.
+// Returns why Find cannot run, the first condition that fails, or undefined when it can.
 function searchBlocked({ unavailable, wcsAvailable, context, chosen, active, answered }: SearchConditions): string | undefined {
 	if (unavailable !== undefined) return unavailable
 	if (!wcsAvailable) return 'This image has no WCS; solve it with Plate Solving first.'
@@ -483,10 +483,10 @@ function SolarSystemBodies({ imageId, request, context, view, wcsAvailable, subm
 			{wcsAvailable && observation && <DataRow label="Positions">{CENTER_LABELS[observation.center]}</DataRow>}
 			<Actions>
 				<Button variant="secondary" disabled={reason !== undefined} title={reason ?? SKYBOT_NOTE} onClick={() => void runAnnotation(annotationsState, imageId, request)}>
-					Find Bodies Online
+					Find
 				</Button>
 				<Button variant="secondary" disabled={!active} title={active ? undefined : 'No search of this image is running.'} onClick={() => latest && void cancelAnnotation(latest.jobId)}>
-					Cancel Search
+					Cancel
 				</Button>
 			</Actions>
 			{!result && <Notice>Online · IMCCE SkyBoT · predictions, not detections</Notice>}

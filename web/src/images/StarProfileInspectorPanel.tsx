@@ -31,7 +31,7 @@ import type { ImageToolPanelProps } from './tools'
 // samples around it, the cuts through it, and every measurement of its profile. Its HFD is the one Readout of the panel,
 // with one status word that names the flags of the measurement and the peak level against the full scale of the image,
 // so saturation reads at a glance; the shape, the signal, and the fit follow in sections collapsed by default. Selecting
-// the tool runs nothing and neither does editing its settings, which are the profile's: only a click, or Analyze Star on
+// the tool runs nothing and neither does editing its settings, which are the profile's: only a click, or Analyze on
 // the star selected, which keeps the star shown, dimmed, until the next answer. Widths are in pixels, with arcseconds
 // only under a solution of this same image whose scale is the same along both axes. Intensities are in ADU or in the
 // scale of the source, as the response converts them. What cannot be measured reads as a dash, never as zero, and the
@@ -119,7 +119,7 @@ function selectionSummary(state: ImageStarProfileState | undefined, star: StarPr
 	}
 }
 
-// What is selected, with the state of its measurement and how to repeat or clear it. Analyze Star is the primary action
+// What is selected, with the state of its measurement and how to repeat or clear it. Analyze is the primary action
 // only while the settings ask for another measurement than the one shown.
 function Selection({ documentKey, state, star, settings, unavailable, hidden, untrustedMosaic }: SelectionProps) {
 	const measuring = state?.status === 'measuring'
@@ -138,7 +138,7 @@ function Selection({ documentKey, state, star, settings, unavailable, hidden, un
 					</DataList>
 					<Actions>
 						<Button variant={changed && !measuring ? 'primary' : 'secondary'} disabled={measuring} title={measuring ? 'The star is being measured.' : undefined} onClick={() => void reinspectStar(imagesState, documentKey, settings)}>
-							Analyze Star
+							Analyze
 						</Button>
 						<Button
 							variant="secondary"

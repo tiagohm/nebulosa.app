@@ -627,7 +627,7 @@ export async function loadSatelliteEphemeris(state: ArtificialSatellitesState, o
 }
 
 // Searches the passes when the view shows them for a satellite with elements and a site, and none were found, are being
-// found, or failed; a failure waits for Retry and another draft for Find Passes.
+// found, or failed; a failure waits for Retry and another draft for Find.
 export function ensureSatellitePasses(state: ArtificialSatellitesState, observer: GeographicLocation | undefined, io: ArtificialSatellitesIo = browserIo) {
 	if (state.tab !== 'passes' || !observer || !state.selectedId || !state.details?.elements || state.passes || state.passesLoading || state.passesError) return
 	void loadSatellitePasses(state, observer, io)

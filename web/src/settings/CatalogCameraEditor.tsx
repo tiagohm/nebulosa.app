@@ -343,7 +343,7 @@ export function CatalogCameraEditor({ camera, onDirtyChange, onSaved, onClosed }
 								</Button>
 							)}
 							<Button type="submit" disabled={saveBlocked !== undefined} title={saveBlocked}>
-								{camera ? 'Save' : 'Add Camera'}
+								{camera ? 'Save' : 'Add'}
 							</Button>
 							<Button variant="secondary" disabled={camera !== undefined && !dirty} title={camera !== undefined && !dirty ? 'No changes to cancel' : undefined} onClick={cancel}>
 								Cancel
@@ -383,8 +383,8 @@ export function CatalogCameraEditor({ camera, onDirtyChange, onSaved, onClosed }
 						<PanelSection title="Delete">
 							<Notice>{used ? 'Calibration frames or masters are recorded against this camera, so it cannot be deleted; archive it instead.' : 'The devices bound to this camera will be bound to none, and the frames captured with it will name no camera.'}</Notice>
 							<Actions>
-								<ConfirmButton destructive disabled={deleteBlocked !== undefined} tooltip={deleteBlocked} title={`Delete ${camera.name}?`} message={deleteMessage(boundDevices.length)} confirmLabel="Delete Camera" onConfirm={remove}>
-									Delete Camera
+								<ConfirmButton destructive disabled={deleteBlocked !== undefined} tooltip={deleteBlocked} title={`Delete ${camera.name}?`} message={deleteMessage(boundDevices.length)} confirmLabel="Delete" onConfirm={remove}>
+									Delete
 								</ConfirmButton>
 							</Actions>
 						</PanelSection>

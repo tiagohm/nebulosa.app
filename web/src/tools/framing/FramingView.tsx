@@ -262,7 +262,7 @@ function SelectionStrip({ framing, panel, onRotate }: SelectionStripProps) {
 			</div>
 			{editable && <RotationInput className="w-48" value={framing.optics.rotation} onChange={onRotate} />}
 			<Button variant="secondary" onClick={() => panel.setOpen(true)}>
-				{editable ? 'Edit Framing' : 'Show Details'}
+				{editable ? 'Edit' : 'Show Details'}
 			</Button>
 		</div>
 	)

@@ -12,7 +12,7 @@ import { firstReason, useBusyReason } from '../useControl'
 
 // Controls of a flat panel: its light switch and brightness; the panel's reported light and brightness are in the
 // header of the device. The slider and its
-// number field only change a pending brightness, sent once with Apply Brightness, so dragging never sends a
+// number field only change a pending brightness, sent once with Apply, so dragging never sends a
 // stream of commands; the light state is the reported one, never inferred from the brightness.
 
 // Controls of a flat panel.
@@ -43,7 +43,7 @@ export function FlatPanelControls({ device }: InterfaceProps) {
 							</Button>
 						)}
 						<Button disabled={!!applyReason} title={applyReason} onClick={() => void apply()}>
-							Apply Brightness
+							Apply
 						</Button>
 					</Actions>
 				</>

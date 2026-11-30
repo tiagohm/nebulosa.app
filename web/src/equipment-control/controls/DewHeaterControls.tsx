@@ -45,7 +45,7 @@ export function DewHeaterControls({ device }: InterfaceProps) {
 					</Button>
 				)}
 				<Button disabled={!!applyReason} title={applyReason} onClick={() => void apply()}>
-					Apply Duty Cycle
+					Apply
 				</Button>
 			</Actions>
 		</PanelSection>

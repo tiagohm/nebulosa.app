@@ -194,7 +194,7 @@ export function QualityView({ projectId, group, onGroup, selected, onSelect, onC
 			{validation && <ValidationList validation={validation} onCalibration={onCalibration} />}
 			{project && <SettingsForm key={JSON.stringify(project.settings)} project={project} groups={filters} />}
 			{running ? (
-				<JobProgress job={job} cancelLabel="Cancel Analysis" cancelling={pending[`analysis:${job.jobId}`] === true} onCancel={() => void cancelStackingAnalysis(imageStackingRuntime, job.jobId)} />
+				<JobProgress job={job} cancelling={pending[`analysis:${job.jobId}`] === true} onCancel={() => void cancelStackingAnalysis(imageStackingRuntime, job.jobId)} />
 			) : (
 				<div>
 					<Button disabled={blocker !== undefined || pending.analysis === true} title={blocker?.message ?? 'Measures and registers every included light'} onClick={() => void startStackingAnalysis(imageStackingRuntime, projectId)}>
@@ -268,7 +268,7 @@ function SettingsForm({ project, groups }: { readonly project: StackingProjectDe
 				</div>
 				<div>
 					<Button variant="secondary" disabled={pending.settings === true} onClick={save}>
-						Save Settings
+						Save
 					</Button>
 				</div>
 				{errors.settings && <Notice error>{formatSentence(errors.settings)}</Notice>}

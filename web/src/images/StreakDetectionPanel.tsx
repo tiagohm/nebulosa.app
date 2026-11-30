@@ -29,14 +29,14 @@ import type { ImageToolPanelProps } from './tools'
 // Streak Detection tool of the Images workspace: runs a detection of the straight streaks of the active document on the
 // server, on the samples of its image, and reads the frame as a verdict: how many streaks cross it and what they likely
 // are, then the streak selected in the list or the viewer, and how the lines are drawn. The panel has two states:
-// before the image has a result it is Run Detection above the settings; once a detection runs or has a result, the
+// before the image has a result it is Run above the settings; once a detection runs or has a result, the
 // settings fold into one collapsed section and the result takes the panel. The result shown is that of the newest
 // completed detection of the image, so a detection that runs, fails, or is cancelled keeps it. The only detector
-// setting, the minimum length, is the profile's, shared by every document, and sent only by Run Detection; the context
+// setting, the minimum length, is the profile's, shared by every document, and sent only by Run; the context
 // of the classification (the plate solution shown and the latest detected stars of the image) is chosen per document
 // and frozen by the server when the detection is submitted. A classification is an uncalibrated evidence weight, never
 // shown as a probability. The settings are editable before the document has an image (a camera tab waiting for its
-// first frame), with Run Detection disabled until it has one; a result always belongs to the image it measured.
+// first frame), with Run disabled until it has one; a result always belongs to the image it measured.
 
 // Display names of the WCS sources of a classification, inside a sentence.
 const WCS_LABELS = { header: 'the header WCS', plateSolve: 'the plate solution' } as const
@@ -75,7 +75,7 @@ interface StreakDetectionProps {
 	readonly unavailable?: string
 }
 
-// Sections of the Streak Detection panel of a document: Run Detection and the latest job always, then the settings
+// Sections of the Streak Detection panel of a document: Run and the latest job always, then the settings
 // until the image has a detection that runs or a result, or the result, the selected streak, and the lines once it has,
 // with the settings folded.
 function StreakDetection({ documentKey, imageId, streaks, selectedSolution, unavailable }: StreakDetectionProps) {
@@ -132,7 +132,7 @@ interface SettingsProps {
 	readonly settings: StreakDetectorSettings
 	// Streak state of the document, which holds its classification context; absent without a view.
 	readonly streaks?: ImageStreaksState
-	// Request Run Detection sends.
+	// Request Run sends.
 	readonly request: StreakDetectionRequest
 	// Whether the image header has a WCS, used when the plate solution is not.
 	readonly header: boolean
@@ -224,7 +224,7 @@ interface AnalysisProps {
 	readonly imageId?: string
 	// Why the document has no image yet.
 	readonly unavailable?: string
-	// Request Run Detection sends.
+	// Request Run sends.
 	readonly request: StreakDetectionRequest
 	// Latest job of the image, whatever its state.
 	readonly latest?: StreakDetectionJob
@@ -234,9 +234,9 @@ interface AnalysisProps {
 	readonly submitError?: string
 }
 
-// Run Detection and Cancel, each saying why while disabled, with the outcome of the latest job of the image: its state
+// Run and Cancel, each saying why while disabled, with the outcome of the latest job of the image: its state
 // and time while it runs, and what it found once it ends. A detection that ends without becoming the result shown
-// says which result stays. Run Detection is disabled while the result shown already answers the request, since the
+// says which result stays. Run is disabled while the result shown already answers the request, since the
 // server would only hand that result back.
 function Analysis({ imageId, request, latest, shown, submitError, unavailable }: AnalysisProps) {
 	const active = isActive(latest)
@@ -252,7 +252,7 @@ function Analysis({ imageId, request, latest, shown, submitError, unavailable }:
 		<CollapsibleSection id="images.streak-detection.analysis" title="Analysis" summary={status?.label}>
 			<Actions>
 				<Button disabled={reason !== undefined} title={reason} onClick={() => imageId !== undefined && void runStreakDetection(streaksState, imageId, request)}>
-					Run Detection
+					Run
 				</Button>
 				<Button variant="secondary" disabled={!active} title={active ? undefined : 'No detection of this image is running.'} onClick={() => latest && void cancelStreakDetection(latest.jobId)}>
 					Cancel

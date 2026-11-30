@@ -242,7 +242,7 @@ function CoordinatesForm({ disabled, onAnalyze }: { readonly disabled: boolean; 
 				<TextInput label="RA (J2000)" className="w-36" value={rightAscension} placeholder="05 35 17" onChange={(event) => setRightAscension(event.target.value)} />
 				<TextInput label="Dec (J2000)" className="w-36" value={declination} placeholder="-05 23 28" onChange={(event) => setDeclination(event.target.value)} />
 				<Button type="submit" variant="secondary" disabled={disabled || !rightAscension.trim() || !declination.trim()}>
-					Analyze Coordinates
+					Analyze
 				</Button>
 			</div>
 			{error && <Notice error>{formatSentence(error)}</Notice>}

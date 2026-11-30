@@ -10,7 +10,7 @@ import { SectionHeading } from '../../ui/SectionHeading'
 import { meteorShowerSourcesState, refreshIauCatalog, refreshMeteorShowerSources } from './meteorshowers.sources'
 
 // Sources of the Meteor Showers tool: the IAU catalog in use (bundled or downloaded, its version, checksum, counts, and the
-// outcome of the last refresh) with Update Catalog, which downloads the official document again and keeps the catalog in
+// outcome of the last refresh) with Update, which downloads the official document again and keeps the catalog in
 // use when anything fails, and the curated visual data with its editions. Nothing downloads by itself, but the sources are
 // read again when the modal opens and while a refresh another tab asked for runs, since the server announces only a
 // refresh that installs a new catalog, not one that fails or finds it unchanged.
@@ -65,7 +65,7 @@ export function MeteorSourcesModal({ open, onClose, timeZone }: { readonly open:
 					{state.error && <Notice error>{formatSentence(state.error)}</Notice>}
 					<Actions>
 						<Button disabled={state.refreshing || iau?.refreshing} onClick={() => void refreshIauCatalog(meteorShowerSourcesState)}>
-							{state.refreshing ? 'Updating…' : 'Update Catalog'}
+							{state.refreshing ? 'Updating…' : 'Update'}
 						</Button>
 					</Actions>
 					<Notice>Downloads the official stream catalog again. A document that cannot be validated never replaces the one in use.</Notice>

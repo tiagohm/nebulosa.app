@@ -197,8 +197,8 @@ export function PointingModelBuilderSections({ device, availability, role, mount
 					) : (
 						<>
 							{unfitted && <Button onClick={() => openModel(unfitted.modelId)}>Open Mount Pointing Model</Button>}
-							<ConfirmButton variant={unfitted ? 'secondary' : 'primary'} disabled={blocker !== undefined || pending} tooltip={blocker} title={`Slew ${mount.device?.name ?? 'the mount'} across the sky?`} confirmLabel="Start Sampling" onConfirm={start} message={startMessage(mountName, plan, settings)}>
-								Start Sampling
+							<ConfirmButton variant={unfitted ? 'secondary' : 'primary'} disabled={blocker !== undefined || pending} tooltip={blocker} title={`Slew ${mount.device?.name ?? 'the mount'} across the sky?`} confirmLabel="Start" onConfirm={start} message={startMessage(mountName, plan, settings)}>
+								Start
 							</ConfirmButton>
 						</>
 					)}

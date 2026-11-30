@@ -15,17 +15,17 @@ import { applyDisplay, copySettings, currentDisplaySettings, type ImageViewState
 // Display controls of the viewer toolbar of an image document: Debayer, Stretch, Brightness & Contrast, and Color
 // open a popup each, and Invert is a toggle. Debayer and Invert apply as soon as they change; Stretch, Brightness &
 // Contrast, and Color edit a draft started from the applied settings each time their popup opens, applied to the view
-// only by their Apply to View and discarded when it closes, and Reset Parameters restores the neutral values in the
+// only by their Apply and discarded when it closes, and Reset restores the neutral values in the
 // draft without applying them. Every apply patches only its own settings (applyDisplay), and the settings applied are
 // saved in the profile. Debayer is disabled for an image that is not a CFA mosaic, and Color for a grayscale
 // rendering; everything is disabled until the document is first rendered. On a phone the toolbar is a single Display
 // popup instead, whose segments switch between the same sections, all kept mounted while it is open so a draft
 // survives a switch, with Invert as a checkbox under them.
 
-// Popup of the toolbar: Debayer, one of the sections applied with Apply to View, or all of them on a phone.
+// Popup of the toolbar: Debayer, one of the sections applied with Apply, or all of them on a phone.
 type DisplayPopup = 'debayer' | DisplaySection | 'display'
 
-// Section of the phone's Display popup: Debayer or a section applied with Apply to View.
+// Section of the phone's Display popup: Debayer or a section applied with Apply.
 type DisplayPart = 'debayer' | DisplaySection
 
 // Sections of the phone's Display popup, in display order.
@@ -202,16 +202,16 @@ interface SectionActionsProps {
 	readonly invalid?: boolean
 }
 
-// Apply to View, which applies the section of the draft, and Reset Parameters, which restores its neutral values in
+// Apply, which applies the section of the draft, and Reset, which restores its neutral values in
 // the draft.
 function SectionActions({ section, draft, edit, onApply, invalid = false }: SectionActionsProps) {
 	return (
 		<Actions>
 			<Button disabled={invalid} onClick={() => onApply(sectionPatch(draft, section))}>
-				Apply to View
+				Apply
 			</Button>
 			<Button variant="secondary" onClick={() => edit(sectionPatch(ORIGINAL_DISPLAY_SETTINGS, section))}>
-				Reset Parameters
+				Reset
 			</Button>
 		</Actions>
 	)

@@ -11,8 +11,6 @@ import { jobProgress } from './format'
 export interface JobProgressProps {
 	// Running job.
 	readonly job: StackingJobSummary
-	// Label of the cancel command, which names what it stops.
-	readonly cancelLabel: string
 	// Whether the cancel command is on its way to the server.
 	readonly cancelling: boolean
 	// Cancels the job.
@@ -20,7 +18,7 @@ export interface JobProgressProps {
 }
 
 // Running job with its cancel command.
-export function JobProgress({ job, cancelLabel, cancelling, onCancel }: JobProgressProps) {
+export function JobProgress({ job, cancelling, onCancel }: JobProgressProps) {
 	const { label, fraction } = jobProgress(job)
 
 	return (
@@ -32,7 +30,7 @@ export function JobProgress({ job, cancelLabel, cancelling, onCancel }: JobProgr
 			<ProgressBar fraction={fraction} />
 			<div>
 				<Button variant="secondary" disabled={cancelling} onClick={onCancel}>
-					{cancelLabel}
+					Cancel
 				</Button>
 			</div>
 		</div>

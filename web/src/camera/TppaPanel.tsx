@@ -137,12 +137,12 @@ export function TppaSections({ device, availability, mount, settings: identity }
 						<>
 							{(session!.state === 'readyToRefine' || session!.state === 'refinementPaused') && (
 								<Button title="Take frames and refresh the error while you turn the knobs" disabled={pending} onClick={() => void startTppaRefinement(tppaRuntime, session!)}>
-									{session!.state === 'readyToRefine' ? 'Start Refinement' : 'Resume Refinement'}
+									{session!.state === 'readyToRefine' ? 'Refine' : 'Resume'}
 								</Button>
 							)}
 							{session!.state === 'refining' && (
 								<Button variant="secondary" title="Stop taking frames; the devices stay held" disabled={pending} onClick={() => void stopTppaRefinement(tppaRuntime, session!)}>
-									Pause Refinement
+									Pause
 								</Button>
 							)}
 							<Button variant="secondary" title="End the session and keep its last estimate" disabled={pending || session!.state === 'stopping'} onClick={() => void stopTppa(tppaRuntime, session!)}>
@@ -151,7 +151,7 @@ export function TppaSections({ device, availability, mount, settings: identity }
 						</>
 					) : (
 						<Button title={blocker} disabled={blocker !== undefined || pending} onClick={start}>
-							Start Polar Alignment
+							Start
 						</Button>
 					)}
 				</Actions>

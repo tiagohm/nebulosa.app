@@ -153,11 +153,11 @@ export function DarvSections({ device, availability, mount, settings: identity }
 					) : (
 						<>
 							<Button title={blocker} disabled={blocker !== undefined || pending} onClick={measure}>
-								{sameMount ? 'Repeat Measurement' : 'Start Measurement'}
+								{sameMount ? 'Repeat' : 'Start'}
 							</Button>
 							{open && (
 								<Button variant="secondary" title="End the session; the mount stays where it is" disabled={pending} onClick={() => void finishDarv(darvRuntime, session!, settings.stopTracking)}>
-									Finish Session
+									Finish
 								</Button>
 							)}
 						</>

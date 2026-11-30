@@ -55,7 +55,7 @@ export const DISPLAY_RANGES = {
 } as const satisfies Readonly<Record<string, DisplayRange>>
 
 // Settings of the unprocessed image: no debayering, a linked auto stretch with the default profile, and neutral
-// adjustments. Shown by Show Original, and the values Reset Parameters restores in a popup.
+// adjustments. Shown by Show Original, and the values Reset restores in a popup.
 export const ORIGINAL_DISPLAY_SETTINGS: DisplaySettings = { debayer: { enabled: false }, stretch: { mode: 'auto', preset: DEFAULT_AUTO_STRETCH_PRESET, linked: true }, brightness: 1, contrast: 1, gamma: 1, saturation: 1, scnr: { enabled: false }, invert: false }
 
 // Settings each popup section edits and applies.

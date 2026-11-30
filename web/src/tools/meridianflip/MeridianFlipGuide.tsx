@@ -38,7 +38,7 @@ const STEPS: readonly GuideStep[] = [
 	},
 	{
 		title: 'When It Fails',
-		text: 'A flip that cannot be verified, an inferred one the policy does not accept, or a failed step leaves the capture paused, and guiding too after an uncertain motion: check the mount, the framing, and guiding, then use Resume Capture in the strip above. Stop Flip ends it at its current step. A notification reports how each flip ended.',
+		text: 'A flip that cannot be verified, an inferred one the policy does not accept, or a failed step leaves the capture paused, and guiding too after an uncertain motion: check the mount, the framing, and guiding, then use Resume Capture in the strip above. Stop in the strip ends a running flip at its current step. A notification reports how each flip ended.',
 	},
 ]
 

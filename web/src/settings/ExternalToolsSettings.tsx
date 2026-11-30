@@ -94,7 +94,7 @@ export function ExternalToolsSettings({ tool }: ExternalToolsSettingsProps) {
 						Keep Editing
 					</Button>
 					<Button variant="danger" onClick={discard}>
-						Discard Changes
+						Discard
 					</Button>
 				</ModalActions>
 			</Modal>

@@ -65,7 +65,7 @@ export function ObservatoryCamerasView() {
 				Stop All
 			</Button>
 			<Button variant="secondary" onClick={() => setEditing('new')}>
-				Add Camera
+				Add
 			</Button>
 		</>
 	)

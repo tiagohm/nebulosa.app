@@ -167,12 +167,12 @@ export function IPolarSections({ device, availability, mount, settings: identity
 							)}
 							{(session!.state === 'readyToRefine' || session!.state === 'refinementPaused') && (
 								<Button title="Take frames and refresh the error while you turn the knobs" disabled={pending} onClick={() => void startIPolarRefinement(ipolarRuntime, session!)}>
-									{session!.state === 'readyToRefine' ? 'Start Refinement' : 'Resume Refinement'}
+									{session!.state === 'readyToRefine' ? 'Refine' : 'Resume'}
 								</Button>
 							)}
 							{session!.state === 'refining' && (
 								<Button variant="secondary" title="Stop taking frames; the devices stay held" disabled={pending} onClick={() => void stopIPolarRefinement(ipolarRuntime, session!)}>
-									Pause Refinement
+									Pause
 								</Button>
 							)}
 							{session!.calibration && session!.state !== 'stopping' && (
@@ -191,7 +191,7 @@ export function IPolarSections({ device, availability, mount, settings: identity
 						</>
 					) : (
 						<Button title={blocker} disabled={blocker !== undefined || pending} onClick={start}>
-							Start Polar Alignment
+							Start
 						</Button>
 					)}
 				</Actions>

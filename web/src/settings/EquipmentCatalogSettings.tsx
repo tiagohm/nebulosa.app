@@ -162,7 +162,7 @@ export function EquipmentCatalogSettings({ catalog = 'cameras', item }: Equipmen
 						Keep Editing
 					</Button>
 					<Button variant="danger" onClick={discard}>
-						Discard Changes
+						Discard
 					</Button>
 				</ModalActions>
 			</Modal>

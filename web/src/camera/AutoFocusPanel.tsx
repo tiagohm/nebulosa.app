@@ -132,7 +132,7 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 					</Button>
 				) : (
 					<Button title={blocker} disabled={blocker !== undefined || pending} onClick={start}>
-						Run Auto Focus
+						Start
 					</Button>
 				)}
 				{blocker && <Notice>{blocker}</Notice>}

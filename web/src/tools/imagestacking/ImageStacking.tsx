@@ -302,7 +302,7 @@ function EditProject({ onClose, onDeleted }: { readonly onClose: () => void; rea
 			</form>
 			<div className="flex justify-end border-t border-line-100 pt-3">
 				<ConfirmButton title="Delete this project?" message="The project and what was declared about its frames are deleted. The frame files stay where they are." confirmLabel="Delete" disabled={pending.project === true} onConfirm={() => void remove(project.projectId)}>
-					Delete Project
+					Delete
 				</ConfirmButton>
 			</div>
 		</>
@@ -622,7 +622,7 @@ function ImportDialog({ projectId, onClose }: { readonly projectId: string; read
 					<div className="flex flex-wrap items-center gap-3">
 						<Notice>{`Reading headers · ${job ? formatCount(job.found) : MISSING} files · ${job ? formatByteSize(job.bytes) : MISSING}`}</Notice>
 						<Button variant="secondary" onClick={() => void cancelStackingImport(imageStackingRuntime, jobId)}>
-							Cancel Reading
+							Cancel
 						</Button>
 					</div>
 				)}

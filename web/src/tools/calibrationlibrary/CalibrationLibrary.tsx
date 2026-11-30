@@ -446,7 +446,7 @@ function GroupPanel({ onMaster, onDeleted }: { readonly onMaster: (masterId: num
 						tooltip={building ? 'A master of this group is being built' : undefined}
 						onConfirm={(files) => void remove(group.groupId, files)}
 					>
-						Remove Group
+						Remove
 					</RemoveFramesButton>
 				</Actions>
 			</CollapsibleSection>
@@ -595,13 +595,13 @@ function BuildForm({ groupId, kind, shown, onMaster }: { readonly groupId: strin
 					{job.state !== 'queued' && <ProgressBar fraction={jobFraction(job)} />}
 					<Actions>
 						<Button variant="secondary" disabled={job.state === 'publishing' || pending[cancelKey] === true} title={job.state === 'publishing' ? 'The master is being published and can no longer be cancelled' : undefined} onClick={() => void cancelCalibrationBuild(calibrationLibraryRuntime, job.jobId)}>
-							Cancel Build
+							Cancel
 						</Button>
 					</Actions>
 				</div>
 			) : (
 				<Button disabled={requesting || !validation?.valid} title={reason ?? (validation === undefined ? 'The recipe is being checked' : undefined)} onClick={() => void buildMaster(calibrationLibraryRuntime, key, request())}>
-					{requesting ? 'Requesting' : 'Build Master'}
+					{requesting ? 'Requesting' : 'Build'}
 				</Button>
 			)}
 		</>
@@ -684,12 +684,12 @@ function MasterPanel({ onGroup, onDeleted }: { readonly onGroup: (groupId: strin
 					<ConfirmButton
 						title={`Delete master #${master.masterId}?`}
 						message="Its file is deleted from the disk and cannot be recovered, and its id is never used again. A master that was corrected by it must be deleted first."
-						confirmLabel="Delete Master"
+						confirmLabel="Delete"
 						destructive
 						disabled={pending[key] === true}
 						onConfirm={() => void remove(master.masterId)}
 					>
-						Delete Master
+						Delete
 					</ConfirmButton>
 				</Actions>
 			</CollapsibleSection>
@@ -746,7 +746,7 @@ function SourcePanel({ onDeleted }: { readonly onDeleted: () => void }) {
 				{errors[removal] && <Notice error>{formatSentence(errors[removal])}</Notice>}
 				<Actions>
 					<RemoveFramesButton title="Remove this frame?" message="The frame leaves the library. Masters made with it stay." files="Also delete its file from the disk, wherever it is" disabled={pending[removal] === true} onConfirm={(files) => void remove(source.sourceId, files)}>
-						Remove Frame
+						Remove
 					</RemoveFramesButton>
 				</Actions>
 			</CollapsibleSection>

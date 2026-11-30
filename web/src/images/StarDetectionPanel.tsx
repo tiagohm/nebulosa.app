@@ -25,11 +25,11 @@ import type { ImageToolPanelProps } from './tools'
 // Star Detection tool of the Images workspace: runs a detection of the active document on the server with the built-in
 // detector, and reads the frame as a focus and seeing gauge: the aggregate HFD of its accepted stars, the star
 // selected in the viewer, and how the markers are drawn. The panel has two states: before the image has a detection
-// (or after one failed or was cancelled) it is Run Detection above the settings; once one runs or measured, the
+// (or after one failed or was cancelled) it is Run above the settings; once one runs or measured, the
 // settings fold into one collapsed section and the measurement takes the panel. Settings are the profile's star
 // detection request, shared by every document and by the frames of Auto Focus and Guiding, and sent only by Run
 // Detection. A result always belongs to the image it measured. The settings are editable before the document has an
-// image (a camera tab waiting for its first frame), with Run Detection disabled until it has one.
+// image (a camera tab waiting for its first frame), with Run disabled until it has one.
 
 // Star Detection panel of the active document.
 export function StarDetectionPanel({ document, view, onOpen }: ImageToolPanelProps) {
@@ -60,7 +60,7 @@ interface StarDetectionProps {
 	readonly unavailable?: string
 }
 
-// Sections of the Star Detection panel of a document: Run Detection and the latest job always, then the settings until
+// Sections of the Star Detection panel of a document: Run and the latest job always, then the settings until
 // the image has a detection that runs or completed, or the measurement, the selected star, and the markers once it
 // has, with the settings folded.
 function StarDetection({ documentKey, imageId, stars, unavailable }: StarDetectionProps) {
@@ -203,7 +203,7 @@ interface ExecutionProps {
 	readonly submitError?: string
 }
 
-// Run Detection and Cancel, each saying why while disabled, with the outcome of the latest job of the image: its
+// Run and Cancel, each saying why while disabled, with the outcome of the latest job of the image: its
 // state and time while it runs, and whether it measured the frame once it ends.
 function Execution({ imageId, request, job, submitError, unavailable }: ExecutionProps) {
 	const active = isActive(job)
@@ -216,7 +216,7 @@ function Execution({ imageId, request, job, submitError, unavailable }: Executio
 		<CollapsibleSection id="images.star-detection.analysis" title="Analysis" summary={status?.label}>
 			<Actions>
 				<Button disabled={reason !== undefined} title={reason} onClick={() => imageId !== undefined && void runDetection(starsState, imageId, request)}>
-					Run Detection
+					Run
 				</Button>
 				<Button variant="secondary" disabled={!active} title={active ? undefined : 'No detection of this image is running.'} onClick={() => job && void cancelDetection(job.jobId)}>
 					Cancel

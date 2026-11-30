@@ -59,7 +59,7 @@ function PassForm({ observer }: { readonly observer?: GeographicLocation }) {
 				<Checkbox label="Daylight passes too" checked={passDraft.showAll} onChange={(value) => (draft.showAll = value)} />
 			</span>
 			<Button type="submit" className="ml-auto" disabled={passesLoading || !selectedId || !observer} title={!selectedId ? 'Search for a satellite first.' : !observer ? 'Set the observing site of the profile.' : undefined}>
-				Find Passes
+				Find
 			</Button>
 		</form>
 	)

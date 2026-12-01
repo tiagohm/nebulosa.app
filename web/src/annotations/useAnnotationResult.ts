@@ -21,9 +21,9 @@ export interface AnnotationResultView {
 	readonly resultError?: string
 }
 
-// Returns the annotation of a kind (the local one by default) of an image, fetching the result shown when needed;
-// nothing without an image.
-export function useAnnotationResult(imageId: string | undefined, kind: AnnotationKind = 'local'): AnnotationResultView {
+// Returns the annotation of a kind (the catalog annotation by default) of an image, fetching the result shown when
+// needed; nothing without an image.
+export function useAnnotationResult(imageId: string | undefined, kind: AnnotationKind = 'catalog'): AnnotationResultView {
 	const annotations = useSnapshot(annotationsState)
 	const latest = imageId === undefined ? undefined : latestAnnotationJob(annotations, imageId, kind)
 	const job = imageId === undefined ? undefined : shownAnnotationJob(annotations, imageId, kind)

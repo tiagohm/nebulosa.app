@@ -1,4 +1,4 @@
-import type { AnnotationBodies, AnnotationBodySource, ApiError, DisplaySettings, ImageErrorCode, ImageFormat, ImageInfo, ImageOpenRequest, ImageRect, PlateSolveRequest, RenderRequest, RenderResult, SaveFormat, SaveRequest, StarProfileRequest, StarProfileResult, Stretch } from 'api'
+import type { AnnotationBodies, AnnotationBodySource, AnnotationCatalog, ApiError, DisplaySettings, ImageErrorCode, ImageFormat, ImageInfo, ImageOpenRequest, ImageRect, PlateSolveRequest, RenderRequest, RenderResult, SaveFormat, SaveRequest, StarProfileRequest, StarProfileResult, Stretch } from 'api'
 import { nanoid } from 'nanoid'
 import { proxy, ref } from 'valtio'
 import { deviceState } from '../equipment/equipment'
@@ -146,9 +146,9 @@ export interface AnnotationLayers {
 	constellationLabels: boolean
 }
 
-// Annotation of a document as the tab shows it: which groups are drawn, how, the magnitude limit of the next run, the
-// groups of bodies and the source of the next solar-system search, and the selected object. Showing or hiding anything
-// never runs an annotation.
+// Annotation of a document as the tab shows it: which groups are drawn, how, the magnitude limit and the catalog of the
+// next run, the groups of bodies and the source of the next solar-system search, and the selected object. Showing or
+// hiding anything never runs an annotation.
 export interface ImageAnnotationState {
 	// Groups drawn.
 	layers: AnnotationLayers
@@ -162,6 +162,8 @@ export interface ImageAnnotationState {
 	density: AnnotationDensity
 	// Faintest magnitude of the next run, and of the objects drawn when fainter than the result's own.
 	magnitudeLimit: number
+	// Catalog the next catalog run reads: the embedded one, or SIMBAD or Gaia DR3 over the network.
+	catalog: AnnotationCatalog
 	// Groups the next solar-system search lists.
 	bodies: AnnotationBodies
 	// Where the next solar-system search finds its bodies: SkyBoT over the network, or the ephemeris of the server.

@@ -675,13 +675,27 @@ function deepSkyRows(db: Database): readonly DeepSkyRow[] {
 	return rows
 }
 
+// Returns the Julian years from J2000 to an instant in Unix milliseconds (UTC), negative before it; 0 when the instant
+// is absent, which leaves a position at J2000.
+export function julianYearsFromJ2000(time?: number): number {
+	if (time === undefined) return 0
+	const epoch = timeUnix(time / 1000, true)
+	return (epoch.day - J2000 + epoch.fraction) / DAYS_PER_JULIAN_YEAR
+}
+
+// Moves a J2000 position in radians by its proper motion (dα/dt and dδ/dt in radians per Julian year) over `years`
+// Julian years, linearly and on the J2000 equator, the frame of a plate solution; the right ascension is kept in
+// [0, 2π). Returns [right ascension, declination] in radians.
+export function movedByProperMotion(rightAscension: number, declination: number, pmRA: number, pmDEC: number, years: number): readonly [number, number] {
+	return [normalizeAngle(rightAscension + pmRA * years), declination + pmDEC * years]
+}
+
 // Returns the stars and deep-sky objects of the catalog in a field, with their names. Stars are moved from J2000 by
 // their proper motion to the query's instant (linearly, as renderStars does) but stay on the J2000 equator, the frame of
 // a plate solution; deep-sky objects keep their catalog position. The cone is scanned in memory over the rows read once
 // per database, which takes a few milliseconds for the whole catalog.
 export function fieldObjects(db: Database, query: FieldQuery): FieldObjects {
-	const epoch = query.time === undefined ? undefined : timeUnix(query.time / 1000, true)
-	const years = epoch ? (epoch.day - J2000 + epoch.fraction) / DAYS_PER_JULIAN_YEAR : 0
+	const years = julianYearsFromJ2000(query.time)
 	const sinDeclination = Math.sin(query.declination)
 	const cosDeclination = Math.cos(query.declination)
 	// Cosine of the angular distance between the center and a position in radians.
@@ -694,8 +708,7 @@ export function fieldObjects(db: Database, query: FieldQuery): FieldObjects {
 	for (const row of starRows(db)) {
 		if (row.magnitude > query.magnitudeLimit) break
 
-		const rightAscension = normalizeAngle(row.rightAscension + row.pmRA * years)
-		const declination = row.declination + row.pmDEC * years
+		const [rightAscension, declination] = movedByProperMotion(row.rightAscension, row.declination, row.pmRA, row.pmDEC, years)
 		if (cosSeparation(rightAscension, declination) < cosRadius) continue
 		if (stars.length >= query.maxStars) {
 			truncated = true

@@ -1,6 +1,7 @@
 import type {
 	AnnotationBodies,
 	AnnotationBodySource,
+	AnnotationCatalog,
 	AutoFocusRequest,
 	CaptureDither,
 	CaptureRequest,
@@ -39,7 +40,7 @@ import type { StarProfileSettings } from '../stars/starprofile.settings'
 // Version of the shape of the preferences and camera forms the server keeps (sync.ts). A value of any other version is
 // read as absent, never migrated, so a change to the shape of what is kept only raises this number; an added optional
 // field, which reads as its default, does not.
-export const PROFILE_SETTINGS_VERSION = 15
+export const PROFILE_SETTINGS_VERSION = 16
 
 // Application preferences that belong to a profile. Each preference is added here, with its default in
 // defaultSettings when it is not optional, and either kept by the server (PREFERENCES and the camera forms of sync.ts) or
@@ -150,6 +151,8 @@ export interface AnnotationPreferences {
 	readonly density: AnnotationDensity
 	// Faintest magnitude of the next run.
 	readonly magnitudeLimit: number
+	// Catalog the next catalog run reads: the embedded one, or SIMBAD or Gaia DR3 over the network.
+	readonly catalog: AnnotationCatalog
 	// Groups the next solar-system search lists.
 	readonly bodies: AnnotationBodies
 	// Where the next solar-system search finds its bodies: SkyBoT over the network, or the ephemeris of the server.
@@ -167,6 +170,7 @@ export const DEFAULT_ANNOTATION_PREFERENCES: AnnotationPreferences = {
 	motion: true,
 	density: 'balanced',
 	magnitudeLimit: 12,
+	catalog: 'local',
 	bodies: { solarSystem: true, satellite: true, minorBody: true },
 	bodySource: 'skybot',
 	centerSelected: true,

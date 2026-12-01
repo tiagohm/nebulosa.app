@@ -658,6 +658,7 @@ export type {
 	AnnotationBodies,
 	AnnotationBodyLayer,
 	AnnotationBodySource,
+	AnnotationCatalog,
 	AnnotationCenter,
 	AnnotationCounts,
 	AnnotationErrorCode,

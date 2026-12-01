@@ -1,3 +1,5 @@
+import { findSimbadObjectTypeInfoByCode, type SimbadObject, simbadConeSearch } from 'nebulosa/src/adapters/catalogs/simbad'
+import { VizierGaiaCatalog, type VizierGaiaCatalogEntry } from 'nebulosa/src/adapters/catalogs/vizier'
 import { coneSearch, GEOCENTER, SKYBOT_MAX_EPOCH, SKYBOT_MAX_RADIUS, SKYBOT_MIN_EPOCH, type SkybotObject } from 'nebulosa/src/adapters/orbits/skybot'
 import type { PlateSolution } from 'nebulosa/src/astrometry/solvers/platesolver'
 import { tanProject, tanUnproject } from 'nebulosa/src/astrometry/wcs/fits.wcs'
@@ -16,7 +18,7 @@ import { errorResponse } from './http'
 import type { ImageStore } from './images'
 import type { PlateSolvingService } from './platesolving'
 import { SOLAR_SYSTEM_BODIES, type SolarSystemBody } from './sky/bodies'
-import type { FieldConstellations, FieldObject, FieldObjects, FieldQuery } from './sky/catalog'
+import { type FieldConstellations, type FieldObject, type FieldObjects, type FieldQuery, julianYearsFromJ2000, movedByProperMotion } from './sky/catalog'
 import type { AstrometricPlace } from './sky/ephemeris'
 import type { FieldBodies, FieldBody, FieldBodyQuery } from './sky/fieldbodies'
 import { naturalSatellite } from './sky/naturalsatellites'
@@ -25,16 +27,23 @@ import type { SkyObjectRef } from './sky/types'
 // Annotation service of the Images workspace: identifies what an image shows from its WCS, never from its pixels. A job
 // unprojects the border of an image document of the image store, addressed by its id, through one WCS frozen when the
 // job is submitted (the header's own, or the solution of a completed plate solving job of the same image named by the
-// request) into a cone of the sky, queries the embedded sky catalog for the stars, deep-sky objects, and constellation
-// figures in it, and keeps those whose position (or, for a deep-sky object, any part of its major axis) projects onto
-// the image, with the stars moved by their proper motion to the observation instant. Positions are astrometric, on the
-// ICRS (J2000) equator of a plate solution, never apparent of date. Nothing is solved implicitly and no network is
-// queried; the solar-system bodies are left to the solar-system job.
+// request) into a cone of the sky. A catalog job (kind catalog) queries one catalog for the stars and deep-sky objects
+// in it, takes the constellation figures from the embedded sky catalog, and keeps the objects whose position (or, for a
+// deep-sky object, any part of its major axis) projects onto the image, with the stars moved by their proper motion to
+// the observation instant. The catalog is one of:
+// - local, the embedded sky catalog, scanned on the server without the network;
+// - simbad, the SIMBAD cone search of the CDS (the toolkit's simbadConeSearch): objects of every type by their main
+//   identifier, with the sizes of extended objects;
+// - gaia, Gaia DR3 through the VizieR TAP service of the CDS (the toolkit's VizierGaiaCatalog): stars only.
+// An online catalog is asked over the network under a time budget, under its own concurrency, and its result replaces
+// the local one as the catalog annotation shown; nothing is merged across catalogs. Positions are astrometric, on the
+// ICRS (J2000) equator of a plate solution, never apparent of date. Nothing is solved implicitly; the solar-system
+// bodies are left to the solar-system job.
 //
 // A solar-system job (kind solarSystemBodies) is a separate, explicit request for the groups it asks for: the Sun, the
 // Moon, and the planets (solarSystem, which open in the Sky workspace as its own bodies), the other natural satellites
 // (satellite), and the asteroids and comets (minorBody), from one of two sources, each under its own concurrency, so a
-// slow or failed search never delays nor changes the local annotation:
+// slow or failed search never delays nor changes the catalog annotation:
 // - skybot asks the IMCCE SkyBoT cone search (the toolkit's coneSearch) for the known solar-system objects of the same
 //   cone at the observation instant, from the Earth's center, under a time budget. SkyBoT takes an observatory code
 //   only, so when the header locates the image (OBSGEO-* or SITELAT/SITELONG/SITEELEV) its geocentric positions are
@@ -48,19 +57,23 @@ import type { SkyObjectRef } from './sky/types'
 //
 // Both kinds take the observation context from the image alone: the middle of the exposure from the raw DATE-OBS of the
 // header (or DATE-END, when the exposure is known) and its exposure duration (EXPTIME or EXPOSURE), FITS dates being
-// UTC, and the site of the header or else the Earth's center. Without a date, a local job moves the stars and an
+// UTC, and the site of the header or else the Earth's center. Without a date, a catalog job moves the stars and an
 // ephemeris search places the bodies at the current time, and a SkyBoT search cannot run.
 //
 // Jobs run in memory under the shared analysis scheduling (analysis.ts): one annotation at a time, at most MAX_QUEUED
 // jobs waiting. A job retains its image until it ends. An equivalent request (same image, kind, and WCS, and the same
-// magnitude limit of a local job or groups of a solar-system job) still waiting or running, or completed with its
-// result kept, is answered instead of running again. Results are kept only in memory, keyed by job and grouped by
-// image, until their image is released or the bounded store evicts them; a result carries the WCS it was computed with,
-// so the client projects it with the same one. Every change of a job is published as a compact annotations:updated
-// event without the objects, which are fetched on demand.
+// catalog and magnitude limit of a catalog job, or source and groups of a solar-system job) still waiting or running, or
+// completed with its result kept, is answered instead of running again. Results are kept only in memory, keyed by job
+// and grouped by image, until their image is released or the bounded store evicts them; a result carries the WCS it
+// was computed with, so the client projects it with the same one. Every change of a job is published as a compact
+// annotations:updated event without the objects, which are fetched on demand.
 
-// What a job annotates: the local catalog, or the solar-system objects SkyBoT knows.
-export type AnnotationKind = 'local' | 'solarSystemBodies'
+// What a job annotates: the stars and deep-sky objects of a catalog, or the solar-system bodies.
+export type AnnotationKind = 'catalog' | 'solarSystemBodies'
+
+// Catalog a catalog job reads: the embedded sky catalog (local), offline, or SIMBAD or Gaia DR3 (gaia, through VizieR)
+// over the network.
+export type AnnotationCatalog = 'local' | 'simbad' | 'gaia'
 
 // Group of an annotated object: a catalog star or deep-sky object, the Sun, the Moon, or a planet (solarSystem),
 // another natural satellite (satellite), or an asteroid or comet (minorBody).
@@ -83,12 +96,14 @@ export interface AnnotationRequest {
 	// Completed plate solving job of the same image whose solution gives the WCS; absent uses the WCS of the image
 	// header.
 	readonly plateSolveJobId?: string
-	// Faintest magnitude of the stars and deep-sky objects kept; deep-sky objects of a classic visual catalog are kept
-	// without a magnitude. A solar-system job ignores it.
+	// Faintest magnitude of the stars and deep-sky objects kept; the local catalog keeps the deep-sky objects of a
+	// classic visual catalog without a magnitude, and SIMBAD the galaxies it gives a size. A solar-system job ignores it.
 	readonly magnitudeLimit: number
-	// Groups a solar-system job lists; every group when absent. A local job ignores it.
+	// Catalog a catalog job reads; local when absent. A solar-system job ignores it.
+	readonly catalog?: AnnotationCatalog
+	// Groups a solar-system job lists; every group when absent. A catalog job ignores it.
 	readonly bodies?: AnnotationBodies
-	// Where a solar-system job finds its bodies; skybot when absent. A local job ignores it.
+	// Where a solar-system job finds its bodies; skybot when absent. A catalog job ignores it.
 	readonly source?: AnnotationBodySource
 }
 
@@ -102,12 +117,12 @@ export interface AnnotationMotion {
 
 // An object in the field of an image.
 export interface AnnotationObject {
-	// Stable key of the object across jobs and providers, such as "catalog:1001879", "body:599", "satellite:501",
-	// "skybot:2003 QW37", or "minorBody:20000433".
+	// Stable key of the object across jobs and providers, such as "catalog:1001879", "simbad:1575544",
+	// "gaia:5271055243163629056", "body:599", "satellite:501", "skybot:2003 QW37", or "minorBody:20000433".
 	readonly id: string
-	// Identity of the object in the sky API: a catalog object, the Sun, the Moon, or a planet, a natural satellite, or a
-	// minor body of the kernels; absent for a satellite SkyBoT lists under no known NAIF code and for a minor body SkyBoT
-	// listed, whose SPK-ID it does not give.
+	// Identity of the object in the sky API: a catalog object, the Sun, the Moon, or a planet, a natural satellite, a
+	// minor body of the kernels, or, for an object of an online catalog, its position; absent for a satellite SkyBoT
+	// lists under no known NAIF code and for a minor body SkyBoT listed, whose SPK-ID it does not give.
 	readonly ref?: SkyObjectRef
 	// Group of the object.
 	readonly layer: AnnotationLayer
@@ -143,7 +158,7 @@ export interface AnnotationObject {
 export type AnnotationWcs = { readonly source: 'header' } | { readonly source: 'plateSolve'; readonly plateSolveJobId: string }
 
 // Where the observation instant of a job came from: the DATE-OBS of the header, its DATE-END and the exposure
-// duration, or, for a local job of an image without a date, the current time.
+// duration, or, for a catalog job of an image without a date, the current time.
 export type AnnotationTimeOrigin = 'dateObs' | 'dateEnd' | 'now'
 
 // Observation context of a job, resolved from its image when it was submitted.
@@ -189,7 +204,7 @@ export interface AnnotationSite {
 // Observation context of an image as its header gives it, for a client to show before a run: the instant of both
 // kinds and the site a solar-system search is corrected to.
 export interface AnnotationImageContext {
-	// Observation context from the header; absent when it has no observation date, so a local job uses the current
+	// Observation context from the header; absent when it has no observation date, so a catalog job uses the current
 	// time and a solar-system job cannot run.
 	readonly observation?: AnnotationObservation
 	// Site of the header; absent when it locates no site.
@@ -218,8 +233,8 @@ export type AnnotationJobState = AnalysisJobState
 //   the observation instant is unknown or outside the epochs SkyBoT serves, or the image is wider than the cone it
 //   searches.
 // - annotationFailed: the objects could not be computed.
-// - timeout: SkyBoT did not answer within the time budget.
-// - providerFailed: SkyBoT could not be reached or answered with an error or a malformed response.
+// - timeout: SkyBoT, SIMBAD, or VizieR did not answer within the time budget.
+// - providerFailed: SkyBoT, SIMBAD, or VizieR could not be reached or answered with an error or a malformed response.
 // - cancelled: the job was cancelled.
 // - expired: the result is no longer kept.
 export type AnnotationErrorCode = 'queueFull' | 'contextUnavailable' | 'annotationFailed' | 'timeout' | 'providerFailed' | 'cancelled' | 'expired'
@@ -273,7 +288,7 @@ export interface AnnotationResult extends AnnotationSummary {
 	readonly width: number
 	// Height of the image, in pixels.
 	readonly height: number
-	// Objects on the image: of a local job, the deep-sky objects and then the stars, each brightest first; of a
+	// Objects on the image: of a catalog job, the deep-sky objects and then the stars, each brightest first; of a
 	// solar-system job, the solar-system objects, brightest first.
 	readonly objects: readonly AnnotationObject[]
 	// Constellation figures reaching the field and labels inside it, unclipped.
@@ -351,26 +366,62 @@ export class AnnotationError extends Error {
 // Cone search of the known solar-system objects (the toolkit's coneSearch); tests pass a stub.
 export type SolarSystemSearch = typeof coneSearch
 
+// Cone search of SIMBAD (the toolkit's simbadConeSearch); tests pass a stub.
+export type SimbadSearch = typeof simbadConeSearch
+
+// Options of a cone search of Gaia DR3.
+export interface GaiaSearchOptions {
+	// Faintest G magnitude kept.
+	readonly magnitudeLimit: number
+	// Most stars returned, the brightest ones.
+	readonly limit: number
+	// Aborts the search, which then rejects.
+	readonly signal: AbortSignal
+}
+
+// Cone search of Gaia DR3 around a J2000 center within a radius, all in radians, brightest first; rejects when the
+// service fails or the signal aborts. The toolkit's VizierGaiaCatalog by default; tests pass a stub.
+export type GaiaSearch = (rightAscension: number, declination: number, radius: number, options: GaiaSearchOptions) => Promise<readonly VizierGaiaCatalogEntry[]>
+
 // Options of the service.
 export interface AnnotationServiceOptions {
 	// Cone search of the solar-system objects; SkyBoT by default.
 	readonly skybot?: SolarSystemSearch
 	// Time a solar-system search may take, in milliseconds, before it fails as timeout.
 	readonly skybotTimeout?: number
+	// Cone search of SIMBAD; the toolkit's by default.
+	readonly simbad?: SimbadSearch
+	// Cone search of Gaia DR3; through VizieR by default.
+	readonly gaia?: GaiaSearch
+	// Time an online catalog may take, in milliseconds, before the job fails as timeout.
+	readonly catalogTimeout?: number
 }
 
-// Provider of a job: the local catalog, the SkyBoT cone search, or the ephemeris of the server.
-type AnnotationProvider = 'local' | 'skybot' | 'ephemeris'
+// Provider of a job: the local catalog, SIMBAD, Gaia DR3, the SkyBoT cone search, or the ephemeris of the server.
+type AnnotationProvider = AnnotationCatalog | AnnotationBodySource
 
 export { MAX_QUEUED } from './analysis'
 
-// Annotations computed at once by each provider: the catalog query is synchronous and takes a few milliseconds, a
-// SkyBoT search takes seconds, and an ephemeris search over kernels of thousands of asteroids may take a second; none
-// holds another back.
-const LIMITS: Readonly<Record<AnnotationProvider, number>> = { local: 1, skybot: 1, ephemeris: 1 }
+// Annotations computed at once by each provider: the local catalog query is synchronous and takes a few milliseconds,
+// an online catalog or a SkyBoT search takes seconds, and an ephemeris search over kernels of thousands of asteroids may
+// take a second; none holds another back.
+const LIMITS: Readonly<Record<AnnotationProvider, number>> = { local: 1, simbad: 1, gaia: 1, skybot: 1, ephemeris: 1 }
 
 // Time a SkyBoT search may take by default, in milliseconds: a small field answers in about 1 to 12 s.
 const DEFAULT_SKYBOT_TIMEOUT = 20000
+
+// Time an online catalog may take by default, in milliseconds: a TAP query of a field answers in a few seconds, and a
+// wide field down to a faint limit in tens of seconds.
+const DEFAULT_CATALOG_TIMEOUT = 60000
+
+// Name of each online catalog in the messages of its jobs.
+const CATALOG_SERVICES: Readonly<Record<Exclude<AnnotationCatalog, 'local'>, string>> = { simbad: 'SIMBAD', gaia: 'VizieR' }
+
+// Default cone search of Gaia DR3, through the toolkit's VizieR catalog; the job's own signal bounds it, so the
+// catalog sets no timeout of its own.
+function vizierGaiaSearch(rightAscension: number, declination: number, radius: number, { magnitudeLimit, limit, signal }: GaiaSearchOptions) {
+	return new VizierGaiaCatalog({ signal, timeout: 0 }).queryRegion({ kind: 'cone', centerRA: rightAscension, centerDEC: declination, radius, magnitudeMax: magnitudeLimit, limit })
+}
 
 // Most solar-system objects a solar-system job keeps, the brightest ones.
 const MAX_SOLAR_SYSTEM_BODIES = 1000
@@ -407,13 +458,13 @@ const FIELD_MARGIN = Math.PI / 10800
 // Milliseconds per second.
 const SECOND_MS = 1000
 
-// Returns the key of an equivalent annotation: the same image, kind, and WCS, and the same magnitude limit for a local
-// job or the same source and groups for a solar-system job, which ignores the limit. The WCS of the header and the
-// observation context never change for an image, so they are implied by its id; a local job of an image without a date
-// is answered from an earlier one, whose instant differs by far less than the proper motion of a star shows, and so is
-// an ephemeris search of such an image, whose result states the instant it was computed for.
-export function annotationCacheKey(imageId: string, { kind, plateSolveJobId, magnitudeLimit, bodies = ALL_BODIES, source = 'skybot' }: AnnotationRequest): string {
-	const selection = kind === 'solarSystemBodies' ? [source, bodies.solarSystem, bodies.satellite, bodies.minorBody] : magnitudeLimit
+// Returns the key of an equivalent annotation: the same image, kind, and WCS, and the same catalog and magnitude limit
+// for a catalog job or the same source and groups for a solar-system job, which ignores the limit. The WCS of the
+// header and the observation context never change for an image, so they are implied by its id; a catalog job of an
+// image without a date is answered from an earlier one, whose instant differs by far less than the proper motion of a
+// star shows, and so is an ephemeris search of such an image, whose result states the instant it was computed for.
+export function annotationCacheKey(imageId: string, { kind, plateSolveJobId, magnitudeLimit, catalog = 'local', bodies = ALL_BODIES, source = 'skybot' }: AnnotationRequest): string {
+	const selection = kind === 'solarSystemBodies' ? [source, bodies.solarSystem, bodies.satellite, bodies.minorBody] : [catalog, magnitudeLimit]
 	return JSON.stringify([imageId, kind, plateSolveJobId ?? null, selection])
 }
 
@@ -618,6 +669,33 @@ function catalogAnnotation(object: FieldObject): AnnotationObject {
 	}
 }
 
+// Converts a SIMBAD object to an annotated object at a position in radians (moved by its proper motion): a star when
+// its SIMBAD type is classified as one, else a deep-sky object, which opens in the Sky workspace by its position.
+function simbadAnnotation(object: SimbadObject, rightAscension: number, declination: number): AnnotationObject {
+	const type = object.type ? findSimbadObjectTypeInfoByCode(object.type) : undefined
+
+	return {
+		id: `simbad:${object.id}`,
+		ref: { kind: 'coordinates', rightAscension, declination },
+		layer: type?.classification === 'STAR' ? 'star' : 'deepSky',
+		name: object.name,
+		designations: [],
+		typeName: type?.description ?? object.type ?? 'Object',
+		rightAscension,
+		declination,
+		...(object.magnitude !== undefined && { magnitude: object.magnitude }),
+		...(object.majorAxis !== undefined && { majorAxis: object.majorAxis }),
+		...(object.minorAxis !== undefined && { minorAxis: object.minorAxis }),
+		...(object.orientation !== undefined && { orientation: object.orientation }),
+	}
+}
+
+// Converts a Gaia DR3 source to an annotated star at a position in radians (moved by its proper motion), named by its
+// source id and opening in the Sky workspace by its position; its magnitude is the G magnitude.
+function gaiaAnnotation(star: VizierGaiaCatalogEntry, rightAscension: number, declination: number): AnnotationObject {
+	return { id: `gaia:${star.id}`, ref: { kind: 'coordinates', rightAscension, declination }, layer: 'star', name: `Gaia DR3 ${star.id}`, designations: [], typeName: 'Star', magnitude: star.magnitude, rightAscension, declination }
+}
+
 // A job of the service while it waits or runs, with its scheduling state.
 type JobEntry = AnalysisEntry<AnnotationJob, AnnotationPreparation>
 
@@ -629,22 +707,31 @@ export class AnnotationService implements Disposable {
 	readonly #skybot: SolarSystemSearch
 	// Time a solar-system search may take, in milliseconds.
 	readonly #skybotTimeout: number
+	// Cone search of SIMBAD.
+	readonly #simbad: SimbadSearch
+	// Cone search of Gaia DR3.
+	readonly #gaia: GaiaSearch
+	// Time an online catalog may take, in milliseconds.
+	readonly #catalogTimeout: number
 
 	// Creates the service over the image store, the plate solving results it reads the WCS from, the sky data it
-	// annotates with, and the solar-system search, publishing every job change to listener. The results of an image are
-	// dropped when the store releases it.
+	// annotates with, the online catalogs, and the solar-system search, publishing every job change to listener. The
+	// results of an image are dropped when the store releases it.
 	constructor(
 		readonly images: ImageStore,
 		readonly plateSolving: Pick<PlateSolvingService, 'result' | 'solutions'>,
 		readonly sky: AnnotationSky,
 		readonly listener: AnnotationListener,
-		{ skybot = coneSearch, skybotTimeout = DEFAULT_SKYBOT_TIMEOUT }: AnnotationServiceOptions = {},
+		{ skybot = coneSearch, skybotTimeout = DEFAULT_SKYBOT_TIMEOUT, simbad = simbadConeSearch, gaia = vizierGaiaSearch, catalogTimeout = DEFAULT_CATALOG_TIMEOUT }: AnnotationServiceOptions = {},
 	) {
 		this.#skybot = skybot
 		this.#skybotTimeout = skybotTimeout
+		this.#simbad = simbad
+		this.#gaia = gaia
+		this.#catalogTimeout = catalogTimeout
 		this.#scheduler = new AnalysisScheduler<AnnotationJob, AnnotationResult, AnnotationPreparation, AnnotationProvider>(images, {
 			limits: LIMITS,
-			provider: ({ request }) => (request.kind === 'solarSystemBodies' ? (request.source ?? 'skybot') : 'local'),
+			provider: ({ request }) => (request.kind === 'solarSystemBodies' ? (request.source ?? 'skybot') : (request.catalog ?? 'local')),
 			execute: (entry) => this.#execute(entry),
 			failed: (entry, error) => {
 				if (entry.controller.signal.aborted) return { state: 'cancelled', code: 'cancelled', error: 'The annotation was cancelled' }
@@ -741,7 +828,7 @@ export class AnnotationService implements Disposable {
 		const field = annotationField(solution, metadata.width, metadata.height)
 		if (!field) return 'The WCS cannot map the image to the sky'
 
-		// A local job or an ephemeris search of an image without a date uses the current time; a SkyBoT search needs the
+		// A catalog job or an ephemeris search of an image without a date uses the current time; a SkyBoT search needs the
 		// date. An ephemeris search sees its bodies from the site itself (topocentric).
 		const solarSystem = request.kind === 'solarSystemBodies'
 		const skybot = solarSystem && (request.source ?? 'skybot') === 'skybot'
@@ -756,7 +843,7 @@ export class AnnotationService implements Disposable {
 	// Computes the objects of a job and builds its result.
 	#execute(entry: JobEntry): Promise<AnnotationCompletion> {
 		const { request } = entry.preparation
-		if (request.kind === 'local') return this.#local(entry)
+		if (request.kind === 'catalog') return (request.catalog ?? 'local') === 'local' ? this.#local(entry) : this.#online(entry)
 		return request.source === 'ephemeris' ? this.#ephemerisBodies(entry) : this.#solarSystemBodies(entry)
 	}
 
@@ -850,6 +937,65 @@ export class AnnotationService implements Disposable {
 		const summary: AnnotationSummary = { counts, truncated, elapsed: performance.now() - entry.started! }
 		const queueTime = entry.job.startedAt! - entry.job.queuedAt
 		const result: AnnotationResult = { ...summary, jobId: entry.job.jobId, imageId: entry.job.imageId, request, wcs: entry.preparation.wcs, solution, observation, field, width, height, objects: annotated, constellations: { lines: [], labels: [] }, queueTime, warnings }
+		return { patch: { summary }, result }
+	}
+
+	// Annotates a job with an online catalog, SIMBAD or Gaia DR3, within the time budget: asks the service for the
+	// brightest objects of the cone to the magnitude limit, moves those with a proper motion to the observation instant,
+	// and keeps those on the image (a deep-sky object when any part of its major axis reaches it), the deep-sky objects
+	// and then the stars, brightest first, each group bounded as the local catalog's is. Rejects with AnnotationError on a
+	// timeout or a failure of the service.
+	async #online(entry: JobEntry): Promise<AnnotationCompletion> {
+		const { request, solution, field, observation } = entry.preparation
+		const catalog = request.catalog === 'gaia' ? 'gaia' : 'simbad'
+		const service = CATALOG_SERVICES[catalog]
+		const { width, height } = entry.size
+		const timeout = AbortSignal.timeout(this.#catalogTimeout)
+		const signal = AbortSignal.any([entry.controller.signal, timeout])
+		const radius = field.radius + FIELD_MARGIN
+		const years = julianYearsFromJ2000(observation.time)
+		const limit = catalog === 'simbad' ? MAX_STARS + MAX_DEEP_SKY : MAX_STARS
+		const deepSky: AnnotationObject[] = []
+		const stars: AnnotationObject[] = []
+		let truncated = false
+
+		// Keeps an object on the image in its group while the group has room.
+		const keep = (object: AnnotationObject) => {
+			if (!onImage(solution, width, height, object.rightAscension, object.declination, (object.majorAxis ?? 0) / 2 / field.scale)) return
+			const group = object.layer === 'star' ? stars : deepSky
+			if (group.length >= (object.layer === 'star' ? MAX_STARS : MAX_DEEP_SKY)) truncated = true
+			else group.push(object)
+		}
+
+		try {
+			const found = catalog === 'simbad' ? await this.#simbad(field.rightAscension, field.declination, radius, { magnitudeLimit: request.magnitudeLimit, limit, signal }) : await this.#gaia(field.rightAscension, field.declination, radius, { magnitudeLimit: request.magnitudeLimit, limit, signal })
+			if (found.length >= limit) truncated = true
+
+			for (const object of found) {
+				const [rightAscension, declination] = movedByProperMotion(object.rightAscension, object.declination, object.pmRA ?? 0, object.pmDEC ?? 0, years)
+				keep('name' in object ? simbadAnnotation(object, rightAscension, declination) : gaiaAnnotation(object, rightAscension, declination))
+			}
+		} catch (error) {
+			if (entry.controller.signal.aborted) throw new AnnotationError('cancelled', 'The annotation was cancelled')
+			if (timeout.aborted) throw new AnnotationError('timeout', `${service} did not answer within ${this.#catalogTimeout / 1000} s`)
+			throw new AnnotationError('providerFailed', `${service} could not be used: ${Error.isError(error) ? error.message : String(error)}`)
+		}
+
+		const warnings = [
+			catalog === 'simbad'
+				? 'Objects come from SIMBAD over the internet: those with a V, G, or B magnitude to the limit, and the galaxies without one that SIMBAD gives a size.'
+				: 'Stars come from Gaia DR3 through VizieR over the internet, to the limit in G magnitude; Gaia lists no deep-sky objects and names its sources by their id.',
+		]
+
+		if (observation.origin === 'now') warnings.push('The image header has no observation date, so the stars are moved by their proper motion to the current time.')
+		else if (observation.approximate) warnings.push('The header gives the observation time to more than a second only.')
+		if (truncated) warnings.push('The field has more catalog objects than are kept: only the brightest ones are shown.')
+
+		const constellations = this.sky.constellations(field.rightAscension, field.declination, radius)
+		const counts: AnnotationCounts = { star: stars.length, deepSky: deepSky.length, solarSystem: 0, satellite: 0, minorBody: 0 }
+		const summary: AnnotationSummary = { counts, truncated, elapsed: performance.now() - entry.started! }
+		const queueTime = entry.job.startedAt! - entry.job.queuedAt
+		const result: AnnotationResult = { ...summary, jobId: entry.job.jobId, imageId: entry.job.imageId, request, wcs: entry.preparation.wcs, solution, observation, field, width, height, objects: [...deepSky, ...stars], constellations, queueTime, warnings }
 		return { patch: { summary }, result }
 	}
 

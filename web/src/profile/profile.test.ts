@@ -338,12 +338,13 @@ describe('settings', () => {
 		expect(annotationPreferences(activeProfile(state).settings)).toEqual(DEFAULT_ANNOTATION_PREFERENCES)
 
 		setAnnotationPreferences(state, { magnitudeLimit: 9.5, density: 'minimal', layers: { stars: false }, bodies: { satellite: false } })
-		setAnnotationPreferences(state, { labels: false, bodySource: 'ephemeris' })
+		setAnnotationPreferences(state, { labels: false, bodySource: 'ephemeris', catalog: 'gaia' })
 
 		const defaults = DEFAULT_ANNOTATION_PREFERENCES
 		const saved = annotationPreferences(state.profiles[0].settings)
-		expect(saved).toEqual({ ...defaults, magnitudeLimit: 9.5, density: 'minimal', labels: false, bodySource: 'ephemeris', layers: { ...defaults.layers, stars: false }, bodies: { ...defaults.bodies, satellite: false } })
+		expect(saved).toEqual({ ...defaults, magnitudeLimit: 9.5, density: 'minimal', labels: false, bodySource: 'ephemeris', catalog: 'gaia', layers: { ...defaults.layers, stars: false }, bodies: { ...defaults.bodies, satellite: false } })
 		expect(defaults.bodySource).toBe('skybot')
+		expect(defaults.catalog).toBe('local')
 		expect(annotationPreferences(createProfile(state, 'Other')!.settings)).toEqual(defaults)
 	})
 

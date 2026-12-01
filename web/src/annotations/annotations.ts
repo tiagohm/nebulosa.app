@@ -1,11 +1,11 @@
-import type { AnnotationBodies, AnnotationBodySource, AnnotationImageContext, AnnotationJob, AnnotationKind, AnnotationObject, AnnotationRequest, AnnotationResult, AnnotationSnapshot, MinorBody, MinorBodySearchResponse, ServerEvent } from 'api'
+import type { AnnotationBodies, AnnotationBodySource, AnnotationCatalog, AnnotationImageContext, AnnotationJob, AnnotationKind, AnnotationObject, AnnotationRequest, AnnotationResult, AnnotationSnapshot, MinorBody, MinorBodySearchResponse, ServerEvent } from 'api'
 import { proxy, ref } from 'valtio'
 import { FetchedImages, latestOf, trackJob } from '../analysis'
 import { type ApiFetch, browserFetch, jsonInit, responseError } from '../http'
 
 // Annotation jobs of the server as this tab knows them, for the Annotation tool of the Images workspace. The server
 // runs every job and keeps every result: this store mirrors the compact jobs of its snapshot and annotations:updated
-// events, remembers the latest job of each kind (the local annotation, the solar-system search) of each image id, and
+// events, remembers the latest job of each kind (the catalog annotation, the solar-system search) of each image id, and
 // fetches the full result of a completed job (the objects, the constellation figures, and the WCS they were selected
 // with) only when a view needs it. A result is always matched to the image id it annotated, so a late result never
 // lands on another image.
@@ -47,14 +47,14 @@ export function annotationKey(imageId: string, kind: AnnotationKind): string {
 const ALL_BODIES: AnnotationBodies = { solarSystem: true, satellite: true, minorBody: true }
 
 // Returns the latest job of a kind of an image.
-export function latestAnnotationJob(state: Pick<AnnotationsState, 'jobs' | 'latest'>, imageId: string, kind: AnnotationKind = 'local'): AnnotationJob | undefined {
+export function latestAnnotationJob(state: Pick<AnnotationsState, 'jobs' | 'latest'>, imageId: string, kind: AnnotationKind = 'catalog'): AnnotationJob | undefined {
 	return latestOf(state, annotationKey(imageId, kind))
 }
 
 // Returns the job of a kind whose result an image shows: its latest job of that kind when that one completed, otherwise
 // the newest completed job of that kind of the image, so a run that waits, fails, or is cancelled never takes the result
 // shown away; none when no job of that kind of the image completed.
-export function shownAnnotationJob(state: Pick<AnnotationsState, 'jobs' | 'latest'>, imageId: string, kind: AnnotationKind = 'local'): AnnotationJob | undefined {
+export function shownAnnotationJob(state: Pick<AnnotationsState, 'jobs' | 'latest'>, imageId: string, kind: AnnotationKind = 'catalog'): AnnotationJob | undefined {
 	const latest = latestAnnotationJob(state, imageId, kind)
 	if (latest?.state === 'completed') return latest
 	let shown: AnnotationJob | undefined
@@ -63,7 +63,7 @@ export function shownAnnotationJob(state: Pick<AnnotationsState, 'jobs' | 'lates
 }
 
 // Returns the fetched result of the job of a kind an image shows (shownAnnotationJob).
-export function shownAnnotationResult(state: Pick<AnnotationsState, 'jobs' | 'latest' | 'results'>, imageId: string, kind: AnnotationKind = 'local'): AnnotationResult | undefined {
+export function shownAnnotationResult(state: Pick<AnnotationsState, 'jobs' | 'latest' | 'results'>, imageId: string, kind: AnnotationKind = 'catalog'): AnnotationResult | undefined {
 	const job = shownAnnotationJob(state, imageId, kind)
 	return job ? state.results[job.jobId] : undefined
 }
@@ -78,12 +78,17 @@ export function requestedBodies(request: Pick<AnnotationRequest, 'bodies'>): Ann
 	return request.bodies ?? ALL_BODIES
 }
 
-// Whether the result of a job already answers a request, so running it would add nothing: the same kind and WCS, and a
-// magnitude limit no fainter than the job's for a local run (a brighter one only hides objects of the result), or no
-// group of bodies the job did not search for a solar-system search of the same source.
+// Catalog a catalog request reads, the local one when it names none, as the server does.
+export function requestedCatalog(request: Pick<AnnotationRequest, 'catalog'>): AnnotationCatalog {
+	return request.catalog ?? 'local'
+}
+
+// Whether the result of a job already answers a request, so running it would add nothing: the same kind and WCS, and,
+// for a catalog run, the same catalog and a magnitude limit no fainter than the job's (a brighter one only hides objects
+// of the result), or, for a solar-system search of the same source, no group of bodies the job did not search for.
 export function annotationAnswers(job: Pick<AnnotationJob, 'request'>, request: AnnotationRequest): boolean {
 	if (job.request.kind !== request.kind || job.request.plateSolveJobId !== request.plateSolveJobId) return false
-	if (request.kind === 'local') return request.magnitudeLimit <= job.request.magnitudeLimit
+	if (request.kind === 'catalog') return requestedCatalog(job.request) === requestedCatalog(request) && request.magnitudeLimit <= job.request.magnitudeLimit
 	if (requestedSource(job.request) !== requestedSource(request)) return false
 	const searched = requestedBodies(job.request)
 	const asked = requestedBodies(request)
@@ -186,24 +191,28 @@ export function annotationMatchesWcs(result: Pick<AnnotationResult, 'request'>, 
 
 // What the next run of a document annotates with; the server takes the observation date and site from the image.
 export interface AnnotationRequestInput {
-	// What is annotated; the local catalog by default.
+	// What is annotated; the stars and deep-sky objects of a catalog by default.
 	readonly kind?: AnnotationKind
 	// Faintest magnitude kept.
 	readonly magnitudeLimit: number
 	// Plate solving job whose solution is used; absent uses the header's WCS.
 	readonly plateSolveJobId?: string
-	// Groups a solar-system search lists; a local run sends none.
+	// Catalog a catalog run reads; a solar-system search sends none.
+	readonly catalog?: AnnotationCatalog
+	// Groups a solar-system search lists; a catalog run sends none.
 	readonly bodies?: AnnotationBodies
-	// Where a solar-system search finds its bodies; a local run sends none.
+	// Where a solar-system search finds its bodies; a catalog run sends none.
 	readonly source?: AnnotationBodySource
 }
 
-// Returns the request of a run: the groups of the bodies and their source only for a solar-system search.
-export function annotationRequest({ kind = 'local', magnitudeLimit, plateSolveJobId, bodies, source }: AnnotationRequestInput): AnnotationRequest {
+// Returns the request of a run: the catalog only for a catalog run, the groups of the bodies and their source only for a
+// solar-system search.
+export function annotationRequest({ kind = 'catalog', magnitudeLimit, plateSolveJobId, catalog, bodies, source }: AnnotationRequestInput): AnnotationRequest {
 	return {
 		kind,
 		magnitudeLimit,
 		...(plateSolveJobId !== undefined && { plateSolveJobId }),
+		...(kind === 'catalog' && catalog && { catalog }),
 		...(kind === 'solarSystemBodies' && bodies && { bodies: { solarSystem: bodies.solarSystem, satellite: bodies.satellite, minorBody: bodies.minorBody } }),
 		...(kind === 'solarSystemBodies' && source && { source }),
 	}

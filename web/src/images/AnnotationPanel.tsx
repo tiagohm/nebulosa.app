@@ -1,4 +1,4 @@
-import type { AnnotationBodyLayer, AnnotationBodySource, AnnotationCenter, AnnotationImageContext, AnnotationJob, AnnotationKind, AnnotationLayer, AnnotationObject, AnnotationRequest, AnnotationResult, AnnotationSite, AnnotationSiteSource, ImageInfo, MinorBody } from 'api'
+import type { AnnotationBodyLayer, AnnotationBodySource, AnnotationCatalog, AnnotationCenter, AnnotationImageContext, AnnotationJob, AnnotationKind, AnnotationLayer, AnnotationObject, AnnotationRequest, AnnotationResult, AnnotationSite, AnnotationSiteSource, ImageInfo, MinorBody } from 'api'
 import { toArcsec } from 'nebulosa/src/math/units/angle'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
@@ -39,13 +39,14 @@ import type { ImageToolPanelProps } from './tools'
 // server, and reads the frame as an answer to "what is in it": how many objects of each group, the list of them, which
 // the viewer centers when one is selected, and the object selected in the list or the viewer, which opens in the Sky
 // workspace at the current time or at the time of the image. The panel has two states: before the image has an
-// annotation it is the Analysis section above its settings (the WCS, the observation date and site of the image, and the
-// magnitude limit); once one runs or has a result, the settings fold into one collapsed section and the result takes
-// the panel, with the optional online search of the solar-system bodies and how the overlay is drawn folded below. The
-// result shown of each kind is that of its newest completed run, so a run that waits, fails, or is cancelled keeps it.
-// The WCS is the plate solution shown when it is a completed job of the image, else the WCS of its header; nothing is
-// solved implicitly, and the date and site always come from the image. Run is the only action that queries the
-// catalog, and Find the only one that asks the SkyBoT service for the solar-system bodies: showing,
+// annotation it is the Analysis section above its settings (the catalog, embedded or SIMBAD or Gaia DR3 over the
+// internet, the WCS, the observation date and site of the image, and the magnitude limit); once one runs or has a
+// result, the settings fold into one collapsed section and the result takes the panel, with the optional online search
+// of the solar-system bodies and how the overlay is drawn folded below. The result shown of each kind is that of its
+// newest completed run, so a run that waits, fails, or is cancelled keeps it. The WCS is the plate solution shown when
+// it is a completed job of the image, else the WCS of its header; nothing is solved implicitly, and the date and site
+// always come from the image. Run is the only action that queries the catalog, SIMBAD, or VizieR, and Find the only one
+// that asks the SkyBoT service for the solar-system bodies: showing,
 // hiding, or restyling the overlay, or a brighter magnitude limit, never does. A result always belongs to the image it
 // annotated.
 
@@ -91,8 +92,8 @@ const LAYER_NOUNS: Readonly<Record<AnnotationLayer, readonly [string, string]>> 
 	minorBody: ['asteroid or comet', 'asteroids or comets'],
 }
 
-// Groups a local annotation counts, in the order they are listed.
-const LOCAL_LAYERS: readonly AnnotationLayer[] = ['deepSky', 'star']
+// Groups a catalog annotation counts, in the order they are listed.
+const CATALOG_LAYERS: readonly AnnotationLayer[] = ['deepSky', 'star']
 
 // Groups of bodies a solar-system search lists, in the order they are offered, and the layer toggle that shows each.
 const BODY_LAYERS: readonly (readonly [AnnotationBodyLayer, keyof AnnotationLayers])[] = [
@@ -142,6 +143,19 @@ const SOURCE_SUMMARIES: Readonly<Record<AnnotationBodySource, string>> = {
 	ephemeris: 'Offline · SPICE kernels and analytical theories · predictions, not detections',
 }
 
+// Catalogs of a catalog run, in the order offered.
+const CATALOGS: readonly AnnotationCatalog[] = ['local', 'simbad', 'gaia']
+
+// Display names of the catalogs.
+const CATALOG_LABELS: Readonly<Record<AnnotationCatalog, string>> = { local: 'Local', simbad: 'SIMBAD', gaia: 'Gaia DR3' }
+
+// What a run reads from each catalog, shown under the choice.
+const CATALOG_NOTES: Readonly<Record<AnnotationCatalog, string>> = {
+	local: 'The embedded catalog, without the internet: stars to magnitude 8 and the deep-sky objects of the classic catalogs. It is not complete to any magnitude.',
+	simbad: 'Asks SIMBAD over the internet for the stars and deep-sky objects with a V, G, or B magnitude to the limit, and the galaxies without one that it gives a size; it may take several seconds.',
+	gaia: 'Asks Gaia DR3 through VizieR over the internet for the stars to the limit in G magnitude, named by their Gaia id; it lists no deep-sky objects and may take several seconds.',
+}
+
 // Tone of a status word.
 type StatusTone = 'default' | 'success' | 'warning' | 'danger'
 
@@ -182,7 +196,7 @@ interface AnnotationProps {
 // the settings folded.
 function Annotation({ documentKey, info, annotation, selectedSolution, unavailable }: AnnotationProps) {
 	const imageId = info?.id
-	const local = useAnnotationResult(imageId)
+	const catalog = useAnnotationResult(imageId)
 	const solar = useAnnotationResult(imageId, 'solarSystemBodies')
 	const { submitErrors } = useSnapshot(annotationsState)
 	const solution = usePlateSolution(imageId, selectedSolution)
@@ -190,9 +204,9 @@ function Annotation({ documentKey, info, annotation, selectedSolution, unavailab
 	const wcs = plateSolveJobId !== undefined ? 'solution' : solution.header !== undefined ? 'header' : undefined
 	const context = useAnnotationContext(imageId)
 	// Both kinds take the observation date and site from the image itself.
-	const request = annotationRequest({ magnitudeLimit: annotation.magnitudeLimit, plateSolveJobId })
+	const request = annotationRequest({ magnitudeLimit: annotation.magnitudeLimit, plateSolveJobId, catalog: annotation.catalog })
 	const solarRequest = annotationRequest({ kind: 'solarSystemBodies', magnitudeLimit: annotation.magnitudeLimit, plateSolveJobId, bodies: annotation.bodies, source: annotation.bodySource })
-	const results = [local.result, solar.result].filter((e) => e !== undefined)
+	const results = [catalog.result, solar.result].filter((e) => e !== undefined)
 	// Read before the closures rather than asserted inside them: the React Compiler of the executable reads an asserted
 	// `annotation.selected!.id` during the render to memoize the closure, which throws while nothing is selected.
 	const selectedId = annotation.selected?.id
@@ -206,13 +220,15 @@ function Annotation({ documentKey, info, annotation, selectedSolution, unavailab
 	}
 
 	const submitError = (kind: AnnotationKind) => (imageId === undefined ? undefined : submitErrors[annotationKey(imageId, kind)])
-	const analysis = <Analysis documentKey={documentKey} imageId={imageId} request={request} context={context} view={local} wcsAvailable={wcs !== undefined} submitError={submitError('local')} unavailable={unavailable} />
-	const settings = (id: string, defaultOpen: boolean) => <AnalysisSettings id={id} defaultOpen={defaultOpen} wcs={wcs} context={context} magnitudeLimit={annotation.magnitudeLimit} onMagnitudeLimitChange={(magnitudeLimit) => edit({ magnitudeLimit })} />
+	const analysis = <Analysis documentKey={documentKey} imageId={imageId} request={request} context={context} view={catalog} wcsAvailable={wcs !== undefined} submitError={submitError('catalog')} unavailable={unavailable} />
+	const settings = (id: string, defaultOpen: boolean) => (
+		<AnalysisSettings id={id} defaultOpen={defaultOpen} wcs={wcs} context={context} catalog={annotation.catalog} magnitudeLimit={annotation.magnitudeLimit} onCatalogChange={(catalog) => edit({ catalog })} onMagnitudeLimitChange={(magnitudeLimit) => edit({ magnitudeLimit })} />
+	)
 	const bodies = imageId !== undefined && (
 		<SolarSystemBodies imageId={imageId} request={solarRequest} context={context} view={solar} wcsAvailable={wcs !== undefined} submitError={submitError('solarSystemBodies')} unavailable={unavailable} onBodiesChange={(changed) => edit({ bodies: changed })} onSourceChange={(bodySource) => edit({ bodySource })} />
 	)
 
-	if (imageId === undefined || (!local.job && !isActive(local.latest) && !solar.job && !isActive(solar.latest))) {
+	if (imageId === undefined || (!catalog.job && !isActive(catalog.latest) && !solar.job && !isActive(solar.latest))) {
 		return (
 			<>
 				{analysis}
@@ -226,9 +242,9 @@ function Annotation({ documentKey, info, annotation, selectedSolution, unavailab
 		<>
 			{analysis}
 			{settings('images.annotation.settings', false)}
-			{(local.job ?? solar.job) && (
+			{(catalog.job ?? solar.job) && (
 				<Objects
-					local={local}
+					catalog={catalog}
 					solar={solar}
 					objects={results.flatMap((e) => e.objects)}
 					annotation={annotation}
@@ -256,17 +272,17 @@ function countOf(count: number, [one, many]: readonly [string, string]) {
 	return count === 0 ? `No ${many}` : count === 1 ? `1 ${one}` : `${count} ${many}`
 }
 
-// Returns how many objects a completed job found: the stars and deep-sky objects of a local annotation, or the bodies of
-// the groups a solar-system search listed.
+// Returns how many objects a completed job found: the stars and deep-sky objects of a catalog annotation, or the bodies
+// of the groups a solar-system search listed.
 function foundCount(job: Pick<AnnotationJob, 'request' | 'summary'>) {
 	const counts = job.summary?.counts
 	return counts ? countedLayers(job).reduce((sum, layer) => sum + counts[layer], 0) : 0
 }
 
-// Returns the groups a job counts: the stars and deep-sky objects of a local annotation, or only the groups a
+// Returns the groups a job counts: the stars and deep-sky objects of a catalog annotation, or only the groups a
 // solar-system search listed, so a group never searched is never shown as zero.
 function countedLayers(job: Pick<AnnotationJob, 'request'>): readonly AnnotationLayer[] {
-	if (job.request.kind === 'local') return LOCAL_LAYERS
+	if (job.request.kind === 'catalog') return CATALOG_LAYERS
 	const bodies = requestedBodies(job.request)
 	return BODY_LAYERS.map(([layer]) => layer).filter((layer) => bodies[layer])
 }
@@ -279,7 +295,7 @@ function jobStatus(job: Pick<AnnotationJob, 'state' | 'request' | 'summary'>): {
 		case 'running':
 			return { label: 'Running', tone: 'default' }
 		case 'completed':
-			return { label: countOf(foundCount(job), job.request.kind === 'local' ? ['object', 'objects'] : ['body', 'bodies']), tone: 'default' }
+			return { label: countOf(foundCount(job), job.request.kind === 'catalog' ? ['object', 'objects'] : ['body', 'bodies']), tone: 'default' }
 		case 'failed':
 			return { label: 'Failed', tone: 'danger' }
 		case 'cancelled':
@@ -337,7 +353,7 @@ interface AnalysisProps {
 	readonly request: AnnotationRequest
 	// Observation date and site the image header gives, once fetched.
 	readonly context?: AnnotationImageContext
-	// Local annotation of the image: its latest job and the one shown.
+	// Catalog annotation of the image: its latest job and the one shown.
 	readonly view: AnnotationResultView
 	// Whether the image has a WCS to annotate with: the plate solution shown or its header's.
 	readonly wcsAvailable: boolean
@@ -345,7 +361,7 @@ interface AnalysisProps {
 	readonly submitError?: string
 }
 
-// Run and Cancel, each saying why while disabled, with the outcome of the latest local annotation of
+// Run and Cancel, each saying why while disabled, with the outcome of the latest catalog annotation of
 // the image. Run is disabled while the result shown already answers the request, since a brighter magnitude
 // limit only hides objects of it. An image without a WCS offers its Plate Solving tool; nothing is solved implicitly.
 function Analysis({ documentKey, imageId, request, context, view, wcsAvailable, submitError, unavailable }: AnalysisProps) {
@@ -360,7 +376,7 @@ function Analysis({ documentKey, imageId, request, context, view, wcsAvailable, 
 				: active
 					? 'An analysis of this image is running.'
 					: answered
-						? 'This result already covers these settings; raise the magnitude limit or change the WCS to run again.'
+						? 'This result already covers these settings; raise the magnitude limit, or change the catalog or the WCS, to run again.'
 						: undefined
 
 	return (
@@ -385,7 +401,7 @@ function Analysis({ documentKey, imageId, request, context, view, wcsAvailable, 
 			{context && !context.observation && <Notice>The header has no observation date, so the stars are placed at the current time and no solar-system body can be searched.</Notice>}
 			{submitError && <Notice error>{formatSentence(submitError)}</Notice>}
 			{latest ? <JobStatus latest={latest} shown={shown} noun="analysis" /> : imageId !== undefined && wcsAvailable && <Notice>No analysis of this image yet.</Notice>}
-			{shown && !active && !answered && <Notice warning>The WCS changed or the magnitude limit was raised since this result; run the analysis again to apply them.</Notice>}
+			{shown && !active && !answered && <Notice warning>The WCS or the catalog changed, or the magnitude limit was raised, since this result; run the analysis again to apply them.</Notice>}
 		</CollapsibleSection>
 	)
 }
@@ -399,22 +415,29 @@ interface AnalysisSettingsProps {
 	readonly wcs?: 'solution' | 'header'
 	// Observation date and site the image header gives, once fetched.
 	readonly context?: AnnotationImageContext
+	// Catalog the next run reads.
+	readonly catalog: AnnotationCatalog
 	// Faintest magnitude kept.
 	readonly magnitudeLimit: number
+	// Changes the catalog.
+	readonly onCatalogChange: (catalog: AnnotationCatalog) => void
 	// Changes the magnitude limit.
 	readonly onMagnitudeLimitChange: (magnitudeLimit: number) => void
 }
 
-// What the next run annotates with, summarized while collapsed: the WCS, the observation date and site of the image
-// header with where each came from, and the magnitude limit, which hides fainter stars and deep-sky objects of the
-// result at once and needs a new run only when raised.
-function AnalysisSettings({ id, defaultOpen, wcs, context, magnitudeLimit, onMagnitudeLimitChange }: AnalysisSettingsProps) {
+// What the next run annotates with, summarized while collapsed: the catalog it reads (the embedded one, or SIMBAD or
+// Gaia DR3 over the network), the WCS, the observation date and site of the image header with where each came from, and
+// the magnitude limit, which hides fainter stars and deep-sky objects of the result at once and needs a new run only
+// when raised.
+function AnalysisSettings({ id, defaultOpen, wcs, context, catalog, magnitudeLimit, onCatalogChange, onMagnitudeLimitChange }: AnalysisSettingsProps) {
 	const timeZone = useActiveTimeZone()
 	const observation = context?.observation
 	const wcsLabel = wcs === 'solution' ? 'Plate solution' : wcs === 'header' ? 'Image header' : 'No WCS'
 
 	return (
-		<CollapsibleSection id={id} title="Analysis Settings" summary={`Mag ≤ ${magnitudeLimit} · ${wcsLabel}`} defaultOpen={defaultOpen}>
+		<CollapsibleSection id={id} title="Analysis Settings" summary={`${CATALOG_LABELS[catalog]} · Mag ≤ ${magnitudeLimit} · ${wcsLabel}`} defaultOpen={defaultOpen}>
+			<SegmentedControl label="Catalog" options={CATALOGS} value={catalog} format={(option) => CATALOG_LABELS[option]} onChange={onCatalogChange} />
+			<Notice>{CATALOG_NOTES[catalog]}</Notice>
 			<DataList>
 				<DataRow label="WCS">{wcsLabel}</DataRow>
 				<DataRow label={observation?.start !== undefined ? 'Mid-exposure' : 'Observation'}>{observation ? `${formatZonedDateTime(observation.time, timeZone)}${observation.approximate ? ' (approximate)' : ''}` : context ? TIME_ORIGIN_LABELS.now : MISSING}</DataRow>
@@ -423,7 +446,7 @@ function AnalysisSettings({ id, defaultOpen, wcs, context, magnitudeLimit, onMag
 				{context?.site && <DataRow label="Site from">{SITE_SOURCE_LABELS[context.site.source]}</DataRow>}
 			</DataList>
 			<NumberInput label="Magnitude limit" value={magnitudeLimit} min={-2} max={30} step={0.5} suffix="mag" onChange={onMagnitudeLimitChange} />
-			<Notice>A brighter limit hides fainter stars and deep-sky objects at once; a fainter one needs a new analysis. The catalog is not complete to any magnitude.</Notice>
+			<Notice>A brighter limit hides fainter stars and deep-sky objects at once; a fainter one needs a new analysis.</Notice>
 		</CollapsibleSection>
 	)
 }
@@ -486,8 +509,8 @@ function searchBlocked({ unavailable, source, wcsAvailable, context, chosen, act
 // server without the network, at that date or else the current time, seen from the site (topocentric) or else from the
 // center of the Earth; collapsed and summarized by its outcome. An image without an observation date cannot be searched
 // with SkyBoT. It never runs on its own, it is disabled while the result shown already lists the groups chosen from the
-// same source, and its failure leaves the local annotation as it is. The standing notes on the source, the date, and the
-// site give way to the warnings of a result, which say the same of that result.
+// same source, and its failure leaves the catalog annotation as it is. The standing notes on the source, the date, and
+// the site give way to the warnings of a result, which say the same of that result.
 function SolarSystemBodies({ imageId, request, context, view, wcsAvailable, submitError, unavailable, onBodiesChange, onSourceChange }: SolarSystemBodiesProps) {
 	const { latest, job: shown, result, resultError } = view
 	const active = isActive(latest)
@@ -536,11 +559,11 @@ function formatSite({ latitude, longitude, elevation }: AnnotationSite): string 
 }
 
 interface ObjectsProps {
-	// Local annotation of the image: its latest job, the one shown, and its result.
-	readonly local: AnnotationResultView
+	// Catalog annotation of the image: its latest job, the one shown, and its result.
+	readonly catalog: AnnotationResultView
 	// Solar-system search of the image: its latest job, the one shown, and its result.
 	readonly solar: AnnotationResultView
-	// Objects of the shown results: the local annotation and the solar-system search.
+	// Objects of the shown results: the catalog annotation and the solar-system search.
 	readonly objects: readonly AnnotationObject[]
 	// Annotation state of the document, whose groups and magnitude limit filter the list.
 	readonly annotation: ImageAnnotationState
@@ -555,7 +578,7 @@ interface ObjectsProps {
 // Option of the type filter that keeps every type.
 const ANY_TYPE = ''
 
-// Returns the count of each group the shown jobs found, in the order they are listed: the local annotation's, then the
+// Returns the count of each group the shown jobs found, in the order they are listed: the catalog annotation's, then the
 // groups the solar-system search listed.
 function groupCounts(jobs: readonly (AnnotationJob | undefined)[]): readonly (readonly [AnnotationLayer, number])[] {
 	return jobs.flatMap((job) => {
@@ -567,9 +590,9 @@ function groupCounts(jobs: readonly (AnnotationJob | undefined)[]): readonly (re
 // Answer of the panel: how many objects the shown results found as its one Readout, how many of each group, then the
 // list of the objects drawn, solar-system bodies included, searched by name or designation and filtered by type.
 // Selecting one in the list centers it in the viewer when asked.
-function Objects({ local, solar, objects, annotation, selected, onSelect, onCenterSelectedChange }: ObjectsProps) {
+function Objects({ catalog, solar, objects, annotation, selected, onSelect, onCenterSelectedChange }: ObjectsProps) {
 	const [type, setType] = useState(ANY_TYPE)
-	const counts = groupCounts([local.job, solar.job])
+	const counts = groupCounts([catalog.job, solar.job])
 	const total = counts.reduce((sum, [, count]) => sum + count, 0)
 	const tally = counts.map(([layer, count]) => countOf(count, LAYER_NOUNS[layer])).join(' · ')
 	const drawn = objects.filter((object) => isAnnotationShown(annotation, object))
@@ -588,10 +611,10 @@ function Objects({ local, solar, objects, annotation, selected, onSelect, onCent
 					</DataRow>
 				))}
 			</DataList>
-			{local.result?.warnings.map((warning) => (
+			{catalog.result?.warnings.map((warning) => (
 				<Notice key={warning}>{warning}</Notice>
 			))}
-			{local.resultError && <Notice error>{formatSentence(local.resultError)}</Notice>}
+			{catalog.resultError && <Notice error>{formatSentence(catalog.resultError)}</Notice>}
 			{types.length > 2 && <Select label="Type" options={types} value={chosen} format={(option) => (option === ANY_TYPE ? 'All types' : option)} onChange={setType} />}
 			<Checkbox label="Center the selected object" checked={annotation.centerSelected} onChange={onCenterSelectedChange} />
 			{/* Every drawn object is listed, however many, in a frame of at most 280 px that draws only the rows in view. */}

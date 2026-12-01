@@ -86,6 +86,27 @@ export const CREDIT_GROUPS: readonly CreditGroup[] = [
 				use: 'Survey images behind the framings of the Framing preview, and the surveys listed by bun make:surveys through the MocServer; each survey shows the credit of its publisher with its image.',
 				notice: 'This research has made use of the hips2fits, a tool developed at CDS, Strasbourg, France aiming at extracting FITS images from HiPS sky maps with respect to a WCS.',
 			},
+			{
+				name: 'SIMBAD',
+				owner: 'CDS, Strasbourg, France',
+				url: 'https://simbad.cds.unistra.fr/simbad/',
+				use: 'Star clusters of the sky catalog, asked by bun make:catalog, and the stars and deep-sky objects of Image Annotation, asked on request.',
+				notice: 'This research has made use of the SIMBAD database, operated at CDS, Strasbourg, France. Wenger, M. et al., "The SIMBAD astronomical database", A&AS 143, 9 (2000).',
+			},
+			{
+				name: 'VizieR',
+				owner: 'CDS, Strasbourg, France',
+				url: 'https://vizier.cds.unistra.fr/',
+				use: 'Gaia DR3 stars of Image Annotation, asked on request.',
+				notice: 'This research has made use of the VizieR catalogue access tool, CDS, Strasbourg, France (DOI: 10.26093/cds/vizier). The original description of the VizieR service was published in A&AS 143, 23 (2000).',
+			},
+			{
+				name: 'Gaia DR3',
+				owner: 'ESA/Gaia/DPAC',
+				url: 'https://www.cosmos.esa.int/gaia',
+				use: 'Stars of Image Annotation, read through VizieR on request.',
+				notice: 'This work has made use of data from the European Space Agency (ESA) mission Gaia (https://www.cosmos.esa.int/gaia), processed by the Gaia Data Processing and Analysis Consortium (DPAC, https://www.cosmos.esa.int/web/gaia/dpac/consortium). Funding for the DPAC has been provided by national institutions, in particular the institutions participating in the Gaia Multilateral Agreement. Gaia Collaboration, Vallenari, A. et al., A&A 674, A1 (2023).',
+			},
 			{ name: 'Google Drive', owner: 'Google', url: 'https://drive.google.com/', use: 'Hosting of the quad index bands the built-in plate solver downloads on request.' },
 			{ name: 'ASTAP D20 star database', owner: 'Han Kleijn', url: 'https://www.hnsky.org/astap.htm', use: 'Stars of the quad index bands the built-in plate solver downloads on request.' },
 			// Not used yet
@@ -103,7 +124,6 @@ export const CREDIT_GROUPS: readonly CreditGroup[] = [
 		credits: [
 			{ name: 'HYG Database', owner: 'David Nash (astronexus)', url: 'https://codeberg.org/astronexus/hyg', use: 'Stars of the sky catalog.', license: { name: 'CC BY-SA 4.0', url: 'https://creativecommons.org/licenses/by-sa/4.0/' } },
 			{ name: 'Stellarium deep-sky catalog', owner: 'Stellarium', url: 'https://stellarium.org/', use: 'Deep-sky objects and their names in the sky catalog.' },
-			{ name: 'SIMBAD', owner: 'CDS, Strasbourg, France', url: 'https://simbad.cds.unistra.fr/simbad/', use: 'Star clusters of the sky catalog.' },
 			{ name: 'Bennett and Dunlop catalogs', owner: 'docdb.net', url: 'https://www.docdb.net/', use: 'Designations of the sky catalog.' },
 			{ name: 'Herschel 400', owner: 'Go Astronomy', url: 'https://www.go-astronomy.com/herschel-objects.htm', use: 'Designations of the sky catalog.' },
 			{ name: 'DE440 gravitational parameters', owner: 'NASA/JPL Navigation and Ancillary Information Facility (NAIF)', url: 'https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/gm_de440.tpc', use: 'Masses of the centers of the Orbital Mechanics Explorer.', notice: 'Park, R. S. et al. 2021, AJ, 161, 105.' },

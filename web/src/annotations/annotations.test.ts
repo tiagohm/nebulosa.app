@@ -20,7 +20,7 @@ import {
 	shownAnnotationResult,
 } from './annotations'
 
-const REQUEST: AnnotationRequest = { kind: 'local', magnitudeLimit: 12 }
+const REQUEST: AnnotationRequest = { kind: 'catalog', magnitudeLimit: 12 }
 
 function state(): AnnotationsState {
 	return proxy<AnnotationsState>({ jobs: {}, latest: {}, results: {}, resultErrors: {}, submitErrors: {}, contexts: {} })
@@ -64,7 +64,7 @@ describe('jobs', () => {
 		expect(latestAnnotationJob(annotations, 'image-1')?.jobId).toBe('job-1')
 
 		await runAnnotation(annotations, 'image-2', REQUEST, fetcher({ '/api/images/image-2/annotations': [422, { error: 'No WCS', code: 'contextUnavailable' }] }).request)
-		expect(annotations.submitErrors[annotationKey('image-2', 'local')]).toBe('No WCS')
+		expect(annotations.submitErrors[annotationKey('image-2', 'catalog')]).toBe('No WCS')
 	})
 
 	test('the snapshot and the result of the latest completed job', async () => {
@@ -112,6 +112,9 @@ describe('requests and WCS', () => {
 		expect(annotationAnswers(local, { ...REQUEST, magnitudeLimit: 13 })).toBeFalse()
 		expect(annotationAnswers(local, { ...REQUEST, plateSolveJobId: 'p' })).toBeFalse()
 		expect(annotationAnswers(local, { ...REQUEST, kind: 'solarSystemBodies' })).toBeFalse()
+		expect(annotationAnswers(local, { ...REQUEST, catalog: 'local' })).toBeTrue()
+		expect(annotationAnswers(local, { ...REQUEST, catalog: 'simbad' })).toBeFalse()
+		expect(annotationAnswers({ request: { ...REQUEST, catalog: 'gaia', magnitudeLimit: 16 } }, { ...REQUEST, catalog: 'gaia', magnitudeLimit: 14 })).toBeTrue()
 
 		const minor = { request: { kind: 'solarSystemBodies', magnitudeLimit: 12, bodies: { solarSystem: false, satellite: false, minorBody: true } } satisfies AnnotationRequest }
 		expect(annotationAnswers(minor, { ...minor.request, magnitudeLimit: 18 })).toBeTrue()
@@ -126,7 +129,7 @@ describe('requests and WCS', () => {
 	test('the source of the bodies is sent with a solar-system search only', () => {
 		const bodies = { solarSystem: true, satellite: false, minorBody: true }
 		expect(annotationRequest({ kind: 'solarSystemBodies', magnitudeLimit: 12, bodies, source: 'ephemeris' })).toEqual({ kind: 'solarSystemBodies', magnitudeLimit: 12, bodies, source: 'ephemeris' })
-		expect(annotationRequest({ magnitudeLimit: 12, bodies, source: 'ephemeris' })).toEqual({ kind: 'local', magnitudeLimit: 12 })
+		expect(annotationRequest({ magnitudeLimit: 12, bodies, source: 'ephemeris' })).toEqual({ kind: 'catalog', magnitudeLimit: 12 })
 	})
 
 	test('a result is drawn only with the WCS it was computed with', () => {
@@ -144,10 +147,12 @@ describe('requests and WCS', () => {
 })
 
 describe('next run', () => {
-	test('a local run sends no groups of bodies', () => {
+	test('a catalog run sends its catalog and no groups of bodies', () => {
 		const bodies = { solarSystem: true, satellite: false, minorBody: true }
-		expect(annotationRequest({ magnitudeLimit: 10 })).toEqual({ kind: 'local', magnitudeLimit: 10 })
-		expect(annotationRequest({ magnitudeLimit: 10, plateSolveJobId: 'p', bodies })).toEqual({ kind: 'local', magnitudeLimit: 10, plateSolveJobId: 'p' })
+		expect(annotationRequest({ magnitudeLimit: 10 })).toEqual({ kind: 'catalog', magnitudeLimit: 10 })
+		expect(annotationRequest({ magnitudeLimit: 10, plateSolveJobId: 'p', bodies })).toEqual({ kind: 'catalog', magnitudeLimit: 10, plateSolveJobId: 'p' })
+		expect(annotationRequest({ magnitudeLimit: 10, catalog: 'simbad' })).toEqual({ kind: 'catalog', magnitudeLimit: 10, catalog: 'simbad' })
+		expect(annotationRequest({ kind: 'solarSystemBodies', magnitudeLimit: 10, catalog: 'simbad' })).toEqual({ kind: 'solarSystemBodies', magnitudeLimit: 10 })
 	})
 })
 
@@ -162,7 +167,7 @@ describe('solar-system bodies', () => {
 
 		await runAnnotation(annotations, 'image-1', { ...REQUEST, kind: 'solarSystemBodies' }, fetcher({ '/api/images/image-1/annotations': [422, { error: 'No time', code: 'contextUnavailable' }] }).request)
 		expect(annotations.submitErrors[annotationKey('image-1', 'solarSystemBodies')]).toBe('No time')
-		expect(annotations.submitErrors[annotationKey('image-1', 'local')]).toBeUndefined()
+		expect(annotations.submitErrors[annotationKey('image-1', 'catalog')]).toBeUndefined()
 	})
 
 	test('a search sends the groups of bodies it lists', () => {

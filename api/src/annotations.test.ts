@@ -2,6 +2,8 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import type { SimbadObject } from 'nebulosa/src/adapters/catalogs/simbad'
+import type { VizierGaiaCatalogEntry } from 'nebulosa/src/adapters/catalogs/vizier'
 import type { SkybotObject } from 'nebulosa/src/adapters/orbits/skybot'
 import { geocentricToTopocentric } from 'nebulosa/src/astronomy/coordinates/astrometry'
 import { Ellipsoid, geodeticLocation } from 'nebulosa/src/astronomy/observer/location'
@@ -9,7 +11,22 @@ import { timeUnix } from 'nebulosa/src/astronomy/time/time'
 import type { FitsHeader } from 'nebulosa/src/io/formats/fits/fits'
 import { deg, toDeg } from 'nebulosa/src/math/units/angle'
 import { meter } from 'nebulosa/src/math/units/distance'
-import { annotationCacheKey, type AnnotationEvent, type AnnotationImageContext, type AnnotationJob, type AnnotationRequest, AnnotationService, type AnnotationServiceOptions, type AnnotationSky, createAnnotationRoutes, type SolarSystemSearch, solarSystemSearchUnavailable, observationContext } from './annotations'
+import {
+	annotationCacheKey,
+	type AnnotationEvent,
+	type AnnotationImageContext,
+	type AnnotationJob,
+	type AnnotationRequest,
+	AnnotationService,
+	type AnnotationServiceOptions,
+	type AnnotationSky,
+	createAnnotationRoutes,
+	type GaiaSearch,
+	type SimbadSearch,
+	type SolarSystemSearch,
+	solarSystemSearchUnavailable,
+	observationContext,
+} from './annotations'
 import { AppDatabase } from './database'
 import { ExternalToolsStore } from './externaltools'
 import { ImageStore } from './images'
@@ -142,7 +159,7 @@ function skybot(objects: readonly SkybotObject[] | 'hang' | Error, calls: { args
 
 const MINOR: AnnotationRequest = { kind: 'solarSystemBodies', magnitudeLimit: 12 }
 
-const REQUEST: AnnotationRequest = { kind: 'local', magnitudeLimit: 12 }
+const REQUEST: AnnotationRequest = { kind: 'catalog', magnitudeLimit: 12 }
 
 // Waits until a job ended and returns its last event.
 async function ended(events: readonly AnnotationEvent[], jobId: string, timeout = 5000) {
@@ -339,6 +356,129 @@ describe('service', () => {
 		images.close(info.id)
 		expect(service.result(jobId)).toBeUndefined()
 		expect(service.results(info.id)).toBeEmpty()
+	})
+})
+
+describe('online catalogs', () => {
+	const SIMBAD: AnnotationRequest = { ...REQUEST, catalog: 'simbad' }
+	const GAIA: AnnotationRequest = { ...REQUEST, catalog: 'gaia' }
+
+	// A SIMBAD object at an offset from M 42 in radians.
+	function simbadObject(id: number, name: string, offset: number, patch: Partial<SimbadObject> = {}): SimbadObject {
+		return { id, name, rightAscension: M42.ra + offset, declination: M42.dec, ...patch }
+	}
+
+	// A Gaia DR3 source at an offset from M 42 in radians.
+	function gaiaStar(id: string, offset: number, magnitude: number, patch: Partial<VizierGaiaCatalogEntry> = {}): VizierGaiaCatalogEntry {
+		return { id, epoch: 2000, rightAscension: M42.ra + offset, declination: M42.dec, magnitude, ...patch }
+	}
+
+	// Search answering objects and recording its calls; a search that never answers waits for its signal.
+	function search<A extends unknown[], T>(objects: readonly T[] | 'hang' | Error, calls: A[], signalOf: (args: A) => AbortSignal) {
+		return (...args: A): Promise<readonly T[]> => {
+			calls.push(args)
+			if (objects === 'hang')
+				return new Promise((_, reject) => {
+					signalOf(args).addEventListener('abort', () => reject(new Error('aborted')))
+				})
+			if (objects instanceof Error) return Promise.reject(objects)
+			return Promise.resolve(objects)
+		}
+	}
+
+	// SIMBAD search stub.
+	function simbad(objects: readonly SimbadObject[] | 'hang' | Error, calls: Parameters<SimbadSearch>[] = []): SimbadSearch {
+		return search<Parameters<SimbadSearch>, SimbadObject>(objects, calls, (args) => args[3]!.signal!)
+	}
+
+	// Gaia search stub.
+	function gaia(objects: readonly VizierGaiaCatalogEntry[] | 'hang' | Error, calls: Parameters<GaiaSearch>[] = []): GaiaSearch {
+		return search<Parameters<GaiaSearch>, VizierGaiaCatalogEntry>(objects, calls, (args) => args[3].signal)
+	}
+
+	test('annotates with SIMBAD: deep-sky objects by their extent, then stars, by position', async () => {
+		const times: (number | undefined)[] = []
+		const calls: Parameters<SimbadSearch>[] = []
+		const objects = [
+			simbadObject(1, '* tet01 Ori C', 0.001, { type: 'SB*', magnitude: 5.1 }),
+			simbadObject(2, 'NGC 1977', 0.002, { type: 'RNe', magnitude: 7, majorAxis: 0.006, minorAxis: 0.003, orientation: 0.5 }),
+			simbadObject(3, 'far galaxy', 0.02, { type: 'G', majorAxis: 0.004 }),
+			simbadObject(4, 'big galaxy', 0.012 / Math.cos(M42.dec), { type: 'G', majorAxis: 0.01 }),
+			simbadObject(5, 'odd', -0.001, { type: 'X' as SimbadObject['type'] }),
+		]
+		const { images, service, events } = setup(sky(times), { simbad: simbad(objects, calls) })
+		const info = await images.open(writeImage(wcs()))
+		const result = await annotate(service, events, info.id, SIMBAD)
+		const [ra, dec, radius, options] = calls[0]
+
+		expect(times).toBeEmpty()
+		expect(ra).toBeCloseTo(M42.ra, 6)
+		expect(dec).toBeCloseTo(M42.dec, 6)
+		expect(radius).toBeGreaterThan(result.field.radius)
+		expect(options).toMatchObject({ magnitudeLimit: 12, limit: 4000 })
+		expect(result.objects.map((e) => e.id)).toEqual(['simbad:2', 'simbad:4', 'simbad:5', 'simbad:1'])
+		expect(result.objects[0]).toMatchObject({ layer: 'deepSky', name: 'NGC 1977', designations: [], typeName: 'Reflection Nebula', magnitude: 7, majorAxis: 0.006, minorAxis: 0.003, orientation: 0.5, ref: { kind: 'coordinates', rightAscension: M42.ra + 0.002, declination: M42.dec } })
+		expect(result.objects[2]).toMatchObject({ layer: 'deepSky', typeName: 'X-ray Source' })
+		expect(result.objects[3]).toMatchObject({ layer: 'star', typeName: 'Spectroscopic Binary', magnitude: 5.1 })
+		expect(result.counts).toEqual({ star: 1, deepSky: 3, solarSystem: 0, satellite: 0, minorBody: 0 })
+		expect(result.constellations.labels.map((e) => e.code)).toEqual(['ORI'])
+		expect(result.truncated).toBeFalse()
+		expect(result.warnings[0]).toContain('SIMBAD')
+	})
+
+	test('moves the stars of an online catalog by their proper motion to the observation instant', async () => {
+		// 1 rad per century in right ascension and half of it in declination, from J2000 to 2026-10-27 03:30 UTC.
+		const star = gaiaStar('42', 0, 9, { pmRA: 0.0001, pmDEC: 0.00005, rightAscension: M42.ra - 0.0026872, declination: M42.dec - 0.0013436 })
+		const { images, service, events } = setup(sky(), { gaia: gaia([star]) })
+		const info = await images.open(writeImage([...wcs(), text('DATE-OBS', '2026-10-27T03:00:00'), card('EXPTIME', 3600)]))
+		const result = await annotate(service, events, info.id, GAIA)
+		const years = (Date.UTC(2026, 9, 27, 3, 30) - Date.UTC(2000, 0, 1, 12)) / 86400000 / 365.25
+
+		expect(result.objects).toHaveLength(1)
+		expect(result.objects[0]).toMatchObject({ id: 'gaia:42', layer: 'star', name: 'Gaia DR3 42', typeName: 'Star', magnitude: 9 })
+		expect(result.objects[0].rightAscension).toBeCloseTo(star.rightAscension + 0.0001 * years, 6)
+		expect(result.objects[0].declination).toBeCloseTo(star.declination + 0.00005 * years, 6)
+		expect(result.objects[0].ref).toEqual({ kind: 'coordinates', rightAscension: result.objects[0].rightAscension, declination: result.objects[0].declination })
+	})
+
+	test('asks Gaia DR3 for the brightest stars and says when the field had more', async () => {
+		const calls: Parameters<GaiaSearch>[] = []
+		const stars = Array.from({ length: 2000 }, (_, i) => gaiaStar(`${i}`, ((i % 40) - 20) * 0.0002, 10 + i / 1000))
+		const { images, service, events } = setup(sky(), { gaia: gaia(stars, calls) })
+		const info = await images.open(writeImage(wcs()))
+		const result = await annotate(service, events, info.id, GAIA)
+
+		expect(calls[0][3]).toMatchObject({ magnitudeLimit: 12, limit: 2000 })
+		expect(result.counts.star).toBe(2000)
+		expect(result.truncated).toBeTrue()
+		expect(result.warnings.some((e) => e.includes('only the brightest'))).toBeTrue()
+	})
+
+	test('fails as the service failed, timed out, or was cancelled', async () => {
+		const failing = setup(sky(), { simbad: simbad(new Error('HTTP 500')) })
+		const slow = setup(sky(), { gaia: gaia('hang'), catalogTimeout: 50 })
+		const hanging = setup(sky(), { simbad: simbad('hang') })
+		const [one, two, three] = await Promise.all([failing.images.open(writeImage(wcs())), slow.images.open(writeImage(wcs())), hanging.images.open(writeImage(wcs()))])
+
+		expect(await ended(failing.events, submit(failing.service, one.id, SIMBAD).jobId)).toMatchObject({ state: 'failed', code: 'providerFailed', error: 'SIMBAD could not be used: HTTP 500' })
+		expect(await ended(slow.events, submit(slow.service, two.id, GAIA).jobId)).toMatchObject({ state: 'failed', code: 'timeout', error: 'VizieR did not answer within 0.05 s' })
+
+		const job = submit(hanging.service, three.id, SIMBAD)
+		while (hanging.service.job(job.jobId)?.state !== 'running') await Bun.sleep(5)
+		expect(hanging.service.cancel(job.jobId)).toBeTrue()
+		expect(await ended(hanging.events, job.jobId)).toMatchObject({ state: 'cancelled', code: 'cancelled' })
+	})
+
+	test('a catalog job of another catalog is another annotation', async () => {
+		const { images, service, events } = setup(sky(), { simbad: simbad([]) })
+		const info = await images.open(writeImage(wcs()))
+		await annotate(service, events, info.id)
+
+		expect(annotationCacheKey(info.id, REQUEST)).toBe(annotationCacheKey(info.id, { ...REQUEST, catalog: 'local' }))
+		expect(annotationCacheKey(info.id, SIMBAD)).not.toBe(annotationCacheKey(info.id, REQUEST))
+		expect(annotationCacheKey(info.id, SIMBAD)).not.toBe(annotationCacheKey(info.id, GAIA))
+		expect(annotationCacheKey(info.id, MINOR)).toBe(annotationCacheKey(info.id, { ...MINOR, catalog: 'simbad' }))
+		expect(service.submit(info.id, SIMBAD).status).toBe('accepted')
 	})
 })
 

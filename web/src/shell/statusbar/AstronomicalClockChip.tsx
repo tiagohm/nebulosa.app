@@ -1,14 +1,15 @@
 import { cn } from 'cn'
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { formatUtcOffset } from '../../location/zone'
 import type { AstronomicalClockReading } from '../../profile/schema'
 import { openAstronomicalTimeConverter, qualityNotes } from '../../tools/astronomicaltime/astronomicaltime'
-import { astronomicalClockRuntime, clockApproximate, clockFreshness, clockReadingText, clockTitle, liveClock } from './astronomicalclock'
+import { astronomicalClockRuntime, clockApproximate, clockFreshness, clockReadingText, clockTitle, clockZoneText, liveClock } from './astronomicalclock'
 import { HIT_CLASS } from './StatusItems'
 
-// Readings of the status bar clock: a chip per reading that opens the Astronomical Time Converter and nothing else, with
-// the full readout in its title. Each one keeps its own one-second timer, so the bar and its equipment selectors are not
-// rendered again for the clock.
+// Readings of the status bar clock: a chip per reading, and one for the offset of the display zone, that open the
+// Astronomical Time Converter and nothing else, with the full readout in their title. Each one keeps its own one-second
+// timer, so the bar and its equipment selectors are not rendered again for the clock.
 
 // Interval at which the readings are refreshed, in milliseconds.
 const CLOCK_INTERVAL_MS = 1000
@@ -61,6 +62,33 @@ export function AstronomicalClockChip({ reading, timeZone, showSeconds, hasSite,
 		>
 			<span className="text-ink-300">{label}</span>
 			{value}
+		</button>
+	)
+}
+
+interface ClockZoneChipProps {
+	// Display zone of the civil times, an IANA name.
+	readonly timeZone: string
+	// Whether this is the hidden copy the bar measures, which cannot be used.
+	readonly measure?: boolean
+}
+
+// Offset from UTC of the display zone, at the time the clock reads, or at the time of the tab while it has none.
+export function ClockZoneChip({ timeZone, measure = false }: ClockZoneChipProps) {
+	const now = useMonotonicNow()
+	const { sample } = useSnapshot(astronomicalClockRuntime)
+	const time = sample && clockFreshness(sample, now) !== 'expired' ? liveClock(sample, now).unixMillis : Date.now()
+
+	return (
+		<button
+			type="button"
+			tabIndex={measure ? -1 : undefined}
+			title={`${timeZone} (${formatUtcOffset(timeZone, time)})
+Open Astronomical Time Converter`}
+			onClick={() => openAstronomicalTimeConverter()}
+			className={cn('flex flex-none cursor-pointer items-center tabular-nums text-ink-300 hover:text-ink-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent', HIT_CLASS)}
+		>
+			{clockZoneText(timeZone, time)}
 		</button>
 	)
 }

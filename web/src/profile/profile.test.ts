@@ -638,8 +638,8 @@ describe('camera forms', () => {
 		const state = load()
 		expect(astronomicalClockPreferences(activeProfile(state).settings)).toEqual(DEFAULT_ASTRONOMICAL_CLOCK_PREFERENCES)
 
-		setAstronomicalClockPreferences(state, { primary: 'jd', secondary: 'utc', showSeconds: false })
-		const expected = { enabled: true, primary: 'jd', secondary: 'utc', showSeconds: false }
+		setAstronomicalClockPreferences(state, { primary: 'jd', secondary: 'utc', showSeconds: false, showTimeZone: false })
+		const expected = { enabled: true, primary: 'jd', secondary: 'utc', showSeconds: false, showTimeZone: false }
 		expect(astronomicalClockPreferences(state.profiles[0].settings)).toEqual(expected as typeof DEFAULT_ASTRONOMICAL_CLOCK_PREFERENCES)
 
 		setAstronomicalClockPreferences(state, { primary: 'utc' })

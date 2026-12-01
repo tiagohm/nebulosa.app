@@ -38,7 +38,7 @@ import type { StarProfileSettings } from '../stars/starprofile.settings'
 // Version of the shape of the preferences and camera forms the server keeps (sync.ts). A value of any other version is
 // read as absent, never migrated, so a change to the shape of what is kept only raises this number; an added optional
 // field, which reads as its default, does not.
-export const PROFILE_SETTINGS_VERSION = 13
+export const PROFILE_SETTINGS_VERSION = 14
 
 // Application preferences that belong to a profile. Each preference is added here, with its default in
 // defaultSettings when it is not optional, and either kept by the server (PREFERENCES and the camera forms of sync.ts) or
@@ -246,6 +246,8 @@ export interface AstronomicalClockPreferences {
 	readonly secondary: AstronomicalClockReading | 'none'
 	// Whether time-of-day readings show seconds.
 	readonly showSeconds: boolean
+	// Whether the offset from UTC of the display zone follows the readings, in its short form, such as GMT-3.
+	readonly showTimeZone: boolean
 }
 
 // Readings the status bar can show for the device of each role, in the order they are shown. The status is what the
@@ -297,8 +299,8 @@ export interface StatusBarPreferences {
 	readonly chips?: Readonly<Partial<Record<StatusChipRole, StatusChipPreferences>>>
 }
 
-// Clock of a profile that has not edited it: the local apparent sidereal time, with seconds.
-export const DEFAULT_ASTRONOMICAL_CLOCK_PREFERENCES: AstronomicalClockPreferences = { enabled: true, primary: 'last', secondary: 'none', showSeconds: true }
+// Clock of a profile that has not edited it: the local apparent sidereal time, with seconds and the time zone.
+export const DEFAULT_ASTRONOMICAL_CLOCK_PREFERENCES: AstronomicalClockPreferences = { enabled: true, primary: 'last', secondary: 'none', showSeconds: true, showTimeZone: true }
 
 // Protocols of the Mount Remote Control listeners, in the order the tool shows them.
 export const MOUNT_REMOTE_PROTOCOLS: readonly MountRemoteProtocol[] = ['lx200', 'stellarium']

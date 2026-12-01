@@ -17,8 +17,8 @@ import { capturePausedBy, latestExecution, MERIDIAN_FLIP_STEP_LABELS, meridianFl
 import { mountListeners, mountRemoteControlState } from '../tools/mountremotecontrol/listeners'
 import { spiceKernelsState } from '../tools/spicekernels/spicekernels'
 import type { IconName } from '../ui/Icon'
-import { astronomicalClockRuntime, effectiveReadings, watchAstronomicalClock } from './statusbar/astronomicalclock'
-import { AstronomicalClockChip } from './statusbar/AstronomicalClockChip'
+import { astronomicalClockRuntime, CLOCK_ZONE_ID, effectiveReadings, watchAstronomicalClock } from './statusbar/astronomicalclock'
+import { AstronomicalClockChip, ClockZoneChip } from './statusbar/AstronomicalClockChip'
 import {
 	activeCapture,
 	activeGuiding,
@@ -136,6 +136,8 @@ export function StatusBar() {
 	const observer = useActiveSite()
 	const clock = astronomicalClockPreferences(profile.settings)
 	const readings = effectiveReadings(clock, observer !== undefined)
+	// The offset of the display zone follows the readings, and fits after them.
+	const zoneShown = clock.showTimeZone && readings.length > 0
 	const timeZone = useDisplayZone(observer).zone
 	const mount = roleDevice(setup, 'MOUNT', devices)
 	const mainCamera = roleDevice(setup, 'MAIN_CAMERA', devices)
@@ -217,7 +219,7 @@ export function StatusBar() {
 		const next = fitItems(items, left, ITEM_GAP, operations.length - shown.visible.size)
 		setFitted((current) => (current && current.hidden === next.hidden && sameIds(current.chips, next.visible) && sameIds(current.operations, shown.visible) ? current : { chips: next.visible, operations: shown.visible, hidden: next.hidden }))
 		const clocks = fitClocks(
-			[...readings, ...(selected ? [SKY_SELECTION_ID] : [])].map((id) => ({ id, width: widths.get(id) ?? 0 })),
+			[...readings, ...(zoneShown ? [CLOCK_ZONE_ID] : []), ...(selected ? [SKY_SELECTION_ID] : [])].map((id) => ({ id, width: widths.get(id) ?? 0 })),
 			items,
 			next,
 			left,
@@ -246,6 +248,9 @@ export function StatusBar() {
 						<AstronomicalClockChip reading={reading} timeZone={timeZone} showSeconds={clock.showSeconds} hasSite={observer !== undefined} measure />
 					</span>
 				))}
+				<span data-chip={CLOCK_ZONE_ID} className="flex">
+					<ClockZoneChip timeZone={timeZone} measure />
+				</span>
 				<span data-chip={SKY_SELECTION_ID} className="flex">
 					<SkySelectionItem measure />
 				</span>
@@ -256,6 +261,7 @@ export function StatusBar() {
 				{operations.map((operation) => (!fitted || fitted.operations.has(operation.id)) && <OperationItem key={operation.id} operation={operation} online={online} />)}
 				{fittedClocks?.has(SKY_SELECTION_ID) && <SkySelectionItem />}
 				{readings.map((reading) => fittedClocks?.has(reading) && <AstronomicalClockChip key={reading} reading={reading} timeZone={timeZone} showSeconds={clock.showSeconds} hasSite={observer !== undefined} />)}
+				{fittedClocks?.has(CLOCK_ZONE_ID) && <ClockZoneChip timeZone={timeZone} />}
 				{monitor && <MeridianFlipItem monitor={monitor} name={mount?.name} executor={executor} />}
 				{listeners.length > 0 && <MountRemoteItem servers={listeners} name={mount?.name} />}
 				{stackings.map((stacking) => (

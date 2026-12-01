@@ -2,7 +2,7 @@ import type { AstronomicalTimeReference, SkyObserver } from 'api'
 import { TAU } from 'nebulosa/src/core/constants'
 import { formatAngle, formatHMS, normalizeAngle, type FormatAngleOptions } from 'nebulosa/src/math/units/angle'
 import { proxy } from 'valtio'
-import { formatClockTime, formatFixed } from '../../format'
+import { dateTimeFormat, formatClockTime, formatFixed } from '../../format'
 import { type ApiFetch, browserFetch, fetchJson, jsonInit } from '../../http'
 import type { AstronomicalClockPreferences, AstronomicalClockReading } from '../../profile/schema'
 import { createRequestGuard } from '../../sky/selection'
@@ -84,6 +84,9 @@ export const ASTRONOMICAL_CLOCK_READING_LABELS: Readonly<Record<AstronomicalCloc
 
 // Short name of each reading in the bar, naming the scale of the Julian dates.
 const READING_NAMES: Readonly<Record<AstronomicalClockReading, string>> = { last: 'LAST', lmst: 'LMST', jd: 'JD(UTC)', mjd: 'MJD(UTC)', utc: 'UTC', local: 'Local' }
+
+// Id of the time zone among the items the bar fits after its readings.
+export const CLOCK_ZONE_ID = 'clock-zone'
 
 // One minute of sidereal time as an angle, in radians: a full turn is 24 h of 60 min.
 const SIDEREAL_MINUTE = TAU / 1440
@@ -173,6 +176,16 @@ export function clockReadingText(reading: AstronomicalClockReading, live: LiveCl
 		case 'local':
 			return { label, value: formatClockTime(live.unixMillis, timeZone, { seconds: showSeconds }) }
 	}
+}
+
+// Returns the offset from UTC of a time zone (an IANA name) at an instant (Unix milliseconds) in its short form: "GMT-3",
+// "GMT+5:45", or "GMT" for no offset, which some ICU versions write GMT+0. It holds at that instant only, since daylight
+// saving time changes it.
+export function clockZoneText(timeZone: string, time: number) {
+	const name = dateTimeFormat({ timeZone, timeZoneName: 'shortOffset' })
+		.formatToParts(time)
+		.find((part) => part.type === 'timeZoneName')?.value
+	return !name || name === 'GMT+0' || name === 'GMT-0' ? 'GMT' : name
 }
 
 // Returns the full readout of the clock, one line each: every reading, why a reading may be off, and where the clock leads.

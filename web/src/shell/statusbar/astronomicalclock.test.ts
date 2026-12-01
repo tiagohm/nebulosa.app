@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { AstronomicalTimeReference } from 'api'
-import { type AstronomicalClockIo, type AstronomicalClockRuntime, clockApproximate, clockFreshness, clockReadingText, clockTitle, effectiveReadings, liveClock, watchAstronomicalClock } from './astronomicalclock'
+import { type AstronomicalClockIo, type AstronomicalClockRuntime, clockApproximate, clockFreshness, clockReadingText, clockTitle, clockZoneText, effectiveReadings, liveClock, watchAstronomicalClock } from './astronomicalclock'
 
 const MINUTE = 60_000
 const OBSERVER = { latitude: -22, longitude: -45, elevation: 850 }
@@ -47,6 +47,14 @@ describe('readings', () => {
 		expect(effectiveReadings({ enabled: true, primary: 'lmst', secondary: 'jd' }, false)).toEqual(['jd'])
 		expect(effectiveReadings({ enabled: true, primary: 'utc', secondary: 'last' }, false)).toEqual(['utc'])
 		expect(effectiveReadings({ enabled: true, primary: 'utc', secondary: 'mjd' }, false)).toEqual(['utc', 'mjd'])
+	})
+
+	test('formats the offset of the time zone in its short form, at the instant given', () => {
+		expect(clockZoneText('America/Sao_Paulo', Date.UTC(2026, 9, 31, 12))).toBe('GMT-3')
+		expect(clockZoneText('Asia/Kathmandu', Date.UTC(2026, 9, 31, 12))).toBe('GMT+5:45')
+		expect(clockZoneText('UTC', Date.UTC(2026, 9, 31, 12))).toBe('GMT')
+		expect(clockZoneText('Europe/Berlin', Date.UTC(2026, 0, 15))).toBe('GMT+1')
+		expect(clockZoneText('Europe/Berlin', Date.UTC(2026, 6, 15))).toBe('GMT+2')
 	})
 
 	test('formats each reading, naming the scale of Julian dates', () => {

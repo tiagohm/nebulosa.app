@@ -24,8 +24,8 @@ import { Select } from '../ui/Select'
 // Status Bar section of the Settings page: what the status bar of the active profile shows in its clock and for each
 // device. A change applies at once and belongs to the profile, so the bar itself shows the result, and each device of the
 // Equipment Setup shows beside its name what its chip reads right now; the roles the setup does not assign are folded away
-// below them. The clock's civil time is shown in the profile's display zone (Settings → Date & Time); it has no zone of its
-// own.
+// below them. The clock's civil time is shown in the profile's display zone (Settings → Date & Time), whose offset from UTC
+// the clock can show after its readings; it has no zone of its own.
 
 // Options of the secondary reading, in display order.
 const SECONDARY_READINGS: readonly (AstronomicalClockReading | 'none')[] = ['none', ...ASTRONOMICAL_CLOCK_READINGS]
@@ -134,7 +134,7 @@ export function StatusBarSettings() {
 	const control = useSnapshot(controlRuntime)
 	const captures = useSnapshot(captureRuntime)
 	const guiding = useSnapshot(guidingRuntime)
-	const { enabled, primary, secondary, showSeconds } = astronomicalClockPreferences(settings)
+	const { enabled, primary, secondary, showSeconds, showTimeZone } = astronomicalClockPreferences(settings)
 	const located = useActiveSite() !== undefined
 	const siteless = enabled && !located ? sitelessText(primary, secondary) : undefined
 	const clockOff = enabled ? undefined : 'Show the clock in the status bar first'
@@ -178,6 +178,7 @@ export function StatusBarSettings() {
 					onChange={(reading) => setAstronomicalClockPreferences(profileState, { secondary: reading })}
 				/>
 				<Checkbox label="Show seconds" title={clockOff} disabled={!enabled} checked={showSeconds} onChange={(value) => setAstronomicalClockPreferences(profileState, { showSeconds: value })} />
+				<Checkbox label="Show time zone" title={clockOff} disabled={!enabled} checked={showTimeZone} onChange={(value) => setAstronomicalClockPreferences(profileState, { showTimeZone: value })} />
 				{siteless && (
 					<>
 						<Notice warning>{siteless}</Notice>
@@ -187,8 +188,8 @@ export function StatusBarSettings() {
 					</>
 				)}
 				<Notice>
-					The clock is always the real current time, never the Sky simulation clock. It takes only the room left once every device chip and operation fits, so a narrow bar may leave it out, and the secondary reading shows only when room remains after the primary. The details button at the right end of the bar
-					always lists it.
+					The clock is always the real current time, never the Sky simulation clock. It takes only the room left once every device chip and operation fits, so a narrow bar may leave it out, and the secondary reading shows only when room remains after the primary, and the time zone only after every reading.
+					The details button at the right end of the bar always lists it.
 				</Notice>
 			</section>
 			<section className="flex max-w-md flex-col gap-3">

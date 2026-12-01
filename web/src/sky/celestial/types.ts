@@ -131,7 +131,7 @@ export interface MovingBody {
 	readonly alwaysVisible?: boolean
 	// Apparent position of the body it orbits, such as a moon's planet, shared with that body so it follows its updates:
 	// unless always visible, the body is then drawn and pickable only while the zoom sets it apart from that position on
-	// screen (MOON_SEPARATION_PX of ./visibility), whatever its magnitude.
+	// screen (MOON_SEPARATION_PX of ./visibility), whatever its magnitude, which only labels it.
 	readonly parent?: EquatorialCoordinate
 	// Whether the body is drawn; defaults to true.
 	visible?: boolean

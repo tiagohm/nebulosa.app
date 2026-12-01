@@ -31,6 +31,9 @@ test('a moon is drawn only once the zoom sets it apart from its planet on screen
 	expect(isApartFromParent({ ...io, parent: undefined }, projection(1))).toBeTrue()
 	expect(isApartFromParent(io, () => false)).toBeFalse()
 	expect(isMovingLabelOptional(io)).toBeTrue()
+	// Its magnitude never hides it: a faint moon still shows at the widest zoom once apart.
+	expect(isMovingBodyVisibleAtZoom({ ...io, magnitude: 15.8 }, 1, DESKTOP)).toBeTrue()
+	expect(isMovingBodyVisibleAtZoom({ ...io, magnitude: 15.8, parent: undefined }, 1, DESKTOP)).toBeFalse()
 })
 
 test('asteroids and comets reach fainter magnitudes than deep-sky objects as the view zooms in', () => {

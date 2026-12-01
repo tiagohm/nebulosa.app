@@ -80,7 +80,8 @@ test('without kernels, the theories place the major bodies and their satellites 
 	expect(jupiter.place.magnitude).toBeCloseTo(sky.magnitude!, 6)
 	expect(bodies.find((e) => e.naif === 10)!.place.magnitude).toBe(-26.74)
 	expect(bodies.find((e) => e.naif === 501)).toMatchObject({ layer: 'satellite', name: 'Io', typeName: 'Natural Satellite', source: 'analytical' })
-	expect(bodies.find((e) => e.naif === 501)!.place.magnitude).toBeUndefined()
+	// Io's mean opposition magnitude (5.02) at Jupiter's distance in October 2026.
+	expect(bodies.find((e) => e.naif === 501)!.place.magnitude).toBeWithin(5, 6)
 	expect(bodies.some((e) => e.layer === 'minorBody')).toBeFalse()
 	expect(bodies.map((e) => e.naif)).toContain(901)
 })

@@ -85,7 +85,7 @@ interface Candidate {
 	readonly name: string
 	// Object type.
 	readonly typeName: string
-	// Magnitude model; none for the satellites, and for a minor body without photometry.
+	// Magnitude model; none for a minor body without photometry.
 	readonly magnitude?: MagnitudeModel
 	// Whether the theories may place it when the kernels do not.
 	readonly analytical: boolean
@@ -134,7 +134,7 @@ function candidates(snapshot: SpiceKernelSnapshot, names: ReadonlyMap<number, st
 
 	if (layers.satellite) {
 		for (const code of ANALYTICAL_SATELLITES) satellites.add(code)
-		for (const code of satellites) result.push({ naif: code, layer: 'satellite', name: NAIF_NAMES[code] ?? `NAIF ${code}`, typeName: NATURAL_SATELLITE_TYPE_NAME, analytical: analyticalEphemerisSource.has(code) })
+		for (const code of satellites) result.push({ naif: code, layer: 'satellite', name: NAIF_NAMES[code] ?? `NAIF ${code}`, typeName: NATURAL_SATELLITE_TYPE_NAME, magnitude: magnitudeModel({ type: 'naturalSatellite', naif: code }), analytical: analyticalEphemerisSource.has(code) })
 	}
 
 	if (layers.minorBody && set) {

@@ -191,7 +191,12 @@ export const CREDIT_GROUPS: readonly CreditGroup[] = [
 				use: 'Mean orbital radii of Triton and Charon for their positions in the Planet Observing Planner without a satellite kernel.',
 				notice: 'AJ 137, 4322 (2009); Icarus 246, 317 (2015).',
 			},
-			{ name: 'Planetary Satellite Physical Parameters', owner: 'NASA/JPL Solar System Dynamics', url: 'https://ssd.jpl.nasa.gov/sats/phys_par/', use: 'Radii, orbital periods, and mean opposition magnitudes of the moons of the Planet Observing Planner.' },
+			{
+				name: 'Planetary Satellite Physical Parameters',
+				owner: 'NASA/JPL Solar System Dynamics',
+				url: 'https://ssd.jpl.nasa.gov/sats/phys_par/',
+				use: 'Radii, orbital periods, and mean opposition magnitudes of the moons of the Planet Observing Planner, and the magnitudes of the natural satellites of the Sky and of Image Annotation, from its 2020 tables.',
+			},
 			{ name: 'Planetary Satellite Ephemerides', owner: 'NASA/JPL Solar System Dynamics', url: 'https://ssd.jpl.nasa.gov/sats/ephem/', use: 'Names and NAIF codes of the planetary satellites shown by the SPICE Kernel Library, the planetary planners, Image Annotation, and the Sky.' },
 			{ name: 'Mars Year', owner: 'R. T. Clancy et al.', url: 'https://doi.org/10.1029/1999JE001089', use: 'Numbering of the Mars Years in the Planet Observing Planner.', notice: 'JGR 105, 9553 (2000).' },
 			{ name: 'Arcus visionis', owner: 'Claudius Ptolemy', url: 'https://en.wikipedia.org/wiki/Almagest', use: 'Arcs of vision of Mercury (10°) and Venus (5°) for their first and last naked-eye visibility in the Planet Observing Planner.', notice: 'Almagest, Book XIII.' },

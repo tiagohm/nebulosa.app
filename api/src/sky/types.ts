@@ -518,6 +518,8 @@ export interface SkyNaturalSatellitePosition {
 	readonly rightAscension: number
 	// Apparent declination of date, radians.
 	readonly declination: number
+	// Estimated visual magnitude from its mean opposition magnitude (R for most small irregular moons); absent without one.
+	readonly magnitude?: number
 }
 
 // IAU constellation, located at its label: a fixed J2000 point near its center, without proper motion,

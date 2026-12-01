@@ -167,9 +167,10 @@ export function movingBodyMagnitude(object: MovingBody) {
 
 // Returns whether a moving body is drawn at a zoom factor on a base projection disk of `radius` pixels: an asteroid or
 // comet within smallBodyMagnitudeLimit of the density zoom, or at any magnitude when `allSmallBodies`, any other within
-// the deep-sky limit of the zoom itself; bodies without magnitude, or always visible, always are.
+// the deep-sky limit of the zoom itself; bodies without magnitude, always visible, or with a parent always are, a body
+// with a parent being shown by its distance from the parent on screen instead (isApartFromParent).
 export function isMovingBodyVisibleAtZoom(object: MovingBody, zoom: number, radius: number, allSmallBodies: boolean = false) {
-	if (object.alwaysVisible === true || !isFiniteNumber(object.magnitude) || (allSmallBodies && isSmallBody(object))) return true
+	if (object.alwaysVisible === true || object.parent !== undefined || !isFiniteNumber(object.magnitude) || (allSmallBodies && isSmallBody(object))) return true
 	return object.magnitude <= (isSmallBody(object) ? smallBodyMagnitudeLimit(densityZoom(zoom, radius)) : deepSkyObjectMagnitudeLimit(zoom))
 }
 

@@ -241,7 +241,7 @@ export function createSkyRoutes(services: SkyServices) {
 				const { time, observer, codes } = (await req.json()) as SkyNaturalSatellitesRequest
 				const naifs = codes ?? MAJOR_MOONS.map((e) => e.naif)
 				const places = await ephemeris.naturalSatellitePositions(naifs, time, observer, req.signal)
-				return Response.json(places.map(({ naif, rightAscension, declination }): SkyNaturalSatellitePosition => ({ naif, planet: planetOf(naif), rightAscension, declination })))
+				return Response.json(places.map((place): SkyNaturalSatellitePosition => Object.assign(place, { planet: planetOf(place.naif) })))
 			},
 		},
 		'/api/sky/minorbodies/positions': {

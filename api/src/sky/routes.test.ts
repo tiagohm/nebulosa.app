@@ -39,6 +39,7 @@ test('a natural satellite is located by its theory, and one without a theory or 
 
 	expect(io.status).toBe(200)
 	expect(place.source).toBe('analytical')
+	expect(place.magnitude).toBeWithin(5, 6)
 	expect(events).toBeDefined()
 	// Amalthea has no theory, and Horizons cannot be reached.
 	expect((await position(505)).status).toBe(503)
@@ -52,6 +53,8 @@ test('the map places the major moons of the giant planets, or the satellites ask
 	expect(major.map((e) => e.naif)).toEqual(MAJOR_MOONS.map((e) => e.naif))
 	expect(major.map((e) => e.naif)).toEqual([501, 502, 503, 504, 601, 602, 603, 604, 605, 606, 607, 608, 701, 702, 703, 704, 705, 801])
 	expect(major.find((e) => e.naif === 606)?.planet).toBe('699')
+	expect(major.find((e) => e.naif === 606)?.magnitude).toBeWithin(8, 9)
+	expect(major.every((e) => e.magnitude !== undefined)).toBeTrue()
 	expect((await places([401, 505])).map((e) => [e.naif, e.planet])).toEqual([[401, '499']])
 })
 

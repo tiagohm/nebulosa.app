@@ -1104,7 +1104,7 @@ export class Planetarium {
 				if (!position || (remembered.get(object.key) ?? this.#kernelBodies.get(object.key)) !== object || skyState.selection?.key === object.key) continue
 				object.rightAscension = position.rightAscension
 				object.declination = position.declination
-				object.magnitude = 'magnitude' in position ? position.magnitude : undefined
+				object.magnitude = position.magnitude
 				if (this.#kernelBodies.get(object.key) === object) this.#kernelPlaced.add(object.key)
 				this.#placeMinorBody(object)
 				moved = true
@@ -1148,7 +1148,7 @@ export class Planetarium {
 	// Adds or moves the map's moving body of a major moon of a giant planet, without redrawing it: drawn on its own, with its
 	// planet's position as its parent, so it shows only once the zoom sets it apart from the planet. A moon the operator
 	// selected before the map drew it keeps its remembered body, which follows the same place.
-	#placeMajorMoon({ naif, planet, rightAscension, declination }: SkyNaturalSatellitePosition) {
+	#placeMajorMoon({ naif, planet, rightAscension, declination, magnitude }: SkyNaturalSatellitePosition) {
 		const id = movingBodyId({ kind: 'naturalSatellite', naif })!
 		let movingBody = this.#bodies.get(id)
 
@@ -1160,6 +1160,7 @@ export class Planetarium {
 		}
 
 		Object.assign(movingBody.position, { rightAscension, declination })
+		movingBody.magnitude = magnitude
 	}
 }
 

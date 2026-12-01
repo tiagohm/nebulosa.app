@@ -1,5 +1,5 @@
 import { type HorizonsFetch, observer as horizonsObserver, type ObserverWithOsculatingElements, Quantity } from 'nebulosa/src/adapters/ephemeris/horizons'
-import { planetMagnitude } from 'nebulosa/src/astronomy/bodies/photometry'
+import { naturalSatelliteMagnitude, planetMagnitude } from 'nebulosa/src/astronomy/bodies/photometry'
 import { cirsToObserved, icrsToCirs, lightTime, refractedAltitude, type PositionAndVelocity, type PositionAndVelocityOverTime, phaseAngle, topocentricDirection } from 'nebulosa/src/astronomy/coordinates/astrometry'
 import { constellation as constellationOf, CONSTELLATIONS } from 'nebulosa/src/astronomy/coordinates/constellation'
 import { eraApci13, eraC2s, eraEo06a } from 'nebulosa/src/astronomy/coordinates/erfa/erfa'
@@ -536,10 +536,10 @@ interface SolarSystemModel {
 }
 
 // Magnitude model of a body or minor body, whatever its states come from: a minor body's comes from its SBDB elements,
-// else from the photometry the SPICE Kernel Library recorded with its kernel; without either it has none, and neither
-// has a natural satellite.
+// else from the photometry the SPICE Kernel Library recorded with its kernel, and without either it has none; a natural
+// satellite's from its mean opposition magnitude (naturalSatelliteMagnitude), none for a moon without one.
 export function magnitudeModel(target: Exclude<EphemerisTarget, { type: 'catalog' }>, photometry?: SpiceTargetPhotometry): MagnitudeModel {
-	if (target.type === 'naturalSatellite') return () => undefined
+	if (target.type === 'naturalSatellite') return (sunToBody, observerToBody) => naturalSatelliteMagnitude(target.naif, vecLength(sunToBody), vecLength(observerToBody))
 	if (target.type === 'body') {
 		const kind = solarSystemBody(target.code)?.kind
 		if (kind === 'sun') return () => SUN_MAGNITUDE
@@ -862,9 +862,10 @@ export class SkyEphemeris {
 		return places.map(({ target, place }) => Object.assign(place, { spkId: target.spkId }))
 	}
 
-	// Apparent places of date of natural satellites at one instant for an observer (the geocenter when absent), for drawing
-	// them on the map, as mapPositions places the minor bodies: each from the kernels of the library when they cover it,
-	// else from its theory, never from Horizons, so a satellite neither gives is left out; without a magnitude.
+	// Apparent places of date and estimated magnitudes of natural satellites at one instant for an observer (the geocenter
+	// when absent), for drawing them on the map, as mapPositions places the minor bodies: each from the kernels of the
+	// library when they cover it, else from its theory, never from Horizons, so a satellite neither gives is left out; the
+	// magnitude from its mean opposition magnitude, absent without one.
 	async naturalSatellitePositions(naifs: readonly number[], time: number, observer?: SkyObserver, signal?: AbortSignal): Promise<(SkyMapPlace & { readonly naif: number })[]> {
 		const places = await this.#mapPlaces(
 			naifs.map((naif) => ({ type: 'naturalSatellite', naif }) as const),
@@ -895,7 +896,7 @@ export class SkyEphemeris {
 			const target = targets[i]
 			const naif = naifCode(target)
 			const photometry = target.type === 'minorBody' ? snapshot.photometry?.get(naif) : undefined
-			const magnitude = target.type === 'minorBody' && (target.elements || photometry) ? magnitudeModel(target, photometry) : undefined
+			const magnitude = target.type === 'naturalSatellite' || target.elements || photometry ? magnitudeModel(target, photometry) : undefined
 			let place: SkyMapPlace | undefined
 
 			if (spk && set.bodies.has(naif)) {

@@ -193,8 +193,8 @@ export class SkyLabelSpace {
 		return true
 	}
 
-	// Places the names of the visible moving bodies of the movingBodies layer, those of asteroids and comets only inside
-	// the view: those always drawn, each moved around its body to fit where it can, or the `optional` ones, bright enough
+	// Places the names of the visible moving bodies of the movingBodies layer, those of asteroids, comets, and natural
+	// satellites only inside the view: those always drawn, each moved around its body to fit where it can, or the `optional` ones, bright enough
 	// for the zoom, each left out when it would overlap a name placed before.
 	private placeMovingBodies(ctx: CanvasRenderingContext2D, state: RenderState, optional: boolean) {
 		if (!state.celestial.isLayerVisible('movingBodies')) return
@@ -207,9 +207,10 @@ export class SkyLabelSpace {
 			if (movingBodyLayerId(object.type) !== 'movingBodies' || isMovingLabelOptional(object) !== optional || !isMovingBodyVisible(object, state)) continue
 			if (optional && !isOptionalMovingLabelVisible(object, state)) continue
 			if (!state.projectEquatorialToScreen(object.position.rightAscension, object.position.declination, this.point)) continue
-			// An asteroid or comet outside the view has no name, which positionSkyLabel would pin to the nearest edge; the
-			// Sun, the Moon, and the planets keep theirs there, pointing where they are.
-			if (isSmallBody(object) && !isPointInsideViewportMargin(this.point[0], this.point[1], state.width, state.height, 0)) continue
+			// An asteroid, a comet, or a natural satellite outside the view has no name, which positionSkyLabel would pin to the
+			// nearest edge (the moons of a planet zoomed in would crowd it); the Sun, the Moon, and the planets keep theirs
+			// there, pointing where they are.
+			if ((isSmallBody(object) || object.type === 'naturalSatellite') && !isPointInsideViewportMargin(this.point[0], this.point[1], state.width, state.height, 0)) continue
 
 			const name = object.name ?? object.type
 			if (!positionSkyLabel(ctx, state, name, this.point[0], this.point[1], STAR_LABEL_OFFSET_X, STAR_LABEL_OFFSET_Y, this.labelPoint)) continue

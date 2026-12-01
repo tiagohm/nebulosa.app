@@ -134,11 +134,13 @@ const DEFAULT_REFERENCE_LINES_OPTIONS: ResolvedReferenceLinesOptions = {
 	},
 }
 
-// Interaction options used for every field callers leave unspecified.
+// Interaction options used for every field callers leave unspecified. The largest zoom, 10000, shows about 7 px per
+// arcsecond on a desktop map, so the inner moons of the giant planets (Miranda some 10″ from Uranus, Mimas some 30″ from
+// Saturn) clear their planet; the single-precision catalog positions still place the stars within a pixel there.
 const DEFAULT_INTERACTION_OPTIONS: Required<InteractionOptions> = {
 	enabled: true,
 	minZoom: 0.35,
-	maxZoom: 1000,
+	maxZoom: 10000,
 	pickRadius: 7,
 	touchPickRadius: 22,
 	tapSlop: 3,

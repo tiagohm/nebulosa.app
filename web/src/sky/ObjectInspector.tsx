@@ -10,7 +10,7 @@ import { useMediaQuery, WIDE_SCREEN } from '../shell/useMediaQuery'
 import { DataRow } from '../ui/DataRow'
 import { Notice } from '../ui/Notice'
 import { ObjectTitle } from '../ui/ObjectTitle'
-import { bodyTypeName } from './favorites'
+import { bodyTypeName, naturalSatelliteTypeName } from './favorites'
 import { formatApparentSize, formatMagnitude, formatStellarDistance } from './format'
 import { ObserverSection, PositionSection, RetryNotice } from './InspectorParts'
 import { MeteorShowerInspector } from './meteor/MeteorShowerInspector'
@@ -106,7 +106,9 @@ export function ObjectInspector({ observer, onSetObserver, timeZone, onOpenFrami
 				{selection.detailsError && <RetryNotice onRetry={retry}>{formatSentence(`Details unavailable: ${selection.detailsError}`)}</RetryNotice>}
 				{docked && actions}
 			</CollapsibleSection>
-			{position && <ObserverSection position={position} events={events} hasObserver={!!observer} onSetObserver={onSetObserver} isSolarSystem={ref.kind === 'body' || ref.kind === 'minorBody'} geometric={ref.kind === 'coordinates' || ref.kind === 'constellation'} timeZone={timeZone} />}
+			{position && (
+				<ObserverSection position={position} events={events} hasObserver={!!observer} onSetObserver={onSetObserver} isSolarSystem={ref.kind === 'body' || ref.kind === 'naturalSatellite' || ref.kind === 'minorBody'} geometric={ref.kind === 'coordinates' || ref.kind === 'constellation'} timeZone={timeZone} />
+			)}
 			<PositionSection selection={selection} timeZone={timeZone} constellationRow={false} onRetry={retry}>
 				{radius !== undefined && position?.distance !== undefined && <DataRow label="Angular diameter">{formatApparentSize(2 * Math.asin(Math.min(1, radius / (position.distance * AU_KM))))}</DataRow>}
 			</PositionSection>
@@ -159,6 +161,7 @@ export function selectionType(selection: SkySelection) {
 	if (selection.minorBody) return `${minorBodyClass(selection.minorBody)}${where}`
 	if (selection.ref.kind === 'constellation') return 'Constellation'
 	if (selection.ref.kind === 'body') return `${bodyTypeName(selection.ref.code)}${where}`
+	if (selection.ref.kind === 'naturalSatellite') return `${naturalSatelliteTypeName(selection.ref.naif)}${where}`
 	if (selection.ref.kind === 'coordinates') return `Point of the sky${where}`
 	return selection.loading ? 'Loading…' : ''
 }

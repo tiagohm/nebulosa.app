@@ -16,6 +16,9 @@ export type SkyObjectRef =
 	| { readonly kind: 'body'; readonly code: SolarSystemBodyCode }
 	// Asteroid or comet of the JPL Small-Body Database, by its SPK-ID, with the designation shown for it.
 	| { readonly kind: 'minorBody'; readonly spkId: string; readonly designation: string }
+	// Natural satellite of a planet or a dwarf planet other than the Earth's Moon, by its NAIF code, such as 501 for Io or
+	// 55501 for S/2003 J 2.
+	| { readonly kind: 'naturalSatellite'; readonly naif: number }
 	// IAU constellation, by its upper-case code such as "ORI", located at its label.
 	| { readonly kind: 'constellation'; readonly code: string }
 	// Artificial satellite of the satellite catalog, by its NORAD catalog number as canonical decimal digits.
@@ -27,7 +30,7 @@ export type SkyObjectRef =
 	| { readonly kind: 'coordinates'; readonly rightAscension: number; readonly declination: number }
 
 // Group an object belongs to in search results and in the inspector.
-export type SkyObjectCategory = 'star' | 'deepSky' | 'solarSystem' | 'minorBody' | 'constellation' | 'satellite' | 'meteorShower'
+export type SkyObjectCategory = 'star' | 'deepSky' | 'solarSystem' | 'naturalSatellite' | 'minorBody' | 'constellation' | 'satellite' | 'meteorShower'
 
 // Object matched by a search.
 export interface SkySearchResult {
@@ -492,6 +495,29 @@ export interface SkyMinorBodyPosition {
 	readonly declination: number
 	// Estimated visual magnitude, from the SBDB elements or the photometry of the kernel; absent without either.
 	readonly magnitude?: number
+}
+
+// Body of POST /api/sky/naturalsatellites/positions: natural satellites the map draws, located together for one instant.
+export interface SkyNaturalSatellitesRequest {
+	// Instant, Unix milliseconds (UTC).
+	readonly time: number
+	// Observer; the geocenter when absent.
+	readonly observer?: SkyObserver
+	// NAIF codes of the satellites; the major moons of the giant planets (MAJOR_MOONS) when absent.
+	readonly codes?: readonly number[]
+}
+
+// Place of a natural satellite of POST /api/sky/naturalsatellites/positions, for drawing it on the map: at the requested
+// instant, from the kernels or the analytical theory of the satellite.
+export interface SkyNaturalSatellitePosition {
+	// NAIF code of the satellite.
+	readonly naif: number
+	// Horizons command of the planet or dwarf planet it orbits.
+	readonly planet: SolarSystemBodyCode
+	// Apparent right ascension of date, radians from the true equinox, [0, 2π).
+	readonly rightAscension: number
+	// Apparent declination of date, radians.
+	readonly declination: number
 }
 
 // IAU constellation, located at its label: a fixed J2000 point near its center, without proper motion,

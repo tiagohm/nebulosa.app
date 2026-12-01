@@ -37,7 +37,7 @@ const MAX_CANDIDATES = 8
 const SATELLITES_DEBOUNCE_MS = LOCAL_DEBOUNCE_MS
 
 // Section of the result list.
-type SearchSection = 'Solar System' | 'Artificial Satellites' | 'Meteor Showers' | 'Stars' | 'Deep Sky Objects' | 'Asteroids & Comets'
+type SearchSection = 'Solar System' | 'Natural Satellites' | 'Artificial Satellites' | 'Meteor Showers' | 'Stars' | 'Deep Sky Objects' | 'Asteroids & Comets'
 
 // Selectable entry of the result list: an object, or an SBDB candidate to search again.
 type SearchItem = { readonly kind: 'result'; readonly section: SearchSection; readonly result: SkySearchResult; readonly minorBody?: MinorBody } | { readonly kind: 'refine'; readonly section: SearchSection; readonly designation: string; readonly name: string }
@@ -52,6 +52,7 @@ type SatellitesState = { readonly status: 'idle' | 'loading' } | { readonly stat
 function sectionOf(result: SkySearchResult): SearchSection {
 	if (result.category === 'star') return 'Stars'
 	if (result.category === 'deepSky') return 'Deep Sky Objects'
+	if (result.category === 'naturalSatellite') return 'Natural Satellites'
 	if (result.category === 'satellite') return 'Artificial Satellites'
 	if (result.category === 'meteorShower') return 'Meteor Showers'
 	if (result.category === 'minorBody') return 'Asteroids & Comets'
@@ -59,7 +60,7 @@ function sectionOf(result: SkySearchResult): SearchSection {
 }
 
 // Order of the sections in the list.
-const SECTIONS: readonly SearchSection[] = ['Solar System', 'Artificial Satellites', 'Meteor Showers', 'Stars', 'Deep Sky Objects', 'Asteroids & Comets']
+const SECTIONS: readonly SearchSection[] = ['Solar System', 'Natural Satellites', 'Artificial Satellites', 'Meteor Showers', 'Stars', 'Deep Sky Objects', 'Asteroids & Comets']
 
 // Builds the selectable entries of the list, in section order.
 function buildItems(local: readonly SkySearchResult[], remote: RemoteState): SearchItem[] {

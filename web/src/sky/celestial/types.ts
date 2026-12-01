@@ -110,10 +110,11 @@ export interface DeepSkyObject extends EquatorialCoordinate {
 // Major solar-system body.
 export type SolarSystemBody = 'sun' | 'moon' | 'mercury' | 'venus' | 'mars' | 'jupiter' | 'saturn' | 'uranus' | 'neptune'
 
-// Kind of moving body, which selects its symbol and color.
-export type MovingBodyType = SolarSystemBody | 'asteroid' | 'comet' | 'satellite'
+// Kind of moving body, which selects its symbol and color: a major body, an asteroid, a comet, a natural satellite of a
+// planet other than the Moon, or an artificial satellite.
+export type MovingBodyType = SolarSystemBody | 'asteroid' | 'comet' | 'naturalSatellite' | 'satellite'
 
-// Planet, asteroid, comet, or artificial satellite with a caller-maintained position.
+// Planet, asteroid, comet, natural satellite, or artificial satellite with a caller-maintained position.
 export interface MovingBody {
 	// Unique identifier used to add, replace, and remove the body.
 	readonly id: string
@@ -128,6 +129,10 @@ export interface MovingBody {
 	// Whether the body is drawn and pickable at every zoom whatever its magnitude, such as an object the
 	// user looked for; defaults to false, hiding bodies fainter than the zoom's magnitude limit.
 	readonly alwaysVisible?: boolean
+	// Apparent position of the body it orbits, such as a moon's planet, shared with that body so it follows its updates:
+	// unless always visible, the body is then drawn and pickable only while the zoom sets it apart from that position on
+	// screen (MOON_SEPARATION_PX of ./visibility), whatever its magnitude.
+	readonly parent?: EquatorialCoordinate
 	// Whether the body is drawn; defaults to true.
 	visible?: boolean
 	// Whether the body can be hovered and selected; defaults to true.

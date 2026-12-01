@@ -199,7 +199,7 @@ export function SkyWorkspace() {
 		const framingShown = panelShows('framing')
 		selectSkyObject(skyState, { ref: result.ref, source: 'search', name: result.name, category: result.category, minorBody }, observer)
 		map.syncSelection()
-		if (result.ref.kind === 'minorBody') void map.locateMinorBody(result.ref)
+		if (result.ref.kind === 'minorBody' || result.ref.kind === 'naturalSatellite') void map.locateMovingObject(result.ref)
 		if (!panelState.docked) openPanel(framingShown ? 'framing' : 'inspector')
 	}
 

@@ -19,6 +19,7 @@ import { SOLAR_SYSTEM_BODIES, type SolarSystemBody } from './sky/bodies'
 import type { FieldConstellations, FieldObject, FieldObjects, FieldQuery } from './sky/catalog'
 import type { AstrometricPlace } from './sky/ephemeris'
 import type { FieldBodies, FieldBody, FieldBodyQuery } from './sky/fieldbodies'
+import { naturalSatellite } from './sky/naturalsatellites'
 import type { SkyObjectRef } from './sky/types'
 
 // Annotation service of the Images workspace: identifies what an image shows from its WCS, never from its pixels. A job
@@ -104,8 +105,9 @@ export interface AnnotationObject {
 	// Stable key of the object across jobs and providers, such as "catalog:1001879", "body:599", "satellite:501",
 	// "skybot:2003 QW37", or "minorBody:20000433".
 	readonly id: string
-	// Identity of the object in the sky API: a catalog object, the Sun, the Moon, or a planet, or a minor body of the
-	// kernels; absent for another satellite and for a minor body SkyBoT listed, whose SPK-ID it does not give.
+	// Identity of the object in the sky API: a catalog object, the Sun, the Moon, or a planet, a natural satellite, or a
+	// minor body of the kernels; absent for a satellite SkyBoT lists under no known NAIF code and for a minor body SkyBoT
+	// listed, whose SPK-ID it does not give.
 	readonly ref?: SkyObjectRef
 	// Group of the object.
 	readonly layer: AnnotationLayer
@@ -458,7 +460,8 @@ function skybotEntry(body: SkybotObject): SkybotEntry {
 // positions at the start and end of the exposure from its sky motion when both are known. With a site, every position
 // is moved by the parallax of the site at its own instant (geocentricCorrected), which needs the geocentric distance
 // SkyBoT gives; without either the positions stay geocentric. The Sun, the Moon, and the planets take the identity of
-// their body in the sky API, a satellite its number, and a minor body its number or designation.
+// their body in the sky API, a satellite its number, and a minor body its number or designation; a satellite whose
+// number is the NAIF code of a natural satellite of that name takes it as its identity in the sky API too.
 function skybotAnnotation({ body, layer, major }: SkybotEntry, observation: AnnotationObservation, location?: GeographicPosition): AnnotationObject {
 	const numbered = layer === 'minorBody' && body.number !== undefined
 	const name = numbered ? `(${body.number}) ${body.name}` : body.name
@@ -483,6 +486,7 @@ function skybotAnnotation({ body, layer, major }: SkybotEntry, observation: Anno
 	return {
 		id,
 		...(major && { ref: { kind: 'body', code: major.code } }),
+		...(layer === 'satellite' && body.number !== undefined && naturalSatellite(body.number)?.name === body.name && { ref: { kind: 'naturalSatellite', naif: body.number } }),
 		layer,
 		name,
 		designations: numbered ? [body.name] : [],
@@ -885,15 +889,15 @@ function placeOf(place: AstrometricPlace): readonly [number, number] {
 
 // Converts a body the ephemeris of the server placed to an annotated object seen from `center`: the Sun, the Moon, and
 // the planets take the identity of their body in the sky API, a satellite its NAIF code, and a minor body its SPK-ID,
-// which opens it in the Sky workspace.
+// which open it in the Sky workspace.
 function ephemerisAnnotation(body: FieldBody, center: AnnotationCenter): AnnotationObject {
 	const major = body.layer === 'solarSystem' ? SOLAR_SYSTEM_BODIES.find((e) => e.code === String(body.naif)) : undefined
 	const id = major ? `body:${major.code}` : body.layer === 'satellite' ? `satellite:${body.naif}` : `minorBody:${body.naif}`
-	const ref: SkyObjectRef | undefined = major ? { kind: 'body', code: major.code } : body.layer === 'minorBody' ? { kind: 'minorBody', spkId: String(body.naif), designation: body.name } : undefined
+	const ref: SkyObjectRef = major ? { kind: 'body', code: major.code } : body.layer === 'satellite' ? { kind: 'naturalSatellite', naif: body.naif } : { kind: 'minorBody', spkId: String(body.naif), designation: body.name }
 
 	return {
 		id,
-		...(ref && { ref }),
+		ref,
 		layer: body.layer,
 		name: body.name,
 		designations: [],

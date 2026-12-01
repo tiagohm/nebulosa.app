@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { StellariumObjectType } from 'nebulosa/src/catalogs/stars/stellarium/nebulae'
 import type { DeepSkyObject, MovingBody } from './types'
-import { densityZoom, isDeepSkyObjectVisibleAtZoom, isMovingBodyVisibleAtZoom, isMovingLabelOptional, starSymbolMagnitudeLimitAtZoom } from './visibility'
+import { densityZoom, isApartFromParent, isDeepSkyObjectVisibleAtZoom, isMovingBodyVisibleAtZoom, isMovingLabelOptional, MOON_SEPARATION_PX, starSymbolMagnitudeLimitAtZoom } from './visibility'
 
 const DESKTOP = 360
 const PHONE = 150
@@ -13,6 +13,24 @@ test('faint moving bodies are hidden unless always visible', () => {
 	expect(isMovingBodyVisibleAtZoom(halley, 1000, DESKTOP)).toBeFalse()
 	expect(isMovingBodyVisibleAtZoom({ ...halley, alwaysVisible: true }, 1, DESKTOP)).toBeTrue()
 	expect(isMovingBodyVisibleAtZoom({ ...halley, magnitude: undefined }, 1, DESKTOP)).toBeTrue()
+})
+
+test('a moon is drawn only once the zoom sets it apart from its planet on screen, unless always visible', () => {
+	const jupiter = { rightAscension: 1, declination: 0 }
+	const io: MovingBody = { id: 'naturalSatellite:501', type: 'naturalSatellite', name: 'Io', position: { rightAscension: 1.001, declination: 0 }, parent: jupiter }
+	// A projection of `scale` pixels per radian around the origin.
+	const projection = (scale: number) => (rightAscension: number, declination: number, out: ArrayLike<number> & { [index: number]: number }) => {
+		out[0] = rightAscension * scale
+		out[1] = declination * scale
+		return true
+	}
+
+	expect(isApartFromParent(io, projection((MOON_SEPARATION_PX - 1) / 0.001))).toBeFalse()
+	expect(isApartFromParent(io, projection((MOON_SEPARATION_PX + 1) / 0.001))).toBeTrue()
+	expect(isApartFromParent({ ...io, alwaysVisible: true }, projection(1))).toBeTrue()
+	expect(isApartFromParent({ ...io, parent: undefined }, projection(1))).toBeTrue()
+	expect(isApartFromParent(io, () => false)).toBeFalse()
+	expect(isMovingLabelOptional(io)).toBeTrue()
 })
 
 test('asteroids and comets reach fainter magnitudes than deep-sky objects as the view zooms in', () => {

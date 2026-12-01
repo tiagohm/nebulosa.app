@@ -1,4 +1,5 @@
-import type { SkyObjectCategory, SkyObjectRef, SkyPosition } from 'api'
+import type { SkyNaturalSatellitePosition, SkyObjectCategory, SkyObjectRef, SkyPosition } from 'api'
+import { NAIF_NAMES } from 'nebulosa/src/astronomy/ephemeris/kernels/naif'
 import { DEG2RAD, TAU } from 'nebulosa/src/core/constants'
 import { proxy, snapshot, subscribe } from 'valtio'
 import { formatFixed } from '../format'
@@ -19,7 +20,7 @@ import { skyMapFont, skyMapPalette, skyMapReferenceLines, skyMapTheme } from './
 import { isRememberable, type RememberedObject, RememberedObjects, type RememberedShapeData, REMEMBERED_SHAPE_TYPE, rememberedOf, rememberedShapeId } from './remembered'
 import { SatelliteLayer, type SatelliteTargets } from './satellites.sky'
 import { createLatestRunner, createRequestGuard } from './selection'
-import { browserSkyIo, fetchMinorBodyPositions, fetchSkyBodies, fetchSkyPosition, loadSkyMapCatalog, REALTIME_REFRESH, refreshSkySelection, type SkyRefreshOptions, type SkySelection, selectSkyObject, skyState } from './sky'
+import { browserSkyIo, fetchMinorBodyPositions, fetchNaturalSatellitePositions, fetchSkyBodies, fetchSkyPosition, loadSkyMapCatalog, REALTIME_REFRESH, refreshSkySelection, type SkyRefreshOptions, type SkySelection, selectSkyObject, skyState } from './sky'
 
 // The Sky workspace's star map, kept for the whole tab: the Celestial instance, its catalogs, the moving
 // bodies, and the selection highlight live here rather than in React, so leaving the workspace only
@@ -352,6 +353,7 @@ function categoryOf(object: CelestialObject, objectRef: SkySelectionRef): SkyObj
 	if (object.type === 'deepSky') return 'deepSky'
 	if (objectRef.kind === 'constellation') return 'constellation'
 	if (objectRef.kind === 'satellite') return 'satellite'
+	if (objectRef.kind === 'naturalSatellite') return 'naturalSatellite'
 	return objectRef.kind === 'body' ? 'solarSystem' : 'minorBody'
 }
 
@@ -364,6 +366,8 @@ export class Planetarium {
 	// Element holding the map's canvases, moved into the workspace while it is shown.
 	readonly #host: HTMLDivElement
 	readonly #bodies = new Map<string, MovingBody>()
+	// Map ids of the major moons the map draws on its own beside their planets, never remembered.
+	readonly #majorMoons = new Set<string>()
 	readonly #bodiesGuard = createRequestGuard()
 	readonly #minorGuard = createRequestGuard()
 	readonly #locateGuard = createRequestGuard()
@@ -822,15 +826,15 @@ export class Planetarium {
 		const found = this.#isSelected(selection.key) ? this.celestial.selectedObject : this.#selectFirst(targets)
 		const position = selection.position
 
-		if (position && (selection.ref.kind === 'minorBody' || (selection.ref.kind === 'catalog' && (!found || found.type === 'shape')))) {
+		if (position && (selection.ref.kind === 'minorBody' || selection.ref.kind === 'naturalSatellite' || (selection.ref.kind === 'catalog' && (!found || found.type === 'shape')))) {
 			this.#remember(selection, position)
 			if (!found) this.#selectFirst(targets)
 		}
 	}
 
-	// Draws a minor body chosen in the search at its position now, remembering it; the selection highlights
-	// it.
-	async locateMinorBody(objectRef: SkyObjectRef) {
+	// Draws a minor body or a natural satellite chosen in the search at its position now, remembering it unless the map
+	// draws it on its own; the selection highlights it.
+	async locateMovingObject(objectRef: SkyObjectRef) {
 		const request = this.#locateGuard.begin()
 		const key = refKey(objectRef)
 
@@ -862,16 +866,17 @@ export class Planetarium {
 	}
 
 	// Remembers the selected object at a position (of date, radians), or updates it, and draws it; the least
-	// recently selected objects beyond REMEMBERED_LIMIT are forgotten and removed from the map.
+	// recently selected objects beyond REMEMBERED_LIMIT are forgotten and removed from the map. A major moon the map draws
+	// on its own is never remembered.
 	#remember(selection: SkySelection, position: SkyPosition) {
 		const objectRef = selection.ref
-		if (!isRememberable(objectRef)) return
+		if (!isRememberable(objectRef) || this.#majorMoons.has(selection.key)) return
 
 		const known = remembered.get(selection.key)
 		const minorBody = selection.minorBody ?? known?.minorBody
 		const object: RememberedObject = known ?? { ref: objectRef, key: selection.key, name: '', typeName: '', rightAscension: 0, declination: 0 }
 		object.name = minorBody?.name ?? selection.name
-		object.typeName = selection.catalog?.typeName ?? (objectRef.kind === 'minorBody' ? (minorBody?.kind === 'comet' ? 'Comet' : 'Minor Body') : selection.category === 'deepSky' ? 'Deep-Sky Object' : 'Star')
+		object.typeName = selection.catalog?.typeName ?? (objectRef.kind === 'minorBody' ? (minorBody?.kind === 'comet' ? 'Comet' : 'Minor Body') : objectRef.kind === 'naturalSatellite' ? 'Natural Satellite' : selection.category === 'deepSky' ? 'Deep-Sky Object' : 'Star')
 		object.category = selection.category ?? object.category
 		object.minorBody = minorBody
 		object.rightAscension = position.rightAscension
@@ -882,10 +887,10 @@ export class Planetarium {
 		this.#drawRemembered(object)
 	}
 
-	// Draws a remembered object at its position, or moves it there: a minor body as a moving body, a catalog
-	// object as a selectable shape.
+	// Draws a remembered object at its position, or moves it there: a minor body or a natural satellite as a moving body,
+	// a catalog object as a selectable shape.
 	#drawRemembered(object: RememberedObject) {
-		if (object.ref.kind === 'minorBody') {
+		if (object.ref.kind === 'minorBody' || object.ref.kind === 'naturalSatellite') {
 			this.#showMinorBody(object)
 			return
 		}
@@ -1037,8 +1042,9 @@ export class Planetarium {
 		this.#requestMinorBodies(time)
 	}
 
-	// Recomputes the local positions of the major bodies for an instant (Unix milliseconds). Updates of the same second
-	// and observer, such as those after loading data, reuse the positions requested for them.
+	// Recomputes the local positions of the major bodies and of the major moons of the giant planets for an instant (Unix
+	// milliseconds). Updates of the same second and observer, such as those after loading data, reuse the positions
+	// requested for them.
 	async #updateMajorBodies(time: number) {
 		const key = `${Math.round(time / 1000)}|${locationKey(this.#observer)}`
 		if (key === this.#bodiesKey) return
@@ -1047,7 +1053,8 @@ export class Planetarium {
 		const request = this.#bodiesGuard.begin()
 
 		try {
-			const positions = await fetchSkyBodies(time, siteObserver(this.#observer), request.signal)
+			const observer = siteObserver(this.#observer)
+			const [positions, moons] = await Promise.all([fetchSkyBodies(time, observer, request.signal), fetchNaturalSatellitePositions(time, observer, undefined, request.signal)])
 			if (!request.current()) return
 
 			for (const position of positions) {
@@ -1058,6 +1065,7 @@ export class Planetarium {
 				body.visible = true
 			}
 
+			for (const moon of moons) this.#placeMajorMoon(moon)
 			this.celestial.markMovingBodyDirty()
 		} catch {
 			// The bodies keep their last positions; the next update retries.
@@ -1065,34 +1073,38 @@ export class Planetarium {
 		}
 	}
 
-	// Recomputes, in one request, the local places and magnitudes of the remembered minor bodies and of those of the
-	// kernels of the library other than the selection (which follows the Inspector's position of the same instant) for an
-	// instant (Unix milliseconds), and redraws them once; nothing is asked while the layer of the solar-system bodies is
-	// hidden. A body the server cannot locate locally keeps its last position.
+	// Recomputes, in one request each, the local places and magnitudes of the remembered minor bodies and natural
+	// satellites and of the minor bodies of the kernels of the library other than the selection (which follows the
+	// Inspector's position of the same instant) for an instant (Unix milliseconds), and redraws them once; nothing is asked
+	// while the layer of the solar-system bodies is hidden. A body the server cannot locate locally keeps its last
+	// position.
 	async #updateMinorBodies(time: number) {
 		const key = `${Math.round(time / 1000)}|${locationKey(this.#observer)}`
 		if (key === this.#minorKey || !this.celestial.isLayerVisible('movingBodies')) return
 
 		const selected = skyState.selection?.key
-		const objects = [...remembered.values(), ...this.#kernelBodies.values().filter((object) => !remembered.get(object.key))].filter((object) => object.ref.kind === 'minorBody' && object.key !== selected)
+		const objects = [...remembered.values(), ...this.#kernelBodies.values().filter((object) => !remembered.get(object.key))].filter((object) => (object.ref.kind === 'minorBody' || object.ref.kind === 'naturalSatellite') && object.key !== selected)
 		this.#minorKey = key
 		if (objects.length === 0) return
 
 		const request = this.#minorGuard.begin()
 
 		try {
+			const observer = siteObserver(this.#observer)
 			const refs = objects.flatMap((object) => (object.ref.kind === 'minorBody' ? [object.ref] : []))
-			const positions = await fetchMinorBodyPositions(time, siteObserver(this.#observer), refs, request.signal)
+			const codes = objects.flatMap((object) => (object.ref.kind === 'naturalSatellite' ? [object.ref.naif] : []))
+			const [positions, satellites] = await Promise.all([refs.length > 0 ? fetchMinorBodyPositions(time, observer, refs, request.signal) : [], codes.length > 0 ? fetchNaturalSatellitePositions(time, observer, codes, request.signal) : []])
 			if (!request.current()) return
 			const bySpkId = new Map(positions.map((e) => [e.spkId, e]))
+			const byNaif = new Map(satellites.map((e) => [e.naif, e]))
 			let moved = false
 
 			for (const object of objects) {
-				const position = object.ref.kind === 'minorBody' ? bySpkId.get(object.ref.spkId) : undefined
+				const position = object.ref.kind === 'minorBody' ? bySpkId.get(object.ref.spkId) : object.ref.kind === 'naturalSatellite' ? byNaif.get(object.ref.naif) : undefined
 				if (!position || (remembered.get(object.key) ?? this.#kernelBodies.get(object.key)) !== object || skyState.selection?.key === object.key) continue
 				object.rightAscension = position.rightAscension
 				object.declination = position.declination
-				object.magnitude = position.magnitude
+				object.magnitude = 'magnitude' in position ? position.magnitude : undefined
 				if (this.#kernelBodies.get(object.key) === object) this.#kernelPlaced.add(object.key)
 				this.#placeMinorBody(object)
 				moved = true
@@ -1111,14 +1123,14 @@ export class Planetarium {
 		this.celestial.markMovingBodyDirty(movingBodyId(object.ref))
 	}
 
-	// Adds or moves the map's moving body of a remembered minor body or of one of a kernel of the library without redrawing
-	// it; without SBDB data, a comet is told by its SPK-ID. A remembered body, usually fainter than the map's magnitude
-	// limits, is drawn at every zoom since it was looked for; a body of a kernel only within the limit of the zoom, and its
-	// name only where it fits.
+	// Adds or moves the map's moving body of a remembered minor body or natural satellite, or of a minor body of a kernel of
+	// the library, without redrawing it; without SBDB data, a comet is told by its SPK-ID. A remembered body, usually
+	// fainter than the map's magnitude limits, is drawn at every zoom since it was looked for; a body of a kernel only
+	// within the limit of the zoom, and its name only where it fits.
 	#placeMinorBody(object: RememberedObject) {
 		const id = movingBodyId(object.ref)!
 		const comet = object.minorBody ? object.minorBody.kind === 'comet' : object.ref.kind === 'minorBody' && isCometSpkId(object.ref.spkId)
-		const type: MovingBodyType = comet ? 'comet' : 'asteroid'
+		const type: MovingBodyType = object.ref.kind === 'naturalSatellite' ? 'naturalSatellite' : comet ? 'comet' : 'asteroid'
 		const alwaysVisible = remembered.get(object.key) === object
 		let movingBody = this.#bodies.get(id)
 
@@ -1131,6 +1143,23 @@ export class Planetarium {
 
 		Object.assign(movingBody.position, { rightAscension: object.rightAscension, declination: object.declination })
 		movingBody.magnitude = object.magnitude
+	}
+
+	// Adds or moves the map's moving body of a major moon of a giant planet, without redrawing it: drawn on its own, with its
+	// planet's position as its parent, so it shows only once the zoom sets it apart from the planet. A moon the operator
+	// selected before the map drew it keeps its remembered body, which follows the same place.
+	#placeMajorMoon({ naif, planet, rightAscension, declination }: SkyNaturalSatellitePosition) {
+		const id = movingBodyId({ kind: 'naturalSatellite', naif })!
+		let movingBody = this.#bodies.get(id)
+
+		if (!movingBody) {
+			movingBody = { id, type: 'naturalSatellite', name: NAIF_NAMES[naif] ?? `NAIF ${naif}`, position: { rightAscension, declination }, parent: this.#bodies.get(`body:${planet}`)?.position }
+			this.#bodies.set(id, movingBody)
+			this.#majorMoons.add(id)
+			this.celestial.addMovingBody(movingBody)
+		}
+
+		Object.assign(movingBody.position, { rightAscension, declination })
 	}
 }
 

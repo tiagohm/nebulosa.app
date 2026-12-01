@@ -1,4 +1,24 @@
-import type { MinorBody, MinorBodySearchResponse, SkyBodyPosition, SkyCatalogObject, SkyConstellation, SkyConstellations, SkyDeepSkyData, SkyEvents, SkyMinorBodiesRequest, SkyMinorBodyPosition, SkyObjectCategory, SkyObjectRef, SkyObserver, SkyPosition, SkyPositionResponse, SkySearchResult, SkyStarData } from 'api'
+import type {
+	MinorBody,
+	MinorBodySearchResponse,
+	SkyBodyPosition,
+	SkyCatalogObject,
+	SkyConstellation,
+	SkyConstellations,
+	SkyDeepSkyData,
+	SkyEvents,
+	SkyMinorBodiesRequest,
+	SkyMinorBodyPosition,
+	SkyNaturalSatellitePosition,
+	SkyNaturalSatellitesRequest,
+	SkyObjectCategory,
+	SkyObjectRef,
+	SkyObserver,
+	SkyPosition,
+	SkyPositionResponse,
+	SkySearchResult,
+	SkyStarData,
+} from 'api'
 import { proxy } from 'valtio'
 import { type ApiFetch, browserFetch, fetchJson, jsonInit } from '../http'
 import { type GeographicLocation, siteObserver } from '../location/site'
@@ -166,6 +186,13 @@ export function fetchSkyPosition(ref: SkyObjectRef, time: number, observer: SkyO
 // events; a body neither its kernels nor its known SBDB elements locate is left out of the answer.
 export function fetchMinorBodyPositions(time: number, observer: SkyObserver | undefined, bodies: readonly Extract<SkyObjectRef, { kind: 'minorBody' }>[], signal?: AbortSignal, io: SkyIo = browserSkyIo): Promise<SkyMinorBodyPosition[]> {
 	return postJson<SkyMinorBodyPosition[]>(io, '/api/sky/minorbodies/positions', { time, observer, bodies } satisfies SkyMinorBodiesRequest, signal)
+}
+
+// Computes the local positions of natural satellites at an instant (Unix milliseconds) for the map, together and without
+// events: those of `codes`, or the major moons of the giant planets when absent; a satellite neither its kernels nor a
+// theory locates is left out of the answer.
+export function fetchNaturalSatellitePositions(time: number, observer: SkyObserver | undefined, codes: readonly number[] | undefined, signal?: AbortSignal, io: SkyIo = browserSkyIo): Promise<SkyNaturalSatellitePosition[]> {
+	return postJson<SkyNaturalSatellitePosition[]>(io, '/api/sky/naturalsatellites/positions', { time, observer, ...(codes && { codes }) } satisfies SkyNaturalSatellitesRequest, signal)
 }
 
 // Computes the local positions of the major bodies at an instant (Unix milliseconds) for the map.

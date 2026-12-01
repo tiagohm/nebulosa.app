@@ -643,13 +643,13 @@ function SelectedObject({ object, observationTime }: SelectedObjectProps) {
 
 	// Moves the Sky simulation clock to an instant (Unix milliseconds, UTC), or to the real current time when absent,
 	// then selects an object of a group in the Sky workspace and opens it; the clock moves first since the selection
-	// reads it. A satellite other than the Moon has no ref and never opens. The group is a parameter rather than read
-	// from an asserted `object!`, which the React Compiler of the executable reads during the render to memoize this
-	// closure, throwing while nothing is selected.
+	// reads it. A satellite SkyBoT lists under no known NAIF code has no ref and never opens. The group is a parameter
+	// rather than read from an asserted `object!`, which the React Compiler of the executable reads during the render to
+	// memoize this closure, throwing while nothing is selected.
 	function openInSky(time: number | undefined, layer: AnnotationLayer, ref: SkySelectionRef, name: string, minorBody?: MinorBody) {
 		if (time === undefined) setSkyTimeNow(skyClock)
 		else setSkyTime(skyClock, time)
-		selectSkyObject(skyState, { ref, source: 'search', name, category: layer === 'satellite' ? 'solarSystem' : layer, ...(minorBody && { minorBody }) }, observer)
+		selectSkyObject(skyState, { ref, source: 'search', name, category: layer === 'satellite' ? 'naturalSatellite' : layer, ...(minorBody && { minorBody }) }, observer)
 		navigate(routeState, { workspace: 'sky' })
 	}
 

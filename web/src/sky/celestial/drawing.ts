@@ -350,7 +350,8 @@ const COMET_COMA_RADIUS = 6
 const COMET_COMA_ALPHA = 0.35
 
 // Draws a moving body symbol: a filled nucleus inside a translucent round coma for comets, with no tail since its direction
-// is not computed, a square with two solar panels for artificial satellites, and a filled disc otherwise.
+// is not computed, a square with two solar panels for artificial satellites, and a filled disc otherwise, as small as an
+// asteroid's for a natural satellite, which shows beside its planet.
 export function drawMovingBodySymbol(ctx: CanvasRenderingContext2D, type: MovingBodyType, x: number, y: number) {
 	if (type === 'satellite') {
 		ctx.fillRect(x - 2.5, y - 2.5, 5, 5)
@@ -375,14 +376,14 @@ export function drawMovingBodySymbol(ctx: CanvasRenderingContext2D, type: Moving
 	}
 
 	ctx.beginPath()
-	ctx.arc(x, y, type === 'asteroid' ? 3 : 4.5, 0, TAU)
+	ctx.arc(x, y, type === 'asteroid' || type === 'naturalSatellite' ? 3 : 4.5, 0, TAU)
 	ctx.fill()
 }
 
-// Returns the theme color of a moving body by type.
+// Returns the theme color of a moving body by type; a natural satellite takes the Moon's.
 export function movingBodyColor(object: MovingBody, state: RenderState) {
 	if (object.type === 'sun') return state.theme.movingBodies.sunColor
-	if (object.type === 'moon') return state.theme.movingBodies.moonColor
+	if (object.type === 'moon' || object.type === 'naturalSatellite') return state.theme.movingBodies.moonColor
 	if (object.type === 'comet') return state.theme.movingBodies.cometColor
 	if (object.type === 'asteroid') return state.theme.movingBodies.asteroidColor
 	if (object.type === 'satellite') return state.theme.movingBodies.satelliteColor

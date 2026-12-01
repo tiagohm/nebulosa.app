@@ -19,7 +19,7 @@ It turns a plate solution into named objects and links them to the rest of the a
 - The online solar-system search uses the toolkit's SkyBoT client and needs the network.
 - The offline search places the bodies through the [Ephemeris Chain](ephemeris-chain.md) without Horizons, over the kernels of the [SPICE Kernel Library](spice-kernel-library.md) and the toolkit's theories. It names the small bodies of the kernels as the library names them, and the satellites by the toolkit's NAIF names.
 - The observation instant and site come from the image header, read by the toolkit (`core`).
-- Selected objects open in the [Sky Map](sky-map.md) at the current time or the image time. A minor body SkyBoT lists is looked up there by designation; one of the kernels opens by its SPK-ID.
+- Selected objects open in the [Sky Map](sky-map.md) at the current time or the image time. A natural satellite opens by its NAIF code; a minor body SkyBoT lists is looked up there by designation, and one of the kernels opens by its SPK-ID.
 - The drawing is an [Overlay](overlay.md); its defaults, including the source of the solar-system search, come from the profile (see [Persistence and State](persistence-and-state.md)), and a run never holds the frame a camera tab shows (see [Capture Frames](capture-frames.md)).
 
 ## Rules and Limitations

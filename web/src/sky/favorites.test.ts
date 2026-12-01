@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { SatelliteSearchPage, SkyCatalogObject } from 'api'
 import { proxy } from 'valtio'
 import { activeProfile, newProfile, type ProfileState } from '../profile/profile'
-import { filterFavorites, isSkyFavorite, searchFavoriteSatellites, selectionResult, setSkyObjectFavorite } from './favorites'
+import { filterFavorites, isSkyFavorite, naturalSatelliteTypeName, searchFavoriteSatellites, selectionResult, setSkyObjectFavorite } from './favorites'
 
 function load() {
 	const profile = newProfile('Default')
@@ -84,4 +84,11 @@ describe('favorite satellites', () => {
 		expect(await searchFavoriteSatellites([], '', new AbortController().signal, io)).toEqual({ results: [], total: 0 })
 		expect(urls).toHaveLength(1)
 	})
+})
+
+test('a natural satellite is marked as the search lists it, named after the body it orbits', () => {
+	expect(naturalSatelliteTypeName(606)).toBe('Natural Satellite of Saturn')
+	expect(naturalSatelliteTypeName(55501)).toBe('Natural Satellite of Jupiter')
+	expect(naturalSatelliteTypeName(901)).toBe('Natural Satellite of Pluto')
+	expect(selectionResult({ ref: { kind: 'naturalSatellite', naif: 505 }, name: 'Amalthea' })).toEqual({ ref: { kind: 'naturalSatellite', naif: 505 }, name: 'Amalthea', designations: ['NAIF 505'], category: 'naturalSatellite', typeName: 'Natural Satellite of Jupiter' })
 })

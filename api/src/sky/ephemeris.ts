@@ -143,6 +143,8 @@ export type EphemerisTarget =
 	| { readonly type: 'body'; readonly code: SolarSystemBodyCode }
 	// Asteroid or comet by SPK-ID, with its osculating elements when known (the local model needs them).
 	| { readonly type: 'minorBody'; readonly spkId: string; readonly elements?: MinorBodyElements }
+	// Natural satellite other than the Moon by NAIF code; a theory places it only when the toolkit has one.
+	| { readonly type: 'naturalSatellite'; readonly naif: number }
 
 export type { EphemerisMode }
 
@@ -255,15 +257,16 @@ export class HorizonsEphemerisError extends Error {
 }
 
 // NAIF code of the SPK state of a solar-system target: the body code itself, such as 399 for the Earth or 599 for the
-// planet Jupiter (never its system barycenter 5), or the SBDB SPK-ID of a minor body.
+// planet Jupiter (never its system barycenter 5), the code of a natural satellite, or the SBDB SPK-ID of a minor body.
 function naifCode(target: Exclude<EphemerisTarget, { type: 'catalog' }>) {
+	if (target.type === 'naturalSatellite') return target.naif
 	return Number(target.type === 'body' ? target.code : target.spkId)
 }
 
 // Bodies the kernels must have for a target: the target itself, and the Earth and the Sun its apparent place is reduced with.
 function kernelBodies(target: Exclude<EphemerisTarget, { type: 'catalog' }>) {
 	return [
-		{ name: target.type === 'body' ? target.code : target.spkId, naif: naifCode(target) },
+		{ name: String(naifCode(target)), naif: naifCode(target) },
 		{ name: '399', naif: 399, dependency: true },
 		{ name: '10', naif: 10, dependency: true },
 	]
@@ -392,6 +395,7 @@ function horizonsPositionAt(samples: readonly HorizonsSample[], time: number, to
 // Horizons COMMAND of a target that Horizons can compute; undefined for catalog objects.
 function horizonsCommand(target: EphemerisTarget) {
 	if (target.type === 'body') return target.code
+	if (target.type === 'naturalSatellite') return String(target.naif)
 	if (target.type === 'minorBody') return `DES=${target.spkId};`
 	return undefined
 }
@@ -532,8 +536,10 @@ interface SolarSystemModel {
 }
 
 // Magnitude model of a body or minor body, whatever its states come from: a minor body's comes from its SBDB elements,
-// else from the photometry the SPICE Kernel Library recorded with its kernel; without either it has none.
+// else from the photometry the SPICE Kernel Library recorded with its kernel; without either it has none, and neither
+// has a natural satellite.
 export function magnitudeModel(target: Exclude<EphemerisTarget, { type: 'catalog' }>, photometry?: SpiceTargetPhotometry): MagnitudeModel {
+	if (target.type === 'naturalSatellite') return () => undefined
 	if (target.type === 'body') {
 		const kind = solarSystemBody(target.code)?.kind
 		if (kind === 'sun') return () => SUN_MAGNITUDE
@@ -561,11 +567,13 @@ export function minorBodyMagnitude(elements: Pick<MinorBodyElements, 'h' | 'g' |
 	return asteroidMagnitudeEstimate(elements.h, r, delta, correction)
 }
 
-// Model of a body or minor body over a source: a body is the source's state of its code, a minor body the Kepler orbit of
-// its elements around the source's Sun or barycenter (see keplerOrbit), with the photometry of the library as the
-// fallback of its magnitude; undefined when there is none (minor body without usable elements).
+// Model of a body or minor body over a source: a body is the source's state of its code, a natural satellite too when the
+// source has it (a theory of the toolkit), a minor body the Kepler orbit of its elements around the source's Sun or
+// barycenter (see keplerOrbit), with the photometry of the library as the fallback of its magnitude; undefined when there
+// is none (a satellite without a theory, a minor body without usable elements), so the chain records noModel.
 function solarSystemModel(target: Exclude<EphemerisTarget, { type: 'catalog' }>, orbits: LruCache<CachedKeplerOrbit>, source: EphemerisSource, photometry?: SpiceTargetPhotometry): SolarSystemModel | undefined {
 	if (target.type === 'body') return { state: (t) => source.state(Number(target.code), t), magnitude: magnitudeModel(target) }
+	if (target.type === 'naturalSatellite') return source.has(target.naif) ? { state: (t) => source.state(target.naif, t), magnitude: magnitudeModel(target) } : undefined
 
 	const elements = target.elements
 	if (!elements) return undefined
@@ -850,13 +858,33 @@ export class SkyEphemeris {
 	// observer, and the precession-nutation of the instant are computed once for the whole batch. The event loop runs
 	// every MAP_POSITIONS_CHUNK bodies; rejects when `signal` aborts.
 	async mapPositions(targets: readonly Extract<EphemerisTarget, { type: 'minorBody' }>[], time: number, observer?: SkyObserver, signal?: AbortSignal): Promise<(SkyMapPlace & { readonly spkId: string })[]> {
+		const places = await this.#mapPlaces(targets, time, observer, signal)
+		return places.map(({ target, place }) => Object.assign(place, { spkId: target.spkId }))
+	}
+
+	// Apparent places of date of natural satellites at one instant for an observer (the geocenter when absent), for drawing
+	// them on the map, as mapPositions places the minor bodies: each from the kernels of the library when they cover it,
+	// else from its theory, never from Horizons, so a satellite neither gives is left out; without a magnitude.
+	async naturalSatellitePositions(naifs: readonly number[], time: number, observer?: SkyObserver, signal?: AbortSignal): Promise<(SkyMapPlace & { readonly naif: number })[]> {
+		const places = await this.#mapPlaces(
+			naifs.map((naif) => ({ type: 'naturalSatellite', naif }) as const),
+			time,
+			observer,
+			signal,
+		)
+		return places.map(({ target, place }) => Object.assign(place, { naif: target.naif }))
+	}
+
+	// Places of mapPositions and naturalSatellitePositions, each with its target, in the order of the targets; each place
+	// is a new object its caller may extend.
+	async #mapPlaces<T extends Extract<EphemerisTarget, { type: 'minorBody' | 'naturalSatellite' }>>(targets: readonly T[], time: number, observer?: SkyObserver, signal?: AbortSignal): Promise<{ readonly target: T; readonly place: SkyMapPlace }[]> {
 		const snapshot = this.#kernels.current()
 		const t = makeTime(time, observer)
 		const set = !snapshot.loading && snapshot.set?.bodies.has(399) && snapshot.set.bodies.has(10) ? snapshot.set : undefined
 		const spk = set && spkEphemerisSource(set)
 		let spkPlace: ReturnType<typeof mapReduction> | undefined
 		let analyticalPlace: ReturnType<typeof mapReduction> | undefined
-		const places: (SkyMapPlace & { readonly spkId: string })[] = []
+		const places: { readonly target: T; readonly place: SkyMapPlace }[] = []
 
 		for (let i = 0; i < targets.length; i++) {
 			if (i > 0 && i % MAP_POSITIONS_CHUNK === 0) {
@@ -865,9 +893,9 @@ export class SkyEphemeris {
 			}
 
 			const target = targets[i]
-			const naif = Number(target.spkId)
-			const photometry = snapshot.photometry?.get(naif)
-			const magnitude = target.elements || photometry ? magnitudeModel(target, photometry) : undefined
+			const naif = naifCode(target)
+			const photometry = target.type === 'minorBody' ? snapshot.photometry?.get(naif) : undefined
+			const magnitude = target.type === 'minorBody' && (target.elements || photometry) ? magnitudeModel(target, photometry) : undefined
 			let place: SkyMapPlace | undefined
 
 			if (spk && set.bodies.has(naif)) {
@@ -875,8 +903,8 @@ export class SkyEphemeris {
 					spkPlace ??= mapReduction(spk, t)
 					place = spkPlace((at) => spk.state(naif, at), magnitude)
 				} catch (error) {
-					// A body the kernels do not resolve at the instant falls back to its orbit, as the fast chain does.
-					if (!(error instanceof EphemerisMiss)) console.error('An SPK kernel could not be read; the orbit of the body is used', error)
+					// A body the kernels do not resolve at the instant falls back to its orbit or theory, as the fast chain does.
+					if (!(error instanceof EphemerisMiss)) console.error('An SPK kernel could not be read; the orbit or theory of the body is used', error)
 				}
 			}
 
@@ -889,7 +917,7 @@ export class SkyEphemeris {
 				}
 			}
 
-			if (place) places.push({ spkId: target.spkId, ...place })
+			if (place) places.push({ target, place })
 		}
 
 		return places

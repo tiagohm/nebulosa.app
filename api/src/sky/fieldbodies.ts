@@ -8,6 +8,7 @@ import type { SpiceKernelSnapshot } from '../spicekernels.runtime'
 import { yieldToEventLoop } from '../util'
 import { SOLAR_SYSTEM_BODIES } from './bodies'
 import { type AstrometricPlace, astrometricReduction, type MagnitudeModel, magnitudeModel } from './ephemeris'
+import { NATURAL_SATELLITE_TYPE_NAME, NATURAL_SATELLITES } from './naturalsatellites'
 
 // Solar-system bodies of an image field computed locally, for the offline search of the image annotation: the Sun, the
 // Moon, and the planets; the natural satellites the SPK kernels of the SPICE Kernel Library hold or the analytical
@@ -95,11 +96,6 @@ function isPlanetCenter(code: number) {
 	return (code >= 1 && code <= 9) || (code > 100 && code < 1000 && code % 100 === 99)
 }
 
-// Whether a NAIF code is a natural satellite of a planet other than the Moon by its number (x01 to x98).
-function isSatelliteCode(code: number) {
-	return code > 100 && code < 1000 && code % 100 !== 99 && code !== 301
-}
-
 // Codes of the natural satellites the kernels of a set hold: bodies other than the planets, the Earth, and the Moon
 // whose highest-precedence segment is centred on a planet or its system barycenter, provisional codes (55501…)
 // included. A small body orbiting an asteroid is not one.
@@ -123,9 +119,7 @@ export function kernelMinorBodies(set: Pick<SpkKernelSet, 'bodies' | 'candidates
 }
 
 // Codes of the natural satellites the analytical theories give.
-const ANALYTICAL_SATELLITES = Object.keys(NAIF_NAMES)
-	.map(Number)
-	.filter((code) => isSatelliteCode(code) && analyticalEphemerisSource.has(code))
+const ANALYTICAL_SATELLITES = NATURAL_SATELLITES.filter((e) => analyticalEphemerisSource.has(e.naif)).map((e) => e.naif)
 
 // Bodies of the groups asked for, from the kernels of a snapshot and the theories; `names` names the small bodies.
 function candidates(snapshot: SpiceKernelSnapshot, names: ReadonlyMap<number, string>, layers: FieldBodyQuery['layers']): Candidate[] {
@@ -140,7 +134,7 @@ function candidates(snapshot: SpiceKernelSnapshot, names: ReadonlyMap<number, st
 
 	if (layers.satellite) {
 		for (const code of ANALYTICAL_SATELLITES) satellites.add(code)
-		for (const code of satellites) result.push({ naif: code, layer: 'satellite', name: NAIF_NAMES[code] ?? `NAIF ${code}`, typeName: 'Natural Satellite', analytical: analyticalEphemerisSource.has(code) })
+		for (const code of satellites) result.push({ naif: code, layer: 'satellite', name: NAIF_NAMES[code] ?? `NAIF ${code}`, typeName: NATURAL_SATELLITE_TYPE_NAME, analytical: analyticalEphemerisSource.has(code) })
 	}
 
 	if (layers.minorBody && set) {

@@ -31,6 +31,17 @@ export function bodyTypeName(code: string) {
 	return code === '10' ? 'Star' : code === '301' ? 'Natural Satellite' : code === '999' ? 'Dwarf Planet' : 'Planet'
 }
 
+// Names of the planets and of Pluto that have natural satellites, by the digit that leads the NAIF codes of their
+// systems (4 for Mars to 9 for Pluto).
+const SATELLITE_SYSTEM_NAMES: Readonly<Record<number, string>> = { 4: 'Mars', 5: 'Jupiter', 6: 'Saturn', 7: 'Uranus', 8: 'Neptune', 9: 'Pluto' }
+
+// Returns the object type of a natural satellite by its NAIF code, naming the body it orbits: "Natural Satellite of
+// Jupiter" for 501 or 55501 (a provisional code leads with the digit of its system too).
+export function naturalSatelliteTypeName(naif: number) {
+	const system = SATELLITE_SYSTEM_NAMES[naif < 1000 ? Math.floor(naif / 100) : Math.floor(naif / 10000)]
+	return system ? `Natural Satellite of ${system}` : 'Natural Satellite'
+}
+
 // Whether an object is a favorite of the profile: a satellite by its NORAD id, any other object by its reference; never
 // the mount or the Sky point.
 export function isSkyFavorite(settings: Pick<ProfileSettings, 'satelliteFavorites' | 'skyFavorites'>, ref: SkySelectionRef) {
@@ -83,6 +94,8 @@ export function selectionResult(selection: Pick<SkySelection, 'ref' | 'name' | '
 		}
 		case 'body':
 			return { ref, name, designations: [], category: 'solarSystem', typeName: bodyTypeName(ref.code) }
+		case 'naturalSatellite':
+			return { ref, name, designations: [`NAIF ${ref.naif}`], category: 'naturalSatellite', typeName: naturalSatelliteTypeName(ref.naif) }
 		case 'minorBody': {
 			const { minorBody } = selection
 			return { ref, name: minorBody?.name ?? name, designations: [], category: 'minorBody', typeName: minorBody ? (minorBody.kind === 'comet' ? 'Comet' : 'Asteroid') : 'Minor Body' }

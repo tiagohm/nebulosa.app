@@ -455,7 +455,7 @@ describe('solar-system bodies', () => {
 		])
 		expect(all.objects[2]).toMatchObject({ ref: { kind: 'body', code: '599' }, typeName: 'Planet', designations: [] })
 		expect(all.objects[3]).toMatchObject({ typeName: 'Natural Satellite', designations: [] })
-		expect(all.objects[3].ref).toBeUndefined()
+		expect(all.objects[3].ref).toEqual({ kind: 'naturalSatellite', naif: 501 })
 		expect(all.counts).toEqual({ star: 0, deepSky: 0, solarSystem: 3, satellite: 1, minorBody: 1 })
 
 		const majors = await annotate(service, events, info.id, { ...MINOR, bodies: { solarSystem: true, satellite: false, minorBody: false } })
@@ -536,7 +536,7 @@ describe('solar-system bodies of the ephemeris', () => {
 		expect(result.objects[0]).toMatchObject({ ref: { kind: 'body', code: '599' }, layer: 'solarSystem', name: 'Jupiter', typeName: 'Planet', magnitude: -2, center: 'topocentric' })
 		expect(result.objects[1]).toMatchObject({ ref: { kind: 'minorBody', spkId: '20000001', designation: '(1) Ceres' }, typeName: 'Asteroid' })
 		expect(result.objects[1].motion!.start[0]).toBeCloseTo(M42.ra + 0.001 - 0.0005, 12)
-		expect(result.objects[2].ref).toBeUndefined()
+		expect(result.objects[2].ref).toEqual({ kind: 'naturalSatellite', naif: 501 })
 		expect(result.counts).toEqual({ star: 0, deepSky: 0, solarSystem: 1, satellite: 1, minorBody: 1 })
 		expect(result.warnings).toContainEqual(expect.stringContaining('installed SPK kernels'))
 		expect(result.warnings.some((e) => e.includes('center of the Earth'))).toBeFalse()

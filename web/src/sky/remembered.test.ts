@@ -18,9 +18,10 @@ test('forgets the least recently remembered objects beyond the limit', () => {
 	expect(remembered.size).toBe(2)
 })
 
-test('remembers catalog objects and minor bodies only', () => {
+test('remembers catalog objects, minor bodies, and natural satellites only', () => {
 	expect(isRememberable({ kind: 'catalog', id: 1 })).toBeTrue()
 	expect(isRememberable({ kind: 'minorBody', spkId: '1', designation: '1' })).toBeTrue()
+	expect(isRememberable({ kind: 'naturalSatellite', naif: 505 })).toBeTrue()
 	expect(isRememberable({ kind: 'body', code: '499' })).toBeFalse()
 	expect(isRememberable({ kind: 'constellation', code: 'ORI' })).toBeFalse()
 	expect(isRememberable({ kind: 'mount', connectionId: 'c', id: 'm' })).toBeFalse()

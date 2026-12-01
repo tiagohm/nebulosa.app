@@ -50,7 +50,7 @@ import type {
 	ViewState,
 	ViewTransform,
 } from './types'
-import { deepSkyMagnitude, densityZoom, isDeepSkyObjectVisibleAtZoom, isMovingBodyVisibleAtZoom, movingBodyMagnitude, starSymbolMagnitudeLimitAtZoom } from './visibility'
+import { deepSkyMagnitude, densityZoom, isApartFromParent, isDeepSkyObjectVisibleAtZoom, isMovingBodyVisibleAtZoom, movingBodyMagnitude, starSymbolMagnitudeLimitAtZoom } from './visibility'
 
 export { StarCatalog } from './catalog'
 export { drawSelectionReticle } from './drawing'
@@ -1253,7 +1253,7 @@ export class Celestial {
 		for (let i = 0; i < this.#movingBodyList.length; i++) {
 			const object = this.#movingBodyList[i]
 
-			if (object.visible === false || object.selectable === false || !this.isLayerVisible(movingBodyLayerId(object.type)) || !isMovingBodyVisibleAtZoom(object, this.#transform.k, projectionRadius, this.#allSmallBodies)) {
+			if (object.visible === false || object.selectable === false || !this.isLayerVisible(movingBodyLayerId(object.type)) || !isMovingBodyVisibleAtZoom(object, this.#transform.k, projectionRadius, this.#allSmallBodies) || !isApartFromParent(object, this.projectEquatorialToScreen)) {
 				continue
 			}
 

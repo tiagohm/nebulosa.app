@@ -7,16 +7,52 @@ import { SatelliteSync } from '../satellites.sync'
 import { SkyEphemeris } from './ephemeris'
 import { fixtureCatalog } from './fixture'
 import { MinorBodies } from './minorbodies'
+import { MAJOR_MOONS } from './naturalsatellites'
 import { createSkyLocator, createSkyRoutes } from './routes'
-import type { SkyBodyPosition, SkyCatalogObject, SkyPositionResponse, SkySearchResult, SkyStarData } from './types'
+import type { SkyBodyPosition, SkyCatalogObject, SkyNaturalSatellitePosition, SkyPositionResponse, SkySearchResult, SkyStarData } from './types'
 
 const routes = createSkyRoutes({ catalog: fixtureCatalog(), constellations: { lines: [], boundaries: [], labels: [] }, ephemeris: new SkyEphemeris({ observer: () => Promise.reject(new TypeError('offline')) }), minorBodies: new MinorBodies({ fetch: () => Promise.reject(new TypeError('offline')) }) })
 
 test('search lists solar-system bodies before catalog objects', async () => {
 	const response = await routes['/api/sky/search'].GET(new Request('http://localhost/api/sky/search?q=an'))
 	const results = (await response.json()) as SkySearchResult[]
-	expect(results.map((e) => e.name)).toEqual(['Uranus', 'Andromeda Galaxy'])
+	expect(results.filter((e) => e.category !== 'naturalSatellite').map((e) => e.name)).toEqual(['Uranus', 'Andromeda Galaxy'])
 	expect(results[0].ref).toEqual({ kind: 'body', code: '799' })
+})
+
+test('search lists the natural satellites after the solar-system bodies, by name or NAIF code', async () => {
+	const search = async (q: string) => (await (await routes['/api/sky/search'].GET(new Request(`http://localhost/api/sky/search?q=${q}`))).json()) as SkySearchResult[]
+	const io = await search('io')
+	const moons = io.filter((e) => e.category === 'naturalSatellite')
+
+	expect(moons[0]).toEqual({ ref: { kind: 'naturalSatellite', naif: 501 }, name: 'Io', designations: ['NAIF 501'], category: 'naturalSatellite', typeName: 'Natural Satellite' })
+	expect(moons.length).toBeLessThanOrEqual(10)
+	expect(io.findIndex((e) => e.category === 'naturalSatellite')).toBeLessThan(io.findIndex((e) => e.category !== 'naturalSatellite' && e.category !== 'solarSystem') >>> 0)
+	expect((await search('55501')).filter((e) => e.category === 'naturalSatellite').map((e) => e.name)).toEqual(['S/2003 J 2'])
+	expect((await search('jupiter')).some((e) => e.category === 'naturalSatellite')).toBeFalse()
+})
+
+test('a natural satellite is located by its theory, and one without a theory or a kernel is unavailable, never a failure', async () => {
+	const position = (naif: number) => routes['/api/sky/position'].POST(new Request('http://localhost/api/sky/position', { method: 'POST', body: JSON.stringify({ target: { kind: 'naturalSatellite', naif }, time: Date.UTC(2026, 9, 18, 12), observer: { latitude: -23.5, longitude: -46.6, elevation: 760 } }) }) as never)
+	const io = await position(501)
+	const { position: place, events } = (await io.json()) as SkyPositionResponse
+
+	expect(io.status).toBe(200)
+	expect(place.source).toBe('analytical')
+	expect(events).toBeDefined()
+	// Amalthea has no theory, and Horizons cannot be reached.
+	expect((await position(505)).status).toBe(503)
+})
+
+test('the map places the major moons of the giant planets, or the satellites asked, from the theories only', async () => {
+	const places = async (codes?: number[]) =>
+		(await (await routes['/api/sky/naturalsatellites/positions'].POST(new Request('http://localhost/api/sky/naturalsatellites/positions', { method: 'POST', body: JSON.stringify({ time: Date.UTC(2026, 9, 18, 12), ...(codes && { codes }) }) }) as never)).json()) as SkyNaturalSatellitePosition[]
+	const major = await places()
+
+	expect(major.map((e) => e.naif)).toEqual(MAJOR_MOONS.map((e) => e.naif))
+	expect(major.map((e) => e.naif)).toEqual([501, 502, 503, 504, 601, 602, 603, 604, 605, 606, 607, 608, 701, 702, 703, 704, 705, 801])
+	expect(major.find((e) => e.naif === 606)?.planet).toBe('699')
+	expect((await places([401, 505])).map((e) => [e.naif, e.planet])).toEqual([[401, '499']])
 })
 
 test('object details and 404', async () => {

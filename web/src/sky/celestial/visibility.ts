@@ -1,6 +1,6 @@
 import { clamp } from 'nebulosa/src/math/numerical/math'
 import { isFiniteNumber } from './geometry'
-import type { DeepSkyObject, MovingBody, RenderState } from './types'
+import type { DeepSkyObject, MovingBody, ProjectionToScreen, RenderState } from './types'
 
 // Zoom-dependent magnitude limits of the star map: bright objects and labels show at base zoom and fainter
 // ones appear progressively while zooming in, shared by the layers and picking so both agree on what is
@@ -173,11 +173,28 @@ export function isMovingBodyVisibleAtZoom(object: MovingBody, zoom: number, radi
 	return object.magnitude <= (isSmallBody(object) ? smallBodyMagnitudeLimit(densityZoom(zoom, radius)) : deepSkyObjectMagnitudeLimit(zoom))
 }
 
-// Returns whether the name of a visible moving body may be left out: that of an asteroid or comet not always visible
-// (such as one of the kernels of the library), named only where it fits; the names of the Sun, the Moon, the planets, and
-// the bodies always visible are always drawn.
+// Least distance on screen, in pixels, between a moving body and the body it orbits (MovingBody.parent) for it to be
+// drawn: a moon's symbol (4.5 px) then clears its planet's, so a moon shows only once the zoom sets it apart.
+export const MOON_SEPARATION_PX = 8
+
+// Screen points of a body and of its parent, reused by isApartFromParent.
+const BODY_POINT = new Float64Array(2)
+const PARENT_POINT = new Float64Array(2)
+
+// Returns whether a moving body is set apart on screen from the body it orbits by at least MOON_SEPARATION_PX pixels,
+// with `project` mapping an apparent position to the screen; true for a body without a parent or always visible, false
+// when either point cannot be projected.
+export function isApartFromParent(object: MovingBody, project: ProjectionToScreen) {
+	if (!object.parent || object.alwaysVisible === true) return true
+	if (!project(object.position.rightAscension, object.position.declination, BODY_POINT) || !project(object.parent.rightAscension, object.parent.declination, PARENT_POINT)) return false
+	return Math.hypot(BODY_POINT[0] - PARENT_POINT[0], BODY_POINT[1] - PARENT_POINT[1]) >= MOON_SEPARATION_PX
+}
+
+// Returns whether the name of a visible moving body may be left out: that of an asteroid, a comet, or a natural satellite
+// not always visible (such as one of the kernels of the library, or a major moon), named only where it fits; the names
+// of the Sun, the Moon, the planets, and the bodies always visible are always drawn.
 export function isMovingLabelOptional(object: MovingBody) {
-	return isSmallBody(object) && object.alwaysVisible !== true
+	return (isSmallBody(object) || object.type === 'naturalSatellite') && object.alwaysVisible !== true
 }
 
 // Returns whether an optional moving-body name is bright enough to be drawn in a render state; one without magnitude
@@ -188,5 +205,5 @@ export function isOptionalMovingLabelVisible(object: MovingBody, state: RenderSt
 
 // Returns whether a moving body is drawn in a render state.
 export function isMovingBodyVisible(object: MovingBody, state: RenderState) {
-	return object.visible !== false && isMovingBodyVisibleAtZoom(object, state.transform.k, state.projectionRadius, state.allSmallBodies)
+	return object.visible !== false && isMovingBodyVisibleAtZoom(object, state.transform.k, state.projectionRadius, state.allSmallBodies) && isApartFromParent(object, state.projectEquatorialToScreen)
 }

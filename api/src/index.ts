@@ -710,6 +710,8 @@ export type {
 	SkyBodyPosition,
 	SkyMinorBodiesRequest,
 	SkyMinorBodyPosition,
+	SkyNaturalSatellitePosition,
+	SkyNaturalSatellitesRequest,
 	SkyCatalogClass,
 	SkyCatalogEntry,
 	SkyCatalogObject,

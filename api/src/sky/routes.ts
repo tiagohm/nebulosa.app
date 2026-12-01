@@ -6,11 +6,12 @@ import { type ConstellationSource, catalogObject, DEFAULT_DEEP_SKY_MAGNITUDE_LIM
 import { constellationDetails, searchConstellations } from './constellations'
 import { type EphemerisTarget, EphemerisUnavailableError, HorizonsEphemerisError, type PositionRequest, type SkyEphemeris, type SkyObserver, type SkyPosition } from './ephemeris'
 import { type MinorBodies, SbdbUnavailableError } from './minorbodies'
-import type { SkyBodiesRequest, SkyBodyPosition, SkyMinorBodiesRequest, SkyMinorBodyPosition, SkyObjectRef, SkyPositionRequest, SkyPositionResponse, SkySearchResult } from './types'
+import { MAJOR_MOONS, planetOf, searchNaturalSatellites } from './naturalsatellites'
+import type { SkyBodiesRequest, SkyBodyPosition, SkyMinorBodiesRequest, SkyMinorBodyPosition, SkyNaturalSatellitePosition, SkyNaturalSatellitesRequest, SkyObjectRef, SkyPositionRequest, SkyPositionResponse, SkySearchResult } from './types'
 
 // HTTP routes of the sky API under /api/sky, built over the services they need so tests can pass an
-// in-memory catalog and mocked remote services. The map locates its minor bodies together, locally only, so one of them
-// never waits on JPL or holds the others. Search and catalog data are local and never wait on
+// in-memory catalog and mocked remote services. The map locates its minor bodies and its natural satellites together,
+// locally only, so one of them never waits on JPL or holds the others. Search and catalog data are local and never wait on
 // the network; positions of solar-system objects and minor body searches may, within their budgets.
 
 // Services the sky routes read.
@@ -65,10 +66,14 @@ const SATELLITE_SEARCH_LIMIT = 5
 // Most meteor showers a search lists, after the satellites and before the catalog.
 const METEOR_SHOWER_SEARCH_LIMIT = 5
 
+// Most natural satellites a search lists, after the solar-system bodies.
+const NATURAL_SATELLITE_SEARCH_LIMIT = 10
+
 // Stable key of an object identity, used to cache its events.
 function refKey(ref: SkyObjectRef) {
 	if (ref.kind === 'catalog') return `catalog:${ref.id}`
 	if (ref.kind === 'body') return `body:${ref.code}`
+	if (ref.kind === 'naturalSatellite') return `naturalSatellite:${ref.naif}`
 	if (ref.kind === 'constellation') return `constellation:${ref.code}`
 	if (ref.kind === 'satellite') return `satellite:${ref.noradId}`
 	if (ref.kind === 'meteorShower') return `meteor:${ref.id}`
@@ -92,6 +97,7 @@ async function resolveTarget({ catalog, constellations, ephemeris, minorBodies }
 	}
 
 	if (ref.kind === 'body') return { type: 'body', code: ref.code }
+	if (ref.kind === 'naturalSatellite') return { type: 'naturalSatellite', naif: ref.naif }
 	if (ref.kind === 'coordinates') return { type: 'catalog', object: { rightAscension: ref.rightAscension, declination: ref.declination, pmRA: 0, pmDEC: 0 }, geometric: true }
 	if (ref.kind === 'satellite' || ref.kind === 'meteorShower') return undefined
 
@@ -150,15 +156,15 @@ export function createSkyRoutes(services: SkyServices) {
 			},
 		},
 		'/api/sky/search': {
-			// Local search: solar-system bodies, constellations, satellites of the satellite catalog, meteor showers, then catalog
-			// designations and names; `limit` caps the catalog results.
+			// Local search: solar-system bodies, natural satellites, constellations, satellites of the satellite catalog, meteor
+			// showers, then catalog designations and names; `limit` caps the catalog results.
 			GET: async (req: Request) => {
 				const params = new URL(req.url).searchParams
 				const query = params.get('q') ?? ''
 				const limit = params.get('limit')
 				const satellites = query.trim() && services.satellites ? services.satellites.search(query, SATELLITE_SEARCH_LIMIT) : []
 				const meteorShowers = query.trim() && services.meteorShowers ? await services.meteorShowers.search(query, METEOR_SHOWER_SEARCH_LIMIT) : []
-				return Response.json([...searchSolarSystem(query), ...searchConstellations(query), ...satellites, ...meteorShowers, ...searchCatalog(catalog, query, limit ? +limit : undefined)])
+				return Response.json([...searchSolarSystem(query), ...searchNaturalSatellites(query, NATURAL_SATELLITE_SEARCH_LIMIT), ...searchConstellations(query), ...satellites, ...meteorShowers, ...searchCatalog(catalog, query, limit ? +limit : undefined)])
 			},
 		},
 		'/api/sky/minorbodies/search': {
@@ -225,6 +231,17 @@ export function createSkyRoutes(services: SkyServices) {
 				}
 
 				return Response.json(bodies)
+			},
+		},
+		'/api/sky/naturalsatellites/positions': {
+			// Places of the natural satellites the map draws, the major moons of the giant planets when none are asked, for one
+			// instant (SkyEphemeris.naturalSatellitePositions): from the kernels or the theories, never asking Horizons, so a
+			// satellite neither gives is left out.
+			POST: async (req) => {
+				const { time, observer, codes } = (await req.json()) as SkyNaturalSatellitesRequest
+				const naifs = codes ?? MAJOR_MOONS.map((e) => e.naif)
+				const places = await ephemeris.naturalSatellitePositions(naifs, time, observer, req.signal)
+				return Response.json(places.map(({ naif, rightAscension, declination }): SkyNaturalSatellitePosition => ({ naif, planet: planetOf(naif), rightAscension, declination })))
 			},
 		},
 		'/api/sky/minorbodies/positions': {

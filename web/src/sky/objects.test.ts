@@ -27,6 +27,8 @@ test('reference keys and moving body ids', () => {
 	expect(movingBodyId({ kind: 'body', code: '10' })).toBe('body:10')
 	expect(refKey({ kind: 'constellation', code: 'ORI' })).toBe('constellation:ORI')
 	expect(movingBodyId({ kind: 'constellation', code: 'ORI' })).toBeUndefined()
+	expect(refKey({ kind: 'naturalSatellite', naif: 501 })).toBe('naturalSatellite:501')
+	expect(movingBodyId({ kind: 'naturalSatellite', naif: 55501 })).toBe('naturalSatellite:55501')
 })
 
 test('references of picked objects', () => {
@@ -34,6 +36,7 @@ test('references of picked objects', () => {
 	expect(refOfCelestialObject(dso, names)).toEqual({ kind: 'catalog', id: 1000255 })
 	expect(refOfCelestialObject(mars, names)).toEqual({ kind: 'body', code: '499' })
 	expect(refOfCelestialObject(ceres, names)).toEqual({ kind: 'minorBody', spkId: '20000001', designation: '1 Ceres' })
+	expect(refOfCelestialObject({ type: 'movingBody', index: 2, object: { id: 'naturalSatellite:501', type: 'naturalSatellite', name: 'Io', position: { rightAscension: 1, declination: 0 } } }, names)).toEqual({ kind: 'naturalSatellite', naif: 501 })
 	expect(refOfCelestialObject({ type: 'constellationLabel', index: 0, label: { name: 'Serpens Cauda', rightAscension: 4.8, declination: -0.1 } }, names)).toEqual({ kind: 'constellation', code: 'SER' })
 	expect(refOfCelestialObject({ type: 'constellationLabel', index: 0, label: { name: 'Nowhere', rightAscension: 0, declination: 0 } }, names)).toBeUndefined()
 })

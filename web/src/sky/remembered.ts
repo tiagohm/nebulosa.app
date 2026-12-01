@@ -3,10 +3,10 @@ import type { CelestialObject } from './celestial/celestial'
 import type { SkySelectionRef } from './objects'
 
 // Objects the star map does not draw from its own data but that were selected in the tab: minor bodies
-// found in the Small-Body Database, and catalog stars and deep-sky objects fainter than the map data. They
-// are remembered in memory for the tab, at most REMEMBERED_LIMIT of them, the least recently selected
-// forgotten first, so they stay drawn and can be selected again on the map. Pure state, owned by the
-// planetarium; positions are kept by its updates.
+// found in the Small-Body Database, natural satellites other than the major moons the map draws, and catalog stars and
+// deep-sky objects fainter than the map data. They are remembered in memory for the tab, at most REMEMBERED_LIMIT of
+// them, the least recently selected forgotten first, so they stay drawn and can be selected again on the map. Pure
+// state, owned by the planetarium; positions are kept by its updates.
 
 // Most objects remembered per tab.
 export const REMEMBERED_LIMIT = 32
@@ -19,7 +19,7 @@ const REMEMBERED_SHAPE_PREFIX = 'remembered:'
 
 // Object the map draws only because it was selected.
 export interface RememberedObject {
-	// Identity of the object: a catalog object or a minor body.
+	// Identity of the object: a catalog object, a minor body, or a natural satellite.
 	readonly ref: SkyObjectRef
 	// Stable key of the identity (refKey).
 	readonly key: string
@@ -52,10 +52,11 @@ export function rememberedShapeId(key: string) {
 	return `${REMEMBERED_SHAPE_PREFIX}${key}`
 }
 
-// Whether a reference is of an object the map remembers when it does not draw it: catalog objects and
-// minor bodies. Major bodies and constellations are always drawn; the mount has its own marker.
+// Whether a reference is of an object the map remembers when it does not draw it: catalog objects, minor bodies, and
+// natural satellites (the map draws the major moons of the giant planets on its own, and does not remember them). Major
+// bodies and constellations are always drawn; the mount has its own marker.
 export function isRememberable(ref: SkySelectionRef): ref is SkyObjectRef {
-	return ref.kind === 'catalog' || ref.kind === 'minorBody'
+	return ref.kind === 'catalog' || ref.kind === 'minorBody' || ref.kind === 'naturalSatellite'
 }
 
 // Whether a shape's data is a remembered object's.

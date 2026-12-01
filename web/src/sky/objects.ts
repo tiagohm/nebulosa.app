@@ -12,6 +12,9 @@ const BODY_ID_PREFIX = 'body:'
 // Prefix of the map id of a minor body, followed by its SPK-ID.
 const MINOR_ID_PREFIX = 'minor:'
 
+// Prefix of the map id of a natural satellite, followed by its NAIF code.
+const NATURAL_SATELLITE_ID_PREFIX = 'naturalSatellite:'
+
 // Prefix of the map id of an artificial satellite, followed by its NORAD catalog number.
 export const SATELLITE_ID_PREFIX = 'satellite:'
 
@@ -113,13 +116,14 @@ export interface MapNames {
 	readonly constellationCodes: ReadonlyMap<string, string>
 }
 
-// Returns the stable key of a selection reference: "catalog:32263", "body:499", "minor:20000001",
-// "constellation:ORI", "satellite:25544", "meteor:iau:4", "coordinates:<J2000 RA>:<J2000 Dec>" (radians), or
+// Returns the stable key of a selection reference: "catalog:32263", "body:499", "naturalSatellite:501",
+// "minor:20000001", "constellation:ORI", "satellite:25544", "meteor:iau:4", "coordinates:<J2000 RA>:<J2000 Dec>" (radians), or
 // "mount:<connection id>:<device id>".
 export function refKey(ref: SkySelectionRef): string {
 	if (ref.kind === 'mount') return `mount:${ref.connectionId}:${ref.id}`
 	if (ref.kind === 'catalog') return `catalog:${ref.id}`
 	if (ref.kind === 'body') return `${BODY_ID_PREFIX}${ref.code}`
+	if (ref.kind === 'naturalSatellite') return `${NATURAL_SATELLITE_ID_PREFIX}${ref.naif}`
 	if (ref.kind === 'constellation') return `constellation:${ref.code}`
 	if (ref.kind === 'satellite') return `${SATELLITE_ID_PREFIX}${ref.noradId}`
 	if (ref.kind === 'meteorShower') return `meteor:${ref.id}`
@@ -129,7 +133,7 @@ export function refKey(ref: SkySelectionRef): string {
 
 // Returns the map id of the moving body of a solar-system reference; undefined for other objects.
 export function movingBodyId(ref: SkySelectionRef): string | undefined {
-	return ref.kind === 'body' || ref.kind === 'minorBody' ? refKey(ref) : undefined
+	return ref.kind === 'body' || ref.kind === 'naturalSatellite' || ref.kind === 'minorBody' ? refKey(ref) : undefined
 }
 
 // Returns the selection reference of an object picked on the map: an API reference, the remembered
@@ -144,6 +148,7 @@ export function refOfCelestialObject(object: CelestialObject, names: MapNames): 
 		case 'movingBody': {
 			const id = object.object.id
 			if (id.startsWith(BODY_ID_PREFIX)) return { kind: 'body', code: id.slice(BODY_ID_PREFIX.length) as Extract<SkyObjectRef, { kind: 'body' }>['code'] }
+			if (id.startsWith(NATURAL_SATELLITE_ID_PREFIX)) return { kind: 'naturalSatellite', naif: +id.slice(NATURAL_SATELLITE_ID_PREFIX.length) }
 			if (id.startsWith(MINOR_ID_PREFIX)) return { kind: 'minorBody', spkId: id.slice(MINOR_ID_PREFIX.length), designation: object.object.name ?? id }
 			if (id.startsWith(SATELLITE_ID_PREFIX)) return { kind: 'satellite', noradId: id.slice(SATELLITE_ID_PREFIX.length) }
 			return undefined
@@ -202,6 +207,7 @@ const MOVING_BODY_TYPE_NAMES: Readonly<Record<MovingBodyType, string>> = {
 	neptune: 'Planet',
 	asteroid: 'Minor Body',
 	comet: 'Comet',
+	naturalSatellite: 'Natural Satellite',
 	satellite: 'Artificial Satellite',
 }
 

@@ -21,6 +21,7 @@ import { isRememberable, type RememberedObject, RememberedObjects, type Remember
 import { SatelliteLayer, type SatelliteTargets } from './satellites.sky'
 import { createLatestRunner, createRequestGuard } from './selection'
 import { browserSkyIo, fetchMinorBodyPositions, fetchNaturalSatellitePositions, fetchSkyBodies, fetchSkyPosition, loadSkyMapCatalog, REALTIME_REFRESH, refreshSkySelection, type SkyRefreshOptions, type SkySelection, selectSkyObject, skyState } from './sky'
+import { viewFieldWidth } from './viewfield'
 
 // The Sky workspace's star map, kept for the whole tab: the Celestial instance, its catalogs, the moving
 // bodies, and the selection highlight live here rather than in React, so leaving the workspace only
@@ -322,6 +323,9 @@ export interface PlanetariumState {
 	// Whether every field of view drawn is narrower on screen than its label needs (FRAMING_LABEL_MIN_PX), so the fields
 	// are too small to make out at the zoom shown; false while none is drawn.
 	framingsSmall?: boolean
+	// Angular width of the sky across the middle of the view, in radians (viewFieldWidth of ./viewfield); absent before
+	// the map is first measured.
+	fieldOfView?: number
 }
 
 // Loading state of the map data of the current map.
@@ -467,13 +471,22 @@ export class Planetarium {
 				if (!object) this.#selectSkyPoint(coordinate)
 			}),
 			this.celestial.on('updateEnd', ({ time }) => this.#updateEnded(time)),
+			this.celestial.on('viewTransformChange', () => this.#measureFieldOfView()),
+			this.celestial.on('resize', () => this.#measureFieldOfView()),
 			this.celestial.on('panStart', () => {
 				skyState.following = false
 			}),
 			subscribe(spiceKernelsState, () => this.#followLibrary()),
 		]
 		this.#followLibrary()
+		this.#measureFieldOfView()
 		this.load()
+	}
+
+	// Measures the field of view of the view shown (planetariumState.fieldOfView), at every change of its zoom, pan, or
+	// size.
+	#measureFieldOfView() {
+		planetariumState.fieldOfView = viewFieldWidth((x, y) => this.celestial.screenToEquatorial(x, y), this.#host.clientWidth, this.#host.clientHeight)
 	}
 
 	// Instant the map shows, Unix milliseconds (UTC).

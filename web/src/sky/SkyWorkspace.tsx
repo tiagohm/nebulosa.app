@@ -33,6 +33,7 @@ import { changeSkyObserver, type SkyPanelView, selectSkyObject, skyState } from 
 import { SkySearch } from './SkySearch'
 import { SkyView } from './SkyView'
 import { TimeController } from './TimeController'
+import { formatViewField } from './viewfield'
 
 // Sky workspace: explores the sky on the tab's star map (./planetarium), independently of any connection
 // or equipment. It shows the map, a tooltip for the hovered object, the search, the Object Inspector of
@@ -316,6 +317,7 @@ export function SkyWorkspace() {
 				<div className="relative isolate min-h-0 flex-1">
 					<SkyView planetarium={map} />
 					<HoverTooltip celestial={map.celestial} names={() => map.names} />
+					<FieldOfViewReadout />
 					{status === 'loading' && <p className="pointer-events-none absolute bottom-3 left-3 m-0 text-xs text-ink-300">Loading the sky catalog…</p>}
 					{((handoffs.intent && coordinateHidden) || hiddenSelection) && (
 						<div className="pointer-events-none absolute inset-x-3 top-3 flex flex-col gap-1 text-xs text-ink-200">
@@ -345,4 +347,12 @@ export function SkyWorkspace() {
 			</div>
 		</WorkspaceLayout>
 	)
+}
+
+// Field of view of the map in its bottom-right corner, as Stellarium shows it: the angular width of the sky across the
+// middle of the view. Reads only that value of the map state, so zooming renders this alone.
+function FieldOfViewReadout() {
+	const { fieldOfView } = useSnapshot(planetariumState)
+	if (fieldOfView === undefined || !(fieldOfView > 0)) return null
+	return <p className="pointer-events-none absolute right-3 bottom-3 m-0 text-xs text-ink-300 tabular-nums">FOV {formatViewField(fieldOfView)}</p>
 }

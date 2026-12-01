@@ -61,7 +61,8 @@ async function kept(): Promise<KeptImage> {
 	const view = state.views[key]
 	setImageView(state, key, { kind: 'manual', scale: 2, center: { x: 1, y: 1 } })
 	view.display.applied = BRIGHTER
-	view.stars.visible = false
+	view.stars.acceptedOnly = true
+	view.hiddenOverlays['star-detection'] = true
 	view.stars.selected = { jobId: 'stars-1', index: 0 }
 	view.plateSolving.selected = 'solve-1'
 	view.plateSolving.grid = true
@@ -76,7 +77,7 @@ describe('kept images', () => {
 		const value = await kept()
 
 		expect(value).toMatchObject({ path: '/data/m31.fits', imageId: 'opened-1', tool: 'plate-solver' })
-		expect(value.view).toMatchObject({ view: { kind: 'manual', scale: 2, center: { x: 1, y: 1 } }, display: BRIGHTER, stars: { visible: false, acceptedOnly: false }, plateSolving: { selected: 'solve-1', grid: true }, statisticsArea: { left: 0, top: 0, width: 2, height: 2 } })
+		expect(value.view).toMatchObject({ view: { kind: 'manual', scale: 2, center: { x: 1, y: 1 } }, display: BRIGHTER, stars: { acceptedOnly: true }, hiddenOverlays: { 'star-detection': true }, plateSolving: { selected: 'solve-1', grid: true }, statisticsArea: { left: 0, top: 0, width: 2, height: 2 } })
 		expect(value.view.astrometry.markers).toHaveLength(1)
 		expect(JSON.stringify(value)).not.toContain('stars-1')
 		expect(JSON.stringify(value)).not.toContain('blob:')
@@ -113,7 +114,7 @@ describe('restore', () => {
 
 		expect(snapshot(state.documents)).toMatchObject([{ key: 'k1', name: 'm31.fits', status: 'ready', info: { id: 'held' } }])
 		expect(state.tools.k1.tool).toBe('plate-solver')
-		expect(snapshot(state.views.k1)).toMatchObject({ view: { kind: 'manual', scale: 2 }, display: { applied: BRIGHTER }, stars: { visible: false }, plateSolving: { selected: 'solve-1', grid: true }, statistics: { area: { width: 2 } } })
+		expect(snapshot(state.views.k1)).toMatchObject({ view: { kind: 'manual', scale: 2 }, display: { applied: BRIGHTER }, stars: { acceptedOnly: true }, hiddenOverlays: { 'star-detection': true }, plateSolving: { selected: 'solve-1', grid: true }, statistics: { area: { width: 2 } } })
 		expect(state.views.k1.stars.selected).toBeUndefined()
 		expect(calls[0]).toMatchObject({ url: '/api/images/held/claim', method: 'POST', body: { client: 'after' } })
 		expect(calls.some((call) => call.url === '/api/images')).toBeFalse()

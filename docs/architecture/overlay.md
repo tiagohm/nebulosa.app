@@ -24,6 +24,7 @@ A single mechanism keeps every tool's drawings aligned with the pixels at any zo
 - Celestial-coordinate overlays need a WCS of that same image; without one they are unavailable, never approximated.
 - Toolkit results are 0-based pixels with integer centres; `fitsToViewer` of `web/src/platesolving/wcs.ts` is the only conversion from a FITS pixel to a viewer point.
 - Hiding every overlay of a document also disables clicks, measure modes, and drawing actions, so nothing acts on what cannot be seen; the Guiding star pick and the coordinate readout stay.
+- A tool that draws over the image hides only its own overlay, per document, from the header of its panel, the one place that shows or hides it; this disables that tool's clicks, measure modes, and drawing actions the same way, and leaves its settings and the other overlays as they are.
 - A region of interest is a region in image pixels and never changes a camera's physical subframe.
 - There is no screen-space layer: sizes constant on screen are derived from the view scale.
 - The orientation of a view turns the image by quarter turns and mirrors it on screen only: pixels, results, clicks, the cursor, and every coordinate stay in native image pixels, and the image is never resampled.

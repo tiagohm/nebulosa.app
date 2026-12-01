@@ -85,8 +85,6 @@ export interface ImageDisplayState {
 
 // Star detection of a document as the tab shows it: how its markers are shown. The request is the profile's.
 export interface ImageStarsState {
-	// Whether the markers of the latest result are drawn.
-	visible: boolean
 	// Whether only the accepted stars are drawn.
 	acceptedOnly: boolean
 	// Selected star: its index in the result of a job, which only counts while that result is shown.
@@ -96,8 +94,6 @@ export interface ImageStarsState {
 // Streak detection of a document as the tab shows it: how its lines are shown and which context the next detection
 // sends. The settings are the profile's; nothing here runs a detection.
 export interface ImageStreaksState {
-	// Whether the lines of the latest result are drawn.
-	visible: boolean
 	// Whether each line is labeled with its number.
 	labels: boolean
 	// Whether the next detection classifies with the plate solution shown, when it is a completed job of the image.
@@ -235,6 +231,9 @@ export interface ImageViewState {
 	annotation: ImageAnnotationState
 	// Area the statistics of the Image Inspector measure.
 	statistics: ImageStatisticsViewState
+	// Tools whose overlay the operator keeps off the image, from the toggle of the tool's panel; a tool absent or false draws
+	// it. It hides only the drawing, never the result or the tool's other settings.
+	hiddenOverlays: Partial<Record<ImageToolId, boolean>>
 	// Whether every overlay of the image is kept off it, whatever each one's own setting; absent draws them.
 	overlaysHidden?: boolean
 }
@@ -513,12 +512,13 @@ export function newView({ annotation }: ImageToolPreferences = DEFAULT_IMAGE_TOO
 		view: FIT_VIEW,
 		display: { showOriginal: false },
 		renderPending: false,
-		stars: { visible: true, acceptedOnly: false },
-		streaks: { visible: true, labels: true, useSolution: true, useStars: true },
+		stars: { acceptedOnly: false },
+		streaks: { labels: true, useSolution: true, useStars: true },
 		plateSolving: { request: { ...DEFAULT_PLATE_SOLVE_REQUEST }, overlay: true, grid: false },
 		astrometry: { measurements: [], markers: [] },
 		annotation: { ...annotation, layers: { ...annotation.layers }, bodies: { ...annotation.bodies } },
 		statistics: {},
+		hiddenOverlays: {},
 	}
 }
 
@@ -674,7 +674,7 @@ export function centerImageView(state: ImagesState, key: string, point: Point) {
 }
 
 // Changes how the star markers of a document are shown. Ignored for an unknown key.
-export function setStarMarkers(state: ImagesState, key: string, patch: Partial<Pick<ImageStarsState, 'visible' | 'acceptedOnly'>>) {
+export function setStarMarkers(state: ImagesState, key: string, patch: Partial<Pick<ImageStarsState, 'acceptedOnly'>>) {
 	const stars = state.views[key]?.stars
 	if (stars) Object.assign(stars, patch)
 }
@@ -722,6 +722,18 @@ export function selectPlateSolution(state: ImagesState, key: string, selected: s
 export function setPlateSolveOverlay(state: ImagesState, key: string, patch: Partial<Pick<ImagePlateSolvingState, 'overlay' | 'grid'>>) {
 	const plateSolving = state.views[key]?.plateSolving
 	if (plateSolving) Object.assign(plateSolving, patch)
+}
+
+// Returns whether the overlay of a tool is drawn by its own toggle, whatever the toggle hiding every overlay says.
+export function toolOverlayShown(view: Pick<ImageViewState, 'hiddenOverlays'>, tool: ImageToolId): boolean {
+	return view.hiddenOverlays[tool] !== true
+}
+
+// Hides the overlay of a tool on a document, or draws it again as it was; changes none of the tool's settings and none
+// of the other overlays. Ignored for an unknown key.
+export function toggleToolOverlay(state: ImagesState, key: string, tool: ImageToolId) {
+	const view = state.views[key]
+	if (view) view.hiddenOverlays[tool] = toolOverlayShown(view, tool)
 }
 
 // Hides every overlay of a document, or draws them again as they were; changes none of their settings. Ignored for an

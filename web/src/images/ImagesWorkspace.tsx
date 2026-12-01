@@ -79,6 +79,8 @@ import {
 	setImageView,
 	shownRendering,
 	toggleImageOverlays,
+	toggleToolOverlay,
+	toolOverlayShown,
 	toggleOriginal,
 } from './images'
 import { ImageToolBar } from './ImageToolBar'
@@ -121,8 +123,9 @@ import { IMAGE_TOOL_DEFINITIONS, type ImageToolId, imageToolsFor } from './tools
 // (selecting and editing measurements), then Star Detection, the Star Profile Inspector (measuring the star at the
 // click, a star detected there if any), Streak Detection, and Annotation. The toolbar hides every overlay of a document
 // and shows them again as they were; while hidden only the Guiding star pick stays, so a click or a measure never acts
-// on what cannot be seen. With Inspect Pixels of the viewer toolbar on, the status line adds the native samples under
-// the pointer (PixelCursorStatus) after the sky coordinates of a solution.
+// on what cannot be seen. The header of the panel of a tool that draws over the image hides only that tool's overlay,
+// with the same effect on its clicks, measures, and area selection. With Inspect Pixels of the viewer toolbar on, the
+// status line adds the native samples under the pointer (PixelCursorStatus) after the sky coordinates of a solution.
 
 // Distance from the pointer a click looks for a star within, in screen pixels.
 const STAR_PICK_RADIUS = 8
@@ -163,13 +166,17 @@ export function ImagesWorkspace() {
 	const tool = activeTool(state)?.tool ?? 'inspector'
 	const definition = IMAGE_TOOL_DEFINITIONS[tool]
 	const Panel = definition.panel ?? ImageInspector
+	// Whether the overlay of a tool is drawn by the toggle of its panel's header.
+	const drawn = (id: ImageToolId) => !!view && toolOverlayShown(view, id)
 	const { result: stars } = useStarResult(document?.info?.id)
-	const markers = view?.stars.visible && stars ? stars : undefined
+	const markers = drawn('star-detection') && stars ? stars : undefined
 	const { result: streaks } = useStreakResult(document?.info?.id)
-	const lines = view?.streaks.visible && streaks ? streaks : undefined
+	const lines = drawn('streak-detection') && streaks ? streaks : undefined
 	const selectedStreak = lines && view?.streaks.selected?.jobId === lines.jobId ? view.streaks.selected.index : undefined
 	const plateSolution = usePlateSolution(document?.info?.id, view?.plateSolving.selected)
 	const { solution } = plateSolution
+	// Solution whose overlays (centre, grid, aids, measurements, and target offset) are drawn.
+	const solutionDrawn = drawn('plate-solver') ? solution : undefined
 	const { result: annotated } = useAnnotationResult(document?.info?.id)
 	const { result: searched } = useAnnotationResult(document?.info?.id, 'solarSystemBodies')
 	const localProjection = useMemo(() => annotated && projectAnnotations(annotated), [annotated])
@@ -181,30 +188,37 @@ export function ImagesWorkspace() {
 	const localShown = annotated !== undefined && annotationResults.includes(annotated)
 	const minorShown = searched !== undefined && annotationResults.includes(searched)
 	const annotation = useMemo(() => mergeProjections(localShown ? localProjection : undefined, minorShown ? minorProjection : undefined), [localShown, localProjection, minorShown, minorProjection])
+	const annotationDrawn = drawn('annotation') ? annotation : undefined
 	const selectedAnnotation = annotationResults.some((result) => result?.jobId === view?.annotation.selected?.jobId) ? view?.annotation.selected?.id : undefined
 	const astrometry = imageAstrometrySettings(activeProfile(profiles).settings)
-	const centered = solution && (view?.plateSolving.overlay || astrometry.orientation === 'center') ? solution : undefined
-	const grid = view?.plateSolving.grid ? solution : undefined
+	const centered = solutionDrawn && (view?.plateSolving.overlay || astrometry.orientation === 'center') ? solution : undefined
+	const grid = view?.plateSolving.grid ? solutionDrawn : undefined
 	const camera = useCameraOperationContext(document)
-	const guide = useTppaOverlay(document)
-	const ipolar = useIPolarOverlay(document)
-	const centering = useTargetCenteringOverlay(document)
-	const trails = useDarvOverlay(document)
+	const tppaOverlay = useTppaOverlay(document)
+	const guide = drawn('tppa') ? tppaOverlay : undefined
+	const ipolarOverlay = useIPolarOverlay(document)
+	const ipolar = drawn('ipolar') ? ipolarOverlay : undefined
+	const centeringOverlay = useTargetCenteringOverlay(document)
+	const centering = drawn('target-centering') ? centeringOverlay : undefined
+	const darvOverlay = useDarvOverlay(document)
+	const trails = drawn('darv') ? darvOverlay : undefined
 	const guiding = useGuidingOverlay(document)
+	// The guider's overlay; hiding it leaves the star pick, which works on the frame whatever is drawn.
+	const guidingDrawn = drawn('guiding') ? guiding : undefined
 	// A star is picked only on the session's current frame, and only while the guide output is not held.
 	const picking = tool === 'guiding' && guiding && !guiding.session.guideOutputHeld ? guiding.session : undefined
 	const mode = (document && modes[document.key]) ?? 'pan'
 	const imageInfo = document?.info
 	const reticle = !!document?.camera && reticles[document.key] === true
 	const starProfiling = tool === 'star-profile'
-	const starProfile = starProfiling ? starProfileOf(view, imageInfo?.id) : undefined
+	const starProfile = starProfiling && drawn('star-profile') ? starProfileOf(view, imageInfo?.id) : undefined
 	const profileSettings = starProfileSettings(activeProfile(profiles).settings)
 	const overlaysHidden = view?.overlaysHidden === true
 	const inspectPixels = useSnapshot(pixelInspection).enabled
 	const inspecting = tool === 'inspector'
-	const areaTool = useStatisticsAreaTool({ documentKey: document?.key, imageId: imageInfo?.id, image: imageInfo, enabled: inspecting && !!imageInfo && !overlaysHidden })
-	const statisticsArea = inspecting && imageInfo && (view?.statistics.area || areaTool) ? imageInfo.id : undefined
-	const hasOverlays = [markers, lines, solution, annotation, reticle, guide, ipolar, centering, trails, guiding, starProfile, statisticsArea].some(Boolean)
+	const areaTool = useStatisticsAreaTool({ documentKey: document?.key, imageId: imageInfo?.id, image: imageInfo, enabled: inspecting && !!imageInfo && !overlaysHidden && drawn('inspector') })
+	const statisticsArea = inspecting && drawn('inspector') && imageInfo && (view?.statistics.area || areaTool) ? imageInfo.id : undefined
+	const hasOverlays = [markers, lines, solutionDrawn, annotationDrawn, reticle, guide, ipolar, centering, trails, guidingDrawn, starProfile, statisticsArea].some(Boolean)
 	const astrometryTool = useAstrometryTool({
 		documentKey: document?.key,
 		imageId: document?.info?.id,
@@ -213,7 +227,7 @@ export function ImagesWorkspace() {
 		astrometry: view?.astrometry,
 		mode,
 		onModeChange: (next) => document && setModes((current) => ({ ...current, [document.key]: next })),
-		enabled: !!solution && !picking && !overlaysHidden,
+		enabled: !!solutionDrawn && !picking && !overlaysHidden,
 		editable: tool === 'plate-solver',
 	})
 	// Column of the tabs, the viewer, and the bottom area of a camera tab, which fills the screen on request.
@@ -267,7 +281,12 @@ export function ImagesWorkspace() {
 			context={toolBar}
 			contextFill
 			panelState={panelState}
-			panel={{ title: definition.panelTitle, content: <Panel key={document?.key} document={document} view={view} camera={camera} onOpen={() => setChoosing(true)} />, sheet: true }}
+			panel={{
+				title: definition.panelTitle,
+				actions: definition.overlay && document && view ? <ToolOverlayToggle documentKey={document.key} view={view} tool={tool} /> : undefined,
+				content: <Panel key={document?.key} document={document} view={view} camera={camera} onOpen={() => setChoosing(true)} />,
+				sheet: true,
+			}}
 		>
 			<div ref={viewerRef} className="flex h-full flex-col bg-base-000">
 				{state.documents.length > 0 && <DocumentTabs documents={state.documents} activeKey={state.activeKey} onClose={(key) => closeImage(imagesState, key)} />}
@@ -290,7 +309,7 @@ export function ImagesWorkspace() {
 									inspectPixels={inspectPixels}
 									reticle={reticle}
 									onToggleReticle={() => setReticles({ ...reticles, [document.key]: !reticle })}
-									measure={solution ? { mode, disabled: !!picking || overlaysHidden, onChange: (next) => setModes((current) => ({ ...current, [document.key]: next })) } : undefined}
+									measure={solution ? { mode, disabled: !!picking || overlaysHidden || !solutionDrawn, onChange: (next) => setModes((current) => ({ ...current, [document.key]: next })) } : undefined}
 									onSaveToServer={(format) => setSaving({ key: document.key, format })}
 								/>
 							)
@@ -302,19 +321,19 @@ export function ImagesWorkspace() {
 											{reticle && <Reticle {...size} />}
 											{grid && <WcsGridOverlay solution={grid} image={size} view={overlay} settings={astrometry.grid} />}
 											{centered && <WcsOverlay solution={centered} image={size} view={overlay} marker={view.plateSolving.overlay} arrows={astrometry.orientation === 'center'} />}
-											{annotation && <AnnotationOverlay projection={annotation} view={overlay} state={view.annotation} selected={selectedAnnotation} />}
+											{annotationDrawn && <AnnotationOverlay projection={annotationDrawn} view={overlay} state={view.annotation} selected={selectedAnnotation} />}
 											{guide && <TppaOverlay geometry={guide.geometry} alignment={guide.alignment} view={overlay} />}
 											{ipolar && <IPolarOverlay {...ipolar} view={overlay} />}
 											{trails && <DarvOverlay trails={trails} view={overlay} />}
-											{guiding && <GuidingOverlay overlay={guiding.overlay} view={overlay} />}
+											{guidingDrawn && <GuidingOverlay overlay={guidingDrawn.overlay} view={overlay} />}
 											{lines && <StreakOverlay result={lines} view={overlay} labels={view.streaks.labels} selected={selectedStreak} />}
 											{markers && <StarOverlay result={markers} view={overlay} acceptedOnly={view.stars.acceptedOnly} selected={view.stars.selected?.jobId === markers.jobId ? view.stars.selected.index : undefined} />}
 											{starProfile && <StarProfileOverlay state={starProfile} view={overlay} settings={profileSettings} />}
-											{solution && document?.info && <MeasurementOverlay solution={solution} imageId={document.info.id} image={size} view={overlay} astrometry={view.astrometry} />}
-											{solution && view.astrometry.target && <TargetOffsetOverlay solution={solution} image={size} view={overlay} target={view.astrometry.target} markers={view.astrometry.markers} />}
+											{solutionDrawn && document?.info && <MeasurementOverlay solution={solutionDrawn} imageId={document.info.id} image={size} view={overlay} astrometry={view.astrometry} />}
+											{solutionDrawn && view.astrometry.target && <TargetOffsetOverlay solution={solutionDrawn} image={size} view={overlay} target={view.astrometry.target} markers={view.astrometry.markers} />}
 											{centering && <TargetOffsetOverlay solution={centering.solution} image={size} view={overlay} target={centering.target} markers={[]} />}
 											{statisticsArea && <StatisticsAreaOverlay area={view.statistics.area} imageId={statisticsArea} view={overlay} />}
-											{solution && <WcsAidsOverlay solution={solution} image={size} view={overlay} cursor={cursor} crosshair={astrometry.crosshair} corner={astrometry.orientation === 'corner'} scaleBar={astrometry.scaleBar} />}
+											{solutionDrawn && <WcsAidsOverlay solution={solutionDrawn} image={size} view={overlay} cursor={cursor} crosshair={astrometry.crosshair} corner={astrometry.orientation === 'corner'} scaleBar={astrometry.scaleBar} />}
 										</>
 									)
 								: undefined
@@ -352,7 +371,7 @@ export function ImagesWorkspace() {
 													const index = pickStar(markers, point, STAR_PICK_RADIUS / overlay.scale, view.stars.acceptedOnly)
 													selectStar(imagesState, document.key, index === undefined ? undefined : { jobId: markers.jobId, index })
 												}
-											: starProfiling && document && imageInfo
+											: starProfiling && drawn('star-profile') && document && imageInfo
 												? (point, overlay) => {
 														if (!pixelAt(imageInfo, point)) return
 														const index = stars && pickStar(stars, point, STAR_PICK_RADIUS / overlay.scale, true)
@@ -364,9 +383,9 @@ export function ImagesWorkspace() {
 															const index = pickStreak(lines, point, STREAK_PICK_RADIUS / overlay.scale, selectedStreak)
 															selectStreak(imagesState, document.key, index === undefined ? undefined : { jobId: lines.jobId, index })
 														}
-													: annotation && view && document && tool === 'annotation'
+													: annotationDrawn && view && document && tool === 'annotation'
 														? (point, overlay) => {
-																const id = pickAnnotation(shownAnnotations(annotation, view.annotation), point, ANNOTATION_PICK_RADIUS / overlay.scale)
+																const id = pickAnnotation(shownAnnotations(annotationDrawn, view.annotation), point, ANNOTATION_PICK_RADIUS / overlay.scale)
 																const owner = id === undefined ? undefined : annotationResults.find((result) => result?.objects.some((object) => object.id === id))
 																selectAnnotation(imagesState, document.key, owner && id !== undefined ? { jobId: owner.jobId, id } : undefined)
 															}
@@ -419,7 +438,7 @@ export function ImagesWorkspace() {
 						status={menuStatus}
 						onStatus={setMenuStatus}
 						onClose={closeMenu}
-						unavailable={picking ? 'Guiding is picking a guide star.' : overlaysHidden ? 'The overlays are hidden.' : undefined}
+						unavailable={picking ? 'Guiding is picking a guide star.' : overlaysHidden ? 'The overlays are hidden.' : solutionDrawn ? undefined : 'The plate solving overlay is hidden.'}
 						onAddMarker={(point) => addMarker(imagesState, document.key, { point, visible: true })}
 						onMeasureFrom={astrometryTool.measureFrom}
 					/>
@@ -469,6 +488,23 @@ function OriginalToggle({ documentKey, view, info }: OriginalToggleProps) {
 	)
 }
 
+// Props of the overlay toggle of a tool's panel.
+interface ToolOverlayToggleProps {
+	// Key of the document shown.
+	readonly documentKey: string
+	// View state of the document.
+	readonly view: ImageViewState
+	// Tool of the panel, one that draws over the image.
+	readonly tool: ImageToolId
+}
+
+// Toggle of the header of a tool's panel that hides the tool's overlay on the document shown, or draws it again as it
+// was; the other overlays and the tool's own settings stay as they are.
+function ToolOverlayToggle({ documentKey, view, tool }: ToolOverlayToggleProps) {
+	const hidden = !toolOverlayShown(view, tool)
+	return <IconButton icon={hidden ? 'eyeOff' : 'eye'} label={hidden ? 'Show overlay' : 'Hide overlay'} pressed={hidden} onClick={() => toggleToolOverlay(imagesState, documentKey, tool)} />
+}
+
 // Full screen of the viewer column, as useFullscreen reports it.
 interface FullscreenControl {
 	// Whether the column fills the screen.
@@ -483,7 +519,7 @@ interface FullscreenControl {
 interface MeasureControl {
 	// Mode chosen.
 	readonly mode: AstrometryMode
-	// Whether the mode cannot be changed, as while Guiding picks a star or the overlays are hidden.
+	// Whether the mode cannot be changed, as while Guiding picks a star or the overlays, or those of Plate Solving, are hidden.
 	readonly disabled: boolean
 	// Chooses a mode.
 	readonly onChange: (mode: AstrometryMode) => void

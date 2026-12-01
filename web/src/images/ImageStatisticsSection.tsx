@@ -13,7 +13,7 @@ import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
 import { SectionHeading } from '../ui/SectionHeading'
 import { SegmentedControl } from '../ui/SegmentedControl'
-import { type ImageDocument, imagesState, type ImageViewState, setStatisticsArea } from './images'
+import { type ImageDocument, imagesState, type ImageViewState, setStatisticsArea, toolOverlayShown } from './images'
 import { cancelStatistics, loadStatisticsResult, runStatistics, statisticsState, statisticsView } from './statistics'
 import { startAreaSelection, statisticsAreaSelection, stopAreaSelection } from './statisticsArea'
 import { StatisticsHistogram, type StatisticsHistogramSeries } from './StatisticsHistogram'
@@ -103,6 +103,8 @@ export function ImageStatisticsSection({ document, view }: ImageStatisticsSectio
 	const selecting = useSnapshot(statisticsAreaSelection).documentKey === document.key
 	const imageId = document.status === 'ready' ? document.info?.id : undefined
 	const area = view?.statistics.area
+	// Whether every overlay, or that of the Image Inspector, is hidden, which keeps an area from being drawn.
+	const hidden = !!view && (view.overlaysHidden === true || !toolOverlayShown(view, 'inspector'))
 	const areaKey = area && `${area.left},${area.top},${area.width},${area.height}`
 	const { job, result, error, due } = statisticsView(state, document.key, imageId, area, open)
 	const active = isActive(job)
@@ -135,7 +137,7 @@ export function ImageStatisticsSection({ document, view }: ImageStatisticsSectio
 				<>
 					<DataRow label="Area">{result ? formatArea(result.area, result.width, result.height) : formatArea(area, info.width, info.height)}</DataRow>
 					<Actions>
-						<Button variant="secondary" disabled={view?.overlaysHidden === true} title={view?.overlaysHidden ? 'Show the overlays to draw an area.' : 'Drag over the image to choose the pixels measured.'} onClick={() => (selecting ? stopAreaSelection() : startAreaSelection(document.key))}>
+						<Button variant="secondary" disabled={hidden} title={hidden ? 'Show the overlay to draw an area.' : 'Drag over the image to choose the pixels measured.'} onClick={() => (selecting ? stopAreaSelection() : startAreaSelection(document.key))}>
 							{selecting ? 'Cancel Selection' : 'Select Area'}
 						</Button>
 						<Button variant="secondary" disabled={!area} title={area ? undefined : 'The whole image is measured.'} onClick={() => setStatisticsArea(imagesState, document.key, undefined)}>

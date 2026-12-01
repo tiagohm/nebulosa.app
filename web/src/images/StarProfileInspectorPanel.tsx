@@ -23,7 +23,7 @@ import { NumberInput } from '../ui/NumberInput'
 import { HeadedReadout } from '../ui/Readout'
 import { SectionHeading } from '../ui/SectionHeading'
 import { SegmentedControl } from '../ui/SegmentedControl'
-import { clearStarProfile, type ImageStarProfileState, imagesState, imageUnavailableReason, isMosaic } from './images'
+import { clearStarProfile, type ImageStarProfileState, imagesState, imageUnavailableReason, isMosaic, toolOverlayShown } from './images'
 import type { ImageToolPanelProps } from './tools'
 
 // Star Profile Inspector tool of the Images workspace: a click on a star of the image shown measures it on the server, on
@@ -78,7 +78,7 @@ export function StarProfileInspectorPanel({ document, view, onOpen }: ImageToolP
 
 	return (
 		<>
-			<Selection documentKey={document.key} state={state} star={star} settings={settings} unavailable={unavailable} hidden={view?.overlaysHidden === true} untrustedMosaic={!!info && !info.cfa && isMosaic(info)} />
+			<Selection documentKey={document.key} state={state} star={star} settings={settings} unavailable={unavailable} hidden={!!view && (view.overlaysHidden === true || !toolOverlayShown(view, 'star-profile'))} untrustedMosaic={!!info && !info.cfa && isMosaic(info)} />
 			{star && <Measurement imageId={star.imageId} star={star} settings={settings} selected={view?.plateSolving.selected} stale={state?.status === 'measuring'} />}
 			<Visualization settings={settings} fitted={fitted} />
 			<MeasurementSettings settings={settings} />
@@ -97,7 +97,8 @@ interface SelectionProps {
 	readonly settings: StarProfileSettings
 	// Why the document has no image yet.
 	readonly unavailable?: string
-	// Whether the overlays are hidden, which stops a click from selecting anything.
+	// Whether every overlay, or the overlay of the Star Profile Inspector, is hidden, which stops a click from selecting
+	// anything.
 	readonly hidden: boolean
 	// Whether the image is a mosaic with no trusted CFA pattern, whose samples are measured as they are.
 	readonly untrustedMosaic: boolean
@@ -128,7 +129,7 @@ function Selection({ documentKey, state, star, settings, unavailable, hidden, un
 
 	return (
 		<CollapsibleSection id="images.star-profile.selection" title="Selection" summary={selectionSummary(state, star)}>
-			{unavailable ? <Notice>{unavailable}</Notice> : hidden ? <Notice>The overlays are hidden: show them to select a star.</Notice> : !state && <Notice>Click a star in the image to measure it. It needs no star detection first.</Notice>}
+			{unavailable ? <Notice>{unavailable}</Notice> : hidden ? <Notice>The overlay is hidden: show it to select a star.</Notice> : !state && <Notice>Click a star in the image to measure it. It needs no star detection first.</Notice>}
 			{untrustedMosaic && <Notice>This mosaic has no trusted CFA pattern: its samples are measured as they are, not debayered.</Notice>}
 			{state && (
 				<>

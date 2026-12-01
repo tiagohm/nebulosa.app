@@ -116,9 +116,8 @@ function StreakDetection({ documentKey, imageId, streaks, selectedSolution, unav
 			{result && <SelectedStreak index={selectedIndex} streak={streak} classification={classification} />}
 			{streak && <StreakDetails streak={streak} classification={classification} />}
 			{result && streaks && (
-				<CollapsibleSection id="images.streak-detection.visualization" title="Visualization" summary={streaks.visible ? (streaks.labels ? 'Lines and numbers' : 'Lines') : 'Hidden'} defaultOpen={false}>
-					<Checkbox label="Show streaks" checked={streaks.visible} onChange={(visible) => setStreakView(imagesState, documentKey, { visible })} />
-					<Checkbox label="Show numbers" checked={streaks.labels} disabled={!streaks.visible} title={streaks.visible ? undefined : 'The streaks are hidden.'} onChange={(labels) => setStreakView(imagesState, documentKey, { labels })} />
+				<CollapsibleSection id="images.streak-detection.visualization" title="Visualization" summary={streaks.labels ? 'Lines and numbers' : 'Lines'} defaultOpen={false}>
+					<Checkbox label="Show numbers" checked={streaks.labels} onChange={(labels) => setStreakView(imagesState, documentKey, { labels })} />
 				</CollapsibleSection>
 			)}
 		</>

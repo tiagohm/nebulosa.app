@@ -43,6 +43,8 @@ import {
 	shownRendering,
 	summaryStretch,
 	toggleOriginal,
+	toggleToolOverlay,
+	toolOverlayShown,
 	DEFAULT_IMAGE_TOOL_PREFERENCES,
 } from './images'
 
@@ -457,12 +459,12 @@ describe('tool context', () => {
 })
 
 describe('star detection', () => {
-	test('a new document starts with shown markers and nothing selected', async () => {
+	test('a new document starts with every star and nothing selected', async () => {
 		const state = newState()
 		await openImage(state, '/a.fits', fakeIo().io)
 		const key = state.documents[0].key
 
-		expect(state.views[key]?.stars).toEqual({ visible: true, acceptedOnly: false })
+		expect(state.views[key]?.stars).toEqual({ acceptedOnly: false })
 	})
 
 	test('edits the markers of one document only', async () => {
@@ -475,21 +477,51 @@ describe('star detection', () => {
 
 		setStarMarkers(state, a, { acceptedOnly: true })
 		selectStar(state, a, { jobId: 'job-1', index: 3 })
-		expect(state.views[a]?.stars).toMatchObject({ visible: true, acceptedOnly: true, selected: { jobId: 'job-1', index: 3 } })
-		expect(state.views[b]?.stars).toEqual({ visible: true, acceptedOnly: false })
+		expect(state.views[a]?.stars).toMatchObject({ acceptedOnly: true, selected: { jobId: 'job-1', index: 3 } })
+		expect(state.views[b]?.stars).toEqual({ acceptedOnly: false })
 
 		// Editing and showing never reach the server.
 		expect(calls.length).toBe(requests)
 	})
 })
 
+describe('tool overlays', () => {
+	test('a new document draws the overlay of every tool', async () => {
+		const state = newState()
+		await openImage(state, '/a.fits', fakeIo().io)
+		const view = state.views[state.documents[0].key]
+
+		expect(toolOverlayShown(view, 'star-detection')).toBeTrue()
+		expect(toolOverlayShown(view, 'plate-solver')).toBeTrue()
+	})
+
+	test('hides and shows again the overlay of one tool of one document only, never reaching the server', async () => {
+		const state = newState()
+		const { io, calls } = fakeIo()
+		await openImage(state, '/a.fits', io)
+		await openImage(state, '/b.fits', io)
+		const [a, b] = state.documents.map((d) => d.key)
+		const requests = calls.length
+
+		toggleToolOverlay(state, a, 'star-detection')
+		expect(toolOverlayShown(state.views[a], 'star-detection')).toBeFalse()
+		expect(toolOverlayShown(state.views[a], 'streak-detection')).toBeTrue()
+		expect(toolOverlayShown(state.views[b], 'star-detection')).toBeTrue()
+		expect(state.views[a].overlaysHidden).toBeUndefined()
+
+		toggleToolOverlay(state, a, 'star-detection')
+		expect(toolOverlayShown(state.views[a], 'star-detection')).toBeTrue()
+		expect(calls.length).toBe(requests)
+	})
+})
+
 describe('streak detection', () => {
-	test('a new document starts with shown lines and labels, every context source, and nothing selected', async () => {
+	test('a new document starts with labels, every context source, and nothing selected', async () => {
 		const state = newState()
 		await openImage(state, '/a.fits', fakeIo().io)
 		const key = state.documents[0].key
 
-		expect(state.views[key]?.streaks).toEqual({ visible: true, labels: true, useSolution: true, useStars: true })
+		expect(state.views[key]?.streaks).toEqual({ labels: true, useSolution: true, useStars: true })
 	})
 
 	test('edits the lines and the context of one document only, never reaching the server', async () => {
@@ -502,8 +534,8 @@ describe('streak detection', () => {
 
 		setStreakView(state, a, { labels: false, useStars: false })
 		selectStreak(state, a, { jobId: 'job-1', index: 2 })
-		expect(state.views[a]?.streaks).toEqual({ visible: true, labels: false, useSolution: true, useStars: false, selected: { jobId: 'job-1', index: 2 } })
-		expect(state.views[b]?.streaks).toEqual({ visible: true, labels: true, useSolution: true, useStars: true })
+		expect(state.views[a]?.streaks).toEqual({ labels: false, useSolution: true, useStars: false, selected: { jobId: 'job-1', index: 2 } })
+		expect(state.views[b]?.streaks).toEqual({ labels: true, useSolution: true, useStars: true })
 		expect(calls.length).toBe(requests)
 	})
 })

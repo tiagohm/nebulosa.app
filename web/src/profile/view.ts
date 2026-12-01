@@ -29,10 +29,10 @@ export type ViewStorageArea = 'local' | 'session'
 // Storage areas of the browser, or none where one cannot be used.
 export type ViewStorages = Readonly<Partial<Record<ViewStorageArea, Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>>>>
 
-// Version of the shape of the documents; a document of another version is ignored and replaced, never migrated. 4: the
-// Sky draws the framings of the Framing tool (skyFraming keeps whether they are shown and which are hidden, no preset or
-// source).
-const VIEW_VERSION = 4
+// Version of the shape of the documents; a document of another version is ignored and replaced, never migrated. 5: the
+// open images keep the tools whose overlay is hidden (hiddenOverlays) instead of whether the stars and the streaks are
+// drawn.
+const VIEW_VERSION = 5
 
 // Prefix of the keys of this application in browser storage.
 const PREFIX = 'nebulosa:'

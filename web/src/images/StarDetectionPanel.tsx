@@ -90,8 +90,7 @@ function StarDetection({ documentKey, imageId, stars, unavailable }: StarDetecti
 			{result && <SelectedStar star={selected} />}
 			{result && stars && (
 				<CollapsibleSection id="images.star-detection.visualization" title="Visualization">
-					<Checkbox label="Show stars" checked={stars.visible} onChange={(visible) => setStarMarkers(imagesState, documentKey, { visible })} />
-					<Checkbox label="Accepted stars only" checked={stars.acceptedOnly} disabled={!stars.visible} onChange={(acceptedOnly) => setStarMarkers(imagesState, documentKey, { acceptedOnly })} />
+					<Checkbox label="Accepted stars only" checked={stars.acceptedOnly} onChange={(acceptedOnly) => setStarMarkers(imagesState, documentKey, { acceptedOnly })} />
 					<Notice>Click a star in the image to inspect it.</Notice>
 				</CollapsibleSection>
 			)}

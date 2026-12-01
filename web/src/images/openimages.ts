@@ -43,7 +43,7 @@ export interface KeptImageView {
 	// Display settings applied; absent when none were applied yet.
 	readonly display?: DisplaySettings
 	// How the star markers are drawn.
-	readonly stars: { readonly visible: boolean; readonly acceptedOnly: boolean }
+	readonly stars: { readonly acceptedOnly: boolean }
 	// How the streak lines are drawn and the context of the next streak detection.
 	readonly streaks: Omit<ImageStreaksState, 'selected'>
 	// Plate solving request, solution shown, and overlay; the solution shown counts only while the image is the same.
@@ -54,6 +54,8 @@ export interface KeptImageView {
 	readonly annotation: Omit<ImageAnnotationState, 'selected'>
 	// Rectangle of image pixels the statistics measure, in pixels; absent for the whole image.
 	readonly statisticsArea?: ImageRect
+	// Tools whose overlay is kept off the image.
+	readonly hiddenOverlays: Partial<Record<ImageToolId, boolean>>
 	// Whether every overlay is kept off the image.
 	readonly overlaysHidden?: boolean
 }
@@ -74,19 +76,20 @@ export interface KeptImage {
 
 // Returns what is kept of the view state of a document, as plain data of its own (the store's objects are proxies).
 export function keptImageView(view: ImageViewState): KeptImageView {
-	const { visible, labels, useSolution, useStars } = view.streaks
+	const { labels, useSolution, useStars } = view.streaks
 	const { measurements, markers, target } = view.astrometry
 	const { layers, labels: annotationLabels, outlines, motion, density, magnitudeLimit, bodies, centerSelected } = view.annotation
 
 	const kept: KeptImageView = {
 		view: view.view,
 		...(view.display.applied && { display: view.display.applied }),
-		stars: { visible: view.stars.visible, acceptedOnly: view.stars.acceptedOnly },
-		streaks: { visible, labels, useSolution, useStars },
+		stars: { acceptedOnly: view.stars.acceptedOnly },
+		streaks: { labels, useSolution, useStars },
 		plateSolving: view.plateSolving,
 		astrometry: { measurements, markers, ...(target && { target }) },
 		annotation: { layers, labels: annotationLabels, outlines, motion, density, magnitudeLimit, bodies, centerSelected },
 		...(view.statistics.area && { statisticsArea: view.statistics.area }),
+		hiddenOverlays: view.hiddenOverlays,
 		...(view.overlaysHidden && { overlaysHidden: true }),
 	}
 
@@ -110,6 +113,7 @@ export function applyKeptImageView(view: ImageViewState, kept: KeptImageView, sa
 	view.astrometry = structuredClone(kept.astrometry)
 	view.annotation = structuredClone(kept.annotation)
 	view.statistics = kept.statisticsArea ? { area: kept.statisticsArea } : {}
+	view.hiddenOverlays = { ...kept.hiddenOverlays }
 	view.overlaysHidden = kept.overlaysHidden
 }
 

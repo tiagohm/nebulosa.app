@@ -1,4 +1,4 @@
-import { NAIF_NAMES } from 'nebulosa/src/astronomy/ephemeris/kernels/naif'
+import { isComet, isMoon, isPlanetBarycenter, isPlanetCenter, isSmallBody, isSun, NAIF_NAMES } from 'nebulosa/src/astronomy/ephemeris/kernels/naif'
 import type { SpkKernelSet } from 'nebulosa/src/astronomy/ephemeris/kernels/spk.kernelset'
 import { analyticalEphemerisSource, type EphemerisSource, spkEphemerisSource } from 'nebulosa/src/astronomy/ephemeris/source'
 import type { GeographicPosition } from 'nebulosa/src/astronomy/observer/location'
@@ -69,12 +69,6 @@ export interface FieldBodies {
 // Bodies computed between two turns of the event loop, so a kernel of thousands of asteroids never holds it for long.
 const CHUNK = 500
 
-// First NAIF code of the small bodies: comets from 1000001, asteroids from 2000001.
-const FIRST_SMALL_BODY = 1_000_001
-
-// Last NAIF code of the comets of the JPL Small-Body Database.
-const LAST_COMET = 1_999_999
-
 // A body to place.
 interface Candidate {
 	// NAIF code.
@@ -91,9 +85,9 @@ interface Candidate {
 	readonly analytical: boolean
 }
 
-// Whether a NAIF code is a planet's center (x99) or a planet's system barycenter (1 to 9).
-function isPlanetCenter(code: number) {
-	return (code >= 1 && code <= 9) || (code > 100 && code < 1000 && code % 100 === 99)
+// Whether a NAIF code is a planet's center (x99) or a planet's system barycenter (1 to 9), which a satellite orbits.
+function isPlanetSystem(code: number) {
+	return isPlanetBarycenter(code) || isPlanetCenter(code)
 }
 
 // Codes of the natural satellites the kernels of a set hold: bodies other than the planets, the Earth, and the Moon
@@ -103,9 +97,9 @@ export function kernelSatellites(set: Pick<SpkKernelSet, 'bodies' | 'candidates'
 	const codes: number[] = []
 
 	for (const code of set.bodies) {
-		if (code <= 10 || code === 301 || isPlanetCenter(code)) continue
+		if (code <= 0 || isSun(code) || isMoon(code) || isPlanetSystem(code)) continue
 		const [first] = set.candidates(code)
-		if (first && isPlanetCenter(first.descriptor.center)) codes.push(code)
+		if (first && isPlanetSystem(first.descriptor.center)) codes.push(code)
 	}
 
 	return codes
@@ -114,7 +108,7 @@ export function kernelSatellites(set: Pick<SpkKernelSet, 'bodies' | 'candidates'
 // Codes of the small bodies the kernels of a set hold, comets and asteroids, other than the satellites.
 export function kernelMinorBodies(set: Pick<SpkKernelSet, 'bodies' | 'candidates'>, satellites: ReadonlySet<number>): number[] {
 	const codes: number[] = []
-	for (const code of set.bodies) if (code >= FIRST_SMALL_BODY && !satellites.has(code)) codes.push(code)
+	for (const code of set.bodies) if (isSmallBody(code) && !satellites.has(code)) codes.push(code)
 	return codes
 }
 
@@ -140,7 +134,7 @@ function candidates(snapshot: SpiceKernelSnapshot, names: ReadonlyMap<number, st
 	if (layers.minorBody && set) {
 		for (const code of kernelMinorBodies(set, satellites)) {
 			const photometry = snapshot.photometry?.get(code)
-			const comet = code <= LAST_COMET
+			const comet = isComet(code)
 			result.push({ naif: code, layer: 'minorBody', name: names.get(code) ?? String(code), typeName: comet ? 'Comet' : 'Asteroid', magnitude: photometry && magnitudeModel({ type: 'minorBody', spkId: String(code) }, photometry), analytical: false })
 		}
 	}

@@ -1,5 +1,5 @@
 import type { SkyNaturalSatellitePosition, SkyObjectCategory, SkyObjectRef, SkyPosition } from 'api'
-import { NAIF_NAMES } from 'nebulosa/src/astronomy/ephemeris/kernels/naif'
+import { isComet, NAIF_NAMES } from 'nebulosa/src/astronomy/ephemeris/kernels/naif'
 import { DEG2RAD, TAU } from 'nebulosa/src/core/constants'
 import { proxy, snapshot, subscribe } from 'valtio'
 import { formatFixed } from '../format'
@@ -11,7 +11,7 @@ import { Celestial, type CelestialObject, type CelestialOptions, type Constellat
 import { SKY_REALTIME_TICK_MS, type SkyClockMode, skyClock, skyTime } from './clock'
 import { applySkyDisplay, MAP_STAR_MAGNITUDE_LIMIT, type SkyDisplaySettings } from './display'
 import { fromDate, type ImageFootprint, ofDateMatrix, outlineLabel, type ScreenPoint, type SkyCoordinateIntent, type SkyPoint, toDate } from './footprint'
-import { isCometSpkId, type KernelBody, kernelBodies } from './kernels.sky'
+import { type KernelBody, kernelBodies } from './kernels.sky'
 import { mapDataCovers, type SkyMapCatalog, skyMapAt } from './mapdata'
 import { MeteorRadiantLayer, type MeteorRadiantTargets } from './meteors.sky'
 import type { MountPoint } from './mount'
@@ -1129,7 +1129,7 @@ export class Planetarium {
 	// within the limit of the zoom, and its name only where it fits.
 	#placeMinorBody(object: RememberedObject) {
 		const id = movingBodyId(object.ref)!
-		const comet = object.minorBody ? object.minorBody.kind === 'comet' : object.ref.kind === 'minorBody' && isCometSpkId(object.ref.spkId)
+		const comet = object.minorBody ? object.minorBody.kind === 'comet' : object.ref.kind === 'minorBody' && isComet(Number(object.ref.spkId))
 		const type: MovingBodyType = object.ref.kind === 'naturalSatellite' ? 'naturalSatellite' : comet ? 'comet' : 'asteroid'
 		const alwaysVisible = remembered.get(object.key) === object
 		let movingBody = this.#bodies.get(id)

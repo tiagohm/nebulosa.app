@@ -1,4 +1,5 @@
 import type { SatelliteObjectType, SatelliteSearchPage, SkyObjectRef, SkySearchResult } from 'api'
+import { NAIF_NAMES, naturalSatellitePlanet } from 'nebulosa/src/astronomy/ephemeris/kernels/naif'
 import { type ApiFetch, browserFetch, fetchJson } from '../http'
 import { addSkyFavorite, type ProfileState, removeSkyFavorite, satelliteFavorites, setSatelliteFavorite, skyFavorites } from '../profile/profile'
 import type { ProfileSettings, SkyFavorite } from '../profile/schema'
@@ -31,14 +32,11 @@ export function bodyTypeName(code: string) {
 	return code === '10' ? 'Star' : code === '301' ? 'Natural Satellite' : code === '999' ? 'Dwarf Planet' : 'Planet'
 }
 
-// Names of the planets and of Pluto that have natural satellites, by the digit that leads the NAIF codes of their
-// systems (4 for Mars to 9 for Pluto).
-const SATELLITE_SYSTEM_NAMES: Readonly<Record<number, string>> = { 4: 'Mars', 5: 'Jupiter', 6: 'Saturn', 7: 'Uranus', 8: 'Neptune', 9: 'Pluto' }
-
 // Returns the object type of a natural satellite by its NAIF code, naming the body it orbits: "Natural Satellite of
 // Jupiter" for 501 or 55501 (a provisional code leads with the digit of its system too).
 export function naturalSatelliteTypeName(naif: number) {
-	const system = SATELLITE_SYSTEM_NAMES[naif < 1000 ? Math.floor(naif / 100) : Math.floor(naif / 10000)]
+	const planet = naturalSatellitePlanet(naif)
+	const system = planet === undefined ? undefined : NAIF_NAMES[planet]
 	return system ? `Natural Satellite of ${system}` : 'Natural Satellite'
 }
 

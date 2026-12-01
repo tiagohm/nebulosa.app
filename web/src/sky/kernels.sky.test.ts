@@ -1,18 +1,10 @@
 import { expect, test } from 'bun:test'
 import type { SpiceKernelSummary } from 'api'
-import { isCometSpkId, kernelBodies } from './kernels.sky'
+import { kernelBodies } from './kernels.sky'
 
 function kernel(fields: Partial<SpiceKernelSummary>): SpiceKernelSummary {
 	return { id: 'k', sha256: '', name: '', sourceKind: 'horizons', bytes: 0, createdAt: 0, enabled: true, priority: 0, state: 'ready', readiness: 'ready', targets: [], segmentCount: 1, unsupportedSegments: 0, ...fields }
 }
-
-test('comets are told by their SPK-ID', () => {
-	expect(isCometSpkId('1000042')).toBe(true)
-	expect(isCometSpkId('1999999')).toBe(true)
-	expect(isCometSpkId('20000001')).toBe(false)
-	expect(isCometSpkId('2000433')).toBe(false)
-	expect(isCometSpkId('54000001')).toBe(false)
-})
 
 test('the Sky draws the small bodies of the Horizons, MPC, and element kernels the ephemeris may use, once each', () => {
 	const bodies = kernelBodies([

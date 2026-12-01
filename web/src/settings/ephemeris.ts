@@ -1,4 +1,5 @@
 import type { SpiceKernelSummary } from 'api'
+import { isMoon, isNaturalSatellite, isSmallBody } from 'nebulosa/src/astronomy/ephemeris/kernels/naif'
 
 // What the SPICE kernels of the server answer at an instant, for the Ephemeris Sources section of the Settings page: how
 // long the Sun, the Moon, the Earth, and the planets stay covered, how many planetary moons and small bodies are
@@ -8,9 +9,6 @@ import type { SpiceKernelSummary } from 'api'
 // NAIF codes every position of the map, the planners, and the events needs: the Sun, the Earth, the Moon, and the
 // barycenters of Mercury to Neptune.
 const MAJOR_BODIES: readonly number[] = [10, 399, 301, 1, 2, 3, 4, 5, 6, 7, 8]
-
-// First NAIF code of the small bodies: comets from 1000001, numbered asteroids from 2000001, and the extended codes.
-const FIRST_SMALL_BODY = 1000000
 
 // Coverage of the kernels at an instant.
 export interface EphemerisCoverage {
@@ -27,11 +25,6 @@ export interface EphemerisCoverage {
 	readonly notReady: readonly SpiceKernelSummary[]
 }
 
-// Whether a NAIF code names a planetary moon: 101 to 998 but the planets (x99) and the Moon (301).
-function isMoon(code: number) {
-	return code > 100 && code < 1000 && code % 100 !== 99 && code !== 301
-}
-
 // Coverage of the kernels at `epoch`, TDB seconds past J2000.
 export function ephemerisCoverage(kernels: readonly SpiceKernelSummary[], epoch: number): EphemerisCoverage {
 	const ready = kernels.filter((e) => e.readiness === 'ready' && e.start !== undefined && e.end !== undefined && e.start <= epoch && epoch <= e.end)
@@ -40,8 +33,8 @@ export function ephemerisCoverage(kernels: readonly SpiceKernelSummary[], epoch:
 
 	for (const kernel of ready) {
 		for (const code of kernel.targets) {
-			if (isMoon(code)) moons.add(code)
-			else if (code > FIRST_SMALL_BODY) smallBodies.add(code)
+			if (isNaturalSatellite(code) && !isMoon(code)) moons.add(code)
+			else if (isSmallBody(code)) smallBodies.add(code)
 		}
 	}
 

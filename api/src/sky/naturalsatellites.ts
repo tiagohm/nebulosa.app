@@ -1,4 +1,4 @@
-import { NAIF_NAMES } from 'nebulosa/src/astronomy/ephemeris/kernels/naif'
+import { isMoon, isNaturalSatellite, NAIF_NAMES, naturalSatellitePlanet } from 'nebulosa/src/astronomy/ephemeris/kernels/naif'
 import { analyticalEphemerisSource } from 'nebulosa/src/astronomy/ephemeris/source'
 import type { SkySearchResult, SolarSystemBodyCode } from './types'
 
@@ -22,24 +22,16 @@ export const NATURAL_SATELLITE_TYPE_NAME = 'Natural Satellite'
 // Planets whose moons with an analytical theory the map draws on its own: Jupiter, Saturn, Uranus, and Neptune.
 const GIANT_PLANETS: ReadonlySet<SolarSystemBodyCode> = new Set(['599', '699', '799', '899'])
 
-// Whether a NAIF code is a natural satellite of a planet or of Pluto other than the Earth's Moon: x01 to x98 of a planet
-// system (101 to 998), or a provisional code of JPL's satellite ephemerides, five digits led by the planet's digit
-// (55501, 65067, 75051, 85051). Barycenters, the Sun, the planets, and the small bodies are not.
-export function isNaturalSatelliteCode(code: number) {
-	return code > 100 && code < 100000 && code % 100 !== 99 && code !== 301
-}
-
-// Horizons command of the planet or dwarf planet a natural satellite orbits: the planet digit of its code (the hundreds
-// of a three-digit code, the ten-thousands of a provisional one), so 501 and 55501 orbit Jupiter (599).
+// Horizons command of the planet or dwarf planet a natural satellite orbits (the toolkit's naturalSatellitePlanet), so 501
+// and 55501 orbit Jupiter (599); `code` must be a natural satellite's.
 export function planetOf(code: number): SolarSystemBodyCode {
-	const digit = code < 1000 ? Math.floor(code / 100) : Math.floor(code / 10000)
-	return `${digit}99` as SolarSystemBodyCode
+	return String(naturalSatellitePlanet(code)) as SolarSystemBodyCode
 }
 
 // Every natural satellite of the NAIF names, by increasing code.
 export const NATURAL_SATELLITES: readonly NaturalSatellite[] = Object.entries(NAIF_NAMES)
 	.map(([code, name]) => Number(code))
-	.filter(isNaturalSatelliteCode)
+	.filter((code) => isNaturalSatellite(code) && !isMoon(code))
 	.sort((a, b) => a - b)
 	.map((naif) => ({ naif, name: NAIF_NAMES[naif], planet: planetOf(naif) }))
 

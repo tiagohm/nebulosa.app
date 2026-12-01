@@ -15,17 +15,17 @@ export interface SkyMapPalette {
 	readonly ink200: string
 	// Muted ink: star and constellation names and remembered catalog objects.
 	readonly ink300: string
-	// Graticule line: the grid and the constellation lines and boundaries.
+	// Graticule line: the equatorial grid and the constellation lines and boundaries.
 	readonly line: string
 	// Ember accent: the selection reticle.
 	readonly accent: string
 	// Marker of the connected mount.
 	readonly mount: string
-	// Local horizon.
+	// Local horizon and the azimuthal grid.
 	readonly horizon: string
 	// Celestial equator.
 	readonly equator: string
-	// Ecliptic.
+	// Ecliptic and the ecliptic grid.
 	readonly ecliptic: string
 	// Local meridian.
 	readonly meridian: string
@@ -90,8 +90,8 @@ export function skyMapFont(size: number) {
 	return `${size}px ${skyMapPalette().font}`
 }
 
-// Theme of the star map in the palette. Lines stay faint behind the stars; names are muted so the selection and the
-// bright objects lead.
+// Theme of the star map in the palette. Lines stay faint behind the stars, each grid but the equatorial one in the hue of
+// its reference line; names are muted so the selection and the bright objects lead.
 export function skyMapTheme(): PartialThemeOptions {
 	const p = skyMapPalette()
 
@@ -99,6 +99,8 @@ export function skyMapTheme(): PartialThemeOptions {
 		fontFamily: p.font,
 		stars: { labelColor: p.ink300, labelFont: skyMapFont(10) },
 		grid: { color: p.line, opacity: 0.35 },
+		azimuthalGrid: { color: p.horizon, opacity: 0.35 },
+		eclipticGrid: { color: p.ecliptic, opacity: 0.35 },
 		horizon: { color: p.horizon },
 		milkyWay: { lineColor: p.line, levelColors: [p.line, p.line, p.line, p.line, p.line] },
 		constellations: { color: p.line, opacity: 0.6, labelColor: p.ink300, labelFont: skyMapFont(10), labelOpacity: 0.75, lineColor: p.line, lineOpacity: 0.55, boundaryColor: p.line, boundaryOpacity: 0.35 },

@@ -75,6 +75,8 @@ const LAYER_CANVAS_GROUPS: Record<string, string> = {
 	horizon: 'sky',
 	milkyWay: 'sky',
 	grid: 'sky',
+	azimuthalGrid: 'sky',
+	eclipticGrid: 'sky',
 	referenceLines: 'sky',
 	constellations: 'sky',
 	constellationBoundaries: 'sky',
@@ -92,7 +94,7 @@ const LAYER_CANVAS_GROUPS: Record<string, string> = {
 const EQUATORIAL_GEOMETRY_MS = 365.25 * 86_400_000
 
 // Layers whose content depends on time and observer and must redraw after an astronomical update.
-const ASTRONOMICAL_DIRTY_LAYER_IDS = ['grid', 'referenceLines', 'milkyWay', 'constellations', 'constellationBoundaries', 'constellationLabels', 'deepSky', 'stars', 'movingBodies', 'satellites', 'shapes'] as const
+const ASTRONOMICAL_DIRTY_LAYER_IDS = ['grid', 'azimuthalGrid', 'eclipticGrid', 'referenceLines', 'milkyWay', 'constellations', 'constellationBoundaries', 'constellationLabels', 'deepSky', 'stars', 'movingBodies', 'satellites', 'shapes'] as const
 
 // Returns a wheel event's vertical delta in pixels, whatever its delta mode.
 function normalizedWheelDeltaY(event: WheelEvent) {
@@ -755,7 +757,9 @@ export class Celestial {
 			new BackgroundLayer(),
 			new HorizonLayer(),
 			new MilkyWayLayer(),
-			new GridLayer(),
+			new GridLayer('grid', 20, 'equatorial'),
+			new GridLayer('azimuthalGrid', 21, 'horizontal'),
+			new GridLayer('eclipticGrid', 22, 'ecliptic'),
 			new ReferenceLineLayer(),
 			new ConstellationLineLayer(),
 			new ConstellationBoundaryLayer(),

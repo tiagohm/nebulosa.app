@@ -139,6 +139,14 @@ export interface MovingBody {
 	selectable?: boolean
 }
 
+// Style of a coordinate grid.
+export interface GridTheme {
+	// Grid line and label color.
+	color: string
+	// Grid line opacity.
+	opacity: number
+}
+
 // Theme used by the Canvas layers; colors are CSS color strings and opacities are in [0, 1].
 export interface ThemeOptions {
 	// Sky background fill.
@@ -160,13 +168,12 @@ export interface ThemeOptions {
 		// Radius of the brightest star in pixels.
 		maxRadius: number
 	}
-	// Coordinate grid.
-	grid: {
-		// Grid line and label color.
-		color: string
-		// Grid line opacity.
-		opacity: number
-	}
+	// Equatorial grid.
+	grid: GridTheme
+	// Azimuthal grid of the observer's local sky.
+	azimuthalGrid: GridTheme
+	// Ecliptic grid of date.
+	eclipticGrid: GridTheme
 	// Horizon ring and cardinal points.
 	horizon: {
 		// Horizon line and label color.

@@ -1,6 +1,6 @@
 import { DEG2RAD, PI, PIOVERTWO, TAU } from 'nebulosa/src/core/constants'
 import type { Point, Size } from 'nebulosa/src/math/numerical/geometry'
-import { clamp } from 'nebulosa/src/math/numerical/math'
+import { clamp, type NumberArray } from 'nebulosa/src/math/numerical/math'
 import { STAR_COLOR_BUCKETS, STAR_RADIUS_BUCKETS, STAR_STYLE_BUCKETS, type StarCatalog } from './catalog'
 import {
 	type ProjectedPolylineObserver,
@@ -32,7 +32,7 @@ import { CONSTELLATION_LABEL_BOX_HEIGHT, scaledLabelBoxHeight } from './labels'
 import { DEFAULT_STAR_OPTIONS, DEFAULT_THEME, TRANSPARENT } from './options'
 import { movingBodyLayerId, sameObject } from './picking'
 import { meanObliquity } from './time'
-import type { CelestialObject, CelestialShape, ConstellationLine, MilkyWayRing, MilkyWayStep, MutableShapeRenderState, RenderState, ResolvedReferenceLineOptions, StarLayerOptions, ThemeOptions } from './types'
+import type { CelestialObject, CelestialShape, ConstellationLine, GridTheme, MilkyWayRing, MilkyWayStep, MutableShapeRenderState, RenderState, ResolvedReferenceLineOptions, StarLayerOptions, ThemeOptions } from './types'
 import { deepSkyLabelMagnitudeLimit, deepSkyMagnitude, deepSkyObjectMagnitudeLimit, isMovingBodyVisible, starSymbolMagnitudeLimit, stateDensityZoom } from './visibility'
 
 // Built-in Canvas layers of the star map, drawn back to front by z-index: background, horizon, Milky Way,
@@ -115,7 +115,7 @@ type GridBoundaryLabelRect = Point & Size
 
 // Grid line cached as base screen vertices.
 interface CachedGridLine {
-	// Label text (declination in degrees or right ascension in hours).
+	// Label text (latitude in degrees, or longitude in degrees or hours).
 	readonly label: string
 	// Base screen x of each vertex in pixels.
 	readonly x: Float32Array
@@ -303,9 +303,9 @@ function gridBoundaryLabelRectIntersects(a: GridBoundaryLabelRect, b: GridBounda
 	return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
 }
 
-// Draws a boxed grid label at an anchor unless it overlaps one of the first `occupiedCount` boxes; reuses
+// Draws a boxed grid label in `color` at an anchor unless it overlaps one of the first `occupiedCount` boxes; reuses
 // `occupied` entries and returns the new occupied count.
-function drawGridBoundaryLabel(ctx: CanvasRenderingContext2D, state: RenderState, label: string, point: GridBoundaryLabelPoint, occupied: GridBoundaryLabelRect[], occupiedCount: number) {
+function drawGridBoundaryLabel(ctx: CanvasRenderingContext2D, state: RenderState, color: string, label: string, point: GridBoundaryLabelPoint, occupied: GridBoundaryLabelRect[], occupiedCount: number) {
 	const fontSize = skyLabelSize(state, 9)
 	const metrics = ctx.measureText(label)
 	const width = Math.ceil(metrics.width) + GRID_BOUNDARY_LABEL_PADDING_X * 2
@@ -351,12 +351,55 @@ function drawGridBoundaryLabel(ctx: CanvasRenderingContext2D, state: RenderState
 
 	ctx.fillStyle = 'rgba(0, 0, 0, 0.68)'
 	ctx.fillRect(rect.x, rect.y, rect.width, rect.height)
-	ctx.fillStyle = state.theme.grid.color
+	ctx.fillStyle = color
 	ctx.fillText(label, x, y)
 	return occupiedCount + 1
 }
 
-// Equatorial grid every 10° of declination and 1 h of right ascension, labeled where lines leave the view.
+// Coordinate frame of a grid: equatorial (right ascension and declination), horizontal (azimuth from north through east,
+// and altitude), or ecliptic of date (longitude and latitude).
+export type GridFrame = 'equatorial' | 'horizontal' | 'ecliptic'
+
+// Layer id of a grid, which is also the key of its style in the theme.
+export type GridLayerId = 'grid' | 'azimuthalGrid' | 'eclipticGrid'
+
+// Lines of a grid and their labels.
+interface GridLines {
+	// Latitudes of the parallels in degrees, (−90, 90).
+	readonly parallels: readonly number[]
+	// Longitudes of the meridians in degrees, [0, 360).
+	readonly meridians: readonly number[]
+	// Label of the parallel at a latitude in degrees.
+	readonly parallelLabel: (latitude: number) => string
+	// Label of the meridian at a longitude in degrees.
+	readonly meridianLabel: (longitude: number) => string
+}
+
+// Returns the values from `from` to `to` inclusive every `step`, all in degrees.
+function degreeSteps(from: number, to: number, step: number) {
+	const values: number[] = []
+	for (let value = from; value <= to; value += step) values.push(value)
+	return values
+}
+
+// Meridians every 15° of longitude, the 24 hours of right ascension.
+const GRID_MERIDIANS = degreeSteps(0, 345, 15)
+
+// Label of a parallel: its latitude in whole degrees.
+const parallelDegreesLabel = (latitude: number) => latitude.toFixed(0)
+
+// Label of a meridian: its longitude in whole degrees.
+const meridianDegreesLabel = (longitude: number) => `${longitude.toFixed(0)}°`
+
+// Lines of each grid frame. Declination runs ±5° to ±85°, clear of the celestial equator; altitude runs 10° to 80°, the
+// horizon being drawn already and below it never shown; ecliptic latitude runs −80° to 80°.
+const GRID_LINES: Readonly<Record<GridFrame, GridLines>> = {
+	equatorial: { parallels: degreeSteps(-85, 85, 10), meridians: GRID_MERIDIANS, parallelLabel: parallelDegreesLabel, meridianLabel: (longitude) => `${longitude / 15}h` },
+	horizontal: { parallels: degreeSteps(10, 80, 10), meridians: GRID_MERIDIANS, parallelLabel: parallelDegreesLabel, meridianLabel: meridianDegreesLabel },
+	ecliptic: { parallels: degreeSteps(-80, 80, 10), meridians: GRID_MERIDIANS, parallelLabel: parallelDegreesLabel, meridianLabel: meridianDegreesLabel },
+}
+
+// Coordinate grid of one frame every 10° of latitude and 15° (1 h) of longitude, labeled where lines leave the view.
 export class GridLayer extends InternalLayer {
 	private readonly point = new Float32Array(2)
 	private readonly previous = new Float32Array(2)
@@ -370,23 +413,21 @@ export class GridLayer extends InternalLayer {
 	private readonly buildBreakBefore: number[] = []
 	private path = new Path2D()
 	private samplerState!: RenderState
-	// Fixed coordinate of the line being sampled in radians: declination for parallels, RA for meridians.
+	// Fixed coordinate of the line being sampled in radians: latitude for parallels, longitude for meridians.
 	private samplerAngle = 0
+	// Cosine of the mean obliquity of the ecliptic of the cached geometry, for the ecliptic frame.
+	private cosObliquity = 1
+	// Sine of the mean obliquity of the ecliptic of the cached geometry, for the ecliptic frame.
+	private sinObliquity = 0
 	private cachedRevision = -1
 	private labelCandidateCount = 0
 	private buildStartsSubpath = true
 
-	// Samples a declination parallel at right ascension t × 2π.
-	private readonly raSampler: ProjectedSampler = (t, out) => {
-		const ra = t * TAU
-		return this.samplerState.projectEquatorialBaseSample(ra, this.samplerAngle, out)
-	}
+	// Samples a parallel at longitude t × 2π.
+	private readonly parallelSampler: ProjectedSampler = (t, out) => this.sample(t * TAU, this.samplerAngle, out)
 
-	// Samples a right ascension meridian at declination −π/2 + t × π.
-	private readonly decSampler: ProjectedSampler = (t, out) => {
-		const dec = -PIOVERTWO + t * PI
-		return this.samplerState.projectEquatorialBaseSample(this.samplerAngle, dec, out)
-	}
+	// Samples a meridian at latitude −π/2 + t × π.
+	private readonly meridianSampler: ProjectedSampler = (t, out) => this.sample(this.samplerAngle, -PIOVERTWO + t * PI, out)
 
 	// Collects the emitted vertices of the line being cached.
 	private readonly cacheObserver: ProjectedPolylineObserver = {
@@ -409,41 +450,71 @@ export class GridLayer extends InternalLayer {
 		},
 	}
 
-	// Creates the grid layer.
-	constructor() {
-		super('grid', 20)
+	// Creates the grid layer `id`, ordered by `zIndex`, of the coordinate `frame`.
+	constructor(
+		override readonly id: GridLayerId,
+		zIndex: number,
+		private readonly frame: GridFrame,
+	) {
+		super(id, zIndex)
 	}
 
 	// Strokes the cached grid path and draws boundary labels derived from its base vertices.
 	render(ctx: CanvasRenderingContext2D, state: RenderState) {
+		const style = state.theme[this.id]
 		this.ensureCache(state)
 		ctx.save()
-		ctx.strokeStyle = state.theme.grid.color
-		ctx.globalAlpha = state.theme.grid.opacity
+		ctx.strokeStyle = style.color
+		ctx.globalAlpha = style.opacity
 		applyBasePathTransform(ctx, state)
 		ctx.lineWidth = 0.65 / state.transform.k
 		ctx.stroke(this.path)
 		ctx.restore()
 		this.collectLabelCandidates(state)
-		this.renderGridLabels(ctx, state)
+		this.renderGridLabels(ctx, state, style)
+	}
+
+	// Samples the point at a longitude and latitude in radians of the grid's frame into `out` in base screen pixels, and
+	// returns its visibility like the projection samplers of the render state.
+	private sample(longitude: number, latitude: number, out: NumberArray) {
+		switch (this.frame) {
+			case 'equatorial':
+				return this.samplerState.projectEquatorialBaseSample(longitude, latitude, out)
+			case 'horizontal':
+				return this.samplerState.projectHorizontalBaseSample(longitude, latitude, out)
+			case 'ecliptic': {
+				// Rotates the ecliptic unit vector about the x axis by the obliquity into the equatorial frame of date.
+				const cosLatitude = Math.cos(latitude)
+				const sinLatitude = Math.sin(latitude)
+				const y = cosLatitude * Math.sin(longitude)
+				return this.samplerState.projectEquatorialVectorBaseSample(cosLatitude * Math.cos(longitude), y * this.cosObliquity - sinLatitude * this.sinObliquity, y * this.sinObliquity + sinLatitude * this.cosObliquity, out)
+			}
+		}
 	}
 
 	// Rebuilds the cached grid path and vertices when projected geometry changed.
 	private ensureCache(state: RenderState) {
 		if (this.cachedRevision === state.projectedGeometryRevision) return
 
+		const lines = GRID_LINES[this.frame]
 		this.samplerState = state
 		this.path = new Path2D()
 		this.cachedLines.length = 0
 
-		for (let decDeg = -85; decDeg <= 85; decDeg += 10) {
-			this.samplerAngle = decDeg * DEG2RAD
-			this.cacheGridLine(state, 360, this.raSampler, decDeg.toFixed(0))
+		if (this.frame === 'ecliptic') {
+			const obliquity = meanObliquity(state.time)
+			this.cosObliquity = Math.cos(obliquity)
+			this.sinObliquity = Math.sin(obliquity)
 		}
 
-		for (let raHour = 0; raHour < 24; raHour += 1) {
-			this.samplerAngle = (raHour / 24) * TAU
-			this.cacheGridLine(state, 240, this.decSampler, `${raHour}h`)
+		for (const latitude of lines.parallels) {
+			this.samplerAngle = latitude * DEG2RAD
+			this.cacheGridLine(state, 360, this.parallelSampler, lines.parallelLabel(latitude))
+		}
+
+		for (const longitude of lines.meridians) {
+			this.samplerAngle = longitude * DEG2RAD
+			this.cacheGridLine(state, 240, this.meridianSampler, lines.meridianLabel(longitude))
 		}
 
 		this.cachedRevision = state.projectedGeometryRevision
@@ -518,18 +589,18 @@ export class GridLayer extends InternalLayer {
 		}
 	}
 
-	// Draws the label candidates that do not overlap earlier ones.
-	private renderGridLabels(ctx: CanvasRenderingContext2D, state: RenderState) {
+	// Draws the label candidates that do not overlap earlier ones in the grid's `style`.
+	private renderGridLabels(ctx: CanvasRenderingContext2D, state: RenderState, style: Readonly<GridTheme>) {
 		let labelRectCount = 0
 
-		ctx.globalAlpha = Math.min(0.95, Math.max(0.58, state.theme.grid.opacity + 0.28))
+		ctx.globalAlpha = Math.min(0.95, Math.max(0.58, style.opacity + 0.28))
 		ctx.font = skyLabelFont(state, 9)
 		ctx.textAlign = 'center'
 		ctx.textBaseline = 'middle'
 
 		for (let i = 0; i < this.labelCandidateCount; i++) {
 			const candidate = this.labelCandidates[i]
-			labelRectCount = drawGridBoundaryLabel(ctx, state, candidate.label, candidate, this.labelRects, labelRectCount)
+			labelRectCount = drawGridBoundaryLabel(ctx, state, style.color, candidate.label, candidate, this.labelRects, labelRectCount)
 		}
 
 		this.labelRects.length = labelRectCount

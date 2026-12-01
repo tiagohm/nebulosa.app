@@ -38,6 +38,14 @@ export const DEFAULT_THEME: ThemeOptions = {
 		color: LINE,
 		opacity: 0.35,
 	},
+	azimuthalGrid: {
+		color: LINE,
+		opacity: 0.35,
+	},
+	eclipticGrid: {
+		color: LINE,
+		opacity: 0.35,
+	},
 	horizon: {
 		color: INK,
 		fillBelowHorizon: TRANSPARENT,
@@ -98,6 +106,8 @@ const DEFAULT_LAYER_VISIBILITY: Record<string, boolean> = {
 	constellationLabels: true,
 	referenceLines: true,
 	grid: true,
+	azimuthalGrid: false,
+	eclipticGrid: false,
 	horizon: true,
 	deepSky: true,
 	movingBodies: true,
@@ -180,6 +190,8 @@ function mergeTheme(theme?: PartialThemeOptions): ThemeOptions {
 		fontFamily: theme?.fontFamily ?? DEFAULT_THEME.fontFamily,
 		stars: { ...DEFAULT_THEME.stars, ...theme?.stars },
 		grid: { ...DEFAULT_THEME.grid, ...theme?.grid },
+		azimuthalGrid: { ...DEFAULT_THEME.azimuthalGrid, ...theme?.azimuthalGrid },
+		eclipticGrid: { ...DEFAULT_THEME.eclipticGrid, ...theme?.eclipticGrid },
 		horizon: { ...DEFAULT_THEME.horizon, ...theme?.horizon },
 		milkyWay: { ...DEFAULT_THEME.milkyWay, ...theme?.milkyWay },
 		constellations: { ...DEFAULT_THEME.constellations, ...theme?.constellations },

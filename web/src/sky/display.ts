@@ -10,7 +10,7 @@ import type { ResolvedReferenceLinesOptions } from './celestial/celestial'
 // the zoom, or all of them (their disks; their names keep the limit) when the preference asks.
 
 // Layer of the star map a user can show or hide.
-export type SkyLayerId = 'stars' | 'starLabels' | 'deepSky' | 'movingBodies' | 'satellites' | 'meteorRadiants' | 'constellations' | 'constellationBoundaries' | 'constellationLabels' | 'grid' | 'celestialEquator' | 'ecliptic' | 'localMeridian'
+export type SkyLayerId = 'stars' | 'starLabels' | 'deepSky' | 'movingBodies' | 'satellites' | 'meteorRadiants' | 'constellations' | 'constellationBoundaries' | 'constellationLabels' | 'grid' | 'azimuthalGrid' | 'eclipticGrid' | 'celestialEquator' | 'ecliptic' | 'localMeridian'
 
 // Display preferences of the star map.
 export interface SkyDisplaySettings {
@@ -74,6 +74,8 @@ export const SKY_LAYERS: readonly SkyLayerDefinition[] = [
 	{ id: 'constellationBoundaries', label: 'Constellation boundaries', visible: false },
 	{ id: 'constellationLabels', label: 'Constellation names', visible: true },
 	{ id: 'grid', label: 'Equatorial grid', visible: true },
+	{ id: 'azimuthalGrid', label: 'Azimuthal grid', visible: false, localOnly: true },
+	{ id: 'eclipticGrid', label: 'Ecliptic grid', visible: false },
 	{ id: 'celestialEquator', label: 'Celestial equator', visible: true },
 	{ id: 'ecliptic', label: 'Ecliptic', visible: true },
 	{ id: 'localMeridian', label: 'Local meridian', visible: true, localOnly: true },

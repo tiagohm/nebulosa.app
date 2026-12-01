@@ -12,8 +12,8 @@ import { isSkyLayerAvailable, isSkyLayerVisible, MAP_STAR_MAGNITUDE_LIMIT, MIN_M
 // Display settings of the Sky workspace: the layers the star map shows, grouped into objects, names, and lines, and the
 // faintest stars it draws, set right under the Stars layer, kept in the active profile. Changes apply to the map in
 // place, keeping its center and zoom. Every layer drawn in a colour of its own shows its map symbol beside its name, in
-// one column, and the horizon of the local sky is keyed too, so the panel is also the map's legend. A layer of the local
-// sky only, on the equatorial chart, is unchecked, disabled, and left out of its section's count, with the way to set
+// one column, and the horizon of the local sky is keyed too, so the panel is also the map's legend. The equatorial grid is
+// shown at first, the azimuthal and ecliptic ones on request. A layer of the local sky only, on the equatorial chart, is unchecked, disabled, and left out of its section's count, with the way to set
 // the observing site that brings it back.
 
 // Group of layers shown as one collapsible section.
@@ -33,7 +33,7 @@ interface LayerGroup {
 const LAYER_GROUPS: readonly LayerGroup[] = [
 	{ id: 'sky.display.objects', title: 'Objects', layers: ['stars', 'deepSky', 'movingBodies', 'satellites', 'meteorRadiants'], defaultOpen: true },
 	{ id: 'sky.display.names', title: 'Names', layers: ['starLabels', 'constellationLabels'], defaultOpen: false },
-	{ id: 'sky.display.lines', title: 'Lines', layers: ['constellations', 'constellationBoundaries', 'grid', 'celestialEquator', 'ecliptic', 'localMeridian'], defaultOpen: true },
+	{ id: 'sky.display.lines', title: 'Lines', layers: ['constellations', 'constellationBoundaries', 'grid', 'azimuthalGrid', 'eclipticGrid', 'celestialEquator', 'ecliptic', 'localMeridian'], defaultOpen: true },
 ]
 
 // What a layer draws when its name alone does not say it, shown as the tooltip of its row.
@@ -42,6 +42,8 @@ const LAYER_HINTS: Partial<Record<SkyLayerId, string>> = {
 	satellites: 'The selected satellite and the favorite satellites only',
 	meteorRadiants: 'The radiants of the meteor showers active at the time shown',
 	grid: 'Lines every 1 h of right ascension and 10° of declination',
+	azimuthalGrid: 'Lines every 15° of azimuth and 10° of altitude',
+	eclipticGrid: 'Lines every 15° of ecliptic longitude and 10° of ecliptic latitude',
 	localMeridian: 'The meridian of the observing site, from north to south through the zenith',
 }
 
@@ -51,7 +53,8 @@ type SwatchId = SkyLayerId | 'horizon'
 // Legend symbols in a 28 × 12 box (CSS pixels of the SVG view box), drawn like the map draws them with the same tokens
 // (./palette and ./celestial/layers): an outlined deep-sky marker, one disc per kind of Solar System body (Sun, Moon,
 // planet, asteroid, comet), a satellite with its panels, a radiant with its rays, constellation lines solid and their
-// boundaries dashed in the faint line colour, the grid fainter and thinner, and each reference line in its hue.
+// boundaries dashed in the faint line colour, the grids fainter and thinner (the azimuthal and ecliptic ones in the hue of
+// the horizon and the ecliptic), and each reference line in its hue.
 const SWATCHES: Partial<Record<SwatchId, ReactNode>> = {
 	deepSky: <circle cx="14" cy="6" r="3.5" className="fill-none stroke-map-deep-sky" strokeWidth="1" />,
 	movingBodies: (
@@ -78,6 +81,8 @@ const SWATCHES: Partial<Record<SwatchId, ReactNode>> = {
 	constellations: <path d="M1 6h26" className="stroke-line-200" strokeWidth="1.25" />,
 	constellationBoundaries: <path d="M1 6h26" className="stroke-line-200" strokeWidth="1" strokeDasharray="3 3" />,
 	grid: <path d="M1 6h26" className="stroke-line-200" strokeOpacity="0.55" strokeWidth="0.75" />,
+	azimuthalGrid: <path d="M1 6h26" className="stroke-map-horizon" strokeOpacity="0.55" strokeWidth="0.75" />,
+	eclipticGrid: <path d="M1 6h26" className="stroke-map-ecliptic" strokeOpacity="0.55" strokeWidth="0.75" />,
 	celestialEquator: <path d="M1 6h26" className="stroke-map-equator" strokeWidth="1.5" />,
 	ecliptic: <path d="M1 6h26" className="stroke-map-ecliptic" strokeWidth="1.5" />,
 	localMeridian: <path d="M1 6h26" className="stroke-map-meridian" strokeWidth="1.5" />,
@@ -141,7 +146,7 @@ export function DisplayPanel({ sky, local, onSetObserver }: DisplayPanelProps) {
 						)}
 						{unavailable && (
 							<>
-								<Notice>The local meridian needs an observing site.</Notice>
+								<Notice>The azimuthal grid and the local meridian need an observing site.</Notice>
 								<Button variant="secondary" className="self-start" onClick={onSetObserver}>
 									Set Location
 								</Button>

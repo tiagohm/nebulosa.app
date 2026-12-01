@@ -22,6 +22,7 @@ The Earth orientation and nutation it installs are central: every hour angle, po
 - Reads the Sky clock and selection on request and can set the Sky clock; it never changes a device, the profile, or the status bar.
 - Its location and time zone follow [Observing Sites and Time Zones](observing-sites-and-time-zones.md), for the tool only.
 - Hosted by the Tools workspace (see [Tools Integration](tools-integration.md)); its state lives in the tab and is never persisted.
+- The IERS tables are downloaded from the hosts of [Online Services](online-services.md): the IERS, then its USNO mirror, or a custom URL.
 
 ## Rules and Limitations
 

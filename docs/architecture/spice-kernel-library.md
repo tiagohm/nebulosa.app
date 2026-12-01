@@ -20,6 +20,7 @@ The library lets the operator choose which kernels the server computes with, so 
 - Publishes change and job events through the event dispatcher, so acquisitions also reach [Notifications](notifications.md); the web mirrors the library in `SERVER_STORES`.
 - Acquisitions run as server jobs that outlive tabs but not a restart; no device is involved.
 - Hosted by the Tools workspace (see [Tools Integration](tools-integration.md)).
+- Horizons generations and MPC Orbit API integrations are asked at the hosts of [Online Services](online-services.md); the curated downloads keep their fixed URLs.
 
 ## Rules and Limitations
 

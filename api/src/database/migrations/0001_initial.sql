@@ -34,6 +34,19 @@ CREATE TABLE external_tool_settings (
 	updated_at INTEGER NOT NULL
 ) STRICT;
 
+-- Settings of the online services of the server (OnlineServices). A service without a row has never been saved and is
+-- asked at its built-in hosts.
+CREATE TABLE online_service_settings (
+	-- Service of the registry (OnlineServiceId).
+	service_id TEXT PRIMARY KEY,
+	-- Custom URL, the only one asked while set; NULL for the built-in hosts.
+	url TEXT,
+	-- Revision of the settings, increased by every save; >= 1.
+	revision INTEGER NOT NULL CHECK (revision > 0),
+	-- When the settings last changed, Unix milliseconds (UTC).
+	updated_at INTEGER NOT NULL
+) STRICT;
+
 -- Backlash compensation of each physical focuser (FocuserBacklashStore), by its connection id and device id, both stable
 -- across restarts and reconnects of the same endpoint. A focuser without a row has never been saved: compensation off.
 CREATE TABLE focuser_backlash (

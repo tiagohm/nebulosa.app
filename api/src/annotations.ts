@@ -16,6 +16,7 @@ import { toMeter } from 'nebulosa/src/math/units/distance'
 import { type AnalysisCompletion, type AnalysisEntry, type AnalysisJob, type AnalysisJobState, AnalysisScheduler } from './analysis'
 import { errorResponse } from './http'
 import type { ImageStore } from './images'
+import { builtInRequest, type OnlineRequest } from './onlineservices'
 import type { PlateSolvingService } from './platesolving'
 import { SOLAR_SYSTEM_BODIES, type SolarSystemBody } from './sky/bodies'
 import { type FieldConstellations, type FieldObject, type FieldObjects, type FieldQuery, julianYearsFromJ2000, movedByProperMotion } from './sky/catalog'
@@ -35,8 +36,9 @@ import type { SkyObjectRef } from './sky/types'
 // - simbad, the SIMBAD cone search of the CDS (the toolkit's simbadConeSearch): objects of every type by their main
 //   identifier, with the sizes of extended objects;
 // - gaia, Gaia DR3 through the VizieR TAP service of the CDS (the toolkit's VizierGaiaCatalog): stars only.
-// An online catalog is asked over the network under a time budget, under its own concurrency, and its result replaces
-// the local one as the catalog annotation shown; nothing is merged across catalogs. Positions are astrometric, on the
+// An online catalog is asked over the network, at the hosts of its online service (onlineservices.ts), under a time
+// budget and its own concurrency, and its result replaces the local one as the catalog annotation shown; nothing is
+// merged across catalogs. SkyBoT is asked at the hosts of its online service too. Positions are astrometric, on the
 // ICRS (J2000) equator of a plate solution, never apparent of date. Nothing is solved implicitly; the solar-system
 // bodies are left to the solar-system job.
 //
@@ -395,6 +397,9 @@ export interface AnnotationServiceOptions {
 	readonly gaia?: GaiaSearch
 	// Time an online catalog may take, in milliseconds, before the job fails as timeout.
 	readonly catalogTimeout?: number
+	// Request of the online services the default searches go through, at the hosts of the registry of the server; their
+	// built-in hosts by default.
+	readonly online?: OnlineRequest
 }
 
 // Provider of a job: the local catalog, SIMBAD, Gaia DR3, the SkyBoT cone search, or the ephemeris of the server.
@@ -417,10 +422,21 @@ const DEFAULT_CATALOG_TIMEOUT = 60000
 // Name of each online catalog in the messages of its jobs.
 const CATALOG_SERVICES: Readonly<Record<Exclude<AnnotationCatalog, 'local'>, string>> = { simbad: 'SIMBAD', gaia: 'VizieR' }
 
-// Default cone search of Gaia DR3, through the toolkit's VizieR catalog; the job's own signal bounds it, so the
-// catalog sets no timeout of its own.
-function vizierGaiaSearch(rightAscension: number, declination: number, radius: number, { magnitudeLimit, limit, signal }: GaiaSearchOptions) {
-	return new VizierGaiaCatalog({ signal, timeout: 0 }).queryRegion({ kind: 'cone', centerRA: rightAscension, centerDEC: declination, radius, magnitudeMax: magnitudeLimit, limit })
+// Returns the default cone search of SIMBAD, asked through online at the hosts of the service.
+function simbadSearch(online: OnlineRequest): SimbadSearch {
+	return (rightAscension, declination, radius, options) => online('simbad', (baseUrl) => simbadConeSearch(rightAscension, declination, radius, { ...options, baseUrl }), { signal: options?.signal ?? undefined })
+}
+
+// Returns the default cone search of Gaia DR3, through the toolkit's VizieR catalog asked through online at the hosts
+// of the service; the job's own signal bounds it, so the catalog sets no timeout of its own.
+function vizierGaiaSearch(online: OnlineRequest): GaiaSearch {
+	return (rightAscension, declination, radius, { magnitudeLimit, limit, signal }) => online('vizier', (baseUrl) => new VizierGaiaCatalog({ baseUrl, signal, timeout: 0 }).queryRegion({ kind: 'cone', centerRA: rightAscension, centerDEC: declination, radius, magnitudeMax: magnitudeLimit, limit }), { signal })
+}
+
+// Returns the default cone search of the solar-system objects, SkyBoT's, asked through online at the hosts of the
+// service.
+function skybotSearch(online: OnlineRequest): SolarSystemSearch {
+	return (time, rightAscension, declination, radius, options, signal) => online('skybot', (baseUrl) => coneSearch(time, rightAscension, declination, radius, { ...options, baseUrl }, signal), { signal })
 }
 
 // Most solar-system objects a solar-system job keeps, the brightest ones.
@@ -722,7 +738,7 @@ export class AnnotationService implements Disposable {
 		readonly plateSolving: Pick<PlateSolvingService, 'result' | 'solutions'>,
 		readonly sky: AnnotationSky,
 		readonly listener: AnnotationListener,
-		{ skybot = coneSearch, skybotTimeout = DEFAULT_SKYBOT_TIMEOUT, simbad = simbadConeSearch, gaia = vizierGaiaSearch, catalogTimeout = DEFAULT_CATALOG_TIMEOUT }: AnnotationServiceOptions = {},
+		{ online = builtInRequest, skybot = skybotSearch(online), skybotTimeout = DEFAULT_SKYBOT_TIMEOUT, simbad = simbadSearch(online), gaia = vizierGaiaSearch(online), catalogTimeout = DEFAULT_CATALOG_TIMEOUT }: AnnotationServiceOptions = {},
 	) {
 		this.#skybot = skybot
 		this.#skybotTimeout = skybotTimeout

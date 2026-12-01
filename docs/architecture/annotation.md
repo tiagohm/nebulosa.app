@@ -21,6 +21,7 @@ It turns a plate solution into named objects and links them to the rest of the a
 - The observation instant and site come from the image header, read by the toolkit (`core`).
 - Selected objects open in the [Sky Map](sky-map.md) at the current time or the image time. A natural satellite opens by its NAIF code; a minor body SkyBoT lists is looked up there by designation, and one of the kernels opens by its SPK-ID.
 - The drawing is an [Overlay](overlay.md); its defaults, including the catalog and the source of the solar-system search, come from the profile (see [Persistence and State](persistence-and-state.md)), and a run never holds the frame a camera tab shows (see [Capture Frames](capture-frames.md)).
+- SIMBAD, VizieR, and SkyBoT are asked at the hosts of [Online Services](online-services.md), so a mirror or a custom URL of each one is honored.
 
 ## Rules and Limitations
 

@@ -11,6 +11,7 @@ import { Timescale, timeUnix, toJulianDay, tdb } from 'nebulosa/src/astronomy/ti
 import { AU_KM, DAYSEC, SPEED_OF_LIGHT } from 'nebulosa/src/core/constants'
 import { normalizeAngle } from 'nebulosa/src/math/units/angle'
 import { errorResponse } from './http'
+import { builtInRequest, type OnlineRequest } from './onlineservices'
 import { SPICE_KERNEL_CATALOG, type SpiceCatalogEntry } from './spicekernels.catalog'
 import { downloadElementList, type ElementsBatchResult, integrateElementsBatch, LIST_TIMEOUT_MS, MPC_ELEMENT_LISTS, parseMpcElements, type SpiceElementList, type SpiceElementsObject, type SpiceElementsPreview } from './spicekernels.elements'
 import { type SpiceKernelJob, SpiceKernelJobs, type SpiceKernelJobContext, SpiceKernelQueueFullError } from './spicekernels.jobs'
@@ -348,8 +349,10 @@ export interface SpiceKernelLibraryOptions {
 	readonly fetch?: (url: string, init: RequestInit) => Promise<Response>
 	// Generator of Horizons SPK files.
 	readonly generate?: SpkGenerator
-	// Reader of MPC Orbit Database solutions.
+	// Reader of MPC Orbit Database solutions; the toolkit's, asked at the hosts of the MPC online service, by default.
 	readonly mpcOrbit?: MpcOrbitReader
+	// Request of the online services the default MPC reader goes through; the built-in hosts by default.
+	readonly online?: OnlineRequest
 	// Clock, Unix milliseconds.
 	readonly now?: () => number
 	// Longest wait for a curated download without receiving a byte, in milliseconds; DOWNLOAD_STALL_MS by default.
@@ -414,7 +417,8 @@ export class SpiceKernelLibrary implements Disposable {
 	) {
 		this.#fetch = options.fetch ?? ((url, init) => fetch(url, init))
 		this.#generate = options.generate ?? spkFile
-		this.#mpcOrbit = options.mpcOrbit ?? mpcOrbit
+		const online = options.online ?? builtInRequest
+		this.#mpcOrbit = options.mpcOrbit ?? ((designation, signal) => online('mpc', (baseUrl) => mpcOrbit(designation, signal, baseUrl), { signal }))
 		this.#now = options.now ?? Date.now
 		this.#downloadStallMs = options.downloadStallMs ?? DOWNLOAD_STALL_MS
 		this.#jobs = new SpiceKernelJobs((job) => this.publish({ type: 'spiceKernels:jobUpdated', epoch: this.#epoch, revision: ++this.#revision, job }), failureOf, this.#now)
@@ -795,7 +799,7 @@ export class SpiceKernelLibrary implements Disposable {
 		const id = Number(request.spkId)
 		// The fetch of the queue pauses it when JPL asks to slow down.
 		const options = { headers: this.queue.headers, fetch: (url: string, { signal }: { readonly signal?: AbortSignal }) => this.queue.fetch(url, signal) }
-		const file = await this.queue.run((signal) => this.#generate(id, window.start, window.end, signal, options), { timeoutMs: GENERATION_TIMEOUT_MS, signal: context.signal, key: `spk:${request.spkId}:${window.start}:${window.end}` })
+		const file = await this.queue.run((signal) => this.queue.online('horizons', (baseUrl) => this.#generate(id, window.start, window.end, signal, { ...options, baseUrl }), signal), { timeoutMs: GENERATION_TIMEOUT_MS, signal: context.signal, key: `spk:${request.spkId}:${window.start}:${window.end}` })
 
 		if (!file.spk) throw new SpiceKernelError(file.error?.trim() || 'Horizons did not generate the kernel.', 502, 'generationFailed')
 

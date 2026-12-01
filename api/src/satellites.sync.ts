@@ -1,4 +1,5 @@
-import { type CelestrakFetch, type CelestrakQuery, celestrakUserAgent, fetchCelestrak, parseCelestrakSourceKey } from './satellites.celestrak'
+import { builtInRequest, type OnlineRequest } from './onlineservices'
+import { type CelestrakAnswer, type CelestrakFetch, type CelestrakQuery, celestrakUserAgent, fetchCelestrak, parseCelestrakSourceKey } from './satellites.celestrak'
 import { normalizeOmmRecords, normalizeSatcatRecords } from './satellites.elements'
 import type { SatelliteSourceState, SatelliteStore } from './satellites.store'
 
@@ -56,6 +57,17 @@ export interface SatelliteSyncOptions {
 	readonly fetch?: CelestrakFetch
 	// Wall clock, Unix milliseconds.
 	readonly now?: () => number
+	// Request of the online services a download goes through; the built-in host by default.
+	readonly online?: OnlineRequest
+}
+
+// An answer of CelesTrak that is a failure of its host (no answer, or a refusal), carried through the online services so
+// the host is recorded as failing and the next one, if any, is asked.
+class CelestrakHostFailure extends Error {
+	// Creates the failure of an answer.
+	constructor(readonly answer: Extract<CelestrakAnswer, { status: 'refused' | 'unreachable' }>) {
+		super(answer.message)
+	}
 }
 
 // Interval of a provider, in milliseconds.
@@ -71,6 +83,7 @@ function blocksEverySource(status: number | undefined) {
 // Downloads of the CelesTrak sources, one at a time for the process.
 export class SatelliteSync {
 	readonly #fetch: CelestrakFetch
+	readonly #online: OnlineRequest
 	readonly #now: () => number
 	readonly #flights = new Map<string, Promise<SatelliteRefreshResult>>()
 	#queue: Promise<unknown> = Promise.resolve()
@@ -86,6 +99,26 @@ export class SatelliteSync {
 	) {
 		this.#fetch = options.fetch ?? fetch
 		this.#now = options.now ?? Date.now
+		this.#online = options.online ?? builtInRequest
+	}
+
+	// Asks the hosts of CelesTrak for a query in turn; the answer of the first host that answers, else the failure of the
+	// last one asked.
+	async #ask(query: CelestrakQuery, attemptAt: number): Promise<CelestrakAnswer> {
+		try {
+			return await this.#online(
+				'celestrak',
+				async (baseUrl) => {
+					const answer = await fetchCelestrak(this.#fetch, query, this.#userAgent, attemptAt, this.#stopped.signal, baseUrl)
+					if (answer.status === 'refused' || answer.status === 'unreachable') throw new CelestrakHostFailure(answer)
+					return answer
+				},
+				{ signal: this.#stopped.signal },
+			)
+		} catch (error) {
+			if (error instanceof CelestrakHostFailure) return error.answer
+			throw error
+		}
 	}
 
 	// Names the running version in the User-Agent of the next requests.
@@ -161,7 +194,7 @@ export class SatelliteSync {
 		const base: SatelliteSourceState = previous ?? { sourceKey: query.sourceKey, provider: query.provider, query: `${query.type}=${query.value}`, nextAllowedAt: 0, failures: 0, revision: 0 }
 		this.store.saveSource({ ...base, lastAttemptAt: attemptAt, nextAllowedAt: attemptAt + interval })
 
-		const answer = await fetchCelestrak(this.#fetch, query, this.#userAgent, attemptAt, this.#stopped.signal)
+		const answer = await this.#ask(query, attemptAt)
 
 		// A stop ended the request: it was never answered, so the source stays as it was before the attempt.
 		if (this.#stopped.signal.aborted) {

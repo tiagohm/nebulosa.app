@@ -3,6 +3,7 @@ import { type MeteorologyGrid, type MeteorologySample, type OpenMeteoForecast, o
 import { type AstronomicalSample, parseSevenTimer, SEVEN_TIMER_DECIMALS, type SevenTimerForecast, sevenTimerUrl } from './astroweather.seventimer'
 import type { EphemerisKernels } from './ephemeris.chain'
 import { errorResponse } from './http'
+import { builtInRequest, type OnlineRequest, type OnlineServiceId } from './onlineservices'
 import { fetchUpstream, RemoteCache, type UpstreamFetch, UpstreamInvalidError, UpstreamUnavailableError } from './remote'
 
 // Astro Weather: stateless, read-only forecasts of a place from two fixed public services, Open-Meteo for the weather and
@@ -104,6 +105,8 @@ export interface AstroWeatherOptions {
 	readonly now?: () => number
 	// Kernels of the SPICE Kernel Library the nights take the Sun and the Moon from; none by default.
 	readonly kernels?: EphemerisKernels
+	// Request of the online services the forecasts go through; the built-in hosts by default.
+	readonly online?: OnlineRequest
 }
 
 // Part of a service read for a forecast.
@@ -123,14 +126,16 @@ function failureCode(error: UpstreamUnavailableError): AstroWeatherErrorCode {
 // Forecasts of the places asked for, read from each service at most once per time to live and place.
 export class AstroWeatherService {
 	readonly #fetch: UpstreamFetch
+	readonly #online: OnlineRequest
 	readonly #now: () => number
 	readonly #openMeteo: RemoteCache<OpenMeteoForecast>
 	readonly #sevenTimer: RemoteCache<SevenTimerForecast>
 	readonly #nights: AstroWeatherNights
 
 	// Creates the service.
-	constructor({ fetch: upstream = (url, init) => fetch(url, init), now = Date.now, kernels }: AstroWeatherOptions = {}) {
+	constructor({ fetch: upstream = (url, init) => fetch(url, init), now = Date.now, kernels, online = builtInRequest }: AstroWeatherOptions = {}) {
 		this.#fetch = upstream
+		this.#online = online
 		this.#now = now
 		this.#nights = new AstroWeatherNights(kernels)
 		this.#openMeteo = new RemoteCache(OPEN_METEO_TTL_MS, now, { limit: FORECAST_CACHE_LIMIT, maxStaleMs: OPEN_METEO_MAX_STALE_MS, rememberFailure: true })
@@ -148,9 +153,11 @@ export class AstroWeatherService {
 		}
 	}
 
-	// Downloads the text of a forecast. A contentType of '' takes any type, for a service that mislabels its JSON.
-	async #download(url: string, contentType: string) {
-		const { bytes } = await fetchUpstream(this.#fetch, url, contentType, FORECAST_TIMEOUT_MS, FORECAST_MAX_BYTES)
+	// Downloads the text of a forecast of an online service at the URL `url` builds from the endpoint of each host in turn,
+	// the next host asked only when one is unavailable. A contentType of '' takes any type, for a service that mislabels
+	// its JSON.
+	async #download(id: Extract<OnlineServiceId, 'openMeteo' | 'sevenTimer'>, url: (endpoint: string) => string, contentType: string) {
+		const { bytes } = await this.#online(id, (endpoint) => fetchUpstream(this.#fetch, url(endpoint), contentType, FORECAST_TIMEOUT_MS, FORECAST_MAX_BYTES), { fallsOver: (error) => error instanceof UpstreamUnavailableError })
 		return new TextDecoder().decode(bytes)
 	}
 
@@ -158,7 +165,7 @@ export class AstroWeatherService {
 	async #meteorology(latitude: number, longitude: number): Promise<AstroWeatherMeteorology> {
 		const lat = +latitude.toFixed(OPEN_METEO_DECIMALS)
 		const lon = +longitude.toFixed(OPEN_METEO_DECIMALS)
-		const { source, value } = await this.#read('openMeteo', this.#openMeteo, `${lat}|${lon}`, async () => parseOpenMeteo(await this.#download(openMeteoUrl(lat, lon), 'application/json')))
+		const { source, value } = await this.#read('openMeteo', this.#openMeteo, `${lat}|${lon}`, async () => parseOpenMeteo(await this.#download('openMeteo', (endpoint) => openMeteoUrl(lat, lon, endpoint), 'application/json')))
 		return { source: { ...source, validFrom: value?.samples[0]?.time, validTo: value?.samples.at(-1)?.time }, grid: value?.grid, samples: value?.samples ?? [] }
 	}
 
@@ -166,7 +173,7 @@ export class AstroWeatherService {
 	async #astronomy(latitude: number, longitude: number): Promise<AstroWeatherAstronomy> {
 		const lat = +latitude.toFixed(SEVEN_TIMER_DECIMALS)
 		const lon = +longitude.toFixed(SEVEN_TIMER_DECIMALS)
-		const { source, value } = await this.#read('sevenTimer', this.#sevenTimer, `${lat}|${lon}`, async () => parseSevenTimer(await this.#download(sevenTimerUrl(lat, lon), '')))
+		const { source, value } = await this.#read('sevenTimer', this.#sevenTimer, `${lat}|${lon}`, async () => parseSevenTimer(await this.#download('sevenTimer', (endpoint) => sevenTimerUrl(lat, lon, endpoint), '')))
 		return { source: { ...source, modelRunAt: value?.modelRunAt, validFrom: value?.samples[0]?.time, validTo: value?.samples.at(-1)?.time }, cellDegrees: 10 ** -SEVEN_TIMER_DECIMALS, samples: value?.samples ?? [] }
 	}
 

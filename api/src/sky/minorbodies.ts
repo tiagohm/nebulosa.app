@@ -1,4 +1,4 @@
-import { assertSupportedSignature, SBD_BASE_URL, SEARCH_PATH, type SmallBodySearch, type SmallBodySearchFound, type SmallBodySearchModelParameter, type SmallBodySearchOrbit, type SmallBodySearchOrbitElement, type SmallBodySearchPhyscalParameter } from 'nebulosa/src/adapters/orbits/sbd'
+import { assertSupportedSignature, SEARCH_PATH, type SmallBodySearch, type SmallBodySearchFound, type SmallBodySearchModelParameter, type SmallBodySearchOrbit, type SmallBodySearchOrbitElement, type SmallBodySearchPhyscalParameter } from 'nebulosa/src/adapters/orbits/sbd'
 import { DEG2RAD } from 'nebulosa/src/core/constants'
 import { LruCache } from '../lrucache'
 import { SsdBusyError, SsdRequestQueue, SsdThrottledError, SsdTimeoutError } from '../ssd'
@@ -39,10 +39,16 @@ export type SbdbFetch = (text: string, signal: AbortSignal, selector: SbdbSelect
 // Fetches the SBDB lookup of `text` with the adapter's endpoint and parameters, honoring `signal`. A designation SBDB
 // cannot read is answered 400, which for `des` means it names no body.
 async function fetchSbdb(queue: SsdRequestQueue, text: string, signal: AbortSignal, selector: SbdbSelector): Promise<SmallBodySearch> {
-	const response = await queue.fetch(`${SBD_BASE_URL}${SEARCH_PATH}&${selector}=${encodeURIComponent(text)}`, signal)
-	const known = response.ok || response.status === 300 || response.status === 404 || (selector === 'des' && response.status === 400)
-	if (!known) throw new SbdbUnavailableError(`SBDB answered ${response.status}`)
-	return (await response.json()) as SmallBodySearch
+	return await queue.online(
+		'ssdApi',
+		async (baseUrl) => {
+			const response = await queue.fetch(`${baseUrl}${SEARCH_PATH}&${selector}=${encodeURIComponent(text)}`, signal)
+			const known = response.ok || response.status === 300 || response.status === 404 || (selector === 'des' && response.status === 400)
+			if (!known) throw new SbdbUnavailableError(`SBDB answered ${response.status}`)
+			return (await response.json()) as SmallBodySearch
+		},
+		signal,
+	)
 }
 
 // Parses a published number; undefined when empty or not finite.

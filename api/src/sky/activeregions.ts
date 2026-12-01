@@ -1,4 +1,5 @@
 import { errorResponse } from '../http'
+import { builtInRequest, type OnlineRequest, onlineService } from '../onlineservices'
 import { fetchUpstream, RemoteCache, type UpstreamFetch, UpstreamUnavailableError } from '../remote'
 
 // Active regions of the Sun from the NOAA SWPC solar regions feed, for the Sun Inspector. The feed
@@ -7,8 +8,8 @@ import { fetchUpstream, RemoteCache, type UpstreamFetch, UpstreamUnavailableErro
 // report: counting every record would mix days. Fields the feed leaves null are absent, never 0. The
 // report is a current observation, independent of the Sky clock; it is kept for 30 minutes.
 
-// URL of the NOAA SWPC solar regions feed.
-export const NOAA_SOLAR_REGIONS_URL = 'https://services.swpc.noaa.gov/json/solar_regions.json'
+// Built-in URL of the NOAA SWPC solar regions feed.
+export const NOAA_SOLAR_REGIONS_URL = onlineService('swpc').urls[0]
 
 // How long a report is fresh, in milliseconds (30 minutes; NOAA issues one a day).
 const REGIONS_TTL_MS = 30 * 60_000
@@ -127,16 +128,20 @@ export interface SolarActiveRegionsOptions {
 	readonly fetch?: UpstreamFetch
 	// Current time, Unix milliseconds; Date.now by default.
 	readonly now?: () => number
+	// Request of the online services the feed goes through; the built-in URL by default.
+	readonly online?: OnlineRequest
 }
 
 // Latest NOAA active region report.
 export class SolarActiveRegions {
 	readonly #fetch: UpstreamFetch
+	readonly #online: OnlineRequest
 	readonly #cache: RemoteCache<SolarRegionReport>
 
 	// Creates the service.
-	constructor({ fetch: upstream = (url, init) => fetch(url, init), now }: SolarActiveRegionsOptions = {}) {
+	constructor({ fetch: upstream = (url, init) => fetch(url, init), now, online = builtInRequest }: SolarActiveRegionsOptions = {}) {
 		this.#fetch = upstream
+		this.#online = online
 		this.#cache = new RemoteCache(REGIONS_TTL_MS, now)
 	}
 
@@ -144,7 +149,7 @@ export class SolarActiveRegions {
 	// something else than the feed, and no report was read before.
 	async report(): Promise<SunActiveRegionsResponse> {
 		const { value, fetchedAt, stale } = await this.#cache.get('regions', async () => {
-			const { bytes } = await fetchUpstream(this.#fetch, NOAA_SOLAR_REGIONS_URL, 'application/json', REGIONS_TIMEOUT_MS, REGIONS_MAX_BYTES)
+			const { bytes } = await this.#online('swpc', (url) => fetchUpstream(this.#fetch, url, 'application/json', REGIONS_TIMEOUT_MS, REGIONS_MAX_BYTES), { fallsOver: (error) => error instanceof UpstreamUnavailableError })
 			let records: unknown
 
 			try {

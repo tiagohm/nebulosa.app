@@ -19,6 +19,7 @@ Its night is the one definition of an observing night that the planning tools sh
 - Its nights are read in process by the [Observing Planner](observing-planner.md), [Meteor Showers](meteor-showers.md), and the [Jupiter](jupiter-observing-planner.md), [Saturn](saturn-observing-planner.md), and [Planet](planet-observing-planner.md) Observing Planners, and by the Tonight view of [Artificial Satellites](artificial-satellites.md); Meteor Showers also reads its forecast.
 - Observes from the active site, names nights in the site's zone, and shows times in the profile's display zone (see [Observing Sites and Time Zones](observing-sites-and-time-zones.md)); without a site it offers to choose one.
 - Keeps only the observing mode in the profile (see [Persistence and State](persistence-and-state.md)).
+- Open-Meteo and 7Timer! are asked at the hosts of [Online Services](online-services.md).
 
 ## Rules and Limitations
 

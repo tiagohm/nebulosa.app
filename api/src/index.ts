@@ -66,6 +66,7 @@ import { ObservatoryCameraStore } from './observatorycameras.store'
 import { createObservingPlannerRoutes, ObservingPlannerService } from './observingplanner'
 import { ObservingMinorBodyStore } from './observingplanner.minorbodies.store'
 import { ObservingPlanStore } from './observingplanner.store'
+import { createOnlineServicesRoutes, OnlineServices } from './onlineservices'
 import { createOperationHistoryRoutes, OperationRecorder } from './operationhistory'
 import { createOperationRoutes, OperationRegistry } from './operations'
 import { createOrbitalMechanicsRoutes, OrbitalMechanicsService } from './orbitalmechanics'
@@ -289,6 +290,7 @@ export type {
 	ExternalToolTestRequest,
 	TimeoutLimits,
 } from './externaltools'
+export type { OnlineRequest, OnlineRequestOptions, OnlineServiceConfig, OnlineServiceDefinition, OnlineServiceEvent, OnlineServiceHost, OnlineServiceId, OnlineServiceSaveRequest, OnlineServiceState, OnlineServiceUrlKind } from './onlineservices'
 export type { LeasedPhase, LeasedSession, LeasedStartResponse, LeaseOptions } from './leases'
 export type { CreateDirectoryRequest, DirectoryListing, FileEntry, FileErrorCode, FilePlace, FilePlaces } from './files'
 export type { FlatPanelIntensityRequest, FlatPanelLightRequest } from './flatpanels'
@@ -1053,6 +1055,13 @@ const EXCLUSIVE_DATABASE = process.env.NODE_ENV === 'production'
 // nothing.
 const database = new AppDatabase(DEFAULT_DATABASE_FILE, EXCLUSIVE_DATABASE)
 
+// Online services the server queries, each asked at its custom URL or else its built-in hosts in turn; every request
+// of an online service goes through it.
+const onlineServices = new OnlineServices(database, broadcast)
+
+// Every request of the process to JPL goes through the online services, so their custom URLs are honored.
+ssdRequests.useOnline(onlineServices.request)
+
 // Saved connections, observing sites, cameras and telescopes of the Equipment Catalog, and profiles of the operators, shared by every
 // tab and browser; the observatory cameras of a deleted site become shared by every site, and a deleted camera of the
 // catalog takes its bindings along and is forgotten by the captured frames.
@@ -1349,7 +1358,7 @@ const closeApproaches = new CloseApproachesService(minorBodies, ssdRequests, { k
 const orbitalMechanics = new OrbitalMechanicsService({ minorBodies, kernels: spiceKernels })
 
 // Forecasts of the Astro Weather tool, read from their public services and cached for every tab.
-const astroWeather = new AstroWeatherService({ kernels: spiceKernels })
+const astroWeather = new AstroWeatherService({ kernels: spiceKernels, online: onlineServices.request })
 
 // Target discovery and analysis of the Observing Planner, over the sky catalog and the nights of Astro Weather, and its
 // night plans in the operational database, sent to every tab once saved.
@@ -1384,7 +1393,7 @@ const planetPlanner = new PlanetPlannerService({ kernels: spiceKernels, night: (
 const meteorShowers = new MeteorShowersService({ store: new MeteorShowerStore(database), night: (request) => astroWeather.night(request), kernels: spiceKernels, publish: broadcast })
 
 // Earth orientation tables of the process, shared by the converter and, once installed, by every Time of the server.
-const earthOrientation = new EarthOrientationData()
+const earthOrientation = new EarthOrientationData({ online: onlineServices.request })
 
 // Conversions of the Astronomical Time Converter and the real-time reference of the status bar clock.
 const astronomicalTime = new AstronomicalTimeService(earthOrientation)
@@ -1392,19 +1401,19 @@ const astronomicalTime = new AstronomicalTimeService(earthOrientation)
 // Artificial satellite catalog of the operational database, its CelesTrak downloads under the provider's fair-use
 // rules, and the SGP4 predictions of the Artificial Satellites tool and the Sky.
 const satelliteStore = new SatelliteStore(database)
-const satelliteSync = new SatelliteSync(satelliteStore, () => satellites.changed())
+const satelliteSync = new SatelliteSync(satelliteStore, () => satellites.changed(), { online: onlineServices.request })
 const satellites = new SatelliteService(satelliteStore, satelliteSync, new SatelliteEphemeris((utc) => earthOrientation.coverage(utc), spiceKernels), broadcast)
 const satelliteAutoDownload = new SatelliteAutoDownload(satellites)
 
 // SPICE Kernel Library: the SPK files of the operational database and its directory, the runtime set the Sky ephemeris
 // evaluates, and the curated downloads and Horizons generations, which share the JPL queue. Its events go through the
 // dispatcher, so an acquisition that ends is also notified.
-const spiceKernelLibrary = new SpiceKernelLibrary(new SpiceKernelStore(database), spiceKernels, publish, ssdRequests)
+const spiceKernelLibrary = new SpiceKernelLibrary(new SpiceKernelStore(database), spiceKernels, publish, ssdRequests, { online: onlineServices.request })
 
 // Annotation of the image documents with the sky catalog, SkyBoT, and the solar-system bodies of the SPICE Kernel
 // Library and the analytical theories, through the WCS of each image. The small bodies of the kernels are named as the
 // library names them.
-const annotations = new AnnotationService(images, plateSolving, { ...annotationSky, bodies: (query, signal) => fieldBodies(spiceKernels.current(), spiceKernelLibrary.bodyNames(), query, signal) }, broadcast)
+const annotations = new AnnotationService(images, plateSolving, { ...annotationSky, bodies: (query, signal) => fieldBodies(spiceKernels.current(), spiceKernelLibrary.bodyNames(), query, signal) }, broadcast, { online: onlineServices.request })
 
 // Opens the operational database and brings its schema up to date, before anything is served, creates the Default
 // profile when it has none, and records the operations and the pointing model acquisitions a previous run left running
@@ -1629,6 +1638,7 @@ export const routes = {
 	...createFileRoutes(),
 	...createImageRoutes(images),
 	...createExternalToolsRoutes(externalTools),
+	...createOnlineServicesRoutes(onlineServices),
 	...createQuadIndexDownloadRoutes(quadIndexes),
 	...createObservatoryCameraRoutes(observatoryCameras),
 	...createWorkspaceRoutes(workspace),
@@ -1640,7 +1650,7 @@ export const routes = {
 	...createImageStatisticsRoutes(imageStatistics),
 	...createAnnotationRoutes(annotations),
 	...createCaptureFrameRoutes(captureFrames),
-	...createSkyApiRoutes(satelliteSkyAdapter(satellites), meteorShowerSkyAdapter(meteorShowers)),
+	...createSkyApiRoutes(satelliteSkyAdapter(satellites), meteorShowerSkyAdapter(meteorShowers), onlineServices.request),
 	...createLunarEclipseRoutes(lunarEclipses),
 	...createSolarEclipseRoutes(solarEclipses),
 	...createCloseApproachRoutes(closeApproaches),
@@ -1648,7 +1658,7 @@ export const routes = {
 	...createAstroWeatherRoutes(astroWeather),
 	...createObservingPlannerRoutes(observingPlanner),
 	...createFramingRoutes(framings),
-	...createHipsCutoutRoutes(new HipsCutouts()),
+	...createHipsCutoutRoutes(new HipsCutouts({ online: onlineServices.request })),
 	...createJupiterRoutes(jupiterPlanner),
 	...createSaturnRoutes(saturnPlanner),
 	...createPlanetaryEventsRoutes(planetaryEvents),

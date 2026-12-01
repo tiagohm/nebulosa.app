@@ -181,13 +181,14 @@ export class CloseApproachesService {
 
 	// Answers a page from the cache or CAD; `refresh` reads it again whatever its age.
 	async #page<Q>(query: CloseApproachQuery, filters: Q, page: number, pageSize: number, refresh: boolean, signal?: AbortSignal): Promise<CloseApproachPageResponse<Q>> {
-		const { page: read, fetchedAt } = await this.#read(closeApproachesUrl(query), refresh, signal)
+		const { page: read, fetchedAt } = await this.#read(query, refresh, signal)
 		return { query: filters, page, pageSize, total: read.total, rows: read.rows.map((row) => encounter(row, query.body)), fetchedAt, source: read.signature.source, sourceVersion: read.signature.version }
 	}
 
-	// Reads a page of CAD in a turn of the JPL queue, keeping only successes; offline, the page already read whatever its
-	// age, or CloseApproachesOfflineError.
-	async #read(url: string, refresh: boolean, signal?: AbortSignal): Promise<CachedPage> {
+	// Reads a page of CAD in a turn of the JPL queue, at the hosts of the SSD APIs, keeping only successes and caching it
+	// by its URL at the built-in host; offline, the page already read whatever its age, or CloseApproachesOfflineError.
+	async #read(query: CloseApproachQuery, refresh: boolean, signal?: AbortSignal): Promise<CachedPage> {
+		const url = closeApproachesUrl(query)
 		const cached = this.#pages.get(url)
 
 		if (this.#kernels.current().offline) {
@@ -197,7 +198,7 @@ export class CloseApproachesService {
 
 		if (cached && !refresh && this.#now() - cached.fetchedAt < PAGE_TTL_MS) return cached
 
-		const page = await this.#queue.run((taskSignal) => this.#download(url, taskSignal), { timeoutMs: this.#timeoutMs, signal, key: `cad:${url}` })
+		const page = await this.#queue.run((taskSignal) => this.#queue.online('ssdApi', (baseUrl) => this.#download(closeApproachesUrl(query, baseUrl), taskSignal), taskSignal), { timeoutMs: this.#timeoutMs, signal, key: `cad:${url}` })
 		const entry = { page, fetchedAt: this.#now() }
 		this.#pages.set(url, entry)
 		return entry

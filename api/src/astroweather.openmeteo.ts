@@ -1,3 +1,4 @@
+import { onlineService } from './onlineservices'
 import { UpstreamInvalidError } from './remote'
 
 // Open-Meteo adapter of Astro Weather: the fixed URL of the hourly forecast of a place and the reading of its answer. The
@@ -5,8 +6,8 @@ import { UpstreamInvalidError } from './remote'
 // above the ellipsoid of an observer is not the terrain height it expects. Upstream Unix seconds become Unix milliseconds
 // here, once. Values the service leaves null are absent, never 0.
 
-// Endpoint of the forecast API.
-const OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast'
+// Built-in endpoint of the forecast API.
+const OPEN_METEO_URL = onlineService('openMeteo').urls[0]
 
 // UTC forecast days requested: the dawn after the seventh local evening may fall on the eighth, whatever the time zone.
 const FORECAST_DAYS = 8
@@ -94,9 +95,10 @@ export interface OpenMeteoForecast {
 	readonly samples: readonly MeteorologySample[]
 }
 
-// Returns the URL of the hourly forecast of a place, with degrees as given.
-export function openMeteoUrl(latitude: number, longitude: number) {
-	const url = new URL(OPEN_METEO_URL)
+// Returns the URL of the hourly forecast of a place at an endpoint of the API, its built-in one by default, with degrees
+// as given.
+export function openMeteoUrl(latitude: number, longitude: number, endpoint: string = OPEN_METEO_URL) {
+	const url = new URL(endpoint)
 	url.search = new URLSearchParams({
 		latitude: `${latitude}`,
 		longitude: `${longitude}`,

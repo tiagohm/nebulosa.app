@@ -20,6 +20,7 @@ The tool answers which objects pass close in a period, when, how close, and whet
 - Keeps the last search's target and distance and the distance unit in the profile's preferences (see [Persistence and State](persistence-and-state.md)); the rest of its state lives in the tab.
 - Hands off to the Sky (Open in Sky, optionally at the approach time, which sets the Sky clock) and to the [Orbital Mechanics Explorer](orbital-mechanics-explorer.md) (Explore Orbit), changing no observer or device.
 - Read-only queries: no operation, event, or device; hosted by the Tools workspace (see [Tools Integration](tools-integration.md)).
+- CAD is asked at the hosts of the SSD APIs in [Online Services](online-services.md).
 
 ## Rules and Limitations
 

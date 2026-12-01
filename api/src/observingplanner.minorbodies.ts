@@ -371,7 +371,11 @@ export class MinorBodyTrajectories {
 		const end = grid.start + (grid.count - 1) * grid.spacing
 		// The fetch of the queue pauses it when JPL asks to slow down.
 		const options = { stepSize: grid.spacing / 60_000, stepSizeUnit: 'm', referencePlane: 'FRAME', vectorCorrection: 'NONE', outputUnits: 'AU-D', headers: queue.headers, fetch: (url: string, { signal: requestSignal }: { readonly signal?: AbortSignal }) => queue.fetch(url, requestSignal) } as const
-		const rows = await queue.run((taskSignal) => this.#vectors(`DES=${spkId};`, '500@399', false, grid.start, end, options, taskSignal), { timeoutMs: HORIZONS_VECTORS_TIMEOUT_MS, signal, key: `horizons:vectors:${spkId}:${grid.start}:${grid.spacing}:${grid.count}` })
+		const rows = await queue.run((taskSignal) => queue.online('horizons', (baseUrl) => this.#vectors(`DES=${spkId};`, '500@399', false, grid.start, end, { ...options, baseUrl }, taskSignal), taskSignal), {
+			timeoutMs: HORIZONS_VECTORS_TIMEOUT_MS,
+			signal,
+			key: `horizons:vectors:${spkId}:${grid.start}:${grid.spacing}:${grid.count}`,
+		})
 		if (rows.length < grid.count) throw new HorizonsTableIncomplete(`Horizons answered ${rows.length} of ${grid.count} vectors`)
 		const nodes = new Float64Array(3 * grid.count)
 

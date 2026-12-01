@@ -90,7 +90,7 @@ export const CREDIT_GROUPS: readonly CreditGroup[] = [
 				name: 'SIMBAD',
 				owner: 'CDS, Strasbourg, France',
 				url: 'https://simbad.cds.unistra.fr/simbad/',
-				use: 'Star clusters of the sky catalog, asked by bun make:catalog, and the stars and deep-sky objects of Image Annotation, asked on request.',
+				use: 'Star clusters of the sky catalog, asked by bun make:catalog, and the stars and deep-sky objects of Image Annotation, asked on request at the CDS or its mirror at the Center for Astrophysics | Harvard & Smithsonian.',
 				notice: 'This research has made use of the SIMBAD database, operated at CDS, Strasbourg, France. Wenger, M. et al., "The SIMBAD astronomical database", A&AS 143, 9 (2000).',
 			},
 			{

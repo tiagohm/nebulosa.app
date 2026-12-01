@@ -32,6 +32,7 @@ import type { MountNudgeEvent } from './mounts'
 import type { NotificationEvent } from './notifications'
 import type { ObservatoryCameraEvent } from './observatorycameras'
 import type { ObservingPlanEvent } from './observingplanner'
+import type { OnlineServiceEvent } from './onlineservices'
 import type { OperationEvent } from './operations'
 import type { PlateSolvingEvent } from './platesolving'
 import type { QuadIndexDownloadsEvent } from './platesolving.downloads'
@@ -78,6 +79,7 @@ export type ServerEvent =
 	| MeridianFlipExecutorEvent
 	| DomeMotionEvent
 	| ExternalToolEvent
+	| OnlineServiceEvent
 	| QuadIndexDownloadsEvent
 	| ObservatoryCameraEvent
 	| WorkspaceEvent

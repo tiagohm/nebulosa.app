@@ -60,7 +60,7 @@ Rules of the workspace:
 ## Settings
 
 - Responsibility: settings of the server instance and of the active profile, a page opened from the top bar.
-- Features: External Tools ([External Tools](external-tools.md)), Observing Sites ([Observing Sites and Time Zones](observing-sites-and-time-zones.md)), Equipment Catalog ([Equipment Catalog](equipment-catalog.md)), and Ephemeris Sources ([Ephemeris Chain](ephemeris-chain.md)), kept by the server instance; Date & Time and Status Bar, kept by the profile.
+- Features: External Tools ([External Tools](external-tools.md)), Online Services ([Online Services](online-services.md)), Observing Sites ([Observing Sites and Time Zones](observing-sites-and-time-zones.md)), Equipment Catalog ([Equipment Catalog](equipment-catalog.md)), and Ephemeris Sources ([Ephemeris Chain](ephemeris-chain.md)), kept by the server instance; Date & Time and Status Bar, kept by the profile.
 - Registry: `SETTINGS_SECTION_IDS` (`web/src/shell/route.ts`).
 
 ## About

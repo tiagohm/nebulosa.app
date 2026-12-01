@@ -1059,7 +1059,9 @@ export class SkyEphemeris {
 	async #fetchTable(command: string, start: number, end: number, observer?: SkyObserver): Promise<readonly HorizonsSample[]> {
 		const site = observer ? geographic(observer) : undefined
 		const options = { stepSize: SAMPLE_STEP_MS / 60_000, stepSizeUnit: 'm', refractionCorrection: false, headers: this.#queue.headers, fetch: this.#fetch } as const
-		const rows = await this.#queue.run((signal) => this.#observer(command, site ? 'coord' : 'geo', site ? [site.longitude, site.latitude, site.elevation] : undefined, start, end, HORIZONS_QUANTITIES, options, signal), { timeoutMs: this.#timeoutMs })
+		const rows = await this.#queue.run((signal) => this.#queue.online('horizons', (baseUrl) => this.#observer(command, site ? 'coord' : 'geo', site ? [site.longitude, site.latitude, site.elevation] : undefined, start, end, HORIZONS_QUANTITIES, { ...options, baseUrl }, signal), signal), {
+			timeoutMs: this.#timeoutMs,
+		})
 		if (rows.length === 0) throw new HorizonsEphemerisError(`Horizons returned no ephemeris for ${command}`)
 		return rows.map((row, i) => parseHorizonsRow(row, start + i * SAMPLE_STEP_MS))
 	}

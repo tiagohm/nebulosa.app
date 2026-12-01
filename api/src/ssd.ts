@@ -1,8 +1,11 @@
+import { builtInRequest, type OnlineRequest, type OnlineServiceId } from './onlineservices'
+
 // Outbound requests of the server to the JPL Solar System Dynamics APIs (Horizons, SBDB, CAD), which allow one request at
 // a time and ask automated clients to name themselves and to slow down when told to. Every consumer shares one queue:
 // tasks run in order, one at a time, each identical request is made once for all who wait on it, and a throttling answer
 // pauses the queue instead of being retried. The budget of a task starts when it starts, so the wait behind another
-// request never spends it; the wait has a limit of its own.
+// request never spends it; the wait has a limit of its own. A task asks the hosts of its online service (horizons or
+// ssdApi) through the online services of the server, so a custom URL of the service is honored.
 
 // Longest a task waits for its turn, in milliseconds.
 export const SSD_QUEUE_WAIT_MS = 15_000
@@ -103,6 +106,7 @@ export class SsdRequestQueue {
 	#running?: SsdJob<unknown>
 	#pausedUntil = 0
 	#userAgent = `Nebulosa (+${CLIENT_CONTACT})`
+	#online: OnlineRequest = builtInRequest
 
 	// Creates the queue; options replace the HTTP client, the limit of the wait, and the clock.
 	constructor(options: SsdRequestQueueOptions = {}) {
@@ -114,6 +118,18 @@ export class SsdRequestQueue {
 	// Names the running version in the User-Agent of the next requests.
 	identify(version: string) {
 		this.#userAgent = `Nebulosa/${version} (+${CLIENT_CONTACT})`
+	}
+
+	// Sends the next requests of the JPL services through the online services of the server, at their custom URL or
+	// else their built-in hosts; until then they go to the built-in hosts.
+	useOnline(online: OnlineRequest) {
+		this.#online = online
+	}
+
+	// Sends a request of a JPL online service (horizons or ssdApi) to the URLs of the service in turn, inside a turn of
+	// the queue; `signal` stops it from asking another host once it aborts.
+	online<T>(id: Extract<OnlineServiceId, 'horizons' | 'ssdApi'>, attempt: (url: string) => Promise<T>, signal?: AbortSignal): Promise<T> {
+		return this.#online(id, attempt, { signal })
 	}
 
 	// HTTP headers of every request to JPL.

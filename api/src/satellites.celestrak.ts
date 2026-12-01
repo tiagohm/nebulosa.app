@@ -1,3 +1,4 @@
+import { onlineService } from './onlineservices'
 import type { SatelliteProvider } from './satellites.store'
 
 // CelesTrak adapter of the satellite catalog: the queries the server may send, as an allowlist, and one guarded HTTP
@@ -5,8 +6,8 @@ import type { SatelliteProvider } from './satellites.store'
 // answers a wrong host or a legacy query with a 301, which counts against the client), and name the client in their
 // User-Agent. No URL or query value is ever taken from a request. The fair-use rules live in satellites.sync.ts.
 
-// Host of every request.
-export const CELESTRAK_ORIGIN = 'https://celestrak.org'
+// Built-in base URL of CelesTrak, the host of every request unless the online services name another.
+export const CELESTRAK_BASE_URL = onlineService('celestrak').urls[0]
 
 // Repository named as the contact of the client in its User-Agent.
 const CLIENT_CONTACT = 'https://github.com/tiagohm/nebulosa.app'
@@ -97,10 +98,11 @@ export function parseCelestrakSourceKey(sourceKey: string): CelestrakQuery | und
 	return undefined
 }
 
-// URL of a query: GP element sets or SATCAT records, as JSON.
-export function celestrakUrl(query: CelestrakQuery) {
-	const path = query.provider === 'gp' ? '/NORAD/elements/gp.php' : '/satcat/records.php'
-	return `${CELESTRAK_ORIGIN}${path}?${query.type}=${encodeURIComponent(query.value)}&FORMAT=JSON`
+// URL of a query at a base URL of CelesTrak ending with a slash, its built-in host by default: GP element sets or SATCAT
+// records, as JSON.
+export function celestrakUrl(query: CelestrakQuery, baseUrl: string = CELESTRAK_BASE_URL) {
+	const path = query.provider === 'gp' ? 'NORAD/elements/gp.php' : 'satcat/records.php'
+	return `${baseUrl}${path}?${query.type}=${encodeURIComponent(query.value)}&FORMAT=JSON`
 }
 
 // User-Agent of the requests to CelesTrak; the version is that of the distribution when the app named it.
@@ -139,9 +141,9 @@ async function readBody(response: Response) {
 
 // Sends one query to CelesTrak and classifies the answer. A 200 answer whose text says nothing matched (CelesTrak
 // answers a query without data with a short message instead of an empty list) is an empty list. `stop`, when it aborts,
-// ends the request as unreachable. Never throws.
-export async function fetchCelestrak(fetch: CelestrakFetch, query: CelestrakQuery, userAgent: string, now: number, stop?: AbortSignal): Promise<CelestrakAnswer> {
-	const url = celestrakUrl(query)
+// ends the request as unreachable; `baseUrl` is the base URL of CelesTrak it is sent to. Never throws.
+export async function fetchCelestrak(fetch: CelestrakFetch, query: CelestrakQuery, userAgent: string, now: number, stop?: AbortSignal, baseUrl?: string): Promise<CelestrakAnswer> {
+	const url = celestrakUrl(query, baseUrl)
 	const signal = stop ? AbortSignal.any([AbortSignal.timeout(CELESTRAK_TIMEOUT_MS), stop]) : AbortSignal.timeout(CELESTRAK_TIMEOUT_MS)
 	let response: Response
 

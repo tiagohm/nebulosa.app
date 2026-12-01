@@ -89,6 +89,7 @@ describe('parse', () => {
 		expect(parseRoute('/settings/external-tools')).toEqual({ workspace: 'settings', section: 'external-tools' })
 		expect(parseRoute('/settings/external-tools/mediamtx/extra')).toEqual({ workspace: 'settings', section: 'external-tools', tool: 'mediamtx' })
 		expect(parseRoute('/settings/other/mediamtx')).toEqual({ workspace: 'settings', section: 'external-tools' })
+		expect(parseRoute('/settings/online-services/simbad')).toEqual({ workspace: 'settings', section: 'online-services', service: 'simbad' })
 		expect(parseRoute('/settings/ephemeris-sources')).toEqual({ workspace: 'settings', section: 'ephemeris-sources' })
 		expect(parseRoute('/settings/status-bar')).toEqual({ workspace: 'settings', section: 'status-bar' })
 		expect(parseRoute('/settings/status-bar/extra')).toEqual({ workspace: 'settings', section: 'status-bar' })
@@ -97,6 +98,7 @@ describe('parse', () => {
 		expect(routePath({ workspace: 'tools', tool: 'astronomical-time-converter' })).toBe('/tools/astronomical-time-converter')
 		expect(routePath({ workspace: 'settings' })).toBe('/settings/external-tools')
 		expect(routePath({ workspace: 'settings', section: 'external-tools' })).toBe('/settings/external-tools')
+		expect(routePath({ workspace: 'settings', section: 'online-services', service: 'simbad' })).toBe('/settings/online-services/simbad')
 		expect(routePath({ workspace: 'settings', tool: 'mediamtx' })).toBe('/settings/external-tools/mediamtx')
 	})
 

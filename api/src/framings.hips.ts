@@ -1,13 +1,14 @@
-import { HIPS2FITS_ALTERNATIVE_URL, HIPS2FITS_BASE_URL, hips2FitsUrl } from 'nebulosa/src/adapters/sky/hips2fits'
+import { HIPS2FITS_BASE_URL, hips2FitsUrl } from 'nebulosa/src/adapters/sky/hips2fits'
 import { errorResponse } from './http'
+import { builtInRequest, type OnlineRequest } from './onlineservices'
 import { fetchUpstream, RemoteCache, type UpstreamBody, type UpstreamFetch, UpstreamUnavailableError } from './remote'
 
 // Survey cutouts of the preview of the Framing tool, proxied from the CDS hips2fits service (the survey list is bundled
 // with the web client, see framings.surveys.ts): a JPEG in the TAN projection centered on an ICRS position, north up and
 // east left (no rotation), whose field angle spans the larger side of the image (its tangent-plane extent 2·tan(fov/2)),
 // so a gnomonic projection of the same center and scale draws the framings on it without a WCS. A cutout of a URL never changes, so it is kept for a day, the
-// latest ones in memory; the mirror is asked when the main host fails, and a failure is remembered for a minute so an
-// unreachable service answers at once.
+// latest ones in memory; the hosts of the hips2fits online service are asked in turn (the main host, then its mirror,
+// or a custom URL), and a failure is remembered for a minute so an unreachable service answers at once.
 
 // How long a cutout is fresh, in milliseconds (one day: a survey does not change).
 const CUTOUT_TTL_MS = 24 * 60 * 60_000
@@ -50,6 +51,8 @@ export interface HipsCutoutsOptions {
 	readonly fetch?: UpstreamFetch
 	// Current time, Unix milliseconds; Date.now by default.
 	readonly now?: () => number
+	// Request of the online services a cutout goes through; the built-in hosts by default.
+	readonly online?: OnlineRequest
 }
 
 // Returns the hips2fits URL of a cutout on a host: TAN, ICRS, no rotation, JPEG.
@@ -60,27 +63,21 @@ export function cutoutUrl({ survey, rightAscension, declination, fov, width, hei
 // Survey cutouts by request.
 export class HipsCutouts {
 	readonly #fetch: UpstreamFetch
+	readonly #online: OnlineRequest
 	readonly #cache: RemoteCache<UpstreamBody>
 
 	// Creates the service.
-	constructor({ fetch: upstream = (url, init) => fetch(url, init), now }: HipsCutoutsOptions = {}) {
+	constructor({ fetch: upstream = (url, init) => fetch(url, init), now, online = builtInRequest }: HipsCutoutsOptions = {}) {
 		this.#fetch = upstream
+		this.#online = online
 		this.#cache = new RemoteCache(CUTOUT_TTL_MS, now, { limit: CUTOUT_LIMIT, rememberFailure: true })
 	}
 
-	// Returns the cutout of a request, from the main host or else its mirror; rejects with UpstreamUnavailableError when
-	// neither answers a JPEG and no cutout of the same request was read before.
+	// Returns the cutout of a request from the first host of the service that answers a JPEG, the next host asked only
+	// when one is unavailable; rejects with UpstreamUnavailableError when none answers one and no cutout of the same
+	// request was read before.
 	cutout(request: FramingCutoutRequest) {
-		const url = cutoutUrl(request)
-
-		return this.#cache.get(url, async () => {
-			try {
-				return await fetchUpstream(this.#fetch, url, 'image/jpeg', CUTOUT_TIMEOUT_MS, CUTOUT_MAX_BYTES)
-			} catch (error) {
-				if (!(error instanceof UpstreamUnavailableError)) throw error
-				return await fetchUpstream(this.#fetch, cutoutUrl(request, HIPS2FITS_ALTERNATIVE_URL), 'image/jpeg', CUTOUT_TIMEOUT_MS, CUTOUT_MAX_BYTES)
-			}
-		})
+		return this.#cache.get(cutoutUrl(request), () => this.#online('hips2fits', (baseUrl) => fetchUpstream(this.#fetch, cutoutUrl(request, baseUrl), 'image/jpeg', CUTOUT_TIMEOUT_MS, CUTOUT_MAX_BYTES), { fallsOver: (error) => error instanceof UpstreamUnavailableError }))
 	}
 }
 

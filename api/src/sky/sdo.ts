@@ -1,4 +1,5 @@
 import { errorResponse } from '../http'
+import { builtInRequest, type OnlineRequest, onlineService } from '../onlineservices'
 import { fetchUpstream, RemoteCache, type UpstreamBody, type UpstreamFetch, UpstreamUnavailableError } from '../remote'
 
 // Latest full-disk images of the Sun from NASA's Solar Dynamics Observatory, proxied for the Sun
@@ -29,9 +30,10 @@ const SDO_MAX_BYTES = 4 * 1024 * 1024
 // Error codes of the solar image route.
 export type SunImageErrorCode = 'upstreamUnavailable'
 
-// Returns the SDO URL of the latest image of a channel at a size.
-export function sdoImageUrl(channel: SunImageChannel, size: SunImageSize) {
-	return `https://sdo.gsfc.nasa.gov/assets/img/latest/latest_${size}_${SDO_CHANNEL_CODES[channel]}.jpg`
+// Returns the SDO URL of the latest image of a channel at a size, under a base URL of the latest images ending with a
+// slash, the built-in one by default.
+export function sdoImageUrl(channel: SunImageChannel, size: SunImageSize, baseUrl: string = onlineService('sdo').urls[0]) {
+	return `${baseUrl}latest_${size}_${SDO_CHANNEL_CODES[channel]}.jpg`
 }
 
 // Options of the solar image service.
@@ -40,23 +42,27 @@ export interface SolarImagesOptions {
 	readonly fetch?: UpstreamFetch
 	// Current time, Unix milliseconds; Date.now by default.
 	readonly now?: () => number
+	// Request of the online services an image goes through; the built-in host by default.
+	readonly online?: OnlineRequest
 }
 
 // Latest SDO images by channel and size.
 export class SolarImages {
 	readonly #fetch: UpstreamFetch
+	readonly #online: OnlineRequest
 	readonly #cache: RemoteCache<UpstreamBody>
 
 	// Creates the service.
-	constructor({ fetch: upstream = (url, init) => fetch(url, init), now }: SolarImagesOptions = {}) {
+	constructor({ fetch: upstream = (url, init) => fetch(url, init), now, online = builtInRequest }: SolarImagesOptions = {}) {
 		this.#fetch = upstream
+		this.#online = online
 		this.#cache = new RemoteCache(SDO_TTL_MS, now)
 	}
 
 	// Returns the latest image of a channel at a size; rejects with UpstreamUnavailableError when SDO cannot be
 	// read and no image was read before.
 	image(channel: SunImageChannel, size: SunImageSize) {
-		return this.#cache.get(`${channel}:${size}`, () => fetchUpstream(this.#fetch, sdoImageUrl(channel, size), 'image/jpeg', SDO_TIMEOUT_MS, SDO_MAX_BYTES))
+		return this.#cache.get(`${channel}:${size}`, () => this.#online('sdo', (baseUrl) => fetchUpstream(this.#fetch, sdoImageUrl(channel, size, baseUrl), 'image/jpeg', SDO_TIMEOUT_MS, SDO_MAX_BYTES), { fallsOver: (error) => error instanceof UpstreamUnavailableError }))
 	}
 }
 

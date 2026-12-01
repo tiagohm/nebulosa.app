@@ -45,6 +45,7 @@ import { activeImageEntry, cameraToolsEntry, centeringTargetsEntry, keepViewEntr
 import { WorkspaceGate } from './profile/WorkspaceGate'
 import { handleSatelliteEvent, refreshSatelliteCatalog, satelliteCatalogState } from './satellites/satellites'
 import { externalToolsState, handleExternalToolEvent, refreshExternalTools } from './settings/externaltools'
+import { handleOnlineServiceEvent, onlineServicesState, refreshOnlineServices } from './settings/onlineservices'
 import { handleQuadIndexEvent, quadIndexesState, refreshQuadIndexes } from './settings/quadindexes'
 import { collapsibleSections } from './shell/collapsible'
 import { routeState, watchHistory } from './shell/route'
@@ -144,6 +145,7 @@ const SERVER_STORES: readonly ServerStore[] = [
 	{ handle: (event) => handleLiveStackingEvent(liveStackingRuntime, event), refresh: () => refreshLiveStacking(liveStackingRuntime) },
 	{ handle: (event) => handleGuidingEvent(guidingRuntime, event), refresh: () => refreshGuiding(guidingRuntime) },
 	{ handle: (event) => handleExternalToolEvent(externalToolsState, event), refresh: () => refreshExternalTools(externalToolsState) },
+	{ handle: (event) => handleOnlineServiceEvent(onlineServicesState, event), refresh: () => refreshOnlineServices(onlineServicesState) },
 	{ handle: (event) => handleQuadIndexEvent(quadIndexesState, event), refresh: () => refreshQuadIndexes(quadIndexesState) },
 	{ handle: (event) => handleStarsEvent(starsState, event), refresh: () => refreshStars(starsState) },
 	{ handle: (event) => handleStreaksEvent(streaksState, event), refresh: () => refreshStreaks(streaksState) },

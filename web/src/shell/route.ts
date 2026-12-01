@@ -105,7 +105,7 @@ export interface EquipmentRoute {
 }
 
 // Sections of the Settings page, in selector order; also the second path segment of a Settings route.
-export const SETTINGS_SECTION_IDS = ['external-tools', 'observing-sites', 'equipment-catalog', 'ephemeris-sources', 'date-time', 'status-bar'] as const
+export const SETTINGS_SECTION_IDS = ['external-tools', 'online-services', 'observing-sites', 'equipment-catalog', 'ephemeris-sources', 'date-time', 'status-bar'] as const
 
 // Identifier of a section of the Settings page.
 export type SettingsSectionId = (typeof SETTINGS_SECTION_IDS)[number]
@@ -123,6 +123,8 @@ export interface SettingsRoute {
 	readonly section?: SettingsSectionId
 	// Id of the external program shown in External Tools, as the server registers it; absent when none is selected.
 	readonly tool?: string
+	// Id of the online service shown in Online Services, as the server registers it; absent when none is selected.
+	readonly service?: string
 	// Id of the observing site shown in Observing Sites; absent when none is selected.
 	readonly site?: string
 	// Kind of equipment listed in Equipment Catalog; absent for the cameras.
@@ -178,8 +180,8 @@ export function settingsSection(route: SettingsRoute): SettingsSectionId {
 }
 
 // Returns the route of a URL path. An unknown workspace gives DEFAULT_ROUTE; an unknown tool opens the Tools
-// catalog; an unknown Settings section opens the first one; extra segments are ignored, but for the site of Observing
-// Sites, the kind and item of Equipment Catalog, the eclipse id of the Solar and Lunar Eclipse Maps, the group of the Calibration Library, the project and step of Image
+// catalog; an unknown Settings section opens the first one; extra segments are ignored, but for the program of External
+// Tools, the service of Online Services, the site of Observing Sites, the kind and item of Equipment Catalog, the eclipse id of the Solar and Lunar Eclipse Maps, the group of the Calibration Library, the project and step of Image
 // Stacking, the satellite of Artificial Satellites, the plan of the Observing Planner, the framing of Framing, and the
 // calculator of the Calculator.
 export function parseRoute(pathname: string): Route {
@@ -188,6 +190,7 @@ export function parseRoute(pathname: string): Route {
 	if (workspace === 'settings') {
 		const section = isSettingsSectionId(first) ? first : SETTINGS_SECTION_IDS[0]
 		if (first === 'external-tools' && second) return { workspace, section, tool: second }
+		if (first === 'online-services' && second) return { workspace, section, service: second }
 		if (first === 'equipment-catalog' && (second === 'cameras' || second === 'telescopes')) return { workspace, section, catalog: second, ...(third && { item: decodeURIComponent(third) }) }
 		return first === 'observing-sites' && second ? { workspace, section, site: decodeURIComponent(second) } : { workspace, section }
 	}
@@ -225,6 +228,7 @@ export function routePath(route: Route): string {
 	if (route.workspace === 'settings') {
 		const section = settingsSection(route)
 		if (section === 'external-tools' && route.tool) return `/settings/${section}/${encodeURIComponent(route.tool)}`
+		if (section === 'online-services' && route.service) return `/settings/${section}/${encodeURIComponent(route.service)}`
 		if (section === 'equipment-catalog' && (route.catalog || route.item)) return `/settings/${section}/${route.catalog ?? 'cameras'}${route.item ? `/${encodeURIComponent(route.item)}` : ''}`
 		return section === 'observing-sites' && route.site ? `/settings/${section}/${encodeURIComponent(route.site)}` : `/settings/${section}`
 	}

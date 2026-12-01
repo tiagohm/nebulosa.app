@@ -4,6 +4,7 @@ import { IersA, IersAB, IersB } from 'nebulosa/src/astronomy/time/iers'
 import { type Time, TIME_PROVIDERS, type TimeProviders, toJulianDay } from 'nebulosa/src/astronomy/time/time'
 import { MJD0 } from 'nebulosa/src/core/constants'
 import { DEFAULT_DATA_DIRECTORY } from './database'
+import { builtInRequest, type OnlineRequest } from './onlineservices'
 import { errorCode, writeAtomically } from './util'
 
 // Earth orientation data of the application: IERS tables kept apart from the shared `iersab` of the toolkit, whose lookups
@@ -39,15 +40,15 @@ const UNIX_EPOCH_MJD = 40587
 interface IersSource {
 	// Name of the cached file.
 	readonly file: string
-	// URLs of the publication, tried in order.
-	readonly urls: readonly string[]
+	// Online service of the publication, whose URLs are tried in order.
+	readonly service: 'iersA' | 'iersB'
 }
 
 // Rapid and predicted table, IERS Bulletin A, from the IERS and its mirror at the USNO.
-const IERS_A_SOURCE: IersSource = { file: 'finals2000A.all', urls: ['https://datacenter.iers.org/data/9/finals2000A.all', 'https://maia.usno.navy.mil/ser7/finals2000A.all'] }
+const IERS_A_SOURCE: IersSource = { file: 'finals2000A.all', service: 'iersA' }
 
 // Final table, IERS EOP C04.
-const IERS_B_SOURCE: IersSource = { file: 'eopc04.1962-now', urls: ['https://hpiers.obspm.fr/iers/eop/eopc04/eopc04.1962-now'] }
+const IERS_B_SOURCE: IersSource = { file: 'eopc04.1962-now', service: 'iersB' }
 
 // State of the Earth orientation data at one instant:
 // - covered: a table holds the instant.
@@ -76,6 +77,8 @@ export interface EarthOrientationOptions {
 	readonly fetch?: (url: string, init: RequestInit) => Promise<Response>
 	// Current time in Unix milliseconds.
 	readonly now?: () => number
+	// Request of the online services the tables are downloaded through; their built-in URLs by default.
+	readonly online?: OnlineRequest
 	// Whether old tables are downloaded again; false for a worker, which only reads the cache of the server thread.
 	readonly refresh?: boolean
 }
@@ -143,6 +146,7 @@ export function installCachedEarthOrientation(directory?: string) {
 export class EarthOrientationData {
 	readonly #directory: string
 	readonly #fetch: (url: string, init: RequestInit) => Promise<Response>
+	readonly #online: OnlineRequest
 	readonly #now: () => number
 	readonly #refreshes: boolean
 	#tables: LoadedTables = this.#combine(new IersA(), new IersB())
@@ -160,9 +164,10 @@ export class EarthOrientationData {
 	}
 
 	// Creates the data, reading nothing until load or prepare is called.
-	constructor({ directory = DEFAULT_IERS_DIRECTORY, fetch: download = (url, init) => fetch(url, init), now = Date.now, refresh = true }: EarthOrientationOptions = {}) {
+	constructor({ directory = DEFAULT_IERS_DIRECTORY, fetch: download = (url, init) => fetch(url, init), now = Date.now, refresh = true, online = builtInRequest }: EarthOrientationOptions = {}) {
 		this.#directory = directory
 		this.#fetch = download
+		this.#online = online
 		this.#now = now
 		this.#refreshes = refresh
 	}
@@ -233,24 +238,27 @@ export class EarthOrientationData {
 			})
 	}
 
-	// Downloads a table from the first URL that gives a complete one, caching it. Returns undefined when none does, or
-	// when no table reaches the instant that proves it complete; the cached table then stays in use.
+	// Downloads a table from the first URL of its online service that gives a complete one, caching it. Returns undefined
+	// when none does, or when no table reaches the instant that proves it complete; the cached table then stays in use.
 	async #download<T extends IersA | IersB>(source: IersSource, table: T, reaches: number) {
-		for (const url of source.urls) {
-			try {
-				const response = await this.#fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) })
-				if (!response.ok) throw new Error(`HTTP ${response.status}`)
-				const text = await response.text()
-				await parsed(table, text)
-				if (!table.covers(utcAt(reaches))) throw new Error('the table does not reach the expected date')
-				await writeAtomically(join(this.#directory, source.file), text)
-				return table
-			} catch (error) {
-				console.warn(`The IERS table ${source.file} could not be replaced from ${url}: ${Error.isError(error) ? error.message : String(error)}`)
-			}
+		try {
+			return await this.#online(source.service, async (url) => {
+				try {
+					const response = await this.#fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) })
+					if (!response.ok) throw new Error(`HTTP ${response.status}`)
+					const text = await response.text()
+					await parsed(table, text)
+					if (!table.covers(utcAt(reaches))) throw new Error('the table does not reach the expected date')
+					await writeAtomically(join(this.#directory, source.file), text)
+					return table
+				} catch (error) {
+					console.warn(`The IERS table ${source.file} could not be replaced from ${url}: ${Error.isError(error) ? error.message : String(error)}`)
+					throw error
+				}
+			})
+		} catch {
+			return undefined
 		}
-
-		return undefined
 	}
 
 	// Downloads both tables and adopts each one that passed.

@@ -22,6 +22,7 @@ The feature keeps the elements locally, predicts from them with the toolkit with
 - Predicts for the active profile's observing site and shows times in its display zone; the tool has no place or zone of its own and keeps its state in the tab.
 - Publishes a change event on every new catalog revision, which the web mirrors in `SERVER_STORES`.
 - Commands no device and starts no operation; hosted by the Tools workspace (see [Tools Integration](tools-integration.md)).
+- CelesTrak is asked at the host of [Online Services](online-services.md), so a custom URL of it is honored.
 
 ## Rules and Limitations
 

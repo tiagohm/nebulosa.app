@@ -1,3 +1,4 @@
+import { onlineService } from './onlineservices'
 import { UpstreamInvalidError } from './remote'
 
 // 7Timer! ASTRO adapter of Astro Weather: the fixed URL of the seeing and transparency forecast of a place and the reading
@@ -6,8 +7,8 @@ import { UpstreamInvalidError } from './remote'
 // The classes are the service's own categories, never measurements; only they are read, since cloud and precipitation come
 // from Open-Meteo.
 
-// Endpoint of the 7Timer! API.
-const SEVEN_TIMER_URL = 'https://www.7timer.info/bin/api.pl'
+// Built-in endpoint of the 7Timer! API.
+const SEVEN_TIMER_URL = onlineService('sevenTimer').urls[0]
 
 // Smallest class of seeing and transparency, the best.
 const MINIMUM_CLASS = 1
@@ -57,9 +58,10 @@ export interface SevenTimerForecast {
 	readonly samples: readonly AstronomicalSample[]
 }
 
-// Returns the URL of the ASTRO forecast of a place, with degrees as given.
-export function sevenTimerUrl(latitude: number, longitude: number) {
-	const url = new URL(SEVEN_TIMER_URL)
+// Returns the URL of the ASTRO forecast of a place at an endpoint of the API, its built-in one by default, with degrees
+// as given.
+export function sevenTimerUrl(latitude: number, longitude: number, endpoint: string = SEVEN_TIMER_URL) {
+	const url = new URL(endpoint)
 	url.search = new URLSearchParams({ lon: `${longitude}`, lat: `${latitude}`, product: 'astro', output: 'json', ac: '0' }).toString()
 	return url.toString()
 }

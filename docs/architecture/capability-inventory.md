@@ -22,6 +22,7 @@ Shell and workspace:
 - **Observing sites**: Implemented ([Observing Sites and Time Zones](observing-sites-and-time-zones.md)).
 - **Server file browser**: Implemented.
 - **External tools settings**: Implemented ([External Tools](external-tools.md)).
+- **Online service hosts and mirrors**: Implemented ([Online Services](online-services.md)).
 - **Notifications**: Implemented ([Notifications](notifications.md)).
 
 Devices and operations:

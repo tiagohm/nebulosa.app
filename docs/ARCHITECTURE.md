@@ -90,6 +90,7 @@ Reading order for a new contributor: the [Glossary](#glossary), the [Architectur
 - [INDI Properties](architecture/indi-properties.md)
 - [INDI Messages](architecture/indi-messages.md)
 - [External Tools](architecture/external-tools.md)
+- [Online Services](architecture/online-services.md)
 - [Observatory Cameras](architecture/observatory-cameras.md)
 - [Notifications](architecture/notifications.md)
 

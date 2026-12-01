@@ -20,6 +20,7 @@ It tells the operator when the day ends and the night begins at the site, and gi
 - Its almanac convention is the one [Astro Weather](astro-weather.md) uses for its nights.
 - Its almanac also gives the time bar of the [Sky Map](sky-map.md) the sunsets, astronomical twilights, and sunrises it jumps between.
 - Slew to Object is the generic action of the Sky, a mount slew like any other.
+- SDO and NOAA SWPC are asked at the hosts of [Online Services](online-services.md).
 
 ## Rules and Limitations
 

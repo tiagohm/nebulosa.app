@@ -6,6 +6,7 @@ import labels from '../../data/constellation.labels.json'
 import lines from '../../data/constellation.lines.json'
 import catalogPath from '../../data/sky.catalog.db.zst' with { type: 'file' }
 import type { AnnotationSky } from '../annotations'
+import type { OnlineRequest } from '../onlineservices'
 import { SpiceKernelRuntime } from '../spicekernels.runtime'
 import { SsdRequestQueue } from '../ssd'
 import { createActiveRegionRoutes, SolarActiveRegions } from './activeregions'
@@ -51,9 +52,10 @@ export const annotationSky: Omit<AnnotationSky, 'bodies'> = {
 }
 
 // Routes of the sky API, with those of the Sun and Moon Inspectors; the satellites of the satellite catalog, which the
-// server composes apart, are searched and located through `satellites`.
-export function createSkyApiRoutes(satellites: SkySatellites, meteorShowers: SkyMeteorShowers) {
-	return { ...createSkyRoutes({ ...services, satellites, meteorShowers }), ...createSunAlmanacRoutes(new SunAlmanac(spiceKernels)), ...createMoonAlmanacRoutes(new MoonAlmanac(spiceKernels)), ...createSolarImageRoutes(new SolarImages()), ...createActiveRegionRoutes(new SolarActiveRegions()) }
+// server composes apart, are searched and located through `satellites`, and the SDO images and the NOAA regions of the
+// Sun Inspector are read through `online`, the request of the online services of the server.
+export function createSkyApiRoutes(satellites: SkySatellites, meteorShowers: SkyMeteorShowers, online: OnlineRequest) {
+	return { ...createSkyRoutes({ ...services, satellites, meteorShowers }), ...createSunAlmanacRoutes(new SunAlmanac(spiceKernels)), ...createMoonAlmanacRoutes(new MoonAlmanac(spiceKernels)), ...createSolarImageRoutes(new SolarImages({ online })), ...createActiveRegionRoutes(new SolarActiveRegions({ online })) }
 }
 
 // Locator of the objects of the sky API, used to resolve mount targets.

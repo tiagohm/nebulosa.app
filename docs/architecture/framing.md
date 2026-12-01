@@ -20,6 +20,7 @@ It is the one source of fields of view for every tool that applies one, so a cam
 - Persists the framings in the database and publishes every change (see [Persistence and State](persistence-and-state.md)).
 - Centers its preview on a catalog search, typed coordinates, the [Sky Map](sky-map.md) selection (Open in Framing, also from the [Moon Inspector](moon-inspector.md)), or the mount's current position, read only.
 - Read by the [Sky Map](sky-map.md), which draws the framings around the selection, by the [Observing Planner](observing-planner.md), which judges how targets fit one, by the [Calculator](calculator.md), which imports one by value, and by [Target Centering](target-centering.md), which takes the rotation of a saved one as its orientation, from its own panel or from the Sky's framings with the selection as the target.
+- The hips2fits cutouts are asked at the hosts of [Online Services](online-services.md): its main host, then its mirror, or a custom URL.
 
 ## Rules and Limitations
 

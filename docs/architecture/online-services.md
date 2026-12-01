@@ -20,6 +20,7 @@ The registry asks a mirror on its own when the main host fails, and lets the ope
 
 - A custom URL replaces the built-in hosts of its service: it is the only one asked while set, with no fallback; clearing it restores them.
 - The hosts are asked in order until one answers. A host that failed in the last minute, and has not answered since, is asked after the others instead of first.
+- A host that hangs never takes the time of the next ones: a request with a time budget, such as a SIMBAD annotation, gives each host an equal part of the time left, and hips2fits and the IERS tables bound each host on their own. A host that runs out of its part is recorded as failing.
 - How each host answered is kept in memory only, from the requests the server made since it started; nothing asks a service to check it.
 - A request a caller aborted asks no other host, and an answer a service rejects as invalid, rather than unavailable, ends the request without marking its host failed.
 - The registry does not change the rules of a service: the JPL queue, the circuit breaker of Horizons, the remote caches, the fair-use intervals of CelesTrak, and the offline switch of the ephemeris still apply to whatever host is asked.

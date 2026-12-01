@@ -30,6 +30,7 @@ import {
 import { AppDatabase } from './database'
 import { ExternalToolsStore } from './externaltools'
 import { ImageStore } from './images'
+import type { OnlineRequest, OnlineRequestOptions } from './onlineservices'
 import { PlateSolvingService, type PlateSolveResult } from './platesolving'
 import { fieldConstellations, fieldObjects } from './sky/catalog'
 import type { FieldBodies, FieldBody, FieldBodyLayer, FieldBodyQuery } from './sky/fieldbodies'
@@ -467,6 +468,22 @@ describe('online catalogs', () => {
 		while (hanging.service.job(job.jobId)?.state !== 'running') await Bun.sleep(5)
 		expect(hanging.service.cancel(job.jobId)).toBeTrue()
 		expect(await ended(hanging.events, job.jobId)).toMatchObject({ state: 'cancelled', code: 'cancelled' })
+	})
+
+	test('the hosts of SIMBAD share the time a catalog job may take', async () => {
+		const requests: { id: string; options?: OnlineRequestOptions }[] = []
+		const online: OnlineRequest = (id, _attempt, options) => {
+			requests.push({ id, options })
+			return Promise.reject(new Error('down'))
+		}
+		const { images, service, events } = setup(sky(), { online, catalogTimeout: 5000 })
+		const info = await images.open(writeImage(wcs()))
+
+		expect(await ended(events, submit(service, info.id, SIMBAD).jobId)).toMatchObject({ state: 'failed', code: 'providerFailed' })
+		expect(requests).toHaveLength(1)
+		expect(requests[0].id).toBe('simbad')
+		expect(requests[0].options?.budget).toBe(5000)
+		expect(requests[0].options?.signal).toBeInstanceOf(AbortSignal)
 	})
 
 	test('a catalog job of another catalog is another annotation', async () => {

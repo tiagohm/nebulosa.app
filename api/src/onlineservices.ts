@@ -103,11 +103,16 @@ export interface OnlineRequestOptions {
 	// Whether an error of a host means the host is unavailable, so the next one is asked; every error by default. An
 	// error it rejects (such as an invalid answer) ends the request at once without marking the host failed.
 	readonly fallsOver?: (error: unknown) => boolean
+	// Time the whole request may take, in milliseconds, shared among the hosts: each one asked gets an equal part of the
+	// time left, so a host that hangs leaves the next ones time to answer, while one that fails at once leaves them all
+	// of it. Without it, each attempt is bounded by the signal of the caller only.
+	readonly budget?: number
 }
 
-// Sends a request of a service: `attempt` is run with the URL of each host in turn until one resolves, and its result
-// is returned; rejects with the error of the last host asked when none answers.
-export type OnlineRequest = <T>(id: OnlineServiceId, attempt: (url: string) => Promise<T>, options?: OnlineRequestOptions) => Promise<T>
+// Sends a request of a service: `attempt` is run with the URL of each host in turn, and the signal that bounds that
+// attempt (the caller's, ended by its part of the budget when there is one), until one resolves, and its result is
+// returned; rejects with the error of the last host asked when none answers.
+export type OnlineRequest = <T>(id: OnlineServiceId, attempt: (url: string, signal?: AbortSignal) => Promise<T>, options?: OnlineRequestOptions) => Promise<T>
 
 // Mirror of SIMBAD at the Center for Astrophysics | Harvard & Smithsonian, which serves the same TAP interface.
 const SIMBAD_CFA_URL = 'https://simbad.cfa.harvard.edu/'
@@ -149,21 +154,29 @@ function messageOf(error: unknown) {
 	return Error.isError(error) ? error.message : String(error)
 }
 
-// Runs a request at each of `urls` in turn until one resolves; rejects with the error of the last one asked. Calls
-// `answered` or `failed` with each URL asked; an error `fallsOver` rejects, or any error once `signal` aborted, ends
-// the request at once without calling `failed`.
-async function requestAt<T>(urls: readonly string[], attempt: (url: string) => Promise<T>, { signal, fallsOver }: OnlineRequestOptions = {}, answered?: (url: string) => void, failed?: (url: string, error: unknown) => void): Promise<T> {
+// Runs a request at each of `urls` in turn until one resolves; rejects with the error of the last one asked. Each
+// attempt gets an equal part of the budget left, when there is one. Calls `answered` or `failed` with each URL asked, a
+// host that ran out of its part failing as not answering in time, whatever `fallsOver` says; another error `fallsOver`
+// rejects, or any error once `signal` aborted, ends the request at once without calling `failed`.
+async function requestAt<T>(urls: readonly string[], attempt: (url: string, signal?: AbortSignal) => Promise<T>, { signal, fallsOver, budget }: OnlineRequestOptions = {}, answered?: (url: string) => void, failed?: (url: string, error: unknown) => void): Promise<T> {
+	const deadline = budget === undefined ? undefined : performance.now() + budget
 	let last: unknown
 
-	for (const url of urls) {
+	for (let i = 0; i < urls.length; i++) {
+		const url = urls[i]
+		const share = deadline === undefined ? undefined : Math.max(0, (deadline - performance.now()) / (urls.length - i))
+		const timeout = share === undefined ? undefined : AbortSignal.timeout(share)
+		const bound = timeout && signal ? AbortSignal.any([signal, timeout]) : (timeout ?? signal)
+
 		try {
-			const result = await attempt(url)
+			const result = await attempt(url, bound)
 			answered?.(url)
 			return result
 		} catch (error) {
-			if (signal?.aborted || (fallsOver && !fallsOver(error))) throw error
-			failed?.(url, error)
-			last = error
+			if (signal?.aborted || (!timeout?.aborted && fallsOver && !fallsOver(error))) throw error
+			const failure = timeout?.aborted ? new Error(`${url} did not answer within ${Math.round(share! / 100) / 10} s`, { cause: error }) : error
+			failed?.(url, failure)
+			last = failure
 		}
 	}
 

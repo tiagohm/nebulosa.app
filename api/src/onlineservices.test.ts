@@ -69,6 +69,40 @@ describe('online services', () => {
 		expect(services.get('simbad').hosts[0]).toMatchObject({ url: CDS, status: 'ok' })
 	})
 
+	test('a host that hangs uses only its part of the budget, so the next one is still asked', async () => {
+		const { services } = setup()
+		const shares: (AbortSignal | undefined)[] = []
+		const start = performance.now()
+
+		const answer = await services.request(
+			'simbad',
+			(url, signal) => {
+				shares.push(signal)
+				if (url === CFA) return Promise.resolve(url)
+				// The main host never answers: only the end of its part of the budget stops it.
+				return new Promise((_, reject) => {
+					signal!.addEventListener('abort', () => reject(new Error('aborted')))
+				})
+			},
+			{ budget: 400, fallsOver: () => false },
+		)
+
+		expect(answer).toBe(CFA)
+		expect(shares).toHaveLength(2)
+		expect(shares[1]!.aborted).toBeFalse()
+		// The main host had about half of the 400 ms, not all of it.
+		expect(performance.now() - start).toBeLessThan(380)
+		expect(services.get('simbad').hosts.find((e) => e.url === CDS)).toMatchObject({ status: 'failed', lastError: `${CDS} did not answer within 0.2 s` })
+	})
+
+	test('without a budget each attempt is bounded by the signal of the caller', async () => {
+		const { services } = setup()
+		const controller = new AbortController()
+		const signals: (AbortSignal | undefined)[] = []
+		await services.request('simbad', (url, signal) => (signals.push(signal), Promise.resolve(url)), { signal: controller.signal })
+		expect(signals).toEqual([controller.signal])
+	})
+
 	test('an error that is no unavailability, or an abort, asks no other host and marks none', async () => {
 		const { services } = setup()
 		const asked: string[] = []

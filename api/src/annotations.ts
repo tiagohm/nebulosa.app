@@ -422,9 +422,10 @@ const DEFAULT_CATALOG_TIMEOUT = 60000
 // Name of each online catalog in the messages of its jobs.
 const CATALOG_SERVICES: Readonly<Record<Exclude<AnnotationCatalog, 'local'>, string>> = { simbad: 'SIMBAD', gaia: 'VizieR' }
 
-// Returns the default cone search of SIMBAD, asked through online at the hosts of the service.
+// Returns the default cone search of SIMBAD, asked through online at the hosts of the service in turn; the timeout of
+// the options is the budget the hosts share, so a host that hangs leaves its mirror time to answer.
 function simbadSearch(online: OnlineRequest): SimbadSearch {
-	return (rightAscension, declination, radius, options) => online('simbad', (baseUrl) => simbadConeSearch(rightAscension, declination, radius, { ...options, baseUrl }), { signal: options?.signal ?? undefined })
+	return (rightAscension, declination, radius, options) => online('simbad', (baseUrl, signal) => simbadConeSearch(rightAscension, declination, radius, { ...options, baseUrl, signal }), { signal: options?.signal ?? undefined, budget: options?.timeout })
 }
 
 // Returns the default cone search of Gaia DR3, through the toolkit's VizieR catalog asked through online at the hosts
@@ -984,7 +985,10 @@ export class AnnotationService implements Disposable {
 		}
 
 		try {
-			const found = catalog === 'simbad' ? await this.#simbad(field.rightAscension, field.declination, radius, { magnitudeLimit: request.magnitudeLimit, limit, signal }) : await this.#gaia(field.rightAscension, field.declination, radius, { magnitudeLimit: request.magnitudeLimit, limit, signal })
+			const found =
+				catalog === 'simbad'
+					? await this.#simbad(field.rightAscension, field.declination, radius, { magnitudeLimit: request.magnitudeLimit, limit, signal, timeout: this.#catalogTimeout })
+					: await this.#gaia(field.rightAscension, field.declination, radius, { magnitudeLimit: request.magnitudeLimit, limit, signal })
 			if (found.length >= limit) truncated = true
 
 			for (const object of found) {

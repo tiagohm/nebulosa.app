@@ -107,19 +107,30 @@ export function skyEllipse(rightAscension: number, declination: number, a: numbe
 	return points
 }
 
-// Returns the outline of an object with a known major axis as closed SVG path data in viewer coordinates, and whether it
-// is approximate; undefined when its size is unknown or a vertex cannot be projected.
-function outlineOf(solution: FitsHeader, object: AnnotationObject) {
+// Returns the outline of an object with a known major axis as SVG path data in viewer coordinates on an image of width ×
+// height pixels, and whether it is approximate; undefined when its size is unknown or no part of it is near the image.
+// An outline whose every vertex projects within an image diagonal of the image is one closed path. A larger one, such as
+// a nearby galaxy across a narrow field or a cosmic void SIMBAD gives a size of tens of degrees, keeps only its parts
+// near the image (skyPolyline), so its path data stays within reach of the image: an outline hundreds of image widths
+// long would make the viewer stroke and dash it on every frame of a pan or zoom.
+function outlineOf(solution: FitsHeader, object: AnnotationObject, width: number, height: number) {
 	if (object.majorAxis === undefined) return undefined
 
 	const approximate = object.orientation === undefined || object.minorAxis === undefined
 	const a = object.majorAxis / 2
 	const b = approximate ? a : object.minorAxis / 2
+	const diagonal = Math.hypot(width, height)
+	const positions = skyEllipse(object.rightAscension, object.declination, a, b, object.orientation ?? 0)
 	let path = ''
 
-	for (const [ra, dec] of skyEllipse(object.rightAscension, object.declination, a, b, object.orientation ?? 0)) {
+	for (const [ra, dec] of positions) {
 		const point = pointAt(solution, ra, dec)
-		if (!point) return undefined
+
+		if (!point || !(point.x > -diagonal && point.x < width + diagonal && point.y > -diagonal && point.y < height + diagonal)) {
+			const clipped = skyPolyline(solution, [...positions, positions[0]], width, height)
+			return clipped ? { outline: clipped, approximate } : undefined
+		}
+
 		path += `${path ? 'L' : 'M'}${round(point.x)} ${round(point.y)}`
 	}
 
@@ -198,7 +209,7 @@ export function projectAnnotations(result: Pick<AnnotationResult, 'solution' | '
 		const anchor = pointAt(solution, object.rightAscension, object.declination)
 		if (!anchor) continue
 
-		const outline = outlineOf(solution, object)
+		const outline = outlineOf(solution, object, width, height)
 		const start = object.motion && pointAt(solution, object.motion.start[0], object.motion.start[1])
 		const end = object.motion && pointAt(solution, object.motion.end[0], object.motion.end[1])
 		const extent = object.majorAxis === undefined || !(result.field.scale > 0) ? 0 : object.majorAxis / result.field.scale

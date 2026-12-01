@@ -85,6 +85,24 @@ describe('projection', () => {
 		expect(projection.objects[1].extent).toBe(0)
 	})
 
+	test('an outline far larger than the image keeps only its parts near it', () => {
+		const diagonal = Math.hypot(200, 100)
+		// Within an image diagonal of the 200×100 image, the reach of every path data point.
+		const near = ({ x, y }: { x: number; y: number }) => x > -diagonal && x < 200 + diagonal && y > -diagonal && y < 100 + diagonal
+		// A void SIMBAD sizes at 160°, centered beside the 0.2° field: nothing of it is near the image.
+		const [rightAscension, declination] = offsetPosition(RA, DEC, deg(0.5), deg(90))
+		const voided = projectAnnotations(result(solution(150, 20), [object({ majorAxis: deg(160), rightAscension, declination })])).objects[0]
+		expect(voided.outline === undefined || vertices(voided.outline).every(near)).toBeTrue()
+
+		// A 2° object whose edge crosses the image center still draws that edge, and only near the image.
+		const [ra, dec] = offsetPosition(RA, DEC, deg(1), deg(90))
+		const crossing = projectAnnotations(result(solution(150, 20), [object({ majorAxis: deg(2), rightAscension: ra, declination: dec })])).objects[0]
+		const points = vertices(crossing.outline!)
+		expect(points.length).toBeGreaterThan(1)
+		expect(points.every(near)).toBeTrue()
+		expect(points.some(({ x, y }) => x >= 0 && x <= 200 && y >= 0 && y <= 100)).toBeTrue()
+	})
+
 	test('the motion of a body during the exposure', () => {
 		const header = solution(150, 20)
 		const [projected] = projectAnnotations(result(header, [object({ layer: 'solarSystem', motion: { start: [RA, DEC], end: [RA, DEC + deg(0.01)] } })])).objects

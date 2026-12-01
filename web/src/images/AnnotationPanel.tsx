@@ -1,10 +1,10 @@
-import type { AnnotationBodyLayer, AnnotationCenter, AnnotationImageContext, AnnotationJob, AnnotationKind, AnnotationLayer, AnnotationObject, AnnotationRequest, AnnotationResult, AnnotationSite, AnnotationSiteSource, ImageInfo, MinorBody } from 'api'
+import type { AnnotationBodyLayer, AnnotationBodySource, AnnotationCenter, AnnotationImageContext, AnnotationJob, AnnotationKind, AnnotationLayer, AnnotationObject, AnnotationRequest, AnnotationResult, AnnotationSite, AnnotationSiteSource, ImageInfo, MinorBody } from 'api'
 import { toArcsec } from 'nebulosa/src/math/units/angle'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { analysisElapsed, isActive } from '../analysis'
 import { isAnnotationShown } from '../annotations/AnnotationOverlay'
-import { annotationAnswers, annotationKey, annotationPlateSolveJobId, annotationRequest, annotationsState, cancelAnnotation, requestedBodies, resolveMinorBody, runAnnotation } from '../annotations/annotations'
+import { annotationAnswers, annotationKey, annotationPlateSolveJobId, annotationRequest, annotationsState, cancelAnnotation, requestedBodies, requestedSource, resolveMinorBody, runAnnotation } from '../annotations/annotations'
 import { type AnnotationResultView, useAnnotationContext, useAnnotationResult } from '../annotations/useAnnotationResult'
 import { formatClockTime, formatCount, formatDuration, formatElevation, formatGeographic, formatSentence, formatZonedDateTime, MISSING } from '../format'
 import { useActiveSite, useActiveTimeZone } from '../location/useLocation'
@@ -119,13 +119,28 @@ const DENSITY_LABELS: Readonly<Record<AnnotationDensity, string>> = { minimal: '
 const TIME_ORIGIN_LABELS = { dateObs: 'DATE-OBS', dateEnd: 'DATE-END and exposure', now: 'Current time' } as const
 
 // Display names of where a position is seen from.
-const CENTER_LABELS: Readonly<Record<AnnotationCenter, string>> = { geocentricCorrected: 'Geocentric + site parallax', geocentric: 'Geocentric' }
+const CENTER_LABELS: Readonly<Record<AnnotationCenter, string>> = { topocentric: 'Topocentric', geocentricCorrected: 'Geocentric + site parallax', geocentric: 'Geocentric' }
 
 // Display names of where a site came from.
 const SITE_SOURCE_LABELS: Readonly<Record<AnnotationSiteSource, string>> = { obsgeoXyz: 'OBSGEO-X/Y/Z', obsgeoBlh: 'OBSGEO-B/L/H', siteKeywords: 'SITELAT/SITELONG/SITEELEV' }
 
-// What Find does, its tooltip while it can run.
-const SKYBOT_NOTE = 'Asks the IMCCE SkyBoT service over the internet for the bodies at the date of the image; it may take several seconds.'
+// What Find does with each source, its tooltip while it can run.
+const SOURCE_NOTES: Readonly<Record<AnnotationBodySource, string>> = {
+	skybot: 'Asks the IMCCE SkyBoT service over the internet for the bodies at the date of the image; it may take several seconds.',
+	ephemeris: 'Computes the bodies on the server from its SPK kernels and analytical theories, without the internet, at the date of the image or else the current time.',
+}
+
+// Sources of a solar-system search, in the order offered.
+const BODY_SOURCES: readonly AnnotationBodySource[] = ['skybot', 'ephemeris']
+
+// Display names of the sources of a solar-system search; the notice under them names the service or the ephemeris.
+const SOURCE_LABELS: Readonly<Record<AnnotationBodySource, string>> = { skybot: 'Online', ephemeris: 'Offline' }
+
+// What each source is, shown until a search of it has a result.
+const SOURCE_SUMMARIES: Readonly<Record<AnnotationBodySource, string>> = {
+	skybot: 'Online · IMCCE SkyBoT · predictions, not detections',
+	ephemeris: 'Offline · SPICE kernels and analytical theories · predictions, not detections',
+}
 
 // Tone of a status word.
 type StatusTone = 'default' | 'success' | 'warning' | 'danger'
@@ -176,7 +191,7 @@ function Annotation({ documentKey, info, annotation, selectedSolution, unavailab
 	const context = useAnnotationContext(imageId)
 	// Both kinds take the observation date and site from the image itself.
 	const request = annotationRequest({ magnitudeLimit: annotation.magnitudeLimit, plateSolveJobId })
-	const solarRequest = annotationRequest({ kind: 'solarSystemBodies', magnitudeLimit: annotation.magnitudeLimit, plateSolveJobId, bodies: annotation.bodies })
+	const solarRequest = annotationRequest({ kind: 'solarSystemBodies', magnitudeLimit: annotation.magnitudeLimit, plateSolveJobId, bodies: annotation.bodies, source: annotation.bodySource })
 	const results = [local.result, solar.result].filter((e) => e !== undefined)
 	// Read before the closures rather than asserted inside them: the React Compiler of the executable reads an asserted
 	// `annotation.selected!.id` during the render to memoize the closure, which throws while nothing is selected.
@@ -193,7 +208,9 @@ function Annotation({ documentKey, info, annotation, selectedSolution, unavailab
 	const submitError = (kind: AnnotationKind) => (imageId === undefined ? undefined : submitErrors[annotationKey(imageId, kind)])
 	const analysis = <Analysis documentKey={documentKey} imageId={imageId} request={request} context={context} view={local} wcsAvailable={wcs !== undefined} submitError={submitError('local')} unavailable={unavailable} />
 	const settings = (id: string, defaultOpen: boolean) => <AnalysisSettings id={id} defaultOpen={defaultOpen} wcs={wcs} context={context} magnitudeLimit={annotation.magnitudeLimit} onMagnitudeLimitChange={(magnitudeLimit) => edit({ magnitudeLimit })} />
-	const bodies = imageId !== undefined && <SolarSystemBodies imageId={imageId} request={solarRequest} context={context} view={solar} wcsAvailable={wcs !== undefined} submitError={submitError('solarSystemBodies')} unavailable={unavailable} onBodiesChange={(changed) => edit({ bodies: changed })} />
+	const bodies = imageId !== undefined && (
+		<SolarSystemBodies imageId={imageId} request={solarRequest} context={context} view={solar} wcsAvailable={wcs !== undefined} submitError={submitError('solarSystemBodies')} unavailable={unavailable} onBodiesChange={(changed) => edit({ bodies: changed })} onSourceChange={(bodySource) => edit({ bodySource })} />
+	)
 
 	if (imageId === undefined || (!local.job && !isActive(local.latest) && !solar.job && !isActive(solar.latest))) {
 		return (
@@ -416,7 +433,7 @@ interface SolarSystemBodiesProps {
 	readonly imageId: string
 	// Why no search can run yet.
 	readonly unavailable?: string
-	// Request Find sends, with the groups it lists.
+	// Request Find sends, with the groups it lists and their source.
 	readonly request: AnnotationRequest
 	// Observation date and site the image header gives, once fetched.
 	readonly context?: AnnotationImageContext
@@ -428,13 +445,17 @@ interface SolarSystemBodiesProps {
 	readonly submitError?: string
 	// Changes the groups the next search lists.
 	readonly onBodiesChange: (bodies: Partial<Record<AnnotationBodyLayer, boolean>>) => void
+	// Changes where the next search finds its bodies.
+	readonly onSourceChange: (source: AnnotationBodySource) => void
 }
 
 // What a solar-system search waits on: why the document has no image, the WCS, the header being read, its observation
-// date, a group chosen, a search running, or a result that already lists the groups chosen.
+// date for SkyBoT, a group chosen, a search running, or a result that already lists the groups chosen.
 interface SearchConditions {
 	// Why the document has no image yet.
 	readonly unavailable?: string
+	// Where the search finds its bodies.
+	readonly source: AnnotationBodySource
 	// Whether the image has a WCS to search with.
 	readonly wcsAvailable: boolean
 	// Observation date and site of the image header, once fetched.
@@ -448,52 +469,59 @@ interface SearchConditions {
 }
 
 // Returns why Find cannot run, the first condition that fails, or undefined when it can.
-function searchBlocked({ unavailable, wcsAvailable, context, chosen, active, answered }: SearchConditions): string | undefined {
+function searchBlocked({ unavailable, source, wcsAvailable, context, chosen, active, answered }: SearchConditions): string | undefined {
 	if (unavailable !== undefined) return unavailable
 	if (!wcsAvailable) return 'This image has no WCS; solve it with Plate Solving first.'
 	if (!context) return 'The observation date of the image is being read.'
-	if (!context.observation) return 'The header has no observation date to search at.'
+	if (!context.observation && source === 'skybot') return 'The header has no observation date to search at; the offline source searches at the current time.'
 	if (!chosen) return 'Choose at least one group of bodies to search for.'
 	if (active) return 'A search of this image is running.'
-	if (answered) return 'This result already lists the groups chosen; choose another group or change the WCS to search again.'
+	if (answered) return 'This result already lists the groups chosen; choose another group or source, or change the WCS, to search again.'
 	return undefined
 }
 
-// Optional search of the Sun, Moon, planets, satellites, asteroids, and comets of the field, the groups chosen, with
-// the IMCCE SkyBoT service at the observation date of the image header, seen from the site of the header (geocentric
-// positions corrected for its parallax) or else from the center of the Earth; collapsed and summarized by its outcome.
-// An image without an observation date cannot be searched. It never runs on its own, it is disabled while the result
-// shown already lists the groups chosen, and its failure leaves the local annotation as it is. The standing notes on
-// the service and the site give way to the warnings of a result, which say the same of that result.
-function SolarSystemBodies({ imageId, request, context, view, wcsAvailable, submitError, unavailable, onBodiesChange }: SolarSystemBodiesProps) {
+// Optional search of the Sun, Moon, planets, satellites, asteroids, and comets of the field, the groups chosen, from the
+// source chosen: the IMCCE SkyBoT service at the observation date of the image header, seen from the site of the header
+// (geocentric positions corrected for its parallax) or else from the center of the Earth, or the ephemeris of the
+// server without the network, at that date or else the current time, seen from the site (topocentric) or else from the
+// center of the Earth; collapsed and summarized by its outcome. An image without an observation date cannot be searched
+// with SkyBoT. It never runs on its own, it is disabled while the result shown already lists the groups chosen from the
+// same source, and its failure leaves the local annotation as it is. The standing notes on the source, the date, and the
+// site give way to the warnings of a result, which say the same of that result.
+function SolarSystemBodies({ imageId, request, context, view, wcsAvailable, submitError, unavailable, onBodiesChange, onSourceChange }: SolarSystemBodiesProps) {
 	const { latest, job: shown, result, resultError } = view
 	const active = isActive(latest)
 	const answered = shown !== undefined && annotationAnswers(shown, request)
 	const observation = context?.observation
 	const bodies = requestedBodies(request)
+	const source = requestedSource(request)
 	const chosen = bodies.solarSystem || bodies.satellite || bodies.minorBody
-	const reason = searchBlocked({ unavailable, wcsAvailable, context, chosen, active, answered })
+	const reason = searchBlocked({ unavailable, source, wcsAvailable, context, chosen, active, answered })
+	// The ephemeris sees the bodies from the site itself; SkyBoT from the center of the Earth, corrected for the site.
+	const center: AnnotationCenter | undefined = source === 'ephemeris' ? context && (context.site ? 'topocentric' : 'geocentric') : observation?.center
 
 	return (
 		<CollapsibleSection id="images.annotation.solar-system-bodies" title="Solar System Bodies" summary={latest ? jobStatus(latest).label : 'Not searched'} defaultOpen={false}>
+			<SegmentedControl label="Source" options={BODY_SOURCES} value={source} format={(option) => SOURCE_LABELS[option]} onChange={onSourceChange} />
 			<SectionHeading>Search for</SectionHeading>
 			{BODY_LAYERS.map(([layer]) => (
 				<Checkbox key={layer} label={LAYER_LABELS[layer]} checked={bodies[layer]} onChange={(listed) => onBodiesChange({ [layer]: listed })} />
 			))}
-			{wcsAvailable && observation && <DataRow label="Positions">{CENTER_LABELS[observation.center]}</DataRow>}
+			{wcsAvailable && center && <DataRow label="Positions">{CENTER_LABELS[center]}</DataRow>}
 			<Actions>
-				<Button variant="secondary" disabled={reason !== undefined} title={reason ?? SKYBOT_NOTE} onClick={() => void runAnnotation(annotationsState, imageId, request)}>
+				<Button variant="secondary" disabled={reason !== undefined} title={reason ?? SOURCE_NOTES[source]} onClick={() => void runAnnotation(annotationsState, imageId, request)}>
 					Find
 				</Button>
 				<Button variant="secondary" disabled={!active} title={active ? undefined : 'No search of this image is running.'} onClick={() => latest && void cancelAnnotation(latest.jobId)}>
 					Cancel
 				</Button>
 			</Actions>
-			{!result && <Notice>Online · IMCCE SkyBoT · predictions, not detections</Notice>}
-			{observation && !context.site && !result && <Notice>The header locates no site, so the bodies are geocentric: the Moon may be up to a degree off.</Notice>}
+			{!result && <Notice>{SOURCE_SUMMARIES[source]}</Notice>}
+			{source === 'ephemeris' && context && !observation && !result && <Notice>The header has no observation date, so the bodies are placed at the current time.</Notice>}
+			{(source === 'ephemeris' || observation !== undefined) && context && !context.site && !result && <Notice>The header locates no site, so the bodies are geocentric: the Moon may be up to a degree off.</Notice>}
 			{submitError && <Notice error>{formatSentence(submitError)}</Notice>}
 			{latest && <JobStatus latest={latest} shown={shown} noun="search" />}
-			{shown && !active && !answered && <Notice warning>The WCS changed or more groups were chosen since this result; search again to apply them.</Notice>}
+			{shown && !active && !answered && <Notice warning>The WCS, the source, or the groups chosen changed since this result; search again to apply them.</Notice>}
 			{result?.warnings.map((warning) => (
 				<Notice key={warning}>{warning}</Notice>
 			))}

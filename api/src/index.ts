@@ -82,6 +82,7 @@ import { SatelliteStore } from './satellites.store'
 import { SatelliteSync } from './satellites.sync'
 import { createSaturnRoutes, SaturnPlannerService } from './saturn'
 import { annotationSky, createSkyApiRoutes, minorBodies, skyCatalog, skyLocator, spiceKernels, ssdRequests } from './sky'
+import { fieldBodies } from './sky/fieldbodies'
 import { createSolarEclipseRoutes, SolarEclipseService } from './solareclipses'
 import { createSpiceKernelRoutes, SpiceKernelLibrary } from './spicekernels'
 import { SpiceKernelStore } from './spicekernels.store'
@@ -656,6 +657,7 @@ export type { StarProfileErrorCode } from './starprofile'
 export type {
 	AnnotationBodies,
 	AnnotationBodyLayer,
+	AnnotationBodySource,
 	AnnotationCenter,
 	AnnotationCounts,
 	AnnotationErrorCode,
@@ -1201,9 +1203,6 @@ const streaks = new StreakDetectionService(images, plateSolving, stars, broadcas
 // Histogram and statistics of the original samples of the image documents, scanned on the image worker.
 const imageStatistics = new ImageStatisticsService(images, broadcast)
 
-// Annotation of the image documents with the sky catalog and SkyBoT, through the WCS of each image.
-const annotations = new AnnotationService(images, plateSolving, annotationSky, broadcast)
-
 // Index of the captured frames of every camera, holding their documents for the Images workspace; the leases of a tab
 // follow its event sockets, and cameras are republished when their connection state changes.
 const captureFrames = new CaptureFrameRegistry(images, broadcast, {
@@ -1398,6 +1397,11 @@ const satelliteAutoDownload = new SatelliteAutoDownload(satellites)
 // evaluates, and the curated downloads and Horizons generations, which share the JPL queue. Its events go through the
 // dispatcher, so an acquisition that ends is also notified.
 const spiceKernelLibrary = new SpiceKernelLibrary(new SpiceKernelStore(database), spiceKernels, publish, ssdRequests)
+
+// Annotation of the image documents with the sky catalog, SkyBoT, and the solar-system bodies of the SPICE Kernel
+// Library and the analytical theories, through the WCS of each image. The small bodies of the kernels are named as the
+// library names them.
+const annotations = new AnnotationService(images, plateSolving, { ...annotationSky, bodies: (query, signal) => fieldBodies(spiceKernels.current(), spiceKernelLibrary.bodyNames(), query, signal) }, broadcast)
 
 // Opens the operational database and brings its schema up to date, before anything is served, creates the Default
 // profile when it has none, and records the operations and the pointing model acquisitions a previous run left running

@@ -15,6 +15,7 @@ import { ExternalToolsStore } from './externaltools'
 import { ImageStore } from './images'
 import { PlateSolvingService, type PlateSolveResult } from './platesolving'
 import { fieldConstellations, fieldObjects } from './sky/catalog'
+import type { FieldBodies, FieldBody, FieldBodyLayer, FieldBodyQuery } from './sky/fieldbodies'
 import { fixtureCatalog } from './sky/fixture'
 
 const root = mkdtempSync(join(tmpdir(), 'nebulosa-annotations-test-'))
@@ -82,15 +83,32 @@ function writeImage(extra: readonly string[] = []) {
 	return path
 }
 
-// Sky over the fixture catalog, recording the epochs of the catalog queries.
-function sky(times: (number | undefined)[] = []): AnnotationSky {
+// Sky over the fixture catalog, recording the epochs of the catalog queries, whose solar-system bodies are those of
+// `bodies`.
+function sky(times: (number | undefined)[] = [], bodies: AnnotationSky['bodies'] = fieldSearch([])): AnnotationSky {
 	return {
 		objects: (query) => {
 			times.push(query.time)
 			return fieldObjects(catalog, query)
 		},
 		constellations: (ra, dec, radius) => fieldConstellations(CONSTELLATIONS, ra, dec, radius),
+		bodies,
 	}
+}
+
+// Search of the bodies the server computes, answering those of `bodies` of the groups asked for that are on the image,
+// and recording its queries.
+function fieldSearch(bodies: readonly FieldBody[], queries: FieldBodyQuery[] = [], found: Partial<FieldBodies> = {}): AnnotationSky['bodies'] {
+	return (query) => {
+		queries.push(query)
+		return Promise.resolve({ bodies: bodies.filter((e) => query.layers[e.layer] && query.onImage(e.place.rightAscension, e.place.declination)), missed: 0, loading: false, ...found })
+	}
+}
+
+// A body the server computed at an offset from M 42 in radians.
+function fieldBody(naif: number, layer: FieldBodyLayer, name: string, typeName: string, offset: number, magnitude?: number): FieldBody {
+	const place = (shift: number) => ({ rightAscension: M42.ra + offset + shift, declination: M42.dec, distance: 1, ...(magnitude !== undefined && { magnitude }) })
+	return { naif, layer, name, typeName, place: place(0), motion: [place(-0.0005), place(0.0005)], source: 'analytical' }
 }
 
 // Creates a service over its own image store and a real plate solving service, recording its events.
@@ -495,6 +513,62 @@ describe('solar-system bodies', () => {
 		expect((await annotate(service, events, info.id)).counts.deepSky).toBe(1)
 		expect(service.cancel(search.jobId)).toBeTrue()
 		expect(await ended(events, search.jobId)).toMatchObject({ state: 'cancelled', code: 'cancelled' })
+	})
+})
+
+describe('solar-system bodies of the ephemeris', () => {
+	const EPHEMERIS: AnnotationRequest = { ...MINOR, source: 'ephemeris' }
+
+	const BODIES = [fieldBody(20000001, 'minorBody', '(1) Ceres', 'Asteroid', 0.001, 8), fieldBody(599, 'solarSystem', 'Jupiter', 'Planet', 0.0005, -2), fieldBody(501, 'satellite', 'Io', 'Natural Satellite', 0.0006), fieldBody(699, 'solarSystem', 'Saturn', 'Planet', 0.1, 0.5)]
+
+	test('places the bodies at the middle of the exposure from the site, without SkyBoT, brightest first', async () => {
+		const calls: { args: Parameters<SolarSystemSearch> }[] = []
+		const queries: FieldBodyQuery[] = []
+		const { images, service, events } = setup(sky([], fieldSearch(BODIES, queries)), { skybot: skybot([], calls) })
+		const info = await images.open(writeImage([...wcs(), text('DATE-OBS', '2026-10-27T03:00:00'), card('EXPTIME', 3600), card('SITELAT', -23.55), card('SITELONG', -46.63), card('SITEELEV', 760)]))
+		const result = await annotate(service, events, info.id, EPHEMERIS)
+
+		expect(calls).toEqual([])
+		expect(queries[0]).toMatchObject({ layers: { solarSystem: true, satellite: true, minorBody: true }, time: Date.UTC(2026, 9, 27, 3, 30), start: Date.UTC(2026, 9, 27, 3), end: Date.UTC(2026, 9, 27, 4) })
+		expect(queries[0].location!.latitude).toBeCloseTo(deg(-23.55), 9)
+		expect(result.observation.center).toBe('topocentric')
+		expect(result.objects.map((e) => e.id)).toEqual(['body:599', 'minorBody:20000001', 'satellite:501'])
+		expect(result.objects[0]).toMatchObject({ ref: { kind: 'body', code: '599' }, layer: 'solarSystem', name: 'Jupiter', typeName: 'Planet', magnitude: -2, center: 'topocentric' })
+		expect(result.objects[1]).toMatchObject({ ref: { kind: 'minorBody', spkId: '20000001', designation: '(1) Ceres' }, typeName: 'Asteroid' })
+		expect(result.objects[1].motion!.start[0]).toBeCloseTo(M42.ra + 0.001 - 0.0005, 12)
+		expect(result.objects[2].ref).toBeUndefined()
+		expect(result.counts).toEqual({ star: 0, deepSky: 0, solarSystem: 1, satellite: 1, minorBody: 1 })
+		expect(result.warnings).toContainEqual(expect.stringContaining('installed SPK kernels'))
+		expect(result.warnings.some((e) => e.includes('center of the Earth'))).toBeFalse()
+	})
+
+	test('an image without a date is searched at the current time, from the center of the Earth', async () => {
+		const queries: FieldBodyQuery[] = []
+		const { images, service, events } = setup(sky([], fieldSearch(BODIES, queries, { missed: 2 })))
+		const info = await images.open(writeImage(wcs()))
+		const before = Date.now()
+		const result = await annotate(service, events, info.id, { ...EPHEMERIS, bodies: { solarSystem: true, satellite: false, minorBody: false } })
+
+		expect(queries[0].time).toBeGreaterThanOrEqual(before)
+		expect(queries[0].start).toBeUndefined()
+		expect(queries[0].location).toBeUndefined()
+		expect(result.observation).toMatchObject({ origin: 'now', center: 'geocentric' })
+		expect(result.objects.map((e) => e.id)).toEqual(['body:599'])
+		expect(result.warnings).toContainEqual(expect.stringContaining('current time'))
+		expect(result.warnings).toContainEqual(expect.stringContaining('center of the Earth'))
+		expect(result.warnings).toContainEqual(expect.stringContaining('2 bodies'))
+		expect(result.warnings.some((e) => e.includes('installed SPK kernels'))).toBeFalse()
+	})
+
+	test('is a search apart from SkyBoT, and needs a group', async () => {
+		const { images, service, events } = setup(sky([], fieldSearch(BODIES)), { skybot: skybot([skybotObject('2017 YJ66', 0.001)]) })
+		const info = await images.open(writeImage([...wcs(), text('DATE-OBS', '2026-10-27T03:00:00')]))
+
+		expect(annotationCacheKey(info.id, EPHEMERIS)).not.toBe(annotationCacheKey(info.id, MINOR))
+		expect(annotationCacheKey(info.id, MINOR)).toBe(annotationCacheKey(info.id, { ...MINOR, source: 'skybot' }))
+		expect((await annotate(service, events, info.id, MINOR)).objects.map((e) => e.id)).toEqual(['skybot:2017 YJ66'])
+		expect((await annotate(service, events, info.id, EPHEMERIS)).objects.map((e) => e.id)).toEqual(['body:599', 'minorBody:20000001', 'satellite:501'])
+		expect(service.submit(info.id, { ...EPHEMERIS, bodies: { solarSystem: false, satellite: false, minorBody: false } })).toMatchObject({ status: 'contextUnavailable', error: expect.stringContaining('at least one group') })
 	})
 })
 

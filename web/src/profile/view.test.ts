@@ -139,8 +139,8 @@ describe('view state', () => {
 
 	test('documents of profiles deleted while the browser was away are removed when the workspace loads', async () => {
 		const storages = { local: new MemoryStorage(), session: new MemoryStorage() }
-		storages.local.setItem('nebulosa:view:gone', JSON.stringify({ version: 5, fields: { lastImageDirectory: '/old' } }))
-		storages.session.setItem('nebulosa:view:gone', JSON.stringify({ version: 5, fields: {} }))
+		storages.local.setItem('nebulosa:view:gone', JSON.stringify({ version: 6, fields: { lastImageDirectory: '/old' } }))
+		storages.session.setItem('nebulosa:view:gone', JSON.stringify({ version: 6, fields: {} }))
 		storages.local.setItem('nebulosa:sections', 'kept')
 
 		await tab(storages)
@@ -158,12 +158,12 @@ describe('view state', () => {
 
 		setLastImageDirectory(profiles, '/new')
 		await settle(sync)
-		expect(JSON.parse(local.getItem('nebulosa:view:p1')!)).toEqual({ version: 5, fields: { lastImageDirectory: '/new' } })
+		expect(JSON.parse(local.getItem('nebulosa:view:p1')!)).toEqual({ version: 6, fields: { lastImageDirectory: '/new' } })
 	})
 
 	test('the framings the Sky draws and the one the planner judges against are kept by the browser only', async () => {
 		const local = new MemoryStorage()
-		local.setItem('nebulosa:view:p1', JSON.stringify({ version: 5, fields: { skyFraming: { visible: true, hidden: ['f1', 7] }, plannerFramingId: 'f2' } }))
+		local.setItem('nebulosa:view:p1', JSON.stringify({ version: 6, fields: { skyFraming: { visible: true, hidden: ['f1', 7] }, plannerFramingId: 'f2' } }))
 		local.setItem('nebulosa:view:p2', JSON.stringify({ version: 3, fields: { skyFraming: { activePresetId: 'b', visible: true, source: 'custom' } } }))
 		const { profiles, sync, sent } = await tab({ local, session: new MemoryStorage() })
 

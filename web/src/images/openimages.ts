@@ -78,7 +78,7 @@ export interface KeptImage {
 export function keptImageView(view: ImageViewState): KeptImageView {
 	const { labels, useSolution, useStars } = view.streaks
 	const { measurements, markers, target } = view.astrometry
-	const { layers, labels: annotationLabels, outlines, motion, density, magnitudeLimit, bodies, centerSelected } = view.annotation
+	const { layers, labels: annotationLabels, outlines, motion, density, magnitudeLimit, bodies, bodySource, centerSelected } = view.annotation
 
 	const kept: KeptImageView = {
 		view: view.view,
@@ -87,7 +87,7 @@ export function keptImageView(view: ImageViewState): KeptImageView {
 		streaks: { labels, useSolution, useStars },
 		plateSolving: view.plateSolving,
 		astrometry: { measurements, markers, ...(target && { target }) },
-		annotation: { layers, labels: annotationLabels, outlines, motion, density, magnitudeLimit, bodies, centerSelected },
+		annotation: { layers, labels: annotationLabels, outlines, motion, density, magnitudeLimit, bodies, bodySource, centerSelected },
 		...(view.statistics.area && { statisticsArea: view.statistics.area }),
 		hiddenOverlays: view.hiddenOverlays,
 		...(view.overlaysHidden && { overlaysHidden: true }),

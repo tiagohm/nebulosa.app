@@ -521,7 +521,7 @@ function hgPhaseCorrection(phase: number, g: number) {
 }
 
 // Magnitude of a solar-system body from its observation geometry, or undefined when unknown.
-type MagnitudeModel = (sunToBody: Vec3, observerToBody: Vec3, time: Time) => number | undefined
+export type MagnitudeModel = (sunToBody: Vec3, observerToBody: Vec3, time: Time) => number | undefined
 
 // Local model of a solar-system target: its barycentric state and its magnitude.
 interface SolarSystemModel {
@@ -533,7 +533,7 @@ interface SolarSystemModel {
 
 // Magnitude model of a body or minor body, whatever its states come from: a minor body's comes from its SBDB elements,
 // else from the photometry the SPICE Kernel Library recorded with its kernel; without either it has none.
-function magnitudeModel(target: Exclude<EphemerisTarget, { type: 'catalog' }>, photometry?: SpiceTargetPhotometry): MagnitudeModel {
+export function magnitudeModel(target: Exclude<EphemerisTarget, { type: 'catalog' }>, photometry?: SpiceTargetPhotometry): MagnitudeModel {
 	if (target.type === 'body') {
 		const kind = solarSystemBody(target.code)?.kind
 		if (kind === 'sun') return () => SUN_MAGNITUDE
@@ -734,6 +734,44 @@ function mapReduction(source: EphemerisSource, time: Time) {
 		const body = state(emission)[0]
 		const sun = source.state(10, emission)[0]
 		return { rightAscension, declination: di, magnitude: magnitude([body[0] - sun[0], body[1] - sun[1], body[2] - sun[2]], direction, time) }
+	}
+}
+
+// Astrometric place of a solar-system body seen from an observer, as astrometricReduction gives it.
+export interface AstrometricPlace {
+	// Astrometric right ascension (ICRS, J2000 equator) in radians, [0, 2π).
+	readonly rightAscension: number
+	// Astrometric declination in radians.
+	readonly declination: number
+	// Distance from the observer in AU, at the emission instant.
+	readonly distance: number
+	// Estimated visual magnitude; absent without a model or when the model has none.
+	readonly magnitude?: number
+}
+
+// Reduction of many targets to their astrometric places over one source at one instant, for the solar-system bodies of
+// an image field: the light-time corrected direction from the observer (the Earth's center of the source, plus the site
+// of `time.location` when there is one) to each target, without aberration, light deflection, precession, or nutation,
+// so the place is on the ICRS (J2000) equator of a plate solution; it equals the J2000 place of solarSystemPosition with
+// the same source. The observer's state is computed once and shared. Throws what the source throws, such as
+// EphemerisMiss for an epoch its kernels do not cover.
+export function astrometricReduction(source: EphemerisSource, time: Time) {
+	const at = tdb(time)
+	const observer = observerBarycentric(time, source)
+	const direction: MutVec3 = [0, 0, 0]
+
+	// Place of a target whose barycentric state is `state`; magnitude estimated by `magnitude` when given.
+	return (state: PositionAndVelocityOverTime, magnitude?: MagnitudeModel): AstrometricPlace => {
+		topocentricDirection(state, () => observer, at, LIGHT_TIME_ITERATIONS, direction)
+		const [rightAscension, declination] = eraC2s(...direction)
+		const place = { rightAscension: normalizeAngle(rightAscension), declination, distance: vecLength(direction) }
+		if (!magnitude) return place
+
+		const emission = timeShift(at, -lightTime(direction))
+		const body = state(emission)[0]
+		const sun = source.state(10, emission)[0]
+		const value = magnitude([body[0] - sun[0], body[1] - sun[1], body[2] - sun[2]], direction, time)
+		return value === undefined ? place : { ...place, magnitude: value }
 	}
 }
 

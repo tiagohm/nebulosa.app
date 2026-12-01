@@ -17,6 +17,8 @@ import type { ImageStore } from './images'
 import type { PlateSolvingService } from './platesolving'
 import { SOLAR_SYSTEM_BODIES, type SolarSystemBody } from './sky/bodies'
 import type { FieldConstellations, FieldObject, FieldObjects, FieldQuery } from './sky/catalog'
+import type { AstrometricPlace } from './sky/ephemeris'
+import type { FieldBodies, FieldBody, FieldBodyQuery } from './sky/fieldbodies'
 import type { SkyObjectRef } from './sky/types'
 
 // Annotation service of the Images workspace: identifies what an image shows from its WCS, never from its pixels. A job
@@ -28,20 +30,25 @@ import type { SkyObjectRef } from './sky/types'
 // ICRS (J2000) equator of a plate solution, never apparent of date. Nothing is solved implicitly and no network is
 // queried; the solar-system bodies are left to the solar-system job.
 //
-// A solar-system job (kind solarSystemBodies) is a separate, explicit request: it asks the IMCCE SkyBoT cone search
-// (the toolkit's coneSearch) for the known solar-system objects of the same cone at the observation instant, from the
-// Earth's center, under a time budget and its own concurrency, so a slow or failed search never delays nor changes the
-// local annotation. It lists the groups the request asks for: the Sun, the Moon, and the planets (solarSystem, which
-// open in the Sky workspace as its own bodies), the other natural satellites (satellite), and the asteroids and comets
-// (minorBody). SkyBoT takes an observatory code only, so when the header locates the image (OBSGEO-* or SITELAT/
-// SITELONG/SITEELEV) its geocentric positions are moved by the parallax of that site (geocentricToTopocentric), and
-// each position says whether it is geocentric or so corrected. Its positions are SkyBoT's astrometric J2000
-// predictions, never detections in the pixels.
+// A solar-system job (kind solarSystemBodies) is a separate, explicit request for the groups it asks for: the Sun, the
+// Moon, and the planets (solarSystem, which open in the Sky workspace as its own bodies), the other natural satellites
+// (satellite), and the asteroids and comets (minorBody), from one of two sources, each under its own concurrency, so a
+// slow or failed search never delays nor changes the local annotation:
+// - skybot asks the IMCCE SkyBoT cone search (the toolkit's coneSearch) for the known solar-system objects of the same
+//   cone at the observation instant, from the Earth's center, under a time budget. SkyBoT takes an observatory code
+//   only, so when the header locates the image (OBSGEO-* or SITELAT/SITELONG/SITEELEV) its geocentric positions are
+//   moved by the parallax of that site (geocentricToTopocentric), and each position says whether it is geocentric or so
+//   corrected. Its positions are SkyBoT's astrometric J2000 predictions.
+// - ephemeris computes them on the server without the network (sky/fieldbodies.ts): the major bodies and the satellites
+//   the theories or the SPK kernels of the SPICE Kernel Library give, and the asteroids and comets of those kernels
+//   only, through the ephemeris chain without Horizons, seen from the site of the header (topocentric) or else from the
+//   Earth's center.
+// Either way the positions are predictions, never detections in the pixels.
 //
 // Both kinds take the observation context from the image alone: the middle of the exposure from the raw DATE-OBS of the
 // header (or DATE-END, when the exposure is known) and its exposure duration (EXPTIME or EXPOSURE), FITS dates being
-// UTC, and the site of the header or else the Earth's center. Without a date, a local job moves the stars to the
-// current time, and a solar-system job cannot run.
+// UTC, and the site of the header or else the Earth's center. Without a date, a local job moves the stars and an
+// ephemeris search places the bodies at the current time, and a SkyBoT search cannot run.
 //
 // Jobs run in memory under the shared analysis scheduling (analysis.ts): one annotation at a time, at most MAX_QUEUED
 // jobs waiting. A job retains its image until it ends. An equivalent request (same image, kind, and WCS, and the same
@@ -64,6 +71,10 @@ export type AnnotationBodyLayer = Extract<AnnotationLayer, 'solarSystem' | 'sate
 // Groups a solar-system job lists, each true to list it.
 export type AnnotationBodies = Readonly<Record<AnnotationBodyLayer, boolean>>
 
+// Where a solar-system job finds its bodies: the IMCCE SkyBoT service over the network, or the SPK kernels and the
+// analytical theories of the server (ephemeris), offline.
+export type AnnotationBodySource = 'skybot' | 'ephemeris'
+
 // What a job annotates and with which WCS; the observation context always comes from the image.
 export interface AnnotationRequest {
 	// What is annotated.
@@ -76,6 +87,8 @@ export interface AnnotationRequest {
 	readonly magnitudeLimit: number
 	// Groups a solar-system job lists; every group when absent. A local job ignores it.
 	readonly bodies?: AnnotationBodies
+	// Where a solar-system job finds its bodies; skybot when absent. A local job ignores it.
+	readonly source?: AnnotationBodySource
 }
 
 // Position at the start and the end of the exposure of an object that moves during it, in radians (ICRS).
@@ -88,11 +101,11 @@ export interface AnnotationMotion {
 
 // An object in the field of an image.
 export interface AnnotationObject {
-	// Stable key of the object across jobs and providers, such as "catalog:1001879", "body:599", "satellite:501", or
-	// "skybot:2003 QW37".
+	// Stable key of the object across jobs and providers, such as "catalog:1001879", "body:599", "satellite:501",
+	// "skybot:2003 QW37", or "minorBody:20000433".
 	readonly id: string
-	// Identity of the object in the sky API: a catalog object, or the Sun, the Moon, or a planet; absent for another
-	// satellite and for a minor body, whose SPK-ID SkyBoT does not give.
+	// Identity of the object in the sky API: a catalog object, the Sun, the Moon, or a planet, or a minor body of the
+	// kernels; absent for another satellite and for a minor body SkyBoT listed, whose SPK-ID it does not give.
 	readonly ref?: SkyObjectRef
 	// Group of the object.
 	readonly layer: AnnotationLayer
@@ -152,9 +165,9 @@ export interface AnnotationObservation {
 	readonly site?: AnnotationSite
 }
 
-// Where a position is seen from: computed for the Earth's center and then moved by the parallax of the site
-// (geocentricCorrected), or for the Earth's center (geocentric).
-export type AnnotationCenter = 'geocentricCorrected' | 'geocentric'
+// Where a position is seen from: computed from the site (topocentric), computed for the Earth's center and then moved by
+// the parallax of the site (geocentricCorrected), or for the Earth's center (geocentric).
+export type AnnotationCenter = 'topocentric' | 'geocentricCorrected' | 'geocentric'
 
 // Keywords of the image header a site came from: OBSGEO-X/Y/Z, OBSGEO-B/L/H, or SITELAT/SITELONG/SITEELEV.
 export type AnnotationSiteSource = 'obsgeoXyz' | 'obsgeoBlh' | 'siteKeywords'
@@ -199,8 +212,9 @@ export type AnnotationJobState = AnalysisJobState
 // Why a job did not complete, or a submission was refused:
 // - queueFull: too many jobs were waiting when it was submitted.
 // - contextUnavailable: the plate solving job named by the request is unknown, not kept, of another image, or without
-//   a solution, or the image has no usable WCS; for a solar-system job, the observation instant is unknown or outside
-//   the epochs SkyBoT serves, the image is wider than the cone it searches, or no group is asked for.
+//   a solution, or the image has no usable WCS; for a solar-system job, no group is asked for, or, for a SkyBoT one,
+//   the observation instant is unknown or outside the epochs SkyBoT serves, or the image is wider than the cone it
+//   searches.
 // - annotationFailed: the objects could not be computed.
 // - timeout: SkyBoT did not answer within the time budget.
 // - providerFailed: SkyBoT could not be reached or answered with an error or a malformed response.
@@ -284,12 +298,15 @@ export interface AnnotationEvent {
 // Receiver of annotation events.
 export type AnnotationListener = (event: AnnotationEvent) => void
 
-// Sky data a local annotation reads: the embedded catalog (wired in sky/index.ts).
+// Sky data an annotation reads: the embedded catalog (wired in sky/index.ts) and the solar-system bodies the server
+// computes (sky/fieldbodies.ts over the SPICE Kernel Library, wired in index.ts).
 export interface AnnotationSky {
 	// Stars and deep-sky objects of the catalog in a cone.
 	readonly objects: (query: FieldQuery) => FieldObjects
 	// Constellation figures and labels of a cone around a J2000 center, all angles in radians.
 	readonly constellations: (rightAscension: number, declination: number, radius: number) => FieldConstellations
+	// Solar-system bodies on an image, computed without the network; rejects when `signal` aborts.
+	readonly bodies: (query: FieldBodyQuery, signal: AbortSignal) => Promise<FieldBodies>
 }
 
 // Request whose context was resolved, ready to be scheduled.
@@ -304,7 +321,7 @@ export interface AnnotationPreparation {
 	readonly field: AnnotationField
 	// Observation context.
 	readonly observation: AnnotationObservation
-	// Site of the image header a solar-system job corrects its positions to; absent when the header locates none.
+	// Site of the image header a solar-system job sees its bodies from; absent when the header locates none.
 	readonly location?: GeographicPosition
 }
 
@@ -340,14 +357,15 @@ export interface AnnotationServiceOptions {
 	readonly skybotTimeout?: number
 }
 
-// Provider of a job: the local catalog and ephemeris, or the SkyBoT cone search.
-type AnnotationProvider = 'local' | 'skybot'
+// Provider of a job: the local catalog, the SkyBoT cone search, or the ephemeris of the server.
+type AnnotationProvider = 'local' | 'skybot' | 'ephemeris'
 
 export { MAX_QUEUED } from './analysis'
 
-// Annotations computed at once by each provider: the catalog query is synchronous and takes a few milliseconds, and a
-// SkyBoT search takes seconds and must not hold the local one back.
-const LIMITS: Readonly<Record<AnnotationProvider, number>> = { local: 1, skybot: 1 }
+// Annotations computed at once by each provider: the catalog query is synchronous and takes a few milliseconds, a
+// SkyBoT search takes seconds, and an ephemeris search over kernels of thousands of asteroids may take a second; none
+// holds another back.
+const LIMITS: Readonly<Record<AnnotationProvider, number>> = { local: 1, skybot: 1, ephemeris: 1 }
 
 // Time a SkyBoT search may take by default, in milliseconds: a small field answers in about 1 to 12 s.
 const DEFAULT_SKYBOT_TIMEOUT = 20000
@@ -388,11 +406,12 @@ const FIELD_MARGIN = Math.PI / 10800
 const SECOND_MS = 1000
 
 // Returns the key of an equivalent annotation: the same image, kind, and WCS, and the same magnitude limit for a local
-// job or the same groups for a solar-system job, which ignores the limit. The WCS of the header and the observation
-// context never change for an image, so they are implied by its id; a local job of an image without a date is answered
-// from an earlier one, whose instant differs by far less than the proper motion of a star shows.
-export function annotationCacheKey(imageId: string, { kind, plateSolveJobId, magnitudeLimit, bodies = ALL_BODIES }: AnnotationRequest): string {
-	const selection = kind === 'solarSystemBodies' ? [bodies.solarSystem, bodies.satellite, bodies.minorBody] : magnitudeLimit
+// job or the same source and groups for a solar-system job, which ignores the limit. The WCS of the header and the
+// observation context never change for an image, so they are implied by its id; a local job of an image without a date
+// is answered from an earlier one, whose instant differs by far less than the proper motion of a star shows, and so is
+// an ephemeris search of such an image, whose result states the instant it was computed for.
+export function annotationCacheKey(imageId: string, { kind, plateSolveJobId, magnitudeLimit, bodies = ALL_BODIES, source = 'skybot' }: AnnotationRequest): string {
+	const selection = kind === 'solarSystemBodies' ? [source, bodies.solarSystem, bodies.satellite, bodies.minorBody] : magnitudeLimit
 	return JSON.stringify([imageId, kind, plateSolveJobId ?? null, selection])
 }
 
@@ -403,8 +422,15 @@ export function solarSystemSearchUnavailable(field: AnnotationField, observation
 	const julianDay = observation.time / DAY_MS + UNIX_EPOCH_JD
 	if (!(julianDay >= SKYBOT_MIN_EPOCH && julianDay <= SKYBOT_MAX_EPOCH)) return 'SkyBoT serves epochs from 1889 to 2060 only'
 	if (field.radius + FIELD_MARGIN > SKYBOT_MAX_RADIUS) return 'The image is wider than the 10° radius SkyBoT searches'
-	if (!bodies.solarSystem && !bodies.satellite && !bodies.minorBody) return 'Choose at least one group of bodies to find'
-	return undefined
+	return hasGroup(bodies) ? undefined : NO_GROUP
+}
+
+// Why a solar-system search without a group cannot run.
+const NO_GROUP = 'Choose at least one group of bodies to find'
+
+// Whether a solar-system request asks for at least one group; every group when it names none.
+function hasGroup(bodies: AnnotationBodies = ALL_BODIES) {
+	return bodies.solarSystem || bodies.satellite || bodies.minorBody
 }
 
 // An object SkyBoT listed, sorted into its group.
@@ -614,7 +640,7 @@ export class AnnotationService implements Disposable {
 		this.#skybotTimeout = skybotTimeout
 		this.#scheduler = new AnalysisScheduler<AnnotationJob, AnnotationResult, AnnotationPreparation, AnnotationProvider>(images, {
 			limits: LIMITS,
-			provider: (preparation) => (preparation.request.kind === 'solarSystemBodies' ? 'skybot' : 'local'),
+			provider: ({ request }) => (request.kind === 'solarSystemBodies' ? (request.source ?? 'skybot') : 'local'),
 			execute: (entry) => this.#execute(entry),
 			failed: (entry, error) => {
 				if (entry.controller.signal.aborted) return { state: 'cancelled', code: 'cancelled', error: 'The annotation was cancelled' }
@@ -711,19 +737,23 @@ export class AnnotationService implements Disposable {
 		const field = annotationField(solution, metadata.width, metadata.height)
 		if (!field) return 'The WCS cannot map the image to the sky'
 
-		// A local job of an image without a date moves the stars to the current time; a solar-system search needs the
-		// date.
+		// A local job or an ephemeris search of an image without a date uses the current time; a SkyBoT search needs the
+		// date. An ephemeris search sees its bodies from the site itself (topocentric).
 		const solarSystem = request.kind === 'solarSystemBodies'
-		const observation = observationContext(metadata.header, metadata.acquisition.exposure, solarSystem ? undefined : Date.now())
-		const unavailable = solarSystem ? solarSystemSearchUnavailable(field, observation, request.bodies) : undefined
+		const skybot = solarSystem && (request.source ?? 'skybot') === 'skybot'
+		const context = observationContext(metadata.header, metadata.acquisition.exposure, skybot ? undefined : Date.now())
+		const unavailable = skybot ? solarSystemSearchUnavailable(field, context, request.bodies) : solarSystem && !hasGroup(request.bodies) ? NO_GROUP : undefined
 		if (unavailable) return unavailable
+		const observation = solarSystem && !skybot && context!.center === 'geocentricCorrected' ? { ...context!, center: 'topocentric' as const } : context!
 		const location = headerSite(metadata.header)?.location
-		return { request, wcs, solution, field, observation: observation!, ...(location && { location }) }
+		return { request, wcs, solution, field, observation, ...(location && { location }) }
 	}
 
 	// Computes the objects of a job and builds its result.
 	#execute(entry: JobEntry): Promise<AnnotationCompletion> {
-		return entry.preparation.request.kind === 'solarSystemBodies' ? this.#solarSystemBodies(entry) : this.#local(entry)
+		const { request } = entry.preparation
+		if (request.kind === 'local') return this.#local(entry)
+		return request.source === 'ephemeris' ? this.#ephemerisBodies(entry) : this.#solarSystemBodies(entry)
 	}
 
 	// Searches the solar-system objects of the groups of a job with SkyBoT, within the time budget, and keeps those on
@@ -785,6 +815,40 @@ export class AnnotationService implements Disposable {
 		return { patch: { summary }, result }
 	}
 
+	// Places the solar-system bodies of the groups of a job with the ephemeris of the server, without the network, and
+	// keeps those on the image, brightest first.
+	async #ephemerisBodies(entry: JobEntry): Promise<AnnotationCompletion> {
+		const { request, solution, field, observation, location } = entry.preparation
+		const { bodies = ALL_BODIES } = request
+		const { width, height } = entry.size
+		const query: FieldBodyQuery = {
+			layers: bodies,
+			time: observation.time,
+			...(observation.start !== undefined && observation.end !== undefined && { start: observation.start, end: observation.end }),
+			...(location && { location }),
+			onImage: (rightAscension, declination) => onImage(solution, width, height, rightAscension, declination),
+		}
+		const found = await this.sky.bodies(query, entry.controller.signal)
+		const sorted = found.bodies.toSorted((a, b) => (a.place.magnitude ?? Infinity) - (b.place.magnitude ?? Infinity))
+		const truncated = sorted.length > MAX_SOLAR_SYSTEM_BODIES
+		const annotated = sorted.slice(0, MAX_SOLAR_SYSTEM_BODIES).map((e) => ephemerisAnnotation(e, observation.center))
+		const warnings = ['Positions are computed by the server from its SPK kernels and analytical theories, not detected in the image.']
+
+		if (observation.origin === 'now') warnings.push('The image header has no observation date, so the bodies are placed at the current time.')
+		else if (observation.approximate) warnings.push('The header gives the observation time to more than a second only.')
+		if (!location) warnings.push('The image header gives no site, so the bodies are seen from the center of the Earth; the Moon may be up to a degree from its place in the image.')
+		if (bodies.minorBody) warnings.push('Only the asteroids and comets of the installed SPK kernels are listed.')
+		if (found.loading) warnings.push('The SPK kernels were still being opened, so only the analytical theories placed the bodies.')
+		if (found.missed > 0) warnings.push(found.missed === 1 ? 'One body of the kernels is not covered at the observation date and is left out.' : `${found.missed} bodies of the kernels are not covered at the observation date and are left out.`)
+		if (truncated) warnings.push(`The field has more than ${MAX_SOLAR_SYSTEM_BODIES} solar-system objects: only the brightest ones are shown.`)
+
+		const counts: AnnotationCounts = { star: 0, deepSky: 0, solarSystem: 0, satellite: 0, minorBody: 0, ...countLayers(annotated) }
+		const summary: AnnotationSummary = { counts, truncated, elapsed: performance.now() - entry.started! }
+		const queueTime = entry.job.startedAt! - entry.job.queuedAt
+		const result: AnnotationResult = { ...summary, jobId: entry.job.jobId, imageId: entry.job.imageId, request, wcs: entry.preparation.wcs, solution, observation, field, width, height, objects: annotated, constellations: { lines: [], labels: [] }, queueTime, warnings }
+		return { patch: { summary }, result }
+	}
+
 	// Annotates a job with the local catalog.
 	#local(entry: JobEntry): Promise<AnnotationCompletion> {
 		const { request, solution, field, observation } = entry.preparation
@@ -811,6 +875,34 @@ export class AnnotationService implements Disposable {
 	// Stops a server in place: cancels every job waiting or running, so none outlives the run.
 	[Symbol.dispose]() {
 		this.#scheduler.cancelAll()
+	}
+}
+
+// [right ascension, declination] of an astrometric place, in radians.
+function placeOf(place: AstrometricPlace): readonly [number, number] {
+	return [place.rightAscension, place.declination]
+}
+
+// Converts a body the ephemeris of the server placed to an annotated object seen from `center`: the Sun, the Moon, and
+// the planets take the identity of their body in the sky API, a satellite its NAIF code, and a minor body its SPK-ID,
+// which opens it in the Sky workspace.
+function ephemerisAnnotation(body: FieldBody, center: AnnotationCenter): AnnotationObject {
+	const major = body.layer === 'solarSystem' ? SOLAR_SYSTEM_BODIES.find((e) => e.code === String(body.naif)) : undefined
+	const id = major ? `body:${major.code}` : body.layer === 'satellite' ? `satellite:${body.naif}` : `minorBody:${body.naif}`
+	const ref: SkyObjectRef | undefined = major ? { kind: 'body', code: major.code } : body.layer === 'minorBody' ? { kind: 'minorBody', spkId: String(body.naif), designation: body.name } : undefined
+
+	return {
+		id,
+		...(ref && { ref }),
+		layer: body.layer,
+		name: body.name,
+		designations: [],
+		typeName: body.typeName,
+		rightAscension: body.place.rightAscension,
+		declination: body.place.declination,
+		center,
+		...(body.place.magnitude !== undefined && { magnitude: body.place.magnitude }),
+		...(body.motion && { motion: { start: placeOf(body.motion[0]), end: placeOf(body.motion[1]) } }),
 	}
 }
 

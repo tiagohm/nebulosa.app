@@ -72,7 +72,8 @@ export interface SpiceKernelSummary extends SpiceKernelRecord {
 	// Earliest start and latest end of its segments, in TDB seconds past J2000; gaps between segments are not shown here.
 	readonly start?: number
 	readonly end?: number
-	// Name of each body of a kernel of imported elements, by NAIF code, from its segment, such as "(433) Eros".
+	// Name of each small body the kernel names, by NAIF code: from its segment for a kernel of imported elements, such as
+	// "(433) Eros", or from the label of a Horizons or MPC kernel of one body, such as "161P/Hartley-IRAS".
 	readonly targetNames?: Readonly<Record<number, string>>
 }
 
@@ -475,6 +476,19 @@ export class SpiceKernelLibrary implements Disposable {
 		const segments = this.store.allSegments()
 		const kernels = this.store.kernels().map((e) => this.#summary(e, segments.get(e.id) ?? []))
 		return { epoch: this.#epoch, revision: this.#revision, loading: this.#loading, generation, offline, bytes: kernels.reduce((sum, e) => sum + e.bytes, 0), kernels, jobs: this.#jobs.list() }
+	}
+
+	// Names the kernels in the ephemeris (neither disabled, invalid, nor missing) give their small bodies, by NAIF code
+	// (targetNames of their summaries).
+	bodyNames(): ReadonlyMap<number, string> {
+		const names = new Map<number, string>()
+
+		for (const kernel of this.snapshot().kernels) {
+			if (kernel.readiness === 'disabled' || kernel.readiness === 'invalid' || kernel.readiness === 'missing') continue
+			for (const [code, name] of Object.entries(kernel.targetNames ?? {})) if (!names.has(Number(code))) names.set(Number(code), name)
+		}
+
+		return names
 	}
 
 	// A kernel and its segments; throws notFound.
@@ -1004,7 +1018,7 @@ export class SpiceKernelLibrary implements Disposable {
 		const targets = [...new Set(supported.map((e) => e.target))].sort((a, b) => a - b)
 		const start = segments.length > 0 ? Math.min(...segments.map((e) => e.start)) : undefined
 		const end = segments.length > 0 ? Math.max(...segments.map((e) => e.end)) : undefined
-		const targetNames = kernel.sourceKind === 'elements' ? Object.fromEntries(supported.map((e) => [e.target, e.name])) : undefined
+		const targetNames = kernelTargetNames(kernel, supported)
 		const base = { ...kernel, targets, segmentCount: segments.length, unsupportedSegments: segments.length - supported.length, start, end, targetNames }
 
 		if (kernel.state === 'missing') return { ...base, readiness: 'missing' }
@@ -1017,6 +1031,17 @@ export class SpiceKernelLibrary implements Disposable {
 		if (readiness.status === 'missingDependency') return { ...base, readiness: 'missingDependency', missingBodies: readiness.bodies }
 		return { ...base, readiness: readiness.status }
 	}
+}
+
+// Names a kernel gives its small bodies, by NAIF code: the segment name of each body of a kernel of imported elements,
+// such as "(433) Eros", or the name of a Horizons or MPC kernel of one body without the " (<SPK-ID>)" the library appends
+// to its label, such as "161P/Hartley-IRAS"; undefined for a kernel that names none, or whose name is only the SPK-ID.
+function kernelTargetNames(kernel: SpiceKernelRecord, supported: readonly SpiceSegmentRecord[]): Readonly<Record<number, string>> | undefined {
+	if (kernel.sourceKind === 'elements') return Object.fromEntries(supported.map((e) => [e.target, e.name]))
+	if ((kernel.sourceKind !== 'horizons' && kernel.sourceKind !== 'mpc') || !kernel.sourceRef) return undefined
+	const suffix = ` (${kernel.sourceRef})`
+	const name = (kernel.name.endsWith(suffix) ? kernel.name.slice(0, -suffix.length) : kernel.name).trim()
+	return name && name !== kernel.sourceRef ? { [Number(kernel.sourceRef)]: name } : undefined
 }
 
 // Calendar date (YYYY-MM-DD) of a Julian date of any time scale, as that scale reads it.

@@ -1,4 +1,4 @@
-import type { AnnotationBodies, ApiError, DisplaySettings, ImageErrorCode, ImageFormat, ImageInfo, ImageOpenRequest, ImageRect, PlateSolveRequest, RenderRequest, RenderResult, SaveFormat, SaveRequest, StarProfileRequest, StarProfileResult, Stretch } from 'api'
+import type { AnnotationBodies, AnnotationBodySource, ApiError, DisplaySettings, ImageErrorCode, ImageFormat, ImageInfo, ImageOpenRequest, ImageRect, PlateSolveRequest, RenderRequest, RenderResult, SaveFormat, SaveRequest, StarProfileRequest, StarProfileResult, Stretch } from 'api'
 import { nanoid } from 'nanoid'
 import { proxy, ref } from 'valtio'
 import { deviceState } from '../equipment/equipment'
@@ -147,8 +147,8 @@ export interface AnnotationLayers {
 }
 
 // Annotation of a document as the tab shows it: which groups are drawn, how, the magnitude limit of the next run, the
-// groups of bodies of the next solar-system search, and the selected object. Showing or hiding anything never runs an
-// annotation.
+// groups of bodies and the source of the next solar-system search, and the selected object. Showing or hiding anything
+// never runs an annotation.
 export interface ImageAnnotationState {
 	// Groups drawn.
 	layers: AnnotationLayers
@@ -164,6 +164,8 @@ export interface ImageAnnotationState {
 	magnitudeLimit: number
 	// Groups the next solar-system search lists.
 	bodies: AnnotationBodies
+	// Where the next solar-system search finds its bodies: SkyBoT over the network, or the ephemeris of the server.
+	bodySource: AnnotationBodySource
 	// Whether an object selected in the list is moved to the center of the viewer, keeping its zoom.
 	centerSelected: boolean
 	// Selected object: its id in the result of a job, which only counts while that result is shown.

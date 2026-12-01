@@ -1,5 +1,6 @@
 import type {
 	AnnotationBodies,
+	AnnotationBodySource,
 	AutoFocusRequest,
 	CaptureDither,
 	CaptureRequest,
@@ -38,7 +39,7 @@ import type { StarProfileSettings } from '../stars/starprofile.settings'
 // Version of the shape of the preferences and camera forms the server keeps (sync.ts). A value of any other version is
 // read as absent, never migrated, so a change to the shape of what is kept only raises this number; an added optional
 // field, which reads as its default, does not.
-export const PROFILE_SETTINGS_VERSION = 14
+export const PROFILE_SETTINGS_VERSION = 15
 
 // Application preferences that belong to a profile. Each preference is added here, with its default in
 // defaultSettings when it is not optional, and either kept by the server (PREFERENCES and the camera forms of sync.ts) or
@@ -151,6 +152,8 @@ export interface AnnotationPreferences {
 	readonly magnitudeLimit: number
 	// Groups the next solar-system search lists.
 	readonly bodies: AnnotationBodies
+	// Where the next solar-system search finds its bodies: SkyBoT over the network, or the ephemeris of the server.
+	readonly bodySource: AnnotationBodySource
 	// Whether an object selected in the list is moved to the center of the viewer, keeping its zoom.
 	readonly centerSelected: boolean
 }
@@ -165,6 +168,7 @@ export const DEFAULT_ANNOTATION_PREFERENCES: AnnotationPreferences = {
 	density: 'balanced',
 	magnitudeLimit: 12,
 	bodies: { solarSystem: true, satellite: true, minorBody: true },
+	bodySource: 'skybot',
 	centerSelected: true,
 }
 

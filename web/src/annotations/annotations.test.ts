@@ -118,6 +118,15 @@ describe('requests and WCS', () => {
 		expect(annotationAnswers(minor, { ...minor.request, bodies: { solarSystem: false, satellite: false, minorBody: false } })).toBeTrue()
 		expect(annotationAnswers(minor, { ...minor.request, bodies: { solarSystem: true, satellite: false, minorBody: true } })).toBeFalse()
 		expect(annotationAnswers({ request: { kind: 'solarSystemBodies', magnitudeLimit: 12 } }, minor.request)).toBeTrue()
+		expect(annotationAnswers(minor, { ...minor.request, source: 'skybot' })).toBeTrue()
+		expect(annotationAnswers(minor, { ...minor.request, source: 'ephemeris' })).toBeFalse()
+		expect(annotationAnswers({ request: { ...minor.request, source: 'ephemeris' } }, { ...minor.request, source: 'ephemeris' })).toBeTrue()
+	})
+
+	test('the source of the bodies is sent with a solar-system search only', () => {
+		const bodies = { solarSystem: true, satellite: false, minorBody: true }
+		expect(annotationRequest({ kind: 'solarSystemBodies', magnitudeLimit: 12, bodies, source: 'ephemeris' })).toEqual({ kind: 'solarSystemBodies', magnitudeLimit: 12, bodies, source: 'ephemeris' })
+		expect(annotationRequest({ magnitudeLimit: 12, bodies, source: 'ephemeris' })).toEqual({ kind: 'local', magnitudeLimit: 12 })
 	})
 
 	test('a result is drawn only with the WCS it was computed with', () => {

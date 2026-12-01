@@ -192,7 +192,7 @@ test("the satellites of JPL's satellite ephemerides are named, provisional ones 
 
 test('small bodies are named by the kernels that hold them, and negative values by the minus sign', () => {
 	const names = bodyNames([
-		kernel('h', { sourceKind: 'horizons', name: '1 Ceres (A801 AA) (20000001)', targets: [20000001] }),
+		kernel('h', { sourceKind: 'horizons', name: '1 Ceres (A801 AA) (20000001)', targets: [20000001], targetNames: { 20000001: '1 Ceres (A801 AA)' } }),
 		kernel('e', { sourceKind: 'elements', name: 'Bright', targets: [20000004], targetNames: { 20000004: '(4) Vesta' } }),
 		kernel('u', { sourceKind: 'import', name: 'x (20000433)', targets: [20000433] }),
 	])

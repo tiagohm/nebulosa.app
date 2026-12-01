@@ -466,7 +466,8 @@ test('a Horizons generation must contain the requested body', async () => {
 
 	const ceres = await ended(events, library.generate({ spkId: '20000001', name: '1 Ceres', months: 12 }).jobId)
 	expect(ceres.state).toBe('completed')
-	expect(library.details(ceres.kernelId!)).toMatchObject({ name: '1 Ceres (20000001)', sourceKind: 'horizons', sourceRef: '20000001', requestedStart: start, requestedEnd: end, readiness: 'missingDependency' })
+	expect(library.details(ceres.kernelId!)).toMatchObject({ name: '1 Ceres (20000001)', sourceKind: 'horizons', sourceRef: '20000001', requestedStart: start, requestedEnd: end, readiness: 'missingDependency', targetNames: { 20000001: '1 Ceres' } })
+	expect(library.bodyNames()).toEqual(new Map([[20000001, '1 Ceres']]))
 
 	expect(await ended(events, library.generate({ spkId: '20000002', months: 12 }).jobId)).toMatchObject({ state: 'failed', code: 'generationFailed', error: 'The generated kernel has no segment for 20000002.' })
 	expect(await ended(events, library.generate({ spkId: '20000003', months: 12 }).jobId)).toMatchObject({ state: 'failed', code: 'generationFailed', error: 'No ephemeris for target "3 Juno"' })
@@ -509,7 +510,7 @@ test('an MPC orbit is integrated over the planetary kernels into a kernel relati
 	expect(job.state).toBe('completed')
 
 	const details = library.details(job.kernelId!)
-	expect(details).toMatchObject({ name: '4 Vesta (20000004)', sourceKind: 'mpc', sourceRef: '20000004', requestedStart: start, requestedEnd: end, readiness: 'ready', targets: [20000004] })
+	expect(details).toMatchObject({ name: '4 Vesta (20000004)', sourceKind: 'mpc', sourceRef: '20000004', requestedStart: start, requestedEnd: end, readiness: 'ready', targets: [20000004], targetNames: { 20000004: '4 Vesta' } })
 	expect(details.segments).toMatchObject([{ target: 20000004, center: 10, dataType: 9 }])
 	expect(details.provenance).toStartWith('MPC orbit of 4 at 2023-02-25 TT (DE431, AST17); integrated with the DE440 planets and Moon, 0 SB441-N16 asteroids')
 	expect(details.provenance).toContain('Yarkovsky A2 = -3.000e-14 au/d²')
@@ -559,6 +560,7 @@ test('imported elements are integrated by the workers into one kernel of one seg
 		[20000004, 10, 9],
 		[20000433, 10, 9],
 	])
+	expect(library.bodyNames().get(20000433)).toBe('(433) Eros')
 	expect(details.provenance).toStartWith('3 numbered asteroids of Bright minor planets at opposition in 2026, MPC 1-line elements at 2025-11-21 to 2026-06-09 TT')
 
 	// At its epoch Eros is where its elements put it.

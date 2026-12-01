@@ -43,8 +43,9 @@ export const minorBodies = new MinorBodies({ queue: ssdRequests })
 // Services shared by the sky routes and the sky locator.
 const services: SkyServices = { catalog, constellations, ephemeris: new SkyEphemeris({ queue: ssdRequests, kernels: spiceKernels }), minorBodies }
 
-// Sky data of the image annotation: the J2000 objects and figures of a field.
-export const annotationSky: AnnotationSky = {
+// Catalog data of the image annotation: the J2000 objects and figures of a field; its solar-system bodies need the SPICE
+// Kernel Library and are added where the server composes it.
+export const annotationSky: Omit<AnnotationSky, 'bodies'> = {
 	objects: (query) => fieldObjects(catalog, query),
 	constellations: (rightAscension, declination, radius) => fieldConstellations(constellations, rightAscension, declination, radius),
 }

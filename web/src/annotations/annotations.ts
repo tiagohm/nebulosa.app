@@ -1,4 +1,4 @@
-import type { AnnotationBodies, AnnotationImageContext, AnnotationJob, AnnotationKind, AnnotationObject, AnnotationRequest, AnnotationResult, AnnotationSnapshot, MinorBody, MinorBodySearchResponse, ServerEvent } from 'api'
+import type { AnnotationBodies, AnnotationBodySource, AnnotationImageContext, AnnotationJob, AnnotationKind, AnnotationObject, AnnotationRequest, AnnotationResult, AnnotationSnapshot, MinorBody, MinorBodySearchResponse, ServerEvent } from 'api'
 import { proxy, ref } from 'valtio'
 import { FetchedImages, latestOf, trackJob } from '../analysis'
 import { type ApiFetch, browserFetch, jsonInit, responseError } from '../http'
@@ -68,6 +68,11 @@ export function shownAnnotationResult(state: Pick<AnnotationsState, 'jobs' | 'la
 	return job ? state.results[job.jobId] : undefined
 }
 
+// Where a solar-system request finds its bodies, SkyBoT when it names no source, as the server does.
+export function requestedSource(request: Pick<AnnotationRequest, 'source'>): AnnotationBodySource {
+	return request.source ?? 'skybot'
+}
+
 // Groups a solar-system request lists, every group when it names none.
 export function requestedBodies(request: Pick<AnnotationRequest, 'bodies'>): AnnotationBodies {
 	return request.bodies ?? ALL_BODIES
@@ -75,10 +80,11 @@ export function requestedBodies(request: Pick<AnnotationRequest, 'bodies'>): Ann
 
 // Whether the result of a job already answers a request, so running it would add nothing: the same kind and WCS, and a
 // magnitude limit no fainter than the job's for a local run (a brighter one only hides objects of the result), or no
-// group of bodies the job did not search for a solar-system search.
+// group of bodies the job did not search for a solar-system search of the same source.
 export function annotationAnswers(job: Pick<AnnotationJob, 'request'>, request: AnnotationRequest): boolean {
 	if (job.request.kind !== request.kind || job.request.plateSolveJobId !== request.plateSolveJobId) return false
 	if (request.kind === 'local') return request.magnitudeLimit <= job.request.magnitudeLimit
+	if (requestedSource(job.request) !== requestedSource(request)) return false
 	const searched = requestedBodies(job.request)
 	const asked = requestedBodies(request)
 	return (!asked.solarSystem || searched.solarSystem) && (!asked.satellite || searched.satellite) && (!asked.minorBody || searched.minorBody)
@@ -188,15 +194,18 @@ export interface AnnotationRequestInput {
 	readonly plateSolveJobId?: string
 	// Groups a solar-system search lists; a local run sends none.
 	readonly bodies?: AnnotationBodies
+	// Where a solar-system search finds its bodies; a local run sends none.
+	readonly source?: AnnotationBodySource
 }
 
-// Returns the request of a run: the groups of the bodies only for a solar-system search.
-export function annotationRequest({ kind = 'local', magnitudeLimit, plateSolveJobId, bodies }: AnnotationRequestInput): AnnotationRequest {
+// Returns the request of a run: the groups of the bodies and their source only for a solar-system search.
+export function annotationRequest({ kind = 'local', magnitudeLimit, plateSolveJobId, bodies, source }: AnnotationRequestInput): AnnotationRequest {
 	return {
 		kind,
 		magnitudeLimit,
 		...(plateSolveJobId !== undefined && { plateSolveJobId }),
 		...(kind === 'solarSystemBodies' && bodies && { bodies: { solarSystem: bodies.solarSystem, satellite: bodies.satellite, minorBody: bodies.minorBody } }),
+		...(kind === 'solarSystemBodies' && source && { source }),
 	}
 }
 

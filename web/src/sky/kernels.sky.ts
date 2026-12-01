@@ -28,17 +28,8 @@ export function isCometSpkId(spkId: string) {
 	return id >= COMET_SPK_IDS[0] && id <= COMET_SPK_IDS[1]
 }
 
-// Returns the designation of a Horizons kernel: its name without the " (<SPK-ID>)" the library appends to a generated
-// kernel's label, or the SPK-ID when the name is only that.
-export function kernelBodyName(kernel: Pick<SpiceKernelSummary, 'name' | 'sourceRef'>) {
-	const suffix = ` (${kernel.sourceRef})`
-	const name = kernel.name.endsWith(suffix) ? kernel.name.slice(0, -suffix.length) : kernel.name
-	return name.trim() || kernel.sourceRef || kernel.name
-}
-
-// Returns the small bodies of the Horizons, MPC, and imported element kernels of the library (each body of an element kernel,
-// named by its segment), in library order, once per SPK-ID; empty without a
-// snapshot.
+// Returns the small bodies of the Horizons, MPC, and imported element kernels of the library, each named as its kernel
+// names it (targetNames) or else by its SPK-ID, in library order, once per SPK-ID; empty without a snapshot.
 export function kernelBodies(kernels: readonly SpiceKernelSummary[] | undefined): KernelBody[] {
 	const bodies = new Map<string, KernelBody>()
 
@@ -56,7 +47,7 @@ export function kernelBodies(kernels: readonly SpiceKernelSummary[] | undefined)
 		}
 
 		if ((kernel.sourceKind !== 'horizons' && kernel.sourceKind !== 'mpc') || !spkId || bodies.has(spkId)) continue
-		bodies.set(spkId, { spkId, name: kernelBodyName(kernel), comet: isCometSpkId(spkId) })
+		bodies.set(spkId, { spkId, name: kernel.targetNames?.[Number(spkId)] ?? spkId, comet: isCometSpkId(spkId) })
 	}
 
 	return bodies.values().toArray()

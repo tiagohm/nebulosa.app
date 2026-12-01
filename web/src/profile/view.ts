@@ -31,8 +31,8 @@ export type ViewStorages = Readonly<Partial<Record<ViewStorageArea, Pick<Storage
 
 // Version of the shape of the documents; a document of another version is ignored and replaced, never migrated. 5: the
 // open images keep the tools whose overlay is hidden (hiddenOverlays) instead of whether the stars and the streaks are
-// drawn.
-const VIEW_VERSION = 5
+// drawn. 6: the annotation of the open images keeps the source of its solar-system search (bodySource).
+const VIEW_VERSION = 6
 
 // Prefix of the keys of this application in browser storage.
 const PREFIX = 'nebulosa:'

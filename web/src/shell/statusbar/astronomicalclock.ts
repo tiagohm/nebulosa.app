@@ -1,5 +1,6 @@
 import type { AstronomicalTimeReference, SkyObserver } from 'api'
-import { formatAngle, formatHMS, normalizeAngle } from 'nebulosa/src/math/units/angle'
+import { TAU } from 'nebulosa/src/core/constants'
+import { formatAngle, formatHMS, normalizeAngle, type FormatAngleOptions } from 'nebulosa/src/math/units/angle'
 import { proxy } from 'valtio'
 import { formatClockTime, formatFixed } from '../../format'
 import { type ApiFetch, browserFetch, fetchJson, jsonInit } from '../../http'
@@ -84,6 +85,9 @@ export const ASTRONOMICAL_CLOCK_READING_LABELS: Readonly<Record<AstronomicalCloc
 // Short name of each reading in the bar, naming the scale of the Julian dates.
 const READING_NAMES: Readonly<Record<AstronomicalClockReading, string>> = { last: 'LAST', lmst: 'LMST', jd: 'JD(UTC)', mjd: 'MJD(UTC)', utc: 'UTC', local: 'Local' }
 
+// One minute of sidereal time as an angle, in radians: a full turn is 24 h of 60 min.
+const SIDEREAL_MINUTE = TAU / 1440
+
 // Julian date of the origin of Modified Julian Dates, in days.
 const MJD_ORIGIN = 2400000.5
 
@@ -137,9 +141,15 @@ export function effectiveReadings({ enabled, primary, secondary }: Pick<Astronom
 	return secondary === 'none' || secondary === first || (sidereal(secondary) && !located) ? [first] : [first, secondary]
 }
 
-// Returns a sidereal time, in hours and minutes, or with its seconds.
+const SIDEREAL_MINUTE_FORMAT = { isHour: true, separators: ':', noSign: true, noSecond: true } as const satisfies FormatAngleOptions
+
+// Returns a sidereal time (angle in radians, in [0, 2π)), in hours and minutes, or with its seconds. Without seconds the
+// minutes are truncated, as a clock shows them, not rounded: the angle is taken down to its whole minute, with a tolerance
+// of 1e-9 min for an angle that falls on one, before formatAngle rounds it.
 function siderealText(angle: number, seconds: boolean) {
-	return seconds ? formatHMS(angle, false) : formatAngle(angle, { isHour: true, separators: ':', noSign: true, noSecond: true })
+	if (seconds) return formatHMS(angle, false)
+	const minute = Math.floor(angle / SIDEREAL_MINUTE + 1e-9) * SIDEREAL_MINUTE
+	return formatAngle(minute, SIDEREAL_MINUTE_FORMAT)
 }
 
 // Returns a reading as text: `value` is -- without a live clock or, for a sidereal time, without an observer. A sidereal time

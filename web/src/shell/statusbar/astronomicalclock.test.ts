@@ -60,6 +60,14 @@ describe('readings', () => {
 		expect(clockReadingText('local', live, 'America/Sao_Paulo', true)).toEqual({ label: 'Local', value: '09:34:56' })
 	})
 
+	test('truncates a sidereal time to its minute without seconds, as a clock does', () => {
+		const minute = Math.PI / 720
+		const live = { unixMillis: 0, jd: 2440587.5, lmst: Math.PI / 2 + 59.9 * (minute / 60), last: 2 * Math.PI - 1e-9 }
+		expect(clockReadingText('lmst', live, 'UTC', false).value).toBe('06:00')
+		expect(clockReadingText('lmst', { ...live, lmst: Math.PI / 2 + 119.6 * (minute / 60) }, 'UTC', false).value).toBe('06:01')
+		expect(clockReadingText('last', live, 'UTC', false).value).toBe('23:59')
+	})
+
 	test('marks an approximate sidereal time, and only those', () => {
 		const live = { unixMillis: 0, jd: 2440587.5, last: Math.PI }
 		expect(clockReadingText('last', live, 'UTC', true, true).value).toBe('~12:00:00')

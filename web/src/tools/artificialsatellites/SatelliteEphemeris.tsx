@@ -2,7 +2,7 @@ import type { SatelliteEphemerisRow } from 'api'
 import { useSnapshot } from 'valtio'
 import { formatDateTime, formatDegrees, formatFullTurn, formatKilometers, formatSpeed, MISSING, formatSentence } from '../../format'
 import type { GeographicLocation } from '../../location/site'
-import { type DisplayZone, describeDisplayZone } from '../../location/zone'
+import type { DisplayZone } from '../../location/zone'
 import { EmptyState } from '../../shell/WorkspaceLayout'
 import { formatDeclination, formatRightAscension } from '../../sky/format'
 import { Button } from '../../ui/Button'
@@ -90,7 +90,7 @@ export function SatelliteEphemeris({ observer, zone }: SatelliteEphemerisProps) 
 				// A height of its own, rather than its rows', bounds the table, which fills it whatever the controls above take.
 				<div className="flex min-h-72 flex-1 flex-col gap-2 px-4 py-3">
 					<div className="text-xs text-ink-300">
-						{name} · {observer ? 'from the observing site' : "from the Earth's center"} · times {describeDisplayZone(zone)} · RA/Dec of date, geometric{ephemeris.truncated ? ' · more rows were left out' : ''}
+						{name} · {observer ? 'from the observing site' : "from the Earth's center"} · RA/Dec of date, geometric{ephemeris.truncated ? ' · more rows were left out' : ''}
 					</div>
 					<div className="max-w-2xl">
 						<DataList>

@@ -2,7 +2,7 @@ import type { SatelliteGroupStatus } from 'api'
 import { useSnapshot } from 'valtio'
 import { formatCivilDate, formatClockTime, formatDegrees, formatDuration, formatFullTurn, formatSpan } from '../../format'
 import { openObservingSites, type SiteLocation } from '../../location/site'
-import { type DisplayZone, describeDisplayZone } from '../../location/zone'
+import type { DisplayZone } from '../../location/zone'
 import { EmptyState } from '../../shell/WorkspaceLayout'
 import { Button } from '../../ui/Button'
 import { Notice } from '../../ui/Notice'
@@ -164,7 +164,7 @@ export function SatelliteTonight({ observer, zone, favorites, source, groups, in
 			{!noFavorites && tonight && !tonightLoading && !tonightError && (
 				<div className="flex flex-col gap-3 px-4 py-3">
 					<div className="text-xs text-ink-300">
-						Night of {formatCivilDate(tonight.night.sun.localDate)} · {darkText(tonight, timeZone)} · times {describeDisplayZone(zone)}
+						Night of {formatCivilDate(tonight.night.sun.localDate)} · {darkText(tonight, timeZone)}
 					</div>
 					{tonight.night.sun[tonight.twilight].state === 'continuousAbove' ? (
 						<Notice>The Sun stays above the {TWILIGHT_LABELS[tonight.twilight].toLowerCase()} limit tonight, so no satellite can be seen in a dark sky. Choose a brighter twilight limit.</Notice>

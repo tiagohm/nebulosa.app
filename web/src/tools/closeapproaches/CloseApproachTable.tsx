@@ -43,19 +43,17 @@ function SortButton({ field, children }: SortButtonProps) {
 	)
 }
 
-// Columns of the table, in the time zone shown.
-function encounterColumns(timeZone: string): readonly TableColumn[] {
-	return [
-		{ key: 'object', label: <SortButton field="object">Object</SortButton> },
-		{ key: 'dist', label: <SortButton field="dist">Distance</SortButton>, numeric: true },
-		{ key: 'date', label: <SortButton field="date">{`Close Approach (${timeZone})`}</SortButton> },
-		'Target',
-		{ key: 'range', label: '3σ Range', numeric: true },
-		{ key: 'v-rel', label: <SortButton field="v-rel">Vrel</SortButton>, numeric: true },
-		{ key: 'h', label: <SortButton field="h">H</SortButton>, numeric: true },
-		{ key: 'diameter', label: 'Diameter', numeric: true },
-	]
-}
+// Columns of the table.
+const ENCOUNTER_COLUMNS: readonly TableColumn[] = [
+	{ key: 'object', label: <SortButton field="object">Object</SortButton> },
+	{ key: 'dist', label: <SortButton field="dist">Distance</SortButton>, numeric: true },
+	{ key: 'date', label: <SortButton field="date">Close Approach</SortButton> },
+	'Target',
+	{ key: 'range', label: '3σ Range', numeric: true },
+	{ key: 'v-rel', label: <SortButton field="v-rel">Vrel</SortButton>, numeric: true },
+	{ key: 'h', label: <SortButton field="h">H</SortButton>, numeric: true },
+	{ key: 'diameter', label: 'Diameter', numeric: true },
+]
 
 interface EncounterRowProps {
 	// Encounter of the row.
@@ -158,7 +156,7 @@ export function CloseApproachTable({ timeZone, preferences }: CloseApproachTable
 			{!error && !result && <EmptyState title={loading ? 'Reading from JPL' : 'No search yet'} />}
 			{!error && result && rows.length === 0 && <EmptyState title="No encounters" description={result.total > 0 ? 'This page is past the last match.' : 'No close approach matches these filters. Widen the period or the largest distance, or clear the object filters.'} />}
 			{rows.length > 0 && (
-				<Table className="flex-1 rounded-none border-0" columns={encounterColumns(timeZone)}>
+				<Table className="flex-1 rounded-none border-0" columns={ENCOUNTER_COLUMNS}>
 					{rows.map((approach) => (
 						<EncounterRow key={approach.id} approach={approach} timeZone={timeZone} distanceDisplay={distanceDisplay} />
 					))}

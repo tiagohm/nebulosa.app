@@ -14,7 +14,7 @@ It answers what is worth observing tonight from the site, when, and for how long
 ## Relations
 
 - Hosted by the Tools workspace.
-- Observes from the active site and shows the profile's display zone; a plan keeps a copy of its site (see [Observing Sites and Time Zones](observing-sites-and-time-zones.md)).
+- Observes from the active site and shows times in the profile's display zone; a plan keeps a copy of its site (see [Observing Sites and Time Zones](observing-sites-and-time-zones.md)).
 - Computes catalog objects, bodies, and coordinates locally from the embedded sky catalog, the toolkit's visibility search and observation score, and the fast [Ephemeris Chain](ephemeris-chain.md) (the kernels of the [SPICE Kernel Library](spice-kernel-library.md) when they cover the night, else the theories).
 - Takes its nights from [Astro Weather](astro-weather.md), in process.
 - Resolves minor bodies on demand from the kernels or their SBDB orbital elements, asking SBDB and Horizons through the shared JPL queue of the [Sky Map](sky-map.md) only while online.

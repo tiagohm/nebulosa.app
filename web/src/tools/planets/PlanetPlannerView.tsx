@@ -5,7 +5,6 @@ import marsFeatures from '../../../assets/mars/mars.features.json.gz' with { typ
 import { formatDate, formatPercent, formatSentence } from '../../format'
 import { openObservingSites, type SiteLocation } from '../../location/site'
 import { useActiveLocation, useDisplayZone } from '../../location/useLocation'
-import { describeDisplayZone } from '../../location/zone'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { navigate, routeState } from '../../shell/route'
 import { useWorkspacePanel, WorkspaceLayout } from '../../shell/WorkspaceLayout'
@@ -350,7 +349,6 @@ export function PlanetPlanner() {
 						<p className="m-0 flex flex-wrap items-center gap-2 text-sm text-ink-300">
 							{answer && <StatusBadge tone={answer.signature.source.kind === 'spk' ? 'success' : 'neutral'} label={`${PLANET_LABELS[planet]}: ${sourceName(answer.signature)}`} title={describeSource(answer.signature)} />}
 							{answer?.moons && <StatusBadge tone={answer.moons.signature.source.kind === 'spk' ? 'success' : 'neutral'} label={`Moons: ${sourceName(answer.moons.signature)}`} title={describeSource(answer.moons.signature)} />}
-							<span>{describeDisplayZone(displayZone)}</span>
 						</p>
 					</div>
 					{!location && (

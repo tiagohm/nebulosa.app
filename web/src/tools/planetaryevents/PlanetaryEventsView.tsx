@@ -5,7 +5,6 @@ import { formatDate, MISSING, formatSentence } from '../../format'
 import { monthOf } from '../../location/calendar'
 import { openObservingSites, type SiteLocation } from '../../location/site'
 import { useActiveLocation, useDisplayZone } from '../../location/useLocation'
-import { describeDisplayZone } from '../../location/zone'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { WorkspaceLayout } from '../../shell/WorkspaceLayout'
 import { Actions } from '../../ui/Actions'
@@ -234,10 +233,9 @@ export function PlanetaryEvents() {
 						</div>
 						<p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-300">
 							{source && <StatusBadge tone={source.kind === 'spk' ? 'success' : 'neutral'} label={sourceName(signature)!} title={describeSource(signature)} />}
-							<span>{describeDisplayZone(displayZone)}</span>
 							{start !== undefined && end !== undefined && (
 								<span className="tabular-nums">
-									· {formatDate(start, zone)} to {formatDate(end, zone)}
+									{formatDate(start, zone)} to {formatDate(end, zone)}
 								</span>
 							)}
 							{state.searchLoading && <span>· computing the events…</span>}

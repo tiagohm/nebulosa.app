@@ -3,7 +3,6 @@ import { useSnapshot } from 'valtio'
 import { formatClockTime, formatSentence } from '../../format'
 import { openObservingSites } from '../../location/site'
 import { useActiveLocation, useDisplayZone } from '../../location/useLocation'
-import { describeDisplayZone } from '../../location/zone'
 import { activeProfile, astroWeatherPreferences, profileState, setAstroWeatherPreferences } from '../../profile/profile'
 import { ASTRO_WEATHER_MODES, type AstroWeatherMode } from '../../profile/schema'
 import { EmptyState, WorkspaceLayout } from '../../shell/WorkspaceLayout'
@@ -123,7 +122,6 @@ export function AstroWeather() {
 						</div>
 						<div className="min-w-0 text-xs leading-4 text-ink-300 sm:text-right">
 							<p className="m-0 font-medium text-ink-200">{readAt === undefined ? 'Forecast, not live observations' : `Forecast read at ${formatClockTime(readAt, timeZone)}, not live observations`}</p>
-							<p className="m-0 truncate">{describeDisplayZone(displayZone)}</p>
 						</div>
 					</div>
 					{nightError && <Notice error>{formatSentence(nightError)}</Notice>}

@@ -15,7 +15,7 @@ The tool tells the operator which events are coming, which ones can be seen from
 - Uses the event definitions and visibility windows of the toolkit (`core`).
 - Takes the Sun, the Earth, and the planets from the fast [Ephemeris Chain](ephemeris-chain.md) without Horizons, through the shared planetary source of `api/src/planetary.source.ts`: the kernels of the [SPICE Kernel Library](spice-kernel-library.md) when they resolve every body, else VSOP87E and the toolkit's Meeus Pluto theory; the search follows the library's generation.
 - Shares the fixed-orientation helpers and the planetary preset of the [Observing Planner](observing-planner.md), keeping its own Earth orientation providers.
-- Observes from the active profile's observing site and shows the profile's display zone (see [Observing Sites and Time Zones](observing-sites-and-time-zones.md)).
+- Observes from the active profile's observing site and shows times in the profile's display zone (see [Observing Sites and Time Zones](observing-sites-and-time-zones.md)).
 - Hands off to the Sky (showing the planet, optionally setting the Sky clock to the best window or the event) and to the Observing Planner (adding the planet as a target); its CSV export shares `web/src/download.ts` with the [Orbital Mechanics Explorer](orbital-mechanics-explorer.md).
 - Stores nothing, publishes no event, starts no operation, and holds no device; its state lives in the tab.
 - Hosted by the Tools workspace (see [Tools Integration](tools-integration.md)).

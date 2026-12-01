@@ -5,7 +5,6 @@ import { useSnapshot } from 'valtio'
 import { formatArcsec, formatDegrees, formatSentence } from '../../format'
 import { openObservingSites, type SiteLocation } from '../../location/site'
 import { useActiveLocation, useDisplayZone } from '../../location/useLocation'
-import { describeDisplayZone } from '../../location/zone'
 import { collapsibleSections, sectionOpen, setSectionOpen } from '../../shell/collapsible'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { useWorkspacePanel, WorkspaceLayout } from '../../shell/WorkspaceLayout'
@@ -316,10 +315,9 @@ export function SaturnPlanner() {
 					<p className="m-0 flex flex-wrap items-center gap-2 text-sm text-ink-300">
 						{ringSignature && <StatusBadge tone={ringSignature.source.kind === 'spk' ? 'success' : 'neutral'} label={`Rings: ${sourceName('rings')}`} title={describeSource(ringSignature)} />}
 						{moonSignature && <StatusBadge tone={moonSignature.source.kind === 'spk' ? 'success' : 'neutral'} label={`Moons: ${sourceName('moons')}`} title={describeSource(moonSignature)} />}
-						<span>{describeDisplayZone(displayZone)}</span>
 						{rings && (
 							<span className="tabular-nums">
-								· B {rings.earthOpening >= 0 ? '+' : '−'}
+								B {rings.earthOpening >= 0 ? '+' : '−'}
 								{formatDegrees(Math.abs(rings.earthOpening), 2)} · diameter {formatArcsec(rings.equatorialRadius * 2, 1)}
 							</span>
 						)}

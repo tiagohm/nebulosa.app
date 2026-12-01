@@ -3,7 +3,6 @@ import { useSnapshot } from 'valtio'
 import { formatSentence } from '../../format'
 import { locationKey, openObservingSites, type SiteLocation } from '../../location/site'
 import { useActiveLocation, useDisplayZone } from '../../location/useLocation'
-import { describeDisplayZone } from '../../location/zone'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { routeState } from '../../shell/route'
 import { useWorkspacePanel, WorkspaceLayout } from '../../shell/WorkspaceLayout'
@@ -271,10 +270,9 @@ export function MeteorShowers() {
 							</div>
 						)}
 						<p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-300">
-							<span>{describeDisplayZone(displayZone)}</span>
 							{nightSection && site && (
 								<span>
-									· {constraints}.{' '}
+									{constraints}.{' '}
 									<LinkButton className="text-xs" onClick={() => panelState.setOpen(true)}>
 										Change
 									</LinkButton>

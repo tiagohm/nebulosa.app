@@ -83,7 +83,7 @@ export function TimeBar({ state, store, range, events, timeZone, eveningZone, no
 				/>
 				<Select label="Period" className="w-32 flex-none" options={PLANET_PERIODS.map(String)} value={String(state.period)} format={(days) => (days === '1' ? '1 day' : `${days} days`)} onChange={(days) => (store.period = Number(days) as PlanetPeriod)} />
 				<TextInput
-					label={`Time (${timeZone})`}
+					label="Time"
 					type="datetime-local"
 					value={localInput(time, timeZone)}
 					onChange={(event) => {

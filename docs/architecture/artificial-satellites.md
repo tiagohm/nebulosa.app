@@ -19,7 +19,7 @@ The feature keeps the elements locally, predicts from them with the toolkit with
 - Reads the night of [Astro Weather](astro-weather.md) for Tonight, and draws ground tracks on the [World Map](world-map.md).
 - Is a kind of object of the [Sky Map](sky-map.md): searched, located, drawn on its own display layer, and inspected there; the Inspector opens the tool, and the tool hands off to the Sky, setting the Sky clock only on an explicit View in Sky.
 - Favorites are a profile preference, shared with the Sky's satellite favorites.
-- Predicts for the active profile's observing site and shows its display zone; the tool has no place or zone of its own and keeps its state in the tab.
+- Predicts for the active profile's observing site and shows times in its display zone; the tool has no place or zone of its own and keeps its state in the tab.
 - Publishes a change event on every new catalog revision, which the web mirrors in `SERVER_STORES`.
 - Commands no device and starts no operation; hosted by the Tools workspace (see [Tools Integration](tools-integration.md)).
 

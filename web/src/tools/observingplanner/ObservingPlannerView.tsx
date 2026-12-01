@@ -5,7 +5,6 @@ import { useSnapshot } from 'valtio'
 import { formatDegrees, formatHours } from '../../format'
 import { openObservingSites } from '../../location/site'
 import { useActiveLocation, useDisplayZone } from '../../location/useLocation'
-import { describeDisplayZone } from '../../location/zone'
 import { activeProfile, profileState } from '../../profile/profile'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { routeState } from '../../shell/route'
@@ -120,7 +119,7 @@ export function ObservingPlanner() {
 							onClick={() => panelState.setOpen(true)}
 							className="flex cursor-pointer items-start gap-2 self-start rounded-sm text-left text-xs leading-4 text-ink-300 hover:text-ink-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
 						>
-							<span>{[state.eveningDate && `Night of ${state.eveningDate}`, constraints && `${MODE_LABELS[constraints.mode]}, altitude ≥ ${formatDegrees(constraints.minimumAltitude, 0)}`, describeDisplayZone(displayZone)].filter(Boolean).join(' · ')}</span>
+							<span>{[state.eveningDate && `Night of ${state.eveningDate}`, constraints && `${MODE_LABELS[constraints.mode]}, altitude ≥ ${formatDegrees(constraints.minimumAltitude, 0)}`].filter(Boolean).join(' · ')}</span>
 							<Icon name="sliders" className="mt-px size-3.5 flex-none" />
 						</button>
 					) : (

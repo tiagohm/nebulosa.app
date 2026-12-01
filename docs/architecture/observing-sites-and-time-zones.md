@@ -28,4 +28,5 @@ This mechanism gives them one source and one rule, so every screen of a profile 
 - A tool's own place and zone are never written to the profile or a site.
 - Instants are UTC; a zone only formats them, and a local day or night is always named in the zone of the place observed.
 - The profile's display zone is the site's, UTC, the device's own, or one IANA zone; the device's own is read by each browser, so two devices of one profile may write the same instant differently, while every other choice reads the same everywhere.
+- A screen that shows times in the profile's display zone does not name it: the clock of the status bar shows its offset from UTC. A zone is named where it may differ from that one: a tool's own zone, the device's zone standing in for a missing place, and a wall time the clocks repeat or skip.
 - A wall time typed in a zone may name two instants or none, and the Sky time bar and the Astronomical Time Converter say which they took or refuse a skipped one.

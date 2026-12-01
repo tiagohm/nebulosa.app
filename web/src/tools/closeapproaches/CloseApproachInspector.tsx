@@ -90,7 +90,7 @@ function Overview({ approach, zone, distanceDisplay, body, children }: Encounter
 			<ObjectTitle name={body?.name ?? fullName ?? designation} kind={body && `${body.kind === 'comet' ? 'Comet' : 'Asteroid'} · ${body.orbitClass}`} designations={body && [`SPK-ID ${body.spkId}`, body.neo && 'NEO', body.pha && 'PHA'].filter(Boolean).join(' · ')} designationsTitle={CLASS_NOTE} />
 			<DataRow label="Nominal distance">{formatDistance(distance, distanceDisplay)}</DataRow>
 			<OptionalDatum label="3σ range">{formatDistanceRange(distanceMin, distanceMax, distanceDisplay)}</OptionalDatum>
-			<DataRow label={`Time (${zone.zone})`}>{formatDateTime(time, zone.zone)}</DataRow>
+			<DataRow label="Time">{formatDateTime(time, zone.zone)}</DataRow>
 			{children}
 		</CollapsibleSection>
 	)

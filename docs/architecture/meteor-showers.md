@@ -19,7 +19,7 @@ The tool tells the operator which showers are active, when their maxima fall, wh
 - Reads the night of the evening from [Astro Weather](astro-weather.md) and its forecast to describe the weather over each window.
 - Feeds the [Observing Planner](observing-planner.md), whose plan item names a shower only by id, and opens from it on the planner's evening.
 - Feeds the Sky's radiant layer and Meteor Shower Inspector (see [Sky Map](sky-map.md)), and hands off to the Sky, setting the Sky clock only for the best time or the published maximum.
-- Observes from the active profile's observing site and shows its display zone; its own state lives in the tab.
+- Observes from the active profile's observing site and shows times in its display zone; its own state lives in the tab.
 - Starts no operation and holds no device; hosted by the Tools workspace (see [Tools Integration](tools-integration.md)).
 
 ## Rules and Limitations

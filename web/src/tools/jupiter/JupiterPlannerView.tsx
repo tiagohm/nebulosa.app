@@ -5,7 +5,6 @@ import { useSnapshot } from 'valtio'
 import { formatArcsec, formatDegrees, formatFullTurn, formatSentence } from '../../format'
 import { openObservingSites, type SiteLocation } from '../../location/site'
 import { useActiveLocation, useDisplayZone } from '../../location/useLocation'
-import { describeDisplayZone } from '../../location/zone'
 import { collapsibleSections, setSectionOpen } from '../../shell/collapsible'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { useWorkspacePanel, WorkspaceLayout } from '../../shell/WorkspaceLayout'
@@ -262,10 +261,9 @@ export function JupiterPlanner() {
 				<div className="mx-auto flex max-w-7xl flex-col gap-4 p-4">
 					<p className="m-0 flex flex-wrap items-center gap-2 text-sm text-ink-300">
 						{source && <StatusBadge tone={source.kind === 'spk' ? 'success' : 'neutral'} label={source.kind === 'spk' ? 'SPICE kernels' : 'Analytical theories'} title={describeSource(signature)} />}
-						<span>{describeDisplayZone(displayZone)}</span>
 						{state.state && (
 							<span className="tabular-nums">
-								· CM II {formatFullTurn(state.state.disk.centralMeridian.II, 1)} · diameter {formatArcsec(state.state.disk.equatorialRadius * 2, 1)}
+								CM II {formatFullTurn(state.state.disk.centralMeridian.II, 1)} · diameter {formatArcsec(state.state.disk.equatorialRadius * 2, 1)}
 							</span>
 						)}
 					</p>
@@ -298,11 +296,7 @@ export function JupiterPlanner() {
 							</PanZoomSurface>
 							{inspected && <MoonInspector moon={inspected} planet="Jupiter" planetRadiusKm={JUPITER_EQUATORIAL_RADIUS_KM} onClose={() => (jupiterPlannerState.selectedMoon = undefined)} />}
 							{state.stateError && <Notice error>{formatSentence(state.stateError)}</Notice>}
-							{grs.grs && !grs.grs.model && (
-								<Notice>
-									<span className="block">No Great Red Spot model: the spot is not drawn and its transits are not predicted.</span>
-								</Notice>
-							)}
+							{grs.grs && !grs.grs.model && <Notice>No Great Red Spot model: the spot is not drawn and its transits are not predicted.</Notice>}
 						</div>
 						{range && (
 							<div className="min-w-0 lg:col-span-2 lg:row-start-1">

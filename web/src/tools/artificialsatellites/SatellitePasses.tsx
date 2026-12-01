@@ -2,7 +2,7 @@ import type { SatellitePassPrediction } from 'api'
 import { useSnapshot } from 'valtio'
 import { formatClockTime, formatDateTime, formatDegrees, formatDuration, formatFixed, formatFullTurn, formatKilometers } from '../../format'
 import { type GeographicLocation, openObservingSites } from '../../location/site'
-import { type DisplayZone, describeDisplayZone } from '../../location/zone'
+import type { DisplayZone } from '../../location/zone'
 import { EmptyState } from '../../shell/WorkspaceLayout'
 import { Button } from '../../ui/Button'
 import { CHART_TEXT_PX, useFrameWidth } from '../../ui/chart'
@@ -218,7 +218,7 @@ export function SatellitePasses({ observer, zone }: SatellitePassesProps) {
 			{passes && !passesLoading && (
 				<div className="flex flex-col gap-3 px-4 py-3">
 					<div className="text-xs text-ink-300">
-						{name} · times {describeDisplayZone(zone)} · {visible} visible of {passes.passes.length} {passes.passes.length === 1 ? 'pass' : 'passes'}
+						{name} · {visible} visible of {passes.passes.length} {passes.passes.length === 1 ? 'pass' : 'passes'}
 						{passes.truncated ? ' (more were left out)' : ''}
 					</div>
 					<div className="max-w-2xl">

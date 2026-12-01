@@ -176,7 +176,7 @@ export function DarvSections({ device, availability, mount, settings: identity }
 			</CollapsibleSection>
 			{reading && <Result measurement={reading.measurement} />}
 			{session && session.measurements.length > 1 && <History measurements={session.measurements} mountState={mountState} />}
-			<CollapsibleSection id="images.darv.measurement" title="Measurement" summary={`${DARV_AXIS_LABELS[shown.axis]} · ${DARV_DIRECTION_LABELS[shown.direction]} · ${rate ?? 'no rate'} · ${shown.legDuration} s`} defaultOpen={false}>
+			<CollapsibleSection id="images.darv.measurement" title="Measurement" summary={`${shown.axis === 'azimuth' ? 'Az' : 'Alt'} · ${DARV_DIRECTION_LABELS[shown.direction]} · ${rate ?? 'no rate'} · ${shown.legDuration} s`} defaultOpen={false}>
 				<SegmentedControl label="Axis" options={DARV_AXES} value={shown.axis} format={(axis) => DARV_AXIS_LABELS[axis]} disabled={locked} onChange={(axis) => update({ axis })} />
 				<SegmentedControl label="First motion" options={DARV_DIRECTIONS} value={shown.direction} format={(direction) => DARV_DIRECTION_LABELS[direction]} disabled={locked} onChange={(direction) => update({ direction })} />
 				{slewRates.length > 0 ? (

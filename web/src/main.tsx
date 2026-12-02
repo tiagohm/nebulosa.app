@@ -49,6 +49,7 @@ import { handleOnlineServiceEvent, onlineServicesState, refreshOnlineServices } 
 import { handleQuadIndexEvent, quadIndexesState, refreshQuadIndexes } from './settings/quadindexes'
 import { collapsibleSections } from './shell/collapsible'
 import { routeState, watchHistory } from './shell/route'
+import { screenWakeLock, screenWakeLockEntry, watchScreenWakeLock } from './shell/wakelock'
 import { handleStarsEvent, refreshStars, starsState } from './stars/stars'
 import { handleStreaksEvent, refreshStreaks, streaksState } from './streaks/streaks'
 import { framingPreviewEntry, framingPreviewState } from './tools/framing/framing'
@@ -182,7 +183,9 @@ const stops = [
 		observatoryCamerasViewEntry(observatoryCamerasView),
 		calibrationLibraryViewEntry(calibrationLibraryView),
 		planetPlannerViewEntry(planetPlannerView),
+		screenWakeLockEntry(screenWakeLock),
 	]),
+	watchScreenWakeLock(screenWakeLock),
 	watchHistory(routeState),
 	watchPlayers(),
 	watchPictureInPicture(),

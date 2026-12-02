@@ -11,9 +11,10 @@ import { navigate, routeState } from '../shell/route'
 import { NARROW_SCREEN, useMediaQuery } from '../shell/useMediaQuery'
 import { Icon } from '../ui/Icon'
 import { Menu, MenuItem, NavigationMenu } from '../ui/NavigationMenu'
+import { ScreenWakeLockButton } from './ScreenWakeLockButton'
 
 // Application top bar: logo and the primary-action menus on the left, the observing site switcher, the connection
-// status, the notification bell, the Settings page button, and the profile switcher on the right. On a phone held
+// status, the screen wake lock toggle, the notification bell, the Settings page button, and the profile switcher on the right. On a phone held
 // upright, where those no longer fit one row, the logo is left out and Settings moves into the Management menu, as a toolbar keeps one row by moving its less used controls
 // into a menu.
 
@@ -43,6 +44,7 @@ export function TopBar() {
 			<div className="flex min-w-0 items-center gap-2">
 				<ObservingSiteMenu />
 				<ConnectionIndicator />
+				<ScreenWakeLockButton className={ICON_BUTTON_CLASS} />
 				<NotificationButton className={ICON_BUTTON_CLASS} />
 				{!narrow && <SettingsButton />}
 				<ProfileMenu />

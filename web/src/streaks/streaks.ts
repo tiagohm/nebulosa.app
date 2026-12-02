@@ -1,5 +1,5 @@
 import type { ServerEvent, StreakDetectionJob, StreakDetectionRequest, StreakDetectionResult, StreakDetectionSnapshot, StreakDetectorSettings } from 'api'
-import type { StreakClass } from 'nebulosa/src/imaging/analysis/streak/classification.types'
+import type { StreakClass, StreakCue } from 'nebulosa/src/imaging/analysis/streak/classification.types'
 import { DEFAULT_STREAK_DETECTION_OPTIONS } from 'nebulosa/src/imaging/analysis/streak/types'
 import { proxy, ref } from 'valtio'
 import { FetchedImages, latestOf, trackJob } from '../analysis'
@@ -45,6 +45,28 @@ export const CLASS_LABELS: Readonly<Record<StreakClass, string>> = {
 	opticalArtifact: 'Optical artifact',
 	sensorArtifact: 'Sensor artifact',
 	unknown: 'Unknown',
+}
+
+// Display names of the cues behind a classification, in sentence case.
+export const CUE_LABELS: Readonly<Record<StreakCue, string>> = {
+	thin: 'As thin as the stars',
+	broad: 'Wider than the stars',
+	straight: 'Straight',
+	continuous: 'Continuous',
+	steady: 'Steady brightness',
+	glint: 'Slow glint',
+	strobes: 'Regular strobes',
+	flare: 'Sudden flare',
+	taper: 'Fades along its length',
+	short: 'Short',
+	parallelTrails: 'Parallel twin trail',
+	predictedTrack: 'Matches a predicted track',
+	radiant: 'Lines up with a meteor radiant',
+	fieldElongation: 'Stars trailed along it',
+	brightStar: 'Anchored on a bright star',
+	spikeFamily: 'Crosses another spike at a star',
+	sensorLine: 'Sensor row or column',
+	sensorPersistence: 'Repeats in earlier frames',
 }
 
 // Mirror of the server's streak detection jobs, shared by every component of the tab.

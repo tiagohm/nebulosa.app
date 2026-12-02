@@ -11,7 +11,7 @@ import { activeProfile, profileState, setStreakDetectionSettings, streakDetectio
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { EmptyState } from '../shell/WorkspaceLayout'
 import { useStarResult } from '../stars/useStarResult'
-import { CLASS_LABELS, cancelStreakDetection, clampStreakSettings, DEFAULT_STREAK_SETTINGS, MIN_LENGTH_LIMITS, runStreakDetection, sameStreakRequest, streaksState } from '../streaks/streaks'
+import { CLASS_LABELS, CUE_LABELS, cancelStreakDetection, clampStreakSettings, DEFAULT_STREAK_SETTINGS, MIN_LENGTH_LIMITS, runStreakDetection, sameStreakRequest, streaksState } from '../streaks/streaks'
 import { useStreakResult } from '../streaks/useStreakResult'
 import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
@@ -34,15 +34,15 @@ import type { ImageToolPanelProps } from './tools'
 // completed detection of the image, so a detection that runs, fails, or is cancelled keeps it. The only detector
 // setting, the minimum length, is the profile's, shared by every document, and sent only by Run; the context
 // of the classification (the plate solution shown and the latest detected stars of the image) is chosen per document
-// and frozen by the server when the detection is submitted. A classification is an uncalibrated evidence weight, never
-// shown as a probability. The settings are editable before the document has an image (a camera tab waiting for its
-// first frame), with Run disabled until it has one; a result always belongs to the image it measured.
+// and frozen by the server when the detection is submitted. A classification is a class with a rule-based score, never
+// shown as a probability, and the cues behind it. The settings are editable before the document has an image (a camera
+// tab waiting for its first frame), with Run disabled until it has one; a result always belongs to the image it measured.
 
 // Display names of the WCS sources of a classification, inside a sentence.
 const WCS_LABELS = { header: 'the header WCS', plateSolve: 'the plate solution' } as const
 
-// What the evidence score of a classification is, for its tooltip and the Classification section.
-const SCORE_NOTE = 'Scores are uncalibrated weights of the evidence in this image, not probabilities; Unknown means the evidence does not single out a class.'
+// What the score of a classification is, for its tooltip and the Classification section.
+const SCORE_NOTE = 'The score is a rule-based weight of the cues seen in this image, not a probability; Unknown means no class stood out.'
 
 // Streak Detection panel of the active document.
 export function StreakDetectionPanel({ document, view, onOpen }: ImageToolPanelProps) {
@@ -357,11 +357,9 @@ function classLabel(classification: StreakClassification | undefined) {
 	return CLASS_LABELS[classification.class]
 }
 
-// Returns the most likely alternative of a classification, if any.
-function closest(classification: StreakClassification) {
-	let best: StreakClassification['alternatives'][number] | undefined
-	for (const alternative of classification.alternatives) if (!best || alternative.score > best.score) best = alternative
-	return best
+// Returns the class of a classification with its score, or "Unknown" alone, whose score means nothing.
+function classSummary(classification: StreakClassification) {
+	return classification.class === 'unknown' ? CLASS_LABELS.unknown : `${CLASS_LABELS[classification.class]} · ${formatFixed(classification.score, 2)}`
 }
 
 interface SelectedStreakProps {
@@ -373,11 +371,9 @@ interface SelectedStreakProps {
 	readonly classification?: StreakClassification
 }
 
-// What the selected streak likely is, as the headline of the section, with its evidence score, the closest class when it
-// is Unknown, and its length, width, SNR, and angle; summarized while collapsed.
+// What the selected streak likely is, as the headline of the section, with its score when it has a class, and its
+// length, width, SNR, and angle; summarized while collapsed.
 function SelectedStreak({ index, streak, classification }: SelectedStreakProps) {
-	const alternative = classification?.class === 'unknown' ? closest(classification) : undefined
-
 	return (
 		<CollapsibleSection id="images.streak-detection.selected-streak" title="Selected Streak" summary={streak ? `${classLabel(classification)} · ${formatFixed(streak.length, 0)} px · SNR ${formatFixed(streak.snr, 1)}` : undefined}>
 			{streak && index !== undefined ? (
@@ -385,12 +381,11 @@ function SelectedStreak({ index, streak, classification }: SelectedStreakProps) 
 					<DataList>
 						<DataRow label="Streak">{index + 1}</DataRow>
 						<DataRow label="Class">{classLabel(classification)}</DataRow>
-						{classification && (
-							<DataRow label="Evidence score" title={SCORE_NOTE}>
-								{formatFixed(classification.confidence, 2)}
+						{classification && classification.class !== 'unknown' && (
+							<DataRow label="Score" title={SCORE_NOTE}>
+								{formatFixed(classification.score, 2)}
 							</DataRow>
 						)}
-						{alternative && <DataRow label="Closest class">{`${CLASS_LABELS[alternative.class]} · ${formatFixed(alternative.score, 2)}`}</DataRow>}
 						<DataRow label="Length">{`${formatFixed(streak.length, 1)} px`}</DataRow>
 						<DataRow label="Width (FWHM)">{formatPixelLength(streak.width)}</DataRow>
 						<DataRow label="SNR">{formatFixed(streak.snr, 1)}</DataRow>
@@ -404,13 +399,8 @@ function SelectedStreak({ index, streak, classification }: SelectedStreakProps) 
 	)
 }
 
-// Returns an evidence description with its first letter capitalized, as a data row label.
-function capitalize(text: string) {
-	return text.charAt(0).toUpperCase() + text.slice(1)
-}
-
 // Measurements of the selected streak beyond its headline, one collapsed section each with a summary: where it lies,
-// its signal, how well a line fits it, and the evidence of its classification.
+// its signal, how well a line fits it, and the cues of its classification.
 function StreakDetails({ streak, classification }: { readonly streak: Streak; readonly classification?: StreakClassification }) {
 	return (
 		<>
@@ -441,30 +431,12 @@ function StreakDetails({ streak, classification }: { readonly streak: Streak; re
 				</DataList>
 			</CollapsibleSection>
 			{classification && (
-				<CollapsibleSection id="images.streak-detection.classification" title="Classification" summary={`${CLASS_LABELS[classification.class]} · ${formatFixed(classification.confidence, 2)}`} defaultOpen={false}>
-					{classification.alternatives.length > 0 && (
-						<>
-							<SectionHeading>Also possible</SectionHeading>
-							<DataList>
-								{classification.alternatives.map((alternative) => (
-									<DataRow key={alternative.class} label={CLASS_LABELS[alternative.class]}>
-										{formatFixed(alternative.score, 2)}
-									</DataRow>
-								))}
-							</DataList>
-						</>
-					)}
-					{classification.evidence.length > 0 && (
-						<Group title="Evidence">
-							<DataList>
-								{classification.evidence.map((evidence, index) => (
-									<DataRow key={index} label={capitalize(evidence.description ?? evidence.kind)}>
-										{formatFixed(evidence.score, 2)}
-									</DataRow>
-								))}
-							</DataList>
-						</Group>
-					)}
+				<CollapsibleSection id="images.streak-detection.classification" title="Classification" summary={classSummary(classification)} defaultOpen={false}>
+					<DataList>
+						<DataRow label="Class">{classSummary(classification)}</DataRow>
+						{classification.id !== undefined && <DataRow label="Identified as">{String(classification.id)}</DataRow>}
+						<DataRow label="Cues">{classification.cues.length > 0 ? classification.cues.map((cue) => CUE_LABELS[cue]).join(' · ') : MISSING}</DataRow>
+					</DataList>
 					<Notice>{SCORE_NOTE}</Notice>
 				</CollapsibleSection>
 			)}

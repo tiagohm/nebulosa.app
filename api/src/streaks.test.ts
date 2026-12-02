@@ -149,7 +149,7 @@ describe('cache key', () => {
 	})
 
 	test('counts the classes', () => {
-		const classification = (name: 'unknown' | 'satellite') => ({ class: name, confidence: 0, alternatives: [], evidence: [] })
+		const classification = (name: 'unknown' | 'satellite') => ({ class: name, score: 0, cues: [] })
 		expect(countClasses([classification('unknown'), classification('satellite'), classification('unknown')])).toEqual({ unknown: 2, satellite: 1 })
 	})
 })

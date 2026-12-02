@@ -9,7 +9,7 @@ import { sendToTargetCentering, targetCenteringHandoffBlocker } from '../camera/
 import { controlRuntime, sendCommand, watchedDeviceState } from '../equipment-control/control'
 import { roleAvailability } from '../equipment/availability'
 import { useRoleDevice } from '../equipment/useEquipment'
-import { formatArcmin, formatClockTime, formatDegrees, formatDuration, formatSentence, MISSING } from '../format'
+import { formatArcmin, formatClockTime, formatDegrees, formatDuration, formatLocalTime, formatSentence, MISSING } from '../format'
 import { useActiveTimeZone } from '../location/useLocation'
 import { operationsState } from '../operations'
 import { type CoordinateStyle, formatDeclinationAs, formatPixelScale, formatPositionAngle, formatRightAscensionAs } from '../platesolving/coordinates'
@@ -156,7 +156,7 @@ function PlateSolver({ documentKey, imageId, image, acquisition, name, plateSolv
 			{execution}
 			<SolveSettings request={request} onChange={edit} offered={offered} />
 			<Solution job={shown} latest={plateSolving.selected === undefined ? latest : undefined} solution={solution} style={coordinates} name={name} acquisition={acquisition} />
-			{shown && result && <SolverDetails result={result} solution={solution} />}
+			{shown && result && <SolverDetails result={result} solution={solution} job={shown} />}
 			<Solutions documentKey={documentKey} imageId={imageId} selected={plateSolving.selected} />
 			<MountSync solution={solution} />
 			{image && <SkyFootprint documentKey={documentKey} imageId={imageId} name={name} image={image} solution={solution} />}
@@ -354,10 +354,9 @@ interface FrameAcquisition {
 // Centre of the solution shown as the one Readout of the panel, then its scale, orientation, parity, and field, with
 // where it comes from, and Center on This Frame.
 function Solution({ job, latest, solution, style, name, acquisition }: SolutionProps) {
-	const timeZone = useActiveTimeZone()
 	// At the center of the image, as Target Centering takes it from a solved frame.
 	const topAngle = imageTopPositionAngle(solution, (solution.widthInPixels + 1) / 2, (solution.heightInPixels + 1) / 2)
-	const source = job ? `${STRATEGY_LABELS[job.request.strategy]} · ${formatClockTime(job.queuedAt, timeZone, { seconds: true, named: true })}` : 'Image header'
+	const source = job ? STRATEGY_LABELS[job.request.strategy] : 'Image header'
 	const newer = latest && job && latest.jobId !== job.jobId ? latest : undefined
 
 	return (
@@ -417,7 +416,7 @@ function CenterOnFrame({ solution, positionAngle, name, acquisition }: CenterOnF
 					title={blocker ?? `Fill the Target Centering of ${mainCamera?.name ?? 'the Main Camera'} with the center of this frame and its orientation`}
 					onClick={() => camera && sendToTargetCentering(camera, { rightAscension: solution.rightAscension, declination: solution.declination, label, oriented: true, positionAngle, orientationSource: `the solved image ${name}` })}
 				>
-					Center on This Frame
+					Center Here
 				</Button>
 			</Actions>
 			{solution.parity === 'FLIPPED' && otherCamera && <Notice warning>This frame is mirrored and was taken by another camera: the Main Camera frames the same field unmirrored.</Notice>}
@@ -427,12 +426,14 @@ function CenterOnFrame({ solution, positionAngle, name, acquisition }: CenterOnF
 
 // What the solver used for the solution shown: its strategy, hints, duration, and projection, and its warnings,
 // collapsed by default.
-function SolverDetails({ result, solution }: { readonly result: PlateSolveResult; readonly solution: PlateSolution }) {
+function SolverDetails({ result, solution, job }: { readonly result: PlateSolveResult; readonly solution: PlateSolution; readonly job?: PlateSolveJob }) {
+	const timeZone = useActiveTimeZone()
 	const { hints } = result
 
 	return (
 		<CollapsibleSection id="images.plate-solver.solver-details" title="Solver Details" summary={formatDuration(result.elapsed / 1000)} defaultOpen={false}>
 			<div className="flex flex-col">
+				{job && <DataRow label="Solved at">{formatLocalTime(job.queuedAt, timeZone, Date.now())}</DataRow>}
 				<DataRow label="Strategy">{STRATEGY_LABELS[result.request.strategy]}</DataRow>
 				<DataRow label="Centre hint">{hints.rightAscension && hints.declination ? `${formatRightAscension(hints.rightAscension.value)} ${formatDeclination(hints.declination.value)} (${SOURCE_LABELS[hints.rightAscension.source]})` : 'None'}</DataRow>
 				<DataRow label="Radius hint">{hints.radius ? `${formatDegrees(hints.radius.value, 1)} (${SOURCE_LABELS[hints.radius.source]})` : 'None'}</DataRow>
@@ -555,7 +556,7 @@ function SkyFootprint({ documentKey, imageId, name, image, solution }: SkyFootpr
 		<CollapsibleSection id="images.plate-solver.sky" title="Sky">
 			<Actions>
 				<Button variant="secondary" disabled={!footprint} title={footprint ? undefined : 'The solution cannot locate the centre of the image.'} onClick={show}>
-					Show Footprint in Sky
+					Show Footprint
 				</Button>
 			</Actions>
 			<Notice>Draws the outline of the image on the Sky map at the time shown, beside the framing of the selection.</Notice>

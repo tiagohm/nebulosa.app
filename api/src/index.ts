@@ -1,3 +1,4 @@
+import { errorMessage } from 'nebulosa/src/core/util'
 import { AnnotationService, createAnnotationRoutes } from './annotations'
 import { AstronomicalTimeService, createAstronomicalTimeRoutes } from './astronomicaltime'
 import { EarthOrientationData, installEarthOrientation } from './astronomicaltime.eop'
@@ -1530,7 +1531,7 @@ export async function reopenConnections(requests: readonly ConnectRequest[]) {
 		try {
 			await connections.connect(request)
 		} catch (error) {
-			console.error(`The connection to ${request.type === 'SIMULATOR' ? 'the simulator' : `${request.host}:${request.port}`} could not be opened again`, Error.isError(error) ? error.message : error)
+			console.error(`The connection to ${request.type === 'SIMULATOR' ? 'the simulator' : `${request.host}:${request.port}`} could not be opened again`, errorMessage(error))
 		}
 	}
 }

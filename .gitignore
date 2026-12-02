@@ -21,7 +21,6 @@ CLAUDE.local.md
 # Per-file review state
 .reviews/
 
-# impeccable-ignore-start
 # Ephemeral output, runtime state, and per-dev overrides.
 # The **/ prefix covers .impeccable at the repo root or in a nested workspace.
 # Shared artifacts stay tracked: config.json, live/config.json,
@@ -43,4 +42,9 @@ CLAUDE.local.md
 **/.impeccable/live/pending-manual-edits.json
 **/.impeccable/live/deferred-svelte-component-accepts.json
 **/.impeccable/live/*.png
-# impeccable-ignore-end
+
+# Local certificates
+*.pem
+*.csr
+*.srl
+*.ext

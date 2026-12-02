@@ -22,11 +22,13 @@ import {
 	installInterpolatedNutation,
 } from 'api'
 import index from 'web/index.html'
+import { errorMessage } from '../../core/src/core/util'
 import { version, description } from '../package.json'
 
 // Server of the application, started by main.ts once the command line reached the environment: serves the API routes,
-// the /api/ws WebSocket, and the web UI from a single Bun server. Every path the API does not handle falls back to the UI's HTML entry point. A server whose
-// operational database cannot be opened stops before serving. A stop signal ends the process once the running device
+// the /api/ws WebSocket, and the web UI from a single Bun server, over HTTPS and WSS when APP_CERT and APP_KEY name a
+// certificate. Every path the API does not handle falls back to the UI's HTML entry point. A server whose operational
+// database cannot be opened, or that cannot listen, stops before serving. A stop signal ends the process once the running device
 // operations and the media gateway of the observatory cameras were stopped and the database was closed, which writes its WAL back into the file. Under bun --hot, a change of
 // the server code evaluates this module again; the previous run is stopped first and its connections are opened again.
 
@@ -69,7 +71,7 @@ const reopened = (await hotReload.stop?.()) ?? []
 try {
 	startDatabase()
 } catch (error) {
-	console.error(Error.isError(error) ? error.message : error)
+	console.error(errorMessage(error))
 	process.exit(1)
 }
 
@@ -99,27 +101,43 @@ startObservatoryCameras()
 // one chunk at a time.
 const MAX_REQUEST_BODY_BYTES = Number.MAX_SAFE_INTEGER
 
-// HTTP server listening on that address.
-const server = Bun.serve({
-	hostname: process.env.APP_HOST,
-	port: process.env.APP_PORT,
-	maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
-	development: development && { hmr: true, console: true },
-	routes: {
-		...routes,
-		...createAboutRoutes(ABOUT),
-		'/*': index,
-	},
-	error: unhandledErrorResponse,
-	websocket,
-})
+// TLS certificate and private key, PEM files main.ts resolved from --cert and --key, so the server speaks HTTPS and WSS;
+// absent when none were named, and the server speaks plain HTTP and WS.
+const TLS = process.env.APP_CERT && process.env.APP_KEY ? { cert: Bun.file(process.env.APP_CERT), key: Bun.file(process.env.APP_KEY) } : undefined
+
+// Starts the HTTP (or HTTPS) server listening on that address, or stops what already started and ends the process with
+// the reason it could not listen, such as a port in use or a certificate that cannot be read.
+async function serve() {
+	try {
+		return Bun.serve({
+			hostname: process.env.APP_HOST,
+			port: process.env.APP_PORT,
+			tls: TLS,
+			maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
+			development: development && { hmr: true, console: true },
+			routes: {
+				...routes,
+				...createAboutRoutes(ABOUT),
+				'/*': index,
+			},
+			error: unhandledErrorResponse,
+			websocket,
+		})
+	} catch (error) {
+		console.error(errorMessage(error))
+		return await stop(1)
+	}
+}
+
+// Server listening on that address.
+const server = await serve()
 
 // Stops the device work still running, so no device is left moving, and the media gateway of the observatory cameras,
-// then closes the database and ends the process.
-async function stop() {
+// then closes the database and ends the process with the exit code, 0 when the server stopped as asked.
+async function stop(code: number = 0): Promise<never> {
 	await Promise.all([stopOperations(), stopObservatoryCameras()])
 	closeDatabase()
-	process.exit(0)
+	process.exit(code)
 }
 
 // Each signal is handled once, replacing the handler of the previous hot reload; a second one while the operations stop

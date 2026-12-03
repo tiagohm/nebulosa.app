@@ -2,10 +2,10 @@ import { useSnapshot } from 'valtio'
 import { LinkButton } from '../ui/LinkButton'
 import { Notice } from '../ui/Notice'
 import { type BindableDevice, boundCameraId, cameraBindingsState, catalogCameraName, catalogState } from './catalog'
-import { deviceState } from './equipment'
+import { deviceState, openEquipmentSetup } from './equipment'
 
 // Line of a camera panel that says which camera of the Equipment Catalog its frames are recorded against, or its masters
-// come from, and, while the device is bound to none, asks to bind it in the Equipment Setup, which it opens. The binding is
+// come from, and, while the device is bound to none, asks to bind it in the Equipment Setup, which it opens on its Relations. The binding is
 // read from the mirror of the server, which is what the wizards and the calibrators use.
 
 // Returns the camera of the Equipment Catalog a camera device is bound to, followed live, or undefined.
@@ -33,7 +33,7 @@ export function CatalogCameraNotice({ device, lead, purpose }: CatalogCameraNoti
 	return (
 		<p className="m-0 text-xs leading-4 text-warning">
 			{`Bind the camera to a camera of the Equipment Catalog ${purpose}. `}
-			<LinkButton onClick={() => (deviceState.open = true)}>Open Equipment Setup</LinkButton>
+			<LinkButton onClick={() => openEquipmentSetup(deviceState, 'relations')}>Open Equipment Setup</LinkButton>
 		</p>
 	)
 }

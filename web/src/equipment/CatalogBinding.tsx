@@ -9,7 +9,7 @@ import { Select } from '../ui/Select'
 import { bindCamera, boundCameraId, cameraBindingsState, cameraBoundElsewhere, catalogCameraName, catalogState, createCatalogCamera, deviceFields, sensorMismatch, suggestedCameraId } from './catalog'
 import { deviceState } from './equipment'
 
-// Line of a camera role of the Equipment Setup that binds its device to a camera of the Equipment Catalog: the camera
+// Field of a camera relation of the Equipment Setup that binds its device to a camera of the Equipment Catalog: the camera
 // frames of the device are recorded against, which the Dark Library Wizard and the Flat Wizard need to start and the
 // calibrators to choose masters. The binding belongs to the physical device, so it holds for every profile. A device whose
 // endpoint changed (a new host or port) is unbound, and the camera bound to a device of the same driver name is suggested.
@@ -111,9 +111,9 @@ export function CatalogBinding({ deviceId, device }: CatalogBindingProps) {
 	const hint = error ?? mismatch ?? (device && bound === undefined ? 'Bind it so the calibration wizards and the Calibration Library can record its frames. The binding holds for every profile.' : undefined)
 
 	return (
-		<div className="col-start-2 -col-end-1 flex flex-col gap-1">
+		<div className="flex flex-col gap-1">
 			<div title={offlineReason} className="flex flex-wrap items-end gap-2">
-				<Select label="Catalog" className="min-w-48 flex-1" options={options} value={bound ?? UNBOUND} format={format} onChange={change} disabledReason={disabledReason} disabled={busy || !device} />
+				<Select label="Catalog camera" className="min-w-0 flex-1" options={options} value={bound ?? UNBOUND} format={format} onChange={change} disabledReason={disabledReason} disabled={busy || !device} />
 				<IconButton icon="edit" label={camera ? `Edit ${camera.name} in the Equipment Catalog` : 'Bind a camera of the catalog to edit it'} disabled={!camera} onClick={editCamera} />
 				{suggestion && (
 					<Button variant="secondary" disabled={busy} onClick={() => void bind(suggestion)}>

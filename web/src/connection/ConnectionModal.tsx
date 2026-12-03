@@ -1,7 +1,7 @@
 import type { ConnectionType, DiscoveredAlpacaServer } from 'api'
 import { type SubmitEvent, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { deviceState } from '../equipment/equipment'
+import { deviceState, openEquipmentSetup } from '../equipment/equipment'
 import { formatList } from '../format'
 import { aborted } from '../http'
 import { activeProfile, forgetConnection, profileState, selectConnection } from '../profile/profile'
@@ -164,7 +164,7 @@ function ConnectionList({ onNew, onEdit }: ConnectionListProps) {
 	// Closes this modal and opens the Equipment Setup of the profile's connection.
 	function handleEquipment() {
 		connectionState.open = false
-		deviceState.open = true
+		openEquipmentSetup(deviceState)
 	}
 
 	const connectBlocker = selected === undefined ? 'Select a connection' : loading !== undefined && selectedLoading === undefined ? 'Wait for the pending request to finish' : undefined

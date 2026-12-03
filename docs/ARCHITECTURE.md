@@ -16,6 +16,7 @@ Reading order for a new contributor: the [Glossary](#glossary), the [Architectur
   Which profile is active is the tab's own.
 - **Equipment setup** and **role**: the assignment, in a profile, of devices of its connection to operational roles (`EquipmentRole` in `web/src/equipment/roles.ts`: main and guide camera, mount, focuser, filter wheel, rotator, guide output, dome, cover, flat panel).
   Roles only choose devices in the UI; every command still names the exact device.
+  A **relation** is a setting of the equipment setup that ties two of its parts together, such as the telescope a camera looks through or the rotator a guide camera turns with (`RELATIONS` in `web/src/equipment/relations.ts`); a new setting between devices of the setup is added there, not to the panel of a tool.
 - **Equipment Catalog**: the physical cameras and telescopes of the workspace, and the binding of each camera device to one of them (see [Equipment Catalog](architecture/equipment-catalog.md)).
 - **Operation**: a server-owned piece of device work holding devices under the `OperationRegistry` (`api/src/operations.ts`), observed by every tab.
 - **Reservation**: a hold on several devices under which a caller inside the process composes tools (see [Operation Lifecycle Rules](architecture/operation-lifecycle-rules.md)); a manual command of a reserved device is refused as busy.

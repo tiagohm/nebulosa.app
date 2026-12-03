@@ -3,7 +3,7 @@ import { useSnapshot } from 'valtio'
 import logo from '../../assets/nebulosa.ico'
 import { connectionState } from '../connection/connection'
 import { ConnectionIndicator } from '../connection/ConnectionIndicator'
-import { deviceState } from '../equipment/equipment'
+import { deviceState, openEquipmentSetup } from '../equipment/equipment'
 import { ObservingSiteMenu } from '../location/ObservingSiteMenu'
 import { NotificationButton } from '../notifications/NotificationButton'
 import { ProfileMenu } from '../profile/ProfileMenu'
@@ -35,7 +35,7 @@ export function TopBar() {
 				<NavigationMenu>
 					<Menu id="management" label="Management">
 						<MenuItem onSelect={() => (connectionState.open = true)}>Connections</MenuItem>
-						<MenuItem onSelect={() => (deviceState.open = true)}>Equipment Setup</MenuItem>
+						<MenuItem onSelect={() => openEquipmentSetup(deviceState)}>Equipment Setup</MenuItem>
 						<MenuItem onSelect={() => navigate(routeState, { workspace: 'equipment' })}>Equipment Control</MenuItem>
 						{narrow && <MenuItem onSelect={() => navigate(routeState, { workspace: 'settings' })}>Settings</MenuItem>}
 					</Menu>

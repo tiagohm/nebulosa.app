@@ -12,7 +12,7 @@ function device(id: string, connected = false, connectionId = 's1'): DeviceSumma
 }
 
 function newState(devices: DeviceSummary[] = [], watched = 's1'): DeviceState {
-	return proxy<DeviceState>({ watched, devices, loading: false, pending: {}, errors: {}, open: false })
+	return proxy<DeviceState>({ watched, devices, loading: false, pending: {}, errors: {}, open: false, tab: 'devices' })
 }
 
 describe('role status', () => {

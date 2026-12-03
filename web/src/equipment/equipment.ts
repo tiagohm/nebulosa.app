@@ -25,7 +25,12 @@ export interface DeviceState {
 	errors: Record<string, string>
 	// Whether the Equipment Setup modal is shown.
 	open: boolean
+	// Tab of the Equipment Setup modal shown.
+	tab: EquipmentTab
 }
+
+// Tab of the Equipment Setup modal: the devices assigned to the roles, or the relations that tie them together.
+export type EquipmentTab = 'devices' | 'relations'
 
 // Read-only view of the device runtime used to resolve roles, satisfied by the state and its snapshots.
 export interface DeviceView {
@@ -42,7 +47,13 @@ export interface DeviceView {
 }
 
 // Device runtime of the tab.
-export const deviceState = proxy<DeviceState>({ devices: [], loading: false, pending: {}, errors: {}, open: false })
+export const deviceState = proxy<DeviceState>({ devices: [], loading: false, pending: {}, errors: {}, open: false, tab: 'devices' })
+
+// Opens the Equipment Setup modal on a tab, the devices by default.
+export function openEquipmentSetup(state: Pick<DeviceState, 'open' | 'tab'>, tab: EquipmentTab = 'devices') {
+	state.tab = tab
+	state.open = true
+}
 
 // Operational state of a role, as shown to the user.
 export type RoleStatus = 'notSelected' | 'unavailable' | 'disconnected' | 'connecting' | 'connected' | 'disconnecting' | 'error'

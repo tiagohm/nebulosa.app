@@ -7,7 +7,7 @@ import { GUIDING_STATE_LABELS, guidingRuntime } from '../../camera/guiding'
 import { useSelectedConnection } from '../../connection/useSelectedConnection'
 import { controlRuntime } from '../../equipment-control/control'
 import { DeviceLink } from '../../equipment-control/DeviceLink'
-import { type DeviceView, deviceState, roleDevice, roleStatus, switchDevice, switchSetup } from '../../equipment/equipment'
+import { type DeviceView, deviceState, openEquipmentSetup, roleDevice, roleStatus, switchDevice, switchSetup } from '../../equipment/equipment'
 import { type EquipmentRole, ROLE_GROUPS, ROLES } from '../../equipment/roles'
 import { useActiveServerId, useRoleDevice, useWatchedDevices } from '../../equipment/useEquipment'
 import { imagesState } from '../../images/images'
@@ -336,7 +336,7 @@ function EquipmentSection({ devices, online, onNavigate, sessions }: EquipmentSe
 
 	// Opens the Equipment Setup of the profile.
 	function openSetup() {
-		deviceState.open = true
+		openEquipmentSetup(deviceState)
 		onNavigate()
 	}
 

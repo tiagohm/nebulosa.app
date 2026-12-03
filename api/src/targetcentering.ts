@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'fs/promises'
 import { tmpdir } from 'os'
 import { basename, join } from 'path'
 import type { PlateSolution } from 'nebulosa/src/astrometry/solvers/platesolver'
+import { positionAngleError } from 'nebulosa/src/astrometry/wcs/orientation'
 import { angularDistance, equatorialToJ2000 } from 'nebulosa/src/astronomy/coordinates/coordinate'
 import { timeUnix } from 'nebulosa/src/astronomy/time/time'
 import type { MountCommander } from 'nebulosa/src/devices/commanders/mount'
@@ -29,7 +30,6 @@ import {
 	type CenteringTarget,
 	centerTarget,
 	plannedRotation,
-	positionAngleError,
 } from 'nebulosa/src/observation/mount/centering'
 import { CameraSessionRegistry } from './camerasessions'
 import { type CaptureFrameRegistry, captureFrameId } from './captureframes'

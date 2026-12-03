@@ -14,7 +14,7 @@ A single mechanism keeps every tool's drawings aligned with the pixels at any zo
 ## Relations
 
 - Hosted by the viewer of the Images workspace and of the tools that show an image there (see [Shared Image](shared-image.md)).
-- Drawn by [Star Detection](star-detection.md), [Star Profile Inspector](star-profile-inspector.md), [Streak Detection](streak-detection.md), [Annotation](annotation.md), the measurements, markers, and target offset of [Plate Solving](plate-solving.md), the statistics area of [Image Statistics](image-statistics.md), the correction guide of [TPPA](tppa.md), and the markers of [iPolar](ipolar.md).
+- Drawn by [Star Detection](star-detection.md), [Star Profile Inspector](star-profile-inspector.md), [Streak Detection](streak-detection.md), [Annotation](annotation.md), the measurements, markers, target offset, and planned framing of [Plate Solving](plate-solving.md), the statistics area of [Image Statistics](image-statistics.md), the correction guide of [TPPA](tppa.md), and the markers of [iPolar](ipolar.md).
 - The star pick of [Guiding](guiding.md) takes its clicks from the viewer.
 - The celestial overlays use the plate solution of the same image selected by [Plate Solving](plate-solving.md), projected with the toolkit's WCS transforms, and write coordinates in the format of the profile.
 

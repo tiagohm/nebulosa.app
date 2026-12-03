@@ -1,6 +1,7 @@
 import type { PlateSolveHint, PlateSolveJob, PlateSolveRequest, PlateSolveResult, ResolvedPlateSolveHints } from 'api'
 import type { PlateSolution } from 'nebulosa/src/astrometry/solvers/platesolver'
 import { imageTopPositionAngle } from 'nebulosa/src/astrometry/wcs/orientation'
+import type { FitsHeader } from 'nebulosa/src/io/formats/fits/fits'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { analysisElapsed, isActive } from '../analysis'
@@ -25,6 +26,7 @@ import { navigate, routeState } from '../shell/route'
 import { EmptyState } from '../shell/WorkspaceLayout'
 import { imageFootprint, showFootprintInSky, skyImageState } from '../sky/footprint'
 import { formatDeclination, formatRightAscension } from '../sky/format'
+import { openFramingAt, solvedOrientation } from '../tools/framing/framing'
 import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
@@ -47,8 +49,8 @@ import type { ImageToolPanelProps } from './tools'
 // shows the solution (centre in the frame of its WCS, scale, rotation, parity, field of view), the hints it used with
 // their origins, and its overlay. The panel has two states: before the
 // document shows a solution it is Solve above the settings; once it shows one, the settings fold into one
-// collapsed section and the solution and the tools built on it (Sync Mount, Sky, measurements, markers, target offset,
-// what is drawn) take the panel. The settings are those the profile shares between the documents, or on a camera tab
+// collapsed section and the solution and the tools built on it (Center Here, Open in Framing, Sync Mount, Sky,
+// measurements, markers, target offset with its planned framing, what is drawn) take the panel. The settings are those the profile shares between the documents, or on a camera tab
 // those of its camera, which the operations of that camera share; a document keeps only its hints. They are sent only
 // by Solve; zoom, pan, stretch, or the overlay never solve. The settings are editable before the document has an
 // image (a camera tab waiting for its first frame), with Solve disabled until it has one. A job stays bound to the
@@ -84,7 +86,20 @@ export function PlateSolverPanel({ document, view, camera, onOpen }: ImageToolPa
 		)
 	}
 
-	return <PlateSolver documentKey={document.key} imageId={document.info?.id} image={document.info} acquisition={document.info?.acquisition} name={document.name} plateSolving={view.plateSolving} astrometry={view.astrometry} unavailable={imageUnavailableReason(document)} camera={camera?.settings} />
+	return (
+		<PlateSolver
+			documentKey={document.key}
+			imageId={document.info?.id}
+			image={document.info}
+			acquisition={document.info?.acquisition}
+			header={document.info?.header}
+			name={document.name}
+			plateSolving={view.plateSolving}
+			astrometry={view.astrometry}
+			unavailable={imageUnavailableReason(document)}
+			camera={camera?.settings}
+		/>
+	)
 }
 
 interface PlateSolverProps {
@@ -96,6 +111,8 @@ interface PlateSolverProps {
 	readonly image?: { readonly width: number; readonly height: number }
 	// What the header of its image says of the object and the camera; absent until it has one.
 	readonly acquisition?: FrameAcquisition
+	// Header of its image; absent until it has one.
+	readonly header?: Readonly<FitsHeader>
 	// Name of the document.
 	readonly name: string
 	// Plate solving request, solution shown, and overlay of the document.
@@ -110,7 +127,7 @@ interface PlateSolverProps {
 
 // Sections of the Plate Solver panel of a document: Solve and the latest solve always, then the settings until a
 // solution is shown, or the solution and its tools once one is, with the settings folded.
-function PlateSolver({ documentKey, imageId, image, acquisition, name, plateSolving, astrometry, unavailable, camera }: PlateSolverProps) {
+function PlateSolver({ documentKey, imageId, image, acquisition, header, name, plateSolving, astrometry, unavailable, camera }: PlateSolverProps) {
 	const state = useSnapshot(plateSolvingState)
 	const profiles = useSnapshot(profileState)
 	const { settings } = activeProfile(profiles)
@@ -155,7 +172,7 @@ function PlateSolver({ documentKey, imageId, image, acquisition, name, plateSolv
 		<>
 			{execution}
 			<SolveSettings request={request} onChange={edit} offered={offered} />
-			<Solution job={shown} latest={plateSolving.selected === undefined ? latest : undefined} solution={solution} style={coordinates} name={name} acquisition={acquisition} />
+			<Solution job={shown} latest={plateSolving.selected === undefined ? latest : undefined} solution={solution} style={coordinates} name={name} acquisition={acquisition} header={header} />
 			{shown && result && <SolverDetails result={result} solution={solution} job={shown} />}
 			<Solutions documentKey={documentKey} imageId={imageId} selected={plateSolving.selected} />
 			<MountSync solution={solution} />
@@ -341,6 +358,8 @@ interface SolutionProps {
 	readonly name: string
 	// What the header of the image says of the object and the camera.
 	readonly acquisition?: FrameAcquisition
+	// Header of the image, whose rotator angle and pier side go with its orientation to Framing.
+	readonly header?: Readonly<FitsHeader>
 }
 
 // What the header of an image says of what it shows and what took it.
@@ -349,11 +368,13 @@ interface FrameAcquisition {
 	readonly object?: string
 	// Camera (INSTRUME).
 	readonly camera?: string
+	// Start of the observation, ISO 8601 UTC (DATE-OBS).
+	readonly date?: string
 }
 
 // Centre of the solution shown as the one Readout of the panel, then its scale, orientation, parity, and field, with
-// where it comes from, and Center on This Frame.
-function Solution({ job, latest, solution, style, name, acquisition }: SolutionProps) {
+// where it comes from, then Center Here and Open in Framing.
+function Solution({ job, latest, solution, style, name, acquisition, header }: SolutionProps) {
 	// At the center of the image, as Target Centering takes it from a solved frame.
 	const topAngle = imageTopPositionAngle(solution, (solution.widthInPixels + 1) / 2, (solution.heightInPixels + 1) / 2)
 	const source = job ? STRATEGY_LABELS[job.request.strategy] : 'Image header'
@@ -378,7 +399,7 @@ function Solution({ job, latest, solution, style, name, acquisition }: SolutionP
 				<DataRow label="PA of image top">{formatPositionAngle(topAngle)}</DataRow>
 				<DataRow label="Parity">{solution.parity === 'NORMAL' ? 'Normal' : 'Flipped'}</DataRow>
 			</div>
-			{topAngle !== undefined && <CenterOnFrame solution={solution} positionAngle={topAngle} name={name} acquisition={acquisition} />}
+			{topAngle !== undefined && <CenterOnFrame solution={solution} positionAngle={topAngle} name={name} acquisition={acquisition} header={header} />}
 		</CollapsibleSection>
 	)
 }
@@ -392,12 +413,16 @@ interface CenterOnFrameProps {
 	readonly name: string
 	// What the header of the image says of the object and the camera.
 	readonly acquisition?: FrameAcquisition
+	// Header of the image.
+	readonly header?: Readonly<FitsHeader>
 }
 
-// Center on This Frame: fills the Target Centering of the Main Camera with the solved center of the frame and the position
-// angle of its image top, so a project goes on framed as it was, and shows it; nothing moves until Center is confirmed
-// there. A mirrored frame of another camera is pointed out, since the Main Camera would frame it unmirrored.
-function CenterOnFrame({ solution, positionAngle, name, acquisition }: CenterOnFrameProps) {
+// Center Here: fills the Target Centering of the Main Camera with the solved center of the frame and the position angle
+// of its image top, so a project goes on framed as it was, and shows it; nothing moves until Center is confirmed there.
+// A mirrored frame of another camera is pointed out, since the Main Camera would frame it unmirrored. Open in Framing:
+// opens the Framing tool centered on the solved center, offering the same position angle to the framing shown, which
+// only the operator applies.
+function CenterOnFrame({ solution, positionAngle, name, acquisition, header }: CenterOnFrameProps) {
 	const images = useSnapshot(imagesState)
 	const centering = useSnapshot(targetCenteringRuntime)
 	const mainCamera = useRoleDevice('MAIN_CAMERA').device
@@ -406,6 +431,12 @@ function CenterOnFrame({ solution, positionAngle, name, acquisition }: CenterOnF
 	// A camera tab is named after its camera, which names no object.
 	const label = acquisition?.object?.trim() || (name !== acquisition?.camera ? name : undefined)
 	const otherCamera = acquisition?.camera !== undefined && mainCamera !== undefined && acquisition.camera !== mainCamera.name
+
+	// Opens the Framing tool on the solved center, with the orientation measured at the center of the frame.
+	function openFraming() {
+		const reference = solvedOrientation(solution, `image ${name}`, header, acquisition?.date)
+		openFramingAt({ center: { rightAscension: solution.rightAscension, declination: solution.declination }, name: label ?? name, ...(reference && { reference }) })
+	}
 
 	return (
 		<>
@@ -417,6 +448,9 @@ function CenterOnFrame({ solution, positionAngle, name, acquisition }: CenterOnF
 					onClick={() => camera && sendToTargetCentering(camera, { rightAscension: solution.rightAscension, declination: solution.declination, label, oriented: true, positionAngle, orientationSource: `the solved image ${name}` })}
 				>
 					Center Here
+				</Button>
+				<Button variant="secondary" title="Open the Framing tool centered on this frame, offering its orientation to a framing" onClick={() => openFraming()}>
+					Open in Framing
 				</Button>
 			</Actions>
 			{solution.parity === 'FLIPPED' && otherCamera && <Notice warning>This frame is mirrored and was taken by another camera: the Main Camera frames the same field unmirrored.</Notice>}

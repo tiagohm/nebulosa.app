@@ -67,6 +67,7 @@ async function kept(): Promise<KeptImage> {
 	view.plateSolving.selected = 'solve-1'
 	view.plateSolving.grid = true
 	view.astrometry.markers = [{ id: 'm1', point: { x: 1, y: 1 }, visible: true }]
+	view.astrometry.plannedFramingId = 'framing-1'
 	view.statistics.area = { left: 0, top: 0, width: 2, height: 2 }
 	state.tools[key].tool = 'plate-solver'
 	return keptImage(state.documents[0], view, state.tools[key])!
@@ -79,6 +80,7 @@ describe('kept images', () => {
 		expect(value).toMatchObject({ path: '/data/m31.fits', imageId: 'opened-1', tool: 'plate-solver' })
 		expect(value.view).toMatchObject({ view: { kind: 'manual', scale: 2, center: { x: 1, y: 1 } }, display: BRIGHTER, stars: { acceptedOnly: true }, hiddenOverlays: { 'star-detection': true }, plateSolving: { selected: 'solve-1', grid: true }, statisticsArea: { left: 0, top: 0, width: 2, height: 2 } })
 		expect(value.view.astrometry.markers).toHaveLength(1)
+		expect(value.view.astrometry.plannedFramingId).toBe('framing-1')
 		expect(JSON.stringify(value)).not.toContain('stars-1')
 		expect(JSON.stringify(value)).not.toContain('blob:')
 	})

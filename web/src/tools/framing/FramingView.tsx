@@ -3,21 +3,30 @@ import type { HipsSurvey } from 'nebulosa/src/adapters/sky/hips2fits'
 import { type KeyboardEvent, useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import hipsSurveys from '../../../assets/hips.surveys.json.gz' with { type: 'file' }
-import { controlRuntime } from '../../equipment-control/control'
-import { formatFixed, formatSentence } from '../../format'
+import { targetCenteringRuntime } from '../../camera/targetcentering'
+import { framingAngle, sendToTargetCentering, targetCenteringHandoffBlocker } from '../../camera/targetcentering.handoff'
+import { controlRuntime, watchedDeviceState } from '../../equipment-control/control'
+import { useRoleDevice } from '../../equipment/useEquipment'
+import { formatAge, formatFixed, formatLocalTime, formatSentence } from '../../format'
 import { createFraming, editFraming, framingsState } from '../../framing/framings'
 import { isFraming } from '../../framing/geometry'
 import { fieldSummary } from '../../framing/OpticsFields'
 import { frameSwatch, nextFrameColor } from '../../framing/palette'
 import { EQUIPMENT_FRAMING_ID, isSetupFraming, missingCameraName, type ResolvedFraming, useResolvedFramings } from '../../framing/resolve'
 import { DEFAULT_SURVEY, loadHipsSurveys, surveyName, surveyRegime } from '../../framing/surveys'
+import { cameraTabKey } from '../../images/cameratabs'
+import { imagesState } from '../../images/images'
+import { useActiveTimeZone } from '../../location/useLocation'
 import { catalogTarget } from '../../platesolving/measurement'
 import { AngleField } from '../../platesolving/PlateSolveControls'
+import { usePlateSolution } from '../../platesolving/usePlateSolution'
 import { routeState } from '../../shell/route'
 import { useWorkspacePanel, WorkspaceLayout, type WorkspacePanelState } from '../../shell/WorkspaceLayout'
 import { mountPoint, mountRuntime, mountView } from '../../sky/mount'
 import { skyState } from '../../sky/sky'
+import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
+import { DataRow } from '../../ui/DataRow'
 import { IconButton } from '../../ui/IconButton'
 import { moveIndex } from '../../ui/navigation'
 import { Notice } from '../../ui/Notice'
@@ -25,7 +34,7 @@ import { SectionHeading } from '../../ui/SectionHeading'
 import { SegmentedControl } from '../../ui/SegmentedControl'
 import { VirtualSelect } from '../../ui/VirtualSelect'
 import { CenterSearch } from './CenterSearch'
-import { framingPreviewState, mountCenter, newFramingDocument, newFramingName, type PreviewFit, type PreviewSource, setFramingHidden, setPreviewCenter, showFraming } from './framing'
+import { framingPreviewState, type MeasuredOrientation, mountCenter, newFramingDocument, newFramingName, type PreviewFit, type PreviewSource, rotatorTurned, setFramingHidden, setPreviewCenter, setPreviewReference, showFraming, solvedOrientation } from './framing'
 import { FramingEditor, RotationInput, SaveStatus } from './FramingEditor'
 import { FramingPreview } from './FramingPreview'
 
@@ -36,7 +45,11 @@ import { FramingPreview } from './FramingPreview'
 // legend beside it (below it on narrower screens) names every framing in its colour with its field, chooses the one
 // shown, and hides any from the preview with the eye at its right, and the contextual panel edits its exact values (the
 // URL names it). The Mini-Sky is drawn offline and a survey
-// image over it once downloaded; nothing waits on a download. Nothing here moves a device or changes the profile.
+// image over it once downloaded; nothing waits on a download. An orientation measured on a solved frame (sent by Open in
+// Framing of the Plate Solver, or taken from the Main Camera's latest solved frame) is offered to the framing shown and
+// applied only by the operator. Center Here fills the Main Camera's Target Centering with the preview center and the
+// rotation of the framing shown, which turns the rotator closed-loop once Center is confirmed there. Nothing here moves
+// a device or changes the profile.
 
 // Backgrounds in menu order.
 const SOURCES: readonly PreviewSource[] = ['sky', 'survey']
@@ -77,7 +90,12 @@ export function FramingView() {
 		editFraming(framingsState, selected.id, (document) => ({ ...document, rotation }))
 	}
 
-	const actions = <Button onClick={() => void create()}>New Framing</Button>
+	const actions = (
+		<Actions>
+			<CenterHere framing={selected} />
+			<Button onClick={() => void create()}>New Framing</Button>
+		</Actions>
+	)
 
 	return (
 		<WorkspaceLayout workspace="tools" title="Framing" actions={actions} panelState={panel} panel={{ title: selected.name, actions: editable ? <SaveStatus id={selected.id} /> : undefined, content: <FramingEditor key={selected.id} framing={selected} /> }}>
@@ -85,6 +103,7 @@ export function FramingView() {
 				<div className="mx-auto flex max-w-7xl flex-col gap-4 p-4">
 					{error && <Notice error>{formatSentence(error)}</Notice>}
 					<CenterControls />
+					<OrientationControls framing={selected} onApply={rotate} />
 					<ViewControls />
 					<div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_18rem]">
 						<div className="flex min-w-0 flex-col gap-2">
@@ -181,6 +200,127 @@ function CenterControls() {
 			</div>
 			{preview.center && <p className="m-0 text-sm leading-5 text-ink-300">{preview.centerName ? `Centered on ${preview.centerName}.` : 'Centered on the coordinates typed or clicked.'}</p>}
 		</section>
+	)
+}
+
+// Props of the actions that use the framing shown.
+interface ShownFramingProps {
+	// Framing shown.
+	readonly framing: ResolvedFraming
+}
+
+// Center Here: fills the Target Centering of the Main Camera with the preview center, under its name, and the rotation of
+// the saved framing shown as the orientation, then shows it; nothing moves until Center is confirmed there, where a
+// rotator of the setup is turned closed-loop and Verify Only measures the difference without one. A framing of the
+// Equipment Setup has no rotation to hand.
+function CenterHere({ framing }: ShownFramingProps) {
+	const preview = useSnapshot(framingPreviewState)
+	const images = useSnapshot(imagesState)
+	const centering = useSnapshot(targetCenteringRuntime)
+	const mainCamera = useRoleDevice('MAIN_CAMERA').device
+	const camera = mainCamera && { connectionId: mainCamera.connectionId, deviceId: mainCamera.id }
+	const blocker = !preview.center ? 'Center the preview first.' : isSetupFraming(framing.id) ? 'Show a saved framing: the Equipment Setup has no rotation to hand.' : targetCenteringHandoffBlocker(images.documents, centering, camera)
+
+	function center() {
+		const { center } = framingPreviewState
+		if (!camera || !center) return
+		sendToTargetCentering(camera, { rightAscension: center.rightAscension, declination: center.declination, label: framingPreviewState.centerName, oriented: true, positionAngle: framingAngle(framing.optics.rotation), orientationSource: `framing ${framing.name}` })
+	}
+
+	return (
+		<Button variant="secondary" disabled={blocker !== undefined} title={blocker ?? `Fill the Target Centering of ${mainCamera?.name ?? 'the Main Camera'} with the preview center and the rotation of ${framing.name}`} onClick={center}>
+			Center Here
+		</Button>
+	)
+}
+
+// Props of the measured orientation.
+interface OrientationControlsProps extends ShownFramingProps {
+	// Sets the rotation of the framing shown, in degrees.
+	readonly onApply: (rotation: number) => void
+}
+
+// Measured orientation: takes the orientation of the Main Camera's latest solved frame in this tab, the frame Target
+// Centering takes it from, and shows the one offered (from there or from Open in Framing of the Plate Solver) with what
+// it was measured on, when, and on which pier side, warning when the setup's rotator turned since; Apply sets it,
+// unsnapped, as the rotation of the framing shown.
+function OrientationControls({ framing, onApply }: OrientationControlsProps) {
+	const { reference } = useSnapshot(framingPreviewState)
+	const images = useSnapshot(imagesState)
+	const control = useSnapshot(controlRuntime)
+	const mainCamera = useRoleDevice('MAIN_CAMERA').device
+	const rotator = watchedDeviceState(control, 'rotator', useRoleDevice('ROTATOR').device)
+	const document = mainCamera && images.documents.find(({ key }) => key === cameraTabKey(mainCamera.connectionId, mainCamera.id))
+	const info = document?.info
+	const { solution } = usePlateSolution(info?.id)
+	const measured = solution && info && solvedOrientation(solution, `latest frame of ${mainCamera?.name ?? 'the Main Camera'}`, info.header, info.acquisition.date)
+	const blocker = !mainCamera
+		? 'Assign a connected Main Camera in the Equipment Setup.'
+		: !document
+			? 'The Main Camera has no tab in Images; connect it first.'
+			: !info
+				? 'The Main Camera has no frame yet.'
+				: !solution
+					? 'The latest frame of the Main Camera is not solved; solve it in the Plate Solver of its tab.'
+					: !measured
+						? 'The solution of the latest frame gives no orientation at its center.'
+						: undefined
+
+	return (
+		<section className="flex flex-col gap-2">
+			<SectionHeading as="h2">Measured Orientation</SectionHeading>
+			<Actions>
+				<Button variant="secondary" disabled={blocker !== undefined} title={blocker ?? 'Offer the orientation of the latest solved frame of the Main Camera to the framing shown'} onClick={() => measured && setPreviewReference(framingPreviewState, measured)}>
+					Use Main Camera Orientation
+				</Button>
+			</Actions>
+			{reference ? <MeasuredOrientationRow reference={reference} framing={framing} rotator={rotator?.angle} onApply={onApply} /> : <p className="m-0 text-sm leading-5 text-ink-300">No orientation measured yet: take the Main Camera's, or send a solved image with Open in Framing of the Plate Solver.</p>}
+		</section>
+	)
+}
+
+// Props of the orientation offered.
+interface MeasuredOrientationRowProps extends ShownFramingProps {
+	// Orientation offered.
+	readonly reference: MeasuredOrientation
+	// Mechanical angle of the setup's rotator now, with the step its driver advertises, degrees; absent without one.
+	readonly rotator?: { readonly value: number; readonly step: number }
+	// Sets the rotation of the framing shown, in degrees.
+	readonly onApply: (rotation: number) => void
+}
+
+// Orientation offered to the framing shown, with Apply and Dismiss.
+function MeasuredOrientationRow({ reference, framing, rotator, onApply }: MeasuredOrientationRowProps) {
+	const timeZone = useActiveTimeZone()
+	const now = Date.now()
+	const editable = !isSetupFraming(framing.id)
+	const turned = rotatorTurned(reference, rotator?.value, rotator?.step)
+	const applied = editable && Math.abs(framing.optics.rotation - reference.positionAngle) < 1e-9
+
+	return (
+		<div className="flex flex-col gap-2 rounded-sm border border-line-100 bg-base-100 p-3">
+			<div className="flex flex-col">
+				<DataRow label="PA of image top">{formatFixed(reference.positionAngle, 2)}°</DataRow>
+				<DataRow label="Measured on">{reference.source}</DataRow>
+				{reference.observedAt !== undefined && (
+					<DataRow label="Taken">
+						{formatLocalTime(reference.observedAt, timeZone, now)} · {formatAge(reference.observedAt, now)}
+					</DataRow>
+				)}
+				{reference.pierSide && <DataRow label="Pier side">{reference.pierSide === 'EAST' ? 'East' : 'West'}</DataRow>}
+				{reference.parity && <DataRow label="Parity">{reference.parity === 'FLIPPED' ? 'Mirrored' : 'Normal'}</DataRow>}
+			</div>
+			{turned && <Notice warning>The rotator turned since this frame: the camera may no longer be at this angle.</Notice>}
+			{reference.pierSide && <Notice>A meridian flip turns the image top by 180°; the footprint stays the same.</Notice>}
+			<Actions>
+				<Button disabled={!editable || applied} title={editable ? (applied ? `${framing.name} has this rotation.` : `Set the rotation of ${framing.name} to ${formatFixed(reference.positionAngle, 2)}°`) : 'Create a framing to turn the sensor.'} onClick={() => onApply(reference.positionAngle)}>
+					Apply to {framing.name}
+				</Button>
+				<Button variant="secondary" onClick={() => setPreviewReference(framingPreviewState, undefined)}>
+					Dismiss
+				</Button>
+			</Actions>
+		</div>
 	)
 }
 

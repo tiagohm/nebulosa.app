@@ -199,6 +199,9 @@ export interface ImageAstrometryState {
 	selected?: AstrometrySelection
 	// Target of Target Offset; absent when none is chosen.
 	target?: AstrometryTarget
+	// Id of the saved framing Target Offset draws over the image as planned; absent when none is chosen. Only the id is
+	// kept: the framing is read from the catalog of framings whenever it is drawn.
+	plannedFramingId?: string
 }
 
 // Area of a document the Histogram and Statistics section of the Image Inspector measures.
@@ -832,6 +835,12 @@ export function clearAstrometryItems(state: ImagesState, key: string, kind: Astr
 export function setAstrometryTarget(state: ImagesState, key: string, target?: AstrometryTarget) {
 	const astrometry = state.views[key]?.astrometry
 	if (astrometry) astrometry.target = target
+}
+
+// Chooses the saved framing Target Offset plans over a document, by id, or clears it. Ignored for an unknown key.
+export function setPlannedFraming(state: ImagesState, key: string, id?: string) {
+	const astrometry = state.views[key]?.astrometry
+	if (astrometry) astrometry.plannedFramingId = id
 }
 
 // Selects an astrometric item of a document, or clears the selection. Ignored for an unknown key.

@@ -48,7 +48,7 @@ export interface KeptImageView {
 	readonly streaks: Omit<ImageStreaksState, 'selected'>
 	// Plate solving request, solution shown, and overlay; the solution shown counts only while the image is the same.
 	readonly plateSolving: ImagePlateSolvingState
-	// Astrometric measurements, markers, and the target of Target Offset.
+	// Astrometric measurements, markers, and the target and planned framing of Target Offset.
 	readonly astrometry: Omit<ImageAstrometryState, 'selected'>
 	// Annotation layers and appearance.
 	readonly annotation: Omit<ImageAnnotationState, 'selected'>
@@ -77,7 +77,7 @@ export interface KeptImage {
 // Returns what is kept of the view state of a document, as plain data of its own (the store's objects are proxies).
 export function keptImageView(view: ImageViewState): KeptImageView {
 	const { labels, useSolution, useStars } = view.streaks
-	const { measurements, markers, target } = view.astrometry
+	const { measurements, markers, target, plannedFramingId } = view.astrometry
 	const { layers, labels: annotationLabels, outlines, motion, density, magnitudeLimit, catalog, bodies, bodySource, centerSelected } = view.annotation
 
 	const kept: KeptImageView = {
@@ -86,7 +86,7 @@ export function keptImageView(view: ImageViewState): KeptImageView {
 		stars: { acceptedOnly: view.stars.acceptedOnly },
 		streaks: { labels, useSolution, useStars },
 		plateSolving: view.plateSolving,
-		astrometry: { measurements, markers, ...(target && { target }) },
+		astrometry: { measurements, markers, ...(target && { target }), ...(plannedFramingId !== undefined && { plannedFramingId }) },
 		annotation: { layers, labels: annotationLabels, outlines, motion, density, magnitudeLimit, catalog, bodies, bodySource, centerSelected },
 		...(view.statistics.area && { statisticsArea: view.statistics.area }),
 		hiddenOverlays: view.hiddenOverlays,

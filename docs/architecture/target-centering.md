@@ -22,7 +22,7 @@ Target Centering gives the operator and the automations a verified position, and
 - Solves each frame with [Plate Solving](plate-solving.md), whose settings are fixed when the session starts.
 - Suspends the [Guiding](guiding.md) through the setup's guide output, which drives its mount, before moving it, keeps it from starting meanwhile, and restores it afterwards.
 - The target is typed or selected in the [Sky Map](sky-map.md); the orientation is typed, taken from the latest solved frame of the camera tab, or taken from the rotation of a saved [Framing](framing.md), the same position angle of the image top the Plate Solver shows.
-- The Sky's framings and the [Plate Solving](plate-solving.md) of any solved image hand a target with its orientation to the form of the Main Camera (Center Here, Center on This Frame), which only fills it and shows the tool.
+- The Sky's framings, the [Framing](framing.md) tool, and the [Plate Solving](plate-solving.md) of any solved image hand a target with its orientation to the form of the Main Camera (Center Here), which only fills it and shows the tool.
 - The [Meridian Flip Executor](meridian-flip-executor.md) composes it inside its reservation after a flip.
 - An [Equipment Control](equipment-control.md) stop of any device it holds cancels it, and its outcome raises a [notification](notifications.md).
 - A rotation is a new context for [Guiding](guiding.md), which derives its calibration for it when the guide camera turns with the rotator.

@@ -87,6 +87,7 @@ import { ImageToolBar } from './ImageToolBar'
 import { MeasurementOverlay } from './MeasurementOverlay'
 import { PixelCursorStatus } from './PixelCursorStatus'
 import { pixelInspection } from './pixeltiles'
+import { PlannedFrameOverlay } from './PlannedFrameOverlay'
 import { SaveImageModal } from './SaveImageModal'
 import { SaveImagePopover } from './SaveImagePopover'
 import { stopAreaSelection, useStatisticsAreaTool } from './statisticsArea'
@@ -330,6 +331,7 @@ export function ImagesWorkspace() {
 											{markers && <StarOverlay result={markers} view={overlay} acceptedOnly={view.stars.acceptedOnly} selected={view.stars.selected?.jobId === markers.jobId ? view.stars.selected.index : undefined} />}
 											{starProfile && <StarProfileOverlay state={starProfile} view={overlay} settings={profileSettings} />}
 											{solutionDrawn && document?.info && <MeasurementOverlay solution={solutionDrawn} imageId={document.info.id} image={size} view={overlay} astrometry={view.astrometry} />}
+											{solutionDrawn && view.astrometry.plannedFramingId !== undefined && <PlannedFrameOverlay solution={solutionDrawn} image={size} view={overlay} framingId={view.astrometry.plannedFramingId} target={view.astrometry.target} markers={view.astrometry.markers} />}
 											{solutionDrawn && view.astrometry.target && <TargetOffsetOverlay solution={solutionDrawn} image={size} view={overlay} target={view.astrometry.target} markers={view.astrometry.markers} />}
 											{centering && <TargetOffsetOverlay solution={centering.solution} image={size} view={overlay} target={centering.target} markers={[]} />}
 											{statisticsArea && <StatisticsAreaOverlay area={view.statistics.area} imageId={statisticsArea} view={overlay} />}

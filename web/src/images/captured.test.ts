@@ -4,7 +4,7 @@ import { proxy, ref } from 'valtio'
 import { cameraTabKey, connectionCameraTab, followLiveStacks, handleCapturedFrame, holdCameraFrame, reconcileCameraTabs, reconcileCapturedFrames, releaseCameraFrame, selectCameraFrame } from './cameratabs'
 import { type CaptureFramesState, frameUnavailableReason, handleCaptureFramesEvent, loadOlderFrames, loadRecentFrames, refreshCaptureFrames } from './captureframes'
 import { ORIGINAL_DISPLAY_SETTINGS } from './display'
-import { addMeasurement, applyDisplay, DEFAULT_IMAGE_TOOL_PREFERENCES, setAstrometryTarget, closeImage, type ImageSource, type ImagesIo, type ImagesState, isClosable, setImageView } from './images'
+import { addMeasurement, applyDisplay, DEFAULT_IMAGE_TOOL_PREFERENCES, setAstrometryTarget, setPlannedFraming, closeImage, type ImageSource, type ImagesIo, type ImagesState, isClosable, setImageView } from './images'
 
 interface Call {
 	readonly url: string
@@ -292,6 +292,7 @@ describe('following the latest frame', () => {
 		state.views[KEY].streaks.selected = { jobId: 'streak-job', index: 1 }
 		addMeasurement(state, KEY, { kind: 'distance', a: { x: 1, y: 1 }, b: { x: 9, y: 9 }, visible: true })
 		setAstrometryTarget(state, KEY, { source: 'sky', name: 'M42', rightAscension: 1.46, declination: -0.09 })
+		setPlannedFraming(state, KEY, 'framing-1')
 		gated.set('img-2', () => undefined)
 
 		handleCapturedFrame(state, event(frame(2)), io, 'page')
@@ -307,8 +308,9 @@ describe('following the latest frame', () => {
 		expect(tab(state)).toMatchObject({ info: { id: 'img-2' }, camera: { requested: undefined, shown: { frame: { frameId: 's:2' } } } })
 		expect(state.views[KEY].stars.selected).toBeUndefined()
 		expect(state.views[KEY].streaks.selected).toBeUndefined()
-		// Measurements are pixels of the frame they were drawn on, never moved to another one; a target from Sky is not.
-		expect(state.views[KEY].astrometry).toEqual({ measurements: [], markers: [], target: { source: 'sky', name: 'M42', rightAscension: 1.46, declination: -0.09 } })
+		// Measurements are pixels of the frame they were drawn on, never moved to another one; a target from Sky and the
+		// framing planned are not.
+		expect(state.views[KEY].astrometry).toEqual({ measurements: [], markers: [], target: { source: 'sky', name: 'M42', rightAscension: 1.46, declination: -0.09 }, plannedFramingId: 'framing-1' })
 	})
 
 	test('a frame that cannot be opened or rendered keeps the frame shown', async () => {

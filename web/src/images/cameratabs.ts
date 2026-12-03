@@ -364,9 +364,10 @@ function commitShown(state: ImagesState, document: ImageDocument, info: ImageInf
 	committed.streaks.selected = undefined
 	committed.annotation.selected = undefined
 	committed.plateSolving.selected = undefined
-	// Measurements and markers are pixels of the previous image; a target typed or chosen in Sky is not, and stays.
-	const { target } = committed.astrometry
-	committed.astrometry = { measurements: [], markers: [], ...(target && target.source !== 'marker' && { target }) }
+	// Measurements and markers are pixels of the previous image; a target typed or chosen in Sky is not, and stays, as
+	// does the framing planned over the frames.
+	const { target, plannedFramingId } = committed.astrometry
+	committed.astrometry = { measurements: [], markers: [], ...(target && target.source !== 'marker' && { target }), ...(plannedFramingId !== undefined && { plannedFramingId }) }
 }
 
 // Returns the identity of a live stack view target.

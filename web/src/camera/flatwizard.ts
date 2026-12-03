@@ -1,4 +1,4 @@
-import type { CameraCapabilities, CaptureSnoop, DarkGroup, FlatWizardCaptureSettings, FlatWizardFilterRun, FlatWizardFilterState, FlatWizardPendingStep, FlatWizardRequest, FlatWizardSessionSummary, FlatWizardState, FlatWizardVerdict, OperationDevice, ServerEvent, WheelState } from 'api'
+import type { CameraCapabilities, CaptureSnoop, DarkGroup, FilterFocusOffsets, FlatWizardCaptureSettings, FlatWizardFilterRun, FlatWizardFilterState, FlatWizardPendingStep, FlatWizardRequest, FlatWizardSessionSummary, FlatWizardState, FlatWizardVerdict, OperationDevice, ServerEvent, WheelState } from 'api'
 import { nanoid } from 'nanoid'
 import type { FlatDiagnosticCode, FlatPlane } from 'nebulosa/src/imaging/analysis/flat/types'
 import { proxy } from 'valtio'
@@ -91,6 +91,8 @@ export interface FlatWizardEquipment {
 	readonly panel?: OperationDevice
 	// Dust cover to close before the frames and open after them, by exact ids; absent leaves the cover as it is.
 	readonly cover?: OperationDevice
+	// Focus offsets applied with each change of the wheel; ignored without a wheel, absent leaves the focuser.
+	readonly focus?: FilterFocusOffsets
 }
 
 // Returns the name of the filter at a 0-based slot, as the server names it: the name the wheel reports (names in slot
@@ -183,8 +185,8 @@ export function flatWizardResultNotes(filters: readonly Pick<FlatWizardFilterRun
 
 // Builds the start request of the Flat Wizard form of a camera. The frames take the camera settings of Camera
 // Acquisition, fitted to the camera's capabilities as a capture is, but never its exposure time, which the wizard
-// searches. Brightness is sent only with a panel.
-export function flatWizardRequest(settings: Readonly<FlatWizardSettings>, exposure: Readonly<CameraExposureSettings>, { wheel, panel, cover }: FlatWizardEquipment, snoop: CaptureSnoop, capabilities?: CameraCapabilities): Omit<FlatWizardRequest, 'token'> {
+// searches. Brightness is sent only with a panel, and the focus offsets only with a wheel.
+export function flatWizardRequest(settings: Readonly<FlatWizardSettings>, exposure: Readonly<CameraExposureSettings>, { wheel, panel, cover, focus }: FlatWizardEquipment, snoop: CaptureSnoop, capabilities?: CameraCapabilities): Omit<FlatWizardRequest, 'token'> {
 	const { exposureTime: _, ...capture } = fitExposure(exposure, capabilities)
 	const filters = settings.filters.map(({ brightness, ...filter }) => ({ ...filter, ...(panel && brightness !== undefined && { brightness }) }))
 
@@ -192,6 +194,7 @@ export function flatWizardRequest(settings: Readonly<FlatWizardSettings>, exposu
 		capture: capture satisfies FlatWizardCaptureSettings,
 		filters,
 		...(wheel && { wheel }),
+		...(wheel && focus && { focus }),
 		...(panel && { panel }),
 		...(cover && { cover }),
 		settleTime: settings.settleTime,

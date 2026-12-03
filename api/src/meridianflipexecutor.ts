@@ -733,9 +733,12 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 						setup.camera && findDevice(this, setup.camera.connectionId, 'camera', setup.camera.deviceId),
 						setup.guideOutput && findDevice(this, setup.guideOutput.connectionId, 'guideOutput', setup.guideOutput.deviceId),
 						setup.focuser && findDevice(this, setup.focuser.connectionId, 'focuser', setup.focuser.deviceId),
+						// The filter wheel Auto Focus holds, so no filter change comes between the frames of its curve.
+						policy.autofocusAfterFlip && setup.camera && request.autoFocus?.snoop?.wheel !== undefined ? findDevice(this, setup.camera.connectionId, 'wheel', request.autoFocus.snoop.wheel) : undefined,
 					].filter((device) => device !== undefined),
 				]
-				const extended = reservation.extend(devices.map((device) => ({ key: resourceKey(device), device })))
+				const resources = new Map(devices.map((device) => [resourceKey(device), { key: resourceKey(device), device }]))
+				const extended = reservation.extend(Array.from(resources.values()))
 
 				if (!extended.ok) {
 					fail('failed', 'busy', `Another operation holds ${extended.conflicts.map((conflict) => conflict.ownerKind).join(', ')}`)

@@ -2,8 +2,8 @@ import { mkdtemp, rm, unlink } from 'fs/promises'
 import { tmpdir } from 'os'
 import { basename, join } from 'path'
 import type { FocuserMover } from 'nebulosa/src/devices/commanders/focuser'
-import type { Camera, Focuser } from 'nebulosa/src/devices/indi/device'
-import { type OperationContext, type OperationFailureReason, type OperationHandle, type OperationResult, successfulOperationResult } from 'nebulosa/src/devices/orchestration/operation'
+import type { Camera, Focuser, Wheel } from 'nebulosa/src/devices/indi/device'
+import { failedOperationResult, type OperationContext, type OperationFailureReason, type OperationHandle, type OperationResult, type OperationScope, successfulOperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { abortableDelay } from 'nebulosa/src/devices/orchestration/operation.wait'
 import { type ResourceRequest, resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { numericKeyword } from 'nebulosa/src/io/formats/fits/util'
@@ -15,8 +15,9 @@ import { type FocusCurve, focusCurve } from './autofocus.curve'
 import { CameraSessionRegistry } from './camerasessions'
 import { type CaptureFrameRegistry, captureFrameId } from './captureframes'
 import { type CaptureFrame, type CaptureSettings, type CaptureSnoop, exposureProgressListener, snoopedDevices } from './captures'
-import { type ClientResolver, type CommandRefusal, type CommandRequest, refusal, refusalResponse, resolveConnected } from './commands'
+import { type ClientResolver, type CommandRefusal, type CommandRequest, findDevice, refusal, refusalResponse, resolveConnected } from './commands'
 import type { DeviceRegistry } from './devices'
+import { type FilterChanger, filterChangeResources, focusOffsetDelta, slotName } from './focusoffsets'
 import { errorResponse } from './http'
 import type { ImageStore } from './images'
 import { type OperationDevice, type OperationRegistry, type ToolInvocation, settledResult } from './operations'
@@ -44,6 +45,12 @@ import { StarDetectionError, type StarDetectionRequest, type StarDetectionServic
 // being exposed is published as the driver reports it. Positions are focuser
 // steps, HFD is in pixels, request durations are seconds. Every frame snoops the focuser of the session and the
 // mount, filter wheel and rotator the request names into its header.
+//
+// The filter wheel the request snoops is held with the camera and the focuser, so no filter change comes between two
+// frames of the curve. A session may focus through another filter of that wheel (a focus filter, typically a luminance
+// one, with more stars at a shorter exposure): it changes to it with the difference of the focus offsets of the request
+// before the sweep, and back to the filter that was in place with the opposite difference once the session ended, which
+// a stop does only when it restores; a slot without an offset refuses the session before anything moves.
 //
 // A service composing tools inside the process admits a session (admit) under the ToolInvocation of the reservation it
 // holds: every operation of the session, the move back after a stop included, then runs inside that reservation, and the
@@ -79,10 +86,36 @@ export interface AutoFocusRequest extends CommandRequest {
 	readonly measureTimeout: number
 	// Whether a stop of the session moves the focuser back to its start position once the session released it.
 	readonly restoreOnStop: boolean
+	// Filter of the snooped wheel the session focuses through, with the focus offsets that keep focus between it and the
+	// filter in place; absent focuses through the filter in place.
+	readonly focusFilter?: AutoFocusFilterRequest
+}
+
+// Filter an Auto Focus session focuses through.
+export interface AutoFocusFilterRequest {
+	// Slot of the snooped wheel to focus through, 0-based.
+	readonly slot: number
+	// Offset of each slot in steps of the session's focuser, by 0-based slot; null when unknown.
+	readonly offsets: readonly (number | null)[]
+}
+
+// Filter of the wheel a session holds.
+export interface AutoFocusFilter {
+	// Slot, 0-based.
+	readonly slot: number
+	// Name the wheel reports for it, or "Slot n".
+	readonly name: string
+}
+
+// Filter a session that focused through a focus filter returns to.
+export interface AutoFocusReturnFilter extends AutoFocusFilter {
+	// Whether the wheel stands back at it with its focus offset applied; absent until the return was tried.
+	readonly returned?: boolean
 }
 
 // What a session is doing:
 // - preparing: the session is acquiring the devices and reading the start position.
+// - changingFilter: the wheel changes to the focus filter, or back to the filter that was in place, with its focus offset.
 // - moving: the focuser moves to the next sampled position.
 // - settling: the focuser reached it and the settle delay runs.
 // - exposing: the camera takes a frame.
@@ -95,7 +128,7 @@ export interface AutoFocusRequest extends CommandRequest {
 // - failed: the session ended because of an error, given in reason and error.
 // - cancelled: the session was stopped; the focuser stands at the start position when restored, else wherever the
 //   stop found it.
-export type AutoFocusState = 'preparing' | 'moving' | 'settling' | 'exposing' | 'measuring' | 'applying' | 'verifying' | 'restoring' | 'stopping' | 'completed' | 'failed' | 'cancelled'
+export type AutoFocusState = 'preparing' | 'changingFilter' | 'moving' | 'settling' | 'exposing' | 'measuring' | 'applying' | 'verifying' | 'restoring' | 'stopping' | 'completed' | 'failed' | 'cancelled'
 
 // Outcome of the verification frame at the best focus:
 // - pending: not taken yet.
@@ -151,6 +184,13 @@ export interface AutoFocusSessionSummary {
 	readonly focuser: OperationDevice
 	// Name of the focuser.
 	readonly focuserName: string
+	// Filter wheel the session holds, the one the request snoops; absent without one.
+	readonly wheel?: OperationDevice
+	// Filter the curve is measured through; absent without a wheel, or before a focus filter change ended.
+	readonly filter?: AutoFocusFilter
+	// Filter in place before a change to the focus filter, which the session returns to; absent when it focuses through
+	// the filter in place.
+	readonly returnFilter?: AutoFocusReturnFilter
 	// Request the session runs with.
 	readonly request: Omit<AutoFocusRequest, 'token'>
 	// What the session is doing.
@@ -253,6 +293,8 @@ interface Session {
 	handle?: OperationHandle<AutoFocusRunResult>
 	// Focuser of the session, moved back to the start position after a stop.
 	readonly focuser: Focuser
+	// Filter wheel the session holds, changed to the focus filter and back when the request has one.
+	readonly wheel?: Wheel
 	// Reservation the session runs inside, when a caller composing tools admitted it.
 	readonly invocation?: ToolInvocation
 	// Resolved with the final summary once the session ended.
@@ -260,8 +302,8 @@ interface Session {
 	// Stops the stop route received; only the first, never a disconnection or an Equipment Control stop, moves the
 	// focuser back, and a later one prevents or cancels that move.
 	stops: number
-	// Move back to the start position after a stop, cancelled by another stop.
-	restore?: OperationHandle<void>
+	// Move back to the start position, or change back to the filter in place, after a stop, cancelled by another stop.
+	restore?: OperationHandle<unknown>
 	// Frame being taken or measured, before the runner reports its sample.
 	frame?: { readonly capture: number; readonly requestedPosition: number; readonly observedPosition: number; readonly time: number; imageId?: string; detail?: Pick<FocusMeasurement, 'detectedCount' | 'acceptedCount' | 'elapsed' | 'warnings'> }
 	// Position the runner moves to next, in steps, from the plan of its last step; absent when it plans no move. It is
@@ -288,7 +330,7 @@ export class AutoFocusSessions {
 
 	// Creates the service. client resolves an open connection id to its client, operations holds and publishes
 	// every session, capturer takes the frames (the one of the capture service), mover moves the focusers with
-	// their backlash compensation, images receives the frames, frames records them as the latest frame of their camera
+	// their backlash compensation, filters changes to and from a focus filter with its offset, images receives the frames, frames records them as the latest frame of their camera
 	// and closes them, stars measures them, and listener receives every
 	// session change synchronously. auxiliaryDir is the parent of the temporary directory of each session.
 	constructor(
@@ -297,6 +339,7 @@ export class AutoFocusSessions {
 		readonly operations: OperationRegistry,
 		readonly capturer: CameraCapturer,
 		readonly mover: FocuserMover,
+		readonly filters: FilterChanger,
 		readonly images: ImageStore,
 		readonly frames: CaptureFrameRegistry,
 		readonly stars: StarDetectionService,
@@ -319,14 +362,15 @@ export class AutoFocusSessions {
 
 	// Starts a session. Responds 202 with AutoFocusStartResponse once accepted (a repeated token answers its first
 	// session); its progress and outcome arrive as autofocus:updated and operation:updated events. Responds 404 for
-	// an unknown camera or focuser, 409 when either is disconnected or held by another operation, and 422 when the
-	// focuser cannot move to absolute positions.
+	// an unknown camera, focuser, or focus filter wheel, 409 when one is disconnected or held by another operation, and
+	// 422 when the focuser cannot move to absolute positions, or the focus filter has no slot, offset, or reachable target.
 	start(connectionId: string, deviceId: string, request: AutoFocusRequest): Response {
 		const admitted = this.admit(connectionId, deviceId, request)
 		return admitted.ok ? Response.json({ sessionId: admitted.sessionId, operationId: admitted.operationId } satisfies AutoFocusStartResponse, { status: 202 }) : refusalResponse(admitted)
 	}
 
-	// Admits a session, under the reservation of invocation when given (which must then hold the camera and the focuser),
+	// Admits a session, under the reservation of invocation when given (which must then hold the camera, the focuser, and
+	// the snooped wheel),
 	// and returns its identity and end, or why it was refused, as start answers it. A repeated token answers the session
 	// it started, while it is remembered.
 	admit(connectionId: string, deviceId: string, request: AutoFocusRequest, invocation?: ToolInvocation): AutoFocusAdmission {
@@ -340,10 +384,36 @@ export class AutoFocusSessions {
 		const camera = resolvedCamera.device
 		const focuser = resolvedFocuser.device
 		if (!focuser.canAbsoluteMove) return refusal(`${focuser.name} cannot move to absolute positions, which the Auto Focus needs`, 422, 'unsupported')
-		if (!this.operations.admits(camera, invocation) || !this.operations.admits(focuser, invocation)) return refusal('The device is busy', 409, 'busy')
+		const { focusFilter } = request
+		// The snooped wheel is a device of the camera's connection.
+		const wheelDevice = request.snoop?.wheel === undefined ? undefined : { connectionId, deviceId: request.snoop.wheel }
+		let wheel: Wheel | undefined
+
+		if (focusFilter) {
+			if (!wheelDevice) return refusal('A focus filter needs the filter wheel of the session', 422, 'invalidParameter')
+			const resolvedWheel = resolveConnected(this, wheelDevice.connectionId, 'wheel', wheelDevice.deviceId, 'Filter wheel')
+			if (!resolvedWheel.ok) return resolvedWheel
+			wheel = resolvedWheel.device
+			const unfocusable = this.#focusFilterRefusal(wheel, focuser, focusFilter)
+			if (unfocusable) return refusal(unfocusable, 422, 'unsupported')
+		} else if (wheelDevice) {
+			const snooped = findDevice(this, wheelDevice.connectionId, 'wheel', wheelDevice.deviceId)
+			if (snooped?.connected) wheel = snooped
+		}
+
+		if (!this.operations.admits(camera, invocation) || !this.operations.admits(focuser, invocation) || (wheel && !this.operations.admits(wheel, invocation))) return refusal('The device is busy', 409, 'busy')
 
 		const { token, ...settings } = request
 		const cameraDevice = { connectionId, deviceId }
+		const held: OperationDevice[] = [cameraDevice]
+		const keys = new Set([resourceKey(camera)])
+
+		for (const [device, ids] of [[focuser, request.focuser] as const, ...(wheel && wheelDevice ? [[wheel, wheelDevice] as const] : [])]) {
+			if (keys.has(resourceKey(device))) continue
+			keys.add(resourceKey(device))
+			held.push(ids)
+		}
+
 		const session: Session = {
 			summary: {
 				sessionId: Bun.randomUUIDv7(),
@@ -352,6 +422,7 @@ export class AutoFocusSessions {
 				cameraName: camera.name,
 				focuser: request.focuser,
 				focuserName: focuser.name,
+				...(wheel && { wheel: wheelDevice, filter: focusFilter ? undefined : { slot: wheel.position, name: slotName(wheel, wheel.position) } }),
 				request: settings,
 				state: 'preparing',
 				measurementCount: 0,
@@ -361,12 +432,13 @@ export class AutoFocusSessions {
 			},
 			measurements: [],
 			focuser,
+			wheel,
 			invocation,
 			ended: Promise.withResolvers(),
 			stops: 0,
 		}
 
-		const record = this.operations.run('focuser.autofocus', cameraDevice.connectionId === request.focuser.connectionId && cameraDevice.deviceId === request.focuser.deviceId ? [cameraDevice] : [cameraDevice, request.focuser], token, () => {
+		const record = this.operations.run('focuser.autofocus', held, token, () => {
 			const handle = this.#run(session, camera, focuser, request.detection)
 			session.handle = handle
 			return handle.result
@@ -405,54 +477,108 @@ export class AutoFocusSessions {
 		return true
 	}
 
-	// Starts the operation of a session holding its camera and focuser, and runs the autofocus and its
-	// verification inside it.
+	// Returns why a session cannot focus through a focus filter of wheel with focuser now, or undefined when it can: the
+	// slot must exist, it and the slot in place must have an offset, and the target of the change must be reachable.
+	#focusFilterRefusal(wheel: Wheel, focuser: Focuser, { slot, offsets }: AutoFocusFilterRequest): string | undefined {
+		if (!(Number.isInteger(slot) && slot >= 0 && slot < wheel.count)) return 'The filter wheel has no such focus filter slot'
+		if (focusOffsetDelta(offsets, wheel.position, slot) === undefined) return `${focusOffsetDelta(offsets, slot, slot) === undefined ? slotName(wheel, slot) : slotName(wheel, wheel.position)} has no focus offset; a focus filter needs the offsets of both filters`
+		const unreachable = this.filters.check(wheel, slot, { focuser, offsets })
+		return unreachable && `The focus offset of ${slotName(wheel, slot)} cannot be applied: ${unreachable}`
+	}
+
+	// Starts the operation of a session holding its camera, focuser, and wheel, changes to the focus filter when the
+	// request has one, and runs the autofocus and its verification inside it, then returns to the filter that was in place
+	// unless the session was stopped.
 	#run(session: Session, camera: Camera, focuser: Focuser, detection: StarDetectionRequest): OperationHandle<AutoFocusRunResult> {
-		const resources: ResourceRequest[] = [{ key: resourceKey(camera), device: camera }]
-		if (resourceKey(focuser) !== resourceKey(camera)) resources.push({ key: resourceKey(focuser), device: focuser })
+		const resources = new Map<string, ResourceRequest>()
+		for (const device of [camera, focuser, session.wheel]) if (device && !resources.has(resourceKey(device))) resources.set(resourceKey(device), { key: resourceKey(device), device })
 
-		return this.operations.scope(session.invocation).start<AutoFocusRunResult>('autofocusSession', resources, async (context) => {
-			const directory = await mkdtemp(join(this.auxiliaryDir, 'nebulosa-autofocus-'))
-
-			try {
-				const { request } = session.summary
-				const { mount, wheel, rotator } = snoopedDevices(this.devices, camera, request.snoop)
-				const capture: AutoFocusCaptureOptions = { ...request.capture, exposureTimeUnit: 'second', frameType: 'LIGHT', compressed: false, mount, wheel, rotator }
-				const mover = this.#settlingMover(session, request.settleDelay)
-				const measure = (path: string, signal: AbortSignal) => this.#measure(session, path, detection, signal)
-				// The runner first moves to the far end of the sweep from where the focuser stands.
-				session.next = mover.position(focuser) + (request.reversed ? -1 : 1) * request.initialOffsetSteps * request.stepSize
-
-				const result = await runAutoFocus(
-					context,
-					focuser,
-					camera,
-					{
-						algorithm: { initialOffsetSteps: request.initialOffsetSteps, stepSize: request.stepSize, fittingMode: request.fittingMode, reversed: request.reversed, rmsdThreshold: request.rmsdThreshold },
-						capture,
-						measureTimeout: request.measureTimeout,
-						abortGrace: MEASURE_ABORT_GRACE,
-					},
-					{
-						focuserMover: mover,
-						cameraCapturer: this.capturer,
-						captureListener: this.#exposureProgress(session),
-						measurer: async ({ path }, signal) => (await measure(path, signal)).hfd,
-						auxiliaryPath: (n) => join(directory, `autofocus-${n}.fit`),
-						clock: { ...SYSTEM_CAMERA_CAPTURE_CLOCK, delay: abortableDelay },
-						listener: (event) => this.#progress(session, focuser, event),
-					},
-				)
-
-				if (!result.ok) return result
-
-				this.#sessions.update(session, { finalPosition: this.mover.position(focuser), estimatedPosition: result.value.position, estimatedHfd: Number.isFinite(result.value.hfd) ? result.value.hfd : undefined })
-				await this.#verify(session, context, camera, focuser, capture, join(directory, 'autofocus-verification.fit'), measure)
-				return successfulOperationResult(result.value)
-			} finally {
-				await rm(directory, { recursive: true, force: true })
+		return this.operations.scope(session.invocation).start<AutoFocusRunResult>('autofocusSession', Array.from(resources.values()), async (context) => {
+			const changed = await this.#changeToFocusFilter(session, context, focuser)
+			if (!changed.ok) return changed
+			const result = await this.#focus(session, context, camera, focuser, detection)
+			if (session.summary.returnFilter && !context.signal.aborted) {
+				const returned = await this.#returnFilter(session, context)
+				if (result.ok && !returned.ok) return returned
 			}
+			return result
 		})
+	}
+
+	// Changes the wheel of a session to its focus filter with the focus offset, and records the filter the curve is
+	// measured through; nothing to do without a focus filter or when it is already in place.
+	async #changeToFocusFilter(session: Session, context: OperationContext, focuser: Focuser): Promise<OperationResult<void>> {
+		const { wheel } = session
+		const focusFilter = session.summary.request.focusFilter
+		if (!wheel || !focusFilter) return successfulOperationResult(undefined)
+		const from = wheel.position
+		const { slot, offsets } = focusFilter
+
+		if (from !== slot) {
+			if (focusOffsetDelta(offsets, from, slot) === undefined) return failedOperationResult('unexpectedState', `${slotName(wheel, from)} has no focus offset; a focus filter needs the offsets of both filters`)
+			this.#sessions.update(session, { state: 'changingFilter', returnFilter: { slot: from, name: slotName(wheel, from) } })
+			const changed = await this.filters.change(context, wheel, slot, { focuser, offsets })
+			if (!changed.ok) return changed
+		}
+
+		this.#sessions.update(session, { filter: { slot, name: slotName(wheel, slot) } })
+		return successfulOperationResult(undefined)
+	}
+
+	// Changes the wheel of a session back to the filter that was in place before its focus filter, with the focus offset,
+	// inside scope, which must hold the wheel and the focuser, and records whether it got there.
+	async #returnFilter(session: Session, scope: OperationScope): Promise<OperationResult<unknown>> {
+		const { wheel, focuser } = session
+		const { returnFilter, request } = session.summary
+		if (!wheel || !returnFilter || !request.focusFilter) return successfulOperationResult(undefined)
+		if (session.summary.state !== 'stopping') this.#sessions.update(session, { state: 'changingFilter', target: undefined, exposure: undefined })
+		const returned = await this.filters.change(scope, wheel, returnFilter.slot, { focuser, offsets: request.focusFilter.offsets })
+		this.#sessions.update(session, { returnFilter: { ...returnFilter, returned: returned.ok } })
+		return returned.ok ? returned : failedOperationResult(returned.reason, `the return to ${returnFilter.name} failed: ${returned.error ?? returned.reason}`)
+	}
+
+	// Runs the autofocus of a session and its verification inside the operation of the session.
+	async #focus(session: Session, context: OperationContext, camera: Camera, focuser: Focuser, detection: StarDetectionRequest): Promise<OperationResult<AutoFocusRunResult>> {
+		const directory = await mkdtemp(join(this.auxiliaryDir, 'nebulosa-autofocus-'))
+
+		try {
+			const { request } = session.summary
+			const { mount, wheel, rotator } = snoopedDevices(this.devices, camera, request.snoop)
+			const capture: AutoFocusCaptureOptions = { ...request.capture, exposureTimeUnit: 'second', frameType: 'LIGHT', compressed: false, mount, wheel, rotator }
+			const mover = this.#settlingMover(session, request.settleDelay)
+			const measure = (path: string, signal: AbortSignal) => this.#measure(session, path, detection, signal)
+			// The runner first moves to the far end of the sweep from where the focuser stands.
+			session.next = mover.position(focuser) + (request.reversed ? -1 : 1) * request.initialOffsetSteps * request.stepSize
+
+			const result = await runAutoFocus(
+				context,
+				focuser,
+				camera,
+				{
+					algorithm: { initialOffsetSteps: request.initialOffsetSteps, stepSize: request.stepSize, fittingMode: request.fittingMode, reversed: request.reversed, rmsdThreshold: request.rmsdThreshold },
+					capture,
+					measureTimeout: request.measureTimeout,
+					abortGrace: MEASURE_ABORT_GRACE,
+				},
+				{
+					focuserMover: mover,
+					cameraCapturer: this.capturer,
+					captureListener: this.#exposureProgress(session),
+					measurer: async ({ path }, signal) => (await measure(path, signal)).hfd,
+					auxiliaryPath: (n) => join(directory, `autofocus-${n}.fit`),
+					clock: { ...SYSTEM_CAMERA_CAPTURE_CLOCK, delay: abortableDelay },
+					listener: (event) => this.#progress(session, focuser, event),
+				},
+			)
+
+			if (!result.ok) return result
+
+			this.#sessions.update(session, { finalPosition: this.mover.position(focuser), estimatedPosition: result.value.position, estimatedHfd: Number.isFinite(result.value.hfd) ? result.value.hfd : undefined })
+			await this.#verify(session, context, camera, focuser, capture, join(directory, 'autofocus-verification.fit'), measure)
+			return successfulOperationResult(result.value)
+		} finally {
+			await rm(directory, { recursive: true, force: true })
+		}
 	}
 
 	// The backlash compensated mover of the focuser commands, followed by the settle delay (seconds) after each
@@ -591,15 +717,17 @@ export class AutoFocusSessions {
 	}
 
 	// Records the end of a session from the result of its operation; a session the stop route stopped first moves the
-	// focuser back to the start position when its request restores on stop.
+	// focuser back to the start position, and the wheel back to the filter in place before its focus filter, when its
+	// request restores on stop.
 	async #ended(session: Session, result: OperationResult<AutoFocusRunResult>) {
 		const { summary } = session
 		const verification = summary.verification === 'pending' ? 'skipped' : summary.verification
 		session.frame = undefined
 
-		if (!result.ok && result.reason === 'aborted' && session.stops === 1 && summary.request.restoreOnStop && summary.initialPosition !== undefined) {
-			const restored = await this.#restore(session, summary.initialPosition)
-			this.#sessions.update(session, { state: 'cancelled', target: undefined, exposure: undefined, verification, restored, endedAt: Date.now() })
+		if (!result.ok && result.reason === 'aborted' && session.stops === 1 && summary.request.restoreOnStop && (summary.initialPosition !== undefined || summary.returnFilter)) {
+			const restored = summary.initialPosition !== undefined ? await this.#restore(session, summary.initialPosition) : undefined
+			if (session.stops === 1 && session.summary.returnFilter?.returned === undefined) await this.#restoreFilter(session)
+			this.#sessions.update(session, { state: 'cancelled', target: undefined, exposure: undefined, verification, ...(restored !== undefined && { restored }), endedAt: Date.now() })
 			return
 		}
 
@@ -608,9 +736,15 @@ export class AutoFocusSessions {
 		else if (result.reason === 'aborted') this.#sessions.update(session, { state: 'cancelled', target: undefined, exposure: undefined, verification, endedAt })
 		else {
 			const { failure, error } = this.#failure(session, result.reason, result.error)
-			const restored = summary.initialPosition !== undefined ? this.mover.position(session.focuser) === summary.initialPosition : undefined
+			const restored = summary.initialPosition !== undefined ? this.mover.position(session.focuser) === summary.initialPosition + this.#returnDelta(session) : undefined
 			this.#sessions.update(session, { state: 'failed', target: undefined, exposure: undefined, verification, reason: result.reason, ...(failure && { failure }), ...(error !== undefined && { error }), ...(restored !== undefined && { restored }), endedAt })
 		}
+	}
+
+	// Displacement in steps the return to the filter in place applied to the focuser, so the start position measured
+	// through the focus filter is compared with where the focuser stands after the return; 0 without one.
+	#returnDelta({ summary: { returnFilter, filter, request } }: Session) {
+		return (returnFilter?.returned && filter && request.focusFilter && focusOffsetDelta(request.focusFilter.offsets, filter.slot, returnFilter.slot)) || 0
 	}
 
 	// Returns the cause of a failure with reason and error (the runner's detail) and the detail meant for people, which
@@ -643,6 +777,27 @@ export class AutoFocusSessions {
 
 		try {
 			return (await settledResult(restore.result)).ok
+		} finally {
+			session.restore = undefined
+		}
+	}
+
+	// Changes the wheel of a stopped session back to the filter in place before its focus filter, with the focus offset, and
+	// resolves once it ended. The operation released the wheel and the focuser, so the change takes them again for itself,
+	// inside the reservation of the session when it has one; another operation that took one first, a disconnection, or
+	// another stop leaves the wheel where it stands.
+	async #restoreFilter(session: Session) {
+		const { wheel, focuser } = session
+		if (!wheel?.connected || !focuser.connected || !this.operations.admits(wheel, session.invocation) || !this.operations.admits(focuser, session.invocation)) {
+			if (session.summary.returnFilter) this.#sessions.update(session, { returnFilter: { ...session.summary.returnFilter, returned: false } })
+			return
+		}
+
+		const resources = filterChangeResources(wheel, focuser)
+		const restore = this.operations.scope(session.invocation).start<unknown>('autofocusFilterReturn', resources, (context) => this.#returnFilter(session, context))
+		session.restore = restore
+		try {
+			await settledResult(restore.result)
 		} finally {
 			session.restore = undefined
 		}

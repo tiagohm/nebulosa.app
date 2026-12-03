@@ -6,6 +6,7 @@ import { DeviceLink } from '../equipment-control/DeviceLink'
 import { type RoleAvailability, roleAvailability } from '../equipment/availability'
 import { CatalogCameraNotice, useBoundCamera } from '../equipment/CatalogCameraNotice'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
+import { setupFocusOffsets } from '../equipment/focusoffsets'
 import type { RoleDevice } from '../equipment/useEquipment'
 import { FileExplorerModal } from '../files/FileExplorerModal'
 import { formatExposureTime, formatSentence, MISSING } from '../format'
@@ -116,6 +117,8 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 	const coverState = coverAssigned ? watchedDeviceState(control, 'cover', cover.device) : undefined
 	const coverAvailability = coverAssigned ? roleAvailability('COVER', cover, operations, coverState && !coverState.canPark ? 'The cover cannot be opened and closed.' : undefined) : undefined
 	const wheelState = wheelAssigned ? watchedDeviceState(control, 'wheel', wheel.device) : undefined
+	// Focus offsets of the setup applied with each filter change, holding the setup's Focuser.
+	const focus = wheelAssigned && wheel.device && wheelState?.connected ? setupFocusOffsets(profile, wheelState, wheel.device.connectionId) : undefined
 	const blocker = running ? undefined : flatWizardBlocker(availability, wheelAvailability, panelAvailability, settings, wheelState, coverAvailability)
 	const panelState = panelAssigned ? watchedDeviceState(control, 'flatPanel', flatPanel.device) : undefined
 	const capabilities = watchedDeviceState(control, 'camera', device)
@@ -164,6 +167,7 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 		if (!device) return
 		const equipment = {
 			...(wheelAssigned && wheel.device && { wheel: { connectionId: wheel.device.connectionId, deviceId: wheel.device.id } }),
+			...(focus && { focus }),
 			...(panelAssigned && flatPanel.device && { panel: { connectionId: flatPanel.device.connectionId, deviceId: flatPanel.device.id } }),
 			...(coverAssigned && cover.device && { cover: { connectionId: cover.device.connectionId, deviceId: cover.device.id } }),
 		}
@@ -216,6 +220,7 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 						<DeviceLink device={device} />
 					</DataRow>
 					<DataRow label="Filter Wheel">{wheelAssigned ? <DeviceLink device={wheel.device} /> : 'Manual'}</DataRow>
+					{focus && <DataRow label="Focus offsets">Applied with each filter change</DataRow>}
 					<DataRow label="Flat Panel">{panelAssigned ? <DeviceLink device={flatPanel.device} /> : 'Manual'}</DataRow>
 					<DataRow label="Cover">{coverAssigned ? <DeviceLink device={cover.device} /> : 'Not used'}</DataRow>
 				</DataList>

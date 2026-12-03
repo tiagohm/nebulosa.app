@@ -4,6 +4,7 @@ import { controlRuntime, deviceStateOf, watchedDeviceState } from '../equipment-
 import { DeviceLink } from '../equipment-control/DeviceLink'
 import { type RoleAvailability, roleAvailability } from '../equipment/availability'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
+import { filterSlotName, focusOffsetSnapshot, setupFocusOffsetTable } from '../equipment/focusoffsets'
 import { type RoleDevice, useRoleDevice } from '../equipment/useEquipment'
 import { formatClockDuration, formatExposureTime, formatPixelLength, formatZonedDateTime, MISSING, formatSentence } from '../format'
 import { useActiveTimeZone } from '../location/useLocation'
@@ -23,6 +24,8 @@ import { useNow } from '../useNow'
 import {
 	AUTO_FOCUS_STATE_LABELS,
 	autoFocusBlocker,
+	autoFocusFilter,
+	autoFocusFilterBlocker,
 	autoFocusFailureText,
 	autoFocusLeftAt,
 	autoFocusRemedy,
@@ -41,6 +44,8 @@ import {
 import { CameraAcquisitionSection } from './CameraAcquisitionSection'
 import { cameraKey } from './capture'
 import { type ExposureUnit, ExposureTimeInput } from './ExposureTimeInput'
+import { calibrationRunning, focusOffsetCalibrationRuntime } from './focusoffsetcalibration'
+import { FocusOffsetCalibrationSection } from './FocusOffsetCalibrationSection'
 import { FrameProgress } from './FrameProgress'
 import { SessionStateText } from './SessionStateText'
 
@@ -52,10 +57,15 @@ import { SessionStateText } from './SessionStateText'
 // to Equipment Control, and the two sections it only mirrors: the frames are taken with the exposure time of this form
 // and the camera's camera settings, edited only in Camera Acquisition, and measured with the profile's star detection
 // request, edited in Images → Star Detection. The camera is the panel's target and the focuser the one associated with
-// it; a camera without a focuser says how to associate one. The filter wheel, when assigned, is shown and never moved.
+// it; a camera without a focuser says how to associate one. The filter wheel of the setup, when assigned, is held by the
+// session and moved only to focus through a focus filter, changing to it and back with the focus offsets of the Equipment
+// Setup; the Focus Offsets section measures those offsets with Auto Focus (FocusOffsetCalibrationSection).
 // The forms are the camera's, kept in the profile; the session is the server's, shown here from the server state
 // whichever tab started it, and keeps running when the panel unmounts. Its frames are shown by the latest frame of the
 // camera, never by a viewer of its own.
+
+// Select value of the filter in place, which a session focuses through when the form has no focus filter.
+const FILTER_IN_PLACE = ''
 
 // Units of the exposure time of Auto Focus frames: a focusing frame is never shorter than a millisecond.
 const EXPOSURE_UNITS: readonly ExposureUnit[] = ['m', 's', 'ms']
@@ -79,6 +89,7 @@ export interface AutoFocusTarget {
 export function AutoFocusSections({ device, availability, focuser, settings: identity, snoop }: AutoFocusTarget) {
 	const profiles = useSnapshot(profileState)
 	const runtime = useSnapshot(autoFocusRuntime)
+	const calibrations = useSnapshot(focusOffsetCalibrationRuntime)
 	const operations = useSnapshot(operationsState)
 	const control = useSnapshot(controlRuntime)
 	const wheel = useRoleDevice('FILTER_WHEEL')
@@ -100,7 +111,13 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 	// Where the focuser stands, in steps; unknown while it is disconnected or has not reported.
 	const position = focuserState?.connected ? focuserState.position.value : undefined
 	const sweep = position === undefined ? undefined : autoFocusSweep(position, settings, stepSize)
-	const blocker = running ? undefined : autoFocusBlocker(availability, focuser && roleAvailability('FOCUSER', focuser, operations), focuserState, sweep)
+	const calibrating = key !== undefined && calibrationRunning(calibrations.sessions[key])
+	// The setup's Filter Wheel as it reports itself, with the focus offsets of the setup for it.
+	const wheelSlots = wheelState?.connected && wheelState.count > 0 ? wheelState : undefined
+	const offsets = wheelSlots && focuserDevice ? focusOffsetSnapshot(setupFocusOffsetTable(profile), wheelSlots) : undefined
+	const focusFilter = wheelSlots && offsets && focuserDevice ? autoFocusFilter(settings, { focuser: { connectionId: focuserDevice.connectionId, deviceId: focuserDevice.id }, offsets }) : undefined
+	const baseBlocker = running ? undefined : autoFocusBlocker(availability, focuser && roleAvailability('FOCUSER', focuser, operations), focuserState, sweep)
+	const blocker = running ? undefined : (baseBlocker ?? (calibrating ? 'The focus offset calibration is running.' : autoFocusFilterBlocker(settings.focusFilter, offsets, wheelSlots)))
 	const acquisition = running && session ? session.request.capture : exposure
 
 	// Updates fields of the camera's Auto Focus form.
@@ -108,13 +125,20 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 		setAutoFocusSettings(profileState, identity, patch)
 	}
 
+	// Auto Focus request of the form, through the filter in place.
+	function request() {
+		return focuserDevice && autoFocusRequest(settings, detection, exposure, { connectionId: focuserDevice.connectionId, deviceId: focuserDevice.id }, stepSize, snoop, capabilities)
+	}
+
 	function start() {
-		if (!device || !focuserDevice) return
-		const request = autoFocusRequest(settings, detection, exposure, { connectionId: focuserDevice.connectionId, deviceId: focuserDevice.id }, stepSize, snoop, capabilities)
-		void startAutoFocus(autoFocusRuntime, device.connectionId, device.id, request)
+		const body = request()
+		if (!device || !body) return
+		void startAutoFocus(autoFocusRuntime, device.connectionId, device.id, focusFilter ? { ...body, focusFilter } : body)
 	}
 
 	const filter = wheelState?.connected ? wheelState.names[wheelState.position] || `Slot ${wheelState.position + 1}` : undefined
+	const filterOptions = [FILTER_IN_PLACE, ...(wheelSlots ? Array.from({ length: wheelSlots.count }, (_, slot) => String(slot)) : [])]
+	const focusFilterValue = settings.focusFilter === undefined ? FILTER_IN_PLACE : String(settings.focusFilter)
 	const direction = settings.reversed ? 'inward' : 'outward'
 
 	return (
@@ -150,6 +174,19 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 						: `The sweep starts ${settings.initialOffsetSteps * stepSize} steps ${direction} of the focuser and extends until both sides of the minimum have ${settings.initialOffsetSteps} positions.`}
 				</Notice>
 				<Checkbox label="Return to the start position when stopped" checked={settings.restoreOnStop} disabled={locked} onChange={(restoreOnStop) => update({ restoreOnStop })} />
+				{wheel.device && (
+					<>
+						<Select
+							label="Focus through"
+							options={filterOptions.includes(focusFilterValue) ? filterOptions : [...filterOptions, focusFilterValue]}
+							value={focusFilterValue}
+							format={(value) => (value === FILTER_IN_PLACE ? 'Filter in place' : wheelSlots ? filterSlotName(wheelSlots, Number(value)) : `Slot ${Number(value) + 1}`)}
+							disabled={locked}
+							onChange={(value) => update({ focusFilter: value === FILTER_IN_PLACE ? undefined : Number(value) })}
+						/>
+						{settings.focusFilter !== undefined && <Notice>The wheel changes to the focus filter with its focus offset before the sweep, and back to the filter in place with its offset once the session ends; a stop does so only when it returns to the start position.</Notice>}
+					</>
+				)}
 			</CollapsibleSection>
 			<CollapsibleSection id="images.auto-focus.advanced-settings" title="Advanced Settings" defaultOpen={false}>
 				<Checkbox label="Start the sweep inward" checked={settings.reversed} disabled={locked} onChange={(reversed) => update({ reversed })} />
@@ -158,6 +195,7 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 				<NumberInput label="Max RMSD / HFD" value={settings.rmsdThreshold} min={0} max={10} step={0.01} disabled={locked} onChange={(rmsdThreshold) => update({ rmsdThreshold })} />
 				<Notice>A fitted curve whose error exceeds this fraction of its best HFD is rejected; 0 accepts any fit. Backlash is compensated as saved for the focuser in Equipment Control.</Notice>
 			</CollapsibleSection>
+			<FocusOffsetCalibrationSection device={device} wheel={wheelSlots} request={request()} blocker={baseBlocker} focusing={running} />
 			<CollapsibleSection id="images.auto-focus.equipment" title="Equipment" summary={focuserDevice?.name ?? 'No focuser'} defaultOpen={false}>
 				<DataList>
 					<DataRow label="Camera">
@@ -183,7 +221,7 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 				description={
 					<>
 						Frames are LIGHT, taken with the camera settings of Camera Acquisition.
-						{wheel.device && ` Filter: ${filter ?? 'not reported'}. The Auto Focus measures through the current filter and never changes it.`}
+						{wheel.device && ` Filter: ${filter ?? 'not reported'}. ${settings.focusFilter === undefined ? 'The Auto Focus measures through the current filter and never changes it.' : 'The Auto Focus measures through the focus filter of Algorithm.'}`}
 					</>
 				}
 			>
@@ -234,7 +272,11 @@ function SessionState({ session, position, moving }: SessionStateProps) {
 			{failed && <Notice error>{autoFocusFailureText(session)}</Notice>}
 			{remedy && <Notice>{remedy}</Notice>}
 			{leftAt && <Notice>{leftAt}</Notice>}
+			{session.returnFilter && session.returnFilter.returned !== true && !running && session.filter && (
+				<Notice>{session.returnFilter.returned === false ? `The wheel could not return to ${session.returnFilter.name} and stays at ${session.filter.name}.` : `The wheel stays at ${session.filter.name}; ${session.returnFilter.name} was in place before.`}</Notice>
+			)}
 			<DataList>
+				{session.filter && <DataRow label="Filter">{session.returnFilter ? `${session.filter.name}, focus filter${session.returnFilter.returned ? `, back at ${session.returnFilter.name}` : ''}` : session.filter.name}</DataRow>}
 				{session.initialPosition !== undefined && <DataRow label="Start position">{`${session.initialPosition} steps`}</DataRow>}
 				<DataRow label="Samples">{running && session.measurementCount < firstPass ? `${session.measurementCount} of ${firstPass} in the first pass` : session.measurementCount}</DataRow>
 				{running && last && <DataRow label="Last HFD">{`${formatPixelLength(last.hfd)} at ${last.requestedPosition} steps`}</DataRow>}

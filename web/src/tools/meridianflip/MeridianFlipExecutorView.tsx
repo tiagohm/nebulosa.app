@@ -1,10 +1,11 @@
 import type { ExecutorEligibility, FlipStrategyChoice, MeridianFlipExecution, MeridianFlipExecutionRequest, MeridianFlipExecutorPolicy, MeridianFlipMonitor, MeridianFlipStepOutcome, OperationDevice } from 'api'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { autoFocusRequest, autoFocusStepSize } from '../../camera/autofocus'
+import { autoFocusFilter, autoFocusRequest, autoFocusStepSize } from '../../camera/autofocus'
 import { cameraKey, captureRunning, captureRuntime, captureSnoop } from '../../camera/capture'
 import { targetCenteringRequest } from '../../camera/targetcentering'
 import { controlRuntime, deviceStateOf, watchedDeviceState } from '../../equipment-control/control'
+import { setupFocusOffsets } from '../../equipment/focusoffsets'
 import { type RoleDevice, useRoleDevice } from '../../equipment/useEquipment'
 import { formatDuration, formatLocalTime, formatSentence, MISSING } from '../../format'
 import { useActiveTimeZone } from '../../location/useLocation'
@@ -109,7 +110,10 @@ export function MeridianFlipExecutorView({ mount, monitor }: { readonly mount: R
 				const focus = autoFocusSettings(profile.settings, cameraIdentity)
 				const focuserState = deviceStateOf(control.states, 'focuser', focuser.device.id)
 				const stepSize = autoFocusStepSize(focus.stepSize, focuserState)
-				const { focuser: _focuser, ...request } = autoFocusRequest(focus, starDetectionSettings(profile.settings), exposure, focuserDevice, stepSize, captureSnoop(activeSetup(profile)), capabilities)
+				const setupWheel = activeSetup(profile).FILTER_WHEEL
+				const wheelState = setupWheel && deviceStateOf(control.states, 'wheel', setupWheel.id)
+				const filter = autoFocusFilter(focus, setupFocusOffsets(profile, wheelState?.connected ? wheelState : undefined, device.connectionId))
+				const { focuser: _focuser, ...request } = autoFocusRequest(focus, starDetectionSettings(profile.settings), exposure, focuserDevice, stepSize, captureSnoop(activeSetup(profile)), capabilities, filter)
 				autoFocus = request
 			}
 		}

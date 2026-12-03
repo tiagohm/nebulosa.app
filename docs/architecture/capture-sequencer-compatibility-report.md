@@ -27,7 +27,7 @@ The composition boundary the future Sequencer follows, and how ready the service
 - **Auto Focus**: ready ([Auto Focus](auto-focus.md)).
 - **Guiding**: ready ([Guiding](guiding.md)); under a reservation, pause, resume, and dither have no test of their own, since they need a calibrated run on the simulator.
 - **Target Centering**: ready ([Target Centering](target-centering.md)).
-- **Mount and filter wheel**: ready for a goto, a meridian flip, and a filter change; the other device commands stay manual until a caller needs them.
+- **Mount and filter wheel**: ready for a goto, a meridian flip, and a filter change, with or without the [Focus Offsets](focus-offsets.md) the caller resolved when its run started; the other device commands stay manual until a caller needs them.
   The read-only [Meridian Flip Monitor](meridian-flip-monitor.md) already offers what a caller deciding a flip reads.
 - **Server events**: ready; no event of a sequencer exists yet.
 - **TPPA, iPolar, DARV, Mount Pointing Model**: future; only their routes start them, and TPPA, iPolar, and DARV need a person adjusting the mount.

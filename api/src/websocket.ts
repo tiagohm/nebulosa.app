@@ -12,6 +12,7 @@ import type { CameraBindingEvent } from './equipmentcatalog'
 import type { ExternalToolEvent } from './externaltools'
 import type { FlatWizardEvent } from './flatwizard'
 import type { FocuserBacklashEvent } from './focusers'
+import type { FocusOffsetCalibrationEvent } from './focusoffsetcalibration'
 import type { FramingEvent } from './framings'
 import type { GuidingServerEvent } from './guiding'
 import type { ImageStackingEvent } from './imagestacking'
@@ -61,6 +62,7 @@ export type ServerEvent =
 	| CaptureEvent
 	| CaptureFrameEvent
 	| AutoFocusEvent
+	| FocusOffsetCalibrationEvent
 	| TppaEvent
 	| IPolarEvent
 	| PointingModelEvent

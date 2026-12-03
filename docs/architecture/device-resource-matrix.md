@@ -19,20 +19,21 @@ Operations, besides the view's camera:
 - **Live Stacking**: requires nothing; holds nothing, since it integrates the frames of Camera Acquisition.
 - **Mount Nudge**: requires the mount; holds it only while a direction is held.
 - **Guiding**: requires the guide output; holds the camera for the whole session, and the guide output and the mount it drives only while it guides.
-- **Auto Focus**: requires the focuser; holds the camera and the focuser for the whole session.
+- **Auto Focus**: requires the focuser; holds the camera, the focuser, and the setup's filter wheel for the whole session.
+- **Focus offset calibration**: requires the focuser and the filter wheel; holds the camera, the focuser, and the wheel under a reservation for the whole calibration, its Auto Focus runs and filter changes running inside it.
 - **DARV**: requires the mount; holds the camera and the mount during each measurement, free between them.
 - **TPPA**: requires the mount and a plate solver; holds the camera and the mount for the whole session.
 - **iPolar**: requires a plate solver, and the mount for the automatic rotation; holds the camera for the whole session, the mount too when the request names it, never the guide output.
 - **Mount pointing session**: requires the mount, a plate solver, and the main camera; holds the camera and the mount for each stretch of work, free while paused.
 - **Mount pointing verification**: requires the mount and a plate solver; holds the camera and the mount for the whole test.
 - **Target Centering**: requires the mount and a plate solver; holds the camera for the whole session, and the mount, with the rotator for a Center of an orientation, from when the guiding it stopped released it until the end.
-- **Flat Wizard**: requires nothing, the filter wheel, flat panel, and cover being optional; holds the camera and the devices it uses for the whole session, also while it waits for the operator.
+- **Flat Wizard**: requires nothing, the filter wheel, flat panel, and cover being optional; holds the camera and the devices it uses for the whole session, also while it waits for the operator, and the setup's focuser when it applies focus offsets.
 - **Dark Library Wizard**: requires nothing, the filter wheel, flat panel, and cover being optional; holds the camera and the devices its protection selected for the whole session, also while paused.
 - **Sky slew**: requires the mount; holds it until the slew ends.
 - **Mount Remote Control**: requires the mount, no camera; holds it during a client's goto or manual motion.
 - **Meridian Flip Monitor**: requires the mount, no camera; holds nothing, since it only reads the mount.
-- **Meridian Flip Executor**: requires the mount, the main camera, the guide output, and the focuser; holds them under a reservation, with the capture and the guiding lending their devices as guests.
-- **Equipment Control motion**: requires the device shown; holds it until the motion ends, and a pulse of the setup's guide output also the mount it drives.
+- **Meridian Flip Executor**: requires the mount, the main camera, the guide output, and the focuser; holds them under a reservation, with the filter wheel its Auto Focus holds, and the capture and the guiding lending their devices as guests.
+- **Equipment Control motion**: requires the device shown; holds it until the motion ends, a pulse of the setup's guide output also the mount it drives, and a filter change with focus offset also the setup's focuser until it stands at its target, refused while the setup's Main Camera is busy.
 - **Equipment Control held motion (dome rotation)**: requires the dome; holds it only while a direction is held.
 - **Equipment Control setting**: requires the device shown; holds it for the command only.
 - **INDI property write**: requires the device shown; holds it until the driver ends the change.

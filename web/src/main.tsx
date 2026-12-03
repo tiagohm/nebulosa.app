@@ -11,6 +11,7 @@ import { captureRuntime, handleCaptureEvent, refreshCaptures } from './camera/ca
 import { darkLibraryWizardRuntime, handleDarkLibraryWizardEvent, refreshDarkLibraryWizard } from './camera/darklibrarywizard'
 import { darvRuntime, handleDarvEvent, refreshDarv } from './camera/darv'
 import { flatWizardRuntime, handleFlatWizardEvent, refreshFlatWizard } from './camera/flatwizard'
+import { focusOffsetCalibrationRuntime, handleFocusOffsetCalibrationEvent, refreshFocusOffsetCalibration } from './camera/focusoffsetcalibration'
 import { guidingRuntime, handleGuidingEvent, refreshGuiding } from './camera/guiding'
 import { handleIPolarEvent, ipolarRuntime, refreshIPolar } from './camera/ipolar'
 import { handleLiveStackingEvent, liveStackingRuntime, refreshLiveStacking } from './camera/livestacking'
@@ -134,6 +135,7 @@ const SERVER_STORES: readonly ServerStore[] = [
 	{ handle: (event) => handleFramingEvent(framingsState, event), refresh: () => refreshFramings(framingsState) },
 	{ handle: (event) => handleJupiterGrsEvent(jupiterGrsState, event), refresh: () => refreshJupiterGrs(jupiterGrsState) },
 	{ handle: (event) => handleAutoFocusEvent(autoFocusRuntime, event), refresh: () => refreshAutoFocus(autoFocusRuntime) },
+	{ handle: (event) => handleFocusOffsetCalibrationEvent(focusOffsetCalibrationRuntime, event), refresh: () => refreshFocusOffsetCalibration(focusOffsetCalibrationRuntime) },
 	{ handle: (event) => handleTppaEvent(tppaRuntime, event), refresh: () => refreshTppa(tppaRuntime) },
 	{ handle: (event) => handleIPolarEvent(ipolarRuntime, event), refresh: () => refreshIPolar(ipolarRuntime) },
 	{ handle: (event) => handleMountPointingEvent(mountPointingRuntime, event), refresh: () => refreshMountPointing(mountPointingRuntime) },

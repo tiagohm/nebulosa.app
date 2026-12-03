@@ -13,6 +13,8 @@ import { type DarkFrameMeasurement, measureDarkFile } from './darklibrarywizard.
 import { type DarkCapturePlan, STAGING_DIRECTORY } from './darklibrarywizard.plan'
 import { AppDatabase } from './database'
 import { FlatPanelCommands } from './flatpanels'
+import { FocuserBacklashStore } from './focuserbacklash'
+import { FocuserCommands } from './focusers'
 import { ImageStore } from './images'
 import { type OperationEvent, OperationRegistry } from './operations'
 import { WheelCommands } from './wheels'
@@ -78,7 +80,9 @@ async function setup(edit: Parameters<typeof analyzer>[0] = (measurement) => mea
 	const captures = new CameraCaptures(manager.devices, resolve, operations, images, frames, () => {}, mkdtempSync(join(root, 'captures-')))
 	disposables.push(captures)
 	const cameras = new CameraCommands(manager.devices, resolve, operations)
-	const wheels = new WheelCommands(manager.devices, resolve, operations)
+	const focusers = new FocuserCommands(manager.devices, resolve, operations, new FocuserBacklashStore(AppDatabase.memory()))
+	disposables.push(focusers)
+	const wheels = new WheelCommands(manager.devices, resolve, operations, focusers)
 	disposables.push(wheels)
 	const panels = new FlatPanelCommands(manager.devices, resolve, operations)
 	disposables.push(panels)

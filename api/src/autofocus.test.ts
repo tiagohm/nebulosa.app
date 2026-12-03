@@ -17,6 +17,7 @@ import { FocuserCommands } from './focusers'
 import { ImageStore } from './images'
 import { type OperationEvent, OperationRegistry } from './operations'
 import { DEFAULT_STAR_DETECTION_SETTINGS, DEFAULT_STAR_ACCEPTANCE, StarDetectionService } from './stars'
+import { WheelCommands } from './wheels'
 
 const SKIP = process.env.RUN_ALL_TESTS !== 'true'
 
@@ -103,6 +104,8 @@ async function setup() {
 	disposables.push(captures)
 	const focusers = new FocuserCommands(manager.devices, (connectionId) => manager.client(connectionId), operations, new FocuserBacklashStore(AppDatabase.memory()))
 	disposables.push(focusers)
+	const wheels = new WheelCommands(manager.devices, (connectionId) => manager.client(connectionId), operations, focusers)
+	disposables.push(wheels)
 	const events: AutoFocusEvent[] = []
 	const auxiliaryDir = mkdtempSync(join(root, 'auxiliary-'))
 	const autoFocus = new AutoFocusSessions(
@@ -111,6 +114,7 @@ async function setup() {
 		operations,
 		captures.capturer,
 		focusers.mover,
+		wheels.changer,
 		images,
 		frames,
 		stars,
@@ -137,7 +141,7 @@ async function setup() {
 	// Whether the camera and the focuser are free for a new operation.
 	const released = () => operations.available(camera) && operations.available(focuser)
 
-	return { manager, client, id, operations, operationEvents, images, frames, frameEvents, captures, capturesDir, autoFocus, auxiliaryDir, events, camera, cameraId, focuser, focuserDevice: { connectionId: id, deviceId: focuserId }, summary, ended, session, released }
+	return { manager, client, id, operations, operationEvents, images, frames, frameEvents, captures, capturesDir, autoFocus, auxiliaryDir, wheels, focusers, events, camera, cameraId, focuser, focuserDevice: { connectionId: id, deviceId: focuserId }, summary, ended, session, released }
 }
 
 // Starts a session and returns its ids.
@@ -393,6 +397,34 @@ describe('sessions', () => {
 
 describe('composition', () => {
 	// Reserves the camera and the focuser of a setup for a caller composing tools, released after the test.
+	test('a session holds its snooped wheel, focuses through a focus filter, and a stop that restores returns to the filter in place', async () => {
+		const { manager, client, id, cameraId, autoFocus, focuserDevice, focuser, focusers, operations, wheels, summary, ended } = await setup()
+		const wheelId = manager.devices.list(client).find((device) => device.type === 'wheel')!.id
+		manager.devices.switch(client, wheelId, true)
+		const wheel = manager.devices.device(client, 'wheel', wheelId)!
+		await waitUntil(() => wheel.connected && wheel.count > 1 && operations.available(wheel))
+		const placed = wheels.admitMove(id, wheelId, { token: 'place', slot: 1 })
+		if (!placed.ok) throw new Error(placed.error)
+		await placed.admission.finished
+		const offsets = [0, 300, null]
+
+		expect(autoFocus.start(id, cameraId, request(focuserDevice, { snoop: { wheel: wheelId }, focusFilter: { slot: 2, offsets } })).status).toBe(422)
+		expect(autoFocus.start(id, cameraId, request(focuserDevice, { focusFilter: { slot: 0, offsets } })).status).toBe(422)
+		const { sessionId } = await start(autoFocus, id, cameraId, { ...slow(focuserDevice), snoop: { wheel: wheelId }, focusFilter: { slot: 0, offsets }, restoreOnStop: true })
+		await waitUntil(() => summary()?.state === 'exposing')
+
+		expect(wheel.position).toBe(0)
+		expect(summary()).toMatchObject({ wheel: { connectionId: id, deviceId: wheelId }, filter: { slot: 0 }, returnFilter: { slot: 1 }, initialPosition: START - 300 })
+		expect(wheels.admitMove(id, wheelId, { token: 'manual', slot: 3 })).toMatchObject({ ok: false, code: 'busy' })
+
+		await autoFocus.stop(sessionId)
+		await waitUntil(ended)
+		expect(summary()).toMatchObject({ state: 'cancelled', restored: true, returnFilter: { slot: 1, returned: true } })
+		expect(wheel.position).toBe(1)
+		expect(focusers.mover.position(focuser)).toBe(START)
+		expect(operations.available(wheel)).toBeTrue()
+	})
+
 	function reserve(operations: OperationRegistry, ...devices: readonly Device[]) {
 		const reserved = operations.arbiter.reserve(
 			{ id: 'composition', kind: 'test' },

@@ -88,6 +88,7 @@ Reading order for a new contributor: the [Glossary](#glossary), the [Architectur
 
 - [Equipment Catalog](architecture/equipment-catalog.md)
 - [Equipment Control](architecture/equipment-control.md)
+- [Focus Offsets](architecture/focus-offsets.md)
 - [INDI Properties](architecture/indi-properties.md)
 - [INDI Messages](architecture/indi-messages.md)
 - [External Tools](architecture/external-tools.md)

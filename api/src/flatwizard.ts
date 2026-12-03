@@ -4,8 +4,7 @@ import { join } from 'path'
 import { TIMEZONE } from 'nebulosa/src/astronomy/time/temporal'
 import type { CoverCommander } from 'nebulosa/src/devices/commanders/cover'
 import type { FlatPanelCommander } from 'nebulosa/src/devices/commanders/flatpanel'
-import type { WheelCommander } from 'nebulosa/src/devices/commanders/wheel'
-import type { Camera, Cover, FlatPanel, Wheel } from 'nebulosa/src/devices/indi/device'
+import type { Camera, Cover, FlatPanel, Focuser, Wheel } from 'nebulosa/src/devices/indi/device'
 import { failedOperationResult, type OperationContext, type OperationFailureReason, type OperationHandle, type OperationResult, successfulOperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { abortableDelay, abortReason } from 'nebulosa/src/devices/orchestration/operation.wait'
 import { type ResourceRequest, resourceKey } from 'nebulosa/src/devices/orchestration/resource'
@@ -25,6 +24,7 @@ import { busy, type ClientResolver, type CommandRequest, connectedDevice, unsupp
 import type { DeviceRegistry } from './devices'
 import { type CameraBindings, NO_CAMERA_BINDINGS } from './equipmentcatalog'
 import type { FlatFrameContext, FlatFrameMeasurement, FlatMeasurementOptions, FlatWizardAnalyzer } from './flatwizard.analysis'
+import type { FilterChanger, FilterFocusOffsets } from './focusoffsets'
 import { errorResponse } from './http'
 import type { ImageStore } from './images'
 import { type OperationDevice, type OperationRegistry, settledResult } from './operations'
@@ -42,7 +42,8 @@ import { type OperationDevice, type OperationRegistry, settledResult } from './o
 // first trial is followed by a second distinct one before the toolkit's affine or interpolated estimate is used, and
 // levels above the target that the estimate cannot explain are taken as saturation and answered with shorter exposures.
 // A filter is selected by moving the assigned wheel, or by the operator, who confirms each manual step with its
-// step id; the light comes from the assigned panel at a fixed brightness, or from a manual source the operator
+// step id; with the focus offsets of the filters, the session holds their focuser too and applies the difference of the
+// offsets with each change of the wheel, so every flat is taken at the focus the lights of its filter were; the light comes from the assigned panel at a fixed brightness, or from a manual source the operator
 // confirms. An assigned dust cover is closed before the first frame. A light the session switched on is switched off
 // once it ended, and then a cover it closed is opened again, unless the light could not be switched off. Stopping cancels the operation at once:
 // the exposure in flight is lost, and files already published stay. A session that asked for masters hands the
@@ -82,6 +83,8 @@ export interface FlatWizardRequest extends CommandRequest {
 	readonly filters: readonly FlatWizardFilter[]
 	// Filter wheel moved for the filters that name a slot; absent makes every filter change manual.
 	readonly wheel?: OperationDevice
+	// Focus offsets applied with each change of the wheel, held with it; ignored without a wheel, absent leaves the focuser.
+	readonly focus?: FilterFocusOffsets
 	// Flat panel lighting the frames; absent makes the light manual.
 	readonly panel?: OperationDevice
 	// Dust cover closed before the first frame and opened again once the session ended; absent leaves the telescope
@@ -397,6 +400,7 @@ interface Session {
 interface SessionDevices {
 	readonly camera: Camera
 	readonly wheel?: Wheel
+	readonly focuser?: Focuser
 	readonly panel?: FlatPanel
 	readonly cover?: Cover
 }
@@ -407,8 +411,9 @@ export class FlatWizardSessions {
 	readonly #sessions: CameraSessionRegistry<FlatWizardSessionSummary, Session>
 
 	// Creates the service. client resolves an open connection id to its client, operations holds and publishes every
-	// session, capturer takes the frames (the one of the capture service), wheels, panels, and covers drive the
-	// assigned devices (the commanders of their commands), images receives the previews, frames records them and the published
+	// session, capturer takes the frames (the one of the capture service), filters changes the filters of the wheel with
+	// their focus offsets (the changer of the wheel commands), panels and covers drive the assigned devices (the commanders
+	// of their commands), images receives the previews, frames records them and the published
 	// frames and closes their documents, analyzer measures the frames in DN, and listener receives every session change
 	// synchronously. capturesDir is the default output directory, framePublished receives every accepted flat once it was
 	// published, sessionEnded the filters of an ended session, and catalog resolves the camera of the Equipment Catalog a
@@ -418,7 +423,7 @@ export class FlatWizardSessions {
 		readonly client: ClientResolver,
 		readonly operations: OperationRegistry,
 		readonly capturer: CameraCapturer,
-		readonly wheels: WheelCommander,
+		readonly filters: FilterChanger,
 		readonly panels: FlatPanelCommander,
 		readonly covers: CoverCommander,
 		readonly images: ImageStore,
@@ -446,7 +451,7 @@ export class FlatWizardSessions {
 
 	// Starts a session, replacing the ended session of the camera. Responds 202 with FlatWizardStartResponse once
 	// accepted (a repeated token answers its session); progress and outcome arrive as flatWizard:updated and
-	// operation:updated events. Responds 404 for an unknown camera, wheel, panel, or cover, 409 when one is disconnected
+	// operation:updated events. Responds 404 for an unknown camera, wheel, focuser, panel, or cover, 409 when one is disconnected
 	// or held by another operation, when the camera is bound to no camera of the Equipment Catalog, or when its session is
 	// running, and 422 when the cover cannot be opened and closed (FlatWizardErrorCode).
 	start(connectionId: string, deviceId: string, { token, ...request }: FlatWizardRequest): Response {
@@ -459,6 +464,10 @@ export class FlatWizardSessions {
 		if (cameraId === undefined) return errorResponse('Bind the camera to a camera of the Equipment Catalog in the Equipment Setup first', 409, 'cameraNotCataloged' satisfies FlatWizardErrorCode)
 		const wheel = request.wheel && connectedDevice(this, request.wheel.connectionId, 'wheel', request.wheel.deviceId, 'Filter wheel')
 		if (wheel instanceof Response) return wheel
+		const focus = wheel ? request.focus : undefined
+		const focuser = focus && connectedDevice(this, focus.focuser.connectionId, 'focuser', focus.focuser.deviceId, 'Focuser')
+		if (focuser instanceof Response) return focuser
+		if (focuser && !focuser.canAbsoluteMove) return unsupported(`${focuser.name} cannot move to a position, which a focus offset needs`)
 		const panel = request.panel && connectedDevice(this, request.panel.connectionId, 'flatPanel', request.panel.deviceId, 'Flat panel')
 		if (panel instanceof Response) return panel
 		const cover = request.cover && connectedDevice(this, request.cover.connectionId, 'cover', request.cover.deviceId, 'Cover')
@@ -468,10 +477,10 @@ export class FlatWizardSessions {
 		const key = resourceKey(camera)
 		const previous = this.#sessions.of(key)
 		if (previous && previous.summary.endedAt === undefined) return errorResponse('A Flat Wizard session is running on this camera', 409, 'alreadyRunning' satisfies FlatWizardErrorCode)
-		if (!this.operations.available(camera) || [wheel, panel, cover].some((device) => device && !this.operations.available(device))) return busy()
+		if (!this.operations.available(camera) || [wheel, focuser, panel, cover].some((device) => device && !this.operations.available(device))) return busy()
 
-		const devices: SessionDevices = { camera, wheel, panel, cover }
-		const held: OperationDevice[] = [{ connectionId, deviceId }, ...[request.wheel, request.panel, request.cover].filter((device) => device !== undefined)]
+		const devices: SessionDevices = { camera, wheel, focuser, panel, cover }
+		const held: OperationDevice[] = [{ connectionId, deviceId }, ...[request.wheel, focus?.focuser, request.panel, request.cover].filter((device) => device !== undefined)]
 		const session: Session = {
 			summary: {
 				sessionId: Bun.randomUUIDv7(),
@@ -539,7 +548,7 @@ export class FlatWizardSessions {
 	// Starts the operation of a session, holding its devices until every filter group ended.
 	#run(session: Session, devices: SessionDevices): OperationHandle<void> {
 		const resources = new Map<string, ResourceRequest>()
-		for (const device of [devices.camera, devices.wheel, devices.panel, devices.cover]) if (device) resources.set(resourceKey(device), { key: resourceKey(device), device })
+		for (const device of [devices.camera, devices.wheel, devices.focuser, devices.panel, devices.cover]) if (device) resources.set(resourceKey(device), { key: resourceKey(device), device })
 
 		return this.operations.coordinator.start<void>('flatWizardSession', Array.from(resources.values()), async (context) => {
 			const { request, sessionId } = session.summary
@@ -602,16 +611,18 @@ export class FlatWizardSessions {
 		return successfulOperationResult(undefined)
 	}
 
-	// Puts the filter in place and readies the light: the wheel moves, or the operator confirms; the panel is set to
-	// the brightness of the filter and switched on, then settles, or the operator confirms a manual light.
-	async #prepare(session: Session, context: OperationContext, { wheel, panel }: SessionDevices, index: number): Promise<OperationResult<void>> {
+	// Puts the filter in place and readies the light: the wheel moves, with the focus offset of the filter when the request
+	// has offsets, or the operator confirms; the panel is set to the brightness of the filter and switched on, then
+	// settles, or the operator confirms a manual light.
+	async #prepare(session: Session, context: OperationContext, { wheel, focuser, panel }: SessionDevices, index: number): Promise<OperationResult<void>> {
 		const filter = session.summary.request.filters[index]
 		const { name } = session.summary.filters[index]
 		let confirmed = false
 
 		if (wheel) {
 			this.#update(session, { state: 'movingFilter' })
-			const moved = await this.wheels.moveTo(context, wheel, filter.slot)
+			const offsets = session.summary.request.focus?.offsets
+			const moved = await this.filters.change(context, wheel, filter.slot, focuser && offsets && { focuser, offsets })
 			if (!moved.ok) return failedWith(moved, `The wheel did not reach the slot of ${name}`)
 		} else {
 			const answered = await this.#gate(session, context, 'filter', index)

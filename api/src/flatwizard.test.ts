@@ -17,6 +17,8 @@ import { AppDatabase } from './database'
 import { FlatPanelCommands } from './flatpanels'
 import { type FlatWizardEvent, type FlatWizardFilter, type FlatWizardRequest, type FlatWizardSession, FlatWizardSessions, finalVerdict, filterName, publishFrame } from './flatwizard'
 import type { FlatFrameContext, FlatFrameMeasurement, FlatMeasurementOptions } from './flatwizard.analysis'
+import { FocuserBacklashStore } from './focuserbacklash'
+import { FocuserCommands } from './focusers'
 import { ImageStore } from './images'
 import { OperationRegistry } from './operations'
 import { WheelCommands } from './wheels'
@@ -107,7 +109,9 @@ async function setup(rate: (context: FlatFrameContext) => number = () => 100000,
 		mkdtempSync(join(root, 'captures-')),
 	)
 	disposables.push(captures)
-	const wheels = new WheelCommands(manager.devices, (connectionId) => manager.client(connectionId), operations)
+	const focusers = new FocuserCommands(manager.devices, (connectionId) => manager.client(connectionId), operations, new FocuserBacklashStore(AppDatabase.memory()))
+	disposables.push(focusers)
+	const wheels = new WheelCommands(manager.devices, (connectionId) => manager.client(connectionId), operations, focusers)
 	disposables.push(wheels)
 	const panels = new FlatPanelCommands(manager.devices, (connectionId) => manager.client(connectionId), operations)
 	disposables.push(panels)
@@ -124,7 +128,7 @@ async function setup(rate: (context: FlatFrameContext) => number = () => 100000,
 		(connectionId) => manager.client(connectionId),
 		operations,
 		captures.capturer,
-		wheels.commander,
+		wheels.changer,
 		panels.commander,
 		covers.commander,
 		images,

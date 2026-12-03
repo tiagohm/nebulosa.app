@@ -1,7 +1,8 @@
-import type { AutoFocusRequest, AutoFocusSession, AutoFocusSessionSummary, AutoFocusState, AutoFocusVerification, CameraCapabilities, CaptureSnoop, ServerEvent, StarDetectionRequest } from 'api'
+import type { AutoFocusFilterRequest, AutoFocusRequest, AutoFocusSession, AutoFocusSessionSummary, AutoFocusState, AutoFocusVerification, CameraCapabilities, CaptureSnoop, FilterFocusOffsets, ServerEvent, StarDetectionRequest } from 'api'
 import { nanoid } from 'nanoid'
 import { proxy } from 'valtio'
 import type { RoleAvailability } from '../equipment/availability'
+import { filterSlotName, focusOffsetDelta, type WheelSlots } from '../equipment/focusoffsets'
 import { formatPixelLength } from '../format'
 import { type ApiFetch, browserFetch, deviceUrl, jsonInit } from '../http'
 import type { AutoFocusSettings, CameraExposureSettings } from '../profile/schema'
@@ -34,6 +35,7 @@ const AUTO_FOCUS_SESSIONS: CameraSessionKind<AutoFocusSessionSummary, AutoFocusS
 // Label of each session state.
 export const AUTO_FOCUS_STATE_LABELS: Readonly<Record<AutoFocusState, string>> = {
 	preparing: 'Preparing',
+	changingFilter: 'Changing Filter',
 	moving: 'Moving',
 	settling: 'Settling',
 	exposing: 'Exposing',
@@ -192,11 +194,31 @@ export function autoFocusStepSize(saved: number | undefined, focuser: { readonly
 	return focuser?.connected && focuser.position.max > focuser.position.min ? defaultStepSize(focuser.position.min, focuser.position.max) : FALLBACK_STEP_SIZE
 }
 
+// Returns the focus filter a session of a form focuses through: the slot of the form with the focus offsets of the setup,
+// or undefined when the form focuses through the filter in place or the setup has no offsets for its wheel.
+export function autoFocusFilter(settings: Pick<AutoFocusSettings, 'focusFilter'>, focus: FilterFocusOffsets | undefined): AutoFocusFilterRequest | undefined {
+	return settings.focusFilter === undefined || !focus ? undefined : { slot: settings.focusFilter, offsets: focus.offsets }
+}
+
+// Returns why a session cannot focus through the focus filter of a form now, or undefined when it can or the form has
+// none: the wheel must report the slot, and the slot and the filter in place (position, 0-based) must have an offset.
+export function autoFocusFilterBlocker(slot: number | undefined, offsets: readonly (number | null)[] | undefined, wheel: (WheelSlots & { readonly position: number }) | undefined): string | undefined {
+	if (slot === undefined) return undefined
+	if (!wheel) return 'The focus filter needs the Filter Wheel of the Equipment Setup, connected.'
+	if (slot >= wheel.count) return 'The Filter Wheel has no such focus filter slot.'
+	if (!offsets || focusOffsetDelta(offsets, wheel.position, slot) === undefined) {
+		const missing = offsets?.[slot] === null || offsets?.[slot] === undefined ? slot : wheel.position
+		return `${filterSlotName(wheel, missing)} has no focus offset; enter it in Equipment Setup → Relations, or focus through the filter in place.`
+	}
+	return undefined
+}
+
 // Builds the start request of the Auto Focus form of a camera for a focuser. The frames take the exposure time of the
 // form and the camera settings (gain, offset, binning, subframe, readout mode) of exposure, whose own exposure time is
 // never sent, fitted to the camera's capabilities as a capture is, and snoop the mount, filter wheel, and rotator of
 // snoop besides the focuser; they are measured with detection, the star detection request of the profile. stepSize is
-// the step size shown, in steps.
+// the step size shown, in steps, and focusFilter the filter to focus through (autoFocusFilter), absent for the one in
+// place.
 export function autoFocusRequest(
 	settings: Readonly<AutoFocusSettings>,
 	detection: Readonly<StarDetectionRequest>,
@@ -205,6 +227,7 @@ export function autoFocusRequest(
 	stepSize: number,
 	snoop: Readonly<CaptureSnoop>,
 	capabilities?: CameraCapabilities,
+	focusFilter?: AutoFocusFilterRequest,
 ): Omit<AutoFocusRequest, 'token'> {
 	const { detector, acceptance } = detection
 
@@ -222,6 +245,7 @@ export function autoFocusRequest(
 		settleDelay: settings.settleDelay,
 		measureTimeout: settings.measureTimeout,
 		restoreOnStop: settings.restoreOnStop,
+		...(focusFilter && { focusFilter }),
 	}
 }
 

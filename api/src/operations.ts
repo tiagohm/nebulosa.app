@@ -42,6 +42,7 @@ export type OperationKind =
 	| 'camera.capture'
 	| 'mount.meridianFlipExecutor'
 	| 'focuser.autofocus'
+	| 'focuser.offsetCalibration'
 	| 'mount.tppa'
 	| 'camera.ipolar'
 	| 'mount.pointingModel'

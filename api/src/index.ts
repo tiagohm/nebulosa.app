@@ -30,6 +30,7 @@ import { createFlatWizardRoutes, FlatWizardSessions } from './flatwizard'
 import { FlatWizardAnalyzer } from './flatwizard.analysis'
 import { FocuserBacklashStore } from './focuserbacklash'
 import { createFocuserRoutes, FocuserCommands } from './focusers'
+import { createFocusOffsetCalibrationRoutes, FocusOffsetCalibrations } from './focusoffsetcalibration'
 import { createFramingRoutes, FramingService, FramingStore } from './framings'
 import { createHipsCutoutRoutes, HipsCutouts } from './framings.hips'
 import { createGuideOutputRoutes, GuideOutputCommands } from './guideoutputs'
@@ -130,7 +131,7 @@ export type { MeteorologyGrid, MeteorologySample } from './astroweather.openmete
 export type { AstronomicalSample, SevenTimerClass } from './astroweather.seventimer'
 export type { EarthOrientationCoverage, EarthOrientationSource, EarthOrientationStatus } from './astronomicaltime.eop'
 export { installInterpolatedNutation } from './astronomicaltime.nutation'
-export type { AutoFocusCaptureSettings, AutoFocusEvent, AutoFocusRequest, AutoFocusSession, AutoFocusSessionSummary, AutoFocusSnapshot, AutoFocusStartResponse, AutoFocusState, AutoFocusVerification, FocusMeasurement } from './autofocus'
+export type { AutoFocusCaptureSettings, AutoFocusEvent, AutoFocusFilter, AutoFocusFilterRequest, AutoFocusRequest, AutoFocusReturnFilter, AutoFocusSession, AutoFocusSessionSummary, AutoFocusSnapshot, AutoFocusStartResponse, AutoFocusState, AutoFocusVerification, FocusMeasurement } from './autofocus'
 export type { FocusCurve, FocusCurveHyperbola, FocusCurveParabola, FocusCurveSeries, FocusCurveSeriesKind, FocusCurveTrendLines } from './autofocus.curve'
 export type {
 	CalibrationGroupDetail,
@@ -653,7 +654,9 @@ export type {
 	SaturnTrackRequest,
 } from './saturn.astronomy'
 export type { SaturnEvent, SaturnEventContacts, SaturnEventKind, SaturnEventsRequest, SaturnEventVisibility, SaturnNight, SaturnVisibilityReason, SaturnVisibilityStatus } from './saturn.events'
-export type { WheelMoveRequest, WheelNamesRequest } from './wheels'
+export type { WheelFocusOffset, WheelMoveRequest, WheelNamesRequest } from './wheels'
+export type { FilterFocusOffsets } from './focusoffsets'
+export type { FocusOffsetCalibrationEvent, FocusOffsetCalibrationRequest, FocusOffsetCalibrationResult, FocusOffsetCalibrationRun, FocusOffsetCalibrationSession, FocusOffsetCalibrationSnapshot, FocusOffsetCalibrationStartResponse, FocusOffsetCalibrationState, FocusOffsetRunState } from './focusoffsetcalibration'
 export type { StarAcceptance, StarDetectionErrorCode, StarDetectionEvent, StarDetectionJob, StarDetectionJobState, StarDetectionOrigin, StarDetectionRequest, StarDetectionResult, StarDetectionSettings, StarDetectionSnapshot, StarDetectionSummary, StarMeasurement } from './stars'
 export type { StarProfileCut, StarProfileMeasured, StarProfileMeasurement, StarProfileNoStar, StarProfileNoStarReason, StarProfilePreview, StarProfileRequest, StarProfileResult } from './starprofile.analysis'
 export type { StarProfileErrorCode } from './starprofile'
@@ -1140,7 +1143,7 @@ const guideOutputs = new GuideOutputCommands(connections.devices, (id) => connec
 // Focuser, filter wheel, and rotator commands over the devices of the open connections; focuser moves apply the
 // backlash compensation saved for each focuser.
 const focusers = new FocuserCommands(connections.devices, (id) => connections.client(id), operations, new FocuserBacklashStore(database), broadcast)
-const wheels = new WheelCommands(connections.devices, (id) => connections.client(id), operations)
+const wheels = new WheelCommands(connections.devices, (id) => connections.client(id), operations, focusers)
 const rotators = new RotatorCommands(connections.devices, (id) => connections.client(id), operations)
 
 // Rotation senses of the camera rotators that Target Centering and guiding learn, kept for the next session.
@@ -1246,9 +1249,9 @@ const dithering = new CaptureDithering(connections.devices, (id) => connections.
 // their frames when their request asks for it.
 const captures = new CameraCaptures(connections.devices, (id) => connections.client(id), operations, images, captureFrames, publish, undefined, dithering)
 
-// Auto Focus sessions of the cameras of the open connections, taking their frames with the capturer of the captures and
-// moving the focusers with their backlash compensation.
-const autoFocus = new AutoFocusSessions(connections.devices, (id) => connections.client(id), operations, captures.capturer, focusers.mover, images, captureFrames, stars, publish)
+// Auto Focus sessions of the cameras of the open connections, taking their frames with the capturer of the captures,
+// moving the focusers with their backlash compensation, and changing to and from a focus filter through the wheel commands.
+const autoFocus = new AutoFocusSessions(connections.devices, (id) => connections.client(id), operations, captures.capturer, focusers.mover, wheels.changer, images, captureFrames, stars, publish)
 
 // TPPA sessions of the cameras of the open connections, rotating the mounts with the commander of the mount commands,
 // taking their frames with the capturer of the captures, and solving them with the plate solving service.
@@ -1292,14 +1295,15 @@ const liveStacking = new LiveStacking(captures, connections.devices, (id) => con
 const flatWizardAnalyzer = new FlatWizardAnalyzer()
 
 // Flat Wizard sessions of the cameras of the open connections, taking their frames with the capturer of the captures,
-// moving the wheels, driving the panels, and closing and opening the covers with the commanders of their commands,
-// previewing and recording the frames in the capture frame registry, and measuring them in DN on a worker of their own.
+// changing the filters with their focus offsets through the wheel commands, driving the panels, and closing and opening
+// the covers with the commanders of their commands, previewing and recording the frames in the capture frame registry,
+// and measuring them in DN on a worker of their own.
 const flatWizard = new FlatWizardSessions(
 	connections.devices,
 	(id) => connections.client(id),
 	operations,
 	captures.capturer,
-	wheels.commander,
+	wheels.changer,
 	flatPanels.commander,
 	covers.commander,
 	images,
@@ -1345,6 +1349,10 @@ const targetCentering = new TargetCenteringSessions(connections.devices, (id) =>
 // captures, guiding, mount commands, Target Centering, and Auto Focus, after the Monitor so it reads its state of each event.
 const meridianFlipExecutor = new MeridianFlipExecutor(connections.devices, (id) => connections.client(id), operations, { monitor: meridianFlip, mounts, captures, guiding, targetCentering, autoFocus }, publish)
 events.subscribe((event) => meridianFlipExecutor.consume(event))
+
+// Calibrations of the focus offsets of the filters, changing the filters through the wheel commands and focusing through
+// each with Auto Focus, under one reservation of the camera, its focuser, and the wheel.
+const focusOffsetCalibrations = new FocusOffsetCalibrations(connections.devices, (id) => connections.client(id), operations, wheels, autoFocus, publish)
 
 // Lunar eclipse queries of the Lunar Eclipse Map tool.
 const lunarEclipses = new LunarEclipseService({ kernels: spiceKernels })
@@ -1623,6 +1631,7 @@ export const routes = {
 	...createCameraRoutes(cameras),
 	...createCaptureRoutes(captures),
 	...createAutoFocusRoutes(autoFocus),
+	...createFocusOffsetCalibrationRoutes(focusOffsetCalibrations),
 	...createTppaRoutes(tppa),
 	...createIPolarRoutes(ipolar),
 	...createPointingModelRoutes(pointingModels),

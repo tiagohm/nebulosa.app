@@ -5,6 +5,8 @@ import { DEFAULT_EXPOSURE_SETTINGS, DEFAULT_AUTO_FOCUS_SETTINGS } from '../profi
 import { DEFAULT_STAR_REQUEST } from '../stars/stars'
 import {
 	autoFocusBlocker,
+	autoFocusFilter,
+	autoFocusFilterBlocker,
 	autoFocusFailureText,
 	autoFocusFrameFocus,
 	autoFocusLeftAt,
@@ -243,4 +245,23 @@ test('the summary of a session states how it ended and, once completed, where an
 	expect(autoFocusSummaryText(summary({ state: 'completed', finalPosition: 50000, verification: 'noStars' }))).toBe('Completed · 50000 steps')
 	expect(autoFocusSummaryText(summary({ state: 'failed' }))).toBe('Failed')
 	expect(autoFocusSummaryText(summary({ state: 'measuring' }))).toBe('Measuring')
+})
+
+test('a focus filter is sent with the offsets of the setup and needs an offset for it and for the filter in place', () => {
+	const offsets = [0, 40, null]
+	const wheel = { count: 3, names: ['L', 'Ha', 'OIII'], position: 1 }
+	expect(autoFocusFilter({ focusFilter: 0 }, { focuser: FOCUSER, offsets })).toEqual({ slot: 0, offsets })
+	expect(autoFocusFilter({}, { focuser: FOCUSER, offsets })).toBeUndefined()
+	expect(autoFocusFilter({ focusFilter: 0 }, undefined)).toBeUndefined()
+
+	expect(autoFocusFilterBlocker(undefined, offsets, wheel)).toBeUndefined()
+	expect(autoFocusFilterBlocker(0, offsets, wheel)).toBeUndefined()
+	expect(autoFocusFilterBlocker(2, offsets, wheel)).toContain('OIII has no focus offset')
+	expect(autoFocusFilterBlocker(0, offsets, { ...wheel, position: 2 })).toContain('OIII has no focus offset')
+	expect(autoFocusFilterBlocker(5, offsets, wheel)).toContain('no such focus filter slot')
+	expect(autoFocusFilterBlocker(0, offsets, undefined)).toContain('Filter Wheel')
+
+	const body = autoFocusRequest(DEFAULT_AUTO_FOCUS_SETTINGS, DEFAULT_STAR_REQUEST, DEFAULT_EXPOSURE_SETTINGS, FOCUSER, 100, {}, undefined, { slot: 0, offsets })
+	expect(body.focusFilter).toEqual({ slot: 0, offsets })
+	expect('focusFilter' in autoFocusRequest(DEFAULT_AUTO_FOCUS_SETTINGS, DEFAULT_STAR_REQUEST, DEFAULT_EXPOSURE_SETTINGS, FOCUSER, 100, {})).toBeFalse()
 })

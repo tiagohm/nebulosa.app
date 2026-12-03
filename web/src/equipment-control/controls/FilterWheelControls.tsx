@@ -1,8 +1,12 @@
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { focusOffsetPreview, setupFocusOffsets } from '../../equipment/focusoffsets'
+import { OPERATION_LABELS, operationsState, runningOn } from '../../operations'
+import { activeProfile, activeSetup, profileState } from '../../profile/profile'
 import { PanelSection } from '../../shell/ContextualPanel'
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
+import { Checkbox } from '../../ui/Checkbox'
 import { DataRow } from '../../ui/DataRow'
 import { Notice } from '../../ui/Notice'
 import { Select } from '../../ui/Select'
@@ -15,20 +19,40 @@ import { firstReason, useBusyReason } from '../useControl'
 
 // Controls of a filter wheel: a change to another slot sent only by an explicit action, its target following the
 // reported filter until another one is chosen; then, collapsed, the renaming of the slots when the driver allows it.
+// The Filter Wheel of the active Equipment Setup with focus offsets for the Focuser of the setup applies them with the
+// change unless the operator unchecks it for this change: the change then holds the focuser too, waits while the Main
+// Camera is busy, and the line under the target says what it will do to the focuser; the server computes the move.
 // Its filter is in the header of the device. Slots are 0-based in the API and shown from 1; a slot without a name is
 // shown as "Slot n", never as an invented filter.
 
 // Controls of a filter wheel.
 export function FilterWheelControls({ device }: InterfaceProps) {
 	const control = useSnapshot(controlRuntime)
+	const operations = useSnapshot(operationsState)
+	const profiles = useSnapshot(profileState)
 	const wheel = deviceStateOf(control.states, 'wheel', device.id)!
 	const target = useDraft(String(wheel.position))
 	const [names, setNames] = useState<string[]>()
+	// Whether the next change applies the focus offsets; transient, checked again for every wheel shown.
+	const [applyOffsets, setApplyOffsets] = useState(true)
 	const busy = useBusyReason(device)
 	const slots = Array.from({ length: wheel.count }, (_, slot) => String(slot))
 	const slot = Number(target.value)
+	const profile = activeProfile(profiles)
+	const setup = activeSetup(profile)
+	// Focus offsets of the setup when this is its Filter Wheel and the setup has offsets for its Focuser.
+	const focus = setup.FILTER_WHEEL?.id === device.id && control.watched === device.connectionId ? setupFocusOffsets(profile, wheel, device.connectionId) : undefined
+	const applying = focus !== undefined && applyOffsets
+	const focuserBusy = applying ? runningOn(operations, focus.focuser.connectionId, focus.focuser.deviceId)[0] : undefined
+	const camera = applying && setup.MAIN_CAMERA ? { connectionId: device.connectionId, deviceId: setup.MAIN_CAMERA.id } : undefined
+	const cameraBusy = camera ? runningOn(operations, camera.connectionId, camera.deviceId)[0] : undefined
 	const blocked = firstReason(busy, wheel.moving && 'Wait until the filter change ends')
-	const changeReason = firstReason(blocked, !target.edited && 'Choose a filter other than the current one')
+	const changeReason = firstReason(
+		blocked,
+		!target.edited && 'Choose a filter other than the current one',
+		focuserBusy && `${OPERATION_LABELS[focuserBusy.kind][1]} is using the focuser; uncheck Apply focus offset to change the filter only`,
+		cameraBusy && `${OPERATION_LABELS[cameraBusy.kind][1]} is using the Main Camera; a change that moves the focuser waits until it ends`,
+	)
 
 	// Saves the names typed, then closes the editor.
 	async function saveNames(edited: readonly string[]) {
@@ -46,13 +70,19 @@ export function FilterWheelControls({ device }: InterfaceProps) {
 							disabled={!!changeReason}
 							title={changeReason}
 							onClick={() => {
-								void startCommand(controlRuntime, { type: 'wheel', deviceId: device.id, action: 'move', label: `Change to ${slotLabel(wheel, slot)}`, body: { slot } })
+								void startCommand(controlRuntime, { type: 'wheel', deviceId: device.id, action: 'move', label: `Change to ${slotLabel(wheel, slot)}`, body: { slot, ...(applying && { focus: { ...focus, ...(camera && { camera }) } }) } })
 								target.reset()
 							}}
 						>
 							Change Filter
 						</Button>
 					</div>
+				)}
+				{focus && (
+					<>
+						<Checkbox label="Apply focus offset" checked={applyOffsets} title="Move the focuser of the Equipment Setup by the difference of the focus offsets of the two filters" onChange={setApplyOffsets} />
+						{applying && target.edited && <Notice>{focusOffsetPreview(focus.offsets, wheel, wheel.position, slot)}</Notice>}
+					</>
 				)}
 				<Notice>A filter wheel cannot be stopped once moving; a change always completes.</Notice>
 			</PanelSection>

@@ -110,6 +110,10 @@ export interface ProfileSettings {
 	// Guide pulse settings of the Mount dithers of each mount, by saved connection id, then mount id; absent until edited,
 	// and then DEFAULT_MOUNT_DITHER_SETTINGS holds. A preference only: a running capture keeps the snapshot of its request.
 	mountDither?: Record<string, Record<string, MountDitherSettings>>
+	// Focus offsets of the Equipment Setup, by saved connection id, then filter wheel id, then focuser id (the focuser
+	// whose steps they are in), then 0-based slot; absent until the first one. A slot without an entry has no offset,
+	// which is never zero. Sent with every filter change that applies them; never written to a device.
+	focusOffsets?: Record<string, Record<string, Record<string, Record<string, FocusOffsetEntry>>>>
 	// Appearance of the astrometric aids of solved images in Images (coordinates, grid, crosshair, scale bar, orientation);
 	// absent until edited, and then DEFAULT_IMAGE_ASTROMETRY holds. Whether a document shows its grid is the document's.
 	imageAstrometry?: ImageAstrometrySettings
@@ -504,6 +508,18 @@ export interface AutoFocusSettings {
 	measureTimeout: number
 	// Whether a stop moves the focuser back to the start position.
 	restoreOnStop: boolean
+	// Slot of the Equipment Setup's filter wheel to focus through, 0-based, changing to it and back with the focus
+	// offsets; absent focuses through the filter in place.
+	focusFilter?: number
+}
+
+// Focus offset of one slot of a filter wheel, in steps of a focuser.
+export interface FocusOffsetEntry {
+	// Name of the slot when the offset was entered; a slot the wheel names otherwise now has no offset until it is entered
+	// again or kept for the new name.
+	readonly name: string
+	// Offset in focuser steps, signed integer; only differences between slots matter.
+	readonly offset: number
 }
 
 // Auto Focus form of a camera that has none yet: 1 s frames and a hyperbolic fit over 4 positions on each side.

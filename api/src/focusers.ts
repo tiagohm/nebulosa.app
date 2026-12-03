@@ -246,6 +246,32 @@ export class FocuserCommands implements DeviceHandler<Focuser>, Disposable {
 		}
 	}
 
+	// Returns why a focuser cannot move to a logical position (steps, rounded) now, or undefined when it can: it must be
+	// connected and position itself, and every position it would command, the whole backlash compensated plan when its
+	// settings compensate, must lie inside its travel. Commands nothing and leaves the compensator memory as it was, so a
+	// composite feature checks a move it plans before anything else of its own moves; the move checks again once it holds
+	// the focuser.
+	reachable(focuser: Focuser, position: number): string | undefined {
+		const connectionId = this.devices.connectionOf(focuser)
+		if (!connectionId || !focuser.connected) return `${focuser.name} is disconnected`
+		if (!focuser.canAbsoluteMove) return `${focuser.name} cannot move to a position`
+		const logical = Math.round(position)
+		const { min, max } = focuser.position
+		const settings = this.#settings(connectionId, focuser)
+		let plan: readonly number[] = [logical]
+
+		if (settings) {
+			if (focuser.backlashEnabled) return `the driver of ${focuser.name} compensates its backlash; turn it or the compensation of Nebulosa off`
+			const { compensator } = this.#compensation(focuser, settings)
+			const previous = compensator.state
+			plan = compensator.compute(logical, focuser.position.value)
+			compensator.reset(previous)
+		}
+
+		const outside = plan.find((value) => !(value >= min && value <= max))
+		return outside === undefined ? undefined : `${focuser.name} would need position ${outside}, outside its travel of ${min} to ${max} steps`
+	}
+
 	// Stops observing the focusers; their operations belong to the operation registry.
 	[Symbol.dispose]() {
 		this.devices.focusers.removeHandler(this)

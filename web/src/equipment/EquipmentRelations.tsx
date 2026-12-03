@@ -17,6 +17,7 @@ import { StatusBadge } from '../ui/StatusBadge'
 import { catalogState } from './catalog'
 import { CatalogBinding } from './CatalogBinding'
 import { type DeviceView, deviceState, roleDevice } from './equipment'
+import { FocusOffsetsRelation } from './FocusOffsetsRelation'
 import { isRoleEnd, type RelationDefinition, type RelationEnd, type RelationId, RELATIONS, relationEndLabel } from './relations'
 import { type EquipmentSetup, roleDefinition } from './roles'
 import { referencedTelescope, referToTelescope, resolveTelescope } from './telescopes'
@@ -28,7 +29,8 @@ import { referencedTelescope, referToTelescope, resolveTelescope } from './teles
 // show the field of view and image scale they give, as the Framing tool resolves the setup's pseudo-framing: the Sky's
 // Equipment Setup field of view of a camera uses the optics it looks through, and Guiding the guide optics. The off-axis guider asks once, while the setup has a
 // Guide Camera and a Rotator, whether the guide camera turns with the rotator, which guiding and Target Centering need;
-// assigning another guide camera or rotator asks again. A relation whose role is not assigned says so and leads to the
+// assigning another guide camera or rotator asks again. The focus offsets hold the offset of each filter of the Filter
+// Wheel in steps of the Focuser (FocusOffsetsRelation). A relation whose role is not assigned says so and leads to the
 // Devices tab.
 
 // Select value of telescope optics entered by hand, which refer to no telescope of the catalog.
@@ -84,6 +86,14 @@ export function EquipmentRelations({ profile, setup, runtime, unanswered, onShow
 				) : (
 					<p className={NOTE_CLASS_NAME}>
 						Applies once a Guide Camera and a Rotator are assigned in <LinkButton onClick={onShowDevices}>Devices</LinkButton>.
+					</p>
+				)
+			case 'focusOffsets':
+				return setup.FILTER_WHEEL && setup.FOCUSER ? (
+					<FocusOffsetsRelation profile={profile} setup={setup} />
+				) : (
+					<p className={NOTE_CLASS_NAME}>
+						Applies once a Filter Wheel and a Focuser are assigned in <LinkButton onClick={onShowDevices}>Devices</LinkButton>.
 					</p>
 				)
 		}

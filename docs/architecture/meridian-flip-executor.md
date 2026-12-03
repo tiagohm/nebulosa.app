@@ -17,7 +17,7 @@ It composes the services that own each step instead of commanding devices itself
 - Uses the devices of the Equipment Setup by exact ids: the mount, the main camera, the guide output, the focuser, and the rotator.
 - Pauses the main camera's capture at a frame boundary through Camera Acquisition (`api/src/captures.ts`) and suspends [Guiding](guiding.md) of the setup's guide output.
 - Flips through `MountCommands`, measures and recenters with [Target Centering](target-centering.md), and refocuses with [Auto Focus](auto-focus.md).
-- Holds the mount, guide output, camera, and focuser under one reservation of its own (see [Operation Lifecycle Rules](operation-lifecycle-rules.md)).
+- Holds the mount, guide output, camera, and focuser under one reservation of its own, with the filter wheel its Auto Focus holds (see [Operation Lifecycle Rules](operation-lifecycle-rules.md)).
 - Started from the [Meridian Flip](meridian-flip.md) tool; its policy is a profile preference of the web.
 - Every ended execution becomes a [Notification](notifications.md).
 - Nothing survives the process: arms, executions, and the reservation are memory only, and a restart re-arms nothing and replays no motion.

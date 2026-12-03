@@ -15,6 +15,7 @@ import { AppDatabase } from './database'
 import { ExternalToolsStore } from './externaltools'
 import { FocuserBacklashStore } from './focuserbacklash'
 import { FocuserCommands } from './focusers'
+import { type FocusOffsetCalibrationEvent, FocusOffsetCalibrations } from './focusoffsetcalibration'
 import type { GuidingSessionSummary } from './guiding'
 import { ImageStore } from './images'
 import type { MeridianFlipMonitor } from './meridianflip'
@@ -65,10 +66,10 @@ async function setup() {
 	disposables.push(captures)
 	const focusers = new FocuserCommands(manager.devices, resolve, operations, new FocuserBacklashStore(AppDatabase.memory()))
 	disposables.push(focusers)
-	const wheels = new WheelCommands(manager.devices, resolve, operations)
+	const wheels = new WheelCommands(manager.devices, resolve, operations, focusers)
 	disposables.push(wheels)
 	const stars = new StarDetectionService(images, () => {})
-	const autoFocus = new AutoFocusSessions(manager.devices, resolve, operations, captures.capturer, focusers.mover, images, frames, stars, () => {}, mkdtempSync(join(root, 'auxiliary-')))
+	const autoFocus = new AutoFocusSessions(manager.devices, resolve, operations, captures.capturer, focusers.mover, wheels.changer, images, frames, stars, () => {}, mkdtempSync(join(root, 'auxiliary-')))
 
 	const devices = manager.devices.list(client)
 	const cameraId = devices.find((device) => device.type === 'camera')!.id
@@ -303,3 +304,82 @@ test('a meridian flip pauses a real capture at a frame boundary, flips the simul
 	captures.stopSession(capture.sessionId)
 	expect(await capture.ended).toMatchObject({ phase: 'stopped' })
 })
+
+// Auto Focus of every run of a calibration, snooping the wheel; exposureTime in seconds.
+function calibrationFocus({ id, focuserId, wheelId }: Setup, exposureTime: number): FocusOffsetCalibrationRequestFocus {
+	return {
+		focuser: { connectionId: id, deviceId: focuserId },
+		capture: { exposureTime, gain: 0, offset: 0, binX: 1, binY: 1, subframe: true, x: 0, y: 0, width: 512, height: 512, frameFormat: '' },
+		snoop: { wheel: wheelId },
+		detection: { detector: { ...DEFAULT_STAR_DETECTION_SETTINGS, maxStars: 20, maximumRadius: 32 }, acceptance: DEFAULT_STAR_ACCEPTANCE },
+		fittingMode: 'HYPERBOLIC',
+		initialOffsetSteps: 4,
+		stepSize: 3000,
+		reversed: false,
+		rmsdThreshold: 0,
+		settleDelay: 0,
+		measureTimeout: 30,
+		restoreOnStop: true,
+	}
+}
+
+type FocusOffsetCalibrationRequestFocus = Omit<AutoFocusRequest, 'token' | 'focusFilter'>
+
+// The calibration service over the services of a setup, with the events it published.
+function calibrations({ manager, operations, wheels, autoFocus }: Setup) {
+	const events: FocusOffsetCalibrationEvent[] = []
+	const service = new FocusOffsetCalibrations(
+		manager.devices,
+		(connectionId) => manager.client(connectionId),
+		operations,
+		wheels,
+		autoFocus,
+		(event) => events.push(event),
+	)
+	return { service, events, summary: () => events.at(-1)?.session }
+}
+
+test('a focus offset calibration reserves the camera, the focuser, and the wheel, and a stop ends it releasing them', async () => {
+	const context = await setup()
+	const { id, cameraId, wheelId, wheels, operations, camera, focuser, wheel } = context
+	const { service, summary } = calibrations(context)
+	const request = { token: `token-${tokens++}`, autoFocus: calibrationFocus(context, 3), reference: 0, filters: [1, 2], rounds: 2, offsets: [0, 10, null] }
+
+	expect(service.start(id, cameraId, { ...request, token: 'none', filters: [] }).status).toBe(422)
+	expect(service.start(id, cameraId, { ...request, token: 'same', filters: [0] }).status).toBe(422)
+	expect(service.start(id, cameraId, { ...request, token: 'nowheel', autoFocus: { ...request.autoFocus, snoop: undefined } }).status).toBe(422)
+
+	const response = service.start(id, cameraId, request)
+	expect(response.status).toBe(202)
+	const { sessionId } = (await response.json()) as { sessionId: string }
+	await waitUntil(() => summary()?.state === 'focusing')
+	expect(summary()!.runs).toHaveLength(9)
+	expect(wheel.position).toBe(0)
+	expect(wheels.move(id, wheelId, { token: `token-${tokens++}`, slot: 3 }).status).toBe(409)
+	expect(service.start(id, cameraId, { ...request, token: 'second' }).status).toBe(409)
+
+	expect((await service.stop(sessionId)).status).toBe(204)
+	expect(summary()).toMatchObject({ state: 'cancelled', current: undefined })
+	expect(summary()!.runs.every((run) => run.state !== 'running' && run.state !== 'pending')).toBeTrue()
+	expect([camera, focuser, wheel].every((device) => operations.available(device))).toBeTrue()
+	expect((await service.stop(sessionId)).status).toBe(404)
+})
+
+test.skipIf(SKIP)(
+	'a focus offset calibration measures the offset of a filter against the reference',
+	async () => {
+		const context = await setup()
+		const { id, cameraId, operations, camera, focuser, wheel } = context
+		const { service, summary } = calibrations(context)
+		expect(service.start(id, cameraId, { token: `token-${tokens++}`, autoFocus: calibrationFocus(context, 0.2), reference: 0, filters: [1], rounds: 1, offsets: [] }).status).toBe(202)
+		await waitUntil(() => summary()?.endedAt !== undefined, 600000)
+
+		expect(summary()).toMatchObject({ state: 'completed' })
+		expect(summary()!.runs.map((run) => run.state)).toEqual(['completed', 'completed', 'completed'])
+		// The simulated optics focus every filter at the same position.
+		expect(Math.abs(summary()!.results[0].offset!)).toBeLessThan(1500)
+		expect(wheel.position).toBe(0)
+		expect([camera, focuser, wheel].every((device) => operations.available(device))).toBeTrue()
+	},
+	700000,
+)

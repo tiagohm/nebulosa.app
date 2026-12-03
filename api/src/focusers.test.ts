@@ -211,3 +211,19 @@ test('a compensated move of a focuser whose driver compensates its backlash is r
 	expect(await outcome(events, moved.operationId)).toMatchObject({ state: 'succeeded' })
 	expect(progressOf(events, moved.operationId)).toEqual([`1/2 Moving to ${start + 380}`, `2/2 Moving to ${start + 300}`])
 }, 40000)
+
+test('the reachability of a target checks the compensated plan and leaves the compensator memory as it was', async () => {
+	const { id, commands, backlashEvents, focuser, focuserId } = await setup()
+	await saveBacklash(commands, id, focuserId, { enabled: true, mode: 'ABSOLUTE', backlashIn: 100, backlashOut: 100 })
+	const start = focuser.position.value
+	expect(await commands.mover.moveTo(commands.operations.coordinator, focuser, start + 1000)).toMatchObject({ ok: true })
+	expect(await commands.mover.moveTo(commands.operations.coordinator, focuser, start + 500)).toMatchObject({ ok: true })
+	await waitUntil(() => backlashEvents.at(-1)?.backlash.offset === -100)
+	const logical = commands.mover.position(focuser)
+
+	expect(commands.reachable(focuser, logical + 2000)).toBeUndefined()
+	expect(commands.reachable(focuser, focuser.position.max + 500)).toContain('outside its travel')
+	expect(commands.reachable(focuser, focuser.position.min - 1)).toContain('outside its travel')
+	expect(commands.mover.position(focuser)).toBe(logical)
+	expect(focuser.position.value).toBe(start + 400)
+}, 40000)

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { SpiceElementsObject } from 'api'
-import { ELEMENTS_PAGE_SIZE, elementsEstimate, elementsPage, filterElements, MAX_IMPORTED_OBJECTS, markAll, markedElements, toggleMarked } from './elements'
+import { ELEMENTS_PAGE_SIZE, elementsEstimate, elementsPage, filterElements, kernelWindow, MAX_IMPORTED_OBJECTS, markAll, markedElements, toggleMarked } from './elements'
 
 function object(number: number, name: string): SpiceElementsObject {
 	return { number, name, epoch: 2461200.5, a: 2, e: 0.1, i: 5, node: 10, peri: 20, meanAnomaly: 30 }
@@ -39,4 +39,11 @@ test('the estimate grows with the objects and the window', () => {
 	expect(year.seconds).toBeGreaterThan(0)
 	expect(twoYears.bytes).toBe(2 * year.bytes)
 	expect(elementsEstimate(0, 12)).toEqual({ seconds: 0, bytes: 0 })
+	expect(elementsEstimate(1000, 12, 12).bytes).toBe(twoYears.bytes)
+	expect(elementsEstimate(1000, 12, 12).seconds).toBeLessThan(twoYears.seconds)
+})
+
+test('the window starts months before the UTC day of now and ends months after it', () => {
+	expect(kernelWindow(Date.UTC(2026, 0, 31, 23, 59), 1, 0)).toEqual({ start: Date.UTC(2026, 0, 31), end: Date.UTC(2026, 2, 3) })
+	expect(kernelWindow(Date.UTC(2026, 11, 3, 8), 12, 3)).toEqual({ start: Date.UTC(2026, 8, 3), end: Date.UTC(2027, 11, 3) })
 })

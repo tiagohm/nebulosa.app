@@ -144,22 +144,24 @@ export interface SpiceKernelWindow {
 	readonly end: number
 }
 
-// The window of `months` from the start of the UTC day of `now` (Unix milliseconds), to the same day of the month that
-// many months later (a day the month lacks rolls over into the next).
-export function spiceKernelWindow(now: number, months: number): SpiceKernelWindow {
+// The window around the start of the UTC day of `now` (Unix milliseconds): from the same day of the month `monthsBefore`
+// months earlier to the same day of the month `months` months later (a day the month lacks rolls over into the next).
+export function spiceKernelWindow(now: number, months: number, monthsBefore: number = 0): SpiceKernelWindow {
 	const date = new Date(now)
 	const year = date.getUTCFullYear()
 	const month = date.getUTCMonth()
 	const day = date.getUTCDate()
-	return { start: Date.UTC(year, month, day), end: Date.UTC(year, month + months, day) }
+	return { start: Date.UTC(year, month - monthsBefore, day), end: Date.UTC(year, month + months, day) }
 }
 
-// Body of POST /api/spice-kernels/generate: a small body by its canonical SBDB SPK-ID and the months of the window from
-// today it covers; name is the designation shown to people.
+// Body of POST /api/spice-kernels/generate: a small body by its canonical SBDB SPK-ID and the months of the window it
+// covers after and before today; name is the designation shown to people.
 export interface SpiceKernelGenerateRequest {
 	readonly spkId: string
 	readonly name?: string
 	readonly months: number
+	// Months of the window before today; none when absent.
+	readonly monthsBefore?: number
 	// Who integrates the orbit: Horizons (the default), or this server from the MPC Orbit Database solution.
 	readonly source?: SpiceKernelGenerationSource
 	// Designation the MPC knows the body by, such as "433", "2P", or "2024 YR4" (the primary designation of SBDB); the
@@ -179,12 +181,15 @@ export const MAX_IMPORTED_OBJECTS = 10_000
 const LIST_IDLE_TIMEOUT_S = LIST_TIMEOUT_MS / 1000 + 10
 
 // Body of POST /api/spice-kernels/elements/integrate: the numbered asteroids to integrate into one kernel, the months of
-// the window from today it covers, its name, and where the elements came from (the id of an MPC list, or a file name).
+// the window it covers after and before today, its name, and where the elements came from (the id of an MPC list, or a
+// file name).
 export interface SpiceElementsIntegrateRequest {
 	readonly label: string
 	readonly sourceRef: string
 	readonly objects: readonly SpiceElementsObject[]
 	readonly months: number
+	// Months of the window before today; none when absent.
+	readonly monthsBefore?: number
 }
 
 // Answer of GET /api/spice-kernels/coverage: whether the current set resolves a NAIF body at an instant (Unix
@@ -611,11 +616,11 @@ export class SpiceKernelLibrary implements Disposable {
 		return this.#submit('download', `download:${entry.id}`, entry.name, (context) => this.#download(entry, context))
 	}
 
-	// Starts, or joins, the generation of a small-body SPK over the window of months from today: by Horizons, or by an
+	// Starts, or joins, the generation of a small-body SPK over the window of months around today: by Horizons, or by an
 	// integration of the MPC Orbit Database solution on this server.
 	generate(request: SpiceKernelGenerateRequest): SpiceKernelJob {
 		const label = request.name ? `${request.name} (${request.spkId})` : request.spkId
-		const window = spiceKernelWindow(this.#now(), request.months)
+		const window = spiceKernelWindow(this.#now(), request.months, request.monthsBefore)
 		if (request.source === 'mpc') return this.#submit('generate', `generate:mpc:${request.spkId}:${window.start}:${window.end}`, label, (context) => this.#integrateFile(request, window, label, context))
 		return this.#submit('generate', `generate:${request.spkId}:${window.start}:${window.end}`, label, (context) => this.#generateFile(request, window, label, context))
 	}
@@ -640,11 +645,11 @@ export class SpiceKernelLibrary implements Disposable {
 		return parseMpcElements(text)
 	}
 
-	// Starts, or joins, the integration of the elements of numbered asteroids into one kernel over the window of months from
-	// today. Throws tooManyObjects beyond MAX_IMPORTED_OBJECTS.
+	// Starts, or joins, the integration of the elements of numbered asteroids into one kernel over the window of months
+	// around today. Throws tooManyObjects beyond MAX_IMPORTED_OBJECTS.
 	integrateElements(request: SpiceElementsIntegrateRequest): SpiceKernelJob {
 		if (request.objects.length > MAX_IMPORTED_OBJECTS) throw new SpiceKernelError(`At most ${MAX_IMPORTED_OBJECTS} objects can be integrated at once.`, 413, 'tooManyObjects')
-		const window = spiceKernelWindow(this.#now(), request.months)
+		const window = spiceKernelWindow(this.#now(), request.months, request.monthsBefore)
 		const intent = Bun.hash(JSON.stringify([request.sourceRef, request.objects.map((e) => [e.number, e.epoch]), window.start, window.end])).toString(36)
 		return this.#submit('integrate', `integrate:${intent}`, request.label, (context) => this.#integrateElements(request, window, context))
 	}

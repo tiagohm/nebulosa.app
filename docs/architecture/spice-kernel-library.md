@@ -29,6 +29,6 @@ The library lets the operator choose which kernels the server computes with, so 
 - Precedence follows the load order, refined per body by an operator's preference, which never opens a coverage gap.
 - A system barycentre is never taken for its planet, an unsupported selected segment makes its body unavailable, and coverage is never extrapolated.
 - A kernel whose centers no enabled kernel provides is not ready until one does; nothing is downloaded for it.
-- A generated small-body kernel covers a whole number of months from today and is only as current as the orbit it came from; generating it again is explicit.
+- A generated small-body kernel covers a whole number of months after today, and optionally before it, and is only as current as the orbit it came from; generating it again is explicit.
 - A corrupt file never stops the server.
 - Not provided: kernels other than SPK, frames other than J2000, unsupported SPK data types, catalog discovery beyond the curated entries, automatic updates, and spacecraft.

@@ -11,14 +11,14 @@ import { SegmentedControl } from '../../ui/SegmentedControl'
 import { Select } from '../../ui/Select'
 import { Cell, Row, Table } from '../../ui/Table'
 import { TextInput } from '../../ui/TextInput'
-import { DEFAULT_WINDOW_MONTHS, ELEMENTS_PAGE_SIZE, elementsEstimate, elementsPage, filterElements, MAX_IMPORTED_OBJECTS, markAll, markedElements, toggleMarked } from './elements'
+import { DEFAULT_WINDOW_MONTHS, ELEMENTS_PAGE_SIZE, elementsEstimate, elementsPage, filterElements, kernelWindow, MAX_IMPORTED_OBJECTS, MAX_WINDOW_MONTHS, markAll, markedElements, toggleMarked } from './elements'
 import { JobItem } from './Jobs'
 import { LibrarySection } from './LibrarySection'
 import { downloadElements, fetchElementLists, findJob, integrateElements, jobActive, parseElementsFile, type SpiceElementsAnswer, spiceKernelsState } from './spicekernels'
 
 // Asteroid elements section of Add Kernel: the MPC 1-line elements of an MPC list the server downloads or of a file of the
 // operator, read by the server into the numbered asteroids they hold, shown page by page to mark the ones to integrate,
-// then integrated by the server into one kernel over a window from today, whose state shows below the form. The preview is
+// then integrated by the server into one kernel over a window of months before and after today, whose state shows below the form. The preview is
 // transient: it lives in this view only, and nothing is downloaded or integrated without a click.
 
 // Where the elements come from.
@@ -153,12 +153,14 @@ function ElementsPreview({ loaded, onShowKernel }: ElementsPreviewProps) {
 	const [marked, setMarked] = useState<ReadonlySet<number>>(() => new Set())
 	const [label, setLabel] = useState(loaded.label)
 	const [months, setMonths] = useState(DEFAULT_WINDOW_MONTHS)
+	const [monthsBefore, setMonthsBefore] = useState(0)
 	const [jobId, setJobId] = useState<string>()
 	const job = findJob(state.snapshot, jobId)
 	const running = job !== undefined && jobActive(job)
 	const shown = useMemo(() => filterElements(objects, query), [objects, query])
 	const rows = elementsPage(shown, page)
-	const estimate = elementsEstimate(marked.size, months)
+	const estimate = elementsEstimate(marked.size, months, monthsBefore)
+	const coverage = kernelWindow(Date.now(), months, monthsBefore)
 	const left = [skipped.unnumbered > 0 && `${skipped.unnumbered} unnumbered`, skipped.malformed > 0 && `${skipped.malformed} unreadable`].filter(Boolean).join(' and ')
 	const blocked = marked.size === 0 ? 'Mark the asteroids to integrate' : !label.trim() ? 'Name the kernel' : running ? 'This integration is running; its state is below' : undefined
 
@@ -167,7 +169,7 @@ function ElementsPreview({ loaded, onShowKernel }: ElementsPreviewProps) {
 	}
 
 	async function integrate() {
-		const started = await integrateElements(spiceKernelsState, { label: label.trim(), sourceRef: loaded.sourceRef, objects: markedElements(objects, marked), months })
+		const started = await integrateElements(spiceKernelsState, { label: label.trim(), sourceRef: loaded.sourceRef, objects: markedElements(objects, marked), months, monthsBefore })
 		if (started) setJobId(started.jobId)
 	}
 
@@ -205,14 +207,15 @@ function ElementsPreview({ loaded, onShowKernel }: ElementsPreviewProps) {
 					<Pager page={page} total={shown.length} pageSize={ELEMENTS_PAGE_SIZE} noun="asteroids" onPage={setPage} />
 					<div className="flex flex-wrap items-end gap-2">
 						<TextInput label="Kernel name" className="w-72 max-sm:w-full" value={label} onChange={(e) => setLabel(e.target.value)} />
-						<NumberInput label="Duration from today" className="w-48" value={months} onChange={(value) => setMonths(value)} min={1} max={60} suffix="months" />
+						<NumberInput label="Duration before today" className="w-48" value={monthsBefore} onChange={(value) => setMonthsBefore(value)} min={0} max={MAX_WINDOW_MONTHS} suffix="months" />
+						<NumberInput label="Duration from today" className="w-48" value={months} onChange={(value) => setMonths(value)} min={1} max={MAX_WINDOW_MONTHS} suffix="months" />
 						<Button disabled={blocked !== undefined || state.pending.integrate} title={blocked} onClick={() => void integrate()}>
 							{running ? 'Integrating…' : `Integrate ${marked.size} ${marked.size === 1 ? 'asteroid' : 'asteroids'}`}
 						</Button>
 					</div>
 					{job && <JobItem job={job} onShowKernel={onShowKernel} />}
 					<p className="m-0 max-w-3xl text-xs leading-4 text-ink-300">
-						{marked.size > 0 ? `About ${formatDuration(estimate.seconds)} and ${formatByteSize(estimate.bytes)}. ` : ''}
+						Covers {formatDate(coverage.start, 'UTC')} to {formatDate(coverage.end, 'UTC')} UTC. {marked.size > 0 ? `About ${formatDuration(estimate.seconds)} and ${formatByteSize(estimate.bytes)}. ` : ''}
 						The elements carry no non-gravitational forces; the planets, the Moon, and the Sun's relativistic term are integrated, at most {MAX_IMPORTED_OBJECTS} asteroids at once. Generate the kernel again when the window ends, from the newer elements.
 					</p>
 				</>

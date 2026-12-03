@@ -1,7 +1,7 @@
 import type { MinorBody, SpiceCatalogItem, SpiceCatalogSystem, SpiceKernelGenerationSource } from 'api'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatByteSize, formatSentence } from '../../format'
+import { formatByteSize, formatDate, formatSentence } from '../../format'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { searchMinorBodies } from '../../sky/sky'
 import { Actions } from '../../ui/Actions'
@@ -12,7 +12,7 @@ import { NumberInput } from '../../ui/NumberInput'
 import { Select } from '../../ui/Select'
 import { Cell, Row, Table } from '../../ui/Table'
 import { TextInput } from '../../ui/TextInput'
-import { DEFAULT_WINDOW_MONTHS } from './elements'
+import { DEFAULT_WINDOW_MONTHS, kernelWindow, MAX_WINDOW_MONTHS } from './elements'
 import { ElementsImport } from './ElementsImport'
 import { epochDate } from './format'
 import { JobItem, Jobs } from './Jobs'
@@ -21,9 +21,10 @@ import { activeJobs, downloadSpiceKernel, findJob, generateSpiceKernel, jobActiv
 
 // Add Kernel section of the SPICE Kernel Library tool: the acquisitions of the server with their progress first, then the
 // curated NASA/JPL downloads (a selected one opens in the panel with its description, source, and Download), the
-// generation of a small-body kernel over a window from today, by Horizons or by this server from the MPC Orbit Database,
-// and the import of the MPC elements of numbered asteroids into one kernel. A started acquisition also shows its state
-// where it was started, and leads to the kernel it added. Nothing is downloaded or generated without a click here.
+// generation of a small-body kernel over a window of months before and after today, by Horizons or by this server from
+// the MPC Orbit Database, and the import of the MPC elements of numbered asteroids into one kernel. A started acquisition
+// also shows its state where it was started, and leads to the kernel it added. Nothing is downloaded or generated without
+// a click here.
 
 interface AddKernelProps {
 	// Curated downloads; undefined while they are read.
@@ -226,8 +227,8 @@ const GENERATION_LABELS: Readonly<Record<SpiceKernelGenerationSource, string>> =
 
 // What each generation source does, shown below the form.
 const GENERATION_NOTES: Readonly<Record<SpiceKernelGenerationSource, string>> = {
-	horizons: 'Horizons integrates the current JPL orbit of the body from today; the kernel is relative to the Sun, so positions also need a planetary kernel.',
-	mpc: 'This server integrates the current MPC orbit of the body from today over the planetary kernels of the library, with the asteroids of sb441-n16.bsp when it is installed and the non-gravitational forces of the orbit; the kernel is relative to the Sun.',
+	horizons: 'Horizons integrates the current JPL orbit of the body over the window; the kernel is relative to the Sun, so positions also need a planetary kernel.',
+	mpc: 'This server integrates the current MPC orbit of the body across the window over the planetary kernels of the library, with the asteroids of sb441-n16.bsp when it is installed and the non-gravitational forces of the orbit; the kernel is relative to the Sun.',
 }
 
 // Outcome of an SBDB search that found no single body, for people: a miss or a failure.
@@ -236,9 +237,9 @@ interface SearchMessage {
 	readonly error: boolean
 }
 
-// Generation of a small-body kernel: an SBDB search that resolves the body to its SPK-ID, then the source and the duration
-// from today. An orbit is refined within months, so a kernel covers a short window and is generated again when it ends.
-// The generation it starts shows its state below the form.
+// Generation of a small-body kernel: an SBDB search that resolves the body to its SPK-ID, then the source and the durations
+// before and after today, with the dates of the window they make. An orbit is refined within months, so a kernel covers a
+// short window and is generated again when it ends. The generation it starts shows its state below the form.
 function SmallBody({ onShowKernel }: { readonly onShowKernel: (id: string) => void }) {
 	const state = useSnapshot(spiceKernelsState)
 	const [query, setQuery] = useState('')
@@ -247,11 +248,13 @@ function SmallBody({ onShowKernel }: { readonly onShowKernel: (id: string) => vo
 	const [matches, setMatches] = useState<readonly { readonly designation: string; readonly name: string }[]>([])
 	const [body, setBody] = useState<MinorBody>()
 	const [months, setMonths] = useState(DEFAULT_WINDOW_MONTHS)
+	const [monthsBefore, setMonthsBefore] = useState(0)
 	const [source, setSource] = useState<SpiceKernelGenerationSource>('horizons')
 	const [jobId, setJobId] = useState<string>()
 	const installed = body ? state.snapshot?.kernels.filter((e) => e.targets.includes(Number(body.spkId))) : undefined
 	const job = findJob(state.snapshot, jobId)
 	const running = job !== undefined && jobActive(job)
+	const coverage = kernelWindow(Date.now(), months, monthsBefore)
 
 	async function search(text: string) {
 		if (!text.trim()) return
@@ -274,7 +277,7 @@ function SmallBody({ onShowKernel }: { readonly onShowKernel: (id: string) => vo
 	}
 
 	async function generate(body: MinorBody) {
-		const started = await generateSpiceKernel(spiceKernelsState, { spkId: body.spkId, name: body.name, designation: body.designation, source, months })
+		const started = await generateSpiceKernel(spiceKernelsState, { spkId: body.spkId, name: body.name, designation: body.designation, source, months, monthsBefore })
 		if (started) setJobId(started.jobId)
 	}
 
@@ -324,11 +327,15 @@ function SmallBody({ onShowKernel }: { readonly onShowKernel: (id: string) => vo
 					{installed && installed.length > 0 && <Notice>Already covered by {installed.map((e) => `${e.name}${e.start !== undefined && e.end !== undefined ? ` (${epochDate(e.start)} – ${epochDate(e.end)})` : ''}`).join(', ')}.</Notice>}
 					<div className="flex flex-wrap items-end gap-2">
 						<Select label="Integrated by" className="w-56" options={GENERATION_SOURCES} value={source} format={(e) => GENERATION_LABELS[e]} onChange={setSource} />
-						<NumberInput label="Duration from today" className="w-48" value={months} onChange={(value) => setMonths(value)} min={1} max={60} suffix="months" />
+						<NumberInput label="Duration before today" className="w-48" value={monthsBefore} onChange={(value) => setMonthsBefore(value)} min={0} max={MAX_WINDOW_MONTHS} suffix="months" />
+						<NumberInput label="Duration from today" className="w-48" value={months} onChange={(value) => setMonths(value)} min={1} max={MAX_WINDOW_MONTHS} suffix="months" />
 						<Button disabled={state.pending.generate || running} title={running ? 'This generation is running; its state is below' : undefined} onClick={() => void generate(body)}>
 							{running ? 'Generating…' : 'Generate'}
 						</Button>
 					</div>
+					<p className="m-0 text-xs text-ink-300">
+						Covers {formatDate(coverage.start, 'UTC')} to {formatDate(coverage.end, 'UTC')} UTC.
+					</p>
 					<Notice className="max-w-3xl">{GENERATION_NOTES[source]}</Notice>
 				</>
 			)}

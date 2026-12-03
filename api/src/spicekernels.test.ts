@@ -474,6 +474,10 @@ test('a Horizons generation must contain the requested body', async () => {
 	expect(requested).toEqual([20000001, 20000002, 20000003])
 	expect(windows[0]).toEqual([start, end])
 	expect(spiceKernelWindow(Date.UTC(2026, 0, 31, 23, 59), 1)).toEqual({ start: Date.UTC(2026, 0, 31), end: Date.UTC(2026, 2, 3) })
+
+	// Months before today move the start back.
+	await ended(events, library.generate({ spkId: '20000001', name: '1 Ceres', months: 12, monthsBefore: 3 }).jobId)
+	expect(windows.at(-1)).toEqual([Date.UTC(2025, 9, 31), end])
 })
 
 // Every DE440 body an MPC integration needs, at rest: the Sun at the barycenter and the planets far from the orbit.

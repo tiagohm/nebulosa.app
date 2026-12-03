@@ -1,0 +1,31 @@
+# Equipment Identity
+
+Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
+
+Equipment is the app-owned identity of every physical device: one record per camera, mount, focuser, or any other device, with an id that never changes, and the only device reference persisted data uses.
+The server keeps the inventory and resolves every device of the open connections to its equipment (`api/src/equipment.ts`); the tab mirrors both (`web/src/equipment/inventory.ts`).
+The operator meets it in the Equipment Setup (`web/src/equipment/`): the Devices tab assigns equipment to roles and chooses which device an absent equipment is, and the Inventory tab edits, splits, merges, archives, and deletes it.
+
+## Purpose
+
+Everything Nebulosa remembers about a device (role assignments, camera forms, focus offsets, the dark filter, backlash, pointing models, guiding calibrations, rotator senses, captured frames, calibration masters) must still apply when the same device is reached through another host, port, IP address, or protocol.
+Runtime ids are hashes of the endpoint, so they cannot carry that memory; equipment can.
+
+## Relations
+
+- One inventory is shared by every profile, tab, and browser (see [Persistence and State](persistence-and-state.md)); an equipment setup refers to equipment per saved connection, and per-device forms and preferences belong to equipment, never to a role.
+- A device is identified by a fingerprint of what its protocol guarantees: the Alpaca UniqueID, which the toolkit exposes as the unique id of a device; for INDI, the device name within a saved connection, so a connection opens a saved connection and remembers it; the device name for the simulator. Driver executable and version are evidence, not identity.
+- [Capture Frames](capture-frames.md), [Live Stacking](live-stacking.md), the [Dark Library Wizard](dark-library-wizard.md), the [Flat Wizard](flat-wizard.md), [Guiding](guiding.md), [iPolar](ipolar.md), the [Mount Pointing Model](mount-pointing-model.md), [Target Centering](target-centering.md), and the focuser backlash record or look up the equipment of their devices on the server; the [Calibration Library](calibration-library.md) and [Image Stacking](image-stacking.md) record masters and frames against camera equipment.
+- A camera's declared sensor completes the field of view of the Equipment Setup, the Sky, [Framing](framing.md), and the [Calculator](calculator.md) with what its device does not report, and stands for it while it is disconnected; model searches fill it from the camera model catalog that `bun make:cameras` bundles into `web`.
+- Operation history, notifications, the status bar, and the camera tabs of Images name a device by its equipment when it has one.
+
+## Rules and Limitations
+
+- Runtime ids (connection, device, hardware) drive commands, events, and arbitration and are never persisted; capture frames and operation history keep them only as a record of what took or held them.
+- A device resolves automatically only when its fingerprint is bound. Equipment is created lazily, the first time a device is connected, assigned, or recorded against, so a device that merely appears creates nothing.
+- The server never guesses: an unbound device that one absent equipment of its kind was seen under the same name (the driver executable deciding between several) is only suggested, and the operator confirms it or gives it equipment of its own. Nothing is rebound silently or deleted automatically.
+- A fingerprint belongs to one equipment; an equipment may have several. A device whose equipment another present device holds (a duplicated Alpaca UniqueID, one server reached twice) is in conflict and resolves to none, and no two saved connections may share an endpoint.
+- Records are written once: rebinding, splitting, or merging never rewrites what was recorded against an equipment, except a merge, which moves it to the equipment kept; a setting both hold keeps the one of the equipment kept.
+- An equipment that calibration frames or masters are recorded against cannot be deleted, only archived; deleting one removes its assignments, forms, and learned values, and frames keep their rows without it.
+- The identity is an assertion: nothing proves physically that a resolved device is the same unit. INDI gives no serial number, so two identical INDI devices without nicknames cannot be told apart, and a replaced unit with the same name on the same saved connection resolves to the same equipment until it is split; INDI nicknames are the remedy.
+- Telescopes and lenses are not equipment: each profile keeps the optics of its Main Telescope and Guide Telescope by value, typed or filled from the telescope model catalog.

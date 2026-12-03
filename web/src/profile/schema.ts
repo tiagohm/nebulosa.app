@@ -40,7 +40,7 @@ import type { StarProfileSettings } from '../stars/starprofile.settings'
 // Version of the shape of the preferences and camera forms the server keeps (sync.ts). A value of any other version is
 // read as absent, never migrated, so a change to the shape of what is kept only raises this number; an added optional
 // field, which reads as its default, does not.
-export const PROFILE_SETTINGS_VERSION = 18
+export const PROFILE_SETTINGS_VERSION = 19
 
 // Application preferences that belong to a profile. Each preference is added here, with its default in
 // defaultSettings when it is not optional, and either kept by the server (PREFERENCES and the camera forms of sync.ts) or
@@ -64,8 +64,8 @@ export interface ProfileSettings {
 	// How the guiding graph under the camera tabs is shown; absent until changed, and then DEFAULT_GUIDING_GRAPH_VIEW
 	// holds. View state.
 	guidingGraph?: GuidingGraphView
-	// Forms of each physical camera edited so far, by saved connection id, then device id.
-	cameras: Record<string, Record<string, CameraSettings>>
+	// Forms of each physical camera edited so far, by its equipment id.
+	cameras: Record<string, CameraSettings>
 	// Star detection request edited in Images → Star Detection, shared by every document and by the frames of Auto
 	// Focus and Guiding, with the settings of each detector; absent until edited, and then DEFAULT_STAR_REQUEST holds.
 	starDetection?: StarDetectionRequest
@@ -95,29 +95,28 @@ export interface ProfileSettings {
 	// Guide telescope or lens of the profile's Equipment Setup, whose effective focal length gives guiding its pixel scale
 	// and calibration step; absent until entered. With an off-axis guider it holds the optics of the main telescope.
 	guideTelescope?: TelescopeOptics
-	// Host and port each Mount Remote Control listener was last started with, by saved connection id, then mount id, then
-	// protocol; absent until edited, and then DEFAULT_MOUNT_REMOTE_BINDINGS holds. A preference only: it never starts,
+	// Host and port each Mount Remote Control listener was last started with, by equipment id of the mount, then protocol; absent until edited, and then DEFAULT_MOUNT_REMOTE_BINDINGS holds. A preference only: it never starts,
 	// stops, or rebinds a listener.
-	mountRemoteControl?: Record<string, Record<string, Partial<Record<MountRemoteProtocol, MountRemoteBinding>>>>
-	// Settings each Meridian Flip Monitor was last applied with, by saved connection id, then mount id; absent until
+	mountRemoteControl?: Record<string, Partial<Record<MountRemoteProtocol, MountRemoteBinding>>>
+	// Settings each Meridian Flip Monitor was last applied with, by equipment id of the mount; absent until
 	// edited, and then DEFAULT_MERIDIAN_FLIP_SETTINGS holds. A preference only: it never enables, disables, or changes a
 	// running monitor, whose settings stay the ones it was enabled or updated with.
-	meridianFlipMonitor?: Record<string, Record<string, MeridianFlipSettings>>
-	// Policy of the Meridian Flip Executor of each mount, by saved connection id, then mount id; absent until edited, and then
+	meridianFlipMonitor?: Record<string, MeridianFlipSettings>
+	// Policy of the Meridian Flip Executor of each mount, by its equipment id; absent until edited, and then
 	// DEFAULT_MERIDIAN_FLIP_EXECUTOR_POLICY holds. A preference only: it never arms, disarms, or changes a running execution,
 	// which keeps the policy it was asked with.
-	meridianFlipExecutor?: Record<string, Record<string, MeridianFlipExecutorPolicy>>
-	// Guide pulse settings of the Mount dithers of each mount, by saved connection id, then mount id; absent until edited,
+	meridianFlipExecutor?: Record<string, MeridianFlipExecutorPolicy>
+	// Guide pulse settings of the Mount dithers of each mount, by its equipment id; absent until edited,
 	// and then DEFAULT_MOUNT_DITHER_SETTINGS holds. A preference only: a running capture keeps the snapshot of its request.
-	mountDither?: Record<string, Record<string, MountDitherSettings>>
-	// Focus offsets of the Equipment Setup, by saved connection id, then filter wheel id, then focuser id (the focuser
-	// whose steps they are in), then 0-based slot; absent until the first one. A slot without an entry has no offset,
+	mountDither?: Record<string, MountDitherSettings>
+	// Focus offsets of the Equipment Setup, by equipment id of the filter wheel, then equipment id of the focuser (the
+	// focuser whose steps they are in), then 0-based slot; absent until the first one. A slot without an entry has no offset,
 	// which is never zero. Sent with every filter change that applies them; never written to a device.
-	focusOffsets?: Record<string, Record<string, Record<string, Record<string, FocusOffsetEntry>>>>
-	// Dark filter of the Equipment Setup, by saved connection id, then filter wheel id: the slot the operator designated as
+	focusOffsets?: Record<string, Record<string, Record<string, FocusOffsetEntry>>>
+	// Dark filter of the Equipment Setup, by equipment id of the filter wheel: the slot the operator designated as
 	// holding an opaque blank; absent when none is. Sent with the light-blocked captures of the Main Camera, which move the
 	// wheel there and back; never written to a device.
-	darkFilter?: Record<string, Record<string, DarkFilterEntry>>
+	darkFilter?: Record<string, DarkFilterEntry>
 	// Appearance of the astrometric aids of solved images in Images (coordinates, grid, crosshair, scale bar, orientation);
 	// absent until edited, and then DEFAULT_IMAGE_ASTROMETRY holds. Whether a document shows its grid is the document's.
 	imageAstrometry?: ImageAstrometrySettings
@@ -481,13 +480,11 @@ export interface CameraSettings {
 	display?: DisplaySettings
 }
 
-// Physical camera the forms of a profile belong to: the saved connection that provides it and its device id, stable
-// across reconnections. Never a camera role, so a camera keeps its forms whatever role it takes.
+// Physical device the forms and preferences of a profile belong to: its equipment, whatever connection, endpoint, or
+// role reaches it. Never a role, so a camera keeps its forms whatever role it takes.
 export interface CameraIdentity {
-	// Id of the saved connection.
-	readonly connectionId: string
-	// Exact id of the camera.
-	readonly deviceId: string
+	// Id of the equipment (the inventory of the server).
+	readonly equipmentId: string
 }
 
 // Auto Focus form of one physical camera: the routine the next session starts with. The frames are taken with the
@@ -721,7 +718,7 @@ export const DEFAULT_TARGET_CENTERING_SETTINGS: TargetCenteringSettings = { expo
 // Answer of whether a guide camera turns with the rotator of the Equipment Setup (an off-axis guider behind it), for the
 // rotator assigned when it was given.
 export interface GuideCameraRotation {
-	// Id of the ROTATOR then.
+	// Equipment id of the ROTATOR then.
 	readonly rotator: string
 	// Whether the guide camera turns with the rotator.
 	readonly rotates: boolean

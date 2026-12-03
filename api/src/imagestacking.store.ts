@@ -95,7 +95,7 @@ export interface StackingCohortDecision {
 	// Key of its filter group, and of its acquisition settings.
 	readonly groupKey: string
 	readonly cohortKey: string
-	// Camera of the Equipment Catalog an operator declared for its lights, none of which names one; absent while none is.
+	// Camera equipment an operator declared for its lights, none of which names one; absent while none is.
 	readonly cameraId?: string
 	// Masters chosen; absent while none is.
 	readonly calibration?: StackingCalibration
@@ -293,7 +293,7 @@ export interface StackingSource {
 	readonly role: StackingRole
 	// Its filter: the name its header writes, trimmed, or the one an operator declared; None when neither names one.
 	readonly filterKey: string
-	// Camera of the Equipment Catalog the capture that saved it was bound to, read from the captured frames when it joined;
+	// Camera equipment the capture that saved it was bound to, read from the captured frames when it joined;
 	// absent for a frame no capture of this server recorded with a camera.
 	readonly cameraId?: string
 	// Key of its acquisition settings, its camera among them.

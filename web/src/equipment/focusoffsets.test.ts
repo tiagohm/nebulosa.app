@@ -1,18 +1,25 @@
 import { describe, expect, test } from 'bun:test'
+import type { DeviceSummary } from 'api'
 import { proxy } from 'valtio'
-import { activeProfile, assignDevice, newProfile, type ProfileState, selectConnection } from '../profile/profile'
+import { activeProfile, assignEquipment, newProfile, type ProfileState, selectConnection } from '../profile/profile'
 import { clearDarkFilter, setDarkFilter } from './darkfilter'
 import { sameFilterName } from './filterslots'
 import { focusOffsetPreview, focusOffsetRows, focusOffsetSnapshot, hasFocusOffsets, relativeOffset, saveCalibratedOffsets, setFocusOffset, setupFocusOffsets, setupFocusOffsetTable } from './focusoffsets'
 
 const WHEEL = { count: 4, names: ['L', 'Ha', ' oiii ', ''] }
 
+function focuser(id: string, equipmentId: string): DeviceSummary {
+	return { id, type: 'focuser', name: id, connected: true, connectionId: 'server', hardwareId: id, interfaces: ['focuser'], driver: { executable: '', version: '' }, equipmentId }
+}
+
+const RUNTIME = { devices: [focuser('focuser-1', 'focuser'), focuser('other-1', 'other')] }
+
 function load() {
 	const state = proxy<ProfileState>({ profiles: [newProfile('Default')], activeId: '', open: false })
 	state.activeId = state.profiles[0].id
 	selectConnection(state, 'c')
-	assignDevice(state, 'FILTER_WHEEL', { id: 'wheel', name: 'Wheel' })
-	assignDevice(state, 'FOCUSER', { id: 'focuser', name: 'Focuser' })
+	assignEquipment(state, 'FILTER_WHEEL', 'wheel')
+	assignEquipment(state, 'FOCUSER', 'focuser')
 	return state
 }
 
@@ -52,12 +59,13 @@ describe('focus offsets', () => {
 	test('the offsets of another focuser or without a focuser are not the setup’s', () => {
 		const state = load()
 		setFocusOffset(state, 1, 'Ha', 40)
-		expect(setupFocusOffsets(activeProfile(state), WHEEL, 'server')).toEqual({ focuser: { connectionId: 'server', deviceId: 'focuser' }, offsets: [null, 40, null, null] })
-		expect(setupFocusOffsets(activeProfile(state), WHEEL, undefined)).toBeUndefined()
+		expect(setupFocusOffsets(activeProfile(state), WHEEL, 'server', RUNTIME)).toEqual({ focuser: { connectionId: 'server', deviceId: 'focuser-1' }, offsets: [null, 40, null, null] })
+		expect(setupFocusOffsets(activeProfile(state), WHEEL, 'server', { devices: [] })).toBeUndefined()
+		expect(setupFocusOffsets(activeProfile(state), WHEEL, undefined, RUNTIME)).toBeUndefined()
 
-		assignDevice(state, 'FOCUSER', { id: 'other', name: 'Other' })
+		assignEquipment(state, 'FOCUSER', 'other')
 		expect(hasFocusOffsets(setupFocusOffsetTable(activeProfile(state)), WHEEL)).toBeFalse()
-		expect(setupFocusOffsets(activeProfile(state), WHEEL, 'server')).toBeUndefined()
+		expect(setupFocusOffsets(activeProfile(state), WHEEL, 'server', RUNTIME)).toBeUndefined()
 	})
 
 	test('the preview says what the change does to the focuser', () => {
@@ -81,10 +89,10 @@ describe('focus offsets', () => {
 		expect(hasFocusOffsets(table, WHEEL, 0)).toBeTrue()
 
 		setDarkFilter(state, 2, 'oiii')
-		expect(setupFocusOffsets(activeProfile(state), WHEEL, 'server')?.offsets).toEqual([0, 40, null, null])
+		expect(setupFocusOffsets(activeProfile(state), WHEEL, 'server', RUNTIME)?.offsets).toEqual([0, 40, null, null])
 		// Clearing the designation brings the hidden offset back.
 		clearDarkFilter(state)
-		expect(setupFocusOffsets(activeProfile(state), WHEEL, 'server')?.offsets).toEqual([0, 40, 25, null])
+		expect(setupFocusOffsets(activeProfile(state), WHEEL, 'server', RUNTIME)?.offsets).toEqual([0, 40, 25, null])
 
 		const offsets = [0, 40, null, null]
 		expect(focusOffsetPreview(offsets, WHEEL, 0, 2, 2)).toBe('The focuser stays: dark filter.')

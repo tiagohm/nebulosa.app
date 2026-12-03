@@ -3,7 +3,7 @@ import { useSnapshot } from 'valtio'
 import { DeviceLink } from '../equipment-control/DeviceLink'
 import type { RoleDevice } from '../equipment/useEquipment'
 import { formatArcsec, formatFixed } from '../format'
-import { activeProfile, ditherSettings, guidingSettings, mountDitherSettings, profileState, setDitherSettings, setMountDitherSettings } from '../profile/profile'
+import { activeProfile, deviceIdentity, ditherSettings, guidingSettings, mountDitherSettings, profileState, setDitherSettings, setMountDitherSettings } from '../profile/profile'
 import { type CameraAcquisitionSettings, type CameraDitherSettings, type CameraIdentity, DITHER_MAXIMUM_AMOUNT, DITHER_MAXIMUM_EVERY_FRAMES, DITHER_MAXIMUM_SETTLE, DITHER_MINIMUM_AMOUNT, GUIDING_MAXIMUM_PULSE, GUIDING_MINIMUM_PULSE, type MountDitherSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { Checkbox } from '../ui/Checkbox'
@@ -61,10 +61,9 @@ export interface DitherDevices {
 	readonly guideOutput: RoleDevice
 }
 
-// Identity of a device of the setup for its forms in the profile: the saved connection of the camera's forms and its
-// device id.
+// Identity of a device of the setup for its forms in the profile, while the camera has forms of its own: its equipment.
 function formIdentity(camera: CameraIdentity | undefined, role: RoleDevice): CameraIdentity | undefined {
-	return camera && role.device ? { connectionId: camera.connectionId, deviceId: role.device.id } : undefined
+	return camera ? deviceIdentity(role.device) : undefined
 }
 
 // Returns the dither the next capture of a camera sends, or why it cannot start, from its dithering preferences and the

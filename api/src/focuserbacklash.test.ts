@@ -3,41 +3,58 @@ import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { AppDatabase } from './database'
+import { insertEquipment } from './equipment.fixture'
 import { DEFAULT_FOCUSER_BACKLASH, FocuserBacklashStore } from './focuserbacklash'
 
 const root = mkdtempSync(join(tmpdir(), 'nebulosa-backlash-'))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
-test('a focuser never saved has the compensation disabled', () => {
-	const store = new FocuserBacklashStore(AppDatabase.memory())
-	expect(store.get('c', 'f')).toEqual(DEFAULT_FOCUSER_BACKLASH)
+// A database in memory with the focusers 'f' and 'g'.
+function focusers(database = AppDatabase.memory()) {
+	insertEquipment(database, 'f', 'focuser')
+	insertEquipment(database, 'g', 'focuser')
+	return database
+}
+
+test('a focuser never saved, or without equipment, has the compensation disabled', () => {
+	const store = new FocuserBacklashStore(focusers())
+	expect(store.get('f')).toEqual(DEFAULT_FOCUSER_BACKLASH)
+	expect(store.get(undefined)).toEqual(DEFAULT_FOCUSER_BACKLASH)
 })
 
-test('saved settings survive a restart and belong to one focuser of one connection', () => {
+test('saved settings survive a restart and belong to the equipment of one focuser', () => {
 	const file = join(root, 'restart', 'nebulosa.sqlite')
-	const database = new AppDatabase(file)
-	const outcome = new FocuserBacklashStore(database).save('c1', 'f', { enabled: true, mode: 'ABSOLUTE', backlashIn: 40, backlashOut: 25 }, 0)
+	const database = focusers(new AppDatabase(file))
+	const outcome = new FocuserBacklashStore(database).save('f', { enabled: true, mode: 'ABSOLUTE', backlashIn: 40, backlashOut: 25 }, 0)
 	expect(outcome).toEqual({ status: 'saved', settings: { enabled: true, mode: 'ABSOLUTE', backlashIn: 40, backlashOut: 25, revision: 1 } })
 	database.close()
 
 	const reopened = new AppDatabase(file)
 	const restarted = new FocuserBacklashStore(reopened)
-	expect(restarted.get('c1', 'f')).toEqual({ enabled: true, mode: 'ABSOLUTE', backlashIn: 40, backlashOut: 25, revision: 1 })
-	expect(restarted.get('c2', 'f')).toEqual(DEFAULT_FOCUSER_BACKLASH)
+	expect(restarted.get('f')).toEqual({ enabled: true, mode: 'ABSOLUTE', backlashIn: 40, backlashOut: 25, revision: 1 })
+	expect(restarted.get('g')).toEqual(DEFAULT_FOCUSER_BACKLASH)
 	reopened.close()
 })
 
+test('the settings of a focuser are deleted with its equipment', () => {
+	const database = focusers()
+	const store = new FocuserBacklashStore(database)
+	store.save('f', { enabled: true, mode: 'OVERSHOOT', backlashIn: 10, backlashOut: 10 }, 0)
+	database.db.query("DELETE FROM equipment WHERE equipment_id = 'f'").run()
+	expect(store.get('f')).toEqual(DEFAULT_FOCUSER_BACKLASH)
+})
+
 test('a save from an outdated revision is refused', () => {
-	const store = new FocuserBacklashStore(AppDatabase.memory())
-	store.save('c', 'f', { enabled: true, mode: 'OVERSHOOT', backlashIn: 10, backlashOut: 10 }, 0)
-	const outcome = store.save('c', 'f', { enabled: false, mode: 'OVERSHOOT', backlashIn: 0, backlashOut: 0 }, 0)
+	const store = new FocuserBacklashStore(focusers())
+	store.save('f', { enabled: true, mode: 'OVERSHOOT', backlashIn: 10, backlashOut: 10 }, 0)
+	const outcome = store.save('f', { enabled: false, mode: 'OVERSHOOT', backlashIn: 0, backlashOut: 0 }, 0)
 	expect(outcome).toEqual({ status: 'conflict', settings: { enabled: true, mode: 'OVERSHOOT', backlashIn: 10, backlashOut: 10, revision: 1 } })
 })
 
 test('a save that cannot be written throws and changes nothing', () => {
-	const database = AppDatabase.memory()
+	const database = focusers()
 	const store = new FocuserBacklashStore(database)
 	database.db.run('PRAGMA query_only = ON')
-	expect(() => store.save('c', 'f', { enabled: true, mode: 'OVERSHOOT', backlashIn: 10, backlashOut: 10 }, 0)).toThrow()
-	expect(store.get('c', 'f')).toEqual(DEFAULT_FOCUSER_BACKLASH)
+	expect(() => store.save('f', { enabled: true, mode: 'OVERSHOOT', backlashIn: 10, backlashOut: 10 }, 0)).toThrow()
+	expect(store.get('f')).toEqual(DEFAULT_FOCUSER_BACKLASH)
 })

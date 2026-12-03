@@ -9,7 +9,7 @@ import { cameraTabKey } from '../../images/cameratabs'
 import { imagesState } from '../../images/images'
 import { openCameraTool } from '../../images/opencameratool'
 import { CameraPlateSolvingSection } from '../../platesolving/CameraPlateSolvingSection'
-import { activeProfile, autoFocusSettings, cameraPlateSolving, exposureSettings, profileCamera, profileState, starDetectionSettings, targetCenteringSettings } from '../../profile/profile'
+import { activeProfile, autoFocusSettings, cameraPlateSolving, exposureSettings, deviceIdentity, profileState, starDetectionSettings, targetCenteringSettings } from '../../profile/profile'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { detectionSummary } from '../../stars/StarRequestControls'
 import { Button } from '../../ui/Button'
@@ -43,7 +43,7 @@ export function MeridianFlipToolSections({ camera, focuser, policy }: MeridianFl
 	// The tools open on the camera tab, which exists only while the camera is connected.
 	const tab = images.documents.some((document) => document.key === cameraTabKey(device.connectionId, device.id))
 
-	const identity = profileCamera(profile, device.id)
+	const identity = deviceIdentity(device)
 	const capabilities = watchedDeviceState(control, 'camera', device)
 	const exposure = exposureSettings(profile.settings, identity)
 	const solving = cameraPlateSolving(profile.settings, identity)

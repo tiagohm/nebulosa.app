@@ -82,7 +82,7 @@ export function geometryKeyOf(metadata: HeaderMetadata) {
 	return `${metadata.width}x${metadata.height}x${metadata.channels}|origin=${metadata.originX ?? '?'},${metadata.originY ?? '?'}|bin=${metadata.binX.value ?? '?'}x${metadata.binY.value ?? '?'}|cfa=${metadata.cfa ?? ''}@${metadata.bayerOffsetX ?? 0},${metadata.bayerOffsetY ?? 0}`
 }
 
-// Returns what the masters of one frame are matched against: the camera of the Equipment Catalog that took it (cameraId),
+// Returns what the masters of one frame are matched against: the equipment of the camera that took it (cameraId),
 // and its own geometry, settings, exposure in seconds, sensor temperature in degrees Celsius, and filter, each only when
 // its header records it.
 export function frameTarget(metadata: HeaderMetadata, cameraId: string): CalibrationTarget {

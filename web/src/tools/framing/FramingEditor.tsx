@@ -2,8 +2,8 @@ import type { FramingCamera, FramingDocument, FramingOpticsSource, FramingSetupO
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { CameraModelSearch } from '../../equipment/CameraModelSearch'
-import { catalogState } from '../../equipment/catalog'
 import { EquipmentSetupButton } from '../../equipment/EquipmentSetupButton'
+import { cameraEquipment, inventoryState } from '../../equipment/inventory'
 import { CAMERA_ROLES, type CameraRole, roleDefinition } from '../../equipment/roles'
 import { TelescopeModelSearch } from '../../equipment/TelescopeModelSearch'
 import { formatPixelSize, MISSING, formatSentence } from '../../format'
@@ -26,7 +26,7 @@ import { showFraming } from './framing'
 
 // Editor of a framing, the contextual panel of the Framing tool, readout first: why the last write failed or conflicted
 // when it did, the field of view and the rotation of the sensor, where the telescope and camera come from (the Equipment
-// Setup of the active profile, a camera of the Equipment Catalog, a model of the AstroBin equipment database, or typed by
+// Setup of the active profile, a camera of the inventory, a model of the AstroBin equipment database, or typed by
 // hand) with their values, and last its name, Duplicate, and Delete. Its save status is shown in the panel header
 // (SaveStatus). Every edit becomes a draft written a moment later (framings.ts); changing a source keeps the values shown
 // as the copy the framing falls back to. The pseudo-framings of the Equipment Setup's Main Camera and Guide Camera are
@@ -43,7 +43,7 @@ const SETUP_OPTICS: readonly FramingSetupOptics[] = ['mainTelescope', 'guideTele
 
 // Display name of a source.
 function sourceName(source: FramingOpticsSource) {
-	return source === 'setup' ? 'Equipment Setup' : source === 'catalog' ? 'Equipment Catalog' : source === 'model' ? 'Equipment model' : 'Entered by hand'
+	return source === 'setup' ? 'Equipment Setup' : source === 'catalog' ? 'Inventory' : source === 'model' ? 'Equipment model' : 'Entered by hand'
 }
 
 // Label and tone of each save status.
@@ -54,11 +54,11 @@ const SAVE_STATUS: Readonly<Record<ReturnType<typeof framingSaveStatus>, { reado
 	failed: { label: 'Not saved', tone: 'danger' },
 }
 
-// Says where the sensor of a camera role comes from: its report at full frame, the sensor the Equipment Catalog declares
-// for the camera it is bound to, or the report completed with declared values.
+// Says where the sensor of a camera role comes from: its report at full frame, the sensor declared for the equipment
+// assigned to the role, or the report completed with declared values.
 function sensorOriginText({ origin, catalogCamera }: Pick<RoleSensor, 'origin' | 'catalogCamera'>, device: string) {
-	if (origin === 'catalog') return `Declared for ${catalogCamera} in the Equipment Catalog; the ${device} has not reported its sensor.`
-	if (origin === 'completed') return `Reported by the ${device} device, completed with what the Equipment Catalog declares for ${catalogCamera}.`
+	if (origin === 'catalog') return `Declared for ${catalogCamera} in the inventory; the ${device} has not reported its sensor.`
+	if (origin === 'completed') return `Reported by the ${device} device, completed with what the inventory declares for ${catalogCamera}.`
 	return `Reported by the ${device} device at full frame.`
 }
 
@@ -275,7 +275,7 @@ interface CameraSectionProps {
 
 // Source and sensor of the camera of a framing.
 function CameraSection({ camera, resolved, onChange }: CameraSectionProps) {
-	const { cameras } = useSnapshot(catalogState)
+	const cameras = cameraEquipment(useSnapshot(inventoryState).equipment)
 	const offered = cameras.filter((e) => !e.archived || e.id === camera.cameraId)
 	const sensor = resolved.optics.sensor
 	const { roleSensor, missingCamera } = resolved.camera
@@ -305,7 +305,7 @@ function CameraSection({ camera, resolved, onChange }: CameraSectionProps) {
 						</>
 					) : (
 						<>
-							<Notice>The {resolved.camera.label} has not reported its sensor: assign and connect it in the Equipment Setup, or declare the sensor of the camera it is bound to in the Equipment Catalog.</Notice>
+							<Notice>The {resolved.camera.label} has not reported its sensor: assign and connect it in the Equipment Setup, or declare the sensor of its equipment in the Equipment Setup → Inventory.</Notice>
 							<EquipmentSetupButton />
 						</>
 					)}
@@ -326,10 +326,10 @@ function CameraSection({ camera, resolved, onChange }: CameraSectionProps) {
 							format={(id) => cameras.find((e) => e.id === id)?.name ?? 'Deleted camera'}
 						/>
 					) : (
-						<Notice>The Equipment Catalog has no camera yet; add one in Settings → Equipment Catalog.</Notice>
+						<Notice>The inventory has no camera yet; a camera joins it once it is connected.</Notice>
 					)}
 					<SensorRows sensor={sensor} />
-					<Notice>{resolved.camera.deleted ? 'The camera was deleted from the Equipment Catalog; its last sensor is kept.' : 'The sensor the camera declares comes from Settings → Equipment Catalog.'}</Notice>
+					<Notice>{resolved.camera.deleted ? 'The camera was deleted from the inventory; its last sensor is kept.' : 'The sensor the camera declares comes from the Equipment Setup → Inventory.'}</Notice>
 				</>
 			)}
 			{camera.source === 'model' && (

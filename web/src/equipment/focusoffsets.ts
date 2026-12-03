@@ -2,11 +2,12 @@ import type { FilterFocusOffsets, FocusOffsetCalibrationResult } from 'api'
 import { activeProfile, activeSetup, nestedObject, type ProfileState } from '../profile/profile'
 import type { FocusOffsetEntry, Profile, ProfileSettings } from '../profile/schema'
 import { setupDarkSlot } from './darkfilter'
+import { type DeviceView, deviceState, roleDevice } from './equipment'
 import { filterSlotName, sameFilterName, type WheelSlots } from './filterslots'
 
 // Focus offsets of the Equipment Setup: the focuser displacement, in steps of the setup's Focuser, that keeps the image in
-// focus through each filter of the setup's Filter Wheel, kept in the profile by saved connection, wheel, focuser, and
-// slot. Only differences matter, and a slot without an offset is unknown, never zero. Each entry keeps the name of the
+// focus through each filter of the setup's Filter Wheel, kept in the profile by the equipment of the wheel and of the
+// focuser, and slot, so they follow the devices whatever connection reaches them. Only differences matter, and a slot without an offset is unknown, never zero. Each entry keeps the name of the
 // slot it was entered for, so an offset whose slot the wheel names otherwise now is stale and unknown until entered again
 // or kept for the new name. The dark filter of the Equipment Setup (darkfilter.ts) never has an offset: nothing can be
 // focused through an opaque blank, so a change to or from it leaves the focuser, and an offset saved for its slot before it
@@ -34,16 +35,16 @@ export interface FocusOffsetRow {
 // Empty table.
 const EMPTY_TABLE: FocusOffsetTable = {}
 
-// Returns the table of a wheel and a focuser of a saved connection in settings; empty when none was entered.
-export function focusOffsetTable(settings: Pick<ProfileSettings, 'focusOffsets'>, connectionId: string | undefined, wheelId: string | undefined, focuserId: string | undefined): FocusOffsetTable {
-	if (!connectionId || !wheelId || !focuserId) return EMPTY_TABLE
-	return settings.focusOffsets?.[connectionId]?.[wheelId]?.[focuserId] ?? EMPTY_TABLE
+// Returns the table of the equipment of a wheel and of a focuser in settings; empty when none was entered.
+export function focusOffsetTable(settings: Pick<ProfileSettings, 'focusOffsets'>, wheelId: string | undefined, focuserId: string | undefined): FocusOffsetTable {
+	if (wheelId === undefined || focuserId === undefined) return EMPTY_TABLE
+	return settings.focusOffsets?.[wheelId]?.[focuserId] ?? EMPTY_TABLE
 }
 
 // Returns the table of the Filter Wheel and Focuser of the active setup of a profile; empty without either.
 export function setupFocusOffsetTable(profile: Pick<Profile, 'connectionId' | 'equipment' | 'settings'>): FocusOffsetTable {
 	const setup = activeSetup(profile)
-	return focusOffsetTable(profile.settings, profile.connectionId, setup.FILTER_WHEEL?.id, setup.FOCUSER?.id)
+	return focusOffsetTable(profile.settings, setup.FILTER_WHEEL?.equipmentId, setup.FOCUSER?.equipmentId)
 }
 
 // Returns the rows of a table for the slots of a wheel, flagging dark, the dark slot (0-based) when one is designated;
@@ -95,15 +96,16 @@ export function focusOffsetPreview(offsets: readonly (number | null)[], wheel: P
 }
 
 // Returns the focus offsets a filter change of the active setup sends, the focuser named on server (the id of the open
-// connection of the profile's saved connection), or undefined without a server, a Focuser, or an offset for the wheel it
-// reports. The dark filter of the setup has none.
-export function setupFocusOffsets(profile: Pick<Profile, 'connectionId' | 'equipment' | 'settings'>, wheel: WheelSlots | undefined, server: string | undefined): FilterFocusOffsets | undefined {
+// connection of the profile's saved connection) by the device of the Focuser among the devices of runtime, or undefined
+// without a server, a Focuser present, or an offset for the wheel it reports. The dark filter of the setup has none.
+export function setupFocusOffsets(profile: Pick<Profile, 'connectionId' | 'equipment' | 'settings'>, wheel: WheelSlots | undefined, server: string | undefined, runtime: Pick<DeviceView, 'devices'> = deviceState): FilterFocusOffsets | undefined {
 	const setup = activeSetup(profile)
-	if (!server || !setup.FOCUSER || !wheel) return undefined
+	const focuser = roleDevice(setup, 'FOCUSER', runtime)
+	if (!server || !focuser || !wheel) return undefined
 	const table = setupFocusOffsetTable(profile)
 	const dark = setupDarkSlot(profile, wheel)
 	if (!hasFocusOffsets(table, wheel, dark)) return undefined
-	return { focuser: { connectionId: server, deviceId: setup.FOCUSER.id }, offsets: focusOffsetSnapshot(table, wheel, dark) }
+	return { focuser: { connectionId: server, deviceId: focuser.id }, offsets: focusOffsetSnapshot(table, wheel, dark) }
 }
 
 // Returns the offsets of a table re-expressed so the slot reference reads 0, for display only; undefined when the
@@ -114,15 +116,13 @@ export function relativeOffset(table: FocusOffsetTable, reference: number, slot:
 	return base && entry ? entry.offset - base.offset : undefined
 }
 
-// Returns the table of the active setup to edit, created when absent; undefined without a connection, a Filter Wheel, or
-// a Focuser.
+// Returns the table of the active setup to edit, created when absent; undefined without a Filter Wheel or a Focuser.
 function editableTable(state: ProfileState): Record<string, FocusOffsetEntry> | undefined {
 	const profile = activeProfile(state)
 	const setup = activeSetup(profile)
-	if (!profile.connectionId || !setup.FILTER_WHEEL || !setup.FOCUSER) return undefined
+	if (!setup.FILTER_WHEEL || !setup.FOCUSER) return undefined
 	profile.settings.focusOffsets ??= {}
-	const wheels = nestedObject(profile.settings.focusOffsets, profile.connectionId)
-	return nestedObject(nestedObject(wheels, setup.FILTER_WHEEL.id), setup.FOCUSER.id)
+	return nestedObject(nestedObject(profile.settings.focusOffsets, setup.FILTER_WHEEL.equipmentId), setup.FOCUSER.equipmentId)
 }
 
 // Saves the offset of a slot (0-based) of the active setup for the slot name, in steps (rounded); undefined removes it.

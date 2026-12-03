@@ -4,9 +4,9 @@ import { useSnapshot } from 'valtio'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
 import { DeviceLink } from '../equipment-control/DeviceLink'
 import { type RoleAvailability, roleAvailability } from '../equipment/availability'
-import { CatalogCameraNotice, useBoundCamera } from '../equipment/CatalogCameraNotice'
 import { darkFilterRequest, darkFilterStatus, setupDarkFilter } from '../equipment/darkfilter'
 import { deviceState, openEquipmentSetup } from '../equipment/equipment'
+import { EquipmentNotice, useEquipmentWarning } from '../equipment/EquipmentNotice'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import type { RoleDevice } from '../equipment/useEquipment'
 import { FileExplorerModal } from '../files/FileExplorerModal'
@@ -136,7 +136,7 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 	const [choosingDirectory, setChoosingDirectory] = useState(false)
 	// Group expanded for editing, by index; the others show as one-line rows.
 	const [expanded, setExpanded] = useState<number>()
-	const catalogCamera = useBoundCamera(device)
+	const equipmentWarning = useEquipmentWarning(device)
 	const profile = activeProfile(profiles)
 	const settings = darkLibraryWizardSettings(profile.settings, identity)
 	const exposure = exposureSettings(profile.settings, identity)
@@ -169,7 +169,7 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 		...(coverAssigned && { cover: roleAvailability('COVER', cover, operations, coverState && !coverState.canPark ? 'The cover cannot be opened and closed.' : undefined) }),
 	}
 	const blocker = running ? undefined : darkLibraryWizardBlocker(availabilities, settings, formProtection, darkStatus, capabilities)
-	const startBlocker = blocker ?? (catalogCamera === undefined ? 'Bind the camera to a camera of the Equipment Catalog first.' : undefined)
+	const startBlocker = blocker ?? (equipmentWarning === undefined ? undefined : `${equipmentWarning}.`)
 	const capture = running && session ? session.capture : darkLibraryWizardCapture(exposure, capabilities)
 	const estimate = darkLibraryWizardEstimate(groups, capture, capabilities)
 	const sensorTemperature = capabilities?.temperature === undefined ? undefined : formatTemperature(capabilities.temperature)
@@ -275,7 +275,7 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 							</Notice>
 						)
 					))}
-				{!running && <CatalogCameraNotice device={device} lead="Frames will be recorded against" purpose="to acquire calibration frames" />}
+				{!running && <EquipmentNotice device={device} lead="Frames will be recorded against" />}
 				{session?.pauseRequested && <Notice>A paused session keeps its devices, so other operations stay blocked until Resume or Stop.</Notice>}
 				{error && <Notice error>{formatSentence(error)}</Notice>}
 				{session && running && <SessionReadings session={session} />}

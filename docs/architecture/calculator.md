@@ -14,7 +14,7 @@ The Calculator gathers these answers in one place, computed from the operator's 
 ## Relations
 
 - Uses the formulas of `nebulosa/src/astronomy/formulas` of the toolkit (`core`), and `resolveFraming`, so its field of view matches that of the framings.
-- Imports an optical configuration by value from the Main or Guide Camera of the active profile's Equipment Setup, from a camera of the [Equipment Catalog](equipment-catalog.md), or from a framing of the [Framing](framing.md) tool (`sources.ts`).
+- Imports an optical configuration by value from the Main or Guide Camera of the active profile's Equipment Setup, from a camera of the inventory of equipment ([Equipment Identity](equipment-identity.md)), or from a framing of the [Framing](framing.md) tool (`sources.ts`).
 - Fills a sensor from the camera model catalog and native optics from the telescope model catalog, both bundled by `web`.
 - Hosted by the Tools workspace (see [Tools Integration](tools-integration.md)); the URL names the calculator shown.
 - Involves no route, event, operation, or device: everything runs in the browser.

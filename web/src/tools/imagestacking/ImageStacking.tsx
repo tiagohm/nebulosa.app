@@ -1,7 +1,7 @@
 import type { Evidenced, Page, StackingFilterGroup, StackingFrameSummary, StackingImportCandidate, StackingSourceDetail } from 'api'
 import { type SubmitEvent, useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { catalogCameraName, catalogState } from '../../equipment/catalog'
+import { equipmentName, inventoryState } from '../../equipment/inventory'
 import { FileExplorerModal } from '../../files/FileExplorerModal'
 import { IMAGE_EXTENSIONS } from '../../files/files'
 import { formatByteSize, formatCount, formatDuration, formatExposureTime, formatPixelLength, formatSentence, formatTemperature, formatZonedDateTime, MISSING } from '../../format'
@@ -416,7 +416,7 @@ function FramesView({ selected, onSelect, onImport }: { readonly selected?: stri
 function FramePanel({ onRemoved }: { readonly onRemoved: () => void }) {
 	const timeZone = useActiveTimeZone()
 	const { frame, frameMissing, pending } = useSnapshot(imageStackingRuntime)
-	const { cameras } = useSnapshot(catalogState)
+	const { equipment } = useSnapshot(inventoryState)
 
 	if (!frame) {
 		return frameMissing ? (
@@ -454,7 +454,7 @@ function FramePanel({ onRemoved }: { readonly onRemoved: () => void }) {
 				<DataRow label="Image">{`${metadata.width}×${metadata.height}×${metadata.channels}, BITPIX ${metadata.bitpix}${metadata.cfa ? `, ${metadata.cfa}` : ''}`}</DataRow>
 				<EvidencedReadout label="Filter" value={metadata.filter} />
 				<DataRow label="Target">{frame.object ?? 'Unknown'}</DataRow>
-				<DataRow label="Camera">{frame.cameraId === undefined ? `${metadata.cameraName ?? 'Unknown'} (not recorded by a capture)` : catalogCameraName(cameras, frame.cameraId)}</DataRow>
+				<DataRow label="Camera">{frame.cameraId === undefined ? `${metadata.cameraName ?? 'Unknown'} (not recorded by a capture)` : equipmentName(equipment, frame.cameraId)}</DataRow>
 				<EvidencedReadout label="Exposure" value={metadata.exposure} format={(value) => formatExposureTime(value / 1000000)} />
 				<DataRow label="Settings">{settingsText(metadata)}</DataRow>
 				<EvidencedReadout label="Sensor" value={metadata.sensorTemperature} format={formatTemperature} />

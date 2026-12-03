@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useSnapshot } from 'valtio'
 import { controlRuntime } from '../equipment-control/control'
-import { cameraBindingsState, catalogState } from '../equipment/catalog'
+import { inventoryState } from '../equipment/inventory'
 import { useRoleDevice } from '../equipment/useEquipment'
 import { activeProfile, activeSetup, profileState } from '../profile/profile'
 import { mountRuntime, watchMount } from './mount'
@@ -37,10 +37,10 @@ export function useWatchCameraSensors() {
 }
 
 // Returns the sensor of each camera role of the active profile for the field of view (roleSensors): what its camera
-// reports, completed by what the Equipment Catalog declares for it, following the cameras, the profile's Equipment
-// Setup, the bindings, and the catalog.
+// reports, completed by what is declared for the equipment assigned to it, following the cameras, the profile's
+// Equipment Setup, and the inventory.
 export function useRoleSensors() {
 	const setup = activeSetup(activeProfile(useSnapshot(profileState)))
-	const devices = { MAIN_CAMERA: setup.MAIN_CAMERA?.id, GUIDE_CAMERA: setup.GUIDE_CAMERA?.id }
-	return roleSensors(useSnapshot(sensorRuntime), useSnapshot(controlRuntime), devices, useSnapshot(cameraBindingsState), useSnapshot(catalogState))
+	const equipment = { MAIN_CAMERA: setup.MAIN_CAMERA?.equipmentId, GUIDE_CAMERA: setup.GUIDE_CAMERA?.equipmentId }
+	return roleSensors(useSnapshot(sensorRuntime), useSnapshot(controlRuntime), equipment, useSnapshot(inventoryState).equipment)
 }

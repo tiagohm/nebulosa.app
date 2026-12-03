@@ -8,23 +8,28 @@ import { Button } from '../ui/Button'
 import { ConfirmButton } from '../ui/ConfirmButton'
 import { Modal, ModalActions } from '../ui/Modal'
 import { moveIndex } from '../ui/navigation'
-import { deviceState, type EquipmentTab, switchSetup } from './equipment'
+import { deviceState, type EquipmentTab, roleDevice, switchSetup } from './equipment'
 import { EquipmentDevices } from './EquipmentDevices'
+import { EquipmentInventory } from './EquipmentInventory'
 import { EquipmentRelations } from './EquipmentRelations'
+import { inventoryState } from './inventory'
 import { unansweredRelations } from './relations'
 import { ROLES } from './roles'
 import { useWatchedDevices } from './useEquipment'
 
-// Modal of the active profile's Equipment Setup, the one place that says which devices work together and how. It has two
-// tabs: Devices assigns the devices of the profile's connection to the equipment roles and connects or disconnects them
-// one by one (EquipmentDevices), and Relations holds every setting that ties parts of the setup together, such as the
-// telescope a camera looks through (EquipmentRelations); its label counts the relations waiting for an answer. Connect
+// Modal of the active profile's Equipment Setup, the one place that says which devices work together and how, and what
+// each physical device is. It has three tabs: Devices assigns the equipment of the devices of the profile's connection to
+// the equipment roles and connects or disconnects them one by one (EquipmentDevices); Relations holds every setting that
+// ties parts of the setup together, such as the telescope a camera looks through (EquipmentRelations), its label counting
+// the relations waiting for an answer; and Inventory lists every physical device the server knows, shared by every
+// profile, with what is not tied to a role: absent and archived equipment, notes, declared sensors, merges, and splits
+// (EquipmentInventory), its label counting the devices waiting for a confirmation. Connect
 // all and Disconnect all switch every assigned device; Disconnect all asks first, since it drops the whole rig, and
 // closing the modal never disconnects anything. Without a connection, or while its server is not connected, the
 // Devices tab says how to fix it, and the relations that need no device stay editable.
 
 // Tabs in display order.
-const TABS: readonly EquipmentTab[] = ['devices', 'relations']
+const TABS: readonly EquipmentTab[] = ['devices', 'relations', 'inventory']
 
 // Equipment Setup modal, shown while deviceState.open is true; works on the active profile only.
 export function EquipmentModal() {
@@ -32,6 +37,7 @@ export function EquipmentModal() {
 	const profiles = useSnapshot(profileState)
 	const { connections, servers, loading, errors } = useSnapshot(connectionState)
 	const runtime = useWatchedDevices()
+	const { devices: resolutions } = useSnapshot(inventoryState)
 	const operations = useSnapshot(operationsState)
 	const profile = activeProfile(profiles)
 	const setup = activeSetup(profile)
@@ -42,13 +48,13 @@ export function EquipmentModal() {
 	const connectionError = connection && errors[connection.id]
 	// Assigned devices present on the connection, and those without a pending request: the ones Connect all or
 	// Disconnect all would switch.
-	const assignedIds = new Set(Object.values(setup).map((assignment) => assignment?.id))
+	const assignedIds = new Set(ROLES.flatMap(({ role }) => roleDevice(setup, role, runtime)?.id ?? []))
 	const present = runtime.devices.filter((d) => assignedIds.has(d.id))
 	const idle = present.filter((d) => !runtime.pending[d.id])
 	const toConnect = idle.filter((d) => !d.connected)
 	const toDisconnect = idle.filter((d) => d.connected)
 	// Roles whose device Disconnect all would disconnect, named by role since devices of one driver can share a name.
-	const disconnectRoles = ROLES.filter((definition) => toDisconnect.some((d) => d.id === setup[definition.role]?.id)).map((definition) => definition.label)
+	const disconnectRoles = ROLES.filter((definition) => toDisconnect.some((d) => d.id === roleDevice(setup, definition.role, runtime)?.id)).map((definition) => definition.label)
 	// Why Connect all or Disconnect all cannot run, as their tooltip.
 	const offlineReason = connection && !serverOpen ? `Connect ${connection.name} to list its devices` : undefined
 	const connectAllReason = offlineReason ?? (present.length === 0 ? 'No assigned device is on this connection' : toConnect.length === 0 ? 'Every assigned device is connected or switching' : undefined)
@@ -57,6 +63,8 @@ export function EquipmentModal() {
 	const endedByAll = operationsEndedBy(operations, toDisconnect)
 	const assignedCount = ROLES.filter(({ role }) => setup[role] !== undefined).length
 	const unanswered = unansweredRelations(profile)
+	// Devices of the open connections waiting for the operator: a suggestion to confirm, or a conflict.
+	const pendingDevices = Object.values(resolutions).filter((resolution) => resolution.suggestion !== undefined || resolution.status === 'conflict').length
 
 	// Closes this modal.
 	function close() {
@@ -77,6 +85,12 @@ export function EquipmentModal() {
 	// Label of each tab, with what it holds: the roles assigned, or the relations waiting for an answer.
 	function tabLabel(value: EquipmentTab) {
 		if (value === 'devices') return <TabLabel aside={`${assignedCount} of ${ROLES.length}`}>Devices</TabLabel>
+		if (value === 'inventory')
+			return (
+				<TabLabel aside={pendingDevices > 0 ? `${pendingDevices} to confirm` : undefined} warning>
+					Inventory
+				</TabLabel>
+			)
 		return (
 			<TabLabel aside={unanswered.length > 0 ? `${unanswered.length} to answer` : undefined} warning>
 				Relations
@@ -117,6 +131,7 @@ export function EquipmentModal() {
 								<EquipmentDevices setup={setup} runtime={runtime} offlineReason={offlineReason} resetKey={`${profile.id}:${connection.id}`} />
 							</>
 						))}
+					{tab === 'inventory' && <EquipmentInventory />}
 					{tab === 'relations' && <EquipmentRelations profile={profile} setup={setup} runtime={runtime} unanswered={unanswered} onShowDevices={() => show('devices')} />}
 				</div>
 			</div>

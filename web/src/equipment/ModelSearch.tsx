@@ -5,7 +5,7 @@ import { Notice } from '../ui/Notice'
 import { TextInput } from '../ui/TextInput'
 
 // Search of a model catalog bundled with the web client (the cameras or the telescopes of the AstroBin equipment
-// database), in the Equipment Catalog editor and the calculators: the catalog is loaded the first time the field is
+// database), in the Inventory of the Equipment Setup and the calculators: the catalog is loaded the first time the field is
 // focused, and the models that match what is typed float in a list under the field, like the list of a select. Choosing
 // one, by pointer or by the arrow keys and Enter, hands it to the caller, which fills its fields with it. The list closes
 // on Escape and when the field loses focus, which a press outside it does.

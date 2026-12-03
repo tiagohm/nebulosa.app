@@ -99,6 +99,16 @@ export interface DeviceSummary {
 	readonly interfaces: readonly DeviceType[]
 	// Driver executable and version; empty strings when the driver reports none.
 	readonly driver: DriverInfo
+	// Equipment the physical device resolves to (equipment.ts), the identity every persisted record refers to; absent
+	// while it resolves to none.
+	readonly equipmentId?: string
+}
+
+// Resolves the equipment of the devices the registry summarizes.
+export interface DeviceEquipment {
+	// Returns the equipment a device of the connection connectionId resolves to, resolving it on its first summary;
+	// undefined while it resolves to none.
+	readonly equipmentOf: (device: Device, connectionId: string) => string | undefined
 }
 
 // Numeric value with the range and resolution its driver publishes, in the units of the owning field.
@@ -768,6 +778,8 @@ export class DeviceRegistry implements DeviceProvider<Device> {
 	readonly #listener: DeviceListener
 	// Publication state of each device's control state, by device id.
 	readonly #publications = new Map<string, StatePublication>()
+	// Equipment the summaries name; none until identify installs it.
+	#equipment?: DeviceEquipment
 	// Raw property vectors of every device of every connection, managed or not: the one copy the managers
 	// read and the INDI property view is served from. First in the handler, so a manager handling one vector
 	// reads the others already merged.
@@ -839,6 +851,11 @@ export class DeviceRegistry implements DeviceProvider<Device> {
 			removed: () => {},
 		})
 		this.handler.add(this.thermometers)
+	}
+
+	// Makes the summaries name the equipment each physical device resolves to, through equipment.
+	identify(equipment: DeviceEquipment) {
+		this.#equipment = equipment
 	}
 
 	// Associates a client with the connection that opens it. Must run before the client delivers
@@ -961,7 +978,8 @@ export class DeviceRegistry implements DeviceProvider<Device> {
 		const connectionId = client && this.#connections.get(client)
 		if (!connectionId) return undefined
 		const { executable, version } = device.driver
-		return { id: device.id, type, name: device.name, connected: device.connected, connectionId, hardwareId: device.hardwareId, interfaces: [...device.interfaces], driver: { executable, version } }
+		const equipmentId = this.#equipment?.equipmentOf(device, connectionId)
+		return { id: device.id, type, name: device.name, connected: device.connected, connectionId, hardwareId: device.hardwareId, interfaces: [...device.interfaces], driver: { executable, version }, ...(equipmentId !== undefined && { equipmentId }) }
 	}
 
 	// Publishes the current control state of a device now, cancelling its pending trailing publication,

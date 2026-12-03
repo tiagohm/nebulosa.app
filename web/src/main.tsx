@@ -23,8 +23,8 @@ import { controlRuntime, handleControlEvent, refreshStates } from './equipment-c
 import { domeMotionRuntime, handleDomeMotionEvent, refreshDomeMotions } from './equipment-control/domeMotion'
 import { focuserBacklashRuntime, handleFocuserBacklashEvent, refreshFocuserBacklash } from './equipment-control/focuserBacklash'
 import { handleIndiDirectoryEvent, indiDirectory, refreshIndiDirectory } from './equipment-control/indi/directory'
-import { cameraBindingsState, handleCameraBindingsEvent, refreshCameraBindings } from './equipment/catalog'
 import { deviceState, handleDeviceEvent, refreshDevices } from './equipment/equipment'
+import { equipmentOf, handleInventoryEvent, inventoryState, refreshInventory } from './equipment/inventory'
 import { CAMERA_ROLES } from './equipment/roles'
 import { onClose, onOpen, subscribe } from './events'
 import { framingsState, handleFramingEvent, refreshFramings } from './framing/framings'
@@ -84,15 +84,15 @@ function newWorkspaceSync(kept: unknown) {
 	return new WorkspaceSync(connectionState, profileState)
 }
 
-// Gives the Images workspace a camera tab for each connected camera of the watched connection, ordered by the role each
-// one fills in the equipment setup of the active profile (none before the workspace is read), and removes the tabs of the
-// others.
+// Gives the Images workspace a camera tab for each connected camera of the watched connection, named after its equipment
+// (its driver name while it resolves to none) and ordered by the role it fills in the equipment setup of the active
+// profile (none before the workspace is read), and removes the tabs of the others.
 function syncCameraTabs() {
 	const profile = profileState.profiles.length > 0 ? activeProfile(profileState) : undefined
 	const setup = profile ? activeSetup(profile) : {}
-	const roleOf = (connectionId: string, id: string) => (connectionId === deviceState.watched ? CAMERA_ROLES.find((role) => setup[role]?.id === id) : undefined)
+	const roleOf = (connectionId: string, equipmentId: string | undefined) => (connectionId === deviceState.watched && equipmentId !== undefined ? CAMERA_ROLES.find((role) => setup[role]?.equipmentId === equipmentId) : undefined)
 
-	const cameras = deviceState.devices.filter((device) => device.type === 'camera' && device.connected).map(({ connectionId, id, name }): CameraTabSource => ({ connectionId, id, name, role: roleOf(connectionId, id) }))
+	const cameras = deviceState.devices.filter((device) => device.type === 'camera' && device.connected).map(({ connectionId, id, name, equipmentId }): CameraTabSource => ({ connectionId, id, name: equipmentOf(inventoryState.equipment, equipmentId)?.name ?? name, role: roleOf(connectionId, equipmentId) }))
 
 	reconcileCameraTabs(imagesState, cameras, captureFramesState)
 }
@@ -114,7 +114,7 @@ const SERVER_STORES: readonly ServerStore[] = [
 	{ handle: (event) => workspace.handle(event), refresh: () => workspace.refresh() },
 	{ handle: (event) => handleConnectionEvent(connectionState, event), refresh: () => refreshServers(connectionState) },
 	{ handle: (event) => handleDeviceEvent(deviceState, event), refresh: () => refreshDevices(deviceState) },
-	{ handle: (event) => handleCameraBindingsEvent(cameraBindingsState, event), refresh: () => refreshCameraBindings(cameraBindingsState) },
+	{ handle: (event) => handleInventoryEvent(inventoryState, event), refresh: () => refreshInventory(inventoryState) },
 	{ handle: (event) => handleIndiDirectoryEvent(indiDirectory, event), refresh: () => refreshIndiDirectory(indiDirectory) },
 	{ handle: (event) => handleControlEvent(controlRuntime, event), refresh: () => refreshStates(controlRuntime) },
 	{ handle: (event) => handleDomeMotionEvent(domeMotionRuntime, event), refresh: () => refreshDomeMotions(domeMotionRuntime) },
@@ -169,6 +169,7 @@ setAnalysisImagesInUse(() => imagesState.documents.flatMap((document) => (docume
 const stops = [
 	subscribeState(deviceState, syncCameraTabs),
 	subscribeState(profileState, syncCameraTabs),
+	subscribeState(inventoryState, syncCameraTabs),
 	watchActiveSiteZone(profileState, siteState),
 	workspace.start(),
 	new ViewPersistence(profileState).start(),

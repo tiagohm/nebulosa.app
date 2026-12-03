@@ -35,8 +35,9 @@ export interface PointingFitModelRequest {
 // (CommandErrorCode), or
 // - conflict: the model was changed since it was read (the body carries it);
 // - incompatible: the model or the session belongs to another mount or site;
-// - blocked: the mount of the session could not be confirmed stopped.
-export type PointingErrorCode = CommandErrorCode | 'conflict' | 'incompatible' | 'blocked'
+// - blocked: the mount of the session could not be confirmed stopped;
+// - unidentified: the mount or the camera resolves to no equipment, which a new model must record.
+export type PointingErrorCode = CommandErrorCode | 'conflict' | 'incompatible' | 'blocked' | 'unidentified'
 
 // Body of PATCH /api/mount-pointing/models/:modelId.
 export interface PointingModelPatch {

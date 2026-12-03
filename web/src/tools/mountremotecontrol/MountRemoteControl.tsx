@@ -7,7 +7,7 @@ import { MOUNT_ROLE_BLOCKERS } from '../../equipment/equipment'
 import { EquipmentSetupButton } from '../../equipment/EquipmentSetupButton'
 import { useRoleDevice } from '../../equipment/useEquipment'
 import { formatSentence } from '../../format'
-import { activeProfile, mountRemoteBinding, profileCamera, profileState, setMountRemoteBinding } from '../../profile/profile'
+import { activeProfile, mountRemoteBinding, deviceIdentity, profileState, setMountRemoteBinding } from '../../profile/profile'
 import { type CameraIdentity, MOUNT_REMOTE_PROTOCOLS } from '../../profile/schema'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { WorkspaceLayout } from '../../shell/WorkspaceLayout'
@@ -42,7 +42,7 @@ export function MountRemoteControl() {
 	const profile = activeProfile(useSnapshot(profileState))
 	const device = mount.device
 	const blocker = mount.status === 'connected' ? undefined : MOUNT_ROLE_BLOCKERS[mount.status]
-	const identity = profileCamera(profile, device?.id)
+	const identity = deviceIdentity(device)
 
 	return (
 		<WorkspaceLayout workspace="tools" title="Mount Remote Control">

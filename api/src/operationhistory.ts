@@ -31,6 +31,8 @@ export interface OperationRunDevice {
 	readonly deviceId: string
 	// Name of the device when the operation started; absent when it was not known.
 	readonly name?: string
+	// Equipment the device resolved to when the operation started; absent when it resolved to none.
+	readonly equipmentId?: string
 }
 
 // Operation of the history.
@@ -83,11 +85,13 @@ export class OperationRecorder {
 	// Operations whose start was recorded and whose end was not yet, so a progress writes nothing.
 	readonly #running = new Set<string>()
 
-	// Creates the recorder of database, naming the devices of an operation through name, at the instants of now.
+	// Creates the recorder of database, naming the devices of an operation through name, at the instants of now; equipment
+	// gives the equipment a device resolves to.
 	constructor(
 		readonly database: AppDatabase,
 		readonly name: DeviceNameResolver = () => undefined,
 		readonly now: () => number = Date.now,
+		readonly equipment: (connectionId: string, deviceId: string) => string | undefined = () => undefined,
 	) {}
 
 	// Records the operations a previous run of the server left running as interrupted, at now. Returns how many there were.
@@ -104,7 +108,7 @@ export class OperationRecorder {
 		try {
 			if (state === 'running') {
 				if (this.#running.has(operationId)) return
-				const named = devices.map(({ connectionId, deviceId }) => ({ connectionId, deviceId, name: this.name(connectionId, deviceId) }))
+				const named = devices.map(({ connectionId, deviceId }): OperationRunDevice => ({ connectionId, deviceId, name: this.name(connectionId, deviceId), equipmentId: this.equipment(connectionId, deviceId) }))
 				this.database.db.query("INSERT OR IGNORE INTO operation_runs (operation_id, kind, devices, state, started_at) VALUES (?, ?, ?, 'running', ?)").run(operationId, kind, JSON.stringify(named), startedAt)
 				this.#running.add(operationId)
 				return

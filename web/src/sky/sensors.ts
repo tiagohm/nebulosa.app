@@ -1,14 +1,13 @@
-import type { CameraSensor } from 'api'
+import type { CameraSensor, Equipment } from 'api'
 import { proxy } from 'valtio'
 import { type ControlRuntime, watchedDeviceState } from '../equipment-control/control'
-import { boundCameraId, type CameraBindingsState, type CatalogCamera } from '../equipment/catalog'
 import { CAMERA_ROLES, type CameraRole } from '../equipment/roles'
 
 // Camera sensor runtime of the tab for the Equipment Setup field of view: the devices the active profile assigns to
 // the camera roles on its open server connection, whose sensor geometry is the one their camera state reports in the
 // control runtime. Each camera is addressed by its server connection id and exact device id, and switching profile or
 // connection changes the cameras followed. What a camera does not report (all of it while it is disconnected) is taken
-// from the sensor the Equipment Catalog declares for the camera its device is bound to, the same physical camera
+// from the sensor declared for the equipment the Equipment Setup assigns to the role, the same physical camera
 // (roleSensors); the field of view never falls back to another camera's or a manual sensor.
 
 // Camera device a role is assigned to.
@@ -56,15 +55,15 @@ export function liveSensors(runtime: Readonly<SensorRuntime>, control: Pick<Cont
 	return sensors
 }
 
-// Where the sensor of a camera role comes from: what its device reports, the sensor the Equipment Catalog declares for
-// the camera the device is bound to, or the report completed with declared values it lacks.
+// Where the sensor of a camera role comes from: what its device reports ('reported'), the sensor declared for the
+// equipment assigned to the role ('catalog'), or the report completed with declared values it lacks ('completed').
 export type SensorOrigin = 'reported' | 'catalog' | 'completed'
 
 // Sensor of a camera role for the field of view, with where it comes from.
 export interface RoleSensor extends CameraSensor {
 	// Where its values come from.
 	readonly origin: SensorOrigin
-	// Name of the camera of the Equipment Catalog whose declared values are used; absent when every value is reported.
+	// Name of the equipment whose declared values are used; absent when every value is reported.
 	readonly catalogCamera?: string
 }
 
@@ -74,24 +73,18 @@ function positive(value: number | undefined) {
 }
 
 // Returns the sensor of each camera role for the field of view: what its device reports, each value it does not report
-// (every one while it is disconnected or its connection is closed) taken from the sensor the Equipment Catalog declares
-// for the camera the device is bound to (boundCameraId, by the device followed or else the device id of each role in
-// `setupDevices`, so also while its connection is closed). A role whose
-// width or height neither gives has no sensor; a pixel size neither gives is 0, which resolveFraming lists as missing.
-export function roleSensors(
-	runtime: Readonly<SensorRuntime>,
-	control: Pick<ControlRuntime, 'watched' | 'states'>,
-	setupDevices: Readonly<Partial<Record<CameraRole, string>>>,
-	bindings: Pick<CameraBindingsState, 'bindings'>,
-	catalog: { readonly cameras: readonly Pick<CatalogCamera, 'id' | 'name' | 'sensor'>[] },
-): Partial<Record<CameraRole, RoleSensor>> {
+// (every one while it is disconnected or its connection is closed) taken from the sensor declared for the equipment the
+// Equipment Setup assigns to the role (`setupEquipment`, by equipment id, so also while its connection is closed),
+// found in `equipment`, the inventory. A role whose width or height neither gives has no sensor; a pixel size neither
+// gives is 0, which resolveFraming lists as missing.
+export function roleSensors(runtime: Readonly<SensorRuntime>, control: Pick<ControlRuntime, 'watched' | 'states'>, setupEquipment: Readonly<Partial<Record<CameraRole, string>>>, equipment: readonly Pick<Equipment, 'id' | 'name' | 'sensor'>[]): Partial<Record<CameraRole, RoleSensor>> {
 	const reported = liveSensors(runtime, control)
 	const sensors: Partial<Record<CameraRole, RoleSensor>> = {}
 
 	for (const role of CAMERA_ROLES) {
 		const live = reported[role]
-		const cameraId = boundCameraId(bindings, runtime.cameras[role]?.id ?? setupDevices[role])
-		const camera = cameraId === undefined ? undefined : catalog.cameras.find((e) => e.id === cameraId)
+		const equipmentId = setupEquipment[role]
+		const camera = equipmentId === undefined ? undefined : equipment.find((e) => e.id === equipmentId)
 		const declared = camera?.sensor
 		const width = positive(live?.width) ?? positive(declared?.width)
 		const height = positive(live?.height) ?? positive(declared?.height)

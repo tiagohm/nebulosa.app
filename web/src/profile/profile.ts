@@ -1,7 +1,7 @@
 import type { AnnotationBodies, DisplaySettings, MeridianFlipExecutorPolicy, MeridianFlipSettings, MountRemoteProtocol, StarDetectionRequest, StreakDetectorSettings } from 'api'
 import { nanoid } from 'nanoid'
 import { proxy, snapshot } from 'valtio'
-import { conflictingRole, type DeviceAssignment, type EquipmentRole, type EquipmentSetup, isEquipmentRole } from '../equipment/roles'
+import { conflictingRole, type EquipmentRole, type EquipmentSetup } from '../equipment/roles'
 import type { TelescopeOptics } from '../framing/geometry'
 import type { AnnotationLayers } from '../images/images'
 import { type AstrometryGridSettings, DEFAULT_IMAGE_ASTROMETRY, type ImageAstrometrySettings } from '../platesolving/preferences'
@@ -189,38 +189,24 @@ export function selectConnection(state: ProfileState, connectionId: string | und
 // cannot share it.
 export type AssignResult = { readonly ok: true } | { readonly ok: false; readonly reason: 'no-connection' } | { readonly ok: false; readonly reason: 'conflict'; readonly role: EquipmentRole }
 
-// Assigns a device to a role of the active profile's setup on its selected connection; undefined clears
-// the role. Selecting a device does not connect it.
-export function assignDevice(state: ProfileState, role: EquipmentRole, device: DeviceAssignment | undefined): AssignResult {
+// Assigns an equipment to a role of the active profile's setup on its selected connection; undefined clears the role.
+// Selecting equipment does not connect its device.
+export function assignEquipment(state: ProfileState, role: EquipmentRole, equipmentId: string | undefined): AssignResult {
 	const profile = activeProfile(state)
 	const connectionId = profile.connectionId
 	if (!connectionId) return { ok: false, reason: 'no-connection' }
 
-	const setup = (profile.equipment[connectionId] ??= {})
+	const setup = nestedObject(profile.equipment, connectionId)
 
-	if (device) {
-		const conflict = conflictingRole(setup, role, device.id)
+	if (equipmentId !== undefined) {
+		const conflict = conflictingRole(setup, role, equipmentId)
 		if (conflict) return { ok: false, reason: 'conflict', role: conflict }
-		setup[role] = { id: device.id, name: device.name }
+		setup[role] = { equipmentId }
 	} else {
 		delete setup[role]
 	}
 
 	return { ok: true }
-}
-
-// Fills in the missing names of the active profile's assignments (stored before names were kept) from
-// the devices of its connection. Changes nothing when every assigned name is known.
-export function rememberDeviceNames(state: ProfileState, devices: readonly DeviceAssignment[]) {
-	const profile = activeProfile(state)
-	const setup = profile.connectionId ? profile.equipment[profile.connectionId] : undefined
-	if (!setup) return
-
-	for (const [role, assignment] of Object.entries(setup)) {
-		if (!isEquipmentRole(role) || !assignment || assignment.name) continue
-		const device = devices.find((d) => d.id === assignment.id)
-		if (device) setup[role] = { id: device.id, name: device.name }
-	}
 }
 
 // Whether the contextual panel of a workspace is expanded in a profile's settings or a snapshot of them.
@@ -320,15 +306,15 @@ export function nestedObject<T extends object>(parent: Partial<Record<string, T>
 	return parent[key]
 }
 
-// Returns the identity of a camera of a profile's saved connection, or undefined when the profile has no connection
-// selected or there is no camera.
-export function profileCamera(profile: Pick<Profile, 'connectionId'>, deviceId: string | undefined): CameraIdentity | undefined {
-	return profile.connectionId && deviceId ? { connectionId: profile.connectionId, deviceId } : undefined
+// Returns the identity of a device the forms and preferences of a profile belong to: its equipment, or undefined when
+// there is no device or it resolves to no equipment yet (its forms then show their defaults and are not kept).
+export function deviceIdentity(device: { readonly equipmentId?: string } | undefined): CameraIdentity | undefined {
+	return device?.equipmentId === undefined ? undefined : { equipmentId: device.equipmentId }
 }
 
 // Returns the forms of a camera, or undefined when it has none.
 function cameraSettings(settings: Pick<ProfileSettings, 'cameras'>, camera: CameraIdentity | undefined): Readonly<CameraSettings> | undefined {
-	return camera && settings.cameras[camera.connectionId]?.[camera.deviceId]
+	return camera && settings.cameras[camera.equipmentId]
 }
 
 // Replaces fields of a form of a camera in the active profile with a plain copy (the stored form is a proxy, and a
@@ -336,7 +322,7 @@ function cameraSettings(settings: Pick<ProfileSettings, 'cameras'>, camera: Came
 function setCameraForm<K extends keyof CameraSettings>(state: ProfileState, camera: CameraIdentity | undefined, form: K, current: Readonly<NonNullable<CameraSettings[K]>>, patch: Partial<NonNullable<CameraSettings[K]>>) {
 	if (!camera) return
 	const profile = activeProfile(state)
-	const settings = nestedObject(nestedObject(profile.settings.cameras, camera.connectionId), camera.deviceId)
+	const settings = nestedObject(profile.settings.cameras, camera.equipmentId)
 	settings[form] = JSON.parse(JSON.stringify({ ...current, ...patch })) as CameraSettings[K]
 }
 
@@ -713,9 +699,9 @@ export function setMainTelescopeOptics(state: ProfileState, optics: TelescopeOpt
 // rotator, or never. A guide camera assigned anew has a form of its own, so the question is asked again for it.
 export function guideCameraRotates(profile: Pick<Profile, 'connectionId' | 'equipment' | 'settings'>): boolean | undefined {
 	const setup = activeSetup(profile)
-	if (!profile.connectionId || !setup.GUIDE_CAMERA || !setup.ROTATOR) return undefined
-	const answer = guidingSettings(profile.settings, { connectionId: profile.connectionId, deviceId: setup.GUIDE_CAMERA.id }).rotation
-	return answer?.rotator === setup.ROTATOR.id ? answer.rotates : undefined
+	if (!setup.GUIDE_CAMERA || !setup.ROTATOR) return undefined
+	const answer = guidingSettings(profile.settings, setup.GUIDE_CAMERA).rotation
+	return answer?.rotator === setup.ROTATOR.equipmentId ? answer.rotates : undefined
 }
 
 // Answers, in the guiding form of the GUIDE_CAMERA of the active Equipment Setup and for its ROTATOR, whether the guide
@@ -723,8 +709,8 @@ export function guideCameraRotates(profile: Pick<Profile, 'connectionId' | 'equi
 export function setGuideCameraRotates(state: ProfileState, rotates: boolean) {
 	const profile = activeProfile(state)
 	const setup = activeSetup(profile)
-	if (!profile.connectionId || !setup.GUIDE_CAMERA || !setup.ROTATOR) return
-	setGuidingSettings(state, { connectionId: profile.connectionId, deviceId: setup.GUIDE_CAMERA.id }, { rotation: { rotator: setup.ROTATOR.id, rotates } })
+	if (!setup.GUIDE_CAMERA || !setup.ROTATOR) return
+	setGuidingSettings(state, setup.GUIDE_CAMERA, { rotation: { rotator: setup.ROTATOR.equipmentId, rotates } })
 }
 
 // Replaces the guide telescope optics of the active profile's Equipment Setup, which guiding takes its pixel scale and
@@ -734,8 +720,9 @@ export function setGuideTelescopeOptics(state: ProfileState, optics: TelescopeOp
 	profile.settings.guideTelescope = copyTelescopeOptics(optics)
 }
 
-// Forgets a removed saved connection in every profile: profiles that selected it lose their selection,
-// and its equipment setup is dropped, because the removed entry can never be selected again.
+// Forgets a removed saved connection in every profile: profiles that selected it lose their selection, and its equipment
+// setup is dropped, because the removed entry can never be selected again. Forms and preferences belong to the equipment
+// and stay.
 export function forgetConnection(state: ProfileState, connectionId: string) {
 	for (const profile of state.profiles) {
 		const selected = profile.connectionId === connectionId
@@ -747,9 +734,9 @@ export function forgetConnection(state: ProfileState, connectionId: string) {
 }
 
 // Returns the Mount Remote Control binding of a protocol of a mount: the one entered last, or the default. mount is the
-// saved connection id and the mount id (profileCamera builds it for any device); absent gives the default.
+// equipment of the mount (deviceIdentity builds it for any device); absent gives the default.
 export function mountRemoteBinding(settings: Pick<ProfileSettings, 'mountRemoteControl'>, mount: CameraIdentity | undefined, protocol: MountRemoteProtocol): Readonly<MountRemoteBinding> {
-	return (mount && settings.mountRemoteControl?.[mount.connectionId]?.[mount.deviceId]?.[protocol]) ?? DEFAULT_MOUNT_REMOTE_BINDINGS[protocol]
+	return (mount && settings.mountRemoteControl?.[mount.equipmentId]?.[protocol]) ?? DEFAULT_MOUNT_REMOTE_BINDINGS[protocol]
 }
 
 // Remembers the Mount Remote Control binding of a protocol of a mount in the active profile. It never starts, stops, or
@@ -758,13 +745,13 @@ export function setMountRemoteBinding(state: ProfileState, mount: CameraIdentity
 	if (!mount) return
 	const profile = activeProfile(state)
 	profile.settings.mountRemoteControl ??= {}
-	nestedObject(nestedObject(profile.settings.mountRemoteControl, mount.connectionId), mount.deviceId)[protocol] = { host: binding.host, port: binding.port }
+	nestedObject(profile.settings.mountRemoteControl, mount.equipmentId)[protocol] = { host: binding.host, port: binding.port }
 }
 
-// Returns the Meridian Flip Monitor settings of a mount: the ones applied last, or the defaults. mount is the saved
-// connection id and the mount id (profileCamera builds it for any device); absent gives the defaults.
+// Returns the Meridian Flip Monitor settings of a mount: the ones applied last, or the defaults. mount is the equipment
+// of the mount (deviceIdentity builds it for any device); absent gives the defaults.
 export function meridianFlipSettings(settings: Pick<ProfileSettings, 'meridianFlipMonitor'>, mount: CameraIdentity | undefined): Readonly<MeridianFlipSettings> {
-	return (mount && settings.meridianFlipMonitor?.[mount.connectionId]?.[mount.deviceId]) ?? DEFAULT_MERIDIAN_FLIP_SETTINGS
+	return (mount && settings.meridianFlipMonitor?.[mount.equipmentId]) ?? DEFAULT_MERIDIAN_FLIP_SETTINGS
 }
 
 // Remembers the Meridian Flip Monitor settings of a mount in the active profile. It never enables, disables, or changes
@@ -773,13 +760,13 @@ export function setMeridianFlipSettings(state: ProfileState, mount: CameraIdenti
 	if (!mount) return
 	const profile = activeProfile(state)
 	profile.settings.meridianFlipMonitor ??= {}
-	nestedObject(profile.settings.meridianFlipMonitor, mount.connectionId)[mount.deviceId] = { ...settings }
+	profile.settings.meridianFlipMonitor[mount.equipmentId] = { ...settings }
 }
 
-// Returns the Meridian Flip Executor policy of a mount: the one edited last, or the defaults. mount is the saved connection
-// id and the mount id; absent gives the defaults.
+// Returns the Meridian Flip Executor policy of a mount: the one edited last, or the defaults. mount is the equipment of the
+// mount; absent gives the defaults.
 export function meridianFlipExecutorPolicy(settings: Pick<ProfileSettings, 'meridianFlipExecutor'>, mount: CameraIdentity | undefined): Readonly<MeridianFlipExecutorPolicy> {
-	return { ...DEFAULT_MERIDIAN_FLIP_EXECUTOR_POLICY, ...(mount && settings.meridianFlipExecutor?.[mount.connectionId]?.[mount.deviceId]) }
+	return { ...DEFAULT_MERIDIAN_FLIP_EXECUTOR_POLICY, ...(mount && settings.meridianFlipExecutor?.[mount.equipmentId]) }
 }
 
 // Remembers fields of the Meridian Flip Executor policy of a mount in the active profile. It never arms, disarms, or changes a
@@ -788,8 +775,8 @@ export function setMeridianFlipExecutorPolicy(state: ProfileState, mount: Camera
 	if (!mount) return
 	const profile = activeProfile(state)
 	profile.settings.meridianFlipExecutor ??= {}
-	const policies = nestedObject(profile.settings.meridianFlipExecutor, mount.connectionId)
-	policies[mount.deviceId] = { ...DEFAULT_MERIDIAN_FLIP_EXECUTOR_POLICY, ...policies[mount.deviceId], ...patch }
+	const policies = profile.settings.meridianFlipExecutor
+	policies[mount.equipmentId] = { ...DEFAULT_MERIDIAN_FLIP_EXECUTOR_POLICY, ...policies[mount.equipmentId], ...patch }
 }
 
 // Returns the dithering preferences of the Camera Acquisition form of a camera: the ones edited last, or the defaults.
@@ -803,10 +790,9 @@ export function setDitherSettings(state: ProfileState, camera: CameraIdentity | 
 }
 
 // Returns the guide pulse settings of the Mount dithers of a mount: the ones edited last over the defaults, so a field it
-// never set reads as its default, or the defaults. mount is the saved connection id and the mount id; absent gives the
-// defaults.
+// never set reads as its default, or the defaults. mount is the equipment of the mount; absent gives the defaults.
 export function mountDitherSettings(settings: Pick<ProfileSettings, 'mountDither'>, mount: CameraIdentity | undefined): Readonly<MountDitherSettings> {
-	const stored = mount && settings.mountDither?.[mount.connectionId]?.[mount.deviceId]
+	const stored = mount && settings.mountDither?.[mount.equipmentId]
 	return stored ? { ...DEFAULT_MOUNT_DITHER_SETTINGS, ...stored } : DEFAULT_MOUNT_DITHER_SETTINGS
 }
 
@@ -817,5 +803,5 @@ export function setMountDitherSettings(state: ProfileState, mount: CameraIdentit
 	const profile = activeProfile(state)
 	const current = mountDitherSettings(profile.settings, mount)
 	profile.settings.mountDither ??= {}
-	nestedObject(profile.settings.mountDither, mount.connectionId)[mount.deviceId] = { ...current, ...patch }
+	profile.settings.mountDither[mount.equipmentId] = { ...current, ...patch }
 }

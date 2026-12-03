@@ -4,9 +4,9 @@ import { useSnapshot } from 'valtio'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
 import { DeviceLink } from '../equipment-control/DeviceLink'
 import { type RoleAvailability, roleAvailability } from '../equipment/availability'
-import { CatalogCameraNotice, useBoundCamera } from '../equipment/CatalogCameraNotice'
 import { setupDarkSlot } from '../equipment/darkfilter'
 import { DarkFilterGuard } from '../equipment/DarkFilterGuard'
+import { EquipmentNotice, useEquipmentWarning } from '../equipment/EquipmentNotice'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import { setupFocusOffsets } from '../equipment/focusoffsets'
 import type { RoleDevice } from '../equipment/useEquipment'
@@ -98,7 +98,7 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 	const [choosingDirectory, setChoosingDirectory] = useState(false)
 	// Filter group expanded for editing, by index; the others show as one-line rows.
 	const [expanded, setExpanded] = useState<number>()
-	const catalogCamera = useBoundCamera(device)
+	const equipmentWarning = useEquipmentWarning(device)
 	const profile = activeProfile(profiles)
 	const settings = flatWizardSettings(profile.settings, identity)
 	const exposure = exposureSettings(profile.settings, identity)
@@ -130,7 +130,7 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 	const wheelNames = wheelAssigned ? (wheelState?.names ?? []) : undefined
 	const filterNames = shown.filters.map((filter) => flatWizardFilterName(wheelNames, filter.slot, filter.name))
 	const frames = shown.filters.reduce((total, filter) => total + filter.count, 0)
-	const startBlocker = blocker ?? (catalogCamera === undefined ? 'Bind the camera to a camera of the Equipment Catalog first.' : undefined)
+	const startBlocker = blocker ?? (equipmentWarning === undefined ? undefined : `${equipmentWarning}.`)
 	// After a session saved flats, its follow-ups lead and Start becomes secondary.
 	const followUp = session !== undefined && !running && session.filters.some((run) => run.accepted > 0)
 	// What Start moves and asks for: said under it, or, once follow-ups lead, as its tooltip.
@@ -212,9 +212,9 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 						</>
 					)}
 				</Actions>
-				{!running && (blocker ? <Notice>{blocker}</Notice> : !followUp && catalogCamera !== undefined && <Notice>{preflight}</Notice>)}
+				{!running && (blocker ? <Notice>{blocker}</Notice> : !followUp && equipmentWarning === undefined && <Notice>{preflight}</Notice>)}
 				{!running && <DarkFilterGuard wheel={wheel} />}
-				{!running && <CatalogCameraNotice device={device} lead="Frames will be recorded against" purpose="to acquire calibration frames" />}
+				{!running && <EquipmentNotice device={device} lead="Frames will be recorded against" />}
 				{error && <Notice error>{formatSentence(error)}</Notice>}
 				{session && <SessionReadings session={session} />}
 			</CollapsibleSection>

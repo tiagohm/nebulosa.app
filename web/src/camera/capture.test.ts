@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import type { CameraCapabilities, CaptureFrame, CaptureRequest, CaptureSession } from 'api'
+import type { CameraCapabilities, CaptureFrame, CaptureRequest, CaptureSession, DeviceSummary } from 'api'
 import { proxy } from 'valtio'
 import { DEFAULT_ACQUISITION_SETTINGS, DEFAULT_DITHER_SETTINGS, DEFAULT_EXPOSURE_SETTINGS, DEFAULT_GUIDING_SETTINGS, DEFAULT_MOUNT_DITHER_SETTINGS } from '../profile/schema'
 import {
@@ -155,10 +155,16 @@ test('composes the exposure settings and the acquisition form of a camera, fitte
 	expect(fitExposure(exposure, CAPABILITIES)).toEqual({ ...exposure, gain: 300, binX: 4, binY: 4, x: 600, frameFormat: '' })
 })
 
-test('snoops the mount, focuser, filter wheel, and rotator of the equipment setup', () => {
-	const setup = { MAIN_CAMERA: { id: 'cam', name: 'Camera' }, MOUNT: { id: 'mount', name: 'Mount' }, FOCUSER: { id: 'focuser', name: 'Focuser' }, ROTATOR: { id: 'rotator', name: 'Rotator' }, DOME: { id: 'dome', name: 'Dome' } }
-	expect(captureSnoop(setup)).toEqual({ mount: 'mount', focuser: 'focuser', wheel: undefined, rotator: 'rotator' })
-	expect(captureSnoop({})).toEqual({})
+test('snoops the mount, focuser, filter wheel, and rotator of the equipment setup among the present devices', () => {
+	const present = (id: string, type: DeviceSummary['type'], equipmentId: string): DeviceSummary => ({ id, type, name: id, connected: true, connectionId: 's', hardwareId: equipmentId, interfaces: [type], driver: { executable: '', version: '' }, equipmentId })
+	const runtime = { devices: [present('cam-1', 'camera', 'cam'), present('mount-1', 'mount', 'mount'), present('focuser-1', 'focuser', 'focuser'), present('rotator-1', 'rotator', 'rotator'), present('dome-1', 'dome', 'dome'), present('wheel-1', 'wheel', 'cam')] }
+	const setup = { MAIN_CAMERA: { equipmentId: 'cam' }, MOUNT: { equipmentId: 'mount' }, FOCUSER: { equipmentId: 'focuser' }, ROTATOR: { equipmentId: 'rotator' }, DOME: { equipmentId: 'dome' } }
+	expect(captureSnoop(setup, runtime)).toEqual({ mount: 'mount-1', focuser: 'focuser-1', wheel: undefined, rotator: 'rotator-1' })
+	// The built-in wheel of the camera is snooped once the setup assigns the camera's equipment to the Filter Wheel.
+	expect(captureSnoop({ ...setup, FILTER_WHEEL: { equipmentId: 'cam' } }, runtime).wheel).toBe('wheel-1')
+	// Equipment no present device resolves to is not snooped.
+	expect(captureSnoop(setup, { devices: [] })).toEqual({ mount: undefined, focuser: undefined, wheel: undefined, rotator: undefined })
+	expect(captureSnoop({}, runtime)).toEqual({})
 })
 
 test('describes the state of a capture', () => {

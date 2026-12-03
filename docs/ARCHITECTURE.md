@@ -10,14 +10,14 @@ Reading order for a new contributor: the [Glossary](#glossary), the [Architectur
 
 - **Connection**: an open INDI, Alpaca, or simulator client on the server (`api/src/connection.ts`).
   Saved connections are workspace data the server keeps; open ones are server state shared by every tab.
-- **Device**: one interface a connection reports (camera, mount, focuser, …), identified by connection id and device id.
+- **Device**: one interface a connection reports (camera, mount, focuser, …), identified at run time by connection id and device id.
   Several interfaces of one physical device share a hardware id.
 - **Profile**: the workspace of an operator: its saved connection, equipment setup, and preferences, kept by the server (`api/src/workspace.ts`) for every tab and browser and edited in the tab (`web/src/profile/`).
   Which profile is active is the tab's own.
-- **Equipment setup** and **role**: the assignment, in a profile, of devices of its connection to operational roles (`EquipmentRole` in `web/src/equipment/roles.ts`: main and guide camera, mount, focuser, filter wheel, rotator, guide output, dome, cover, flat panel).
-  Roles only choose devices in the UI; every command still names the exact device.
+- **Equipment setup** and **role**: the assignment, in a profile, of equipment present on its connection to operational roles (`EquipmentRole` in `web/src/equipment/roles.ts`: main and guide camera, mount, focuser, filter wheel, rotator, guide output, dome, cover, flat panel).
+  Roles only choose equipment in the UI; the device of a role is the interface of its type of the device that resolves to that equipment, and every command still names the exact device.
   A **relation** is a setting of the equipment setup that ties two of its parts together, such as the telescope a camera looks through or the rotator a guide camera turns with (`RELATIONS` in `web/src/equipment/relations.ts`); a new setting between devices of the setup is added there, not to the panel of a tool.
-- **Equipment Catalog**: the physical cameras of the workspace, and the binding of each camera device to one of them (see [Equipment Catalog](architecture/equipment-catalog.md)).
+- **Equipment**: the app-owned identity of a physical device, shared by every profile, which every device of the open connections resolves to and every persisted record refers to (see [Equipment Identity](architecture/equipment-identity.md)).
 - **Operation**: a server-owned piece of device work holding devices under the `OperationRegistry` (`api/src/operations.ts`), observed by every tab.
 - **Reservation**: a hold on several devices under which a caller inside the process composes tools (see [Operation Lifecycle Rules](architecture/operation-lifecycle-rules.md)); a manual command of a reserved device is refused as busy.
 - **Session**: the record of a multi-step operation of one service (a capture, an Auto Focus run, a held mount nudge), with its own events.
@@ -65,7 +65,7 @@ Reading order for a new contributor: the [Glossary](#glossary), the [Architectur
 5. **One place in the UI.**
    An entry in the registry of its workspace (see the [Workspace Responsibility Matrix](architecture/workspace-responsibility-matrix.md)).
 6. **Preferences.**
-   Per-operator form values go into the profile; per-device forms are keyed by the device, never by a role (see [Persistence and State](architecture/persistence-and-state.md)).
+   Per-operator form values go into the profile; per-device forms are keyed by the equipment of the device, never by a role (see [Persistence and State](architecture/persistence-and-state.md)).
 7. **Credits.**
    An external service, dataset, published method, protocol, or bundled program it starts using gets its entry in `CREDIT_GROUPS` (`web/src/about/about.ts`).
 8. **The documents.**
@@ -86,7 +86,7 @@ Reading order for a new contributor: the [Glossary](#glossary), the [Architectur
 
 ### Equipment
 
-- [Equipment Catalog](architecture/equipment-catalog.md)
+- [Equipment Identity](architecture/equipment-identity.md)
 - [Equipment Control](architecture/equipment-control.md)
 - [Focus Offsets](architecture/focus-offsets.md)
 - [Dark Filter](architecture/dark-filter.md)

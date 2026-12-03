@@ -4,7 +4,7 @@ import { useSnapshot } from 'valtio'
 import { calibrationLibraryRuntime } from '../calibrationlibrary/calibrationlibrary'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
 import { DeviceLink } from '../equipment-control/DeviceLink'
-import { CatalogCameraNotice, useBoundCamera } from '../equipment/CatalogCameraNotice'
+import { EquipmentNotice, useDeviceEquipment } from '../equipment/EquipmentNotice'
 import { formatByteSize, formatCount, formatDuration, formatExposureTime, formatSentence, formatTemperature } from '../format'
 import type { CameraOperationContext } from '../images/cameracontext'
 import { selectCameraFrame } from '../images/cameratabs'
@@ -310,15 +310,15 @@ function CalibrationSection({ camera, session, settings }: FormProps) {
 	const [filter, setFilter] = useState<string>()
 	const chosenFilter = filter !== undefined && addable.includes(filter) ? filter : addable[0]
 	const cameraName = session?.cameraName ?? camera.device.device?.name
-	// Camera of the Equipment Catalog the masters come from: the one the session started with, else the one bound now.
-	const boundCamera = useBoundCamera(camera.device.device)
-	const catalogCamera = session ? session.cameraId : boundCamera
+	// Equipment the masters come from: the one the session started with, else the one the camera resolves to now.
+	const resolvedCamera = useDeviceEquipment(camera.device.device)
+	const cameraId = session ? session.cameraId : resolvedCamera
 
 	// Fetches the masters offered, again whenever the Calibration Library changes; a failed fetch keeps the masters known.
 	useEffect(() => {
 		let cancelled = false
 
-		void Promise.all(LIVE_MASTER_ORDER.map((kind) => loadLiveMasters(kind, catalogCamera))).then(([dark, flat, bias]) => {
+		void Promise.all(LIVE_MASTER_ORDER.map((kind) => loadLiveMasters(kind, cameraId))).then(([dark, flat, bias]) => {
 			if (cancelled) return
 			const failed = !dark || !flat || !bias
 			setMastersFailed(failed)
@@ -328,7 +328,7 @@ function CalibrationSection({ camera, session, settings }: FormProps) {
 		return () => {
 			cancelled = true
 		}
-	}, [library.changes, catalogCamera])
+	}, [library.changes, cameraId])
 
 	const update = (next: LiveStackingSettings['calibration']) => setLiveStackingSettings(profileState, camera.settings, { calibration: next })
 
@@ -366,7 +366,7 @@ function CalibrationSection({ camera, session, settings }: FormProps) {
 	return (
 		<CollapsibleSection id="images.liveStacking.calibration" title="Calibration" summary={summary} defaultOpen={false}>
 			{wheelNames ? <Notice>Choose the filters of the wheel to calibrate before their frames arrive.</Notice> : <Notice>Without a connected filter wheel the frames have no filter, so the masters below calibrate them all.</Notice>}
-			<CatalogCameraNotice device={camera.device.device} lead="Masters come from" purpose="to calibrate with the Calibration Library" />
+			<EquipmentNotice device={camera.device.device} lead="Masters come from" />
 			{mastersFailed && <Notice error>The masters of the Calibration Library could not be read; the list may be out of date.</Notice>}
 			{filters.map((name) => (
 				<div key={name} className="flex flex-col gap-2">

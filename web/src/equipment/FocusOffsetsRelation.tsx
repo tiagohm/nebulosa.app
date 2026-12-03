@@ -8,8 +8,11 @@ import { IconButton } from '../ui/IconButton'
 import { NumberInput } from '../ui/NumberInput'
 import { Select } from '../ui/Select'
 import { setupDarkFilter, setupDarkSlot } from './darkfilter'
+import { roleDevice } from './equipment'
 import { type FocusOffsetRow, focusOffsetRows, relativeOffset, setFocusOffset, setupFocusOffsetTable } from './focusoffsets'
+import { equipmentName, inventoryState } from './inventory'
 import type { EquipmentSetup } from './roles'
+import { useWatchedDevices } from './useEquipment'
 
 // Focus offsets relation of the Equipment Setup: one row per slot of the setup's Filter Wheel with its offset in steps of
 // the setup's Focuser, entered by hand or saved by the calibration of Auto Focus. Slots and names come from the wheel while
@@ -35,8 +38,10 @@ export interface FocusOffsetsRelationProps {
 // Offsets of the filters of the setup's Filter Wheel in steps of its Focuser.
 export function FocusOffsetsRelation({ profile, setup }: FocusOffsetsRelationProps) {
 	const control = useSnapshot(controlRuntime)
+	const { equipment } = useSnapshot(inventoryState)
 	const [reference, setReference] = useState(AS_SAVED)
-	const wheelState = setup.FILTER_WHEEL && deviceStateOf(control.states, 'wheel', setup.FILTER_WHEEL.id)
+	const wheelDevice = roleDevice(setup, 'FILTER_WHEEL', useWatchedDevices())
+	const wheelState = wheelDevice && deviceStateOf(control.states, 'wheel', wheelDevice.id)
 	const wheel = wheelState?.connected && wheelState.count > 0 ? wheelState : undefined
 	const table = setupFocusOffsetTable(profile)
 	// While the wheel does not report its slots, the saved designation still marks its row.
@@ -45,7 +50,7 @@ export function FocusOffsetsRelation({ profile, setup }: FocusOffsetsRelationPro
 	const editable = wheel !== undefined
 	const referenceSlot = reference === AS_SAVED ? undefined : Number(reference)
 	const references = [AS_SAVED, ...rows.filter((row) => row.entry && !row.stale && !row.dark).map((row) => String(row.slot))]
-	const focuserName = setup.FOCUSER?.name || 'the Focuser'
+	const focuserName = setup.FOCUSER ? equipmentName(equipment, setup.FOCUSER.equipmentId) : 'the Focuser'
 
 	return (
 		<div className="flex flex-col gap-2">

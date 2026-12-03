@@ -1,6 +1,6 @@
-import type { CalibrationGroupSummary, CalibrationJobSummary, CalibrationMaster, CalibrationKind, MasterCalibrationState, CalibrationMetadata, CalibrationRecipe, Evidenced, EvidenceLevel, GroupReadiness, HeaderMetadata, OverridableField, ProductStatus, SourceOrigin, SourceStatus } from 'api'
+import type { CalibrationGroupSummary, CalibrationJobSummary, CalibrationMaster, CalibrationKind, MasterCalibrationState, CalibrationMetadata, CalibrationRecipe, Equipment, Evidenced, EvidenceLevel, GroupReadiness, HeaderMetadata, OverridableField, ProductStatus, SourceOrigin, SourceStatus } from 'api'
 import type { CalibrationList } from '../../calibrationlibrary/calibrationlibrary'
-import { type CatalogCamera, catalogCameraName } from '../../equipment/catalog'
+import { equipmentOf } from '../../equipment/inventory'
 import { formatExposureTime, formatTemperature, formatZonedDateTime, MISSING } from '../../format'
 import type { StatusTone } from '../../ui/StatusBadge'
 
@@ -120,11 +120,27 @@ export function groupTitle({ kind, metadata, exposures }: Pick<CalibrationGroupS
 	return `${exposureText(metadata)} · ${temperatureText(metadata)}`
 }
 
-// Name of the camera of the Equipment Catalog a set of frames was recorded against, with the name their headers give when
-// it differs.
-export function cameraText({ cameraId, cameraName }: Pick<CalibrationMetadata, 'cameraId' | 'cameraName'>, cameras: readonly Pick<CatalogCamera, 'id' | 'name'>[]) {
-	const name = catalogCameraName(cameras, cameraId)
-	return cameraName === undefined || cameraName === name ? name : `${name} (${cameraName})`
+// Camera of the inventory as the tool names it.
+type NamedCamera = Pick<Equipment, 'id' | 'name'>
+
+// Returns the name of the equipment of a camera, or a placeholder for none or one the inventory does not hold.
+export function cameraName(cameras: readonly NamedCamera[], id: string | undefined) {
+	return equipmentOf(cameras, id)?.name ?? (id === undefined ? 'No camera' : 'Unknown camera')
+}
+
+// Returns the camera an import suggests for frames whose headers give a camera name: the one equipment of the cameras,
+// not archived, that a device of that name was ever seen as, or undefined when there is none or more than one. Two units
+// of one model give the same name, so the operator confirms it.
+export function suggestedCamera(cameras: readonly Pick<Equipment, 'id' | 'archived' | 'identities'>[], deviceName: string) {
+	const named = cameras.filter((camera) => !camera.archived && camera.identities.some((identity) => identity.deviceName === deviceName))
+	return named.length === 1 ? named[0].id : undefined
+}
+
+// Name of the equipment of the camera a set of frames was recorded against, with the name their headers give when it
+// differs.
+export function cameraText({ cameraId, cameraName: headerName }: Pick<CalibrationMetadata, 'cameraId' | 'cameraName'>, cameras: readonly NamedCamera[]) {
+	const name = cameraName(cameras, cameraId)
+	return headerName === undefined || headerName === name ? name : `${name} (${headerName})`
 }
 
 // Name of a master: its id and when it was published, to the minute in a zone (named unless it is the active site's),
@@ -156,15 +172,15 @@ export interface CoverageRow {
 	readonly kinds: Readonly<Record<CalibrationKind, { readonly groups: number; readonly masters: number }>>
 }
 
-// Summarizes groups by camera of the Equipment Catalog (named from cameras) and operating point, which shows where masters
+// Summarizes groups by equipment of their camera (named from cameras) and operating point, which shows where masters
 // are missing without choosing one for anything. A group serves the roles of the masters built from it (darks may be built
 // as dark-flats), or its own role while it has none, so a group of darks taken for flats counts as a dark-flat, not as a
 // dark without a master.
-export function coverage(groups: readonly CalibrationGroupSummary[], cameras: readonly Pick<CatalogCamera, 'id' | 'name'>[]): readonly CoverageRow[] {
+export function coverage(groups: readonly CalibrationGroupSummary[], cameras: readonly NamedCamera[]): readonly CoverageRow[] {
 	const rows = new Map<string, { key: string; camera: string; settings: string; kinds: Record<CalibrationKind, { groups: number; masters: number }> }>()
 
 	for (const { kind, metadata, masters } of groups) {
-		const camera = catalogCameraName(cameras, metadata.cameraId)
+		const camera = cameraName(cameras, metadata.cameraId)
 		const settings = settingsText(metadata)
 		const key = `${metadata.cameraId}|${settings}|${metadata.width}x${metadata.height}`
 		let row = rows.get(key)

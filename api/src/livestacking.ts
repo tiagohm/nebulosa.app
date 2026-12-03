@@ -11,7 +11,7 @@ import { type HeaderMetadata, type MasterReference, matchesTarget, stableId } fr
 import { type FileInspection, inspectFile, inspectHeader } from './calibrationlibrary.sources'
 import type { CapturedFrame, CaptureFrameSink, CaptureOutputMode } from './captures'
 import type { DeviceRegistry } from './devices'
-import { type CameraBindings, NO_CAMERA_BINDINGS } from './equipmentcatalog'
+import { type EquipmentResolver, NO_EQUIPMENT } from './equipment'
 import { errorResponse } from './http'
 import type { ImageInfo, ImageStore, LiveStackingProvenanceStack } from './images'
 import type { AnalysisCalibration } from './imagestacking.analysis'
@@ -204,8 +204,8 @@ export interface LiveStackingSession {
 	readonly connectionId: string
 	readonly deviceId: string
 	readonly cameraName: string
-	// Camera of the Equipment Catalog the camera was bound to when the session started, whose masters alone calibrate its
-	// frames; absent when it was bound to none, which calibrates nothing.
+	// Equipment the camera resolved to when the session started, whose masters alone calibrate its
+	// frames; absent when it could not be identified, which calibrates nothing.
 	readonly cameraId?: string
 	readonly state: LiveStackingState
 	// Why it failed.
@@ -290,8 +290,8 @@ export interface LiveStackingOptions {
 	readonly processor?: LiveProcessorFactory
 	// Memory every session together may retain, in bytes.
 	readonly memoryBudget?: number
-	// Camera of the Equipment Catalog each camera is bound to; every camera is bound to none when absent.
-	readonly catalog?: CameraBindings
+	// Equipment each camera resolves to; none resolves when absent.
+	readonly equipment?: EquipmentResolver
 }
 
 // Failure of a request, with its status and stable code.
@@ -457,8 +457,8 @@ export class LiveStacking implements Disposable {
 	readonly #closedTokens = new Set<string>()
 	readonly #processor: LiveProcessorFactory
 	readonly memoryBudget: number
-	// Camera of the Equipment Catalog each camera is bound to.
-	readonly #cameras: CameraBindings
+	// Equipment each camera resolves to.
+	readonly #cameras: EquipmentResolver
 	readonly #detach: () => void
 	#revision = 0
 	#opened?: Promise<void>
@@ -478,7 +478,7 @@ export class LiveStacking implements Disposable {
 	) {
 		this.#processor = options.processor ?? ((recipe) => new WorkerProcessor(recipe))
 		this.memoryBudget = options.memoryBudget ?? DEFAULT_LIVE_STACKING_MEMORY_BUDGET
-		this.#cameras = options.catalog ?? NO_CAMERA_BINDINGS
+		this.#cameras = options.equipment ?? NO_EQUIPMENT
 
 		this.#detach = captures.listenFrames({
 			wants: (connectionId, deviceId) => this.#wants(connectionId, deviceId),
@@ -528,7 +528,7 @@ export class LiveStacking implements Disposable {
 		const recipe = recipeOf(request.recipe)
 		const calibration = request.calibration ?? { filters: {}, otherwise: 'uncalibrated' }
 		const sessionId = Bun.randomUUIDv7()
-		const cameraId = this.#cameras.cameraOf({ connectionId, deviceId })
+		const cameraId = this.#cameras.ensureEquipment({ connectionId, deviceId })
 
 		const session: Session = {
 			summary: { sessionId, connectionId, deviceId, cameraName: camera.name, ...(cameraId !== undefined && { cameraId }), startedAt: Date.now(), recipe, calibration, newFieldRequested: false, retainedBytes: 0, products: [], revision: 0 },
@@ -698,8 +698,7 @@ export class LiveStacking implements Disposable {
 			const product: LiveStackingProduct = {
 				productId,
 				sessionId,
-				connectionId: session.summary.connectionId,
-				deviceId: session.summary.deviceId,
+				...(session.summary.cameraId !== undefined && { cameraId: session.summary.cameraId }),
 				cameraName: session.summary.cameraName,
 				kind: 'cohortId' in target ? 'stack' : 'composite',
 				name,

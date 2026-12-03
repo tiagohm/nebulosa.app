@@ -5,6 +5,7 @@ import { guidingRuntime } from '../camera/guiding'
 import { liveStackingRuntime } from '../camera/livestacking'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
 import { roleDevice, roleStatus } from '../equipment/equipment'
+import { equipmentOf, inventoryState } from '../equipment/inventory'
 import { roleDefinition } from '../equipment/roles'
 import { useActiveServerId, useWatchedDevices } from '../equipment/useEquipment'
 import { useActiveSite, useDisplayZone } from '../location/useLocation'
@@ -156,6 +157,7 @@ export function StatusBar() {
 	const abort = mountAbortTarget({ link, serverId, watched: control.watched, mount, state: mountState, operations: running })
 	const online = link === 'online'
 	const chips: BarChip[] = []
+	const { equipment } = useSnapshot(inventoryState)
 
 	// The devices of the setup are known only once the device list of the profile's open connection is.
 	for (const role of serverId !== undefined && !devices.loading ? CHIP_ROLES : []) {
@@ -166,7 +168,7 @@ export function StatusBar() {
 		const value = deviceChip(role, status, device, control, { capture: role === 'MAIN_CAMERA' ? capture : undefined, guiding: role === 'GUIDE_CAMERA' ? session : undefined }, preferences.fields)
 		// A mount moved by an operation the driver does not report yet is moving too.
 		const moving = role === 'MOUNT' && status === 'connected' && device ? value.moving || mountMoving(mountState, running, device) : value.moving
-		chips.push({ id: role, icon: CHIP_ICONS[role], label: roleDefinition(role).label, name: device?.name ?? setup[role]?.name ?? '', value: { ...value, moving }, active: (role === 'GUIDE_CAMERA' && !!session) || (role === 'MAIN_CAMERA' && !!capture), device })
+		chips.push({ id: role, icon: CHIP_ICONS[role], label: roleDefinition(role).label, name: equipmentOf(equipment, setup[role]?.equipmentId)?.name ?? device?.name ?? '', value: { ...value, moving }, active: (role === 'GUIDE_CAMERA' && !!session) || (role === 'MAIN_CAMERA' && !!capture), device })
 	}
 
 	const operations: BarOperation[] = barOperations(running, { captures: captures.sessions, guiding: guiding.sessions }, abortable, devices.devices)

@@ -11,6 +11,7 @@ import { correctPointingCoordinate, type FittedPointingModel, predictPointingMod
 import { busy, type ClientResolver, connectedDevice, notFound, unsupported } from './commands'
 import type { DeviceRegistry } from './devices'
 import { type EphemerisKernels, NO_EPHEMERIS_KERNELS } from './ephemeris.chain'
+import { type EquipmentResolver, NO_EQUIPMENT } from './equipment'
 import { errorResponse } from './http'
 import type { PointingErrorCode, PointingModels } from './mountpointing'
 import { apparentFromIcrs, type EquatorialPosition, POINTING_MODEL_FRAME, pointingEphemeris, type PointingSite } from './mountpointing.frames'
@@ -313,13 +314,15 @@ export interface PointingActivateRequest {
 // Puts revisions in force, after checking everything with the values of this moment.
 export class PointingActivations {
 	// Creates the activations. client resolves an open connection id to its client, corrections holds the models in force,
-	// models holds the revisions, and operations tells whether a mount is free.
+	// models holds the revisions, operations tells whether a mount is free, and equipment resolves the equipment of a mount,
+	// which must be the one of the model.
 	constructor(
 		readonly devices: DeviceRegistry,
 		readonly client: ClientResolver,
 		readonly corrections: MountCorrections,
 		readonly models: PointingModels,
 		readonly operations: OperationRegistry,
+		readonly equipment: EquipmentResolver = NO_EQUIPMENT,
 	) {
 		models.protectFromRemoval((modelId) => corrections.isActive(modelId))
 	}
@@ -339,7 +342,7 @@ export class PointingActivations {
 		const mount = connectedDevice(this, device.connectionId, 'mount', device.deviceId, 'Mount')
 		if (mount instanceof Response) return mount
 		if (mount.mountType === 'ALTAZ') return unsupported(`${mount.name} is not an equatorial mount`)
-		if (model.mount.hardwareId !== resourceKey(mount)) return errorResponse('The model belongs to another mount', 409, 'incompatible' satisfies PointingErrorCode)
+		if (model.mount.equipmentId !== this.equipment.resolvedEquipment(device)) return errorResponse('The model belongs to another mount', 409, 'incompatible' satisfies PointingErrorCode)
 		if (!sameSite(mount, model.site)) return errorResponse('The model was measured at another site', 409, 'incompatible' satisfies PointingErrorCode)
 		if (!this.operations.available(mount)) return busy()
 

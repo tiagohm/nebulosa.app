@@ -1,16 +1,14 @@
-import type { CatalogCamera as SavedCatalogCamera, MountRemoteProtocol, ObservingSite as SavedObservingSite, ProfileCameraForm, ProfilePreferenceKey, ProfileRecord, SavedConnection, ServerEvent, WorkspaceSnapshot, WorkspaceValue } from 'api'
+import type { MountRemoteProtocol, ObservingSite as SavedObservingSite, ProfileCameraForm, ProfilePreferenceKey, ProfileRecord, SavedConnection, ServerEvent, WorkspaceSnapshot, WorkspaceValue } from 'api'
 import { proxy, snapshot, subscribe } from 'valtio'
 import type { Connection, ConnectionState } from '../connection/connection'
-import { type CatalogCamera, catalogState, type CatalogState } from '../equipment/catalog'
 import { type ApiFetch, browserFetch, jsonInit } from '../http'
 import { type ObservingSite, siteState, type SiteState } from '../location/site'
 import { nestedObject, newProfile, type ProfileState } from './profile'
 import { type CameraSettings, type MountRemoteBinding, type Profile, PROFILE_SETTINGS_VERSION, type ProfileSettings, type SkySettings } from './schema'
 
-// Synchronization of the workspace (the saved connections, the observing sites, the cameras of the Equipment Catalog,
-// and the profiles) with the server, which keeps it for every tab and browser. The tab changes its
-// stores at once, as before; this module compares what the tab holds with what the server last confirmed, unit by unit (a
-// saved connection, an observing site, a camera of the catalog, the name, connection,
+// Synchronization of the workspace (the saved connections, the observing sites, and the profiles) with the server, which
+// keeps it for every tab and browser. The tab changes its stores at once, as before; this module compares what the tab
+// holds with what the server last confirmed, unit by unit (a saved connection, an observing site, the name, connection,
 // and active site of a profile, an equipment setup, a preference, a camera form, a Mount Remote Control binding), and
 // writes each unit that changed, a moment after the latest change
 // and one request at a time. A unit with a revision is written from the revision it was
@@ -39,16 +37,24 @@ export interface WorkspaceSyncState {
 // Synchronization state of the tab.
 export const workspaceSyncState = proxy<WorkspaceSyncState>({ loaded: false })
 
+// Writes of the synchronizations running in the tab, which flushWorkspace waits for.
+const runningFlushes = new Set<() => Promise<void>>()
+
+// Writes every change the tab has not written yet, through every running synchronization, so a request that names a record
+// of the workspace (opening a saved connection) finds it on the server as the tab sees it. Resolves at once without one.
+export async function flushWorkspace() {
+	await Promise.all(Array.from(runningFlushes, (flush) => flush()))
+}
+
 // One thing the server keeps for the workspace, written by one request.
 type Unit =
 	| { readonly kind: 'connection'; readonly connectionId: string }
 	| { readonly kind: 'site'; readonly siteId: string }
-	| { readonly kind: 'catalogCamera'; readonly cameraId: string }
 	| { readonly kind: 'profile'; readonly profileId: string }
 	| { readonly kind: 'equipment'; readonly profileId: string; readonly connectionId: string }
 	| { readonly kind: 'preference'; readonly profileId: string; readonly key: ProfilePreferenceKey }
-	| { readonly kind: 'camera'; readonly profileId: string; readonly connectionId: string; readonly deviceId: string; readonly form: ProfileCameraForm }
-	| { readonly kind: 'binding'; readonly profileId: string; readonly connectionId: string; readonly deviceId: string; readonly protocol: MountRemoteProtocol }
+	| { readonly kind: 'camera'; readonly profileId: string; readonly equipmentId: string; readonly form: ProfileCameraForm }
+	| { readonly kind: 'binding'; readonly profileId: string; readonly equipmentId: string; readonly protocol: MountRemoteProtocol }
 
 // A unit the tab holds and its value, as written to the server.
 interface LocalUnit {
@@ -57,10 +63,10 @@ interface LocalUnit {
 }
 
 // Kinds of unit written from their revision.
-const REVISIONED = new Set<Unit['kind']>(['connection', 'site', 'catalogCamera', 'profile', 'preference', 'camera'])
+const REVISIONED = new Set<Unit['kind']>(['connection', 'site', 'profile', 'preference', 'camera'])
 
 // Kinds of unit deleted on the server when the tab removes them.
-const DELETABLE = new Set<Unit['kind']>(['connection', 'site', 'catalogCamera', 'profile'])
+const DELETABLE = new Set<Unit['kind']>(['connection', 'site', 'profile'])
 
 // Kinds of unit reset to their default (written as null) when the tab removes them.
 const RESETTABLE = new Set<Unit['kind']>(['preference', 'camera'])
@@ -151,18 +157,13 @@ function siteUnit(siteId: string): Unit {
 	return { kind: 'site', siteId }
 }
 
-// Camera of the Equipment Catalog unit of an id.
-function catalogCameraUnit(cameraId: string): Unit {
-	return { kind: 'catalogCamera', cameraId }
-}
-
 // Name, connection, active site, and position unit of a profile.
 function profileUnit(profileId: string): Unit {
 	return { kind: 'profile', profileId }
 }
 
 // Returns every unit the tab holds, with the value each one would be written with.
-function localUnits(connections: readonly Connection[], sites: readonly ObservingSite[], { cameras }: { readonly cameras: readonly CatalogCamera[] }, profiles: readonly Profile[]): Map<string, LocalUnit> {
+function localUnits(connections: readonly Connection[], sites: readonly ObservingSite[], profiles: readonly Profile[]): Map<string, LocalUnit> {
 	const units = new Map<string, LocalUnit>()
 
 	const add = (unit: Unit, value: unknown) => {
@@ -171,23 +172,18 @@ function localUnits(connections: readonly Connection[], sites: readonly Observin
 
 	for (const { id, name, type, host, port } of connections) add(connectionUnit(id), { name, type, host, port })
 	for (const { id, name, latitude, longitude, elevation, timeZone } of sites) add(siteUnit(id), { name, latitude, longitude, elevation, timeZone })
-	for (const { id, ...camera } of cameras) add(catalogCameraUnit(id), camera)
 
 	for (const [sortOrder, { id: profileId, name, connectionId, activeSiteId, equipment, settings }] of profiles.entries()) {
 		add(profileUnit(profileId), { name, connectionId: connectionId ?? null, activeSiteId: activeSiteId ?? null, sortOrder })
 		for (const [connectionId, setup] of Object.entries(equipment)) add({ kind: 'equipment', profileId, connectionId }, setup)
 		for (const key of PREFERENCE_KEYS) add({ kind: 'preference', profileId, key }, PREFERENCES[key].get(settings))
 
-		for (const [connectionId, devices] of Object.entries(settings.cameras)) {
-			for (const [deviceId, forms] of Object.entries(devices)) {
-				for (const [form, value] of Object.entries(forms)) add({ kind: 'camera', profileId, connectionId, deviceId, form: CAMERA_FORMS[form as keyof CameraSettings] }, value)
-			}
+		for (const [equipmentId, forms] of Object.entries(settings.cameras)) {
+			for (const [form, value] of Object.entries(forms)) add({ kind: 'camera', profileId, equipmentId, form: CAMERA_FORMS[form as keyof CameraSettings] }, value)
 		}
 
-		for (const [connectionId, mounts] of Object.entries(settings.mountRemoteControl ?? {})) {
-			for (const [deviceId, protocols] of Object.entries(mounts)) {
-				for (const [protocol, binding] of Object.entries(protocols)) add({ kind: 'binding', profileId, connectionId, deviceId, protocol: protocol as MountRemoteProtocol }, binding)
-			}
+		for (const [equipmentId, protocols] of Object.entries(settings.mountRemoteControl ?? {})) {
+			for (const [protocol, binding] of Object.entries(protocols)) add({ kind: 'binding', profileId, equipmentId, protocol: protocol as MountRemoteProtocol }, binding)
 		}
 	}
 
@@ -203,8 +199,6 @@ function unitPath(unit: Unit): string {
 			return `/api/saved-connections/${e(unit.connectionId)}`
 		case 'site':
 			return `/api/observing-sites/${e(unit.siteId)}`
-		case 'catalogCamera':
-			return `/api/catalog-cameras/${e(unit.cameraId)}`
 		case 'profile':
 			return `/api/profiles/${e(unit.profileId)}`
 		case 'equipment':
@@ -212,9 +206,9 @@ function unitPath(unit: Unit): string {
 		case 'preference':
 			return `/api/profiles/${e(unit.profileId)}/preferences/${unit.key}`
 		case 'camera':
-			return `/api/profiles/${e(unit.profileId)}/cameras/${e(unit.connectionId)}/${e(unit.deviceId)}/${unit.form}`
+			return `/api/profiles/${e(unit.profileId)}/cameras/${e(unit.equipmentId)}/${unit.form}`
 		case 'binding':
-			return `/api/profiles/${e(unit.profileId)}/mount-bindings/${e(unit.connectionId)}/${e(unit.deviceId)}/${unit.protocol}`
+			return `/api/profiles/${e(unit.profileId)}/mount-bindings/${e(unit.equipmentId)}/${unit.protocol}`
 	}
 }
 
@@ -223,7 +217,6 @@ function unitBody(unit: Unit, value: unknown, revision: number): unknown {
 	switch (unit.kind) {
 		case 'connection':
 		case 'site':
-		case 'catalogCamera':
 		case 'profile':
 			return { ...(value as object), revision }
 		case 'equipment':
@@ -236,20 +229,20 @@ function unitBody(unit: Unit, value: unknown, revision: number): unknown {
 	}
 }
 
-// Whether a unit belongs to no profile: a saved connection, an observing site, or a camera of the catalog.
+// Whether a unit belongs to no profile: a saved connection or an observing site.
 function workspaceWide(unit: Unit) {
-	return unit.kind === 'connection' || unit.kind === 'site' || unit.kind === 'catalogCamera'
+	return unit.kind === 'connection' || unit.kind === 'site'
 }
 
-// Order in which units are written: what others refer to (saved connections, observing sites, and cameras of the
-// catalog) is created first and deleted last.
+// Order in which units are written: what others refer to (saved connections and observing sites) is created first and
+// deleted last.
 function writeOrder(unit: Unit, deleting: boolean) {
 	if (deleting) return unit.kind === 'profile' ? 4 : 5
 	return workspaceWide(unit) ? 0 : unit.kind === 'profile' ? 1 : 2
 }
 
 // Profile and saved connection a unit belongs to, whose deletion takes it along; none for a saved connection, an
-// observing site, a camera of the catalog, or a profile itself.
+// observing site, or a profile itself.
 function ownersOf(unit: Unit): { readonly profileId?: string; readonly connectionId?: string } {
 	if (workspaceWide(unit) || unit.kind === 'profile') return {}
 	return { profileId: unit.profileId, connectionId: 'connectionId' in unit ? unit.connectionId : undefined }
@@ -266,12 +259,11 @@ interface RefusedBody {
 	readonly code?: string
 	readonly connection?: SavedConnection | null
 	readonly site?: SavedObservingSite | null
-	readonly camera?: SavedCatalogCamera | null
 	readonly profile?: ProfileRecord | null
 	readonly value?: WorkspaceValue | null
 }
 
-// Record of the workspace a server event changes (connection:<id>, site:<id>, catalogCamera:<id>, or profile:<id>), or
+// Record of the workspace a server event changes (connection:<id>, site:<id>, or profile:<id>), or
 // undefined for another event.
 function eventRecord(event: ServerEvent): string | undefined {
 	switch (event.type) {
@@ -283,10 +275,6 @@ function eventRecord(event: ServerEvent): string | undefined {
 			return `site:${event.site.id}`
 		case 'observingSite:removed':
 			return `site:${event.id}`
-		case 'catalogCamera:updated':
-			return `catalogCamera:${event.camera.id}`
-		case 'catalogCamera:removed':
-			return `catalogCamera:${event.id}`
 		case 'profile:updated':
 			return `profile:${event.profile.id}`
 		case 'profile:removed':
@@ -296,8 +284,8 @@ function eventRecord(event: ServerEvent): string | undefined {
 	}
 }
 
-// Synchronizes the saved connections of connections, the observing sites of sites, the cameras of the Equipment Catalog
-// of catalog, and the profiles of profiles with the server, through request.
+// Synchronizes the saved connections of connections, the observing sites of sites, and the profiles of profiles with the
+// server, through request.
 export class WorkspaceSync {
 	// Value of each unit as the server last confirmed it, encoded, by unit key.
 	readonly #synced = new Map<string, { readonly unit: Unit; readonly encoded: string }>()
@@ -330,7 +318,7 @@ export class WorkspaceSync {
 	// Events received before the workspace was first loaded, applied once it is.
 	#pending: ServerEvent[] = []
 
-	// connections, profiles, sites, and catalog are the stores of the tab, status what it shows, request the fetch of the
+	// connections, profiles, and sites are the stores of the tab, status what it shows, request the fetch of the
 	// server, and delay the time after the latest change before writing, in milliseconds.
 	constructor(
 		readonly connections: ConnectionState,
@@ -339,18 +327,20 @@ export class WorkspaceSync {
 		readonly status: WorkspaceSyncState = workspaceSyncState,
 		readonly request: ApiFetch = browserFetch,
 		readonly delay: number = WRITE_DELAY,
-		readonly catalog: CatalogState = catalogState,
 	) {}
 
 	// Starts comparing and writing the changes of the tab, writing what is left when the page is hidden. Returns a
 	// function that stops it.
 	start(): () => void {
-		const stops = [subscribe(this.connections, () => this.#scan()), subscribe(this.sites, () => this.#scan()), subscribe(this.catalog, () => this.#scan()), subscribe(this.profiles, () => this.#scan())]
+		const stops = [subscribe(this.connections, () => this.#scan()), subscribe(this.sites, () => this.#scan()), subscribe(this.profiles, () => this.#scan())]
 		const hide = () => void this.flush()
 		globalThis.addEventListener?.('pagehide', hide)
 		this.#running = true
+		const flush = () => this.flush()
+		runningFlushes.add(flush)
 
 		return () => {
+			runningFlushes.delete(flush)
 			for (const stop of stops) stop()
 			globalThis.removeEventListener?.('pagehide', hide)
 			clearTimeout(this.#timer)
@@ -429,10 +419,6 @@ export class WorkspaceSync {
 				return this.#reconcile(undefined, () => this.#applySite(event.site.id, event.site))
 			case 'observingSite:removed':
 				return this.#reconcile(undefined, () => this.#applySite(event.id, undefined))
-			case 'catalogCamera:updated':
-				return this.#reconcile(undefined, () => this.#applyCatalogCamera(event.camera.id, event.camera))
-			case 'catalogCamera:removed':
-				return this.#reconcile(undefined, () => this.#applyCatalogCamera(event.id, undefined))
 			case 'profile:updated':
 				return this.#reconcile(undefined, () => this.#applyProfile(event.profile))
 			case 'profile:removed':
@@ -455,7 +441,7 @@ export class WorkspaceSync {
 
 	// Units of the tab now.
 	#local() {
-		return localUnits(snapshot(this.connections).connections, snapshot(this.sites).sites, snapshot(this.catalog), snapshot(this.profiles).profiles)
+		return localUnits(snapshot(this.connections).connections, snapshot(this.sites).sites, snapshot(this.profiles).profiles)
 	}
 
 	// Marks the units whose value differs from what the server confirmed, or from what is being written to it, as
@@ -567,7 +553,6 @@ export class WorkspaceSync {
 			this.#reconcile(key, () => {
 				if (unit.kind === 'connection') this.#applyConnection(unit.connectionId, body.connection ?? undefined, true)
 				else if (unit.kind === 'site') this.#applySite(unit.siteId, body.site ?? undefined, true)
-				else if (unit.kind === 'catalogCamera') this.#applyCatalogCamera(unit.cameraId, body.camera ?? undefined, true)
 				else if (unit.kind === 'profile') body.profile ? this.#applyProfile(body.profile, true) : this.#removeProfile(unit.profileId, true)
 				else if (unit.kind === 'preference' || unit.kind === 'camera') this.#applyValue(unit, body.value ?? undefined, true)
 			})
@@ -606,7 +591,7 @@ export class WorkspaceSync {
 
 	// Applies a snapshot of the workspace: what it holds, in its order, and what it no longer holds goes, except what the
 	// tab is creating and the records an event changed while the snapshot was read (see handle).
-	#applySnapshot({ connections, sites, cameras, profiles }: WorkspaceSnapshot) {
+	#applySnapshot({ connections, sites, profiles }: WorkspaceSnapshot) {
 		const fresh = (record: string) => !this.#touched.has(record)
 		for (const connection of connections) if (fresh(`connection:${connection.id}`)) this.#applyConnection(connection.id, connection)
 		const savedConnections = new Set(connections.map(({ id }) => id))
@@ -619,12 +604,6 @@ export class WorkspaceSync {
 		for (const id of this.sites.sites.map((site) => site.id)) if (!savedSites.has(id) && fresh(`site:${id}`)) this.#applySite(id, undefined)
 		const siteOrder = new Map(sites.map(({ id }, index) => [id, index]))
 		this.sites.sites = [...this.sites.sites].sort((a, b) => (siteOrder.get(a.id) ?? Infinity) - (siteOrder.get(b.id) ?? Infinity))
-
-		for (const camera of cameras) if (fresh(`catalogCamera:${camera.id}`)) this.#applyCatalogCamera(camera.id, camera)
-		const savedCameras = new Set(cameras.map(({ id }) => id))
-		for (const id of this.catalog.cameras.map((camera) => camera.id)) if (!savedCameras.has(id) && fresh(`catalogCamera:${id}`)) this.#applyCatalogCamera(id, undefined)
-		const cameraOrder = new Map(cameras.map(({ id }, index) => [id, index]))
-		this.catalog.cameras = [...this.catalog.cameras].sort((a, b) => (cameraOrder.get(a.id) ?? Infinity) - (cameraOrder.get(b.id) ?? Infinity))
 
 		for (const profile of profiles) if (fresh(`profile:${profile.id}`)) this.#applyProfile(profile)
 		const savedProfiles = new Set(profiles.map(({ id }) => id))
@@ -674,27 +653,6 @@ export class WorkspaceSync {
 		else this.sites.sites.push({ id, name, latitude, longitude, elevation, timeZone })
 	}
 
-	// Applies a camera of the Equipment Catalog of the server, or its absence, unless the tab is changing it (or force).
-	#applyCatalogCamera(id: string, camera: SavedCatalogCamera | undefined, force = false) {
-		const key = unitKey(catalogCameraUnit(id))
-		if (!force && this.#busy(key)) return
-		const index = this.catalog.cameras.findIndex((saved) => saved.id === id)
-
-		if (!camera) {
-			this.#revisions.delete(key)
-			if (index >= 0) this.catalog.cameras.splice(index, 1)
-			return
-		}
-
-		const known = this.#revisions.get(key)
-		if (!force && known !== undefined && camera.revision < known) return
-		this.#revisions.set(key, camera.revision)
-		const { revision: _, ...fields } = camera
-		const local: CatalogCamera = structuredClone(fields)
-		if (index >= 0) this.catalog.cameras[index] = local
-		else this.catalog.cameras.push(local)
-	}
-
 	// Removes a profile the server no longer holds, unless the tab is creating or changing it (or force), or it is the last
 	// one of the tab: the tab then deleted the others before it heard of this deletion, and the server refuses the deletion
 	// of its last profile, after which the workspace is read again.
@@ -739,24 +697,24 @@ export class WorkspaceSync {
 
 		const { settings } = profile
 		const cameras = new Set<string>()
-		for (const [connectionId, devices] of Object.entries(settings.cameras)) for (const [deviceId, forms] of Object.entries(devices)) for (const form of Object.keys(forms)) cameras.add(JSON.stringify([connectionId, deviceId, form]))
-		for (const [connectionId, devices] of Object.entries(record.cameras)) for (const [deviceId, forms] of Object.entries(devices)) for (const form of Object.keys(forms)) cameras.add(JSON.stringify([connectionId, deviceId, form]))
+		for (const [equipmentId, forms] of Object.entries(settings.cameras)) for (const form of Object.keys(forms)) cameras.add(JSON.stringify([equipmentId, form]))
+		for (const [equipmentId, forms] of Object.entries(record.cameras)) for (const form of Object.keys(forms)) cameras.add(JSON.stringify([equipmentId, form]))
 
 		for (const camera of cameras) {
-			const [connectionId, deviceId, form] = JSON.parse(camera) as [string, string, ProfileCameraForm]
-			this.#applyValue({ kind: 'camera', profileId, connectionId, deviceId, form }, record.cameras[connectionId]?.[deviceId]?.[form])
+			const [equipmentId, form] = JSON.parse(camera) as [string, ProfileCameraForm]
+			this.#applyValue({ kind: 'camera', profileId, equipmentId, form }, record.cameras[equipmentId]?.[form])
 		}
 
 		const bindings = new Set<string>()
-		for (const [connectionId, mounts] of Object.entries(settings.mountRemoteControl ?? {})) for (const [deviceId, protocols] of Object.entries(mounts)) for (const protocol of Object.keys(protocols)) bindings.add(JSON.stringify([connectionId, deviceId, protocol]))
-		for (const [connectionId, mounts] of Object.entries(record.mountBindings)) for (const [deviceId, protocols] of Object.entries(mounts)) for (const protocol of Object.keys(protocols)) bindings.add(JSON.stringify([connectionId, deviceId, protocol]))
+		for (const [equipmentId, protocols] of Object.entries(settings.mountRemoteControl ?? {})) for (const protocol of Object.keys(protocols)) bindings.add(JSON.stringify([equipmentId, protocol]))
+		for (const [equipmentId, protocols] of Object.entries(record.mountBindings)) for (const protocol of Object.keys(protocols)) bindings.add(JSON.stringify([equipmentId, protocol]))
 
 		for (const binding of bindings) {
-			const [connectionId, deviceId, protocol] = JSON.parse(binding) as [string, string, MountRemoteProtocol]
-			if (this.#busy(unitKey({ kind: 'binding', profileId, connectionId, deviceId, protocol }))) continue
-			const stored = record.mountBindings[connectionId]?.[deviceId]?.[protocol]
+			const [equipmentId, protocol] = JSON.parse(binding) as [string, MountRemoteProtocol]
+			if (this.#busy(unitKey({ kind: 'binding', profileId, equipmentId, protocol }))) continue
+			const stored = record.mountBindings[equipmentId]?.[protocol]
 			settings.mountRemoteControl ??= {}
-			const protocols = nestedObject(nestedObject(settings.mountRemoteControl, connectionId), deviceId)
+			const protocols = nestedObject(settings.mountRemoteControl, equipmentId)
 			if (stored) protocols[protocol] = { host: stored.host, port: stored.port } satisfies MountRemoteBinding
 			else delete protocols[protocol]
 		}
@@ -785,11 +743,11 @@ export class WorkspaceSync {
 		const { form } = unit
 
 		if (value === undefined) {
-			const devices = cameras[unit.connectionId]
-			if (devices?.[unit.deviceId]) delete devices[unit.deviceId][form]
+			const forms = cameras[unit.equipmentId]
+			if (forms) delete forms[form]
 			return
 		}
 
-		Object.assign(nestedObject(nestedObject(cameras, unit.connectionId), unit.deviceId), { [form]: structuredClone(value) })
+		Object.assign(nestedObject(cameras, unit.equipmentId), { [form]: structuredClone(value) })
 	}
 }

@@ -1,7 +1,7 @@
 import type { StackingCalibration, StackingCohort, StackingFilterGroup, StackingFinding, StackingFrameSummary, StackingJobSummary, StackingProjectDetail, StackingSettings, StackingValidation } from 'api'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { catalogCameraName, catalogState } from '../../equipment/catalog'
+import { cameraEquipment, equipmentName, inventoryState } from '../../equipment/inventory'
 import { formatPixelLength, formatSentence, formatTemperature, MISSING } from '../../format'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { EmptyState } from '../../shell/WorkspaceLayout'
@@ -20,7 +20,7 @@ import { cancelStackingAnalysis, imageStackingRuntime, jobEnded, latestJob, star
 
 // Calibration and quality of an Image Stacking project. Calibration lists its cohorts, the lights of one filter that share
 // their acquisition settings, where an operator chooses each master among those of the Calibration Library that match
-// them; a cohort with none chosen is not calibrated. Masters are listed only for the camera of the Equipment Catalog that
+// them; a cohort with none chosen is not calibrated. Masters are listed only for the equipment of the camera that
 // took the lights: the one the captures of this server recorded, or the one an operator declares for lights from
 // elsewhere. Quality shows what the server found, grouped by kind with a way to Calibration for what it fixes; edits the
 // reference and the thresholds the analysis and the stack follow; starts the analysis that measures and registers every
@@ -52,7 +52,7 @@ export function CalibrationView({ projectId }: { readonly projectId: string }) {
 function CohortCard({ projectId, cohort }: { readonly projectId: string; readonly cohort: StackingCohort }) {
 	const timeZone = useActiveTimeZone()
 	const { pending, errors } = useSnapshot(imageStackingRuntime)
-	const { cameras } = useSnapshot(catalogState)
+	const cameras = cameraEquipment(useSnapshot(inventoryState).equipment)
 	const key = `cohort:${cohort.cohortId}`
 	const busy = pending[key] === true
 	const { target } = cohort
@@ -82,7 +82,7 @@ function CohortCard({ projectId, cohort }: { readonly projectId: string; readonl
 				<span className="text-sm text-ink-100">{cohortText(cohort)}</span>
 				<StatusBadge tone={calibrated.tone} label={calibrated.label} />
 			</div>
-			<p className="m-0 text-xs text-ink-300 tabular-nums">{[target.cameraId === undefined ? (cohort.cameraName ?? 'Unknown camera') : catalogCameraName(cameras, target.cameraId), ...settings.filter((item) => item !== undefined)].join(' · ')}</p>
+			<p className="m-0 text-xs text-ink-300 tabular-nums">{[target.cameraId === undefined ? (cohort.cameraName ?? 'Unknown camera') : equipmentName(cameras, target.cameraId), ...settings.filter((item) => item !== undefined)].join(' · ')}</p>
 			{cohort.capturedCameraId === undefined && (
 				<div className="flex flex-col gap-2">
 					<Select
@@ -91,10 +91,10 @@ function CohortCard({ projectId, cohort }: { readonly projectId: string; readonl
 						options={['', ...cameras.filter((camera) => !camera.archived || camera.id === cohort.cameraId).map((camera) => camera.id)]}
 						value={cohort.cameraId ?? ''}
 						disabled={busy}
-						format={(option) => (option ? catalogCameraName(cameras, option) : 'Which camera took these lights?')}
+						format={(option) => (option ? equipmentName(cameras, option) : 'Which camera took these lights?')}
 						onChange={(option) => void updateStackingCohort(imageStackingRuntime, projectId, cohort.cohortId, { cameraId: option || null })}
 					/>
-					<Notice className="max-w-prose">No capture of this server recorded these lights. Declare the camera of the Equipment Catalog that took them to list its masters.</Notice>
+					<Notice className="max-w-prose">No capture of this server recorded these lights. Declare the camera of the inventory that took them to list its masters.</Notice>
 				</div>
 			)}
 			<div className="flex flex-wrap items-end gap-3">

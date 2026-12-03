@@ -8,13 +8,13 @@ import { bufferSink } from 'nebulosa/src/io/io'
 import type { ResolvePreview } from './calibrationlibrary'
 import type { HeaderMetadata } from './calibrationlibrary.compatibility'
 import { AppDatabase } from './database'
+import { insertEquipment } from './equipment.fixture'
 import { createImageStackingRoutes, filterGroups, ImageStacking, type ImageStackingEvent, type StackingCaptures, type StackingMasters } from './imagestacking'
 import { type AnalysisMeasurement, type AnalysisWorkerRequest, type FrameAnalyzer, readDigital, registerInThread, StackingAnalyzer } from './imagestacking.analysis'
 import { type FrameCompositor, StackingCompositor } from './imagestacking.composition'
 import { type FrameIntegrator, integrateGroup, integrationPlan } from './imagestacking.integration'
 import { cohortKeyOf, filterKeyOf, isWithin, lightRoleOf } from './imagestacking.sources'
 import { COMPOSITE_FILE, ImageStackingStore, PRODUCT_COVERAGE_FILE, PRODUCT_MASTER_FILE, type StackingComposition, type StackingProduct, type StackingSourceFacts, type StackingStar } from './imagestacking.store'
-import { Workspace } from './workspace'
 
 const SKIP = process.env.RUN_ALL_TESTS !== 'true'
 
@@ -158,11 +158,10 @@ function analyzer(measurements: Record<string, AnalysisMeasurement>, during: () 
 	return { fake, requests }
 }
 
-// A database whose Equipment Catalog holds CATALOG_CAMERA and OTHER_CAMERA.
+// A database whose equipment holds the cameras CATALOG_CAMERA and OTHER_CAMERA.
 function cataloged() {
 	const database = AppDatabase.memory()
-	const workspace = new Workspace(database)
-	for (const id of [CATALOG_CAMERA, OTHER_CAMERA]) workspace.saveCatalogCamera(id, { name: id, archived: false, revision: 0 })
+	for (const id of [CATALOG_CAMERA, OTHER_CAMERA]) insertEquipment(database, id)
 	return database
 }
 

@@ -18,7 +18,7 @@ Shell and workspace:
 - **Profiles**: Implemented ([Persistence and State](persistence-and-state.md)).
 - **Connections (INDI, Alpaca, simulator)**: Implemented; the Alpaca servers on the network of the Nebulosa server can be discovered (IPv4 broadcast only).
 - **Equipment Setup**: Implemented.
-- **Equipment Catalog**: Implemented ([Equipment Catalog](equipment-catalog.md)).
+- **Equipment Identity**: Implemented ([Equipment Identity](equipment-identity.md)).
 - **Observing sites**: Implemented ([Observing Sites and Time Zones](observing-sites-and-time-zones.md)).
 - **Server file browser**: Implemented.
 - **External tools settings**: Implemented ([External Tools](external-tools.md)).

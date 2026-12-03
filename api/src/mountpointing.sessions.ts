@@ -26,6 +26,7 @@ import { type CaptureFrame, type CaptureSettings, exposureProgressListener } fro
 import { busy, type ClientResolver, type CommandRequest, connectedDevice, notFound, unsupported } from './commands'
 import type { DeviceRegistry } from './devices'
 import { type EphemerisKernels, NO_EPHEMERIS_KERNELS } from './ephemeris.chain'
+import { type EquipmentResolver, NO_EQUIPMENT } from './equipment'
 import { errorResponse } from './http'
 import type { ImageStore } from './images'
 import type { PointingErrorCode, PointingModels } from './mountpointing'
@@ -295,9 +296,9 @@ function sameSite(a: PointingSite, b: PointingSite) {
 	return Math.abs(a.latitude - b.latitude) < SITE_TOLERANCE && Math.abs(a.longitude - b.longitude) < SITE_TOLERANCE
 }
 
-// Returns the identity of a mount.
-function identityOf(mount: Mount, connectionId: string): PointingMountIdentity {
-	return { hardwareId: resourceKey(mount), connectionId, deviceId: mount.id, name: mount.name, driver: { executable: mount.driver.executable, version: mount.driver.version } }
+// Returns the identity of a mount whose equipment is equipmentId.
+function identityOf(mount: Mount, equipmentId: string): PointingMountIdentity {
+	return { equipmentId, name: mount.name, driver: { executable: mount.driver.executable, version: mount.driver.version } }
 }
 
 // Reason a connected mount cannot be sampled, or undefined when it can.
@@ -344,8 +345,9 @@ export class MountPointingSessions {
 	// stretch of work, commander moves the mounts (the one of the mount commands), capturer takes the frames (the one of
 	// the capture service), images receives the frames, frames records them as the latest frame of their camera and
 	// closes them, plateSolving solves them, models keeps the samples, and listener receives every session change
-	// synchronously. auxiliaryDir is the parent of the temporary directory of each stretch of work, and kernels supplies the
-	// Earth and the Sun of the reduction of each solution.
+	// synchronously. auxiliaryDir is the parent of the temporary directory of each stretch of work, kernels supplies the
+	// Earth and the Sun of the reduction of each solution, and equipment resolves the equipment of the mount and the camera,
+	// which a model is measured with and continued only with.
 	constructor(
 		readonly devices: DeviceRegistry,
 		readonly client: ClientResolver,
@@ -359,6 +361,7 @@ export class MountPointingSessions {
 		readonly listener: MountPointingListener,
 		readonly auxiliaryDir: string = tmpdir(),
 		readonly kernels: EphemerisKernels = NO_EPHEMERIS_KERNELS,
+		readonly equipment: EquipmentResolver = NO_EQUIPMENT,
 	) {
 		models.protectWith((modelId) => this.#holds(modelId))
 	}
@@ -418,17 +421,21 @@ export class MountPointingSessions {
 		const continued = request.modelId === undefined ? undefined : await this.models.store.get(request.modelId)
 		if (request.modelId !== undefined && !continued) return notFound('Model')
 		if (continued && this.#holds(continued.modelId)) return errorResponse('The model is in use', 409, 'busy')
-		if (continued && continued.mount.hardwareId !== resourceKey(mount)) return errorResponse('The model belongs to another mount', 409, 'incompatible' satisfies PointingErrorCode)
+		if (continued && continued.mount.equipmentId !== this.equipment.resolvedEquipment(request.mount)) return errorResponse('The model belongs to another mount', 409, 'incompatible' satisfies PointingErrorCode)
 		if (continued && !sameSite(continued.site, site)) return errorResponse('The model was measured at another site', 409, 'incompatible' satisfies PointingErrorCode)
 		// The samples of a model share one image scale, which judges every new solution and gives its optics.
-		if (continued && (continued.optics.cameraId !== camera.id || continued.optics.binning !== request.capture.binX)) return errorResponse('The model was measured with another camera or binning', 409, 'incompatible' satisfies PointingErrorCode)
+		if (continued && (continued.optics.cameraId !== this.equipment.resolvedEquipment({ connectionId, deviceId }) || continued.optics.binning !== request.capture.binX)) return errorResponse('The model was measured with another camera or binning', 409, 'incompatible' satisfies PointingErrorCode)
 
 		const plan = continued ? undefined : pointingPlan(request.plan, site.latitude)
 		if (plan?.waypoints.length === 0) return unsupported('The allowed sky holds no waypoint')
 
+		const mountEquipment = continued ? undefined : this.equipment.ensureEquipment(request.mount)
+		const cameraEquipment = continued ? undefined : this.equipment.ensureEquipment({ connectionId, deviceId })
+		if (!continued && (mountEquipment === undefined || cameraEquipment === undefined)) return errorResponse('The mount or the camera cannot be identified: resolve it in the Equipment Setup first', 409, 'unidentified' satisfies PointingErrorCode)
+
 		const startedAt = Date.now()
 		const sessionId = Bun.randomUUIDv7()
-		const model = continued ?? (await this.#createModel(request, plan!, sessionId, camera, mount, site, startedAt))
+		const model = continued ?? (await this.#createModel(request, plan!, sessionId, camera, mount, site, startedAt, mountEquipment!, cameraEquipment!))
 
 		// Creating the model gave way to other requests, so what was checked is checked again.
 		const raced = this.#repeated(request.token)
@@ -503,7 +510,7 @@ export class MountPointingSessions {
 		if (mount instanceof Response) return mount
 		const refused = mountRefusal(mount, true)
 		if (refused) return unsupported(refused)
-		if (model.mount.hardwareId !== resourceKey(mount)) return errorResponse('The model belongs to another mount', 409, 'incompatible' satisfies PointingErrorCode)
+		if (model.mount.equipmentId !== this.equipment.resolvedEquipment(request.mount)) return errorResponse('The model belongs to another mount', 409, 'incompatible' satisfies PointingErrorCode)
 
 		const site = siteOf(mount)
 		if (!sameSite(model.site, site)) return errorResponse('The model was measured at another site', 409, 'incompatible' satisfies PointingErrorCode)
@@ -632,8 +639,8 @@ export class MountPointingSessions {
 		return new Response(null, { status: 202 })
 	}
 
-	// Creates the model of a new session.
-	#createModel(request: MountPointingRequest, plan: PointingPlan, sessionId: string, camera: Camera, mount: Mount, site: PointingSite, createdAt: number) {
+	// Creates the model of a new session, recording the equipment of its mount and of its camera.
+	#createModel(request: MountPointingRequest, plan: PointingPlan, sessionId: string, camera: Camera, mount: Mount, site: PointingSite, createdAt: number, mountEquipment: string, cameraEquipment: string) {
 		const { capture, label } = request
 		const { pattern, minimumAltitude, meridianAvoidance } = request.plan
 		const subframe = capture.subframe ? { subframe: { x: capture.x, y: capture.y, width: capture.width, height: capture.height } } : {}
@@ -641,9 +648,9 @@ export class MountPointingSessions {
 		return this.models.store.create({
 			modelId: Bun.randomUUIDv7(),
 			label: label?.trim() || `${mount.name} ${new Date(createdAt).toISOString().slice(0, 16).replace('T', ' ')}`,
-			mount: identityOf(mount, request.mount.connectionId),
+			mount: identityOf(mount, mountEquipment),
 			site,
-			optics: { cameraId: camera.id, cameraName: camera.name, binning: capture.binX, ...subframe },
+			optics: { cameraId: cameraEquipment, cameraName: camera.name, binning: capture.binX, ...subframe },
 			origin: 'session',
 			createdAt,
 			plan: { pattern, minimumAltitude, meridianAvoidance, waypoints: plan.waypoints },

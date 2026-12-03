@@ -178,7 +178,7 @@ export const TOOL_DEFINITIONS: Readonly<Record<ToolId, ToolDefinition>> = {
 		id: 'framing',
 		label: 'Framing',
 		summary: 'Compares fields of view on the sky.',
-		description: 'The framings every tool plans with: a telescope and a camera from the Equipment Setup, the Equipment Catalog, AstroBin, or typed, and the rotation of the sensor, compared over the sky catalog or a hips2fits survey image.',
+		description: 'The framings every tool plans with: a telescope and a camera from the Equipment Setup, the inventory, AstroBin, or typed, and the rotation of the sensor, compared over the sky catalog or a hips2fits survey image.',
 		keywords: ['FOV', 'field of view', 'framing', 'rotation', 'position angle', 'PA', 'sensor', 'telescope', 'camera', 'image scale', 'optical preset', 'hips2fits', 'HiPS', 'survey', 'DSS', 'AstroBin', 'mosaic'],
 		icon: 'frame',
 		view: FramingView,

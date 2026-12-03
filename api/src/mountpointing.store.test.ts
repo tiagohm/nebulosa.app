@@ -20,7 +20,7 @@ function model(modelId = 'm1'): Omit<PointingModelFile, 'revision' | 'updatedAt'
 	return {
 		modelId,
 		label: 'Model',
-		mount: { hardwareId: 'h', connectionId: 'c', deviceId: 'd', name: 'Mount', driver: { executable: 'x', version: '1' } },
+		mount: { equipmentId: 'h', name: 'Mount', driver: { executable: 'x', version: '1' } },
 		site: { latitude: 0.1, longitude: 0.2, elevation: 700 },
 		optics: { cameraId: 'cam', cameraName: 'Camera', binning: 1 },
 		origin: 'session',
@@ -164,9 +164,10 @@ test('an export holds what was measured and no verdict or coefficients', () => {
 	expect(JSON.stringify(document)).not.toContain('fitted')
 })
 
-test('an import of a newer format or of another document is refused', () => {
+test('an import of a newer or an older format or of another document is refused', () => {
 	const document = exportPointingModel({ ...model(), revision: 1, updatedAt: 1 })
 	expect(pointingModelImportRefusal(document)).toBeUndefined()
-	expect(pointingModelImportRefusal({ ...document, version: 2 })).toContain('newer')
+	expect(pointingModelImportRefusal({ ...document, version: document.version + 1 })).toContain('newer')
+	expect(pointingModelImportRefusal({ ...document, version: document.version - 1 })).toContain('older')
 	expect(pointingModelImportRefusal({ ...document, kind: 'other' as never })).toContain('not a Nebulosa')
 })

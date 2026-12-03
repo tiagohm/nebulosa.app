@@ -32,11 +32,11 @@ import {
 	setStatusChipPreferences,
 	statusChipPreferences,
 	activeSetup,
-	assignDevice,
+	assignEquipment,
 	guideCameraRotates,
 	autoFocusSettings,
 	exposureSettings,
-	profileCamera,
+	deviceIdentity,
 	setAutoFocusSettings,
 	setExposureSettings,
 	setIPolarSettings,
@@ -59,7 +59,6 @@ import {
 	PROFILE_NAME_MAX_LENGTH,
 	profileNameBlocker,
 	type ProfileState,
-	rememberDeviceNames,
 	renameProfile,
 	selectConnection,
 	selectProfile,
@@ -123,8 +122,9 @@ import {
 	type MountDitherSettings,
 } from './schema'
 
+// Assignment of the equipment of id to a role.
 function dev(id: string) {
-	return { id, name: `${id} name` }
+	return { equipmentId: id }
 }
 
 function newState(): ProfileState {
@@ -184,14 +184,14 @@ describe('management', () => {
 	test('a duplicate is independent of its source', () => {
 		const state = load()
 		selectConnection(state, 'conn')
-		assignDevice(state, 'MOUNT', dev('mount-1'))
+		assignEquipment(state, 'MOUNT', 'mount-1')
 		const source = activeProfile(state)
 		const copy = duplicateProfile(state, source.id)!
 
 		expect(copy.id).not.toBe(source.id)
 		expect(copy).toMatchObject({ name: 'Default (copy)', connectionId: 'conn', equipment: { conn: { MOUNT: dev('mount-1') } } })
 
-		assignDevice(state, 'MOUNT', dev('mount-2'))
+		assignEquipment(state, 'MOUNT', 'mount-2')
 		expect(state.profiles[1].equipment.conn.MOUNT).toEqual(dev('mount-1'))
 	})
 
@@ -212,13 +212,13 @@ describe('equipment', () => {
 	test('each connection keeps its own setup', () => {
 		const state = load()
 
-		expect(assignDevice(state, 'MOUNT', dev('m'))).toEqual({ ok: false, reason: 'no-connection' })
+		expect(assignEquipment(state, 'MOUNT', 'm')).toEqual({ ok: false, reason: 'no-connection' })
 
 		selectConnection(state, 'indi')
-		assignDevice(state, 'MAIN_CAMERA', dev('cam-indi'))
+		assignEquipment(state, 'MAIN_CAMERA', 'cam-indi')
 		selectConnection(state, 'sim')
 		expect(activeSetup(activeProfile(state))).toEqual({})
-		assignDevice(state, 'MAIN_CAMERA', dev('cam-sim'))
+		assignEquipment(state, 'MAIN_CAMERA', 'cam-sim')
 
 		selectConnection(state, 'indi')
 		expect(activeSetup(activeProfile(state))).toEqual({ MAIN_CAMERA: dev('cam-indi') })
@@ -228,10 +228,10 @@ describe('equipment', () => {
 		const state = load()
 		selectConnection(state, 'c')
 
-		expect(assignDevice(state, 'MAIN_CAMERA', dev('cam'))).toEqual({ ok: true })
-		expect(assignDevice(state, 'GUIDE_CAMERA', dev('cam'))).toEqual({ ok: false, reason: 'conflict', role: 'MAIN_CAMERA' })
-		expect(assignDevice(state, 'GUIDE_CAMERA', dev('cam-2'))).toEqual({ ok: true })
-		expect(assignDevice(state, 'MAIN_CAMERA', undefined)).toEqual({ ok: true })
+		expect(assignEquipment(state, 'MAIN_CAMERA', 'cam')).toEqual({ ok: true })
+		expect(assignEquipment(state, 'GUIDE_CAMERA', 'cam')).toEqual({ ok: false, reason: 'conflict', role: 'MAIN_CAMERA' })
+		expect(assignEquipment(state, 'GUIDE_CAMERA', 'cam-2')).toEqual({ ok: true })
+		expect(assignEquipment(state, 'MAIN_CAMERA', undefined)).toEqual({ ok: true })
 		expect(activeSetup(activeProfile(state))).toEqual({ GUIDE_CAMERA: dev('cam-2') })
 	})
 
@@ -242,8 +242,8 @@ describe('equipment', () => {
 		setGuideCameraRotates(state, true)
 		expect(guideCameraRotates(activeProfile(state))).toBeUndefined()
 
-		assignDevice(state, 'GUIDE_CAMERA', dev('guide'))
-		assignDevice(state, 'ROTATOR', dev('rot'))
+		assignEquipment(state, 'GUIDE_CAMERA', 'guide')
+		assignEquipment(state, 'ROTATOR', 'rot')
 		expect(guideCameraRotates(activeProfile(state))).toBeUndefined()
 		setGuideCameraRotates(state, true)
 		expect(guideCameraRotates(activeProfile(state))).toBeTrue()
@@ -251,31 +251,18 @@ describe('equipment', () => {
 		expect(guideCameraRotates(activeProfile(state))).toBeFalse()
 
 		// Another rotator, or another guide camera, has no answer yet.
-		assignDevice(state, 'ROTATOR', dev('rot-2'))
+		assignEquipment(state, 'ROTATOR', 'rot-2')
 		expect(guideCameraRotates(activeProfile(state))).toBeUndefined()
-		assignDevice(state, 'ROTATOR', dev('rot'))
+		assignEquipment(state, 'ROTATOR', 'rot')
 		expect(guideCameraRotates(activeProfile(state))).toBeFalse()
-		assignDevice(state, 'GUIDE_CAMERA', dev('guide-2'))
+		assignEquipment(state, 'GUIDE_CAMERA', 'guide-2')
 		expect(guideCameraRotates(activeProfile(state))).toBeUndefined()
-	})
-
-	test('missing assignment names are filled from the listed devices', () => {
-		const state = load()
-		selectConnection(state, 'c')
-		activeProfile(state).equipment.c = { MOUNT: { id: 'm', name: '' }, FOCUSER: { id: 'gone', name: '' }, MAIN_CAMERA: dev('cam') }
-
-		rememberDeviceNames(state, [
-			{ id: 'm', name: 'EQ6-R' },
-			{ id: 'cam', name: 'other' },
-		])
-
-		expect(activeSetup(activeProfile(state))).toEqual({ MOUNT: { id: 'm', name: 'EQ6-R' }, FOCUSER: { id: 'gone', name: '' }, MAIN_CAMERA: dev('cam') })
 	})
 
 	test('a removed connection is forgotten by every profile', () => {
 		const state = load()
 		selectConnection(state, 'gone')
-		assignDevice(state, 'MOUNT', dev('m'))
+		assignEquipment(state, 'MOUNT', 'm')
 		const other = createProfile(state, 'Other')!
 		other.equipment.gone = { FOCUSER: dev('f') }
 		other.connectionId = 'kept'
@@ -356,7 +343,7 @@ describe('settings', () => {
 
 		const { settings } = state.profiles[0]
 		expect(imagePlateSolving(settings)).toEqual({ strategy: 'blind', scaleTolerance: 0.3 })
-		expect(cameraPlateSolving(settings, { connectionId: 'c', deviceId: 'd' })).toEqual(DEFAULT_CAMERA_PLATE_SOLVING)
+		expect(cameraPlateSolving(settings, { equipmentId: 'd' })).toEqual(DEFAULT_CAMERA_PLATE_SOLVING)
 	})
 })
 
@@ -447,9 +434,9 @@ describe('sky settings', () => {
 	})
 })
 
-// Physical cameras of the saved connection c.
-const MAIN = { connectionId: 'c', deviceId: 'cam-main' }
-const GUIDE = { connectionId: 'c', deviceId: 'cam-guide' }
+// Equipment of two physical cameras.
+const MAIN = { equipmentId: 'cam-main' }
+const GUIDE = { equipmentId: 'cam-guide' }
 
 describe('camera forms', () => {
 	test('start from the defaults and are kept per physical camera, the exposure apart from the acquisition and Auto Focus forms', () => {
@@ -473,13 +460,23 @@ describe('camera forms', () => {
 		expect(DEFAULT_ACQUISITION_SETTINGS.exposureMode).toBe('single')
 	})
 
-	test('a camera without a saved connection reads the defaults and keeps nothing', () => {
+	test('a camera resolved to no equipment reads the defaults and keeps nothing', () => {
 		const state = load()
-		expect(profileCamera(activeProfile(state), 'cam-main')).toBeUndefined()
+		expect(deviceIdentity(undefined)).toBeUndefined()
+		expect(deviceIdentity({})).toBeUndefined()
 
 		setExposureSettings(state, undefined, { gain: 120 })
 		expect(activeProfile(state).settings.cameras).toEqual({})
-		expect(profileCamera({ connectionId: 'c' }, 'cam-main')).toEqual(MAIN)
+		expect(deviceIdentity({ equipmentId: 'cam-main' })).toEqual(MAIN)
+	})
+
+	test('belong to the equipment whatever connection reaches it', () => {
+		const state = load()
+		selectConnection(state, 'indi')
+		setExposureSettings(state, MAIN, { gain: 120 })
+		selectConnection(state, 'alpaca')
+		expect(exposureSettings(activeProfile(state).settings, MAIN).gain).toBe(120)
+		expect(activeProfile(state).settings.cameras).toEqual({ 'cam-main': { exposure: { ...DEFAULT_EXPOSURE_SETTINGS, gain: 120 } } })
 	})
 
 	test('are persisted and restored', () => {
@@ -598,7 +595,7 @@ describe('camera forms', () => {
 		})
 	})
 
-	const CAMERA = { connectionId: 'c', deviceId: 'cam' }
+	const CAMERA = { equipmentId: 'cam' }
 
 	test('the star detection request is the profile one, and is persisted', () => {
 		const state = load()
@@ -691,14 +688,14 @@ describe('camera forms', () => {
 
 		expect(imageDisplaySettings(reloaded)).toEqual(global)
 		expect(imageDisplaySettings(reloaded, MAIN)).toEqual(camera)
-		expect(imageDisplaySettings(reloaded, { connectionId: 'c', deviceId: 'other' })).toBeUndefined()
+		expect(imageDisplaySettings(reloaded, { equipmentId: 'other' })).toBeUndefined()
 	})
 })
 
 describe('mount remote control bindings', () => {
-	test('start from the defaults and are remembered per saved connection, mount, and protocol', () => {
+	test('start from the defaults and are remembered per mount equipment and protocol', () => {
 		const state = load()
-		const mount = { connectionId: 'c', deviceId: 'mount-1' }
+		const mount = { equipmentId: 'mount-1' }
 		const settings = () => activeProfile(state).settings
 
 		expect(mountRemoteBinding(settings(), mount, 'lx200')).toEqual({ host: '0.0.0.0', port: 10002 })
@@ -710,16 +707,16 @@ describe('mount remote control bindings', () => {
 
 		expect(mountRemoteBinding(settings(), mount, 'lx200')).toEqual({ host: '127.0.0.1', port: 4030 })
 		expect(mountRemoteBinding(settings(), mount, 'stellarium')).toEqual(DEFAULT_MOUNT_REMOTE_BINDINGS.stellarium)
-		expect(mountRemoteBinding(settings(), { connectionId: 'c', deviceId: 'mount-2' }, 'lx200')).toEqual(DEFAULT_MOUNT_REMOTE_BINDINGS.lx200)
+		expect(mountRemoteBinding(settings(), { equipmentId: 'mount-2' }, 'lx200')).toEqual(DEFAULT_MOUNT_REMOTE_BINDINGS.lx200)
 
-		expect(state.profiles[0].settings.mountRemoteControl).toEqual({ c: { 'mount-1': { lx200: { host: '127.0.0.1', port: 4030 } } } })
+		expect(state.profiles[0].settings.mountRemoteControl).toEqual({ 'mount-1': { lx200: { host: '127.0.0.1', port: 4030 } } })
 	})
 })
 
 describe('meridian flip monitor settings', () => {
-	test('start from the defaults and are remembered per saved connection and mount', () => {
+	test('start from the defaults and are remembered per mount equipment', () => {
 		const state = load()
-		const mount = { connectionId: 'c', deviceId: 'mount-1' }
+		const mount = { equipmentId: 'mount-1' }
 		const settings = () => activeProfile(state).settings
 
 		expect(meridianFlipSettings(settings(), mount)).toEqual(DEFAULT_MERIDIAN_FLIP_SETTINGS)
@@ -730,16 +727,16 @@ describe('meridian flip monitor settings', () => {
 		setMeridianFlipSettings(state, undefined, DEFAULT_MERIDIAN_FLIP_SETTINGS)
 
 		expect(meridianFlipSettings(settings(), mount)).toEqual(applied)
-		expect(meridianFlipSettings(settings(), { connectionId: 'c', deviceId: 'mount-2' })).toEqual(DEFAULT_MERIDIAN_FLIP_SETTINGS)
-		expect(state.profiles[0].settings.meridianFlipMonitor).toEqual({ c: { 'mount-1': applied } })
+		expect(meridianFlipSettings(settings(), { equipmentId: 'mount-2' })).toEqual(DEFAULT_MERIDIAN_FLIP_SETTINGS)
+		expect(state.profiles[0].settings.meridianFlipMonitor).toEqual({ 'mount-1': applied })
 	})
 })
 
 describe('dithering settings', () => {
 	test('the camera keeps its dithering in its acquisition form, and each mount its guide pulse settings', () => {
 		const state = load()
-		const camera = { connectionId: 'c', deviceId: 'camera-1' }
-		const mount = { connectionId: 'c', deviceId: 'mount-1' }
+		const camera = { equipmentId: 'camera-1' }
+		const mount = { equipmentId: 'mount-1' }
 		const settings = () => activeProfile(state).settings
 
 		expect(ditherSettings(settings(), camera)).toEqual(DEFAULT_DITHER_SETTINGS)
@@ -751,11 +748,11 @@ describe('dithering settings', () => {
 		setMountDitherSettings(state, mount, { rightAscensionDirection: 'WEST' })
 		setMountDitherSettings(state, mount, { declinationDirection: 'SOUTH' })
 		setMountDitherSettings(state, undefined, { maxPulseDuration: 1 })
-		expect(state.profiles[0].settings.mountDither).toEqual({ c: { 'mount-1': { maxPulseDuration: 5000, rightAscensionDirection: 'WEST', declinationDirection: 'SOUTH' } } })
-		expect(mountDitherSettings(settings(), { connectionId: 'c', deviceId: 'mount-2' })).toEqual(DEFAULT_MOUNT_DITHER_SETTINGS)
+		expect(state.profiles[0].settings.mountDither).toEqual({ 'mount-1': { maxPulseDuration: 5000, rightAscensionDirection: 'WEST', declinationDirection: 'SOUTH' } })
+		expect(mountDitherSettings(settings(), { equipmentId: 'mount-2' })).toEqual(DEFAULT_MOUNT_DITHER_SETTINGS)
 		// A stored record missing a field reads it as its default.
-		state.profiles[0].settings.mountDither = { c: { 'mount-3': { maxPulseDuration: 900 } as MountDitherSettings } }
-		expect(mountDitherSettings(settings(), { connectionId: 'c', deviceId: 'mount-3' })).toEqual({ rightAscensionDirection: 'EAST', declinationDirection: 'NORTH', maxPulseDuration: 900 })
+		state.profiles[0].settings.mountDither = { 'mount-3': { maxPulseDuration: 900 } as MountDitherSettings }
+		expect(mountDitherSettings(settings(), { equipmentId: 'mount-3' })).toEqual({ rightAscensionDirection: 'EAST', declinationDirection: 'NORTH', maxPulseDuration: 900 })
 	})
 })
 

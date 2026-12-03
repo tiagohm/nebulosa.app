@@ -12,7 +12,7 @@ import type { CalibrationJob, Integrator } from './calibrationlibrary.jobs'
 import { CalibrationLibraryStore, MASTER_FILE } from './calibrationlibrary.store'
 import { type DarkCapturePlan, type DarkFrameRecord, STAGING_DIRECTORY } from './darklibrarywizard.plan'
 import { AppDatabase } from './database'
-import { Workspace } from './workspace'
+import { insertEquipment } from './equipment.fixture'
 
 const root = mkdtempSync(join(tmpdir(), 'nebulosa-calibration-test-'))
 const libraries: CalibrationLibrary[] = []
@@ -51,10 +51,9 @@ function directory(name: string) {
 	return path
 }
 
-// Adds the cameras 'camera' and 'other' to the Equipment Catalog of a database, which every frame refers to.
+// Adds the cameras 'camera' and 'other' to the equipment of a database, which every frame refers to.
 function cataloged(database: AppDatabase) {
-	const workspace = new Workspace(database)
-	for (const id of ['camera', 'other']) workspace.saveCatalogCamera(id, { name: id, archived: false, revision: 0 })
+	for (const id of ['camera', 'other']) insertEquipment(database, id)
 	return database
 }
 
@@ -473,7 +472,7 @@ describe('imports', () => {
 		await expect(library.startImport({ paths: [join(other, 'missing.fit')] })).rejects.toThrow('missing.fit cannot be read')
 	})
 
-	test('nothing enters without a camera of the catalog, which separates the frames it declares', async () => {
+	test('nothing enters without the equipment of its camera, which separates the frames it declares', async () => {
 		const { library, store } = open(local)
 		const folder = directory('import')
 		await writeFrame(join(folder, 'a.fit'), () => 100, { GAIN: 0, IMAGETYP: 'Bias Frame' })
@@ -481,7 +480,7 @@ describe('imports', () => {
 		const job = await imported(library, folder)
 		const { items } = await library.importCandidates(job.jobId, 0, 50)
 
-		await expect(library.commitImport(job.jobId, { cameras: { [items[0].path]: 'camera' } })).rejects.toThrow('camera of the Equipment Catalog of 1 files')
+		await expect(library.commitImport(job.jobId, { cameras: { [items[0].path]: 'camera' } })).rejects.toThrow('equipment of the camera of 1 files')
 		expect(store.sourcesOf()).toEqual([])
 
 		expect((await library.commitImport(job.jobId, { cameraId: 'camera', cameras: { [items[1].path]: 'other' } })).committed).toBe(2)

@@ -1,12 +1,11 @@
-import type { CameraSensor } from 'api'
-import type { CatalogCamera } from '../../equipment/catalog'
+import type { CameraSensor, Equipment } from 'api'
 import { CAMERA_ROLES, type CameraRole, isCameraRole, roleDefinition } from '../../equipment/roles'
 import { DEFAULT_TELESCOPE, type EquipmentTelescopes, type OpticalConfiguration, type SensorGeometry, type TelescopeOptics } from '../../framing/geometry'
 import type { SensorTarget } from '../../sky/sensors'
 
 // Sources a calculator can import an optical configuration from, read only from what the tab already has: the active
 // profile's Equipment Setup (its telescope or guide telescope with the sensor of a camera role: what its device reports,
-// completed by the Equipment Catalog), the cameras of the Equipment Catalog (the telescope with the sensor a camera
+// completed by what its equipment declares), the cameras of the inventory (the telescope with the sensor a camera
 // declares), and the framings of the Framing tool as the tab resolves them. An import copies the configuration once into a
 // calculator draft, keeping each field the source does not give, and the draft is then edited on its own: the profile,
 // the framings, and the devices are never written, and a later change of the source never rewrites the draft. Until a
@@ -14,8 +13,8 @@ import type { SensorTarget } from '../../sky/sensors'
 // every field it imports, else its example. The origin of an import stays shown only while it still describes the same
 // profile and camera.
 
-// Source of an optical configuration: the Equipment Setup through a camera role, a camera of the Equipment Catalog by
-// id, or a framing of the Framing tool by id.
+// Source of an optical configuration: the Equipment Setup through a camera role, a camera of the inventory by its
+// equipment id (the `catalog:` prefix is kept for the sources already stored), or a framing of the Framing tool by id.
 export type OpticsSourceId = CameraRole | `catalog:${string}` | `framing:${string}`
 
 // Framing of the Framing tool a calculator imports from, resolved for the tab.
@@ -36,8 +35,8 @@ export interface SourceSettings {
 	readonly guideTelescope?: Readonly<TelescopeOptics>
 	// Framings of the Framing tool, by name, without the Equipment Setup's pseudo-framing, which the camera roles give.
 	readonly framings: readonly Readonly<SourceFraming>[]
-	// Cameras of the Equipment Catalog, in list order; the archived ones are not offered.
-	readonly catalogCameras: readonly Readonly<Pick<CatalogCamera, 'id' | 'name' | 'sensor' | 'archived'>>[]
+	// Cameras of the inventory, in list order; the archived ones are not offered.
+	readonly cameraEquipment: readonly Readonly<Pick<Equipment, 'id' | 'name' | 'sensor' | 'archived'>>[]
 }
 
 // Everything an import reads.
@@ -46,7 +45,7 @@ export interface SourceContext {
 	readonly profileId: string
 	// Profile data.
 	readonly settings: SourceSettings
-	// Sensor of each camera role: what its device reports, completed by the Equipment Catalog; absent for a role whose
+	// Sensor of each camera role: what its device reports, completed by what its equipment declares; absent for a role whose
 	// camera has none.
 	readonly live: Readonly<Partial<Record<CameraRole, CameraSensor>>>
 	// Camera device each camera role follows on the open connection.
@@ -61,7 +60,7 @@ export interface ImportOrigin {
 	readonly label: string
 	// Profile active at the time of the import.
 	readonly profileId: string
-	// Camera whose sensor was imported; absent for a framing or the catalog.
+	// Camera whose sensor was imported; absent for a framing or a camera of the inventory.
 	readonly camera?: SensorTarget
 }
 
@@ -86,19 +85,19 @@ export interface DraftEntry<D> {
 // Prefix of the source id of a framing.
 const FRAMING_PREFIX = 'framing:'
 
-// Prefix of the source id of a camera of the Equipment Catalog.
+// Prefix of the source id of a camera of the inventory.
 const CATALOG_PREFIX = 'catalog:'
 
-// Returns the sources in menu order: the camera roles, every camera of the Equipment Catalog that is not archived, then
-// every framing.
-export function opticsSources(settings: Pick<SourceSettings, 'framings' | 'catalogCameras'>): OpticsSourceId[] {
-	const cameras = settings.catalogCameras.filter((e) => !e.archived).map((e): OpticsSourceId => `${CATALOG_PREFIX}${e.id}`)
+// Returns the sources in menu order: the camera roles, every camera of the inventory that is not archived, then every
+// framing.
+export function opticsSources(settings: Pick<SourceSettings, 'framings' | 'cameraEquipment'>): OpticsSourceId[] {
+	const cameras = settings.cameraEquipment.filter((e) => !e.archived).map((e): OpticsSourceId => `${CATALOG_PREFIX}${e.id}`)
 	return [...CAMERA_ROLES, ...cameras, ...settings.framings.map((e): OpticsSourceId => `${FRAMING_PREFIX}${e.id}`)]
 }
 
-// Returns the camera of the Equipment Catalog a source names; undefined for another source or a camera no longer there.
-function catalogCameraOf(settings: Pick<SourceSettings, 'catalogCameras'>, source: OpticsSourceId) {
-	return source.startsWith(CATALOG_PREFIX) ? settings.catalogCameras.find((e) => `${CATALOG_PREFIX}${e.id}` === source) : undefined
+// Returns the camera of the inventory a source names; undefined for another source or a camera no longer there.
+function cameraEquipmentOf(settings: Pick<SourceSettings, 'cameraEquipment'>, source: OpticsSourceId) {
+	return source.startsWith(CATALOG_PREFIX) ? settings.cameraEquipment.find((e) => `${CATALOG_PREFIX}${e.id}` === source) : undefined
 }
 
 // Returns the framing a source names; undefined for another source or a framing that no longer exists.
@@ -107,16 +106,16 @@ function framingOf(settings: Pick<SourceSettings, 'framings'>, source: OpticsSou
 }
 
 // Returns the display name of a source.
-export function sourceLabel(settings: Pick<SourceSettings, 'framings' | 'catalogCameras'>, source: OpticsSourceId) {
+export function sourceLabel(settings: Pick<SourceSettings, 'framings' | 'cameraEquipment'>, source: OpticsSourceId) {
 	if (isCameraRole(source)) return roleDefinition(source).label
-	if (source.startsWith(CATALOG_PREFIX)) return catalogCameraOf(settings, source)?.name ?? 'Deleted camera'
+	if (source.startsWith(CATALOG_PREFIX)) return cameraEquipmentOf(settings, source)?.name ?? 'Deleted camera'
 	return framingOf(settings, source)?.name ?? 'Deleted framing'
 }
 
-// Returns the menu group of a source, which also tells what it brings: a camera of the catalog its sensor.
+// Returns the menu group of a source, which also tells what it brings: a camera of the inventory its sensor.
 export function sourceGroup(source: OpticsSourceId) {
 	if (source.startsWith(FRAMING_PREFIX)) return 'Framings'
-	return source.startsWith(CATALOG_PREFIX) ? 'Catalog cameras' : 'Equipment Setup'
+	return source.startsWith(CATALOG_PREFIX) ? 'Inventory cameras' : 'Equipment Setup'
 }
 
 // Optical configuration of a camera role of the Equipment Setup, or of a sensor behind the main telescope: the optics it
@@ -132,7 +131,7 @@ function setupOptics({ mainTelescope, guideTelescope }: EquipmentTelescopes, rol
 }
 
 // Copies the optical configuration of a source. A camera role takes the optics it looks through and the sensor its
-// device reports, never another camera's; a camera of the Equipment Catalog takes the main telescope with the sensor it
+// device reports, never another camera's; a camera of the inventory takes the main telescope with the sensor it
 // declares (a pixel size it does not declare stays missing); a framing is copied as the tab resolves it. Optics the profile has not entered are zero, so the draft shows them as missing.
 export function importOptics(context: SourceContext, source: OpticsSourceId): OpticsImport {
 	const { settings, profileId } = context
@@ -140,15 +139,15 @@ export function importOptics(context: SourceContext, source: OpticsSourceId): Op
 
 	if (isCameraRole(source)) {
 		const { optics, missingCamera } = setupOptics(settings, source, context.live)
-		if (missingCamera) return { reason: `The ${label} has no sensor: assign its camera in the Equipment Setup, and connect it or declare its sensor in Settings → Equipment Catalog.` }
+		if (missingCamera) return { reason: `The ${label} has no sensor: assign its camera in the Equipment Setup, and connect it or declare its sensor in the Equipment Setup → Inventory.` }
 		const camera = context.cameras[source]
 		return { optics, origin: { source, label, profileId, camera: camera && { connectionId: camera.connectionId, id: camera.id } } }
 	}
 
 	if (source.startsWith(CATALOG_PREFIX)) {
-		const camera = catalogCameraOf(settings, source)
-		if (!camera) return { reason: 'The camera is no longer in the Equipment Catalog.' }
-		if (!camera.sensor) return { reason: `No sensor is declared for ${camera.name}: declare it in Settings → Equipment Catalog.` }
+		const camera = cameraEquipmentOf(settings, source)
+		if (!camera) return { reason: 'The camera is no longer in the inventory.' }
+		if (!camera.sensor) return { reason: `No sensor is declared for ${camera.name}: declare it in the Equipment Setup → Inventory.` }
 		const { width, height, pixelSize } = camera.sensor
 		const { optics } = setupOptics(settings, 'MAIN_CAMERA', context.live, { kind: 'pixels', width, height, pixelSize: pixelSize ?? 0 })
 		return { optics, origin: { source, label: `${label} behind the Main Telescope of the Equipment Setup`, profileId } }

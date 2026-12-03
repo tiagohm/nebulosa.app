@@ -39,49 +39,45 @@ test('a role whose camera changes or goes away drops its sensor', () => {
 	expect(runtime.cameras).toEqual({})
 })
 
-test('a role takes what its device does not report from the sensor its catalog camera declares', () => {
+test('a role takes what its device does not report from the sensor its equipment declares', () => {
 	const runtime = proxy<SensorRuntime>({ cameras: {} })
 	const control = newControlRuntime()
 	control.watched = 'a'
 	control.states.camera = { main: { ...camera('main'), sensor: undefined }, guide: camera('guide', { width: 1280, height: 960, pixelSize: 0 }) }
 	watchSensors(runtime, { MAIN_CAMERA: { connectionId: 'a', id: 'main' }, GUIDE_CAMERA: { connectionId: 'a', id: 'guide' } })
-	const bindings = { bindings: { hmain: { deviceId: 'main', cameraId: 'c1' }, hguide: { deviceId: 'guide', cameraId: 'c2' } } } as unknown as Parameters<typeof roleSensors>[3]
-	const catalog = {
-		cameras: [
-			{ id: 'c1', name: 'ASI2600MC', sensor: { width: 6248, height: 4176, pixelSize: 3.76 } },
-			{ id: 'c2', name: 'ASI120MM', sensor: { width: 1280, height: 960, pixelSize: 3.75 } },
-		],
-	}
+	const setup = { MAIN_CAMERA: 'e1', GUIDE_CAMERA: 'e2' }
+	const equipment = [
+		{ id: 'e1', name: 'ASI2600MC', sensor: { width: 6248, height: 4176, pixelSize: 3.76 } },
+		{ id: 'e2', name: 'ASI120MM', sensor: { width: 1280, height: 960, pixelSize: 3.75 } },
+	]
 
-	expect(roleSensors(runtime, control, {}, bindings, catalog)).toEqual({
+	expect(roleSensors(runtime, control, setup, equipment)).toEqual({
 		MAIN_CAMERA: { width: 6248, height: 4176, pixelSize: 3.76, origin: 'catalog', catalogCamera: 'ASI2600MC' },
 		GUIDE_CAMERA: { width: 1280, height: 960, pixelSize: 3.75, origin: 'completed', catalogCamera: 'ASI120MM' },
 	})
 
 	control.states.camera.main = camera('main')
-	expect(roleSensors(runtime, control, {}, bindings, catalog).MAIN_CAMERA).toEqual({ ...SENSOR, origin: 'reported', catalogCamera: undefined })
+	expect(roleSensors(runtime, control, setup, equipment).MAIN_CAMERA).toEqual({ ...SENSOR, origin: 'reported', catalogCamera: undefined })
 })
 
-test('a role whose camera reports nothing and is bound to no declared sensor has none', () => {
+test('a role whose camera reports nothing and whose equipment declares no sensor has none', () => {
 	const runtime = proxy<SensorRuntime>({ cameras: {} })
 	const control = newControlRuntime()
 	control.watched = 'a'
 	control.states.camera = { main: { ...camera('main'), sensor: undefined } }
 	watchSensors(runtime, { MAIN_CAMERA: { connectionId: 'a', id: 'main' } })
-	const bindings = { bindings: { hmain: { deviceId: 'main', cameraId: 'c1' } } } as unknown as Parameters<typeof roleSensors>[3]
 
-	expect(roleSensors(runtime, control, {}, { bindings: {} }, { cameras: [] })).toEqual({})
-	expect(roleSensors(runtime, control, {}, bindings, { cameras: [{ id: 'c1', name: 'Unknown sensor' }] })).toEqual({})
+	expect(roleSensors(runtime, control, {}, [])).toEqual({})
+	expect(roleSensors(runtime, control, { MAIN_CAMERA: 'e1' }, [{ id: 'e1', name: 'Unknown sensor' }])).toEqual({})
 	// A declared sensor without a pixel size gives its pixels, and the field of view lists the pixel size as missing.
-	expect(roleSensors(runtime, control, {}, bindings, { cameras: [{ id: 'c1', name: 'No pixel', sensor: { width: 100, height: 50 } }] }).MAIN_CAMERA).toEqual({ width: 100, height: 50, pixelSize: 0, origin: 'catalog', catalogCamera: 'No pixel' })
+	expect(roleSensors(runtime, control, { MAIN_CAMERA: 'e1' }, [{ id: 'e1', name: 'No pixel', sensor: { width: 100, height: 50 } }]).MAIN_CAMERA).toEqual({ width: 100, height: 50, pixelSize: 0, origin: 'catalog', catalogCamera: 'No pixel' })
 })
 
-test('with the connection closed, a role finds its catalog camera by the device id of the setup', () => {
+test('with the connection closed, a role finds its equipment by the assignment of the setup', () => {
 	const runtime = proxy<SensorRuntime>({ cameras: {} })
 	const control = newControlRuntime()
-	const declared = { id: 'c1', name: 'ASI294MM', sensor: { width: 8240, height: 5628, pixelSize: 2.32 } }
-	const bindings = { bindings: { hsim: { hardwareId: 'hsim', connectionId: 'x', deviceId: 'sim', cameraId: 'c1' } } } as unknown as Parameters<typeof roleSensors>[3]
+	const declared = { id: 'e1', name: 'ASI294MM', sensor: { width: 8240, height: 5628, pixelSize: 2.32 } }
 
-	expect(roleSensors(runtime, control, { MAIN_CAMERA: 'sim' }, bindings, { cameras: [declared] })).toEqual({ MAIN_CAMERA: { width: 8240, height: 5628, pixelSize: 2.32, origin: 'catalog', catalogCamera: 'ASI294MM' } })
-	expect(roleSensors(runtime, control, { MAIN_CAMERA: 'other' }, bindings, { cameras: [declared] })).toEqual({})
+	expect(roleSensors(runtime, control, { MAIN_CAMERA: 'e1' }, [declared])).toEqual({ MAIN_CAMERA: { width: 8240, height: 5628, pixelSize: 2.32, origin: 'catalog', catalogCamera: 'ASI294MM' } })
+	expect(roleSensors(runtime, control, { MAIN_CAMERA: 'other' }, [declared])).toEqual({})
 })

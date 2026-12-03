@@ -70,11 +70,14 @@ function recoveryHint(connection: Connection): string | undefined {
 	return `Check that the ${typeLabel(connection.type)} server is running at ${connection.host}:${connection.port} and reachable from the Nebulosa server, then try again.`
 }
 
-// Returns why the form cannot be saved: a blank name, or a blank host unless the type is SIMULATOR; undefined when it can.
-function saveBlocker({ name, host, type }: ConnectionInput): string | undefined {
+// Returns why the form cannot be saved: a blank name, a blank host unless the type is SIMULATOR, or the endpoint of another
+// saved connection; undefined when it can.
+function saveBlocker(form: ConnectionInput, connections: readonly Connection[], id: string | undefined): string | undefined {
+	const { name, host, port, type } = form
 	if (name.trim().length === 0) return 'Enter a name'
 	if (type !== 'SIMULATOR' && host.trim().length === 0) return 'Enter the host of the server'
-	return undefined
+	const taken = connections.find((c) => c.id !== id && sameEndpoint(type === 'SIMULATOR' ? { type } : { type, host: host.trim(), port }, c))
+	return taken && `${taken.name} already has this endpoint: two saved connections of one server would give its devices two identities`
 }
 
 // Returns the confirmation message of removing a saved connection, naming the profiles that lose it and its equipment setup.
@@ -230,18 +233,23 @@ interface ConnectionFormProps {
 // Form that saves a new connection or the edited one, and removes the edited one once confirmed.
 function ConnectionForm({ connection, onDone }: ConnectionFormProps) {
 	const [form, setForm] = useState<ConnectionInput>(() => (connection ? { name: connection.name, host: connection.host, port: connection.port, type: connection.type } : EMPTY_FORM))
-	const { servers } = useSnapshot(connectionState)
+	const { servers, connections } = useSnapshot(connectionState)
 	const profiles = useSnapshot(profileState)
-	const blocker = saveBlocker(form)
+	const blocker = saveBlocker(form, connections, connection?.id)
 	// Whether the server holds the edited connection open, which blocks its removal.
 	const isOpen = serverOf(servers, connection) !== undefined
 	// Names of the profiles that select the edited connection or keep an equipment setup for it.
 	const affected = connection ? profiles.profiles.filter((p) => p.connectionId === connection.id || connection.id in p.equipment).map((p) => p.name) : []
 
-	// Saves the form as a new connection, or over the edited one, and returns to the list on success.
+	// Saves the form as a new connection, or over the edited one, and returns to the list on success. An open connection
+	// whose endpoint changed is closed and opened again at the new one; its devices keep their equipment.
 	function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
 		e.preventDefault()
-		if (saveConnection(connectionState, form, connection?.id)) onDone()
+		const reopen = connection && isOpen && !sameEndpoint(connection.type === 'SIMULATOR' ? { type: 'SIMULATOR' } : connection, form)
+		const saved = saveConnection(connectionState, form, connection?.id)
+		if (!saved) return
+		onDone()
+		if (reopen) void disconnect(connectionState, saved).then(() => connect(connectionState, saved))
 	}
 
 	// Removes the edited connection; profiles that used it lose their selection and its equipment setup.

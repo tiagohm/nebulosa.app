@@ -6,7 +6,7 @@ import { MOUNT_ROLE_BLOCKERS } from '../../equipment/equipment'
 import { EquipmentSetupButton } from '../../equipment/EquipmentSetupButton'
 import { useRoleDevice } from '../../equipment/useEquipment'
 import { formatSentence } from '../../format'
-import { activeProfile, meridianFlipSettings, profileCamera, profileState, setMeridianFlipSettings } from '../../profile/profile'
+import { activeProfile, meridianFlipSettings, deviceIdentity, profileState, setMeridianFlipSettings } from '../../profile/profile'
 import { WorkspaceLayout } from '../../shell/WorkspaceLayout'
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
@@ -50,7 +50,7 @@ export function MeridianFlipView() {
 	const arm = key ? executor.arms[key] : undefined
 	const running = device ? latestExecution(executor, device.connectionId, device.id)?.state === 'running' : false
 	const now = useNow(!!monitor)
-	const identity = profileCamera(profile, device?.id)
+	const identity = deviceIdentity(device)
 	const saved = meridianFlipSettings(profile.settings, identity)
 	const [draft, setDraft] = useState<MeridianFlipSettings>(() => monitor?.settings ?? saved)
 	// Settings of the running monitor the draft was edited from, with their revision, which Apply sends, so a change another

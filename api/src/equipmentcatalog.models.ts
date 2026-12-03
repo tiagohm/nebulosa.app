@@ -1,4 +1,4 @@
-// Layout of the model catalogs the Equipment Catalog editor and the calculators offer to fill equipment from: the cameras
+// Layout of the model catalogs the Inventory of the Equipment Setup and the calculators offer to fill equipment from: the cameras
 // of the AstroBin equipment database and the unbinned sensor of each one, written by `bun make:cameras` into
 // web/assets/cameras.json.gz, and its telescopes and lenses with their aperture and focal length, written by
 // `bun make:telescopes` into web/assets/telescopes.json.gz, both read by the web client. Nothing on the server reads them;

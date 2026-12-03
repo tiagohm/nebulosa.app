@@ -16,7 +16,7 @@ The library is that single owner: every feature that calibrates frames takes its
 
 - Hosted by the Tools workspace; frames and masters open in Images.
 - Frames come from the [Dark Library Wizard](dark-library-wizard.md) and the [Flat Wizard](flat-wizard.md), which publish what they acquire and may ask for masters when their session ends, and from directories and files an operator imports.
-- Every frame and master is recorded against a camera of the [Equipment Catalog](equipment-catalog.md), declared by a wizard or by the operator on import, never taken from a header.
+- Every frame and master is recorded against the equipment of its camera ([Equipment Identity](equipment-identity.md)), the one its device resolved to in a wizard or the one the operator declares on import, never taken from a header.
 - [Image Stacking](image-stacking.md), [Live Stacking](live-stacking.md), [Guiding](guiding.md), and [iPolar](ipolar.md) calibrate their frames with masters chosen from the library.
 - Uses the toolkit for reading frames and for calibration.
 - Frames and masters are rows of the operational database (see [Persistence and State](persistence-and-state.md)); master files live under the library's directory of the data directory.

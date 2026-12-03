@@ -18,7 +18,7 @@ iPolar needs neither: the frames need not overlap, the axis need not be in the i
 - Takes its frames through the shared camera capturer with the camera settings of Camera Acquisition and its own exposure time; frames are auxiliary and recorded in the [Capture Frames](capture-frames.md) registry.
 - Solves each frame with [Plate Solving](plate-solving.md), whose settings are fixed when the session starts.
 - Takes the Earth and the Sun from the [Ephemeris Chain](ephemeris-chain.md) and the site from the profile's active observing site ([Observing Sites and Time Zones](observing-sites-and-time-zones.md)), never from the driver.
-- Can subtract a master dark the operator pins from the [Calibration Library](calibration-library.md), leased for the session and limited to the darks of the camera's [Equipment Catalog](equipment-catalog.md) camera.
+- Can subtract a master dark the operator pins from the [Calibration Library](calibration-library.md), leased for the session and limited to the darks of the camera's equipment ([Equipment Identity](equipment-identity.md)).
 - An [Equipment Control](equipment-control.md) stop of either device cancels it, and its outcome raises a [notification](notifications.md).
 
 ## Rules and Limitations

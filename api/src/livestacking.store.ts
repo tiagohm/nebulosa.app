@@ -33,8 +33,8 @@ export interface LiveProductCohort {
 export interface LiveStackingProduct {
 	readonly productId: string
 	readonly sessionId: string
-	readonly connectionId: string
-	readonly deviceId: string
+	// Equipment of the camera of the session; absent when it could not be identified.
+	readonly cameraId?: string
 	readonly cameraName: string
 	readonly kind: 'stack' | 'composite'
 	// Filter of a stack, or preset of a composition.
@@ -129,8 +129,8 @@ export class LiveStackingStore {
 	beginProduct(product: LiveStackingProduct) {
 		this.database.write(() =>
 			this.database.db
-				.query("INSERT INTO live_stack_products (product_id, publication, session_id, connection_id, device_id, created_at, content_digest, bytes, product) VALUES (?, 'publishing', ?, ?, ?, ?, ?, ?, ?)")
-				.run(product.productId, product.sessionId, product.connectionId, product.deviceId, product.createdAt, product.contentDigest, product.bytes, JSON.stringify(product)),
+				.query("INSERT INTO live_stack_products (product_id, publication, session_id, camera_id, created_at, content_digest, bytes, product) VALUES (?, 'publishing', ?, ?, ?, ?, ?, ?)")
+				.run(product.productId, product.sessionId, product.cameraId ?? null, product.createdAt, product.contentDigest, product.bytes, JSON.stringify(product)),
 		)
 	}
 

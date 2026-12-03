@@ -3,7 +3,7 @@ import type { CfaPattern } from 'nebulosa/src/imaging/model/types'
 import { formatPixelSize } from '../format'
 import { MODEL_SEARCH_LIMIT, modelCatalogLoader, searchModels } from './models'
 
-// Camera model catalog of the Equipment Catalog editor and the calculators: the cameras of the AstroBin equipment
+// Camera model catalog of the Inventory of the Equipment Setup and the calculators: the cameras of the AstroBin equipment
 // database and their sensors, bundled as a gzipped JSON file (`bun make:cameras`), loaded once on demand and searched by
 // model and sensor name. Only fills the fields of a camera being edited; nothing here talks to AstroBin or to the
 // server's API.

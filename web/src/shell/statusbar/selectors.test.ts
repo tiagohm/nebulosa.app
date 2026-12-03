@@ -282,7 +282,7 @@ describe('device chips', () => {
 
 	test('a device of the setup that is not connected says so, as a failure unless it is switching', () => {
 		expect(absentChip('disconnected')).toEqual({ text: 'Disconnected', tone: 'error', moving: false, title: 'Disconnected', state: 'Disconnected', details: '' })
-		expect(absentChip('unavailable')).toMatchObject({ text: 'Unavailable', tone: 'error' })
+		expect(absentChip('unavailable')).toMatchObject({ text: 'Not Found', tone: 'error' })
 		expect(absentChip('error')).toMatchObject({ text: 'Error', tone: 'error' })
 		expect(absentChip('connecting')).toEqual({ text: 'Connecting', tone: 'active', moving: true, title: 'Connecting', state: 'Connecting', details: '' })
 	})
@@ -301,7 +301,7 @@ describe('device chips', () => {
 		expect(deviceChip('FILTER_WHEEL', 'connected', device, wheel, {}, ['filter']).text).toBe('L')
 		expect(deviceChip('FILTER_WHEEL', 'connected', { ...device, connected: false }, wheel, {}, ['filter'])).toMatchObject({ text: 'Disconnected', tone: 'error' })
 		expect(deviceChip('FILTER_WHEEL', 'disconnected', { ...device, connected: false }, wheel, {}, ['filter'])).toMatchObject({ text: 'Disconnected', tone: 'error' })
-		expect(deviceChip('FILTER_WHEEL', 'unavailable', undefined, wheel, {}, ['filter'])).toMatchObject({ text: 'Unavailable', tone: 'error' })
+		expect(deviceChip('FILTER_WHEEL', 'unavailable', undefined, wheel, {}, ['filter'])).toMatchObject({ text: 'Not Found', tone: 'error' })
 	})
 
 	test('a chip never reads the state of another connection', () => {
@@ -316,7 +316,7 @@ describe('device chips', () => {
 		expect(roleDetail('FILTER_WHEEL', 'connecting', { ...device, connected: false }, control('wheel', {}))).toEqual({ state: { text: 'Connecting', tone: 'active' }, details: '' })
 		expect(roleDetail('FILTER_WHEEL', 'connected', device, control('wheel', {}, 'B'))).toEqual({ state: { text: 'Connected', tone: 'muted' }, details: 'State not reported' })
 		expect(roleDetail('GUIDE_OUTPUT', 'connected', device, control('wheel', {})).state).toEqual({ text: 'Connected', tone: 'ok' })
-		expect(roleDetail('GUIDE_OUTPUT', 'unavailable', undefined, control('wheel', {})).state).toEqual({ text: 'Unavailable', tone: 'muted' })
+		expect(roleDetail('GUIDE_OUTPUT', 'unavailable', undefined, control('wheel', {})).state).toEqual({ text: 'Not Found', tone: 'muted' })
 	})
 
 	test('the details of a device keep its state apart from its readings', () => {

@@ -2,7 +2,7 @@ import type { TelescopeModel } from 'api'
 import { formatFocalRatio, formatMillimeters } from '../format'
 import { MODEL_SEARCH_LIMIT, modelCatalogLoader, searchModels } from './models'
 
-// Telescope model catalog of the Equipment Catalog editor and the calculators: the telescopes and lenses of the AstroBin
+// Telescope model catalog of the Inventory of the Equipment Setup and the calculators: the telescopes and lenses of the AstroBin
 // equipment database with their aperture and focal length, bundled as a gzipped JSON file (`bun make:telescopes`),
 // loaded once on demand and searched by model name. Only fills the fields of a telescope or a calculator being edited;
 // nothing here talks to AstroBin or to the server's API.

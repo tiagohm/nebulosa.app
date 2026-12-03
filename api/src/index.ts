@@ -22,7 +22,7 @@ import { AppDatabase, DEFAULT_DATABASE_FILE } from './database'
 import { createDewHeaterRoutes, DewHeaterCommands } from './dewheaters'
 import { CaptureDithering } from './dithering'
 import { createDomeRoutes, DomeCommands } from './domes'
-import { createEquipmentCatalogRoutes, EquipmentCatalog } from './equipmentcatalog'
+import { createEquipmentRoutes, deviceEquipmentLookup, EquipmentRegistry } from './equipment'
 import { ServerEventDispatcher } from './events'
 import { createExternalToolsRoutes, ExternalToolsStore } from './externaltools'
 import { createFileRoutes } from './files'
@@ -198,7 +198,7 @@ export type {
 } from './captureframes'
 export type { CloseApproach, CloseApproachErrorCode, CloseApproachFilters, CloseApproachHistoryFilters, CloseApproachPageResponse } from './closeapproaches'
 export type { CloseApproachBody, CloseApproachSort, CloseApproachSortField } from 'nebulosa/src/adapters/orbits/sbd'
-export type { ConnectionCloseCause, ConnectionErrorCode, ConnectionEvent, ConnectionRegistryEvent, ConnectionStatus, ConnectionType, ConnectRequest, RemoteConnectRequest } from './connection'
+export type { ConnectionCloseCause, ConnectionErrorCode, ConnectionEvent, ConnectionRegistryEvent, ConnectionStatus, ConnectionType, ConnectRequest, RemoteConnectRequest, SavedConnectRequest } from './connection'
 export type { AlpacaDiscoveryErrorCode, DiscoveredAlpacaDevice, DiscoveredAlpacaServer } from './connection.discovery'
 export type { CommandAccepted, CommandError, CommandErrorCode, CommandRequest } from './commands'
 export type { EclipseDirection, EclipseLocation } from './eclipses'
@@ -1040,14 +1040,9 @@ export type { GuidingProfileCut, GuidingStarProfile } from './guidingprofile'
 export type { NotificationCreatedEvent, NotificationDismissedEvent, NotificationEvent, NotificationIdsRequest, NotificationReadEvent, NotificationRecord, NotificationSnapshot } from './notifications'
 export type { NotificationCameraTool, NotificationLevel, NotificationSource, NotificationTarget } from './notifications.rules'
 export type { ClientMessage, ServerEvent } from './websocket'
-export type { BoundDevice, CameraBinding, CameraBindingEvent, CameraBindingRequest, CameraBindingsSnapshot, EquipmentCatalogErrorCode } from './equipmentcatalog'
+export type { DeviceResolution, DeviceResolutionStatus, Equipment, EquipmentErrorCode, EquipmentEvent, EquipmentFields, EquipmentIdentity, EquipmentKind, EquipmentMergeRequest, EquipmentSaveRequest, EquipmentSensor, EquipmentSnapshot, EquipmentUsage } from './equipment'
 export type { CameraModel, CameraModelCatalog, TelescopeModel, TelescopeModelCatalog } from './equipmentcatalog.models'
 export type {
-	CatalogCamera,
-	CatalogCameraFields,
-	CatalogCameraSaveRequest,
-	CatalogCameraSensor,
-	CatalogCameraUsage,
 	ObservingSite,
 	ObservingSiteSaveRequest,
 	ProfileCameraForm,
@@ -1056,7 +1051,7 @@ export type {
 	ProfileSaveRequest,
 	SavedConnection,
 	SavedConnectionSaveRequest,
-	WorkspaceDevice,
+	WorkspaceAssignment,
 	WorkspaceErrorCode,
 	WorkspaceEvent,
 	WorkspaceMountBinding,
@@ -1083,34 +1078,39 @@ const onlineServices = new OnlineServices(database, broadcast)
 // Every request of the process to JPL goes through the online services, so their custom URLs are honored.
 ssdRequests.useOnline(onlineServices.request)
 
-// Saved connections, observing sites, cameras of the Equipment Catalog, and profiles of the operators, shared by every
-// tab and browser; the observatory cameras of a deleted site become shared by every site, and a deleted camera of the
-// catalog takes its bindings along and is forgotten by the captured frames.
+// Saved connections, observing sites, and profiles of the operators, shared by every tab and browser; the observatory
+// cameras of a deleted site become shared by every site.
 const workspace = new Workspace(database, (event) => {
 	broadcast(event)
 	if (event.type === 'observingSite:removed') observatoryCameras.siteRemoved(event.id)
-
-	if (event.type === 'catalogCamera:removed') {
-		equipmentCatalog.cameraRemoved(event.id)
-		captureFrames.cameraRemoved(event.id)
-	}
 })
 
-// Bindings of the camera devices of the open connections to the cameras of the Equipment Catalog, shared by every profile;
-// the wizards, the captures, and the calibrators resolve through it the camera a frame is recorded against.
-const equipmentCatalog = new EquipmentCatalog(
-	database,
-	({ connectionId, deviceId }) => {
-		const client = connections.client(connectionId)
-		const camera = client && connections.devices.camera(client, deviceId)
-		return camera ? { hardwareId: camera.hardwareId, name: camera.name } : undefined
+// Inventory of the physical devices, shared by every profile, and the resolution of every device of the open connections
+// to its equipment, the identity every persisted record refers to. A deleted equipment is forgotten by the captured
+// frames, the cameras of the captured frames follow the devices their equipment resolves to, and the profiles a deletion
+// or a merge changed are published again.
+const equipment = new EquipmentRegistry(database, {
+	device: ({ connectionId, deviceId }) => connections.devices.get(connections.client(connectionId), deviceId),
+	connection: (connectionId) => connections.status(connectionId),
+	listener: (event) => {
+		broadcast(event)
+		if (event.type === 'equipment:removed') captureFrames.equipmentRemoved(event.id, event.mergedInto)
+		if (event.type === 'equipment:resolved' || event.type === 'equipment:released') captureFrames.equipmentChanged()
 	},
-	broadcast,
-)
+	profilesChanged: (ids) => workspace.publishProfiles(ids),
+})
+connections.devices.identify(equipment)
+connections.listen((event) => equipment.deviceChanged(event))
 
-// Name of a device of an open connection, or undefined.
+// Equipment a device of an open connection resolves to, or undefined.
+function deviceEquipment(connectionId: string, deviceId: string) {
+	return equipment.resolvedEquipment({ connectionId, deviceId })
+}
+
+// Name of a device of an open connection, or undefined: the name of its equipment, else the name its driver reports.
 function deviceName(connectionId: string, deviceId: string) {
-	return connections.devices.get(connections.client(connectionId), deviceId)?.name
+	const equipmentId = deviceEquipment(connectionId, deviceId)
+	return (equipmentId !== undefined ? equipment.equipmentName(equipmentId) : undefined) ?? connections.devices.get(connections.client(connectionId), deviceId)?.name
 }
 
 // History of the notifications in memory, created from the events of the connections, the operations, and the sessions;
@@ -1118,7 +1118,7 @@ function deviceName(connectionId: string, deviceId: string) {
 const notifications = new NotificationService(broadcast, { classifier: new NotificationClassifier(deviceName) })
 
 // History of the device operations: when each one started and how it ended.
-const operationHistory = new OperationRecorder(database, deviceName)
+const operationHistory = new OperationRecorder(database, deviceName, Date.now, deviceEquipment)
 
 // Fan-out of the events of the connections, the operations, and the sessions: the broadcast first, then the operation
 // history and the notification history, so a tab sees a change before the notification about it; a service of the process
@@ -1159,12 +1159,15 @@ const guideOutputs = new GuideOutputCommands(connections.devices, (id) => connec
 
 // Focuser, filter wheel, and rotator commands over the devices of the open connections; focuser moves apply the
 // backlash compensation saved for each focuser.
-const focusers = new FocuserCommands(connections.devices, (id) => connections.client(id), operations, new FocuserBacklashStore(database), broadcast)
+const focusers = new FocuserCommands(connections.devices, (id) => connections.client(id), operations, new FocuserBacklashStore(database), broadcast, equipment)
 const wheels = new WheelCommands(connections.devices, (id) => connections.client(id), operations, focusers)
 const rotators = new RotatorCommands(connections.devices, (id) => connections.client(id), operations)
 
 // Rotation senses of the camera rotators that Target Centering and guiding learn, kept for the next session.
-const rotatorSenses = new RotatorSenseStore(database)
+const rotatorSenses = new RotatorSenseStore(
+	database,
+	deviceEquipmentLookup(equipment, (device) => connections.devices.connectionOf(device)),
+)
 
 // Cover, flat panel, and dew heater commands over the devices of the open connections.
 const covers = new CoverCommands(connections.devices, (id) => connections.client(id), operations)
@@ -1244,7 +1247,7 @@ const captureFrames = new CaptureFrameRegistry(images, broadcast, {
 		const client = connections.client(connectionId)
 		return !!client && !!connections.devices.camera(client, deviceId)?.connected
 	},
-	catalog: equipmentCatalog,
+	equipment,
 })
 connections.listen((event) => captureFrames.deviceChanged(event))
 listenClients(captureFrames)
@@ -1256,7 +1259,7 @@ const calibrationLibrary = new CalibrationLibrary(new CalibrationLibraryStore(da
 
 // Guiding sessions of the guide cameras of the open connections, dispatching their pulses through the commander of the
 // guide output commands and previewing their frames in the image store and the capture frame registry.
-const guiding = new GuidingSessions(connections.devices, (id) => connections.client(id), operations, guideOutputs.commander, images, captureFrames, new GuidingCalibrationStore(database), calibrationLibrary, publish, equipmentCatalog, rotators, rotatorSenses)
+const guiding = new GuidingSessions(connections.devices, (id) => connections.client(id), operations, guideOutputs.commander, images, captureFrames, new GuidingCalibrationStore(database), calibrationLibrary, publish, equipment, rotators, rotatorSenses)
 
 // Automatic dithering of the camera captures, commanded to the guiding sessions, or moving the mounts with the commanders of
 // the mount and guide output commands, refusing a GoTo dither the Meridian Flip Monitor or the geometry says could flip.
@@ -1280,7 +1283,7 @@ const tppa = new TppaSessions(connections.devices, (id) => connections.client(id
 // iPolar sessions of the cameras of the open connections, rotating the mounts in automatic mode with the commander of
 // the mount commands, taking their frames with the capturer of the captures, and solving them with the plate solving service,
 // less the master dark of the Calibration Library a session pinned.
-const ipolar = new IPolarSessions(connections.devices, (id) => connections.client(id), operations, mounts.commander, captures.capturer, images, captureFrames, plateSolving, calibrationLibrary, publish, undefined, equipmentCatalog, spiceKernels)
+const ipolar = new IPolarSessions(connections.devices, (id) => connections.client(id), operations, mounts.commander, captures.capturer, images, captureFrames, plateSolving, calibrationLibrary, publish, undefined, equipment, spiceKernels)
 
 // Fits the pointing models on a worker of its own.
 const pointingModelFitter = new PointingModelFitter()
@@ -1291,10 +1294,10 @@ const pointingModels = new PointingModels(new PointingModelStore(database), poin
 // Mount pointing sessions of the cameras of the open connections, slewing the mounts with the commander of the mount
 // commands, so no model corrects them, taking their frames with the capturer of the captures, and solving them with the
 // plate solving service.
-const mountPointing = new MountPointingSessions(connections.devices, (id) => connections.client(id), operations, mounts.commander, captures.capturer, images, captureFrames, plateSolving, pointingModels, publish, undefined, spiceKernels)
+const mountPointing = new MountPointingSessions(connections.devices, (id) => connections.client(id), operations, mounts.commander, captures.capturer, images, captureFrames, plateSolving, pointingModels, publish, undefined, spiceKernels, equipment)
 
 // Activation of the models: the checks of the moment, and the routes of the models in force.
-const pointingActivations = new PointingActivations(connections.devices, (id) => connections.client(id), corrections, pointingModels, operations)
+const pointingActivations = new PointingActivations(connections.devices, (id) => connections.client(id), corrections, pointingModels, operations, equipment)
 
 // Analyzes the DARV frames on a worker of its own.
 const darvAnalyzer = new DarvAnalyzer(images)
@@ -1309,7 +1312,7 @@ const imageStacking = new ImageStacking(new ImageStackingStore(database), publis
 
 // Live Stacking sessions of the cameras of the open connections, fed every light frame of their captures by the capture
 // service, calibrated with the masters of the Calibration Library, and integrated on a worker of their own per session.
-const liveStacking = new LiveStacking(captures, connections.devices, (id) => connections.client(id), calibrationLibrary, images, new LiveStackingStore(database), publish, { catalog: equipmentCatalog })
+const liveStacking = new LiveStacking(captures, connections.devices, (id) => connections.client(id), calibrationLibrary, images, new LiveStackingStore(database), publish, { equipment })
 
 // Measures Flat Wizard frames in DN on a worker of its own.
 const flatWizardAnalyzer = new FlatWizardAnalyzer()
@@ -1333,7 +1336,7 @@ const flatWizard = new FlatWizardSessions(
 	undefined,
 	(frame) => void calibrationLibrary.registerFlat(frame).catch((error: unknown) => console.error('A flat could not be registered', error)),
 	(ended) => void calibrationLibrary.flatSessionEnded(ended).catch((error: unknown) => console.error('The calibration library could not build the flats of a session', error)),
-	equipmentCatalog,
+	equipment,
 )
 
 // Dark Library Wizard sessions of the cameras of the open connections, taking their frames with the capturer of the
@@ -1357,7 +1360,7 @@ const darkLibraryWizard = new DarkLibraryWizardSessions(
 	undefined,
 	(frame) => void calibrationLibrary.registerDark(frame).catch((error: unknown) => console.error('A dark could not be registered', error)),
 	(plan) => void calibrationLibrary.darkSessionEnded(plan).catch((error: unknown) => console.error('The calibration library could not build the darks of a session', error)),
-	equipmentCatalog,
+	equipment,
 )
 
 // Target Centering sessions of the cameras of the open connections, sending the first slew through the mount commands, so a
@@ -1548,9 +1551,9 @@ export async function stopServer(): Promise<ConnectRequest[]> {
 	return open
 }
 
-// Returns the request that opens a connection again: its endpoint, without its id.
-function connectRequestOf(status: ConnectionStatus): ConnectRequest {
-	return status.type === 'SIMULATOR' ? { type: 'SIMULATOR' } : { type: status.type, host: status.host, port: status.port }
+// Returns the request that opens a connection again: its endpoint and its saved connection, without its id.
+function connectRequestOf({ id: _, ...request }: ConnectionStatus): ConnectRequest {
+	return request
 }
 
 // Opens again the connections a previous run of the server had open, one by one; one that cannot be opened is logged.
@@ -1633,7 +1636,7 @@ export const routes = {
 	...createOperationRoutes(operations),
 	...createOperationHistoryRoutes(operationHistory),
 	...createNotificationRoutes(notifications),
-	...createConnectionRoutes(connections),
+	...createConnectionRoutes(connections, (id) => workspace.connection(id)),
 	...createAlpacaDiscoveryRoutes(),
 	...createIndiRoutes(indi),
 	...createMountRoutes(mounts),
@@ -1672,7 +1675,7 @@ export const routes = {
 	...createQuadIndexDownloadRoutes(quadIndexes),
 	...createObservatoryCameraRoutes(observatoryCameras),
 	...createWorkspaceRoutes(workspace),
-	...createEquipmentCatalogRoutes(equipmentCatalog),
+	...createEquipmentRoutes(equipment),
 	...createStarDetectionRoutes(stars),
 	...createStarProfileRoutes(starProfiles),
 	...createPlateSolvingRoutes(plateSolving),

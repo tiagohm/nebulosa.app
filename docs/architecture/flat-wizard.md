@@ -18,7 +18,7 @@ The wizard removes the trial and error of finding that exposure and the bookkeep
 - Never takes flats through the [Dark Filter](dark-filter.md) of the Equipment Setup, and warns while the wheel stands at it.
 - Without a wheel or a panel, the operator changes the filter or readies the light, and only an explicit confirmation of that step resumes the session.
 - Takes its frames through the shared camera capturer with its own camera settings, snooping the wheel into them, and shows each one through the [Capture Frames](capture-frames.md) registry.
-- Registers every published flat in the [Calibration Library](calibration-library.md) against the camera of the [Equipment Catalog](equipment-catalog.md) the camera is bound to; a camera bound to none is refused.
+- Registers every published flat in the [Calibration Library](calibration-library.md) against the equipment of the camera ([Equipment Identity](equipment-identity.md)), created for it when it has none; a camera that cannot be identified is refused.
 - When asked, hands the frames of each completed filter to the library at the end, which may queue a master flat per filter; the wizard builds no master itself.
 - Opens the [Dark Library Wizard](dark-library-wizard.md) form prepared with matching dark-flats, moving nothing.
 - Its manual steps, cleanup warnings, and outcome raise [notifications](notifications.md).

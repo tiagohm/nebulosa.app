@@ -16,7 +16,7 @@ export type FramingCameraRole = 'MAIN_CAMERA' | 'GUIDE_CAMERA'
 export type FramingSetupOptics = 'mainTelescope' | 'guideTelescope'
 
 // Where a camera of a framing comes from: typed by hand, copied from a model of the AstroBin equipment database, the
-// camera of the Equipment Catalog it refers to, or the Equipment Setup of the active profile of the tab.
+// camera equipment it refers to, or the Equipment Setup of the active profile of the tab.
 export type FramingOpticsSource = 'manual' | 'model' | 'catalog' | 'setup'
 
 // Where a telescope of a framing comes from: typed by hand, copied from a model of the AstroBin equipment database, or
@@ -66,7 +66,7 @@ export interface FramingTelescope {
 export interface FramingCamera {
 	// Where it comes from.
 	readonly source: FramingOpticsSource
-	// Camera of the Equipment Catalog of a catalog source.
+	// Camera equipment of a catalog source.
 	readonly cameraId?: string
 	// Camera role of the Equipment Setup of a setup source.
 	readonly role?: FramingCameraRole

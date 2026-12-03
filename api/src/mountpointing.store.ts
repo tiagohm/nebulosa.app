@@ -16,16 +16,12 @@ import type { EquatorialPosition, PointingSite } from './mountpointing.frames'
 // radians, times Unix milliseconds, and elevations meters.
 
 // Version of the exchange format of an export.
-const POINTING_MODEL_EXPORT_VERSION = 1
+const POINTING_MODEL_EXPORT_VERSION = 2
 
 // Identity of the physical mount of a model.
 export interface PointingMountIdentity {
-	// Id of the hardware, stable per endpoint and device name.
-	readonly hardwareId: string
-	// Id of the connection it was reached through.
-	readonly connectionId: string
-	// Exact id of the mount.
-	readonly deviceId: string
+	// Equipment of the mount (equipment.ts), whatever endpoint reaches it.
+	readonly equipmentId: string
 	// Name of the mount.
 	readonly name: string
 	// Executable and version of its driver; the Alpaca unique id for an Alpaca mount.
@@ -35,7 +31,7 @@ export interface PointingMountIdentity {
 // Physical evidence of the optical train a model was measured through. The server does not know the telescope, so what
 // the plate solutions measured stands for it.
 export interface PointingOpticsFingerprint {
-	// Exact id of the camera.
+	// Equipment of the camera.
 	readonly cameraId: string
 	// Name of the camera.
 	readonly cameraName: string
@@ -298,11 +294,13 @@ export function exportPointingModel({ label, notes, mount, site, optics, plan, s
 	}
 }
 
-// Returns why an exchange document cannot be imported, or undefined when it can. Only its version is judged: an import
+// Returns why an exchange document cannot be imported, or undefined when it can. Only its version is judged, which must
+// be the current one, since no migration exists while the application is in development: an import
 // is fitted again from its samples, and its content is what the caller sends.
 export function pointingModelImportRefusal(document: PointingModelExport) {
 	if (document.kind !== 'nebulosaPointingModel') return 'The file is not a Nebulosa pointing model'
 	if (!Number.isInteger(document.version) || document.version > POINTING_MODEL_EXPORT_VERSION) return 'The file was written by a newer version of Nebulosa'
+	if (document.version < POINTING_MODEL_EXPORT_VERSION) return 'The file was written by an older version of Nebulosa, whose mount identity cannot be read'
 	return undefined
 }
 

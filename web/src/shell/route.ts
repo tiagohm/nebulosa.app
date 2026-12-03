@@ -105,13 +105,13 @@ export interface EquipmentRoute {
 }
 
 // Sections of the Settings page, in selector order; also the second path segment of a Settings route.
-export const SETTINGS_SECTION_IDS = ['external-tools', 'online-services', 'observing-sites', 'equipment-catalog', 'ephemeris-sources', 'date-time', 'status-bar'] as const
+export const SETTINGS_SECTION_IDS = ['external-tools', 'online-services', 'observing-sites', 'ephemeris-sources', 'date-time', 'status-bar'] as const
 
 // Identifier of a section of the Settings page.
 export type SettingsSectionId = (typeof SETTINGS_SECTION_IDS)[number]
 
 // Location in the Settings page: the section shown and, in External Tools, the external program shown, in Observing
-// Sites, the site shown, or in Equipment Catalog, the camera shown, if any.
+// Sites, the site shown, if any.
 // The page is opened from the gear button of the top bar, not from the navigation rail.
 export interface SettingsRoute {
 	// Settings page.
@@ -124,8 +124,6 @@ export interface SettingsRoute {
 	readonly service?: string
 	// Id of the observing site shown in Observing Sites; absent when none is selected.
 	readonly site?: string
-	// Id of the camera shown in Equipment Catalog; absent when none is selected.
-	readonly item?: string
 }
 
 // Location of the About page: the identity of the running distribution. The page is opened from the button at the
@@ -176,7 +174,7 @@ export function settingsSection(route: SettingsRoute): SettingsSectionId {
 
 // Returns the route of a URL path. An unknown workspace gives DEFAULT_ROUTE; an unknown tool opens the Tools
 // catalog; an unknown Settings section opens the first one; extra segments are ignored, but for the program of External
-// Tools, the service of Online Services, the site of Observing Sites, the camera of Equipment Catalog, the eclipse id of the Solar and Lunar Eclipse Maps, the group of the Calibration Library, the project and step of Image
+// Tools, the service of Online Services, the site of Observing Sites, the eclipse id of the Solar and Lunar Eclipse Maps, the group of the Calibration Library, the project and step of Image
 // Stacking, the satellite of Artificial Satellites, the plan of the Observing Planner, the framing of Framing, and the
 // calculator of the Calculator.
 export function parseRoute(pathname: string): Route {
@@ -186,7 +184,6 @@ export function parseRoute(pathname: string): Route {
 		const section = isSettingsSectionId(first) ? first : SETTINGS_SECTION_IDS[0]
 		if (first === 'external-tools' && second) return { workspace, section, tool: second }
 		if (first === 'online-services' && second) return { workspace, section, service: second }
-		if (first === 'equipment-catalog' && second === 'cameras' && third) return { workspace, section, item: decodeURIComponent(third) }
 		return first === 'observing-sites' && second ? { workspace, section, site: decodeURIComponent(second) } : { workspace, section }
 	}
 	if (workspace === 'about') return { workspace }
@@ -224,7 +221,6 @@ export function routePath(route: Route): string {
 		const section = settingsSection(route)
 		if (section === 'external-tools' && route.tool) return `/settings/${section}/${encodeURIComponent(route.tool)}`
 		if (section === 'online-services' && route.service) return `/settings/${section}/${encodeURIComponent(route.service)}`
-		if (section === 'equipment-catalog' && route.item) return `/settings/${section}/cameras/${encodeURIComponent(route.item)}`
 		return section === 'observing-sites' && route.site ? `/settings/${section}/${encodeURIComponent(route.site)}` : `/settings/${section}`
 	}
 	return `/${route.workspace}`

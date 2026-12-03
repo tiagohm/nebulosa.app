@@ -234,13 +234,18 @@ describe('routes', () => {
 
 		const post = (body: string) => fetch(`${server.url}api/connections`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })
 
-		expect((await post(JSON.stringify({ type: 'INDI', host: '', port: 7624 }))).status).toBe(502)
+		const save = (id: string, body: object) => fetch(`${server.url}api/saved-connections/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: id, revision: 0, ...body }) })
+		expect((await save('http-indi', { type: 'INDI', host: '', port: 7624 })).status).toBe(200)
+		expect((await save('http-simulator', { type: 'SIMULATOR', host: '', port: 0 })).status).toBe(200)
 
-		const response = await post(JSON.stringify({ type: 'SIMULATOR' }))
+		expect((await post(JSON.stringify({ savedConnectionId: 'http-indi' }))).status).toBe(502)
+		expect((await post(JSON.stringify({ savedConnectionId: 'unknown' }))).status).toBe(404)
+
+		const response = await post(JSON.stringify({ savedConnectionId: 'http-simulator' }))
 		expect(response.status).toBe(200)
 		const status = (await response.json()) as { id: string }
 
-		expect(await (await fetch(`${server.url}api/connections`)).json()).toEqual([{ type: 'SIMULATOR', id: status.id }])
+		expect(await (await fetch(`${server.url}api/connections`)).json()).toEqual([{ type: 'SIMULATOR', savedConnectionId: 'http-simulator', id: status.id }])
 
 		const devices = (await (await fetch(`${server.url}api/connections/${status.id}/devices`)).json()) as DeviceSummary[]
 		const camera = devices.find((d) => d.type === 'camera')!
@@ -251,13 +256,16 @@ describe('routes', () => {
 		expect((await fetch(`${server.url}api/connections/unknown/devices`)).status).toBe(404)
 		await Bun.sleep(50)
 		expect(messages).toContainEqual({ type: 'device:updated', connectionId: status.id, id: camera.id, connected: true, state: expect.anything() })
+		const connected = ((await (await fetch(`${server.url}api/connections/${status.id}/devices`)).json()) as DeviceSummary[]).find((d) => d.id === camera.id)!
+		expect(connected.equipmentId).toBeString()
+		expect(messages).toContainEqual({ type: 'equipment:resolved', resolution: expect.objectContaining({ connectionId: status.id, hardwareId: camera.hardwareId, status: 'resolved', equipmentId: connected.equipmentId }) })
 
 		expect((await fetch(`${server.url}api/connections/${status.id}`, { method: 'DELETE' })).status).toBe(204)
 		expect((await fetch(`${server.url}api/connections/${status.id}`, { method: 'DELETE' })).status).toBe(404)
 
 		await Bun.sleep(50)
 		expect(messages.filter((m) => m.type.startsWith('connection:'))).toEqual([
-			{ type: 'connection:open', connection: { type: 'SIMULATOR', id: status.id } },
+			{ type: 'connection:open', connection: { type: 'SIMULATOR', savedConnectionId: 'http-simulator', id: status.id } },
 			{ type: 'connection:close', id: status.id, cause: 'requested' },
 		])
 		expect(messages.filter((m) => m.type === 'device:removed').length).toBeGreaterThanOrEqual(devices.length)
@@ -288,8 +296,8 @@ test('a listener that throws does not keep the event from the listeners after it
 test('the route tells a cancelled opening apart from an endpoint it cannot reach', async () => {
 	const manager = new ConnectionManager()
 	disposables.push(manager)
-	const routes = createConnectionRoutes(manager)
-	const post = () => Promise.resolve(routes['/api/connections'].POST(new Request('http://localhost/api/connections', { method: 'POST', body: JSON.stringify({ type: 'SIMULATOR' }) }) as never))
+	const routes = createConnectionRoutes(manager, (id) => (id === 'sim' ? { type: 'SIMULATOR', host: '', port: 0 } : undefined))
+	const post = () => Promise.resolve(routes['/api/connections'].POST(new Request('http://localhost/api/connections', { method: 'POST', body: JSON.stringify({ savedConnectionId: 'sim' }) }) as never))
 	const connect = spyOn(manager, 'connect')
 
 	try {
@@ -305,6 +313,34 @@ test('the route tells a cancelled opening apart from an endpoint it cannot reach
 	} finally {
 		connect.mockRestore()
 	}
+})
+
+test('the route opens the endpoint of a saved connection, which the connection remembers, and refuses an unknown one', async () => {
+	const { manager } = newManager()
+	const saved = { indi: { type: 'INDI', host: ' observatory.local ', port: 7624 }, sim: { type: 'SIMULATOR', host: '', port: 0 } } as const
+	const routes = createConnectionRoutes(manager, (id) => saved[id as keyof typeof saved])
+	const post = (savedConnectionId: string) => Promise.resolve(routes['/api/connections'].POST(new Request('http://localhost/api/connections', { method: 'POST', body: JSON.stringify({ savedConnectionId }) }) as never))
+
+	const missing = await post('missing')
+	expect(missing.status).toBe(404)
+	expect(await missing.json()).toMatchObject({ code: 'notFound' })
+
+	const connect = spyOn(manager, 'connect')
+
+	try {
+		connect.mockRejectedValueOnce(new Error('connection refused'))
+		await post('indi')
+		expect(connect).toHaveBeenLastCalledWith({ type: 'INDI', host: 'observatory.local', port: 7624, savedConnectionId: 'indi' })
+	} finally {
+		connect.mockRestore()
+	}
+
+	const opened = await post('sim')
+	expect(opened.status).toBe(200)
+	const status = (await opened.json()) as { id: string }
+	expect(status).toMatchObject({ type: 'SIMULATOR', savedConnectionId: 'sim' })
+	expect(manager.status(status.id)).toMatchObject({ type: 'SIMULATOR', savedConnectionId: 'sim' })
+	expect(manager.status('missing')).toBeUndefined()
 })
 
 test('a disconnect while a connection opens cancels it, and a disposed registry keeps none it was opening', async () => {

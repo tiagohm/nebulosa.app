@@ -13,7 +13,7 @@ With the offsets of a filter set known, a filter change keeps the focus, so the 
 
 ## Relations
 
-- A relation of the Equipment Setup (see the [Glossary](../ARCHITECTURE.md#glossary)), kept in the profile by saved connection, Filter Wheel, and Focuser, and synchronized as a preference (see [Persistence and State](persistence-and-state.md)); a calibration saves into it only when the operator saves.
+- A relation of the Equipment Setup (see the [Glossary](../ARCHITECTURE.md#glossary)), kept in the profile by the equipment of the Filter Wheel and of the Focuser, and synchronized as a preference (see [Persistence and State](persistence-and-state.md)); a calibration saves into it only when the operator saves.
 - A filter change of [Equipment Control](equipment-control.md) applies them, holding the wheel and the setup's Focuser in one operation, and is refused while the setup's Main Camera is busy.
 - The [Flat Wizard](flat-wizard.md) applies them with each change of its wheel, holding the focuser too.
 - [Auto Focus](auto-focus.md) applies them to focus through a focus filter and return to the filter in place, and the [Meridian Flip Executor](meridian-flip-executor.md) inherits that through its Auto Focus settings.

@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { setupDarkSlot } from '../../equipment/darkfilter'
+import { roleDevice } from '../../equipment/equipment'
 import { focusOffsetPreview, setupFocusOffsets } from '../../equipment/focusoffsets'
+import { useWatchedDevices } from '../../equipment/useEquipment'
 import { OPERATION_LABELS, operationsState, runningOn } from '../../operations'
 import { activeProfile, activeSetup, profileState } from '../../profile/profile'
 import { PanelSection } from '../../shell/ContextualPanel'
@@ -43,14 +45,16 @@ export function FilterWheelControls({ device }: InterfaceProps) {
 	const slot = Number(target.value)
 	const profile = activeProfile(profiles)
 	const setup = activeSetup(profile)
+	const runtime = useWatchedDevices()
 	// Focus offsets of the setup when this is its Filter Wheel and the setup has offsets for its Focuser.
-	const setupWheel = setup.FILTER_WHEEL?.id === device.id && control.watched === device.connectionId
-	const focus = setupWheel ? setupFocusOffsets(profile, wheel, device.connectionId) : undefined
+	const setupWheel = roleDevice(setup, 'FILTER_WHEEL', runtime)?.id === device.id && control.watched === device.connectionId
+	const focus = setupWheel ? setupFocusOffsets(profile, wheel, device.connectionId, runtime) : undefined
 	// Dark filter of the setup when this is its Filter Wheel.
 	const dark = setupWheel ? setupDarkSlot(profile, wheel) : undefined
 	const applying = focus !== undefined && applyOffsets && slot !== dark
 	const focuserBusy = applying ? runningOn(operations, focus.focuser.connectionId, focus.focuser.deviceId)[0] : undefined
-	const camera = applying && setup.MAIN_CAMERA ? { connectionId: device.connectionId, deviceId: setup.MAIN_CAMERA.id } : undefined
+	const mainCamera = roleDevice(setup, 'MAIN_CAMERA', runtime)
+	const camera = applying && mainCamera ? { connectionId: device.connectionId, deviceId: mainCamera.id } : undefined
 	const cameraBusy = camera ? runningOn(operations, camera.connectionId, camera.deviceId)[0] : undefined
 	const blocked = firstReason(busy, wheel.moving && 'Wait until the filter change ends')
 	const changeReason = firstReason(

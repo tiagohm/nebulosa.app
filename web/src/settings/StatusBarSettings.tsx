@@ -4,6 +4,7 @@ import { captureRuntime } from '../camera/capture'
 import { guidingRuntime } from '../camera/guiding'
 import { controlRuntime } from '../equipment-control/control'
 import { roleDevice, roleStatus } from '../equipment/equipment'
+import { equipmentOf, inventoryState } from '../equipment/inventory'
 import { roleDefinition } from '../equipment/roles'
 import { useActiveServerId, useWatchedDevices } from '../equipment/useEquipment'
 import { openObservingSites } from '../location/site'
@@ -129,6 +130,7 @@ export function StatusBarSettings() {
 	const profile = activeProfile(useSnapshot(profileState))
 	const settings = profile.settings
 	const setup = activeSetup(profile)
+	const { equipment } = useSnapshot(inventoryState)
 	const serverId = useActiveServerId()
 	const devices = useWatchedDevices()
 	const control = useSnapshot(controlRuntime)
@@ -197,7 +199,7 @@ export function StatusBarSettings() {
 				{assigned.length === 0 && <Notice>The equipment setup of this profile assigns no device yet, so the bar has no device chip.</Notice>}
 				{assigned.length > 0 && serverId === undefined && <Notice>No connection is open, so the bar shows no device yet. Each device shows what its chip reads here once the profile's connection opens.</Notice>}
 				{assigned.map((role) => (
-					<DeviceChipSettings key={role} role={role} settings={settings} device={setup[role]?.name} preview={preview(role)} />
+					<DeviceChipSettings key={role} role={role} settings={settings} device={equipmentOf(equipment, setup[role]?.equipmentId)?.name} preview={preview(role)} />
 				))}
 				{assigned.length === 0
 					? unassignedRows

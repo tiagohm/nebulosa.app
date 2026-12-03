@@ -35,7 +35,7 @@ import type { ViewEntry } from '../profile/view'
 export interface CalibrationFilter {
 	// Role.
 	readonly kind?: CalibrationKind
-	// Camera of the Equipment Catalog.
+	// Camera equipment.
 	readonly cameraId?: string
 	// State of the file, for frames.
 	readonly status?: SourceStatus

@@ -8,7 +8,7 @@ import type { ConnectionRegistryEvent } from './connection'
 import type { DarkLibraryWizardEvent } from './darklibrarywizard'
 import type { DarvEvent } from './darv'
 import type { DomeMotionEvent } from './domes'
-import type { CameraBindingEvent } from './equipmentcatalog'
+import type { EquipmentEvent } from './equipment'
 import type { ExternalToolEvent } from './externaltools'
 import type { FlatWizardEvent } from './flatwizard'
 import type { FocuserBacklashEvent } from './focusers'
@@ -85,7 +85,7 @@ export type ServerEvent =
 	| QuadIndexDownloadsEvent
 	| ObservatoryCameraEvent
 	| WorkspaceEvent
-	| CameraBindingEvent
+	| EquipmentEvent
 	| StarDetectionEvent
 	| StreakDetectionEvent
 	| ImageStatisticsEvent

@@ -1,6 +1,6 @@
-import type { FramingCamera, FramingDocument, FramingTelescope } from 'api'
+import type { Equipment, FramingCamera, FramingDocument, FramingTelescope } from 'api'
 import { useSnapshot } from 'valtio'
-import { type CatalogCamera, catalogState } from '../equipment/catalog'
+import { cameraEquipment, inventoryState } from '../equipment/inventory'
 import { type CameraRole, roleDefinition } from '../equipment/roles'
 import { activeProfile, activeSetup, profileState } from '../profile/profile'
 import type { RoleSensor } from '../sky/sensors'
@@ -10,10 +10,11 @@ import { DEFAULT_TELESCOPE, type EquipmentTelescopes, type Framing, type Missing
 import type { FrameColor } from './palette'
 
 // Resolution of a framing into the optical configuration a field of view is computed from, for the tab that shows it. A
-// typed or AstroBin telescope or camera keeps its values; a camera of the Equipment Catalog takes what the item declares
-// and keeps its last copy for what it does not declare or once it is deleted; one of the Equipment Setup follows the
-// active profile of the tab: the main telescope or guide telescope (with the setup's reducer or Barlow) and the sensor of
-// a camera role (what its device reports, completed by the catalog: roleSensors). The two pseudo-framings
+// typed or AstroBin telescope or camera keeps its values; a camera of the inventory (the 'catalog' source of a stored
+// framing, whose cameraId names an equipment) takes what the equipment declares and keeps its last copy for what it does
+// not declare or once it is deleted; one of the Equipment Setup follows the active profile of the tab: the main telescope
+// or guide telescope (with the setup's reducer or Barlow) and the sensor of a camera role (what its device reports,
+// completed by what its equipment declares: roleSensors). The two pseudo-framings
 // of the Equipment Setup, the Main Camera behind the main telescope (EQUIPMENT_FRAMING_ID) and the Guide Camera behind the
 // guide telescope (GUIDE_FRAMING_ID, only for a setup that guides), both without rotation, are offered first by every
 // tool, so a profile plans with its setup before any framing is created.
@@ -57,23 +58,23 @@ export function isSetupFraming(id: string) {
 	return id === EQUIPMENT_FRAMING_ID || id === GUIDE_FRAMING_ID
 }
 
-// What a framing resolves against: the active profile's Equipment Setup and the Equipment Catalog of the tab.
+// What a framing resolves against: the active profile's Equipment Setup and the inventory of the tab.
 export interface FramingContext {
 	// Main telescope and guide telescope of the Equipment Setup.
 	readonly telescopes: EquipmentTelescopes
 	// Sensor of each camera role of the Equipment Setup; absent for a role whose camera has none.
 	readonly sensors: Readonly<Partial<Record<CameraRole, RoleSensor>>>
-	// Cameras of the Equipment Catalog, archived ones included.
-	readonly catalogCameras: readonly Readonly<Pick<CatalogCamera, 'id' | 'name' | 'sensor'>>[]
+	// Cameras of the inventory, archived ones included.
+	readonly cameraEquipment: readonly Readonly<Pick<Equipment, 'id' | 'name' | 'sensor'>>[]
 	// Whether the Equipment Setup guides: it has a Guide Camera or a guide telescope.
 	readonly guides: boolean
 }
 
 // Where the resolved values of a telescope or camera come from, for people.
 export interface OpticsOrigin {
-	// Short name of the source, such as the catalog item, the AstroBin equipment model, or the camera role.
+	// Short name of the source, such as the equipment, the AstroBin equipment model, or the camera role.
 	readonly label: string
-	// Whether the catalog item it refers to was deleted, so its last copy is used.
+	// Whether the equipment it refers to was deleted, so its last copy is used.
 	readonly deleted?: boolean
 }
 
@@ -137,7 +138,7 @@ function resolveCameraOf(camera: FramingCamera, context: FramingContext): { read
 			return { sensor: { kind: 'pixels', width: roleSensor.width, height: roleSensor.height, pixelSize: roleSensor.pixelSize }, origin: { label, roleSensor } }
 		}
 		case 'catalog': {
-			const item = context.catalogCameras.find((e) => e.id === camera.cameraId)
+			const item = context.cameraEquipment.find((e) => e.id === camera.cameraId)
 			if (!item) return { sensor: camera.sensor, origin: { label: 'Deleted camera', deleted: true } }
 			if (!item.sensor) return { sensor: camera.sensor, origin: { label: item.name } }
 			const copied = camera.sensor.kind === 'pixels' ? camera.sensor.pixelSize : 0
@@ -166,15 +167,15 @@ export function resolveAllFramings(framings: readonly Pick<SavedFraming, 'id' | 
 }
 
 // Returns what the framings of the tab resolve against, following the active profile's Equipment Setup, its cameras, and
-// the Equipment Catalog.
+// the inventory.
 export function useFramingContext(): FramingContext {
 	const profile = activeProfile(useSnapshot(profileState))
 	const { mainTelescope, guideTelescope } = profile.settings
 	const telescopes: EquipmentTelescopes = { mainTelescope, guideTelescope }
 	const sensors = useRoleSensors()
-	const catalog = useSnapshot(catalogState)
+	const { equipment } = useSnapshot(inventoryState)
 	const guides = activeSetup(profile).GUIDE_CAMERA !== undefined || guideTelescope !== undefined
-	return { telescopes, sensors, catalogCameras: catalog.cameras, guides }
+	return { telescopes, sensors, cameraEquipment: cameraEquipment(equipment), guides }
 }
 
 // Returns the pseudo-framings of the Equipment Setup and every saved framing, resolved for the tab and followed.

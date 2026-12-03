@@ -5,8 +5,10 @@ import type { Profile } from '../profile/schema'
 import { Button } from '../ui/Button'
 import { Select } from '../ui/Select'
 import { clearDarkFilter, darkFilterStatus, proposedDarkSlot, setDarkFilter, setupDarkFilter } from './darkfilter'
+import { roleDevice } from './equipment'
 import { filterSlotName } from './filterslots'
 import type { EquipmentSetup } from './roles'
+import { useWatchedDevices } from './useEquipment'
 
 // Dark filter relation of the Equipment Setup: which slot of the setup's Filter Wheel holds an opaque blank, chosen from the
 // slots the wheel reports, None by default and never chosen by itself; a slot whose name says it is dark is only proposed.
@@ -29,7 +31,8 @@ export interface DarkFilterRelationProps {
 // Slot of the setup's Filter Wheel the light-blocked frames of the Main Camera move to.
 export function DarkFilterRelation({ profile, setup }: DarkFilterRelationProps) {
 	const control = useSnapshot(controlRuntime)
-	const wheelState = setup.FILTER_WHEEL && deviceStateOf(control.states, 'wheel', setup.FILTER_WHEEL.id)
+	const wheelDevice = roleDevice(setup, 'FILTER_WHEEL', useWatchedDevices())
+	const wheelState = wheelDevice && deviceStateOf(control.states, 'wheel', wheelDevice.id)
 	const wheel = wheelState?.connected && wheelState.count > 0 ? wheelState : undefined
 	const entry = setupDarkFilter(profile)
 	const status = darkFilterStatus(entry, wheel)

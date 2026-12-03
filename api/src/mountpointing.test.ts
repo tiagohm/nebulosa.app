@@ -15,7 +15,7 @@ function record(samples: readonly PointingSampleRecord[] = [sample('a'), sample(
 	return {
 		modelId: 'm1',
 		label: 'Model',
-		mount: { hardwareId: 'h', connectionId: 'c', deviceId: 'd', name: 'Mount', driver: { executable: 'x', version: '1' } },
+		mount: { equipmentId: 'h', name: 'Mount', driver: { executable: 'x', version: '1' } },
 		site: { latitude: deg(-23), longitude: deg(-46), elevation: 700 },
 		optics: { cameraId: 'cam', cameraName: 'Camera', binning: 1 },
 		origin: 'session',

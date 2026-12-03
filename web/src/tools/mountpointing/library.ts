@@ -129,12 +129,18 @@ export function sampleRows(samples: readonly PointingSampleRecord[], revision: P
 	return order === 'point' ? rows.sort(byPoint) : rows.sort((a, b) => (b.error ?? -1) - (a.error ?? -1) || byPoint(a, b))
 }
 
-// Returns the models a mount lists, newest first: only its own unless told otherwise, since a model of another mount can
-// be read but never used. Without a mount every model is listed.
-export function listedModels(models: Readonly<Record<string, PointingModelSummary>>, hardwareId: string | undefined, all: boolean): PointingModelSummary[] {
+// Returns the models a mount lists, newest first: only those of its equipment unless told otherwise, since a model of
+// another mount can be read but never used. Without a mount, or one that resolves to no equipment, every model is listed.
+export function listedModels(models: Readonly<Record<string, PointingModelSummary>>, equipmentId: string | undefined, all: boolean): PointingModelSummary[] {
 	return Object.values(models)
-		.filter((model) => all || hardwareId === undefined || model.mount.hardwareId === hardwareId)
+		.filter((model) => all || equipmentId === undefined || model.mount.equipmentId === equipmentId)
 		.sort((a, b) => b.createdAt - a.createdAt || a.modelId.localeCompare(b.modelId))
+}
+
+// Returns the activation of a model on the mount it is in force on (activations are keyed by the runtime hardware id of
+// the mount), or undefined when it is in force on none.
+export function modelActivation(activations: Readonly<Record<string, PointingActivation>>, modelId: string): PointingActivation | undefined {
+	return Object.values(activations).find((activation) => activation.modelId === modelId)
 }
 
 // Returns the options a form sends. A form left at the defaults sends none, so a revision says it took the defaults of a run.

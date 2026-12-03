@@ -3,7 +3,7 @@ import cameraModels from '../../assets/cameras.json.gz' with { type: 'file' }
 import { cameraModelDescription, loadCameraModels, searchCameraModels } from './cameramodels'
 import { ModelSearch } from './ModelSearch'
 
-// Search of the camera model catalog (the cameras of the AstroBin equipment database), in the Equipment Catalog editor and
+// Search of the camera model catalog (the cameras of the AstroBin equipment database), in the Inventory of the Equipment Setup and
 // the calculators that take a sensor, matching the model and sensor names (ModelSearch): a search of its own, or, given a
 // value, the field that edits the model of a camera.
 

@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { AppDatabase } from './database'
+import { insertEquipment } from './equipment.fixture'
 import { createWorkspaceRoutes, DEFAULT_PROFILE_NAME, type ObservingSite, type ProfileRecord, type SavedConnection, Workspace, type WorkspaceEvent, type WorkspaceSnapshot } from './workspace'
 
 const root = mkdtempSync(join(tmpdir(), 'nebulosa-workspace-'))
@@ -110,8 +111,7 @@ test('the last profile is never deleted', async () => {
 })
 
 test('preferences and camera forms are saved from their revision and keep the version of their shape', async () => {
-	const { workspace, routes, profileId } = setup()
-	await saveSimulator(routes)
+	const { workspace, routes, database, profileId } = setup()
 
 	const saved = await call(routes, '/api/profiles/:id/preferences/:key', 'PUT', { id: profileId, key: 'starProfile' }, { version: 3, value: { minSNR: 5 }, revision: 0 })
 	expect(await saved.json()).toEqual({ version: 3, value: { minSNR: 5 }, revision: 1 })
@@ -120,78 +120,92 @@ test('preferences and camera forms are saved from their revision and keep the ve
 	expect(stale.status).toBe(409)
 	expect(await stale.json()).toMatchObject({ code: 'conflict', value: { value: { minSNR: 5 }, revision: 1 } })
 
-	const form = await call(routes, '/api/profiles/:id/cameras/:connectionId/:deviceId/:form', 'PUT', { id: profileId, connectionId: 'sim', deviceId: 'camera', form: 'exposure' }, { version: 3, value: { exposureTime: 2 }, revision: 0 })
+	insertEquipment(database, 'camera')
+	const form = await call(routes, '/api/profiles/:id/cameras/:equipmentId/:form', 'PUT', { id: profileId, equipmentId: 'camera', form: 'exposure' }, { version: 3, value: { exposureTime: 2 }, revision: 0 })
 	expect(form.status).toBe(200)
 
 	const reset = await call(routes, '/api/profiles/:id/preferences/:key', 'PUT', { id: profileId, key: 'starProfile' }, { version: 3, value: null, revision: 1 })
 	expect(await reset.json()).toEqual({ version: 3, value: null, revision: 2 })
 
-	expect(workspace.profile(profileId)).toMatchObject({ preferences: { starProfile: { value: null, revision: 2 } }, cameras: { sim: { camera: { exposure: { version: 3, value: { exposureTime: 2 }, revision: 1 } } } } })
+	expect(workspace.profile(profileId)).toMatchObject({ preferences: { starProfile: { value: null, revision: 2 } }, cameras: { camera: { exposure: { version: 3, value: { exposureTime: 2 }, revision: 1 } } } })
 })
 
-test('a camera form of a connection that is not saved is refused', async () => {
-	const { routes, profileId } = setup()
-	const response = await call(routes, '/api/profiles/:id/cameras/:connectionId/:deviceId/:form', 'PUT', { id: profileId, connectionId: 'missing', deviceId: 'camera', form: 'exposure' }, { version: 1, value: {}, revision: 0 })
-	expect(response.status).toBe(404)
+test('a camera form or a mount binding of an equipment that does not exist is refused', async () => {
+	const { workspace, routes, profileId } = setup()
+	const form = await call(routes, '/api/profiles/:id/cameras/:equipmentId/:form', 'PUT', { id: profileId, equipmentId: 'missing', form: 'exposure' }, { version: 1, value: {}, revision: 0 })
+	expect(form.status).toBe(404)
+	expect(await form.json()).toMatchObject({ code: 'notFound' })
+	const binding = await call(routes, '/api/profiles/:id/mount-bindings/:equipmentId/:protocol', 'PUT', { id: profileId, equipmentId: 'missing', protocol: 'lx200' }, { host: '0.0.0.0', port: 10001 })
+	expect(binding.status).toBe(404)
+	expect(workspace.profile(profileId)).toMatchObject({ cameras: {}, mountBindings: {} })
 })
 
-test('deleting a saved connection drops what every profile keeps on it and publishes those profiles', async () => {
-	const { workspace, routes, events, profileId } = setup()
+test('camera forms and mount bindings are kept by equipment, whatever connection reaches it', async () => {
+	const { workspace, routes, database, profileId } = setup()
+	insertEquipment(database, 'camera')
+	insertEquipment(database, 'mount', 'mount')
+	expect((await call(routes, '/api/profiles/:id/cameras/:equipmentId/:form', 'PUT', { id: profileId, equipmentId: 'camera', form: 'exposure' }, { version: 1, value: { exposureTime: 1 }, revision: 0 })).status).toBe(200)
+	expect((await call(routes, '/api/profiles/:id/cameras/:equipmentId/:form', 'PUT', { id: profileId, equipmentId: 'camera', form: 'guiding' }, { version: 1, value: {}, revision: 0 })).status).toBe(200)
+	expect((await call(routes, '/api/profiles/:id/mount-bindings/:equipmentId/:protocol', 'PUT', { id: profileId, equipmentId: 'mount', protocol: 'lx200' }, { host: '0.0.0.0', port: 10001 })).status).toBe(204)
+	expect((await call(routes, '/api/profiles/:id/mount-bindings/:equipmentId/:protocol', 'PUT', { id: profileId, equipmentId: 'mount', protocol: 'lx200' }, { host: 'localhost', port: 10002 })).status).toBe(204)
+
+	expect(workspace.profile(profileId)).toMatchObject({
+		cameras: { camera: { exposure: { version: 1, value: { exposureTime: 1 }, revision: 1 }, guiding: { revision: 1 } } },
+		mountBindings: { mount: { lx200: { host: 'localhost', port: 10002 } } },
+	})
+})
+
+test('a saved connection of an endpoint another saved connection has is refused', async () => {
+	const { workspace, routes, events } = setup()
+	expect((await call(routes, '/api/saved-connections/:id', 'PUT', { id: 'indi' }, { name: 'Observatory', type: 'INDI', host: 'Observatory.local', port: 7624, revision: 0 })).status).toBe(200)
+	events.length = 0
+
+	const twin = await call(routes, '/api/saved-connections/:id', 'PUT', { id: 'twin' }, { name: 'Twin', type: 'INDI', host: ' observatory.LOCAL ', port: 7624, revision: 0 })
+	expect(twin.status).toBe(409)
+	expect(await twin.json()).toMatchObject({ code: 'endpointTaken', connectionId: 'indi' })
+	expect(workspace.connection('twin')).toBeUndefined()
+	expect(events).toEqual([])
+
+	expect((await call(routes, '/api/saved-connections/:id', 'PUT', { id: 'alpaca' }, { name: 'Alpaca', type: 'ALPACA', host: 'observatory.local', port: 7624, revision: 0 })).status).toBe(200)
+	expect((await call(routes, '/api/saved-connections/:id', 'PUT', { id: 'other' }, { name: 'Other port', type: 'INDI', host: 'observatory.local', port: 7625, revision: 0 })).status).toBe(200)
+	expect((await call(routes, '/api/saved-connections/:id', 'PUT', { id: 'indi' }, { name: 'Renamed', type: 'INDI', host: 'observatory.local', port: 7624, revision: 1 })).status).toBe(200)
+
+	const moved = await call(routes, '/api/saved-connections/:id', 'PUT', { id: 'other' }, { name: 'Other port', type: 'INDI', host: 'OBSERVATORY.local', port: 7624, revision: 1 })
+	expect(moved.status).toBe(409)
+	expect(await moved.json()).toMatchObject({ code: 'endpointTaken', connectionId: 'indi' })
+})
+
+test('a second saved connection of the simulator is refused, whatever its host and port', async () => {
+	const { routes } = setup()
+	expect((await call(routes, '/api/saved-connections/:id', 'PUT', { id: 'sim' }, { name: 'Simulator', type: 'SIMULATOR', host: '', port: 0, revision: 0 })).status).toBe(200)
+
+	const twin = await call(routes, '/api/saved-connections/:id', 'PUT', { id: 'twin' }, { name: 'Twin', type: 'SIMULATOR', host: 'other', port: 7624, revision: 0 })
+	expect(twin.status).toBe(409)
+	expect(await twin.json()).toMatchObject({ code: 'endpointTaken', connectionId: 'sim' })
+})
+
+test('deleting a saved connection drops the equipment setups on it, keeps the forms of the equipment, and publishes those profiles', async () => {
+	const { workspace, routes, events, database, profileId } = setup()
 	await saveSimulator(routes)
+	insertEquipment(database, 'camera')
+	insertEquipment(database, 'mount', 'mount')
 	await call(routes, '/api/profiles/:id', 'PUT', { id: profileId }, { name: 'Default', connectionId: 'sim', activeSiteId: null, sortOrder: 0, revision: 1 })
-	await call(routes, '/api/profiles/:id/equipment/:connectionId', 'PUT', { id: profileId, connectionId: 'sim' }, { setup: { MAIN_CAMERA: { id: 'camera', name: 'Camera Simulator' } } })
-	await call(routes, '/api/profiles/:id/cameras/:connectionId/:deviceId/:form', 'PUT', { id: profileId, connectionId: 'sim', deviceId: 'camera', form: 'exposure' }, { version: 1, value: {}, revision: 0 })
-	await call(routes, '/api/profiles/:id/mount-bindings/:connectionId/:deviceId/:protocol', 'PUT', { id: profileId, connectionId: 'sim', deviceId: 'mount', protocol: 'lx200' }, { host: '0.0.0.0', port: 10002 })
+	await call(routes, '/api/profiles/:id/equipment/:connectionId', 'PUT', { id: profileId, connectionId: 'sim' }, { setup: { MAIN_CAMERA: { equipmentId: 'camera' } } })
+	await call(routes, '/api/profiles/:id/cameras/:equipmentId/:form', 'PUT', { id: profileId, equipmentId: 'camera', form: 'exposure' }, { version: 1, value: {}, revision: 0 })
+	await call(routes, '/api/profiles/:id/mount-bindings/:equipmentId/:protocol', 'PUT', { id: profileId, equipmentId: 'mount', protocol: 'lx200' }, { host: '0.0.0.0', port: 10002 })
 	await call(routes, '/api/profiles/:id/preferences/:key', 'PUT', { id: profileId, key: 'mainTelescope' }, { version: 1, value: { focalLength: 400 }, revision: 0 })
-	expect(workspace.profile(profileId)).toMatchObject({ connectionId: 'sim', equipment: { sim: { MAIN_CAMERA: { id: 'camera' } } }, mountBindings: { sim: { mount: { lx200: { port: 10002 } } } } })
+	expect(workspace.profile(profileId)).toMatchObject({ connectionId: 'sim', equipment: { sim: { MAIN_CAMERA: { equipmentId: 'camera' } } }, mountBindings: { mount: { lx200: { port: 10002 } } } })
 
 	events.length = 0
 	expect((await call(routes, '/api/saved-connections/:id', 'DELETE', { id: 'sim' })).status).toBe(204)
 
 	const profile = workspace.profile(profileId)!
 	expect(profile.connectionId).toBeUndefined()
-	expect(profile).toMatchObject({ equipment: {}, cameras: {}, mountBindings: {}, preferences: { mainTelescope: { value: { focalLength: 400 } } } })
+	expect(profile).toMatchObject({ equipment: {}, cameras: { camera: { exposure: { revision: 1 } } }, mountBindings: { mount: { lx200: { port: 10002 } } }, preferences: { mainTelescope: { value: { focalLength: 400 } } } })
 	expect(events).toEqual([
 		{ type: 'savedConnection:removed', id: 'sim' },
 		{ type: 'profile:updated', profile },
 	])
-})
-
-test('cameras of the Equipment Catalog are created, edited from their revision, unique by name, and refused when outdated', async () => {
-	const { routes, events } = setup()
-	const camera = { name: 'ASI2600MM #1', model: 'ZWO ASI2600MM Pro', sensor: { width: 6248, height: 4176, pixelSize: 3.76, bits: 16 }, archived: false }
-	const created = await call(routes, '/api/catalog-cameras/:id', 'PUT', { id: 'main' }, { ...camera, revision: 0 })
-	expect(await created.json()).toEqual({ id: 'main', ...camera, revision: 1 })
-
-	const twin = await call(routes, '/api/catalog-cameras/:id', 'PUT', { id: 'twin' }, { ...camera, name: 'asi2600mm #1', revision: 0 })
-	expect(twin.status).toBe(409)
-	expect(await twin.json()).toMatchObject({ code: 'nameTaken' })
-
-	const archived = await call(routes, '/api/catalog-cameras/:id', 'PUT', { id: 'main' }, { name: 'ASI2600MM #1', archived: true, revision: 1 })
-	expect(await archived.json()).toEqual({ id: 'main', name: 'ASI2600MM #1', archived: true, revision: 2 })
-
-	const stale = await call(routes, '/api/catalog-cameras/:id', 'PUT', { id: 'main' }, { ...camera, revision: 1 })
-	expect(stale.status).toBe(409)
-	expect(await stale.json()).toMatchObject({ code: 'conflict', camera: { archived: true, revision: 2 } })
-	expect(events.filter((event) => event.type === 'catalogCamera:updated')).toHaveLength(2)
-
-	const snapshot = (await (await call(routes, '/api/workspace', 'GET')).json()) as WorkspaceSnapshot
-	expect(snapshot.cameras.map(({ id }) => id)).toEqual(['main'])
-})
-
-test('a camera of the Equipment Catalog calibration frames are recorded against cannot be deleted', async () => {
-	const { routes, events, database, workspace } = setup()
-	workspace.saveCatalogCamera('main', { name: 'Main', archived: false, revision: 0 })
-	database.db.query("INSERT INTO calibration_sources (source_id, group_id, key, kind, camera_id, status, name, origin, path, format, bytes, mtime_ms, excluded, supported, metadata, warnings) VALUES ('s', 'g', 'k', 'bias', 'main', 'available', 'a.fit', 'import', '/a.fit', 'fits', 1, 1, 0, 1, '{}', '[]')").run()
-
-	const refused = await call(routes, '/api/catalog-cameras/:id', 'DELETE', { id: 'main' })
-	expect(refused.status).toBe(409)
-	expect(await refused.json()).toMatchObject({ code: 'cameraInUse', usage: { frames: 1, masters: 0 } })
-
-	database.db.query("DELETE FROM calibration_sources WHERE source_id = 's'").run()
-	expect((await call(routes, '/api/catalog-cameras/:id', 'DELETE', { id: 'main' })).status).toBe(204)
-	expect(events.at(-1)).toEqual({ type: 'catalogCamera:removed', id: 'main' })
-	expect(workspace.catalogCamera('main')).toBeUndefined()
 })
 
 test('observing sites are created, edited from their revision, and refused when outdated', async () => {
@@ -246,19 +260,47 @@ test('deleting an observing site clears it from every profile and publishes thos
 })
 
 test('equipment setups replace the roles of their connection', async () => {
-	const { workspace, routes, profileId } = setup()
+	const { workspace, routes, database, profileId } = setup()
 	await saveSimulator(routes)
-	await call(routes, '/api/profiles/:id/equipment/:connectionId', 'PUT', { id: profileId, connectionId: 'sim' }, { setup: { MAIN_CAMERA: { id: 'a', name: 'A' }, MOUNT: { id: 'm', name: 'M' } } })
-	await call(routes, '/api/profiles/:id/equipment/:connectionId', 'PUT', { id: profileId, connectionId: 'sim' }, { setup: { MOUNT: { id: 'm', name: 'M' } } })
-	expect(workspace.profile(profileId)!.equipment).toEqual({ sim: { MOUNT: { id: 'm', name: 'M' } } })
+	insertEquipment(database, 'a')
+	insertEquipment(database, 'm', 'mount')
+	expect((await call(routes, '/api/profiles/:id/equipment/:connectionId', 'PUT', { id: profileId, connectionId: 'sim' }, { setup: { MAIN_CAMERA: { equipmentId: 'a' }, MOUNT: { equipmentId: 'm' } } })).status).toBe(204)
+	expect((await call(routes, '/api/profiles/:id/equipment/:connectionId', 'PUT', { id: profileId, connectionId: 'sim' }, { setup: { MOUNT: { equipmentId: 'm' } } })).status).toBe(204)
+	expect(workspace.profile(profileId)!.equipment).toEqual({ sim: { MOUNT: { equipmentId: 'm' } } })
+})
+
+test('an equipment setup that refers to an equipment that does not exist is refused and changes nothing', async () => {
+	const { workspace, routes, database, profileId } = setup()
+	await saveSimulator(routes)
+	insertEquipment(database, 'm', 'mount')
+	await call(routes, '/api/profiles/:id/equipment/:connectionId', 'PUT', { id: profileId, connectionId: 'sim' }, { setup: { MOUNT: { equipmentId: 'm' } } })
+
+	const refused = await call(routes, '/api/profiles/:id/equipment/:connectionId', 'PUT', { id: profileId, connectionId: 'sim' }, { setup: { MAIN_CAMERA: { equipmentId: 'missing' }, MOUNT: { equipmentId: 'm' } } })
+	expect(refused.status).toBe(404)
+	expect(await refused.json()).toMatchObject({ code: 'notFound' })
+	expect(workspace.profile(profileId)!.equipment).toEqual({ sim: { MOUNT: { equipmentId: 'm' } } })
+})
+
+test('deleting an equipment clears the roles, forms, and bindings that refer to it', async () => {
+	const { workspace, routes, database, profileId } = setup()
+	await saveSimulator(routes)
+	insertEquipment(database, 'camera')
+	insertEquipment(database, 'm', 'mount')
+	await call(routes, '/api/profiles/:id/equipment/:connectionId', 'PUT', { id: profileId, connectionId: 'sim' }, { setup: { MAIN_CAMERA: { equipmentId: 'camera' }, MOUNT: { equipmentId: 'm' } } })
+	await call(routes, '/api/profiles/:id/cameras/:equipmentId/:form', 'PUT', { id: profileId, equipmentId: 'camera', form: 'exposure' }, { version: 1, value: {}, revision: 0 })
+	await call(routes, '/api/profiles/:id/mount-bindings/:equipmentId/:protocol', 'PUT', { id: profileId, equipmentId: 'm', protocol: 'stellarium' }, { host: '0.0.0.0', port: 10001 })
+
+	database.db.query("DELETE FROM equipment WHERE equipment_id IN ('camera', 'm')").run()
+	expect(workspace.profile(profileId)).toMatchObject({ equipment: {}, cameras: {}, mountBindings: {} })
 })
 
 test('deleting a profile deletes everything it keeps', async () => {
 	const { database, routes, profileId } = setup()
 	await saveSimulator(routes)
+	insertEquipment(database, 'camera')
 	await call(routes, '/api/profiles/:id', 'PUT', { id: 'second' }, { name: 'Second', connectionId: 'sim', activeSiteId: null, sortOrder: 1, revision: 0 })
 	await call(routes, '/api/profiles/:id/preferences/:key', 'PUT', { id: 'second', key: 'mainTelescope' }, { version: 1, value: {}, revision: 0 })
-	await call(routes, '/api/profiles/:id/cameras/:connectionId/:deviceId/:form', 'PUT', { id: 'second', connectionId: 'sim', deviceId: 'camera', form: 'exposure' }, { version: 1, value: {}, revision: 0 })
+	expect((await call(routes, '/api/profiles/:id/cameras/:equipmentId/:form', 'PUT', { id: 'second', equipmentId: 'camera', form: 'exposure' }, { version: 1, value: {}, revision: 0 })).status).toBe(200)
 
 	await call(routes, '/api/profiles/:id', 'DELETE', { id: 'second' })
 

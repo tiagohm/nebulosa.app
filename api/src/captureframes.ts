@@ -3,7 +3,7 @@ import { basename } from 'path'
 import type { CaptureFileState, CaptureFrame, CaptureSettings } from './captures'
 import type { ConnectionRegistryEvent } from './connection'
 import type { AppDatabase } from './database'
-import { type CameraBindings, NO_CAMERA_BINDINGS } from './equipmentcatalog'
+import { type EquipmentResolver, NO_EQUIPMENT } from './equipment'
 import { errorResponse } from './http'
 import type { ImageAcquisition, ImageInfo, ImageStore } from './images'
 import { ClientPresence } from './websocket'
@@ -43,9 +43,13 @@ import { ClientPresence } from './websocket'
 // and never fails the capture that produced it. Older saved frames are listed by pages read from the database, and kept
 // in memory once listed or opened, at most ARCHIVED_FRAMES per camera besides those with an open document.
 //
-// Every frame records, once, when the registry first learns of it, the camera of the Equipment Catalog its device is
-// bound to then, so binding the device again never changes it; a frame of a device bound to none records none, and a
-// capture is never refused for it. Image Stacking reads it back by path.
+// Every frame records, once, when the registry first learns of it, the equipment its device resolves to then (created
+// for it when it has none, see equipment.ts), so rebinding the device never changes it; a frame of a device that cannot
+// be identified records none, and a capture is never refused for it. Image Stacking reads it back by path. A camera of
+// the registry is its equipment, whatever connection, endpoint, or device id reached it: the frames of every run are
+// listed together, under the device that resolves to it now, or under the device that took the latest of them while
+// none does. A frame of a device without equipment belongs to a camera of its own, keyed by the ids of that device. The
+// connection and device ids of a row are only a record of what took it.
 
 // Saved frames listed per camera, newest first; older ones stay in the database only. Also the number of transient
 // frames kept in memory per camera, and the size of a page of older saved frames a request does not size.
@@ -98,13 +102,13 @@ interface StoredFrame {
 	readonly origin: CaptureFrameOrigin
 	// Order of the frame among every frame of the registry; increases with every new frame.
 	readonly sequence: number
-	// Id of the connection that provided the camera.
+	// Id of the connection that provided the camera when the frame was taken.
 	readonly connectionId: string
-	// Exact id of the camera.
+	// Exact id of the camera then.
 	readonly deviceId: string
 	// Driver-reported camera name.
 	readonly cameraName: string
-	// Camera of the Equipment Catalog the device was bound to when the frame was taken; absent when bound to none, or when
+	// Equipment the device resolved to when the frame was taken; absent when it could not be identified, or when
 	// that camera was deleted since.
 	cameraId?: string
 	// Id of the capture or Auto Focus session.
@@ -159,9 +163,9 @@ export interface CaptureFrameSummary {
 	readonly sequence: number
 	// Revision of the latest change of the frame; a smaller one is older news.
 	readonly revision: number
-	// Id of the connection that provided the camera.
+	// Id of the connection of the camera now (the one of its latest frame while no device is the camera).
 	readonly connectionId: string
-	// Exact id of the camera.
+	// Exact id of the camera on that connection.
 	readonly deviceId: string
 	// Driver-reported camera name.
 	readonly cameraName: string
@@ -296,16 +300,20 @@ export interface CaptureFrameRegistryOptions {
 	readonly leaseGrace?: number
 	// Whether a camera is connected; every camera is reported disconnected when absent.
 	readonly connected?: CameraConnectedResolver
-	// Camera of the Equipment Catalog each device is bound to; frames record none when absent.
-	readonly catalog?: CameraBindings
+	// Equipment each device resolves to, created for it when it has none; frames record none when absent.
+	readonly equipment?: EquipmentResolver
 }
 
 // Camera of the registry.
 interface SourceEntry {
-	// Id of the connection that provides the camera.
-	readonly connectionId: string
-	// Exact id of the camera.
-	readonly deviceId: string
+	// Key of the camera (sourceKey).
+	readonly key: string
+	// Equipment of the camera; absent for a device that could not be identified.
+	readonly equipmentId?: string
+	// Id of the connection that provides the camera now, or provided it for its latest frame.
+	connectionId: string
+	// Exact id of the camera on that connection.
+	deviceId: string
 	// Camera name of the latest frame.
 	cameraName: string
 	// Latest frame the preview decoded since the server started; it is also among the saved frames once saved.
@@ -333,9 +341,14 @@ interface Lease {
 	readonly client: string
 }
 
-// Key of a camera.
-export function sourceKey(connectionId: string, deviceId: string) {
-	return `${connectionId}:${deviceId}`
+// Key of a camera: its equipment, or the connection and device ids of a device without one.
+export function sourceKey(connectionId: string, deviceId: string, equipmentId?: string) {
+	return equipmentId !== undefined ? `equipment:${equipmentId}` : `${connectionId}:${deviceId}`
+}
+
+// Key of the camera a row of capture_frames belongs to.
+function rowKey(row: Pick<FrameRow, 'connection_id' | 'device_id' | 'camera_id'>) {
+	return sourceKey(row.connection_id, row.device_id, row.camera_id ?? undefined)
 }
 
 // Identity of a frame of a capture or Auto Focus session.
@@ -448,18 +461,18 @@ export class CaptureFrameRegistry implements Disposable {
 	readonly leaseGrace: number
 	// Whether a camera is connected.
 	readonly #connected: CameraConnectedResolver
-	// Camera of the Equipment Catalog each device is bound to.
-	readonly #cameras: CameraBindings
+	// Equipment each device resolves to.
+	readonly #cameras: EquipmentResolver
 
 	// Creates the registry over the image store, publishing every change to listener synchronously. Reading the
 	// database waits for the first use.
 	constructor(
 		readonly images: ImageStore,
 		readonly listener: CaptureFrameListener,
-		{ database, leaseGrace = LEASE_GRACE, connected = () => false, catalog = NO_CAMERA_BINDINGS }: CaptureFrameRegistryOptions,
+		{ database, leaseGrace = LEASE_GRACE, connected = () => false, equipment = NO_EQUIPMENT }: CaptureFrameRegistryOptions,
 	) {
 		this.database = database
-		this.#cameras = catalog
+		this.#cameras = equipment
 		this.leaseGrace = leaseGrace
 		this.#presence = new ClientPresence(leaseGrace, (client) => {
 			for (const [id, lease] of this.#leases) if (lease.client === client) this.release(id)
@@ -473,26 +486,40 @@ export class CaptureFrameRegistry implements Disposable {
 		if (this.#sources) return this.#sources
 
 		const { db } = this.database
-		const rows = db.query<FrameRow, [number]>('SELECT * FROM (SELECT *, row_number() OVER (PARTITION BY connection_id, device_id ORDER BY sequence DESC) AS rank FROM capture_frames) WHERE rank <= ? ORDER BY sequence').all(FRAMES_PER_SOURCE)
+		const rows = db.query<FrameRow, [number]>("SELECT * FROM (SELECT *, row_number() OVER (PARTITION BY coalesce(camera_id, connection_id || ':' || device_id) ORDER BY sequence DESC) AS rank FROM capture_frames) WHERE rank <= ? ORDER BY sequence").all(FRAMES_PER_SOURCE)
 		this.#counter = db.query<{ sequence: number | null }, []>('SELECT max(sequence) AS sequence FROM capture_frames').get()?.sequence ?? 0
 		const totals = new Map(
 			db
-				.query<{ connection_id: string; device_id: string; total: number }, []>('SELECT connection_id, device_id, count(*) AS total FROM capture_frames GROUP BY connection_id, device_id')
+				.query<{ connection_id: string; device_id: string; camera_id: string | null; total: number }, []>("SELECT connection_id, device_id, camera_id, count(*) AS total FROM capture_frames GROUP BY coalesce(camera_id, connection_id || ':' || device_id)")
 				.all()
-				.map((row) => [sourceKey(row.connection_id, row.device_id), row.total]),
+				.map((row) => [rowKey(row), row.total]),
 		)
 		this.#sources = new Map()
 
 		for (const row of rows) {
 			const frame = rowFrame(row)
-			const key = sourceKey(frame.connectionId, frame.deviceId)
-			const source: SourceEntry = this.#sources.get(key) ?? { connectionId: frame.connectionId, deviceId: frame.deviceId, cameraName: frame.cameraName, saved: [], transient: [], archived: new Map(), total: totals.get(key) ?? 0, revision: 0 }
+			const key = rowKey(row)
+			const source: SourceEntry = this.#sources.get(key) ?? {
+				key,
+				...(frame.cameraId !== undefined && { equipmentId: frame.cameraId }),
+				connectionId: frame.connectionId,
+				deviceId: frame.deviceId,
+				cameraName: frame.cameraName,
+				saved: [],
+				transient: [],
+				archived: new Map(),
+				total: totals.get(key) ?? 0,
+				revision: 0,
+			}
 			source.saved.push(frame)
 			source.cameraName = frame.cameraName
+			source.connectionId = frame.connectionId
+			source.deviceId = frame.deviceId
 			source.revision = frame.sequence
 			this.#sources.set(key, source)
 		}
 
+		for (const source of this.#sources.values()) this.#locate(source)
 		return this.#sources
 	}
 
@@ -515,23 +542,40 @@ export class CaptureFrameRegistry implements Disposable {
 	// frames (FRAMES_PER_SOURCE when absent, at most MAX_FRAME_PAGE) whose sequence is lower, read from the database.
 	// next is the cursor of the following page while older saved frames remain.
 	async recent(connectionId: string, deviceId: string, before?: number, limit: number = FRAMES_PER_SOURCE): Promise<CaptureFramePage> {
-		const source = this.#load().get(sourceKey(connectionId, deviceId))
+		const source = this.#load().get(this.#keyOf(connectionId, deviceId))
 		if (!source) return { frames: [] }
 
 		if (before === undefined) {
 			await Promise.all(source.saved.map((frame) => this.#check(source, frame)))
-			const frames = source.saved.toReversed().map((frame) => this.#summary(frame))
+			const frames = source.saved.toReversed().map((frame) => this.#summary(source, frame))
 			const oldest = source.saved[0]
 			const next = oldest && source.total > source.saved.length ? String(oldest.sequence) : undefined
-			return { ...(source.latest && { latest: this.#summary(source.latest) }), frames, ...(next !== undefined && { next }) }
+			return { ...(source.latest && { latest: this.#summary(source, source.latest) }), frames, ...(next !== undefined && { next }) }
 		}
 
 		const size = Math.min(Math.max(1, Math.trunc(limit)), MAX_FRAME_PAGE)
-		const rows = this.database.db.query<FrameRow, [string, string, number, number]>('SELECT * FROM capture_frames WHERE connection_id = ? AND device_id = ? AND sequence < ? ORDER BY sequence DESC LIMIT ?').all(connectionId, deviceId, before, size + 1)
+		const rows =
+			source.equipmentId !== undefined
+				? this.database.db.query<FrameRow, [string, number, number]>('SELECT * FROM capture_frames WHERE camera_id = ? AND sequence < ? ORDER BY sequence DESC LIMIT ?').all(source.equipmentId, before, size + 1)
+				: this.database.db.query<FrameRow, [string, string, number, number]>('SELECT * FROM capture_frames WHERE camera_id IS NULL AND connection_id = ? AND device_id = ? AND sequence < ? ORDER BY sequence DESC LIMIT ?').all(source.connectionId, source.deviceId, before, size + 1)
 		const known = new Map(this.#frames(source).map((frame) => [frame.frameId, frame]))
 		const frames = rows.slice(0, size).map((row) => known.get(row.frame_id) ?? this.#archive(source, rowFrame(row)))
 		await Promise.all(frames.map((frame) => this.#check(source, frame)))
-		return { frames: frames.map((frame) => this.#summary(frame)), ...(rows.length > size && { next: String(frames.at(-1)!.sequence) }) }
+		return { frames: frames.map((frame) => this.#summary(source, frame)), ...(rows.length > size && { next: String(frames.at(-1)!.sequence) }) }
+	}
+
+	// Returns the key of the camera of a device of an open connection: its equipment when it resolves to one.
+	#keyOf(connectionId: string, deviceId: string) {
+		return sourceKey(connectionId, deviceId, this.#cameras.resolvedEquipment({ connectionId, deviceId }))
+	}
+
+	// Points a camera of an equipment at the device that resolves to it now, if any. Returns whether it moved.
+	#locate(source: SourceEntry) {
+		const present = source.equipmentId === undefined ? undefined : this.#cameras.presentInterface(source.equipmentId, 'camera')
+		if (!present || (present.connectionId === source.connectionId && present.deviceId === source.deviceId)) return false
+		source.connectionId = present.connectionId
+		source.deviceId = present.deviceId
+		return true
 	}
 
 	// Keeps an older saved frame of a camera in memory, forgetting the earliest read ones without an open document beyond
@@ -547,7 +591,7 @@ export class CaptureFrameRegistry implements Disposable {
 		return frame
 	}
 
-	// Returns the camera of the Equipment Catalog the saved frame at a path recorded, or undefined when no saved frame is at
+	// Returns the equipment the saved frame at a path recorded, or undefined when no saved frame is at
 	// that path or it recorded none. Paths compare without case on Windows, where they name the same file.
 	cameraOfPath(path: string): string | undefined {
 		const { db } = this.database
@@ -558,16 +602,34 @@ export class CaptureFrameRegistry implements Disposable {
 		return row?.camera_id ?? undefined
 	}
 
-	// Forgets a camera of the Equipment Catalog that was deleted in the frames held in memory, whose rows the database
-	// already cleared, so a later write of one of them never names it again.
-	cameraRemoved(cameraId: string) {
-		for (const source of this.#load().values()) {
+	// Follows an equipment that was deleted, or merged into another one, in the frames held in memory, whose rows the
+	// database already changed, so a later write of one of them never names it again: a deleted equipment leaves them
+	// without one, listed by their camera until the server restarts; a merged one gives them the equipment they moved to,
+	// and its camera joins the camera of that equipment.
+	equipmentRemoved(cameraId: string, mergedInto?: string) {
+		const sources = this.#load()
+
+		for (const source of sources.values()) {
 			for (const frame of this.#frames(source)) {
 				if (frame.cameraId !== cameraId) continue
-				frame.cameraId = undefined
+				frame.cameraId = mergedInto
 				frame.persisted = frame.persisted === undefined ? undefined : rowValues(frame).join('\u0000')
 			}
 		}
+
+		const absorbed = sources.get(sourceKey('', '', cameraId))
+		if (mergedInto === undefined || !absorbed) return
+		sources.delete(absorbed.key)
+		const kept = this.#source(absorbed.connectionId, absorbed.deviceId, absorbed.cameraName, mergedInto)
+		const known = new Set(this.#frames(kept).map((frame) => frame.frameId))
+		for (const frame of absorbed.saved) if (!known.has(frame.frameId)) this.#save(kept, frame)
+		for (const frame of absorbed.transient) if (!known.has(frame.frameId)) pushLimited(kept.transient, frame)
+		for (const [frameId, frame] of absorbed.archived) if (!known.has(frameId)) kept.archived.set(frameId, frame)
+		kept.latest ??= absorbed.latest
+		kept.total = this.database.db.query<{ total: number }, [string]>('SELECT count(*) AS total FROM capture_frames WHERE camera_id = ?').get(mergedInto)!.total
+		this.#locate(kept)
+		kept.revision = ++this.#counter
+		this.listener({ type: 'captureSource:updated', source: this.#sourceSummary(kept) })
 	}
 
 	// Returns a frame, or undefined for an unknown one.
@@ -575,7 +637,7 @@ export class CaptureFrameRegistry implements Disposable {
 		const found = this.#find(frameId)
 		if (!found) return undefined
 		await this.#check(found.source, found.frame)
-		return this.#summary(found.frame)
+		return this.#summary(found.source, found.frame)
 	}
 
 	// Records a frame Camera Capture or Auto Focus (origin) decoded into the image store, which becomes the latest
@@ -584,8 +646,9 @@ export class CaptureFrameRegistry implements Disposable {
 	// unless a lease holds it. The registry owns the closing of the document from then on.
 	previewed(info: ImageInfo, frame: CaptureFrame, cameraName: string, origin: CaptureFrameOrigin = 'capture') {
 		const { sessionId, generation, connectionId, deviceId, time, path, file, frameType, width, height, channels, cfa, bitpix, acquisition } = frame
-		const key = sourceKey(connectionId, deviceId)
-		const source = this.#source(connectionId, deviceId, cameraName)
+		const cameraId = this.#cameras.ensureEquipment({ connectionId, deviceId })
+		const source = this.#source(connectionId, deviceId, cameraName, cameraId)
+		const { key } = source
 		const frameId = captureFrameId(sessionId, generation)
 		let entry = this.#frames(source).find((e) => e.frameId === frameId)
 
@@ -594,7 +657,7 @@ export class CaptureFrameRegistry implements Disposable {
 			// The write may have completed before the frame was decoded.
 			if (entry.file !== 'saved' && entry.file !== 'failed') entry.file = file
 		} else {
-			entry = { frameId, origin, sequence: ++this.#counter, connectionId, deviceId, cameraName, cameraId: this.#cameras.cameraOf({ connectionId, deviceId }), sessionId, generation, time, frameType, width, height, channels, cfa, bitpix, acquisition, path, file, revision: 0, restored: false }
+			entry = { frameId, origin, sequence: ++this.#counter, connectionId, deviceId, cameraName, cameraId, sessionId, generation, time, frameType, width, height, channels, cfa, bitpix, acquisition, path, file, revision: 0, restored: false }
 		}
 
 		entry.imageId = info.id
@@ -636,8 +699,9 @@ export class CaptureFrameRegistry implements Disposable {
 
 			this.#changed(found.source, found.frame)
 		} else if (file === 'saved') {
-			const source = this.#source(connectionId, deviceId, cameraName)
-			const entry: FrameEntry = { frameId, origin: 'capture', sequence: ++this.#counter, connectionId, deviceId, cameraName, cameraId: this.#cameras.cameraOf({ connectionId, deviceId }), sessionId, generation, time, frameType, path, file, revision: 0, restored: false }
+			const cameraId = this.#cameras.ensureEquipment({ connectionId, deviceId })
+			const source = this.#source(connectionId, deviceId, cameraName, cameraId)
+			const entry: FrameEntry = { frameId, origin: 'capture', sequence: ++this.#counter, connectionId, deviceId, cameraName, cameraId, sessionId, generation, time, frameType, path, file, revision: 0, restored: false }
 			this.#save(source, entry)
 			this.#changed(source, entry)
 		}
@@ -661,8 +725,9 @@ export class CaptureFrameRegistry implements Disposable {
 			this.#save(found.source, found.frame)
 			this.#changed(found.source, found.frame)
 		} else {
-			const source = this.#source(connectionId, deviceId, cameraName)
-			const entry: FrameEntry = { frameId, origin, sequence: ++this.#counter, connectionId, deviceId, cameraName, cameraId: this.#cameras.cameraOf({ connectionId, deviceId }), sessionId, generation, time, frameType, path, file: 'saved', revision: 0, restored: false }
+			const cameraId = this.#cameras.ensureEquipment({ connectionId, deviceId })
+			const source = this.#source(connectionId, deviceId, cameraName, cameraId)
+			const entry: FrameEntry = { frameId, origin, sequence: ++this.#counter, connectionId, deviceId, cameraName, cameraId, sessionId, generation, time, frameType, path, file: 'saved', revision: 0, restored: false }
 			this.#save(source, entry)
 			this.#changed(source, entry)
 		}
@@ -714,7 +779,7 @@ export class CaptureFrameRegistry implements Disposable {
 		const lease = Bun.randomUUIDv7()
 		this.#leases.set(lease, { frameId, imageId, client })
 		this.#holds.set(imageId, (this.#holds.get(imageId) ?? 0) + 1)
-		return { status: 'opened', lease, info, frame: this.#summary(frame) }
+		return { status: 'opened', lease, info, frame: this.#summary(source, frame) }
 	}
 
 	// Releases a lease, closing its document when nothing else keeps it open. Returns false for an unknown lease.
@@ -756,23 +821,35 @@ export class CaptureFrameRegistry implements Disposable {
 		const deviceId = event.type === 'device:added' ? event.device.id : event.type === 'connection:close' ? undefined : event.id
 
 		for (const source of this.#load().values()) {
-			if (source.connectionId !== connectionId || (deviceId !== undefined && source.deviceId !== deviceId)) continue
+			if (!this.#locate(source) && (source.connectionId !== connectionId || (deviceId !== undefined && source.deviceId !== deviceId))) continue
 			source.revision = ++this.#counter
 			this.listener({ type: 'captureSource:updated', source: this.#sourceSummary(source) })
 		}
 	}
 
-	// Returns the camera of a key, created when missing.
-	#source(connectionId: string, deviceId: string, cameraName: string): SourceEntry {
+	// Republishes the cameras whose equipment now resolves to another device, after a change of the resolutions.
+	equipmentChanged() {
+		for (const source of this.#load().values()) {
+			if (!this.#locate(source)) continue
+			source.revision = ++this.#counter
+			this.listener({ type: 'captureSource:updated', source: this.#sourceSummary(source) })
+		}
+	}
+
+	// Returns the camera of a device, of its equipment when it has one, created when missing; it is now provided by that
+	// device.
+	#source(connectionId: string, deviceId: string, cameraName: string, equipmentId: string | undefined): SourceEntry {
 		const sources = this.#load()
-		const key = sourceKey(connectionId, deviceId)
+		const key = sourceKey(connectionId, deviceId, equipmentId)
 		let source = sources.get(key)
 
 		if (!source) {
-			source = { connectionId, deviceId, cameraName, saved: [], transient: [], archived: new Map(), total: 0, revision: 0 }
+			source = { key, ...(equipmentId !== undefined && { equipmentId }), connectionId, deviceId, cameraName, saved: [], transient: [], archived: new Map(), total: 0, revision: 0 }
 			sources.set(key, source)
 		}
 
+		source.connectionId = connectionId
+		source.deviceId = deviceId
 		source.cameraName = cameraName
 		return source
 	}
@@ -797,7 +874,7 @@ export class CaptureFrameRegistry implements Disposable {
 		}
 
 		const row = this.database.db.query<FrameRow, [string]>('SELECT * FROM capture_frames WHERE frame_id = ?').get(frameId)
-		const source = row ? sources.get(sourceKey(row.connection_id, row.device_id)) : undefined
+		const source = row ? sources.get(rowKey(row)) : undefined
 		return row && source ? { source, frame: this.#archive(source, rowFrame(row)) } : undefined
 	}
 
@@ -862,7 +939,7 @@ export class CaptureFrameRegistry implements Disposable {
 		this.#persist(source, frame)
 		frame.revision = ++this.#counter
 		source.revision = frame.revision
-		this.listener({ type: 'captureFrame:updated', frame: this.#summary(frame), source: this.#sourceSummary(source) })
+		this.listener({ type: 'captureFrame:updated', frame: this.#summary(source, frame), source: this.#sourceSummary(source) })
 	}
 
 	// Writes the row of a saved frame of source when it changed, or deletes the row of a frame no longer saved, and
@@ -881,7 +958,10 @@ export class CaptureFrameRegistry implements Disposable {
 					.run(...values)
 			else this.database.db.query('DELETE FROM capture_frames WHERE frame_id = ?').run(frame.frameId)
 			frame.persisted = encoded
-			source.total = this.database.db.query<{ total: number }, [string, string]>('SELECT count(*) AS total FROM capture_frames WHERE connection_id = ? AND device_id = ?').get(source.connectionId, source.deviceId)!.total
+			source.total =
+				source.equipmentId !== undefined
+					? this.database.db.query<{ total: number }, [string]>('SELECT count(*) AS total FROM capture_frames WHERE camera_id = ?').get(source.equipmentId)!.total
+					: this.database.db.query<{ total: number }, [string, string]>('SELECT count(*) AS total FROM capture_frames WHERE camera_id IS NULL AND connection_id = ? AND device_id = ?').get(source.connectionId, source.deviceId)!.total
 		} catch (error) {
 			console.warn('capture frames: a saved frame cannot be recorded', error)
 		}
@@ -896,9 +976,9 @@ export class CaptureFrameRegistry implements Disposable {
 		return { availability: 'unavailable', reason: frame.restored ? 'restarted' : 'expired' }
 	}
 
-	// Returns a frame as published.
-	#summary(frame: FrameEntry): CaptureFrameSummary {
-		const { frameId, origin, sequence, revision, connectionId, deviceId, cameraName, sessionId, generation, time, frameType, width, height, channels, bitpix, cfa, acquisition, path, file, imageId } = frame
+	// Returns a frame of a camera as published, named by the device of the camera now.
+	#summary({ connectionId, deviceId }: SourceEntry, frame: FrameEntry): CaptureFrameSummary {
+		const { frameId, origin, sequence, revision, cameraName, sessionId, generation, time, frameType, width, height, channels, bitpix, cfa, acquisition, path, file, imageId } = frame
 		return { frameId, origin, sequence, revision, connectionId, deviceId, cameraName, sessionId, generation, time, frameType, width, height, channels, bitpix, cfa, acquisition, fileName: path && basename(path), file, imageId, ...this.#availability(frame) }
 	}
 

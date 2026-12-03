@@ -1,6 +1,8 @@
 import type { GuidePulseRequest } from 'api'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { roleDevice } from '../../equipment/equipment'
+import { useWatchedDevices } from '../../equipment/useEquipment'
 import { formatFixed, formatPulse } from '../../format'
 import { activeProfile, activeSetup, profileState } from '../../profile/profile'
 import { PanelSection } from '../../shell/ContextualPanel'
@@ -44,8 +46,10 @@ export function GuideOutputControls({ device }: InterfaceProps) {
 	const ratesReason = firstReason(busy, !rates && 'Change a rate first')
 	const shown = rates ?? output.guideRate
 	const setup = activeSetup(activeProfile(useSnapshot(profileState)))
+	const runtime = useWatchedDevices()
+	const setupMount = roleDevice(setup, 'MOUNT', runtime)
 	// The setup says which mount its guide output drives; a guide output it does not assign drives none it knows of.
-	const mount = setup.GUIDE_OUTPUT?.id === device.id && setup.MOUNT ? { connectionId: device.connectionId, deviceId: setup.MOUNT.id } : undefined
+	const mount = roleDevice(setup, 'GUIDE_OUTPUT', runtime)?.id === device.id && setupMount ? { connectionId: device.connectionId, deviceId: setupMount.id } : undefined
 
 	return (
 		<>

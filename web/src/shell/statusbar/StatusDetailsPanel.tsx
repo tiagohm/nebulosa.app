@@ -8,6 +8,7 @@ import { useSelectedConnection } from '../../connection/useSelectedConnection'
 import { controlRuntime } from '../../equipment-control/control'
 import { DeviceLink } from '../../equipment-control/DeviceLink'
 import { type DeviceView, deviceState, openEquipmentSetup, roleDevice, roleStatus, switchDevice, switchSetup } from '../../equipment/equipment'
+import { equipmentOf, inventoryState } from '../../equipment/inventory'
 import { type EquipmentRole, ROLE_GROUPS, ROLES } from '../../equipment/roles'
 import { useActiveServerId, useRoleDevice, useWatchedDevices } from '../../equipment/useEquipment'
 import { imagesState } from '../../images/images'
@@ -327,6 +328,7 @@ function EquipmentSection({ devices, online, onNavigate, sessions }: EquipmentSe
 	const profiles = useSnapshot(profileState)
 	const control = useSnapshot(controlRuntime)
 	const setup = activeSetup(activeProfile(profiles))
+	const { equipment } = useSnapshot(inventoryState)
 	const assigned = ROLES.filter(({ role }) => setup[role] !== undefined)
 	const unassigned = ROLES.filter(({ role }) => setup[role] === undefined)
 	const known = online && !devices.loading
@@ -359,7 +361,7 @@ function EquipmentSection({ devices, online, onNavigate, sessions }: EquipmentSe
 									const detail: RoleDetail = !online ? OFFLINE_DETAIL : devices.loading ? LOADING_DETAIL : roleDetail(role, status, device, control, sessions)
 									const canConnect = known && device !== undefined && !device.connected && !devices.pending[device.id]
 
-									return <EquipmentRow key={role} role={role} label={label} device={device} name={setup[role]?.name || 'Unavailable device'} detail={detail} canConnect={canConnect} onNavigate={onNavigate} />
+									return <EquipmentRow key={role} role={role} label={label} device={device} name={equipmentOf(equipment, setup[role]?.equipmentId)?.name ?? 'Unknown equipment'} detail={detail} canConnect={canConnect} onNavigate={onNavigate} />
 								})}
 							</ul>
 						)

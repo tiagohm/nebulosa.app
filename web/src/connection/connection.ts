@@ -1,7 +1,8 @@
-import type { ConnectionStatus, ConnectionType, ConnectRequest, DiscoveredAlpacaDevice, DiscoveredAlpacaServer, RemoteConnectRequest, ServerEvent } from 'api'
+import type { ConnectionStatus, ConnectionType, ConnectRequest, DiscoveredAlpacaDevice, DiscoveredAlpacaServer, RemoteConnectRequest, SavedConnectRequest, ServerEvent } from 'api'
 import { nanoid } from 'nanoid'
 import { proxy } from 'valtio'
 import { type ApiFetch, browserFetch, fetchJson, jsonInit, responseError } from '../http'
+import { flushWorkspace } from '../profile/sync'
 import { SnapshotRefreshes } from '../refresh'
 
 // Saved connections of the workspace and the connections the server holds open. Saved connections belong to the server
@@ -60,11 +61,6 @@ export function highlightConnection(state: ConnectionState, connectionId: string
 	if (state.connections.some((c) => c.id === connectionId)) state.selected = connectionId
 }
 
-// Returns the request that opens a saved connection.
-function connectRequest(connection: ConnectionInput): ConnectRequest {
-	return connection.type === 'SIMULATOR' ? { type: 'SIMULATOR' } : { type: connection.type, host: connection.host, port: connection.port }
-}
-
 // Whether a server endpoint is the endpoint of a saved connection. Hostnames compare case-insensitively, as on the
 // server.
 export function sameEndpoint(endpoint: ConnectRequest, connection: ConnectionInput) {
@@ -73,9 +69,9 @@ export function sameEndpoint(endpoint: ConnectRequest, connection: ConnectionInp
 	return endpoint.host.toLowerCase() === connection.host.toLowerCase() && endpoint.port === connection.port
 }
 
-// Returns the open server connection of a saved connection's endpoint.
-export function serverOf(servers: readonly ConnectionStatus[], connection: ConnectionInput | undefined): ConnectionStatus | undefined {
-	return connection && servers.find((s) => sameEndpoint(s, connection))
+// Returns the open server connection of a saved connection: the one opened for it, else the one of its endpoint.
+export function serverOf(servers: readonly ConnectionStatus[], connection: (ConnectionInput & { readonly id?: string }) | undefined): ConnectionStatus | undefined {
+	return connection && (servers.find((s) => connection.id !== undefined && s.savedConnectionId === connection.id) ?? servers.find((s) => sameEndpoint(s, connection)))
 }
 
 // Adds a connection, or replaces the one with the given id, and selects it.
@@ -211,8 +207,9 @@ function eventSince(state: ConnectionState, id: string, count: number) {
 	return (eventsOf(state).latest.get(id) ?? 0) > count
 }
 
-// Opens the server connection of a saved connection, or reuses it when another tab opened it. Ignored
-// while another request is pending. A failure is stored under the connection's id in state.errors.
+// Opens the server connection of a saved connection, or reuses it when another tab opened it. The server reads the
+// endpoint of the saved connection, so what the tab changed of the workspace is written first. Ignored while another
+// request is pending. A failure is stored under the connection's id in state.errors.
 export async function connect(state: ConnectionState, connection: Connection) {
 	if (state.loading) return
 
@@ -221,7 +218,8 @@ export async function connect(state: ConnectionState, connection: Connection) {
 	const sent = eventsOf(state).count
 
 	try {
-		const response = await fetch('/api/connections', jsonInit('POST', connectRequest(connection)))
+		await flushWorkspace()
+		const response = await fetch('/api/connections', jsonInit('POST', { savedConnectionId: connection.id } satisfies SavedConnectRequest))
 
 		if (response.ok) {
 			const status = (await response.json()) as ConnectionStatus

@@ -1,5 +1,6 @@
 import { cn } from 'cn'
 import type { ReactNode } from 'react'
+import { useSnapshot } from 'valtio'
 import { DEFAULT_TELESCOPE, type TelescopeOptics } from '../framing/geometry'
 import { FieldRows } from '../framing/OpticsFields'
 import { EQUIPMENT_FRAMING, EQUIPMENT_FRAMING_ID, GUIDE_FRAMING, GUIDE_FRAMING_ID, missingCameraName, resolveFramingOptics, useFramingContext } from '../framing/resolve'
@@ -10,17 +11,18 @@ import { LinkButton } from '../ui/LinkButton'
 import { NumberInput } from '../ui/NumberInput'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { StatusBadge } from '../ui/StatusBadge'
-import { CatalogBinding } from './CatalogBinding'
+import { CameraEquipment } from './CameraEquipment'
 import { DarkFilterRelation } from './DarkFilterRelation'
-import { type DeviceView, roleDevice } from './equipment'
+import type { DeviceView } from './equipment'
 import { FocusOffsetsRelation } from './FocusOffsetsRelation'
+import { equipmentName, inventoryState } from './inventory'
 import { isRoleEnd, type RelationDefinition, type RelationEnd, type RelationId, RELATIONS, relationEndLabel } from './relations'
-import { type EquipmentSetup, roleDefinition } from './roles'
+import type { EquipmentSetup } from './roles'
 import { TelescopeModelSearch } from './TelescopeModelSearch'
 
 // Relations tab of the Equipment Setup: one card per relation of RELATIONS, read as its two ends joined by a verb, holding
 // every setting that ties them together; a relation waiting for an answer comes first. The main and guide optics hold the
-// camera of the Equipment Catalog the camera of the role is bound to (CatalogBinding), which holds for every profile, and
+// equipment of the camera of the role (CameraEquipment), shared by every profile, and
 // the telescope it looks through, entered by hand or filled from a telescope model, which no device reports, and
 // show the field of view and image scale they give, as the Framing tool resolves the setup's pseudo-framing: the Sky's
 // Equipment Setup field of view of a camera uses the optics it looks through, and Guiding the guide optics. The off-axis guider asks once, while the setup has a
@@ -57,7 +59,7 @@ export function EquipmentRelations({ profile, setup, runtime, unanswered, onShow
 			case 'mainOptics':
 				return (
 					<>
-						<CameraBinding role="MAIN_CAMERA" setup={setup} runtime={runtime} onShowDevices={onShowDevices} />
+						<CameraEquipment role="MAIN_CAMERA" setup={setup} runtime={runtime} onShowDevices={onShowDevices} />
 						<TelescopeFields telescope={profile.settings.mainTelescope} onChange={(value) => setMainTelescopeOptics(profileState, value)}>
 							Gives the Sky the field of view of the Main Camera and of a manual sensor.
 						</TelescopeFields>
@@ -67,7 +69,7 @@ export function EquipmentRelations({ profile, setup, runtime, unanswered, onShow
 			case 'guideOptics':
 				return (
 					<>
-						<CameraBinding role="GUIDE_CAMERA" setup={setup} runtime={runtime} onShowDevices={onShowDevices} />
+						<CameraEquipment role="GUIDE_CAMERA" setup={setup} runtime={runtime} onShowDevices={onShowDevices} />
 						<TelescopeFields telescope={profile.settings.guideTelescope} onChange={(value) => setGuideTelescopeOptics(profileState, value)}>
 							Gives Guiding its arcsecond scale and calibration step, and the Sky the Guide Camera&apos;s field of view; without a focal length, Guiding reports the RMS in pixels. With an off-axis guider, enter the Main Telescope.
 						</TelescopeFields>
@@ -144,41 +146,15 @@ function RelationCard({ relation: { title, from, verb, to }, setup, unanswered, 
 
 // Name of an end of a relation; a role end shows its device as the tooltip, and an unassigned one is dashed and says so.
 function RelationEndChip({ end, setup }: { readonly end: RelationEnd; readonly setup: Readonly<EquipmentSetup> }) {
+	const { equipment } = useSnapshot(inventoryState)
 	const assignment = isRoleEnd(end) ? setup[end] : undefined
 	const unassigned = isRoleEnd(end) && !assignment
 
 	return (
-		<span title={unassigned ? 'Not assigned' : assignment?.name || undefined} className={cn('rounded-sm border px-1.5 text-ink-200', unassigned ? 'border-dashed border-line-100 text-ink-300' : 'border-line-100')}>
+		<span title={unassigned ? 'Not assigned' : assignment && equipmentName(equipment, assignment.equipmentId)} className={cn('rounded-sm border px-1.5 text-ink-200', unassigned ? 'border-dashed border-line-100 text-ink-300' : 'border-line-100')}>
 			{relationEndLabel(end)}
 		</span>
 	)
-}
-
-interface CameraBindingProps {
-	// Camera role whose device is bound.
-	readonly role: 'MAIN_CAMERA' | 'GUIDE_CAMERA'
-	// Active setup of the profile.
-	readonly setup: Readonly<EquipmentSetup>
-	// Device runtime of the watched connection.
-	readonly runtime: DeviceView
-	// Shows the Devices tab, where the role is assigned.
-	readonly onShowDevices: () => void
-}
-
-// Camera of the Equipment Catalog the device of a camera role is bound to, or why there is none to bind.
-function CameraBinding({ role, setup, runtime, onShowDevices }: CameraBindingProps) {
-	const assigned = setup[role]?.id
-
-	if (assigned === undefined) {
-		return (
-			<p className={NOTE_CLASS_NAME}>
-				Assign a {roleDefinition(role).label} in <LinkButton onClick={onShowDevices}>Devices</LinkButton> to bind it to a camera of the Equipment Catalog.
-			</p>
-		)
-	}
-
-	// Keyed by device, so a change of the assignment resets the binding's messages.
-	return <CatalogBinding key={assigned} deviceId={assigned} device={roleDevice(setup, role, runtime)} />
 }
 
 interface TelescopeFieldsProps {

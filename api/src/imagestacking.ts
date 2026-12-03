@@ -106,7 +106,7 @@ export interface StackingMasters {
 	readonly lease: (references: readonly Pick<MasterReference, 'masterId'>[]) => () => void
 }
 
-// What Image Stacking reads of the captured frames: the camera of the Equipment Catalog the capture that saved a file
+// What Image Stacking reads of the captured frames: the equipment of the camera the capture that saved a file
 // recorded, or undefined when no capture of this server recorded one at that path.
 export interface StackingCaptures {
 	readonly cameraOfPath: (path: string) => string | undefined
@@ -189,7 +189,7 @@ export interface StackingCohort extends StackingCohortDecision {
 	readonly frames: number
 	// Name of the camera its headers give, shown and never compared.
 	readonly cameraName?: string
-	// Camera of the Equipment Catalog the captures that saved its lights recorded, which every one of them shares; absent
+	// Camera equipment the captures that saved its lights recorded, which every one of them shares; absent
 	// for lights no capture of this server recorded with a camera, whose camera an operator declares (cameraId).
 	readonly capturedCameraId?: string
 	// What masters are matched against: its camera (the captured one, else the declared one), the geometry and settings of
@@ -200,12 +200,12 @@ export interface StackingCohort extends StackingCohortDecision {
 	readonly candidates: readonly StackingMasterCandidate[]
 }
 
-// Calibration target of a cohort, whose camera of the Equipment Catalog is absent while nobody knows it.
+// Calibration target of a cohort, whose camera equipment is absent while nobody knows it.
 export type CohortTarget = Omit<CalibrationTarget, 'cameraId'> & { readonly cameraId?: string }
 
 // Change of a cohort by an operator: the camera of its lights, or the masters chosen.
 export interface StackingCohortPatch {
-	// Camera of the Equipment Catalog an operator declares for lights that name none, which drops the masters chosen for
+	// Camera equipment an operator declares for lights that name none, which drops the masters chosen for
 	// another one; null forgets it. Absent leaves it.
 	readonly cameraId?: string | null
 	// Masters chosen, which replace the previous choice; each must be a candidate of the cohort, and a bias is dropped with
@@ -540,7 +540,7 @@ export function analysisFingerprint(source: Pick<StackingSource, 'bytes' | 'mtim
 	return stableId(`${ANALYSIS_VERSION}|${source.bytes}|${source.mtimeMillis}|${pins.join('|')}`)
 }
 
-// Returns what masters of a cohort taken by the camera of the Equipment Catalog cameraId (undefined while unknown) are
+// Returns what masters of a cohort taken by the equipment of the camera cameraId (undefined while unknown) are
 // matched against.
 function cohortTarget(sources: readonly StackingSource[], cameraId: string | undefined): CohortTarget {
 	const { metadata } = sources[0]
@@ -670,7 +670,7 @@ export class ImageStacking implements Disposable {
 
 	// Creates the service. listener receives every change synchronously; masters is the Calibration Library; managed lists
 	// the directories whose files belong to the application, which an import never reads; analyzer measures frames and
-	// integrator integrates them, compositor mixes masters, and captures says the camera of the Equipment Catalog the
+	// integrator integrates them, compositor mixes masters, and captures says the equipment of the camera the
 	// capture that saved a light recorded.
 	constructor(
 		readonly store: ImageStackingStore,
@@ -963,7 +963,7 @@ export class ImageStacking implements Disposable {
 		return cohorts
 	}
 
-	// Records the camera of the Equipment Catalog an operator declares for the lights of a cohort that name none, which
+	// Records the equipment of the camera an operator declares for the lights of a cohort that name none, which
 	// drops the masters chosen for another camera; throws 409 when its lights name their camera. Then records the masters
 	// an operator chose for it, replacing the previous choice; none at all leaves it uncalibrated. Each must be a master the
 	// library finds matching for the cohort with the content it has now; throws 409 otherwise. A bias is dropped with a
@@ -1865,7 +1865,7 @@ export class ImageStacking implements Disposable {
 			const where = { groupKey: cohort.groupKey, cohortId: cohort.cohortId }
 			const exposure = cohort.sources[0].metadata.exposure.value
 			const label = `${cohort.groupKey} frames${exposure === undefined ? '' : ` of ${exposure / 1000000} s`}`
-			if (cohort.target.cameraId === undefined) findings.push({ severity: 'warning', code: 'unknownCamera', ...where, message: `No capture of this server recorded the camera of the ${label}; declare the camera of the Equipment Catalog that took them to list their masters` })
+			if (cohort.target.cameraId === undefined) findings.push({ severity: 'warning', code: 'unknownCamera', ...where, message: `No capture of this server recorded the camera of the ${label}; declare the equipment of the camera that took them to list their masters` })
 			if (!cohort.calibration?.flat) findings.push({ severity: 'warning', code: 'partialCalibration', ...where, message: `The ${label} have no flat; vignetting and dust stay in the stack` })
 			// A flat divides what is left once the pedestal is removed: dividing a pedestal by it imprints its dust and
 			// vignetting inverted, so a flat without a dark or a bias blocks the stack instead of being a partial calibration.

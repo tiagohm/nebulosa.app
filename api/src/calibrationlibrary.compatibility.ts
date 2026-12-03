@@ -3,7 +3,7 @@
 // pure, so the policy can be read and tested apart from files and jobs. Exposures are integer microseconds, because
 // comparing canonical integers never merges 179.9 s with 180 s by a rounded label; temperatures are degrees Celsius.
 // Unknown is never a wildcard between frames: it stays visible, asks for a review, and never agrees with a known value.
-// The camera of the Equipment Catalog that took a frame is always known and comes first: frames of different cameras
+// The camera equipment that took a frame is always known and comes first: frames of different cameras
 // never combine, and a master only calibrates a target of its own camera.
 
 // Role of a calibration frame or master.
@@ -66,11 +66,11 @@ export interface HeaderMetadata {
 	readonly bayerOffsetY?: number
 }
 
-// What is known about a frame or master of the library: its header, and the camera of the Equipment Catalog that took it.
+// What is known about a frame or master of the library: its header, and the equipment of the camera that took it.
 // The camera carries no evidence of its own: the origin of the frame (a Dark Library plan, a Flat Wizard session, an
 // import) says who declared it, and a master inherits it from its group.
 export interface CalibrationMetadata extends HeaderMetadata {
-	// Id of the camera of the Equipment Catalog that took it.
+	// Id of the equipment of the camera that took it.
 	readonly cameraId: string
 }
 
@@ -156,7 +156,7 @@ interface CompatibilityField {
 	readonly unknown?: FindingSeverity
 }
 
-// Properties every kind shares: the camera of the Equipment Catalog, sample geometry, and the operating point of the
+// Properties every kind shares: the equipment of the camera, sample geometry, and the operating point of the
 // sensor. A subframe origin an old file leaves out stays unknown, and only a known different origin separates frames.
 const SENSOR_FIELDS: readonly CompatibilityField[] = [
 	{ name: 'camera', label: 'Camera', read: ({ cameraId }) => cameraId },
@@ -291,7 +291,7 @@ export function flatCorrectionMismatch(kind: 'bias' | 'darkFlat', master: Calibr
 // Light, or another target, described for a metadata-only preview of which masters could calibrate it. An absent value
 // is unknown, but its camera is always known.
 export interface CalibrationTarget {
-	// Camera of the Equipment Catalog that took it.
+	// Camera equipment that took it.
 	readonly cameraId: string
 	// Image size in pixels and channels per pixel.
 	readonly width: number

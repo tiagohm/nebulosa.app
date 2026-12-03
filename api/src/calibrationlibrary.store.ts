@@ -182,7 +182,7 @@ export type MasterPublication = 'publishing' | 'published' | 'deleting'
 export interface SourceFilter {
 	// Role.
 	readonly kind?: CalibrationKind
-	// Camera of the Equipment Catalog.
+	// Camera equipment.
 	readonly cameraId?: string
 	// State of the file.
 	readonly status?: SourceStatus
@@ -196,7 +196,7 @@ export interface SourceFilter {
 export interface MasterFilter {
 	// Role.
 	readonly kind?: CalibrationKind
-	// Camera of the Equipment Catalog.
+	// Camera equipment.
 	readonly cameraId?: string
 	// Filter name.
 	readonly filter?: string
@@ -230,7 +230,7 @@ export interface PendingMaster {
 	readonly publication: Exclude<MasterPublication, 'published'>
 }
 
-// What the library records against one camera of the Equipment Catalog.
+// What the library records against one camera equipment.
 export interface CalibrationCameraUsage {
 	// Id of the camera.
 	readonly cameraId: string
@@ -478,7 +478,7 @@ export class CalibrationLibraryStore {
 		return { groupId, sources: rows.map(rowSource) }
 	}
 
-	// Counts frames and published masters by state, and by camera of the Equipment Catalog, which the filters of the tool
+	// Counts frames and published masters by state, and by camera equipment, which the filters of the tool
 	// can take.
 	counts() {
 		const { db } = this.database

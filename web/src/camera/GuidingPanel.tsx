@@ -5,8 +5,7 @@ import { useSnapshot } from 'valtio'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
 import { DeviceLink } from '../equipment-control/DeviceLink'
 import { type RoleAvailability, roleAvailability } from '../equipment/availability'
-import type { BindableDevice } from '../equipment/catalog'
-import { CatalogCameraNotice } from '../equipment/CatalogCameraNotice'
+import { type EquipmentDevice, EquipmentNotice } from '../equipment/EquipmentNotice'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import type { RoleDevice } from '../equipment/useEquipment'
 import { formatArcsec, formatDegrees, formatExposureTime, formatFixed, formatList, formatMillimeters, formatPixelLength, formatPixelPosition, formatPulse, formatSentence, formatTemperature, formatZonedDateTime } from '../format'
@@ -411,8 +410,8 @@ const DARK_STATE_LABELS: Readonly<Record<NonNullable<GuidingSessionSummary['dark
 }
 
 interface DarkSectionProps {
-	// Guide camera, whose camera of the Equipment Catalog the darks come from.
-	readonly device: BindableDevice | undefined
+	// Guide camera, whose equipment the darks come from.
+	readonly device: EquipmentDevice | undefined
 	// Running session, whose dark is shown and changed; absent while none runs.
 	readonly session?: GuidingSessionSummary
 	// Whether the form subtracts a dark.
@@ -455,7 +454,7 @@ function DarkSection({ device, session, enabled, disabled, onEnabled }: DarkSect
 	return (
 		<CollapsibleSection id="images.guiding.dark" title="Dark" summary={!enabled ? 'Off' : dark ? DARK_STATE_LABELS[dark.state] : 'Calibration Library'} defaultOpen={false}>
 			<Checkbox label="Subtract a Calibration Library dark" checked={enabled} disabled={disabled} onChange={change} />
-			{enabled && <CatalogCameraNotice device={device} lead="Darks come from" purpose="to use the Calibration Library" />}
+			{enabled && <EquipmentNotice device={device} lead="Darks come from" />}
 			{session && dark && (
 				<>
 					<DataList>

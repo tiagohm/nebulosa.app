@@ -18,7 +18,7 @@ The registry gives every camera one place for its frames, keeps them reachable a
 - Frames are documents of the [Shared Image](shared-image.md) store; the registry owns their closing and leases them to clients.
 - The analyses and tools of Images run on the frame a camera tab shows; only the operator holds it, so a tab following the latest frame moves on while an analysis of an earlier frame runs.
 - [Live Stacking](live-stacking.md) receives Camera Acquisition frames through the frame sink and shows its stacks in the camera tab.
-- Each frame records the camera of the [Equipment Catalog](equipment-catalog.md) its device was bound to, which [Image Stacking](image-stacking.md) reads back.
+- Each frame records the equipment its camera resolved to ([Equipment Identity](equipment-identity.md)), which lists the frames of every run together and which [Image Stacking](image-stacking.md) reads back.
 - Saved frames are rows of the operational database (see [Persistence and State](persistence-and-state.md)).
 - Camera tabs follow the connected cameras of the watched connection, ordered by their role in the equipment setup of the active profile.
 - DARK and BIAS captures may block the light with the [Dark Filter](dark-filter.md), reserving the setup's filter wheel for the whole capture.
@@ -26,7 +26,7 @@ The registry gives every camera one place for its frames, keeps them reachable a
 
 ## Rules and Limitations
 
-- A frame belongs to a physical camera (connection id + device id), never a role, profile, tool, or operation; a disconnected camera keeps its frames but loses its tab, which comes back on reconnection with the saved or held frame it showed.
+- A frame belongs to a physical camera (its equipment, or the connection and device ids of a camera that cannot be identified), never a role, profile, tool, or operation; a disconnected camera keeps its frames but loses its tab, which comes back on reconnection with the saved or held frame it showed.
 - A frame becomes saved only once its write succeeds; saved rows are never pruned and no file is deleted with them.
 - After a restart no camera has a latest frame and only saved frames are available; a previewed-only frame can be opened only while it is the latest of its camera or leased.
 - Opening a frame never substitutes another one, and the preview may skip frames of a loop.

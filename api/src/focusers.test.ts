@@ -5,6 +5,7 @@ import { join } from 'path'
 import type { CommandAccepted } from './commands'
 import { ConnectionManager } from './connection'
 import { AppDatabase } from './database'
+import { managedEquipment } from './equipment.fixture'
 import { type FocuserBacklashConfig, FocuserBacklashStore } from './focuserbacklash'
 import { type FocuserBacklashEvent, type FocuserBacklashState, FocuserCommands } from './focusers'
 import { type OperationEvent, OperationRegistry } from './operations'
@@ -35,12 +36,14 @@ async function setup() {
 	const directory = mkdtempSync(join(tmpdir(), 'nebulosa-focusers-'))
 	disposables.push({ [Symbol.dispose]: () => rmSync(directory, { recursive: true, force: true }) })
 	const backlashEvents: FocuserBacklashEvent[] = []
+	const database = AppDatabase.memory()
 	const commands = new FocuserCommands(
 		manager.devices,
 		(connectionId) => manager.client(connectionId),
 		operations,
-		new FocuserBacklashStore(AppDatabase.memory()),
+		new FocuserBacklashStore(database),
 		(event) => backlashEvents.push(event),
+		managedEquipment(manager, database),
 	)
 	disposables.push(commands)
 	const focuserId = manager.devices.list(client).find((d) => d.type === 'focuser')!.id

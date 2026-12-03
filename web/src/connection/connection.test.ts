@@ -94,6 +94,16 @@ describe('server of a connection', () => {
 		expect(serverOf(servers, { name: 'Sim', host: '', port: 0, type: 'SIMULATOR' })?.id).toBe('s2')
 		expect(serverOf(servers, undefined)).toBeUndefined()
 	})
+
+	test('prefers the server connection opened for the saved connection over one of the same endpoint', () => {
+		const servers = [
+			{ type: 'INDI', host: 'pi.local', port: 7624, id: 's1' },
+			{ type: 'INDI', host: 'pi.local', port: 7624, id: 's2', savedConnectionId: 'saved' },
+		] as const
+
+		expect(serverOf(servers, { id: 'saved', name: 'Pi', host: 'pi.local', port: 7624, type: 'INDI' })?.id).toBe('s2')
+		expect(serverOf(servers, { id: 'other', name: 'Pi', host: 'pi.local', port: 7624, type: 'INDI' })?.id).toBe('s1')
+	})
 })
 
 describe('connect and disconnect', () => {
@@ -111,7 +121,7 @@ describe('connect and disconnect', () => {
 		await Promise.all([pending, connect(state, sim)])
 
 		expect(fetchSpy).toHaveBeenCalledTimes(1)
-		expect(JSON.parse(fetchSpy.mock.calls[0][1]?.body as string)).toEqual({ type: 'SIMULATOR' })
+		expect(JSON.parse(fetchSpy.mock.calls[0][1]?.body as string)).toEqual({ savedConnectionId: sim.id })
 		expect(state.servers).toEqual([{ type: 'SIMULATOR', id: 'server-1' }])
 		expect(state.loading).toBeUndefined()
 	})
@@ -123,7 +133,7 @@ describe('connect and disconnect', () => {
 
 		await connect(state, indi)
 
-		expect(JSON.parse(fetchSpy.mock.calls[0][1]?.body as string)).toEqual({ type: 'INDI', host: 'pi.local', port: 7624 })
+		expect(JSON.parse(fetchSpy.mock.calls[0][1]?.body as string)).toEqual({ savedConnectionId: indi.id })
 		expect(state.servers).toBeEmpty()
 		expect(state.errors).toEqual({ [indi.id]: 'Unable to connect' })
 	})

@@ -30,7 +30,7 @@ import { type CaptureFrame, type CaptureSettings, exposureProgressListener } fro
 import { busy, type ClientResolver, type CommandRequest, connectedDevice, unsupported } from './commands'
 import type { DeviceRegistry } from './devices'
 import { type EphemerisKernels, NO_EPHEMERIS_KERNELS } from './ephemeris.chain'
-import { type CameraBindings, NO_CAMERA_BINDINGS } from './equipmentcatalog'
+import { type EquipmentResolver, NO_EQUIPMENT } from './equipment'
 import { errorResponse } from './http'
 import type { ImageStore } from './images'
 import { type OperationDevice, type OperationRegistry, settledResult } from './operations'
@@ -436,7 +436,7 @@ export class IPolarSessions {
 	// (the one of the capture service), images receives the frames, frames records them as the latest frame of their
 	// camera and closes them, plateSolving solves them, library gives the master dark a session pinned, and listener
 	// receives every session change synchronously. auxiliaryDir is the parent of the temporary directory of each session,
-	// catalog resolves the camera of the Equipment Catalog a camera is bound to, whose darks alone a session pins, and kernels
+	// catalog resolves the equipment a camera resolves to, whose darks alone a session pins, and kernels
 	// are those of the SPICE Kernel Library the Earth of the frames comes from (none by default).
 	constructor(
 		readonly devices: DeviceRegistry,
@@ -450,7 +450,7 @@ export class IPolarSessions {
 		readonly library: IPolarDarkLibrary,
 		readonly listener: IPolarListener,
 		readonly auxiliaryDir: string = tmpdir(),
-		readonly catalog: CameraBindings = NO_CAMERA_BINDINGS,
+		readonly equipment: EquipmentResolver = NO_EQUIPMENT,
 		readonly kernels: EphemerisKernels = NO_EPHEMERIS_KERNELS,
 	) {
 		this.#sessions = new CameraSessionRegistry(operations, (session) => listener({ type: 'ipolar:updated', session }))
@@ -480,13 +480,13 @@ export class IPolarSessions {
 		// The settings of the solver are resolved first, so nothing can take the devices between the checks below and the start.
 		const preparation = await this.plateSolving.prepare(request.solving)
 
-		// The pinned dark is checked before anything starts, which must be of the camera of the Equipment Catalog the camera
-		// is bound to; every frame checks it again against its own header.
+		// The pinned dark is checked before anything starts, which must be of the equipment the camera resolves
+		// to; every frame checks it again against its own header.
 		if (request.dark) {
 			const master = await this.library.pinnedMaster({ masterId: request.dark.masterId, digest: request.dark.digest })
 			if (!master || master.kind !== 'dark') return unsupported(`The pinned dark #${request.dark.masterId} is no longer in the Calibration Library, or it changed`)
-			const cameraId = this.catalog.cameraOf({ connectionId, deviceId })
-			if (cameraId === undefined) return unsupported('Bind the camera to a camera of the Equipment Catalog to use the Calibration Library')
+			const cameraId = this.equipment.ensureEquipment({ connectionId, deviceId })
+			if (cameraId === undefined) return unsupported('The camera cannot be identified, so the Calibration Library cannot be used: resolve it in the Equipment Setup')
 			if (master.metadata.cameraId !== cameraId) return unsupported(`The pinned dark #${request.dark.masterId} was taken by another camera`)
 		}
 

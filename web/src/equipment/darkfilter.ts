@@ -1,9 +1,10 @@
-import { activeProfile, activeSetup, nestedObject, type ProfileState } from '../profile/profile'
+import { activeProfile, activeSetup, type ProfileState } from '../profile/profile'
 import type { DarkFilterEntry, Profile, ProfileSettings } from '../profile/schema'
 import { filterSlotName, sameFilterName, type WheelSlots } from './filterslots'
 
 // Dark filter of the Equipment Setup: the slot of the setup's Filter Wheel the operator designated as holding an opaque
-// blank, kept in the profile by saved connection and wheel with the name the slot had. It is the operator's assertion,
+// blank, kept in the profile by the equipment of the wheel with the name the slot had, so it follows the wheel whatever
+// connection reaches it. It is the operator's assertion,
 // never inferred: a slot whose name says it is dark is only proposed. The light-blocked frames of the Main Camera (Camera
 // Acquisition DARK and BIAS, the Dark Library Wizard) move the wheel there and back, and the slot never has a focus offset.
 // A designation whose slot the wheel names otherwise now is stale and unusable until designated again or kept for the new
@@ -24,15 +25,15 @@ export interface DarkFilterSlot {
 // Name of a filter that says its slot blocks the light: dark, opaque, blank, shutter, or block, in any case.
 export const OPAQUE_FILTER_NAME = /\b(dark|opaque|blank|shutter|block(ed|er)?)\b/i
 
-// Returns the designation of a wheel of a saved connection in settings, or undefined when none.
-export function darkFilterEntry(settings: Pick<ProfileSettings, 'darkFilter'>, connectionId: string | undefined, wheelId: string | undefined): DarkFilterEntry | undefined {
-	return connectionId && wheelId ? settings.darkFilter?.[connectionId]?.[wheelId] : undefined
+// Returns the designation of the wheel of an equipment in settings, or undefined when none.
+export function darkFilterEntry(settings: Pick<ProfileSettings, 'darkFilter'>, wheelId: string | undefined): DarkFilterEntry | undefined {
+	return wheelId === undefined ? undefined : settings.darkFilter?.[wheelId]
 }
 
 // Returns the designation of the Filter Wheel of the active setup of a profile, or undefined without a wheel or a
 // designation.
 export function setupDarkFilter(profile: Pick<Profile, 'connectionId' | 'equipment' | 'settings'>): DarkFilterEntry | undefined {
-	return darkFilterEntry(profile.settings, profile.connectionId, activeSetup(profile).FILTER_WHEEL?.id)
+	return darkFilterEntry(profile.settings, activeSetup(profile).FILTER_WHEEL?.equipmentId)
 }
 
 // Returns where a designation stands with the slots a wheel reports (undefined while it reports none).
@@ -63,16 +64,15 @@ export function proposedDarkSlot(names: readonly string[]): number | undefined {
 export function setDarkFilter(state: ProfileState, slot: number, name: string) {
 	const profile = activeProfile(state)
 	const wheel = activeSetup(profile).FILTER_WHEEL
-	if (!profile.connectionId || !wheel) return
+	if (!wheel) return
 	profile.settings.darkFilter ??= {}
-	nestedObject(profile.settings.darkFilter, profile.connectionId)[wheel.id] = { slot, name: name.trim() }
+	profile.settings.darkFilter[wheel.equipmentId] = { slot, name: name.trim() }
 }
 
 // Clears the designation of the Filter Wheel of the active setup.
 export function clearDarkFilter(state: ProfileState) {
 	const profile = activeProfile(state)
 	const wheel = activeSetup(profile).FILTER_WHEEL
-	if (!profile.connectionId || !wheel) return
-	const wheels = profile.settings.darkFilter?.[profile.connectionId]
-	if (wheels) delete wheels[wheel.id]
+	if (!wheel || !profile.settings.darkFilter) return
+	delete profile.settings.darkFilter[wheel.equipmentId]
 }

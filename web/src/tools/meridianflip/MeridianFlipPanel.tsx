@@ -4,7 +4,7 @@ import { controlRuntime, watchedDeviceState } from '../../equipment-control/cont
 import { DeviceLink } from '../../equipment-control/DeviceLink'
 import { type RoleDevice, useRoleDevice } from '../../equipment/useEquipment'
 import { formatFixed, MISSING } from '../../format'
-import { activeProfile, meridianFlipExecutorPolicy, profileCamera, profileState, setMeridianFlipExecutorPolicy } from '../../profile/profile'
+import { activeProfile, meridianFlipExecutorPolicy, deviceIdentity, profileState, setMeridianFlipExecutorPolicy } from '../../profile/profile'
 import { MERIDIAN_FLIP_MAXIMUM_SECONDS } from '../../profile/schema'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { Actions } from '../../ui/Actions'
@@ -108,7 +108,7 @@ function ExecutorSections({ mount }: { readonly mount: RoleDevice }) {
 	const rotator = useRoleDevice('ROTATOR')
 	const profile = activeProfile(profiles)
 	const device = mount.device
-	const identity = profileCamera(profile, device?.id)
+	const identity = deviceIdentity(device)
 	const policy = meridianFlipExecutorPolicy(profile.settings, identity)
 	const running = device ? latestExecution(state, device.connectionId, device.id)?.state === 'running' : false
 	const mountState = watchedDeviceState(control, 'mount', device)

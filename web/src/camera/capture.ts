@@ -2,6 +2,7 @@ import type { CameraCapabilities, CaptureControlRequest, CaptureDarkFilterProgre
 import { nanoid } from 'nanoid'
 import type { CameraCaptureTime } from 'nebulosa/src/observation/capture/types'
 import { proxy } from 'valtio'
+import { type DeviceView, deviceState, roleDevice } from '../equipment/equipment'
 import type { EquipmentSetup } from '../equipment/roles'
 import { formatExposureTime } from '../format'
 import { type ApiFetch, browserFetch, deviceUrl, jsonInit, responseError } from '../http'
@@ -228,9 +229,10 @@ export function captureDither({ acquisition, settings, guideCamera, guidingSessi
 }
 
 // Returns the devices every capture of a setup's cameras snoops into its frame headers: the mount, focuser, filter
-// wheel, and rotator the setup assigns, by device id; a role with no device is not snooped.
-export function captureSnoop(setup: Readonly<EquipmentSetup>): CaptureSnoop {
-	return { mount: setup.MOUNT?.id, focuser: setup.FOCUSER?.id, wheel: setup.FILTER_WHEEL?.id, rotator: setup.ROTATOR?.id }
+// wheel, and rotator of the setup among the devices of the watched connection, by device id; a role with no device
+// present is not snooped.
+export function captureSnoop(setup: Readonly<EquipmentSetup>, runtime: Pick<DeviceView, 'devices'> = deviceState): CaptureSnoop {
+	return { mount: roleDevice(setup, 'MOUNT', runtime)?.id, focuser: roleDevice(setup, 'FOCUSER', runtime)?.id, wheel: roleDevice(setup, 'FILTER_WHEEL', runtime)?.id, rotator: roleDevice(setup, 'ROTATOR', runtime)?.id }
 }
 
 // Formats a running countdown in seconds to the tenth, such as 3.2 or 12.0, so its width holds still as it ticks.

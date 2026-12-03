@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { proxy } from 'valtio'
-import { activeProfile, assignDevice, newProfile, type ProfileState, selectConnection, setGuideCameraRotates } from '../profile/profile'
+import { activeProfile, assignEquipment, newProfile, type ProfileState, selectConnection, setGuideCameraRotates } from '../profile/profile'
 import { isRoleEnd, relationEndLabel, unansweredRelations } from './relations'
 
 function load() {
@@ -22,10 +22,10 @@ describe('relations', () => {
 		const state = load()
 		expect(unansweredRelations(activeProfile(state))).toEqual([])
 
-		assignDevice(state, 'GUIDE_CAMERA', { id: 'guide', name: 'Guide' })
+		assignEquipment(state, 'GUIDE_CAMERA', 'guide')
 		expect(unansweredRelations(activeProfile(state))).toEqual([])
 
-		assignDevice(state, 'ROTATOR', { id: 'rot', name: 'Rotator' })
+		assignEquipment(state, 'ROTATOR', 'rot')
 		expect(unansweredRelations(activeProfile(state))).toEqual(['offAxisGuider'])
 
 		setGuideCameraRotates(state, false)

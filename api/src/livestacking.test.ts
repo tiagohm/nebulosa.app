@@ -10,6 +10,8 @@ import type { CalibrationMetadata } from './calibrationlibrary.compatibility'
 import type { CapturedFrame, CaptureFrameSink, CaptureRequest } from './captures'
 import { AppDatabase } from './database'
 import type { DeviceRegistry } from './devices'
+import { type EquipmentResolver, NO_EQUIPMENT } from './equipment'
+import { insertEquipment } from './equipment.fixture'
 import type { ImageInfo, ImageProvenance } from './images'
 import { createLiveStackingRoutes, LiveStacking, type LiveStackingCounters, type LiveStackingEvent, type LiveStackingMasters, MAX_PENDING_PAYLOADS } from './livestacking'
 import { InThreadProcessor, type LiveEngineFrame, type LiveEngineResult, liveFrameGrowthBytes, type LiveStackingProcessor, type LiveStackingRecipe, LiveWorkerFailure, type LiveWorkerRequest, type LiveWorkerResponse } from './livestacking.engine'
@@ -129,7 +131,10 @@ function setup(options: { processor?: (recipe: LiveStackingRecipe) => LiveStacki
 		close: (id: string) => (closed.push(id), true),
 	}
 	const directory = mkdtempSync(join(root, 'store-'))
-	const store = new LiveStackingStore(AppDatabase.memory(), directory)
+	const database = AppDatabase.memory()
+	insertEquipment(database, 'catalog-camera')
+	const store = new LiveStackingStore(database, directory)
+	const cameraOf: EquipmentResolver['ensureEquipment'] = ({ connectionId, deviceId }) => (connectionId === 'c1' && deviceId === 'cam' ? 'catalog-camera' : undefined)
 	const events: LiveStackingEvent[] = []
 	const stacking = new LiveStacking(
 		captures,
@@ -139,7 +144,7 @@ function setup(options: { processor?: (recipe: LiveStackingRecipe) => LiveStacki
 		images,
 		store,
 		(event) => events.push(event),
-		{ processor: options.processor ?? ((recipe) => new InThreadProcessor(recipe)), memoryBudget: options.memoryBudget, catalog: { cameraOf: ({ connectionId, deviceId }) => (connectionId === 'c1' && deviceId === 'cam' ? 'catalog-camera' : undefined) } },
+		{ processor: options.processor ?? ((recipe) => new InThreadProcessor(recipe)), memoryBudget: options.memoryBudget, equipment: { ...NO_EQUIPMENT, resolvedEquipment: cameraOf, ensureEquipment: cameraOf } },
 	)
 	disposables.push(stacking)
 	const start = (token = 't1', extra: object = {}) => stacking.start('c1', 'cam', { token, ...extra }).session.sessionId
@@ -555,8 +560,7 @@ describe('live stacking', () => {
 		const product = {
 			productId: 'gone',
 			sessionId: 's',
-			connectionId: 'c1',
-			deviceId: 'cam',
+			cameraId: 'catalog-camera',
 			cameraName: 'Camera',
 			kind: 'stack',
 			name: 'L',

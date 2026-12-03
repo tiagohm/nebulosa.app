@@ -8,6 +8,7 @@ import { arcsec, deg, normalizeAngle, toArcsec, toDeg, toHour } from 'nebulosa/s
 import { meter } from 'nebulosa/src/math/units/distance'
 import { planPointingWaypoints } from 'nebulosa/src/observation/mount/pointing.plan'
 import { ConnectionManager } from './connection'
+import { NO_EQUIPMENT } from './equipment'
 import { correctedCommand, MountCorrections, type PointingActivationEvent, PointingActivations } from './mountpointing.corrections'
 import { computePointingFit, type PointingFitSample } from './mountpointing.fit'
 import { apparentFromIcrs, type PointingSite } from './mountpointing.frames'
@@ -259,11 +260,14 @@ describe('activation', () => {
 
 	async function activations(file: object) {
 		const context = await setup()
-		const stored = { modelId: 'm1', label: 'Model', site: SITE, mount: { hardwareId: context.mount.hardwareId }, revisions: [revision()], ...file }
+		const stored = { modelId: 'm1', label: 'Model', site: SITE, mount: { equipmentId: 'mount-equipment' }, revisions: [revision()], ...file }
 		const saves: unknown[] = []
 		const store = { get: (modelId: string) => Promise.resolve(modelId === 'm1' ? stored : undefined), update: (_: string, change: (model: never) => unknown) => Promise.resolve({ status: 'saved', model: saves.push(change(stored as never)) && stored }) }
 		const models = { store, published: () => {}, protectFromRemoval: () => {} }
-		const service = new PointingActivations(context.manager.devices, (connectionId) => context.manager.client(connectionId), context.corrections, models as never, context.operations)
+		const service = new PointingActivations(context.manager.devices, (connectionId) => context.manager.client(connectionId), context.corrections, models as never, context.operations, {
+			...NO_EQUIPMENT,
+			resolvedEquipment: (device) => (device.connectionId === context.id && device.deviceId === context.deviceId ? 'mount-equipment' : undefined),
+		})
 		const body = { revisionId: 'r1', mount: { connectionId: context.id, deviceId: context.deviceId }, nativeModelAcknowledged: true }
 		return { ...context, service, body, saves }
 	}
@@ -300,7 +304,7 @@ describe('activation', () => {
 	})
 
 	test('a model of another mount or site is refused, and so is a busy mount', async () => {
-		const other = await activations({ mount: { hardwareId: 'other' } })
+		const other = await activations({ mount: { equipmentId: 'other' } })
 		expect((await other.service.activate('m1', other.body)).status).toBe(409)
 
 		const site = await activations({ site: { ...SITE, latitude: deg(10) } })

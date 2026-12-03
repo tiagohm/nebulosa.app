@@ -24,7 +24,7 @@ A model measured on the sky, and judged on sky it has not seen before it is used
 ## Rules and Limitations
 
 - Samples, revisions, and verifications are immutable: a fit adds a revision, and withheld samples never enter one.
-- A model belongs to one mount, site, and optical train; a model of another mount can be read, never used.
+- A model belongs to one mount, site, and optical train, the mount and camera known by their equipment ([Equipment Identity](equipment-identity.md)) whatever endpoint reaches them; a model of another mount can be read, never used.
 - Activation is explicit and needs a revision that passed offline and on the sky, the same mount and site, and the operator's acknowledgment of what cannot be detected; one revision is in force per mount, in memory only.
 - A suspended model never resumes by itself, and a restart leaves every mount inactive and every session interrupted.
 - Flips, syncs, manual motion, guiding, sessions, centering corrections, and dithering are never corrected.

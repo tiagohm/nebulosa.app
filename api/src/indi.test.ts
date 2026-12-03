@@ -634,7 +634,9 @@ describe('websocket', () => {
 		const viewer = await open()
 		const other = await open()
 
-		const response = await fetch(`${server.url}api/connections`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'INDI', host: '127.0.0.1', port: indi.port }) })
+		const saved = await fetch(`${server.url}api/saved-connections/websocket-indi`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'INDI', type: 'INDI', host: '127.0.0.1', port: indi.port, revision: 0 }) })
+		expect(saved.status).toBe(200)
+		const response = await fetch(`${server.url}api/connections`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ savedConnectionId: 'websocket-indi' }) })
 		const { id } = (await response.json()) as { id: string }
 		disposables.push({ [Symbol.dispose]: () => connections.disconnect(id) })
 		await until(() => indi.sockets.size === 1)

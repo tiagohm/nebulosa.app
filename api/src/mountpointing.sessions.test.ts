@@ -16,6 +16,7 @@ import { CaptureFrameRegistry } from './captureframes'
 import { CameraCaptures } from './captures'
 import { ConnectionManager } from './connection'
 import { AppDatabase } from './database'
+import { managedEquipment } from './equipment.fixture'
 import { ImageStore } from './images'
 import { type PointingModelEvent, PointingModels } from './mountpointing'
 import { MountCorrections, PointingActivations } from './mountpointing.corrections'
@@ -110,7 +111,9 @@ async function setup() {
 	const operations = new OperationRegistry(manager.devices, () => {})
 	disposables.push(operations)
 	const images = new ImageStore()
-	const frames = new CaptureFrameRegistry(images, () => {}, { database: AppDatabase.memory() })
+	const database = AppDatabase.memory()
+	const equipment = managedEquipment(manager, database)
+	const frames = new CaptureFrameRegistry(images, () => {}, { database, equipment })
 	disposables.push(frames)
 	const captures = new CameraCaptures(
 		manager.devices,
@@ -127,7 +130,7 @@ async function setup() {
 	const solving = fakeSolver(images)
 	const fits: PointingFitRequest[] = []
 	const fitting = { real: false }
-	const store = new PointingModelStore(AppDatabase.memory())
+	const store = new PointingModelStore(database)
 	const modelEvents: PointingModelEvent[] = []
 	const fitter = {
 		fit: (fit: PointingFitRequest) => {
@@ -151,6 +154,8 @@ async function setup() {
 		models,
 		(event) => events.push(event),
 		auxiliaryDir,
+		undefined,
+		equipment,
 	)
 
 	const devices = manager.devices.list(client)
@@ -172,7 +177,7 @@ async function setup() {
 	const summary = (): MountPointingSessionSummary | undefined => events.at(-1)?.session
 	const released = () => operations.available(camera) && operations.available(mount)
 
-	return { id, client, manager, operations, frames, commander, solving, sessions, store, models, fitting, modelEvents, fits, events, auxiliaryDir, camera, cameraId, mount, mountDevice: { connectionId: id, deviceId: mountId }, summary, released }
+	return { id, client, manager, equipment, operations, frames, commander, solving, sessions, store, models, fitting, modelEvents, fits, events, auxiliaryDir, camera, cameraId, mount, mountDevice: { connectionId: id, deviceId: mountId }, summary, released }
 }
 
 // Starts a session and returns its ids.
@@ -286,8 +291,11 @@ describe('mount pointing sessions', () => {
 	})
 
 	test('a stop ends the session where it stands and keeps its samples', async () => {
-		const { id, cameraId, sessions, mountDevice, summary, store, released, mount } = await setup()
+		const { id, cameraId, sessions, mountDevice, summary, store, released, mount, equipment } = await setup()
 		const { sessionId, modelId } = await start(sessions, id, cameraId, request(mountDevice))
+		const created = (await store.get(modelId))!
+		expect(created.mount.equipmentId).toBe(equipment.resolvedEquipment(mountDevice)!)
+		expect(created.optics.cameraId).toBe(equipment.resolvedEquipment({ connectionId: id, deviceId: cameraId })!)
 
 		await waitUntil(() => (summary()?.acceptedCount ?? 0) >= 1)
 		expect(sessions.stop(sessionId).status).toBe(202)
@@ -438,11 +446,12 @@ describe('mount pointing sessions', () => {
 		const binned = await sessions.start(id, cameraId, request(mountDevice, { modelId, capture: { ...request(mountDevice).capture, binX: 2, binY: 2 } }))
 		expect(binned.status).toBe(409)
 		expect(await binned.json()).toMatchObject({ code: 'incompatible' })
+		const measured = (await store.get(modelId))!.optics.cameraId
 		await store.update(modelId, (model) => ({ ...model, optics: { ...model.optics, cameraId: 'other' } }))
 		expect((await sessions.start(id, cameraId, request(mountDevice, { modelId }))).status).toBe(409)
-		await store.update(modelId, (model) => ({ ...model, optics: { ...model.optics, cameraId } }))
+		await store.update(modelId, (model) => ({ ...model, optics: { ...model.optics, cameraId: measured } }))
 
-		await store.update(modelId, (model) => ({ ...model, mount: { ...model.mount, hardwareId: 'other' } }))
+		await store.update(modelId, (model) => ({ ...model, mount: { ...model.mount, equipmentId: 'other' } }))
 		expect((await sessions.start(id, cameraId, request(mountDevice, { modelId }))).status).toBe(409)
 		expect((await sessions.start(id, cameraId, request(mountDevice, { modelId: 'nothing' }))).status).toBe(404)
 	})
@@ -477,7 +486,7 @@ describe('mount pointing sessions', () => {
 	})
 
 	test.skipIf(SKIP)('a verification lands closer corrected than uncorrected, and only adds its result to the revision', async () => {
-		const { id, cameraId, sessions, mountDevice, summary, store, fits, fitting, camera, frames, released, manager, operations, models, mount } = await setup()
+		const { id, cameraId, sessions, mountDevice, summary, store, fits, fitting, camera, frames, released, manager, operations, models, mount, equipment } = await setup()
 		fitting.real = true
 		const { modelId } = await start(sessions, id, cameraId, request(mountDevice, { plan: { pattern: 'goldenSpiral', count: 24, minimumAltitude: deg(30), meridianAvoidance: 0 } }))
 		await waitUntil(() => summary()?.endedAt !== undefined, 120000)
@@ -530,7 +539,7 @@ describe('mount pointing sessions', () => {
 			corrections,
 		)
 		disposables.push(commands)
-		const activations = new PointingActivations(manager.devices, (connectionId) => manager.client(connectionId), corrections, models, operations)
+		const activations = new PointingActivations(manager.devices, (connectionId) => manager.client(connectionId), corrections, models, operations, equipment)
 
 		const activate = { revisionId: revision.revisionId, mount: mountDevice, nativeModelAcknowledged: true }
 		expect((await activations.activate(modelId, activate)).status).toBe(200)
@@ -563,7 +572,7 @@ describe('mount pointing sessions', () => {
 		expect((await sessions.verify(modelId, { ...body, revisionId: 'gone' })).status).toBe(404)
 		expect((await sessions.verify('gone', body)).status).toBe(404)
 
-		await store.update(modelId, (model) => ({ ...model, mount: { ...model.mount, hardwareId: 'other' }, revisions: [...model.revisions, { ...model.revisions[0], revisionId: 'passed', gate: 'passed' }] }))
+		await store.update(modelId, (model) => ({ ...model, mount: { ...model.mount, equipmentId: 'other' }, revisions: [...model.revisions, { ...model.revisions[0], revisionId: 'passed', gate: 'passed' }] }))
 		expect((await sessions.verify(modelId, { ...body, token: `token-${tokens++}`, revisionId: 'passed' })).status).toBe(409)
 	})
 

@@ -1,4 +1,4 @@
-import type { CalibrationGroupSummary, CalibrationJobSummary, CalibrationKind, CalibrationMasterSummary, CalibrationSource, CalibrationSourceSummary, CompatibilityFinding, ImportCandidatePage, MasterRequest, OverridableField, RecipeValidation } from 'api'
+import type { CalibrationGroupSummary, CalibrationJobSummary, CalibrationKind, CalibrationMasterSummary, CalibrationSource, CalibrationSourceSummary, CompatibilityFinding, Equipment, ImportCandidatePage, MasterRequest, OverridableField, RecipeValidation } from 'api'
 import { cn } from 'cn'
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
@@ -32,7 +32,7 @@ import {
 	startCalibrationImport,
 	validateRecipe,
 } from '../../calibrationlibrary/calibrationlibrary'
-import { cameraBindingsState, type CatalogCamera, catalogCameraName, catalogState, suggestedCameraId } from '../../equipment/catalog'
+import { cameraEquipment, inventoryState } from '../../equipment/inventory'
 import { FileExplorerModal } from '../../files/FileExplorerModal'
 import { IMAGE_EXTENSIONS } from '../../files/files'
 import { formatByteSize, formatCount, formatExposureTime, formatFixed, formatPercent, formatSentence, formatTemperature, formatZonedDateTime, MISSING } from '../../format'
@@ -60,6 +60,7 @@ import { TextInput } from '../../ui/TextInput'
 import {
 	CALIBRATION_KINDS,
 	CALIBRATION_STATE_LABELS,
+	cameraName,
 	cameraText,
 	coverage,
 	exposureText,
@@ -88,6 +89,7 @@ import {
 	SOURCE_STATUS_LABELS,
 	SOURCE_STATUS_TONES,
 	type StartedImport,
+	suggestedCamera,
 	temperatureText,
 } from './library'
 import { EvidencedReadout, openInImages } from './parts'
@@ -97,7 +99,7 @@ import { EvidencedReadout, openInImages } from './parts'
 // tab, or a wizard show the same builds. A master is built from the group it belongs to, whose form follows its build, and
 // every build makes a new master, told apart by its id and date, and can be cancelled until it publishes. Removing a frame or
 // a group, after a confirmation, takes it out of the library and deletes its files only when the operator asks, as this
-// browser remembers; deleting a master takes its file. Every frame and master is recorded against a camera of the Equipment Catalog, which an
+// browser remembers; deleting a master takes its file. Every frame and master is recorded against the equipment of a camera, which an
 // import asks for, the filters and lists name, and the coverage groups by.
 
 // Fields of the recipe form.
@@ -145,7 +147,7 @@ export function CalibrationLibrary() {
 	const [section, setSection] = useState<LibrarySection>('library')
 	const [kind, setKind] = useState<KindFilter>('all')
 	const [cameraId, setCameraId] = useState('')
-	const { cameras: catalog } = useSnapshot(catalogState)
+	const inventoryCameras = cameraEquipment(useSnapshot(inventoryState).equipment)
 	const [search, setSearch] = useState('')
 	const [page, setPage] = useState(0)
 	const [selection, setSelection] = useState<Selection | undefined>(linked ? { type: 'group', groupId: linked } : undefined)
@@ -202,8 +204,8 @@ export function CalibrationLibrary() {
 		if (linked !== undefined) navigate(routeState, { workspace: 'tools', tool: 'calibration-library' })
 	}
 
-	// Every camera of the catalog, and any other camera the library records something against.
-	const cameras = ['', ...new Set([...catalog.map(({ id }) => id), ...(runtime.summary?.cameras ?? []).map((usage) => usage.cameraId)])]
+	// Every camera of the inventory, and any other camera the library records something against.
+	const cameras = ['', ...new Set([...inventoryCameras.map(({ id }) => id), ...(runtime.summary?.cameras ?? []).map((usage) => usage.cameraId)])]
 	// Whether a filter narrows the lists, which tells an empty page from an empty library.
 	const filtered = kind !== 'all' || cameraId !== ''
 	const selectMaster = (masterId: number) => select({ type: 'master', masterId })
@@ -225,7 +227,7 @@ export function CalibrationLibrary() {
 				<div className="flex flex-wrap items-end gap-3">
 					<SegmentedControl options={LIBRARY_SECTIONS} value={section} format={(option) => SECTION_LABELS[option]} onChange={change(setSection)} />
 					<Select label="Frame type" className="w-36 flex-none" options={KIND_FILTERS} value={kind} format={(option) => (option === 'all' ? 'All Types' : KIND_LABELS[option])} onChange={change(setKind)} />
-					<Select label="Camera" className="w-52 flex-none" options={cameras} value={cameraId} format={(option) => (option ? catalogCameraName(catalog, option) : 'All Cameras')} onChange={change(setCameraId)} />
+					<Select label="Camera" className="w-52 flex-none" options={cameras} value={cameraId} format={(option) => (option ? cameraName(inventoryCameras, option) : 'All Cameras')} onChange={change(setCameraId)} />
 					{section === 'frames' && <TextInput label="Search" className="w-52 flex-none" value={search} onChange={(event) => change(setSearch)(event.target.value)} />}
 				</div>
 				{section === 'library' && <GroupsView filtered={filtered} selected={selection?.type === 'group' ? selection.groupId : undefined} onSelect={selectGroup} />}
@@ -247,7 +249,7 @@ function pageTotal(section: LibrarySection) {
 function GroupsView({ filtered, selected, onSelect }: { readonly filtered: boolean; readonly selected?: string; readonly onSelect: (groupId: string) => void }) {
 	const timeZone = useActiveTimeZone()
 	const { groups, summary } = useSnapshot(calibrationLibraryRuntime)
-	const { cameras } = useSnapshot(catalogState)
+	const cameras = cameraEquipment(useSnapshot(inventoryState).equipment)
 	const items = (groups?.items ?? []) as readonly CalibrationGroupSummary[]
 
 	if (items.length === 0) {
@@ -284,9 +286,9 @@ function GroupsView({ filtered, selected, onSelect }: { readonly filtered: boole
 	)
 }
 
-// Which roles have masters, per camera of the Equipment Catalog and operating point: each role reads the groups with a
+// Which roles have masters, per equipment of a camera and operating point: each role reads the groups with a
 // usable master of it over the groups that serve it, in the warning tone while some lack one.
-function Coverage({ groups, cameras }: { readonly groups: readonly CalibrationGroupSummary[]; readonly cameras: readonly CatalogCamera[] }) {
+function Coverage({ groups, cameras }: { readonly groups: readonly CalibrationGroupSummary[]; readonly cameras: readonly Pick<Equipment, 'id' | 'name'>[] }) {
 	return (
 		<Table className="shrink-0" columns={['Camera', wide('Settings'), ...CALIBRATION_KINDS.map((kind) => KIND_LABELS[kind])]}>
 			{coverage(groups, cameras).map(({ key, camera, settings, kinds }) => (
@@ -307,7 +309,7 @@ function Coverage({ groups, cameras }: { readonly groups: readonly CalibrationGr
 // List of frames.
 function FramesView({ selected, onSelect }: { readonly selected?: string; readonly onSelect: (sourceId: string) => void }) {
 	const { sources } = useSnapshot(calibrationLibraryRuntime)
-	const { cameras } = useSnapshot(catalogState)
+	const cameras = cameraEquipment(useSnapshot(inventoryState).equipment)
 	const items = (sources?.items ?? []) as readonly CalibrationSourceSummary[]
 
 	if (items.length === 0) return <EmptyState title="No frames" description="Nothing matches these filters." />
@@ -318,7 +320,7 @@ function FramesView({ selected, onSelect }: { readonly selected?: string; readon
 				<Row key={source.sourceId} selected={source.sourceId === selected} onSelect={() => onSelect(source.sourceId)}>
 					<Cell>{source.name}</Cell>
 					<Cell>{KIND_LABELS[source.kind]}</Cell>
-					<Cell className={WIDE_ONLY}>{catalogCameraName(cameras, source.metadata.cameraId)}</Cell>
+					<Cell className={WIDE_ONLY}>{cameraName(cameras, source.metadata.cameraId)}</Cell>
 					<Cell>{exposureText(source.metadata)}</Cell>
 					<Cell>{temperatureText(source.metadata)}</Cell>
 					<Cell className={WIDE_ONLY}>{settingsText(source.metadata)}</Cell>
@@ -334,7 +336,7 @@ function FramesView({ selected, onSelect }: { readonly selected?: string; readon
 function MastersView({ filtered, selection, onSelect }: { readonly filtered: boolean; readonly selection?: Selection; readonly onSelect: (masterId: number) => void }) {
 	const timeZone = useActiveTimeZone()
 	const { masters } = useSnapshot(calibrationLibraryRuntime)
-	const { cameras } = useSnapshot(catalogState)
+	const cameras = cameraEquipment(useSnapshot(inventoryState).equipment)
 	const items = (masters?.items ?? []) as readonly CalibrationMasterSummary[]
 
 	if (items.length === 0) return <EmptyState title="No masters" description={filtered ? 'Nothing matches these filters.' : 'Build one from a group of the Library.'} />
@@ -393,7 +395,7 @@ function Findings({ findings }: { readonly findings: readonly CompatibilityFindi
 function GroupPanel({ onMaster, onDeleted }: { readonly onMaster: (masterId: number) => void; readonly onDeleted: () => void }) {
 	const timeZone = useActiveTimeZone()
 	const { group, jobs, pending, errors } = useSnapshot(calibrationLibraryRuntime)
-	const { cameras } = useSnapshot(catalogState)
+	const cameras = cameraEquipment(useSnapshot(inventoryState).equipment)
 	if (!group) return <LoadingSection id="calibration.group" title="Group" />
 
 	const key = groupDeletionKey(group.groupId)
@@ -701,7 +703,7 @@ function MasterPanel({ onGroup, onDeleted }: { readonly onGroup: (groupId: strin
 // own failure.
 function SourcePanel({ onDeleted }: { readonly onDeleted: () => void }) {
 	const { source: snapshot, pending, errors } = useSnapshot(calibrationLibraryRuntime)
-	const { cameras } = useSnapshot(catalogState)
+	const cameras = cameraEquipment(useSnapshot(inventoryState).equipment)
 	const source = snapshot
 	if (!source) return <LoadingSection id="calibration.source" title="Frame" />
 	const { metadata } = source
@@ -866,12 +868,11 @@ function ImportReview({ started, onClose }: { readonly started: StartedImport; r
 	const [failed, setFailed] = useState(false)
 	const [declared, setDeclared] = useState<Readonly<Record<string, CalibrationKind>>>({})
 	const [copy, setCopy] = useState(false)
-	// Camera of the Equipment Catalog of every file, as chosen; undefined until one is, or one is suggested.
+	// Equipment of the camera of every file, as chosen; undefined until one is, or one is suggested.
 	const [chosenCamera, setChosenCamera] = useState<string>()
 	// Camera chosen for one file instead, by path.
 	const [fileCameras, setFileCameras] = useState<Readonly<Record<string, string>>>({})
-	const { cameras } = useSnapshot(catalogState)
-	const bindings = useSnapshot(cameraBindingsState)
+	const cameras = cameraEquipment(useSnapshot(inventoryState).equipment)
 	const completed = job?.state === 'completed'
 
 	// Fetches the page shown once the scan ended; a page asked for later replaces an earlier answer.
@@ -895,10 +896,10 @@ function ImportReview({ started, onClose }: { readonly started: StartedImport; r
 	const items = page?.items ?? []
 	// What a commit adds: the candidates ready as they are, on every page, and those an operator declared, on any page.
 	const ready = (page?.ready ?? 0) + Object.keys(declared).length
-	// Cameras offered: those of the catalog not archived.
+	// Cameras offered: those of the inventory not archived.
 	const offered = cameras.filter((camera) => !camera.archived).map((camera) => camera.id)
-	// A camera is suggested only when every file of the page names, in its header, the device one binding binds to one camera.
-	const suggestions = new Set(items.flatMap((candidate) => (candidate.metadata ? [candidate.metadata.cameraName === undefined ? undefined : suggestedCameraId(bindings, cameras, candidate.metadata.cameraName)] : [])))
+	// A camera is suggested only when every file of the page names, in its header, a device seen as one camera.
+	const suggestions = new Set(items.flatMap((candidate) => (candidate.metadata ? [candidate.metadata.cameraName === undefined ? undefined : suggestedCamera(cameras, candidate.metadata.cameraName)] : [])))
 	const suggested = suggestions.size === 1 ? [...suggestions][0] : undefined
 	const camera = chosenCamera ?? suggested
 
@@ -924,14 +925,14 @@ function ImportReview({ started, onClose }: { readonly started: StartedImport; r
 				<>
 					<Notice>{`${formatCount(page.total)} files found, ${formatCount(ready)} ready to add${page.total > 0 && ready === 0 ? ': each one is already in the library or is not a calibration frame' : ''}. Declared types and cameras are kept across pages. Frames are referenced where they are and never changed.`}</Notice>
 					{offered.length === 0 ? (
-						<Notice error>The Equipment Catalog has no camera. Add the camera that took these frames in Settings → Equipment Catalog first.</Notice>
+						<Notice error>The inventory has no camera. Connect the camera that took these frames once, and it joins the inventory.</Notice>
 					) : (
 						<>
-							<Select label="Camera" className="w-72" options={['', ...offered]} value={camera ?? ''} format={(option) => (option ? catalogCameraName(cameras, option) : 'Choose the camera of these frames')} onChange={(option) => setChosenCamera(option || undefined)} />
+							<Select label="Camera" className="w-72" options={['', ...offered]} value={camera ?? ''} format={(option) => (option ? cameraName(cameras, option) : 'Choose the camera of these frames')} onChange={(option) => setChosenCamera(option || undefined)} />
 							<Notice>
 								{camera !== undefined && camera === suggested && chosenCamera === undefined
-									? 'Suggested from the camera name the headers give and the device bound to it; confirm it, since two units of one model give the same name.'
-									: 'The camera of the Equipment Catalog that took these frames; nothing is read from the files.'}
+									? 'Suggested from the camera name the headers give and the device seen under it; confirm it, since two units of one model give the same name.'
+									: 'The camera of the inventory that took these frames; nothing is read from the files.'}
 							</Notice>
 						</>
 					)}
@@ -956,7 +957,7 @@ function ImportReview({ started, onClose }: { readonly started: StartedImport; r
 										<Select
 											options={['', ...offered]}
 											value={fileCameras[candidate.path] ?? ''}
-											format={(option) => (option ? catalogCameraName(cameras, option) : 'As above')}
+											format={(option) => (option ? cameraName(cameras, option) : 'As above')}
 											onChange={(option) => setFileCameras(option ? { ...fileCameras, [candidate.path]: option } : Object.fromEntries(Object.entries(fileCameras).filter(([path]) => path !== candidate.path)))}
 										/>
 									)}

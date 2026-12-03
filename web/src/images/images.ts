@@ -6,7 +6,7 @@ import { clientId } from '../events'
 import { type ApiFetch, browserFetch, jsonInit, responseError } from '../http'
 import type { AstrometricMarker, AstrometrySelection, AstrometryTarget, Measurement } from '../platesolving/measurement'
 import { DEFAULT_PLATE_SOLVE_REQUEST } from '../platesolving/platesolving'
-import { activeProfile, annotationPreferences, imageDisplaySettings, profileCamera, profileState, setImageDisplaySettings } from '../profile/profile'
+import { activeProfile, annotationPreferences, imageDisplaySettings, deviceIdentity, profileState, setImageDisplaySettings } from '../profile/profile'
 import { type AnnotationPreferences, DEFAULT_ANNOTATION_PREFERENCES } from '../profile/schema'
 import { centerView, FIT_VIEW, type Point, type ViewerView } from '../viewer/transform'
 import type { CameraTabState } from './cameratabs'
@@ -303,7 +303,7 @@ export const imagesState = proxy<ImagesState>({ documents: [], views: {}, tools:
 // null for a camera of another connection, whose settings are neither read nor saved.
 function displayScope(source: ImageSource) {
 	if (source.kind !== 'camera') return undefined
-	return deviceState.watched === source.connectionId ? (profileCamera(activeProfile(profileState), source.deviceId) ?? null) : null
+	return deviceState.watched === source.connectionId ? (deviceIdentity(deviceState.devices.find((d) => d.id === source.deviceId)) ?? null) : null
 }
 
 // Browser implementation of ImagesIo, keeping display settings in the active profile.

@@ -5,11 +5,12 @@ import { autoFocusFilter, autoFocusRequest, autoFocusStepSize } from '../../came
 import { cameraKey, captureRunning, captureRuntime, captureSnoop } from '../../camera/capture'
 import { targetCenteringRequest } from '../../camera/targetcentering'
 import { controlRuntime, deviceStateOf, watchedDeviceState } from '../../equipment-control/control'
+import { deviceState, roleDevice } from '../../equipment/equipment'
 import { setupFocusOffsets } from '../../equipment/focusoffsets'
 import { type RoleDevice, useRoleDevice } from '../../equipment/useEquipment'
 import { formatDuration, formatLocalTime, formatSentence, MISSING } from '../../format'
 import { useActiveTimeZone } from '../../location/useLocation'
-import { activeProfile, activeSetup, autoFocusSettings, cameraPlateSolving, exposureSettings, meridianFlipExecutorPolicy, profileCamera, profileState, starDetectionSettings, targetCenteringSettings } from '../../profile/profile'
+import { activeProfile, activeSetup, autoFocusSettings, cameraPlateSolving, exposureSettings, meridianFlipExecutorPolicy, deviceIdentity, profileState, starDetectionSettings, targetCenteringSettings } from '../../profile/profile'
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
 import { ConfirmButton } from '../../ui/ConfirmButton'
@@ -57,7 +58,7 @@ export function MeridianFlipExecutorView({ mount, monitor }: { readonly mount: R
 	const now = useNow(!!monitor)
 	const profile = activeProfile(profiles)
 	const device = mount.device
-	const identity = profileCamera(profile, device?.id)
+	const identity = deviceIdentity(device)
 	const policy = meridianFlipExecutorPolicy(profile.settings, identity)
 	const key = device ? monitorKey(device.connectionId, device.id) : undefined
 	const execution = device ? latestExecution(state, device.connectionId, device.id) : undefined
@@ -84,7 +85,7 @@ export function MeridianFlipExecutorView({ mount, monitor }: { readonly mount: R
 	function body(): Omit<MeridianFlipExecutionRequest, 'token'> | undefined {
 		if (!device) return undefined
 
-		const cameraIdentity = profileCamera(profile, camera.device?.id)
+		const cameraIdentity = deviceIdentity(camera.device)
 		const capabilities = watchedDeviceState(control, 'camera', camera.device)
 		const exposure = exposureSettings(profile.settings, cameraIdentity)
 		const mountDevice = { connectionId: device.connectionId, deviceId: device.id }
@@ -110,7 +111,7 @@ export function MeridianFlipExecutorView({ mount, monitor }: { readonly mount: R
 				const focus = autoFocusSettings(profile.settings, cameraIdentity)
 				const focuserState = deviceStateOf(control.states, 'focuser', focuser.device.id)
 				const stepSize = autoFocusStepSize(focus.stepSize, focuserState)
-				const setupWheel = activeSetup(profile).FILTER_WHEEL
+				const setupWheel = roleDevice(activeSetup(profile), 'FILTER_WHEEL', deviceState)
 				const wheelState = setupWheel && deviceStateOf(control.states, 'wheel', setupWheel.id)
 				const filter = autoFocusFilter(focus, setupFocusOffsets(profile, wheelState?.connected ? wheelState : undefined, device.connectionId))
 				const { focuser: _focuser, ...request } = autoFocusRequest(focus, starDetectionSettings(profile.settings), exposure, focuserDevice, stepSize, captureSnoop(activeSetup(profile)), capabilities, filter)

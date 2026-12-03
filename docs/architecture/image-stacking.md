@@ -15,7 +15,7 @@ It explains every decision and every blocker of a stack instead of guessing, so 
 
 - Hosted by the Tools workspace; frames, masters, coverage maps, and composites open in Images.
 - Uses the [Calibration Library](calibration-library.md) to scan headers, to match each group of lights against its masters, and to read and lease the masters the operator chose.
-- The camera of a light is the [Equipment Catalog](equipment-catalog.md) camera its capture recorded (see [Capture Frames](capture-frames.md)), or the one an operator declares.
+- The camera of a light is the camera equipment ([Equipment Identity](equipment-identity.md)) its capture recorded (see [Capture Frames](capture-frames.md)), or the one an operator declares.
 - Uses the toolkit for star detection, registration, normalization, subframe quality, stacking, debayering, calibration, and channel composition.
 - Projects, frames, measurements, chosen masters, products, and composites are rows of the operational database (see [Persistence and State](persistence-and-state.md)); product and composite files live under its directory of the data directory.
 - Needs no connection, claims no device, and runs no operation.

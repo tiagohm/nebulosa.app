@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { proxy } from 'valtio'
-import { activeProfile, assignDevice, newProfile, type ProfileState, selectConnection } from '../profile/profile'
+import { activeProfile, assignEquipment, newProfile, type ProfileState, selectConnection } from '../profile/profile'
 import { clearDarkFilter, darkFilterRequest, darkFilterStatus, proposedDarkSlot, setDarkFilter, setupDarkFilter, setupDarkSlot } from './darkfilter'
 
 const WHEEL = { count: 4, names: ['L', 'Ha', 'OIII', ' Dark '] }
@@ -9,7 +9,7 @@ function load() {
 	const state = proxy<ProfileState>({ profiles: [newProfile('Default')], activeId: '', open: false })
 	state.activeId = state.profiles[0].id
 	selectConnection(state, 'c')
-	assignDevice(state, 'FILTER_WHEEL', { id: 'wheel', name: 'Wheel' })
+	assignEquipment(state, 'FILTER_WHEEL', 'wheel')
 	return state
 }
 
@@ -42,10 +42,10 @@ describe('dark filter', () => {
 	test('a designation belongs to its wheel and is cleared', () => {
 		const state = load()
 		setDarkFilter(state, 3, 'Dark')
-		assignDevice(state, 'FILTER_WHEEL', { id: 'other', name: 'Other' })
+		assignEquipment(state, 'FILTER_WHEEL', 'other')
 		expect(setupDarkFilter(activeProfile(state))).toBeUndefined()
 
-		assignDevice(state, 'FILTER_WHEEL', { id: 'wheel', name: 'Wheel' })
+		assignEquipment(state, 'FILTER_WHEEL', 'wheel')
 		expect(setupDarkFilter(activeProfile(state))).toEqual({ slot: 3, name: 'Dark' })
 		clearDarkFilter(state)
 		expect(setupDarkFilter(activeProfile(state))).toBeUndefined()

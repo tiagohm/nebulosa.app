@@ -12,6 +12,7 @@ import { type DarkLibraryWizardEvent, type DarkLibraryWizardRequest, type DarkLi
 import { type DarkFrameMeasurement, measureDarkFile } from './darklibrarywizard.analysis'
 import { type DarkCapturePlan, STAGING_DIRECTORY } from './darklibrarywizard.plan'
 import { AppDatabase } from './database'
+import { NO_EQUIPMENT } from './equipment'
 import { FlatPanelCommands } from './flatpanels'
 import { FocuserBacklashStore } from './focuserbacklash'
 import { FocuserCommands } from './focusers'
@@ -23,7 +24,7 @@ import { WheelCommands } from './wheels'
 const root = mkdtempSync(join(tmpdir(), 'nebulosa-darkwizard-test-'))
 const disposables: Disposable[] = []
 
-// Camera of the Equipment Catalog the test camera is bound to.
+// Equipment the test camera resolves to.
 const CATALOG_CAMERA = 'catalog-camera'
 
 afterEach(() => {
@@ -92,7 +93,7 @@ async function setup(edit: Parameters<typeof analyzer>[0] = (measurement) => mea
 	const events: DarkLibraryWizardEvent[] = []
 	const published: DarkFrameRegistration[] = []
 	const endedPlans: DarkCapturePlan[] = []
-	// Whether the camera is bound to CATALOG_CAMERA in the Equipment Catalog.
+	// Whether the camera resolves to CATALOG_CAMERA, or cannot be identified.
 	const catalog = { bound: true }
 	const wizard = new DarkLibraryWizardSessions(
 		manager.devices,
@@ -110,7 +111,7 @@ async function setup(edit: Parameters<typeof analyzer>[0] = (measurement) => mea
 		undefined,
 		(frame) => published.push(frame),
 		(plan) => endedPlans.push(plan),
-		{ cameraOf: () => (catalog.bound ? CATALOG_CAMERA : undefined) },
+		{ ...NO_EQUIPMENT, resolvedEquipment: () => (catalog.bound ? CATALOG_CAMERA : undefined), ensureEquipment: () => (catalog.bound ? CATALOG_CAMERA : undefined) },
 	)
 	disposables.push(wizard)
 
@@ -349,12 +350,12 @@ describe('Dark Library Wizard sessions', () => {
 		expect(existsSync(join(directory, 'darks'))).toBeFalse()
 	})
 
-	test('a camera bound to no camera of the Equipment Catalog is refused, and a plan records the one it is bound to', async () => {
+	test('a camera that cannot be identified is refused, and a plan records the equipment it resolves to', async () => {
 		const { id, cameraId, wizard, directory, catalog, published } = await setup()
 		catalog.bound = false
 		const refused = wizard.start(id, cameraId, request(directory, { groups: [{ exposure: 1, count: 1 }] }))
 		expect(refused.status).toBe(409)
-		expect(await refused.json()).toMatchObject({ code: 'cameraNotCataloged' })
+		expect(await refused.json()).toMatchObject({ code: 'cameraUnidentified' })
 
 		catalog.bound = true
 		await start(wizard, id, cameraId, request(directory, { groups: [{ exposure: 1, count: 1 }] }))

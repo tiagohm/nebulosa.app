@@ -14,6 +14,7 @@ import { CameraCaptures } from './captures'
 import { ConnectionManager } from './connection'
 import { CoverCommands } from './covers'
 import { AppDatabase } from './database'
+import { NO_EQUIPMENT } from './equipment'
 import { FlatPanelCommands } from './flatpanels'
 import { type FlatWizardEvent, type FlatWizardFilter, type FlatWizardRequest, type FlatWizardSession, FlatWizardSessions, finalVerdict, filterName, publishFrame } from './flatwizard'
 import type { FlatFrameContext, FlatFrameMeasurement, FlatMeasurementOptions } from './flatwizard.analysis'
@@ -26,7 +27,7 @@ import { WheelCommands } from './wheels'
 const root = mkdtempSync(join(tmpdir(), 'nebulosa-flatwizard-test-'))
 const disposables: Disposable[] = []
 
-// Camera of the Equipment Catalog the test camera is bound to.
+// Equipment the test camera resolves to.
 const CATALOG_CAMERA = 'catalog-camera'
 
 afterEach(() => {
@@ -121,7 +122,7 @@ async function setup(rate: (context: FlatFrameContext) => number = () => 100000,
 	const events: FlatWizardEvent[] = []
 	const published: FlatFrameRegistration[] = []
 	const endings: FlatSessionEnd[] = []
-	// Whether the camera is bound to CATALOG_CAMERA in the Equipment Catalog.
+	// Whether the camera resolves to CATALOG_CAMERA, or cannot be identified.
 	const catalog = { bound: true }
 	const flatWizard = new FlatWizardSessions(
 		manager.devices,
@@ -138,7 +139,7 @@ async function setup(rate: (context: FlatFrameContext) => number = () => 100000,
 		undefined,
 		(frame) => published.push(frame),
 		(ended) => endings.push(ended),
-		{ cameraOf: () => (catalog.bound ? CATALOG_CAMERA : undefined) },
+		{ ...NO_EQUIPMENT, resolvedEquipment: () => (catalog.bound ? CATALOG_CAMERA : undefined), ensureEquipment: () => (catalog.bound ? CATALOG_CAMERA : undefined) },
 	)
 
 	const devices = manager.devices.list(client)
@@ -216,12 +217,12 @@ describe('Flat Wizard sessions', () => {
 		expect(existsSync(published[0].path)).toBeTrue()
 	})
 
-	test('a camera bound to no camera of the Equipment Catalog is refused', async () => {
+	test('a camera that cannot be identified is refused', async () => {
 		const { id, cameraId, flatWizard, directory, catalog, events } = await setup()
 		catalog.bound = false
 		const refused = flatWizard.start(id, cameraId, request(directory))
 		expect(refused.status).toBe(409)
-		expect(await refused.json()).toMatchObject({ code: 'cameraNotCataloged' })
+		expect(await refused.json()).toMatchObject({ code: 'cameraUnidentified' })
 		expect(events).toEqual([])
 	})
 

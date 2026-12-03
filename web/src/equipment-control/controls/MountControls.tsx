@@ -2,6 +2,8 @@ import type { MountCoordinate, MountState } from 'api'
 import { formatDEC, formatRA, toDeg } from 'nebulosa/src/math/units/angle'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { roleDevice } from '../../equipment/equipment'
+import { useWatchedDevices } from '../../equipment/useEquipment'
 import { formatDegrees, formatElevation, formatFullTurn, formatGeographic, formatZonedDateTime } from '../../format'
 import { connectionCameraTab } from '../../images/cameratabs'
 import { imagesState, selectImage, selectImageTool } from '../../images/images'
@@ -84,9 +86,10 @@ export function MountControls({ device }: InterfaceProps) {
 	const moving = mount.slewing || mount.parking || mount.homing || mount.moving
 	const motion = moving && 'Wait until the mount stops moving'
 	const setup = activeSetup(profile)
-	const nudgeable = setup.MOUNT?.id === device.id
+	const runtime = useWatchedDevices()
+	const nudgeable = roleDevice(setup, 'MOUNT', runtime)?.id === device.id
 	// Camera tab whose Mount Nudge moves this mount: the Main Camera's, or another camera of the connection.
-	const nudgeTab = connectionCameraTab(images, device.connectionId, setup.MAIN_CAMERA?.id)
+	const nudgeTab = connectionCameraTab(images, device.connectionId, roleDevice(setup, 'MAIN_CAMERA', runtime)?.id)
 	const horizontal = observer && horizontalOf(mount, Date.now(), observer)
 	const siteDiffers = !!observer && mountSiteDiffers(mount.site, observer)
 	const parkReason = firstReason(busy, motion)

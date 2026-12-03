@@ -10,16 +10,14 @@ export type EquipmentRole = 'MAIN_CAMERA' | 'GUIDE_CAMERA' | 'MOUNT' | 'FOCUSER'
 // Part of the system a role belongs to.
 export type RoleGroup = 'IMAGING' | 'TELESCOPE' | 'OBSERVATORY'
 
-// Reference to the device assigned to a role. The name is kept so the assignment can be shown while
-// the connection is closed; it never changes for an id, because the id is derived from the name.
+// Equipment assigned to a role: the physical device of the inventory of the server, whatever endpoint reaches it. The
+// device of the role is the interface of the role's type of the device that resolves to that equipment on the connection.
 export interface DeviceAssignment {
-	// Stable device id reported by the server.
-	readonly id: string
-	// Driver-reported device name at assignment time; empty when unknown.
-	readonly name: string
+	// Id of the equipment.
+	readonly equipmentId: string
 }
 
-// Devices assigned to the roles of one connection; an absent role has no device.
+// Equipment assigned to the roles of one connection; an absent role has none.
 export type EquipmentSetup = Partial<Record<EquipmentRole, DeviceAssignment>>
 
 // Definition of a role.
@@ -88,11 +86,11 @@ export function roleDefinition(role: EquipmentRole): RoleDefinition {
 	return ROLES.find((r) => r.role === role)!
 }
 
-// Returns the role of setup that already holds deviceId and cannot share it with role, if any.
-export function conflictingRole(setup: Readonly<EquipmentSetup>, role: EquipmentRole, deviceId: string): EquipmentRole | undefined {
+// Returns the role of setup that already holds equipmentId and cannot share it with role, if any.
+export function conflictingRole(setup: Readonly<EquipmentSetup>, role: EquipmentRole, equipmentId: string): EquipmentRole | undefined {
 	for (const group of EXCLUSIVE_ROLES) {
 		if (!group.includes(role)) continue
-		const other = group.find((r) => r !== role && setup[r]?.id === deviceId)
+		const other = group.find((r) => r !== role && setup[r]?.equipmentId === equipmentId)
 		if (other) return other
 	}
 

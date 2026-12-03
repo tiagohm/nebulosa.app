@@ -1,11 +1,11 @@
-import type { CaptureSnoop, OperationDevice } from 'api'
+import type { CaptureSnoop, DeviceSummary, OperationDevice } from 'api'
 import { useSnapshot } from 'valtio'
 import { captureSnoop } from '../camera/capture'
 import type { DitherDevices } from '../camera/DitheringSection'
 import { type DeviceView, roleDevice, roleStatus } from '../equipment/equipment'
 import { CAMERA_ROLES, type CameraRole, type EquipmentRole, type EquipmentSetup } from '../equipment/roles'
 import { type RoleDevice, useWatchedDevices } from '../equipment/useEquipment'
-import { activeProfile, activeSetup, guideCameraRotates, profileCamera, profileState } from '../profile/profile'
+import { activeProfile, activeSetup, deviceIdentity, guideCameraRotates, profileState } from '../profile/profile'
 import type { CameraIdentity, Profile } from '../profile/schema'
 import type { ImageDocument } from './images'
 
@@ -81,10 +81,11 @@ export function cameraOperationContext(document: Pick<ImageDocument, 'source'> |
 	const watched = runtime.watched === connectionId
 	const setup = activeSetup(profile)
 	const resolve = (role: EquipmentRole, assignments: Readonly<EquipmentSetup> = setup): RoleDevice => (watched ? { device: roleDevice(assignments, role, runtime), serverId: runtime.watched, status: roleStatus(assignments, role, runtime) } : { status: 'unavailable' })
-	// The camera itself resolves as if assigned to a role, so it reports the same states as an assigned device.
-	const device = resolve('MAIN_CAMERA', { MAIN_CAMERA: { id: deviceId, name: '' } })
-	const role = watched ? CAMERA_ROLES.find((role) => setup[role]?.id === deviceId) : undefined
-	const settings = watched ? profileCamera(profile, deviceId) : undefined
+	// The camera itself reports the same states as an assigned device.
+	const own = watched ? runtime.devices.find((d) => d.id === deviceId) : undefined
+	const device = cameraDevice(own, runtime)
+	const role = own?.equipmentId === undefined ? undefined : CAMERA_ROLES.find((role) => setup[role]?.equipmentId === own.equipmentId)
+	const settings = deviceIdentity(own)
 	const rotates = watched && profile.settings ? guideCameraRotates({ ...profile, settings: profile.settings }) : undefined
 	const context: CameraOperationContext = {
 		camera,
@@ -99,10 +100,19 @@ export function cameraOperationContext(document: Pick<ImageDocument, 'source'> |
 	const rotator = setup.ROTATOR ? { rotator: resolve('ROTATOR') } : {}
 
 	if (role === 'MAIN_CAMERA')
-		return { ...context, ...rotator, role, snoop: captureSnoop(setup), focuser: resolve('FOCUSER'), wheel: resolve('FILTER_WHEEL'), flatPanel: resolve('FLAT_PANEL'), cover: resolve('COVER'), dither: { mount: context.mount, guideCamera: resolve('GUIDE_CAMERA'), guideOutput: context.mountGuideOutput } }
+		return { ...context, ...rotator, role, snoop: captureSnoop(setup, runtime), focuser: resolve('FOCUSER'), wheel: resolve('FILTER_WHEEL'), flatPanel: resolve('FLAT_PANEL'), cover: resolve('COVER'), dither: { mount: context.mount, guideCamera: resolve('GUIDE_CAMERA'), guideOutput: context.mountGuideOutput } }
 	// A guide camera turning with the rotator snoops it, so its frames carry the angle.
-	if (role === 'GUIDE_CAMERA') return { ...context, ...rotator, role, snoop: { mount: setup.MOUNT?.id, ...(rotates && { rotator: setup.ROTATOR?.id }) }, guideOutput: context.mountGuideOutput }
+	if (role === 'GUIDE_CAMERA') return { ...context, ...rotator, role, snoop: { mount: roleDevice(setup, 'MOUNT', runtime)?.id, ...(rotates && { rotator: roleDevice(setup, 'ROTATOR', runtime)?.id }) }, guideOutput: context.mountGuideOutput }
 	return context
+}
+
+// Returns the state of the camera of a tab as a role reports it: its pending request, its failure, or its connection;
+// unavailable when the watched connection does not list it.
+function cameraDevice(device: DeviceSummary | undefined, runtime: Pick<DeviceView, 'watched' | 'pending' | 'errors'>): RoleDevice {
+	if (!device) return { status: 'unavailable' }
+	const pending = runtime.pending[device.id]
+	const status = pending ? (pending === 'connect' ? 'connecting' : 'disconnecting') : runtime.errors[device.id] ? 'error' : device.connected ? 'connected' : 'disconnected'
+	return { device, serverId: runtime.watched, status }
 }
 
 // Resolves the equipment of the camera tab of a document for the active profile, following its setup and the watched

@@ -5,8 +5,9 @@ import { join } from 'path'
 import { type CaptureFrameEvent, type CaptureFrameOrigin, type CaptureFramePage, CaptureFrameRegistry, type CaptureFrameRegistryOptions, createCaptureFrameRoutes, FRAMES_PER_SOURCE, MAX_LEASED_FRAMES } from './captureframes'
 import type { CaptureFrame } from './captures'
 import { AppDatabase } from './database'
+import { type EquipmentResolver, NO_EQUIPMENT } from './equipment'
+import { insertEquipment } from './equipment.fixture'
 import { ImageStore } from './images'
-import { Workspace } from './workspace'
 
 const root = mkdtempSync(join(tmpdir(), 'nebulosa-capture-frames-'))
 const disposables: Disposable[] = []
@@ -75,11 +76,12 @@ describe('frames', () => {
 		expect(events.at(-1)).toMatchObject({ type: 'captureFrame:updated', frame: { frameId: 'session:1' } })
 	})
 
-	test('a saved frame records the camera of the Equipment Catalog its device was bound to when it was taken, read back by path', async () => {
+	test('a saved frame records the equipment its device resolved to when it was taken, read back by path', async () => {
 		const database = AppDatabase.memory()
-		new Workspace(database).saveCatalogCamera('main', { name: 'Main', archived: false, revision: 0 })
+		insertEquipment(database, 'main')
 		let bound: string | undefined = 'main'
-		const { registry, preview } = setup({ database, catalog: { cameraOf: () => bound } })
+		const equipment: EquipmentResolver = { ...NO_EQUIPMENT, resolvedEquipment: () => bound, ensureEquipment: () => bound }
+		const { registry, preview } = setup({ database, equipment })
 		const first = join(root, 'cataloged-1.fit')
 		const second = join(root, 'cataloged-2.fit')
 		await preview(1, { path: first })
@@ -90,9 +92,37 @@ describe('frames', () => {
 		expect(registry.cameraOfPath(second)).toBeUndefined()
 		expect(registry.cameraOfPath(join(root, 'never-captured.fit'))).toBeUndefined()
 
-		new Workspace(database).removeCatalogCamera('main')
-		registry.cameraRemoved('main')
+		database.db.query("DELETE FROM equipment WHERE equipment_id = 'main'").run()
+		registry.equipmentRemoved('main')
 		expect(registry.cameraOfPath(first)).toBeUndefined()
+	})
+
+	test('the frames of one equipment reached through two connections are one camera, under the device that is it now', async () => {
+		const database = AppDatabase.memory()
+		insertEquipment(database, 'main')
+		let present = { connectionId: 'before', deviceId: 'camera' }
+		const resolves = (device: { connectionId: string; deviceId: string }) => (device.connectionId === present.connectionId && device.deviceId === present.deviceId ? 'main' : undefined)
+		const equipment: EquipmentResolver = { ...NO_EQUIPMENT, resolvedEquipment: resolves, ensureEquipment: resolves, presentInterface: (id) => (id === 'main' ? present : undefined) }
+		const { registry, preview } = setup({ database, equipment })
+		await preview(1, { connectionId: 'before', deviceId: 'camera', path: join(root, 'moved-1.fit') })
+		present = { connectionId: 'after', deviceId: 'renamed' }
+		await preview(2, { connectionId: 'after', deviceId: 'renamed', path: join(root, 'moved-2.fit') })
+
+		const { sources } = registry.snapshot()
+		expect(sources).toHaveLength(1)
+		expect(sources[0]).toMatchObject({ connectionId: 'after', deviceId: 'renamed', count: 2 })
+		const page = await registry.recent('after', 'renamed')
+		expect(page.frames.map((frame) => [frame.frameId, frame.connectionId, frame.deviceId])).toEqual([
+			['session:2', 'after', 'renamed'],
+			['session:1', 'after', 'renamed'],
+		])
+		expect(database.db.query('SELECT connection_id, device_id, camera_id FROM capture_frames ORDER BY sequence').all()).toEqual([
+			{ connection_id: 'before', device_id: 'camera', camera_id: 'main' },
+			{ connection_id: 'after', device_id: 'renamed', camera_id: 'main' },
+		])
+
+		const restarted = setup({ database, equipment })
+		expect(restarted.registry.snapshot().sources).toEqual([expect.objectContaining({ connectionId: 'after', deviceId: 'renamed', count: 2 })])
 	})
 
 	test('a newer previewed-only frame replaces the latest, whose frame is expired and never listed', async () => {

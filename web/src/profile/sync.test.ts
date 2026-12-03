@@ -2,9 +2,8 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import type { ProfileRecord, WorkspaceSnapshot } from 'api'
 import { proxy, snapshot } from 'valtio'
 import { type ConnectionState, removeConnection, saveConnection } from '../connection/connection'
-import { type CatalogState, removeCatalogCamera, saveCatalogCamera } from '../equipment/catalog'
 import { forgetSite, removeSite, saveSite, selectSite, type SiteState } from '../location/site'
-import { assignDevice, createProfile, deleteProfile, forgetConnection, type ProfileState, selectConnection, setExposureSettings, setFramingShownInSky, setFramingVisible, setMountRemoteBinding, setPanelOpen, setMainTelescopeOptics, setPlannerFraming } from './profile'
+import { assignEquipment, createProfile, deleteProfile, forgetConnection, type ProfileState, selectConnection, setExposureSettings, setFramingShownInSky, setFramingVisible, setMountRemoteBinding, setPanelOpen, setMainTelescopeOptics, setPlannerFraming } from './profile'
 import { PROFILE_SETTINGS_VERSION } from './schema'
 import { WorkspaceSync, type WorkspaceSyncState } from './sync'
 
@@ -27,7 +26,7 @@ afterEach(() => {
 })
 
 // Workspace of a new database: its Default profile.
-const NEW_WORKSPACE: WorkspaceSnapshot = { connections: [], sites: [], cameras: [], profiles: [record('p1', { name: 'Default' })] }
+const NEW_WORKSPACE: WorkspaceSnapshot = { connections: [], sites: [], profiles: [record('p1', { name: 'Default' })] }
 
 // Creates the stores of a tab and its synchronization over a fake server holding workspace, recording what the tab
 // sent. answer replaces the answer of the server to a write.
@@ -35,7 +34,6 @@ function setup(workspace = NEW_WORKSPACE, answer?: (sent: Sent) => Response | un
 	const connections = proxy<ConnectionState>({ open: false, connections: [], servers: [], errors: {} })
 	const profiles = proxy<ProfileState>({ profiles: [], activeId: '', open: false })
 	const sites = proxy<SiteState>({ sites: [] })
-	const catalog = proxy<CatalogState>({ cameras: [] })
 	const status = proxy<WorkspaceSyncState>({ loaded: false })
 	const sent: Sent[] = []
 
@@ -51,9 +49,9 @@ function setup(workspace = NEW_WORKSPACE, answer?: (sent: Sent) => Response | un
 		return Promise.resolve(new Response(undefined, { status: 204 }))
 	}) as typeof fetch
 
-	const sync = new WorkspaceSync(connections, profiles, sites, status, request, 0, catalog)
+	const sync = new WorkspaceSync(connections, profiles, sites, status, request, 0)
 	stops.push(sync.start())
-	return { connections, profiles, sites, catalog, status, sync, sent }
+	return { connections, profiles, sites, status, sync, sent }
 }
 
 // Fields of a site in São Paulo.
@@ -72,7 +70,7 @@ describe('loading', () => {
 		const status = proxy<WorkspaceSyncState>({ loaded: false })
 		let reads = 0
 		const request = (() => (++reads === 1 ? Promise.resolve(Response.json({ error: 'The database is locked' }, { status: 500 })) : Promise.resolve(Response.json(NEW_WORKSPACE)))) as unknown as typeof fetch
-		const sync = new WorkspaceSync(connections, profiles, proxy<SiteState>({ sites: [] }), status, request, 0, proxy<CatalogState>({ cameras: [] }))
+		const sync = new WorkspaceSync(connections, profiles, proxy<SiteState>({ sites: [] }), status, request, 0)
 		stops.push(sync.start())
 
 		expect(await sync.refresh()).toBeFalse()
@@ -86,14 +84,13 @@ describe('loading', () => {
 		const workspace: WorkspaceSnapshot = {
 			connections: [{ id: 'c1', name: 'Simulator', type: 'SIMULATOR', host: '', port: 7624, revision: 2 }],
 			sites: [],
-			cameras: [],
 			profiles: [
 				record('p1', {
 					connectionId: 'c1',
-					equipment: { c1: { MAIN_CAMERA: { id: 'cam', name: 'Camera' } } },
+					equipment: { c1: { MAIN_CAMERA: { equipmentId: 'cam' } } },
 					preferences: { mainTelescope: { version: PROFILE_SETTINGS_VERSION, value: { focalLength: 800, focalMultiplier: 1, aperture: 200 }, revision: 3 } },
-					cameras: { c1: { cam: { exposure: { version: PROFILE_SETTINGS_VERSION, value: { exposureTime: 2 }, revision: 1 } } } },
-					mountBindings: { c1: { mount: { lx200: { host: '0.0.0.0', port: 4030 } } } },
+					cameras: { cam: { exposure: { version: PROFILE_SETTINGS_VERSION, value: { exposureTime: 2 }, revision: 1 } } },
+					mountBindings: { mount: { lx200: { host: '0.0.0.0', port: 4030 } } },
 				}),
 				record('p2', { sortOrder: 1 }),
 			],
@@ -108,8 +105,8 @@ describe('loading', () => {
 		expect(profiles.profiles.map(({ id }) => id)).toEqual(['p1', 'p2'])
 		expect(snapshot(profiles).profiles[0]).toMatchObject({
 			connectionId: 'c1',
-			equipment: { c1: { MAIN_CAMERA: { id: 'cam', name: 'Camera' } } },
-			settings: { mainTelescope: { focalLength: 800 }, cameras: { c1: { cam: { exposure: { exposureTime: 2 } } } }, mountRemoteControl: { c1: { mount: { lx200: { port: 4030 } } } } },
+			equipment: { c1: { MAIN_CAMERA: { equipmentId: 'cam' } } },
+			settings: { mainTelescope: { focalLength: 800 }, cameras: { cam: { exposure: { exposureTime: 2 } } }, mountRemoteControl: { mount: { lx200: { port: 4030 } } } },
 		})
 
 		await settle(sync)
@@ -117,7 +114,7 @@ describe('loading', () => {
 	})
 
 	test('a value of another version of its shape is read as absent', async () => {
-		const { profiles, sync } = setup({ connections: [], sites: [], cameras: [], profiles: [record('p1', { preferences: { mainTelescope: { version: PROFILE_SETTINGS_VERSION + 1, value: { focalLength: 1 }, revision: 4 } } })] })
+		const { profiles, sync } = setup({ connections: [], sites: [], profiles: [record('p1', { preferences: { mainTelescope: { version: PROFILE_SETTINGS_VERSION + 1, value: { focalLength: 1 }, revision: 4 } } })] })
 		await sync.refresh()
 		expect(profiles.profiles[0].settings.mainTelescope).toBeUndefined()
 	})
@@ -142,11 +139,11 @@ describe('ordering', () => {
 		await sync.refresh()
 
 		const refreshed = sync.refresh()
-		sync.handle({ type: 'profile:updated', profile: record('p1', { name: 'Default', revision: 2, equipment: { c1: { MOUNT: { id: 'mount', name: 'Mount' } } } }) })
+		sync.handle({ type: 'profile:updated', profile: record('p1', { name: 'Default', revision: 2, equipment: { c1: { MOUNT: { equipmentId: 'mount' } } } }) })
 		older.resolve(NEW_WORKSPACE)
 		await refreshed
 
-		expect(snapshot(profiles).profiles[0].equipment).toEqual({ c1: { MOUNT: { id: 'mount', name: 'Mount' } } })
+		expect(snapshot(profiles).profiles[0].equipment).toEqual({ c1: { MOUNT: { equipmentId: 'mount' } } })
 	})
 
 	test('an event received before the first load is applied once it loads', async () => {
@@ -196,12 +193,11 @@ describe('writes', () => {
 		const workspace: WorkspaceSnapshot = {
 			connections: [{ id: 'c1', name: 'Simulator', type: 'SIMULATOR', host: '', port: 7624, revision: 1 }],
 			sites: [],
-			cameras: [],
 			profiles: [
 				record('p1', {
 					connectionId: 'c1',
-					cameras: { c1: { cam: { exposure: { version: PROFILE_SETTINGS_VERSION, value: { exposureTime: 5 }, revision: 2 } } } },
-					mountBindings: { c1: { mount: { lx200: { host: '0.0.0.0', port: 4030 } } } },
+					cameras: { cam: { exposure: { version: PROFILE_SETTINGS_VERSION, value: { exposureTime: 5 }, revision: 2 } } },
+					mountBindings: { mount: { lx200: { host: '0.0.0.0', port: 4030 } } },
 				}),
 			],
 		}
@@ -210,27 +206,27 @@ describe('writes', () => {
 		const written = () => sent.map(({ path, body }) => `${path} ${JSON.stringify(body)}`)
 
 		for (const exposureTime of [7, 8]) {
-			setExposureSettings(profiles, { connectionId: 'c1', deviceId: 'cam' }, { exposureTime })
+			setExposureSettings(profiles, { equipmentId: 'cam' }, { exposureTime })
 			await settle(sync)
 		}
 
 		for (const exposureTime of [1, 2]) {
-			setExposureSettings(profiles, { connectionId: 'c1', deviceId: 'other' }, { exposureTime })
+			setExposureSettings(profiles, { equipmentId: 'other' }, { exposureTime })
 			await settle(sync)
 		}
 
 		for (const port of [5000, 5001]) {
-			setMountRemoteBinding(profiles, { connectionId: 'c1', deviceId: 'mount' }, 'lx200', { host: '0.0.0.0', port })
+			setMountRemoteBinding(profiles, { equipmentId: 'mount' }, 'lx200', { host: '0.0.0.0', port })
 			await settle(sync)
 		}
 
 		expect(written()).toEqual([
-			`/api/profiles/p1/cameras/c1/cam/exposure {"version":${PROFILE_SETTINGS_VERSION},"value":{"exposureTime":7},"revision":2}`,
-			`/api/profiles/p1/cameras/c1/cam/exposure {"version":${PROFILE_SETTINGS_VERSION},"value":{"exposureTime":8},"revision":3}`,
-			`/api/profiles/p1/cameras/c1/other/exposure {"version":${PROFILE_SETTINGS_VERSION},"value":{"exposureTime":1,"gain":0,"offset":0,"binX":1,"binY":1,"subframe":false,"x":0,"y":0,"width":0,"height":0,"frameFormat":""},"revision":0}`,
-			`/api/profiles/p1/cameras/c1/other/exposure {"version":${PROFILE_SETTINGS_VERSION},"value":{"exposureTime":2,"gain":0,"offset":0,"binX":1,"binY":1,"subframe":false,"x":0,"y":0,"width":0,"height":0,"frameFormat":""},"revision":1}`,
-			'/api/profiles/p1/mount-bindings/c1/mount/lx200 {"host":"0.0.0.0","port":5000}',
-			'/api/profiles/p1/mount-bindings/c1/mount/lx200 {"host":"0.0.0.0","port":5001}',
+			`/api/profiles/p1/cameras/cam/exposure {"version":${PROFILE_SETTINGS_VERSION},"value":{"exposureTime":7},"revision":2}`,
+			`/api/profiles/p1/cameras/cam/exposure {"version":${PROFILE_SETTINGS_VERSION},"value":{"exposureTime":8},"revision":3}`,
+			`/api/profiles/p1/cameras/other/exposure {"version":${PROFILE_SETTINGS_VERSION},"value":{"exposureTime":1,"gain":0,"offset":0,"binX":1,"binY":1,"subframe":false,"x":0,"y":0,"width":0,"height":0,"frameFormat":""},"revision":0}`,
+			`/api/profiles/p1/cameras/other/exposure {"version":${PROFILE_SETTINGS_VERSION},"value":{"exposureTime":2,"gain":0,"offset":0,"binX":1,"binY":1,"subframe":false,"x":0,"y":0,"width":0,"height":0,"frameFormat":""},"revision":1}`,
+			'/api/profiles/p1/mount-bindings/mount/lx200 {"host":"0.0.0.0","port":5000}',
+			'/api/profiles/p1/mount-bindings/mount/lx200 {"host":"0.0.0.0","port":5001}',
 		])
 	})
 
@@ -240,11 +236,11 @@ describe('writes', () => {
 
 		const saved = saveConnection(connections, { name: 'Simulator', host: '', port: 7624, type: 'SIMULATOR' })!
 		selectConnection(profiles, saved.id)
-		assignDevice(profiles, 'MAIN_CAMERA', { id: 'cam', name: 'Camera' })
-		setExposureSettings(profiles, { connectionId: saved.id, deviceId: 'cam' }, { exposureTime: 3 })
+		assignEquipment(profiles, 'MAIN_CAMERA', 'cam')
+		setExposureSettings(profiles, { equipmentId: 'cam' }, { exposureTime: 3 })
 		await settle(sync)
 
-		expect(sent.map(({ method, path }) => `${method} ${path}`)).toEqual([`PUT /api/saved-connections/${saved.id}`, 'PUT /api/profiles/p1', `PUT /api/profiles/p1/equipment/${saved.id}`, `PUT /api/profiles/p1/cameras/${saved.id}/cam/exposure`])
+		expect(sent.map(({ method, path }) => `${method} ${path}`)).toEqual([`PUT /api/saved-connections/${saved.id}`, 'PUT /api/profiles/p1', `PUT /api/profiles/p1/equipment/${saved.id}`, 'PUT /api/profiles/p1/cameras/cam/exposure'])
 		expect(sent[0].body).toEqual({ name: 'Simulator', type: 'SIMULATOR', host: '', port: 7624, revision: 0 })
 		expect(sent[1].body).toEqual({ name: 'Default', connectionId: saved.id, activeSiteId: null, sortOrder: 0, revision: 1 })
 	})
@@ -253,12 +249,11 @@ describe('writes', () => {
 		const workspace: WorkspaceSnapshot = {
 			connections: [{ id: 'c1', name: 'Simulator', type: 'SIMULATOR', host: '', port: 7624, revision: 1 }],
 			sites: [],
-			cameras: [],
 			profiles: [
 				record('p1', {
 					connectionId: 'c1',
 					preferences: { dateTime: { version: PROFILE_SETTINGS_VERSION, value: { displayTimeZone: 'utc' }, revision: 2 } },
-					cameras: { c1: { cam: { exposure: { version: PROFILE_SETTINGS_VERSION, value: { exposureTime: 2 }, revision: 1 } } } },
+					cameras: { cam: { exposure: { version: PROFILE_SETTINGS_VERSION, value: { exposureTime: 2 }, revision: 1 } } },
 				}),
 				record('p2', { sortOrder: 1 }),
 			],
@@ -274,6 +269,8 @@ describe('writes', () => {
 
 		expect(sent.map(({ method, path }) => `${method} ${path}`)).toEqual(['PUT /api/profiles/p1', 'PUT /api/profiles/p1/preferences/dateTime', 'DELETE /api/profiles/p2', 'DELETE /api/saved-connections/c1'])
 		expect(sent[1].body).toEqual({ version: PROFILE_SETTINGS_VERSION, value: null, revision: 2 })
+		// The forms belong to the equipment of the camera, not to the connection, so they stay.
+		expect(snapshot(profiles).profiles[0].settings.cameras).toMatchObject({ cam: { exposure: { exposureTime: 2 } } })
 	})
 
 	test('a profile created in the tab is created on the server', async () => {
@@ -338,7 +335,7 @@ describe('other tabs', () => {
 	})
 
 	test('a profile another tab deleted goes, and the tab works with the first one', async () => {
-		const { profiles, sync } = setup({ connections: [], sites: [], cameras: [], profiles: [record('p1'), record('p2', { sortOrder: 1 })] })
+		const { profiles, sync } = setup({ connections: [], sites: [], profiles: [record('p1'), record('p2', { sortOrder: 1 })] })
 		await sync.refresh()
 		profiles.activeId = 'p2'
 
@@ -348,7 +345,7 @@ describe('other tabs', () => {
 	})
 
 	test('the last profile of the tab stays when another tab deleted it while this one deleted the other', async () => {
-		const { profiles, sync } = setup({ connections: [], sites: [], cameras: [], profiles: [record('p1'), record('p2', { sortOrder: 1 })] })
+		const { profiles, sync } = setup({ connections: [], sites: [], profiles: [record('p1'), record('p2', { sortOrder: 1 })] })
 		await sync.refresh()
 
 		deleteProfile(profiles, 'p2')
@@ -388,7 +385,7 @@ describe('observing sites', () => {
 	})
 
 	test('a deleted site is deleted after the profiles that observed from it are cleared', async () => {
-		const { profiles, sites, sync, sent } = setup({ connections: [], sites: [{ id: 's1', ...HOME, revision: 1 }], cameras: [], profiles: [record('p1', { activeSiteId: 's1' })] })
+		const { profiles, sites, sync, sent } = setup({ connections: [], sites: [{ id: 's1', ...HOME, revision: 1 }], profiles: [record('p1', { activeSiteId: 's1' })] })
 		await sync.refresh()
 		expect(profiles.profiles[0].activeSiteId).toBe('s1')
 
@@ -401,7 +398,7 @@ describe('observing sites', () => {
 	})
 
 	test('a conflict on a site shows what the server kept', async () => {
-		const { sites, status, sync } = setup({ connections: [], sites: [{ id: 's1', ...HOME, revision: 1 }], cameras: [], profiles: [record('p1')] }, ({ path }) =>
+		const { sites, status, sync } = setup({ connections: [], sites: [{ id: 's1', ...HOME, revision: 1 }], profiles: [record('p1')] }, ({ path }) =>
 			path === '/api/observing-sites/s1' ? Response.json({ error: 'It was changed by another tab', code: 'conflict', site: { id: 's1', ...HOME, name: 'Observatory', revision: 4 } }, { status: 409 }) : undefined,
 		)
 		await sync.refresh()
@@ -429,7 +426,7 @@ describe('observing sites', () => {
 	})
 
 	test('the active site of a profile follows the server', async () => {
-		const { profiles, sync } = setup({ connections: [], sites: [{ id: 's1', ...HOME, revision: 1 }], cameras: [], profiles: [record('p1')] })
+		const { profiles, sync } = setup({ connections: [], sites: [{ id: 's1', ...HOME, revision: 1 }], profiles: [record('p1')] })
 		await sync.refresh()
 
 		sync.handle({ type: 'profile:updated', profile: record('p1', { activeSiteId: 's1', revision: 2 }) })
@@ -437,42 +434,6 @@ describe('observing sites', () => {
 
 		sync.handle({ type: 'profile:updated', profile: record('p1', { revision: 3 }) })
 		expect(profiles.profiles[0].activeSiteId).toBeUndefined()
-	})
-})
-
-describe('cameras of the Equipment Catalog', () => {
-	test('a camera is written from its revision, follows the events of the server, and is deleted', async () => {
-		const { catalog, sync, sent } = setup()
-		await sync.refresh()
-
-		const saved = saveCatalogCamera(catalog, { name: ' Main ', model: '', sensor: { width: 6248, height: 4176, pixelSize: 3.76 }, archived: false })
-		if (!saved.ok) throw new Error('not saved')
-		await settle(sync)
-		expect(sent).toEqual([{ method: 'PUT', path: `/api/catalog-cameras/${saved.camera.id}`, body: { name: 'Main', sensor: { width: 6248, height: 4176, pixelSize: 3.76 }, archived: false, revision: 0 } }])
-
-		sync.handle({ type: 'catalogCamera:updated', camera: { ...structuredClone(snapshot(catalog).cameras[0]), archived: true, revision: 2 } })
-		expect(catalog.cameras).toEqual([{ id: saved.camera.id, name: 'Main', sensor: { width: 6248, height: 4176, pixelSize: 3.76 }, archived: true }])
-
-		removeCatalogCamera(catalog, saved.camera.id)
-		await settle(sync)
-		expect(sent.at(-1)).toEqual({ method: 'DELETE', path: `/api/catalog-cameras/${saved.camera.id}` })
-	})
-
-	test('a camera of another tab arrives with the workspace and goes when the server removes it', async () => {
-		const { catalog, sync, sent } = setup({ connections: [], sites: [], cameras: [{ id: 'k1', name: 'Guide', archived: false, revision: 1 }], profiles: [record('p1')] })
-		await sync.refresh()
-		expect(catalog.cameras).toEqual([{ id: 'k1', name: 'Guide', archived: false }])
-
-		sync.handle({ type: 'catalogCamera:removed', id: 'k1' })
-		expect(catalog.cameras).toEqual([])
-		await settle(sync)
-		expect(sent).toEqual([])
-	})
-
-	test('two cameras never share a name without regard to case', () => {
-		const catalog = proxy<CatalogState>({ cameras: [{ id: 'k1', name: 'Main', archived: false }] })
-		expect(saveCatalogCamera(catalog, { name: 'main', archived: false })).toEqual({ ok: false, reason: 'nameTaken' })
-		expect(saveCatalogCamera(catalog, { name: 'MAIN', archived: true }, 'k1')).toMatchObject({ ok: true })
 	})
 })
 
@@ -500,7 +461,7 @@ describe('events of the tab own writes', () => {
 
 	test('an event published before the answer of a deletion never deletes it again', async () => {
 		const tab: { sync?: WorkspaceSync } = {}
-		const { sites, sync, sent } = setup({ connections: [], sites: [{ id: 's1', ...HOME, revision: 1 }], cameras: [], profiles: [record('p1')] }, ({ method, path }) => {
+		const { sites, sync, sent } = setup({ connections: [], sites: [{ id: 's1', ...HOME, revision: 1 }], profiles: [record('p1')] }, ({ method, path }) => {
 			if (method === 'DELETE') tab.sync!.handle({ type: 'observingSite:removed', id: path.split('/').at(-1)! })
 			return undefined
 		})

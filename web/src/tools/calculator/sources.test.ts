@@ -10,7 +10,7 @@ const CONTEXT: SourceContext = {
 		mainTelescope: { focalLength: 1000, focalMultiplier: 0.8, aperture: 200 },
 		guideTelescope: { focalLength: 240, focalMultiplier: 1, aperture: 60 },
 		framings: [FRAMING],
-		catalogCameras: [
+		cameraEquipment: [
 			{ id: 'c1', name: 'ASI294MM', sensor: { width: 8240, height: 5628, pixelSize: 2.32 }, archived: false },
 			{ id: 'c2', name: 'Old camera', sensor: { width: 100, height: 100, pixelSize: 1 }, archived: true },
 			{ id: 'c3', name: 'Undeclared', archived: false },
@@ -22,10 +22,10 @@ const CONTEXT: SourceContext = {
 }
 
 describe('sources', () => {
-	test('lists the camera roles, the cameras of the catalog not archived, then the framings', () => {
+	test('lists the camera roles, the cameras of the inventory not archived, then the framings', () => {
 		expect(opticsSources(CONTEXT.settings)).toEqual(['MAIN_CAMERA', 'GUIDE_CAMERA', 'catalog:c1', 'catalog:c3', 'catalog:c4', 'framing:p1'])
 		expect(sourceLabel(CONTEXT.settings, 'catalog:c1')).toBe('ASI294MM')
-		expect(sourceGroup('catalog:c1')).toBe('Catalog cameras')
+		expect(sourceGroup('catalog:c1')).toBe('Inventory cameras')
 		expect(sourceLabel(CONTEXT.settings, 'framing:p1')).toBe('Refractor')
 		expect(sourceLabel(CONTEXT.settings, 'framing:gone')).toBe('Deleted framing')
 		expect(sourceGroup('framing:p1')).toBe('Framings')
@@ -47,23 +47,23 @@ describe('sources', () => {
 
 	test('a camera role without a sensor is refused, never replaced by another sensor', () => {
 		const context = { ...CONTEXT, live: { MAIN_CAMERA: CONTEXT.live.MAIN_CAMERA } }
-		expect(importOptics(context, 'GUIDE_CAMERA')).toEqual({ reason: 'The Guide Camera has no sensor: assign its camera in the Equipment Setup, and connect it or declare its sensor in Settings → Equipment Catalog.' })
+		expect(importOptics(context, 'GUIDE_CAMERA')).toEqual({ reason: 'The Guide Camera has no sensor: assign its camera in the Equipment Setup, and connect it or declare its sensor in the Equipment Setup → Inventory.' })
 	})
 
 	test('optics never entered are imported as zero', () => {
-		const result = importOptics({ ...CONTEXT, settings: { framings: [], catalogCameras: [] } }, 'MAIN_CAMERA')
+		const result = importOptics({ ...CONTEXT, settings: { framings: [], cameraEquipment: [] } }, 'MAIN_CAMERA')
 		expect('optics' in result && result.optics).toMatchObject({ focalLength: 0, focalMultiplier: 1, aperture: 0 })
 	})
 
-	test('a camera of the catalog takes the main telescope and the sensor it declares, and one declaring none is refused', () => {
+	test('a camera of the inventory takes the main telescope and the sensor it declares, and one declaring none is refused', () => {
 		expect(importOptics(CONTEXT, 'catalog:c1')).toEqual({
 			optics: { focalLength: 1000, focalMultiplier: 0.8, aperture: 200, sensor: { kind: 'pixels', width: 8240, height: 5628, pixelSize: 2.32 }, rotation: 0 },
 			origin: { source: 'catalog:c1', label: 'ASI294MM behind the Main Telescope of the Equipment Setup', profileId: 'profile' },
 		})
 		// A pixel size the camera does not declare stays missing in the draft.
 		expect(importOptics(CONTEXT, 'catalog:c4')).toMatchObject({ optics: { sensor: { kind: 'pixels', width: 1920, height: 1080, pixelSize: 0 } } })
-		expect(importOptics(CONTEXT, 'catalog:c3')).toEqual({ reason: 'No sensor is declared for Undeclared: declare it in Settings → Equipment Catalog.' })
-		expect(importOptics(CONTEXT, 'catalog:gone')).toEqual({ reason: 'The camera is no longer in the Equipment Catalog.' })
+		expect(importOptics(CONTEXT, 'catalog:c3')).toEqual({ reason: 'No sensor is declared for Undeclared: declare it in the Equipment Setup → Inventory.' })
+		expect(importOptics(CONTEXT, 'catalog:gone')).toEqual({ reason: 'The camera is no longer in the inventory.' })
 	})
 
 	test('a framing is copied, so the copy can change without the framing', () => {
@@ -86,7 +86,7 @@ describe('sources', () => {
 		expect(entry.imported).toEqual(entry.draft)
 		const full = importDraft(IMAGING_SETUP_EXAMPLE, CONTEXT, 'MAIN_CAMERA', imagingSetupFromOptics)
 		expect('partial' in full && full.partial).toBe(false)
-		expect(importDraft(IMAGING_SETUP_EXAMPLE, CONTEXT, 'catalog:c3', imagingSetupFromOptics)).toEqual({ reason: 'No sensor is declared for Undeclared: declare it in Settings → Equipment Catalog.' })
+		expect(importDraft(IMAGING_SETUP_EXAMPLE, CONTEXT, 'catalog:c3', imagingSetupFromOptics)).toEqual({ reason: 'No sensor is declared for Undeclared: declare it in the Equipment Setup → Inventory.' })
 	})
 
 	test('a pristine draft shows the Equipment Setup only when it fills every field', () => {

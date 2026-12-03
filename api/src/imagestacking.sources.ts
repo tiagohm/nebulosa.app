@@ -24,7 +24,7 @@ export function filterKeyOf(name: string | undefined) {
 	return name?.trim() || NO_FILTER
 }
 
-// Serializes the acquisition settings that one set of calibration masters must match: the camera of the Equipment Catalog
+// Serializes the acquisition settings that one set of calibration masters must match: the equipment of the camera
 // a capture recorded (cameraId; absent when none did), camera name, geometry, sample type, CFA layout, binning, gain,
 // offset, readout mode, and exposure in integer microseconds. Unknown values are kept as unknown, so they never agree with
 // a known one. Temperature is left out: it is checked against a master, not a cohort.

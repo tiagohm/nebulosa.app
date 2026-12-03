@@ -25,7 +25,7 @@ import type { CaptureFrameRegistry } from './captureframes'
 import type { CaptureFrame, CaptureSettings, CaptureSnoop } from './captures'
 import { type ClientResolver, type CommandErrorCode, type CommandRefusal, type CommandRequest, failureResponse, findDevice, notFound, refusal, refusalResponse, resolveConnected } from './commands'
 import type { DeviceRegistry } from './devices'
-import { type CameraBindings, NO_CAMERA_BINDINGS } from './equipmentcatalog'
+import { type EquipmentResolver, NO_EQUIPMENT } from './equipment'
 import type { GuideRegions } from './guideregions'
 import { equipmentKeyOf, evidenceRejections, type GuidingCalibrationCandidate, type GuidingCalibrationEvidence, type GuidingDeviceIdentity, selectGuidingCalibration } from './guidingcalibration'
 import type { GuidingCalibrationHeader, GuidingCalibrationStore } from './guidingcalibration.store'
@@ -664,11 +664,14 @@ export type GuidingWorkerResponse =
 	| { readonly jobId: number; readonly status: 'unsupported' }
 	| { readonly jobId: number; readonly status: 'failed'; readonly error: string }
 
-// Dark key of a session whose guide camera is bound to no camera of the Equipment Catalog, so its state is published once.
+// Dark key of a session whose guide camera resolves to no equipment, so its state is published once.
 const UNCATALOGED_DARK_KEY = 'uncataloged'
 
-// Why a session whose guide camera is bound to no camera of the Equipment Catalog subtracts no dark.
-const UNCATALOGED_CAMERA_REASON = 'Bind the camera to a camera of the Equipment Catalog to use the Calibration Library'
+// Prefix of the key of a device of a calibration that resolves to no equipment: the key of its run, never saved.
+const UNIDENTIFIED_KEY = 'unidentified:'
+
+// Why a session whose guide camera resolves to no equipment subtracts no dark.
+const UNCATALOGED_CAMERA_REASON = 'The camera cannot be identified, so the Calibration Library cannot be used: resolve it in the Equipment Setup'
 
 // Control events a session keeps, the newest first to go.
 const MAX_EVENTS = 500
@@ -806,8 +809,8 @@ interface Session {
 	dark?: GuidingWorkerDark & { readonly release: () => void }
 	// What the header of the latest decoded frame says; absent before the first one.
 	lastMetadata?: HeaderMetadata
-	// Camera of the Equipment Catalog the guide camera was bound to when the session started, whose darks alone are
-	// chosen; absent when it was bound to none, which offers no dark.
+	// Equipment the guide camera resolved to when the session started, whose darks alone are
+	// chosen; absent when it could not be identified, which offers no dark.
 	readonly catalogCameraId?: string
 	// Stars and file bytes of each decoded image, until its frame is processed.
 	readonly detections: WeakMap<Image, readonly GuideStar[]>
@@ -890,8 +893,9 @@ export class GuidingSessions implements Disposable {
 	// Creates the service. client resolves an open connection id to its client, operations holds and publishes every
 	// session, guideOutputs is the commander the pulses are dispatched through, images receives the previewed frames,
 	// frames records them as the latest frame of their camera, calibrations keeps the completed calibrations, library resolves, pins and leases the master darks of the
-	// frames, listener receives every notification synchronously, catalog resolves the camera of the Equipment Catalog
-	// a guide camera is bound to, whose darks alone a session chooses, rotatorScale reads the angle of a rotator across the
+	// frames, listener receives every notification synchronously, equipment resolves the equipment
+	// every device of a session resolves to, whose darks alone a session chooses for its guide camera and which keys its
+	// saved calibrations, rotatorScale reads the angle of a rotator across the
 	// syncs of the rotator commands, and senses keeps the guide image senses the direction checks learn (none kept
 	// without it).
 	constructor(
@@ -904,7 +908,7 @@ export class GuidingSessions implements Disposable {
 		readonly calibrations: GuidingCalibrationStore,
 		readonly library: GuidingDarkLibrary,
 		readonly listener: GuidingListener,
-		readonly catalog: CameraBindings = NO_CAMERA_BINDINGS,
+		readonly equipment: EquipmentResolver = NO_EQUIPMENT,
 		readonly rotatorScale: RotatorAngleScale = REPORTED_ROTATOR_ANGLE,
 		readonly senses?: RotatorSenseStore,
 	) {
@@ -990,7 +994,7 @@ export class GuidingSessions implements Disposable {
 		})
 		const interactive = new InteractiveGuidingSession(client, camera, guideOutput, this.guideOutputs, { connect: request.optics, mount })
 		const cameraDevice = { connectionId, deviceId }
-		const catalogCameraId = this.catalog.cameraOf(cameraDevice)
+		const catalogCameraId = this.equipment.ensureEquipment(cameraDevice)
 
 		const session: Session = {
 			summary: {
@@ -1385,10 +1389,10 @@ export class GuidingSessions implements Disposable {
 		const pixelScale = session.client.getPixelScale()
 
 		return {
-			camera: identityOf(camera),
-			guideOutput: identityOf(guideOutput),
-			...(mount && { mount: identityOf(mount) }),
-			...(session.rotator && { rotator: identityOf(session.rotator) }),
+			camera: this.#identity(camera),
+			guideOutput: this.#identity(guideOutput),
+			...(mount && { mount: this.#identity(mount) }),
+			...(session.rotator && { rotator: this.#identity(session.rotator) }),
 			binX: cameraSettings.binX ?? 1,
 			binY: cameraSettings.binY ?? 1,
 			width: size.width,
@@ -1396,6 +1400,17 @@ export class GuidingSessions implements Disposable {
 			...(pixelScale > 0 && { pixelScale }),
 			...(guideOutput.hasGuideRate && { guideRate: { rightAscension: guideOutput.guideRate.rightAscension, declination: guideOutput.guideRate.declination } }),
 		}
+	}
+
+	// Returns the identity of a device of a calibration: its resource key with the equipment it resolves to (created for it
+	// when it has none) in place of its hardware id, so the saved calibrations follow it whatever endpoint reaches it, its
+	// name, and its driver executable. A device that cannot be identified keeps a key of its own run, and a calibration
+	// that involves it is never saved.
+	#identity(device: Camera | GuideOutput | Mount | Rotator): GuidingDeviceIdentity {
+		const connectionId = this.devices.connectionOf(device)
+		const equipmentId = connectionId === undefined ? undefined : this.equipment.ensureEquipment({ connectionId, deviceId: device.id })
+		const key = resourceKey(device)
+		return { key: equipmentId === undefined ? `${UNIDENTIFIED_KEY}${key}` : key.replace(device.hardwareId, equipmentId), name: device.name, ...(device.driver.executable && { driver: device.driver.executable }) }
 	}
 
 	// Returns the saved calibrations of the equipment of the evidence; none when the database cannot be read.
@@ -1839,7 +1854,7 @@ export class GuidingSessions implements Disposable {
 		const info: SessionCalibration = { calibrationId: ++session.calibrations, origin: 'new', saved: false, assessment, context: record?.context ?? {}, transformations: [], declinationScale: 1, rotatorChange: 0 }
 		session.calibration = info
 
-		if (record && evidence) {
+		if (record && evidence && !equipmentKeyOf(evidence).includes(UNIDENTIFIED_KEY)) {
 			const storedId = Bun.randomUUIDv7()
 
 			try {
@@ -2046,11 +2061,6 @@ export class GuidingSessions implements Disposable {
 		if (!changed) return
 		this.#sessions.replace(session, { ...current, ...patch })
 	}
-}
-
-// Identity of a device of a calibration: its resource key, its name, and its driver executable.
-function identityOf(device: Camera | GuideOutput | Mount | Rotator): GuidingDeviceIdentity {
-	return { key: resourceKey(device), name: device.name, ...(device.driver.executable && { driver: device.driver.executable }) }
 }
 
 // Whether the mount context changed enough since a calibration was derived for it to derive it again: another known or

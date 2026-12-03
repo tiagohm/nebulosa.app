@@ -6,8 +6,7 @@ import { calibrationLibraryRuntime } from '../calibrationlibrary/calibrationlibr
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
 import { DeviceLink } from '../equipment-control/DeviceLink'
 import { type RoleAvailability, roleAvailability } from '../equipment/availability'
-import type { BindableDevice } from '../equipment/catalog'
-import { CatalogCameraNotice, useBoundCamera } from '../equipment/CatalogCameraNotice'
+import { type EquipmentDevice, EquipmentNotice, useDeviceEquipment } from '../equipment/EquipmentNotice'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import type { RoleDevice } from '../equipment/useEquipment'
 import { formatArcmin, formatArcsec, formatClockDuration, formatClockTime, formatCount, formatDegrees, formatExposureTime, formatFixed, formatSentence, formatTemperature, MISSING } from '../format'
@@ -434,8 +433,8 @@ function Calibration({ session, details }: CalibrationProps) {
 }
 
 interface DarkSectionProps {
-	// Camera of the session, whose camera of the Equipment Catalog the darks come from.
-	readonly device: BindableDevice | undefined
+	// Camera of the session, whose equipment the darks come from.
+	readonly device: EquipmentDevice | undefined
 	// Master dark of the form, or the one a running session applies.
 	readonly dark: IPolarDarkSettings
 	// Exposure time of the frames, in seconds, which a master must have exactly.
@@ -452,16 +451,16 @@ interface DarkSectionProps {
 const NO_MASTER = ''
 
 // The master dark of the Calibration Library the frames are solved less: the operator pins one among the darks of the
-// camera of the Equipment Catalog the camera is bound to (none is chosen automatically), what a frame it does not fit does,
-// and, while a session runs, how it went for the latest frame. The masters are listed from the library; the server checks
-// the pinned one against the camera and the header of every frame. Collapsed with a summary, open while an enabled dark
-// waits for its master, which blocks a start.
+// equipment the camera resolves to (none is chosen automatically), what a frame it does not fit does, and, while a
+// session runs, how it went for the latest frame. The masters are listed from the library; the server checks the pinned
+// one against the camera and the header of every frame. Collapsed with a summary, open while an enabled dark waits for
+// its master, which blocks a start.
 function DarkSection({ device, dark, exposureTime, locked, session, onChange }: DarkSectionProps) {
 	const [masters, setMasters] = useState<readonly CalibrationMasterSummary[]>()
 	const [mastersFailed, setMastersFailed] = useState(false)
 	const library = useSnapshot(calibrationLibraryRuntime)
 	const exposure = Math.round(exposureTime * 1e6)
-	const cameraId = useBoundCamera(device)
+	const cameraId = useDeviceEquipment(device)
 	const unchosen = dark.enabled && dark.masterId === undefined
 
 	// Fetches the master darks offered, again whenever the Calibration Library changes; a failed fetch keeps the masters
@@ -511,7 +510,7 @@ function DarkSection({ device, dark, exposureTime, locked, session, onChange }: 
 	return (
 		<CollapsibleSection id="images.ipolar.dark" title="Dark" summary={!dark.enabled ? 'Off' : unchosen ? 'No master chosen' : `#${dark.masterId} · ${policy}`} defaultOpen={unchosen}>
 			<Checkbox label="Subtract a Calibration Library dark" checked={dark.enabled} disabled={locked} onChange={(enabled) => onChange({ enabled })} />
-			{dark.enabled && <CatalogCameraNotice device={device} lead="Darks come from" purpose="to use the Calibration Library" />}
+			{dark.enabled && <EquipmentNotice device={device} lead="Darks come from" />}
 			{dark.enabled && (
 				<>
 					{session ? (

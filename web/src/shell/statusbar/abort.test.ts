@@ -8,7 +8,7 @@ import { abortOperation, abortProfileMount, type MountAbortStores, type Operatio
 import { MOUNT_MOTION_ID } from './selectors'
 
 function mount(id: string, connectionId: string): DeviceSummary {
-	return { id, type: 'mount', name: `Mount ${id}`, connected: true, connectionId, hardwareId: id, interfaces: ['mount'], driver: { executable: '', version: '' } }
+	return { id, type: 'mount', name: `Mount ${id}`, connected: true, connectionId, hardwareId: id, interfaces: ['mount'], driver: { executable: '', version: '' }, equipmentId: `eq-${id}` }
 }
 
 function slewing(id: string, connectionId: string, patch: Partial<MountState> = {}) {
@@ -17,8 +17,8 @@ function slewing(id: string, connectionId: string, patch: Partial<MountState> = 
 
 // Profile A works with server A and its mount m1, which is slewing; profile B works with server B.
 function stores() {
-	const a: Profile = { ...newProfile('A'), connectionId: 'saved-a', equipment: { 'saved-a': { MOUNT: { id: 'm1', name: 'Mount m1' } } } }
-	const b: Profile = { ...newProfile('B'), connectionId: 'saved-b', equipment: { 'saved-b': { MOUNT: { id: 'm2', name: 'Mount m2' } } } }
+	const a: Profile = { ...newProfile('A'), connectionId: 'saved-a', equipment: { 'saved-a': { MOUNT: { equipmentId: 'eq-m1' } } } }
+	const b: Profile = { ...newProfile('B'), connectionId: 'saved-b', equipment: { 'saved-b': { MOUNT: { equipmentId: 'eq-m2' } } } }
 	const control = newControlRuntime()
 	control.watched = 'A'
 	control.states.mount.m1 = slewing('m1', 'A')

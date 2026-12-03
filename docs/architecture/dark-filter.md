@@ -13,7 +13,7 @@ An opaque blank in the wheel is the one barrier the application can operate by i
 
 ## Relations
 
-- A relation of the Equipment Setup (see the [Glossary](../ARCHITECTURE.md#glossary)), kept in the profile by saved connection and Filter Wheel, without a focuser, and synchronized as a preference (see [Persistence and State](persistence-and-state.md)).
+- A relation of the Equipment Setup (see the [Glossary](../ARCHITECTURE.md#glossary)), kept in the profile by the equipment of the Filter Wheel, without a focuser, and synchronized as a preference (see [Persistence and State](persistence-and-state.md)).
 - Camera Acquisition (see [Capture Frames](capture-frames.md)) reserves the wheel from its admission to its end, moves it with the commander of the wheel commands, and lends it with the camera when a tool pauses the capture; a caller composing tools admits it under a reservation that holds the wheel.
 - The [Dark Library Wizard](dark-library-wizard.md) takes its dark slot from the designation.
 - [Focus Offsets](focus-offsets.md) give the slot no offset, and Equipment Control changes to it without one.

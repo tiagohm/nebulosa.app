@@ -36,7 +36,7 @@ import {
 } from './darklibrarywizard.analysis'
 import { type DarkCapturePlan, type DarkFrameRecord, type DarkFrameVerdict, type DarkGroup, type DarkGroupProgress, type DarkPlanCapture, type DarkPlanGroup, type DarkProtection, type DarkThermalPolicy, darksDirectory, REJECTED_DIRECTORY, stagingDirectory } from './darklibrarywizard.plan'
 import type { DeviceRegistry } from './devices'
-import { type CameraBindings, NO_CAMERA_BINDINGS } from './equipmentcatalog'
+import { type EquipmentResolver, NO_EQUIPMENT } from './equipment'
 import { publishFrame } from './flatwizard'
 import { slotName } from './focusoffsets'
 import { errorResponse } from './http'
@@ -146,7 +146,7 @@ export type DarkLibraryWizardErrorCode =
 	| 'notRunning'
 	| 'publicationFailed'
 	| 'verificationFailed'
-	| 'cameraNotCataloged'
+	| 'cameraUnidentified'
 
 // Progress of one group in a session: pending until reached, then acquiring, and complete, failed, or cancelled.
 export type DarkLibraryWizardGroupState = 'pending' | 'acquiring' | 'completed' | 'failed' | 'cancelled'
@@ -453,7 +453,7 @@ export class DarkLibraryWizardSessions implements Disposable {
 	// devices (the commanders of their commands), images receives the previews, frames records them and the published
 	// frames, analyzer measures the frames in DN, and listener receives every session change synchronously. capturesDir is
 	// the default output directory, framePublished receives every accepted frame once it was published, and sessionEnded the
-	// plan of an ended session that asked for masters. catalog resolves the camera of the Equipment Catalog a camera is bound
+	// plan of an ended session that asked for masters. catalog resolves the equipment a camera resolves
 	// to, which a plan records and without which no session starts.
 	constructor(
 		readonly devices: DeviceRegistry,
@@ -471,7 +471,7 @@ export class DarkLibraryWizardSessions implements Disposable {
 		readonly capturesDir: string = DEFAULT_CAPTURES_DIR,
 		readonly framePublished: (frame: DarkFrameRegistration) => void = () => undefined,
 		readonly sessionEnded: (plan: DarkCapturePlan) => void = () => undefined,
-		readonly catalog: CameraBindings = NO_CAMERA_BINDINGS,
+		readonly equipment: EquipmentResolver = NO_EQUIPMENT,
 	) {
 		this.#sessions = new CameraSessionRegistry(operations, (session) => listener({ type: 'darkLibraryWizard:updated', session }))
 		devices.thermometers.addHandler(this.#thermometers)
@@ -505,8 +505,8 @@ export class DarkLibraryWizardSessions implements Disposable {
 	#start(connectionId: string, deviceId: string, request: DarkLibraryWizardRequest): Response {
 		const camera = connectedDevice(this, connectionId, 'camera', deviceId, 'Camera')
 		if (camera instanceof Response) return camera
-		const cameraId = this.catalog.cameraOf({ connectionId, deviceId })
-		if (cameraId === undefined) return errorResponse('Bind the camera to a camera of the Equipment Catalog in the Equipment Setup first', 409, 'cameraNotCataloged')
+		const cameraId = this.equipment.ensureEquipment({ connectionId, deviceId })
+		if (cameraId === undefined) return errorResponse('The camera cannot be identified: resolve it in the Equipment Setup first', 409, 'cameraUnidentified' satisfies DarkLibraryWizardErrorCode)
 		// Each device is needed only when the protection selected it; one it leaves alone may be absent or disconnected.
 		const { darkFilter, panelOff, closeCover } = request.protection
 		const wheel = darkFilter && request.wheel ? connectedDevice(this, request.wheel.connectionId, 'wheel', request.wheel.deviceId, 'Filter wheel') : undefined
@@ -546,7 +546,7 @@ export class DarkLibraryWizardSessions implements Disposable {
 		return startResponse(session)
 	}
 
-	// Builds the plan of a request for the camera of the Equipment Catalog the camera is bound to; the groups run in the
+	// Builds the plan of a request for the equipment the camera resolves to; the groups run in the
 	// order that groups their temperatures.
 	#newPlan(planId: string, cameraId: string, request: DarkLibraryWizardRequest, { camera, wheel, panel, cover }: SessionDevices): DarkCapturePlan {
 		const directory = request.directory || this.capturesDir

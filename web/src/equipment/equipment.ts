@@ -1,7 +1,7 @@
 import type { DeviceEvent, DeviceSummary, ServerEvent } from 'api'
 import { proxy } from 'valtio'
 import { responseError } from '../http'
-import type { EquipmentRole, EquipmentSetup } from './roles'
+import { type EquipmentRole, type EquipmentSetup, roleDefinition } from './roles'
 
 // Device runtime of the tab: the devices of the one server connection the active profile works with,
 // their real connection state as reported by the server, and the tab's pending device connect and
@@ -27,10 +27,13 @@ export interface DeviceState {
 	open: boolean
 	// Tab of the Equipment Setup modal shown.
 	tab: EquipmentTab
+	// Equipment the Inventory tab shows; absent shows its list alone.
+	inventoryItem?: string
 }
 
-// Tab of the Equipment Setup modal: the devices assigned to the roles, or the relations that tie them together.
-export type EquipmentTab = 'devices' | 'relations'
+// Tab of the Equipment Setup modal: the devices assigned to the roles, the relations that tie them together, or the
+// inventory of every physical device.
+export type EquipmentTab = 'devices' | 'relations' | 'inventory'
 
 // Read-only view of the device runtime used to resolve roles, satisfied by the state and its snapshots.
 export interface DeviceView {
@@ -55,13 +58,20 @@ export function openEquipmentSetup(state: Pick<DeviceState, 'open' | 'tab'>, tab
 	state.open = true
 }
 
+// Opens the Equipment Setup modal on its Inventory tab, showing an equipment, or the list alone when id is undefined.
+export function openInventory(state: Pick<DeviceState, 'open' | 'tab' | 'inventoryItem'>, id?: string) {
+	if (id === undefined) delete state.inventoryItem
+	else state.inventoryItem = id
+	openEquipmentSetup(state, 'inventory')
+}
+
 // Operational state of a role, as shown to the user.
 export type RoleStatus = 'notSelected' | 'unavailable' | 'disconnected' | 'connecting' | 'connected' | 'disconnecting' | 'error'
 
 // Display text of each role status.
 export const ROLE_STATUS_LABELS: Readonly<Record<RoleStatus, string>> = {
 	notSelected: 'Not Selected',
-	unavailable: 'Unavailable',
+	unavailable: 'Not Found',
 	disconnected: 'Disconnected',
 	connecting: 'Connecting',
 	connected: 'Connected',
@@ -73,7 +83,7 @@ export const ROLE_STATUS_LABELS: Readonly<Record<RoleStatus, string>> = {
 // reason the Meridian Flip Monitor, Mount Remote Control, and their catalog cards give.
 export const MOUNT_ROLE_BLOCKERS: Readonly<Record<Exclude<RoleStatus, 'connected'>, string>> = {
 	notSelected: 'No mount is assigned in Equipment Setup.',
-	unavailable: 'The assigned mount is not available on the selected connection.',
+	unavailable: 'The assigned mount is not found on the selected connection.',
 	disconnected: 'The assigned mount is disconnected.',
 	connecting: 'The assigned mount is connecting.',
 	disconnecting: 'The assigned mount is disconnecting.',
@@ -88,7 +98,10 @@ const timers = new Map<string, Timer>()
 
 // Device events of the watched connection received while a device list fetch is in flight. They are
 // replayed, in order, onto the fetched list, which may predate them.
-let queued: DeviceEvent[] = []
+let queued: (DeviceEvent | ResolutionEvent)[] = []
+
+// Event of a change of the equipment a physical device resolves to.
+type ResolutionEvent = Extract<ServerEvent, { type: 'equipment:resolved' }>
 
 // Clears the pending request of a device and its timeout.
 function settle(state: DeviceState, id: string) {
@@ -161,6 +174,11 @@ export function handleDeviceEvent(state: DeviceState, event: ServerEvent) {
 		case 'connection:close':
 			if (event.id === state.watched) clearDevices(state, false)
 			return
+		case 'equipment:resolved':
+			if (event.resolution.connectionId !== state.watched) return
+			if (state.loading) queued.push(event)
+			applyDeviceEvent(state, event)
+			return
 		case 'device:added':
 		case 'device:removed':
 		case 'device:updated': {
@@ -172,9 +190,20 @@ export function handleDeviceEvent(state: DeviceState, event: ServerEvent) {
 	}
 }
 
-// Applies a device event of the watched connection to its device list, pending requests, and errors.
-function applyDeviceEvent(state: DeviceState, event: DeviceEvent) {
+// Returns a device summary resolved to another equipment, or to none.
+function withEquipment({ equipmentId: _, ...device }: DeviceSummary, equipmentId: string | undefined): DeviceSummary {
+	return equipmentId === undefined ? device : { ...device, equipmentId }
+}
+
+// Applies a device or resolution event of the watched connection to its device list, pending requests, and errors.
+function applyDeviceEvent(state: DeviceState, event: DeviceEvent | ResolutionEvent) {
 	switch (event.type) {
+		case 'equipment:resolved': {
+			const { hardwareId, status, equipmentId } = event.resolution
+			const resolved = status === 'resolved' ? equipmentId : undefined
+			if (state.devices.some((d) => d.hardwareId === hardwareId && d.equipmentId !== resolved)) state.devices = state.devices.map((d) => (d.hardwareId !== hardwareId || d.equipmentId === resolved ? d : withEquipment(d, resolved)))
+			return
+		}
 		case 'device:added':
 			state.devices = [...state.devices.filter((d) => d.id !== event.device.id), event.device]
 			return
@@ -237,30 +266,34 @@ export async function switchDevice(state: DeviceState, deviceId: string, connect
 	}
 }
 
-// Connects (connect = true) or disconnects every device assigned to a role of the setup and present on
-// the watched connection, each once even when several roles share it. Devices already in the requested
-// state or with a pending request are skipped; each request settles or fails on its own, as switchDevice.
+// Connects (connect = true) or disconnects the device of every role of the setup present on the watched connection,
+// each once even when several roles share it. Devices already in the requested state or with a pending request are
+// skipped; each request settles or fails on its own, as switchDevice.
 export async function switchSetup(state: DeviceState, setup: Readonly<EquipmentSetup>, connect: boolean) {
-	const ids = new Set(Object.values(setup).map((assignment) => assignment?.id))
+	const ids = new Set((Object.keys(setup) as EquipmentRole[]).map((role) => roleDevice(setup, role, state)?.id))
 	const devices = state.devices.filter((d) => ids.has(d.id))
 	await Promise.all(devices.map((d) => switchDevice(state, d.id, connect)))
 }
 
-// Returns the device assigned to a role among the watched connection's devices.
+// Returns the device of a role among the watched connection's devices: the interface of the role's type of the device
+// that resolves to the equipment assigned to it.
 export function roleDevice(setup: Readonly<EquipmentSetup>, role: EquipmentRole, state: Pick<DeviceView, 'devices'>): DeviceSummary | undefined {
-	const id = setup[role]?.id
-	return id === undefined ? undefined : state.devices.find((d) => d.id === id)
+	const equipmentId = setup[role]?.equipmentId
+	if (equipmentId === undefined) return undefined
+	const { deviceType } = roleDefinition(role)
+	return state.devices.find((d) => d.equipmentId === equipmentId && d.type === deviceType)
 }
 
-// Returns the operational state of a role: whether a device is assigned, present on the watched
-// connection, switching, failed, or connected. A device of a closed connection is unavailable.
+// Returns the operational state of a role: whether equipment is assigned, its device present on the watched
+// connection, switching, failed, or connected. Equipment no device of the watched connection resolves to is unavailable
+// (not found on this connection).
 export function roleStatus(setup: Readonly<EquipmentSetup>, role: EquipmentRole, state: Pick<DeviceView, 'devices' | 'pending' | 'errors'>): RoleStatus {
-	const id = setup[role]?.id
-	if (id === undefined) return 'notSelected'
+	if (setup[role] === undefined) return 'notSelected'
 
 	const device = roleDevice(setup, role, state)
 	if (!device) return 'unavailable'
 
+	const { id } = device
 	const pending = state.pending[id]
 	if (pending) return pending === 'connect' ? 'connecting' : 'disconnecting'
 	if (state.errors[id]) return 'error'

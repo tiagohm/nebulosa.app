@@ -22,7 +22,7 @@ import { type CaptureFrameRegistry, captureFrameId } from './captureframes'
 import { type CaptureSettings, type CaptureSnoop, DEFAULT_CAPTURES_DIR, exposureProgressListener, frameName, snoopedDevices } from './captures'
 import { busy, type ClientResolver, type CommandRequest, connectedDevice, unsupported } from './commands'
 import type { DeviceRegistry } from './devices'
-import { type CameraBindings, NO_CAMERA_BINDINGS } from './equipmentcatalog'
+import { type EquipmentResolver, NO_EQUIPMENT } from './equipment'
 import type { FlatFrameContext, FlatFrameMeasurement, FlatMeasurementOptions, FlatWizardAnalyzer } from './flatwizard.analysis'
 import type { FilterChanger, FilterFocusOffsets } from './focusoffsets'
 import { errorResponse } from './http'
@@ -312,11 +312,11 @@ export interface FlatWizardSnapshot {
 // - disconnected: the camera or an assigned device is disconnected.
 // - busy: another operation holds the camera or an assigned device.
 // - unsupported: the assigned cover cannot be opened and closed.
-// - cameraNotCataloged: the camera is bound to no camera of the Equipment Catalog.
+// - cameraUnidentified: the camera resolves to no equipment and none can be created for it (see equipment.ts).
 // - alreadyRunning: a session of the camera is running.
 // - staleStep: the session is not waiting for the step answered.
 // - notRunning: the session already ended.
-export type FlatWizardErrorCode = 'notFound' | 'disconnected' | 'busy' | 'unsupported' | 'cameraNotCataloged' | 'alreadyRunning' | 'staleStep' | 'notRunning'
+export type FlatWizardErrorCode = 'notFound' | 'disconnected' | 'busy' | 'unsupported' | 'cameraUnidentified' | 'alreadyRunning' | 'staleStep' | 'notRunning'
 
 // Response of an accepted start.
 export interface FlatWizardStartResponse {
@@ -385,7 +385,7 @@ interface Session {
 	// Whether the session commanded the panel light on and has not switched it off yet; set before the command, so a
 	// switch-on interrupted halfway is switched off too.
 	lightOn: boolean
-	// Camera of the Equipment Catalog the camera was bound to when the session started; every flat is recorded against it.
+	// Equipment the camera resolved to when the session started; every flat is recorded against it.
 	readonly cameraId: string
 	// Whether the session commanded the cover closed and has not opened it again yet; set before the command, so a
 	// close interrupted halfway is opened too.
@@ -416,8 +416,8 @@ export class FlatWizardSessions {
 	// of their commands), images receives the previews, frames records them and the published
 	// frames and closes their documents, analyzer measures the frames in DN, and listener receives every session change
 	// synchronously. capturesDir is the default output directory, framePublished receives every accepted flat once it was
-	// published, sessionEnded the filters of an ended session, and catalog resolves the camera of the Equipment Catalog a
-	// camera is bound to, which every flat records and without which no session starts.
+	// published, sessionEnded the filters of an ended session, and catalog resolves the equipment a
+	// camera resolves to, which every flat records and without which no session starts.
 	constructor(
 		readonly devices: DeviceRegistry,
 		readonly client: ClientResolver,
@@ -433,7 +433,7 @@ export class FlatWizardSessions {
 		readonly capturesDir: string = DEFAULT_CAPTURES_DIR,
 		readonly framePublished: (frame: FlatFrameRegistration) => void = () => undefined,
 		readonly sessionEnded: (ended: FlatSessionEnd) => void = () => undefined,
-		readonly catalog: CameraBindings = NO_CAMERA_BINDINGS,
+		readonly equipment: EquipmentResolver = NO_EQUIPMENT,
 	) {
 		this.#sessions = new CameraSessionRegistry(operations, (session) => listener({ type: 'flatWizard:updated', session }))
 	}
@@ -452,7 +452,7 @@ export class FlatWizardSessions {
 	// Starts a session, replacing the ended session of the camera. Responds 202 with FlatWizardStartResponse once
 	// accepted (a repeated token answers its session); progress and outcome arrive as flatWizard:updated and
 	// operation:updated events. Responds 404 for an unknown camera, wheel, focuser, panel, or cover, 409 when one is disconnected
-	// or held by another operation, when the camera is bound to no camera of the Equipment Catalog, or when its session is
+	// or held by another operation, when the camera cannot be identified, or when its session is
 	// running, and 422 when the cover cannot be opened and closed (FlatWizardErrorCode).
 	start(connectionId: string, deviceId: string, { token, ...request }: FlatWizardRequest): Response {
 		const repeated = this.#sessions.repeated(token)
@@ -460,8 +460,8 @@ export class FlatWizardSessions {
 
 		const camera = connectedDevice(this, connectionId, 'camera', deviceId, 'Camera')
 		if (camera instanceof Response) return camera
-		const cameraId = this.catalog.cameraOf({ connectionId, deviceId })
-		if (cameraId === undefined) return errorResponse('Bind the camera to a camera of the Equipment Catalog in the Equipment Setup first', 409, 'cameraNotCataloged' satisfies FlatWizardErrorCode)
+		const cameraId = this.equipment.ensureEquipment({ connectionId, deviceId })
+		if (cameraId === undefined) return errorResponse('The camera cannot be identified: resolve it in the Equipment Setup first', 409, 'cameraUnidentified' satisfies FlatWizardErrorCode)
 		const wheel = request.wheel && connectedDevice(this, request.wheel.connectionId, 'wheel', request.wheel.deviceId, 'Filter wheel')
 		if (wheel instanceof Response) return wheel
 		const focus = wheel ? request.focus : undefined

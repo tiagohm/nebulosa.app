@@ -7,7 +7,7 @@ Where each kind of state lives, and why.
 ## Where State Lives
 
 - **The operational database** (server): what must survive a restart and be shared by every tab and browser: the workspace, settings of the server instance, objects an operator created, scientifically relevant records, and useful outcomes, such as saved frames, calibration masters, stacking projects, pointing models, guiding calibrations, the learned rotation senses of the rotators, framings, night plans, the satellite catalog, the SPICE kernels, and the outcomes of operations.
-- **The workspace** (server, in the database): the saved connections, the observing sites, the Equipment Catalog, and the profiles with their equipment setups, preferences, and camera forms (`api/src/workspace.ts`).
+- **The workspace** (server, in the database): the saved connections, the observing sites, and the profiles with their equipment setups, preferences, and camera forms (`api/src/workspace.ts`); the inventory of equipment and the identities of its devices (`api/src/equipment.ts`) are kept beside it.
   The tab edits it and writes back each unit that changed (`WorkspaceSync` of `web/src/profile/sync.ts`); a unit edited from an outdated revision is refused with what the server kept, and every write is published so the other tabs apply it.
   The shell waits for the first read and never runs on a profile of its own making.
 - **Server memory**: what is live or derived and ends with the process: connections, devices, operations, sessions, image pixels, analysis jobs and their results, the notification history, and the caches of remote services.
@@ -24,7 +24,7 @@ Rules:
 
 - Every durable path derives from the data directory: `--home`, else `NEBULOSA_HOME`, else `~/Nebulosa`.
 - Secrets and service sessions are never stored in the database.
-- Per-device forms and preferences belong to the physical device (connection id and device id), never to a role.
+- Per-device forms, preferences, and records belong to the equipment of the physical device, never to a role nor to a runtime connection, device, or hardware id (see [Equipment Identity](equipment-identity.md)).
 - A preference never starts, stops, or changes a running service, and an operation fits the forms it was given when it starts and keeps that snapshot.
 
 ## Central Database

@@ -1,4 +1,4 @@
-// Drafts of the record editors of Settings (observing sites, catalog cameras and telescopes): whether an edit started
+// Drafts of the record editors of Settings (observing sites): whether an edit started
 // from values another tab has saved over since, which its save would overwrite without a conflict, since the store
 // writes the whole draft from the revision it holds now.
 

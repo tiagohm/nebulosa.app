@@ -27,7 +27,7 @@ import { Select } from '../../ui/Select'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { Cell, Row, SortHeader, Table } from '../../ui/Table'
 import { TextInput } from '../../ui/TextInput'
-import { ACQUISITION_STATE_LABELS, buildTarget, draftFrom, type FitDraft, type FitMarker, FIT_STRATEGIES, FIT_STRATEGY_LABELS, type FitForm, fitRequest, followFit, listedModels, openingRevision, revisionNumber, ROBUST_METHOD_LABELS, ROBUST_METHODS, type SampleOrder, sampleRows } from './library'
+import { ACQUISITION_STATE_LABELS, buildTarget, draftFrom, type FitDraft, type FitMarker, FIT_STRATEGIES, FIT_STRATEGY_LABELS, type FitForm, fitRequest, followFit, listedModels, modelActivation, openingRevision, revisionNumber, ROBUST_METHOD_LABELS, ROBUST_METHODS, type SampleOrder, sampleRows } from './library'
 
 // Mount Pointing Model tool: the library of the models of the MOUNT of the active equipment setup. It lists and inspects
 // models revision by revision, refits them with other options or without some samples, and imports, exports, renames, and
@@ -93,11 +93,11 @@ export function MountPointingModel() {
 	const [importError, setImportError] = useState<string>()
 	const [views, setViews] = useState<Readonly<Record<string, ModelViewState>>>({})
 	const input = useRef<HTMLInputElement>(null)
-	const hardwareId = mount.device?.hardwareId
-	const models = useMemo(() => listedModels(runtime.models as Record<string, PointingModelSummary>, hardwareId, all), [runtime.models, hardwareId, all])
+	const equipmentId = mount.device?.equipmentId
+	const models = useMemo(() => listedModels(runtime.models as Record<string, PointingModelSummary>, equipmentId, all), [runtime.models, equipmentId, all])
 	const selected = models.find((model) => model.modelId === runtime.selectedModelId)
 	const target = buildTarget(images.documents, camera.device)
-	const context = selected && modelContext(selected, runtime.details[selected.modelId], runtime.activations[selected.mount.hardwareId], views[selected.modelId] ?? {}, (patch) => setViews((current) => ({ ...current, [selected.modelId]: { ...current[selected.modelId], ...patch } })))
+	const context = selected && modelContext(selected, runtime.details[selected.modelId], modelActivation(runtime.activations, selected.modelId), views[selected.modelId] ?? {}, (patch) => setViews((current) => ({ ...current, [selected.modelId]: { ...current[selected.modelId], ...patch } })))
 	const fit = selected ? runtime.fits[selected.modelId] : undefined
 
 	// Follows a model until the operator picks another, so the page never opens empty.
@@ -185,21 +185,25 @@ function ModelList({ models, selected }: { readonly models: readonly PointingMod
 
 	return (
 		<ul className="m-0 flex list-none flex-wrap gap-2 p-0">
-			{models.map(({ modelId, label, createdAt, mount, acceptedCount, plannedCount, revisionCount, latest, acquisition }) => (
-				<li key={modelId}>
-					<button
-						type="button"
-						onClick={() => selectPointingModel(mountPointingRuntime, modelId)}
-						className={cn('flex cursor-pointer flex-col gap-0.5 rounded-md border bg-base-100 px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent', modelId === selected ? 'border-accent' : 'border-line-200 hover:border-ink-300')}
-					>
-						<span className="flex items-center gap-2 text-ink-100">
-							{label}
-							{runtime.activations[mount.hardwareId]?.modelId === modelId && (runtime.activations[mount.hardwareId]?.state === 'active' ? <StatusBadge tone="success" label="In Force" /> : <StatusBadge tone="danger" label="Suspended" />)}
-						</span>
-						<span className="block text-xs text-ink-300 tabular-nums max-sm:hidden">{`${formatDate(createdAt, timeZone)} · ${acceptedCount} of ${plannedCount} samples · ${revisionCount} ${revisionCount === 1 ? 'revision' : 'revisions'} · ${latest ? FIT_STRATEGY_LABELS[latest.strategy] : ACQUISITION_STATE_LABELS[acquisition.state]}`}</span>
-					</button>
-				</li>
-			))}
+			{models.map(({ modelId, label, createdAt, acceptedCount, plannedCount, revisionCount, latest, acquisition }) => {
+				const activation = modelActivation(runtime.activations, modelId)
+
+				return (
+					<li key={modelId}>
+						<button
+							type="button"
+							onClick={() => selectPointingModel(mountPointingRuntime, modelId)}
+							className={cn('flex cursor-pointer flex-col gap-0.5 rounded-md border bg-base-100 px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent', modelId === selected ? 'border-accent' : 'border-line-200 hover:border-ink-300')}
+						>
+							<span className="flex items-center gap-2 text-ink-100">
+								{label}
+								{activation && (activation.state === 'active' ? <StatusBadge tone="success" label="In Force" /> : <StatusBadge tone="danger" label="Suspended" />)}
+							</span>
+							<span className="block text-xs text-ink-300 tabular-nums max-sm:hidden">{`${formatDate(createdAt, timeZone)} · ${acceptedCount} of ${plannedCount} samples · ${revisionCount} ${revisionCount === 1 ? 'revision' : 'revisions'} · ${latest ? FIT_STRATEGY_LABELS[latest.strategy] : ACQUISITION_STATE_LABELS[acquisition.state]}`}</span>
+						</button>
+					</li>
+				)
+			})}
 		</ul>
 	)
 }
@@ -442,7 +446,7 @@ function SoftwareCorrection({ context, pending }: { readonly context: ModelConte
 	const activation = device ? (runtime.activations[device.hardwareId] as PointingActivation | undefined) : undefined
 	const own = activation?.modelId === summary.modelId
 	const shownActive = own && activation?.revisionId === revision?.revisionId
-	const mine = device?.hardwareId === summary.mount.hardwareId
+	const mine = device?.equipmentId !== undefined && device.equipmentId === summary.mount.equipmentId
 	const verified = revision?.verifications.at(-1)?.passed === true
 	const blocker = !device ? 'No Mount is assigned in Equipment Setup.' : !mine ? 'This model belongs to another mount.' : revision?.gate !== 'passed' ? 'The revision shown did not pass its offline quality.' : !verified ? 'Verify the revision shown on the sky from the Pointing Model Builder first.' : undefined
 	const mountDevice = device && { connectionId: device.connectionId, deviceId: device.id }

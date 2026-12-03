@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test'
-import type { PointingModelSummary, PointingRevision, PointingSampleRecord } from 'api'
+import type { PointingActivation, PointingModelSummary, PointingRevision, PointingSampleRecord } from 'api'
 import { cameraTabKey } from '../../images/cameratabs'
-import { buildTarget, DEFAULT_FIT_FORM, draftFrom, fitOptions, fitRequest, followFit, listedModels, openingRevision, revisionNumber, sampleRows } from './library'
+import { buildTarget, DEFAULT_FIT_FORM, draftFrom, fitOptions, fitRequest, followFit, listedModels, modelActivation, openingRevision, revisionNumber, sampleRows } from './library'
 
-function model(modelId: string, hardwareId: string, createdAt: number) {
-	return { modelId, createdAt, mount: { hardwareId } } as PointingModelSummary
+function model(modelId: string, equipmentId: string, createdAt: number) {
+	return { modelId, createdAt, mount: { equipmentId, name: equipmentId, driver: { executable: '', version: '' } } } as PointingModelSummary
 }
 
 const MODELS = { a: model('a', 'mine', 1), b: model('b', 'other', 2), c: model('c', 'mine', 3) }
@@ -13,6 +13,14 @@ test('a mount lists its own models, newest first, unless every model is asked fo
 	expect(listedModels(MODELS, 'mine', false).map((each) => each.modelId)).toEqual(['c', 'a'])
 	expect(listedModels(MODELS, 'mine', true).map((each) => each.modelId)).toEqual(['c', 'b', 'a'])
 	expect(listedModels(MODELS, undefined, false).map((each) => each.modelId)).toEqual(['c', 'b', 'a'])
+})
+
+test('the activation of a model is found whatever mount it is in force on', () => {
+	const activation = (hardwareId: string, modelId: string) => ({ hardwareId, modelId }) as PointingActivation
+	const activations = { h1: activation('h1', 'a'), h2: activation('h2', 'b') }
+	expect(modelActivation(activations, 'b')).toBe(activations.h2)
+	expect(modelActivation(activations, 'c')).toBeUndefined()
+	expect(modelActivation({}, 'a')).toBeUndefined()
 })
 
 test('a form at its defaults sends no options', () => {

@@ -30,12 +30,12 @@ export interface PlannerFrame {
 	readonly missing?: readonly string[]
 	// Whether a camera role of the Equipment Setup has no sensor, which connecting it or declaring it gives.
 	readonly cameraMissing?: boolean
-	// Camera of the Equipment Catalog whose declared sensor values the field uses; absent when the camera reports them all.
+	// Camera equipment whose declared sensor values the field uses; absent when the camera reports them all.
 	readonly catalogCamera?: string
 }
 
 // Returns the field of view of the framing the active profile plans with, following the framings, the profile, the
-// cameras, the bindings, and the Equipment Catalog.
+// cameras, the Equipment Setup, and the inventory.
 export function usePlannerFrame(): PlannerFrame {
 	const { settings } = activeProfile(useSnapshot(profileState))
 	const { id, name, field, camera } = useFraming(settings.plannerFramingId)
@@ -49,7 +49,7 @@ export function usePlannerFrame(): PlannerFrame {
 // Choice of the framing the fits are judged against, and the line naming its field and where its sensor comes from, or
 // why they are not judged.
 export function FrameLine({ frame }: { readonly frame: PlannerFrame }) {
-	const declared = frame.catalogCamera ? ` with the sensor the Equipment Catalog declares for ${frame.catalogCamera}` : ''
+	const declared = frame.catalogCamera ? ` with the sensor declared for ${frame.catalogCamera} in the inventory` : ''
 	let line: string
 
 	if (frame.frame) {
@@ -58,7 +58,7 @@ export function FrameLine({ frame }: { readonly frame: PlannerFrame }) {
 		line = `Framing judged against the ${frame.name} field${declared}: ${formatAngularSize(width)} × ${formatAngularSize(height)}${at}.`
 	} else {
 		const lacking = (frame.missing ?? []).join(', ').toLowerCase()
-		const remedy = frame.cameraMissing ? 'Connect the camera, or declare the sensor of the camera it is bound to in the Equipment Catalog.' : 'Complete it in the Framing tool.'
+		const remedy = frame.cameraMissing ? 'Connect the camera, or declare its sensor in the Equipment Setup → Inventory.' : 'Complete it in the Framing tool.'
 		line = `Framing not judged: the ${frame.name} field${declared} lacks the ${lacking}. ${remedy}`
 	}
 

@@ -1,14 +1,20 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import type { DeviceSummary } from 'api'
 import { proxy } from 'valtio'
-import { type DeviceState, handleDeviceEvent, refreshDevices, roleStatus, switchDevice, switchSetup, watchServer } from './equipment'
+import { type DeviceState, handleDeviceEvent, refreshDevices, roleDevice, roleStatus, switchDevice, switchSetup, watchServer } from './equipment'
 
 const fetchSpy = spyOn(globalThis, 'fetch')
 
 afterEach(() => fetchSpy.mockReset())
 
-function device(id: string, connected = false, connectionId = 's1'): DeviceSummary {
-	return { id, type: 'camera', name: id, connected, connectionId, hardwareId: id, interfaces: ['camera'], driver: { executable: '', version: '' } }
+// Returns a device of a connection resolved to the equipment eq-<id>, or to equipmentId when given (none when null).
+function device(id: string, connected = false, connectionId = 's1', type: DeviceSummary['type'] = 'camera', equipmentId: string | null = `eq-${id}`, hardwareId = id): DeviceSummary {
+	return { id, type, name: id, connected, connectionId, hardwareId, interfaces: [type], driver: { executable: '', version: '' }, ...(equipmentId !== null && { equipmentId }) }
+}
+
+// Assignment of the equipment of the device id.
+function eq(id: string) {
+	return { equipmentId: `eq-${id}` }
 }
 
 function newState(devices: DeviceSummary[] = [], watched = 's1'): DeviceState {
@@ -21,19 +27,100 @@ describe('role status', () => {
 		state.devices.push(device('c'), device('d'))
 
 		expect(roleStatus({}, 'MAIN_CAMERA', state)).toBe('notSelected')
-		expect(roleStatus({ MAIN_CAMERA: { id: 'gone', name: 'gone' } }, 'MAIN_CAMERA', state)).toBe('unavailable')
-		expect(roleStatus({ MAIN_CAMERA: { id: 'a', name: 'a' } }, 'MAIN_CAMERA', state)).toBe('disconnected')
-		expect(roleStatus({ MAIN_CAMERA: { id: 'b', name: 'b' } }, 'MAIN_CAMERA', state)).toBe('connected')
-		expect(roleStatus({ MAIN_CAMERA: { id: 'c', name: 'c' } }, 'MAIN_CAMERA', state)).toBe('connecting')
-		expect(roleStatus({ MAIN_CAMERA: { id: 'd', name: 'd' } }, 'MAIN_CAMERA', state)).toBe('error')
-		expect(roleStatus({ MAIN_CAMERA: { id: 'b', name: 'b' } }, 'MAIN_CAMERA', { ...state, pending: { b: 'disconnect' } })).toBe('disconnecting')
+		expect(roleStatus({ MAIN_CAMERA: eq('gone') }, 'MAIN_CAMERA', state)).toBe('unavailable')
+		expect(roleStatus({ MAIN_CAMERA: eq('a') }, 'MAIN_CAMERA', state)).toBe('disconnected')
+		expect(roleStatus({ MAIN_CAMERA: eq('b') }, 'MAIN_CAMERA', state)).toBe('connected')
+		expect(roleStatus({ MAIN_CAMERA: eq('c') }, 'MAIN_CAMERA', state)).toBe('connecting')
+		expect(roleStatus({ MAIN_CAMERA: eq('d') }, 'MAIN_CAMERA', state)).toBe('error')
+		expect(roleStatus({ MAIN_CAMERA: eq('b') }, 'MAIN_CAMERA', { ...state, pending: { b: 'disconnect' } })).toBe('disconnecting')
 	})
 
 	test('a closed connection keeps the assignment as unavailable', () => {
 		const state = newState([device('a', true)])
 		handleDeviceEvent(state, { type: 'connection:close', id: 's1', cause: 'requested' })
 
-		expect(roleStatus({ MAIN_CAMERA: { id: 'a', name: 'a' } }, 'MAIN_CAMERA', state)).toBe('unavailable')
+		expect(roleStatus({ MAIN_CAMERA: eq('a') }, 'MAIN_CAMERA', state)).toBe('unavailable')
+	})
+})
+
+describe('role devices by equipment', () => {
+	test('a role is the interface of its type of the device resolved to its equipment', () => {
+		// A camera with a built-in filter wheel: one equipment, two interfaces.
+		const camera = device('cam', true, 's1', 'camera', 'eq-cam')
+		const wheel = device('cam-wheel', false, 's1', 'wheel', 'eq-cam', 'cam')
+		const state = { devices: [camera, wheel, device('loose', true, 's1', 'focuser', null)], pending: {}, errors: {} }
+		const setup = { MAIN_CAMERA: { equipmentId: 'eq-cam' }, FILTER_WHEEL: { equipmentId: 'eq-cam' }, FOCUSER: { equipmentId: 'eq-cam' } }
+
+		expect(roleDevice(setup, 'MAIN_CAMERA', state)).toBe(camera)
+		expect(roleDevice(setup, 'FILTER_WHEEL', state)).toBe(wheel)
+		// The equipment has no focuser interface, and a device resolved to no equipment fills no role.
+		expect(roleDevice(setup, 'FOCUSER', state)).toBeUndefined()
+		expect(roleDevice(setup, 'ROTATOR', state)).toBeUndefined()
+		expect(roleStatus(setup, 'MAIN_CAMERA', state)).toBe('connected')
+		expect(roleStatus(setup, 'FILTER_WHEEL', state)).toBe('disconnected')
+		expect(roleStatus(setup, 'FOCUSER', state)).toBe('unavailable')
+	})
+
+	test('requests and failures are those of the device of the role, not of other interfaces of its equipment', () => {
+		const state = { devices: [device('cam', true, 's1', 'camera', 'eq-cam'), device('cam-wheel', true, 's1', 'wheel', 'eq-cam', 'cam')], pending: { 'cam-wheel': 'disconnect' as const }, errors: { cam: 'boom' } }
+		const setup = { MAIN_CAMERA: { equipmentId: 'eq-cam' }, FILTER_WHEEL: { equipmentId: 'eq-cam' } }
+
+		expect(roleStatus(setup, 'MAIN_CAMERA', state)).toBe('error')
+		expect(roleStatus(setup, 'FILTER_WHEEL', state)).toBe('disconnecting')
+		expect(roleStatus(setup, 'FILTER_WHEEL', { ...state, pending: {} })).toBe('connected')
+		expect(roleStatus(setup, 'MAIN_CAMERA', { ...state, errors: { 'cam-wheel': 'boom' } })).toBe('connected')
+	})
+})
+
+describe('equipment resolution', () => {
+	function resolution(hardwareId: string, status: 'resolved' | 'unresolved' | 'conflict', equipmentId?: string, connectionId = 's1') {
+		return { type: 'equipment:resolved', resolution: { connectionId, hardwareId, deviceName: hardwareId, kind: 'camera', status, ...(equipmentId !== undefined && { equipmentId }) } } as const
+	}
+
+	test('a resolution sets the equipment of every interface of the physical device on the watched connection', () => {
+		const state = newState([device('cam', false, 's1', 'camera', null), device('cam-wheel', false, 's1', 'wheel', null, 'cam'), device('other')])
+
+		handleDeviceEvent(state, resolution('cam', 'resolved', 'eq-new'))
+
+		expect(state.devices.map((d) => [d.id, d.equipmentId])).toEqual([
+			['cam', 'eq-new'],
+			['cam-wheel', 'eq-new'],
+			['other', 'eq-other'],
+		])
+		expect(roleDevice({ FILTER_WHEEL: { equipmentId: 'eq-new' } }, 'FILTER_WHEEL', state)?.id).toBe('cam-wheel')
+	})
+
+	test('a device that resolves to no equipment, or to one another present device holds, loses its equipment', () => {
+		const state = newState([device('a'), device('b')])
+
+		handleDeviceEvent(state, resolution('a', 'unresolved'))
+		handleDeviceEvent(state, resolution('b', 'conflict', 'eq-b'))
+
+		expect(state.devices).toEqual([device('a', false, 's1', 'camera', null), device('b', false, 's1', 'camera', null)])
+		expect(state.devices.some((d) => 'equipmentId' in d)).toBeFalse()
+		expect(roleStatus({ MAIN_CAMERA: eq('a') }, 'MAIN_CAMERA', state)).toBe('unavailable')
+	})
+
+	test('a resolution of another connection is ignored', () => {
+		const state = newState([device('a')])
+
+		handleDeviceEvent(state, resolution('a', 'resolved', 'eq-x', 's2'))
+		handleDeviceEvent(state, resolution('a', 'unresolved', undefined, 's2'))
+
+		expect(state.devices).toEqual([device('a')])
+	})
+
+	test('a resolution received while the device list is fetched is replayed onto it', async () => {
+		const response = Promise.withResolvers<Response>()
+		fetchSpy.mockReturnValueOnce(response.promise)
+		const state = newState([], 's0')
+
+		watchServer(state, 's1')
+		handleDeviceEvent(state, resolution('a', 'resolved', 'eq-new'))
+		response.resolve(Response.json([device('a', false, 's1', 'camera', null)]))
+		await Bun.sleep(0)
+
+		expect(state.devices).toEqual([device('a', false, 's1', 'camera', 'eq-new')])
 	})
 })
 
@@ -106,7 +193,7 @@ describe('switching a device', () => {
 
 		handleDeviceEvent(state, { type: 'device:updated', connectionId: 's1', id: 'a', connected: true, state: 'Ok' })
 		expect(state.pending.a).toBeUndefined()
-		expect(roleStatus({ MAIN_CAMERA: { id: 'a', name: 'a' } }, 'MAIN_CAMERA', state)).toBe('connected')
+		expect(roleStatus({ MAIN_CAMERA: eq('a') }, 'MAIN_CAMERA', state)).toBe('connected')
 	})
 
 	test('a rejected request or a driver alert is an error', async () => {
@@ -120,7 +207,7 @@ describe('switching a device', () => {
 		fetchSpy.mockResolvedValue(new Response(null, { status: 202 }))
 		await switchDevice(state, 'b', true)
 		handleDeviceEvent(state, { type: 'device:updated', connectionId: 's1', id: 'b', connected: false, state: 'Alert' })
-		expect(roleStatus({ GUIDE_CAMERA: { id: 'b', name: 'b' } }, 'GUIDE_CAMERA', state)).toBe('error')
+		expect(roleStatus({ GUIDE_CAMERA: eq('b') }, 'GUIDE_CAMERA', state)).toBe('error')
 	})
 
 	test('a disconnect of a device the server no longer has is not an error', async () => {
@@ -155,21 +242,23 @@ describe('switching a device', () => {
 describe('switching a setup', () => {
 	test('connects each assigned device once and skips the rest', async () => {
 		fetchSpy.mockResolvedValue(new Response(null, { status: 202 }))
-		const state = newState([device('a'), device('b', true), device('c'), device('d')])
+		// The camera a has a built-in ST4 port: another interface of the same equipment.
+		const state = newState([device('a'), device('a-st4', false, 's1', 'guideOutput', 'eq-a', 'a'), device('b', true), device('c'), device('d', false, 's1', 'mount')])
 		state.pending.d = 'connect'
-		const setup = { MAIN_CAMERA: { id: 'a', name: 'a' }, GUIDE_CAMERA: { id: 'b', name: 'b' }, MOUNT: { id: 'd', name: 'd' }, FOCUSER: { id: 'gone', name: 'gone' }, GUIDE_OUTPUT: { id: 'a', name: 'a' } }
+		const setup = { MAIN_CAMERA: eq('a'), GUIDE_CAMERA: eq('b'), MOUNT: eq('d'), FOCUSER: eq('gone'), GUIDE_OUTPUT: eq('a') }
 
 		await switchSetup(state, setup, true)
 
-		expect(fetchSpy.mock.calls.map((c) => c[0])).toEqual(['/api/connections/s1/devices/a/connect'])
+		expect(fetchSpy.mock.calls.map((c) => c[0])).toEqual(['/api/connections/s1/devices/a/connect', '/api/connections/s1/devices/a-st4/connect'])
 		expect(state.pending.a).toBe('connect')
+		expect(state.pending['a-st4']).toBe('connect')
 	})
 
 	test('disconnects only the connected assigned devices', async () => {
 		fetchSpy.mockResolvedValue(new Response(null, { status: 202 }))
 		const state = newState([device('a', true), device('b'), device('c', true)])
 
-		await switchSetup(state, { MAIN_CAMERA: { id: 'a', name: 'a' }, GUIDE_CAMERA: { id: 'b', name: 'b' } }, false)
+		await switchSetup(state, { MAIN_CAMERA: eq('a'), GUIDE_CAMERA: eq('b') }, false)
 
 		expect(fetchSpy.mock.calls.map((c) => c[0])).toEqual(['/api/connections/s1/devices/a/disconnect'])
 	})

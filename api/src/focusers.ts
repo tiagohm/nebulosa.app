@@ -7,6 +7,7 @@ import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { BacklashCompensator } from 'nebulosa/src/observation/focus/backlash'
 import { type ClientResolver, type CommandRequest, connectedDevice, notFound, findDevice, settle, startCommand, stateResponse, stopResponse, unsupported, repeatedResponse } from './commands'
 import type { DeviceRegistry } from './devices'
+import { type EquipmentResolver, NO_EQUIPMENT } from './equipment'
 import { type FocuserBacklashConfig, type FocuserBacklashStore, focuserKey, type StoredFocuserBacklash } from './focuserbacklash'
 import { errorResponse } from './http'
 import type { OperationProgressReporter, OperationRegistry } from './operations'
@@ -85,7 +86,8 @@ export interface FocuserBacklashSaveRequest {
 // - notFound: the connection is not open or has no such focuser.
 // - conflict: another revision was saved since the one the settings were edited from; the body carries the current state.
 // - writeFailed: the database cannot be written.
-export type FocuserBacklashErrorCode = 'notFound' | 'conflict' | 'writeFailed'
+// - unidentified: the focuser resolves to no equipment and none can be created for it, so nothing can be saved for it.
+export type FocuserBacklashErrorCode = 'notFound' | 'conflict' | 'writeFailed' | 'unidentified'
 
 // Notification published when the settings or the offset of the backlash compensation of a focuser change.
 export interface FocuserBacklashEvent {
@@ -123,14 +125,15 @@ export class FocuserCommands implements DeviceHandler<Focuser>, Disposable {
 	}
 
 	// Creates the commands over the device registry; client resolves an open connection id to its client,
-	// operations runs and publishes every move, backlash holds the saved compensation of every focuser, and
-	// listener receives every change of a compensation state.
+	// operations runs and publishes every move, backlash holds the saved compensation of every focuser by its equipment,
+	// listener receives every change of a compensation state, and equipment resolves the equipment of a focuser.
 	constructor(
 		readonly devices: DeviceRegistry,
 		readonly client: ClientResolver,
 		readonly operations: OperationRegistry,
 		readonly backlash: FocuserBacklashStore,
 		readonly listener?: FocuserBacklashListener,
+		readonly equipment: EquipmentResolver = NO_EQUIPMENT,
 	) {
 		this.#commander = new FocuserCommander(devices.focusers)
 		devices.focusers.addHandler(this)
@@ -234,8 +237,11 @@ export class FocuserCommands implements DeviceHandler<Focuser>, Disposable {
 		const focuser = findDevice(this, connectionId, 'focuser', deviceId)
 		if (!focuser) return notFound('Focuser')
 
+		const equipmentId = this.equipment.ensureEquipment({ connectionId, deviceId })
+		if (equipmentId === undefined) return errorResponse('The focuser cannot be identified: resolve it in the Equipment Setup first', 409, 'unidentified' satisfies FocuserBacklashErrorCode)
+
 		try {
-			const outcome = this.backlash.save(connectionId, deviceId, config, revision)
+			const outcome = this.backlash.save(equipmentId, config, revision)
 			if (outcome.status === 'conflict') return errorResponse('The settings were changed by another client', 409, 'conflict' satisfies FocuserBacklashErrorCode, { backlash: this.#backlashState(connectionId, focuser) })
 			this.#compensations.delete(focuser)
 			const backlash = this.#backlashState(connectionId, focuser)
@@ -280,7 +286,7 @@ export class FocuserCommands implements DeviceHandler<Focuser>, Disposable {
 
 	// Saved compensation of a focuser when its moves are compensated: enabled and with absolute positioning.
 	#settings(connectionId: string, focuser: Focuser): StoredFocuserBacklash | undefined {
-		const settings = this.backlash.get(connectionId, focuser.id)
+		const settings = this.backlash.get(this.equipment.resolvedEquipment({ connectionId, deviceId: focuser.id }))
 		return settings.enabled && focuser.canAbsoluteMove ? settings : undefined
 	}
 
@@ -374,7 +380,7 @@ export class FocuserCommands implements DeviceHandler<Focuser>, Disposable {
 
 	// Compensation state of a focuser.
 	#backlashState(connectionId: string, focuser: Focuser): FocuserBacklashState {
-		const { enabled, mode, backlashIn, backlashOut, revision } = this.backlash.get(connectionId, focuser.id)
+		const { enabled, mode, backlashIn, backlashOut, revision } = this.backlash.get(this.equipment.resolvedEquipment({ connectionId, deviceId: focuser.id }))
 		return { connectionId, deviceId: focuser.id, config: { enabled, mode, backlashIn, backlashOut }, revision, offset: this.#offset(focuser) }
 	}
 }

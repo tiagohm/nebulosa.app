@@ -164,7 +164,7 @@ async function setup(corrections?: Pick<MountCorrections, 'plan' | 'suspend' | '
 	const auxiliaryDir = mkdtempSync(join(root, 'auxiliary-'))
 	const rotatorCommander = new RotatorCommander(manager.devices.rotators)
 	disposables.push(rotatorCommander)
-	const senses = new RotatorSenseStore(AppDatabase.memory())
+	const senses = new RotatorSenseStore(AppDatabase.memory(), (device) => `equipment-${device.id}`)
 	const rotatorId = devices.find((device) => device.type === 'rotator')!.id
 	const sessions = new TargetCenteringSessions(
 		manager.devices,

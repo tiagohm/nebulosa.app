@@ -17,11 +17,12 @@ import type { CalibrationMasterDetail, CalibrationMasterSummary } from './calibr
 import { type CaptureFrameEvent, CaptureFrameRegistry } from './captureframes'
 import { ConnectionManager } from './connection'
 import { AppDatabase } from './database'
+import { NO_EQUIPMENT } from './equipment'
 import { ExternalToolsStore } from './externaltools'
 import { type GuidingDarkLibrary, calibrationProgressOf, GUIDING_REGION_RADIUS, GUIDING_REGION_STARS, type GuidingEventRecord, type GuidingPage, type GuidingServerEvent, GuidingSessions, type GuidingSessionSummary, type GuidingStartRequest, type GuidingTelemetrySample, guidingRegions } from './guiding'
 import { GuidingCalibrationStore } from './guidingcalibration.store'
 import { ImageStore } from './images'
-import { type OperationEvent, OperationRegistry, type ToolInvocation } from './operations'
+import { type OperationDevice, type OperationEvent, OperationRegistry, type ToolInvocation } from './operations'
 import { RotatorSenseStore } from './rotatorsense.store'
 
 const SKIP = process.env.RUN_ALL_TESTS !== 'true'
@@ -47,7 +48,7 @@ let tokens = 0
 
 const SETTLE = { pixels: 1.5, time: 1, timeout: 10 }
 
-// Camera of the Equipment Catalog the guide camera is bound to.
+// Equipment the guide camera resolves to.
 const CATALOG_CAMERA = 'catalog-camera'
 
 // A Calibration Library without any master.
@@ -55,7 +56,7 @@ const NO_DARKS: GuidingDarkLibrary = { resolvePreview: () => Promise.resolve({ c
 
 // The simulator connection with its camera and mount connected, and the guiding sessions over it, guiding through the
 // mount's ST4 port. calibrations keeps the solved calibrations, a database of its own when absent, and the guide camera
-// is bound to catalogCamera in the Equipment Catalog, to none when null.
+// resolves to the equipment catalogCamera, to none when null; every other device resolves to an equipment of its own.
 async function setup(calibrations = new GuidingCalibrationStore(AppDatabase.memory()), library: GuidingDarkLibrary = NO_DARKS, catalogCamera: string | null = CATALOG_CAMERA, senses?: RotatorSenseStore) {
 	const manager = new ConnectionManager()
 	disposables.push(manager)
@@ -78,6 +79,7 @@ async function setup(calibrations = new GuidingCalibrationStore(AppDatabase.memo
 	const commander = new GuideOutputCommander(manager.devices.guideOutputs, operations.arbiter)
 	disposables.push(commander)
 	const events: GuidingServerEvent[] = []
+	const equipmentOf = ({ connectionId, deviceId }: OperationDevice) => (manager.devices.get(manager.client(connectionId), deviceId)?.type === 'camera' ? (catalogCamera ?? undefined) : `equipment-${deviceId}`)
 	const guiding = new GuidingSessions(
 		manager.devices,
 		(connectionId) => manager.client(connectionId),
@@ -88,7 +90,7 @@ async function setup(calibrations = new GuidingCalibrationStore(AppDatabase.memo
 		calibrations,
 		library,
 		(event) => events.push(event),
-		{ cameraOf: () => catalogCamera ?? undefined },
+		{ ...NO_EQUIPMENT, resolvedEquipment: equipmentOf, ensureEquipment: equipmentOf },
 		undefined,
 		senses,
 	)
@@ -700,7 +702,7 @@ describe('guiding', () => {
 			const found: number[] = []
 
 			for (const mirrored of [false, true]) {
-				const senses = new RotatorSenseStore(AppDatabase.memory())
+				const senses = new RotatorSenseStore(AppDatabase.memory(), (device) => `equipment-${device.id}`)
 				const context = await setup(undefined, undefined, undefined, senses)
 				await trackStars(context)
 				// The pickoff prism of an off-axis guider mirrors the guide image, which then turns the other way.
@@ -918,13 +920,13 @@ describe('dark', () => {
 		expect(leases).toEqual({ taken: 2, released: 2 })
 	}, 60000)
 
-	test('a guide camera bound to no camera of the Equipment Catalog subtracts no dark and is offered none', async () => {
+	test('a guide camera that cannot be identified subtracts no dark and is offered none', async () => {
 		const { library, leases } = await darkLibrary()
 		const context = await setup(undefined, library, null)
 		const { sessionId } = await start(context, { dark: {} })
 
 		await waitUntil(() => context.summary()?.darkCalibration?.state === 'noCompatibleDark')
-		expect(context.summary()?.darkCalibration?.reason).toContain('Equipment Catalog')
+		expect(context.summary()?.darkCalibration?.reason).toContain('cannot be identified')
 		expect(await (await context.guiding.darkCandidates(sessionId)).json()).toEqual({ candidates: [] })
 		expect((await context.guiding.stop(sessionId)).status).toBe(204)
 		expect(leases).toEqual({ taken: 0, released: 0 })

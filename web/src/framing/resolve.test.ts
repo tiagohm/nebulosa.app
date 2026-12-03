@@ -6,7 +6,7 @@ import { EQUIPMENT_FRAMING_ID, type FramingContext, GUIDE_FRAMING_ID, resolveAll
 const CONTEXT: FramingContext = {
 	telescopes: { mainTelescope: { focalLength: 800, focalMultiplier: 0.8, aperture: 200 }, guideTelescope: { focalLength: 240, focalMultiplier: 1, aperture: 60 } },
 	sensors: { MAIN_CAMERA: { width: 6248, height: 4176, pixelSize: 3.76, origin: 'reported' } },
-	catalogCameras: [{ id: 'cam', name: 'ASI2600', sensor: { width: 6248, height: 4176 } }],
+	cameraEquipment: [{ id: 'cam', name: 'ASI2600', sensor: { width: 6248, height: 4176 } }],
 	guides: true,
 }
 
@@ -55,7 +55,7 @@ test('typed and model values are kept, with the rotation of the framing', () => 
 	expect(model.telescope.label).toBe('RedCat 51')
 })
 
-test('a catalog camera gives what it declares, keeps the copy for the rest, and the copy once deleted', () => {
+test('a camera of the inventory gives what it declares, keeps the copy for the rest, and the copy once deleted', () => {
 	const document: FramingDocument = {
 		...MANUAL,
 		optics: { telescope: { source: 'manual', focalLength: 500, aperture: 100, focalMultiplier: 0.9 }, camera: { source: 'catalog', cameraId: 'cam', sensor: { kind: 'pixels', width: 1, height: 1, pixelSize: 3.76 } } },
@@ -64,7 +64,7 @@ test('a catalog camera gives what it declares, keeps the copy for the rest, and 
 	expect(resolved.optics).toMatchObject({ focalLength: 500, aperture: 100, focalMultiplier: 0.9, sensor: { kind: 'pixels', width: 6248, height: 4176, pixelSize: 3.76 } })
 	expect(resolved.camera).toEqual({ label: 'ASI2600' })
 
-	const deleted = resolveFramingOptics('c', document, { ...CONTEXT, catalogCameras: [] })
+	const deleted = resolveFramingOptics('c', document, { ...CONTEXT, cameraEquipment: [] })
 	expect(deleted.optics).toMatchObject({ sensor: { kind: 'pixels', width: 1, height: 1, pixelSize: 3.76 } })
 	expect(deleted.camera).toEqual({ label: 'Deleted camera', deleted: true })
 })

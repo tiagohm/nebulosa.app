@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import type { CalibrationGroupSummary, CalibrationJobSummary, CalibrationMetadata } from 'api'
-import { cameraText, coverage, exposureText, groupTitle, importJob, jobFraction, masterName, masterWarnings, overrideIsText, overrideValue, temperatureText } from './library'
+import { cameraText, coverage, suggestedCamera, exposureText, groupTitle, importJob, jobFraction, masterName, masterWarnings, overrideIsText, overrideValue, temperatureText } from './library'
 
 const unknown = { evidence: 'unknown' } as const
 
-// Cameras of the Equipment Catalog of the tests.
+// Cameras of the inventory of the tests.
 const CAMERAS = [
 	{ id: 'k1', name: 'Main' },
 	{ id: 'k2', name: 'Guide' },
@@ -102,11 +102,27 @@ describe('master warnings', () => {
 })
 
 describe('names', () => {
-	test('a camera is named by the catalog, with the name its headers give when it differs, and a master by its id and date', () => {
+	test('a camera is named by the inventory, with the name its headers give when it differs, and a master by its id and date', () => {
 		expect(cameraText(metadata(), CAMERAS)).toBe('Main (Camera)')
 		expect(cameraText(metadata({ cameraName: 'Main' }), CAMERAS)).toBe('Main')
 		expect(cameraText(metadata({ cameraId: 'gone', cameraName: undefined }), CAMERAS)).toBe('Unknown camera')
 		expect(masterName({ masterId: 12, createdAt: Date.UTC(2026, 10, 3, 21, 4) }, 'UTC')).toBe('#12 · 2026-11-03 21:04 UTC')
+	})
+
+	test('an import suggests the one camera not archived that a device of the header name was seen as', () => {
+		const identity = (deviceName: string) => ({ fingerprint: deviceName, protocol: 'ALPACA' as const, deviceName, driverExecutable: '', driverVersion: '', firstSeenAt: 0, lastSeenAt: 0 })
+		const cameras = [
+			{ id: 'k1', archived: false, identities: [identity('ZWO ASI2600MM'), identity('ASI2600')] },
+			{ id: 'k2', archived: false, identities: [identity('ZWO ASI120MM')] },
+			{ id: 'k3', archived: true, identities: [identity('ZWO ASI120MM')] },
+			{ id: 'k4', archived: false, identities: [identity('Twin')] },
+			{ id: 'k5', archived: false, identities: [identity('Twin')] },
+		]
+
+		expect(suggestedCamera(cameras, 'ASI2600')).toBe('k1')
+		expect(suggestedCamera(cameras, 'ZWO ASI120MM')).toBe('k2')
+		expect(suggestedCamera(cameras, 'Twin')).toBeUndefined()
+		expect(suggestedCamera(cameras, 'Unknown')).toBeUndefined()
 	})
 })
 

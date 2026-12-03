@@ -25,6 +25,7 @@ import { CaptureFrameRegistry } from './captureframes'
 import { CameraCaptures, type CaptureStartRequest } from './captures'
 import { ConnectionManager } from './connection'
 import { AppDatabase } from './database'
+import { NO_EQUIPMENT } from './equipment'
 import { ImageStore } from './images'
 import { type IPolarDarkLibrary, type IPolarEvent, type IPolarRequest, type IPolarSession, IPolarSessions, ipolarCorrection, ipolarErrorText } from './ipolar'
 import { OperationRegistry } from './operations'
@@ -178,7 +179,7 @@ async function setup(library: IPolarDarkLibrary = NO_DARKS) {
 		library,
 		(event) => events.push(event),
 		auxiliaryDir,
-		{ cameraOf: () => 'catalog-camera' },
+		{ ...NO_EQUIPMENT, resolvedEquipment: () => 'catalog-camera', ensureEquipment: () => 'catalog-camera' },
 	)
 
 	const devices = manager.devices.list(client)

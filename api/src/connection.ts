@@ -21,7 +21,9 @@ import { skyStarSource } from './sky'
 // Application-wide registry of open device connections (INDI, Alpaca, and the in-process simulator).
 // Each endpoint is opened at most once, concurrent requests for it share the same attempt, and every
 // open/close, along with the device events of every open connection, is published to the registered
-// listeners. The simulated devices keep their saved configuration as files of their own, as an INDI driver does.
+// listeners. A connection remembers the saved connection it was opened for, which the identity of its INDI devices
+// depends on (equipment.ts); the route opens a saved connection by id and reads its endpoint from the workspace. The
+// simulated devices keep their saved configuration as files of their own, as an INDI driver does.
 
 // Backend of a connection.
 export type ConnectionType = 'INDI' | 'ALPACA' | 'SIMULATOR'
@@ -34,16 +36,41 @@ export interface RemoteConnectRequest {
 	readonly host: string
 	// TCP port of the server, an integer in [1, 65535].
 	readonly port: number
+	// Saved connection the endpoint is opened for; absent for a connection opened by the process itself.
+	readonly savedConnectionId?: string
 }
 
 // Request to open the in-process device simulator, which has no network endpoint.
 export interface SimulatorConnectRequest {
 	// Backend served by the application itself.
 	readonly type: 'SIMULATOR'
+	// Saved connection the simulator is opened for; absent for a connection opened by the process itself.
+	readonly savedConnectionId?: string
 }
 
 // Validated request to open a connection.
 export type ConnectRequest = RemoteConnectRequest | SimulatorConnectRequest
+
+// Body of POST /api/connections: the saved connection to open, whose endpoint the server reads from the workspace.
+export interface SavedConnectRequest {
+	// Id of the saved connection.
+	readonly savedConnectionId: string
+}
+
+// Saved connection as the route needs it to open its endpoint.
+export interface SavedEndpoint {
+	// Backend the connection opens.
+	readonly type: ConnectionType
+	// Host of the endpoint; empty for the simulator.
+	readonly host: string
+	// TCP port of the endpoint.
+	readonly port: number
+}
+
+// Returns the request that opens the endpoint of a saved connection.
+export function savedConnectRequest(savedConnectionId: string, { type, host, port }: SavedEndpoint): ConnectRequest {
+	return type === 'SIMULATOR' ? { type, savedConnectionId } : { type, host: host.trim(), port, savedConnectionId }
+}
 
 // Open connection as reported to clients.
 export type ConnectionStatus = ConnectRequest & {
@@ -62,7 +89,7 @@ export type ConnectionEvent = { readonly type: 'connection:open'; readonly conne
 export type ConnectionRegistryEvent = ConnectionEvent | DeviceEvent
 
 // Stable code of a refused connection request:
-// - notFound: the connection is not open, or has no such device.
+// - notFound: the connection is not open, or has no such device, or the saved connection to open is unknown.
 // - unreachable: the endpoint cannot be reached, or an Alpaca server has no configured device.
 // - cancelled: a disconnect cancelled the opening; the endpoint may well be reachable.
 export type ConnectionErrorCode = 'notFound' | 'unreachable' | 'cancelled'
@@ -293,6 +320,11 @@ export class ConnectionManager implements Disposable {
 		return this.#open.get(id)?.client
 	}
 
+	// Returns the status of the open connection with the given id, with the saved connection it was opened for.
+	status(id: string): ConnectionStatus | undefined {
+		return this.#open.get(id)?.status
+	}
+
 	// Registers a listener for connection and device events. Returns a function that removes it.
 	listen(listener: ConnectionListener): () => void {
 		this.#listeners.add(listener)
@@ -330,8 +362,9 @@ export class ConnectionManager implements Disposable {
 // Connection registry shared by the whole application.
 export const connections = new ConnectionManager()
 
-// Routes of the connections and of the devices they provide.
-export function createConnectionRoutes(connections: ConnectionManager) {
+// Routes of the connections and of the devices they provide. savedConnection reads a saved connection of the workspace,
+// or undefined when it is unknown.
+export function createConnectionRoutes(connections: ConnectionManager, savedConnection: (id: string) => SavedEndpoint | undefined) {
 	// Sends the CONNECTION switch to a device of an open connection. Responds 202 once sent (the new state arrives as a
 	// device:updated event) and 404 when the connection is not open or has no such device.
 	function switchDevice(id: string, deviceId: string, connect: boolean): Response {
@@ -344,11 +377,16 @@ export function createConnectionRoutes(connections: ConnectionManager) {
 		'/api/connections': {
 			// The open connections, shared by every tab.
 			GET: () => Response.json(connections.list()),
-			// Opens a connection, or returns the existing one for the same endpoint. Responds 502 (unreachable) when the
-			// endpoint cannot be reached, and 409 (cancelled) when a disconnect cancelled the opening.
+			// Opens the endpoint of a saved connection (SavedConnectRequest), or returns the existing connection of that
+			// endpoint. Responds 404 (notFound) for an unknown saved connection, 502 (unreachable) when the endpoint cannot be
+			// reached, and 409 (cancelled) when a disconnect cancelled the opening.
 			POST: async (req) => {
+				const { savedConnectionId } = (await req.json()) as SavedConnectRequest
+				const saved = savedConnection(savedConnectionId)
+				if (!saved) return errorResponse('Saved connection not found', 404, 'notFound' satisfies ConnectionErrorCode)
+
 				try {
-					return Response.json(await connections.connect((await req.json()) as ConnectRequest))
+					return Response.json(await connections.connect(savedConnectRequest(savedConnectionId, saved)))
 				} catch (error) {
 					if (error instanceof ConnectionCancelledError) return errorResponse(error.message, 409, 'cancelled' satisfies ConnectionErrorCode)
 					return errorResponse(Error.isError(error) ? error.message : 'Unable to connect', 502, 'unreachable' satisfies ConnectionErrorCode)

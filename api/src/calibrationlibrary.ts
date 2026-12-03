@@ -50,7 +50,7 @@ import { errorCode } from './util'
 // Calibration Library: the single owner of what calibration frames exist, whether they can be combined, and which masters
 // were made of them. It needs no camera and claims no device: frames come from what the Dark Library Wizard and the Flat
 // Wizard publish, and from directories an operator imports, always by reference and never modified. Every frame is
-// recorded against the camera of the Equipment Catalog that took it, which its plan, its session, or the operator who
+// recorded against the equipment of the camera that took it, which its plan, its session, or the operator who
 // imports it declares; frames of different cameras never combine.
 // Every build publishes a new immutable master with an incremental id, however many there already are of the same frames;
 // jobs live in memory: they survive the tab, never the server. What it indexes and publishes is kept by
@@ -96,7 +96,7 @@ export interface CalibrationLibrarySnapshot {
 	// Masters by state, and by role.
 	readonly masters: StateCounts
 	readonly mastersByKind: StateCounts
-	// Frames and published masters by camera of the Equipment Catalog, for every camera something is recorded against,
+	// Frames and published masters by camera equipment, for every camera something is recorded against,
 	// ordered by id.
 	readonly cameras: readonly CalibrationCameraUsage[]
 	// Jobs still working.
@@ -274,7 +274,7 @@ export interface ImportCommit {
 	readonly paths?: readonly string[]
 	// Roles an operator declares, by path.
 	readonly classifications?: Readonly<Record<string, CalibrationKind>>
-	// Camera of the Equipment Catalog an operator declares took every file; nothing infers it from a header.
+	// Camera equipment an operator declares took every file; nothing infers it from a header.
 	readonly cameraId?: string
 	// Camera an operator declares for one file instead, by path.
 	readonly cameras?: Readonly<Record<string, string>>
@@ -294,7 +294,7 @@ export interface FlatFrameRegistration {
 	readonly path: string
 	// Session it came from.
 	readonly sessionId: string
-	// Camera of the Equipment Catalog the session recorded.
+	// Camera equipment the session recorded.
 	readonly cameraId: string
 	// Name of the camera.
 	readonly cameraName: string
@@ -1125,7 +1125,7 @@ export class CalibrationLibrary implements Disposable {
 	}
 
 	// Adds reviewed files to the library. A role comes from the file or from an operator, never from a name; a file
-	// with neither stays out, as does a light or a master. The camera of the Equipment Catalog always comes from an
+	// with neither stays out, as does a light or a master. The camera equipment always comes from an
 	// operator, for the whole import or one file, and nothing enters while a file that would enter has none. Copies leave
 	// the original where it is. Returns how many frames entered.
 	async commitImport(jobId: string, { paths, classifications = {}, cameraId, cameras = {}, copy = false }: ImportCommit) {
@@ -1135,7 +1135,7 @@ export class CalibrationLibrary implements Disposable {
 		const chosen = paths && new Set(paths)
 		const entering = (job.candidates ?? []).filter((candidate): candidate is EnteringCandidate => (!chosen || chosen.has(candidate.path)) && (classifications[candidate.path] ?? candidate.kind) !== undefined && entersLibrary(candidate))
 		const uncataloged = entering.filter((candidate) => (cameras[candidate.path] ?? cameraId) === undefined).length
-		if (uncataloged > 0) throw new LibraryError(`Choose the camera of the Equipment Catalog of ${uncataloged} files`, 409, 'cameraRequired')
+		if (uncataloged > 0) throw new LibraryError(`Choose the equipment of the camera of ${uncataloged} files`, 409, 'cameraRequired')
 
 		let sources: CalibrationSource[]
 

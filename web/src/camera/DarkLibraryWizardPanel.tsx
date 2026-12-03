@@ -5,6 +5,8 @@ import { controlRuntime, watchedDeviceState } from '../equipment-control/control
 import { DeviceLink } from '../equipment-control/DeviceLink'
 import { type RoleAvailability, roleAvailability } from '../equipment/availability'
 import { CatalogCameraNotice, useBoundCamera } from '../equipment/CatalogCameraNotice'
+import { darkFilterRequest, darkFilterStatus, setupDarkFilter } from '../equipment/darkfilter'
+import { deviceState, openEquipmentSetup } from '../equipment/equipment'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import type { RoleDevice } from '../equipment/useEquipment'
 import { FileExplorerModal } from '../files/FileExplorerModal'
@@ -20,6 +22,7 @@ import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
 import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
+import { LinkButton } from '../ui/LinkButton'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
 import { SegmentedControl } from '../ui/SegmentedControl'
@@ -38,6 +41,8 @@ import {
 	darkLibraryWizardEstimate,
 	darkLibraryWizardExposureLeft,
 	darkLibraryWizardManualCap,
+	type DarkLibraryWizardProtection,
+	darkLibraryWizardProtection,
 	darkLibraryWizardProtectionSummary,
 	darkLibraryWizardRequest,
 	darkLibraryWizardRunning,
@@ -45,7 +50,6 @@ import {
 	darkLibraryWizardWarning,
 	duplicateDarkGroup,
 	pauseDarkLibraryWizard,
-	proposedDarkSlot,
 	proposedDarkTemperature,
 	resumeDarkLibraryWizard,
 	startDarkLibraryWizard,
@@ -65,6 +69,8 @@ import { SessionStateText } from './SessionStateText'
 // is selected), the thermal protocol, the output and its limits, and the camera settings. Frames take the gain, offset,
 // binning, subframe, and readout mode of Camera Acquisition, but never its exposure time, which each group sets. The form
 // is the camera's, kept in the profile; while a session runs the plan and the protection show what the session applied.
+// The dark slot is the dark filter of the Equipment Setup, shown with a way to it and used by default when designated;
+// the form only turns it off.
 // Sessions are the server's, shown here whichever tab started them, and keep running when the panel unmounts. Start asks
 // for no confirmation: the warning with it says what no device verifies, and a later step is confirmed only by its
 // button. Every start makes a new plan, which is never listed or reused here; a plan may ask for its masters, and
@@ -101,9 +107,6 @@ type DarkFrameType = (typeof DARK_FRAME_TYPES)[number]
 // Label of each kind of frame.
 const DARK_FRAME_TYPE_LABELS: Readonly<Record<DarkFrameType, string>> = { dark: 'Dark', darkFlat: 'Dark-Flat' }
 
-// Light protection a form shows: the operator's while no session runs, the one a running session applied otherwise.
-type ShownProtection = Pick<DarkLibraryWizardSettings, 'useDarkFilter' | 'darkSlot' | 'closeCover' | 'panelOff' | 'verifyFirstFrame'>
-
 // Returns the label of a group, short enough for a row of the panel; a group without a target names no temperature.
 function groupLabel({ exposure, temperature }: Pick<DarkGroup, 'exposure' | 'temperature'>) {
 	return `${formatExposureTime(exposure)}${temperature === undefined ? '' : `, ${formatTemperature(temperature)}`}`
@@ -119,9 +122,9 @@ function appliedGroups({ groups }: Pick<DarkLibraryWizardSessionSummary, 'groups
 	return groups.map(({ exposure, temperature, count }) => ({ exposure, ...(temperature !== undefined && { temperature }), count }))
 }
 
-// Returns the light protection a running session applied, keeping the dark slot of the form when it used no filter.
-function appliedProtection({ protection }: Pick<DarkLibraryWizardSessionSummary, 'protection'>, darkSlot: number): ShownProtection {
-	return { useDarkFilter: protection.darkFilter !== undefined, darkSlot: protection.darkFilter?.slot ?? darkSlot, closeCover: protection.closeCover, panelOff: protection.panelOff, verifyFirstFrame: protection.verifyFirstFrame }
+// Returns the light protection a running session applied.
+function appliedProtection({ protection }: Pick<DarkLibraryWizardSessionSummary, 'protection'>): DarkLibraryWizardProtection {
+	return { useDarkFilter: protection.darkFilter !== undefined, closeCover: protection.closeCover, panelOff: protection.panelOff, verifyFirstFrame: protection.verifyFirstFrame }
 }
 
 // Dark Library Wizard panel sections of a camera.
@@ -144,12 +147,19 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 	const error = key ? runtime.errors[key] : undefined
 	const locked = running || pending
 	const groups = running && session ? appliedGroups(session) : settings.groups
-	const protection = running && session ? appliedProtection(session, settings.darkSlot) : settings
-	const purpose: DarkFrameType = (running && session ? session.purpose : settings.purpose) ?? 'dark'
 	const wheelAssigned = wheel !== undefined && wheel.status !== 'notSelected'
+	const purpose: DarkFrameType = (running && session ? session.purpose : settings.purpose) ?? 'dark'
 	const panelAssigned = flatPanel !== undefined && flatPanel.status !== 'notSelected'
 	const coverAssigned = cover !== undefined && cover.status !== 'notSelected'
 	const wheelState = wheelAssigned ? watchedDeviceState(control, 'wheel', wheel.device) : undefined
+	const wheelSlots = wheelState?.connected && wheelState.count > 0 ? wheelState : undefined
+	// Dark filter of the Equipment Setup, for the Main Camera only, which alone moves the setup's wheel.
+	const darkFilter = wheelAssigned ? setupDarkFilter(profile) : undefined
+	const darkStatus = darkFilterStatus(darkFilter, wheelSlots)
+	const formProtection = darkLibraryWizardProtection(settings, darkFilter !== undefined)
+	const protection = running && session ? appliedProtection(session) : formProtection
+	// Dark slot shown: the one a running session applied, or the designation.
+	const darkSlot = running && session ? session.protection.darkFilter : darkFilter
 	const coverState = coverAssigned ? watchedDeviceState(control, 'cover', cover.device) : undefined
 	const capabilities = watchedDeviceState(control, 'camera', device)
 	const availabilities = {
@@ -158,12 +168,12 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 		...(panelAssigned && { panel: roleAvailability('FLAT_PANEL', flatPanel, operations) }),
 		...(coverAssigned && { cover: roleAvailability('COVER', cover, operations, coverState && !coverState.canPark ? 'The cover cannot be opened and closed.' : undefined) }),
 	}
-	const blocker = running ? undefined : darkLibraryWizardBlocker(availabilities, settings, wheelState, capabilities)
+	const blocker = running ? undefined : darkLibraryWizardBlocker(availabilities, settings, formProtection, darkStatus, capabilities)
 	const startBlocker = blocker ?? (catalogCamera === undefined ? 'Bind the camera to a camera of the Equipment Catalog first.' : undefined)
 	const capture = running && session ? session.capture : darkLibraryWizardCapture(exposure, capabilities)
 	const estimate = darkLibraryWizardEstimate(groups, capture, capabilities)
 	const sensorTemperature = capabilities?.temperature === undefined ? undefined : formatTemperature(capabilities.temperature)
-	const warning = darkLibraryWizardWarning(settings)
+	const warning = darkLibraryWizardWarning(formProtection, darkFilter?.slot)
 	// After a session saved frames, the Calibration Library leads and Start becomes secondary.
 	const followUp = session !== undefined && !running && session.groups.some((group) => group.accepted + group.acceptedWithWarnings > 0)
 	const equipment = [wheelAssigned && 'Wheel', panelAssigned && 'Panel', coverAssigned && 'Cover'].filter((name) => name !== false)
@@ -216,7 +226,8 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 	}
 
 	function start() {
-		if (device) void startDarkLibraryWizard(darkLibraryWizardRuntime, device.connectionId, device.id, darkLibraryWizardRequest(settings, exposure, selectedEquipment(), snoop, capabilities))
+		const dark = formProtection.useDarkFilter ? darkFilterRequest(darkFilter, wheelSlots) : undefined
+		if (device) void startDarkLibraryWizard(darkLibraryWizardRuntime, device.connectionId, device.id, darkLibraryWizardRequest(settings, exposure, selectedEquipment(), snoop, capabilities, dark))
 	}
 
 	return (
@@ -324,16 +335,12 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 				<Notice>Estimates only: downloads, cooling, and rejected frames add to them. Groups of one temperature run together.</Notice>
 			</CollapsibleSection>
 			<CollapsibleSection id="images.dark-library-wizard.protection" title="Light Protection" summary={darkLibraryWizardProtectionSummary(protection)}>
-				<Checkbox label="Use dark filter" checked={protection.useDarkFilter} disabled={locked || !wheelAssigned} onChange={(useDarkFilter) => update({ useDarkFilter, ...(useDarkFilter && wheelState && { darkSlot: proposedDarkSlot(wheelState.names, settings.darkSlot) }) })} />
-				{protection.useDarkFilter && wheelState && (
-					<Select
-						label="Dark slot"
-						options={Array.from({ length: Math.max(wheelState.count, protection.darkSlot + 1) }, (_, slot) => String(slot))}
-						value={String(protection.darkSlot)}
-						format={(value) => `${Number(value) + 1}: ${wheelState.names[Number(value)]?.trim() || `Filter ${Number(value) + 1}`}`}
-						disabled={locked}
-						onChange={(value) => update({ darkSlot: Number(value) })}
-					/>
+				<Checkbox label="Use dark filter" checked={protection.useDarkFilter} disabled={locked || darkFilter === undefined} onChange={(useDarkFilter) => update({ useDarkFilter })} />
+				{wheelAssigned && (
+					<Notice>
+						{darkSlot ? `Dark filter: slot ${darkSlot.slot + 1} (${darkSlot.name}), from the ` : 'No dark filter designated in the '}
+						<LinkButton onClick={() => openEquipmentSetup(deviceState, 'relations')}>Equipment Setup</LinkButton>.
+					</Notice>
 				)}
 				<Checkbox label="Close dust cover" checked={protection.closeCover} disabled={locked || !coverAssigned} onChange={(closeCover) => update({ closeCover })} />
 				<Checkbox label="Turn off flat panel" checked={protection.panelOff} disabled={locked || !panelAssigned} onChange={(panelOff) => update({ panelOff })} />

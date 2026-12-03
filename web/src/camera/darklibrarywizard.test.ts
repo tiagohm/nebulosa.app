@@ -11,6 +11,7 @@ import {
 	darkLibraryWizardEstimate,
 	darkLibraryWizardExposureLeft,
 	darkLibraryWizardManualCap,
+	darkLibraryWizardProtection,
 	darkLibraryWizardProtectionSummary,
 	darkLibraryWizardRequest,
 	darkLibraryWizardRunning,
@@ -19,7 +20,6 @@ import {
 	duplicateDarkGroup,
 	handleDarkLibraryWizardEvent,
 	pauseDarkLibraryWizard,
-	proposedDarkSlot,
 	proposedDarkTemperature,
 	refreshDarkLibraryWizard,
 	resumeDarkLibraryWizard,
@@ -81,8 +81,9 @@ test('a copy blocks the start until one of its settings changes', () => {
 	const [group] = DEFAULT_DARK_LIBRARY_WIZARD_SETTINGS.groups
 	const groups = duplicateDarkGroup([group], 0)
 	const settings = { ...DEFAULT_DARK_LIBRARY_WIZARD_SETTINGS, groups }
-	expect(darkLibraryWizardBlocker(ONLY_CAMERA, settings, undefined, CAPABILITIES)).toBe('Group 2 repeats another one.')
-	expect(darkLibraryWizardBlocker(ONLY_CAMERA, { ...settings, groups: [group, { ...group, temperature: -10 }] }, undefined, CAPABILITIES)).toBeUndefined()
+	const protection = darkLibraryWizardProtection(settings, false)
+	expect(darkLibraryWizardBlocker(ONLY_CAMERA, settings, protection, 'none', CAPABILITIES)).toBe('Group 2 repeats another one.')
+	expect(darkLibraryWizardBlocker(ONLY_CAMERA, { ...settings, groups: [group, { ...group, temperature: -10 }] }, protection, 'none', CAPABILITIES)).toBeUndefined()
 })
 
 test('the estimate counts the frames, their exposure, and the size of their files', () => {
@@ -129,31 +130,44 @@ test('the estimate is one header block above the files the simulator camera writ
 
 test('a request takes every camera setting of Camera Acquisition but its exposure, and sends only what was selected', () => {
 	const groups = [{ exposure: 60, count: 3 }]
-	const settings: DarkLibraryWizardSettings = { ...DEFAULT_DARK_LIBRARY_WIZARD_SETTINGS, groups, useDarkFilter: true, darkSlot: 4, directory: '/darks' }
+	const settings: DarkLibraryWizardSettings = { ...DEFAULT_DARK_LIBRARY_WIZARD_SETTINGS, groups, directory: '/darks' }
 	const wheel = { connectionId: 'c', deviceId: 'wheel' }
 	const panel = { connectionId: 'c', deviceId: 'panel' }
 	const exposure = { ...DEFAULT_EXPOSURE_SETTINGS, offset: 20, gain: 500, binX: 2, binY: 2, exposureTime: 123, subframe: true, x: 10, y: 20, width: 100, height: 100 }
-	const request = darkLibraryWizardRequest(settings, exposure, { wheel, panel }, {}, CAPABILITIES)
+	const request = darkLibraryWizardRequest(settings, exposure, { wheel, panel }, {}, CAPABILITIES, { slot: 4, name: 'Dark' })
 
-	expect(request).toMatchObject({ capture: { gain: 100, offset: 20, binX: 2, binY: 2, subframe: true, x: 10, y: 20, width: 100, height: 100 }, groups, protection: { darkFilter: { slot: 4 }, panelOff: false }, wheel, directory: '/darks', maximumRejections: 5 })
+	expect(request).toMatchObject({ capture: { gain: 100, offset: 20, binX: 2, binY: 2, subframe: true, x: 10, y: 20, width: 100, height: 100 }, groups, protection: { darkFilter: { slot: 4, name: 'Dark' }, panelOff: false }, wheel, directory: '/darks', maximumRejections: 5 })
 	expect(request.capture).not.toHaveProperty('exposureTime')
 	expect(request.protection).not.toHaveProperty('manualCap')
 	expect(request.panel).toBeUndefined()
+
+	// Without the dark filter, the wheel is neither moved nor sent.
+	const plain = darkLibraryWizardRequest(settings, exposure, { wheel, panel }, {}, CAPABILITIES)
+	expect(plain.protection.darkFilter).toBeUndefined()
+	expect(plain.wheel).toBeUndefined()
 })
 
 test('a start is blocked by what it selected and cannot use, never by what it did not select', () => {
-	const blocker = (patch: Partial<DarkLibraryWizardSettings>, availability: Parameters<typeof darkLibraryWizardBlocker>[0] = ONLY_CAMERA, wheel?: { count: number }, capabilities: CameraCapabilities = CAPABILITIES) =>
-		darkLibraryWizardBlocker(availability, { ...DEFAULT_DARK_LIBRARY_WIZARD_SETTINGS, ...patch }, wheel, capabilities)
+	const blocker = (patch: Partial<DarkLibraryWizardSettings>, availability: Parameters<typeof darkLibraryWizardBlocker>[0] = ONLY_CAMERA, darkFilter: Parameters<typeof darkLibraryWizardBlocker>[3] = 'none', capabilities: CameraCapabilities = CAPABILITIES) => {
+		const settings = { ...DEFAULT_DARK_LIBRARY_WIZARD_SETTINGS, ...patch }
+		return darkLibraryWizardBlocker(availability, settings, darkLibraryWizardProtection(settings, darkFilter !== 'none'), darkFilter, capabilities)
+	}
 
 	expect(blocker({})).toBeUndefined()
 	expect(blocker({}, { camera: BUSY })).toBe('The device is busy.')
 	expect(blocker({ useDarkFilter: false, closeCover: false, panelOff: false })).toBeUndefined()
 	expect(blocker({ closeCover: true })).toBe('The setup has no cover.')
 	expect(blocker({ panelOff: true })).toBe('The setup has no flat panel.')
-	expect(blocker({ useDarkFilter: true })).toBe('The setup has no filter wheel.')
-	expect(blocker({ useDarkFilter: true }, { camera: READY, wheel: BUSY })).toBe('The device is busy.')
+	// Without a designation the dark filter is never used, whatever the form says.
+	expect(blocker({ useDarkFilter: true })).toBeUndefined()
+	// A designation is used unless the form turns it off.
+	expect(blocker({}, ONLY_CAMERA, 'usable')).toBe('The setup has no filter wheel.')
+	expect(blocker({}, { camera: READY, wheel: BUSY }, 'usable')).toBe('The device is busy.')
+	expect(blocker({ useDarkFilter: false }, { camera: READY, wheel: BUSY }, 'usable')).toBeUndefined()
 	expect(blocker({}, { camera: READY, wheel: BUSY, cover: BUSY, panel: BUSY })).toBeUndefined()
-	expect(blocker({ useDarkFilter: true, darkSlot: 7 }, { camera: READY, wheel: READY }, { count: 7 })).toBe('The wheel has no slot 8.')
+	expect(blocker({}, { camera: READY, wheel: READY }, 'usable')).toBeUndefined()
+	expect(blocker({}, { camera: READY, wheel: READY }, 'stale')).toContain('set it again there, or uncheck Use dark filter')
+	expect(blocker({}, { camera: READY, wheel: READY }, 'offline')).toBe('The filter wheel does not report its slots.')
 	expect(blocker({ groups: [] })).toBe('Add a group of frames.')
 	expect(blocker({ groups: [{ exposure: 7200, count: 1 }] })).toContain('outside what the camera accepts')
 	expect(
@@ -170,10 +184,10 @@ test('a start is blocked by what it selected and cannot use, never by what it di
 })
 
 test('the warning above Start names what no device verifies', () => {
-	const protection = { useDarkFilter: false, darkSlot: 0, panelOff: false, closeCover: false }
+	const protection = { useDarkFilter: false, panelOff: false, closeCover: false }
 	expect(darkLibraryWizardWarning(protection)).toBe('Before starting, make sure that an opaque cap covers the optical path.')
-	expect(darkLibraryWizardWarning({ ...protection, useDarkFilter: true, darkSlot: 2 })).toBe('Before starting, make sure that the filter at slot 3 is opaque.')
-	expect(darkLibraryWizardWarning({ ...protection, useDarkFilter: true, darkSlot: 2, panelOff: true })).toBe('Before starting, make sure that the filter at slot 3 is opaque.')
+	expect(darkLibraryWizardWarning({ ...protection, useDarkFilter: true }, 2)).toBe('Before starting, make sure that the filter at slot 3 is opaque.')
+	expect(darkLibraryWizardWarning({ ...protection, useDarkFilter: true, panelOff: true }, 2)).toBe('Before starting, make sure that the filter at slot 3 is opaque.')
 	expect(darkLibraryWizardWarning({ ...protection, panelOff: true })).toContain('the unlit flat panel blocks the outside light')
 	expect(darkLibraryWizardWarning({ ...protection, panelOff: true, closeCover: true })).toBeUndefined()
 	expect(darkLibraryWizardWarning({ ...protection, closeCover: true })).toBeUndefined()
@@ -198,12 +212,11 @@ test('a group names its own problem, as the start blocker does', () => {
 	expect(darkGroupProblem(groups, 2, CAPABILITIES)).toContain('outside what the camera accepts')
 })
 
-test('the dark filter proposes a slot named as opaque, keeping one already named so', () => {
-	const names = ['L', 'R', 'G', 'B', 'Ha', 'SII', 'OIII', 'Dark']
-	expect(proposedDarkSlot(names, 0)).toBe(7)
-	expect(proposedDarkSlot(['Blank', 'L', 'Opaque'], 2)).toBe(2)
-	expect(proposedDarkSlot(['L', 'Darkness'], 1)).toBe(1)
-	expect(proposedDarkSlot(['L', 'R'], 1)).toBe(1)
+test('the protection uses the designated dark filter unless the form turns it off', () => {
+	const settings = { ...DEFAULT_DARK_LIBRARY_WIZARD_SETTINGS }
+	expect(darkLibraryWizardProtection(settings, true).useDarkFilter).toBeTrue()
+	expect(darkLibraryWizardProtection({ ...settings, useDarkFilter: false }, true).useDarkFilter).toBeFalse()
+	expect(darkLibraryWizardProtection({ ...settings, useDarkFilter: true }, false).useDarkFilter).toBeFalse()
 })
 
 test('a target proposes the sensor temperature rounded down, so a cooler can reach it', () => {

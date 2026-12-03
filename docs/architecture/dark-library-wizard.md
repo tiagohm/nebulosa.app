@@ -14,6 +14,7 @@ The wizard runs them with the light kept out and the temperature verified, so th
 ## Relations
 
 - Holds the camera, and only the filter wheel, flat panel, and dust cover its protection selected, in one manual operation from start to end, while paused or waiting for the operator too (see [Operation Lifecycle Rules](operation-lifecycle-rules.md)).
+- Its dark slot is the [Dark Filter](dark-filter.md) of the Equipment Setup, used by default when designated; a slot the wheel now names otherwise is refused.
 - Takes its frames through the shared camera capturer, cooling the camera to each group's target, and shows each one through the [Capture Frames](capture-frames.md) registry.
 - Registers every accepted frame in the [Calibration Library](calibration-library.md) against the camera of the [Equipment Catalog](equipment-catalog.md) the camera is bound to; a camera bound to none is refused.
 - When the plan asks for masters, hands it to the library at the end, which may queue one master per complete group.

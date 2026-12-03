@@ -24,6 +24,7 @@ export function TargetCenteringTool({ camera, document }: ImageToolPanelProps) {
 			{...(camera.role === 'MAIN_CAMERA' && camera.rotator && { rotator: camera.rotator })}
 			guideRotationUnanswered={camera.guideRotationAsked && camera.guideCameraRotates === undefined}
 			imageId={document?.info?.id}
+			wheel={camera.wheel}
 		/>
 	)
 }

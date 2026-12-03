@@ -16,6 +16,7 @@ import {
 	type CaptureRuntime,
 	captureRunning,
 	captureSnoop,
+	captureDarkFilterText,
 	captureStatus,
 	fileState,
 	handleCaptureEvent,
@@ -176,6 +177,14 @@ test('describes the state of a capture', () => {
 	expect(captureStatus(session({ exposure: { elapsedTime: 276543, remainingTime: 723457, progress: 27 } }))).toBe('Exposing — 0.3 / 5 s')
 	expect(captureStatus(session({ stopping: true, exposure: { elapsedTime: 3200000, remainingTime: 1800000, progress: 64 } }))).toBe('Stopping after this frame')
 	expect(captureStatus(session({ phase: 'stopped', stopping: true }))).toBe('Stopped')
+	const darkFilter = { slot: 7, name: 'Dark', from: 0, fromName: 'L' }
+	expect(captureStatus(session({ phase: 'starting', darkFilter: { ...darkFilter, state: 'moving' } }))).toBe('Moving to the dark filter')
+	expect(captureStatus(session({ phase: 'saving', stopping: true, darkFilter: { ...darkFilter, state: 'restoring' } }))).toBe('Restoring L')
+	expect(captureStatus(session({ phase: 'completed', darkFilter: { ...darkFilter, state: 'restored' } }))).toBe('Completed')
+	expect(captureDarkFilterText({ ...darkFilter, state: 'inPlace' })).toBe('Slot 8: Dark')
+	expect(captureDarkFilterText({ ...darkFilter, from: 7, state: 'inPlace' })).toBe('Slot 8: Dark, where the wheel stood')
+	expect(captureDarkFilterText({ ...darkFilter, state: 'restored' })).toBe('Restored L')
+	expect(captureDarkFilterText({ ...darkFilter, state: 'notRestored', error: 'disconnected' })).toBe('Stayed at slot 8: Dark')
 	expect(captureCount(session({ captured: 12, count: 30 }))).toBe('Captured 12 / 30')
 	expect(captureCount(session({ captured: 152, count: undefined }))).toBe('Captured 152')
 	expect(captureFrames(session({ captured: 12, count: 30 }))).toBe('12 / 30')

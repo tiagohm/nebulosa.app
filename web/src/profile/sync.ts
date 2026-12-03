@@ -113,6 +113,7 @@ const PREFERENCES: Readonly<Record<ProfilePreferenceKey, PreferenceField>> = {
 	meridianFlipExecutor: setting('meridianFlipExecutor'),
 	mountDither: setting('mountDither'),
 	focusOffsets: setting('focusOffsets'),
+	darkFilter: setting('darkFilter'),
 }
 
 // Preferences the server keeps, in a fixed order.

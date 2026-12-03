@@ -260,6 +260,7 @@ test('a focus filter is sent with the offsets of the setup and needs an offset f
 	expect(autoFocusFilterBlocker(0, offsets, { ...wheel, position: 2 })).toContain('OIII has no focus offset')
 	expect(autoFocusFilterBlocker(5, offsets, wheel)).toContain('no such focus filter slot')
 	expect(autoFocusFilterBlocker(0, offsets, undefined)).toContain('Filter Wheel')
+	expect(autoFocusFilterBlocker(2, offsets, wheel, 2)).toContain('dark filter')
 
 	const body = autoFocusRequest(DEFAULT_AUTO_FOCUS_SETTINGS, DEFAULT_STAR_REQUEST, DEFAULT_EXPOSURE_SETTINGS, FOCUSER, 100, {}, undefined, { slot: 0, offsets })
 	expect(body.focusFilter).toEqual({ slot: 0, offsets })

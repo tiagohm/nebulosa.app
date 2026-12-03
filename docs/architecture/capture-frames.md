@@ -21,6 +21,7 @@ The registry gives every camera one place for its frames, keeps them reachable a
 - Each frame records the camera of the [Equipment Catalog](equipment-catalog.md) its device was bound to, which [Image Stacking](image-stacking.md) reads back.
 - Saved frames are rows of the operational database (see [Persistence and State](persistence-and-state.md)).
 - Camera tabs follow the connected cameras of the watched connection, ordered by their role in the equipment setup of the active profile.
+- DARK and BIAS captures may block the light with the [Dark Filter](dark-filter.md), reserving the setup's filter wheel for the whole capture.
 - Dithering is guided through the native [Guiding](guiding.md) session, or moves the mount through the setup's guide output or a small GoTo, reserving the mount and the guide output for the whole capture (see [Operation Lifecycle Rules](operation-lifecycle-rules.md)) and refusing a GoTo that the [Meridian Flip Monitor](meridian-flip-monitor.md) or the pier side says could flip the mount.
 
 ## Rules and Limitations

@@ -23,7 +23,7 @@ The composition boundary the future Sequencer follows, and how ready the service
 ## Readiness
 
 - **Operation registry and device commands**: ready.
-- **Camera Acquisition**: ready; the manual routes answer through the same admission.
+- **Camera Acquisition**: ready; the manual routes answer through the same admission, which takes the [Dark Filter](dark-filter.md) of DARK and BIAS frames under the caller's reservation of the wheel.
 - **Auto Focus**: ready ([Auto Focus](auto-focus.md)).
 - **Guiding**: ready ([Guiding](guiding.md)); under a reservation, pause, resume, and dither have no test of their own, since they need a calibrated run on the simulator.
 - **Target Centering**: ready ([Target Centering](target-centering.md)).

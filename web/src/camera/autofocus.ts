@@ -2,7 +2,8 @@ import type { AutoFocusFilterRequest, AutoFocusRequest, AutoFocusSession, AutoFo
 import { nanoid } from 'nanoid'
 import { proxy } from 'valtio'
 import type { RoleAvailability } from '../equipment/availability'
-import { filterSlotName, focusOffsetDelta, type WheelSlots } from '../equipment/focusoffsets'
+import { filterSlotName, type WheelSlots } from '../equipment/filterslots'
+import { focusOffsetDelta } from '../equipment/focusoffsets'
 import { formatPixelLength } from '../format'
 import { type ApiFetch, browserFetch, deviceUrl, jsonInit } from '../http'
 import type { AutoFocusSettings, CameraExposureSettings } from '../profile/schema'
@@ -201,11 +202,13 @@ export function autoFocusFilter(settings: Pick<AutoFocusSettings, 'focusFilter'>
 }
 
 // Returns why a session cannot focus through the focus filter of a form now, or undefined when it can or the form has
-// none: the wheel must report the slot, and the slot and the filter in place (position, 0-based) must have an offset.
-export function autoFocusFilterBlocker(slot: number | undefined, offsets: readonly (number | null)[] | undefined, wheel: (WheelSlots & { readonly position: number }) | undefined): string | undefined {
+// none: the wheel must report the slot, the slot must not be dark, the dark filter of the setup (0-based), and the slot and
+// the filter in place (position, 0-based) must have an offset.
+export function autoFocusFilterBlocker(slot: number | undefined, offsets: readonly (number | null)[] | undefined, wheel: (WheelSlots & { readonly position: number }) | undefined, dark?: number): string | undefined {
 	if (slot === undefined) return undefined
 	if (!wheel) return 'The focus filter needs the Filter Wheel of the Equipment Setup, connected.'
 	if (slot >= wheel.count) return 'The Filter Wheel has no such focus filter slot.'
+	if (slot === dark) return 'The focus filter is the dark filter, which blocks the light; choose another one.'
 	if (!offsets || focusOffsetDelta(offsets, wheel.position, slot) === undefined) {
 		const missing = offsets?.[slot] === null || offsets?.[slot] === undefined ? slot : wheel.position
 		return `${filterSlotName(wheel, missing)} has no focus offset; enter it in Equipment Setup → Relations, or focus through the filter in place.`

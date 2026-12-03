@@ -6,6 +6,7 @@ import { useSnapshot } from 'valtio'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
 import { DeviceLink } from '../equipment-control/DeviceLink'
 import { deviceAvailability, type RoleAvailability, roleAvailability } from '../equipment/availability'
+import { DarkFilterGuard } from '../equipment/DarkFilterGuard'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import type { RoleDevice } from '../equipment/useEquipment'
 import { formatAngularSize, formatExposureTime, formatFixed, formatSentence, formatSignedAngle, MISSING } from '../format'
@@ -92,10 +93,13 @@ export interface TargetCenteringPanelTarget {
 	readonly guideRotationUnanswered?: boolean
 	// Image the camera tab shows, whose latest solution can give the orientation; absent without one.
 	readonly imageId?: string
+	// Filter Wheel of the setup, warned about while it stands at the dark filter; absent for a camera that is not the Main
+	// Camera.
+	readonly wheel?: RoleDevice
 }
 
 // Target Centering panel sections of a camera.
-export function TargetCenteringSections({ device, availability, mount, guideOutput, settings: identity, rotator, guideRotationUnanswered = false, imageId }: TargetCenteringPanelTarget) {
+export function TargetCenteringSections({ device, availability, mount, guideOutput, settings: identity, rotator, guideRotationUnanswered = false, imageId, wheel }: TargetCenteringPanelTarget) {
 	const profiles = useSnapshot(profileState)
 	const runtime = useSnapshot(targetCenteringRuntime)
 	const operations = useSnapshot(operationsState)
@@ -196,6 +200,7 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 					)}
 				</Actions>
 				{!running && <BlockerNotice center={centerBlocker} verify={verifyBlocker} maximumCorrection={settings.maximumCorrection} />}
+				{!running && <DarkFilterGuard wheel={wheel} />}
 				{!running && mountAvailability.status === 'notSelected' && <EquipmentSetupButton />}
 				{blockingMount && (
 					<LinkButton className="self-start text-xs" onClick={() => navigate(routeState, { workspace: 'equipment', device: blockingMount.id })}>

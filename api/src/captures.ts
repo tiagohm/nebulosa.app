@@ -1,7 +1,7 @@
 import { basename, join } from 'path'
 import { formatTemporal, TIMEZONE } from 'nebulosa/src/astronomy/time/temporal'
 import { type Camera, type CameraTransferFormat, CLIENT, type Client } from 'nebulosa/src/devices/indi/device'
-import type { FailedOperationResult, OperationFailureReason, OperationResult } from 'nebulosa/src/devices/orchestration/operation'
+import { type FailedOperationResult, failedOperationResult, type OperationFailureReason, type OperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { type ResourceReservation, resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { numericKeyword } from 'nebulosa/src/io/formats/fits/util'
 import { type CameraCaptureHandle, type CameraCaptureSuspension, CameraCapturer, type CameraFrameGate, type CameraFramePathRequest, type CameraFramePreparation, writeFrameExclusively } from 'nebulosa/src/observation/capture/capture'
@@ -9,9 +9,11 @@ import type { CameraCaptureListener } from 'nebulosa/src/observation/capture/rep
 import { type CameraCaptureEvent, type CameraCaptureStart, type CameraCaptureTime, DEFAULT_CAMERA_CAPTURE_START } from 'nebulosa/src/observation/capture/types'
 import type { CaptureFrameRegistry } from './captureframes'
 import { type CommandErrorCode, type CommandRefusal, type CommandRequest, refusal, refusalResponse } from './commands'
+import type { CaptureDarkFilter, CaptureDarkFilterErrorCode, CaptureDarkFilterLoan, CaptureDarkFilterPlan, CaptureDarkFilterProgress, CaptureDarkFilters } from './darkfilter'
 import { DEFAULT_DATA_DIRECTORY } from './database'
 import type { DeviceRegistry } from './devices'
 import { type CaptureDither, type CaptureDitherErrorCode, type CaptureDitherLoan, type CaptureDitherPlan, type CaptureDithering, ditherBoundary } from './dithering'
+import { slotName } from './focusoffsets'
 import { errorResponse } from './http'
 import type { ImageAcquisition, ImageInfo, ImageStore } from './images'
 import { type OperationRegistry, settledResult, type ToolInvocation } from './operations'
@@ -40,6 +42,12 @@ import { type OperationRegistry, settledResult, type ToolInvocation } from './op
 // before the frame that follows each `everyFrames` frames taken, after the delay and never before the first frame or
 // after the last, and the dithering service runs each dither with the method of the request. The dither phase is
 // published, a failed dither ends the capture, and the capture ends only once its dithers gave back what they held.
+//
+// A DARK or BIAS capture may block the light with the dark filter of the Equipment Setup (darkfilter.ts): the wheel is
+// reserved from the admission, moves to the opaque slot before the first frame, is checked before every exposure and after
+// each frame, and goes back to the slot it found once the capture ended. A wheel that left the slot before a frame moves
+// back once, then fails the capture; a frame that ended with the wheel away from it fails the capture. A failed restore is
+// published with the outcome and never fails a capture that succeeded. The focuser is never moved.
 //
 // A capture never analyzes or solves its frames: star detection and plate solving are run on demand on the frames the
 // Images workspace shows, and Auto Focus measures its own frames.
@@ -117,6 +125,9 @@ export interface CaptureRequest extends CaptureSettings {
 	// Automatic dither between the frames of a fixed or loop LIGHT capture (see dithering.ts); absent, or on a single
 	// exposure or another frame type, the capture never dithers.
 	readonly dither?: CaptureDither
+	// Opaque slot of the setup's Filter Wheel a DARK or BIAS capture blocks the light with (see darkfilter.ts); refused with
+	// another frame type. Absent, the capture leaves the wheel alone.
+	readonly darkFilter?: CaptureDarkFilter
 }
 
 // Body of POST /api/connections/:id/cameras/:deviceId/capture: a capture request and the token of the request.
@@ -156,8 +167,8 @@ export interface CaptureAdmitted {
 }
 
 // Outcome of asking for a capture inside the process: the capture admitted, or why it was refused, the refusals of the
-// dither preflight included.
-export type CaptureAdmission = CaptureAdmitted | CommandRefusal<CommandErrorCode | CaptureDitherErrorCode>
+// dither and dark filter preflights included.
+export type CaptureAdmission = CaptureAdmitted | CommandRefusal<CommandErrorCode | CaptureDitherErrorCode | CaptureDarkFilterErrorCode>
 
 // Tool of the process asking to pause a capture (see CameraCaptures.suspendForMotion). Never serialized.
 export interface CaptureSuspensionRequester {
@@ -315,6 +326,8 @@ export interface CaptureSession {
 	readonly previewError?: string
 	// Dithers of the capture; absent when it does not dither.
 	readonly dither?: CaptureDitherProgress
+	// Dark filter of the capture; absent when it leaves the wheel alone.
+	readonly darkFilter?: CaptureDarkFilterProgress
 	// Pause asked by a tool of the process; absent when none was asked or the capture went on.
 	readonly suspension?: CaptureSuspensionState
 }
@@ -416,6 +429,10 @@ interface ActiveCapture {
 	readonly token: string
 	// Dithers of the capture, when its request asks for them.
 	readonly dither?: CaptureDitherPlan
+	// Dark filter of the capture, when its request asks for it.
+	readonly darkFilter?: CaptureDarkFilterPlan
+	// Why a frame ended with the wheel away from the dark filter, which fails the capture.
+	darkFault?: string
 	// Camera taking the frames.
 	readonly camera: Camera
 	// Latest frames of the session, by generation; older ones are forgotten (see FRAME_HISTORY).
@@ -441,6 +458,8 @@ interface Suspension {
 	paused?: CameraCaptureSuspension
 	// What the dither reservation lent to the tool, while it is lent.
 	loan?: CaptureDitherLoan
+	// What the dark filter reservation lent to the tool, while it is lent.
+	darkLoan?: CaptureDarkFilterLoan
 	// Whether the camera is lent to the tool, so frames the capturer publishes are the tool's, not this capture's.
 	lent: boolean
 }
@@ -547,8 +566,9 @@ export class CameraCaptures implements Disposable {
 
 	// Creates the service over the device registry. client resolves an open connection id to its client,
 	// operations holds and publishes every capture, images receives the frames, frames records them and closes their
-	// documents, and listener receives every capture event synchronously. capturesDir replaces DEFAULT_CAPTURES_DIR, and
-	// dithering runs the dithers requests ask for; without it, a request that dithers is refused.
+	// documents, and listener receives every capture event synchronously. capturesDir replaces DEFAULT_CAPTURES_DIR,
+	// dithering runs the dithers requests ask for, and darkFilters moves the wheel of the requests through the dark filter;
+	// without them, a request that asks for them is refused.
 	constructor(
 		readonly devices: DeviceRegistry,
 		readonly client: (connectionId: string) => Client | undefined,
@@ -558,6 +578,7 @@ export class CameraCaptures implements Disposable {
 		readonly listener: CaptureListener,
 		readonly capturesDir: string = DEFAULT_CAPTURES_DIR,
 		readonly dithering?: CaptureDithering,
+		readonly darkFilters?: CaptureDarkFilters,
 	) {
 		this.#capturer = new CameraCapturer(devices.cameras, operations.arbiter, {
 			capturesDir,
@@ -599,9 +620,10 @@ export class CameraCaptures implements Disposable {
 	}
 
 	// Awaits the gate of the frame sink, then the dither of the boundary, when the capture dithers before this frame, then
-	// the gate of the caller that admitted the capture, before a frame of a capture is prepared. The sink never fails the
-	// capture: a failing sink gate lets the frame go. A failed dither ends the capture with its failure, without exposing.
-	// The caller's gate answers for the frame (see CaptureAdmissionOptions.beforeFrame).
+	// the dark filter, then the gate of the caller that admitted the capture, before a frame of a capture is prepared. The
+	// sink never fails the capture: a failing sink gate lets the frame go. A failed dither, or a dark filter that cannot be
+	// kept, ends the capture with its failure, without exposing. The caller's gate answers for the frame (see
+	// CaptureAdmissionOptions.beforeFrame).
 	async #gate(capture: ActiveCapture, frame: CameraFramePreparation, signal: AbortSignal) {
 		const sink = this.#sink
 
@@ -618,6 +640,11 @@ export class CameraCaptures implements Disposable {
 			const failed = await this.#dither(capture, capture.dither, frame.generation, signal)
 			if (failed) return failed
 			if (!signal.aborted) capture.ditheredGeneration = frame.generation
+		}
+
+		if (capture.darkFilter && !signal.aborted) {
+			const failed = await this.#darkFilter(capture, capture.darkFilter, signal)
+			if (failed) return failed
 		}
 
 		return capture.beforeFrame && !signal.aborted ? await capture.beforeFrame(frame, signal) : undefined
@@ -641,6 +668,35 @@ export class CameraCaptures implements Disposable {
 
 		this.#update(capture, { dither: { completed: progress().completed + 1, settling: false } })
 		return undefined
+	}
+
+	// Keeps the wheel of a capture at its dark filter before a frame: moves it there before the first frame, and again once
+	// when it left since, such as after a loan of a pause, publishing the move and its outcome. Resolves the failure that ends
+	// the capture (a frame already ended away from the slot, a move that failed, or a wheel still away after moving back), or
+	// undefined once the wheel stands at the slot or the capture was interrupted.
+	async #darkFilter(capture: ActiveCapture, plan: CaptureDarkFilterPlan, signal: AbortSignal): Promise<FailedOperationResult | undefined> {
+		if (capture.darkFault) return failedOperationResult('unexpectedState', capture.darkFault)
+
+		for (let attempt = 0; ; attempt++) {
+			const progress = capture.session.darkFilter!
+			const fault = progress.state === 'pending' ? 'The wheel has not moved to the dark filter' : plan.check()
+			if (!fault) return undefined
+			if (attempt > 0) return failedOperationResult('unexpectedState', fault)
+
+			this.#update(capture, { darkFilter: { ...progress, state: 'moving' } })
+			const moved = await plan.enter(signal)
+			const from = plan.from()
+			const known = from === undefined ? {} : { from, fromName: slotName(plan.wheel, from) }
+			if (signal.aborted) return undefined
+
+			if (!moved.ok) {
+				const error = `${plan.wheel.name} did not reach the dark filter: ${moved.error ?? moved.reason}`
+				this.#update(capture, { darkFilter: { ...capture.session.darkFilter!, ...known, state: 'moving', error } })
+				return failedOperationResult(moved.reason, error)
+			}
+
+			this.#update(capture, { darkFilter: { ...capture.session.darkFilter!, ...known, state: 'inPlace' } })
+		}
 	}
 
 	// Returns the latest session and previewed frame of every camera.
@@ -684,15 +740,26 @@ export class CameraCaptures implements Disposable {
 		const key = resourceKey(camera)
 		if (this.#active.has(key) || !this.operations.admits(camera, options.invocation)) return refusal('The camera is busy', 409, 'busy')
 
-		// Only the fixed and loop LIGHT captures dither; nothing after the preparation refuses the capture, so what it took
-		// is always given back by the end of the capture.
+		// Only DARK and BIAS captures block the light with the dark filter, and only LIGHT captures dither, so a capture prepares
+		// one of them at most; nothing after the preparation refuses the capture, so what it took is always given back by the
+		// end of the capture.
+		const lightBlocked = request.frameType === 'DARK' || request.frameType === 'BIAS'
+		if (request.darkFilter && !lightBlocked) return refusal('Only DARK and BIAS frames are taken through the dark filter', 422, 'unsupported')
 		let dither: CaptureDitherPlan | undefined
+		let darkFilter: CaptureDarkFilterPlan | undefined
 
 		if (request.dither && request.frameType === 'LIGHT' && request.exposureMode !== 'single') {
 			if (!this.dithering) return refusal('Dithering is not available', 422, 'unsupported')
 			const prepared = this.dithering.prepare(request.dither, options.invocation)
 			if (!prepared.ok) return prepared
 			dither = prepared
+		}
+
+		if (request.darkFilter) {
+			if (!this.darkFilters) return refusal('The dark filter is not available', 422, 'unsupported')
+			const prepared = this.darkFilters.prepare(request.darkFilter, camera, options.invocation)
+			if (!prepared.ok) return prepared
+			darkFilter = prepared
 		}
 
 		const saving = request.output.mode === 'preview-save'
@@ -734,6 +801,7 @@ export class CameraCaptures implements Disposable {
 				count: request.exposureMode === 'loop' ? undefined : request.exposureMode === 'single' ? 1 : request.count,
 				startedAt: Date.now(),
 				...(dither && { dither: { completed: 0, settling: false } }),
+				...(request.darkFilter && { darkFilter: { slot: request.darkFilter.slot, name: request.darkFilter.name.trim(), state: 'pending' } }),
 			},
 			camera,
 			frames: new Map(),
@@ -742,6 +810,7 @@ export class CameraCaptures implements Disposable {
 			beforeFrame: options.beforeFrame,
 			token,
 			dither,
+			darkFilter,
 			invocation: options.invocation,
 		}
 
@@ -751,6 +820,13 @@ export class CameraCaptures implements Disposable {
 			listener: (event, path) => this.#reported(capture, event, path),
 			framePath: (frame) => this.#framePath(capture, frame),
 			beforeFrame: (frame, signal) => this.#gate(capture, frame, signal),
+			// The last word on the dark filter, right before each exposure, after the gate placed the wheel.
+			...(darkFilter && {
+				beforeExposure: () => {
+					const fault = darkFilter.check()
+					return fault ? failedOperationResult('unexpectedState', fault) : undefined
+				},
+			}),
 			suspendable: true,
 		})
 
@@ -761,17 +837,21 @@ export class CameraCaptures implements Disposable {
 		if (this.#recent.size > MAX_RECENT_CAPTURES) this.#recent.delete(this.#recent.keys().next().value!)
 		this.#update(capture, { sessionId: handle.id, operationId })
 
-		// A capture that dithers stays the running capture of its camera until its dithers gave back what they held, so its
-		// end, and a new capture of the camera, come only once nothing it commanded still moves.
+		// A capture that dithers or moved the wheel to its dark filter stays the running capture of its camera until its
+		// dithers gave back what they held and the wheel came back, so its end, and a new capture of the camera, come only
+		// once nothing it commanded still moves.
 		const end = async (result: Awaited<typeof handle.result>) => {
 			for (const [path, write] of this.#writes) if (write.capture === capture) this.#writes.delete(path)
 			this.#notify((sink) => sink.captureEnded(handle.id, connectionId, deviceId))
 			if (capture.dither) await capture.dither.finish().catch((error: unknown) => console.error('capture: the dithers could not give back what they held', error))
+			if (capture.darkFilter) await this.#restoreDarkFilter(capture, capture.darkFilter)
 			if (this.#active.get(key) === capture) this.#active.delete(key)
 
 			// A dither interrupted by a stop or an abort no longer settles once the capture ended, and a pause ends with it.
 			const ended = { endedAt: Date.now(), exposure: undefined, delay: undefined, suspension: undefined, ...(capture.session.dither && { dither: { ...capture.session.dither, settling: false } }) }
-			if (result.ok) this.#update(capture, { phase: capture.session.stopping ? 'stopped' : 'completed', ...ended })
+			// A frame that ended with the wheel away from the dark filter may hold light, so the capture did not do what it was asked.
+			if (result.ok && capture.darkFault) this.#update(capture, { phase: 'failed', reason: 'unexpectedState', error: capture.darkFault, ...ended })
+			else if (result.ok) this.#update(capture, { phase: capture.session.stopping ? 'stopped' : 'completed', ...ended })
 			else this.#update(capture, { phase: result.reason === 'aborted' ? 'aborted' : 'failed', reason: result.reason, error: result.error, ...ended })
 			capture.ended.resolve(capture.session)
 		}
@@ -797,6 +877,16 @@ export class CameraCaptures implements Disposable {
 		if (this.#running(connectionId, deviceId)?.session.sessionId !== sessionId) return errorResponse('No capture with this id is running on this camera', 404, 'notFound')
 		const aborted = await this.abortSession(sessionId)
 		return aborted === 'unsupported' ? errorResponse('The camera cannot abort an exposure', 409, 'unsupported') : new Response(null, { status: 204 })
+	}
+
+	// Moves the wheel of an ended capture back from its dark filter, publishing the restore and its outcome.
+	async #restoreDarkFilter(capture: ActiveCapture, plan: CaptureDarkFilterPlan) {
+		const progress = () => capture.session.darkFilter!
+		const from = plan.from()
+		if (from !== undefined && from !== progress().slot) this.#update(capture, { darkFilter: { ...progress(), from, fromName: slotName(plan.wheel, from), state: 'restoring' } })
+		const restored = await plan.finish()
+		if (restored.state === 'restored') this.#update(capture, { darkFilter: { ...progress(), state: 'restored', error: undefined } })
+		else if (restored.state === 'notRestored') this.#update(capture, { darkFilter: { ...progress(), state: 'notRestored', error: restored.error } })
 	}
 
 	// Stops a running capture session after the exposure in flight, which is still saved. Returns whether the session
@@ -879,11 +969,14 @@ export class CameraCaptures implements Disposable {
 			suspension.paused = result.suspension
 			suspension.lent = true
 
-			// No dither runs at the boundary, so what the capture reserved for its dithers is free to lend.
-			const lending = capture.dither?.lend(requester.reservation) ?? { ok: true }
+			// No dither nor move of the dark filter runs at the boundary, so what the capture reserved for them is free to lend.
+			const dithers = capture.dither?.lend(requester.reservation) ?? { ok: true }
+			const darkFilter = dithers.ok ? (capture.darkFilter?.lend(requester.reservation) ?? { ok: true }) : undefined
+			const refused = !dithers.ok ? dithers.error : darkFilter && !darkFilter.ok ? darkFilter.error : undefined
 
-			if (!lending.ok) {
-				admission.resolve(refusal(lending.error, 409, 'busy'))
+			if (refused !== undefined) {
+				if (dithers.ok) dithers.loan?.return()
+				admission.resolve(refusal(refused, 409, 'busy'))
 
 				if (result.suspension.resume().ok) {
 					suspension.lent = false
@@ -898,7 +991,8 @@ export class CameraCaptures implements Disposable {
 				return
 			}
 
-			suspension.loan = lending.loan
+			if (dithers.ok) suspension.loan = dithers.loan
+			if (darkFilter?.ok) suspension.darkLoan = darkFilter.loan
 			this.#update(capture, { phase: 'paused', exposure: undefined, delay: undefined, suspension: { holder: requester.holder, state: 'suspended' } })
 			admission.resolve({ status: 'suspended', handle: this.#suspensionHandle(capture, suspension, result.suspension) })
 		})
@@ -939,6 +1033,11 @@ export class CameraCaptures implements Disposable {
 			// A capture that finished already gave its dither reservation up; what was lent then goes with the tool's.
 			if (!suspension.loan.return()) return 'busy'
 			suspension.loan = undefined
+		}
+
+		if (suspension.darkLoan) {
+			if (!suspension.darkLoan.return()) return 'busy'
+			suspension.darkLoan = undefined
 		}
 
 		return 'reclaimed'
@@ -1011,11 +1110,20 @@ export class CameraCaptures implements Disposable {
 				break
 			case 'exposureFinished':
 				this.#update(capture, { phase: 'reading', exposure: event.frameProgress })
+				this.#checkDarkFilter(capture, event.generation)
 				break
 			case 'waiting':
 				this.#update(capture, { phase: 'waiting', delay: event.frameProgress })
 				break
 		}
+	}
+
+	// Records that the frame of generation ended with the wheel away from the dark filter, which fails the capture before
+	// its next frame or at its end.
+	#checkDarkFilter(capture: ActiveCapture, generation: number) {
+		if (!capture.darkFilter || capture.darkFault || capture.suspension?.lent || capture.session.darkFilter?.state !== 'inPlace') return
+		const fault = capture.darkFilter.check()
+		if (fault) capture.darkFault = `Frame ${generation} may hold light: ${fault} while it was exposed`
 	}
 
 	// Counts a decoded frame and queues it for preview. The bytes are the toolkit's buffer, copied here

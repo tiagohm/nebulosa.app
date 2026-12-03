@@ -19,6 +19,7 @@ import { CameraSessionRegistry } from './camerasessions'
 import { type CaptureFrameRegistry, captureFrameId } from './captureframes'
 import { type CaptureSnoop, DEFAULT_CAPTURES_DIR, exposureProgressListener, frameName, snoopedDevices } from './captures'
 import { busy, type ClientResolver, type CommandRequest, connectedDevice, unsupported } from './commands'
+import { darkSlotFault, darkSlotProblem } from './darkfilter'
 import {
 	advanceTemperatureTrace,
 	advanceThermalHold,
@@ -37,6 +38,7 @@ import { type DarkCapturePlan, type DarkFrameRecord, type DarkFrameVerdict, type
 import type { DeviceRegistry } from './devices'
 import { type CameraBindings, NO_CAMERA_BINDINGS } from './equipmentcatalog'
 import { publishFrame } from './flatwizard'
+import { slotName } from './focusoffsets'
 import { errorResponse } from './http'
 import type { ImageStore } from './images'
 import { type OperationDevice, type OperationProgressReporter, type OperationRegistry, settledResult } from './operations'
@@ -136,6 +138,7 @@ export type DarkLibraryWizardErrorCode =
 	| 'protectionUnavailable'
 	| 'protectionUnverified'
 	| 'invalidFilterSlot'
+	| 'darkFilterStale'
 	| 'temperatureUnavailable'
 	| 'temperatureTimeout'
 	| 'staleStep'
@@ -420,11 +423,6 @@ function sensorOf(camera: Camera) {
 	const { max: width } = camera.frame.width
 	const { max: height } = camera.frame.height
 	return width > 0 && height > 0 ? { width, height } : undefined
-}
-
-// Returns the name of a slot as the wheel reports it.
-function slotName(wheel: Pick<Wheel, 'names'>, slot: number) {
-	return wheel.names[slot]?.trim() || `Filter ${slot + 1}`
 }
 
 // Returns a failure with a detail meant for people, keeping its reason.
@@ -785,7 +783,8 @@ export class DarkLibraryWizardSessions implements Disposable {
 	// Returns what no longer stands of the verified protection, or undefined when everything does. Read synchronously, so
 	// it can decide the very next exposure.
 	#protectionFault({ plan: { protection } }: Session, { wheel, panel, cover }: SessionDevices): string | undefined {
-		if (protection.darkFilter && wheel && (!wheel.connected || wheel.moving || wheel.position !== protection.darkFilter.slot)) return `${wheel.name} left the dark slot`
+		const darkFault = protection.darkFilter && wheel && darkSlotFault(wheel, protection.darkFilter.slot)
+		if (darkFault) return darkFault
 		if (protection.closeCover && cover && (!cover.connected || cover.parking || !cover.parked)) return `${cover.name} is no longer closed`
 		if (protection.panelOff && panel && (!panel.connected || panel.enabled)) return `${panel.name} light is no longer off`
 		return undefined
@@ -1310,7 +1309,8 @@ function medianLevels(frames: readonly (readonly DarkPlaneMeasurement[])[]) {
 
 // Returns the response refusing a plan on the devices of a session, or undefined when they can run it. These are facts
 // about the devices, not about the request: a selected device that is missing or cannot do its part blocks the start
-// rather than being replaced by a manual step, and a wheel would otherwise clamp a slot it does not have to one it has.
+// rather than being replaced by a manual step, and a wheel would otherwise clamp a slot it does not have to one it has. A
+// dark slot the wheel names otherwise than the Equipment Setup did may no longer hold the opaque blank, so it is refused.
 function usable(plan: DarkCapturePlan, { camera, wheel, panel, cover }: SessionDevices): Response | undefined {
 	const { darkFilter, closeCover, panelOff } = plan.protection
 	const missing = (what: string) => errorResponse(`${what} is selected but not available`, 409, 'protectionUnavailable')
@@ -1320,6 +1320,8 @@ function usable(plan: DarkCapturePlan, { camera, wheel, panel, cover }: SessionD
 	if (panelOff && !panel) return missing('The flat panel')
 	if (closeCover && cover && !cover.canPark) return unsupported('The cover cannot be opened and closed')
 	if (darkFilter && wheel && !(darkFilter.slot < wheel.count)) return errorResponse(`The wheel has no slot ${darkFilter.slot + 1}`, 422, 'invalidFilterSlot')
+	const stale = darkFilter && wheel && darkSlotProblem(wheel, darkFilter.slot, darkFilter.name)
+	if (stale) return errorResponse(stale.error, stale.status, stale.code)
 	if (plan.groups.some((group) => group.temperature !== undefined) && !(camera.canSetTemperature && camera.hasThermometer)) return errorResponse('The camera cannot set and report a target temperature', 422, 'temperatureUnavailable')
 	return undefined
 }

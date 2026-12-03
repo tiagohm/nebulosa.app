@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { proxy } from 'valtio'
 import { activeProfile, assignDevice, newProfile, type ProfileState, selectConnection } from '../profile/profile'
-import { focusOffsetPreview, focusOffsetRows, focusOffsetSnapshot, hasFocusOffsets, relativeOffset, saveCalibratedOffsets, sameFilterName, setFocusOffset, setupFocusOffsets, setupFocusOffsetTable } from './focusoffsets'
+import { clearDarkFilter, setDarkFilter } from './darkfilter'
+import { sameFilterName } from './filterslots'
+import { focusOffsetPreview, focusOffsetRows, focusOffsetSnapshot, hasFocusOffsets, relativeOffset, saveCalibratedOffsets, setFocusOffset, setupFocusOffsets, setupFocusOffsetTable } from './focusoffsets'
 
 const WHEEL = { count: 4, names: ['L', 'Ha', ' oiii ', ''] }
 
@@ -66,6 +68,28 @@ describe('focus offsets', () => {
 		expect(focusOffsetPreview(offsets, WHEEL, 2, 0)).toBe('The focuser does not move: no focus offset for oiii.')
 		expect(focusOffsetPreview(offsets, WHEEL, 1, 1)).toBe('The focuser does not move.')
 		expect(focusOffsetPreview([5, 5], WHEEL, 0, 1)).toBe('The focuser does not move: both filters have the same offset.')
+	})
+
+	test('the dark filter has no offset, even one saved before it was designated, and the preview says why the focuser stays', () => {
+		const state = load()
+		setFocusOffset(state, 0, 'L', 0)
+		setFocusOffset(state, 1, 'Ha', 40)
+		setFocusOffset(state, 2, 'OIII', 25)
+		const table = setupFocusOffsetTable(activeProfile(state))
+		expect(focusOffsetSnapshot(table, WHEEL, 2)).toEqual([0, 40, null, null])
+		expect(focusOffsetRows(table, WHEEL, 2)[2]).toMatchObject({ slot: 2, dark: true, entry: { offset: 25 } })
+		expect(hasFocusOffsets(table, WHEEL, 0)).toBeTrue()
+
+		setDarkFilter(state, 2, 'oiii')
+		expect(setupFocusOffsets(activeProfile(state), WHEEL, 'server')?.offsets).toEqual([0, 40, null, null])
+		// Clearing the designation brings the hidden offset back.
+		clearDarkFilter(state)
+		expect(setupFocusOffsets(activeProfile(state), WHEEL, 'server')?.offsets).toEqual([0, 40, 25, null])
+
+		const offsets = [0, 40, null, null]
+		expect(focusOffsetPreview(offsets, WHEEL, 0, 2, 2)).toBe('The focuser stays: dark filter.')
+		expect(focusOffsetPreview(offsets, WHEEL, 2, 1, 2)).toBe('The focuser stays: the dark filter has no focus offset. The focus is still the one of the filter you focused in.')
+		expect(focusOffsetPreview(offsets, WHEEL, 0, 1, 2)).toBe('The focuser moves +40 steps.')
 	})
 
 	test('offsets are shown relative to a filter, and a calibration keeps the reference', () => {

@@ -18,7 +18,7 @@ Auto Focus gives the operator, and the automations that run unattended, a measur
 - Takes its frames through the shared camera capturer with the camera settings of Camera Acquisition and its own exposure time, snooping the setup's mount, filter wheel, and rotator into them.
 - Measures each frame with [Star Detection](star-detection.md), using the profile's detection settings.
 - Records every frame in the [Capture Frames](capture-frames.md) registry so the camera tab shows it; frames are auxiliary and never saved as captures.
-- Focuses through a focus filter with the [Focus Offsets](focus-offsets.md) of the Equipment Setup when asked, changing the wheel to it and back.
+- Focuses through a focus filter with the [Focus Offsets](focus-offsets.md) of the Equipment Setup when asked, changing the wheel to it and back; the [Dark Filter](dark-filter.md) is never one, and the panel warns while the wheel stands at it.
 - The [Meridian Flip Executor](meridian-flip-executor.md) composes it inside its reservation after a flip, and the calibration of the [Focus Offsets](focus-offsets.md) runs it through each filter.
 - An [Equipment Control](equipment-control.md) stop of either device cancels it, and its outcome raises a [notification](notifications.md).
 

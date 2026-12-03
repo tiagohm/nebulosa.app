@@ -25,6 +25,7 @@ With the offsets of a filter set known, a filter change keeps the focus, so the 
 - Offsets are relative: only differences matter, and the change moves the focuser from where it stands, which assumes it is in focus for the filter in place.
 - They are applied only inside a filter change, computed on the server from the slot the wheel reports once the change holds it; the tab sends the offsets it resolved when the change started.
 - A slot without an offset is unknown, never zero: a change from or to it moves only the wheel.
+- The [Dark Filter](dark-filter.md) of the setup never has an offset, even one saved before it was designated, so a change to it moves no focuser and a change from it keeps the focus of the filter in place before it; the calibration never measures it.
 - An offset keeps the slot name it was entered for; once the wheel names the slot otherwise, it is unknown until entered again or kept for the new name.
 - The wheel moves first, since it cannot be stopped; a focuser target outside the travel refuses the change before anything moves, and a focuser failure after the wheel moved names the new filter and leaves the error to the operator, without compounding at the next change.
 - Offsets are in the logical counter of one focuser; another focuser has its own table, and a sync of the counter does not invalidate them. No conversion to microns, no temperature compensation, and no import from drivers.

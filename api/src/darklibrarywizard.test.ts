@@ -15,6 +15,7 @@ import { AppDatabase } from './database'
 import { FlatPanelCommands } from './flatpanels'
 import { FocuserBacklashStore } from './focuserbacklash'
 import { FocuserCommands } from './focusers'
+import { slotName } from './focusoffsets'
 import { ImageStore } from './images'
 import { type OperationEvent, OperationRegistry } from './operations'
 import { WheelCommands } from './wheels'
@@ -280,7 +281,7 @@ describe('Dark Library Wizard sessions', () => {
 	test('every protection is applied in order, verified, restored, and left off', async () => {
 		const { id, cameraId, wizard, directory, wheel, panel, cover, panels, operations, wheelDevice, panelDevice, coverDevice, events, summary, ended } = await setup()
 		expect(await panels.commander.enable(operations.coordinator, panel)).toMatchObject({ ok: true })
-		const body = request(directory, { groups: [{ exposure: 1, count: 1 }], protection: { darkFilter: { slot: 2 }, closeCover: true, panelOff: true, verifyFirstFrame: true }, wheel: wheelDevice, panel: panelDevice, cover: coverDevice })
+		const body = request(directory, { groups: [{ exposure: 1, count: 1 }], protection: { darkFilter: { slot: 2, name: slotName(wheel, 2) }, closeCover: true, panelOff: true, verifyFirstFrame: true }, wheel: wheelDevice, panel: panelDevice, cover: coverDevice })
 		await start(wizard, id, cameraId, body)
 
 		await waitUntil(() => summary()?.state === 'exposing')
@@ -333,9 +334,15 @@ describe('Dark Library Wizard sessions', () => {
 		expect(missing.status).toBe(409)
 		expect(await missing.json()).toMatchObject({ code: 'protectionUnavailable' })
 
-		const slot = wizard.start(id, cameraId, request(directory, { protection: { ...protection, darkFilter: { slot: wheel.count } }, wheel: wheelDevice }))
+		const slot = wizard.start(id, cameraId, request(directory, { protection: { ...protection, darkFilter: { slot: wheel.count, name: 'Dark' } }, wheel: wheelDevice }))
 		expect(slot.status).toBe(422)
 		expect(await slot.json()).toMatchObject({ code: 'invalidFilterSlot' })
+		expect(wheel.position).toBe(0)
+
+		// The Equipment Setup designated the slot under another name, so it may no longer hold the opaque blank.
+		const stale = wizard.start(id, cameraId, request(directory, { protection: { ...protection, darkFilter: { slot: 2, name: `${slotName(wheel, 2)} renamed` } }, wheel: wheelDevice }))
+		expect(stale.status).toBe(409)
+		expect(await stale.json()).toMatchObject({ code: 'darkFilterStale' })
 		expect(wheel.position).toBe(0)
 
 		expect(events).toHaveLength(0)
@@ -398,7 +405,7 @@ describe('Dark Library Wizard sessions', () => {
 
 	test('a device that leaves its verified state stops the frames until it returns', async () => {
 		const { id, cameraId, wizard, directory, summary, ended, confirm, operations, wheel, wheelDevice, pending, client } = await setup()
-		const { sessionId } = await start(wizard, id, cameraId, request(directory, { groups: [{ exposure: 0.01, count: 2 }], protection: { darkFilter: { slot: 2 }, closeCover: false, panelOff: false, verifyFirstFrame: true }, wheel: wheelDevice }))
+		const { sessionId } = await start(wizard, id, cameraId, request(directory, { groups: [{ exposure: 0.01, count: 2 }], protection: { darkFilter: { slot: 2, name: slotName(wheel, 2) }, closeCover: false, panelOff: false, verifyFirstFrame: true }, wheel: wheelDevice }))
 		expect(wizard.pause(sessionId).status).toBe(204)
 		await waitUntil(() => summary()?.state === 'paused')
 

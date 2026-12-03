@@ -13,6 +13,7 @@ import { CloseApproachesService, createCloseApproachRoutes } from './closeapproa
 import { type ConnectionStatus, type ConnectRequest, connections, createConnectionRoutes } from './connection'
 import { createAlpacaDiscoveryRoutes } from './connection.discovery'
 import { CoverCommands, createCoverRoutes } from './covers'
+import { CaptureDarkFilters } from './darkfilter'
 import { createDarkLibraryWizardRoutes, DarkLibraryWizardSessions } from './darklibrarywizard'
 import { DarkLibraryWizardAnalyzer } from './darklibrarywizard.analysis'
 import { createDarvRoutes, DarvSessions } from './darv'
@@ -178,6 +179,7 @@ export type {
 	CaptureSuspensionState,
 	CaptureStartResponse,
 } from './captures'
+export type { CaptureDarkFilter, CaptureDarkFilterErrorCode, CaptureDarkFilterProgress, CaptureDarkFilterState } from './darkfilter'
 export type { CaptureDither, CaptureDitherErrorCode, GuidedCaptureDither, MountCaptureDither, PulseCaptureDither, SlewCaptureDither } from './dithering'
 export type {
 	CaptureFrameAvailability,
@@ -1245,9 +1247,12 @@ const guiding = new GuidingSessions(connections.devices, (id) => connections.cli
 // the mount and guide output commands, refusing a GoTo dither the Meridian Flip Monitor or the geometry says could flip.
 const dithering = new CaptureDithering(connections.devices, (id) => connections.client(id), operations, guiding, { mount: mounts.commander, guideOutput: guideOutputs.commander }, meridianFlip)
 
+// Dark filters of the camera captures, moving the wheels with the commander of the wheel commands.
+const darkFilters = new CaptureDarkFilters(connections.devices, (id) => connections.client(id), operations, wheels.commander)
+
 // Camera captures over the devices of the open connections, their frames entering the image store, dithering between
-// their frames when their request asks for it.
-const captures = new CameraCaptures(connections.devices, (id) => connections.client(id), operations, images, captureFrames, publish, undefined, dithering)
+// their frames and blocking the light with the dark filter when their request asks for it.
+const captures = new CameraCaptures(connections.devices, (id) => connections.client(id), operations, images, captureFrames, publish, undefined, dithering, darkFilters)
 
 // Auto Focus sessions of the cameras of the open connections, taking their frames with the capturer of the captures,
 // moving the focusers with their backlash compensation, and changing to and from a focus filter through the wheel commands.

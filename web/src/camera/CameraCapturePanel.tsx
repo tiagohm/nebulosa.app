@@ -2,17 +2,23 @@ import type { CameraCapabilities, CaptureFrame, CaptureOutputMode, CaptureReques
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
-import type { RoleAvailability } from '../equipment/availability'
+import { type RoleAvailability, roleAvailability } from '../equipment/availability'
+import { darkFilterRequest, darkFilterStatus, setupDarkFilter } from '../equipment/darkfilter'
+import { DarkFilterGuard } from '../equipment/DarkFilterGuard'
+import { filterSlotName } from '../equipment/filterslots'
+import type { RoleDevice } from '../equipment/useEquipment'
 import { FileExplorerModal } from '../files/FileExplorerModal'
 import { formatClockDuration, formatTemperature, formatExposureTime, formatZonedDateTime, formatSentence } from '../format'
 import { cameraTabKey, releaseCameraFrame } from '../images/cameratabs'
 import { captureFramesState } from '../images/captureframes'
 import { imagesState } from '../images/images'
 import { useActiveTimeZone } from '../location/useLocation'
+import { operationsState } from '../operations'
 import { acquisitionSettings, activeProfile, exposureSettings, profileState, setAcquisitionSettings, setExposureSettings } from '../profile/profile'
 import type { CameraAcquisitionSettings, CameraExposureSettings, CameraIdentity } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { Button } from '../ui/Button'
+import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
 import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
@@ -22,7 +28,7 @@ import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import { TextInput } from '../ui/TextInput'
 import { useNow } from '../useNow'
-import { abortCapture, cameraKey, captureElapsed, captureFrames, captureRemaining, captureRequest, captureRuntime, captureRunning, captureStatus, FILE_STATE_LABELS, fileState, resumeCapture, startCapture, stopCapture } from './capture'
+import { abortCapture, cameraKey, captureDarkFilterText, captureElapsed, captureFrames, captureRemaining, captureRequest, captureRuntime, captureRunning, captureStatus, FILE_STATE_LABELS, fileState, resumeCapture, startCapture, stopCapture } from './capture'
 import { type DitherDevices, DitheringSection, useCaptureDither } from './DitheringSection'
 import { CameraSettings, ExposureSection } from './ExposureSettings'
 
@@ -35,7 +41,11 @@ import { CameraSettings, ExposureSection } from './ExposureSettings'
 // Acquisition form, both kept in the profile; the capture it starts is the server's, run on the camera the panel targets when it starts, and
 // shown here from the server state whichever tab started it. A capture started here releases a frame its camera tab held for analysis. Controls that would change a running capture are
 // disabled; a control the camera does not support is not shown, and the values sent are fitted to the camera's
-// reported capabilities. Every capture snoops the devices of its target into its frame headers.
+// reported capabilities. Every capture snoops the devices of its target into its frame headers. A DARK or BIAS capture of
+// the Main Camera goes through the dark filter of the Equipment Setup while it designates a usable one, unless the
+// operator unchecks it for this capture: the wheel moves there before the first frame and back after the last, and the
+// focuser never moves; nothing analyzes the frames for light, so the designation is the operator's word. A LIGHT or FLAT
+// capture warns while the wheel stands at the dark filter.
 
 // Acquisition modes, in display order.
 const EXPOSURE_MODES: readonly CaptureRequest['exposureMode'][] = ['single', 'fixed', 'loop']
@@ -81,13 +91,17 @@ export interface CameraAcquisitionTarget {
 	readonly snoop: CaptureSnoop
 	// Devices of the setup the dithers of the camera use; absent for a camera that is not the Main Camera, which never dithers.
 	readonly dither?: DitherDevices
+	// Filter Wheel of the setup, whose dark filter the light-blocked frames go through; absent for a camera that is not the
+	// Main Camera, which never moves the wheel.
+	readonly wheel?: RoleDevice
 }
 
 // Camera Acquisition panel sections of a camera.
-export function CameraAcquisitionSections({ device, availability, settings: camera, snoop, dither: ditherDevices }: CameraAcquisitionTarget) {
+export function CameraAcquisitionSections({ device, availability, settings: camera, snoop, dither: ditherDevices, wheel }: CameraAcquisitionTarget) {
 	const profiles = useSnapshot(profileState)
 	const runtime = useSnapshot(captureRuntime)
 	const control = useSnapshot(controlRuntime)
+	const operations = useSnapshot(operationsState)
 	const profile = activeProfile(profiles)
 	const exposure = exposureSettings(profile.settings, camera)
 	const settings = acquisitionSettings(profile.settings, camera)
@@ -101,6 +115,19 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 	const locked = running || pending
 	const [choosingDirectory, setChoosingDirectory] = useState(false)
 	const dither = useCaptureDither(camera, settings, ditherDevices)
+	// Whether the next light-blocked capture goes through the dark filter; transient, checked again for every panel.
+	const [useDarkFilter, setUseDarkFilter] = useState(true)
+	const wheelAssigned = wheel !== undefined && wheel.status !== 'notSelected'
+	const wheelState = wheelAssigned ? watchedDeviceState(control, 'wheel', wheel.device) : undefined
+	const wheelSlots = wheelState?.connected && wheelState.count > 0 ? wheelState : undefined
+	const darkEntry = wheelAssigned ? setupDarkFilter(profile) : undefined
+	const darkStatus = darkFilterStatus(darkEntry, wheelSlots)
+	const lightBlocked = settings.frameType === 'DARK' || settings.frameType === 'BIAS'
+	// The dark filter is offered for a light-blocked capture while the setup designates one its wheel does not name otherwise.
+	const darkOffered = lightBlocked && darkEntry !== undefined && darkStatus !== 'stale'
+	const darkFilter = darkOffered && useDarkFilter ? darkFilterRequest(darkEntry, wheelSlots) : undefined
+	const wheelAvailability = wheelAssigned ? roleAvailability('FILTER_WHEEL', wheel, operations) : undefined
+	const darkBlocker = darkOffered && useDarkFilter ? (wheelAvailability?.status !== 'ready' ? wheelAvailability?.message : darkFilter ? undefined : 'The Filter Wheel does not report its slots.') : undefined
 
 	// Updates fields of the camera's Camera Acquisition form.
 	function update(patch: Partial<CameraAcquisitionSettings>) {
@@ -121,13 +148,21 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 	async function start() {
 		if (!device || !key) return
 		if (dither.blocker) return
-		await startCapture(captureRuntime, device.connectionId, device.id, { ...captureRequest(exposure, settings, capabilities), snoop, ...(dither.dither && { dither: dither.dither }) })
+		if (darkBlocker) return
+		const wheelDevice = wheel?.device
+		await startCapture(captureRuntime, device.connectionId, device.id, {
+			...captureRequest(exposure, settings, capabilities),
+			snoop,
+			...(dither.dither && { dither: dither.dither }),
+			...(darkFilter && wheelDevice && { darkFilter: { wheel: { connectionId: wheelDevice.connectionId, deviceId: wheelDevice.id }, ...darkFilter } }),
+		})
 		if (!captureRuntime.errors[key]) await releaseCameraFrame(imagesState, cameraTabKey(device.connectionId, device.id), captureFramesState)
 	}
 
 	const xisf = capabilities?.transferFormats.includes('XISF') === true
-	// Why a new capture cannot start: the camera is not ready, or the dither it should do cannot be done.
-	const blocker = availability.status !== 'ready' ? availability.message : dither.blocker
+	// Why a new capture cannot start: the camera is not ready, the dither it should do cannot be done, or the dark filter it
+	// should go through cannot be used.
+	const blocker = availability.status !== 'ready' ? availability.message : (dither.blocker ?? (darkBlocker && `${formatSentence(darkBlocker)} Uncheck Use dark filter to capture without it.`))
 	// A single exposure never dithers, so the Dithering section is left out for it.
 	const dithers = (running && session ? session.request.exposureMode : settings.exposureMode) !== 'single'
 
@@ -135,6 +170,14 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 		<>
 			<ExposureSection settings={exposure} capabilities={capabilities} disabled={locked} onChange={updateExposure}>
 				<Select label="Frame type" options={FRAME_TYPES} value={settings.frameType} disabled={locked} onChange={(frameType) => update({ frameType })} />
+				{darkOffered && darkEntry && (
+					<>
+						<Checkbox label={`Use dark filter (slot ${darkEntry.slot + 1}: ${wheelSlots ? filterSlotName(wheelSlots, darkEntry.slot) : darkEntry.name})`} checked={useDarkFilter} disabled={locked} onChange={setUseDarkFilter} />
+						{useDarkFilter && <Notice>The wheel moves to the dark filter before the first frame and back after the last; the focuser never moves. Nothing checks the frames for light: most wheels are not light-tight.</Notice>}
+					</>
+				)}
+				{lightBlocked && darkStatus === 'stale' && darkEntry && <Notice warning>{`The dark filter of the Equipment Setup was set for ${darkEntry.name}, which the wheel no longer names; set it again in Equipment Setup to use it.`}</Notice>}
+				{!lightBlocked && <DarkFilterGuard wheel={wheel} />}
 			</ExposureSection>
 			<CollapsibleSection id="images.camera-acquisition.acquisition" title="Acquisition">
 				<SegmentedControl label="Mode" options={EXPOSURE_MODES} value={settings.exposureMode} format={(mode) => EXPOSURE_MODE_LABELS[mode]} disabled={locked} onChange={(exposureMode) => update({ exposureMode })} />
@@ -269,7 +312,7 @@ function CaptureState({ session }: CaptureStateProps) {
 	const timeZone = useActiveTimeZone()
 
 	const progress = session.phase === 'exposing' ? session.exposure?.progress : session.phase === 'waiting' ? session.delay?.progress : undefined
-	const { dither } = session
+	const { dither, darkFilter } = session
 	const status = captureStatus(session)
 	const frames = captureFrames(session)
 	const remaining = captureRemaining(session)
@@ -285,8 +328,10 @@ function CaptureState({ session }: CaptureStateProps) {
 				{remaining !== undefined && <DataRow label="Time left">{`at least ${formatClockDuration(remaining)}`}</DataRow>}
 				{session.endedAt !== undefined && <DataRow label="Ended">{formatZonedDateTime(session.endedAt, timeZone)}</DataRow>}
 				{dither && <DataRow label="Dithers">{String(dither.completed)}</DataRow>}
+				{darkFilter && <DataRow label="Dark filter">{captureDarkFilterText(darkFilter)}</DataRow>}
 			</DataList>
 			{dither?.error && <Notice error>{formatSentence(dither.error)}</Notice>}
+			{darkFilter?.state === 'notRestored' && <Notice warning>{`The Filter Wheel stayed at the dark filter (slot ${darkFilter.slot + 1})${darkFilter.error ? `: ${darkFilter.error}` : ''}.`}</Notice>}
 			{session.phase === 'failed' && session.captured > 0 && (
 				<Notice>
 					The capture did not complete: {session.captured} frames taken, {session.saved} saved.

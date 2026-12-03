@@ -16,7 +16,7 @@ It is the operator's place for direct manual control and inspection of each devi
 - Hosts the [INDI Properties](indi-properties.md) and [INDI Messages](indi-messages.md) views of a device.
 - Device links of the camera operations, [Mount Remote Control](mount-remote-control.md), the [Mount Pointing Model](mount-pointing-model.md), the status bar, and [Notifications](notifications.md) open a device here.
 - Its manual Flip only moves the mount and links to [Meridian Flip](meridian-flip.md).
-- A filter change of the setup's Filter Wheel applies the [Focus Offsets](focus-offsets.md) of the setup, moving its Focuser too, unless the operator unchecks it for that change.
+- A filter change of the setup's Filter Wheel applies the [Focus Offsets](focus-offsets.md) of the setup, moving its Focuser too, unless the operator unchecks it for that change; a change to the [Dark Filter](dark-filter.md) carries none.
 
 ## Rules and Limitations
 

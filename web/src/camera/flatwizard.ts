@@ -209,9 +209,10 @@ export function flatWizardRequest(settings: Readonly<FlatWizardSettings>, exposu
 
 // Returns why no session can start now, or undefined when one can, from the availability of the camera and of the
 // assigned wheel, panel, and cover (absent when not assigned, so manual or left as it is), the slots and names that
-// wheel reports (absent while unknown), and the form. An assigned device that cannot be used blocks the start
-// instead of being replaced by a manual step. The server checks again.
-export function flatWizardBlocker(camera: RoleAvailability, wheel: RoleAvailability | undefined, panel: RoleAvailability | undefined, settings: Readonly<FlatWizardSettings>, wheelState?: Pick<WheelState, 'count' | 'names'>, cover?: RoleAvailability): string | undefined {
+// wheel reports (absent while unknown), the form, and dark, the dark filter of the Equipment Setup (0-based), which is
+// never a flat filter. An assigned device that cannot be used blocks the start instead of being replaced by a manual step.
+// The server checks again.
+export function flatWizardBlocker(camera: RoleAvailability, wheel: RoleAvailability | undefined, panel: RoleAvailability | undefined, settings: Readonly<FlatWizardSettings>, wheelState?: Pick<WheelState, 'count' | 'names'>, cover?: RoleAvailability, dark?: number): string | undefined {
 	if (camera.status !== 'ready') return camera.message
 	if (wheel && wheel.status !== 'ready') return wheel.message
 	if (panel && panel.status !== 'ready') return panel.message
@@ -221,6 +222,7 @@ export function flatWizardBlocker(camera: RoleAvailability, wheel: RoleAvailabil
 	for (const filter of settings.filters) {
 		const name = flatWizardFilterName(wheel ? (wheelState?.names ?? []) : undefined, filter.slot, filter.name)
 		if (wheel && wheelState && filter.slot >= wheelState.count) return `The wheel has no slot ${filter.slot + 1}.`
+		if (wheel && filter.slot === dark) return `${name} is the dark filter, which blocks the light.`
 		const problems = flatWizardFilterProblems(filter)
 		if (problems.exposure) return `${name}: ${problems.exposure}`
 		if (problems.target) return `${name}: ${problems.target}`

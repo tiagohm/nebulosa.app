@@ -1,4 +1,4 @@
-import type { CameraCapabilities, CaptureControlRequest, CaptureDither, CaptureFrame, CaptureRequest, CaptureSession, CaptureSnapshot, CaptureSnoop, CaptureStartRequest, GuidingSessionSummary, OperationDevice, ServerEvent } from 'api'
+import type { CameraCapabilities, CaptureControlRequest, CaptureDarkFilterProgress, CaptureDither, CaptureFrame, CaptureRequest, CaptureSession, CaptureSnapshot, CaptureSnoop, CaptureStartRequest, GuidingSessionSummary, OperationDevice, ServerEvent } from 'api'
 import { nanoid } from 'nanoid'
 import type { CameraCaptureTime } from 'nebulosa/src/observation/capture/types'
 import { proxy } from 'valtio'
@@ -250,12 +250,16 @@ const CAPTURE_FAILURE_REASONS: Readonly<Record<NonNullable<CaptureSession['reaso
 	unexpectedState: 'the camera refused it in its current state',
 }
 
-// Returns what a session is doing, for the status line: that it stops after the frame in flight, the exposure progress,
-// the delay left, or the outcome, a failure with its cause. Progress is shown only when the driver reports it.
+// Returns what a session is doing, for the status line: the move of the wheel to or back from the dark filter, that it
+// stops after the frame in flight, the exposure progress, the delay left, or the outcome, a failure with its cause.
+// Progress is shown only when the driver reports it.
 export function captureStatus(session: CaptureSession): string {
-	const { exposure, delay } = session
+	const { exposure, delay, darkFilter } = session
 	const total = session.request.exposureTime
-	if (session.stopping && captureRunning(session)) return 'Stopping after this frame'
+	const running = captureRunning(session)
+	if (running && darkFilter?.state === 'moving' && !darkFilter.error) return 'Moving to the dark filter'
+	if (running && darkFilter?.state === 'restoring') return `Restoring ${darkFilter.fromName ?? 'the filter'}`
+	if (session.stopping && running) return 'Stopping after this frame'
 
 	switch (session.phase) {
 		case 'starting':
@@ -280,6 +284,25 @@ export function captureStatus(session: CaptureSession): string {
 			return 'Aborted'
 		case 'failed':
 			return session.error ? `Failed: ${session.error}` : session.reason ? `Failed: ${CAPTURE_FAILURE_REASONS[session.reason]}` : 'Failed'
+	}
+}
+
+// Returns where the dark filter of a session stands, for a data row: the slot it holds the wheel at, the move, or what the
+// end of the capture left the wheel at.
+export function captureDarkFilterText({ slot, name, from, fromName, state }: CaptureDarkFilterProgress): string {
+	switch (state) {
+		case 'pending':
+			return 'Not moved yet'
+		case 'moving':
+			return 'Moving'
+		case 'inPlace':
+			return from === slot ? `Slot ${slot + 1}: ${name}, where the wheel stood` : `Slot ${slot + 1}: ${name}`
+		case 'restoring':
+			return `Restoring ${fromName ?? 'the filter'}`
+		case 'restored':
+			return `Restored ${fromName ?? `slot ${(from ?? 0) + 1}`}`
+		case 'notRestored':
+			return `Stayed at slot ${slot + 1}: ${name}`
 	}
 }
 

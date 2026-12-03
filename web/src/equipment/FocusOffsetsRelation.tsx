@@ -7,6 +7,7 @@ import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
 import { NumberInput } from '../ui/NumberInput'
 import { Select } from '../ui/Select'
+import { setupDarkFilter, setupDarkSlot } from './darkfilter'
 import { type FocusOffsetRow, focusOffsetRows, relativeOffset, setFocusOffset, setupFocusOffsetTable } from './focusoffsets'
 import type { EquipmentSetup } from './roles'
 
@@ -14,8 +15,9 @@ import type { EquipmentSetup } from './roles'
 // the setup's Focuser, entered by hand or saved by the calibration of Auto Focus. Slots and names come from the wheel while
 // it reports them; otherwise the saved rows are shown read-only with the names they were entered for. A slot without an
 // offset is added explicitly, from 0, and a row whose slot the wheel now names otherwise is flagged until it is cleared or
-// kept for the new name. The offsets can be shown relative to one filter, for reading only: what is saved never depends
-// on it.
+// kept for the new name. The dark filter of the setup has no offset and no field: an offset saved for its slot before it
+// was designated stays hidden, and returns when the designation is cleared. The offsets can be shown relative to one
+// filter, for reading only: what is saved never depends on it.
 
 // Select value showing the offsets as saved.
 const AS_SAVED = ''
@@ -37,10 +39,12 @@ export function FocusOffsetsRelation({ profile, setup }: FocusOffsetsRelationPro
 	const wheelState = setup.FILTER_WHEEL && deviceStateOf(control.states, 'wheel', setup.FILTER_WHEEL.id)
 	const wheel = wheelState?.connected && wheelState.count > 0 ? wheelState : undefined
 	const table = setupFocusOffsetTable(profile)
-	const rows = focusOffsetRows(table, wheel)
+	// While the wheel does not report its slots, the saved designation still marks its row.
+	const dark = wheel ? setupDarkSlot(profile, wheel) : setupDarkFilter(profile)?.slot
+	const rows = focusOffsetRows(table, wheel, dark)
 	const editable = wheel !== undefined
 	const referenceSlot = reference === AS_SAVED ? undefined : Number(reference)
-	const references = [AS_SAVED, ...rows.filter((row) => row.entry && !row.stale).map((row) => String(row.slot))]
+	const references = [AS_SAVED, ...rows.filter((row) => row.entry && !row.stale && !row.dark).map((row) => String(row.slot))]
 	const focuserName = setup.FOCUSER?.name || 'the Focuser'
 
 	return (
@@ -86,8 +90,22 @@ interface OffsetRowProps {
 }
 
 // Slot number, filter name, and offset of one slot: a field while editable and shown as saved, the value otherwise; a slot
-// without an offset adds one, and a stale one is cleared or kept for the new name.
-function OffsetRow({ row: { slot, name, entry, stale }, editable, shown, relative }: OffsetRowProps) {
+// without an offset adds one, and a stale one is cleared or kept for the new name. The dark filter has none.
+function OffsetRow({ row: { slot, name, entry, stale, dark }, editable, shown, relative }: OffsetRowProps) {
+	if (dark) {
+		return (
+			<>
+				<span className="text-ink-300 tabular-nums">{slot + 1}</span>
+				<span className="truncate text-ink-100" title={name}>
+					{name}
+				</span>
+				<span className="truncate text-right text-ink-300" title="The dark filter has no focus offset">
+					Dark filter, no offset
+				</span>
+			</>
+		)
+	}
+
 	return (
 		<>
 			<span className="text-ink-300 tabular-nums">{slot + 1}</span>

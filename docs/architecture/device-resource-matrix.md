@@ -15,7 +15,7 @@ How availability is judged:
 
 Operations, besides the view's camera:
 
-- **Camera Acquisition**: requires nothing; holds the camera until its last frame arrived, and with Mount dithering the mount and the guide output for the whole capture.
+- **Camera Acquisition**: requires nothing; holds the camera until its last frame arrived, with Mount dithering the mount and the guide output for the whole capture, and with the dark filter the setup's filter wheel for the whole capture.
 - **Live Stacking**: requires nothing; holds nothing, since it integrates the frames of Camera Acquisition.
 - **Mount Nudge**: requires the mount; holds it only while a direction is held.
 - **Guiding**: requires the guide output; holds the camera for the whole session, and the guide output and the mount it drives only while it guides.
@@ -32,7 +32,7 @@ Operations, besides the view's camera:
 - **Sky slew**: requires the mount; holds it until the slew ends.
 - **Mount Remote Control**: requires the mount, no camera; holds it during a client's goto or manual motion.
 - **Meridian Flip Monitor**: requires the mount, no camera; holds nothing, since it only reads the mount.
-- **Meridian Flip Executor**: requires the mount, the main camera, the guide output, and the focuser; holds them under a reservation, with the filter wheel its Auto Focus holds, and the capture and the guiding lending their devices as guests.
+- **Meridian Flip Executor**: requires the mount, the main camera, the guide output, and the focuser; holds them under a reservation, with the filter wheel its Auto Focus holds, and the capture and the guiding lending their devices as guests, the wheel of a capture through the dark filter included.
 - **Equipment Control motion**: requires the device shown; holds it until the motion ends, a pulse of the setup's guide output also the mount it drives, and a filter change with focus offset also the setup's focuser until it stands at its target, refused while the setup's Main Camera is busy.
 - **Equipment Control held motion (dome rotation)**: requires the dome; holds it only while a direction is held.
 - **Equipment Control setting**: requires the device shown; holds it for the command only.

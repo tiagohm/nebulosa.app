@@ -1,7 +1,9 @@
 import type { AutoFocusRequest, DeviceSummary, FocusOffsetCalibrationSession } from 'api'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { filterSlotName, focusOffsetSnapshot, saveCalibratedOffsets, setupFocusOffsetTable, type WheelSlots } from '../equipment/focusoffsets'
+import { setupDarkSlot } from '../equipment/darkfilter'
+import { filterSlotName, type WheelSlots } from '../equipment/filterslots'
+import { focusOffsetSnapshot, saveCalibratedOffsets, setupFocusOffsetTable } from '../equipment/focusoffsets'
 import { formatSentence } from '../format'
 import { activeProfile, profileState } from '../profile/profile'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
@@ -50,14 +52,17 @@ export function FocusOffsetCalibrationSection({ device, wheel, request, blocker,
 	const running = calibrationRunning(session)
 	const pending = key !== undefined && runtime.pending[key] === true
 	const error = key ? runtime.errors[key] : undefined
-	const slots = wheel ? Array.from({ length: wheel.count }, (_, slot) => slot) : []
-	const reference = chosenReference < slots.length ? chosenReference : 0
+	const profiles = useSnapshot(profileState)
+	// The dark filter has no stars to focus on and never has an offset, so it is neither a reference nor measured.
+	const dark = setupDarkSlot(activeProfile(profiles), wheel)
+	const slots = wheel ? Array.from({ length: wheel.count }, (_, slot) => slot).filter((slot) => slot !== dark) : []
+	const reference = slots.includes(chosenReference) ? chosenReference : (slots[0] ?? 0)
 	const filters = slots.filter((slot) => slot !== reference && chosen.includes(slot))
 	const reason = !wheel ? 'Assign and connect the Filter Wheel of the Equipment Setup to measure its focus offsets.' : (blocker ?? (focusing ? 'Wait until the Auto Focus ends.' : filters.length === 0 ? 'Choose at least one filter besides the reference.' : undefined))
 
 	function start() {
 		if (!device || !request || !wheel) return
-		const offsets = focusOffsetSnapshot(setupFocusOffsetTable(activeProfile(profileState)), wheel)
+		const offsets = focusOffsetSnapshot(setupFocusOffsetTable(activeProfile(profileState)), wheel, dark)
 		void startFocusOffsetCalibration(focusOffsetCalibrationRuntime, device.connectionId, device.id, { autoFocus: request, reference, filters, rounds, offsets })
 	}
 

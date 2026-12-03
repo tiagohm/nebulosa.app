@@ -4,6 +4,7 @@ import { useSnapshot } from 'valtio'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
 import { DeviceLink } from '../equipment-control/DeviceLink'
 import { type RoleAvailability, roleAvailability } from '../equipment/availability'
+import { DarkFilterGuard } from '../equipment/DarkFilterGuard'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import type { RoleDevice } from '../equipment/useEquipment'
 import { formatArcmin, formatDegrees, formatExposureTime, formatFixed, formatSentence, formatSignedArcmin, MISSING } from '../format'
@@ -76,10 +77,13 @@ export interface TppaTarget {
 	// Camera whose forms are edited; absent when the profile has no saved connection, so the defaults are shown and
 	// nothing is kept.
 	readonly settings?: CameraIdentity
+	// Filter Wheel of the setup, warned about while it stands at the dark filter; absent for a camera that is not the Main
+	// Camera.
+	readonly wheel?: RoleDevice
 }
 
 // TPPA panel sections of a camera.
-export function TppaSections({ device, availability, mount, settings: identity }: TppaTarget) {
+export function TppaSections({ device, availability, mount, settings: identity, wheel }: TppaTarget) {
 	const profiles = useSnapshot(profileState)
 	const runtime = useSnapshot(tppaRuntime)
 	const operations = useSnapshot(operationsState)
@@ -156,6 +160,7 @@ export function TppaSections({ device, availability, mount, settings: identity }
 					)}
 				</Actions>
 				{blocker && <Notice>{blocker}</Notice>}
+				{!running && <DarkFilterGuard wheel={wheel} />}
 				{!running && (mountAvailability.status === 'notSelected' || mountAvailability.status === 'unsupported') && <EquipmentSetupButton />}
 				{blockingMount && (
 					<LinkButton className="self-start text-xs" onClick={() => navigate(routeState, { workspace: 'equipment', device: blockingMount.id })}>

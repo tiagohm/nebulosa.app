@@ -1,8 +1,9 @@
-import type { CameraCapabilities, CaptureSnoop, DarkGroup, DarkLibraryWizardCaptureSettings, DarkLibraryWizardRequest, DarkLibraryWizardSessionSummary, DarkLibraryWizardState, DarkLightSuspicion, OperationDevice, ServerEvent, WheelState } from 'api'
+import type { CameraCapabilities, CaptureSnoop, DarkGroup, DarkLibraryWizardCaptureSettings, DarkLibraryWizardRequest, DarkLibraryWizardSessionSummary, DarkLibraryWizardState, DarkLightSuspicion, OperationDevice, ServerEvent } from 'api'
 import { nanoid } from 'nanoid'
 import type { FlatPlane } from 'nebulosa/src/imaging/analysis/flat/types'
 import { proxy } from 'valtio'
 import type { RoleAvailability } from '../equipment/availability'
+import type { DarkFilterSlot, DarkFilterStatus } from '../equipment/darkfilter'
 import { type ApiFetch, browserFetch, deviceUrl, jsonInit } from '../http'
 import { type CameraExposureSettings, DARK_LIBRARY_WIZARD_MAXIMUM_COUNT, DARK_LIBRARY_WIZARD_MAXIMUM_FRAMES, DARK_LIBRARY_WIZARD_MAXIMUM_GROUPS, type DarkLibraryWizardSettings } from '../profile/schema'
 import { SnapshotRefreshes } from '../refresh'
@@ -147,30 +148,43 @@ export function darkLibraryWizardCapture(exposure: Readonly<CameraExposureSettin
 	return capture
 }
 
-// Returns whether a form blocks the light with an opaque cap the operator fits: it selects none of the dark filter, the
-// cover, and the panel.
-export function darkLibraryWizardManualCap({ useDarkFilter, closeCover, panelOff }: Pick<DarkLibraryWizardSettings, 'useDarkFilter' | 'closeCover' | 'panelOff'>) {
+// Light protection of a form, with whether it moves the wheel to the dark filter of the Equipment Setup resolved.
+export interface DarkLibraryWizardProtection extends Pick<DarkLibraryWizardSettings, 'closeCover' | 'panelOff' | 'verifyFirstFrame'> {
+	// Whether the wheel moves to the dark filter.
+	readonly useDarkFilter: boolean
+}
+
+// Returns the light protection of a form: the dark filter is used when the setup designates one (designated) and the form
+// does not turn it off; without a designation it never is.
+export function darkLibraryWizardProtection(settings: Pick<DarkLibraryWizardSettings, 'useDarkFilter' | 'closeCover' | 'panelOff' | 'verifyFirstFrame'>, designated: boolean): DarkLibraryWizardProtection {
+	return { useDarkFilter: designated && settings.useDarkFilter !== false, closeCover: settings.closeCover, panelOff: settings.panelOff, verifyFirstFrame: settings.verifyFirstFrame }
+}
+
+// Returns whether a protection blocks the light with an opaque cap the operator fits: it selects none of the dark filter,
+// the cover, and the panel.
+export function darkLibraryWizardManualCap({ useDarkFilter, closeCover, panelOff }: Pick<DarkLibraryWizardProtection, 'useDarkFilter' | 'closeCover' | 'panelOff'>) {
 	return !useDarkFilter && !closeCover && !panelOff
 }
 
-// Returns the one-line summary of how a form blocks the light: the devices it selects, or the manual cap, and whether
-// the first frame of each group is verified.
-export function darkLibraryWizardProtectionSummary(settings: Pick<DarkLibraryWizardSettings, 'useDarkFilter' | 'closeCover' | 'panelOff' | 'verifyFirstFrame'>) {
+// Returns the one-line summary of how a protection blocks the light: the devices it selects, or the manual cap, and
+// whether the first frame of each group is verified.
+export function darkLibraryWizardProtectionSummary(settings: DarkLibraryWizardProtection) {
 	const { useDarkFilter, closeCover, panelOff, verifyFirstFrame } = settings
 	const barriers = darkLibraryWizardManualCap(settings) ? ['Manual cap'] : [useDarkFilter && 'Dark filter', closeCover && 'Cover', panelOff && 'Panel off'].filter((name) => name !== false)
 	return [...barriers, ...(verifyFirstFrame ? ['test frame'] : [])].join(' · ')
 }
 
-// Builds the start request of the form of a camera, with the camera settings of Camera Acquisition. Only the devices the
-// protection selected are sent.
-export function darkLibraryWizardRequest(settings: Readonly<DarkLibraryWizardSettings>, exposure: Readonly<CameraExposureSettings>, { wheel, panel, cover }: DarkLibraryWizardEquipment, snoop: CaptureSnoop, capabilities?: CameraCapabilities): Omit<DarkLibraryWizardRequest, 'token'> {
+// Builds the start request of the form of a camera, with the camera settings of Camera Acquisition. darkFilter is the
+// dark filter of the Equipment Setup the session moves the wheel to, absent when it leaves the wheel alone. Only the
+// devices the protection selected are sent.
+export function darkLibraryWizardRequest(settings: Readonly<DarkLibraryWizardSettings>, exposure: Readonly<CameraExposureSettings>, { wheel, panel, cover }: DarkLibraryWizardEquipment, snoop: CaptureSnoop, capabilities?: CameraCapabilities, darkFilter?: DarkFilterSlot): Omit<DarkLibraryWizardRequest, 'token'> {
 	return {
 		capture: darkLibraryWizardCapture(exposure, capabilities),
 		groups: settings.groups,
-		protection: { ...(settings.useDarkFilter && { darkFilter: { slot: settings.darkSlot } }), closeCover: settings.closeCover, panelOff: settings.panelOff, verifyFirstFrame: settings.verifyFirstFrame },
+		protection: { ...(darkFilter && { darkFilter: { slot: darkFilter.slot, name: darkFilter.name } }), closeCover: settings.closeCover, panelOff: settings.panelOff, verifyFirstFrame: settings.verifyFirstFrame },
 		thermal: { tolerance: settings.tolerance, hold: settings.hold, timeout: settings.timeout },
 		maximumRejections: settings.maximumRejections,
-		...(settings.useDarkFilter && wheel && { wheel }),
+		...(darkFilter && wheel && { wheel }),
 		...(settings.panelOff && panel && { panel }),
 		...(settings.closeCover && cover && { cover }),
 		...(settings.directory && { directory: settings.directory }),
@@ -195,15 +209,18 @@ export function darkGroupProblem(groups: readonly DarkGroup[], index: number, ca
 
 // Returns why no session can start now, or undefined when one can. A selected device that cannot be used blocks the start
 // instead of being replaced by a manual step, while a device nothing selected never does; selecting none is a manual
-// cap, which only the warning with Start asks for. The server checks again.
-export function darkLibraryWizardBlocker({ camera, wheel, panel, cover }: DarkLibraryWizardAvailability, settings: Readonly<DarkLibraryWizardSettings>, wheelState?: Pick<WheelState, 'count'>, capabilities?: CameraCapabilities): string | undefined {
+// cap, which only the warning with Start asks for. darkFilter is where the dark filter of the Equipment Setup stands with
+// the wheel, which must be usable when the protection uses it. The server checks again.
+export function darkLibraryWizardBlocker({ camera, wheel, panel, cover }: DarkLibraryWizardAvailability, settings: Readonly<DarkLibraryWizardSettings>, protection: DarkLibraryWizardProtection, darkFilter: DarkFilterStatus, capabilities?: CameraCapabilities): string | undefined {
 	if (camera.status !== 'ready') return camera.message
 
-	const { groups, useDarkFilter, closeCover, panelOff, darkSlot } = settings
+	const { groups } = settings
+	const { useDarkFilter, closeCover, panelOff } = protection
 	if (useDarkFilter && wheel?.status !== 'ready') return wheel?.message ?? 'The setup has no filter wheel.'
 	if (closeCover && cover?.status !== 'ready') return cover?.message ?? 'The setup has no cover.'
 	if (panelOff && panel?.status !== 'ready') return panel?.message ?? 'The setup has no flat panel.'
-	if (useDarkFilter && wheelState && darkSlot >= wheelState.count) return `The wheel has no slot ${darkSlot + 1}.`
+	if (useDarkFilter && darkFilter === 'stale') return 'The wheel names the dark filter slot otherwise than the Equipment Setup; set it again there, or uncheck Use dark filter.'
+	if (useDarkFilter && darkFilter !== 'usable') return 'The filter wheel does not report its slots.'
 
 	if (groups.length === 0) return 'Add a group of frames.'
 	if (groups.length > DARK_LIBRARY_WIZARD_MAXIMUM_GROUPS) return `A plan has at most ${DARK_LIBRARY_WIZARD_MAXIMUM_GROUPS} groups.`
@@ -217,17 +234,6 @@ export function darkLibraryWizardBlocker({ camera, wheel, panel, cover }: DarkLi
 	return undefined
 }
 
-// Name of a filter that says its slot blocks the light: dark, opaque, blank, or block, in any case.
-const OPAQUE_FILTER_NAME = /\b(dark|opaque|blank|block(ed|er)?)\b/i
-
-// Returns the 0-based slot proposed when the dark filter is turned on: the current slot when its name says it blocks the
-// light, else the first slot whose name does, else the current one. A name only proposes; the operator confirms it.
-export function proposedDarkSlot(names: readonly string[], current: number) {
-	if (OPAQUE_FILTER_NAME.test(names[current] ?? '')) return current
-	const slot = names.findIndex((name) => OPAQUE_FILTER_NAME.test(name))
-	return slot >= 0 ? slot : current
-}
-
 // Returns the target, in °C, proposed when a group takes one: the sensor temperature in whole degrees rounded down, so
 // a cooler, which can only cool, reaches it, or 0 °C when the camera reports no temperature.
 export function proposedDarkTemperature(sensor: number | undefined) {
@@ -236,11 +242,13 @@ export function proposedDarkTemperature(sensor: number | undefined) {
 
 // Returns the warning shown with Start for what no device can verify, or undefined when the devices verify everything.
 // Starting is the operator's assertion of it: the manual cap when no device is selected, the opacity of the filter at
-// the dark slot (a slot's name proves nothing), and, when the panel is the only barrier, that an unlit panel really
-// blocks the light.
-export function darkLibraryWizardWarning(settings: Pick<DarkLibraryWizardSettings, 'useDarkFilter' | 'darkSlot' | 'panelOff' | 'closeCover'>): string | undefined {
-	const { useDarkFilter, darkSlot, panelOff, closeCover } = settings
-	const asserted = darkLibraryWizardManualCap(settings) ? ['an opaque cap covers the optical path'] : [...(useDarkFilter ? [`the filter at slot ${darkSlot + 1} is opaque`] : []), ...(panelOff && !closeCover && !useDarkFilter ? ['the unlit flat panel blocks the outside light'] : [])]
+// the dark slot (darkSlot, 0-based; a slot's name proves nothing), and, when the panel is the only barrier, that an unlit
+// panel really blocks the light.
+export function darkLibraryWizardWarning(protection: Pick<DarkLibraryWizardProtection, 'useDarkFilter' | 'panelOff' | 'closeCover'>, darkSlot?: number): string | undefined {
+	const { useDarkFilter, panelOff, closeCover } = protection
+	const asserted = darkLibraryWizardManualCap(protection)
+		? ['an opaque cap covers the optical path']
+		: [...(useDarkFilter ? [darkSlot === undefined ? 'the dark filter is opaque' : `the filter at slot ${darkSlot + 1} is opaque`] : []), ...(panelOff && !closeCover && !useDarkFilter ? ['the unlit flat panel blocks the outside light'] : [])]
 
 	if (asserted.length === 0) return undefined
 	return `Before starting, make sure that ${asserted.length === 1 ? asserted[0] : `${asserted.slice(0, -1).join(', ')} and ${asserted.at(-1)}`}.`

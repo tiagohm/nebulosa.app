@@ -67,8 +67,9 @@ export interface DarkPlanGroup extends DarkGroup {
 // Light protection of a plan: any combination of the mechanisms, each one verified or asserted; none of them is an opaque
 // cap the operator fits by hand, which only the operator can assert.
 export interface DarkProtection {
-	// Dark or opaque slot of the wheel, 0-based; absent leaves the wheel alone.
-	readonly darkFilter?: { readonly slot: number }
+	// Dark filter of the Equipment Setup: the opaque slot of the wheel, 0-based, and the name the tab saw for it, refused when
+	// the wheel names the slot otherwise; absent leaves the wheel alone.
+	readonly darkFilter?: { readonly slot: number; readonly name: string }
 	// Whether the assigned dust cover is closed.
 	readonly closeCover: boolean
 	// Whether the assigned flat panel is switched off.

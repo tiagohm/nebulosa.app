@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { setupDarkSlot } from '../../equipment/darkfilter'
 import { focusOffsetPreview, setupFocusOffsets } from '../../equipment/focusoffsets'
 import { OPERATION_LABELS, operationsState, runningOn } from '../../operations'
 import { activeProfile, activeSetup, profileState } from '../../profile/profile'
@@ -22,6 +23,8 @@ import { firstReason, useBusyReason } from '../useControl'
 // The Filter Wheel of the active Equipment Setup with focus offsets for the Focuser of the setup applies them with the
 // change unless the operator unchecks it for this change: the change then holds the focuser too, waits while the Main
 // Camera is busy, and the line under the target says what it will do to the focuser; the server computes the move.
+// The dark filter of the setup is marked in the list and has no offset: a change to it sends none, so it neither holds the
+// focuser nor waits for the Main Camera, and a change from it leaves the focuser, which the line under the target says.
 // Its filter is in the header of the device. Slots are 0-based in the API and shown from 1; a slot without a name is
 // shown as "Slot n", never as an invented filter.
 
@@ -41,8 +44,11 @@ export function FilterWheelControls({ device }: InterfaceProps) {
 	const profile = activeProfile(profiles)
 	const setup = activeSetup(profile)
 	// Focus offsets of the setup when this is its Filter Wheel and the setup has offsets for its Focuser.
-	const focus = setup.FILTER_WHEEL?.id === device.id && control.watched === device.connectionId ? setupFocusOffsets(profile, wheel, device.connectionId) : undefined
-	const applying = focus !== undefined && applyOffsets
+	const setupWheel = setup.FILTER_WHEEL?.id === device.id && control.watched === device.connectionId
+	const focus = setupWheel ? setupFocusOffsets(profile, wheel, device.connectionId) : undefined
+	// Dark filter of the setup when this is its Filter Wheel.
+	const dark = setupWheel ? setupDarkSlot(profile, wheel) : undefined
+	const applying = focus !== undefined && applyOffsets && slot !== dark
 	const focuserBusy = applying ? runningOn(operations, focus.focuser.connectionId, focus.focuser.deviceId)[0] : undefined
 	const camera = applying && setup.MAIN_CAMERA ? { connectionId: device.connectionId, deviceId: setup.MAIN_CAMERA.id } : undefined
 	const cameraBusy = camera ? runningOn(operations, camera.connectionId, camera.deviceId)[0] : undefined
@@ -65,7 +71,7 @@ export function FilterWheelControls({ device }: InterfaceProps) {
 				<DataRow label="Slots">{wheel.count}</DataRow>
 				{wheel.count > 0 && (
 					<div className="flex items-end gap-2">
-						<Select label="Target filter" options={slots} value={slots.includes(target.value) ? target.value : slots[0]} format={(value) => slotLabel(wheel, Number(value))} onChange={target.set} />
+						<Select label="Target filter" options={slots} value={slots.includes(target.value) ? target.value : slots[0]} format={(value) => (Number(value) === dark ? `${slotLabel(wheel, Number(value))} (dark filter)` : slotLabel(wheel, Number(value)))} onChange={target.set} />
 						<Button
 							disabled={!!changeReason}
 							title={changeReason}
@@ -81,7 +87,7 @@ export function FilterWheelControls({ device }: InterfaceProps) {
 				{focus && (
 					<>
 						<Checkbox label="Apply focus offset" checked={applyOffsets} title="Move the focuser of the Equipment Setup by the difference of the focus offsets of the two filters" onChange={setApplyOffsets} />
-						{applying && target.edited && <Notice>{focusOffsetPreview(focus.offsets, wheel, wheel.position, slot)}</Notice>}
+						{applyOffsets && target.edited && <Notice warning={wheel.position === dark}>{focusOffsetPreview(focus.offsets, wheel, wheel.position, slot, dark)}</Notice>}
 					</>
 				)}
 				<Notice>A filter wheel cannot be stopped once moving; a change always completes.</Notice>

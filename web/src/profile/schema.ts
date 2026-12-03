@@ -40,7 +40,7 @@ import type { StarProfileSettings } from '../stars/starprofile.settings'
 // Version of the shape of the preferences and camera forms the server keeps (sync.ts). A value of any other version is
 // read as absent, never migrated, so a change to the shape of what is kept only raises this number; an added optional
 // field, which reads as its default, does not.
-export const PROFILE_SETTINGS_VERSION = 16
+export const PROFILE_SETTINGS_VERSION = 17
 
 // Application preferences that belong to a profile. Each preference is added here, with its default in
 // defaultSettings when it is not optional, and either kept by the server (PREFERENCES and the camera forms of sync.ts) or
@@ -114,6 +114,10 @@ export interface ProfileSettings {
 	// whose steps they are in), then 0-based slot; absent until the first one. A slot without an entry has no offset,
 	// which is never zero. Sent with every filter change that applies them; never written to a device.
 	focusOffsets?: Record<string, Record<string, Record<string, Record<string, FocusOffsetEntry>>>>
+	// Dark filter of the Equipment Setup, by saved connection id, then filter wheel id: the slot the operator designated as
+	// holding an opaque blank; absent when none is. Sent with the light-blocked captures of the Main Camera, which move the
+	// wheel there and back; never written to a device.
+	darkFilter?: Record<string, Record<string, DarkFilterEntry>>
 	// Appearance of the astrometric aids of solved images in Images (coordinates, grid, crosshair, scale bar, orientation);
 	// absent until edited, and then DEFAULT_IMAGE_ASTROMETRY holds. Whether a document shows its grid is the document's.
 	imageAstrometry?: ImageAstrometrySettings
@@ -522,6 +526,15 @@ export interface FocusOffsetEntry {
 	readonly offset: number
 }
 
+// Slot of a filter wheel designated as holding an opaque blank, and the name it had then.
+export interface DarkFilterEntry {
+	// Slot, 0-based.
+	readonly slot: number
+	// Name the wheel reported for the slot when it was designated; a slot the wheel names otherwise now is stale and unusable
+	// until designated again or kept for the new name.
+	readonly name: string
+}
+
 // Auto Focus form of a camera that has none yet: 1 s frames and a hyperbolic fit over 4 positions on each side.
 export const DEFAULT_AUTO_FOCUS_SETTINGS: AutoFocusSettings = {
 	exposureTime: 1,
@@ -830,15 +843,13 @@ export const DEFAULT_FLAT_WIZARD_SETTINGS: FlatWizardSettings = { filters: [DEFA
 
 // Dark Library Wizard form of one physical camera: the groups of the next plan and how it protects the sensor. The gain,
 // offset, binning, subframe, and readout mode come from Camera Acquisition; the wheel, panel, and cover are those of the
-// setup. A plan keeps its own copy of all this, so editing the form never changes a plan, and no progress of a plan is
+// setup, and the dark slot is the dark filter of the Equipment Setup. A plan keeps its own copy of all this, so editing the form never changes a plan, and no progress of a plan is
 // kept here.
 export interface DarkLibraryWizardSettings {
 	// Groups of frames, in acquisition order; exposures in seconds, temperatures in degrees Celsius.
 	groups: readonly DarkGroup[]
-	// Whether the wheel moves to a dark slot.
-	useDarkFilter: boolean
-	// Dark slot of the wheel, 0-based.
-	darkSlot: number
+	// Whether the wheel moves to the dark filter of the Equipment Setup; absent uses it whenever the setup designates one.
+	useDarkFilter?: boolean
 	// Whether the dust cover closes.
 	closeCover: boolean
 	// Whether the flat panel light is switched off. With none of the dark filter, the cover, and the panel, the operator
@@ -877,12 +888,11 @@ export const DARK_LIBRARY_WIZARD_MAXIMUM_REJECTIONS = 100
 // Group a new row of the Dark Library Wizard form starts with.
 export const DEFAULT_DARK_LIBRARY_WIZARD_GROUP: DarkGroup = { exposure: 60, count: 30 }
 
-// Dark Library Wizard form of a camera that has none yet: common exposures of 30 frames, protected by a manual
-// cap (no device selected), since no device may be assigned. Tolerance, hold, and timeout are provisional defaults of ±0.5 °C, 2 min, and 30 min.
+// Dark Library Wizard form of a camera that has none yet: common exposures of 30 frames, protected by the dark filter
+// of the Equipment Setup when it designates one, else by a manual cap (no device selected), since no device may be
+// assigned. Tolerance, hold, and timeout are provisional defaults of ±0.5 °C, 2 min, and 30 min.
 export const DEFAULT_DARK_LIBRARY_WIZARD_SETTINGS: DarkLibraryWizardSettings = {
 	groups: [60, 120, 180, 300].map((exposure) => ({ exposure, count: DEFAULT_DARK_LIBRARY_WIZARD_GROUP.count })),
-	useDarkFilter: false,
-	darkSlot: 0,
 	closeCover: false,
 	panelOff: false,
 	verifyFirstFrame: true,

@@ -45,13 +45,14 @@ import type { ServerEvent } from './websocket'
 //
 // An execution freezes its target and the equipment of the Equipment Setup it was asked with, opens one reservation of the
 // arbiter, and in order: pauses the running capture of the main camera at its next frame boundary, lending the camera (and
-// the reservation of its mount dithers) to the reservation (CameraCaptures.suspendForMotion); suspends the guiding of the
+// the reservation of its mount dithers or of its dark filter) to the reservation (CameraCaptures.suspendForMotion); suspends the guiding of the
 // setup's guide output, handing it the mount and the guide output with no gap (GuidingSessions.suspendForMotion); reserves
 // the mount, the guide output, the camera, and the focuser; when the mount publishes no usable pier side, takes a plate
 // solution of the frozen target before the flip (Target Centering in Verify Only); flips the mount by the driver's own flip
 // or a forced GoTo (MountCommands.admitMeridianFlip), always sent and never corrected; classifies the evidence (verified by
 // the driver's pier side, inferred from the plate solutions around the motion, or unverified); and only when the flip is
-// accepted by the policy, recenters the target (Target Centering in Center) and refocuses (Auto Focus). Then it drains the
+// accepted by the policy, recenters the target (Target Centering in Center) and refocuses (Auto Focus), unless the paused
+// capture takes DARK or BIAS frames, which need no focus. Then it drains the
 // reservation, gives the camera back to the capture, restores guiding, and lets the capture go on only when the flip was
 // accepted and every step it asked for succeeded; otherwise the capture stays paused for the operator. A flip never repeats:
 // an uncertain motion stays uncertain, and a passage already flipped is never flipped again.
@@ -669,6 +670,9 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 		let recentering: MeridianFlipOutcome['recentering'] = 'skipped'
 		let autofocus: MeridianFlipOutcome['autofocus'] = 'skipped'
 		let captureSessionId: string | undefined
+		// Whether Auto Focus runs after the flip: as the policy says, but never for a capture of light-blocked frames, which has
+		// no star to focus on, may stand at the dark filter, and needs no focus.
+		let refocus = policy.autofocusAfterFlip
 		// A cancel names any failure of the steps but a blocked mount, which needs the operator's eyes whatever stopped it.
 		const fail = (state: 'failed' | 'blocked' | 'cancelled', code: MeridianFlipExecutorErrorCode, error: string) => {
 			outcomeOf.failure ??= signal.aborted && state !== 'blocked' ? { state: 'cancelled', code: 'cancelled', error: 'The execution was cancelled' } : { state, code, error }
@@ -679,6 +683,7 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 			const running = this.#capture(setup)
 
 			if (running) {
+				if (running.request.frameType === 'DARK' || running.request.frameType === 'BIAS') refocus = false
 				this.#step(session, 'waitingForBoundary')
 				captureSessionId = running.sessionId
 				const suspended = await this.services.captures.suspendForMotion(running.sessionId, { id: session.execution.sessionId, holder: HOLDER, reservation }, signal)
@@ -734,7 +739,7 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 						setup.guideOutput && findDevice(this, setup.guideOutput.connectionId, 'guideOutput', setup.guideOutput.deviceId),
 						setup.focuser && findDevice(this, setup.focuser.connectionId, 'focuser', setup.focuser.deviceId),
 						// The filter wheel Auto Focus holds, so no filter change comes between the frames of its curve.
-						policy.autofocusAfterFlip && setup.camera && request.autoFocus?.snoop?.wheel !== undefined ? findDevice(this, setup.camera.connectionId, 'wheel', request.autoFocus.snoop.wheel) : undefined,
+						refocus && setup.camera && request.autoFocus?.snoop?.wheel !== undefined ? findDevice(this, setup.camera.connectionId, 'wheel', request.autoFocus.snoop.wheel) : undefined,
 					].filter((device) => device !== undefined),
 				]
 				const resources = new Map(devices.map((device) => [resourceKey(device), { key: resourceKey(device), device }]))
@@ -840,7 +845,12 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 				if (!centered.positionVerified) fail('failed', 'notReady', centered.error ?? 'The target could not be centered again')
 			}
 
-			if (!outcomeOf.failure && !signal.aborted && policy.autofocusAfterFlip && setup.camera && setup.focuser && request.autoFocus) {
+			if (!outcomeOf.failure && !signal.aborted && policy.autofocusAfterFlip && !refocus) {
+				this.#step(session, 'autofocusing')
+				this.#stepEnd(session, 'skipped', 'The paused capture takes light-blocked frames, which need no focus')
+			}
+
+			if (!outcomeOf.failure && !signal.aborted && refocus && setup.camera && setup.focuser && request.autoFocus) {
 				this.#step(session, 'autofocusing')
 				const focused = await this.#focus(session, invocation)
 				autofocus = focused ? 'completed' : 'failed'

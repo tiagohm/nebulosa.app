@@ -241,6 +241,7 @@ async function setup(mountPatch: Partial<Mount> = {}) {
 		setGuiding: (value: GuidingSessionSummary['state'] | undefined) => (guiding = value),
 		setRestoration: (value: GuidingRestoration) => (restoration = value),
 		setCaptureRunning: (value: boolean) => (captureRunning = value),
+		setCaptureFrameType: (frameType: CaptureSession['request']['frameType']) => Object.assign(captureSession.request, { frameType }),
 		setSuspendGate: (value: Promise<void>) => {
 			suspendGate = value
 		},
@@ -271,6 +272,16 @@ test('Auto Focus runs after the recentering under the same reservation when aske
 	expect(execution.outcome).toMatchObject({ autofocus: 'completed', readyForImaging: 'ready' })
 	expect(context.calls).toContain('autofocus:reserved')
 	expect(context.calls.indexOf('autofocus:reserved')).toBeGreaterThan(context.calls.indexOf('center:center'))
+})
+
+test('Auto Focus is skipped after a flip that paused a capture of light-blocked frames', async () => {
+	const context = await setup()
+	context.setCaptureFrameType('DARK')
+	const execution = await context.ended(context.execute('now', context.request({}, { autofocusAfterFlip: true })))
+
+	expect(execution.outcome).toMatchObject({ autofocus: 'skipped', captureRestoration: 'resumed', readyForImaging: 'ready' })
+	expect(execution.steps.find((step) => step.step === 'autofocusing')).toMatchObject({ outcome: 'skipped' })
+	expect(context.calls).not.toContain('autofocus:reserved')
 })
 
 test('a flip without movement or side change is never retried and leaves the capture paused', async () => {

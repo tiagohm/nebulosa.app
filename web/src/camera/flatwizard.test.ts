@@ -72,6 +72,9 @@ test('an assigned device that cannot be used, or an incomplete form, blocks the 
 	expect(flatWizardBlocker(READY, undefined, undefined, { ...DEFAULT_FLAT_WIZARD_SETTINGS, filters: [{ ...DEFAULT_FLAT_WIZARD_FILTER, name: 'Ha', minimumExposure: 2, maximumExposure: 1 }] })).toBe('Ha: Max exposure must be above min exposure.')
 	expect(flatWizardBlocker(READY, undefined, undefined, { ...DEFAULT_FLAT_WIZARD_SETTINGS, filters: [{ ...DEFAULT_FLAT_WIZARD_FILTER, slot: 7 }] }, wheelState)).toBeUndefined()
 	expect(flatWizardBlocker(READY, undefined, undefined, { ...DEFAULT_FLAT_WIZARD_SETTINGS, filters: [{ ...DEFAULT_FLAT_WIZARD_FILTER, targetRange: [5, 5] }] })).toBe('Filter 1: Target max must be above target min.')
+	// The dark filter of the Equipment Setup is never a flat filter.
+	expect(flatWizardBlocker(READY, READY, undefined, { ...DEFAULT_FLAT_WIZARD_SETTINGS, filters: [{ ...DEFAULT_FLAT_WIZARD_FILTER, slot: 1 }] }, wheelState, undefined, 1)).toBe('R is the dark filter, which blocks the light.')
+	expect(flatWizardBlocker(READY, READY, undefined, { ...DEFAULT_FLAT_WIZARD_SETTINGS, filters: [{ ...DEFAULT_FLAT_WIZARD_FILTER, slot: 0 }] }, wheelState, undefined, 1)).toBeUndefined()
 })
 
 test('events are applied in revision order, and a new session of the camera replaces an older one', () => {

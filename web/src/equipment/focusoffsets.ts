@@ -1,24 +1,21 @@
 import type { FilterFocusOffsets, FocusOffsetCalibrationResult } from 'api'
 import { activeProfile, activeSetup, nestedObject, type ProfileState } from '../profile/profile'
 import type { FocusOffsetEntry, Profile, ProfileSettings } from '../profile/schema'
+import { setupDarkSlot } from './darkfilter'
+import { filterSlotName, sameFilterName, type WheelSlots } from './filterslots'
 
 // Focus offsets of the Equipment Setup: the focuser displacement, in steps of the setup's Focuser, that keeps the image in
 // focus through each filter of the setup's Filter Wheel, kept in the profile by saved connection, wheel, focuser, and
 // slot. Only differences matter, and a slot without an offset is unknown, never zero. Each entry keeps the name of the
 // slot it was entered for, so an offset whose slot the wheel names otherwise now is stale and unknown until entered again
-// or kept for the new name. The tab only resolves the offsets of each slot from the wheel it sees (focusOffsetSnapshot)
-// and sends them with a filter change; the server computes and applies the displacement.
+// or kept for the new name. The dark filter of the Equipment Setup (darkfilter.ts) never has an offset: nothing can be
+// focused through an opaque blank, so a change to or from it leaves the focuser, and an offset saved for its slot before it
+// was designated is kept hidden until the designation is cleared. The tab only resolves the offsets of each slot from the
+// wheel it sees (focusOffsetSnapshot) and sends them with a filter change; the server computes and applies the
+// displacement.
 
 // Offsets of one wheel and focuser, by 0-based slot as a string.
 export type FocusOffsetTable = Readonly<Record<string, FocusOffsetEntry>>
-
-// Slots and names a wheel reports.
-export interface WheelSlots {
-	// Number of slots.
-	readonly count: number
-	// Name of each slot, by 0-based slot; a missing or blank one is unnamed.
-	readonly names: readonly string[]
-}
 
 // One row of the offsets of a wheel, for the Equipment Setup.
 export interface FocusOffsetRow {
@@ -30,20 +27,12 @@ export interface FocusOffsetRow {
 	readonly entry?: FocusOffsetEntry
 	// Whether the entry was entered for another name than the one the wheel reports now.
 	readonly stale: boolean
+	// Whether the slot is the dark filter of the Equipment Setup, which has no offset whatever is saved.
+	readonly dark: boolean
 }
 
 // Empty table.
 const EMPTY_TABLE: FocusOffsetTable = {}
-
-// Returns the name of a slot (0-based) as the wheel reports it, trimmed: "Slot n" when it reports none.
-export function filterSlotName(wheel: Pick<WheelSlots, 'names'>, slot: number): string {
-	return wheel.names[slot]?.trim() || `Slot ${slot + 1}`
-}
-
-// Whether two slot names are the same filter, ignoring case and surrounding blanks.
-export function sameFilterName(a: string, b: string) {
-	return a.trim().toLowerCase() === b.trim().toLowerCase()
-}
 
 // Returns the table of a wheel and a focuser of a saved connection in settings; empty when none was entered.
 export function focusOffsetTable(settings: Pick<ProfileSettings, 'focusOffsets'>, connectionId: string | undefined, wheelId: string | undefined, focuserId: string | undefined): FocusOffsetTable {
@@ -57,31 +46,31 @@ export function setupFocusOffsetTable(profile: Pick<Profile, 'connectionId' | 'e
 	return focusOffsetTable(profile.settings, profile.connectionId, setup.FILTER_WHEEL?.id, setup.FOCUSER?.id)
 }
 
-// Returns the rows of a table for the slots of a wheel; without one (undefined while the wheel does not report), the
-// rows of the saved slots with their stored names, in slot order.
-export function focusOffsetRows(table: FocusOffsetTable, wheel: WheelSlots | undefined): FocusOffsetRow[] {
+// Returns the rows of a table for the slots of a wheel, flagging dark, the dark slot (0-based) when one is designated;
+// without a wheel (undefined while it does not report), the rows of the saved slots with their stored names, in slot order.
+export function focusOffsetRows(table: FocusOffsetTable, wheel: WheelSlots | undefined, dark?: number): FocusOffsetRow[] {
 	if (!wheel) {
 		return Object.entries(table)
-			.map(([key, entry]) => ({ slot: Number(key), name: entry.name, entry, stale: false }))
+			.map(([key, entry]) => ({ slot: Number(key), name: entry.name, entry, stale: false, dark: Number(key) === dark }))
 			.toSorted((a, b) => a.slot - b.slot)
 	}
 
 	return Array.from({ length: wheel.count }, (_, slot) => {
 		const name = filterSlotName(wheel, slot)
 		const entry = table[slot]
-		return { slot, name, entry, stale: entry !== undefined && !sameFilterName(entry.name, name) }
+		return { slot, name, entry, stale: entry !== undefined && !sameFilterName(entry.name, name), dark: slot === dark }
 	})
 }
 
 // Returns the offset of each slot of a wheel in steps, by 0-based slot, as a filter change sends it: the saved offset when
-// the wheel names the slot as when it was entered, else null.
-export function focusOffsetSnapshot(table: FocusOffsetTable, wheel: WheelSlots): (number | null)[] {
-	return focusOffsetRows(table, wheel).map((row) => (row.entry && !row.stale ? row.entry.offset : null))
+// the wheel names the slot as when it was entered, else null; always null for dark, the dark slot (0-based).
+export function focusOffsetSnapshot(table: FocusOffsetTable, wheel: WheelSlots, dark?: number): (number | null)[] {
+	return focusOffsetRows(table, wheel, dark).map((row) => (row.entry && !row.stale && !row.dark ? row.entry.offset : null))
 }
 
-// Whether a table has an offset usable with a wheel.
-export function hasFocusOffsets(table: FocusOffsetTable, wheel: WheelSlots | undefined): boolean {
-	return wheel !== undefined && focusOffsetSnapshot(table, wheel).some((offset) => offset !== null)
+// Whether a table has an offset usable with a wheel, the dark slot (0-based) dark excluded.
+export function hasFocusOffsets(table: FocusOffsetTable, wheel: WheelSlots | undefined, dark?: number): boolean {
+	return wheel !== undefined && focusOffsetSnapshot(table, wheel, dark).some((offset) => offset !== null)
 }
 
 // Returns the displacement in steps keeping focus from slot from to slot to (0-based), or undefined when either has no
@@ -93,9 +82,12 @@ export function focusOffsetDelta(offsets: readonly (number | null)[], from: numb
 }
 
 // Returns what a filter change from slot from to slot to does to the focuser, for people: the displacement, or why the
-// focuser stays.
-export function focusOffsetPreview(offsets: readonly (number | null)[], wheel: Pick<WheelSlots, 'names'>, from: number, to: number): string {
+// focuser stays. dark is the dark slot (0-based), which never has an offset: a change to it leaves the focuser as a matter
+// of course, and a change from it leaves the focuser at the focus of the filter in place before the dark filter.
+export function focusOffsetPreview(offsets: readonly (number | null)[], wheel: Pick<WheelSlots, 'names'>, from: number, to: number, dark?: number): string {
 	if (from === to) return 'The focuser does not move.'
+	if (to === dark) return 'The focuser stays: dark filter.'
+	if (from === dark) return 'The focuser stays: the dark filter has no focus offset. The focus is still the one of the filter you focused in.'
 	const delta = focusOffsetDelta(offsets, from, to)
 	if (delta === undefined) return `The focuser does not move: no focus offset for ${filterSlotName(wheel, offsets[to] === null || offsets[to] === undefined ? to : from)}.`
 	if (delta === 0) return 'The focuser does not move: both filters have the same offset.'
@@ -104,13 +96,14 @@ export function focusOffsetPreview(offsets: readonly (number | null)[], wheel: P
 
 // Returns the focus offsets a filter change of the active setup sends, the focuser named on server (the id of the open
 // connection of the profile's saved connection), or undefined without a server, a Focuser, or an offset for the wheel it
-// reports.
+// reports. The dark filter of the setup has none.
 export function setupFocusOffsets(profile: Pick<Profile, 'connectionId' | 'equipment' | 'settings'>, wheel: WheelSlots | undefined, server: string | undefined): FilterFocusOffsets | undefined {
 	const setup = activeSetup(profile)
 	if (!server || !setup.FOCUSER || !wheel) return undefined
 	const table = setupFocusOffsetTable(profile)
-	if (!hasFocusOffsets(table, wheel)) return undefined
-	return { focuser: { connectionId: server, deviceId: setup.FOCUSER.id }, offsets: focusOffsetSnapshot(table, wheel) }
+	const dark = setupDarkSlot(profile, wheel)
+	if (!hasFocusOffsets(table, wheel, dark)) return undefined
+	return { focuser: { connectionId: server, deviceId: setup.FOCUSER.id }, offsets: focusOffsetSnapshot(table, wheel, dark) }
 }
 
 // Returns the offsets of a table re-expressed so the slot reference reads 0, for display only; undefined when the

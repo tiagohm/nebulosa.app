@@ -5,6 +5,8 @@ import { controlRuntime, watchedDeviceState } from '../equipment-control/control
 import { DeviceLink } from '../equipment-control/DeviceLink'
 import { type RoleAvailability, roleAvailability } from '../equipment/availability'
 import { CatalogCameraNotice, useBoundCamera } from '../equipment/CatalogCameraNotice'
+import { setupDarkSlot } from '../equipment/darkfilter'
+import { DarkFilterGuard } from '../equipment/DarkFilterGuard'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import { setupFocusOffsets } from '../equipment/focusoffsets'
 import type { RoleDevice } from '../equipment/useEquipment'
@@ -119,7 +121,9 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 	const wheelState = wheelAssigned ? watchedDeviceState(control, 'wheel', wheel.device) : undefined
 	// Focus offsets of the setup applied with each filter change, holding the setup's Focuser.
 	const focus = wheelAssigned && wheel.device && wheelState?.connected ? setupFocusOffsets(profile, wheelState, wheel.device.connectionId) : undefined
-	const blocker = running ? undefined : flatWizardBlocker(availability, wheelAvailability, panelAvailability, settings, wheelState, coverAvailability)
+	// Dark filter of the setup, which is never a flat filter.
+	const dark = wheelAssigned ? setupDarkSlot(profile, wheelState?.connected && wheelState.count > 0 ? wheelState : undefined) : undefined
+	const blocker = running ? undefined : flatWizardBlocker(availability, wheelAvailability, panelAvailability, settings, wheelState, coverAvailability, dark)
 	const panelState = panelAssigned ? watchedDeviceState(control, 'flatPanel', flatPanel.device) : undefined
 	const capabilities = watchedDeviceState(control, 'camera', device)
 	// Slot names of the wheel the filters are named by; absent without a wheel, when the typed names are used.
@@ -159,7 +163,7 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 
 	// Appends a filter group after the last one and expands it for editing.
 	function addFilter() {
-		update({ filters: [...settings.filters, nextFilter(settings.filters, wheelState?.count)] })
+		update({ filters: [...settings.filters, nextFilter(settings.filters, wheelState?.count, dark)] })
 		setExpanded(settings.filters.length)
 	}
 
@@ -209,6 +213,7 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 					)}
 				</Actions>
 				{!running && (blocker ? <Notice>{blocker}</Notice> : !followUp && catalogCamera !== undefined && <Notice>{preflight}</Notice>)}
+				{!running && <DarkFilterGuard wheel={wheel} />}
 				{!running && <CatalogCameraNotice device={device} lead="Frames will be recorded against" purpose="to acquire calibration frames" />}
 				{error && <Notice error>{formatSentence(error)}</Notice>}
 				{session && <SessionReadings session={session} />}
@@ -239,6 +244,7 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 							filter={filter}
 							name={filterNames[index]}
 							wheel={wheelState}
+							dark={dark}
 							named={!wheelAssigned}
 							brightness={panelAssigned ? (panelState?.intensity ?? { value: 0, min: 0, max: 0 }) : undefined}
 							open={expanded === index}
@@ -305,12 +311,15 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 }
 
 // Returns the filter group a new row starts with: the settings of the last group at the next slot, wrapping around
-// the slots of the wheel when known, or the default group when there is none. A typed name is not carried over.
-function nextFilter(filters: readonly FlatWizardFilter[], slots: number | undefined): FlatWizardFilter {
+// the slots of the wheel when known and passing over dark, the dark filter (0-based), or the default group when there is
+// none. A typed name is not carried over.
+function nextFilter(filters: readonly FlatWizardFilter[], slots: number | undefined, dark?: number): FlatWizardFilter {
 	const last = filters.at(-1)
 	if (!last) return DEFAULT_FLAT_WIZARD_FILTER
 	const { name: _, ...settings } = last
-	return { ...settings, slot: slots !== undefined && slots > 0 ? (last.slot + 1) % slots : last.slot + 1 }
+	const next = (slot: number) => (slots !== undefined && slots > 0 ? (slot + 1) % slots : slot + 1)
+	const slot = next(last.slot)
+	return { ...settings, slot: slot === dark && slots !== undefined && slots > 1 ? next(slot) : slot }
 }
 
 // Returns the form values a session applied, to show while it runs.
@@ -335,6 +344,8 @@ interface FilterRowProps {
 	// Slots and names the assigned wheel reports; absent without a wheel or while its state is unknown, when the slot
 	// is typed as a number.
 	readonly wheel?: Pick<WheelState, 'count' | 'names'>
+	// Dark filter of the Equipment Setup, 0-based, which is not offered as a flat filter; absent when none is designated.
+	readonly dark?: number
 	// Whether the operator names the filter, since no wheel names it.
 	readonly named: boolean
 	// Brightness the assigned panel reports and its range, in driver units; absent without a panel. Setting the brightness
@@ -355,9 +366,14 @@ interface FilterRowProps {
 }
 
 // One filter group: a row with its name, frame count, and target, or what to fix, that expands into its fields.
-function FilterRow({ index, filter, name, wheel, named, brightness, open, removable, disabled, onToggle, onChange, onRemove }: FilterRowProps) {
-	// A slot beyond the wheel stays listed, so the form never shows another slot than the one it holds.
-	const slots = wheel ? Array.from({ length: Math.max(wheel.count, filter.slot + 1) }, (_, slot) => String(slot)) : undefined
+function FilterRow({ index, filter, name, wheel, dark, named, brightness, open, removable, disabled, onToggle, onChange, onRemove }: FilterRowProps) {
+	// A slot beyond the wheel, or the dark filter, stays listed while the group holds it, so the form never shows another
+	// slot than the one it holds.
+	const slots = wheel
+		? Array.from({ length: Math.max(wheel.count, filter.slot + 1) }, (_, slot) => slot)
+				.filter((slot) => slot !== dark || slot === filter.slot)
+				.map(String)
+		: undefined
 	const problems = flatWizardFilterProblems(filter)
 	const invalid = problems.exposure !== undefined || problems.target !== undefined
 

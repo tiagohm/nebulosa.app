@@ -14,5 +14,5 @@ import type { ImageToolPanelProps } from './tools'
 export function TppaTool({ camera }: ImageToolPanelProps) {
 	const operations = useSnapshot(operationsState)
 	if (!camera) return <EmptyState title="No camera tab" description="Select a camera tab to align the mount with its camera." />
-	return <TppaSections device={camera.device.device} availability={deviceAvailability('camera', camera.device, operations)} mount={camera.mount} settings={camera.settings} />
+	return <TppaSections device={camera.device.device} availability={deviceAvailability('camera', camera.device, operations)} mount={camera.mount} settings={camera.settings} wheel={camera.wheel} />
 }

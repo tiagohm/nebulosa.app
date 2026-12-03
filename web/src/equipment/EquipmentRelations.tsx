@@ -16,6 +16,7 @@ import { Select } from '../ui/Select'
 import { StatusBadge } from '../ui/StatusBadge'
 import { catalogState } from './catalog'
 import { CatalogBinding } from './CatalogBinding'
+import { DarkFilterRelation } from './DarkFilterRelation'
 import { type DeviceView, deviceState, roleDevice } from './equipment'
 import { FocusOffsetsRelation } from './FocusOffsetsRelation'
 import { isRoleEnd, type RelationDefinition, type RelationEnd, type RelationId, RELATIONS, relationEndLabel } from './relations'
@@ -30,8 +31,9 @@ import { referencedTelescope, referToTelescope, resolveTelescope } from './teles
 // Equipment Setup field of view of a camera uses the optics it looks through, and Guiding the guide optics. The off-axis guider asks once, while the setup has a
 // Guide Camera and a Rotator, whether the guide camera turns with the rotator, which guiding and Target Centering need;
 // assigning another guide camera or rotator asks again. The focus offsets hold the offset of each filter of the Filter
-// Wheel in steps of the Focuser (FocusOffsetsRelation). A relation whose role is not assigned says so and leads to the
-// Devices tab.
+// Wheel in steps of the Focuser (FocusOffsetsRelation), and the dark filter the slot of the Filter Wheel holding an opaque
+// blank, which the light-blocked frames of the Main Camera use (DarkFilterRelation). A relation whose role is not assigned
+// says so and leads to the Devices tab.
 
 // Select value of telescope optics entered by hand, which refer to no telescope of the catalog.
 const BY_HAND = ''
@@ -94,6 +96,14 @@ export function EquipmentRelations({ profile, setup, runtime, unanswered, onShow
 				) : (
 					<p className={NOTE_CLASS_NAME}>
 						Applies once a Filter Wheel and a Focuser are assigned in <LinkButton onClick={onShowDevices}>Devices</LinkButton>.
+					</p>
+				)
+			case 'darkFilter':
+				return setup.FILTER_WHEEL ? (
+					<DarkFilterRelation profile={profile} setup={setup} />
+				) : (
+					<p className={NOTE_CLASS_NAME}>
+						Applies once a Filter Wheel is assigned in <LinkButton onClick={onShowDevices}>Devices</LinkButton>.
 					</p>
 				)
 		}

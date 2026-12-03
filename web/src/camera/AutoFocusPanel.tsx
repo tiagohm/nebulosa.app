@@ -3,8 +3,11 @@ import { useSnapshot } from 'valtio'
 import { controlRuntime, deviceStateOf, watchedDeviceState } from '../equipment-control/control'
 import { DeviceLink } from '../equipment-control/DeviceLink'
 import { type RoleAvailability, roleAvailability } from '../equipment/availability'
+import { setupDarkSlot } from '../equipment/darkfilter'
+import { DarkFilterGuard } from '../equipment/DarkFilterGuard'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
-import { filterSlotName, focusOffsetSnapshot, setupFocusOffsetTable } from '../equipment/focusoffsets'
+import { filterSlotName } from '../equipment/filterslots'
+import { focusOffsetSnapshot, setupFocusOffsetTable } from '../equipment/focusoffsets'
 import { type RoleDevice, useRoleDevice } from '../equipment/useEquipment'
 import { formatClockDuration, formatExposureTime, formatPixelLength, formatZonedDateTime, MISSING, formatSentence } from '../format'
 import { useActiveTimeZone } from '../location/useLocation'
@@ -114,10 +117,12 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 	const calibrating = key !== undefined && calibrationRunning(calibrations.sessions[key])
 	// The setup's Filter Wheel as it reports itself, with the focus offsets of the setup for it.
 	const wheelSlots = wheelState?.connected && wheelState.count > 0 ? wheelState : undefined
-	const offsets = wheelSlots && focuserDevice ? focusOffsetSnapshot(setupFocusOffsetTable(profile), wheelSlots) : undefined
+	// The dark filter has no offset and is never a focus filter.
+	const dark = setupDarkSlot(profile, wheelSlots)
+	const offsets = wheelSlots && focuserDevice ? focusOffsetSnapshot(setupFocusOffsetTable(profile), wheelSlots, dark) : undefined
 	const focusFilter = wheelSlots && offsets && focuserDevice ? autoFocusFilter(settings, { focuser: { connectionId: focuserDevice.connectionId, deviceId: focuserDevice.id }, offsets }) : undefined
 	const baseBlocker = running ? undefined : autoFocusBlocker(availability, focuser && roleAvailability('FOCUSER', focuser, operations), focuserState, sweep)
-	const blocker = running ? undefined : (baseBlocker ?? (calibrating ? 'The focus offset calibration is running.' : autoFocusFilterBlocker(settings.focusFilter, offsets, wheelSlots)))
+	const blocker = running ? undefined : (baseBlocker ?? (calibrating ? 'The focus offset calibration is running.' : autoFocusFilterBlocker(settings.focusFilter, offsets, wheelSlots, dark)))
 	const acquisition = running && session ? session.request.capture : exposure
 
 	// Updates fields of the camera's Auto Focus form.
@@ -137,7 +142,14 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 	}
 
 	const filter = wheelState?.connected ? wheelState.names[wheelState.position] || `Slot ${wheelState.position + 1}` : undefined
-	const filterOptions = [FILTER_IN_PLACE, ...(wheelSlots ? Array.from({ length: wheelSlots.count }, (_, slot) => String(slot)) : [])]
+	const filterOptions = [
+		FILTER_IN_PLACE,
+		...(wheelSlots
+			? Array.from({ length: wheelSlots.count }, (_, slot) => slot)
+					.filter((slot) => slot !== dark)
+					.map(String)
+			: []),
+	]
 	const focusFilterValue = settings.focusFilter === undefined ? FILTER_IN_PLACE : String(settings.focusFilter)
 	const direction = settings.reversed ? 'inward' : 'outward'
 
@@ -160,6 +172,7 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 					</Button>
 				)}
 				{blocker && <Notice>{blocker}</Notice>}
+				{!running && focuser && <DarkFilterGuard wheel={wheel} />}
 				{!running && !focuserDevice && <EquipmentSetupButton />}
 				{running && <Notice>{session!.request.restoreOnStop ? 'A stop moves the focuser back to the start position; a second stop leaves it where it stands.' : 'A stop leaves the focuser where it stands.'}</Notice>}
 				{error && <Notice error>{formatSentence(error)}</Notice>}

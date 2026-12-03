@@ -15,6 +15,7 @@ The wizard removes the trial and error of finding that exposure and the bookkeep
 
 - Holds the camera, and the filter wheel, flat panel, and dust cover the request names, in one manual operation from start to end, including while it waits for the operator (see [Operation Lifecycle Rules](operation-lifecycle-rules.md)).
 - With the [Focus Offsets](focus-offsets.md) of the Equipment Setup, holds the setup's focuser too and applies them with each change of the wheel, so each filter is flat-fielded at the focus of its lights.
+- Never takes flats through the [Dark Filter](dark-filter.md) of the Equipment Setup, and warns while the wheel stands at it.
 - Without a wheel or a panel, the operator changes the filter or readies the light, and only an explicit confirmation of that step resumes the session.
 - Takes its frames through the shared camera capturer with its own camera settings, snooping the wheel into them, and shows each one through the [Capture Frames](capture-frames.md) registry.
 - Registers every published flat in the [Calibration Library](calibration-library.md) against the camera of the [Equipment Catalog](equipment-catalog.md) the camera is bound to; a camera bound to none is refused.

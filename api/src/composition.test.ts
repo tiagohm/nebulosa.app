@@ -5,6 +5,7 @@ import { join } from 'path'
 import { localSiderealTime } from 'nebulosa/src/astronomy/observer/location'
 import { timeNow } from 'nebulosa/src/astronomy/time/time'
 import type { Device } from 'nebulosa/src/devices/indi/device'
+import { ClientSimulator } from 'nebulosa/src/devices/indi/simulator/client'
 import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { hour } from 'nebulosa/src/math/units/angle'
 import { type AutoFocusRequest, AutoFocusSessions } from './autofocus'
@@ -366,20 +367,29 @@ test('a focus offset calibration reserves the camera, the focuser, and the wheel
 })
 
 test.skipIf(SKIP)(
-	'a focus offset calibration measures the offset of a filter against the reference',
+	'a focus offset calibration measures the focus shift of a filter against the reference',
 	async () => {
 		const context = await setup()
-		const { id, cameraId, operations, camera, focuser, wheel } = context
+		const { client, id, cameraId, operations, camera, focuser, wheel } = context
 		const { service, summary } = calibrations(context)
-		expect(service.start(id, cameraId, { token: `token-${tokens++}`, autoFocus: calibrationFocus(context, 0.2), reference: 0, filters: [1], rounds: 1, offsets: [] }).status).toBe(202)
-		await waitUntil(() => summary()?.endedAt !== undefined, 600000)
+		if (!(client instanceof ClientSimulator)) throw new Error('not a simulator')
+		// The simulated wheel moves the best focus through its second filter by 3000 steps; its shifts persist, so they are
+		// put back.
+		const shift = (steps: number) => client.sendNumber({ device: wheel.name, name: 'SIMULATOR_FOCUS_SHIFT', elements: { FOCUS_SHIFT_1: 0, FOCUS_SHIFT_2: steps } })
+		shift(3000)
 
-		expect(summary()).toMatchObject({ state: 'completed' })
-		expect(summary()!.runs.map((run) => run.state)).toEqual(['completed', 'completed', 'completed'])
-		// The simulated optics focus every filter at the same position.
-		expect(Math.abs(summary()!.results[0].offset!)).toBeLessThan(1500)
-		expect(wheel.position).toBe(0)
-		expect([camera, focuser, wheel].every((device) => operations.available(device))).toBeTrue()
+		try {
+			expect(service.start(id, cameraId, { token: `token-${tokens++}`, autoFocus: calibrationFocus(context, 0.2), reference: 0, filters: [1], rounds: 1, offsets: [] }).status).toBe(202)
+			await waitUntil(() => summary()?.endedAt !== undefined, 600000)
+
+			expect(summary()).toMatchObject({ state: 'completed' })
+			expect(summary()!.runs.map((run) => run.state)).toEqual(['completed', 'completed', 'completed'])
+			expect(Math.abs(summary()!.results[0].offset! - 3000)).toBeLessThan(1000)
+			expect(wheel.position).toBe(0)
+			expect([camera, focuser, wheel].every((device) => operations.available(device))).toBeTrue()
+		} finally {
+			shift(0)
+		}
 	},
 	700000,
 )

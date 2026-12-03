@@ -29,4 +29,4 @@ With the offsets of a filter set known, a filter change keeps the focus, so the 
 - The wheel moves first, since it cannot be stopped; a focuser target outside the travel refuses the change before anything moves, and a focuser failure after the wheel moved names the new filter and leaves the error to the operator, without compounding at the next change.
 - Offsets are in the logical counter of one focuser; another focuser has its own table, and a sync of the counter does not invalidate them. No conversion to microns, no temperature compensation, and no import from drivers.
 - The calibration takes each offset as the best focus through the filter minus the mean of the reference before and after it, the median over the rounds; a failed Auto Focus loses its samples, and a failed filter change ends it.
-- The simulator focuses every filter at the same position, so the offsets it measures are noise around zero.
+- The simulated filter wheel moves the best focus of the simulated camera by a shift per filter, set in its Simulation properties and none by default, so the offsets measured against an unchanged simulator are noise around zero.

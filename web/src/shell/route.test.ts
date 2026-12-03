@@ -102,14 +102,12 @@ describe('parse', () => {
 		expect(routePath({ workspace: 'settings', tool: 'mediamtx' })).toBe('/settings/external-tools/mediamtx')
 	})
 
-	test('reads the Equipment Catalog, the kind of equipment it lists, and the item shown', () => {
+	test('reads the Equipment Catalog and the camera shown', () => {
 		expect(parseRoute('/settings/equipment-catalog')).toEqual({ workspace: 'settings', section: 'equipment-catalog' })
 		expect(parseRoute('/settings/equipment-catalog/other')).toEqual({ workspace: 'settings', section: 'equipment-catalog' })
-		expect(parseRoute('/settings/equipment-catalog/telescopes')).toEqual({ workspace: 'settings', section: 'equipment-catalog', catalog: 'telescopes' })
-		expect(parseRoute('/settings/equipment-catalog/cameras/a%20b/extra')).toEqual({ workspace: 'settings', section: 'equipment-catalog', catalog: 'cameras', item: 'a b' })
+		expect(parseRoute('/settings/equipment-catalog/cameras')).toEqual({ workspace: 'settings', section: 'equipment-catalog' })
+		expect(parseRoute('/settings/equipment-catalog/cameras/a%20b/extra')).toEqual({ workspace: 'settings', section: 'equipment-catalog', item: 'a b' })
 		expect(routePath({ workspace: 'settings', section: 'equipment-catalog' })).toBe('/settings/equipment-catalog')
-		expect(routePath({ workspace: 'settings', section: 'equipment-catalog', catalog: 'telescopes' })).toBe('/settings/equipment-catalog/telescopes')
-		expect(routePath({ workspace: 'settings', section: 'equipment-catalog', catalog: 'telescopes', item: 't1' })).toBe('/settings/equipment-catalog/telescopes/t1')
 		expect(routePath({ workspace: 'settings', section: 'equipment-catalog', item: 'a b' })).toBe('/settings/equipment-catalog/cameras/a%20b')
 	})
 

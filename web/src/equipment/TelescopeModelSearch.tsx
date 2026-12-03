@@ -4,7 +4,7 @@ import { ModelSearch } from './ModelSearch'
 import { loadTelescopeModels, searchTelescopeModels, telescopeModelDescription } from './telescopemodels'
 
 // Search of the telescope model catalog (the telescopes and lenses of the AstroBin equipment database), in the Equipment
-// Catalog editor and the calculators that take optics, matching the model name (ModelSearch): a search of its own, or,
+// Setup, the Framing tool, and the calculators that take optics, matching the model name (ModelSearch): a search of its own, or,
 // given a value, the field that edits the model of a telescope.
 
 export interface TelescopeModelSearchProps {

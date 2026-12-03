@@ -370,7 +370,25 @@ export type {
 } from './meridianflip'
 export type { FramingCutoutErrorCode, FramingCutoutRequest } from './framings.hips'
 export type { HipsSurveyCatalog } from './framings.surveys'
-export type { Framing, FramingCamera, FramingCameraRole, FramingDocument, FramingDuplicateRequest, FramingErrorCode, FramingEvent, FramingField, FramingFieldRequest, FramingOptics, FramingOpticsSource, FramingSaveRequest, FramingSensor, FramingSetupOptics, FramingsSnapshot, FramingTelescope } from './framings'
+export type {
+	Framing,
+	FramingCamera,
+	FramingCameraRole,
+	FramingDocument,
+	FramingDuplicateRequest,
+	FramingErrorCode,
+	FramingEvent,
+	FramingField,
+	FramingFieldRequest,
+	FramingOptics,
+	FramingOpticsSource,
+	FramingSaveRequest,
+	FramingSensor,
+	FramingSetupOptics,
+	FramingsSnapshot,
+	FramingTelescope,
+	FramingTelescopeSource,
+} from './framings'
 export type { MountRemoteClient, MountRemoteControlEvent, MountRemoteErrorCode, MountRemoteKey, MountRemoteProtocol, MountRemoteServer, MountRemoteSnapshot, MountRemoteStartRequest } from './mountremotecontrol'
 export type { ObservatoryCamera, ObservatoryCameraErrorCode, ObservatoryCameraEvent, ObservatoryCameraSaveRequest, ObservatoryCameraSecretKeyState, ObservatoryCameraStream, ObservatoryCameraStreamCode, ObservatoryCameraStreamState, ObservatoryCamerasSnapshot, RtspTransport } from './observatorycameras'
 export type {
@@ -1030,9 +1048,6 @@ export type {
 	CatalogCameraSaveRequest,
 	CatalogCameraSensor,
 	CatalogCameraUsage,
-	CatalogTelescope,
-	CatalogTelescopeFields,
-	CatalogTelescopeSaveRequest,
 	ObservingSite,
 	ObservingSiteSaveRequest,
 	ProfileCameraForm,
@@ -1068,7 +1083,7 @@ const onlineServices = new OnlineServices(database, broadcast)
 // Every request of the process to JPL goes through the online services, so their custom URLs are honored.
 ssdRequests.useOnline(onlineServices.request)
 
-// Saved connections, observing sites, cameras and telescopes of the Equipment Catalog, and profiles of the operators, shared by every
+// Saved connections, observing sites, cameras of the Equipment Catalog, and profiles of the operators, shared by every
 // tab and browser; the observatory cameras of a deleted site become shared by every site, and a deleted camera of the
 // catalog takes its bindings along and is forgotten by the captured frames.
 const workspace = new Workspace(database, (event) => {

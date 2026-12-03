@@ -1,32 +1,27 @@
 import { cn } from 'cn'
 import type { ReactNode } from 'react'
-import { useSnapshot } from 'valtio'
 import { DEFAULT_TELESCOPE, type TelescopeOptics } from '../framing/geometry'
 import { FieldRows } from '../framing/OpticsFields'
 import { EQUIPMENT_FRAMING, EQUIPMENT_FRAMING_ID, GUIDE_FRAMING, GUIDE_FRAMING_ID, missingCameraName, resolveFramingOptics, useFramingContext } from '../framing/resolve'
 import { guideCameraRotates, profileState, setGuideCameraRotates, setGuideTelescopeOptics, setMainTelescopeOptics } from '../profile/profile'
 import type { Profile } from '../profile/schema'
-import { navigate, routeState } from '../shell/route'
 import { Button } from '../ui/Button'
-import { IconButton } from '../ui/IconButton'
 import { LinkButton } from '../ui/LinkButton'
 import { NumberInput } from '../ui/NumberInput'
 import { SegmentedControl } from '../ui/SegmentedControl'
-import { Select } from '../ui/Select'
 import { StatusBadge } from '../ui/StatusBadge'
-import { catalogState } from './catalog'
 import { CatalogBinding } from './CatalogBinding'
 import { DarkFilterRelation } from './DarkFilterRelation'
-import { type DeviceView, deviceState, roleDevice } from './equipment'
+import { type DeviceView, roleDevice } from './equipment'
 import { FocusOffsetsRelation } from './FocusOffsetsRelation'
 import { isRoleEnd, type RelationDefinition, type RelationEnd, type RelationId, RELATIONS, relationEndLabel } from './relations'
 import { type EquipmentSetup, roleDefinition } from './roles'
-import { referencedTelescope, referToTelescope, resolveTelescope } from './telescopes'
+import { TelescopeModelSearch } from './TelescopeModelSearch'
 
 // Relations tab of the Equipment Setup: one card per relation of RELATIONS, read as its two ends joined by a verb, holding
 // every setting that ties them together; a relation waiting for an answer comes first. The main and guide optics hold the
 // camera of the Equipment Catalog the camera of the role is bound to (CatalogBinding), which holds for every profile, and
-// the telescope it looks through, a telescope of the Equipment Catalog or entered by hand, which no device reports, and
+// the telescope it looks through, entered by hand or filled from a telescope model, which no device reports, and
 // show the field of view and image scale they give, as the Framing tool resolves the setup's pseudo-framing: the Sky's
 // Equipment Setup field of view of a camera uses the optics it looks through, and Guiding the guide optics. The off-axis guider asks once, while the setup has a
 // Guide Camera and a Rotator, whether the guide camera turns with the rotator, which guiding and Target Centering need;
@@ -34,9 +29,6 @@ import { referencedTelescope, referToTelescope, resolveTelescope } from './teles
 // Wheel in steps of the Focuser (FocusOffsetsRelation), and the dark filter the slot of the Filter Wheel holding an opaque
 // blank, which the light-blocked frames of the Main Camera use (DarkFilterRelation). A relation whose role is not assigned
 // says so and leads to the Devices tab.
-
-// Select value of telescope optics entered by hand, which refer to no telescope of the catalog.
-const BY_HAND = ''
 
 // Answers of the question whether the guide camera turns with the rotator.
 const ROTATION_ANSWERS = ['yes', 'no'] as const
@@ -198,68 +190,26 @@ interface TelescopeFieldsProps {
 	readonly children: ReactNode
 }
 
-// Telescope optics of the active profile: a telescope of the Equipment Catalog, whose declared aperture and focal length
-// are shown and not edited here, or optics entered by hand; the reducer or Barlow is always the profile's. Planning data
-// never sent to a device.
+// Telescope optics of the active profile, entered by hand or filled from a model of the telescope model catalog (the
+// AstroBin equipment database), which copies the aperture and native focal length it declares, in millimeters, and keeps
+// the reducer or Barlow. Planning data never sent to a device.
 function TelescopeFields({ telescope, onChange, children }: TelescopeFieldsProps) {
-	const { telescopes } = useSnapshot(catalogState)
-	const saved = telescope ?? DEFAULT_TELESCOPE
-	const referenced = referencedTelescope(saved, telescopes)
-	const current = resolveTelescope(saved, telescopes) ?? saved
-	const chosen = saved.telescopeId ?? BY_HAND
-	// A referenced telescope stays selectable while archived or deleted, so the reference is shown and can be replaced.
-	const options = [BY_HAND, ...telescopes.filter((entry) => !entry.archived || entry.id === chosen).map((entry) => entry.id), ...(chosen !== BY_HAND && !referenced ? [chosen] : [])]
-	// Why a field the catalog telescope declares cannot be edited here.
-	const declaredReason = referenced && `Declared by ${referenced.name} in the Equipment Catalog`
+	const current = telescope ?? DEFAULT_TELESCOPE
 
 	// Saves a change of the optics.
 	function change(next: Partial<TelescopeOptics>) {
 		onChange({ ...current, ...next })
 	}
 
-	// Refers to a telescope of the catalog, copying what it declares, or to none, keeping the optics last copied.
-	function choose(id: string) {
-		onChange(
-			referToTelescope(
-				current,
-				telescopes.find((entry) => entry.id === id),
-			),
-		)
-	}
-
-	// Closes the Equipment Setup and shows the referenced telescope in Settings → Equipment Catalog.
-	function editTelescope() {
-		if (!referenced) return
-		deviceState.open = false
-		navigate(routeState, { workspace: 'settings', section: 'equipment-catalog', catalog: 'telescopes', item: referenced.id })
-	}
-
-	function format(id: string) {
-		if (id === BY_HAND) return 'Entered by hand'
-		return telescopes.find((entry) => entry.id === id)?.name ?? 'Deleted telescope'
-	}
-
-	const source = referenced ? `${referenced.name} of the Equipment Catalog sets the values it declares.` : chosen !== BY_HAND ? 'Deleted from the Equipment Catalog; these are the values last copied from it.' : undefined
-
 	return (
 		<div className="flex flex-col gap-2">
-			<div className="flex items-end gap-2">
-				<Select label="Telescope" className="min-w-0 flex-1" options={options} value={chosen} format={format} onChange={choose} />
-				<IconButton icon="edit" label={referenced ? `Edit ${referenced.name} in the Equipment Catalog` : 'Choose a telescope of the catalog to edit it'} disabled={!referenced} onClick={editTelescope} />
-			</div>
+			<TelescopeModelSearch onPick={(model) => change({ focalLength: model.focalLength ?? current.focalLength, aperture: model.aperture ?? current.aperture })} />
 			<div className="grid grid-cols-3 gap-2 max-sm:grid-cols-1">
-				<div title={referenced?.focalLength !== undefined ? declaredReason : undefined}>
-					<NumberInput label="Focal length" suffix="mm" value={current.focalLength} min={0} step={1} disabled={referenced?.focalLength !== undefined} onChange={(focalLength) => change({ focalLength })} />
-				</div>
+				<NumberInput label="Focal length" suffix="mm" value={current.focalLength} min={0} step={1} onChange={(focalLength) => change({ focalLength })} />
 				<NumberInput label="Reducer / Barlow" suffix="×" value={current.focalMultiplier} min={0.1} max={10} step={0.01} onChange={(focalMultiplier) => change({ focalMultiplier })} />
-				<div title={referenced?.aperture !== undefined ? declaredReason : undefined}>
-					<NumberInput label="Aperture" suffix="mm" value={current.aperture} min={0} step={1} disabled={referenced?.aperture !== undefined} onChange={(aperture) => change({ aperture })} />
-				</div>
+				<NumberInput label="Aperture" suffix="mm" value={current.aperture} min={0} step={1} onChange={(aperture) => change({ aperture })} />
 			</div>
-			<p className={NOTE_CLASS_NAME}>
-				{source && `${source} `}
-				{children}
-			</p>
+			<p className={NOTE_CLASS_NAME}>{children}</p>
 		</div>
 	)
 }

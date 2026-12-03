@@ -59,7 +59,7 @@ function record(id: string, patch: Partial<ProfileRecord> = {}): ProfileRecord {
 	return { id, name: id, sortOrder: 0, revision: 1, createdAt: 0, equipment: {}, preferences: {}, cameras: {}, mountBindings: {}, ...patch }
 }
 
-const WORKSPACE: WorkspaceSnapshot = { connections: [], sites: [], cameras: [], telescopes: [], profiles: [record('p1'), record('p2', { sortOrder: 1 })] }
+const WORKSPACE: WorkspaceSnapshot = { connections: [], sites: [], cameras: [], profiles: [record('p1'), record('p2', { sortOrder: 1 })] }
 
 const stops: (() => void)[] = []
 
@@ -133,7 +133,7 @@ describe('view state', () => {
 		await Bun.sleep(0)
 		expect(storages.local.items.has('nebulosa:view:p2')).toBeFalse()
 
-		const after = await tab(storages, { connections: [], sites: [], cameras: [], telescopes: [], profiles: [record('p1')] })
+		const after = await tab(storages, { connections: [], sites: [], cameras: [], profiles: [record('p1')] })
 		expect(after.profiles.activeId).toBe('p1')
 	})
 

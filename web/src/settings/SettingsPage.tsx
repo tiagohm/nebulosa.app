@@ -45,7 +45,7 @@ export function SettingsPage() {
 			{section === 'external-tools' && <ExternalToolsSettings tool={tool} />}
 			{section === 'online-services' && <OnlineServicesSettings service={route.workspace === 'settings' ? route.service : undefined} />}
 			{section === 'observing-sites' && <ObservingSitesSettings site={route.workspace === 'settings' ? route.site : undefined} />}
-			{section === 'equipment-catalog' && <EquipmentCatalogSettings catalog={route.workspace === 'settings' ? route.catalog : undefined} item={route.workspace === 'settings' ? route.item : undefined} />}
+			{section === 'equipment-catalog' && <EquipmentCatalogSettings item={route.workspace === 'settings' ? route.item : undefined} />}
 			{section === 'ephemeris-sources' && <EphemerisSettings />}
 			{section === 'date-time' && <DateTimeSettings />}
 			{section === 'status-bar' && <StatusBarSettings />}

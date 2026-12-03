@@ -696,14 +696,13 @@ export function setPlannerFraming(state: ProfileState, id: string) {
 	activeProfile(state).settings.plannerFramingId = id
 }
 
-// Returns a copy of telescope optics with only the fields the profile keeps, and the telescope of the Equipment Catalog
-// they refer to, if any.
-function copyTelescopeOptics({ focalLength, focalMultiplier, aperture, telescopeId }: TelescopeOptics): TelescopeOptics {
-	return { focalLength, focalMultiplier, aperture, ...(telescopeId !== undefined && { telescopeId }) }
+// Returns a copy of telescope optics with only the fields the profile keeps.
+function copyTelescopeOptics({ focalLength, focalMultiplier, aperture }: TelescopeOptics): TelescopeOptics {
+	return { focalLength, focalMultiplier, aperture }
 }
 
-// Replaces the main telescope optics of the active profile's Equipment Setup, with the telescope of the Equipment Catalog
-// they refer to; planning data only, never sent to a device.
+// Replaces the main telescope optics of the active profile's Equipment Setup; planning data only, never sent to a
+// device.
 export function setMainTelescopeOptics(state: ProfileState, optics: TelescopeOptics) {
 	const profile = activeProfile(state)
 	profile.settings.mainTelescope = copyTelescopeOptics(optics)
@@ -728,8 +727,8 @@ export function setGuideCameraRotates(state: ProfileState, rotates: boolean) {
 	setGuidingSettings(state, { connectionId: profile.connectionId, deviceId: setup.GUIDE_CAMERA.id }, { rotation: { rotator: setup.ROTATOR.id, rotates } })
 }
 
-// Replaces the guide telescope optics of the active profile's Equipment Setup, with the telescope of the Equipment Catalog
-// they refer to, which guiding takes its pixel scale and calibration step from; never sent to a device.
+// Replaces the guide telescope optics of the active profile's Equipment Setup, which guiding takes its pixel scale and
+// calibration step from; never sent to a device.
 export function setGuideTelescopeOptics(state: ProfileState, optics: TelescopeOptics) {
 	const profile = activeProfile(state)
 	profile.settings.guideTelescope = copyTelescopeOptics(optics)

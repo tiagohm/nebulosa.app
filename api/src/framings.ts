@@ -15,9 +15,13 @@ export type FramingCameraRole = 'MAIN_CAMERA' | 'GUIDE_CAMERA'
 // Optics of an Equipment Setup a framing can follow: the main telescope or the guide telescope.
 export type FramingSetupOptics = 'mainTelescope' | 'guideTelescope'
 
-// Where a telescope or camera of a framing comes from: typed by hand, copied from a model of the AstroBin equipment
-// database, the item of the Equipment Catalog it refers to, or the Equipment Setup of the active profile of the tab.
+// Where a camera of a framing comes from: typed by hand, copied from a model of the AstroBin equipment database, the
+// camera of the Equipment Catalog it refers to, or the Equipment Setup of the active profile of the tab.
 export type FramingOpticsSource = 'manual' | 'model' | 'catalog' | 'setup'
+
+// Where a telescope of a framing comes from: typed by hand, copied from a model of the AstroBin equipment database, or
+// the Equipment Setup of the active profile of the tab.
+export type FramingTelescopeSource = 'manual' | 'model' | 'setup'
 
 // Sensor of a framing: its pixel grid and pitch, or only its physical size.
 export type FramingSensor =
@@ -40,13 +44,11 @@ export type FramingSensor =
 			readonly height: number
 	  }
 
-// Telescope of a framing. The values are the ones last typed or copied: a catalog or setup source resolves them again
-// from what it refers to, and keeps these for what it does not declare or when it no longer exists.
+// Telescope of a framing. The values are the ones last typed or copied: a setup source resolves them again from the
+// Equipment Setup, and keeps these for what it does not declare.
 export interface FramingTelescope {
 	// Where it comes from.
-	readonly source: FramingOpticsSource
-	// Telescope of the Equipment Catalog of a catalog source.
-	readonly telescopeId?: string
+	readonly source: FramingTelescopeSource
 	// Optics of the Equipment Setup of a setup source.
 	readonly setupOptics?: FramingSetupOptics
 	// Model of the AstroBin equipment database of a model source, as the catalog names it.

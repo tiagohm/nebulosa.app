@@ -7,7 +7,6 @@ const CONTEXT: FramingContext = {
 	telescopes: { mainTelescope: { focalLength: 800, focalMultiplier: 0.8, aperture: 200 }, guideTelescope: { focalLength: 240, focalMultiplier: 1, aperture: 60 } },
 	sensors: { MAIN_CAMERA: { width: 6248, height: 4176, pixelSize: 3.76, origin: 'reported' } },
 	catalogCameras: [{ id: 'cam', name: 'ASI2600', sensor: { width: 6248, height: 4176 } }],
-	catalogTelescopes: [{ id: 'tel', name: 'Esprit 100', focalLength: 550 }],
 	guides: true,
 }
 
@@ -56,18 +55,16 @@ test('typed and model values are kept, with the rotation of the framing', () => 
 	expect(model.telescope.label).toBe('RedCat 51')
 })
 
-test('a catalog item gives what it declares, keeps the copy for the rest, and the copy once deleted', () => {
+test('a catalog camera gives what it declares, keeps the copy for the rest, and the copy once deleted', () => {
 	const document: FramingDocument = {
 		...MANUAL,
-		optics: { telescope: { source: 'catalog', telescopeId: 'tel', focalLength: 500, aperture: 100, focalMultiplier: 0.9 }, camera: { source: 'catalog', cameraId: 'cam', sensor: { kind: 'pixels', width: 1, height: 1, pixelSize: 3.76 } } },
+		optics: { telescope: { source: 'manual', focalLength: 500, aperture: 100, focalMultiplier: 0.9 }, camera: { source: 'catalog', cameraId: 'cam', sensor: { kind: 'pixels', width: 1, height: 1, pixelSize: 3.76 } } },
 	}
 	const resolved = resolveFramingOptics('c', document, CONTEXT)
-	expect(resolved.optics).toMatchObject({ focalLength: 550, aperture: 100, focalMultiplier: 0.9, sensor: { kind: 'pixels', width: 6248, height: 4176, pixelSize: 3.76 } })
-	expect(resolved.telescope).toEqual({ label: 'Esprit 100' })
+	expect(resolved.optics).toMatchObject({ focalLength: 500, aperture: 100, focalMultiplier: 0.9, sensor: { kind: 'pixels', width: 6248, height: 4176, pixelSize: 3.76 } })
 	expect(resolved.camera).toEqual({ label: 'ASI2600' })
 
-	const deleted = resolveFramingOptics('c', document, { ...CONTEXT, catalogCameras: [], catalogTelescopes: [] })
-	expect(deleted.optics).toMatchObject({ focalLength: 500, aperture: 100, sensor: { kind: 'pixels', width: 1, height: 1, pixelSize: 3.76 } })
-	expect(deleted.telescope).toEqual({ label: 'Deleted telescope', deleted: true })
+	const deleted = resolveFramingOptics('c', document, { ...CONTEXT, catalogCameras: [] })
+	expect(deleted.optics).toMatchObject({ sensor: { kind: 'pixels', width: 1, height: 1, pixelSize: 3.76 } })
 	expect(deleted.camera).toEqual({ label: 'Deleted camera', deleted: true })
 })

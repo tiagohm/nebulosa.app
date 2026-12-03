@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { catalogState } from '../../equipment/catalog'
-import { useProfileTelescopes } from '../../equipment/telescopes'
 import type { OpticalConfiguration } from '../../framing/geometry'
 import { isSetupFraming, useResolvedFramings } from '../../framing/resolve'
 import { activeProfile, profileState } from '../../profile/profile'
@@ -95,9 +94,9 @@ function CalculatorBody({ profile }: { readonly profile: Readonly<Pick<Profile, 
 	const sensors = useSnapshot(sensorRuntime)
 	const live = useRoleSensors()
 	const framings = useResolvedFramings().flatMap(({ id, name, optics }) => (isSetupFraming(id) ? [] : [{ id, name, optics }]))
-	const { mainTelescope, guideTelescope } = useProfileTelescopes(profile.settings)
-	const { cameras: catalogCameras, telescopes: catalogTelescopes } = useSnapshot(catalogState)
-	const context: SourceContext = { profileId: profile.id, settings: { mainTelescope, guideTelescope, framings, catalogCameras, catalogTelescopes }, live, cameras: sensors.cameras }
+	const { mainTelescope, guideTelescope } = profile.settings
+	const { cameras: catalogCameras } = useSnapshot(catalogState)
+	const context: SourceContext = { profileId: profile.id, settings: { mainTelescope, guideTelescope, framings, catalogCameras }, live, cameras: sensors.cameras }
 	const definition = calculatorDefinition(selected)
 
 	// Shows a calculator, naming it in the URL.

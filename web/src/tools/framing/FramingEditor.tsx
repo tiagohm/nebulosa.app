@@ -1,4 +1,4 @@
-import type { FramingCamera, FramingDocument, FramingOpticsSource, FramingSetupOptics, FramingTelescope } from 'api'
+import type { FramingCamera, FramingDocument, FramingOpticsSource, FramingSetupOptics, FramingTelescope, FramingTelescopeSource } from 'api'
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { CameraModelSearch } from '../../equipment/CameraModelSearch'
@@ -26,14 +26,17 @@ import { showFraming } from './framing'
 
 // Editor of a framing, the contextual panel of the Framing tool, readout first: why the last write failed or conflicted
 // when it did, the field of view and the rotation of the sensor, where the telescope and camera come from (the Equipment
-// Setup of the active profile, an item of the Equipment Catalog, a model of the AstroBin equipment database, or typed by
+// Setup of the active profile, a camera of the Equipment Catalog, a model of the AstroBin equipment database, or typed by
 // hand) with their values, and last its name, Duplicate, and Delete. Its save status is shown in the panel header
 // (SaveStatus). Every edit becomes a draft written a moment later (framings.ts); changing a source keeps the values shown
 // as the copy the framing falls back to. The pseudo-framings of the Equipment Setup's Main Camera and Guide Camera are
 // shown, never edited.
 
-// Sources of a telescope or camera in menu order.
+// Sources of a camera in menu order.
 const SOURCES: readonly FramingOpticsSource[] = ['setup', 'catalog', 'model', 'manual']
+
+// Sources of a telescope in menu order.
+const TELESCOPE_SOURCES: readonly FramingTelescopeSource[] = ['setup', 'model', 'manual']
 
 // Optics of the Equipment Setup in menu order.
 const SETUP_OPTICS: readonly FramingSetupOptics[] = ['mainTelescope', 'guideTelescope']
@@ -233,55 +236,28 @@ interface TelescopeSectionProps {
 
 // Source and values of the telescope of a framing.
 function TelescopeSection({ telescope, resolved, onChange }: TelescopeSectionProps) {
-	const { telescopes } = useSnapshot(catalogState)
-	const offered = telescopes.filter((e) => !e.archived || e.id === telescope.telescopeId)
-	const item = telescope.source === 'catalog' ? telescopes.find((e) => e.id === telescope.telescopeId) : undefined
 	const { focalLength, aperture, focalMultiplier } = resolved.optics
 	// Values shown, kept as the copy when the source changes.
 	const shown: FramingTelescope = { ...telescope, focalLength, aperture, focalMultiplier }
 
 	// Changes the source, keeping the values shown.
-	function changeSource(source: FramingOpticsSource) {
-		const { telescopeId: _, setupOptics: __, model: ___, ...values } = shown
+	function changeSource(source: FramingTelescopeSource) {
+		const { setupOptics: _, model: __, ...values } = shown
 		if (source === 'setup') onChange({ ...values, source, setupOptics: 'mainTelescope' })
-		else if (source === 'catalog') onChange({ ...values, source, ...(offered[0] && { telescopeId: offered[0].id }) })
 		else onChange({ ...values, source, ...(source === 'model' && telescope.model && { model: telescope.model }) })
 	}
 
 	return (
 		<CollapsibleSection id="framing.telescope" title="Telescope" summary={resolved.telescope.label}>
-			<Select label="Source" options={SOURCES} value={telescope.source} onChange={changeSource} format={sourceName} />
+			<Select label="Source" options={TELESCOPE_SOURCES} value={telescope.source} onChange={changeSource} format={sourceName} />
 			{telescope.source === 'setup' && <Select label="Optics" options={SETUP_OPTICS} value={telescope.setupOptics ?? 'mainTelescope'} onChange={(setupOptics) => onChange({ ...telescope, setupOptics })} format={(value) => (value === 'guideTelescope' ? 'Guide Telescope' : 'Main Telescope')} />}
-			{telescope.source === 'catalog' &&
-				(offered.length > 0 ? (
-					<Select
-						label="Telescope"
-						options={offered.map((e) => e.id)}
-						value={telescope.telescopeId ?? offered[0].id}
-						onChange={(telescopeId) => {
-							const next = telescopes.find((e) => e.id === telescopeId)
-							onChange({ ...telescope, telescopeId, focalLength: next?.focalLength ?? telescope.focalLength, aperture: next?.aperture ?? telescope.aperture })
-						}}
-						format={(id) => telescopes.find((e) => e.id === id)?.name ?? 'Deleted telescope'}
-					/>
-				) : (
-					<Notice>The Equipment Catalog has no telescope yet; add one in Settings → Equipment Catalog.</Notice>
-				))}
 			{telescope.source === 'model' && (
 				<TelescopeModelSearch label="Model" value={telescope.model ?? ''} onValueChange={(model) => onChange({ ...telescope, model })} onPick={(model) => onChange({ ...telescope, model: model.model, focalLength: model.focalLength ?? telescope.focalLength, aperture: model.aperture ?? telescope.aperture })} />
 			)}
-			<TelescopeInputs
-				optics={resolved.optics}
-				lockedFocalLength={telescope.source === 'setup' || item?.focalLength !== undefined}
-				lockedAperture={telescope.source === 'setup' || item?.aperture !== undefined}
-				lockedMultiplier={telescope.source === 'setup'}
-				onChange={(next) => onChange({ ...telescope, ...next })}
-			/>
+			<TelescopeInputs optics={resolved.optics} lockedFocalLength={telescope.source === 'setup'} lockedAperture={telescope.source === 'setup'} lockedMultiplier={telescope.source === 'setup'} onChange={(next) => onChange({ ...telescope, ...next })} />
 			<Notice>
 				The focal length is the native one; the reducer or Barlow factor is applied to it once (1 without).
 				{telescope.source === 'setup' && ' The Equipment Setup gives every value, its reducer or Barlow included.'}
-				{item && ' The values the telescope declares come from Settings → Equipment Catalog.'}
-				{resolved.telescope.deleted && ' The telescope was deleted from the Equipment Catalog; its last values are kept.'}
 			</Notice>
 		</CollapsibleSection>
 	)

@@ -145,7 +145,7 @@ export const CREDIT_GROUPS: readonly CreditGroup[] = [
 				use: 'The albedo map of the Mars globe of the Planet Observing Planner, tinted for display.',
 				notice: 'Christensen et al., JGR 106, 23823 (2001).',
 			},
-			{ name: 'AstroBin equipment database', owner: 'AstroBin', url: 'https://app.astrobin.com/equipment/explorer', use: 'Camera, sensor, telescope, and lens models that fill the cameras and telescopes of the Equipment Catalog and the optics of the Calculator.' },
+			{ name: 'AstroBin equipment database', owner: 'AstroBin', url: 'https://app.astrobin.com/equipment/explorer', use: 'Camera, sensor, telescope, and lens models that fill the cameras of the Equipment Catalog, the telescopes of the Equipment Setup, and the optics of Framing and the Calculator.' },
 			{ name: 'IAU constellation boundaries', owner: 'E. Delporte, for the IAU', url: 'https://en.wikipedia.org/wiki/IAU_designated_constellations', use: 'The constellation a position of the Sky or a satellite lies in.', notice: 'Délimitation scientifique des constellations, Cambridge University Press, 1930.' },
 			{ name: 'World location map', owner: 'TUBS, Wikimedia Commons', url: 'https://commons.wikimedia.org/wiki/File:World_location_map_(equirectangular_180).svg', use: 'Basemap of the eclipse maps.', license: { name: 'CC BY-SA 3.0', url: 'https://creativecommons.org/licenses/by-sa/3.0/' } },
 			{ name: 'JetBrains Mono', owner: 'The JetBrains Mono Project Authors', url: 'https://github.com/JetBrains/JetBrainsMono', use: 'Typeface of the interface, bundled with the application.', license: { name: 'SIL Open Font License 1.1', url: 'https://openfontlicense.org/' } },

@@ -1,8 +1,7 @@
 import type { FramingCamera, FramingDocument, FramingTelescope } from 'api'
 import { useSnapshot } from 'valtio'
-import { type CatalogCamera, type CatalogTelescope, catalogState } from '../equipment/catalog'
+import { type CatalogCamera, catalogState } from '../equipment/catalog'
 import { type CameraRole, roleDefinition } from '../equipment/roles'
-import { useProfileTelescopes } from '../equipment/telescopes'
 import { activeProfile, activeSetup, profileState } from '../profile/profile'
 import type { RoleSensor } from '../sky/sensors'
 import { useRoleSensors } from '../sky/useSkyDevices'
@@ -11,10 +10,10 @@ import { DEFAULT_TELESCOPE, type EquipmentTelescopes, type Framing, type Missing
 import type { FrameColor } from './palette'
 
 // Resolution of a framing into the optical configuration a field of view is computed from, for the tab that shows it. A
-// typed or AstroBin telescope or camera keeps its values; one of the Equipment Catalog takes what the item declares and
-// keeps its last copy for what it does not declare or once it is deleted; one of the Equipment Setup follows the active
-// profile of the tab: the main telescope or guide telescope (resolved through the catalog, with the setup's reducer or Barlow)
-// and the sensor of a camera role (what its device reports, completed by the catalog: roleSensors). The two pseudo-framings
+// typed or AstroBin telescope or camera keeps its values; a camera of the Equipment Catalog takes what the item declares
+// and keeps its last copy for what it does not declare or once it is deleted; one of the Equipment Setup follows the
+// active profile of the tab: the main telescope or guide telescope (with the setup's reducer or Barlow) and the sensor of
+// a camera role (what its device reports, completed by the catalog: roleSensors). The two pseudo-framings
 // of the Equipment Setup, the Main Camera behind the main telescope (EQUIPMENT_FRAMING_ID) and the Guide Camera behind the
 // guide telescope (GUIDE_FRAMING_ID, only for a setup that guides), both without rotation, are offered first by every
 // tool, so a profile plans with its setup before any framing is created.
@@ -60,14 +59,12 @@ export function isSetupFraming(id: string) {
 
 // What a framing resolves against: the active profile's Equipment Setup and the Equipment Catalog of the tab.
 export interface FramingContext {
-	// Main telescope and guide telescope of the Equipment Setup, resolved through the catalog.
+	// Main telescope and guide telescope of the Equipment Setup.
 	readonly telescopes: EquipmentTelescopes
 	// Sensor of each camera role of the Equipment Setup; absent for a role whose camera has none.
 	readonly sensors: Readonly<Partial<Record<CameraRole, RoleSensor>>>
 	// Cameras of the Equipment Catalog, archived ones included.
 	readonly catalogCameras: readonly Readonly<Pick<CatalogCamera, 'id' | 'name' | 'sensor'>>[]
-	// Telescopes of the Equipment Catalog, archived ones included.
-	readonly catalogTelescopes: readonly Readonly<Pick<CatalogTelescope, 'id' | 'name' | 'aperture' | 'focalLength'>>[]
 	// Whether the Equipment Setup guides: it has a Guide Camera or a guide telescope.
 	readonly guides: boolean
 }
@@ -122,11 +119,6 @@ function resolveTelescopeOf(telescope: FramingTelescope, context: FramingContext
 			const optics = (guide ? context.telescopes.guideTelescope : context.telescopes.mainTelescope) ?? DEFAULT_TELESCOPE
 			return { values: { focalLength: optics.focalLength, aperture: optics.aperture, focalMultiplier: optics.focalMultiplier }, origin: { label: guide ? 'Guide Telescope' : 'Main Telescope' } }
 		}
-		case 'catalog': {
-			const item = context.catalogTelescopes.find((e) => e.id === telescope.telescopeId)
-			if (!item) return { values: { focalLength, aperture, focalMultiplier }, origin: { label: 'Deleted telescope', deleted: true } }
-			return { values: { focalLength: item.focalLength ?? focalLength, aperture: item.aperture ?? aperture, focalMultiplier }, origin: { label: item.name } }
-		}
 		case 'model':
 			return { values: { focalLength, aperture, focalMultiplier }, origin: { label: telescope.model ?? 'Telescope model' } }
 		case 'manual':
@@ -177,11 +169,12 @@ export function resolveAllFramings(framings: readonly Pick<SavedFraming, 'id' | 
 // the Equipment Catalog.
 export function useFramingContext(): FramingContext {
 	const profile = activeProfile(useSnapshot(profileState))
-	const telescopes = useProfileTelescopes(profile.settings)
+	const { mainTelescope, guideTelescope } = profile.settings
+	const telescopes: EquipmentTelescopes = { mainTelescope, guideTelescope }
 	const sensors = useRoleSensors()
 	const catalog = useSnapshot(catalogState)
-	const guides = activeSetup(profile).GUIDE_CAMERA !== undefined || telescopes.guideTelescope !== undefined
-	return { telescopes, sensors, catalogCameras: catalog.cameras, catalogTelescopes: catalog.telescopes, guides }
+	const guides = activeSetup(profile).GUIDE_CAMERA !== undefined || guideTelescope !== undefined
+	return { telescopes, sensors, catalogCameras: catalog.cameras, guides }
 }
 
 // Returns the pseudo-framings of the Equipment Setup and every saved framing, resolved for the tab and followed.

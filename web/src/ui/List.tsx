@@ -65,6 +65,8 @@ export interface ListItemProps {
 	readonly title: ReactNode
 	// Secondary line under the title.
 	readonly description?: ReactNode
+	// Leading mark before the title, such as the icon of the kind of the item.
+	readonly icon?: ReactNode
 	// Trailing content before the chevron, such as a count or a status badge.
 	readonly meta?: ReactNode
 	// Whether the item is the selected one, marked in Ember.
@@ -79,7 +81,7 @@ export interface ListItemProps {
 }
 
 // Item of a list: one button, highlighted while selected, in the Tab order only while it is the list's Tab stop.
-export function ListItem({ title, description, meta, selected = false, autoFocus = false, opens = false, onClick }: ListItemProps) {
+export function ListItem({ title, description, icon, meta, selected = false, autoFocus = false, opens = false, onClick }: ListItemProps) {
 	return (
 		<li className="mb-1">
 			<button
@@ -93,6 +95,7 @@ export function ListItem({ title, description, meta, selected = false, autoFocus
 					selected ? 'bg-accent-subtle' : 'bg-transparent hover:bg-base-300',
 				)}
 			>
+				{icon && <span className={cn('flex flex-none self-start pt-0.5', selected ? 'text-accent' : 'text-ink-300')}>{icon}</span>}
 				<span className="flex min-w-0 flex-auto flex-col gap-0.5">
 					<span className={cn('leading-6 font-medium wrap-break-word', selected ? 'text-accent' : 'text-ink-100')}>{title}</span>
 					{description && <span className="text-sm leading-5 text-ink-200">{description}</span>}

@@ -20,10 +20,12 @@ export interface TextInputProps extends Omit<ComponentProps<'input'>, 'size'> {
 	// Whether a field of free text offers a button that empties it, shown while it holds text and is hovered or focused;
 	// on by default, and ignored for a disabled or read-only field.
 	readonly clearable?: boolean
+	// Whether the value cannot be accepted, which draws the field's border in the danger color; the caller says why under it.
+	readonly invalid?: boolean
 }
 
 // Labeled text field; without an id of its own it gets a generated one for its label.
-export function TextInput({ id, label, suffix, clearable = true, className, type = 'text', style, autoCapitalize = 'off', spellCheck = false, ref, value, defaultValue, onChange, disabled, readOnly, ...props }: TextInputProps) {
+export function TextInput({ id, label, suffix, clearable = true, invalid = false, className, type = 'text', style, autoCapitalize = 'off', spellCheck = false, ref, value, defaultValue, onChange, disabled, readOnly, ...props }: TextInputProps) {
 	const generated = useId()
 	const inputId = id ?? generated
 	const inputRef = useRef<HTMLInputElement | null>(null)
@@ -67,7 +69,7 @@ export function TextInput({ id, label, suffix, clearable = true, className, type
 					ref={attach}
 					id={inputId}
 					type={type}
-					className={cn(inputClassName, '[&::-webkit-search-cancel-button]:appearance-none')}
+					className={cn(inputClassName, '[&::-webkit-search-cancel-button]:appearance-none', invalid && 'border-danger hover:border-danger')}
 					style={inputStyle}
 					autoCapitalize={autoCapitalize}
 					spellCheck={spellCheck}

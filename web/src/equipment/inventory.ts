@@ -1,8 +1,9 @@
-import type { CameraSensor, DeviceResolution, DeviceSummary, Equipment, EquipmentBindRequest, EquipmentCreateFields, EquipmentCreateRequest, EquipmentFields, EquipmentSensor, EquipmentSnapshot, ServerEvent } from 'api'
+import type { CameraSensor, DeviceResolution, DeviceSummary, Equipment, EquipmentBindRequest, EquipmentCreateFields, EquipmentCreateRequest, EquipmentFields, EquipmentKind, EquipmentSensor, EquipmentSnapshot, ServerEvent } from 'api'
 import { proxy } from 'valtio'
 import { formatPixelSize } from '../format'
 import { type ApiFetch, browserFetch, jsonInit, responseError } from '../http'
 import { SnapshotRefreshes } from '../refresh'
+import { type EquipmentRole, type EquipmentSetup, ROLES } from './roles'
 
 // Inventory of the tab: the physical devices the server knows (equipment), one inventory shared by every profile, tab,
 // and browser, each equipment listing the profiles that use it, and how each physical device of the open connections
@@ -103,9 +104,56 @@ export function cameraEquipment<E extends Pick<Equipment, 'kind'>>(equipment: re
 	return equipment.filter((entry) => entry.kind === 'camera')
 }
 
-// Returns the equipment the inventory lists for a profile: the ones it uses, or every one when all is set; list order.
-export function profileEquipment<E extends Pick<Equipment, 'profiles'>>(equipment: readonly E[], profileId: string, all: boolean): E[] {
-	return all ? [...equipment] : equipment.filter((entry) => entry.profiles.includes(profileId))
+// Returns the equipment the inventory lists for a profile: the ones it uses, or every one when all is set, and the one of
+// id kept whatever the profile, such as the equipment being edited after the profile stopped using it; list order.
+export function profileEquipment<E extends Pick<Equipment, 'id' | 'profiles'>>(equipment: readonly E[], profileId: string, all: boolean, keep?: string): E[] {
+	return all ? [...equipment] : equipment.filter((entry) => entry.profiles.includes(profileId) || entry.id === keep)
+}
+
+// Kinds of equipment in the order the Inventory lists them: the order of the roles of the Equipment Setup, then the kind
+// no role takes.
+const KIND_ORDER: readonly EquipmentKind[] = ['camera', 'wheel', 'focuser', 'rotator', 'mount', 'guideOutput', 'dome', 'cover', 'flatPanel', 'dewHeater']
+
+// Returns equipment in the order the Inventory lists it: the archived after the rest, each part by kind in the order of
+// the roles, and in list order within a kind.
+export function inventoryOrder<E extends Pick<Equipment, 'kind' | 'archived'>>(equipment: readonly E[]): E[] {
+	return equipment
+		.map((entry, index) => ({ entry, index }))
+		.sort((a, b) => Number(a.entry.archived) - Number(b.entry.archived) || KIND_ORDER.indexOf(a.entry.kind) - KIND_ORDER.indexOf(b.entry.kind) || a.index - b.index)
+		.map(({ entry }) => entry)
+}
+
+// What the Inventory asks the operator to settle: the devices of the watched connection linked to no equipment that the
+// server suggests an absent equipment for, to confirm, and the devices of the open connections in conflict.
+export interface InventoryAttention {
+	// Unlinked devices of the watched connection with a suggestion.
+	readonly suggested: number
+	// Devices of the open connections whose equipment another present device holds.
+	readonly conflicts: number
+}
+
+// Returns what the Inventory asks the operator to settle, counted from what it shows.
+export function inventoryAttention(devices: readonly Pick<DeviceSummary, 'connectionId' | 'hardwareId' | 'type'>[], state: Pick<InventoryState, 'devices'>): InventoryAttention {
+	const suggested = unlinkedDevices(devices, state).filter((d) => deviceResolution(state, d)?.suggestion !== undefined).length
+	const conflicts = Object.values(state.devices).filter((resolution) => resolution.status === 'conflict').length
+	return { suggested, conflicts }
+}
+
+// Role of a profile's equipment setup an equipment is assigned to.
+export interface EquipmentAssignmentRef {
+	// Name of the profile.
+	readonly profile: string
+	// Role it fills.
+	readonly role: EquipmentRole
+}
+
+// Returns the roles of every setup of every profile an equipment is assigned to, once per profile and role, in profile
+// and role order.
+export function equipmentAssignments(profiles: readonly { readonly name: string; readonly equipment: { readonly [connectionId: string]: Readonly<EquipmentSetup> } }[], equipmentId: string): EquipmentAssignmentRef[] {
+	return profiles.flatMap((profile) => {
+		const setups = Object.values(profile.equipment)
+		return ROLES.filter(({ role }) => setups.some((setup) => setup[role]?.equipmentId === equipmentId)).map(({ role }) => ({ profile: profile.name, role }))
+	})
 }
 
 // Returns the devices of the watched connection a new equipment may be linked to: the main device of each physical device

@@ -9,9 +9,12 @@ import {
 	checkEquipmentFields,
 	createEquipment,
 	deviceResolution,
+	equipmentAssignments,
 	equipmentName,
 	equipmentOf,
 	handleInventoryEvent,
+	inventoryAttention,
+	inventoryOrder,
 	type InventoryState,
 	profileEquipment,
 	refreshInventory,
@@ -22,6 +25,7 @@ import {
 	unlinkedDevices,
 	unlinkEquipment,
 } from './inventory'
+import type { EquipmentSetup } from './roles'
 
 function equipment(id: string, patch: Partial<Equipment> = {}): Equipment {
 	return { id, name: id, kind: 'camera', revision: 1, createdAt: 0, identities: [], profiles: [], archived: false, ...patch }
@@ -273,6 +277,40 @@ describe('linking', () => {
 		expect(profileEquipment(equipment, 'p1', false).map((entry) => entry.id)).toEqual(['a', 'c'])
 		expect(profileEquipment(equipment, 'p2', false).map((entry) => entry.id)).toEqual(['c'])
 		expect(profileEquipment(equipment, 'p2', true).map((entry) => entry.id)).toEqual(['a', 'b', 'c'])
+		expect(profileEquipment(equipment, 'p2', false, 'a').map((entry) => entry.id)).toEqual(['a', 'c'])
+	})
+
+	test('the inventory lists by role order of kind, the archived last, and keeps list order within a kind', () => {
+		const equipment = [record('f', 'focuser', []), record('c1', 'camera', [], true), record('c2', 'camera', []), record('c3', 'camera', [])]
+		expect(inventoryOrder(equipment).map((entry) => entry.id)).toEqual(['c2', 'c3', 'f', 'c1'])
+	})
+
+	test('the inventory asks to confirm the suggestions of unlinked devices of the connection, and to settle conflicts', () => {
+		const devices = [
+			{ connectionId: 'c', hardwareId: 'hw1', type: 'camera' as const },
+			{ connectionId: 'c', hardwareId: 'hw2', type: 'wheel' as const },
+		]
+		const unresolved = { connectionId: 'c', status: 'unresolved', equipmentId: undefined } as const
+		const devicesOf = {
+			'c:hw1': resolution('hw1', { ...unresolved, suggestion: 'old-camera' }),
+			'c:hw2': resolution('hw2', { ...unresolved, kind: 'wheel' }),
+			'other:hw3': resolution('hw3', { connectionId: 'other', status: 'conflict' }),
+			'other:hw4': resolution('hw4', { ...unresolved, connectionId: 'other', suggestion: 'elsewhere' }),
+		}
+		expect(inventoryAttention(devices, { devices: devicesOf })).toEqual({ suggested: 1, conflicts: 1 })
+		expect(inventoryAttention([], { devices: {} })).toEqual({ suggested: 0, conflicts: 0 })
+	})
+
+	test('the roles an equipment is assigned to are named once per profile and role, across connections', () => {
+		const profiles: { readonly name: string; readonly equipment: Record<string, EquipmentSetup> }[] = [
+			{ name: 'Default', equipment: { c1: { MAIN_CAMERA: { equipmentId: 'a' }, FOCUSER: { equipmentId: 'f' } }, c2: { MAIN_CAMERA: { equipmentId: 'a' }, GUIDE_CAMERA: { equipmentId: 'a' } } } },
+			{ name: 'Solar', equipment: {} },
+		]
+		expect(equipmentAssignments(profiles, 'a')).toEqual([
+			{ profile: 'Default', role: 'MAIN_CAMERA' },
+			{ profile: 'Default', role: 'GUIDE_CAMERA' },
+		])
+		expect(equipmentAssignments(profiles, 'none')).toEqual([])
 	})
 
 	test('a new equipment may be linked to the main device of each physical device resolving to none without conflict', () => {

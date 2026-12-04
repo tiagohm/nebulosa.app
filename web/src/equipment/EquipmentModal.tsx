@@ -1,5 +1,5 @@
 import { cn } from 'cn'
-import { type KeyboardEvent, type ReactNode, useRef } from 'react'
+import { type KeyboardEvent, type ReactNode, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { connect, connectionState, serverOf } from '../connection/connection'
 import { operationsEndedBy, operationsState } from '../operations'
@@ -12,7 +12,7 @@ import { deviceState, type EquipmentTab, roleDevice, switchSetup } from './equip
 import { EquipmentDevices } from './EquipmentDevices'
 import { EquipmentInventory } from './EquipmentInventory'
 import { EquipmentRelations } from './EquipmentRelations'
-import { inventoryState } from './inventory'
+import { inventoryAttention, inventoryState } from './inventory'
 import { unansweredRelations } from './relations'
 import { ROLES } from './roles'
 import { useWatchedDevices } from './useEquipment'
@@ -22,14 +22,23 @@ import { useWatchedDevices } from './useEquipment'
 // the equipment roles and connects or disconnects them one by one (EquipmentDevices); Relations holds every setting that
 // ties parts of the setup together, such as the telescope a camera looks through (EquipmentRelations), its label counting
 // the relations waiting for an answer; and Inventory lists every physical device the server knows, shared by every
-// profile, with what is not tied to a role: absent and archived equipment, notes, declared sensors, merges, and splits
-// (EquipmentInventory), its label counting the devices waiting for a confirmation. Connect
-// all and Disconnect all switch every assigned device; Disconnect all asks first, since it drops the whole rig, and
-// closing the modal never disconnects anything. Without a connection, or while its server is not connected, the
-// Devices tab says how to fix it, and the relations that need no device stay editable.
+// profile, where devices are linked to equipment and equipment is edited, merged, archived, and deleted
+// (EquipmentInventory), its label counting the suggestions to confirm and the devices in conflict. Below 640 px the tab
+// labels count in figures alone. Connect all and Disconnect all, shown on the Devices and Relations tabs, switch every
+// assigned device; Disconnect all asks first, since it drops the whole rig, and closing the modal never disconnects
+// anything. Without a connection, or while its server is not connected, the Devices and Inventory tabs say how to fix
+// it, and the relations that need no device stay editable. Leaving the Inventory while its editor holds changes asks
+// before they are lost.
 
 // Tabs in display order.
 const TABS: readonly EquipmentTab[] = ['devices', 'relations', 'inventory']
+
+// Introduction of each tab, under the title.
+const INTROS: Readonly<Record<EquipmentTab, string>> = {
+	devices: 'Choose the devices of this profile and set how they work together.',
+	relations: 'Choose the devices of this profile and set how they work together.',
+	inventory: 'Every physical device the server knows, shared by every profile. A device is linked to its equipment here before a role can take it.',
+}
 
 // Equipment Setup modal, shown while deviceState.open is true; works on the active profile only.
 export function EquipmentModal() {
@@ -63,17 +72,36 @@ export function EquipmentModal() {
 	const endedByAll = operationsEndedBy(operations, toDisconnect)
 	const assignedCount = ROLES.filter(({ role }) => setup[role] !== undefined).length
 	const unanswered = unansweredRelations(profile)
-	// Devices of the open connections waiting for the operator: a suggestion to confirm, or a conflict.
-	const pendingDevices = Object.values(resolutions).filter((resolution) => resolution.suggestion !== undefined || resolution.status === 'conflict').length
+	// What the Inventory asks the operator to settle: suggestions to confirm and devices in conflict.
+	const attention = inventoryAttention(runtime.devices, { devices: resolutions })
+	// Whether the editor or form of the Inventory holds changes not saved.
+	const [dirty, setDirty] = useState(false)
+	// Navigation waiting for the operator to discard the changes of the Inventory.
+	const [pending, setPending] = useState<() => void>()
+	const switches = tab !== 'inventory' && connection !== undefined
 
-	// Closes this modal.
+	// Closes this modal; the Inventory keeps its editor and its changes while it is closed.
 	function close() {
 		deviceState.open = false
 	}
 
+	// Runs a navigation, first asking to discard the changes of the Inventory, if it holds any.
+	function guard(action: () => void) {
+		if (dirty) setPending(() => action)
+		else action()
+	}
+
+	// Discards the changes of the Inventory and runs the navigation that waited for it.
+	function discard() {
+		const action = pending
+		setPending(undefined)
+		setDirty(false)
+		action?.()
+	}
+
 	// Shows a tab of this modal.
 	function show(next: EquipmentTab) {
-		deviceState.tab = next
+		if (next !== tab) guard(() => (deviceState.tab = next))
 	}
 
 	// Closes this modal and opens the Connections modal, where the profile's connection is chosen.
@@ -82,19 +110,52 @@ export function EquipmentModal() {
 		connectionState.open = true
 	}
 
-	// Label of each tab, with what it holds: the roles assigned, or the relations waiting for an answer.
+	// Label of each tab, with what it holds: the roles assigned, the relations waiting for an answer, or the suggestions
+	// to confirm and the devices in conflict.
 	function tabLabel(value: EquipmentTab) {
-		if (value === 'devices') return <TabLabel aside={`${assignedCount} of ${ROLES.length}`}>Devices</TabLabel>
-		if (value === 'inventory')
+		if (value === 'devices')
 			return (
-				<TabLabel aside={pendingDevices > 0 ? `${pendingDevices} to confirm` : undefined} warning>
+				<TabLabel aside={`${assignedCount} of ${ROLES.length}`} short={`${assignedCount}/${ROLES.length}`}>
+					Devices
+				</TabLabel>
+			)
+		if (value === 'inventory') {
+			const parts = [attention.suggested > 0 && `${attention.suggested} to confirm`, attention.conflicts > 0 && `${attention.conflicts} in conflict`].filter((part) => part !== false)
+			return (
+				<TabLabel aside={parts.length > 0 ? parts.join(' · ') : undefined} short={`${attention.suggested + attention.conflicts}`} warning>
 					Inventory
 				</TabLabel>
 			)
+		}
 		return (
-			<TabLabel aside={unanswered.length > 0 ? `${unanswered.length} to answer` : undefined} warning>
+			<TabLabel aside={unanswered.length > 0 ? `${unanswered.length} to answer` : undefined} short={`${unanswered.length}`} warning>
 				Relations
 			</TabLabel>
+		)
+	}
+
+	// Explanation of why the devices of the connection cannot be shown, with its fix, on the tabs that list them.
+	function connectionCallout() {
+		if (!connection)
+			return (
+				<ConnectionCallout
+					text={tab === 'inventory' ? 'This profile has no connection selected, so none of its devices can be linked. Choose the server whose devices it uses in Management → Connections.' : 'This profile has no connection selected. Choose the server whose devices it uses in Management → Connections.'}
+				>
+					<Button data-autofocus onClick={openConnections}>
+						Open Connections
+					</Button>
+				</ConnectionCallout>
+			)
+		if (serverOpen) return undefined
+		return (
+			<>
+				<ConnectionCallout text={tab === 'inventory' ? `${connection.name} is not connected. The equipment stays listed; connect it to link its devices.` : `${connection.name} is not connected. The assignments are kept; connect it to list its devices.`}>
+					<Button data-autofocus disabled={loading !== undefined} onClick={() => void connect(connectionState, connection)}>
+						{serverConnecting ? 'Connecting…' : 'Connect'}
+					</Button>
+				</ConnectionCallout>
+				{connectionError && <p className="m-0 text-sm leading-5 text-danger">{connectionError}</p>}
+			</>
 		)
 	}
 
@@ -102,41 +163,23 @@ export function EquipmentModal() {
 		<Modal open={open} onClose={close} title="Equipment Setup" className="max-w-4xl" fit>
 			<div className="flex min-h-0 flex-col gap-4">
 				<div className="flex flex-col gap-1">
-					<p className="m-0">Choose the devices of this profile and set how they work together.</p>
+					<p className="m-0">{INTROS[tab]}</p>
 					<p className="m-0 text-xs leading-5 text-ink-300">
 						Profile: <span className="text-ink-200">{profile.name}</span> · Connection: <span className="text-ink-200">{connection?.name ?? 'None'}</span>
 						{connection && <> · {serverOpen ? 'Connected' : serverConnecting ? 'Connecting…' : 'Not connected'}</>}
 					</p>
 				</div>
 				<TabStrip tabs={TABS} value={tab} format={tabLabel} onChange={show} />
-				<div className="-mr-2 flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain pr-2">
-					{tab === 'devices' &&
-						(!connection ? (
-							<ConnectionCallout text="This profile has no connection selected. Choose the server whose devices it uses in Management → Connections.">
-								<Button data-autofocus onClick={openConnections}>
-									Open Connections
-								</Button>
-							</ConnectionCallout>
-						) : (
-							<>
-								{!serverOpen && (
-									<ConnectionCallout text={`${connection.name} is not connected. The assignments are kept; connect it to list its devices.`}>
-										<Button data-autofocus disabled={loading !== undefined} onClick={() => void connect(connectionState, connection)}>
-											{serverConnecting ? 'Connecting…' : 'Connect'}
-										</Button>
-									</ConnectionCallout>
-								)}
-								{connectionError && !serverOpen && <p className="m-0 text-sm leading-5 text-danger">{connectionError}</p>}
-								{serverOpen && runtime.loading && <p className="m-0 text-sm leading-5 text-ink-300">Loading devices…</p>}
-								<EquipmentDevices setup={setup} runtime={runtime} offlineReason={offlineReason} resetKey={`${profile.id}:${connection.id}`} />
-							</>
-						))}
-					{tab === 'inventory' && <EquipmentInventory />}
+				<div className="-mr-2 flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain pr-2 sm:min-h-[min(24rem,50vh)]">
+					{tab !== 'relations' && connectionCallout()}
+					{tab !== 'relations' && serverOpen && runtime.loading && <p className="m-0 text-sm leading-5 text-ink-300">Loading devices…</p>}
+					{tab === 'devices' && connection && <EquipmentDevices setup={setup} runtime={runtime} offlineReason={offlineReason} resetKey={`${profile.id}:${connection.id}`} />}
+					{tab === 'inventory' && <EquipmentInventory guard={guard} onDirtyChange={setDirty} onShowDevices={() => show('devices')} />}
 					{tab === 'relations' && <EquipmentRelations profile={profile} setup={setup} runtime={runtime} unanswered={unanswered} onShowDevices={() => show('devices')} />}
 				</div>
 			</div>
 			<ModalActions>
-				{connection && (
+				{switches && (
 					<ConfirmButton
 						className="mr-auto"
 						disabled={disconnectAllReason !== undefined}
@@ -153,13 +196,24 @@ export function EquipmentModal() {
 					<Button variant="secondary" onClick={close}>
 						Close
 					</Button>
-					{connection && (
+					{switches && (
 						<Button disabled={connectAllReason !== undefined} title={connectAllReason} onClick={() => void switchSetup(deviceState, setup, true)}>
 							Connect all
 						</Button>
 					)}
 				</div>
 			</ModalActions>
+			<Modal open={pending !== undefined} onClose={() => setPending(undefined)} title="Discard the changes?" className="max-w-md">
+				<div className="m-0 text-sm leading-5 text-ink-200">The equipment being edited in the Inventory has changes that are not saved. Discarding them cannot be undone.</div>
+				<ModalActions>
+					<Button variant="secondary" onClick={() => setPending(undefined)} data-autofocus>
+						Keep editing
+					</Button>
+					<Button variant="danger" onClick={discard}>
+						Discard
+					</Button>
+				</ModalActions>
+			</Modal>
 		</Modal>
 	)
 }
@@ -176,7 +230,7 @@ interface TabStripProps {
 }
 
 // Underlined tabs of the modal, one stop of the Tab order on the tab shown; the arrow keys, Home, and End move to and
-// show another one.
+// show another one. A strip wider than the modal scrolls by itself, so the modal never scrolls sideways.
 function TabStrip({ tabs, value, format, onChange }: TabStripProps) {
 	const buttons = useRef<(HTMLButtonElement | null)[]>([])
 
@@ -190,7 +244,7 @@ function TabStrip({ tabs, value, format, onChange }: TabStripProps) {
 	}
 
 	return (
-		<div className="flex flex-none gap-1 border-b border-line-100">
+		<div className="flex flex-none overflow-x-auto shadow-[inset_0_-1px_0_var(--color-line-100)] [scrollbar-width:none] sm:gap-1">
 			{tabs.map((tab, index) => {
 				const active = tab === value
 
@@ -205,7 +259,7 @@ function TabStrip({ tabs, value, format, onChange }: TabStripProps) {
 						onClick={() => onChange(tab)}
 						onKeyDown={(event) => handleKeyDown(event, index)}
 						className={cn(
-							'-mb-px flex h-9 cursor-pointer items-center border-0 border-b-2 border-solid bg-transparent px-3 font-mono text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
+							'flex h-9 flex-none cursor-pointer items-center border-0 border-b-2 border-solid bg-transparent px-2.5 font-mono text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-3',
 							active ? 'border-accent text-ink-100' : 'border-transparent text-ink-300 hover:text-ink-100',
 						)}
 					>
@@ -220,18 +274,23 @@ function TabStrip({ tabs, value, format, onChange }: TabStripProps) {
 interface TabLabelProps {
 	// What the tab holds, in words after its name.
 	readonly aside?: string
+	// What the tab holds in figures alone, shown in place of the aside below 640 px whenever the aside is.
+	readonly short?: string
 	// Whether the aside asks for attention.
 	readonly warning?: boolean
 	// Name of the tab.
 	readonly children: ReactNode
 }
 
-// Name of a tab followed by what it holds.
-function TabLabel({ aside, warning = false, children }: TabLabelProps) {
+// Name of a tab followed by what it holds, in words, or in figures below 640 px.
+function TabLabel({ aside, short, warning = false, children }: TabLabelProps) {
+	const tone = warning ? 'text-warning' : 'text-ink-300'
+
 	return (
-		<span className="flex items-center gap-2">
+		<span className="flex items-center gap-1.5 whitespace-nowrap sm:gap-2">
 			{children}
-			{aside && <span className={cn('text-xs tabular-nums', warning ? 'text-warning' : 'text-ink-300')}>{aside}</span>}
+			{aside && <span className={cn('text-xs tabular-nums max-sm:hidden', tone)}>{aside}</span>}
+			{aside && <span className={cn('text-xs tabular-nums sm:hidden', tone)}>{short ?? aside}</span>}
 		</span>
 	)
 }

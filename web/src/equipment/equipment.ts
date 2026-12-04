@@ -31,9 +31,9 @@ export interface DeviceState {
 	inventoryItem?: InventoryItem
 }
 
-// What the Inventory tab shows beside its list: the editor of an equipment, by id, or the form of a new equipment, its
-// device preselected by the physical device when given.
-export type InventoryItem = { readonly kind: 'equipment'; readonly id: string } | { readonly kind: 'new'; readonly device?: PhysicalDevice }
+// What the Inventory tab shows beside its list: the editor of an equipment, by id, marked created right after a device
+// was linked to it there, or the form of a new equipment, its device preselected by the physical device when given.
+export type InventoryItem = { readonly kind: 'equipment'; readonly id: string; readonly created?: boolean } | { readonly kind: 'new'; readonly device?: PhysicalDevice }
 
 // Physical device of an open connection, as its resolution names it.
 export type PhysicalDevice = Pick<DeviceSummary, 'connectionId' | 'hardwareId'>

@@ -1,5 +1,4 @@
 import { cn } from 'cn'
-import { Icon } from './Icon'
 
 // Native checkbox with its label, styled for compact panels. A checked box is a Starlight check mark in a quiet outlined
 // box, never an Ember fill: a column of layers or options that are on is a default state, and Ember stays for what is

@@ -22,7 +22,8 @@ export interface ModalProps {
 // The dialog fills the viewport and scrolls, so the panel inside it can grow freely: from a fixed distance below the top
 // edge from 640 px up, so content that grows or shrinks never moves the title, and docked to the bottom edge below it,
 // where a Close button ends the panel within reach of the thumb unless the content has ModalActions of its own. It wraps
-// its text whatever the element it is declared in, such as a table cell that does not wrap.
+// its text whatever the element it is declared in, such as a table cell that does not wrap. Only the scrim fades in; the
+// panel arrives opaque, sliding up, so the page never shows through it.
 export function Modal({ open, onClose, title, className, fit = false, children }: ModalProps) {
 	const dialogRef = useRef<HTMLDialogElement>(null)
 	// A click only closes when it both starts and ends on the backdrop.
@@ -58,7 +59,7 @@ export function Modal({ open, onClose, title, className, fit = false, children }
 				pressedOnBackdrop.current = e.target === e.currentTarget
 			}}
 			onClick={(e) => pressedOnBackdrop.current && e.target === e.currentTarget && onClose()}
-			className="fixed inset-0 m-0 box-border size-full max-h-none max-w-none overflow-y-auto overscroll-contain border-0 bg-scrim/72 p-6 font-mono whitespace-normal text-ink-100 opacity-100 backdrop-blur-xs transition-opacity duration-150 backdrop:bg-transparent open:flex max-sm:items-end max-sm:p-2 starting:open:opacity-0 motion-reduce:transition-none"
+			className="fixed inset-0 m-0 box-border size-full max-h-none max-w-none overflow-y-auto overscroll-contain border-0 bg-scrim/72 p-6 font-mono whitespace-normal text-ink-100 backdrop-blur-xs transition-[background-color,backdrop-filter] duration-150 backdrop:bg-transparent open:flex max-sm:items-end max-sm:p-2 starting:open:bg-transparent starting:open:backdrop-blur-none motion-reduce:transition-none"
 		>
 			<section
 				className={cn(

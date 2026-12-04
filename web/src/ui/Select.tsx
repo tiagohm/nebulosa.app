@@ -25,20 +25,23 @@ export interface SelectProps<T extends string> {
 export const LIST_MAX_HEIGHT = 352
 
 // Returns the vertical range, in viewport pixels, in which content around element is visible: the
-// viewport narrowed by every scrolling ancestor, so a list opened near the edge of a scrolling panel
-// is not clipped by it.
+// viewport narrowed by every clipping ancestor, so a list opened near the edge of a scrolling panel
+// is not clipped by it. A panel that scrolls clips its content even while it fits and has nothing to
+// scroll yet; the ancestors of a fixed element, such as a dialog, do not clip it.
 function visibleRange(element: HTMLElement): { top: number; bottom: number } {
 	let top = 0
 	let bottom = window.innerHeight
 
 	for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-		const { overflowY } = getComputedStyle(parent)
+		const { overflowY, position } = getComputedStyle(parent)
 
-		if ((overflowY === 'auto' || overflowY === 'scroll') && parent.scrollHeight > parent.clientHeight) {
+		if (overflowY !== 'visible') {
 			const rect = parent.getBoundingClientRect()
 			top = Math.max(top, rect.top)
 			bottom = Math.min(bottom, rect.bottom)
 		}
+
+		if (position === 'fixed') break
 	}
 
 	return { top, bottom }

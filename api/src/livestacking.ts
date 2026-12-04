@@ -205,7 +205,7 @@ export interface LiveStackingSession {
 	readonly deviceId: string
 	readonly cameraName: string
 	// Equipment the camera resolved to when the session started, whose masters alone calibrate its
-	// frames; absent when it could not be identified, which calibrates nothing.
+	// frames; absent when it was linked to none, which calibrates nothing.
 	readonly cameraId?: string
 	readonly state: LiveStackingState
 	// Why it failed.
@@ -528,7 +528,7 @@ export class LiveStacking implements Disposable {
 		const recipe = recipeOf(request.recipe)
 		const calibration = request.calibration ?? { filters: {}, otherwise: 'uncalibrated' }
 		const sessionId = Bun.randomUUIDv7()
-		const cameraId = this.#cameras.ensureEquipment({ connectionId, deviceId })
+		const cameraId = this.#cameras.resolvedEquipment({ connectionId, deviceId })
 
 		const session: Session = {
 			summary: { sessionId, connectionId, deviceId, cameraName: camera.name, ...(cameraId !== undefined && { cameraId }), startedAt: Date.now(), recipe, calibration, newFieldRequested: false, retainedBytes: 0, products: [], revision: 0 },

@@ -326,7 +326,7 @@ function CameraSection({ camera, resolved, onChange }: CameraSectionProps) {
 							format={(id) => cameras.find((e) => e.id === id)?.name ?? 'Deleted camera'}
 						/>
 					) : (
-						<Notice>The inventory has no camera yet; a camera joins it once it is connected.</Notice>
+						<Notice>The inventory has no camera yet; link a camera in the Inventory of the Equipment Setup.</Notice>
 					)}
 					<SensorRows sensor={sensor} />
 					<Notice>{resolved.camera.deleted ? 'The camera was deleted from the inventory; its last sensor is kept.' : 'The sensor the camera declares comes from the Equipment Setup → Inventory.'}</Notice>

@@ -671,7 +671,7 @@ const UNCATALOGED_DARK_KEY = 'uncataloged'
 const UNIDENTIFIED_KEY = 'unidentified:'
 
 // Why a session whose guide camera resolves to no equipment subtracts no dark.
-const UNCATALOGED_CAMERA_REASON = 'The camera cannot be identified, so the Calibration Library cannot be used: resolve it in the Equipment Setup'
+const UNCATALOGED_CAMERA_REASON = 'The camera is not linked to an equipment, so the Calibration Library cannot be used: link it in the Inventory of the Equipment Setup'
 
 // Control events a session keeps, the newest first to go.
 const MAX_EVENTS = 500
@@ -994,7 +994,7 @@ export class GuidingSessions implements Disposable {
 		})
 		const interactive = new InteractiveGuidingSession(client, camera, guideOutput, this.guideOutputs, { connect: request.optics, mount })
 		const cameraDevice = { connectionId, deviceId }
-		const catalogCameraId = this.equipment.ensureEquipment(cameraDevice)
+		const catalogCameraId = this.equipment.resolvedEquipment(cameraDevice)
 
 		const session: Session = {
 			summary: {
@@ -1402,13 +1402,13 @@ export class GuidingSessions implements Disposable {
 		}
 	}
 
-	// Returns the identity of a device of a calibration: its resource key with the equipment it resolves to (created for it
-	// when it has none) in place of its hardware id, so the saved calibrations follow it whatever endpoint reaches it, its
-	// name, and its driver executable. A device that cannot be identified keeps a key of its own run, and a calibration
-	// that involves it is never saved.
+	// Returns the identity of a device of a calibration: its resource key with the equipment it resolves to in place of
+	// its hardware id, so the saved calibrations follow it whatever endpoint reaches it, its name, and its driver
+	// executable. A device linked to no equipment keeps a key of its own run, and a calibration that involves it is never
+	// saved.
 	#identity(device: Camera | GuideOutput | Mount | Rotator): GuidingDeviceIdentity {
 		const connectionId = this.devices.connectionOf(device)
-		const equipmentId = connectionId === undefined ? undefined : this.equipment.ensureEquipment({ connectionId, deviceId: device.id })
+		const equipmentId = connectionId === undefined ? undefined : this.equipment.resolvedEquipment({ connectionId, deviceId: device.id })
 		const key = resourceKey(device)
 		return { key: equipmentId === undefined ? `${UNIDENTIFIED_KEY}${key}` : key.replace(device.hardwareId, equipmentId), name: device.name, ...(device.driver.executable && { driver: device.driver.executable }) }
 	}

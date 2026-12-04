@@ -267,6 +267,11 @@ test('equipment setups replace the roles of their connection', async () => {
 	expect((await call(routes, '/api/profiles/:id/equipment/:connectionId', 'PUT', { id: profileId, connectionId: 'sim' }, { setup: { MAIN_CAMERA: { equipmentId: 'a' }, MOUNT: { equipmentId: 'm' } } })).status).toBe(204)
 	expect((await call(routes, '/api/profiles/:id/equipment/:connectionId', 'PUT', { id: profileId, connectionId: 'sim' }, { setup: { MOUNT: { equipmentId: 'm' } } })).status).toBe(204)
 	expect(workspace.profile(profileId)!.equipment).toEqual({ sim: { MOUNT: { equipmentId: 'm' } } })
+	// The profile keeps using what it assigned once, for the listing of its inventory.
+	expect(database.db.query('SELECT equipment_id, profile_id FROM equipment_profiles ORDER BY equipment_id').all()).toEqual([
+		{ equipment_id: 'a', profile_id: profileId },
+		{ equipment_id: 'm', profile_id: profileId },
+	])
 })
 
 test('an equipment setup that refers to an equipment that does not exist is refused and changes nothing', async () => {
@@ -301,12 +306,16 @@ test('deleting a profile deletes everything it keeps', async () => {
 	await call(routes, '/api/profiles/:id', 'PUT', { id: 'second' }, { name: 'Second', connectionId: 'sim', activeSiteId: null, sortOrder: 1, revision: 0 })
 	await call(routes, '/api/profiles/:id/preferences/:key', 'PUT', { id: 'second', key: 'mainTelescope' }, { version: 1, value: {}, revision: 0 })
 	expect((await call(routes, '/api/profiles/:id/cameras/:equipmentId/:form', 'PUT', { id: 'second', equipmentId: 'camera', form: 'exposure' }, { version: 1, value: {}, revision: 0 })).status).toBe(200)
+	expect((await call(routes, '/api/profiles/:id/equipment/:connectionId', 'PUT', { id: 'second', connectionId: 'sim' }, { setup: { MAIN_CAMERA: { equipmentId: 'camera' } } })).status).toBe(204)
 
 	await call(routes, '/api/profiles/:id', 'DELETE', { id: 'second' })
 
-	for (const table of ['profile_preferences', 'profile_camera_settings']) {
+	for (const table of ['profile_preferences', 'profile_camera_settings', 'profile_equipment', 'equipment_profiles']) {
 		expect(database.db.query(`SELECT count(*) AS count FROM ${table} WHERE profile_id = 'second'`).get()).toEqual({ count: 0 })
 	}
+
+	// The equipment the profile used stays in the inventory.
+	expect(database.db.query('SELECT equipment_id FROM equipment').all()).toEqual([{ equipment_id: 'camera' }])
 
 	expect(database.db.query('SELECT id FROM profiles').all()).toEqual([{ id: profileId }])
 })

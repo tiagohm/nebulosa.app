@@ -1,4 +1,4 @@
-import type { DeviceSummary, Equipment } from 'api'
+import type { DeviceSummary } from 'api'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { operationsEndedBy, operationsState } from '../operations'
@@ -7,25 +7,23 @@ import { Button } from '../ui/Button'
 import { ConfirmButton } from '../ui/ConfirmButton'
 import { fieldLabelClassName } from '../ui/Field'
 import { Icon } from '../ui/Icon'
-import { IconButton } from '../ui/IconButton'
 import { LinkButton } from '../ui/LinkButton'
 import { SectionHeading } from '../ui/SectionHeading'
 import { Select } from '../ui/Select'
 import { StatusBadge, type StatusTone } from '../ui/StatusBadge'
-import { TextInput } from '../ui/TextInput'
-import { type DeviceView, deviceState, ROLE_STATUS_LABELS, type RoleStatus, roleDevice, roleStatus, switchDevice } from './equipment'
-import { bindEquipment, checkEquipmentFields, deviceResolution, ensureEquipment, equipmentOf, inventoryState, saveEquipment } from './inventory'
+import { type DeviceView, deviceState, openInventory, ROLE_STATUS_LABELS, type RoleStatus, roleDevice, roleStatus, switchDevice } from './equipment'
+import { deviceResolution, equipmentOf, inventoryState } from './inventory'
 import { conflictingRole, type EquipmentRole, type EquipmentSetup, type RoleDefinition, roleDefinition, ROLE_GROUPS, ROLES } from './roles'
 
 // Devices tab of the Equipment Setup: one table per role group, each row a role with the equipment assigned to it, the
 // device of the connection that is that equipment, its state, and its Connect or Disconnect. A role is assigned
-// equipment, the physical device of the inventory shared by every profile, whatever endpoint reaches it: choosing a
-// device of the connection assigns its equipment, which the server creates from the device the first time. Equipment no
-// device of the connection resolves to is not found on this connection: the row offers to choose which device it is now,
-// the one the server suggests preselected, and choosing keeps everything recorded against it. The equipment of a role can
-// be renamed in place. Selecting a device never connects it; a device a change leaves connected and unassigned is pointed
-// out with its Disconnect. While the server of the connection is not connected, the assignments are shown offline and
-// cannot be changed.
+// equipment, the physical device of the inventory, whatever endpoint reaches it: the devices of the connection are
+// offered by the name they report, and choosing one assigns the equipment it is linked to. A device linked to none is
+// offered disabled, since linking happens in the Inventory, which the row opens. Equipment no device of the connection
+// resolves to is not found on this connection, and stays assigned until the role changes; the row opens it in the
+// Inventory to link a device to it. Selecting a device never connects it; a device a change leaves connected and
+// unassigned is pointed out with its Disconnect. While the server of the connection is not connected, the assignments
+// are shown offline and cannot be changed.
 
 // Select value of the None option.
 const NONE = ''
@@ -93,15 +91,22 @@ interface RoleRowProps {
 	readonly offlineReason?: string
 }
 
+// Reason a device of the connection that resolves to no equipment cannot be chosen, by its resolution status; a device
+// whose resolution is not known yet is not linked either.
+const UNLINKED_REASONS = {
+	unresolved: 'Not linked to an equipment: link it in the Inventory',
+	conflict: 'Another device present now is the same equipment',
+	unidentified: 'This device cannot be identified, so it cannot be linked to an equipment',
+} as const
+
 // Returns the ids of the devices of the roles of a setup present on the connection.
 function setupDeviceIds(setup: Readonly<EquipmentSetup>, runtime: Pick<DeviceView, 'devices'>) {
 	return new Set((Object.keys(setup) as EquipmentRole[]).flatMap((role) => roleDevice(setup, role, runtime)?.id ?? []))
 }
 
 // Row of one role: icon and name, device selector, status badge, and connect or disconnect action, then the failure or
-// hint of the role, the choice of the device of equipment not found on this connection, the rename of its equipment, and
-// the note of a device the last change left connected without a role. Below 640 px the selector and the action share a
-// second line.
+// hint of the role, with the way to the Inventory when linking is missing, and the note of a device the last change left
+// connected without a role. Below 640 px the selector and the action share a second line.
 function RoleRow({ definition, setup, runtime, device, status, error, offlineReason }: RoleRowProps) {
 	const { role, label, deviceType } = definition
 	const { equipment, devices: resolutions } = useSnapshot(inventoryState)
@@ -113,72 +118,72 @@ function RoleRow({ definition, setup, runtime, device, status, error, offlineRea
 	const absent = assigned !== undefined && !device ? `${ABSENT}${assigned}` : undefined
 	const options = [NONE, ...candidates.map((d) => d.id), ...(absent ? [absent] : [])]
 	const [message, setMessage] = useState<string>()
-	const [busy, setBusy] = useState(false)
-	const [renaming, setRenaming] = useState(false)
 	// Id of the connected device the last change took off this role.
 	const [released, setReleased] = useState<string>()
 	// The released device while it is still connected and no role holds it.
 	const orphan = released === undefined || setupDeviceIds(setup, runtime).has(released) ? undefined : runtime.devices.find((d) => d.id === released && d.connected)
 	const offline = !serverOpen && status === 'unavailable'
-	// Devices of the connection that may be the absent equipment: those of the type that resolve to none.
-	const unresolved = absent ? candidates.filter((d) => deviceResolution({ devices: resolutions }, d)?.status === 'unresolved') : []
 
-	// Assigns the equipment of the chosen device, creating it from the device the first time, or clears the role for None,
-	// remembering a connected device the change takes off it.
-	async function handleChange(value: string) {
+	// Returns the equipment a device of the connection is linked to, or undefined while it is linked to none.
+	function linkedEquipment(candidate: DeviceSummary) {
+		const resolution = deviceResolution({ devices: resolutions }, candidate)
+		return resolution ? (resolution.status === 'resolved' ? resolution.equipmentId : undefined) : candidate.equipmentId
+	}
+
+	// Whether no device of the role's type on the connection is linked to an equipment.
+	const noneLinked = candidates.length > 0 && candidates.every((d) => linkedEquipment(d) === undefined)
+
+	// Assigns the equipment the chosen device is linked to, or clears the role for None, remembering a connected device the
+	// change takes off it.
+	function handleChange(value: string) {
 		if (value === absent) return
 		const chosen = candidates.find((d) => d.id === value)
-		let equipmentId = chosen?.equipmentId
-
-		if (chosen && equipmentId === undefined) {
-			setBusy(true)
-			const ensured = await ensureEquipment(chosen)
-			setBusy(false)
-
-			if ('error' in ensured) {
-				setMessage(ensured.error)
-				return
-			}
-
-			equipmentId = ensured.equipmentId
-		}
-
+		const equipmentId = chosen && linkedEquipment(chosen)
+		if (chosen && equipmentId === undefined) return
 		const result = assignEquipment(profileState, role, equipmentId)
 		setMessage(result.ok ? undefined : result.reason === 'conflict' ? `Already used as ${roleDefinition(result.role).label}.` : 'Select a connection first.')
 		if (result.ok) setReleased(device?.connected && device.id !== value ? device.id : undefined)
 	}
 
-	// Display name of a select option: the equipment a device is, else the name the device reports.
+	// Display name of a select option: the name the device reports, or the name of the assigned equipment not found.
 	function format(value: string) {
 		if (value === NONE) return 'None'
 		if (value === absent) return record?.name ?? 'Unknown equipment'
-		const candidate = candidates.find((d) => d.id === value)
-		return equipmentOf(equipment, candidate?.equipmentId)?.name ?? candidate?.name ?? value
+		return candidates.find((d) => d.id === value)?.name ?? value
 	}
 
-	// Reason an option cannot be chosen: another role that cannot share the equipment already holds it, or the device is
-	// the same equipment as a device present now.
+	// Reason an option cannot be chosen: the device is linked to no equipment, or another role that cannot share its
+	// equipment already holds it.
 	function disabledReason(value: string) {
 		if (value === NONE || value === absent || value === device?.id) return undefined
 		const candidate = candidates.find((d) => d.id === value)
-		if (candidate && deviceResolution({ devices: resolutions }, candidate)?.status === 'conflict') return 'Another device present now is the same equipment'
-		const other = candidate?.equipmentId && conflictingRole(setup, role, candidate.equipmentId)
+		if (!candidate) return undefined
+		const equipmentId = linkedEquipment(candidate)
+		if (equipmentId === undefined) {
+			const resolved = deviceResolution({ devices: resolutions }, candidate)?.status
+			return UNLINKED_REASONS[resolved === 'conflict' || resolved === 'unidentified' ? resolved : 'unresolved']
+		}
+
+		const other = conflictingRole(setup, role, equipmentId)
 		return other ? `Used as ${roleDefinition(other).label}` : undefined
 	}
 
 	const failure = message ?? error
-	const hint =
-		failure === undefined && serverOpen
-			? status === 'unavailable'
-				? deviceType === 'guideOutput'
-					? 'Appears once its mount or camera connects.'
-					: `Not found on this connection; ${record?.name ?? 'the equipment'} stays assigned until you change it.`
-				: candidates.length === 0
-					? deviceType === 'guideOutput'
-						? 'None yet: guide outputs appear once their mount or camera connects.'
-						: 'No devices of this kind on this connection.'
-					: undefined
-			: undefined
+	const hint = failure === undefined && serverOpen ? roleHint() : undefined
+
+	// Hint of the role, with the way to the Inventory when linking is missing: the absent equipment, to link a device to
+	// it, or the unlinked devices.
+	function roleHint(): { readonly text: string; readonly link?: { readonly label: string; readonly id?: string } } | undefined {
+		if (status === 'unavailable') {
+			if (deviceType === 'guideOutput') return { text: 'Appears once its mount or camera connects.' }
+			return { text: `Not found on this connection; ${record?.name ?? 'the equipment'} stays assigned until you change it. `, ...(assigned !== undefined && { link: { label: 'Link a device to it', id: assigned } }) }
+		}
+
+		if (candidates.length === 0) return { text: deviceType === 'guideOutput' ? 'None yet: guide outputs appear once their mount or camera connects.' : 'No devices of this kind on this connection.' }
+		if (!noneLinked || device) return undefined
+		return { text: deviceType === 'guideOutput' ? 'No mount or camera of these guide outputs is linked to an equipment yet. ' : 'No device of this kind is linked to an equipment yet. ', link: { label: 'Open Inventory' } }
+	}
+
 	// Classes of a line under the selector.
 	const noteClassName = 'col-start-3 -col-end-1 m-0 max-sm:col-start-2'
 
@@ -187,17 +192,19 @@ function RoleRow({ definition, setup, runtime, device, status, error, offlineRea
 			<Icon name={deviceType} className="text-ink-300" />
 			<span className={`min-w-0 truncate ${fieldLabelClassName}`}>{label}</span>
 			<div title={offlineReason && `${offlineReason} and change the assignment`} className="flex min-w-0 items-center gap-1 max-sm:col-start-2 max-sm:row-start-2">
-				<Select className="min-w-0 flex-1" options={options} value={device?.id ?? absent ?? NONE} onChange={(value) => void handleChange(value)} format={format} disabledReason={disabledReason} disabled={!serverOpen || busy} />
-				{record && <IconButton icon="edit" label={`Rename ${record.name}`} pressed={renaming} onClick={() => setRenaming(!renaming)} />}
+				<Select className="min-w-0 flex-1" options={options} value={device?.id ?? absent ?? NONE} onChange={handleChange} format={format} disabledReason={disabledReason} disabled={!serverOpen} />
 			</div>
 			<span className="max-sm:col-start-3 max-sm:row-start-1 max-sm:justify-self-end">
 				<StatusBadge tone={offline ? 'muted' : status === 'unavailable' && deviceType === 'guideOutput' ? 'neutral' : ROLE_TONES[status]} label={offline ? 'Offline' : ROLE_STATUS_LABELS[status]} title={offlineReason} />
 			</span>
 			<div className="flex justify-end max-sm:col-start-3 max-sm:row-start-2">{device && <DeviceAction device={device} status={status} />}</div>
 			{failure && <p className={`${noteClassName} text-sm leading-5 text-danger`}>{failure}</p>}
-			{hint && <p className={`${noteClassName} text-xs leading-4 text-ink-300`}>{hint}</p>}
-			{record && renaming && <RenameEquipment className={noteClassName} record={record} onDone={() => setRenaming(false)} />}
-			{record && serverOpen && unresolved.length > 0 && <ChooseDevice className={noteClassName} record={record} devices={unresolved} suggested={unresolved.find((d) => deviceResolution({ devices: resolutions }, d)?.suggestion === record.id)} />}
+			{hint && (
+				<p className={`${noteClassName} text-xs leading-4 text-ink-300`}>
+					{hint.text}
+					{hint.link && <LinkButton onClick={() => openInventory(deviceState, hint.link?.id)}>{hint.link.label}</LinkButton>}
+				</p>
+			)}
 			{orphan && (
 				<p className={`${noteClassName} text-xs leading-4 text-ink-300`}>
 					{`${orphan.name} is still connected. `}
@@ -205,99 +212,6 @@ function RoleRow({ definition, setup, runtime, device, status, error, offlineRea
 				</p>
 			)}
 		</li>
-	)
-}
-
-interface ChooseDeviceProps {
-	// Classes placing the line in the row.
-	readonly className: string
-	// Equipment not found on this connection.
-	readonly record: Equipment
-	// Devices of the connection of the role's type that resolve to no equipment.
-	readonly devices: readonly DeviceSummary[]
-	// Device the server suggests the equipment is, preselected.
-	readonly suggested?: DeviceSummary
-}
-
-// Choice of which device of the connection is an equipment not found on it, as after a rename or a move to another
-// connection: the device chosen takes the equipment, with everything recorded against it.
-function ChooseDevice({ className, record, devices, suggested }: ChooseDeviceProps) {
-	const [chosen, setChosen] = useState(suggested?.id ?? NONE)
-	const [busy, setBusy] = useState(false)
-	const [failure, setFailure] = useState<string>()
-	const device = devices.find((d) => d.id === chosen)
-
-	async function choose() {
-		if (!device) return
-		setBusy(true)
-		setFailure(await bindEquipment(record.id, device))
-		setBusy(false)
-	}
-
-	return (
-		<div className={`${className} flex flex-col gap-1`}>
-			<div className="flex flex-wrap items-end gap-2">
-				<Select
-					label={`Choose which device is ${record.name}`}
-					className="min-w-0 flex-1"
-					options={[NONE, ...devices.map((d) => d.id)]}
-					value={chosen}
-					format={(value) => (value === NONE ? 'Choose a device…' : `${devices.find((d) => d.id === value)?.name ?? value}${value === suggested?.id ? ' (suggested)' : ''}`)}
-					onChange={setChosen}
-					disabled={busy}
-				/>
-				<Button variant="secondary" disabled={!device || busy} title={device ? undefined : 'Choose a device first'} onClick={() => void choose()}>
-					This is {record.name}
-				</Button>
-			</div>
-			{failure && <p className="m-0 text-sm leading-5 text-danger">{failure}</p>}
-		</div>
-	)
-}
-
-interface RenameEquipmentProps {
-	// Classes placing the line in the row.
-	readonly className: string
-	// Equipment renamed.
-	readonly record: Equipment
-	// Called once saved or cancelled.
-	readonly onDone: () => void
-}
-
-// Rename of the equipment of a role, shared by every profile.
-function RenameEquipment({ className, record, onDone }: RenameEquipmentProps) {
-	const { equipment } = useSnapshot(inventoryState)
-	const [name, setName] = useState(record.name)
-	const [failure, setFailure] = useState<string>()
-	const check = checkEquipmentFields({ equipment }, record.id, { ...record, name })
-	const problem = check.ok ? undefined : check.reason === 'name' ? 'Enter a name' : 'Another equipment has this name'
-
-	async function save() {
-		if (!check.ok) return
-		const refused = await saveEquipment(record.id, check.fields, record.revision)
-		if (refused) setFailure(refused)
-		else onDone()
-	}
-
-	return (
-		<form
-			className={`${className} flex flex-col gap-1`}
-			onSubmit={(e) => {
-				e.preventDefault()
-				void save()
-			}}
-		>
-			<div className="flex flex-wrap items-end gap-2">
-				<TextInput label="Equipment name" className="min-w-0 flex-1" value={name} onChange={(e) => setName(e.target.value)} />
-				<Button type="submit" disabled={problem !== undefined || name.trim() === record.name} title={problem}>
-					Save
-				</Button>
-				<Button variant="secondary" onClick={onDone}>
-					Cancel
-				</Button>
-			</div>
-			{(failure ?? (name.trim() === record.name ? undefined : problem)) && <p className="m-0 text-sm leading-5 text-danger">{failure ?? problem}</p>}
-		</form>
 	)
 }
 

@@ -90,7 +90,7 @@ async function setup(calibrations = new GuidingCalibrationStore(AppDatabase.memo
 		calibrations,
 		library,
 		(event) => events.push(event),
-		{ ...NO_EQUIPMENT, resolvedEquipment: equipmentOf, ensureEquipment: equipmentOf },
+		{ ...NO_EQUIPMENT, resolvedEquipment: equipmentOf },
 		undefined,
 		senses,
 	)
@@ -920,13 +920,13 @@ describe('dark', () => {
 		expect(leases).toEqual({ taken: 2, released: 2 })
 	}, 60000)
 
-	test('a guide camera that cannot be identified subtracts no dark and is offered none', async () => {
+	test('a guide camera linked to no equipment subtracts no dark and is offered none', async () => {
 		const { library, leases } = await darkLibrary()
 		const context = await setup(undefined, library, null)
 		const { sessionId } = await start(context, { dark: {} })
 
 		await waitUntil(() => context.summary()?.darkCalibration?.state === 'noCompatibleDark')
-		expect(context.summary()?.darkCalibration?.reason).toContain('cannot be identified')
+		expect(context.summary()?.darkCalibration?.reason).toContain('is not linked to an equipment')
 		expect(await (await context.guiding.darkCandidates(sessionId)).json()).toEqual({ candidates: [] })
 		expect((await context.guiding.stop(sessionId)).status).toBe(204)
 		expect(leases).toEqual({ taken: 0, released: 0 })

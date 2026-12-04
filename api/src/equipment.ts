@@ -12,15 +12,15 @@ import type { OperationDevice } from './operations'
 // to one record when the same device was reached another way or renamed. The registry resolves every physical device
 // of the open connections (one per hardware id) when it is first summarized: a bound fingerprint resolves to its
 // record, unless another present device already resolved to it (a duplicated Alpaca UniqueID, or one server reached
-// twice), which leaves the second one in conflict. An unbound fingerprint resolves to none; a record is created for it
-// lazily, the first time the device is connected, assigned, or something is recorded against it, so a device that merely
-// appears creates nothing. While exactly one absent record of the same kind was seen under the same device name (the
-// same driver executable deciding between several), it is only suggested and nothing is created when it connects: a
-// same-name match is a guess, and the operator chooses. Something recorded against such a device (a capture, a
-// calibration) still needs an identity and creates a record of its own, which a merge then joins to the suggestion. The
-// registry never binds silently, never guesses between two candidates, and never deletes a record by itself. Runtime ids (connection, device, hardware) keep driving commands,
-// events, and arbitration; they are never persisted. Records are written once: rebinding never rewrites what was
-// recorded against a record.
+// twice), which leaves the second one in conflict. An unbound fingerprint resolves to none (the device is unlinked) until
+// the operator links it in the inventory, to an existing record or to a new one: nothing ever creates a record by
+// itself, and what is recorded against an unlinked device names no record or is not kept. While exactly one absent record
+// of the same kind was seen under the same device name (the same driver executable deciding between several), it is
+// suggested, only to preselect the choice of the operator. A record lists the profiles that use it, for the listing of
+// the inventory only: a record and what is recorded against it stay shared by every profile, and removing a profile
+// keeps its records. The registry never binds silently, never guesses between two candidates, and never deletes a
+// record by itself. Runtime ids (connection, device, hardware) keep driving commands, events, and arbitration; they are
+// never persisted. Records are written once: linking or unlinking never rewrites what was recorded against a record.
 
 // Kind of a record: the managed type of the main interface of its device.
 export type EquipmentKind = ManagedDeviceType
@@ -80,6 +80,8 @@ export interface Equipment extends EquipmentFields {
 	readonly createdAt: number
 	// Fingerprints bound to it, the latest seen first.
 	readonly identities: readonly EquipmentIdentity[]
+	// Ids of the profiles that use it, for the listing of the inventory; never restricts who may use it.
+	readonly profiles: readonly string[]
 }
 
 // Body of PUT /api/equipment/:id, which edits a record.
@@ -117,6 +119,8 @@ export interface DeviceResolution {
 	readonly equipmentId?: string
 	// The one absent record it most likely is, while unresolved.
 	readonly suggestion?: string
+	// Its fingerprint; absent while unidentified.
+	readonly fingerprint?: string
 }
 
 // Snapshot of GET /api/equipment.
@@ -142,7 +146,9 @@ export type EquipmentEvent =
 // - inUse: calibration frames or masters are recorded against the record.
 // - present: the record is held by another device present now.
 // - unidentified: the device has no fingerprint, or its fingerprint is held by another present device.
-export type EquipmentErrorCode = 'notFound' | 'conflict' | 'nameTaken' | 'inUse' | 'present' | 'unidentified'
+// - linked: the device is already linked to a record.
+// - assigned: an equipment setup of the profile assigns the record.
+export type EquipmentErrorCode = 'notFound' | 'conflict' | 'nameTaken' | 'inUse' | 'present' | 'unidentified' | 'linked' | 'assigned'
 
 // Body of POST /api/equipment/:id/merge: the record that absorbs the one of the route.
 export interface EquipmentMergeRequest {
@@ -150,13 +156,37 @@ export interface EquipmentMergeRequest {
 	readonly into: string
 }
 
+// Body of POST /api/equipment/create: a new record for an unlinked device of an open connection.
+export interface EquipmentCreateRequest extends OperationDevice {
+	// Profile that links it, which then uses the record.
+	readonly profileId: string
+	// Name of the record; the name of the device, numbered when taken, when absent.
+	readonly name?: string
+}
+
+// Body of POST /api/equipment/:id/bind: a device of an open connection that is the record.
+export interface EquipmentBindRequest extends OperationDevice {
+	// Profile that links it, which then uses the record.
+	readonly profileId: string
+}
+
+// Body of POST /api/equipment/:id/unlink: the fingerprint the record lets go.
+export interface EquipmentUnlinkRequest {
+	// Canonical fingerprint of one of its identities.
+	readonly fingerprint: string
+}
+
+// Body of POST /api/equipment/:id/profiles: the profile that starts using the record.
+export interface EquipmentProfileRequest {
+	// Id of the profile.
+	readonly profileId: string
+}
+
 // Resolves the records of the devices of the open connections, for the services that persist something about them.
 export interface EquipmentResolver {
-	// Returns the record a device resolves to, or undefined while it resolves to none.
+	// Returns the record a device resolves to, or undefined while it resolves to none (unlinked, in conflict, or
+	// unidentified): nothing is then recorded against a record.
 	readonly resolvedEquipment: (device: OperationDevice) => string | undefined
-	// Returns the record a device resolves to, creating one from the device when it resolves to none yet; undefined when
-	// the device is not on an open connection, has no fingerprint, or is in conflict.
-	readonly ensureEquipment: (device: OperationDevice) => string | undefined
 	// Returns the name of a record, or undefined.
 	readonly equipmentName: (id: string) => string | undefined
 	// Returns the interface of a type of the present device that resolves to a record, or undefined when none does.
@@ -164,20 +194,17 @@ export interface EquipmentResolver {
 }
 
 // Resolver of a process without an inventory, for tests and services composed without one.
-export const NO_EQUIPMENT: EquipmentResolver = { resolvedEquipment: () => undefined, ensureEquipment: () => undefined, equipmentName: () => undefined, presentInterface: () => undefined }
+export const NO_EQUIPMENT: EquipmentResolver = { resolvedEquipment: () => undefined, equipmentName: () => undefined, presentInterface: () => undefined }
 
-// Returns the equipment a device object of an open connection resolves to, creating it when ensure is set and it has
-// none; undefined when it resolves to none.
-export type DeviceEquipmentLookup = (device: Device, ensure: boolean) => string | undefined
+// Returns the equipment a device object of an open connection resolves to, or undefined when it resolves to none.
+export type DeviceEquipmentLookup = (device: Device) => string | undefined
 
 // Returns the lookup of the equipment of device objects through resolver; connectionOf gives the open connection of a
 // device.
 export function deviceEquipmentLookup(resolver: EquipmentResolver, connectionOf: (device: Device) => string | undefined): DeviceEquipmentLookup {
-	return (device, ensure) => {
+	return (device) => {
 		const connectionId = connectionOf(device)
-		if (connectionId === undefined) return undefined
-		const operationDevice = { connectionId, deviceId: device.id }
-		return ensure ? resolver.ensureEquipment(operationDevice) : resolver.resolvedEquipment(operationDevice)
+		return connectionId === undefined ? undefined : resolver.resolvedEquipment({ connectionId, deviceId: device.id })
 	}
 }
 
@@ -292,6 +319,8 @@ interface EquipmentEntry {
 	readonly createdAt: number
 	// Identities by fingerprint.
 	readonly identities: Map<string, EquipmentIdentity>
+	// Ids of the profiles that use it.
+	readonly profiles: Set<string>
 }
 
 // Physical device of an open connection, with its resolution.
@@ -305,8 +334,6 @@ interface PresentDevice {
 	readonly fingerprint?: string
 	readonly driverExecutable: string
 	readonly driverVersion: string
-	// Whether one of its interfaces is connected to its hardware.
-	connected: boolean
 	// Type of each of its interfaces on the connection, by device id.
 	readonly deviceIds: Map<string, ManagedDeviceType>
 	status: DeviceResolutionStatus
@@ -367,6 +394,7 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 				revision: row.revision,
 				createdAt: row.created_at,
 				identities: new Map(),
+				profiles: new Set(),
 			})
 		}
 
@@ -375,6 +403,10 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 		for (const row of db.query<IdentityRow, []>('SELECT * FROM equipment_identities ORDER BY last_seen_at DESC').all()) {
 			records.get(row.equipment_id)?.identities.set(row.fingerprint, rowIdentity(row))
 			this.#fingerprints.set(row.fingerprint, row.equipment_id)
+		}
+
+		for (const row of db.query<{ equipment_id: string; profile_id: string }, []>('SELECT equipment_id, profile_id FROM equipment_profiles').all()) {
+			records.get(row.equipment_id)?.profiles.add(row.profile_id)
 		}
 
 		return (this.#records = records)
@@ -386,8 +418,8 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 
 	// Returns a record as published.
 	#published(entry: EquipmentEntry): Equipment {
-		const { identities, ...fields } = entry
-		return { ...structuredClone(fields), identities: [...identities.values()].sort((a, b) => b.lastSeenAt - a.lastSeenAt) }
+		const { identities, profiles, ...fields } = entry
+		return { ...structuredClone(fields), identities: [...identities.values()].sort((a, b) => b.lastSeenAt - a.lastSeenAt), profiles: [...profiles] }
 	}
 
 	// Returns every record and the resolution of every present device.
@@ -427,49 +459,27 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 		return entry?.status === 'resolved' ? entry.equipmentId : undefined
 	}
 
-	// Returns the record a device resolves to, creating one from it when it resolves to none yet (EquipmentResolver).
-	ensureEquipment(device: OperationDevice): string | undefined {
-		const outcome = this.ensure(device)
-		return outcome.status === 'saved' ? outcome.value : undefined
-	}
-
-	// Returns the record a device resolves to, creating one from it when it resolves to none yet. notFound for a device
-	// not on an open connection, unidentified for one without a fingerprint or in conflict.
-	ensure(device: OperationDevice): EquipmentOutcome<string> {
-		const entry = this.#lookup(device)
-		if (!entry) return { status: 'notFound' }
-		if (entry.status === 'unresolved') this.#create(entry)
-		return entry.status === 'resolved' && entry.equipmentId !== undefined ? { status: 'saved', value: entry.equipmentId } : { status: 'unidentified' }
-	}
-
-	// Follows the devices of the open connections: a device connecting creates the record of an unresolved device that
-	// suggests none, and a physical device whose last interface leaves is released, which may resolve a device in conflict
-	// and change the suggestions of the others.
+	// Follows the devices of the open connections: a physical device whose last interface leaves is released, which may
+	// resolve a device in conflict and change the suggestions of the others.
 	deviceChanged(event: ConnectionRegistryEvent) {
-		if (event.type === 'device:updated') {
-			const key = this.#interfaces.get(interfaceKey(event.connectionId, event.id))
-			const entry = key && this.#present.get(key)
-			if (!entry || entry.connected === event.connected) return
-			entry.connected = event.connected
-			if (entry.connected && entry.status === 'unresolved' && entry.suggestion === undefined) this.#create(entry)
-		} else if (event.type === 'device:removed') {
-			const iface = interfaceKey(event.connectionId, event.id)
-			const key = this.#interfaces.get(iface)
-			this.#interfaces.delete(iface)
-			const entry = key && this.#present.get(key)
-			if (!entry) return
-			entry.deviceIds.delete(event.id)
-			if (entry.deviceIds.size > 0) return
-			this.#present.delete(key)
-			this.options.listener?.({ type: 'equipment:released', connectionId: entry.connectionId, hardwareId: entry.hardwareId })
-			this.#reresolve()
-		}
+		if (event.type !== 'device:removed') return
+		const iface = interfaceKey(event.connectionId, event.id)
+		const key = this.#interfaces.get(iface)
+		this.#interfaces.delete(iface)
+		const entry = key && this.#present.get(key)
+		if (!entry) return
+		entry.deviceIds.delete(event.id)
+		if (entry.deviceIds.size > 0) return
+		this.#present.delete(key)
+		this.options.listener?.({ type: 'equipment:released', connectionId: entry.connectionId, hardwareId: entry.hardwareId })
+		this.#reresolve()
 	}
 
-	// Binds the fingerprint of a present device to a record ("this device is that record"), moving it from the record it
-	// was bound to, which keeps what was recorded against it. Refused for an unknown record or device, a device without a
-	// fingerprint or in conflict, and a record another present device holds.
-	bind(id: string, device: OperationDevice): EquipmentOutcome<DeviceResolution> {
+	// Links a present device to a record ("this device is that record"): its fingerprint is bound to it, moved from the
+	// record it was bound to, which keeps what was recorded against it, and the profile, when given, uses the record from
+	// now on. Refused for an unknown record or device, a device without a fingerprint or in conflict, and a record another
+	// present device holds.
+	bind(id: string, device: OperationDevice, profileId?: string): EquipmentOutcome<DeviceResolution> {
 		const records = this.#load()
 		const entry = this.#lookup(device)
 		const record = records.get(id)
@@ -477,19 +487,104 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 		if (entry.fingerprint === undefined || entry.status === 'conflict') return { status: 'unidentified' }
 		const holder = this.#holder(id)
 		if (holder && holder !== entry) return { status: 'present' }
-		if (entry.status !== 'resolved' || entry.equipmentId !== id) this.#bindFingerprint(entry, record)
+		const rebound = entry.status !== 'resolved' || entry.equipmentId !== id
+		if (profileId !== undefined) this.#addProfile(record, profileId, rebound)
+		if (rebound) this.#bindFingerprint(entry, record)
 		return { status: 'saved', value: this.#resolution(entry) }
 	}
 
-	// Gives a present device a record of its own from now on: a new record takes its fingerprint, and what was recorded
-	// against the record it resolved to stays there. Returns the new record.
-	split(device: OperationDevice): EquipmentOutcome<Equipment> {
+	// Links an unlinked present device to a new record, named name (trimmed) or, when absent, after the device, numbered
+	// when taken; the profile, when given, uses it. Returns the new record. Refused for an unknown device, a device without
+	// a fingerprint or in conflict, a device already linked, and a name another record has without regard to case.
+	create(device: OperationDevice, profileId?: string, name?: string): EquipmentOutcome<Equipment> {
+		const records = this.#load()
 		const entry = this.#lookup(device)
 		if (!entry) return { status: 'notFound' }
 		if (entry.fingerprint === undefined || entry.status === 'conflict') return { status: 'unidentified' }
-		const record = this.#insert(entry)
+		if (entry.status === 'resolved') return { status: 'linked' }
+		const trimmed = name?.trim()
+		if (trimmed && records.values().some((other) => other.name.toLowerCase() === trimmed.toLowerCase())) return { status: 'nameTaken' }
+		const record = this.#insert(entry, trimmed || undefined)
+		if (profileId !== undefined) this.#addProfile(record, profileId, true)
 		this.#bindFingerprint(entry, record)
 		return { status: 'saved', value: this.#published(record) }
+	}
+
+	// Unbinds a fingerprint from a record: what was recorded against the record stays there, and a present device of that
+	// fingerprint becomes unlinked. Refused when the record is unknown or the fingerprint is not one of its identities.
+	unlink(id: string, fingerprint: string): EquipmentOutcome<Equipment> {
+		const record = this.#load().get(id)
+		if (!record?.identities.has(fingerprint)) return { status: 'notFound' }
+
+		this.database.write(() => {
+			this.database.db.query('DELETE FROM equipment_identities WHERE fingerprint = ?').run(fingerprint)
+		})
+
+		record.identities.delete(fingerprint)
+		this.#fingerprints.delete(fingerprint)
+		const value = this.#published(record)
+		this.options.listener?.({ type: 'equipment:updated', equipment: value })
+		for (const entry of this.#present.values()) if (entry.fingerprint === fingerprint) this.#resolve(entry)
+		this.#reresolve()
+		return { status: 'saved', value }
+	}
+
+	// Makes a profile use a record, for the listing of its inventory; nothing when it already does. Refused for an unknown
+	// record.
+	addProfile(id: string, profileId: string): EquipmentOutcome<Equipment> {
+		const record = this.#load().get(id)
+		if (!record) return { status: 'notFound' }
+		this.#addProfile(record, profileId)
+		return { status: 'saved', value: this.#published(record) }
+	}
+
+	// Makes a profile stop using a record. Refused for an unknown record, and while an equipment setup of the profile
+	// assigns it.
+	removeProfile(id: string, profileId: string): EquipmentOutcome<Equipment> {
+		const record = this.#load().get(id)
+		if (!record) return { status: 'notFound' }
+		if (this.database.db.query('SELECT 1 FROM profile_equipment WHERE profile_id = ? AND equipment_id = ?').get(profileId, id)) return { status: 'assigned' }
+
+		if (record.profiles.has(profileId)) {
+			this.database.write(() => {
+				this.database.db.query('DELETE FROM equipment_profiles WHERE equipment_id = ? AND profile_id = ?').run(id, profileId)
+			})
+
+			record.profiles.delete(profileId)
+			this.options.listener?.({ type: 'equipment:updated', equipment: this.#published(record) })
+		}
+
+		return { status: 'saved', value: this.#published(record) }
+	}
+
+	// Reads again the records a profile uses, after the workspace changed them (an equipment setup saved, which makes the
+	// profile use what it assigns, or the profile removed), and publishes the records that changed.
+	profileChanged(profileId: string) {
+		const used = new Set(
+			this.database.db
+				.query<{ equipment_id: string }, [string]>('SELECT equipment_id FROM equipment_profiles WHERE profile_id = ?')
+				.all(profileId)
+				.map((row) => row.equipment_id),
+		)
+
+		for (const record of this.#load().values()) {
+			if (used.has(record.id) === record.profiles.has(profileId)) continue
+			if (used.has(record.id)) record.profiles.add(profileId)
+			else record.profiles.delete(profileId)
+			this.options.listener?.({ type: 'equipment:updated', equipment: this.#published(record) })
+		}
+	}
+
+	// Makes a profile use a record, writing it once; publishes the record unless quiet, as when a binding publishes it next.
+	#addProfile(record: EquipmentEntry, profileId: string, quiet = false) {
+		if (record.profiles.has(profileId)) return
+
+		this.database.write(() => {
+			this.database.db.query('INSERT OR IGNORE INTO equipment_profiles (equipment_id, profile_id) VALUES (?, ?)').run(record.id, profileId)
+		})
+
+		record.profiles.add(profileId)
+		if (!quiet) this.options.listener?.({ type: 'equipment:updated', equipment: this.#published(record) })
 	}
 
 	// Edits the name, notes, declared sensor, and archive flag of a record from revision. nameTaken when another record
@@ -554,7 +649,7 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 			const { db } = this.database
 			const profiles = this.#profilesOf(id)
 			db.query('UPDATE equipment_identities SET equipment_id = ? WHERE equipment_id = ?').run(into, id)
-			for (const table of ['focuser_backlash', 'profile_camera_settings', 'profile_mount_bindings']) db.query(`UPDATE OR IGNORE ${table} SET equipment_id = ? WHERE equipment_id = ?`).run(into, id)
+			for (const table of ['focuser_backlash', 'profile_camera_settings', 'profile_mount_bindings', 'equipment_profiles']) db.query(`UPDATE OR IGNORE ${table} SET equipment_id = ? WHERE equipment_id = ?`).run(into, id)
 			db.query('UPDATE profile_equipment SET equipment_id = ? WHERE equipment_id = ?').run(into, id)
 			for (const table of ['capture_frames', 'live_stack_products', 'calibration_sources', 'calibration_masters', 'stack_sources', 'stack_cohorts']) db.query(`UPDATE ${table} SET camera_id = ? WHERE camera_id = ?`).run(into, id)
 			db.query('UPDATE guiding_calibrations SET equipment_key = replace(equipment_key, ?, ?) WHERE instr(equipment_key, ?) > 0').run(id, into, id)
@@ -627,11 +722,6 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 			if (!known.deviceIds.has(device.id)) {
 				known.deviceIds.set(device.id, device.type as ManagedDeviceType)
 				this.#interfaces.set(iface, key)
-
-				if (device.connected && !known.connected) {
-					known.connected = true
-					if (known.status === 'unresolved' && known.suggestion === undefined) this.#create(known)
-				}
 			}
 
 			return known
@@ -652,7 +742,6 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 			...(fingerprint !== undefined && { fingerprint }),
 			driverExecutable: physical.driver.executable,
 			driverVersion: physical.driver.version,
-			connected: device.connected,
 			deviceIds: new Map([[device.id, device.type as ManagedDeviceType]]),
 			status: 'unidentified',
 		}
@@ -660,7 +749,6 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 		this.#present.set(key, entry)
 		this.#interfaces.set(iface, key)
 		this.#resolve(entry)
-		if (entry.connected && entry.status === 'unresolved' && entry.suggestion === undefined) this.#create(entry)
 		return entry
 	}
 
@@ -731,18 +819,13 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 		record.identities.set(entry.fingerprint!, { ...identity, deviceName: entry.deviceName, driverExecutable: entry.driverExecutable, driverVersion: entry.driverVersion, ...(entry.savedConnectionId !== undefined && { savedConnectionId: entry.savedConnectionId }), lastSeenAt: now })
 	}
 
-	// Creates a record for an unresolved device, named after it, and binds its fingerprint to it.
-	#create(entry: PresentDevice) {
-		if (entry.fingerprint === undefined || entry.status !== 'unresolved') return
-		this.#bindFingerprint(entry, this.#insert(entry))
-	}
-
-	// Inserts a record named after a device, without identities, and returns it; published once bound.
-	#insert(entry: PresentDevice): EquipmentEntry {
+	// Inserts a record of the kind of a device, named name or, when absent, after the device, numbered when taken, without
+	// identities, and returns it; published once bound.
+	#insert(entry: PresentDevice, name?: string): EquipmentEntry {
 		const records = this.#load()
 		const now = this.#now()
 		const id = Bun.randomUUIDv7()
-		const name = uniqueEquipmentName(
+		name ??= uniqueEquipmentName(
 			entry.deviceName,
 			Array.from(records.values(), (record) => record.name),
 		)
@@ -752,7 +835,7 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 			this.database.db.query('INSERT INTO equipment (equipment_id, kind, name, notes, sensor, archived, sort_order, revision, created_at, updated_at) VALUES (?, ?, ?, NULL, NULL, 0, ?, 1, ?, ?)').run(id, entry.kind, name, next, now, now)
 		})
 
-		const record: EquipmentEntry = { id, kind: entry.kind, name, archived: false, revision: 1, createdAt: now, identities: new Map() }
+		const record: EquipmentEntry = { id, kind: entry.kind, name, archived: false, revision: 1, createdAt: now, identities: new Map(), profiles: new Set() }
 		records.set(id, record)
 		return record
 	}
@@ -798,8 +881,8 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 	}
 
 	// Returns the resolution of a present device as published.
-	#resolution({ connectionId, hardwareId, deviceName, kind, status, equipmentId, suggestion }: PresentDevice): DeviceResolution {
-		return { connectionId, hardwareId, deviceName, kind, status, ...((status === 'resolved' || status === 'conflict') && equipmentId !== undefined && { equipmentId }), ...(suggestion !== undefined && { suggestion }) }
+	#resolution({ connectionId, hardwareId, deviceName, kind, status, equipmentId, suggestion, fingerprint }: PresentDevice): DeviceResolution {
+		return { connectionId, hardwareId, deviceName, kind, status, ...((status === 'resolved' || status === 'conflict') && equipmentId !== undefined && { equipmentId }), ...(suggestion !== undefined && { suggestion }), ...(fingerprint !== undefined && { fingerprint }) }
 	}
 }
 
@@ -828,6 +911,10 @@ function refusedResponse(outcome: Exclude<EquipmentOutcome<unknown>, { readonly 
 			return errorResponse('Another device present now is this equipment', 409, 'present' satisfies EquipmentErrorCode)
 		case 'unidentified':
 			return errorResponse('The device cannot be identified', 409, 'unidentified' satisfies EquipmentErrorCode)
+		case 'linked':
+			return errorResponse('The device is already linked to an equipment', 409, 'linked' satisfies EquipmentErrorCode)
+		case 'assigned':
+			return errorResponse('An equipment setup of the profile assigns this equipment', 409, 'assigned' satisfies EquipmentErrorCode)
 	}
 }
 
@@ -843,15 +930,13 @@ export function createEquipmentRoutes(registry: EquipmentRegistry) {
 			// Every record and the resolution of every present device (EquipmentSnapshot).
 			GET: () => Response.json(registry.snapshot()),
 		},
-		'/api/equipment/ensure': {
-			// Returns the record a device of an open connection (OperationDevice) resolves to, creating it from the device when
-			// it resolves to none yet: { equipmentId }. 404 for a device not on an open connection, 409 unidentified for one
-			// without a fingerprint or in conflict.
-			POST: async (req) => outcomeResponse(registry.ensure((await req.json()) as OperationDevice), (equipmentId) => Response.json({ equipmentId })),
-		},
-		'/api/equipment/split': {
-			// Gives a present device (OperationDevice) a new record of its own from now on; responds with it (Equipment).
-			POST: async (req) => outcomeResponse(registry.split((await req.json()) as OperationDevice), (value) => Response.json(value)),
+		'/api/equipment/create': {
+			// Links an unlinked device of an open connection to a new record (EquipmentCreateRequest); responds with it
+			// (Equipment). 404 for a device not on an open connection, 409 unidentified, linked, or nameTaken.
+			POST: async (req) => {
+				const { connectionId, deviceId, profileId, name } = (await req.json()) as EquipmentCreateRequest
+				return outcomeResponse(registry.create({ connectionId, deviceId }, profileId, name), (value) => Response.json(value))
+			},
 		},
 		'/api/equipment/:id': {
 			// Edits a record (EquipmentSaveRequest); 409 conflict with the current one, 409 nameTaken, 404.
@@ -863,9 +948,26 @@ export function createEquipmentRoutes(registry: EquipmentRegistry) {
 			},
 		},
 		'/api/equipment/:id/bind': {
-			// Binds a present device (OperationDevice) to the record ("this device is it"); responds with its resolution
-			// (DeviceResolution). 404, 409 present, 409 unidentified.
-			POST: async (req) => outcomeResponse(registry.bind(req.params.id, (await req.json()) as OperationDevice), (value) => Response.json(value)),
+			// Links a present device to the record ("this device is it") for a profile (EquipmentBindRequest); responds with its
+			// resolution (DeviceResolution). 404, 409 present, 409 unidentified.
+			POST: async (req) => {
+				const { connectionId, deviceId, profileId } = (await req.json()) as EquipmentBindRequest
+				return outcomeResponse(registry.bind(req.params.id, { connectionId, deviceId }, profileId), (value) => Response.json(value))
+			},
+		},
+		'/api/equipment/:id/unlink': {
+			// Unbinds a fingerprint from the record (EquipmentUnlinkRequest); responds with the record (Equipment). 404 when the
+			// fingerprint is not one of its identities.
+			POST: async (req) => outcomeResponse(registry.unlink(req.params.id, ((await req.json()) as EquipmentUnlinkRequest).fingerprint), (value) => Response.json(value)),
+		},
+		'/api/equipment/:id/profiles': {
+			// Makes a profile use the record (EquipmentProfileRequest); responds with the record (Equipment). 404.
+			POST: async (req) => outcomeResponse(registry.addProfile(req.params.id, ((await req.json()) as EquipmentProfileRequest).profileId), (value) => Response.json(value)),
+		},
+		'/api/equipment/:id/profiles/:profileId': {
+			// Makes the profile stop using the record; responds with the record (Equipment). 404, 409 assigned while an
+			// equipment setup of the profile assigns it.
+			DELETE: (req) => outcomeResponse(registry.removeProfile(req.params.id, req.params.profileId), (value) => Response.json(value)),
 		},
 		'/api/equipment/:id/merge': {
 			// Merges the record into another one (EquipmentMergeRequest); responds with the record kept (Equipment). 404, 409

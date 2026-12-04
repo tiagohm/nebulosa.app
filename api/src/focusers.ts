@@ -86,7 +86,7 @@ export interface FocuserBacklashSaveRequest {
 // - notFound: the connection is not open or has no such focuser.
 // - conflict: another revision was saved since the one the settings were edited from; the body carries the current state.
 // - writeFailed: the database cannot be written.
-// - unidentified: the focuser resolves to no equipment and none can be created for it, so nothing can be saved for it.
+// - unidentified: the focuser is not linked to an equipment, so nothing can be saved for it.
 export type FocuserBacklashErrorCode = 'notFound' | 'conflict' | 'writeFailed' | 'unidentified'
 
 // Notification published when the settings or the offset of the backlash compensation of a focuser change.
@@ -237,8 +237,8 @@ export class FocuserCommands implements DeviceHandler<Focuser>, Disposable {
 		const focuser = findDevice(this, connectionId, 'focuser', deviceId)
 		if (!focuser) return notFound('Focuser')
 
-		const equipmentId = this.equipment.ensureEquipment({ connectionId, deviceId })
-		if (equipmentId === undefined) return errorResponse('The focuser cannot be identified: resolve it in the Equipment Setup first', 409, 'unidentified' satisfies FocuserBacklashErrorCode)
+		const equipmentId = this.equipment.resolvedEquipment({ connectionId, deviceId })
+		if (equipmentId === undefined) return errorResponse('The focuser is not linked to an equipment: link it in the Inventory of the Equipment Setup first', 409, 'unidentified' satisfies FocuserBacklashErrorCode)
 
 		try {
 			const outcome = this.backlash.save(equipmentId, config, revision)

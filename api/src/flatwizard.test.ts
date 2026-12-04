@@ -139,7 +139,7 @@ async function setup(rate: (context: FlatFrameContext) => number = () => 100000,
 		undefined,
 		(frame) => published.push(frame),
 		(ended) => endings.push(ended),
-		{ ...NO_EQUIPMENT, resolvedEquipment: () => (catalog.bound ? CATALOG_CAMERA : undefined), ensureEquipment: () => (catalog.bound ? CATALOG_CAMERA : undefined) },
+		{ ...NO_EQUIPMENT, resolvedEquipment: () => (catalog.bound ? CATALOG_CAMERA : undefined) },
 	)
 
 	const devices = manager.devices.list(client)

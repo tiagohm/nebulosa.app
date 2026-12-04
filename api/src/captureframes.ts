@@ -43,9 +43,9 @@ import { ClientPresence } from './websocket'
 // and never fails the capture that produced it. Older saved frames are listed by pages read from the database, and kept
 // in memory once listed or opened, at most ARCHIVED_FRAMES per camera besides those with an open document.
 //
-// Every frame records, once, when the registry first learns of it, the equipment its device resolves to then (created
-// for it when it has none, see equipment.ts), so rebinding the device never changes it; a frame of a device that cannot
-// be identified records none, and a capture is never refused for it. Image Stacking reads it back by path. A camera of
+// Every frame records, once, when the registry first learns of it, the equipment its device resolves to then (see
+// equipment.ts), so rebinding the device never changes it; a frame of a device linked to no equipment records none, and
+// a capture is never refused for it. Image Stacking reads it back by path. A camera of
 // the registry is its equipment, whatever connection, endpoint, or device id reached it: the frames of every run are
 // listed together, under the device that resolves to it now, or under the device that took the latest of them while
 // none does. A frame of a device without equipment belongs to a camera of its own, keyed by the ids of that device. The
@@ -108,7 +108,7 @@ interface StoredFrame {
 	readonly deviceId: string
 	// Driver-reported camera name.
 	readonly cameraName: string
-	// Equipment the device resolved to when the frame was taken; absent when it could not be identified, or when
+	// Equipment the device resolved to when the frame was taken; absent when it was linked to none, or when
 	// that camera was deleted since.
 	cameraId?: string
 	// Id of the capture or Auto Focus session.
@@ -300,7 +300,7 @@ export interface CaptureFrameRegistryOptions {
 	readonly leaseGrace?: number
 	// Whether a camera is connected; every camera is reported disconnected when absent.
 	readonly connected?: CameraConnectedResolver
-	// Equipment each device resolves to, created for it when it has none; frames record none when absent.
+	// Equipment each device resolves to; a frame of a device linked to none records none, as every frame when absent.
 	readonly equipment?: EquipmentResolver
 }
 
@@ -308,7 +308,7 @@ export interface CaptureFrameRegistryOptions {
 interface SourceEntry {
 	// Key of the camera (sourceKey).
 	readonly key: string
-	// Equipment of the camera; absent for a device that could not be identified.
+	// Equipment of the camera; absent for a device linked to none.
 	readonly equipmentId?: string
 	// Id of the connection that provides the camera now, or provided it for its latest frame.
 	connectionId: string
@@ -646,7 +646,7 @@ export class CaptureFrameRegistry implements Disposable {
 	// unless a lease holds it. The registry owns the closing of the document from then on.
 	previewed(info: ImageInfo, frame: CaptureFrame, cameraName: string, origin: CaptureFrameOrigin = 'capture') {
 		const { sessionId, generation, connectionId, deviceId, time, path, file, frameType, width, height, channels, cfa, bitpix, acquisition } = frame
-		const cameraId = this.#cameras.ensureEquipment({ connectionId, deviceId })
+		const cameraId = this.#cameras.resolvedEquipment({ connectionId, deviceId })
 		const source = this.#source(connectionId, deviceId, cameraName, cameraId)
 		const { key } = source
 		const frameId = captureFrameId(sessionId, generation)
@@ -699,7 +699,7 @@ export class CaptureFrameRegistry implements Disposable {
 
 			this.#changed(found.source, found.frame)
 		} else if (file === 'saved') {
-			const cameraId = this.#cameras.ensureEquipment({ connectionId, deviceId })
+			const cameraId = this.#cameras.resolvedEquipment({ connectionId, deviceId })
 			const source = this.#source(connectionId, deviceId, cameraName, cameraId)
 			const entry: FrameEntry = { frameId, origin: 'capture', sequence: ++this.#counter, connectionId, deviceId, cameraName, cameraId, sessionId, generation, time, frameType, path, file, revision: 0, restored: false }
 			this.#save(source, entry)
@@ -725,7 +725,7 @@ export class CaptureFrameRegistry implements Disposable {
 			this.#save(found.source, found.frame)
 			this.#changed(found.source, found.frame)
 		} else {
-			const cameraId = this.#cameras.ensureEquipment({ connectionId, deviceId })
+			const cameraId = this.#cameras.resolvedEquipment({ connectionId, deviceId })
 			const source = this.#source(connectionId, deviceId, cameraName, cameraId)
 			const entry: FrameEntry = { frameId, origin, sequence: ++this.#counter, connectionId, deviceId, cameraName, cameraId, sessionId, generation, time, frameType, path, file: 'saved', revision: 0, restored: false }
 			this.#save(source, entry)

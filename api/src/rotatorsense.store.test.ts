@@ -56,21 +56,14 @@ test('a sense learned with another driver of the rotator is ignored', () => {
 })
 
 test('a sense follows the equipment of the camera and the rotator, and nothing is kept for a device without one', () => {
-	const ensured: boolean[] = []
 	let identified = true
-	const store = new RotatorSenseStore(AppDatabase.memory(), (device, ensure) => {
-		ensured.push(ensure)
-		return identified ? `equipment:${device.name}` : undefined
-	})
+	const store = new RotatorSenseStore(AppDatabase.memory(), (device) => (identified ? `equipment:${device.name}` : undefined))
 	const camera = device('Camera')
 	const rotator = device('Rotator')
 	store.learned('positionAngle', camera, rotator, -1, 'NORMAL', 1, 1000)
-	expect(ensured).toEqual([true, true])
 
-	ensured.length = 0
 	const reached = { camera: device('Camera', { id: 'other-id', hardwareId: 'hw:other' }), rotator: device('Rotator', { id: 'other-rotator', hardwareId: 'hw:other-rotator' }) }
 	expect(store.get('positionAngle', reached.camera, reached.rotator)).toEqual({ sense: -1, parity: 'NORMAL', gain: 1, learnedAt: 1000 })
-	expect(ensured).toEqual([false, false])
 
 	identified = false
 	expect(store.get('positionAngle', camera, rotator)).toBeUndefined()

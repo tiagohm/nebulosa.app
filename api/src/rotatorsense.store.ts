@@ -54,17 +54,17 @@ export class RotatorSenseStore {
 	) {}
 
 	// Returns the key of a camera and a rotator, their equipment joined with '|', or undefined when either resolves to
-	// none; ensure creates the equipment of a device that has none.
-	#key(camera: Camera, rotator: Rotator, ensure: boolean) {
-		const cameraId = this.equipmentOf(camera, ensure)
-		const rotatorId = cameraId === undefined ? undefined : this.equipmentOf(rotator, ensure)
+	// none.
+	#key(camera: Camera, rotator: Rotator) {
+		const cameraId = this.equipmentOf(camera)
+		const rotatorId = cameraId === undefined ? undefined : this.equipmentOf(rotator)
 		return rotatorId === undefined ? undefined : `${cameraId}|${rotatorId}`
 	}
 
 	// Returns the sense of kind learned for camera and rotator with the rotator's current reverse switch, or undefined
 	// when none was, or it was learned with another driver of the rotator.
 	get(kind: RotatorSenseKind, camera: Camera, rotator: Rotator): StoredRotatorSense | undefined {
-		const key = this.#key(camera, rotator, false)
+		const key = this.#key(camera, rotator)
 		if (key === undefined) return undefined
 		const row = this.database.db.query<RotatorSenseRow, [string, string, number]>('SELECT sense, parity, gain, offset, rotator_driver, learned_at, last_used_at FROM rotator_senses WHERE kind = ? AND equipment_key = ? AND reversed = ?').get(kind, key, rotator.reversed ? 1 : 0)
 		if (!row || (row.rotator_driver !== null && rotator.driver.executable && row.rotator_driver !== rotator.driver.executable)) return undefined
@@ -72,10 +72,10 @@ export class RotatorSenseStore {
 	}
 
 	// Saves the sense of kind just learned for camera and rotator with the rotator's current reverse switch, at time (Unix
-	// milliseconds, UTC), replacing what was there, its offset included. Nothing is saved for a device that cannot be
-	// identified. Throws when the database cannot be written; nothing is saved then.
+	// milliseconds, UTC), replacing what was there, its offset included. Nothing is saved for a device linked to no
+	// equipment. Throws when the database cannot be written; nothing is saved then.
 	learned(kind: RotatorSenseKind, camera: Camera, rotator: Rotator, sense: 1 | -1, parity: Parity | undefined, gain: number | undefined, time: number) {
-		const key = this.#key(camera, rotator, true)
+		const key = this.#key(camera, rotator)
 		if (key === undefined) return
 
 		this.database.write(() => {
@@ -90,14 +90,14 @@ export class RotatorSenseStore {
 	// without one. Throws when the database cannot be written.
 	offsetMeasured(camera: Camera, rotator: Rotator, offset: number, time: number) {
 		const reduced = ((offset % 180) + 180) % 180
-		const key = this.#key(camera, rotator, false)
+		const key = this.#key(camera, rotator)
 		if (key === undefined) return
 		this.database.db.query("UPDATE rotator_senses SET offset = ?, last_used_at = ? WHERE kind = 'positionAngle' AND equipment_key = ? AND reversed = ?").run(reduced < 180 ? reduced : 0, time, key, rotator.reversed ? 1 : 0)
 	}
 
 	// Records that a check confirmed the stored sense of kind at time (Unix milliseconds, UTC).
 	confirmed(kind: RotatorSenseKind, camera: Camera, rotator: Rotator, time: number) {
-		const key = this.#key(camera, rotator, false)
+		const key = this.#key(camera, rotator)
 		if (key === undefined) return
 		this.database.db.query('UPDATE rotator_senses SET last_used_at = ? WHERE kind = ? AND equipment_key = ? AND reversed = ?').run(time, kind, key, rotator.reversed ? 1 : 0)
 	}

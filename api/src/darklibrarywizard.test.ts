@@ -111,7 +111,7 @@ async function setup(edit: Parameters<typeof analyzer>[0] = (measurement) => mea
 		undefined,
 		(frame) => published.push(frame),
 		(plan) => endedPlans.push(plan),
-		{ ...NO_EQUIPMENT, resolvedEquipment: () => (catalog.bound ? CATALOG_CAMERA : undefined), ensureEquipment: () => (catalog.bound ? CATALOG_CAMERA : undefined) },
+		{ ...NO_EQUIPMENT, resolvedEquipment: () => (catalog.bound ? CATALOG_CAMERA : undefined) },
 	)
 	disposables.push(wizard)
 

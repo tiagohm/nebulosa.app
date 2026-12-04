@@ -2,10 +2,29 @@ import { describe, expect, test } from 'bun:test'
 import type { DeviceResolution, Equipment, EquipmentSnapshot } from 'api'
 import { proxy } from 'valtio'
 import type { ApiFetch } from '../http'
-import { bindEquipment, cameraEquipment, checkEquipmentFields, deviceResolution, ensureEquipment, equipmentName, equipmentOf, handleInventoryEvent, type InventoryState, refreshInventory, reportedSensor, resolutionKey, sensorMismatch } from './inventory'
+import {
+	addEquipmentProfile,
+	bindEquipment,
+	cameraEquipment,
+	checkEquipmentFields,
+	createEquipment,
+	deviceResolution,
+	equipmentName,
+	equipmentOf,
+	handleInventoryEvent,
+	type InventoryState,
+	linkChoices,
+	profileEquipment,
+	refreshInventory,
+	removeEquipmentProfile,
+	reportedSensor,
+	resolutionKey,
+	sensorMismatch,
+	unlinkEquipment,
+} from './inventory'
 
 function equipment(id: string, patch: Partial<Equipment> = {}): Equipment {
-	return { id, name: id, kind: 'camera', revision: 1, createdAt: 0, identities: [], archived: false, ...patch }
+	return { id, name: id, kind: 'camera', revision: 1, createdAt: 0, identities: [], profiles: [], archived: false, ...patch }
 }
 
 function resolution(hardwareId: string, patch: Partial<DeviceResolution> = {}): DeviceResolution {
@@ -206,27 +225,58 @@ describe('sensor', () => {
 describe('requests', () => {
 	const DEVICE = { connectionId: 's1', id: 'cam' }
 
-	test('ensuring the equipment of a device names it by connection and device id', async () => {
-		const { sent, request } = recorder(() => Response.json({ equipmentId: 'eq-cam' }))
+	test('linking a device to a new equipment names it by connection and device id, with the profile and the name', async () => {
+		const { sent, request } = recorder(() => Response.json({ id: 'eq-cam' }))
 
-		expect(await ensureEquipment(DEVICE, request)).toEqual({ equipmentId: 'eq-cam' })
-		expect(sent).toEqual([{ url: '/api/equipment/ensure', method: 'POST', body: { connectionId: 's1', deviceId: 'cam' } }])
+		expect(await createEquipment(DEVICE, 'p1', 'Imaging', request)).toEqual({ equipmentId: 'eq-cam' })
+		expect(sent).toEqual([{ url: '/api/equipment/create', method: 'POST', body: { connectionId: 's1', deviceId: 'cam', profileId: 'p1', name: 'Imaging' } }])
 	})
 
-	test('a refused or failed ensure returns its error', async () => {
-		expect(await ensureEquipment(DEVICE, recorder(() => Response.json({ error: 'The device cannot be identified', code: 'unidentified' }, { status: 409 })).request)).toEqual({ error: 'The device cannot be identified' })
-		expect(await ensureEquipment(DEVICE, recorder(() => Promise.reject(new Error('offline'))).request)).toEqual({ error: 'offline' })
+	test('a refused or failed creation returns its error', async () => {
+		expect(await createEquipment(DEVICE, 'p1', undefined, recorder(() => Response.json({ error: 'The device is already linked to an equipment', code: 'linked' }, { status: 409 })).request)).toEqual({ error: 'The device is already linked to an equipment' })
+		expect(await createEquipment(DEVICE, 'p1', undefined, recorder(() => Promise.reject(new Error('offline'))).request)).toEqual({ error: 'offline' })
 	})
 
-	test('binding a device to an equipment names the equipment in the path and the device in the body', async () => {
+	test('binding a device to an equipment names the equipment in the path and the device and the profile in the body', async () => {
 		const { sent, request } = recorder(() => new Response(null, { status: 204 }))
 
-		expect(await bindEquipment('eq/1', DEVICE, request)).toBeUndefined()
-		expect(sent).toEqual([{ url: '/api/equipment/eq%2F1/bind', method: 'POST', body: { connectionId: 's1', deviceId: 'cam' } }])
+		expect(await bindEquipment('eq/1', DEVICE, 'p1', request)).toBeUndefined()
+		expect(sent).toEqual([{ url: '/api/equipment/eq%2F1/bind', method: 'POST', body: { connectionId: 's1', deviceId: 'cam', profileId: 'p1' } }])
 	})
 
 	test('a refused or failed bind returns its error', async () => {
-		expect(await bindEquipment('eq-1', DEVICE, recorder(() => Response.json({ error: 'The equipment is held by another present device', code: 'present' }, { status: 409 })).request)).toBe('The equipment is held by another present device')
-		expect(await bindEquipment('eq-1', DEVICE, recorder(() => Promise.reject(new Error('offline'))).request)).toBe('offline')
+		expect(await bindEquipment('eq-1', DEVICE, 'p1', recorder(() => Response.json({ error: 'The equipment is held by another present device', code: 'present' }, { status: 409 })).request)).toBe('The equipment is held by another present device')
+		expect(await bindEquipment('eq-1', DEVICE, 'p1', recorder(() => Promise.reject(new Error('offline'))).request)).toBe('offline')
+	})
+
+	test('unlinking names the fingerprint, and the profiles of an equipment are added and removed by id', async () => {
+		const { sent, request } = recorder(() => Response.json({}))
+
+		expect(await unlinkEquipment('eq-1', 'INDI:saved:ZWO', request)).toBeUndefined()
+		expect(await addEquipmentProfile('eq-1', 'p1', request)).toBeUndefined()
+		expect(await removeEquipmentProfile('eq-1', 'p/1', request)).toBeUndefined()
+		expect(sent).toEqual([
+			{ url: '/api/equipment/eq-1/unlink', method: 'POST', body: { fingerprint: 'INDI:saved:ZWO' } },
+			{ url: '/api/equipment/eq-1/profiles', method: 'POST', body: { profileId: 'p1' } },
+			{ url: '/api/equipment/eq-1/profiles/p%2F1', method: 'DELETE', body: undefined },
+		])
+		expect(await removeEquipmentProfile('eq-1', 'p1', recorder(() => Response.json({ error: 'An equipment setup of the profile assigns this equipment', code: 'assigned' }, { status: 409 })).request)).toBe('An equipment setup of the profile assigns this equipment')
+	})
+})
+
+describe('linking', () => {
+	const record = (id: string, kind: 'camera' | 'focuser', profiles: string[], archived = false) => ({ id, kind, profiles, archived })
+
+	test('a profile lists the equipment it uses, or every equipment', () => {
+		const equipment = [record('a', 'camera', ['p1']), record('b', 'camera', []), record('c', 'focuser', ['p1', 'p2'])]
+		expect(profileEquipment(equipment, 'p1', false).map((entry) => entry.id)).toEqual(['a', 'c'])
+		expect(profileEquipment(equipment, 'p2', false).map((entry) => entry.id)).toEqual(['c'])
+		expect(profileEquipment(equipment, 'p2', true).map((entry) => entry.id)).toEqual(['a', 'b', 'c'])
+	})
+
+	test('a device may be linked to the unarchived equipment of its kind no present device is, those of the profile first', () => {
+		const equipment = [record('other', 'camera', ['p2']), record('held', 'camera', ['p1']), record('archived', 'camera', ['p1'], true), record('focuser', 'focuser', ['p1']), record('mine', 'camera', ['p1'])]
+		const resolutions = { 'c:hw': { status: 'resolved' as const, equipmentId: 'held' }, 'c:hw2': { status: 'unresolved' as const } }
+		expect(linkChoices(equipment, resolutions, 'camera', 'p1').map((entry) => entry.id)).toEqual(['mine', 'other'])
 	})
 })

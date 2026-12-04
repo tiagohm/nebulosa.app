@@ -312,7 +312,7 @@ export interface FlatWizardSnapshot {
 // - disconnected: the camera or an assigned device is disconnected.
 // - busy: another operation holds the camera or an assigned device.
 // - unsupported: the assigned cover cannot be opened and closed.
-// - cameraUnidentified: the camera resolves to no equipment and none can be created for it (see equipment.ts).
+// - cameraUnidentified: the camera is not linked to an equipment (see equipment.ts).
 // - alreadyRunning: a session of the camera is running.
 // - staleStep: the session is not waiting for the step answered.
 // - notRunning: the session already ended.
@@ -452,7 +452,7 @@ export class FlatWizardSessions {
 	// Starts a session, replacing the ended session of the camera. Responds 202 with FlatWizardStartResponse once
 	// accepted (a repeated token answers its session); progress and outcome arrive as flatWizard:updated and
 	// operation:updated events. Responds 404 for an unknown camera, wheel, focuser, panel, or cover, 409 when one is disconnected
-	// or held by another operation, when the camera cannot be identified, or when its session is
+	// or held by another operation, when the camera is not linked to an equipment, or when its session is
 	// running, and 422 when the cover cannot be opened and closed (FlatWizardErrorCode).
 	start(connectionId: string, deviceId: string, { token, ...request }: FlatWizardRequest): Response {
 		const repeated = this.#sessions.repeated(token)
@@ -460,8 +460,8 @@ export class FlatWizardSessions {
 
 		const camera = connectedDevice(this, connectionId, 'camera', deviceId, 'Camera')
 		if (camera instanceof Response) return camera
-		const cameraId = this.equipment.ensureEquipment({ connectionId, deviceId })
-		if (cameraId === undefined) return errorResponse('The camera cannot be identified: resolve it in the Equipment Setup first', 409, 'cameraUnidentified' satisfies FlatWizardErrorCode)
+		const cameraId = this.equipment.resolvedEquipment({ connectionId, deviceId })
+		if (cameraId === undefined) return errorResponse('The camera is not linked to an equipment: link it in the Inventory of the Equipment Setup first', 409, 'cameraUnidentified' satisfies FlatWizardErrorCode)
 		const wheel = request.wheel && connectedDevice(this, request.wheel.connectionId, 'wheel', request.wheel.deviceId, 'Filter wheel')
 		if (wheel instanceof Response) return wheel
 		const focus = wheel ? request.focus : undefined

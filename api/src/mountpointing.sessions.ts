@@ -429,9 +429,9 @@ export class MountPointingSessions {
 		const plan = continued ? undefined : pointingPlan(request.plan, site.latitude)
 		if (plan?.waypoints.length === 0) return unsupported('The allowed sky holds no waypoint')
 
-		const mountEquipment = continued ? undefined : this.equipment.ensureEquipment(request.mount)
-		const cameraEquipment = continued ? undefined : this.equipment.ensureEquipment({ connectionId, deviceId })
-		if (!continued && (mountEquipment === undefined || cameraEquipment === undefined)) return errorResponse('The mount or the camera cannot be identified: resolve it in the Equipment Setup first', 409, 'unidentified' satisfies PointingErrorCode)
+		const mountEquipment = continued ? undefined : this.equipment.resolvedEquipment(request.mount)
+		const cameraEquipment = continued ? undefined : this.equipment.resolvedEquipment({ connectionId, deviceId })
+		if (!continued && (mountEquipment === undefined || cameraEquipment === undefined)) return errorResponse('The mount or the camera is not linked to an equipment: link it in the Inventory of the Equipment Setup first', 409, 'unidentified' satisfies PointingErrorCode)
 
 		const startedAt = Date.now()
 		const sessionId = Bun.randomUUIDv7()

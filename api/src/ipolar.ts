@@ -485,8 +485,8 @@ export class IPolarSessions {
 		if (request.dark) {
 			const master = await this.library.pinnedMaster({ masterId: request.dark.masterId, digest: request.dark.digest })
 			if (!master || master.kind !== 'dark') return unsupported(`The pinned dark #${request.dark.masterId} is no longer in the Calibration Library, or it changed`)
-			const cameraId = this.equipment.ensureEquipment({ connectionId, deviceId })
-			if (cameraId === undefined) return unsupported('The camera cannot be identified, so the Calibration Library cannot be used: resolve it in the Equipment Setup')
+			const cameraId = this.equipment.resolvedEquipment({ connectionId, deviceId })
+			if (cameraId === undefined) return unsupported('The camera is not linked to an equipment, so the Calibration Library cannot be used: link it in the Inventory of the Equipment Setup')
 			if (master.metadata.cameraId !== cameraId) return unsupported(`The pinned dark #${request.dark.masterId} was taken by another camera`)
 		}
 

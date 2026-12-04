@@ -179,7 +179,7 @@ async function setup(library: IPolarDarkLibrary = NO_DARKS) {
 		library,
 		(event) => events.push(event),
 		auxiliaryDir,
-		{ ...NO_EQUIPMENT, resolvedEquipment: () => 'catalog-camera', ensureEquipment: () => 'catalog-camera' },
+		{ ...NO_EQUIPMENT, resolvedEquipment: () => 'catalog-camera' },
 	)
 
 	const devices = manager.devices.list(client)

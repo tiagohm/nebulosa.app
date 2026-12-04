@@ -1,15 +1,15 @@
-import type { CameraSensor, DeviceResolution, DeviceSummary, Equipment, EquipmentFields, EquipmentSensor, EquipmentSnapshot, ServerEvent } from 'api'
+import type { CameraSensor, DeviceResolution, DeviceSummary, Equipment, EquipmentBindRequest, EquipmentCreateRequest, EquipmentFields, EquipmentSensor, EquipmentSnapshot, ServerEvent } from 'api'
 import { proxy } from 'valtio'
 import { formatPixelSize } from '../format'
 import { type ApiFetch, browserFetch, jsonInit, responseError } from '../http'
 import { SnapshotRefreshes } from '../refresh'
 
 // Inventory of the tab: the physical devices the server knows (equipment), one inventory shared by every profile, tab,
-// and browser, and how each physical device of the open connections resolves to one of them, mirrored from the server
-// (GET /api/equipment and the equipment:* events). The server owns identity: it resolves a device when it appears,
-// creates equipment for a device the first time it is connected, assigned, or recorded against, and suggests the absent
-// equipment a renamed or moved device most likely is. The tab only asks: assigning a device ensures its equipment, and
-// "this device is that equipment", split, merge, rename, archive, and delete are requests the server answers and
+// and browser, each equipment listing the profiles that use it, and how each physical device of the open connections
+// resolves to one of them, mirrored from the server (GET /api/equipment and the equipment:* events). The server owns
+// identity: it resolves a device when it appears and suggests the absent equipment a renamed or moved device most likely
+// is, but never creates equipment by itself. The tab only asks: linking a device to an equipment or to a new one,
+// unlinking it, the profiles that use an equipment, merge, edit, archive, and delete are requests the server answers and
 // publishes. Nothing here commands a device.
 
 // Inventory of the tab.
@@ -103,6 +103,19 @@ export function cameraEquipment<E extends Pick<Equipment, 'kind'>>(equipment: re
 	return equipment.filter((entry) => entry.kind === 'camera')
 }
 
+// Returns the equipment the inventory lists for a profile: the ones it uses, or every one when all is set; list order.
+export function profileEquipment<E extends Pick<Equipment, 'profiles'>>(equipment: readonly E[], profileId: string, all: boolean): E[] {
+	return all ? [...equipment] : equipment.filter((entry) => entry.profiles.includes(profileId))
+}
+
+// Returns the equipment an unlinked device of a kind may be: the unarchived ones of its kind no present device is now,
+// the ones the profile uses first, then list order.
+export function linkChoices<E extends Pick<Equipment, 'id' | 'kind' | 'archived' | 'profiles'>>(equipment: readonly E[], resolutions: Readonly<Record<string, Pick<DeviceResolution, 'status' | 'equipmentId'>>>, kind: Equipment['kind'], profileId: string): E[] {
+	const present = new Set(Object.values(resolutions).flatMap((resolution) => (resolution.status === 'resolved' && resolution.equipmentId !== undefined ? [resolution.equipmentId] : [])))
+	const choices = equipment.filter((entry) => entry.kind === kind && !entry.archived && !present.has(entry.id))
+	return [...choices.filter((entry) => entry.profiles.includes(profileId)), ...choices.filter((entry) => !entry.profiles.includes(profileId))]
+}
+
 // Returns the resolution of the physical device of a device of an open connection, or undefined.
 export function deviceResolution(state: Pick<InventoryState, 'devices'>, device: Pick<DeviceSummary, 'connectionId' | 'hardwareId'> | undefined) {
 	return device && state.devices[resolutionKey(device.connectionId, device.hardwareId)]
@@ -111,19 +124,6 @@ export function deviceResolution(state: Pick<InventoryState, 'devices'>, device:
 // Returns the error message of a failed request of the inventory.
 function failure(error: unknown) {
 	return error instanceof Error ? error.message : String(error)
-}
-
-// Returns the equipment a device resolves to, asking the server to create it from the device when it resolves to none
-// yet, as an assignment or a form of the device needs. Returns its id, or the error message of a refusal (a device that
-// cannot be identified, or is not on an open connection).
-export async function ensureEquipment(device: InventoryDevice, request: ApiFetch = browserFetch): Promise<{ readonly equipmentId: string } | { readonly error: string }> {
-	try {
-		const response = await request('/api/equipment/ensure', jsonInit('POST', { connectionId: device.connectionId, deviceId: device.id }))
-		if (!response.ok) return { error: await responseError(response) }
-		return (await response.json()) as { readonly equipmentId: string }
-	} catch (error) {
-		return { error: failure(error) }
-	}
 }
 
 // Sends a request of the inventory whose answer the events of the server already apply. Returns the error message of a
@@ -137,17 +137,42 @@ async function command(path: string, init: RequestInit, request: ApiFetch): Prom
 	}
 }
 
-// Tells the server that a device of an open connection is an equipment ("Choose which device is X"): the fingerprint of
-// the device moves to it, and everything recorded against it applies to the device again. Returns the error message of a
-// refusal.
-export function bindEquipment(id: string, device: InventoryDevice, request: ApiFetch = browserFetch) {
-	return command(`/api/equipment/${encodeURIComponent(id)}/bind`, jsonInit('POST', { connectionId: device.connectionId, deviceId: device.id }), request)
+// Links a device of an open connection to an equipment for a profile ("This is X"): the fingerprint of the device moves
+// to it, everything recorded against it applies to the device again, and the profile uses it. Returns the error message
+// of a refusal.
+export function bindEquipment(id: string, device: InventoryDevice, profileId: string, request: ApiFetch = browserFetch) {
+	return command(`/api/equipment/${encodeURIComponent(id)}/bind`, jsonInit('POST', { connectionId: device.connectionId, deviceId: device.id, profileId } satisfies EquipmentBindRequest), request)
 }
 
-// Gives a device of an open connection a new equipment of its own from now on; what was recorded against the one it
-// resolved to stays there. Returns the error message of a refusal.
-export function splitEquipment(device: InventoryDevice, request: ApiFetch = browserFetch) {
-	return command('/api/equipment/split', jsonInit('POST', { connectionId: device.connectionId, deviceId: device.id }), request)
+// Links an unlinked device of an open connection to a new equipment for a profile, named name, or after the device when
+// absent. Returns its id, or the error message of a refusal (a device already linked or that cannot be identified, or a
+// name taken).
+export async function createEquipment(device: InventoryDevice, profileId: string, name?: string, request: ApiFetch = browserFetch): Promise<{ readonly equipmentId: string } | { readonly error: string }> {
+	try {
+		const body: EquipmentCreateRequest = { connectionId: device.connectionId, deviceId: device.id, profileId, ...(name !== undefined && { name }) }
+		const response = await request('/api/equipment/create', jsonInit('POST', body))
+		if (!response.ok) return { error: await responseError(response) }
+		return { equipmentId: ((await response.json()) as Equipment).id }
+	} catch (error) {
+		return { error: failure(error) }
+	}
+}
+
+// Unlinks a fingerprint from an equipment: what was recorded against the equipment stays there, and the device of that
+// fingerprint becomes unlinked. Returns the error message of a refusal.
+export function unlinkEquipment(id: string, fingerprint: string, request: ApiFetch = browserFetch) {
+	return command(`/api/equipment/${encodeURIComponent(id)}/unlink`, jsonInit('POST', { fingerprint }), request)
+}
+
+// Makes a profile use an equipment, for the listing of its inventory. Returns the error message of a refusal.
+export function addEquipmentProfile(id: string, profileId: string, request: ApiFetch = browserFetch) {
+	return command(`/api/equipment/${encodeURIComponent(id)}/profiles`, jsonInit('POST', { profileId }), request)
+}
+
+// Makes a profile stop using an equipment; refused while one of its setups assigns it. Returns the error message of a
+// refusal.
+export function removeEquipmentProfile(id: string, profileId: string, request: ApiFetch = browserFetch) {
+	return command(`/api/equipment/${encodeURIComponent(id)}/profiles/${encodeURIComponent(profileId)}`, { method: 'DELETE' }, request)
 }
 
 // Merges an equipment into another one of the same physical device: its identities and what was recorded against it move

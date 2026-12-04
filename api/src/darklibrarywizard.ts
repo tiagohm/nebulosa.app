@@ -505,8 +505,8 @@ export class DarkLibraryWizardSessions implements Disposable {
 	#start(connectionId: string, deviceId: string, request: DarkLibraryWizardRequest): Response {
 		const camera = connectedDevice(this, connectionId, 'camera', deviceId, 'Camera')
 		if (camera instanceof Response) return camera
-		const cameraId = this.equipment.ensureEquipment({ connectionId, deviceId })
-		if (cameraId === undefined) return errorResponse('The camera cannot be identified: resolve it in the Equipment Setup first', 409, 'cameraUnidentified' satisfies DarkLibraryWizardErrorCode)
+		const cameraId = this.equipment.resolvedEquipment({ connectionId, deviceId })
+		if (cameraId === undefined) return errorResponse('The camera is not linked to an equipment: link it in the Inventory of the Equipment Setup first', 409, 'cameraUnidentified' satisfies DarkLibraryWizardErrorCode)
 		// Each device is needed only when the protection selected it; one it leaves alone may be absent or disconnected.
 		const { darkFilter, panelOff, closeCover } = request.protection
 		const wheel = darkFilter && request.wheel ? connectedDevice(this, request.wheel.connectionId, 'wheel', request.wheel.deviceId, 'Filter wheel') : undefined

@@ -216,6 +216,19 @@ CREATE TABLE profiles (
 	updated_at INTEGER NOT NULL
 ) STRICT;
 
+-- Profiles that use each equipment (EquipmentRegistry), for the listing of the inventory only: an equipment and what is
+-- recorded against it stay shared by every profile. Linking a device for a profile, or assigning an equipment in one of
+-- its setups, adds a row; removing the profile removes its rows and keeps the equipment.
+CREATE TABLE equipment_profiles (
+	-- Equipment used; its deletion removes its rows.
+	equipment_id TEXT NOT NULL REFERENCES equipment (equipment_id) ON DELETE CASCADE,
+	-- Profile that uses it; its deletion removes its rows.
+	profile_id TEXT NOT NULL REFERENCES profiles (id) ON DELETE CASCADE,
+	PRIMARY KEY (equipment_id, profile_id)
+) STRICT;
+
+CREATE INDEX equipment_profiles_profile ON equipment_profiles (profile_id);
+
 -- Equipment each role of a profile's equipment setup takes on a saved connection; the type of the role gives the
 -- interface of the equipment it uses.
 CREATE TABLE profile_equipment (

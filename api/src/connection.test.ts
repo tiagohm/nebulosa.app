@@ -8,6 +8,7 @@ import type { ClientSimulator } from 'nebulosa/src/devices/indi/simulator/client
 import type { FocuserSimulator } from 'nebulosa/src/devices/indi/simulator/focuser'
 import { ConnectionCancelledError, type ConnectionEvent, ConnectionManager, connectionId, createConnectionRoutes } from './connection'
 import type { DeviceEvent, DeviceSummary } from './devices'
+import type { Equipment, EquipmentCreateRequest } from './equipment'
 import { routes, websocket } from './index'
 import type { ServerEvent } from './websocket'
 
@@ -256,8 +257,14 @@ describe('routes', () => {
 		expect((await fetch(`${server.url}api/connections/unknown/devices`)).status).toBe(404)
 		await Bun.sleep(50)
 		expect(messages).toContainEqual({ type: 'device:updated', connectionId: status.id, id: camera.id, connected: true, state: expect.anything() })
-		const connected = ((await (await fetch(`${server.url}api/connections/${status.id}/devices`)).json()) as DeviceSummary[]).find((d) => d.id === camera.id)!
-		expect(connected.equipmentId).toBeString()
+		// Connecting a device links it to no equipment; the operator links it.
+		const listed = async () => ((await (await fetch(`${server.url}api/connections/${status.id}/devices`)).json()) as DeviceSummary[]).find((d) => d.id === camera.id)!
+		expect((await listed()).equipmentId).toBeUndefined()
+		expect((await fetch(`${server.url}api/profiles/http-profile`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'HTTP', connectionId: 'http-simulator', activeSiteId: null, sortOrder: 0, revision: 0 }) })).status).toBe(200)
+		const created = await fetch(`${server.url}api/equipment/create`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ connectionId: status.id, deviceId: camera.id, profileId: 'http-profile' } satisfies EquipmentCreateRequest) })
+		expect(created.status).toBe(200)
+		const connected = await listed()
+		expect(connected.equipmentId).toBe(((await created.json()) as Equipment).id)
 		expect(messages).toContainEqual({ type: 'equipment:resolved', resolution: expect.objectContaining({ connectionId: status.id, hardwareId: camera.hardwareId, status: 'resolved', equipmentId: connected.equipmentId }) })
 
 		expect((await fetch(`${server.url}api/connections/${status.id}`, { method: 'DELETE' })).status).toBe(204)

@@ -76,11 +76,18 @@ function harness(database = AppDatabase.memory()) {
 		return registry.snapshot().devices.find((entry) => entry.connectionId === device.connectionId && entry.hardwareId === hardwareId)
 	}
 
+	// Links an unlinked device to a new equipment, as the inventory does, and returns its id.
+	function link(device: OperationDevice, name?: string, profileId?: string) {
+		const outcome = registry.create(device, profileId, name)
+		if (outcome.status !== 'saved') throw new Error(`not linked: ${outcome.status}`)
+		return outcome.value.id
+	}
+
 	function count() {
 		return database.db.query<{ count: number }, []>('SELECT count(*) AS count FROM equipment').get()!.count
 	}
 
-	return { database, registry, events, changedProfiles, open, appear, connect, close, resolution, count }
+	return { database, registry, events, changedProfiles, open, appear, link, connect, close, resolution, count }
 }
 
 function insertCalibrationSource(database: AppDatabase, sourceId: string, cameraId: string) {
@@ -143,7 +150,7 @@ describe('fingerprints', () => {
 })
 
 describe('resolution', () => {
-	test('a simulated device that merely appears creates nothing; connecting it or ensuring its equipment does', async () => {
+	test('a simulated device that appears or connects creates nothing until it is linked to a new equipment', async () => {
 		const database = AppDatabase.memory()
 		const manager = new ConnectionManager(mkdtempSync(join(root, 'simulators-')))
 		disposables.push(manager)
@@ -164,19 +171,22 @@ describe('resolution', () => {
 		expect(camera.equipmentId).toBeUndefined()
 
 		manager.devices.switch(client, camera.id, true)
-		for (let i = 0; i < 100 && count() === 0; i++) await Bun.sleep(20)
-		expect(count()).toBe(1)
+		for (let i = 0; i < 100 && !manager.devices.list(client).find((device) => device.id === camera.id)!.connected; i++) await Bun.sleep(20)
+		expect(count()).toBe(0)
+		expect(registry.resolvedEquipment({ connectionId: id, deviceId: camera.id })).toBeUndefined()
+
+		const created = registry.create({ connectionId: id, deviceId: camera.id })
+		expect(created).toMatchObject({ status: 'saved', value: { kind: 'camera', name: 'Camera Simulator', archived: false, revision: 1, profiles: [], identities: [{ fingerprint: 'SIMULATOR:Camera Simulator', protocol: 'SIMULATOR', deviceName: 'Camera Simulator' }] } })
 		const cameraId = registry.resolvedEquipment({ connectionId: id, deviceId: camera.id })!
-		expect(registry.equipment(cameraId)).toMatchObject({ kind: 'camera', name: 'Camera Simulator', archived: false, revision: 1, identities: [{ fingerprint: 'SIMULATOR:Camera Simulator', protocol: 'SIMULATOR', deviceName: 'Camera Simulator' }] })
 		expect(manager.devices.list(client).find((device) => device.id === camera.id)!.equipmentId).toBe(cameraId)
-		expect(events).toContainEqual({ type: 'equipment:resolved', resolution: expect.objectContaining({ connectionId: id, hardwareId: camera.hardwareId, status: 'resolved', equipmentId: cameraId }) })
+		expect(events).toContainEqual({ type: 'equipment:resolved', resolution: expect.objectContaining({ connectionId: id, hardwareId: camera.hardwareId, status: 'resolved', equipmentId: cameraId, fingerprint: 'SIMULATOR:Camera Simulator' }) })
+		expect(registry.create({ connectionId: id, deviceId: camera.id })).toEqual({ status: 'linked' })
 
 		expect(registry.resolvedEquipment({ connectionId: id, deviceId: focuser.id })).toBeUndefined()
-		const focuserId = registry.ensureEquipment({ connectionId: id, deviceId: focuser.id })!
-		expect(registry.equipment(focuserId)).toMatchObject({ kind: 'focuser', name: 'Focuser Simulator' })
+		expect(registry.create({ connectionId: id, deviceId: focuser.id }, undefined, ' camera simulator ')).toEqual({ status: 'nameTaken' })
+		expect(registry.create({ connectionId: id, deviceId: focuser.id }, undefined, '  Main focuser  ')).toMatchObject({ status: 'saved', value: { kind: 'focuser', name: 'Main focuser' } })
 		expect(count()).toBe(2)
-		expect(registry.ensureEquipment({ connectionId: id, deviceId: focuser.id })).toBe(focuserId)
-		expect(registry.ensureEquipment({ connectionId: 'unknown', deviceId: focuser.id })).toBeUndefined()
+		expect(registry.create({ connectionId: 'unknown', deviceId: focuser.id })).toEqual({ status: 'notFound' })
 
 		manager.disconnect(id)
 		expect(events).toContainEqual({ type: 'equipment:released', connectionId: id, hardwareId: camera.hardwareId })
@@ -188,8 +198,8 @@ describe('resolution', () => {
 		const database = AppDatabase.memory()
 		const first = harness(database)
 		const [camera] = first.open('host-a', INDI_A, fakeDevice({ id: 'a-camera', name: 'ZWO', hardwareId: 'hw-a', connected: true }))
-		const id = first.appear(camera)!
-		expect(id).toBeString()
+		expect(first.appear(camera)).toBeUndefined()
+		const id = first.link(camera)
 		first.close('host-a')
 
 		const [moved] = first.open('host-b', INDI_A, fakeDevice({ id: 'b-camera', name: 'ZWO', hardwareId: 'hw-b' }))
@@ -204,9 +214,9 @@ describe('resolution', () => {
 	})
 
 	test('an Alpaca device reached through another saved connection resolves by its UniqueID, whatever its name', () => {
-		const { open, appear, close, count, registry, resolution } = harness()
+		const { open, appear, link, close, count, registry, resolution } = harness()
 		const [camera] = open('alpaca-a', { type: 'ALPACA', savedConnectionId: 'saved-a' }, fakeDevice({ id: 'a', name: 'Camera', uniqueId: 'U-1', connected: true }))
-		const id = appear(camera)!
+		const id = link(camera)
 		close('alpaca-a')
 
 		const [renamed] = open('alpaca-b', { type: 'ALPACA', savedConnectionId: 'saved-b' }, fakeDevice({ id: 'b', name: 'Renamed camera', uniqueId: 'U-1' }))
@@ -217,14 +227,15 @@ describe('resolution', () => {
 		const [anonymous] = open('alpaca-c', { type: 'ALPACA', savedConnectionId: 'saved-c' }, fakeDevice({ id: 'c', name: 'No id', connected: true }))
 		expect(appear(anonymous)).toBeUndefined()
 		expect(resolution(anonymous)).toMatchObject({ status: 'unidentified' })
-		expect(registry.ensure(anonymous)).toEqual({ status: 'unidentified' })
+		expect(registry.create(anonymous)).toEqual({ status: 'unidentified' })
 		expect(count()).toBe(1)
 	})
 
-	test('a device seen under another saved connection is only suggested, never created when it connects, and bind makes it that equipment', () => {
-		const { open, appear, close, connect, count, registry, resolution } = harness()
+	test('a device seen under another saved connection is only suggested, and binding it gives the equipment a second identity', () => {
+		const { database, open, appear, link, close, connect, count, registry, resolution } = harness()
+		insertProfile(database, 'p1')
 		const [camera] = open('first', INDI_A, fakeDevice({ id: 'camera', name: 'ZWO', connected: true }))
-		const id = appear(camera)!
+		const id = link(camera)
 		close('first')
 
 		const [suggested] = open('second', INDI_B, fakeDevice({ id: 'camera', name: 'ZWO' }))
@@ -234,8 +245,9 @@ describe('resolution', () => {
 		expect(resolution(suggested)).toMatchObject({ status: 'unresolved', suggestion: id })
 		expect(count()).toBe(1)
 
-		expect(registry.bind(id, suggested)).toEqual({ status: 'saved', value: expect.objectContaining({ status: 'resolved', equipmentId: id }) })
+		expect(registry.bind(id, suggested, 'p1')).toEqual({ status: 'saved', value: expect.objectContaining({ status: 'resolved', equipmentId: id }) })
 		expect(registry.resolvedEquipment(suggested)).toBe(id)
+		expect(registry.equipment(id)!.profiles).toEqual(['p1'])
 		expect(
 			registry
 				.equipment(id)!
@@ -245,39 +257,38 @@ describe('resolution', () => {
 		expect(count()).toBe(1)
 	})
 
-	test('a device is not suggested a record held by a present device, nor one of two seen under its name, and then connecting it creates one', () => {
-		const { open, appear, close, connect, count, registry, resolution } = harness()
+	test('a device is not suggested a record held by a present device, nor one of two seen under its name, and connecting it creates nothing', () => {
+		const { open, appear, link, close, connect, count, registry, resolution } = harness()
 		const [held] = open('first', INDI_A, fakeDevice({ id: 'camera', name: 'ZWO', connected: true }))
-		const heldId = appear(held)!
+		const heldId = link(held)
 		const [other] = open('second', INDI_B, fakeDevice({ id: 'camera', name: 'ZWO' }))
 		appear(other)
 		expect(resolution(other)).toEqual(expect.not.objectContaining({ suggestion: expect.anything() }))
 
 		close('first')
 		expect(resolution(other)).toMatchObject({ status: 'unresolved', suggestion: heldId })
-		expect(registry.split(other)).toMatchObject({ status: 'saved', value: { name: 'ZWO #2' } })
+		expect(registry.create(other)).toMatchObject({ status: 'saved', value: { name: 'ZWO #2' } })
 		close('second')
 
 		const [third] = open('third', { type: 'INDI', savedConnectionId: 'saved-c' }, fakeDevice({ id: 'camera', name: 'ZWO' }))
 		appear(third)
 		expect(resolution(third)).toEqual(expect.not.objectContaining({ suggestion: expect.anything() }))
 		connect(third)
-		expect(resolution(third)).toMatchObject({ status: 'resolved' })
-		expect(registry.resolvedEquipment(third)).not.toBe(heldId)
-		expect(count()).toBe(3)
+		expect(resolution(third)).toMatchObject({ status: 'unresolved' })
+		expect(registry.resolvedEquipment(third)).toBeUndefined()
+		expect(count()).toBe(2)
 	})
 
 	test('a second present device with the fingerprint of another is in conflict until the first one leaves', () => {
-		const { open, appear, close, count, registry, resolution, events } = harness()
+		const { open, appear, link, close, count, registry, resolution, events } = harness()
 		const [first] = open('first', { type: 'ALPACA', savedConnectionId: 'saved-a' }, fakeDevice({ id: 'a', name: 'Camera', uniqueId: 'U-1', connected: true }))
-		const id = appear(first)!
+		const id = link(first)
 		const [second] = open('second', { type: 'ALPACA', savedConnectionId: 'saved-b' }, fakeDevice({ id: 'b', name: 'Camera', uniqueId: 'U-1', connected: true }))
 
 		expect(appear(second)).toBeUndefined()
 		expect(resolution(second)).toMatchObject({ status: 'conflict', equipmentId: id })
-		expect(registry.ensure(second)).toEqual({ status: 'unidentified' })
+		expect(registry.create(second)).toEqual({ status: 'unidentified' })
 		expect(registry.bind(id, second)).toEqual({ status: 'unidentified' })
-		expect(registry.split(second)).toEqual({ status: 'unidentified' })
 		expect(registry.presentInterface(id, 'camera')).toEqual(first)
 		expect(count()).toBe(1)
 
@@ -291,14 +302,13 @@ describe('resolution', () => {
 	})
 
 	test('a binding moved to another record never rewrites what was recorded against the earlier one', () => {
-		const { database, open, appear, registry } = harness()
+		const { database, open, link, registry } = harness()
 		const [camera] = open('first', INDI_A, fakeDevice({ id: 'camera', name: 'ZWO', connected: true }))
-		const before = appear(camera)!
+		const before = link(camera)
 		insertCalibrationSource(database, 'before', before)
 
-		const split = registry.split(camera)
-		expect(split.status).toBe('saved')
-		const after = (split as { readonly value: Equipment }).value.id
+		expect(registry.unlink(before, 'INDI:saved-a:ZWO')).toMatchObject({ status: 'saved', value: { id: before, identities: [] } })
+		const after = link(camera, 'ZWO again')
 		expect(registry.resolvedEquipment(camera)).toBe(after)
 		expect(registry.equipment(before)!.identities).toEqual([])
 		insertCalibrationSource(database, 'after', after)
@@ -312,10 +322,10 @@ describe('resolution', () => {
 	})
 
 	test('a record held by another present device cannot be bound, and an unknown one or device is not found', () => {
-		const { open, appear, registry } = harness()
+		const { open, link, registry } = harness()
 		const [first, second] = open('first', INDI_A, fakeDevice({ id: 'a', name: 'A', connected: true }), fakeDevice({ id: 'b', name: 'B', connected: true }))
-		const id = appear(first)!
-		appear(second)
+		const id = link(first)
+		link(second)
 		expect(registry.bind(id, second)).toEqual({ status: 'present' })
 		expect(registry.bind('missing', second)).toEqual({ status: 'notFound' })
 		expect(registry.bind(id, { connectionId: 'first', deviceId: 'missing' })).toEqual({ status: 'notFound' })
@@ -324,9 +334,9 @@ describe('resolution', () => {
 
 describe('inventory', () => {
 	test('a record calibration frames or masters are recorded against cannot be deleted', () => {
-		const { database, open, appear, registry, resolution, events, count } = harness()
+		const { database, open, link, registry, resolution, events, count } = harness()
 		const [camera] = open('first', INDI_A, fakeDevice({ id: 'camera', name: 'ZWO', connected: true }))
-		const id = appear(camera)!
+		const id = link(camera)
 		insertCalibrationSource(database, 'frame', id)
 		insertCalibrationMaster(database, id)
 
@@ -360,16 +370,16 @@ describe('inventory', () => {
 	})
 
 	test('a merge moves the identities and what was recorded against a record into another, and deletes it', () => {
-		const { database, open, appear, close, registry, events, changedProfiles, count } = harness()
+		const { database, open, link, close, registry, events, changedProfiles, count } = harness()
+		insertProfile(database, 'p1')
+		insertProfile(database, 'p2')
 		const [kept] = open('first', INDI_A, fakeDevice({ id: 'camera', name: 'ZWO', connected: true }))
-		const into = appear(kept)!
+		const into = link(kept, undefined, 'p1')
 		close('first')
 		const [absorbed] = open('second', INDI_B, fakeDevice({ id: 'camera', name: 'ZWO' }))
-		const id = registry.split(absorbed).status === 'saved' ? registry.resolvedEquipment(absorbed)! : ''
-		expect(id).not.toBe('')
+		const id = link(absorbed, undefined, 'p2')
 		expect(count()).toBe(2)
 
-		insertProfile(database, 'p1')
 		database.db.query("INSERT INTO profile_camera_settings (profile_id, equipment_id, form, version, value, revision, updated_at) VALUES ('p1', ?, 'exposure', 1, '{\"kept\":true}', 1, 1)").run(into)
 		database.db.query("INSERT INTO profile_camera_settings (profile_id, equipment_id, form, version, value, revision, updated_at) VALUES ('p1', ?, 'exposure', 1, '{\"kept\":false}', 1, 1)").run(id)
 		database.db.query("INSERT INTO profile_camera_settings (profile_id, equipment_id, form, version, value, revision, updated_at) VALUES ('p1', ?, 'guiding', 1, ?, 1, 1)").run(id, JSON.stringify({ camera: id }))
@@ -381,11 +391,13 @@ describe('inventory', () => {
 		const merged = registry.merge(id, into)
 		expect(merged).toMatchObject({ status: 'saved', value: { id: into } })
 		expect((merged as { readonly value: Equipment }).value.identities.map((identity) => identity.fingerprint).toSorted()).toEqual(['INDI:saved-a:ZWO', 'INDI:saved-b:ZWO'])
+		expect((merged as { readonly value: Equipment }).value.profiles.toSorted()).toEqual(['p1', 'p2'])
 		expect(registry.equipment(id)).toBeUndefined()
 		expect(registry.resolvedEquipment(absorbed)).toBe(into)
 		expect(count()).toBe(1)
 		expect(events).toContainEqual({ type: 'equipment:removed', id, mergedInto: into })
 		expect(changedProfiles).toEqual([['p1']])
+		expect(database.db.query('SELECT profile_id FROM equipment_profiles ORDER BY profile_id').all()).toEqual([{ profile_id: 'p1' }, { profile_id: 'p2' }])
 
 		expect(database.db.query('SELECT form, value FROM profile_camera_settings WHERE equipment_id = ? ORDER BY form').all(into)).toEqual([
 			{ form: 'exposure', value: '{"kept":true}' },
@@ -416,13 +428,47 @@ describe('inventory', () => {
 	})
 
 	test('a merge of two records held by present devices, of a record into itself, or of an unknown one is refused', () => {
-		const { open, appear, registry } = harness()
+		const { open, link, registry } = harness()
 		const [first, second] = open('first', INDI_A, fakeDevice({ id: 'a', name: 'A', connected: true }), fakeDevice({ id: 'b', name: 'B', connected: true }))
-		const a = appear(first)!
-		const b = appear(second)!
+		const a = link(first)
+		const b = link(second)
 		expect(registry.merge(a, b)).toEqual({ status: 'present' })
 		expect(registry.merge(a, a)).toEqual({ status: 'notFound' })
 		expect(registry.merge('missing', a)).toEqual({ status: 'notFound' })
+	})
+
+	test('one equipment keeps the identities of every saved connection that reaches its device, and unlinking one keeps the others', () => {
+		const { open, link, close, registry, resolution } = harness()
+		const [first] = open('first', INDI_A, fakeDevice({ id: 'camera', name: 'ZWO', connected: true }))
+		const id = link(first)
+		close('first')
+		const [second] = open('second', INDI_B, fakeDevice({ id: 'camera', name: 'ZWO' }))
+		expect(registry.bind(id, second).status).toBe('saved')
+		expect(resolution(second)).toMatchObject({ status: 'resolved', equipmentId: id, fingerprint: 'INDI:saved-b:ZWO' })
+
+		expect(registry.unlink(id, 'INDI:saved-b:ZWO').status).toBe('saved')
+		expect(resolution(second)).toMatchObject({ status: 'unresolved', suggestion: id })
+		expect(registry.equipment(id)!.identities.map((identity) => identity.fingerprint)).toEqual(['INDI:saved-a:ZWO'])
+		expect(registry.unlink(id, 'INDI:saved-b:ZWO')).toEqual({ status: 'notFound' })
+	})
+
+	test('the profiles of an equipment follow what the workspace wrote, and removing a profile keeps the equipment', () => {
+		const { database, registry, events } = harness()
+		insertEquipment(database, 'camera')
+		insertProfile(database, 'p1')
+		expect(registry.equipment('camera')!.profiles).toEqual([])
+		database.db.query("INSERT INTO equipment_profiles (equipment_id, profile_id) VALUES ('camera', 'p1')").run()
+		registry.profileChanged('p1')
+		expect(registry.equipment('camera')!.profiles).toEqual(['p1'])
+		expect(events).toContainEqual({ type: 'equipment:updated', equipment: expect.objectContaining({ id: 'camera', profiles: ['p1'] }) })
+
+		events.length = 0
+		registry.profileChanged('p1')
+		expect(events).toEqual([])
+
+		database.db.query("DELETE FROM profiles WHERE id = 'p1'").run()
+		registry.profileChanged('p1')
+		expect(registry.equipment('camera')).toMatchObject({ id: 'camera', profiles: [] })
 	})
 
 	test('a save edits the fields from the revision, keeps a sensor only for a camera, and refuses a taken name', () => {
@@ -455,27 +501,62 @@ describe('routes', () => {
 		return handler(Object.assign(req, { params }))
 	}
 
-	test('ensure creates the equipment of a device of an open connection, and refuses one it cannot identify', async () => {
-		const { open, registry } = harness()
+	test('create links an unlinked device to a new equipment for a profile, and refuses one it cannot identify or already linked', async () => {
+		const { database, open, registry } = harness()
+		insertProfile(database, 'p1')
 		const routes = createEquipmentRoutes(registry)
 		const [camera, anonymous] = open('alpaca', { type: 'ALPACA', savedConnectionId: 'saved' }, fakeDevice({ id: 'camera', name: 'Camera', uniqueId: 'U-1' }), fakeDevice({ id: 'anonymous', name: 'Anonymous', hardwareId: 'hw-anonymous' }))
 
-		const ensured = await call(routes, '/api/equipment/ensure', 'POST', {}, camera)
-		expect(ensured.status).toBe(200)
-		const { equipmentId } = (await ensured.json()) as { equipmentId: string }
-		expect(registry.resolvedEquipment(camera)).toBe(equipmentId)
+		const created = await call(routes, '/api/equipment/create', 'POST', {}, { ...camera, profileId: 'p1', name: 'Imaging' })
+		expect(created.status).toBe(200)
+		const record = (await created.json()) as Equipment
+		expect(record).toMatchObject({ name: 'Imaging', kind: 'camera', profiles: ['p1'] })
+		expect(registry.resolvedEquipment(camera)).toBe(record.id)
 
-		const missing = await call(routes, '/api/equipment/ensure', 'POST', {}, { connectionId: 'alpaca', deviceId: 'missing' })
+		const linked = await call(routes, '/api/equipment/create', 'POST', {}, { ...camera, profileId: 'p1' })
+		expect(linked.status).toBe(409)
+		expect(await linked.json()).toMatchObject({ code: 'linked' })
+
+		const missing = await call(routes, '/api/equipment/create', 'POST', {}, { connectionId: 'alpaca', deviceId: 'missing', profileId: 'p1' })
 		expect(missing.status).toBe(404)
 		expect(await missing.json()).toMatchObject({ code: 'notFound' })
 
-		const unidentified = await call(routes, '/api/equipment/ensure', 'POST', {}, anonymous)
+		const unidentified = await call(routes, '/api/equipment/create', 'POST', {}, { ...anonymous, profileId: 'p1' })
 		expect(unidentified.status).toBe(409)
 		expect(await unidentified.json()).toMatchObject({ code: 'unidentified' })
 
 		const snapshot = (await (await call(routes, '/api/equipment', 'GET')).json()) as ReturnType<EquipmentRegistry['snapshot']>
-		expect(snapshot.equipment.map((record) => record.id)).toEqual([equipmentId])
+		expect(snapshot.equipment.map((entry) => entry.id)).toEqual([record.id])
 		expect(snapshot.devices.map((entry) => entry.status).toSorted()).toEqual(['resolved', 'unidentified'])
+	})
+
+	test('unlink lets a fingerprint go, and a profile starts and stops using an equipment unless one of its setups assigns it', async () => {
+		const { database, open, link, registry } = harness()
+		insertProfile(database, 'p1')
+		const routes = createEquipmentRoutes(registry)
+		const [camera] = open('first', INDI_A, fakeDevice({ id: 'camera', name: 'ZWO', connected: true }))
+		const id = link(camera)
+
+		expect((await call(routes, '/api/equipment/:id/unlink', 'POST', { id }, { fingerprint: 'INDI:saved-b:ZWO' })).status).toBe(404)
+		const unlinked = await call(routes, '/api/equipment/:id/unlink', 'POST', { id }, { fingerprint: 'INDI:saved-a:ZWO' })
+		expect(unlinked.status).toBe(200)
+		expect(await unlinked.json()).toMatchObject({ id, identities: [] })
+		expect(registry.resolvedEquipment(camera)).toBeUndefined()
+
+		const added = await call(routes, '/api/equipment/:id/profiles', 'POST', { id }, { profileId: 'p1' })
+		expect(await added.json()).toMatchObject({ id, profiles: ['p1'] })
+		expect((await call(routes, '/api/equipment/:id/profiles', 'POST', { id: 'missing' }, { profileId: 'p1' })).status).toBe(404)
+
+		database.db.query("INSERT INTO saved_connections (id, name, type, host, port, sort_order, revision, created_at, updated_at) VALUES ('saved-a', 'A', 'INDI', 'localhost', 7624, 0, 1, 1, 1)").run()
+		database.db.query("INSERT INTO profile_equipment (profile_id, saved_connection_id, role, equipment_id) VALUES ('p1', 'saved-a', 'MAIN_CAMERA', ?)").run(id)
+		const assigned = await call(routes, '/api/equipment/:id/profiles/:profileId', 'DELETE', { id, profileId: 'p1' })
+		expect(assigned.status).toBe(409)
+		expect(await assigned.json()).toMatchObject({ code: 'assigned' })
+
+		database.db.query('DELETE FROM profile_equipment').run()
+		const removed = await call(routes, '/api/equipment/:id/profiles/:profileId', 'DELETE', { id, profileId: 'p1' })
+		expect(await removed.json()).toMatchObject({ id, profiles: [] })
+		expect(database.db.query('SELECT count(*) AS count FROM equipment_profiles').get()).toEqual({ count: 0 })
 	})
 
 	test('an edit is refused when outdated or when the name is taken, and a record in use is not deleted', async () => {

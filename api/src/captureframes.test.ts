@@ -80,7 +80,7 @@ describe('frames', () => {
 		const database = AppDatabase.memory()
 		insertEquipment(database, 'main')
 		let bound: string | undefined = 'main'
-		const equipment: EquipmentResolver = { ...NO_EQUIPMENT, resolvedEquipment: () => bound, ensureEquipment: () => bound }
+		const equipment: EquipmentResolver = { ...NO_EQUIPMENT, resolvedEquipment: () => bound }
 		const { registry, preview } = setup({ database, equipment })
 		const first = join(root, 'cataloged-1.fit')
 		const second = join(root, 'cataloged-2.fit')
@@ -102,7 +102,7 @@ describe('frames', () => {
 		insertEquipment(database, 'main')
 		let present = { connectionId: 'before', deviceId: 'camera' }
 		const resolves = (device: { connectionId: string; deviceId: string }) => (device.connectionId === present.connectionId && device.deviceId === present.deviceId ? 'main' : undefined)
-		const equipment: EquipmentResolver = { ...NO_EQUIPMENT, resolvedEquipment: resolves, ensureEquipment: resolves, presentInterface: (id) => (id === 'main' ? present : undefined) }
+		const equipment: EquipmentResolver = { ...NO_EQUIPMENT, resolvedEquipment: resolves, presentInterface: (id) => (id === 'main' ? present : undefined) }
 		const { registry, preview } = setup({ database, equipment })
 		await preview(1, { connectionId: 'before', deviceId: 'camera', path: join(root, 'moved-1.fit') })
 		present = { connectionId: 'after', deviceId: 'renamed' }

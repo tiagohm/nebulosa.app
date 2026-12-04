@@ -1040,7 +1040,25 @@ export type { GuidingProfileCut, GuidingStarProfile } from './guidingprofile'
 export type { NotificationCreatedEvent, NotificationDismissedEvent, NotificationEvent, NotificationIdsRequest, NotificationReadEvent, NotificationRecord, NotificationSnapshot } from './notifications'
 export type { NotificationCameraTool, NotificationLevel, NotificationSource, NotificationTarget } from './notifications.rules'
 export type { ClientMessage, ServerEvent } from './websocket'
-export type { DeviceResolution, DeviceResolutionStatus, Equipment, EquipmentErrorCode, EquipmentEvent, EquipmentFields, EquipmentIdentity, EquipmentKind, EquipmentMergeRequest, EquipmentSaveRequest, EquipmentSensor, EquipmentSnapshot, EquipmentUsage } from './equipment'
+export type {
+	DeviceResolution,
+	DeviceResolutionStatus,
+	Equipment,
+	EquipmentBindRequest,
+	EquipmentCreateRequest,
+	EquipmentErrorCode,
+	EquipmentEvent,
+	EquipmentFields,
+	EquipmentIdentity,
+	EquipmentKind,
+	EquipmentMergeRequest,
+	EquipmentProfileRequest,
+	EquipmentSaveRequest,
+	EquipmentSensor,
+	EquipmentSnapshot,
+	EquipmentUnlinkRequest,
+	EquipmentUsage,
+} from './equipment'
 export type { CameraModel, CameraModelCatalog, TelescopeModel, TelescopeModelCatalog } from './equipmentcatalog.models'
 export type {
 	ObservingSite,
@@ -1079,16 +1097,19 @@ const onlineServices = new OnlineServices(database, broadcast)
 ssdRequests.useOnline(onlineServices.request)
 
 // Saved connections, observing sites, and profiles of the operators, shared by every tab and browser; the observatory
-// cameras of a deleted site become shared by every site.
+// cameras of a deleted site become shared by every site, and the inventory follows the equipment a profile uses, which
+// its equipment setups and its removal change.
 const workspace = new Workspace(database, (event) => {
 	broadcast(event)
 	if (event.type === 'observingSite:removed') observatoryCameras.siteRemoved(event.id)
+	if (event.type === 'profile:removed') equipment.profileChanged(event.id)
+	else if (event.type === 'profile:updated') equipment.profileChanged(event.profile.id)
 })
 
-// Inventory of the physical devices, shared by every profile, and the resolution of every device of the open connections
-// to its equipment, the identity every persisted record refers to. A deleted equipment is forgotten by the captured
-// frames, the cameras of the captured frames follow the devices their equipment resolves to, and the profiles a deletion
-// or a merge changed are published again.
+// Inventory of the physical devices, shared by every profile, which each list the equipment they use, and the resolution
+// of every device of the open connections to its equipment, the identity every persisted record refers to. A deleted
+// equipment is forgotten by the captured frames, the cameras of the captured frames follow the devices their equipment
+// resolves to, and the profiles a deletion or a merge changed are published again.
 const equipment = new EquipmentRegistry(database, {
 	device: ({ connectionId, deviceId }) => connections.devices.get(connections.client(connectionId), deviceId),
 	connection: (connectionId) => connections.status(connectionId),

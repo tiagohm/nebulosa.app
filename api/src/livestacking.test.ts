@@ -134,7 +134,7 @@ function setup(options: { processor?: (recipe: LiveStackingRecipe) => LiveStacki
 	const database = AppDatabase.memory()
 	insertEquipment(database, 'catalog-camera')
 	const store = new LiveStackingStore(database, directory)
-	const cameraOf: EquipmentResolver['ensureEquipment'] = ({ connectionId, deviceId }) => (connectionId === 'c1' && deviceId === 'cam' ? 'catalog-camera' : undefined)
+	const cameraOf: EquipmentResolver['resolvedEquipment'] = ({ connectionId, deviceId }) => (connectionId === 'c1' && deviceId === 'cam' ? 'catalog-camera' : undefined)
 	const events: LiveStackingEvent[] = []
 	const stacking = new LiveStacking(
 		captures,
@@ -144,7 +144,7 @@ function setup(options: { processor?: (recipe: LiveStackingRecipe) => LiveStacki
 		images,
 		store,
 		(event) => events.push(event),
-		{ processor: options.processor ?? ((recipe) => new InThreadProcessor(recipe)), memoryBudget: options.memoryBudget, equipment: { ...NO_EQUIPMENT, resolvedEquipment: cameraOf, ensureEquipment: cameraOf } },
+		{ processor: options.processor ?? ((recipe) => new InThreadProcessor(recipe)), memoryBudget: options.memoryBudget, equipment: { ...NO_EQUIPMENT, resolvedEquipment: cameraOf } },
 	)
 	disposables.push(stacking)
 	const start = (token = 't1', extra: object = {}) => stacking.start('c1', 'cam', { token, ...extra }).session.sessionId

@@ -1,11 +1,13 @@
-import type { CameraModel, DeviceResolution, DeviceSummary, Equipment, EquipmentFields } from 'api'
+import type { CameraModel, DeviceResolution, DeviceSummary, Equipment, EquipmentFields, EquipmentIdentity } from 'api'
 import type { CfaPattern } from 'nebulosa/src/imaging/model/types'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { calibrationLibraryRuntime } from '../calibrationlibrary/calibrationlibrary'
+import { connectionState } from '../connection/connection'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
 import { formatAge } from '../format'
 import { CFA_PATTERNS } from '../images/display'
+import { activeProfile, profileState } from '../profile/profile'
 import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
@@ -20,19 +22,24 @@ import { TextInput } from '../ui/TextInput'
 import { DEFAULT_COLOR_CFA, modelCfa } from './cameramodels'
 import { CameraModelSearch } from './CameraModelSearch'
 import { deviceState } from './equipment'
-import { bindEquipment, checkEquipmentFields, ensureEquipment, equipmentOf, inventoryState, mergeEquipment, removeEquipment, reportedSensor, resolutionKey, saveEquipment, splitEquipment } from './inventory'
+import { addEquipmentProfile, bindEquipment, checkEquipmentFields, createEquipment, deviceResolution, equipmentOf, inventoryState, linkChoices, mergeEquipment, profileEquipment, removeEquipment, removeEquipmentProfile, reportedSensor, resolutionKey, saveEquipment, unlinkEquipment } from './inventory'
 
-// Inventory tab of the Equipment Setup: every physical device the server knows, shared by every profile, present on an
-// open connection or not, archived or not. Devices the server could not resolve alone come first: a device that most
-// likely is an absent equipment (renamed, or reached through another connection) is confirmed or given equipment of its
-// own, and one whose equipment another present device holds is pointed out. An equipment edits its name, notes, declared
-// sensor (a camera's, which completes the field of view where the device reports none, filled from the camera model
-// catalog or a connected camera), and archive flag; it lists the fingerprints the protocols reported for it, splits from
-// the device that is it now, merges into another equipment of the same device, and is deleted unless the Calibration
+// Inventory tab of the Equipment Setup, where devices are linked to equipment: every physical device the server knows,
+// listed for the active profile (the equipment it uses) or all of it, present on an open connection or not, archived or
+// not. The devices of the open connections linked to no equipment come first: each is linked to an equipment it may be
+// (the one the server suggests preselected) or to a new one, named as typed; one whose equipment another present device
+// holds is pointed out. Nothing links a device by itself. An equipment edits its name, notes, declared sensor (a camera's,
+// which completes the field of view where the device reports none, filled from the camera model catalog or a connected
+// camera), and archive flag; it lists the identities linked to it, the same device reached through several saved
+// connections included, each of which is unlinked alone, takes an unlinked device of the connection while it is absent,
+// joins or leaves the profile, merges into another equipment of the same device, and is deleted unless the Calibration
 // Library records against it. Nothing here commands a device.
 
 // Select value of the option that chooses nothing.
 const NONE = ''
+
+// Select value of the option that links a device to a new equipment.
+const NEW = ''
 
 // CFA select value of a mono sensor, which has no pattern.
 const MONO = ''
@@ -62,13 +69,16 @@ function deviceOf(devices: readonly DeviceSummary[], resolution: Pick<DeviceReso
 	return devices.find((d) => d.connectionId === resolution.connectionId && d.hardwareId === resolution.hardwareId)
 }
 
-// Inventory of every physical device, with the devices waiting for a confirmation and the editor of the equipment shown.
+// Inventory of the active profile, or of every profile, with the unlinked devices and the editor of the equipment shown.
 export function EquipmentInventory() {
 	const { equipment, devices: resolutions } = useSnapshot(inventoryState)
 	const { inventoryItem, devices } = useSnapshot(deviceState)
+	const profileId = activeProfile(useSnapshot(profileState)).id
+	const [all, setAll] = useState(false)
 	const selected = equipmentOf(equipment, inventoryItem)
 	const present = new Set(Object.values(resolutions).flatMap((resolution) => (resolution.status === 'resolved' && resolution.equipmentId !== undefined ? [resolution.equipmentId] : [])))
-	const pending = Object.values(resolutions).filter((resolution) => resolution.suggestion !== undefined || resolution.status === 'conflict')
+	const unlinked = Object.values(resolutions).filter((resolution) => resolution.status === 'unresolved' || resolution.status === 'conflict')
+	const listed = profileEquipment(equipment, profileId, all)
 
 	// Shows an equipment, or the list alone.
 	function show(id: string | undefined) {
@@ -76,51 +86,68 @@ export function EquipmentInventory() {
 		else deviceState.inventoryItem = id
 	}
 
+	// Secondary line of an equipment of the list: its kind, presence, profile when listing all of them, and archive flag.
+	function describe(entry: Equipment) {
+		const profile = !all || entry.profiles.includes(profileId) ? '' : entry.profiles.length === 0 ? ' · Not used by any profile' : ' · Not in this profile'
+		return `${KIND_LABELS[entry.kind]} · ${present.has(entry.id) ? 'Present' : 'Absent'}${profile}${entry.archived ? ' · Archived' : ''}`
+	}
+
 	return (
 		<div className="flex flex-col gap-4">
-			{pending.length > 0 && (
+			{unlinked.length > 0 && (
 				<section className="flex flex-col gap-2">
-					<SectionHeading>To Confirm</SectionHeading>
+					<SectionHeading>Unlinked Devices</SectionHeading>
 					<ul className="m-0 flex list-none flex-col divide-y divide-line-100 rounded-md border border-warning/60 bg-base-100 p-0">
-						{pending.map((resolution) => (
-							<PendingDevice key={resolutionKey(resolution.connectionId, resolution.hardwareId)} resolution={resolution} device={deviceOf(devices, resolution)} />
+						{unlinked.map((resolution) => (
+							<UnlinkedDevice key={resolutionKey(resolution.connectionId, resolution.hardwareId)} resolution={resolution} device={deviceOf(devices, resolution)} profileId={profileId} />
 						))}
 					</ul>
 				</section>
 			)}
 			<section className="flex flex-col gap-2">
-				<SectionHeading>Equipment</SectionHeading>
-				<List emptyText="No equipment yet: a device joins the inventory the first time it is connected, assigned, or something is recorded against it.">
-					{equipment.map((entry) => (
-						<ListItem key={entry.id} opens title={entry.name} description={`${KIND_LABELS[entry.kind]} · ${present.has(entry.id) ? 'Present' : 'Absent'}${entry.archived ? ' · Archived' : ''}`} selected={entry.id === selected?.id} onClick={() => show(entry.id === selected?.id ? undefined : entry.id)} />
+				<div className="flex items-center justify-between gap-2">
+					<SectionHeading>Equipment</SectionHeading>
+					<Checkbox label="All equipment" checked={all} onChange={setAll} />
+				</div>
+				<List emptyText={all ? 'No equipment yet: link a device under Unlinked Devices.' : 'No equipment in this profile yet: link a device under Unlinked Devices, or show all equipment.'}>
+					{listed.map((entry) => (
+						<ListItem key={entry.id} opens title={entry.name} description={describe(entry)} selected={entry.id === selected?.id} onClick={() => show(entry.id === selected?.id ? undefined : entry.id)} />
 					))}
 				</List>
 			</section>
-			{selected && <EquipmentEditor key={selected.id} record={selected} present={present.has(selected.id)} device={Object.values(resolutions).find((resolution) => resolution.status === 'resolved' && resolution.equipmentId === selected.id)} onClosed={() => show(undefined)} />}
+			{selected && <EquipmentEditor key={selected.id} record={selected} present={present.has(selected.id)} profileId={profileId} onClosed={() => show(undefined)} />}
 		</div>
 	)
 }
 
-interface PendingDeviceProps {
-	// Resolution waiting for the operator.
+interface UnlinkedDeviceProps {
+	// Resolution of the device linked to no equipment.
 	readonly resolution: DeviceResolution
 	// Device of the watched connection, when it lists it.
 	readonly device?: DeviceSummary
+	// Active profile, which uses the equipment linked.
+	readonly profileId: string
 }
 
-// Device the server could not resolve alone: confirmed as the equipment it suggests, given equipment of its own, or, in
-// conflict, pointed out.
-function PendingDevice({ resolution, device }: PendingDeviceProps) {
-	const { equipment } = useSnapshot(inventoryState)
+// Device of an open connection linked to no equipment: linked to an equipment it may be, the one the server suggests
+// preselected, or to a new one named as typed (its own name first); or, in conflict, pointed out.
+function UnlinkedDevice({ resolution, device, profileId }: UnlinkedDeviceProps) {
+	const { equipment, devices: resolutions } = useSnapshot(inventoryState)
+	const choices = linkChoices(equipment, resolutions, resolution.kind, profileId)
+	const suggestion = equipmentOf(choices, resolution.suggestion)
+	const [chosen, setChosen] = useState(suggestion?.id ?? NEW)
+	const [name, setName] = useState(resolution.deviceName)
 	const [busy, setBusy] = useState(false)
 	const [failure, setFailure] = useState<string>()
-	const suggestion = equipmentOf(equipment, resolution.suggestion)
 	const holder = equipmentOf(equipment, resolution.status === 'conflict' ? resolution.equipmentId : undefined)
+	const target = equipmentOf(choices, chosen)
+	const missing = device ? (chosen === NEW && name.trim() === '' ? 'Enter a name' : undefined) : 'The device is not on the connection of this profile'
 
-	// Runs a request of the inventory, showing its refusal.
-	async function run(request: () => Promise<string | undefined>) {
+	// Links the device to the equipment chosen, or to a new one.
+	async function link() {
+		if (!device) return
 		setBusy(true)
-		setFailure(await request())
+		setFailure(target ? await bindEquipment(target.id, device, profileId) : await newEquipment(device, profileId, name.trim()))
 		setBusy(false)
 	}
 
@@ -133,29 +160,32 @@ function PendingDevice({ resolution, device }: PendingDeviceProps) {
 			{holder ? (
 				<p className="m-0 text-xs leading-4 text-warning">Another device present now is {holder.name}. Close one of the two connections, or set distinct INDI nicknames for identical devices.</p>
 			) : (
-				suggestion && (
-					<>
-						<p className="m-0 text-xs leading-4 text-ink-300">{`This is most likely ${suggestion.name}, last seen under the same name. Confirm it to keep what was recorded against it.`}</p>
-						<Actions>
-							<Button disabled={busy || !device} title={device ? undefined : 'The device is not on the connection of this profile'} onClick={() => device && void run(() => bindEquipment(suggestion.id, device))}>
-								This is {suggestion.name}
-							</Button>
-							<Button variant="secondary" disabled={busy || !device} title={device ? undefined : 'The device is not on the connection of this profile'} onClick={() => device && void run(() => newEquipment(device))}>
-								A new device
-							</Button>
-						</Actions>
-					</>
-				)
+				<form
+					className="flex flex-wrap items-end gap-2"
+					onSubmit={(e) => {
+						e.preventDefault()
+						void link()
+					}}
+				>
+					<Select
+						label="Link to"
+						className="w-56"
+						options={[...choices.map((entry) => entry.id), NEW]}
+						value={target ? chosen : NEW}
+						format={(id) => (id === NEW ? 'New equipment' : `${equipmentOf(choices, id)?.name ?? id}${id === suggestion?.id ? ' (suggested)' : ''}`)}
+						onChange={setChosen}
+						disabled={busy}
+					/>
+					{!target && <TextInput label="Name" className="min-w-0 flex-1" value={name} onChange={(e) => setName(e.target.value)} disabled={busy} />}
+					<Button type="submit" variant="secondary" disabled={busy || missing !== undefined} title={missing}>
+						Link
+					</Button>
+				</form>
 			)}
+			{suggestion && !holder && <p className="m-0 text-xs leading-4 text-ink-300">{`Most likely ${suggestion.name}, last seen under the same name. Linking it keeps what was recorded against it.`}</p>}
 			{failure && <p className="m-0 text-sm leading-5 text-danger">{failure}</p>}
 		</li>
 	)
-}
-
-// Gives a device equipment of its own, rather than the one suggested. Returns the error message of a refusal.
-async function newEquipment(device: DeviceSummary): Promise<string | undefined> {
-	const ensured = await ensureEquipment(device)
-	return 'error' in ensured ? ensured.error : undefined
 }
 
 // Fields of an equipment being edited, as typed. A sensor value left blank is one not declared.
@@ -203,22 +233,30 @@ function fieldsOf(draft: Draft, camera: boolean): EquipmentFields | string {
 	return { name: draft.name, notes: draft.notes, ...(sensor && { sensor }), archived: draft.archived }
 }
 
+// Links a device to a new equipment named name. Returns the error message of a refusal.
+async function newEquipment(device: DeviceSummary, profileId: string, name: string): Promise<string | undefined> {
+	const created = await createEquipment(device, profileId, name)
+	return 'error' in created ? created.error : undefined
+}
+
 interface EquipmentEditorProps {
 	// Equipment edited.
 	readonly record: Equipment
 	// Whether a device of an open connection is it now.
 	readonly present: boolean
-	// Resolution of the device that is it now; absent while none is.
-	readonly device?: DeviceResolution
+	// Active profile.
+	readonly profileId: string
 	// Called once it was merged or deleted.
 	readonly onClosed: () => void
 }
 
-// Editor of one equipment: its fields, saved together; its fingerprints; what the Calibration Library records against it;
-// and its split, merge, and deletion.
-function EquipmentEditor({ record, present, device, onClosed }: EquipmentEditorProps) {
-	const { equipment } = useSnapshot(inventoryState)
+// Editor of one equipment: its fields, saved together; the identities linked to it, each unlinked alone, and the device
+// of the connection to link while it is absent; what the Calibration Library records against it; whether the active
+// profile uses it; and its merge and deletion.
+function EquipmentEditor({ record, present, profileId, onClosed }: EquipmentEditorProps) {
+	const { equipment, devices: resolutions } = useSnapshot(inventoryState)
 	const { devices } = useSnapshot(deviceState)
+	const profile = activeProfile(useSnapshot(profileState))
 	const control = useSnapshot(controlRuntime)
 	const { summary } = useSnapshot(calibrationLibraryRuntime)
 	const [draft, setDraft] = useState(() => draftOf(record))
@@ -234,7 +272,11 @@ function EquipmentEditor({ record, present, device, onClosed }: EquipmentEditorP
 	const dirty = JSON.stringify(draft) !== JSON.stringify(draftOf(record))
 	const usage = summary?.cameras.find((entry) => entry.cameraId === record.id)
 	const used = (usage?.frames ?? 0) > 0 || (usage?.masters ?? 0) > 0
+	const device = Object.values(resolutions).find((resolution) => resolution.status === 'resolved' && resolution.equipmentId === record.id)
 	const runtimeDevice = device && devices.find((d) => d.connectionId === device.connectionId && d.hardwareId === device.hardwareId && d.type === record.kind)
+	const uses = record.profiles.includes(profileId)
+	// Whether an equipment setup of the active profile assigns it, which keeps the profile using it.
+	const assigned = Object.values(profile.equipment).some((setup) => Object.values(setup).some((assignment) => assignment?.equipmentId === record.id))
 	const reported = camera && runtimeDevice ? reportedSensor(watchedDeviceState(control, 'camera', runtimeDevice)?.sensor) : undefined
 	const merges = equipment.filter((entry) => entry.id !== record.id && entry.kind === record.kind)
 
@@ -308,29 +350,35 @@ function EquipmentEditor({ record, present, device, onClosed }: EquipmentEditorP
 				</Actions>
 				{dirty && problem && <Notice error>{problem}</Notice>}
 			</form>
-			<DataList>
-				{record.identities.map((identity) => (
-					<DataRow key={identity.fingerprint} label={identity.deviceName}>
-						{`${identity.protocol} · seen ${formatAge(identity.lastSeenAt, Date.now())}`}
-					</DataRow>
-				))}
-				{camera && (
+			<section className="flex flex-col gap-2">
+				<SectionHeading>Linked Devices</SectionHeading>
+				{record.identities.length === 0 ? (
+					<p className="m-0 text-xs leading-4 text-ink-300">No device is linked to it.</p>
+				) : (
+					<ul className="m-0 flex list-none flex-col divide-y divide-line-100 rounded-md border border-line-100 p-0">
+						{record.identities.map((identity) => (
+							<LinkedIdentity key={identity.fingerprint} record={record} identity={identity} present={device?.fingerprint === identity.fingerprint} />
+						))}
+					</ul>
+				)}
+				{!present && <LinkDevice record={record} profileId={profileId} />}
+			</section>
+			{camera && (
+				<DataList>
 					<DataRow label="Calibration Library">
 						{usage?.frames ?? 0} frames · {usage?.masters ?? 0} masters
 					</DataRow>
-				)}
-			</DataList>
+				</DataList>
+			)}
 			<Actions>
-				{runtimeDevice && (
-					<ConfirmButton
-						title={`Split ${runtimeDevice.name} from ${record.name}?`}
-						message={`From now on ${runtimeDevice.name} is a new equipment of its own. What was recorded against ${record.name} stays there.`}
-						confirmLabel="Split"
-						disabled={busy}
-						onConfirm={() => void run(() => splitEquipment(runtimeDevice))}
-					>
-						Split device
-					</ConfirmButton>
+				{uses ? (
+					<Button variant="secondary" disabled={busy || assigned} title={assigned ? 'An equipment setup of this profile assigns it' : undefined} onClick={() => void run(() => removeEquipmentProfile(record.id, profileId))}>
+						Remove from this profile
+					</Button>
+				) : (
+					<Button variant="secondary" disabled={busy} onClick={() => void run(() => addEquipmentProfile(record.id, profileId))}>
+						Add to this profile
+					</Button>
 				)}
 				<Select label="Merge into" className="w-56" options={[NONE, ...merges.map((entry) => entry.id)]} value={into} format={(id) => (id === NONE ? 'Choose an equipment…' : (equipmentOf(merges, id)?.name ?? id))} onChange={setInto} disabled={busy || merges.length === 0} />
 				<ConfirmButton
@@ -357,5 +405,101 @@ function EquipmentEditor({ record, present, device, onClosed }: EquipmentEditorP
 			</Actions>
 			{failure && <p className="m-0 text-sm leading-5 text-danger">{failure}</p>}
 		</section>
+	)
+}
+
+interface LinkedIdentityProps {
+	// Equipment the identity is linked to.
+	readonly record: Equipment
+	// Identity shown.
+	readonly identity: EquipmentIdentity
+	// Whether the device of the identity is present now.
+	readonly present: boolean
+}
+
+// Identity linked to an equipment: the device name it was last seen with, how it is reached (the saved connection of an
+// INDI device, which names it), whether it is present now, and its Unlink.
+function LinkedIdentity({ record, identity, present }: LinkedIdentityProps) {
+	const { connections } = useSnapshot(connectionState)
+	const [busy, setBusy] = useState(false)
+	const [failure, setFailure] = useState<string>()
+	const reach = identity.protocol === 'INDI' ? `INDI · ${connections.find((c) => c.id === identity.savedConnectionId)?.name ?? 'Deleted connection'}` : identity.protocol === 'ALPACA' ? 'Alpaca' : 'Simulator'
+
+	return (
+		<li className="flex flex-col gap-1 px-3 py-2">
+			<div className="flex flex-wrap items-center gap-2">
+				<div className="min-w-0 flex-1">
+					<p className="m-0 truncate text-sm leading-5 text-ink-100">{identity.deviceName}</p>
+					<p className="m-0 text-xs leading-4 text-ink-300">{`${reach} · ${present ? 'Present' : `seen ${formatAge(identity.lastSeenAt, Date.now())}`}`}</p>
+				</div>
+				<ConfirmButton
+					title={`Unlink ${identity.deviceName}?`}
+					message={`${identity.deviceName} is no longer ${record.name}, and must be linked again before it can be assigned. What was recorded against ${record.name} stays there.`}
+					confirmLabel="Unlink"
+					disabled={busy}
+					onConfirm={() => {
+						setBusy(true)
+						void unlinkEquipment(record.id, identity.fingerprint).then((refused) => {
+							setFailure(refused)
+							setBusy(false)
+						})
+					}}
+				>
+					Unlink
+				</ConfirmButton>
+			</div>
+			{failure && <p className="m-0 text-sm leading-5 text-danger">{failure}</p>}
+		</li>
+	)
+}
+
+interface LinkDeviceProps {
+	// Absent equipment.
+	readonly record: Equipment
+	// Active profile, which uses the equipment once linked.
+	readonly profileId: string
+}
+
+// Choice of which unlinked device of the connection of the profile is an absent equipment, as after a rename or a move to
+// another connection, the one the server suggests preselected: the device chosen takes the equipment, with everything
+// recorded against it. Nothing while no such device is there.
+function LinkDevice({ record, profileId }: LinkDeviceProps) {
+	const { devices: resolutions } = useSnapshot(inventoryState)
+	const { devices } = useSnapshot(deviceState)
+	const unlinked = devices.filter((d) => d.type === record.kind && deviceResolution({ devices: resolutions }, d)?.status === 'unresolved')
+	const suggested = unlinked.find((d) => deviceResolution({ devices: resolutions }, d)?.suggestion === record.id)
+	const [chosen, setChosen] = useState(suggested?.id ?? NONE)
+	const [busy, setBusy] = useState(false)
+	const [failure, setFailure] = useState<string>()
+	const device = unlinked.find((d) => d.id === chosen)
+
+	if (unlinked.length === 0) return null
+
+	// Links the chosen device to the equipment.
+	async function link() {
+		if (!device) return
+		setBusy(true)
+		setFailure(await bindEquipment(record.id, device, profileId))
+		setBusy(false)
+	}
+
+	return (
+		<div className="flex flex-col gap-1">
+			<div className="flex flex-wrap items-end gap-2">
+				<Select
+					label="Link a device"
+					className="min-w-0 flex-1"
+					options={[NONE, ...unlinked.map((d) => d.id)]}
+					value={chosen}
+					format={(value) => (value === NONE ? 'Choose a device…' : `${unlinked.find((d) => d.id === value)?.name ?? value}${value === suggested?.id ? ' (suggested)' : ''}`)}
+					onChange={setChosen}
+					disabled={busy}
+				/>
+				<Button variant="secondary" disabled={!device || busy} title={device ? undefined : 'Choose a device first'} onClick={() => void link()}>
+					This is {record.name}
+				</Button>
+			</div>
+			{failure && <p className="m-0 text-sm leading-5 text-danger">{failure}</p>}
+		</div>
 	)
 }

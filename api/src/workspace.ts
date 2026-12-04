@@ -439,8 +439,9 @@ export class Workspace {
 		return outcome
 	}
 
-	// Replaces the equipment setup of a profile on a saved connection; a role absent from setup takes no equipment. The
-	// last write wins. Returns false when the profile, the connection, or an equipment does not exist.
+	// Replaces the equipment setup of a profile on a saved connection; a role absent from setup takes no equipment, and
+	// the profile uses every equipment it assigns from now on. The last write wins. Returns false when the profile, the
+	// connection, or an equipment does not exist.
 	saveEquipment(profileId: string, connectionId: string, setup: Readonly<Record<string, WorkspaceAssignment>>): boolean {
 		const saved = this.database.write(() => {
 			if (!this.#exists(profileId, connectionId)) return false
@@ -448,7 +449,13 @@ export class Workspace {
 			if (Object.values(setup).some(({ equipmentId }) => !this.#equipmentExists(equipmentId))) return false
 			db.query('DELETE FROM profile_equipment WHERE profile_id = ? AND saved_connection_id = ?').run(profileId, connectionId)
 			const insert = db.query('INSERT INTO profile_equipment (profile_id, saved_connection_id, role, equipment_id) VALUES (?, ?, ?, ?)')
-			for (const [role, { equipmentId }] of Object.entries(setup)) insert.run(profileId, connectionId, role, equipmentId)
+			const use = db.query('INSERT OR IGNORE INTO equipment_profiles (equipment_id, profile_id) VALUES (?, ?)')
+
+			for (const [role, { equipmentId }] of Object.entries(setup)) {
+				insert.run(profileId, connectionId, role, equipmentId)
+				use.run(equipmentId, profileId)
+			}
+
 			return true
 		})
 

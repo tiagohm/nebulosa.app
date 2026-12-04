@@ -99,6 +99,8 @@ export const CATALOG = {
 	WATERLOO: 89,
 	WESTERLUND: 90,
 	ZWICKY: 91,
+	HM: 92,
+	AM: 93,
 } as const
 
 // Code of a catalog.

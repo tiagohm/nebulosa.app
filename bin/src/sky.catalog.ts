@@ -919,7 +919,9 @@ const GUM_CATALOG_MAP = mapCatalog(GUM_CATALOG)
 const NAMES = new Map<number, [string, string][]>()
 
 if (!EMPTY) {
-	for await (const entry of readNamesDat(fileHandleSource(await fs.open(dataFile('names.dat'))))) {
+	await using source = fileHandleSource(await fs.open(dataFile('names.dat')))
+
+	for await (const entry of readNamesDat(source)) {
 		const type: number = CATALOG[entry.prefix as keyof typeof CATALOG] ?? -1
 		const names = NAMES.get(type) ?? []
 		names.push([entry.id, abbreviateGreekLetter(entry.name)])
@@ -961,7 +963,9 @@ function addNameFromTypeAndId(objectId: number, type: number, id: string, useIt:
 async function readStarsFromHyg() {
 	let count = 0
 
-	for await (const row of readHygCatalog(fileHandleSource(await fs.open(dataFile('hyg_v42.csv'))))) {
+	await using source = fileHandleSource(await fs.open(dataFile('hyg_v42.csv')))
+
+	for await (const row of readHygCatalog(source)) {
 		const { id, rightAscension, declination, magnitude, bv, pmRA, pmDEC, distance, rv, constellation, hd, hip, hr, bayer, flamsteed, name, spType } = row
 
 		if (id === 0 || magnitude > STAR_MAGNITUDE_LIMIT) continue
@@ -984,7 +988,9 @@ async function readStarsFromHyg() {
 async function readDsosFromStellarium() {
 	let count = 0
 
-	for await (const entry of readCatalogDat(fileHandleSource(await fs.open(dataFile('catalog.dat'))))) {
+	await using source = fileHandleSource(await fs.open(dataFile('catalog.dat')))
+
+	for await (const entry of readCatalogDat(source)) {
 		const { type, rightAscension, declination, distance, magnitude, majorAxis, minorAxis, orientation } = entry
 
 		if (type === StellariumObjectType.UNKNOWN) {
@@ -1044,6 +1050,9 @@ where b.ra is not null and b.dec is not null and (b.otype = 'Cl*..' or b.otype =
 order by oid asc
 `
 
+// Mirror server hosted by the Harvard-Smithsonian Center for Astrophysics.
+const SIMBAD_BASE_URL = 'https://simbad.cfa.harvard.edu/'
+
 // SIMBAD identifier patterns of the cluster catalogs, NGC, and IC.
 const CL_REGEX = /Cl\s+([-\w]+)\s+(\d+\w?)/
 const NGC_REGEX = /NGC\s+(\d+)/
@@ -1076,6 +1085,7 @@ const ADDITIONAL_STAR_CLUSTER_CATALOGS: Readonly<Record<string, number>> = {
 	Ferrero: CATALOG.FERRERO,
 	Graff: CATALOG.GRAFF,
 	Gulliver: CATALOG.GULLIVER,
+	HM: CATALOG.HM,
 	Haffner: CATALOG.HAFFNER,
 	Harvard: CATALOG.HARVARD,
 	'Haute-Provence': CATALOG.HAUTE_PROVENCE,
@@ -1106,12 +1116,13 @@ const ADDITIONAL_STAR_CLUSTER_CATALOGS: Readonly<Record<string, number>> = {
 	Waterloo: CATALOG.WATERLOO,
 	Westerlund: CATALOG.WESTERLUND,
 	Zwicky: CATALOG.ZWICKY,
+	AM: CATALOG.AM,
 }
 
 // Adds the SIMBAD star cluster designations: to the matching NGC or IC object when there is one,
 // otherwise to a new object keyed by the SIMBAD oid.
 async function readStarClustersFromSimbad() {
-	const rows = await simbadQuery(SIMBAD_STAR_CLUSTER_QUERY)
+	const rows = await simbadQuery(SIMBAD_STAR_CLUSTER_QUERY, { baseUrl: SIMBAD_BASE_URL })
 	if (!rows) throw new Error('SIMBAD star cluster query failed')
 
 	let count = 0

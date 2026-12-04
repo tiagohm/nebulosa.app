@@ -13,13 +13,13 @@ import {
 	equipmentOf,
 	handleInventoryEvent,
 	type InventoryState,
-	linkChoices,
 	profileEquipment,
 	refreshInventory,
 	removeEquipmentProfile,
 	reportedSensor,
 	resolutionKey,
 	sensorMismatch,
+	unlinkedDevices,
 	unlinkEquipment,
 } from './inventory'
 
@@ -225,16 +225,17 @@ describe('sensor', () => {
 describe('requests', () => {
 	const DEVICE = { connectionId: 's1', id: 'cam' }
 
-	test('linking a device to a new equipment names it by connection and device id, with the profile and the name', async () => {
+	test('linking a device to a new equipment names it by connection and device id, with the profile and the fields', async () => {
 		const { sent, request } = recorder(() => Response.json({ id: 'eq-cam' }))
+		const sensor = { width: 6248, height: 4176, pixelSize: 3.76 }
 
-		expect(await createEquipment(DEVICE, 'p1', 'Imaging', request)).toEqual({ equipmentId: 'eq-cam' })
-		expect(sent).toEqual([{ url: '/api/equipment/create', method: 'POST', body: { connectionId: 's1', deviceId: 'cam', profileId: 'p1', name: 'Imaging' } }])
+		expect(await createEquipment(DEVICE, 'p1', { name: 'Imaging', notes: 'Cooled', sensor }, request)).toEqual({ equipmentId: 'eq-cam' })
+		expect(sent).toEqual([{ url: '/api/equipment/create', method: 'POST', body: { connectionId: 's1', deviceId: 'cam', profileId: 'p1', name: 'Imaging', notes: 'Cooled', sensor } }])
 	})
 
 	test('a refused or failed creation returns its error', async () => {
-		expect(await createEquipment(DEVICE, 'p1', undefined, recorder(() => Response.json({ error: 'The device is already linked to an equipment', code: 'linked' }, { status: 409 })).request)).toEqual({ error: 'The device is already linked to an equipment' })
-		expect(await createEquipment(DEVICE, 'p1', undefined, recorder(() => Promise.reject(new Error('offline'))).request)).toEqual({ error: 'offline' })
+		expect(await createEquipment(DEVICE, 'p1', {}, recorder(() => Response.json({ error: 'The device is already linked to an equipment', code: 'linked' }, { status: 409 })).request)).toEqual({ error: 'The device is already linked to an equipment' })
+		expect(await createEquipment(DEVICE, 'p1', {}, recorder(() => Promise.reject(new Error('offline'))).request)).toEqual({ error: 'offline' })
 	})
 
 	test('binding a device to an equipment names the equipment in the path and the device and the profile in the body', async () => {
@@ -274,9 +275,22 @@ describe('linking', () => {
 		expect(profileEquipment(equipment, 'p2', true).map((entry) => entry.id)).toEqual(['a', 'b', 'c'])
 	})
 
-	test('a device may be linked to the unarchived equipment of its kind no present device is, those of the profile first', () => {
-		const equipment = [record('other', 'camera', ['p2']), record('held', 'camera', ['p1']), record('archived', 'camera', ['p1'], true), record('focuser', 'focuser', ['p1']), record('mine', 'camera', ['p1'])]
-		const resolutions = { 'c:hw': { status: 'resolved' as const, equipmentId: 'held' }, 'c:hw2': { status: 'unresolved' as const } }
-		expect(linkChoices(equipment, resolutions, 'camera', 'p1').map((entry) => entry.id)).toEqual(['mine', 'other'])
+	test('a new equipment may be linked to the main device of each physical device resolving to none without conflict', () => {
+		const devices = [
+			{ id: 'cam', connectionId: 'c', hardwareId: 'hw1', type: 'camera' as const },
+			{ id: 'cam-guide', connectionId: 'c', hardwareId: 'hw1', type: 'guideOutput' as const },
+			{ id: 'focuser', connectionId: 'c', hardwareId: 'hw2', type: 'focuser' as const },
+			{ id: 'mount', connectionId: 'c', hardwareId: 'hw3', type: 'mount' as const },
+			{ id: 'wheel', connectionId: 'c', hardwareId: 'hw4', type: 'wheel' as const },
+			{ id: 'unknown', connectionId: 'c', hardwareId: 'hw5', type: 'cover' as const },
+		]
+		const unresolved = { connectionId: 'c', status: 'unresolved', equipmentId: undefined } as const
+		const devicesOf = {
+			'c:hw1': resolution('hw1', { ...unresolved, kind: 'camera' }),
+			'c:hw2': resolution('hw2', { connectionId: 'c', kind: 'focuser' }),
+			'c:hw3': resolution('hw3', { ...unresolved, kind: 'mount', status: 'conflict' }),
+			'c:hw4': resolution('hw4', { ...unresolved, kind: 'wheel', suggestion: 'w' }),
+		}
+		expect(unlinkedDevices(devices, { devices: devicesOf }).map((d) => d.id)).toEqual(['cam', 'wheel'])
 	})
 })

@@ -2,12 +2,13 @@ import type { DeviceResolution, DeviceSummary, Equipment } from 'api'
 import { useSnapshot } from 'valtio'
 import { LinkButton } from '../ui/LinkButton'
 import { Notice } from '../ui/Notice'
-import { deviceState, openInventory } from './equipment'
+import { deviceState, openInventory, openNewEquipment } from './equipment'
 import { deviceResolution, equipmentName, inventoryState } from './inventory'
 
 // Line of a camera panel that says which equipment of the inventory its frames are recorded against, or its masters
 // come from, and, while the device resolves to none (not linked yet, a conflict, or a device without identity), says why
-// and opens the Inventory of the Equipment Setup, where devices are linked. The resolution is read from the mirror of the
+// and opens the Inventory of the Equipment Setup, where devices are linked: on the form of a new equipment for a camera
+// linked to none. The resolution is read from the mirror of the
 // inventory of the server, which is what the wizards and the calibrators use, else from the device summary.
 
 // Camera device of a panel, as its resolution names it.
@@ -50,17 +51,19 @@ export interface EquipmentNoticeProps {
 
 // Equipment of a camera device, or why it has none yet.
 export function EquipmentNotice({ device, lead }: EquipmentNoticeProps) {
-	const { equipment } = useSnapshot(inventoryState)
+	const inventory = useSnapshot(inventoryState)
 	const equipmentId = useDeviceEquipment(device)
 	const warning = useEquipmentWarning(device)
+	// A camera linked to no equipment opens the form of a new one for it, which also offers the suggested equipment.
+	const unlinked = device && deviceResolution(inventory, device)?.status === 'unresolved' ? device : undefined
 
-	if (equipmentId !== undefined) return <Notice>{`${lead} ${equipmentName(equipment, equipmentId)}.`}</Notice>
+	if (equipmentId !== undefined) return <Notice>{`${lead} ${equipmentName(inventory.equipment, equipmentId)}.`}</Notice>
 	if (warning === undefined) return null
 
 	return (
 		<Notice warning>
 			{`${warning}. `}
-			<LinkButton onClick={() => openInventory(deviceState)}>Open Inventory</LinkButton>
+			<LinkButton onClick={() => (unlinked ? openNewEquipment(deviceState, unlinked) : openInventory(deviceState))}>Open Inventory</LinkButton>
 		</Notice>
 	)
 }

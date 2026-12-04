@@ -1045,6 +1045,7 @@ export type {
 	DeviceResolutionStatus,
 	Equipment,
 	EquipmentBindRequest,
+	EquipmentCreateFields,
 	EquipmentCreateRequest,
 	EquipmentErrorCode,
 	EquipmentEvent,

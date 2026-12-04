@@ -11,7 +11,7 @@ import { LinkButton } from '../ui/LinkButton'
 import { SectionHeading } from '../ui/SectionHeading'
 import { Select } from '../ui/Select'
 import { StatusBadge, type StatusTone } from '../ui/StatusBadge'
-import { type DeviceView, deviceState, openInventory, ROLE_STATUS_LABELS, type RoleStatus, roleDevice, roleStatus, switchDevice } from './equipment'
+import { type DeviceView, deviceState, openInventory, openNewEquipment, ROLE_STATUS_LABELS, type RoleStatus, roleDevice, roleStatus, switchDevice } from './equipment'
 import { deviceResolution, equipmentOf, inventoryState } from './inventory'
 import { conflictingRole, type EquipmentRole, type EquipmentSetup, type RoleDefinition, roleDefinition, ROLE_GROUPS, ROLES } from './roles'
 
@@ -172,16 +172,18 @@ function RoleRow({ definition, setup, runtime, device, status, error, offlineRea
 	const hint = failure === undefined && serverOpen ? roleHint() : undefined
 
 	// Hint of the role, with the way to the Inventory when linking is missing: the absent equipment, to link a device to
-	// it, or the unlinked devices.
-	function roleHint(): { readonly text: string; readonly link?: { readonly label: string; readonly id?: string } } | undefined {
+	// it, or the form of a new equipment for the first device linked to none.
+	function roleHint(): { readonly text: string; readonly link?: { readonly label: string; readonly open: () => void } } | undefined {
 		if (status === 'unavailable') {
 			if (deviceType === 'guideOutput') return { text: 'Appears once its mount or camera connects.' }
-			return { text: `Not found on this connection; ${record?.name ?? 'the equipment'} stays assigned until you change it. `, ...(assigned !== undefined && { link: { label: 'Link a device to it', id: assigned } }) }
+			return { text: `Not found on this connection; ${record?.name ?? 'the equipment'} stays assigned until you change it. `, ...(assigned !== undefined && { link: { label: 'Link a device to it', open: () => openInventory(deviceState, assigned) } }) }
 		}
 
 		if (candidates.length === 0) return { text: deviceType === 'guideOutput' ? 'None yet: guide outputs appear once their mount or camera connects.' : 'No devices of this kind on this connection.' }
 		if (!noneLinked || device) return undefined
-		return { text: deviceType === 'guideOutput' ? 'No mount or camera of these guide outputs is linked to an equipment yet. ' : 'No device of this kind is linked to an equipment yet. ', link: { label: 'Open Inventory' } }
+		const text = deviceType === 'guideOutput' ? 'No mount or camera of these guide outputs is linked to an equipment yet. ' : 'No device of this kind is linked to an equipment yet. '
+		const unlinked = candidates.find((d) => deviceResolution({ devices: resolutions }, d)?.status === 'unresolved')
+		return { text, link: unlinked ? { label: 'Create its equipment', open: () => openNewEquipment(deviceState, unlinked) } : { label: 'Open Inventory', open: () => openInventory(deviceState) } }
 	}
 
 	// Classes of a line under the selector.
@@ -202,7 +204,7 @@ function RoleRow({ definition, setup, runtime, device, status, error, offlineRea
 			{hint && (
 				<p className={`${noteClassName} text-xs leading-4 text-ink-300`}>
 					{hint.text}
-					{hint.link && <LinkButton onClick={() => openInventory(deviceState, hint.link?.id)}>{hint.link.label}</LinkButton>}
+					{hint.link && <LinkButton onClick={hint.link.open}>{hint.link.label}</LinkButton>}
 				</p>
 			)}
 			{orphan && (

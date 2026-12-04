@@ -1,6 +1,6 @@
-import type { CameraModel, DeviceResolution, DeviceSummary, Equipment, EquipmentFields, EquipmentIdentity } from 'api'
+import type { CameraModel, DeviceSummary, Equipment, EquipmentFields, EquipmentIdentity, EquipmentSensor } from 'api'
 import type { CfaPattern } from 'nebulosa/src/imaging/model/types'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { calibrationLibraryRuntime } from '../calibrationlibrary/calibrationlibrary'
 import { connectionState } from '../connection/connection'
@@ -13,6 +13,7 @@ import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { ConfirmButton } from '../ui/ConfirmButton'
 import { DataList, DataRow } from '../ui/DataRow'
+import { LinkButton } from '../ui/LinkButton'
 import { List, ListItem } from '../ui/List'
 import { Notice } from '../ui/Notice'
 import { SectionHeading } from '../ui/SectionHeading'
@@ -21,14 +22,15 @@ import { StatusBadge } from '../ui/StatusBadge'
 import { TextInput } from '../ui/TextInput'
 import { DEFAULT_COLOR_CFA, modelCfa } from './cameramodels'
 import { CameraModelSearch } from './CameraModelSearch'
-import { deviceState } from './equipment'
-import { addEquipmentProfile, bindEquipment, checkEquipmentFields, createEquipment, deviceResolution, equipmentOf, inventoryState, linkChoices, mergeEquipment, profileEquipment, removeEquipment, removeEquipmentProfile, reportedSensor, resolutionKey, saveEquipment, unlinkEquipment } from './inventory'
+import { deviceState, type InventoryItem, type PhysicalDevice } from './equipment'
+import { addEquipmentProfile, bindEquipment, checkEquipmentFields, createEquipment, deviceResolution, equipmentOf, inventoryState, mergeEquipment, profileEquipment, removeEquipment, removeEquipmentProfile, reportedSensor, resolutionKey, saveEquipment, unlinkedDevices, unlinkEquipment } from './inventory'
 
 // Inventory tab of the Equipment Setup, where devices are linked to equipment: every physical device the server knows,
 // listed for the active profile (the equipment it uses) or all of it, present on an open connection or not, archived or
-// not. The devices of the open connections linked to no equipment come first: each is linked to an equipment it may be
-// (the one the server suggests preselected) or to a new one, named as typed; one whose equipment another present device
-// holds is pointed out. Nothing links a device by itself. An equipment edits its name, notes, declared sensor (a camera's,
+// not. New equipment opens its form beside the list: the device of the connection it is linked to, chosen among those
+// linked to none, then the same fields as the editor; when the server suggests the absent equipment the device most
+// likely is, the form offers to link it there instead. A device whose equipment another present device holds is pointed
+// out above the list. Nothing links a device by itself. An equipment edits its name, notes, declared sensor (a camera's,
 // which completes the field of view where the device reports none, filled from the camera model catalog or a connected
 // camera), and archive flag; it lists the identities linked to it, the same device reached through several saved
 // connections included, each of which is unlinked alone, takes an unlinked device of the connection while it is absent,
@@ -38,9 +40,6 @@ import { addEquipmentProfile, bindEquipment, checkEquipmentFields, createEquipme
 // Select value of the option that chooses nothing.
 const NONE = ''
 
-// Select value of the option that links a device to a new equipment.
-const NEW = ''
-
 // CFA select value of a mono sensor, which has no pattern.
 const MONO = ''
 
@@ -49,6 +48,9 @@ const CFA_OPTIONS: readonly (CfaPattern | typeof MONO)[] = [MONO, ...CFA_PATTERN
 
 // Placeholder of a sensor field left blank.
 const UNDECLARED = 'Not declared'
+
+// Id checked against the names of the inventory for a new equipment, which no equipment has.
+const NEW_ID = ''
 
 // Label of each kind of equipment.
 const KIND_LABELS: Readonly<Record<Equipment['kind'], string>> = {
@@ -64,26 +66,36 @@ const KIND_LABELS: Readonly<Record<Equipment['kind'], string>> = {
 	dewHeater: 'Dew heater',
 }
 
-// Returns the device of the watched connection of the physical device of a resolution, or undefined.
-function deviceOf(devices: readonly DeviceSummary[], resolution: Pick<DeviceResolution, 'connectionId' | 'hardwareId'>) {
-	return devices.find((d) => d.connectionId === resolution.connectionId && d.hardwareId === resolution.hardwareId)
+// Returns a ref that scrolls its element into the view of its scrolling ancestor once mounted, so an editor opened under
+// a long list is seen.
+function useRevealed<T extends HTMLElement>() {
+	const ref = useRef<T>(null)
+	useEffect(() => {
+		ref.current?.scrollIntoView({ block: 'nearest' })
+	}, [])
+	return ref
 }
 
-// Inventory of the active profile, or of every profile, with the unlinked devices and the editor of the equipment shown.
+// Inventory of the active profile, or of every profile, with the devices in conflict, and the editor of the equipment
+// shown or the form of a new one.
 export function EquipmentInventory() {
 	const { equipment, devices: resolutions } = useSnapshot(inventoryState)
 	const { inventoryItem, devices } = useSnapshot(deviceState)
 	const profileId = activeProfile(useSnapshot(profileState)).id
 	const [all, setAll] = useState(false)
-	const selected = equipmentOf(equipment, inventoryItem)
+	const selected = inventoryItem?.kind === 'equipment' ? equipmentOf(equipment, inventoryItem.id) : undefined
 	const present = new Set(Object.values(resolutions).flatMap((resolution) => (resolution.status === 'resolved' && resolution.equipmentId !== undefined ? [resolution.equipmentId] : [])))
-	const unlinked = Object.values(resolutions).filter((resolution) => resolution.status === 'unresolved' || resolution.status === 'conflict')
+	const conflicts = Object.values(resolutions).filter((resolution) => resolution.status === 'conflict')
+	const unlinked = unlinkedDevices(devices, { devices: resolutions })
 	const listed = profileEquipment(equipment, profileId, all)
+	const creating = inventoryItem?.kind === 'new' && unlinked.length > 0 ? inventoryItem : undefined
+	// Why New equipment cannot open its form.
+	const newReason = unlinked.length > 0 ? undefined : devices.length === 0 ? 'No device on the connection of this profile' : 'Every device of the connection is linked to an equipment'
 
-	// Shows an equipment, or the list alone.
-	function show(id: string | undefined) {
-		if (id === undefined) delete deviceState.inventoryItem
-		else deviceState.inventoryItem = id
+	// Shows an equipment, the form of a new one, or the list alone.
+	function show(item: InventoryItem | undefined) {
+		if (item === undefined) delete deviceState.inventoryItem
+		else deviceState.inventoryItem = item
 	}
 
 	// Secondary line of an equipment of the list: its kind, presence, profile when listing all of them, and archive flag.
@@ -94,97 +106,30 @@ export function EquipmentInventory() {
 
 	return (
 		<div className="flex flex-col gap-4">
-			{unlinked.length > 0 && (
-				<section className="flex flex-col gap-2">
-					<SectionHeading>Unlinked Devices</SectionHeading>
-					<ul className="m-0 flex list-none flex-col divide-y divide-line-100 rounded-md border border-warning/60 bg-base-100 p-0">
-						{unlinked.map((resolution) => (
-							<UnlinkedDevice key={resolutionKey(resolution.connectionId, resolution.hardwareId)} resolution={resolution} device={deviceOf(devices, resolution)} profileId={profileId} />
-						))}
-					</ul>
-				</section>
-			)}
 			<section className="flex flex-col gap-2">
-				<div className="flex items-center justify-between gap-2">
+				<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
 					<SectionHeading>Equipment</SectionHeading>
-					<Checkbox label="All equipment" checked={all} onChange={setAll} />
+					<div className="flex items-center gap-4">
+						<Checkbox label="All equipment" checked={all} onChange={setAll} />
+						<Button variant="secondary" disabled={newReason !== undefined} title={newReason} onClick={() => show(creating ?? { kind: 'new' })}>
+							New equipment
+						</Button>
+					</div>
 				</div>
-				<List emptyText={all ? 'No equipment yet: link a device under Unlinked Devices.' : 'No equipment in this profile yet: link a device under Unlinked Devices, or show all equipment.'}>
+				{conflicts.map((resolution) => (
+					<Notice key={resolutionKey(resolution.connectionId, resolution.hardwareId)} warning>
+						{`${resolution.deviceName} (${KIND_LABELS[resolution.kind]}) is the same equipment as ${equipmentOf(equipment, resolution.equipmentId)?.name ?? 'another device'}, present now. Close one of the two connections, or set distinct INDI nicknames for identical devices.`}
+					</Notice>
+				))}
+				<List emptyText={all ? 'No equipment yet: create one for a device of the connection.' : 'No equipment in this profile yet: create one for a device of the connection, or show all equipment.'}>
 					{listed.map((entry) => (
-						<ListItem key={entry.id} opens title={entry.name} description={describe(entry)} selected={entry.id === selected?.id} onClick={() => show(entry.id === selected?.id ? undefined : entry.id)} />
+						<ListItem key={entry.id} opens title={entry.name} description={describe(entry)} selected={entry.id === selected?.id} onClick={() => show(entry.id === selected?.id ? undefined : { kind: 'equipment', id: entry.id })} />
 					))}
 				</List>
 			</section>
+			{creating && <NewEquipment key={creating.device ? resolutionKey(creating.device.connectionId, creating.device.hardwareId) : 'first'} devices={unlinked} initial={creating.device} profileId={profileId} onDone={(id) => show(id === undefined ? undefined : { kind: 'equipment', id })} />}
 			{selected && <EquipmentEditor key={selected.id} record={selected} present={present.has(selected.id)} profileId={profileId} onClosed={() => show(undefined)} />}
 		</div>
-	)
-}
-
-interface UnlinkedDeviceProps {
-	// Resolution of the device linked to no equipment.
-	readonly resolution: DeviceResolution
-	// Device of the watched connection, when it lists it.
-	readonly device?: DeviceSummary
-	// Active profile, which uses the equipment linked.
-	readonly profileId: string
-}
-
-// Device of an open connection linked to no equipment: linked to an equipment it may be, the one the server suggests
-// preselected, or to a new one named as typed (its own name first); or, in conflict, pointed out.
-function UnlinkedDevice({ resolution, device, profileId }: UnlinkedDeviceProps) {
-	const { equipment, devices: resolutions } = useSnapshot(inventoryState)
-	const choices = linkChoices(equipment, resolutions, resolution.kind, profileId)
-	const suggestion = equipmentOf(choices, resolution.suggestion)
-	const [chosen, setChosen] = useState(suggestion?.id ?? NEW)
-	const [name, setName] = useState(resolution.deviceName)
-	const [busy, setBusy] = useState(false)
-	const [failure, setFailure] = useState<string>()
-	const holder = equipmentOf(equipment, resolution.status === 'conflict' ? resolution.equipmentId : undefined)
-	const target = equipmentOf(choices, chosen)
-	const missing = device ? (chosen === NEW && name.trim() === '' ? 'Enter a name' : undefined) : 'The device is not on the connection of this profile'
-
-	// Links the device to the equipment chosen, or to a new one.
-	async function link() {
-		if (!device) return
-		setBusy(true)
-		setFailure(target ? await bindEquipment(target.id, device, profileId) : await newEquipment(device, profileId, name.trim()))
-		setBusy(false)
-	}
-
-	return (
-		<li className="flex flex-col gap-2 px-3 py-2">
-			<p className="m-0 text-sm leading-5 text-ink-100">
-				{resolution.deviceName}
-				<span className="text-ink-300"> · {KIND_LABELS[resolution.kind]}</span>
-			</p>
-			{holder ? (
-				<p className="m-0 text-xs leading-4 text-warning">Another device present now is {holder.name}. Close one of the two connections, or set distinct INDI nicknames for identical devices.</p>
-			) : (
-				<form
-					className="flex flex-wrap items-end gap-2"
-					onSubmit={(e) => {
-						e.preventDefault()
-						void link()
-					}}
-				>
-					<Select
-						label="Link to"
-						className="w-56"
-						options={[...choices.map((entry) => entry.id), NEW]}
-						value={target ? chosen : NEW}
-						format={(id) => (id === NEW ? 'New equipment' : `${equipmentOf(choices, id)?.name ?? id}${id === suggestion?.id ? ' (suggested)' : ''}`)}
-						onChange={setChosen}
-						disabled={busy}
-					/>
-					{!target && <TextInput label="Name" className="min-w-0 flex-1" value={name} onChange={(e) => setName(e.target.value)} disabled={busy} />}
-					<Button type="submit" variant="secondary" disabled={busy || missing !== undefined} title={missing}>
-						Link
-					</Button>
-				</form>
-			)}
-			{suggestion && !holder && <p className="m-0 text-xs leading-4 text-ink-300">{`Most likely ${suggestion.name}, last seen under the same name. Linking it keeps what was recorded against it.`}</p>}
-			{failure && <p className="m-0 text-sm leading-5 text-danger">{failure}</p>}
-		</li>
 	)
 }
 
@@ -220,6 +165,11 @@ function draftOf(record: Equipment): Draft {
 	return { name: record.name, notes: record.notes ?? '', width: numberText(record.sensor?.width), height: numberText(record.sensor?.height), pixelSize: numberText(record.sensor?.pixelSize), cfa: record.sensor?.cfa ?? MONO, bits: numberText(record.sensor?.bits), archived: record.archived }
 }
 
+// Returns the draft of a new equipment named name, with nothing else declared.
+function emptyDraft(name: string): Draft {
+	return { name, notes: '', width: '', height: '', pixelSize: '', cfa: MONO, bits: '', archived: false }
+}
+
 // Returns the editable fields a draft describes, or why it cannot be saved. A sensor is declared by its width and height
 // together; the rest needs both.
 function fieldsOf(draft: Draft, camera: boolean): EquipmentFields | string {
@@ -233,10 +183,177 @@ function fieldsOf(draft: Draft, camera: boolean): EquipmentFields | string {
 	return { name: draft.name, notes: draft.notes, ...(sensor && { sensor }), archived: draft.archived }
 }
 
-// Links a device to a new equipment named name. Returns the error message of a refusal.
-async function newEquipment(device: DeviceSummary, profileId: string, name: string): Promise<string | undefined> {
-	const created = await createEquipment(device, profileId, name)
-	return 'error' in created ? created.error : undefined
+// Outcome of the check of a draft: the fields to send, or why they cannot be.
+type DraftCheck = { readonly fields: EquipmentFields; readonly problem?: undefined } | { readonly fields?: undefined; readonly problem: string }
+
+// Checks a draft of the equipment of id (NEW_ID for a new one) against the names of the inventory.
+function checkDraft(equipment: readonly Pick<Equipment, 'id' | 'name'>[], id: string, draft: Draft, camera: boolean): DraftCheck {
+	const fields = fieldsOf(draft, camera)
+	if (typeof fields === 'string') return { problem: fields }
+	const check = checkEquipmentFields({ equipment }, id, fields)
+	if (check.ok) return { fields: check.fields }
+	return { problem: check.reason === 'name' ? 'Enter a name' : check.reason === 'nameTaken' ? 'Another equipment has this name' : 'A sensor value is out of range' }
+}
+
+interface DraftFieldsProps {
+	// Draft edited.
+	readonly draft: Draft
+	// Changes fields of the draft.
+	readonly onEdit: (patch: Partial<Draft>) => void
+	// Whether the equipment is a camera, which declares a sensor.
+	readonly camera: boolean
+	// Sensor the connected camera reports, which fills the declared one; undefined while it reports none.
+	readonly reported?: EquipmentSensor
+	// Whether the name field takes the focus when it mounts.
+	readonly autoFocusName?: boolean
+}
+
+// Editable fields of an equipment, shared by the editor and the form of a new one: name and notes, and for a camera the
+// declared sensor, filled from the camera model catalog or the connected camera.
+function DraftFields({ draft, onEdit, camera, reported, autoFocusName }: DraftFieldsProps) {
+	const [model, setModel] = useState('')
+	const [picked, setPicked] = useState(false)
+
+	// Fills the sensor from a model of the camera model catalog.
+	function fillFrom(picked: CameraModel) {
+		onEdit({ width: numberText(picked.width), height: numberText(picked.height), pixelSize: numberText(picked.pixelSize), bits: numberText(picked.bits), cfa: modelCfa(picked, draft.cfa === MONO ? undefined : draft.cfa) ?? MONO })
+		setPicked(true)
+	}
+
+	return (
+		<>
+			<div className="grid gap-3 sm:grid-cols-2">
+				<TextInput label="Name" autoFocus={autoFocusName} value={draft.name} onChange={(e) => onEdit({ name: e.target.value })} />
+				<TextInput label="Notes" value={draft.notes} onChange={(e) => onEdit({ notes: e.target.value })} />
+			</div>
+			{camera && (
+				<>
+					<div className="grid gap-3 sm:grid-cols-2">
+						<CameraModelSearch label="Fill sensor from model" placeholder="Search AstroBin…" value={model} onValueChange={setModel} onPick={fillFrom} />
+						<div className="flex items-end">
+							<Button variant="secondary" disabled={!reported} title={reported ? undefined : 'The device is not connected, or reports no sensor'} onClick={() => reported && onEdit({ width: numberText(reported.width), height: numberText(reported.height), pixelSize: numberText(reported.pixelSize) })}>
+								Fill from the device
+							</Button>
+						</div>
+					</div>
+					<div className="grid gap-3 sm:grid-cols-3">
+						<TextInput label="Width" suffix="px" inputMode="numeric" placeholder={UNDECLARED} value={draft.width} onChange={(e) => onEdit({ width: e.target.value })} />
+						<TextInput label="Height" suffix="px" inputMode="numeric" placeholder={UNDECLARED} value={draft.height} onChange={(e) => onEdit({ height: e.target.value })} />
+						<TextInput label="Pixel size" suffix="µm" inputMode="decimal" placeholder={UNDECLARED} value={draft.pixelSize} onChange={(e) => onEdit({ pixelSize: e.target.value })} />
+						<TextInput label="Bit depth" suffix="bits" inputMode="numeric" placeholder={UNDECLARED} value={draft.bits} onChange={(e) => onEdit({ bits: e.target.value })} />
+						<Select label="CFA pattern" options={CFA_OPTIONS} value={draft.cfa} format={(cfa) => (cfa === MONO ? 'Mono' : cfa)} onChange={(cfa) => onEdit({ cfa })} />
+					</div>
+					{picked && <Notice warning>AstroBin gives no CFA pattern: a color sensor keeps the one chosen, or {DEFAULT_COLOR_CFA} when it was mono. Check it.</Notice>}
+					<Notice>Unbinned. The declared sensor completes the field of view where the device reports none, and stands for it while it is disconnected.</Notice>
+				</>
+			)}
+		</>
+	)
+}
+
+// Returns the sensor a camera device of the watched connection reports, followed live, or undefined for another kind of
+// device, or one that reports none.
+function useReportedSensor(device: DeviceSummary | undefined) {
+	const control = useSnapshot(controlRuntime)
+	return device?.type === 'camera' ? reportedSensor(watchedDeviceState(control, 'camera', device)?.sensor) : undefined
+}
+
+// Returns the label of a device of a list in the device select: its name and kind, or its id when the list lacks it.
+function deviceLabel(devices: readonly DeviceSummary[], id: string) {
+	const device = devices.find((d) => d.id === id)
+	return device ? `${device.name} · ${KIND_LABELS[device.type]}` : id
+}
+
+interface NewEquipmentProps {
+	// Devices of the watched connection linked to no equipment, the ones it may be linked to; never empty.
+	readonly devices: readonly DeviceSummary[]
+	// Physical device chosen first; the first device when it is none of them.
+	readonly initial?: PhysicalDevice
+	// Active profile, which uses the equipment created.
+	readonly profileId: string
+	// Called with the equipment the device was linked to, or undefined when the form is cancelled.
+	readonly onDone: (id: string | undefined) => void
+}
+
+// Form of a new equipment: the device it is linked to, then its fields, named after the device until a name is typed.
+// When the server suggests the absent equipment the device most likely is, it offers to link the device there instead,
+// which keeps what was recorded against it.
+function NewEquipment({ devices, initial, profileId, onDone }: NewEquipmentProps) {
+	const { equipment, devices: resolutions } = useSnapshot(inventoryState)
+	const first = devices.find((d) => d.connectionId === initial?.connectionId && d.hardwareId === initial.hardwareId) ?? devices[0]
+	const [chosen, setChosen] = useState(first.id)
+	const [draft, setDraft] = useState(() => emptyDraft(first.name))
+	const [named, setNamed] = useState(false)
+	const [busy, setBusy] = useState(false)
+	const [failure, setFailure] = useState<string>()
+	const ref = useRevealed<HTMLElement>()
+	const device = devices.find((d) => d.id === chosen) ?? devices[0]
+	const camera = device.type === 'camera'
+	const reported = useReportedSensor(device)
+	const suggestion = equipmentOf(equipment, deviceResolution({ devices: resolutions }, device)?.suggestion)
+	const { fields, problem } = checkDraft(equipment, NEW_ID, draft, camera)
+
+	// Chooses the device, naming the equipment after it until a name was typed.
+	function choose(id: string) {
+		setChosen(id)
+		const next = devices.find((d) => d.id === id)
+		if (next && !named) setDraft({ ...draft, name: next.name })
+	}
+
+	// Changes fields of the draft.
+	function edit(patch: Partial<Draft>) {
+		if (patch.name !== undefined) setNamed(true)
+		setDraft({ ...draft, ...patch })
+	}
+
+	// Runs a link of the device, showing its refusal, then shows the equipment it was linked to.
+	async function run(request: () => Promise<{ readonly equipmentId: string } | { readonly error: string }>) {
+		setBusy(true)
+		const outcome = await request()
+		setBusy(false)
+		if ('error' in outcome) setFailure(outcome.error)
+		else onDone(outcome.equipmentId)
+	}
+
+	// Links the device to the suggested equipment.
+	function linkSuggestion(id: string) {
+		void run(async () => {
+			const refused = await bindEquipment(id, device, profileId)
+			return refused === undefined ? { equipmentId: id } : { error: refused }
+		})
+	}
+
+	return (
+		<section ref={ref} className="flex flex-col gap-3 rounded-md border border-line-100 bg-base-100 p-3">
+			<h3 className="m-0 text-sm leading-5 font-medium text-ink-100">New equipment</h3>
+			<form
+				className="flex flex-col gap-3"
+				onSubmit={(e) => {
+					e.preventDefault()
+					if (fields) void run(() => createEquipment(device, profileId, { name: fields.name, notes: fields.notes, sensor: fields.sensor }))
+				}}
+			>
+				<Select label="Device" options={devices.map((d) => d.id)} value={device.id} format={(id) => deviceLabel(devices, id)} onChange={choose} disabled={busy} />
+				{suggestion && (
+					<Notice warning>
+						{`Most likely ${suggestion.name}, last seen under the same name. Linking it there keeps what was recorded against it; a new equipment starts with nothing. `}
+						<LinkButton disabled={busy} onClick={() => linkSuggestion(suggestion.id)}>{`Link to ${suggestion.name}`}</LinkButton>
+					</Notice>
+				)}
+				<DraftFields draft={draft} onEdit={edit} camera={camera} reported={reported} autoFocusName />
+				<Actions>
+					<Button type="submit" disabled={busy || problem !== undefined} title={problem}>
+						Create
+					</Button>
+					<Button variant="secondary" disabled={busy} onClick={() => onDone(undefined)}>
+						Cancel
+					</Button>
+				</Actions>
+				{problem && draft.name.trim() !== '' && <Notice error>{problem}</Notice>}
+			</form>
+			{failure && <p className="m-0 text-sm leading-5 text-danger">{failure}</p>}
+		</section>
+	)
 }
 
 interface EquipmentEditorProps {
@@ -257,18 +374,14 @@ function EquipmentEditor({ record, present, profileId, onClosed }: EquipmentEdit
 	const { equipment, devices: resolutions } = useSnapshot(inventoryState)
 	const { devices } = useSnapshot(deviceState)
 	const profile = activeProfile(useSnapshot(profileState))
-	const control = useSnapshot(controlRuntime)
 	const { summary } = useSnapshot(calibrationLibraryRuntime)
 	const [draft, setDraft] = useState(() => draftOf(record))
-	const [model, setModel] = useState('')
-	const [picked, setPicked] = useState(false)
 	const [busy, setBusy] = useState(false)
 	const [failure, setFailure] = useState<string>()
 	const [into, setInto] = useState(NONE)
+	const ref = useRevealed<HTMLElement>()
 	const camera = record.kind === 'camera'
-	const fields = fieldsOf(draft, camera)
-	const check = typeof fields === 'string' ? undefined : checkEquipmentFields({ equipment }, record.id, fields)
-	const problem = typeof fields === 'string' ? fields : check && !check.ok ? (check.reason === 'name' ? 'Enter a name' : check.reason === 'nameTaken' ? 'Another equipment has this name' : 'A sensor value is out of range') : undefined
+	const { fields, problem } = checkDraft(equipment, record.id, draft, camera)
 	const dirty = JSON.stringify(draft) !== JSON.stringify(draftOf(record))
 	const usage = summary?.cameras.find((entry) => entry.cameraId === record.id)
 	const used = (usage?.frames ?? 0) > 0 || (usage?.masters ?? 0) > 0
@@ -277,7 +390,7 @@ function EquipmentEditor({ record, present, profileId, onClosed }: EquipmentEdit
 	const uses = record.profiles.includes(profileId)
 	// Whether an equipment setup of the active profile assigns it, which keeps the profile using it.
 	const assigned = Object.values(profile.equipment).some((setup) => Object.values(setup).some((assignment) => assignment?.equipmentId === record.id))
-	const reported = camera && runtimeDevice ? reportedSensor(watchedDeviceState(control, 'camera', runtimeDevice)?.sensor) : undefined
+	const reported = useReportedSensor(runtimeDevice)
 	const merges = equipment.filter((entry) => entry.id !== record.id && entry.kind === record.kind)
 
 	// Changes fields of the draft.
@@ -294,14 +407,8 @@ function EquipmentEditor({ record, present, profileId, onClosed }: EquipmentEdit
 		if (!refused) done?.()
 	}
 
-	// Fills the sensor from a model of the camera model catalog.
-	function fillFrom(picked: CameraModel) {
-		edit({ width: numberText(picked.width), height: numberText(picked.height), pixelSize: numberText(picked.pixelSize), bits: numberText(picked.bits), cfa: modelCfa(picked, draft.cfa === MONO ? undefined : draft.cfa) ?? MONO })
-		setPicked(true)
-	}
-
 	return (
-		<section className="flex flex-col gap-3 rounded-md border border-line-100 bg-base-100 p-3">
+		<section ref={ref} className="flex flex-col gap-3 rounded-md border border-line-100 bg-base-100 p-3">
 			<header className="flex flex-wrap items-center gap-2">
 				<h3 className="m-0 min-w-0 flex-1 truncate text-sm leading-5 font-medium text-ink-100">{record.name}</h3>
 				<StatusBadge tone={present ? 'success' : 'muted'} label={present ? 'Present' : 'Absent'} />
@@ -311,34 +418,10 @@ function EquipmentEditor({ record, present, profileId, onClosed }: EquipmentEdit
 				className="flex flex-col gap-3"
 				onSubmit={(e) => {
 					e.preventDefault()
-					if (check?.ok) void run(() => saveEquipment(record.id, check.fields, record.revision))
+					if (fields) void run(() => saveEquipment(record.id, fields, record.revision))
 				}}
 			>
-				<div className="grid gap-3 sm:grid-cols-2">
-					<TextInput label="Name" value={draft.name} onChange={(e) => edit({ name: e.target.value })} />
-					<TextInput label="Notes" value={draft.notes} onChange={(e) => edit({ notes: e.target.value })} />
-				</div>
-				{camera && (
-					<>
-						<div className="grid gap-3 sm:grid-cols-2">
-							<CameraModelSearch label="Fill sensor from model" placeholder="Search AstroBin…" value={model} onValueChange={setModel} onPick={fillFrom} />
-							<div className="flex items-end">
-								<Button variant="secondary" disabled={!reported} title={reported ? undefined : 'The device is not connected, or reports no sensor'} onClick={() => reported && edit({ width: numberText(reported.width), height: numberText(reported.height), pixelSize: numberText(reported.pixelSize) })}>
-									Fill from the device
-								</Button>
-							</div>
-						</div>
-						<div className="grid gap-3 sm:grid-cols-3">
-							<TextInput label="Width" suffix="px" inputMode="numeric" placeholder={UNDECLARED} value={draft.width} onChange={(e) => edit({ width: e.target.value })} />
-							<TextInput label="Height" suffix="px" inputMode="numeric" placeholder={UNDECLARED} value={draft.height} onChange={(e) => edit({ height: e.target.value })} />
-							<TextInput label="Pixel size" suffix="µm" inputMode="decimal" placeholder={UNDECLARED} value={draft.pixelSize} onChange={(e) => edit({ pixelSize: e.target.value })} />
-							<TextInput label="Bit depth" suffix="bits" inputMode="numeric" placeholder={UNDECLARED} value={draft.bits} onChange={(e) => edit({ bits: e.target.value })} />
-							<Select label="CFA pattern" options={CFA_OPTIONS} value={draft.cfa} format={(cfa) => (cfa === MONO ? 'Mono' : cfa)} onChange={(cfa) => edit({ cfa })} />
-						</div>
-						{picked && <Notice warning>AstroBin gives no CFA pattern: a color sensor keeps the one chosen, or {DEFAULT_COLOR_CFA} when it was mono. Check it.</Notice>}
-						<Notice>Unbinned. The declared sensor completes the field of view where the device reports none, and stands for it while it is disconnected.</Notice>
-					</>
-				)}
+				<DraftFields draft={draft} onEdit={edit} camera={camera} reported={reported} />
 				<Checkbox label="Archived" checked={draft.archived} onChange={(archived) => edit({ archived })} />
 				<Actions>
 					<Button type="submit" disabled={busy || !dirty || problem !== undefined} title={problem ?? (dirty ? undefined : 'No changes to save')}>
@@ -466,7 +549,7 @@ interface LinkDeviceProps {
 function LinkDevice({ record, profileId }: LinkDeviceProps) {
 	const { devices: resolutions } = useSnapshot(inventoryState)
 	const { devices } = useSnapshot(deviceState)
-	const unlinked = devices.filter((d) => d.type === record.kind && deviceResolution({ devices: resolutions }, d)?.status === 'unresolved')
+	const unlinked = unlinkedDevices(devices, { devices: resolutions }).filter((d) => d.type === record.kind)
 	const suggested = unlinked.find((d) => deviceResolution({ devices: resolutions }, d)?.suggestion === record.id)
 	const [chosen, setChosen] = useState(suggested?.id ?? NONE)
 	const [busy, setBusy] = useState(false)

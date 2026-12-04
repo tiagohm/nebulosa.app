@@ -156,12 +156,20 @@ export interface EquipmentMergeRequest {
 	readonly into: string
 }
 
+// Editable fields of a new record; it starts unarchived.
+export interface EquipmentCreateFields {
+	// Name of the record; the name of the device, numbered when taken, when absent or blank.
+	readonly name?: string
+	// Notes, for people only.
+	readonly notes?: string
+	// Declared sensor, kept only for a camera.
+	readonly sensor?: EquipmentSensor
+}
+
 // Body of POST /api/equipment/create: a new record for an unlinked device of an open connection.
-export interface EquipmentCreateRequest extends OperationDevice {
+export interface EquipmentCreateRequest extends OperationDevice, EquipmentCreateFields {
 	// Profile that links it, which then uses the record.
 	readonly profileId: string
-	// Name of the record; the name of the device, numbered when taken, when absent.
-	readonly name?: string
 }
 
 // Body of POST /api/equipment/:id/bind: a device of an open connection that is the record.
@@ -493,10 +501,11 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 		return { status: 'saved', value: this.#resolution(entry) }
 	}
 
-	// Links an unlinked present device to a new record, named name (trimmed) or, when absent, after the device, numbered
-	// when taken; the profile, when given, uses it. Returns the new record. Refused for an unknown device, a device without
-	// a fingerprint or in conflict, a device already linked, and a name another record has without regard to case.
-	create(device: OperationDevice, profileId?: string, name?: string): EquipmentOutcome<Equipment> {
+	// Links an unlinked present device to a new record with fields: named name (trimmed) or, when absent, after the
+	// device, numbered when taken, with its notes and, for a camera, its declared sensor; the profile, when given, uses it.
+	// Returns the new record. Refused for an unknown device, a device without a fingerprint or in conflict, a device
+	// already linked, and a name another record has without regard to case.
+	create(device: OperationDevice, profileId?: string, { name, notes, sensor }: EquipmentCreateFields = {}): EquipmentOutcome<Equipment> {
 		const records = this.#load()
 		const entry = this.#lookup(device)
 		if (!entry) return { status: 'notFound' }
@@ -504,7 +513,7 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 		if (entry.status === 'resolved') return { status: 'linked' }
 		const trimmed = name?.trim()
 		if (trimmed && records.values().some((other) => other.name.toLowerCase() === trimmed.toLowerCase())) return { status: 'nameTaken' }
-		const record = this.#insert(entry, trimmed || undefined)
+		const record = this.#insert(entry, trimmed || undefined, notes?.trim() || undefined, entry.kind === 'camera' ? sensor : undefined)
 		if (profileId !== undefined) this.#addProfile(record, profileId, true)
 		this.#bindFingerprint(entry, record)
 		return { status: 'saved', value: this.#published(record) }
@@ -819,9 +828,9 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 		record.identities.set(entry.fingerprint!, { ...identity, deviceName: entry.deviceName, driverExecutable: entry.driverExecutable, driverVersion: entry.driverVersion, ...(entry.savedConnectionId !== undefined && { savedConnectionId: entry.savedConnectionId }), lastSeenAt: now })
 	}
 
-	// Inserts a record of the kind of a device, named name or, when absent, after the device, numbered when taken, without
-	// identities, and returns it; published once bound.
-	#insert(entry: PresentDevice, name?: string): EquipmentEntry {
+	// Inserts a record of the kind of a device, named name or, when absent, after the device, numbered when taken, with its
+	// notes and declared sensor when given, without identities, and returns it; published once bound.
+	#insert(entry: PresentDevice, name?: string, notes?: string, sensor?: EquipmentSensor): EquipmentEntry {
 		const records = this.#load()
 		const now = this.#now()
 		const id = Bun.randomUUIDv7()
@@ -832,10 +841,10 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 
 		this.database.write(() => {
 			const { next } = this.database.db.query<{ next: number }, []>('SELECT coalesce(max(sort_order) + 1, 0) AS next FROM equipment').get()!
-			this.database.db.query('INSERT INTO equipment (equipment_id, kind, name, notes, sensor, archived, sort_order, revision, created_at, updated_at) VALUES (?, ?, ?, NULL, NULL, 0, ?, 1, ?, ?)').run(id, entry.kind, name, next, now, now)
+			this.database.db.query('INSERT INTO equipment (equipment_id, kind, name, notes, sensor, archived, sort_order, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, 1, ?, ?)').run(id, entry.kind, name, notes ?? null, sensor === undefined ? null : JSON.stringify(sensor), next, now, now)
 		})
 
-		const record: EquipmentEntry = { id, kind: entry.kind, name, archived: false, revision: 1, createdAt: now, identities: new Map(), profiles: new Set() }
+		const record: EquipmentEntry = { id, kind: entry.kind, name, ...(notes !== undefined && { notes }), ...(sensor !== undefined && { sensor: structuredClone(sensor) }), archived: false, revision: 1, createdAt: now, identities: new Map(), profiles: new Set() }
 		records.set(id, record)
 		return record
 	}
@@ -934,8 +943,8 @@ export function createEquipmentRoutes(registry: EquipmentRegistry) {
 			// Links an unlinked device of an open connection to a new record (EquipmentCreateRequest); responds with it
 			// (Equipment). 404 for a device not on an open connection, 409 unidentified, linked, or nameTaken.
 			POST: async (req) => {
-				const { connectionId, deviceId, profileId, name } = (await req.json()) as EquipmentCreateRequest
-				return outcomeResponse(registry.create({ connectionId, deviceId }, profileId, name), (value) => Response.json(value))
+				const { connectionId, deviceId, profileId, name, notes, sensor } = (await req.json()) as EquipmentCreateRequest
+				return outcomeResponse(registry.create({ connectionId, deviceId }, profileId, { name, notes, sensor }), (value) => Response.json(value))
 			},
 		},
 		'/api/equipment/:id': {

@@ -27,9 +27,16 @@ export interface DeviceState {
 	open: boolean
 	// Tab of the Equipment Setup modal shown.
 	tab: EquipmentTab
-	// Equipment the Inventory tab shows; absent shows its list alone.
-	inventoryItem?: string
+	// What the Inventory tab shows beside its list; absent shows its list alone.
+	inventoryItem?: InventoryItem
 }
+
+// What the Inventory tab shows beside its list: the editor of an equipment, by id, or the form of a new equipment, its
+// device preselected by the physical device when given.
+export type InventoryItem = { readonly kind: 'equipment'; readonly id: string } | { readonly kind: 'new'; readonly device?: PhysicalDevice }
+
+// Physical device of an open connection, as its resolution names it.
+export type PhysicalDevice = Pick<DeviceSummary, 'connectionId' | 'hardwareId'>
 
 // Tab of the Equipment Setup modal: the devices assigned to the roles, the relations that tie them together, or the
 // inventory of every physical device.
@@ -61,7 +68,14 @@ export function openEquipmentSetup(state: Pick<DeviceState, 'open' | 'tab'>, tab
 // Opens the Equipment Setup modal on its Inventory tab, showing an equipment, or the list alone when id is undefined.
 export function openInventory(state: Pick<DeviceState, 'open' | 'tab' | 'inventoryItem'>, id?: string) {
 	if (id === undefined) delete state.inventoryItem
-	else state.inventoryItem = id
+	else state.inventoryItem = { kind: 'equipment', id }
+	openEquipmentSetup(state, 'inventory')
+}
+
+// Opens the Equipment Setup modal on its Inventory tab, showing the form of a new equipment for a physical device, or for
+// the first device linked to no equipment when device is undefined.
+export function openNewEquipment(state: Pick<DeviceState, 'open' | 'tab' | 'inventoryItem'>, device?: PhysicalDevice) {
+	state.inventoryItem = device === undefined ? { kind: 'new' } : { kind: 'new', device: { connectionId: device.connectionId, hardwareId: device.hardwareId } }
 	openEquipmentSetup(state, 'inventory')
 }
 

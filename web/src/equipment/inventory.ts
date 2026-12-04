@@ -1,4 +1,4 @@
-import type { CameraSensor, DeviceResolution, DeviceSummary, Equipment, EquipmentBindRequest, EquipmentCreateRequest, EquipmentFields, EquipmentSensor, EquipmentSnapshot, ServerEvent } from 'api'
+import type { CameraSensor, DeviceResolution, DeviceSummary, Equipment, EquipmentBindRequest, EquipmentCreateFields, EquipmentCreateRequest, EquipmentFields, EquipmentSensor, EquipmentSnapshot, ServerEvent } from 'api'
 import { proxy } from 'valtio'
 import { formatPixelSize } from '../format'
 import { type ApiFetch, browserFetch, jsonInit, responseError } from '../http'
@@ -108,12 +108,13 @@ export function profileEquipment<E extends Pick<Equipment, 'profiles'>>(equipmen
 	return all ? [...equipment] : equipment.filter((entry) => entry.profiles.includes(profileId))
 }
 
-// Returns the equipment an unlinked device of a kind may be: the unarchived ones of its kind no present device is now,
-// the ones the profile uses first, then list order.
-export function linkChoices<E extends Pick<Equipment, 'id' | 'kind' | 'archived' | 'profiles'>>(equipment: readonly E[], resolutions: Readonly<Record<string, Pick<DeviceResolution, 'status' | 'equipmentId'>>>, kind: Equipment['kind'], profileId: string): E[] {
-	const present = new Set(Object.values(resolutions).flatMap((resolution) => (resolution.status === 'resolved' && resolution.equipmentId !== undefined ? [resolution.equipmentId] : [])))
-	const choices = equipment.filter((entry) => entry.kind === kind && !entry.archived && !present.has(entry.id))
-	return [...choices.filter((entry) => entry.profiles.includes(profileId)), ...choices.filter((entry) => !entry.profiles.includes(profileId))]
+// Returns the devices of the watched connection a new equipment may be linked to: the main device of each physical device
+// that resolves to no equipment without conflict, in list order. A device whose resolution is not known yet is left out.
+export function unlinkedDevices<D extends Pick<DeviceSummary, 'connectionId' | 'hardwareId' | 'type'>>(devices: readonly D[], state: Pick<InventoryState, 'devices'>): D[] {
+	return devices.filter((d) => {
+		const resolution = deviceResolution(state, d)
+		return resolution?.status === 'unresolved' && resolution.kind === d.type
+	})
 }
 
 // Returns the resolution of the physical device of a device of an open connection, or undefined.
@@ -144,12 +145,12 @@ export function bindEquipment(id: string, device: InventoryDevice, profileId: st
 	return command(`/api/equipment/${encodeURIComponent(id)}/bind`, jsonInit('POST', { connectionId: device.connectionId, deviceId: device.id, profileId } satisfies EquipmentBindRequest), request)
 }
 
-// Links an unlinked device of an open connection to a new equipment for a profile, named name, or after the device when
-// absent. Returns its id, or the error message of a refusal (a device already linked or that cannot be identified, or a
-// name taken).
-export async function createEquipment(device: InventoryDevice, profileId: string, name?: string, request: ApiFetch = browserFetch): Promise<{ readonly equipmentId: string } | { readonly error: string }> {
+// Links an unlinked device of an open connection to a new equipment for a profile, with its fields: named as given, or
+// after the device when no name is, with its notes and, for a camera, its declared sensor. Returns its id, or the error
+// message of a refusal (a device already linked or that cannot be identified, or a name taken).
+export async function createEquipment(device: InventoryDevice, profileId: string, fields: EquipmentCreateFields = {}, request: ApiFetch = browserFetch): Promise<{ readonly equipmentId: string } | { readonly error: string }> {
 	try {
-		const body: EquipmentCreateRequest = { connectionId: device.connectionId, deviceId: device.id, profileId, ...(name !== undefined && { name }) }
+		const body: EquipmentCreateRequest = { connectionId: device.connectionId, deviceId: device.id, profileId, ...fields }
 		const response = await request('/api/equipment/create', jsonInit('POST', body))
 		if (!response.ok) return { error: await responseError(response) }
 		return { equipmentId: ((await response.json()) as Equipment).id }

@@ -78,7 +78,7 @@ function harness(database = AppDatabase.memory()) {
 
 	// Links an unlinked device to a new equipment, as the inventory does, and returns its id.
 	function link(device: OperationDevice, name?: string, profileId?: string) {
-		const outcome = registry.create(device, profileId, name)
+		const outcome = registry.create(device, profileId, { name })
 		if (outcome.status !== 'saved') throw new Error(`not linked: ${outcome.status}`)
 		return outcome.value.id
 	}
@@ -183,8 +183,10 @@ describe('resolution', () => {
 		expect(registry.create({ connectionId: id, deviceId: camera.id })).toEqual({ status: 'linked' })
 
 		expect(registry.resolvedEquipment({ connectionId: id, deviceId: focuser.id })).toBeUndefined()
-		expect(registry.create({ connectionId: id, deviceId: focuser.id }, undefined, ' camera simulator ')).toEqual({ status: 'nameTaken' })
-		expect(registry.create({ connectionId: id, deviceId: focuser.id }, undefined, '  Main focuser  ')).toMatchObject({ status: 'saved', value: { kind: 'focuser', name: 'Main focuser' } })
+		expect(registry.create({ connectionId: id, deviceId: focuser.id }, undefined, { name: ' camera simulator ' })).toEqual({ status: 'nameTaken' })
+		const focuserOutcome = registry.create({ connectionId: id, deviceId: focuser.id }, undefined, { name: '  Main focuser  ', notes: ' On the OAG ', sensor: { width: 10, height: 10 } })
+		expect(focuserOutcome).toMatchObject({ status: 'saved', value: { kind: 'focuser', name: 'Main focuser', notes: 'On the OAG' } })
+		expect(focuserOutcome).toEqual({ status: 'saved', value: expect.not.objectContaining({ sensor: expect.anything() }) })
 		expect(count()).toBe(2)
 		expect(registry.create({ connectionId: 'unknown', deviceId: focuser.id })).toEqual({ status: 'notFound' })
 

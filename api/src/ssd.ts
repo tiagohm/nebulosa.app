@@ -2,8 +2,9 @@ import { builtInRequest, type OnlineRequest, type OnlineServiceId } from './onli
 
 // Outbound requests of the server to the JPL Solar System Dynamics APIs (Horizons, SBDB, CAD), which allow one request at
 // a time and ask automated clients to name themselves and to slow down when told to. Every consumer shares one queue:
-// tasks run in order, one at a time, each identical request is made once for all who wait on it, and a throttling answer
-// pauses the queue instead of being retried. The budget of a task starts when it starts, so the wait behind another
+// tasks run one at a time, interactive ones (the positions and lookups of the Sky) before the background ones (the long
+// queries of the tools and the kernel generations), each in the order it came, without stopping the one running; each
+// identical request is made once for all who wait on it, and a throttling answer pauses the queue instead of being retried. The budget of a task starts when it starts, so the wait behind another
 // request never spends it; the wait has a limit of its own. A task asks the hosts of its online service (horizons or
 // ssdApi) through the online services of the server, so a custom URL of the service is honored.
 
@@ -46,6 +47,9 @@ export class SsdThrottledError extends Error {
 	}
 }
 
+// Priority of a task: an interactive one runs before every queued background one, never stopping the one running.
+export type SsdTaskPriority = 'interactive' | 'background'
+
 // How a task runs.
 export interface SsdTaskOptions {
 	// Budget of the task in milliseconds, from the moment it starts.
@@ -54,6 +58,8 @@ export interface SsdTaskOptions {
 	readonly signal?: AbortSignal
 	// Identity of the request: callers with the same key while it is pending share it.
 	readonly key?: string
+	// Priority of the task; interactive by default. An interactive caller of a queued background task raises it.
+	readonly priority?: SsdTaskPriority
 }
 
 // Construction options of SsdRequestQueue.
@@ -74,6 +80,8 @@ interface SsdJob<T> {
 	readonly timeoutMs: number
 	// Identity of the job, when it can be shared.
 	readonly key?: string
+	// Priority, raised to interactive by an interactive caller while queued.
+	priority: SsdTaskPriority
 	// Stops the running task.
 	readonly controller: AbortController
 	// Outcome every caller waits on.
@@ -147,7 +155,9 @@ export class SsdRequestQueue {
 		const retryAfter = this.#pausedUntil - this.#now()
 		if (retryAfter > 0) throw new SsdThrottledError(retryAfter)
 
-		const job = ((key !== undefined && this.#shared.get(key)) || this.#enqueue(task, options)) as SsdJob<T>
+		const shared = key !== undefined ? this.#shared.get(key) : undefined
+		if (shared && (options.priority ?? 'interactive') === 'interactive') this.#raise(shared)
+		const job = (shared ?? this.#enqueue(task, options)) as SsdJob<T>
 		job.consumers++
 		if (!signal) return await job.promise
 
@@ -186,9 +196,9 @@ export class SsdRequestQueue {
 	}
 
 	// Queues a new job and starts it if the queue is idle.
-	#enqueue<T>(task: (signal: AbortSignal) => Promise<T>, { timeoutMs, key }: SsdTaskOptions) {
+	#enqueue<T>(task: (signal: AbortSignal) => Promise<T>, { timeoutMs, key, priority = 'interactive' }: SsdTaskOptions) {
 		const { promise, resolve, reject } = Promise.withResolvers<T>()
-		const job: SsdJob<T> = { task, timeoutMs, key, controller: new AbortController(), promise, resolve, reject, consumers: 0, settled: false }
+		const job: SsdJob<T> = { task, timeoutMs, key, priority, controller: new AbortController(), promise, resolve, reject, consumers: 0, settled: false }
 
 		// Nobody may be left to observe the failure of a job its callers abandoned.
 		promise.catch(() => undefined)
@@ -198,10 +208,27 @@ export class SsdRequestQueue {
 			this.#settle(job, () => reject(new SsdBusyError()))
 		}, this.#waitMs)
 
-		this.#queued.push(job as SsdJob<unknown>)
+		this.#insert(job as SsdJob<unknown>)
 		if (key !== undefined) this.#shared.set(key, job as SsdJob<unknown>)
 		queueMicrotask(() => this.#next())
 		return job
+	}
+
+	// Queues a job after the others of its priority, an interactive one before every background one.
+	#insert(job: SsdJob<unknown>) {
+		const index = job.priority === 'interactive' ? this.#queued.findIndex((e) => e.priority === 'background') : -1
+		if (index < 0) this.#queued.push(job)
+		else this.#queued.splice(index, 0, job)
+	}
+
+	// Makes a queued background job interactive, moving it before the background ones; a running job is left alone.
+	#raise(job: SsdJob<unknown>) {
+		if (job.priority === 'interactive') return
+		job.priority = 'interactive'
+		const index = this.#queued.indexOf(job)
+		if (index < 0) return
+		this.#queued.splice(index, 1)
+		this.#insert(job)
 	}
 
 	// Drops a caller of a job: the last one to leave stops the job, whether queued or running.

@@ -672,7 +672,7 @@ export class MinorBodyFinderService {
 
 		for (const group of designationGroups(missing)) {
 			const url = (baseUrl?: string) => smallBodyQueryUrl({ fields: ENRICHMENT_FIELDS, filter: { constraints: designationsFilter(group) } }, baseUrl)
-			const result = await this.#queue.run((taskSignal) => this.#queue.online('ssdApi', (baseUrl) => this.#query(url(baseUrl), taskSignal), taskSignal), { timeoutMs: this.#queryTimeoutMs, signal, key: `sbdbquery:${url()}` })
+			const result = await this.#queue.run((taskSignal) => this.#queue.online('ssdApi', (baseUrl) => this.#query(url(baseUrl), taskSignal), taskSignal), { timeoutMs: this.#queryTimeoutMs, signal, key: `sbdbquery:${url()}`, priority: 'background' })
 			const fetchedAt = this.#now()
 			const found = enrichmentsOf(result.rows)
 
@@ -712,7 +712,7 @@ export class MinorBodyFinderService {
 		const options = { stepSize: 1, stepSizeUnit: 'm', refractionCorrection: false, headers: this.#queue.headers, fetch: (url: string, init: { readonly signal?: AbortSignal }) => this.#queue.fetch(url, init.signal) } as const
 		const rows = await this.#queue.run(
 			(taskSignal) => this.#queue.online('horizons', (baseUrl) => this.#horizons(`DES=${spkId};`, 'coord', [site.longitude, site.latitude, site.elevation], minute, minute + 60_000, [Quantity.RA_DEC_UNCERTAINTY, Quantity.PLANE_OF_SKY_ERROR_ELLIPSE], { ...options, baseUrl }, taskSignal), taskSignal),
-			{ timeoutMs: UNCERTAINTY_TIMEOUT_MS, signal, key: `uncertainty:${key}` },
+			{ timeoutMs: UNCERTAINTY_TIMEOUT_MS, signal, key: `uncertainty:${key}`, priority: 'background' },
 		)
 		// Date, the two presence flags, RA and Dec 3σ (″), the semi-major and semi-minor axes (″), and the orientation (°).
 		const row = rows[0] ?? []
@@ -769,7 +769,7 @@ export class MinorBodyFinderService {
 		}
 
 		if (cached && !refresh && this.#now() - cached.fetchedAt < ENRICHMENT_TTL_MS) return cached
-		const result = await this.#queue.run((taskSignal) => this.#queue.online('ssdApi', (baseUrl) => this.#query(url(baseUrl), taskSignal), taskSignal), { timeoutMs: this.#queryTimeoutMs, signal, key: `sbdbquery:${key}` })
+		const result = await this.#queue.run((taskSignal) => this.#queue.online('ssdApi', (baseUrl) => this.#query(url(baseUrl), taskSignal), taskSignal), { timeoutMs: this.#queryTimeoutMs, signal, key: `sbdbquery:${key}`, priority: 'background' })
 		const entry = { result, fetchedAt: this.#now() }
 		this.#queries.set(key, entry)
 		return entry
@@ -809,7 +809,7 @@ export class MinorBodyFinderService {
 		const recent = recentFilter && (await this.#recentDiscoveries(recentFilter, refresh, signal))
 		if (recent && !recent.enrichments && filters.sort === 'firstObserved') throw new MinorBodyFinderTooManyRecentError(recent.count)
 
-		const page = await this.#queue.run((taskSignal) => this.#queue.online('ssdApi', (baseUrl) => this.#observability(observabilityUrl(query, baseUrl), taskSignal), taskSignal), { timeoutMs: this.#observabilityTimeoutMs, signal, key: `sbwobs:${url}` })
+		const page = await this.#queue.run((taskSignal) => this.#queue.online('ssdApi', (baseUrl) => this.#observability(observabilityUrl(query, baseUrl), taskSignal), taskSignal), { timeoutMs: this.#observabilityTimeoutMs, signal, key: `sbwobs:${url}`, priority: 'background' })
 		const fetchedAt = this.#now()
 
 		const rows = page.rows.map((row): MinorBodyFinderRow => {
@@ -843,7 +843,7 @@ export class MinorBodyFinderService {
 		const cached = this.#recent.get(url)
 		if (cached && !refresh && this.#now() - cached.fetchedAt < ENRICHMENT_TTL_MS) return cached
 
-		const result = await this.#queue.run((taskSignal) => this.#queue.online('ssdApi', (baseUrl) => this.#query(query(baseUrl), taskSignal), taskSignal), { timeoutMs: this.#queryTimeoutMs, signal, key: `sbdbquery:${url}` })
+		const result = await this.#queue.run((taskSignal) => this.#queue.online('ssdApi', (baseUrl) => this.#query(query(baseUrl), taskSignal), taskSignal), { timeoutMs: this.#queryTimeoutMs, signal, key: `sbdbquery:${url}`, priority: 'background' })
 		const enrichments = result.count <= RECENT_CANDIDATE_LIMIT ? enrichmentsOf(result.rows) : undefined
 		const entry: CachedRecent = { count: result.count, enrichments, fetchedAt: this.#now() }
 		this.#recent.set(url, entry)

@@ -177,7 +177,7 @@ export class CloseApproachesService {
 
 		if (cached && !refresh && this.#now() - cached.fetchedAt < PAGE_TTL_MS) return cached
 
-		const page = await this.#queue.run((taskSignal) => this.#queue.online('ssdApi', (baseUrl) => this.#download(closeApproachesUrl(query, baseUrl), taskSignal), taskSignal), { timeoutMs: this.#timeoutMs, signal, key: `cad:${url}` })
+		const page = await this.#queue.run((taskSignal) => this.#queue.online('ssdApi', (baseUrl) => this.#download(closeApproachesUrl(query, baseUrl), taskSignal), taskSignal), { timeoutMs: this.#timeoutMs, signal, key: `cad:${url}`, priority: 'background' })
 		const entry = { page, fetchedAt: this.#now() }
 		this.#pages.set(url, entry)
 		return entry

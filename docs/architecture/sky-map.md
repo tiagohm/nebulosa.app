@@ -36,6 +36,7 @@ It is the hub of planning: from it the operator points the mount and hands targe
 - A meteor radiant is a direction, not an object: it is never slewed to, framed, or added to a plan.
 - Handoffs to and from the map never move the Sky clock, the mount, the profile, or its site, except the Show in Sky of the planetary planners, which sets the Sky clock.
 - Every request of the process to JPL (Horizons, SBDB, CAD) goes through one shared queue (`api/src/ssd.ts`), one at a time as its fair-use policy asks; a refusal pauses the queue instead of being retried, so an accurate position may wait.
+- The positions and lookups of the Sky are served before the queued background requests of the tools ([Close Approaches](close-approaches.md), the [Minor Body Finder](minor-body-finder.md)) and the kernel generations of the [SPICE Kernel Library](spice-kernel-library.md), but never stop the one running, so a long tool query can still delay a position until it ends.
 - Offline, Horizons and SBDB are never asked, and a minor body without kernels or cached elements, or a natural satellite without kernels or a theory, has no position.
 - The major moons of Jupiter, Saturn, Uranus, and Neptune that a theory places are drawn on their own, each only once the zoom sets it apart from its planet; any other natural satellite, like a minor body from the search, is drawn once selected and then remembered. On the map a satellite needs a kernel or a theory.
 - Catalog stars stop at magnitude 8.

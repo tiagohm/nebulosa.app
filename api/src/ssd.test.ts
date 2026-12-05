@@ -189,3 +189,52 @@ test('a 503 without a usable Retry-After pauses for the default time', async () 
 	expect(answer).toBeInstanceOf(SsdThrottledError)
 	expect(answer.retryAfter).toBe(30_000)
 })
+
+test('an interactive task runs before the queued background ones, without stopping the one running', async () => {
+	const queue = new SsdRequestQueue()
+	const running = deferred<number>()
+	const background = deferred<number>()
+	const later = deferred<number>()
+	const interactive = deferred<number>()
+	const order: string[] = []
+	const track = (name: string, task: (signal: AbortSignal) => Promise<number>) => (signal: AbortSignal) => (order.push(name), task(signal))
+	const first = queue.run(track('running', running.task), { timeoutMs: 1000, priority: 'background' })
+	await tick()
+	const answers = Promise.allSettled([first, queue.run(track('background', background.task), { timeoutMs: 1000, priority: 'background' }), queue.run(track('later', later.task), { timeoutMs: 1000, priority: 'background' }), queue.run(track('interactive', interactive.task), { timeoutMs: 1000 })])
+
+	await tick()
+	expect(order).toEqual(['running'])
+	expect(running.state.aborted).toBeFalse()
+	running.resolve(1)
+	await tick()
+	expect(order).toEqual(['running', 'interactive'])
+	interactive.resolve(2)
+	await tick()
+	background.resolve(3)
+	await tick()
+	later.resolve(4)
+	await answers
+	expect(order).toEqual(['running', 'interactive', 'background', 'later'])
+})
+
+test('an interactive caller of a queued background task raises it', async () => {
+	const queue = new SsdRequestQueue()
+	const running = deferred<number>()
+	const other = deferred<number>()
+	const shared = deferred<number>()
+	const order: string[] = []
+	const track = (name: string, task: (signal: AbortSignal) => Promise<number>) => (signal: AbortSignal) => (order.push(name), task(signal))
+	const first = queue.run(track('running', running.task), { timeoutMs: 1000 })
+	await tick()
+	const answers = Promise.allSettled([first, queue.run(track('other', other.task), { timeoutMs: 1000, priority: 'background' }), queue.run(track('shared', shared.task), { timeoutMs: 1000, priority: 'background', key: 'k' }), queue.run(track('ignored', shared.task), { timeoutMs: 1000, key: 'k' })])
+
+	await tick()
+	running.resolve(1)
+	await tick()
+	expect(order).toEqual(['running', 'shared'])
+	shared.resolve(2)
+	await tick()
+	other.resolve(3)
+	await answers
+	expect(order).toEqual(['running', 'shared', 'other'])
+})

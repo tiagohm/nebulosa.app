@@ -855,7 +855,7 @@ export class SpiceKernelLibrary implements Disposable {
 		const id = Number(spkId)
 		// The fetch of the queue pauses it when JPL asks to slow down.
 		const options = { headers: this.queue.headers, fetch: (url: string, { signal }: { readonly signal?: AbortSignal }) => this.queue.fetch(url, signal) }
-		const file = await this.queue.run((taskSignal) => this.queue.online('horizons', (baseUrl) => this.#generate(id, window.start, window.end, taskSignal, { ...options, baseUrl }), taskSignal), { timeoutMs: GENERATION_TIMEOUT_MS, signal, key: `spk:${spkId}:${window.start}:${window.end}` })
+		const file = await this.queue.run((taskSignal) => this.queue.online('horizons', (baseUrl) => this.#generate(id, window.start, window.end, taskSignal, { ...options, baseUrl }), taskSignal), { timeoutMs: GENERATION_TIMEOUT_MS, signal, key: `spk:${spkId}:${window.start}:${window.end}`, priority: 'background' })
 		if (!file.spk) throw new SpiceKernelError(file.error?.trim() || 'Horizons did not generate the kernel.', 502, 'generationFailed')
 		return Buffer.from(file.spk, 'base64')
 	}

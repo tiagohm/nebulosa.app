@@ -28,7 +28,7 @@ The tool answers that question for the site and the night, says how well each or
 ## Rules and Limitations
 
 - No list is computed locally: JPL selects and orders the bodies, and keeps at most a fixed number of the first in its order, so a broad search shows a capped list and changing the order asks JPL again.
-- A search runs only when asked, since a broad one holds the shared JPL queue for tens of seconds and delays the Sky's positions meanwhile.
+- A search runs only when asked, since a broad one holds the shared JPL queue for tens of seconds; its requests are background ones, which the Sky's positions pass while queued, but one running is never stopped, so a position asked meanwhile waits for it.
 - A night without a sunset is refused without asking JPL; a polar night is searched.
 - The site goes to JPL rounded to about 1 km.
 - Rise and set are crossings of the search's elevation limit, not of the horizon; times JPL marks as not dark stay marked. Whether JPL refracts that limit is not documented.

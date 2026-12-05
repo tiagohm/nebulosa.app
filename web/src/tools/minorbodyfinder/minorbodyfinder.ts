@@ -1,4 +1,8 @@
 import type {
+	MinorBodyCatalogFilters,
+	MinorBodyCatalogPage,
+	MinorBodyCatalogRequest,
+	MinorBodyCatalogRow,
 	MinorBodyDetailsResponse,
 	MinorBodyFinderEnrichment,
 	MinorBodyFinderErrorCode,
@@ -10,7 +14,10 @@ import type {
 	MinorBodyFinderSort,
 	MinorBodyFinderUncertainty,
 	MinorBodyFinderUncertaintyRequest,
+	MinorBodyObservabilityRequest,
+	MinorBodyObservabilityResponse,
 	ObservabilityMagnitudeKind,
+	ProvisionalDesignationPeriod,
 	SkyPosition,
 	SkyPositionResponse,
 	SmallBodyOrbitClass,
@@ -38,7 +45,9 @@ import { generateKernelFor, generateSpiceKernelBatch, MAX_BATCH_OBJECTS, spiceKe
 // again. What SBDB says of the rows of a page arrives after the page. Every request is behind a guard of its own, so an
 // old answer never replaces a newer one. The list values are JPL's predictions, for the site it was computed for; the
 // position of the object selected is computed by the Sky's ephemeris, and every handoff passes its SPK-ID, never a place.
-// Times are Unix milliseconds (UTC) until they are formatted in the display zone, angles radians, distances AU.
+// Times are Unix milliseconds (UTC) until they are formatted in the display zone, angles radians, distances AU. The
+// Recent Discoveries mode lists, without a night, the bodies SBDB first observed within a span of days, paged by SBDB
+// newest first, and asks JPL on demand whether one of them is observable tonight.
 
 // Rows of a page.
 export const MINOR_BODY_FINDER_PAGE_SIZE = 50
@@ -124,6 +133,24 @@ export interface MinorBodyFinderFailure {
 // them, whose codes the tool shares, or only the message of a request that never reached it.
 function finderFailure(error: unknown): MinorBodyFinderFailure {
 	return closeApproachFailure(error)
+}
+
+// Mode of the tool: the bodies observable on a night, or the recent discoveries without a night.
+export type MinorBodyFinderMode = 'tonight' | 'recent'
+
+// Name of each mode.
+export const MODE_LABELS: Readonly<Record<MinorBodyFinderMode, string>> = { tonight: 'Observable', recent: 'Recent Discoveries' }
+
+// Rows of a page of the recent discoveries.
+export const MINOR_BODY_CATALOG_PAGE_SIZE = 50
+
+// Filters of the recent discoveries being edited.
+export interface MinorBodyCatalogDraft {
+	// Days before today of the first observation used in the orbit.
+	firstObservedWithinDays: number
+	kind: MinorBodyFinderPreferences['kind']
+	group: MinorBodyFinderPreferences['group']
+	numbered: MinorBodyFinderPreferences['numbered']
 }
 
 // Instant the Position section evaluates: the transit of the night, or the real current time.
@@ -215,6 +242,21 @@ export interface MinorBodyFinderState {
 	coverage?: SpiceKernelCoverage
 	// Designations of the rows checked for Prepare Kernels, in the order checked.
 	checked: string[]
+	// Mode shown.
+	mode: MinorBodyFinderMode
+	// Filters of the recent discoveries being edited, those of the page shown, and the page.
+	catalogDraft: MinorBodyCatalogDraft
+	catalogSearch?: MinorBodyCatalogFilters
+	catalogPage: number
+	catalogResult?: MinorBodyCatalogPage
+	catalogLoading: boolean
+	catalogError?: MinorBodyFinderFailure
+	// Recent discovery selected.
+	catalogSelected?: MinorBodyCatalogRow
+	// Whether the recent discovery selected is observable tonight, once asked.
+	catalogTonight?: MinorBodyObservabilityResponse
+	catalogTonightLoading: boolean
+	catalogTonightError?: MinorBodyFinderFailure
 }
 
 // Side effects of the tool, replaced in tests.
@@ -227,6 +269,10 @@ export interface MinorBodyFinderIo {
 
 // Browser implementation of the side effects.
 const browserIo: MinorBodyFinderIo = { fetch: browserFetch, now: () => Date.now() }
+
+// Requests of the page of the recent discoveries shown, and of whether one is observable tonight.
+const catalogGuard = createRequestGuard()
+const catalogTonightGuard = createRequestGuard()
 
 // Requests of the page shown, and of what SBDB says of it.
 const listGuard = createRequestGuard()
@@ -247,7 +293,24 @@ export function initialDraft(now: number, timeZone: string, preferences: MinorBo
 
 // Initial state of the tool.
 export function initialMinorBodyFinderState(): MinorBodyFinderState {
-	return { draft: initialDraft(Date.now(), 'UTC'), page: 1, loading: false, enrichments: {}, enriching: false, objectLoading: false, positionInstant: 'transit', positionLoading: false, motionLoading: false, uncertaintyLoading: false, checked: [] }
+	return {
+		draft: initialDraft(Date.now(), 'UTC'),
+		page: 1,
+		loading: false,
+		enrichments: {},
+		enriching: false,
+		objectLoading: false,
+		positionInstant: 'transit',
+		positionLoading: false,
+		motionLoading: false,
+		uncertaintyLoading: false,
+		checked: [],
+		mode: 'tonight',
+		catalogDraft: { firstObservedWithinDays: 30, kind: 'all', group: 'all', numbered: 'all' },
+		catalogPage: 1,
+		catalogLoading: false,
+		catalogTonightLoading: false,
+	}
 }
 
 // Minor Bodies state of the tab.
@@ -704,4 +767,110 @@ export function formatMinutes(minutes: number) {
 	const hours = Math.floor(minutes / 60)
 	const rest = Math.round(minutes - hours * 60)
 	return hours > 0 ? `${hours} h ${String(rest).padStart(2, '0')} min` : `${rest} min`
+}
+
+// Shows a mode, forgetting the selection of the other, whose object the inspector would otherwise mix up.
+export function setMinorBodyFinderMode(state: MinorBodyFinderState, mode: MinorBodyFinderMode) {
+	if (state.mode === mode) return
+	state.mode = mode
+	clearMinorBodySelection(state)
+	clearMinorBodyCatalogSelection(state)
+}
+
+// Filters of the recent discoveries of a draft.
+export function catalogFilters(draft: Readonly<MinorBodyCatalogDraft>, classes: readonly SmallBodyOrbitClass[] = []): MinorBodyCatalogFilters {
+	return { firstObservedWithinDays: draft.firstObservedWithinDays, kind: draft.kind === 'all' ? undefined : draft.kind, group: draft.group === 'all' ? undefined : draft.group, numbered: draft.numbered === 'all' ? undefined : draft.numbered, classes: classes.length > 0 ? [...classes] : undefined }
+}
+
+// Forgets the recent discovery selected and what is known of it.
+export function clearMinorBodyCatalogSelection(state: MinorBodyFinderState) {
+	catalogTonightGuard.cancel()
+	objectGuard.cancel()
+	state.catalogSelected = undefined
+	state.catalogTonight = undefined
+	state.catalogTonightLoading = false
+	state.catalogTonightError = undefined
+	state.designation = undefined
+	state.object = undefined
+	state.objectLoading = false
+	state.objectError = undefined
+}
+
+// Searches the recent discoveries being edited, from page 1, forgetting the selection.
+export async function searchMinorBodyCatalog(state: MinorBodyFinderState, io: MinorBodyFinderIo = browserIo) {
+	state.catalogSearch = catalogFilters(state.catalogDraft, state.draft.classes)
+	state.catalogPage = 1
+	state.catalogResult = undefined
+	clearMinorBodyCatalogSelection(state)
+	await loadMinorBodyCatalog(state, false, io)
+}
+
+// Reads the page of the recent discoveries shown; `refresh` asks SBDB again. A failure keeps the rows shown.
+export async function loadMinorBodyCatalog(state: MinorBodyFinderState, refresh = false, io: MinorBodyFinderIo = browserIo) {
+	const filters = state.catalogSearch
+	if (!filters) return
+
+	const request = catalogGuard.begin()
+	state.catalogLoading = true
+	state.catalogError = undefined
+	const body: MinorBodyCatalogRequest = { filters, page: state.catalogPage, pageSize: MINOR_BODY_CATALOG_PAGE_SIZE, refresh }
+
+	try {
+		const result = await fetchJson<MinorBodyCatalogPage>(io, '/api/minor-body-finder/catalog', jsonInit('POST', body, request.signal))
+		if (!request.current()) return
+		state.catalogResult = result
+	} catch (error) {
+		if (!request.current()) return
+		state.catalogError = finderFailure(error)
+	}
+
+	state.catalogLoading = false
+}
+
+// Moves to a page of the same recent discoveries; class counts come with the first page only, so they are kept.
+export async function pageMinorBodyCatalog(state: MinorBodyFinderState, page: number, io: MinorBodyFinderIo = browserIo) {
+	const counts = state.catalogResult?.classCounts
+	state.catalogPage = page
+	await loadMinorBodyCatalog(state, false, io)
+	if (state.catalogResult && !state.catalogResult.classCounts && counts) state.catalogResult = { ...state.catalogResult, classCounts: counts }
+}
+
+// Selects a recent discovery and reads its object.
+export async function selectMinorBodyCatalogRow(state: MinorBodyFinderState, row: MinorBodyCatalogRow, io: MinorBodyFinderIo = browserIo) {
+	const same = state.catalogSelected?.designation === row.designation && !state.objectError
+	state.catalogSelected = row
+	if (same) return
+	catalogTonightGuard.cancel()
+	state.catalogTonight = undefined
+	state.catalogTonightLoading = false
+	state.catalogTonightError = undefined
+	await loadMinorBodyObject(state, row.designation, io)
+}
+
+// Asks JPL whether the recent discovery selected is observable from a site on an evening above an elevation (degrees).
+export async function checkMinorBodyTonight(state: MinorBodyFinderState, designation: string, site: SiteLocation, eveningDate: string, elevationMin: number, io: MinorBodyFinderIo = browserIo) {
+	const request = catalogTonightGuard.begin()
+	state.catalogTonightLoading = true
+	state.catalogTonightError = undefined
+	const body: MinorBodyObservabilityRequest = { site: { latitude: site.latitude, longitude: site.longitude, elevation: site.elevation, timeZone: site.timeZone }, eveningDate, elevationMin, designation }
+
+	try {
+		const answer = await fetchJson<MinorBodyObservabilityResponse>(io, '/api/minor-body-finder/observability', jsonInit('POST', body, request.signal))
+		if (!request.current()) return
+		state.catalogTonight = answer
+	} catch (error) {
+		if (!request.current()) return
+		state.catalogTonight = undefined
+		state.catalogTonightError = finderFailure(error)
+	}
+
+	state.catalogTonightLoading = false
+}
+
+// Short names of the months.
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const
+
+// Formats the half-month of a provisional designation, such as "2026 Dec 1–15".
+export function formatDesignated({ year, month, firstDay, lastDay }: ProvisionalDesignationPeriod) {
+	return `${year} ${MONTH_NAMES[month - 1]} ${firstDay}–${lastDay}`
 }

@@ -21,8 +21,8 @@ import { spiceKernelsState } from '../spicekernels/spicekernels'
 import {
 	arcseconds,
 	formatArcseconds,
+	formatDesignated,
 	bodyKernels,
-	exploreMinorBodyOrbit,
 	formatMinutes,
 	formatPredictedMagnitude,
 	generateMinorBodyKernel,
@@ -38,15 +38,14 @@ import {
 	minorBodyFinderState,
 	observingSpan,
 	olderKernelUsed,
-	planMinorBody,
 	type PositionInstant,
 	positionTime,
 	rowEnrichment,
 	selectedIdentity,
-	showMinorBodyInSky,
 	untrailedExposure,
 	VERY_CLOSE_AU,
 } from './minorbodyfinder'
+import { MinorBodyHandoffs } from './MinorBodyHandoffs'
 
 // Inspector of the Minor Bodies tool: what JPL predicts of the row selected for the night, the quality of its orbit, its
 // accurate place now or at transit and its motion through the Sky's ephemeris, the uncertainty of that place, whether a
@@ -120,6 +119,7 @@ function QualitySection({ row }: { readonly row: MinorBodyFinderRow }) {
 			<OptionalDatum label="Condition code">{enrichment.conditionCode}</OptionalDatum>
 			<OptionalDatum label="Data arc">{enrichment.dataArcDays === undefined ? undefined : `${enrichment.dataArcDays} ${enrichment.dataArcDays === 1 ? 'day' : 'days'}`}</OptionalDatum>
 			<OptionalDatum label="First observed">{enrichment.firstObservation}</OptionalDatum>
+			<OptionalDatum label="Designated">{row.designated && formatDesignated(row.designated)}</OptionalDatum>
 			<OptionalDatum label="Orbit solved">{enrichment.solutionDate === undefined ? undefined : formatDateTime(enrichment.solutionDate, 'UTC', false)}</OptionalDatum>
 			{enrichment.poorlyDetermined && <Notice warning>{POOR_ORBIT_NOTE}</Notice>}
 			<Notice>The first observation is the earliest used in the orbit; images found later (precoveries) move it back. A condition code of 6 or more, or an arc under 3 days, is flagged here as poorly determined.</Notice>
@@ -292,20 +292,7 @@ export function MinorBodyFinderInspector({ row, night, site, timeZone }: Inspect
 			<CollapsibleSection id={`${SECTION}.overview`} title="Overview">
 				<ObjectTitle name={found?.body.name ?? row.fullName} kind={kind} designations={designations} designationsTitle="A near-Earth object has a perihelion within 1.3 au. A potentially hazardous asteroid is a screening of orbit and size, not an impact prediction." />
 				{enrichment?.poorlyDetermined && <Notice warning>{POOR_ORBIT_NOTE}</Notice>}
-				<div className="flex flex-wrap gap-2">
-					<Button variant="secondary" disabled={!identity} title="Selects the object in the Sky. Its clock does not change." onClick={() => identity && showMinorBodyInSky(identity, site)}>
-						Show in Sky
-					</Button>
-					<Button variant="secondary" disabled={!identity || transit === undefined} title="Sets the clock of the Sky to the transit of this night and selects the object." onClick={() => identity && showMinorBodyInSky(identity, site, transit)}>
-						Show in Sky at Transit
-					</Button>
-					<Button variant="secondary" disabled={!identity} title="Opens the Observing Planner with this object; it analyzes the night itself." onClick={() => identity && planMinorBody(identity)}>
-						Add to Observing Planner
-					</Button>
-					<Button variant="secondary" disabled={!identity} title="Opens the Orbital Mechanics Explorer on this body's published orbit." onClick={() => identity && exploreMinorBodyOrbit(identity)}>
-						Explore Orbit
-					</Button>
-				</div>
+				<MinorBodyHandoffs identity={identity} site={site} transit={transit} />
 				{!identity && !objectLoading && !failure && <Notice>The actions need the SPK-ID of the object from SBDB.</Notice>}
 				{objectLoading && <Notice>Reading the object from SBDB…</Notice>}
 				{failure && (

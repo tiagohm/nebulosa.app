@@ -1,4 +1,5 @@
 import { observer as horizonsObserver, Quantity } from 'nebulosa/src/adapters/ephemeris/horizons'
+import { type ProvisionalDesignationPeriod, provisionalDesignationPeriod } from 'nebulosa/src/adapters/orbits/mpc'
 import {
 	designationConstraint,
 	type ObservabilityClock,
@@ -13,6 +14,7 @@ import {
 	type SmallBodyObservabilityRow,
 	type SmallBodyOrbitClass,
 	type SmallBodyQueryField,
+	type SmallBodyQueryResult,
 	type SmallBodyQueryRow,
 	smallBodyConstraintText,
 	smallBodyQueryUrl,
@@ -39,7 +41,8 @@ import { answerSsd, ensureSsdAnswer, type SsdErrorCode, SsdOfflineError } from '
 // recent discoveries, whose order by first observation must be global. Identity and details of one object come from SBDB
 // through MinorBodies, and its 3σ sky-plane uncertainty at an instant from Horizons. Every request goes through the JPL queue; while the ephemeris sources are offline, nothing asks JPL
 // and only what was already read is answered. The site goes to JPL rounded to about 1 km. Times are Unix milliseconds
-// (UTC), angles radians, distances AU, magnitudes as JPL predicts them.
+// (UTC), angles radians, distances AU, magnitudes as JPL predicts them. Without a night, the catalog of recent discoveries
+// pages SBDB newest first, and tells for one of them on demand whether it is observable on a night.
 
 // Most rows one list keeps: the first of the order JPL applies, with the count of every match.
 export const MINOR_BODY_FINDER_ROW_LIMIT = 500
@@ -102,6 +105,16 @@ const POOR_DATA_ARC_DAYS = 3
 
 // Data arc under which an orbit without a condition code is poorly determined, in days.
 const UNCODED_POOR_DATA_ARC_DAYS = 10
+
+// Faintest magnitude of the observability of one body: none in practice, since it is asked for whatever its brightness.
+const ANY_MAGNITUDE = 35
+
+// Fields of a row of the catalog of recent discoveries: the enrichment, the full name, the absolute magnitude H of an
+// asteroid or the total magnitude parameters M1 and K1 of a comet, and the perihelion distance and date.
+const CATALOG_FIELDS: readonly SmallBodyQueryField[] = ['spkid', 'pdes', 'full_name', 'kind', 'class', 'neo', 'pha', 'first_obs', 'data_arc', 'condition_code', 'soln_date', 'H', 'M1', 'K1', 'q', 'tp_cal']
+
+// SBDB queries of the catalog kept in memory.
+const QUERY_CACHE_LIMIT = 32
 
 // Fields SBDB adds to a row.
 const ENRICHMENT_FIELDS: readonly SmallBodyQueryField[] = ['spkid', 'pdes', 'kind', 'class', 'neo', 'pha', 'first_obs', 'data_arc', 'condition_code', 'soln_date']
@@ -205,6 +218,81 @@ export interface MinorBodyFinderRow extends Omit<SmallBodyObservabilityRow, 'ris
 	readonly set?: MinorBodyFinderClock
 	// What SBDB says of it, when already read.
 	readonly enrichment?: MinorBodyFinderEnrichment
+	// Half-month its provisional designation was assigned in; absent for a numbered or older designation.
+	readonly designated?: ProvisionalDesignationPeriod
+}
+
+// Body of POST /api/minor-body-finder/observability: whether one body is observable from a site on a night.
+export interface MinorBodyObservabilityRequest {
+	readonly site: MinorBodyFinderSite
+	// Civil date of the evening in the zone of the site, YYYY-MM-DD.
+	readonly eveningDate: string
+	// Lowest elevation in degrees.
+	readonly elevationMin: number
+	// Primary designation of the body.
+	readonly designation: string
+}
+
+// Whether one body is observable on a night: its row, or none.
+export interface MinorBodyObservabilityResponse {
+	readonly night: MinorBodyFinderNight
+	readonly row?: MinorBodyFinderRow
+	// When JPL was read, Unix milliseconds.
+	readonly fetchedAt: number
+}
+
+// Filters of the catalog of recent discoveries.
+export interface MinorBodyCatalogFilters {
+	// Days before today (UTC) of the first observation used in the orbit.
+	readonly firstObservedWithinDays: number
+	readonly kind?: 'a' | 'c'
+	readonly group?: 'neo' | 'pha'
+	readonly numbered?: 'n' | 'u'
+	readonly classes?: readonly SmallBodyOrbitClass[]
+}
+
+// Body of POST /api/minor-body-finder/catalog.
+export interface MinorBodyCatalogRequest {
+	readonly filters: MinorBodyCatalogFilters
+	// 1-based page, and rows per page.
+	readonly page: number
+	readonly pageSize: number
+	// Reads SBDB again whatever the age of the page.
+	readonly refresh: boolean
+}
+
+// One recent discovery, as SBDB publishes it.
+export interface MinorBodyCatalogRow extends MinorBodyFinderEnrichment {
+	// Primary designation and full name.
+	readonly designation: string
+	readonly fullName: string
+	// Absolute magnitude H of an asteroid.
+	readonly absoluteMagnitude?: number
+	// Total magnitude parameters of a comet: M1 (mag) and K1.
+	readonly cometMagnitude?: number
+	readonly cometSlope?: number
+	// Perihelion distance, AU.
+	readonly perihelionDistance?: number
+	// Time of perihelion as SBDB publishes it, a TDB calendar date with a day fraction, such as 2026-12-08.4.
+	readonly perihelionDate?: string
+	// Half-month its provisional designation was assigned in.
+	readonly designated?: ProvisionalDesignationPeriod
+}
+
+// One page of the catalog of recent discoveries.
+export interface MinorBodyCatalogPage {
+	readonly filters: MinorBodyCatalogFilters
+	// Bodies matching the filters, beyond this page.
+	readonly total: number
+	readonly page: number
+	readonly pageSize: number
+	readonly rows: readonly MinorBodyCatalogRow[]
+	// Bodies of each orbit class, on the first page when SBDB lists few enough recent discoveries to read them.
+	readonly classCounts?: Readonly<Record<string, number>>
+	// When SBDB was read, Unix milliseconds.
+	readonly fetchedAt: number
+	readonly source: string
+	readonly sourceVersion: string
 }
 
 // The night of a list, Unix milliseconds.
@@ -449,8 +537,51 @@ function enrichmentsOf(rows: readonly SmallBodyQueryRow[]) {
 	return enrichments
 }
 
+// The query of the bodies observable from a site during a night: the site rounded, the instant of the night, the limits of
+// the filters, the SBDB filter, the most rows kept, and whether a body without a predicted magnitude is left out.
+function observabilityQueryOf(site: MinorBodyFinderSite, night: MinorBodyFinderNight, filters: MinorBodyFinderFilters, filter: SmallBodyFilter, maxOutput: number, magnitudeRequired: boolean): SmallBodyObservabilityQuery {
+	const { field, descending } = SORT_FIELDS[filters.sort]
+	return {
+		latitude: deg(rounded(site.latitude, SITE_DEGREE_DECIMALS)),
+		longitude: deg(rounded(site.longitude, SITE_DEGREE_DECIMALS)),
+		elevation: kilometer(rounded(site.elevation / 1000, SITE_KILOMETER_DECIMALS)),
+		time: observabilityTime(night.time),
+		elevationMin: deg(filters.elevationMin),
+		minutesMin: filters.minutesMin,
+		vmagMax: filters.vmagMax,
+		magnitudeRequired,
+		sort: field,
+		descending,
+		maxOutput,
+		filter,
+	}
+}
+
+// A row of the catalog of an SBDB row with its designation and enrichment.
+function catalogRowOf(row: SmallBodyQueryRow, designation: string, enrichment: MinorBodyFinderEnrichment): MinorBodyCatalogRow {
+	return {
+		...enrichment,
+		designation,
+		fullName: typeof row.full_name === 'string' ? row.full_name.trim() : designation,
+		absoluteMagnitude: sbdbNumber(row.H),
+		cometMagnitude: sbdbNumber(row.M1),
+		cometSlope: sbdbNumber(row.K1),
+		perihelionDistance: sbdbNumber(row.q),
+		perihelionDate: typeof row.tp_cal === 'string' ? row.tp_cal : undefined,
+		designated: provisionalDesignationPeriod(designation),
+	}
+}
+
+// Bodies of each orbit class of an SBDB answer of their classes; undefined when it holds fewer rows than it counts.
+function classCountsOf(result: SmallBodyQueryResult) {
+	if (result.rows.length < result.count) return undefined
+	const counts: Record<string, number> = {}
+	for (const row of result.rows) if (typeof row.class === 'string') counts[row.class] = (counts[row.class] ?? 0) + 1
+	return counts
+}
+
 // The SBDB filter of the filters of a list at `now` (Unix milliseconds).
-function bodyFilter(filters: MinorBodyFinderFilters, now: number): SmallBodyFilter {
+function bodyFilter(filters: Pick<MinorBodyFinderFilters, 'kind' | 'group' | 'numbered' | 'classes' | 'firstObservedWithinDays'>, now: number): SmallBodyFilter {
 	const { kind, group, numbered, classes, firstObservedWithinDays } = filters
 	const constraints = firstObservedWithinDays === undefined ? undefined : { AND: [{ field: 'first_obs', op: 'GE', value: firstObservedSince(now, firstObservedWithinDays) } satisfies SmallBodyConstraint] }
 	return { kind, group, numbered, classes: classes?.length ? classes : undefined, constraints }
@@ -493,6 +624,7 @@ export class MinorBodyFinderService {
 	readonly #results = new LruCache<CachedResult>(RESULT_CACHE_LIMIT)
 	readonly #enrichments = new LruCache<CachedEnrichment>(ENRICHMENT_CACHE_LIMIT)
 	readonly #recent = new LruCache<CachedRecent>(RECENT_CACHE_LIMIT)
+	readonly #queries = new LruCache<{ readonly result: SmallBodyQueryResult; readonly fetchedAt: number }>(QUERY_CACHE_LIMIT)
 	readonly #uncertainties = new LruCache<{ readonly uncertainty: MinorBodyFinderUncertainty; readonly fetchedAt: number }>(UNCERTAINTY_CACHE_LIMIT)
 	readonly #horizons: HorizonsObserver
 
@@ -513,28 +645,8 @@ export class MinorBodyFinderService {
 	// before asking JPL; offline, answers the list already read whatever its age, or rejects with SsdOfflineError.
 	async search(request: MinorBodyFinderRequest, signal?: AbortSignal): Promise<MinorBodyFinderPage> {
 		const { site, filters, page, pageSize, refresh } = request
-		const sun = resolveNight(this.#night, site, filters.eveningDate).sun
-		const time = nightInstant(sun)
-		if (time === undefined) throw new MinorBodyFinderNoNightError()
-
-		const darkness = longestDarkness(sun)
-		const night: MinorBodyFinderNight = { start: sun.start, end: sun.end, sunset: sun.sunset, sunrise: sun.sunrise, darkStart: darkness?.start, darkEnd: darkness?.end, time }
-		const { field, descending } = SORT_FIELDS[filters.sort]
-		const query: SmallBodyObservabilityQuery = {
-			latitude: deg(rounded(site.latitude, SITE_DEGREE_DECIMALS)),
-			longitude: deg(rounded(site.longitude, SITE_DEGREE_DECIMALS)),
-			elevation: kilometer(rounded(site.elevation / 1000, SITE_KILOMETER_DECIMALS)),
-			time: observabilityTime(time),
-			elevationMin: deg(filters.elevationMin),
-			minutesMin: filters.minutesMin,
-			vmagMax: filters.vmagMax,
-			magnitudeRequired: true,
-			sort: field,
-			descending,
-			maxOutput: MINOR_BODY_FINDER_ROW_LIMIT,
-			filter: bodyFilter(filters, this.#now()),
-		}
-
+		const night = this.#nightOf(site, filters.eveningDate)
+		const query = observabilityQueryOf(site, night, filters, bodyFilter(filters, this.#now()), MINOR_BODY_FINDER_ROW_LIMIT, true)
 		const result = await this.#read(query, filters, night, refresh, signal)
 		const rows = filters.sort === 'firstObserved' ? result.rows.toSorted((a, b) => firstObservationKey(b.enrichment).localeCompare(firstObservationKey(a.enrichment))) : result.rows
 		const first = (page - 1) * pageSize
@@ -617,6 +729,62 @@ export class MinorBodyFinderService {
 		return uncertainty
 	}
 
+	// Whether one body is observable from the site during the night of the evening date, above the elevation limit for any
+	// time and at any magnitude, as JPL predicts it: its row, or none. Rejects as search does.
+	async observability(request: MinorBodyObservabilityRequest, signal?: AbortSignal): Promise<MinorBodyObservabilityResponse> {
+		const { site, eveningDate, elevationMin, designation } = request
+		const night = this.#nightOf(site, eveningDate)
+		const filters: MinorBodyFinderFilters = { eveningDate, vmagMax: ANY_MAGNITUDE, elevationMin, minutesMin: 0, sort: 'vmag' }
+		const query = observabilityQueryOf(site, night, filters, { constraints: { OR: [designationConstraint(designation)] } }, 1, false)
+		const result = await this.#read(query, filters, night, false, signal)
+		const row = result.rows[0]
+		return { night: result.night, row: row && this.#withCachedEnrichment(row), fetchedAt: result.fetchedAt }
+	}
+
+	// A page of the bodies first observed within a span of days before today, newest first, from SBDB with the fields of a
+	// catalog, and on its first page the count of each orbit class when SBDB lists few enough of them; cached an hour.
+	// Offline, answers only a page already read, or rejects with SsdOfflineError.
+	async catalog(request: MinorBodyCatalogRequest, signal?: AbortSignal): Promise<MinorBodyCatalogPage> {
+		const { filters, page, pageSize, refresh } = request
+		const filter = bodyFilter(filters, this.#now())
+		const query = (baseUrl?: string) => smallBodyQueryUrl({ fields: CATALOG_FIELDS, sort: ['-first_obs', 'pdes'], limit: pageSize, offset: (page - 1) * pageSize, filter }, baseUrl)
+		const result = await this.#cachedQuery(query, refresh, signal)
+		const classes = page === 1 ? await this.#cachedQuery((baseUrl) => smallBodyQueryUrl({ fields: ['class'], limit: RECENT_CANDIDATE_LIMIT, filter }, baseUrl), refresh, signal) : undefined
+		const rows = result.result.rows.flatMap((row) => {
+			const enrichment = enrichmentOf(row)
+			return enrichment && typeof row.pdes === 'string' ? [catalogRowOf(row, row.pdes, enrichment)] : []
+		})
+		return { filters, total: result.result.count, page, pageSize, rows, classCounts: classes && classCountsOf(classes.result), fetchedAt: result.fetchedAt, source: result.result.signature.source, sourceVersion: result.result.signature.version }
+	}
+
+	// An SBDB query from the cache or SBDB, keyed by its URL at the built-in host and fresh for an hour; offline, the answer
+	// already read whatever its age, or SsdOfflineError.
+	async #cachedQuery(url: (baseUrl?: string) => string, refresh: boolean, signal?: AbortSignal) {
+		const key = url()
+		const cached = this.#queries.get(key)
+
+		if (this.#kernels.current().offline) {
+			if (!cached) throw new SsdOfflineError()
+			return cached
+		}
+
+		if (cached && !refresh && this.#now() - cached.fetchedAt < ENRICHMENT_TTL_MS) return cached
+		const result = await this.#queue.run((taskSignal) => this.#queue.online('ssdApi', (baseUrl) => this.#query(url(baseUrl), taskSignal), taskSignal), { timeoutMs: this.#queryTimeoutMs, signal, key: `sbdbquery:${key}` })
+		const entry = { result, fetchedAt: this.#now() }
+		this.#queries.set(key, entry)
+		return entry
+	}
+
+	// The night of a site whose evening falls on a civil date, with the instant JPL is asked about. Throws
+	// MinorBodyFinderNoNightError when the Sun does not set.
+	#nightOf(site: MinorBodyFinderSite, eveningDate: string): MinorBodyFinderNight {
+		const sun = resolveNight(this.#night, site, eveningDate).sun
+		const time = nightInstant(sun)
+		if (time === undefined) throw new MinorBodyFinderNoNightError()
+		const darkness = longestDarkness(sun)
+		return { start: sun.start, end: sun.end, sunset: sun.sunset, sunrise: sun.sunrise, darkStart: darkness?.start, darkEnd: darkness?.end, time }
+	}
+
 	// A row with the enrichment already read of its designation, whatever its age.
 	#withCachedEnrichment(row: MinorBodyFinderRow): MinorBodyFinderRow {
 		const enrichment = this.#enrichments.get(row.designation)?.enrichment
@@ -653,6 +821,7 @@ export class MinorBodyFinderService {
 				transit: row.transit && clockTime(row.transit, night.time),
 				set: row.set && clockTime(row.set, night.time),
 				enrichment,
+				designated: provisionalDesignationPeriod(row.designation),
 			}
 		})
 
@@ -724,6 +893,20 @@ export function createMinorBodyFinderRoutes(service: MinorBodyFinderService) {
 			POST: async (req: Request) => {
 				const request = (await req.json()) as MinorBodyFinderUncertaintyRequest
 				return await answerSsd(req, () => service.uncertainty(request, req.signal))
+			},
+		},
+		'/api/minor-body-finder/observability': {
+			// Whether one body is observable on a night (MinorBodyObservabilityRequest, MinorBodyObservabilityResponse).
+			POST: async (req: Request) => {
+				const request = (await req.json()) as MinorBodyObservabilityRequest
+				return await answerSsd(req, () => service.observability(request, req.signal), ownFailure)
+			},
+		},
+		'/api/minor-body-finder/catalog': {
+			// A page of the recent discoveries, newest first (MinorBodyCatalogRequest, MinorBodyCatalogPage).
+			POST: async (req: Request) => {
+				const request = (await req.json()) as MinorBodyCatalogRequest
+				return await answerSsd(req, () => service.catalog(request, req.signal))
 			},
 		},
 		'/api/minor-body-finder/objects': {

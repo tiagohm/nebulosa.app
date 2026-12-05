@@ -211,7 +211,14 @@ export type {
 	MinorBodyFinderSort,
 	MinorBodyFinderUncertainty,
 	MinorBodyFinderUncertaintyRequest,
+	MinorBodyCatalogFilters,
+	MinorBodyCatalogPage,
+	MinorBodyCatalogRequest,
+	MinorBodyCatalogRow,
+	MinorBodyObservabilityRequest,
+	MinorBodyObservabilityResponse,
 } from './minorbodyfinder'
+export type { ProvisionalDesignationPeriod } from 'nebulosa/src/adapters/orbits/mpc'
 export type { CloseApproachBody, CloseApproachSort, CloseApproachSortField, ObservabilityMagnitudeKind, SmallBodyOrbitClass } from 'nebulosa/src/adapters/orbits/sbd'
 export type { ConnectionCloseCause, ConnectionErrorCode, ConnectionEvent, ConnectionRegistryEvent, ConnectionStatus, ConnectionType, ConnectRequest, RemoteConnectRequest, SavedConnectRequest } from './connection'
 export type { AlpacaDiscoveryErrorCode, DiscoveredAlpacaDevice, DiscoveredAlpacaServer } from './connection.discovery'

@@ -4,6 +4,7 @@ Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 The Minor Body Finder, shown as Minor Bodies, is a tool of the Planning group that lists the asteroids and comets observable from the active observing site on a chosen night, as the JPL SB Observability API predicts them, and can narrow them to the recent discoveries (`api/src/minorbodyfinder.ts`, `web/src/tools/minorbodyfinder/`).
 A row is one object of one night; its own capability is the selection, and everything after it is a handoff.
+Its Recent Discoveries mode lists, without a night, the objects first observed within a span of days, read from the SBDB Query API newest first, and asks for one of them whether it is observable on the night.
 
 ## Purpose
 
@@ -19,8 +20,9 @@ The tool answers that question for the site and the night, says how well each or
 - Reads whether a kernel of the [SPICE Kernel Library](spice-kernel-library.md) covers the night from the library's mirror and its coverage route, and hands a body to the library's generation form or submits one batch job to it; it never generates or changes a kernel itself.
 - Follows the offline switch of the [Ephemeris Chain](ephemeris-chain.md): offline, only lists, enrichments, objects, and uncertainties already read are answered.
 - Keeps the filters of the last search in the profile's preferences (see [Persistence and State](persistence-and-state.md)); the evening, the results, and the selection live in the tab.
-- Hands off to the Sky (Show in Sky, optionally at transit, which sets the Sky clock), the [Observing Planner](observing-planner.md), the [Orbital Mechanics Explorer](orbital-mechanics-explorer.md), and the SPICE Kernel Library, always by SPK-ID, changing no observer or device.
-- Read-only queries: no operation, event, or device; hosted by the Tools workspace (see [Tools Integration](tools-integration.md)), and needs an observing site.
+- Hands off to the Sky (Show in Sky, optionally at transit, which sets the Sky clock), the [Observing Planner](observing-planner.md), the [Orbital Mechanics Explorer](orbital-mechanics-explorer.md), [Close Approaches](close-approaches.md) (the object's next approach), and the SPICE Kernel Library, always by SPK-ID, changing no observer or device.
+- Decodes the half-month of a provisional designation with the toolkit, as the honest date of a recent discovery that has no discovery record yet.
+- Read-only queries: no operation, event, or device; hosted by the Tools workspace (see [Tools Integration](tools-integration.md)); its night needs an observing site, its recent discoveries do not.
 - The JPL APIs are asked at the hosts of the SSD APIs and of Horizons in [Online Services](online-services.md).
 
 ## Rules and Limitations
@@ -34,4 +36,5 @@ The tool answers that question for the site and the night, says how well each or
 - "Recent" is the first observation used in the orbit, never the orbit's solution date; precoveries move it back. The order by first observation is global only while SBDB lists few enough recent discoveries for one query, and is refused beyond.
 - The constraints on first observation, solution date, and designation that the tool sends are accepted by SBDB but not in its documentation, so a change at JPL breaks the recency filter alone.
 - An orbit is flagged as poorly determined by thresholds on its condition code and data arc that are heuristics of the tool.
+- The recent discoveries are paged by SBDB, which may change between pages, and their class counts are given only when SBDB lists few enough of them for one query.
 - Unconfirmed objects (NEOCP) are not in SBDB and are never listed.

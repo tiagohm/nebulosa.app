@@ -13,6 +13,7 @@ import {
 	type CloseApproachesIo,
 	type CloseApproachesState,
 	closeApproachFailureNotice,
+	consumeCloseApproachHandoff,
 	describeCloseApproachFilters,
 	distanceStep,
 	draftFilters,
@@ -35,6 +36,7 @@ import {
 	selectCloseApproach,
 	setCloseApproachDate,
 	setCloseApproachPeriod,
+	showCloseApproachesOf,
 	showInSky,
 	sortCloseApproaches,
 } from './closeapproaches'
@@ -527,5 +529,38 @@ describe('formats', () => {
 	test('a diameter names its uncertainty only when there is one', () => {
 		expect(formatDiameter(0.34, 0.04)).toBe('0.34 ± 0.04 km')
 		expect(formatDiameter(0.34)).toBe('0.34 km')
+	})
+})
+
+describe('handoff', () => {
+	test('another tool opens the tool on one object, which selects its next approach', async () => {
+		const state = newState()
+		const route = proxy<RouteState>({ route: { workspace: 'tools', tool: 'minor-bodies' } })
+		const paths: unknown[] = []
+		showCloseApproachesOf({ spkId: '20099942', name: '99942 Apophis' }, state, route, { pushState: (_: unknown, __: string, path?: string | URL | null) => void paths.push(path) })
+		expect(route.route).toEqual({ workspace: 'tools', tool: 'close-approaches' })
+		expect(state.pendingObject).toEqual({ spkId: '20099942', name: '99942 Apophis' })
+
+		const { io, urls } = fakeIo((url) => (url.pathname.endsWith('/approaches') ? Response.json(page([row('Earth|99942|220|1', '99942')])) : Response.json(FOUND)))
+		await consumeCloseApproachHandoff(state, io)
+		expect(state.pendingObject).toBeUndefined()
+		expect(state.selected?.designation).toBe('99942')
+		expect(urls[0].pathname).toBe('/api/close-approaches/objects/20099942/approaches')
+		expect(Object.fromEntries(urls[0].searchParams)).toMatchObject({ dateMin: '2026-10-31', dateMax: '2051-12-31', body: 'ALL', sort: 'date' })
+	})
+
+	test('without an approach ahead the last one is selected, and without any the tool says so', async () => {
+		const state = newState()
+		state.pendingObject = { spkId: '1', name: '1 Ceres' }
+		const past = fakeIo((url) => (url.searchParams.get('sort') === 'date' ? Response.json(page([])) : url.pathname.endsWith('/approaches') ? Response.json(page([row('old', '1')])) : Response.json(FOUND)))
+		await consumeCloseApproachHandoff(state, past.io)
+		expect(past.urls[1].searchParams.get('sort')).toBe('-date')
+		expect(state.selected?.id).toBe('old')
+
+		const none = newState()
+		none.pendingObject = { spkId: '1', name: '1 Ceres' }
+		await consumeCloseApproachHandoff(none, fakeIo(() => Response.json(page([]))).io)
+		expect(none.handoffNotice).toBe('JPL lists no close approach of 1 Ceres to any body.')
+		expect(none.selected).toBeUndefined()
 	})
 })

@@ -17,7 +17,8 @@ import { browserSkyIo, fetchSkyPosition, type SkyIo, type SkyState, selectSkyObj
 // one. Distances are AU and times Unix milliseconds (UTC) until they are formatted; the dates of the filters are TDB
 // calendar days, as CAD reads them. The tool hands an object to the Sky only through explicit actions, and how its values
 // are shown belongs to the profile: the zone of its times (resolveDisplayZone against the active observing site) only
-// formats them, and never changes a request. Observability observes from the active site.
+// formats them, and never changes a request. Observability observes from the active site. Another tool may hand over one
+// object by its SPK-ID: the tool then selects its next close approach, or its last one when none is ahead.
 
 // Kilometers per lunar distance, the JPL convention: a mean scale, not the Earth-Moon separation of any instant.
 const LUNAR_DISTANCE_KM = 384_400
@@ -174,6 +175,10 @@ export interface CloseApproachesState {
 	observabilityLoading: boolean
 	// Why the position could not be read.
 	observabilityError?: string
+	// Object another tool handed over, whose close approach to select once the tool opens.
+	pendingObject?: { readonly spkId: string; readonly name: string }
+	// What the tool says about the object handed over: that it has no approach, or why its approaches could not be read.
+	handoffNotice?: string
 }
 
 // Side effects of the tool, replaced in tests.
@@ -536,6 +541,36 @@ export async function loadCloseApproachObservability(state: CloseApproachesState
 	}
 
 	state.observabilityLoading = false
+}
+
+// Years ahead the next close approach of an object handed over is looked for.
+const HANDOFF_YEARS = 25
+
+// Opens Close Approaches on one object by its SPK-ID, where its next close approach is selected; nothing else changes.
+export function showCloseApproachesOf(target: { readonly spkId: string; readonly name: string }, state: CloseApproachesState = closeApproachesState, route: RouteState = routeState, history: Pick<History, 'pushState'> = window.history) {
+	state.pendingObject = { spkId: target.spkId, name: target.name }
+	state.handoffNotice = undefined
+	navigate(route, { workspace: 'tools', tool: 'close-approaches' }, history)
+}
+
+// Selects the close approach of the object handed over: the next one to any body within HANDOFF_YEARS years, else the
+// last one since 1900, so its inspector lists its other approaches; says so when JPL lists none. Does nothing without one.
+export async function consumeCloseApproachHandoff(state: CloseApproachesState, io: CloseApproachesIo = browserIo) {
+	const target = state.pendingObject
+	if (!target) return
+	state.pendingObject = undefined
+	state.handoffNotice = undefined
+	const now = io.now()
+	const today = dayOf(now)
+
+	try {
+		const next = await fetchJson<CloseApproachPageResponse<CloseApproachHistoryFilters>>(io, historyUrl(target.spkId, { dateMin: today, dateMax: `${new Date(now).getUTCFullYear() + HANDOFF_YEARS}-12-31`, body: 'ALL', sort: 'date' }, 1))
+		const approach = next.rows[0] ?? (await fetchJson<CloseApproachPageResponse<CloseApproachHistoryFilters>>(io, historyUrl(target.spkId, { dateMin: '1900-01-01', dateMax: today, body: 'ALL', sort: '-date' }, 1))).rows[0]
+		if (approach) await selectCloseApproach(state, approach, io)
+		else state.handoffNotice = `JPL lists no close approach of ${target.name} to any body.`
+	} catch (error) {
+		state.handoffNotice = `The close approaches of ${target.name} could not be read: ${closeApproachFailureNotice(closeApproachFailure(error)).description}`
+	}
 }
 
 // Places the Sky in a tool: what showing an object changes, replaced in tests.

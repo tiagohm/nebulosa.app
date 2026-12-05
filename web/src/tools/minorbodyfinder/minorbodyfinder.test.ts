@@ -10,7 +10,9 @@ import { generateKernelFor, MAX_BATCH_OBJECTS } from '../spicekernels/spicekerne
 import {
 	arcseconds,
 	bodyKernels,
+	checkMinorBodyTonight,
 	draftFilters,
+	formatDesignated,
 	formatMinutes,
 	formatPredictedMagnitude,
 	initialDraft,
@@ -22,10 +24,14 @@ import {
 	type MinorBodyFinderIo,
 	motionBetween,
 	olderKernelUsed,
+	pageMinorBodyCatalog,
 	positionTime,
+	searchMinorBodyCatalog,
 	searchMinorBodyFinder,
 	selectedIdentity,
+	selectMinorBodyCatalogRow,
 	selectMinorBodyRow,
+	setMinorBodyFinderMode,
 	showMinorBodyInSky,
 	suggestedKernelWindow,
 	toggleMinorBodyChecked,
@@ -255,5 +261,56 @@ describe('sky', () => {
 		const atTransit = handoff()
 		showMinorBodyInSky(body, SITE, Date.UTC(2026, 11, 6, 6, 23), atTransit)
 		expect(atTransit.clock).toMatchObject({ mode: 'fixed', anchor: Date.UTC(2026, 11, 6, 6, 23) })
+	})
+})
+
+describe('recent discoveries', () => {
+	const catalogRow = { ...VESTA, spkId: '54687074', designation: '2026 XP', fullName: '(2026 XP)', poorlyDetermined: true, designated: { year: 2026, month: 12, firstDay: 1, lastDay: 15 } } as const
+
+	test('searches SBDB without a night, keeping the class counts of the first page on the next', async () => {
+		const requests: { readonly url: string; readonly body: { readonly page?: number } }[] = []
+		const io: MinorBodyFinderIo = {
+			now: () => NOW,
+			fetch: (url, init) => {
+				const body = JSON.parse(init?.body as string) as { readonly page: number }
+				requests.push({ url, body })
+				return Promise.resolve(Response.json({ filters: {}, total: 620, page: body.page, pageSize: 50, rows: [catalogRow], classCounts: body.page === 1 ? { APO: 2 } : undefined, fetchedAt: NOW, source: 'SBDB', sourceVersion: '1.0' }))
+			},
+		}
+		const state = proxy(initialMinorBodyFinderState())
+		state.catalogDraft = { firstObservedWithinDays: 7, kind: 'a', group: 'neo', numbered: 'all' }
+		state.draft.classes = ['APO']
+		await searchMinorBodyCatalog(state, io)
+		expect(requests[0]).toEqual({ url: '/api/minor-body-finder/catalog', body: { filters: { firstObservedWithinDays: 7, kind: 'a', group: 'neo', classes: ['APO'] }, page: 1, pageSize: 50, refresh: false } as never })
+		await pageMinorBodyCatalog(state, 2, io)
+		expect(state.catalogResult).toMatchObject({ page: 2, classCounts: { APO: 2 } })
+	})
+
+	test('a new mode forgets the selection of the other', async () => {
+		const state = proxy(initialMinorBodyFinderState())
+		const io: MinorBodyFinderIo = { now: () => NOW, fetch: () => Promise.resolve(Response.json({ kind: 'notFound', message: 'none' })) }
+		await selectMinorBodyRow(state, row('4', VESTA), io)
+		setMinorBodyFinderMode(state, 'recent')
+		expect(state.selected).toBeUndefined()
+		expect(state.object).toBeUndefined()
+		await selectMinorBodyCatalogRow(state, catalogRow, io)
+		expect(state.catalogSelected?.designation).toBe('2026 XP')
+		setMinorBodyFinderMode(state, 'tonight')
+		expect(state.catalogSelected).toBeUndefined()
+	})
+
+	test('asks JPL whether one recent discovery is observable on the evening', async () => {
+		const requests: unknown[] = []
+		const io: MinorBodyFinderIo = { now: () => NOW, fetch: (_url, init) => (requests.push(JSON.parse(init?.body as string)), Promise.resolve(Response.json({ night: NIGHT, fetchedAt: NOW }))) }
+		const state = proxy(initialMinorBodyFinderState())
+		await checkMinorBodyTonight(state, '2026 XP', SITE, '2026-12-05', 25, io)
+		expect(requests[0]).toEqual({ site: { latitude: 39.74, longitude: -104.98, elevation: 1609, timeZone: 'America/Denver' }, eveningDate: '2026-12-05', elevationMin: 25, designation: '2026 XP' })
+		expect(state.catalogTonight).toMatchObject({ night: NIGHT })
+		expect(state.catalogTonight?.row).toBeUndefined()
+	})
+
+	test('a designation names its half-month', () => {
+		expect(formatDesignated({ year: 2026, month: 12, firstDay: 1, lastDay: 15 })).toBe('2026 Dec 1–15')
+		expect(formatDesignated({ year: 2024, month: 2, firstDay: 16, lastDay: 29 })).toBe('2024 Feb 16–29')
 	})
 })

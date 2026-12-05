@@ -1,6 +1,21 @@
 import { describe, expect, test } from 'bun:test'
 import { AstroWeatherNights } from './astroweather.night'
-import { clockTime, createMinorBodyFinderRoutes, designationGroups, enrichmentOf, type MinorBodyFinderEnrichment, type MinorBodyFinderFilters, type MinorBodyFinderPage, type MinorBodyFinderRequest, MinorBodyFinderService, poorlyDetermined, RECENT_CANDIDATE_LIMIT, solutionInstant } from './minorbodyfinder'
+import {
+	clockTime,
+	createMinorBodyFinderRoutes,
+	type MinorBodyCatalogPage,
+	type MinorBodyObservabilityResponse,
+	designationGroups,
+	enrichmentOf,
+	type MinorBodyFinderEnrichment,
+	type MinorBodyFinderFilters,
+	type MinorBodyFinderPage,
+	type MinorBodyFinderRequest,
+	MinorBodyFinderService,
+	poorlyDetermined,
+	RECENT_CANDIDATE_LIMIT,
+	solutionInstant,
+} from './minorbodyfinder'
 import { MinorBodies } from './sky/minorbodies'
 import type { SpiceKernelSnapshot } from './spicekernels.runtime'
 import { SsdRequestQueue } from './ssd'
@@ -67,6 +82,10 @@ function serve(reply: (url: URL) => Response | Promise<Response>) {
 		enrich: async (designations: readonly string[]) => {
 			const response = await routes['/api/minor-body-finder/enrich'].POST(new Request('http://localhost/api/minor-body-finder/enrich', { method: 'POST', body: JSON.stringify({ designations }) }))
 			return (await response.json()) as Record<string, MinorBodyFinderEnrichment>
+		},
+		post: async (path: '/api/minor-body-finder/catalog' | '/api/minor-body-finder/observability', body: unknown) => {
+			const response = await routes[path].POST(new Request(`http://localhost${path}`, { method: 'POST', body: JSON.stringify(body) }))
+			return { status: response.status, body: (await response.json()) as unknown }
 		},
 	}
 }
@@ -306,5 +325,61 @@ describe('uncertainty', () => {
 		expect((await service.uncertainty(request)).semiMajorAxis).toBeDefined()
 		await expect(service.uncertainty({ ...request, spkId: '1' })).rejects.toThrow('offline')
 		expect(asked).toHaveLength(2)
+	})
+})
+
+// A page of the catalog of recent discoveries, or the code of its failure.
+async function catalogOf(server: ReturnType<typeof serve>, body: unknown) {
+	const { status, body: answer } = await server.post('/api/minor-body-finder/catalog', body)
+	return { status, body: answer as MinorBodyCatalogPage & { readonly code?: string } }
+}
+
+// Whether one body is observable on a night.
+async function observabilityOf(server: ReturnType<typeof serve>, body: unknown) {
+	const { status, body: answer } = await server.post('/api/minor-body-finder/observability', body)
+	return { status, body: answer as MinorBodyObservabilityResponse }
+}
+
+describe('recent discoveries', () => {
+	const CATALOG_FIELDS = ['spkid', 'pdes', 'full_name', 'kind', 'class', 'neo', 'pha', 'first_obs', 'data_arc', 'condition_code', 'soln_date', 'H', 'M1', 'K1', 'q', 'tp_cal']
+	const W1 = [1004153, '2026 W1', '     C/2026 W1 (Sun-Gao)', 'cu', 'HYP', null, null, '2026-11-19', '10', null, '2026-11-30 14:42:03', null, '16.7', '10.', '0.673', '2026-12-08.4']
+	const XP = [54687074, '2026 XP', '       (2026 XP)', 'au', 'APO', 'Y', 'N', '2026-12-02', '1', '7', '2026-12-03 05:44:27', '25.31', null, null, '0.701', '2026-01-10.1']
+
+	test('pages SBDB newest first, with the counts of the classes on the first page', async () => {
+		const server = serve((url) => {
+			if (url.searchParams.get('fields') === 'class') return Response.json({ signature: QUERY_SIGNATURE, fields: ['class'], data: [['HYP'], ['APO'], ['APO']], count: 3 })
+			return Response.json({ signature: QUERY_SIGNATURE, fields: CATALOG_FIELDS, data: [XP, W1], count: 620 })
+		})
+		const first = await catalogOf(server, { filters: { firstObservedWithinDays: 30, kind: 'a' }, page: 1, pageSize: 50, refresh: false })
+		expect(first.status).toBe(200)
+		expect(first.body).toMatchObject({ total: 620, page: 1, classCounts: { APO: 2, HYP: 1 } })
+		expect(first.body.rows[0]).toMatchObject({ designation: '2026 XP', fullName: '(2026 XP)', spkId: '54687074', neo: true, absoluteMagnitude: 25.31, perihelionDistance: 0.701, poorlyDetermined: true, designated: { year: 2026, month: 12, firstDay: 1, lastDay: 15 } })
+		expect(first.body.rows[1]).toMatchObject({ designation: '2026 W1', kind: 'comet', cometMagnitude: 16.7, cometSlope: 10, perihelionDate: '2026-12-08.4', designated: { year: 2026, month: 11, firstDay: 16 } })
+		const page = server.urls.find((url) => url.searchParams.get('fields') !== 'class')!
+		expect(Object.fromEntries(page.searchParams)).toMatchObject({ sort: '-first_obs,pdes', limit: '50', 'sb-kind': 'a', 'sb-cdata': '{"AND":["first_obs|GE|2026-11-05"]}' })
+
+		const second = await catalogOf(server, { filters: { firstObservedWithinDays: 30, kind: 'a' }, page: 2, pageSize: 50, refresh: false })
+		expect(second.body.classCounts).toBeUndefined()
+		expect(server.urls.at(-1)!.searchParams.get('limit-from')).toBe('50')
+	})
+
+	test('offline, answers only the pages already read', async () => {
+		const server = serve(() => Response.json({ signature: QUERY_SIGNATURE, fields: CATALOG_FIELDS, data: [XP], count: 1 }))
+		const request = { filters: { firstObservedWithinDays: 7 }, page: 2, pageSize: 50, refresh: false }
+		await server.post('/api/minor-body-finder/catalog', request)
+		server.state.offline = true
+		expect((await server.post('/api/minor-body-finder/catalog', request)).status).toBe(200)
+		expect((await catalogOf(server, { ...request, page: 3 })).body.code).toBe('offline')
+	})
+
+	test('tells whether one body is observable on a night, whatever its brightness', async () => {
+		const server = serve((url) => observability(url.searchParams.get('sb-cdata')?.includes('2026 A2') ? [BOK] : []))
+		const seen = await observabilityOf(server, { site: DENVER, eveningDate: '2026-12-05', elevationMin: 20, designation: '2026 A2' })
+		expect(seen.body.row).toMatchObject({ designation: '2026 A2', designated: { year: 2026, month: 1 } })
+		expect(Object.fromEntries(server.urls[0].searchParams)).toMatchObject({ maxoutput: '1', 'elev-min': '20', 'vmag-max': '35', 'time-min': '0', 'sb-cdata': '{"OR":["pdes|RE|^2026 A2$"]}' })
+		expect(server.urls[0].searchParams.has('mag-required')).toBeFalse()
+		const unseen = await observabilityOf(server, { site: DENVER, eveningDate: '2026-12-05', elevationMin: 20, designation: '2026 ZZ9' })
+		expect(unseen.body.row).toBeUndefined()
+		expect(unseen.body.night.time).toBe(seen.body.night.time)
 	})
 })

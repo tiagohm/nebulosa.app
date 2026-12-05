@@ -14,7 +14,7 @@ import { errorResponse } from './http'
 import { builtInRequest, type OnlineRequest } from './onlineservices'
 import { SPICE_KERNEL_CATALOG, type SpiceCatalogEntry } from './spicekernels.catalog'
 import { downloadElementList, type ElementsBatchResult, integrateElementsBatch, LIST_TIMEOUT_MS, MPC_ELEMENT_LISTS, parseMpcElements, type SpiceElementList, type SpiceElementsObject, type SpiceElementsPreview } from './spicekernels.elements'
-import { type SpiceKernelJob, SpiceKernelJobs, type SpiceKernelJobContext, SpiceKernelQueueFullError } from './spicekernels.jobs'
+import { type SpiceKernelJob, type SpiceKernelJobContext, type SpiceKernelJobFailure, type SpiceKernelJobOutcome, SpiceKernelJobs, SpiceKernelQueueFullError } from './spicekernels.jobs'
 import { integrateMpcKernel, type MpcKernel, MpcKernelError } from './spicekernels.mpc'
 import { inspectSpiceKernel, openSpiceKernel, type SpiceKernelRuntime, type SpiceTargetPhotometry } from './spicekernels.runtime'
 import type { SpiceKernelRecord, SpiceKernelSourceKind, SpiceKernelStore, SpiceSegmentRecord, StagedSpiceKernel } from './spicekernels.store'
@@ -22,7 +22,7 @@ import { SsdBusyError, type SsdRequestQueue, SsdThrottledError } from './ssd'
 
 // SPICE Kernel Library: the server-global set of SPK files the Sky ephemeris evaluates locally. Files come from four
 // explicit actions of an operator, never from a position request: a curated NASA/JPL download, a Horizons small-body
-// generation through the shared JPL queue, an integration on this server of the MPC Orbit Database solution of a small
+// generation through the shared JPL queue (of one body, or of a batch of bodies published together), an integration on this server of the MPC Orbit Database solution of a small
 // body or of the MPC 1-line elements of numbered asteroids (an uploaded file or an MPC list) over the planetary kernels of
 // the library, or an upload. Each is streamed into staging, inspected, renamed into place,
 // recorded, and published as a new runtime generation, one change at a time; a failure leaves the previous generation
@@ -35,7 +35,7 @@ import { SsdBusyError, type SsdRequestQueue, SsdThrottledError } from './ssd'
 
 export type { SpiceCatalogEntry, SpiceCatalogSystem } from './spicekernels.catalog'
 export type { SpiceElementList, SpiceElementsObject, SpiceElementsPreview } from './spicekernels.elements'
-export type { SpiceKernelJob, SpiceKernelJobKind, SpiceKernelJobState, SpiceKernelJobUnit } from './spicekernels.jobs'
+export type { SpiceKernelJob, SpiceKernelJobFailure, SpiceKernelJobKind, SpiceKernelJobState, SpiceKernelJobUnit } from './spicekernels.jobs'
 export type { SpiceKernelRecord, SpiceKernelSourceKind, SpiceKernelState, SpiceSegmentRecord } from './spicekernels.store'
 
 // Longest wait for a curated download without receiving a byte, in milliseconds (2 minutes). The whole download has no
@@ -171,6 +171,28 @@ export interface SpiceKernelGenerateRequest {
 
 // Who integrates a generated small-body kernel.
 export type SpiceKernelGenerationSource = 'horizons' | 'mpc'
+
+// Most bodies one batch generation takes: about one Horizons turn of the JPL queue each, which keeps a batch to minutes.
+export const MAX_BATCH_OBJECTS = 25
+
+// A body of a batch generation: its canonical SBDB SPK-ID, its designation, and the name shown to people.
+export interface SpiceKernelBatchBody {
+	readonly spkId: string
+	readonly designation: string
+	readonly name: string
+}
+
+// Body of POST /api/spice-kernels/generate/batch: the bodies to generate by Horizons, one kernel each, over one window of
+// months after and before today, and what names the job for people.
+export interface SpiceKernelBatchGenerateRequest {
+	readonly label: string
+	readonly bodies: readonly SpiceKernelBatchBody[]
+	readonly months: number
+	// Months of the window before today; none when absent.
+	readonly monthsBefore?: number
+	// Who integrates the orbits: Horizons only.
+	readonly source?: 'horizons'
+}
 
 // Most objects one import of elements may integrate into a kernel: about 80 MB of kernel and a few minutes of integration
 // for two years, which bounds the memory of the job and the size of the file.
@@ -348,6 +370,9 @@ export type SpkGenerator = typeof spkFile
 // Reader of MPC Orbit Database solutions, as orbit of the toolkit's MPC client.
 export type MpcOrbitReader = (designation: string, signal?: AbortSignal) => Promise<MPCOrbitSolution | undefined>
 
+// Reader of the asteroid photometry (H and G) of a small body by its SPK-ID; undefined when it has none, such as a comet.
+export type SpicePhotometryReader = (spkId: string, signal: AbortSignal) => Promise<SpiceTargetPhotometry | undefined>
+
 // Optional dependencies of the library, replaced by tests.
 export interface SpiceKernelLibraryOptions {
 	// Fetch of the curated downloads.
@@ -358,6 +383,8 @@ export interface SpiceKernelLibraryOptions {
 	readonly mpcOrbit?: MpcOrbitReader
 	// Request of the online services the default MPC reader goes through; the built-in hosts by default.
 	readonly online?: OnlineRequest
+	// Reader of the photometry a generated kernel records for its body; none is recorded by default.
+	readonly photometry?: SpicePhotometryReader
 	// Clock, Unix milliseconds.
 	readonly now?: () => number
 	// Longest wait for a curated download without receiving a byte, in milliseconds; DOWNLOAD_STALL_MS by default.
@@ -408,6 +435,7 @@ export class SpiceKernelLibrary implements Disposable {
 	readonly #fetch: NonNullable<SpiceKernelLibraryOptions['fetch']>
 	readonly #generate: SpkGenerator
 	readonly #mpcOrbit: MpcOrbitReader
+	readonly #photometry?: SpicePhotometryReader
 	readonly #now: () => number
 	readonly #downloadStallMs: number
 
@@ -424,6 +452,7 @@ export class SpiceKernelLibrary implements Disposable {
 		this.#generate = options.generate ?? spkFile
 		const online = options.online ?? builtInRequest
 		this.#mpcOrbit = options.mpcOrbit ?? ((designation, signal) => online('mpc', (baseUrl) => mpcOrbit(designation, signal, baseUrl), { signal }))
+		this.#photometry = options.photometry
 		this.#now = options.now ?? Date.now
 		this.#downloadStallMs = options.downloadStallMs ?? DOWNLOAD_STALL_MS
 		this.#jobs = new SpiceKernelJobs((job) => this.publish({ type: 'spiceKernels:jobUpdated', epoch: this.#epoch, revision: ++this.#revision, job }), failureOf, this.#now)
@@ -625,6 +654,17 @@ export class SpiceKernelLibrary implements Disposable {
 		return this.#submit('generate', `generate:${request.spkId}:${window.start}:${window.end}`, label, (context) => this.#generateFile(request, window, label, context))
 	}
 
+	// Starts, or joins, the generation by Horizons of one kernel for each body of a batch, over one window of months around
+	// today, published together in one generation of the set. Throws tooManyObjects beyond MAX_BATCH_OBJECTS.
+	generateBatch(request: SpiceKernelBatchGenerateRequest): SpiceKernelJob {
+		if (request.bodies.length > MAX_BATCH_OBJECTS) throw new SpiceKernelError(`At most ${MAX_BATCH_OBJECTS} bodies can be generated at once.`, 413, 'tooManyObjects')
+		const window = spiceKernelWindow(this.#now(), request.months, request.monthsBefore)
+		const ids = request.bodies.map((e) => e.spkId).toSorted((a, b) => a.localeCompare(b))
+		const intent = Bun.hash(JSON.stringify([ids, window.start, window.end, 'horizons'])).toString(36)
+		const label = `${request.label} (${request.bodies.length} ${request.bodies.length === 1 ? 'body' : 'bodies'})`
+		return this.#submit('generate', `generate-batch:${intent}`, label, (context) => this.#generateBatch(request, window, context), 'objects')
+	}
+
 	// The MPC lists of 1-line asteroid elements the library may download.
 	elementLists(): readonly SpiceElementList[] {
 		return MPC_ELEMENT_LISTS
@@ -734,10 +774,10 @@ export class SpiceKernelLibrary implements Disposable {
 		return result
 	}
 
-	// Submits a job, mapping a full queue.
-	#submit(kind: SpiceKernelJob['kind'], key: string, label: string, task: (context: SpiceKernelJobContext) => Promise<{ kernelId: string; alreadyInstalled: boolean }>) {
+	// Submits a job, mapping a full queue; its progress counts `unit`, the default of its kind when absent.
+	#submit(kind: SpiceKernelJob['kind'], key: string, label: string, task: (context: SpiceKernelJobContext) => Promise<SpiceKernelJobOutcome>, unit?: SpiceKernelJob['unit']) {
 		try {
-			return this.#jobs.submit(kind, key, label, task)
+			return this.#jobs.submit(kind, key, label, task, unit)
 		} catch (error) {
 			if (error instanceof SpiceKernelQueueFullError) throw new SpiceKernelError(error.message, 503, 'queueFull')
 			throw error
@@ -799,20 +839,84 @@ export class SpiceKernelLibrary implements Disposable {
 		}
 	}
 
-	// Asks Horizons for a small-body SPK through the JPL queue, stages it, and publishes it.
+	// Asks Horizons for a small-body SPK through the JPL queue, stages it, and publishes it with the photometry of the body.
 	async #generateFile(request: SpiceKernelGenerateRequest, window: SpiceKernelWindow, label: string, context: SpiceKernelJobContext) {
-		const id = Number(request.spkId)
-		// The fetch of the queue pauses it when JPL asks to slow down.
-		const options = { headers: this.queue.headers, fetch: (url: string, { signal }: { readonly signal?: AbortSignal }) => this.queue.fetch(url, signal) }
-		const file = await this.queue.run((signal) => this.queue.online('horizons', (baseUrl) => this.#generate(id, window.start, window.end, signal, { ...options, baseUrl }), signal), { timeoutMs: GENERATION_TIMEOUT_MS, signal: context.signal, key: `spk:${request.spkId}:${window.start}:${window.end}` })
-
-		if (!file.spk) throw new SpiceKernelError(file.error?.trim() || 'Horizons did not generate the kernel.', 502, 'generationFailed')
-
-		const bytes = Buffer.from(file.spk, 'base64')
+		const bytes = await this.#horizonsFile(request.spkId, window, context.signal)
 		context.progress(bytes.byteLength, bytes.byteLength)
+		const photometry = await this.#photometryOf(request.spkId, context.signal)
 		const staged = await this.store.stage(Bun.randomUUIDv7(), new Blob([bytes]).stream(), context.signal)
 		context.stage('validating')
-		return await this.#exclusive(() => this.#publishFile(staged, { name: label, sourceKind: 'horizons', sourceRef: request.spkId, requestedStart: window.start, requestedEnd: window.end, target: id }, context))
+		return await this.#exclusive(() => this.#publishFile(staged, { name: label, sourceKind: 'horizons', sourceRef: request.spkId, requestedStart: window.start, requestedEnd: window.end, target: Number(request.spkId), photometry }, context))
+	}
+
+	// The SPK Horizons generates for a small body over a window, asked through the JPL queue. Throws generationFailed when
+	// Horizons answers no kernel.
+	async #horizonsFile(spkId: string, window: SpiceKernelWindow, signal: AbortSignal) {
+		const id = Number(spkId)
+		// The fetch of the queue pauses it when JPL asks to slow down.
+		const options = { headers: this.queue.headers, fetch: (url: string, { signal }: { readonly signal?: AbortSignal }) => this.queue.fetch(url, signal) }
+		const file = await this.queue.run((taskSignal) => this.queue.online('horizons', (baseUrl) => this.#generate(id, window.start, window.end, taskSignal, { ...options, baseUrl }), taskSignal), { timeoutMs: GENERATION_TIMEOUT_MS, signal, key: `spk:${spkId}:${window.start}:${window.end}` })
+		if (!file.spk) throw new SpiceKernelError(file.error?.trim() || 'Horizons did not generate the kernel.', 502, 'generationFailed')
+		return Buffer.from(file.spk, 'base64')
+	}
+
+	// The photometry a generated kernel records for its body, by NAIF code; undefined when the body has none or it cannot be
+	// read, which never fails a generation.
+	async #photometryOf(spkId: string, signal: AbortSignal) {
+		if (!this.#photometry) return undefined
+
+		try {
+			const photometry = await this.#photometry(spkId, signal)
+			return photometry && new Map([[Number(spkId), photometry]])
+		} catch (error) {
+			if (signal.aborted) throw error
+			return undefined
+		}
+	}
+
+	// Generates the bodies of a batch one after another, each one turn of the JPL queue, and publishes every kernel obtained
+	// in one generation of the set at the end; a body that fails is named in the outcome and never discards the others. A
+	// cancelled batch publishes nothing. Fails as generationFailed when no body produced a kernel.
+	async #generateBatch(request: SpiceKernelBatchGenerateRequest, window: SpiceKernelWindow, context: SpiceKernelJobContext): Promise<SpiceKernelJobOutcome> {
+		const total = request.bodies.length
+		const files: { readonly spkId: string; readonly staged: StagedSpiceKernel; readonly provenance: Provenance }[] = []
+		const failures: SpiceKernelJobFailure[] = []
+		let published = false
+		context.progress(0, total)
+
+		try {
+			for (const [index, body] of request.bodies.entries()) {
+				context.signal.throwIfAborted()
+
+				try {
+					const bytes = await this.#horizonsFile(body.spkId, window, context.signal)
+					const photometry = await this.#photometryOf(body.spkId, context.signal)
+					const staged = await this.store.stage(Bun.randomUUIDv7(), new Blob([bytes]).stream(), context.signal)
+					files.push({ spkId: body.spkId, staged, provenance: { name: `${body.name} (${body.spkId})`, sourceKind: 'horizons', sourceRef: body.spkId, requestedStart: window.start, requestedEnd: window.end, target: Number(body.spkId), photometry } })
+				} catch (error) {
+					if (context.signal.aborted) throw error
+					failures.push({ spkId: body.spkId, message: failureOf(error).message })
+				}
+
+				context.progress(index + 1, total)
+			}
+
+			if (files.length === 0) throw new SpiceKernelError(`No body could be generated${failures[0] ? `: ${failures[0].message}` : '.'}`, 502, 'generationFailed')
+
+			context.stage('validating')
+			published = true
+			const results = await this.#exclusive(() => this.#publishFiles(files, context))
+			const kernels = results.flatMap((result, index) => {
+				if ('kernelId' in result) return [result]
+				failures.push({ spkId: files[index].spkId, message: failureOf(result.error).message })
+				return []
+			})
+
+			if (kernels.length === 0) throw new SpiceKernelError(`No body could be generated${failures[0] ? `: ${failures[0].message}` : '.'}`, 502, 'generationFailed')
+			return { kernelId: kernels[0].kernelId, alreadyInstalled: kernels.every((e) => e.alreadyInstalled), kernelIds: kernels.map((e) => e.kernelId), failures }
+		} finally {
+			if (!published) for (const { staged } of files) await this.store.discard(staged)
+		}
 	}
 
 	// Integrates the MPC Orbit Database solution of a small body over its own read-only copies of the enabled kernels (so a
@@ -863,7 +967,8 @@ export class SpiceKernelLibrary implements Disposable {
 		const staged = await this.store.stage(Bun.randomUUIDv7(), new Blob([Buffer.from(integrated.bytes)]).stream(), context.signal)
 		context.stage('validating')
 		const provenance = this.#mpcProvenance(designation, solution, integrated)
-		return await this.#exclusive(() => this.#publishFile(staged, { name: label, sourceKind: 'mpc', sourceRef: request.spkId, requestedStart: window.start, requestedEnd: window.end, provenance, target: Number(request.spkId) }, context))
+		const photometry = await this.#photometryOf(request.spkId, context.signal)
+		return await this.#exclusive(() => this.#publishFile(staged, { name: label, sourceKind: 'mpc', sourceRef: request.spkId, requestedStart: window.start, requestedEnd: window.end, provenance, target: Number(request.spkId), photometry }, context))
 	}
 
 	// How an MPC integration was made, for people: the solution, the force model, and the kernels it read.
@@ -939,35 +1044,59 @@ export class SpiceKernelLibrary implements Disposable {
 	// Inspects a staged file, moves it into place, records it, and publishes a new generation. An identical installed file
 	// is returned instead. Removes the staged file on any failure.
 	async #publishFile(staged: StagedSpiceKernel, provenance: Provenance, context?: SpiceKernelJobContext) {
-		try {
-			context?.signal.throwIfAborted()
-			const prepared = await openSpiceKernel(staged.path).catch((error: unknown) => {
-				throw new SpiceKernelError(`Not a usable SPK file: ${Error.isError(error) ? error.message : String(error)}`, 422, 'invalidSpk')
-			})
-			await prepared.source.close()
+		const [result] = await this.#publishFiles([{ staged, provenance }], context)
+		if ('error' in result) throw result.error
+		return result
+	}
 
-			if (provenance.target !== undefined && !prepared.segments.some((e) => e.target === provenance.target)) {
-				throw new SpiceKernelError(`The generated kernel has no segment for ${provenance.target}.`, 502, 'generationFailed')
-			}
+	// Inspects staged files, moves those usable into place, records them, and publishes one new generation for all of them;
+	// an identical installed file is returned instead of its copy. Answers, in order, each kernel or why its file was
+	// refused, whose staged file is then removed. Cancelled before it records anything, it removes every staged file.
+	async #publishFiles(files: readonly { readonly staged: StagedSpiceKernel; readonly provenance: Provenance }[], context?: SpiceKernelJobContext) {
+		const outcomes: ({ readonly record: SpiceKernelRecord; readonly alreadyInstalled: boolean } | { readonly error: unknown })[] = []
+		let inserted = false
 
-			const existing = this.store.kernelBySha(staged.sha256)
+		for (const { staged, provenance } of files) {
+			try {
+				if (!inserted) context?.signal.throwIfAborted()
+				const prepared = await openSpiceKernel(staged.path).catch((error: unknown) => {
+					throw new SpiceKernelError(`Not a usable SPK file: ${Error.isError(error) ? error.message : String(error)}`, 422, 'invalidSpk')
+				})
+				await prepared.source.close()
 
-			if (existing) {
+				if (provenance.target !== undefined && !prepared.segments.some((e) => e.target === provenance.target)) {
+					throw new SpiceKernelError(`The generated kernel has no segment for ${provenance.target}.`, 502, 'generationFailed')
+				}
+
+				const existing = this.store.kernelBySha(staged.sha256)
+
+				if (existing) {
+					await this.store.discard(staged)
+					outcomes.push({ record: existing, alreadyInstalled: true })
+					continue
+				}
+
+				context?.stage('publishing')
+				await this.store.promote(staged)
+				const { target: _, photometry, ...record } = provenance
+				outcomes.push({ record: this.store.insert({ ...record, id: Bun.randomUUIDv7(), sha256: staged.sha256, bytes: staged.bytes, createdAt: this.#now() }, prepared.segments, photometry), alreadyInstalled: false })
+				inserted = true
+			} catch (error) {
 				await this.store.discard(staged)
-				return { kernel: this.#summary(existing, this.store.segments(existing.id)), kernelId: existing.id, alreadyInstalled: true }
+				if (!inserted && context?.signal.aborted) {
+					for (const rest of files.slice(outcomes.length + 1)) await this.store.discard(rest.staged)
+					throw error
+				}
+				outcomes.push({ error })
 			}
+		}
 
-			context?.stage('publishing')
-			await this.store.promote(staged)
-			const { target: _, photometry, ...record } = provenance
-			const kernel = this.store.insert({ ...record, id: Bun.randomUUIDv7(), sha256: staged.sha256, bytes: staged.bytes, createdAt: this.#now() }, prepared.segments, photometry)
+		if (inserted) {
 			await this.#rebuild()
 			this.#changed()
-			return { kernel: this.#summary(kernel, this.store.segments(kernel.id)), kernelId: kernel.id, alreadyInstalled: false }
-		} catch (error) {
-			await this.store.discard(staged)
-			throw error
 		}
+
+		return outcomes.map((e) => ('error' in e ? e : { kernel: this.#summary(e.record, this.store.segments(e.record.id)), kernelId: e.record.id, alreadyInstalled: e.alreadyInstalled }))
 	}
 
 	// Records again which segments of a kernel the toolkit can evaluate, from the descriptors of its file, so a kernel added
@@ -1213,6 +1342,11 @@ export function createSpiceKernelRoutes(library: SpiceKernelLibrary) {
 		'/api/spice-kernels/generate': {
 			// Starts or joins a Horizons small-body generation (SpiceKernelGenerateRequest, SpiceKernelJob); 503 queueFull.
 			POST: (req) => answer(async () => library.generate((await req.json()) as SpiceKernelGenerateRequest), 202),
+		},
+		'/api/spice-kernels/generate/batch': {
+			// Starts or joins the Horizons generation of a batch of bodies, one kernel each (SpiceKernelBatchGenerateRequest,
+			// SpiceKernelJob); 413 tooManyObjects, 503 queueFull.
+			POST: (req) => answer(async () => library.generateBatch((await req.json()) as SpiceKernelBatchGenerateRequest), 202),
 		},
 		'/api/spice-kernels/elements/lists': {
 			GET: () => Response.json(library.elementLists()),

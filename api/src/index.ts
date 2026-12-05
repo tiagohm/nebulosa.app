@@ -490,6 +490,8 @@ export type {
 	SpiceKernelDownloadRequest,
 	SpiceKernelErrorCode,
 	SpiceKernelEvent,
+	SpiceKernelBatchBody,
+	SpiceKernelBatchGenerateRequest,
 	SpiceKernelGenerateRequest,
 	SpiceKernelGenerationSource,
 	SpiceElementList,
@@ -498,6 +500,7 @@ export type {
 	SpiceElementsIntegrateRequest,
 	SpiceKernelImportResponse,
 	SpiceKernelJob,
+	SpiceKernelJobFailure,
 	SpiceKernelJobKind,
 	SpiceKernelJobState,
 	SpiceKernelJobUnit,
@@ -1462,7 +1465,14 @@ const satelliteAutoDownload = new SatelliteAutoDownload(satellites)
 // SPICE Kernel Library: the SPK files of the operational database and its directory, the runtime set the Sky ephemeris
 // evaluates, and the curated downloads and Horizons generations, which share the JPL queue. Its events go through the
 // dispatcher, so an acquisition that ends is also notified.
-const spiceKernelLibrary = new SpiceKernelLibrary(new SpiceKernelStore(database), spiceKernels, publish, ssdRequests, { online: onlineServices.request })
+const spiceKernelLibrary = new SpiceKernelLibrary(new SpiceKernelStore(database), spiceKernels, publish, ssdRequests, {
+	online: onlineServices.request,
+	// The H and G of a generated body, read through the SBDB lookups of the Sky, for the magnitudes of the map.
+	photometry: async (spkId, signal) => {
+		const elements = (await minorBodies.body(spkId, signal))?.elements
+		return elements?.h === undefined ? undefined : { h: elements.h, g: elements.g }
+	},
+})
 
 // Annotation of the image documents with the sky catalog, SkyBoT, and the solar-system bodies of the SPICE Kernel
 // Library and the analytical theories, through the WCS of each image. The small bodies of the kernels are named as the

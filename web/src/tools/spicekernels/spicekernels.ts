@@ -9,8 +9,10 @@ import type {
 	SpiceEvaluation,
 	SpiceEvaluationRequest,
 	SpiceEvaluationResult,
+	SpiceKernelBatchGenerateRequest,
 	SpiceKernelDetails,
 	SpiceKernelGenerateRequest,
+	SpiceKernelGenerationSource,
 	SpiceKernelJob,
 	SpiceKernelLibrarySnapshot,
 	SpiceKernelSummary,
@@ -18,13 +20,15 @@ import type {
 } from 'api'
 import { proxy } from 'valtio'
 import { type ApiFetch, browserFetch, jsonInit, responseError } from '../../http'
+import { navigate, type RouteState, routeState } from '../../shell/route'
 
 // Mirror of the SPICE Kernel Library of the server and the requests this tab sends to it. The library is server-global:
 // this mirror is fed by GET /api/spice-kernels, the spiceKernels:changed events (which make it read the snapshot again)
 // and the spiceKernels:jobUpdated events (which carry a job), and no tab, profile, or route change starts, stops, or
 // changes anything in it. Revisions order the snapshot and the events within one server process (epoch), so a snapshot
 // older than an event already applied never brings back a stale state. A job update changes no kernel, so it never
-// advances the revision of the library the views read again on; it is applied over every snapshot older than it.
+// advances the revision of the library the views read again on; it is applied over every snapshot older than it. Another
+// tool hands a small body to the generation form through the pending handoff of the tab, and generates nothing itself.
 
 // Library known to the tab and the requests in flight.
 export interface SpiceKernelsState {
@@ -155,6 +159,39 @@ async function readElements(run: () => Promise<Response>, fallback: string): Pro
 	} catch {
 		return { ok: false, error: 'The server is unreachable.' }
 	}
+}
+
+// Most bodies one batch generation takes, as the server accepts them (MAX_BATCH_OBJECTS).
+export const MAX_BATCH_OBJECTS = 25
+
+// A small body another tool hands to the generation form, with the options it suggests; the operator may change them all.
+export interface SpiceKernelGenerationHandoff {
+	// The body, already resolved.
+	readonly body: { readonly spkId: string; readonly designation: string; readonly name: string }
+	// Months of the window after today.
+	readonly months: number
+	// Months of the window before today.
+	readonly monthsBefore?: number
+	// Who integrates the orbit.
+	readonly source?: SpiceKernelGenerationSource
+	// What the generation should know, for people, such as an orbit that will be refined soon.
+	readonly note?: string
+}
+
+// Handoff of the tab to the generation form, consumed once the form shows it.
+export const spiceKernelHandoff = proxy<{ pending?: SpiceKernelGenerationHandoff }>({})
+
+// Opens the SPICE Kernel Library on its generation form with a body already resolved and the options suggested; nothing is
+// generated until the operator confirms there.
+export function generateKernelFor(handoff: SpiceKernelGenerationHandoff, state: { pending?: SpiceKernelGenerationHandoff } = spiceKernelHandoff, route: RouteState = routeState, history: Pick<History, 'pushState'> = window.history) {
+	state.pending = JSON.parse(JSON.stringify(handoff)) as SpiceKernelGenerationHandoff
+	navigate(route, { workspace: 'tools', tool: 'spice-kernel-library' }, history)
+}
+
+// Starts, or joins, the Horizons generation of a batch of bodies, one kernel each. Returns its job, or undefined when it
+// could not be started.
+export function generateSpiceKernelBatch(state: SpiceKernelsState, body: SpiceKernelBatchGenerateRequest, request: ApiFetch = browserFetch) {
+	return submit(state, 'generateBatch', () => request('/api/spice-kernels/generate/batch', jsonInit('POST', body)), 'The kernels could not be requested.')
 }
 
 // Starts, or joins, the generation of a small-body kernel. Returns its job, or undefined when it could not be started.

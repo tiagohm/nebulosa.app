@@ -1,7 +1,23 @@
 import { expect, test } from 'bun:test'
 import type { SpiceEvaluation, SpiceKernelJob, SpiceKernelLibrarySnapshot, SpiceKernelSummary } from 'api'
 import { bodyNames, epochDate, epochDateTime, naifName, withMinus } from './format'
-import { activeJobs, applySpiceKernelSnapshot, downloadSpiceKernel, evaluationDifference, findJob, handleSpiceKernelEvent, importSpiceKernel, refreshSpiceKernels, setEphemerisOffline, type SpiceKernelsState, strandedKernels, timelinePlacement, timelineSpan, updateSpiceKernel } from './spicekernels'
+import {
+	activeJobs,
+	applySpiceKernelSnapshot,
+	downloadSpiceKernel,
+	evaluationDifference,
+	findJob,
+	generateSpiceKernelBatch,
+	handleSpiceKernelEvent,
+	importSpiceKernel,
+	refreshSpiceKernels,
+	setEphemerisOffline,
+	type SpiceKernelsState,
+	strandedKernels,
+	timelinePlacement,
+	timelineSpan,
+	updateSpiceKernel,
+} from './spicekernels'
 
 function snapshot(epoch: string, revision: number, jobs: SpiceKernelJob[] = []): SpiceKernelLibrarySnapshot {
 	return { epoch, revision, loading: false, generation: revision, offline: false, bytes: 0, kernels: [], jobs }
@@ -220,4 +236,19 @@ test('epochs read as UTC dates and minutes, and an unreadable epoch as missing',
 	expect(epochDateTime(86_400 * 366 + 3_599)).toBe('2001-01-01 12:58')
 	expect(epochDate(Number.NaN)).toBe('—')
 	expect(epochDateTime(Number.POSITIVE_INFINITY)).toBe('—')
+})
+
+test('a batch generation is one request, and its refusal stays with the batch', async () => {
+	const s = state()
+	const calls: { url: string; init?: RequestInit }[] = []
+	const request = ((url: string, init?: RequestInit) => {
+		calls.push({ url, init })
+		return calls.length === 1 ? respond({ jobId: 'j1', kind: 'generate', unit: 'objects' }, 202) : respond({ error: 'Too many kernel acquisitions are waiting.', code: 'queueFull' }, 503)
+	}) as typeof fetch
+	const body = { label: 'Minor Bodies 2026-12-05', bodies: [{ spkId: '20000004', designation: '4', name: '4 Vesta' }], months: 1, source: 'horizons' } as const
+
+	expect(await generateSpiceKernelBatch(s, body, request)).toMatchObject({ jobId: 'j1' })
+	expect(calls[0]).toMatchObject({ url: '/api/spice-kernels/generate/batch', init: { method: 'POST', body: JSON.stringify(body) } })
+	expect(await generateSpiceKernelBatch(s, body, request)).toBeUndefined()
+	expect(s.errors.generateBatch).toBe('Too many kernel acquisitions are waiting.')
 })

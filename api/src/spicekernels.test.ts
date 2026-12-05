@@ -682,3 +682,86 @@ test('the support of each segment follows the toolkit at start and on verify', a
 	forget()
 	expect((await second.library.verify(kernel.id)).unsupportedSegments).toBe(0)
 })
+
+const VESTA = spkFixture([{ center: 10, target: 20000004, start: -1e9, end: 1e9, position: [3e8, 1e8, 0] }])
+
+test('a generated kernel records the photometry of its body, and a body without one generates all the same', async () => {
+	const files: Record<string, SpkFile> = { '20000001': { spk: CERES.toString('base64') }, '20000004': { spk: VESTA.toString('base64') } }
+	const generate: SpkGenerator = (id) => Promise.resolve(files[id])
+	const photometry = (spkId: string) => (spkId === '20000001' ? Promise.resolve({ h: 3.34, g: 0.12 }) : Promise.reject(new Error('SBDB cannot be reached')))
+	const { library, events } = await started({ generate, photometry })
+
+	expect(await ended(events, library.generate({ spkId: '20000001', name: '1 Ceres', months: 1 }).jobId)).toMatchObject({ state: 'completed' })
+	expect(await ended(events, library.generate({ spkId: '20000004', name: '4 Vesta', months: 1 }).jobId)).toMatchObject({ state: 'completed' })
+	expect(library.runtime.current().photometry).toEqual(new Map([[20000001, { h: 3.34, g: 0.12 }]]))
+})
+
+test('a regenerated body keeps its previous kernel enabled, under the new one', async () => {
+	const generate: SpkGenerator = () => Promise.resolve({ spk: CERES.toString('base64') })
+	let now = Date.UTC(2026, 11, 5)
+	const { library, events } = await started({ generate, now: () => now })
+	const first = await ended(events, library.generate({ spkId: '20000001', name: '1 Ceres', months: 1 }).jobId)
+	now += 86_400_000
+	// Another window of the same body, whose file differs only by its name in the library here.
+	await library.importFile('ceres-copy.bsp', stream(spkFixture([{ center: 10, target: 20000001, start: -1e9, end: 1e9, position: [4.1e8, 0, 0] }])))
+	const kernels = library.snapshot().kernels.filter((e) => e.targets.includes(20000001))
+	expect(kernels.map((e) => e.enabled)).toEqual([true, true])
+	expect(kernels.at(-1)!.priority).toBeGreaterThan(kernels.find((e) => e.id === first.kernelId)!.priority)
+})
+
+test('a batch generates each body in turn and publishes every kernel in one generation, naming the bodies that failed', async () => {
+	const files: Record<string, SpkFile> = { '20000001': { spk: CERES.toString('base64') }, '20000004': { spk: VESTA.toString('base64') }, '20000003': { error: 'No ephemeris for target "3 Juno"' } }
+	const requested: number[] = []
+	const generate: SpkGenerator = (id) => {
+		requested.push(id)
+		return Promise.resolve(files[id])
+	}
+	const { library, events } = await started({ generate, photometry: (spkId) => Promise.resolve(spkId === '20000004' ? { h: 3.25 } : undefined) })
+	const before = events.filter((e) => e.type === 'spiceKernels:changed').length
+	const bodies = [
+		{ spkId: '20000001', designation: '1', name: '1 Ceres' },
+		{ spkId: '20000003', designation: '3', name: '3 Juno' },
+		{ spkId: '20000004', designation: '4', name: '4 Vesta' },
+	]
+	const job = library.generateBatch({ label: 'Minor Bodies 2026-12-05', bodies, months: 1 })
+	expect(job).toMatchObject({ kind: 'generate', unit: 'objects', label: 'Minor Bodies 2026-12-05 (3 bodies)' })
+	expect(library.generateBatch({ label: 'Again', bodies: bodies.toReversed(), months: 1 }).jobId).toBe(job.jobId)
+
+	const done = await ended(events, job.jobId)
+	expect(done).toMatchObject({ state: 'completed', bytes: 3, totalBytes: 3, failures: [{ spkId: '20000003', message: 'No ephemeris for target "3 Juno"' }] })
+	expect(done.kernelIds).toHaveLength(2)
+	expect(requested).toEqual([20000001, 20000003, 20000004])
+	expect(events.filter((e) => e.type === 'spiceKernels:changed').length - before).toBe(1)
+	expect(done.kernelIds!.map((id) => library.details(id).name)).toEqual(['1 Ceres (20000001)', '4 Vesta (20000004)'])
+	expect(library.details(done.kernelIds![1])).toMatchObject({ sourceKind: 'horizons', sourceRef: '20000004', targetNames: { 20000004: '4 Vesta' } })
+	expect(library.runtime.current().photometry).toEqual(new Map([[20000004, { h: 3.25, g: undefined }]]))
+
+	expect(await ended(events, library.generateBatch({ label: 'None', bodies: [bodies[1]], months: 2 }).jobId)).toMatchObject({ state: 'failed', code: 'generationFailed', error: 'No body could be generated: No ephemeris for target "3 Juno"' })
+	expect(() => library.generateBatch({ label: 'Too many', bodies: Array.from({ length: 26 }, () => bodies[0]), months: 1 })).toThrow('At most 25 bodies can be generated at once.')
+})
+
+test('a cancelled batch publishes nothing', async () => {
+	let release: () => void = () => undefined
+	const generate: SpkGenerator = (id, _start, _end, signal) =>
+		id === 20000001
+			? Promise.resolve({ spk: CERES.toString('base64') })
+			: new Promise((resolve, reject) => {
+					release = () => resolve({ spk: VESTA.toString('base64') })
+					signal?.addEventListener('abort', () => reject(signal.reason as Error))
+				})
+	const { library, events, directory } = await started({ generate })
+	const job = library.generateBatch({
+		label: 'Cancelled',
+		bodies: [
+			{ spkId: '20000001', designation: '1', name: '1 Ceres' },
+			{ spkId: '20000004', designation: '4', name: '4 Vesta' },
+		],
+		months: 1,
+	})
+	await Bun.sleep(30)
+	library.cancel(job.jobId)
+	release()
+	expect((await ended(events, job.jobId)).state).toBe('cancelled')
+	expect(library.snapshot().kernels).toBeEmpty()
+	expect(readdirSync(join(directory, 'staging')).length).toBe(0)
+})

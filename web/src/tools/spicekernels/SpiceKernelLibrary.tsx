@@ -18,7 +18,7 @@ import { Calculate } from './Calculate'
 import { type BodyNames, bodyNames, epochDate, naifName, READINESS, SOURCE_LABELS } from './format'
 import { KernelDetails, KernelSegments } from './KernelDetails'
 import { LibrarySection } from './LibrarySection'
-import { fetchSpiceBodies, fetchSpiceCatalog, importSpiceKernel, refreshSpiceKernels, spiceKernelsState, updateSpiceKernel } from './spicekernels'
+import { fetchSpiceBodies, fetchSpiceCatalog, importSpiceKernel, refreshSpiceKernels, spiceKernelHandoff, spiceKernelsState, updateSpiceKernel } from './spicekernels'
 
 // SPICE Kernel Library tool: the SPK files the server evaluates for accurate solar-system positions, shared by every tab
 // and profile. Installed lists them by precedence with their readiness, enabled flag, and coverage, and a selected one
@@ -71,7 +71,8 @@ function useSpiceCatalog(enabled: boolean, revision: number) {
 // SPICE Kernel Library tool.
 export function SpiceKernelLibrary() {
 	const state = useSnapshot(spiceKernelsState)
-	const [section, setSection] = useState<Section>('installed')
+	// A body handed over by another tool opens Add Kernel, where its generation form waits.
+	const [section, setSection] = useState<Section>(() => (spiceKernelHandoff.pending ? 'add' : 'installed'))
 	const [selected, setSelected] = useState<string>()
 	const [selectedBody, setSelectedBody] = useState<number>()
 	const [selectedItem, setSelectedItem] = useState<string>()

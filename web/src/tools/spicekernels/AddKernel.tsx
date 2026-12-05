@@ -1,5 +1,5 @@
 import type { MinorBody, SpiceCatalogItem, SpiceCatalogSystem, SpiceKernelGenerationSource } from 'api'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { formatByteSize, formatDate, formatSentence } from '../../format'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
@@ -17,14 +17,15 @@ import { ElementsImport } from './ElementsImport'
 import { epochDate } from './format'
 import { JobItem, Jobs } from './Jobs'
 import { LibrarySection } from './LibrarySection'
-import { activeJobs, downloadSpiceKernel, findJob, generateSpiceKernel, jobActive, spiceKernelsState } from './spicekernels'
+import { activeJobs, downloadSpiceKernel, findJob, generateSpiceKernel, jobActive, spiceKernelHandoff, spiceKernelsState } from './spicekernels'
 
 // Add Kernel section of the SPICE Kernel Library tool: the acquisitions of the server with their progress first, then the
 // curated NASA/JPL downloads (a selected one opens in the panel with its description, source, and Download), the
 // generation of a small-body kernel over a window of months before and after today, by Horizons or by this server from
 // the MPC Orbit Database, and the import of the MPC elements of numbered asteroids into one kernel. A started acquisition
 // also shows its state where it was started, and leads to the kernel it added. Nothing is downloaded or generated without
-// a click here.
+// a click here: a body another tool hands over only fills the generation form, which says what a new kernel of a body that
+// already has one changes and what it does not.
 
 interface AddKernelProps {
 	// Curated downloads; undefined while they are read.
@@ -36,13 +37,16 @@ interface AddKernelProps {
 	readonly onShowKernel: (id: string) => void
 }
 
-// Add Kernel section.
+// Add Kernel section; a body handed over by another tool puts its generation form before the curated downloads.
 export function AddKernel({ catalog, selected, onSelect, onShowKernel }: AddKernelProps) {
+	const [handedOver] = useState(() => spiceKernelHandoff.pending !== undefined)
+
 	return (
 		<>
 			<Jobs onShowKernel={onShowKernel} />
+			{handedOver && <SmallBody onShowKernel={onShowKernel} />}
 			<Curated catalog={catalog} selected={selected} onSelect={onSelect} />
-			<SmallBody onShowKernel={onShowKernel} />
+			{!handedOver && <SmallBody onShowKernel={onShowKernel} />}
 			<ElementsImport onShowKernel={onShowKernel} />
 		</>
 	)
@@ -231,6 +235,12 @@ const GENERATION_NOTES: Readonly<Record<SpiceKernelGenerationSource, string>> = 
 	mpc: 'This server integrates the current MPC orbit of the body across the window over the planetary kernels of the library, with the asteroids of sb441-n16.bsp when it is installed and the non-gravitational forces of the orbit; the kernel is relative to the Sun.',
 }
 
+// What a new kernel of a body that already has kernels changes: none of them is disabled, removed, or reordered.
+const REGENERATION_WARNING = 'A new kernel takes precedence only where it covers. Outside its window the older kernel, with its older orbit, is still used, and a preference of the body for an older kernel keeps that kernel first. Nothing installed is disabled or removed; change them in Installed or Bodies.'
+
+// Body of the generation form: its SPK-ID, designation, and name.
+type GenerationBody = Pick<MinorBody, 'spkId' | 'designation' | 'name'>
+
 // Outcome of an SBDB search that found no single body, for people: a miss or a failure.
 interface SearchMessage {
 	readonly text: string
@@ -239,18 +249,25 @@ interface SearchMessage {
 
 // Generation of a small-body kernel: an SBDB search that resolves the body to its SPK-ID, then the source and the durations
 // before and after today, with the dates of the window they make. An orbit is refined within months, so a kernel covers a
-// short window and is generated again when it ends. The generation it starts shows its state below the form.
+// short window and is generated again when it ends. A body handed over by another tool skips the search, with the options
+// it suggests. The generation it starts shows its state below the form.
 function SmallBody({ onShowKernel }: { readonly onShowKernel: (id: string) => void }) {
 	const state = useSnapshot(spiceKernelsState)
-	const [query, setQuery] = useState('')
+	const [handoff] = useState(() => spiceKernelHandoff.pending)
+	const [query, setQuery] = useState(handoff?.body.name ?? '')
 	const [searching, setSearching] = useState(false)
 	const [message, setMessage] = useState<SearchMessage>()
 	const [matches, setMatches] = useState<readonly { readonly designation: string; readonly name: string }[]>([])
-	const [body, setBody] = useState<MinorBody>()
-	const [months, setMonths] = useState(DEFAULT_WINDOW_MONTHS)
-	const [monthsBefore, setMonthsBefore] = useState(0)
-	const [source, setSource] = useState<SpiceKernelGenerationSource>('horizons')
+	const [body, setBody] = useState<GenerationBody | undefined>(handoff?.body)
+	const [months, setMonths] = useState(handoff?.months ?? DEFAULT_WINDOW_MONTHS)
+	const [monthsBefore, setMonthsBefore] = useState(handoff?.monthsBefore ?? 0)
+	const [source, setSource] = useState<SpiceKernelGenerationSource>(handoff?.source ?? 'horizons')
+	const [note, setNote] = useState(handoff?.note)
 	const [jobId, setJobId] = useState<string>()
+	// Consumes the handoff once shown.
+	useEffect(() => {
+		if (handoff) spiceKernelHandoff.pending = undefined
+	}, [])
 	const installed = body ? state.snapshot?.kernels.filter((e) => e.targets.includes(Number(body.spkId))) : undefined
 	const job = findJob(state.snapshot, jobId)
 	const running = job !== undefined && jobActive(job)
@@ -262,6 +279,7 @@ function SmallBody({ onShowKernel }: { readonly onShowKernel: (id: string) => vo
 		setMessage(undefined)
 		setMatches([])
 		setBody(undefined)
+		setNote(undefined)
 		setJobId(undefined)
 
 		try {
@@ -276,7 +294,7 @@ function SmallBody({ onShowKernel }: { readonly onShowKernel: (id: string) => vo
 		}
 	}
 
-	async function generate(body: MinorBody) {
+	async function generate(body: GenerationBody) {
 		const started = await generateSpiceKernel(spiceKernelsState, { spkId: body.spkId, name: body.name, designation: body.designation, source, months, monthsBefore })
 		if (started) setJobId(started.jobId)
 	}
@@ -325,6 +343,16 @@ function SmallBody({ onShowKernel }: { readonly onShowKernel: (id: string) => vo
 						{body.name} · SPK-ID {body.spkId}
 					</p>
 					{installed && installed.length > 0 && <Notice>Already covered by {installed.map((e) => `${e.name}${e.start !== undefined && e.end !== undefined ? ` (${epochDate(e.start)} – ${epochDate(e.end)})` : ''}`).join(', ')}.</Notice>}
+					{installed && installed.length > 0 && (
+						<Notice warning className="max-w-3xl">
+							{REGENERATION_WARNING}
+						</Notice>
+					)}
+					{note && (
+						<Notice warning className="max-w-3xl">
+							{note}
+						</Notice>
+					)}
 					<div className="flex flex-wrap items-end gap-2">
 						<Select label="Integrated by" className="w-56" options={GENERATION_SOURCES} value={source} format={(e) => GENERATION_LABELS[e]} onChange={setSource} />
 						<NumberInput label="Duration before today" className="w-48" value={monthsBefore} onChange={(value) => setMonthsBefore(value)} min={0} max={MAX_WINDOW_MONTHS} suffix="months" />

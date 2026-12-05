@@ -1,5 +1,5 @@
 // Acquisition jobs of the SPICE Kernel Library: curated downloads, small-body generations (by Horizons or from an MPC
-// orbit), and integrations of imported element sets, run one at a time
+// orbit, one body or a batch of bodies), and integrations of imported element sets, run one at a time
 // in submission order. A submission whose intent matches a queued or running job joins it instead of starting another.
 // Jobs live in memory only: they survive the tabs that started them but never a restart of the server, whose staging
 // files are cleared at the next start. Progress updates are published at most four times a second; state changes at
@@ -8,16 +8,26 @@
 // Kind of an acquisition.
 export type SpiceKernelJobKind = 'download' | 'generate' | 'integrate'
 
-// What the progress of a job counts: bytes transferred, or the objects of an integration of element sets.
+// What the progress of a job counts: bytes transferred, or the objects of an integration of element sets or of a batch
+// generation.
 export type SpiceKernelJobUnit = 'bytes' | 'objects'
 
 // Lifecycle of a job: waiting its turn, transferring, inspecting the file, recording it, and the three ends.
 export type SpiceKernelJobState = 'queued' | 'running' | 'validating' | 'publishing' | 'completed' | 'failed' | 'cancelled'
 
-// What a finished task produced: the kernel, and whether an identical file was already installed.
+// A body of a batch that produced no kernel, and why, for people.
+export interface SpiceKernelJobFailure {
+	readonly spkId: string
+	readonly message: string
+}
+
+// What a finished task produced: the kernel, and whether an identical file was already installed; for a batch, its first
+// kernel, every kernel, and the bodies that failed.
 export interface SpiceKernelJobOutcome {
-	readonly kernelId: string
+	readonly kernelId?: string
 	readonly alreadyInstalled: boolean
+	readonly kernelIds?: readonly string[]
+	readonly failures?: readonly SpiceKernelJobFailure[]
 }
 
 // One acquisition job as tabs see it.
@@ -37,9 +47,12 @@ export interface SpiceKernelJob {
 	// Progress so far, and in total when known, in the unit of the job.
 	readonly bytes?: number
 	readonly totalBytes?: number
-	// Kernel it produced, when completed.
+	// Kernel it produced, when completed; the first one of a batch.
 	readonly kernelId?: string
 	readonly alreadyInstalled?: boolean
+	// Every kernel a completed batch produced, and its bodies that produced none.
+	readonly kernelIds?: readonly string[]
+	readonly failures?: readonly SpiceKernelJobFailure[]
 	// Why it failed, for people, and its stable code.
 	readonly error?: string
 	readonly code?: string
@@ -106,14 +119,15 @@ export class SpiceKernelJobs implements Disposable {
 			.sort((a, b) => Number(isEnded(a.state)) - Number(isEnded(b.state)) || b.createdAt - a.createdAt)
 	}
 
-	// Submits work under an intent key, or returns the queued or running job with the same key. Throws
-	// SpiceKernelQueueFullError when MAX_QUEUED_SPICE_KERNEL_JOBS are waiting.
-	submit(kind: SpiceKernelJobKind, key: string, label: string, task: SpiceKernelJobTask): SpiceKernelJob {
+	// Submits work under an intent key, or returns the queued or running job with the same key; its progress counts `unit`,
+	// objects for an integration and bytes otherwise by default. Throws SpiceKernelQueueFullError when
+	// MAX_QUEUED_SPICE_KERNEL_JOBS are waiting.
+	submit(kind: SpiceKernelJobKind, key: string, label: string, task: SpiceKernelJobTask, unit: SpiceKernelJobUnit = kind === 'integrate' ? 'objects' : 'bytes'): SpiceKernelJob {
 		for (const entry of this.#entries.values()) if (entry.job.key === key && !isEnded(entry.job.state)) return entry.job
 		if (this.#queue.length >= MAX_QUEUED_SPICE_KERNEL_JOBS) throw new SpiceKernelQueueFullError()
 
 		const now = this.now()
-		const job: SpiceKernelJob = { jobId: Bun.randomUUIDv7(), kind, key, label, state: 'queued', unit: kind === 'integrate' ? 'objects' : 'bytes', createdAt: now, updatedAt: now }
+		const job: SpiceKernelJob = { jobId: Bun.randomUUIDv7(), kind, key, label, state: 'queued', unit, createdAt: now, updatedAt: now }
 		const entry: JobEntry = { job, task, controller: new AbortController(), published: 0 }
 		this.#entries.set(job.jobId, entry)
 		this.#queue.push(entry)
@@ -175,7 +189,7 @@ export class SpiceKernelJobs implements Disposable {
 
 		try {
 			const outcome = await entry.task(context)
-			this.#save(entry, { state: 'completed', kernelId: outcome.kernelId, alreadyInstalled: outcome.alreadyInstalled })
+			this.#save(entry, { state: 'completed', kernelId: outcome.kernelId, alreadyInstalled: outcome.alreadyInstalled, kernelIds: outcome.kernelIds, failures: outcome.failures })
 		} catch (error) {
 			if (signal.aborted) this.#save(entry, { state: 'cancelled' })
 			else {

@@ -8,8 +8,9 @@ import { JOB_STATE_LABELS } from './format'
 import { LibrarySection } from './LibrarySection'
 import { cancelSpiceKernelJob, jobActive, spiceKernelsState } from './spicekernels'
 
-// Acquisitions of the SPICE Kernel Library: a download, a generation, or an integration with its state and progress,
-// its Cancel while it runs, why it failed, and the way to the kernel it added. Shown both where it was started and in the
+// Acquisitions of the SPICE Kernel Library: a download, a generation (of one body or a batch), or an integration with its
+// state and progress, its Cancel while it runs, why it failed or which bodies of a batch failed, and the way to the kernel
+// it added. Shown both where it was started and in the
 // list of the server's acquisitions, since a job outlives the view and the tab that started it.
 
 interface JobItemProps {
@@ -23,7 +24,7 @@ export function JobItem({ job, onShowKernel }: JobItemProps) {
 	const state = useSnapshot(spiceKernelsState)
 	const active = jobActive(job)
 	const fraction = job.bytes !== undefined && job.totalBytes ? job.bytes / job.totalBytes : undefined
-	const outcome = job.state === 'completed' && job.alreadyInstalled ? 'Already installed' : job.state === 'running' && job.unit === 'objects' ? 'Integrating' : JOB_STATE_LABELS[job.state]
+	const outcome = job.state === 'completed' && job.alreadyInstalled ? 'Already installed' : job.state === 'running' && job.unit === 'objects' ? (job.kind === 'generate' ? 'Generating' : 'Integrating') : JOB_STATE_LABELS[job.state]
 	const progress = job.state === 'running' && job.bytes !== undefined ? ` · ${job.unit === 'objects' ? `${job.bytes} of ${job.totalBytes ?? '?'} objects` : `${formatByteSize(job.bytes)}${job.totalBytes ? ` of ${formatByteSize(job.totalBytes)}` : ''}`}` : ''
 	const kernel = job.kernelId !== undefined && state.snapshot?.kernels.some((e) => e.id === job.kernelId) ? job.kernelId : undefined
 
@@ -52,6 +53,11 @@ export function JobItem({ job, onShowKernel }: JobItemProps) {
 			</div>
 			{active && <ProgressBar fraction={job.state === 'running' ? fraction : undefined} />}
 			{job.error && <Notice error>{formatSentence(job.error)}</Notice>}
+			{job.failures && job.failures.length > 0 && (
+				<Notice warning>
+					{job.kernelIds?.length ?? 0} {job.kernelIds?.length === 1 ? 'kernel' : 'kernels'} added. Not generated: {job.failures.map((e) => `SPK-ID ${e.spkId} (${e.message.replace(/\.$/, '')})`).join('; ')}.
+				</Notice>
+			)}
 			{state.errors[`job:${job.jobId}`] && <Notice error>{formatSentence(state.errors[`job:${job.jobId}`])}</Notice>}
 		</div>
 	)

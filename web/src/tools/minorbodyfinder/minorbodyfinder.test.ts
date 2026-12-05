@@ -11,12 +11,16 @@ import {
 	arcseconds,
 	bodyKernels,
 	checkMinorBodyTonight,
+	describeBodyKind,
 	draftFilters,
+	draftLens,
 	formatDesignated,
+	formatEvening,
 	formatMinutes,
 	formatPredictedMagnitude,
 	initialDraft,
 	initialMinorBodyFinderState,
+	keepCurrentMinorBodyList,
 	kernelNightStatus,
 	kernelOutdated,
 	minorBodyDraftPending,
@@ -24,14 +28,15 @@ import {
 	type MinorBodyFinderIo,
 	motionBetween,
 	olderKernelUsed,
+	openingEvening,
 	pageMinorBodyCatalog,
+	poorOrbitFacts,
 	positionTime,
 	searchMinorBodyCatalog,
 	searchMinorBodyFinder,
 	selectedIdentity,
 	selectMinorBodyCatalogRow,
 	selectMinorBodyRow,
-	setMinorBodyFinderMode,
 	showMinorBodyInSky,
 	suggestedKernelWindow,
 	toggleMinorBodyChecked,
@@ -68,7 +73,7 @@ const kernel = (id: string, createdAt: number, start: number, end: number, enabl
 
 describe('filters', () => {
 	test('a new tab asks about tonight with the filters of the profile', () => {
-		expect(initialDraft(NOW, SITE.timeZone)).toEqual({ ...DEFAULT_MINOR_BODY_FINDER_PREFERENCES, classes: [], firstObservedWithinDays: undefined, eveningDate: '2026-12-05' })
+		expect(initialDraft(NOW, SITE.timeZone)).toEqual({ ...DEFAULT_MINOR_BODY_FINDER_PREFERENCES, classes: [], firstObservedWithinDays: undefined, eveningDate: '2026-12-05', observableOnly: true })
 		// Past midnight the night is still the evening before.
 		expect(initialDraft(Date.UTC(2026, 11, 6, 8), SITE.timeZone).eveningDate).toBe('2026-12-05')
 		expect(initialDraft(NOW, 'UTC', { ...DEFAULT_MINOR_BODY_FINDER_PREFERENCES, sort: 'firstObserved' }).sort).toBe('vmag')
@@ -79,7 +84,7 @@ describe('filters', () => {
 		expect(draftFilters({ ...draft, vmagMax: 23 })).toBe('The faintest magnitude must be from 6 to 22.')
 		expect(draftFilters({ ...draft, elevationMin: 85 })).toBe('The lowest elevation must be from 0° to 80°.')
 		expect(draftFilters({ ...draft, minutesMin: -1 })).toBe('The shortest observable time cannot be negative.')
-		expect(draftFilters({ ...draft, sort: 'firstObserved' })).toBe('Order by first observation needs "First observed in the last".')
+		expect(draftFilters({ ...draft, sort: 'firstObserved' })).toBe('Newest first needs a span of "First observed".')
 		expect(draftFilters({ ...draft, kind: 'c', group: 'neo', numbered: 'u', classes: ['JFc'], firstObservedWithinDays: 30, sort: 'firstObserved' })).toEqual({
 			eveningDate: '2026-12-05',
 			vmagMax: 14,
@@ -121,10 +126,64 @@ describe('search', () => {
 		expect(requests[0]).toMatchObject({ url: '/api/minor-body-finder/search', body: { site: { latitude: 39.74, longitude: -104.98, elevation: 1609, timeZone: 'America/Denver' }, page: 1, pageSize: 50, refresh: false, filters: { eveningDate: '2026-12-05', vmagMax: 14 } } })
 		expect(requests[1]).toEqual({ url: '/api/minor-body-finder/enrich', body: { designations: ['2026 XK1'] } })
 		expect(state.enrichments['2026 XK1'].spkId).toBe('54500001')
-		expect(state.checked).toEqual([])
+		expect(state.checked).toEqual(['old'])
 		expect(minorBodyDraftPending(state)).toBeFalse()
 		state.draft.vmagMax = 15
 		expect(minorBodyDraftPending(state)).toBeTrue()
+	})
+
+	test('a new search keeps the rows, stale, until its answer, which keeps a selection it lists', async () => {
+		const pages: ((page: Response) => void)[] = []
+		const io: MinorBodyFinderIo = {
+			now: () => NOW,
+			fetch: (url) =>
+				url.endsWith('/search')
+					? new Promise((resolve) => {
+							pages.push(resolve)
+						})
+					: Promise.resolve(Response.json({ kind: 'notFound', message: 'none' })),
+		}
+		const first: MinorBodyFinderPage = { filters: draftFilters(initialDraft(NOW, 'UTC')) as never, night: NIGHT, total: 2, capped: false, shown: 2, page: 1, pageSize: 50, rows: [row('4', VESTA), row('1', VESTA)], enriched: true, fetchedAt: NOW, source: 'JPL', sourceVersion: '1.0' }
+		const state = proxy(initialMinorBodyFinderState())
+		state.draft = initialDraft(NOW, SITE.timeZone)
+
+		const searched = searchMinorBodyFinder(state, SITE, io)
+		expect(state.loadingSince).toBe(NOW)
+		pages.shift()?.(Response.json(first))
+		await searched
+		await selectMinorBodyRow(state, first.rows[0], io)
+
+		state.draft.vmagMax = 12
+		const again = searchMinorBodyFinder(state, SITE, io)
+		expect(state.stale).toBeTrue()
+		expect(state.result).toEqual(first)
+		expect(state.selected?.designation).toBe('4')
+		const moved = { ...row('4', VESTA), maxObservableMinutes: 100 }
+		pages.shift()?.(Response.json({ ...first, rows: [moved] }))
+		await again
+		expect(state.stale).toBeFalse()
+		expect(state.selected?.maxObservableMinutes).toBe(100)
+
+		state.draft.vmagMax = 10
+		const abandoned = searchMinorBodyFinder(state, SITE, io)
+		keepCurrentMinorBodyList(state)
+		expect(state.search?.filters.vmagMax).toBe(12)
+		expect(state.loading).toBeFalse()
+		pages.shift()?.(Response.json({ ...first, rows: [] }))
+		await abandoned
+		expect(state.result?.rows).toHaveLength(1)
+	})
+
+	test('a tab opens on the coming evening once the Sun has risen', () => {
+		// Sunset 2026-12-05 17:30 and sunrise 2026-12-06 07:10 in Denver.
+		const events = [
+			{ kind: 'sunset', time: Date.UTC(2026, 11, 6, 0, 30) },
+			{ kind: 'sunrise', time: Date.UTC(2026, 11, 6, 14, 10) },
+			{ kind: 'sunset', time: Date.UTC(2026, 11, 7, 0, 30) },
+		] as const
+		expect(openingEvening(Date.UTC(2026, 11, 6, 8), SITE.timeZone, events)).toBe('2026-12-05')
+		expect(openingEvening(Date.UTC(2026, 11, 6, 16), SITE.timeZone, events)).toBe('2026-12-06')
+		expect(openingEvening(Date.UTC(2026, 11, 6, 16), SITE.timeZone, [])).toBe('2026-12-05')
 	})
 
 	test('filters it cannot read change only the reason shown', async () => {
@@ -155,12 +214,21 @@ describe('search', () => {
 
 describe('formats', () => {
 	test('a comet magnitude says whether it is total or nuclear', () => {
-		expect(formatPredictedMagnitude(7.43, 'V')).toBe('7.43')
-		expect(formatPredictedMagnitude(13.8, 'total')).toBe('13.80 T')
-		expect(formatPredictedMagnitude(14.3, 'nuclear')).toBe('14.30 N')
+		expect(formatPredictedMagnitude(7.43, 'V')).toBe('7.4')
+		expect(formatPredictedMagnitude(13.8, 'total')).toBe('13.8 T')
+		expect(formatPredictedMagnitude(14.3, 'nuclear')).toBe('14.3 N')
 		expect(formatPredictedMagnitude(undefined, 'V')).toBeUndefined()
 		expect(formatMinutes(309)).toBe('5 h 09 min')
 		expect(formatMinutes(45)).toBe('45 min')
+	})
+
+	test('an evening names its weekday, a class its name, and a poor orbit its facts', () => {
+		expect(formatEvening('2026-12-04')).toBe('Fri 4 Dec')
+		expect(formatEvening('')).toBe('')
+		expect(describeBodyKind('asteroid', 'APO')).toBe('Asteroid · Apollo (APO)')
+		expect(describeBodyKind('comet', undefined)).toBe('Comet')
+		expect(poorOrbitFacts({ dataArcDays: 1, conditionCode: 7 })).toBe('Orbit from 1 day of observations, condition code 7')
+		expect(poorOrbitFacts({ dataArcDays: undefined, conditionCode: undefined })).toBe('Orbit from an unknown span of observations')
 	})
 
 	test('the position is read at transit, or now, or at the middle of a night without transit', () => {
@@ -278,25 +346,39 @@ describe('recent discoveries', () => {
 			},
 		}
 		const state = proxy(initialMinorBodyFinderState())
-		state.catalogDraft = { firstObservedWithinDays: 7, kind: 'a', group: 'neo', numbered: 'all' }
-		state.draft.classes = ['APO']
-		await searchMinorBodyCatalog(state, io)
+		state.draft = { ...state.draft, firstObservedWithinDays: 7, kind: 'a', group: 'neo', classes: ['APO'], observableOnly: false }
+		expect(draftLens(state.draft)).toBe('recent')
+		expect(await searchMinorBodyCatalog(state, io)).toBeTrue()
+		expect(state.listed).toBe('recent')
+		expect(minorBodyDraftPending(state)).toBeFalse()
+		state.draft.observableOnly = true
+		expect(minorBodyDraftPending(state)).toBeTrue()
 		expect(requests[0]).toEqual({ url: '/api/minor-body-finder/catalog', body: { filters: { firstObservedWithinDays: 7, kind: 'a', group: 'neo', classes: ['APO'] }, page: 1, pageSize: 50, refresh: false } as never })
 		await pageMinorBodyCatalog(state, 2, io)
 		expect(state.catalogResult).toMatchObject({ page: 2, classCounts: { APO: 2 } })
 	})
 
-	test('a new mode forgets the selection of the other', async () => {
+	test('a search of the other list forgets the selection and the rows of the first', async () => {
 		const state = proxy(initialMinorBodyFinderState())
-		const io: MinorBodyFinderIo = { now: () => NOW, fetch: () => Promise.resolve(Response.json({ kind: 'notFound', message: 'none' })) }
+		const page: MinorBodyFinderPage = { filters: draftFilters(initialDraft(NOW, 'UTC')) as never, night: NIGHT, total: 1, capped: false, shown: 1, page: 1, pageSize: 50, rows: [row('4', VESTA)], enriched: true, fetchedAt: NOW, source: 'JPL', sourceVersion: '1.0' }
+		const io: MinorBodyFinderIo = {
+			now: () => NOW,
+			fetch: (url) => Promise.resolve(Response.json(url.endsWith('/search') ? page : url.endsWith('/catalog') ? { filters: {}, total: 1, page: 1, pageSize: 50, rows: [catalogRow], fetchedAt: NOW, source: 'SBDB', sourceVersion: '1.0' } : { kind: 'notFound', message: 'none' })),
+		}
+		await searchMinorBodyFinder(state, SITE, io)
 		await selectMinorBodyRow(state, row('4', VESTA), io)
-		setMinorBodyFinderMode(state, 'recent')
+		state.draft = { ...state.draft, firstObservedWithinDays: 30, observableOnly: false }
+		await searchMinorBodyCatalog(state, io)
 		expect(state.selected).toBeUndefined()
 		expect(state.object).toBeUndefined()
+		expect(state.result).toBeUndefined()
 		await selectMinorBodyCatalogRow(state, catalogRow, io)
 		expect(state.catalogSelected?.designation).toBe('2026 XP')
-		setMinorBodyFinderMode(state, 'tonight')
+		state.draft.observableOnly = true
+		await searchMinorBodyFinder(state, SITE, io)
+		expect(state.listed).toBe('night')
 		expect(state.catalogSelected).toBeUndefined()
+		expect(state.catalogResult).toBeUndefined()
 	})
 
 	test('asks JPL whether one recent discovery is observable on the evening', async () => {

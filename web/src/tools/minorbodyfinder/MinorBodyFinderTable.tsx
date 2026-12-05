@@ -1,4 +1,5 @@
 import type { MinorBodyFinderClock, MinorBodyFinderEnrichment, MinorBodyFinderNight, MinorBodyFinderRow, SpiceKernelSummary } from 'api'
+import { cn } from 'cn'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { formatCount, formatDateTime, formatDegrees, formatFixed, formatLocalTime, formatSentence, MISSING } from '../../format'
@@ -7,15 +8,19 @@ import { navigate, routeState } from '../../shell/route'
 import { EmptyState } from '../../shell/WorkspaceLayout'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
+import { Icon } from '../../ui/Icon'
 import { Modal, ModalActions } from '../../ui/Modal'
 import { Notice } from '../../ui/Notice'
 import { Pager } from '../../ui/Pager'
 import { Cell, Row, Table, type TableColumn } from '../../ui/Table'
+import { useNow } from '../../useNow'
+import { FoldedNote } from '../observingplanner/FoldedNote'
 import { MAX_BATCH_OBJECTS, spiceKernelsState } from '../spicekernels/spicekernels'
 import {
 	bodyKernels,
 	formatMinutes,
 	formatPredictedMagnitude,
+	keepCurrentMinorBodyList,
 	kernelNightStatus,
 	kernelOutdated,
 	loadMinorBodyFinder,
@@ -24,7 +29,9 @@ import {
 	minorBodyFailureNotice,
 	minorBodyFinderState,
 	observingSpan,
+	ORBIT_CLASS_LABELS,
 	pageMinorBodyFinder,
+	poorOrbitFacts,
 	POORLY_DETERMINED_KERNEL_NOTE,
 	prepareMinorBodyKernels,
 	rowEnrichment,
@@ -34,15 +41,17 @@ import {
 } from './minorbodyfinder'
 
 // Table of the Minor Bodies tool: one row per body JPL predicts observable during the night, in JPL's order, paged by the
-// server. What SBDB says of a row (its class, first observation, and orbit quality) fills in once its page is enriched.
-// Rise and set are the crossings of the elevation limit of the search; a time while it is not dark is dimmed. A row whose SPK-ID is
-// known can be checked for Prepare Kernels, which submits one job to the SPICE Kernel Library after a confirmation. A
-// failure keeps the rows shown under a notice naming it.
+// server. What SBDB says of a row (its class, first observation, and orbit quality) fills in once its page is enriched,
+// and says so meanwhile. Rise and set are the crossings of the elevation limit of the search; a time while it is not dark
+// is dimmed and marked "tw". A new search keeps the rows, dimmed, until its answer replaces them, and can be abandoned.
+// Select for Kernels shows a box on each row whose SPK-ID is known; Prepare Kernels submits one job to the SPICE Kernel
+// Library after a confirmation. A failure keeps the rows shown under a notice naming it.
 
-// What the times of the window are.
-const WINDOW_HELP = 'When the object is above the elevation limit of the search while dark, UT converted to the display zone. A dimmed time is when it is not dark.'
+// What the columns are, for the operator who cannot hover a header.
+const COLUMN_HELP =
+	'V mag is the predicted magnitude: V for an asteroid, T (total, coma included) or N (nuclear) for a comet. Above is when the object is above the elevation limit of the search while dark, in the display zone; a dimmed time marked tw falls in twilight or day. Dark time is the time it stays above that limit while dark. Elong. is the angle from the Sun, Moon the angle from the Moon, Distance the distance from the site. First observed is the first observation used in the orbit, and Arc the span of the observations; the warning mark beside a name flags a poorly determined orbit. Kernel says whether a kernel of the SPICE Kernel Library covers the night.'
 
-// Shows a time of the night in a zone, dimmed when it is not dark; `fallback` names a missing crossing.
+// Shows a time of the night in a zone, dimmed and marked "tw" when it is not dark; `fallback` names a missing crossing.
 function NightTime({ clock, timeZone, fallback }: { readonly clock?: MinorBodyFinderClock; readonly timeZone: string; readonly fallback: string }) {
 	if (!clock) return <span className="text-ink-300">{fallback}</span>
 	const text = formatLocalTime(clock.time, timeZone, clock.time, false)
@@ -50,7 +59,7 @@ function NightTime({ clock, timeZone, fallback }: { readonly clock?: MinorBodyFi
 		<span>{text}</span>
 	) : (
 		<span className="text-ink-300" title="Not dark: twilight or day">
-			{text}
+			{text} tw
 		</span>
 	)
 }
@@ -61,6 +70,11 @@ function kernelText(kernels: readonly SpiceKernelSummary[], night: MinorBodyFind
 	if (status === 'none') return undefined
 	const outdated = kernels[0] && kernelOutdated(kernels[0], enrichment)
 	return { text: status === 'covers' ? (outdated ? 'Outdated' : 'Covers') : 'Other dates', tone: status === 'covers' && !outdated ? 'text-success' : 'text-warning' }
+}
+
+// Words of a poorly determined orbit, for the mark beside the name.
+export function poorOrbitTitle(enrichment: Pick<MinorBodyFinderEnrichment, 'dataArcDays' | 'conditionCode'>) {
+	return `Poorly determined: ${poorOrbitFacts(enrichment).toLowerCase()}. Check its uncertainty before imaging.`
 }
 
 interface BodyRowProps {
@@ -77,26 +91,38 @@ function BodyRow({ row, night, timeZone }: BodyRowProps) {
 	const kernel = enrichment && kernelText(bodyKernels(library.snapshot?.kernels, enrichment.spkId), night, enrichment)
 	const checked = state.checked.includes(row.designation)
 	const full = !checked && state.checked.length >= MAX_BATCH_OBJECTS
-	const badges = enrichment ? [enrichment.kind === 'comet' ? 'Comet' : undefined, enrichment.orbitClass, enrichment.neo ? 'NEO' : undefined, enrichment.pha ? 'PHA' : undefined].filter(Boolean).join(' · ') : state.enriching ? '…' : MISSING
+	const unknown = state.enriching ? '…' : MISSING
+	const badges = enrichment ? [enrichment.kind === 'comet' ? 'Comet' : undefined, enrichment.orbitClass, enrichment.neo ? 'NEO' : undefined, enrichment.pha ? 'PHA' : undefined].filter(Boolean).join(' · ') : unknown
 
 	return (
 		<Row selected={state.selected?.id === row.id} onSelect={() => void selectMinorBodyRow(minorBodyFinderState, row)}>
-			<Cell className="py-1">
-				<span className="inline-flex" onClick={(event) => event.stopPropagation()}>
-					<Checkbox
-						label={`Prepare the kernel of ${row.fullName}`}
-						hideLabel
-						checked={checked}
-						disabled={!enrichment || full}
-						title={!enrichment ? 'Its SPK-ID is not known yet' : full ? `At most ${MAX_BATCH_OBJECTS} objects at once` : 'Prepare its kernel with the others checked'}
-						onChange={() => toggleMinorBodyChecked(minorBodyFinderState, row.designation)}
-					/>
+			{state.selectingKernels && (
+				<Cell className="py-1">
+					<span className="inline-flex" onClick={(event) => event.stopPropagation()}>
+						<Checkbox
+							label={`Prepare the kernel of ${row.fullName}`}
+							hideLabel
+							checked={checked}
+							disabled={!enrichment || full}
+							title={!enrichment ? 'Its SPK-ID is not known yet' : full ? `At most ${MAX_BATCH_OBJECTS} objects at once` : 'Prepare its kernel with the others checked'}
+							onChange={() => toggleMinorBodyChecked(minorBodyFinderState, row.designation)}
+						/>
+					</span>
+				</Cell>
+			)}
+			<Cell className="max-w-64 min-w-36 whitespace-nowrap text-ink-100" title={row.fullName}>
+				<span className="flex items-center gap-1.5">
+					<span className="min-w-0 truncate">{row.fullName}</span>
+					{enrichment?.poorlyDetermined && (
+						<span className="flex flex-none text-warning" title={poorOrbitTitle(enrichment)}>
+							<Icon name="warning" className="size-3.5" />
+						</span>
+					)}
 				</span>
 			</Cell>
-			<Cell className="max-w-64 truncate text-ink-100" title={row.fullName}>
-				{row.fullName}
+			<Cell className="whitespace-nowrap max-md:hidden" title={enrichment?.orbitClass && ORBIT_CLASS_LABELS[enrichment.orbitClass as keyof typeof ORBIT_CLASS_LABELS]}>
+				{badges}
 			</Cell>
-			<Cell className="whitespace-nowrap max-md:hidden">{badges}</Cell>
 			<Cell numeric className="whitespace-nowrap text-ink-100" title={MAGNITUDE_KIND_NOTES[row.magnitudeKind]}>
 				{formatPredictedMagnitude(row.magnitude, row.magnitudeKind) ?? MISSING}
 			</Cell>
@@ -118,32 +144,31 @@ function BodyRow({ row, night, timeZone }: BodyRowProps) {
 			<Cell numeric className="whitespace-nowrap max-md:hidden">
 				{formatFixed(row.topocentricDistance, 3)} AU
 			</Cell>
-			<Cell className="whitespace-nowrap max-md:hidden">{enrichment?.firstObservation ?? MISSING}</Cell>
-			<Cell numeric className={enrichment?.poorlyDetermined ? 'whitespace-nowrap text-warning max-md:hidden' : 'whitespace-nowrap max-md:hidden'} title={enrichment?.poorlyDetermined ? 'Poorly determined orbit: the predicted place may be off by arcminutes or more' : undefined}>
-				{enrichment?.dataArcDays === undefined ? MISSING : `${enrichment.dataArcDays} d`}
-				{enrichment?.poorlyDetermined && ' ⚠'}
+			<Cell className="whitespace-nowrap max-md:hidden">{enrichment ? (enrichment.firstObservation ?? MISSING) : unknown}</Cell>
+			<Cell numeric className={cn('whitespace-nowrap max-md:hidden', enrichment?.poorlyDetermined && 'text-warning')}>
+				{enrichment ? (enrichment.dataArcDays === undefined ? MISSING : `${enrichment.dataArcDays} d`) : unknown}
 			</Cell>
 			<Cell className={`whitespace-nowrap max-lg:hidden ${kernel?.tone ?? ''}`}>{kernel?.text ?? ''}</Cell>
 		</Row>
 	)
 }
 
-// Columns of the table, with the elevation limit of the search.
-function columns(elevationMin: number): readonly TableColumn[] {
+// Columns of the table, with the elevation limit of the search and whether the rows show their kernel boxes.
+function columns(elevationMin: number, selecting: boolean): readonly TableColumn[] {
 	return [
-		{ key: 'check', label: '' },
+		...(selecting ? [{ key: 'check', label: '' }] : []),
 		'Object',
 		{ key: 'class', label: 'Class', className: 'max-md:hidden' },
-		{ key: 'v', label: 'V', numeric: true },
-		{ key: 'window', label: <span title={WINDOW_HELP}>Above {elevationMin}°</span> },
+		{ key: 'v', label: 'V mag', numeric: true },
+		{ key: 'window', label: `Above ${elevationMin}°` },
 		{ key: 'transit', label: 'Transit', className: 'max-sm:hidden' },
-		{ key: 'observable', label: 'Observable', numeric: true, className: 'max-sm:hidden' },
+		{ key: 'observable', label: 'Dark time', numeric: true, className: 'max-sm:hidden' },
 		{ key: 'elongation', label: 'Elong.', numeric: true, className: 'max-lg:hidden' },
 		{ key: 'moon', label: 'Moon', numeric: true, className: 'max-lg:hidden' },
 		{ key: 'distance', label: 'Distance', numeric: true, className: 'max-md:hidden' },
-		{ key: 'first', label: <span title="First observation used in the orbit">First observed</span>, className: 'max-md:hidden' },
-		{ key: 'arc', label: <span title="Data arc of the orbit">Arc</span>, numeric: true, className: 'max-md:hidden' },
-		{ key: 'kernel', label: <span title="Whether a kernel of the SPICE Kernel Library covers this night">Kernel</span>, className: 'max-lg:hidden' },
+		{ key: 'first', label: 'First observed', className: 'max-md:hidden' },
+		{ key: 'arc', label: 'Arc', numeric: true, className: 'max-md:hidden' },
+		{ key: 'kernel', label: 'Kernel', className: 'max-lg:hidden' },
 	]
 }
 
@@ -154,32 +179,70 @@ interface MinorBodyFinderTableProps {
 	readonly site: SiteLocation
 }
 
-// Count, order, night, and source of the list, with Prepare Kernels.
+// Seconds since a read started, while it runs.
+function useElapsedSeconds(since: number | undefined) {
+	const now = useNow(since !== undefined)
+	return since === undefined ? 0 : Math.max(0, Math.round((now - since) / 1000))
+}
+
+// Count, order, night, and source of the list, the read under way, Refresh, and the kernel selection.
 function ResultsBar({ timeZone, site }: MinorBodyFinderTableProps) {
-	const { result, loading, search, checked } = useSnapshot(minorBodyFinderState)
+	const { result, loading, loadingSince, stale, previous, search, checked, selectingKernels, enriching } = useSnapshot(minorBodyFinderState)
 	const [confirming, setConfirming] = useState(false)
+	const elapsed = useElapsedSeconds(loadingSince)
 	const moved = search && locationKey(search.site) !== locationKey(site)
 
-	if (!result) return <div className="flex-none border-b border-line-100 px-4 py-2 text-xs leading-5 text-ink-300">{loading ? 'Asking JPL which bodies are observable…' : 'Choose the filters and Search.'}</div>
+	if (!result) return null
 
 	const { night } = result
 	const span = `${formatDateTime(night.sunset ?? night.start, timeZone, false)} – ${formatDateTime(night.sunrise ?? night.end, timeZone, false)}`
+	const count = `${formatCount(result.total)} observable, showing ${result.capped ? `the first ${formatCount(result.shown)}` : formatCount(result.shown)} by ${SORT_LABELS[result.filters.sort].toLowerCase()}${result.capped ? '. Narrow the filters to see the rest.' : ''}`
 
 	return (
-		<div className="flex flex-none flex-wrap items-end justify-between gap-2 border-b border-line-100 px-4 py-2">
-			<div className="flex min-w-0 flex-col gap-0.5 text-xs leading-5 text-ink-300">
-				<p className="m-0 text-ink-200">
-					{loading ? 'Asking JPL…' : `${formatCount(result.total)} observable, showing ${result.capped ? `the first ${formatCount(result.shown)}` : formatCount(result.shown)} by ${SORT_LABELS[result.filters.sort].toLowerCase()}`}
-					{result.capped && '. Narrow the filters to see the rest.'}
-				</p>
-				<p className="m-0">
-					Night {span} · {result.source} {result.sourceVersion} · read {formatDateTime(result.fetchedAt, timeZone)}
-					{moved && search && ` · computed for ${search.site.name ?? 'another site'}`}
-				</p>
+		<div className="flex flex-none flex-col gap-1 border-b border-line-100 px-4 py-2">
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<div className="flex min-w-64 flex-1 flex-col gap-0.5 text-xs leading-5 text-ink-300">
+					<p className="m-0 text-ink-200">{loading && stale ? `Searching JPL, ${elapsed} s. The list below is the previous search.` : loading ? `Reading the page from JPL, ${elapsed} s.` : count}</p>
+					<p className="m-0">
+						Night {span} · {result.source} {result.sourceVersion} · read {formatDateTime(result.fetchedAt, timeZone)}
+						{moved && search && ` · computed for ${search.site.name ?? 'another site'}`}
+					</p>
+					{enriching && <p className="m-0">Reading classes, first observations, and orbit quality from SBDB…</p>}
+				</div>
+				<div className="flex flex-wrap items-center gap-2">
+					{stale && previous && loading && (
+						<Button variant="secondary" title="Abandons the answer of this search and keeps the list shown; JPL still finishes it." onClick={() => keepCurrentMinorBodyList(minorBodyFinderState)}>
+							Keep Current List
+						</Button>
+					)}
+					<Button variant="secondary" disabled={loading} title={loading ? 'Reading the list from JPL.' : 'Reads the list shown from JPL again.'} onClick={() => void loadMinorBodyFinder(minorBodyFinderState, true)}>
+						Refresh
+					</Button>
+					{selectingKernels ? (
+						<>
+							<Button
+								variant="secondary"
+								onClick={() => {
+									minorBodyFinderState.selectingKernels = false
+									minorBodyFinderState.checked = []
+								}}
+							>
+								Cancel
+							</Button>
+							<Button variant="secondary" disabled={checked.length === 0} title={checked.length === 0 ? 'Check the rows whose kernels to prepare' : 'Generates a kernel for each checked object in the SPICE Kernel Library'} onClick={() => setConfirming(true)}>
+								Prepare Kernels ({checked.length})
+							</Button>
+						</>
+					) : (
+						result.rows.length > 0 && (
+							<Button variant="secondary" title="Shows a box on each row, to prepare the kernels of several objects together in the SPICE Kernel Library." onClick={() => (minorBodyFinderState.selectingKernels = true)}>
+								Select for Kernels
+							</Button>
+						)
+					)}
+				</div>
 			</div>
-			<Button variant="secondary" disabled={checked.length === 0} title={checked.length === 0 ? 'Check the rows whose kernels to prepare' : `Generates a kernel for each checked object in the SPICE Kernel Library`} onClick={() => setConfirming(true)}>
-				Prepare Kernels ({checked.length})
-			</Button>
+			<FoldedNote summary="What the columns are">{COLUMN_HELP}</FoldedNote>
 			<PrepareKernels open={confirming} onClose={() => setConfirming(false)} night={night} />
 		</div>
 	)
@@ -192,7 +255,8 @@ interface PrepareKernelsProps {
 }
 
 // Confirmation of Prepare Kernels: the objects checked, those whose kernel already covers the night (left out unless
-// chosen), the fixed options, and the warnings; Generate submits one library job and leads to its Jobs.
+// chosen), the fixed options, and the warnings; Generate submits one library job, ends the selection, and leads to its
+// Jobs.
 function PrepareKernels({ open, onClose, night }: PrepareKernelsProps) {
 	const state = useSnapshot(minorBodyFinderState)
 	const library = useSnapshot(spiceKernelsState)
@@ -219,7 +283,12 @@ function PrepareKernels({ open, onClose, night }: PrepareKernelsProps) {
 			state.search.filters.eveningDate,
 		)
 		setSubmitting(false)
-		if (job) setJobId(job.jobId)
+
+		if (job) {
+			setJobId(job.jobId)
+			minorBodyFinderState.selectingKernels = false
+			minorBodyFinderState.checked = []
+		}
 	}
 
 	function close() {
@@ -279,22 +348,32 @@ function PrepareKernels({ open, onClose, night }: PrepareKernelsProps) {
 	)
 }
 
-// Action of a failure: Retry when reading again can help, or the way to the offline switch.
-function FailureAction({ retry, offline }: { readonly retry: boolean; readonly offline: boolean }) {
-	if (offline) {
-		return (
-			<Button variant="secondary" onClick={() => navigate(routeState, { workspace: 'settings', section: 'ephemeris-sources' })}>
-				Open Ephemeris Sources
-			</Button>
-		)
-	}
+// Actions of a failure: Retry when reading again can help, or the way to the offline switch, and the way back to the
+// list shown when a new search failed.
+function FailureActions({ retry, offline }: { readonly retry: boolean; readonly offline: boolean }) {
+	const { stale, previous } = useSnapshot(minorBodyFinderState)
 
-	return retry ? <Button onClick={() => void loadMinorBodyFinder(minorBodyFinderState)}>Retry</Button> : undefined
+	return (
+		<>
+			{stale && previous && (
+				<Button variant="secondary" title="Returns to the search of the list shown." onClick={() => keepCurrentMinorBodyList(minorBodyFinderState)}>
+					Keep Current List
+				</Button>
+			)}
+			{offline && (
+				<Button variant="secondary" onClick={() => navigate(routeState, { workspace: 'settings', section: 'ephemeris-sources' })}>
+					Open Ephemeris Sources
+				</Button>
+			)}
+			{!offline && retry && <Button onClick={() => void loadMinorBodyFinder(minorBodyFinderState)}>Retry</Button>}
+		</>
+	)
 }
 
 // Bodies of the page shown, or why there are none.
 export function MinorBodyFinderTable({ timeZone, site }: MinorBodyFinderTableProps) {
-	const { result, loading, error, search, enrichmentError } = useSnapshot(minorBodyFinderState)
+	const { result, loading, loadingSince, stale, error, enrichmentError, selectingKernels } = useSnapshot(minorBodyFinderState)
+	const elapsed = useElapsedSeconds(loadingSince)
 	const rows = result?.rows ?? []
 	const notice = error && minorBodyFailureNotice(error)
 
@@ -306,9 +385,10 @@ export function MinorBodyFinderTable({ timeZone, site }: MinorBodyFinderTablePro
 					<div className="min-w-64 flex-1">
 						<Notice error>
 							{notice.title}: {notice.description}
+							{stale && ' The list below is the previous search.'}
 						</Notice>
 					</div>
-					<FailureAction retry={notice.retry} offline={notice.offline} />
+					<FailureActions retry={notice.retry} offline={notice.offline} />
 				</div>
 			)}
 			{enrichmentError && rows.length > 0 && (
@@ -316,13 +396,22 @@ export function MinorBodyFinderTable({ timeZone, site }: MinorBodyFinderTablePro
 					<Notice warning>Classes, first observations, and orbit quality are unavailable: {enrichmentError}</Notice>
 				</div>
 			)}
-			{notice && rows.length === 0 && <EmptyState title={notice.title} description={notice.description} action={<FailureAction retry={notice.retry} offline={notice.offline} />} />}
-			{!error && !result && <EmptyState title={loading ? 'Asking JPL' : 'No search yet'} description={loading ? 'A broad search can take about 30 s.' : 'Set the night and the filters, then Search.'} />}
+			{notice && rows.length === 0 && <EmptyState title={notice.title} description={notice.description} action={<FailureActions retry={notice.retry} offline={notice.offline} />} />}
+			{!error && !result && <EmptyState title={loading ? `Asking JPL, ${elapsed} s` : 'No search yet'} description={loading ? 'A broad search can take about 30 s; the JPL requests of the Sky go ahead of it.' : 'Set the night and the filters, then Search.'} />}
 			{!error && result && rows.length === 0 && (
-				<EmptyState title="No object matches" description={result.total > 0 ? 'This page is past the last row.' : `Nothing brighter than V ${result.filters.vmagMax} stays above ${result.filters.elevationMin}° for ${result.filters.minutesMin} min this night. Try a fainter magnitude or a lower elevation.`} />
+				<EmptyState
+					title="No object matches"
+					description={
+						result.total > 0
+							? 'This page is past the last row.'
+							: result.filters.firstObservedWithinDays === undefined
+								? `Nothing brighter than V ${result.filters.vmagMax} mag stays above ${result.filters.elevationMin}° for ${result.filters.minutesMin} min this night. Try a fainter magnitude or a lower elevation.`
+								: `No body first observed in the last ${result.filters.firstObservedWithinDays} days is brighter than V ${result.filters.vmagMax} mag and above ${result.filters.elevationMin}° for ${result.filters.minutesMin} min this night. Recent discoveries are faint: try a fainter magnitude, or leave the night out.`
+					}
+				/>
 			)}
 			{rows.length > 0 && result && (
-				<Table className="flex-1 rounded-none border-0" columns={columns(search?.filters.elevationMin ?? result.filters.elevationMin)}>
+				<Table className={cn('flex-1 rounded-none border-0 transition-opacity duration-150', stale && 'opacity-60')} columns={columns(result.filters.elevationMin, selectingKernels)}>
 					{rows.map((row) => (
 						<BodyRow key={row.id} row={row} night={result.night} timeZone={timeZone} />
 					))}
@@ -330,7 +419,7 @@ export function MinorBodyFinderTable({ timeZone, site }: MinorBodyFinderTablePro
 			)}
 			{result && result.shown > MINOR_BODY_FINDER_PAGE_SIZE && (
 				<div className="flex flex-none justify-center border-t border-line-100 px-4 py-2 empty:hidden">
-					<Pager page={result.page - 1} total={result.shown} pageSize={result.pageSize} noun="objects" loading={loading} onPage={(index) => void pageMinorBodyFinder(minorBodyFinderState, index + 1)} />
+					<Pager page={result.page - 1} total={result.shown} pageSize={result.pageSize} noun="objects" loading={loading || stale} onPage={(index) => void pageMinorBodyFinder(minorBodyFinderState, index + 1)} />
 				</div>
 			)}
 		</div>

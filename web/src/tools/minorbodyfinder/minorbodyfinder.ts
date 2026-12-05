@@ -23,15 +23,18 @@ import type {
 	SmallBodyOrbitClass,
 	SpiceKernelCoverage,
 	SpiceKernelSummary,
+	SunEvent,
 } from 'api'
 import { proxy } from 'valtio'
 import { type ApiFetch, browserFetch, fetchJson, jsonInit } from '../../http'
 import { type GeographicLocation, type SiteLocation, siteObserver } from '../../location/site'
+import { zonedWallTime } from '../../location/zone'
 import { DEFAULT_MINOR_BODY_FINDER_PREFERENCES, MINOR_BODY_FINDER_ELEVATION_RANGE, MINOR_BODY_FINDER_VMAG_RANGE, type MinorBodyFinderPreferences } from '../../profile/schema'
 import { navigate, type RouteState, routeState } from '../../shell/route'
 import { setSkyTime, type SkyClock, skyClock, skyTime } from '../../sky/clock'
 import { createRequestGuard } from '../../sky/selection'
 import { browserSkyIo, fetchSkyPosition, type SkyIo, type SkyState, selectSkyObject, skyState } from '../../sky/sky'
+import { fetchSunEvents } from '../../sky/sunEvents'
 import { type CloseApproachFailureNotice, closeApproachFailure, closeApproachFailureNotice } from '../closeapproaches/closeapproaches'
 import { addToObservingPlanner, tonight } from '../observingplanner/observingplanner'
 import { exploreMinorBody } from '../orbitalmechanics/orbitalmechanics.sources'
@@ -45,9 +48,10 @@ import { generateKernelFor, generateSpiceKernelBatch, MAX_BATCH_OBJECTS, spiceKe
 // again. What SBDB says of the rows of a page arrives after the page. Every request is behind a guard of its own, so an
 // old answer never replaces a newer one. The list values are JPL's predictions, for the site it was computed for; the
 // position of the object selected is computed by the Sky's ephemeris, and every handoff passes its SPK-ID, never a place.
-// Times are Unix milliseconds (UTC) until they are formatted in the display zone, angles radians, distances AU. The
-// Recent Discoveries mode lists, without a night, the bodies SBDB first observed within a span of days, paged by SBDB
-// newest first, and asks JPL on demand whether one of them is observable tonight.
+// Times are Unix milliseconds (UTC) until they are formatted in the display zone, angles radians, distances AU. One
+// draft holds every filter; with a span of first observation and the night left out, the same filters list, without a
+// night, the bodies SBDB first observed within the span, paged by SBDB newest first, and JPL is asked on demand whether
+// one of them is observable on the evening. A new search of the list shown keeps its rows until the answer replaces them.
 
 // Rows of a page.
 export const MINOR_BODY_FINDER_PAGE_SIZE = 50
@@ -70,7 +74,7 @@ export const VERY_CLOSE_AU = 0.01
 export const MINOR_BODY_FINDER_SORTS: readonly MinorBodyFinderSort[] = ['vmag', 'transit', 'maxObservable', 'topocentric', 'elongation']
 
 // Name of each order.
-export const SORT_LABELS: Readonly<Record<MinorBodyFinderSort, string>> = { vmag: 'Brightest first', transit: 'Transit', maxObservable: 'Longest observable', topocentric: 'Nearest first', elongation: 'Farthest from the Sun', firstObserved: 'First observed, newest first' }
+export const SORT_LABELS: Readonly<Record<MinorBodyFinderSort, string>> = { vmag: 'Brightest first', transit: 'Earliest transit first', maxObservable: 'Longest dark time first', topocentric: 'Nearest first', elongation: 'Farthest from the Sun', firstObserved: 'Newest first' }
 
 // Objects a search takes.
 export const KIND_OPTIONS = ['all', 'a', 'c'] as const
@@ -119,6 +123,22 @@ export const ORBIT_CLASS_LABELS: Readonly<Record<SmallBodyOrbitClass, string>> =
 // Every orbit class, in the order of the SBDB filter.
 export const ORBIT_CLASSES = Object.keys(ORBIT_CLASS_LABELS) as SmallBodyOrbitClass[]
 
+// Groups the orbit classes are chosen in, each with its classes in the order of the SBDB filter; together they hold every
+// class once.
+export const ORBIT_CLASS_GROUPS: readonly { readonly label: string; readonly classes: readonly SmallBodyOrbitClass[] }[] = [
+	{ label: 'Near-Earth', classes: ['IEO', 'ATE', 'APO', 'AMO'] },
+	{ label: 'Main belt', classes: ['MCA', 'IMB', 'MBA', 'OMB'] },
+	{ label: 'Outer', classes: ['TJN', 'CEN', 'TNO'] },
+	{ label: 'Other asteroids', classes: ['AST', 'PAA', 'HYA'] },
+	{ label: 'Comets', classes: ['ETc', 'JFc', 'JFC', 'CTc', 'HTC', 'PAR', 'HYP', 'COM'] },
+]
+
+// Returns the kind of a body with the name of its orbit class, such as "Asteroid · Apollo (APO)".
+export function describeBodyKind(kind: 'asteroid' | 'comet', orbitClass: string | undefined) {
+	const name = orbitClass && ORBIT_CLASS_LABELS[orbitClass as SmallBodyOrbitClass]
+	return `${kind === 'comet' ? 'Comet' : 'Asteroid'}${orbitClass ? ` · ${name ? `${name} (${orbitClass})` : orbitClass}` : ''}`
+}
+
 // Failure of a read through the server: its message, the code the server answered it with, and how long JPL asked to wait.
 export interface MinorBodyFinderFailure {
 	// Message of the server, or of the request that could not reach it.
@@ -135,23 +155,11 @@ function finderFailure(error: unknown): MinorBodyFinderFailure {
 	return closeApproachFailure(error)
 }
 
-// Mode of the tool: the bodies observable on a night, or the recent discoveries without a night.
-export type MinorBodyFinderMode = 'tonight' | 'recent'
-
-// Name of each mode.
-export const MODE_LABELS: Readonly<Record<MinorBodyFinderMode, string>> = { tonight: 'Observable', recent: 'Recent Discoveries' }
+// List a search asks for: the bodies observable on a night, or the recent discoveries without a night.
+export type MinorBodyFinderLens = 'night' | 'recent'
 
 // Rows of a page of the recent discoveries.
 export const MINOR_BODY_CATALOG_PAGE_SIZE = 50
-
-// Filters of the recent discoveries being edited.
-export interface MinorBodyCatalogDraft {
-	// Days before today of the first observation used in the orbit.
-	firstObservedWithinDays: number
-	kind: MinorBodyFinderPreferences['kind']
-	group: MinorBodyFinderPreferences['group']
-	numbered: MinorBodyFinderPreferences['numbered']
-}
 
 // Instant the Position section evaluates: the transit of the night, or the real current time.
 export type PositionInstant = 'transit' | 'now'
@@ -173,6 +181,9 @@ export interface MinorBodyFinderDraft {
 	// Days of "first observed in the last N days"; absent when off.
 	firstObservedWithinDays?: number
 	sort: MinorBodyFinderSort
+	// Whether the list is of the bodies observable on the evening; false lists the recent discoveries without a night,
+	// which needs firstObservedWithinDays. Tab memory, never a preference: a tab always opens on the night.
+	observableOnly: boolean
 }
 
 // A draft as a snapshot of the state reads it.
@@ -200,14 +211,22 @@ export interface MinorBodyFinderState {
 	draft: MinorBodyFinderDraft
 	// Why the filters being edited cannot be searched.
 	inputError?: string
-	// Search of the list shown; absent before the first one.
+	// List shown: of the night (search, result) or of the recent discoveries (catalogSearch, catalogResult).
+	listed: MinorBodyFinderLens
+	// Search of the night list; absent before the first one.
 	search?: MinorBodyFinderSearch
 	// 1-based page.
 	page: number
-	// Latest page received; a failure keeps it.
+	// Latest page received; a failure keeps it, and so does a new search of the night until it is answered.
 	result?: MinorBodyFinderPage
+	// Whether the rows of `result` are those of an earlier search than `search`, which is being read or failed.
+	stale: boolean
+	// Search and page `result` answered, while `stale`, which Keep Current List returns to.
+	previous?: { readonly search: MinorBodyFinderSearch; readonly page: number }
 	// Whether a page is being read.
 	loading: boolean
+	// When the read of the list shown started, Unix milliseconds; absent while nothing is read.
+	loadingSince?: number
 	// Why the latest page could not be read.
 	error?: MinorBodyFinderFailure
 	// What SBDB says of the rows read so far, by designation.
@@ -240,12 +259,11 @@ export interface MinorBodyFinderState {
 	uncertaintyError?: string
 	// Whether the kernels of the library resolve the object at the middle of the night.
 	coverage?: SpiceKernelCoverage
+	// Whether the rows show their boxes for Prepare Kernels.
+	selectingKernels: boolean
 	// Designations of the rows checked for Prepare Kernels, in the order checked.
 	checked: string[]
-	// Mode shown.
-	mode: MinorBodyFinderMode
-	// Filters of the recent discoveries being edited, those of the page shown, and the page.
-	catalogDraft: MinorBodyCatalogDraft
+	// Filters of the recent discoveries shown, and the page.
 	catalogSearch?: MinorBodyCatalogFilters
 	catalogPage: number
 	catalogResult?: MinorBodyCatalogPage
@@ -288,14 +306,57 @@ const coverageGuard = createRequestGuard()
 // Filters a new tab starts with: tonight in the zone of the site, and the filters of the profile.
 export function initialDraft(now: number, timeZone: string, preferences: MinorBodyFinderPreferences = DEFAULT_MINOR_BODY_FINDER_PREFERENCES): MinorBodyFinderDraft {
 	const { vmagMax, elevationMin, minutesMin, kind, group, numbered, classes, firstObservedWithinDays, sort } = preferences
-	return { eveningDate: tonight(now, timeZone), vmagMax, elevationMin, minutesMin, kind, group, numbered, classes: [...classes], firstObservedWithinDays, sort: sort === 'firstObserved' && firstObservedWithinDays === undefined ? 'vmag' : sort }
+	return { eveningDate: tonight(now, timeZone), vmagMax, elevationMin, minutesMin, kind, group, numbered, classes: [...classes], firstObservedWithinDays, sort: sort === 'firstObserved' && firstObservedWithinDays === undefined ? 'vmag' : sort, observableOnly: true }
+}
+
+// Civil date YYYY-MM-DD of an instant (Unix milliseconds) in an IANA zone.
+function civilDate(time: number, timeZone: string) {
+	const { year, month, day } = zonedWallTime(time, timeZone)
+	return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+// Evening a tab opens on at `now` (Unix milliseconds), from the Sun events of the site around it: the coming evening once
+// the Sun has risen, the evening of the night under way while it has not; without a sunset or a sunrise near (polar day
+// or night), the evening of the app's noon rule.
+export function openingEvening(now: number, timeZone: string, events: readonly SunEvent[]) {
+	const last = events.findLast((event) => event.time <= now && (event.kind === 'sunrise' || event.kind === 'sunset'))
+	if (last?.kind === 'sunrise') return civilDate(now, timeZone)
+	if (last?.kind === 'sunset') return civilDate(last.time, timeZone)
+	return tonight(now, timeZone)
+}
+
+// Moves the evening of a draft not edited since it opened (still `opened`) to the coming evening once the Sun has risen at
+// the site. Leaves it on a failure, which keeps the noon rule.
+export async function settleOpeningEvening(state: MinorBodyFinderState, site: SiteLocation, opened: string, io: MinorBodyFinderIo = browserIo) {
+	const now = io.now()
+	const controller = new AbortController()
+
+	try {
+		const span = await fetchSunEvents(now, siteObserver(site), site.timeZone, controller.signal, io)
+		if (state.draft.eveningDate === opened && !state.search) state.draft.eveningDate = openingEvening(now, site.timeZone, span.events)
+	} catch {
+		// The noon rule stays.
+	}
+}
+
+// Short names of the days of the week, Sunday first.
+const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
+
+// Formats a civil date YYYY-MM-DD with its weekday, such as "Fri 4 Dec"; the date itself when it is not one.
+export function formatEvening(date: string) {
+	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+	if (!match) return date
+	const [, year, month, day] = match
+	return `${WEEKDAY_NAMES[new Date(Date.UTC(+year, +month - 1, +day)).getUTCDay()]} ${+day} ${MONTH_NAMES[+month - 1]}`
 }
 
 // Initial state of the tool.
 export function initialMinorBodyFinderState(): MinorBodyFinderState {
 	return {
 		draft: initialDraft(Date.now(), 'UTC'),
+		listed: 'night',
 		page: 1,
+		stale: false,
 		loading: false,
 		enrichments: {},
 		enriching: false,
@@ -304,9 +365,8 @@ export function initialMinorBodyFinderState(): MinorBodyFinderState {
 		positionLoading: false,
 		motionLoading: false,
 		uncertaintyLoading: false,
+		selectingKernels: false,
 		checked: [],
-		mode: 'tonight',
-		catalogDraft: { firstObservedWithinDays: 30, kind: 'all', group: 'all', numbered: 'all' },
 		catalogPage: 1,
 		catalogLoading: false,
 		catalogTonightLoading: false,
@@ -325,7 +385,7 @@ export function draftFilters(draft: MinorBodyFinderDraftView): MinorBodyFinderFi
 	const [elevationLow, elevationHigh] = MINOR_BODY_FINDER_ELEVATION_RANGE
 	if (!(draft.elevationMin >= elevationLow && draft.elevationMin <= elevationHigh)) return `The lowest elevation must be from ${elevationLow}° to ${elevationHigh}°.`
 	if (!(draft.minutesMin >= 0)) return 'The shortest observable time cannot be negative.'
-	if (draft.sort === 'firstObserved' && draft.firstObservedWithinDays === undefined) return 'Order by first observation needs "First observed in the last".'
+	if (draft.sort === 'firstObserved' && draft.firstObservedWithinDays === undefined) return 'Newest first needs a span of "First observed".'
 
 	return {
 		eveningDate: draft.eveningDate,
@@ -347,19 +407,42 @@ export function draftPreferences(draft: MinorBodyFinderDraftView): MinorBodyFind
 	return { vmagMax, elevationMin, minutesMin, kind, group, numbered, classes: [...classes], firstObservedWithinDays, sort }
 }
 
-// Whether the filters being edited differ from those of the list shown, or cannot be searched.
-export function minorBodyDraftPending(state: { readonly draft: MinorBodyFinderDraftView; readonly search?: Pick<MinorBodyFinderSearch, 'filters'> }) {
-	const shown = state.search?.filters
+// List a draft searches: the recent discoveries without a night when it leaves the night out with a span of first
+// observation, the night otherwise.
+export function draftLens(draft: Pick<MinorBodyFinderDraftView, 'observableOnly' | 'firstObservedWithinDays'>): MinorBodyFinderLens {
+	return !draft.observableOnly && draft.firstObservedWithinDays !== undefined ? 'recent' : 'night'
+}
+
+// Filters of the recent discoveries of a draft, or why they cannot be searched.
+export function draftCatalogFilters(draft: MinorBodyFinderDraftView): MinorBodyCatalogFilters | string {
+	if (draft.firstObservedWithinDays === undefined) return 'Without a night, choose a span of "First observed".'
+	return { firstObservedWithinDays: draft.firstObservedWithinDays, kind: draft.kind === 'all' ? undefined : draft.kind, group: draft.group === 'all' ? undefined : draft.group, numbered: draft.numbered === 'all' ? undefined : draft.numbered, classes: draft.classes.length > 0 ? [...draft.classes] : undefined }
+}
+
+// Whether the filters being edited differ from those of the list shown, ask for the other list, or cannot be searched;
+// false before any search.
+export function minorBodyDraftPending(state: { readonly draft: MinorBodyFinderDraftView; readonly listed: MinorBodyFinderLens; readonly search?: Pick<MinorBodyFinderSearch, 'filters'>; readonly catalogSearch?: MinorBodyCatalogFilters }) {
+	const shown = state.listed === 'night' ? state.search?.filters : state.catalogSearch
 	if (!shown) return false
-	const draft = draftFilters(state.draft)
+	if (draftLens(state.draft) !== state.listed) return true
+	const draft = state.listed === 'night' ? draftFilters(state.draft) : draftCatalogFilters(state.draft)
 	return typeof draft === 'string' || JSON.stringify(draft) !== JSON.stringify(shown)
 }
 
-// Returns the filters of a search in one line, such as "2026-12-05 · V ≤ 14 · ≥ 30° for 30 min · Comets · NEOs".
+// Returns the object filters shared by both lists in words: objects, group, numbered, and classes.
+function describeObjects(filters: Pick<MinorBodyFinderFilters, 'kind' | 'group' | 'numbered' | 'classes'>) {
+	return [filters.kind && KIND_LABELS[filters.kind], filters.group && GROUP_LABELS[filters.group], filters.numbered && NUMBERED_LABELS[filters.numbered], filters.classes?.length ? filters.classes.join(', ') : undefined]
+}
+
+// Returns the filters of a search in one line, such as "Fri 5 Dec · V ≤ 14 · ≥ 30° for 30 min · Comets · NEOs".
 export function describeMinorBodyFilters(filters: MinorBodyFinderFilters) {
-	const classes = filters.classes?.length ? filters.classes.join(', ') : undefined
-	const recent = filters.firstObservedWithinDays === undefined ? undefined : `first observed in ${filters.firstObservedWithinDays} days`
-	return [filters.eveningDate, `V ≤ ${filters.vmagMax}`, `≥ ${filters.elevationMin}° for ${filters.minutesMin} min`, filters.kind && KIND_LABELS[filters.kind], filters.group && GROUP_LABELS[filters.group], filters.numbered && NUMBERED_LABELS[filters.numbered], classes, recent].filter(Boolean).join(' · ')
+	const recent = filters.firstObservedWithinDays === undefined ? undefined : `first observed in the last ${filters.firstObservedWithinDays} days`
+	return [formatEvening(filters.eveningDate), `V ≤ ${filters.vmagMax} mag`, `≥ ${filters.elevationMin}° for ${filters.minutesMin} min`, ...describeObjects(filters), recent].filter(Boolean).join(' · ')
+}
+
+// Returns the filters of the recent discoveries in one line, such as "First observed in the last 30 days · any night · NEOs".
+export function describeMinorBodyCatalogFilters(filters: MinorBodyCatalogFilters) {
+	return [`First observed in the last ${filters.firstObservedWithinDays} days`, 'any night', ...describeObjects(filters)].filter(Boolean).join(' · ')
 }
 
 // How a failure of the tool is shown: the night without darkness and the order it refused have their own words, and every
@@ -368,7 +451,7 @@ export function minorBodyFailureNotice(failure: MinorBodyFinderFailure): CloseAp
 	const { code } = failure
 	const said = /[.!?]$/.test(failure.message) ? failure.message : `${failure.message}.`
 	if (code === 'noNight') return { title: 'No night to search', description: `${said} Choose another evening.`, retry: false, offline: false }
-	if (code === 'tooManyRecent') return { title: 'Too many recent discoveries to order', description: `${said} Shorten "First observed in the last", or order another way.`, retry: false, offline: false }
+	if (code === 'tooManyRecent') return { title: 'Too many recent discoveries to order', description: `${said} Shorten the span of "First observed", or order another way.`, retry: false, offline: false }
 	return closeApproachFailureNotice({ ...failure, code })
 }
 
@@ -402,8 +485,29 @@ function clearObjectPlace(state: MinorBodyFinderState) {
 	state.coverage = undefined
 }
 
-// Searches the filters being edited for a site, from page 1; a search forgets the selection and the rows checked, and
-// filters it cannot read change nothing but the reason shown. Returns whether it ran.
+// Shows the list of a lens; moving to the other abandons the reads of the list it leaves, and forgets both selections,
+// whose object the inspector would otherwise mix up, and the rows of both lists, which answered older searches.
+function showLens(state: MinorBodyFinderState, lens: MinorBodyFinderLens) {
+	if (state.listed === lens) return
+	state.listed = lens
+	clearMinorBodySelection(state)
+	clearMinorBodyCatalogSelection(state)
+	for (const guard of [listGuard, enrichmentGuard, catalogGuard]) guard.cancel()
+	state.result = undefined
+	state.stale = false
+	state.previous = undefined
+	state.error = undefined
+	state.loading = false
+	state.enriching = false
+	state.catalogResult = undefined
+	state.catalogError = undefined
+	state.catalogLoading = false
+	state.loadingSince = undefined
+}
+
+// Searches the night of the filters being edited for a site, from page 1. The rows shown stay, marked stale, until the
+// answer replaces them; the rows checked stay, and the selection stays when the new list has its object. Filters it cannot
+// read change nothing but the reason shown. Returns whether it ran.
 export async function searchMinorBodyFinder(state: MinorBodyFinderState, site: SiteLocation, io: MinorBodyFinderIo = browserIo) {
 	const filters = draftFilters(state.draft)
 
@@ -413,16 +517,39 @@ export async function searchMinorBodyFinder(state: MinorBodyFinderState, site: S
 	}
 
 	state.inputError = undefined
+	showLens(state, 'night')
+	if (state.result && state.search && !state.stale) state.previous = { search: state.search, page: state.page }
+	state.stale = state.result !== undefined
 	state.search = { site: { latitude: site.latitude, longitude: site.longitude, elevation: site.elevation, timeZone: site.timeZone, name: site.name }, filters }
 	state.page = 1
-	state.result = undefined
-	state.checked = []
-	clearMinorBodySelection(state)
 	await loadMinorBodyFinder(state, false, io)
 	return true
 }
 
-// Reads the page of the search shown, then what SBDB says of its rows; `refresh` asks JPL again. A failure keeps the rows
+// Abandons the answer of the search being read or failed and returns to the list shown, its search, and its page; JPL
+// still finishes a request it started.
+export function keepCurrentMinorBodyList(state: MinorBodyFinderState) {
+	const { previous } = state
+	if (!previous) return
+	listGuard.cancel()
+	state.search = previous.search
+	state.page = previous.page
+	state.previous = undefined
+	state.stale = false
+	state.loading = false
+	state.loadingSince = undefined
+	state.error = undefined
+}
+
+// Keeps the row selected when a new list has its object, with the values of the new night; forgets it otherwise.
+function reselectMinorBodyRow(state: MinorBodyFinderState, rows: readonly MinorBodyFinderRow[]) {
+	if (!state.selected) return
+	const row = rows.find((e) => e.designation === state.selected?.designation)
+	if (row) state.selected = row
+	else clearMinorBodySelection(state)
+}
+
+// Reads the page of the night search, then what SBDB says of its rows; `refresh` asks JPL again. A failure keeps the rows
 // shown.
 export async function loadMinorBodyFinder(state: MinorBodyFinderState, refresh = false, io: MinorBodyFinderIo = browserIo) {
 	const { search } = state
@@ -431,6 +558,7 @@ export async function loadMinorBodyFinder(state: MinorBodyFinderState, refresh =
 	const request = listGuard.begin()
 	enrichmentGuard.cancel()
 	state.loading = true
+	state.loadingSince = io.now()
 	state.error = undefined
 	const { latitude, longitude, elevation, timeZone } = search.site
 	const body: MinorBodyFinderRequest = { site: { latitude, longitude, elevation, timeZone }, filters: search.filters, page: state.page, pageSize: MINOR_BODY_FINDER_PAGE_SIZE, refresh }
@@ -438,13 +566,19 @@ export async function loadMinorBodyFinder(state: MinorBodyFinderState, refresh =
 	try {
 		const result = await fetchJson<MinorBodyFinderPage>(io, '/api/minor-body-finder/search', jsonInit('POST', body, request.signal))
 		if (!request.current()) return
+		const searched = state.stale
 		state.result = result
+		state.stale = false
+		state.previous = undefined
 		state.loading = false
+		state.loadingSince = undefined
+		if (searched) reselectMinorBodyRow(state, result.rows)
 		await enrichMinorBodyPage(state, io)
 	} catch (error) {
 		if (!request.current()) return
 		state.error = finderFailure(error)
 		state.loading = false
+		state.loadingSince = undefined
 	}
 }
 
@@ -748,10 +882,10 @@ export function exploreMinorBodyOrbit(body: { readonly spkId: string; readonly n
 	exploreMinorBody({ spkId: body.spkId, name: body.name })
 }
 
-// Formats a predicted magnitude with the kind of a comet's: "13.80 T" total, "14.30 N" nuclear.
+// Formats a predicted magnitude to the tenth JPL gives it, with the kind of a comet's: "13.8 T" total, "14.3 N" nuclear.
 export function formatPredictedMagnitude(magnitude: number | undefined, kind: ObservabilityMagnitudeKind) {
 	if (magnitude === undefined) return undefined
-	const value = magnitude.toFixed(2)
+	const value = magnitude.toFixed(1)
 	return kind === 'total' ? `${value} T` : kind === 'nuclear' ? `${value} N` : value
 }
 
@@ -769,17 +903,10 @@ export function formatMinutes(minutes: number) {
 	return hours > 0 ? `${hours} h ${String(rest).padStart(2, '0')} min` : `${rest} min`
 }
 
-// Shows a mode, forgetting the selection of the other, whose object the inspector would otherwise mix up.
-export function setMinorBodyFinderMode(state: MinorBodyFinderState, mode: MinorBodyFinderMode) {
-	if (state.mode === mode) return
-	state.mode = mode
-	clearMinorBodySelection(state)
-	clearMinorBodyCatalogSelection(state)
-}
-
-// Filters of the recent discoveries of a draft.
-export function catalogFilters(draft: Readonly<MinorBodyCatalogDraft>, classes: readonly SmallBodyOrbitClass[] = []): MinorBodyCatalogFilters {
-	return { firstObservedWithinDays: draft.firstObservedWithinDays, kind: draft.kind === 'all' ? undefined : draft.kind, group: draft.group === 'all' ? undefined : draft.group, numbered: draft.numbered === 'all' ? undefined : draft.numbered, classes: classes.length > 0 ? [...classes] : undefined }
+// What makes an orbit poorly determined, as facts: "Orbit from 1 day of observations, condition code 7".
+export function poorOrbitFacts(enrichment: Pick<MinorBodyFinderEnrichment, 'dataArcDays' | 'conditionCode'>) {
+	const arc = enrichment.dataArcDays === undefined ? 'Orbit from an unknown span of observations' : `Orbit from ${enrichment.dataArcDays} ${enrichment.dataArcDays === 1 ? 'day' : 'days'} of observations`
+	return enrichment.conditionCode === undefined ? arc : `${arc}, condition code ${enrichment.conditionCode}`
 }
 
 // Forgets the recent discovery selected and what is known of it.
@@ -796,13 +923,25 @@ export function clearMinorBodyCatalogSelection(state: MinorBodyFinderState) {
 	state.objectError = undefined
 }
 
-// Searches the recent discoveries being edited, from page 1, forgetting the selection.
+// Searches the recent discoveries of the filters being edited, without a night, from page 1. The rows shown stay until
+// the answer replaces them, and the selection stays when the new page has its object. Filters it cannot read change
+// nothing but the reason shown. Returns whether it ran.
 export async function searchMinorBodyCatalog(state: MinorBodyFinderState, io: MinorBodyFinderIo = browserIo) {
-	state.catalogSearch = catalogFilters(state.catalogDraft, state.draft.classes)
+	const filters = draftCatalogFilters(state.draft)
+
+	if (typeof filters === 'string') {
+		state.inputError = filters
+		return false
+	}
+
+	state.inputError = undefined
+	showLens(state, 'recent')
+	state.catalogSearch = filters
 	state.catalogPage = 1
-	state.catalogResult = undefined
-	clearMinorBodyCatalogSelection(state)
 	await loadMinorBodyCatalog(state, false, io)
+	const selected = state.catalogSelected?.designation
+	if (selected && state.catalogResult && !state.catalogResult.rows.some((row) => row.designation === selected)) clearMinorBodyCatalogSelection(state)
+	return true
 }
 
 // Reads the page of the recent discoveries shown; `refresh` asks SBDB again. A failure keeps the rows shown.
@@ -812,6 +951,7 @@ export async function loadMinorBodyCatalog(state: MinorBodyFinderState, refresh 
 
 	const request = catalogGuard.begin()
 	state.catalogLoading = true
+	state.loadingSince = io.now()
 	state.catalogError = undefined
 	const body: MinorBodyCatalogRequest = { filters, page: state.catalogPage, pageSize: MINOR_BODY_CATALOG_PAGE_SIZE, refresh }
 
@@ -825,6 +965,7 @@ export async function loadMinorBodyCatalog(state: MinorBodyFinderState, refresh 
 	}
 
 	state.catalogLoading = false
+	state.loadingSince = undefined
 }
 
 // Moves to a page of the same recent discoveries; class counts come with the first page only, so they are kept.

@@ -1,4 +1,4 @@
-import type { MinorBodyFinderNight, MinorBodyFinderRow } from 'api'
+import type { MinorBodyFinderEnrichment, MinorBodyFinderNight, MinorBodyFinderRow } from 'api'
 import { useEffect } from 'react'
 import { useSnapshot } from 'valtio'
 import { formatDateTime, formatDegrees, formatFixed, formatFullTurn, formatLocalTime, formatSentence, formatZonedDateTime } from '../../format'
@@ -23,6 +23,8 @@ import {
 	formatArcseconds,
 	formatDesignated,
 	bodyKernels,
+	describeBodyKind,
+	poorOrbitFacts,
 	formatMinutes,
 	formatPredictedMagnitude,
 	generateMinorBodyKernel,
@@ -60,11 +62,48 @@ const SECTION = 'minorbodies'
 const LIST_NOTE =
 	"The values of the list are JPL's predictions for the site, rounded to about 1 km, at an instant JPL does not state. Rise and set are the crossings of the elevation limit of the search, not of the horizon. Whether JPL refracts that limit is not documented; the Observing Planner uses the geometric altitude."
 
-// What a poorly determined orbit means for an observer.
-const POOR_ORBIT_NOTE = 'Poorly determined orbit: the predicted place may be off by arcminutes or more. Use a wide field, plate solve, and the accurate position below; its uncertainty is under Uncertainty.'
+// 3σ semi-major axis of the place uncertainty above which a poorly determined orbit stays a warning even when the field is
+// unknown or wider, radians: one arcminute.
+const LARGE_UNCERTAINTY = Math.PI / 10_800
 
 // Name of each instant the Position section evaluates.
 const INSTANT_LABELS: Readonly<Record<PositionInstant, string>> = { transit: 'At transit', now: 'Now' }
+
+// Formats a right ascension in radians as hours and minutes, the precision of the list's place: "7h 48m".
+function formatApproximateRightAscension(angle: number) {
+	const minutes = Math.round(((((angle / (2 * Math.PI)) * 24 * 60) % 1440) + 1440) % 1440)
+	return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`
+}
+
+// What a poorly determined orbit means tonight, once Horizons says how uncertain its place is: a warning while the 3σ
+// ellipse is unknown, wider than the Main Camera's field, or over LARGE_UNCERTAINTY, and a plain note when it is small.
+function OrbitWarning({ enrichment }: { readonly enrichment: MinorBodyFinderEnrichment }) {
+	const { uncertainty, uncertaintyLoading } = useSnapshot(minorBodyFinderState)
+	const framing = useFraming(EQUIPMENT_FRAMING_ID)
+	const field = isFraming(framing.field) ? Math.min(framing.field.width, framing.field.height) : undefined
+	const facts = poorOrbitFacts(enrichment)
+	const major = uncertainty?.semiMajorAxis
+
+	if (major === undefined) {
+		if (uncertaintyLoading) return <Notice warning>{facts}. Asking Horizons how far off its place may be…</Notice>
+		return <Notice warning>{facts}, and Horizons gives no uncertainty for it: the place may be off by arcminutes. Use a wide field and plate solve.</Notice>
+	}
+
+	const outside = field !== undefined && 2 * major > field
+	if (outside || major > LARGE_UNCERTAINTY) {
+		return (
+			<Notice warning>
+				{facts}: its 3σ place uncertainty is {formatArcseconds(major)} tonight{outside ? ', more than the field of the Main Camera' : ''}. Use a wide field and plate solve.
+			</Notice>
+		)
+	}
+
+	return (
+		<Notice>
+			{facts}, yet its 3σ place uncertainty is {formatArcseconds(major)} tonight, from Horizons.
+		</Notice>
+	)
+}
 
 interface InspectorProps {
 	// Row selected.
@@ -91,7 +130,7 @@ function TonightSection({ row, timeZone }: Omit<InspectorProps, 'site' | 'night'
 			<DataRow label={`Above ${elevation ?? '?'}° until`}>{time(row.set, 'dawn')}</DataRow>
 			{row.neverSetsWhileDark && <Notice>Above the limit all the dark hours.</Notice>}
 			<DataRow label="Transit">{time(row.transit, '—')}</DataRow>
-			<DataRow label="Observable while dark">{formatMinutes(row.maxObservableMinutes)}</DataRow>
+			<DataRow label={`Dark time above ${elevation ?? '?'}°`}>{formatMinutes(row.maxObservableMinutes)}</DataRow>
 			<DataRow label="Solar elongation">{formatDegrees(row.elongation, 1)}</DataRow>
 			<DataRow label="Moon angle">{formatDegrees(row.moonAngle, 1)}</DataRow>
 			<DataRow label="Distance">{formatFixed(row.topocentricDistance, 3)} AU</DataRow>
@@ -99,7 +138,7 @@ function TonightSection({ row, timeZone }: Omit<InspectorProps, 'site' | 'night'
 			<DataRow label="Galactic latitude">{formatDegrees(row.galacticLatitude, 1)}</DataRow>
 			{row.rightAscension !== undefined && row.declination !== undefined && (
 				<DataRow label="Approximate place">
-					RA {formatDegrees(row.rightAscension, 1)}, Dec {formatDegrees(row.declination, 1)}
+					RA {formatApproximateRightAscension(row.rightAscension)}, Dec {formatDegrees(row.declination, 1)}
 				</DataRow>
 			)}
 			{row.topocentricDistance < VERY_CLOSE_AU && <Notice warning>Very close: its parallax and fast motion make the place of the list meaningless. The accurate position below is the reference.</Notice>}
@@ -121,8 +160,7 @@ function QualitySection({ row }: { readonly row: MinorBodyFinderRow }) {
 			<OptionalDatum label="First observed">{enrichment.firstObservation}</OptionalDatum>
 			<OptionalDatum label="Designated">{row.designated && formatDesignated(row.designated)}</OptionalDatum>
 			<OptionalDatum label="Orbit solved">{enrichment.solutionDate === undefined ? undefined : formatDateTime(enrichment.solutionDate, 'UTC', false)}</OptionalDatum>
-			{enrichment.poorlyDetermined && <Notice warning>{POOR_ORBIT_NOTE}</Notice>}
-			<Notice>The first observation is the earliest used in the orbit; images found later (precoveries) move it back. A condition code of 6 or more, or an arc under 3 days, is flagged here as poorly determined.</Notice>
+			<Notice>The first observation is the earliest used in the orbit; images found later (precoveries) move it back. A condition code of 6 or more, or an arc under 3 days, is flagged here as poorly determined; the 3σ ellipse under Uncertainty says how far off the place may be tonight.</Notice>
 		</CollapsibleSection>
 	)
 }
@@ -207,7 +245,7 @@ function MotionSection({ night, site, body }: Pick<InspectorProps, 'night' | 'si
 }
 
 // 3σ uncertainty of the place of the object at the middle of the night from Horizons, compared with the field of the
-// Main Camera; read while the section is open.
+// Main Camera; read while the section is open, and at once for a poorly determined orbit, whose warning it decides.
 function UncertaintySection({ night, site, spkId, poorlyDetermined }: Pick<InspectorProps, 'night' | 'site'> & { readonly spkId: string; readonly poorlyDetermined: boolean }) {
 	const { uncertainty, uncertaintyLoading, uncertaintyError } = useSnapshot(minorBodyFinderState)
 	const id = `${SECTION}.uncertainty`
@@ -216,10 +254,11 @@ function UncertaintySection({ night, site, spkId, poorlyDetermined }: Pick<Inspe
 	const field = isFraming(framing.field) ? Math.min(framing.field.width, framing.field.height) : undefined
 	const major = uncertainty?.semiMajorAxis
 	const larger = major !== undefined && field !== undefined && 2 * major > field
+	const wanted = open || poorlyDetermined
 
 	useEffect(() => {
-		if (open) void loadMinorBodyUncertainty(minorBodyFinderState, spkId, night.time, site)
-	}, [open, spkId, night.time])
+		if (wanted) void loadMinorBodyUncertainty(minorBodyFinderState, spkId, night.time, site)
+	}, [wanted, spkId, night.time])
 
 	return (
 		<CollapsibleSection id={id} title="Uncertainty" summary={major === undefined ? (poorlyDetermined ? 'Poorly determined orbit' : undefined) : `3σ ${formatArcseconds(major)}`} defaultOpen={false}>
@@ -283,7 +322,7 @@ export function MinorBodyFinderInspector({ row, night, site, timeZone }: Inspect
 	const identity = selectedIdentity(state)
 	const enrichment = rowEnrichment(state, row)
 	const failure = objectError && minorBodyFailureNotice(objectError)
-	const kind = enrichment ? `${enrichment.kind === 'comet' ? 'Comet' : 'Asteroid'}${enrichment.orbitClass ? ` · ${enrichment.orbitClass}` : ''}` : found ? `${found.body.kind === 'comet' ? 'Comet' : 'Asteroid'} · ${found.body.orbitClass}` : undefined
+	const kind = enrichment ? describeBodyKind(enrichment.kind, enrichment.orbitClass) : found ? describeBodyKind(found.body.kind, found.body.orbitClass) : undefined
 	const designations = identity && [`SPK-ID ${identity.spkId}`, (enrichment?.neo ?? found?.body.neo) && 'NEO', (enrichment?.pha ?? found?.body.pha) && 'PHA'].filter(Boolean).join(' · ')
 	const transit = row.transit?.time
 
@@ -291,8 +330,8 @@ export function MinorBodyFinderInspector({ row, night, site, timeZone }: Inspect
 		<>
 			<CollapsibleSection id={`${SECTION}.overview`} title="Overview">
 				<ObjectTitle name={found?.body.name ?? row.fullName} kind={kind} designations={designations} designationsTitle="A near-Earth object has a perihelion within 1.3 au. A potentially hazardous asteroid is a screening of orbit and size, not an impact prediction." />
-				{enrichment?.poorlyDetermined && <Notice warning>{POOR_ORBIT_NOTE}</Notice>}
 				<MinorBodyHandoffs identity={identity} site={site} transit={transit} />
+				{enrichment?.poorlyDetermined && <OrbitWarning enrichment={enrichment} />}
 				{!identity && !objectLoading && !failure && <Notice>The actions need the SPK-ID of the object from SBDB.</Notice>}
 				{objectLoading && <Notice>Reading the object from SBDB…</Notice>}
 				{failure && (

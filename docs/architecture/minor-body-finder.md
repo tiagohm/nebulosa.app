@@ -4,7 +4,7 @@ Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 The Minor Body Finder, shown as Minor Bodies, is a tool of the Planning group that lists the asteroids and comets observable from the active observing site on a chosen night, as the JPL SB Observability API predicts them, and can narrow them to the recent discoveries (`api/src/minorbodyfinder.ts`, `web/src/tools/minorbodyfinder/`).
 A row is one object of one night; its own capability is the selection, and everything after it is a handoff.
-Its Recent Discoveries mode lists, without a night, the objects first observed within a span of days, read from the SBDB Query API newest first, and asks for one of them whether it is observable on the night.
+Recent discoveries are a lens of the same filters, not a separate mode: a span of first observation narrows the night to them, and with the night left out the same filters list, without a night, the objects first observed within the span, read from the SBDB Query API newest first, and ask for one of them whether it is observable on the evening.
 
 ## Purpose
 
@@ -14,12 +14,12 @@ The tool answers that question for the site and the night, says how well each or
 ## Relations
 
 - Asks the JPL SB Observability API, the SBDB Query API, SBDB, and Horizons through the shared JPL queue of the [Sky Map](sky-map.md); the toolkit builds the requests and reads the tables.
-- Takes the night of the evening date from the nights of [Astro Weather](astro-weather.md), as the planners do, and asks JPL about the middle of its darkness.
+- Takes the night of the evening date from the nights of [Astro Weather](astro-weather.md), as the planners do, and asks JPL about the middle of its darkness. A new tab opens on the coming evening once the Sun has risen at the site, from the Sun events of the [Sky Map](sky-map.md), rather than on the app's noon rule the planners share.
 - Resolves an object through `MinorBodies`, sharing its cache with the Sky, and shows what SBDB publishes about it with the details sections shared with [Close Approaches](close-approaches.md), whose failure codes it also shares.
 - Locates the object selected through the Sky's position route, stating the source it used, and derives its rate of motion from two of those positions; the Main Camera's image scale and field come from the [Equipment Setup](equipment-control.md) through [Framing](framing.md).
 - Reads whether a kernel of the [SPICE Kernel Library](spice-kernel-library.md) covers the night from the library's mirror and its coverage route, and hands a body to the library's generation form or submits one batch job to it; it never generates or changes a kernel itself.
 - Follows the offline switch of the [Ephemeris Chain](ephemeris-chain.md): offline, only lists, enrichments, objects, and uncertainties already read are answered.
-- Keeps the filters of the last search in the profile's preferences (see [Persistence and State](persistence-and-state.md)); the evening, the results, and the selection live in the tab.
+- Keeps the filters of the last search in the profile's preferences (see [Persistence and State](persistence-and-state.md)); the evening, whether the night is left out, the results, and the selection live in the tab.
 - Hands off to the Sky (Show in Sky, optionally at transit, which sets the Sky clock), the [Observing Planner](observing-planner.md), the [Orbital Mechanics Explorer](orbital-mechanics-explorer.md), [Close Approaches](close-approaches.md) (the object's next approach), and the SPICE Kernel Library, always by SPK-ID, changing no observer or device.
 - Decodes the half-month of a provisional designation with the toolkit, as the honest date of a recent discovery that has no discovery record yet.
 - Read-only queries: no operation, event, or device; hosted by the Tools workspace (see [Tools Integration](tools-integration.md)); its night needs an observing site, its recent discoveries do not.
@@ -35,6 +35,7 @@ The tool answers that question for the site and the night, says how well each or
 - The list's values are JPL predictions at an instant JPL does not state; its place is never used to point, frame, or plan, and comet magnitudes say whether they are total or nuclear.
 - "Recent" is the first observation used in the orbit, never the orbit's solution date; precoveries move it back. The order by first observation is global only while SBDB lists few enough recent discoveries for one query, and is refused beyond.
 - The constraints on first observation, solution date, and designation that the tool sends are accepted by SBDB but not in its documentation, so a change at JPL breaks the recency filter alone.
-- An orbit is flagged as poorly determined by thresholds on its condition code and data arc that are heuristics of the tool.
+- An orbit is flagged as poorly determined by thresholds on its condition code and data arc that are heuristics of the tool; for such an object the 3σ uncertainty of Horizons is asked at once, and it, not the heuristic, decides whether the place is a warning.
+- A new search keeps the list shown until JPL answers, and can be abandoned for it; JPL still finishes the request.
 - The recent discoveries are paged by SBDB, which may change between pages, and their class counts are given only when SBDB lists few enough of them for one query.
 - Unconfirmed objects (NEOCP) are not in SBDB and are never listed.

@@ -185,11 +185,11 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 		running && session
 			? [
 					session.state === 'stopping'
-						? { id: 'run', icon: 'stop', label: 'Stopping', pinned: true, disabled: true }
-						: { id: 'run', icon: 'stop', label: 'Stop (the exposure in flight is lost, and the frames already saved stay)', pinned: true, disabled: pending, onClick: () => void stopFlatWizard(flatWizardRuntime, session) },
+						? { id: 'run', icon: 'stop', label: 'Stopping', primary: true, disabled: true }
+						: { id: 'run', icon: 'stop', label: 'Stop (the exposure in flight is lost, and the frames already saved stay)', primary: true, disabled: pending, onClick: () => void stopFlatWizard(flatWizardRuntime, session) },
 				]
 			: [
-					{ id: 'run', icon: 'play', label: session ? 'Start Again' : 'Start', pinned: true, disabled: startBlocker !== undefined || pending || device === undefined, reason: startBlocker && panelActionReason(startBlocker), onClick: start },
+					{ id: 'run', icon: 'play', label: session ? 'Start Again' : 'Start', primary: true, disabled: startBlocker !== undefined || pending || device === undefined, reason: startBlocker && panelActionReason(startBlocker), onClick: start },
 					...(followUp
 						? [
 								{ id: 'darkFlats', icon: 'darkLibrary', label: 'Prepare Matching Dark Flats (fills the Dark Library Wizard with the exposures of these flats; nothing moves until it is started)', onClick: prepareDarkFlats } as const,

@@ -45,8 +45,8 @@ export function CloseApproachSkyActions({ body, time, site }: SkyActionsProps) {
 	return (
 		<PanelActions
 			actions={[
-				{ id: 'skyAtApproach', icon: 'sky', badge: 'clock', label: 'Show in Sky at Approach Time', onClick: () => showInSky(body, site, time) },
-				{ id: 'sky', icon: 'sky', label: "Show in Sky (keeps the Sky's clock)", onClick: () => showInSky(body, site) },
+				{ id: 'skyAtApproach', icon: 'sky', badge: 'clock', label: 'Show in Sky at Approach Time', primary: true, onClick: () => showInSky(body, site, time) },
+				{ id: 'sky', icon: 'sky', label: "Show in Sky (keeps the Sky's clock)", primary: true, onClick: () => showInSky(body, site) },
 				{ id: 'orbit', icon: 'orbit', label: 'Explore Orbit', onClick: () => exploreMinorBody({ spkId: body.spkId, name: body.name }) },
 			]}
 		/>

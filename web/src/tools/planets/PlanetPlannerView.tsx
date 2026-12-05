@@ -11,6 +11,7 @@ import { useWorkspacePanel, WorkspaceLayout } from '../../shell/WorkspaceLayout'
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
+import { IconButton } from '../../ui/IconButton'
 import { Notice } from '../../ui/Notice'
 import { SegmentedControl } from '../../ui/SegmentedControl'
 import { Select } from '../../ui/Select'
@@ -330,12 +331,8 @@ export function PlanetPlanner() {
 
 	const actions = (
 		<Actions>
-			<Button variant="secondary" onClick={() => openPlanetaryEvents(planetPlannerState)} title={`Opens Planetary Events on the events of ${PLANET_LABELS[planet]} from this tool's instant`}>
-				Open in Planetary Events
-			</Button>
-			<Button variant="secondary" onClick={() => showPlanetInSky(planetPlannerState, site)} title={`Shows ${PLANET_LABELS[planet]} in the Sky at this tool's instant`}>
-				Show in Sky
-			</Button>
+			<IconButton icon="planetAlignment" onClick={() => openPlanetaryEvents(planetPlannerState)} label={`Opens Planetary Events on the events of ${PLANET_LABELS[planet]} from this tool's instant`} />
+			<IconButton icon="sky" onClick={() => showPlanetInSky(planetPlannerState, site)} label={`Shows ${PLANET_LABELS[planet]} in the Sky at this tool's instant`} />
 		</Actions>
 	)
 

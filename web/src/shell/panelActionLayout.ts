@@ -1,7 +1,8 @@
 import type { IconName } from '../ui/Icon'
 
-// Actions of a contextual panel's subject, shown as icon buttons on their own row of the panel's header: what an action
-// is, and which of them fit the row, the rest going into a More menu at its end.
+// Actions of a contextual panel's subject, shown as icon buttons in the panel's header: what an action is, which go on
+// the title's line and which on the row under it, and which of those fit the row, the rest going into a More menu at its
+// end.
 
 // Action on the subject of a contextual panel, such as running its operation or opening another tool on it.
 export interface PanelAction {
@@ -25,8 +26,9 @@ export interface PanelAction {
 	readonly pressed?: boolean
 	// Whether the icon is filled and in the accent color, a mark that is set, such as a favorite.
 	readonly filled?: boolean
-	// Whether the action always keeps its button rather than going into the More menu, such as the operation of the panel.
-	readonly pinned?: boolean
+	// Whether the action is a main command of the panel, such as running its operation and stopping it, or its search: shown
+	// on the title's line when there is room for it beside the title, and never in the More menu.
+	readonly primary?: boolean
 }
 
 // Actions shown as buttons on the row, and those listed in its More menu, both in the order given.
@@ -35,6 +37,24 @@ export interface PanelActionsLayout {
 	readonly shown: readonly PanelAction[]
 	// Actions in the More menu; empty when every action has a button.
 	readonly overflow: readonly PanelAction[]
+}
+
+// Actions of the header of a panel: on the title's line, and on the row under it, both in the order given.
+export interface PanelHeaderActions {
+	// Actions beside the title; empty when they go on the row.
+	readonly title: readonly PanelAction[]
+	// Actions on the row under the title; empty when there is none, which leaves the row out.
+	readonly row: readonly PanelAction[]
+}
+
+// Places `actions` in the header of a panel: the primary actions on the title's line when all of them fit in `room` CSS
+// pixels, the space the line leaves free beside the title's whole text, as buttons `size` CSS pixels square and `gap` CSS
+// pixels apart; the others on the row under it. When the primary actions do not all fit, every action goes on the row, so
+// they are never split between the two lines and the title is never cut short for them.
+export function placePanelActions(actions: readonly PanelAction[], room: number, size: number, gap: number): PanelHeaderActions {
+	const primary = actions.filter((action) => action.primary)
+	if (primary.length === 0 || primary.length * size + (primary.length - 1) * gap > room) return { title: [], row: actions }
+	return { title: primary, row: actions.filter((action) => !action.primary) }
 }
 
 // Returns the tooltip of an action: its label, and why it cannot run while it is disabled.
@@ -56,18 +76,18 @@ function buttonsThatFit(width: number, size: number, gap: number): number {
 }
 
 // Fits `actions` into a row `width` CSS pixels wide, of buttons `size` CSS pixels square and `gap` CSS pixels apart. Every
-// action keeps its button when all fit; otherwise the More button takes the last place, the pinned actions keep theirs,
+// action keeps its button when all fit; otherwise the More button takes the last place, the primary actions keep theirs,
 // and the others fill the places left in the order given, which is their priority. The order of the buttons never
 // changes, so an action stays where it was when another becomes available.
 export function fitPanelActions(actions: readonly PanelAction[], width: number, size: number, gap: number): PanelActionsLayout {
 	const places = buttonsThatFit(width, size, gap)
 	if (actions.length <= places) return { shown: actions, overflow: [] }
 
-	let free = Math.max(0, places - 1 - actions.filter((action) => action.pinned).length)
+	let free = Math.max(0, places - 1 - actions.filter((action) => action.primary).length)
 	const kept = new Set<string>()
 
 	for (const action of actions) {
-		if (action.pinned) kept.add(action.id)
+		if (action.primary) kept.add(action.id)
 		else if (free > 0) {
 			kept.add(action.id)
 			free--

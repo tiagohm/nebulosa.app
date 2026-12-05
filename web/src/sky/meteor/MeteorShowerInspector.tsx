@@ -130,8 +130,8 @@ export function MeteorShowerInspector({ selection, observer, onSetObserver, time
 				{detailError && <Notice error>{formatSentence(detailError)}</Notice>}
 				<PanelActions
 					actions={[
-						{ id: 'center', icon: 'reticle', label: 'Center on Radiant', disabled: !radiant, reason: 'the radiant is not known', onClick: () => radiant && showCoordinateInSky(skyImageState, [radiant.rightAscension, radiant.declination], detail?.name ?? selection.name, false) },
-						{ id: 'meteorShowers', icon: 'meteor', label: 'Open in Meteor Showers', onClick: () => openMeteorShower(id) },
+						{ id: 'center', icon: 'reticle', label: 'Center on Radiant', disabled: !radiant, primary: true, reason: 'the radiant is not known', onClick: () => radiant && showCoordinateInSky(skyImageState, [radiant.rightAscension, radiant.declination], detail?.name ?? selection.name, false) },
+						{ id: 'meteorShowers', icon: 'meteor', label: 'Open in Meteor Showers', primary: true, onClick: () => openMeteorShower(id) },
 					]}
 				/>
 				<Notice>A radiant is the direction meteors of the shower seem to come from, not an object: it cannot be slewed to or framed.</Notice>

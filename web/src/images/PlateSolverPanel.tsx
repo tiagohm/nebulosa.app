@@ -320,8 +320,8 @@ function Execution({ documentKey, imageId, request, latest, shown, submitError, 
 			<PanelActions
 				actions={[
 					active
-						? { id: 'solve', icon: 'stop', label: 'Cancel Solve', pinned: true, onClick: () => latest && void cancelPlateSolve(latest.jobId) }
-						: { id: 'solve', icon: 'play', label: 'Solve', disabled: imageId === undefined, reason: 'the document has no image yet', pinned: true, onClick: () => void solve() },
+						? { id: 'solve', icon: 'stop', label: 'Cancel Solve', primary: true, onClick: () => latest && void cancelPlateSolve(latest.jobId) }
+						: { id: 'solve', icon: 'play', label: 'Solve', disabled: imageId === undefined, reason: 'the document has no image yet', primary: true, onClick: () => void solve() },
 				]}
 			/>
 			{unavailable && <Notice>{unavailable} The settings apply to the next solve.</Notice>}
@@ -596,7 +596,7 @@ function SkyFootprint({ documentKey, imageId, name, image, solution }: SkyFootpr
 		navigate(routeState, { workspace: 'sky' })
 	}
 
-	return <PanelActions actions={[{ id: 'skyFootprint', icon: 'sky', label: "Show Footprint in Sky (keeps the Sky's clock)", disabled: !footprint, reason: 'the solution cannot locate the centre of the image', onClick: show }]} />
+	return <PanelActions actions={[{ id: 'skyFootprint', icon: 'sky', badge: 'frame', label: "Show Footprint in Sky (keeps the Sky's clock)", disabled: !footprint, reason: 'the solution cannot locate the centre of the image', onClick: show }]} />
 }
 
 interface VisualizationProps {

@@ -163,16 +163,16 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 					actions={[
 						running
 							? session!.state === 'stopping'
-								? { id: 'run', icon: 'stop', label: 'Stopping', disabled: true, reason: 'the sweep is stopping', pinned: true }
+								? { id: 'run', icon: 'stop', label: 'Stopping', disabled: true, reason: 'the sweep is stopping', primary: true }
 								: {
 										id: 'run',
 										icon: 'stop',
 										label: `Stop Auto Focus (${session!.request.restoreOnStop ? 'stop the sweep and move the focuser back to the start position' : 'stop the sweep and leave the focuser where it stands'})`,
 										disabled: pending,
-										pinned: true,
+										primary: true,
 										onClick: () => void stopAutoFocus(autoFocusRuntime, session!),
 									}
-							: { id: 'run', icon: 'play', label: 'Start Auto Focus', disabled: blocker !== undefined || pending, reason: panelActionReason(blocker), pinned: true, onClick: start },
+							: { id: 'run', icon: 'play', label: 'Start Auto Focus', disabled: blocker !== undefined || pending, reason: panelActionReason(blocker), primary: true, onClick: start },
 					]}
 				/>
 				{blocker && <Notice>{blocker}</Notice>}

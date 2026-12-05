@@ -289,7 +289,7 @@ function DirectionButton({ cell, direction, framed, press, disabled, onKeyPress,
 		>
 			{framed ? (
 				<>
-					<Icon name="arrow" className={cn('size-4', PAD_ARROW_ROTATIONS[cell])} />
+					<Icon name="arrowUp" className={cn('size-4', PAD_ARROW_ROTATIONS[cell])} />
 					<span className={cn('text-xs leading-none', held ? 'text-accent' : 'text-ink-300')}>{direction}</span>
 				</>
 			) : (

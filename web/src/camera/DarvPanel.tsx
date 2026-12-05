@@ -148,9 +148,9 @@ export function DarvSections({ device, availability, mount, settings: identity }
 				<PanelActions
 					actions={
 						measuring
-							? [{ id: 'run', icon: 'abort', label: 'Abort Measurement (stop the mount and discard the frame)', disabled: pending, pinned: true, onClick: () => void abortDarv(darvRuntime, session!) }]
+							? [{ id: 'run', icon: 'abort', label: 'Abort Measurement (stop the mount and discard the frame)', disabled: pending, primary: true, onClick: () => void abortDarv(darvRuntime, session!) }]
 							: [
-									{ id: 'run', icon: 'play', label: sameMount ? 'Repeat Measurement' : 'Start DARV', disabled: blocker !== undefined || pending, reason: panelActionReason(blocker), pinned: true, onClick: measure },
+									{ id: 'run', icon: 'play', label: sameMount ? 'Repeat Measurement' : 'Start DARV', disabled: blocker !== undefined || pending, reason: panelActionReason(blocker), primary: true, onClick: measure },
 									...(open ? [{ id: 'finish', icon: 'stop', label: 'Finish Session (end the session; the mount stays where it is)', disabled: pending, onClick: () => void finishDarv(darvRuntime, session!, settings.stopTracking) } as const] : []),
 								]
 					}

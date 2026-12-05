@@ -125,8 +125,8 @@ export function ObjectActions({ target, targetName, observer, onOpenFraming }: O
 		<>
 			<PanelActions
 				actions={[
-					...(connected && moving ? [{ id: 'stopMount', icon: 'mount', badge: 'stop', label: 'Stop the Mount', disabled: !runtime.state?.canAbort, reason: 'the mount cannot stop now', pinned: true, onClick: () => void stopMount(mountRuntime) } as const] : []),
-					...(connected ? [{ id: 'slew', icon: 'mount', badge: 'goto', label: `Slew to ${what}`, disabled: !!blocker, reason: blocker, pinned: !moving, onClick: confirm } as const] : []),
+					...(connected && moving ? [{ id: 'stopMount', icon: 'mount', badge: 'stop', label: 'Stop the Mount', disabled: !runtime.state?.canAbort, reason: 'the mount cannot stop now', primary: true, onClick: () => void stopMount(mountRuntime) } as const] : []),
+					...(connected ? [{ id: 'slew', icon: 'mount', badge: 'goto', label: `Slew to ${what}`, disabled: !!blocker, reason: blocker, primary: !moving, onClick: confirm } as const] : []),
 					{ id: 'framing', icon: 'frame', label: 'Open in Framing', disabled: !onOpenFraming, reason: 'the position of the object is not known yet', onClick: onOpenFraming },
 					...(plannable ? [{ id: 'planner', icon: 'compass', badge: 'plus', label: 'Add to Observing Planner', onClick: () => addToObservingPlanner({ target: plannable, name: targetName }) } as const] : []),
 					...(planet ? [{ id: 'planets', icon: 'planet', label: 'Open in Planet Observing Planner', onClick: () => openPlanetPlanner(planet) } as const] : []),

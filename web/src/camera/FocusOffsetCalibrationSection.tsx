@@ -87,7 +87,7 @@ export function FocusOffsetCalibrationSection({ device, wheel, request, blocker,
 						? session!.state === 'stopping'
 							? { id: 'focusOffsets', icon: 'wheel', badge: 'stop', label: 'Stopping Focus Offset Calibration', disabled: true, reason: 'it stops after the Auto Focus running' }
 							: { id: 'focusOffsets', icon: 'wheel', badge: 'stop', label: 'Stop Focus Offset Calibration (after the Auto Focus running, which restores as its settings say)', disabled: pending, onClick: () => void stopFocusOffsetCalibration(focusOffsetCalibrationRuntime, session!) }
-						: { id: 'focusOffsets', icon: 'wheel', badge: 'play', label: 'Measure Focus Offsets', disabled: reason !== undefined || pending, reason: panelActionReason(reason), onClick: start },
+						: { id: 'focusOffsets', icon: 'wheel', badge: 'play', label: 'Measure Focus Offsets', disabled: reason !== undefined || pending, primary: true, reason: panelActionReason(reason), onClick: start },
 				]}
 			/>
 			{session && <CalibrationState session={session} wheel={wheel} saved={savedSessionId === session.sessionId} onSave={() => save(session)} />}

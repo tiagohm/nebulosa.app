@@ -82,8 +82,8 @@ export function CameraTile({ camera, arranging, canMove, onEdit, onEnlarge, onMo
 					<span className="ml-auto flex items-center gap-1">
 						{arranging && (
 							<>
-								<IconButton icon="arrow" label={canMove.up ? 'Move up' : 'The camera is first'} disabled={!canMove.up} onClick={() => onMove(camera, -1)} />
-								<IconButton icon="arrow" label={canMove.down ? 'Move down' : 'The camera is last'} className="rotate-180" disabled={!canMove.down} onClick={() => onMove(camera, 1)} />
+								<IconButton icon="arrowUp" label={canMove.up ? 'Move up' : 'The camera is first'} disabled={!canMove.up} onClick={() => onMove(camera, -1)} />
+								<IconButton icon="arrowDown" label={canMove.down ? 'Move down' : 'The camera is last'} disabled={!canMove.down} onClick={() => onMove(camera, 1)} />
 							</>
 						)}
 						<IconButton icon="edit" label="Edit" onClick={() => onEdit(camera)} />

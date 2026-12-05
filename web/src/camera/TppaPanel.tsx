@@ -141,14 +141,14 @@ export function TppaSections({ device, availability, mount, settings: identity, 
 						running
 							? [
 									session!.state === 'stopping'
-										? { id: 'run', icon: 'stop', label: 'Stopping', disabled: true, reason: 'the session is ending', pinned: true }
-										: { id: 'run', icon: 'stop', label: 'Stop TPPA (end the session and keep its last estimate)', disabled: pending, pinned: true, onClick: () => void stopTppa(tppaRuntime, session!) },
+										? { id: 'run', icon: 'stop', label: 'Stopping', disabled: true, reason: 'the session is ending', primary: true }
+										: { id: 'run', icon: 'stop', label: 'Stop TPPA (end the session and keep its last estimate)', disabled: pending, primary: true, onClick: () => void stopTppa(tppaRuntime, session!) },
 									...(session!.state === 'readyToRefine' || session!.state === 'refinementPaused'
 										? [{ id: 'refine', icon: 'play', label: `${session!.state === 'readyToRefine' ? 'Refine' : 'Resume Refinement'} (take frames and refresh the error while you turn the knobs)`, disabled: pending, onClick: () => void startTppaRefinement(tppaRuntime, session!) } as const]
 										: []),
 									...(session!.state === 'refining' ? [{ id: 'refine', icon: 'pause', label: 'Pause Refinement (stop taking frames; the devices stay held)', disabled: pending, onClick: () => void stopTppaRefinement(tppaRuntime, session!) } as const] : []),
 								]
-							: [{ id: 'run', icon: 'play', label: 'Start TPPA', disabled: blocker !== undefined || pending, reason: panelActionReason(blocker), pinned: true, onClick: start }]
+							: [{ id: 'run', icon: 'play', label: 'Start TPPA', disabled: blocker !== undefined || pending, reason: panelActionReason(blocker), primary: true, onClick: start }]
 					}
 				/>
 				{blocker && <Notice>{blocker}</Notice>}

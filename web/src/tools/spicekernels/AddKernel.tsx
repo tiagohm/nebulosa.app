@@ -211,14 +211,14 @@ export function CatalogDetails({ item, onShowKernel }: CatalogDetailsProps) {
 			<PanelActions
 				actions={[
 					item.kernelId
-						? { id: 'download', icon: 'database', label: 'Show in Installed', pinned: true, onClick: () => item.kernelId && onShowKernel(item.kernelId) }
+						? { id: 'download', icon: 'database', label: 'Show in Installed', primary: true, onClick: () => item.kernelId && onShowKernel(item.kernelId) }
 						: {
 								id: 'download',
 								icon: 'play',
 								label: `Download (${formatByteSize(item.bytes)} from NASA/JPL)`,
 								disabled: running || state.pending[key],
 								reason: running ? 'downloading; its progress is under Acquisitions' : 'requesting the download',
-								pinned: true,
+								primary: true,
 								onClick: () => void downloadSpiceKernel(spiceKernelsState, item.id),
 							},
 				]}

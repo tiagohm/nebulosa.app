@@ -65,7 +65,7 @@ export function SatellitePassFilters({ formId, observer, onSearched }: Satellite
 				onSearched()
 			}}
 		>
-			<PanelActions actions={[{ id: 'find', icon: 'search', label: 'Find passes', form: formId, disabled: passesLoading || !!blocker, reason: blocker ?? 'a search is running', pinned: true }]} />
+			<PanelActions actions={[{ id: 'find', icon: 'search', label: 'Find passes', form: formId, disabled: passesLoading || !!blocker, reason: blocker ?? 'a search is running', primary: true }]} />
 			<CollapsibleSection id="artificialSatellites.passes" title="Passes" summary={`${passDraft.days} days · ≥ ${passDraft.minAltitude}°`}>
 				<SegmentedControl label="From" options={['now', 'sky'] as const} value={passDraft.start} format={(value) => (value === 'now' ? 'Now' : 'Sky Time')} onChange={(value) => (draft.start = value)} />
 				<NumberInput label="Days" min={1} max={MAX_PASS_DAYS} value={passDraft.days} onChange={(value) => (draft.days = value)} />

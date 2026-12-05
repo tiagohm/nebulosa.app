@@ -106,6 +106,7 @@ function NextPassSection({ name, observer, timeZone }: NextPassSectionProps) {
 
 	return (
 		<CollapsibleSection id="satellites.nextPass" title="Next Visible Pass" summary={summary}>
+			{highest && selectedId && <PanelActions actions={[{ id: 'skyAtHighest', icon: 'sky', badge: 'peak', label: 'Show in Sky at the Highest Visible Point', primary: true, onClick: () => showSatelliteInSky(selectedId, name, observer, highest.time) }]} />}
 			{nextPassError && <Notice error>{formatSentence(nextPassError)}</Notice>}
 			{nextPassLoading && nextPass === undefined && <Notice>{`Searching the next ${days} days…`}</Notice>}
 			{nextPass === null && <Notice>{`No visible pass above ${NEXT_PASS_MIN_ALTITUDE}° in the next ${days} days.`}</Notice>}
@@ -117,7 +118,6 @@ function NextPassSection({ name, observer, timeZone }: NextPassSectionProps) {
 					<DataRow label="Azimuth">{`${formatFullTurn(nextPass.start.azimuth, 0)} to ${formatFullTurn(nextPass.end.azimuth, 0)}`}</DataRow>
 				</DataList>
 			)}
-			{highest && selectedId && <PanelActions actions={[{ id: 'skyAtHighest', icon: 'sky', badge: 'peak', label: 'Show in Sky at the Highest Visible Point', onClick: () => showSatelliteInSky(selectedId, name, observer, highest.time) }]} />}
 			<Actions>
 				<Button variant="secondary" title={`Shows the passes of ${name} over more days.`} onClick={() => (artificialSatellitesState.tab = 'passes')}>
 					All Passes
@@ -179,8 +179,8 @@ export function SatelliteDetailsPanel({ observer, zone }: SatelliteDetailsPanelP
 				</DataList>
 				<PanelActions
 					actions={[
-						{ id: 'sky', icon: 'sky', label: "Show in Sky (keeps the Sky's clock)", disabled: !elements, reason: 'the satellite has no orbital elements', onClick: () => showSatelliteInSky(selectedId, name, observer) },
-						{ id: 'favorite', icon: 'favorite', label: favorite ? 'Remove from favorites' : 'Add to favorites', filled: favorite, onClick: () => setSatelliteFavorite(profileState, selectedId, !favorite) },
+						{ id: 'favorite', icon: 'favorite', label: favorite ? 'Remove from favorites' : 'Add to favorites', filled: favorite, primary: true, onClick: () => setSatelliteFavorite(profileState, selectedId, !favorite) },
+						{ id: 'sky', icon: 'sky', label: "Show in Sky (keeps the Sky's clock)", disabled: !elements, primary: true, reason: 'the satellite has no orbital elements', onClick: () => showSatelliteInSky(selectedId, name, observer) },
 					]}
 				/>
 				{!elements && details && <Notice>This satellite has catalog data only: no orbital elements to predict it with. Download a group that lists it, or import its elements.</Notice>}

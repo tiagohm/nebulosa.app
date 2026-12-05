@@ -266,7 +266,7 @@ export function SatelliteGroundTrackFilters({ formId, onSearched }: SatelliteGro
 				onSearched()
 			}}
 		>
-			<PanelActions actions={[{ id: 'compute', icon: 'play', label: 'Compute the ground track', form: formId, disabled: groundTrackLoading || !selectedId, reason: !selectedId ? 'search for a satellite first' : 'a computation is running', pinned: true }]} />
+			<PanelActions actions={[{ id: 'compute', icon: 'play', label: 'Compute the ground track', form: formId, disabled: groundTrackLoading || !selectedId, reason: !selectedId ? 'search for a satellite first' : 'a computation is running', primary: true }]} />
 			<CollapsibleSection id="artificialSatellites.groundTrack" title="Ground Track" summary={`${groundTrackDraft.start === 'now' ? 'Now' : 'Sky Time'} · ${groundTrackDraft.orbits} orbits`}>
 				<SegmentedControl label="From" options={['now', 'sky'] as const} value={groundTrackDraft.start} format={(value) => (value === 'now' ? 'Now' : 'Sky Time')} onChange={(value) => (draft.start = value)} />
 				<NumberInput label="Orbits after" min={1} max={MAX_GROUND_TRACK_ORBITS} step={1} value={groundTrackDraft.orbits} onChange={(value) => (draft.orbits = value)} />

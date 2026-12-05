@@ -409,7 +409,7 @@ export function FileExplorerModal(props: FileExplorerModalProps) {
 					void browse(typed.trim())
 				}}
 			>
-				<IconButton icon="arrow" label={listing?.parent === undefined ? 'Parent directory: this is the top' : 'Parent directory (Backspace)'} disabled={listing?.parent === undefined || !!error} onClick={goUp} />
+				<IconButton icon="arrowUp" label={listing?.parent === undefined ? 'Parent directory: this is the top' : 'Parent directory (Backspace)'} disabled={listing?.parent === undefined || !!error} onClick={goUp} />
 				<input
 					ref={pathRef}
 					value={typed}

@@ -255,8 +255,8 @@ function Analysis({ imageId, request, latest, shown, submitError, unavailable }:
 			<PanelActions
 				actions={[
 					active
-						? { id: 'run', icon: 'stop', label: 'Cancel Detection', pinned: true, onClick: () => latest && void cancelStreakDetection(latest.jobId) }
-						: { id: 'run', icon: 'play', label: 'Run Detection', disabled: reason !== undefined, reason, pinned: true, onClick: () => imageId !== undefined && void runStreakDetection(streaksState, imageId, request) },
+						? { id: 'run', icon: 'stop', label: 'Cancel Detection', primary: true, onClick: () => latest && void cancelStreakDetection(latest.jobId) }
+						: { id: 'run', icon: 'play', label: 'Run Detection', disabled: reason !== undefined, reason, primary: true, onClick: () => imageId !== undefined && void runStreakDetection(streaksState, imageId, request) },
 				]}
 			/>
 			{unavailable && <Notice>{unavailable} The settings apply to the next detection.</Notice>}

@@ -168,15 +168,15 @@ export function IPolarSections({ device, availability, mount, settings: identity
 						running
 							? [
 									session!.state === 'stopping'
-										? { id: 'run', icon: 'stop', label: 'Stopping', disabled: true, reason: 'the session is ending', pinned: true }
-										: { id: 'run', icon: 'stop', label: `Stop iPolar (${session!.state === 'rotating' ? 'stop the RA rotation and end the session' : 'end the session as stopped'})`, disabled: pending, pinned: true, onClick: () => void stopIPolar(ipolarRuntime, session!) },
+										? { id: 'run', icon: 'stop', label: 'Stopping', disabled: true, reason: 'the session is ending', primary: true }
+										: { id: 'run', icon: 'stop', label: `Stop iPolar (${session!.state === 'rotating' ? 'stop the RA rotation and end the session' : 'end the session as stopped'})`, disabled: pending, primary: true, onClick: () => void stopIPolar(ipolarRuntime, session!) },
 									...(session!.state === 'readyToRefine' || session!.state === 'refinementPaused'
 										? [{ id: 'refine', icon: 'play', label: `${session!.state === 'readyToRefine' ? 'Refine' : 'Resume Refinement'} (take frames and refresh the error while you turn the knobs)`, disabled: pending, onClick: () => void startIPolarRefinement(ipolarRuntime, session!) } as const]
 										: []),
 									...(session!.state === 'refining' ? [{ id: 'refine', icon: 'pause', label: 'Pause Refinement (stop taking frames; the devices stay held)', disabled: pending, onClick: () => void stopIPolarRefinement(ipolarRuntime, session!) } as const] : []),
 									...(session!.calibration && session!.state !== 'stopping' ? [{ id: 'finish', icon: 'check', label: 'Finish Session (end the session as completed and keep its last measurement)', disabled: pending, onClick: () => void finishIPolar(ipolarRuntime, session!) } as const] : []),
 								]
-							: [{ id: 'run', icon: 'play', label: 'Start iPolar', disabled: blocker !== undefined || pending, reason: panelActionReason(blocker), pinned: true, onClick: start }]
+							: [{ id: 'run', icon: 'play', label: 'Start iPolar', disabled: blocker !== undefined || pending, reason: panelActionReason(blocker), primary: true, onClick: start }]
 					}
 				/>
 				{blocker && <Notice>{blocker}</Notice>}

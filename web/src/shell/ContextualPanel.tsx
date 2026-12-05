@@ -1,9 +1,9 @@
 import { cn } from 'cn'
-import { type ReactNode, useLayoutEffect, useRef } from 'react'
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { IconButton } from '../ui/IconButton'
 import { SectionHeading } from '../ui/SectionHeading'
-import type { PanelAction } from './panelActionLayout'
-import { PanelActionBar, PanelActionsProvider, usePanelActionsRegistry } from './PanelActions'
+import { type PanelAction, placePanelActions } from './panelActionLayout'
+import { PanelActionBar, PanelActionButton, panelActionButtonMetrics, PanelActionsProvider, usePanelActionsRegistry } from './PanelActions'
 
 // Collapsible right-hand panel of a workspace with the controls of its current context. On wide screens
 // it is a docked column that takes no space when collapsed; on narrow screens it slides over the
@@ -12,13 +12,17 @@ import { PanelActionBar, PanelActionsProvider, usePanelActionsRegistry } from '.
 // those controls started, so it holds no operational state of its own. While docked and open it carries
 // data-docked-panel, which the notification toasts read to stay beside it. A new title means a new subject, such as
 // another tool, so the content scrolls back to its top instead of opening at the previous subject's position. The
-// actions on the subject, those its content declares with PanelActions and then the panel's own, are icon buttons on a
-// row of their own under the title, which keeps its line to itself; the row is left out when there is none.
+// actions on the subject, those its content declares with PanelActions and then the panel's own, are icon buttons: the
+// primary ones, such as running the panel's operation and stopping it, beside the title when its line has room for
+// them without cutting the title short, and the others on a row under the title, which is left out when there is none.
+
+// Space between the title, the primary actions, and the close button on the title's line, in rem: its gap-2 class.
+const TITLE_LINE_GAP_REM = 0.5
 
 export interface ContextualPanelProps {
 	// Heading of the panel's current content.
 	readonly title: string
-	// Actions on the subject of the content, shown on the header's row of actions after those the content declares.
+	// Actions on the subject of the content, shown in the header after those the content declares.
 	readonly actions?: readonly PanelAction[]
 	// Shown beside the title, before the close button: a status of the subject, such as whether its edits are saved, or a
 	// control of the panel's tool rather than an action on its subject, such as hiding the overlay of an Images tool.
@@ -41,9 +45,35 @@ export function ContextualPanel({ title, actions, aside, open, docked, sheet = f
 	const content = useRef<HTMLDivElement>(null)
 	const { registry, declared } = usePanelActionsRegistry()
 	const allActions = ([] as readonly PanelAction[]).concat(...declared.values(), actions ?? [])
+	const titleText = useRef<HTMLSpanElement>(null)
+	const end = useRef<HTMLDivElement>(null)
+	// Space the title's line leaves for primary actions beside the title's whole text, CSS pixels; unknown before layout.
+	const [room, setRoom] = useState<number>()
+	const { size, gap } = panelActionButtonMetrics()
+	const placed = placePanelActions(allActions, room ?? Number.NEGATIVE_INFINITY, size, gap)
 
 	useLayoutEffect(() => {
 		content.current?.scrollTo({ top: 0 })
+	}, [title])
+
+	// Measured before paint and again whenever the line, the title, or what follows it changes width. The title's text is
+	// an inline box, which a ResizeObserver does not watch, so a new title measures again through the dependency.
+	useLayoutEffect(() => {
+		const text = titleText.current
+		const closing = end.current
+		const line = closing?.parentElement
+		if (!text || !closing || !line) return
+
+		function measure() {
+			const lineGap = TITLE_LINE_GAP_REM * (Number(getComputedStyle(document.documentElement).fontSize.replace('px', '')) || 16)
+			setRoom(closing!.getBoundingClientRect().left - text!.getBoundingClientRect().right - 2 * lineGap)
+		}
+
+		measure()
+		const observer = new ResizeObserver(measure)
+		observer.observe(line)
+		observer.observe(closing)
+		return () => observer.disconnect()
 	}, [title])
 
 	return (
@@ -64,12 +94,23 @@ export function ContextualPanel({ title, actions, aside, open, docked, sheet = f
 			>
 				<div className={cn('flex h-full flex-col', docked ? 'w-80 xl:w-88' : 'w-full')}>
 					<header className="flex flex-none flex-col border-b border-line-100">
-						<div className={cn('flex flex-none items-center gap-2 pr-2 pl-4', allActions.length > 0 ? 'h-10' : 'h-12')}>
-							<h2 className="m-0 min-w-0 flex-1 truncate text-xs font-semibold tracking-[0.08em] text-ink-200 uppercase">{title}</h2>
-							{aside}
-							<IconButton icon="close" label="Hide panel" onClick={onClose} />
+						<div className={cn('flex flex-none items-center gap-2 pr-2 pl-4 pt-1', placed.row.length > 0 ? 'h-10' : 'h-12')}>
+							<h2 className="m-0 min-w-0 flex-1 truncate text-xs font-semibold tracking-[0.08em] text-ink-200 uppercase">
+								<span ref={titleText}>{title}</span>
+							</h2>
+							{placed.title.length > 0 && (
+								<div className="flex flex-none items-center gap-1">
+									{placed.title.map((action) => (
+										<PanelActionButton key={action.id} action={action} />
+									))}
+								</div>
+							)}
+							<div ref={end} className="flex flex-none items-center gap-2">
+								{aside}
+								<IconButton icon="close" label="Hide panel" onClick={onClose} />
+							</div>
 						</div>
-						{allActions.length > 0 && <PanelActionBar actions={allActions} className="px-2 pb-1" />}
+						{placed.row.length > 0 && <PanelActionBar actions={placed.row} className="px-2 pb-1" />}
 					</header>
 					<div ref={content} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
 						<PanelActionsProvider registry={registry}>{children}</PanelActionsProvider>

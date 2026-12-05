@@ -217,8 +217,8 @@ function Execution({ imageId, request, job, submitError, unavailable }: Executio
 			<PanelActions
 				actions={[
 					active
-						? { id: 'run', icon: 'stop', label: 'Cancel Detection', pinned: true, onClick: () => job && void cancelDetection(job.jobId) }
-						: { id: 'run', icon: 'play', label: 'Run Detection', disabled: imageId === undefined, reason: 'the document has no image yet', pinned: true, onClick: () => imageId !== undefined && void runDetection(starsState, imageId, request) },
+						? { id: 'run', icon: 'stop', label: 'Cancel Detection', primary: true, onClick: () => job && void cancelDetection(job.jobId) }
+						: { id: 'run', icon: 'play', label: 'Run Detection', disabled: imageId === undefined, reason: 'the document has no image yet', primary: true, onClick: () => imageId !== undefined && void runDetection(starsState, imageId, request) },
 				]}
 			/>
 			{unavailable && <Notice>{unavailable} The settings apply to the next detection.</Notice>}

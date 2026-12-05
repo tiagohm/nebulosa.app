@@ -5,11 +5,12 @@ import { IconButton } from '../ui/IconButton'
 import { Popover } from '../ui/Popover'
 import { fitPanelActions, type PanelAction, panelActionTitle } from './panelActionLayout'
 
-// Row of the actions of a contextual panel's subject, below its title: an icon button for each action that fits, in
-// the order given, and a More menu at its end listing the others with their names. The content of a panel declares its
-// actions with PanelActions wherever it builds them, however deep; the panel gathers them, before its own, into the one
-// row of its header, so they stay in sight while the content scrolls. Outside a panel, such as in a popover of the status
-// bar, PanelActions draws the row in place.
+// Actions of a contextual panel's subject in its header: the primary ones beside the title when the title's line has room
+// for them, and the others on a row below it, an icon button for each action that fits, in the order given, and a More
+// menu at its end listing the others with their names. The content of a panel declares its
+// actions with PanelActions wherever it builds them, however deep; the panel gathers them, before its own, into its
+// header, so they stay in sight while the content scrolls. Outside a panel, such as in a popover of the status bar,
+// PanelActions draws the row in place.
 
 // Side of an icon button, in rem: its size-9.5 class.
 const BUTTON_SIZE_REM = 2.375
@@ -89,9 +90,28 @@ export interface PanelActionBarProps {
 	readonly className?: string
 }
 
-// Returns the size of a rem in CSS pixels, the root's font size.
-function remSize(): number {
-	return Number(getComputedStyle(document.documentElement).fontSize.replace('px', '')) || 16
+// Returns the side of an action's button and the space between two of them, in CSS pixels at the root's font size.
+export function panelActionButtonMetrics(): { readonly size: number; readonly gap: number } {
+	const rem = Number(getComputedStyle(document.documentElement).fontSize.replace('px', '')) || 16
+	return { size: BUTTON_SIZE_REM * rem, gap: BUTTON_GAP_REM * rem }
+}
+
+// Icon button of an action: a submit button of its form when it has one, filled and in the accent color when marked.
+export function PanelActionButton({ action }: { readonly action: PanelAction }) {
+	return (
+		<IconButton
+			icon={action.icon}
+			badge={action.badge}
+			label={panelActionTitle(action)}
+			type={action.form ? 'submit' : 'button'}
+			form={action.form}
+			pressed={action.pressed}
+			filled={action.filled}
+			disabled={action.disabled}
+			onClick={action.onClick}
+			className={cn(action.filled && 'text-accent hover:text-accent-hover')}
+		/>
+	)
 }
 
 // Row of icon buttons with a More menu for the actions it has no room for; it takes the width of its parent and fits
@@ -111,8 +131,8 @@ export function PanelActionBar({ actions, className }: PanelActionBarProps) {
 		return () => observer.disconnect()
 	}, [])
 
-	const rem = remSize()
-	const { shown, overflow } = width === undefined ? { shown: actions, overflow: [] } : fitPanelActions(actions, width, BUTTON_SIZE_REM * rem, BUTTON_GAP_REM * rem)
+	const { size, gap } = panelActionButtonMetrics()
+	const { shown, overflow } = width === undefined ? { shown: actions, overflow: [] } : fitPanelActions(actions, width, size, gap)
 
 	// Runs an action of the menu and closes it; a submit action submits its form, since its entry leaves the page with the menu.
 	function run(action: PanelAction) {
@@ -122,21 +142,9 @@ export function PanelActionBar({ actions, className }: PanelActionBarProps) {
 	}
 
 	return (
-		<div ref={ref} className={cn('flex min-w-0 items-center gap-0.5', className)}>
+		<div ref={ref} className={cn('flex min-w-0 items-center gap-1', className)}>
 			{shown.map((action) => (
-				<IconButton
-					key={action.id}
-					icon={action.icon}
-					badge={action.badge}
-					label={panelActionTitle(action)}
-					type={action.form ? 'submit' : 'button'}
-					form={action.form}
-					pressed={action.pressed}
-					filled={action.filled}
-					disabled={action.disabled}
-					onClick={action.onClick}
-					className={cn(action.filled && 'text-accent hover:text-accent-hover')}
-				/>
+				<PanelActionButton key={action.id} action={action} />
 			))}
 			{overflow.length > 0 && (
 				<Popover icon="more" label="More actions" open={open} onOpenChange={setOpen}>

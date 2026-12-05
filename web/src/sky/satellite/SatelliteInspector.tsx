@@ -53,8 +53,8 @@ export function SatelliteInspector({ selection, observer, onSetObserver, timeZon
 				{detailsError && <Notice error>{formatSentence(`Details unavailable: ${detailsError}`)}</Notice>}
 				<PanelActions
 					actions={[
-						{ id: 'follow', icon: 'reticle', label: 'Track on Sky (keeps the view on the satellite; panning the map stops it)', pressed: following, disabled: !position, reason: 'the position of the satellite is not known', onClick: () => (skyState.following = !following) },
-						{ id: 'trail', icon: 'streak', label: 'Show Track (around the time shown)', pressed: trail, onClick: () => (skySatelliteState.trail = !trail) },
+						{ id: 'follow', icon: 'reticle', label: 'Track on Sky (keeps the view on the satellite; panning the map stops it)', pressed: following, disabled: !position, primary: true, reason: 'the position of the satellite is not known', onClick: () => (skyState.following = !following) },
+						{ id: 'trail', icon: 'streak', label: 'Show Track (around the time shown)', pressed: trail, primary: true, onClick: () => (skySatelliteState.trail = !trail) },
 						{ id: 'satellites', icon: 'satellite', label: 'Open in Artificial Satellites', onClick: () => openArtificialSatellites(noradId) },
 					]}
 				/>

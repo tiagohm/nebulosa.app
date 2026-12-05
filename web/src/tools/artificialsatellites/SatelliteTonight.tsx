@@ -216,7 +216,7 @@ export function SatelliteTonightFilters({ formId, observer, favorites, source, g
 				onSearched()
 			}}
 		>
-			<PanelActions actions={[{ id: 'find', icon: 'search', label: 'Find satellites tonight', form: formId, disabled: tonightLoading || !!blocker, reason: blocker ?? 'a search is running', pinned: true }]} />
+			<PanelActions actions={[{ id: 'find', icon: 'search', label: 'Find satellites tonight', form: formId, disabled: tonightLoading || !!blocker, reason: blocker ?? 'a search is running', primary: true }]} />
 			<CollapsibleSection id="artificialSatellites.tonight" title="Tonight" summary={`${labelOf(source) ?? 'Favorites'} · ≥ ${tonightDraft.minAltitude}°`}>
 				<Select label="List" options={['', ...groups.map((group) => group.key)]} value={source} format={(key) => labelOf(key) ?? 'Favorites'} onChange={(key) => (artificialSatellitesState.tonightSource = key)} />
 				<NumberInput label="Minimum altitude" suffix="°" min={0} max={89} value={tonightDraft.minAltitude} onChange={(value) => (draft.minAltitude = value)} />

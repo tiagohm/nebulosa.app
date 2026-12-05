@@ -347,7 +347,7 @@ function ModelPanel({ context }: { readonly context: ModelContext }) {
 						<Checkbox label="Altitude terms" checked={draft.form.altitudeTerms} onChange={(altitudeTerms) => edit({ altitudeTerms })} />
 						<Checkbox label="Hour angle terms" checked={draft.form.hourAngleTerms} onChange={(hourAngleTerms) => edit({ hourAngleTerms })} />
 						<Checkbox label="Declination terms" checked={draft.form.declinationTerms} onChange={(declinationTerms) => edit({ declinationTerms })} />
-						<PanelActions actions={[{ id: 'fit', icon: 'play', label: 'Fit (adds a revision)', disabled: pending || fit?.running === true, reason: fit?.running ? 'fitting' : 'waiting for the server to answer', pinned: true, onClick: () => void startFit() }]} />
+						<PanelActions actions={[{ id: 'fit', icon: 'play', label: 'Fit (adds a revision)', disabled: pending || fit?.running === true, reason: fit?.running ? 'fitting' : 'waiting for the server to answer', primary: true, onClick: () => void startFit() }]} />
 						<Notice>
 							{number === undefined
 								? 'A fit adds the first revision of the model.'

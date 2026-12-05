@@ -185,14 +185,14 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 						running
 							? [
 									session!.state === 'stopping'
-										? { id: 'run', icon: 'stop', label: 'Stopping', disabled: true, reason: 'the session and the mount are stopping', pinned: true }
+										? { id: 'run', icon: 'stop', label: 'Stopping', disabled: true, reason: 'the session and the mount are stopping', primary: true }
 										: session!.state === 'blocked'
-											? { id: 'run', icon: 'close', label: 'Dismiss Session (check the mount first)', disabled: pending, pinned: true, onClick: () => void stopTargetCentering(targetCenteringRuntime, session!) }
-											: { id: 'run', icon: 'stop', label: 'Stop Target Centering (stop the session and the mount)', disabled: pending, pinned: true, onClick: () => void stopTargetCentering(targetCenteringRuntime, session!) },
+											? { id: 'run', icon: 'close', label: 'Dismiss Session (check the mount first)', disabled: pending, primary: true, onClick: () => void stopTargetCentering(targetCenteringRuntime, session!) }
+											: { id: 'run', icon: 'stop', label: 'Stop Target Centering (stop the session and the mount)', disabled: pending, primary: true, onClick: () => void stopTargetCentering(targetCenteringRuntime, session!) },
 								]
 							: [
-									{ id: 'run', icon: 'play', label: 'Center Target', disabled: centerBlocker !== undefined || pending, reason: panelActionReason(centerBlocker), pinned: true, onClick: () => setConfirming(true) },
-									{ id: 'verify', icon: 'reticle', label: 'Verify Only (expose and solve to measure the distance; the mount is not moved)', disabled: verifyBlocker !== undefined || pending, reason: panelActionReason(verifyBlocker), onClick: () => run('verifyOnly') },
+									{ id: 'run', icon: 'play', label: 'Center Target', disabled: centerBlocker !== undefined || pending, reason: panelActionReason(centerBlocker), primary: true, onClick: () => setConfirming(true) },
+									{ id: 'verify', icon: 'play', badge: 'check', label: 'Verify Only (expose and solve to measure the distance; the mount is not moved)', disabled: verifyBlocker !== undefined || pending, primary: true, reason: panelActionReason(verifyBlocker), onClick: () => run('verifyOnly') },
 								]
 					}
 				/>

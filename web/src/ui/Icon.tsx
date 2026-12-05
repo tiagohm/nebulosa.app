@@ -53,7 +53,8 @@ export const ICONS = {
 	newFolder: 'M3 6h6l2 2h10v11H3zM12 10.5v5M9.5 13h5',
 	refresh: 'M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5',
 	file: 'M6 3h8l4 4v14H6zM14 3v4h4',
-	arrow: 'M12 19V5M6 11l6-6l6 6',
+	arrowUp: 'M12 19V5m-6 6 6-6 6 6',
+	arrowDown: 'M12 5v14m6-6-6 6-6-6',
 	reticle: 'M12 3v6M12 15v6M3 12h6M15 12h6M12 7a5 5 0 1 0 0 10a5 5 0 1 0 0-10',
 	original: 'M4 5h16v14H4zM12 5v14M12 10l5-5M12 15l8-8M12 19l8-8M16 19l4-4',
 	debayer: 'M4 4h16v16H4zM12 4v16M4 12h16',
@@ -87,8 +88,8 @@ export const ICONS = {
 	stack: 'M9 3h12v12H9zM6 6v12h12M3 9v12h12',
 	frame: 'M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M9 9h6v6H9z',
 	pin: 'M9 4h6l-1 6l3 3H7l3-3zM12 13v7',
-	// A five-pointed star, the favorite mark: outlined, or filled when marked (`filled`).
-	favorite: 'M12 3l2.6 5.5l6 .8l-4.4 4.2l1.1 6L12 16.6l-5.3 2.9l1.1-6l-4.4-4.2l6-.8z',
+	// A bookmark, the favorite mark: outlined, or filled when marked (`filled`). Not a star, which is the Sky's.
+	favorite: 'M6.5 3.5h11v17L12 16.5l-5.5 4z',
 	location: 'M12 21s-6.5-5.8-6.5-11a6.5 6.5 0 0 1 13 0c0 5.2-6.5 11-6.5 11zM12 7.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5',
 	sun: 'M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1',
 	moon: 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
@@ -228,7 +229,7 @@ export function Icon({ name, badge, className, strokeWidth = 1.5, filled = false
 // weight on screen. The badge is never filled.
 function BadgedIcon({ name, badge, className, strokeWidth = 1.5, filled = false }: IconProps & { readonly badge: IconName }) {
 	// Id of the mask, without the characters useId adds that an IRI cannot hold.
-	const mask = `icon-badge-${useId().replaceAll(/[^\w-]/g, '')}`
+	const mask = `icon-badge${useId()}`
 	const center = BADGE_ORIGIN + BADGE_SIZE / 2
 
 	return (

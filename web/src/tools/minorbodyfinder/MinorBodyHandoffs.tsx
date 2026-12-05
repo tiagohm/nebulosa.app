@@ -27,8 +27,8 @@ export function MinorBodyHandoffs({ identity, site, transit }: MinorBodyHandoffs
 	return (
 		<PanelActions
 			actions={[
-				...(transit === undefined ? [] : [{ id: 'skyAtTransit', icon: 'sky', badge: 'transit', label: 'Show in Sky at Transit', disabled, reason: UNKNOWN_IDENTITY, onClick: () => identity && showMinorBodyInSky(identity, site, transit) } as const]),
-				{ id: 'sky', icon: 'sky', label: "Show in Sky (keeps the Sky's clock)", disabled, reason: UNKNOWN_IDENTITY, onClick: () => identity && showMinorBodyInSky(identity, site) },
+				...(transit === undefined ? [] : [{ id: 'skyAtTransit', icon: 'sky', badge: 'transit', label: 'Show in Sky at Transit', disabled, primary: true, reason: UNKNOWN_IDENTITY, onClick: () => identity && showMinorBodyInSky(identity, site, transit) } as const]),
+				{ id: 'sky', icon: 'sky', label: "Show in Sky (keeps the Sky's clock)", disabled, primary: true, reason: UNKNOWN_IDENTITY, onClick: () => identity && showMinorBodyInSky(identity, site) },
 				{ id: 'planner', icon: 'compass', badge: 'plus', label: 'Add to Observing Planner', disabled, reason: UNKNOWN_IDENTITY, onClick: () => identity && planMinorBody(identity) },
 				{ id: 'orbit', icon: 'orbit', label: 'Explore Orbit', disabled, reason: UNKNOWN_IDENTITY, onClick: () => identity && exploreMinorBodyOrbit(identity) },
 				{ id: 'closeApproaches', icon: 'closeApproach', label: 'Close Approaches', disabled, reason: UNKNOWN_IDENTITY, onClick: () => identity && showCloseApproachesOf({ spkId: identity.spkId, name: identity.name }) },

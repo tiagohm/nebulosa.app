@@ -130,7 +130,7 @@ export function KernelDetails({ kernel, onDeleted }: KernelDetailsProps) {
 			</CollapsibleSection>
 			<CollapsibleSection id="spiceKernels.file" title="File">
 				<Notice>Verify hashes and inspects the file again; nothing is downloaded.</Notice>
-				<PanelActions actions={[{ id: 'verify', icon: 'check', label: 'Verify (hashes and inspects the file again)', disabled: pending, reason: 'waiting for the server to answer', pinned: true, onClick: () => void verifySpiceKernel(spiceKernelsState, kernel.id) }]} />
+				<PanelActions actions={[{ id: 'verify', icon: 'check', label: 'Verify (hashes and inspects the file again)', disabled: pending, reason: 'waiting for the server to answer', primary: true, onClick: () => void verifySpiceKernel(spiceKernelsState, kernel.id) }]} />
 				<Actions>
 					<ConfirmButton destructive disabled={pending} title="Delete the kernel?" message={deleteMessage(kernel, kernels)} confirmLabel="Delete" onConfirm={() => void remove()}>
 						Delete

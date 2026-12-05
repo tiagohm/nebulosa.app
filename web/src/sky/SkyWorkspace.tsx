@@ -244,6 +244,7 @@ export function SkyWorkspace() {
 						label: favorite ? 'Remove from favorites' : 'Add to favorites',
 						filled: favorite,
 						disabled: !favorite && !favoriteEntry,
+						primary: true,
 						reason: 'the object is still being identified',
 						onClick: () => {
 							if (favorite) removeSkyObjectFavorite(profileState, selectedRef)

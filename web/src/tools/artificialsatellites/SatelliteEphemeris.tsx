@@ -128,7 +128,7 @@ export function SatelliteEphemerisFilters({ formId, observer, onSearched }: Sate
 				onSearched()
 			}}
 		>
-			<PanelActions actions={[{ id: 'compute', icon: 'play', label: 'Compute the ephemeris', form: formId, disabled: ephemerisLoading || !selectedId || !!inputError, reason: !selectedId ? 'search for a satellite first' : (inputError ?? 'a computation is running'), pinned: true }]} />
+			<PanelActions actions={[{ id: 'compute', icon: 'play', label: 'Compute the ephemeris', form: formId, disabled: ephemerisLoading || !selectedId || !!inputError, reason: !selectedId ? 'search for a satellite first' : (inputError ?? 'a computation is running'), primary: true }]} />
 			<CollapsibleSection id="artificialSatellites.ephemeris" title="Ephemeris" summary={`${ephemerisDraft.hours} h · ${ephemerisDraft.stepSeconds} s`}>
 				<SegmentedControl label="From" options={['now', 'sky'] as const} value={ephemerisDraft.start} format={(value) => (value === 'now' ? 'Now' : 'Sky Time')} onChange={(value) => (draft.start = value)} />
 				<NumberInput label="Length" suffix="h" min={0.5} max={MAX_EPHEMERIS_HOURS} step={0.5} value={ephemerisDraft.hours} onChange={(value) => (draft.hours = value)} />

@@ -473,8 +473,8 @@ function ItemEditor({ item, preview, timeZone, first, last, names, canSchedule, 
 				</div>
 				{status && <StatusBadge tone={STATUS_LABELS[status].tone} label={STATUS_LABELS[status].label} />}
 				<span className="flex">
-					<IconButton icon="arrow" label="Move up in the plan" disabled={first} onClick={() => onMove(-1)} />
-					<IconButton icon="arrow" className="rotate-180" label="Move down in the plan" disabled={last} onClick={() => onMove(1)} />
+					<IconButton icon="arrowUp" label="Move up in the plan" disabled={first} onClick={() => onMove(-1)} />
+					<IconButton icon="arrowDown" label="Move down in the plan" disabled={last} onClick={() => onMove(1)} />
 				</span>
 			</div>
 			<div className="flex flex-wrap items-end gap-3">

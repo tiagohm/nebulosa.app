@@ -211,7 +211,7 @@ export function GuidingSections({ device, availability, guideOutput, mount, sett
 				{session && running ? (
 					<SessionControls session={session} settings={settings} pending={pending} restorable={saved.candidates?.some(usableCandidate)} calibrationWarning={calibrationWarning} />
 				) : (
-					<PanelActions actions={[{ id: 'loop', icon: 'play', label: 'Start Looping', pinned: true, disabled: blocker !== undefined || pending, reason: blocker && panelActionReason(blocker), onClick: start }]} />
+					<PanelActions actions={[{ id: 'loop', icon: 'play', label: 'Start Looping', primary: true, disabled: blocker !== undefined || pending, reason: blocker && panelActionReason(blocker), onClick: start }]} />
 				)}
 				{blocker && <Notice>{blocker}</Notice>}
 				{!running && equipmentMissing && <EquipmentSetupButton />}
@@ -561,10 +561,10 @@ function SessionControls({ session, settings, pending, restorable, calibrationWa
 	const guiding = session.guideOutputHeld
 	const paused = session.state === 'paused'
 	const calibrates = settings.recalibrateOnEveryStart || (!session.calibrated && !(settings.autoRestoreCalibration && restorable !== false))
-	const actions: PanelAction[] = [{ id: 'loop', icon: 'stop', label: 'Stop Looping (stops the guide exposures and ends the session)', pinned: true, disabled: pending, onClick: () => void stopGuidingSession(guidingRuntime, session) }]
+	const actions: PanelAction[] = [{ id: 'loop', icon: 'stop', label: 'Stop Looping (stops the guide exposures and ends the session)', primary: true, disabled: pending, onClick: () => void stopGuidingSession(guidingRuntime, session) }]
 
 	if (guiding) {
-		actions.push({ id: 'guide', icon: 'stop', badge: 'guideStar', label: 'Stop Guiding (keeps looping)', pinned: true, disabled: pending, onClick: () => void stopGuiding(guidingRuntime, session) })
+		actions.push({ id: 'guide', icon: 'stop', badge: 'guideStar', label: 'Stop Guiding (keeps looping)', primary: true, disabled: pending, onClick: () => void stopGuiding(guidingRuntime, session) })
 
 		if (paused) {
 			actions.push({ id: 'pause', icon: 'play', label: 'Resume', disabled: busy, onClick: () => void resumeGuiding(guidingRuntime, session, { ...settings.settle }) })
@@ -583,7 +583,7 @@ function SessionControls({ session, settings, pending, restorable, calibrationWa
 			)
 		}
 	} else {
-		actions.push({ id: 'guide', icon: 'play', badge: 'guideStar', label: calibrates ? 'Calibrate and Guide' : 'Start Guiding', pinned: true, disabled: busy, onClick: () => void startGuiding(guidingRuntime, session, guidingStartRequest(settings)) })
+		actions.push({ id: 'guide', icon: 'play', badge: 'guideStar', label: calibrates ? 'Calibrate and Guide' : 'Start Guiding', primary: true, disabled: busy, onClick: () => void startGuiding(guidingRuntime, session, guidingStartRequest(settings)) })
 		if (!calibrates) actions.push({ id: 'recalibrate', icon: 'play', badge: 'refresh', label: 'Force Recalibrate', disabled: busy, onClick: () => void startGuiding(guidingRuntime, session, guidingStartRequest(settings, true)) })
 		actions.push({ id: 'selectStar', icon: 'guideStar', badge: 'search', label: 'Auto Select Star', disabled: busy, onClick: () => void selectGuidingTarget(guidingRuntime, session) })
 		if (session.lockPosition) actions.push({ id: 'clearStar', icon: 'guideStar', badge: 'close', label: 'Clear Star', disabled: busy, onClick: () => void clearGuidingTarget(guidingRuntime, session) })

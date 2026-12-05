@@ -271,7 +271,7 @@ interface CaptureCommandsProps {
 // becomes of the frame in flight.
 function CaptureCommands({ session, capabilities, mode, pending, startable, blocker, onStart, onStop, onAbort, onResume }: CaptureCommandsProps) {
 	if (!captureRunning(session)) {
-		return <PanelActions actions={[{ id: 'run', icon: 'play', label: START_LABELS[mode], disabled: !startable || pending, reason: startable ? undefined : panelActionReason(blocker), pinned: true, onClick: onStart }]} />
+		return <PanelActions actions={[{ id: 'run', icon: 'play', label: START_LABELS[mode], disabled: !startable || pending, reason: startable ? undefined : panelActionReason(blocker), primary: true, onClick: onStart }]} />
 	}
 
 	const stopping = session!.stopping
@@ -279,9 +279,9 @@ function CaptureCommands({ session, capabilities, mode, pending, startable, bloc
 	return (
 		<PanelActions
 			actions={[
-				stopping ? { id: 'run', icon: 'stop', label: 'Stopping', disabled: true, reason: 'the capture stops once the frame being exposed is done', pinned: true } : { id: 'run', icon: 'stop', label: 'Stop Capture (finish the frame being exposed, then stop)', disabled: pending, pinned: true, onClick: onStop },
-				...(session!.suspension?.state === 'released' ? [{ id: 'resume', icon: 'play', label: 'Resume Capture (the capture a tool paused)', disabled: pending || stopping, onClick: onResume } as const] : []),
-				...(capabilities?.canAbort ? [{ id: 'abort', icon: 'abort', label: 'Abort Capture (stop now; the frame being exposed is discarded)', disabled: pending, onClick: onAbort } as const] : []),
+				stopping ? { id: 'run', icon: 'stop', label: 'Stopping', disabled: true, reason: 'the capture stops once the frame being exposed is done', primary: true } : { id: 'run', icon: 'stop', label: 'Stop Capture (finish the frame being exposed, then stop)', disabled: pending, primary: true, onClick: onStop },
+				...(session!.suspension?.state === 'released' ? [{ id: 'resume', icon: 'play', label: 'Resume Capture (the capture a tool paused)', disabled: pending || stopping, primary: true, onClick: onResume } as const] : []),
+				...(capabilities?.canAbort ? [{ id: 'abort', icon: 'abort', label: 'Abort Capture (stop now; the frame being exposed is discarded)', disabled: pending, primary: true, onClick: onAbort } as const] : []),
 			]}
 		/>
 	)

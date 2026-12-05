@@ -379,8 +379,8 @@ function Analysis({ documentKey, imageId, request, context, view, wcsAvailable, 
 			<PanelActions
 				actions={[
 					active
-						? { id: 'run', icon: 'stop', label: 'Cancel Analysis', pinned: true, onClick: () => latest && void cancelAnnotation(latest.jobId) }
-						: { id: 'run', icon: 'play', label: 'Run Analysis', disabled: reason !== undefined, reason, pinned: true, onClick: () => imageId !== undefined && void runAnnotation(annotationsState, imageId, request) },
+						? { id: 'run', icon: 'stop', label: 'Cancel Analysis', primary: true, onClick: () => latest && void cancelAnnotation(latest.jobId) }
+						: { id: 'run', icon: 'play', label: 'Run Analysis', disabled: reason !== undefined, reason, primary: true, onClick: () => imageId !== undefined && void runAnnotation(annotationsState, imageId, request) },
 					...(unsolved ? [{ id: 'plateSolving', icon: 'plateSolve', label: 'Open Plate Solving', onClick: () => selectImageTool(imagesState, documentKey, 'plate-solver') } as const] : []),
 				]}
 			/>
@@ -525,7 +525,7 @@ function SolarSystemBodies({ imageId, request, context, view, wcsAvailable, subm
 				actions={[
 					active
 						? { id: 'find', icon: 'search', badge: 'stop', label: 'Cancel Search', onClick: () => latest && void cancelAnnotation(latest.jobId) }
-						: { id: 'find', icon: 'search', label: `Find Solar System Bodies (${SOURCE_NOTES[source]})`, disabled: reason !== undefined, reason, onClick: () => void runAnnotation(annotationsState, imageId, request) },
+						: { id: 'find', icon: 'smallBodies', badge: 'search', label: `Find Solar System Bodies (${SOURCE_NOTES[source]})`, disabled: reason !== undefined, primary: true, reason, onClick: () => void runAnnotation(annotationsState, imageId, request) },
 				]}
 			/>
 			{!result && <Notice>{SOURCE_SUMMARIES[source]}</Notice>}

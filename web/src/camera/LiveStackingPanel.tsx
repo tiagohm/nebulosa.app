@@ -155,16 +155,18 @@ function SessionSection({ document, camera, session, settings }: SessionSectionP
 	if (active) {
 		const paused = session?.state === 'paused'
 		actions.push(
-			{ id: 'run', icon: 'stop', label: 'Stop (stacks the frames already queued, then stops; the stacks stay)', pinned: true, disabled: busy, onClick: () => send('stop') },
-			paused ? { id: 'pause', icon: 'play', label: 'Resume (stacks the frames that arrive again)', disabled: busy, onClick: () => send('resume') } : { id: 'pause', icon: 'pause', label: 'Pause (skips the frames that arrive; those already queued are still stacked)', disabled: busy, onClick: () => send('pause') },
+			{ id: 'run', icon: 'stop', label: 'Stop (stacks the frames already queued, then stops; the stacks stay)', primary: true, disabled: busy, onClick: () => send('stop') },
+			paused
+				? { id: 'pause', icon: 'play', label: 'Resume (stacks the frames that arrive again)', disabled: busy, primary: true, onClick: () => send('resume') }
+				: { id: 'pause', icon: 'pause', label: 'Pause (skips the frames that arrive; those already queued are still stacked)', disabled: busy, primary: true, onClick: () => send('pause') },
 		)
 	} else if (stopping) {
-		actions.push({ id: 'run', icon: 'stop', label: 'Stopping', pinned: true, disabled: true })
+		actions.push({ id: 'run', icon: 'stop', label: 'Stopping', primary: true, disabled: true })
 	} else {
-		actions.push({ id: 'run', icon: 'play', label: session ? 'Start New Session' : 'Start', pinned: true, disabled: busy, onClick: discarding({ title: 'Start a new session?', message: `Starting a new session closes this one. ${discards}`, confirmLabel: 'Discard and Start', run: start }) })
+		actions.push({ id: 'run', icon: 'play', label: session ? 'Start New Session' : 'Start', primary: true, disabled: busy, onClick: discarding({ title: 'Start a new session?', message: `Starting a new session closes this one. ${discards}`, confirmLabel: 'Discard and Start', run: start }) })
 	}
 
-	if (active || stopping) actions.push({ id: 'abort', icon: 'abort', label: 'Abort (stops now: the queued frames are skipped, the frame being stacked completes, and the stacks stay)', disabled: busy, onClick: () => send('abort') })
+	if (active || stopping) actions.push({ id: 'abort', icon: 'abort', label: 'Abort (stops now: the queued frames are skipped, the frame being stacked completes, and the stacks stay)', disabled: busy, primary: true, onClick: () => send('abort') })
 	if (active) actions.push({ id: 'newField', icon: 'liveStack', badge: 'plus', label: 'New Field (starts with the next good frame, as after a slew to another target)', disabled: busy, onClick: () => send('fields') })
 
 	if (session && session.state !== 'failed') {

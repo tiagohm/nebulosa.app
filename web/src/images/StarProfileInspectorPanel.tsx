@@ -140,7 +140,7 @@ function Selection({ documentKey, state, star, settings, unavailable, hidden, un
 					</DataList>
 					<PanelActions
 						actions={[
-							{ id: 'analyze', icon: 'play', label: 'Analyze Star', disabled: measuring, reason: 'the star is being measured', pinned: true, onClick: () => void reinspectStar(imagesState, documentKey, settings) },
+							{ id: 'analyze', icon: 'play', label: 'Analyze Star', disabled: measuring, reason: 'the star is being measured', primary: true, onClick: () => void reinspectStar(imagesState, documentKey, settings) },
 							{
 								id: 'clear',
 								icon: 'close',

@@ -107,7 +107,7 @@ export function TimeInputPanel({ zone, location, current }: TimeInputPanelProps)
 			<Button variant="secondary" className="self-start" title="Copies the instant the Sky shows into a custom instant" onClick={() => takeSkyTime(astronomicalTimeState)}>
 				Use Sky Time
 			</Button>
-			<PanelActions actions={[{ id: 'setSkyTime', icon: 'sky', badge: 'clock', label: 'Set Sky Time (sends the Sky simulation clock to this instant)', disabled: blocker !== undefined, reason: panelActionReason(blocker), onClick: () => applyToSky(astronomicalTimeState) }]} />
+			<PanelActions actions={[{ id: 'setSkyTime', icon: 'sky', badge: 'clock', label: 'Set Sky Time (sends the Sky simulation clock to this instant)', disabled: blocker !== undefined, primary: true, reason: panelActionReason(blocker), onClick: () => applyToSky(astronomicalTimeState) }]} />
 		</CollapsibleSection>
 	)
 }

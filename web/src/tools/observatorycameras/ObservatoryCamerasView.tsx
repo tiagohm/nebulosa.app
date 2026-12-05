@@ -58,15 +58,9 @@ export function ObservatoryCamerasView() {
 
 	const actions = (
 		<>
-			<Button disabled={startBlocked !== undefined} title={startBlocked} onClick={startVisible}>
-				Play All
-			</Button>
-			<Button variant="secondary" disabled={playing === 0} title={playing === 0 ? 'No preview is playing.' : undefined} onClick={stopAllPlayers}>
-				Stop All
-			</Button>
-			<Button variant="secondary" onClick={() => setEditing('new')}>
-				Add
-			</Button>
+			<IconButton icon="play" disabled={startBlocked !== undefined} label={startBlocked ?? 'Play all'} onClick={startVisible} />
+			<IconButton icon="stop" disabled={playing === 0} label={playing === 0 ? 'No preview is playing.' : 'Stop all'} onClick={stopAllPlayers} />
+			<IconButton icon="plus" onClick={() => setEditing('new')} label="Add" />
 		</>
 	)
 

@@ -122,7 +122,20 @@ export function MinorBodyFinderFilters({ formId, site, onSearched }: MinorBodyFi
 				if (!minorBodyFinderState.inputError) onSearched()
 			}}
 		>
-			<PanelActions actions={[{ id: 'search', icon: 'search', label: lens === 'night' ? 'Search the night' : 'List the recent discoveries', form: formId, disabled: lens === 'night' ? loading : catalogLoading, reason: 'a search is running', pinned: true }]} />
+			<PanelActions
+				actions={[
+					{ id: 'search', icon: 'search', label: lens === 'night' ? 'Search the night' : 'List the recent discoveries', form: formId, disabled: lens === 'night' ? loading : catalogLoading, reason: 'a search is running', primary: true },
+					{
+						id: 'observableOnly',
+						icon: 'moon',
+						label: site ? (draft.observableOnly ? 'Only observable on the evening' : 'Every recent discovery is listed without a night, wherever it is on the sky.') : 'Set an observing site to list those observable on an evening.',
+						primary: true,
+						disabled: !site,
+						pressed: !!site && draft.observableOnly,
+						onClick: () => (minorBodyFinderState.draft.observableOnly = !minorBodyFinderState.draft.observableOnly),
+					},
+				]}
+			/>
 			{(inputError || pending) && (
 				<div className="flex flex-col gap-2 border-b border-line-100 px-4 py-3">
 					{inputError && <Notice error>{formatSentence(inputError)}</Notice>}
@@ -181,18 +194,7 @@ export function MinorBodyFinderFilters({ formId, site, onSearched }: MinorBodyFi
 			</CollapsibleSection>
 			<CollapsibleSection id="minorBodyFinder.recent" title="Recent Discoveries" summary={recent === 'off' ? 'Any time' : `Last ${recent} days`}>
 				<Select label="First observed" title={RECENT_HELP} options={RECENT_OPTIONS} value={recent} format={(value) => (value === 'off' ? 'Any time' : `Last ${value} days`)} onChange={setRecent} />
-				{draft.firstObservedWithinDays !== undefined && (
-					<>
-						<Checkbox
-							label="Only observable on the evening"
-							title={site ? 'Off, every recent discovery is listed without a night, wherever it is on the sky.' : 'Set an observing site to list those observable on an evening.'}
-							disabled={!site}
-							checked={!!site && draft.observableOnly}
-							onChange={(checked) => (minorBodyFinderState.draft.observableOnly = checked)}
-						/>
-						<FoldedNote summary="First observed is not the discovery date.">{RECENT_HELP}</FoldedNote>
-					</>
-				)}
+				{draft.firstObservedWithinDays !== undefined && <FoldedNote summary="First observed is not the discovery date.">{RECENT_HELP}</FoldedNote>}
 			</CollapsibleSection>
 		</form>
 	)

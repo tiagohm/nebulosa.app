@@ -170,7 +170,7 @@ export function SortHeader({ direction, title, onClick, children }: SortHeaderPr
 			className={cn('inline-flex cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 font-mono text-xs font-medium whitespace-nowrap hover:text-ink-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent', direction ? 'text-accent' : 'text-ink-300')}
 		>
 			{children}
-			{direction && <Icon name="arrow" className={cn('size-3', direction === 'down' && 'rotate-180')} />}
+			{direction && <Icon name={direction === 'down' ? 'arrowDown' : 'arrowUp'} className="size-3" />}
 		</button>
 	)
 }

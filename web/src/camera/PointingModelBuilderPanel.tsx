@@ -192,8 +192,8 @@ export function PointingModelBuilderSections({ device, availability, role, mount
 						...(running
 							? [
 									session!.state === 'stopping'
-										? ({ id: 'run', icon: 'stop', label: 'Stopping', disabled: true, reason: 'the session is ending', pinned: true } as const)
-										: ({ id: 'run', icon: 'stop', label: 'Stop Session (end the session and keep its samples)', disabled: pending, pinned: true, onClick: () => void stopMountPointing(mountPointingRuntime, session!) } as const),
+										? ({ id: 'run', icon: 'stop', label: 'Stopping', disabled: true, reason: 'the session is ending', primary: true } as const)
+										: ({ id: 'run', icon: 'stop', label: 'Stop Session (end the session and keep its samples)', disabled: pending, primary: true, onClick: () => void stopMountPointing(mountPointingRuntime, session!) } as const),
 									session!.state === 'paused'
 										? ({ id: 'pause', icon: 'play', label: 'Resume Session (go on with the next point)', disabled: pending, onClick: () => void resumeMountPointing(mountPointingRuntime, session!) } as const)
 										: session!.state === 'pausing'
@@ -207,7 +207,7 @@ export function PointingModelBuilderSections({ device, availability, role, mount
 													onClick: () => void pauseMountPointing(mountPointingRuntime, session!),
 												} as const),
 								]
-							: [{ id: 'run', icon: 'play', label: 'Start Session (slews the mount across the sky)', disabled: blocker !== undefined || pending, reason: panelActionReason(blocker), pinned: true, onClick: () => setConfirming('start') } as const]),
+							: [{ id: 'run', icon: 'play', label: 'Start Session (slews the mount across the sky)', disabled: blocker !== undefined || pending, reason: panelActionReason(blocker), primary: true, onClick: () => setConfirming('start') } as const]),
 						...(verifiable
 							? [
 									{

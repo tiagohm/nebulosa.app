@@ -616,7 +616,7 @@ function BuildForm({ groupId, kind, shown, onMaster }: { readonly groupId: strin
 								label: 'Cancel Build',
 								disabled: job.state === 'publishing' || pending[cancelKey] === true,
 								reason: job.state === 'publishing' ? 'the master is being published and can no longer be cancelled' : 'cancelling the build',
-								pinned: true,
+								primary: true,
 								onClick: () => void cancelCalibrationBuild(calibrationLibraryRuntime, job.jobId),
 							}
 						: {
@@ -625,7 +625,7 @@ function BuildForm({ groupId, kind, shown, onMaster }: { readonly groupId: strin
 								label: 'Build Master',
 								disabled: requesting || !validation?.valid,
 								reason: requesting ? 'requesting the build' : panelActionReason(reason ?? (validation === undefined ? 'The recipe is being checked' : undefined)),
-								pinned: true,
+								primary: true,
 								onClick: () => void buildMaster(calibrationLibraryRuntime, key, request()),
 							},
 				]}

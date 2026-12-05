@@ -7,6 +7,7 @@ import { EmptyState, type WorkspacePanel, WorkspaceLayout, useWorkspacePanel } f
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
+import { IconButton } from '../../ui/IconButton'
 import { Notice } from '../../ui/Notice'
 import { SegmentedControl } from '../../ui/SegmentedControl'
 import { Select } from '../../ui/Select'
@@ -107,9 +108,7 @@ export function SpiceKernelLibrary() {
 
 	const actions = (
 		<Actions>
-			<Button variant="secondary" disabled={state.pending.import} title="Uploads a .bsp file of this device into the library" onClick={() => input.current?.click()}>
-				{state.pending.import ? 'Importing…' : 'Import'}
-			</Button>
+			<IconButton icon="file" badge="arrowUp" disabled={state.pending.import} label="Uploads a .bsp file of this device into the library" onClick={() => input.current?.click()} />
 			<input ref={input} type="file" accept=".bsp,application/octet-stream" className="hidden" onChange={(event) => void importFile(event)} />
 		</Actions>
 	)

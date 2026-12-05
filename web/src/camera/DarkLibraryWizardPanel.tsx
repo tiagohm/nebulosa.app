@@ -237,14 +237,14 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 		running && session
 			? [
 					session.state === 'stopping'
-						? { id: 'run', icon: 'stop', label: 'Stopping', pinned: true, disabled: true }
-						: { id: 'run', icon: 'stop', label: 'Stop (the exposure in flight is lost, and the frames already saved stay)', pinned: true, disabled: pending || ending, onClick: () => void stopDarkLibraryWizard(darkLibraryWizardRuntime, session) },
+						? { id: 'run', icon: 'stop', label: 'Stopping', primary: true, disabled: true }
+						: { id: 'run', icon: 'stop', label: 'Stop (the exposure in flight is lost, and the frames already saved stay)', primary: true, disabled: pending || ending, onClick: () => void stopDarkLibraryWizard(darkLibraryWizardRuntime, session) },
 					session.pauseRequested
-						? { id: 'pause', icon: 'play', label: 'Resume (your assertion of the light protection; the temperature is confirmed again)', disabled: pending, onClick: () => void resumeDarkLibraryWizard(darkLibraryWizardRuntime, session) }
-						: { id: 'pause', icon: 'pause', label: 'Pause (after the current frame; every device stays held until Resume or Stop)', disabled: pending || ending, onClick: () => void pauseDarkLibraryWizard(darkLibraryWizardRuntime, session) },
+						? { id: 'pause', icon: 'play', label: 'Resume (your assertion of the light protection; the temperature is confirmed again)', disabled: pending, primary: true, onClick: () => void resumeDarkLibraryWizard(darkLibraryWizardRuntime, session) }
+						: { id: 'pause', icon: 'pause', label: 'Pause (after the current frame; every device stays held until Resume or Stop)', disabled: pending || ending, primary: true, onClick: () => void pauseDarkLibraryWizard(darkLibraryWizardRuntime, session) },
 				]
 			: [
-					{ id: 'run', icon: 'play', label: session ? 'Start Again' : 'Start', pinned: true, disabled: startBlocker !== undefined || pending || device === undefined, reason: startBlocker && panelActionReason(startBlocker), onClick: start },
+					{ id: 'run', icon: 'play', label: session ? 'Start Again' : 'Start', primary: true, disabled: startBlocker !== undefined || pending || device === undefined, reason: startBlocker && panelActionReason(startBlocker), onClick: start },
 					...(followUp ? [{ id: 'calibrationLibrary', icon: 'archive', label: 'Open Calibration Library', onClick: () => navigate(routeState, { workspace: 'tools', tool: 'calibration-library' }) } as const] : []),
 				]
 
@@ -436,8 +436,8 @@ function GroupRow({ index, group, count, problem, temperature, sensorTemperature
 			{group.temperature !== undefined && <NumberInput label="Temperature" value={group.temperature} min={-60} max={40} step={1} suffix="°C" disabled={disabled} onChange={(value) => onChange({ temperature: value })} />}
 			{problem && <Notice error>{formatSentence(problem)}</Notice>}
 			<div className="flex items-center gap-1">
-				{index > 0 && <IconButton icon="arrow" label={`Move group ${index + 1} up`} className={ICON_COMMAND_CLASS} disabled={disabled} onClick={() => onMove(-1)} />}
-				{index < count - 1 && <IconButton icon="arrow" label={`Move group ${index + 1} down`} className={`${ICON_COMMAND_CLASS} rotate-180`} disabled={disabled} onClick={() => onMove(1)} />}
+				{index > 0 && <IconButton icon="arrowUp" label={`Move group ${index + 1} up`} className={ICON_COMMAND_CLASS} disabled={disabled} onClick={() => onMove(-1)} />}
+				{index < count - 1 && <IconButton icon="arrowDown" label={`Move group ${index + 1} down`} className={ICON_COMMAND_CLASS} disabled={disabled} onClick={() => onMove(1)} />}
 				{count < DARK_LIBRARY_WIZARD_MAXIMUM_GROUPS && <IconButton icon="duplicate" label={`Duplicate group ${index + 1}`} className={ICON_COMMAND_CLASS} disabled={disabled} onClick={onDuplicate} />}
 				{count > 1 && (
 					<Button variant="secondary" className="ml-auto" disabled={disabled} onClick={onRemove}>

@@ -75,7 +75,7 @@ export function OrbitalMechanicsExplorer() {
 	const source = orbit?.source
 	const site = useActiveSite()
 	// Actions on the selected orbit: a real minor body can be shown in the Sky, with the Sky's own ephemeris and clock.
-	const actions: readonly PanelAction[] | undefined = orbit && source?.kind === 'sbdb' ? [{ id: 'sky', icon: 'sky', label: "Show in Sky (keeps the Sky's clock)", onClick: () => showMinorBodyInSky(source, orbit.name, site) }] : undefined
+	const actions: readonly PanelAction[] | undefined = orbit && source?.kind === 'sbdb' ? [{ id: 'sky', icon: 'sky', label: "Show in Sky (keeps the Sky's clock)", primary: true, onClick: () => showMinorBodyInSky(source, orbit.name, site) }] : undefined
 
 	return (
 		<WorkspaceLayout workspace="tools" title="Orbital Mechanics Explorer" actions={<ExplorerActions />} compactActions panel={{ title: orbit?.name ?? 'Orbit', content: panel, actions, sheet: true }}>
@@ -148,7 +148,7 @@ function ExplorerActions() {
 					if (value) downloadText(`${JSON.stringify(value, null, '\t')}\n`, 'orbital-mechanics-scenario.json', 'application/json')
 				}}
 			/>
-			<IconButton icon="file" label="Export states as CSV" disabled={!orbit?.track || !state.center} onClick={() => orbit?.track && state.center && downloadText(trackCsv(orbit, orbit.track, state.center), `${orbit.name}-states.csv`, 'text/csv')} />
+			<IconButton icon="file" badge="arrowDown" label="Export states as CSV" disabled={!orbit?.track || !state.center} onClick={() => orbit?.track && state.center && downloadText(trackCsv(orbit, orbit.track, state.center), `${orbit.name}-states.csv`, 'text/csv')} />
 		</div>
 	)
 }

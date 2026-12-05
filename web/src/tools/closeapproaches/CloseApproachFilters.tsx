@@ -59,7 +59,7 @@ export function CloseApproachFilters({ formId, onSearched }: CloseApproachFilter
 				void search().then((ran) => ran && onSearched())
 			}}
 		>
-			<PanelActions actions={[{ id: 'search', icon: 'search', label: 'Search close approaches', form: formId, pinned: true }]} />
+			<PanelActions actions={[{ id: 'search', icon: 'search', label: 'Search close approaches', form: formId, primary: true }]} />
 			{(inputError || pending) && (
 				<div className="flex flex-col gap-2 border-b border-line-100 px-4 py-3">
 					{inputError && <Notice error>{formatSentence(inputError)}</Notice>}

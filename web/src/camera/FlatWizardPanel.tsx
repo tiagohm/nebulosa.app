@@ -18,6 +18,8 @@ import { operationsState } from '../operations'
 import { activeProfile, exposureSettings, flatWizardSettings, profileState, setDarkLibraryWizardSettings, setFlatWizardSettings } from '../profile/profile'
 import { type CameraIdentity, DEFAULT_FLAT_WIZARD_EFFECTIVE_CLIP, DEFAULT_FLAT_WIZARD_FILTER, FLAT_WIZARD_MAXIMUM_COUNT, FLAT_WIZARD_MAXIMUM_EXPOSURE, FLAT_WIZARD_MAXIMUM_FILTERS, FLAT_WIZARD_MAXIMUM_REJECTIONS, FLAT_WIZARD_MAXIMUM_TRIALS, type FlatWizardSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
+import { type PanelAction, panelActionReason } from '../shell/panelActionLayout'
+import { PanelActions } from '../shell/PanelActions'
 import { navigate, routeState } from '../shell/route'
 import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
@@ -58,9 +60,10 @@ import { GroupDisclosure } from './GroupDisclosure'
 import { SessionStateText } from './SessionStateText'
 
 // Contextual panel sections of Flat Wizard, a camera operation of the Images camera tabs. The session leads: its state,
-// the manual step it waits for with Continue, Stop, the readings of the filter in progress, and, once ended, what comes
-// next (matching dark-flats, the Calibration Library); while no session runs, Start with the one sentence of what it will
-// move and ask for, or why it cannot start. The results of each filter follow, then the form: the equipment it uses (the
+// the manual step it waits for with Continue, the readings of the filter in progress, and, while no session runs, the one
+// sentence of what Start will move and ask for, or why it cannot start. Start and Stop share one place among the actions
+// of the panel header, followed, once a session saved flats, by what comes next (matching dark-flats, the Calibration
+// Library). The results of each filter follow, then the form: the equipment it uses (the
 // tab's camera, and the filter wheel, flat panel, and cover of the setup when the camera has a role, else manual filters
 // and light and an untouched cover), the filter groups as one-line rows that expand for editing (slot or name, frame
 // count, exposure bounds, DN target, panel brightness), the output (directory and masters), the limits of the search,
@@ -131,9 +134,9 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 	const filterNames = shown.filters.map((filter) => flatWizardFilterName(wheelNames, filter.slot, filter.name))
 	const frames = shown.filters.reduce((total, filter) => total + filter.count, 0)
 	const startBlocker = blocker ?? (equipmentWarning === undefined ? undefined : `${equipmentWarning}.`)
-	// After a session saved flats, its follow-ups lead and Start becomes secondary.
+	// After a session saved flats, its follow-ups follow Start.
 	const followUp = session !== undefined && !running && session.filters.some((run) => run.accepted > 0)
-	// What Start moves and asks for: said under it, or, once follow-ups lead, as its tooltip.
+	// What Start moves and asks for, said in the session.
 	const preflight = flatWizardPreflight({ wheel: wheelAssigned ? wheel.device?.name : undefined, panel: panelAssigned ? flatPanel.device?.name : undefined, cover: coverAssigned ? cover.device?.name : undefined }, filterNames, frames)
 	const equipment = [wheelAssigned && 'Wheel', panelAssigned && 'Panel', coverAssigned && 'Cover'].filter((name) => name !== false)
 
@@ -178,41 +181,36 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 		void startFlatWizard(flatWizardRuntime, device.connectionId, device.id, flatWizardRequest(settings, exposure, equipment, snoop, capabilities))
 	}
 
+	const actions: PanelAction[] =
+		running && session
+			? [
+					session.state === 'stopping'
+						? { id: 'run', icon: 'stop', label: 'Stopping', pinned: true, disabled: true }
+						: { id: 'run', icon: 'stop', label: 'Stop (the exposure in flight is lost, and the frames already saved stay)', pinned: true, disabled: pending, onClick: () => void stopFlatWizard(flatWizardRuntime, session) },
+				]
+			: [
+					{ id: 'run', icon: 'play', label: session ? 'Start Again' : 'Start', pinned: true, disabled: startBlocker !== undefined || pending || device === undefined, reason: startBlocker && panelActionReason(startBlocker), onClick: start },
+					...(followUp
+						? [
+								{ id: 'darkFlats', icon: 'darkLibrary', label: 'Prepare Matching Dark Flats (fills the Dark Library Wizard with the exposures of these flats; nothing moves until it is started)', onClick: prepareDarkFlats } as const,
+								{ id: 'calibrationLibrary', icon: 'archive', label: 'Open Calibration Library', onClick: () => navigate(routeState, { workspace: 'tools', tool: 'calibration-library' }) } as const,
+							]
+						: []),
+				]
+
 	return (
 		<>
 			<CollapsibleSection id="images.flat-wizard.session" title={running ? 'Current Session' : session ? 'Last Session' : 'Session'} summary={session && FLAT_WIZARD_STATE_LABELS[session.state]}>
 				{session && <SessionState session={session} />}
-				<Actions>
-					{running && session ? (
-						<>
-							{session.pending && (
-								<Button disabled={pending} onClick={() => void continueFlatWizard(flatWizardRuntime, session, session.pending!.stepId)}>
-									Continue
-								</Button>
-							)}
-							<Button variant="secondary" title="Stop the session: the exposure in flight is lost, and the frames already saved stay" disabled={pending || session.state === 'stopping'} onClick={() => void stopFlatWizard(flatWizardRuntime, session)}>
-								{session.state === 'stopping' ? 'Stopping…' : 'Stop'}
-							</Button>
-						</>
-					) : (
-						<>
-							{followUp && (
-								<>
-									<Button title="Fill the Dark Library Wizard with the exposures of these flats; nothing moves until it is started" onClick={prepareDarkFlats}>
-										Prepare Matching Dark Flats
-									</Button>
-									<Button variant="secondary" onClick={() => navigate(routeState, { workspace: 'tools', tool: 'calibration-library' })}>
-										Open Calibration Library
-									</Button>
-								</>
-							)}
-							<Button variant={followUp ? 'secondary' : 'primary'} title={startBlocker ?? preflight} disabled={startBlocker !== undefined || pending || device === undefined} onClick={start}>
-								{session ? 'Start Again' : 'Start'}
-							</Button>
-						</>
-					)}
-				</Actions>
-				{!running && (blocker ? <Notice>{blocker}</Notice> : !followUp && equipmentWarning === undefined && <Notice>{preflight}</Notice>)}
+				<PanelActions actions={actions} />
+				{running && session?.pending && (
+					<Actions>
+						<Button disabled={pending} onClick={() => void continueFlatWizard(flatWizardRuntime, session, session.pending!.stepId)}>
+							Continue
+						</Button>
+					</Actions>
+				)}
+				{!running && (blocker ? <Notice>{blocker}</Notice> : equipmentWarning === undefined && <Notice>{preflight}</Notice>)}
 				{!running && <DarkFilterGuard wheel={wheel} />}
 				{!running && <EquipmentNotice device={device} lead="Frames will be recorded against" />}
 				{error && <Notice error>{formatSentence(error)}</Notice>}

@@ -6,6 +6,7 @@ import { formatClockTime, formatDateTime, formatDuration, formatFixed, formatGeo
 import type { GeographicLocation } from '../../location/site'
 import type { DisplayZone } from '../../location/zone'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
+import { PanelActions } from '../../shell/PanelActions'
 import { EmptyState } from '../../shell/WorkspaceLayout'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
@@ -253,7 +254,7 @@ interface SatelliteGroundTrackFiltersProps {
 
 // Filters of the ground track, a section of the contextual panel: the instant it starts from and the orbits after it.
 export function SatelliteGroundTrackFilters({ formId, onSearched }: SatelliteGroundTrackFiltersProps) {
-	const { groundTrackDraft } = useSnapshot(artificialSatellitesState)
+	const { groundTrackDraft, groundTrackLoading, selectedId } = useSnapshot(artificialSatellitesState)
 	const draft = artificialSatellitesState.groundTrackDraft
 
 	return (
@@ -265,21 +266,11 @@ export function SatelliteGroundTrackFilters({ formId, onSearched }: SatelliteGro
 				onSearched()
 			}}
 		>
+			<PanelActions actions={[{ id: 'compute', icon: 'play', label: 'Compute the ground track', form: formId, disabled: groundTrackLoading || !selectedId, reason: !selectedId ? 'search for a satellite first' : 'a computation is running', pinned: true }]} />
 			<CollapsibleSection id="artificialSatellites.groundTrack" title="Ground Track" summary={`${groundTrackDraft.start === 'now' ? 'Now' : 'Sky Time'} · ${groundTrackDraft.orbits} orbits`}>
 				<SegmentedControl label="From" options={['now', 'sky'] as const} value={groundTrackDraft.start} format={(value) => (value === 'now' ? 'Now' : 'Sky Time')} onChange={(value) => (draft.start = value)} />
 				<NumberInput label="Orbits after" min={1} max={MAX_GROUND_TRACK_ORBITS} step={1} value={groundTrackDraft.orbits} onChange={(value) => (draft.orbits = value)} />
 			</CollapsibleSection>
 		</form>
-	)
-}
-
-// Compute button of the panel's header, which submits the filters of the ground track of the form formId.
-export function SatelliteGroundTrackComputeButton({ formId }: { readonly formId: string }) {
-	const { groundTrackLoading, selectedId } = useSnapshot(artificialSatellitesState)
-
-	return (
-		<Button type="submit" form={formId} disabled={groundTrackLoading || !selectedId} title={!selectedId ? 'Search for a satellite first.' : undefined}>
-			Compute
-		</Button>
 	)
 }

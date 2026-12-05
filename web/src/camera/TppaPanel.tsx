@@ -13,9 +13,9 @@ import { CameraPlateSolvingSection } from '../platesolving/CameraPlateSolvingSec
 import { activeProfile, cameraPlateSolving, exposureSettings, profileState, setTppaSettings, tppaSettings } from '../profile/profile'
 import { type CameraIdentity, TPPA_MAXIMUM_ROTATION, TPPA_MINIMUM_ROTATION, type TppaSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
+import { panelActionReason } from '../shell/panelActionLayout'
+import { PanelActions } from '../shell/PanelActions'
 import { navigate, routeState } from '../shell/route'
-import { Actions } from '../ui/Actions'
-import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
 import { LinkButton } from '../ui/LinkButton'
@@ -56,8 +56,8 @@ import {
 import { formatTppaTolerance } from './TppaOverlay'
 
 // Contextual panel sections of TPPA, a camera operation of the Images camera tabs. The session leads: its state, the
-// polar error as the panel's one Readout with the moves of the pole in words, the commands, and why a start is blocked
-// with the way to fix it; then the three points and their geometry; then the settings, collapsed with a summary
+// polar error as the panel's one Readout with the moves of the pole in words, and why a start is blocked with the way to
+// fix it, its commands being actions of the panel's header; then the three points and their geometry; then the settings, collapsed with a summary
 // (alignment, acquisition, plate solving), and the equipment last. Frames are taken with the exposure time of this
 // form and the camera's camera settings, edited only in Camera Acquisition, and solved with the camera's plate solving
 // settings, edited only in Images → Plate Solver. The camera is the panel's target and the mount the MOUNT of the
@@ -136,29 +136,21 @@ export function TppaSections({ device, availability, mount, settings: identity, 
 				{!running && blocker === undefined && session?.state !== 'failed' && tppaNearPole(mountState) && (
 					<Notice warning>The telescope points within {Math.round(toDeg(TPPA_MINIMUM_POLAR_DISTANCE))}° of the celestial pole, where TPPA refuses the first point; point it farther from the pole, near the meridian, first.</Notice>
 				)}
-				<Actions>
-					{running ? (
-						<>
-							{(session!.state === 'readyToRefine' || session!.state === 'refinementPaused') && (
-								<Button title="Take frames and refresh the error while you turn the knobs" disabled={pending} onClick={() => void startTppaRefinement(tppaRuntime, session!)}>
-									{session!.state === 'readyToRefine' ? 'Refine' : 'Resume'}
-								</Button>
-							)}
-							{session!.state === 'refining' && (
-								<Button variant="secondary" title="Stop taking frames; the devices stay held" disabled={pending} onClick={() => void stopTppaRefinement(tppaRuntime, session!)}>
-									Pause
-								</Button>
-							)}
-							<Button variant="secondary" title="End the session and keep its last estimate" disabled={pending || session!.state === 'stopping'} onClick={() => void stopTppa(tppaRuntime, session!)}>
-								{session!.state === 'stopping' ? 'Stopping…' : 'Stop'}
-							</Button>
-						</>
-					) : (
-						<Button title={blocker} disabled={blocker !== undefined || pending} onClick={start}>
-							Start
-						</Button>
-					)}
-				</Actions>
+				<PanelActions
+					actions={
+						running
+							? [
+									session!.state === 'stopping'
+										? { id: 'run', icon: 'stop', label: 'Stopping', disabled: true, reason: 'the session is ending', pinned: true }
+										: { id: 'run', icon: 'stop', label: 'Stop TPPA (end the session and keep its last estimate)', disabled: pending, pinned: true, onClick: () => void stopTppa(tppaRuntime, session!) },
+									...(session!.state === 'readyToRefine' || session!.state === 'refinementPaused'
+										? [{ id: 'refine', icon: 'play', label: `${session!.state === 'readyToRefine' ? 'Refine' : 'Resume Refinement'} (take frames and refresh the error while you turn the knobs)`, disabled: pending, onClick: () => void startTppaRefinement(tppaRuntime, session!) } as const]
+										: []),
+									...(session!.state === 'refining' ? [{ id: 'refine', icon: 'pause', label: 'Pause Refinement (stop taking frames; the devices stay held)', disabled: pending, onClick: () => void stopTppaRefinement(tppaRuntime, session!) } as const] : []),
+								]
+							: [{ id: 'run', icon: 'play', label: 'Start TPPA', disabled: blocker !== undefined || pending, reason: panelActionReason(blocker), pinned: true, onClick: start }]
+					}
+				/>
 				{blocker && <Notice>{blocker}</Notice>}
 				{!running && <DarkFilterGuard wheel={wheel} />}
 				{!running && (mountAvailability.status === 'notSelected' || mountAvailability.status === 'unsupported') && <EquipmentSetupButton />}

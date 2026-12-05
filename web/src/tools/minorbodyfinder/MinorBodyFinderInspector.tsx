@@ -7,6 +7,7 @@ import { EQUIPMENT_FRAMING_ID, useFraming } from '../../framing/resolve'
 import type { SiteLocation } from '../../location/site'
 import { collapsibleSections, sectionOpen } from '../../shell/collapsible'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
+import { PanelActions } from '../../shell/PanelActions'
 import { describeEphemerisSource } from '../../sky/ephemerissource'
 import { formatDeclination, formatMagnitude, formatRightAscension } from '../../sky/format'
 import { MinorBodyObservationsSection, MinorBodyOrbitSection, MinorBodyPhysicalSection, MinorBodyVirtualImpactorsSection } from '../../sky/MinorBodyDetailsSections'
@@ -279,7 +280,8 @@ function UncertaintySection({ night, site, spkId, poorlyDetermined }: Pick<Inspe
 	)
 }
 
-// Whether a kernel of the library covers the night, whether it is outdated or an older one answers, and Generate Kernel.
+// Whether a kernel of the library covers the night, whether it is outdated or an older one answers, and Generate Kernel,
+// declared to the panel's header after the handoffs.
 function KernelSection({ row, night, identity }: Pick<InspectorProps, 'row' | 'night'> & { readonly identity: { readonly spkId: string; readonly designation: string; readonly name: string } }) {
 	const state = useSnapshot(minorBodyFinderState)
 	const library = useSnapshot(spiceKernelsState)
@@ -307,9 +309,7 @@ function KernelSection({ row, night, identity }: Pick<InspectorProps, 'row' | 'n
 			))}
 			{outdated && <Notice warning>Kernel outdated: the orbit changed since it was generated.</Notice>}
 			{older && <Notice warning>An older kernel is used for this night: {older === 'coverage' ? 'the newest does not cover it.' : older === 'disabled' ? 'the newest is disabled.' : 'the body prefers another kernel.'} Change this in the SPICE Kernel Library.</Notice>}
-			<Button variant="secondary" className="self-start" title="Opens the SPICE Kernel Library on its generation form with this object; nothing is generated until you confirm there." onClick={() => generateMinorBodyKernel(identity, night, enrichment?.poorlyDetermined === true)}>
-				Generate Kernel…
-			</Button>
+			<PanelActions actions={[{ id: 'kernel', icon: 'database', badge: 'plus', label: 'Generate Kernel (opens the SPICE Kernel Library on its generation form; nothing is generated until confirmed there)', onClick: () => generateMinorBodyKernel(identity, night, enrichment?.poorlyDetermined === true) }]} />
 		</CollapsibleSection>
 	)
 }

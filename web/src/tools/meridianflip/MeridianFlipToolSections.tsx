@@ -11,16 +11,16 @@ import { openCameraTool } from '../../images/opencameratool'
 import { CameraPlateSolvingSection } from '../../platesolving/CameraPlateSolvingSection'
 import { activeProfile, autoFocusSettings, cameraPlateSolving, exposureSettings, deviceIdentity, profileState, starDetectionSettings, targetCenteringSettings } from '../../profile/profile'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
+import { PanelActions } from '../../shell/PanelActions'
 import { detectionSummary } from '../../stars/StarRequestControls'
-import { Button } from '../../ui/Button'
 import { DataList, DataRow } from '../../ui/DataRow'
 import { Notice } from '../../ui/Notice'
 
 // Sections of the contextual panel of the Meridian Flip tool that summarize the camera tools a flip invokes on the
 // MAIN_CAMERA of the Equipment Setup, as the panels of the camera operations do: the acquisition of its frames, the plate
 // solving they go through, and the Target Centering and Auto Focus settings, each shown only and opened in its own tool
-// on the camera tab of the Images workspace, which commands nothing. The values are the camera's in the profile, the
-// ones a flip copies into its request when it is asked for or armed.
+// on the camera tab of the Images workspace by an action of the panel's header, which commands nothing. The values are
+// the camera's in the profile, the ones a flip copies into its request when it is asked for or armed.
 
 interface MeridianFlipToolSectionsProps {
 	// Main camera of the Equipment Setup; nothing is shown without one.
@@ -93,11 +93,7 @@ export function MeridianFlipToolSections({ camera, focuser, policy }: MeridianFl
 					<DataRow label="Whole-sky retry">{centering.blindRetry ? 'Yes' : 'No'}</DataRow>
 				</DataList>
 				<Notice>The settings of Target Centering for the main camera, used to recenter and to infer the flip. The flip suspends and restores guiding itself, so the guiding option of Target Centering does not apply.</Notice>
-				{tab && (
-					<Button variant="secondary" className="self-start" onClick={() => openCameraTool(device.connectionId, device.id, 'target-centering')}>
-						Open Target Centering
-					</Button>
-				)}
+				<PanelActions actions={tab ? [{ id: 'targetCentering', icon: 'target', label: 'Open Target Centering', onClick: () => openCameraTool(device.connectionId, device.id, 'target-centering') }] : []} />
 			</CollapsibleSection>
 			{focuser.device && (
 				<CollapsibleSection id="meridianFlip.autoFocus" title="Auto Focus" summary={policy.autofocusAfterFlip ? FITTING_MODE_LABELS[focus.fittingMode] : 'Off'} defaultOpen={false}>
@@ -111,11 +107,7 @@ export function MeridianFlipToolSections({ camera, focuser, policy }: MeridianFl
 						<DataRow label="Star Detection">{detectionSummary(detection)}</DataRow>
 					</DataList>
 					<Notice>The settings of Auto Focus for the main camera and the Star Detection settings of the profile, measured through the current filter.</Notice>
-					{tab && (
-						<Button variant="secondary" className="self-start" onClick={() => openCameraTool(device.connectionId, device.id, 'auto-focus')}>
-							Open Auto Focus
-						</Button>
-					)}
+					<PanelActions actions={tab ? [{ id: 'autoFocus', icon: 'focusCurve', label: 'Open Auto Focus', onClick: () => openCameraTool(device.connectionId, device.id, 'auto-focus') }] : []} />
 				</CollapsibleSection>
 			)}
 		</>

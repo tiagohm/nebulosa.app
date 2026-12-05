@@ -35,13 +35,14 @@ import { CameraPlateSolvingSection } from '../platesolving/CameraPlateSolvingSec
 import { activeProfile, cameraPlateSolving, exposureSettings, pointingModelSettings, profileState, setPointingModelSettings } from '../profile/profile'
 import { type CameraIdentity, POINTING_MODEL_MAXIMUM_POINTS, POINTING_MODEL_MINIMUM_POINTS, POINTING_MODEL_PRESETS, type PointingModelSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
+import { panelActionReason } from '../shell/panelActionLayout'
+import { PanelActions } from '../shell/PanelActions'
 import { navigate, routeState } from '../shell/route'
-import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
-import { ConfirmButton } from '../ui/ConfirmButton'
 import { DataList, DataRow } from '../ui/DataRow'
 import { LinkButton } from '../ui/LinkButton'
+import { Modal, ModalActions } from '../ui/Modal'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
 import { SegmentedControl } from '../ui/SegmentedControl'
@@ -52,15 +53,17 @@ import { FrameProgress } from './FrameProgress'
 import { SessionStateText } from './SessionStateText'
 
 // Contextual panel sections of the Pointing Model Builder, a camera operation of the Images camera tabs. The session
-// leads: its state and counts, the commands, why a start is blocked with the way to fix it, and, once a session ended
-// with samples no fit measured yet, the way to Tools → Mount Pointing Model, where models are fitted; then what the
-// latest fit measured, once there is one; then the sky the session samples with its previewed plan; then the camera,
+// leads: its state and counts, why a start is blocked with the way to fix it, and, once a session ended with samples no
+// fit measured yet, that Tools → Mount Pointing Model fits them; then what the latest fit measured, once there is one;
+// then the sky the session samples with its previewed plan; then the camera,
 // plate solving, and equipment, collapsed with a summary. It builds samples and never touches a model: fitting options,
 // revisions, and activation belong to Tools → Mount Pointing Model. The exposure time is this form's; every other camera
 // setting is edited only in Camera Acquisition, and the solver only in Images → Plate Solver, both linked from here.
 // The forms are the camera's, kept in the profile, and stay locked showing the values applied while a session runs; the
-// session is the server's, shown here whichever tab started it, and keeps running when the panel unmounts. Links only
-// change what the tab shows: nothing here commands a device but Start, Pause, Resume, Stop, and Verify.
+// session is the server's, shown here whichever tab started it, and keeps running when the panel unmounts. The commands
+// are actions of the panel's header: Start, with Stop in its place while a session runs, Pause or Resume, Verify on the
+// Sky for a revision that passed offline, Start and Verify each after a dialog confirms the motion, and Open Mount
+// Pointing Model, which only changes what the tab shows; nothing else here commands a device.
 
 // Wait after the last change of the sky of the form before its plan is previewed again, in milliseconds, so the steppers
 // of a held field ask for one plan instead of one per step.
@@ -124,6 +127,8 @@ export function PointingModelBuilderSections({ device, availability, role, mount
 	const planError = key ? runtime.planErrors[key] : undefined
 	const locked = running || pending
 	const [confirmed, setConfirmed] = useState(false)
+	// Command whose confirmation dialog is open, if any.
+	const [confirming, setConfirming] = useState<'start' | 'verify'>()
 	// While running, the form shows the values the session applied.
 	const shown: Readonly<PointingModelSettings> = running && session ? appliedSettings(session) : settings
 	const acquisition = running && session ? session.request.capture : exposure
@@ -137,6 +142,10 @@ export function PointingModelBuilderSections({ device, availability, role, mount
 	const unfitted = !running && session?.kind === 'acquisition' && model && model.acceptedCount > 0 && !model.latest ? model : undefined
 	// Mount whose own page fixes the blocker (no site, parked, no tracking), rather than the equipment setup.
 	const blockingMount = blocker !== undefined && role === 'MAIN_CAMERA' && availability.status === 'ready' && mountAvailability.status === 'ready' ? mount.device : undefined
+	// Revision of the latest fit that passed offline, which can be verified on the sky.
+	const verifiable = model?.latest?.gate === 'passed' ? model.latest : undefined
+	// Model the operator can open in Tools: one with samples to fit, or one with a fit.
+	const openable = unfitted ?? (model?.latest ? model : undefined)
 
 	// Updates fields of the camera's form, discarding the previewed plan once the sky it samples changes.
 	function update(patch: Partial<PointingModelSettings>) {
@@ -178,31 +187,43 @@ export function PointingModelBuilderSections({ device, availability, role, mount
 					</Notice>
 				)}
 				{!running && unknownType && <Checkbox label="This mount is equatorial" checked={confirmed} onChange={setConfirmed} />}
-				<Actions>
-					{running ? (
-						<>
-							{session!.state === 'paused' ? (
-								<Button title="Go on with the next point" disabled={pending} onClick={() => void resumeMountPointing(mountPointingRuntime, session!)}>
-									Resume
-								</Button>
-							) : (
-								<Button variant="secondary" title="Stop after the current point; the samples are kept" disabled={pending || session!.state === 'blocked' || session!.state === 'pausing' || session!.state === 'stopping'} onClick={() => void pauseMountPointing(mountPointingRuntime, session!)}>
-									{session!.state === 'pausing' ? 'Pausing…' : 'Pause'}
-								</Button>
-							)}
-							<Button variant="secondary" title="End the session and keep its samples" disabled={pending || session!.state === 'stopping'} onClick={() => void stopMountPointing(mountPointingRuntime, session!)}>
-								{session!.state === 'stopping' ? 'Stopping…' : 'Stop'}
-							</Button>
-						</>
-					) : (
-						<>
-							{unfitted && <Button onClick={() => openModel(unfitted.modelId)}>Open Mount Pointing Model</Button>}
-							<ConfirmButton variant={unfitted ? 'secondary' : 'primary'} disabled={blocker !== undefined || pending} tooltip={blocker} title={`Slew ${mount.device?.name ?? 'the mount'} across the sky?`} confirmLabel="Start" onConfirm={start} message={startMessage(mountName, plan, settings)}>
-								Start
-							</ConfirmButton>
-						</>
-					)}
-				</Actions>
+				<PanelActions
+					actions={[
+						...(running
+							? [
+									session!.state === 'stopping'
+										? ({ id: 'run', icon: 'stop', label: 'Stopping', disabled: true, reason: 'the session is ending', pinned: true } as const)
+										: ({ id: 'run', icon: 'stop', label: 'Stop Session (end the session and keep its samples)', disabled: pending, pinned: true, onClick: () => void stopMountPointing(mountPointingRuntime, session!) } as const),
+									session!.state === 'paused'
+										? ({ id: 'pause', icon: 'play', label: 'Resume Session (go on with the next point)', disabled: pending, onClick: () => void resumeMountPointing(mountPointingRuntime, session!) } as const)
+										: session!.state === 'pausing'
+											? ({ id: 'pause', icon: 'pause', label: 'Pausing', disabled: true, reason: 'the session pauses after the current point' } as const)
+											: ({
+													id: 'pause',
+													icon: 'pause',
+													label: 'Pause Session (stop after the current point; the samples are kept)',
+													disabled: pending || session!.state === 'blocked' || session!.state === 'stopping',
+													reason: session!.state === 'blocked' ? 'the session is blocked' : undefined,
+													onClick: () => void pauseMountPointing(mountPointingRuntime, session!),
+												} as const),
+								]
+							: [{ id: 'run', icon: 'play', label: 'Start Session (slews the mount across the sky)', disabled: blocker !== undefined || pending, reason: panelActionReason(blocker), pinned: true, onClick: () => setConfirming('start') } as const]),
+						...(verifiable
+							? [
+									{
+										id: 'verify',
+										icon: 'pointingModel',
+										badge: 'check',
+										label: verifiable.verified ? 'Verify Again on the Sky' : 'Verify on the Sky',
+										disabled: locked || blocker !== undefined,
+										reason: running ? 'a session is running' : panelActionReason(blocker),
+										onClick: () => setConfirming('verify'),
+									} as const,
+								]
+							: []),
+						...(openable ? [{ id: 'openModel', icon: 'pointingModel', label: 'Open Mount Pointing Model', onClick: () => openModel(openable.modelId) } as const] : []),
+					]}
+				/>
 				{blocker && <Notice>{blocker}</Notice>}
 				{!running && (mountAvailability.status === 'notSelected' || mountAvailability.status === 'unsupported' || role !== 'MAIN_CAMERA') && <EquipmentSetupButton />}
 				{blockingMount && (
@@ -212,7 +233,29 @@ export function PointingModelBuilderSections({ device, availability, role, mount
 				)}
 				{error && <Notice error>{formatSentence(error)}</Notice>}
 			</CollapsibleSection>
-			{model?.latest && <Results model={model} verifying={running && session?.kind === 'verification'} locked={locked || blocker !== undefined} blocker={blocker} onVerify={verify} />}
+			{model?.latest && <Results model={model} />}
+			<Modal open={confirming === 'start'} onClose={() => setConfirming(undefined)} title={`Slew ${mount.device?.name ?? 'the mount'} across the sky?`} className="max-w-md">
+				<div className="m-0 text-sm leading-5 text-ink-200">{startMessage(mountName, plan, settings)}</div>
+				<ConfirmActions
+					label="Start"
+					onCancel={() => setConfirming(undefined)}
+					onConfirm={() => {
+						setConfirming(undefined)
+						start()
+					}}
+				/>
+			</Modal>
+			<Modal open={confirming === 'verify'} onClose={() => setConfirming(undefined)} title="Verify this revision on the sky?" className="max-w-md">
+				<div className="m-0 text-sm leading-5 text-ink-200">The mount will slew to independent targets, each one uncorrected and then corrected by this revision, to measure the difference. Nothing is activated, and nothing is synced. Make sure it is clear to move.</div>
+				<ConfirmActions
+					label="Verify"
+					onCancel={() => setConfirming(undefined)}
+					onConfirm={() => {
+						setConfirming(undefined)
+						if (verifiable && model) verify(verifiable.revisionId, model.modelId)
+					}}
+				/>
+			</Modal>
 			<CollapsibleSection id="images.pointing-model-builder.point-generation" title="Point Generation" summary={`${PATTERN_LABELS[shown.pattern]} · ${shown.count} points · ≥${shown.minimumAltitude}°`}>
 				<SegmentedControl label="Pattern" options={PATTERNS} value={shown.pattern} format={(pattern) => PATTERN_LABELS[pattern]} disabled={locked} onChange={(pattern) => update({ pattern })} />
 				<SegmentedControl<PresetLabel | 'custom'>
@@ -360,20 +403,12 @@ function SessionState({ session }: { readonly session: MountPointingSessionSumma
 interface ResultsProps {
 	// Model of the session, with a fit.
 	readonly model: PointingModelSummary
-	// Whether a verification runs.
-	readonly verifying: boolean
-	// Whether a verification cannot start now.
-	readonly locked: boolean
-	// Why no session can start now, shown as the tooltip of Verify; absent when one can.
-	readonly blocker?: string
-	// Tests a revision of the model on the sky.
-	readonly onVerify: (revisionId: string, modelId: string) => void
 }
 
-// What the latest fit of a model measured, led by its offline quality and the withheld RMS that decides it, what that
-// outcome means and what to do next, and the test of a revision on the sky, which only a revision that passed offline can
-// take. A measure that does not exist is a dash, never a zero.
-function Results({ model, verifying, locked, blocker, onVerify }: ResultsProps) {
+// What the latest fit of a model measured, led by its offline quality and the withheld RMS that decides it, and what that
+// outcome means and what to do next; the test of a revision on the sky, which only a revision that passed offline can
+// take, is an action of the panel's header. A measure that does not exist is a dash, never a zero.
+function Results({ model }: ResultsProps) {
 	const { latest } = model
 	if (!latest) return null
 	const { offline, gate } = latest
@@ -397,24 +432,30 @@ function Results({ model, verifying, locked, blocker, onVerify }: ResultsProps) 
 				</DataRow>
 			</DataList>
 			<Notice>{GATE_NOTES[gate]}</Notice>
-			<Actions>
-				{gate === 'passed' && (
-					<ConfirmButton
-						variant="secondary"
-						disabled={locked || verifying}
-						tooltip={blocker}
-						title="Verify this revision on the sky?"
-						confirmLabel="Verify"
-						onConfirm={() => onVerify(latest.revisionId, model.modelId)}
-						message="The mount will slew to independent targets, each one uncorrected and then corrected by this revision, to measure the difference. Nothing is activated, and nothing is synced. Make sure it is clear to move."
-					>
-						{latest.verified ? 'Verify Again' : 'Verify on the Sky'}
-					</ConfirmButton>
-				)}
-				<Button variant="secondary" onClick={() => openModel(model.modelId)}>
-					Open Mount Pointing Model
-				</Button>
-			</Actions>
 		</CollapsibleSection>
+	)
+}
+
+interface ConfirmActionsProps {
+	// Label of the button that runs the command.
+	readonly label: string
+	// Closes the dialog without running anything.
+	readonly onCancel: () => void
+	// Closes the dialog and runs the command.
+	readonly onConfirm: () => void
+}
+
+// Buttons of a confirmation dialog of the panel's header: Cancel, focused when the dialog opens so a stray Enter or Space
+// never runs the command, and the command itself.
+function ConfirmActions({ label, onCancel, onConfirm }: ConfirmActionsProps) {
+	return (
+		<ModalActions>
+			<Button variant="secondary" onClick={onCancel} data-autofocus>
+				Cancel
+			</Button>
+			<Button variant="primary" onClick={onConfirm}>
+				{label}
+			</Button>
+		</ModalActions>
 	)
 }

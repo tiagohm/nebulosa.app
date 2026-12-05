@@ -6,6 +6,7 @@ import { type ObservingSite, openObservingSites } from '../../location/site'
 import type { CloseApproachDistanceDisplay } from '../../profile/schema'
 import { collapsibleSections, sectionOpen } from '../../shell/collapsible'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
+import { PanelActions } from '../../shell/PanelActions'
 import { describeEphemerisSource } from '../../sky/ephemerissource'
 import { formatDeclination, formatMagnitude, formatRightAscension } from '../../sky/format'
 import { Button } from '../../ui/Button'
@@ -15,7 +16,7 @@ import { SegmentedControl } from '../../ui/SegmentedControl'
 import { exploreMinorBody } from '../orbitalmechanics/orbitalmechanics.sources'
 import { closeApproachesState, formatDistance, loadCloseApproachObservability, OBSERVABILITY_INSTANTS, type ObservabilityInstant, observabilityKey, showInSky } from './closeapproaches'
 
-// How the Close Approaches tool meets the Sky: the two explicit actions that show the object there, and the Observability
+// How the Close Approaches tool meets the Sky: the actions of the panel's header that show the object there, and the Observability
 // section, read through the route of the Sky only while it is open, from the active observing site of the profile. Nothing
 // here computes a position or changes the site or any device; the zone of the times only formats them.
 
@@ -38,20 +39,17 @@ interface SkyActionsProps {
 	readonly site?: ObservingSite
 }
 
-// Actions that show the object in the Sky: one keeps the clock of the Sky, the other moves it to the encounter.
+// Actions on the object of the encounter, declared to the panel's header: the Sky at the instant of the encounter, which
+// sets the Sky's clock, the Sky keeping its clock, and the Orbital Mechanics Explorer on the body's published orbit.
 export function CloseApproachSkyActions({ body, time, site }: SkyActionsProps) {
 	return (
-		<div className="flex flex-wrap gap-2">
-			<Button variant="secondary" title="Selects the object in the Sky. Its clock does not change." onClick={() => showInSky(body, site)}>
-				Open in Sky
-			</Button>
-			<Button variant="secondary" title="Sets the clock of the Sky to the UTC instant of this encounter and selects the object." onClick={() => showInSky(body, site, time)}>
-				View in Sky at Approach Time
-			</Button>
-			<Button variant="secondary" title="Opens the Orbital Mechanics Explorer on this body's published orbit. Nothing here changes." onClick={() => exploreMinorBody({ spkId: body.spkId, name: body.name })}>
-				Explore Orbit
-			</Button>
-		</div>
+		<PanelActions
+			actions={[
+				{ id: 'skyAtApproach', icon: 'sky', badge: 'clock', label: 'Show in Sky at Approach Time', onClick: () => showInSky(body, site, time) },
+				{ id: 'sky', icon: 'sky', label: "Show in Sky (keeps the Sky's clock)", onClick: () => showInSky(body, site) },
+				{ id: 'orbit', icon: 'orbit', label: 'Explore Orbit', onClick: () => exploreMinorBody({ spkId: body.spkId, name: body.name }) },
+			]}
+		/>
 	)
 }
 

@@ -1,6 +1,7 @@
 import type { AstroWeatherForecast, MeteorActivityCurve, MeteorNightRanking as Ranking, MeteorObservingNight, MeteorShowerDetail, MeteorShowerOccurrence } from 'api'
 import { formatDate, formatFixed, formatSpeed, MISSING, formatSentence } from '../../format'
 import type { SiteLocation } from '../../location/site'
+import { PanelActions } from '../../shell/PanelActions'
 import { formatDeclination, formatRightAscension } from '../../sky/format'
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
@@ -25,9 +26,12 @@ import { type MeteorWeatherAssessment, sourceStateText, windowsWeather } from '.
 // year-specific events of that night, and the constraints applied), the moves to other evenings, and the handoffs; then
 // the radiant over the night, the best nights, and the activity profile; then, collapsed, the curated visual data and the
 // year-specific events, the occurrences of each source apart (the published visual maximum is never confused with the IAU
-// mean reference), and every IAU solution with the preferred one marked and why. Show Radiant in Sky keeps the Sky's clock;
-// Show in Sky at Best Time and Show in Sky at Maximum set it, the only changes of the Sky clock. Nothing here moves the
-// mount.
+// mean reference), and every IAU solution with the preferred one marked and why. The handoffs are icon buttons told apart by
+// the badge of their instant: Show Radiant in Sky keeps the Sky's clock; Show in Sky at Best Time and Show in Sky at
+// Maximum set it, the only changes of the Sky clock. Nothing here moves the mount.
+
+// Why the radiant cannot be shown or planned: the catalog gives no radiant for the shower.
+const NO_RADIANT = 'the catalog gives no radiant for this shower'
 
 // Columns of the solutions.
 const SOLUTION_COLUMNS = ['Solution', 'Status', 'Activity', 'Period (λ☉)', 'Radiant (J2000)', { key: 'n', label: 'N', numeric: true }, 'Technique', 'Reference'] as const
@@ -221,24 +225,14 @@ export function MeteorShowerDetails({ detail, night, nightLoading, nightError, m
 						)}
 					</Actions>
 				)}
-				<Actions>
-					{best && (
-						<Button variant="primary" title="Sets the Sky clock to the highest radiant of the best window and shows the radiant there" onClick={() => showRadiantInSkyAt(detail.id, detail.name, best.bestTime, site)}>
-							Show in Sky at Best Time
-						</Button>
-					)}
-					<Button variant="secondary" disabled={!located} title={located ? "Shows the radiant at the Sky's own time" : 'The catalog gives no radiant for this shower'} onClick={() => showRadiantInSky(detail.id, detail.name, site)}>
-						Show Radiant in Sky
-					</Button>
-					{peak && peak.peakSolarLongitudeDecimals > 0 && (
-						<Button variant="secondary" title="Sets the Sky clock to the published maximum and shows the radiant there" onClick={() => showRadiantInSkyAt(detail.id, detail.name, peak.peak, site)}>
-							Show in Sky at Maximum
-						</Button>
-					)}
-					<Button variant="secondary" disabled={!located} title={located ? 'Offers the shower to the Observing Planner as an observing event' : 'The catalog gives no radiant for this shower'} onClick={() => addShowerToPlanner(detail.id, detail.name)}>
-						Add to Observing Planner
-					</Button>
-				</Actions>
+				<PanelActions
+					actions={[
+						...(best ? [{ id: 'skyAtBest', icon: 'sky', badge: 'hourglass', label: 'Show in Sky at Best Time (the highest radiant of the best window)', onClick: () => showRadiantInSkyAt(detail.id, detail.name, best.bestTime, site) } as const] : []),
+						...(peak && peak.peakSolarLongitudeDecimals > 0 ? [{ id: 'skyAtMaximum', icon: 'sky', badge: 'peak', label: 'Show in Sky at Maximum', onClick: () => showRadiantInSkyAt(detail.id, detail.name, peak.peak, site) } as const] : []),
+						{ id: 'sky', icon: 'sky', label: "Show Radiant in Sky (keeps the Sky's clock)", disabled: !located, reason: NO_RADIANT, onClick: () => showRadiantInSky(detail.id, detail.name, site) },
+						{ id: 'planner', icon: 'compass', badge: 'plus', label: 'Add to Observing Planner', disabled: !located, reason: NO_RADIANT, onClick: () => addShowerToPlanner(detail.id, detail.name) },
+					]}
+				/>
 			</div>
 
 			{site && night && (

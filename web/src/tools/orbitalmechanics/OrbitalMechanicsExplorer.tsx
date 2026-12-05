@@ -6,6 +6,7 @@ import { downloadText } from '../../download'
 import { formatSentence } from '../../format'
 import { useActiveSite } from '../../location/useLocation'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
+import type { PanelAction } from '../../shell/panelActionLayout'
 import { useMediaQuery, WIDE_SCREEN } from '../../shell/useMediaQuery'
 import { EmptyState, WorkspaceLayout } from '../../shell/WorkspaceLayout'
 import { takesKeys } from '../../sky/shortcuts'
@@ -74,10 +75,10 @@ export function OrbitalMechanicsExplorer() {
 	const source = orbit?.source
 	const site = useActiveSite()
 	// Actions on the selected orbit: a real minor body can be shown in the Sky, with the Sky's own ephemeris and clock.
-	const actions = orbit && source?.kind === 'sbdb' && <IconButton icon="reticle" label="Show in Sky (selects the body there; the Sky's clock does not change)" onClick={() => showMinorBodyInSky(source, orbit.name, site)} />
+	const actions: readonly PanelAction[] | undefined = orbit && source?.kind === 'sbdb' ? [{ id: 'sky', icon: 'sky', label: "Show in Sky (keeps the Sky's clock)", onClick: () => showMinorBodyInSky(source, orbit.name, site) }] : undefined
 
 	return (
-		<WorkspaceLayout workspace="tools" title="Orbital Mechanics Explorer" actions={<ExplorerActions />} compactActions panel={{ title: orbit?.name ?? 'Orbit', content: panel, actions: actions || undefined, sheet: true }}>
+		<WorkspaceLayout workspace="tools" title="Orbital Mechanics Explorer" actions={<ExplorerActions />} compactActions panel={{ title: orbit?.name ?? 'Orbit', content: panel, actions, sheet: true }}>
 			<div className="flex h-full min-h-0 flex-col">
 				<div className="relative min-h-0 flex-1">
 					{state.referenceError ? <EmptyState title="The explorer could not start" description={state.referenceError} action={<Button onClick={() => void openOrbitalMechanics(orbitalMechanicsState)}>Retry</Button>} /> : <OrbitScene />}

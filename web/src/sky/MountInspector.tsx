@@ -3,7 +3,7 @@ import { controlRuntime } from '../equipment-control/control'
 import { formatDegrees, formatFullTurn } from '../format'
 import type { GeographicLocation } from '../location/site'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
-import { Button } from '../ui/Button'
+import { PanelActions } from '../shell/PanelActions'
 import { DataRow } from '../ui/DataRow'
 import { Notice } from '../ui/Notice'
 import { ObjectTitle } from '../ui/ObjectTitle'
@@ -14,7 +14,8 @@ import type { MountRef } from './objects'
 
 // Object Inspector view of the mount marker: the mount's reported pointing (of date) and, for the
 // observer, where that is on the sky, with its motion state. It shows only what the mount reports: a
-// disconnected mount, another mount, or a simulated instant has no position here.
+// disconnected mount, another mount, or a simulated instant has no position here. Open in Framing is an action of the
+// panel's header.
 
 export interface MountInspectorProps {
 	// Identity of the selected mount.
@@ -46,11 +47,7 @@ export function MountInspector({ mountRef, observer, onOpenFraming }: MountInspe
 		<>
 			<CollapsibleSection id="sky.object" title="Object" summary={same ? runtime.target?.name || 'Mount' : 'Mount'}>
 				<ObjectTitle name={same ? runtime.target?.name || 'Mount' : 'Mount'} kind="Mount position" />
-				<div>
-					<Button variant="secondary" disabled={!onOpenFraming} title={onOpenFraming ? undefined : 'The mount position is known in real time only, while connected'} onClick={onOpenFraming}>
-						Open in Framing
-					</Button>
-				</div>
+				<PanelActions actions={[{ id: 'framing', icon: 'frame', label: 'Open in Framing', disabled: !onOpenFraming, reason: 'the mount position is known in real time only, while connected', onClick: onOpenFraming }]} />
 			</CollapsibleSection>
 			<CollapsibleSection id="sky.position" title="Position" summary={state ? motionOf(state) : undefined}>
 				{point && state ? (

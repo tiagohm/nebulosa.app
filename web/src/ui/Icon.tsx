@@ -1,7 +1,10 @@
 import { cn } from 'cn'
+import { useId } from 'react'
 
 // Shared line icons: the SVG path data of every icon in the application and the component that draws
-// them, so the same glyph is reused instead of being redrawn inline.
+// them, so the same glyph is reused instead of being redrawn inline. An icon may carry a badge, a second icon drawn
+// small in its lower right corner over a gap cut out of the first, so one glyph names several related actions, such as
+// the Sky shown at the transit or at the maximum of an event, without a new drawing for each.
 
 // SVG path data of each icon, drawn in a 24×24 box with round caps and joins. The device-type icons are
 // keyed by their device type, so a device type can name its icon directly.
@@ -38,6 +41,8 @@ export const ICONS = {
 	streak: 'M4 20L20 4M9 20L20 9M4 15L15 4',
 	meteor: 'M16.5 6a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M15.5 8.5L4 20M14 6.5L8 12.5M17.5 10L11.5 16',
 	sliders: 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4',
+	// A magnifier: run a search.
+	search: 'M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M15.5 15.5L20 20',
 	// A funnel: the filters of a search.
 	filter: 'M4 5h16l-6 7.5V19l-4 2v-8.5z',
 	calculator: 'M6 3h12v18H6zM9 7h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01',
@@ -59,6 +64,16 @@ export const ICONS = {
 	play: 'M8 5v14l11-7z',
 	pause: 'M8 5v14M16 5v14',
 	stop: 'M7 7h10v10H7z',
+	// A stop sign crossed out: stop at once, discarding the work in progress, unlike stop, which lets it finish.
+	abort: 'M8.5 3h7L21 8.5v7L15.5 21h-7L3 15.5v-7zM9 9l6 6M15 9l-6 6',
+	// An arrow pointing away to the upper right: go to a place, such as a slew of the mount.
+	goto: 'M6 18L18 6M9 6h9v9',
+	// The arc of the sky an object crosses and the meridian through its top: at the transit.
+	transit: 'M3 20a9 9 0 0 1 18 0M12 4v16',
+	// An hourglass: at the best window of the night.
+	hourglass: 'M6 3h12M6 21h12M7 3l10 18M17 3L7 21',
+	// A sharp peak over its baseline: at the maximum, such as the peak of a meteor shower.
+	peak: 'M3 20h4l5-15l5 15h4',
 	stepBack: 'M15 6l-6 6l6 6',
 	stepForward: 'M9 6l6 6l-6 6',
 	skipToStart: 'M19 6l-6 6l6 6M13 6l-6 6l6 6M5 5v14',
@@ -175,9 +190,21 @@ export const ICONS = {
 // Name of an icon in ICONS.
 export type IconName = keyof typeof ICONS
 
+// Box of the badge in the 24×24 box of its icon: its upper left corner and its side, in units of that box.
+const BADGE_ORIGIN = 12.5
+const BADGE_SIZE = 11.5
+
+// Scale of the badge's own 24×24 box in the box of its icon.
+const BADGE_SCALE = BADGE_SIZE / 24
+
+// Radius of the gap cut out of the icon around the badge, in units of the 24×24 box: the badge and one stroke around it.
+const BADGE_GAP_RADIUS = 7.5
+
 export interface IconProps {
 	// Icon to draw.
 	readonly name: IconName
+	// Icon drawn small in the lower right corner, over a gap cut out of the first, to tell related actions apart.
+	readonly badge?: IconName
 	// Classes of the SVG; sets its size, which defaults to 20 px, and its color through text color.
 	readonly className?: string
 	// Stroke width in units of the 24×24 box; the rendered width scales with the icon size.
@@ -187,10 +214,31 @@ export interface IconProps {
 }
 
 // Decorative line icon stroked, and filled when asked, with the current text color.
-export function Icon({ name, className, strokeWidth = 1.5, filled = false }: IconProps) {
+export function Icon({ name, badge, className, strokeWidth = 1.5, filled = false }: IconProps) {
+	if (badge) return <BadgedIcon name={name} badge={badge} className={className} strokeWidth={strokeWidth} filled={filled} />
+
 	return (
 		<svg viewBox="0 0 24 24" className={cn('size-5 flex-none', className)} fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
 			<path d={ICONS[name]} />
+		</svg>
+	)
+}
+
+// Icon with a badge: the icon masked around the corner of the badge, and the badge drawn there with the same stroke
+// weight on screen. The badge is never filled.
+function BadgedIcon({ name, badge, className, strokeWidth = 1.5, filled = false }: IconProps & { readonly badge: IconName }) {
+	// Id of the mask, without the characters useId adds that an IRI cannot hold.
+	const mask = `icon-badge-${useId().replaceAll(/[^\w-]/g, '')}`
+	const center = BADGE_ORIGIN + BADGE_SIZE / 2
+
+	return (
+		<svg viewBox="0 0 24 24" className={cn('size-5 flex-none', className)} fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+			<mask id={mask} maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+				<rect width="24" height="24" fill="white" stroke="none" />
+				<circle cx={center} cy={center} r={BADGE_GAP_RADIUS} fill="black" stroke="none" />
+			</mask>
+			<path d={ICONS[name]} mask={`url(#${mask})`} fill={filled ? 'currentColor' : 'none'} />
+			<path d={ICONS[badge]} transform={`translate(${BADGE_ORIGIN} ${BADGE_ORIGIN}) scale(${BADGE_SCALE})`} strokeWidth={strokeWidth / BADGE_SCALE} />
 		</svg>
 	)
 }

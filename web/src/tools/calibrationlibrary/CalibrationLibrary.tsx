@@ -39,6 +39,8 @@ import { formatByteSize, formatCount, formatExposureTime, formatFixed, formatPer
 import { useActiveTimeZone } from '../../location/useLocation'
 import { activeProfile, profileState, setLastCalibrationDirectory } from '../../profile/profile'
 import { CollapsibleSection, LoadingSection } from '../../shell/CollapsibleSection'
+import { panelActionReason } from '../../shell/panelActionLayout'
+import { PanelActions } from '../../shell/PanelActions'
 import { navigate, routeState } from '../../shell/route'
 import { EmptyState, useWorkspacePanel, WorkspaceLayout } from '../../shell/WorkspaceLayout'
 import { Actions } from '../../ui/Actions'
@@ -101,7 +103,9 @@ import { EvidencedReadout, openInImages } from './parts'
 // a group, after a confirmation, takes it out of the library and deletes its files only when the operator asks, as this
 // browser remembers; deleting a master takes its file. Every frame and master is recorded against the equipment of a camera, which an
 // import asks for, the filters and lists name, and the coverage groups by. The filters of the list shown, applied as they
-// change, are in the contextual panel in place of the details of what is selected.
+// change, are in the contextual panel in place of the details of what is selected. The commands on what the details show
+// are icon buttons in the panel's header: Build Master (Cancel Build while it runs) of a group, Open in Images of a master
+// or a frame, and Open Group of a master; removals stay in their own collapsed section.
 
 // Fields of the recipe form.
 interface RecipeForm {
@@ -508,9 +512,9 @@ function RemoveFramesButton({ title, message, files, disabled, tooltip, onConfir
 // What a running build is doing, by state of its job.
 const BUILD_STATE_LABELS: Readonly<Record<CalibrationJobSummary['state'], string>> = { queued: 'Queued behind another build', validating: 'Checking the frames', integrating: 'Combining the frames', publishing: 'Publishing the master', completed: 'Published', failed: 'Failed', cancelled: 'Cancelled' }
 
-// Recipe of a master, which the server explains as it changes, with the progress of its build, which can be cancelled
-// until it publishes. shown is what the group section already lists, so only what the recipe itself adds is listed here;
-// onMaster shows the master the last build published.
+// Recipe of a master, which the server explains as it changes, with the progress of its build; Build Master, and Cancel
+// Build until it publishes, are declared to the panel's header. shown is what the group section already lists, so only
+// what the recipe itself adds is listed here; onMaster shows the master the last build published.
 function BuildForm({ groupId, kind, shown, onMaster }: { readonly groupId: string; readonly kind: CalibrationKind; readonly shown: readonly CompatibilityFinding[]; readonly onMaster: (masterId: number) => void }) {
 	const timeZone = useActiveTimeZone()
 	const { pending, errors, changes, jobs } = useSnapshot(calibrationLibraryRuntime)
@@ -594,29 +598,43 @@ function BuildForm({ groupId, kind, shown, onMaster }: { readonly groupId: strin
 					</Button>
 				</div>
 			)}
-			{building ? (
+			{building && (
 				<div className="flex flex-col gap-2">
 					<div className="flex items-baseline justify-between gap-2 text-xs text-ink-200 tabular-nums">
 						<span>{BUILD_STATE_LABELS[job.state]}</span>
 						{job.state !== 'queued' && <span>{formatPercent(jobFraction(job))}</span>}
 					</div>
 					{job.state !== 'queued' && <ProgressBar fraction={jobFraction(job)} />}
-					<Actions>
-						<Button variant="secondary" disabled={job.state === 'publishing' || pending[cancelKey] === true} title={job.state === 'publishing' ? 'The master is being published and can no longer be cancelled' : undefined} onClick={() => void cancelCalibrationBuild(calibrationLibraryRuntime, job.jobId)}>
-							Cancel
-						</Button>
-					</Actions>
 				</div>
-			) : (
-				<Button disabled={requesting || !validation?.valid} title={reason ?? (validation === undefined ? 'The recipe is being checked' : undefined)} onClick={() => void buildMaster(calibrationLibraryRuntime, key, request())}>
-					{requesting ? 'Requesting' : 'Build'}
-				</Button>
 			)}
+			<PanelActions
+				actions={[
+					building
+						? {
+								id: 'build',
+								icon: 'stop',
+								label: 'Cancel Build',
+								disabled: job.state === 'publishing' || pending[cancelKey] === true,
+								reason: job.state === 'publishing' ? 'the master is being published and can no longer be cancelled' : 'cancelling the build',
+								pinned: true,
+								onClick: () => void cancelCalibrationBuild(calibrationLibraryRuntime, job.jobId),
+							}
+						: {
+								id: 'build',
+								icon: 'play',
+								label: 'Build Master',
+								disabled: requesting || !validation?.valid,
+								reason: requesting ? 'requesting the build' : panelActionReason(reason ?? (validation === undefined ? 'The recipe is being checked' : undefined)),
+								pinned: true,
+								onClick: () => void buildMaster(calibrationLibraryRuntime, key, request()),
+							},
+				]}
+			/>
 		</>
 	)
 }
 
-// Master, what went in, how to use it, and its deletion, last.
+// Master, what went in, how to use it (Open in Images and Open Group in the panel's header), and its deletion, last.
 function MasterPanel({ onGroup, onDeleted }: { readonly onGroup: (groupId: string) => void; readonly onDeleted: () => void }) {
 	const timeZone = useActiveTimeZone()
 	const { master: snapshot, pending, errors } = useSnapshot(calibrationLibraryRuntime)
@@ -646,14 +664,12 @@ function MasterPanel({ onGroup, onDeleted }: { readonly onGroup: (groupId: strin
 				)}
 				<DataRow label="Contents">{`${CALIBRATION_STATE_LABELS[master.calibrationState]} · ${master.units}`}</DataRow>
 				<Notice>{master.usage}</Notice>
-				<Actions>
-					<Button disabled={master.status === 'unavailable'} onClick={() => openInImages(master.path)}>
-						Open in Images
-					</Button>
-					<Button variant="secondary" onClick={() => onGroup(master.groupId)}>
-						Open Group
-					</Button>
-				</Actions>
+				<PanelActions
+					actions={[
+						{ id: 'images', icon: 'images', label: 'Open in Images', disabled: master.status === 'unavailable', reason: 'its file is unavailable', onClick: () => openInImages(master.path) },
+						{ id: 'group', icon: 'layers', label: 'Open Group (the group the master was built from)', onClick: () => onGroup(master.groupId) },
+					]}
+				/>
 			</CollapsibleSection>
 			<CollapsibleSection id="calibration.diagnostics" title="Integration">
 				<DataRow label="Frames">{`${diagnostics.integratedFrames} of ${diagnostics.requestedFrames}`}</DataRow>
@@ -728,11 +744,7 @@ function SourcePanel({ onDeleted }: { readonly onDeleted: () => void }) {
 				<DataRow label="Path">
 					<span className="break-all">{source.path}</span>
 				</DataRow>
-				<Actions>
-					<Button disabled={source.status === 'missing'} onClick={() => openInImages(source.path)}>
-						Open in Images
-					</Button>
-				</Actions>
+				<PanelActions actions={[{ id: 'images', icon: 'images', label: 'Open in Images', disabled: source.status === 'missing', reason: 'its file is missing', onClick: () => openInImages(source.path) }]} />
 				<DataRow label="Size">{formatByteSize(source.bytes)}</DataRow>
 				<DataRow label="Image">{`${metadata.width}×${metadata.height}×${metadata.channels}, BITPIX ${metadata.bitpix}${metadata.cfa ? `, ${metadata.cfa}` : ''}`}</DataRow>
 				<DataRow label="Camera">{cameraText(metadata, cameras)}</DataRow>

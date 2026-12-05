@@ -4,6 +4,7 @@ import { useSnapshot } from 'valtio'
 import { formatByteSize, formatCount, formatDate, formatSentence, formatZonedDateTime } from '../../format'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
+import { PanelActions } from '../../shell/PanelActions'
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
 import { ConfirmButton } from '../../ui/ConfirmButton'
@@ -16,8 +17,9 @@ import { LibrarySection } from './LibrarySection'
 import { deleteSpiceKernel, fetchSpiceKernelDetails, spiceKernelsState, strandedKernels, updateSpiceKernel, verifySpiceKernel } from './spicekernels'
 
 // One kernel of the SPICE Kernel Library: the panel with its provenance and integrity, why it is or is not usable, its
-// place in the load order, and the commands that change it, and the section below the Installed list with every segment
-// and its own coverage, so gaps between segments show. Deleting says what cannot come back and which kernels it strands.
+// place in the load order, and the commands that change it (Verify in the panel's header, the moves and Delete in their
+// sections), and the section below the Installed list with every segment and its own coverage, so gaps between segments
+// show. Deleting says what cannot come back and which kernels it strands.
 
 // What a missing dependency means for people.
 const DEPENDENCY_HINT = 'Some bodies are relative to bodies no enabled kernel provides. Add or enable a planetary kernel, such as de440s.bsp, that has them.'
@@ -128,10 +130,8 @@ export function KernelDetails({ kernel, onDeleted }: KernelDetailsProps) {
 			</CollapsibleSection>
 			<CollapsibleSection id="spiceKernels.file" title="File">
 				<Notice>Verify hashes and inspects the file again; nothing is downloaded.</Notice>
+				<PanelActions actions={[{ id: 'verify', icon: 'check', label: 'Verify (hashes and inspects the file again)', disabled: pending, reason: 'waiting for the server to answer', pinned: true, onClick: () => void verifySpiceKernel(spiceKernelsState, kernel.id) }]} />
 				<Actions>
-					<Button variant="secondary" disabled={pending} onClick={() => void verifySpiceKernel(spiceKernelsState, kernel.id)}>
-						Verify
-					</Button>
 					<ConfirmButton destructive disabled={pending} title="Delete the kernel?" message={deleteMessage(kernel, kernels)} confirmLabel="Delete" onConfirm={() => void remove()}>
 						Delete
 					</ConfirmButton>

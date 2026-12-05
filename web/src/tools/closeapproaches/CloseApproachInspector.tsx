@@ -123,7 +123,8 @@ function OtherApproachesSection({ zone, distanceDisplay }: Omit<EncounterProps, 
 	)
 }
 
-// Inspector of the encounter selected: `actions` receives the body once known and adds to the first section, and
+// Inspector of the encounter selected: `actions` receives the body once known and declares the actions of the panel's
+// header, and
 // `observability` receives it right after, before what the encounter and SBDB publish.
 export function CloseApproachInspector({ approach, zone, distanceDisplay, actions, observability }: EncounterProps & { readonly actions: (body: MinorBody) => ReactNode; readonly observability: (body: MinorBody) => ReactNode }) {
 	const { object, objectLoading, objectError, designation } = useSnapshot(closeApproachesState) as CloseApproachesState

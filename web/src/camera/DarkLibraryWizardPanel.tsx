@@ -15,6 +15,8 @@ import { operationsState } from '../operations'
 import { activeProfile, darkLibraryWizardSettings, exposureSettings, profileState, setDarkLibraryWizardSettings } from '../profile/profile'
 import { type CameraIdentity, DARK_LIBRARY_WIZARD_MAXIMUM_COUNT, DARK_LIBRARY_WIZARD_MAXIMUM_GROUPS, DARK_LIBRARY_WIZARD_MAXIMUM_REJECTIONS, DEFAULT_DARK_LIBRARY_WIZARD_GROUP, type DarkLibraryWizardSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
+import { type PanelAction, panelActionReason } from '../shell/panelActionLayout'
+import { PanelActions } from '../shell/PanelActions'
 import { navigate, routeState } from '../shell/route'
 import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
@@ -61,9 +63,9 @@ import { GroupDisclosure } from './GroupDisclosure'
 import { SessionStateText } from './SessionStateText'
 
 // Contextual panel sections of Dark Library Wizard, a camera operation of the Images camera tabs. The session leads: its
-// state, the step it waits for with Continue, Pause or Resume, Stop, and the readings of the group in progress; while no
-// session runs, Start with the one sentence of what the operator vouches for, or why it cannot start, and, once a session
-// saved frames, the Calibration Library. The results of each group follow, then the form, each section with its summary:
+// state, the step it waits for with Continue, and the readings of the group in progress; while no session runs, the one
+// sentence of what the operator vouches for at Start, or why it cannot start. Start and Stop share one place among the
+// actions of the panel header, Pause or Resume beside it, and, once a session saved frames, the Calibration Library. The results of each group follow, then the form, each section with its summary:
 // the equipment of the tab's camera, the capture plan (whether it takes darks or dark-flats, and the groups as one-line rows
 // that expand for editing), how the light is blocked (devices of the setup, or an opaque cap the operator fits when none
 // is selected), the thermal protocol, the output and its limits, and the camera settings. Frames take the gain, offset,
@@ -174,7 +176,7 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 	const estimate = darkLibraryWizardEstimate(groups, capture, capabilities)
 	const sensorTemperature = capabilities?.temperature === undefined ? undefined : formatTemperature(capabilities.temperature)
 	const warning = darkLibraryWizardWarning(formProtection, darkFilter?.slot)
-	// After a session saved frames, the Calibration Library leads and Start becomes secondary.
+	// After a session saved frames, the Calibration Library follows Start.
 	const followUp = session !== undefined && !running && session.groups.some((group) => group.accepted + group.acceptedWithWarnings > 0)
 	const equipment = [wheelAssigned && 'Wheel', panelAssigned && 'Panel', coverAssigned && 'Cover'].filter((name) => name !== false)
 	const frameNoun = purpose === 'darkFlat' ? 'dark-flat' : 'dark'
@@ -230,41 +232,32 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 		if (device) void startDarkLibraryWizard(darkLibraryWizardRuntime, device.connectionId, device.id, darkLibraryWizardRequest(settings, exposure, selectedEquipment(), snoop, capabilities, dark))
 	}
 
+	const ending = session?.state === 'stopping' || session?.state === 'restoring'
+	const actions: PanelAction[] =
+		running && session
+			? [
+					session.state === 'stopping'
+						? { id: 'run', icon: 'stop', label: 'Stopping', pinned: true, disabled: true }
+						: { id: 'run', icon: 'stop', label: 'Stop (the exposure in flight is lost, and the frames already saved stay)', pinned: true, disabled: pending || ending, onClick: () => void stopDarkLibraryWizard(darkLibraryWizardRuntime, session) },
+					session.pauseRequested
+						? { id: 'pause', icon: 'play', label: 'Resume (your assertion of the light protection; the temperature is confirmed again)', disabled: pending, onClick: () => void resumeDarkLibraryWizard(darkLibraryWizardRuntime, session) }
+						: { id: 'pause', icon: 'pause', label: 'Pause (after the current frame; every device stays held until Resume or Stop)', disabled: pending || ending, onClick: () => void pauseDarkLibraryWizard(darkLibraryWizardRuntime, session) },
+				]
+			: [
+					{ id: 'run', icon: 'play', label: session ? 'Start Again' : 'Start', pinned: true, disabled: startBlocker !== undefined || pending || device === undefined, reason: startBlocker && panelActionReason(startBlocker), onClick: start },
+					...(followUp ? [{ id: 'calibrationLibrary', icon: 'archive', label: 'Open Calibration Library', onClick: () => navigate(routeState, { workspace: 'tools', tool: 'calibration-library' }) } as const] : []),
+				]
+
 	return (
 		<>
 			<CollapsibleSection id="images.dark-library-wizard.session" title={running ? 'Current Session' : session ? 'Last Session' : 'Session'} summary={session && DARK_LIBRARY_WIZARD_STATE_LABELS[session.state]}>
 				{session && <SessionState session={session} />}
-				<Actions>
-					{running && session ? (
-						<>
-							{session.pending && <ContinueButton session={session} step={session.pending} pending={pending} />}
-							{session.pauseRequested ? (
-								<Button variant="secondary" title="Resume the session: resuming is your assertion of the light protection, and the temperature is confirmed again" disabled={pending} onClick={() => void resumeDarkLibraryWizard(darkLibraryWizardRuntime, session)}>
-									Resume
-								</Button>
-							) : (
-								<Button
-									variant="secondary"
-									title="Pause after the current frame: every device stays held, so other operations stay blocked until Resume or Stop"
-									disabled={pending || session.state === 'stopping' || session.state === 'restoring'}
-									onClick={() => void pauseDarkLibraryWizard(darkLibraryWizardRuntime, session)}
-								>
-									Pause
-								</Button>
-							)}
-							<Button variant="secondary" title="Stop the session: the exposure in flight is lost, and the frames already saved stay" disabled={pending || session.state === 'stopping' || session.state === 'restoring'} onClick={() => void stopDarkLibraryWizard(darkLibraryWizardRuntime, session)}>
-								{session.state === 'stopping' ? 'Stopping…' : 'Stop'}
-							</Button>
-						</>
-					) : (
-						<>
-							{followUp && <Button onClick={() => navigate(routeState, { workspace: 'tools', tool: 'calibration-library' })}>Open Calibration Library</Button>}
-							<Button variant={followUp ? 'secondary' : 'primary'} title={startBlocker ?? warning} disabled={startBlocker !== undefined || pending || device === undefined} onClick={start}>
-								{session ? 'Start Again' : 'Start'}
-							</Button>
-						</>
-					)}
-				</Actions>
+				<PanelActions actions={actions} />
+				{running && session?.pending && (
+					<Actions>
+						<ContinueButton session={session} step={session.pending} pending={pending} />
+					</Actions>
+				)}
 				{!running &&
 					(blocker ? (
 						<Notice>{blocker}</Notice>
@@ -492,8 +485,8 @@ interface ContinueButtonProps extends SessionProps {
 	readonly pending: boolean
 }
 
-// Confirms the step a session waits for. A restored protection is the way on, so its Continue leads; a frame that may
-// show light weighs equally against Stop, so continuing despite it does not.
+// Confirms the step a session waits for, beside the step it answers. A restored protection is the way on, so its Continue
+// leads; a frame that may show light weighs equally against Stop, so continuing despite it does not.
 function ContinueButton({ session, step, pending }: ContinueButtonProps) {
 	const confirm = () => void continueDarkLibraryWizard(darkLibraryWizardRuntime, session, step.stepId)
 

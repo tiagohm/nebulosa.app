@@ -4,6 +4,7 @@ import { formatClockTime, formatDateTime, formatDegrees, formatDuration, formatF
 import { type GeographicLocation, openObservingSites } from '../../location/site'
 import type { DisplayZone } from '../../location/zone'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
+import { PanelActions } from '../../shell/PanelActions'
 import { EmptyState } from '../../shell/WorkspaceLayout'
 import { Button } from '../../ui/Button'
 import { CHART_TEXT_PX, useFrameWidth } from '../../ui/chart'
@@ -51,7 +52,8 @@ interface SatellitePassFiltersProps {
 
 // Filters of the passes, a section of the contextual panel.
 export function SatellitePassFilters({ formId, observer, onSearched }: SatellitePassFiltersProps) {
-	const { passDraft } = useSnapshot(artificialSatellitesState)
+	const { passDraft, passesLoading, selectedId } = useSnapshot(artificialSatellitesState)
+	const blocker = !selectedId ? 'search for a satellite first' : !observer ? 'set the observing site of the profile' : undefined
 	const draft = artificialSatellitesState.passDraft
 
 	return (
@@ -63,6 +65,7 @@ export function SatellitePassFilters({ formId, observer, onSearched }: Satellite
 				onSearched()
 			}}
 		>
+			<PanelActions actions={[{ id: 'find', icon: 'search', label: 'Find passes', form: formId, disabled: passesLoading || !!blocker, reason: blocker ?? 'a search is running', pinned: true }]} />
 			<CollapsibleSection id="artificialSatellites.passes" title="Passes" summary={`${passDraft.days} days · ≥ ${passDraft.minAltitude}°`}>
 				<SegmentedControl label="From" options={['now', 'sky'] as const} value={passDraft.start} format={(value) => (value === 'now' ? 'Now' : 'Sky Time')} onChange={(value) => (draft.start = value)} />
 				<NumberInput label="Days" min={1} max={MAX_PASS_DAYS} value={passDraft.days} onChange={(value) => (draft.days = value)} />
@@ -71,18 +74,6 @@ export function SatellitePassFilters({ formId, observer, onSearched }: Satellite
 				<Checkbox label="Daylight passes too" checked={passDraft.showAll} onChange={(value) => (draft.showAll = value)} />
 			</CollapsibleSection>
 		</form>
-	)
-}
-
-// Find button of the panel's header, which submits the filters of the passes of the form formId, for observer, the
-// active profile's site (absent without one).
-export function SatellitePassFindButton({ formId, observer }: { readonly formId: string; readonly observer?: GeographicLocation }) {
-	const { passesLoading, selectedId } = useSnapshot(artificialSatellitesState)
-
-	return (
-		<Button type="submit" form={formId} disabled={passesLoading || !selectedId || !observer} title={!selectedId ? 'Search for a satellite first.' : !observer ? 'Set the observing site of the profile.' : undefined}>
-			Find
-		</Button>
 	)
 }
 

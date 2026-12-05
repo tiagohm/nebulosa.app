@@ -6,7 +6,7 @@ import { EmptyState, useWorkspacePanel, WorkspaceLayout } from '../../shell/Work
 import { IconButton } from '../../ui/IconButton'
 import { Notice } from '../../ui/Notice'
 import { closeApproachDraftPending, type CloseApproachesState, closeApproachesState, consumeCloseApproachHandoff, describeCloseApproachFilters, loadCloseApproaches, openCloseApproaches } from './closeapproaches'
-import { CloseApproachFilters, CloseApproachSearchButton } from './CloseApproachFilters'
+import { CloseApproachFilters } from './CloseApproachFilters'
 import { CloseApproachInspector } from './CloseApproachInspector'
 import { CloseApproachObservability, CloseApproachSkyActions } from './CloseApproachObservability'
 import { CloseApproachTable } from './CloseApproachTable'
@@ -73,7 +73,7 @@ export function CloseApproaches() {
 			actions={actions}
 			compactActions
 			panel={{ title: 'Encounter', content: inspector ?? <EmptyState title="No encounter selected" description="Select an encounter to see its object." /> }}
-			filters={{ content: <CloseApproachFilters formId={formId} onSearched={searched} />, actions: <CloseApproachSearchButton formId={formId} />, pending: closeApproachDraftPending(state), summary: shown }}
+			filters={{ content: <CloseApproachFilters formId={formId} onSearched={searched} />, pending: closeApproachDraftPending(state), summary: shown }}
 			panelState={panelState}
 		>
 			<div className="flex h-full min-h-0 flex-col">

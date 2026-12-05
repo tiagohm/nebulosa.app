@@ -13,6 +13,7 @@ import { PointingMap, PointingMapLegend, type PointingMapVectors } from '../../m
 import { shownRevision } from '../../mountpointing/skymap'
 import { formatPixelScale } from '../../platesolving/coordinates'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
+import { PanelActions } from '../../shell/PanelActions'
 import { navigate, routeState } from '../../shell/route'
 import { EmptyState, WorkspaceLayout } from '../../shell/WorkspaceLayout'
 import { formatDeclination, formatRightAscension } from '../../sky/format'
@@ -36,8 +37,9 @@ import { ACQUISITION_STATE_LABELS, buildTarget, draftFrom, type FitDraft, type F
 // a revision: a revision that was fitted never changes. The fit form and the samples left out are a draft of this tab,
 // started from the revision shown and kept per model while the tab is open, until Fit asks for a revision; every request
 // carries the revision of the model it was made from, and the revision a fit of this tab adds is then shown with how it
-// compares with the one it started from. The model and every verdict are the server's. Build New Model is the only way
-// from here to the Images workspace, and acquisition happens there: this tool starts no exposure and moves no mount.
+// compares with the one it started from; Fit is the action of the Model panel's header, while its options stay in their
+// section. The model and every verdict are the server's. Build New Model is the only way from here to the Images
+// workspace, and acquisition happens there: this tool starts no exposure and moves no mount.
 
 // Choices of the arrows of the map, in control order.
 const VECTORS: readonly PointingMapVectors[] = ['raw', 'residual', 'none']
@@ -345,9 +347,7 @@ function ModelPanel({ context }: { readonly context: ModelContext }) {
 						<Checkbox label="Altitude terms" checked={draft.form.altitudeTerms} onChange={(altitudeTerms) => edit({ altitudeTerms })} />
 						<Checkbox label="Hour angle terms" checked={draft.form.hourAngleTerms} onChange={(hourAngleTerms) => edit({ hourAngleTerms })} />
 						<Checkbox label="Declination terms" checked={draft.form.declinationTerms} onChange={(declinationTerms) => edit({ declinationTerms })} />
-						<Button variant="secondary" disabled={pending || fit?.running === true} onClick={() => void startFit()}>
-							{fit?.running ? 'Fitting…' : 'Fit'}
-						</Button>
+						<PanelActions actions={[{ id: 'fit', icon: 'play', label: 'Fit (adds a revision)', disabled: pending || fit?.running === true, reason: fit?.running ? 'fitting' : 'waiting for the server to answer', pinned: true, onClick: () => void startFit() }]} />
 						<Notice>
 							{number === undefined
 								? 'A fit adds the first revision of the model.'

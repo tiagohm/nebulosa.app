@@ -2,7 +2,7 @@ import type { PlanetaryEvent, PlanetaryEventBody, PlanetaryEventSeries, Planetar
 import { useState } from 'react'
 import { formatDate, formatDateTime, formatDegrees, formatFixed, formatFullTurn, formatPercent, formatSpan, formatZonedDateTime, MISSING, formatSentence } from '../../format'
 import type { SiteLocation } from '../../location/site'
-import { Actions } from '../../ui/Actions'
+import { PanelActions } from '../../shell/PanelActions'
 import { Button } from '../../ui/Button'
 import { DataList, DataRow } from '../../ui/DataRow'
 import { DisclosureSummary } from '../../ui/DisclosureSummary'
@@ -17,8 +17,9 @@ import { BODY_LABELS, eventName, eventTitle, formatDistance, KIND_DEFINITIONS, p
 // Inspector of the selected event, answer first: its name, how it can be watched from the site in one line (the best
 // window, or why it cannot be), its instant in the display zone, and the explicit handoffs; then the visibility in full,
 // the curve, the circumstances of its planets (collapsed), and its related events. For a pair the handoffs act on the
-// planet chosen. Show in Sky keeps the Sky's clock; Show in Sky at Best Window sets it to the middle of the best window and
-// Show in Sky at Event Time to the event's instant. Nothing here moves the mount. The parent keys it by the event, so the
+// planet chosen. The handoffs are icon buttons told apart by the badge of their instant: Show in Sky keeps the Sky's
+// clock; Show in Sky at Best Window sets it to the middle of the best window and Show in Sky at Event Time to the event's
+// instant. Nothing here moves the mount. The parent keys it by the event, so the
 // planet chosen starts on the first one of each event.
 
 // Inspector of an event.
@@ -68,22 +69,14 @@ export function PlanetaryEventDetails({
 			</header>
 			<div className="flex flex-col gap-2">
 				{pair && <SegmentedControl label="Planet" options={event.bodies} value={code} format={(value) => BODY_LABELS[value]} onChange={setCode} />}
-				<Actions>
-					{best && (
-						<Button variant="primary" title="Sets the Sky clock to the middle of the best window and shows the planet there" onClick={() => showPlanetInSkyAt(code, windowMiddle(best), site)}>
-							Show in Sky at Best Window
-						</Button>
-					)}
-					<Button variant="secondary" title="Sets the Sky clock to the instant of the event and shows the planet there" onClick={() => showPlanetInSkyAt(code, event.time, site)}>
-						Show in Sky at Event Time
-					</Button>
-					<Button variant="secondary" title="Shows the planet at the Sky's own time" onClick={() => showPlanetInSky(code, site)}>
-						Show in Sky
-					</Button>
-					<Button variant="secondary" title="Adds the planet to the Observing Planner as a target" onClick={() => addPlanetToPlanner(code)}>
-						Add to Observing Planner
-					</Button>
-				</Actions>
+				<PanelActions
+					actions={[
+						...(best ? [{ id: 'skyAtBest', icon: 'sky', badge: 'hourglass', label: `Show ${BODY_LABELS[code]} in Sky at Best Window`, onClick: () => showPlanetInSkyAt(code, windowMiddle(best), site) } as const] : []),
+						{ id: 'skyAtEvent', icon: 'sky', badge: 'clock', label: `Show ${BODY_LABELS[code]} in Sky at Event Time`, onClick: () => showPlanetInSkyAt(code, event.time, site) },
+						{ id: 'sky', icon: 'sky', label: `Show ${BODY_LABELS[code]} in Sky (keeps the Sky's clock)`, onClick: () => showPlanetInSky(code, site) },
+						{ id: 'planner', icon: 'compass', badge: 'plus', label: `Add ${BODY_LABELS[code]} to Observing Planner`, onClick: () => addPlanetToPlanner(code) },
+					]}
+				/>
 			</div>
 			<p className="m-0 text-sm text-ink-200">{KIND_DEFINITIONS[event.kind]}</p>
 			{visibility && <VisibilitySection visibility={visibility} event={event} timeZone={timeZone} />}

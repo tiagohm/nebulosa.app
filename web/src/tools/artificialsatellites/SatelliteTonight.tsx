@@ -4,6 +4,7 @@ import { formatCivilDate, formatClockTime, formatDegrees, formatDuration, format
 import { openObservingSites, type SiteLocation } from '../../location/site'
 import type { DisplayZone } from '../../location/zone'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
+import { PanelActions } from '../../shell/PanelActions'
 import { EmptyState } from '../../shell/WorkspaceLayout'
 import { Button } from '../../ui/Button'
 import { Notice } from '../../ui/Notice'
@@ -201,8 +202,9 @@ interface SatelliteTonightFiltersProps extends Omit<SatelliteTonightProps, 'zone
 // Filters of Tonight, a section of the contextual panel: the list, chosen at once, and the altitude and twilight, which
 // wait for Find.
 export function SatelliteTonightFilters({ formId, observer, favorites, source, groups, inputKey, onSearched }: SatelliteTonightFiltersProps) {
-	const { tonightDraft } = useSnapshot(artificialSatellitesState)
+	const { tonightDraft, tonightLoading } = useSnapshot(artificialSatellitesState)
 	const draft = artificialSatellitesState.tonightDraft
+	const blocker = !observer ? 'set the observing site of the profile' : !source && favorites.length === 0 ? 'mark satellites as favorites first, or list a group' : undefined
 	const labelOf = (key: TonightSource) => (key ? (groups.find((group) => group.key === key)?.label ?? key) : undefined)
 
 	return (
@@ -214,23 +216,12 @@ export function SatelliteTonightFilters({ formId, observer, favorites, source, g
 				onSearched()
 			}}
 		>
+			<PanelActions actions={[{ id: 'find', icon: 'search', label: 'Find satellites tonight', form: formId, disabled: tonightLoading || !!blocker, reason: blocker ?? 'a search is running', pinned: true }]} />
 			<CollapsibleSection id="artificialSatellites.tonight" title="Tonight" summary={`${labelOf(source) ?? 'Favorites'} · ≥ ${tonightDraft.minAltitude}°`}>
 				<Select label="List" options={['', ...groups.map((group) => group.key)]} value={source} format={(key) => labelOf(key) ?? 'Favorites'} onChange={(key) => (artificialSatellitesState.tonightSource = key)} />
 				<NumberInput label="Minimum altitude" suffix="°" min={0} max={89} value={tonightDraft.minAltitude} onChange={(value) => (draft.minAltitude = value)} />
 				<Select label="Twilight" options={TWILIGHTS} value={tonightDraft.twilight} format={(value) => TWILIGHT_LABELS[value]} onChange={(value) => (draft.twilight = value)} />
 			</CollapsibleSection>
 		</form>
-	)
-}
-
-// Find button of the panel's header, which submits the filters of Tonight of the form formId.
-export function SatelliteTonightFindButton({ formId, observer, favorites, source }: { readonly formId: string; readonly observer?: SiteLocation; readonly favorites: readonly string[]; readonly source: TonightSource }) {
-	const { tonightLoading } = useSnapshot(artificialSatellitesState)
-	const noFavorites = !source && favorites.length === 0
-
-	return (
-		<Button type="submit" form={formId} disabled={tonightLoading || noFavorites || !observer} title={!observer ? 'Set the observing site of the profile.' : noFavorites ? 'Mark satellites as favorites first, or list a group.' : undefined}>
-			Find
-		</Button>
 	)
 }

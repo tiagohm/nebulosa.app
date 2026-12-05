@@ -26,13 +26,15 @@ export interface IconButtonProps extends Omit<ComponentProps<'button'>, 'childre
 	readonly pressed?: boolean
 	// Whether the icon is filled, such as a marked favorite.
 	readonly filled?: boolean
+	// Icon drawn small in the corner of the icon, to tell related actions apart.
+	readonly badge?: IconName
 }
 
 // Icon-only button with a tooltip.
-export function IconButton({ icon, label, pressed, filled, className, type = 'button', ...props }: IconButtonProps) {
+export function IconButton({ icon, label, pressed, filled, badge, className, type = 'button', ...props }: IconButtonProps) {
 	return (
 		<button type={type} title={label} className={iconButton({ pressed, className })} {...props}>
-			<Icon name={icon} filled={filled} className="size-5" />
+			<Icon name={icon} badge={badge} filled={filled} className="size-5" />
 		</button>
 	)
 }

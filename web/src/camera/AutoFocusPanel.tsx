@@ -15,8 +15,9 @@ import { operationsState } from '../operations'
 import { activeProfile, autoFocusSettings, exposureSettings, profileState, setAutoFocusSettings, starDetectionSettings } from '../profile/profile'
 import type { AutoFocusSettings, CameraIdentity } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
+import { panelActionReason } from '../shell/panelActionLayout'
+import { PanelActions } from '../shell/PanelActions'
 import { CameraStarDetectionSection } from '../stars/CameraStarDetectionSection'
-import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
 import { Notice } from '../ui/Notice'
@@ -54,7 +55,8 @@ import { SessionStateText } from './SessionStateText'
 
 // Contextual panel sections of Auto Focus, a camera operation of the Images camera tabs. The session comes first: the
 // state of the running or last session, with the focuser position it reached as the one Readout of the panel, how it
-// ended and where it left the focuser, and the Run and Stop commands with why a run cannot start. Then the routine the
+// ended and where it left the focuser, and why a run cannot start; its Start and Stop commands are the first action of
+// the panel's header. Then the routine the
 // server's runner follows (fitting, step size, positions per side, the sweep it plans from where the focuser stands,
 // and the advanced settings collapsed), and, collapsed with their summaries, the equipment it uses, each device linked
 // to Equipment Control, and the two sections it only mirrors: the frames are taken with the exposure time of this form
@@ -157,20 +159,22 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 		<>
 			<CollapsibleSection id="images.auto-focus.current-session" title={running ? 'Current Session' : session ? 'Last Session' : 'Session'} summary={session && autoFocusSummaryText(session)}>
 				{session && <SessionState session={session} position={position} moving={focuserState?.moving} />}
-				{running ? (
-					<Button
-						variant="secondary"
-						title={session!.request.restoreOnStop ? 'Stop the sweep and move the focuser back to the start position' : 'Stop the sweep and leave the focuser where it stands'}
-						disabled={pending || session!.state === 'stopping'}
-						onClick={() => void stopAutoFocus(autoFocusRuntime, session!)}
-					>
-						{session!.state === 'stopping' ? 'Stopping…' : 'Stop'}
-					</Button>
-				) : (
-					<Button title={blocker} disabled={blocker !== undefined || pending} onClick={start}>
-						Start
-					</Button>
-				)}
+				<PanelActions
+					actions={[
+						running
+							? session!.state === 'stopping'
+								? { id: 'run', icon: 'stop', label: 'Stopping', disabled: true, reason: 'the sweep is stopping', pinned: true }
+								: {
+										id: 'run',
+										icon: 'stop',
+										label: `Stop Auto Focus (${session!.request.restoreOnStop ? 'stop the sweep and move the focuser back to the start position' : 'stop the sweep and leave the focuser where it stands'})`,
+										disabled: pending,
+										pinned: true,
+										onClick: () => void stopAutoFocus(autoFocusRuntime, session!),
+									}
+							: { id: 'run', icon: 'play', label: 'Start Auto Focus', disabled: blocker !== undefined || pending, reason: panelActionReason(blocker), pinned: true, onClick: start },
+					]}
+				/>
 				{blocker && <Notice>{blocker}</Notice>}
 				{!running && focuser && <DarkFilterGuard wheel={wheel} />}
 				{!running && !focuserDevice && <EquipmentSetupButton />}

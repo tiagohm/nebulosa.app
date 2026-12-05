@@ -20,14 +20,16 @@ import { usePlateSolution } from '../platesolving/usePlateSolution'
 import { activeProfile, cameraPlateSolving, exposureSettings, imageAstrometrySettings, profileState, setTargetCenteringSettings, targetCenteringSettings } from '../profile/profile'
 import { type CameraIdentity, TARGET_CENTERING_LIMITS, type TargetCenteringSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
+import { panelActionReason } from '../shell/panelActionLayout'
+import { PanelActions } from '../shell/PanelActions'
 import { navigate, routeState } from '../shell/route'
 import { skyState } from '../sky/sky'
 import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
-import { ConfirmButton } from '../ui/ConfirmButton'
 import { DataList, DataRow } from '../ui/DataRow'
 import { LinkButton } from '../ui/LinkButton'
+import { Modal, ModalActions } from '../ui/Modal'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
 import { Select } from '../ui/Select'
@@ -61,9 +63,10 @@ import { framingAngle, setTargetCenteringDraft } from './targetcentering.handoff
 import { TargetCenteringBullseye } from './TargetCenteringBullseye'
 
 // Contextual panel sections of Target Centering, a camera operation of the Images camera tabs. The session leads with its
-// verdict and the commands, then the target with where it stands for the mount, what each attempt measured, and the
-// settings, collapsed with their summaries. Center and Verify Only are the two actions of this one tool: Center slews only
-// when the mount stands farther than a correction may go, which the panel tells before it is confirmed. The target is
+// verdict and why its commands cannot start, then the target with where it stands for the mount, what each attempt
+// measured, and the settings, collapsed with their summaries. Center and Verify Only are the two operations of this one
+// tool, actions of the panel's header with Stop in the place of Center while a session runs: Center slews only when the
+// mount stands farther than a correction may go, which the panel tells in a dialog before it is confirmed. The target is
 // explicit and always shown: nothing replaces it with where the mount points or with the latest solved center. The exposure
 // time is this form's; every other camera setting is edited only in Camera Acquisition, and the solver only in Images →
 // Plate Solver, both linked from here. The form is the camera's, kept in the profile; the session is the server's, shown
@@ -139,6 +142,8 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 	const framingsSnapshot = useSnapshot(framingsState)
 	const framings = sortedFramings(framingsSnapshot)
 	const [framingId, setFramingId] = useState<string>()
+	// Whether the confirmation of Center is open.
+	const [confirming, setConfirming] = useState(false)
 	const framing = framings.find(({ id }) => id === framingId) ?? framings[0]
 	// Mount whose own page fixes the blocker (disconnected, no site, parked, no tracking), rather than the equipment setup.
 	const blockingMount = !running && availability.status === 'ready' && mountAvailability.status !== 'notSelected' && mountAvailability.status !== 'busy' && targetCenteringMountBlocker('center', mountAvailability, mountState) !== undefined ? mount.device : undefined
@@ -175,30 +180,41 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 			<CollapsibleSection id="images.target-centering.session" title={running ? 'Current Session' : session ? 'Last Session' : 'Session'} summary={session && targetCenteringStateText(session)}>
 				{session && <SessionState session={session} style={coordinates} />}
 				{stale && <Notice>This result is for the previous target; Center or Verify Only measures the one entered now.</Notice>}
-				<Actions>
-					{running ? (
-						<Button variant="secondary" title={session!.state === 'blocked' ? 'Dismiss the session; check the mount first' : 'Stop the session and the mount'} disabled={pending || session!.state === 'stopping'} onClick={() => void stopTargetCentering(targetCenteringRuntime, session!)}>
-							{session!.state === 'blocked' ? 'Dismiss' : session!.state === 'stopping' ? 'Stopping…' : 'Stop'}
+				<PanelActions
+					actions={
+						running
+							? [
+									session!.state === 'stopping'
+										? { id: 'run', icon: 'stop', label: 'Stopping', disabled: true, reason: 'the session and the mount are stopping', pinned: true }
+										: session!.state === 'blocked'
+											? { id: 'run', icon: 'close', label: 'Dismiss Session (check the mount first)', disabled: pending, pinned: true, onClick: () => void stopTargetCentering(targetCenteringRuntime, session!) }
+											: { id: 'run', icon: 'stop', label: 'Stop Target Centering (stop the session and the mount)', disabled: pending, pinned: true, onClick: () => void stopTargetCentering(targetCenteringRuntime, session!) },
+								]
+							: [
+									{ id: 'run', icon: 'play', label: 'Center Target', disabled: centerBlocker !== undefined || pending, reason: panelActionReason(centerBlocker), pinned: true, onClick: () => setConfirming(true) },
+									{ id: 'verify', icon: 'reticle', label: 'Verify Only (expose and solve to measure the distance; the mount is not moved)', disabled: verifyBlocker !== undefined || pending, reason: panelActionReason(verifyBlocker), onClick: () => run('verifyOnly') },
+								]
+					}
+				/>
+				<Modal open={confirming} onClose={() => setConfirming(false)} title={`Center ${draft?.label ?? 'the target'} with ${mountName}?`} className="max-w-md">
+					<div className="m-0 text-sm leading-5 text-ink-200">
+						<CenterMessage mountName={mountName} draft={draft} position={position} settings={settings} guided={guided} style={coordinates} rotatorName={draft?.oriented ? rotator?.device?.name : undefined} />
+					</div>
+					<ModalActions>
+						<Button variant="secondary" onClick={() => setConfirming(false)} data-autofocus>
+							Cancel
 						</Button>
-					) : (
-						<>
-							<ConfirmButton
-								variant="primary"
-								disabled={centerBlocker !== undefined || pending}
-								tooltip={centerBlocker}
-								title={`Center ${draft?.label ?? 'the target'} with ${mountName}?`}
-								confirmLabel="Center"
-								onConfirm={() => run('center')}
-								message={<CenterMessage mountName={mountName} draft={draft} position={position} settings={settings} guided={guided} style={coordinates} rotatorName={draft?.oriented ? rotator?.device?.name : undefined} />}
-							>
-								Center
-							</ConfirmButton>
-							<Button variant="secondary" title={verifyBlocker ?? 'Expose and solve to measure the distance; the mount is not moved'} disabled={verifyBlocker !== undefined || pending} onClick={() => run('verifyOnly')}>
-								Verify Only
-							</Button>
-						</>
-					)}
-				</Actions>
+						<Button
+							variant="primary"
+							onClick={() => {
+								setConfirming(false)
+								run('center')
+							}}
+						>
+							Center
+						</Button>
+					</ModalActions>
+				</Modal>
 				{!running && <BlockerNotice center={centerBlocker} verify={verifyBlocker} maximumCorrection={settings.maximumCorrection} />}
 				{!running && <DarkFilterGuard wheel={wheel} />}
 				{!running && mountAvailability.status === 'notSelected' && <EquipmentSetupButton />}
@@ -413,8 +429,8 @@ interface BlockerNoticeProps {
 	readonly maximumCorrection: number
 }
 
-// The one line under the commands: why they cannot start, that Verify Only still works when only Center cannot, or, when
-// both can, what each one moves.
+// The one line about the commands of the panel's header: why they cannot start, that Verify Only still works when only
+// Center cannot, or, when both can, what each one moves.
 function BlockerNotice({ center, verify, maximumCorrection }: BlockerNoticeProps) {
 	if (center && verify) return <Notice>{center}</Notice>
 	if (center) return <Notice>{`${center} Verify Only still works: it moves nothing.`}</Notice>

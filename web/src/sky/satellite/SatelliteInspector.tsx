@@ -3,6 +3,7 @@ import { useSnapshot } from 'valtio'
 import { formatDegrees, formatFixed, formatFullTurn, formatLocalTime, formatSentence } from '../../format'
 import type { SiteLocation } from '../../location/site'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
+import { PanelActions } from '../../shell/PanelActions'
 import { openArtificialSatellites } from '../../tools/artificialsatellites/artificialsatellites'
 import { Button } from '../../ui/Button'
 import { DataRow } from '../../ui/DataRow'
@@ -16,7 +17,7 @@ import { findNextSatellitePass, inspectSatellite, skySatelliteState } from './sa
 
 // Object Inspector of an artificial satellite in the Sky: its identity, its geometric position at the instant the Sky
 // shows (from the satellite catalog's elements, never with rise, transit, or set), its next pass for the observer, and
-// actions to follow it on the map, draw its track, and open it in Artificial Satellites. A satellite cannot be slewed
+// the actions of the panel's header to follow it on the map, draw its track, and open it in Artificial Satellites. A satellite cannot be slewed
 // to: a one-time goto would not track it, so no Slew to Object is offered.
 
 // Names of the SATCAT object types.
@@ -50,17 +51,13 @@ export function SatelliteInspector({ selection, observer, onSetObserver, timeZon
 				<ObjectTitle name={object?.name ?? selection.name} kind={OBJECT_TYPE_NAMES[object?.objectType ?? 'unknown']} designations={[`NORAD ${noradId}`, object?.cosparId].filter(Boolean).join(' · ')} />
 				<DataRow label="Brightness">Unknown</DataRow>
 				{detailsError && <Notice error>{formatSentence(`Details unavailable: ${detailsError}`)}</Notice>}
-				<div className="flex flex-wrap gap-2">
-					<Button variant={following ? 'primary' : 'secondary'} disabled={!position} title="Keeps the view on the satellite, as Follow Selection does; panning the map stops it." onClick={() => (skyState.following = !following)}>
-						{following ? 'Stop Tracking' : 'Track on Sky'}
-					</Button>
-					<Button variant={trail ? 'primary' : 'secondary'} title="Draws the track of the satellite around the time shown." onClick={() => (skySatelliteState.trail = !trail)}>
-						{trail ? 'Hide Track' : 'Show Track'}
-					</Button>
-					<Button variant="secondary" onClick={() => openArtificialSatellites(noradId)}>
-						Open in Artificial Satellites
-					</Button>
-				</div>
+				<PanelActions
+					actions={[
+						{ id: 'follow', icon: 'reticle', label: 'Track on Sky (keeps the view on the satellite; panning the map stops it)', pressed: following, disabled: !position, reason: 'the position of the satellite is not known', onClick: () => (skyState.following = !following) },
+						{ id: 'trail', icon: 'streak', label: 'Show Track (around the time shown)', pressed: trail, onClick: () => (skySatelliteState.trail = !trail) },
+						{ id: 'satellites', icon: 'satellite', label: 'Open in Artificial Satellites', onClick: () => openArtificialSatellites(noradId) },
+					]}
+				/>
 			</CollapsibleSection>
 			<CollapsibleSection id="sky.position" title="Position" summary={position?.constellationName ?? position?.constellation}>
 				{positionError && <Notice error>{formatSentence(positionError)}</Notice>}

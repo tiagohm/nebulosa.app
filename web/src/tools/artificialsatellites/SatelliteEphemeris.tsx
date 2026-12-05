@@ -4,6 +4,7 @@ import { formatDateTime, formatDegrees, formatFullTurn, formatKilometers, format
 import type { GeographicLocation } from '../../location/site'
 import type { DisplayZone } from '../../location/zone'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
+import { PanelActions } from '../../shell/PanelActions'
 import { EmptyState } from '../../shell/WorkspaceLayout'
 import { formatDeclination, formatRightAscension } from '../../sky/format'
 import { Button } from '../../ui/Button'
@@ -114,7 +115,7 @@ interface SatelliteEphemerisFiltersProps {
 // Filters of the ephemeris, a section of the contextual panel: the instant it starts from, its length, and its step,
 // with the rows they ask for or why they cannot be computed.
 export function SatelliteEphemerisFilters({ formId, observer, onSearched }: SatelliteEphemerisFiltersProps) {
-	const { ephemerisDraft } = useSnapshot(artificialSatellitesState)
+	const { ephemerisDraft, ephemerisLoading, selectedId } = useSnapshot(artificialSatellitesState)
 	const draft = artificialSatellitesState.ephemerisDraft
 	const inputError = ephemerisDraftError(ephemerisDraft)
 
@@ -127,6 +128,7 @@ export function SatelliteEphemerisFilters({ formId, observer, onSearched }: Sate
 				onSearched()
 			}}
 		>
+			<PanelActions actions={[{ id: 'compute', icon: 'play', label: 'Compute the ephemeris', form: formId, disabled: ephemerisLoading || !selectedId || !!inputError, reason: !selectedId ? 'search for a satellite first' : (inputError ?? 'a computation is running'), pinned: true }]} />
 			<CollapsibleSection id="artificialSatellites.ephemeris" title="Ephemeris" summary={`${ephemerisDraft.hours} h · ${ephemerisDraft.stepSeconds} s`}>
 				<SegmentedControl label="From" options={['now', 'sky'] as const} value={ephemerisDraft.start} format={(value) => (value === 'now' ? 'Now' : 'Sky Time')} onChange={(value) => (draft.start = value)} />
 				<NumberInput label="Length" suffix="h" min={0.5} max={MAX_EPHEMERIS_HOURS} step={0.5} value={ephemerisDraft.hours} onChange={(value) => (draft.hours = value)} />
@@ -135,17 +137,5 @@ export function SatelliteEphemerisFilters({ formId, observer, onSearched }: Sate
 				{inputError && <Notice error>{formatSentence(inputError)}</Notice>}
 			</CollapsibleSection>
 		</form>
-	)
-}
-
-// Compute button of the panel's header, which submits the filters of the ephemeris of the form formId.
-export function SatelliteEphemerisComputeButton({ formId }: { readonly formId: string }) {
-	const { ephemerisDraft, ephemerisLoading, selectedId } = useSnapshot(artificialSatellitesState)
-	const inputError = ephemerisDraftError(ephemerisDraft)
-
-	return (
-		<Button type="submit" form={formId} disabled={ephemerisLoading || !selectedId || !!inputError} title={!selectedId ? 'Search for a satellite first.' : inputError}>
-			Compute
-		</Button>
 	)
 }

@@ -3,6 +3,7 @@ import { useSnapshot } from 'valtio'
 import { formatDateTime, formatFixed, formatLocalTime, formatZonedDateTime } from '../../format'
 import type { SiteLocation } from '../../location/site'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
+import { PanelActions } from '../../shell/PanelActions'
 import { MinorBodyObservationsSection, MinorBodyOrbitSection, MinorBodyPhysicalSection, MinorBodyVirtualImpactorsSection } from '../../sky/MinorBodyDetailsSections'
 import { Button } from '../../ui/Button'
 import { DataRow, OptionalDataRow } from '../../ui/DataRow'
@@ -15,7 +16,8 @@ import { MinorBodyHandoffs } from './MinorBodyHandoffs'
 
 // Inspector of a recent discovery listed without a night: when it was first observed and designated, how well its orbit
 // is known, whether it is observable on the evening of the filters from the active site (asked of JPL on demand, with the
-// elevation of the filters), its handoffs, the kernels the library has of it, and what SBDB publishes about it.
+// elevation of the filters), its handoffs and Generate Kernel in the panel's header, the kernels the library has of it, and
+// what SBDB publishes about it.
 
 // Prefix of the identifiers of the sections, which key their expanded state.
 const SECTION = 'minorbodies.recent'
@@ -71,7 +73,8 @@ function TonightSection({ row, site, timeZone }: CatalogInspectorProps) {
 	)
 }
 
-// Kernels the library has of the recent discovery, and Generate Kernel over the evening checked, or this month.
+// Kernels the library has of the recent discovery, and Generate Kernel over the evening checked, or this month, declared
+// to the panel's header after the handoffs.
 function KernelSection({ row, identity }: { readonly row: MinorBodyCatalogRow; readonly identity: { readonly spkId: string; readonly designation: string; readonly name: string } }) {
 	const { catalogTonight } = useSnapshot(minorBodyFinderState)
 	const library = useSnapshot(spiceKernelsState)
@@ -88,14 +91,17 @@ function KernelSection({ row, identity }: { readonly row: MinorBodyCatalogRow; r
 					{kernel.enabled ? '' : ' (disabled)'}
 				</DataRow>
 			))}
-			<Button
-				variant="secondary"
-				className="self-start"
-				title={`Opens the SPICE Kernel Library on its generation form with this object, over ${night ? 'the evening checked' : 'this month'}; nothing is generated until you confirm there.`}
-				onClick={() => (night ? generateMinorBodyKernel(identity, night, row.poorlyDetermined) : generateKernelFor({ body: identity, months: 1, source: 'horizons', note }))}
-			>
-				Generate Kernel…
-			</Button>
+			<PanelActions
+				actions={[
+					{
+						id: 'kernel',
+						icon: 'database',
+						badge: 'plus',
+						label: `Generate Kernel (opens the SPICE Kernel Library on its generation form, over ${night ? 'the evening checked' : 'this month'}; nothing is generated until confirmed there)`,
+						onClick: () => (night ? generateMinorBodyKernel(identity, night, row.poorlyDetermined) : generateKernelFor({ body: identity, months: 1, source: 'horizons', note })),
+					},
+				]}
+			/>
 		</CollapsibleSection>
 	)
 }

@@ -5,6 +5,7 @@ import { controlRuntime } from '../equipment-control/control'
 import { formatDegrees, formatFullTurn, formatSentence } from '../format'
 import { type GeographicLocation, siteObserver } from '../location/site'
 import { operationsState } from '../operations'
+import { PanelActions } from '../shell/PanelActions'
 import { addToObservingPlanner } from '../tools/observingplanner/observingplanner'
 import { exploreMinorBody } from '../tools/orbitalmechanics/orbitalmechanics.sources'
 import { openPlanetPlanner, PLANNER_PLANET_OF_CODE } from '../tools/planets/planets'
@@ -17,13 +18,14 @@ import { mountRuntime, mountView, slewBlocker, slewMount, slewProgress, stopMoun
 import { createRequestGuard } from './selection'
 import { fetchSkyPosition } from './sky'
 
-// Actions of the selected object in the Object section of the Object Inspector. Slew to Object (Slew to Point for the Sky
-// point), while the profile's mount is connected, is the one primary action and comes first, beside Stop while the mount
-// moves, which then leads instead. The tools follow on one row, named by the tool they open, with the full command as
-// their tooltip: Framing (the Framing tool centered on the object's J2000 position), Planner (Add to Observing Planner,
-// for a catalog object, a major body other than the Sun, a minor body, or the Sky point as fixed coordinates named by
-// them, which opens the tool to choose a plan, changing nothing else), Planets (Open in Planet Observing Planner, for
-// Mercury, Venus, Mars, Uranus, Neptune and Pluto, on that planet), and Orbit for a minor body. A slew points the mount at the object after an explicit
+// Actions of the selected object, declared to the header of the Object Inspector's panel (drawn in place elsewhere, such
+// as in the status bar), and their outcome in the Object section. Slew to Object (Slew to Point for the Sky point), the
+// mount with a go-to badge, while the profile's mount is connected, is the one primary action and comes first, after Stop
+// the Mount, the mount with a stop badge, while the mount moves, which then leads instead. The tools follow, each with
+// the icon of the tool it opens: Open in Framing (the Framing tool centered on the object's J2000 position), Add to
+// Observing Planner (for a catalog object, a major body other than the Sun, a minor body, or the Sky point as fixed
+// coordinates named by them, which opens the tool to choose a plan, changing nothing else), Open in Planet Observing
+// Planner (for Mercury, Venus, Mars, Uranus, Neptune and Pluto, on that planet), and Explore Orbit for a minor body. A slew points the mount at the object after an explicit
 // confirmation, then shows the real outcome of the operation as the server reports it, as a status in words. The target is
 // resolved by the server at the real current time, whatever instant the Sky shows; the dialog previews where the object is
 // now for the observer, and Slew waits for that preview: it stays disabled while the object is located or below the
@@ -121,38 +123,16 @@ export function ObjectActions({ target, targetName, observer, onOpenFraming }: O
 
 	return (
 		<>
-			{connected && (
-				<div className="flex flex-wrap gap-2">
-					<Button variant={moving ? 'secondary' : 'primary'} disabled={!!blocker} title={blocker} onClick={confirm}>
-						Slew to {what}
-					</Button>
-					{moving && (
-						<Button disabled={!runtime.state?.canAbort} onClick={() => void stopMount(mountRuntime)}>
-							Stop
-						</Button>
-					)}
-				</div>
-			)}
-			<div className="flex flex-wrap gap-2">
-				<Button variant="secondary" disabled={!onOpenFraming} title={onOpenFraming ? 'Open in Framing' : 'Open in Framing: the position of the object is not known yet'} onClick={onOpenFraming}>
-					Framing
-				</Button>
-				{plannable && (
-					<Button variant="secondary" title="Add to Observing Planner" onClick={() => addToObservingPlanner({ target: plannable, name: targetName })}>
-						Planner
-					</Button>
-				)}
-				{planet && (
-					<Button variant="secondary" title="Open in Planet Observing Planner" onClick={() => openPlanetPlanner(planet)}>
-						Planets
-					</Button>
-				)}
-				{target.kind === 'minorBody' && (
-					<Button variant="secondary" title="Explore the orbit in the Orbital Mechanics Explorer" onClick={() => exploreMinorBody({ spkId: target.spkId, name: targetName })}>
-						Orbit
-					</Button>
-				)}
-			</div>
+			<PanelActions
+				actions={[
+					...(connected && moving ? [{ id: 'stopMount', icon: 'mount', badge: 'stop', label: 'Stop the Mount', disabled: !runtime.state?.canAbort, reason: 'the mount cannot stop now', pinned: true, onClick: () => void stopMount(mountRuntime) } as const] : []),
+					...(connected ? [{ id: 'slew', icon: 'mount', badge: 'goto', label: `Slew to ${what}`, disabled: !!blocker, reason: blocker, pinned: !moving, onClick: confirm } as const] : []),
+					{ id: 'framing', icon: 'frame', label: 'Open in Framing', disabled: !onOpenFraming, reason: 'the position of the object is not known yet', onClick: onOpenFraming },
+					...(plannable ? [{ id: 'planner', icon: 'compass', badge: 'plus', label: 'Add to Observing Planner', onClick: () => addToObservingPlanner({ target: plannable, name: targetName }) } as const] : []),
+					...(planet ? [{ id: 'planets', icon: 'planet', label: 'Open in Planet Observing Planner', onClick: () => openPlanetPlanner(planet) } as const] : []),
+					...(target.kind === 'minorBody' ? [{ id: 'orbit', icon: 'orbit', label: 'Explore Orbit', onClick: () => exploreMinorBody({ spkId: target.spkId, name: targetName }) } as const] : []),
+				]}
+			/>
 			{connected && blocker && !moving && <Notice>{blocker}.</Notice>}
 			{mount && runtime.slew && <SlewStatus targetName={runtime.slew.targetName} operation={progress} />}
 			{mount && runtime.error && <Notice error>{formatSentence(runtime.error)}</Notice>}

@@ -5,6 +5,7 @@ import type { SiteLocation } from '../../location/site'
 import { profileState, setMinorBodyFinderPreferences } from '../../profile/profile'
 import { MINOR_BODY_FINDER_ELEVATION_RANGE, MINOR_BODY_FINDER_RECENT_DAYS, MINOR_BODY_FINDER_VMAG_RANGE } from '../../profile/schema'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
+import { PanelActions } from '../../shell/PanelActions'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
 import { Notice } from '../../ui/Notice'
@@ -82,7 +83,7 @@ interface MinorBodyFinderFiltersProps {
 // Filters of the tool, the sections of the panel.
 export function MinorBodyFinderFilters({ formId, site, onSearched }: MinorBodyFinderFiltersProps) {
 	const state = useSnapshot(minorBodyFinderState)
-	const { draft, inputError } = state
+	const { draft, inputError, loading, catalogLoading } = state
 	const pending = minorBodyDraftPending(state)
 	const lens = draftLens(draft)
 	const sorts: readonly MinorBodyFinderSort[] = draft.firstObservedWithinDays === undefined ? MINOR_BODY_FINDER_SORTS : [...MINOR_BODY_FINDER_SORTS, 'firstObserved']
@@ -121,6 +122,7 @@ export function MinorBodyFinderFilters({ formId, site, onSearched }: MinorBodyFi
 				if (!minorBodyFinderState.inputError) onSearched()
 			}}
 		>
+			<PanelActions actions={[{ id: 'search', icon: 'search', label: lens === 'night' ? 'Search the night' : 'List the recent discoveries', form: formId, disabled: lens === 'night' ? loading : catalogLoading, reason: 'a search is running', pinned: true }]} />
 			{(inputError || pending) && (
 				<div className="flex flex-col gap-2 border-b border-line-100 px-4 py-3">
 					{inputError && <Notice error>{formatSentence(inputError)}</Notice>}
@@ -193,17 +195,5 @@ export function MinorBodyFinderFilters({ formId, site, onSearched }: MinorBodyFi
 				)}
 			</CollapsibleSection>
 		</form>
-	)
-}
-
-// Search button of the panel's header, which submits the filters of the form formId.
-export function MinorBodySearchButton({ formId }: { readonly formId: string }) {
-	const { draft, loading, catalogLoading } = useSnapshot(minorBodyFinderState)
-	const lens = draftLens(draft)
-
-	return (
-		<Button type="submit" form={formId} disabled={lens === 'night' ? loading : catalogLoading} title={lens === 'night' ? SLOW_HELP : 'Lists the recent discoveries from SBDB, without a night.'}>
-			Search
-		</Button>
 	)
 }

@@ -13,12 +13,14 @@ import { type ImageDocument, imagesState, openImage, selectImageTool } from '../
 import { activeProfile, liveStackingSettings, profileState, setLiveStackingSettings } from '../profile/profile'
 import type { LiveStackingSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
+import type { PanelAction } from '../shell/panelActionLayout'
+import { PanelActions } from '../shell/PanelActions'
 import { CUSTOM_PRESET } from '../tools/imagestacking/presets'
 import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
-import { ConfirmButton } from '../ui/ConfirmButton'
 import { DataList, DataRow } from '../ui/DataRow'
+import { Modal, ModalActions } from '../ui/Modal'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
 import { Readout } from '../ui/Readout'
@@ -60,8 +62,8 @@ import {
 } from './livestacking'
 
 // Contextual panel sections of Live Stacking, a camera operation of the Images camera tabs: the session of the tab's
-// camera (start, pause, resume, stop, abort, reset, a new field, close) led by what it stacked, with its frame counts and
-// why frames were skipped, the masters chosen per filter, the integration recipe, and which stack or color composition
+// camera led by what it stacked, with its frame counts and why frames were skipped, its commands (start, pause, resume,
+// stop, abort, a new field, reset, close) being actions of the panel header, the masters chosen per filter, the integration recipe, and which stack or color composition
 // the tab shows, saved from here. The session is the server's, shown here whichever tab
 // started it, and keeps running when the panel unmounts or the tab closes; it only ever reads the frames Camera
 // Acquisition takes, so the acquisition itself is set up in its own panel. The recipe and masters are the camera's form,
@@ -121,8 +123,9 @@ interface SessionSectionProps {
 }
 
 // Session of the camera: what it stacked so far as the one Readout of the panel, its state and frame counts with why
-// frames were skipped, the capture it follows, and its commands. The routine commands come first; Abort, Reset, and
-// Close stand apart, and those that discard stacks ask first while the session holds any.
+// frames were skipped, and the capture it follows; its commands are actions of the panel header. Start and Stop share
+// one place, Pause and Resume another beside it, Abort follows while the session runs or stops, and the commands that
+// discard stacks (a new session, Reset, Close) ask first while the session holds any.
 function SessionSection({ document, camera, session, settings }: SessionSectionProps) {
 	const runtime = useSnapshot(liveStackingRuntime)
 	const { connectionId, deviceId } = camera.camera
@@ -143,6 +146,45 @@ function SessionSection({ document, camera, session, settings }: SessionSectionP
 	const send = (action: Parameters<typeof liveSessionCommand>[2]) => session && void liveSessionCommand(liveStackingRuntime, session.sessionId, action)
 	const start = () => void startLiveStacking(liveStackingRuntime, connectionId, deviceId, settings)
 	const close = () => session && void closeLiveSession(liveStackingRuntime, session.sessionId)
+	// Command waiting for the operator to confirm that it discards the stacks; absent while none is asked.
+	const [confirmation, setConfirmation] = useState<Confirmation>()
+	// Runs a command that discards the stacks: at once when nothing would be discarded, else once confirmed.
+	const discarding = (next: Confirmation) => () => (discards ? setConfirmation(next) : next.run())
+	const actions: PanelAction[] = []
+
+	if (active) {
+		const paused = session?.state === 'paused'
+		actions.push(
+			{ id: 'run', icon: 'stop', label: 'Stop (stacks the frames already queued, then stops; the stacks stay)', pinned: true, disabled: busy, onClick: () => send('stop') },
+			paused ? { id: 'pause', icon: 'play', label: 'Resume (stacks the frames that arrive again)', disabled: busy, onClick: () => send('resume') } : { id: 'pause', icon: 'pause', label: 'Pause (skips the frames that arrive; those already queued are still stacked)', disabled: busy, onClick: () => send('pause') },
+		)
+	} else if (stopping) {
+		actions.push({ id: 'run', icon: 'stop', label: 'Stopping', pinned: true, disabled: true })
+	} else {
+		actions.push({ id: 'run', icon: 'play', label: session ? 'Start New Session' : 'Start', pinned: true, disabled: busy, onClick: discarding({ title: 'Start a new session?', message: `Starting a new session closes this one. ${discards}`, confirmLabel: 'Discard and Start', run: start }) })
+	}
+
+	if (active || stopping) actions.push({ id: 'abort', icon: 'abort', label: 'Abort (stops now: the queued frames are skipped, the frame being stacked completes, and the stacks stay)', disabled: busy, onClick: () => send('abort') })
+	if (active) actions.push({ id: 'newField', icon: 'liveStack', badge: 'plus', label: 'New Field (starts with the next good frame, as after a slew to another target)', disabled: busy, onClick: () => send('fields') })
+
+	if (session && session.state !== 'failed') {
+		actions.push({
+			id: 'reset',
+			icon: 'refresh',
+			label: discards ? 'Reset (discards every stack and starts over; frames already queued go into new stacks)' : 'Reset (starts over; the session holds no stack yet)',
+			disabled: busy,
+			onClick: discarding({ title: 'Reset the session?', message: discards ?? '', confirmLabel: 'Discard the Stacks', run: () => send('reset') }),
+		})
+	}
+
+	if (session && !active && !stopping) actions.push({ id: 'close', icon: 'trash', label: discards ? 'Close Session (its stacks are discarded)' : 'Close Session', disabled: busy, onClick: discarding({ title: 'Close the session?', message: discards ?? '', confirmLabel: 'Discard and Close', run: close }) })
+
+	// Runs the confirmed command.
+	const confirm = () => {
+		const run = confirmation?.run
+		setConfirmation(undefined)
+		run?.()
+	}
 
 	return (
 		<CollapsibleSection id="images.liveStacking.session" title="Session" summary={session ? liveStateLabel(session) : 'Not started'}>
@@ -194,71 +236,33 @@ function SessionSection({ document, camera, session, settings }: SessionSectionP
 					)}
 				</>
 			)}
-			{!active && !stopping && (
-				<Actions>
-					{discards ? (
-						<ConfirmButton variant="secondary" disabled={busy} title="Start a new session?" message={`Starting a new session closes this one. ${discards}`} confirmLabel="Discard and Start" destructive onConfirm={start}>
-							Start New Session
-						</ConfirmButton>
-					) : (
-						<Button disabled={busy} onClick={start}>
-							{session ? 'Start New Session' : 'Start'}
-						</Button>
-					)}
-				</Actions>
-			)}
-			{active && (
-				<Actions>
-					{session?.state === 'paused' ? (
-						<Button disabled={busy} title="Stack the frames that arrive again" onClick={() => send('resume')}>
-							Resume
-						</Button>
-					) : (
-						<Button variant="secondary" disabled={busy} title="Skip the frames that arrive; those already queued are still stacked" onClick={() => send('pause')}>
-							Pause
-						</Button>
-					)}
-					<Button variant="secondary" disabled={busy} title="Stack the frames already queued, then stop; the stacks stay" onClick={() => send('stop')}>
-						Stop
-					</Button>
-					<Button variant="secondary" disabled={busy} title="Start a new field with the next good frame, as after a slew to another target" onClick={() => send('fields')}>
-						New Field
-					</Button>
-				</Actions>
-			)}
-			{session && (
-				<Actions>
-					{(active || stopping) && (
-						<Button variant="secondary" disabled={busy} title="Stop now: the queued frames are skipped, the frame being stacked completes, and the stacks stay" onClick={() => send('abort')}>
-							Abort
-						</Button>
-					)}
-					{session.state !== 'failed' &&
-						(discards ? (
-							<ConfirmButton variant="secondary" disabled={busy} tooltip="Discard every stack and start over; frames already queued go into new stacks" title="Reset the session?" message={discards} confirmLabel="Discard the Stacks" destructive onConfirm={() => send('reset')}>
-								Reset
-							</ConfirmButton>
-						) : (
-							<Button variant="secondary" disabled={busy} title="Start over; the session holds no stack yet" onClick={() => send('reset')}>
-								Reset
-							</Button>
-						))}
-					{!active &&
-						!stopping &&
-						(discards ? (
-							<ConfirmButton variant="secondary" disabled={busy} tooltip="Close the session; its stacks are discarded" title="Close the session?" message={discards} confirmLabel="Discard and Close" destructive onConfirm={close}>
-								Close
-							</ConfirmButton>
-						) : (
-							<Button variant="secondary" disabled={busy} title="Close the session" onClick={close}>
-								Close
-							</Button>
-						))}
-				</Actions>
-			)}
+			<PanelActions actions={actions} />
 			{error && <Notice error>{formatSentence(error)}</Notice>}
+			<Modal open={confirmation !== undefined} onClose={() => setConfirmation(undefined)} title={confirmation?.title ?? ''} className="max-w-md">
+				<div className="m-0 text-sm leading-5 text-ink-200">{confirmation?.message}</div>
+				<ModalActions>
+					<Button variant="secondary" onClick={() => setConfirmation(undefined)} data-autofocus>
+						Cancel
+					</Button>
+					<Button variant="danger" onClick={confirm}>
+						{confirmation?.confirmLabel}
+					</Button>
+				</ModalActions>
+			</Modal>
 		</CollapsibleSection>
 	)
+}
+
+// Command of the session that discards its stacks, with the dialog that confirms it.
+interface Confirmation {
+	// Title of the dialog, phrased as a question.
+	readonly title: string
+	// What the command discards.
+	readonly message: string
+	// Label of the button that runs the command.
+	readonly confirmLabel: string
+	// Runs the command.
+	readonly run: () => void
 }
 
 // Text of a count of frames, such as "1 frame" or "12 frames".

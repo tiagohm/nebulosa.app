@@ -10,11 +10,11 @@ import { activeSite, locationKey, openObservingSites, siteState } from '../locat
 import { useActiveSite, useDisplayZone } from '../location/useLocation'
 import { activeProfile, profileState, satelliteFavorites, setSkyAllSmallBodiesVisible, setSkyTimeBarVisible } from '../profile/profile'
 import { satelliteCatalogState } from '../satellites/satellites'
+import type { PanelAction } from '../shell/panelActionLayout'
 import { EmptyState, useWorkspacePanel, type WorkspacePanel, WorkspaceLayout } from '../shell/WorkspaceLayout'
 import { openFramingAt, skySelectionCenter } from '../tools/framing/framing'
 import { meteorShowerSourcesState } from '../tools/meteorshowers/meteorshowers.sources'
 import { Button } from '../ui/Button'
-import { FavoriteButton } from '../ui/FavoriteButton'
 import { IconButton } from '../ui/IconButton'
 import type { CoordinateSystem } from './celestial/celestial'
 import { setSkyTimeNow, skyClock } from './clock'
@@ -235,17 +235,23 @@ export function SkyWorkspace() {
 	const selectedRef = selection?.ref
 	const favoriteEntry = selection && selectionResult(selection)
 	const favorite = !!selectedRef && isSkyFavorite(activeProfile(profiles).settings, selectedRef)
-	const inspectorActions =
-		selectedRef && selectedRef.kind !== 'mount' && selectedRef.kind !== 'coordinates' ? (
-			<FavoriteButton
-				favorite={favorite}
-				disabled={!favorite && !favoriteEntry}
-				onChange={(marked) => {
-					if (!marked) removeSkyObjectFavorite(profileState, selectedRef)
-					else if (favoriteEntry) addSkyObjectFavorite(profileState, favoriteEntry)
-				}}
-			/>
-		) : undefined
+	const inspectorActions: readonly PanelAction[] | undefined =
+		selectedRef && selectedRef.kind !== 'mount' && selectedRef.kind !== 'coordinates'
+			? [
+					{
+						id: 'favorite',
+						icon: 'favorite',
+						label: favorite ? 'Remove from favorites' : 'Add to favorites',
+						filled: favorite,
+						disabled: !favorite && !favoriteEntry,
+						reason: 'the object is still being identified',
+						onClick: () => {
+							if (favorite) removeSkyObjectFavorite(profileState, selectedRef)
+							else if (favoriteEntry) addSkyObjectFavorite(profileState, favoriteEntry)
+						},
+					},
+				]
+			: undefined
 
 	// Open in Framing of the Object Inspector: the Framing tool centered on the selection's J2000 position, offered once it
 	// is known and computed again at the click, so the mount's is where it points then.

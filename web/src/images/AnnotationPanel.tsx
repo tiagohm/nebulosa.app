@@ -13,6 +13,7 @@ import { usePlateSolution } from '../platesolving/usePlateSolution'
 import { pointAt } from '../platesolving/wcs'
 import { profileState, setAnnotationPreferences } from '../profile/profile'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
+import { PanelActions } from '../shell/PanelActions'
 import { navigate, routeState } from '../shell/route'
 import { EmptyState } from '../shell/WorkspaceLayout'
 import { setSkyTime, setSkyTimeNow, skyClock } from '../sky/clock'
@@ -42,13 +43,14 @@ import type { ImageToolPanelProps } from './tools'
 // annotation it is the Analysis section above its settings (the catalog, embedded or SIMBAD or Gaia DR3 over the
 // internet, the WCS, the observation date and site of the image, and the magnitude limit); once one runs or has a
 // result, the settings fold into one collapsed section and the result takes the panel, with the optional online search
-// of the solar-system bodies and how the overlay is drawn folded below. The result shown of each kind is that of its
-// newest completed run, so a run that waits, fails, or is cancelled keeps it. The WCS is the plate solution shown when
-// it is a completed job of the image, else the WCS of its header; nothing is solved implicitly, and the date and site
-// always come from the image. Run is the only action that queries the catalog, SIMBAD, or VizieR, and Find the only one
-// that asks the SkyBoT service for the solar-system bodies: showing,
-// hiding, or restyling the overlay, or a brighter magnitude limit, never does. A result always belongs to the image it
-// annotated.
+// of the solar-system bodies and how the overlay is drawn folded below. Run Analysis and Find Solar System Bodies, each
+// with its cancel in its place while it runs, and Open Plate Solving for an image without a WCS, are icon buttons of
+// the panel's header. The result shown of each kind is that of its newest completed run, so a run that waits, fails, or
+// is cancelled keeps it. The WCS is the plate solution shown when it is a completed job of the image, else the WCS of
+// its header; nothing is solved implicitly, and the date and site always come from the image. Run Analysis is the only
+// action that queries the catalog, SIMBAD, or VizieR, and Find Solar System Bodies the only one that asks the SkyBoT
+// service for the solar-system bodies: showing, hiding, or restyling the overlay, or a brighter magnitude limit, never
+// does. A result always belongs to the image it annotated.
 
 // Text an object is searched by in the list: its name and every designation.
 function objectSearchText(object: AnnotationObject) {
@@ -125,10 +127,10 @@ const CENTER_LABELS: Readonly<Record<AnnotationCenter, string>> = { topocentric:
 // Display names of where a site came from.
 const SITE_SOURCE_LABELS: Readonly<Record<AnnotationSiteSource, string>> = { obsgeoXyz: 'OBSGEO-X/Y/Z', obsgeoBlh: 'OBSGEO-B/L/H', siteKeywords: 'SITELAT/SITELONG/SITEELEV' }
 
-// What Find does with each source, its tooltip while it can run.
+// What Find Solar System Bodies does with each source, in its name.
 const SOURCE_NOTES: Readonly<Record<AnnotationBodySource, string>> = {
-	skybot: 'Asks the IMCCE SkyBoT service over the internet for the bodies at the date of the image; it may take several seconds.',
-	ephemeris: 'Computes the bodies on the server from its SPK kernels and analytical theories, without the internet, at the date of the image or else the current time.',
+	skybot: 'online with IMCCE SkyBoT at the date of the image; it may take several seconds',
+	ephemeris: 'offline from the SPK kernels and analytical theories of the server, at the date of the image or else the current time',
 }
 
 // Sources of a solar-system search, in the order offered.
@@ -349,7 +351,7 @@ interface AnalysisProps {
 	readonly imageId?: string
 	// Why no analysis can run yet.
 	readonly unavailable?: string
-	// Request Run sends.
+	// Request Run Analysis sends.
 	readonly request: AnnotationRequest
 	// Observation date and site the image header gives, once fetched.
 	readonly context?: AnnotationImageContext
@@ -361,43 +363,29 @@ interface AnalysisProps {
 	readonly submitError?: string
 }
 
-// Run and Cancel, each saying why while disabled, with the outcome of the latest catalog annotation of
-// the image. Run is disabled while the result shown already answers the request, since a brighter magnitude
-// limit only hides objects of it. An image without a WCS offers its Plate Solving tool; nothing is solved implicitly.
+// Run Analysis, or Cancel Analysis in its place while an analysis of the image runs, declared to the panel's header and
+// saying why while disabled, and the outcome of the latest catalog annotation of the image. Run Analysis is disabled
+// while the result shown already answers the request, since a brighter magnitude limit only hides objects of it. An
+// image without a WCS offers its Plate Solving tool in the header too; nothing is solved implicitly.
 function Analysis({ documentKey, imageId, request, context, view, wcsAvailable, submitError, unavailable }: AnalysisProps) {
 	const { latest, job: shown } = view
 	const active = isActive(latest)
 	const answered = shown !== undefined && annotationAnswers(shown, request)
-	const reason =
-		imageId === undefined
-			? (unavailable ?? 'The document has no image yet.')
-			: !wcsAvailable
-				? 'This image has no WCS; solve it with Plate Solving first.'
-				: active
-					? 'An analysis of this image is running.'
-					: answered
-						? 'This result already covers these settings; raise the magnitude limit, or change the catalog or the WCS, to run again.'
-						: undefined
+	const reason = imageId === undefined ? 'the document has no image yet' : !wcsAvailable ? 'this image has no WCS; solve it with Plate Solving first' : answered ? 'this result already covers these settings; raise the magnitude limit, or change the catalog or the WCS, to run again' : undefined
+	const unsolved = !unavailable && imageId !== undefined && !wcsAvailable
 
 	return (
 		<CollapsibleSection id="images.annotation.analysis" title="Analysis" summary={latest && jobStatus(latest).label}>
-			<Actions>
-				<Button disabled={reason !== undefined} title={reason} onClick={() => imageId !== undefined && void runAnnotation(annotationsState, imageId, request)}>
-					Run
-				</Button>
-				<Button variant="secondary" disabled={!active} title={active ? undefined : 'No analysis of this image is running.'} onClick={() => latest && void cancelAnnotation(latest.jobId)}>
-					Cancel
-				</Button>
-			</Actions>
+			<PanelActions
+				actions={[
+					active
+						? { id: 'run', icon: 'stop', label: 'Cancel Analysis', pinned: true, onClick: () => latest && void cancelAnnotation(latest.jobId) }
+						: { id: 'run', icon: 'play', label: 'Run Analysis', disabled: reason !== undefined, reason, pinned: true, onClick: () => imageId !== undefined && void runAnnotation(annotationsState, imageId, request) },
+					...(unsolved ? [{ id: 'plateSolving', icon: 'plateSolve', label: 'Open Plate Solving', onClick: () => selectImageTool(imagesState, documentKey, 'plate-solver') } as const] : []),
+				]}
+			/>
 			{unavailable && <Notice>{unavailable}</Notice>}
-			{!unavailable && imageId !== undefined && !wcsAvailable && (
-				<>
-					<Notice>This image has no WCS, so nothing can be identified in it until it is solved.</Notice>
-					<Button variant="secondary" className="self-start" onClick={() => selectImageTool(imagesState, documentKey, 'plate-solver')}>
-						Open Plate Solving
-					</Button>
-				</>
-			)}
+			{unsolved && <Notice>This image has no WCS, so nothing can be identified in it until it is solved.</Notice>}
 			{context && !context.observation && <Notice>The header has no observation date, so the stars are placed at the current time and no solar-system body can be searched.</Notice>}
 			{submitError && <Notice error>{formatSentence(submitError)}</Notice>}
 			{latest ? <JobStatus latest={latest} shown={shown} noun="analysis" /> : imageId !== undefined && wcsAvailable && <Notice>No analysis of this image yet.</Notice>}
@@ -456,7 +444,7 @@ interface SolarSystemBodiesProps {
 	readonly imageId: string
 	// Why no search can run yet.
 	readonly unavailable?: string
-	// Request Find sends, with the groups it lists and their source.
+	// Request Find Solar System Bodies sends, with the groups it lists and their source.
 	readonly request: AnnotationRequest
 	// Observation date and site the image header gives, once fetched.
 	readonly context?: AnnotationImageContext
@@ -491,15 +479,16 @@ interface SearchConditions {
 	readonly answered: boolean
 }
 
-// Returns why Find cannot run, the first condition that fails, or undefined when it can.
+// Returns why Find Solar System Bodies cannot run, the first condition that fails, as the fragment its button gives as
+// its reason, or undefined when it can.
 function searchBlocked({ unavailable, source, wcsAvailable, context, chosen, active, answered }: SearchConditions): string | undefined {
-	if (unavailable !== undefined) return unavailable
-	if (!wcsAvailable) return 'This image has no WCS; solve it with Plate Solving first.'
-	if (!context) return 'The observation date of the image is being read.'
-	if (!context.observation && source === 'skybot') return 'The header has no observation date to search at; the offline source searches at the current time.'
-	if (!chosen) return 'Choose at least one group of bodies to search for.'
-	if (active) return 'A search of this image is running.'
-	if (answered) return 'This result already lists the groups chosen; choose another group or source, or change the WCS, to search again.'
+	if (unavailable !== undefined) return 'the document has no image yet'
+	if (!wcsAvailable) return 'this image has no WCS; solve it with Plate Solving first'
+	if (!context) return 'the observation date of the image is being read'
+	if (!context.observation && source === 'skybot') return 'the header has no observation date to search at; the offline source searches at the current time'
+	if (!chosen) return 'choose at least one group of bodies to search for'
+	if (active) return 'a search of this image is running'
+	if (answered) return 'this result already lists the groups chosen; choose another group or source, or change the WCS, to search again'
 	return undefined
 }
 
@@ -510,7 +499,8 @@ function searchBlocked({ unavailable, source, wcsAvailable, context, chosen, act
 // center of the Earth; collapsed and summarized by its outcome. An image without an observation date cannot be searched
 // with SkyBoT. It never runs on its own, it is disabled while the result shown already lists the groups chosen from the
 // same source, and its failure leaves the catalog annotation as it is. The standing notes on the source, the date, and
-// the site give way to the warnings of a result, which say the same of that result.
+// the site give way to the warnings of a result, which say the same of that result. Find Solar System Bodies, the search
+// with a stop badge while it runs, is declared to the panel's header.
 function SolarSystemBodies({ imageId, request, context, view, wcsAvailable, submitError, unavailable, onBodiesChange, onSourceChange }: SolarSystemBodiesProps) {
 	const { latest, job: shown, result, resultError } = view
 	const active = isActive(latest)
@@ -531,14 +521,13 @@ function SolarSystemBodies({ imageId, request, context, view, wcsAvailable, subm
 				<Checkbox key={layer} label={LAYER_LABELS[layer]} checked={bodies[layer]} onChange={(listed) => onBodiesChange({ [layer]: listed })} />
 			))}
 			{wcsAvailable && center && <DataRow label="Positions">{CENTER_LABELS[center]}</DataRow>}
-			<Actions>
-				<Button variant="secondary" disabled={reason !== undefined} title={reason ?? SOURCE_NOTES[source]} onClick={() => void runAnnotation(annotationsState, imageId, request)}>
-					Find
-				</Button>
-				<Button variant="secondary" disabled={!active} title={active ? undefined : 'No search of this image is running.'} onClick={() => latest && void cancelAnnotation(latest.jobId)}>
-					Cancel
-				</Button>
-			</Actions>
+			<PanelActions
+				actions={[
+					active
+						? { id: 'find', icon: 'search', badge: 'stop', label: 'Cancel Search', onClick: () => latest && void cancelAnnotation(latest.jobId) }
+						: { id: 'find', icon: 'search', label: `Find Solar System Bodies (${SOURCE_NOTES[source]})`, disabled: reason !== undefined, reason, onClick: () => void runAnnotation(annotationsState, imageId, request) },
+				]}
+			/>
 			{!result && <Notice>{SOURCE_SUMMARIES[source]}</Notice>}
 			{source === 'ephemeris' && context && !observation && !result && <Notice>The header has no observation date, so the bodies are placed at the current time.</Notice>}
 			{(source === 'ephemeris' || observation !== undefined) && context && !context.site && !result && <Notice>The header locates no site, so the bodies are geocentric: the Moon may be up to a degree off.</Notice>}

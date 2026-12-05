@@ -8,7 +8,7 @@ import { Button } from '../../ui/Button'
 import { MinorBodyCatalog } from './MinorBodyCatalog'
 import { MinorBodyCatalogInspector } from './MinorBodyCatalogInspector'
 import { describeMinorBodyCatalogFilters, describeMinorBodyFilters, draftLens, initialDraft, type MinorBodyFinderState, minorBodyDraftPending, minorBodyFinderState, settleOpeningEvening } from './minorbodyfinder'
-import { MinorBodyFinderFilters, MinorBodySearchButton } from './MinorBodyFinderFilters'
+import { MinorBodyFinderFilters } from './MinorBodyFinderFilters'
 import { MinorBodyFinderInspector } from './MinorBodyFinderInspector'
 import { MinorBodyFinderTable } from './MinorBodyFinderTable'
 
@@ -109,7 +109,7 @@ export function MinorBodyFinder() {
 			workspace="tools"
 			title="Minor Bodies"
 			panel={{ title: 'Object', content: inspector ?? <EmptyState title="No object selected" description="Select a row to see its object." /> }}
-			filters={{ content: <MinorBodyFinderFilters formId={formId} site={site} onSearched={searched} />, actions: <MinorBodySearchButton formId={formId} />, pending: minorBodyDraftPending(state), summary: shown }}
+			filters={{ content: <MinorBodyFinderFilters formId={formId} site={site} onSearched={searched} />, pending: minorBodyDraftPending(state), summary: shown }}
 			panelState={panelState}
 		>
 			<div className="flex h-full min-h-0 flex-col">{content}</div>

@@ -9,6 +9,7 @@ import { imagesState, openImage } from '../../images/images'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { activeProfile, profileState, setLastStackingDirectory } from '../../profile/profile'
 import { CollapsibleSection, LoadingSection } from '../../shell/CollapsibleSection'
+import { PanelActions } from '../../shell/PanelActions'
 import { navigate, routeState } from '../../shell/route'
 import { EmptyState, useWorkspacePanel, WorkspaceLayout } from '../../shell/WorkspaceLayout'
 import { Actions } from '../../ui/Actions'
@@ -412,7 +413,8 @@ function FramesView({ selected, onSelect, onImport }: { readonly selected?: stri
 	)
 }
 
-// Frame, how each value is known, what an operator may declare about it, and its removal from the project.
+// Frame, how each value is known, what an operator may declare about it, and its removal from the project; Open in Images
+// is declared to the panel's header.
 function FramePanel({ onRemoved }: { readonly onRemoved: () => void }) {
 	const timeZone = useActiveTimeZone()
 	const { frame, frameMissing, pending } = useSnapshot(imageStackingRuntime)
@@ -441,10 +443,8 @@ function FramePanel({ onRemoved }: { readonly onRemoved: () => void }) {
 				<DataRow label="Path">
 					<span className="break-all">{frame.path}</span>
 				</DataRow>
+				<PanelActions actions={[{ id: 'images', icon: 'images', label: 'Open in Images', disabled: frame.status === 'missing', reason: 'its file is missing', onClick: () => openInImages(frame.path) }]} />
 				<Actions>
-					<Button disabled={frame.status === 'missing'} title={frame.status === 'missing' ? 'Its file is missing' : undefined} onClick={() => openInImages(frame.path)}>
-						Open in Images
-					</Button>
 					<ConfirmButton title="Remove this frame?" message="The frame leaves this project. Its file stays where it is and can be imported again." confirmLabel="Remove" disabled={pending[`frame:${frame.sourceId}`] === true} onConfirm={() => void remove(frame.sourceId)}>
 						Remove
 					</ConfirmButton>

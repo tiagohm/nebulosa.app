@@ -5,6 +5,7 @@ import { type GeographicLocation, openObservingSites } from '../../location/site
 import type { DisplayZone } from '../../location/zone'
 import { activeProfile, profileState, satelliteFavorites, setSatelliteFavorite } from '../../profile/profile'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
+import { PanelActions } from '../../shell/PanelActions'
 import { formatDeclination, formatRightAscension } from '../../sky/format'
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
@@ -20,7 +21,8 @@ import { artificialSatellitesState, formatElementAge, highestVisiblePoint, NEXT_
 // and where its elements
 // come from (their epoch in the display zone). Every value is the server's; an absent one is left out, never shown as 0. Positions
 // are geometric; the RA/Dec of date are those the Sky draws, J2000 is ICRS. The satellite's next sunset and sunrise (its
-// entry into the Earth's umbra and its exit) count down every second between two readings.
+// entry into the Earth's umbra and its exit) count down every second between two readings. Showing it in the Sky, now or
+// at the highest point of its next pass, and marking it as a favorite are actions of the panel's header.
 
 // Names of the SATCAT object types.
 const OBJECT_TYPE_NAMES = { payload: 'Payload', rocketBody: 'Rocket body', debris: 'Debris', unknown: 'Unknown' } as const
@@ -115,12 +117,8 @@ function NextPassSection({ name, observer, timeZone }: NextPassSectionProps) {
 					<DataRow label="Azimuth">{`${formatFullTurn(nextPass.start.azimuth, 0)} to ${formatFullTurn(nextPass.end.azimuth, 0)}`}</DataRow>
 				</DataList>
 			)}
+			{highest && selectedId && <PanelActions actions={[{ id: 'skyAtHighest', icon: 'sky', badge: 'peak', label: 'Show in Sky at the Highest Visible Point', onClick: () => showSatelliteInSky(selectedId, name, observer, highest.time) }]} />}
 			<Actions>
-				{highest && selectedId && (
-					<Button variant="secondary" title="Sets the Sky time to the highest visible point and shows the satellite there." onClick={() => showSatelliteInSky(selectedId, name, observer, highest.time)}>
-						View in Sky
-					</Button>
-				)}
 				<Button variant="secondary" title={`Shows the passes of ${name} over more days.`} onClick={() => (artificialSatellitesState.tab = 'passes')}>
 					All Passes
 				</Button>
@@ -179,14 +177,12 @@ export function SatelliteDetailsPanel({ observer, zone }: SatelliteDetailsPanelP
 					)}
 					<DataRow label="Brightness">Unknown</DataRow>
 				</DataList>
-				<Actions>
-					<Button variant="secondary" onClick={() => setSatelliteFavorite(profileState, selectedId, !favorite)}>
-						{favorite ? 'Remove Favorite' : 'Add Favorite'}
-					</Button>
-					<Button variant="secondary" disabled={!elements} title={elements ? 'Selects the satellite in the Sky, at the time the Sky shows.' : 'The satellite has no orbital elements.'} onClick={() => showSatelliteInSky(selectedId, name, observer)}>
-						Open in Sky
-					</Button>
-				</Actions>
+				<PanelActions
+					actions={[
+						{ id: 'sky', icon: 'sky', label: "Show in Sky (keeps the Sky's clock)", disabled: !elements, reason: 'the satellite has no orbital elements', onClick: () => showSatelliteInSky(selectedId, name, observer) },
+						{ id: 'favorite', icon: 'favorite', label: favorite ? 'Remove from favorites' : 'Add to favorites', filled: favorite, onClick: () => setSatelliteFavorite(profileState, selectedId, !favorite) },
+					]}
+				/>
 				{!elements && details && <Notice>This satellite has catalog data only: no orbital elements to predict it with. Download a group that lists it, or import its elements.</Notice>}
 			</CollapsibleSection>
 

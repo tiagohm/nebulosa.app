@@ -6,7 +6,6 @@ import type { SiteLocation } from '../location/site'
 import { formatPositionAngle } from '../platesolving/coordinates'
 import { activeProfile, profileState, skyFavorites } from '../profile/profile'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
-import { useMediaQuery, WIDE_SCREEN } from '../shell/useMediaQuery'
 import { DataRow } from '../ui/DataRow'
 import { Notice } from '../ui/Notice'
 import { ObjectTitle } from '../ui/ObjectTitle'
@@ -29,8 +28,8 @@ import { SunInspector } from './sun/SunInspector'
 // topocentric or geocentric, the instant, and the provider (Horizons or a local model, with the reason). Missing data is
 // shown as missing, never as a placeholder value, catalog data stays shown when a position fails, and a failed position
 // or failed details can be loaded again. With a mount on the profile's connection, the object can be slewed to from its
-// Object section; where the panel is a drawer, the actions stay at its foot instead. The Sky point, a fixed J2000 point clicked on an empty part of the map, is shown as an object without
-// catalog data. With nothing selected, the profile's favorites can be selected from the panel. The mount marker, the Sun,
+// panel's header, its outcome in the Object section. The Sky point, a fixed J2000 point clicked on an empty part of the
+// map, is shown as an object without catalog data. With nothing selected, the profile's favorites can be selected from the panel. The mount marker, the Sun,
 // the Moon, satellites, and meteor shower radiants have their own views.
 
 // Orbital elements and physical parameters of minor bodies shown, in order, with their labels.
@@ -75,8 +74,6 @@ export interface ObjectInspectorProps {
 // Object Inspector.
 export function ObjectInspector({ observer, onSetObserver, timeZone, onOpenFraming, onSelect }: ObjectInspectorProps) {
 	const { selection } = useSnapshot(skyState)
-	// The panel is a docked column; below it, a drawer, whose actions stay at its foot within reach of the thumb.
-	const docked = useMediaQuery(WIDE_SCREEN)
 
 	if (!selection) return <EmptyInspector onSelect={onSelect} />
 
@@ -96,15 +93,13 @@ export function ObjectInspector({ observer, onSetObserver, timeZone, onOpenFrami
 		void refreshSkySelection(skyState, observer, { tolerance: -1, mode: 'accurate' })
 	}
 
-	const actions = <ObjectActions target={selection.ref} targetName={selection.name} observer={observer} onOpenFraming={onOpenFraming} />
-
 	return (
 		<>
 			<CollapsibleSection id="sky.object" title="Object" summary={selection.name}>
 				<ObjectTitle name={selection.name} kind={selectionType(selection)} designations={joinDesignations(designations)} />
 				{magnitude !== undefined && <DataRow label="Magnitude">{formatMagnitude(magnitude)}</DataRow>}
 				{selection.detailsError && <RetryNotice onRetry={retry}>{formatSentence(`Details unavailable: ${selection.detailsError}`)}</RetryNotice>}
-				{docked && actions}
+				<ObjectActions target={selection.ref} targetName={selection.name} observer={observer} onOpenFraming={onOpenFraming} />
 			</CollapsibleSection>
 			{position && (
 				<ObserverSection position={position} events={events} hasObserver={!!observer} onSetObserver={onSetObserver} isSolarSystem={ref.kind === 'body' || ref.kind === 'naturalSatellite' || ref.kind === 'minorBody'} geometric={ref.kind === 'coordinates' || ref.kind === 'constellation'} timeZone={timeZone} />
@@ -114,7 +109,6 @@ export function ObjectInspector({ observer, onSetObserver, timeZone, onOpenFrami
 			</PositionSection>
 			{catalog && <CatalogSection catalog={catalog} />}
 			{minorBody && <MinorBodySection body={minorBody} />}
-			{!docked && <div className="sticky bottom-0 flex flex-col gap-2 border-t border-line-100 bg-base-000 px-4 py-3 text-sm leading-5 text-ink-200">{actions}</div>}
 		</>
 	)
 }

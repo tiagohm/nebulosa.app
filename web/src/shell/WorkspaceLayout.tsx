@@ -5,6 +5,7 @@ import { activeProfile, panelOpen, profileState, setPanelOpen } from '../profile
 import { IconButton } from '../ui/IconButton'
 import { useLightDismiss } from '../ui/useLightDismiss'
 import { ContextualPanel } from './ContextualPanel'
+import type { PanelAction } from './panelActionLayout'
 import { navigate, routeState, type WorkspaceId } from './route'
 import { NARROW_SCREEN, useMediaQuery, WIDE_SCREEN } from './useMediaQuery'
 
@@ -29,9 +30,12 @@ export interface WorkspacePanel {
 	readonly title: string
 	// Controls of the current context.
 	readonly content: ReactNode
-	// Actions on the subject of the content, shown in the panel's header before its close button, such as marking the
-	// inspected object as a favorite.
-	readonly actions?: ReactNode
+	// Actions on the subject of the content, shown on the panel's row of actions after those its content declares, such as
+	// marking the inspected object as a favorite.
+	readonly actions?: readonly PanelAction[]
+	// Shown beside the panel's title, before its close button: a status of the subject, such as whether its edits are
+	// saved, or a control of the tool rather than an action on its subject, such as hiding the overlay of an Images tool.
+	readonly aside?: ReactNode
 	// Whether, on narrow screens, the panel is a sheet under the content rather than a drawer over it, for a workspace
 	// whose content is a live view its controls change, so both stay in sight while editing.
 	readonly sheet?: boolean
@@ -41,8 +45,6 @@ export interface WorkspacePanel {
 export interface WorkspaceFilters {
 	// Collapsible sections of the filters, which may open with the notices of the search, such as why it did not run.
 	readonly content: ReactNode
-	// Commands of the filters, shown in the panel's header before its close button, such as Search.
-	readonly actions?: ReactNode
 	// Whether the filters hold edits the content shown was not searched with; the Filters button says so.
 	readonly pending?: boolean
 	// Search of the content shown in words, shown after the title when the workspace has no context controls, except on a
@@ -125,7 +127,7 @@ export function WorkspaceLayout({ workspace, title, context, contextFill = false
 	const { docked, open, setOpen, view, show } = panelState ?? ownPanelState
 	// Whether the panel shows the filters, which are all it shows without a context.
 	const filtersShown = !!filters && (view === 'filters' || !panel)
-	const shown: WorkspacePanel | undefined = filters && filtersShown ? { title: 'Filters', content: filters.content, actions: filters.actions } : panel
+	const shown: WorkspacePanel | undefined = filters && filtersShown ? { title: 'Filters', content: filters.content } : panel
 	const { route } = useSnapshot(routeState)
 	// A tool of the Tools workspace leads its title with the way back to the catalog.
 	const inTool = workspace === 'tools' && route.workspace === 'tools' && route.tool !== undefined
@@ -187,7 +189,7 @@ export function WorkspaceLayout({ workspace, title, context, contextFill = false
 				<div className="relative min-h-0 flex-1 overflow-hidden">{children}</div>
 			</div>
 			{shown && (
-				<ContextualPanel title={shown.title} actions={shown.actions} open={open} docked={docked} sheet={sheet} onClose={() => setOpen(false)}>
+				<ContextualPanel title={shown.title} actions={shown.actions} aside={shown.aside} open={open} docked={docked} sheet={sheet} onClose={() => setOpen(false)}>
 					{shown.content}
 				</ContextualPanel>
 			)}

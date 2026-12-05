@@ -28,13 +28,13 @@ import {
 	tonightKey,
 } from './artificialsatellites'
 import { SatelliteDetailsPanel } from './SatelliteDetailsPanel'
-import { SatelliteEphemeris, SatelliteEphemerisComputeButton, SatelliteEphemerisFilters } from './SatelliteEphemeris'
-import { SatelliteGroundTrack, SatelliteGroundTrackComputeButton, SatelliteGroundTrackFilters } from './SatelliteGroundTrack'
+import { SatelliteEphemeris, SatelliteEphemerisFilters } from './SatelliteEphemeris'
+import { SatelliteGroundTrack, SatelliteGroundTrackFilters } from './SatelliteGroundTrack'
 import { SatelliteImport } from './SatelliteImport'
-import { SatellitePasses, SatellitePassFilters, SatellitePassFindButton } from './SatellitePasses'
+import { SatellitePasses, SatellitePassFilters } from './SatellitePasses'
 import { SatelliteSearch } from './SatelliteSearch'
 import { SatelliteSettings } from './SatelliteSettings'
-import { SatelliteTonight, SatelliteTonightFilters, SatelliteTonightFindButton, tonightGroups } from './SatelliteTonight'
+import { SatelliteTonight, SatelliteTonightFilters, tonightGroups } from './SatelliteTonight'
 
 // Artificial Satellites tool: tonight's visible passes of the profile's favorites or of a downloaded group, the view it
 // opens on, and the passes and ephemeris of the satellite selected for the observing site of the active profile (the
@@ -161,13 +161,10 @@ export function ArtificialSatellites() {
 		if (!panelState.docked) panelState.setOpen(false)
 	}
 	const filters: Record<typeof state.tab, WorkspaceFilters> = {
-		tonight: {
-			content: <SatelliteTonightFilters formId={formId} observer={observer} favorites={favorites} source={source} groups={groups} inputKey={inputKey} onSearched={searched} />,
-			actions: <SatelliteTonightFindButton formId={formId} observer={observer} favorites={favorites} source={source} />,
-		},
-		passes: { content: <SatellitePassFilters formId={formId} observer={observer} onSearched={searched} />, actions: <SatellitePassFindButton formId={formId} observer={observer} /> },
-		groundTrack: { content: <SatelliteGroundTrackFilters formId={formId} onSearched={searched} />, actions: <SatelliteGroundTrackComputeButton formId={formId} /> },
-		ephemeris: { content: <SatelliteEphemerisFilters formId={formId} observer={observer} onSearched={searched} />, actions: <SatelliteEphemerisComputeButton formId={formId} /> },
+		tonight: { content: <SatelliteTonightFilters formId={formId} observer={observer} favorites={favorites} source={source} groups={groups} inputKey={inputKey} onSearched={searched} /> },
+		passes: { content: <SatellitePassFilters formId={formId} observer={observer} onSearched={searched} /> },
+		groundTrack: { content: <SatelliteGroundTrackFilters formId={formId} onSearched={searched} /> },
+		ephemeris: { content: <SatelliteEphemerisFilters formId={formId} observer={observer} onSearched={searched} /> },
 	}
 
 	const settingsModal = <SatelliteSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} timeZone={zone.zone} />

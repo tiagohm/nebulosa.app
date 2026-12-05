@@ -11,9 +11,9 @@ import { operationsState } from '../operations'
 import { activeProfile, darvSettings, exposureSettings, profileState, setDarvSettings } from '../profile/profile'
 import { type CameraIdentity, DARV_MAXIMUM_LEG_DURATION, DARV_MINIMUM_LEG_DURATION, type DarvSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
+import { panelActionReason } from '../shell/panelActionLayout'
+import { PanelActions } from '../shell/PanelActions'
 import { navigate, routeState } from '../shell/route'
-import { Actions } from '../ui/Actions'
-import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
 import { LinkButton } from '../ui/LinkButton'
@@ -61,7 +61,7 @@ import { SessionStateText } from './SessionStateText'
 // progress of the running measurement, the latest drift as the panel's one Readout with how it moved since the
 // previous comparable measurement in words, what to do with the knob next (the drift has no sign, so the loop reads its
 // trend: turn either way, keep going while it falls, turn back when it grows), the key of the trails drawn over the
-// frame, the commands, and why a start is blocked with the way to fix it; then the details of the latest result and
+// frame, and why a start is blocked with the way to fix it, its commands being actions of the panel's header; then the details of the latest result and
 // the history of the session; then the settings, collapsed with a summary (measurement, acquisition), and the
 // equipment last. Frames take the camera settings of Camera Acquisition, but never its exposure time, which is derived
 // from the leg duration. The camera is the panel's target and the mount the MOUNT of the active equipment setup; a
@@ -145,24 +145,16 @@ export function DarvSections({ device, availability, mount, settings: identity }
 						{sameMount ? 'Repeat' : 'Start'} moves {mount.device?.name ?? 'the mount'} {DARV_DIRECTION_LABELS[shown.direction].toLowerCase()} in RA for {shown.legDuration} s and back{rate ? ` at ${rate}` : ''}; make sure it is clear to move.
 					</Notice>
 				)}
-				<Actions>
-					{measuring ? (
-						<Button variant="secondary" title="Stop the mount and discard the frame" disabled={pending} onClick={() => void abortDarv(darvRuntime, session!)}>
-							Abort
-						</Button>
-					) : (
-						<>
-							<Button title={blocker} disabled={blocker !== undefined || pending} onClick={measure}>
-								{sameMount ? 'Repeat' : 'Start'}
-							</Button>
-							{open && (
-								<Button variant="secondary" title="End the session; the mount stays where it is" disabled={pending} onClick={() => void finishDarv(darvRuntime, session!, settings.stopTracking)}>
-									Finish
-								</Button>
-							)}
-						</>
-					)}
-				</Actions>
+				<PanelActions
+					actions={
+						measuring
+							? [{ id: 'run', icon: 'abort', label: 'Abort Measurement (stop the mount and discard the frame)', disabled: pending, pinned: true, onClick: () => void abortDarv(darvRuntime, session!) }]
+							: [
+									{ id: 'run', icon: 'play', label: sameMount ? 'Repeat Measurement' : 'Start DARV', disabled: blocker !== undefined || pending, reason: panelActionReason(blocker), pinned: true, onClick: measure },
+									...(open ? [{ id: 'finish', icon: 'stop', label: 'Finish Session (end the session; the mount stays where it is)', disabled: pending, onClick: () => void finishDarv(darvRuntime, session!, settings.stopTracking) } as const] : []),
+								]
+					}
+				/>
 				{open && session!.trackingStarted && <Checkbox label="Stop the tracking when finishing" checked={settings.stopTracking} disabled={pending} onChange={(stopTracking) => update({ stopTracking })} />}
 				{blocker && <Notice>{blocker}</Notice>}
 				{!measuring && (mountAvailability.status === 'notSelected' || mountAvailability.status === 'unsupported') && <EquipmentSetupButton />}

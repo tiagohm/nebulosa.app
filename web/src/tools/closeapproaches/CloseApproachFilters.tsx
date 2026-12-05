@@ -3,6 +3,7 @@ import { formatSentence } from '../../format'
 import { profileState, setCloseApproachPreferences } from '../../profile/profile'
 import { CLOSE_APPROACH_BODIES, CLOSE_APPROACH_DISTANCE_UNITS } from '../../profile/schema'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
+import { PanelActions } from '../../shell/PanelActions'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
 import { Notice } from '../../ui/Notice'
@@ -58,6 +59,7 @@ export function CloseApproachFilters({ formId, onSearched }: CloseApproachFilter
 				void search().then((ran) => ran && onSearched())
 			}}
 		>
+			<PanelActions actions={[{ id: 'search', icon: 'search', label: 'Search close approaches', form: formId, pinned: true }]} />
 			{(inputError || pending) && (
 				<div className="flex flex-col gap-2 border-b border-line-100 px-4 py-3">
 					{inputError && <Notice error>{formatSentence(inputError)}</Notice>}
@@ -86,14 +88,5 @@ export function CloseApproachFilters({ formId, onSearched }: CloseApproachFilter
 				{phaOnly && <Notice>{PHA_ONLY_HELP}</Notice>}
 			</CollapsibleSection>
 		</form>
-	)
-}
-
-// Search button of the panel's header, which submits the filters of the form formId.
-export function CloseApproachSearchButton({ formId }: { readonly formId: string }) {
-	return (
-		<Button type="submit" form={formId}>
-			Search
-		</Button>
 	)
 }

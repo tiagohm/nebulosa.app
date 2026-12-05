@@ -5,10 +5,10 @@ import { formatDate, formatDateTime, formatDegrees, formatFullTurn, formatPercen
 import { browserFetch, fetchJson, jsonInit } from '../../http'
 import { siteObserver, type SiteLocation } from '../../location/site'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
+import { PanelActions } from '../../shell/PanelActions'
 import { openMeteorShower } from '../../tools/meteorshowers/meteorshowers'
 import { ACTIVITY_LABELS, BASIS_LABELS, formatOccurrencePeak, STATUS_LABELS } from '../../tools/meteorshowers/meteorshowers.format'
 import { meteorShowerSourcesState } from '../../tools/meteorshowers/meteorshowers.sources'
-import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
 import { DataRow } from '../../ui/DataRow'
 import { Notice } from '../../ui/Notice'
@@ -24,7 +24,8 @@ import type { SkySelection } from '../sky'
 // the Sky shows and which source decided it, the radiant at that instant (geocentric J2000 and of date, and for the
 // profile's site its geometric altitude and azimuth with the Sun and the Moon), and its next maximum. The radiant is a
 // direction, not an object: it has no distance, magnitude, rise, or set here, and no Slew, framing, or planner target is
-// offered. Center on Radiant only pans the view; Open in Meteor Showers opens the tool on the shower.
+// offered. Of the actions of the panel's header, Center on Radiant only pans the view; Open in Meteor Showers opens the
+// tool on the shower.
 
 // Spacing of the instants read while the Sky follows the real time, milliseconds: a radiant moves about 0.25° a minute
 // across the sky, and its drift against the stars is negligible over a minute.
@@ -127,14 +128,12 @@ export function MeteorShowerInspector({ selection, observer, onSetObserver, time
 				{activity && state && <StatusBadge tone={activity.tone} label={`${activity.label} (${BASIS_LABELS[state.activityBasis]})`} />}
 				{stateError && <Notice error>{formatSentence(stateError)}</Notice>}
 				{detailError && <Notice error>{formatSentence(detailError)}</Notice>}
-				<Actions>
-					<Button variant="secondary" disabled={!radiant} onClick={() => radiant && showCoordinateInSky(skyImageState, [radiant.rightAscension, radiant.declination], detail?.name ?? selection.name, false)}>
-						Center on Radiant
-					</Button>
-					<Button variant="secondary" onClick={() => openMeteorShower(id)}>
-						Open in Meteor Showers
-					</Button>
-				</Actions>
+				<PanelActions
+					actions={[
+						{ id: 'center', icon: 'reticle', label: 'Center on Radiant', disabled: !radiant, reason: 'the radiant is not known', onClick: () => radiant && showCoordinateInSky(skyImageState, [radiant.rightAscension, radiant.declination], detail?.name ?? selection.name, false) },
+						{ id: 'meteorShowers', icon: 'meteor', label: 'Open in Meteor Showers', onClick: () => openMeteorShower(id) },
+					]}
+				/>
 				<Notice>A radiant is the direction meteors of the shower seem to come from, not an object: it cannot be slewed to or framed.</Notice>
 			</CollapsibleSection>
 			<CollapsibleSection id="sky.meteor.radiant" title="Radiant">

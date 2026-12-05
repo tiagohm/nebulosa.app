@@ -3,6 +3,8 @@ import { formatSentence } from '../../format'
 import type { ResolvedLocation } from '../../location/site'
 import { TimeZoneSelect } from '../../location/TimeZoneSelect'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
+import { panelActionReason } from '../../shell/panelActionLayout'
+import { PanelActions } from '../../shell/PanelActions'
 import { Button } from '../../ui/Button'
 import { Notice } from '../../ui/Notice'
 import { SegmentedControl } from '../../ui/SegmentedControl'
@@ -30,8 +32,10 @@ import {
 } from './astronomicaltime'
 
 // Input of the Astronomical Time Converter: the real current time or a custom instant in one of the forms the tool reads,
-// the time zone of the local calendar, and the two explicit exchanges with the simulation clock of the Sky. Keeping the
-// timescale of a value apart from the time zone is what lets a calendar be read in TT without naming any civil zone.
+// the time zone of the local calendar, and the two explicit exchanges with the simulation clock of the Sky: Use Sky Time
+// fills the instant, and Set Sky Time, an action of the panel's header, sends the instant shown to the Sky's clock without
+// opening the Sky. Keeping the timescale of a value apart from the time zone is what lets a calendar be read in TT without
+// naming any civil zone.
 
 // Options of the mode, in control order.
 const MODES: readonly ConverterMode[] = ['now', 'custom']
@@ -100,14 +104,10 @@ export function TimeInputPanel({ zone, location, current }: TimeInputPanelProps)
 				</>
 			)}
 			{error && <Notice error>{formatSentence(error)}</Notice>}
-			<div className="flex flex-wrap gap-2">
-				<Button variant="secondary" title="Copies the instant the Sky shows into a custom instant" onClick={() => takeSkyTime(astronomicalTimeState)}>
-					Use Sky Time
-				</Button>
-				<Button variant="secondary" disabled={blocker !== undefined} title={blocker ?? 'Sends the Sky simulation clock to this instant'} onClick={() => applyToSky(astronomicalTimeState)}>
-					Set Sky Time
-				</Button>
-			</div>
+			<Button variant="secondary" className="self-start" title="Copies the instant the Sky shows into a custom instant" onClick={() => takeSkyTime(astronomicalTimeState)}>
+				Use Sky Time
+			</Button>
+			<PanelActions actions={[{ id: 'setSkyTime', icon: 'sky', badge: 'clock', label: 'Set Sky Time (sends the Sky simulation clock to this instant)', disabled: blocker !== undefined, reason: panelActionReason(blocker), onClick: () => applyToSky(astronomicalTimeState) }]} />
 		</CollapsibleSection>
 	)
 }

@@ -17,8 +17,9 @@ import { CameraPlateSolvingSection } from '../platesolving/CameraPlateSolvingSec
 import { activeProfile, cameraPlateSolving, exposureSettings, ipolarSettings, profileState, setIPolarSettings } from '../profile/profile'
 import { type CameraIdentity, DEFAULT_IPOLAR_DARK_SETTINGS, IPOLAR_MAXIMUM_ROTATION, IPOLAR_MINIMUM_ROTATION, type IPolarDarkSettings, type IPolarSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
+import { panelActionReason } from '../shell/panelActionLayout'
+import { PanelActions } from '../shell/PanelActions'
 import { navigate, routeState } from '../shell/route'
-import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
@@ -64,15 +65,16 @@ import { SessionStateText } from './SessionStateText'
 
 // Contextual panel sections of iPolar, a camera operation of the Images camera tabs. The session leads: its state with
 // the time a solve or a rotation has taken, the polar error as the panel's one Readout with the moves of the mount pole
-// in words, as the server decided them from the visible pole, the step instruction, the mode and what Start does, the
-// commands, and why a start is blocked with the way to fix it; then the calibration, collapsed once a measurement leads;
-// then the settings, collapsed with a summary (rotation, acquisition, dark, plate solving, refinement), and the
-// equipment last. Frames are taken with the exposure time of this form and the camera's camera settings, edited only in
-// Camera Acquisition, and solved with the camera's plate solving settings; the site is always the profile's active
-// observing site, which the panel does not show. The camera is the panel's target and the mount the MOUNT of the active
-// equipment setup, required only for the automatic rotation. The forms are the camera's, kept in the profile, and stay
-// locked showing the values applied while a session runs. The session is the server's, shown here whichever tab
-// started it, and keeps running when the panel unmounts.
+// in words, as the server decided them from the visible pole, the step instruction with the Rotation Done answer to it,
+// the mode and what Start does, and why a start is blocked with the way to fix it, the other commands being actions of
+// the panel's header; then the calibration, collapsed once a measurement leads; then the settings, collapsed with a
+// summary (rotation, acquisition, dark, plate solving, refinement), and the equipment last. Frames are taken with the
+// exposure time of this form and the camera's camera settings, edited only in Camera Acquisition, and solved with the
+// camera's plate solving settings; the site is always the profile's active observing site, which the panel does not
+// show. The camera is the panel's target and the mount the MOUNT of the active equipment setup, required only for the
+// automatic rotation. The forms are the camera's, kept in the profile, and stay locked showing the values applied while
+// a session runs. The session is the server's, shown here whichever tab started it, and keeps running when the panel
+// unmounts.
 
 // Time a frame has been solving after which the panel says a solve over the whole sky can take minutes, in seconds.
 const SLOW_SOLVE = 20
@@ -143,9 +145,14 @@ export function IPolarSections({ device, availability, mount, settings: identity
 				{session && <SessionState session={session} details={details} />}
 				{session?.measurement && <PolarError session={session} ended={!running} timeZone={site?.timeZone} />}
 				{session?.state === 'waitingForRotation' && (
-					<Notice>
-						Turn the RA axis by hand {IPOLAR_MINIMUM_ROTATION}° to {IPOLAR_MAXIMUM_ROTATION}° now (20° to 40° is best), keeping DEC still, then press Rotation Done.
-					</Notice>
+					<>
+						<Notice>
+							Turn the RA axis by hand {IPOLAR_MINIMUM_ROTATION}° to {IPOLAR_MAXIMUM_ROTATION}° now (20° to 40° is best), keeping DEC still, then press Rotation Done.
+						</Notice>
+						<Button className="self-start" title="Tell iPolar the RA axis was turned; nothing is moved" disabled={pending} onClick={() => void confirmIPolarRotation(ipolarRuntime, session)}>
+							Rotation Done
+						</Button>
+					</>
 				)}
 				{session?.state === 'readyToRefine' && <Notice>Start the refinement, then turn the azimuth and altitude knobs of the mount base while the error refreshes.</Notice>}
 				{session?.state === 'refining' && <Notice>Turn the azimuth and altitude knobs of the mount base until the pole marker sits on the RA axis marker; the mount is not moved. The error refreshes with every frame.</Notice>}
@@ -156,44 +163,22 @@ export function IPolarSections({ device, availability, mount, settings: identity
 					</Notice>
 				)}
 				{!running && blocker === undefined && !automatic && <Notice>After the first frame, you turn the RA axis by hand; nothing is moved by the software.</Notice>}
-				<Actions>
-					{running ? (
-						<>
-							{session!.state === 'waitingForRotation' && (
-								<Button title="Tell iPolar the RA axis was turned; nothing is moved" disabled={pending} onClick={() => void confirmIPolarRotation(ipolarRuntime, session!)}>
-									Rotation Done
-								</Button>
-							)}
-							{(session!.state === 'readyToRefine' || session!.state === 'refinementPaused') && (
-								<Button title="Take frames and refresh the error while you turn the knobs" disabled={pending} onClick={() => void startIPolarRefinement(ipolarRuntime, session!)}>
-									{session!.state === 'readyToRefine' ? 'Refine' : 'Resume'}
-								</Button>
-							)}
-							{session!.state === 'refining' && (
-								<Button variant="secondary" title="Stop taking frames; the devices stay held" disabled={pending} onClick={() => void stopIPolarRefinement(ipolarRuntime, session!)}>
-									Pause
-								</Button>
-							)}
-							{session!.calibration && session!.state !== 'stopping' && (
-								<Button variant="secondary" title="End the session as completed and keep its last measurement" disabled={pending} onClick={() => void finishIPolar(ipolarRuntime, session!)}>
-									Finish
-								</Button>
-							)}
-							<Button
-								variant={session!.state === 'rotating' ? 'primary' : 'secondary'}
-								title={session!.state === 'rotating' ? 'Stop the RA rotation and end the session' : 'End the session as stopped'}
-								disabled={pending || session!.state === 'stopping'}
-								onClick={() => void stopIPolar(ipolarRuntime, session!)}
-							>
-								{session!.state === 'stopping' ? 'Stopping…' : 'Stop'}
-							</Button>
-						</>
-					) : (
-						<Button title={blocker} disabled={blocker !== undefined || pending} onClick={start}>
-							Start
-						</Button>
-					)}
-				</Actions>
+				<PanelActions
+					actions={
+						running
+							? [
+									session!.state === 'stopping'
+										? { id: 'run', icon: 'stop', label: 'Stopping', disabled: true, reason: 'the session is ending', pinned: true }
+										: { id: 'run', icon: 'stop', label: `Stop iPolar (${session!.state === 'rotating' ? 'stop the RA rotation and end the session' : 'end the session as stopped'})`, disabled: pending, pinned: true, onClick: () => void stopIPolar(ipolarRuntime, session!) },
+									...(session!.state === 'readyToRefine' || session!.state === 'refinementPaused'
+										? [{ id: 'refine', icon: 'play', label: `${session!.state === 'readyToRefine' ? 'Refine' : 'Resume Refinement'} (take frames and refresh the error while you turn the knobs)`, disabled: pending, onClick: () => void startIPolarRefinement(ipolarRuntime, session!) } as const]
+										: []),
+									...(session!.state === 'refining' ? [{ id: 'refine', icon: 'pause', label: 'Pause Refinement (stop taking frames; the devices stay held)', disabled: pending, onClick: () => void stopIPolarRefinement(ipolarRuntime, session!) } as const] : []),
+									...(session!.calibration && session!.state !== 'stopping' ? [{ id: 'finish', icon: 'check', label: 'Finish Session (end the session as completed and keep its last measurement)', disabled: pending, onClick: () => void finishIPolar(ipolarRuntime, session!) } as const] : []),
+								]
+							: [{ id: 'run', icon: 'play', label: 'Start iPolar', disabled: blocker !== undefined || pending, reason: panelActionReason(blocker), pinned: true, onClick: start }]
+					}
+				/>
 				{blocker && <Notice>{blocker}</Notice>}
 				{fix === 'setup' && <EquipmentSetupButton />}
 				{fix === 'site' && (

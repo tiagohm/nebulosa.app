@@ -17,7 +17,8 @@ import { operationsState } from '../operations'
 import { acquisitionSettings, activeProfile, exposureSettings, profileState, setAcquisitionSettings, setExposureSettings } from '../profile/profile'
 import type { CameraAcquisitionSettings, CameraExposureSettings, CameraIdentity } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
-import { Button } from '../ui/Button'
+import { panelActionReason } from '../shell/panelActionLayout'
+import { PanelActions } from '../shell/PanelActions'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
 import { IconButton } from '../ui/IconButton'
@@ -33,19 +34,20 @@ import { type DitherDevices, DitheringSection, useCaptureDither } from './Dither
 import { CameraSettings, ExposureSection } from './ExposureSettings'
 
 // Contextual panel sections of Camera Acquisition, the camera operation of the Images camera tabs: the exposure, the
-// acquisition mode with its start and stop commands and why a capture cannot start, then what the operator reads at a
-// glance, the state of the running or last capture and the latest frame, whose own state and file state are shown apart
-// from the outcome of the capture that took it, then the dithering of a fixed or loop capture, the less frequent camera
-// settings, and the output with a server directory chooser. The exposure and camera settings are
-// the physical camera's, whose camera settings its other operations share, and the rest of the form is its Camera
-// Acquisition form, both kept in the profile; the capture it starts is the server's, run on the camera the panel targets when it starts, and
-// shown here from the server state whichever tab started it. A capture started here releases a frame its camera tab held for analysis. Controls that would change a running capture are
-// disabled; a control the camera does not support is not shown, and the values sent are fitted to the camera's
-// reported capabilities. Every capture snoops the devices of its target into its frame headers. A DARK or BIAS capture of
-// the Main Camera goes through the dark filter of the Equipment Setup while it designates a usable one, unless the
+// acquisition mode with why a capture cannot start, its start, stop, and abort commands being actions of the panel's
+// header, then what the operator reads at a glance, the state of the running or last capture and the latest frame,
+// whose own state and file state are shown apart from the outcome of the capture that took it, then the dithering of a
+// fixed or loop capture, the less frequent camera settings, and the output with a server directory chooser. The
+// exposure and camera settings are the physical camera's, whose camera settings its other operations share, and the
+// rest of the form is its Camera Acquisition form, both kept in the profile; the capture it starts is the server's, run
+// on the camera the panel targets when it starts, and shown here from the server state whichever tab started it. A
+// capture started here releases a frame its camera tab held for analysis. Controls that would change a running capture
+// are disabled; a control the camera does not support is not shown, and the values sent are fitted to the camera's
+// reported capabilities. Every capture snoops the devices of its target into its frame headers. A DARK or BIAS capture
+// of the Main Camera goes through the dark filter of the Equipment Setup while it designates a usable one, unless the
 // operator unchecks it for this capture: the wheel moves there before the first frame and back after the last, and the
-// focuser never moves; nothing analyzes the frames for light, so the designation is the operator's word. A LIGHT or FLAT
-// capture warns while the wheel stands at the dark filter.
+// focuser never moves; nothing analyzes the frames for light, so the designation is the operator's word. A LIGHT or
+// FLAT capture warns while the wheel stands at the dark filter.
 
 // Acquisition modes, in display order.
 const EXPOSURE_MODES: readonly CaptureRequest['exposureMode'][] = ['single', 'fixed', 'loop']
@@ -54,7 +56,7 @@ const EXPOSURE_MODES: readonly CaptureRequest['exposureMode'][] = ['single', 'fi
 const EXPOSURE_MODE_LABELS: Readonly<Record<CaptureRequest['exposureMode'], string>> = { single: 'Single', fixed: 'Fixed', loop: 'Loop' }
 
 // Label of the start command of each acquisition mode.
-const START_LABELS: Readonly<Record<CaptureRequest['exposureMode'], string>> = { single: 'Capture', fixed: 'Start Sequence', loop: 'Start Loop' }
+const START_LABELS: Readonly<Record<CaptureRequest['exposureMode'], string>> = { single: 'Start Capture', fixed: 'Start Sequence', loop: 'Start Loop' }
 
 // Frame types, in display order.
 const FRAME_TYPES: readonly CaptureRequest['frameType'][] = ['LIGHT', 'DARK', 'FLAT', 'BIAS']
@@ -255,7 +257,7 @@ interface CaptureCommandsProps {
 	readonly pending: boolean
 	// Whether the camera is ready for a new capture.
 	readonly startable: boolean
-	// Why a new capture cannot start, the tooltip of the disabled start command; absent when it can.
+	// Why a new capture cannot start, the reason of the disabled start command; absent when it can.
 	readonly blocker?: string
 	readonly onStart: () => void
 	readonly onStop: () => void
@@ -263,36 +265,25 @@ interface CaptureCommandsProps {
 	readonly onResume: () => void
 }
 
-// Start command of the form's mode while the camera is idle, with the reason as its tooltip while it cannot start; Stop,
-// and Abort when the driver can abort, while it captures, each saying in its tooltip what becomes of the frame in flight;
-// and Resume for a capture a tool paused and gave back to the operator.
+// Commands of the capture, actions of the panel's header: in one place, the start command of the form's mode while the
+// camera is idle, disabled with the reason while it cannot start, and Stop while it captures; beside it, Resume for a
+// capture a tool paused and gave back to the operator, and Abort when the driver can abort, each saying in its label what
+// becomes of the frame in flight.
 function CaptureCommands({ session, capabilities, mode, pending, startable, blocker, onStart, onStop, onAbort, onResume }: CaptureCommandsProps) {
 	if (!captureRunning(session)) {
-		return (
-			<Button disabled={!startable || pending} title={startable ? undefined : blocker} onClick={onStart}>
-				{START_LABELS[mode]}
-			</Button>
-		)
+		return <PanelActions actions={[{ id: 'run', icon: 'play', label: START_LABELS[mode], disabled: !startable || pending, reason: startable ? undefined : panelActionReason(blocker), pinned: true, onClick: onStart }]} />
 	}
 
 	const stopping = session!.stopping
 
 	return (
-		<div className="flex gap-2">
-			{session!.suspension?.state === 'released' && (
-				<Button className="flex-1" title="Resume the capture a tool paused" disabled={pending || stopping} onClick={onResume}>
-					Resume
-				</Button>
-			)}
-			<Button className="flex-1" variant="secondary" title={stopping ? 'The capture stops once the frame being exposed is done' : 'Finish the frame being exposed, then stop'} disabled={pending || stopping} onClick={onStop}>
-				{stopping ? 'Stopping…' : 'Stop'}
-			</Button>
-			{capabilities?.canAbort && (
-				<Button className="flex-1" variant="secondary" title="Stop now; the frame being exposed is discarded" disabled={pending} onClick={onAbort}>
-					Abort
-				</Button>
-			)}
-		</div>
+		<PanelActions
+			actions={[
+				stopping ? { id: 'run', icon: 'stop', label: 'Stopping', disabled: true, reason: 'the capture stops once the frame being exposed is done', pinned: true } : { id: 'run', icon: 'stop', label: 'Stop Capture (finish the frame being exposed, then stop)', disabled: pending, pinned: true, onClick: onStop },
+				...(session!.suspension?.state === 'released' ? [{ id: 'resume', icon: 'play', label: 'Resume Capture (the capture a tool paused)', disabled: pending || stopping, onClick: onResume } as const] : []),
+				...(capabilities?.canAbort ? [{ id: 'abort', icon: 'abort', label: 'Abort Capture (stop now; the frame being exposed is discarded)', disabled: pending, onClick: onAbort } as const] : []),
+			]}
+		/>
 	)
 }
 

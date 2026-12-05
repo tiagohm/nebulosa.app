@@ -284,7 +284,7 @@ export function ImagesWorkspace() {
 			panelState={panelState}
 			panel={{
 				title: definition.panelTitle,
-				actions: definition.overlay && document && view ? <ToolOverlayToggle documentKey={document.key} view={view} tool={tool} /> : undefined,
+				aside: definition.overlay && document && view ? <ToolOverlayToggle documentKey={document.key} view={view} tool={tool} /> : undefined,
 				content: <Panel key={document?.key} document={document} view={view} camera={camera} onOpen={() => setChoosing(true)} />,
 				sheet: true,
 			}}
@@ -500,8 +500,8 @@ interface ToolOverlayToggleProps {
 	readonly tool: ImageToolId
 }
 
-// Toggle of the header of a tool's panel that hides the tool's overlay on the document shown, or draws it again as it
-// was; the other overlays and the tool's own settings stay as they are.
+// Toggle beside the close button of a tool's panel that hides the tool's overlay on the document shown, or draws it again
+// as it was; the other overlays and the tool's own settings stay as they are.
 function ToolOverlayToggle({ documentKey, view, tool }: ToolOverlayToggleProps) {
 	const hidden = !toolOverlayShown(view, tool)
 	return <IconButton icon={hidden ? 'eyeOff' : 'eye'} label={hidden ? 'Show overlay' : 'Hide overlay'} pressed={hidden} onClick={() => toggleToolOverlay(imagesState, documentKey, tool)} />

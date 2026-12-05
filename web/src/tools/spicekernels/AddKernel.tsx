@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { formatByteSize, formatDate, formatSentence } from '../../format'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
+import { PanelActions } from '../../shell/PanelActions'
 import { searchMinorBodies } from '../../sky/sky'
-import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
 import { DataList, DataRow } from '../../ui/DataRow'
 import { Notice } from '../../ui/Notice'
@@ -185,8 +185,8 @@ interface CatalogDetailsProps {
 	readonly onShowKernel: (id: string) => void
 }
 
-// Panel of a curated download: what it provides and needs, where it comes from, and its Download, with the progress of
-// its download while it runs.
+// Panel of a curated download: what it provides and needs, where it comes from, and the progress of its download while it
+// runs; Download, or Show in Installed once the library has it, is declared to the panel's header.
 export function CatalogDetails({ item, onShowKernel }: CatalogDetailsProps) {
 	const state = useSnapshot(spiceKernelsState)
 	const key = `download:${item.id}`
@@ -208,17 +208,21 @@ export function CatalogDetails({ item, onShowKernel }: CatalogDetailsProps) {
 			<span className="text-xs leading-4 break-all text-ink-300">{item.url}</span>
 			{job && <JobItem job={job} onShowKernel={onShowKernel} />}
 			{state.errors[key] && <Notice error>{formatSentence(state.errors[key])}</Notice>}
-			<Actions>
-				{item.kernelId ? (
-					<Button variant="secondary" onClick={() => item.kernelId && onShowKernel(item.kernelId)}>
-						Show in Installed
-					</Button>
-				) : (
-					<Button disabled={running || state.pending[key]} title={running ? 'Downloading' : undefined} onClick={() => void downloadSpiceKernel(spiceKernelsState, item.id)}>
-						{running ? 'Downloading…' : `Download ${formatByteSize(item.bytes)}`}
-					</Button>
-				)}
-			</Actions>
+			<PanelActions
+				actions={[
+					item.kernelId
+						? { id: 'download', icon: 'database', label: 'Show in Installed', pinned: true, onClick: () => item.kernelId && onShowKernel(item.kernelId) }
+						: {
+								id: 'download',
+								icon: 'play',
+								label: `Download (${formatByteSize(item.bytes)} from NASA/JPL)`,
+								disabled: running || state.pending[key],
+								reason: running ? 'downloading; its progress is under Acquisitions' : 'requesting the download',
+								pinned: true,
+								onClick: () => void downloadSpiceKernel(spiceKernelsState, item.id),
+							},
+				]}
+			/>
 		</CollapsibleSection>
 	)
 }

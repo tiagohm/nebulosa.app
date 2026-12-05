@@ -22,16 +22,17 @@ import { wcsFrame } from '../platesolving/wcs'
 import { activeProfile, cameraPlateSolving, imageAstrometrySettings, imagePlateSolving, profileState, setCameraPlateSolving, setImageAstrometrySettings, setImagePlateSolving } from '../profile/profile'
 import type { CameraIdentity } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
+import { panelActionReason } from '../shell/panelActionLayout'
+import { PanelActions } from '../shell/PanelActions'
 import { navigate, routeState } from '../shell/route'
 import { EmptyState } from '../shell/WorkspaceLayout'
 import { imageFootprint, showFootprintInSky, skyImageState } from '../sky/footprint'
 import { formatDeclination, formatRightAscension } from '../sky/format'
 import { openFramingAt, solvedOrientation } from '../tools/framing/framing'
-import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
-import { ConfirmButton } from '../ui/ConfirmButton'
 import { DataRow } from '../ui/DataRow'
+import { Modal, ModalActions } from '../ui/Modal'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
 import { HeadedReadout } from '../ui/Readout'
@@ -47,18 +48,19 @@ import type { ImageToolPanelProps } from './tools'
 
 // Plate Solver tool of the Images workspace: solves the active document on the server with the built-in solver, and
 // shows the solution (centre in the frame of its WCS, scale, rotation, parity, field of view), the hints it used with
-// their origins, and its overlay. The panel has two states: before the
-// document shows a solution it is Solve above the settings; once it shows one, the settings fold into one
-// collapsed section and the solution and the tools built on it (Center Here, Open in Framing, Sync Mount, Sky,
-// measurements, markers, target offset with its planned framing, what is drawn) take the panel. The settings are those the profile shares between the documents, or on a camera tab
-// those of its camera, which the operations of that camera share; a document keeps only its hints. They are sent only
-// by Solve; zoom, pan, stretch, or the overlay never solve. The settings are editable before the document has an
-// image (a camera tab waiting for its first frame), with Solve disabled until it has one. A job stays bound to the
-// image it solved, so switching documents never shows its solution on another one. The latest solution is that of the
-// newest solve that found one, so a solve that runs, fails, or ends without a solution keeps the solution shown, and a
-// solution chosen in Solutions stays shown whatever ends. The index folder of the solver is set in Settings → External
-// Tools, which the Solver section links to. Sync Mount, after a confirmation, syncs the MOUNT of the active equipment setup on the centre
-// of the solution shown; nothing here moves a mount.
+// their origins, and its overlay. Solve, Cancel Solve in its place while a solve runs, and the actions on the solution
+// shown (Center Here, Open in Framing, Sync Mount, Show Footprint in Sky) are icon buttons of the panel's header. The
+// panel has two states: before the document shows a solution it is the latest solve above the settings; once it shows
+// one, the settings fold into one collapsed section and the solution and the tools built on it (measurements, markers,
+// target offset with its planned framing, what is drawn) take the panel. The settings are those the profile shares
+// between the documents, or on a camera tab those of its camera, which the operations of that camera share; a document
+// keeps only its hints. They are sent only by Solve; zoom, pan, stretch, or the overlay never solve. The settings are
+// editable before the document has an image (a camera tab waiting for its first frame), with Solve disabled until it
+// has one. A job stays bound to the image it solved, so switching documents never shows its solution on another one.
+// The latest solution is that of the newest solve that found one, so a solve that runs, fails, or ends without a
+// solution keeps the solution shown, and a solution chosen in Solutions stays shown whatever ends. The index folder of
+// the solver is set in Settings → External Tools, which the Solver section links to. Sync Mount, after a confirmation,
+// syncs the MOUNT of the active equipment setup on the centre of the solution shown; nothing here moves a mount.
 
 // Display names of the hint origins.
 const SOURCE_LABELS: Readonly<Record<PlateSolveHint['source'], string>> = { user: 'request', header: 'header', optics: 'optics', default: 'default' }
@@ -125,7 +127,7 @@ interface PlateSolverProps {
 	readonly camera?: CameraIdentity
 }
 
-// Sections of the Plate Solver panel of a document: Solve and the latest solve always, then the settings until a
+// Sections of the Plate Solver panel of a document: the latest solve always, then the settings until a
 // solution is shown, or the solution and its tools once one is, with the settings folded.
 function PlateSolver({ documentKey, imageId, image, acquisition, header, name, plateSolving, astrometry, unavailable, camera }: PlateSolverProps) {
 	const state = useSnapshot(plateSolvingState)
@@ -288,8 +290,9 @@ interface ExecutionProps {
 	readonly resultError?: string
 }
 
-// Solve and Cancel, with the state of the latest solve of the image: its step and time while it runs, and its
-// outcome once it ends. A solve that ends without the solution shown says which solution stays.
+// Solve, or Cancel Solve in its place while a solve of the image runs, declared to the panel's header, and the state of
+// the latest solve of the image: its step and time while it runs, and its outcome once it ends. A solve that ends
+// without the solution shown says which solution stays.
 function Execution({ documentKey, imageId, request, latest, shown, submitError, resultError, unavailable }: ExecutionProps) {
 	const active = isActive(latest)
 	const now = useNow(active)
@@ -297,7 +300,6 @@ function Execution({ documentKey, imageId, request, latest, shown, submitError, 
 	const results = useSnapshot(plateSolvingState).results
 	const ended = latest !== undefined && !active
 	const failedSearch = latest?.state === 'completed' && !isSolved(latest)
-	const reason = imageId === undefined ? (unavailable ?? 'The document has no image yet.') : active ? 'A solve of this image is running.' : undefined
 	const status = latest && jobStatus(latest)
 	// The latest solve ended without becoming the solution shown, which stays.
 	const kept = ended && !isSolved(latest) && shown !== undefined && isSolved(shown) && shown.jobId !== latest.jobId
@@ -315,14 +317,13 @@ function Execution({ documentKey, imageId, request, latest, shown, submitError, 
 
 	return (
 		<CollapsibleSection id="images.plate-solver.execution" title="Solve" summary={status?.label}>
-			<Actions>
-				<Button disabled={reason !== undefined} title={reason} onClick={() => void solve()}>
-					Solve
-				</Button>
-				<Button variant="secondary" disabled={!active} title={active ? undefined : 'No solve of this image is running.'} onClick={() => latest && void cancelPlateSolve(latest.jobId)}>
-					Cancel
-				</Button>
-			</Actions>
+			<PanelActions
+				actions={[
+					active
+						? { id: 'solve', icon: 'stop', label: 'Cancel Solve', pinned: true, onClick: () => latest && void cancelPlateSolve(latest.jobId) }
+						: { id: 'solve', icon: 'play', label: 'Solve', disabled: imageId === undefined, reason: 'the document has no image yet', pinned: true, onClick: () => void solve() },
+				]}
+			/>
 			{unavailable && <Notice>{unavailable} The settings apply to the next solve.</Notice>}
 			{submitError && <Notice error>{formatSentence(submitError)}</Notice>}
 			{latest && status ? (
@@ -373,7 +374,7 @@ interface FrameAcquisition {
 }
 
 // Centre of the solution shown as the one Readout of the panel, then its scale, orientation, parity, and field, with
-// where it comes from, then Center Here and Open in Framing.
+// where it comes from, and the actions on it: Center Here and Open in Framing.
 function Solution({ job, latest, solution, style, name, acquisition, header }: SolutionProps) {
 	// At the center of the image, as Target Centering takes it from a solved frame.
 	const topAngle = imageTopPositionAngle(solution, (solution.widthInPixels + 1) / 2, (solution.heightInPixels + 1) / 2)
@@ -417,11 +418,12 @@ interface CenterOnFrameProps {
 	readonly header?: Readonly<FitsHeader>
 }
 
-// Center Here: fills the Target Centering of the Main Camera with the solved center of the frame and the position angle
-// of its image top, so a project goes on framed as it was, and shows it; nothing moves until Center is confirmed there.
-// A mirrored frame of another camera is pointed out, since the Main Camera would frame it unmirrored. Open in Framing:
-// opens the Framing tool centered on the solved center, offering the same position angle to the framing shown, which
-// only the operator applies.
+// Center Here and Open in Framing, declared to the panel's header, each with the icon of the tool it opens. Center Here
+// fills the Target Centering of the Main Camera with the solved center of the frame and the position angle of its image
+// top, so a project goes on framed as it was, and shows it; nothing moves until Center is confirmed there. A mirrored
+// frame of another camera is pointed out, since the Main Camera would frame it unmirrored. Open in Framing opens the
+// Framing tool centered on the solved center, offering the same position angle to the framing shown, which only the
+// operator applies.
 function CenterOnFrame({ solution, positionAngle, name, acquisition, header }: CenterOnFrameProps) {
 	const images = useSnapshot(imagesState)
 	const centering = useSnapshot(targetCenteringRuntime)
@@ -440,19 +442,19 @@ function CenterOnFrame({ solution, positionAngle, name, acquisition, header }: C
 
 	return (
 		<>
-			<Actions>
-				<Button
-					variant="secondary"
-					disabled={blocker !== undefined}
-					title={blocker ?? `Fill the Target Centering of ${mainCamera?.name ?? 'the Main Camera'} with the center of this frame and its orientation`}
-					onClick={() => camera && sendToTargetCentering(camera, { rightAscension: solution.rightAscension, declination: solution.declination, label, oriented: true, positionAngle, orientationSource: `the solved image ${name}` })}
-				>
-					Center Here
-				</Button>
-				<Button variant="secondary" title="Open the Framing tool centered on this frame, offering its orientation to a framing" onClick={() => openFraming()}>
-					Open in Framing
-				</Button>
-			</Actions>
+			<PanelActions
+				actions={[
+					{
+						id: 'centerHere',
+						icon: 'target',
+						label: `Center Here (fills the Target Centering of ${mainCamera?.name ?? 'the Main Camera'} with the center of this frame and its orientation)`,
+						disabled: blocker !== undefined,
+						reason: panelActionReason(blocker),
+						onClick: () => camera && sendToTargetCentering(camera, { rightAscension: solution.rightAscension, declination: solution.declination, label, oriented: true, positionAngle, orientationSource: `the solved image ${name}` }),
+					},
+					{ id: 'framing', icon: 'frame', label: 'Open in Framing (centered on this frame, offering its orientation to a framing)', onClick: openFraming },
+				]}
+			/>
 			{solution.parity === 'FLIPPED' && otherCamera && <Notice warning>This frame is mirrored and was taken by another camera: the Main Camera frames the same field unmirrored.</Notice>}
 		</>
 	)
@@ -488,14 +490,18 @@ interface MountSyncProps {
 	readonly solution: PlateSolution
 }
 
-// Sync Mount: syncs the setup's mount on the centre of the solution shown, once confirmed, and says why it cannot or
-// why the mount refused. The mount takes the coordinate where it points now, without moving.
+// Sync Mount, declared to the panel's header: syncs the setup's mount on the centre of the solution shown, once its
+// dialog confirms it, and the Mount section says why it cannot, why the mount refused, or that it took the sync. The
+// mount takes the coordinate where it points now, without moving. The dialog opens on Cancel, so a stray Enter never
+// syncs.
 function MountSync({ solution }: MountSyncProps) {
 	const mount = useRoleDevice('MOUNT')
 	const control = useSnapshot(controlRuntime)
 	const operations = useSnapshot(operationsState)
 	// Mount and coordinate of the latest sync this panel sent that the mount accepted, as "id x y".
 	const [synced, setSynced] = useState<string>()
+	// Whether the confirmation of the sync is open.
+	const [confirming, setConfirming] = useState(false)
 	const id = mount.device?.id
 	const state = watchedDeviceState(control, 'mount', mount.device)
 	const blocker = mountSyncBlocker(roleAvailability('MOUNT', mount, operations, mountSyncSupport(state)), state, id !== undefined && control.pending[id] !== undefined)
@@ -504,29 +510,32 @@ function MountSync({ solution }: MountSyncProps) {
 	const key = `${id} ${target.x} ${target.y}`
 
 	async function sync() {
+		setConfirming(false)
 		if (id === undefined) return
 		setSynced(undefined)
 		if (await sendCommand(controlRuntime, { type: 'mount', deviceId: id, action: 'sync', label: 'Sync', body: { target } })) setSynced(key)
 	}
 
 	return (
-		<CollapsibleSection id="images.plate-solver.mount" title="Mount">
-			<Actions>
-				<ConfirmButton
-					title="Sync the mount?"
-					message={`${mount.device?.name ?? 'The mount'} takes RA ${formatRightAscension(solution.rightAscension)} and Dec ${formatDeclination(solution.declination)} (${wcsFrame(solution)}, sent as J2000) as the place it points at now, without moving. Sync only when the image was taken at the current pointing.`}
-					confirmLabel="Sync"
-					disabled={blocker !== undefined}
-					tooltip={blocker}
-					onConfirm={() => void sync()}
-				>
-					Sync Mount
-				</ConfirmButton>
-			</Actions>
-			{blocker && <Notice>{blocker}</Notice>}
-			{error && <Notice error>{formatSentence(error)}</Notice>}
-			{synced === key && !error && <Notice>The mount was synced on this solution.</Notice>}
-		</CollapsibleSection>
+		<>
+			<PanelActions actions={[{ id: 'syncMount', icon: 'mount', badge: 'refresh', label: 'Sync Mount (on the centre of this solution, without moving)', disabled: blocker !== undefined, reason: panelActionReason(blocker), onClick: () => setConfirming(true) }]} />
+			<Modal open={confirming} onClose={() => setConfirming(false)} title="Sync the mount?" className="max-w-md">
+				<div className="m-0 text-sm leading-5 text-ink-200">{`${mount.device?.name ?? 'The mount'} takes RA ${formatRightAscension(solution.rightAscension)} and Dec ${formatDeclination(solution.declination)} (${wcsFrame(solution)}, sent as J2000) as the place it points at now, without moving. Sync only when the image was taken at the current pointing.`}</div>
+				<ModalActions>
+					<Button variant="secondary" onClick={() => setConfirming(false)} data-autofocus>
+						Cancel
+					</Button>
+					<Button onClick={() => void sync()}>Sync</Button>
+				</ModalActions>
+			</Modal>
+			{(blocker || error || synced === key) && (
+				<CollapsibleSection id="images.plate-solver.mount" title="Mount">
+					{blocker && <Notice>{blocker}</Notice>}
+					{error && <Notice error>{formatSentence(error)}</Notice>}
+					{synced === key && !error && <Notice>The mount was synced on this solution.</Notice>}
+				</CollapsibleSection>
+			)}
+		</>
 	)
 }
 
@@ -574,8 +583,9 @@ interface SkyFootprintProps {
 	readonly solution: PlateSolution
 }
 
-// Show Footprint in Sky: draws the outline the solution shown gives to the borders of the image on the Sky map, in
-// the frame of its stars, and opens Sky panned to its centre. It replaces an earlier footprint and is dropped once the
+// Show Footprint in Sky, declared to the panel's header: draws the outline the solution shown gives to the borders of
+// the image on the Sky map at the time the Sky shows, in the frame of its stars, beside the framing of the selection,
+// and opens Sky panned to its centre, keeping the Sky's clock. It replaces an earlier footprint and is dropped once the
 // document stops showing this image; nothing is solved or sent to a device.
 function SkyFootprint({ documentKey, imageId, name, image, solution }: SkyFootprintProps) {
 	const footprint = imageFootprint(solution, wcsFrame(solution), image, documentKey, imageId, name)
@@ -586,16 +596,7 @@ function SkyFootprint({ documentKey, imageId, name, image, solution }: SkyFootpr
 		navigate(routeState, { workspace: 'sky' })
 	}
 
-	return (
-		<CollapsibleSection id="images.plate-solver.sky" title="Sky">
-			<Actions>
-				<Button variant="secondary" disabled={!footprint} title={footprint ? undefined : 'The solution cannot locate the centre of the image.'} onClick={show}>
-					Show Footprint
-				</Button>
-			</Actions>
-			<Notice>Draws the outline of the image on the Sky map at the time shown, beside the framing of the selection.</Notice>
-		</CollapsibleSection>
-	)
+	return <PanelActions actions={[{ id: 'skyFootprint', icon: 'sky', label: "Show Footprint in Sky (keeps the Sky's clock)", disabled: !footprint, reason: 'the solution cannot locate the centre of the image', onClick: show }]} />
 }
 
 interface VisualizationProps {

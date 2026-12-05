@@ -7,13 +7,13 @@ import { usePlateSolution } from '../platesolving/usePlateSolution'
 import { isotropicPixelScaleAt } from '../platesolving/wcs'
 import { activeProfile, profileState, setStarProfileSettings, starProfileSettings } from '../profile/profile'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
+import { PanelActions } from '../shell/PanelActions'
 import { EmptyState } from '../shell/WorkspaceLayout'
 import { StarPreview } from '../stars/StarPreview'
 import { measuredStar, measurementOf, reinspectStar, starProfileOf, TAP_SEARCH_DISTANCE } from '../stars/starprofile'
 import { FLAG_LABELS, formatFlux, formatLevel, formatSignal } from '../stars/starprofile.format'
 import { MAXIMUM_RADIUS_RANGE, MINIMUM_SNR_RANGE, sameMeasurement, SEARCH_RADIUS_RANGE, STAR_PROFILE_MODELS, type StarProfileSettings } from '../stars/starprofile.settings'
 import { StarProfilePlot, type StarProfileSeries } from '../stars/StarProfilePlot'
-import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
 import { ChartLegend, LegendItem } from '../ui/ChartLegend'
 import { Checkbox } from '../ui/Checkbox'
@@ -31,8 +31,9 @@ import type { ImageToolPanelProps } from './tools'
 // samples around it, the cuts through it, and every measurement of its profile. Its HFD is the one Readout of the panel,
 // with one status word that names the flags of the measurement and the peak level against the full scale of the image,
 // so saturation reads at a glance; the shape, the signal, and the fit follow in sections collapsed by default. Selecting
-// the tool runs nothing and neither does editing its settings, which are the profile's: only a click, or Analyze on
-// the star selected, which keeps the star shown, dimmed, until the next answer. Widths are in pixels, with arcseconds
+// the tool runs nothing and neither does editing its settings, which are the profile's: only a click, or Analyze Star
+// on the star selected, which keeps the star shown, dimmed, until the next answer. Analyze Star and Clear Star, once a
+// star is selected, are icon buttons of the panel's header. Widths are in pixels, with arcseconds
 // only under a solution of this same image whose scale is the same along both axes. Intensities are in ADU or in the
 // scale of the source, as the response converts them. What cannot be measured reads as a dash, never as zero, and the
 // panel describes the star without diagnosing the optics.
@@ -120,8 +121,8 @@ function selectionSummary(state: ImageStarProfileState | undefined, star: StarPr
 	}
 }
 
-// What is selected, with the state of its measurement and how to repeat or clear it. Analyze is the primary action
-// only while the settings ask for another measurement than the one shown.
+// What is selected, with the state of its measurement, and Analyze Star and Clear Star, declared to the panel's header
+// to repeat or clear it.
 function Selection({ documentKey, state, star, settings, unavailable, hidden, untrustedMosaic }: SelectionProps) {
 	const measuring = state?.status === 'measuring'
 	const changed = state && !sameMeasurement(state.request, measurementOf(settings, state.tapRadius))
@@ -137,21 +138,20 @@ function Selection({ documentKey, state, star, settings, unavailable, hidden, un
 						<DataRow label="Point">{formatPixelPosition(state.request.x, state.request.y)}</DataRow>
 						{star && !measuring && <DataRow label="Centroid">{formatPixelPosition(star.profile.x, star.profile.y, 2)}</DataRow>}
 					</DataList>
-					<Actions>
-						<Button variant={changed && !measuring ? 'primary' : 'secondary'} disabled={measuring} title={measuring ? 'The star is being measured.' : undefined} onClick={() => void reinspectStar(imagesState, documentKey, settings)}>
-							Analyze
-						</Button>
-						<Button
-							variant="secondary"
-
-							onClick={() => {
-								const view = imagesState.views[documentKey]
-								if (view) clearStarProfile(view)
-							}}
-						>
-							Clear
-						</Button>
-					</Actions>
+					<PanelActions
+						actions={[
+							{ id: 'analyze', icon: 'play', label: 'Analyze Star', disabled: measuring, reason: 'the star is being measured', pinned: true, onClick: () => void reinspectStar(imagesState, documentKey, settings) },
+							{
+								id: 'clear',
+								icon: 'close',
+								label: 'Clear Star',
+								onClick: () => {
+									const view = imagesState.views[documentKey]
+									if (view) clearStarProfile(view)
+								},
+							},
+						]}
+					/>
 				</>
 			)}
 			{measuring && <Notice>Measuring…</Notice>}

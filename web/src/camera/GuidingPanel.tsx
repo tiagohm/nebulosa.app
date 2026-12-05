@@ -15,12 +15,14 @@ import { formatPixelScale } from '../platesolving/coordinates'
 import { activeProfile, exposureSettings, guidingSettings, profileState, setGuidingSettings, starDetectionSettings } from '../profile/profile'
 import { type CameraIdentity, GUIDING_MAXIMUM_PULSE, GUIDING_MAXIMUM_SEARCH_REGION, GUIDING_MINIMUM_PULSE, GUIDING_MINIMUM_SEARCH_REGION, type GuidingDitherMode, type GuidingSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
+import { type PanelAction, panelActionReason } from '../shell/panelActionLayout'
+import { PanelActions } from '../shell/PanelActions'
 import { CameraStarDetectionSection } from '../stars/CameraStarDetectionSection'
 import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
-import { ConfirmButton } from '../ui/ConfirmButton'
 import { DataList, DataRow } from '../ui/DataRow'
+import { Modal, ModalActions } from '../ui/Modal'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
 import { Readout } from '../ui/Readout'
@@ -76,15 +78,13 @@ import { SessionStateText } from './SessionStateText'
 
 // Contextual panel sections of Guiding, a camera operation of the Images camera tabs. The session comes first: the guider
 // state in words, the guide exposure, the RMS total as the one Readout of the panel, the legs of a running calibration
-// or the failure of the last one with what to do about it, the commands of the state (start and stop looping, select or
-// clear the star, start and stop guiding, pause the corrections only or the exposures too, resume, dither, force a new
-// calibration, clear the calibration), why looping cannot start, and the details: the lock, the calibration in use with
-// its review, and the outcome of the latest command. Then the Star Profile of the guide star, Saved Calibrations, the
-// guide exposure, and, collapsed with their summaries, the settings: the master dark, the star detection, tracking and
+// or the failure of the last one with what to do about it, why looping cannot start, and the details: the lock, the
+// calibration in use with its review, and the outcome of the latest command. Then the Star Profile of the guide star,
+// Saved Calibrations, the guide exposure, and, collapsed with their summaries, the settings: the master dark, the star detection, tracking and
 // star search, calibration, corrections, settle and dither, and the equipment. Every solved calibration is saved by the
 // server, which restores a matching one at the next Start Guiding when the form allows it, so the start command says
 // whether it will calibrate; a calibration the panel knows would fail (the mount at the pole, a zero guide rate) is
-// warned of beside it; a calibration that failed released the guide output and the mount. Saved Calibrations lists
+// warned of in the session; a calibration that failed released the guide output and the mount. Saved Calibrations lists
 // those of the same equipment with how each fits the session, to review, restore while not guiding, or exclude from restoring. Dark subtracts a master dark of the
 // Calibration Library from the guide frames: the form's choice is sent at the start and changes the running session too,
 // and while it runs a master can be pinned among those matching its frames. The camera is the panel's target and the
@@ -95,7 +95,9 @@ import { SessionStateText } from './SessionStateText'
 // the camera's, kept in the profile; while a session runs, only its exposure, its dark, and the settle and dither of its
 // commands change it, and the other settings are locked showing the form. The session is the server's, shown here
 // whichever tab started it, and keeps running when the panel unmounts; a click on its current frame selects the star
-// nearest it. Pixel values are guide-camera pixels, pulses milliseconds.
+// nearest it. The commands of the session state are actions of the panel header: start and stop looping, start and stop
+// guiding, select or clear the star, force a new calibration, clear the calibration, pause the corrections only or the
+// exposures too, resume, and dither. Pixel values are guide-camera pixels, pulses milliseconds.
 
 // Camera a guiding panel guides with and the forms it edits.
 export interface GuidingTarget {
@@ -209,9 +211,7 @@ export function GuidingSections({ device, availability, guideOutput, mount, sett
 				{session && running ? (
 					<SessionControls session={session} settings={settings} pending={pending} restorable={saved.candidates?.some(usableCandidate)} calibrationWarning={calibrationWarning} />
 				) : (
-					<Button title={blocker} disabled={blocker !== undefined || pending} onClick={start}>
-						Start Looping
-					</Button>
+					<PanelActions actions={[{ id: 'loop', icon: 'play', label: 'Start Looping', pinned: true, disabled: blocker !== undefined || pending, reason: blocker && panelActionReason(blocker), onClick: start }]} />
 				)}
 				{blocker && <Notice>{blocker}</Notice>}
 				{!running && equipmentMissing && <EquipmentSetupButton />}
@@ -549,84 +549,67 @@ interface SessionControlsProps {
 	readonly calibrationWarning?: string
 }
 
-// Commands of a running session, those of its state only; a durable command still running disables the others. The
-// start command is named by what it will do: it calibrates when the form asks for it on every start, or when the
-// session has no calibration and none of the saved ones will be restored.
+// Commands of a running session, those of its state only, as actions of the panel header: Stop Looping first, then
+// Start Guiding or Stop Guiding in one place, and the commands of the state after them; a durable command still running
+// disables the others. The start command is named by what it will do: it calibrates when the form asks for it on every
+// start, or when the session has no calibration and none of the saved ones will be restored. Clear Calibration asks
+// first. Under the session status stay the warning of a calibration that would fail and how to select the star.
 function SessionControls({ session, settings, pending, restorable, calibrationWarning }: SessionControlsProps) {
+	// Whether the confirmation of Clear Calibration is open.
+	const [clearing, setClearing] = useState(false)
 	const busy = pending || session.command?.state === 'running'
 	const guiding = session.guideOutputHeld
 	const paused = session.state === 'paused'
 	const calibrates = settings.recalibrateOnEveryStart || (!session.calibrated && !(settings.autoRestoreCalibration && restorable !== false))
+	const actions: PanelAction[] = [{ id: 'loop', icon: 'stop', label: 'Stop Looping (stops the guide exposures and ends the session)', pinned: true, disabled: pending, onClick: () => void stopGuidingSession(guidingRuntime, session) }]
+
+	if (guiding) {
+		actions.push({ id: 'guide', icon: 'stop', badge: 'guideStar', label: 'Stop Guiding (keeps looping)', pinned: true, disabled: pending, onClick: () => void stopGuiding(guidingRuntime, session) })
+
+		if (paused) {
+			actions.push({ id: 'pause', icon: 'play', label: 'Resume', disabled: busy, onClick: () => void resumeGuiding(guidingRuntime, session, { ...settings.settle }) })
+		} else if (session.state !== 'calibrating') {
+			actions.push(
+				{ id: 'pause', icon: 'pause', badge: 'guideOutput', label: 'Pause Corrections (keeps the exposures)', disabled: busy, onClick: () => void pauseGuiding(guidingRuntime, session, 'corrections') },
+				{ id: 'pauseAll', icon: 'pause', label: 'Pause All (pauses the exposures too)', disabled: busy, onClick: () => void pauseGuiding(guidingRuntime, session, 'all') },
+				{
+					id: 'dither',
+					icon: 'move',
+					label: 'Dither',
+					disabled: busy || session.state !== 'guiding',
+					reason: busy ? undefined : session.state === 'lostLock' ? 'available once the star is found again' : 'available while guiding',
+					onClick: () => void ditherGuiding(guidingRuntime, session, guidingDitherRequest(settings)),
+				},
+			)
+		}
+	} else {
+		actions.push({ id: 'guide', icon: 'play', badge: 'guideStar', label: calibrates ? 'Calibrate and Guide' : 'Start Guiding', pinned: true, disabled: busy, onClick: () => void startGuiding(guidingRuntime, session, guidingStartRequest(settings)) })
+		if (!calibrates) actions.push({ id: 'recalibrate', icon: 'play', badge: 'refresh', label: 'Force Recalibrate', disabled: busy, onClick: () => void startGuiding(guidingRuntime, session, guidingStartRequest(settings, true)) })
+		actions.push({ id: 'selectStar', icon: 'guideStar', badge: 'search', label: 'Auto Select Star', disabled: busy, onClick: () => void selectGuidingTarget(guidingRuntime, session) })
+		if (session.lockPosition) actions.push({ id: 'clearStar', icon: 'guideStar', badge: 'close', label: 'Clear Star', disabled: busy, onClick: () => void clearGuidingTarget(guidingRuntime, session) })
+		if (session.calibrated) actions.push({ id: 'clearCalibration', icon: 'trash', label: 'Clear Calibration', disabled: busy, onClick: () => setClearing(true) })
+	}
+
+	// Clears the calibration of the session once confirmed.
+	function clearCalibration() {
+		setClearing(false)
+		void clearGuidingCalibration(guidingRuntime, session)
+	}
 
 	return (
 		<>
-			{!guiding && (
-				<Actions>
-					<Button disabled={busy} onClick={() => void startGuiding(guidingRuntime, session, guidingStartRequest(settings))}>
-						{calibrates ? 'Calibrate and Guide' : 'Start Guiding'}
-					</Button>
-					{!calibrates && (
-						<Button variant="secondary" disabled={busy} onClick={() => void startGuiding(guidingRuntime, session, guidingStartRequest(settings, true))}>
-							Force Recalibrate
-						</Button>
-					)}
-					<Button variant="secondary" disabled={busy} onClick={() => void selectGuidingTarget(guidingRuntime, session)}>
-						Auto Select Star
-					</Button>
-					{session.lockPosition && (
-						<Button variant="secondary" disabled={busy} onClick={() => void clearGuidingTarget(guidingRuntime, session)}>
-							Clear Star
-						</Button>
-					)}
-					{session.calibrated && (
-						<ConfirmButton
-							disabled={busy}
-							title="Clear the calibration?"
-							message="The session forgets the calibration it uses, so the next Start Guiding restores a saved one or calibrates again. The saved calibrations are kept."
-							confirmLabel="Clear Calibration"
-							onConfirm={() => void clearGuidingCalibration(guidingRuntime, session)}
-						>
-							Clear Calibration
-						</ConfirmButton>
-					)}
-				</Actions>
-			)}
+			<PanelActions actions={actions} />
 			{!guiding && calibrates && calibrationWarning && <Notice warning>{calibrationWarning}</Notice>}
-			{guiding && (
-				<Actions>
-					<Button disabled={pending} onClick={() => void stopGuiding(guidingRuntime, session)}>
-						Stop Guiding
-					</Button>
-					{paused ? (
-						<Button variant="secondary" disabled={busy} onClick={() => void resumeGuiding(guidingRuntime, session, { ...settings.settle })}>
-							Resume
-						</Button>
-					) : (
-						session.state !== 'calibrating' && (
-							<>
-								<Button variant="secondary" disabled={busy} onClick={() => void pauseGuiding(guidingRuntime, session, 'corrections')}>
-									Pause Corrections
-								</Button>
-								<Button variant="secondary" disabled={busy} onClick={() => void pauseGuiding(guidingRuntime, session, 'all')}>
-									Pause All
-								</Button>
-								<Button
-									variant="secondary"
-									disabled={busy || session.state !== 'guiding'}
-									title={busy ? undefined : session.state === 'lostLock' ? 'Available once the star is found again' : session.state !== 'guiding' ? 'Available while guiding' : undefined}
-									onClick={() => void ditherGuiding(guidingRuntime, session, guidingDitherRequest(settings))}
-								>
-									Dither
-								</Button>
-							</>
-						)
-					)}
-				</Actions>
-			)}
-			<Button variant="secondary" className="self-start" disabled={pending} title="Stop the guide exposures and end the session" onClick={() => void stopGuidingSession(guidingRuntime, session)}>
-				Stop Looping
-			</Button>
 			{!guiding && <Notice>{session.lockPosition ? 'Click another star on the current frame to move the lock to it.' : 'Click a star on the current frame to select it.'}</Notice>}
+			<Modal open={clearing} onClose={() => setClearing(false)} title="Clear the calibration?" className="max-w-md">
+				<div className="m-0 text-sm leading-5 text-ink-200">The session forgets the calibration it uses, so the next Start Guiding restores a saved one or calibrates again. The saved calibrations are kept.</div>
+				<ModalActions>
+					<Button variant="secondary" onClick={() => setClearing(false)} data-autofocus>
+						Cancel
+					</Button>
+					<Button onClick={clearCalibration}>Clear Calibration</Button>
+				</ModalActions>
+			</Modal>
 		</>
 	)
 }
@@ -637,7 +620,7 @@ interface SessionStatusProps {
 	readonly pixelScale?: number
 }
 
-// Status of a session above its commands: the guider state in words, the progress of the guide exposure, the RMS total
+// Status of a session: the guider state in words, the progress of the guide exposure, the RMS total
 // as the panel's Readout once it guided, the legs of a running calibration, or, while the session lives, the failure of
 // the last one with what to do about it, and why the session stopped guiding or ended.
 function SessionStatus({ session, pixelScale }: SessionStatusProps) {
@@ -691,7 +674,7 @@ interface SessionDetailsProps {
 	readonly onReview: () => void
 }
 
-// Details of a session under its commands: the settling, the lock, the calibration in use with its review, and the
+// Details of a session under its status: the settling, the lock, the calibration in use with its review, and the
 // outcome of the latest command; a failed start whose calibration failed is told by the failure above, not again here.
 function SessionDetails({ session, pixelScale, onReview }: SessionDetailsProps) {
 	const { calibration, command } = session

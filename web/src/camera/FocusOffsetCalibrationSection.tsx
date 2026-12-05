@@ -7,6 +7,8 @@ import { focusOffsetSnapshot, saveCalibratedOffsets, setupFocusOffsetTable } fro
 import { formatSentence } from '../format'
 import { activeProfile, profileState } from '../profile/profile'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
+import { panelActionReason } from '../shell/panelActionLayout'
+import { PanelActions } from '../shell/PanelActions'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { Notice } from '../ui/Notice'
@@ -21,7 +23,8 @@ import { SessionStateText } from './SessionStateText'
 // Wheel with Auto Focus, focusing through a reference filter before and after each chosen filter for a number of rounds,
 // on the server, and shows each offset measured with the spread of its rounds. The offsets are saved into the Equipment
 // Setup only when the operator saves them; the other filters keep their differences to the reference. The choice of the
-// filters is the tab's own, for this calibration only.
+// filters is the tab's own, for this calibration only. Its Measure and Stop commands are an action of the panel's header,
+// after those of Auto Focus.
 
 // Rounds a calibration takes when none was chosen.
 const DEFAULT_ROUNDS = 2
@@ -78,12 +81,17 @@ export function FocusOffsetCalibrationSection({ device, wheel, request, blocker,
 
 	return (
 		<CollapsibleSection id="images.auto-focus.focus-offsets" title="Focus Offsets" summary={summary} defaultOpen={false}>
+			<PanelActions
+				actions={[
+					running
+						? session!.state === 'stopping'
+							? { id: 'focusOffsets', icon: 'wheel', badge: 'stop', label: 'Stopping Focus Offset Calibration', disabled: true, reason: 'it stops after the Auto Focus running' }
+							: { id: 'focusOffsets', icon: 'wheel', badge: 'stop', label: 'Stop Focus Offset Calibration (after the Auto Focus running, which restores as its settings say)', disabled: pending, onClick: () => void stopFocusOffsetCalibration(focusOffsetCalibrationRuntime, session!) }
+						: { id: 'focusOffsets', icon: 'wheel', badge: 'play', label: 'Measure Focus Offsets', disabled: reason !== undefined || pending, reason: panelActionReason(reason), onClick: start },
+				]}
+			/>
 			{session && <CalibrationState session={session} wheel={wheel} saved={savedSessionId === session.sessionId} onSave={() => save(session)} />}
-			{running ? (
-				<Button variant="secondary" disabled={pending || session!.state === 'stopping'} title="Stop the calibration after the Auto Focus running, which restores as its settings say" onClick={() => void stopFocusOffsetCalibration(focusOffsetCalibrationRuntime, session!)}>
-					{session!.state === 'stopping' ? 'Stopping…' : 'Stop'}
-				</Button>
-			) : (
+			{!running && (
 				<>
 					{wheel && (
 						<>
@@ -99,9 +107,6 @@ export function FocusOffsetCalibrationSection({ device, wheel, request, blocker,
 							<Notice>{`${calibrationRunCount(filters.length, rounds)} Auto Focus runs: ${filterSlotName(wheel, reference)} before and after each filter, every round, with the settings above. Each filter change applies the offsets known so far.`}</Notice>
 						</>
 					)}
-					<Button title={reason} disabled={reason !== undefined || pending} onClick={start}>
-						Measure
-					</Button>
 					{reason && <Notice>{reason}</Notice>}
 				</>
 			)}

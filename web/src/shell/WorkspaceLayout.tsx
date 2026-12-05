@@ -15,9 +15,13 @@ import { NARROW_SCREEN, useMediaQuery, WIDE_SCREEN } from './useMediaQuery'
 // wide screens the panel's visibility is a preference of the active profile, kept per workspace; on
 // narrow screens it is a drawer, or a sheet under a live content that asked for one, that starts closed and is never
 // persisted. A workspace whose own controls
-// show the panel holds that state itself with useWorkspacePanel. On a phone held upright the workspace actions go into
-// the header's More actions menu, so the header keeps one line, unless the workspace marks them compact (icon buttons or
-// a filter that already fit there), and the title takes the room they leave, cut short with its full name as tooltip.
+// show the panel holds that state itself with useWorkspacePanel. A workspace that searches keeps the filters of its
+// search in the panel, never above its content: the header's Filters button, which stays out of the More actions menu,
+// shows them in the panel in place of its context, as the Sky's Display does, and shows the context again. On a phone
+// held upright the workspace actions go into the header's More actions menu, so the header keeps one line, unless the
+// workspace marks them compact (icon buttons or a filter that already fit there), and the title takes the room they
+// leave, cut short with its full name as tooltip, as it is whenever the header has no context controls there. The
+// summary of the search shown follows the title where there is room for it.
 
 // Contextual panel content of a workspace.
 export interface WorkspacePanel {
@@ -33,6 +37,22 @@ export interface WorkspacePanel {
 	readonly sheet?: boolean
 }
 
+// Filters of a workspace's search, shown in its contextual panel in place of the context.
+export interface WorkspaceFilters {
+	// Collapsible sections of the filters, which may open with the notices of the search, such as why it did not run.
+	readonly content: ReactNode
+	// Commands of the filters, shown in the panel's header before its close button, such as Search.
+	readonly actions?: ReactNode
+	// Whether the filters hold edits the content shown was not searched with; the Filters button says so.
+	readonly pending?: boolean
+	// Search of the content shown in words, shown after the title when the workspace has no context controls, except on a
+	// phone held upright, where the title needs the room.
+	readonly summary?: string
+}
+
+// What the contextual panel of a workspace with filters shows: the filters, or the context.
+export type WorkspacePanelView = 'filters' | 'context'
+
 // Visibility of the contextual panel of a workspace.
 export interface WorkspacePanelState {
 	// Whether the panel is a docked column (wide screen) rather than a drawer.
@@ -41,13 +61,21 @@ export interface WorkspacePanelState {
 	readonly open: boolean
 	// Shows or hides the panel: the profile preference while docked, the drawer otherwise.
 	readonly setOpen: (open: boolean) => void
+	// What a panel with filters shows; a workspace without filters ignores it.
+	readonly view: WorkspacePanelView
+	// Chooses the view, leaving the panel shown or hidden.
+	readonly setView: (view: WorkspacePanelView) => void
+	// Shows a view in the panel, opening it.
+	readonly show: (view: WorkspacePanelView) => void
 }
 
-// Returns the visibility of a workspace's contextual panel. The drawer's state lives in the calling component.
-export function useWorkspacePanel(workspace: WorkspaceId): WorkspacePanelState {
+// Returns the visibility of a workspace's contextual panel, which opens on initialView when the workspace has filters.
+// The drawer's state and the view live in the calling component.
+export function useWorkspacePanel(workspace: WorkspaceId, initialView: WorkspacePanelView = 'context'): WorkspacePanelState {
 	const docked = useMediaQuery(WIDE_SCREEN)
 	const profiles = useSnapshot(profileState)
 	const [drawerOpen, setDrawerOpen] = useState(false)
+	const [view, setView] = useState(initialView)
 	const open = docked ? panelOpen(activeProfile(profiles).settings, workspace) : drawerOpen
 
 	function setOpen(value: boolean) {
@@ -55,7 +83,12 @@ export function useWorkspacePanel(workspace: WorkspaceId): WorkspacePanelState {
 		else setDrawerOpen(value)
 	}
 
-	return { docked, open, setOpen }
+	function show(value: WorkspacePanelView) {
+		setView(value)
+		setOpen(true)
+	}
+
+	return { docked, open, setOpen, view, setView, show }
 }
 
 export interface WorkspaceLayoutProps {
@@ -75,6 +108,9 @@ export interface WorkspaceLayoutProps {
 	readonly compactActions?: boolean
 	// Contextual panel; absent when the workspace has none.
 	readonly panel?: WorkspacePanel
+	// Filters of the workspace's search, which the panel shows in place of its context; the only content of a panel
+	// without one.
+	readonly filters?: WorkspaceFilters
 	// Visibility of the panel when the workspace's own controls also change it; the layout keeps its own otherwise.
 	readonly panelState?: WorkspacePanelState
 	// Tabs shown above the header, the content, and the panel, selecting the context all of them show.
@@ -84,24 +120,33 @@ export interface WorkspaceLayoutProps {
 }
 
 // Frame of a workspace.
-export function WorkspaceLayout({ workspace, title, context, contextFill = false, actions, compactActions = false, panel, panelState, tabs, children }: WorkspaceLayoutProps) {
-	const ownPanelState = useWorkspacePanel(workspace)
-	const { docked, open, setOpen } = panelState ?? ownPanelState
+export function WorkspaceLayout({ workspace, title, context, contextFill = false, actions, compactActions = false, panel, filters, panelState, tabs, children }: WorkspaceLayoutProps) {
+	const ownPanelState = useWorkspacePanel(workspace, 'filters')
+	const { docked, open, setOpen, view, show } = panelState ?? ownPanelState
+	// Whether the panel shows the filters, which are all it shows without a context.
+	const filtersShown = !!filters && (view === 'filters' || !panel)
+	const shown: WorkspacePanel | undefined = filters && filtersShown ? { title: 'Filters', content: filters.content, actions: filters.actions } : panel
 	const { route } = useSnapshot(routeState)
 	// A tool of the Tools workspace leads its title with the way back to the catalog.
 	const inTool = workspace === 'tools' && route.workspace === 'tools' && route.tool !== undefined
 	// A narrow panel that asked for a sheet stacks under the content instead of sliding over it.
-	const sheet = !docked && panel?.sheet === true
+	const sheet = !docked && shown?.sheet === true
+	const narrow = useMediaQuery(NARROW_SCREEN)
 	// Whether the actions go into the More actions menu: a narrow screen, and actions that do not already fit.
-	const menu = useMediaQuery(NARROW_SCREEN) && !compactActions && !!actions
+	const menu = narrow && !compactActions && !!actions
+	// Whether the header keeps the title and the actions on one line, the title cut short: a narrow screen without context
+	// controls, which would wrap under the title.
+	const oneLine = narrow && !context
+	// Search of the content shown, after the title, where there is room for it and no context controls.
+	const summary = !narrow && !context ? filters?.summary : undefined
 
 	// Clips rather than hides its overflow: a hidden box can still be scrolled by script or by focus, and the closed
 	// drawer waiting beside it would then pull the workspace sideways.
 	const frame = (
 		<section className={cn('relative flex min-h-0 min-w-0 flex-1 overflow-clip', sheet && 'flex-col')}>
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-				<header className="flex min-h-12 flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-100 bg-base-100 px-4 py-1">
-					<span className="flex min-w-0 flex-none items-center gap-2 text-sm">
+				<header className={cn('flex min-h-12 flex-none items-center gap-x-3 gap-y-1 border-b border-line-100 bg-base-100 px-4 py-1', oneLine ? 'flex-nowrap' : 'flex-wrap')}>
+					<span className={cn('flex min-w-0 items-center gap-2 text-sm', oneLine ? 'shrink' : 'flex-none')}>
 						{inTool && (
 							<>
 								<button
@@ -120,16 +165,30 @@ export function WorkspaceLayout({ workspace, title, context, contextFill = false
 						</h1>
 					</span>
 					{context && <div className={cn('flex min-w-0 items-center gap-2', contextFill && 'flex-1')}>{context}</div>}
-					<div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+					{summary && (
+						<span title={summary} className="min-w-0 flex-1 truncate text-xs text-ink-300">
+							{summary}
+						</span>
+					)}
+					<div className={cn('ml-auto flex flex-wrap items-center justify-end gap-1', oneLine && 'flex-none')}>
 						{menu ? <ActionsMenu>{actions}</ActionsMenu> : actions}
+						{filters && (
+							<IconButton
+								icon="filter"
+								label={filters.pending ? 'Filters (edited, not searched)' : 'Filters'}
+								pressed={open && filtersShown}
+								className={cn(filters.pending && 'after:absolute after:top-1.5 after:right-1.5 after:size-1.5 after:rounded-full after:bg-accent')}
+								onClick={() => (!open || !filtersShown ? show('filters') : panel ? show('context') : setOpen(false))}
+							/>
+						)}
 						{panel && <IconButton icon="panel" label={open ? 'Hide panel' : 'Show panel'} pressed={open} onClick={() => setOpen(!open)} />}
 					</div>
 				</header>
 				<div className="relative min-h-0 flex-1 overflow-hidden">{children}</div>
 			</div>
-			{panel && (
-				<ContextualPanel title={panel.title} actions={panel.actions} open={open} docked={docked} sheet={sheet} onClose={() => setOpen(false)}>
-					{panel.content}
+			{shown && (
+				<ContextualPanel title={shown.title} actions={shown.actions} open={open} docked={docked} sheet={sheet} onClose={() => setOpen(false)}>
+					{shown.content}
 				</ContextualPanel>
 			)}
 		</section>

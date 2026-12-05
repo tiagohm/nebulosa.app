@@ -3,6 +3,7 @@ import { useSnapshot } from 'valtio'
 import { formatClockTime, formatDateTime, formatDegrees, formatDuration, formatFixed, formatFullTurn, formatKilometers } from '../../format'
 import { type GeographicLocation, openObservingSites } from '../../location/site'
 import type { DisplayZone } from '../../location/zone'
+import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { EmptyState } from '../../shell/WorkspaceLayout'
 import { Button } from '../../ui/Button'
 import { CHART_TEXT_PX, useFrameWidth } from '../../ui/chart'
@@ -19,7 +20,7 @@ import { QualityRow } from './SatelliteDetailsPanel'
 // Passes tab of Artificial Satellites: the passes of the satellite selected above a minimum altitude over the observing
 // site of the active profile, in a window from now or from the Sky's time, each with the parts in which it can be seen
 // (sunlit while the Sun is below the twilight limit), its times in the display zone. They are searched when the view
-// shows a satellite without them; the form refines the search. Only visible passes are listed unless the daylight ones
+// shows a satellite without them; the filters in the contextual panel refine the search. Only visible passes are listed unless the daylight ones
 // are asked for, and a window without a visible pass says so with the ways to widen it. A pass cut by the window says so
 // instead of showing a start or an end, and the culmination is the highest point, not a meridian transit. The profile of
 // the pass selected is drawn above the table as altitude against time.
@@ -38,30 +39,50 @@ const PROFILE_POINTS = 64
 // Twilight limits offered.
 const TWILIGHTS = Object.keys(TWILIGHT_LIMITS) as TwilightLimit[]
 
-// Search form of the passes, for observer, the active profile's site (absent without one).
-function PassForm({ observer }: { readonly observer?: GeographicLocation }) {
-	const { passDraft, passesLoading, selectedId } = useSnapshot(artificialSatellitesState)
+// Properties of the filters of the passes.
+interface SatellitePassFiltersProps {
+	// Identifier of the form, which the Find button of the panel's header submits.
+	readonly formId: string
+	// Observing site of the active profile, which the passes are for; absent without one.
+	readonly observer?: GeographicLocation
+	// Called once a search started, so the passes it predicts can own the screen.
+	readonly onSearched: () => void
+}
+
+// Filters of the passes, a section of the contextual panel.
+export function SatellitePassFilters({ formId, observer, onSearched }: SatellitePassFiltersProps) {
+	const { passDraft } = useSnapshot(artificialSatellitesState)
 	const draft = artificialSatellitesState.passDraft
 
 	return (
 		<form
+			id={formId}
 			onSubmit={(event) => {
 				event.preventDefault()
 				void loadSatellitePasses(artificialSatellitesState, observer)
+				onSearched()
 			}}
-			className="flex flex-none flex-wrap items-end gap-2 border-b border-line-100 bg-base-100 px-4 py-3"
 		>
-			<SegmentedControl label="From" options={['now', 'sky'] as const} value={passDraft.start} format={(value) => (value === 'now' ? 'Now' : 'Sky Time')} onChange={(value) => (draft.start = value)} />
-			<NumberInput label="Days" className="w-24" min={1} max={MAX_PASS_DAYS} value={passDraft.days} onChange={(value) => (draft.days = value)} />
-			<NumberInput label="Minimum altitude" suffix="°" className="w-36" min={0} max={89} value={passDraft.minAltitude} onChange={(value) => (draft.minAltitude = value)} />
-			<Select label="Twilight" className="w-52 max-w-full flex-none" options={TWILIGHTS} value={passDraft.twilight} format={(value) => TWILIGHT_LABELS[value]} onChange={(value) => (draft.twilight = value)} />
-			<span className="flex h-9.5 items-center">
+			<CollapsibleSection id="artificialSatellites.passes" title="Passes" summary={`${passDraft.days} days · ≥ ${passDraft.minAltitude}°`}>
+				<SegmentedControl label="From" options={['now', 'sky'] as const} value={passDraft.start} format={(value) => (value === 'now' ? 'Now' : 'Sky Time')} onChange={(value) => (draft.start = value)} />
+				<NumberInput label="Days" min={1} max={MAX_PASS_DAYS} value={passDraft.days} onChange={(value) => (draft.days = value)} />
+				<NumberInput label="Minimum altitude" suffix="°" min={0} max={89} value={passDraft.minAltitude} onChange={(value) => (draft.minAltitude = value)} />
+				<Select label="Twilight" options={TWILIGHTS} value={passDraft.twilight} format={(value) => TWILIGHT_LABELS[value]} onChange={(value) => (draft.twilight = value)} />
 				<Checkbox label="Daylight passes too" checked={passDraft.showAll} onChange={(value) => (draft.showAll = value)} />
-			</span>
-			<Button type="submit" className="ml-auto" disabled={passesLoading || !selectedId || !observer} title={!selectedId ? 'Search for a satellite first.' : !observer ? 'Set the observing site of the profile.' : undefined}>
-				Find
-			</Button>
+			</CollapsibleSection>
 		</form>
+	)
+}
+
+// Find button of the panel's header, which submits the filters of the passes of the form formId, for observer, the
+// active profile's site (absent without one).
+export function SatellitePassFindButton({ formId, observer }: { readonly formId: string; readonly observer?: GeographicLocation }) {
+	const { passesLoading, selectedId } = useSnapshot(artificialSatellitesState)
+
+	return (
+		<Button type="submit" form={formId} disabled={passesLoading || !selectedId || !observer} title={!selectedId ? 'Search for a satellite first.' : !observer ? 'Set the observing site of the profile.' : undefined}>
+			Find
+		</Button>
 	)
 }
 
@@ -210,7 +231,6 @@ export function SatellitePasses({ observer, zone }: SatellitePassesProps) {
 
 	return (
 		<div className="flex h-full min-h-0 flex-col overflow-y-auto">
-			<PassForm observer={observer} />
 			{!selectedId && <EmptyState title="No satellite selected" description="Search for a satellite in the toolbar, or choose a pass tonight." />}
 			{selectedId && !observer && <EmptyState title="No observing site" description="Passes are predicted for the observing site of the profile." action={<Button onClick={() => openObservingSites()}>Set Location</Button>} />}
 			{passesError && <EmptyState title="No passes could be predicted" description={passesError} action={<Button onClick={retry}>Retry</Button>} />}

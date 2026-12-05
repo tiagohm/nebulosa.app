@@ -179,6 +179,11 @@ interface MinorBodyFinderTableProps {
 	readonly site: SiteLocation
 }
 
+interface MinorBodyFinderListProps extends MinorBodyFinderTableProps {
+	// Shows the filters in the contextual panel.
+	readonly onOpenFilters: () => void
+}
+
 // Seconds since a read started, while it runs.
 function useElapsedSeconds(since: number | undefined) {
 	const now = useNow(since !== undefined)
@@ -371,7 +376,7 @@ function FailureActions({ retry, offline }: { readonly retry: boolean; readonly 
 }
 
 // Bodies of the page shown, or why there are none.
-export function MinorBodyFinderTable({ timeZone, site }: MinorBodyFinderTableProps) {
+export function MinorBodyFinderTable({ timeZone, site, onOpenFilters }: MinorBodyFinderListProps) {
 	const { result, loading, loadingSince, stale, error, enrichmentError, selectingKernels } = useSnapshot(minorBodyFinderState)
 	const elapsed = useElapsedSeconds(loadingSince)
 	const rows = result?.rows ?? []
@@ -397,7 +402,13 @@ export function MinorBodyFinderTable({ timeZone, site }: MinorBodyFinderTablePro
 				</div>
 			)}
 			{notice && rows.length === 0 && <EmptyState title={notice.title} description={notice.description} action={<FailureActions retry={notice.retry} offline={notice.offline} />} />}
-			{!error && !result && <EmptyState title={loading ? `Asking JPL, ${elapsed} s` : 'No search yet'} description={loading ? 'A broad search can take about 30 s; the JPL requests of the Sky go ahead of it.' : 'Set the night and the filters, then Search.'} />}
+			{!error && !result && (
+				<EmptyState
+					title={loading ? `Asking JPL, ${elapsed} s` : 'No search yet'}
+					description={loading ? 'A broad search can take about 30 s; the JPL requests of the Sky go ahead of it.' : 'Set the night and the filters, then Search.'}
+					action={loading ? undefined : <Button onClick={onOpenFilters}>Filters</Button>}
+				/>
+			)}
 			{!error && result && rows.length === 0 && (
 				<EmptyState
 					title="No object matches"

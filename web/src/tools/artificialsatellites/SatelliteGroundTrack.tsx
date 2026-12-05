@@ -5,6 +5,7 @@ import { useSnapshot } from 'valtio'
 import { formatClockTime, formatDateTime, formatDuration, formatFixed, formatGeographic, formatKilometers, formatSpeed } from '../../format'
 import type { GeographicLocation } from '../../location/site'
 import type { DisplayZone } from '../../location/zone'
+import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { EmptyState } from '../../shell/WorkspaceLayout'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
@@ -98,8 +99,7 @@ interface SatelliteGroundTrackProps {
 // Ground Track tab.
 export function SatelliteGroundTrack({ observer, zone }: SatelliteGroundTrackProps) {
 	const state = useSnapshot(artificialSatellitesState)
-	const { groundTrackDraft, groundTrack: track, groundTrackAnchor: anchor, groundTrackLoading: loading, groundTrackError: error, groundTrackCursor: cursor, groundTrackLayers: layers, selectedId, details } = state
-	const draft = artificialSatellitesState.groundTrackDraft
+	const { groundTrack: track, groundTrackAnchor: anchor, groundTrackLoading: loading, groundTrackError: error, groundTrackCursor: cursor, groundTrackLayers: layers, selectedId, details } = state
 	const timeZone = zone.zone
 	const name = details?.object.name ?? selectedId ?? 'satellite'
 	const instant = groundTrackInstant(state)
@@ -129,19 +129,6 @@ export function SatelliteGroundTrack({ observer, zone }: SatelliteGroundTrackPro
 
 	return (
 		<div className="flex h-full min-h-0 flex-col">
-			<form
-				onSubmit={(event) => {
-					event.preventDefault()
-					void loadSatelliteGroundTrack(artificialSatellitesState)
-				}}
-				className="flex flex-none flex-wrap items-end gap-2 border-b border-line-100 bg-base-100 px-4 py-3"
-			>
-				<SegmentedControl label="From" options={['now', 'sky'] as const} value={groundTrackDraft.start} format={(value) => (value === 'now' ? 'Now' : 'Sky Time')} onChange={(value) => (draft.start = value)} />
-				<NumberInput label="Orbits after" className="w-32" min={1} max={MAX_GROUND_TRACK_ORBITS} step={1} value={groundTrackDraft.orbits} onChange={(value) => (draft.orbits = value)} />
-				<Button type="submit" className="ml-auto" disabled={loading}>
-					Compute
-				</Button>
-			</form>
 			<div className="relative isolate min-h-0 flex-1 bg-base-000">
 				<WorldMap ref={mapRef} className="size-full">
 					{overlay}
@@ -253,5 +240,46 @@ function Readout({ label, secondary = false, children }: ReadoutProps) {
 			{label && <span className="mr-1.5 text-ink-300">{label}</span>}
 			{children}
 		</span>
+	)
+}
+
+// Properties of the filters of the ground track.
+interface SatelliteGroundTrackFiltersProps {
+	// Identifier of the form, which the Compute button of the panel's header submits.
+	readonly formId: string
+	// Called once a computation started, so the track it reads can own the screen.
+	readonly onSearched: () => void
+}
+
+// Filters of the ground track, a section of the contextual panel: the instant it starts from and the orbits after it.
+export function SatelliteGroundTrackFilters({ formId, onSearched }: SatelliteGroundTrackFiltersProps) {
+	const { groundTrackDraft } = useSnapshot(artificialSatellitesState)
+	const draft = artificialSatellitesState.groundTrackDraft
+
+	return (
+		<form
+			id={formId}
+			onSubmit={(event) => {
+				event.preventDefault()
+				void loadSatelliteGroundTrack(artificialSatellitesState)
+				onSearched()
+			}}
+		>
+			<CollapsibleSection id="artificialSatellites.groundTrack" title="Ground Track" summary={`${groundTrackDraft.start === 'now' ? 'Now' : 'Sky Time'} · ${groundTrackDraft.orbits} orbits`}>
+				<SegmentedControl label="From" options={['now', 'sky'] as const} value={groundTrackDraft.start} format={(value) => (value === 'now' ? 'Now' : 'Sky Time')} onChange={(value) => (draft.start = value)} />
+				<NumberInput label="Orbits after" min={1} max={MAX_GROUND_TRACK_ORBITS} step={1} value={groundTrackDraft.orbits} onChange={(value) => (draft.orbits = value)} />
+			</CollapsibleSection>
+		</form>
+	)
+}
+
+// Compute button of the panel's header, which submits the filters of the ground track of the form formId.
+export function SatelliteGroundTrackComputeButton({ formId }: { readonly formId: string }) {
+	const { groundTrackLoading, selectedId } = useSnapshot(artificialSatellitesState)
+
+	return (
+		<Button type="submit" form={formId} disabled={groundTrackLoading || !selectedId} title={!selectedId ? 'Search for a satellite first.' : undefined}>
+			Compute
+		</Button>
 	)
 }

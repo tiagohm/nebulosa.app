@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { activeSite, locationKey, siteState } from '../../location/site'
 import { useActiveSite, useDisplayZone } from '../../location/useLocation'
 import { activeProfile, profileState, satelliteFavorites } from '../../profile/profile'
 import { satelliteCatalogState } from '../../satellites/satellites'
 import { routeState } from '../../shell/route'
-import { EmptyState, WorkspaceLayout } from '../../shell/WorkspaceLayout'
+import { EmptyState, useWorkspacePanel, type WorkspaceFilters, WorkspaceLayout } from '../../shell/WorkspaceLayout'
 import { takesKeys } from '../../sky/shortcuts'
 import { IconButton } from '../../ui/IconButton'
 import { Popover } from '../../ui/Popover'
@@ -28,19 +28,19 @@ import {
 	tonightKey,
 } from './artificialsatellites'
 import { SatelliteDetailsPanel } from './SatelliteDetailsPanel'
-import { SatelliteEphemeris } from './SatelliteEphemeris'
-import { SatelliteGroundTrack } from './SatelliteGroundTrack'
+import { SatelliteEphemeris, SatelliteEphemerisComputeButton, SatelliteEphemerisFilters } from './SatelliteEphemeris'
+import { SatelliteGroundTrack, SatelliteGroundTrackComputeButton, SatelliteGroundTrackFilters } from './SatelliteGroundTrack'
 import { SatelliteImport } from './SatelliteImport'
-import { SatellitePasses } from './SatellitePasses'
+import { SatellitePasses, SatellitePassFilters, SatellitePassFindButton } from './SatellitePasses'
 import { SatelliteSearch } from './SatelliteSearch'
 import { SatelliteSettings } from './SatelliteSettings'
-import { SatelliteTonight, tonightGroups } from './SatelliteTonight'
+import { SatelliteTonight, SatelliteTonightFilters, SatelliteTonightFindButton, tonightGroups } from './SatelliteTonight'
 
 // Artificial Satellites tool: tonight's visible passes of the profile's favorites or of a downloaded group, the view it
 // opens on, and the passes and ephemeris of the satellite selected for the observing site of the active profile (the
 // tool has no place of its own), with its position now read again every 5 seconds, and its ground track on the world
-// map, which follows the real time on the same tick. Each view computes its predictions when it is shown; their forms
-// only refine them. Civil times are shown in the profile's display zone. A toolbar above the views holds the satellite
+// map, which follows the real time on the same tick. Each view computes its predictions when it is shown; its filters,
+// in the contextual panel in place of the details, only refine them; Find and Compute close the drawer. Civil times are shown in the profile's display zone. A toolbar above the views holds the satellite
 // search (the server's catalog and the profile's favorites, as the Sky's search; / focuses it), which selects a
 // satellite in whatever view is shown, and the views, a segmented control that scrolls sideways when it does not fit.
 // The workspace actions hold the Import Elements popover and the CelesTrak Groups, downloaded on request or
@@ -70,6 +70,8 @@ export function ArtificialSatellites() {
 	const linked = route.route.workspace === 'tools' ? route.route.satellite : undefined
 	const [importOpen, setImportOpen] = useState(false)
 	const [settingsOpen, setSettingsOpen] = useState(false)
+	const panelState = useWorkspacePanel('tools')
+	const formId = useId()
 
 	// Follows the place of the observing site, which every prediction is for; its name and zone never ask again.
 	useEffect(() => followSatelliteObserver(artificialSatellitesState, observer), [observerKey])
@@ -154,6 +156,20 @@ export function ArtificialSatellites() {
 		</div>
 	)
 
+	// Lets the predictions a search computes own the screen: the drawer closes, the docked panel keeps the filters.
+	const searched = () => {
+		if (!panelState.docked) panelState.setOpen(false)
+	}
+	const filters: Record<typeof state.tab, WorkspaceFilters> = {
+		tonight: {
+			content: <SatelliteTonightFilters formId={formId} observer={observer} favorites={favorites} source={source} groups={groups} inputKey={inputKey} onSearched={searched} />,
+			actions: <SatelliteTonightFindButton formId={formId} observer={observer} favorites={favorites} source={source} />,
+		},
+		passes: { content: <SatellitePassFilters formId={formId} observer={observer} onSearched={searched} />, actions: <SatellitePassFindButton formId={formId} observer={observer} /> },
+		groundTrack: { content: <SatelliteGroundTrackFilters formId={formId} onSearched={searched} />, actions: <SatelliteGroundTrackComputeButton formId={formId} /> },
+		ephemeris: { content: <SatelliteEphemerisFilters formId={formId} observer={observer} onSearched={searched} />, actions: <SatelliteEphemerisComputeButton formId={formId} /> },
+	}
+
 	const settingsModal = <SatelliteSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} timeZone={zone.zone} />
 	const actions = (
 		<>
@@ -165,7 +181,7 @@ export function ArtificialSatellites() {
 	)
 
 	return (
-		<WorkspaceLayout workspace="tools" title="Artificial Satellites" actions={actions} compactActions panel={{ title: 'Satellite', content: panel ?? <EmptyState title="No satellite selected" description="Search for a satellite, or choose a pass tonight." /> }}>
+		<WorkspaceLayout workspace="tools" title="Artificial Satellites" actions={actions} compactActions filters={filters[state.tab]} panelState={panelState} panel={{ title: 'Satellite', content: panel ?? <EmptyState title="No satellite selected" description="Search for a satellite, or choose a pass tonight." /> }}>
 			<div className="flex h-full min-h-0 flex-col">
 				{toolbar}
 				<div className="min-h-0 flex-1">{views[state.tab]}</div>

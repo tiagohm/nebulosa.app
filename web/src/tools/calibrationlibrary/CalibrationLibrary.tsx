@@ -100,7 +100,8 @@ import { EvidencedReadout, openInImages } from './parts'
 // every build makes a new master, told apart by its id and date, and can be cancelled until it publishes. Removing a frame or
 // a group, after a confirmation, takes it out of the library and deletes its files only when the operator asks, as this
 // browser remembers; deleting a master takes its file. Every frame and master is recorded against the equipment of a camera, which an
-// import asks for, the filters and lists name, and the coverage groups by.
+// import asks for, the filters and lists name, and the coverage groups by. The filters of the list shown, applied as they
+// change, are in the contextual panel in place of the details of what is selected.
 
 // Fields of the recipe form.
 interface RecipeForm {
@@ -155,10 +156,11 @@ export function CalibrationLibrary() {
 	const filter = { kind: kind === 'all' ? undefined : kind, cameraId: cameraId || undefined, search: search || undefined }
 	const panelState = useWorkspacePanel('tools')
 
-	// Shows something in the panel, which a narrow screen keeps closed until then.
+	// Shows something in the panel, in place of the filters, which a narrow screen keeps closed until then.
 	function select(next: Selection) {
 		setSelection(next)
-		if (!panelState.docked) panelState.setOpen(true)
+		if (panelState.docked) panelState.setView('context')
+		else panelState.show('context')
 	}
 
 	// A link from a wizard shows its group, whichever section was open.
@@ -220,16 +222,20 @@ export function CalibrationLibrary() {
 		</Actions>
 	)
 
+	// Filters of the lists, applied as they change.
+	const filters = (
+		<CollapsibleSection id="calibrationLibrary.filters" title="Lists" summary={[kind === 'all' ? 'All Types' : KIND_LABELS[kind], cameraId ? cameraName(inventoryCameras, cameraId) : 'All Cameras'].join(' · ')}>
+			<Select label="Frame type" options={KIND_FILTERS} value={kind} format={(option) => (option === 'all' ? 'All Types' : KIND_LABELS[option])} onChange={change(setKind)} />
+			<Select label="Camera" options={cameras} value={cameraId} format={(option) => (option ? cameraName(inventoryCameras, option) : 'All Cameras')} onChange={change(setCameraId)} />
+			{section === 'frames' && <TextInput label="Search" value={search} onChange={(event) => change(setSearch)(event.target.value)} />}
+		</CollapsibleSection>
+	)
+
 	return (
-		<WorkspaceLayout workspace="tools" title="Calibration Library" actions={actions} panelState={panelState} panel={panel ? { title: 'Details', content: panel } : undefined}>
+		<WorkspaceLayout workspace="tools" title="Calibration Library" actions={actions} panelState={panelState} panel={panel ? { title: 'Details', content: panel } : undefined} filters={{ content: filters }}>
 			<div className="flex h-full flex-col gap-3 overflow-y-auto bg-base-000 p-3">
 				{runtime.errors.refresh && <Notice error>{formatSentence(runtime.errors.refresh)}</Notice>}
-				<div className="flex flex-wrap items-end gap-3">
-					<SegmentedControl options={LIBRARY_SECTIONS} value={section} format={(option) => SECTION_LABELS[option]} onChange={change(setSection)} />
-					<Select label="Frame type" className="w-36 flex-none" options={KIND_FILTERS} value={kind} format={(option) => (option === 'all' ? 'All Types' : KIND_LABELS[option])} onChange={change(setKind)} />
-					<Select label="Camera" className="w-52 flex-none" options={cameras} value={cameraId} format={(option) => (option ? cameraName(inventoryCameras, option) : 'All Cameras')} onChange={change(setCameraId)} />
-					{section === 'frames' && <TextInput label="Search" className="w-52 flex-none" value={search} onChange={(event) => change(setSearch)(event.target.value)} />}
-				</div>
+				<SegmentedControl className="self-start" options={LIBRARY_SECTIONS} value={section} format={(option) => SECTION_LABELS[option]} onChange={change(setSection)} />
 				{section === 'library' && <GroupsView filtered={filtered} selected={selection?.type === 'group' ? selection.groupId : undefined} onSelect={selectGroup} />}
 				{section === 'frames' && <FramesView selected={selection?.type === 'source' ? selection.sourceId : undefined} onSelect={(sourceId) => select({ type: 'source', sourceId })} />}
 				{section === 'masters' && <MastersView filtered={filtered} selection={selection} onSelect={selectMaster} />}

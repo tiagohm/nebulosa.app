@@ -91,10 +91,12 @@ interface MinorBodyCatalogProps {
 	readonly timeZone: string
 	// Active observing site of the profile; absent without one, when the evening cannot be searched.
 	readonly site?: SiteLocation
+	// Shows the filters in the contextual panel.
+	readonly onOpenFilters: () => void
 }
 
 // Recent discoveries of the page shown, or why there are none.
-export function MinorBodyCatalog({ timeZone, site }: MinorBodyCatalogProps) {
+export function MinorBodyCatalog({ timeZone, site, onOpenFilters }: MinorBodyCatalogProps) {
 	const { catalogResult, catalogLoading, catalogError, loadingSince, draft } = useSnapshot(minorBodyFinderState)
 	const now = useNow(loadingSince !== undefined)
 	const elapsed = loadingSince === undefined ? 0 : Math.max(0, Math.round((now - loadingSince) / 1000))
@@ -150,7 +152,9 @@ export function MinorBodyCatalog({ timeZone, site }: MinorBodyCatalogProps) {
 					{notice.retry && <Button onClick={() => void loadMinorBodyCatalog(minorBodyFinderState)}>Retry</Button>}
 				</div>
 			)}
-			{!catalogResult && !notice && <EmptyState title={catalogLoading ? `Reading from SBDB, ${elapsed} s` : 'No search yet'} description={catalogLoading ? undefined : 'Choose the span of "First observed" and Search. No night is needed.'} />}
+			{!catalogResult && !notice && (
+				<EmptyState title={catalogLoading ? `Reading from SBDB, ${elapsed} s` : 'No search yet'} description={catalogLoading ? undefined : 'Choose the span of "First observed" and Search. No night is needed.'} action={catalogLoading ? undefined : <Button onClick={onOpenFilters}>Filters</Button>} />
+			)}
 			{catalogResult && rows.length === 0 && !catalogLoading && <EmptyState title="No recent discovery matches" description="Widen the span or clear the object filters." />}
 			{rows.length > 0 && (
 				<Table className={cn('flex-1 rounded-none border-0 transition-opacity duration-150', catalogLoading && 'opacity-60')} columns={COLUMNS}>

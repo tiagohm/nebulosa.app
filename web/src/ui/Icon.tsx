@@ -38,6 +38,8 @@ export const ICONS = {
 	streak: 'M4 20L20 4M9 20L20 9M4 15L15 4',
 	meteor: 'M16.5 6a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M15.5 8.5L4 20M14 6.5L8 12.5M17.5 10L11.5 16',
 	sliders: 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4',
+	// A funnel: the filters of a search.
+	filter: 'M4 5h16l-6 7.5V19l-4 2v-8.5z',
 	calculator: 'M6 3h12v18H6zM9 7h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01',
 	compass: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M15.5 8.5l-2 5l-5 2l2-5z',
 	// The dashed meridian, a target east of it, and the arc it tracks across the meridian with its direction.

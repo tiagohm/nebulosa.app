@@ -3,6 +3,7 @@ import { useSnapshot } from 'valtio'
 import { formatCivilDate, formatClockTime, formatDegrees, formatDuration, formatFullTurn, formatSpan } from '../../format'
 import { openObservingSites, type SiteLocation } from '../../location/site'
 import type { DisplayZone } from '../../location/zone'
+import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { EmptyState } from '../../shell/WorkspaceLayout'
 import { Button } from '../../ui/Button'
 import { Notice } from '../../ui/Notice'
@@ -15,7 +16,7 @@ import { artificialSatellitesState, highestVisiblePoint, loadTonight, selectSate
 // Tonight view of Artificial Satellites, the one the tool opens on: the passes of the profile's favorites, or of the
 // members of a downloaded group, that can be seen tonight from the observing site of the active profile (sunlit while
 // the Sun is below the twilight limit), in the order they appear, each with how long until it does. What is listed is
-// chosen at once; the altitude and the twilight wait for Find. Choosing a pass selects its satellite, whose
+// chosen at once; the altitude and the twilight, in the contextual panel, wait for Find. Choosing a pass selects its satellite, whose
 // details are the contextual panel; its passes over more days are one view away. Times are in the display zone.
 
 // Interval of the countdowns, in milliseconds: the nearest minute is enough to plan by.
@@ -124,9 +125,8 @@ interface SatelliteTonightProps {
 
 // Tonight view.
 export function SatelliteTonight({ observer, zone, favorites, source, groups, inputKey }: SatelliteTonightProps) {
-	const { tonightDraft, tonight, tonightLoading, tonightError, tonightSelected } = useSnapshot(artificialSatellitesState)
+	const { tonight, tonightLoading, tonightError, tonightSelected } = useSnapshot(artificialSatellitesState)
 	const now = useNow(!!tonight, COUNTDOWN_INTERVAL_MS)
-	const draft = artificialSatellitesState.tonightDraft
 	const timeZone = zone.zone
 	const find = () => void loadTonight(artificialSatellitesState, source, favorites, observer, inputKey)
 	const selected = tonightSelected === undefined ? undefined : tonight?.passes[tonightSelected]
@@ -138,20 +138,6 @@ export function SatelliteTonight({ observer, zone, favorites, source, groups, in
 
 	return (
 		<div className="flex h-full min-h-0 flex-col overflow-y-auto">
-			<form
-				onSubmit={(event) => {
-					event.preventDefault()
-					find()
-				}}
-				className="flex flex-none flex-wrap items-end gap-2 border-b border-line-100 bg-base-100 px-4 py-3"
-			>
-				<Select label="List" className="w-56 max-w-full flex-none" options={['', ...groups.map((group) => group.key)]} value={source} format={(key) => labelOf(key) ?? 'Favorites'} onChange={(key) => (artificialSatellitesState.tonightSource = key)} />
-				<NumberInput label="Minimum altitude" suffix="°" className="w-36" min={0} max={89} value={tonightDraft.minAltitude} onChange={(value) => (draft.minAltitude = value)} />
-				<Select label="Twilight" className="w-52 max-w-full flex-none" options={TWILIGHTS} value={tonightDraft.twilight} format={(value) => TWILIGHT_LABELS[value]} onChange={(value) => (draft.twilight = value)} />
-				<Button type="submit" className="ml-auto" disabled={tonightLoading || noFavorites} title={noFavorites ? 'Mark satellites as favorites first, or list a group.' : undefined}>
-					Find
-				</Button>
-			</form>
 			{noFavorites && (
 				<EmptyState
 					title="No favorite satellites"
@@ -201,5 +187,50 @@ export function SatelliteTonight({ observer, zone, favorites, source, groups, in
 				</div>
 			)}
 		</div>
+	)
+}
+
+// Properties of the filters of Tonight.
+interface SatelliteTonightFiltersProps extends Omit<SatelliteTonightProps, 'zone'> {
+	// Identifier of the form, which the Find button of the panel's header submits.
+	readonly formId: string
+	// Called once a search started, so the passes it predicts can own the screen.
+	readonly onSearched: () => void
+}
+
+// Filters of Tonight, a section of the contextual panel: the list, chosen at once, and the altitude and twilight, which
+// wait for Find.
+export function SatelliteTonightFilters({ formId, observer, favorites, source, groups, inputKey, onSearched }: SatelliteTonightFiltersProps) {
+	const { tonightDraft } = useSnapshot(artificialSatellitesState)
+	const draft = artificialSatellitesState.tonightDraft
+	const labelOf = (key: TonightSource) => (key ? (groups.find((group) => group.key === key)?.label ?? key) : undefined)
+
+	return (
+		<form
+			id={formId}
+			onSubmit={(event) => {
+				event.preventDefault()
+				void loadTonight(artificialSatellitesState, source, favorites, observer, inputKey)
+				onSearched()
+			}}
+		>
+			<CollapsibleSection id="artificialSatellites.tonight" title="Tonight" summary={`${labelOf(source) ?? 'Favorites'} · ≥ ${tonightDraft.minAltitude}°`}>
+				<Select label="List" options={['', ...groups.map((group) => group.key)]} value={source} format={(key) => labelOf(key) ?? 'Favorites'} onChange={(key) => (artificialSatellitesState.tonightSource = key)} />
+				<NumberInput label="Minimum altitude" suffix="°" min={0} max={89} value={tonightDraft.minAltitude} onChange={(value) => (draft.minAltitude = value)} />
+				<Select label="Twilight" options={TWILIGHTS} value={tonightDraft.twilight} format={(value) => TWILIGHT_LABELS[value]} onChange={(value) => (draft.twilight = value)} />
+			</CollapsibleSection>
+		</form>
+	)
+}
+
+// Find button of the panel's header, which submits the filters of Tonight of the form formId.
+export function SatelliteTonightFindButton({ formId, observer, favorites, source }: { readonly formId: string; readonly observer?: SiteLocation; readonly favorites: readonly string[]; readonly source: TonightSource }) {
+	const { tonightLoading } = useSnapshot(artificialSatellitesState)
+	const noFavorites = !source && favorites.length === 0
+
+	return (
+		<Button type="submit" form={formId} disabled={tonightLoading || noFavorites || !observer} title={!observer ? 'Set the observing site of the profile.' : noFavorites ? 'Mark satellites as favorites first, or list a group.' : undefined}>
+			Find
+		</Button>
 	)
 }

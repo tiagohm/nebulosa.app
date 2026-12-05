@@ -1,8 +1,7 @@
 import type { MinorBodyDetails, MinorBodyPublishedValue } from 'api'
-import type { ReactNode } from 'react'
 import { MISSING } from '../format'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
-import { DataRow } from '../ui/DataRow'
+import { DataRow, OptionalDataRow } from '../ui/DataRow'
 import { Notice } from '../ui/Notice'
 
 // Sections of an inspector that show what SBDB publishes about a minor body (its orbit solution, physical parameters,
@@ -32,11 +31,6 @@ function PublishedValues({ values }: { readonly values: readonly MinorBodyPublis
 	))
 }
 
-// Datum shown only when there is a value.
-export function OptionalDatum({ label, children }: { readonly label: string; readonly children?: ReactNode }) {
-	return children === undefined || children === '' ? null : <DataRow label={label}>{children}</DataRow>
-}
-
 interface DetailsSectionProps {
 	// What SBDB publishes about the body.
 	readonly details: MinorBodyDetails
@@ -55,14 +49,14 @@ export function MinorBodyOrbitSection({ details: { orbit }, idPrefix }: DetailsS
 			<DataRow label="Frame">{orbit.equinox}</DataRow>
 			<PublishedValues values={orbit.elements} />
 			<PublishedValues values={orbit.model} />
-			<OptionalDatum label="Earth MOID">{orbit.moid && `${orbit.moid} au`}</OptionalDatum>
-			<OptionalDatum label="Jupiter MOID">{orbit.moidJupiter && `${orbit.moidJupiter} au`}</OptionalDatum>
-			<OptionalDatum label="Tisserand (Jupiter)">{orbit.tisserandJupiter}</OptionalDatum>
-			<OptionalDatum label="Condition code">{orbit.conditionCode}</OptionalDatum>
-			<OptionalDatum label="Residual RMS">{orbit.rms}</OptionalDatum>
-			<OptionalDatum label="Ephemeris">{orbit.planetaryEphemeris}</OptionalDatum>
-			<OptionalDatum label="Perturbers">{orbit.smallBodyEphemeris}</OptionalDatum>
-			<OptionalDatum label="Valid until">{orbit.notValidAfter}</OptionalDatum>
+			<OptionalDataRow label="Earth MOID">{orbit.moid && `${orbit.moid} au`}</OptionalDataRow>
+			<OptionalDataRow label="Jupiter MOID">{orbit.moidJupiter && `${orbit.moidJupiter} au`}</OptionalDataRow>
+			<OptionalDataRow label="Tisserand (Jupiter)">{orbit.tisserandJupiter}</OptionalDataRow>
+			<OptionalDataRow label="Condition code">{orbit.conditionCode}</OptionalDataRow>
+			<OptionalDataRow label="Residual RMS">{orbit.rms}</OptionalDataRow>
+			<OptionalDataRow label="Ephemeris">{orbit.planetaryEphemeris}</OptionalDataRow>
+			<OptionalDataRow label="Perturbers">{orbit.smallBodyEphemeris}</OptionalDataRow>
+			<OptionalDataRow label="Valid until">{orbit.notValidAfter}</OptionalDataRow>
 			{orbit.comment && <Notice>{orbit.comment}</Notice>}
 			<Notice>{MOID_NOTE}</Notice>
 		</CollapsibleSection>
@@ -86,18 +80,18 @@ export function MinorBodyObservationsSection({ details, idPrefix }: DetailsSecti
 
 	return (
 		<CollapsibleSection id={`${idPrefix}.observations`} title="Observations & Discovery" summary={`${orbit.observations} observations`} defaultOpen={false}>
-			<OptionalDatum label="Discovered">{discovery?.date}</OptionalDatum>
-			<OptionalDatum label="At">{discovery?.location}</OptionalDatum>
-			<OptionalDatum label="By">{discovery?.who}</OptionalDatum>
+			<OptionalDataRow label="Discovered">{discovery?.date}</OptionalDataRow>
+			<OptionalDataRow label="At">{discovery?.location}</OptionalDataRow>
+			<OptionalDataRow label="By">{discovery?.who}</OptionalDataRow>
 			{discovery?.narrative && <Notice>{discovery.narrative}</Notice>}
 			{discovery?.citation && <Notice>{discovery.citation}</Notice>}
 			{alternateDesignations.length > 0 && <DataRow label="Also">{alternateDesignations.join(', ')}</DataRow>}
 			<DataRow label="First observation">{orbit.firstObservation}</DataRow>
 			<DataRow label="Last observation">{orbit.lastObservation}</DataRow>
-			<OptionalDatum label="Data arc">{orbit.dataArc && `${orbit.dataArc} days`}</OptionalDatum>
+			<OptionalDataRow label="Data arc">{orbit.dataArc && `${orbit.dataArc} days`}</OptionalDataRow>
 			<DataRow label="Observations">{orbit.observations}</DataRow>
-			<OptionalDatum label="Radar delay">{orbit.delayObservations}</OptionalDatum>
-			<OptionalDatum label="Radar Doppler">{orbit.dopplerObservations}</OptionalDatum>
+			<OptionalDataRow label="Radar delay">{orbit.delayObservations}</OptionalDataRow>
+			<OptionalDataRow label="Radar Doppler">{orbit.dopplerObservations}</OptionalDataRow>
 			{satellites.map((satellite) => (
 				<DataRow key={satellite.name} label={satellite.confirmed ? 'Satellite' : 'Unconfirmed satellite'}>
 					{satellite.name}

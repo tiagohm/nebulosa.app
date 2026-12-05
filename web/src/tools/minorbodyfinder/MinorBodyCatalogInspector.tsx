@@ -3,9 +3,9 @@ import { useSnapshot } from 'valtio'
 import { formatDateTime, formatFixed, formatLocalTime, formatZonedDateTime } from '../../format'
 import type { SiteLocation } from '../../location/site'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
-import { MinorBodyObservationsSection, MinorBodyOrbitSection, MinorBodyPhysicalSection, MinorBodyVirtualImpactorsSection, OptionalDatum } from '../../sky/MinorBodyDetailsSections'
+import { MinorBodyObservationsSection, MinorBodyOrbitSection, MinorBodyPhysicalSection, MinorBodyVirtualImpactorsSection } from '../../sky/MinorBodyDetailsSections'
 import { Button } from '../../ui/Button'
-import { DataRow } from '../../ui/DataRow'
+import { DataRow, OptionalDataRow } from '../../ui/DataRow'
 import { Notice } from '../../ui/Notice'
 import { ObjectTitle } from '../../ui/ObjectTitle'
 import { epochDate } from '../spicekernels/format'
@@ -58,7 +58,7 @@ function TonightSection({ row, site, timeZone }: CatalogInspectorProps) {
 			{catalogTonight && !seen && <Notice>JPL predicts it is never above {draft.elevationMin}° while dark that night.</Notice>}
 			{seen && (
 				<>
-					<OptionalDatum label="Predicted magnitude">{formatPredictedMagnitude(seen.magnitude, seen.magnitudeKind)}</OptionalDatum>
+					<OptionalDataRow label="Predicted magnitude">{formatPredictedMagnitude(seen.magnitude, seen.magnitudeKind)}</OptionalDataRow>
 					<DataRow label={`Above ${draft.elevationMin}° from`}>{time(seen.rise, 'darkness')}</DataRow>
 					<DataRow label={`Above ${draft.elevationMin}° until`}>{time(seen.set, 'dawn')}</DataRow>
 					<DataRow label="Transit">{time(seen.transit, '—')}</DataRow>
@@ -126,14 +126,14 @@ export function MinorBodyCatalogInspector({ row, site, timeZone }: CatalogInspec
 				)}
 			</CollapsibleSection>
 			<CollapsibleSection id={`${SECTION}.discovery`} title="Discovery & Orbit Quality" summary={row.firstObservation && `First observed ${row.firstObservation}`}>
-				<OptionalDatum label="First observed">{row.firstObservation}</OptionalDatum>
-				<OptionalDatum label="Designated">{row.designated && formatDesignated(row.designated)}</OptionalDatum>
-				<OptionalDatum label="Data arc">{row.dataArcDays === undefined ? undefined : `${row.dataArcDays} ${row.dataArcDays === 1 ? 'day' : 'days'}`}</OptionalDatum>
-				<OptionalDatum label="Condition code">{row.conditionCode}</OptionalDatum>
-				<OptionalDatum label="Orbit solved">{row.solutionDate === undefined ? undefined : formatDateTime(row.solutionDate, 'UTC', false)}</OptionalDatum>
-				<OptionalDatum label="Absolute magnitude H">{row.absoluteMagnitude === undefined ? undefined : `${formatFixed(row.absoluteMagnitude, 2)} mag`}</OptionalDatum>
-				<OptionalDatum label="Comet M1, K1">{row.cometMagnitude === undefined ? undefined : `${formatFixed(row.cometMagnitude, 1)} mag, ${row.cometSlope ?? '—'}`}</OptionalDatum>
-				<OptionalDatum label="Perihelion">{row.perihelionDistance === undefined ? undefined : `${formatFixed(row.perihelionDistance, 3)} AU${row.perihelionDate ? ` on ${row.perihelionDate} TDB` : ''}`}</OptionalDatum>
+				<OptionalDataRow label="First observed">{row.firstObservation}</OptionalDataRow>
+				<OptionalDataRow label="Designated">{row.designated && formatDesignated(row.designated)}</OptionalDataRow>
+				<OptionalDataRow label="Data arc">{row.dataArcDays === undefined ? undefined : `${row.dataArcDays} ${row.dataArcDays === 1 ? 'day' : 'days'}`}</OptionalDataRow>
+				<OptionalDataRow label="Condition code">{row.conditionCode}</OptionalDataRow>
+				<OptionalDataRow label="Orbit solved">{row.solutionDate === undefined ? undefined : formatDateTime(row.solutionDate, 'UTC', false)}</OptionalDataRow>
+				<OptionalDataRow label="Absolute magnitude H">{row.absoluteMagnitude === undefined ? undefined : `${formatFixed(row.absoluteMagnitude, 2)} mag`}</OptionalDataRow>
+				<OptionalDataRow label="Comet M1, K1">{row.cometMagnitude === undefined ? undefined : `${formatFixed(row.cometMagnitude, 1)} mag, ${row.cometSlope ?? '—'}`}</OptionalDataRow>
+				<OptionalDataRow label="Perihelion">{row.perihelionDistance === undefined ? undefined : `${formatFixed(row.perihelionDistance, 3)} AU${row.perihelionDate ? ` on ${row.perihelionDate} TDB` : ''}`}</OptionalDataRow>
 				<Notice>The first observation is the earliest used in the orbit; images found later (precoveries) move it back. The designation names the half-month it was assigned in.</Notice>
 			</CollapsibleSection>
 			<TonightSection row={row} site={site} timeZone={timeZone} />

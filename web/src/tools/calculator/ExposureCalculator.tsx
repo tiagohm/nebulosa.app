@@ -2,7 +2,7 @@ import { formatFixed, formatDuration } from '../../format'
 import { DataRow } from '../../ui/DataRow'
 import { Notice } from '../../ui/Notice'
 import { SegmentedControl } from '../../ui/SegmentedControl'
-import { CalculatorLayout, type CalculatorViewProps, DraftBar, FieldGrid, Formula, FormulaNotes, NumberField, OptionalDatum, OutcomeView, Primary, Summary } from './CalculatorParts'
+import { CalculatorLayout, type CalculatorViewProps, DraftBar, FieldGrid, Formula, FormulaNotes, NumberField, OptionalDataRow, OutcomeView, Primary, Summary } from './CalculatorParts'
 import { EXPOSURE_PLAN_EXAMPLE, type ExposurePlanDraft, exposurePlan, type PlanMode, STAR_TRAIL_EXAMPLE, type StarTrailDraft, starTrail, starTrailFromOptics } from './exposure'
 import { fieldIssues } from './values'
 
@@ -97,9 +97,9 @@ export function StarTrailingCalculator({ entry, onChange, context }: CalculatorV
 					{({ trail, maxExposure }) => (
 						<>
 							{trail !== undefined && <Primary label="Star trail">{formatFixed(trail, 1)} px</Primary>}
-							<OptionalDatum label="Longest exposure in budget" outcome={maxExposure}>
+							<OptionalDataRow label="Longest exposure in budget" outcome={maxExposure}>
 								{formatDuration}
-							</OptionalDatum>
+							</OptionalDataRow>
 						</>
 					)}
 				</OutcomeView>

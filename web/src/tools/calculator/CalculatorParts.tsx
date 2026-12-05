@@ -185,7 +185,7 @@ export function OutcomeView<T>({ outcome, children }: { readonly outcome: Outcom
 }
 
 // Secondary result that depends on optional fields: hint while they are empty, then the value or why it is missing.
-export function OptionalDatum<T>({ label, outcome, hint, children }: { readonly label: string; readonly outcome: OptionalOutcome<T>; readonly hint?: string; readonly children: (value: T) => ReactNode }) {
+export function OptionalDataRow<T>({ label, outcome, hint, children }: { readonly label: string; readonly outcome: OptionalOutcome<T>; readonly hint?: string; readonly children: (value: T) => ReactNode }) {
 	if (outcome?.status === 'ready') return <DataRow label={label}>{children(outcome.value)}</DataRow>
 	const message = outcome ? outcomeMessage(outcome) : hint
 	if (!message) return null

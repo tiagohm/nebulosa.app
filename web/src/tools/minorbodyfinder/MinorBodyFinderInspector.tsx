@@ -9,9 +9,9 @@ import { collapsibleSections, sectionOpen } from '../../shell/collapsible'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { describeEphemerisSource } from '../../sky/ephemerissource'
 import { formatDeclination, formatMagnitude, formatRightAscension } from '../../sky/format'
-import { MinorBodyObservationsSection, MinorBodyOrbitSection, MinorBodyPhysicalSection, MinorBodyVirtualImpactorsSection, OptionalDatum } from '../../sky/MinorBodyDetailsSections'
+import { MinorBodyObservationsSection, MinorBodyOrbitSection, MinorBodyPhysicalSection, MinorBodyVirtualImpactorsSection } from '../../sky/MinorBodyDetailsSections'
 import { Button } from '../../ui/Button'
-import { DataRow } from '../../ui/DataRow'
+import { DataRow, OptionalDataRow } from '../../ui/DataRow'
 import { Notice } from '../../ui/Notice'
 import { ObjectTitle } from '../../ui/ObjectTitle'
 import { SegmentedControl } from '../../ui/SegmentedControl'
@@ -124,7 +124,7 @@ function TonightSection({ row, timeZone }: Omit<InspectorProps, 'site' | 'night'
 
 	return (
 		<CollapsibleSection id={`${SECTION}.tonight`} title="Tonight (JPL)" summary={formatPredictedMagnitude(row.magnitude, row.magnitudeKind) && `V ${formatPredictedMagnitude(row.magnitude, row.magnitudeKind)}`}>
-			<OptionalDatum label={row.magnitudeKind === 'V' ? 'Predicted V' : row.magnitudeKind === 'total' ? 'Predicted total magnitude' : 'Predicted nuclear magnitude'}>{formatPredictedMagnitude(row.magnitude, row.magnitudeKind)}</OptionalDatum>
+			<OptionalDataRow label={row.magnitudeKind === 'V' ? 'Predicted V' : row.magnitudeKind === 'total' ? 'Predicted total magnitude' : 'Predicted nuclear magnitude'}>{formatPredictedMagnitude(row.magnitude, row.magnitudeKind)}</OptionalDataRow>
 			{row.magnitudeKind !== 'V' && <Notice warning={row.magnitudeKind === 'nuclear'}>{MAGNITUDE_KIND_NOTES[row.magnitudeKind]}</Notice>}
 			<DataRow label={`Above ${elevation ?? '?'}° from`}>{time(row.rise, 'darkness')}</DataRow>
 			<DataRow label={`Above ${elevation ?? '?'}° until`}>{time(row.set, 'dawn')}</DataRow>
@@ -155,11 +155,11 @@ function QualitySection({ row }: { readonly row: MinorBodyFinderRow }) {
 
 	return (
 		<CollapsibleSection id={`${SECTION}.quality`} title="Orbit Quality" summary={enrichment.poorlyDetermined ? 'Poorly determined' : enrichment.conditionCode === undefined ? undefined : `Condition code ${enrichment.conditionCode}`}>
-			<OptionalDatum label="Condition code">{enrichment.conditionCode}</OptionalDatum>
-			<OptionalDatum label="Data arc">{enrichment.dataArcDays === undefined ? undefined : `${enrichment.dataArcDays} ${enrichment.dataArcDays === 1 ? 'day' : 'days'}`}</OptionalDatum>
-			<OptionalDatum label="First observed">{enrichment.firstObservation}</OptionalDatum>
-			<OptionalDatum label="Designated">{row.designated && formatDesignated(row.designated)}</OptionalDatum>
-			<OptionalDatum label="Orbit solved">{enrichment.solutionDate === undefined ? undefined : formatDateTime(enrichment.solutionDate, 'UTC', false)}</OptionalDatum>
+			<OptionalDataRow label="Condition code">{enrichment.conditionCode}</OptionalDataRow>
+			<OptionalDataRow label="Data arc">{enrichment.dataArcDays === undefined ? undefined : `${enrichment.dataArcDays} ${enrichment.dataArcDays === 1 ? 'day' : 'days'}`}</OptionalDataRow>
+			<OptionalDataRow label="First observed">{enrichment.firstObservation}</OptionalDataRow>
+			<OptionalDataRow label="Designated">{row.designated && formatDesignated(row.designated)}</OptionalDataRow>
+			<OptionalDataRow label="Orbit solved">{enrichment.solutionDate === undefined ? undefined : formatDateTime(enrichment.solutionDate, 'UTC', false)}</OptionalDataRow>
 			<Notice>The first observation is the earliest used in the orbit; images found later (precoveries) move it back. A condition code of 6 or more, or an arc under 3 days, is flagged here as poorly determined; the 3σ ellipse under Uncertainty says how far off the place may be tonight.</Notice>
 		</CollapsibleSection>
 	)
@@ -266,10 +266,10 @@ function UncertaintySection({ night, site, spkId, poorlyDetermined }: Pick<Inspe
 			{uncertaintyError && <Notice error>{formatSentence(`Uncertainty unavailable: ${uncertaintyError}`)}</Notice>}
 			{uncertainty && (
 				<>
-					<OptionalDatum label="RA 3σ">{uncertainty.rightAscension === undefined ? undefined : formatArcseconds(uncertainty.rightAscension)}</OptionalDatum>
-					<OptionalDatum label="Dec 3σ">{uncertainty.declination === undefined ? undefined : formatArcseconds(uncertainty.declination)}</OptionalDatum>
-					<OptionalDatum label="Error ellipse">{major === undefined || uncertainty.semiMinorAxis === undefined ? undefined : `${formatArcseconds(major)} × ${formatArcseconds(uncertainty.semiMinorAxis)}`}</OptionalDatum>
-					<OptionalDatum label="Ellipse orientation">{uncertainty.orientation === undefined ? undefined : formatFullTurn(uncertainty.orientation, 0)}</OptionalDatum>
+					<OptionalDataRow label="RA 3σ">{uncertainty.rightAscension === undefined ? undefined : formatArcseconds(uncertainty.rightAscension)}</OptionalDataRow>
+					<OptionalDataRow label="Dec 3σ">{uncertainty.declination === undefined ? undefined : formatArcseconds(uncertainty.declination)}</OptionalDataRow>
+					<OptionalDataRow label="Error ellipse">{major === undefined || uncertainty.semiMinorAxis === undefined ? undefined : `${formatArcseconds(major)} × ${formatArcseconds(uncertainty.semiMinorAxis)}`}</OptionalDataRow>
+					<OptionalDataRow label="Ellipse orientation">{uncertainty.orientation === undefined ? undefined : formatFullTurn(uncertainty.orientation, 0)}</OptionalDataRow>
 					{major === undefined && <Notice>Horizons publishes no uncertainty for this orbit.</Notice>}
 					{larger && <Notice warning>The 3σ ellipse is larger than the field of the Main Camera: the object may be outside the frame.</Notice>}
 					<Notice>3σ sky-plane uncertainty from the covariance of the JPL orbit, at the middle of the night, from Horizons.</Notice>

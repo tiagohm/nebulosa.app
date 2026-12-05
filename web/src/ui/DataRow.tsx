@@ -60,3 +60,9 @@ export function DataRow({ label, tone, children, actions, title }: DataRowProps)
 export function DataList({ children }: { readonly children: ReactNode }) {
 	return <div className="flex flex-col gap-0">{children}</div>
 }
+
+// DataRow shown only when there is a value.
+export function OptionalDataRow(props: DataRowProps) {
+	const { children } = props
+	return children === undefined || children === null || children === '' || children === false ? null : <DataRow {...props} />
+}

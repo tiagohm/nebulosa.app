@@ -5,9 +5,9 @@ import { formatDate, formatDateTime, formatFixed, formatZonedDateTime, formatSen
 import type { DisplayZone } from '../../location/zone'
 import { CLOSE_APPROACH_BODIES, type CloseApproachDistanceDisplay } from '../../profile/schema'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
-import { MinorBodyObservationsSection, MinorBodyOrbitSection, MinorBodyPhysicalSection, MinorBodyVirtualImpactorsSection, OptionalDatum } from '../../sky/MinorBodyDetailsSections'
+import { MinorBodyObservationsSection, MinorBodyOrbitSection, MinorBodyPhysicalSection, MinorBodyVirtualImpactorsSection } from '../../sky/MinorBodyDetailsSections'
 import { Button } from '../../ui/Button'
-import { DataRow } from '../../ui/DataRow'
+import { DataRow, OptionalDataRow } from '../../ui/DataRow'
 import { Notice } from '../../ui/Notice'
 import { ObjectTitle } from '../../ui/ObjectTitle'
 import { Pager } from '../../ui/Pager'
@@ -63,7 +63,7 @@ function Overview({ approach, zone, distanceDisplay, body, children }: Encounter
 		<CollapsibleSection id="closeapproaches.overview" title="Overview">
 			<ObjectTitle name={body?.name ?? fullName ?? designation} kind={body && `${body.kind === 'comet' ? 'Comet' : 'Asteroid'} · ${body.orbitClass}`} designations={body && [`SPK-ID ${body.spkId}`, body.neo && 'NEO', body.pha && 'PHA'].filter(Boolean).join(' · ')} designationsTitle={CLASS_NOTE} />
 			<DataRow label="Nominal distance">{formatDistance(distance, distanceDisplay)}</DataRow>
-			<OptionalDatum label="3σ range">{formatDistanceRange(distanceMin, distanceMax, distanceDisplay)}</OptionalDatum>
+			<OptionalDataRow label="3σ range">{formatDistanceRange(distanceMin, distanceMax, distanceDisplay)}</OptionalDataRow>
 			<DataRow label="Time">{formatDateTime(time, zone.zone)}</DataRow>
 			{children}
 		</CollapsibleSection>
@@ -79,12 +79,12 @@ function ApproachSection({ approach }: { readonly approach: CloseApproach }) {
 			<DataRow label="Target">{bodyName(body)}</DataRow>
 			<DataRow label="JD (TDB)">{jd}</DataRow>
 			<DataRow label="Calendar (TDB)">{calendarDate}</DataRow>
-			<OptionalDatum label="Time 3σ">{timeUncertainty && formatTimeUncertainty(timeUncertainty)}</OptionalDatum>
+			<OptionalDataRow label="Time 3σ">{timeUncertainty && formatTimeUncertainty(timeUncertainty)}</OptionalDataRow>
 			<DataRow label="Vrel">{formatVelocity(relativeVelocity)}</DataRow>
-			<OptionalDatum label="Vinf">{infiniteVelocity === undefined ? undefined : formatVelocity(infiniteVelocity)}</OptionalDatum>
+			<OptionalDataRow label="Vinf">{infiniteVelocity === undefined ? undefined : formatVelocity(infiniteVelocity)}</OptionalDataRow>
 			<DataRow label="Orbit solution">{orbitId}</DataRow>
-			<OptionalDatum label="Absolute magnitude H">{absoluteMagnitude === undefined ? undefined : `${formatFixed(absoluteMagnitude, 2)} mag`}</OptionalDatum>
-			<OptionalDatum label="Diameter (1σ)">{diameter === undefined ? undefined : formatDiameter(diameter, diameterSigma)}</OptionalDatum>
+			<OptionalDataRow label="Absolute magnitude H">{absoluteMagnitude === undefined ? undefined : `${formatFixed(absoluteMagnitude, 2)} mag`}</OptionalDataRow>
+			<OptionalDataRow label="Diameter (1σ)">{diameter === undefined ? undefined : formatDiameter(diameter, diameterSigma)}</OptionalDataRow>
 			<FoldedNote summary="What the range and speeds mean">
 				{RANGE_NOTE} {VELOCITY_NOTE}
 			</FoldedNote>

@@ -5,7 +5,7 @@ import { formatFixed, formatMillimeters } from '../../format'
 import { DataRow } from '../../ui/DataRow'
 import { Notice } from '../../ui/Notice'
 import { SegmentedControl } from '../../ui/SegmentedControl'
-import { CalculatorLayout, type CalculatorViewProps, DraftBar, FieldGrid, Formula, FormulaNotes, NumberField, OptionalDatum, OutcomeView, Primary, Summary } from './CalculatorParts'
+import { CalculatorLayout, type CalculatorViewProps, DraftBar, FieldGrid, Formula, FormulaNotes, NumberField, OptionalDataRow, OutcomeView, Primary, Summary } from './CalculatorParts'
 import { DIFFRACTION_EXAMPLE, type DiffractionDraft, diffraction, diffractionFromOptics, diffractionFromTelescopeModel, SAMPLING_EXAMPLE, type SamplingDraft, type SamplingMode, sampling, samplingFromOptics } from './sampling'
 import { fieldIssues, positiveText } from './values'
 
@@ -57,9 +57,9 @@ export function SamplingCalculator({ entry, onChange, context }: CalculatorViewP
 							<Primary label="Stellar FWHM">{formatFixed(fwhmPixels, 2)} px</Primary>
 							<DataRow label="Sampling">{SAMPLING_KIND_LABELS[kind]}</DataRow>
 							{draft.mode === 'fwhm' && <DataRow label="Seeing">{formatFixed(seeing, 2)}″</DataRow>}
-							<OptionalDatum label="Focal length for the target" outcome={recommendedFocalLength} hint="Enter the pixel size and a target FWHM.">
+							<OptionalDataRow label="Focal length for the target" outcome={recommendedFocalLength} hint="Enter the pixel size and a target FWHM.">
 								{(focalLength) => formatMillimeters(focalLength)}
-							</OptionalDatum>
+							</OptionalDataRow>
 						</>
 					)}
 				</OutcomeView>

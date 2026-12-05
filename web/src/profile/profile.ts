@@ -38,6 +38,8 @@ import {
 	DEFAULT_ASTRO_WEATHER_PREFERENCES,
 	DEFAULT_DATE_TIME_PREFERENCES,
 	DEFAULT_CLOSE_APPROACH_PREFERENCES,
+	DEFAULT_MINOR_BODY_FINDER_PREFERENCES,
+	type MinorBodyFinderPreferences,
 	type SkyFramingSettings,
 	DEFAULT_TPPA_SETTINGS,
 	DEFAULT_IPOLAR_SETTINGS,
@@ -555,6 +557,17 @@ export function closeApproachPreferences(settings: Pick<ProfileSettings, 'closeA
 export function setCloseApproachPreferences(state: ProfileState, patch: Partial<CloseApproachPreferences>) {
 	const profile = activeProfile(state)
 	profile.settings.closeApproaches = { ...closeApproachPreferences(profile.settings), ...patch }
+}
+
+// Returns the preferences of the Minor Bodies tool of a profile.
+export function minorBodyFinderPreferences(settings: Pick<ProfileSettings, 'minorBodyFinder'>): MinorBodyFinderPreferences {
+	return settings.minorBodyFinder ?? DEFAULT_MINOR_BODY_FINDER_PREFERENCES
+}
+
+// Changes the preferences of the Minor Bodies tool of the active profile.
+export function setMinorBodyFinderPreferences(state: ProfileState, patch: Partial<MinorBodyFinderPreferences>) {
+	const profile = activeProfile(state)
+	profile.settings.minorBodyFinder = { ...minorBodyFinderPreferences(profile.settings), ...patch }
 }
 
 // Returns the NORAD ids of the favorite satellites of a profile, in the order they were marked.

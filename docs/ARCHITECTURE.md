@@ -152,6 +152,7 @@ Reading order for a new contributor: the [Glossary](#glossary), the [Architectur
 - [Solar Eclipse Map](architecture/solar-eclipse-map.md)
 - [Lunar Eclipse Map](architecture/lunar-eclipse-map.md)
 - [Close Approaches](architecture/close-approaches.md)
+- [Minor Body Finder](architecture/minor-body-finder.md)
 - [Planetary Events](architecture/planetary-events.md)
 - [Meteor Showers](architecture/meteor-showers.md)
 - [Artificial Satellites](architecture/artificial-satellites.md)

@@ -1,10 +1,10 @@
-import { type CloseApproachBody, type CloseApproachCatalogQuery, type CloseApproachObjectQuery, type CloseApproachPage, type CloseApproachQuery, type CloseApproachRow, type CloseApproachSort, closeApproachesUrl, parseCloseApproaches, SmallBodyResponseError } from 'nebulosa/src/adapters/orbits/sbd'
+import { type CloseApproachBody, type CloseApproachCatalogQuery, type CloseApproachObjectQuery, type CloseApproachPage, type CloseApproachQuery, type CloseApproachRow, type CloseApproachSort, closeApproachesUrl, parseCloseApproaches } from 'nebulosa/src/adapters/orbits/sbd'
 import { time, Timescale, timeToUnixMillis } from 'nebulosa/src/astronomy/time/time'
 import { type EphemerisKernels, NO_EPHEMERIS_KERNELS } from './ephemeris.chain'
-import { errorResponse } from './http'
 import { LruCache } from './lrucache'
-import { type MinorBodies, SbdbUnavailableError } from './sky/minorbodies'
-import { SsdBusyError, type SsdRequestQueue, SsdThrottledError, SsdTimeoutError } from './ssd'
+import type { MinorBodies } from './sky/minorbodies'
+import type { SsdRequestQueue } from './ssd'
+import { answerSsd, ensureSsdAnswer, type SsdErrorCode, SsdOfflineError } from './ssd.answer'
 
 // Close Approaches: stateless, read-only queries of the JPL close-approach data (CAD), never operations or events. Each
 // row is one encounter of a small body with a target body, not a unique object, and CAD filters, sorts, and pages them
@@ -26,17 +26,8 @@ const PAGE_CACHE_LIMIT = 64
 // 0.05 au to one object too when told nothing.
 const OBJECT_DISTANCE_LIMIT_AU = 100
 
-// Stable codes of the close approach errors.
-export type CloseApproachErrorCode = 'serviceUnavailable' | 'rateLimited' | 'rejected' | 'upstreamSchemaChanged' | 'invalidResponse' | 'offline'
-
-// A page or an object not read before while the ephemeris sources are offline, which forbids asking JPL.
-export class CloseApproachesOfflineError extends Error {
-	// Creates the error.
-	constructor() {
-		super('The ephemeris sources are offline, and this was not read from JPL before')
-		this.name = 'CloseApproachesOfflineError'
-	}
-}
+// Stable codes of the close approach errors, those of every failure of JPL.
+export type CloseApproachErrorCode = SsdErrorCode
 
 // One encounter of a small body with a target body.
 export interface CloseApproach extends Omit<CloseApproachRow, 'body'> {
@@ -106,18 +97,6 @@ export interface CloseApproachPageResponse<Q> {
 	readonly sourceVersion: string
 }
 
-// CAD answered with an error status other than a throttling one.
-class CadAnswerError extends Error {
-	// Creates the error with the status of the answer.
-	constructor(
-		readonly status: number,
-		message: string,
-	) {
-		super(message)
-		this.name = 'CadAnswerError'
-	}
-}
-
 // Page of CAD with when it was read.
 interface CachedPage {
 	// Page read.
@@ -171,11 +150,11 @@ export class CloseApproachesService {
 		return await this.#page(query, filters, page, pageSize, refresh, signal)
 	}
 
-	// Identity and details of the object of a designation; offline, only those already read, or CloseApproachesOfflineError.
+	// Identity and details of the object of a designation; offline, only those already read, or SsdOfflineError.
 	async object(designation: string, signal?: AbortSignal) {
 		if (!this.#kernels.current().offline) return await this.#minorBodies.details(designation, signal)
 		const cached = this.#minorBodies.cachedDetails(designation)
-		if (!cached) throw new CloseApproachesOfflineError()
+		if (!cached) throw new SsdOfflineError()
 		return cached
 	}
 
@@ -186,13 +165,13 @@ export class CloseApproachesService {
 	}
 
 	// Reads a page of CAD in a turn of the JPL queue, at the hosts of the SSD APIs, keeping only successes and caching it
-	// by its URL at the built-in host; offline, the page already read whatever its age, or CloseApproachesOfflineError.
+	// by its URL at the built-in host; offline, the page already read whatever its age, or SsdOfflineError.
 	async #read(query: CloseApproachQuery, refresh: boolean, signal?: AbortSignal): Promise<CachedPage> {
 		const url = closeApproachesUrl(query)
 		const cached = this.#pages.get(url)
 
 		if (this.#kernels.current().offline) {
-			if (!cached) throw new CloseApproachesOfflineError()
+			if (!cached) throw new SsdOfflineError()
 			return cached
 		}
 
@@ -206,40 +185,8 @@ export class CloseApproachesService {
 
 	// Downloads and parses a page of CAD.
 	async #download(url: string, signal: AbortSignal) {
-		const response = await this.#queue.fetch(url, signal)
-
-		if (!response.ok) {
-			const { message } = (await response.json().catch(() => ({}))) as { readonly message?: string }
-			throw new CadAnswerError(response.status, message ?? `CAD answered ${response.status}`)
-		}
-
+		const response = await ensureSsdAnswer(await this.#queue.fetch(url, signal), 'CAD')
 		return parseCloseApproaches((await response.json()) as Parameters<typeof parseCloseApproaches>[0])
-	}
-}
-
-// Answers a failure of JPL with a stable code, or rethrows what is not one, such as the abort of the request.
-function failure(error: unknown): Response {
-	if (error instanceof CloseApproachesOfflineError) return errorResponse(error.message, 503, 'offline' satisfies CloseApproachErrorCode)
-	const cause = error instanceof SbdbUnavailableError ? error.cause : error
-	if (cause instanceof SsdThrottledError) return errorResponse(cause.message, 503, 'rateLimited' satisfies CloseApproachErrorCode, { retryAfter: cause.retryAfter })
-	if (error instanceof SbdbUnavailableError || error instanceof SsdBusyError || error instanceof SsdTimeoutError) return errorResponse(error.message, 503, 'serviceUnavailable' satisfies CloseApproachErrorCode)
-	if (error instanceof CadAnswerError) return error.status === 400 ? errorResponse(error.message, 502, 'rejected' satisfies CloseApproachErrorCode) : errorResponse(error.message, 503, 'serviceUnavailable' satisfies CloseApproachErrorCode)
-	if (error instanceof SmallBodyResponseError)
-		return error.kind === 'unsupportedVersion'
-			? errorResponse(`JPL changed its format: ${error.message}`, 502, 'upstreamSchemaChanged' satisfies CloseApproachErrorCode, { version: error.version })
-			: errorResponse(`JPL answered an unreadable table: ${error.message}`, 502, 'invalidResponse' satisfies CloseApproachErrorCode)
-	if (error instanceof SyntaxError) return errorResponse('JPL answered something other than JSON', 502, 'invalidResponse' satisfies CloseApproachErrorCode)
-	if (error instanceof TypeError) return errorResponse('JPL cannot be reached', 503, 'serviceUnavailable' satisfies CloseApproachErrorCode)
-	throw error
-}
-
-// Runs a query of a route, answering a failure of JPL with its code; the abort of a request that left is not answered.
-async function answer(req: Request, query: () => Promise<unknown>) {
-	try {
-		return Response.json(await query())
-	} catch (error) {
-		if (req.signal.aborted) throw error
-		return failure(error)
 	}
 }
 
@@ -278,18 +225,18 @@ export function createCloseApproachRoutes(service: CloseApproachesService) {
 			// A page of the close approaches of every object; `refresh=true` reads CAD again.
 			GET: (req: Request) => {
 				const params = new URL(req.url).searchParams
-				return answer(req, () => service.catalog(catalogFilters(params), +params.get('page')!, +params.get('pageSize')!, params.get('refresh') === 'true', req.signal))
+				return answerSsd(req, () => service.catalog(catalogFilters(params), +params.get('page')!, +params.get('pageSize')!, params.get('refresh') === 'true', req.signal))
 			},
 		},
 		'/api/close-approaches/objects': {
 			// Identity and details of an object by its exact designation: found, ambiguous, or notFound, all answered 200.
-			GET: (req: Request) => answer(req, () => service.object(new URL(req.url).searchParams.get('designation')!, req.signal)),
+			GET: (req: Request) => answerSsd(req, () => service.object(new URL(req.url).searchParams.get('designation')!, req.signal)),
 		},
 		'/api/close-approaches/objects/:spkId/approaches': {
 			// A page of the close approaches of one object, to any distance.
 			GET: (req) => {
 				const params = new URL(req.url).searchParams
-				return answer(req, () => service.history(req.params.spkId, historyFilters(params), +params.get('page')!, +params.get('pageSize')!, params.get('refresh') === 'true', req.signal))
+				return answerSsd(req, () => service.history(req.params.spkId, historyFilters(params), +params.get('page')!, +params.get('pageSize')!, params.get('refresh') === 'true', req.signal))
 			},
 		},
 	} as const satisfies Bun.Serve.Routes<undefined, string>

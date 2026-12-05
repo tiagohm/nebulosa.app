@@ -10,6 +10,7 @@ describe('registry', () => {
 			'solar-eclipse-map',
 			'lunar-eclipse-map',
 			'close-approaches',
+			'minor-bodies',
 			'orbital-mechanics-explorer',
 			'astro-weather',
 			'observing-planner',

@@ -25,6 +25,7 @@ export const TOOL_IDS = [
 	'solar-eclipse-map',
 	'lunar-eclipse-map',
 	'close-approaches',
+	'minor-bodies',
 	'orbital-mechanics-explorer',
 	'astro-weather',
 	'observing-planner',

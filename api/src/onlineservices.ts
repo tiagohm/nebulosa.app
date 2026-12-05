@@ -124,7 +124,7 @@ export const ONLINE_SERVICES: readonly OnlineServiceDefinition[] = [
 	{ id: 'hips2fits', name: 'hips2fits', owner: 'CDS, Strasbourg', use: 'Survey images of the Framing preview.', urlKind: 'base', urls: [HIPS2FITS_BASE_URL, HIPS2FITS_ALTERNATIVE_URL] },
 	{ id: 'skybot', name: 'SkyBoT', owner: 'IMCCE, Observatoire de Paris', use: 'Solar-system bodies in the field of Image Annotation.', urlKind: 'base', urls: [SKYBOT_BASE_URL] },
 	{ id: 'horizons', name: 'JPL Horizons', owner: 'NASA/JPL Solar System Dynamics', use: 'Positions of the Sky, minor bodies of the Observing Planner, and kernels the SPICE Kernel Library generates.', urlKind: 'endpoint', urls: [HORIZONS_BASE_URL] },
-	{ id: 'ssdApi', name: 'JPL SSD APIs', owner: 'NASA/JPL Solar System Dynamics', use: 'Small-body search and details (SBDB) and the Close Approaches tool (CAD).', urlKind: 'base', urls: [SBD_BASE_URL] },
+	{ id: 'ssdApi', name: 'JPL SSD APIs', owner: 'NASA/JPL Solar System Dynamics', use: 'Small-body search and details (SBDB), the Close Approaches tool (CAD), and the Minor Bodies tool (SB Observability, SBDB Query).', urlKind: 'base', urls: [SBD_BASE_URL] },
 	{ id: 'mpc', name: 'MPC Orbit API', owner: 'IAU Minor Planet Center', use: 'Orbits the SPICE Kernel Library integrates into small-body kernels.', urlKind: 'base', urls: [MPC_BASE_URL] },
 	{ id: 'celestrak', name: 'CelesTrak', owner: 'T.S. Kelso', use: 'Orbital elements and catalog data of artificial satellites.', urlKind: 'base', urls: ['https://celestrak.org/'] },
 	{ id: 'openMeteo', name: 'Open-Meteo', owner: 'Open-Meteo', use: 'Forecast of the Astro Weather tool.', urlKind: 'endpoint', urls: ['https://api.open-meteo.com/v1/forecast'] },

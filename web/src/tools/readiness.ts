@@ -63,6 +63,7 @@ export function toolReadiness(id: ToolId, planned: boolean, context: ToolReadine
 			if (context.mount !== 'connected') return { label: 'Needs mount', tone: 'muted', reason: MOUNT_ROLE_BLOCKERS[context.mount] }
 			return context.listeners.length > 0 ? { label: 'Serving', tone: 'active', reason: `Listening: ${context.listeners.join(', ')}.`, running: true } : undefined
 		case 'astro-weather':
+		case 'minor-bodies':
 			return context.site ? undefined : { label: 'Needs site', tone: 'muted', reason: 'Set the observing site of this profile.' }
 		case 'observatory-cameras':
 			if (context.gateway?.status === 'notInstalled') return { label: 'Needs MediaMTX', tone: 'muted', reason: context.gateway.message ?? 'MediaMTX is not installed.' }

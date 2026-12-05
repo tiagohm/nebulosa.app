@@ -55,7 +55,7 @@ interface ViewField {
 }
 
 // Field of the view kept as an optional field of ProfileSettings.
-function setting(key: 'lastImageDirectory' | 'lastSaveDirectory' | 'lastStackingDirectory' | 'lastCalibrationDirectory' | 'framesHidden' | 'closeApproaches' | 'astroWeather' | 'guidingGraph' | 'plannerFramingId'): ViewField {
+function setting(key: 'lastImageDirectory' | 'lastSaveDirectory' | 'lastStackingDirectory' | 'lastCalibrationDirectory' | 'framesHidden' | 'closeApproaches' | 'minorBodyFinder' | 'astroWeather' | 'guidingGraph' | 'plannerFramingId'): ViewField {
 	return {
 		get: (settings) => settings[key],
 		set: (settings, value) => Object.assign(settings, { [key]: value }),
@@ -74,6 +74,7 @@ const VIEW_FIELDS = {
 	lastCalibrationDirectory: setting('lastCalibrationDirectory'),
 	framesHidden: setting('framesHidden'),
 	closeApproaches: setting('closeApproaches'),
+	minorBodyFinder: setting('minorBodyFinder'),
 	astroWeather: setting('astroWeather'),
 	guidingGraph: setting('guidingGraph'),
 	skyTimeBar: {
@@ -111,6 +112,7 @@ export const VIEW_STORAGE: Readonly<Record<ViewFieldKey | ViewEntryName | 'activ
 	lastCalibrationDirectory: ['local'],
 	framesHidden: ['local'],
 	closeApproaches: ['local'],
+	minorBodyFinder: ['local'],
 	astroWeather: ['local'],
 	guidingGraph: ['local'],
 	// Whether the simulation clock is shown belongs to what this tab is doing.

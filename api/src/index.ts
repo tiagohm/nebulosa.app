@@ -54,6 +54,7 @@ import { createMeridianFlipRoutes, MeridianFlipService } from './meridianflip'
 import { createMeridianFlipExecutorRoutes, MeridianFlipExecutor } from './meridianflipexecutor'
 import { createMeteorShowersRoutes, meteorShowerSkyAdapter, MeteorShowersService } from './meteorshowers'
 import { MeteorShowerStore } from './meteorshowers.store'
+import { createMinorBodyFinderRoutes, MinorBodyFinderService } from './minorbodyfinder'
 import { createPointingModelRoutes, PointingModels } from './mountpointing'
 import { createPointingActivationRoutes, MountCorrections, PointingActivations } from './mountpointing.corrections'
 import { PointingModelFitter } from './mountpointing.fit'
@@ -197,7 +198,21 @@ export type {
 	CaptureSourceSummary,
 } from './captureframes'
 export type { CloseApproach, CloseApproachErrorCode, CloseApproachFilters, CloseApproachHistoryFilters, CloseApproachPageResponse } from './closeapproaches'
-export type { CloseApproachBody, CloseApproachSort, CloseApproachSortField } from 'nebulosa/src/adapters/orbits/sbd'
+export type {
+	MinorBodyFinderClock,
+	MinorBodyFinderEnrichment,
+	MinorBodyFinderErrorCode,
+	MinorBodyFinderFilters,
+	MinorBodyFinderNight,
+	MinorBodyFinderPage,
+	MinorBodyFinderRequest,
+	MinorBodyFinderRow,
+	MinorBodyFinderSite,
+	MinorBodyFinderSort,
+	MinorBodyFinderUncertainty,
+	MinorBodyFinderUncertaintyRequest,
+} from './minorbodyfinder'
+export type { CloseApproachBody, CloseApproachSort, CloseApproachSortField, ObservabilityMagnitudeKind, SmallBodyOrbitClass } from 'nebulosa/src/adapters/orbits/sbd'
 export type { ConnectionCloseCause, ConnectionErrorCode, ConnectionEvent, ConnectionRegistryEvent, ConnectionStatus, ConnectionType, ConnectRequest, RemoteConnectRequest, SavedConnectRequest } from './connection'
 export type { AlpacaDiscoveryErrorCode, DiscoveredAlpacaDevice, DiscoveredAlpacaServer } from './connection.discovery'
 export type { CommandAccepted, CommandError, CommandErrorCode, CommandRequest } from './commands'
@@ -1417,6 +1432,10 @@ const orbitalMechanics = new OrbitalMechanicsService({ minorBodies, kernels: spi
 // Forecasts of the Astro Weather tool, read from their public services and cached for every tab.
 const astroWeather = new AstroWeatherService({ kernels: spiceKernels, online: onlineServices.request })
 
+// Lists of the asteroids and comets observable on a night of the Minor Bodies tool, over the minor bodies and the JPL queue
+// of the Sky and the nights of Astro Weather.
+const minorBodyFinder = new MinorBodyFinderService({ queue: ssdRequests, minorBodies, night: (request) => astroWeather.night(request), kernels: spiceKernels })
+
 // Target discovery and analysis of the Observing Planner, over the sky catalog and the nights of Astro Weather, and its
 // night plans in the operational database, sent to every tab once saved.
 const observingPlanner = new ObservingPlannerService({
@@ -1719,6 +1738,7 @@ export const routes = {
 	...createLunarEclipseRoutes(lunarEclipses),
 	...createSolarEclipseRoutes(solarEclipses),
 	...createCloseApproachRoutes(closeApproaches),
+	...createMinorBodyFinderRoutes(minorBodyFinder),
 	...createOrbitalMechanicsRoutes(orbitalMechanics),
 	...createAstroWeatherRoutes(astroWeather),
 	...createObservingPlannerRoutes(observingPlanner),

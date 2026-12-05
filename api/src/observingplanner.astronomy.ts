@@ -322,8 +322,9 @@ export interface PlannerMeteorShowerDetails {
 }
 
 // Returns the night of a site whose evening falls on a civil date of the site's zone, through the Astro Weather nights:
-// the last instant of the date belongs to the night that starts at the Sun's transit of that date.
-export function resolveNight(nights: (request: AstroWeatherNightRequest) => AstroWeatherNight, site: PlanningSite, eveningDate: string) {
+// the last instant of the date belongs to the night that starts at the Sun's transit of that date. Only the place and the
+// zone of the site are read.
+export function resolveNight(nights: (request: AstroWeatherNightRequest) => AstroWeatherNight, site: SkyObserver & Pick<PlanningSite, 'timeZone'>, eveningDate: string) {
 	const day = zonedDate(eveningDate, site.timeZone)
 	const night = nights({ observer: site, timeZone: site.timeZone, time: day.end - 1 })
 	if (night.sun.localDate !== eveningDate) throw new Error(`the night of ${day.end - 1} is named ${night.sun.localDate}, not ${eveningDate}`)

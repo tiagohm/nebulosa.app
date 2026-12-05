@@ -13,6 +13,7 @@ import { JupiterPlanner } from './jupiter/JupiterPlannerView'
 import { LunarEclipseMap } from './lunareclipse/LunarEclipseMap'
 import { MeridianFlipView } from './meridianflip/MeridianFlipView'
 import { MeteorShowers } from './meteorshowers/MeteorShowersView'
+import { MinorBodyFinder } from './minorbodyfinder/MinorBodyFinderView'
 import { MountPointingModel } from './mountpointing/MountPointingModel'
 import { MountRemoteControl } from './mountremotecontrol/MountRemoteControl'
 import { ObservatoryCamerasView } from './observatorycameras/ObservatoryCamerasView'
@@ -146,6 +147,15 @@ export const TOOL_DEFINITIONS: Readonly<Record<ToolId, ToolDefinition>> = {
 		keywords: ['asteroid', 'comet', 'NEO', 'near-Earth', 'PHA', 'potentially hazardous', 'flyby', 'closest distance', 'lunar distance', 'LD', 'minor body', 'small body', 'CAD', 'SBDB', 'JPL'],
 		icon: 'closeApproach',
 		view: CloseApproaches,
+	},
+	'minor-bodies': {
+		id: 'minor-bodies',
+		label: 'Minor Bodies',
+		summary: 'Finds observable asteroids and comets.',
+		description: 'Asteroids and comets observable from the observing site on a night, as JPL predicts them, with the recent discoveries among them.',
+		keywords: ['asteroid', 'comet', 'minor body', 'small body', 'NEO', 'PHA', 'recent', 'new', 'discovered', 'discovery', 'observable', 'tonight', 'magnitude', 'SB Observability', 'SBDB', 'JPL'],
+		icon: 'smallBodies',
+		view: MinorBodyFinder,
 	},
 	'orbital-mechanics-explorer': {
 		id: 'orbital-mechanics-explorer',
@@ -358,7 +368,7 @@ export interface ToolGroup {
 export const TOOL_GROUPS: readonly ToolGroup[] = [
 	{
 		label: 'Planning',
-		tools: ['astro-weather', 'observing-planner', 'framing', 'planetary-events', 'meteor-showers', 'jupiter-observing-planner', 'saturn-observing-planner', 'planet-observing-planner', 'artificial-satellites', 'close-approaches', 'solar-eclipse-map', 'lunar-eclipse-map'],
+		tools: ['astro-weather', 'observing-planner', 'framing', 'planetary-events', 'meteor-showers', 'jupiter-observing-planner', 'saturn-observing-planner', 'planet-observing-planner', 'artificial-satellites', 'close-approaches', 'minor-bodies', 'solar-eclipse-map', 'lunar-eclipse-map'],
 	},
 	{ label: 'Rig & Observatory', tools: ['meridian-flip', 'mount-remote-control', 'mount-pointing-model', 'observatory-cameras', 'alpaca-server'] },
 	{ label: 'Frames', tools: ['calibration-library', 'image-stacking'] },

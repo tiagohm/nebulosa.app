@@ -21,7 +21,7 @@ It answers what is worth observing tonight from the site, when, and for how long
 - Has meteor shower observations analyzed by [Meteor Showers](meteor-showers.md).
 - Shares its night geometry with [Planetary Events](planetary-events.md) and the [Jupiter](jupiter-observing-planner.md), [Saturn](saturn-observing-planner.md), and [Planet](planet-observing-planner.md) Observing Planners.
 - Judges how targets fit a framing of [Framing](framing.md), the Equipment Setup's by default.
-- Receives targets from the [Sky Map](sky-map.md) (Add to Observing Planner) and shows them there (Show in Sky).
+- Receives targets from the [Sky Map](sky-map.md) and the [Minor Body Finder](minor-body-finder.md) (Add to Observing Planner) and shows them in the Sky (Show in Sky).
 - Persists the plans and the orbital elements of the minor bodies they name in the database and publishes every plan change (see [Persistence and State](persistence-and-state.md)); everything derived stays in memory.
 
 ## Rules and Limitations

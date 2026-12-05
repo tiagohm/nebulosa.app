@@ -15,6 +15,7 @@ import type {
 	LiveStackingRecipe,
 	MeridianFlipExecutorPolicy,
 	MeridianFlipSettings,
+	MinorBodyFinderSort,
 	MountCaptureDither,
 	MountRemoteProtocol,
 	MountRemoteStartRequest,
@@ -22,6 +23,7 @@ import type {
 	PulseCaptureDither,
 	SkyObjectCategory,
 	SkyObjectRef,
+	SmallBodyOrbitClass,
 	StarDetectionRequest,
 	StreakDetectorSettings,
 } from 'api'
@@ -136,6 +138,9 @@ export interface ProfileSettings {
 	// Preferences of the Close Approaches tool; absent until edited, and then DEFAULT_CLOSE_APPROACH_PREFERENCES holds. Tab
 	// memory, like the results, the selection, and the dates of a search.
 	closeApproaches?: CloseApproachPreferences
+	// Preferences of the Minor Bodies tool; absent until a search, and then DEFAULT_MINOR_BODY_FINDER_PREFERENCES holds. Tab
+	// memory, like the results, the selection, and the evening of a search.
+	minorBodyFinder?: MinorBodyFinderPreferences
 	// Framing the Observing Planner judges how targets fit (a framing of the Framing tool, or EQUIPMENT_FRAMING_ID or
 	// GUIDE_FRAMING_ID); absent means the Main Camera's of the Equipment Setup. View state.
 	plannerFramingId?: string
@@ -224,6 +229,41 @@ export interface CloseApproachPreferences {
 
 // Preferences of a profile that has not edited them: lunar distances and the Earth within 10 LD.
 export const DEFAULT_CLOSE_APPROACH_PREFERENCES: CloseApproachPreferences = { distanceDisplay: 'LD', body: 'Earth', distanceMax: 10, distanceUnit: 'LD' }
+
+// Faintest V magnitude a search of the Minor Bodies tool may ask for, and the brightest.
+export const MINOR_BODY_FINDER_VMAG_RANGE = [6, 22] as const
+
+// Lowest elevation in degrees a search of the Minor Bodies tool may ask for, and the highest.
+export const MINOR_BODY_FINDER_ELEVATION_RANGE = [0, 80] as const
+
+// Spans in days of "first observed in the last N days" the Minor Bodies tool offers.
+export const MINOR_BODY_FINDER_RECENT_DAYS = [7, 30, 90, 365] as const
+
+// Preferences of the Minor Bodies tool: the filters and order of the first search of a tab, which always asks about tonight.
+export interface MinorBodyFinderPreferences {
+	// Faintest predicted V magnitude, within MINOR_BODY_FINDER_VMAG_RANGE.
+	readonly vmagMax: number
+	// Lowest elevation in degrees, within MINOR_BODY_FINDER_ELEVATION_RANGE.
+	readonly elevationMin: number
+	// Shortest time above the elevation while dark, in minutes, 0 or more.
+	readonly minutesMin: number
+	// Objects taken: every one, asteroids, or comets.
+	readonly kind: 'all' | 'a' | 'c'
+	// Group taken: every object, near-Earth objects, or potentially hazardous asteroids.
+	readonly group: 'all' | 'neo' | 'pha'
+	// Numbered, unnumbered, or both.
+	readonly numbered: 'all' | 'n' | 'u'
+	// Orbit classes taken; none takes every class.
+	readonly classes: readonly SmallBodyOrbitClass[]
+	// Days of "first observed in the last N days", one of MINOR_BODY_FINDER_RECENT_DAYS; absent when off.
+	readonly firstObservedWithinDays?: number
+	// Order of the rows.
+	readonly sort: MinorBodyFinderSort
+}
+
+// Preferences of a profile that has not searched: objects brighter than V 14, at least 30° high for 30 minutes, brightest
+// first, which suit visual and small-telescope use and answer quickly.
+export const DEFAULT_MINOR_BODY_FINDER_PREFERENCES: MinorBodyFinderPreferences = { vmagMax: 14, elevationMin: 30, minutesMin: 30, kind: 'all', group: 'all', numbered: 'all', classes: [], sort: 'vmag' }
 
 // Zones civil times can be shown in by default: the observing site's (the browser's when there is none), UTC, the
 // browser's, which each device reads for itself, or one IANA zone, the same on every device.

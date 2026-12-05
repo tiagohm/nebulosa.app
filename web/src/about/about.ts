@@ -50,7 +50,12 @@ export const CREDIT_GROUPS: readonly CreditGroup[] = [
 		credits: [
 			{ name: 'Open-Meteo', url: 'https://open-meteo.com/', use: 'Hourly weather forecast of Astro Weather.', license: { name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' }, notice: 'Free tier for non-commercial use.' },
 			{ name: '7Timer!', url: 'https://www.7timer.info/', use: 'Seeing and transparency forecast of Astro Weather.', notice: 'Free for non-commercial use. Ye, Q.-Z. 2011, PASP, 123, 113.' },
-			{ name: 'Horizons', owner: 'NASA/JPL Solar System Dynamics', url: 'https://ssd-api.jpl.nasa.gov/doc/horizons.html', use: "Accurate positions of solar system bodies in the Sky, and small-body SPK kernels of the SPICE Kernel Library; its vectors fitted the toolkit's Triton and Charon theories." },
+			{
+				name: 'Horizons',
+				owner: 'NASA/JPL Solar System Dynamics',
+				url: 'https://ssd-api.jpl.nasa.gov/doc/horizons.html',
+				use: "Accurate positions of solar system bodies in the Sky, small-body SPK kernels of the SPICE Kernel Library, and the sky-plane uncertainty of the Minor Bodies tool; its vectors fitted the toolkit's Triton and Charon theories.",
+			},
 			{
 				name: 'SPICE kernels',
 				owner: 'NASA/JPL Navigation and Ancillary Information Facility (NAIF) and Solar System Dynamics',
@@ -67,6 +72,8 @@ export const CREDIT_GROUPS: readonly CreditGroup[] = [
 				notice: 'The source of the data is the Minor Planet Center (https://www.minorplanetcenter.net/).',
 			},
 			{ name: 'Close Approach Data', owner: 'NASA/JPL Solar System Dynamics', url: 'https://ssd-api.jpl.nasa.gov/doc/cad.html', use: 'Encounters listed by the Close Approaches tool.' },
+			{ name: 'SB Observability API', owner: 'NASA/JPL Solar System Dynamics', url: 'https://ssd-api.jpl.nasa.gov/doc/sbwobs.html', use: 'Asteroids and comets observable on a night, in the Minor Bodies tool.' },
+			{ name: 'SBDB Query API', owner: 'NASA/JPL Solar System Dynamics', url: 'https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html', use: 'Identity, first observation, and orbit quality of the objects listed by the Minor Bodies tool.' },
 			{ name: 'SkyBoT', owner: 'LTE, Observatoire de Paris / CNRS (developed by IMCCE)', url: 'https://ssp.imcce.fr/webservices/skybot/', use: 'Solar system objects in the field of Image Annotation.', notice: 'This research has made use of LTE SkyBoT VO tool.' },
 			{ name: 'Solar Dynamics Observatory', owner: 'NASA', url: 'https://sdo.gsfc.nasa.gov/', use: 'Latest images of the Sun in the Sun Inspector.', notice: 'Courtesy of NASA/SDO and the AIA, EVE, and HMI science teams.' },
 			{ name: 'Space Weather Prediction Center', owner: 'NOAA', url: 'https://www.swpc.noaa.gov/', use: 'Active regions of the Sun in the Sun Inspector.' },

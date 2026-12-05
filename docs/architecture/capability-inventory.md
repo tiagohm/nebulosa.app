@@ -90,6 +90,7 @@ Sky, ephemerides, and planning:
 - **Calculator formulas**: Implemented ([Calculator](calculator.md)).
 - **Astronomical time conversion**: Implemented ([Astronomical Time Converter](astronomical-time-converter.md)).
 - **Close approaches of small bodies**: Implemented ([Close Approaches](close-approaches.md)).
+- **Observable asteroids and comets of a night, recent discoveries among them**: Implemented ([Minor Body Finder](minor-body-finder.md)).
 - **Two-body orbital mechanics**: Implemented ([Orbital Mechanics Explorer](orbital-mechanics-explorer.md)).
 - **Astro Weather**: Implemented ([Astro Weather](astro-weather.md)).
 - **Observing Planner**: Implemented ([Observing Planner](observing-planner.md)).

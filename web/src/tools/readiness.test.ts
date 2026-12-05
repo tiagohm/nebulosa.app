@@ -43,8 +43,10 @@ describe('tool readiness', () => {
 		expect(toolReadiness('alpaca-server', true, READY)?.running).toBeUndefined()
 	})
 
-	test('Astro Weather needs an observing site', () => {
+	test('Astro Weather and Minor Bodies need an observing site', () => {
 		expect(toolReadiness('astro-weather', false, { ...READY, site: false })).toMatchObject({ label: 'Needs site', tone: 'muted' })
+		expect(toolReadiness('minor-bodies', false, { ...READY, site: false })).toMatchObject({ label: 'Needs site', tone: 'muted' })
+		expect(toolReadiness('minor-bodies', false, READY)).toBeUndefined()
 	})
 
 	test('Observatory Cameras follows the media gateway', () => {

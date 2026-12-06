@@ -211,6 +211,22 @@ import.meta.hot.dispose(() => {
 	for (const stop of stops) stop()
 })
 
+// Path of the web app manifest the server generates. It is linked from here, not from index.html, because Bun's HTML
+// bundler resolves every local href of the page as a file to bundle and fails on a path only a server route answers.
+const MANIFEST_PATH = '/manifest.json'
+
+// Links the web app manifest in the page's head, so the browser offers to install the UI; the link of a previous HMR
+// run is kept instead of adding another.
+function linkManifest() {
+	if (document.head.querySelector('link[rel="manifest"]')) return
+	const link = document.createElement('link')
+	link.rel = 'manifest'
+	link.href = MANIFEST_PATH
+	document.head.append(link)
+}
+
+linkManifest()
+
 // Renders the app into the page's root element, reusing the root created by a previous HMR run.
 function start() {
 	const root: Root = (import.meta.hot.data.root ??= createRoot(document.getElementById('root')!))

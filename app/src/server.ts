@@ -26,10 +26,11 @@ import nebulosaIcon512Path from 'web/assets/nebulosa.512.png' with { type: 'file
 import index from 'web/index.html'
 import { errorMessage } from '../../core/src/core/util'
 import { version, description } from '../package.json'
+import { DEFAULT_APP_NAME } from './options'
 
 // Server of the application, started by main.ts once the command line reached the environment: serves the API routes,
-// the /api/ws WebSocket, the web UI, and the icons its web app manifest names at fixed paths, from a single Bun server,
-// over HTTPS and WSS when APP_CERT and APP_KEY name a certificate. Every path the API does not handle falls back to the
+// the /api/ws WebSocket, the web UI, its web app manifest under the name APP_NAME gives, and the icons the manifest names
+// at fixed paths, from a single Bun server, over HTTPS and WSS when APP_CERT and APP_KEY name a certificate. Every path the API does not handle falls back to the
 // UI's HTML entry point. A server whose operational
 // database cannot be opened, or that cannot listen, stops before serving. A stop signal ends the process once the running device
 // operations and the media gateway of the observatory cameras were stopped and the database was closed, which writes its WAL back into the file. Under bun --hot, a change of
@@ -108,6 +109,38 @@ const MAX_REQUEST_BODY_BYTES = Number.MAX_SAFE_INTEGER
 // absent when none were named, and the server speaks plain HTTP and WS.
 const TLS = process.env.APP_CERT && process.env.APP_KEY ? { cert: Bun.file(process.env.APP_CERT), key: Bun.file(process.env.APP_KEY) } : undefined
 
+// Name of the web app the browser installs from this server, which main.ts resolved from --name or APP_NAME.
+const APP_NAME = process.env.APP_NAME || DEFAULT_APP_NAME
+
+// Web app manifest the UI links, so the browser offers to install it as an app. Its id, the identity of an installed
+// app, is the name without diacritics, in lowercase, with every run of other characters than letters, digits, and
+// underscores replaced by a hyphen, so servers under different names install as different apps; the icons are the PNG
+// files served beside it at fixed paths, the 192 and 512 pixel sizes browsers ask for.
+const MANIFEST = {
+	short_name: APP_NAME,
+	name: APP_NAME,
+	description,
+	display: 'standalone',
+	id: `/${APP_NAME.normalize('NFD').replaceAll(/\p{M}/gu, '').trim().replaceAll(/\W+/g, '-').toLowerCase()}`,
+	start_url: '/images',
+	scope: '/',
+	theme_color: '#1f1e1d',
+	background_color: '#1f1e1d',
+	lang: 'en',
+	icons: [
+		{
+			src: '/assets/nebulosa.192.png',
+			sizes: '192x192',
+			type: 'image/png',
+		},
+		{
+			src: '/assets/nebulosa.512.png',
+			sizes: '512x512',
+			type: 'image/png',
+		},
+	],
+} as const
+
 // Starts the HTTP (or HTTPS) server listening on that address, or stops what already started and ends the process with
 // the reason it could not listen, such as a port in use or a certificate that cannot be read.
 async function serve() {
@@ -123,6 +156,7 @@ async function serve() {
 				...createAboutRoutes(ABOUT),
 				'/assets/nebulosa.192.png': Bun.file(nebulosaIcon192Path),
 				'/assets/nebulosa.512.png': Bun.file(nebulosaIcon512Path),
+				'/manifest.json': Response.json(MANIFEST),
 				'/*': index,
 			},
 			error: unhandledErrorResponse,

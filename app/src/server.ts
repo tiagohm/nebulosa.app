@@ -124,8 +124,8 @@ const MANIFEST = {
 	id: `/${APP_NAME.normalize('NFD').replaceAll(/\p{M}/gu, '').trim().replaceAll(/\W+/g, '-').toLowerCase()}`,
 	start_url: '/images',
 	scope: '/',
-	theme_color: '#1f1e1d',
-	background_color: '#1f1e1d',
+	theme_color: '#141413',
+	background_color: '#141413',
 	lang: 'en',
 	icons: [
 		{

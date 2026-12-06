@@ -21,13 +21,16 @@ import {
 	websocket,
 	installInterpolatedNutation,
 } from 'api'
+import nebulosaIcon192Path from 'web/assets/nebulosa.192.png' with { type: 'file' }
+import nebulosaIcon512Path from 'web/assets/nebulosa.512.png' with { type: 'file' }
 import index from 'web/index.html'
 import { errorMessage } from '../../core/src/core/util'
 import { version, description } from '../package.json'
 
 // Server of the application, started by main.ts once the command line reached the environment: serves the API routes,
-// the /api/ws WebSocket, and the web UI from a single Bun server, over HTTPS and WSS when APP_CERT and APP_KEY name a
-// certificate. Every path the API does not handle falls back to the UI's HTML entry point. A server whose operational
+// the /api/ws WebSocket, the web UI, and the icons its web app manifest names at fixed paths, from a single Bun server,
+// over HTTPS and WSS when APP_CERT and APP_KEY name a certificate. Every path the API does not handle falls back to the
+// UI's HTML entry point. A server whose operational
 // database cannot be opened, or that cannot listen, stops before serving. A stop signal ends the process once the running device
 // operations and the media gateway of the observatory cameras were stopped and the database was closed, which writes its WAL back into the file. Under bun --hot, a change of
 // the server code evaluates this module again; the previous run is stopped first and its connections are opened again.
@@ -118,6 +121,8 @@ async function serve() {
 			routes: {
 				...routes,
 				...createAboutRoutes(ABOUT),
+				'/assets/nebulosa.192.png': Bun.file(nebulosaIcon192Path),
+				'/assets/nebulosa.512.png': Bun.file(nebulosaIcon512Path),
 				'/*': index,
 			},
 			error: unhandledErrorResponse,

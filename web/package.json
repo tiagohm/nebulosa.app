@@ -3,7 +3,8 @@
 	"private": true,
 	"type": "module",
 	"exports": {
-		"./index.html": "./index.html"
+		"./index.html": "./index.html",
+		"./assets/*": "./assets/*"
 	},
 	"dependencies": {
 		"api": "workspace:*",

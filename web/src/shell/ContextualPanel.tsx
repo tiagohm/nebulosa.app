@@ -94,7 +94,7 @@ export function ContextualPanel({ title, actions, aside, open, docked, sheet = f
 			>
 				<div className={cn('flex h-full flex-col', docked ? 'w-80 xl:w-88' : 'w-full')}>
 					<header className="flex flex-none flex-col border-b border-line-100">
-						<div className={cn('flex flex-none items-center gap-2 pr-2 pl-4 pt-1', placed.row.length > 0 ? 'h-10' : 'h-12')}>
+						<div className={cn('flex flex-none items-center gap-1 pr-2 pl-4 pt-1', placed.row.length > 0 ? 'h-10' : 'h-12')}>
 							<h2 className="m-0 min-w-0 flex-1 truncate text-xs font-semibold tracking-[0.08em] text-ink-200 uppercase">
 								<span ref={titleText}>{title}</span>
 							</h2>

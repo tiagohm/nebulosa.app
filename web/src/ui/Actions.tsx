@@ -4,5 +4,5 @@ import type { ReactNode } from 'react'
 
 // Buttons of a section, in a row that wraps.
 export function Actions({ children }: { readonly children: ReactNode }) {
-	return <div className="flex flex-wrap items-center gap-0.5">{children}</div>
+	return <div className="flex flex-wrap items-center gap-1">{children}</div>
 }

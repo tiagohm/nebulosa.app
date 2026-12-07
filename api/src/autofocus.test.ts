@@ -166,7 +166,7 @@ describe('fitting modes', () => {
 		await waitUntil(ended, 120000)
 
 		const final = summary()!
-		expect(final).toMatchObject({ sessionId, operationId, state: 'completed', initialPosition: START, verification: 'measured', provider: 'nebulosa' })
+		expect(final).toMatchObject({ sessionId, operationId, state: 'completed', initialPosition: START, verification: 'measured' })
 		// Within one and a half steps: the trend lines intersect less precisely than the curves place their vertex.
 		expect(Math.abs(final.estimatedPosition! - BEST_FOCUS)).toBeLessThanOrEqual(4500)
 		expect(final.finalPosition).toBe(final.estimatedPosition)

@@ -40,6 +40,7 @@ Update a document in the same commit only when a change makes it wrong or incomp
 - Preserve unrelated worktree changes. If task files are already modified, understand and retain those edits rather than overwriting them.
 - Reuse the existing stack and the `nebulosa` toolkit. Add a dependency only when they cannot solve the problem and its startup, bundle, and binary-size costs are justified.
 - Do not introduce unrelated formatting, generated files, logs, or local-only configuration.
+- Always choose the best design for persisted data, whatever it does to the data already stored. The app is a work in progress and everything it stores is disposable test data (see Verification Before Finishing): change a table's columns, raise its `-- @version`, or raise `BASELINE_EPOCH` whenever that is the right change, even when it empties tables, the inventory, the profiles, or the whole database. Never choose a weaker design to keep existing data: no side table that only avoids changing a table, no column or JSON field reused for another meaning, no column kept for compatibility, no migration or normalizer of old data, and no question to the user about losing it. Only state in the report what the change emptied.
 
 ## Workspaces and Dependency Boundaries
 

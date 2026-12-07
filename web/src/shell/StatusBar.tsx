@@ -5,6 +5,7 @@ import { guidingRuntime } from '../camera/guiding'
 import { liveStackingRuntime } from '../camera/livestacking'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
 import { domeSlavingKey, domeSlavingState } from '../equipment-control/domeslaving'
+import { focusCompensationKey, focusCompensationState } from '../equipment-control/focuscompensation'
 import { roleDevice, roleStatus } from '../equipment/equipment'
 import { equipmentOf, inventoryState } from '../equipment/inventory'
 import { roleDefinition } from '../equipment/roles'
@@ -132,6 +133,7 @@ export function StatusBar() {
 	const meridianFlipExecutor = useSnapshot(meridianFlipExecutorState)
 	const safety = useSnapshot(safetyState)
 	const domeSlaving = useSnapshot(domeSlavingState)
+	const focusCompensation = useSnapshot(focusCompensationState)
 	const remoteControl = useSnapshot(mountRemoteControlState)
 	const ephemerisOffline = useSnapshot(spiceKernelsState).snapshot?.offline === true
 	const abortable = useOperationAbortable()
@@ -172,7 +174,8 @@ export function StatusBar() {
 		if (status === 'notSelected' || !chipShown(preferences.visible, status)) continue
 		const device = roleDevice(setup, role, devices)
 		const domeFollowing = role === 'DOME' && device !== undefined && domeSlaving.slavings[domeSlavingKey(device.connectionId, device.id)] !== undefined
-		const value = deviceChip(role, status, device, control, { capture: role === 'MAIN_CAMERA' ? capture : undefined, guiding: role === 'GUIDE_CAMERA' ? session : undefined, domeFollowing }, preferences.fields)
+		const focuserCompensating = role === 'FOCUSER' && device !== undefined && focusCompensation.compensations[focusCompensationKey(device.connectionId, device.id)] !== undefined
+		const value = deviceChip(role, status, device, control, { capture: role === 'MAIN_CAMERA' ? capture : undefined, guiding: role === 'GUIDE_CAMERA' ? session : undefined, domeFollowing, focuserCompensating }, preferences.fields)
 		// A mount moved by an operation the driver does not report yet is moving too.
 		const moving = role === 'MOUNT' && status === 'connected' && device ? value.moving || mountMoving(mountState, running, device) : value.moving
 		chips.push({ id: role, icon: CHIP_ICONS[role], label: roleDefinition(role).label, name: equipmentOf(equipment, setup[role]?.equipmentId)?.name ?? device?.name ?? '', value: { ...value, moving }, active: (role === 'GUIDE_CAMERA' && !!session) || (role === 'MAIN_CAMERA' && !!capture), device })

@@ -35,7 +35,9 @@ Devices and operations:
 - **Focuser, wheel, rotator, cover, flat panel, dew heater, dome, camera cooling**: Implemented ([Equipment Control](equipment-control.md)).
 - **Focuser backlash compensation**: Implemented ([Equipment Control](equipment-control.md)).
 - **Camera cooling ramp, stabilization, and warm-up**: Implemented ([Camera Cooling](camera-cooling.md)).
-- **Filter focus offsets and their calibration from Auto Focus**: Implemented ([Focus Offsets](focus-offsets.md)); temperature compensation is not.
+- **Filter focus offsets and their calibration from Auto Focus**: Implemented ([Focus Offsets](focus-offsets.md)).
+- **Auto Focus history, start at the last focus, and the fit of the temperature coefficient**: Implemented ([Auto Focus](auto-focus.md)).
+- **Temperature compensation of the focuser between frames**: Implemented, started by the operator ([Temperature Compensation](temperature-compensation.md)).
 - **Dark filter for light-blocked frames**: Implemented ([Dark Filter](dark-filter.md)); camera shutter detection is not.
 - **INDI properties**: Implemented ([INDI Properties](indi-properties.md)).
 - **INDI messages**: Implemented ([INDI Messages](indi-messages.md)).

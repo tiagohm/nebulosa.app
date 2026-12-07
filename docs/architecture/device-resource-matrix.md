@@ -37,6 +37,7 @@ Operations, besides the view's camera:
 - **Equipment Control motion**: requires the device shown; holds it until the motion ends, a pulse of the setup's guide output also the mount it drives, and a filter change with focus offset also the setup's focuser until it stands at its target, refused while the setup's Main Camera is busy.
 - **Equipment Control held motion (dome rotation)**: requires the dome; holds it only while a direction is held.
 - **Dome Slaving**: requires the dome and a mount that reports its site; holds the dome for as long as it follows, the mount and the gated camera only read.
+- **Temperature Compensation**: requires the focuser and a thermometer; holds the focuser only during each move before a frame, and leaves alone a focuser another operation holds; the camera and the thermometer are only read.
 - **Equipment Control setting**: requires the device shown; holds it for the command only.
 - **Camera Cooling (cooling and warm-up)**: requires the camera; holds it from the first setpoint to the end of the wait, so no exposure starts meanwhile.
 - **INDI property write**: requires the device shown; holds it until the driver ends the change.

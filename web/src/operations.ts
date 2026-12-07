@@ -50,6 +50,7 @@ export const OPERATION_LABELS: Readonly<Record<OperationKind, readonly [IconName
 	'camera.warm': ['camera', 'Warm-up'],
 	'focuser.autofocus': ['focuser', 'Auto Focus'],
 	'focuser.offsetCalibration': ['focuser', 'Focus offset calibration'],
+	'focuser.temperatureCompensation': ['focuser', 'Compensating the temperature'],
 	'mount.tppa': ['mount', 'TPPA'],
 	'camera.ipolar': ['camera', 'iPolar'],
 	'mount.darv': ['mount', 'DARV'],

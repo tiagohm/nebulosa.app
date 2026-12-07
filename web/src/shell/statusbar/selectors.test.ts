@@ -225,6 +225,9 @@ describe('device chips', () => {
 
 	test('a focuser shows its position, and that it moves', () => {
 		expect(focuserChip({ moving: false, position: { value: 1200, min: 0, max: 5000, step: 1 }, temperature: 12.34 })).toEqual({ text: '1200', tone: 'idle', moving: false, title: 'Position 1200 steps · 12.3°C', state: 'Idle', details: 'Position 1200 steps · 12.3°C' })
+		// A still focuser that Nebulosa compensates for the temperature says so; its motion says what it does.
+		expect(focuserChip({ moving: false, position: { value: 1200, min: 0, max: 5000, step: 1 } }, undefined, true)).toMatchObject({ state: 'Compensating', title: 'Compensating · Position 1200 steps' })
+		expect(focuserChip({ moving: true, position: { value: 1200, min: 0, max: 5000, step: 1 } }, undefined, true)).toMatchObject({ state: 'Moving' })
 		expect(focuserChip({ moving: true, position: { value: 1300, min: 0, max: 5000, step: 1 }, temperature: undefined })).toMatchObject({ text: 'Moving 1300', tone: 'active', moving: true })
 	})
 

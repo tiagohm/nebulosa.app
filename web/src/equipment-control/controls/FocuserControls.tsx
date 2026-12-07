@@ -14,9 +14,11 @@ import { focuserBacklashKey, focuserBacklashRuntime } from '../focuserBacklash'
 import { CollapsedSection, type InterfaceProps } from '../parts'
 import { firstReason, useBusyReason } from '../useControl'
 import { FocuserBacklash } from './FocuserBacklash'
+import { FocuserCompensationSection } from './FocuserCompensationSection'
 
 // Controls of a focuser: its range and temperature, a move to a position, and a move by a number of steps inward or
-// outward; then, collapsed, the sync of the position counter, the motion direction, and the backlash compensation. Its
+// outward; then temperature compensation by Nebulosa (FocuserCompensationSection.tsx) for one that moves to absolute
+// positions; then, collapsed, the sync of the position counter, the motion direction, and the backlash compensation. Its
 // position and the stop of its motion are in the header of the device. Limits come from what the focuser reports; the
 // target and sync fields follow the reported position until edited, so a move never starts from a stale value, and the
 // numbers typed are only requests until the focuser reports them. Positions to move to are logical: with an ABSOLUTE
@@ -88,6 +90,7 @@ export function FocuserControls({ device }: InterfaceProps) {
 				)}
 				{!focuser.canAbort && <Notice>This focuser cannot be stopped once moving.</Notice>}
 			</PanelSection>
+			{focuser.canAbsoluteMove && <FocuserCompensationSection device={device} focuser={focuser} />}
 			{(focuser.canSync || focuser.canReverse) && (
 				<CollapsedSection title="Configuration" summary={focuser.canReverse && focuser.reversed ? 'Reversed' : undefined}>
 					{focuser.canSync && (

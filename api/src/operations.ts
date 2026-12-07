@@ -46,6 +46,7 @@ export type OperationKind =
 	| 'mount.meridianFlipExecutor'
 	| 'focuser.autofocus'
 	| 'focuser.offsetCalibration'
+	| 'focuser.temperatureCompensation'
 	| 'mount.tppa'
 	| 'camera.ipolar'
 	| 'mount.pointingModel'

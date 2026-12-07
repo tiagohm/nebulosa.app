@@ -346,6 +346,17 @@ describe('dome slaving', () => {
 	})
 })
 
+describe('temperature compensation', () => {
+	test('an end that was not asked for is a warning opening the focuser, saying why, and disabling it is quiet', () => {
+		const classifier = new NotificationClassifier(() => undefined)
+		const ended = (reason: 'disabled' | 'stopped' | 'disconnected' | 'failed', error?: string): ServerEvent => ({ type: 'focusCompensation:ended', connectionId: 'c', deviceId: 'focuser', focuserName: 'Focuser', compensationId: 'k', reason, ...(error && { error }), at: 1 })
+		expect(classifier.classify(ended('disabled'))).toEqual([])
+		expect(classifier.classify(ended('stopped'))).toMatchObject([{ key: 'focusCompensation:k', level: 'warning', code: 'focusCompensation.ended', target: { kind: 'equipment', deviceId: 'focuser' }, source: { kind: 'focusCompensation' } }])
+		expect(classifier.classify(ended('disconnected'))[0].message).toBe('Focuser disconnected and no longer follows the temperature.')
+		expect(classifier.classify(ended('failed', 'the target is outside the travel'))[0].message).toBe('Focuser could not move and no longer follows the temperature: the target is outside the travel.')
+	})
+})
+
 describe('mount limits', () => {
 	test('tracking stopped at a limit is an error opening the mount, once per stop', () => {
 		const classifier = new NotificationClassifier(() => undefined)

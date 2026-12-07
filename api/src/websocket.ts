@@ -12,6 +12,7 @@ import type { DomeSlavingEvent } from './domeslaving'
 import type { EquipmentEvent } from './equipment'
 import type { ExternalToolEvent } from './externaltools'
 import type { FlatWizardEvent } from './flatwizard'
+import type { FocusCompensationEvent } from './focuscompensation'
 import type { FocuserBacklashEvent } from './focusers'
 import type { FocusOffsetCalibrationEvent } from './focusoffsetcalibration'
 import type { FrameMetricsEvent } from './framemetrics'
@@ -86,6 +87,7 @@ export type ServerEvent =
 	| SafetyEvent
 	| MountLimitsStoppedEvent
 	| DomeSlavingEvent
+	| FocusCompensationEvent
 	| MeridianFlipExecutorEvent
 	| DomeMotionEvent
 	| ExternalToolEvent

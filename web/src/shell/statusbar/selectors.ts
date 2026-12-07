@@ -366,13 +366,15 @@ export function mountChip(state: (Pick<MountState, 'parking' | 'homing' | 'slewi
 	return { ...chipReading({ status, coordinates }, fields, motion ? 'active' : status === 'Tracking' ? 'ok' : 'idle'), moving: !!motion, title: coordinates ? `${status} · ${coordinates}` : status, state: status, details: position ? `RA ${position[0]} · Dec ${position[1]}` : '' }
 }
 
-// Returns the reading of a focuser: "Moving" while it moves, its position in steps, and its temperature.
-export function focuserChip(state: Pick<FocuserState, 'moving' | 'position' | 'temperature'> | undefined, fields: readonly StatusChipField[] = DEFAULT_STATUS_CHIPS.FOCUSER.fields): ChipValue {
+// Returns the reading of a focuser: "Moving" while it moves, else "Compensating" while Nebulosa compensates it for the
+// temperature, its position in steps, and its temperature.
+export function focuserChip(state: Pick<FocuserState, 'moving' | 'position' | 'temperature'> | undefined, fields: readonly StatusChipField[] = DEFAULT_STATUS_CHIPS.FOCUSER.fields, compensating: boolean = false): ChipValue {
 	if (!state) return UNREPORTED
 	const temperature = temperatureText(state.temperature)
 	const details = detailsText([`Position ${state.position.value} steps`, temperature])
-	const title = `${state.moving ? 'Moving · ' : ''}${details}`
-	return { ...chipReading({ status: state.moving ? 'Moving' : undefined, position: String(state.position.value), temperature }, fields, state.moving ? 'active' : 'idle'), moving: state.moving, title, state: state.moving ? 'Moving' : 'Idle', details }
+	const status = state.moving ? 'Moving' : compensating ? 'Compensating' : undefined
+	const title = `${status ? `${status} · ` : ''}${details}`
+	return { ...chipReading({ status, position: String(state.position.value), temperature }, fields, state.moving ? 'active' : 'idle'), moving: state.moving, title, state: status ?? 'Idle', details }
 }
 
 // Returns the reading of a filter wheel: "Changing" while it changes filter, otherwise the name of the filter at its
@@ -461,6 +463,8 @@ export interface ChipSessions {
 	readonly capture?: CaptureSession
 	// Whether Nebulosa turns the dome with the mount.
 	readonly domeFollowing?: boolean
+	// Whether Nebulosa compensates the focuser for the temperature.
+	readonly focuserCompensating?: boolean
 }
 
 // Returns the reading of the device of a role, from the control state of the watched connection, or undefined while no
@@ -477,7 +481,7 @@ export function roleChip(role: ChipRole, device: Pick<DeviceSummary, 'id' | 'con
 		case 'MOUNT':
 			return mountChip(watchedDeviceState(control, 'mount', device), fields)
 		case 'FOCUSER':
-			return focuserChip(watchedDeviceState(control, 'focuser', device), fields)
+			return focuserChip(watchedDeviceState(control, 'focuser', device), fields, sessions.focuserCompensating)
 		case 'FILTER_WHEEL':
 			return wheelChip(watchedDeviceState(control, 'wheel', device), fields)
 		case 'ROTATOR':
@@ -736,6 +740,7 @@ export type InterruptibleDevice = 'mount' | 'focuser' | 'rotator' | 'dome' | 'co
 // INDI property cannot be interrupted.
 const DEVICE_MOTIONS: Readonly<Partial<Record<OperationKind, InterruptibleDevice>>> = {
 	'focuser.move': 'focuser',
+	'focuser.temperatureCompensation': 'focuser',
 	'rotator.move': 'rotator',
 	'rotator.home': 'rotator',
 	'dome.slew': 'dome',

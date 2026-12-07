@@ -98,6 +98,7 @@ Reading order for a new contributor: the [Glossary](#glossary), the [Architectur
 - [Observatory Cameras](architecture/observatory-cameras.md)
 - [Safety](architecture/safety.md)
 - [Dome Slaving](architecture/dome-slaving.md)
+- [Temperature Compensation](architecture/temperature-compensation.md)
 - [Notifications](architecture/notifications.md)
 
 ### Images

@@ -31,5 +31,6 @@ It is the operator's place for direct manual control and inspection of each devi
 - Pier side and the INDI Alignment Subsystem are shown read-only, and power and GPS devices are not managed; all of them can still be written in INDI Properties.
 - A safety monitor reads safe only on an explicit safe status: an unknown, warning, or alert status, and a disconnected monitor, read as unsafe. It may be a device of its own or the safety status of another device, such as a dome.
 - A dome follows the mount either by its driver's slaving or by [Dome Slaving](dome-slaving.md) of Nebulosa, never both; while either runs, its motions are refused from the controls.
+- A focuser follows the temperature by [Temperature Compensation](temperature-compensation.md) of Nebulosa, started from its controls; its manual moves stay allowed and are kept.
 - A safety monitor reading unsafe commands nothing by itself; only an armed [Safety](safety.md) shuts the observatory down, and while armed it refuses opening the guarded dome when unsafe and the roll-off roof and mount motions its interlocks forbid, which the controls show as refusals.
 - A weather station shows only what it reports, never compared with a threshold; the alarms its driver raises are not read yet, so only a safety monitor says whether the sky is safe.

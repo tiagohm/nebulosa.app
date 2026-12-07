@@ -7,6 +7,7 @@ import type { ConnectRequest, ConnectionStatus } from './connection'
 import type { DarkLibraryWizardSessionSummary } from './darklibrarywizard'
 import type { DarvSessionSummary } from './darv'
 import type { FlatWizardSessionSummary } from './flatwizard'
+import type { FocusCompensationEndReason } from './focuscompensation'
 import type { GuidingEventRecord, GuidingSessionSummary } from './guiding'
 import type { IPolarSessionSummary } from './ipolar'
 import type { LiveStackingSession } from './livestacking'
@@ -67,7 +68,7 @@ export type NotificationTarget =
 
 // What a notification is about.
 export interface NotificationSource {
-	// Service that reported the occurrence: connection, capture, liveStacking, autofocus, tppa, ipolar, mountPointing, targetCentering, flatWizard, darkLibraryWizard, calibrationLibrary, spiceKernels, guiding, darv, meridianFlip (the Monitor and the Executor), safety, mountLimits, domeSlaving, operation, or indi (a global message of an INDI server).
+	// Service that reported the occurrence: connection, capture, liveStacking, autofocus, tppa, ipolar, mountPointing, targetCentering, flatWizard, darkLibraryWizard, calibrationLibrary, spiceKernels, guiding, darv, meridianFlip (the Monitor and the Executor), safety, mountLimits, domeSlaving, focusCompensation, operation, or indi (a global message of an INDI server).
 	readonly kind: string
 	// Id of the connection involved; absent for an application-wide notification.
 	readonly connectionId?: string
@@ -205,6 +206,14 @@ const COMMAND_TEXT: Readonly<Record<string, string>> = {
 	warm: 'warm-up',
 }
 
+// Words of the end of a temperature compensation that was not disabled, by its reason, from the name of the focuser and the
+// error of a failed move.
+const FOCUS_COMPENSATION_ENDS: Readonly<Record<Exclude<FocusCompensationEndReason, 'disabled'>, (focuser: string, error?: string) => string>> = {
+	stopped: (focuser) => `${focuser} was stopped and no longer follows the temperature.`,
+	disconnected: (focuser) => `${focuser} disconnected and no longer follows the temperature.`,
+	failed: (focuser, error) => `${focuser} could not move and no longer follows the temperature${error ? `: ${error}` : ''}.`,
+}
+
 // Classifier of the server events. It remembers only what a transition needs: the endpoints of the open
 // connections, the connections closed on request (whose sessions then fail quietly), the number of losses of
 // each connection, the guide camera of each active guiding session, and the mounts whose meridian flip is armed or
@@ -281,6 +290,20 @@ export class NotificationClassifier {
 								title: 'Dome stopped following the mount',
 								message: event.reason === 'disconnected' ? `${event.domeName} disconnected and no longer follows the mount.` : `${event.domeName} no longer follows the mount: it was stopped, or taken back by another operation.`,
 								source: { kind: 'domeSlaving', connectionId: event.connectionId, endpoint: this.#endpoints.get(event.connectionId), deviceId: event.deviceId },
+								target: { kind: 'equipment', connectionId: event.connectionId, deviceId: event.deviceId },
+							},
+						]
+			case 'focusCompensation:ended':
+				return event.reason === 'disabled'
+					? []
+					: [
+							{
+								key: `focusCompensation:${event.compensationId}`,
+								level: 'warning',
+								code: 'focusCompensation.ended',
+								title: 'Temperature compensation stopped',
+								message: FOCUS_COMPENSATION_ENDS[event.reason](event.focuserName, event.error),
+								source: { kind: 'focusCompensation', connectionId: event.connectionId, endpoint: this.#endpoints.get(event.connectionId), deviceId: event.deviceId },
 								target: { kind: 'equipment', connectionId: event.connectionId, deviceId: event.deviceId },
 							},
 						]

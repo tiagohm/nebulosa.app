@@ -32,6 +32,7 @@ import { createFileRoutes } from './files'
 import { createFlatPanelRoutes, FlatPanelCommands } from './flatpanels'
 import { createFlatWizardRoutes, FlatWizardSessions } from './flatwizard'
 import { FlatWizardAnalyzer } from './flatwizard.analysis'
+import { createFocusCompensationRoutes, FocusCompensationService } from './focuscompensation'
 import { FocuserBacklashStore } from './focuserbacklash'
 import { createFocuserRoutes, FocuserCommands } from './focusers'
 import { createFocusOffsetCalibrationRoutes, FocusOffsetCalibrations } from './focusoffsetcalibration'
@@ -423,6 +424,8 @@ export type {
 } from './meridianflip'
 export type { DomeSlaving, DomeSlavingEnableRequest, DomeSlavingEndReason, DomeSlavingEvent, DomeSlavingPhase, DomeSlavingSnapshot } from './domeslaving'
 export type { DomeSlavingGeometry } from './domeslaving.policy'
+export type { FocusCompensation, FocusCompensationEnableRequest, FocusCompensationEndReason, FocusCompensationEvent, FocusCompensationPhase, FocusCompensationSnapshot } from './focuscompensation'
+export type { CompensationReference } from './focuscompensation.policy'
 export type { SafetyAction, SafetyArm, SafetyArmRequest, SafetyDevices, SafetyErrorCode, SafetyEvent, SafetyPolicy, SafetyPolicyRequest, SafetySnapshot, SafetyStep, SafetyStepKind, SafetyStepState, SafetyTransition, SafetyTransitionKind } from './safety'
 export type { SafetyState } from './safety.policy'
 export type { MountLimitsStoppedEvent } from './mountlimits'
@@ -1395,6 +1398,12 @@ const domeSlaving = new DomeSlavingService(connections.devices, (id) => connecti
 events.subscribe((event) => domeSlaving.consume(event))
 captures.gateFrames((camera, _, signal) => domeSlaving.gate(camera, signal))
 
+// Temperature compensation by Nebulosa: the focusers moved as the temperature changes, before the frames of the cameras
+// they follow, once the dome is ready.
+const focusCompensation = new FocusCompensationService(connections.devices, (id) => connections.client(id), operations, focusers.mover, publish)
+events.subscribe((event) => focusCompensation.consume(event))
+captures.gateFrames((camera) => focusCompensation.gate(camera))
+
 // Auto Focus sessions of the cameras of the open connections, taking their frames with the capturer of the captures,
 // moving the focusers with their backlash compensation, and changing to and from a focus filter through the wheel commands,
 // saving every run that completed or failed in the Auto Focus history by the equipment of its focuser.
@@ -1635,6 +1644,7 @@ const RESOURCES: readonly Disposable[] = [
 	meridianFlip,
 	safety,
 	domeSlaving,
+	focusCompensation,
 	mountLimits,
 	indi,
 	indiMessages,
@@ -1788,6 +1798,7 @@ export const routes = {
 	...createMeridianFlipRoutes(meridianFlip),
 	...createSafetyRoutes(safety),
 	...createDomeSlavingRoutes(domeSlaving),
+	...createFocusCompensationRoutes(focusCompensation),
 	...createMeridianFlipExecutorRoutes(meridianFlipExecutor),
 	...createGuideOutputRoutes(guideOutputs),
 	...createFocuserRoutes(focusers),

@@ -25,6 +25,7 @@ import type { IndiMessagesClientMessage, IndiMessagesServerEvent } from './indim
 import type { IPolarEvent } from './ipolar'
 import type { JupiterGrsEvent } from './jupiter.store'
 import type { LiveStackingEvent } from './livestacking'
+import type { MatchedFlatsEvent } from './matchedflats'
 import type { MeridianFlipEvent } from './meridianflip'
 import type { MeridianFlipExecutorEvent } from './meridianflipexecutor'
 import type { MeteorShowersChangedEvent } from './meteorshowers'
@@ -88,6 +89,7 @@ export type ServerEvent =
 	| MountLimitsStoppedEvent
 	| DomeSlavingEvent
 	| FocusCompensationEvent
+	| MatchedFlatsEvent
 	| MeridianFlipExecutorEvent
 	| DomeMotionEvent
 	| ExternalToolEvent

@@ -55,6 +55,7 @@ import { JupiterGrsStore } from './jupiter.store'
 import { createLiveStackingRoutes, LiveStacking } from './livestacking'
 import { LiveStackingStore } from './livestacking.store'
 import { createLunarEclipseRoutes, LunarEclipseService } from './lunareclipses'
+import { createMatchedFlatsRoutes, MatchedFlatsSessions } from './matchedflats'
 import { createMeridianFlipRoutes, MeridianFlipService } from './meridianflip'
 import { createMeridianFlipExecutorRoutes, MeridianFlipExecutor } from './meridianflipexecutor'
 import { createMeteorShowersRoutes, meteorShowerSkyAdapter, MeteorShowersService } from './meteorshowers'
@@ -981,6 +982,23 @@ export type {
 	DarkLibraryWizardStartResponse,
 	DarkLibraryWizardState,
 } from './darklibrarywizard'
+export type {
+	MatchedFlatsConfigurationRequest,
+	MatchedFlatsConfigurationRun,
+	MatchedFlatsConfigurationState,
+	MatchedFlatsEvent,
+	MatchedFlatsFilter,
+	MatchedFlatsPlan,
+	MatchedFlatsPlanConfiguration,
+	MatchedFlatsPlanFilter,
+	MatchedFlatsRequest,
+	MatchedFlatsSessionSummary,
+	MatchedFlatsSnapshot,
+	MatchedFlatsStartResponse,
+	MatchedFlatsState,
+} from './matchedflats'
+export type { LightConfiguration, LightConfigurationFilter } from './matchedflats.policy'
+export type { FrameCaptureSettings, LightFrameRecord } from './captureframes'
 export type { DarkFrameNote, DarkLightSuspicion, DarkPlaneMeasurement, DarkRejectionCode, DarkTemperatureTrace } from './darklibrarywizard.analysis'
 export type { DarkFrameRecord, DarkFrameVerdict, DarkGroup, DarkGroupProgress, DarkPlanCapture, DarkProtection, DarkThermalPolicy } from './darklibrarywizard.plan'
 export type {
@@ -1483,6 +1501,10 @@ const flatWizard = new FlatWizardSessions(
 	new TrainedFlatStore(database),
 )
 
+// Flats matched to the lights of the cameras of the open connections: the configurations of their saved lights, each taken
+// by a Flat Wizard session under one reservation, the rotator turned back to the angle of its lights first.
+const matchedFlats = new MatchedFlatsSessions(connections.devices, (id) => connections.client(id), operations, captureFrames, calibrationLibrary, flatWizard, rotators.commander, equipment, publish)
+
 // Dark Library Wizard sessions of the cameras of the open connections, taking their frames with the capturer of the
 // captures, cooling the cameras through Camera Cooling, moving the wheels, and driving the panels and covers with the commanders of their
 // commands, measuring their frames in DN on a worker of their own, and handing the darks they publish to the Calibration Library.
@@ -1828,6 +1850,7 @@ export const routes = {
 	...createPointingActivationRoutes(pointingActivations),
 	...createDarvRoutes(darv),
 	...createFlatWizardRoutes(flatWizard),
+	...createMatchedFlatsRoutes(matchedFlats),
 	...createDarkLibraryWizardRoutes(darkLibraryWizard),
 	...createCalibrationLibraryRoutes(calibrationLibrary),
 	...createImageStackingRoutes(imageStacking),

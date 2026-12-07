@@ -33,5 +33,5 @@ The library is that single owner: every feature that calibrates frames takes its
 - Compatibility is explained, never scored: a known difference blocks, an unknown value never matches a known one, and there is no closest master, dark scaling, or temperature interpolation.
 - Every build publishes a new immutable master.
   Masters in digital numbers keep their pedestal, and a master flat is normalized and exists only from flats corrected by a dark-flat or a bias.
-- There is no optical train, so flats are grouped by the filter, telescope, and focal length their headers write.
+- There is no optical train, so flats are grouped by the filter, telescope, and focal length their headers write; the rotation of the camera is not matched, so flats taken at another rotator angle match the same lights.
 - Jobs live in server memory: a restart forgets them, the masters a wizard asked for among them, and nothing asks for them again.

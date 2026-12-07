@@ -1,0 +1,443 @@
+import type { RotatorCommander } from 'nebulosa/src/devices/commanders/rotator'
+import type { Camera, Cover, FlatPanel, Focuser, Rotator, Wheel } from 'nebulosa/src/devices/indi/device'
+import { failedOperationResult, type OperationHandle, successfulOperationResult } from 'nebulosa/src/devices/orchestration/operation'
+import { type ResourceRequest, type ResourceReservationOwner, resourceKey } from 'nebulosa/src/devices/orchestration/resource'
+import type { ResolvePreview } from './calibrationlibrary'
+import type { CalibrationTarget } from './calibrationlibrary.compatibility'
+import { CameraSessionRegistry } from './camerasessions'
+import type { CaptureFrameRegistry } from './captureframes'
+import type { CaptureSnoop } from './captures'
+import { type ClientResolver, type CommandRequest, refusal, refusalResponse, resolveConnected } from './commands'
+import type { DeviceRegistry } from './devices'
+import type { EquipmentResolver } from './equipment'
+import type { FlatWizardFilter, FlatWizardRequest, FlatWizardSessions } from './flatwizard'
+import { type FilterFocusOffsets, slotName } from './focusoffsets'
+import { errorResponse } from './http'
+import { type LightConfiguration, type LightConfigurationFilter, lightConfigurations } from './matchedflats.policy'
+import { type OperationDevice, type OperationRegistry, settledResult, type ToolInvocation } from './operations'
+
+// Flats matched to the lights: the server's own operation that, after a night of captures, takes flats for each
+// configuration the saved lights of a camera used (binning, gain, offset, readout mode, rotator and its mechanical angle,
+// and the filters), unattended, under one reservation of the camera, the filter wheel, the focuser of the focus offsets, the
+// flat panel, the cover, and the rotator for the whole run. For each configuration it turns the rotator back to the angle of
+// its lights, then admits one Flat Wizard session with its camera settings and filters under that reservation, and waits
+// for it to end; the wizard moves the wheel with the focus offsets, lights the panel, closes the cover, and trains its
+// values as always. The plan lists the configurations with, for each filter, how many flat masters the Calibration Library
+// already matches, so the operator leaves out what is done. A stop ends the session in progress and the run; a configuration
+// that failed is recorded and the run goes on. Angles are degrees, instants Unix milliseconds.
+
+// A filter of a configuration in the plan, with the flat masters the library already matches.
+export interface MatchedFlatsPlanFilter extends LightConfigurationFilter {
+	// Flat masters the Calibration Library matches to its lights; absent when no light of it was decoded, so the geometry a
+	// master must share is unknown.
+	readonly masters?: number
+}
+
+// A configuration of the plan.
+export interface MatchedFlatsPlanConfiguration extends Omit<LightConfiguration, 'filters'> {
+	readonly filters: readonly MatchedFlatsPlanFilter[]
+}
+
+// Response of GET /api/connections/:id/cameras/:deviceId/matched-flats/plan.
+export interface MatchedFlatsPlan {
+	// Oldest light considered, Unix milliseconds.
+	readonly since: number
+	// Configurations, in the order of their first light.
+	readonly configurations: readonly MatchedFlatsPlanConfiguration[]
+	// Lights saved before what their capture used was recorded, which match no configuration.
+	readonly unrecorded: number
+}
+
+// A filter to take flats through: the Flat Wizard settings of a filter, named by the filter of its lights instead of a slot.
+export type MatchedFlatsFilter = Omit<FlatWizardFilter, 'slot' | 'name'> & {
+	// Name of the filter of the lights, found on the wheel by its slot names; absent for lights taken without a wheel.
+	readonly name?: string
+}
+
+// A configuration to take flats in.
+export interface MatchedFlatsConfigurationRequest {
+	// Key of the configuration in the plan.
+	readonly key: string
+	readonly binX: number
+	readonly binY: number
+	readonly gain: number
+	readonly offset: number
+	// Readout mode; empty when the camera has none.
+	readonly readoutMode: string
+	// Mechanical angle of the rotator of its lights, degrees; absent leaves the rotator where it stands.
+	readonly rotatorAngle?: number
+	// Filters, in order; at least one.
+	readonly filters: readonly MatchedFlatsFilter[]
+}
+
+// Body of POST /api/connections/:id/cameras/:deviceId/matched-flats.
+export interface MatchedFlatsRequest extends CommandRequest {
+	// Configurations, in order.
+	readonly configurations: readonly MatchedFlatsConfigurationRequest[]
+	// Settings of every Flat Wizard session.
+	readonly wizard: Pick<FlatWizardRequest, 'settleTime' | 'directory' | 'effectiveClip' | 'maximumTrials' | 'maximumRejections' | 'generateMasters' | 'useTrained'>
+	// Flat panel lighting the flats.
+	readonly panel: OperationDevice
+	// Filter wheel the filters are found on; absent takes the filter in place, for one filter only.
+	readonly wheel?: OperationDevice
+	// Focus offsets applied with each change of the wheel.
+	readonly focus?: FilterFocusOffsets
+	// Dust cover closed during the flats.
+	readonly cover?: OperationDevice
+	// Rotator turned back to the angle of each configuration; needed when one has an angle.
+	readonly rotator?: OperationDevice
+	// Devices snooped into the frame headers.
+	readonly snoop?: CaptureSnoop
+}
+
+// What a run is doing: running, stopping, or ended completed (every configuration took its flats or was left out),
+// failed (one at least did not), or cancelled.
+export type MatchedFlatsState = 'running' | 'stopping' | 'completed' | 'failed' | 'cancelled'
+
+// What a configuration of a run is doing or did: pending, turning the rotator, taking its flats, completed, failed, skipped
+// (no filter of its lights is on the wheel), or cancelled.
+export type MatchedFlatsConfigurationState = 'pending' | 'turning' | 'taking' | 'completed' | 'failed' | 'skipped' | 'cancelled'
+
+// A configuration of a run.
+export interface MatchedFlatsConfigurationRun {
+	readonly key: string
+	// Mechanical angle the rotator is turned to, degrees.
+	readonly rotatorAngle?: number
+	// Names of its filters; an empty name for the filter in place.
+	readonly filters: readonly string[]
+	readonly state: MatchedFlatsConfigurationState
+	// Flat Wizard session taking its flats.
+	readonly sessionId?: string
+	// Flats accepted and saved.
+	readonly accepted?: number
+	// Why it failed or was skipped, or which of its filters were left out.
+	readonly error?: string
+}
+
+// Run record published to clients.
+export interface MatchedFlatsSessionSummary {
+	readonly sessionId: string
+	readonly operationId: string
+	readonly revision: number
+	readonly camera: OperationDevice
+	readonly cameraName: string
+	readonly state: MatchedFlatsState
+	// Index of the configuration in progress.
+	readonly current: number
+	readonly configurations: readonly MatchedFlatsConfigurationRun[]
+	// Why the run failed, for people.
+	readonly error?: string
+	readonly startedAt: number
+	readonly endedAt?: number
+}
+
+// Snapshot of GET /api/matched-flats: the latest run of every camera.
+export interface MatchedFlatsSnapshot {
+	readonly sessions: readonly MatchedFlatsSessionSummary[]
+}
+
+// Response of an accepted start.
+export interface MatchedFlatsStartResponse {
+	readonly sessionId: string
+	readonly operationId: string
+}
+
+// Notification published whenever a run changes.
+export type MatchedFlatsEvent = { readonly type: 'matchedFlats:updated'; readonly session: MatchedFlatsSessionSummary }
+
+// A run while its service knows it.
+interface Session {
+	summary: MatchedFlatsSessionSummary
+	// Aborted by a stop.
+	readonly controller: AbortController
+	// Flat Wizard session in progress.
+	wizard?: string
+	// Turn of the rotator in progress.
+	rotation?: OperationHandle<void>
+	// Settles once the run ended and released its devices.
+	readonly ended: PromiseWithResolvers<void>
+}
+
+// Devices of a run.
+interface RunDevices {
+	readonly camera: Camera
+	readonly panel: FlatPanel
+	readonly wheel?: Wheel
+	readonly focuser?: Focuser
+	readonly cover?: Cover
+	readonly rotator?: Rotator
+}
+
+// Runs of flats matched to the lights of every camera.
+export class MatchedFlatsSessions {
+	// Latest run of each camera, and the run each start token started.
+	readonly #sessions: CameraSessionRegistry<MatchedFlatsSessionSummary, Session>
+
+	// Creates the service. frames lists the saved lights, library matches flat masters to them, flatWizard takes the flats,
+	// rotators turns the rotator, equipment resolves the equipment of the camera, and listener receives every change.
+	constructor(
+		readonly devices: DeviceRegistry,
+		readonly client: ClientResolver,
+		readonly operations: OperationRegistry,
+		readonly frames: Pick<CaptureFrameRegistry, 'lights'>,
+		readonly library: { readonly resolvePreview: (target: CalibrationTarget) => Promise<ResolvePreview> },
+		readonly flatWizard: Pick<FlatWizardSessions, 'admit' | 'interrupt'>,
+		readonly rotators: RotatorCommander,
+		readonly equipment: EquipmentResolver,
+		readonly listener: (event: MatchedFlatsEvent) => void,
+	) {
+		this.#sessions = new CameraSessionRegistry(operations, (session) => listener({ type: 'matchedFlats:updated', session }))
+	}
+
+	// Returns the latest run of every camera.
+	snapshot(): MatchedFlatsSnapshot {
+		return { sessions: this.#sessions.summaries() }
+	}
+
+	// Responds with the configurations of the saved lights of a camera since a time, each filter with the flat masters the
+	// library already matches. Responds 409 when the camera is not linked to an equipment, which its frames are kept by.
+	async plan(connectionId: string, deviceId: string, since: number): Promise<Response> {
+		const cameraId = this.equipment.resolvedEquipment({ connectionId, deviceId })
+		if (cameraId === undefined) return errorResponse('The camera is not linked to an equipment: its frames are kept by it', 409, 'cameraUnidentified')
+		const { configurations, unrecorded } = lightConfigurations(this.frames.lights(cameraId, since))
+		const planned: MatchedFlatsPlanConfiguration[] = []
+
+		for (const configuration of configurations) {
+			const filters: MatchedFlatsPlanFilter[] = []
+
+			for (const filter of configuration.filters) {
+				if (!filter.geometry) {
+					filters.push(filter)
+					continue
+				}
+
+				const { binX, binY, gain, offset, readoutMode } = configuration
+				const target: CalibrationTarget = { cameraId, ...filter.geometry, binX, binY, gain, offset, ...(readoutMode && { readoutMode }), ...(filter.name !== undefined && { filter: filter.name }) }
+				const { candidates } = await this.library.resolvePreview(target)
+				filters.push({ ...filter, masters: candidates.filter((master) => master.kind === 'flat').length })
+			}
+
+			planned.push({ ...configuration, filters })
+		}
+
+		return Response.json({ since, configurations: planned, unrecorded } satisfies MatchedFlatsPlan)
+	}
+
+	// Starts a run, holding the camera, the wheel, the focuser of the focus offsets, the panel, the cover, and the rotator
+	// under one reservation until it ended. Responds 202 with MatchedFlatsStartResponse (a repeated token answers its run),
+	// 404 for an unknown device, 409 when one is disconnected or busy or a run of the camera is running, and 422 when a
+	// configuration has an angle and no rotator is given, or the focuser cannot move to a position.
+	start(connectionId: string, deviceId: string, { token, ...request }: MatchedFlatsRequest): Response {
+		const repeated = this.#sessions.repeated(token)
+		if (repeated) return Response.json({ sessionId: repeated.summary.sessionId, operationId: repeated.summary.operationId } satisfies MatchedFlatsStartResponse, { status: 202 })
+
+		const resolved = this.#devices(connectionId, deviceId, request)
+		if (!resolved.ok) return refusalResponse(resolved)
+		const { devices } = resolved
+		const key = resourceKey(devices.camera)
+		const previous = this.#sessions.of(key)
+		if (previous && previous.summary.endedAt === undefined) return errorResponse('Flats for the lights are being taken with this camera', 409, 'alreadyRunning')
+
+		const sessionId = Bun.randomUUIDv7()
+		const owner: ResourceReservationOwner = { id: sessionId, kind: 'camera.matchedFlats' }
+		const resources = new Map<string, ResourceRequest>()
+		for (const device of [devices.camera, devices.wheel, devices.focuser, devices.panel, devices.cover, devices.rotator]) if (device) resources.set(resourceKey(device), { key: resourceKey(device), device })
+		const reserved = this.operations.arbiter.reserve(owner, Array.from(resources.values()))
+		if (!reserved.ok) return errorResponse('The device is busy', 409, 'busy')
+		const invocation: ToolInvocation = { reservation: reserved.reservation }
+
+		const camera = { connectionId, deviceId }
+		const session: Session = {
+			summary: {
+				sessionId,
+				operationId: '',
+				revision: 0,
+				camera,
+				cameraName: devices.camera.name,
+				state: 'running',
+				current: 0,
+				configurations: request.configurations.map(({ key, rotatorAngle, filters }) => ({ key, ...(rotatorAngle !== undefined && { rotatorAngle }), filters: filters.map((filter) => filter.name ?? ''), state: 'pending' })),
+				startedAt: Date.now(),
+			},
+			controller: new AbortController(),
+			ended: Promise.withResolvers(),
+		}
+
+		const held = [camera, request.wheel, request.focus?.focuser, request.panel, request.cover, request.rotator].filter((device, index, all): device is OperationDevice => device !== undefined && all.findIndex((other) => other?.connectionId === device.connectionId && other.deviceId === device.deviceId) === index)
+		const record = this.operations.run('camera.matchedFlats', held, token, async () => {
+			try {
+				await this.#run(session, devices, request, invocation)
+			} finally {
+				invocation.reservation.release()
+				session.ended.resolve()
+			}
+
+			const { state, error } = session.summary
+			return state === 'completed' ? successfulOperationResult(undefined) : failedOperationResult(state === 'cancelled' ? 'aborted' : 'commandFailed', error)
+		})
+
+		this.#sessions.adopt(key, session, record.operationId)
+		return Response.json({ sessionId, operationId: record.operationId } satisfies MatchedFlatsStartResponse, { status: 202 })
+	}
+
+	// Stops a run: the Flat Wizard session or the turn of the rotator in progress is stopped, and no further configuration
+	// starts. Resolves once the devices were released. Responds 204, and 404 when the run is unknown or already ended.
+	async stop(sessionId: string): Promise<Response> {
+		const session = this.#sessions.find(sessionId)
+		if (!session || session.summary.endedAt !== undefined) return errorResponse('No run of flats for the lights is running with this id', 404, 'notFound')
+
+		if (!session.controller.signal.aborted) {
+			session.controller.abort()
+			this.#sessions.update(session, { state: 'stopping' })
+			if (session.wizard) await this.flatWizard.interrupt(session.wizard)
+			await session.rotation?.cancel('aborted')
+		}
+
+		await session.ended.promise
+		return new Response(null, { status: 204 })
+	}
+
+	// Resolves the connected devices of a request, or why they cannot be used.
+	#devices(connectionId: string, deviceId: string, request: Omit<MatchedFlatsRequest, 'token'>) {
+		const camera = resolveConnected(this, connectionId, 'camera', deviceId, 'Camera')
+		if (!camera.ok) return camera
+		const panel = resolveConnected(this, request.panel.connectionId, 'flatPanel', request.panel.deviceId, 'Flat panel')
+		if (!panel.ok) return panel
+		const wheel = request.wheel && resolveConnected(this, request.wheel.connectionId, 'wheel', request.wheel.deviceId, 'Filter wheel')
+		if (wheel && !wheel.ok) return wheel
+		const focuser = wheel && request.focus ? resolveConnected(this, request.focus.focuser.connectionId, 'focuser', request.focus.focuser.deviceId, 'Focuser') : undefined
+		if (focuser && !focuser.ok) return focuser
+		if (focuser && !focuser.device.canAbsoluteMove) return refusal(`${focuser.device.name} cannot move to a position, which a focus offset needs`, 422, 'unsupported')
+		const cover = request.cover && resolveConnected(this, request.cover.connectionId, 'cover', request.cover.deviceId, 'Cover')
+		if (cover && !cover.ok) return cover
+		const rotator = request.rotator && resolveConnected(this, request.rotator.connectionId, 'rotator', request.rotator.deviceId, 'Rotator')
+		if (rotator && !rotator.ok) return rotator
+		if (!rotator && request.configurations.some((configuration) => configuration.rotatorAngle !== undefined)) return refusal('The lights were taken at a rotator angle: assign the Rotator to turn it back', 422, 'unsupported')
+		const devices: RunDevices = { camera: camera.device, panel: panel.device, ...(wheel && { wheel: wheel.device }), ...(focuser && { focuser: focuser.device }), ...(cover && { cover: cover.device }), ...(rotator && { rotator: rotator.device }) }
+		return { ok: true, devices } as const
+	}
+
+	// Takes the flats of every configuration in order, inside the reservation, until a stop.
+	async #run(session: Session, devices: RunDevices, request: Omit<MatchedFlatsRequest, 'token'>, invocation: ToolInvocation) {
+		const { signal } = session.controller
+
+		for (let index = 0; index < request.configurations.length; index++) {
+			if (signal.aborted) break
+			this.#sessions.update(session, { current: index })
+			const ended = await this.#configuration(session, devices, request, index, invocation)
+			if (!ended) break
+		}
+
+		const runs = session.summary.configurations.map((run) => (run.state === 'pending' || run.state === 'turning' || run.state === 'taking' ? { ...run, state: 'cancelled' as const } : run))
+		const failed = runs.filter((run) => run.state === 'failed').length
+		const state: MatchedFlatsState = signal.aborted ? 'cancelled' : failed > 0 ? 'failed' : 'completed'
+		this.#sessions.update(session, { state, configurations: runs, ...(state === 'failed' && { error: `${failed} of ${runs.length} configurations did not take their flats` }), endedAt: Date.now() })
+	}
+
+	// Turns the rotator back to the angle of a configuration and takes its flats with one Flat Wizard session under the
+	// reservation. Resolves whether the run goes on: false once it was stopped.
+	async #configuration(session: Session, { camera, rotator, wheel }: RunDevices, request: Omit<MatchedFlatsRequest, 'token'>, index: number, invocation: ToolInvocation): Promise<boolean> {
+		const configuration = request.configurations[index]
+		const { signal } = session.controller
+
+		if (configuration.rotatorAngle !== undefined && rotator) {
+			this.#patch(session, index, { state: 'turning' })
+			const angle = configuration.rotatorAngle
+			const rotation = this.operations.scope(invocation).start<void>('matchedFlatsRotation', [{ key: resourceKey(rotator), device: rotator }], (context) => this.rotators.moveTo(context, rotator, angle))
+			session.rotation = rotation
+			const turned = await settledResult(rotation.result)
+			session.rotation = undefined
+
+			if (!turned.ok) {
+				if (signal.aborted) return false
+				this.#patch(session, index, { state: 'failed', error: `${rotator.name} did not turn to ${angle.toFixed(1)}°: ${turned.error ?? turned.reason}` })
+				return true
+			}
+		}
+
+		if (signal.aborted) return false
+
+		const filters: FlatWizardFilter[] = []
+		const missing: string[] = []
+
+		for (const { name, ...settings } of configuration.filters) {
+			if (!wheel) filters.push({ ...settings, slot: 0, ...(name !== undefined && { name }) })
+			else {
+				const slot = Array.from({ length: wheel.count }, (_, i) => i).find((i) => slotName(wheel, i) === name)
+				if (slot === undefined) missing.push(name ?? 'the filter in place')
+				else filters.push({ ...settings, slot })
+			}
+		}
+
+		const left = missing.length > 0 ? `${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} not on the wheel now` : undefined
+		if (filters.length === 0) {
+			this.#patch(session, index, { state: 'skipped', error: left ?? 'No filter to take' })
+			return true
+		}
+
+		this.#patch(session, index, { state: 'taking', ...(left && { error: left }) })
+		const { binX, binY, gain, offset, readoutMode } = configuration
+		const admitted = this.flatWizard.admit(
+			session.summary.camera.connectionId,
+			session.summary.camera.deviceId,
+			{
+				token: Bun.randomUUIDv7(),
+				capture: { gain, offset, binX, binY, subframe: false, x: 0, y: 0, width: camera.frame.width.max, height: camera.frame.height.max, frameFormat: readoutMode },
+				filters,
+				panel: request.panel,
+				...(request.wheel && { wheel: request.wheel }),
+				...(request.focus && { focus: request.focus }),
+				...(request.cover && { cover: request.cover }),
+				...(request.snoop && { snoop: request.snoop }),
+				...request.wizard,
+			},
+			invocation,
+		)
+
+		if (!admitted.ok) {
+			this.#patch(session, index, { state: 'failed', error: admitted.error })
+			return true
+		}
+
+		session.wizard = admitted.sessionId
+		this.#patch(session, index, { sessionId: admitted.sessionId })
+		const summary = await admitted.ended
+		session.wizard = undefined
+		const accepted = summary.filters.reduce((total, filter) => total + filter.accepted, 0)
+
+		if (summary.state === 'completed') this.#patch(session, index, { state: 'completed', accepted, ...(left && { error: left }) })
+		else if (summary.state === 'cancelled') {
+			this.#patch(session, index, { state: 'cancelled', accepted })
+			return !signal.aborted
+		} else this.#patch(session, index, { state: 'failed', accepted, error: summary.error ?? summary.reason ?? 'The Flat Wizard failed' })
+
+		return !signal.aborted
+	}
+
+	// Changes a configuration of a run and publishes the run.
+	#patch(session: Session, index: number, patch: Partial<MatchedFlatsConfigurationRun>) {
+		this.#sessions.update(session, { configurations: session.summary.configurations.map((run, i) => (i === index ? { ...run, ...patch } : run)) })
+	}
+}
+
+// Routes of the flats matched to the lights.
+export function createMatchedFlatsRoutes(matchedFlats: MatchedFlatsSessions) {
+	return {
+		'/api/matched-flats': {
+			// The latest run of flats for the lights of every camera.
+			GET: () => Response.json(matchedFlats.snapshot()),
+		},
+		'/api/matched-flats/:sessionId/stop': {
+			// Stops a run of flats for the lights; the flats already saved stay.
+			POST: (req) => matchedFlats.stop(req.params.sessionId),
+		},
+		'/api/connections/:id/cameras/:deviceId/matched-flats/plan': {
+			// Configurations of the saved lights of a camera since ?since= (Unix milliseconds), with the flat masters matched to each filter.
+			GET: (req) => matchedFlats.plan(req.params.id, req.params.deviceId, Number(new URL(req.url).searchParams.get('since') ?? 0)),
+		},
+		'/api/connections/:id/cameras/:deviceId/matched-flats': {
+			// Starts taking flats for the configurations of the lights; progress arrives as matchedFlats:updated events.
+			POST: async (req) => matchedFlats.start(req.params.id, req.params.deviceId, (await req.json()) as MatchedFlatsRequest),
+		},
+	} as const satisfies Bun.Serve.Routes<undefined, string>
+}

@@ -11,6 +11,7 @@ import type { FocusCompensationEndReason } from './focuscompensation'
 import type { GuidingEventRecord, GuidingSessionSummary } from './guiding'
 import type { IPolarSessionSummary } from './ipolar'
 import type { LiveStackingSession } from './livestacking'
+import type { MatchedFlatsSessionSummary } from './matchedflats'
 import type { MeridianFlipTransition } from './meridianflip'
 import type { MeridianFlipExecution } from './meridianflipexecutor'
 import type { MeridianFlipExecutorErrorCode } from './meridianflipexecutor.policy'
@@ -68,7 +69,7 @@ export type NotificationTarget =
 
 // What a notification is about.
 export interface NotificationSource {
-	// Service that reported the occurrence: connection, capture, liveStacking, autofocus, tppa, ipolar, mountPointing, targetCentering, flatWizard, darkLibraryWizard, calibrationLibrary, spiceKernels, guiding, darv, meridianFlip (the Monitor and the Executor), safety, mountLimits, domeSlaving, focusCompensation, operation, or indi (a global message of an INDI server).
+	// Service that reported the occurrence: connection, capture, liveStacking, autofocus, tppa, ipolar, mountPointing, targetCentering, flatWizard, darkLibraryWizard, calibrationLibrary, spiceKernels, guiding, darv, meridianFlip (the Monitor and the Executor), safety, mountLimits, domeSlaving, focusCompensation, matchedFlats, operation, or indi (a global message of an INDI server).
 	readonly kind: string
 	// Id of the connection involved; absent for an application-wide notification.
 	readonly connectionId?: string
@@ -261,6 +262,8 @@ export class NotificationClassifier {
 				return this.#targetCentering(event.session)
 			case 'flatWizard:updated':
 				return this.#flatWizard(event.session)
+			case 'matchedFlats:updated':
+				return this.#matchedFlats(event.session)
 			case 'darkLibraryWizard:updated':
 				return this.#darkLibraryWizard(event.session)
 			case 'calibrationLibrary:jobUpdated':
@@ -653,6 +656,18 @@ export class NotificationClassifier {
 		else if (state === 'failed' && !this.#quiet(camera.connectionId, reason)) drafts.push({ key: `flat:${sessionId}`, level: 'error', code: 'flatWizard.failed', title: 'Flat Wizard failed', message: `Flat Wizard of ${cameraName} failed: ${failureText(reason, session.error)}.`, source, target })
 
 		return drafts
+	}
+
+	// Reports a run of flats for the lights that ended completed, or with configurations that did not take their flats; a
+	// stopped run is quiet.
+	#matchedFlats(session: MatchedFlatsSessionSummary): NotificationDraft[] {
+		const { sessionId, camera, cameraName, state, configurations } = session
+		const source = this.#source('matchedFlats', camera.connectionId, camera.deviceId, session.operationId, sessionId)
+		const target = cameraTool(camera.connectionId, camera.deviceId, 'flat-wizard')
+		const taken = configurations.filter((run) => run.state === 'completed').length
+		if (state === 'completed') return [{ key: `matchedFlats:${sessionId}`, level: 'success', code: 'matchedFlats.completed', title: 'Flats for the lights completed', message: `${cameraName} took the flats of ${taken} ${taken === 1 ? 'configuration' : 'configurations'} of its lights.`, source, target }]
+		if (state === 'failed') return [{ key: `matchedFlats:${sessionId}`, level: 'error', code: 'matchedFlats.failed', title: 'Flats for the lights failed', message: `${cameraName}: ${session.error ?? 'some configurations did not take their flats'}.`, source, target }]
+		return []
 	}
 
 	// Remembers the guide camera of an active session and reports a session that ended by a failure; a stopped

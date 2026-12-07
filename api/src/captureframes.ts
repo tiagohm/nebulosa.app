@@ -126,6 +126,8 @@ export interface LightFrameRecord {
 	readonly capture?: FrameCaptureSettings
 	// Acquisition data read from the header; absent for a frame never decoded.
 	readonly acquisition?: ImageAcquisition
+	// Width and height in pixels, channels, and CFA pattern; absent for a frame never decoded.
+	readonly geometry?: { readonly width: number; readonly height: number; readonly channels: number; readonly cfa?: string }
 }
 
 // Metadata of a frame, as persisted. Every datum is the one of the acquisition, never changed later.
@@ -812,11 +814,16 @@ export class CaptureFrameRegistry implements Disposable {
 	// Returns the saved LIGHT frames of the captures of a camera equipment taken at since (Unix milliseconds) or later, oldest
 	// first, with what their captures used and what their headers said.
 	lights(cameraId: string, since: number): LightFrameRecord[] {
-		const rows = this.database.db.query<Pick<FrameRow, 'frame_id' | 'time' | 'capture' | 'acquisition'>, [string, number]>("SELECT frame_id, time, capture, acquisition FROM capture_frames WHERE camera_id = ? AND frame_type = 'LIGHT' AND origin = 'capture' AND time >= ? ORDER BY time").all(cameraId, since)
-		return rows.map(({ frame_id, time, capture, acquisition }) => {
+		const rows = this.database.db
+			.query<Pick<FrameRow, 'frame_id' | 'time' | 'capture' | 'acquisition' | 'width' | 'height' | 'channels' | 'cfa'>, [string, number]>(
+				"SELECT frame_id, time, capture, acquisition, width, height, channels, cfa FROM capture_frames WHERE camera_id = ? AND frame_type = 'LIGHT' AND origin = 'capture' AND time >= ? ORDER BY time",
+			)
+			.all(cameraId, since)
+		return rows.map(({ frame_id, time, capture, acquisition, width, height, channels, cfa }) => {
 			const light: { -readonly [K in keyof LightFrameRecord]: LightFrameRecord[K] } = { frameId: frame_id, time }
 			if (capture !== null) light.capture = JSON.parse(capture) as FrameCaptureSettings
 			if (acquisition !== null) light.acquisition = JSON.parse(acquisition) as ImageAcquisition
+			if (width !== null && height !== null && channels !== null) light.geometry = { width, height, channels, ...(cfa !== null && { cfa }) }
 			return light
 		})
 	}

@@ -74,6 +74,8 @@ Images and camera operations:
 - **iPolar**: Implemented ([iPolar](ipolar.md)).
 - **DARV**: Implemented ([DARV](darv.md)).
 - **Flat analysis and exposure**: Implemented ([Flat Wizard](flat-wizard.md)).
+- **Flat panel brightness search, trained flat values, and unattended Flat Wizard admission**: Implemented ([Flat Wizard](flat-wizard.md)).
+- **Flats matched to the night's lights, with the rotator restored**: Implemented, started by the operator ([Matched Flats](matched-flats.md)).
 - **Dark acquisition**: Implemented ([Dark Library Wizard](dark-library-wizard.md)).
 - **Live stacking**: Implemented ([Live Stacking](live-stacking.md)).
 - **Light frame metrics**: Implemented ([Frame Metrics](frame-metrics.md)).

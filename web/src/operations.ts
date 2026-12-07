@@ -55,6 +55,7 @@ export const OPERATION_LABELS: Readonly<Record<OperationKind, readonly [IconName
 	'camera.ipolar': ['camera', 'iPolar'],
 	'mount.darv': ['mount', 'DARV'],
 	'camera.flatWizard': ['camera', 'Flat Wizard'],
+	'camera.matchedFlats': ['camera', 'Flats for the lights'],
 	'camera.darkLibraryWizard': ['camera', 'Dark Library Wizard'],
 	'camera.guiding': ['camera', 'Guiding'],
 	'guideOutput.guiding': ['guideOutput', 'Corrections'],

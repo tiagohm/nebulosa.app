@@ -1,0 +1,46 @@
+import { expect, test } from 'bun:test'
+import type { FrameCaptureSettings, LightFrameRecord } from './captureframes'
+import { lightConfigurations } from './matchedflats.policy'
+
+const GEOMETRY = { width: 1280, height: 1024, channels: 1 }
+
+function light(frameId: string, time: number, capture?: Partial<FrameCaptureSettings>): LightFrameRecord {
+	return { frameId, time, ...(capture && { capture: { binX: 1, binY: 1, gain: 0, offset: 0, readoutMode: '', ...capture } }), geometry: GEOMETRY }
+}
+
+test('lights of the same settings, rotator, and angle within the tolerance are one configuration, with their filters', () => {
+	const rotator = (angle: number) => ({ rotator: { equipmentId: 'rotator', angle } })
+	const { configurations, unrecorded } = lightConfigurations([
+		light('a', 1, { filter: 'L', ...rotator(10) }),
+		light('b', 2, { filter: 'R', ...rotator(10.3) }),
+		light('c', 3, { filter: 'L', ...rotator(10.4) }),
+		light('d', 4, { filter: 'L', ...rotator(40) }),
+		light('e', 5, { filter: 'L', binX: 2, binY: 2, ...rotator(10) }),
+		light('f', 6),
+		light('g', 7, { filter: 'Ha', readoutMode: 'RAW16', ...rotator(40.2) }),
+	])
+
+	expect(unrecorded).toBe(1)
+	expect(configurations.map((configuration) => [configuration.binX, configuration.readoutMode, configuration.rotator?.angle, configuration.lights])).toEqual([
+		[1, '', expect.closeTo(10.233, 2), 3],
+		[1, '', 40, 1],
+		[2, '', 10, 1],
+		[1, 'RAW16', 40.2, 1],
+	])
+	expect(configurations[0].filters).toEqual([
+		{ name: 'L', lights: 2, newest: 3, geometry: GEOMETRY },
+		{ name: 'R', lights: 1, newest: 2, geometry: GEOMETRY },
+	])
+	expect(configurations[0].rotator?.equipmentId).toBe('rotator')
+	expect(new Set(configurations.map((configuration) => configuration.key)).size).toBe(4)
+})
+
+test('lights without a rotator or a wheel are one configuration, the filter in place last', () => {
+	const { configurations } = lightConfigurations([light('a', 1, { filter: 'L' }), light('b', 2, {}), light('c', 3, { filter: 'L' })])
+	expect(configurations).toHaveLength(1)
+	expect(configurations[0]).not.toHaveProperty('rotator')
+	expect(configurations[0].filters.map((filter) => [filter.name, filter.lights])).toEqual([
+		['L', 2],
+		[undefined, 1],
+	])
+})

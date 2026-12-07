@@ -14,7 +14,7 @@ The wizard removes the trial and error of finding that exposure and the bookkeep
 ## Relations
 
 - Holds the camera, and the filter wheel, flat panel, and dust cover the request names, in one operation from start to end, including while it waits for the operator (see [Operation Lifecycle Rules](operation-lifecycle-rules.md)).
-- A caller inside the process can admit a session under a reservation that holds those devices; every operation of the session, the cleanup of the panel and the cover included, then runs inside it.
+- A caller inside the process can admit a session under a reservation that holds those devices; every operation of the session, the cleanup of the panel and the cover included, then runs inside it. [Matched Flats](matched-flats.md) does so for each configuration of the night's lights, from the Flats for the Lights section of its panel.
 - With the [Focus Offsets](focus-offsets.md) of the Equipment Setup, holds the setup's focuser too and applies them with each change of the wheel, so each filter is flat-fielded at the focus of its lights.
 - Never takes flats through the [Dark Filter](dark-filter.md) of the Equipment Setup, and warns while the wheel stands at it.
 - Without a wheel or a panel, the operator changes the filter or readies the light, and only an explicit confirmation of that step resumes the session.

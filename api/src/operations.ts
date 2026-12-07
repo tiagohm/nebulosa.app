@@ -54,6 +54,7 @@ export type OperationKind =
 	| 'mount.targetCentering'
 	| 'mount.darv'
 	| 'camera.flatWizard'
+	| 'camera.matchedFlats'
 	| 'camera.darkLibraryWizard'
 	| 'camera.guiding'
 	| 'guideOutput.guiding'

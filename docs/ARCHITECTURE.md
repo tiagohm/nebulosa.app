@@ -121,6 +121,7 @@ Reading order for a new contributor: the [Glossary](#glossary), the [Architectur
 - [iPolar](architecture/ipolar.md)
 - [DARV](architecture/darv.md)
 - [Flat Wizard](architecture/flat-wizard.md)
+- [Matched Flats](architecture/matched-flats.md)
 - [Dark Library Wizard](architecture/dark-library-wizard.md)
 - [Live Stacking](architecture/live-stacking.md)
 - [Frame Metrics](architecture/frame-metrics.md)

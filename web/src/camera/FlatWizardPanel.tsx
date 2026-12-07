@@ -9,7 +9,7 @@ import { DarkFilterGuard } from '../equipment/DarkFilterGuard'
 import { EquipmentNotice, useEquipmentWarning } from '../equipment/EquipmentNotice'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import { setupFocusOffsets } from '../equipment/focusoffsets'
-import type { RoleDevice } from '../equipment/useEquipment'
+import { type RoleDevice, useRoleDevice } from '../equipment/useEquipment'
 import { FileExplorerModal } from '../files/FileExplorerModal'
 import { formatExposureTime, formatSentence, MISSING } from '../format'
 import { cameraTabKey } from '../images/cameratabs'
@@ -59,6 +59,7 @@ import {
 } from './flatwizard'
 import { FrameProgress } from './FrameProgress'
 import { GroupDisclosure } from './GroupDisclosure'
+import { MatchedFlatsSection } from './MatchedFlatsSection'
 import { SessionStateText } from './SessionStateText'
 import { TrainedFlatsSection } from './TrainedFlatsSection'
 
@@ -101,6 +102,7 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 	const runtime = useSnapshot(flatWizardRuntime)
 	const operations = useSnapshot(operationsState)
 	const control = useSnapshot(controlRuntime)
+	const rotator = useRoleDevice('ROTATOR')
 	const [choosingDirectory, setChoosingDirectory] = useState(false)
 	// Filter group expanded for editing, by index; the others show as one-line rows.
 	const [expanded, setExpanded] = useState<number>()
@@ -173,15 +175,17 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 		setExpanded(settings.filters.length)
 	}
 
+	// Wheel, panel, cover, and focus offsets of the setup the sessions use.
+	const devices = {
+		...(wheelAssigned && wheel.device && { wheel: { connectionId: wheel.device.connectionId, deviceId: wheel.device.id } }),
+		...(focus && { focus }),
+		...(panelAssigned && flatPanel.device && { panel: { connectionId: flatPanel.device.connectionId, deviceId: flatPanel.device.id } }),
+		...(coverAssigned && cover.device && { cover: { connectionId: cover.device.connectionId, deviceId: cover.device.id } }),
+	}
+
 	function start() {
 		if (!device) return
-		const equipment = {
-			...(wheelAssigned && wheel.device && { wheel: { connectionId: wheel.device.connectionId, deviceId: wheel.device.id } }),
-			...(focus && { focus }),
-			...(panelAssigned && flatPanel.device && { panel: { connectionId: flatPanel.device.connectionId, deviceId: flatPanel.device.id } }),
-			...(coverAssigned && cover.device && { cover: { connectionId: cover.device.connectionId, deviceId: cover.device.id } }),
-		}
-		void startFlatWizard(flatWizardRuntime, device.connectionId, device.id, flatWizardRequest(settings, exposure, equipment, snoop, capabilities))
+		void startFlatWizard(flatWizardRuntime, device.connectionId, device.id, flatWizardRequest(settings, exposure, devices, snoop, capabilities))
 	}
 
 	const actions: PanelAction[] =
@@ -220,6 +224,15 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 				{session && <SessionReadings session={session} />}
 			</CollapsibleSection>
 			{session && <Results session={session} />}
+			<MatchedFlatsSection
+				device={device}
+				settings={settings}
+				wheelNames={wheelNames}
+				equipment={devices}
+				rotator={rotator.device && { connectionId: rotator.device.connectionId, deviceId: rotator.device.id }}
+				snoop={snoop}
+				blocker={running ? 'The Flat Wizard is running.' : panelAvailability && panelAvailability.status !== 'ready' ? panelAvailability.message : undefined}
+			/>
 			<CollapsibleSection id="images.flat-wizard.equipment" title="Equipment" summary={equipment.length > 0 ? equipment.join(' · ') : 'Manual'}>
 				<DataList>
 					<DataRow label="Camera">

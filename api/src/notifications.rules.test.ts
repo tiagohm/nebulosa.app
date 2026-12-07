@@ -346,6 +346,31 @@ describe('dome slaving', () => {
 	})
 })
 
+describe('matched flats', () => {
+	test('a run that completed or failed is reported, opening the Flat Wizard, and a stopped one is quiet', () => {
+		const classifier = new NotificationClassifier(() => undefined)
+		const run = (state: 'completed' | 'failed' | 'cancelled'): ServerEvent => ({
+			type: 'matchedFlats:updated',
+			session: {
+				sessionId: 'm',
+				operationId: 'o',
+				revision: 1,
+				camera: { connectionId: 'c', deviceId: 'cam' },
+				cameraName: 'Camera',
+				state,
+				current: 0,
+				configurations: [{ key: 'a', filters: ['L'], state: 'completed', accepted: 3 }],
+				...(state === 'failed' && { error: '1 of 2 configurations did not take their flats' }),
+				startedAt: 0,
+				endedAt: 1,
+			},
+		})
+		expect(classifier.classify(run('completed'))).toMatchObject([{ key: 'matchedFlats:m', level: 'success', code: 'matchedFlats.completed', message: 'Camera took the flats of 1 configuration of its lights.', source: { kind: 'matchedFlats' } }])
+		expect(classifier.classify(run('failed'))[0]).toMatchObject({ level: 'error', message: 'Camera: 1 of 2 configurations did not take their flats.' })
+		expect(classifier.classify(run('cancelled'))).toEqual([])
+	})
+})
+
 describe('temperature compensation', () => {
 	test('an end that was not asked for is a warning opening the focuser, saying why, and disabling it is quiet', () => {
 		const classifier = new NotificationClassifier(() => undefined)

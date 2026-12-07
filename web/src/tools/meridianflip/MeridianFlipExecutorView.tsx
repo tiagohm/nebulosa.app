@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { autoFocusExposure, autoFocusFilter, autoFocusRequest, autoFocusStepSize } from '../../camera/autofocus'
 import { cameraKey, captureRunning, captureRuntime, captureSnoop } from '../../camera/capture'
-import { targetCenteringRequest } from '../../camera/targetcentering'
+import { targetCenteringRequest, targetCenteringSolveFilter } from '../../camera/targetcentering'
 import { controlRuntime, deviceStateOf, watchedDeviceState } from '../../equipment-control/control'
 import { deviceState, roleDevice } from '../../equipment/equipment'
 import { setupFocusOffsets } from '../../equipment/focusoffsets'
@@ -97,6 +97,13 @@ export function MeridianFlipExecutorView({ mount, monitor }: { readonly mount: R
 		let autoFocus: MeridianFlipExecutionRequest['autoFocus']
 
 		if (camera.device) {
+			// The setup's Filter Wheel, which Target Centering may solve through and Auto Focus may focus through.
+			const setupWheel = roleDevice(activeSetup(profile), 'FILTER_WHEEL', deviceState)
+			const wheelState = setupWheel && deviceStateOf(control.states, 'wheel', setupWheel.id)
+			const wheelSlots = wheelState?.connected ? wheelState : undefined
+			const offsets = setupFocusOffsets(profile, wheelSlots, device.connectionId)
+			const centeringSettings = targetCenteringSettings(profile.settings, cameraIdentity)
+			const solveFilter = targetCenteringSolveFilter(centeringSettings, setupWheel && { connectionId: device.connectionId, deviceId: setupWheel.id }, offsets)
 			// The mount, the target, the mode and the guiding coordination are the Executor's own.
 			const {
 				mount: _mount,
@@ -105,28 +112,15 @@ export function MeridianFlipExecutorView({ mount, monitor }: { readonly mount: R
 				target: _target,
 				guiding: _guiding,
 				...settings
-			} = targetCenteringRequest('center', { rightAscension: 0, declination: 0 }, targetCenteringSettings(profile.settings, cameraIdentity), exposure, cameraPlateSolving(profile.settings, cameraIdentity), { mount: mountDevice }, capabilities)
+			} = targetCenteringRequest('center', { rightAscension: 0, declination: 0 }, centeringSettings, exposure, cameraPlateSolving(profile.settings, cameraIdentity), { mount: mountDevice, ...(solveFilter && { solveFilter }) }, capabilities)
 			centering = settings
 
 			if (focuserDevice && focuser.device) {
 				const focus = autoFocusSettings(profile.settings, cameraIdentity)
 				const focuserState = deviceStateOf(control.states, 'focuser', focuser.device.id)
 				const stepSize = autoFocusStepSize(focus.stepSize, focuserState)
-				const setupWheel = roleDevice(activeSetup(profile), 'FILTER_WHEEL', deviceState)
-				const wheelState = setupWheel && deviceStateOf(control.states, 'wheel', setupWheel.id)
-				const filter = autoFocusFilter(focus, setupFocusOffsets(profile, wheelState?.connected ? wheelState : undefined, device.connectionId))
-				const { focuser: _focuser, ...request } = autoFocusRequest(
-					focus,
-					starDetectionSettings(profile.settings),
-					roleExposureSettings(profile.settings, cameraIdentity, 'focus'),
-					focuserDevice,
-					stepSize,
-					captureSnoop(activeSetup(profile)),
-					capabilities,
-					filter,
-					undefined,
-					autoFocusExposure(focus, wheelState?.connected ? wheelState : undefined),
-				)
+				const filter = autoFocusFilter(focus, offsets)
+				const { focuser: _focuser, ...request } = autoFocusRequest(focus, starDetectionSettings(profile.settings), roleExposureSettings(profile.settings, cameraIdentity, 'focus'), focuserDevice, stepSize, captureSnoop(activeSetup(profile)), capabilities, filter, undefined, autoFocusExposure(focus, wheelSlots))
 				autoFocus = request
 			}
 		}

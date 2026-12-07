@@ -20,6 +20,8 @@ import { CaptureFrameRegistry } from './captureframes'
 import { CameraCaptures } from './captures'
 import { ConnectionManager } from './connection'
 import { AppDatabase } from './database'
+import { FocuserBacklashStore } from './focuserbacklash'
+import { FocuserCommands } from './focusers'
 import type { GuidingRestoration, GuidingSessionSummary, GuidingSuspension } from './guiding'
 import { ImageStore } from './images'
 import type { MountCorrectionPlan, MountCorrections } from './mountpointing.corrections'
@@ -28,6 +30,7 @@ import { OperationRegistry } from './operations'
 import { type PlateSolveOrigin, type PlateSolvePreparation, type PlateSolveRequest, type PlateSolveResult, PlateSolvingError } from './platesolving'
 import { RotatorSenseStore } from './rotatorsense.store'
 import { type TargetCenteringEvent, type TargetCenteringRequest, type TargetCenteringSession, TargetCenteringSessions, type TargetCenteringSessionSummary, type TargetCenteringStartResponse } from './targetcentering'
+import { WheelCommands } from './wheels'
 
 const root = mkdtempSync(join(tmpdir(), 'nebulosa-centering-test-'))
 const disposables: Disposable[] = []
@@ -166,6 +169,10 @@ async function setup(corrections?: Pick<MountCorrections, 'plan' | 'suspend' | '
 	disposables.push(rotatorCommander)
 	const senses = new RotatorSenseStore(AppDatabase.memory(), (device) => `equipment-${device.id}`)
 	const rotatorId = devices.find((device) => device.type === 'rotator')!.id
+	const focusers = new FocuserCommands(manager.devices, (connectionId) => manager.client(connectionId), operations, new FocuserBacklashStore(AppDatabase.memory()))
+	disposables.push(focusers)
+	const wheels = new WheelCommands(manager.devices, (connectionId) => manager.client(connectionId), operations, focusers)
+	disposables.push(wheels)
 	const sessions = new TargetCenteringSessions(
 		manager.devices,
 		(connectionId) => manager.client(connectionId),
@@ -181,6 +188,7 @@ async function setup(corrections?: Pick<MountCorrections, 'plan' | 'suspend' | '
 		auxiliaryDir,
 		rotatorCommander,
 		senses,
+		wheels.changer,
 	)
 
 	manager.devices.switch(client, cameraId, true)
@@ -244,7 +252,21 @@ async function setup(corrections?: Pick<MountCorrections, 'plan' | 'suspend' | '
 		return rotator
 	}
 
-	return { id, operations, frames, commander, mounts, solving, guiding, sessions, events, auxiliaryDir, camera, cameraId, mount, mountId, rotatorId, senses, withRotator, offsetTarget, request, start, summary, ended, released }
+	// Connects the wheel and the focuser of the simulator, the wheel at slot (0-based) and the focuser at position (steps).
+	const withWheel = async (slot: number, position: number) => {
+		const wheelId = devices.find((device) => device.type === 'wheel')!.id
+		const focuserId = devices.find((device) => device.type === 'focuser')!.id
+		manager.devices.switch(client, wheelId, true)
+		manager.devices.switch(client, focuserId, true)
+		const wheel = manager.devices.device(client, 'wheel', wheelId)!
+		const focuser = manager.devices.device(client, 'focuser', focuserId)!
+		await waitUntil(() => wheel.connected && wheel.count > 2 && focuser.connected && focuser.position.max > 0 && operations.available(wheel) && operations.available(focuser))
+		expect(await wheels.changer.change(operations.coordinator, wheel, slot)).toMatchObject({ ok: true })
+		expect(await focusers.mover.moveTo(operations.coordinator, focuser, position)).toMatchObject({ ok: true })
+		return { wheel, focuser, wheelDevice: { connectionId: id, deviceId: wheelId }, focuserDevice: { connectionId: id, deviceId: focuserId } }
+	}
+
+	return { id, operations, frames, commander, mounts, solving, guiding, sessions, events, auxiliaryDir, camera, cameraId, mount, mountId, rotatorId, senses, withRotator, withWheel, focusers, offsetTarget, request, start, summary, ended, released }
 }
 
 // Sends a mount to declination -20° at the sidereal meridian of its site.
@@ -794,6 +816,79 @@ describe('orientation', () => {
 	})
 })
 
+describe('solve filter', () => {
+	test('frames are taken through the solve filter, and the wheel returns to the filter in place with the focus offsets', async () => {
+		const { start, request, ended, summary, solving, withWheel, focusers, released } = await setup()
+		const { wheel, focuser, wheelDevice, focuserDevice } = await withWheel(1, 20000)
+		const seen: string[] = []
+		solving.control.onSolve = () => seen.push(`${wheel.position}:${focusers.mover.position(focuser)}`)
+
+		await start(request({ solveFilter: { wheel: wheelDevice, slot: 0, focus: { focuser: focuserDevice, offsets: [0, 300, null] } } }))
+		await ended()
+
+		expect(seen.length).toBeGreaterThan(0)
+		expect(new Set(seen)).toEqual(new Set(['0:19700']))
+		expect(summary()).toMatchObject({ state: 'completed', positionVerified: true, readyForImaging: true, solveFilter: { slot: 0, returnSlot: 1, returned: true } })
+		expect(summary().request.solveFilter?.slot).toBe(0)
+		expect(wheel.position).toBe(1)
+		expect(focusers.mover.position(focuser)).toBe(20000)
+		expect(released()).toBeTrue()
+	})
+
+	test('without the offset of either filter only the wheel moves, both ways', async () => {
+		const { start, request, ended, summary, solving, withWheel, focusers } = await setup()
+		const { wheel, focuser, wheelDevice, focuserDevice } = await withWheel(1, 20000)
+		const seen: string[] = []
+		solving.control.onSolve = () => seen.push(`${wheel.position}:${focusers.mover.position(focuser)}`)
+
+		await start(request({ solveFilter: { wheel: wheelDevice, slot: 2, focus: { focuser: focuserDevice, offsets: [0, 300, null] } } }))
+		await ended()
+
+		expect(new Set(seen)).toEqual(new Set(['2:20000']))
+		expect(summary()).toMatchObject({ state: 'completed', readyForImaging: true, solveFilter: { slot: 2, returnSlot: 1, returned: true } })
+		expect(wheel.position).toBe(1)
+		expect(focusers.mover.position(focuser)).toBe(20000)
+	})
+
+	test('a solve filter already in place changes nothing', async () => {
+		const { start, request, ended, summary, withWheel } = await setup()
+		const { wheel, wheelDevice } = await withWheel(1, 20000)
+
+		await start(request({ mode: 'verifyOnly', solveFilter: { wheel: wheelDevice, slot: 1 } }))
+		await ended()
+
+		expect(summary()).toMatchObject({ state: 'completed' })
+		expect(summary().solveFilter).toBeUndefined()
+		expect(wheel.position).toBe(1)
+	})
+
+	test('a stop returns the filter once the operation released the devices', async () => {
+		const { start, request, ended, summary, sessions, withWheel, focusers, operations } = await setup()
+		const { wheel, focuser, wheelDevice, focuserDevice } = await withWheel(1, 20000)
+		const { sessionId } = await start(request({ capture: { ...request().capture, exposureTime: 30 }, solveFilter: { wheel: wheelDevice, slot: 0, focus: { focuser: focuserDevice, offsets: [0, 300, null] } } }))
+
+		await waitUntil(() => summary().step === 'exposing')
+		expect(wheel.position).toBe(0)
+		expect(operations.available(wheel)).toBeFalse()
+		expect(sessions.stop(sessionId).status).toBe(202)
+		await ended()
+
+		expect(summary()).toMatchObject({ state: 'cancelled', readyForImaging: false, solveFilter: { slot: 0, returnSlot: 1, returned: true } })
+		expect(wheel.position).toBe(1)
+		expect(focusers.mover.position(focuser)).toBe(20000)
+		expect(operations.available(wheel) && operations.available(focuser)).toBeTrue()
+	})
+
+	test('a slot outside the wheel and a focus offset out of travel are refused before anything moves', async () => {
+		const { sessions, id, cameraId, request, withWheel } = await setup()
+		const { wheel, focuser, wheelDevice, focuserDevice } = await withWheel(1, 20000)
+
+		expect((await sessions.start(id, cameraId, request({ solveFilter: { wheel: wheelDevice, slot: wheel.count } }))).status).toBe(422)
+		expect((await sessions.start(id, cameraId, request({ solveFilter: { wheel: wheelDevice, slot: 0, focus: { focuser: focuserDevice, offsets: [focuser.position.max * 2, 0] } } }))).status).toBe(422)
+		expect(wheel.position).toBe(1)
+	})
+})
+
 describe('composition', () => {
 	const GUIDING = { sessionId: 'g1', state: 'guiding' } as GuidingSessionSummary
 
@@ -843,5 +938,28 @@ describe('composition', () => {
 		expect(sessions.interrupt(stopped.sessionId)).toBeTrue()
 		expect(await stopped.ended).toMatchObject({ state: 'cancelled' })
 		expect(sessions.interrupt('unknown')).toBeFalse()
+	})
+
+	test('a session under a reservation that holds the wheel and the focuser changes the filter inside it', async () => {
+		const context = await setup()
+		const { sessions, id, cameraId, request, operations, camera, mount, withWheel, focusers } = context
+		const { wheel, focuser, wheelDevice, focuserDevice } = await withWheel(1, 20000)
+		const reserved = operations.arbiter.reserve(
+			{ id: 'composition', kind: 'test' },
+			[camera, mount, wheel, focuser].map((device) => ({ key: resourceKey(device), device })),
+		)
+		if (!reserved.ok) throw new Error('the devices could not be reserved')
+		disposables.push({ [Symbol.dispose]: () => reserved.reservation.release() })
+		const invocation = { reservation: reserved.reservation }
+		const body = request({ solveFilter: { wheel: wheelDevice, slot: 0, focus: { focuser: focuserDevice, offsets: [0, 300, null] } } })
+
+		expect((await sessions.start(id, cameraId, body)).status).toBe(409)
+		const admitted = await sessions.admit(id, cameraId, body, invocation)
+		if (!admitted.ok) throw new Error(admitted.error)
+
+		expect(await admitted.ended).toMatchObject({ state: 'completed', readyForImaging: true, solveFilter: { returned: true } })
+		expect(wheel.position).toBe(1)
+		expect(focusers.mover.position(focuser)).toBe(20000)
+		expect(operations.arbiter.availability(resourceKey(wheel))).toBe('reserved')
 	})
 })

@@ -81,6 +81,8 @@ async function setup(mountPatch: Partial<Mount> = {}) {
 	const mountId = list.find((device) => device.type === 'mount')!.id
 	const cameraId = list.find((device) => device.type === 'camera')!.id
 	const focuserId = list.find((device) => device.type === 'focuser')!.id
+	const wheelId = list.find((device) => device.type === 'wheel')!.id
+	const wheel = manager.devices.device(client, 'wheel', wheelId)!
 	const hardwareId = manager.devices.mount(client, mountId)!.hardwareId
 
 	// The driver of this mount reports its pier side, unlike the simulator client, whose side is simulated.
@@ -120,7 +122,7 @@ async function setup(mountPatch: Partial<Mount> = {}) {
 	let solutionsFound = true
 	// Whether a recentering session blocks, its mount not confirmed stopped.
 	let recenterBlocks = false
-	const centered: { mode: string; invocation?: ToolInvocation }[] = []
+	const centered: { mode: string; invocation?: ToolInvocation; wheelReserved: boolean }[] = []
 
 	const services: MeridianFlipExecutorServices = {
 		monitor: { monitor: () => monitor },
@@ -179,7 +181,7 @@ async function setup(mountPatch: Partial<Mount> = {}) {
 		targetCentering: {
 			admit: (_, __, request: TargetCenteringRequest, invocation) => {
 				calls.push(`center:${request.mode}`)
-				centered.push({ mode: request.mode, invocation })
+				centered.push({ mode: request.mode, invocation, wheelReserved: invocation !== undefined && operations.reserves(wheel, invocation) })
 				const orientation = flipped ? deg(190) : deg(10)
 				const blocked = recenterBlocks && request.mode === 'center'
 				const summary = { sessionId: `center-${centered.length}`, state: blocked ? 'blocked' : 'completed', attempts: solutionsFound ? [{ attempt: 1, outcome: 'solved' }] : [], positionVerified: solutionsFound && !blocked, readyForImaging: solutionsFound && !blocked } as unknown as TargetCenteringSessionSummary
@@ -266,6 +268,7 @@ async function setup(mountPatch: Partial<Mount> = {}) {
 		camera,
 		guide,
 		focuserId,
+		wheelId,
 	}
 }
 
@@ -291,6 +294,17 @@ test('Auto Focus runs after the recentering under the same reservation when aske
 	expect(execution.outcome).toMatchObject({ autofocus: 'completed', readyForImaging: 'ready' })
 	expect(context.calls).toContain('autofocus:reserved')
 	expect(context.calls.indexOf('autofocus:reserved')).toBeGreaterThan(context.calls.indexOf('center:center'))
+})
+
+test('the wheel Target Centering solves through joins the reservation, and only when a centering runs', async () => {
+	const context = await setup()
+	const solveFilter = { wheel: { connectionId: context.id, deviceId: context.wheelId }, slot: 0 }
+	await context.ended(context.execute('now', context.request({ centering: { solveFilter } as never })))
+	expect(context.centered.map(({ mode, wheelReserved }) => `${mode}:${wheelReserved}`)).toEqual(['center:true'])
+
+	const unfiltered = await setup()
+	await unfiltered.ended(unfiltered.execute('now'))
+	expect(unfiltered.centered.map(({ wheelReserved }) => wheelReserved)).toEqual([false])
 })
 
 test('Auto Focus is skipped after a flip that paused a capture of light-blocked frames', async () => {

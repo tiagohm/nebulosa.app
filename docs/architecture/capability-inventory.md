@@ -37,6 +37,7 @@ Devices and operations:
 - **Camera cooling ramp, stabilization, and warm-up**: Implemented ([Camera Cooling](camera-cooling.md)).
 - **Filter focus offsets and their calibration from Auto Focus**: Implemented ([Focus Offsets](focus-offsets.md)).
 - **Auto Focus history, start at the last focus, and the fit of the temperature coefficient**: Implemented ([Auto Focus](auto-focus.md)).
+- **Camera settings of the focus and solve frames, the Auto Focus exposure per filter, and the solve filter of Target Centering**: Implemented ([Capture Frames](capture-frames.md), [Auto Focus](auto-focus.md), [Target Centering](target-centering.md)).
 - **Temperature compensation of the focuser between frames**: Implemented, started by the operator ([Temperature Compensation](temperature-compensation.md)).
 - **Dark filter for light-blocked frames**: Implemented ([Dark Filter](dark-filter.md)); camera shutter detection is not.
 - **INDI properties**: Implemented ([INDI Properties](indi-properties.md)).
@@ -79,7 +80,7 @@ Images and camera operations:
 - **Dark acquisition**: Implemented ([Dark Library Wizard](dark-library-wizard.md)).
 - **Live stacking**: Implemented ([Live Stacking](live-stacking.md)).
 - **Light frame metrics**: Implemented ([Frame Metrics](frame-metrics.md)).
-- **Target Centering**: Implemented, with an optional orientation through the setup's rotator ([Target Centering](target-centering.md)).
+- **Target Centering**: Implemented, with an optional orientation through the setup's rotator and an optional solve filter of the setup's wheel ([Target Centering](target-centering.md)).
 - **Native guiding**: Implemented ([Guiding](guiding.md)).
 - **Calibration library**: Implemented ([Calibration Library](calibration-library.md)).
 - **Image stacking**: Implemented ([Image Stacking](image-stacking.md)).

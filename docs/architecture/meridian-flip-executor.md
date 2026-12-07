@@ -18,7 +18,7 @@ It composes the services that own each step instead of commanding devices itself
 - Waits after the flip for a dome that follows the mount, by [Dome Slaving](dome-slaving.md) or by its driver, to reach the slit; it never holds or commands the dome.
 - Pauses the main camera's capture at a frame boundary through Camera Acquisition (`api/src/captures.ts`) and suspends [Guiding](guiding.md) of the setup's guide output.
 - Flips through `MountCommands`, measures and recenters with [Target Centering](target-centering.md), and refocuses with [Auto Focus](auto-focus.md).
-- Holds the mount, guide output, camera, and focuser under one reservation of its own, with the filter wheel its Auto Focus holds (see [Operation Lifecycle Rules](operation-lifecycle-rules.md)).
+- Holds the mount, guide output, camera, and focuser under one reservation of its own, with the filter wheel its Auto Focus holds, and the filter wheel and focuser of the solve filter of its Target Centering when one runs (see [Operation Lifecycle Rules](operation-lifecycle-rules.md)).
 - Started from the [Meridian Flip](meridian-flip.md) tool; its policy is a profile preference of the web.
 - Every ended execution becomes a [Notification](notifications.md).
 - [Safety](safety.md) cancels its reservation, and the execution with it, when a shutdown needs the devices it holds.

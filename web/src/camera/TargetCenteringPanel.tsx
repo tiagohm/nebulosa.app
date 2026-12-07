@@ -6,8 +6,11 @@ import { useSnapshot } from 'valtio'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
 import { DeviceLink } from '../equipment-control/DeviceLink'
 import { deviceAvailability, type RoleAvailability, roleAvailability } from '../equipment/availability'
+import { setupDarkSlot } from '../equipment/darkfilter'
 import { DarkFilterGuard } from '../equipment/DarkFilterGuard'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
+import { filterSlotName } from '../equipment/filterslots'
+import { setupFocusOffsets } from '../equipment/focusoffsets'
 import type { RoleDevice } from '../equipment/useEquipment'
 import { formatAngularSize, formatExposureTime, formatFixed, formatSentence, formatSignedAngle, MISSING } from '../format'
 import { framingsState, sortedFramings } from '../framing/framings'
@@ -41,6 +44,7 @@ import { FrameProgress } from './FrameProgress'
 import { SessionStateText } from './SessionStateText'
 import {
 	formatSignedDegrees,
+	solveFilterText,
 	startTargetCentering,
 	stopTargetCentering,
 	TARGET_CENTERING_GUIDING_LABELS,
@@ -52,7 +56,9 @@ import {
 	targetCenteringMountBlocker,
 	type TargetCenteringPosition,
 	targetCenteringPosition,
+	targetCenteringFilterBlocker,
 	targetCenteringRequest,
+	targetCenteringSolveFilter,
 	targetCenteringRunning,
 	targetCenteringRuntime,
 	targetCenteringSlews,
@@ -73,7 +79,12 @@ import { TargetCenteringBullseye } from './TargetCenteringBullseye'
 // Plate Solver, both linked from here. The form is the camera's, kept in the profile; the session is the server's, shown
 // here whichever tab started it, and keeps running when the panel unmounts. Nothing here commands a device but Center,
 // Verify Only, and Stop. A target may also ask for an orientation, the position angle of the image top, typed or taken from
-// the latest solved frame of the tab: Verify Only measures it, and Center turns the rotator of the setup toward it.
+// the latest solved frame of the tab: Verify Only measures it, and Center turns the rotator of the setup toward it. The
+// frames may be taken through a solve filter of the setup's Filter Wheel, never its dark filter, which the session changes
+// to and back with the focus offsets of the setup when it has them.
+
+// Select value of the filter in place, which a session solves through when the form has no solve filter.
+const FILTER_IN_PLACE = ''
 
 // Limits of the settings, as the number inputs take them.
 const { tolerance: TOLERANCE, maximumCorrections: CORRECTIONS, noSolutionRetries: RETRIES, maximumFrames: FRAMES, settleDelay: SETTLE, maximumCorrection: CORRECTION, orientationTolerance: ORIENTATION_TOLERANCE } = TARGET_CENTERING_LIMITS
@@ -97,8 +108,8 @@ export interface TargetCenteringPanelTarget {
 	readonly guideRotationUnanswered?: boolean
 	// Image the camera tab shows, whose latest solution can give the orientation; absent without one.
 	readonly imageId?: string
-	// Filter Wheel of the setup, warned about while it stands at the dark filter; absent for a camera that is not the Main
-	// Camera.
+	// Filter Wheel of the setup, warned about while it stands at the dark filter and offered for the solve filter; absent for
+	// a camera that is not the Main Camera.
 	readonly wheel?: RoleDevice
 }
 
@@ -134,8 +145,22 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 	const position = targetCenteringPosition(mountState, shownTarget, Date.now())
 	const rotatorAvailability = rotator && (rotator.device ? deviceAvailability(rotator.device.name, rotator, operations) : roleAvailability('ROTATOR', rotator, operations))
 	const rotation = { ...(rotatorAvailability && { rotator: rotatorAvailability }), guideRotationUnanswered }
-	const centerBlocker = running ? undefined : targetCenteringBlocker('center', availability, mountAvailability, mountState, draft, position, rotation)
-	const verifyBlocker = running ? undefined : targetCenteringBlocker('verifyOnly', availability, mountAvailability, mountState, draft, position, rotation)
+	// The setup's Filter Wheel as it reports itself, its dark filter, which is never a solve filter, and its focus offsets.
+	const wheelState = watchedDeviceState(control, 'wheel', wheel?.device)
+	const wheelSlots = wheelState?.connected && wheelState.count > 0 ? wheelState : undefined
+	const dark = setupDarkSlot(profile, wheelSlots)
+	const filterBlocker = targetCenteringFilterBlocker(settings.solveFilter, wheelSlots, dark)
+	const centerBlocker = running ? undefined : (targetCenteringBlocker('center', availability, mountAvailability, mountState, draft, position, rotation) ?? filterBlocker)
+	const verifyBlocker = running ? undefined : (targetCenteringBlocker('verifyOnly', availability, mountAvailability, mountState, draft, position, rotation) ?? filterBlocker)
+	const filterOptions = [
+		FILTER_IN_PLACE,
+		...(wheelSlots
+			? Array.from({ length: wheelSlots.count }, (_, slot) => slot)
+					.filter((slot) => slot !== dark)
+					.map(String)
+			: []),
+	]
+	const solveFilterValue = shown.solveFilter === undefined ? FILTER_IN_PLACE : String(shown.solveFilter)
 	// Latest solution of the frame the tab shows, whose orientation the form can take.
 	const latest = usePlateSolution(imageId).solution
 	const latestAngle = latest && imageTopPositionAngle(latest, (latest.widthInPixels + 1) / 2, (latest.heightInPixels + 1) / 2)
@@ -172,6 +197,7 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 			mount: mountDevice,
 			...(guideOutput.device && { guideOutput: { connectionId: guideOutput.device.connectionId, deviceId: guideOutput.device.id } }),
 			...(rotator?.device && { rotator: { connectionId: rotator.device.connectionId, deviceId: rotator.device.id } }),
+			solveFilter: targetCenteringSolveFilter(settings, wheel?.device && { connectionId: wheel.device.connectionId, deviceId: wheel.device.id }, wheel?.device && setupFocusOffsets(profile, wheelSlots, wheel.device.connectionId)),
 		}
 		void startTargetCentering(targetCenteringRuntime, device.connectionId, device.id, targetCenteringRequest(mode, { rightAscension, declination, label, positionAngle }, settings, exposure, solving, devices, capabilities))
 	}
@@ -304,6 +330,19 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 				<Checkbox label="Stop guiding for the motion and restore it after, recalibrating" checked={shown.coordinateGuiding} disabled={locked} onChange={(coordinateGuiding) => update({ coordinateGuiding })} />
 				<NumberInput label="PA tolerance" value={shown.orientationTolerance} min={ORIENTATION_TOLERANCE[0]} max={ORIENTATION_TOLERANCE[1]} step={0.05} suffix="°" disabled={locked} onChange={(orientationTolerance) => update({ orientationTolerance })} />
 				<Checkbox label="Allow 180° flip: a PA and the one opposite frame the same field" checked={shown.halfTurn} disabled={locked} onChange={(halfTurn) => update({ halfTurn })} />
+				{wheel?.device && (
+					<>
+						<Select
+							label="Solve through"
+							options={filterOptions.includes(solveFilterValue) ? filterOptions : [...filterOptions, solveFilterValue]}
+							value={solveFilterValue}
+							format={(value) => (value === FILTER_IN_PLACE ? 'Filter in place' : wheelSlots ? filterSlotName(wheelSlots, Number(value)) : `Slot ${Number(value) + 1}`)}
+							disabled={locked}
+							onChange={(value) => update({ solveFilter: value === FILTER_IN_PLACE ? undefined : Number(value) })}
+						/>
+						{shown.solveFilter !== undefined && <Notice>The wheel changes to the solve filter before the first frame and back to the filter in place once the session ends, a stop included, with the focus offsets of both when they are known.</Notice>}
+					</>
+				)}
 			</CollapsibleSection>
 			<CollapsibleSection id="images.target-centering.advanced" title="Advanced" summary={`≤${shown.maximumCorrection}° · ${shown.maximumFrames} frames`} defaultOpen={false}>
 				<NumberInput label="Largest correction" value={shown.maximumCorrection} min={CORRECTION[0]} max={CORRECTION[1]} step={0.1} suffix="°" disabled={locked} onChange={(maximumCorrection) => update({ maximumCorrection })} />
@@ -441,15 +480,15 @@ function BlockerNotice({ center, verify, maximumCorrection }: BlockerNoticeProps
 
 // The form values a running session applied, as the form shows them.
 function appliedSettings({ request }: Pick<TargetCenteringSessionSummary, 'request'>, settings: Readonly<TargetCenteringSettings>): TargetCenteringSettings {
-	const { capture, tolerance, maximumCorrections, noSolutionRetries, maximumFrames, settleDelay, maximumCorrection, blindRetry, guiding, orientation } = request
+	const { capture, tolerance, maximumCorrections, noSolutionRetries, maximumFrames, settleDelay, maximumCorrection, blindRetry, guiding, orientation, solveFilter } = request
 	const oriented = orientation && { orientationTolerance: toDeg(orientation.tolerance), halfTurn: orientation.halfTurn }
-	return { ...settings, exposureTime: capture.exposureTime, tolerance: toArcsec(tolerance), maximumCorrections, noSolutionRetries, maximumFrames, settleDelay, maximumCorrection: toDeg(maximumCorrection), blindRetry, coordinateGuiding: guiding === 'coordinate', ...oriented }
+	return { ...settings, exposureTime: capture.exposureTime, tolerance: toArcsec(tolerance), maximumCorrections, noSolutionRetries, maximumFrames, settleDelay, maximumCorrection: toDeg(maximumCorrection), blindRetry, coordinateGuiding: guiding === 'coordinate', ...oriented, solveFilter: solveFilter?.slot }
 }
 
 // State of the session as a verdict, its target in a coordinate style, the frames and the measured distance, the progress
 // of the frame being exposed, and how it left guiding and imaging.
 function SessionState({ session, style }: { readonly session: TargetCenteringSessionSummary; readonly style: CoordinateStyle }) {
-	const { state, step, exposure, finalSeparation, finalPositionAngleError, positionVerified, orientationVerified, readyForImaging, guidingRestoration, error, warnings, request, endedAt, rotatorName, senseSource } = session
+	const { state, step, exposure, finalSeparation, finalPositionAngleError, positionVerified, orientationVerified, readyForImaging, guidingRestoration, error, warnings, request, endedAt, rotatorName, senseSource, solveFilter } = session
 	const ended = endedAt !== undefined
 	const target = request.target.label ?? targetText(request.target, style)
 
@@ -474,6 +513,11 @@ function SessionState({ session, style }: { readonly session: TargetCenteringSes
 					</DataRow>
 				)}
 				{rotatorName && <DataRow label="Rotator">{rotatorName}</DataRow>}
+				{solveFilter && (
+					<DataRow label="Solve filter" tone={solveFilter.returned === false ? 'warning' : 'default'}>
+						{solveFilterText(solveFilter)}
+					</DataRow>
+				)}
 				{guidingRestoration !== 'notNeeded' && (
 					<DataRow label="Guiding" tone={guidingRestoration === 'restored' ? 'default' : 'warning'}>
 						{TARGET_CENTERING_GUIDING_LABELS[guidingRestoration]}

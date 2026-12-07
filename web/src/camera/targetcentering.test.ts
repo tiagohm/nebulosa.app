@@ -12,13 +12,16 @@ import {
 	refreshTargetCentering,
 	startTargetCentering,
 	stopTargetCentering,
+	solveFilterText,
 	targetCenteringBlocker,
+	targetCenteringFilterBlocker,
 	targetCenteringFrameCount,
 	targetCenteringMountSupport,
 	targetCenteringPosition,
 	targetCenteringRequest,
 	targetCenteringRunning,
 	type TargetCenteringRuntime,
+	targetCenteringSolveFilter,
 	targetCenteringSlews,
 	targetCenteringStale,
 	targetCenteringStateText,
@@ -167,6 +170,36 @@ describe('target centering request', () => {
 
 		const plain = targetCenteringRequest('center', TARGET, settings, DEFAULT_EXPOSURE_SETTINGS, DEFAULT_CAMERA_PLATE_SOLVING, { mount, rotator })
 		expect('orientation' in plain || 'rotator' in plain).toBeFalse()
+	})
+
+	test('a solve filter of the form goes with the wheel of the setup and its focus offsets, in either mode', () => {
+		const wheel = { connectionId: 'c', deviceId: 'wheel' }
+		const focus = { focuser: { connectionId: 'c', deviceId: 'focuser' }, offsets: [0, 40, null] }
+		const settings = { ...DEFAULT_TARGET_CENTERING_SETTINGS, solveFilter: 1 }
+		const solveFilter = targetCenteringSolveFilter(settings, wheel, focus)
+		expect(solveFilter).toEqual({ wheel, slot: 1, focus })
+		expect(targetCenteringSolveFilter(settings, wheel, undefined)).toEqual({ wheel, slot: 1 })
+		expect(targetCenteringSolveFilter(settings, undefined, focus)).toBeUndefined()
+		expect(targetCenteringSolveFilter(DEFAULT_TARGET_CENTERING_SETTINGS, wheel, focus)).toBeUndefined()
+
+		expect(targetCenteringRequest('verifyOnly', TARGET, settings, DEFAULT_EXPOSURE_SETTINGS, DEFAULT_CAMERA_PLATE_SOLVING, { mount, solveFilter }).solveFilter).toEqual({ wheel, slot: 1, focus })
+		expect('solveFilter' in targetCenteringRequest('center', TARGET, settings, DEFAULT_EXPOSURE_SETTINGS, DEFAULT_CAMERA_PLATE_SOLVING, { mount })).toBeFalse()
+	})
+
+	test('a solve filter needs the connected wheel and a slot it has, never the dark filter, and no focus offset', () => {
+		const wheel = { count: 4 }
+		expect(targetCenteringFilterBlocker(undefined, undefined)).toBeUndefined()
+		expect(targetCenteringFilterBlocker(1, undefined)).toContain('Filter Wheel')
+		expect(targetCenteringFilterBlocker(4, wheel)).toContain('no such')
+		expect(targetCenteringFilterBlocker(3, wheel, 3)).toContain('dark filter')
+		expect(targetCenteringFilterBlocker(2, wheel, 3)).toBeUndefined()
+	})
+
+	test('the filter change of a session says whether the wheel came back', () => {
+		const change = { slot: 0, name: 'L', returnSlot: 2, returnName: 'Ha' }
+		expect(solveFilterText(change)).toBe('L · Ha returns at the end')
+		expect(solveFilterText({ ...change, returned: true })).toBe('L · back to Ha')
+		expect(solveFilterText({ ...change, returned: false })).toBe('L · not back to Ha')
 	})
 })
 

@@ -4,6 +4,7 @@ Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 Target Centering brings a fixed J2000 target to the center of one camera, or only measures how far it is, by exposing, plate solving, and correcting the mount until a frame taken after the last motion proves the position.
 Optionally it also brings the field to a requested orientation, the position angle of the image top, by turning the setup's rotator, or only measures it.
+Optionally its frames are taken through a solve filter of the setup's filter wheel, the filter in place returning at the end.
 The session lives in `api/src/targetcentering.ts` and runs the toolkit's centering loop (`core/src/observation/mount/centering.ts`).
 The web tool is a camera operation of the Images camera tabs (`web/src/images/TargetCenteringTool.tsx`, `web/src/camera/TargetCenteringPanel.tsx`), with Center and Verify Only as actions of one tool.
 
@@ -19,6 +20,7 @@ Target Centering gives the operator and the automations a verified position, and
 - Keeps the rotation sense it learns for a camera and a rotator in the operational database and reads it when a later session is admitted, whoever admits it (see [Persistence and State](persistence-and-state.md)).
 - A slew goes through the mount commands' GoTo, applying the [Mount Pointing Model](mount-pointing-model.md) in force once; later corrections are the residuals measured on the sky.
 - Takes its frames through the shared camera capturer with the camera settings of the solve frames of the camera (those of Camera Acquisition, with the gain, offset, binning, or readout mode the role overrides) and its own exposure time; frames are auxiliary and recorded in the [Capture Frames](capture-frames.md) registry.
+- With a solve filter, holds the setup's filter wheel, and the focuser of the [Focus Offsets](focus-offsets.md), with the camera, and changes the filter through the filter changer of the wheel commands, never to the [Dark Filter](dark-filter.md).
 - Solves each frame with [Plate Solving](plate-solving.md), whose settings are fixed when the session starts.
 - Suspends the [Guiding](guiding.md) through the setup's guide output, which drives its mount, before moving it, keeps it from starting meanwhile, and restores it afterwards.
 - The target is typed or selected in the [Sky Map](sky-map.md); the orientation is typed, taken from the latest solved frame of the camera tab, or taken from the rotation of a saved [Framing](framing.md), the same position angle of the image top the Plate Solver shows.
@@ -35,6 +37,8 @@ Target Centering gives the operator and the automations a verified position, and
 - A caller inside the process can admit a session under a reservation that holds the camera and the mount; the session still suspends and restores guiding itself.
 - Guiding the operator paused, or that is calibrating, is never taken over.
 - A verified position with guiding not restored is not ready for imaging, so an automation must not go on as if the whole workflow succeeded.
+- A solve filter changes to and back with the difference of the focus offsets when both filters have one, else the wheel alone, which leaves the focus where it was; a missing offset never refuses it.
+- The filter in place returns on every end, a stop, a failure, and a block included, once the operation released the devices when it did not return inside it; a wheel another operation took first or a disconnection leaves it with a warning, and a position verified with the filter not back is not ready for imaging.
 - An orientation is verified only by the same frame as the position, taken after the last motion of the mount or of the rotator.
 - The rotator is closed-loop on the sky: its angle is never synced, homed, or reversed, and only its rotation sense is learned, from a check that the field turned with it; a rotator that does not turn the field ends the session.
 - A Center that verified an orientation keeps the offset of the position angle for the rotator, modulo a half turn, and a later Center allowing the half turn turns the rotator while the mount slews; the first frame after it still verifies, and a stale offset costs only the usual rotation.

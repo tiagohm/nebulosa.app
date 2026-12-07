@@ -867,6 +867,9 @@ export interface TargetCenteringSettings {
 	// Whether a position angle and the one 180° from it frame the same field, so the rotator turns at most a quarter turn
 	// and a meridian flip keeps the orientation.
 	halfTurn: boolean
+	// Slot of the Filter Wheel of the Equipment Setup the frames are taken through, 0-based, never the dark filter; absent
+	// solves through the filter in place.
+	solveFilter?: number
 }
 
 // Bounds of the Target Centering form, [minimum, maximum], in the units of each field.

@@ -1115,6 +1115,7 @@ export type {
 	TargetCenteringAttempt,
 	TargetCenteringCaptureSettings,
 	TargetCenteringEvent,
+	TargetCenteringFilterChange,
 	TargetCenteringGuidingRestoration,
 	TargetCenteringMode,
 	TargetCenteringOutcome,
@@ -1124,6 +1125,7 @@ export type {
 	TargetCenteringSession,
 	TargetCenteringSessionSummary,
 	TargetCenteringSnapshot,
+	TargetCenteringSolveFilter,
 	TargetCenteringStartResponse,
 	TargetCenteringState,
 	TargetCenteringStep,
@@ -1532,7 +1534,7 @@ const darkLibraryWizard = new DarkLibraryWizardSessions(
 // Target Centering sessions of the cameras of the open connections, sending the first slew through the mount commands, so a
 // model in force corrects it once, correcting with their commander from what the plate solving service measures, and taking
 // their frames with the capturer of the captures.
-const targetCentering = new TargetCenteringSessions(connections.devices, (id) => connections.client(id), operations, mounts, mounts.commander, captures.capturer, images, captureFrames, plateSolving, guiding, publish, undefined, rotators.commander, rotatorSenses)
+const targetCentering = new TargetCenteringSessions(connections.devices, (id) => connections.client(id), operations, mounts, mounts.commander, captures.capturer, images, captureFrames, plateSolving, guiding, publish, undefined, rotators.commander, rotatorSenses, wheels.changer)
 
 // Meridian Flip Executor of the mounts of the open connections: flips at the meridian passage the Monitor follows, composing the
 // captures, guiding, mount commands, Target Centering, and Auto Focus, after the Monitor so it reads its state of each event.

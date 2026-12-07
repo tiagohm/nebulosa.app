@@ -1,4 +1,21 @@
-import type { CameraCapabilities, MountState, OperationDevice, ServerEvent, TargetCenteringGuidingRestoration, TargetCenteringMode, TargetCenteringOutcome, TargetCenteringRequest, TargetCenteringSenseSource, TargetCenteringSession, TargetCenteringSessionSummary, TargetCenteringState, TargetCenteringStep } from 'api'
+import type {
+	CameraCapabilities,
+	FilterFocusOffsets,
+	MountState,
+	OperationDevice,
+	ServerEvent,
+	TargetCenteringFilterChange,
+	TargetCenteringGuidingRestoration,
+	TargetCenteringMode,
+	TargetCenteringOutcome,
+	TargetCenteringRequest,
+	TargetCenteringSenseSource,
+	TargetCenteringSession,
+	TargetCenteringSessionSummary,
+	TargetCenteringSolveFilter,
+	TargetCenteringState,
+	TargetCenteringStep,
+} from 'api'
 import { nanoid } from 'nanoid'
 import { equatorialFromJ2000 } from 'nebulosa/src/astronomy/coordinates/coordinate'
 import { timeUnix } from 'nebulosa/src/astronomy/time/time'
@@ -7,6 +24,7 @@ import { sphericalSeparation } from 'nebulosa/src/math/numerical/geometry'
 import { toDeg } from 'nebulosa/src/math/units/angle'
 import { proxy } from 'valtio'
 import type { RoleAvailability } from '../equipment/availability'
+import type { WheelSlots } from '../equipment/filterslots'
 import { formatAngularSize, formatFixed } from '../format'
 import { type ApiFetch, browserFetch, deviceUrl, jsonInit } from '../http'
 import type { CameraExposureSettings, CameraPlateSolvingSettings, TargetCenteringSettings } from '../profile/schema'
@@ -26,7 +44,8 @@ import { applySession, type CameraSessionKind, type CameraSessionRecords, refres
 // mount reports, so a Center is refused below the horizon and its confirmation says whether it slews, before the server
 // judges again; a session's state reads as a verdict once it ended. A target may also ask for an orientation, the position
 // angle of the image top: Verify Only measures it with any camera, and Center turns the rotator of the Equipment Setup,
-// whose rotation sense the server keeps.
+// whose rotation sense the server keeps. The frames may also be taken through a solve filter of the setup's Filter Wheel,
+// which the server changes to and back with the focus offsets of the setup.
 
 // J2000 target being edited for a camera, in radians.
 export interface TargetCenteringDraft {
@@ -73,7 +92,17 @@ export const TARGET_CENTERING_STATE_LABELS: Readonly<Record<TargetCenteringState
 }
 
 // Label of each step of a running session.
-export const TARGET_CENTERING_STEP_LABELS: Readonly<Record<TargetCenteringStep, string>> = { stoppingGuiding: 'Stopping guiding', slewing: 'Slewing', settling: 'Settling', exposing: 'Exposing', solving: 'Solving', rotating: 'Rotating', correcting: 'Correcting', restoringGuiding: 'Restoring guiding' }
+export const TARGET_CENTERING_STEP_LABELS: Readonly<Record<TargetCenteringStep, string>> = {
+	stoppingGuiding: 'Stopping guiding',
+	changingFilter: 'Changing the filter',
+	slewing: 'Slewing',
+	settling: 'Settling',
+	exposing: 'Exposing',
+	solving: 'Solving',
+	rotating: 'Rotating',
+	correcting: 'Correcting',
+	restoringGuiding: 'Restoring guiding',
+}
 
 // What an orientation needs from the Equipment Setup: its rotator and whether it can turn now, and whether the setup still
 // has to answer whether its guide camera turns with that rotator.
@@ -211,19 +240,42 @@ export const TARGET_CENTERING_SENSE_SOURCE_LABELS: Readonly<Record<TargetCenteri
 // Label of what became of a frame.
 export const TARGET_CENTERING_OUTCOME_LABELS: Readonly<Record<TargetCenteringOutcome, string>> = { solved: 'Solved', noSolution: 'No solution', invalid: 'Rejected', timeout: 'Timed out', failed: 'Solver failed' }
 
+// Returns the solve filter of a form for the setup's Filter Wheel, with the focus offsets of the setup when it has them, or
+// undefined when the form solves through the filter in place or the setup has no wheel.
+export function targetCenteringSolveFilter(settings: Pick<TargetCenteringSettings, 'solveFilter'>, wheel: OperationDevice | undefined, focus: FilterFocusOffsets | undefined): TargetCenteringSolveFilter | undefined {
+	return settings.solveFilter === undefined || !wheel ? undefined : { wheel, slot: settings.solveFilter, ...(focus && { focus }) }
+}
+
+// Returns why a session cannot solve through the solve filter of a form now, or undefined when it can or the form has none:
+// the setup's Filter Wheel must be connected and report the slot, which must not be the dark filter of the setup (0-based).
+// A filter without a focus offset is no reason: the wheel then changes alone.
+export function targetCenteringFilterBlocker(slot: number | undefined, wheel: Pick<WheelSlots, 'count'> | undefined, dark?: number): string | undefined {
+	if (slot === undefined) return undefined
+	if (!wheel) return 'The solve filter needs the Filter Wheel of the Equipment Setup, connected.'
+	if (slot >= wheel.count) return 'The Filter Wheel has no such solve filter slot.'
+	if (slot === dark) return 'The solve filter is the dark filter, which blocks the light; choose another one.'
+	return undefined
+}
+
+// Returns the words of the filter change of a session: the solve filter, and whether the wheel is back at the filter in place.
+export function solveFilterText({ name, returnName, returned }: TargetCenteringFilterChange): string {
+	return `${name} · ${returned === undefined ? `${returnName} returns at the end` : returned ? `back to ${returnName}` : `not back to ${returnName}`}`
+}
+
 // Builds the start request of a mode from the form of a camera, for the mount of the Equipment Setup and the guide output
 // that drives it (its GUIDE_OUTPUT, absent when it has none), whose guiding the session coordinates. The frames take the exposure time of the form
 // and the camera settings of exposure, whose own exposure time is never sent, fitted to the camera's capabilities as a
 // capture is, and are solved with the plate solving settings of the camera; the angles are sent in radians. A target with
 // a position angle asks for that orientation too, with the tolerance and the half-turn equivalence of the form, and a
-// Center of it turns the rotator given. Everything is copied, so the session never depends on the profile.
+// Center of it turns the rotator given. A solve filter given (targetCenteringSolveFilter) takes every frame through it.
+// Everything is copied, so the session never depends on the profile.
 export function targetCenteringRequest(
 	mode: TargetCenteringMode,
 	target: { readonly rightAscension: number; readonly declination: number; readonly label?: string; readonly positionAngle?: number },
 	settings: Readonly<TargetCenteringSettings>,
 	exposure: Readonly<CameraExposureSettings>,
 	solving: Readonly<CameraPlateSolvingSettings>,
-	{ mount, guideOutput, rotator }: { readonly mount: OperationDevice; readonly guideOutput?: OperationDevice; readonly rotator?: OperationDevice },
+	{ mount, guideOutput, rotator, solveFilter }: { readonly mount: OperationDevice; readonly guideOutput?: OperationDevice; readonly rotator?: OperationDevice; readonly solveFilter?: TargetCenteringSolveFilter },
 	capabilities?: CameraCapabilities,
 ): Omit<TargetCenteringRequest, 'token'> {
 	const { rightAscension, declination, label, positionAngle } = target
@@ -236,6 +288,7 @@ export function targetCenteringRequest(
 		...(orientation && { orientation }),
 		// Verify Only turns nothing, so it never holds the rotator.
 		...(orientation && mode === 'center' && rotator && { rotator }),
+		...(solveFilter && { solveFilter }),
 		mode,
 		target: { frame: 'J2000', rightAscension, declination, ...(label !== undefined && { label }) },
 		capture: fitExposure({ ...exposure, exposureTime }, capabilities),

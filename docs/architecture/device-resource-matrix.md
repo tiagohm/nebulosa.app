@@ -26,7 +26,7 @@ Operations, besides the view's camera:
 - **iPolar**: requires a plate solver, and the mount for the automatic rotation; holds the camera for the whole session, the mount too when the request names it, never the guide output.
 - **Mount pointing session**: requires the mount, a plate solver, and the main camera; holds the camera and the mount for each stretch of work, free while paused.
 - **Mount pointing verification**: requires the mount and a plate solver; holds the camera and the mount for the whole test.
-- **Target Centering**: requires the mount and a plate solver; holds the camera for the whole session, and the mount, with the rotator for a Center of an orientation, from when the guiding it stopped released it until the end.
+- **Target Centering**: requires the mount and a plate solver; holds the camera for the whole session, with the filter wheel and the focuser of its focus offsets for a solve filter, and the mount, with the rotator for a Center of an orientation, from when the guiding it stopped released it until the end.
 - **Flat Wizard**: requires nothing, the filter wheel, flat panel, and cover being optional; holds the camera and the devices it uses for the whole session, also while it waits for the operator, and the setup's focuser when it applies focus offsets.
 - **Matched Flats**: requires the camera and the flat panel, and the rotator for lights taken at an angle; holds them, the filter wheel, the focuser of the focus offsets, and the cover under one reservation for the whole run, the Flat Wizard sessions running inside it.
 - **Dark Library Wizard**: requires nothing, the filter wheel, flat panel, and cover being optional; holds the camera and the devices its protection selected for the whole session, also while paused.
@@ -34,7 +34,7 @@ Operations, besides the view's camera:
 - **Mount Remote Control**: requires the mount, no camera; holds it during a client's goto or manual motion.
 - **Meridian Flip Monitor**: requires the mount, no camera; holds nothing, since it only reads the mount.
 - **Safety**: requires the safety monitor; holds nothing while it watches, and during a shutdown it cancels whatever holds the guarded mount, dome, cover, and cameras, then holds the free ones under a reservation of its own until its last step.
-- **Meridian Flip Executor**: requires the mount, the main camera, the guide output, and the focuser; holds them under a reservation, with the filter wheel its Auto Focus holds, and the capture and the guiding lending their devices as guests, the wheel of a capture through the dark filter included.
+- **Meridian Flip Executor**: requires the mount, the main camera, the guide output, and the focuser; holds them under a reservation, with the filter wheel its Auto Focus holds and the filter wheel and focuser its Target Centering solves through, and the capture and the guiding lending their devices as guests, the wheel of a capture through the dark filter included.
 - **Equipment Control motion**: requires the device shown; holds it until the motion ends, a pulse of the setup's guide output also the mount it drives, and a filter change with focus offset also the setup's focuser until it stands at its target, refused while the setup's Main Camera is busy.
 - **Equipment Control held motion (dome rotation)**: requires the dome; holds it only while a direction is held.
 - **Dome Slaving**: requires the dome and a mount that reports its site; holds the dome for as long as it follows, the mount and the gated camera only read.

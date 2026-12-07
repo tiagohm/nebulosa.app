@@ -772,6 +772,8 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 			// Reserves the rest of the setup, then checks the target is still the one observed.
 			if (!outcomeOf.failure) {
 				this.#step(session, 'acquiringResources')
+				// Whether a Target Centering runs: the solve before the flip that infers it, or the recentering after it.
+				const centers = setup.camera !== undefined && (session.execution.verificationMode === 'inference' || policy.recenterAfterFlip)
 				const devices = [
 					mount,
 					...[
@@ -780,6 +782,14 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 						setup.focuser && findDevice(this, setup.focuser.connectionId, 'focuser', setup.focuser.deviceId),
 						// The filter wheel Auto Focus holds, so no filter change comes between the frames of its curve.
 						refocus && setup.camera && request.autoFocus?.snoop?.wheel !== undefined ? findDevice(this, setup.camera.connectionId, 'wheel', request.autoFocus.snoop.wheel) : undefined,
+						// The filter wheel Target Centering solves through, and the focuser of its focus offsets, so each centering
+						// changes to the solve filter and back inside the reservation.
+						...(centers && request.centering?.solveFilter
+							? [
+									findDevice(this, request.centering.solveFilter.wheel.connectionId, 'wheel', request.centering.solveFilter.wheel.deviceId),
+									request.centering.solveFilter.focus && findDevice(this, request.centering.solveFilter.focus.focuser.connectionId, 'focuser', request.centering.solveFilter.focus.focuser.deviceId),
+								]
+							: []),
 					].filter((device) => device !== undefined),
 				]
 				const resources = new Map(devices.map((device) => [resourceKey(device), { key: resourceKey(device), device }]))

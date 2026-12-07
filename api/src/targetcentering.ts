@@ -7,11 +7,11 @@ import { angularDistance, equatorialToJ2000 } from 'nebulosa/src/astronomy/coord
 import { timeUnix } from 'nebulosa/src/astronomy/time/time'
 import type { MountCommander } from 'nebulosa/src/devices/commanders/mount'
 import type { RotatorCommander } from 'nebulosa/src/devices/commanders/rotator'
-import type { Camera, Mount, MountTargetCoordinate, PierSide, Rotator } from 'nebulosa/src/devices/indi/device'
+import type { Camera, Focuser, Mount, MountTargetCoordinate, PierSide, Rotator, Wheel } from 'nebulosa/src/devices/indi/device'
 import { isDeviceQuiescent } from 'nebulosa/src/devices/orchestration/device.lifecycle'
-import { failedOperationResult, type OperationContext, type OperationFailureReason, type OperationHandle, type OperationResult, successfulOperationResult } from 'nebulosa/src/devices/orchestration/operation'
+import { failedOperationResult, type OperationContext, type OperationFailureReason, type OperationHandle, type OperationResult, type OperationScope, successfulOperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { abortableDelay } from 'nebulosa/src/devices/orchestration/operation.wait'
-import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
+import { type ResourceRequest, resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { numericKeyword } from 'nebulosa/src/io/formats/fits/util'
 import { type Angle, deg, toArcsec, toDeg } from 'nebulosa/src/math/units/angle'
 import { toMeter } from 'nebulosa/src/math/units/distance'
@@ -36,6 +36,7 @@ import { type CaptureFrameRegistry, captureFrameId } from './captureframes'
 import { type CaptureFrame, type CaptureSettings, exposureProgressListener } from './captures'
 import { type ClientResolver, type CommandErrorCode, type CommandRefusal, type CommandRequest, notFound, refusal, refusalResponse, resolveConnected } from './commands'
 import type { DeviceRegistry } from './devices'
+import { type FilterChanger, type FilterFocusOffsets, filterChangeResources, type ResolvedFocusOffsets, slotName } from './focusoffsets'
 import type { GuidingRestoration, GuidingSessions, GuidingSuspension } from './guiding'
 import type { ImageStore } from './images'
 import type { MountCommands } from './mounts'
@@ -71,6 +72,13 @@ import type { SkyObserver } from './sky/ephemeris'
 // angle is never synced. Rotator angles are mechanical degrees. A Center that verified an orientation also keeps the offset of
 // the position angle for the rotator, modulo a half turn, so a later Center allowing the half turn turns the rotator while
 // the mount slews (pre-rotation), and its first frame usually verifies both.
+//
+// A session may also solve through a filter of the wheel of the Equipment Setup, such as a luminance filter whose frames
+// solve faster than those of a narrowband one. The root operation then holds the wheel, and the focuser of the focus
+// offsets, with the camera: the wheel changes to the solve filter before the motion and back to the filter in place after
+// it, with the difference of the focus offsets both ways when both are known, else the wheel alone, which leaves the focus
+// where it was. A session that was stopped, failed, or blocked returns the filter once its operation released the devices,
+// inside its reservation when it has one; a session is ready for imaging only with the filter back in place.
 
 // What a session does:
 // - center: slews to the target when the mount stands farther than a correction may go, then corrects until a solution
@@ -127,6 +135,34 @@ export interface TargetCenteringRequest extends CommandRequest {
 	// Rotator of the Equipment Setup that turns the camera, by its exact connection and device ids; needed by a Center with
 	// an orientation, ignored by Verify Only, and refused without an orientation.
 	readonly rotator?: OperationDevice
+	// Filter of the wheel every frame is taken through, the filter in place returning at the end; absent solves through the
+	// filter in place.
+	readonly solveFilter?: TargetCenteringSolveFilter
+}
+
+// Filter of a wheel a session solves through.
+export interface TargetCenteringSolveFilter {
+	// Filter wheel of the Equipment Setup, by its exact connection and device ids.
+	readonly wheel: OperationDevice
+	// Slot to solve through, 0-based, below the slot count of the wheel.
+	readonly slot: number
+	// Focus offsets of the filters, which keep the focus between the solve filter and the filter in place; absent, or an
+	// offset unknown for either of them, changes the wheel alone.
+	readonly focus?: FilterFocusOffsets
+}
+
+// Filter change of a session that solves through a filter other than the one in place.
+export interface TargetCenteringFilterChange {
+	// Slot solved through, 0-based.
+	readonly slot: number
+	// Name the wheel reports for it, or "Slot n".
+	readonly name: string
+	// Slot in place before the change, 0-based, which the wheel returns to.
+	readonly returnSlot: number
+	// Name the wheel reports for it, or "Slot n".
+	readonly returnName: string
+	// Whether the wheel stands back at the filter in place; absent until the return was tried.
+	readonly returned?: boolean
 }
 
 // What a session is doing:
@@ -140,7 +176,7 @@ export interface TargetCenteringRequest extends CommandRequest {
 export type TargetCenteringState = 'preparing' | 'running' | 'stopping' | 'blocked' | 'completed' | 'failed' | 'cancelled'
 
 // Step of a running session.
-export type TargetCenteringStep = 'stoppingGuiding' | 'slewing' | CenteringStep | 'restoringGuiding'
+export type TargetCenteringStep = 'stoppingGuiding' | 'changingFilter' | 'slewing' | CenteringStep | 'restoringGuiding'
 
 // What became of a frame: solved, a search that ended without a solution, a solution that could not be accepted, a solve that
 // ran out of time, or a solver that failed.
@@ -249,6 +285,8 @@ export interface TargetCenteringSessionSummary {
 	// Rotation sense in force, and where it came from; absent while none is known.
 	readonly sense?: 1 | -1
 	readonly senseSource?: TargetCenteringSenseSource
+	// Change to the solve filter and back, once the wheel changed; absent while the solve filter is in place or without one.
+	readonly solveFilter?: TargetCenteringFilterChange
 	// Problems meant for people, latest last.
 	readonly warnings: readonly string[]
 	// Why a motion was refused.
@@ -347,6 +385,10 @@ interface Session {
 	readonly mount: Mount
 	// Rotator the session turns; absent without one.
 	readonly rotator?: Rotator
+	// Wheel of the solve filter; absent without one.
+	readonly wheel?: Wheel
+	// Focuser of the focus offsets of the solve filter; absent without them.
+	readonly focuser?: Focuser
 	// Rotation sense the database held for the camera and the rotator when the session was admitted.
 	readonly storedSense?: StoredRotatorSense
 	// Provider settings resolved when the session started.
@@ -454,7 +496,8 @@ export class TargetCenteringSessions {
 	// the latest frame of their camera and closes them, plateSolving solves them, guiding tells whether the mount is being
 	// guided, and listener receives every session change synchronously. auxiliaryDir is the parent of the temporary directory
 	// of each session. rotatorCommander turns the rotators (the one of the rotator commands), without which no orientation is
-	// centered, and senses keeps the rotation senses the sessions learn, without which every session probes again.
+	// centered, and senses keeps the rotation senses the sessions learn, without which every session probes again. filters
+	// changes the wheels with their focus offsets (the changer of the wheel commands), without which no solve filter is used.
 	constructor(
 		readonly devices: DeviceRegistry,
 		readonly client: ClientResolver,
@@ -470,6 +513,7 @@ export class TargetCenteringSessions {
 		readonly auxiliaryDir: string = tmpdir(),
 		readonly rotatorCommander?: RotatorCommander,
 		readonly senses?: RotatorSenseStore,
+		readonly filters?: FilterChanger,
 	) {
 		this.#sessions = new CameraSessionRegistry(operations, (session) => listener({ type: 'targetCentering:updated', session }))
 	}
@@ -494,8 +538,8 @@ export class TargetCenteringSessions {
 	// Starts a session. Responds 202 with TargetCenteringStartResponse once accepted (a repeated token answers its first
 	// session); its progress and outcome arrive as targetCentering:updated and operation:updated events. Responds 404 for an
 	// unknown camera or mount; 409 when either device is disconnected or held, the camera has a session that did not end, or
-	// guiding may pulse the mount; and 422 when the mount cannot serve the mode or the
-	// target is below the horizon of the site the mount reports.
+	// guiding may pulse the mount; and 422 when the mount cannot serve the mode, the target is below the horizon of the site
+	// the mount reports, or the solve filter is not a slot of its wheel or its focus offset cannot be applied.
 	async start(connectionId: string, deviceId: string, request: TargetCenteringRequest): Promise<Response> {
 		const admitted = await this.admit(connectionId, deviceId, request)
 		return admitted.ok ? Response.json({ sessionId: admitted.sessionId, operationId: admitted.operationId } satisfies TargetCenteringStartResponse, { status: 202 }) : refusalResponse(admitted)
@@ -529,6 +573,10 @@ export class TargetCenteringSessions {
 		if (rotated !== undefined && !('name' in rotated)) return rotated
 		const rotator = rotated
 
+		const filtered = this.#solveFilterOf(request)
+		if ('ok' in filtered) return filtered
+		const { wheel, focuser } = filtered
+
 		const observer = observerOf(mount)
 
 		if (mode !== 'verifyOnly') {
@@ -543,7 +591,7 @@ export class TargetCenteringSessions {
 		if (runs.length > 0 && !stoppable) return refusal(mode === 'verifyOnly' ? 'Guiding is correcting the mount; stop it before measuring' : 'Guiding is correcting the mount, or is paused or calibrating; stop it before centering', 409, 'guidingActive')
 		// A mount guiding holds is taken once the session stopped guiding; inside a reservation, it must still be reserved by it.
 		const mountFree = runs.length === 0 ? this.operations.admits(mount, invocation) : !invocation || this.operations.reserves(mount, invocation)
-		if (!this.operations.admits(camera, invocation) || !mountFree || (rotator && !this.operations.admits(rotator, invocation))) return refusal('The device is busy', 409, 'busy')
+		if (!this.operations.admits(camera, invocation) || !mountFree || [rotator, wheel, focuser].some((device) => device && !this.operations.admits(device, invocation))) return refusal('The device is busy', 409, 'busy')
 
 		const key = resourceKey(camera)
 		const previous = this.#sessions.of(key)
@@ -575,6 +623,8 @@ export class TargetCenteringSessions {
 			camera,
 			mount,
 			...(rotator && { rotator }),
+			...(wheel && { wheel }),
+			...(focuser && { focuser }),
 			...(storedSense && { storedSense }),
 			preparation,
 			observer,
@@ -589,7 +639,14 @@ export class TargetCenteringSessions {
 			settled: Promise.withResolvers(),
 		}
 
-		const record = this.operations.run('mount.targetCentering', request.rotator && rotator ? [session.summary.camera, session.summary.mount, request.rotator] : [session.summary.camera, session.summary.mount], token, () => {
+		const held = [
+			session.summary.camera,
+			session.summary.mount,
+			...(request.rotator && rotator ? [request.rotator] : []),
+			...(request.solveFilter && wheel ? [request.solveFilter.wheel] : []),
+			...(request.solveFilter?.focus && wheel && focuser && resourceKey(focuser) !== resourceKey(wheel) ? [request.solveFilter.focus.focuser] : []),
+		]
+		const record = this.operations.run('mount.targetCentering', held, token, () => {
 			const handle = this.#run(session)
 			session.handle = handle
 			return handle.result
@@ -617,6 +674,27 @@ export class TargetCenteringSessions {
 		if (!(toDeg(orientation.tolerance) >= resolution)) return refusal(`The orientation tolerance is below what ${rotator.name} can resolve, ${resolution.toFixed(2)}°`, 422, 'invalidParameter')
 		if (!this.rotatorCommander) return refusal('No rotator can be turned here', 422, 'unsupported')
 		return rotator
+	}
+
+	// Returns the wheel and the focuser of the solve filter of a request, none without one, or why it is refused: a wheel or
+	// a focuser unknown or disconnected, a slot outside the wheel, a focuser that cannot move to a position, a focus offset
+	// whose target lies outside the travel of the focuser, or no changer to change the wheel.
+	#solveFilterOf({ solveFilter }: TargetCenteringRequest): { readonly wheel?: Wheel; readonly focuser?: Focuser } | CommandRefusal {
+		if (!solveFilter) return {}
+		if (!this.filters) return refusal('No filter wheel can be changed here', 422, 'unsupported')
+		const resolvedWheel = resolveConnected(this, solveFilter.wheel.connectionId, 'wheel', solveFilter.wheel.deviceId, 'Filter wheel')
+		if (!resolvedWheel.ok) return resolvedWheel
+		const wheel = resolvedWheel.device
+		const { slot, focus } = solveFilter
+		if (!(Number.isInteger(slot) && slot >= 0 && slot < wheel.count)) return refusal(`${wheel.name} has no such solve filter slot`, 422, 'invalidParameter')
+		if (!focus) return { wheel }
+		const resolvedFocuser = resolveConnected(this, focus.focuser.connectionId, 'focuser', focus.focuser.deviceId, 'Focuser')
+		if (!resolvedFocuser.ok) return resolvedFocuser
+		const focuser = resolvedFocuser.device
+		if (!focuser.canAbsoluteMove) return refusal(`${focuser.name} cannot move to a position, which a focus offset needs`, 422, 'unsupported')
+		const unreachable = this.filters.check(wheel, slot, { focuser, offsets: focus.offsets })
+		if (unreachable) return refusal(`The focus offset of ${slotName(wheel, slot)} cannot be applied: ${unreachable}`, 422, 'unsupported')
+		return { wheel, focuser }
 	}
 
 	// Returns the rotation sense stored for a camera and a rotator; undefined when none is, or the database cannot be read.
@@ -652,21 +730,83 @@ export class TargetCenteringSessions {
 		return true
 	}
 
-	// Runs a session: the root holds the camera and stops guiding, and its child then holds the mount, and the rotator when it
-	// turns one, for all the work. Resolves what was verified; a Verify Only that measured out of tolerance succeeds with it.
+	// Runs a session: the root holds the camera, with the wheel and the focuser of a solve filter, stops guiding, and changes
+	// to the solve filter, and its child then holds the mount, and the rotator when it turns one, for all the work; the root
+	// returns the filter in place once the child ended, unless the session was stopped. Resolves what was verified; a Verify
+	// Only that measured out of tolerance succeeds with it, and a failed return leaves the verification as it was.
 	#run(session: Session): OperationHandle<TargetCenteringVerification> {
-		const { camera, mount, rotator } = session
+		const { camera, mount, rotator, wheel, focuser } = session
 		const motion = rotator ? [mount, rotator] : [mount]
+		const resources = new Map<string, ResourceRequest>([[resourceKey(camera), { key: resourceKey(camera), device: camera }]])
+		if (wheel) for (const resource of filterChangeResources(wheel, focuser)) resources.set(resource.key, resource)
 
-		return this.operations.scope(session.invocation).start<TargetCenteringVerification>('targetCenteringSession', [{ key: resourceKey(camera), device: camera }], async (root) => {
+		return this.operations.scope(session.invocation).start<TargetCenteringVerification>('targetCenteringSession', Array.from(resources.values()), async (root) => {
 			const stopped = await this.#stopGuiding(session)
 			if (!stopped.ok) return stopped
-			return await root.start<TargetCenteringVerification>(
+			const changed = await this.#changeToSolveFilter(session, root)
+			if (!changed.ok) return changed
+			const result = await root.start<TargetCenteringVerification>(
 				'targetCenteringMotion',
 				motion.map((device) => ({ key: resourceKey(device), device })),
 				(context) => this.#work(session, context),
 			).result
+			if (session.summary.solveFilter && !root.signal.aborted) await this.#returnFilter(session, root)
+			return result
 		})
+	}
+
+	// Returns the focus offsets of the solve filter of a session as resolved, or undefined without them.
+	#focusOf({ focuser, summary: { request } }: Session): ResolvedFocusOffsets | undefined {
+		const focus = request.solveFilter?.focus
+		return focuser && focus ? { focuser, offsets: focus.offsets } : undefined
+	}
+
+	// Changes the wheel of a session to its solve filter, with the focus offset when both are known, and records the filter in
+	// place it returns to; nothing to do without a solve filter or when it is already in place.
+	async #changeToSolveFilter(session: Session, context: OperationContext): Promise<OperationResult<void>> {
+		const { wheel } = session
+		const solveFilter = session.summary.request.solveFilter
+		if (!wheel || !solveFilter || !this.filters || wheel.position === solveFilter.slot) return successfulOperationResult(undefined)
+		const from = wheel.position
+		const { slot } = solveFilter
+		this.#sessions.update(session, { state: 'running', step: 'changingFilter', solveFilter: { slot, name: slotName(wheel, slot), returnSlot: from, returnName: slotName(wheel, from) } })
+		const changed = await this.filters.change(context, wheel, slot, this.#focusOf(session))
+		return changed.ok ? successfulOperationResult(undefined) : changed
+	}
+
+	// Changes the wheel of a session back to the filter in place before its solve filter, with the focus offset when both are
+	// known, inside scope, which must hold the wheel and the focuser, and records whether it got there; a failure leaves a
+	// warning.
+	async #returnFilter(session: Session, scope: OperationScope) {
+		const { wheel } = session
+		const { solveFilter } = session.summary
+		if (!wheel || !solveFilter || !this.filters) return
+		this.#sessions.update(session, { state: session.intent === 'stop' ? 'stopping' : 'running', step: 'changingFilter', exposure: undefined })
+		const returned = await this.filters.change(scope, wheel, solveFilter.returnSlot, this.#focusOf(session))
+		this.#sessions.update(session, { solveFilter: { ...solveFilter, returned: returned.ok } })
+		if (!returned.ok) this.#warn(session, `${wheel.name} could not return to ${solveFilter.returnName}: ${returned.error ?? returned.reason}`)
+	}
+
+	// Changes the wheel of a session that ended without returning it back to the filter in place, once its operation released
+	// the devices, and resolves once it ended. The change takes the wheel and the focuser again for itself, inside the
+	// reservation of the session when it has one; another operation that took one first or a disconnection leaves the wheel
+	// where it stands, with a warning.
+	async #restoreFilter(session: Session) {
+		const { wheel, focuser } = session
+		const { solveFilter } = session.summary
+		if (!wheel || !solveFilter || solveFilter.returned !== undefined) return
+
+		if (!wheel.connected || (focuser && !focuser.connected) || !this.operations.admits(wheel, session.invocation) || (focuser && !this.operations.admits(focuser, session.invocation))) {
+			this.#sessions.update(session, { solveFilter: { ...solveFilter, returned: false } })
+			this.#warn(session, `${wheel.name} was left at ${solveFilter.name}; change it back to ${solveFilter.returnName}.`)
+			return
+		}
+
+		const restore = this.operations.scope(session.invocation).start<void>('targetCenteringFilterReturn', filterChangeResources(wheel, focuser), async (context) => {
+			await this.#returnFilter(session, context)
+			return successfulOperationResult(undefined)
+		})
+		await settledResult(restore.result)
 	}
 
 	// Stops the guiding the session found, keeping what it stopped so it is restored whatever comes next.
@@ -956,6 +1096,7 @@ export class TargetCenteringSessions {
 		session.handle = undefined
 		session.guidingHold?.[Symbol.dispose]()
 		session.guidingHold = undefined
+		await this.#restoreFilter(session)
 
 		if (!result.ok && mount.connected && !isDeviceQuiescent(mount)) {
 			const guidingRestoration = session.suspensions.length > 0 ? 'failed' : 'notNeeded'
@@ -981,8 +1122,8 @@ export class TargetCenteringSessions {
 
 	// Ends a session in a state, with what its last frame verified.
 	#finish(session: Session, state: Extract<TargetCenteringState, 'completed' | 'failed' | 'cancelled'>, verified: TargetCenteringVerification, failure?: Pick<TargetCenteringSessionSummary, 'reason' | 'error'>) {
-		const { guidingRestoration, request } = session.summary
-		const readyForImaging = verified.position && (request.orientation === undefined || verified.orientation) && (guidingRestoration === 'notNeeded' || guidingRestoration === 'restored')
+		const { guidingRestoration, request, solveFilter } = session.summary
+		const readyForImaging = verified.position && (request.orientation === undefined || verified.orientation) && (guidingRestoration === 'notNeeded' || guidingRestoration === 'restored') && (solveFilter === undefined || solveFilter.returned === true)
 		this.#sessions.update(session, { state, step: undefined, exposure: undefined, positionVerified: verified.position, orientationVerified: verified.orientation, readyForImaging, endedAt: Date.now(), ...failure })
 		session.ended.resolve(session.summary)
 		session.settled.resolve(session.summary)

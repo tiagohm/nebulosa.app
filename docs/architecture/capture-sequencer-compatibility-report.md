@@ -34,7 +34,8 @@ The composition boundary the future Sequencer follows, and how ready the service
 - The device settings (sync, reversal, park and home positions, speed, backlash, site, clock) and the held manual motions stay manual until a caller needs them; a stop is a safety command and takes no reservation.
 - **Server events**: ready; no event of a sequencer exists yet.
 - **TPPA, iPolar, DARV, Mount Pointing Model**: future; only their routes start them, and TPPA, iPolar, and DARV need a person adjusting the mount.
-- **Flat Wizard, Dark Library Wizard**: future; their manual steps wait for a person, which unattended automation cannot assume.
+- **Flat Wizard**: admitted under a reservation, unattended: with a flat panel, and a wheel for several filters, so no manual step waits for a person.
+- **Dark Library Wizard**: future; its manual steps wait for a person, which unattended automation cannot assume.
 - **Plate solving, stacking**: future; not needed until the sequencer itself, and read-only and analysis services need no operation contract.
 
 ## Gaps

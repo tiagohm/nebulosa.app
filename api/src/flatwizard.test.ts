@@ -2,6 +2,7 @@ import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import type { Device } from 'nebulosa/src/devices/indi/device'
 import { failedOperationResult, type OperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { analyzeFlat } from 'nebulosa/src/imaging/analysis/flat/flat'
@@ -188,6 +189,7 @@ async function setup(rate: (context: FlatFrameContext) => number = () => 100000,
 		cover,
 		coverDevice: { connectionId: id, deviceId: coverId },
 		covers,
+		panels,
 		directory,
 		summary,
 		ended,
@@ -541,6 +543,80 @@ describe('Flat Wizard sessions', () => {
 
 		await waitUntil(() => summary()?.pending !== undefined)
 		expect((await flatWizard.stop(first.sessionId)).status).toBe(204)
+	})
+})
+
+describe('Flat Wizard brightness search and admission', () => {
+	// Reserves devices for a caller composing tools, as a run of the night's flats does, released after the test.
+	function reserve(operations: OperationRegistry, ...devices: readonly Device[]) {
+		const reserved = operations.arbiter.reserve(
+			{ id: 'composition', kind: 'test' },
+			devices.map((device) => ({ key: resourceKey(device), device })),
+		)
+		if (!reserved.ok) throw new Error('the devices could not be reserved')
+		disposables.push({ [Symbol.dispose]: () => reserved.reservation.release() })
+		return { reservation: reserved.reservation }
+	}
+
+	// A panel of 400 DN per second for each unit of brightness: the target [20000, 30000] DN at 1 s needs 47.5 to 72.5.
+	const proportional = (context: FlatFrameContext) => 400 * (context.illumination?.brightness ?? 0)
+
+	test('a filter searches the brightness of the panel at its fixed exposure, and keeps it for its final frames', async () => {
+		const { id, cameraId, flatWizard, wheelDevice, panel, panelDevice, directory, summary, ended, released, measurement } = await setup(proportional)
+		const filters = [filter({ slot: 1, count: 2, search: 'brightness', exposure: 1, brightness: 20, brightnessRange: [1, 255] })]
+		await start(flatWizard, id, cameraId, request(directory, { filters, wheel: wheelDevice, panel: panelDevice }))
+		await waitUntil(ended, 60000)
+
+		const run = summary()!.filters[0]
+		expect(summary()!.state).toBe('completed')
+		expect(run).toMatchObject({ state: 'completed', exposure: 1, accepted: 2 })
+		expect(run.brightness).toBeGreaterThanOrEqual(48)
+		expect(run.brightness).toBeLessThanOrEqual(72)
+		expect(Number.isInteger(run.brightness)).toBeTrue()
+		// Every frame was taken at the fixed exposure, the trials at their own brightness.
+		expect(measurement.calls.every((call) => call.context.exposure === 1)).toBeTrue()
+		expect(measurement.calls[0].context.illumination).toMatchObject({ brightness: 20 })
+		expect(measurement.calls.at(-1)!.context.illumination).toMatchObject({ brightness: run.brightness })
+		expect(panel.enabled).toBeFalse()
+		expect(released()).toBeTrue()
+	})
+
+	test('a brightness search needs a panel', async () => {
+		const { id, cameraId, flatWizard, directory } = await setup()
+		const refused = flatWizard.start(id, cameraId, request(directory, { filters: [filter({ search: 'brightness', exposure: 1 })] }))
+		expect(refused.status).toBe(422)
+	})
+
+	test('a session admitted under a reservation runs unattended and cleans up inside it, while manual operations stay refused', async () => {
+		const { id, cameraId, flatWizard, operations, camera, wheel, wheelDevice, panel, panelDevice, cover, coverDevice, directory, panels } = await setup()
+		const invocation = reserve(operations, camera, wheel, panel, cover)
+		const body = request(directory, { filters: [filter({ slot: 1, count: 1, brightness: 40 })], wheel: wheelDevice, panel: panelDevice, cover: coverDevice })
+
+		expect(flatWizard.start(id, cameraId, request(directory, { wheel: wheelDevice })).status).toBe(409)
+		const admitted = flatWizard.admit(id, cameraId, body, invocation)
+		if (!admitted.ok) throw new Error(admitted.error)
+		const ended = await admitted.ended
+		expect(ended).toMatchObject({ sessionId: admitted.sessionId, state: 'completed' })
+		expect(ended.pending).toBeUndefined()
+		expect(ended.cleanupWarning).toBeUndefined()
+		expect(panel.enabled).toBeFalse()
+		expect(cover.parked).toBeFalse()
+		// The manual commands of the devices stay refused while the reservation holds them.
+		expect((await panels.applyLight(id, panelDevice.deviceId, { enabled: true })).ok).toBeFalse()
+		expect(operations.arbiter.availability(resourceKey(panel))).toBe('reserved')
+		expect(await flatWizard.interrupt(admitted.sessionId)).toBeFalse()
+	})
+
+	test('a session under a reservation that would wait for a person is refused', async () => {
+		const { id, cameraId, flatWizard, operations, camera, panel, panelDevice, directory } = await setup()
+		const invocation = reserve(operations, camera, panel)
+		expect(flatWizard.admit(id, cameraId, request(directory), invocation)).toMatchObject({ ok: false, status: 422 })
+		expect(flatWizard.admit(id, cameraId, request(directory, { panel: panelDevice, filters: [filter({ slot: 0 }), filter({ slot: 1 })] }), invocation)).toMatchObject({ ok: false, status: 422 })
+
+		// Without a wheel, the only filter is the one in place: nothing waits for a person.
+		const admitted = flatWizard.admit(id, cameraId, request(directory, { panel: panelDevice, filters: [filter({ count: 1, brightness: 40 })] }), invocation)
+		if (!admitted.ok) throw new Error(admitted.error)
+		expect(await admitted.ended).toMatchObject({ state: 'completed' })
 	})
 })
 

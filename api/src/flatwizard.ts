@@ -8,9 +8,9 @@ import type { Camera, Cover, FlatPanel, Focuser, Wheel } from 'nebulosa/src/devi
 import { failedOperationResult, type OperationContext, type OperationFailureReason, type OperationHandle, type OperationResult, successfulOperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { abortableDelay, abortReason } from 'nebulosa/src/devices/orchestration/operation.wait'
 import { type ResourceRequest, resourceKey } from 'nebulosa/src/devices/orchestration/resource'
-import { estimateFlatExposure } from 'nebulosa/src/imaging/analysis/flat/exposure'
+import { estimateFlatBrightness, estimateFlatExposure } from 'nebulosa/src/imaging/analysis/flat/exposure'
 import { finalizeFlatSequence, type FlatSequenceSample } from 'nebulosa/src/imaging/analysis/flat/sequence'
-import type { FlatAnalysis, FlatDiagnosticCode, FlatExposureEstimate, FlatExposureObservation, FlatPlane, FlatSequencePlaneAnalysis } from 'nebulosa/src/imaging/analysis/flat/types'
+import type { FlatAnalysis, FlatBrightnessEstimate, FlatBrightnessObservation, FlatDiagnosticCode, FlatExposureEstimate, FlatExposureObservation, FlatPlane, FlatSequencePlaneAnalysis } from 'nebulosa/src/imaging/analysis/flat/types'
 import type { SensorOperatingPoint } from 'nebulosa/src/imaging/analysis/sensor/types'
 import { numericKeyword } from 'nebulosa/src/io/formats/fits/util'
 import { clamp } from 'nebulosa/src/math/numerical/math'
@@ -20,14 +20,14 @@ import type { FlatFrameRegistration, FlatSessionEnd } from './calibrationlibrary
 import { CameraSessionRegistry } from './camerasessions'
 import { type CaptureFrameRegistry, captureFrameId } from './captureframes'
 import { type CaptureSettings, type CaptureSnoop, DEFAULT_CAPTURES_DIR, exposureProgressListener, frameName, snoopedDevices } from './captures'
-import { busy, type ClientResolver, type CommandRequest, connectedDevice, unsupported } from './commands'
+import { type ClientResolver, type CommandRefusal, type CommandRequest, refusal, refusalResponse, resolveConnected } from './commands'
 import type { DeviceRegistry } from './devices'
 import { type EquipmentResolver, NO_EQUIPMENT } from './equipment'
 import type { FlatFrameContext, FlatFrameMeasurement, FlatMeasurementOptions, FlatWizardAnalyzer } from './flatwizard.analysis'
 import type { FilterChanger, FilterFocusOffsets } from './focusoffsets'
 import { errorResponse } from './http'
 import type { ImageStore } from './images'
-import { type OperationDevice, type OperationRegistry, settledResult } from './operations'
+import { type OperationDevice, type OperationRegistry, settledResult, type ToolInvocation } from './operations'
 
 // Flat Wizard service: one server-owned session per camera that, filter after filter, finds the exposure putting
 // the brightest plane of a flat inside its target and then acquires the requested number of accepted FLAT frames
@@ -49,6 +49,14 @@ import { type OperationDevice, type OperationRegistry, settledResult } from './o
 // the exposure in flight is lost, and files already published stay. A session that asked for masters hands the
 // frames of every filter it completed to the Calibration Library once it ended, however it ended. Durations are
 // seconds, instants Unix milliseconds, levels DN. Records live in memory, the latest session per camera.
+//
+// A filter may instead search the brightness of the panel at a fixed exposure, for a panel too bright or too dim for the
+// exposures it allows: the same trials and model, over the panel's brightness, which then stays for its final frames.
+//
+// A service composing tools inside the process admits a session (admit) under the ToolInvocation of the reservation it
+// holds: every operation of the session, the cleanup of the panel and the cover included, then runs inside that
+// reservation, and the caller awaits the final summary of the exact session it admitted. Such a session runs unattended:
+// it needs a panel, and without a wheel takes its only filter as it is, so it never waits for a person.
 
 // Camera settings applied to every frame; the exposure is the wizard's own and the frame type is always FLAT.
 export type FlatWizardCaptureSettings = Pick<CaptureSettings, 'gain' | 'offset' | 'binX' | 'binY' | 'subframe' | 'x' | 'y' | 'width' | 'height' | 'frameFormat'>
@@ -71,9 +79,21 @@ export interface FlatWizardFilter {
 	readonly maximumExposure: number
 	// Ordered inclusive interval the median of the brightest plane must reach, in observed DN.
 	readonly targetRange: readonly [minimum: number, maximum: number]
-	// Brightness of the assigned panel, in its own units; absent keeps the brightness it reports.
+	// Brightness of the assigned panel, in its own units; absent keeps the brightness it reports. In a brightness search, the
+	// brightness of the first trial; absent starts in the middle of the brightness range.
 	readonly brightness?: number
+	// What the search finds: the exposure at the panel's brightness, or the brightness of the panel at a fixed exposure;
+	// absent searches the exposure. A brightness search needs a panel.
+	readonly search?: FlatWizardSearch
+	// Fixed exposure of a brightness search, in seconds, positive; absent uses initialExposure.
+	readonly exposure?: number
+	// Ordered inclusive brightness a brightness search may use, in the panel's units; absent uses the panel's whole range.
+	// The search never goes below one step of the panel.
+	readonly brightnessRange?: readonly [minimum: number, maximum: number]
 }
+
+// What the search of a filter finds: the exposure at a fixed brightness, or the brightness at a fixed exposure.
+export type FlatWizardSearch = 'exposure' | 'brightness'
 
 // Body of POST /api/connections/:id/cameras/:deviceId/flat-wizard.
 export interface FlatWizardRequest extends CommandRequest {
@@ -162,6 +182,8 @@ export interface FlatWizardAttempt {
 	readonly frameId?: string
 	// Exposure, in seconds.
 	readonly exposure: number
+	// Brightness the panel reported, in its own units; absent without a panel.
+	readonly brightness?: number
 	// Instant the exposure started, Unix milliseconds (UTC).
 	readonly time: number
 	// Levels of every measured plane.
@@ -211,6 +233,8 @@ export interface FlatWizardFilterRun {
 	readonly plane?: FlatPlane
 	// Exposure being tried by the search, in seconds.
 	readonly candidateExposure?: number
+	// Brightness being tried by a brightness search, in the panel's units.
+	readonly candidateBrightness?: number
 	// Exposure frozen for the final frames, in seconds.
 	readonly exposure?: number
 	// Brightness the panel reported once applied, in its own units.
@@ -332,6 +356,24 @@ export interface FlatWizardContinueRequest {
 	readonly stepId: string
 }
 
+// Session admitted inside the process: its identity and its end.
+export interface FlatWizardAdmitted {
+	readonly ok: true
+	// Id of the session, repeated by its flatWizard:updated events.
+	readonly sessionId: string
+	// Id of the operation holding the devices.
+	readonly operationId: string
+	// Whether the token had already started the session, which this request did not start again.
+	readonly repeated: boolean
+	// Final summary once the session ended and its cleanup ran: completed, failed with its reason, or cancelled. Never
+	// rejects.
+	readonly ended: Promise<FlatWizardSessionSummary>
+}
+
+// Outcome of asking for a session inside the process: the session admitted, or why it was refused (FlatWizardErrorCode or
+// a command code).
+export type FlatWizardAdmission = FlatWizardAdmitted | CommandRefusal<string>
+
 // Notification published whenever a session changes.
 export type FlatWizardEvent = { readonly type: 'flatWizard:updated'; readonly session: FlatWizardSessionSummary }
 
@@ -394,6 +436,9 @@ interface Session {
 	exposures: number
 	// Settles once the session ended and its cleanup ran.
 	readonly ended: PromiseWithResolvers<void>
+	// Reservation the session runs inside, when a caller composing tools admitted it; such a session never waits for a
+	// person.
+	readonly invocation?: ToolInvocation
 }
 
 // Devices of a session.
@@ -454,30 +499,50 @@ export class FlatWizardSessions {
 	// operation:updated events. Responds 404 for an unknown camera, wheel, focuser, panel, or cover, 409 when one is disconnected
 	// or held by another operation, when the camera is not linked to an equipment, or when its session is
 	// running, and 422 when the cover cannot be opened and closed (FlatWizardErrorCode).
-	start(connectionId: string, deviceId: string, { token, ...request }: FlatWizardRequest): Response {
-		const repeated = this.#sessions.repeated(token)
-		if (repeated) return Response.json({ sessionId: repeated.summary.sessionId, operationId: repeated.summary.operationId } satisfies FlatWizardStartResponse, { status: 202 })
+	start(connectionId: string, deviceId: string, request: FlatWizardRequest): Response {
+		const admitted = this.admit(connectionId, deviceId, request)
+		return admitted.ok ? Response.json({ sessionId: admitted.sessionId, operationId: admitted.operationId } satisfies FlatWizardStartResponse, { status: 202 }) : refusalResponse(admitted)
+	}
 
-		const camera = connectedDevice(this, connectionId, 'camera', deviceId, 'Camera')
-		if (camera instanceof Response) return camera
+	// Admits a session, under the reservation of invocation when given (which must then hold the camera and every device the
+	// request assigns), and returns its identity and end, or why it was refused, as start answers it; under a reservation, a
+	// request that would wait for a person (no panel, or several filters without a wheel) is refused with 422. A repeated
+	// token answers the session it started, while it is remembered.
+	admit(connectionId: string, deviceId: string, { token, ...request }: FlatWizardRequest, invocation?: ToolInvocation): FlatWizardAdmission {
+		const repeated = this.#sessions.repeated(token)
+		if (repeated) return admitted(repeated, true)
+
+		const resolvedCamera = resolveConnected(this, connectionId, 'camera', deviceId, 'Camera')
+		if (!resolvedCamera.ok) return resolvedCamera
+		const camera = resolvedCamera.device
 		const cameraId = this.equipment.resolvedEquipment({ connectionId, deviceId })
-		if (cameraId === undefined) return errorResponse('The camera is not linked to an equipment: link it in the Inventory of the Equipment Setup first', 409, 'cameraUnidentified' satisfies FlatWizardErrorCode)
-		const wheel = request.wheel && connectedDevice(this, request.wheel.connectionId, 'wheel', request.wheel.deviceId, 'Filter wheel')
-		if (wheel instanceof Response) return wheel
+		if (cameraId === undefined) return refusal<FlatWizardErrorCode>('The camera is not linked to an equipment: link it in the Inventory of the Equipment Setup first', 409, 'cameraUnidentified')
+		const resolvedWheel = request.wheel && resolveConnected(this, request.wheel.connectionId, 'wheel', request.wheel.deviceId, 'Filter wheel')
+		if (resolvedWheel && !resolvedWheel.ok) return resolvedWheel
+		const wheel = resolvedWheel?.device
 		const focus = wheel ? request.focus : undefined
-		const focuser = focus && connectedDevice(this, focus.focuser.connectionId, 'focuser', focus.focuser.deviceId, 'Focuser')
-		if (focuser instanceof Response) return focuser
-		if (focuser && !focuser.canAbsoluteMove) return unsupported(`${focuser.name} cannot move to a position, which a focus offset needs`)
-		const panel = request.panel && connectedDevice(this, request.panel.connectionId, 'flatPanel', request.panel.deviceId, 'Flat panel')
-		if (panel instanceof Response) return panel
-		const cover = request.cover && connectedDevice(this, request.cover.connectionId, 'cover', request.cover.deviceId, 'Cover')
-		if (cover instanceof Response) return cover
-		if (cover && !cover.canPark) return unsupported('The cover cannot be opened and closed')
+		const resolvedFocuser = focus && resolveConnected(this, focus.focuser.connectionId, 'focuser', focus.focuser.deviceId, 'Focuser')
+		if (resolvedFocuser && !resolvedFocuser.ok) return resolvedFocuser
+		const focuser = resolvedFocuser?.device
+		if (focuser && !focuser.canAbsoluteMove) return refusal(`${focuser.name} cannot move to a position, which a focus offset needs`, 422, 'unsupported')
+		const resolvedPanel = request.panel && resolveConnected(this, request.panel.connectionId, 'flatPanel', request.panel.deviceId, 'Flat panel')
+		if (resolvedPanel && !resolvedPanel.ok) return resolvedPanel
+		const panel = resolvedPanel?.device
+		const resolvedCover = request.cover && resolveConnected(this, request.cover.connectionId, 'cover', request.cover.deviceId, 'Cover')
+		if (resolvedCover && !resolvedCover.ok) return resolvedCover
+		const cover = resolvedCover?.device
+		if (cover && !cover.canPark) return refusal('The cover cannot be opened and closed', 422, 'unsupported')
+		if (!panel && request.filters.some((filter) => filter.search === 'brightness')) return refusal('A brightness search needs a flat panel', 422, 'unsupported')
+
+		if (invocation) {
+			if (!panel) return refusal('Flats taken unattended need a flat panel: a manual light waits for a person', 422, 'unsupported')
+			if (!wheel && request.filters.length > 1) return refusal('Flats taken unattended through several filters need a filter wheel: a manual filter change waits for a person', 422, 'unsupported')
+		}
 
 		const key = resourceKey(camera)
 		const previous = this.#sessions.of(key)
-		if (previous && previous.summary.endedAt === undefined) return errorResponse('A Flat Wizard session is running on this camera', 409, 'alreadyRunning' satisfies FlatWizardErrorCode)
-		if (!this.operations.available(camera) || [wheel, focuser, panel, cover].some((device) => device && !this.operations.available(device))) return busy()
+		if (previous && previous.summary.endedAt === undefined) return refusal<FlatWizardErrorCode>('A Flat Wizard session is running on this camera', 409, 'alreadyRunning')
+		if ([camera, wheel, focuser, panel, cover].some((device) => device && !this.operations.admits(device, invocation))) return refusal('The device is busy', 409, 'busy')
 
 		const devices: SessionDevices = { camera, wheel, focuser, panel, cover }
 		const held: OperationDevice[] = [{ connectionId, deviceId }, ...[request.wheel, focus?.focuser, request.panel, request.cover].filter((device) => device !== undefined)]
@@ -506,6 +571,7 @@ export class FlatWizardSessions {
 			coverClosed: false,
 			exposures: 0,
 			ended: Promise.withResolvers(),
+			invocation,
 		}
 
 		const record = this.operations.run('camera.flatWizard', held, token, () => {
@@ -516,7 +582,7 @@ export class FlatWizardSessions {
 		this.#sessions.adopt(key, session, record.operationId)
 
 		void this.operations.follow(settledResult(session.handle!.result).then((result) => this.#ended(session, devices, result)))
-		return Response.json({ sessionId: session.summary.sessionId, operationId: record.operationId } satisfies FlatWizardStartResponse, { status: 202 })
+		return admitted(session, false)
 	}
 
 	// Confirms the manual step a session waits for. Responds 204, 404 when the session is unknown, and 409 when it
@@ -538,11 +604,19 @@ export class FlatWizardSessions {
 		const session = this.#sessions.find(sessionId)
 		if (!session) return errorResponse('Flat Wizard session not found', 404, 'notFound' satisfies FlatWizardErrorCode)
 		if (session.summary.endedAt !== undefined) return errorResponse('The Flat Wizard session already ended', 409, 'notRunning' satisfies FlatWizardErrorCode)
+		await this.interrupt(sessionId)
+		return new Response(null, { status: 204 })
+	}
 
+	// Stops a running session as the stop route does, resolving once its devices were released and its cleanup ran. Resolves
+	// whether it was running; an ended or unknown one is left as it is.
+	async interrupt(sessionId: string): Promise<boolean> {
+		const session = this.#sessions.find(sessionId)
+		if (!session || session.summary.endedAt !== undefined) return false
 		if (session.summary.state !== 'stopping') this.#update(session, { state: 'stopping', pending: undefined })
 		await session.handle?.cancel('aborted')
 		await session.ended.promise
-		return new Response(null, { status: 204 })
+		return true
 	}
 
 	// Starts the operation of a session, holding its devices until every filter group ended.
@@ -550,7 +624,7 @@ export class FlatWizardSessions {
 		const resources = new Map<string, ResourceRequest>()
 		for (const device of [devices.camera, devices.wheel, devices.focuser, devices.panel, devices.cover]) if (device) resources.set(resourceKey(device), { key: resourceKey(device), device })
 
-		return this.operations.coordinator.start<void>('flatWizardSession', Array.from(resources.values()), async (context) => {
+		return this.operations.scope(session.invocation).start<void>('flatWizardSession', Array.from(resources.values()), async (context) => {
 			const { request, sessionId } = session.summary
 			const directory = flatsDirectory(request, this.capturesDir)
 			// Staging lives in the flats directory, so publishing a frame is a link on the same file system.
@@ -598,11 +672,11 @@ export class FlatWizardSessions {
 		const prepared = await this.#prepare(session, context, devices, index)
 		if (!prepared.ok) return this.#failFilter(session, index, prepared)
 
-		const calibrated = await this.#calibrate(session, context, devices, index, staging)
+		const calibrated = filter.search === 'brightness' ? await this.#calibrateBrightness(session, context, devices, index, staging) : await this.#calibrate(session, context, devices, index, staging)
 		if (!calibrated.ok) return this.#failFilter(session, index, calibrated)
 
 		const { exposure, plane } = calibrated.value
-		this.#patch(session, index, { state: 'acquiring', exposure, candidateExposure: undefined })
+		this.#patch(session, index, { state: 'acquiring', exposure, candidateExposure: undefined, candidateBrightness: undefined, ...(devices.panel && { brightness: devices.panel.intensity.value }) })
 		const acquired = await this.#acquire(session, context, devices, index, exposure, plane, directory, staging)
 		if (!acquired.ok) return this.#failFilter(session, index, acquired)
 
@@ -612,8 +686,9 @@ export class FlatWizardSessions {
 	}
 
 	// Puts the filter in place and readies the light: the wheel moves, with the focus offset of the filter when the request
-	// has offsets, or the operator confirms; the panel is set to the brightness of the filter and switched on, then
-	// settles, or the operator confirms a manual light.
+	// has offsets, or the operator confirms (an unattended session takes the filter in place); the panel is set to the
+	// brightness of the filter, the first one of a brightness search, and switched on, then settles, or the operator confirms
+	// a manual light.
 	async #prepare(session: Session, context: OperationContext, { wheel, focuser, panel }: SessionDevices, index: number): Promise<OperationResult<void>> {
 		const filter = session.summary.request.filters[index]
 		const { name } = session.summary.filters[index]
@@ -624,7 +699,7 @@ export class FlatWizardSessions {
 			const offsets = session.summary.request.focus?.offsets
 			const moved = await this.filters.change(context, wheel, filter.slot, focuser && offsets && { focuser, offsets })
 			if (!moved.ok) return failedWith(moved, `The wheel did not reach the slot of ${name}`)
-		} else {
+		} else if (!session.invocation) {
 			const answered = await this.#gate(session, context, 'filter', index)
 			if (!answered.ok) return answered
 			confirmed = true
@@ -639,8 +714,10 @@ export class FlatWizardSessions {
 		this.#update(session, { state: 'settingLight' })
 		let changed = false
 
-		if (filter.brightness !== undefined && panel.intensity.value !== filter.brightness) {
-			const set = await this.panels.intensity(context, panel, filter.brightness)
+		const brightness = filter.search === 'brightness' ? initialBrightness(filter, panel) : filter.brightness
+
+		if (brightness !== undefined && panel.intensity.value !== brightness) {
+			const set = await this.panels.intensity(context, panel, brightness)
 			if (!set.ok) return failedWith(set, 'The flat panel did not apply the brightness')
 			changed = true
 		}
@@ -717,7 +794,7 @@ export class FlatWizardSessions {
 			const level = plane && planeMedian(analysis, plane)
 			const clipped = analysis.planes.some((entry) => entry.clipping.upper?.status === 'present')
 			const verdict: FlatWizardVerdict = clipped ? 'clipped' : level === undefined || !(level > 0) ? 'noSignal' : 'usable'
-			this.#record(session, { index: generation, frameId, filter: index, kind: 'trial', exposure, time, planes: planeLevels(analysis), level, verdict, reasons: reasonsOf(analysis) })
+			this.#record(session, { index: generation, frameId, filter: index, kind: 'trial', exposure, ...(panel && { brightness: panel.intensity.value }), time, planes: planeLevels(analysis), level, verdict, reasons: reasonsOf(analysis) })
 
 			let next: number | undefined
 			let estimate: FlatExposureEstimate | undefined
@@ -758,6 +835,97 @@ export class FlatWizardSessions {
 		}
 	}
 
+	// Searches the brightness of the panel that puts the brightest plane inside the target at the fixed exposure of the
+	// filter, with trial frames that are never kept, as #calibrate searches the exposure: an out-of-target first trial is
+	// followed by twice or half its brightness, the toolkit's estimate then interpolates or fits the response, a clipped
+	// trial halves the brightness, and a level above the target that no model explains drops the brighter trials as
+	// saturated. Every brightness is rounded to the panel's step, and the panel settles after each change; the brightness
+	// found stays for the final frames.
+	async #calibrateBrightness(session: Session, context: OperationContext, { camera, panel }: SessionDevices, index: number, staging: string): Promise<OperationResult<{ readonly exposure: number; readonly plane: FlatPlane }>> {
+		const { request } = session.summary
+		const filter = request.filters[index]
+		const { name } = session.summary.filters[index]
+		if (!panel) return failedOperationResult('unexpectedState', `${name} searches the brightness of a flat panel, and the session has none`)
+		const exposure = wholeMicroseconds(filter.exposure ?? filter.initialExposure)
+		const bounds = brightnessBounds(filter, panel)
+		const [minimum, maximum] = bounds
+		let observations: FlatBrightnessObservation[] = []
+		const tried: number[] = []
+		let brightness = panel.intensity.value
+		let plane: FlatPlane | undefined
+
+		for (let trial = 1; ; trial++) {
+			if (trial > request.maximumTrials) return failedOperationResult('unexpectedState', `No brightness of ${name} reached the target in ${request.maximumTrials} trial frames`)
+
+			if (panel.intensity.value !== brightness) {
+				this.#update(session, { state: 'settingLight' })
+				const set = await this.panels.intensity(context, panel, brightness)
+				if (!set.ok) return failedWith(set, 'The flat panel did not apply the brightness')
+
+				if (request.settleTime > 0) {
+					this.#update(session, { state: 'settling' })
+					const settled = await abortableDelay(request.settleTime * 1000, context.signal)
+					if (!settled.ok) return settled
+				}
+			}
+
+			// The brightness the panel reports is the one the level answers.
+			brightness = panel.intensity.value
+			tried.push(brightness)
+			this.#patch(session, index, { candidateBrightness: brightness, trials: trial })
+			const frameFile = `trial-${index + 1}-${trial}.fit`
+			const measured = await this.#take(session, context, camera, panel, index, exposure, frameFile, staging, undefined, false)
+			await rm(join(staging, frameFile), { force: true })
+			if (!measured.ok) return measured
+
+			const { analysis, time, generation, frameId } = measured.value
+			if (plane === undefined) {
+				plane = brightestPlane(analysis)
+				if (plane !== undefined) this.#patch(session, index, { plane })
+			}
+
+			const level = plane && planeMedian(analysis, plane)
+			const clipped = analysis.planes.some((entry) => entry.clipping.upper?.status === 'present')
+			const verdict: FlatWizardVerdict = clipped ? 'clipped' : level === undefined || !(level > 0) ? 'noSignal' : 'usable'
+			this.#record(session, { index: generation, frameId, filter: index, kind: 'trial', exposure, brightness, time, planes: planeLevels(analysis), level, verdict, reasons: reasonsOf(analysis) })
+
+			let next: number | undefined
+			let estimate: FlatBrightnessEstimate | undefined
+
+			if (verdict === 'clipped') {
+				if (brightness <= minimum) return failedOperationResult('unexpectedState', `${name} saturates even at the minimum brightness of ${minimum}; shorten the exposure`)
+				next = roundBrightness(brightness / 2, panel, bounds)
+			} else if (verdict === 'noSignal') {
+				return failedOperationResult('unexpectedState', `${name} shows no measurable signal at brightness ${brightness}`)
+			} else {
+				observations.push({ brightness, level: level! })
+				estimate = estimateFlatBrightness({ observations: observations as [FlatBrightnessObservation, ...FlatBrightnessObservation[]], levelMode: 'observed', targetRange: filter.targetRange, brightnessRange: bounds, step: brightnessStep(panel) })
+
+				if (estimate.status === 'accepted') return successfulOperationResult({ exposure, plane: plane! })
+				if (estimate.status === 'invalid') {
+					// A single observation cannot separate the light from the pedestal: a second distinct brightness can.
+					if (observations.length > 1 || !estimate.diagnostics.some((diagnostic) => diagnostic.code === 'insufficientSamples')) {
+						if (level! <= filter.targetRange[1]) return failedOperationResult('unexpectedState', `The brightness of ${name} cannot be estimated: ${estimate.diagnostics.map((diagnostic) => diagnostic.message).join('; ')}`)
+						if (brightness <= minimum) return failedOperationResult('unexpectedState', `${name} saturates even at the minimum brightness of ${minimum}; shorten the exposure`)
+						observations = observations.filter((observation) => observation.brightness <= brightness)
+					}
+
+					next = roundBrightness(level! < filter.targetRange[0] ? brightness * 2 : brightness / 2, panel, bounds)
+				} else {
+					next = estimate.recommendedBrightness
+				}
+			}
+
+			if (next === undefined || tried.includes(next)) {
+				if (estimate?.status === 'belowMinimum') return failedOperationResult('unexpectedState', `${name} is too bright: the target needs less than the minimum brightness of ${minimum}; shorten the exposure`)
+				if (estimate?.status === 'aboveMaximum') return failedOperationResult('unexpectedState', `${name} is too dim: the target needs more than the maximum brightness of ${maximum}; lengthen the exposure`)
+				return failedOperationResult('unexpectedState', `The brightness search of ${name} stalled at ${brightness}`)
+			}
+
+			brightness = next
+		}
+	}
+
 	// Takes final frames at the frozen exposure until the requested number was accepted and published, keeping the
 	// temporal sample of each published frame. Resolves those samples with their file names.
 	async #acquire(session: Session, context: OperationContext, { camera, panel }: SessionDevices, index: number, exposure: number, plane: FlatPlane, directory: string, staging: string): Promise<OperationResult<readonly AcceptedFrame[]>> {
@@ -781,7 +949,7 @@ export class FlatWizardSessions {
 
 			const { analysis, sample, time, generation, frameId } = measured.value
 			const verdict = finalVerdict(analysis)
-			const record = { index: generation, frameId, filter: index, kind: 'final', exposure, time, planes: planeLevels(analysis), level: planeMedian(analysis, plane), reasons: reasonsOf(analysis) } as const
+			const record = { index: generation, frameId, filter: index, kind: 'final', exposure, ...(panel && { brightness: panel.intensity.value }), time, planes: planeLevels(analysis), level: planeMedian(analysis, plane), reasons: reasonsOf(analysis) } as const
 			const run = session.summary.filters[index]
 
 			if (verdict !== 'accepted') {
@@ -908,7 +1076,7 @@ export class FlatWizardSessions {
 		if (session.lightOn && panel) {
 			// The operation released the panel, so the cleanup takes it again for itself; another operation that took
 			// it first, or a disconnection, leaves the light on.
-			const disabled = panel.connected && this.operations.available(panel) ? await settledResult(this.panels.disable(this.operations.coordinator, panel)) : undefined
+			const disabled = panel.connected && this.operations.admits(panel, session.invocation) ? await settledResult(this.panels.disable(this.operations.scope(session.invocation), panel)) : undefined
 			if (disabled?.ok) session.lightOn = false
 			else warnings.push(`The light of ${panel.name} was left on: ${disabled && !disabled.ok ? (disabled.error ?? disabled.reason) : 'the panel was not available'}`)
 		}
@@ -918,7 +1086,7 @@ export class FlatWizardSessions {
 			// the light, the cover is taken again only if no other operation took it first and it is still connected.
 			if (session.lightOn && panel) warnings.push(`The cover ${cover.name} stayed closed because the panel light could not be confirmed off`)
 			else {
-				const opened = cover.connected && this.operations.available(cover) ? await settledResult(this.covers.unpark(this.operations.coordinator, cover)) : undefined
+				const opened = cover.connected && this.operations.admits(cover, session.invocation) ? await settledResult(this.covers.unpark(this.operations.scope(session.invocation), cover)) : undefined
 				if (opened?.ok) session.coverClosed = false
 				else warnings.push(`The cover ${cover.name} was left closed: ${opened && !opened.ok ? (opened.error ?? opened.reason) : 'the cover was not available'}`)
 			}
@@ -926,7 +1094,7 @@ export class FlatWizardSessions {
 
 		if (warnings.length > 0) this.#update(session, { cleanupWarning: warnings.join(' ') })
 
-		const filters = session.summary.filters.map((filter) => (filter.state === 'calibrating' || filter.state === 'acquiring' ? { ...filter, state: 'cancelled' as const, candidateExposure: undefined } : filter))
+		const filters = session.summary.filters.map((filter) => (filter.state === 'calibrating' || filter.state === 'acquiring' ? { ...filter, state: 'cancelled' as const, candidateExposure: undefined, candidateBrightness: undefined } : filter))
 		if (result.ok) this.#update(session, { state: 'completed', filters, pending: undefined, endedAt: Date.now() })
 		else if (result.reason === 'aborted') this.#update(session, { state: 'cancelled', filters, pending: undefined, endedAt: Date.now() })
 		else this.#update(session, { state: 'failed', filters, pending: undefined, reason: result.reason, ...(result.error !== undefined && { error: result.error }), endedAt: Date.now() })
@@ -944,8 +1112,8 @@ export class FlatWizardSessions {
 
 	// Marks a filter group as failed, or cancelled when the session was stopped, and returns the failure.
 	#failFilter<T>(session: Session, index: number, result: OperationResult<T> & { readonly ok: false }): OperationResult<void> {
-		if (result.reason === 'aborted') this.#patch(session, index, { state: 'cancelled', candidateExposure: undefined })
-		else this.#patch(session, index, { state: 'failed', candidateExposure: undefined, error: result.error ?? result.reason })
+		if (result.reason === 'aborted') this.#patch(session, index, { state: 'cancelled', candidateExposure: undefined, candidateBrightness: undefined })
+		else this.#patch(session, index, { state: 'failed', candidateExposure: undefined, candidateBrightness: undefined, error: result.error ?? result.reason })
 		return result
 	}
 
@@ -968,6 +1136,39 @@ export class FlatWizardSessions {
 		const state = session.summary.state === 'stopping' && patch.state !== undefined && !TERMINAL_STATES.has(patch.state) ? 'stopping' : (patch.state ?? session.summary.state)
 		this.#sessions.replace(session, { ...session.summary, ...patch, state })
 	}
+}
+
+// Returns the admission of a session: its ids, whether a repeated token answered it, and its end.
+function admitted(session: Session, repeated: boolean): FlatWizardAdmitted {
+	const { sessionId, operationId } = session.summary
+	return { ok: true, sessionId, operationId, repeated, ended: session.ended.promise.then(() => session.summary) }
+}
+
+// Returns the step of the brightness of a panel, in its units: the one it reports, or 1.
+function brightnessStep(panel: Pick<FlatPanel, 'intensity'>) {
+	return panel.intensity.step > 0 ? panel.intensity.step : 1
+}
+
+// Returns the brightness a brightness search may use on a panel, in its units: the range of the filter within the panel's,
+// never below one step, since no light gives no level to search with.
+function brightnessBounds(filter: Pick<FlatWizardFilter, 'brightnessRange'>, panel: Pick<FlatPanel, 'intensity'>): readonly [number, number] {
+	const step = brightnessStep(panel)
+	const minimum = Math.ceil(Math.max(filter.brightnessRange?.[0] ?? panel.intensity.min, panel.intensity.min, step) / step) * step
+	const maximum = Math.floor(Math.min(filter.brightnessRange?.[1] ?? panel.intensity.max, panel.intensity.max) / step) * step
+	return [minimum, Math.max(minimum, maximum)]
+}
+
+// Returns a brightness rounded to the step of a panel within the bounds of a search, in its units.
+function roundBrightness(value: number, panel: Pick<FlatPanel, 'intensity'>, [minimum, maximum]: readonly [number, number]) {
+	const step = brightnessStep(panel)
+	return clamp(Math.round(value / step) * step, minimum, maximum)
+}
+
+// Returns the brightness of the first trial of a brightness search, in the panel's units: the brightness of the filter,
+// else the middle of its range, rounded to the panel's step.
+function initialBrightness(filter: Pick<FlatWizardFilter, 'brightness' | 'brightnessRange'>, panel: Pick<FlatPanel, 'intensity'>) {
+	const bounds = brightnessBounds(filter, panel)
+	return roundBrightness(filter.brightness ?? (bounds[0] + bounds[1]) / 2, panel, bounds)
 }
 
 // One published final frame of a filter group.

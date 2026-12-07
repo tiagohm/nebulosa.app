@@ -982,6 +982,8 @@ export type {
 export type { DarkFrameNote, DarkLightSuspicion, DarkPlaneMeasurement, DarkRejectionCode, DarkTemperatureTrace } from './darklibrarywizard.analysis'
 export type { DarkFrameRecord, DarkFrameVerdict, DarkGroup, DarkGroupProgress, DarkPlanCapture, DarkProtection, DarkThermalPolicy } from './darklibrarywizard.plan'
 export type {
+	FlatWizardAdmission,
+	FlatWizardAdmitted,
 	FlatWizardAttempt,
 	FlatWizardCaptureSettings,
 	FlatWizardErrorCode,
@@ -993,6 +995,7 @@ export type {
 	FlatWizardPendingStep,
 	FlatWizardPlaneLevel,
 	FlatWizardRequest,
+	FlatWizardSearch,
 	FlatWizardSequenceResult,
 	FlatWizardSession,
 	FlatWizardSessionSummary,

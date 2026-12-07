@@ -38,6 +38,8 @@ import {
 	darkFlatGroups,
 	FLAT_WIZARD_DIAGNOSTIC_LABELS,
 	FLAT_WIZARD_FILTER_STATE_LABELS,
+	FLAT_WIZARD_SEARCH_LABELS,
+	FLAT_WIZARD_SEARCHES,
 	FLAT_WIZARD_PLANE_LABELS,
 	FLAT_WIZARD_STABILITY_FRAMES,
 	FLAT_WIZARD_STATE_LABELS,
@@ -373,10 +375,13 @@ function FilterRow({ index, filter, name, wheel, dark, named, brightness, open, 
 				.map(String)
 		: undefined
 	const problems = flatWizardFilterProblems(filter)
-	const invalid = problems.exposure !== undefined || problems.target !== undefined
+	const invalid = problems.exposure !== undefined || problems.brightness !== undefined || problems.target !== undefined
+	// A brightness search needs the panel; without one the form keeps the mode it holds, and the start says to assign one.
+	const searchesBrightness = filter.search === 'brightness'
+	const range = filter.brightnessRange ?? (brightness ? [Math.max(1, brightness.min), brightness.max] : [1, 255])
 
 	return (
-		<GroupDisclosure title={`${index + 1}. ${name}`} status={invalid ? 'Check the fields' : `${filter.count} ${filter.count === 1 ? 'frame' : 'frames'} · ${filter.targetRange[0]}–${filter.targetRange[1]} DN`} invalid={invalid} open={open} onToggle={onToggle}>
+		<GroupDisclosure title={`${index + 1}. ${name}`} status={invalid ? 'Check the fields' : `${filter.count} ${filter.count === 1 ? 'frame' : 'frames'} · ${filter.targetRange[0]}–${filter.targetRange[1]} DN${searchesBrightness ? ' · brightness search' : ''}`} invalid={invalid} open={open} onToggle={onToggle}>
 			{named && <TextInput label="Filter name" placeholder={`Filter ${filter.slot + 1}`} value={filter.name ?? ''} disabled={disabled} onChange={(e) => onChange({ name: e.target.value || undefined })} />}
 			{slots ? (
 				<Select label="Wheel slot" options={slots} value={String(filter.slot)} format={(value) => `${Number(value) + 1}: ${flatWizardFilterName(wheel?.names ?? [], Number(value))}`} disabled={disabled} onChange={(value) => onChange({ slot: Number(value) })} />
@@ -385,17 +390,40 @@ function FilterRow({ index, filter, name, wheel, dark, named, brightness, open, 
 			)}
 			<NumberInput label="Frames" value={filter.count} min={1} max={FLAT_WIZARD_MAXIMUM_COUNT} disabled={disabled} onChange={(count) => onChange({ count })} />
 			{filter.count < FLAT_WIZARD_STABILITY_FRAMES && <Notice warning>{`With fewer than ${FLAT_WIZARD_STABILITY_FRAMES} frames, the flats are saved but their stability is not assessed.`}</Notice>}
-			<NumberInput label="First exposure" value={filter.initialExposure} min={filter.minimumExposure} max={filter.maximumExposure} step={0.01} suffix="s" disabled={disabled} onChange={(initialExposure) => onChange({ initialExposure })} />
-			<NumberInput label="Min exposure" value={filter.minimumExposure} min={0.001} max={FLAT_WIZARD_MAXIMUM_EXPOSURE} step={0.001} suffix="s" disabled={disabled} onChange={(minimumExposure) => onChange({ minimumExposure })} />
-			<NumberInput label="Max exposure" value={filter.maximumExposure} min={0.001} max={FLAT_WIZARD_MAXIMUM_EXPOSURE} step={0.1} suffix="s" disabled={disabled} onChange={(maximumExposure) => onChange({ maximumExposure })} />
+			{(brightness !== undefined || searchesBrightness) && (
+				<Select
+					label="Search"
+					options={FLAT_WIZARD_SEARCHES}
+					value={filter.search ?? 'exposure'}
+					format={(value) => FLAT_WIZARD_SEARCH_LABELS[value]}
+					disabled={disabled}
+					onChange={(search) => onChange(search === 'brightness' ? { search, exposure: filter.exposure ?? filter.initialExposure, brightnessRange: range } : { search: undefined })}
+				/>
+			)}
+			{searchesBrightness ? (
+				<>
+					<NumberInput label="Exposure" value={filter.exposure ?? filter.initialExposure} min={0.001} max={FLAT_WIZARD_MAXIMUM_EXPOSURE} step={0.01} suffix="s" disabled={disabled} onChange={(exposure) => onChange({ exposure })} />
+					<NumberInput label="Min brightness" value={range[0]} min={brightness ? Math.max(1, brightness.min) : 1} max={brightness && brightness.max > 0 ? brightness.max : undefined} disabled={disabled} onChange={(minimum) => onChange({ brightnessRange: [minimum, range[1]] })} />
+					<NumberInput label="Max brightness" value={range[1]} min={1} max={brightness && brightness.max > 0 ? brightness.max : undefined} disabled={disabled} onChange={(maximum) => onChange({ brightnessRange: [range[0], maximum] })} />
+					{problems.brightness && <Notice error>{formatSentence(problems.brightness)}</Notice>}
+				</>
+			) : (
+				<>
+					<NumberInput label="First exposure" value={filter.initialExposure} min={filter.minimumExposure} max={filter.maximumExposure} step={0.01} suffix="s" disabled={disabled} onChange={(initialExposure) => onChange({ initialExposure })} />
+					<NumberInput label="Min exposure" value={filter.minimumExposure} min={0.001} max={FLAT_WIZARD_MAXIMUM_EXPOSURE} step={0.001} suffix="s" disabled={disabled} onChange={(minimumExposure) => onChange({ minimumExposure })} />
+					<NumberInput label="Max exposure" value={filter.maximumExposure} min={0.001} max={FLAT_WIZARD_MAXIMUM_EXPOSURE} step={0.1} suffix="s" disabled={disabled} onChange={(maximumExposure) => onChange({ maximumExposure })} />
+				</>
+			)}
 			{problems.exposure && <Notice error>{formatSentence(problems.exposure)}</Notice>}
 			<NumberInput label="Target min" value={filter.targetRange[0]} min={0} step={100} suffix="DN" disabled={disabled} onChange={(minimum) => onChange({ targetRange: [minimum, filter.targetRange[1]] })} />
 			<NumberInput label="Target max" value={filter.targetRange[1]} min={0} step={100} suffix="DN" disabled={disabled} onChange={(maximum) => onChange({ targetRange: [filter.targetRange[0], maximum] })} />
 			<Notice error={problems.target !== undefined}>{problems.target ?? 'The target applies to the brightest plane of the frame; the other planes of a color sensor are only checked for clipping.'}</Notice>
 			{brightness && (
 				<>
-					<Checkbox label="Set panel brightness" checked={filter.brightness !== undefined} disabled={disabled} onChange={(set) => onChange({ brightness: set ? brightness.value : undefined })} />
-					{filter.brightness !== undefined && <NumberInput label="Brightness" value={filter.brightness} min={brightness.min} max={brightness.max > brightness.min ? brightness.max : undefined} disabled={disabled} onChange={(value) => onChange({ brightness: value })} />}
+					<Checkbox label={searchesBrightness ? 'Set the first brightness' : 'Set panel brightness'} checked={filter.brightness !== undefined} disabled={disabled} onChange={(set) => onChange({ brightness: set ? brightness.value : undefined })} />
+					{filter.brightness !== undefined && (
+						<NumberInput label={searchesBrightness ? 'First brightness' : 'Brightness'} value={filter.brightness} min={brightness.min} max={brightness.max > brightness.min ? brightness.max : undefined} disabled={disabled} onChange={(value) => onChange({ brightness: value })} />
+					)}
 				</>
 			)}
 			{removable && (
@@ -439,6 +467,8 @@ function SessionReadings({ session }: { readonly session: FlatWizardSessionSumma
 				<DataRow label="Filter">{`${run.name} (${session.filter + 1} of ${session.filters.length})`}</DataRow>
 				{flatWizardShowsStep(session.state) && <DataRow label="Step">{FLAT_WIZARD_FILTER_STATE_LABELS[run.state]}</DataRow>}
 				{run.exposure !== undefined ? <DataRow label="Exposure">{formatExposureTime(run.exposure)}</DataRow> : run.candidateExposure !== undefined && <DataRow label="Trying">{formatExposureTime(run.candidateExposure)}</DataRow>}
+				{run.candidateBrightness !== undefined && <DataRow label="Trying brightness">{run.candidateBrightness}</DataRow>}
+				{run.exposure !== undefined && run.brightness !== undefined && <DataRow label="Brightness">{run.brightness}</DataRow>}
 				<DataRow label="Accepted">{`${run.accepted} of ${run.required}`}</DataRow>
 				{attempt && <DataRow label="Last frame">{`${FLAT_WIZARD_VERDICT_LABELS[attempt.verdict]}, ${formatExposureTime(attempt.exposure)}`}</DataRow>}
 				{attempt?.planes.map((plane) => (

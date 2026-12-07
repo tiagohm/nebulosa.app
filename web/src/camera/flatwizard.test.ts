@@ -75,6 +75,12 @@ test('an assigned device that cannot be used, or an incomplete form, blocks the 
 	// The dark filter of the Equipment Setup is never a flat filter.
 	expect(flatWizardBlocker(READY, READY, undefined, { ...DEFAULT_FLAT_WIZARD_SETTINGS, filters: [{ ...DEFAULT_FLAT_WIZARD_FILTER, slot: 1 }] }, wheelState, undefined, 1)).toBe('R is the dark filter, which blocks the light.')
 	expect(flatWizardBlocker(READY, READY, undefined, { ...DEFAULT_FLAT_WIZARD_SETTINGS, filters: [{ ...DEFAULT_FLAT_WIZARD_FILTER, slot: 0 }] }, wheelState, undefined, 1)).toBeUndefined()
+	// A brightness search needs a panel, a positive fixed exposure, and an ordered brightness range; its exposure bounds do not apply.
+	const searching = { ...DEFAULT_FLAT_WIZARD_FILTER, name: 'L', search: 'brightness' as const, exposure: 1, brightnessRange: [1, 255] as const, minimumExposure: 2, maximumExposure: 1 }
+	expect(flatWizardBlocker(READY, undefined, READY, { ...DEFAULT_FLAT_WIZARD_SETTINGS, filters: [searching] })).toBeUndefined()
+	expect(flatWizardBlocker(READY, undefined, undefined, { ...DEFAULT_FLAT_WIZARD_SETTINGS, filters: [searching] })).toBe('L searches the brightness of a flat panel: assign a Flat Panel.')
+	expect(flatWizardBlocker(READY, undefined, READY, { ...DEFAULT_FLAT_WIZARD_SETTINGS, filters: [{ ...searching, brightnessRange: [0, 255] }] })).toBe('L: Max brightness must be above min brightness, and min brightness above 0.')
+	expect(flatWizardBlocker(READY, undefined, READY, { ...DEFAULT_FLAT_WIZARD_SETTINGS, filters: [{ ...searching, exposure: 0 }] })).toBe('L: The exposure must be above 0.')
 })
 
 test('events are applied in revision order, and a new session of the camera replaces an older one', () => {

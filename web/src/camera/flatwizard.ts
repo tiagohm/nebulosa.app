@@ -1,4 +1,21 @@
-import type { CameraCapabilities, CaptureSnoop, DarkGroup, FilterFocusOffsets, FlatWizardCaptureSettings, FlatWizardFilterRun, FlatWizardFilterState, FlatWizardPendingStep, FlatWizardRequest, FlatWizardSessionSummary, FlatWizardState, FlatWizardVerdict, OperationDevice, ServerEvent, WheelState } from 'api'
+import type {
+	CameraCapabilities,
+	CaptureSnoop,
+	DarkGroup,
+	FilterFocusOffsets,
+	FlatWizardCaptureSettings,
+	FlatWizardFilterRun,
+	FlatWizardFilterState,
+	FlatWizardPendingStep,
+	FlatWizardRequest,
+	FlatWizardSearch,
+	FlatWizardSessionSummary,
+	FlatWizardState,
+	FlatWizardVerdict,
+	OperationDevice,
+	ServerEvent,
+	WheelState,
+} from 'api'
 import { nanoid } from 'nanoid'
 import type { FlatDiagnosticCode, FlatPlane } from 'nebulosa/src/imaging/analysis/flat/types'
 import { proxy } from 'valtio'
@@ -47,7 +64,13 @@ export const FLAT_WIZARD_STATE_LABELS: Readonly<Record<FlatWizardState, string>>
 }
 
 // Label of each filter group state.
-export const FLAT_WIZARD_FILTER_STATE_LABELS: Readonly<Record<FlatWizardFilterState, string>> = { pending: 'Pending', calibrating: 'Searching the exposure', acquiring: 'Acquiring', completed: 'Completed', failed: 'Failed', cancelled: 'Stopped' }
+// What a filter group may search, in the order the form lists them.
+export const FLAT_WIZARD_SEARCHES: readonly FlatWizardSearch[] = ['exposure', 'brightness']
+
+// Words of each search of a filter group.
+export const FLAT_WIZARD_SEARCH_LABELS: Readonly<Record<FlatWizardSearch, string>> = { exposure: 'Exposure at a fixed brightness', brightness: 'Brightness at a fixed exposure' }
+
+export const FLAT_WIZARD_FILTER_STATE_LABELS: Readonly<Record<FlatWizardFilterState, string>> = { pending: 'Pending', calibrating: 'Searching', acquiring: 'Acquiring', completed: 'Completed', failed: 'Failed', cancelled: 'Stopped' }
 
 // Label of each frame verdict.
 export const FLAT_WIZARD_VERDICT_LABELS: Readonly<Record<FlatWizardVerdict, string>> = { usable: 'Trial', clipped: 'Trial, clipped', noSignal: 'Trial, no signal', accepted: 'Accepted', rejected: 'Rejected', inconclusive: 'Inconclusive' }
@@ -225,7 +248,9 @@ export function flatWizardBlocker(camera: RoleAvailability, wheel: RoleAvailabil
 		if (wheel && filter.slot === dark) return `${name} is the dark filter, which blocks the light.`
 		const problems = flatWizardFilterProblems(filter)
 		if (problems.exposure) return `${name}: ${problems.exposure}`
+		if (problems.brightness) return `${name}: ${problems.brightness}`
 		if (problems.target) return `${name}: ${problems.target}`
+		if (filter.search === 'brightness' && !panel) return `${name} searches the brightness of a flat panel: assign a Flat Panel.`
 	}
 
 	return undefined
@@ -233,16 +258,23 @@ export function flatWizardBlocker(camera: RoleAvailability, wheel: RoleAvailabil
 
 // What keeps a filter group from starting, by the field to fix; each absent when that field is valid.
 export interface FlatWizardFilterProblems {
-	// Why the exposure bounds cannot be searched.
+	// Why the exposure bounds cannot be searched, or the fixed exposure of a brightness search is not positive.
 	readonly exposure?: string
+	// Why the brightness range of a brightness search cannot be searched.
+	readonly brightness?: string
 	// Why the target level cannot be reached.
 	readonly target?: string
 }
 
-// Returns what keeps a filter group from starting, said as the fix, for the fields to show under them.
-export function flatWizardFilterProblems(filter: Pick<FlatWizardSettings['filters'][number], 'minimumExposure' | 'maximumExposure' | 'targetRange'>): FlatWizardFilterProblems {
+// Returns what keeps a filter group from starting, said as the fix, for the fields to show under them: the exposure bounds
+// of an exposure search, or the fixed exposure and the brightness range of a brightness search.
+export function flatWizardFilterProblems(filter: Pick<FlatWizardSettings['filters'][number], 'minimumExposure' | 'maximumExposure' | 'targetRange' | 'search' | 'exposure' | 'initialExposure' | 'brightnessRange'>): FlatWizardFilterProblems {
+	const brightness = filter.search === 'brightness'
+	const range = filter.brightnessRange
+
 	return {
-		...(!(filter.minimumExposure > 0 && filter.minimumExposure < filter.maximumExposure) && { exposure: 'Max exposure must be above min exposure.' }),
+		...(brightness ? !((filter.exposure ?? filter.initialExposure) > 0) && { exposure: 'The exposure must be above 0.' } : !(filter.minimumExposure > 0 && filter.minimumExposure < filter.maximumExposure) && { exposure: 'Max exposure must be above min exposure.' }),
+		...(brightness && range && !(range[0] > 0 && range[0] < range[1]) && { brightness: 'Max brightness must be above min brightness, and min brightness above 0.' }),
 		...(!(filter.targetRange[0] < filter.targetRange[1]) && { target: 'Target max must be above target min.' }),
 	}
 }

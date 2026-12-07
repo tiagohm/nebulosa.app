@@ -208,9 +208,9 @@ const COMMAND_TEXT: Readonly<Record<string, string>> = {
 	warm: 'warm-up',
 }
 
-// Words of the end of a temperature compensation that was not disabled, by its reason, from the name of the focuser and the
+// Words of the end of a temperature compensation that was neither disabled nor released, by its reason, from the name of the focuser and the
 // error of a failed move.
-const FOCUS_COMPENSATION_ENDS: Readonly<Record<Exclude<FocusCompensationEndReason, 'disabled'>, (focuser: string, error?: string) => string>> = {
+const FOCUS_COMPENSATION_ENDS: Readonly<Record<Exclude<FocusCompensationEndReason, 'disabled' | 'released'>, (focuser: string, error?: string) => string>> = {
 	stopped: (focuser) => `${focuser} was stopped and no longer follows the temperature.`,
 	disconnected: (focuser) => `${focuser} disconnected and no longer follows the temperature.`,
 	failed: (focuser, error) => `${focuser} could not move and no longer follows the temperature${error ? `: ${error}` : ''}.`,
@@ -298,7 +298,7 @@ export class NotificationClassifier {
 							},
 						]
 			case 'focusCompensation:ended':
-				return event.reason === 'disabled'
+				return event.reason === 'disabled' || event.reason === 'released'
 					? []
 					: [
 							{

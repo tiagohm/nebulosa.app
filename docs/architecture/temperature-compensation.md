@@ -41,6 +41,11 @@ A tube changes length as it cools, and its best focus moves with it, often by mo
     - It never holds the focuser between frames.
     - A focuser that another operation holds, such as Auto Focus, a filter change, the Flat Wizard, or the [Meridian Flip Executor](meridian-flip-executor.md), is left alone for that frame.
     - A thermometer that reports nothing leaves the focuser where it is.
+- **Under a reservation:**
+    - A caller inside the process, such as a sequence that holds the focuser all night, can admit compensation under its reservation, which must hold the focuser.
+    - The focuser is then free when no operation of that reservation holds it, and the moves run inside it.
+    - It ends, with no warning, once the reservation no longer holds the focuser.
+    - A compensation a person enabled leaves a reserved focuser alone, and is disabled before a caller admits its own.
 - **The reference:**
     - The reference is the temperature and position when compensation starts, and again after every completed Auto Focus.
     - A move of the focuser made by anything else shifts the reference by the same steps, so the operator's move or a focus offset is kept, never undone.
@@ -53,4 +58,5 @@ A tube changes length as it cools, and its best focus moves with it, often by mo
     - disabling it;
     - Stop on the focuser during a compensation move;
     - a move that fails;
-    - a disconnection or removal of the focuser, or the close of its connection.
+    - a disconnection or removal of the focuser, or the close of its connection;
+    - for one admitted under a reservation, the release of that reservation.

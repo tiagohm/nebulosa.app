@@ -148,3 +148,34 @@ test('a stop of the focuser during a compensation move ends it as stopped', asyn
 	expect(await gated).toBeUndefined()
 	expect(ended()).toMatchObject([{ reason: 'stopped' }])
 }, 60000)
+
+test('admitted under a reservation of the focuser, it moves inside it, and ends once the reservation is released', async () => {
+	const { id, operations, compensation, focuser, camera, focuserId, request, latest, ended, position, setTemperature } = await setup()
+	const start = position()
+	const reserved = operations.arbiter.reserve({ id: 'sequence', kind: 'test' }, [{ key: resourceKey(focuser), device: focuser }])
+	if (!reserved.ok) throw new Error('not reserved')
+	const invocation = { reservation: reserved.reservation }
+
+	// A compensation a person enabled leaves the reserved focuser alone, and keeps a caller from admitting its own.
+	expect(compensation.enable(id, focuserId, request).status).toBe(200)
+	setTemperature(18)
+	await compensation.gate(camera)
+	expect(latest()?.phase).toBe('busy')
+	expect(position()).toBe(start)
+	expect(compensation.admit(id, focuserId, request, invocation)).toMatchObject({ ok: false, status: 409, code: 'conflict' })
+	compensation.disable(id, focuserId)
+
+	setTemperature(20)
+	expect(compensation.admit(id, focuserId, request, invocation)).toMatchObject({ ok: true, compensation: { reference: { temperature: 20, position: start } } })
+	expect(compensation.admit(id, focuserId, request, invocation)).toMatchObject({ ok: true })
+	setTemperature(18)
+	await compensation.gate(camera)
+	expect(position()).toBe(start + 200)
+	expect(latest()).toMatchObject({ phase: 'idle', applied: 200 })
+
+	reserved.reservation.release()
+	compensation.consume({ type: 'operation:updated', operation: {} as never })
+	expect(ended().at(-1)).toMatchObject({ reason: 'released' })
+	expect(compensation.snapshot().compensations).toHaveLength(0)
+	expect(compensation.admit(id, focuserId, request, invocation)).toMatchObject({ ok: false, status: 409, code: 'busy' })
+}, 60000)

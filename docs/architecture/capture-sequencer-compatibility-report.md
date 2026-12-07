@@ -30,6 +30,7 @@ The composition boundary the future Sequencer follows, and how ready the service
 - **Mount and filter wheel**: ready for a goto, a meridian flip, park, unpark, a move home, the tracking and its rate, and a filter change, with or without the [Focus Offsets](focus-offsets.md) the caller resolved when its run started.
   The read-only [Meridian Flip Monitor](meridian-flip-monitor.md) already offers what a caller deciding a flip reads.
 - **Dome, cover, flat panel, rotator, focuser**: ready for every motion, the shutter, the driver's slaving of the dome, and the light and brightness of the panel.
+- **Temperature compensation**: admitted under a reservation that holds the focuser, moving it inside it, and ended once that reservation is released ([Temperature Compensation](temperature-compensation.md)).
 - **Camera cooling**: ready for the cooler, the setpoint, and a [Camera Cooling](camera-cooling.md) cooling or warm-up.
 - The device settings (sync, reversal, park and home positions, speed, backlash, site, clock) and the held manual motions stay manual until a caller needs them; a stop is a safety command and takes no reservation.
 - **Server events**: ready; no event of a sequencer exists yet.

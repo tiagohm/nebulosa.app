@@ -20,6 +20,7 @@ import { handleLiveStackingEvent, liveStackingRuntime, refreshLiveStacking } fro
 import { handleNudgeEvent, nudgeRuntime, refreshNudges } from './camera/nudge'
 import { handleTargetCenteringEvent, refreshTargetCentering, targetCenteringRuntime } from './camera/targetcentering'
 import { handleTppaEvent, refreshTppa, tppaRuntime } from './camera/tppa'
+import { handleTrainedFlatEvent, refreshTrainedFlats, trainedFlatState } from './camera/trainedflats'
 import { connectionState, handleConnectionEvent, refreshServers } from './connection/connection'
 import { controlRuntime, handleControlEvent, refreshStates } from './equipment-control/control'
 import { domeMotionRuntime, handleDomeMotionEvent, refreshDomeMotions } from './equipment-control/domeMotion'
@@ -151,6 +152,7 @@ const SERVER_STORES: readonly ServerStore[] = [
 	{ handle: (event) => handleTargetCenteringEvent(targetCenteringRuntime, event), refresh: () => refreshTargetCentering(targetCenteringRuntime) },
 	{ handle: (event) => handleDarvEvent(darvRuntime, event), refresh: () => refreshDarv(darvRuntime) },
 	{ handle: (event) => handleFlatWizardEvent(flatWizardRuntime, event), refresh: () => refreshFlatWizard(flatWizardRuntime) },
+	{ handle: (event) => handleTrainedFlatEvent(trainedFlatState, event), refresh: () => refreshTrainedFlats(trainedFlatState) },
 	{ handle: (event) => handleDarkLibraryWizardEvent(darkLibraryWizardRuntime, event), refresh: () => refreshDarkLibraryWizard(darkLibraryWizardRuntime) },
 	{ handle: (event) => handleCalibrationLibraryEvent(calibrationLibraryRuntime, event), refresh: () => refreshCalibrationLibrary(calibrationLibraryRuntime) },
 	{ handle: (event) => handleImageStackingEvent(imageStackingRuntime, event), refresh: () => refreshImageStacking(imageStackingRuntime) },

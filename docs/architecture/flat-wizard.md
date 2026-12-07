@@ -22,6 +22,7 @@ The wizard removes the trial and error of finding that exposure and the bookkeep
 - Registers every published flat in the [Calibration Library](calibration-library.md) against the equipment of the camera ([Equipment Identity](equipment-identity.md)); a camera not linked to an equipment is refused.
 - When asked, hands the frames of each completed filter to the library at the end, which may queue a master flat per filter; the wizard builds no master itself.
 - Opens the [Dark Library Wizard](dark-library-wizard.md) form prepared with matching dark-flats, moving nothing.
+- Keeps the trained flat values in the operational database (see [Persistence and State](persistence-and-state.md)), by the [equipment](equipment-identity.md) of the camera and of the panel.
 - Its manual steps, cleanup warnings, and outcome raise [notifications](notifications.md).
 
 ## Rules and Limitations
@@ -31,4 +32,5 @@ The wizard removes the trial and error of finding that exposure and the bookkeep
 - A published frame is never replaced or modified, and published frames stay whatever the session ends in.
 - A light the session switched on is switched off, and a cover it closed is opened again, once the session ended; what could not be restored is reported.
 - Without a wheel, the filter name only names the files and the session; it is not written into the FITS header.
-- Sessions live in memory and do not survive a restart.
+- Sessions live in memory and do not survive a restart; the trained flat values do.
+- A trained value belongs to one configuration: the camera and panel, the filter name, binning, gain, offset, readout mode, the search, and the brightness or exposure that stays fixed. A filter starts its search at it, and when that first trial lands in the target no search follows; otherwise the search goes on from it. Every filter that completes trains its configuration again, and a panel without equipment trains nothing.

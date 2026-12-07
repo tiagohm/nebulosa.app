@@ -8,7 +8,7 @@ The operator meets it in the Equipment Setup (`web/src/equipment/`): the Invento
 
 ## Purpose
 
-Everything Nebulosa remembers about a device (role assignments, camera forms, focus offsets, the dark filter, backlash, temperature compensation, pointing models, guiding calibrations, the Auto Focus history, rotator senses, captured frames, calibration masters) must still apply when the same device is reached through another host, port, IP address, or protocol.
+Everything Nebulosa remembers about a device (role assignments, camera forms, focus offsets, the dark filter, backlash, temperature compensation, pointing models, guiding calibrations, the Auto Focus history, trained flat values, rotator senses, captured frames, calibration masters) must still apply when the same device is reached through another host, port, IP address, or protocol.
 Runtime ids are hashes of the endpoint, so they cannot carry that memory; equipment can.
 
 ## Relations

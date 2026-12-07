@@ -103,6 +103,7 @@ import { createStarDetectionRoutes, StarDetectionService } from './stars'
 import { createStreakDetectionRoutes, StreakDetectionService } from './streaks'
 import { createTargetCenteringRoutes, TargetCenteringSessions } from './targetcentering'
 import { createTppaRoutes, TppaSessions } from './tppa'
+import { TrainedFlatStore } from './trainedflats.store'
 import { createWeatherRoutes, WeatherCommands } from './weather'
 import { broadcast, listenClients, listenSockets, type ServerEvent, type WebSocketData, websocket } from './websocket'
 import { createWheelRoutes, WheelCommands } from './wheels'
@@ -745,6 +746,7 @@ export type { FilterFocusOffsets } from './focusoffsets'
 export type { FocusOffsetCalibrationEvent, FocusOffsetCalibrationRequest, FocusOffsetCalibrationResult, FocusOffsetCalibrationRun, FocusOffsetCalibrationSession, FocusOffsetCalibrationSnapshot, FocusOffsetCalibrationStartResponse, FocusOffsetCalibrationState, FocusOffsetRunState } from './focusoffsetcalibration'
 export type { StarAcceptance, StarDetectionErrorCode, StarDetectionEvent, StarDetectionJob, StarDetectionJobState, StarDetectionOrigin, StarDetectionRequest, StarDetectionResult, StarDetectionSettings, StarDetectionSnapshot, StarDetectionSummary, StarMeasurement } from './stars'
 export type { TemperatureSource } from './temperature'
+export type { TrainedFlat, TrainedFlatKey } from './trainedflats.store'
 export type { StarProfileCut, StarProfileMeasured, StarProfileMeasurement, StarProfileNoStar, StarProfileNoStarReason, StarProfilePreview, StarProfileRequest, StarProfileResult } from './starprofile.analysis'
 export type { StarProfileErrorCode } from './starprofile'
 export type {
@@ -1002,6 +1004,7 @@ export type {
 	FlatWizardSnapshot,
 	FlatWizardStartResponse,
 	FlatWizardState,
+	FlatWizardTrainedValues,
 	FlatWizardVerdict,
 } from './flatwizard'
 export type {
@@ -1477,6 +1480,7 @@ const flatWizard = new FlatWizardSessions(
 	(frame) => void calibrationLibrary.registerFlat(frame).catch((error: unknown) => console.error('A flat could not be registered', error)),
 	(ended) => void calibrationLibrary.flatSessionEnded(ended).catch((error: unknown) => console.error('The calibration library could not build the flats of a session', error)),
 	equipment,
+	new TrainedFlatStore(database),
 )
 
 // Dark Library Wizard sessions of the cameras of the open connections, taking their frames with the capturer of the

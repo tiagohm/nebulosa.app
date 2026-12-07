@@ -227,6 +227,7 @@ export function flatWizardRequest(settings: Readonly<FlatWizardSettings>, exposu
 		maximumRejections: settings.maximumRejections,
 		snoop,
 		...(settings.generateMasters && { generateMasters: true }),
+		...(settings.useTrained === false && { useTrained: false }),
 	}
 }
 

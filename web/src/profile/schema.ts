@@ -944,6 +944,8 @@ export interface FlatWizardSettings {
 	maximumRejections: number
 	// Whether the Calibration Library builds a master flat of each completed filter after the acquisition; absent is off.
 	generateMasters?: boolean
+	// Whether a filter starts its search at the value trained for its configuration; absent uses it.
+	useTrained?: boolean
 }
 
 // Most filter groups a Flat Wizard form keeps.

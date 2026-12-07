@@ -16,6 +16,7 @@ import { ConnectionManager } from './connection'
 import { CoverCommands } from './covers'
 import { AppDatabase } from './database'
 import { NO_EQUIPMENT } from './equipment'
+import { insertEquipment } from './equipment.fixture'
 import { FlatPanelCommands } from './flatpanels'
 import { type FlatWizardEvent, type FlatWizardFilter, type FlatWizardRequest, type FlatWizardSession, FlatWizardSessions, finalVerdict, filterName, publishFrame } from './flatwizard'
 import type { FlatFrameContext, FlatFrameMeasurement, FlatMeasurementOptions } from './flatwizard.analysis'
@@ -23,6 +24,7 @@ import { FocuserBacklashStore } from './focuserbacklash'
 import { FocuserCommands } from './focusers'
 import { ImageStore } from './images'
 import { OperationRegistry } from './operations'
+import { TrainedFlatStore } from './trainedflats.store'
 import { WheelCommands } from './wheels'
 
 const root = mkdtempSync(join(tmpdir(), 'nebulosa-flatwizard-test-'))
@@ -30,6 +32,7 @@ const disposables: Disposable[] = []
 
 // Equipment the test camera resolves to.
 const CATALOG_CAMERA = 'catalog-camera'
+const CATALOG_PANEL = 'catalog-panel'
 
 afterEach(() => {
 	for (const disposable of disposables.splice(0).toReversed()) disposable[Symbol.dispose]()
@@ -120,7 +123,14 @@ async function setup(rate: (context: FlatFrameContext) => number = () => 100000,
 	const covers = new CoverCommands(manager.devices, (connectionId) => manager.client(connectionId), operations)
 	disposables.push(covers)
 	const measurement = fakeAnalyzer(rate, finals, ceiling)
-	const events: FlatWizardEvent[] = []
+	const events: Extract<FlatWizardEvent, { type: 'flatWizard:updated' }>[] = []
+	const trainedEvents: string[] = []
+	const database = AppDatabase.memory()
+	insertEquipment(database, CATALOG_CAMERA, 'camera')
+	insertEquipment(database, CATALOG_PANEL, 'flatPanel')
+	const trained = new TrainedFlatStore(database)
+	// Id of the panel of the simulator, known once its devices are listed.
+	let panelDeviceId = ''
 	const published: FlatFrameRegistration[] = []
 	const endings: FlatSessionEnd[] = []
 	// Whether the camera resolves to CATALOG_CAMERA, or cannot be identified.
@@ -136,17 +146,19 @@ async function setup(rate: (context: FlatFrameContext) => number = () => 100000,
 		images,
 		frames,
 		measurement.analyzer,
-		(event) => events.push(event),
+		(event) => (event.type === 'flatWizard:updated' ? events.push(event) : trainedEvents.push(event.cameraId)),
 		undefined,
 		(frame) => published.push(frame),
 		(ended) => endings.push(ended),
-		{ ...NO_EQUIPMENT, resolvedEquipment: () => (catalog.bound ? CATALOG_CAMERA : undefined) },
+		{ ...NO_EQUIPMENT, resolvedEquipment: (device) => (!catalog.bound ? undefined : device.deviceId === panelDeviceId ? CATALOG_PANEL : CATALOG_CAMERA) },
+		trained,
 	)
 
 	const devices = manager.devices.list(client)
 	const cameraId = devices.find((device) => device.type === 'camera')!.id
 	const wheelId = devices.find((device) => device.type === 'wheel')!.id
 	const panelId = devices.find((device) => device.type === 'flatPanel')!.id
+	panelDeviceId = panelId
 	const coverId = devices.find((device) => device.type === 'cover')!.id
 	for (const deviceId of [cameraId, wheelId, panelId, coverId]) manager.devices.switch(client, deviceId, true)
 	const camera = manager.devices.camera(client, cameraId)!
@@ -190,6 +202,8 @@ async function setup(rate: (context: FlatFrameContext) => number = () => 100000,
 		coverDevice: { connectionId: id, deviceId: coverId },
 		covers,
 		panels,
+		trained,
+		trainedEvents,
 		directory,
 		summary,
 		ended,
@@ -617,6 +631,43 @@ describe('Flat Wizard brightness search and admission', () => {
 		const admitted = flatWizard.admit(id, cameraId, request(directory, { panel: panelDevice, filters: [filter({ count: 1, brightness: 40 })] }), invocation)
 		if (!admitted.ok) throw new Error(admitted.error)
 		expect(await admitted.ended).toMatchObject({ state: 'completed' })
+	})
+})
+
+describe('Flat Wizard trained values', () => {
+	test('a second session through the same configuration takes one trial at the trained exposure, and searches again once the light changed', async () => {
+		let rate = 100000
+		const { id, cameraId, flatWizard, wheelDevice, panelDevice, directory, summary, ended, trained, trainedEvents } = await setup(() => rate)
+		const body = () => request(directory, { filters: [filter({ slot: 1, count: 1, brightness: 40 })], wheel: wheelDevice, panel: panelDevice })
+
+		await start(flatWizard, id, cameraId, body())
+		await waitUntil(ended, 60000)
+		const first = summary()!.filters[0]
+		expect(first.trials).toBeGreaterThan(1)
+		expect(first.trained).toBeUndefined()
+		const values = trained.list(CATALOG_CAMERA)
+		expect(values).toHaveLength(1)
+		expect(values[0]).toMatchObject({ panelId: CATALOG_PANEL, filterName: first.name, search: 'exposure', fixed: 40, found: first.exposure })
+		expect(trainedEvents).toEqual([CATALOG_CAMERA])
+		expect(((await flatWizard.trainedValues(CATALOG_CAMERA).json()) as { values: unknown[] }).values).toHaveLength(1)
+
+		await start(flatWizard, id, cameraId, body())
+		await waitUntil(() => ended() && summary()!.sessionId !== undefined && summary()!.filters[0].state !== 'pending', 60000)
+		expect(summary()!.filters[0]).toMatchObject({ state: 'completed', trials: 1, trained: 'used', exposure: first.exposure })
+
+		// A dimmer light: the trained exposure misses the target and the search goes on from it.
+		rate = 60000
+		await start(flatWizard, id, cameraId, body())
+		await waitUntil(() => ended() && summary()!.filters[0].state === 'completed', 60000)
+		const third = summary()!.filters[0]
+		expect(third.trained).toBe('searched')
+		expect(third.trials).toBeGreaterThan(1)
+		expect(trained.list(CATALOG_CAMERA)[0].found).toBe(third.exposure!)
+
+		// Forgotten, the configuration searches from the request again, and a session that does not use it searches too.
+		expect(flatWizard.forgetTrained(trained.list(CATALOG_CAMERA)[0].trainedId).status).toBe(204)
+		expect(flatWizard.forgetTrained('missing').status).toBe(404)
+		expect(trained.list(CATALOG_CAMERA)).toEqual([])
 	})
 })
 

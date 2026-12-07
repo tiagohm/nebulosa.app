@@ -439,6 +439,39 @@ CREATE TABLE autofocus_runs (
 
 CREATE INDEX autofocus_runs_focuser_recent ON autofocus_runs (focuser_id, ended_at);
 
+-- Trained flat values (TrainedFlatStore): what the Flat Wizard found for one optical and sensor configuration, so the next
+-- session starts its search there and, when the level still lands in the target, takes its flats without searching. One
+-- row per configuration, replaced each time a filter of it completes.
+CREATE TABLE trained_flats (
+	-- Id of the row.
+	trained_id TEXT PRIMARY KEY,
+	-- Equipment of the camera; its deletion removes the values.
+	camera_id TEXT NOT NULL REFERENCES equipment (equipment_id) ON DELETE CASCADE,
+	-- Equipment of the flat panel; NULL without one. Its deletion removes the values.
+	panel_id TEXT REFERENCES equipment (equipment_id) ON DELETE CASCADE,
+	-- Name of the filter, as the session named it.
+	filter_name TEXT NOT NULL,
+	-- Binning, gain, offset, and readout mode of the frames; the readout mode is empty when the camera has none.
+	bin_x INTEGER NOT NULL CHECK (bin_x >= 1),
+	bin_y INTEGER NOT NULL CHECK (bin_y >= 1),
+	gain REAL NOT NULL,
+	offset REAL NOT NULL,
+	readout_mode TEXT NOT NULL,
+	-- What the search found: the exposure at a fixed brightness, or the brightness at a fixed exposure.
+	search TEXT NOT NULL CHECK (search IN ('exposure', 'brightness')),
+	-- What stayed fixed: the brightness of the panel in its units for an exposure search (NULL without a panel), or the
+	-- exposure in seconds for a brightness search.
+	fixed_value REAL,
+	-- What was found: the exposure in seconds, or the brightness in the panel's units.
+	found_value REAL NOT NULL CHECK (found_value > 0),
+	-- Level the accepted trial reached, in DN.
+	level REAL NOT NULL,
+	-- When it was trained, Unix milliseconds (UTC).
+	updated_at INTEGER NOT NULL
+) STRICT;
+
+CREATE INDEX trained_flats_camera ON trained_flats (camera_id, filter_name);
+
 -- Learned senses of camera rotators (RotatorSenseStore): how an image turns per mechanical degree of a rotator, one row
 -- per kind, camera and rotator, and reverse switch, learned only from a check that passed and replaced when learned
 -- again. positionAngle is the sky position angle of the image top of a main camera (Target Centering); guideImage is

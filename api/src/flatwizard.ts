@@ -28,6 +28,7 @@ import type { FilterChanger, FilterFocusOffsets } from './focusoffsets'
 import { errorResponse } from './http'
 import type { ImageStore } from './images'
 import { type OperationDevice, type OperationRegistry, settledResult, type ToolInvocation } from './operations'
+import type { TrainedFlat, TrainedFlatKey, TrainedFlatStore } from './trainedflats.store'
 
 // Flat Wizard service: one server-owned session per camera that, filter after filter, finds the exposure putting
 // the brightest plane of a flat inside its target and then acquires the requested number of accepted FLAT frames
@@ -57,6 +58,10 @@ import { type OperationDevice, type OperationRegistry, settledResult, type ToolI
 // holds: every operation of the session, the cleanup of the panel and the cover included, then runs inside that
 // reservation, and the caller awaits the final summary of the exact session it admitted. Such a session runs unattended:
 // it needs a panel, and without a wheel takes its only filter as it is, so it never waits for a person.
+//
+// With the trained flat values (TrainedFlatStore), a filter starts its search at what the last session found for the same
+// camera, panel, filter, binning, gain, offset, readout mode, and fixed brightness or exposure: when that first trial lands
+// in the target, no search is needed. Every filter that completes trains its configuration again.
 
 // Camera settings applied to every frame; the exposure is the wizard's own and the frame type is always FLAT.
 export type FlatWizardCaptureSettings = Pick<CaptureSettings, 'gain' | 'offset' | 'binX' | 'binY' | 'subframe' | 'x' | 'y' | 'width' | 'height' | 'frameFormat'>
@@ -124,6 +129,8 @@ export interface FlatWizardRequest extends CommandRequest {
 	readonly snoop?: CaptureSnoop
 	// Whether the Calibration Library builds a master flat of each completed filter once the session ended; absent is off.
 	readonly generateMasters?: boolean
+	// Whether a filter starts its search at the trained value of its configuration; absent uses it when there is one.
+	readonly useTrained?: boolean
 }
 
 // What a session is doing:
@@ -253,6 +260,9 @@ export interface FlatWizardFilterRun {
 	readonly files: readonly string[]
 	// Temporal stability of the published frames, once evaluated.
 	readonly sequence?: FlatWizardSequenceResult
+	// How a trained value served the search: used when its first trial landed in the target, searched when the search went
+	// on from it; absent when the configuration had none, or none was used.
+	readonly trained?: 'used' | 'searched'
 	// Why the group failed.
 	readonly error?: string
 }
@@ -374,8 +384,14 @@ export interface FlatWizardAdmitted {
 // a command code).
 export type FlatWizardAdmission = FlatWizardAdmitted | CommandRefusal<string>
 
-// Notification published whenever a session changes.
-export type FlatWizardEvent = { readonly type: 'flatWizard:updated'; readonly session: FlatWizardSessionSummary }
+// Notification published whenever a session changes, and whenever the trained values of a camera change.
+export type FlatWizardEvent = { readonly type: 'flatWizard:updated'; readonly session: FlatWizardSessionSummary } | { readonly type: 'flatWizard:trained'; readonly cameraId: string }
+
+// Response of GET /api/flat-wizard/trained.
+export interface FlatWizardTrainedValues {
+	// Values trained for the camera, by filter name then newest first.
+	readonly values: readonly TrainedFlat[]
+}
 
 // Receiver of Flat Wizard events.
 export type FlatWizardListener = (event: FlatWizardEvent) => void
@@ -462,7 +478,8 @@ export class FlatWizardSessions {
 	// frames and closes their documents, analyzer measures the frames in DN, and listener receives every session change
 	// synchronously. capturesDir is the default output directory, framePublished receives every accepted flat once it was
 	// published, sessionEnded the filters of an ended session, and catalog resolves the equipment a
-	// camera resolves to, which every flat records and without which no session starts.
+	// camera resolves to, which every flat records and without which no session starts. trained keeps the trained flat values;
+	// without it, every filter searches from the request.
 	constructor(
 		readonly devices: DeviceRegistry,
 		readonly client: ClientResolver,
@@ -479,8 +496,23 @@ export class FlatWizardSessions {
 		readonly framePublished: (frame: FlatFrameRegistration) => void = () => undefined,
 		readonly sessionEnded: (ended: FlatSessionEnd) => void = () => undefined,
 		readonly equipment: EquipmentResolver = NO_EQUIPMENT,
+		readonly trained?: TrainedFlatStore,
 	) {
 		this.#sessions = new CameraSessionRegistry(operations, (session) => listener({ type: 'flatWizard:updated', session }))
+	}
+
+	// Responds with the values trained for a camera equipment; an empty list without a store.
+	trainedValues(cameraId: string): Response {
+		return Response.json({ values: this.trained?.list(cameraId) ?? [] } satisfies FlatWizardTrainedValues)
+	}
+
+	// Forgets a trained value, so its configuration searches again, and publishes the change of its camera. Responds 204, and
+	// 404 when there is none with this id.
+	forgetTrained(trainedId: string): Response {
+		const removed = this.trained?.remove(trainedId)
+		if (!removed) return errorResponse('Trained flat value not found', 404, 'notFound' satisfies FlatWizardErrorCode)
+		this.listener({ type: 'flatWizard:trained', cameraId: removed.cameraId })
+		return new Response(null, { status: 204 })
 	}
 
 	// Returns the latest session of every camera.
@@ -672,7 +704,10 @@ export class FlatWizardSessions {
 		const prepared = await this.#prepare(session, context, devices, index)
 		if (!prepared.ok) return this.#failFilter(session, index, prepared)
 
-		const calibrated = filter.search === 'brightness' ? await this.#calibrateBrightness(session, context, devices, index, staging) : await this.#calibrate(session, context, devices, index, staging)
+		const key = this.#trainedKey(session, devices, index)
+		const trained = key && session.summary.request.useTrained !== false ? this.trained?.find(key) : undefined
+		const calibrated = filter.search === 'brightness' ? await this.#calibrateBrightness(session, context, devices, index, staging, trained?.found) : await this.#calibrate(session, context, devices, index, staging, trained?.found)
+		if (trained) this.#patch(session, index, { trained: session.summary.filters[index].trials === 1 && calibrated.ok ? 'used' : 'searched' })
 		if (!calibrated.ok) return this.#failFilter(session, index, calibrated)
 
 		const { exposure, plane } = calibrated.value
@@ -682,7 +717,37 @@ export class FlatWizardSessions {
 
 		this.#update(session, { state: 'assessingSequence' })
 		this.#patch(session, index, { state: 'completed', sequence: assessSequence(acquired.value, measurementOptions(session.summary.request, filter, plane)) })
+		if (key) this.#train(session, key, filter.search === 'brightness' && devices.panel ? devices.panel.intensity.value : exposure, calibrated.value.level)
 		return successfulOperationResult(undefined)
+	}
+
+	// Returns the configuration a filter of a session is trained for, once its light is ready: the camera and panel equipment,
+	// the filter name, the camera settings, and what stays fixed during the search; undefined while the panel resolves to no
+	// equipment, which names no configuration.
+	#trainedKey(session: Session, { camera, panel }: SessionDevices, index: number): TrainedFlatKey | undefined {
+		const { request } = session.summary
+		const filter = request.filters[index]
+		const panelId = request.panel && this.equipment.resolvedEquipment(request.panel)
+		if (request.panel && panelId === undefined) return undefined
+		const search = filter.search ?? 'exposure'
+		const fixed = search === 'brightness' ? wholeMicroseconds(filter.exposure ?? filter.initialExposure) : panel?.intensity.value
+		const { binX, binY, gain, offset, frameFormat } = request.capture
+		return { cameraId: session.cameraId, ...(panelId !== undefined && { panelId }), filterName: session.summary.filters[index].name, binX, binY, gain, offset, readoutMode: frameFormat || camera.frameFormat || '', search, ...(fixed !== undefined && { fixed }) }
+	}
+
+	// Trains a configuration with what its search found and the level reached, and publishes the change of its camera; a
+	// failed write is logged and never fails the session.
+	#train(session: Session, key: TrainedFlatKey, found: number, level: number) {
+		if (!this.trained) return
+
+		try {
+			this.trained.save(key, found, level)
+		} catch (error) {
+			console.error('The trained flat value could not be saved', error)
+			return
+		}
+
+		this.listener({ type: 'flatWizard:trained', cameraId: session.cameraId })
 	}
 
 	// Puts the filter in place and readies the light: the wheel moves, with the focus offset of the filter when the request
@@ -765,14 +830,14 @@ export class FlatWizardSessions {
 	// estimate then interpolates or fits the response. A clipped trial is no observation and halves the exposure. So
 	// does a level above the target that no model explains: a sensor can top out below the storage range, where no
 	// sample counts as clipped, so the longer exposures are dropped as saturated rather than failing the search.
-	async #calibrate(session: Session, context: OperationContext, { camera, panel }: SessionDevices, index: number, staging: string): Promise<OperationResult<{ readonly exposure: number; readonly plane: FlatPlane }>> {
+	async #calibrate(session: Session, context: OperationContext, { camera, panel }: SessionDevices, index: number, staging: string, initial?: number): Promise<OperationResult<CalibratedFilter>> {
 		const { request } = session.summary
 		const filter = request.filters[index]
 		const { name } = session.summary.filters[index]
 		const [minimum, maximum] = [filter.minimumExposure, filter.maximumExposure]
 		let observations: FlatExposureObservation[] = []
 		const tried: number[] = []
-		let exposure = clamp(filter.initialExposure, minimum, maximum)
+		let exposure = clamp(initial ?? filter.initialExposure, minimum, maximum)
 		let plane: FlatPlane | undefined
 
 		for (let trial = 1; ; trial++) {
@@ -808,7 +873,7 @@ export class FlatWizardSessions {
 				observations.push({ exposure, level: level! })
 				estimate = estimateFlatExposure({ observations: observations as [FlatExposureObservation, ...FlatExposureObservation[]], levelMode: 'observed', targetRange: filter.targetRange, exposureRange: [minimum, maximum] })
 
-				if (estimate.status === 'accepted') return successfulOperationResult({ exposure, plane: plane! })
+				if (estimate.status === 'accepted') return successfulOperationResult({ exposure, plane: plane!, level: level! })
 				if (estimate.status === 'invalid') {
 					// A single observation cannot separate the light from the pedestal: a second distinct exposure can.
 					if (observations.length > 1 || !estimate.diagnostics.some((diagnostic) => diagnostic.code === 'insufficientSamples')) {
@@ -841,7 +906,7 @@ export class FlatWizardSessions {
 	// trial halves the brightness, and a level above the target that no model explains drops the brighter trials as
 	// saturated. Every brightness is rounded to the panel's step, and the panel settles after each change; the brightness
 	// found stays for the final frames.
-	async #calibrateBrightness(session: Session, context: OperationContext, { camera, panel }: SessionDevices, index: number, staging: string): Promise<OperationResult<{ readonly exposure: number; readonly plane: FlatPlane }>> {
+	async #calibrateBrightness(session: Session, context: OperationContext, { camera, panel }: SessionDevices, index: number, staging: string, initial?: number): Promise<OperationResult<CalibratedFilter>> {
 		const { request } = session.summary
 		const filter = request.filters[index]
 		const { name } = session.summary.filters[index]
@@ -851,7 +916,7 @@ export class FlatWizardSessions {
 		const [minimum, maximum] = bounds
 		let observations: FlatBrightnessObservation[] = []
 		const tried: number[] = []
-		let brightness = panel.intensity.value
+		let brightness = initial !== undefined ? roundBrightness(initial, panel, bounds) : panel.intensity.value
 		let plane: FlatPlane | undefined
 
 		for (let trial = 1; ; trial++) {
@@ -901,7 +966,7 @@ export class FlatWizardSessions {
 				observations.push({ brightness, level: level! })
 				estimate = estimateFlatBrightness({ observations: observations as [FlatBrightnessObservation, ...FlatBrightnessObservation[]], levelMode: 'observed', targetRange: filter.targetRange, brightnessRange: bounds, step: brightnessStep(panel) })
 
-				if (estimate.status === 'accepted') return successfulOperationResult({ exposure, plane: plane! })
+				if (estimate.status === 'accepted') return successfulOperationResult({ exposure, plane: plane!, level: level! })
 				if (estimate.status === 'invalid') {
 					// A single observation cannot separate the light from the pedestal: a second distinct brightness can.
 					if (observations.length > 1 || !estimate.diagnostics.some((diagnostic) => diagnostic.code === 'insufficientSamples')) {
@@ -1171,6 +1236,14 @@ function initialBrightness(filter: Pick<FlatWizardFilter, 'brightness' | 'bright
 	return roundBrightness(filter.brightness ?? (bounds[0] + bounds[1]) / 2, panel, bounds)
 }
 
+// What the search of a filter found: the exposure of its final frames, in seconds, the plane driving it, and the level its
+// accepted trial reached, in DN; a brightness search leaves the brightness it found on the panel.
+interface CalibratedFilter {
+	readonly exposure: number
+	readonly plane: FlatPlane
+	readonly level: number
+}
+
 // One published final frame of a filter group.
 interface AcceptedFrame {
 	// Name of the published file.
@@ -1303,6 +1376,14 @@ export function createFlatWizardRoutes(flatWizard: FlatWizardSessions) {
 		'/api/flat-wizard': {
 			// The latest Flat Wizard session of every camera, started by any tab.
 			GET: () => Response.json(flatWizard.snapshot()),
+		},
+		'/api/flat-wizard/trained': {
+			// Trained flat values of a camera equipment (?camera=).
+			GET: (req) => flatWizard.trainedValues(new URL(req.url).searchParams.get('camera') ?? ''),
+		},
+		'/api/flat-wizard/trained/:trainedId': {
+			// Forgets a trained flat value, so its configuration searches again.
+			DELETE: (req) => flatWizard.forgetTrained(req.params.trainedId),
 		},
 		'/api/flat-wizard/:sessionId': {
 			// A Flat Wizard session with its latest exposures; 404 when it is not the latest of its camera.

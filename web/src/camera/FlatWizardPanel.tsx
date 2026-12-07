@@ -60,6 +60,7 @@ import {
 import { FrameProgress } from './FrameProgress'
 import { GroupDisclosure } from './GroupDisclosure'
 import { SessionStateText } from './SessionStateText'
+import { TrainedFlatsSection } from './TrainedFlatsSection'
 
 // Contextual panel sections of Flat Wizard, a camera operation of the Images camera tabs. The session leads: its state,
 // the manual step it waits for with Continue, the readings of the filter in progress, and, while no session runs, the one
@@ -285,7 +286,9 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 					<NumberInput label="Rejections" value={shown.maximumRejections} min={0} max={FLAT_WIZARD_MAXIMUM_REJECTIONS} disabled={locked} onChange={(maximumRejections) => update({ maximumRejections })} />
 				</div>
 				<Notice>Trial frames search the exposure of each filter and are never saved; rejected frames are deleted. A filter fails beyond these limits.</Notice>
+				<Checkbox label="Start at the trained values" checked={shown.useTrained !== false} disabled={locked} onChange={(useTrained) => update({ useTrained: useTrained ? undefined : false })} />
 			</CollapsibleSection>
+			<TrainedFlatsSection cameraId={identity?.equipmentId} used={shown.useTrained !== false} />
 			<CameraAcquisitionSection
 				id="images.flat-wizard.acquisition"
 				device={device}
@@ -324,8 +327,8 @@ function nextFilter(filters: readonly FlatWizardFilter[], slots: number | undefi
 
 // Returns the form values a session applied, to show while it runs.
 function appliedSettings({ request }: Pick<FlatWizardSessionSummary, 'request'>): FlatWizardSettings {
-	const { filters, settleTime, directory, effectiveClip, maximumTrials, maximumRejections, generateMasters } = request
-	return { filters: [...filters], settleTime, directory, effectiveClip, maximumTrials, maximumRejections, generateMasters }
+	const { filters, settleTime, directory, effectiveClip, maximumTrials, maximumRejections, generateMasters, useTrained } = request
+	return { filters: [...filters], settleTime, directory, effectiveClip, maximumTrials, maximumRejections, generateMasters, useTrained }
 }
 
 // Returns the one-line summary of the limits, short enough to fit beside the heading: the clipping level when known,
@@ -495,7 +498,9 @@ function Results({ session }: { readonly session: FlatWizardSessionSummary }) {
 			<DataList>
 				{session.filters.map((run, index) => (
 					<DataRow key={index} label={run.name}>
-						{run.state === 'pending' ? FLAT_WIZARD_FILTER_STATE_LABELS.pending : `${run.accepted} of ${run.required} saved${run.rejected + run.inconclusive > 0 ? `, ${run.rejected + run.inconclusive} discarded` : ''}${run.exposure !== undefined ? ` at ${formatExposureTime(run.exposure)}` : ''}`}
+						{run.state === 'pending'
+							? FLAT_WIZARD_FILTER_STATE_LABELS.pending
+							: `${run.accepted} of ${run.required} saved${run.rejected + run.inconclusive > 0 ? `, ${run.rejected + run.inconclusive} discarded` : ''}${run.exposure !== undefined ? ` at ${formatExposureTime(run.exposure)}` : ''}${run.brightness !== undefined && run.exposure !== undefined ? `, brightness ${run.brightness}` : ''}${run.trained ? (run.trained === 'used' ? ', trained' : ', searched again') : ''}`}
 					</DataRow>
 				))}
 			</DataList>

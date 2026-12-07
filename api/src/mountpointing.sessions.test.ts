@@ -21,7 +21,7 @@ import { ImageStore } from './images'
 import { type PointingModelEvent, PointingModels } from './mountpointing'
 import { MountCorrections, PointingActivations } from './mountpointing.corrections'
 import { computePointingFit, type PointingFitRequest, type PointingFitResult } from './mountpointing.fit'
-import { type MountPointingEvent, type MountPointingRequest, MountPointingSessions, type MountPointingSessionSummary, type MountPointingStartResponse } from './mountpointing.sessions'
+import { type MountPointingEvent, type MountPointingRequest, MountPointingSessions, type MountPointingSessionSummary, type MountPointingStartResponse, pointingPlan } from './mountpointing.sessions'
 import { PointingModelStore } from './mountpointing.store'
 import { MountCommands } from './mounts'
 import { OperationRegistry } from './operations'
@@ -590,4 +590,24 @@ describe('mount pointing sessions', () => {
 		expect(released()).toBeTrue()
 		expect(events).toEqual([])
 	})
+})
+
+test('a pointing plan keeps inside the declared limits of the mount and the horizon of its site', () => {
+	const request = { pattern: 'altAzGrid', count: 24, minimumAltitude: deg(20), meridianAvoidance: deg(5) } as const
+	// A 60° wall over the eastern half, a 75° ceiling, and the north closed past +40°, for a site at 22.5° S.
+	const horizon = [
+		{ azimuth: deg(10), minimumAltitude: deg(60) },
+		{ azimuth: deg(170), minimumAltitude: deg(60) },
+		{ azimuth: deg(190), minimumAltitude: 0 },
+		{ azimuth: deg(350), minimumAltitude: 0 },
+	]
+	const { waypoints } = pointingPlan(request, deg(-22.5), { minimumAltitude: deg(25), maximumAltitude: deg(75), declination: [deg(-90), deg(40)], horizon })
+	expect(waypoints.length).toBeGreaterThan(0)
+
+	for (const waypoint of waypoints) {
+		expect(waypoint.altitude).toBeGreaterThanOrEqual(deg(25))
+		expect(waypoint.altitude).toBeLessThanOrEqual(deg(75))
+		expect(waypoint.declination).toBeLessThanOrEqual(deg(40))
+		if (waypoint.azimuth > deg(10) && waypoint.azimuth < deg(170)) expect(waypoint.altitude).toBeGreaterThanOrEqual(deg(60))
+	}
 })

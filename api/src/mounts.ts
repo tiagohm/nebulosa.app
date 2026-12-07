@@ -35,6 +35,7 @@ import type { DeviceRegistry } from './devices'
 import { type EphemerisAttempt, ephemerisUnavailableResponse } from './ephemeris.chain'
 import { errorResponse } from './http'
 import { DEFAULT_LEASE_OPTIONS, type LeasedMotion, LeasedMotions, type LeasedPhase, type LeasedSession, type LeasedStartResponse, type LeaseOptions } from './leases'
+import type { MountLimits } from './mountlimits'
 import type { MountCorrectionPlan, MountCorrections } from './mountpointing.corrections'
 import { type OperationAdmission, type OperationRegistry, settledResult, type ToolInvocation } from './operations'
 import type { SafetyInterlocks } from './safety'
@@ -294,8 +295,8 @@ export class MountCommands implements Disposable {
 	// Creates the commands over the device registry. client resolves an open connection id to its client,
 	// locate resolves sky objects, operations runs and publishes every mount operation, listener receives
 	// every nudge event synchronously, nudge sets the lease timing of the nudge sessions, and corrections, when given, decides
-	// what a GoTo does with its target, and interlocks, when given, lets an armed safety monitor refuse unparking the mount
-	// it guards. Every GoTo a person or a client asks for goes through it, once, here; the sessions that
+	// what a GoTo does with its target, interlocks, when given, lets an armed safety monitor refuse unparking the mount it
+	// guards, and limits, when given, holds every slew and the enabling of tracking to the limits of the mount. Every GoTo a person or a client asks for goes through it, once, here; the sessions that
 	// measure a mount use the commander directly, so no model is in their way.
 	constructor(
 		readonly devices: DeviceRegistry,
@@ -306,6 +307,7 @@ export class MountCommands implements Disposable {
 		readonly nudge: MountNudgeOptions = DEFAULT_MOUNT_NUDGE_OPTIONS,
 		readonly corrections?: Pick<MountCorrections, 'plan' | 'suspend' | 'observed'>,
 		readonly interlocks?: Pick<SafetyInterlocks, 'refusal'>,
+		readonly limits?: Pick<MountLimits, 'refusal' | 'positionRefusal'>,
 	) {
 		this.#commander = new MountCommander(devices.mounts)
 		this.#nudges = new LeasedMotions<MountNudgeSession>(operations, 'mount.nudge', 'mountNudge', { motion: 'nudge', device: 'mount' }, (session) => listener({ type: 'mount:nudge', session }), nudge)
@@ -419,7 +421,9 @@ export class MountCommands implements Disposable {
 		if (!this.operations.available(mount)) return errorResponse('The mount is busy', 409, 'busy')
 		const planned = this.#planned(mount, { type: 'JNOW', JNOW: { x: rightAscension, y: declination } })
 		if (planned.status === 'refused') return errorResponse(planned.error, 422, 'correctionRefused')
-		const below = planned.status === 'corrected' ? slewRefusal('mount.goto', mount, planned.target, observer) : undefined
+		// A corrected target is refused as any GoTo is; the located one already cleared the horizon above, and is only held to
+		// the limits of the mount.
+		const below = planned.status === 'corrected' ? this.#slewRefusal('mount.goto', mount, planned.target, observer) : this.#limitsRefusal(mount, planned.target)
 		if (below) return errorResponse(...below)
 
 		const { operationId } = this.operations.run('mount.slew', [{ connectionId, deviceId: mount.id }], token, () => this.#goTo(mount, planned))
@@ -461,14 +465,14 @@ export class MountCommands implements Disposable {
 		const mount = resolved.device
 
 		const coordinate = targetCoordinate(request.target)
-		const refused = slewRefusal('mount.goto', mount, coordinate, request.observer)
+		const refused = this.#slewRefusal('mount.goto', mount, coordinate, request.observer)
 		if (refused) return refusal(...refused)
 		// Refused before the plan, whose audit would otherwise name a GoTo that never ran.
 		if (!this.operations.admits(mount, invocation)) return refusal('The device is busy', 409, 'busy')
 
 		const planned = this.#planned(mount, coordinate)
 		if (planned.status === 'refused') return refusal(planned.error, 422, 'correctionRefused')
-		const below = planned.status === 'corrected' ? slewRefusal('mount.goto', mount, planned.target, request.observer) : undefined
+		const below = planned.status === 'corrected' ? this.#slewRefusal('mount.goto', mount, planned.target, request.observer) : undefined
 		if (below) return refusal(...below)
 
 		return admitCommand(this.operations, 'mount.goto', connectionId, mount, request, (scope) => this.#goTo(mount, planned, scope), invocation)
@@ -483,7 +487,7 @@ export class MountCommands implements Disposable {
 		if (mount instanceof Response) return mount
 
 		const coordinate = targetCoordinate(request.target)
-		const refused = slewRefusal('mount.flip', mount, coordinate, request.observer)
+		const refused = this.#slewRefusal('mount.flip', mount, coordinate, request.observer)
 		if (refused) return errorResponse(...refused)
 
 		return startCommand(this.operations, 'mount.flip', connectionId, mount, request, () => this.#commander.flip(this.operations.coordinator, mount, coordinate))
@@ -509,7 +513,7 @@ export class MountCommands implements Disposable {
 		const mount = resolved.device
 
 		const coordinate: MountTargetCoordinate<number> = { type: 'JNOW', JNOW: { x: request.target.rightAscension, y: request.target.declination } }
-		const refused = slewRefusal(request.strategy === 'nativeFlip' ? 'mount.flip' : 'mount.goto', mount, coordinate, request.observer)
+		const refused = this.#slewRefusal(request.strategy === 'nativeFlip' ? 'mount.flip' : 'mount.goto', mount, coordinate, request.observer)
 		if (refused) return refusal(...refused)
 
 		let result: Promise<OperationResult<MountFlipExecution>> | undefined
@@ -668,6 +672,8 @@ export class MountCommands implements Disposable {
 		const mount = resolved.device
 		if (!mount.canTracking) return refusal('The mount cannot switch tracking', 422, 'unsupported')
 		if (enabled && (mount.parked || mount.parking)) return refusal('The mount is parked', 409, 'unsupported')
+		const outside = enabled ? this.limits?.positionRefusal(mount) : undefined
+		if (outside) return outside
 		return await applyCommand(this.operations, mount, 'Switching tracking', (scope) => this.#commander.setTracking(scope, mount, enabled), invocation)
 	}
 
@@ -720,13 +726,13 @@ export class MountCommands implements Disposable {
 	// published as operation:updated events (kind mount.goto).
 	goToNow(connectionId: string, mount: Mount, target: MountTargetCoordinate<string | number>, observer: SkyObserver): MountAdmission {
 		if (!mount.connected) return refused(['The mount is disconnected', 409, 'disconnected'])
-		const refusal = slewRefusal('mount.goto', mount, target, observer)
+		const refusal = this.#slewRefusal('mount.goto', mount, target, observer)
 		if (refusal) return refused(refusal)
 		if (!this.operations.available(mount)) return refused(['The mount is busy', 409, 'busy'])
 
 		const planned = this.#planned(mount, target)
 		if (planned.status === 'refused') return refused([planned.error, 422, 'correctionRefused'])
-		const below = planned.status === 'corrected' ? slewRefusal('mount.goto', mount, planned.target, observer) : undefined
+		const below = planned.status === 'corrected' ? this.#slewRefusal('mount.goto', mount, planned.target, observer) : undefined
 		if (below) return refused(below)
 
 		const { operationId } = this.operations.track('mount.goto', [{ connectionId, deviceId: mount.id }], this.#goTo(mount, planned))
@@ -753,6 +759,22 @@ export class MountCommands implements Disposable {
 		return { ok: true }
 	}
 
+	// Returns why a connected mount cannot go or flip to a target seen by an observer (slewRefusal), then why its limits
+	// refuse the target, with the status to respond with, or undefined when it can.
+	#slewRefusal(kind: 'mount.goto' | 'mount.flip', mount: Mount, target: MountTargetCoordinate<string | number>, observer: SkyObserver): readonly [string, number, CommandErrorCode] | undefined {
+		return slewRefusal(kind, mount, target, observer) ?? this.#limitsRefusal(mount, target)
+	}
+
+	// Returns why the limits of a mount refuse a target, with the status to respond with, or undefined when they allow it
+	// or no limits are given.
+	#limitsRefusal(mount: Mount, target: MountTargetCoordinate<string | number>): readonly [string, number, CommandErrorCode] | undefined {
+		if (!this.limits) return undefined
+		const time = timeNow(true)
+		const [rightAscension, declination] = mountTargetEquatorial(mount, target, time)
+		const outside = this.limits.refusal(mount, rightAscension, declination, time)
+		return outside && [outside.error, outside.status, outside.code]
+	}
+
 	// Asks what a GoTo does with its target.
 	#planned(mount: Mount, target: MountTargetCoordinate<string | number>): MountCorrectionPlan {
 		return this.corrections?.plan(mount, target) ?? { status: 'uncorrected', target }
@@ -761,7 +783,7 @@ export class MountCommands implements Disposable {
 	// Returns why a connected mount cannot go to a target seen by an observer, with the status to respond with, or undefined
 	// when it can. A caller that sends its own motions checks each one against the same refusals as the goto route.
 	refusal(mount: Mount, target: MountTargetCoordinate<string | number>, observer: SkyObserver) {
-		return slewRefusal('mount.goto', mount, target, observer)
+		return this.#slewRefusal('mount.goto', mount, target, observer)
 	}
 
 	// Sends a mount to a target from inside an operation that already holds it, where the goto route would find it busy: the same

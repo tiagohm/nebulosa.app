@@ -491,6 +491,21 @@ describe('inventory', () => {
 		expect(restarted.registry.equipment('camera')).toMatchObject({ name: 'Imaging', notes: 'Cooled', sensor, archived: true, revision: 2 })
 		expect(restarted.registry.equipment('focuser')!.sensor).toBeUndefined()
 	})
+
+	test('a save keeps declared limits only for a mount, and only when one is declared', () => {
+		const { database, registry } = harness()
+		insertEquipment(database, 'mount', 'mount', 'EQ6')
+		insertEquipment(database, 'focuser', 'focuser', 'Focuser')
+		const limits = { minimumAltitude: 15, maximumDeclination: 85 }
+
+		expect(registry.save('mount', { name: 'EQ6', limits, archived: false, revision: 1 })).toEqual({ status: 'saved', value: expect.objectContaining({ limits }) })
+		expect(registry.mountLimits('mount')).toEqual(limits)
+		expect(registry.save('focuser', { name: 'Focuser', limits, archived: false, revision: 1 })).toEqual({ status: 'saved', value: expect.not.objectContaining({ limits: expect.anything() }) })
+		expect(harness(database).registry.mountLimits('mount')).toEqual(limits)
+
+		expect(registry.save('mount', { name: 'EQ6', limits: { minimumAltitude: undefined }, archived: false, revision: 2 })).toEqual({ status: 'saved', value: expect.not.objectContaining({ limits: expect.anything() }) })
+		expect(harness(database).registry.mountLimits('mount')).toBeUndefined()
+	})
 })
 
 describe('routes', () => {

@@ -15,7 +15,7 @@ describe('draft', () => {
 
 	test('the draft of an equipment holds its fields as text, and compares field by field', () => {
 		const draft = draftOf({ name: 'A', notes: undefined, sensor: { width: 100, height: 50, cfa: 'RGGB' }, archived: true })
-		expect(draft).toEqual({ name: 'A', notes: '', width: '100', height: '50', pixelSize: '', cfa: 'RGGB', bits: '', archived: true })
+		expect(draft).toEqual({ name: 'A', notes: '', width: '100', height: '50', pixelSize: '', cfa: 'RGGB', bits: '', minimumAltitude: '', maximumAltitude: '', minimumDeclination: '', maximumDeclination: '', archived: true })
 		expect(sameDraft(draft, { ...draft })).toBe(true)
 		expect(sameDraft(draft, { ...draft, bits: '16' })).toBe(false)
 		expect(sensorBlank(emptyDraft('A'))).toBe(true)
@@ -43,6 +43,15 @@ describe('draft', () => {
 	test('a blank name is refused, and the sensor of a device that is not a camera is ignored', () => {
 		expect(checkDraft(inventory, 'new', emptyDraft('  '), false).problems).toEqual({ name: 'Enter a name' })
 		expect(checkDraft(inventory, 'new', { ...emptyDraft('Focuser'), width: 'x' }, false)).toEqual({ fields: { name: 'Focuser', archived: false }, problems: {} })
+	})
+
+	test('a mount declares each limit apart, within ±90° and a minimum at most its maximum; other kinds ignore them', () => {
+		const limited = { ...emptyDraft('EQ6'), minimumAltitude: '15', maximumDeclination: '85,5' }
+		expect(checkDraft(inventory, 'new', limited, false, true)).toEqual({ fields: { name: 'EQ6', limits: { minimumAltitude: 15, maximumDeclination: 85.5 }, archived: false }, problems: {} })
+		expect(checkDraft(inventory, 'new', limited, false)).toEqual({ fields: { name: 'EQ6', archived: false }, problems: {} })
+		expect(checkDraft(inventory, 'new', { ...limited, minimumAltitude: '91', minimumDeclination: 'x' }, false, true).problems).toEqual({ minimumAltitude: 'Enter an angle from −90° to 90°', minimumDeclination: 'Enter an angle from −90° to 90°' })
+		expect(checkDraft(inventory, 'new', { ...limited, maximumAltitude: '10' }, false, true).problems).toEqual({ maximumAltitude: 'Enter a maximum at least the minimum altitude' })
+		expect(draftOf({ name: 'EQ6', limits: { minimumAltitude: 15 }, archived: false }).minimumAltitude).toBe('15')
 	})
 
 	test('a chosen CFA pattern alone declares a sensor, which then needs its size', () => {

@@ -336,6 +336,24 @@ describe('safety', () => {
 	})
 })
 
+describe('mount limits', () => {
+	test('tracking stopped at a limit is an error opening the mount, once per stop', () => {
+		const classifier = new NotificationClassifier(() => undefined)
+		const event: ServerEvent = { type: 'mountLimits:stopped', connectionId: 'c', deviceId: 'mnt', mountName: 'EQ6', message: 'below the horizon of Home (32.0° at azimuth 112.0°)', at: 5 }
+		expect(classifier.classify(event)).toEqual([
+			{
+				key: 'mountLimits:c:mnt:5',
+				level: 'error',
+				code: 'mountLimits.trackingStopped',
+				title: 'Tracking stopped at a limit',
+				message: 'EQ6 stopped tracking: it pointed below the horizon of Home (32.0° at azimuth 112.0°).',
+				source: { kind: 'mountLimits', connectionId: 'c', endpoint: undefined, deviceId: 'mnt' },
+				target: { kind: 'equipment', connectionId: 'c', deviceId: 'mnt' },
+			},
+		])
+	})
+})
+
 describe('meridian flip monitor', () => {
 	function transition(kind: MeridianFlipTransition['kind'], overrides: Partial<MeridianFlipTransition> = {}): ServerEvent {
 		return { type: 'meridianFlip:transition', epoch: 'e', transition: { transitionId: `t-${kind}`, kind, monitorId: 'm', connectionId: 'c', deviceId: 'mnt', contextId: 'x', episodeId: 'p', revision: 1, at: 0, phase: 'windowOpen', mechanical: 'flipCandidate', pierSide: 'WEST', ...overrides } }

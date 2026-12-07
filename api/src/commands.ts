@@ -33,7 +33,8 @@ import { type OperationAdmission, type OperationKind, type OperationProgressRepo
 // - serviceUnavailable: a service the command depends on, such as an ephemeris provider, failed or is absent.
 // - correctionRefused: the pointing model in force refused to correct the target, such as one far from its samples.
 // - unsafe: an armed safety monitor refuses it, such as opening a dome while it reads unsafe (safety.ts).
-export type CommandErrorCode = 'notFound' | 'disconnected' | 'busy' | 'unsupported' | 'invalidParameter' | 'timeout' | 'rejected' | 'deviceError' | 'connectionLost' | 'unknownResult' | 'serviceUnavailable' | 'correctionRefused' | 'unsafe'
+// - outsideLimits: the target or position is outside the declared limits of the mount or the horizon of its site (mountlimits.ts).
+export type CommandErrorCode = 'notFound' | 'disconnected' | 'busy' | 'unsupported' | 'invalidParameter' | 'timeout' | 'rejected' | 'deviceError' | 'connectionLost' | 'unknownResult' | 'serviceUnavailable' | 'correctionRefused' | 'unsafe' | 'outsideLimits'
 
 // Body of an error response of a command.
 export type CommandError = ApiError<CommandErrorCode>

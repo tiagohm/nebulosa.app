@@ -254,6 +254,7 @@ export const CREDIT_GROUPS: readonly CreditGroup[] = [
 				use: 'Activity curves and modelled rates of eight major meteor showers (Table 5, the NASA Meteoroid Environment Office forecast parameters).',
 				notice: 'Meteor shower forecasting in near-Earth space, 2019.',
 			},
+			{ name: 'Geodesics on the ellipsoid', owner: 'T. Vincenty', url: 'https://doi.org/10.1179/sre.1975.23.176.88', use: 'Distance between the site a mount reports and the saved observing sites, which decides the horizon its limits keep above.', notice: 'Survey Review 23, 88 (1975).' },
 			{ name: 'Air mass formula', owner: 'F. Kasten and A. T. Young', url: 'https://doi.org/10.1364/AO.28.004735', use: 'Air mass in the Calculator.', notice: 'Applied Optics 28, 4735 (1989).' },
 			{ name: 'Refraction formula', owner: 'Thorsteinn Sæmundsson', url: 'https://en.wikipedia.org/wiki/Atmospheric_refraction', use: 'Refraction in the Calculator.', notice: 'Sky & Telescope 72, 70 (1986).' },
 			{ name: 'Improved Magnus approximation', owner: 'O. A. Alduchov and R. E. Eskridge', url: 'https://doi.org/10.1175/1520-0450(1996)035%3C0601:IMFAOS%3E2.0.CO;2', use: 'Frost point in the Calculator.', notice: 'Journal of Applied Meteorology 35, 601 (1996).' },

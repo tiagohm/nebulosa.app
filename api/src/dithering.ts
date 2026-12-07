@@ -16,6 +16,7 @@ import { type ClientResolver, type CommandErrorCode, type CommandRefusal, type D
 import type { DeviceRegistry } from './devices'
 import type { GuidingSessions } from './guiding'
 import type { MeridianFlipService } from './meridianflip'
+import type { MountLimits } from './mountlimits'
 import type { OperationDevice, OperationRegistry, ToolInvocation } from './operations'
 
 // Automatic dithering of Camera Acquisition: the preflight, the device coordination, and the execution of the dithers a
@@ -180,8 +181,9 @@ function ditherFailure(result: OperationResult<unknown>): OperationResult<void> 
 export class CaptureDithering implements DeviceContext {
 	// Creates the service over the devices of every open connection. client resolves an open connection id to its client,
 	// operations arbitrates the mounts and guide outputs the mount dithers reserve, guiding receives the guided dithers and
-	// holds guiding off the mounts the capture moves, commanders move the mounts, and random replaces Math.random as the
-	// source of the random dither patterns, for reproducible tests.
+	// holds guiding off the mounts the capture moves, commanders move the mounts, random replaces Math.random as the
+	// source of the random dither patterns, for reproducible tests, and limits, when given, refuses a GoTo dither outside
+	// the limits of its mount.
 	constructor(
 		readonly devices: DeviceRegistry,
 		readonly client: ClientResolver,
@@ -190,6 +192,7 @@ export class CaptureDithering implements DeviceContext {
 		readonly commanders: CaptureDitheringCommanders,
 		readonly meridianFlip: CaptureDitheringMeridianFlip,
 		readonly random?: Random,
+		readonly limits?: Pick<MountLimits, 'refusal'>,
 	) {}
 
 	// Why a GoTo dither of mount (device, its exact ids) to target (JNOW, radians) could flip its pier side, and the status refusing a capture
@@ -209,8 +212,11 @@ export class CaptureDithering implements DeviceContext {
 		return undefined
 	}
 
-	// Refuses a dither GoTo of mount to target whose meridian flip cannot be ruled out (see #flipRisk), without moving it.
-	#refuseFlip(mount: Mount, device: OperationDevice, target: EquatorialCoordinate): FailedOperationResult | undefined {
+	// Refuses a dither GoTo of mount to target outside the limits of the mount, or whose meridian flip cannot be ruled
+	// out (see #flipRisk), without moving it.
+	#refuseSlew(mount: Mount, device: OperationDevice, target: EquatorialCoordinate): FailedOperationResult | undefined {
+		const outside = this.limits?.refusal(mount, target.rightAscension, target.declination)
+		if (outside) return failedOperationResult('unexpectedState', outside.error)
 		const risk = this.#flipRisk(mount, device, target)
 		return risk && failedOperationResult('unexpectedState', risk.message)
 	}
@@ -310,7 +316,7 @@ export class CaptureDithering implements DeviceContext {
 			{ mountCommander: this.commanders.mount, guideOutputCommander: this.commanders.guideOutput },
 			dither.movement === 'pulse'
 				? { method: 'pulse', pattern: dither.pattern, random: this.random, maxPulseDuration: dither.maxPulseDuration, rightAscensionDirection: dither.rightAscensionDirection, declinationDirection: dither.declinationDirection }
-				: { method: 'slew', pattern: dither.pattern, random: this.random, maxPulseDuration: SLEW_MAX_PULSE_DURATION, beforeSlew: (target) => this.#refuseFlip(mount, dither.mount, target) },
+				: { method: 'slew', pattern: dither.pattern, random: this.random, maxPulseDuration: SLEW_MAX_PULSE_DURATION, beforeSlew: (target) => this.#refuseSlew(mount, dither.mount, target) },
 		)
 
 		const request: DitherRequest = { amount: { unit: 'angle', value: arcsec(dither.amount) }, raOnly: dither.raOnly, settle: { kind: 'mechanical', time: dither.settleTime } }

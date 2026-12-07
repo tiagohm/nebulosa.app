@@ -25,6 +25,17 @@ test('a site needs a name, coordinates and an elevation in range, and a known ti
 	expect(normalizeObservingSite({ ...HOME, timeZone: '' })).toBeUndefined()
 })
 
+test('the horizon of a site is kept sorted by azimuth, dropped when empty, and refused out of range', () => {
+	const horizon = [
+		{ azimuth: 270, altitude: 5 },
+		{ azimuth: 90, altitude: 30 },
+	]
+	expect(normalizeObservingSite({ ...HOME, horizon })?.horizon).toEqual(horizon.toReversed())
+	expect(normalizeObservingSite({ ...HOME, horizon: [] })).not.toHaveProperty('horizon')
+	expect(normalizeObservingSite({ ...HOME, horizon: [{ azimuth: 360, altitude: 0 }] })).toBeUndefined()
+	expect(normalizeObservingSite({ ...HOME, horizon: [{ azimuth: 10, altitude: 91 }] })).toBeUndefined()
+})
+
 test('coordinates are read as decimal or sexagesimal degrees, with a sign or a hemisphere', () => {
 	expect(parseGeographicAngle('-23.5475', 'latitude')).toBeCloseTo(-23.5475, 10)
 	expect(parseGeographicAngle('23.5475 S', 'latitude')).toBeCloseTo(-23.5475, 10)

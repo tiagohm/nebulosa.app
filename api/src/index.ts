@@ -57,6 +57,7 @@ import { createMeridianFlipExecutorRoutes, MeridianFlipExecutor } from './meridi
 import { createMeteorShowersRoutes, meteorShowerSkyAdapter, MeteorShowersService } from './meteorshowers'
 import { MeteorShowerStore } from './meteorshowers.store'
 import { createMinorBodyFinderRoutes, MinorBodyFinderService } from './minorbodyfinder'
+import { MountLimits } from './mountlimits'
 import { createPointingModelRoutes, PointingModels } from './mountpointing'
 import { createPointingActivationRoutes, MountCorrections, PointingActivations } from './mountpointing.corrections'
 import { PointingModelFitter } from './mountpointing.fit'
@@ -400,6 +401,9 @@ export type {
 } from './meridianflip'
 export type { SafetyAction, SafetyArm, SafetyArmRequest, SafetyDevices, SafetyErrorCode, SafetyEvent, SafetyPolicy, SafetyPolicyRequest, SafetySnapshot, SafetyStep, SafetyStepKind, SafetyStepState, SafetyTransition, SafetyTransitionKind } from './safety'
 export type { SafetyState } from './safety.policy'
+export type { MountLimitsStoppedEvent } from './mountlimits'
+export type { MountLimitDeclaration } from './equipment'
+export type { HorizonPoint } from './workspace'
 export type { FramingCutoutErrorCode, FramingCutoutRequest } from './framings.hips'
 export type { HipsSurveyCatalog } from './framings.surveys'
 export type {
@@ -1204,8 +1208,20 @@ const corrections = new MountCorrections(connections.devices.mounts, (event) => 
 // commands them.
 const safetyInterlocks = new SafetyInterlocks()
 
+// Limits of the mounts of the open connections, declared on their equipment and at the horizon of the saved site each
+// reports, held before every slew, with the watcher that stops tracking at them.
+const mountLimits = new MountLimits(
+	connections.devices,
+	(id) => connections.client(id),
+	equipment,
+	() => workspace.sites(),
+	operations,
+	publish,
+)
+events.subscribe((event) => mountLimits.consume(event))
+
 // Mount commands and nudge sessions over the devices of the open connections, whose GoTos a model in force corrects.
-const mounts = new MountCommands(connections.devices, (id) => connections.client(id), skyLocator, operations, broadcast, undefined, corrections, safetyInterlocks)
+const mounts = new MountCommands(connections.devices, (id) => connections.client(id), skyLocator, operations, broadcast, undefined, corrections, safetyInterlocks, mountLimits)
 
 // LX200 and Stellarium listeners exposing the mounts of the open connections to planetarium programs, commanding them
 // through the shared commander of the mount commands; a listener stops with its mount or connection.
@@ -1339,7 +1355,7 @@ safetyInterlocks.bind(safety)
 
 // Automatic dithering of the camera captures, commanded to the guiding sessions, or moving the mounts with the commanders of
 // the mount and guide output commands, refusing a GoTo dither the Meridian Flip Monitor or the geometry says could flip.
-const dithering = new CaptureDithering(connections.devices, (id) => connections.client(id), operations, guiding, { mount: mounts.commander, guideOutput: guideOutputs.commander }, meridianFlip)
+const dithering = new CaptureDithering(connections.devices, (id) => connections.client(id), operations, guiding, { mount: mounts.commander, guideOutput: guideOutputs.commander }, meridianFlip, undefined, mountLimits)
 
 // Dark filters of the camera captures, moving the wheels with the commander of the wheel commands.
 const darkFilters = new CaptureDarkFilters(connections.devices, (id) => connections.client(id), operations, wheels.commander)
@@ -1370,7 +1386,7 @@ const pointingModels = new PointingModels(new PointingModelStore(database), poin
 // Mount pointing sessions of the cameras of the open connections, slewing the mounts with the commander of the mount
 // commands, so no model corrects them, taking their frames with the capturer of the captures, and solving them with the
 // plate solving service.
-const mountPointing = new MountPointingSessions(connections.devices, (id) => connections.client(id), operations, mounts.commander, captures.capturer, images, captureFrames, plateSolving, pointingModels, publish, undefined, spiceKernels, equipment)
+const mountPointing = new MountPointingSessions(connections.devices, (id) => connections.client(id), operations, mounts.commander, captures.capturer, images, captureFrames, plateSolving, pointingModels, publish, undefined, spiceKernels, equipment, mountLimits)
 
 // Activation of the models: the checks of the moment, and the routes of the models in force.
 const pointingActivations = new PointingActivations(connections.devices, (id) => connections.client(id), corrections, pointingModels, operations, equipment)
@@ -1586,6 +1602,7 @@ const RESOURCES: readonly Disposable[] = [
 	observatoryCameras,
 	meridianFlip,
 	safety,
+	mountLimits,
 	indi,
 	indiMessages,
 	mounts,

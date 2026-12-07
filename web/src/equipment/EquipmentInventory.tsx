@@ -46,6 +46,7 @@ import {
 	unlinkedDevices,
 	unlinkEquipment,
 } from './inventory'
+import { MountLimitsFields } from './MountLimitsFields'
 import { roleDefinition } from './roles'
 
 // Inventory tab of the Equipment Setup, where devices are linked to equipment. Above, the devices of the connection
@@ -377,6 +378,8 @@ interface DraftFieldsProps {
 	readonly onLeaveSensor: () => void
 	// Whether the equipment is a camera, which declares a sensor.
 	readonly camera: boolean
+	// Whether the equipment is a mount, which declares its limits.
+	readonly mount?: boolean
 	// Sensor the connected camera reports, which fills the declared one; undefined while it reports none.
 	readonly reported?: EquipmentSensor
 	// Why the sensor cannot be filled from the device, while it cannot.
@@ -398,7 +401,7 @@ function Checked({ problem, children }: { readonly problem?: string; readonly ch
 // Editable fields of an equipment, shared by the editor and the form of a new one: name and notes, and for a camera the
 // declared sensor, filled from the camera model catalog or the connected camera, each field with its problem under it.
 // Its columns follow the width of the editor or form holding it, a container, rather than the viewport.
-function DraftFields({ draft, onEdit, problems, onLeaveSensor, camera, reported, fillReason, autoFocusName }: DraftFieldsProps) {
+function DraftFields({ draft, onEdit, problems, onLeaveSensor, camera, mount = false, reported, fillReason, autoFocusName }: DraftFieldsProps) {
 	const [model, setModel] = useState('')
 	const [picked, setPicked] = useState(false)
 	// Whether no sensor size is typed, so a mono CFA means a sensor not declared rather than a mono one.
@@ -447,6 +450,7 @@ function DraftFields({ draft, onEdit, problems, onLeaveSensor, camera, reported,
 					<Notice>Sizes are unbinned. A declared sensor completes the field of view where the device reports none, and stands for it while it is disconnected.</Notice>
 				</>
 			)}
+			{mount && <MountLimitsFields draft={draft} onEdit={onEdit} problems={problems} onLeave={onLeaveSensor} checked={(problem, field) => <Checked problem={problem}>{field}</Checked>} />}
 		</>
 	)
 }
@@ -620,8 +624,9 @@ function EquipmentEditor({ record, resolution, created, onClose, onClosed, onDir
 	const ref = useShown<HTMLElement>()
 	const present = resolution !== undefined
 	const camera = record.kind === 'camera'
+	const mount = record.kind === 'mount'
 	const kind = KIND_LABELS[record.kind].toLowerCase()
-	const { fields, problems } = checkDraft(equipment, record.id, draft, camera)
+	const { fields, problems } = checkDraft(equipment, record.id, draft, camera, mount)
 	const dirty = !sameDraft(draft, draftOf(record))
 	useDirty(dirty, onDirtyChange)
 	const usage = summary?.cameras.find((entry) => entry.cameraId === record.id)
@@ -695,7 +700,7 @@ function EquipmentEditor({ record, resolution, created, onClose, onClosed, onDir
 						)
 				}}
 			>
-				<DraftFields draft={draft} onEdit={edit} problems={sensorLeft ? problems : { name: problems.name }} onLeaveSensor={() => setSensorLeft(true)} camera={camera} reported={reported} fillReason={fillReasonOf(runtimeDevice, reported)} />
+				<DraftFields draft={draft} onEdit={edit} problems={sensorLeft ? problems : { name: problems.name }} onLeaveSensor={() => setSensorLeft(true)} camera={camera} mount={mount} reported={reported} fillReason={fillReasonOf(runtimeDevice, reported)} />
 				<div className="flex flex-col gap-1">
 					<Checkbox label="Archived" checked={draft.archived} onChange={(archived) => edit({ archived })} />
 					<Notice>An archived equipment is no longer offered in the Equipment Setup and the imports; what refers to it keeps it.</Notice>

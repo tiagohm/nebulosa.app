@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { formatFixed, formatGeographic } from '../format'
-import { activeSite, forgetSite, MAX_SITE_ELEVATION, MIN_SITE_ELEVATION, type ObservingSite, type ObservingSiteInput, parseGeographicAngle, removeSite, SITE_DECIMALS, saveSite, selectSite, siteState } from '../location/site'
+import { activeSite, forgetSite, MAX_SITE_ELEVATION, MIN_SITE_ELEVATION, type ObservingSite, type ObservingSiteInput, parseGeographicAngle, removeSite, SITE_DECIMALS, saveSite, selectSite, siteState, validHorizonPoint } from '../location/site'
 import { BROWSER_TIME_ZONE, formatUtcOffset, TIME_ZONES, zoneSolarDifference } from '../location/zone'
 import { activeProfile, profileState } from '../profile/profile'
 import { PanelSection } from '../shell/ContextualPanel'
@@ -15,10 +15,11 @@ import { VirtualSelect } from '../ui/VirtualSelect'
 import { WorldMap, type WorldMapHandle, WorldMapSymbol } from '../ui/WorldMap'
 import { project, WORLD_MAP_HOME, type WorldMapView } from '../ui/worldmap.geometry'
 import { draftOutdated } from './draft'
+import { type HorizonRow, HorizonEditor } from './HorizonEditor'
 
 // Editor of one observing site: its name, latitude and longitude (decimal or sexagesimal, signed or with a hemisphere
-// letter, kept in decimal degrees), height above the ellipsoid, and IANA time zone, edited as a local draft that only
-// Save writes. Each field names its own problem, and Save stays disabled, saying why, while one remains. The world map
+// letter, kept in decimal degrees), height above the ellipsoid, IANA time zone, and local horizon (HorizonEditor.tsx),
+// edited as a local draft that only Save writes. Each field names its own problem, and Save stays disabled, saying why, while one remains. The world map
 // opens on the site, follows the coordinates typed, and sets them with a click to the precision its zoom shows; it never
 // chooses a zone, which is always chosen by a person: the browser's zone is only offered, and a zone far from the solar
 // time of the longitude is only pointed out. A site changed by another tab replaces an unchanged draft. Saving,
@@ -42,16 +43,18 @@ interface Draft {
 	readonly longitude: string
 	readonly elevation: string
 	readonly timeZone: string
+	// Points of the local horizon, as typed.
+	readonly horizon: readonly HorizonRow[]
 }
 
 // Fields of a draft that can hold a problem; the time zone is always one of the list.
-type CheckedField = 'name' | 'latitude' | 'longitude' | 'elevation'
+type CheckedField = 'name' | 'latitude' | 'longitude' | 'elevation' | 'horizon'
 
 // Problem of each field of a draft, in words; absent for a field that can be saved.
 type Problems = Partial<Record<CheckedField, string>>
 
 // Fields in form order, which is the order their problems are named in.
-const CHECKED_FIELDS: readonly CheckedField[] = ['name', 'latitude', 'longitude', 'elevation']
+const CHECKED_FIELDS: readonly CheckedField[] = ['name', 'latitude', 'longitude', 'elevation', 'horizon']
 
 // Zoom of the map opened on a saved site, a multiple of the smallest one: a region a few hundred kilometres across.
 const SITE_MAP_ZOOM = 8
@@ -68,12 +71,20 @@ const ANGLE_FORMS = {
 
 // Returns the draft of a site, or of a new one at sea level in UTC.
 function draftOf(site: ObservingSiteInput | undefined): Draft {
-	return site ? { name: site.name, latitude: `${site.latitude}`, longitude: `${site.longitude}`, elevation: `${site.elevation}`, timeZone: site.timeZone } : { name: '', latitude: '', longitude: '', elevation: '0', timeZone: 'UTC' }
+	if (!site) return { name: '', latitude: '', longitude: '', elevation: '0', timeZone: 'UTC', horizon: [] }
+	const horizon = (site.horizon ?? []).map(({ azimuth, altitude }) => ({ azimuth: `${azimuth}`, altitude: `${altitude}` }))
+	return { name: site.name, latitude: `${site.latitude}`, longitude: `${site.longitude}`, elevation: `${site.elevation}`, timeZone: site.timeZone, horizon }
 }
 
 // Whether two drafts hold the same text.
 function sameDraft(a: Draft, b: Draft) {
-	return a.name === b.name && a.latitude === b.latitude && a.longitude === b.longitude && a.elevation === b.elevation && a.timeZone === b.timeZone
+	const sameHorizon = a.horizon.length === b.horizon.length && a.horizon.every((row, index) => row.azimuth === b.horizon[index].azimuth && row.altitude === b.horizon[index].altitude)
+	return a.name === b.name && a.latitude === b.latitude && a.longitude === b.longitude && a.elevation === b.elevation && a.timeZone === b.timeZone && sameHorizon
+}
+
+// Returns the point a row of the horizon reads as, a comma read as the decimal dot.
+function horizonPoint({ azimuth, altitude }: HorizonRow) {
+	return { azimuth: +azimuth.trim().replace(',', '.'), altitude: +altitude.trim().replace(',', '.') }
 }
 
 // Returns the problem of a latitude or longitude typed, or undefined when it reads as one in range.
@@ -96,12 +107,15 @@ function problemsOf(draft: Draft): Problems {
 	if (draft.elevation.trim() === '') problems.elevation = 'Enter an elevation.'
 	else if (!Number.isFinite(elevation)) problems.elevation = 'Not a number of meters.'
 	else if (elevation < MIN_SITE_ELEVATION || elevation > MAX_SITE_ELEVATION) problems.elevation = `An elevation is between ${MIN_SITE_ELEVATION} m and ${MAX_SITE_ELEVATION} m.`
+	const bad = draft.horizon.findIndex((row) => row.azimuth.trim() === '' || row.altitude.trim() === '' || !validHorizonPoint(horizonPoint(row)))
+	if (bad >= 0) problems.horizon = `Point ${bad + 1} of the horizon needs an azimuth from 0° to 360° and an altitude from −90° to 90°.`
 	return problems
 }
 
 // Returns the site of a draft without problems.
 function siteOf(draft: Draft): ObservingSiteInput {
-	return { name: draft.name, latitude: parseGeographicAngle(draft.latitude, 'latitude') ?? 0, longitude: parseGeographicAngle(draft.longitude, 'longitude') ?? 0, elevation: +draft.elevation, timeZone: draft.timeZone }
+	const horizon = draft.horizon.map(horizonPoint)
+	return { name: draft.name, latitude: parseGeographicAngle(draft.latitude, 'latitude') ?? 0, longitude: parseGeographicAngle(draft.longitude, 'longitude') ?? 0, elevation: +draft.elevation, timeZone: draft.timeZone, ...(horizon.length > 0 && { horizon }) }
 }
 
 // Returns the decimals a map click is written with: those of the degrees one screen pixel spans on a map `width` CSS
@@ -266,6 +280,10 @@ export function ObservingSiteEditor({ site, onDirtyChange, onSaved, onClosed }: 
 									Use This Device's Time Zone ({BROWSER_TIME_ZONE})
 								</Button>
 							)}
+							<div className="flex flex-col gap-1">
+								<span className="text-xs font-medium tracking-[0.08em] text-ink-200 uppercase">Horizon</span>
+								<HorizonEditor rows={draft.horizon} onChange={(horizon) => edit({ horizon })} problem={shown('horizon')} />
+							</div>
 							<Actions>
 								{outdated && <Notice error>Saved elsewhere since you started editing. Reload to continue; your changes will be discarded.</Notice>}
 								{outdated && (

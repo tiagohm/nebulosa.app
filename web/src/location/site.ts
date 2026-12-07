@@ -1,4 +1,4 @@
-import type { ObservingSite as SavedObservingSite } from 'api'
+import type { HorizonPoint, ObservingSite as SavedObservingSite } from 'api'
 import { nanoid } from 'nanoid'
 import { parseAngle, toDeg } from 'nebulosa/src/math/units/angle'
 import { proxy, subscribe } from 'valtio'
@@ -72,13 +72,28 @@ export interface SiteState {
 // Site store of the tab, empty until the workspace is loaded.
 export const siteState = proxy<SiteState>({ sites: [] })
 
-// Returns the fields of a valid site, the name trimmed, or undefined for a blank name, a coordinate or elevation out of
-// range, or a time zone the browser does not know.
+// Returns the fields of a valid site, the name trimmed and the horizon sorted by azimuth (absent when empty), or
+// undefined for a blank name, a coordinate or elevation out of range, a time zone the browser does not know, or a point
+// of the horizon out of range.
 export function normalizeObservingSite(input: ObservingSiteInput): ObservingSiteInput | undefined {
 	const name = input.name.trim()
 	if (!name || !isValidLocation(input)) return undefined
 	const { latitude, longitude, elevation, timeZone } = input
-	return { name, latitude, longitude, elevation, timeZone }
+	const horizon = input.horizon && input.horizon.length > 0 ? normalizedHorizon(input.horizon) : undefined
+	if (horizon === null) return undefined
+	return { name, latitude, longitude, elevation, timeZone, ...(horizon && { horizon }) }
+}
+
+// Returns the points of a horizon sorted by azimuth, or null when one is out of range: an azimuth in [0°, 360°) and an
+// altitude in [−90°, 90°].
+function normalizedHorizon(points: readonly HorizonPoint[]): HorizonPoint[] | null {
+	if (!points.every(validHorizonPoint)) return null
+	return points.map(({ azimuth, altitude }) => ({ azimuth, altitude })).toSorted((a, b) => a.azimuth - b.azimuth)
+}
+
+// Whether a point of a horizon is in range: an azimuth in [0°, 360°) and an altitude in [−90°, 90°].
+export function validHorizonPoint({ azimuth, altitude }: HorizonPoint) {
+	return Number.isFinite(azimuth) && azimuth >= 0 && azimuth < 360 && Number.isFinite(altitude) && altitude >= -90 && altitude <= 90
 }
 
 // Whether a place has its coordinates and elevation in range and a time zone the browser knows.

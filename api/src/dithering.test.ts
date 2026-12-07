@@ -140,7 +140,9 @@ async function setup() {
 	const resolve = (connectionId: string) => manager.client(connectionId)
 	const meridian: { mechanical?: MeridianMechanicalAssessment } = {}
 	const meridianFlip = { monitor: () => (meridian.mechanical ? ({ mechanical: meridian.mechanical } as MeridianFlipMonitor) : undefined) }
-	const dithering = new CaptureDithering(manager.devices, resolve, operations, fake.guiding, { mount: mountCommander, guideOutput: guideOutputCommander }, meridianFlip, mulberry32(7))
+	const limit: { error?: string } = {}
+	const limits = { refusal: () => (limit.error === undefined ? undefined : { ok: false as const, status: 422, code: 'outsideLimits' as const, error: limit.error }) }
+	const dithering = new CaptureDithering(manager.devices, resolve, operations, fake.guiding, { mount: mountCommander, guideOutput: guideOutputCommander }, meridianFlip, mulberry32(7), limits)
 	const events: CaptureEvent[] = []
 	const captures = new CameraCaptures(manager.devices, resolve, operations, images, frames, (event) => events.push(event), mkdtempSync(join(root, 'default-')), dithering)
 	disposables.push(captures)
@@ -165,7 +167,7 @@ async function setup() {
 		return admission
 	}
 
-	return { manager, client, id, cameraId, captures, operations, camera, mount, mountId, guideOutputId, cameraGuideOutputId, mountCommander, meridian, fake, sessions, admit }
+	return { manager, client, id, cameraId, captures, operations, camera, mount, mountId, guideOutputId, cameraGuideOutputId, mountCommander, meridian, limit, fake, sessions, admit }
 }
 
 describe('dither boundary', () => {
@@ -348,6 +350,20 @@ describe('mount dithering of a capture', () => {
 		expect(ended).toMatchObject({ phase: 'failed', reason: 'unexpectedState', captured: 2, dither: { completed: 1 } })
 		expect(ended.error).toContain('would cross the meridian')
 		expect(mount.pierSide).toBe(pierSide)
+		expect(operations.available(mount)).toBeTrue()
+	})
+
+	test('a GoTo dither outside the limits of the mount fails the capture without moving the mount', async () => {
+		const context = await pointed()
+		const { admit, mount, operations, limit, mountCommander } = context
+		expect(await mountCommander.setTracking(operations.coordinator, mount, true)).toMatchObject({ ok: true })
+		const before = { ...mount.equatorialCoordinate }
+		limit.error = 'The target is below the horizon of Home (50.0° at azimuth 180.0°)'
+
+		const ended = await admit(request({ count: 2, dither: pulse(context, { movement: 'slew', settleTime: 0 }) })).ended
+		expect(ended).toMatchObject({ phase: 'failed', reason: 'unexpectedState', captured: 1, dither: { completed: 0 } })
+		expect(ended.error).toContain('below the horizon of Home')
+		expect(mount.equatorialCoordinate.rightAscension).toBeCloseTo(before.rightAscension, 2)
 		expect(operations.available(mount)).toBeTrue()
 	})
 

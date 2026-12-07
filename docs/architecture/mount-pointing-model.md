@@ -29,5 +29,5 @@ A model measured on the sky, and judged on sky it has not seen before it is used
 - A suspended model never resumes by itself, and a restart leaves every mount inactive and every session interrupted.
 - Flips, syncs, manual motion, guiding, sessions, centering corrections, and dithering are never corrected.
 - Alt-azimuth mounts are refused.
-- The sky is the operator's responsibility: nothing knows an obstacle or cable limit the driver does not report.
+- The waypoints keep inside the [Mount Limits](mount-limits.md) and above the horizon of the site; a waypoint that breaks them when it comes is skipped, never slewed to. Any other obstacle or cable limit is the operator's responsibility.
 - A client talking to the driver directly is not corrected, a native model or a Sync made outside Nebulosa cannot be detected, the host clock defines sidereal time, and a model does not improve tracking.

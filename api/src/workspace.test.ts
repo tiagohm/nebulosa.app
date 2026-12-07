@@ -233,6 +233,22 @@ test('observing sites are created, edited from their revision, and refused when 
 	expect(snapshot.sites.map((site) => site.id)).toEqual(['home', 'twin'])
 })
 
+test('the horizon of a site is kept sorted by azimuth, and removed when emptied', async () => {
+	const { workspace, routes } = setup()
+	await saveSite(routes)
+	const horizon = [
+		{ azimuth: 270, altitude: 5 },
+		{ azimuth: 90, altitude: 30 },
+	]
+
+	const saved = await call(routes, '/api/observing-sites/:id', 'PUT', { id: 'home' }, { ...HOME, horizon, revision: 1 })
+	expect(await saved.json()).toEqual({ id: 'home', ...HOME, horizon: horizon.toReversed(), revision: 2 })
+	expect(workspace.sites()).toEqual([{ id: 'home', ...HOME, horizon: horizon.toReversed(), revision: 2 }])
+
+	const cleared = await call(routes, '/api/observing-sites/:id', 'PUT', { id: 'home' }, { ...HOME, horizon: [], revision: 2 })
+	expect(await cleared.json()).toEqual({ id: 'home', ...HOME, revision: 3 })
+})
+
 test('a profile observes from a saved site, and never from one that is not saved', async () => {
 	const { workspace, routes, profileId } = setup()
 	expect((await call(routes, '/api/profiles/:id', 'PUT', { id: profileId }, { name: 'A', connectionId: null, activeSiteId: 'missing', sortOrder: 0, revision: 1 })).status).toBe(404)

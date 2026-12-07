@@ -39,6 +39,19 @@ export interface EquipmentSensor {
 	readonly bits?: number
 }
 
+// Limits of a mount as declared by a person, enforced before every slew and while tracking (mountlimits.ts), on top of the
+// horizon of the site the mount is at. Degrees; each is absent when not declared, and a minimum is at most its maximum.
+export interface MountLimitDeclaration {
+	// Lowest geometric altitude the mount may point at, [-90, 90]; 0 applies when absent.
+	readonly minimumAltitude?: number
+	// Highest geometric altitude the mount may point at, [-90, 90], such as a camera that hits the base near the zenith.
+	readonly maximumAltitude?: number
+	// Lowest declination of date the mount may point at, [-90, 90].
+	readonly minimumDeclination?: number
+	// Highest declination of date the mount may point at, [-90, 90], such as a pier collision near the pole.
+	readonly maximumDeclination?: number
+}
+
 // Fingerprint of a device bound to a record, with the evidence it was last seen with.
 export interface EquipmentIdentity {
 	// Canonical fingerprint (deviceFingerprint).
@@ -64,6 +77,8 @@ export interface EquipmentFields {
 	readonly notes?: string
 	// Declared sensor of a camera; absent when nobody declared it.
 	readonly sensor?: EquipmentSensor
+	// Declared limits of a mount; absent when nobody declared them.
+	readonly limits?: MountLimitDeclaration
 	// Whether it is hidden from the choices of the Equipment Setup and the imports; what refers to it keeps it.
 	readonly archived: boolean
 }
@@ -283,6 +298,7 @@ interface EquipmentRow {
 	readonly name: string
 	readonly notes: string | null
 	readonly sensor: string | null
+	readonly limits: string | null
 	readonly archived: number
 	readonly revision: number
 	readonly created_at: number
@@ -322,6 +338,7 @@ interface EquipmentEntry {
 	name: string
 	notes?: string
 	sensor?: EquipmentSensor
+	limits?: MountLimitDeclaration
 	archived: boolean
 	revision: number
 	readonly createdAt: number
@@ -391,13 +408,14 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 		const { db } = this.database
 		const records = new Map<string, EquipmentEntry>()
 
-		for (const row of db.query<EquipmentRow, []>('SELECT equipment_id, kind, name, notes, sensor, archived, revision, created_at FROM equipment ORDER BY sort_order, created_at').all()) {
+		for (const row of db.query<EquipmentRow, []>('SELECT equipment_id, kind, name, notes, sensor, limits, archived, revision, created_at FROM equipment ORDER BY sort_order, created_at').all()) {
 			records.set(row.equipment_id, {
 				id: row.equipment_id,
 				kind: row.kind,
 				name: row.name,
 				...(row.notes !== null && { notes: row.notes }),
 				...(row.sensor !== null && { sensor: JSON.parse(row.sensor) as EquipmentSensor }),
+				...(row.limits !== null && { limits: JSON.parse(row.limits) as MountLimitDeclaration }),
 				archived: row.archived === 1,
 				revision: row.revision,
 				createdAt: row.created_at,
@@ -439,6 +457,11 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 	equipment(id: string): Equipment | undefined {
 		const entry = this.#load().get(id)
 		return entry && this.#published(entry)
+	}
+
+	// Returns the declared limits of a mount record, or undefined when it has none or is no record.
+	mountLimits(id: string): MountLimitDeclaration | undefined {
+		return this.#load().get(id)?.limits
 	}
 
 	// Returns the name of a record, or undefined.
@@ -596,18 +619,22 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 		if (!quiet) this.options.listener?.({ type: 'equipment:updated', equipment: this.#published(record) })
 	}
 
-	// Edits the name, notes, declared sensor, and archive flag of a record from revision. nameTaken when another record
-	// has the name without regard to case.
-	save(id: string, { name, notes, sensor, archived, revision }: EquipmentSaveRequest, now: number = this.#now()): EquipmentOutcome<Equipment> {
+	// Edits the name, notes, declared sensor of a camera, declared limits of a mount, and archive flag of a record from
+	// revision. nameTaken when another record has the name without regard to case.
+	save(id: string, { name, notes, sensor, limits, archived, revision }: EquipmentSaveRequest, now: number = this.#now()): EquipmentOutcome<Equipment> {
 		const records = this.#load()
 		const entry = records.get(id)
 		if (!entry) return { status: 'notFound' }
 		if (entry.revision !== revision) return { status: 'conflict', current: this.#published(entry) }
 		const trimmed = name.trim()
 		if (records.values().some((other) => other.id !== id && other.name.toLowerCase() === trimmed.toLowerCase())) return { status: 'nameTaken' }
+		// Limits are kept only for a mount, and only when one of them is declared.
+		const declared = entry.kind === 'mount' && limits && Object.values(limits).some((value) => value !== undefined) ? structuredClone(limits) : undefined
 
 		this.database.write(() => {
-			this.database.db.query('UPDATE equipment SET name = ?, notes = ?, sensor = ?, archived = ?, revision = ?, updated_at = ? WHERE equipment_id = ?').run(trimmed, notes || null, sensor === undefined || entry.kind !== 'camera' ? null : JSON.stringify(sensor), archived ? 1 : 0, revision + 1, now, id)
+			this.database.db
+				.query('UPDATE equipment SET name = ?, notes = ?, sensor = ?, limits = ?, archived = ?, revision = ?, updated_at = ? WHERE equipment_id = ?')
+				.run(trimmed, notes || null, sensor === undefined || entry.kind !== 'camera' ? null : JSON.stringify(sensor), declared === undefined ? null : JSON.stringify(declared), archived ? 1 : 0, revision + 1, now, id)
 		})
 
 		entry.name = trimmed
@@ -615,6 +642,8 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 		else delete entry.notes
 		if (sensor && entry.kind === 'camera') entry.sensor = structuredClone(sensor)
 		else delete entry.sensor
+		if (declared) entry.limits = declared
+		else delete entry.limits
 		entry.archived = archived
 		entry.revision = revision + 1
 		const value = this.#published(entry)

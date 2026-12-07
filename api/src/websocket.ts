@@ -26,6 +26,7 @@ import type { LiveStackingEvent } from './livestacking'
 import type { MeridianFlipEvent } from './meridianflip'
 import type { MeridianFlipExecutorEvent } from './meridianflipexecutor'
 import type { MeteorShowersChangedEvent } from './meteorshowers'
+import type { MountLimitsStoppedEvent } from './mountlimits'
 import type { PointingModelEvent } from './mountpointing'
 import type { PointingActivationEvent } from './mountpointing.corrections'
 import type { MountPointingEvent } from './mountpointing.sessions'
@@ -82,6 +83,7 @@ export type ServerEvent =
 	| MountRemoteControlEvent
 	| MeridianFlipEvent
 	| SafetyEvent
+	| MountLimitsStoppedEvent
 	| MeridianFlipExecutorEvent
 	| DomeMotionEvent
 	| ExternalToolEvent

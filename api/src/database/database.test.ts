@@ -74,7 +74,7 @@ test('a changed baseline is synchronized table by table, keeping the rows of unc
 	const file = databaseFile()
 	const first = open(file)
 	first.db.run('CREATE TABLE marker (value INTEGER) STRICT')
-	first.db.run("INSERT INTO observing_sites VALUES ('site', 'Home', 0, 0, 0, 'UTC', 0, 1, 0, 0)")
+	first.db.run("INSERT INTO observing_sites VALUES ('site', 'Home', 0, 0, 0, 'UTC', NULL, 0, 1, 0, 0)")
 	first.db.run("UPDATE schema_migrations SET checksum = 'changed' WHERE version = 1")
 	first.close()
 
@@ -94,7 +94,7 @@ test('a changed baseline is synchronized table by table, keeping the rows of unc
 test('a database of another epoch is created again, with a warning', () => {
 	const file = databaseFile()
 	const first = open(file)
-	first.db.run("INSERT INTO observing_sites VALUES ('site', 'Home', 0, 0, 0, 'UTC', 0, 1, 0, 0)")
+	first.db.run("INSERT INTO observing_sites VALUES ('site', 'Home', 0, 0, 0, 'UTC', NULL, 0, 1, 0, 0)")
 	first.db.run(`PRAGMA user_version = ${BASELINE_EPOCH + 1}`)
 	first.close()
 

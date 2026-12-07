@@ -128,6 +128,7 @@ Reading order for a new contributor: the [Glossary](#glossary), the [Architectur
 ### Mount
 
 - [Mount Pointing Model](architecture/mount-pointing-model.md)
+- [Mount Limits](architecture/mount-limits.md)
 - [Meridian Flip Monitor](architecture/meridian-flip-monitor.md)
 - [Meridian Flip Executor](architecture/meridian-flip-executor.md)
 - [Meridian Flip](architecture/meridian-flip.md)

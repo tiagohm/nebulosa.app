@@ -67,7 +67,7 @@ export type NotificationTarget =
 
 // What a notification is about.
 export interface NotificationSource {
-	// Service that reported the occurrence: connection, capture, liveStacking, autofocus, tppa, ipolar, mountPointing, targetCentering, flatWizard, darkLibraryWizard, calibrationLibrary, spiceKernels, guiding, darv, meridianFlip (the Monitor and the Executor), safety, operation, or indi (a global message of an INDI server).
+	// Service that reported the occurrence: connection, capture, liveStacking, autofocus, tppa, ipolar, mountPointing, targetCentering, flatWizard, darkLibraryWizard, calibrationLibrary, spiceKernels, guiding, darv, meridianFlip (the Monitor and the Executor), safety, mountLimits, operation, or indi (a global message of an INDI server).
 	readonly kind: string
 	// Id of the connection involved; absent for an application-wide notification.
 	readonly connectionId?: string
@@ -270,6 +270,18 @@ export class NotificationClassifier {
 				return this.#meridianFlip(event.transition)
 			case 'safety:transition':
 				return this.#safety(event.transition)
+			case 'mountLimits:stopped':
+				return [
+					{
+						key: `mountLimits:${event.connectionId}:${event.deviceId}:${event.at}`,
+						level: 'error',
+						code: 'mountLimits.trackingStopped',
+						title: 'Tracking stopped at a limit',
+						message: `${event.mountName} stopped tracking: it pointed ${event.message}.`,
+						source: { kind: 'mountLimits', connectionId: event.connectionId, endpoint: this.#endpoints.get(event.connectionId), deviceId: event.deviceId },
+						target: { kind: 'equipment', connectionId: event.connectionId, deviceId: event.deviceId },
+					},
+				]
 			case 'meridianFlipExecutor:updated':
 				return this.#meridianFlipExecution(event.execution)
 			case 'meridianFlipExecutor:armed':

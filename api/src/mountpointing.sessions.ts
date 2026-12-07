@@ -29,6 +29,7 @@ import { type EphemerisKernels, NO_EPHEMERIS_KERNELS } from './ephemeris.chain'
 import { type EquipmentResolver, NO_EQUIPMENT } from './equipment'
 import { errorResponse } from './http'
 import type { ImageStore } from './images'
+import type { MountLimits, MountPlanConstraints } from './mountlimits'
 import type { PointingErrorCode, PointingModels } from './mountpointing'
 import { CORRECTION_REFUSALS, correctedCommand } from './mountpointing.corrections'
 import { apparentFromIcrs, type EquatorialPosition, pointingEphemeris, type PointingSite } from './mountpointing.frames'
@@ -314,9 +315,18 @@ function mountRefusal(mount: Mount, equatorialConfirmed: boolean) {
 	return undefined
 }
 
-// Returns the plan of a request at a latitude, leaving the poles out.
-export function pointingPlan({ pattern, count, minimumAltitude, meridianAvoidance }: MountPointingPlanRequest, latitude: Angle): PointingPlan {
-	return planPointingWaypoints({ pattern, count, latitude, minimumAltitude, meridianAvoidance, limits: { declination: [-Math.PI / 2 + POLE_AVOIDANCE, Math.PI / 2 - POLE_AVOIDANCE] } })
+// Returns the plan of a request at a latitude, leaving the poles out and keeping inside the limits of the mount and the
+// horizon of its site when given: the higher minimum and the narrower declination range apply.
+export function pointingPlan({ pattern, count, minimumAltitude, meridianAvoidance }: MountPointingPlanRequest, latitude: Angle, constraints: MountPlanConstraints = {}): PointingPlan {
+	const [south, north] = constraints.declination ?? [-Math.PI / 2, Math.PI / 2]
+	const declination = [Math.max(south, -Math.PI / 2 + POLE_AVOIDANCE), Math.min(north, Math.PI / 2 - POLE_AVOIDANCE)] as const
+	const floor = Math.max(minimumAltitude, constraints.minimumAltitude ?? minimumAltitude)
+	return planPointingWaypoints({ pattern, count, latitude, minimumAltitude: floor, maximumAltitude: constraints.maximumAltitude, meridianAvoidance, horizon: constraints.horizon, limits: { declination } })
+}
+
+// Returns a refusal as a clause, its first letter lowercased, for a warning that names what it is about first.
+function sentence(error: string) {
+	return error.charAt(0).toLowerCase() + error.slice(1)
 }
 
 // Returns the optical evidence of a model from its accepted samples.
@@ -362,6 +372,7 @@ export class MountPointingSessions {
 		readonly auxiliaryDir: string = tmpdir(),
 		readonly kernels: EphemerisKernels = NO_EPHEMERIS_KERNELS,
 		readonly equipment: EquipmentResolver = NO_EQUIPMENT,
+		readonly limits?: Pick<MountLimits, 'refusal' | 'planConstraints'>,
 	) {
 		models.protectWith((modelId) => this.#holds(modelId))
 	}
@@ -390,7 +401,7 @@ export class MountPointingSessions {
 		if (mount instanceof Response) return mount
 		const { latitude, longitude } = mount.geographicCoordinate
 		if (latitude === 0 && longitude === 0) return unsupported(`${mount.name} reports no site`)
-		return Response.json(pointingPlan(plan, latitude))
+		return Response.json(pointingPlan(plan, latitude, this.limits?.planConstraints(mount)))
 	}
 
 	// Starts a session. Responds 202 with MountPointingStartResponse once accepted (a repeated token answers its first
@@ -426,7 +437,7 @@ export class MountPointingSessions {
 		// The samples of a model share one image scale, which judges every new solution and gives its optics.
 		if (continued && (continued.optics.cameraId !== this.equipment.resolvedEquipment({ connectionId, deviceId }) || continued.optics.binning !== request.capture.binX)) return errorResponse('The model was measured with another camera or binning', 409, 'incompatible' satisfies PointingErrorCode)
 
-		const plan = continued ? undefined : pointingPlan(request.plan, site.latitude)
+		const plan = continued ? undefined : pointingPlan(request.plan, site.latitude, this.limits?.planConstraints(mount))
 		if (plan?.waypoints.length === 0) return unsupported('The allowed sky holds no waypoint')
 
 		const mountEquipment = continued ? undefined : this.equipment.resolvedEquipment(request.mount)
@@ -524,7 +535,7 @@ export class MountPointingSessions {
 		// The other pattern, so the targets are not the waypoints the model was fitted on.
 		const { minimumAltitude, meridianAvoidance } = model.plan
 		const plan = { pattern: model.plan.pattern === 'altAzGrid' ? 'goldenSpiral' : 'altAzGrid', count: request.count, minimumAltitude, meridianAvoidance } as const
-		const { waypoints } = pointingPlan(plan, site.latitude)
+		const { waypoints } = pointingPlan(plan, site.latitude, this.limits?.planConstraints(mount))
 		const { token, camera: cameraDevice, mount: mountDevice, capture, solving, settleDelay, revisionId } = request
 
 		const session: Session = {
@@ -724,6 +735,10 @@ export class MountPointingSessions {
 		const lst = localSiderealTime(time, geodeticLocation(site.longitude, site.latitude, 0))
 		const command: EquatorialPosition = { rightAscension: normalizeAngle(lst - waypoint.hourAngle), declination: waypoint.declination }
 
+		// A waypoint planned before the limits or the horizon changed may break them now: it is skipped, never slewed to.
+		const outside = this.limits?.refusal(mount, command.rightAscension, command.declination, time)
+		if (outside) return await this.#giveUp(session, waypoint, commandedAt, command, mount.pierSide, sentence(outside.error))
+
 		this.#update(session, { step: 'slewing' })
 		const slewed = await this.commander.goTo(context, mount, { type: 'JNOW', JNOW: { x: command.rightAscension, y: command.declination } }, { time, tolerance: 0, timeout: SLEW_TIMEOUT })
 		if (!slewed.ok) return slewed
@@ -765,6 +780,12 @@ export class MountPointingSessions {
 			const { lst, target } = targetAt(commandedAt)
 			const command = commandFor(target, commandedAt, lst)
 			if (!command) return successfulOperationResult(undefined)
+			const outside = this.limits?.refusal(mount, command.rightAscension, command.declination)
+
+			if (outside) {
+				this.#warn(session, `Target ${waypoint.index + 1}: ${sentence(outside.error)}.`)
+				return successfulOperationResult(undefined)
+			}
 
 			this.#update(session, { step: 'slewing' })
 			const slewed = await this.commander.goTo(context, mount, { type: 'JNOW', JNOW: { x: command.rightAscension, y: command.declination } }, { tolerance: 0, timeout: SLEW_TIMEOUT })

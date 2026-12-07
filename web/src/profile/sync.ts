@@ -173,7 +173,7 @@ function localUnits(connections: readonly Connection[], sites: readonly Observin
 	}
 
 	for (const { id, name, type, host, port } of connections) add(connectionUnit(id), { name, type, host, port })
-	for (const { id, name, latitude, longitude, elevation, timeZone } of sites) add(siteUnit(id), { name, latitude, longitude, elevation, timeZone })
+	for (const { id, name, latitude, longitude, elevation, timeZone, horizon } of sites) add(siteUnit(id), { name, latitude, longitude, elevation, timeZone, ...(horizon && { horizon }) })
 
 	for (const [sortOrder, { id: profileId, name, connectionId, activeSiteId, equipment, settings }] of profiles.entries()) {
 		add(profileUnit(profileId), { name, connectionId: connectionId ?? null, activeSiteId: activeSiteId ?? null, sortOrder })
@@ -650,9 +650,10 @@ export class WorkspaceSync {
 		const known = this.#revisions.get(key)
 		if (!force && known !== undefined && site.revision < known) return
 		this.#revisions.set(key, site.revision)
-		const { name, latitude, longitude, elevation, timeZone } = site
-		if (index >= 0) this.sites.sites[index] = { id, name, latitude, longitude, elevation, timeZone }
-		else this.sites.sites.push({ id, name, latitude, longitude, elevation, timeZone })
+		const { name, latitude, longitude, elevation, timeZone, horizon } = site
+		const applied = { id, name, latitude, longitude, elevation, timeZone, ...(horizon && { horizon: horizon.map(({ azimuth, altitude }) => ({ azimuth, altitude })) }) }
+		if (index >= 0) this.sites.sites[index] = applied
+		else this.sites.sites.push(applied)
 	}
 
 	// Removes a profile the server no longer holds, unless the tab is creating or changing it (or force), or it is the last

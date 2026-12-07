@@ -1,4 +1,4 @@
-import type { Equipment, EquipmentFields } from 'api'
+import type { Equipment, EquipmentFields, MountLimitDeclaration } from 'api'
 import type { CfaPattern } from 'nebulosa/src/imaging/model/types'
 import { checkEquipmentFields } from './inventory'
 
@@ -21,11 +21,22 @@ export interface Draft {
 	readonly cfa: CfaPattern | typeof MONO
 	// Bits per sample of the ADC, as typed.
 	readonly bits: string
+	// Limits of a mount, in degrees, as typed; blank is not declared.
+	readonly minimumAltitude: string
+	readonly maximumAltitude: string
+	readonly minimumDeclination: string
+	readonly maximumDeclination: string
 	readonly archived: boolean
 }
 
 // Field of a draft that can hold a problem.
-export type DraftField = 'name' | 'width' | 'height' | 'pixelSize' | 'bits'
+export type DraftField = 'name' | 'width' | 'height' | 'pixelSize' | 'bits' | MountLimitField
+
+// Field of a draft holding a limit of a mount.
+export type MountLimitField = keyof MountLimitDeclaration
+
+// Limit fields of a draft, minimum before maximum, altitude before declination.
+export const MOUNT_LIMIT_FIELDS: readonly MountLimitField[] = ['minimumAltitude', 'maximumAltitude', 'minimumDeclination', 'maximumDeclination']
 
 // Why each field of a draft cannot be saved; a field absent is fine.
 export type DraftProblems = { readonly [F in DraftField]?: string }
@@ -50,18 +61,32 @@ export function typedNumber(text: string) {
 }
 
 // Returns the draft of an equipment.
-export function draftOf(record: Pick<Equipment, 'name' | 'notes' | 'sensor' | 'archived'>): Draft {
-	return { name: record.name, notes: record.notes ?? '', width: numberText(record.sensor?.width), height: numberText(record.sensor?.height), pixelSize: numberText(record.sensor?.pixelSize), cfa: record.sensor?.cfa ?? MONO, bits: numberText(record.sensor?.bits), archived: record.archived }
+export function draftOf(record: Pick<Equipment, 'name' | 'notes' | 'sensor' | 'limits' | 'archived'>): Draft {
+	const { limits } = record
+	return {
+		name: record.name,
+		notes: record.notes ?? '',
+		width: numberText(record.sensor?.width),
+		height: numberText(record.sensor?.height),
+		pixelSize: numberText(record.sensor?.pixelSize),
+		cfa: record.sensor?.cfa ?? MONO,
+		bits: numberText(record.sensor?.bits),
+		minimumAltitude: numberText(limits?.minimumAltitude),
+		maximumAltitude: numberText(limits?.maximumAltitude),
+		minimumDeclination: numberText(limits?.minimumDeclination),
+		maximumDeclination: numberText(limits?.maximumDeclination),
+		archived: record.archived,
+	}
 }
 
 // Returns the draft of a new equipment named name, with nothing else declared.
 export function emptyDraft(name: string): Draft {
-	return { name, notes: '', width: '', height: '', pixelSize: '', cfa: MONO, bits: '', archived: false }
+	return { name, notes: '', width: '', height: '', pixelSize: '', cfa: MONO, bits: '', minimumAltitude: '', maximumAltitude: '', minimumDeclination: '', maximumDeclination: '', archived: false }
 }
 
 // Whether two drafts hold the same fields.
 export function sameDraft(a: Draft, b: Draft) {
-	return a.name === b.name && a.notes === b.notes && a.width === b.width && a.height === b.height && a.pixelSize === b.pixelSize && a.cfa === b.cfa && a.bits === b.bits && a.archived === b.archived
+	return a.name === b.name && a.notes === b.notes && a.width === b.width && a.height === b.height && a.pixelSize === b.pixelSize && a.cfa === b.cfa && a.bits === b.bits && a.archived === b.archived && MOUNT_LIMIT_FIELDS.every((field) => a[field] === b[field])
 }
 
 // Whether a draft declares no sensor value at all, its CFA included.
@@ -76,9 +101,10 @@ function pixelsProblem(value: number | undefined) {
 
 // Checks a draft of the equipment of id (an id no equipment has for a new one) against the names of the inventory. The
 // name must be non-blank and unique without regard to case. A camera declares its sensor by width and height together,
-// whole pixels above 0; its pixel size, when given, is above 0 µm, and its bit depth a whole 1 to 32 bits. Every field
-// that is wrong gets its problem, not only the first.
-export function checkDraft(equipment: readonly Pick<Equipment, 'id' | 'name'>[], id: string, draft: Draft, camera: boolean): DraftCheck {
+// whole pixels above 0; its pixel size, when given, is above 0 µm, and its bit depth a whole 1 to 32 bits. A mount
+// declares each limit apart, from −90° to 90°, a minimum at most its maximum. Every field that is wrong gets its
+// problem, not only the first.
+export function checkDraft(equipment: readonly Pick<Equipment, 'id' | 'name'>[], id: string, draft: Draft, camera: boolean, mount: boolean = false): DraftCheck {
 	const problems: { [F in DraftField]?: string } = {}
 	const name = draft.name.trim()
 	const clash = name && equipment.find((entry) => entry.id !== id && entry.name.toLowerCase() === name.toLowerCase())
@@ -98,14 +124,29 @@ export function checkDraft(equipment: readonly Pick<Equipment, 'id' | 'name'>[],
 		if (bits !== undefined && !(Number.isInteger(bits) && bits >= 1 && bits <= 32)) problems.bits = 'Enter a whole bit depth from 1 to 32'
 	}
 
+	const limits: { -readonly [F in MountLimitField]?: number } = {}
+
+	if (mount) {
+		for (const field of MOUNT_LIMIT_FIELDS) {
+			const value = typedNumber(draft[field])
+			if (value === undefined) continue
+			if (Number.isFinite(value) && value >= -90 && value <= 90) limits[field] = value
+			else problems[field] = 'Enter an angle from −90° to 90°'
+		}
+
+		if (limits.minimumAltitude !== undefined && limits.maximumAltitude !== undefined && limits.minimumAltitude > limits.maximumAltitude) problems.maximumAltitude = 'Enter a maximum at least the minimum altitude'
+		if (limits.minimumDeclination !== undefined && limits.maximumDeclination !== undefined && limits.minimumDeclination > limits.maximumDeclination) problems.maximumDeclination = 'Enter a maximum at least the minimum declination'
+	}
+
 	if (Object.values(problems).some((problem) => problem !== undefined)) return { problems }
 	const sensor = declared && width !== undefined && height !== undefined ? { width, height, ...(pixelSize !== undefined && { pixelSize }), ...(draft.cfa !== MONO && { cfa: draft.cfa }), ...(bits !== undefined && { bits }) } : undefined
-	const check = checkEquipmentFields({ equipment }, id, { name: draft.name, notes: draft.notes, ...(sensor && { sensor }), archived: draft.archived })
+	const declaredLimits = Object.keys(limits).length > 0 ? limits : undefined
+	const check = checkEquipmentFields({ equipment }, id, { name: draft.name, notes: draft.notes, ...(sensor && { sensor }), ...(declaredLimits && { limits: declaredLimits }), archived: draft.archived })
 	if (check.ok) return { fields: check.fields, problems: {} }
 	return { problems: check.reason === 'sensor' ? { width: 'A sensor value is out of range' } : { name: check.reason === 'name' ? 'Enter a name' : 'Another equipment has this name' } }
 }
 
 // Returns the first problem of a check, in field order, or undefined.
 export function firstProblem(problems: DraftProblems) {
-	return problems.name ?? problems.width ?? problems.height ?? problems.pixelSize ?? problems.bits
+	return problems.name ?? problems.width ?? problems.height ?? problems.pixelSize ?? problems.bits ?? problems.minimumAltitude ?? problems.maximumAltitude ?? problems.minimumDeclination ?? problems.maximumDeclination
 }

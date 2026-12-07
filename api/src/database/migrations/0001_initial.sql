@@ -62,6 +62,9 @@ CREATE TABLE equipment (
 	-- Sensor of a camera as declared (EquipmentSensor): unbinned width and height in pixels, pixel size in micrometers, CFA
 	-- pattern, and bits per sample; NULL when nobody declared it.
 	sensor TEXT CHECK (sensor IS NULL OR json_valid(sensor)),
+	-- Limits of a mount as declared (MountLimitDeclaration): minimum and maximum altitude and declination, in degrees; NULL
+	-- when nobody declared them.
+	limits TEXT CHECK (limits IS NULL OR json_valid(limits)),
 	-- Whether it is hidden from the choices of the Equipment Setup and the imports (1) or not (0); what refers to it keeps it.
 	archived INTEGER NOT NULL CHECK (archived IN (0, 1)),
 	-- Position in the list, ascending.
@@ -154,6 +157,9 @@ CREATE TABLE observing_sites (
 	elevation REAL NOT NULL CHECK (elevation BETWEEN -500 AND 9000),
 	-- IANA time zone of the site's civil time ('UTC' included).
 	time_zone TEXT NOT NULL CHECK (length(time_zone) > 0),
+	-- Local horizon of obstructions (HorizonPoint[]): azimuths and the minimum altitude there, in degrees, sorted by
+	-- azimuth; NULL when the site has none.
+	horizon TEXT CHECK (horizon IS NULL OR json_valid(horizon)),
 	-- Position in the list, ascending.
 	sort_order INTEGER NOT NULL,
 	-- Revision, increased by every save; >= 1.

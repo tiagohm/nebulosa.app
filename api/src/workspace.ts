@@ -68,6 +68,15 @@ export interface SavedConnectionSaveRequest {
 	readonly revision: number
 }
 
+// Point of the local horizon of an observing site: the lowest altitude the sky is open at an azimuth. Between points the
+// horizon is interpolated linearly in azimuth, around the circle.
+export interface HorizonPoint {
+	// Azimuth, in degrees, north through east, [0, 360).
+	readonly azimuth: number
+	// Minimum altitude the sky is open at that azimuth, in degrees, [-90, 90].
+	readonly altitude: number
+}
+
 // Observing site saved by an operator: a named place shared by every profile.
 export interface ObservingSite {
 	// Id of the site.
@@ -82,6 +91,9 @@ export interface ObservingSite {
 	readonly elevation: number
 	// IANA time zone of the site's civil time ('UTC' included).
 	readonly timeZone: string
+	// Local horizon of obstructions, sorted by azimuth; absent when the site has none. The mount limits apply it to a mount
+	// at the site's position, and the planning tools to their windows.
+	readonly horizon?: readonly HorizonPoint[]
 	// Revision, increased by every save.
 	readonly revision: number
 }
@@ -93,6 +105,8 @@ export interface ObservingSiteSaveRequest {
 	readonly longitude: number
 	readonly elevation: number
 	readonly timeZone: string
+	// Local horizon, kept sorted by azimuth; absent or empty removes it.
+	readonly horizon?: readonly HorizonPoint[]
 	// Revision the site was edited from; 0 to create it.
 	readonly revision: number
 }
@@ -220,11 +234,22 @@ interface SiteRow {
 	readonly longitude: number
 	readonly elevation: number
 	readonly timeZone: string
+	readonly horizon: string | null
 	readonly revision: number
 }
 
 // Columns of observing_sites read as a SiteRow.
-const SITE_COLUMNS = 'id, name, latitude, longitude, elevation, time_zone AS timeZone, revision'
+const SITE_COLUMNS = 'id, name, latitude, longitude, elevation, time_zone AS timeZone, horizon, revision'
+
+// Returns the observing site of a row, its horizon parsed.
+function siteOf({ horizon, ...row }: SiteRow): ObservingSite {
+	return horizon === null ? row : { ...row, horizon: JSON.parse(horizon) as HorizonPoint[] }
+}
+
+// Returns the stored form of a horizon: sorted by azimuth, or null when empty or absent.
+function storedHorizon(horizon: readonly HorizonPoint[] | undefined) {
+	return horizon && horizon.length > 0 ? JSON.stringify(horizon.toSorted((a, b) => a.azimuth - b.azimuth).map(({ azimuth, altitude }) => ({ azimuth, altitude }))) : null
+}
 
 // Row of profiles.
 interface ProfileRow {
@@ -275,7 +300,7 @@ export class Workspace {
 	snapshot(): WorkspaceSnapshot {
 		const { db } = this.database
 		const connections = db.query<ConnectionRow, []>('SELECT id, name, type, host, port, revision FROM saved_connections ORDER BY sort_order, created_at').all()
-		const sites = db.query<SiteRow, []>(`SELECT ${SITE_COLUMNS} FROM observing_sites ORDER BY sort_order, created_at`).all()
+		const sites = this.sites()
 		const profiles = db.query<{ id: string }, []>('SELECT id FROM profiles ORDER BY sort_order, created_at').all()
 		return { connections, sites, profiles: profiles.map(({ id }) => this.profile(id)!) }
 	}
@@ -285,9 +310,15 @@ export class Workspace {
 		return this.database.db.query<ConnectionRow, [string]>('SELECT id, name, type, host, port, revision FROM saved_connections WHERE id = ?').get(id) ?? undefined
 	}
 
+	// Returns every observing site, in list order.
+	sites(): ObservingSite[] {
+		return this.database.db.query<SiteRow, []>(`SELECT ${SITE_COLUMNS} FROM observing_sites ORDER BY sort_order, created_at`).all().map(siteOf)
+	}
+
 	// Returns an observing site, or undefined.
 	site(id: string): ObservingSite | undefined {
-		return this.database.db.query<SiteRow, [string]>(`SELECT ${SITE_COLUMNS} FROM observing_sites WHERE id = ?`).get(id) ?? undefined
+		const row = this.database.db.query<SiteRow, [string]>(`SELECT ${SITE_COLUMNS} FROM observing_sites WHERE id = ?`).get(id)
+		return row ? siteOf(row) : undefined
 	}
 
 	// Returns a profile with everything it keeps, or undefined.
@@ -372,16 +403,16 @@ export class Workspace {
 	}
 
 	// Creates an observing site (revision 0) or edits it from revision. The profiles observing from it keep it.
-	saveSite(id: string, { name, latitude, longitude, elevation, timeZone, revision }: ObservingSiteSaveRequest, now: number = Date.now()): WorkspaceOutcome<ObservingSite> {
+	saveSite(id: string, { name, latitude, longitude, elevation, timeZone, horizon, revision }: ObservingSiteSaveRequest, now: number = Date.now()): WorkspaceOutcome<ObservingSite> {
 		const outcome = this.database.write((): WorkspaceOutcome<ObservingSite> => {
 			const current = this.site(id)
 			if ((current?.revision ?? 0) !== revision) return { status: 'conflict', current: current ?? null }
 
 			if (current) {
-				this.database.db.query('UPDATE observing_sites SET name = ?, latitude = ?, longitude = ?, elevation = ?, time_zone = ?, revision = ?, updated_at = ? WHERE id = ?').run(name, latitude, longitude, elevation, timeZone, revision + 1, now, id)
+				this.database.db.query('UPDATE observing_sites SET name = ?, latitude = ?, longitude = ?, elevation = ?, time_zone = ?, horizon = ?, revision = ?, updated_at = ? WHERE id = ?').run(name, latitude, longitude, elevation, timeZone, storedHorizon(horizon), revision + 1, now, id)
 			} else {
 				const { next } = this.database.db.query<{ next: number }, []>('SELECT coalesce(max(sort_order) + 1, 0) AS next FROM observing_sites').get()!
-				this.database.db.query('INSERT INTO observing_sites (id, name, latitude, longitude, elevation, time_zone, sort_order, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)').run(id, name, latitude, longitude, elevation, timeZone, next, now, now)
+				this.database.db.query('INSERT INTO observing_sites (id, name, latitude, longitude, elevation, time_zone, horizon, sort_order, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)').run(id, name, latitude, longitude, elevation, timeZone, storedHorizon(horizon), next, now, now)
 			}
 
 			return { status: 'saved', value: this.site(id)! }

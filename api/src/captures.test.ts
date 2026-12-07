@@ -11,6 +11,8 @@ import { CameraCaptures, type CaptureEvent, type CaptureFrame, type CaptureFrame
 import { ConnectionManager } from './connection'
 import { AppDatabase } from './database'
 import type { CameraCapabilities } from './devices'
+import { NO_EQUIPMENT } from './equipment'
+import { insertEquipment } from './equipment.fixture'
 import { slotName } from './focusoffsets'
 import { ImageStore } from './images'
 import { type OperationEvent, OperationRegistry } from './operations'
@@ -264,6 +266,54 @@ test('a template names a frame by the filter and the pier side of the devices th
 	await waitUntil(ended)
 	const side = mount.pierSide === 'EAST' || mount.pierSide === 'WEST' ? mount.pierSide : ''
 	expect(readdirSync(directory)).toEqual([sanitizeFileName(`${slotName(wheel, wheel.position)}_${side}_0001`) + '.fit'])
+}, 60000)
+
+test('a saved light records what its capture used, the rotator by its equipment and angle, even when its preview was skipped', async () => {
+	const manager = new ConnectionManager()
+	disposables.push(manager)
+	const { id } = await manager.connect({ type: 'SIMULATOR' })
+	const client = manager.client(id)!
+	const operations = new OperationRegistry(manager.devices, () => {})
+	disposables.push(operations)
+	const images = new ImageStore()
+	const database = AppDatabase.memory()
+	insertEquipment(database, 'camera-equipment', 'camera')
+	insertEquipment(database, 'rotator-equipment', 'rotator')
+	const listed = manager.devices.list(client)
+	const idOf = (type: string) => listed.find((device) => device.type === type)!.id
+	const [cameraId, wheelId, rotatorId] = [idOf('camera'), idOf('wheel'), idOf('rotator')]
+	const equipment = { ...NO_EQUIPMENT, resolvedEquipment: ({ deviceId }: { readonly deviceId: string }) => (deviceId === cameraId ? 'camera-equipment' : deviceId === rotatorId ? 'rotator-equipment' : undefined) }
+	const frameRegistry = new CaptureFrameRegistry(images, () => {}, { database, connected: () => true, equipment })
+	disposables.push(frameRegistry)
+	const captures = new CameraCaptures(
+		manager.devices,
+		(connectionId) => manager.client(connectionId),
+		operations,
+		images,
+		frameRegistry,
+		() => {},
+		mkdtempSync(join(root, 'default-')),
+	)
+	disposables.push(captures)
+	for (const deviceId of [cameraId, wheelId, rotatorId]) manager.devices.switch(client, deviceId, true)
+	const camera = manager.devices.camera(client, cameraId)!
+	const wheel = manager.devices.device(client, 'wheel', wheelId)!
+	const rotator = manager.devices.device(client, 'rotator', rotatorId)!
+	await waitUntil(() => camera.connected && camera.frame.width.max > 0 && wheel.connected && wheel.count > 0 && rotator.connected && operations.available(camera))
+
+	const before = Date.now()
+	captures.start(id, cameraId, request({ exposureMode: 'fixed', count: 2, gain: 30, offset: 5, binX: 2, binY: 2, snoop: { wheel: wheelId, rotator: rotatorId } }))
+	await waitUntil(() => frameRegistry.lights('camera-equipment', before).length === 2, 30000)
+
+	const lights = frameRegistry.lights('camera-equipment', before)
+	expect(lights[0].capture).toEqual({ filter: slotName(wheel, wheel.position), binX: 2, binY: 2, gain: 30, offset: 5, readoutMode: camera.frameFormat, rotator: { equipmentId: 'rotator-equipment', angle: rotator.angle.value } })
+	expect(lights[0].time).toBeLessThanOrEqual(lights[1].time)
+	expect(frameRegistry.lights('camera-equipment', Date.now() + 60000)).toEqual([])
+	expect(frameRegistry.lights('other', before)).toEqual([])
+
+	// Without a preview, the registry learns of a saved frame only through its write, which carries what the capture used.
+	frameRegistry.written({ sessionId: 'skipped', generation: 1, connectionId: id, deviceId: cameraId, cameraName: camera.name, time: Date.now(), frameType: 'LIGHT', path: join(root, 'skipped.fit') }, 'saved', { binX: 1, binY: 1, gain: 0, offset: 0, readoutMode: '' })
+	expect(frameRegistry.lights('camera-equipment', before).find((light) => light.frameId === 'skipped:1')?.capture).toEqual({ binX: 1, binY: 1, gain: 0, offset: 0, readoutMode: '' })
 }, 60000)
 
 test('a failed write fails the capture, marks the frame file as failed, and leaves no file', async () => {

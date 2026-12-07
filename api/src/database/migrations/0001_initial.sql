@@ -330,10 +330,15 @@ CREATE TABLE capture_frames (
 	-- What Frame Metrics measured of the frame (FrameMetrics); NULL when it was not measured.
 	metrics TEXT CHECK (metrics IS NULL OR json_valid(metrics)),
 	-- Absolute path of the saved file; never sent to clients.
-	path TEXT NOT NULL
+	path TEXT NOT NULL,
+	-- What the capture used, from its request and snooped devices rather than the header (FrameCaptureSettings): the filter
+	-- name, binning, gain, offset, readout mode, and the rotator's equipment and mechanical angle in degrees; NULL for a
+	-- frame of another operation.
+	capture TEXT CHECK (capture IS NULL OR json_valid(capture))
 ) STRICT;
 
 CREATE INDEX capture_frames_camera ON capture_frames (camera_id, sequence);
+CREATE INDEX capture_frames_lights ON capture_frames (camera_id, frame_type, time);
 CREATE INDEX capture_frames_device ON capture_frames (connection_id, device_id, sequence);
 CREATE INDEX capture_frames_path ON capture_frames (path);
 

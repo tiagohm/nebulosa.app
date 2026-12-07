@@ -7,6 +7,7 @@ import { type EquipmentResolver, NO_EQUIPMENT } from './equipment'
 import type { FrameMetrics } from './framemetrics.analysis'
 import { errorResponse } from './http'
 import type { ImageAcquisition, ImageInfo, ImageStore } from './images'
+import type { OperationDevice } from './operations'
 import { ClientPresence } from './websocket'
 
 // Capture frame registry: the index of the frames acquired by Camera Capture and the camera operations (the origins of
@@ -95,6 +96,38 @@ export type CaptureFrameOrigin = 'capture' | 'autofocus' | 'tppa' | 'ipolar' | '
 // - restarted: it was only previewed before the server restarted.
 export type CaptureFrameUnavailableReason = 'expired' | 'fileMissing' | 'saveFailed' | 'restarted'
 
+// What a capture used for a frame, recorded from its request and the devices it snoops when the file is written, rather than
+// from the header, which a frame the preview skipped never had read, and which says nothing of the readout mode or the
+// rotator. Angles are degrees.
+export interface FrameCaptureSettings {
+	// Name of the slot of the snooped wheel in place before the exposure; absent without a wheel.
+	readonly filter?: string
+	// Binning, gain, and offset requested.
+	readonly binX: number
+	readonly binY: number
+	readonly gain: number
+	readonly offset: number
+	// Readout mode: the frame format requested, else the one the camera keeps; empty when it has none.
+	readonly readoutMode: string
+	// Snooped rotator: the equipment it resolves to (absent when none), and the mechanical angle it reported, degrees.
+	readonly rotator?: { readonly equipmentId?: string; readonly angle: number }
+}
+
+// What a capture hands to the registry of what it used for a frame: the settings, with the snooped rotator as a device of an
+// open connection, whose equipment the registry resolves.
+export type FrameCaptureInput = Omit<FrameCaptureSettings, 'rotator'> & { readonly rotator?: { readonly device: OperationDevice; readonly angle: number } }
+
+// A saved LIGHT frame of a capture, as matched flats read it.
+export interface LightFrameRecord {
+	readonly frameId: string
+	// Instant the exposure was commanded, Unix milliseconds (UTC).
+	readonly time: number
+	// What the capture used; absent for a frame saved before it was recorded.
+	readonly capture?: FrameCaptureSettings
+	// Acquisition data read from the header; absent for a frame never decoded.
+	readonly acquisition?: ImageAcquisition
+}
+
 // Metadata of a frame, as persisted. Every datum is the one of the acquisition, never changed later.
 interface StoredFrame {
 	// Identity of the frame: the session id and the generation.
@@ -138,6 +171,8 @@ interface StoredFrame {
 	path?: string
 	// State of the write of the file; absent when only previewed.
 	file?: CaptureFileState
+	// What the capture used, recorded when its file was written; absent for a frame of another operation.
+	capture?: FrameCaptureSettings
 }
 
 // Frame of the registry, with what only lives in memory.
@@ -382,11 +417,12 @@ interface FrameRow {
 	readonly acquisition: string | null
 	readonly metrics: string | null
 	readonly path: string
+	readonly capture: string | null
 }
 
 // Returns the saved frame of a row, as restored after a restart.
 function rowFrame(row: FrameRow): FrameEntry {
-	const { frame_id, sequence, connection_id, device_id, camera_name, camera_id, origin, session_id, generation, time, frame_type, width, height, channels, bitpix, cfa, acquisition, metrics, path } = row
+	const { frame_id, sequence, connection_id, device_id, camera_name, camera_id, origin, session_id, generation, time, frame_type, width, height, channels, bitpix, cfa, acquisition, metrics, path, capture } = row
 	const frame: FrameEntry = {
 		frameId: frame_id,
 		origin,
@@ -407,6 +443,7 @@ function rowFrame(row: FrameRow): FrameEntry {
 		acquisition: acquisition === null ? undefined : (JSON.parse(acquisition) as ImageAcquisition),
 		metrics: metrics === null ? undefined : (JSON.parse(metrics) as FrameMetrics),
 		path,
+		...(capture !== null && { capture: JSON.parse(capture) as FrameCaptureSettings }),
 		file: 'saved',
 		revision: sequence,
 		restored: true,
@@ -416,7 +453,7 @@ function rowFrame(row: FrameRow): FrameEntry {
 }
 
 // Values of the row of a saved frame, in the order of the columns of capture_frames.
-function rowValues({ frameId, sequence, connectionId, deviceId, cameraName, cameraId, origin, sessionId, generation, time, frameType, width, height, channels, bitpix, cfa, acquisition, metrics, path }: FrameEntry) {
+function rowValues({ frameId, sequence, connectionId, deviceId, cameraName, cameraId, origin, sessionId, generation, time, frameType, width, height, channels, bitpix, cfa, acquisition, metrics, path, capture }: FrameEntry) {
 	return [
 		frameId,
 		sequence,
@@ -437,6 +474,7 @@ function rowValues({ frameId, sequence, connectionId, deviceId, cameraName, came
 		acquisition === undefined ? null : JSON.stringify(acquisition),
 		metrics === undefined ? null : JSON.stringify(metrics),
 		path ?? '',
+		capture === undefined ? null : JSON.stringify(capture),
 	] as const
 }
 
@@ -714,16 +752,18 @@ export class CaptureFrameRegistry implements Disposable {
 		this.#changed(found.source, found.frame)
 	}
 
-	// Records the outcome of the write of a frame's file. A saved frame joins the saved frames of its camera, and one
-	// the preview skipped becomes a frame of its own, available from its file; a failed frame never joins them, and
-	// one the preview skipped is not recorded.
-	written(frame: Pick<CaptureFrame, 'sessionId' | 'generation' | 'connectionId' | 'deviceId' | 'time' | 'frameType'> & { readonly path: string; readonly cameraName: string }, file: CaptureFileState) {
+	// Records the outcome of the write of a frame's file, with what its capture used. A saved frame joins the saved frames of
+	// its camera, and one the preview skipped becomes a frame of its own, available from its file; a failed frame never joins
+	// them, and one the preview skipped is not recorded.
+	written(frame: Pick<CaptureFrame, 'sessionId' | 'generation' | 'connectionId' | 'deviceId' | 'time' | 'frameType'> & { readonly path: string; readonly cameraName: string }, file: CaptureFileState, input?: FrameCaptureInput) {
 		const { sessionId, generation, connectionId, deviceId, time, frameType, path, cameraName } = frame
 		const frameId = captureFrameId(sessionId, generation)
 		const found = this.#find(frameId)
+		const capture = input && this.#captureSettings(input)
 
 		if (found) {
 			found.frame.file = file
+			if (capture) found.frame.capture = capture
 
 			if (file === 'saved') {
 				remove(found.source.transient, found.frame)
@@ -737,7 +777,7 @@ export class CaptureFrameRegistry implements Disposable {
 		} else if (file === 'saved') {
 			const cameraId = this.#cameras.resolvedEquipment({ connectionId, deviceId })
 			const source = this.#source(connectionId, deviceId, cameraName, cameraId)
-			const entry: FrameEntry = { frameId, origin: 'capture', sequence: ++this.#counter, connectionId, deviceId, cameraName, cameraId, sessionId, generation, time, frameType, path, file, revision: 0, restored: false }
+			const entry: FrameEntry = { frameId, origin: 'capture', sequence: ++this.#counter, connectionId, deviceId, cameraName, cameraId, sessionId, generation, time, frameType, path, file, ...(capture && { capture }), revision: 0, restored: false }
 			this.#save(source, entry)
 			this.#changed(source, entry)
 		}
@@ -767,6 +807,25 @@ export class CaptureFrameRegistry implements Disposable {
 			this.#save(source, entry)
 			this.#changed(source, entry)
 		}
+	}
+
+	// Returns the saved LIGHT frames of the captures of a camera equipment taken at since (Unix milliseconds) or later, oldest
+	// first, with what their captures used and what their headers said.
+	lights(cameraId: string, since: number): LightFrameRecord[] {
+		const rows = this.database.db.query<Pick<FrameRow, 'frame_id' | 'time' | 'capture' | 'acquisition'>, [string, number]>("SELECT frame_id, time, capture, acquisition FROM capture_frames WHERE camera_id = ? AND frame_type = 'LIGHT' AND origin = 'capture' AND time >= ? ORDER BY time").all(cameraId, since)
+		return rows.map(({ frame_id, time, capture, acquisition }) => {
+			const light: { -readonly [K in keyof LightFrameRecord]: LightFrameRecord[K] } = { frameId: frame_id, time }
+			if (capture !== null) light.capture = JSON.parse(capture) as FrameCaptureSettings
+			if (acquisition !== null) light.acquisition = JSON.parse(acquisition) as ImageAcquisition
+			return light
+		})
+	}
+
+	// Returns what a capture used for a frame, with the snooped rotator resolved to its equipment.
+	#captureSettings({ rotator, ...settings }: FrameCaptureInput): FrameCaptureSettings {
+		if (!rotator) return settings
+		const equipmentId = this.#cameras.resolvedEquipment(rotator.device)
+		return { ...settings, rotator: { ...(equipmentId !== undefined && { equipmentId }), angle: rotator.angle } }
 	}
 
 	// Opens a frame for a client: leases its open document, or opens its saved file as a new document and
@@ -990,7 +1049,9 @@ export class CaptureFrameRegistry implements Disposable {
 		try {
 			if (values)
 				this.database.db
-					.query('INSERT OR REPLACE INTO capture_frames (frame_id, sequence, connection_id, device_id, camera_name, camera_id, origin, session_id, generation, time, frame_type, width, height, channels, bitpix, cfa, acquisition, metrics, path) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+					.query(
+						'INSERT OR REPLACE INTO capture_frames (frame_id, sequence, connection_id, device_id, camera_name, camera_id, origin, session_id, generation, time, frame_type, width, height, channels, bitpix, cfa, acquisition, metrics, path, capture) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+					)
 					.run(...values)
 			else this.database.db.query('DELETE FROM capture_frames WHERE frame_id = ?').run(frame.frameId)
 			frame.persisted = encoded

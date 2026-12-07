@@ -7,7 +7,7 @@ import { numericKeyword } from 'nebulosa/src/io/formats/fits/util'
 import { type CameraCaptureHandle, type CameraCaptureSuspension, CameraCapturer, type CameraCapturerFrameGate, type CameraFrameGate, type CameraFramePathRequest, type CameraFramePreparation, writeFrameExclusively } from 'nebulosa/src/observation/capture/capture'
 import type { CameraCaptureListener } from 'nebulosa/src/observation/capture/reporter'
 import { type CameraCaptureEvent, type CameraCaptureStart, type CameraCaptureTime, DEFAULT_CAMERA_CAPTURE_START } from 'nebulosa/src/observation/capture/types'
-import type { CaptureFrameRegistry } from './captureframes'
+import type { CaptureFrameRegistry, FrameCaptureInput } from './captureframes'
 import { type CommandErrorCode, type CommandRefusal, type CommandRequest, refusal, refusalResponse } from './commands'
 import type { CaptureDarkFilter, CaptureDarkFilterErrorCode, CaptureDarkFilterLoan, CaptureDarkFilterPlan, CaptureDarkFilterProgress, CaptureDarkFilters } from './darkfilter'
 import { DEFAULT_DATA_DIRECTORY } from './database'
@@ -408,6 +408,8 @@ const FRAME_HISTORY = 8
 interface FrameRecord {
 	// Instant the frame's exposure was commanded, Unix milliseconds (UTC).
 	readonly time: number
+	// What the capture used for the frame, recorded when its file was named; absent when it saves nothing.
+	readonly capture?: FrameCaptureInput
 	// File the frame is saved to, when saving.
 	readonly path?: string
 	// State of the write of that file, when saving.
@@ -1146,11 +1148,22 @@ export class CameraCaptures implements Disposable {
 	// request snoops; the exclusive write creates its folders. A number a file already has is skipped when the template numbers its frames,
 	// and the session keeps counting from there; otherwise the existing file fails the frame, as it is never replaced.
 	async #framePath(capture: ActiveCapture, { generation, time, camera }: CameraFramePathRequest) {
-		const { output, frameType, object, exposureTime, gain, snoop } = capture.session.request
+		const { output, frameType, object, exposureTime, gain, offset, binX, binY, frameFormat, snoop } = capture.session.request
 		const template = output.filenameTemplate ?? DEFAULT_FILENAME_TEMPLATE
 		const client = camera[CLIENT]
 		const wheel = client && snoop?.wheel ? this.devices.device(client, 'wheel', snoop.wheel) : undefined
 		const mount = client && snoop?.mount ? this.devices.device(client, 'mount', snoop.mount) : undefined
+		const rotator = client && snoop?.rotator ? this.devices.device(client, 'rotator', snoop.rotator) : undefined
+		const filter = wheel?.connected ? slotName(wheel, wheel.position) : undefined
+		const used: FrameCaptureInput = {
+			...(filter !== undefined && { filter }),
+			binX,
+			binY,
+			gain,
+			offset,
+			readoutMode: frameFormat || camera.frameFormat || '',
+			...(rotator?.connected && { rotator: { device: { connectionId: capture.session.connectionId, deviceId: rotator.id }, angle: rotator.angle.value } }),
+		}
 		const fields = {
 			camera: camera.name,
 			type: frameType,
@@ -1160,7 +1173,7 @@ export class CameraCaptures implements Disposable {
 			exposure: exposureTime,
 			gain,
 			temperature: camera.hasThermometer ? camera.temperature : undefined,
-			filter: wheel?.connected ? slotName(wheel, wheel.position) : undefined,
+			filter,
 			pierSide: mount?.connected ? mount.pierSide : undefined,
 		}
 		const extension = output.format === 'XISF' ? 'xisf' : 'fit'
@@ -1176,7 +1189,7 @@ export class CameraCaptures implements Disposable {
 			}
 		}
 
-		capture.frames.set(generation, { time, path, file: 'saving' })
+		capture.frames.set(generation, { time, path, file: 'saving', capture: used })
 		capture.frames.delete(generation - FRAME_HISTORY)
 		this.#writes.set(path, { capture, generation })
 		return path
@@ -1315,7 +1328,7 @@ export class CameraCaptures implements Disposable {
 		if (record) record.file = file
 
 		const { sessionId, connectionId, deviceId, cameraName, request } = capture.session
-		this.frames.written({ sessionId, generation, connectionId, deviceId, cameraName, time: record?.time ?? Date.now(), frameType: request.frameType, path }, file)
+		this.frames.written({ sessionId, generation, connectionId, deviceId, cameraName, time: record?.time ?? Date.now(), frameType: request.frameType, path }, file, record?.capture)
 
 		if (request.frameType === 'LIGHT') {
 			const frameId = `${sessionId}:${generation}`

@@ -2,6 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import type { CommandAccepted } from './commands'
 import { ConnectionManager } from './connection'
 import { AppDatabase } from './database'
@@ -230,3 +231,32 @@ test('the reachability of a target checks the compensated plan and leaves the co
 	expect(commands.mover.position(focuser)).toBe(logical)
 	expect(focuser.position.value).toBe(start + 400)
 }, 40000)
+
+test('moves, compensated ones included, admitted under a reservation, refused to the routes and to another reservation', async () => {
+	const { id, commands, operations, events, focuser, focuserId } = await setup()
+	await saveBacklash(commands, id, focuserId, { enabled: true, mode: 'OVERSHOOT', backlashIn: 0, backlashOut: 80 })
+	const reserved = operations.arbiter.reserve({ id: 'run', kind: 'test' }, [{ key: resourceKey(focuser), device: focuser }])
+	if (!reserved.ok) throw new Error('not reserved')
+	const invocation = { reservation: reserved.reservation }
+	const other = operations.arbiter.reserve({ id: 'other', kind: 'test' }, [])
+	if (!other.ok) throw new Error('not reserved')
+	const target = focuser.position.value + 300
+
+	expect(commands.moveTo(id, focuserId, { token: 'manual', position: target }).status).toBe(409)
+	expect(commands.admitMove(id, focuserId, { token: 'stranger', direction: 'OUT', steps: 10 }, { reservation: other.reservation })).toMatchObject({ ok: false, status: 409, code: 'busy' })
+
+	const to = commands.admitMoveTo(id, focuserId, { token: 'to', position: target }, invocation)
+	if (!to.ok) throw new Error(to.error)
+	expect(await to.admission.finished).toMatchObject({ kind: 'focuser.move', state: 'succeeded' })
+	expect(focuser.position.value).toBe(target)
+	expect(progressOf(events, to.admission.record.operationId)).toEqual([`1/2 Moving to ${target + 80}`, `2/2 Moving to ${target}`])
+
+	const by = commands.admitMove(id, focuserId, { token: 'by', direction: 'IN', steps: 100 }, invocation)
+	if (!by.ok) throw new Error(by.error)
+	expect(await by.admission.finished).toMatchObject({ kind: 'focuser.move', state: 'succeeded' })
+	expect(focuser.position.value).toBe(target - 100)
+
+	other.reservation.release()
+	reserved.reservation.release()
+	expect(operations.available(focuser)).toBeTrue()
+}, 60000)

@@ -1,16 +1,17 @@
 import { RotatorCommander } from 'nebulosa/src/devices/commanders/rotator'
 import type { Rotator } from 'nebulosa/src/devices/indi/device'
 import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
-import { type ClientResolver, type CommandRequest, connectedDevice, findDevice, notFound, settle, startCommand, stateResponse, stopResponse, unsupported, repeatedResponse } from './commands'
+import { admissionResponse, admitCommand, type ClientResolver, type CommandAdmission, type CommandRequest, connectedDevice, findDevice, notFound, refusal, repeatedAdmission, resolveConnected, settle, stateResponse, stopResponse, unsupported } from './commands'
 import type { DeviceRegistry } from './devices'
-import type { OperationRegistry } from './operations'
+import type { OperationRegistry, ToolInvocation } from './operations'
 
 // Field rotator commands of every open connection, over the toolkit's RotatorCommander: a move to a
 // mechanical angle or by an angle, a move home, a sync of the angle, the reversal of the rotation
 // direction, and a stop. Angles are the rotator's mechanical angle in degrees, never a sky position angle.
 // A target outside the range the driver publishes is resolved by the commander, which wraps it into one
 // turn only where the range allows it and otherwise stops at the nearer limit. Moves run as rotator.move
-// and rotator.home operations that resolve once the rotator reports standing at the target. The commander
+// and rotator.home operations that resolve once the rotator reports standing at the target, which a caller inside the
+// process admits under its reservation of the rotator. The commander
 // is shared with the services that turn a rotator inside their own operations (Target Centering), and every
 // sync made here is remembered, in memory, so an angle recorded before it can still be compared with one
 // read after it (scaledAngle).
@@ -76,32 +77,53 @@ export class RotatorCommands implements Disposable {
 
 	// Starts a move to a mechanical angle. Responds 202 with the operation id; 404, 409 disconnected or busy.
 	moveTo(connectionId: string, deviceId: string, request: RotatorMoveToRequest): Response {
-		const repeated = repeatedResponse(this.operations, request)
+		return admissionResponse(this.admitMoveTo(connectionId, deviceId, request))
+	}
+
+	// Admits a move to a mechanical angle, under the invocation's reservation when given (which must then hold the
+	// rotator), and returns its operation, or its refusal as moveTo answers it.
+	admitMoveTo(connectionId: string, deviceId: string, request: RotatorMoveToRequest, invocation?: ToolInvocation): CommandAdmission {
+		const repeated = repeatedAdmission(this.operations, request)
 		if (repeated) return repeated
-		const rotator = connectedDevice(this, connectionId, 'rotator', deviceId, 'Rotator')
-		if (rotator instanceof Response) return rotator
-		return startCommand(this.operations, 'rotator.move', connectionId, rotator, request, () => this.#commander.moveTo(this.operations.coordinator, rotator, request.angle))
+		const resolved = resolveConnected(this, connectionId, 'rotator', deviceId, 'Rotator')
+		if (!resolved.ok) return resolved
+		const rotator = resolved.device
+		return admitCommand(this.operations, 'rotator.move', connectionId, rotator, request, (scope) => this.#commander.moveTo(scope, rotator, request.angle), invocation)
 	}
 
 	// Starts a move by an angle from where the rotator stands when the command starts; answered like
 	// moveTo. A repeated request with the same token never rotates it twice.
 	moveBy(connectionId: string, deviceId: string, request: RotatorMoveByRequest): Response {
-		const repeated = repeatedResponse(this.operations, request)
+		return admissionResponse(this.admitMoveBy(connectionId, deviceId, request))
+	}
+
+	// Admits a move by an angle from where the rotator stands when the command starts, under the invocation's reservation
+	// when given (which must then hold the rotator), and returns its operation, or its refusal as moveBy answers it.
+	admitMoveBy(connectionId: string, deviceId: string, request: RotatorMoveByRequest, invocation?: ToolInvocation): CommandAdmission {
+		const repeated = repeatedAdmission(this.operations, request)
 		if (repeated) return repeated
-		const rotator = connectedDevice(this, connectionId, 'rotator', deviceId, 'Rotator')
-		if (rotator instanceof Response) return rotator
-		return startCommand(this.operations, 'rotator.move', connectionId, rotator, request, () => this.#commander.moveTo(this.operations.coordinator, rotator, rotator.angle.value + request.delta))
+		const resolved = resolveConnected(this, connectionId, 'rotator', deviceId, 'Rotator')
+		if (!resolved.ok) return resolved
+		const rotator = resolved.device
+		return admitCommand(this.operations, 'rotator.move', connectionId, rotator, request, (scope) => this.#commander.moveTo(scope, rotator, rotator.angle.value + request.delta), invocation)
 	}
 
 	// Starts a move to the home position. Responds 202 with the operation id; 404, 409, 422 when the rotator
 	// has no home.
 	home(connectionId: string, deviceId: string, request: CommandRequest): Response {
-		const repeated = repeatedResponse(this.operations, request)
+		return admissionResponse(this.admitHome(connectionId, deviceId, request))
+	}
+
+	// Admits a move to the home position, under the invocation's reservation when given (which must then hold the
+	// rotator), and returns its operation, or its refusal as home answers it.
+	admitHome(connectionId: string, deviceId: string, request: CommandRequest, invocation?: ToolInvocation): CommandAdmission {
+		const repeated = repeatedAdmission(this.operations, request)
 		if (repeated) return repeated
-		const rotator = connectedDevice(this, connectionId, 'rotator', deviceId, 'Rotator')
-		if (rotator instanceof Response) return rotator
-		if (!rotator.canHome) return unsupported('The rotator has no home position')
-		return startCommand(this.operations, 'rotator.home', connectionId, rotator, request, () => this.#commander.home(this.operations.coordinator, rotator))
+		const resolved = resolveConnected(this, connectionId, 'rotator', deviceId, 'Rotator')
+		if (!resolved.ok) return resolved
+		const rotator = resolved.device
+		if (!rotator.canHome) return refusal('The rotator has no home position', 422, 'unsupported')
+		return admitCommand(this.operations, 'rotator.home', connectionId, rotator, request, (scope) => this.#commander.home(scope, rotator), invocation)
 	}
 
 	// Redefines the angle without moving. Responds 204 once the driver reports it, 504 when it never does; 404, 409, 422 when the rotator cannot sync.

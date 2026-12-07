@@ -3,7 +3,7 @@ import type { FailedOperationResult, OperationFailureReason, OperationResult, Op
 import { deviceKey } from 'nebulosa/src/devices/orchestration/resource'
 import type { DeviceRegistry, ManagedDeviceMap, ManagedDeviceType } from './devices'
 import { type ApiError, errorResponse } from './http'
-import type { OperationAdmission, OperationKind, OperationProgressReporter, OperationRegistry, ToolInvocation } from './operations'
+import { type OperationAdmission, type OperationKind, type OperationProgressReporter, type OperationRegistry, settledResult, type ToolInvocation } from './operations'
 
 // HTTP contract shared by the device command services. A command addresses one device of one open
 // connection by its exact id and answers in one of two ways:
@@ -16,7 +16,8 @@ import type { OperationAdmission, OperationKind, OperationProgressReporter, Oper
 // operation of the first one instead of commanding the device again. Every error is { error, code }, with
 // a code from a fixed set the client can rely on and a message meant for people. A service composing commands inside
 // the process admits them instead (admitCommand), under a ToolInvocation when it holds a reservation, and receives the
-// operation it started, whose end it can await, or the refusal a route would answer.
+// operation it started, whose end it can await, or the refusal a route would answer; an immediate command it applies
+// (applyCommand) and awaits its settlement.
 
 // Stable code of a refused or failed command:
 // - notFound: the connection is not open or has no such device.
@@ -79,10 +80,15 @@ export function failureCode(reason: OperationFailureReason): CommandErrorCode {
 	return FAILURES[reason][1]
 }
 
-// Responds with the error of a failed operation; action names the command for the fallback message.
-export function failureResponse({ reason, error }: FailedOperationResult, action: string): Response {
+// Returns the refusal a failed operation is answered with; action names the command for the fallback message.
+export function failureRefusal({ reason, error }: FailedOperationResult, action: string): CommandRefusal {
 	const [status, code] = FAILURES[reason]
-	return errorResponse(reason === 'busy' ? 'The device is busy' : (error ?? `${action} failed (${reason})`), status, code)
+	return refusal(reason === 'busy' ? 'The device is busy' : (error ?? `${action} failed (${reason})`), status, code)
+}
+
+// Responds with the error of a failed operation; action names the command for the fallback message.
+export function failureResponse(result: FailedOperationResult, action: string): Response {
+	return refusalResponse(failureRefusal(result, action))
 }
 
 // Responds 404 for a device the connection does not provide.
@@ -208,6 +214,30 @@ export function admitCommand(operations: OperationRegistry, kind: OperationKind,
 
 	const scope = operations.scope(invocation)
 	return { ok: true, admission: operations.admit(kind, [{ connectionId, deviceId: device.id }], request.token, (report) => start(scope, report)) }
+}
+
+// Outcome of an immediate command a caller inside the process awaited: applied once the device reported the commanded
+// state, or why it was refused before anything was sent or failed after, as a route answers it.
+export type CommandSettlement = { readonly ok: true } | CommandRefusal
+
+// Settlement of an immediate command the device applied.
+const APPLIED: CommandSettlement = { ok: true }
+
+// Applies an immediate command on a device and resolves once the device reported the commanded state, or with its
+// refusal; action names the command for the fallback message of a failure. Under an invocation, a device its reservation
+// does not hold, or that an operation of it holds now (see OperationRegistry.admits), is refused as busy before anything
+// is sent; send receives the scope to command the device under, the invocation's reservation when given, or the process
+// coordinator, which itself refuses a device another operation holds. A command that threw resolves as a failure. Never
+// rejects.
+export async function applyCommand(operations: OperationRegistry, device: Device, action: string, send: (scope: OperationScope) => Promise<OperationResult<unknown>>, invocation?: ToolInvocation): Promise<CommandSettlement> {
+	if (invocation && !operations.admits(device, invocation)) return refusal('The device is busy', 409, 'busy')
+	const outcome = await settledResult(Promise.try(() => send(operations.scope(invocation))))
+	return outcome.ok ? APPLIED : failureRefusal(outcome, action)
+}
+
+// Responds to an immediate command: 204 once applied, or with its refusal.
+export function settlementResponse(settled: CommandSettlement): Response {
+	return settled.ok ? new Response(null, { status: 204 }) : refusalResponse(settled)
 }
 
 // Starts a durable command of a manual request on a device and responds 202 with its operation id, or with its refusal

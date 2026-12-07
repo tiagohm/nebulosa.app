@@ -87,6 +87,46 @@ test('switches the light and sets the brightness, refused while the panel is hel
 	await hold.cancel()
 })
 
+test('cover motions and the panel light and brightness admitted under a reservation, refused to the routes and to another reservation', async () => {
+	const { id, covers, panels, operations, cover, coverId, panel, panelId } = await setup()
+	const reserved = operations.arbiter.reserve({ id: 'run', kind: 'test' }, [
+		{ key: resourceKey(cover), device: cover },
+		{ key: resourceKey(panel), device: panel },
+	])
+	if (!reserved.ok) throw new Error('not reserved')
+	const invocation = { reservation: reserved.reservation }
+	const other = operations.arbiter.reserve({ id: 'other', kind: 'test' }, [])
+	if (!other.ok) throw new Error('not reserved')
+	const stranger = { reservation: other.reservation }
+	const [first, second] = cover.parked ? (['admitOpen', 'admitClose'] as const) : (['admitClose', 'admitOpen'] as const)
+
+	expect(covers.open(id, coverId, { token: 'manual' }).status).toBe(409)
+	expect((await panels.setLight(id, panelId, { enabled: true })).status).toBe(409)
+	expect(covers[first](id, coverId, { token: 'stranger' }, stranger)).toMatchObject({ ok: false, status: 409, code: 'busy' })
+	expect(await panels.applyIntensity(id, panelId, { value: 10 }, stranger)).toMatchObject({ ok: false, status: 409, code: 'busy' })
+
+	for (const [action, token] of [
+		[first, 'first'],
+		[second, 'second'],
+	] as const) {
+		const admitted = covers[action](id, coverId, { token }, invocation)
+		if (!admitted.ok) throw new Error(admitted.error)
+		expect(await admitted.admission.finished).toMatchObject({ kind: action === 'admitOpen' ? 'cover.open' : 'cover.close', state: 'succeeded' })
+		expect(cover.parked).toBe(action === 'admitClose')
+	}
+
+	expect(await panels.applyLight(id, panelId, { enabled: true }, invocation)).toEqual({ ok: true })
+	expect(panel.enabled).toBeTrue()
+	expect(await panels.applyIntensity(id, panelId, { value: 100 }, invocation)).toEqual({ ok: true })
+	expect(panel.intensity.value).toBe(100)
+	expect(await panels.applyLight(id, panelId, { enabled: false }, invocation)).toEqual({ ok: true })
+	expect(panel.enabled).toBeFalse()
+
+	other.reservation.release()
+	reserved.reservation.release()
+	expect(operations.available(cover)).toBeTrue()
+}, 60000)
+
 // Client delivering the properties of a flip-flat cover with a heater channel, as a WandererCover driver
 // does, recording what the registry sends to it and reporting each heater value it is sent back, as the driver does.
 function heatedCover(registry: DeviceRegistry) {

@@ -7,7 +7,30 @@ import { mountTargetEquatorial } from 'nebulosa/src/devices/indi/manager/mount'
 import { failedOperationResult, type OperationContext, type OperationResult, type OperationScope } from 'nebulosa/src/devices/orchestration/operation'
 import { type Angle, deg } from 'nebulosa/src/math/units/angle'
 import { meter } from 'nebulosa/src/math/units/distance'
-import { admissionResponse, admitCommand, busy, type CommandAdmission, type CommandErrorCode, type CommandRefusal, type CommandRequest, disconnected, failureResponse, findDevice, notFound, refusal, resolveConnected, settle, startCommand, stopResponse, unsupported, repeatedResponse, repeatedAdmission } from './commands'
+import {
+	admissionResponse,
+	admitCommand,
+	applyCommand,
+	busy,
+	type CommandAdmission,
+	type CommandErrorCode,
+	type CommandRefusal,
+	type CommandRequest,
+	type CommandSettlement,
+	disconnected,
+	failureResponse,
+	findDevice,
+	notFound,
+	refusal,
+	resolveConnected,
+	settle,
+	settlementResponse,
+	startCommand,
+	stopResponse,
+	unsupported,
+	repeatedResponse,
+	repeatedAdmission,
+} from './commands'
 import type { DeviceRegistry } from './devices'
 import { type EphemerisAttempt, ephemerisUnavailableResponse } from './ephemeris.chain'
 import { errorResponse } from './http'
@@ -26,8 +49,9 @@ import type { SkyObjectRef } from './sky/types'
 // commands.ts and are answered 202 with their operation id; settings are answered once applied. Mount Remote
 // Control (mountremotecontrol.ts) starts gotos and syncs without a request through goToNow and syncNow, which
 // refuse them exactly as the goto and sync routes do. An operation that holds the mount itself, such as Target Centering,
-// sends its own GoTo through goToWithin, with the same refusals and correction; a service composing tools admits a GoTo
-// operation of its own through admitGoTo, under the reservation it holds.
+// sends its own GoTo through goToWithin, with the same refusals and correction; a service composing tools admits a GoTo,
+// a park, an unpark, or a move home of its own through the admit… methods, and switches the tracking and its rate through
+// the apply… methods, under the reservation it holds.
 //
 // A slew to an object resolves the object at the server's real current time, never at a simulated
 // instant, refuses targets below the observer's horizon, and runs
@@ -539,45 +563,73 @@ export class MountCommands implements Disposable {
 	// Starts parking the mount. Responds 202 with the operation id; 404, 409 disconnected or busy, 422 when
 	// the mount cannot park.
 	park(connectionId: string, deviceId: string, request: CommandRequest): Response {
-		const repeated = repeatedResponse(this.operations, request)
+		return admissionResponse(this.admitPark(connectionId, deviceId, request))
+	}
+
+	// Admits parking the mount, under the invocation's reservation when given (which must then hold the mount), and returns
+	// its operation, or its refusal as park answers it.
+	admitPark(connectionId: string, deviceId: string, request: CommandRequest, invocation?: ToolInvocation): CommandAdmission {
+		const repeated = repeatedAdmission(this.operations, request)
 		if (repeated) return repeated
-		const mount = this.#connected(connectionId, deviceId)
-		if (mount instanceof Response) return mount
-		if (!mount.canPark) return unsupported('The mount cannot park')
-		return startCommand(this.operations, 'mount.park', connectionId, mount, request, () => this.#commander.park(this.operations.coordinator, mount))
+		const resolved = resolveConnected(this, connectionId, 'mount', deviceId, 'Mount')
+		if (!resolved.ok) return resolved
+		const mount = resolved.device
+		if (!mount.canPark) return refusal('The mount cannot park', 422, 'unsupported')
+		return admitCommand(this.operations, 'mount.park', connectionId, mount, request, (scope) => this.#commander.park(scope, mount), invocation)
 	}
 
 	// Starts unparking the mount; answered like park.
 	unpark(connectionId: string, deviceId: string, request: CommandRequest): Response {
-		const repeated = repeatedResponse(this.operations, request)
+		return admissionResponse(this.admitUnpark(connectionId, deviceId, request))
+	}
+
+	// Admits unparking the mount, under the invocation's reservation when given (which must then hold the mount), and
+	// returns its operation, or its refusal as unpark answers it.
+	admitUnpark(connectionId: string, deviceId: string, request: CommandRequest, invocation?: ToolInvocation): CommandAdmission {
+		const repeated = repeatedAdmission(this.operations, request)
 		if (repeated) return repeated
-		const mount = this.#connected(connectionId, deviceId)
-		if (mount instanceof Response) return mount
-		if (!mount.canPark) return unsupported('The mount cannot unpark')
-		return startCommand(this.operations, 'mount.unpark', connectionId, mount, request, () => this.#commander.unpark(this.operations.coordinator, mount))
+		const resolved = resolveConnected(this, connectionId, 'mount', deviceId, 'Mount')
+		if (!resolved.ok) return resolved
+		const mount = resolved.device
+		if (!mount.canPark) return refusal('The mount cannot unpark', 422, 'unsupported')
+		return admitCommand(this.operations, 'mount.unpark', connectionId, mount, request, (scope) => this.#commander.unpark(scope, mount), invocation)
 	}
 
 	// Starts a slew to the home position the mount knows. Responds 202 with the operation id; 404, 409
 	// disconnected, parked, or busy, 422 when the mount has no home command.
 	home(connectionId: string, deviceId: string, request: CommandRequest): Response {
-		const repeated = repeatedResponse(this.operations, request)
+		return admissionResponse(this.admitHome(connectionId, deviceId, request))
+	}
+
+	// Admits a slew to the home position, under the invocation's reservation when given (which must then hold the mount),
+	// and returns its operation, or its refusal as home answers it.
+	admitHome(connectionId: string, deviceId: string, request: CommandRequest, invocation?: ToolInvocation): CommandAdmission {
+		const repeated = repeatedAdmission(this.operations, request)
 		if (repeated) return repeated
-		const mount = this.#connected(connectionId, deviceId)
-		if (mount instanceof Response) return mount
-		if (!mount.canHome) return unsupported('The mount cannot go home')
-		if (mount.parked || mount.parking) return errorResponse('The mount is parked', 409, 'unsupported')
-		return startCommand(this.operations, 'mount.home', connectionId, mount, request, () => this.#commander.home(this.operations.coordinator, mount))
+		const resolved = resolveConnected(this, connectionId, 'mount', deviceId, 'Mount')
+		if (!resolved.ok) return resolved
+		const mount = resolved.device
+		if (!mount.canHome) return refusal('The mount cannot go home', 422, 'unsupported')
+		if (mount.parked || mount.parking) return refusal('The mount is parked', 409, 'unsupported')
+		return admitCommand(this.operations, 'mount.home', connectionId, mount, request, (scope) => this.#commander.home(scope, mount), invocation)
 	}
 
 	// Starts the search for the home position by the mount's sensors; answered like home.
 	findHome(connectionId: string, deviceId: string, request: CommandRequest): Response {
-		const repeated = repeatedResponse(this.operations, request)
+		return admissionResponse(this.admitFindHome(connectionId, deviceId, request))
+	}
+
+	// Admits the search for the home position, under the invocation's reservation when given (which must then hold the
+	// mount), and returns its operation, or its refusal as findHome answers it.
+	admitFindHome(connectionId: string, deviceId: string, request: CommandRequest, invocation?: ToolInvocation): CommandAdmission {
+		const repeated = repeatedAdmission(this.operations, request)
 		if (repeated) return repeated
-		const mount = this.#connected(connectionId, deviceId)
-		if (mount instanceof Response) return mount
-		if (!mount.canFindHome) return unsupported('The mount cannot search its home position')
-		if (mount.parked || mount.parking) return errorResponse('The mount is parked', 409, 'unsupported')
-		return startCommand(this.operations, 'mount.findHome', connectionId, mount, request, () => this.#commander.findHome(this.operations.coordinator, mount))
+		const resolved = resolveConnected(this, connectionId, 'mount', deviceId, 'Mount')
+		if (!resolved.ok) return resolved
+		const mount = resolved.device
+		if (!mount.canFindHome) return refusal('The mount cannot search its home position', 422, 'unsupported')
+		if (mount.parked || mount.parking) return refusal('The mount is parked', 409, 'unsupported')
+		return admitCommand(this.operations, 'mount.findHome', connectionId, mount, request, (scope) => this.#commander.findHome(scope, mount), invocation)
 	}
 
 	// Stores the current position as the home position. Responds 204 once applied; 404, 409 disconnected or
@@ -599,21 +651,35 @@ export class MountCommands implements Disposable {
 
 	// Switches tracking and responds 204 once the mount reports the requested state; 404, 409 disconnected,
 	// parked, or busy, 422 when tracking cannot be switched, 504 when the mount did not report it in time.
-	async setTracking(connectionId: string, deviceId: string, { enabled }: MountTrackingRequest): Promise<Response> {
-		const mount = this.#connected(connectionId, deviceId)
-		if (mount instanceof Response) return mount
-		if (!mount.canTracking) return unsupported('The mount cannot switch tracking')
-		if (enabled && (mount.parked || mount.parking)) return errorResponse('The mount is parked', 409, 'unsupported')
-		return await settle(this.#commander.setTracking(this.operations.coordinator, mount, enabled), 'Switching tracking')
+	async setTracking(connectionId: string, deviceId: string, request: MountTrackingRequest): Promise<Response> {
+		return settlementResponse(await this.applyTracking(connectionId, deviceId, request))
+	}
+
+	// Switches tracking under the invocation's reservation when given (which must then hold the mount), and resolves once
+	// the mount reports the requested state, or with its refusal as setTracking answers it. Never rejects.
+	async applyTracking(connectionId: string, deviceId: string, { enabled }: MountTrackingRequest, invocation?: ToolInvocation): Promise<CommandSettlement> {
+		const resolved = resolveConnected(this, connectionId, 'mount', deviceId, 'Mount')
+		if (!resolved.ok) return resolved
+		const mount = resolved.device
+		if (!mount.canTracking) return refusal('The mount cannot switch tracking', 422, 'unsupported')
+		if (enabled && (mount.parked || mount.parking)) return refusal('The mount is parked', 409, 'unsupported')
+		return await applyCommand(this.operations, mount, 'Switching tracking', (scope) => this.#commander.setTracking(scope, mount, enabled), invocation)
 	}
 
 	// Selects the tracking rate. Responds 204 once sent (the new rate arrives as a mount:updated event); 404,
 	// 409 disconnected or busy, 422 for a rate the mount does not offer.
-	async setTrackMode(connectionId: string, deviceId: string, { mode }: MountTrackModeRequest): Promise<Response> {
-		const mount = this.#connected(connectionId, deviceId)
-		if (mount instanceof Response) return mount
-		if (!mount.trackModes.includes(mode)) return errorResponse('Unknown tracking rate', 422, 'invalidParameter')
-		return await settle(this.#commander.setTrackMode(this.operations.coordinator, mount, mode), 'Selecting the tracking rate')
+	async setTrackMode(connectionId: string, deviceId: string, request: MountTrackModeRequest): Promise<Response> {
+		return settlementResponse(await this.applyTrackMode(connectionId, deviceId, request))
+	}
+
+	// Selects the tracking rate under the invocation's reservation when given (which must then hold the mount), and
+	// resolves once sent, or with its refusal as setTrackMode answers it. Never rejects.
+	async applyTrackMode(connectionId: string, deviceId: string, { mode }: MountTrackModeRequest, invocation?: ToolInvocation): Promise<CommandSettlement> {
+		const resolved = resolveConnected(this, connectionId, 'mount', deviceId, 'Mount')
+		if (!resolved.ok) return resolved
+		const mount = resolved.device
+		if (!mount.trackModes.includes(mode)) return refusal('Unknown tracking rate', 422, 'invalidParameter')
+		return await applyCommand(this.operations, mount, 'Selecting the tracking rate', (scope) => this.#commander.setTrackMode(scope, mount, mode), invocation)
 	}
 
 	// Sends a site to the mount, which uses it for its own coordinate conversions. Responds 204 once the driver reports it, 504 when it never does;

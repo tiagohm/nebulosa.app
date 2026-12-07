@@ -5,18 +5,19 @@ import { failedOperationResult, type OperationResult, type OperationScope, succe
 import { abortReason } from 'nebulosa/src/devices/orchestration/operation.wait'
 import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { BacklashCompensator } from 'nebulosa/src/observation/focus/backlash'
-import { type ClientResolver, type CommandRequest, connectedDevice, notFound, findDevice, settle, startCommand, stateResponse, stopResponse, unsupported, repeatedResponse } from './commands'
+import { admissionResponse, admitCommand, type ClientResolver, type CommandAdmission, type CommandRequest, connectedDevice, findDevice, notFound, refusal, repeatedAdmission, resolveConnected, settle, stateResponse, stopResponse, unsupported } from './commands'
 import type { DeviceRegistry } from './devices'
 import { type EquipmentResolver, NO_EQUIPMENT } from './equipment'
 import { type FocuserBacklashConfig, type FocuserBacklashStore, focuserKey, type StoredFocuserBacklash } from './focuserbacklash'
 import { errorResponse } from './http'
-import type { OperationProgressReporter, OperationRegistry } from './operations'
+import type { OperationProgressReporter, OperationRegistry, ToolInvocation } from './operations'
 
 // Focuser commands of every open connection, over the toolkit's FocuserCommander: a move to an absolute
 // position or by a number of steps inward or outward (the commander translates the direction to the
 // driver's convention and keeps the target inside the travel the driver publishes), a sync of the position
 // counter, the reversal of the motion direction, and a stop. Moves run as focuser.move operations that
-// resolve once the focuser reports standing at the target.
+// resolve once the focuser reports standing at the target, which a caller inside the process admits under its
+// reservation of the focuser.
 //
 // Every positioning move of a focuser with absolute positioning goes through the backlash compensation saved
 // for it, snapshotted when the move starts: the toolkit's BacklashCompensator turns the requested (logical)
@@ -161,12 +162,20 @@ export class FocuserCommands implements DeviceHandler<Focuser>, Disposable {
 	// Starts a move to an absolute position of the logical counter. Responds 202 with the operation id; 404,
 	// 409 disconnected or busy, 422 when the focuser has no absolute positioning.
 	moveTo(connectionId: string, deviceId: string, request: FocuserMoveToRequest): Response {
-		const repeated = repeatedResponse(this.operations, request)
+		return admissionResponse(this.admitMoveTo(connectionId, deviceId, request))
+	}
+
+	// Admits a move to an absolute position of the logical counter, compensated as moveTo is, under the invocation's
+	// reservation when given (which must then hold the focuser), and returns its operation, or its refusal as moveTo
+	// answers it.
+	admitMoveTo(connectionId: string, deviceId: string, request: FocuserMoveToRequest, invocation?: ToolInvocation): CommandAdmission {
+		const repeated = repeatedAdmission(this.operations, request)
 		if (repeated) return repeated
-		const focuser = connectedDevice(this, connectionId, 'focuser', deviceId, 'Focuser')
-		if (focuser instanceof Response) return focuser
-		if (!focuser.canAbsoluteMove) return unsupported('The focuser cannot move to a position')
-		return startCommand(this.operations, 'focuser.move', connectionId, focuser, request, (report) => this.#position(this.operations.coordinator, focuser, () => request.position, undefined, report))
+		const resolved = resolveConnected(this, connectionId, 'focuser', deviceId, 'Focuser')
+		if (!resolved.ok) return resolved
+		const focuser = resolved.device
+		if (!focuser.canAbsoluteMove) return refusal('The focuser cannot move to a position', 422, 'unsupported')
+		return admitCommand(this.operations, 'focuser.move', connectionId, focuser, request, (scope, report) => this.#position(scope, focuser, () => request.position, undefined, report), invocation)
 	}
 
 	// Starts a move by a number of steps inward or outward. A compensated focuser moves to the logical position
@@ -174,22 +183,30 @@ export class FocuserCommands implements DeviceHandler<Focuser>, Disposable {
 	// when the focuser has no relative positioning. Answered like moveTo, with 422 when the focuser cannot move
 	// by steps. A repeated request with the same token never moves it twice.
 	move(connectionId: string, deviceId: string, request: FocuserMoveRequest): Response {
-		const repeated = repeatedResponse(this.operations, request)
+		return admissionResponse(this.admitMove(connectionId, deviceId, request))
+	}
+
+	// Admits a move by a number of steps inward or outward, compensated as move is, under the invocation's reservation
+	// when given (which must then hold the focuser), and returns its operation, or its refusal as move answers it.
+	admitMove(connectionId: string, deviceId: string, request: FocuserMoveRequest, invocation?: ToolInvocation): CommandAdmission {
+		const repeated = repeatedAdmission(this.operations, request)
 		if (repeated) return repeated
-		const focuser = connectedDevice(this, connectionId, 'focuser', deviceId, 'Focuser')
-		if (focuser instanceof Response) return focuser
-		if (!focuser.canRelativeMove && !focuser.canAbsoluteMove) return unsupported('The focuser cannot move by steps')
-		const { coordinator } = this.operations
+		const resolved = resolveConnected(this, connectionId, 'focuser', deviceId, 'Focuser')
+		if (!resolved.ok) return resolved
+		const focuser = resolved.device
+		if (!focuser.canRelativeMove && !focuser.canAbsoluteMove) return refusal('The focuser cannot move by steps', 422, 'unsupported')
 		const { direction, steps } = request
 		// Inward decreases the reported position, the convention the commander applies to relative moves.
 		const delta = direction === 'IN' ? -steps : steps
 
-		return startCommand(this.operations, 'focuser.move', connectionId, focuser, request, async (report) => {
+		const start = async (scope: OperationScope, report: OperationProgressReporter) => {
 			const settings = this.#settings(connectionId, focuser)
-			if (settings) return await this.#compensated(coordinator, focuser, settings, () => this.#logicalPosition(focuser) + delta, undefined, report)
-			if (focuser.canRelativeMove) return direction === 'IN' ? await this.#commander.moveIn(coordinator, focuser, steps) : await this.#commander.moveOut(coordinator, focuser, steps)
-			return await this.#commander.moveTo(coordinator, focuser, focuser.position.value + delta)
-		})
+			if (settings) return await this.#compensated(scope, focuser, settings, () => this.#logicalPosition(focuser) + delta, undefined, report)
+			if (focuser.canRelativeMove) return direction === 'IN' ? await this.#commander.moveIn(scope, focuser, steps) : await this.#commander.moveOut(scope, focuser, steps)
+			return await this.#commander.moveTo(scope, focuser, focuser.position.value + delta)
+		}
+
+		return admitCommand(this.operations, 'focuser.move', connectionId, focuser, request, start, invocation)
 	}
 
 	// Redefines the position counter without moving, which also makes the logical position the reported one.

@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
+import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { deg, toDeg } from 'nebulosa/src/math/units/angle'
 import type { CommandAccepted } from './commands'
 import { ConnectionManager } from './connection'
@@ -132,3 +133,51 @@ test('a manual rotation runs while renewed and stops on release or when its leas
 	expect(motionSession(motions, 'lost')).toMatchObject({ reason: 'timeout' })
 	expect(commands.motions()).toBeEmpty()
 }, 30000)
+
+test('motions, the shutter, park, and slaving admitted under a reservation, refused to the routes and to another reservation', async () => {
+	const { id, commands, operations, dome, domeId } = await setup()
+	const reserved = operations.arbiter.reserve({ id: 'run', kind: 'test' }, [{ key: resourceKey(dome), device: dome }])
+	if (!reserved.ok) throw new Error('not reserved')
+	const invocation = { reservation: reserved.reservation }
+	const other = operations.arbiter.reserve({ id: 'other', kind: 'test' }, [])
+	if (!other.ok) throw new Error('not reserved')
+	const stranger = { reservation: other.reservation }
+	const target = (toDeg(dome.azimuth.value) + 30) % 360
+
+	expect(commands.shutter(id, domeId, { token: 'manual', open: true }).status).toBe(409)
+	expect((await commands.setSlaving(id, domeId, { enabled: true })).status).toBe(409)
+	expect(commands.admitSlew(id, domeId, { token: 'stranger', azimuth: target }, stranger)).toMatchObject({ ok: false, status: 409, code: 'busy' })
+	expect(await commands.applySlaving(id, domeId, { enabled: true }, stranger)).toMatchObject({ ok: false, status: 409, code: 'busy' })
+
+	expect(await commands.applySlaving(id, domeId, { enabled: true }, invocation)).toEqual({ ok: true })
+	expect(dome.slaved).toBeTrue()
+	expect(commands.admitSlew(id, domeId, { token: 'slaved', azimuth: target }, invocation)).toMatchObject({ ok: false, status: 409, code: 'unsupported' })
+	expect(await commands.applySlaving(id, domeId, { enabled: false }, invocation)).toEqual({ ok: true })
+
+	const slew = commands.admitSlew(id, domeId, { token: 'slew', azimuth: target }, invocation)
+	if (!slew.ok) throw new Error(slew.error)
+	expect(await slew.admission.finished).toMatchObject({ kind: 'dome.slew', state: 'succeeded' })
+	expect(Math.abs(toDeg(dome.azimuth.value) - target)).toBeLessThan(2)
+
+	const open = commands.admitShutter(id, domeId, { token: 'open', open: true }, invocation)
+	if (!open.ok) throw new Error(open.error)
+	expect(await open.admission.finished).toMatchObject({ kind: 'dome.shutter', state: 'succeeded' })
+	expect(dome.shutterState).toBe('OPEN')
+	const close = commands.admitShutter(id, domeId, { token: 'close', open: false }, invocation)
+	if (!close.ok) throw new Error(close.error)
+	expect(await close.admission.finished).toMatchObject({ state: 'succeeded' })
+	expect(dome.shutterState).toBe('CLOSED')
+
+	const park = commands.admitPark(id, domeId, { token: 'park' }, invocation)
+	if (!park.ok) throw new Error(park.error)
+	expect(await park.admission.finished).toMatchObject({ kind: 'dome.park', state: 'succeeded' })
+	expect(dome.parked).toBeTrue()
+	const unpark = commands.admitUnpark(id, domeId, { token: 'unpark' }, invocation)
+	if (!unpark.ok) throw new Error(unpark.error)
+	expect(await unpark.admission.finished).toMatchObject({ kind: 'dome.unpark', state: 'succeeded' })
+	expect(dome.parked).toBeFalse()
+
+	other.reservation.release()
+	reserved.reservation.release()
+	expect(operations.available(dome)).toBeTrue()
+}, 120000)

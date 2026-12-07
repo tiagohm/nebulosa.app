@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
+import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import type { CommandAccepted } from './commands'
 import { ConnectionManager } from './connection'
 import { type OperationEvent, OperationRegistry } from './operations'
@@ -67,3 +68,37 @@ test('stop ends a move, and sync and reverse follow the capabilities', async () 
 	expect((await commands.reverse(id, rotatorId, { enabled: true })).status).toBe(rotator.canReverse ? 204 : 422)
 	expect(commands.home(id, rotatorId, { token: 'home' }).status).toBe(rotator.canHome ? 202 : 422)
 }, 40000)
+
+test('moves admitted under a reservation, refused to the routes and to another reservation', async () => {
+	const { id, commands, operations, rotator, rotatorId } = await setup()
+	const reserved = operations.arbiter.reserve({ id: 'run', kind: 'test' }, [{ key: resourceKey(rotator), device: rotator }])
+	if (!reserved.ok) throw new Error('not reserved')
+	const invocation = { reservation: reserved.reservation }
+	const other = operations.arbiter.reserve({ id: 'other', kind: 'test' }, [])
+	if (!other.ok) throw new Error('not reserved')
+
+	expect(commands.moveTo(id, rotatorId, { token: 'manual', angle: 40 }).status).toBe(409)
+	expect(commands.admitMoveTo(id, rotatorId, { token: 'stranger', angle: 40 }, { reservation: other.reservation })).toMatchObject({ ok: false, status: 409, code: 'busy' })
+
+	const to = commands.admitMoveTo(id, rotatorId, { token: 'to', angle: 40 }, invocation)
+	if (!to.ok) throw new Error(to.error)
+	expect(await to.admission.finished).toMatchObject({ kind: 'rotator.move', state: 'succeeded' })
+	expect(rotator.angle.value).toBeCloseTo(40, 1)
+
+	const by = commands.admitMoveBy(id, rotatorId, { token: 'by', delta: -15 }, invocation)
+	if (!by.ok) throw new Error(by.error)
+	expect(await by.admission.finished).toMatchObject({ kind: 'rotator.move', state: 'succeeded' })
+	expect(rotator.angle.value).toBeCloseTo(25, 1)
+
+	const home = commands.admitHome(id, rotatorId, { token: 'home' }, invocation)
+	if (rotator.canHome) {
+		if (!home.ok) throw new Error(home.error)
+		expect(await home.admission.finished).toMatchObject({ kind: 'rotator.home', state: 'succeeded' })
+	} else {
+		expect(home).toMatchObject({ ok: false, status: 422, code: 'unsupported' })
+	}
+
+	other.reservation.release()
+	reserved.reservation.release()
+	expect(operations.available(rotator)).toBeTrue()
+}, 60000)

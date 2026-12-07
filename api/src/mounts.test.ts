@@ -707,3 +707,46 @@ test('a meridian flip admitted under a reservation always commands the frozen ta
 	expect(await repeated.result).toBe(result)
 	reserved.reservation.release()
 })
+
+test('park, unpark, home, and tracking admitted under a reservation, refused to the routes and to another reservation', async () => {
+	const { manager, id, client, commands, operations, mountId } = await setup()
+	const mount = await connectMount(manager, client, mountId)
+	await waitUntil(() => mount.canHome && mount.canPark && mount.canTracking)
+	const reserved = operations.arbiter.reserve({ id: 'run', kind: 'test' }, [{ key: resourceKey(mount), device: mount }])
+	if (!reserved.ok) throw new Error('not reserved')
+	const invocation = { reservation: reserved.reservation }
+	const other = operations.arbiter.reserve({ id: 'other', kind: 'test' }, [])
+	if (!other.ok) throw new Error('not reserved')
+	const stranger = { reservation: other.reservation }
+
+	expect(commands.park(id, mountId, { token: 'manual' }).status).toBe(409)
+	expect((await commands.setTracking(id, mountId, { enabled: true })).status).toBe(409)
+	expect(commands.admitHome(id, mountId, { token: 'stranger' }, stranger)).toMatchObject({ ok: false, status: 409, code: 'busy' })
+	expect(await commands.applyTracking(id, mountId, { enabled: true }, stranger)).toMatchObject({ ok: false, status: 409, code: 'busy' })
+
+	expect(await commands.applyTracking(id, mountId, { enabled: true }, invocation)).toEqual({ ok: true })
+	expect(mount.tracking).toBeTrue()
+	expect(await commands.applyTrackMode(id, mountId, { mode: 'LUNAR' }, invocation)).toEqual({ ok: true })
+	await waitUntil(() => mount.trackMode === 'LUNAR')
+
+	const home = commands.admitHome(id, mountId, { token: 'home' }, invocation)
+	if (!home.ok) throw new Error(home.error)
+	expect(await home.admission.finished).toMatchObject({ kind: 'mount.home', state: 'succeeded' })
+
+	const park = commands.admitPark(id, mountId, { token: 'park' }, invocation)
+	if (!park.ok) throw new Error(park.error)
+	const repeated = commands.admitPark(id, mountId, { token: 'park' }, invocation)
+	expect(repeated).toMatchObject({ ok: true, admission: { repeated: true, record: { operationId: park.admission.record.operationId } } })
+	expect(await park.admission.finished).toMatchObject({ kind: 'mount.park', state: 'succeeded' })
+	expect(mount.parked).toBeTrue()
+	expect(await commands.applyTracking(id, mountId, { enabled: true }, invocation)).toMatchObject({ ok: false, status: 409, code: 'unsupported' })
+
+	const unpark = commands.admitUnpark(id, mountId, { token: 'unpark' }, invocation)
+	if (!unpark.ok) throw new Error(unpark.error)
+	expect(await unpark.admission.finished).toMatchObject({ kind: 'mount.unpark', state: 'succeeded' })
+	expect(mount.parked).toBeFalse()
+
+	other.reservation.release()
+	reserved.reservation.release()
+	expect(operations.available(mount)).toBeTrue()
+}, 90000)

@@ -2,11 +2,31 @@ import { DomeCommander } from 'nebulosa/src/devices/commanders/dome'
 import type { Dome, DomeDirection } from 'nebulosa/src/devices/indi/device'
 import type { OperationContext, OperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { deg } from 'nebulosa/src/math/units/angle'
-import { type ClientResolver, type CommandRequest, connectedDevice, findDevice, notFound, settle, startCommand, stateResponse, stopResponse, unsupported, repeatedResponse } from './commands'
+import {
+	admissionResponse,
+	admitCommand,
+	applyCommand,
+	type ClientResolver,
+	type CommandAdmission,
+	type CommandRefusal,
+	type CommandRequest,
+	type CommandSettlement,
+	connectedDevice,
+	findDevice,
+	notFound,
+	refusal,
+	repeatedAdmission,
+	resolveConnected,
+	settle,
+	settlementResponse,
+	stateResponse,
+	stopResponse,
+	unsupported,
+} from './commands'
 import type { DeviceRegistry } from './devices'
 import { errorResponse } from './http'
 import { DEFAULT_LEASE_OPTIONS, type LeasedMotion, LeasedMotions, type LeasedSession, type LeasedStartResponse, type LeaseOptions } from './leases'
-import type { OperationRegistry } from './operations'
+import type { OperationRegistry, ToolInvocation } from './operations'
 
 // Dome commands of every open connection, over the toolkit's DomeCommander: a slew to an azimuth, a
 // rotation by an angle, a move of the shutter to an altitude, a search for the home position, park and
@@ -16,6 +36,7 @@ import type { OperationRegistry } from './operations'
 // the commanded state; while the driver slaves the dome to the mount, the commander refuses every motion,
 // so slaving has to be switched off first. Manual rotation is a press held by a lease, exactly like a
 // mount nudge (leases.ts), run as a dome.move operation; its sessions are published as dome:motion events.
+// A caller inside the process admits the motions and the slaving under its reservation of the dome.
 // The interlocks of the driver are respected: nothing here bypasses a refusal of the commander.
 
 // Body of POST /api/connections/:id/domes/:deviceId/slew.
@@ -91,19 +112,22 @@ export type DomeMotionEvent = { readonly type: 'dome:motion'; readonly session: 
 // Receiver of manual rotation events.
 export type DomeMotionListener = (event: DomeMotionEvent) => void
 
+// Why a slaved dome refuses a motion: the driver moves it after the mount until slaving is switched off.
+const SLAVED = 'The dome follows the mount; switch slaving off first'
+
 // Returns why a dome cannot rotate manually now, or undefined when it can.
 function motionRefusal(dome: Dome): Response | undefined {
 	if (!dome.connected) return errorResponse('The dome is disconnected', 409, 'disconnected')
 	if (!dome.canMove) return unsupported('The dome cannot rotate manually')
-	if (dome.slaved) return errorResponse('The dome follows the mount; switch slaving off first', 409, 'unsupported')
+	if (dome.slaved) return errorResponse(SLAVED, 409, 'unsupported')
 	if (dome.parked || dome.parking) return errorResponse('The dome is parked', 409, 'unsupported')
 	return undefined
 }
 
 // Returns why a dome cannot start a motion now, or undefined when it can.
-function slewRefusal(dome: Dome): Response | undefined {
-	if (dome.slaved) return errorResponse('The dome follows the mount; switch slaving off first', 409, 'unsupported')
-	if (dome.parked || dome.parking) return errorResponse('The dome is parked', 409, 'unsupported')
+function slewRefusal(dome: Dome): CommandRefusal | undefined {
+	if (dome.slaved) return refusal(SLAVED, 409, 'unsupported')
+	if (dome.parked || dome.parking) return refusal('The dome is parked', 409, 'unsupported')
 	return undefined
 }
 
@@ -141,87 +165,142 @@ export class DomeCommands implements Disposable {
 	// Starts a slew to an azimuth. Responds 202 with the operation id; 404, 409 disconnected, slaved,
 	// parked, or busy, 422 when the dome cannot slew to an azimuth.
 	slew(connectionId: string, deviceId: string, request: DomeSlewRequest): Response {
-		const repeated = repeatedResponse(this.operations, request)
+		return admissionResponse(this.admitSlew(connectionId, deviceId, request))
+	}
+
+	// Admits a slew to an azimuth, under the invocation's reservation when given (which must then hold the dome), and
+	// returns its operation, or its refusal as slew answers it.
+	admitSlew(connectionId: string, deviceId: string, request: DomeSlewRequest, invocation?: ToolInvocation): CommandAdmission {
+		const repeated = repeatedAdmission(this.operations, request)
 		if (repeated) return repeated
-		const dome = this.#connected(connectionId, deviceId)
-		if (dome instanceof Response) return dome
-		if (!dome.canSetAzimuth) return unsupported('The dome cannot slew to an azimuth')
-		return slewRefusal(dome) ?? startCommand(this.operations, 'dome.slew', connectionId, dome, request, () => this.#commander.moveTo(this.operations.coordinator, dome, deg(request.azimuth)))
+		const resolved = resolveConnected(this, connectionId, 'dome', deviceId, 'Dome')
+		if (!resolved.ok) return resolved
+		const dome = resolved.device
+		if (!dome.canSetAzimuth) return refusal('The dome cannot slew to an azimuth', 422, 'unsupported')
+		return slewRefusal(dome) ?? admitCommand(this.operations, 'dome.slew', connectionId, dome, request, (scope) => this.#commander.moveTo(scope, dome, deg(request.azimuth)), invocation)
 	}
 
 	// Starts a rotation by an angle; answered like slew, with 422 when the dome cannot rotate by an angle. A
 	// repeated request with the same token never rotates it twice.
 	moveBy(connectionId: string, deviceId: string, request: DomeMoveByRequest): Response {
-		const repeated = repeatedResponse(this.operations, request)
+		return admissionResponse(this.admitMoveBy(connectionId, deviceId, request))
+	}
+
+	// Admits a rotation by an angle, under the invocation's reservation when given (which must then hold the dome), and
+	// returns its operation, or its refusal as moveBy answers it.
+	admitMoveBy(connectionId: string, deviceId: string, request: DomeMoveByRequest, invocation?: ToolInvocation): CommandAdmission {
+		const repeated = repeatedAdmission(this.operations, request)
 		if (repeated) return repeated
-		const dome = this.#connected(connectionId, deviceId)
-		if (dome instanceof Response) return dome
-		if (!dome.canRelativeMove) return unsupported('The dome cannot rotate by an angle')
-		return slewRefusal(dome) ?? startCommand(this.operations, 'dome.slew', connectionId, dome, request, () => this.#commander.moveBy(this.operations.coordinator, dome, deg(request.delta)))
+		const resolved = resolveConnected(this, connectionId, 'dome', deviceId, 'Dome')
+		if (!resolved.ok) return resolved
+		const dome = resolved.device
+		if (!dome.canRelativeMove) return refusal('The dome cannot rotate by an angle', 422, 'unsupported')
+		return slewRefusal(dome) ?? admitCommand(this.operations, 'dome.slew', connectionId, dome, request, (scope) => this.#commander.moveBy(scope, dome, deg(request.delta)), invocation)
 	}
 
 	// Starts a move of the shutter to an altitude; answered like slew, with 422 when the dome cannot.
 	moveToAltitude(connectionId: string, deviceId: string, request: DomeAltitudeRequest): Response {
-		const repeated = repeatedResponse(this.operations, request)
+		return admissionResponse(this.admitMoveToAltitude(connectionId, deviceId, request))
+	}
+
+	// Admits a move of the shutter to an altitude, under the invocation's reservation when given (which must then hold the
+	// dome), and returns its operation, or its refusal as moveToAltitude answers it.
+	admitMoveToAltitude(connectionId: string, deviceId: string, request: DomeAltitudeRequest, invocation?: ToolInvocation): CommandAdmission {
+		const repeated = repeatedAdmission(this.operations, request)
 		if (repeated) return repeated
-		const dome = this.#connected(connectionId, deviceId)
-		if (dome instanceof Response) return dome
-		if (!dome.canSetAltitude) return unsupported('The dome cannot move its shutter to an altitude')
-		return slewRefusal(dome) ?? startCommand(this.operations, 'dome.slew', connectionId, dome, request, () => this.#commander.moveToAltitude(this.operations.coordinator, dome, deg(request.altitude)))
+		const resolved = resolveConnected(this, connectionId, 'dome', deviceId, 'Dome')
+		if (!resolved.ok) return resolved
+		const dome = resolved.device
+		if (!dome.canSetAltitude) return refusal('The dome cannot move its shutter to an altitude', 422, 'unsupported')
+		return slewRefusal(dome) ?? admitCommand(this.operations, 'dome.slew', connectionId, dome, request, (scope) => this.#commander.moveToAltitude(scope, dome, deg(request.altitude)), invocation)
 	}
 
 	// Starts the search for the home position. Responds 202 with the operation id; 404, 409, 422 when the
 	// dome cannot search it.
 	home(connectionId: string, deviceId: string, request: CommandRequest): Response {
-		const repeated = repeatedResponse(this.operations, request)
+		return admissionResponse(this.admitHome(connectionId, deviceId, request))
+	}
+
+	// Admits the search for the home position, under the invocation's reservation when given (which must then hold the
+	// dome), and returns its operation, or its refusal as home answers it.
+	admitHome(connectionId: string, deviceId: string, request: CommandRequest, invocation?: ToolInvocation): CommandAdmission {
+		const repeated = repeatedAdmission(this.operations, request)
 		if (repeated) return repeated
-		const dome = this.#connected(connectionId, deviceId)
-		if (dome instanceof Response) return dome
-		if (!dome.canFindHome) return unsupported('The dome cannot search its home position')
-		return slewRefusal(dome) ?? startCommand(this.operations, 'dome.home', connectionId, dome, request, () => this.#commander.home(this.operations.coordinator, dome))
+		const resolved = resolveConnected(this, connectionId, 'dome', deviceId, 'Dome')
+		if (!resolved.ok) return resolved
+		const dome = resolved.device
+		if (!dome.canFindHome) return refusal('The dome cannot search its home position', 422, 'unsupported')
+		return slewRefusal(dome) ?? admitCommand(this.operations, 'dome.home', connectionId, dome, request, (scope) => this.#commander.home(scope, dome), invocation)
 	}
 
 	// Starts parking. Responds 202 with the operation id; 404, 409 disconnected, slaved, or busy, 422 when the
 	// dome cannot park.
 	park(connectionId: string, deviceId: string, request: CommandRequest): Response {
-		const repeated = repeatedResponse(this.operations, request)
+		return admissionResponse(this.admitPark(connectionId, deviceId, request))
+	}
+
+	// Admits parking, under the invocation's reservation when given (which must then hold the dome), and returns its
+	// operation, or its refusal as park answers it.
+	admitPark(connectionId: string, deviceId: string, request: CommandRequest, invocation?: ToolInvocation): CommandAdmission {
+		const repeated = repeatedAdmission(this.operations, request)
 		if (repeated) return repeated
-		const dome = this.#connected(connectionId, deviceId)
-		if (dome instanceof Response) return dome
-		if (!dome.canPark) return unsupported('The dome cannot park')
-		if (dome.slaved) return errorResponse('The dome follows the mount; switch slaving off first', 409, 'unsupported')
-		return startCommand(this.operations, 'dome.park', connectionId, dome, request, () => this.#commander.park(this.operations.coordinator, dome))
+		const resolved = resolveConnected(this, connectionId, 'dome', deviceId, 'Dome')
+		if (!resolved.ok) return resolved
+		const dome = resolved.device
+		if (!dome.canPark) return refusal('The dome cannot park', 422, 'unsupported')
+		if (dome.slaved) return refusal(SLAVED, 409, 'unsupported')
+		return admitCommand(this.operations, 'dome.park', connectionId, dome, request, (scope) => this.#commander.park(scope, dome), invocation)
 	}
 
 	// Starts unparking; answered like park, with 422 when the dome cannot unpark.
 	unpark(connectionId: string, deviceId: string, request: CommandRequest): Response {
-		const repeated = repeatedResponse(this.operations, request)
+		return admissionResponse(this.admitUnpark(connectionId, deviceId, request))
+	}
+
+	// Admits unparking, under the invocation's reservation when given (which must then hold the dome), and returns its
+	// operation, or its refusal as unpark answers it.
+	admitUnpark(connectionId: string, deviceId: string, request: CommandRequest, invocation?: ToolInvocation): CommandAdmission {
+		const repeated = repeatedAdmission(this.operations, request)
 		if (repeated) return repeated
-		const dome = this.#connected(connectionId, deviceId)
-		if (dome instanceof Response) return dome
-		if (!dome.canUnpark) return unsupported('The dome cannot unpark')
-		return startCommand(this.operations, 'dome.unpark', connectionId, dome, request, () => this.#commander.unpark(this.operations.coordinator, dome))
+		const resolved = resolveConnected(this, connectionId, 'dome', deviceId, 'Dome')
+		if (!resolved.ok) return resolved
+		const dome = resolved.device
+		if (!dome.canUnpark) return refusal('The dome cannot unpark', 422, 'unsupported')
+		return admitCommand(this.operations, 'dome.unpark', connectionId, dome, request, (scope) => this.#commander.unpark(scope, dome), invocation)
 	}
 
 	// Starts opening or closing the shutter. Responds 202 with the operation id; 404, 409, 422 when the dome
 	// has no shutter it can command.
 	shutter(connectionId: string, deviceId: string, request: DomeShutterRequest): Response {
-		const repeated = repeatedResponse(this.operations, request)
+		return admissionResponse(this.admitShutter(connectionId, deviceId, request))
+	}
+
+	// Admits opening or closing the shutter, under the invocation's reservation when given (which must then hold the
+	// dome), and returns its operation, or its refusal as shutter answers it.
+	admitShutter(connectionId: string, deviceId: string, request: DomeShutterRequest, invocation?: ToolInvocation): CommandAdmission {
+		const repeated = repeatedAdmission(this.operations, request)
 		if (repeated) return repeated
-		const dome = this.#connected(connectionId, deviceId)
-		if (dome instanceof Response) return dome
-		if (!dome.hasShutter || !dome.canSetShutter) return unsupported('The dome has no shutter it can open or close')
-		const { coordinator } = this.operations
-		return startCommand(this.operations, 'dome.shutter', connectionId, dome, request, () => (request.open ? this.#commander.openShutter(coordinator, dome) : this.#commander.closeShutter(coordinator, dome)))
+		const resolved = resolveConnected(this, connectionId, 'dome', deviceId, 'Dome')
+		if (!resolved.ok) return resolved
+		const dome = resolved.device
+		if (!dome.hasShutter || !dome.canSetShutter) return refusal('The dome has no shutter it can open or close', 422, 'unsupported')
+		return admitCommand(this.operations, 'dome.shutter', connectionId, dome, request, (scope) => (request.open ? this.#commander.openShutter(scope, dome) : this.#commander.closeShutter(scope, dome)), invocation)
 	}
 
 	// Switches the driver's slaving to the mount and responds 204 once the dome reports it; 404, 409, 422
 	// when the driver cannot slave the dome.
-	async setSlaving(connectionId: string, deviceId: string, { enabled }: DomeSlavingRequest): Promise<Response> {
-		const dome = this.#connected(connectionId, deviceId)
-		if (dome instanceof Response) return dome
-		if (!dome.canSlave) return unsupported('The dome cannot follow the mount')
-		return await settle(this.#commander.slave(this.operations.coordinator, dome, enabled), 'Switching slaving')
+	async setSlaving(connectionId: string, deviceId: string, request: DomeSlavingRequest): Promise<Response> {
+		return settlementResponse(await this.applySlaving(connectionId, deviceId, request))
+	}
+
+	// Switches the driver's slaving to the mount under the invocation's reservation when given (which must then hold the
+	// dome), and resolves once the dome reports it, or with its refusal as setSlaving answers it. Never rejects.
+	async applySlaving(connectionId: string, deviceId: string, { enabled }: DomeSlavingRequest, invocation?: ToolInvocation): Promise<CommandSettlement> {
+		const resolved = resolveConnected(this, connectionId, 'dome', deviceId, 'Dome')
+		if (!resolved.ok) return resolved
+		const dome = resolved.device
+		if (!dome.canSlave) return refusal('The dome cannot follow the mount', 422, 'unsupported')
+		return await applyCommand(this.operations, dome, 'Switching slaving', (scope) => this.#commander.slave(scope, dome, enabled), invocation)
 	}
 
 	// Redefines the azimuth without moving. Responds 204 once the driver reports it, 504 when it never does; 404, 409, 422 when the dome cannot sync.

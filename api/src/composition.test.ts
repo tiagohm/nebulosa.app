@@ -11,9 +11,13 @@ import { hour } from 'nebulosa/src/math/units/angle'
 import { type AutoFocusRequest, AutoFocusSessions } from './autofocus'
 import { CaptureFrameRegistry } from './captureframes'
 import { CameraCaptures, type CaptureStartRequest } from './captures'
+import type { CommandAdmission } from './commands'
 import { ConnectionManager } from './connection'
+import { CoverCommands } from './covers'
 import { AppDatabase } from './database'
+import { DomeCommands } from './domes'
 import { ExternalToolsStore } from './externaltools'
+import { FlatPanelCommands } from './flatpanels'
 import { FocuserBacklashStore } from './focuserbacklash'
 import { FocuserCommands } from './focusers'
 import { type FocusOffsetCalibrationEvent, FocusOffsetCalibrations } from './focusoffsetcalibration'
@@ -88,7 +92,7 @@ async function setup() {
 type Setup = Awaited<ReturnType<typeof setup>>
 
 // Reserves devices for the caller composing the tools; returns the owner and the invocation the tools run under.
-function reserve({ operations }: Setup, ...devices: readonly Device[]) {
+function reserve({ operations }: Pick<Setup, 'operations'>, ...devices: readonly Device[]) {
 	const owner = { id: `composition-${tokens++}`, kind: 'test' }
 	const reserved = operations.arbiter.reserve(
 		owner,
@@ -97,6 +101,47 @@ function reserve({ operations }: Setup, ...devices: readonly Device[]) {
 	if (!reserved.ok) throw new Error('the devices could not be reserved')
 	disposables.push({ [Symbol.dispose]: () => reserved.reservation.release() })
 	return { owner, reservation: reserved.reservation, invocation: { reservation: reserved.reservation } satisfies ToolInvocation }
+}
+
+// The simulator connection with its mount, dome, dust cap, and flat panel connected, and their command services, the
+// enclosure a startup or shutdown routine commands.
+async function observatory() {
+	const manager = new ConnectionManager()
+	disposables.push(manager)
+	const { id } = await manager.connect({ type: 'SIMULATOR' })
+	const client = manager.client(id)!
+	const operations = new OperationRegistry(manager.devices, () => {})
+	disposables.push(operations)
+	const resolve = (connectionId: string) => manager.client(connectionId)
+	const mounts = new MountCommands(
+		manager.devices,
+		resolve,
+		() => Promise.resolve(undefined),
+		operations,
+		() => {},
+	)
+	const domes = new DomeCommands(manager.devices, resolve, operations, () => {})
+	const covers = new CoverCommands(manager.devices, resolve, operations)
+	const panels = new FlatPanelCommands(manager.devices, resolve, operations)
+	disposables.push(mounts, domes, covers, panels)
+
+	const devices = manager.devices.list(client)
+	const idOf = (type: string) => devices.find((device) => device.type === type)!.id
+	const [mountId, domeId, coverId, panelId] = [idOf('mount'), idOf('dome'), idOf('cover'), idOf('flatPanel')]
+	for (const deviceId of [mountId, domeId, coverId, panelId]) manager.devices.switch(client, deviceId, true)
+	const mount = manager.devices.mount(client, mountId)!
+	const dome = manager.devices.device(client, 'dome', domeId)!
+	const cover = manager.devices.device(client, 'cover', coverId)!
+	const panel = manager.devices.device(client, 'flatPanel', panelId)!
+	await waitUntil(() => mount.connected && mount.canPark && mount.canTracking && dome.connected && dome.hasShutter && dome.canPark && cover.connected && cover.canPark && panel.connected && panel.intensity.max > 0 && [mount, dome, cover, panel].every((device) => operations.available(device)))
+
+	return { id, operations, mounts, domes, covers, panels, mount, mountId, dome, domeId, cover, coverId, panel, panelId }
+}
+
+// Awaits the final record of an admitted command, failing the test on a refusal.
+async function finished(admitted: CommandAdmission) {
+	if (!admitted.ok) throw new Error(admitted.error)
+	return await admitted.admission.finished
 }
 
 // A small saved capture request, its frames written into directory.
@@ -152,6 +197,39 @@ test('a device the reservation does not hold is refused to its tools', async () 
 	expect(captures.admit(id, cameraId, captureRequest(mkdtempSync(join(root, 'frames-'))), { invocation: other.invocation })).toMatchObject({ ok: false, status: 409, code: 'busy' })
 	expect(captures.admit(id, cameraId, captureRequest(mkdtempSync(join(root, 'frames-'))), { invocation })).toMatchObject({ ok: true })
 })
+
+test('a startup and a shutdown of the enclosure compose the mount, the dome, the cover, and the flat panel under one reservation', async () => {
+	const context = await observatory()
+	const { id, operations, mounts, domes, covers, panels, mount, mountId, dome, domeId, cover, coverId, panel, panelId } = context
+	const { owner, reservation, invocation } = reserve(context, mount, dome, cover, panel)
+	const token = () => `token-${tokens++}`
+
+	expect(mounts.unpark(id, mountId, { token: token() }).status).toBe(409)
+	expect(domes.shutter(id, domeId, { token: token(), open: true }).status).toBe(409)
+	expect(covers.open(id, coverId, { token: token() }).status).toBe(409)
+	expect((await panels.setLight(id, panelId, { enabled: true })).status).toBe(409)
+
+	// Startup: the mount free and tracking, the enclosure open.
+	if (mount.parked) expect(await finished(mounts.admitUnpark(id, mountId, { token: token() }, invocation))).toMatchObject({ kind: 'mount.unpark', state: 'succeeded' })
+	expect(await mounts.applyTracking(id, mountId, { enabled: true }, invocation)).toEqual({ ok: true })
+	if (dome.parked) expect(await finished(domes.admitUnpark(id, domeId, { token: token() }, invocation))).toMatchObject({ kind: 'dome.unpark', state: 'succeeded' })
+	expect(await finished(domes.admitShutter(id, domeId, { token: token(), open: true }, invocation))).toMatchObject({ kind: 'dome.shutter', state: 'succeeded' })
+	expect(await finished(covers.admitOpen(id, coverId, { token: token() }, invocation))).toMatchObject({ kind: 'cover.open', state: 'succeeded' })
+	expect([mount.parked, mount.tracking, dome.shutterState, cover.parked]).toEqual([false, true, 'OPEN', false])
+
+	// Shutdown: the optics protected, the enclosure closed, the mount parked.
+	expect(await finished(covers.admitClose(id, coverId, { token: token() }, invocation))).toMatchObject({ kind: 'cover.close', state: 'succeeded' })
+	expect(await panels.applyLight(id, panelId, { enabled: false }, invocation)).toEqual({ ok: true })
+	expect(await finished(domes.admitShutter(id, domeId, { token: token(), open: false }, invocation))).toMatchObject({ kind: 'dome.shutter', state: 'succeeded' })
+	expect(await finished(domes.admitPark(id, domeId, { token: token() }, invocation))).toMatchObject({ kind: 'dome.park', state: 'succeeded' })
+	expect(await mounts.applyTracking(id, mountId, { enabled: false }, invocation)).toEqual({ ok: true })
+	expect(await finished(mounts.admitPark(id, mountId, { token: token() }, invocation))).toMatchObject({ kind: 'mount.park', state: 'succeeded' })
+	expect([cover.parked, panel.enabled, dome.shutterState, dome.parked, mount.tracking, mount.parked]).toEqual([true, false, 'CLOSED', true, false, true])
+
+	await operations.coordinator.cancelByReservationOwner(owner)
+	reservation.release()
+	expect([mount, dome, cover, panel].every((device) => operations.available(device))).toBeTrue()
+}, 180000)
 
 test('a disconnection during reserved work fails it, and nothing more is commanded', async () => {
 	const context = await setup()

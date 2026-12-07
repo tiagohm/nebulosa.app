@@ -1,13 +1,14 @@
 import { FlatPanelCommander } from 'nebulosa/src/devices/commanders/flatpanel'
-import { type ClientResolver, connectedDevice, settle, stateResponse } from './commands'
+import { applyCommand, type ClientResolver, type CommandSettlement, resolveConnected, settlementResponse, stateResponse } from './commands'
 import type { DeviceRegistry } from './devices'
-import type { OperationRegistry } from './operations'
+import type { OperationRegistry, ToolInvocation } from './operations'
 
 // Flat panel commands of every open connection, over the toolkit's FlatPanelCommander: switching the light
 // and setting its brightness, each answered only once the panel reports the commanded state. Each command
 // acquires the panel while it waits for that confirmation, so it is refused while another operation, such
 // as a flat sequence or the motion of the cover of the same flip-flat, holds the physical device. The light
-// state is the one the panel reports, never inferred from the brightness.
+// state is the one the panel reports, never inferred from the brightness. A caller inside the process applies both
+// under its reservation of the panel.
 
 // Body of POST /api/connections/:id/flat-panels/:deviceId/light.
 export interface FlatPanelLightRequest {
@@ -49,20 +50,33 @@ export class FlatPanelCommands implements Disposable {
 
 	// Switches the light. Responds 204 once the panel reports the commanded state (which also arrives as a
 	// flatPanel:updated event); 404, 409 disconnected or busy, or the failure of a refused or unconfirmed command.
-	async setLight(connectionId: string, deviceId: string, { enabled }: FlatPanelLightRequest): Promise<Response> {
-		const panel = connectedDevice(this, connectionId, 'flatPanel', deviceId, 'Flat panel')
-		if (panel instanceof Response) return panel
-		const { coordinator } = this.operations
-		return await settle(enabled ? this.#commander.enable(coordinator, panel) : this.#commander.disable(coordinator, panel), 'Switching the light')
+	async setLight(connectionId: string, deviceId: string, request: FlatPanelLightRequest): Promise<Response> {
+		return settlementResponse(await this.applyLight(connectionId, deviceId, request))
+	}
+
+	// Switches the light under the invocation's reservation when given (which must then hold the panel), and resolves
+	// once the panel reports the commanded state, or with its refusal as setLight answers it. Never rejects.
+	async applyLight(connectionId: string, deviceId: string, { enabled }: FlatPanelLightRequest, invocation?: ToolInvocation): Promise<CommandSettlement> {
+		const resolved = resolveConnected(this, connectionId, 'flatPanel', deviceId, 'Flat panel')
+		if (!resolved.ok) return resolved
+		const panel = resolved.device
+		return await applyCommand(this.operations, panel, 'Switching the light', (scope) => (enabled ? this.#commander.enable(scope, panel) : this.#commander.disable(scope, panel)), invocation)
 	}
 
 	// Sets the brightness. Responds 204 once the panel reports the value within half its step (which also
 	// arrives as a flatPanel:updated event); 404, 409 disconnected or busy, or the failure of a refused or
 	// unconfirmed command.
-	async setIntensity(connectionId: string, deviceId: string, { value }: FlatPanelIntensityRequest): Promise<Response> {
-		const panel = connectedDevice(this, connectionId, 'flatPanel', deviceId, 'Flat panel')
-		if (panel instanceof Response) return panel
-		return await settle(this.#commander.intensity(this.operations.coordinator, panel, value), 'Setting the brightness')
+	async setIntensity(connectionId: string, deviceId: string, request: FlatPanelIntensityRequest): Promise<Response> {
+		return settlementResponse(await this.applyIntensity(connectionId, deviceId, request))
+	}
+
+	// Sets the brightness under the invocation's reservation when given (which must then hold the panel), and resolves
+	// once the panel reports the value within half its step, or with its refusal as setIntensity answers it. Never rejects.
+	async applyIntensity(connectionId: string, deviceId: string, { value }: FlatPanelIntensityRequest, invocation?: ToolInvocation): Promise<CommandSettlement> {
+		const resolved = resolveConnected(this, connectionId, 'flatPanel', deviceId, 'Flat panel')
+		if (!resolved.ok) return resolved
+		const panel = resolved.device
+		return await applyCommand(this.operations, panel, 'Setting the brightness', (scope) => this.#commander.intensity(scope, panel, value), invocation)
 	}
 
 	// Stops observing the panels; their operations belong to the operation registry.

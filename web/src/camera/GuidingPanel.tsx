@@ -13,7 +13,7 @@ import { useActiveTimeZone } from '../location/useLocation'
 import { operationsState } from '../operations'
 import { formatPixelScale } from '../platesolving/coordinates'
 import { activeProfile, exposureSettings, guidingSettings, profileState, setGuidingSettings, starDetectionSettings } from '../profile/profile'
-import { type CameraIdentity, GUIDING_MAXIMUM_PULSE, GUIDING_MAXIMUM_SEARCH_REGION, GUIDING_MINIMUM_PULSE, GUIDING_MINIMUM_SEARCH_REGION, type GuidingDitherMode, type GuidingSettings } from '../profile/schema'
+import { type CameraIdentity, GUIDING_MAXIMUM_PULSE, GUIDING_MAXIMUM_SEARCH_REGION, GUIDING_MINIMUM_PULSE, GUIDING_MINIMUM_SEARCH_REGION, type GuidingDitherMode, type GuidingSettings, type GuidingWatchdogSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { type PanelAction, panelActionReason } from '../shell/panelActionLayout'
 import { PanelActions } from '../shell/PanelActions'
@@ -70,6 +70,10 @@ import {
 	formatCalibrationAdaptation,
 	formatCalibrationPlace,
 	formatCalibrationRate,
+	GUIDING_WATCHDOG_LABELS,
+	GUIDING_WATCHDOG_ORDER,
+	guidingWatchdogSettings,
+	guidingWatchdogText,
 } from './guiding'
 import { CalibrationProgress } from './GuidingCalibrationProgress'
 import { CALIBRATION_CANDIDATE_LABELS, CALIBRATION_QUALITY_LABELS, CALIBRATION_QUALITY_TONES, CALIBRATION_REJECTION_LABELS, GuidingCalibrationReview, type GuidingCalibrationReviewSource } from './GuidingCalibrationReview'
@@ -309,6 +313,7 @@ export function GuidingSections({ device, availability, guideOutput, mount, sett
 				<Checkbox label="Dither in RA only" checked={settings.ditherRaOnly} disabled={pending} onChange={(ditherRaOnly) => update({ ditherRaOnly })} />
 				<Checkbox label="Fast recenter after calibration or dither" checked={settings.fastRecenter} disabled={running || pending} onChange={(fastRecenter) => update({ fastRecenter })} />
 			</CollapsibleSection>
+			<WatchdogSection watchdog={guidingWatchdogSettings(settings)} disabled={pending} onChange={(watchdog) => update({ watchdog })} />
 			<CollapsibleSection id="images.guiding.equipment" title="Equipment" summary={`${guideOutput ? (guideOutput.device?.name ?? 'No guide output') : 'Guide Camera only'} · ${focalLength !== undefined ? formatMillimeters(focalLength) : 'no focal length'}`} defaultOpen={false}>
 				<DataList>
 					<DataRow label="Camera">
@@ -633,6 +638,7 @@ function SessionStatus({ session, pixelScale }: SessionStatusProps) {
 				{sessionStateText(session)}
 			</SessionStateText>
 			{session.active && <FrameProgress exposure={session.exposureProgress} />}
+			{session.watchdog && <WatchdogStatus watchdog={session.watchdog} />}
 			{rms && rms.samples > 0 && !calibrating && <Readout caption={`RMS total of the last ${rms.samples === 1 ? 'step' : `${rms.samples} steps`} · RA ${formatGuideLength(rms.ra, pixelScale)} · DEC ${formatGuideLength(rms.dec, pixelScale)}`}>{formatGuideLength(rms.total, pixelScale)}</Readout>}
 			{calibrating && session.calibrating && (
 				<>
@@ -646,6 +652,70 @@ function SessionStatus({ session, pixelScale }: SessionStatusProps) {
 			{session.interruption && <Notice error>The mount slewed while guiding, commanded outside Nebulosa, so guiding stopped and the star was cleared. Select a star and start guiding again.</Notice>}
 			{session.failure && <Notice error>{session.failure.error ? guidingCommandErrorText(session.failure.error) : `The session ended: ${GUIDING_FAILURE_REASONS[session.failure.reason]}.`}</Notice>}
 		</>
+	)
+}
+
+// How the run stands against each criterion its watchdog watches, a tripped one in the warning tone.
+function WatchdogStatus({ watchdog }: { readonly watchdog: NonNullable<GuidingSessionSummary['watchdog']> }) {
+	return (
+		<DataList>
+			{GUIDING_WATCHDOG_ORDER.map((criterion) => {
+				const state = watchdog.criteria[criterion]
+				if (!state) return null
+				return (
+					<DataRow key={criterion} label={GUIDING_WATCHDOG_LABELS[criterion]} tone={state.status === 'tripped' ? 'warning' : 'default'}>
+						{guidingWatchdogText(criterion, state)}
+					</DataRow>
+				)
+			})}
+		</DataList>
+	)
+}
+
+interface WatchdogSectionProps {
+	// Watchdog of the guiding form.
+	readonly watchdog: GuidingWatchdogSettings
+	// Whether the form cannot be changed now.
+	readonly disabled: boolean
+	// Replaces the watchdog of the form.
+	readonly onChange: (watchdog: GuidingWatchdogSettings) => void
+}
+
+// Watchdog section of the guiding form: each criterion with its checkbox and thresholds, applied from the next Start
+// Guiding.
+function WatchdogSection({ watchdog, disabled, onChange }: WatchdogSectionProps) {
+	const { noData, error, rms, starMass, lostFrames } = watchdog
+	const enabled = GUIDING_WATCHDOG_ORDER.filter((criterion) => watchdog[criterion].enabled).length
+
+	// Replaces fields of one criterion.
+	function change<K extends keyof GuidingWatchdogSettings>(criterion: K, patch: Partial<GuidingWatchdogSettings[K]>) {
+		onChange({ ...watchdog, [criterion]: { ...watchdog[criterion], ...patch } })
+	}
+
+	return (
+		<CollapsibleSection id="images.guiding.watchdog" title="Watchdog" summary={enabled === 0 ? 'Off' : `${enabled} of ${GUIDING_WATCHDOG_ORDER.length} on`} defaultOpen={false}>
+			<Checkbox label="Warn without guide data" checked={noData.enabled} disabled={disabled} onChange={(on) => change('noData', { enabled: on })} />
+			{noData.enabled && <NumberInput label="No frame for" value={noData.seconds} min={5} max={3600} step={5} suffix="s" disabled={disabled} onChange={(seconds) => change('noData', { seconds })} />}
+			<Checkbox label="Warn on a large error" checked={error.enabled} disabled={disabled} onChange={(on) => change('error', { enabled: on })} />
+			{error.enabled && (
+				<>
+					<NumberInput label="Error above" value={error.arcseconds} min={0.1} max={60} step={0.1} suffix="″" disabled={disabled} onChange={(arcseconds) => change('error', { arcseconds })} />
+					<NumberInput label="Held for" value={error.seconds} min={1} max={3600} step={5} suffix="s" disabled={disabled} onChange={(seconds) => change('error', { seconds })} />
+				</>
+			)}
+			<Checkbox label="Warn on a high RMS" checked={rms.enabled} disabled={disabled} onChange={(on) => change('rms', { enabled: on })} />
+			{rms.enabled && <NumberInput label="RMS above" value={rms.arcseconds} min={0.1} max={60} step={0.1} suffix="″" disabled={disabled} onChange={(arcseconds) => change('rms', { arcseconds })} />}
+			<Checkbox label="Warn on a star mass drop" checked={starMass.enabled} disabled={disabled} onChange={(on) => change('starMass', { enabled: on })} />
+			{starMass.enabled && <NumberInput label="Mass below" value={starMass.percent} min={1} max={99} step={5} suffix="%" disabled={disabled} onChange={(percent) => change('starMass', { percent })} />}
+			<Checkbox label="Warn on lost frames" checked={lostFrames.enabled} disabled={disabled} onChange={(on) => change('lostFrames', { enabled: on })} />
+			{lostFrames.enabled && (
+				<>
+					<NumberInput label="Lost at least" value={lostFrames.percent} min={1} max={100} step={5} suffix="%" disabled={disabled} onChange={(percent) => change('lostFrames', { percent })} />
+					<NumberInput label="Of the last" value={lostFrames.frames} min={2} max={500} step={1} suffix="frames" disabled={disabled} onChange={(frames) => change('lostFrames', { frames: Math.round(frames) })} />
+				</>
+			)}
+			<Notice>The watchdog only warns, once per episode, and stops nothing. It judges the run while guiding, after each dither settles; the mass is compared with the star's when guiding settled. Error and RMS need the guide telescope of the Equipment Setup. Changes apply from the next Start Guiding.</Notice>
+		</CollapsibleSection>
 	)
 }
 

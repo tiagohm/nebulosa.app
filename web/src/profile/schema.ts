@@ -1169,6 +1169,34 @@ export interface GuidingSettings {
 	// Whether flipping the calibration for a meridian flip also reverses the DEC output, for mounts that do not reverse
 	// it themselves.
 	reverseDecOutputAfterMeridianFlip: boolean
+	// Thresholds the watchdog warns at, sent with Start Guiding; absent in a form saved before it had them, which then
+	// takes DEFAULT_GUIDING_WATCHDOG.
+	watchdog?: GuidingWatchdogSettings
+}
+
+// Thresholds of the guiding watchdog of the guiding form, each criterion warned about only while enabled.
+export interface GuidingWatchdogSettings {
+	// No guide frame, measured or lost, for seconds (> 0).
+	readonly noData: { readonly enabled: boolean; readonly seconds: number }
+	// The guide error above arcseconds (> 0) on every guide step for seconds (> 0).
+	readonly error: { readonly enabled: boolean; readonly arcseconds: number; readonly seconds: number }
+	// The RMS total above arcseconds (> 0).
+	readonly rms: { readonly enabled: boolean; readonly arcseconds: number }
+	// The guide star mass below percent (1 to 99) of its mass when guiding settled.
+	readonly starMass: { readonly enabled: boolean; readonly percent: number }
+	// At least percent (1 to 100) of the latest frames (≥ 2) lost.
+	readonly lostFrames: { readonly enabled: boolean; readonly percent: number; readonly frames: number }
+}
+
+// Watchdog of a guiding form that has none yet: every criterion on, with values that a clear night of ordinary seeing
+// never reaches: no frame for 60 s, an error above 5″ for 60 s, an RMS above 3″, a star at 30 % of its mass, and half of
+// the last 20 frames lost.
+export const DEFAULT_GUIDING_WATCHDOG: GuidingWatchdogSettings = {
+	noData: { enabled: true, seconds: 60 },
+	error: { enabled: true, arcseconds: 5, seconds: 60 },
+	rms: { enabled: true, arcseconds: 3 },
+	starMass: { enabled: true, percent: 30 },
+	lostFrames: { enabled: true, percent: 50, frames: 20 },
 }
 
 // How the guiding graph under the camera tabs is shown.

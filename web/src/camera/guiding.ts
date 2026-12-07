@@ -22,6 +22,9 @@ import type {
 	GuidingStartGuidingRequest,
 	GuidingStartRequest,
 	GuidingTelemetrySample,
+	GuidingWatchdogCriterion,
+	GuidingWatchdogCriterionState,
+	GuidingWatchdogThresholds,
 	OperationDevice,
 	ServerEvent,
 } from 'api'
@@ -31,7 +34,7 @@ import type { RoleAvailability } from '../equipment/availability'
 import { formatDegrees, formatFixed, formatSentence, MISSING } from '../format'
 import type { TelescopeOptics } from '../framing/geometry'
 import { type ApiFetch, ApiResponseError, browserFetch, deviceUrl, fetchJson, jsonInit, responseError } from '../http'
-import { type CameraExposureSettings, GUIDING_MAXIMUM_EXPOSURE, GUIDING_MAXIMUM_PULSE, GUIDING_MINIMUM_EXPOSURE, GUIDING_MINIMUM_PULSE, type GuidingSettings } from '../profile/schema'
+import { type CameraExposureSettings, DEFAULT_GUIDING_WATCHDOG, GUIDING_MAXIMUM_EXPOSURE, GUIDING_MAXIMUM_PULSE, GUIDING_MINIMUM_EXPOSURE, GUIDING_MINIMUM_PULSE, type GuidingSettings, type GuidingWatchdogSettings } from '../profile/schema'
 import { SnapshotRefreshes } from '../refresh'
 import { cameraKey, fitExposure } from './capture'
 import { acceptSession, type CameraSessions, type CameraSessionSource, refreshSessions, sendSessionCommand } from './sessions'
@@ -335,10 +338,43 @@ export function formatCalibrationAdaptation({ transformations, declinationScale,
 	return transformations.map((transformation) => (transformation === 'pierFlip' ? 'flipped for the pier side' : transformation === 'rotation' ? `turned ${formatFixed(rotatorChange, 1)}° with the rotator` : `RA ×${formatFixed(declinationScale, 2)} for the declination`)).join(', ')
 }
 
-// Builds the Start Guiding request of the guiding form; recalibrate is Force Recalibrate, which calibrates whatever the
-// session or the saved calibrations hold.
+// Builds the Start Guiding request of the guiding form, with the thresholds of the criteria of its watchdog that are
+// enabled; recalibrate is Force Recalibrate, which calibrates whatever the session or the saved calibrations hold.
 export function guidingStartRequest(settings: Readonly<GuidingSettings>, recalibrate = false): Omit<GuidingStartGuidingRequest, 'token'> {
-	return { recalibrate, settle: { ...settings.settle } }
+	const watchdog = guidingWatchdogThresholds(guidingWatchdogSettings(settings))
+	return { recalibrate, settle: { ...settings.settle }, ...(watchdog && { watchdog }) }
+}
+
+// Criteria of the guiding watchdog in the order they are shown.
+export const GUIDING_WATCHDOG_ORDER: readonly GuidingWatchdogCriterion[] = ['noData', 'error', 'rms', 'starMass', 'lostFrames']
+
+// Words of each criterion of the guiding watchdog.
+export const GUIDING_WATCHDOG_LABELS: Readonly<Record<GuidingWatchdogCriterion, string>> = { noData: 'No data', error: 'Error', rms: 'RMS', starMass: 'Star mass', lostFrames: 'Lost frames' }
+
+// Returns the watchdog of a guiding form: its own, or the defaults for a form saved before it had one.
+export function guidingWatchdogSettings(settings: Readonly<Pick<GuidingSettings, 'watchdog'>>): GuidingWatchdogSettings {
+	return settings.watchdog ?? DEFAULT_GUIDING_WATCHDOG
+}
+
+// Returns the thresholds of the enabled criteria of a watchdog, or undefined when none is enabled.
+export function guidingWatchdogThresholds({ noData, error, rms, starMass, lostFrames }: GuidingWatchdogSettings): GuidingWatchdogThresholds | undefined {
+	const thresholds: { -readonly [K in keyof GuidingWatchdogThresholds]: GuidingWatchdogThresholds[K] } = {}
+	if (noData.enabled) thresholds.noData = { seconds: noData.seconds }
+	if (error.enabled) thresholds.error = { arcseconds: error.arcseconds, seconds: error.seconds }
+	if (rms.enabled) thresholds.rms = { arcseconds: rms.arcseconds }
+	if (starMass.enabled) thresholds.starMass = { percent: starMass.percent }
+	if (lostFrames.enabled) thresholds.lostFrames = { percent: lostFrames.percent, frames: lostFrames.frames }
+	return Object.keys(thresholds).length > 0 ? thresholds : undefined
+}
+
+// Returns the words of how a criterion of the watchdog stands: its measure (seconds without a frame, arcseconds, percent
+// of the reference mass, or percent of frames lost), or why it is not judged yet.
+export function guidingWatchdogText(criterion: GuidingWatchdogCriterion, { status, value, reason }: GuidingWatchdogCriterionState): string {
+	if (status === 'unknown' || value === undefined) return reason === 'noPixelScale' ? 'Needs the guide optics' : 'Waiting for frames'
+	if (criterion === 'noData') return `${Math.round(value)} s since the last frame`
+	if (criterion === 'error' || criterion === 'rms') return `${formatFixed(value, 2)}″`
+	if (criterion === 'starMass') return `${Math.round(value)} % of the reference`
+	return `${Math.round(value)} % lost`
 }
 
 // Builds the dither request of the guiding form: one dither of its size, in guide-camera pixels, with its settle.

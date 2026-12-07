@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { GuidingEventRecord, GuidingSessionSummary, GuidingTelemetrySample } from 'api'
 import { proxy } from 'valtio'
 import { formatPulse } from '../format'
-import { DEFAULT_EXPOSURE_SETTINGS, DEFAULT_GUIDING_SETTINGS, GUIDING_MAXIMUM_PULSE as GUIDING_MAXIMUM_PULSE_CLAMP } from '../profile/schema'
+import { DEFAULT_EXPOSURE_SETTINGS, DEFAULT_GUIDING_SETTINGS, DEFAULT_GUIDING_WATCHDOG, GUIDING_MAXIMUM_PULSE as GUIDING_MAXIMUM_PULSE_CLAMP } from '../profile/schema'
 import { DEFAULT_STAR_DETECTION_SETTINGS } from '../stars/stars'
 import { cameraKey } from './capture'
 import {
@@ -24,6 +24,7 @@ import {
 	guidingRunning,
 	type GuidingRuntime,
 	guidingStartRequest,
+	guidingWatchdogText,
 	handleGuidingEvent,
 	refreshGuiding,
 	setGuidingExposure,
@@ -181,9 +182,25 @@ describe('requests', () => {
 
 	test('Start Guiding and dither carry the settle of the form, and the dither its size in guide pixels', () => {
 		const settings = { ...DEFAULT_GUIDING_SETTINGS, ditherPixels: 3, ditherRaOnly: true }
-		expect(guidingStartRequest(settings)).toEqual({ recalibrate: false, settle: DEFAULT_GUIDING_SETTINGS.settle })
-		expect(guidingStartRequest(settings, true)).toEqual({ recalibrate: true, settle: DEFAULT_GUIDING_SETTINGS.settle })
+		expect(guidingStartRequest(settings)).toMatchObject({ recalibrate: false, settle: DEFAULT_GUIDING_SETTINGS.settle })
+		expect(guidingStartRequest(settings, true)).toMatchObject({ recalibrate: true, settle: DEFAULT_GUIDING_SETTINGS.settle })
 		expect(guidingDitherRequest(settings)).toEqual({ amount: { unit: 'guidePixel', value: 3 }, raOnly: true, settle: DEFAULT_GUIDING_SETTINGS.settle })
+	})
+
+	test('Start Guiding carries the thresholds of the enabled criteria of the watchdog, the defaults for a form without one', () => {
+		expect(guidingStartRequest(DEFAULT_GUIDING_SETTINGS).watchdog).toEqual({ noData: { seconds: 60 }, error: { arcseconds: 5, seconds: 60 }, rms: { arcseconds: 3 }, starMass: { percent: 30 }, lostFrames: { percent: 50, frames: 20 } })
+		const some = { ...DEFAULT_GUIDING_WATCHDOG, noData: { enabled: false, seconds: 60 }, error: { enabled: false, arcseconds: 5, seconds: 60 }, starMass: { enabled: false, percent: 30 }, lostFrames: { enabled: false, percent: 50, frames: 20 } }
+		expect(guidingStartRequest({ ...DEFAULT_GUIDING_SETTINGS, watchdog: some }).watchdog).toEqual({ rms: { arcseconds: 3 } })
+		expect('watchdog' in guidingStartRequest({ ...DEFAULT_GUIDING_SETTINGS, watchdog: { ...some, rms: { enabled: false, arcseconds: 3 } } })).toBeFalse()
+	})
+
+	test('a criterion of the watchdog reads as its measure, or why it is not judged', () => {
+		expect(guidingWatchdogText('noData', { status: 'ok', value: 12.4 })).toBe('12 s since the last frame')
+		expect(guidingWatchdogText('rms', { status: 'tripped', value: 3.456, since: 1 })).toBe('3.46″')
+		expect(guidingWatchdogText('starMass', { status: 'ok', value: 87.6 })).toBe('88 % of the reference')
+		expect(guidingWatchdogText('lostFrames', { status: 'ok', value: 5 })).toBe('5 % lost')
+		expect(guidingWatchdogText('error', { status: 'unknown', reason: 'noPixelScale' })).toBe('Needs the guide optics')
+		expect(guidingWatchdogText('starMass', { status: 'unknown', reason: 'fewFrames' })).toBe('Waiting for frames')
 	})
 
 	test('only the Guide Camera with a connected guide output can start, even while the output is busy', () => {

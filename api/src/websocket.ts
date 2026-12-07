@@ -38,6 +38,7 @@ import type { OnlineServiceEvent } from './onlineservices'
 import type { OperationEvent } from './operations'
 import type { PlateSolvingEvent } from './platesolving'
 import type { QuadIndexDownloadsEvent } from './platesolving.downloads'
+import type { SafetyEvent } from './safety'
 import type { SatellitesChangedEvent } from './satellites'
 import type { SpiceKernelEvent } from './spicekernels'
 import type { StarDetectionEvent } from './stars'
@@ -80,6 +81,7 @@ export type ServerEvent =
 	| MountNudgeEvent
 	| MountRemoteControlEvent
 	| MeridianFlipEvent
+	| SafetyEvent
 	| MeridianFlipExecutorEvent
 	| DomeMotionEvent
 	| ExternalToolEvent

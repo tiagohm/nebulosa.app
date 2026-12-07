@@ -66,6 +66,7 @@ import { watchPictureInPicture } from './tools/observatorycameras/pictureinpictu
 import { handlePlayerEvent, watchPlayers } from './tools/observatorycameras/player'
 import { handleObservingPlanEvent, observingPlansState, refreshObservingPlans } from './tools/observingplanner/observingplanner'
 import { planetPlannerView, planetPlannerViewEntry } from './tools/planets/planets'
+import { handleSafetyEvent, refreshSafety, safetyState } from './tools/safety/safety'
 import { handleSpiceKernelEvent, refreshSpiceKernels, spiceKernelsState } from './tools/spicekernels/spicekernels'
 
 // Entry point of the browser bundle: restores the URL route, reads the workspace (saved connections and profiles) from
@@ -129,6 +130,7 @@ const SERVER_STORES: readonly ServerStore[] = [
 	{ handle: (event) => handlePlayerEvent(event) },
 	{ handle: (event) => handleMeridianFlipEvent(meridianFlipState, event), refresh: () => refreshMeridianFlip(meridianFlipState) },
 	{ handle: (event) => handleMeridianFlipExecutorEvent(meridianFlipExecutorState, event), refresh: () => refreshMeridianFlipExecutor(meridianFlipExecutorState) },
+	{ handle: (event) => handleSafetyEvent(safetyState, event), refresh: () => refreshSafety(safetyState) },
 	{ handle: (event) => handleSatelliteEvent(satelliteCatalogState, event), refresh: () => refreshSatelliteCatalog(satelliteCatalogState) },
 	{ handle: (event) => handleMeteorShowersEvent(meteorShowerSourcesState, event), refresh: () => refreshMeteorShowerSources(meteorShowerSourcesState) },
 	{ handle: (event) => handleSpiceKernelEvent(spiceKernelsState, event), refresh: () => refreshSpiceKernels(spiceKernelsState) },

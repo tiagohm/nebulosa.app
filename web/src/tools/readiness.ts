@@ -1,11 +1,11 @@
 import type { GatewayState } from 'api'
-import { MOUNT_ROLE_BLOCKERS, type RoleStatus } from '../equipment/equipment'
+import { MOUNT_ROLE_BLOCKERS, type RoleStatus, SAFETY_MONITOR_ROLE_BLOCKERS } from '../equipment/equipment'
 import type { ToolId } from '../shell/route'
 import type { StatusTone } from '../ui/StatusBadge'
 
 // Readiness of the tools of the catalog: the one word a card shows, only by exception. A tool ready to use shows
-// nothing; a planned tool, a tool whose main job is blocked by the active profile (no connected mount, no observing
-// site, no MediaMTX), or a tool that keeps running on the server after its view is closed shows one word, with the full
+// nothing; a planned tool, a tool whose main job is blocked by the active profile (no connected mount or safety monitor,
+// no observing site, no MediaMTX), or a tool that keeps running on the server after its view is closed shows one word, with the full
 // reason as its tooltip; the word of running work is marked so the catalog can lift it. A tool that only needs the
 // internet is never marked: it shows its own state when opened.
 
@@ -19,7 +19,7 @@ export interface ToolReadiness {
 	// Full reason, shown as the tooltip.
 	readonly reason: string
 	// Whether the word reports work the tool keeps running on the server (an enabled monitor, an armed or running flip, a
-	// listener), which the catalog lifts above the other tools; absent for a setup gap or a planned tool.
+	// listener, an armed safety monitor), which the catalog lifts above the other tools; absent for a setup gap or a planned tool.
 	readonly running?: boolean
 }
 
@@ -45,6 +45,10 @@ export interface ToolReadinessContext {
 	readonly meridianFlip?: MeridianFlipReadiness
 	// Running Mount Remote Control listeners of the profile's mount, each as "<protocol> on <host:port>".
 	readonly listeners: readonly string[]
+	// State of the profile's SAFETY_MONITOR role.
+	readonly safetyMonitor: RoleStatus
+	// Headline of the armed safety monitor of the profile and its tone (safetyHeadline); absent while it is not armed.
+	readonly safety?: readonly [string, StatusTone]
 }
 
 // Word of a planned tool, whose view does not exist yet.
@@ -62,6 +66,10 @@ export function toolReadiness(id: ToolId, planned: boolean, context: ToolReadine
 		case 'mount-remote-control':
 			if (context.mount !== 'connected') return { label: 'Needs mount', tone: 'muted', reason: MOUNT_ROLE_BLOCKERS[context.mount] }
 			return context.listeners.length > 0 ? { label: 'Serving', tone: 'active', reason: `Listening: ${context.listeners.join(', ')}.`, running: true } : undefined
+		case 'safety':
+			if (context.safety) return { label: context.safety[0], tone: context.safety[1] === 'success' ? 'active' : context.safety[1], reason: `Safety armed: ${context.safety[0]}.`, running: true }
+			if (context.safetyMonitor !== 'connected') return { label: 'Needs safety monitor', tone: 'muted', reason: SAFETY_MONITOR_ROLE_BLOCKERS[context.safetyMonitor] }
+			return undefined
 		case 'astro-weather':
 		case 'minor-bodies':
 			return context.site ? undefined : { label: 'Needs site', tone: 'muted', reason: 'Set the observing site of this profile.' }

@@ -108,6 +108,10 @@ export interface ProfileSettings {
 	// DEFAULT_MERIDIAN_FLIP_EXECUTOR_POLICY holds. A preference only: it never arms, disarms, or changes a running execution,
 	// which keeps the policy it was asked with.
 	meridianFlipExecutor?: Record<string, MeridianFlipExecutorPolicy>
+	// Policy Safety arms each safety monitor with, by equipment id of the monitor; absent until edited, and then
+	// DEFAULT_SAFETY_PREFERENCE holds. A preference only: it never arms, disarms, or changes an armed monitor, whose policy
+	// stays the one it was armed or updated with.
+	safety?: Record<string, SafetyPreference>
 	// Guide pulse settings of the Mount dithers of each mount, by its equipment id; absent until edited,
 	// and then DEFAULT_MOUNT_DITHER_SETTINGS holds. A preference only: a running capture keeps the snapshot of its request.
 	mountDither?: Record<string, MountDitherSettings>
@@ -378,6 +382,35 @@ export const DEFAULT_MERIDIAN_FLIP_SETTINGS: MeridianFlipSettings = { earlyWarni
 // Policy of a Meridian Flip Executor before any was edited, the defaults of the server: the driver's own flip when it has
 // one, recentering, no Auto Focus, 5 seconds of mount settle, and no inference without the operator's consent.
 export const DEFAULT_MERIDIAN_FLIP_EXECUTOR_POLICY: MeridianFlipExecutorPolicy = { strategy: 'auto', recenterAfterFlip: true, autofocusAfterFlip: false, mountSettleSeconds: 5, allowInferredAutoResume: false, treatUnknownMountAsGem: false }
+
+// What Safety shuts down when a safety monitor reads unsafe, and when, as the profile remembers it per monitor: the policy
+// of the server (SafetyPolicy) with the warm-up of the cameras as a choice, whose temperatures and rate are read from the
+// cooling form of the main camera when arming. Delays in seconds.
+export interface SafetyPreference {
+	// Time the monitor must read unsafe before the shutdown starts, the debounce of a passing cloud; 0 acts at once.
+	unsafeDelay: number
+	// Time the monitor must read safe after an unsafe episode before it is safe again; 0 is safe at once.
+	safeDelay: number
+	// Whether the mount stops tracking and parks.
+	parkMount: boolean
+	// Whether the cover closes.
+	closeCover: boolean
+	// Whether the dome closes its shutter, or the roll-off roof closes.
+	closeEnclosure: boolean
+	// Whether the dome parks; never for a roll-off roof.
+	parkDome: boolean
+	// Whether the dome device is a roll-off roof, which closes only over a parked mount.
+	rollOffRoof: boolean
+	// Whether the cameras warm up, as the cooling form of the main camera says.
+	warmCameras: boolean
+}
+
+// Safety policy of a monitor before any was edited: 30 s of debounce, 10 min safe before it is safe again, every action of
+// the enclosure, a dome rather than a roll-off roof, and no warm-up.
+export const DEFAULT_SAFETY_PREFERENCE: SafetyPreference = { unsafeDelay: 30, safeDelay: 600, parkMount: true, closeCover: true, closeEnclosure: true, parkDome: true, rollOffRoof: false, warmCameras: false }
+
+// Longest delay of a Safety policy, in seconds: an hour.
+export const SAFETY_MAXIMUM_DELAY = 3600
 
 // Largest early warning and window offset the server accepts, in wall-clock seconds: 6 sidereal hours
 // (MAXIMUM_OFFSET_SECONDS of the server).

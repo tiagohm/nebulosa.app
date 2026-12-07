@@ -10,11 +10,13 @@ import { LinkButton } from '../ui/LinkButton'
 import { SectionHeading } from '../ui/SectionHeading'
 import { StatusBadge } from '../ui/StatusBadge'
 import { TextInput } from '../ui/TextInput'
+import { useNow } from '../useNow'
 import { meridianFlipHeadline, meridianFlipState, monitorKey } from './meridianflip/meridianflip'
 import { latestExecution, MERIDIAN_FLIP_STEP_LABELS, meridianFlipExecutorState } from './meridianflip/meridianflipexecutor'
 import { formatEndpoint, MOUNT_REMOTE_PROTOCOL_LABELS, mountListeners, mountRemoteControlState } from './mountremotecontrol/listeners'
 import { observatoryCamerasState } from './observatorycameras/observatorycameras'
 import { type ToolReadiness, toolReadiness, type ToolReadinessContext } from './readiness'
+import { safetyHeadline, safetyKey, safetyState } from './safety/safety'
 import { catalogGroups, TOOL_DEFINITIONS, type ToolDefinition, toolStatus } from './tools'
 
 // Tools workspace: the catalog of standalone tools, grouped in the order of a night and narrowed by a filter, and the
@@ -145,7 +147,8 @@ function ToolsCatalog() {
 }
 
 // Reads what the readiness of the tools depends on from the stores of the tab, for the active profile: its MOUNT role,
-// its observing site, the media gateway, and the monitor, armed flip, running flip, and listeners of its mount.
+// its observing site, the media gateway, the monitor, armed flip, running flip, and listeners of its mount, and its
+// SAFETY_MONITOR role and whether Safety arms it.
 function useToolReadinessContext(): ToolReadinessContext {
 	const mount = useRoleDevice('MOUNT')
 	const site = useActiveSite()
@@ -153,6 +156,10 @@ function useToolReadinessContext(): ToolReadinessContext {
 	const { monitors } = useSnapshot(meridianFlipState)
 	const executor = useSnapshot(meridianFlipExecutorState)
 	const { servers } = useSnapshot(mountRemoteControlState)
+	const safetyMonitor = useRoleDevice('SAFETY_MONITOR')
+	const { arms } = useSnapshot(safetyState)
+	const arm = safetyMonitor.device && arms[safetyKey(safetyMonitor.device.connectionId, safetyMonitor.device.id)]
+	const now = useNow(arm !== undefined)
 	const device = mount.device
 	const key = device && monitorKey(device.connectionId, device.id)
 	const monitor = key ? monitors[key] : undefined
@@ -168,6 +175,8 @@ function useToolReadinessContext(): ToolReadinessContext {
 			armed: key !== undefined && executor.arms[key] !== undefined,
 		},
 		listeners: device ? mountListeners(servers, device.connectionId, device.id).map((server) => `${MOUNT_REMOTE_PROTOCOL_LABELS[server.protocol]} on ${formatEndpoint(server.host, server.port)}`) : [],
+		safetyMonitor: safetyMonitor.status,
+		safety: arm && safetyHeadline(arm, now),
 	}
 }
 

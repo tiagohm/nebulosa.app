@@ -20,6 +20,7 @@ It composes the services that own each step instead of commanding devices itself
 - Holds the mount, guide output, camera, and focuser under one reservation of its own, with the filter wheel its Auto Focus holds (see [Operation Lifecycle Rules](operation-lifecycle-rules.md)).
 - Started from the [Meridian Flip](meridian-flip.md) tool; its policy is a profile preference of the web.
 - Every ended execution becomes a [Notification](notifications.md).
+- [Safety](safety.md) cancels its reservation, and the execution with it, when a shutdown needs the devices it holds.
 - Nothing survives the process: arms, executions, and the reservation are memory only, and a restart re-arms nothing and replays no motion.
 
 ## Rules and Limitations

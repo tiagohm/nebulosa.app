@@ -119,6 +119,7 @@ const PREFERENCES: Readonly<Record<ProfilePreferenceKey, PreferenceField>> = {
 	mountDither: setting('mountDither'),
 	focusOffsets: setting('focusOffsets'),
 	darkFilter: setting('darkFilter'),
+	safety: setting('safety'),
 }
 
 // Preferences the server keeps, in a fixed order.

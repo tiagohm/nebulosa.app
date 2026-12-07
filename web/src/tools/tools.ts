@@ -21,6 +21,7 @@ import { ObservingPlanner } from './observingplanner/ObservingPlannerView'
 import { OrbitalMechanicsExplorer } from './orbitalmechanics/OrbitalMechanicsExplorer'
 import { PlanetaryEvents } from './planetaryevents/PlanetaryEventsView'
 import { PlanetPlanner } from './planets/PlanetPlannerView'
+import { SafetyView } from './safety/SafetyView'
 import { SaturnPlanner } from './saturn/SaturnPlannerView'
 import { SolarEclipseMap } from './solareclipse/SolarEclipseMap'
 import { SpiceKernelLibrary } from './spicekernels/SpiceKernelLibrary'
@@ -322,6 +323,15 @@ export const TOOL_DEFINITIONS: Readonly<Record<ToolId, ToolDefinition>> = {
 		icon: 'meridian',
 		view: MeridianFlipView,
 	},
+	safety: {
+		id: 'safety',
+		label: 'Safety',
+		summary: 'Shuts the observatory down when unsafe.',
+		description: 'Watches the safety monitor and, once it reads unsafe, stops what runs and parks the mount, closes the cover, the dome or roll-off roof, and warms the cameras up.',
+		keywords: ['safety', 'safety monitor', 'unsafe', 'rain', 'cloud', 'weather', 'shutdown', 'park', 'close', 'dome', 'roof', 'roll-off', 'shutter', 'cover', 'interlock', 'unattended'],
+		icon: 'safetyMonitor',
+		view: SafetyView,
+	},
 	'observatory-cameras': {
 		id: 'observatory-cameras',
 		label: 'Observatory Cameras',
@@ -370,7 +380,7 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
 		label: 'Planning',
 		tools: ['astro-weather', 'observing-planner', 'framing', 'planetary-events', 'meteor-showers', 'jupiter-observing-planner', 'saturn-observing-planner', 'planet-observing-planner', 'artificial-satellites', 'close-approaches', 'minor-bodies', 'solar-eclipse-map', 'lunar-eclipse-map'],
 	},
-	{ label: 'Rig & Observatory', tools: ['meridian-flip', 'mount-remote-control', 'mount-pointing-model', 'observatory-cameras', 'alpaca-server'] },
+	{ label: 'Rig & Observatory', tools: ['safety', 'meridian-flip', 'mount-remote-control', 'mount-pointing-model', 'observatory-cameras', 'alpaca-server'] },
 	{ label: 'Frames', tools: ['calibration-library', 'image-stacking'] },
 	{ label: 'Reference', tools: ['calculator', 'astronomical-time-converter', 'orbital-mechanics-explorer', 'spice-kernel-library'] },
 ]

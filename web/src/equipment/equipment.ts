@@ -104,6 +104,17 @@ export const MOUNT_ROLE_BLOCKERS: Readonly<Record<Exclude<RoleStatus, 'connected
 	error: 'The assigned mount failed to connect.',
 }
 
+// Why Safety cannot be armed, for each state of the SAFETY_MONITOR role that is not connected: the reason the Safety tool
+// and its catalog card give.
+export const SAFETY_MONITOR_ROLE_BLOCKERS: Readonly<Record<Exclude<RoleStatus, 'connected'>, string>> = {
+	notSelected: 'No safety monitor is assigned in Equipment Setup.',
+	unavailable: 'The assigned safety monitor is not found on the selected connection.',
+	disconnected: 'The assigned safety monitor is disconnected.',
+	connecting: 'The assigned safety monitor is connecting.',
+	disconnecting: 'The assigned safety monitor is disconnecting.',
+	error: 'The assigned safety monitor failed to connect.',
+}
+
 // Counter of device list fetches; a response is applied only if no later fetch started.
 let generation = 0
 

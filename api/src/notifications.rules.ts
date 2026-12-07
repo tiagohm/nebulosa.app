@@ -16,6 +16,7 @@ import type { MeridianFlipExecutorErrorCode } from './meridianflipexecutor.polic
 import type { MountPointingSessionSummary } from './mountpointing.sessions'
 import type { DeviceNameResolver } from './operationhistory'
 import type { OperationDevice, OperationKind, OperationRecord } from './operations'
+import type { SafetyStepKind, SafetyTransition } from './safety'
 import type { SpiceKernelJob } from './spicekernels.jobs'
 import type { TargetCenteringSessionSummary } from './targetcentering'
 import type { TppaSessionSummary } from './tppa'
@@ -52,7 +53,7 @@ export type NotificationTarget =
 	| {
 			readonly kind: 'tool'
 			// Tool of the Tools workspace to open.
-			readonly tool: 'calibration-library' | 'meridian-flip' | 'spice-kernel-library'
+			readonly tool: 'calibration-library' | 'meridian-flip' | 'safety' | 'spice-kernel-library'
 			// Group it shows, for the Calibration Library.
 			readonly group?: string
 	  }
@@ -66,7 +67,7 @@ export type NotificationTarget =
 
 // What a notification is about.
 export interface NotificationSource {
-	// Service that reported the occurrence: connection, capture, liveStacking, autofocus, tppa, ipolar, mountPointing, targetCentering, flatWizard, darkLibraryWizard, calibrationLibrary, spiceKernels, guiding, darv, meridianFlip (the Monitor and the Executor), operation, or indi (a global message of an INDI server).
+	// Service that reported the occurrence: connection, capture, liveStacking, autofocus, tppa, ipolar, mountPointing, targetCentering, flatWizard, darkLibraryWizard, calibrationLibrary, spiceKernels, guiding, darv, meridianFlip (the Monitor and the Executor), safety, operation, or indi (a global message of an INDI server).
 	readonly kind: string
 	// Id of the connection involved; absent for an application-wide notification.
 	readonly connectionId?: string
@@ -175,6 +176,18 @@ const DEVICE_TEXT: Readonly<Record<string, string>> = {
 	camera: 'The camera',
 }
 
+// Readable names of the steps of a safety shutdown.
+const SAFETY_STEP_TEXT: Readonly<Record<SafetyStepKind, string>> = {
+	preempt: 'releasing the devices',
+	stopTracking: 'stopping the tracking',
+	parkMount: 'parking the mount',
+	closeCover: 'closing the cover',
+	stopSlaving: 'stopping the dome slaving',
+	closeEnclosure: 'closing the dome or roof',
+	parkDome: 'parking the dome',
+	warmCamera: 'warming the camera',
+}
+
 // Readable names of the reported operation commands, by the part of the kind after the device type.
 const COMMAND_TEXT: Readonly<Record<string, string>> = {
 	goto: 'go to',
@@ -255,6 +268,8 @@ export class NotificationClassifier {
 				return this.#operation(event.operation)
 			case 'meridianFlip:transition':
 				return this.#meridianFlip(event.transition)
+			case 'safety:transition':
+				return this.#safety(event.transition)
 			case 'meridianFlipExecutor:updated':
 				return this.#meridianFlipExecution(event.execution)
 			case 'meridianFlipExecutor:armed':
@@ -304,6 +319,33 @@ export class NotificationClassifier {
 				return [{ ...base, key: `meridianFlip:${monitorId}:${transitionId}`, code: 'meridianFlip.unavailable', title: 'Meridian flip monitor lost the mount', message: `${name} stopped reporting near the meridian; its pier side cannot be assessed until it does again.` }]
 			default:
 				return []
+		}
+	}
+
+	// Reports the transitions of an armed safety monitor the operator must know about: unsafe, with the shutdown starting
+	// (error); how the shutdown ended, every step done (warning) or a step failed or skipped (error, naming them); the
+	// monitor unavailable (error); safe again (info); and a monitor disarmed by closing its connection (info).
+	#safety(transition: SafetyTransition): NotificationDraft[] {
+		const { kind, armId, transitionId, episode, connectionId, deviceId, steps } = transition
+		const name = this.deviceName(connectionId, deviceId) ?? 'The safety monitor'
+		const source: NotificationSource = { kind: 'safety', connectionId, endpoint: this.#endpoints.get(connectionId), deviceId }
+		const base = { key: `safety:${armId}:${episode}:${kind}`, source, target: { kind: 'tool', tool: 'safety' } } as const
+
+		switch (kind) {
+			case 'unsafe':
+				return [{ ...base, level: 'error', code: 'safety.unsafe', title: 'Unsafe: shutting down', message: `${name} reports unsafe conditions; the observatory is being shut down.` }]
+			case 'completed':
+				return [{ ...base, level: 'warning', code: 'safety.shutdownCompleted', title: 'Observatory shut down', message: `The observatory guarded by ${name} was shut down after unsafe conditions.` }]
+			case 'incomplete': {
+				const listed = (steps ?? []).map((step) => `${SAFETY_STEP_TEXT[step.kind]}${step.reason ? ` (${step.reason})` : ''}`).join('; ')
+				return [{ ...base, level: 'error', code: 'safety.shutdownIncomplete', title: 'Shutdown incomplete', message: `The shutdown of the observatory guarded by ${name} did not complete: ${listed}. Check the observatory.` }]
+			}
+			case 'unavailable':
+				return [{ ...base, key: `safety:${armId}:${transitionId}`, level: 'error', code: 'safety.unavailable', title: 'Safety monitor unavailable', message: `${name} stopped reporting; it reads as unsafe until it reports safe again.` }]
+			case 'safe':
+				return [{ ...base, level: 'info', code: 'safety.safe', title: 'Safe again', message: `${name} has reported safe conditions for the whole safe delay. Nothing was reopened.` }]
+			case 'disarmed':
+				return [{ ...base, key: `safety:${armId}:${transitionId}`, level: 'info', code: 'safety.disarmed', title: 'Safety disarmed', message: `${name} was disarmed because its connection was closed.` }]
 		}
 	}
 

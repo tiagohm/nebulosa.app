@@ -46,6 +46,7 @@ Devices and operations:
 - **Alpaca server**: Integration Required, no `api` service and the Tools entry is planned.
 - **PHD2 guiding**: Integration Required.
 - **Safety monitor and weather station devices**: Implemented, read in [Equipment Control](equipment-control.md); a weather station is read only, never judged.
+- **Safety shutdown**: Partial, armed by the operator, with no interlock on manual commands yet ([Safety](safety.md)).
 - **Power and GPS devices**: Integration Required, not managed by `api`; their INDI vectors are reachable through [INDI Properties](indi-properties.md).
 
 Images and camera operations:

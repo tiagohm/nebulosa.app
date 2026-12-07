@@ -26,6 +26,7 @@ describe('registry', () => {
 			'mount-remote-control',
 			'mount-pointing-model',
 			'meridian-flip',
+			'safety',
 			'observatory-cameras',
 			'spice-kernel-library',
 			'alpaca-server',
@@ -106,7 +107,7 @@ describe('catalog groups', () => {
 		const running = (id: string) => id === 'meridian-flip' || id === 'mount-remote-control'
 		const groups = catalogGroups('', running)
 		expect(groups[0]).toEqual({ label: RUNNING_GROUP_LABEL, tools: ['meridian-flip', 'mount-remote-control'] })
-		expect(groups.find((group) => group.label === 'Rig & Observatory')?.tools).toEqual(['mount-pointing-model', 'observatory-cameras', 'alpaca-server'])
+		expect(groups.find((group) => group.label === 'Rig & Observatory')?.tools).toEqual(['safety', 'mount-pointing-model', 'observatory-cameras', 'alpaca-server'])
 	})
 
 	test('filters the running group like the others', () => {

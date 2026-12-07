@@ -34,6 +34,7 @@ export type ProfilePreferenceKey =
 	| 'mountDither'
 	| 'focusOffsets'
 	| 'darkFilter'
+	| 'safety'
 
 // Form of a physical camera in a profile (profile_camera_settings).
 export type ProfileCameraForm = 'exposure' | 'acquisition' | 'plateSolving' | 'autoFocus' | 'tppa' | 'ipolar' | 'pointingModel' | 'targetCentering' | 'darv' | 'flatWizard' | 'darkLibraryWizard' | 'liveStacking' | 'guiding' | 'display' | 'cooling'

@@ -96,6 +96,7 @@ Reading order for a new contributor: the [Glossary](#glossary), the [Architectur
 - [External Tools](architecture/external-tools.md)
 - [Online Services](architecture/online-services.md)
 - [Observatory Cameras](architecture/observatory-cameras.md)
+- [Safety](architecture/safety.md)
 - [Notifications](architecture/notifications.md)
 
 ### Images

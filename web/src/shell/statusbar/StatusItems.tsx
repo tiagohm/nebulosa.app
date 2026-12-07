@@ -1,4 +1,4 @@
-import type { LiveStackingSession, MeridianFlipMonitor, MountRemoteServer, OperationRecord } from 'api'
+import type { LiveStackingSession, MeridianFlipMonitor, MountRemoteServer, OperationRecord, SafetyArm } from 'api'
 import { cn } from 'cn'
 import { type Ref, useState } from 'react'
 import { useSnapshot } from 'valtio'
@@ -22,6 +22,7 @@ import { operationsState } from '../../operations'
 import { profileState } from '../../profile/profile'
 import { meridianFlipHeadline, meridianFlipStatusText } from '../../tools/meridianflip/meridianflip'
 import { connectEndpoints, listenersStatusText, MOUNT_REMOTE_PROTOCOL_LABELS } from '../../tools/mountremotecontrol/listeners'
+import { safetyHeadline } from '../../tools/safety/safety'
 import { Icon, type IconName } from '../../ui/Icon'
 import { type StatusTone as BadgeTone, TONE_TEXT } from '../../ui/StatusBadge'
 import { useNow } from '../../useNow'
@@ -31,8 +32,8 @@ import { type BarOperation, type ChipValue, operationInterruption, type ScopedDe
 
 // Items of the status bar, as small as they can be: the server link is an icon alone while it is online and says its
 // state otherwise, each chip an icon and a short reading, its name and full reading in its title, each running
-// operation its icon, name, and progress, followed by its Abort, the enabled Meridian Flip Monitor of the profile's mount
-// its icon and status, the running Mount Remote Control listeners of that mount their protocols and clients, and each
+// operation its icon, name, and progress, followed by its Abort, the armed safety monitor of the profile its icon and state,
+// the enabled Meridian Flip Monitor of the profile's mount its icon and status, the running Mount Remote Control listeners of that mount their protocols and clients, and each
 // Live Stacking session of the profile's connection what it stacked. A chip
 // opens its exact device in Equipment Control, or the page itself for a device missing from the connection. Every
 // control of the bar is pressed anywhere across the height of the bar, not only on the text it shows.
@@ -157,6 +158,29 @@ export function StatusChip({ icon, label, name, value, device, measure }: Status
 	return (
 		<button type="button" title={`${title} · Open in Equipment Control`} onClick={() => navigate(routeState, device ? { workspace: 'equipment', device: device.id } : { workspace: 'equipment' })} className={cn(CHIP_CLASS, BUTTON_CLASS)}>
 			{content}
+		</button>
+	)
+}
+
+interface SafetyItemProps {
+	// Arm of the profile's safety monitor.
+	readonly arm: SafetyArm
+	// Name of the monitor, read through the title.
+	readonly name?: string
+}
+
+// Safety while it arms the profile's safety monitor: its icon and headline in its tone (Safe, the countdown of an unsafe
+// reading, Shutting down, Unsafe, Recovering), opening the tool. The countdown is only interpolated from the server's
+// publication.
+export function SafetyItem({ arm, name }: SafetyItemProps) {
+	const now = useNow(arm.state === 'unsafePending' || arm.state === 'recovering')
+	const [text, tone] = safetyHeadline(arm, now)
+	const title = `Safety${name ? ` of ${name}` : ''}: ${text}`
+
+	return (
+		<button type="button" data-fixed title={`${title} · Open the tool`} onClick={() => navigate(routeState, { workspace: 'tools', tool: 'safety' })} className={cn('flex flex-none items-center gap-1', BUTTON_CLASS)}>
+			<Icon name="safetyMonitor" className="size-3.5 text-ink-300" />
+			<span className={cn('tabular-nums', BAR_BADGE_TEXT[tone])}>{text}</span>
 		</button>
 	)
 }

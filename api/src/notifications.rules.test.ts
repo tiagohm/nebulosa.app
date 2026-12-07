@@ -12,6 +12,7 @@ import type { MeridianFlipTransition } from './meridianflip'
 import type { MeridianFlipArm, MeridianFlipExecution } from './meridianflipexecutor'
 import { failureText, NotificationClassifier } from './notifications.rules'
 import type { OperationRecord } from './operations'
+import type { SafetyTransition } from './safety'
 import type { SpiceKernelJob } from './spicekernels.jobs'
 import type { TargetCenteringSessionSummary } from './targetcentering'
 import type { TppaSessionSummary } from './tppa'
@@ -303,6 +304,35 @@ describe('spice kernel library', () => {
 		expect(classify({ state: 'completed', alreadyInstalled: true })).toEqual([])
 		expect(classify({ state: 'cancelled' })).toEqual([])
 		expect(classify({ state: 'running', bytes: 10 })).toEqual([])
+	})
+})
+
+describe('safety', () => {
+	function transition(kind: SafetyTransition['kind'], overrides: Partial<SafetyTransition> = {}): ServerEvent {
+		return { type: 'safety:transition', transition: { transitionId: `t-${kind}`, armId: 'a', connectionId: 'c', deviceId: 'mon', kind, episode: 1, at: 0, ...overrides } }
+	}
+
+	const classifier = new NotificationClassifier((_, deviceId) => (deviceId === 'mon' ? 'Cloud Watcher' : undefined))
+
+	test('an unsafe episode is an error, a complete shutdown a warning, and safe again an info', () => {
+		expect(classifier.classify(transition('unsafe'))).toMatchObject([{ key: 'safety:a:1:unsafe', level: 'error', code: 'safety.unsafe', target: { kind: 'tool', tool: 'safety' }, source: { kind: 'safety', connectionId: 'c', deviceId: 'mon' } }])
+		expect(classifier.classify(transition('unsafe'))[0].message).toContain('Cloud Watcher')
+		expect(classifier.classify(transition('completed'))).toMatchObject([{ level: 'warning', code: 'safety.shutdownCompleted' }])
+		expect(classifier.classify(transition('safe'))).toMatchObject([{ level: 'info', code: 'safety.safe' }])
+		expect(classifier.classify(transition('unavailable'))).toMatchObject([{ key: 'safety:a:t-unavailable', level: 'error', code: 'safety.unavailable' }])
+	})
+
+	test('an incomplete shutdown names the steps that did not happen', () => {
+		const [draft] = classifier.classify(
+			transition('incomplete', {
+				steps: [
+					{ kind: 'closeEnclosure', state: 'skipped', reason: 'A roll-off roof closes only over a mount that reports parked' },
+					{ kind: 'parkMount', state: 'failed' },
+				],
+			}),
+		)
+		expect(draft).toMatchObject({ level: 'error', code: 'safety.shutdownIncomplete' })
+		expect(draft.message).toContain('closing the dome or roof (A roll-off roof closes only over a mount that reports parked); parking the mount')
 	})
 })
 

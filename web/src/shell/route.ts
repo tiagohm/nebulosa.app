@@ -41,6 +41,7 @@ export const TOOL_IDS = [
 	'mount-remote-control',
 	'mount-pointing-model',
 	'meridian-flip',
+	'safety',
 	'observatory-cameras',
 	'spice-kernel-library',
 	'alpaca-server',

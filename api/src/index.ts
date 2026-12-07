@@ -82,6 +82,7 @@ import { createPlateSolvingRoutes, PlateSolvingService } from './platesolving'
 import { createQuadIndexDownloadRoutes, DEFAULT_QUAD_INDEX_DIRECTORY, QuadIndexDownloads } from './platesolving.downloads'
 import { createRotatorRoutes, RotatorCommands } from './rotators'
 import { RotatorSenseStore } from './rotatorsense.store'
+import { createSafetyRoutes, SafetyService } from './safety'
 import { createSatelliteRoutes, SatelliteService, satelliteSkyAdapter } from './satellites'
 import { SatelliteAutoDownload } from './satellites.auto'
 import { SatelliteEphemeris } from './satellites.ephemeris'
@@ -397,6 +398,8 @@ export type {
 	MeridianTimingQuality,
 	MeridianTransitionKind,
 } from './meridianflip'
+export type { SafetyArm, SafetyArmRequest, SafetyDevices, SafetyErrorCode, SafetyEvent, SafetyPolicy, SafetyPolicyRequest, SafetySnapshot, SafetyStep, SafetyStepKind, SafetyStepState, SafetyTransition, SafetyTransitionKind } from './safety'
+export type { SafetyState } from './safety.policy'
 export type { FramingCutoutErrorCode, FramingCutoutRequest } from './framings.hips'
 export type { HipsSurveyCatalog } from './framings.surveys'
 export type {
@@ -1324,6 +1327,11 @@ const calibrationLibrary = new CalibrationLibrary(new CalibrationLibraryStore(da
 // guide output commands and previewing their frames in the image store and the capture frame registry.
 const guiding = new GuidingSessions(connections.devices, (id) => connections.client(id), operations, guideOutputs.commander, images, captureFrames, new GuidingCalibrationStore(database), calibrationLibrary, publish, equipment, rotators, rotatorSenses)
 
+// Safety of the observatories: armed safety monitors and the ordered shutdown of the devices they guard, which stops the
+// guiding sessions on them and commands the mount, dome, cover, and camera cooling services.
+const safety = new SafetyService(connections.devices, (id) => connections.client(id), operations, { mounts, domes, covers, cooling: cameraCooling, guiding }, publish)
+events.subscribe((event) => safety.consume(event))
+
 // Automatic dithering of the camera captures, commanded to the guiding sessions, or moving the mounts with the commanders of
 // the mount and guide output commands, refusing a GoTo dither the Meridian Flip Monitor or the geometry says could flip.
 const dithering = new CaptureDithering(connections.devices, (id) => connections.client(id), operations, guiding, { mount: mounts.commander, guideOutput: guideOutputs.commander }, meridianFlip)
@@ -1572,6 +1580,7 @@ const RESOURCES: readonly Disposable[] = [
 	mountRemoteControl,
 	observatoryCameras,
 	meridianFlip,
+	safety,
 	indi,
 	indiMessages,
 	mounts,
@@ -1722,6 +1731,7 @@ export const routes = {
 	...createMountRoutes(mounts),
 	...createMountRemoteControlRoutes(mountRemoteControl),
 	...createMeridianFlipRoutes(meridianFlip),
+	...createSafetyRoutes(safety),
 	...createMeridianFlipExecutorRoutes(meridianFlipExecutor),
 	...createGuideOutputRoutes(guideOutputs),
 	...createFocuserRoutes(focusers),

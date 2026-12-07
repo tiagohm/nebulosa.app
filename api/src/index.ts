@@ -1067,6 +1067,7 @@ export type {
 } from './guiding'
 export type { GuidingCalibrationCandidate, GuidingCalibrationEntry, GuidingCalibrationEvidence, GuidingCalibrationRejection, StoredGuidingCalibration } from './guidingcalibration'
 export type { GuidingCalibrationHeader } from './guidingcalibration.store'
+export type { GuidingWatchdogCriterion, GuidingWatchdogCriterionState, GuidingWatchdogStatus, GuidingWatchdogThresholds, GuidingWatchdogUnknown } from './guidingwatchdog'
 export type { PointingErrorCode, PointingFitModelRequest, PointingFitState, PointingModelDetail, PointingModelEvent, PointingModelPatch, PointingModelsSnapshot } from './mountpointing'
 export type { PointingFitStrategy, PointingGate, PointingOfflineMetrics, PointingSampleResidual } from './mountpointing.fit'
 export type { CorrectionRefusal, PointingActivateRequest, PointingActivation, PointingActivationEvent, PointingActivationsSnapshot, PointingCorrectionAudit } from './mountpointing.corrections'

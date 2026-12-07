@@ -642,6 +642,35 @@ describe('guiding', () => {
 		expect((await context.guiding.stop(sessionId)).status).toBe(204)
 	}, 90000)
 
+	test.skipIf(SKIP)(
+		'a run started with watchdog thresholds is judged only while it guides, and stopping guiding clears it',
+		async () => {
+			const context = await setup()
+			await trackStars(context, eastOfMeridian(context))
+			// The CI sky catalog is empty; use the simulator's seeded star field for target selection.
+			context.client.sendSwitch({ device: context.camera.name, name: 'SIMULATOR_CATALOG_SOURCE', elements: { RANDOM: true } })
+			const { sessionId } = await start(context, guided(context))
+			await waitUntil(() => context.guiding.selectTarget(sessionId, {}).status === 200)
+			const watchdog = { noData: { seconds: 600 }, error: { arcseconds: 5, seconds: 60 }, rms: { arcseconds: 3 }, starMass: { percent: 30 }, lostFrames: { percent: 50, frames: 20 } }
+			expect(context.guiding.startGuiding(sessionId, { token: `token-${tokens++}`, recalibrate: false, settle: SETTLE, watchdog }).status).toBe(202)
+
+			// Nothing is judged while it calibrates.
+			await waitUntil(() => context.summary()?.state === 'calibrating')
+			expect(context.summary()?.watchdog).toBeUndefined()
+
+			await waitUntil(() => context.summary()?.watchdog !== undefined, 90000)
+			expect(['guiding', 'lostLock']).toContain(context.summary()!.state)
+			expect(context.summary()!.watchdog).toMatchObject({ thresholds: watchdog, criteria: { noData: { status: 'ok' } } })
+			expect(Object.keys(context.summary()!.watchdog!.criteria)).toEqual(['noData', 'error', 'rms', 'starMass', 'lostFrames'])
+
+			const stopped = await context.guiding.stopGuiding(sessionId, { token: `token-${tokens++}` }).json()
+			await waitUntil(() => context.summary()?.command?.commandId === stopped.commandId && context.summary()?.command?.state !== 'running')
+			expect(context.summary()?.watchdog).toBeUndefined()
+			expect((await context.guiding.stop(sessionId)).status).toBe(204)
+		},
+		120000,
+	)
+
 	test('without stopGuidingOnSlew a slew leaves guiding alone', async () => {
 		const context = await setup()
 		await trackStars(context, eastOfMeridian(context))

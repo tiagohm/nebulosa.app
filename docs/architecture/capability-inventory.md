@@ -82,6 +82,7 @@ Images and camera operations:
 - **Light frame metrics**: Implemented ([Frame Metrics](frame-metrics.md)).
 - **Target Centering**: Implemented, with an optional orientation through the setup's rotator and an optional solve filter of the setup's wheel ([Target Centering](target-centering.md)).
 - **Native guiding**: Implemented ([Guiding](guiding.md)).
+- **Guiding watchdog**: Implemented, judged and notified; nothing acts on it yet ([Guiding](guiding.md)).
 - **Calibration library**: Implemented ([Calibration Library](calibration-library.md)).
 - **Image stacking**: Implemented ([Image Stacking](image-stacking.md)).
 - **Sequencer**: Planned, no engine exists in `core` or `api` ([Capture–Sequencer Compatibility Report](capture-sequencer-compatibility-report.md)).

@@ -6,6 +6,7 @@ import type { DarkLibraryWizardSessionSummary } from './darklibrarywizard'
 import type { DarvMeasurement, DarvSessionSummary } from './darv'
 import type { FlatWizardSessionSummary } from './flatwizard'
 import type { GuidingSessionSummary } from './guiding'
+import type { GuidingWatchdogCriterionState } from './guidingwatchdog'
 import type { IPolarSessionSummary } from './ipolar'
 import type { LiveStackingCounters, LiveStackingSession } from './livestacking'
 import type { MeridianFlipTransition } from './meridianflip'
@@ -193,6 +194,22 @@ test('reports guiding calibrations and failures, never telemetry or frames', () 
 	expect(classifier.classify(guiding({ active: false, lost: true, failure: { reason: 'disconnected', error: 'socket closed' } }))[0]).toMatchObject({ key: 'guiding:g1', code: 'guiding.failed' })
 	// The session ended, so a late calibration event of it has no camera to point to.
 	expect(classifier.classify({ type: 'guiding:event', sessionId: 'g1', record: { sequence: 6, event: { type: 'calibrationCompleted' } } } as ServerEvent)).toEqual([])
+})
+
+test('reports each tripped criterion of the guiding watchdog under one key per episode', () => {
+	const classifier = new NotificationClassifier()
+	const thresholds = { rms: { arcseconds: 2 }, lostFrames: { percent: 50, frames: 20 } }
+	const watched = (rms: GuidingWatchdogCriterionState, lostFrames: GuidingWatchdogCriterionState) => guiding({ active: true, watchdog: { thresholds, criteria: { rms, lostFrames }, tripped: rms.status === 'tripped' || lostFrames.status === 'tripped' } })
+
+	expect(classifier.classify(watched({ status: 'ok', value: 1 }, { status: 'unknown', reason: 'fewFrames' }))).toEqual([])
+	const first = classifier.classify(watched({ status: 'tripped', value: 2.345, since: 1000 }, { status: 'ok', value: 10 }))
+	expect(first).toEqual([expect.objectContaining({ key: 'guiding:watchdog:g1:rms:1000', level: 'warning', code: 'guiding.watchdog', message: 'Guiding with Guider: the RMS is 2.35″, above 2″.', target: expect.objectContaining({ tool: 'guiding' }) })])
+	// The same episode keeps its key, so the service records it once.
+	expect(classifier.classify(watched({ status: 'tripped', value: 2.5, since: 1000 }, { status: 'ok', value: 10 })).map((draft) => draft.key)).toEqual(['guiding:watchdog:g1:rms:1000'])
+	// A new episode, and a second criterion, are new keys.
+	const later = classifier.classify(watched({ status: 'tripped', value: 2.5, since: 9000 }, { status: 'tripped', value: 60, since: 9000 }))
+	expect(later.map((draft) => draft.key)).toEqual(['guiding:watchdog:g1:rms:9000', 'guiding:watchdog:g1:lostFrames:9000'])
+	expect(later[1].message).toBe('Guiding with Guider: 60 % of the last 20 guide frames lost the star.')
 })
 
 test('reports failed DARV measurements by generation', () => {

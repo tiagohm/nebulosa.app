@@ -4,13 +4,14 @@ Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 Guiding is native autoguiding, without any PHD2 process: one guide camera loops exposures, a guide star is tracked, and corrections are pulsed through a guide output (the mount, or the ST4 port of a camera).
 The session lives in `api/src/guiding.ts`, decodes and measures its frames on a worker of its own (`api/src/guiding.worker.ts`), and runs the toolkit's interactive guiding session (`core/src/observation/guiding/`), which owns the states, the tracking, the calibration, the controller, the pulses, dithering, and the settle.
-Saved calibrations live in `api/src/guidingcalibration.store.ts`.
+Saved calibrations live in `api/src/guidingcalibration.store.ts`, and the evaluators of the watchdog in `api/src/guidingwatchdog.ts`.
 The web tool is a camera operation of the Images camera tabs (`web/src/images/GuidingTool.tsx`, `web/src/camera/GuidingPanel.tsx`, store `web/src/camera/guiding.ts`), with the guiding graphs under the camera tab and the calibration review.
 
 ## Purpose
 
 Long exposures need the mount to follow the sky more precisely than its tracking can, and dithering between frames needs a guider that moves the lock and settles.
 Guiding is what keeps every long light frame sharp, and the capture, centering, and meridian flip workflows coordinate with it.
+Its watchdog judges each guide run against thresholds of no data, a large error held for a while, a high RMS, a drop of the guide star's mass, and lost frames, so the operator learns of clouds, wind, or a stuck guide camera, and a future sequencer has the facts to act on.
 
 ## Relations
 
@@ -23,7 +24,7 @@ Guiding is what keeps every long light frame sharp, and the capture, centering, 
 - Records the newest frame in the [Capture Frames](capture-frames.md) registry so the camera tab shows it, never saved.
 - Camera Acquisition claims the dither commands of a session to dither between its frames.
 - [Target Centering](target-centering.md) and the [Meridian Flip Executor](meridian-flip-executor.md) hold guiding through a guide output and suspend and restore it around a motion of its mount, handing the guide output and the mount to their reservation with no gap.
-- Its events raise [notifications](notifications.md).
+- Its events, and each criterion of its watchdog that trips, raise [notifications](notifications.md).
 
 ## Rules and Limitations
 
@@ -36,4 +37,7 @@ Guiding is what keeps every long light frame sharp, and the capture, centering, 
 - A mount that reports no side of the pier never has a calibration restored or derived, so it calibrates again after every motion.
 - A calibration turned for a rotation large enough to tell its sense is checked first by one RA pulse and its return, a few seconds, never a recalibration; only a check that fails calibrates again. A smaller rotation of an unknown sense is not applied.
 - A sync of the rotator made outside Nebulosa, or before a restart, is not seen; the direction check of the next rotation is what catches it.
+- The watchdog judges and never acts: it stops, pauses, or retries nothing, and warns once per episode of a tripped criterion.
+- The watchdog judges a run only while it guides or lost the star, never while it calibrates, is paused, or loops; its run starts again when guiding starts, a dither settles, or a resume settles, and only steps of guiding count, but for the lack of data, which counts every frame.
+- Its thresholds come with Start Guiding and stay until the next one, a restore after a motion keeping them; error and RMS are judged in arcseconds and are unknown without the pixel scale of the guide optics.
 - Sessions, events, and telemetry live in memory and do not survive a restart; only the saved calibrations persist.

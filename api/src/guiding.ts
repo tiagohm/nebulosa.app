@@ -30,6 +30,7 @@ import type { GuideRegions } from './guideregions'
 import { equipmentKeyOf, evidenceRejections, type GuidingCalibrationCandidate, type GuidingCalibrationEvidence, type GuidingDeviceIdentity, selectGuidingCalibration } from './guidingcalibration'
 import type { GuidingCalibrationHeader, GuidingCalibrationStore } from './guidingcalibration.store'
 import { guideStarProfile, type GuidingStarProfile } from './guidingprofile'
+import { evaluateGuidingWatchdog, GUIDING_WATCHDOG_CRITERIA, type GuidingWatchdogStatus, type GuidingWatchdogThresholds } from './guidingwatchdog'
 import { errorResponse } from './http'
 import type { ImageStore } from './images'
 import { frameTarget } from './livestacking.groups'
@@ -157,6 +158,9 @@ export interface GuidingStartGuidingRequest extends CommandRequest {
 	readonly recalibrate: boolean
 	// Settle the start waits for.
 	readonly settle: GuidingSettle
+	// Thresholds the watchdog judges the run against, kept until the next Start Guiding, a restore after a motion included;
+	// absent watches nothing.
+	readonly watchdog?: GuidingWatchdogThresholds
 }
 
 // Body of POST /api/guiding/:sessionId/pause.
@@ -462,6 +466,9 @@ export interface GuidingSessionSummary {
 	readonly frame?: { readonly frameId: number; readonly time: number; readonly imageId?: string }
 	// Master dark of the guide frames; absent when the session subtracts none.
 	readonly darkCalibration?: GuidingDarkCalibration
+	// How the run stands against the thresholds of the watchdog, while guiding (or having lost the star) with thresholds;
+	// absent otherwise.
+	readonly watchdog?: GuidingWatchdogStatus
 	// Why guiding stopped by itself, until the next Start Guiding: the mount slewed, parked or homed while guiding, at time,
 	// Unix milliseconds (UTC).
 	readonly interruption?: { readonly reason: 'externalSlew'; readonly time: number }
@@ -705,6 +712,9 @@ function guideOutputKey({ connectionId, deviceId }: OperationDevice) {
 // Guide steps the RMS is computed over.
 export const GUIDING_RMS_WINDOW = 50
 
+// Period the watchdog is judged at between guide steps, for the criterion of no data, in milliseconds.
+const WATCHDOG_INTERVAL = 1000
+
 // Accepted stars of the previous frame, by decreasing SNR, whose regions the detection is limited to while
 // guiding; with the measured position and the lock they are the reference stars of the next frame. PHD2 guides on up to
 // 9 secondary stars; 16 keep the field measurement averaged over many stars at a fraction of the frame.
@@ -844,6 +854,12 @@ interface Session {
 	readonly calibrator: Readonly<GuidingCalibrationConfig>
 	// Settle of the latest Start Guiding, which guiding restored after a motion takes again.
 	settle?: GuidingSettle
+	// Thresholds of the watchdog of the latest Start Guiding; absent watches nothing.
+	watchdog?: GuidingWatchdogThresholds
+	// Instant the run the watchdog judges began, Unix milliseconds: guiding started, or a dither or a resume settled from.
+	watchdogSince: number
+	// Evaluates the watchdog every WATCHDOG_INTERVAL while it watches, for the criterion of no data.
+	watchdogTimer?: Timer
 	// Claimant of the dither commands, while one holds them.
 	claim?: DitherClaimOwner
 }
@@ -1055,6 +1071,7 @@ export class GuidingSessions implements Disposable {
 			preview: { decoding: false },
 			ending: false,
 			calibrations: 0,
+			watchdogSince: Date.now(),
 			tracker,
 			calibrator: { ...DEFAULT_GUIDING_CALIBRATOR_CONFIG, ...request.calibration },
 			progress: {
@@ -1131,9 +1148,10 @@ export class GuidingSessions implements Disposable {
 	// Unless it recalibrates (recalibrate, or the policy's recalibrateOnEveryStart), the calibration in use is derived again
 	// when the mount moved since, and without one the best matching saved calibration is restored when the policy allows
 	// it; the calibration then solved is recorded with the mount context of now.
-	admitStartGuiding(sessionId: string, { token, recalibrate, settle }: GuidingStartGuidingRequest): GuidingCommandAdmission {
+	admitStartGuiding(sessionId: string, { token, recalibrate, settle, watchdog }: GuidingStartGuidingRequest): GuidingCommandAdmission {
 		return this.#command(sessionId, token, 'startGuiding', (session) => {
 			session.settle = settle
+			session.watchdog = watchdog
 			if (session.summary.interruption) this.#update(session, { interruption: undefined })
 			const calibrating = recalibrate || session.policy.recalibrateOnEveryStart
 			const context = this.#mountContext(session)
@@ -1799,6 +1817,8 @@ export class GuidingSessions implements Disposable {
 		} else if (event.type === 'calibrationStep') this.#update(session, { calibrating: calibrationProgressOf(event.diagnostics, session.calibrator) })
 		else if (event.type === 'guidingStarted' || event.type === 'dithered') session.errors.length = 0
 
+		if (event.type === 'guidingStarted' || event.type === 'dithered' || event.type === 'resumed') session.watchdogSince = Date.now()
+
 		if (!PER_FRAME_EVENTS.has(event.type)) {
 			const record: GuidingEventRecord = { sequence: session.summary.eventSequence + 1, event }
 			pushBounded(session.events, record, MAX_EVENTS)
@@ -2007,8 +2027,30 @@ export class GuidingSessions implements Disposable {
 			this.#update(session, { runOperationId: record.operationId })
 		}
 
+		this.#watch(session)
+
 		// Losing a device ended the session on its own; a stop ends it through its route.
 		if (snapshot.lost) this.#end(session, failedOperationResult(snapshot.failure?.reason ?? 'disconnected', snapshot.failure?.detail))
+	}
+
+	// Judges the run of a session against the thresholds of its watchdog while it guides or lost the star, keeping the timer
+	// that judges the lack of data meanwhile, and clears the watchdog otherwise. onlyStates publishes only a change of the
+	// state of a criterion, not of its value, so the timer adds no update between guide steps.
+	#watch(session: Session, onlyStates = false) {
+		const { watchdog: thresholds } = session
+		const { state, pixelScale, watchdog: previous } = session.summary
+
+		if (!thresholds || session.ending || (state !== 'guiding' && state !== 'lostLock')) {
+			clearInterval(session.watchdogTimer)
+			session.watchdogTimer = undefined
+			if (previous) this.#update(session, { watchdog: undefined })
+			return
+		}
+
+		session.watchdogTimer ??= setInterval(() => this.#watch(session, true), WATCHDOG_INTERVAL)
+		const status = evaluateGuidingWatchdog(session.telemetry, { now: Date.now(), since: session.watchdogSince, ...(pixelScale !== undefined && { pixelScale }) }, thresholds, previous)
+		if (onlyStates && previous && sameStates(previous, status)) return
+		this.#update(session, { watchdog: status })
 	}
 
 	// Ends a session once: disconnects its client, stops its worker and finishes its operation records.
@@ -2022,11 +2064,13 @@ export class GuidingSessions implements Disposable {
 		this.devices.cameras.removeHandler(session.progress)
 		if (session.motion) this.devices.mounts.removeHandler(session.motion)
 		session.decoder[Symbol.dispose]()
+		clearInterval(session.watchdogTimer)
+		session.watchdogTimer = undefined
 		this.#dropDark(session)
 		session.preview.next = undefined
 		session.run?.ended?.resolve(result)
 		session.run = undefined
-		this.#update(session, { active: false, guideOutputHeld: false, pulsesAdmitted: false, runOperationId: undefined, exposureProgress: undefined, ...(failure && { failure }), endedAt: Date.now() })
+		this.#update(session, { active: false, guideOutputHeld: false, pulsesAdmitted: false, runOperationId: undefined, exposureProgress: undefined, watchdog: undefined, ...(failure && { failure }), endedAt: Date.now() })
 		session.ended.resolve(result)
 		session.closed.resolve(session.summary)
 	}
@@ -2161,6 +2205,11 @@ function page<T>(items: readonly T[], positionOf: (item: T) => number, after: nu
 function pushBounded<T>(items: T[], item: T, limit: number) {
 	items.push(item)
 	if (items.length > limit) items.splice(0, items.length - limit)
+}
+
+// Returns whether two judgements of the watchdog have every criterion in the same state, its episode included.
+function sameStates(a: GuidingWatchdogStatus, b: GuidingWatchdogStatus) {
+	return GUIDING_WATCHDOG_CRITERIA.every((criterion) => a.criteria[criterion]?.status === b.criteria[criterion]?.status && a.criteria[criterion]?.since === b.criteria[criterion]?.since)
 }
 
 // Whether two record values are equal: primitives by identity, arrays and plain objects by their JSON.

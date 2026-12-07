@@ -9,6 +9,7 @@ import type { DarvSessionSummary } from './darv'
 import type { FlatWizardSessionSummary } from './flatwizard'
 import type { FocusCompensationEndReason } from './focuscompensation'
 import type { GuidingEventRecord, GuidingSessionSummary } from './guiding'
+import { GUIDING_WATCHDOG_CRITERIA, type GuidingWatchdogCriterion, type GuidingWatchdogThresholds } from './guidingwatchdog'
 import type { IPolarSessionSummary } from './ipolar'
 import type { LiveStackingSession } from './livestacking'
 import type { MatchedFlatsSessionSummary } from './matchedflats'
@@ -670,14 +671,22 @@ export class NotificationClassifier {
 		return []
 	}
 
-	// Remembers the guide camera of an active session and reports a session that ended by a failure; a stopped
-	// session is quiet.
+	// Remembers the guide camera of an active session and reports each tripped criterion of its watchdog, once per episode,
+	// and a session that ended by a failure; a stopped session is quiet.
 	#guiding(session: GuidingSessionSummary): NotificationDraft[] {
-		const { sessionId, camera, cameraName, failure } = session
+		const { sessionId, camera, cameraName, failure, watchdog } = session
 
 		if (session.active) {
 			this.#guidingCameras.set(sessionId, camera)
-			return []
+			if (!watchdog?.tripped) return []
+			const source = this.#source('guiding', camera.connectionId, camera.deviceId, session.operationId, sessionId)
+			const target = cameraTool(camera.connectionId, camera.deviceId, 'guiding')
+
+			return GUIDING_WATCHDOG_CRITERIA.flatMap((criterion) => {
+				const state = watchdog.criteria[criterion]
+				if (state?.status !== 'tripped' || state.value === undefined) return []
+				return [{ key: `guiding:watchdog:${sessionId}:${criterion}:${state.since}`, level: 'warning', code: 'guiding.watchdog', title: 'Guiding watchdog', message: `Guiding with ${cameraName}: ${watchdogText(criterion, state.value, watchdog.thresholds)}.`, source, target }] satisfies NotificationDraft[]
+			})
 		}
 
 		this.#guidingCameras.delete(sessionId)
@@ -766,6 +775,23 @@ function flipKey(connectionId: string, deviceId: string) {
 // Target opening a tool of a camera tab.
 function cameraTool(connectionId: string, deviceId: string, tool: NotificationCameraTool): NotificationTarget {
 	return { kind: 'cameraTool', connectionId, deviceId, tool }
+}
+
+// Describes a tripped criterion of the guiding watchdog with its measure (seconds, arcseconds, or percent) and its
+// threshold, completing a sentence such as "Guiding with <camera>: <text>.".
+function watchdogText(criterion: GuidingWatchdogCriterion, value: number, { error, rms, starMass, lostFrames }: GuidingWatchdogThresholds) {
+	switch (criterion) {
+		case 'noData':
+			return `no guide frame for ${Math.round(value)} s`
+		case 'error':
+			return `the guide error stayed above ${error?.arcseconds}″ for ${error?.seconds} s, now ${value.toFixed(1)}″`
+		case 'rms':
+			return `the RMS is ${value.toFixed(2)}″, above ${rms?.arcseconds}″`
+		case 'starMass':
+			return `the guide star mass fell to ${Math.round(value)} % of its reference, below ${starMass?.percent} %`
+		case 'lostFrames':
+			return `${Math.round(value)} % of the last ${lostFrames?.frames} guide frames lost the star`
+	}
 }
 
 // Description of a failure reason, a generic one when absent.

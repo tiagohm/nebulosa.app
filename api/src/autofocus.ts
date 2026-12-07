@@ -12,16 +12,20 @@ import { type CameraCaptureTime, SYSTEM_CAMERA_CAPTURE_CLOCK } from 'nebulosa/sr
 import type { AutoFocusFittingMode } from 'nebulosa/src/observation/focus/autofocus'
 import { type AutoFocusCaptureOptions, type AutoFocusRunEvent, type AutoFocusRunResult, autoFocusCaptureRequest, runAutoFocus } from 'nebulosa/src/observation/focus/autofocus.runner'
 import { type FocusCurve, focusCurve } from './autofocus.curve'
+import type { AutoFocusHistoryStore, AutoFocusRunHeader } from './autofocushistory.store'
 import { CameraSessionRegistry } from './camerasessions'
 import { type CaptureFrameRegistry, captureFrameId } from './captureframes'
 import { type CaptureFrame, type CaptureSettings, type CaptureSnoop, exposureProgressListener, snoopedDevices } from './captures'
 import { type ClientResolver, type CommandRefusal, type CommandRequest, findDevice, refusal, refusalResponse, resolveConnected } from './commands'
-import type { DeviceRegistry } from './devices'
+import type { DeviceRegistry, TemperatureSourceType } from './devices'
+import type { EquipmentResolver } from './equipment'
 import { type FilterChanger, filterChangeResources, focusOffsetDelta, slotName } from './focusoffsets'
 import { errorResponse } from './http'
 import type { ImageStore } from './images'
+import { mountAltitude } from './mountlimits'
 import { type OperationDevice, type OperationRegistry, type ToolInvocation, settledResult } from './operations'
 import { StarDetectionError, type StarDetectionRequest, type StarDetectionService } from './stars'
+import { sourceTemperature, type TemperatureSource } from './temperature'
 
 // Auto Focus service: runs the toolkit's runAutoFocus for one camera and one focuser inside a single operation of
 // the process-wide registry, which holds both devices for the whole session, so neither a capture nor a manual
@@ -55,6 +59,12 @@ import { StarDetectionError, type StarDetectionRequest, type StarDetectionServic
 // A service composing tools inside the process admits a session (admit) under the ToolInvocation of the reservation it
 // holds: every operation of the session, the move back after a stop included, then runs inside that reservation, and the
 // caller awaits the final summary of the exact session it admitted.
+//
+// A session reads the thermometer its request names at every sample, and records the mean temperature with the altitude
+// of the snooped mount. With a recorder, every session that completed or failed is saved in the Auto Focus history by the
+// equipment of its focuser, and a session asked to start at the last focus first moves the focuser to the best focus of
+// the newest run through the same filter, corrected to the present temperature by the coefficient of the request; the
+// sweep, and the start position a failure or a stop restores, are then that position.
 
 // Settings of the frames of a session; the exposure in seconds. The frame type is always LIGHT.
 export type AutoFocusCaptureSettings = Pick<CaptureSettings, 'exposureTime' | 'gain' | 'offset' | 'binX' | 'binY' | 'subframe' | 'x' | 'y' | 'width' | 'height' | 'frameFormat'>
@@ -89,7 +99,21 @@ export interface AutoFocusRequest extends CommandRequest {
 	// Filter of the snooped wheel the session focuses through, with the focus offsets that keep focus between it and the
 	// filter in place; absent focuses through the filter in place.
 	readonly focusFilter?: AutoFocusFilterRequest
+	// Thermometer read at every sample, whose mean is the temperature of the session; absent reads none.
+	readonly temperatureSource?: TemperatureSource
+	// Whether the session first moves the focuser to the best focus of the newest run of the history through the same
+	// filter, before the sweep.
+	readonly startAtLastFocus?: boolean
+	// Change of the best focus with the temperature, steps per °C, which corrects the last focus to the present
+	// temperature; absent or 0 corrects nothing.
+	readonly coefficient?: number
 }
+
+// Where a session asked to start at the last focus started:
+// - moved: at the best focus of run, corrected by correction steps for the temperature, which is position.
+// - none: no run of the history matches its focuser and filter; it started where the focuser stood.
+// - outOfRange: the corrected position lies outside the travel of the focuser; it started where the focuser stood.
+export type AutoFocusLastFocus = { readonly status: 'moved'; readonly runId: string; readonly position: number; readonly correction: number } | { readonly status: 'none' } | { readonly status: 'outOfRange'; readonly runId: string; readonly position: number }
 
 // Filter an Auto Focus session focuses through.
 export interface AutoFocusFilterRequest {
@@ -229,6 +253,14 @@ export interface AutoFocusSessionSummary {
 	readonly failure?: AutoFocusFailure
 	// Detail of the failure meant for people.
 	readonly error?: string
+	// Where the session started when its request asked to start at the last focus; absent otherwise or until it looked.
+	readonly lastFocus?: AutoFocusLastFocus
+	// Mean temperature the thermometer of the request read at the samples so far, °C; absent while none was read.
+	readonly temperature?: number
+	// Type of the device whose thermometer read it.
+	readonly temperatureSource?: TemperatureSourceType
+	// Altitude the snooped mount pointed at when the session ended, radians; absent without a mount that reports a site.
+	readonly altitude?: number
 	// Instant the session started, Unix milliseconds (UTC).
 	readonly startedAt: number
 	// Instant the session ended, Unix milliseconds (UTC).
@@ -275,8 +307,32 @@ export interface AutoFocusAdmitted {
 // Outcome of asking for a session inside the process: the session admitted, or why it was refused.
 export type AutoFocusAdmission = AutoFocusAdmitted | CommandRefusal
 
-// Notification published whenever a session changes.
-export type AutoFocusEvent = { readonly type: 'autofocus:updated'; readonly session: AutoFocusSessionSummary }
+// Notification published whenever a session changes, and whenever a run of the history is saved or its exclusion changed.
+export type AutoFocusEvent = { readonly type: 'autofocus:updated'; readonly session: AutoFocusSessionSummary } | { readonly type: 'autofocus:history'; readonly run: AutoFocusRunHeader }
+
+// What a service saves its runs with: the history and the resolver of the equipment of the devices.
+export interface AutoFocusRecorder {
+	// History the runs are saved in.
+	readonly store: AutoFocusHistoryStore
+	// Equipment the devices of the runs resolve to; a focuser without one saves nothing.
+	readonly equipment: EquipmentResolver
+}
+
+// Body of PATCH /api/autofocus/history/:runId.
+export interface AutoFocusRunUpdate {
+	// Whether the run is excluded from the start at the last focus and from the fit.
+	readonly excluded: boolean
+}
+
+// Response of GET /api/autofocus/history.
+export interface AutoFocusHistory {
+	// Runs of the focuser, newest first.
+	readonly runs: readonly AutoFocusRunHeader[]
+}
+
+// Most runs GET /api/autofocus/history lists when the query names no limit, and the most it ever lists.
+const HISTORY_LIMIT = 200
+const MAX_HISTORY_LIMIT = 1000
 
 // Receiver of Auto Focus events.
 export type AutoFocusListener = (event: AutoFocusEvent) => void
@@ -311,6 +367,8 @@ interface Session {
 	next?: number
 	// Whether the runner rejected the curve of the samples.
 	rejected?: boolean
+	// Temperatures the thermometer of the request read at the samples, °C.
+	readonly temperatures: number[]
 }
 
 // Result of measuring one frame.
@@ -332,7 +390,9 @@ export class AutoFocusSessions {
 	// every session, capturer takes the frames (the one of the capture service), mover moves the focusers with
 	// their backlash compensation, filters changes to and from a focus filter with its offset, images receives the frames, frames records them as the latest frame of their camera
 	// and closes them, stars measures them, and listener receives every
-	// session change synchronously. auxiliaryDir is the parent of the temporary directory of each session.
+	// session change synchronously. auxiliaryDir is the parent of the temporary directory of each session, and recorder
+	// saves the runs in the history and finds the last focus; without one, nothing is saved and no session starts at the
+	// last focus.
 	constructor(
 		readonly devices: DeviceRegistry,
 		readonly client: ClientResolver,
@@ -345,6 +405,7 @@ export class AutoFocusSessions {
 		readonly stars: StarDetectionService,
 		readonly listener: AutoFocusListener,
 		readonly auxiliaryDir: string = tmpdir(),
+		readonly recorder?: AutoFocusRecorder,
 	) {
 		this.#sessions = new CameraSessionRegistry(operations, (session) => listener({ type: 'autofocus:updated', session }))
 	}
@@ -424,6 +485,7 @@ export class AutoFocusSessions {
 				focuserName: focuser.name,
 				...(wheel && { wheel: wheelDevice, filter: focusFilter ? undefined : { slot: wheel.position, name: slotName(wheel, wheel.position) } }),
 				request: settings,
+				...(request.temperatureSource && { temperatureSource: request.temperatureSource.type }),
 				state: 'preparing',
 				measurementCount: 0,
 				verification: 'pending',
@@ -436,6 +498,7 @@ export class AutoFocusSessions {
 			invocation,
 			ended: Promise.withResolvers(),
 			stops: 0,
+			temperatures: [],
 		}
 
 		const record = this.operations.run('focuser.autofocus', held, token, () => {
@@ -545,6 +608,8 @@ export class AutoFocusSessions {
 			const { request } = session.summary
 			const { mount, wheel, rotator } = snoopedDevices(this.devices, camera, request.snoop)
 			const capture: AutoFocusCaptureOptions = { ...request.capture, exposureTimeUnit: 'second', frameType: 'LIGHT', compressed: false, mount, wheel, rotator }
+			const started = await this.#startAtLastFocus(session, context, focuser)
+			if (!started.ok) return started
 			const mover = this.#settlingMover(session, request.settleDelay)
 			const measure = (path: string, signal: AbortSignal) => this.#measure(session, path, detection, signal)
 			// The runner first moves to the far end of the sweep from where the focuser stands.
@@ -634,7 +699,10 @@ export class AutoFocusSessions {
 				session.rejected = step.type === 'FAILED'
 				session.measurements.push(measurement)
 				session.curve = focusCurve(event.autoFocus, session.summary.request.fittingMode)
-				this.#sessions.update(session, { measurementCount: session.measurements.length, lastMeasurement: measurement })
+				const temperature = this.#temperature(session)
+				if (temperature !== undefined) session.temperatures.push(temperature)
+				const mean = session.temperatures.length > 0 ? session.temperatures.reduce((sum, value) => sum + value, 0) / session.temperatures.length : undefined
+				this.#sessions.update(session, { measurementCount: session.measurements.length, lastMeasurement: measurement, ...(mean !== undefined && { temperature: mean }) })
 				break
 			}
 		}
@@ -711,6 +779,114 @@ export class AutoFocusSessions {
 		}
 	}
 
+	// Returns the temperature the thermometer of the request of a session reads now, °C, or undefined.
+	#temperature(session: Session) {
+		const source = session.summary.request.temperatureSource
+		return source && sourceTemperature(this, source)
+	}
+
+	// Moves the focuser of a session asked to start at the last focus to the best focus of the newest run of its focuser
+	// through the filter of the curve, corrected to the present temperature by the coefficient of the request when both
+	// temperatures are known, inside the operation of the session, and records where it started. A session without a
+	// matching run, or whose corrected position lies outside the travel, starts where the focuser stands.
+	async #startAtLastFocus(session: Session, context: OperationContext, focuser: Focuser): Promise<OperationResult<void>> {
+		const { request, wheel, filter } = session.summary
+		if (!request.startAtLastFocus || !this.recorder) return successfulOperationResult(undefined)
+		const { store, equipment } = this.recorder
+		const focuserId = equipment.resolvedEquipment(request.focuser)
+		const wheelId = wheel && equipment.resolvedEquipment(wheel)
+		// A wheel without equipment matches no run: the filter of a run is that of a wheel of the equipment.
+		const last = focuserId === undefined || (wheel && wheelId === undefined) ? undefined : store.lastFocus(focuserId, wheelId, filter)
+
+		if (last?.bestPosition === undefined) {
+			this.#sessions.update(session, { lastFocus: { status: 'none' } })
+			return successfulOperationResult(undefined)
+		}
+
+		const temperature = this.#temperature(session)
+		const coefficient = request.coefficient ?? 0
+		const correction = coefficient !== 0 && temperature !== undefined && last.temperature !== undefined ? Math.round(coefficient * (temperature - last.temperature)) : 0
+		const position = last.bestPosition + correction
+		const { min, max } = focuser.position
+
+		if (!(position >= min && position <= max)) {
+			this.#sessions.update(session, { lastFocus: { status: 'outOfRange', runId: last.runId, position } })
+			return successfulOperationResult(undefined)
+		}
+
+		this.#sessions.update(session, { state: 'moving', target: position, lastFocus: { status: 'moved', runId: last.runId, position, correction } })
+		return await this.mover.moveTo(context, focuser, position)
+	}
+
+	// Saves a session that completed or failed in the history, with the equipment of its devices, the altitude of the
+	// snooped mount, and its samples, and publishes it. A focuser without equipment, or a service without a recorder,
+	// saves nothing; a failed write is logged and never fails the session.
+	#record(session: Session) {
+		const { summary } = session
+		if (!this.recorder || (summary.state !== 'completed' && summary.state !== 'failed')) return
+		const { store, equipment } = this.recorder
+		const focuserId = equipment.resolvedEquipment(summary.focuser)
+		if (focuserId === undefined) return
+		const cameraId = equipment.resolvedEquipment(summary.camera)
+		const wheelId = summary.wheel && equipment.resolvedEquipment(summary.wheel)
+		const { request } = summary
+
+		const header: AutoFocusRunHeader = {
+			runId: summary.sessionId,
+			endedAt: summary.endedAt ?? Date.now(),
+			focuserId,
+			...(cameraId !== undefined && { cameraId }),
+			...(wheelId !== undefined && { wheelId }),
+			focuserName: equipment.equipmentName(focuserId) ?? summary.focuserName,
+			cameraName: (cameraId !== undefined ? equipment.equipmentName(cameraId) : undefined) ?? summary.cameraName,
+			state: summary.state,
+			...(summary.filter && { filter: summary.filter }),
+			...(summary.estimatedPosition !== undefined && { bestPosition: summary.estimatedPosition }),
+			...(summary.estimatedHfd !== undefined && { estimatedHfd: summary.estimatedHfd }),
+			...(summary.verifiedHfd !== undefined && { verifiedHfd: summary.verifiedHfd }),
+			...(summary.temperature !== undefined && { temperature: summary.temperature, temperatureSource: summary.temperatureSource }),
+			...(summary.altitude !== undefined && { altitude: summary.altitude }),
+			fittingMode: request.fittingMode,
+			stepSize: request.stepSize,
+			...(summary.state === 'failed' && { error: summary.error ?? summary.reason ?? 'failed' }),
+			excluded: false,
+		}
+
+		try {
+			store.insert({ ...header, samples: session.measurements.map(({ observedPosition, hfd }) => [observedPosition, hfd ?? null] as const) })
+		} catch (error) {
+			console.error('The Auto Focus run could not be saved in the history', error)
+			return
+		}
+
+		this.listener({ type: 'autofocus:history', run: header })
+	}
+
+	// Returns the altitude the snooped mount of a session points at now, radians, or undefined without one that reports a
+	// site.
+	#altitude(session: Session) {
+		const { camera, request } = session.summary
+		const mountId = request.snoop?.mount
+		const mount = mountId === undefined ? undefined : findDevice(this, camera.connectionId, 'mount', mountId)
+		return mount?.connected ? mountAltitude(mount) : undefined
+	}
+
+	// Responds with the runs of a focuser equipment of the history, newest first, ended at since (Unix milliseconds) or
+	// later, at most limit; an empty list without a recorder.
+	history(focuserId: string, since: number | undefined, limit: number | undefined): Response {
+		const runs = this.recorder?.store.list(focuserId, { since, limit: Math.min(MAX_HISTORY_LIMIT, limit ?? HISTORY_LIMIT) }) ?? []
+		return Response.json({ runs } satisfies AutoFocusHistory)
+	}
+
+	// Excludes a run of the history from the start at the last focus and from the fit, or includes it again, and publishes
+	// it. Responds with the run, and 404 when there is none with this id.
+	exclude(runId: string, { excluded }: AutoFocusRunUpdate): Response {
+		const run = this.recorder?.store.setExcluded(runId, excluded)
+		if (!run) return errorResponse('Auto Focus run not found', 404, 'notFound')
+		this.listener({ type: 'autofocus:history', run })
+		return Response.json(run)
+	}
+
 	// Follows the progress of the frame being exposed.
 	#exposureProgress(session: Session) {
 		return exposureProgressListener((exposure) => this.#sessions.update(session, { exposure }))
@@ -732,6 +908,8 @@ export class AutoFocusSessions {
 		}
 
 		const endedAt = Date.now()
+		const altitude = this.#altitude(session)
+		if (altitude !== undefined) this.#sessions.update(session, { altitude })
 		if (result.ok) this.#sessions.update(session, { state: 'completed', target: undefined, exposure: undefined, verification, endedAt })
 		else if (result.reason === 'aborted') this.#sessions.update(session, { state: 'cancelled', target: undefined, exposure: undefined, verification, endedAt })
 		else {
@@ -739,6 +917,8 @@ export class AutoFocusSessions {
 			const restored = summary.initialPosition !== undefined ? this.mover.position(session.focuser) === summary.initialPosition + this.#returnDelta(session) : undefined
 			this.#sessions.update(session, { state: 'failed', target: undefined, exposure: undefined, verification, reason: result.reason, ...(failure && { failure }), ...(error !== undefined && { error }), ...(restored !== undefined && { restored }), endedAt })
 		}
+
+		this.#record(session)
 	}
 
 	// Displacement in steps the return to the filter in place applied to the focuser, so the start position measured
@@ -820,6 +1000,19 @@ export function createAutoFocusRoutes(autoFocus: AutoFocusSessions) {
 		'/api/autofocus': {
 			// The latest Auto Focus session of every camera, started by any tab, without measurements.
 			GET: () => Response.json(autoFocus.snapshot()),
+		},
+		'/api/autofocus/history': {
+			// Runs of the Auto Focus history of a focuser equipment (?focuser=), newest first, ended at ?since= (Unix milliseconds) or later, at most ?limit=.
+			GET: (req) => {
+				const query = new URL(req.url).searchParams
+				const since = query.get('since')
+				const limit = query.get('limit')
+				return autoFocus.history(query.get('focuser') ?? '', since === null ? undefined : +since, limit === null ? undefined : +limit)
+			},
+		},
+		'/api/autofocus/history/:runId': {
+			// Excludes a run of the Auto Focus history from the start at the last focus and from the fit, or includes it again.
+			PATCH: async (req) => autoFocus.exclude(req.params.runId, (await req.json()) as AutoFocusRunUpdate),
 		},
 		'/api/autofocus/:sessionId': {
 			// An Auto Focus session with its measurements and fitted curve; 404 when it is not the latest of its camera.

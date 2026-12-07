@@ -228,6 +228,13 @@ function locatedAt(mount: Mount) {
 	return mount.hasGeographicCoordinate && !(latitude === 0 && longitude === 0)
 }
 
+// Returns the altitude of where a mount points at time, radians, from the site it reports; undefined when it reports none.
+export function mountAltitude(mount: Mount, time: Time = timeNow(true)): Angle | undefined {
+	if (!locatedAt(mount)) return undefined
+	const { rightAscension, declination } = mount.equatorialCoordinate
+	return position(mount, rightAscension, declination, time).altitude
+}
+
 // Returns the position of a target of date (radians, JNOW) for a mount at time, from the site it reports.
 function position(mount: Mount, rightAscension: Angle, declination: Angle, time: Time): MountPosition {
 	const { latitude, longitude } = mount.geographicCoordinate

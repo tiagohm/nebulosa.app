@@ -4,6 +4,7 @@ import { AstronomicalTimeService, createAstronomicalTimeRoutes } from './astrono
 import { EarthOrientationData, installEarthOrientation } from './astronomicaltime.eop'
 import { AstroWeatherService, createAstroWeatherRoutes } from './astroweather'
 import { AutoFocusSessions, createAutoFocusRoutes } from './autofocus'
+import { AutoFocusHistoryStore } from './autofocushistory.store'
 import { CalibrationLibrary, createCalibrationLibraryRoutes } from './calibrationlibrary'
 import { CalibrationLibraryStore, DEFAULT_CALIBRATION_LIBRARY_DIRECTORY } from './calibrationlibrary.store'
 import { CameraCooling, createCameraCoolingRoutes } from './cameracooling'
@@ -139,7 +140,25 @@ export type { MeteorologyGrid, MeteorologySample } from './astroweather.openmete
 export type { AstronomicalSample, SevenTimerClass } from './astroweather.seventimer'
 export type { EarthOrientationCoverage, EarthOrientationSource, EarthOrientationStatus } from './astronomicaltime.eop'
 export { installInterpolatedNutation } from './astronomicaltime.nutation'
-export type { AutoFocusCaptureSettings, AutoFocusEvent, AutoFocusFilter, AutoFocusFilterRequest, AutoFocusRequest, AutoFocusReturnFilter, AutoFocusSession, AutoFocusSessionSummary, AutoFocusSnapshot, AutoFocusStartResponse, AutoFocusState, AutoFocusVerification, FocusMeasurement } from './autofocus'
+export type {
+	AutoFocusCaptureSettings,
+	AutoFocusEvent,
+	AutoFocusFilter,
+	AutoFocusFilterRequest,
+	AutoFocusHistory,
+	AutoFocusLastFocus,
+	AutoFocusRequest,
+	AutoFocusReturnFilter,
+	AutoFocusRunUpdate,
+	AutoFocusSession,
+	AutoFocusSessionSummary,
+	AutoFocusSnapshot,
+	AutoFocusStartResponse,
+	AutoFocusState,
+	AutoFocusVerification,
+	FocusMeasurement,
+} from './autofocus'
+export type { AutoFocusRunFilter, AutoFocusRunHeader } from './autofocushistory.store'
 export type { FocusCurve, FocusCurveHyperbola, FocusCurveParabola, FocusCurveSeries, FocusCurveSeriesKind, FocusCurveTrendLines } from './autofocus.curve'
 export type {
 	CalibrationGroupDetail,
@@ -721,6 +740,7 @@ export type { WheelFocusOffset, WheelMoveRequest, WheelNamesRequest } from './wh
 export type { FilterFocusOffsets } from './focusoffsets'
 export type { FocusOffsetCalibrationEvent, FocusOffsetCalibrationRequest, FocusOffsetCalibrationResult, FocusOffsetCalibrationRun, FocusOffsetCalibrationSession, FocusOffsetCalibrationSnapshot, FocusOffsetCalibrationStartResponse, FocusOffsetCalibrationState, FocusOffsetRunState } from './focusoffsetcalibration'
 export type { StarAcceptance, StarDetectionErrorCode, StarDetectionEvent, StarDetectionJob, StarDetectionJobState, StarDetectionOrigin, StarDetectionRequest, StarDetectionResult, StarDetectionSettings, StarDetectionSnapshot, StarDetectionSummary, StarMeasurement } from './stars'
+export type { TemperatureSource } from './temperature'
 export type { StarProfileCut, StarProfileMeasured, StarProfileMeasurement, StarProfileNoStar, StarProfileNoStarReason, StarProfilePreview, StarProfileRequest, StarProfileResult } from './starprofile.analysis'
 export type { StarProfileErrorCode } from './starprofile'
 export type {
@@ -1375,8 +1395,9 @@ events.subscribe((event) => domeSlaving.consume(event))
 captures.gateFrames((camera, _, signal) => domeSlaving.gate(camera, signal))
 
 // Auto Focus sessions of the cameras of the open connections, taking their frames with the capturer of the captures,
-// moving the focusers with their backlash compensation, and changing to and from a focus filter through the wheel commands.
-const autoFocus = new AutoFocusSessions(connections.devices, (id) => connections.client(id), operations, captures.capturer, focusers.mover, wheels.changer, images, captureFrames, stars, publish)
+// moving the focusers with their backlash compensation, and changing to and from a focus filter through the wheel commands,
+// saving every run that completed or failed in the Auto Focus history by the equipment of its focuser.
+const autoFocus = new AutoFocusSessions(connections.devices, (id) => connections.client(id), operations, captures.capturer, focusers.mover, wheels.changer, images, captureFrames, stars, publish, undefined, { store: new AutoFocusHistoryStore(database), equipment })
 
 // TPPA sessions of the cameras of the open connections, rotating the mounts with the commander of the mount commands,
 // taking their frames with the capturer of the captures, and solving them with the plate solving service.

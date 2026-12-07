@@ -392,6 +392,53 @@ CREATE TABLE guiding_calibrations (
 
 CREATE INDEX guiding_calibrations_equipment_recent ON guiding_calibrations (equipment_key, created_at);
 
+-- Outcomes of the Auto Focus runs that completed or failed (AutoFocusHistoryStore), by the equipment of their focuser,
+-- never the frames: where the best focus was, through which filter, at what temperature and altitude. Auto Focus starts
+-- at the last focus of a filter from them, and the temperature coefficient of a focuser is fitted from them. The newest
+-- rows of each focuser are kept, the older ones deleted when a row is added.
+CREATE TABLE autofocus_runs (
+	-- Id of the run: the id of its Auto Focus session.
+	run_id TEXT PRIMARY KEY,
+	-- When the run ended, Unix milliseconds (UTC).
+	ended_at INTEGER NOT NULL,
+	-- Equipment of the focuser moved; its deletion removes the runs.
+	focuser_id TEXT NOT NULL REFERENCES equipment (equipment_id) ON DELETE CASCADE,
+	-- Equipment of the camera and of the filter wheel; NULL when unknown or without a wheel.
+	camera_id TEXT REFERENCES equipment (equipment_id) ON DELETE SET NULL,
+	wheel_id TEXT REFERENCES equipment (equipment_id) ON DELETE SET NULL,
+	-- Names of the focuser and of the camera, for people.
+	focuser_name TEXT NOT NULL,
+	camera_name TEXT NOT NULL,
+	-- How the run ended.
+	state TEXT NOT NULL CHECK (state IN ('completed', 'failed')),
+	-- Slot of the filter the curve was measured through, 0-based, and the name the wheel reported for it; NULL without a
+	-- wheel.
+	filter_slot INTEGER CHECK (filter_slot IS NULL OR filter_slot >= 0),
+	filter_name TEXT,
+	-- Best focus the curve placed, in steps of the focuser's logical counter; NULL when the run failed before.
+	best_position INTEGER,
+	-- HFD of the fitted curve at the best focus and of the verification frame, in pixels; NULL when unknown.
+	estimated_hfd REAL,
+	verified_hfd REAL,
+	-- Mean temperature over the sweep, °C, and the type of the device whose thermometer read it; NULL when none was read.
+	temperature REAL,
+	temperature_source TEXT CHECK (temperature_source IN ('focuser', 'camera', 'weather')),
+	-- Altitude the mount pointed at when the run ended, in radians; NULL without a mount that reports a site.
+	altitude REAL,
+	-- Curve fitting and distance between sampled positions, in steps.
+	fitting_mode TEXT NOT NULL,
+	step_size INTEGER NOT NULL CHECK (step_size > 0),
+	-- Why the run failed, for people; NULL when it completed.
+	error TEXT,
+	-- Whether the operator excluded it from the start at the last focus and from the fit, 0 or 1.
+	excluded INTEGER NOT NULL CHECK (excluded IN (0, 1)),
+	-- Sampled positions in steps with their HFD in pixels (null for an invalid point), in capture order, as a JSON array
+	-- of [position, hfd] pairs.
+	samples TEXT NOT NULL CHECK (json_valid(samples))
+) STRICT;
+
+CREATE INDEX autofocus_runs_focuser_recent ON autofocus_runs (focuser_id, ended_at);
+
 -- Learned senses of camera rotators (RotatorSenseStore): how an image turns per mechanical degree of a rotator, one row
 -- per kind, camera and rotator, and reverse switch, learned only from a check that passed and replaced when learned
 -- again. positionAngle is the sky position angle of the image top of a main camera (Target Centering); guideImage is

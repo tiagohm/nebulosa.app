@@ -221,7 +221,8 @@ export function autoFocusFilterBlocker(slot: number | undefined, offsets: readon
 // never sent, fitted to the camera's capabilities as a capture is, and snoop the mount, filter wheel, and rotator of
 // snoop besides the focuser; they are measured with detection, the star detection request of the profile. stepSize is
 // the step size shown, in steps, and focusFilter the filter to focus through (autoFocusFilter), absent for the one in
-// place.
+// place. temperature names the thermometer of the setup's temperature compensation, read at every sample, and its
+// coefficient, which corrects the last focus the form may start at.
 export function autoFocusRequest(
 	settings: Readonly<AutoFocusSettings>,
 	detection: Readonly<StarDetectionRequest>,
@@ -231,6 +232,7 @@ export function autoFocusRequest(
 	snoop: Readonly<CaptureSnoop>,
 	capabilities?: CameraCapabilities,
 	focusFilter?: AutoFocusFilterRequest,
+	temperature?: Pick<AutoFocusRequest, 'temperatureSource' | 'coefficient'>,
 ): Omit<AutoFocusRequest, 'token'> {
 	const { detector, acceptance } = detection
 
@@ -249,6 +251,9 @@ export function autoFocusRequest(
 		measureTimeout: settings.measureTimeout,
 		restoreOnStop: settings.restoreOnStop,
 		...(focusFilter && { focusFilter }),
+		...(temperature?.temperatureSource && { temperatureSource: temperature.temperatureSource }),
+		...(settings.startAtLastFocus && { startAtLastFocus: true }),
+		...(temperature?.coefficient && { coefficient: temperature.coefficient }),
 	}
 }
 

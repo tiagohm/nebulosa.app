@@ -597,6 +597,9 @@ export interface AutoFocusSettings {
 	// Slot of the Equipment Setup's filter wheel to focus through, 0-based, changing to it and back with the focus
 	// offsets; absent focuses through the filter in place.
 	focusFilter?: number
+	// Whether the session first moves the focuser to the best focus of the newest run of the Auto Focus history through
+	// the same filter, corrected to the present temperature; absent starts where the focuser stands.
+	startAtLastFocus?: boolean
 }
 
 // Focus offset of one slot of a filter wheel, in steps of a focuser.

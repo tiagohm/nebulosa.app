@@ -1,4 +1,4 @@
-import type { AutoFocusSessionSummary, CaptureSnoop, DeviceSummary } from 'api'
+import type { AutoFocusLastFocus, AutoFocusSessionSummary, CaptureSnoop, DeviceSummary, TemperatureSourceType } from 'api'
 import { useSnapshot } from 'valtio'
 import { controlRuntime, deviceStateOf, watchedDeviceState } from '../equipment-control/control'
 import { DeviceLink } from '../equipment-control/DeviceLink'
@@ -8,11 +8,12 @@ import { DarkFilterGuard } from '../equipment/DarkFilterGuard'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import { filterSlotName } from '../equipment/filterslots'
 import { focusOffsetSnapshot, setupFocusOffsetTable } from '../equipment/focusoffsets'
-import { type RoleDevice, useRoleDevice } from '../equipment/useEquipment'
-import { formatClockDuration, formatExposureTime, formatPixelLength, formatZonedDateTime, MISSING, formatSentence } from '../format'
+import { setupTemperatureCompensation, temperatureSourceDevice } from '../equipment/temperaturecompensation'
+import { type RoleDevice, useRoleDevice, useWatchedDevices } from '../equipment/useEquipment'
+import { formatClockDuration, formatExposureTime, formatPixelLength, formatSentence, formatSigned, formatTemperature, formatZonedDateTime, MISSING } from '../format'
 import { useActiveTimeZone } from '../location/useLocation'
 import { operationsState } from '../operations'
-import { activeProfile, autoFocusSettings, exposureSettings, profileState, setAutoFocusSettings, starDetectionSettings } from '../profile/profile'
+import { activeProfile, activeSetup, autoFocusSettings, exposureSettings, profileState, setAutoFocusSettings, starDetectionSettings } from '../profile/profile'
 import type { AutoFocusSettings, CameraIdentity } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { panelActionReason } from '../shell/panelActionLayout'
@@ -45,6 +46,7 @@ import {
 	stopAutoFocus,
 	VERIFICATION_LABELS,
 } from './autofocus'
+import { AutoFocusHistorySection } from './AutoFocusHistorySection'
 import { CameraAcquisitionSection } from './CameraAcquisitionSection'
 import { cameraKey } from './capture'
 import { type ExposureUnit, ExposureTimeInput } from './ExposureTimeInput'
@@ -98,6 +100,7 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 	const operations = useSnapshot(operationsState)
 	const control = useSnapshot(controlRuntime)
 	const wheel = useRoleDevice('FILTER_WHEEL')
+	const watched = useWatchedDevices()
 	const profile = activeProfile(profiles)
 	const settings = autoFocusSettings(profile.settings, identity)
 	const detection = starDetectionSettings(profile.settings)
@@ -126,6 +129,11 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 	const baseBlocker = running ? undefined : autoFocusBlocker(availability, focuser && roleAvailability('FOCUSER', focuser, operations), focuserState, sweep)
 	const blocker = running ? undefined : (baseBlocker ?? (calibrating ? 'The focus offset calibration is running.' : autoFocusFilterBlocker(settings.focusFilter, offsets, wheelSlots, dark)))
 	const acquisition = running && session ? session.request.capture : exposure
+	// Thermometer and coefficient of the setup's temperature compensation, which the session reads and corrects the last
+	// focus with.
+	const compensation = setupTemperatureCompensation(profile)
+	const thermometer = temperatureSourceDevice(compensation, activeSetup(profile), watched.devices, control.states)
+	const temperature = { ...(thermometer && { temperatureSource: { type: thermometer.type as TemperatureSourceType, connectionId: thermometer.connectionId, deviceId: thermometer.id } }), ...(compensation?.coefficient && { coefficient: compensation.coefficient }) }
 
 	// Updates fields of the camera's Auto Focus form.
 	function update(patch: Partial<AutoFocusSettings>) {
@@ -134,7 +142,7 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 
 	// Auto Focus request of the form, through the filter in place.
 	function request() {
-		return focuserDevice && autoFocusRequest(settings, detection, exposure, { connectionId: focuserDevice.connectionId, deviceId: focuserDevice.id }, stepSize, snoop, capabilities)
+		return focuserDevice && autoFocusRequest(settings, detection, exposure, { connectionId: focuserDevice.connectionId, deviceId: focuserDevice.id }, stepSize, snoop, capabilities, undefined, temperature)
 	}
 
 	function start() {
@@ -191,6 +199,10 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 						: `The sweep starts ${settings.initialOffsetSteps * stepSize} steps ${direction} of the focuser and extends until both sides of the minimum have ${settings.initialOffsetSteps} positions.`}
 				</Notice>
 				<Checkbox label="Return to the start position when stopped" checked={settings.restoreOnStop} disabled={locked} onChange={(restoreOnStop) => update({ restoreOnStop })} />
+				<Checkbox label="Start at the last focus" checked={settings.startAtLastFocus === true} disabled={locked} onChange={(startAtLastFocus) => update({ startAtLastFocus })} />
+				{settings.startAtLastFocus && (
+					<Notice>The focuser first moves to the best focus of the newest run of the History through the same filter{compensation?.coefficient ? ', corrected to the present temperature by the coefficient of the Temperature compensation relation' : ''}, and the sweep runs around it.</Notice>
+				)}
 				{wheel.device && (
 					<>
 						<Select
@@ -213,6 +225,7 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 				<Notice>A fitted curve whose error exceeds this fraction of its best HFD is rejected; 0 accepts any fit. Backlash is compensated as saved for the focuser in Equipment Control.</Notice>
 			</CollapsibleSection>
 			<FocusOffsetCalibrationSection device={device} wheel={wheelSlots} request={request()} blocker={baseBlocker} focusing={running} />
+			<AutoFocusHistorySection focuserId={focuserDevice?.equipmentId} />
 			<CollapsibleSection id="images.auto-focus.equipment" title="Equipment" summary={focuserDevice?.name ?? 'No focuser'} defaultOpen={false}>
 				<DataList>
 					<DataRow label="Camera">
@@ -258,6 +271,18 @@ interface SessionStateProps {
 	readonly moving?: boolean
 }
 
+// Returns the words of where a session asked to start at the last focus started.
+function lastFocusText(lastFocus: AutoFocusLastFocus) {
+	switch (lastFocus.status) {
+		case 'moved':
+			return `${lastFocus.position} steps${lastFocus.correction === 0 ? '' : `, ${formatSigned(lastFocus.correction, 0)} steps for the temperature`}`
+		case 'none':
+			return 'None through this filter; started in place'
+		case 'outOfRange':
+			return `${lastFocus.position} steps is outside the travel; started in place`
+	}
+}
+
 // State of the running or last session: its step and, as the panel's Readout, the focuser position while it runs or
 // the best focus it reached, with the HFD verified there; a session that did not complete says why and where it left
 // the focuser. Then the start position, the samples, the best focus the curve estimated, and the times.
@@ -294,7 +319,9 @@ function SessionState({ session, position, moving }: SessionStateProps) {
 			)}
 			<DataList>
 				{session.filter && <DataRow label="Filter">{session.returnFilter ? `${session.filter.name}, focus filter${session.returnFilter.returned ? `, back at ${session.returnFilter.name}` : ''}` : session.filter.name}</DataRow>}
+				{session.lastFocus && <DataRow label="Last focus">{lastFocusText(session.lastFocus)}</DataRow>}
 				{session.initialPosition !== undefined && <DataRow label="Start position">{`${session.initialPosition} steps`}</DataRow>}
+				{session.temperature !== undefined && <DataRow label="Temperature">{formatTemperature(session.temperature)}</DataRow>}
 				<DataRow label="Samples">{running && session.measurementCount < firstPass ? `${session.measurementCount} of ${firstPass} in the first pass` : session.measurementCount}</DataRow>
 				{running && last && <DataRow label="Last HFD">{`${formatPixelLength(last.hfd)} at ${last.requestedPosition} steps`}</DataRow>}
 				{running && last && <DataRow label="Accepted stars">{`${last.acceptedCount} of ${last.detectedCount}`}</DataRow>}

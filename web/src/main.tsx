@@ -7,6 +7,7 @@ import { annotationsState, handleAnnotationsEvent, refreshAnnotations } from './
 import { App } from './App'
 import { calibrationLibraryRuntime, calibrationLibraryView, calibrationLibraryViewEntry, handleCalibrationLibraryEvent, refreshCalibrationLibrary } from './calibrationlibrary/calibrationlibrary'
 import { autoFocusRuntime, handleAutoFocusEvent, refreshAutoFocus } from './camera/autofocus'
+import { autoFocusHistoryState, handleAutoFocusHistoryEvent, refreshAutoFocusHistory } from './camera/autofocushistory'
 import { captureRuntime, handleCaptureEvent, refreshCaptures } from './camera/capture'
 import { darkLibraryWizardRuntime, handleDarkLibraryWizardEvent, refreshDarkLibraryWizard } from './camera/darklibrarywizard'
 import { darvRuntime, handleDarvEvent, refreshDarv } from './camera/darv'
@@ -140,6 +141,7 @@ const SERVER_STORES: readonly ServerStore[] = [
 	{ handle: (event) => handleFramingEvent(framingsState, event), refresh: () => refreshFramings(framingsState) },
 	{ handle: (event) => handleJupiterGrsEvent(jupiterGrsState, event), refresh: () => refreshJupiterGrs(jupiterGrsState) },
 	{ handle: (event) => handleAutoFocusEvent(autoFocusRuntime, event), refresh: () => refreshAutoFocus(autoFocusRuntime) },
+	{ handle: (event) => handleAutoFocusHistoryEvent(autoFocusHistoryState, event), refresh: () => refreshAutoFocusHistory(autoFocusHistoryState) },
 	{ handle: (event) => handleFocusOffsetCalibrationEvent(focusOffsetCalibrationRuntime, event), refresh: () => refreshFocusOffsetCalibration(focusOffsetCalibrationRuntime) },
 	{ handle: (event) => handleTppaEvent(tppaRuntime, event), refresh: () => refreshTppa(tppaRuntime) },
 	{ handle: (event) => handleIPolarEvent(ipolarRuntime, event), refresh: () => refreshIPolar(ipolarRuntime) },

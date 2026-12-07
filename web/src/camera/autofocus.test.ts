@@ -266,3 +266,14 @@ test('a focus filter is sent with the offsets of the setup and needs an offset f
 	expect(body.focusFilter).toEqual({ slot: 0, offsets })
 	expect('focusFilter' in autoFocusRequest(DEFAULT_AUTO_FOCUS_SETTINGS, DEFAULT_STAR_REQUEST, DEFAULT_EXPOSURE_SETTINGS, FOCUSER, 100, {})).toBeFalse()
 })
+
+test('the request reads the thermometer of the setup, and starts at the last focus with its coefficient only when asked', () => {
+	const temperatureSource = { type: 'weather' as const, connectionId: 'c', deviceId: 'station' }
+	const plain = autoFocusRequest(DEFAULT_AUTO_FOCUS_SETTINGS, DEFAULT_STAR_REQUEST, DEFAULT_EXPOSURE_SETTINGS, FOCUSER, 100, {}, undefined, undefined, { temperatureSource })
+	expect(plain.temperatureSource).toEqual(temperatureSource)
+	expect('startAtLastFocus' in plain || 'coefficient' in plain).toBeFalse()
+
+	const last = autoFocusRequest({ ...DEFAULT_AUTO_FOCUS_SETTINGS, startAtLastFocus: true }, DEFAULT_STAR_REQUEST, DEFAULT_EXPOSURE_SETTINGS, FOCUSER, 100, {}, undefined, undefined, { coefficient: -120 })
+	expect(last).toMatchObject({ startAtLastFocus: true, coefficient: -120 })
+	expect('temperatureSource' in last).toBeFalse()
+})

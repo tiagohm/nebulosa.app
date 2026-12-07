@@ -7,10 +7,12 @@ import { failedOperationResult, type OperationResult } from 'nebulosa/src/device
 import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import type { AutoFocusFittingMode } from 'nebulosa/src/observation/focus/autofocus'
 import { type AutoFocusEvent, type AutoFocusRequest, type AutoFocusSession, AutoFocusSessions, type AutoFocusSessionSummary } from './autofocus'
+import { AutoFocusHistoryStore, type AutoFocusRunHeader } from './autofocushistory.store'
 import { type CaptureFrameEvent, CaptureFrameRegistry } from './captureframes'
 import { CameraCaptures, type CaptureStartRequest } from './captures'
 import { ConnectionManager } from './connection'
 import { AppDatabase } from './database'
+import { managedEquipment } from './equipment.fixture'
 import { ExternalToolsStore } from './externaltools'
 import { FocuserBacklashStore } from './focuserbacklash'
 import { FocuserCommands } from './focusers'
@@ -106,8 +108,12 @@ async function setup() {
 	disposables.push(focusers)
 	const wheels = new WheelCommands(manager.devices, (connectionId) => manager.client(connectionId), operations, focusers)
 	disposables.push(wheels)
-	const events: AutoFocusEvent[] = []
+	const events: Extract<AutoFocusEvent, { type: 'autofocus:updated' }>[] = []
+	const runs: AutoFocusRunHeader[] = []
 	const auxiliaryDir = mkdtempSync(join(root, 'auxiliary-'))
+	const database = AppDatabase.memory()
+	const equipment = managedEquipment(manager, database)
+	const history = new AutoFocusHistoryStore(database)
 	const autoFocus = new AutoFocusSessions(
 		manager.devices,
 		(connectionId) => manager.client(connectionId),
@@ -118,8 +124,9 @@ async function setup() {
 		images,
 		frames,
 		stars,
-		(event) => events.push(event),
+		(event) => (event.type === 'autofocus:updated' ? events.push(event) : runs.push(event.run)),
 		auxiliaryDir,
+		{ store: history, equipment },
 	)
 
 	const devices = manager.devices.list(client)
@@ -141,7 +148,7 @@ async function setup() {
 	// Whether the camera and the focuser are free for a new operation.
 	const released = () => operations.available(camera) && operations.available(focuser)
 
-	return { manager, client, id, operations, operationEvents, images, frames, frameEvents, captures, capturesDir, autoFocus, auxiliaryDir, wheels, focusers, events, camera, cameraId, focuser, focuserDevice: { connectionId: id, deviceId: focuserId }, summary, ended, session, released }
+	return { manager, client, id, operations, operationEvents, images, frames, frameEvents, captures, capturesDir, autoFocus, auxiliaryDir, wheels, focusers, events, runs, history, equipment, camera, cameraId, focuser, focuserDevice: { connectionId: id, deviceId: focuserId }, summary, ended, session, released }
 }
 
 // Starts a session and returns its ids.
@@ -486,5 +493,61 @@ describe('composition', () => {
 			expect(Math.abs(ended.estimatedPosition! - BEST_FOCUS)).toBeLessThanOrEqual(4500)
 		},
 		120000,
+	)
+})
+
+describe('history', () => {
+	test('a failed session is saved in the history by the equipment of its focuser, and a stopped one is not', async () => {
+		const { id, cameraId, autoFocus, focuserDevice, ended, summary, runs, history, equipment } = await setup()
+		const focuserId = equipment.resolvedEquipment(focuserDevice)!
+		const failed = await start(autoFocus, id, cameraId, request(focuserDevice, { stepSize: 30000, startAtLastFocus: true }))
+		await waitUntil(ended)
+
+		expect(summary()).toMatchObject({ state: 'failed', lastFocus: { status: 'none' } })
+		expect(runs).toHaveLength(1)
+		expect(runs[0]).toMatchObject({ runId: failed.sessionId, focuserId, cameraId: equipment.resolvedEquipment({ connectionId: id, deviceId: cameraId }), state: 'failed', fittingMode: 'HYPERBOLIC', stepSize: 30000, excluded: false })
+		expect(runs[0].error).toContain('outside its travel')
+		expect(history.list(focuserId, { limit: 10 })).toEqual(runs)
+		expect((await autoFocus.history(focuserId, undefined, undefined).json()) as unknown).toEqual({ runs })
+
+		const stopped = await start(autoFocus, id, cameraId, slow(focuserDevice))
+		await waitUntil(() => summary()?.sessionId === stopped.sessionId && summary()?.state === 'exposing')
+		await autoFocus.stop(stopped.sessionId)
+		await waitUntil(ended)
+		expect(history.list(focuserId, { limit: 10 })).toHaveLength(1)
+
+		const excluded = autoFocus.exclude(failed.sessionId, { excluded: true })
+		expect(await excluded.json()).toMatchObject({ runId: failed.sessionId, excluded: true })
+		expect(runs.at(-1)).toMatchObject({ runId: failed.sessionId, excluded: true })
+		expect(autoFocus.exclude('missing', { excluded: true }).status).toBe(404)
+	})
+
+	test.skipIf(SKIP)(
+		'a completed session records the temperature of its thermometer, and one starting at the last focus moves there corrected by the coefficient',
+		async () => {
+			const { id, cameraId, autoFocus, focuserDevice, focusers, operations, focuser, ended, summary, runs } = await setup()
+			const temperatureSource = { type: 'focuser' as const, ...focuserDevice }
+			await start(autoFocus, id, cameraId, request(focuserDevice, { temperatureSource }))
+			await waitUntil(ended, 120000)
+
+			const first = summary()!
+			expect(first).toMatchObject({ state: 'completed', temperatureSource: 'focuser' })
+			expect(first.temperature).toBeNumber()
+			expect(runs[0]).toMatchObject({ runId: first.sessionId, state: 'completed', bestPosition: first.estimatedPosition, temperatureSource: 'focuser' })
+			expect(runs[0].temperature).toBeCloseTo(first.temperature!, 6)
+
+			expect(await focusers.mover.moveTo(operations.coordinator, focuser, START + 3000)).toEqual({ ok: true, value: undefined })
+			const second = await start(autoFocus, id, cameraId, request(focuserDevice, { temperatureSource, startAtLastFocus: true, coefficient: -200 }))
+			await waitUntil(() => summary()?.sessionId === second.sessionId && summary()?.endedAt !== undefined, 120000)
+
+			const lastFocus = summary()!.lastFocus
+			expect(lastFocus).toMatchObject({ status: 'moved', runId: first.sessionId })
+			if (lastFocus?.status !== 'moved') throw new Error('not moved')
+			expect(lastFocus.position).toBe(runs[0].bestPosition! + lastFocus.correction)
+			// The probe of the simulated focuser swings 4 °C about its mean.
+			expect(Math.abs(lastFocus.correction)).toBeLessThanOrEqual(200 * 8)
+			expect(summary()!.initialPosition).toBe(lastFocus.position)
+		},
+		300000,
 	)
 })

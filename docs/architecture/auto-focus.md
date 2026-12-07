@@ -21,6 +21,8 @@ Auto Focus gives the operator, and the automations that run unattended, a measur
 - Focuses through a focus filter with the [Focus Offsets](focus-offsets.md) of the Equipment Setup when asked, changing the wheel to it and back; the [Dark Filter](dark-filter.md) is never one, and the panel warns while the wheel stands at it.
 - The [Meridian Flip Executor](meridian-flip-executor.md) composes it inside its reservation after a flip, and the calibration of the [Focus Offsets](focus-offsets.md) runs it through each filter.
 - An [Equipment Control](equipment-control.md) stop of either device cancels it, and its outcome raises a [notification](notifications.md).
+- Reads the thermometer of the Temperature compensation relation of the Equipment Setup at every sample (the focuser's probe, another device's, or the Weather Station), and the altitude of the snooped mount when it ends.
+- Saves every run that completed or failed in the Auto Focus history of the operational database, by the [equipment](equipment-identity.md) of its focuser (see [Persistence and State](persistence-and-state.md)); the panel lists it, and the operator excludes a run from what reads it.
 
 ## Rules and Limitations
 
@@ -31,4 +33,6 @@ Auto Focus gives the operator, and the automations that run unattended, a measur
 - One frame per position, no repeated samples.
 - The filter wheel is moved only to focus through a focus filter: both the focus filter and the filter in place need an offset, the wheel returns to the filter in place once the session ends, and a stop returns it only when it restores the start position.
 - A slew during a session goes unnoticed, since the mount is not held.
-- Sessions live in memory and do not survive a restart.
+- Sessions live in memory and do not survive a restart; only the outcome of a run that completed or failed is kept, never its frames, and a stopped run is not kept.
+- A focuser, or a wheel, without equipment records nothing against it: a focuser without one keeps no history, and a run through a wheel without one matches no later start.
+- Starting at the last focus moves the focuser, before the sweep, to the best focus of the newest kept run of the same focuser through the same filter of the same wheel, corrected to the present temperature only by the coefficient of the relation; the sweep, and the start position a failure or a stop restores, are then that position. A run whose corrected position is outside the travel, or no matching run, leaves the focuser where it stands.

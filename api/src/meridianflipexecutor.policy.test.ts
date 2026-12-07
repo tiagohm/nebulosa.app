@@ -90,6 +90,18 @@ describe('eligibility', () => {
 		expect(evaluateEligibility(input({ policy: { ...policy, firmwareLimitSeconds: 800 } }))).toMatchObject({ decision: 'eligible' })
 	})
 
+	test('the limit past the meridian declared on the mount counts when it is earlier than the firmware limit', () => {
+		const late = { ...DEFAULT_MERIDIAN_FLIP_EXECUTOR_POLICY, firmwareLimitSeconds: 3600 }
+		const tight = 200 - FLIP_DURATION_SECONDS + 1
+		// Transit 400 s ago: a mount limit of 600 s leaves 200 s, alone or before a later firmware limit.
+		expect(evaluateEligibility(input({ mountLimitSeconds: 600, boundarySeconds: tight }))).toMatchObject({ decision: 'refuse', code: 'unsafeWindow', reason: 'The flip would not end before the limit past the meridian declared on the mount' })
+		expect(evaluateEligibility(input({ policy: late, mountLimitSeconds: 600, boundarySeconds: tight }))).toMatchObject({ decision: 'refuse', reason: 'The flip would not end before the limit past the meridian declared on the mount' })
+		expect(evaluateEligibility(input({ policy: late, mountLimitSeconds: 600, boundarySeconds: 0 }))).toMatchObject({ decision: 'eligible' })
+		// A firmware limit earlier than the mount's is the one judged.
+		expect(evaluateEligibility(input({ policy: { ...late, firmwareLimitSeconds: 600 }, mountLimitSeconds: 3600, boundarySeconds: tight }))).toMatchObject({ decision: 'refuse', reason: 'The flip would not end before the firmware limit of the mount' })
+		expect(evaluateEligibility(input({ mountLimitSeconds: 800, trigger: 'scheduled' }))).toMatchObject({ decision: 'refuse', reason: 'The preferred flip window closes after the limit past the meridian declared on the mount; shorten the window' })
+	})
+
 	test('a missing or simulated pier side never erases the timing; it only changes how the flip is verified', () => {
 		for (const unusable of [mount({ hasPierSide: false, pierSide: 'NEITHER' }), mount({ client: { type: 'SIMULATOR', id: 'simulator' } })]) {
 			for (const trigger of ['manual', 'scheduled'] as const) {

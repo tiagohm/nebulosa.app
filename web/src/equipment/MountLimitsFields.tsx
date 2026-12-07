@@ -6,7 +6,8 @@ import type { Draft, DraftProblems, MountLimitField } from './draft'
 
 // Limits of a mount in the editor of its equipment in the Inventory: the minimum and maximum altitude and declination the
 // server holds every slew of the mount to, and stops its tracking at, on top of the horizon of the observing site the
-// mount reports. Each is optional, typed in degrees; a blank one is not declared. Nothing here commands the mount.
+// mount reports, and how far a German mount may track past the meridian on its side of the pier before its tracking is
+// stopped. Each is optional, typed in degrees or minutes; a blank one is not declared. Nothing here commands the mount.
 
 // Text of a limit left blank.
 const UNDECLARED = 'Not declared'
@@ -17,6 +18,16 @@ const LABELS: Readonly<Record<MountLimitField, string>> = {
 	maximumAltitude: 'Maximum altitude',
 	minimumDeclination: 'Minimum declination',
 	maximumDeclination: 'Maximum declination',
+	pastMeridianMinutes: 'Past the meridian',
+}
+
+// Unit of each limit field.
+const SUFFIXES: Readonly<Record<MountLimitField, string>> = {
+	minimumAltitude: '°',
+	maximumAltitude: '°',
+	minimumDeclination: '°',
+	maximumDeclination: '°',
+	pastMeridianMinutes: 'min',
 }
 
 export interface MountLimitsFieldsProps {
@@ -35,7 +46,7 @@ export interface MountLimitsFieldsProps {
 // Limit fields of a mount, with what they apply to.
 export function MountLimitsFields({ draft, onEdit, problems, onLeave, checked }: MountLimitsFieldsProps) {
 	// Field of one limit.
-	const field = (name: MountLimitField) => checked(problems[name], <TextInput key={name} label={LABELS[name]} suffix="°" inputMode="decimal" placeholder={UNDECLARED} invalid={problems[name] !== undefined} value={draft[name]} onBlur={onLeave} onChange={(e) => onEdit({ [name]: e.target.value })} />)
+	const field = (name: MountLimitField) => checked(problems[name], <TextInput key={name} label={LABELS[name]} suffix={SUFFIXES[name]} inputMode="decimal" placeholder={UNDECLARED} invalid={problems[name] !== undefined} value={draft[name]} onBlur={onLeave} onChange={(e) => onEdit({ [name]: e.target.value })} />)
 
 	return (
 		<section className="flex flex-col gap-2">
@@ -45,8 +56,12 @@ export function MountLimitsFields({ draft, onEdit, problems, onLeave, checked }:
 				{field('maximumAltitude')}
 				{field('minimumDeclination')}
 				{field('maximumDeclination')}
+				{field('pastMeridianMinutes')}
 			</div>
-			<Notice>Every slew of the mount, and its tracking, keeps inside these limits and above the horizon of the observing site it reports; 0° applies without a minimum altitude. Tracking that reaches one is stopped. Altitudes are geometric, declinations of date.</Notice>
+			<Notice>
+				Every slew of the mount, and its tracking, keeps inside these limits and above the horizon of the observing site it reports; 0° applies without a minimum altitude. Tracking that reaches one is stopped. Altitudes are geometric, declinations of date. Past the meridian is how far the mount may track beyond
+				it on its side of the pier, in minutes of hour angle; it needs a mount that reports its pier side. Tracking stops there, and the Meridian Flip Executor flips before it.
+			</Notice>
 		</section>
 	)
 }

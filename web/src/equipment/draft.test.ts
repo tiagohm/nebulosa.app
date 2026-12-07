@@ -15,7 +15,7 @@ describe('draft', () => {
 
 	test('the draft of an equipment holds its fields as text, and compares field by field', () => {
 		const draft = draftOf({ name: 'A', notes: undefined, sensor: { width: 100, height: 50, cfa: 'RGGB' }, archived: true })
-		expect(draft).toEqual({ name: 'A', notes: '', width: '100', height: '50', pixelSize: '', cfa: 'RGGB', bits: '', minimumAltitude: '', maximumAltitude: '', minimumDeclination: '', maximumDeclination: '', archived: true })
+		expect(draft).toEqual({ name: 'A', notes: '', width: '100', height: '50', pixelSize: '', cfa: 'RGGB', bits: '', minimumAltitude: '', maximumAltitude: '', minimumDeclination: '', maximumDeclination: '', pastMeridianMinutes: '', archived: true })
 		expect(sameDraft(draft, { ...draft })).toBe(true)
 		expect(sameDraft(draft, { ...draft, bits: '16' })).toBe(false)
 		expect(sensorBlank(emptyDraft('A'))).toBe(true)
@@ -52,6 +52,10 @@ describe('draft', () => {
 		expect(checkDraft(inventory, 'new', { ...limited, minimumAltitude: '91', minimumDeclination: 'x' }, false, true).problems).toEqual({ minimumAltitude: 'Enter an angle from −90° to 90°', minimumDeclination: 'Enter an angle from −90° to 90°' })
 		expect(checkDraft(inventory, 'new', { ...limited, maximumAltitude: '10' }, false, true).problems).toEqual({ maximumAltitude: 'Enter a maximum at least the minimum altitude' })
 		expect(draftOf({ name: 'EQ6', limits: { minimumAltitude: 15 }, archived: false }).minimumAltitude).toBe('15')
+		expect(checkDraft(inventory, 'new', { ...limited, pastMeridianMinutes: '15,5' }, false, true).fields?.limits).toEqual({ minimumAltitude: 15, maximumDeclination: 85.5, pastMeridianMinutes: 15.5 })
+		expect(checkDraft(inventory, 'new', { ...limited, pastMeridianMinutes: '-1' }, false, true).problems).toEqual({ pastMeridianMinutes: 'Enter minutes from 0 to 360' })
+		expect(checkDraft(inventory, 'new', { ...limited, pastMeridianMinutes: '361' }, false, true).problems).toEqual({ pastMeridianMinutes: 'Enter minutes from 0 to 360' })
+		expect(draftOf({ name: 'EQ6', limits: { pastMeridianMinutes: 10 }, archived: false }).pastMeridianMinutes).toBe('10')
 	})
 
 	test('a chosen CFA pattern alone declares a sensor, which then needs its size', () => {

@@ -33,6 +33,7 @@ import {
 	type WcsEvidence,
 	type WcsMeasurement,
 } from './meridianflipexecutor.policy'
+import type { MountLimits } from './mountlimits'
 import type { MountCommands } from './mounts'
 import { type OperationDevice, type OperationRegistry, settledResult } from './operations'
 import type { TargetCenteringMode, TargetCenteringRequest, TargetCenteringSessions, TargetCenteringSessionSummary } from './targetcentering'
@@ -270,6 +271,9 @@ export interface MeridianFlipExecutorServices {
 	readonly autoFocus: Pick<AutoFocusSessions, 'admit' | 'interrupt'>
 	// Dome slaving by Nebulosa, whose readiness a flip waits for; absent, only a dome its driver slaves is waited for.
 	readonly domeSlaving?: Pick<DomeSlavingService, 'ready' | 'waitReady'>
+	// Mount limits, whose limit past the meridian a flip ends before as before the firmware limit; absent, only the
+	// firmware limit of the policy is.
+	readonly limits?: Pick<MountLimits, 'pastMeridianSeconds'>
 }
 
 // Clock and timers of the service, replaced by tests.
@@ -529,6 +533,7 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 			boundarySeconds: capture ? capture.request.exposureTime + capture.request.delay + FRAME_OVERHEAD_SECONDS : 0,
 			serviced,
 			expectedContextId,
+			mountLimitSeconds: this.services.limits?.pastMeridianSeconds(mount),
 		})
 	}
 

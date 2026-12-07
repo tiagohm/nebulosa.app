@@ -26,6 +26,8 @@ export interface Draft {
 	readonly maximumAltitude: string
 	readonly minimumDeclination: string
 	readonly maximumDeclination: string
+	// Minutes of hour angle a German mount may track past the meridian, as typed; blank is not declared.
+	readonly pastMeridianMinutes: string
 	readonly archived: boolean
 }
 
@@ -35,8 +37,14 @@ export type DraftField = 'name' | 'width' | 'height' | 'pixelSize' | 'bits' | Mo
 // Field of a draft holding a limit of a mount.
 export type MountLimitField = keyof MountLimitDeclaration
 
-// Limit fields of a draft, minimum before maximum, altitude before declination.
-export const MOUNT_LIMIT_FIELDS: readonly MountLimitField[] = ['minimumAltitude', 'maximumAltitude', 'minimumDeclination', 'maximumDeclination']
+// Limit fields of a draft that are angles in degrees, minimum before maximum, altitude before declination.
+const MOUNT_ANGLE_FIELDS = ['minimumAltitude', 'maximumAltitude', 'minimumDeclination', 'maximumDeclination'] as const satisfies readonly MountLimitField[]
+
+// Limit fields of a draft: the angles, then the minutes past the meridian.
+export const MOUNT_LIMIT_FIELDS: readonly MountLimitField[] = [...MOUNT_ANGLE_FIELDS, 'pastMeridianMinutes']
+
+// Largest limit past the meridian, in minutes of hour angle: 6 h, where a German mount points at the horizon.
+export const MAXIMUM_PAST_MERIDIAN_MINUTES = 360
 
 // Why each field of a draft cannot be saved; a field absent is fine.
 export type DraftProblems = { readonly [F in DraftField]?: string }
@@ -75,13 +83,14 @@ export function draftOf(record: Pick<Equipment, 'name' | 'notes' | 'sensor' | 'l
 		maximumAltitude: numberText(limits?.maximumAltitude),
 		minimumDeclination: numberText(limits?.minimumDeclination),
 		maximumDeclination: numberText(limits?.maximumDeclination),
+		pastMeridianMinutes: numberText(limits?.pastMeridianMinutes),
 		archived: record.archived,
 	}
 }
 
 // Returns the draft of a new equipment named name, with nothing else declared.
 export function emptyDraft(name: string): Draft {
-	return { name, notes: '', width: '', height: '', pixelSize: '', cfa: MONO, bits: '', minimumAltitude: '', maximumAltitude: '', minimumDeclination: '', maximumDeclination: '', archived: false }
+	return { name, notes: '', width: '', height: '', pixelSize: '', cfa: MONO, bits: '', minimumAltitude: '', maximumAltitude: '', minimumDeclination: '', maximumDeclination: '', pastMeridianMinutes: '', archived: false }
 }
 
 // Whether two drafts hold the same fields.
@@ -102,8 +111,8 @@ function pixelsProblem(value: number | undefined) {
 // Checks a draft of the equipment of id (an id no equipment has for a new one) against the names of the inventory. The
 // name must be non-blank and unique without regard to case. A camera declares its sensor by width and height together,
 // whole pixels above 0; its pixel size, when given, is above 0 µm, and its bit depth a whole 1 to 32 bits. A mount
-// declares each limit apart, from −90° to 90°, a minimum at most its maximum. Every field that is wrong gets its
-// problem, not only the first.
+// declares each limit apart, an angle from −90° to 90° with a minimum at most its maximum, and the limit past the meridian
+// from 0 to MAXIMUM_PAST_MERIDIAN_MINUTES minutes. Every field that is wrong gets its problem, not only the first.
 export function checkDraft(equipment: readonly Pick<Equipment, 'id' | 'name'>[], id: string, draft: Draft, camera: boolean, mount: boolean = false): DraftCheck {
 	const problems: { [F in DraftField]?: string } = {}
 	const name = draft.name.trim()
@@ -127,12 +136,16 @@ export function checkDraft(equipment: readonly Pick<Equipment, 'id' | 'name'>[],
 	const limits: { -readonly [F in MountLimitField]?: number } = {}
 
 	if (mount) {
-		for (const field of MOUNT_LIMIT_FIELDS) {
+		for (const field of MOUNT_ANGLE_FIELDS) {
 			const value = typedNumber(draft[field])
 			if (value === undefined) continue
 			if (Number.isFinite(value) && value >= -90 && value <= 90) limits[field] = value
 			else problems[field] = 'Enter an angle from −90° to 90°'
 		}
+
+		const pastMeridian = typedNumber(draft.pastMeridianMinutes)
+		if (pastMeridian !== undefined && Number.isFinite(pastMeridian) && pastMeridian >= 0 && pastMeridian <= MAXIMUM_PAST_MERIDIAN_MINUTES) limits.pastMeridianMinutes = pastMeridian
+		else if (pastMeridian !== undefined) problems.pastMeridianMinutes = `Enter minutes from 0 to ${MAXIMUM_PAST_MERIDIAN_MINUTES}`
 
 		if (limits.minimumAltitude !== undefined && limits.maximumAltitude !== undefined && limits.minimumAltitude > limits.maximumAltitude) problems.maximumAltitude = 'Enter a maximum at least the minimum altitude'
 		if (limits.minimumDeclination !== undefined && limits.maximumDeclination !== undefined && limits.minimumDeclination > limits.maximumDeclination) problems.maximumDeclination = 'Enter a maximum at least the minimum declination'
@@ -148,5 +161,5 @@ export function checkDraft(equipment: readonly Pick<Equipment, 'id' | 'name'>[],
 
 // Returns the first problem of a check, in field order, or undefined.
 export function firstProblem(problems: DraftProblems) {
-	return problems.name ?? problems.width ?? problems.height ?? problems.pixelSize ?? problems.bits ?? problems.minimumAltitude ?? problems.maximumAltitude ?? problems.minimumDeclination ?? problems.maximumDeclination
+	return problems.name ?? problems.width ?? problems.height ?? problems.pixelSize ?? problems.bits ?? problems.minimumAltitude ?? problems.maximumAltitude ?? problems.minimumDeclination ?? problems.maximumDeclination ?? problems.pastMeridianMinutes
 }

@@ -50,6 +50,9 @@ export interface MountLimitDeclaration {
 	readonly minimumDeclination?: number
 	// Highest declination of date the mount may point at, [-90, 90], such as a pier collision near the pole.
 	readonly maximumDeclination?: number
+	// Minutes of hour angle (1 min = 15′) a German mount may track past the meridian on the side of the pier it stands on
+	// before the tube or the counterweight reaches the pier, [0, 360].
+	readonly pastMeridianMinutes?: number
 }
 
 // Fingerprint of a device bound to a record, with the evidence it was last seen with.

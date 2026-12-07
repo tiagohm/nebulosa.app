@@ -70,7 +70,7 @@ async function setup(site = SITE) {
 	await waitUntil(() => Math.abs(mount.geographicCoordinate.latitude - deg(site.latitude)) < 1e-6)
 	if (mount.parked) manager.devices.mounts.unpark(mount)
 	await waitUntil(() => !mount.parked)
-	return { id, mount, mounts, operations, state, events }
+	return { id, manager, mount, mounts, operations, state, events }
 }
 
 // JNOW target on the local meridian of SITE at an altitude, to the north or to the south.
@@ -139,4 +139,26 @@ test('a mount without limits at a site without a horizon keeps the geometric hor
 	await Bun.sleep(300)
 	expect(mount.tracking).toBeTrue()
 	expect(events).toEqual([])
+}, 90000)
+
+test('a German mount tracking past the meridian on its side of the pier stops there, and a slew is never judged on it', async () => {
+	const { id, manager, mount, mounts, operations, state, events } = await setup()
+	// Thirty minutes of hour angle east of the meridian: the mount stands on the west side of the pier.
+	const lst = () => localSiderealTime(timeNow(true), deg(SITE.longitude))
+	await goTo(id, mount, mounts, operations, { type: 'JNOW', JNOW: { x: lst() + deg(30 / 4), y: deg(0) } })
+	await waitUntil(() => mount.pierSide === 'WEST')
+	expect(await mounts.applyTracking(id, mount.id, { enabled: true })).toEqual({ ok: true })
+	state.declaration = { pastMeridianMinutes: 2 }
+	await Bun.sleep(200)
+	expect(events).toEqual([])
+
+	// The mount is told it points 5 min past the meridian, still on the west side: the watcher stops its tracking.
+	manager.devices.mounts.syncTo(mount, lst() - deg(5 / 4), deg(0))
+	await waitUntil(() => !mount.tracking)
+	expect(mount.pierSide).toBe('WEST')
+	expect(events).toEqual([expect.objectContaining({ type: 'mountLimits:stopped', deviceId: mount.id, message: expect.stringMatching(/^5\.\d min past the meridian on the west side of the pier, beyond the limit of 2\.0 min$/) })])
+	expect(await mounts.applyTracking(id, mount.id, { enabled: true })).toMatchObject({ ok: false, status: 422, code: 'outsideLimits' })
+
+	// A slew west of the meridian lands on the other side of the pier, so it is not refused.
+	expect(mounts.refusal(mount, { type: 'JNOW', JNOW: { x: lst() - deg(15), y: deg(0) } }, SITE)).toBeUndefined()
 }, 90000)

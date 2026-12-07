@@ -1,5 +1,6 @@
 import { type HorizonSample, horizonMinimumAltitudeLookup } from 'nebulosa/src/astronomy/observer/horizon'
 import { Ellipsoid, geodesicDistance } from 'nebulosa/src/astronomy/observer/location'
+import type { PierSide } from 'nebulosa/src/devices/indi/device'
 import { type Angle, deg, toDeg } from 'nebulosa/src/math/units/angle'
 import { toMeter } from 'nebulosa/src/math/units/distance'
 import { evaluateMountLimits } from 'nebulosa/src/observation/mount/limits'
@@ -22,6 +23,10 @@ export interface MountPosition {
 	readonly azimuth: Angle
 	// Declination of date, in radians.
 	readonly declination: Angle
+	// Hour angle, positive west and wrapped to ±π, in radians, with the side of the pier the mount stands on; both present
+	// only for where a German mount points now, which the limit past the meridian is judged for.
+	readonly hourAngle?: Angle
+	readonly pierSide?: PierSide
 }
 
 // Horizon of the site a mount stands at, ready for lookups.
@@ -41,7 +46,7 @@ export interface MountLimitPolicy {
 }
 
 // Limit a position breaks.
-export type MountLimitKind = 'horizon' | 'minimumAltitude' | 'maximumAltitude' | 'minimumDeclination' | 'maximumDeclination'
+export type MountLimitKind = 'horizon' | 'minimumAltitude' | 'maximumAltitude' | 'minimumDeclination' | 'maximumDeclination' | 'pastMeridian'
 
 // A position outside the limits: which limit, and a phrase saying so for the refusals and notifications, such as
 // "below the horizon of Home (32.0° at azimuth 112.0°)".
@@ -63,7 +68,10 @@ export function needsAltitude(policy: MountLimitPolicy): boolean {
 
 // Returns the limit a position breaks, or undefined when it respects them all. The minimum altitude is the higher of the
 // declared one (0° when absent) and the horizon at the azimuth of the position; the maximum altitude and the declination
-// range are the declared ones. withAltitude false judges the declination only, for a mount that reports no site.
+// range are the declared ones. withAltitude false judges the declination only, for a mount that reports no site. The
+// limit past the meridian is judged only for a position with an hour angle and a pier side of EAST or WEST: on the west
+// side, where a German mount points east of the meridian, the hour angle past it is the hour angle itself, and on the
+// east side its opposite.
 export function mountLimitViolation(position: MountPosition, { declaration = {}, horizon }: MountLimitPolicy, withAltitude: boolean = true): MountLimitViolation | undefined {
 	if (withAltitude) {
 		const floor = deg(declaration.minimumAltitude ?? 0)
@@ -75,15 +83,20 @@ export function mountLimitViolation(position: MountPosition, { declaration = {},
 		}
 	}
 
+	const side = position.hourAngle !== undefined && (position.pierSide === 'EAST' || position.pierSide === 'WEST') ? position.pierSide : undefined
+	const pastMeridian = side === undefined || declaration.pastMeridianMinutes === undefined ? undefined : side === 'WEST' ? position.hourAngle : -position.hourAngle!
+
 	const { violations } = evaluateMountLimits(
-		{ altitude: withAltitude ? position.altitude : undefined, declination: position.declination },
+		{ hourAngle: pastMeridian, altitude: withAltitude ? position.altitude : undefined, declination: position.declination },
 		{
+			hourAngle: declaration.pastMeridianMinutes === undefined ? undefined : [-Math.PI, hourAngleOfMinutes(declaration.pastMeridianMinutes)],
 			altitude: declaration.maximumAltitude === undefined ? undefined : [-Math.PI / 2, deg(declaration.maximumAltitude)],
 			declination: declaration.minimumDeclination === undefined && declaration.maximumDeclination === undefined ? undefined : [deg(declaration.minimumDeclination ?? -90), deg(declaration.maximumDeclination ?? 90)],
 		},
 	)
 
 	for (const { axis, value, minimum, maximum } of violations) {
+		if (axis === 'hourAngle') return { kind: 'pastMeridian', message: `${minutesOf(value)} min past the meridian on the ${side === 'WEST' ? 'west' : 'east'} side of the pier, beyond the limit of ${minutesOf(maximum)} min` }
 		if (axis === 'altitude') return { kind: 'maximumAltitude', message: `above the maximum altitude of ${degrees(maximum)}°` }
 		if (axis === 'declination') return value < minimum ? { kind: 'minimumDeclination', message: `below the minimum declination of ${degrees(minimum)}°` } : { kind: 'maximumDeclination', message: `above the maximum declination of ${degrees(maximum)}°` }
 	}
@@ -113,6 +126,16 @@ export function siteAt<S extends { readonly latitude: number; readonly longitude
 	}
 
 	return nearest
+}
+
+// Returns the hour angle of minutes of time, in radians: 1 min is 15′.
+export function hourAngleOfMinutes(minutes: number): Angle {
+	return deg(minutes / 4)
+}
+
+// Formats an hour angle in radians as minutes of time with one decimal, for the messages.
+function minutesOf(hourAngle: Angle) {
+	return (toDeg(hourAngle) * 4).toFixed(1)
 }
 
 // Formats an angle in radians as degrees with one decimal, for the messages.

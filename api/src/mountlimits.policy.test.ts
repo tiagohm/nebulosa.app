@@ -53,6 +53,32 @@ describe('position', () => {
 	})
 })
 
+describe('past the meridian', () => {
+	// Where a German mount points: the hour angle in minutes of time and the side of the pier it stands on.
+	function pointed(minutes: number, pierSide: 'EAST' | 'WEST' | 'NEITHER' | undefined) {
+		return { ...at(40, 180), hourAngle: deg(minutes / 4), ...(pierSide && { pierSide }) }
+	}
+
+	const declaration = { pastMeridianMinutes: 10 }
+
+	test('on the west side the hour angle past the meridian is the hour angle, and on the east side its opposite', () => {
+		expect(mountLimitViolation(pointed(10.5, 'WEST'), { declaration })).toEqual({ kind: 'pastMeridian', message: '10.5 min past the meridian on the west side of the pier, beyond the limit of 10.0 min' })
+		expect(mountLimitViolation(pointed(9.5, 'WEST'), { declaration })).toBeUndefined()
+		expect(mountLimitViolation(pointed(-60, 'WEST'), { declaration })).toBeUndefined()
+		expect(mountLimitViolation(pointed(-10.5, 'EAST'), { declaration })).toEqual({ kind: 'pastMeridian', message: '10.5 min past the meridian on the east side of the pier, beyond the limit of 10.0 min' })
+		expect(mountLimitViolation(pointed(-9.5, 'EAST'), { declaration })).toBeUndefined()
+		expect(mountLimitViolation(pointed(60, 'EAST'), { declaration })).toBeUndefined()
+	})
+
+	test('a position without an hour angle or a known side of the pier is never judged on it', () => {
+		expect(mountLimitViolation(pointed(30, 'NEITHER'), { declaration })).toBeUndefined()
+		expect(mountLimitViolation(pointed(30, undefined), { declaration })).toBeUndefined()
+		expect(mountLimitViolation(at(40, 180), { declaration })).toBeUndefined()
+		expect(hasMountLimits({ declaration })).toBeTrue()
+		expect(needsAltitude({ declaration })).toBeFalse()
+	})
+})
+
 describe('site', () => {
 	const sites = [
 		{ id: 'home', latitude: -22.5, longitude: -45.5 },

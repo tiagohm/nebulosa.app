@@ -116,6 +116,9 @@ export interface EligibilityInput {
 	readonly serviced: readonly MeridianPassage[]
 	// Context the request was decided for, when it must still be the monitor's (a scheduled flip).
 	readonly expectedContextId?: string
+	// Limit past the meridian declared on the equipment of the mount, in seconds after the transit, at which Mount Limits
+	// stops its tracking; absent when none is declared. A flip must end before it as before the firmware limit.
+	readonly mountLimitSeconds?: number
 }
 
 // Seconds a flip motion and its checks are assumed to take, so it starts early enough to end before a firmware limit;
@@ -173,9 +176,9 @@ export function resolveStrategy(mount: Mount, choice: FlipStrategyChoice): Mount
 }
 
 // Decides whether a flip may start, in the order of the Executor contract: the monitor and the mount, the strategy, the
-// observed target, the side of the pier, the window and the firmware limit, the passage, and the evidence a flip can be
-// verified with. A pier side the driver does not publish never erases the timing; it only changes how the flip is verified.
-export function evaluateEligibility({ now, trigger, monitor, mount, policy, canInfer, boundarySeconds, serviced, expectedContextId }: EligibilityInput): ExecutorEligibility {
+// observed target, the side of the pier, the window and the earlier of the firmware limit and the mount's limit past the
+// meridian, the passage, and the evidence a flip can be verified with. A pier side the driver does not publish never erases the timing; it only changes how the flip is verified.
+export function evaluateEligibility({ now, trigger, monitor, mount, policy, canInfer, boundarySeconds, serviced, expectedContextId, mountLimitSeconds }: EligibilityInput): ExecutorEligibility {
 	if (!monitor) return refuse('monitorDisabled', 'Enable the Meridian Flip Monitor of this mount; the Executor follows its forecast')
 	if (!mount.connected) return refuse('disconnected', `${mount.name} is disconnected`)
 	if (mount.parked || mount.parking) return refuse('parked', `${mount.name} is parked`)
@@ -205,11 +208,15 @@ export function evaluateEligibility({ now, trigger, monitor, mount, policy, canI
 
 	if (phase === 'pastDeadline' && trigger !== 'manual') return refuse('unsafeWindow', 'The preferred flip window has closed; flip it by hand if the mount still allows it')
 
-	if (policy.firmwareLimitSeconds !== undefined && transitAt !== undefined) {
-		const limit = transitAt + policy.firmwareLimitSeconds * 1000
+	const declared = mountLimitSeconds !== undefined && (policy.firmwareLimitSeconds === undefined || mountLimitSeconds < policy.firmwareLimitSeconds)
+	const limitSeconds = declared ? mountLimitSeconds : policy.firmwareLimitSeconds
+
+	if (limitSeconds !== undefined && transitAt !== undefined) {
+		const limit = transitAt + limitSeconds * 1000
 		const end = now + (boundarySeconds + FLIP_DURATION_SECONDS) * 1000
-		if (end > limit) return refuse('unsafeWindow', 'The flip would not end before the firmware limit of the mount')
-		if (trigger === 'scheduled' && windowClosesAt !== undefined && windowClosesAt > limit) return refuse('unsafeWindow', 'The preferred flip window closes after the firmware limit of the mount; shorten the window')
+		const name = declared ? 'the limit past the meridian declared on the mount' : 'the firmware limit of the mount'
+		if (end > limit) return refuse('unsafeWindow', `The flip would not end before ${name}`)
+		if (trigger === 'scheduled' && windowClosesAt !== undefined && windowClosesAt > limit) return refuse('unsafeWindow', `The preferred flip window closes after ${name}; shorten the window`)
 	}
 
 	const usableSide = pierSideProvenance(mount) === 'driverReported' && (mount.pierSide === 'EAST' || mount.pierSide === 'WEST')

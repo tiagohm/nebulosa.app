@@ -4,7 +4,7 @@ Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 Mount limits hold every mount to where it may point. Two sources set them:
 
-- **Declared on the mount's equipment:** a minimum and maximum altitude and a declination range.
+- **Declared on the mount's equipment:** a minimum and maximum altitude, a declination range, and how far a German mount may track past the meridian.
 - **The site's horizon:** the local horizon of obstructions of the observing site the mount stands at.
 
 They are checked before every slew, and tracking is stopped once the mount goes past them.
@@ -29,6 +29,7 @@ A mount must not point at the pier, the trees, or the roof, whether a person or 
     - enabling tracking.
 - **The watcher:** it watches every connected mount and stops its tracking through the mount manager, outside the arbiter.
 - **Notifications:** a stop at a limit becomes a [Notification](notifications.md).
+- **The Meridian Flip Executor:** reads the limit past the meridian, so a flip ends before it (see [Meridian Flip Executor](meridian-flip-executor.md)).
 - **Persistence:** the limits and the horizon are persisted with the equipment and the site; the service itself persists nothing.
 
 ## Rules and Limitations
@@ -44,4 +45,9 @@ A mount must not point at the pier, the trees, or the roof, whether a person or 
     - manual motions (nudges, TPPA, DARV, iPolar), which only the watcher catches while tracking;
     - a slew of a driver's own panel or of another client of the INDI server;
     - the path of a slew, only its target.
-- **No hour-angle limit:** the firmware limit past the meridian belongs to the Meridian Flip Executor's policy.
+- **Past the meridian:**
+    - It is judged by the side of the pier the mount reports: past the meridian is west of it on the west side, where the mount points east, and east of it on the east side.
+    - It protects the pier when a flip does not happen: the watcher stops tracking beyond it, and re-enabling tracking there is refused.
+    - A slew is never judged on it, since the mount chooses its side when it slews.
+    - It needs a mount that reports a site and its pier side and is neither alt-azimuth nor a fork; for any other, it is not judged.
+    - The firmware limit the operator enters for the Meridian Flip Executor is a separate value, never enforced here.

@@ -2,18 +2,20 @@ import { equatorialToHorizontal } from 'nebulosa/src/astronomy/coordinates/coord
 import type { HorizonSample } from 'nebulosa/src/astronomy/observer/horizon'
 import { localSiderealTime } from 'nebulosa/src/astronomy/observer/location'
 import { type Time, timeNow } from 'nebulosa/src/astronomy/time/time'
+import { SIDEREAL_DRIFT_RATE } from 'nebulosa/src/core/constants'
 import type { Mount } from 'nebulosa/src/devices/indi/device'
-import { type Angle, deg, toDeg } from 'nebulosa/src/math/units/angle'
+import { type Angle, deg, normalizePI, toDeg } from 'nebulosa/src/math/units/angle'
 import { type ClientResolver, type CommandRefusal, findDevice, refusal } from './commands'
 import type { DeviceRegistry } from './devices'
 import type { EquipmentRegistry } from './equipment'
-import { hasMountLimits, type MountHorizon, mountHorizon, type MountLimitPolicy, mountLimitViolation, type MountPosition, needsAltitude, siteAt } from './mountlimits.policy'
+import { hasMountLimits, hourAngleOfMinutes, type MountHorizon, mountHorizon, type MountLimitPolicy, mountLimitViolation, type MountPosition, needsAltitude, siteAt } from './mountlimits.policy'
 import type { OperationKind, OperationRegistry } from './operations'
 import type { ServerEvent } from './websocket'
 import type { ObservingSite } from './workspace'
 
-// Mount limits: the limits declared on the equipment of a mount (a minimum and maximum altitude and a declination range)
-// and the horizon of the saved site the mount stands at, always in force for every connected mount. Before a slew, the
+// Mount limits: the limits declared on the equipment of a mount (a minimum and maximum altitude, a declination range, and
+// how far a German mount may track past the meridian) and the horizon of the saved site the mount stands at, always in
+// force for every connected mount. Before a slew, the
 // mount commands, Mount Remote Control, Target Centering, the GoTo dithers, and the pointing sessions ask refusal for the
 // target; enabling tracking asks positionRefusal. While a mount tracks, a watcher re-evaluates where it points every
 // second and on every report of it, and once it leaves the limits stops its tracking at once, outside the arbiter, as a
@@ -23,6 +25,10 @@ import type { ObservingSite } from './workspace'
 // within SITE_MATCH_DISTANCE of a saved site, which Send Active Site to Mount guarantees. A mount that reports no site has
 // only its declination limits judged; a slew is refused when it has altitude limits to judge. Altitudes are geometric,
 // at the host clock.
+//
+// The limit past the meridian depends on the side of the pier, which the mount chooses when it slews: it is never judged
+// for a slew, only for where a mount that reports a site and its pier side, and is neither alt-azimuth nor a fork, points
+// now. The Meridian Flip Executor reads it (pastMeridianSeconds) so a flip ends before it.
 
 // Operations during which a mount is moved by a command, so its position is not one it tracks (as the Meridian Flip
 // Monitor reads them).
@@ -114,6 +120,13 @@ export class MountLimits implements Disposable {
 		}
 	}
 
+	// Returns the limit past the meridian declared on the equipment of a mount, in clock seconds after the transit of a
+	// target tracked at the sidereal rate, or undefined when none is declared.
+	pastMeridianSeconds(mount: Mount): number | undefined {
+		const minutes = this.#policy(mount).declaration?.pastMeridianMinutes
+		return minutes === undefined ? undefined : hourAngleOfMinutes(minutes) / SIDEREAL_DRIFT_RATE
+	}
+
 	// Returns the refusal of tracking where a mount of an open connection points now, 422 outsideLimits, or undefined when
 	// its limits allow it.
 	positionRefusal(mount: Mount): CommandRefusal | undefined {
@@ -178,12 +191,13 @@ export class MountLimits implements Disposable {
 		this.publish({ type: 'mountLimits:stopped', connectionId: watched.connectionId, deviceId: watched.deviceId, mountName: mount.name, message: violation, at: Date.now() })
 	}
 
-	// Returns the limit where a mount points now breaks, as a phrase, or undefined.
+	// Returns the limit where a mount points now breaks, as a phrase, or undefined; the limit past the meridian is judged
+	// with the side of the pier it reports.
 	#violation(mount: Mount) {
 		const policy = this.#policy(mount)
 		if (!hasMountLimits(policy) || !mount.hasEquatorialCoordinate) return undefined
 		const { rightAscension, declination } = mount.equatorialCoordinate
-		return mountLimitViolation(position(mount, rightAscension, declination, timeNow(true)), policy, locatedAt(mount))?.message
+		return mountLimitViolation(position(mount, rightAscension, declination, timeNow(true), true), policy, locatedAt(mount))?.message
 	}
 
 	// Returns what a mount is held to: the limits declared on its equipment and the horizon of the saved site it reports.
@@ -235,9 +249,13 @@ export function mountAltitude(mount: Mount, time: Time = timeNow(true)): Angle |
 	return position(mount, rightAscension, declination, time).altitude
 }
 
-// Returns the position of a target of date (radians, JNOW) for a mount at time, from the site it reports.
-function position(mount: Mount, rightAscension: Angle, declination: Angle, time: Time): MountPosition {
+// Returns the position of a target of date (radians, JNOW) for a mount at time, from the site it reports. pointed adds the
+// hour angle and the side of the pier where the mount points now, when it reports a site and its pier side and is neither
+// alt-azimuth nor a fork.
+function position(mount: Mount, rightAscension: Angle, declination: Angle, time: Time, pointed: boolean = false): MountPosition {
 	const { latitude, longitude } = mount.geographicCoordinate
-	const [azimuth, altitude] = equatorialToHorizontal(rightAscension, declination, latitude, localSiderealTime(time, longitude))
-	return { altitude, azimuth, declination }
+	const lst = localSiderealTime(time, longitude)
+	const [azimuth, altitude] = equatorialToHorizontal(rightAscension, declination, latitude, lst)
+	const sided = pointed && locatedAt(mount) && mount.hasPierSide && mount.mountType !== 'ALTAZ' && mount.mountType !== 'EQ_FORK'
+	return { altitude, azimuth, declination, ...(sided && { hourAngle: normalizePI(lst - rightAscension), pierSide: mount.pierSide }) }
 }

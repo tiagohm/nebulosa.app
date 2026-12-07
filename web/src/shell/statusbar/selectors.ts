@@ -14,7 +14,7 @@ import { type ControlRuntime, watchedDeviceState } from '../../equipment-control
 import { mountMotion } from '../../equipment-control/mountActivity'
 import { mountSiteDiffers, mountSiteDistance } from '../../equipment-control/mountSite'
 import { ROLE_STATUS_LABELS, type RoleStatus } from '../../equipment/equipment'
-import type { EquipmentRole } from '../../equipment/roles'
+import { type EquipmentRole, ROLES } from '../../equipment/roles'
 import { formatClockDuration, formatDegrees, formatFixed, formatFullTurn, formatKilometers, MISSING } from '../../format'
 import type { MountPointingRuntime } from '../../mountpointing/mountpointing'
 import type { ServerLink } from '../../notifications/notifications'
@@ -278,6 +278,11 @@ export const CHIP_ROLES = ['MAIN_CAMERA', 'FILTER_WHEEL', 'FOCUSER', 'ROTATOR', 
 // Role with a device chip in the status bar.
 export type ChipRole = (typeof CHIP_ROLES)[number]
 
+// Whether a role has a device chip in the status bar.
+export function isChipRole(role: EquipmentRole): role is ChipRole {
+	return (CHIP_ROLES as readonly EquipmentRole[]).includes(role)
+}
+
 // Roles in the order a narrow bar keeps their chips, within each group of fitItems: what tells at a glance whether the
 // night is going (the mount, the imaging camera, the guider), then the imaging accessories, then the observatory.
 export const CHIP_PRIORITY = ['MOUNT', 'MAIN_CAMERA', 'GUIDE_CAMERA', 'FILTER_WHEEL', 'FOCUSER', 'ROTATOR', 'DOME', 'COVER', 'FLAT_PANEL'] as const satisfies readonly ChipRole[]
@@ -515,6 +520,11 @@ export const CHIP_ICONS: Readonly<Record<ChipRole, IconName>> = {
 	FLAT_PANEL: 'flatPanel',
 }
 
+// Returns the icon of a role: the icon of its chip, else the icon of the device type it takes.
+export function roleIcon(role: EquipmentRole): IconName {
+	return isChipRole(role) ? CHIP_ICONS[role] : ROLES.find((definition) => definition.role === role)!.deviceType
+}
+
 // Chip of the status bar as the fitting sees it.
 export interface BarItem {
 	// Id of the chip: a role.
@@ -640,7 +650,7 @@ export interface RoleDetail {
 // reads, from its chip (see roleChip). One that is not connected says its role status in the tone its chip has, since the
 // Equipment Setup says it is in use, except a guide output, which is absent until its mount or camera connects.
 export function roleDetail(role: EquipmentRole, status: AssignedStatus, device: Pick<DeviceSummary, 'id' | 'connectionId' | 'connected'> | undefined, control: Pick<ControlRuntime, 'watched' | 'states'>, sessions?: ChipSessions): RoleDetail {
-	if (role === 'GUIDE_OUTPUT') return { state: roleValue(status), details: '' }
+	if (!isChipRole(role)) return { state: roleValue(status), details: '' }
 	const chip = status === 'connected' ? roleChip(role, device, control, sessions) : absentChip(status)
 	if (!chip) return { state: roleValue('disconnected'), details: '' }
 	return { state: { text: chip.state, tone: chip.moving ? 'active' : chip.tone }, details: chip.details }

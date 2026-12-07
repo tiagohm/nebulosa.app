@@ -84,6 +84,8 @@ const KIND_LABELS: Readonly<Record<Equipment['kind'], string>> = {
 	cover: 'Cover',
 	flatPanel: 'Flat panel',
 	dewHeater: 'Dew heater',
+	weather: 'Weather station',
+	safetyMonitor: 'Safety monitor',
 }
 
 // Which equipment the list shows: the equipment the active profile uses, or all of it.

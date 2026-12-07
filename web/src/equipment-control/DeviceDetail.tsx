@@ -22,6 +22,8 @@ import { FocuserControls } from './controls/FocuserControls'
 import { GuideOutputControls } from './controls/GuideOutputControls'
 import { MountControls } from './controls/MountControls'
 import { RotatorControls } from './controls/RotatorControls'
+import { SafetyMonitorControls } from './controls/SafetyMonitorControls'
+import { WeatherControls } from './controls/WeatherControls'
 import { DeviceDiagnostics } from './DeviceDiagnostics'
 import { focuserBacklashKey, focuserBacklashRuntime } from './focuserBacklash'
 import { DEVICE_TYPE_LABELS, type DeviceGroup, groupConnected, groupTypes } from './groups'
@@ -52,6 +54,8 @@ const CONTROLS: Readonly<Record<ManagedDeviceType, ComponentType<InterfaceProps>
 	flatPanel: FlatPanelControls,
 	dewHeater: DewHeaterControls,
 	dome: DomeControls,
+	weather: WeatherControls,
+	safetyMonitor: SafetyMonitorControls,
 }
 
 export interface DeviceDetailProps {

@@ -5,7 +5,7 @@ import type { ManagedDeviceType } from 'api'
 // Equipment Setup modal and the setup store read it.
 
 // Operational function a device can be assigned to.
-export type EquipmentRole = 'MAIN_CAMERA' | 'GUIDE_CAMERA' | 'MOUNT' | 'FOCUSER' | 'FILTER_WHEEL' | 'ROTATOR' | 'GUIDE_OUTPUT' | 'DOME' | 'COVER' | 'FLAT_PANEL'
+export type EquipmentRole = 'MAIN_CAMERA' | 'GUIDE_CAMERA' | 'MOUNT' | 'FOCUSER' | 'FILTER_WHEEL' | 'ROTATOR' | 'GUIDE_OUTPUT' | 'DOME' | 'COVER' | 'FLAT_PANEL' | 'SAFETY_MONITOR' | 'WEATHER'
 
 // Part of the system a role belongs to.
 export type RoleGroup = 'IMAGING' | 'TELESCOPE' | 'OBSERVATORY'
@@ -59,6 +59,8 @@ export const ROLES: readonly RoleDefinition[] = [
 	{ role: 'DOME', label: 'Dome', deviceType: 'dome', group: 'OBSERVATORY' },
 	{ role: 'COVER', label: 'Cover', deviceType: 'cover', group: 'OBSERVATORY' },
 	{ role: 'FLAT_PANEL', label: 'Flat Panel', deviceType: 'flatPanel', group: 'OBSERVATORY' },
+	{ role: 'SAFETY_MONITOR', label: 'Safety Monitor', deviceType: 'safetyMonitor', group: 'OBSERVATORY' },
+	{ role: 'WEATHER', label: 'Weather Station', deviceType: 'weather', group: 'OBSERVATORY' },
 ]
 
 // Camera roles, in precedence order: a camera is looked up in this order when its role is resolved, so the main

@@ -33,11 +33,11 @@ import {
 	activeCapture,
 	activeGuiding,
 	capturePercent,
-	CHIP_ICONS,
 	type ChipSessions,
 	connectionLabel,
 	type DeviceError,
 	formatElapsed,
+	roleIcon,
 	guidingValue,
 	operationTarget,
 	otherOperations,
@@ -409,7 +409,7 @@ interface EquipmentRowProps {
 function EquipmentRow({ role, label, device, name, detail, canConnect, onNavigate }: EquipmentRowProps) {
 	return (
 		<li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 py-1">
-			<Icon name={role === 'GUIDE_OUTPUT' ? 'guideOutput' : CHIP_ICONS[role]} className="size-3.5 text-ink-300" />
+			<Icon name={roleIcon(role)} className="size-3.5 text-ink-300" />
 			<span className="min-w-0 truncate text-sm leading-5 text-ink-100">{label}</span>
 			<span className={cn('text-right text-sm leading-5 tabular-nums', TONE_CLASSES[detail.state.tone])}>{detail.state.text}</span>
 			<span className="col-start-2 col-end-4 flex min-w-0 flex-wrap items-baseline gap-x-3 text-xs leading-4">

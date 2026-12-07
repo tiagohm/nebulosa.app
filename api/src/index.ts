@@ -98,6 +98,7 @@ import { createStarDetectionRoutes, StarDetectionService } from './stars'
 import { createStreakDetectionRoutes, StreakDetectionService } from './streaks'
 import { createTargetCenteringRoutes, TargetCenteringSessions } from './targetcentering'
 import { createTppaRoutes, TppaSessions } from './tppa'
+import { createWeatherRoutes, WeatherCommands } from './weather'
 import { broadcast, listenClients, listenSockets, type ServerEvent, type WebSocketData, websocket } from './websocket'
 import { createWheelRoutes, WheelCommands } from './wheels'
 import { createWorkspaceRoutes, Workspace } from './workspace'
@@ -289,6 +290,8 @@ export type {
 	DeviceStates,
 	DeviceSummary,
 	DewHeaterState,
+	SafetyMonitorState,
+	WeatherState,
 	DomeMeasurements,
 	DomeState,
 	FlatPanelState,
@@ -302,6 +305,7 @@ export type {
 	WheelState,
 } from './devices'
 export type { DewHeaterDutyCycleRequest } from './dewheaters'
+export type { WeatherUpdatePeriodRequest } from './weather'
 export type { DomeAltitudeRequest, DomeBacklashRequest, DomeMotionEvent, DomeMotionRequest, DomeMotionSession, DomeMotionStartResponse, DomeMoveByRequest, DomeShutterRequest, DomeSlavingRequest, DomeSlewRequest, DomeSpeedRequest, DomeSyncRequest } from './domes'
 export type {
 	ExternalToolCapability,
@@ -1226,6 +1230,9 @@ const covers = new CoverCommands(connections.devices, (id) => connections.client
 const flatPanels = new FlatPanelCommands(connections.devices, (id) => connections.client(id), operations)
 const dewHeaters = new DewHeaterCommands(connections.devices, (id) => connections.client(id), operations)
 
+// Weather station commands over the devices of the open connections.
+const weather = new WeatherCommands(connections.devices, (id) => connections.client(id), operations)
+
 // Dome commands and manual rotation sessions over the devices of the open connections.
 const domes = new DomeCommands(connections.devices, (id) => connections.client(id), operations, broadcast)
 
@@ -1576,6 +1583,7 @@ const RESOURCES: readonly Disposable[] = [
 	covers,
 	flatPanels,
 	dewHeaters,
+	weather,
 	cameraCooling,
 	cameras,
 	domes,
@@ -1722,6 +1730,7 @@ export const routes = {
 	...createCoverRoutes(covers),
 	...createFlatPanelRoutes(flatPanels),
 	...createDewHeaterRoutes(dewHeaters),
+	...createWeatherRoutes(weather),
 	...createDomeRoutes(domes),
 	...createCameraRoutes(cameras),
 	...createCameraCoolingRoutes(cameraCooling),

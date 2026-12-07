@@ -20,7 +20,7 @@ afterEach(() => {
 // Definitions of an auxiliary relay box no manager supports, and of a second device of the same server.
 const RELAY = [
 	'<defSwitchVector device="Relay" name="CONNECTION" label="Connection" group="Main Control" state="Ok" perm="rw" rule="OneOfMany" timeout="60"><defSwitch name="CONNECT" label="Connect">On</defSwitch><defSwitch name="DISCONNECT" label="Disconnect">Off</defSwitch></defSwitchVector>',
-	'<defTextVector device="Relay" name="DRIVER_INFO" group="General Info" state="Idle" perm="ro"><defText name="DRIVER_NAME">Relay</defText><defText name="DRIVER_EXEC">indi_relay</defText><defText name="DRIVER_VERSION">1.0</defText><defText name="DRIVER_INTERFACE">32768</defText></defTextVector>',
+	'<defTextVector device="Relay" name="DRIVER_INFO" group="General Info" state="Idle" perm="ro"><defText name="DRIVER_NAME">Relay</defText><defText name="DRIVER_EXEC">indi_relay</defText><defText name="DRIVER_VERSION">1.0</defText><defText name="DRIVER_INTERFACE">65536</defText></defTextVector>',
 	'<defNumberVector device="Relay" name="TEMPERATURE" group="Sensors" state="Idle" perm="rw" timeout="10"><defNumber name="TEMP" format="%6.2f" min="-50" max="50" step="0.1">10</defNumber><defNumber name="HUMIDITY" format="%3.0f" min="0" max="100" step="1">40</defNumber></defNumberVector>',
 	'<defNumberVector device="Relay" name="DELAY" group="Options" state="Idle" perm="rw" timeout="0"><defNumber name="SECONDS" format="%g" min="0" max="60" step="1">1</defNumber></defNumberVector>',
 	'<defSwitchVector device="Relay" name="CHANNELS" group="Options" state="Idle" perm="rw" rule="AnyOfMany" timeout="0"><defSwitch name="A">On</defSwitch><defSwitch name="B">Off</defSwitch></defSwitchVector>',
@@ -143,7 +143,7 @@ describe('directory', () => {
 		const devices = (await service.list(id).json()) as unknown[]
 
 		expect(devices).toEqual([
-			{ connectionId: id, hardwareId: relay.hardwareId, name: 'Relay', driver: { name: 'Relay', executable: 'indi_relay', version: '1.0', interface: 32768 }, connected: true },
+			{ connectionId: id, hardwareId: relay.hardwareId, name: 'Relay', driver: { name: 'Relay', executable: 'indi_relay', version: '1.0', interface: 65536 }, connected: true },
 			{ connectionId: id, hardwareId: expect.any(String), name: 'Other' },
 		])
 		expect(broadcasts).toContainEqual({ type: 'indi:deviceAdded', device: { connectionId: id, hardwareId: relay.hardwareId, name: 'Relay' } })

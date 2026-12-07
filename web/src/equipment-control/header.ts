@@ -79,6 +79,18 @@ export function readoutOf(device: Pick<DeviceSummary, 'type' | 'id'>, states: Re
 			const output = deviceStateOf(states, 'guideOutput', device.id)
 			return output && { value: guideOutputStateWord(output) }
 		}
+		case 'safetyMonitor': {
+			const monitor = deviceStateOf(states, 'safetyMonitor', device.id)
+			return monitor && { value: monitor.safe ? 'Safe' : 'Unsafe', caption: monitor.connected ? 'Safety status' : 'Disconnected, read as unsafe' }
+		}
+		case 'weather': {
+			const weather = deviceStateOf(states, 'weather', device.id)
+			if (!weather) return undefined
+			const wind = weather.windSpeed === undefined ? undefined : `wind ${formatFixed(weather.windSpeed, 1)} m/s`
+			const humidity = weather.humidity === undefined ? undefined : `humidity ${formatFixed(weather.humidity, 0)}%`
+			const caption = ['Ambient', wind, humidity].filter(Boolean).join(' · ')
+			return weather.temperature === undefined ? (wind || humidity ? { value: wind ?? humidity!, caption: 'Weather' } : undefined) : { value: formatTemperature(weather.temperature), caption }
+		}
 	}
 }
 

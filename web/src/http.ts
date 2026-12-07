@@ -15,6 +15,8 @@ export const DEVICE_PATHS: Readonly<Record<ManagedDeviceType, string>> = {
 	cover: 'covers',
 	flatPanel: 'flat-panels',
 	dewHeater: 'dew-heaters',
+	weather: 'weather',
+	safetyMonitor: 'safety-monitors',
 }
 
 // Returns the URL of a device of an open connection, or of one of its routes when action names it, such as "move"

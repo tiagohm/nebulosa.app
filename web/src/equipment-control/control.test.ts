@@ -25,7 +25,7 @@ function focuser(patch: Partial<FocuserState> = {}): FocuserState {
 }
 
 function states(patch: Partial<DeviceStates> = {}): DeviceStates {
-	return { camera: [], mount: [], focuser: [], wheel: [], rotator: [], guideOutput: [], dome: [], cover: [], flatPanel: [], dewHeater: [], ...patch }
+	return { camera: [], mount: [], focuser: [], wheel: [], rotator: [], guideOutput: [], dome: [], cover: [], flatPanel: [], dewHeater: [], weather: [], safetyMonitor: [], ...patch }
 }
 
 function newState(watched = 'c'): ControlRuntime {

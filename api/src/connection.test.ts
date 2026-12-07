@@ -18,6 +18,14 @@ afterEach(() => {
 	for (const disposable of disposables.splice(0)) disposable[Symbol.dispose]()
 })
 
+async function waitFor(condition: () => boolean, timeout = 10000) {
+	const start = Date.now()
+	while (!condition()) {
+		if (Date.now() - start > timeout) throw new Error('timeout')
+		await Bun.sleep(20)
+	}
+}
+
 function newManager(simulatorDirectory?: string) {
 	const manager = new ConnectionManager(simulatorDirectory)
 	const events: ConnectionEvent[] = []
@@ -72,9 +80,43 @@ describe('simulator devices', () => {
 		const { id } = await manager.connect({ type: 'SIMULATOR' })
 		const devices = manager.devices.list(manager.client(id)!)
 
-		expect(new Set(devices.map((d) => d.type))).toEqual(new Set(['camera', 'mount', 'focuser', 'wheel', 'rotator', 'dome', 'cover', 'flatPanel']))
+		expect(new Set(devices.map((d) => d.type))).toEqual(new Set(['camera', 'mount', 'focuser', 'wheel', 'rotator', 'dome', 'cover', 'flatPanel', 'weather', 'safetyMonitor']))
 		expect(devices.every((d) => d.connectionId === id && !d.connected)).toBeTrue()
 		expect(deviceEvents.filter((e) => e.type === 'device:added')).toHaveLength(devices.length)
+	})
+
+	test('a safety monitor reads safe only when it says so, and a weather station publishes what it reads', async () => {
+		const { manager, deviceEvents } = newManager()
+		const { id } = await manager.connect({ type: 'SIMULATOR' })
+		const client = manager.client(id)! as ClientSimulator
+		const listed = manager.devices.list(client)
+		const monitor = listed.find((d) => d.type === 'safetyMonitor')!
+		const station = listed.find((d) => d.type === 'weather')!
+		manager.devices.switch(client, monitor.id, true)
+		manager.devices.switch(client, station.id, true)
+		const safety = () => manager.devices.state(client, 'safetyMonitor', monitor.id)
+		const weather = () => manager.devices.state(client, 'weather', station.id)
+		await waitFor(() => safety()?.connected === true && weather()?.temperature !== undefined)
+
+		// The simulated monitor powers up with an unknown condition, which reads as unsafe.
+		expect(safety()).toMatchObject({ connectionId: id, id: monitor.id, safe: false })
+		client.sendSwitch({ device: monitor.name, name: 'SIMULATOR_SAFETY', elements: { SAFE: true } })
+		await waitFor(() => safety()?.safe === true)
+		expect(deviceEvents).toContainEqual({ type: 'safetyMonitor:updated', state: expect.objectContaining({ id: monitor.id, safe: true }) })
+		client.sendSwitch({ device: monitor.name, name: 'SIMULATOR_SAFETY', elements: { WARNING: true } })
+		await waitFor(() => safety()?.safe === false)
+
+		expect(weather()).toMatchObject({ connected: true, humidity: expect.any(Number), windSpeed: expect.any(Number), rainRate: expect.any(Number), updatePeriod: { value: expect.any(Number) } })
+		const direction = weather()!.windDirection!
+		expect(direction).toBeGreaterThanOrEqual(0)
+		expect(direction).toBeLessThan(360)
+
+		// A disconnected monitor reads as unsafe whatever it said last.
+		client.sendSwitch({ device: monitor.name, name: 'SIMULATOR_SAFETY', elements: { SAFE: true } })
+		await waitFor(() => safety()?.safe === true)
+		manager.devices.switch(client, monitor.id, false)
+		await waitFor(() => safety()?.connected === false)
+		expect(safety()?.safe).toBeFalse()
 	})
 
 	test('connect and disconnect publish the new state', async () => {

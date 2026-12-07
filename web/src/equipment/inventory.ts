@@ -112,7 +112,7 @@ export function profileEquipment<E extends Pick<Equipment, 'id' | 'profiles'>>(e
 
 // Kinds of equipment in the order the Inventory lists them: the order of the roles of the Equipment Setup, then the kind
 // no role takes.
-const KIND_ORDER: readonly EquipmentKind[] = ['camera', 'wheel', 'focuser', 'rotator', 'mount', 'guideOutput', 'dome', 'cover', 'flatPanel', 'dewHeater']
+const KIND_ORDER: readonly EquipmentKind[] = ['camera', 'wheel', 'focuser', 'rotator', 'mount', 'guideOutput', 'dome', 'cover', 'flatPanel', 'safetyMonitor', 'weather', 'dewHeater']
 
 // Returns equipment in the order the Inventory lists it: the archived after the rest, each part by kind in the order of
 // the roles, and in list order within a kind.

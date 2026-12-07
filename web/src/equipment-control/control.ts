@@ -12,7 +12,7 @@ import { type ApiFetch, browserFetch, deviceUrl, jsonInit, responseError } from 
 // once per user action, so even a request repeated by the network is answered with its first operation.
 
 // Managed device types, in the order the server lists them.
-export const DEVICE_TYPES = ['camera', 'mount', 'focuser', 'wheel', 'rotator', 'guideOutput', 'dome', 'cover', 'flatPanel', 'dewHeater'] as const satisfies readonly ManagedDeviceType[]
+export const DEVICE_TYPES = ['camera', 'mount', 'focuser', 'wheel', 'rotator', 'guideOutput', 'dome', 'cover', 'flatPanel', 'dewHeater', 'weather', 'safetyMonitor'] as const satisfies readonly ManagedDeviceType[]
 
 // Control states of the watched connection, by device type and then by device id.
 export type ControlStates = { [T in ManagedDeviceType]: Record<string, DeviceStateMap[T]> }
@@ -40,7 +40,7 @@ export interface ControlRuntime {
 
 // Returns an empty set of control states.
 function emptyStates(): ControlStates {
-	return { camera: {}, mount: {}, focuser: {}, wheel: {}, rotator: {}, guideOutput: {}, dome: {}, cover: {}, flatPanel: {}, dewHeater: {} }
+	return { camera: {}, mount: {}, focuser: {}, wheel: {}, rotator: {}, guideOutput: {}, dome: {}, cover: {}, flatPanel: {}, dewHeater: {}, weather: {}, safetyMonitor: {} }
 }
 
 // Returns a new control runtime watching nothing.
@@ -83,6 +83,10 @@ export function stateUpdateOf(event: ServerEvent): StateUpdate | undefined {
 			return { type: 'flatPanel', state: event.state }
 		case 'dewHeater:updated':
 			return { type: 'dewHeater', state: event.state }
+		case 'weather:updated':
+			return { type: 'weather', state: event.state }
+		case 'safetyMonitor:updated':
+			return { type: 'safetyMonitor', state: event.state }
 		default:
 			return undefined
 	}

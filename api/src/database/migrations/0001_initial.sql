@@ -54,7 +54,7 @@ CREATE TABLE equipment (
 	-- Id of the record.
 	equipment_id TEXT PRIMARY KEY,
 	-- Managed type of the main interface of its device (EquipmentKind).
-	kind TEXT NOT NULL CHECK (kind IN ('camera', 'mount', 'focuser', 'wheel', 'rotator', 'guideOutput', 'dome', 'cover', 'flatPanel', 'dewHeater')),
+	kind TEXT NOT NULL CHECK (kind IN ('camera', 'mount', 'focuser', 'wheel', 'rotator', 'guideOutput', 'dome', 'cover', 'flatPanel', 'dewHeater', 'weather', 'safetyMonitor')),
 	-- Name shown to people, unique without regard to case.
 	name TEXT NOT NULL CHECK (length(trim(name)) > 0),
 	-- Notes, for people only; NULL when none.
@@ -235,7 +235,7 @@ CREATE TABLE profile_equipment (
 	profile_id TEXT NOT NULL REFERENCES profiles (id) ON DELETE CASCADE,
 	saved_connection_id TEXT NOT NULL REFERENCES saved_connections (id) ON DELETE CASCADE,
 	-- Operational role (EquipmentRole of the web).
-	role TEXT NOT NULL CHECK (role IN ('MAIN_CAMERA', 'GUIDE_CAMERA', 'MOUNT', 'FOCUSER', 'FILTER_WHEEL', 'ROTATOR', 'GUIDE_OUTPUT', 'DOME', 'COVER', 'FLAT_PANEL')),
+	role TEXT NOT NULL CHECK (role IN ('MAIN_CAMERA', 'GUIDE_CAMERA', 'MOUNT', 'FOCUSER', 'FILTER_WHEEL', 'ROTATOR', 'GUIDE_OUTPUT', 'DOME', 'COVER', 'FLAT_PANEL', 'SAFETY_MONITOR', 'WEATHER')),
 	-- Equipment assigned; its deletion clears the role.
 	equipment_id TEXT NOT NULL REFERENCES equipment (equipment_id) ON DELETE CASCADE,
 	PRIMARY KEY (profile_id, saved_connection_id, role)

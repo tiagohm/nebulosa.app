@@ -22,10 +22,12 @@ export const DEVICE_TYPE_LABELS: Readonly<Record<ManagedDeviceType, string>> = {
 	cover: 'Cover',
 	flatPanel: 'Flat Panel',
 	dewHeater: 'Dew Heater',
+	weather: 'Weather Station',
+	safetyMonitor: 'Safety Monitor',
 }
 
 // Order of the interfaces of a group: the main function of a device first, sub-interfaces last.
-const INTERFACE_ORDER: readonly ManagedDeviceType[] = ['camera', 'mount', 'dome', 'focuser', 'wheel', 'rotator', 'cover', 'flatPanel', 'dewHeater', 'guideOutput']
+const INTERFACE_ORDER: readonly ManagedDeviceType[] = ['camera', 'mount', 'dome', 'focuser', 'wheel', 'rotator', 'cover', 'flatPanel', 'weather', 'safetyMonitor', 'dewHeater', 'guideOutput']
 
 // One physical device, its interfaces, and its INDI identity.
 export interface DeviceGroup {
@@ -145,6 +147,11 @@ function interfaceActivity(states: Readonly<ControlStates>, device: DeviceSummar
 		case 'guideOutput': {
 			const output = deviceStateOf(states, 'guideOutput', device.id)
 			return output?.pulsing ? { label: guideOutputStateWord(output), tone: 'active' } : undefined
+		}
+		case 'safetyMonitor': {
+			const monitor = deviceStateOf(states, 'safetyMonitor', device.id)
+			if (!monitor) return undefined
+			return monitor.safe ? { label: 'Safe', tone: 'idle' } : { label: 'Unsafe', tone: 'warning' }
 		}
 		default:
 			return undefined

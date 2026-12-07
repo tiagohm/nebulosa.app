@@ -45,7 +45,8 @@ Devices and operations:
 - **Observatory cameras**: Implemented ([Observatory Cameras](observatory-cameras.md)).
 - **Alpaca server**: Integration Required, no `api` service and the Tools entry is planned.
 - **PHD2 guiding**: Integration Required.
-- **Power, weather, safety monitor, GPS devices**: Integration Required, not managed by `api`; their INDI vectors are reachable through [INDI Properties](indi-properties.md).
+- **Safety monitor and weather station devices**: Implemented, read in [Equipment Control](equipment-control.md); a weather station is read only, never judged.
+- **Power and GPS devices**: Integration Required, not managed by `api`; their INDI vectors are reachable through [INDI Properties](indi-properties.md).
 
 Images and camera operations:
 

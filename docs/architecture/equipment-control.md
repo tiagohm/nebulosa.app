@@ -28,4 +28,6 @@ It is the operator's place for direct manual control and inspection of each devi
 - A stop never waits for a lease: it cancels whatever holds the physical device and stops its motion; a filter wheel has no abort, and a guide pulse stop never cancels another operation of the mount.
 - The mount type is unknown until reported, and only alt-azimuth is evidence against a polar alignment.
 - Drivers differ: Alpaca mounts only go home, Alpaca domes cannot unpark or rotate manually, Alpaca focusers have no sync or reverse, and Alpaca rotators have no home.
-- Pier side and the INDI Alignment Subsystem are shown read-only, and power, weather, safety monitor, and GPS devices are not managed; all of them can still be written in INDI Properties.
+- Pier side and the INDI Alignment Subsystem are shown read-only, and power and GPS devices are not managed; all of them can still be written in INDI Properties.
+- A safety monitor reads safe only on an explicit safe status: an unknown, warning, or alert status, and a disconnected monitor, read as unsafe. It may be a device of its own or the safety status of another device, such as a dome.
+- A weather station shows only what it reports, never compared with a threshold; the alarms its driver raises are not read yet, so only a safety monitor says whether the sky is safe.

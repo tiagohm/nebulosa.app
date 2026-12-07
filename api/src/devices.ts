@@ -22,7 +22,9 @@ import {
 	type NameAndLabel,
 	type PierSide,
 	type Rotator,
+	type SafetyMonitor,
 	type TrackMode,
+	type Weather,
 	type Wheel,
 } from 'nebulosa/src/devices/indi/device'
 import { CameraManager } from 'nebulosa/src/devices/indi/manager/camera'
@@ -35,7 +37,9 @@ import { FocuserManager } from 'nebulosa/src/devices/indi/manager/focuser'
 import { GuideOutputManager } from 'nebulosa/src/devices/indi/manager/guideoutput'
 import { MountManager } from 'nebulosa/src/devices/indi/manager/mount'
 import { RotatorManager } from 'nebulosa/src/devices/indi/manager/rotator'
+import { SafetyMonitorManager } from 'nebulosa/src/devices/indi/manager/safetymonitor'
 import { ThermometerManager } from 'nebulosa/src/devices/indi/manager/thermometer'
+import { WeatherManager } from 'nebulosa/src/devices/indi/manager/weather'
 import { WheelManager } from 'nebulosa/src/devices/indi/manager/wheel'
 import { IndiPropertyRegistry } from 'nebulosa/src/devices/indi/properties'
 import type { PropertyState } from 'nebulosa/src/devices/indi/types'
@@ -54,7 +58,7 @@ import { toMeter } from 'nebulosa/src/math/units/distance'
 // kept once in a property registry the managers share and read.
 
 // Device types the application manages.
-export type ManagedDeviceType = Extract<DeviceType, 'camera' | 'mount' | 'focuser' | 'wheel' | 'rotator' | 'guideOutput' | 'dome' | 'cover' | 'flatPanel' | 'dewHeater'>
+export type ManagedDeviceType = Extract<DeviceType, 'camera' | 'mount' | 'focuser' | 'wheel' | 'rotator' | 'guideOutput' | 'dome' | 'cover' | 'flatPanel' | 'dewHeater' | 'weather' | 'safetyMonitor'>
 
 // Device model of each managed type.
 export interface ManagedDeviceMap {
@@ -78,6 +82,10 @@ export interface ManagedDeviceMap {
 	readonly flatPanel: FlatPanel
 	// Dew heater, the heater interface of a device such as a cover.
 	readonly dewHeater: DewHeater
+	// Weather station (observing conditions).
+	readonly weather: Weather
+	// Safety monitor, standalone or the safety status of a device such as a dome.
+	readonly safetyMonitor: SafetyMonitor
 }
 
 // Device as reported to clients: identity, physical identity, and connection state.
@@ -458,6 +466,45 @@ export interface DewHeaterState extends DeviceStateBase {
 	readonly dutyCycle: DeviceRange
 }
 
+// Readings of a weather station as reported to clients. A sensor the station does not report is absent, never 0; each
+// reading is whatever the station measured, never compared with any threshold.
+export interface WeatherState extends DeviceStateBase {
+	// Ambient temperature, degrees Celsius; absent when not reported.
+	readonly temperature?: number
+	// Fraction of the sky covered by cloud, percent in [0, 100].
+	readonly cloudCover?: number
+	// Dew point, degrees Celsius.
+	readonly dewPoint?: number
+	// Relative humidity, percent in [0, 100].
+	readonly humidity?: number
+	// Atmospheric pressure at the site, hPa.
+	readonly pressure?: number
+	// Rain at the site, mm/h.
+	readonly rainRate?: number
+	// Sky brightness, lux.
+	readonly skyBrightness?: number
+	// Sky darkness, magnitudes per square arcsecond.
+	readonly skyQuality?: number
+	// Sky temperature from an infrared sensor, degrees Celsius.
+	readonly skyTemperature?: number
+	// Seeing, as the FWHM of a star, arcseconds.
+	readonly starFWHM?: number
+	// Direction the wind blows from, degrees clockwise from north in [0, 360).
+	readonly windDirection?: number
+	// Peak wind speed, m/s.
+	readonly windGust?: number
+	// Mean wind speed, m/s.
+	readonly windSpeed?: number
+	// Period the driver re-reads its sensors, seconds, with the range it accepts; absent when it has none.
+	readonly updatePeriod?: DeviceRange
+}
+
+// Safety status of a safety monitor as reported to clients.
+export interface SafetyMonitorState extends DeviceStateBase {
+	// Whether the monitor reports an explicit safe status; unknown, warning, alert, and disconnected read as false.
+	readonly safe: boolean
+}
+
 // Control state of each managed type.
 export interface DeviceStateMap {
 	// Capabilities and thermal state of a camera.
@@ -480,6 +527,10 @@ export interface DeviceStateMap {
 	readonly flatPanel: FlatPanelState
 	// State of a dew heater.
 	readonly dewHeater: DewHeaterState
+	// Readings of a weather station.
+	readonly weather: WeatherState
+	// Safety status of a safety monitor.
+	readonly safetyMonitor: SafetyMonitorState
 }
 
 // Control states of the devices of one connection, by managed type.
@@ -501,9 +552,9 @@ export type DeviceEvent =
 // Receiver of device events.
 export type DeviceListener = (event: DeviceEvent) => void
 
-// Managed types in handler order: guide outputs come after mounts and cameras, and dew heaters after
-// covers, because each resolves the device it is an interface of.
-const MANAGED_TYPES: readonly ManagedDeviceType[] = ['camera', 'mount', 'focuser', 'wheel', 'rotator', 'guideOutput', 'dome', 'cover', 'flatPanel', 'dewHeater']
+// Managed types in handler order: guide outputs come after mounts and cameras, dew heaters after covers, and safety
+// monitors after every device whose safety status they may be, because each resolves the device it is an interface of.
+const MANAGED_TYPES: readonly ManagedDeviceType[] = ['camera', 'mount', 'focuser', 'wheel', 'rotator', 'guideOutput', 'dome', 'cover', 'flatPanel', 'dewHeater', 'weather', 'safetyMonitor']
 
 // Shortest interval between two state events of one device caused by changes of continuously moving
 // values, in milliseconds. Other changes are published at once.
@@ -733,6 +784,29 @@ export function dewHeaterState(heater: DewHeater, connectionId: string): DewHeat
 	return { connectionId, id: heater.id, connected: heater.connected, hasDewHeater: heater.hasDewHeater, dutyCycle: range(heater.dutyCycle) }
 }
 
+// Weather sensors published with a weather state, each in the unit of WeatherState.
+const WEATHER_READINGS = ['temperature', 'cloudCover', 'dewPoint', 'humidity', 'pressure', 'rainRate', 'skyBrightness', 'skyQuality', 'skyTemperature', 'starFWHM', 'windGust', 'windSpeed'] as const
+
+// Returns the readings of a weather station, attributed to its connection.
+export function weatherState(weather: Weather, connectionId: string): WeatherState {
+	const readings: Partial<Record<(typeof WEATHER_READINGS)[number], number>> = {}
+
+	for (const sensor of WEATHER_READINGS) {
+		const value = sensor === 'temperature' ? (weather.hasThermometer ? weather.temperature : undefined) : weather[sensor]
+		if (value !== undefined && Number.isFinite(value)) readings[sensor] = value
+	}
+
+	const direction = weather.windDirection
+	const windDirection = direction === undefined || !Number.isFinite(direction) ? undefined : ((((direction * 180) / Math.PI) % 360) + 360) % 360
+
+	return { connectionId, id: weather.id, connected: weather.connected, ...readings, ...(windDirection !== undefined && { windDirection }), ...(weather.updatePeriod && { updatePeriod: range(weather.updatePeriod) }) }
+}
+
+// Returns the safety status of a safety monitor, attributed to its connection.
+export function safetyMonitorState(monitor: SafetyMonitor, connectionId: string): SafetyMonitorState {
+	return { connectionId, id: monitor.id, connected: monitor.connected, safe: monitor.connected && monitor.safe }
+}
+
 // How the control state of every managed type is built and published.
 const PUBLISHERS: StatePublishers = {
 	camera: { fields: CAMERA_CAPABILITY_FIELDS, state: cameraCapabilities, event: (capabilities) => ({ type: 'camera:capabilities', capabilities }) },
@@ -745,6 +819,8 @@ const PUBLISHERS: StatePublishers = {
 	cover: { state: coverState, event: (state) => ({ type: 'cover:updated', state }) },
 	flatPanel: { state: flatPanelState, event: (state) => ({ type: 'flatPanel:updated', state }) },
 	dewHeater: { state: dewHeaterState, event: (state) => ({ type: 'dewHeater:updated', state }) },
+	weather: { coalesced: new Set([...WEATHER_READINGS, 'windDirection']), state: weatherState, event: (state) => ({ type: 'weather:updated', state }) },
+	safetyMonitor: { state: safetyMonitorState, event: (state) => ({ type: 'safetyMonitor:updated', state }) },
 }
 
 // Wraps a manager as ManagedDevices and registers handler for its device lifecycle.
@@ -804,6 +880,10 @@ export class DeviceRegistry implements DeviceProvider<Device> {
 	readonly flatPanels = new FlatPanelManager(this.properties)
 	// Manager of the dew heaters of every connection, each one an interface of a device such as a cover.
 	readonly dewHeaters: DewHeaterManager
+	// Manager of the weather stations of every connection.
+	readonly weathers = new WeatherManager(this.properties)
+	// Manager of the safety monitors of every connection, each one standalone or the safety status of a device such as a dome.
+	readonly safetyMonitors: SafetyMonitorManager
 	// Reader of the sensor temperature (degrees Celsius) of the cameras and focusers of every connection. It
 	// only writes the temperature of the parent device, published with the parent's control state; its
 	// thermometer proxies are not a managed type.
@@ -826,6 +906,9 @@ export class DeviceRegistry implements DeviceProvider<Device> {
 		// A thermometer is the temperature vector of a camera (CCD_TEMPERATURE) or a focuser (FOCUS_TEMPERATURE).
 		const focuser = this.focusers
 		this.thermometers = new ThermometerManager({ get: (client, id, type) => (type === 'camera' ? camera.get(client, id) : focuser.get(client, id)) }, this.properties)
+		// A safety monitor is standalone or the SAFETY_STATUS of a primary device; it never resolves itself or another interface.
+		const primaries = [camera, mount, focuser, this.wheels, this.rotators, this.domes, cover, this.flatPanels, this.weathers] as const
+		this.safetyMonitors = new SafetyMonitorManager({ get: (client, id) => primaries.map((manager) => manager.get(client, id)).find((device) => device !== undefined) }, this.properties)
 
 		this.#managers = {
 			camera: managed(camera, this.#lifecycle('camera')),
@@ -838,6 +921,8 @@ export class DeviceRegistry implements DeviceProvider<Device> {
 			cover: managed(cover, this.#lifecycle('cover')),
 			flatPanel: managed(this.flatPanels, this.#lifecycle('flatPanel')),
 			dewHeater: managed(this.dewHeaters, this.#lifecycle('dewHeater')),
+			weather: managed(this.weathers, this.#lifecycle('weather')),
+			safetyMonitor: managed(this.safetyMonitors, this.#lifecycle('safetyMonitor')),
 		}
 
 		for (const type of MANAGED_TYPES) this.handler.add(this.#managers[type].handler)

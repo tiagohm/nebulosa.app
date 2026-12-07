@@ -11,7 +11,9 @@ import { FlatPanelSimulator } from 'nebulosa/src/devices/indi/simulator/flatpane
 import { FocuserSimulator } from 'nebulosa/src/devices/indi/simulator/focuser'
 import { MountSimulator } from 'nebulosa/src/devices/indi/simulator/mount'
 import { RotatorSimulator } from 'nebulosa/src/devices/indi/simulator/rotator'
+import { SafetyMonitorSimulator } from 'nebulosa/src/devices/indi/simulator/safetymonitor'
 import type { DeviceSimulatorOptions, SimulatorProperty } from 'nebulosa/src/devices/indi/simulator/types'
+import { WeatherSimulator } from 'nebulosa/src/devices/indi/simulator/weather'
 import { WheelSimulator } from 'nebulosa/src/devices/indi/simulator/wheel'
 import { DEFAULT_DATA_DIRECTORY } from './database'
 import { type DeviceEvent, DeviceRegistry } from './devices'
@@ -223,6 +225,9 @@ async function openClient(id: string, request: ConnectRequest, handler: IndiClie
 				new CoverSimulator('Dust Cap Simulator', client, persistence),
 				// The dome follows the simulated mount through the shared mount manager when slaving is on.
 				new DomeSimulator('Dome Simulator', client, { ...persistence, mountManager: devices.mounts }),
+				// The safety monitor starts unknown, which reads as unsafe; its SIMULATOR_SAFETY switch sets the condition.
+				new SafetyMonitorSimulator('Safety Monitor Simulator', client, persistence),
+				new WeatherSimulator('Weather Simulator', client, persistence),
 			]
 			return client
 		}

@@ -19,6 +19,10 @@ export const ICONS = {
 	cover: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16M8 12h8',
 	flatPanel: 'M4 8h16v11H4zM8 4l1 2M12 3v3M16 4l-1 2',
 	dewHeater: 'M5 20h14M8 4c-1.5 2 1.5 3 0 5s1.5 3 0 5M12 4c-1.5 2 1.5 3 0 5s1.5 3 0 5M16 4c-1.5 2 1.5 3 0 5s1.5 3 0 5',
+	// A cloud over a thermometer: a weather station.
+	weather: 'M7 15a4 4 0 0 1-.6-7.96A5 5 0 0 1 15.8 6.1a4 4 0 0 1 .7 7.9M12 12v6.5M12 18.5a1.5 1.5 0 1 0 .01 0M10.5 12a1.5 1.5 0 0 1 3 0v6',
+	// A shield with a check mark: a safety monitor.
+	safetyMonitor: 'M12 3l7 3v5c0 4.5-3 8.2-7 10c-4-1.8-7-5.5-7-10V6zM8.8 12l2.2 2.2l4.2-4.4',
 	bell: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0',
 	screenAwake: 'M3 4h18v12H3zM8 20h8M12 16v4M12 8.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3M12 6v.5M12 13.5v.5M8 10h.5M15.5 10h.5',
 	info: 'M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20M12 16v-4M12 8h.01',

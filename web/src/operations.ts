@@ -44,6 +44,7 @@ export const OPERATION_LABELS: Readonly<Record<OperationKind, readonly [IconName
 	'dome.unpark': ['dome', 'Unpark'],
 	'dome.shutter': ['dome', 'Shutter'],
 	'dome.move': ['dome', 'Rotation'],
+	'dome.slaving': ['dome', 'Following the mount'],
 	'camera.capture': ['camera', 'Capture'],
 	'camera.cool': ['camera', 'Cooling'],
 	'camera.warm': ['camera', 'Warm-up'],

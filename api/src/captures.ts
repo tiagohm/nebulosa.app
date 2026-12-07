@@ -4,7 +4,7 @@ import { type Camera, type CameraTransferFormat, CLIENT, type Client, type PierS
 import { type FailedOperationResult, failedOperationResult, type OperationFailureReason, type OperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { type ResourceReservation, resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { numericKeyword } from 'nebulosa/src/io/formats/fits/util'
-import { type CameraCaptureHandle, type CameraCaptureSuspension, CameraCapturer, type CameraFrameGate, type CameraFramePathRequest, type CameraFramePreparation, writeFrameExclusively } from 'nebulosa/src/observation/capture/capture'
+import { type CameraCaptureHandle, type CameraCaptureSuspension, CameraCapturer, type CameraCapturerFrameGate, type CameraFrameGate, type CameraFramePathRequest, type CameraFramePreparation, writeFrameExclusively } from 'nebulosa/src/observation/capture/capture'
 import type { CameraCaptureListener } from 'nebulosa/src/observation/capture/reporter'
 import { type CameraCaptureEvent, type CameraCaptureStart, type CameraCaptureTime, DEFAULT_CAMERA_CAPTURE_START } from 'nebulosa/src/observation/capture/types'
 import type { CaptureFrameRegistry } from './captureframes'
@@ -614,6 +614,8 @@ export class CameraCaptures implements Disposable {
 	readonly #writes = new Map<string, { readonly capture: ActiveCapture; readonly generation: number }>()
 	// Consumers of every LIGHT frame, in the order they listened.
 	readonly #sinks = new Set<CaptureFrameSink>()
+	// Gates awaited before every frame of every capture of the capturer, in the order they were added.
+	readonly #gates = new Set<CameraCapturerFrameGate>()
 
 	// Creates the service over the device registry. client resolves an open connection id to its client,
 	// operations holds and publishes every capture, images receives the frames, frames records them and closes their
@@ -639,7 +641,25 @@ export class CameraCaptures implements Disposable {
 			quiesceTimeout: FRAME_TRANSFER_TIMEOUT,
 			publish: (frame, _, camera) => this.#published(frame, camera),
 			write: (path, data) => this.#write(path, data),
+			beforeFrame: (camera, frame, signal) => this.#beforeFrame(camera, frame, signal),
 		})
+	}
+
+	// Holds every frame of every capture of the capturer, those of the composite features included, behind gate beside the
+	// gates already added, such as a dome that must reach the telescope first; returns the function that removes it.
+	gateFrames(gate: CameraCapturerFrameGate) {
+		this.#gates.add(gate)
+		return () => void this.#gates.delete(gate)
+	}
+
+	// Awaits every gate of the capturer for a frame of camera in turn, and resolves the first refusal, or undefined.
+	async #beforeFrame(camera: Camera, frame: CameraFramePreparation, signal: AbortSignal) {
+		for (const gate of this.#gates) {
+			const refusal = await gate(camera, frame, signal)
+			if (refusal !== undefined || signal.aborted) return refusal
+		}
+
+		return undefined
 	}
 
 	// Toolkit capturer of every camera, for composite features such as the Auto Focus that take their own frames

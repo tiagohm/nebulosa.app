@@ -8,6 +8,7 @@ import type { ConnectionRegistryEvent } from './connection'
 import type { DarkLibraryWizardEvent } from './darklibrarywizard'
 import type { DarvEvent } from './darv'
 import type { DomeMotionEvent } from './domes'
+import type { DomeSlavingEvent } from './domeslaving'
 import type { EquipmentEvent } from './equipment'
 import type { ExternalToolEvent } from './externaltools'
 import type { FlatWizardEvent } from './flatwizard'
@@ -84,6 +85,7 @@ export type ServerEvent =
 	| MeridianFlipEvent
 	| SafetyEvent
 	| MountLimitsStoppedEvent
+	| DomeSlavingEvent
 	| MeridianFlipExecutorEvent
 	| DomeMotionEvent
 	| ExternalToolEvent

@@ -336,6 +336,16 @@ describe('safety', () => {
 	})
 })
 
+describe('dome slaving', () => {
+	test('an end that was not asked for is a warning opening the dome, and disabling it is quiet', () => {
+		const classifier = new NotificationClassifier(() => undefined)
+		const ended = (reason: 'disabled' | 'stopped' | 'disconnected'): ServerEvent => ({ type: 'domeSlaving:ended', connectionId: 'c', deviceId: 'dome', domeName: 'Dome', slavingId: 's', reason, at: 1 })
+		expect(classifier.classify(ended('disabled'))).toEqual([])
+		expect(classifier.classify(ended('stopped'))).toMatchObject([{ key: 'domeSlaving:s', level: 'warning', code: 'domeSlaving.ended', target: { kind: 'equipment', deviceId: 'dome' }, source: { kind: 'domeSlaving' } }])
+		expect(classifier.classify(ended('disconnected'))[0].message).toBe('Dome disconnected and no longer follows the mount.')
+	})
+})
+
 describe('mount limits', () => {
 	test('tracking stopped at a limit is an error opening the mount, once per stop', () => {
 		const classifier = new NotificationClassifier(() => undefined)

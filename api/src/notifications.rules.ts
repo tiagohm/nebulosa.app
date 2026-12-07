@@ -67,7 +67,7 @@ export type NotificationTarget =
 
 // What a notification is about.
 export interface NotificationSource {
-	// Service that reported the occurrence: connection, capture, liveStacking, autofocus, tppa, ipolar, mountPointing, targetCentering, flatWizard, darkLibraryWizard, calibrationLibrary, spiceKernels, guiding, darv, meridianFlip (the Monitor and the Executor), safety, mountLimits, operation, or indi (a global message of an INDI server).
+	// Service that reported the occurrence: connection, capture, liveStacking, autofocus, tppa, ipolar, mountPointing, targetCentering, flatWizard, darkLibraryWizard, calibrationLibrary, spiceKernels, guiding, darv, meridianFlip (the Monitor and the Executor), safety, mountLimits, domeSlaving, operation, or indi (a global message of an INDI server).
 	readonly kind: string
 	// Id of the connection involved; absent for an application-wide notification.
 	readonly connectionId?: string
@@ -270,6 +270,20 @@ export class NotificationClassifier {
 				return this.#meridianFlip(event.transition)
 			case 'safety:transition':
 				return this.#safety(event.transition)
+			case 'domeSlaving:ended':
+				return event.reason === 'disabled'
+					? []
+					: [
+							{
+								key: `domeSlaving:${event.slavingId}`,
+								level: 'warning',
+								code: 'domeSlaving.ended',
+								title: 'Dome stopped following the mount',
+								message: event.reason === 'disconnected' ? `${event.domeName} disconnected and no longer follows the mount.` : `${event.domeName} no longer follows the mount: it was stopped, or taken back by another operation.`,
+								source: { kind: 'domeSlaving', connectionId: event.connectionId, endpoint: this.#endpoints.get(event.connectionId), deviceId: event.deviceId },
+								target: { kind: 'equipment', connectionId: event.connectionId, deviceId: event.deviceId },
+							},
+						]
 			case 'mountLimits:stopped':
 				return [
 					{

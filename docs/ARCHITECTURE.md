@@ -97,6 +97,7 @@ Reading order for a new contributor: the [Glossary](#glossary), the [Architectur
 - [Online Services](architecture/online-services.md)
 - [Observatory Cameras](architecture/observatory-cameras.md)
 - [Safety](architecture/safety.md)
+- [Dome Slaving](architecture/dome-slaving.md)
 - [Notifications](architecture/notifications.md)
 
 ### Images

@@ -39,6 +39,7 @@ export type OperationKind =
 	| 'dome.unpark'
 	| 'dome.shutter'
 	| 'dome.move'
+	| 'dome.slaving'
 	| 'camera.capture'
 	| 'camera.cool'
 	| 'camera.warm'

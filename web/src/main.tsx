@@ -22,6 +22,7 @@ import { handleTppaEvent, refreshTppa, tppaRuntime } from './camera/tppa'
 import { connectionState, handleConnectionEvent, refreshServers } from './connection/connection'
 import { controlRuntime, handleControlEvent, refreshStates } from './equipment-control/control'
 import { domeMotionRuntime, handleDomeMotionEvent, refreshDomeMotions } from './equipment-control/domeMotion'
+import { domeSlavingState, handleDomeSlavingEvent, refreshDomeSlaving } from './equipment-control/domeslaving'
 import { focuserBacklashRuntime, handleFocuserBacklashEvent, refreshFocuserBacklash } from './equipment-control/focuserBacklash'
 import { handleIndiDirectoryEvent, indiDirectory, refreshIndiDirectory } from './equipment-control/indi/directory'
 import { deviceState, handleDeviceEvent, refreshDevices } from './equipment/equipment'
@@ -131,6 +132,7 @@ const SERVER_STORES: readonly ServerStore[] = [
 	{ handle: (event) => handleMeridianFlipEvent(meridianFlipState, event), refresh: () => refreshMeridianFlip(meridianFlipState) },
 	{ handle: (event) => handleMeridianFlipExecutorEvent(meridianFlipExecutorState, event), refresh: () => refreshMeridianFlipExecutor(meridianFlipExecutorState) },
 	{ handle: (event) => handleSafetyEvent(safetyState, event), refresh: () => refreshSafety(safetyState) },
+	{ handle: (event) => handleDomeSlavingEvent(domeSlavingState, event), refresh: () => refreshDomeSlaving(domeSlavingState) },
 	{ handle: (event) => handleSatelliteEvent(satelliteCatalogState, event), refresh: () => refreshSatelliteCatalog(satelliteCatalogState) },
 	{ handle: (event) => handleMeteorShowersEvent(meteorShowerSourcesState, event), refresh: () => refreshMeteorShowerSources(meteorShowerSourcesState) },
 	{ handle: (event) => handleSpiceKernelEvent(spiceKernelsState, event), refresh: () => refreshSpiceKernels(spiceKernelsState) },

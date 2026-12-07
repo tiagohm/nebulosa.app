@@ -28,6 +28,7 @@ What an operation is, who may hold a device, and how tools compose.
 - Interruptions are distinct commands, offered only when supported: cancel a pending request, abort an exposure, stop guiding, stop mount motion, stop a persistent service.
 - There is no generic Cancel: the Abort of the status bar sends the same command as the page that started the operation.
 - Stopping a device still cancels whatever operation holds it, reserved or not: a stop is a safety command.
+- A long-lived service that holds a device in one operation for as long as it runs, such as [Dome Slaving](dome-slaving.md), ends with that operation: a stop of the device, a cancellation, or its loss ends the service.
 - Stopping the tracking of a mount at its [Mount Limits](mount-limits.md) is one too: it goes to the mount outside the arbiter, and cancels nothing that holds the mount.
 - The shutdown of [Safety](safety.md) is one too: it cancels every operation and every reservation holding a guarded device, the reservation of a composing service included, before it commands them.
 

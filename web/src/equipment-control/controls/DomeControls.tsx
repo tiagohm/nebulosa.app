@@ -13,13 +13,15 @@ import { Notice } from '../../ui/Notice'
 import { NumberInput } from '../../ui/NumberInput'
 import { controlRuntime, deviceStateOf, sendCommand, startCommand } from '../control'
 import { type DomeDirection, domeMotionRuntime, pressDomeMotion, releaseDomeMotion } from '../domeMotion'
+import { domeSlavingKey, domeSlavingState } from '../domeslaving'
 import { useDraft } from '../draft'
 import { domeMoving } from '../lexicon'
 import { CollapsedSection, type InterfaceProps } from '../parts'
 import { firstReason, useBusyReason } from '../useControl'
+import { DomeSlavingSection } from './DomeSlavingSection'
 
 // Controls of a dome: its slaving, a slew to an azimuth or by an angle, the shutter altitude, press-and-hold manual
-// rotation, the shutter, park, and home; then, collapsed, its configuration (sync, park position, speed, backlash) and
+// rotation, the shutter, park, and home (DomeSlavingSection.tsx holds the driver's slaving and slaving by Nebulosa); then, collapsed, its configuration (sync, park position, speed, backlash) and
 // its geometry. Its azimuth, state, and the stop of its motion are in the header of the device. Every motion is refused
 // by the server while the driver slaves the dome to the mount, and nothing here bypasses an interlock of the driver.
 // The fields follow the reported values until edited, so a command never starts from a stale value. Angles are shown
@@ -38,7 +40,8 @@ export function DomeControls({ device }: InterfaceProps) {
 	const busy = useBusyReason(device)
 	const moving = domeMoving(dome)
 	const motion = moving && 'Wait until the dome stops moving'
-	const slaved = dome.slaved && 'The driver moves the dome with the mount; switch slaving off first'
+	const nebulosa = useSnapshot(domeSlavingState).slavings[domeSlavingKey(device.connectionId, device.id)] !== undefined
+	const slaved = (dome.slaved && 'The driver moves the dome with the mount; switch slaving off first') || (nebulosa && 'Nebulosa moves the dome with the mount; switch its slaving off first')
 	const parked = (dome.parked || dome.parking) && 'Unpark the dome first'
 	const blocked = firstReason(busy, motion, slaved, parked)
 	const slewReason = firstReason(blocked, !azimuth.edited && 'Enter a target azimuth other than the current one')
@@ -65,13 +68,7 @@ export function DomeControls({ device }: InterfaceProps) {
 
 	return (
 		<>
-			{dome.canSlave && (
-				<PanelSection title="Slaving">
-					<DataRow label="Slaving">{dome.slaved ? 'Following the mount' : 'Off'}</DataRow>
-					<Checkbox label="Follow the mount (driver slaving)" checked={dome.slaved} disabled={!!shutterReason} title={shutterReason} onChange={(enabled) => void set('slaving', enabled ? 'Slaving on' : 'Slaving off', { enabled })} />
-					{dome.slaved && <Notice>The driver moves the dome with the mount; switch slaving off to move it from here.</Notice>}
-				</PanelSection>
-			)}
+			{(dome.canSlave || dome.canSetAzimuth) && <DomeSlavingSection device={device} dome={dome} busy={shutterReason || undefined} />}
 			{(dome.canSetAzimuth || dome.canRelativeMove || dome.canSetAltitude || dome.canMove) && (
 				<PanelSection title="Position">
 					{dome.canSetAzimuth && (

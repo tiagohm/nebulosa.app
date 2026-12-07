@@ -122,6 +122,28 @@ test('a single capture saves one frame, previews it, and releases the camera', a
 	expect(operations.arbiter.availability(resourceKey(camera))).toBe('available')
 })
 
+test('a gate of the capturer holds every frame of the camera, and its refusal fails the capture', async () => {
+	const { id, cameraId, captures, camera, session, ended } = await setup()
+	const gated: number[] = []
+	const remove = captures.gateFrames(async (gatedCamera, { generation }) => {
+		expect(gatedCamera).toBe(camera)
+		gated.push(generation)
+		await Bun.sleep(50)
+		return undefined
+	})
+
+	captures.start(id, cameraId, request({ exposureMode: 'fixed', count: 2 }))
+	await waitUntil(ended)
+	expect(session()).toMatchObject({ phase: 'completed', captured: 2 })
+	expect(gated).toEqual([1, 2])
+	remove()
+
+	captures.gateFrames(() => Promise.resolve({ ok: false, reason: 'timeout', error: 'Dome Simulator did not reach the telescope in 180 s' }))
+	captures.start(id, cameraId, request())
+	await waitUntil(() => session()?.phase === 'failed')
+	expect(session()).toMatchObject({ captured: 0 })
+})
+
 test('a fixed capture takes exactly its frames, under unique names, and keeps only the latest preview', async () => {
 	const { id, cameraId, captures, images, session, frames, ended } = await setup()
 	const capture = request({ exposureMode: 'fixed', count: 3, delay: 0.05, output: { mode: 'preview-save', directory: mkdtempSync(join(root, 'fixed-')), filenameTemplate: 'm42_{seq}', format: 'FITS' } })

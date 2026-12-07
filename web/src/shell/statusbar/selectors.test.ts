@@ -254,6 +254,9 @@ describe('device chips', () => {
 	test('a dome shows its shutter, and what it is doing while it rotates or the shutter moves', () => {
 		expect(domeChip(dome)).toEqual({ text: 'Open', tone: 'idle', moving: false, title: 'Azimuth 90.0° · shutter open', state: 'Idle', details: 'Azimuth 90.0° · Shutter open' })
 		expect(domeChip({ ...dome, shutterState: 'CLOSED', moving: true })).toMatchObject({ text: 'Moving Closed', moving: true, title: 'Moving · shutter closed' })
+		// A still dome that Nebulosa turns with the mount says so; its motion and park say what it does.
+		expect(domeChip(dome, undefined, true)).toMatchObject({ text: 'Following Open', state: 'Following' })
+		expect(domeChip({ ...dome, moving: true }, undefined, true)).toMatchObject({ state: 'Moving' })
 		expect(domeChip({ ...dome, shutterState: 'OPENING' })).toMatchObject({ text: 'Opening', tone: 'active', moving: true })
 		// Slewing aggregates the shutter and arrives as an event of its own, so it never names a rotation.
 		const slewing = { ...dome, slewing: true }

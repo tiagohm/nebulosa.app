@@ -412,15 +412,15 @@ export function flatPanelChip(state: Pick<FlatPanelState, 'enabled' | 'intensity
 const SHUTTER_TEXT: Readonly<Partial<Record<DomeState['shutterState'], string>>> = { OPEN: 'Open', CLOSED: 'Closed', OPENING: 'Opening', CLOSING: 'Closing', ERROR: 'Error' }
 
 // Returns the reading of a dome: what its rotation is doing, when it is doing something, its shutter, when it has one,
-// and its azimuth in degrees. The driver's slewing is never read: it is only the aggregate of the rotation (moving),
+// and its azimuth in degrees, Following while Nebulosa turns a still dome with the mount. The driver's slewing is never read: it is only the aggregate of the rotation (moving),
 // homing, parking, and the shutter in motion (as the ASCOM Slewing property), and it reaches the tab as an event of its
 // own after the one that changed them, so reading it would show a rotation for an instant as a shutter stops. A shutter
 // opening or closing on a dome that does not rotate is said once, as the status.
-export function domeChip(state: Pick<DomeState, 'moving' | 'homing' | 'parking' | 'parked' | 'hasShutter' | 'shutterState' | 'azimuth'> | undefined, fields: readonly StatusChipField[] = DEFAULT_STATUS_CHIPS.DOME.fields): ChipValue {
+export function domeChip(state: Pick<DomeState, 'moving' | 'homing' | 'parking' | 'parked' | 'hasShutter' | 'shutterState' | 'azimuth'> | undefined, fields: readonly StatusChipField[] = DEFAULT_STATUS_CHIPS.DOME.fields, following: boolean = false): ChipValue {
 	if (!state) return { ...UNREPORTED, text: '--' }
 	const shutterMoving = state.hasShutter && (state.shutterState === 'OPENING' || state.shutterState === 'CLOSING')
 	const azimuth = formatFullTurn(state.azimuth.value, 1)
-	const rotation = state.parking ? 'Parking' : state.homing ? 'Homing' : state.moving ? 'Moving' : state.parked ? 'Parked' : undefined
+	const rotation = state.parking ? 'Parking' : state.homing ? 'Homing' : state.moving ? 'Moving' : state.parked ? 'Parked' : following ? 'Following' : undefined
 	const shutterText = state.hasShutter ? SHUTTER_TEXT[state.shutterState] : undefined
 	const shutterOnly = shutterMoving && (rotation === undefined || rotation === 'Parked')
 	const moving = shutterMoving || state.parking || state.homing || state.moving
@@ -459,6 +459,8 @@ export interface ChipSessions {
 	readonly guiding?: GuidingSessionSummary
 	// Running capture of the main camera.
 	readonly capture?: CaptureSession
+	// Whether Nebulosa turns the dome with the mount.
+	readonly domeFollowing?: boolean
 }
 
 // Returns the reading of the device of a role, from the control state of the watched connection, or undefined while no
@@ -481,7 +483,7 @@ export function roleChip(role: ChipRole, device: Pick<DeviceSummary, 'id' | 'con
 		case 'ROTATOR':
 			return rotatorChip(watchedDeviceState(control, 'rotator', device), fields)
 		case 'DOME':
-			return domeChip(watchedDeviceState(control, 'dome', device), fields)
+			return domeChip(watchedDeviceState(control, 'dome', device), fields, sessions.domeFollowing)
 		case 'COVER':
 			return coverChip(watchedDeviceState(control, 'cover', device), fields)
 		case 'FLAT_PANEL':
@@ -742,6 +744,7 @@ const DEVICE_MOTIONS: Readonly<Partial<Record<OperationKind, InterruptibleDevice
 	'dome.unpark': 'dome',
 	'dome.shutter': 'dome',
 	'dome.move': 'dome',
+	'dome.slaving': 'dome',
 	'cover.open': 'cover',
 	'cover.close': 'cover',
 	'guideOutput.pulse': 'guideOutput',

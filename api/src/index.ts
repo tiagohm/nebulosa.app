@@ -23,6 +23,7 @@ import { AppDatabase, DEFAULT_DATABASE_FILE } from './database'
 import { createDewHeaterRoutes, DewHeaterCommands } from './dewheaters'
 import { CaptureDithering } from './dithering'
 import { createDomeRoutes, DomeCommands } from './domes'
+import { createDomeSlavingRoutes, DomeSlavingService } from './domeslaving'
 import { createEquipmentRoutes, deviceEquipmentLookup, EquipmentRegistry } from './equipment'
 import { ServerEventDispatcher } from './events'
 import { createExternalToolsRoutes, ExternalToolsStore } from './externaltools'
@@ -399,6 +400,8 @@ export type {
 	MeridianTimingQuality,
 	MeridianTransitionKind,
 } from './meridianflip'
+export type { DomeSlaving, DomeSlavingEnableRequest, DomeSlavingEndReason, DomeSlavingEvent, DomeSlavingPhase, DomeSlavingSnapshot } from './domeslaving'
+export type { DomeSlavingGeometry } from './domeslaving.policy'
 export type { SafetyAction, SafetyArm, SafetyArmRequest, SafetyDevices, SafetyErrorCode, SafetyEvent, SafetyPolicy, SafetyPolicyRequest, SafetySnapshot, SafetyStep, SafetyStepKind, SafetyStepState, SafetyTransition, SafetyTransitionKind } from './safety'
 export type { SafetyState } from './safety.policy'
 export type { MountLimitsStoppedEvent } from './mountlimits'
@@ -1364,6 +1367,12 @@ const darkFilters = new CaptureDarkFilters(connections.devices, (id) => connecti
 // their frames and blocking the light with the dark filter when their request asks for it.
 const captures = new CameraCaptures(connections.devices, (id) => connections.client(id), operations, images, captureFrames, publish, undefined, dithering, darkFilters)
 
+// Dome slaving by Nebulosa: the domes turned with their mounts, which hold every frame of the cameras they gate, whatever
+// tool takes it, until the slit is on the telescope.
+const domeSlaving = new DomeSlavingService(connections.devices, (id) => connections.client(id), operations, publish)
+events.subscribe((event) => domeSlaving.consume(event))
+captures.gateFrames((camera, _, signal) => domeSlaving.gate(camera, signal))
+
 // Auto Focus sessions of the cameras of the open connections, taking their frames with the capturer of the captures,
 // moving the focusers with their backlash compensation, and changing to and from a focus filter through the wheel commands.
 const autoFocus = new AutoFocusSessions(connections.devices, (id) => connections.client(id), operations, captures.capturer, focusers.mover, wheels.changer, images, captureFrames, stars, publish)
@@ -1602,6 +1611,7 @@ const RESOURCES: readonly Disposable[] = [
 	observatoryCameras,
 	meridianFlip,
 	safety,
+	domeSlaving,
 	mountLimits,
 	indi,
 	indiMessages,
@@ -1754,6 +1764,7 @@ export const routes = {
 	...createMountRemoteControlRoutes(mountRemoteControl),
 	...createMeridianFlipRoutes(meridianFlip),
 	...createSafetyRoutes(safety),
+	...createDomeSlavingRoutes(domeSlaving),
 	...createMeridianFlipExecutorRoutes(meridianFlipExecutor),
 	...createGuideOutputRoutes(guideOutputs),
 	...createFocuserRoutes(focusers),

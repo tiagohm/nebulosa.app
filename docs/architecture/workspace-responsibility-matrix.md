@@ -54,7 +54,7 @@ Rules of the workspace:
 ## Equipment Control
 
 - Responsibility: manual control of every device of the profile's connection, a page opened from the Management menu ([Equipment Control](equipment-control.md)).
-- Features: the controls of each managed device type, the [INDI Properties](indi-properties.md) of every device the INDI server reports, managed or not, and the [INDI Messages](indi-messages.md) of its drivers.
+- Features: the controls of each managed device type, among them [Camera Cooling](camera-cooling.md), the [INDI Properties](indi-properties.md) of every device the INDI server reports, managed or not, and the [INDI Messages](indi-messages.md) of its drivers.
 - Registry: `CONTROLS` (`web/src/equipment-control/DeviceDetail.tsx`).
 
 ## Settings

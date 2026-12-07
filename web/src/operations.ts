@@ -45,6 +45,8 @@ export const OPERATION_LABELS: Readonly<Record<OperationKind, readonly [IconName
 	'dome.shutter': ['dome', 'Shutter'],
 	'dome.move': ['dome', 'Rotation'],
 	'camera.capture': ['camera', 'Capture'],
+	'camera.cool': ['camera', 'Cooling'],
+	'camera.warm': ['camera', 'Warm-up'],
 	'focuser.autofocus': ['focuser', 'Auto Focus'],
 	'focuser.offsetCalibration': ['focuser', 'Focus offset calibration'],
 	'mount.tppa': ['mount', 'TPPA'],

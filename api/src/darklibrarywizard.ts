@@ -1,11 +1,10 @@
 import { mkdir, readdir, rm, rmdir, stat } from 'fs/promises'
 import { join } from 'path'
 import { TIMEZONE } from 'nebulosa/src/astronomy/time/temporal'
-import type { CameraCommander } from 'nebulosa/src/devices/commanders/camera'
 import type { CoverCommander } from 'nebulosa/src/devices/commanders/cover'
 import type { FlatPanelCommander } from 'nebulosa/src/devices/commanders/flatpanel'
 import type { WheelCommander } from 'nebulosa/src/devices/commanders/wheel'
-import type { Camera, Cover, Device, FlatPanel, Thermometer, Wheel } from 'nebulosa/src/devices/indi/device'
+import type { Camera, Cover, Device, FlatPanel, Wheel } from 'nebulosa/src/devices/indi/device'
 import { failedOperationResult, type OperationContext, type OperationFailureReason, type OperationHandle, type OperationResult, successfulOperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { abortableDelay, abortReason } from 'nebulosa/src/devices/orchestration/operation.wait'
 import { type ResourceRequest, resourceKey } from 'nebulosa/src/devices/orchestration/resource'
@@ -15,6 +14,8 @@ import { medianOf } from 'nebulosa/src/math/numerical/statistics'
 import type { CameraCapturer } from 'nebulosa/src/observation/capture/capture'
 import { type CameraCaptureStart, type CameraCaptureTime, DEFAULT_CAMERA_CAPTURE_START, SYSTEM_CAMERA_CAPTURE_CLOCK } from 'nebulosa/src/observation/capture/types'
 import type { DarkFrameRegistration } from './calibrationlibrary'
+import type { CameraCooling, CoolingObserver } from './cameracooling'
+import { TEMPERATURE_POLL } from './cameracooling.policy'
 import { CameraSessionRegistry } from './camerasessions'
 import { type CaptureFrameRegistry, captureFrameId } from './captureframes'
 import { type CaptureSnoop, DEFAULT_CAPTURES_DIR, exposureProgressListener, frameName, snoopedDevices } from './captures'
@@ -22,7 +23,6 @@ import { busy, type ClientResolver, type CommandRequest, connectedDevice, unsupp
 import { darkSlotFault, darkSlotProblem } from './darkfilter'
 import {
 	advanceTemperatureTrace,
-	advanceThermalHold,
 	assessDarkFrame,
 	type DarkFrameAssessment,
 	type DarkFrameBaseline,
@@ -59,10 +59,11 @@ import { type OperationDevice, type OperationProgressReporter, type OperationReg
 // only barrier. A start, or a resume, is that assertion, so no step asks for it. The verified state is read again synchronously right before every exposure, through
 // the capturer's beforeExposure hook, and a change waits for the operator.
 //
-// Temperature is the sensor's, as reported. A command is only dispatched, so a group with a target waits until readings
-// stay inside the tolerance for the hold time. Drivers report only changes, so a silent sensor holds its last reading;
-// silence is recorded as the age of the reading and fails nothing. The cooler is switched on when it can be, and is never
-// switched off, warmed, or given back a setpoint: thermal state after a session is the operator's.
+// Temperature is the sensor's, as reported. A group with a target is cooled by Camera Cooling (cameracooling.ts) inside the
+// session's operation: the setpoint ramped at the plan's rate when it has one, then a wait until readings stay inside the
+// tolerance for the hold time. Drivers report only changes, so a silent sensor holds its last reading; silence is recorded
+// as the age of the reading and fails nothing. The cooler is switched on when it can be, and is never switched off, warmed,
+// or given back a setpoint: thermal state after a session is the operator's.
 //
 // Every exposure goes through the shared camera capturer into the staging directory of its plan, is measured in the DN
 // of the file by the analyzer, and is decided by assessDarkFrame. A proven failure is quarantined in the rejected
@@ -286,13 +287,6 @@ export type DarkLibraryWizardListener = (event: DarkLibraryWizardEvent) => void
 // Exposures kept in the detail of a session, the latest ones.
 const MAXIMUM_ATTEMPTS = 200
 
-// Interval between readings of the sensor temperature, in milliseconds. The value read stands between driver updates.
-const TEMPERATURE_POLL = 1000
-
-// Time an Alert of the thermometer stands, in milliseconds. A repeated Alert is notified again, but its end with an
-// unchanged value is not, so an old one cannot be held against the sensor forever.
-const ALERT_WINDOW = 30000
-
 // Suspicious frames in a row after which a frame that is not the first of its group waits for a decision.
 const SUSPICIONS_IN_A_ROW = 2
 
@@ -369,14 +363,6 @@ type FrameOutcome =
 	| { readonly status: 'unreadable'; readonly staged: string; readonly sequence: number; readonly time: number; readonly generation: number; readonly frameId?: string; readonly trace?: DarkTemperatureTrace; readonly error: string }
 	| { readonly status: 'refused' }
 
-// Thermometer readings of a camera beyond its value, kept by the service.
-interface TemperatureActivity {
-	// Instant the driver last changed the reading.
-	readonly changedAt: number
-	// Whether the driver reported an Alert on the vector.
-	readonly alert: boolean
-}
-
 // Returns the part of the temperature of an exposure that is worth keeping, without its monotonic instant.
 function temperatureRecord(trace: DarkTemperatureTrace | undefined) {
 	if (!trace) return {}
@@ -431,26 +417,13 @@ function failedWith(result: OperationResult<unknown> & { readonly ok: false }, m
 }
 
 // Dark Library Wizard sessions of the cameras of every open connection.
-export class DarkLibraryWizardSessions implements Disposable {
+export class DarkLibraryWizardSessions {
 	// Latest session of each camera, and the session each start token started.
 	readonly #sessions: CameraSessionRegistry<DarkLibraryWizardSessionSummary, Session>
-	// Thermometer activity of each camera.
-	readonly #temperatures = new Map<Thermometer, TemperatureActivity>()
-
-	// Follows the thermometers: updates arrive only on changes, so the time of the last one is all a reading's age is.
-	readonly #thermometers = {
-		added: () => {},
-		updated: (device: Thermometer, property: string, state?: string) => {
-			if (property === 'temperature') this.#temperatures.set(device, { changedAt: Date.now(), alert: state === 'Alert' })
-		},
-		removed: (device: Thermometer) => {
-			this.#temperatures.delete(device)
-		},
-	}
-
 	// Creates the service. client resolves an open connection id to its client, operations holds and publishes every
-	// session, capturer takes the frames (the one of the capture service), cameras, wheels, panels, and covers drive the
-	// devices (the commanders of their commands), images receives the previews, frames records them and the published
+	// session, capturer takes the frames (the one of the capture service), cooling brings the camera to each group's target
+	// and reports its thermometer, wheels, panels, and covers drive the devices (the commanders of their commands), images
+	// receives the previews, frames records them and the published
 	// frames, analyzer measures the frames in DN, and listener receives every session change synchronously. capturesDir is
 	// the default output directory, framePublished receives every accepted frame once it was published, and sessionEnded the
 	// plan of an ended session that asked for masters. catalog resolves the equipment a camera resolves
@@ -460,7 +433,7 @@ export class DarkLibraryWizardSessions implements Disposable {
 		readonly client: ClientResolver,
 		readonly operations: OperationRegistry,
 		readonly capturer: CameraCapturer,
-		readonly cameras: CameraCommander,
+		readonly cooling: CameraCooling,
 		readonly wheels: WheelCommander,
 		readonly panels: FlatPanelCommander,
 		readonly covers: CoverCommander,
@@ -474,12 +447,6 @@ export class DarkLibraryWizardSessions implements Disposable {
 		readonly equipment: EquipmentResolver = NO_EQUIPMENT,
 	) {
 		this.#sessions = new CameraSessionRegistry(operations, (session) => listener({ type: 'darkLibraryWizard:updated', session }))
-		devices.thermometers.addHandler(this.#thermometers)
-	}
-
-	// Stops following the thermometers.
-	[Symbol.dispose]() {
-		this.devices.thermometers.removeHandler(this.#thermometers)
 	}
 
 	// Returns the latest session of every camera.
@@ -801,60 +768,39 @@ export class DarkLibraryWizardSessions implements Disposable {
 		return successfulOperationResult(undefined)
 	}
 
-	// Commands a target once and waits until the sensor stays inside the tolerance for the hold time. Readings alone decide:
-	// a command is only dispatched, and the wait restarts whenever a reading leaves the tolerance. A target already
-	// stable returns at once when the sensor still reads inside the tolerance.
+	// Cools the camera to a target through Camera Cooling and waits until the sensor stays inside the tolerance for the hold
+	// time. The setpoint is ramped and commanded once per target, so a wait resumed after a pause commands nothing again; a
+	// target already stable returns at once when the sensor still reads inside the tolerance.
 	async #stabilize(session: Session, context: OperationContext, camera: Camera, target: number): Promise<OperationResult<void>> {
-		const { tolerance, hold, timeout } = session.plan.thermal
-		const fault = this.#thermalFault(session, camera)
-		if (fault) return fault
+		const { tolerance, hold, timeout, rate } = session.plan.thermal
+		const fault = this.cooling.thermalFault(camera)
+		if (fault) return this.#thermalFailure(session, fault, 'temperatureUnavailable')
 		if (session.stable === target && Math.abs(camera.temperature - target) <= tolerance) return successfulOperationResult(undefined)
 
 		session.stable = undefined
 
-		if (session.setpoint !== target) {
-			if (camera.hasCoolerControl && !camera.cooler) {
-				const cooler = await this.cameras.cooler(context, camera, true)
-				if (!cooler.ok) return this.#failWith(session, 'temperatureUnavailable', failedWith(cooler, 'The cooler did not switch on'))
-			}
+		// Published only on a change, so a sensor holding its temperature sends no event every second.
+		const observe: CoolingObserver = (phase, temperature) => {
+			const state = phase === 'holding' ? 'stabilizing' : 'cooling'
+			if (session.summary.state !== state || session.summary.temperature !== temperature) this.#update(session, { state, temperature })
+		}
 
-			const commanded = await this.cameras.temperature(context, camera, target)
-			if (!commanded.ok) return this.#failWith(session, 'temperatureUnavailable', failedWith(commanded, 'The target temperature was not accepted'))
+		if (session.setpoint !== target) {
+			const approached = await this.cooling.approach(context, camera, target, rate, true, observe)
+			if (!approached.ok) return this.#thermalFailure(session, approached, 'temperatureUnavailable')
 			session.setpoint = target
 		}
 
-		const deadline = performance.now() + timeout * 1000
-		let since: number | undefined
-
-		for (;;) {
-			const now = performance.now()
-			const thermal = this.#thermalFault(session, camera)
-			if (thermal) return thermal
-
-			since = advanceThermalHold(since, camera.temperature, target, tolerance, now)
-			// Published only on a change, so a sensor holding its temperature sends no event every second.
-			const state = since === undefined ? 'cooling' : 'stabilizing'
-			if (session.summary.state !== state || session.summary.temperature !== camera.temperature) this.#update(session, { state, temperature: camera.temperature })
-
-			if (since !== undefined && now - since >= hold * 1000) {
-				session.stable = target
-				return successfulOperationResult(undefined)
-			}
-
-			if (now >= deadline) return this.#failWith(session, 'temperatureTimeout', failedOperationResult('timeout', `The sensor of ${camera.name} did not stay at ${target} °C within ${timeout} s`))
-
-			const waited = await abortableDelay(TEMPERATURE_POLL, context.signal)
-			if (!waited.ok) return waited
-		}
+		const stable = await this.cooling.stabilize(context, camera, target, tolerance, hold, timeout, observe)
+		if (!stable.ok) return this.#thermalFailure(session, stable, stable.reason === 'timeout' ? 'temperatureTimeout' : 'temperatureUnavailable')
+		session.stable = target
+		return stable
 	}
 
-	// Returns the failure of a thermometer that stopped being evidence, or undefined.
-	#thermalFault(session: Session, camera: Camera): (OperationResult<void> & { readonly ok: false }) | undefined {
-		if (!camera.connected) return failedOperationResult('disconnected')
-		if (!camera.hasThermometer) return this.#failWith(session, 'temperatureUnavailable', failedOperationResult('unexpectedState', `${camera.name} stopped reporting its temperature`))
-		const activity = this.#temperatures.get(camera)
-		if (activity?.alert && Date.now() - activity.changedAt < ALERT_WINDOW) return this.#failWith(session, 'temperatureUnavailable', failedOperationResult('alert', `The driver of ${camera.name} reports a temperature alert`))
-		return undefined
+	// Records the code of a thermal failure on the session and returns it; a disconnection or a cancellation keeps no code,
+	// since neither says anything about the temperature.
+	#thermalFailure(session: Session, result: OperationResult<void> & { readonly ok: false }, code: DarkLibraryWizardErrorCode) {
+		return result.reason === 'disconnected' || result.reason === 'aborted' ? result : this.#failWith(session, code, result)
 	}
 
 	// Takes frames of a group until it has the frames it misses.
@@ -966,7 +912,7 @@ export class DarkLibraryWizardSessions implements Disposable {
 		let trace: DarkTemperatureTrace | undefined
 		const sample = () => {
 			if (!camera.hasThermometer || trace === undefined) return
-			trace = advanceTemperatureTrace(trace, camera.temperature, performance.now(), this.#temperatureAge(camera), group.temperature, tolerance)
+			trace = advanceTemperatureTrace(trace, camera.temperature, performance.now(), this.cooling.temperatureAge(camera), group.temperature, tolerance)
 			// Published only on a change, so an exposure at a steady temperature sends no event every second.
 			if (session.summary.temperature !== camera.temperature) this.#update(session, { temperature: camera.temperature })
 		}
@@ -981,7 +927,7 @@ export class DarkLibraryWizardSessions implements Disposable {
 				return failedOperationResult('unexpectedState', fault ?? 'The sensor left the tolerance')
 			}
 
-			if (camera.hasThermometer) trace = startTemperatureTrace(camera.temperature, performance.now(), this.#temperatureAge(camera))
+			if (camera.hasThermometer) trace = startTemperatureTrace(camera.temperature, performance.now(), this.cooling.temperatureAge(camera))
 			return undefined
 		}
 
@@ -1013,12 +959,6 @@ export class DarkLibraryWizardSessions implements Disposable {
 			if (context.signal.aborted) return failedOperationResult(abortReason(context.signal))
 			return successfulOperationResult({ status: 'unreadable', staged, sequence, time, generation, frameId, trace, error: Error.isError(error) ? error.message : String(error) })
 		}
-	}
-
-	// Returns the age of the latest reading of a camera, in seconds, or undefined until a change was seen.
-	#temperatureAge(camera: Camera) {
-		const activity = this.#temperatures.get(camera)
-		return activity && (Date.now() - activity.changedAt) / 1000
 	}
 
 	// Returns the next sequence number of a group: past every frame of the plan, so a file name never repeats.

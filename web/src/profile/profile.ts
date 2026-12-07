@@ -56,6 +56,8 @@ import {
 	DEFAULT_FLAT_WIZARD_SETTINGS,
 	type DarkLibraryWizardSettings,
 	DEFAULT_DARK_LIBRARY_WIZARD_SETTINGS,
+	type CameraCoolingSettings,
+	DEFAULT_CAMERA_COOLING_SETTINGS,
 	type FlatWizardSettings,
 	DEFAULT_GUIDING_GRAPH_VIEW,
 	DEFAULT_GUIDING_SETTINGS,
@@ -451,6 +453,16 @@ export function darkLibraryWizardSettings(settings: Pick<ProfileSettings, 'camer
 // given.
 export function setDarkLibraryWizardSettings(state: ProfileState, camera: CameraIdentity | undefined, patch: Partial<DarkLibraryWizardSettings>) {
 	setCameraForm(state, camera, 'darkLibraryWizard', darkLibraryWizardSettings(activeProfile(state).settings, camera), patch)
+}
+
+// Returns the cooling form of a camera: the one edited last, or the defaults.
+export function cameraCoolingSettings(settings: Pick<ProfileSettings, 'cameras'>, camera: CameraIdentity | undefined): Readonly<CameraCoolingSettings> {
+	return cameraSettings(settings, camera)?.cooling ?? DEFAULT_CAMERA_COOLING_SETTINGS
+}
+
+// Replaces fields of the cooling form of a camera in the active profile; a rate given as undefined is removed.
+export function setCameraCoolingSettings(state: ProfileState, camera: CameraIdentity | undefined, patch: Partial<CameraCoolingSettings>) {
+	setCameraForm(state, camera, 'cooling', cameraCoolingSettings(activeProfile(state).settings, camera), patch)
 }
 
 // Returns the guiding form of a camera: the one edited last, or the defaults.

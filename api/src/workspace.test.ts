@@ -4,7 +4,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { AppDatabase } from './database'
 import { insertEquipment } from './equipment.fixture'
-import { createWorkspaceRoutes, DEFAULT_PROFILE_NAME, type ObservingSite, type ProfileRecord, type SavedConnection, Workspace, type WorkspaceEvent, type WorkspaceSnapshot } from './workspace'
+import { createWorkspaceRoutes, DEFAULT_PROFILE_NAME, type ObservingSite, type ProfileCameraForm, type ProfileRecord, type SavedConnection, Workspace, type WorkspaceEvent, type WorkspaceSnapshot } from './workspace'
 
 const root = mkdtempSync(join(tmpdir(), 'nebulosa-workspace-'))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
@@ -153,6 +153,14 @@ test('camera forms and mount bindings are kept by equipment, whatever connection
 		cameras: { camera: { exposure: { version: 1, value: { exposureTime: 1 }, revision: 1 }, guiding: { revision: 1 } } },
 		mountBindings: { mount: { lx200: { host: 'localhost', port: 10002 } } },
 	})
+})
+
+test('every camera form of the contract can be saved', async () => {
+	const { workspace, routes, database, profileId } = setup()
+	insertEquipment(database, 'camera')
+	const forms: readonly ProfileCameraForm[] = ['exposure', 'acquisition', 'plateSolving', 'autoFocus', 'tppa', 'ipolar', 'pointingModel', 'targetCentering', 'darv', 'flatWizard', 'darkLibraryWizard', 'liveStacking', 'guiding', 'display', 'cooling']
+	for (const form of forms) expect((await call(routes, '/api/profiles/:id/cameras/:equipmentId/:form', 'PUT', { id: profileId, equipmentId: 'camera', form }, { version: 1, value: {}, revision: 0 })).status).toBe(200)
+	expect(Object.keys(workspace.profile(profileId)!.cameras.camera).toSorted()).toEqual(forms.toSorted())
 })
 
 test('a saved connection of an endpoint another saved connection has is refused', async () => {

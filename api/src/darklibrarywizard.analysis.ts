@@ -302,13 +302,6 @@ export function advanceTemperatureTrace(trace: DarkTemperatureTrace, temperature
 	return { ...trace, end: temperature, minimum: Math.min(trace.minimum, temperature), maximum: Math.max(trace.maximum, temperature), outOfTolerance: trace.outOfTolerance + (outside ? (at - trace.at) / 1000 : 0), at, age }
 }
 
-// Advances the wait for a stable temperature: returns the monotonic instant in milliseconds the reading entered the
-// tolerance, kept while it stays inside, or undefined once it leaves. The reading stays valid between updates, because
-// a driver reports only changes: a sensor that holds its target publishes nothing.
-export function advanceThermalHold(since: number | undefined, temperature: number, target: number, tolerance: number, now: number): number | undefined {
-	return Math.abs(temperature - target) <= tolerance ? (since ?? now) : undefined
-}
-
 // Measures acquired dark frames in digital numbers, one at a time and in arrival order; a cancelled or timed out one
 // terminates its worker.
 export class DarkLibraryWizardAnalyzer {

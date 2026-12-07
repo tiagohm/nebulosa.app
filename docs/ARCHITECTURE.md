@@ -88,6 +88,7 @@ Reading order for a new contributor: the [Glossary](#glossary), the [Architectur
 
 - [Equipment Identity](architecture/equipment-identity.md)
 - [Equipment Control](architecture/equipment-control.md)
+- [Camera Cooling](architecture/camera-cooling.md)
 - [Focus Offsets](architecture/focus-offsets.md)
 - [Dark Filter](architecture/dark-filter.md)
 - [INDI Properties](architecture/indi-properties.md)

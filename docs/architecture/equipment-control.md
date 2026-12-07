@@ -13,6 +13,7 @@ It is the operator's place for direct manual control and inspection of each devi
 
 - Commands follow the command contract: settings answer once the driver reports them, and motions run as operations under the [Operation Lifecycle Rules](operation-lifecycle-rules.md); held manual motions such as a mount nudge or a dome rotation share the leases of `api/src/leases.ts`.
 - Reads the device managers of the toolkit through `DeviceRegistry`, including its `ThermometerManager` for sensor temperatures.
+- Hosts the controls of [Camera Cooling](camera-cooling.md) on the page of a camera.
 - Hosts the [INDI Properties](indi-properties.md) and [INDI Messages](indi-messages.md) views of a device.
 - Device links of the camera operations, [Mount Remote Control](mount-remote-control.md), the [Mount Pointing Model](mount-pointing-model.md), the status bar, and [Notifications](notifications.md) open a device here.
 - Its manual Flip only moves the mount and links to [Meridian Flip](meridian-flip.md).

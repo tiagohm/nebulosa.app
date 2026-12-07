@@ -140,6 +140,7 @@ const CAMERA_FORMS: Readonly<Record<keyof CameraSettings, ProfileCameraForm>> = 
 	liveStacking: 'liveStacking',
 	guiding: 'guiding',
 	display: 'display',
+	cooling: 'cooling',
 }
 
 // Key of a unit, unique across the workspace.

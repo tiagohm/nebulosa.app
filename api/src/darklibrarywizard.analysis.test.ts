@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { DigitalImage } from 'nebulosa/src/imaging/model/types'
 import { generateSyntheticFlatImage } from 'nebulosa/src/imaging/synthetic/flat'
-import { advanceTemperatureTrace, advanceThermalHold, assessDarkFrame, type DarkFrameBaseline, type DarkFrameExpectation, type DarkFrameHeader, type DarkPlaneMeasurement, measureDarkImage, startTemperatureTrace } from './darklibrarywizard.analysis'
+import { advanceTemperatureTrace, assessDarkFrame, type DarkFrameBaseline, type DarkFrameExpectation, type DarkFrameHeader, type DarkPlaneMeasurement, measureDarkImage, startTemperatureTrace } from './darklibrarywizard.analysis'
 
 const EXPECTED: DarkFrameExpectation = { exposure: 60, gain: 100, offset: 10, binX: 1, binY: 1, width: 64, height: 48 }
 const HEADER: DarkFrameHeader = { frameType: 'Dark Frame', exposure: 60, gain: 100, offset: 10, temperature: -10, binning: { x: 1, y: 1 }, width: 64, height: 48 }
@@ -111,15 +111,6 @@ describe('frame assessment', () => {
 })
 
 describe('temperature', () => {
-	test('the hold starts inside the tolerance, survives silence, and restarts when a reading leaves it', () => {
-		const hold = (since: number | undefined, temperature: number, now: number) => advanceThermalHold(since, temperature, -10, 0.5, now)
-		expect(hold(undefined, -5, 0)).toBeUndefined()
-		expect(hold(undefined, -9.6, 1000)).toBe(1000)
-		// The driver said nothing for a minute: the reading stands, because it reports only changes.
-		expect(hold(1000, -9.6, 61000)).toBe(1000)
-		expect(hold(1000, -9, 62000)).toBeUndefined()
-	})
-
 	test('a trace counts the time a reading stood out of tolerance', () => {
 		let trace = startTemperatureTrace(-10, 0, 3)
 		trace = advanceTemperatureTrace(trace, -9, 1000, 0, -10, 0.5)

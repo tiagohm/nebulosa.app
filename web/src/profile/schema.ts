@@ -512,6 +512,8 @@ export interface CameraSettings {
 	flatWizard?: FlatWizardSettings
 	// Dark Library Wizard form.
 	darkLibraryWizard?: DarkLibraryWizardSettings
+	// Cooling form of Equipment Control; absent until edited, and then DEFAULT_CAMERA_COOLING_SETTINGS holds.
+	cooling?: CameraCoolingSettings
 	// Live Stacking form.
 	liveStacking?: LiveStackingSettings
 	// Guiding form.
@@ -898,8 +900,11 @@ export interface DarkLibraryWizardSettings {
 	tolerance: number
 	// Time the sensor must stay inside the tolerance, in seconds.
 	hold: number
-	// Longest wait for a stable temperature, in seconds.
+	// Longest wait for a stable temperature once the target was commanded, in seconds.
 	timeout: number
+	// Rate the setpoint moves toward a group's target, in degrees Celsius per minute, positive; absent commands the target
+	// at once.
+	rate?: number
 	// Absolute server directory the frames are saved under; absent uses the server's default captures directory.
 	directory?: string
 	// Rejected frames allowed per group, in [0, DARK_LIBRARY_WIZARD_MAXIMUM_REJECTIONS].
@@ -937,6 +942,37 @@ export const DEFAULT_DARK_LIBRARY_WIZARD_SETTINGS: DarkLibraryWizardSettings = {
 	hold: 120,
 	timeout: 1800,
 	maximumRejections: 5,
+}
+
+// Cooling form of one physical camera in Equipment Control: what a cooling and a warm-up are started with. A running one
+// keeps the values it was started with. Temperatures are degrees Celsius, rates degrees Celsius per minute, durations seconds.
+export interface CameraCoolingSettings {
+	// Target sensor temperature of the setpoint and of a cooling.
+	target: number
+	// Rate the setpoint moves when cooling or warming, positive; absent commands the target at once.
+	rate?: number
+	// Largest distance of a reading from the target counted as reached; positive.
+	tolerance: number
+	// Time the readings must stay inside the tolerance before a cooling ends.
+	hold: number
+	// Longest wait for the sensor once the target was commanded, for a cooling and a warm-up.
+	timeout: number
+	// Setpoint a warm-up reaches before the cooler is switched off, near the ambient temperature.
+	warmTarget: number
+}
+
+// Rate a ramp starts with when it is first enabled, in degrees Celsius per minute.
+export const DEFAULT_COOLING_RATE = 1
+
+// Cooling form of a camera that has none yet: a ramp of 1 °C/min to −10 °C, stable within ±0.5 °C for a minute, waited for
+// at most 15 minutes (the default wait of ACP's #CHILL), and a warm-up to 15 °C. Provisional defaults.
+export const DEFAULT_CAMERA_COOLING_SETTINGS: CameraCoolingSettings = {
+	target: -10,
+	rate: DEFAULT_COOLING_RATE,
+	tolerance: 0.5,
+	hold: 60,
+	timeout: 900,
+	warmTarget: 15,
 }
 
 // Settle a guiding command waits for: the guide error must stay within a distance for a time, before a timeout.

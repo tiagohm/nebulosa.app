@@ -8,7 +8,7 @@ import { type IPolarRuntime, stopIPolar } from '../../camera/ipolar'
 import { stopTargetCentering, type TargetCenteringRuntime } from '../../camera/targetcentering'
 import { stopTppa, type TppaRuntime } from '../../camera/tppa'
 import type { ConnectionState } from '../../connection/connection'
-import { type ControlRuntime, stopCommand, watchedDeviceState } from '../../equipment-control/control'
+import { COOLING_STOP, type ControlRuntime, stopCommand, watchedDeviceState } from '../../equipment-control/control'
 import { type DeviceState, roleDevice } from '../../equipment/equipment'
 import { activeServerIdOf } from '../../equipment/useEquipment'
 import { type ApiFetch, browserFetch } from '../../http'
@@ -81,6 +81,11 @@ async function interrupt(interruption: Interruption, stores: OperationAbortStore
 		return stores.control.errors[deviceId]
 	}
 
+	if (interruption.type === 'cooling') {
+		await stopCommand(stores.control, { type: 'camera', deviceId: interruption.deviceId, action: COOLING_STOP }, request)
+		return stores.control.errors[interruption.deviceId]
+	}
+
 	if (interruption.type === 'capture') {
 		const { connectionId, deviceId } = interruption.camera
 		await (interruption.abort ? abortCapture : stopCapture)(stores.captures, connectionId, deviceId, interruption.sessionId, request)
@@ -136,6 +141,6 @@ export async function abortOperation(id: string, stores: OperationAbortStores, r
 	const error = await interrupt(interruption, stores, request)
 	if (!error) return true
 
-	if (interruption.type !== 'device') stores.control.errors[interruption.type === 'capture' ? interruption.camera.deviceId : interruption.session.camera.deviceId] = error
+	if (interruption.type !== 'device' && interruption.type !== 'cooling') stores.control.errors[interruption.type === 'capture' ? interruption.camera.deviceId : interruption.session.camera.deviceId] = error
 	return false
 }

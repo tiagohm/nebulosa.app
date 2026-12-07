@@ -117,6 +117,8 @@ const REPORTED_OPERATIONS: ReadonlySet<OperationKind> = new Set<OperationKind>([
 	'dome.park',
 	'dome.unpark',
 	'dome.shutter',
+	'camera.cool',
+	'camera.warm',
 ])
 
 // Description of each failure reason, completing a sentence such as "Capture failed: <description>.".
@@ -170,6 +172,7 @@ const DEVICE_TEXT: Readonly<Record<string, string>> = {
 	rotator: 'The rotator',
 	cover: 'The cover',
 	dome: 'The dome',
+	camera: 'The camera',
 }
 
 // Readable names of the reported operation commands, by the part of the kind after the device type.
@@ -185,6 +188,8 @@ const COMMAND_TEXT: Readonly<Record<string, string>> = {
 	open: 'open',
 	close: 'close',
 	shutter: 'shutter command',
+	cool: 'cooling',
+	warm: 'warm-up',
 }
 
 // Classifier of the server events. It remembers only what a transition needs: the endpoints of the open

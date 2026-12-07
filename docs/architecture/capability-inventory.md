@@ -34,6 +34,7 @@ Devices and operations:
 - **Mount commands**: Implemented ([Equipment Control](equipment-control.md)).
 - **Focuser, wheel, rotator, cover, flat panel, dew heater, dome, camera cooling**: Implemented ([Equipment Control](equipment-control.md)).
 - **Focuser backlash compensation**: Implemented ([Equipment Control](equipment-control.md)).
+- **Camera cooling ramp, stabilization, and warm-up**: Implemented ([Camera Cooling](camera-cooling.md)).
 - **Filter focus offsets and their calibration from Auto Focus**: Implemented ([Focus Offsets](focus-offsets.md)); temperature compensation is not.
 - **Dark filter for light-blocked frames**: Implemented ([Dark Filter](dark-filter.md)); camera shutter detection is not.
 - **INDI properties**: Implemented ([INDI Properties](indi-properties.md)).

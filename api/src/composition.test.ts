@@ -9,6 +9,8 @@ import { ClientSimulator } from 'nebulosa/src/devices/indi/simulator/client'
 import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { hour } from 'nebulosa/src/math/units/angle'
 import { type AutoFocusRequest, AutoFocusSessions } from './autofocus'
+import { CameraCooling } from './cameracooling'
+import { CameraCommands } from './cameras'
 import { CaptureFrameRegistry } from './captureframes'
 import { CameraCaptures, type CaptureStartRequest } from './captures'
 import type { CommandAdmission } from './commands'
@@ -230,6 +232,32 @@ test('a startup and a shutdown of the enclosure compose the mount, the dome, the
 	reservation.release()
 	expect([mount, dome, cover, panel].every((device) => operations.available(device))).toBeTrue()
 }, 180000)
+
+test('a cooling, then a dark frame, compose under one reservation of the camera', async () => {
+	const context = await setup()
+	const { manager, id, cameraId, captures, operations, camera } = context
+	const resolve = (connectionId: string) => manager.client(connectionId)
+	const cameras = new CameraCommands(manager.devices, resolve, operations)
+	const cooling = new CameraCooling(manager.devices, resolve, operations, cameras.commander)
+	disposables.push(cameras, cooling)
+	await waitUntil(() => camera.hasThermometer && camera.canSetTemperature)
+	const { reservation, invocation } = reserve(context, camera)
+	const directory = mkdtempSync(join(root, 'frames-'))
+	const target = Math.round(camera.temperature) - 5
+
+	expect(cooling.startCooling(id, cameraId, { token: `token-${tokens++}`, target, tolerance: 0.5, hold: 0.5, timeout: 30 }).status).toBe(409)
+	const cooled = cooling.admitCool(id, cameraId, { token: `token-${tokens++}`, target, rate: 120, tolerance: 0.5, hold: 0.5, timeout: 30 }, invocation)
+	if (!cooled.ok) throw new Error(cooled.error)
+	expect(await cooled.admission.finished).toMatchObject({ kind: 'camera.cool', state: 'succeeded' })
+
+	const admitted = captures.admit(id, cameraId, captureRequest(directory, { frameType: 'DARK' }), { invocation })
+	if (!admitted.ok) throw new Error(admitted.error)
+	expect(await admitted.ended).toMatchObject({ phase: 'completed', captured: 1, saved: 1 })
+	expect(Math.abs(camera.temperature - target)).toBeLessThanOrEqual(0.5)
+
+	reservation.release()
+	expect(operations.available(camera)).toBeTrue()
+}, 60000)
 
 test('a disconnection during reserved work fails it, and nothing more is commanded', async () => {
 	const context = await setup()

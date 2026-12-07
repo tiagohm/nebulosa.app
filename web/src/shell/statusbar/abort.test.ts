@@ -98,6 +98,7 @@ describe('abort of an operation', () => {
 		const running = (operationId: string, kind: OperationRecord['kind'], deviceId: string, connectionId = 'A'): OperationRecord => ({ operationId, kind, devices: [{ connectionId, deviceId }], state: 'running', startedAt: 0 })
 		const control = stores().control
 		control.states.focuser.f1 = { id: 'f1', connectionId: 'A', connected: true, canAbort: true } as FocuserState
+		control.states.camera.c3 = { id: 'c3', connectionId: 'A', connected: true } as CameraCapabilities
 		const session = { sessionId: 's', operationId: 'tppa', camera: { connectionId: 'A', deviceId: 'c1' } }
 		const ipolar = { sessionId: 'i', operationId: 'ipolar', camera: { connectionId: 'A', deviceId: 'c2' } }
 
@@ -112,6 +113,7 @@ describe('abort of an operation', () => {
 					tppa: running('tppa', 'mount.tppa', 'c1'),
 					ipolar: running('ipolar', 'camera.ipolar', 'c2'),
 					wheel: running('wheel', 'wheel.move', 'w1'),
+					cool: running('cool', 'camera.cool', 'c3'),
 					other: running('other', 'focuser.move', 'f1', 'B'),
 				},
 			},
@@ -135,6 +137,7 @@ describe('abort of an operation', () => {
 			['capture', '/api/connections/A/cameras/c1/capture/stop'],
 			['tppa', '/api/tppa/s/stop'],
 			['ipolar', '/api/ipolar/i/stop'],
+			['cool', '/api/connections/A/cameras/c3/cooling/stop'],
 		] as const) {
 			const { calls, request } = recorder()
 			expect(await abortOperation(id, operationStores(), request)).toBe(true)

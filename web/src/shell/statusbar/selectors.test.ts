@@ -589,7 +589,7 @@ describe('operations of the bar', () => {
 describe('interruption of an operation', () => {
 	const empty = { sessions: {} }
 
-	function input(states: Partial<Record<'mount' | 'focuser' | 'wheel', Record<string, object>>> = {}) {
+	function input(states: Partial<Record<'mount' | 'focuser' | 'wheel' | 'camera', Record<string, object>>> = {}) {
 		const control = newControlRuntime()
 		control.watched = 'A'
 		Object.assign(control.states, states)
@@ -601,6 +601,13 @@ describe('interruption of an operation', () => {
 		expect(operationInterruption(operation('1', 'focuser.move', 'A', 'f1'), input({ focuser: { f1: { connected: true, canAbort: true } } }))).toEqual({ type: 'device', device: 'focuser', deviceId: 'f1' })
 		expect(operationInterruption(operation('1', 'focuser.move', 'A', 'f1'), input({ focuser: { f1: { connected: true, canAbort: false } } }))).toBeUndefined()
 		expect(operationInterruption(operation('1', 'focuser.move', 'A', 'f1'), input())).toBeUndefined()
+	})
+
+	test('a cooling or warm-up stops through its camera, when it is connected', () => {
+		expect(operationInterruption(operation('1', 'camera.cool', 'A', 'c1'), input({ camera: { c1: { connected: true } } }))).toEqual({ type: 'cooling', deviceId: 'c1' })
+		expect(operationInterruption(operation('1', 'camera.warm', 'A', 'c1'), input({ camera: { c1: { connected: true } } }))).toEqual({ type: 'cooling', deviceId: 'c1' })
+		expect(operationInterruption(operation('1', 'camera.cool', 'A', 'c1'), input({ camera: { c1: { connected: false } } }))).toBeUndefined()
+		expect(operationInterruption(operation('1', 'camera.cool', 'A', 'c1'), input())).toBeUndefined()
 	})
 
 	test('a filter wheel and a property write cannot be interrupted', () => {

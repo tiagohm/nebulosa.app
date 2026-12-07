@@ -182,7 +182,7 @@ export function darkLibraryWizardRequest(settings: Readonly<DarkLibraryWizardSet
 		capture: darkLibraryWizardCapture(exposure, capabilities),
 		groups: settings.groups,
 		protection: { ...(darkFilter && { darkFilter: { slot: darkFilter.slot, name: darkFilter.name } }), closeCover: settings.closeCover, panelOff: settings.panelOff, verifyFirstFrame: settings.verifyFirstFrame },
-		thermal: { tolerance: settings.tolerance, hold: settings.hold, timeout: settings.timeout },
+		thermal: { tolerance: settings.tolerance, hold: settings.hold, timeout: settings.timeout, rate: settings.rate },
 		maximumRejections: settings.maximumRejections,
 		...(darkFilter && wheel && { wheel }),
 		...(settings.panelOff && panel && { panel }),

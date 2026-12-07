@@ -248,6 +248,9 @@ export async function sendCommand(state: ControlRuntime, command: DeviceCommand,
 	return (await send(state, command, request)) !== undefined
 }
 
+// Action of the route that stops the cooling or warm-up of a camera, leaving the setpoint where its ramp left it.
+export const COOLING_STOP = 'cooling/stop'
+
 // Sends a stop or abort. Unlike other commands it is sent even while another command of the device is in
 // flight, since stopping a motion must never wait for the request that started it, and it marks nothing as
 // pending. Resolves true when the server confirmed the stop, which clears an error an earlier command of the device left.

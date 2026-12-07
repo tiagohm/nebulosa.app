@@ -756,9 +756,11 @@ export interface InterruptibleSession {
 // Tool whose session is ended to interrupt its operation.
 export type InterruptibleTool = 'autoFocus' | 'tppa' | 'ipolar' | 'darv' | 'flatWizard' | 'darkLibraryWizard' | 'targetCentering' | 'mountPointing' | 'guiding'
 
-// The one command that interrupts an operation: the stop of a device, the abort of a capture, or the end of a session.
+// The one command that interrupts an operation: the stop of a device, the stop of the cooling or warm-up of a camera,
+// the abort of a capture, or the end of a session.
 export type Interruption =
 	| { readonly type: 'device'; readonly device: InterruptibleDevice; readonly deviceId: string }
+	| { readonly type: 'cooling'; readonly deviceId: string }
 	| { readonly type: 'capture'; readonly camera: SessionCamera; readonly sessionId: string; readonly abort: boolean }
 	| { readonly type: 'session'; readonly tool: InterruptibleTool; readonly session: InterruptibleSession }
 
@@ -798,7 +800,7 @@ function sessionInterruption(tool: InterruptibleTool, sessions: Readonly<Record<
 
 // Returns the command that interrupts a running operation, or undefined when none can: the operation has none, or the
 // event socket is not online (a closed socket means the state may be stale). A motion is stopped through its device, a
-// capture aborts its exposure, or ends after it when the camera cannot abort, and a session of a tool is ended, with
+// cooling or warm-up through the cooling stop of its camera, a capture aborts its exposure, or ends after it when the camera cannot abort, and a session of a tool is ended, with
 // whatever it has done kept as its own Stop keeps it.
 export function operationInterruption(operation: OperationRecord, input: InterruptionInput): Interruption | undefined {
 	if (input.link !== 'online' || operation.state !== 'running') return undefined
@@ -808,6 +810,11 @@ export function operationInterruption(operation: OperationRecord, input: Interru
 	if (device) return deviceInterruption(device, operation, input.control)
 
 	switch (kind) {
+		case 'camera.cool':
+		case 'camera.warm': {
+			const ref = operation.devices.find(({ connectionId, deviceId }) => connectionId === input.control.watched && input.control.states.camera[deviceId])
+			return ref && input.control.states.camera[ref.deviceId]?.connected ? { type: 'cooling', deviceId: ref.deviceId } : undefined
+		}
 		case 'camera.capture': {
 			const session = Object.values(input.captures.sessions).find((candidate) => candidate.operationId === operationId)
 			if (!session) return undefined

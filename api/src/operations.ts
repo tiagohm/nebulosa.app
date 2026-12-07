@@ -40,6 +40,8 @@ export type OperationKind =
 	| 'dome.shutter'
 	| 'dome.move'
 	| 'camera.capture'
+	| 'camera.cool'
+	| 'camera.warm'
 	| 'mount.meridianFlipExecutor'
 	| 'focuser.autofocus'
 	| 'focuser.offsetCalibration'

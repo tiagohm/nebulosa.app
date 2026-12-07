@@ -264,7 +264,7 @@ CREATE TABLE profile_camera_settings (
 	-- Equipment of the camera; its deletion removes its forms.
 	equipment_id TEXT NOT NULL REFERENCES equipment (equipment_id) ON DELETE CASCADE,
 	-- Form (ProfileCameraForm).
-	form TEXT NOT NULL CHECK (form IN ('exposure', 'acquisition', 'plateSolving', 'autoFocus', 'tppa', 'ipolar', 'pointingModel', 'targetCentering', 'darv', 'flatWizard', 'darkLibraryWizard', 'liveStacking', 'guiding', 'display')),
+	form TEXT NOT NULL CHECK (form IN ('exposure', 'acquisition', 'plateSolving', 'autoFocus', 'tppa', 'ipolar', 'pointingModel', 'targetCentering', 'darv', 'flatWizard', 'darkLibraryWizard', 'liveStacking', 'guiding', 'display', 'cooling')),
 	-- Version of the shape of the value.
 	version INTEGER NOT NULL,
 	-- Value; null when reset to its default.

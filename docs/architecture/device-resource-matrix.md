@@ -36,4 +36,5 @@ Operations, besides the view's camera:
 - **Equipment Control motion**: requires the device shown; holds it until the motion ends, a pulse of the setup's guide output also the mount it drives, and a filter change with focus offset also the setup's focuser until it stands at its target, refused while the setup's Main Camera is busy.
 - **Equipment Control held motion (dome rotation)**: requires the dome; holds it only while a direction is held.
 - **Equipment Control setting**: requires the device shown; holds it for the command only.
+- **Camera Cooling (cooling and warm-up)**: requires the camera; holds it from the first setpoint to the end of the wait, so no exposure starts meanwhile.
 - **INDI property write**: requires the device shown; holds it until the driver ends the change.

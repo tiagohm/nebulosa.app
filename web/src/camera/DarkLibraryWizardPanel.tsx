@@ -13,7 +13,7 @@ import { FileExplorerModal } from '../files/FileExplorerModal'
 import { formatByteSize, formatDuration, formatExposureTime, formatPercent, formatSentence, formatTemperature, MISSING } from '../format'
 import { operationsState } from '../operations'
 import { activeProfile, darkLibraryWizardSettings, exposureSettings, profileState, setDarkLibraryWizardSettings } from '../profile/profile'
-import { type CameraIdentity, DARK_LIBRARY_WIZARD_MAXIMUM_COUNT, DARK_LIBRARY_WIZARD_MAXIMUM_GROUPS, DARK_LIBRARY_WIZARD_MAXIMUM_REJECTIONS, DEFAULT_DARK_LIBRARY_WIZARD_GROUP, type DarkLibraryWizardSettings } from '../profile/schema'
+import { type CameraIdentity, DARK_LIBRARY_WIZARD_MAXIMUM_COUNT, DARK_LIBRARY_WIZARD_MAXIMUM_GROUPS, DARK_LIBRARY_WIZARD_MAXIMUM_REJECTIONS, DEFAULT_COOLING_RATE, DEFAULT_DARK_LIBRARY_WIZARD_GROUP, type DarkLibraryWizardSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { type PanelAction, panelActionReason } from '../shell/panelActionLayout'
 import { PanelActions } from '../shell/PanelActions'
@@ -350,6 +350,8 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 					<DataRow label="Cooler">{capabilities?.cooler === undefined ? 'None' : `${capabilities.cooler.enabled === false ? 'Off' : 'On'}, ${formatPercent(capabilities.cooler.power / 100)}`}</DataRow>
 				</DataList>
 				<div className="flex flex-col gap-2">
+					<Checkbox label="Ramp the setpoint" checked={settings.rate !== undefined} disabled={locked} onChange={(checked) => update({ rate: checked ? DEFAULT_COOLING_RATE : undefined })} />
+					{settings.rate !== undefined && <NumberInput label="Rate" value={settings.rate} min={0.1} max={20} step={0.1} suffix="°C/min" disabled={locked} onChange={(rate) => update({ rate })} />}
 					<NumberInput label="Tolerance" value={settings.tolerance} min={0.1} max={5} step={0.1} suffix="°C" disabled={locked} onChange={(tolerance) => update({ tolerance })} />
 					<NumberInput label="Hold" value={settings.hold} min={0} max={3600} suffix="s" disabled={locked} onChange={(hold) => update({ hold })} />
 					<NumberInput label="Timeout" value={settings.timeout} min={1} max={14400} suffix="s" disabled={locked} onChange={(timeout) => update({ timeout })} />
@@ -359,7 +361,7 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 				) : (
 					!capabilities.canSetTemperature && <Notice>The camera reports its temperature but cannot set one: groups stay uncontrolled and the readings are recorded.</Notice>
 				)}
-				<Notice>A group with a target starts once the sensor reports it within the tolerance for the hold time, and the session fails if that takes longer than the timeout. The cooler stays as the session leaves it: it is never switched off or warmed.</Notice>
+				<Notice>A group with a target starts once the sensor reports it within the tolerance for the hold time, and the session fails if that takes longer than the timeout, counted from when the ramp reached the target. The cooler stays as the session leaves it: it is never switched off or warmed.</Notice>
 			</CollapsibleSection>
 			<CollapsibleSection id="images.dark-library-wizard.output" title="Output & Quality" summary={`${settings.directory ?? 'Default directory'} · ${counted(settings.maximumRejections, 'rejection')}${settings.generateMasters ? ' · masters' : ''}`} defaultOpen={false}>
 				<div className="flex items-end gap-1">

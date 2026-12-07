@@ -6,6 +6,7 @@ import { AstroWeatherService, createAstroWeatherRoutes } from './astroweather'
 import { AutoFocusSessions, createAutoFocusRoutes } from './autofocus'
 import { CalibrationLibrary, createCalibrationLibraryRoutes } from './calibrationlibrary'
 import { CalibrationLibraryStore, DEFAULT_CALIBRATION_LIBRARY_DIRECTORY } from './calibrationlibrary.store'
+import { CameraCooling, createCameraCoolingRoutes } from './cameracooling'
 import { CameraCommands, createCameraRoutes } from './cameras'
 import { CaptureFrameRegistry, createCaptureFrameRoutes } from './captureframes'
 import { CameraCaptures, createCaptureRoutes } from './captures'
@@ -158,6 +159,7 @@ export type { CalibrationKind, CalibrationMetadata, CalibrationRecipe, Calibrati
 export type { CalibrationJobErrorCode, CalibrationJobState, CalibrationJobSummary, CalibrationJobType } from './calibrationlibrary.jobs'
 export type { CalibrationCameraUsage, CalibrationMaster, CalibrationMasterDiagnostics, CalibrationSource, CalibrationSourceSummary, MasterCalibrationState, Page, ProductStatus, SourceFormat, SourceOrigin, SourceStatus } from './calibrationlibrary.store'
 export type { IntegrationProgress } from './calibrationlibrary.analysis'
+export type { CameraCoolRequest, CameraWarmRequest, CoolingPlan, WarmingPlan } from './cameracooling'
 export type { CameraCoolerRequest, CameraTemperatureRequest } from './cameras'
 export type {
 	CaptureEvent,
@@ -1227,6 +1229,10 @@ const domes = new DomeCommands(connections.devices, (id) => connections.client(i
 // Cooling of the cameras of the open connections, arbitrated against their captures.
 const cameras = new CameraCommands(connections.devices, (id) => connections.client(id), operations)
 
+// Cooling ramps, stabilization, and warm-ups of the cameras of the open connections, with the commander of the camera
+// commands, used by the Dark Library Wizard to cool the camera it holds.
+const cameraCooling = new CameraCooling(connections.devices, (id) => connections.client(id), operations, cameras.commander)
+
 // Directory and property streams of the INDI devices of the open connections; a stream reaches only the
 // sockets that subscribed to it.
 const indi = new IndiPropertyService(connections.devices, (id) => connections.client(id), operations, broadcast, undefined, corrections)
@@ -1387,7 +1393,7 @@ const flatWizard = new FlatWizardSessions(
 )
 
 // Dark Library Wizard sessions of the cameras of the open connections, taking their frames with the capturer of the
-// captures, cooling the cameras, moving the wheels, and driving the panels and covers with the commanders of their
+// captures, cooling the cameras through Camera Cooling, moving the wheels, and driving the panels and covers with the commanders of their
 // commands, measuring their frames in DN on a worker of their own, and handing the darks they publish to the Calibration Library.
 const darkLibraryWizardAnalyzer = new DarkLibraryWizardAnalyzer()
 
@@ -1396,7 +1402,7 @@ const darkLibraryWizard = new DarkLibraryWizardSessions(
 	(id) => connections.client(id),
 	operations,
 	captures.capturer,
-	cameras.commander,
+	cameraCooling,
 	wheels.commander,
 	flatPanels.commander,
 	covers.commander,
@@ -1542,7 +1548,6 @@ const RESOURCES: readonly Disposable[] = [
 	imageStacking,
 	calibrationLibrary,
 	guiding,
-	darkLibraryWizard,
 	darkLibraryWizardAnalyzer,
 	flatWizardAnalyzer,
 	darvAnalyzer,
@@ -1563,6 +1568,7 @@ const RESOURCES: readonly Disposable[] = [
 	covers,
 	flatPanels,
 	dewHeaters,
+	cameraCooling,
 	cameras,
 	domes,
 	solarEclipses,
@@ -1710,6 +1716,7 @@ export const routes = {
 	...createDewHeaterRoutes(dewHeaters),
 	...createDomeRoutes(domes),
 	...createCameraRoutes(cameras),
+	...createCameraCoolingRoutes(cameraCooling),
 	...createCaptureRoutes(captures),
 	...createAutoFocusRoutes(autoFocus),
 	...createFocusOffsetCalibrationRoutes(focusOffsetCalibrations),

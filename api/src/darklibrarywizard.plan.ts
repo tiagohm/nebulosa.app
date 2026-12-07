@@ -84,8 +84,11 @@ export interface DarkThermalPolicy {
 	readonly tolerance: number
 	// Time the sensor must stay inside the tolerance, in seconds.
 	readonly hold: number
-	// Longest wait for a stable temperature, in seconds.
+	// Longest wait for a stable temperature once the target was commanded, in seconds.
 	readonly timeout: number
+	// Rate the setpoint moves toward a group's target, in degrees Celsius per minute, positive; absent commands the target
+	// at once.
+	readonly rate?: number
 }
 
 // Physical device of a plan.

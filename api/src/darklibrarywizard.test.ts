@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { basename, dirname, join } from 'path'
 import type { DarkFrameRegistration } from './calibrationlibrary'
+import { CameraCooling } from './cameracooling'
 import { CameraCommands } from './cameras'
 import { CaptureFrameRegistry } from './captureframes'
 import { CameraCaptures } from './captures'
@@ -82,6 +83,8 @@ async function setup(edit: Parameters<typeof analyzer>[0] = (measurement) => mea
 	const captures = new CameraCaptures(manager.devices, resolve, operations, images, frames, () => {}, mkdtempSync(join(root, 'captures-')))
 	disposables.push(captures)
 	const cameras = new CameraCommands(manager.devices, resolve, operations)
+	const cooling = new CameraCooling(manager.devices, resolve, operations, cameras.commander)
+	disposables.push(cooling)
 	const focusers = new FocuserCommands(manager.devices, resolve, operations, new FocuserBacklashStore(AppDatabase.memory()))
 	disposables.push(focusers)
 	const wheels = new WheelCommands(manager.devices, resolve, operations, focusers)
@@ -100,7 +103,7 @@ async function setup(edit: Parameters<typeof analyzer>[0] = (measurement) => mea
 		resolve,
 		operations,
 		captures.capturer,
-		cameras.commander,
+		cooling,
 		wheels.commander,
 		panels.commander,
 		covers.commander,
@@ -113,7 +116,6 @@ async function setup(edit: Parameters<typeof analyzer>[0] = (measurement) => mea
 		(plan) => endedPlans.push(plan),
 		{ ...NO_EQUIPMENT, resolvedEquipment: () => (catalog.bound ? CATALOG_CAMERA : undefined) },
 	)
-	disposables.push(wizard)
 
 	const devices = manager.devices.list(client)
 	const cameraId = devices.find((device) => device.type === 'camera')!.id
@@ -493,6 +495,19 @@ describe('Dark Library Wizard sessions', () => {
 		const { frame } = published[0]
 		expect(Math.abs(frame.temperature!.start - target)).toBeLessThanOrEqual(0.5)
 		expect(frame.rejections).toEqual([])
+	})
+
+	test('a ramped target cools before it stabilizes', async () => {
+		const { id, cameraId, wizard, directory, camera, summary, ended, events } = await setup()
+		const target = Math.round(camera.temperature) - 4
+		await start(wizard, id, cameraId, request(directory, { groups: [{ exposure: 0.01, count: 1, temperature: target }], thermal: { tolerance: 0.5, hold: 0.2, timeout: 60, rate: 120 } }))
+		await waitUntil(ended, 60000)
+
+		expect(summary()).toMatchObject({ state: 'completed' })
+		expect(Math.abs(camera.temperature - target)).toBeLessThanOrEqual(0.5)
+		const states = events.map(({ session }) => session.state)
+		expect(states.indexOf('cooling')).toBeGreaterThanOrEqual(0)
+		expect(states.indexOf('cooling')).toBeLessThan(states.indexOf('stabilizing'))
 	})
 
 	test('a sensor holding its temperature publishes nothing while it stabilizes', async () => {

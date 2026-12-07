@@ -16,6 +16,7 @@ It is the escape hatch of the device layer: the operator can see and set anythin
 - Hosted by [Equipment Control](equipment-control.md) as the INDI Properties view of a device; driver messages are the separate [INDI Messages](indi-messages.md).
 - A write runs as an `indi.propertyWrite` operation under the command contract, holding the device while it reports being connected (see [Operation Lifecycle Rules](operation-lifecycle-rules.md)).
 - An admitted write of a mount's coordinates, site, or time suspends the [Mount Pointing Model](mount-pointing-model.md) in force on it.
+- A write of a dome's shutter or park, or of a mount's park, is refused when the interlocks of an armed [Safety](safety.md) forbid it.
 - Nothing is persisted.
 
 ## Rules and Limitations

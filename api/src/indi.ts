@@ -4,11 +4,12 @@ import type { IndiDevice, IndiDriver, IndiProperty, IndiPropertyChange, IndiProp
 import type { SetVector } from 'nebulosa/src/devices/indi/types'
 import { failedOperationResult, type OperationResult, successfulOperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { abortReason } from 'nebulosa/src/devices/orchestration/operation.wait'
-import { busy, type ClientResolver, type CommandAccepted, type CommandErrorCode, type CommandRequest, notFound, unsupported } from './commands'
+import { busy, type ClientResolver, type CommandAccepted, type CommandErrorCode, type CommandRefusal, type CommandRequest, notFound, refusalResponse, unsupported } from './commands'
 import type { DeviceRegistry } from './devices'
 import { errorResponse } from './http'
 import type { MountCorrections } from './mountpointing.corrections'
 import type { OperationRegistry } from './operations'
+import type { SafetyAction, SafetyInterlocks } from './safety'
 import type { ClientMessage, EventSocket, ServerEvent, SocketListener } from './websocket'
 
 // The raw INDI property vectors of the devices of every open connection, for the INDI Properties view of
@@ -269,7 +270,9 @@ export class IndiPropertyService implements SocketListener, Disposable {
 	}
 
 	// Creates the service over the devices of every connection; client resolves an open connection id to its
-	// client, operations runs and arbitrates the writes, and broadcast publishes the directory events to every tab.
+	// client, operations runs and arbitrates the writes, broadcast publishes the directory events to every tab,
+	// corrections, when given, hears of the writes that invalidate a pointing model, and interlocks, when given, lets an
+	// armed safety monitor refuse a write that opens, closes, parks, or unparks the dome or mount it guards.
 	constructor(
 		readonly devices: DeviceRegistry,
 		readonly client: ClientResolver,
@@ -277,6 +280,7 @@ export class IndiPropertyService implements SocketListener, Disposable {
 		readonly broadcast: (event: ServerEvent) => void,
 		options?: IndiPropertyServiceOptions,
 		readonly corrections?: Pick<MountCorrections, 'suspendHardware'>,
+		readonly interlocks?: Pick<SafetyInterlocks, 'refusal'>,
 	) {
 		this.#valueInterval = options?.valueInterval ?? VALUE_INTERVAL
 		this.#maxBufferedAmount = options?.maxBufferedAmount ?? MAX_BUFFERED_AMOUNT
@@ -311,6 +315,9 @@ export class IndiPropertyService implements SocketListener, Disposable {
 		const connected = device.connected === true
 		if (connected && this.operations.arbiter.availability(device.hardwareId) !== 'available') return busy()
 
+		const unsafe = this.#interlock(client, connectionId, device.hardwareId, name, elements)
+		if (unsafe) return refusalResponse(unsafe)
+
 		// A vector written by hand can sync a mount, or send it a site, without anything here seeing it; only an
 		// admitted write reaches the device, so a refused one leaves the model in force.
 		if (MODEL_SENSITIVE_VECTORS.has(name)) this.corrections?.suspendHardware(hardwareId, `${name} was written by hand`)
@@ -326,6 +333,15 @@ export class IndiPropertyService implements SocketListener, Disposable {
 
 		const { operationId } = this.operations.run('indi.propertyWrite', [operationDevice], request.token, () => this.operations.coordinator.start('indi.propertyWrite', [{ key: device.hardwareId, device: managed }], ({ signal }) => this.#dispatch(client, device, property, elements, signal)).result)
 		return Response.json({ operationId } satisfies CommandAccepted, { status: 202 })
+	}
+
+	// Returns the refusal of an armed safety monitor of a write that opens, closes, parks, or unparks the dome or mount it
+	// guards, or undefined when nothing refuses it.
+	#interlock(client: Client, connectionId: string, hardwareId: string, name: string, elements: Readonly<Record<string, string | number | boolean>>): CommandRefusal | undefined {
+		const action = interlockedAction(name, elements)
+		if (!action || !this.interlocks) return undefined
+		const managed = this.devices.get(client, hardwareId, action === 'unparkMount' ? 'mount' : 'dome')
+		return managed && this.interlocks.refusal(connectionId, managed.id, action)
 	}
 
 	// Responds with the physical devices of a connection, or 404 when it is not open.
@@ -634,6 +650,21 @@ function update(property: IndiProperty, names: Iterable<string>): IndiPropertyUp
 
 	const { name, revision, state, message, timestamp } = property
 	return { name, revision, state, message, timestamp, timeout: property.type === 'LIGHT' ? undefined : property.timeout, elements }
+}
+
+// Returns the action a write of a vector asks of a dome or a mount that an armed safety monitor may refuse, from the
+// standard INDI vectors of the shutter and of the parks, or undefined for any other write.
+function interlockedAction(name: string, elements: Readonly<Record<string, string | number | boolean>>): SafetyAction | undefined {
+	switch (name) {
+		case 'DOME_SHUTTER':
+			return elements.SHUTTER_OPEN === true ? 'openShutter' : elements.SHUTTER_CLOSE === true ? 'closeShutter' : undefined
+		case 'DOME_PARK':
+			return elements.UNPARK === true ? 'unparkDome' : elements.PARK === true ? 'parkDome' : undefined
+		case 'TELESCOPE_PARK':
+			return elements.UNPARK === true ? 'unparkMount' : undefined
+		default:
+			return undefined
+	}
 }
 
 // Builds the complete values a write sends to a vector, or the reason the request cannot be sent. Text and

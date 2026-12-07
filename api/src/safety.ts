@@ -1,7 +1,7 @@
 import type { Device } from 'nebulosa/src/devices/indi/device'
 import { type ResourceReservation, resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import type { CameraCooling, WarmingPlan } from './cameracooling'
-import { type ClientResolver, type CommandAdmission, type CommandSettlement, findDevice, resolveConnected } from './commands'
+import { type ClientResolver, type CommandAdmission, type CommandRefusal, type CommandSettlement, findDevice, refusal, resolveConnected } from './commands'
 import type { CoverCommands } from './covers'
 import type { DeviceRegistry, ManagedDeviceType } from './devices'
 import type { DomeCommands } from './domes'
@@ -25,9 +25,13 @@ import type { ServerEvent } from './websocket'
 // time ran out. It then holds the free devices under a reservation of its own, so no manual command takes them meanwhile,
 // and runs its steps in order, each awaited: the mount stops tracking and parks, the cover closes, the dome stops following
 // the mount, closes its shutter or roof, and parks, and the cameras warm up when the policy says so. A roll-off roof
-// closes only over a mount that reports parked. A step that fails or cannot run is recorded, the next ones still run, and
-// nothing is retried. Safe again, the observatory recovers for the safe delay; nothing is reopened or resumed. Delays are
-// seconds and instants Unix milliseconds.
+// closes only over a mount that reports parked, by its shutter or, without one, by parking. A step that fails or cannot
+// run is recorded, the next ones still run, and nothing is retried. Safe again, the observatory recovers for the safe
+// delay; nothing is reopened or resumed. Delays are seconds and instants Unix milliseconds.
+//
+// While armed, its interlocks (SafetyInterlocks) refuse the manual commands and INDI writes that would open the dome it
+// guards while the state is not safe, move a roll-off roof over a mount that is not parked, or unpark the mount under a
+// roll-off roof that is not open; closing a dome that is not a roll-off roof is never refused.
 
 // What a shutdown does, every action on by default but the warm-up. Delays in seconds.
 export interface SafetyPolicy {
@@ -175,6 +179,29 @@ export interface SafetyCommands {
 	readonly guiding: Pick<GuidingSessions, 'snapshot' | 'stop'>
 }
 
+// Action of a manual command or a written vector on a guarded dome or mount that an armed monitor may refuse
+// (SafetyService.refuses): opening or closing the shutter, parking or unparking the dome, and unparking the mount.
+export type SafetyAction = 'openShutter' | 'closeShutter' | 'parkDome' | 'unparkDome' | 'unparkMount'
+
+// Interlocks the dome, mount, and INDI property commands ask before admitting an action on a guarded device. Created before
+// those services and bound to Safety once it exists, since Safety commands them; until then nothing is refused.
+export class SafetyInterlocks {
+	// Safety, once bound.
+	#safety?: Pick<SafetyService, 'refuses'>
+
+	// Binds the interlocks to Safety.
+	bind(safety: Pick<SafetyService, 'refuses'>) {
+		this.#safety = safety
+	}
+
+	// Returns the refusal of an action on a dome or mount of an open connection, 409 unsafe, or undefined when Safety lets
+	// it run.
+	refusal(connectionId: string, deviceId: string, action: SafetyAction): CommandRefusal | undefined {
+		const reason = this.#safety?.refuses(connectionId, deviceId, action)
+		return reason === undefined ? undefined : refusal(reason, 409, 'unsafe')
+	}
+}
+
 // Timing of the service, in milliseconds.
 export interface SafetyOptions {
 	// Interval of the evaluation while any monitor is armed.
@@ -295,14 +322,33 @@ export class SafetyService implements Disposable {
 		return Response.json({ transitions: entry.transitions })
 	}
 
-	// Returns the state of the observatory a device belongs to as the monitor guarding it reads it: the state of the arm
-	// guarding the device, or undefined when no armed monitor guards it.
-	stateOf(connectionId: string, deviceId: string): { readonly state: SafetyState; readonly policy: SafetyPolicy; readonly devices: SafetyDevices } | undefined {
+	// Returns why an armed monitor refuses an action on the dome or mount it guards, or undefined when nothing refuses it:
+	// - opening the shutter, or unparking a roll-off roof, while the state is not safe;
+	// - moving a roll-off roof either way, by its shutter or its park, while the guarded mount does not report parked;
+	// - unparking the mount under a roll-off roof that is not open.
+	// Closing a dome that is not a roll-off roof is never refused, and nothing is refused for a device no arm guards. The
+	// shutdown's own commands pass, since it closes a roll-off roof only over a parked mount.
+	refuses(connectionId: string, deviceId: string, action: SafetyAction): string | undefined {
+		const mountAction = action === 'unparkMount'
+
 		for (const entry of this.#arms.values()) {
-			if (entry.connectionId !== connectionId) continue
-			const { mount, dome, cover, cameras } = entry.devices
-			const guards = [mount, dome, cover, ...cameras].some((device) => device?.deviceId === deviceId)
-			if (guards) return { state: entry.memory.state, policy: entry.policy, devices: entry.devices }
+			const guarded = mountAction ? entry.devices.mount : entry.devices.dome
+			if (entry.connectionId !== connectionId || guarded?.deviceId !== deviceId) continue
+			const { rollOffRoof } = entry.policy
+			const { mount, dome } = entry.devices
+
+			if (mountAction) {
+				if (!rollOffRoof || !dome) return undefined
+				const roof = findDevice(this, dome.connectionId, 'dome', dome.deviceId)
+				const open = roof?.connected === true && (roof.hasShutter ? roof.shutterState === 'OPEN' : !roof.parked && !roof.parking)
+				return open ? undefined : 'The mount unparks only under an open roll-off roof'
+			}
+
+			const opening = action === 'openShutter' || (rollOffRoof && action === 'unparkDome')
+			if (opening && entry.memory.state !== 'safe') return 'The safety monitor reads unsafe: the enclosure stays closed until it is safe again'
+			if (!rollOffRoof || !mount) return undefined
+			const parked = findDevice(this, mount.connectionId, 'mount', mount.deviceId)?.parked === true
+			return parked ? undefined : 'A roll-off roof moves only over a mount that reports parked'
 		}
 
 		return undefined
@@ -472,8 +518,10 @@ export class SafetyService implements Disposable {
 			case 'closeEnclosure': {
 				const dome = findDevice(this, connectionId, 'dome', deviceId)
 				if (!dome?.connected) return { state: 'failed', reason: 'The dome is disconnected' }
-				if (!dome.hasShutter || !dome.canSetShutter) return { state: 'unneeded', reason: 'The dome has no shutter it can close' }
-				if (dome.shutterState === 'CLOSED') return { state: 'done' }
+				// A roll-off roof without a shutter of its own, as INDI roll-off drivers have it, closes by parking.
+				const byPark = policy.rollOffRoof && (!dome.hasShutter || !dome.canSetShutter)
+				if (byPark ? !dome.canPark : !dome.hasShutter || !dome.canSetShutter) return { state: 'unneeded', reason: 'The dome has no shutter or roof it can close' }
+				if (byPark ? dome.parked && !dome.parking : dome.shutterState === 'CLOSED') return { state: 'done' }
 
 				if (policy.rollOffRoof) {
 					const { mount } = this.#armOfDome(connectionId, deviceId)?.devices ?? {}
@@ -481,7 +529,7 @@ export class SafetyService implements Disposable {
 					if (!parked) return { state: 'skipped', reason: 'A roll-off roof closes only over a mount that reports parked' }
 				}
 
-				return await finished(domes.admitShutter(connectionId, deviceId, { token, open: false }, invocation))
+				return await finished(byPark ? domes.admitPark(connectionId, deviceId, { token }, invocation) : domes.admitShutter(connectionId, deviceId, { token, open: false }, invocation))
 			}
 			case 'parkDome': {
 				const dome = findDevice(this, connectionId, 'dome', deviceId)

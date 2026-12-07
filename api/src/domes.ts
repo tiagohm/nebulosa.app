@@ -27,6 +27,7 @@ import type { DeviceRegistry } from './devices'
 import { errorResponse } from './http'
 import { DEFAULT_LEASE_OPTIONS, type LeasedMotion, LeasedMotions, type LeasedSession, type LeasedStartResponse, type LeaseOptions } from './leases'
 import type { OperationRegistry, ToolInvocation } from './operations'
+import type { SafetyInterlocks } from './safety'
 
 // Dome commands of every open connection, over the toolkit's DomeCommander: a slew to an azimuth, a
 // rotation by an angle, a move of the shutter to an altitude, a search for the home position, park and
@@ -140,13 +141,15 @@ export class DomeCommands implements Disposable {
 
 	// Creates the commands over the device registry; client resolves an open connection id to its client,
 	// operations runs and publishes every motion, listener receives every manual rotation event
-	// synchronously, and lease sets the lease timing of manual rotations.
+	// synchronously, lease sets the lease timing of manual rotations, and interlocks, when given, lets an armed safety
+	// monitor refuse opening, closing, parking, or unparking the dome it guards.
 	constructor(
 		readonly devices: DeviceRegistry,
 		readonly client: ClientResolver,
 		readonly operations: OperationRegistry,
 		listener: DomeMotionListener,
 		lease: LeaseOptions = DEFAULT_LEASE_OPTIONS,
+		readonly interlocks?: Pick<SafetyInterlocks, 'refusal'>,
 	) {
 		this.#commander = new DomeCommander(devices.domes)
 		this.#motions = new LeasedMotions<DomeMotionSession>(operations, 'dome.move', 'domeManualMove', { motion: 'rotation', device: 'dome' }, (session) => listener({ type: 'dome:motion', session }), lease)
@@ -249,6 +252,8 @@ export class DomeCommands implements Disposable {
 		const dome = resolved.device
 		if (!dome.canPark) return refusal('The dome cannot park', 422, 'unsupported')
 		if (dome.slaved) return refusal(SLAVED, 409, 'unsupported')
+		const unsafe = this.interlocks?.refusal(connectionId, deviceId, 'parkDome')
+		if (unsafe) return unsafe
 		return admitCommand(this.operations, 'dome.park', connectionId, dome, request, (scope) => this.#commander.park(scope, dome), invocation)
 	}
 
@@ -266,6 +271,8 @@ export class DomeCommands implements Disposable {
 		if (!resolved.ok) return resolved
 		const dome = resolved.device
 		if (!dome.canUnpark) return refusal('The dome cannot unpark', 422, 'unsupported')
+		const unsafe = this.interlocks?.refusal(connectionId, deviceId, 'unparkDome')
+		if (unsafe) return unsafe
 		return admitCommand(this.operations, 'dome.unpark', connectionId, dome, request, (scope) => this.#commander.unpark(scope, dome), invocation)
 	}
 
@@ -284,6 +291,8 @@ export class DomeCommands implements Disposable {
 		if (!resolved.ok) return resolved
 		const dome = resolved.device
 		if (!dome.hasShutter || !dome.canSetShutter) return refusal('The dome has no shutter it can open or close', 422, 'unsupported')
+		const unsafe = this.interlocks?.refusal(connectionId, deviceId, request.open ? 'openShutter' : 'closeShutter')
+		if (unsafe) return unsafe
 		return admitCommand(this.operations, 'dome.shutter', connectionId, dome, request, (scope) => (request.open ? this.#commander.openShutter(scope, dome) : this.#commander.closeShutter(scope, dome)), invocation)
 	}
 

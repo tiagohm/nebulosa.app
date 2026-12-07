@@ -82,7 +82,7 @@ import { createPlateSolvingRoutes, PlateSolvingService } from './platesolving'
 import { createQuadIndexDownloadRoutes, DEFAULT_QUAD_INDEX_DIRECTORY, QuadIndexDownloads } from './platesolving.downloads'
 import { createRotatorRoutes, RotatorCommands } from './rotators'
 import { RotatorSenseStore } from './rotatorsense.store'
-import { createSafetyRoutes, SafetyService } from './safety'
+import { createSafetyRoutes, SafetyInterlocks, SafetyService } from './safety'
 import { createSatelliteRoutes, SatelliteService, satelliteSkyAdapter } from './satellites'
 import { SatelliteAutoDownload } from './satellites.auto'
 import { SatelliteEphemeris } from './satellites.ephemeris'
@@ -398,7 +398,7 @@ export type {
 	MeridianTimingQuality,
 	MeridianTransitionKind,
 } from './meridianflip'
-export type { SafetyArm, SafetyArmRequest, SafetyDevices, SafetyErrorCode, SafetyEvent, SafetyPolicy, SafetyPolicyRequest, SafetySnapshot, SafetyStep, SafetyStepKind, SafetyStepState, SafetyTransition, SafetyTransitionKind } from './safety'
+export type { SafetyAction, SafetyArm, SafetyArmRequest, SafetyDevices, SafetyErrorCode, SafetyEvent, SafetyPolicy, SafetyPolicyRequest, SafetySnapshot, SafetyStep, SafetyStepKind, SafetyStepState, SafetyTransition, SafetyTransitionKind } from './safety'
 export type { SafetyState } from './safety.policy'
 export type { FramingCutoutErrorCode, FramingCutoutRequest } from './framings.hips'
 export type { HipsSurveyCatalog } from './framings.surveys'
@@ -1200,8 +1200,12 @@ const operations = new OperationRegistry(connections.devices, publish)
 // Pointing models in force on the mounts of the open connections, which suspend when a mount stops matching them.
 const corrections = new MountCorrections(connections.devices.mounts, (event) => publish(event), spiceKernels)
 
+// Interlocks of Safety on the manual dome, mount, and INDI property commands, bound to Safety once it exists, since it
+// commands them.
+const safetyInterlocks = new SafetyInterlocks()
+
 // Mount commands and nudge sessions over the devices of the open connections, whose GoTos a model in force corrects.
-const mounts = new MountCommands(connections.devices, (id) => connections.client(id), skyLocator, operations, broadcast, undefined, corrections)
+const mounts = new MountCommands(connections.devices, (id) => connections.client(id), skyLocator, operations, broadcast, undefined, corrections, safetyInterlocks)
 
 // LX200 and Stellarium listeners exposing the mounts of the open connections to planetarium programs, commanding them
 // through the shared commander of the mount commands; a listener stops with its mount or connection.
@@ -1237,7 +1241,7 @@ const dewHeaters = new DewHeaterCommands(connections.devices, (id) => connection
 const weather = new WeatherCommands(connections.devices, (id) => connections.client(id), operations)
 
 // Dome commands and manual rotation sessions over the devices of the open connections.
-const domes = new DomeCommands(connections.devices, (id) => connections.client(id), operations, broadcast)
+const domes = new DomeCommands(connections.devices, (id) => connections.client(id), operations, broadcast, undefined, safetyInterlocks)
 
 // Cooling of the cameras of the open connections, arbitrated against their captures.
 const cameras = new CameraCommands(connections.devices, (id) => connections.client(id), operations)
@@ -1248,7 +1252,7 @@ const cameraCooling = new CameraCooling(connections.devices, (id) => connections
 
 // Directory and property streams of the INDI devices of the open connections; a stream reaches only the
 // sockets that subscribed to it.
-const indi = new IndiPropertyService(connections.devices, (id) => connections.client(id), operations, broadcast, undefined, corrections)
+const indi = new IndiPropertyService(connections.devices, (id) => connections.client(id), operations, broadcast, undefined, corrections, safetyInterlocks)
 listenSockets(indi)
 
 // The <message> elements of the INDI servers of the open connections: a global one becomes a notification through
@@ -1331,6 +1335,7 @@ const guiding = new GuidingSessions(connections.devices, (id) => connections.cli
 // guiding sessions on them and commands the mount, dome, cover, and camera cooling services.
 const safety = new SafetyService(connections.devices, (id) => connections.client(id), operations, { mounts, domes, covers, cooling: cameraCooling, guiding }, publish)
 events.subscribe((event) => safety.consume(event))
+safetyInterlocks.bind(safety)
 
 // Automatic dithering of the camera captures, commanded to the guiding sessions, or moving the mounts with the commanders of
 // the mount and guide output commands, refusing a GoTo dither the Meridian Flip Monitor or the geometry says could flip.

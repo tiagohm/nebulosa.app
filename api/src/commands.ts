@@ -32,7 +32,8 @@ import { type OperationAdmission, type OperationKind, type OperationProgressRepo
 // - unknownResult: the command could not be confirmed as sent; the device may or may not have received it.
 // - serviceUnavailable: a service the command depends on, such as an ephemeris provider, failed or is absent.
 // - correctionRefused: the pointing model in force refused to correct the target, such as one far from its samples.
-export type CommandErrorCode = 'notFound' | 'disconnected' | 'busy' | 'unsupported' | 'invalidParameter' | 'timeout' | 'rejected' | 'deviceError' | 'connectionLost' | 'unknownResult' | 'serviceUnavailable' | 'correctionRefused'
+// - unsafe: an armed safety monitor refuses it, such as opening a dome while it reads unsafe (safety.ts).
+export type CommandErrorCode = 'notFound' | 'disconnected' | 'busy' | 'unsupported' | 'invalidParameter' | 'timeout' | 'rejected' | 'deviceError' | 'connectionLost' | 'unknownResult' | 'serviceUnavailable' | 'correctionRefused' | 'unsafe'
 
 // Body of an error response of a command.
 export type CommandError = ApiError<CommandErrorCode>

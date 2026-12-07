@@ -37,6 +37,7 @@ import { errorResponse } from './http'
 import { DEFAULT_LEASE_OPTIONS, type LeasedMotion, LeasedMotions, type LeasedPhase, type LeasedSession, type LeasedStartResponse, type LeaseOptions } from './leases'
 import type { MountCorrectionPlan, MountCorrections } from './mountpointing.corrections'
 import { type OperationAdmission, type OperationRegistry, settledResult, type ToolInvocation } from './operations'
+import type { SafetyInterlocks } from './safety'
 import { EphemerisUnavailableError, HorizonsEphemerisError, type SkyObserver, type SkyPosition, type SkyPositionSource } from './sky/ephemeris'
 import type { SkyLocator } from './sky/routes'
 import type { SkyObjectRef } from './sky/types'
@@ -293,7 +294,8 @@ export class MountCommands implements Disposable {
 	// Creates the commands over the device registry. client resolves an open connection id to its client,
 	// locate resolves sky objects, operations runs and publishes every mount operation, listener receives
 	// every nudge event synchronously, nudge sets the lease timing of the nudge sessions, and corrections, when given, decides
-	// what a GoTo does with its target. Every GoTo a person or a client asks for goes through it, once, here; the sessions that
+	// what a GoTo does with its target, and interlocks, when given, lets an armed safety monitor refuse unparking the mount
+	// it guards. Every GoTo a person or a client asks for goes through it, once, here; the sessions that
 	// measure a mount use the commander directly, so no model is in their way.
 	constructor(
 		readonly devices: DeviceRegistry,
@@ -303,6 +305,7 @@ export class MountCommands implements Disposable {
 		readonly listener: MountNudgeListener,
 		readonly nudge: MountNudgeOptions = DEFAULT_MOUNT_NUDGE_OPTIONS,
 		readonly corrections?: Pick<MountCorrections, 'plan' | 'suspend' | 'observed'>,
+		readonly interlocks?: Pick<SafetyInterlocks, 'refusal'>,
 	) {
 		this.#commander = new MountCommander(devices.mounts)
 		this.#nudges = new LeasedMotions<MountNudgeSession>(operations, 'mount.nudge', 'mountNudge', { motion: 'nudge', device: 'mount' }, (session) => listener({ type: 'mount:nudge', session }), nudge)
@@ -592,6 +595,8 @@ export class MountCommands implements Disposable {
 		if (!resolved.ok) return resolved
 		const mount = resolved.device
 		if (!mount.canPark) return refusal('The mount cannot unpark', 422, 'unsupported')
+		const unsafe = this.interlocks?.refusal(connectionId, deviceId, 'unparkMount')
+		if (unsafe) return unsafe
 		return admitCommand(this.operations, 'mount.unpark', connectionId, mount, request, (scope) => this.#commander.unpark(scope, mount), invocation)
 	}
 

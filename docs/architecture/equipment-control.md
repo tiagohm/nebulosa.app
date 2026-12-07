@@ -30,5 +30,5 @@ It is the operator's place for direct manual control and inspection of each devi
 - Drivers differ: Alpaca mounts only go home, Alpaca domes cannot unpark or rotate manually, Alpaca focusers have no sync or reverse, and Alpaca rotators have no home.
 - Pier side and the INDI Alignment Subsystem are shown read-only, and power and GPS devices are not managed; all of them can still be written in INDI Properties.
 - A safety monitor reads safe only on an explicit safe status: an unknown, warning, or alert status, and a disconnected monitor, read as unsafe. It may be a device of its own or the safety status of another device, such as a dome.
-- A safety monitor reading unsafe commands nothing by itself; only an armed [Safety](safety.md) shuts the observatory down.
+- A safety monitor reading unsafe commands nothing by itself; only an armed [Safety](safety.md) shuts the observatory down, and while armed it refuses opening the guarded dome when unsafe and the roll-off roof and mount motions its interlocks forbid, which the controls show as refusals.
 - A weather station shows only what it reports, never compared with a threshold; the alarms its driver raises are not read yet, so only a safety monitor says whether the sky is safe.

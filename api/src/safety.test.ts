@@ -7,9 +7,10 @@ import { CameraCommands } from './cameras'
 import { ConnectionManager } from './connection'
 import { CoverCommands } from './covers'
 import { DomeCommands } from './domes'
+import { IndiPropertyService } from './indi'
 import { MountCommands } from './mounts'
 import { OperationRegistry } from './operations'
-import { type SafetyArm, type SafetyEvent, type SafetyPolicy, SafetyService, type SafetyTransition } from './safety'
+import { type SafetyArm, type SafetyEvent, SafetyInterlocks, type SafetyPolicy, SafetyService, type SafetyTransition } from './safety'
 
 const disposables: Disposable[] = []
 
@@ -41,22 +42,28 @@ async function setup() {
 	const operations = new OperationRegistry(manager.devices, () => {})
 	disposables.push(operations)
 	const resolve = (connectionId: string) => manager.client(connectionId)
+	const interlocks = new SafetyInterlocks()
 	const mounts = new MountCommands(
 		manager.devices,
 		resolve,
 		() => Promise.resolve(undefined),
 		operations,
 		() => {},
+		undefined,
+		undefined,
+		interlocks,
 	)
-	const domes = new DomeCommands(manager.devices, resolve, operations, () => {})
+	const domes = new DomeCommands(manager.devices, resolve, operations, () => {}, undefined, interlocks)
+	const indi = new IndiPropertyService(manager.devices, resolve, operations, () => {}, undefined, undefined, interlocks)
 	const covers = new CoverCommands(manager.devices, resolve, operations)
 	const cameras = new CameraCommands(manager.devices, resolve, operations)
 	const cooling = new CameraCooling(manager.devices, resolve, operations, cameras.commander)
-	disposables.push(mounts, domes, covers, cameras, cooling)
+	disposables.push(mounts, domes, covers, cameras, cooling, indi)
 	const events: SafetyEvent[] = []
 	const guiding = { snapshot: () => ({ sessions: [] }), stop: () => Promise.resolve(new Response(null, { status: 204 })) }
 	const safety = new SafetyService(manager.devices, resolve, operations, { mounts, domes, covers, cooling, guiding }, (event) => events.push(event), { tickInterval: 50, preemptTimeout: 10000, preemptInterval: 20 })
 	disposables.push(safety)
+	interlocks.bind(safety)
 	manager.listen((event) => safety.consume(event))
 
 	const listed = manager.devices.list(client)
@@ -90,7 +97,7 @@ async function setup() {
 	}
 
 	const devices = { mount: { connectionId: id, deviceId: mountId }, dome: { connectionId: id, deviceId: domeId }, cover: { connectionId: id, deviceId: coverId }, cameras: [{ connectionId: id, deviceId: cameraId }] }
-	return { id, client, operations, mounts, safety, events, mount, dome, cover, camera, monitor, monitorId, condition, arm, transitions, open, devices }
+	return { id, client, operations, mounts, domes, indi, safety, events, mount, dome, cover, camera, monitor, monitorId, condition, arm, transitions, open, devices }
 }
 
 // Resolves the final state of an admitted command.
@@ -198,4 +205,57 @@ test('a disconnected monitor reads unsafe, disarming stops watching, and arming 
 	expect(safety.disarm(id, monitorId).status).toBe(204)
 	expect(safety.snapshot().arms).toEqual([])
 	expect(safety.updatePolicy(id, monitorId, { policy, expectedRevision: 1 }).status).toBe(404)
+}, 60000)
+
+test('an armed monitor refuses opening its dome while unsafe, never closing it, and nothing once disarmed', async () => {
+	const { id, domes, safety, dome, monitorId, condition, arm, devices } = await setup()
+	safety.arm(id, monitorId, { ...devices, policy: { ...POLICY, unsafeDelay: 3600 } })
+	if (dome.parked) expect(await finished(domes.admitUnpark(id, dome.id, { token: token() }))).toBe('succeeded')
+
+	condition('UNSAFE')
+	await waitUntil(() => arm()?.state === 'unsafePending')
+	expect(domes.admitShutter(id, dome.id, { token: token(), open: true })).toMatchObject({ ok: false, status: 409, code: 'unsafe' })
+	expect(await finished(domes.admitShutter(id, dome.id, { token: token(), open: false }))).toBe('succeeded')
+
+	condition('SAFE')
+	await waitUntil(() => arm()?.state === 'safe')
+	expect(await finished(domes.admitShutter(id, dome.id, { token: token(), open: true }))).toBe('succeeded')
+
+	condition('UNSAFE')
+	await waitUntil(() => arm()?.state === 'unsafePending')
+	safety.disarm(id, monitorId)
+	expect(await finished(domes.admitShutter(id, dome.id, { token: token(), open: false }))).toBe('succeeded')
+	expect(await finished(domes.admitShutter(id, dome.id, { token: token(), open: true }))).toBe('succeeded')
+}, 120000)
+
+test('a roll-off roof moves only over a parked mount, and the mount unparks only under an open roof', async () => {
+	const { id, mounts, domes, safety, mount, dome, monitorId, operations, arm, devices } = await setup()
+	if (!mount.parked) expect(await finished(mounts.admitPark(id, mount.id, { token: token() }))).toBe('succeeded')
+	if (dome.parked) expect(await finished(domes.admitUnpark(id, dome.id, { token: token() }))).toBe('succeeded')
+	if (dome.shutterState !== 'CLOSED') expect(await finished(domes.admitShutter(id, dome.id, { token: token(), open: false }))).toBe('succeeded')
+	safety.arm(id, monitorId, { ...devices, policy: { ...POLICY, rollOffRoof: true } })
+	expect(arm()?.state).toBe('safe')
+
+	expect(mounts.admitUnpark(id, mount.id, { token: token() })).toMatchObject({ ok: false, status: 409, code: 'unsafe', error: expect.stringContaining('open roll-off roof') })
+	expect(await finished(domes.admitShutter(id, dome.id, { token: token(), open: true }))).toBe('succeeded')
+	expect(await finished(mounts.admitUnpark(id, mount.id, { token: token() }))).toBe('succeeded')
+	await waitUntil(() => !mount.parked && operations.available(mount))
+
+	expect(domes.admitShutter(id, dome.id, { token: token(), open: false })).toMatchObject({ ok: false, status: 409, code: 'unsafe', error: expect.stringContaining('parked') })
+	expect(domes.admitPark(id, dome.id, { token: token() })).toMatchObject({ ok: false, status: 409, code: 'unsafe' })
+}, 120000)
+
+test('a written INDI vector that opens a guarded dome is refused like the command', async () => {
+	const { id, client, indi, safety, dome, monitorId, condition, arm, devices } = await setup()
+	safety.arm(id, monitorId, { ...devices, policy: { ...POLICY, unsafeDelay: 3600 } })
+	condition('UNSAFE')
+	await waitUntil(() => arm()?.state === 'unsafePending')
+
+	const { properties } = safety.devices.properties.device(client, dome.hardwareId)!
+	const write = (open: boolean) => indi.write(id, dome.hardwareId, 'DOME_SHUTTER', { token: token(), baseRevision: properties.DOME_SHUTTER.revision, elements: { SHUTTER_OPEN: open, SHUTTER_CLOSE: !open } })
+
+	const refused = write(true)
+	expect(refused.status).toBe(409)
+	expect(await refused.json()).toMatchObject({ code: 'unsafe' })
+	expect(write(false).status).toBe(202)
 }, 60000)

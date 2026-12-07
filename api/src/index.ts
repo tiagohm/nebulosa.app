@@ -158,6 +158,7 @@ export type {
 	AutoFocusVerification,
 	FocusMeasurement,
 } from './autofocus'
+export type { TemperatureCoefficientFit, TemperatureFitFilter, TemperatureFitPoint } from './autofocushistory.fit'
 export type { AutoFocusRunFilter, AutoFocusRunHeader } from './autofocushistory.store'
 export type { FocusCurve, FocusCurveHyperbola, FocusCurveParabola, FocusCurveSeries, FocusCurveSeriesKind, FocusCurveTrendLines } from './autofocus.curve'
 export type {

@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test'
 import type { AutoFocusRunHeader } from 'api'
 import { proxy } from 'valtio'
-import { type AutoFocusHistoryMirror, handleAutoFocusHistoryEvent, loadAutoFocusHistory, refreshAutoFocusHistory, setAutoFocusRunExcluded } from './autofocushistory'
+import { type AutoFocusHistoryMirror, handleAutoFocusHistoryEvent, loadAutoFocusHistory, loadTemperatureFit, refreshAutoFocusHistory, setAutoFocusRunExcluded } from './autofocushistory'
 
 function newState() {
-	return proxy<AutoFocusHistoryMirror>({ runs: {}, pending: {}, errors: {} })
+	return proxy<AutoFocusHistoryMirror>({ runs: {}, pending: {}, errors: {}, fits: {} })
 }
 
 function run(runId: string, endedAt: number, patch: Partial<AutoFocusRunHeader> = {}): AutoFocusRunHeader {
@@ -58,4 +58,19 @@ test('an exclusion follows the response, and a refusal is kept by the focuser of
 	const refused = fakeFetch(() => Response.json({ error: 'Auto Focus run not found', code: 'notFound' }, { status: 404 }))
 	expect(await setAutoFocusRunExcluded(state, state.runs.f[0], false, refused.request)).toBeFalse()
 	expect(state.errors.f).toBe('Auto Focus run not found')
+})
+
+test('the fit of a focuser is read since a date, and an older response is dropped', async () => {
+	const state = newState()
+	const first = Promise.withResolvers<Response>()
+	const responses = [first.promise, Promise.resolve(Response.json({ status: 'insufficient', reason: 'few', runs: 2, span: 1 }))]
+	const { request, requests } = fakeFetch(() => responses.shift()!)
+
+	const older = loadTemperatureFit(state, 'f', 1000.4, request)
+	await loadTemperatureFit(state, 'f', undefined, request)
+	first.resolve(Response.json({ status: 'insufficient', reason: 'stale', runs: 0, span: 0 }))
+	await older
+
+	expect(requests.map((entry) => entry.url)).toEqual(['/api/autofocus/history/fit?focuser=f&since=1000', '/api/autofocus/history/fit?focuser=f'])
+	expect(state.fits.f).toMatchObject({ reason: 'few' })
 })

@@ -12,7 +12,8 @@ import { type CameraCaptureTime, SYSTEM_CAMERA_CAPTURE_CLOCK } from 'nebulosa/sr
 import type { AutoFocusFittingMode } from 'nebulosa/src/observation/focus/autofocus'
 import { type AutoFocusCaptureOptions, type AutoFocusRunEvent, type AutoFocusRunResult, autoFocusCaptureRequest, runAutoFocus } from 'nebulosa/src/observation/focus/autofocus.runner'
 import { type FocusCurve, focusCurve } from './autofocus.curve'
-import type { AutoFocusHistoryStore, AutoFocusRunHeader } from './autofocushistory.store'
+import { fitTemperatureCoefficient, type TemperatureCoefficientFit } from './autofocushistory.fit'
+import { type AutoFocusHistoryStore, type AutoFocusRunHeader, MAX_AUTOFOCUS_RUNS } from './autofocushistory.store'
 import { CameraSessionRegistry } from './camerasessions'
 import { type CaptureFrameRegistry, captureFrameId } from './captureframes'
 import { type CaptureFrame, type CaptureSettings, type CaptureSnoop, exposureProgressListener, snoopedDevices } from './captures'
@@ -878,6 +879,13 @@ export class AutoFocusSessions {
 		return Response.json({ runs } satisfies AutoFocusHistory)
 	}
 
+	// Responds with the temperature coefficient of a focuser equipment fitted from the runs of its history that ended at
+	// since (Unix milliseconds) or later; insufficient without a recorder.
+	fit(focuserId: string, since: number | undefined): Response {
+		const runs = this.recorder?.store.list(focuserId, { since, limit: MAX_AUTOFOCUS_RUNS }) ?? []
+		return Response.json(fitTemperatureCoefficient(runs) satisfies TemperatureCoefficientFit)
+	}
+
 	// Excludes a run of the history from the start at the last focus and from the fit, or includes it again, and publishes
 	// it. Responds with the run, and 404 when there is none with this id.
 	exclude(runId: string, { excluded }: AutoFocusRunUpdate): Response {
@@ -1008,6 +1016,14 @@ export function createAutoFocusRoutes(autoFocus: AutoFocusSessions) {
 				const since = query.get('since')
 				const limit = query.get('limit')
 				return autoFocus.history(query.get('focuser') ?? '', since === null ? undefined : +since, limit === null ? undefined : +limit)
+			},
+		},
+		'/api/autofocus/history/fit': {
+			// Temperature coefficient of a focuser equipment (?focuser=), fitted from the runs of its history that ended at ?since= (Unix milliseconds) or later.
+			GET: (req) => {
+				const query = new URL(req.url).searchParams
+				const since = query.get('since')
+				return autoFocus.fit(query.get('focuser') ?? '', since === null ? undefined : +since)
 			},
 		},
 		'/api/autofocus/history/:runId': {

@@ -1,11 +1,12 @@
-import type { AutoFocusHistory, AutoFocusRunHeader, AutoFocusRunUpdate, ServerEvent } from 'api'
+import type { AutoFocusHistory, AutoFocusRunHeader, AutoFocusRunUpdate, ServerEvent, TemperatureCoefficientFit } from 'api'
 import { proxy } from 'valtio'
 import { type ApiFetch, browserFetch, jsonInit, responseError } from '../http'
 
 // Mirror of the Auto Focus history of the focusers the tab shows: the runs that completed or failed, newest first, by the
 // equipment of their focuser, fed by GET /api/autofocus/history when a view asks for a focuser and by the
-// autofocus:history events, which add a run or change its exclusion. The history is the server's; this mirror only
-// reads it and asks to exclude a run or include it again.
+// autofocus:history events, which add a run or change its exclusion, with the temperature coefficient the server fits from
+// the runs of a focuser. The history is the server's; this mirror only reads it and asks to exclude a run or include it
+// again.
 
 // Runs of the history this tab mirrors, with the requests in flight.
 export interface AutoFocusHistoryMirror {
@@ -15,10 +16,12 @@ export interface AutoFocusHistoryMirror {
 	pending: Record<string, true>
 	// Why the last request of a focuser failed, by equipment id.
 	errors: Record<string, string>
+	// Temperature coefficient fitted from the runs of a focuser, by equipment id; absent until asked for.
+	fits: Record<string, TemperatureCoefficientFit>
 }
 
 // Auto Focus history of the tab, shared by every view.
-export const autoFocusHistoryState = proxy<AutoFocusHistoryMirror>({ runs: {}, pending: {}, errors: {} })
+export const autoFocusHistoryState = proxy<AutoFocusHistoryMirror>({ runs: {}, pending: {}, errors: {}, fits: {} })
 
 // Most runs fetched for a focuser.
 export const HISTORY_RUNS = 200
@@ -49,6 +52,25 @@ export async function loadAutoFocusHistory(state: AutoFocusHistoryMirror, focuse
 		delete state.errors[focuserId]
 	} catch {
 		if (generations.get(focuserId) === generation) state.errors[focuserId] = 'The server is unreachable.'
+	}
+}
+
+// Generation of the latest fit request of each focuser; an older response is dropped.
+const fitGenerations = new Map<string, number>()
+
+// Fetches the temperature coefficient of a focuser equipment fitted from the runs of its history that ended at since (Unix
+// milliseconds) or later, all of them when undefined.
+export async function loadTemperatureFit(state: AutoFocusHistoryMirror, focuserId: string, since?: number, request: ApiFetch = browserFetch) {
+	const generation = (fitGenerations.get(focuserId) ?? 0) + 1
+	fitGenerations.set(focuserId, generation)
+
+	try {
+		const response = await request(`/api/autofocus/history/fit?focuser=${encodeURIComponent(focuserId)}${since === undefined ? '' : `&since=${Math.floor(since)}`}`)
+		if (!response.ok || fitGenerations.get(focuserId) !== generation) return
+		const fit = (await response.json()) as TemperatureCoefficientFit
+		if (fitGenerations.get(focuserId) === generation) state.fits[focuserId] = fit
+	} catch {
+		// The server is unreachable; the next change of the history asks again.
 	}
 }
 

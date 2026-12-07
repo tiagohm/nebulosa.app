@@ -70,6 +70,14 @@ describe('past the meridian', () => {
 		expect(mountLimitViolation(pointed(60, 'EAST'), { declaration })).toBeUndefined()
 	})
 
+	test('a negative limit stops the mount before the meridian on either side', () => {
+		const early = { pastMeridianMinutes: -10 }
+		expect(mountLimitViolation(pointed(-5, 'WEST'), { declaration: early })).toEqual({ kind: 'pastMeridian', message: '-5.0 min past the meridian on the west side of the pier, beyond the limit of -10.0 min' })
+		expect(mountLimitViolation(pointed(-15, 'WEST'), { declaration: early })).toBeUndefined()
+		expect(mountLimitViolation(pointed(5, 'EAST'), { declaration: early })).toMatchObject({ kind: 'pastMeridian' })
+		expect(mountLimitViolation(pointed(15, 'EAST'), { declaration: early })).toBeUndefined()
+	})
+
 	test('a position without an hour angle or a known side of the pier is never judged on it', () => {
 		expect(mountLimitViolation(pointed(30, 'NEITHER'), { declaration })).toBeUndefined()
 		expect(mountLimitViolation(pointed(30, undefined), { declaration })).toBeUndefined()

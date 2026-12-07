@@ -27,8 +27,8 @@ import type { ObservingSite } from './workspace'
 // at the host clock.
 //
 // The limit past the meridian depends on the side of the pier, which the mount chooses when it slews: it is never judged
-// for a slew, only for where a mount that reports a site and its pier side, and is neither alt-azimuth nor a fork, points
-// now. The Meridian Flip Executor reads it (pastMeridianSeconds) so a flip ends before it.
+// for a slew, only for where a German equatorial mount (EQ_GEM) that reports a site and its pier side points now; a
+// negative limit stops it before the meridian. The Meridian Flip Executor reads it (pastMeridianSeconds) so a flip ends before it.
 
 // Operations during which a mount is moved by a command, so its position is not one it tracks (as the Meridian Flip
 // Monitor reads them).
@@ -250,12 +250,12 @@ export function mountAltitude(mount: Mount, time: Time = timeNow(true)): Angle |
 }
 
 // Returns the position of a target of date (radians, JNOW) for a mount at time, from the site it reports. pointed adds the
-// hour angle and the side of the pier where the mount points now, when it reports a site and its pier side and is neither
-// alt-azimuth nor a fork.
+// hour angle and the side of the pier where the mount points now, when it is a German equatorial mount that reports a
+// site and its pier side.
 function position(mount: Mount, rightAscension: Angle, declination: Angle, time: Time, pointed: boolean = false): MountPosition {
 	const { latitude, longitude } = mount.geographicCoordinate
 	const lst = localSiderealTime(time, longitude)
 	const [azimuth, altitude] = equatorialToHorizontal(rightAscension, declination, latitude, lst)
-	const sided = pointed && locatedAt(mount) && mount.hasPierSide && mount.mountType !== 'ALTAZ' && mount.mountType !== 'EQ_FORK'
+	const sided = pointed && locatedAt(mount) && mount.hasPierSide && mount.mountType === 'EQ_GEM'
 	return { altitude, azimuth, declination, ...(sided && { hourAngle: normalizePI(lst - rightAscension), pierSide: mount.pierSide }) }
 }

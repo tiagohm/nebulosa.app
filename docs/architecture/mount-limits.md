@@ -49,5 +49,6 @@ A mount must not point at the pier, the trees, or the roof, whether a person or 
     - It is judged by the side of the pier the mount reports: past the meridian is west of it on the west side, where the mount points east, and east of it on the east side.
     - It protects the pier when a flip does not happen: the watcher stops tracking beyond it, and re-enabling tracking there is refused.
     - A slew is never judged on it, since the mount chooses its side when it slews.
-    - It needs a mount that reports a site and its pier side and is neither alt-azimuth nor a fork; for any other, it is not judged.
+    - A negative limit stops the mount before the meridian, for a setup that collides earlier.
+    - It needs a German equatorial mount that reports a site and its pier side; for any other, it is not judged, and the Inventory says why.
     - The firmware limit the operator enters for the Meridian Flip Executor is a separate value, never enforced here.

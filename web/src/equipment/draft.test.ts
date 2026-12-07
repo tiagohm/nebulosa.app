@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { checkDraft, draftOf, emptyDraft, firstProblem, sameDraft, sensorBlank, typedNumber } from './draft'
+import { checkDraft, draftOf, emptyDraft, firstProblem, pastMeridianSkipped, sameDraft, sensorBlank, typedNumber } from './draft'
 
 const inventory = [
 	{ id: 'a', name: 'Main Camera' },
@@ -53,9 +53,14 @@ describe('draft', () => {
 		expect(checkDraft(inventory, 'new', { ...limited, maximumAltitude: '10' }, false, true).problems).toEqual({ maximumAltitude: 'Enter a maximum at least the minimum altitude' })
 		expect(draftOf({ name: 'EQ6', limits: { minimumAltitude: 15 }, archived: false }).minimumAltitude).toBe('15')
 		expect(checkDraft(inventory, 'new', { ...limited, pastMeridianMinutes: '15,5' }, false, true).fields?.limits).toEqual({ minimumAltitude: 15, maximumDeclination: 85.5, pastMeridianMinutes: 15.5 })
-		expect(checkDraft(inventory, 'new', { ...limited, pastMeridianMinutes: '-1' }, false, true).problems).toEqual({ pastMeridianMinutes: 'Enter minutes from 0 to 360' })
-		expect(checkDraft(inventory, 'new', { ...limited, pastMeridianMinutes: '361' }, false, true).problems).toEqual({ pastMeridianMinutes: 'Enter minutes from 0 to 360' })
+		expect(checkDraft(inventory, 'new', { ...limited, pastMeridianMinutes: '-10' }, false, true).fields?.limits?.pastMeridianMinutes).toBe(-10)
+		expect(checkDraft(inventory, 'new', { ...limited, pastMeridianMinutes: '-61' }, false, true).problems).toEqual({ pastMeridianMinutes: 'Enter minutes from -60 to 240' })
+		expect(checkDraft(inventory, 'new', { ...limited, pastMeridianMinutes: '241' }, false, true).problems).toEqual({ pastMeridianMinutes: 'Enter minutes from -60 to 240' })
 		expect(draftOf({ name: 'EQ6', limits: { pastMeridianMinutes: 10 }, archived: false }).pastMeridianMinutes).toBe('10')
+		expect(pastMeridianSkipped('EQ6', { mountType: 'EQ_GEM', hasPierSide: true })).toBeUndefined()
+		expect(pastMeridianSkipped('EQ6', undefined)).toBeUndefined()
+		expect(pastMeridianSkipped('EQ6', { mountType: 'UNKNOWN', hasPierSide: true })).toBe('EQ6 does not report a German equatorial mount, so the limit past the meridian is not judged for it.')
+		expect(pastMeridianSkipped('EQ6', { mountType: 'EQ_GEM', hasPierSide: false })).toBe('EQ6 reports no pier side, so the limit past the meridian is not judged for it.')
 	})
 
 	test('a chosen CFA pattern alone declares a sensor, which then needs its size', () => {

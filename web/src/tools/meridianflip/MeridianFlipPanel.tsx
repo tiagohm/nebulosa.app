@@ -2,6 +2,8 @@ import type { FlipStrategyChoice, MeridianFlipExecutorPolicy, MeridianFlipMonito
 import { useSnapshot } from 'valtio'
 import { controlRuntime, watchedDeviceState } from '../../equipment-control/control'
 import { DeviceLink } from '../../equipment-control/DeviceLink'
+import { useDeviceEquipment } from '../../equipment/EquipmentNotice'
+import { inventoryState } from '../../equipment/inventory'
 import { type RoleDevice, useRoleDevice } from '../../equipment/useEquipment'
 import { formatFixed, MISSING } from '../../format'
 import { activeProfile, meridianFlipExecutorPolicy, deviceIdentity, profileState, setMeridianFlipExecutorPolicy } from '../../profile/profile'
@@ -14,7 +16,7 @@ import { DataList, DataRow } from '../../ui/DataRow'
 import { Notice } from '../../ui/Notice'
 import { NumberInput } from '../../ui/NumberInput'
 import { Select } from '../../ui/Select'
-import { MERIDIAN_FLIP_MAXIMUM_SETTLE_SECONDS, MERIDIAN_PIER_SIDES, MOUNT_TYPE_LABELS, sameMeridianFlipSettings } from './meridianflip'
+import { MERIDIAN_FLIP_MAXIMUM_SETTLE_SECONDS, MERIDIAN_PIER_SIDES, MOUNT_TYPE_LABELS, mountLimitWarning, sameMeridianFlipSettings } from './meridianflip'
 import { latestExecution, meridianFlipExecutorState } from './meridianflipexecutor'
 import { MeridianFlipToolSections } from './MeridianFlipToolSections'
 
@@ -48,13 +50,15 @@ interface MeridianFlipPanelProps {
 export function MeridianFlipPanel({ mount, monitor, draft, onDraftChange, saved, pending, onApply }: MeridianFlipPanelProps) {
 	return (
 		<>
-			<WindowSection draft={draft} onChange={onDraftChange} monitor={monitor} saved={saved} pending={pending} onApply={onApply} />
+			<WindowSection mount={mount} draft={draft} onChange={onDraftChange} monitor={monitor} saved={saved} pending={pending} onApply={onApply} />
 			<ExecutorSections mount={mount} />
 		</>
 	)
 }
 
 interface WindowSectionProps {
+	// Mount of the Equipment Setup, whose limit past the meridian the window is checked against.
+	readonly mount: RoleDevice
 	// Settings being edited, in seconds.
 	readonly draft: MeridianFlipSettings
 	// Replaces the settings being edited.
@@ -71,12 +75,15 @@ interface WindowSectionProps {
 
 // Flip window of the mount: the early warning, the window, and its closing warning in minutes after the upper transit,
 // the settle time in seconds, and Apply (or Remember while the monitor is off, whose Enable also takes them).
-function WindowSection({ draft, onChange, monitor, saved, pending, onApply }: WindowSectionProps) {
+function WindowSection({ mount, draft, onChange, monitor, saved, pending, onApply }: WindowSectionProps) {
 	const maximumMinutes = Math.floor(MERIDIAN_FLIP_MAXIMUM_SECONDS / 60)
 	const running = monitor?.settings
 	const changed = running ? !sameMeridianFlipSettings(draft, running) : !sameMeridianFlipSettings(draft, saved)
 	const minutes = (field: keyof MeridianFlipSettings) => (value: number) => onChange({ ...draft, [field]: value * 60 })
 	const inForce = running ?? saved
+	const equipmentId = useDeviceEquipment(mount.device)
+	const { equipment } = useSnapshot(inventoryState)
+	const limitWarning = mountLimitWarning(equipment.find((entry) => entry.id === equipmentId)?.limits?.pastMeridianMinutes, draft)
 
 	return (
 		<CollapsibleSection id="meridianFlip.window" title="Flip Window" summary={`${formatFixed(inForce.minimumSeconds / 60, 0)} to ${formatFixed(inForce.maximumSeconds / 60, 0)} min after transit`}>
@@ -86,7 +93,8 @@ function WindowSection({ draft, onChange, monitor, saved, pending, onApply }: Wi
 			<NumberInput label="Closing warning" value={draft.deadlineWarningSeconds / 60} min={0} max={(draft.maximumSeconds - draft.minimumSeconds) / 60} suffix="min" disabled={pending} onChange={minutes('deadlineWarningSeconds')} />
 			<NumberInput label="Settle time" value={draft.settleSeconds} min={0} max={MERIDIAN_FLIP_MAXIMUM_SETTLE_SECONDS} suffix="s" disabled={pending} onChange={(value) => onChange({ ...draft, settleSeconds: value })} />
 			{running && changed && <Notice>The running monitor uses other settings until these are applied.</Notice>}
-			<Notice>Preferences of when to flip, not a physical limit of the mount, which only the mount itself enforces.</Notice>
+			{limitWarning && <Notice warning>{limitWarning}</Notice>}
+			<Notice>Preferences of when to flip, not a physical limit of the mount: that is its limit past the meridian in the Inventory, at which tracking stops, or the mount's own.</Notice>
 			<Actions>
 				<Button variant="secondary" disabled={pending || !changed} title={changed ? undefined : 'Nothing changed.'} onClick={onApply}>
 					{running ? 'Apply' : 'Remember'}

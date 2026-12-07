@@ -3,6 +3,7 @@ import type { MeridianFlipEvent, MeridianFlipMonitor, MeridianFlipSnapshot, Meri
 import { proxy } from 'valtio'
 import { DEFAULT_MERIDIAN_FLIP_SETTINGS, MERIDIAN_FLIP_MAXIMUM_SECONDS } from '../../profile/schema'
 import {
+	mountLimitWarning,
 	applyMeridianFlipSnapshot,
 	enableMeridianFlip,
 	handleMeridianFlipEvent,
@@ -153,6 +154,12 @@ describe('settings', () => {
 			settleSeconds: 0,
 		})
 		expect(normalizeMeridianFlipSettings({ ...DEFAULT_MERIDIAN_FLIP_SETTINGS, earlyWarningSeconds: 99999, maximumSeconds: 99999 })).toMatchObject({ earlyWarningSeconds: MERIDIAN_FLIP_MAXIMUM_SECONDS, maximumSeconds: MERIDIAN_FLIP_MAXIMUM_SECONDS })
+	})
+
+	test('warn when the mount limit past the meridian stops tracking before the window closes', () => {
+		expect(mountLimitWarning(5, { maximumSeconds: 900 })).toStartWith('The mount stops tracking 5 min past the meridian')
+		expect(mountLimitWarning(15, { maximumSeconds: 900 })).toBeUndefined()
+		expect(mountLimitWarning(undefined, { maximumSeconds: 900 })).toBeUndefined()
 	})
 })
 

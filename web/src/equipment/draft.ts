@@ -1,4 +1,4 @@
-import type { Equipment, EquipmentFields, MountLimitDeclaration } from 'api'
+import type { Equipment, EquipmentFields, MountLimitDeclaration, MountState } from 'api'
 import type { CfaPattern } from 'nebulosa/src/imaging/model/types'
 import { checkEquipmentFields } from './inventory'
 
@@ -43,8 +43,10 @@ const MOUNT_ANGLE_FIELDS = ['minimumAltitude', 'maximumAltitude', 'minimumDeclin
 // Limit fields of a draft: the angles, then the minutes past the meridian.
 export const MOUNT_LIMIT_FIELDS: readonly MountLimitField[] = [...MOUNT_ANGLE_FIELDS, 'pastMeridianMinutes']
 
-// Largest limit past the meridian, in minutes of hour angle: 6 h, where a German mount points at the horizon.
-export const MAXIMUM_PAST_MERIDIAN_MINUTES = 360
+// Range of the limit past the meridian, in minutes of hour angle: an hour before it, for a setup that collides early,
+// to 4 h past it.
+export const MINIMUM_PAST_MERIDIAN_MINUTES = -60
+export const MAXIMUM_PAST_MERIDIAN_MINUTES = 240
 
 // Why each field of a draft cannot be saved; a field absent is fine.
 export type DraftProblems = { readonly [F in DraftField]?: string }
@@ -112,7 +114,7 @@ function pixelsProblem(value: number | undefined) {
 // name must be non-blank and unique without regard to case. A camera declares its sensor by width and height together,
 // whole pixels above 0; its pixel size, when given, is above 0 µm, and its bit depth a whole 1 to 32 bits. A mount
 // declares each limit apart, an angle from −90° to 90° with a minimum at most its maximum, and the limit past the meridian
-// from 0 to MAXIMUM_PAST_MERIDIAN_MINUTES minutes. Every field that is wrong gets its problem, not only the first.
+// from MINIMUM_PAST_MERIDIAN_MINUTES to MAXIMUM_PAST_MERIDIAN_MINUTES minutes. Every field that is wrong gets its problem, not only the first.
 export function checkDraft(equipment: readonly Pick<Equipment, 'id' | 'name'>[], id: string, draft: Draft, camera: boolean, mount: boolean = false): DraftCheck {
 	const problems: { [F in DraftField]?: string } = {}
 	const name = draft.name.trim()
@@ -144,8 +146,8 @@ export function checkDraft(equipment: readonly Pick<Equipment, 'id' | 'name'>[],
 		}
 
 		const pastMeridian = typedNumber(draft.pastMeridianMinutes)
-		if (pastMeridian !== undefined && Number.isFinite(pastMeridian) && pastMeridian >= 0 && pastMeridian <= MAXIMUM_PAST_MERIDIAN_MINUTES) limits.pastMeridianMinutes = pastMeridian
-		else if (pastMeridian !== undefined) problems.pastMeridianMinutes = `Enter minutes from 0 to ${MAXIMUM_PAST_MERIDIAN_MINUTES}`
+		if (pastMeridian !== undefined && Number.isFinite(pastMeridian) && pastMeridian >= MINIMUM_PAST_MERIDIAN_MINUTES && pastMeridian <= MAXIMUM_PAST_MERIDIAN_MINUTES) limits.pastMeridianMinutes = pastMeridian
+		else if (pastMeridian !== undefined) problems.pastMeridianMinutes = `Enter minutes from ${MINIMUM_PAST_MERIDIAN_MINUTES} to ${MAXIMUM_PAST_MERIDIAN_MINUTES}`
 
 		if (limits.minimumAltitude !== undefined && limits.maximumAltitude !== undefined && limits.minimumAltitude > limits.maximumAltitude) problems.maximumAltitude = 'Enter a maximum at least the minimum altitude'
 		if (limits.minimumDeclination !== undefined && limits.maximumDeclination !== undefined && limits.minimumDeclination > limits.maximumDeclination) problems.maximumDeclination = 'Enter a maximum at least the minimum declination'
@@ -157,6 +159,15 @@ export function checkDraft(equipment: readonly Pick<Equipment, 'id' | 'name'>[],
 	const check = checkEquipmentFields({ equipment }, id, { name: draft.name, notes: draft.notes, ...(sensor && { sensor }), ...(declaredLimits && { limits: declaredLimits }), archived: draft.archived })
 	if (check.ok) return { fields: check.fields, problems: {} }
 	return { problems: check.reason === 'sensor' ? { width: 'A sensor value is out of range' } : { name: check.reason === 'name' ? 'Enter a name' : 'Another equipment has this name' } }
+}
+
+// Returns why the limit past the meridian is not judged for a mount, from the state it reports: it is judged only for a
+// German equatorial mount that reports its pier side. Undefined when it is, or nothing is reported.
+export function pastMeridianSkipped(name: string, state: Pick<MountState, 'mountType' | 'hasPierSide'> | undefined): string | undefined {
+	if (!state) return undefined
+	if (state.mountType !== 'EQ_GEM') return `${name} does not report a German equatorial mount, so the limit past the meridian is not judged for it.`
+	if (!state.hasPierSide) return `${name} reports no pier side, so the limit past the meridian is not judged for it.`
+	return undefined
 }
 
 // Returns the first problem of a check, in field order, or undefined.

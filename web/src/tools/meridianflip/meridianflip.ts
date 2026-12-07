@@ -2,7 +2,7 @@ import type { MeridianAvailability, MeridianFlipMonitor, MeridianFlipSettings, M
 import { PI, SIDEREAL_DRIFT_RATE, TAU } from 'nebulosa/src/core/constants'
 import type { MountType } from 'nebulosa/src/devices/indi/device'
 import { proxy } from 'valtio'
-import { formatClockDuration } from '../../format'
+import { formatClockDuration, formatFixed } from '../../format'
 import { type ApiFetch, browserFetch, jsonInit, responseError } from '../../http'
 import { MERIDIAN_FLIP_MAXIMUM_SECONDS } from '../../profile/schema'
 import type { ViewEntry } from '../../profile/view'
@@ -90,6 +90,14 @@ export function normalizeMeridianFlipSettings(settings: MeridianFlipSettings): M
 		deadlineWarningSeconds: clamp(settings.deadlineWarningSeconds, maximumSeconds - minimumSeconds),
 		settleSeconds: clamp(settings.settleSeconds, MERIDIAN_FLIP_MAXIMUM_SETTLE_SECONDS),
 	}
+}
+
+// Returns the warning that the limit past the meridian declared on the mount's equipment, in minutes, stops its tracking
+// before the flip window closes (maximumSeconds after the transit), or undefined when none is declared or it is not
+// earlier.
+export function mountLimitWarning(limitMinutes: number | undefined, { maximumSeconds }: Pick<MeridianFlipSettings, 'maximumSeconds'>) {
+	if (limitMinutes === undefined || limitMinutes * 60 >= maximumSeconds) return undefined
+	return `The mount stops tracking ${formatFixed(limitMinutes, 0)} min past the meridian, by its limit in the Inventory, before this window closes. Close the window earlier, or the Executor refuses a scheduled flip.`
 }
 
 // Returns whether two settings are the same.

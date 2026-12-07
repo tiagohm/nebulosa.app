@@ -2,6 +2,7 @@ import { afterAll, afterEach, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import type { Device } from 'nebulosa/src/devices/indi/device'
 import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { analyzeFlat } from 'nebulosa/src/imaging/analysis/flat/flat'
 import { measureFlatSequenceFrame } from 'nebulosa/src/imaging/analysis/flat/sequence'
@@ -199,3 +200,36 @@ test('an angle without a rotator is refused', async () => {
 	const { rotator: _, ...body } = request([{ key: 'a', binX: 1, binY: 1, gain: 0, offset: 0, readoutMode: '', rotatorAngle: 30, filters: [FILTER] }])
 	expect(matchedFlats.start(id, cameraId, body).status).toBe(422)
 }, 60000)
+
+test('a run admitted under a reservation turns the rotator and takes its flats inside it, and leaves it held', async () => {
+	const { id, cameraId, operations, matchedFlats, camera, wheel, panel, rotator, angles, request } = await setup()
+	const reserve = (...devices: readonly Device[]) => {
+		const reserved = operations.arbiter.reserve(
+			{ id: Bun.randomUUIDv7(), kind: 'test' },
+			devices.map((device) => ({ key: resourceKey(device), device })),
+		)
+		if (!reserved.ok) throw new Error('not reserved')
+		return { reservation: reserved.reservation }
+	}
+
+	// A reservation without the panel cannot take the run.
+	const partial = reserve(camera, wheel, rotator)
+	const body = request([{ key: 'a', binX: 1, binY: 1, gain: 0, offset: 0, readoutMode: '', rotatorAngle: 45, filters: [{ ...FILTER, name: slotName(wheel, 1) }] }])
+	expect(matchedFlats.admit(id, cameraId, body, partial)).toMatchObject({ ok: false, status: 409, code: 'busy' })
+	partial.reservation.release()
+
+	const invocation = reserve(camera, wheel, panel, rotator)
+	const admitted = matchedFlats.admit(id, cameraId, body, invocation)
+	if (!admitted.ok) throw new Error(admitted.error)
+	expect(admitted.repeated).toBeFalse()
+	expect(matchedFlats.admit(id, cameraId, body, invocation)).toMatchObject({ ok: true, sessionId: admitted.sessionId, repeated: true })
+
+	const summary = await admitted.ended
+	expect(summary).toMatchObject({ sessionId: admitted.sessionId, state: 'completed' })
+	expect(summary.configurations.map((run) => [run.state, run.accepted])).toEqual([['completed', 1]])
+	expect(angles.map((angle) => Math.round(angle))).toEqual([45])
+	for (const device of [camera, wheel, panel, rotator]) expect(operations.reserves(device, invocation)).toBeTrue()
+	expect(operations.admits(camera, invocation)).toBeTrue()
+	invocation.reservation.release()
+	expect(operations.available(rotator)).toBeTrue()
+}, 180000)

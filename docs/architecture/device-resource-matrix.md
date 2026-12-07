@@ -28,7 +28,7 @@ Operations, besides the view's camera:
 - **Mount pointing verification**: requires the mount and a plate solver; holds the camera and the mount for the whole test.
 - **Target Centering**: requires the mount and a plate solver; holds the camera for the whole session, with the filter wheel and the focuser of its focus offsets for a solve filter, and the mount, with the rotator for a Center of an orientation, from when the guiding it stopped released it until the end.
 - **Flat Wizard**: requires nothing, the filter wheel, flat panel, and cover being optional; holds the camera and the devices it uses for the whole session, also while it waits for the operator, and the setup's focuser when it applies focus offsets.
-- **Matched Flats**: requires the camera and the flat panel, and the rotator for lights taken at an angle; holds them, the filter wheel, the focuser of the focus offsets, and the cover under one reservation for the whole run, the Flat Wizard sessions running inside it.
+- **Matched Flats**: requires the camera and the flat panel, and the rotator for lights taken at an angle; holds them, the filter wheel, the focuser of the focus offsets, and the cover under one reservation for the whole run, its own or the one of a caller that admits it, the Flat Wizard sessions running inside it.
 - **Dark Library Wizard**: requires nothing, the filter wheel, flat panel, and cover being optional; holds the camera and the devices its protection selected for the whole session, also while paused.
 - **Sky slew**: requires the mount; holds it until the slew ends.
 - **Mount Remote Control**: requires the mount, no camera; holds it during a client's goto or manual motion.

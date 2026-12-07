@@ -35,6 +35,7 @@ The composition boundary the future Sequencer follows, and how ready the service
 - **Server events**: ready; no event of a sequencer exists yet.
 - **TPPA, iPolar, DARV, Mount Pointing Model**: future; only their routes start them, and TPPA, iPolar, and DARV need a person adjusting the mount.
 - **Flat Wizard**: admitted under a reservation, unattended: with a flat panel, and a wheel for several filters, so no manual step waits for a person.
+- **Matched Flats**: admitted under a reservation that holds every device of its run, which then reserves and releases nothing, so a run of the night can take the flats of its lights at its end.
 - **Dark Library Wizard**: future; its manual steps wait for a person, which unattended automation cannot assume.
 - **Plate solving, stacking**: future; not needed until the sequencer itself, and read-only and analysis services need no operation contract.
 

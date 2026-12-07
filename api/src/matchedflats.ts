@@ -7,7 +7,7 @@ import type { CalibrationTarget } from './calibrationlibrary.compatibility'
 import { CameraSessionRegistry } from './camerasessions'
 import type { CaptureFrameRegistry } from './captureframes'
 import type { CaptureSnoop } from './captures'
-import { type ClientResolver, type CommandRequest, refusal, refusalResponse, resolveConnected } from './commands'
+import { type ClientResolver, type CommandRefusal, type CommandRequest, refusal, refusalResponse, resolveConnected } from './commands'
 import type { DeviceRegistry } from './devices'
 import type { EquipmentResolver } from './equipment'
 import type { FlatWizardFilter, FlatWizardRequest, FlatWizardSessions } from './flatwizard'
@@ -24,7 +24,9 @@ import { type OperationDevice, type OperationRegistry, settledResult, type ToolI
 // for it to end; the wizard moves the wheel with the focus offsets, lights the panel, closes the cover, and trains its
 // values as always. The plan lists the configurations with, for each filter, how many flat masters the Calibration Library
 // already matches, so the operator leaves out what is done. A stop ends the session in progress and the run; a configuration
-// that failed is recorded and the run goes on. Angles are degrees, instants Unix milliseconds.
+// that failed is recorded and the run goes on. A caller inside the process, such as a sequence at the end of the night, can
+// admit a run under a reservation of its own that holds those devices instead; the run then reserves and releases
+// nothing. Angles are degrees, instants Unix milliseconds.
 
 // A filter of a configuration in the plan, with the flat masters the library already matches.
 export interface MatchedFlatsPlanFilter extends LightConfigurationFilter {
@@ -142,6 +144,23 @@ export interface MatchedFlatsStartResponse {
 	readonly operationId: string
 }
 
+// A run admitted inside the process.
+export interface MatchedFlatsAdmitted {
+	readonly ok: true
+	// Id of the run, repeated by its matchedFlats:updated events.
+	readonly sessionId: string
+	// Id of the operation of the run.
+	readonly operationId: string
+	// Whether the token had already started the run, which this request did not start again.
+	readonly repeated: boolean
+	// Final summary once the run ended and released what it reserved: completed, failed, or cancelled. Never rejects.
+	readonly ended: Promise<MatchedFlatsSessionSummary>
+}
+
+// Outcome of asking for a run inside the process: the run admitted, or why it was refused, with the status and code its
+// route answers.
+export type MatchedFlatsAdmission = MatchedFlatsAdmitted | CommandRefusal<string>
+
 // Notification published whenever a run changes.
 export type MatchedFlatsEvent = { readonly type: 'matchedFlats:updated'; readonly session: MatchedFlatsSessionSummary }
 
@@ -227,24 +246,42 @@ export class MatchedFlatsSessions {
 	// under one reservation until it ended. Responds 202 with MatchedFlatsStartResponse (a repeated token answers its run),
 	// 404 for an unknown device, 409 when one is disconnected or busy or a run of the camera is running, and 422 when a
 	// configuration has an angle and no rotator is given, or the focuser cannot move to a position.
-	start(connectionId: string, deviceId: string, { token, ...request }: MatchedFlatsRequest): Response {
+	start(connectionId: string, deviceId: string, request: MatchedFlatsRequest): Response {
+		const admitted = this.admit(connectionId, deviceId, request)
+		return admitted.ok ? Response.json({ sessionId: admitted.sessionId, operationId: admitted.operationId } satisfies MatchedFlatsStartResponse, { status: 202 }) : refusalResponse(admitted)
+	}
+
+	// Admits a run and returns its identity and end, or why it was refused, as start answers it. Without an invocation it
+	// reserves the devices of the run itself and releases them once it ended; with one, every device of the run must be
+	// held by the invocation's reservation and free of any operation (409 busy otherwise), and its rotator turns and Flat
+	// Wizard sessions run inside that reservation, which it never releases. A repeated token answers the run it started,
+	// while it is remembered.
+	admit(connectionId: string, deviceId: string, { token, ...request }: MatchedFlatsRequest, invocation?: ToolInvocation): MatchedFlatsAdmission {
 		const repeated = this.#sessions.repeated(token)
-		if (repeated) return Response.json({ sessionId: repeated.summary.sessionId, operationId: repeated.summary.operationId } satisfies MatchedFlatsStartResponse, { status: 202 })
+		if (repeated) return admitted(repeated, true)
 
 		const resolved = this.#devices(connectionId, deviceId, request)
-		if (!resolved.ok) return refusalResponse(resolved)
+		if (!resolved.ok) return resolved
 		const { devices } = resolved
 		const key = resourceKey(devices.camera)
 		const previous = this.#sessions.of(key)
-		if (previous && previous.summary.endedAt === undefined) return errorResponse('Flats for the lights are being taken with this camera', 409, 'alreadyRunning')
+		if (previous && previous.summary.endedAt === undefined) return refusal('Flats for the lights are being taken with this camera', 409, 'alreadyRunning')
 
 		const sessionId = Bun.randomUUIDv7()
-		const owner: ResourceReservationOwner = { id: sessionId, kind: 'camera.matchedFlats' }
-		const resources = new Map<string, ResourceRequest>()
-		for (const device of [devices.camera, devices.wheel, devices.focuser, devices.panel, devices.cover, devices.rotator]) if (device) resources.set(resourceKey(device), { key: resourceKey(device), device })
-		const reserved = this.operations.arbiter.reserve(owner, Array.from(resources.values()))
-		if (!reserved.ok) return errorResponse('The device is busy', 409, 'busy')
-		const invocation: ToolInvocation = { reservation: reserved.reservation }
+		const used = [devices.camera, devices.wheel, devices.focuser, devices.panel, devices.cover, devices.rotator].filter((device) => device !== undefined)
+		let held: ToolInvocation
+
+		if (invocation) {
+			if (used.some((device) => !this.operations.admits(device, invocation))) return refusal('The device is busy', 409, 'busy')
+			held = invocation
+		} else {
+			const owner: ResourceReservationOwner = { id: sessionId, kind: 'camera.matchedFlats' }
+			const resources = new Map<string, ResourceRequest>()
+			for (const device of used) resources.set(resourceKey(device), { key: resourceKey(device), device })
+			const reserved = this.operations.arbiter.reserve(owner, Array.from(resources.values()))
+			if (!reserved.ok) return refusal('The device is busy', 409, 'busy')
+			held = { reservation: reserved.reservation }
+		}
 
 		const camera = { connectionId, deviceId }
 		const session: Session = {
@@ -263,12 +300,14 @@ export class MatchedFlatsSessions {
 			ended: Promise.withResolvers(),
 		}
 
-		const held = [camera, request.wheel, request.focus?.focuser, request.panel, request.cover, request.rotator].filter((device, index, all): device is OperationDevice => device !== undefined && all.findIndex((other) => other?.connectionId === device.connectionId && other.deviceId === device.deviceId) === index)
-		const record = this.operations.run('camera.matchedFlats', held, token, async () => {
+		const operationDevices = [camera, request.wheel, request.focus?.focuser, request.panel, request.cover, request.rotator].filter(
+			(device, index, all): device is OperationDevice => device !== undefined && all.findIndex((other) => other?.connectionId === device.connectionId && other.deviceId === device.deviceId) === index,
+		)
+		const record = this.operations.run('camera.matchedFlats', operationDevices, token, async () => {
 			try {
-				await this.#run(session, devices, request, invocation)
+				await this.#run(session, devices, request, held)
 			} finally {
-				invocation.reservation.release()
+				if (!invocation) held.reservation.release()
 				session.ended.resolve()
 			}
 
@@ -277,7 +316,7 @@ export class MatchedFlatsSessions {
 		})
 
 		this.#sessions.adopt(key, session, record.operationId)
-		return Response.json({ sessionId, operationId: record.operationId } satisfies MatchedFlatsStartResponse, { status: 202 })
+		return admitted(session, false)
 	}
 
 	// Stops a run: the Flat Wizard session or the turn of the rotator in progress is stopped, and no further configuration
@@ -418,6 +457,12 @@ export class MatchedFlatsSessions {
 	#patch(session: Session, index: number, patch: Partial<MatchedFlatsConfigurationRun>) {
 		this.#sessions.update(session, { configurations: session.summary.configurations.map((run, i) => (i === index ? { ...run, ...patch } : run)) })
 	}
+}
+
+// Returns the admission of a run.
+function admitted(session: Session, repeated: boolean): MatchedFlatsAdmitted {
+	const { sessionId, operationId } = session.summary
+	return { ok: true, sessionId, operationId, repeated, ended: session.ended.promise.then(() => session.summary) }
 }
 
 // Routes of the flats matched to the lights.

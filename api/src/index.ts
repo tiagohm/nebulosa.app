@@ -983,6 +983,8 @@ export type {
 	DarkLibraryWizardState,
 } from './darklibrarywizard'
 export type {
+	MatchedFlatsAdmission,
+	MatchedFlatsAdmitted,
 	MatchedFlatsConfigurationRequest,
 	MatchedFlatsConfigurationRun,
 	MatchedFlatsConfigurationState,

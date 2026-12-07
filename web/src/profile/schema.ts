@@ -123,6 +123,10 @@ export interface ProfileSettings {
 	// holding an opaque blank; absent when none is. Sent with the light-blocked captures of the Main Camera, which move the
 	// wheel there and back; never written to a device.
 	darkFilter?: Record<string, DarkFilterEntry>
+	// Geometry of the dome around the mount, by equipment id of the dome, then equipment id of the mount; absent until
+	// entered. Dome slaving by Nebulosa turns the dome with it; a preference only, which never starts or changes a running
+	// slaving.
+	domeGeometry?: Record<string, Record<string, DomeGeometryEntry>>
 	// Appearance of the astrometric aids of solved images in Images (coordinates, grid, crosshair, scale bar, orientation);
 	// absent until edited, and then DEFAULT_IMAGE_ASTROMETRY holds. Whether a document shows its grid is the document's.
 	imageAstrometry?: ImageAstrometrySettings
@@ -598,6 +602,28 @@ export interface FocusOffsetEntry {
 	// Offset in focuser steps, signed integer; only differences between slots matter.
 	readonly offset: number
 }
+
+// Geometry of a dome and of the German equatorial mount inside it, as INDI's DOME_MEASUREMENTS states it, with how closely
+// and how often Nebulosa keeps the slit on the telescope. Lengths in metres.
+export interface DomeGeometryEntry {
+	// Radius of the dome, > 0.
+	readonly radius: number
+	// Displacement of the intersection of the mount's axes from the centre of the dome, north, east, and up positive.
+	readonly northDisplacement: number
+	readonly eastDisplacement: number
+	readonly upDisplacement: number
+	// Offset of the optical axis from the intersection of the axes along the declination axis, towards the west of the
+	// pier with the tube on the west side.
+	readonly otaOffset: number
+	// Largest distance of the dome from where the slit has to be before it moves, in degrees, > 0.
+	readonly tolerance: number
+	// Seconds between two checks of where the slit has to be while nothing reports a change, > 0.
+	readonly interval: number
+}
+
+// Geometry of a dome before any was entered: no radius, so slaving waits for one; the mount at the centre, a 2° tolerance,
+// and a check every 5 s.
+export const DEFAULT_DOME_GEOMETRY: DomeGeometryEntry = { radius: 0, northDisplacement: 0, eastDisplacement: 0, upDisplacement: 0, otaOffset: 0, tolerance: 2, interval: 5 }
 
 // Slot of a filter wheel designated as holding an opaque blank, and the name it had then.
 export interface DarkFilterEntry {

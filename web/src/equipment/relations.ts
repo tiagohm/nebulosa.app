@@ -11,7 +11,7 @@ import { type EquipmentRole, roleDefinition } from './roles'
 export type RelationEnd = EquipmentRole | 'MAIN_TELESCOPE' | 'GUIDE_TELESCOPE'
 
 // Identifier of a relation.
-export type RelationId = 'mainOptics' | 'guideOptics' | 'offAxisGuider' | 'focusOffsets' | 'darkFilter'
+export type RelationId = 'mainOptics' | 'guideOptics' | 'offAxisGuider' | 'focusOffsets' | 'darkFilter' | 'domeGeometry'
 
 // Definition of a relation.
 export interface RelationDefinition {
@@ -34,6 +34,7 @@ export const RELATIONS: readonly RelationDefinition[] = [
 	{ id: 'offAxisGuider', title: 'Off-axis guider', from: 'GUIDE_CAMERA', verb: 'turns with', to: 'ROTATOR' },
 	{ id: 'focusOffsets', title: 'Focus offsets', from: 'FILTER_WHEEL', verb: 'shifts the focus of', to: 'FOCUSER' },
 	{ id: 'darkFilter', title: 'Dark filter', from: 'FILTER_WHEEL', verb: 'darkens', to: 'MAIN_CAMERA' },
+	{ id: 'domeGeometry', title: 'Dome geometry', from: 'DOME', verb: 'turns around', to: 'MOUNT' },
 ]
 
 // Display name of each end that is not a role.

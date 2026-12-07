@@ -120,6 +120,7 @@ const PREFERENCES: Readonly<Record<ProfilePreferenceKey, PreferenceField>> = {
 	focusOffsets: setting('focusOffsets'),
 	darkFilter: setting('darkFilter'),
 	safety: setting('safety'),
+	domeGeometry: setting('domeGeometry'),
 }
 
 // Preferences the server keeps, in a fixed order.

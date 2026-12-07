@@ -13,6 +13,7 @@ import { SegmentedControl } from '../ui/SegmentedControl'
 import { StatusBadge } from '../ui/StatusBadge'
 import { CameraEquipment } from './CameraEquipment'
 import { DarkFilterRelation } from './DarkFilterRelation'
+import { DomeGeometryRelation } from './DomeGeometryRelation'
 import type { DeviceView } from './equipment'
 import { FocusOffsetsRelation } from './FocusOffsetsRelation'
 import { equipmentName, inventoryState } from './inventory'
@@ -29,7 +30,8 @@ import { TelescopeModelSearch } from './TelescopeModelSearch'
 // Guide Camera and a Rotator, whether the guide camera turns with the rotator, which guiding and Target Centering need;
 // assigning another guide camera or rotator asks again. The focus offsets hold the offset of each filter of the Filter
 // Wheel in steps of the Focuser (FocusOffsetsRelation), and the dark filter the slot of the Filter Wheel holding an opaque
-// blank, which the light-blocked frames of the Main Camera use (DarkFilterRelation). A relation whose role is not assigned
+// blank, which the light-blocked frames of the Main Camera use (DarkFilterRelation), and the dome geometry the measurements
+// of the Dome around the Mount that dome slaving by Nebulosa turns it with (DomeGeometryRelation). A relation whose role is not assigned
 // says so and leads to the Devices tab.
 
 // Answers of the question whether the guide camera turns with the rotator.
@@ -90,6 +92,14 @@ export function EquipmentRelations({ profile, setup, runtime, unanswered, onShow
 				) : (
 					<p className={NOTE_CLASS_NAME}>
 						Applies once a Filter Wheel and a Focuser are assigned in <LinkButton onClick={onShowDevices}>Devices</LinkButton>.
+					</p>
+				)
+			case 'domeGeometry':
+				return setup.DOME && setup.MOUNT ? (
+					<DomeGeometryRelation profile={profile} setup={setup} />
+				) : (
+					<p className={NOTE_CLASS_NAME}>
+						Applies once a Dome and a Mount are assigned in <LinkButton onClick={onShowDevices}>Devices</LinkButton>.
 					</p>
 				)
 			case 'darkFilter':

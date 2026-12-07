@@ -252,7 +252,7 @@ CREATE TABLE profile_equipment (
 CREATE TABLE profile_preferences (
 	profile_id TEXT NOT NULL REFERENCES profiles (id) ON DELETE CASCADE,
 	-- Preference (ProfilePreferenceKey).
-	key TEXT NOT NULL CHECK (key IN ('mainTelescope', 'guideTelescope', 'skyDisplay', 'starDetection', 'starProfile', 'streakDetection', 'imageAnnotation', 'imagePlateSolving', 'imageDisplay', 'imageAstrometry', 'statusBar', 'satelliteFavorites', 'skyFavorites', 'dateTime', 'meridianFlipMonitor', 'meridianFlipExecutor', 'mountDither', 'focusOffsets', 'darkFilter', 'safety')),
+	key TEXT NOT NULL CHECK (key IN ('mainTelescope', 'guideTelescope', 'skyDisplay', 'starDetection', 'starProfile', 'streakDetection', 'imageAnnotation', 'imagePlateSolving', 'imageDisplay', 'imageAstrometry', 'statusBar', 'satelliteFavorites', 'skyFavorites', 'dateTime', 'meridianFlipMonitor', 'meridianFlipExecutor', 'mountDither', 'focusOffsets', 'darkFilter', 'safety', 'domeGeometry')),
 	-- Version of the shape of the value.
 	version INTEGER NOT NULL,
 	-- Value; null when reset to its default.

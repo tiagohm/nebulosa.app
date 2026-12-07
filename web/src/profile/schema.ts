@@ -406,17 +406,15 @@ export interface SafetyPreference {
 	closeCover: boolean
 	// Whether the dome closes its shutter, or the roll-off roof closes.
 	closeEnclosure: boolean
-	// Whether the dome parks; never for a roll-off roof.
+	// Whether the dome parks; never for a roll-off roof declared on the dome's equipment.
 	parkDome: boolean
-	// Whether the dome device is a roll-off roof, which closes only over a parked mount.
-	rollOffRoof: boolean
 	// Whether the cameras warm up, as the cooling form of the main camera says.
 	warmCameras: boolean
 }
 
 // Safety policy of a monitor before any was edited: 30 s of debounce, 10 min safe before it is safe again, every action of
-// the enclosure, a dome rather than a roll-off roof, and no warm-up.
-export const DEFAULT_SAFETY_PREFERENCE: SafetyPreference = { unsafeDelay: 30, safeDelay: 600, parkMount: true, closeCover: true, closeEnclosure: true, parkDome: true, rollOffRoof: false, warmCameras: false }
+// the enclosure, and no warm-up.
+export const DEFAULT_SAFETY_PREFERENCE: SafetyPreference = { unsafeDelay: 30, safeDelay: 600, parkMount: true, closeCover: true, closeEnclosure: true, parkDome: true, warmCameras: false }
 
 // Longest delay of a Safety policy, in seconds: an hour.
 export const SAFETY_MAXIMUM_DELAY = 3600

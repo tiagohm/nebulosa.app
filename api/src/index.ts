@@ -431,7 +431,7 @@ export type { CompensationReference } from './focuscompensation.policy'
 export type { SafetyAction, SafetyArm, SafetyArmRequest, SafetyDevices, SafetyErrorCode, SafetyEvent, SafetyPolicy, SafetyPolicyRequest, SafetySnapshot, SafetyStep, SafetyStepKind, SafetyStepState, SafetyTransition, SafetyTransitionKind } from './safety'
 export type { SafetyState } from './safety.policy'
 export type { MountLimitsStoppedEvent } from './mountlimits'
-export type { MountLimitDeclaration } from './equipment'
+export type { EnclosureDeclaration, MountLimitDeclaration } from './equipment'
 export type { HorizonPoint } from './workspace'
 export type { FramingCutoutErrorCode, FramingCutoutRequest } from './framings.hips'
 export type { HipsSurveyCatalog } from './framings.surveys'
@@ -1261,9 +1261,9 @@ const operations = new OperationRegistry(connections.devices, publish)
 // Pointing models in force on the mounts of the open connections, which suspend when a mount stops matching them.
 const corrections = new MountCorrections(connections.devices.mounts, (event) => publish(event), spiceKernels)
 
-// Interlocks of Safety on the manual dome, mount, and INDI property commands, bound to Safety once it exists, since it
-// commands them.
-const safetyInterlocks = new SafetyInterlocks()
+// Interlocks on the dome, mount, and INDI property commands: the roll-off roof declared on the equipment of a dome, always,
+// and the weather of an armed Safety, bound to it once it exists, since it commands them.
+const safetyInterlocks = new SafetyInterlocks(connections.devices, (id) => connections.client(id), equipment)
 
 // Limits of the mounts of the open connections, declared on their equipment and at the horizon of the saved site each
 // reports, held before every slew, with the watcher that stops tracking at them.
@@ -1406,7 +1406,7 @@ const guiding = new GuidingSessions(connections.devices, (id) => connections.cli
 
 // Safety of the observatories: armed safety monitors and the ordered shutdown of the devices they guard, which stops the
 // guiding sessions on them and commands the mount, dome, cover, and camera cooling services.
-const safety = new SafetyService(connections.devices, (id) => connections.client(id), operations, { mounts, domes, covers, cooling: cameraCooling, guiding }, publish)
+const safety = new SafetyService(connections.devices, (id) => connections.client(id), operations, { mounts, domes, covers, cooling: cameraCooling, guiding }, safetyInterlocks, publish)
 events.subscribe((event) => safety.consume(event))
 safetyInterlocks.bind(safety)
 

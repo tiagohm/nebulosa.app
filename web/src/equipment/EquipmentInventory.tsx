@@ -26,6 +26,7 @@ import { TextInput } from '../ui/TextInput'
 import { DEFAULT_COLOR_CFA, modelCfa } from './cameramodels'
 import { CameraModelSearch } from './CameraModelSearch'
 import { checkDraft, type Draft, type DraftProblems, draftOf, emptyDraft, firstProblem, MONO, numberText, pastMeridianSkipped, sameDraft, sensorBlank } from './draft'
+import { EnclosureFields } from './EnclosureFields'
 import { deviceState, type InventoryItem, type PhysicalDevice } from './equipment'
 import {
 	addEquipmentProfile,
@@ -380,6 +381,8 @@ interface DraftFieldsProps {
 	readonly camera: boolean
 	// Whether the equipment is a mount, which declares its limits.
 	readonly mount?: boolean
+	// Whether the equipment is a dome, which declares its enclosure.
+	readonly dome?: boolean
 	// Sensor the connected camera reports, which fills the declared one; undefined while it reports none.
 	readonly reported?: EquipmentSensor
 	// Why the sensor cannot be filled from the device, while it cannot.
@@ -403,7 +406,7 @@ function Checked({ problem, children }: { readonly problem?: string; readonly ch
 // Editable fields of an equipment, shared by the editor and the form of a new one: name and notes, and for a camera the
 // declared sensor, filled from the camera model catalog or the connected camera, each field with its problem under it.
 // Its columns follow the width of the editor or form holding it, a container, rather than the viewport.
-function DraftFields({ draft, onEdit, problems, onLeaveSensor, camera, mount = false, reported, fillReason, autoFocusName, meridianSkipped }: DraftFieldsProps) {
+function DraftFields({ draft, onEdit, problems, onLeaveSensor, camera, mount = false, dome = false, reported, fillReason, autoFocusName, meridianSkipped }: DraftFieldsProps) {
 	const [model, setModel] = useState('')
 	const [picked, setPicked] = useState(false)
 	// Whether no sensor size is typed, so a mono CFA means a sensor not declared rather than a mono one.
@@ -453,6 +456,7 @@ function DraftFields({ draft, onEdit, problems, onLeaveSensor, camera, mount = f
 				</>
 			)}
 			{mount && <MountLimitsFields draft={draft} onEdit={onEdit} problems={problems} onLeave={onLeaveSensor} checked={(problem, field) => <Checked problem={problem}>{field}</Checked>} meridianSkipped={meridianSkipped} />}
+			{dome && <EnclosureFields draft={draft} onEdit={onEdit} />}
 		</>
 	)
 }
@@ -634,8 +638,9 @@ function EquipmentEditor({ record, resolution, created, onClose, onClosed, onDir
 	const present = resolution !== undefined
 	const camera = record.kind === 'camera'
 	const mount = record.kind === 'mount'
+	const dome = record.kind === 'dome'
 	const kind = KIND_LABELS[record.kind].toLowerCase()
-	const { fields, problems } = checkDraft(equipment, record.id, draft, camera, mount)
+	const { fields, problems } = checkDraft(equipment, record.id, draft, camera, mount, dome)
 	const dirty = !sameDraft(draft, draftOf(record))
 	useDirty(dirty, onDirtyChange)
 	const usage = summary?.cameras.find((entry) => entry.cameraId === record.id)
@@ -710,7 +715,7 @@ function EquipmentEditor({ record, resolution, created, onClose, onClosed, onDir
 						)
 				}}
 			>
-				<DraftFields draft={draft} onEdit={edit} problems={sensorLeft ? problems : { name: problems.name }} onLeaveSensor={() => setSensorLeft(true)} camera={camera} mount={mount} reported={reported} fillReason={fillReasonOf(runtimeDevice, reported)} meridianSkipped={meridianSkipped} />
+				<DraftFields draft={draft} onEdit={edit} problems={sensorLeft ? problems : { name: problems.name }} onLeaveSensor={() => setSensorLeft(true)} camera={camera} mount={mount} dome={dome} reported={reported} fillReason={fillReasonOf(runtimeDevice, reported)} meridianSkipped={meridianSkipped} />
 				<div className="flex flex-col gap-1">
 					<Checkbox label="Archived" checked={draft.archived} onChange={(archived) => edit({ archived })} />
 					<Notice>An archived equipment is no longer offered in the Equipment Setup and the imports; what refers to it keeps it.</Notice>

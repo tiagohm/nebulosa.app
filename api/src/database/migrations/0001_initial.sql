@@ -65,6 +65,9 @@ CREATE TABLE equipment (
 	-- Limits of a mount as declared (MountLimitDeclaration): minimum and maximum altitude and declination, in degrees; NULL
 	-- when nobody declared them.
 	limits TEXT CHECK (limits IS NULL OR json_valid(limits)),
+	-- Enclosure a dome declares (EnclosureDeclaration): a roll-off roof and the equipment ids of the mounts under it; NULL
+	-- for a dome, or when nobody declared it.
+	enclosure TEXT CHECK (enclosure IS NULL OR json_valid(enclosure)),
 	-- Whether it is hidden from the choices of the Equipment Setup and the imports (1) or not (0); what refers to it keeps it.
 	archived INTEGER NOT NULL CHECK (archived IN (0, 1)),
 	-- Position in the list, ascending.

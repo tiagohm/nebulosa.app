@@ -15,7 +15,7 @@ describe('draft', () => {
 
 	test('the draft of an equipment holds its fields as text, and compares field by field', () => {
 		const draft = draftOf({ name: 'A', notes: undefined, sensor: { width: 100, height: 50, cfa: 'RGGB' }, archived: true })
-		expect(draft).toEqual({ name: 'A', notes: '', width: '100', height: '50', pixelSize: '', cfa: 'RGGB', bits: '', minimumAltitude: '', maximumAltitude: '', minimumDeclination: '', maximumDeclination: '', pastMeridianMinutes: '', archived: true })
+		expect(draft).toEqual({ name: 'A', notes: '', width: '100', height: '50', pixelSize: '', cfa: 'RGGB', bits: '', minimumAltitude: '', maximumAltitude: '', minimumDeclination: '', maximumDeclination: '', pastMeridianMinutes: '', enclosure: 'dome', roofMounts: [], archived: true })
 		expect(sameDraft(draft, { ...draft })).toBe(true)
 		expect(sameDraft(draft, { ...draft, bits: '16' })).toBe(false)
 		expect(sensorBlank(emptyDraft('A'))).toBe(true)
@@ -43,6 +43,15 @@ describe('draft', () => {
 	test('a blank name is refused, and the sensor of a device that is not a camera is ignored', () => {
 		expect(checkDraft(inventory, 'new', emptyDraft('  '), false).problems).toEqual({ name: 'Enter a name' })
 		expect(checkDraft(inventory, 'new', { ...emptyDraft('Focuser'), width: 'x' }, false)).toEqual({ fields: { name: 'Focuser', archived: false }, problems: {} })
+	})
+
+	test('a dome declares a roll-off roof with the mounts under it; a dome or another kind declares none', () => {
+		const roof = { ...emptyDraft('Roof'), enclosure: 'rollOffRoof' as const, roofMounts: ['eq6'] }
+		expect(checkDraft(inventory, 'new', roof, false, false, true).fields?.enclosure).toEqual({ kind: 'rollOffRoof', mounts: ['eq6'] })
+		expect(checkDraft(inventory, 'new', { ...roof, enclosure: 'dome' }, false, false, true).fields?.enclosure).toBeUndefined()
+		expect(checkDraft(inventory, 'new', roof, false, true).fields?.enclosure).toBeUndefined()
+		expect(draftOf({ name: 'Roof', enclosure: { kind: 'rollOffRoof', mounts: ['eq6'] }, archived: false })).toMatchObject({ enclosure: 'rollOffRoof', roofMounts: ['eq6'] })
+		expect(sameDraft(roof, { ...roof, roofMounts: [] })).toBe(false)
 	})
 
 	test('a mount declares each limit apart, within ±90° and a minimum at most its maximum; other kinds ignore them', () => {

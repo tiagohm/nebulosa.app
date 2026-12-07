@@ -50,7 +50,7 @@ Devices and operations:
 - **Alpaca server**: Integration Required, no `api` service and the Tools entry is planned.
 - **PHD2 guiding**: Integration Required.
 - **Safety monitor and weather station devices**: Implemented, read in [Equipment Control](equipment-control.md); a weather station is read only, never judged.
-- **Safety shutdown and interlocks**: Implemented, armed by the operator ([Safety](safety.md)).
+- **Safety shutdown and interlocks**: Implemented, armed by the operator; the roll-off roof interlock, declared on the dome's equipment, is always in force ([Safety](safety.md)).
 - **Dome slaving with geometry and the dome-ready gate**: Implemented, started by the operator ([Dome Slaving](dome-slaving.md)).
 - **Power and GPS devices**: Integration Required, not managed by `api`; their INDI vectors are reachable through [INDI Properties](indi-properties.md).
 

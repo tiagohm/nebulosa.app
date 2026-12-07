@@ -254,7 +254,7 @@ export function checkEquipmentFields(state: { readonly equipment: readonly Pick<
 	if (input.sensor && !validSensor(input.sensor)) return { ok: false, reason: 'sensor' }
 	const notes = input.notes?.trim()
 	const sensor = input.sensor && { width: input.sensor.width, height: input.sensor.height, ...(input.sensor.pixelSize !== undefined && { pixelSize: input.sensor.pixelSize }), ...(input.sensor.cfa && { cfa: input.sensor.cfa }), ...(input.sensor.bits !== undefined && { bits: input.sensor.bits }) }
-	return { ok: true, fields: { name, ...(notes && { notes }), ...(sensor && { sensor }), ...(input.limits && { limits: { ...input.limits } }), archived: input.archived } }
+	return { ok: true, fields: { name, ...(notes && { notes }), ...(sensor && { sensor }), ...(input.limits && { limits: { ...input.limits } }), ...(input.enclosure && { enclosure: { kind: input.enclosure.kind, mounts: [...input.enclosure.mounts] } }), archived: input.archived } }
 }
 
 // Saves the editable fields of an equipment edited from revision; the server publishes the result. Returns the error

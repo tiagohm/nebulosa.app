@@ -506,6 +506,24 @@ describe('inventory', () => {
 		expect(registry.save('mount', { name: 'EQ6', limits: { minimumAltitude: undefined }, archived: false, revision: 2 })).toEqual({ status: 'saved', value: expect.not.objectContaining({ limits: expect.anything() }) })
 		expect(harness(database).registry.mountLimits('mount')).toBeUndefined()
 	})
+
+	test('a save keeps a declared enclosure only for a dome, and a merge of a covered mount moves it under the roof', () => {
+		const { database, registry } = harness()
+		insertEquipment(database, 'dome', 'dome', 'Roof')
+		insertEquipment(database, 'mount', 'mount', 'EQ6')
+		insertEquipment(database, 'old', 'mount', 'Old EQ6')
+		const enclosure = { kind: 'rollOffRoof' as const, mounts: ['old'] }
+
+		expect(registry.save('dome', { name: 'Roof', enclosure, archived: false, revision: 1 })).toEqual({ status: 'saved', value: expect.objectContaining({ enclosure }) })
+		expect(registry.save('mount', { name: 'EQ6', enclosure, archived: false, revision: 1 })).toEqual({ status: 'saved', value: expect.not.objectContaining({ enclosure: expect.anything() }) })
+		expect(harness(database).registry.enclosureOf('dome')).toEqual(enclosure)
+		expect(registry.domesCovering('old')).toEqual(['dome'])
+		expect(registry.domesCovering('mount')).toEqual([])
+
+		expect(registry.merge('old', 'mount')).toMatchObject({ status: 'saved' })
+		expect(registry.enclosureOf('dome')).toEqual({ kind: 'rollOffRoof', mounts: ['mount'] })
+		expect(registry.domesCovering('mount')).toEqual(['dome'])
+	})
 })
 
 describe('routes', () => {

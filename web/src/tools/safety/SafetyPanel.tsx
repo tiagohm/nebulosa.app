@@ -65,10 +65,9 @@ function PolicySection({ monitor, arm, policy }: SafetyPanelProps) {
 			<Checkbox label="Park the mount" checked={preference.parkMount} disabled={!identity} onChange={(parkMount) => update({ parkMount })} />
 			<Checkbox label="Close the cover" checked={preference.closeCover} disabled={!identity} onChange={(closeCover) => update({ closeCover })} />
 			<Checkbox label="Close the dome shutter or roof" checked={preference.closeEnclosure} disabled={!identity} onChange={(closeEnclosure) => update({ closeEnclosure })} />
-			<Checkbox label="Roll-off roof" checked={preference.rollOffRoof} disabled={!identity} onChange={(rollOffRoof) => update({ rollOffRoof })} />
-			<Checkbox label="Park the dome" checked={preference.parkDome && !preference.rollOffRoof} disabled={!identity || preference.rollOffRoof} onChange={(parkDome) => update({ parkDome })} />
+			<Checkbox label="Park the dome" checked={preference.parkDome} disabled={!identity} onChange={(parkDome) => update({ parkDome })} />
 			<Checkbox label="Warm up the cameras" checked={preference.warmCameras} disabled={!identity || !mainCamera.device} onChange={(warmCameras) => update({ warmCameras })} />
-			{preference.rollOffRoof && <Notice>A roll-off roof closes only once the mount reports parked, and stays open over a mount that is not, so keep Park the mount on.</Notice>}
+			<Notice>A roll-off roof is declared on the equipment of the dome in the Inventory: it closes only over parked mounts, so keep Park the mount on, and it never parks.</Notice>
 			{preference.warmCameras && <Notice>The cameras warm up to the warm target of the cooling form of the main camera, at its rate.</Notice>}
 			{!identity && <Notice>The policy is remembered per safety monitor; assign one in Equipment Setup to edit it.</Notice>}
 			{changed && <Notice>The armed monitor uses another policy until this one is applied; a shutdown in progress keeps the policy it started with.</Notice>}

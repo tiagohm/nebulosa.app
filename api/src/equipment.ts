@@ -55,6 +55,15 @@ export interface MountLimitDeclaration {
 	readonly pastMeridianMinutes?: number
 }
 
+// Enclosure of a dome as declared by a person: a roll-off roof, which slides over the mounts under it, so it moves only while
+// each of them that is connected reports parked, and each of them unparks only under it open (SafetyInterlocks). A dome
+// declares none.
+export interface EnclosureDeclaration {
+	readonly kind: 'rollOffRoof'
+	// Equipment ids of the mounts under the roof.
+	readonly mounts: readonly string[]
+}
+
 // Fingerprint of a device bound to a record, with the evidence it was last seen with.
 export interface EquipmentIdentity {
 	// Canonical fingerprint (deviceFingerprint).
@@ -82,6 +91,8 @@ export interface EquipmentFields {
 	readonly sensor?: EquipmentSensor
 	// Declared limits of a mount; absent when nobody declared them.
 	readonly limits?: MountLimitDeclaration
+	// Declared enclosure of a dome; absent for a dome that is not a roll-off roof.
+	readonly enclosure?: EnclosureDeclaration
 	// Whether it is hidden from the choices of the Equipment Setup and the imports; what refers to it keeps it.
 	readonly archived: boolean
 }
@@ -302,6 +313,7 @@ interface EquipmentRow {
 	readonly notes: string | null
 	readonly sensor: string | null
 	readonly limits: string | null
+	readonly enclosure: string | null
 	readonly archived: number
 	readonly revision: number
 	readonly created_at: number
@@ -342,6 +354,7 @@ interface EquipmentEntry {
 	notes?: string
 	sensor?: EquipmentSensor
 	limits?: MountLimitDeclaration
+	enclosure?: EnclosureDeclaration
 	archived: boolean
 	revision: number
 	readonly createdAt: number
@@ -411,7 +424,7 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 		const { db } = this.database
 		const records = new Map<string, EquipmentEntry>()
 
-		for (const row of db.query<EquipmentRow, []>('SELECT equipment_id, kind, name, notes, sensor, limits, archived, revision, created_at FROM equipment ORDER BY sort_order, created_at').all()) {
+		for (const row of db.query<EquipmentRow, []>('SELECT equipment_id, kind, name, notes, sensor, limits, enclosure, archived, revision, created_at FROM equipment ORDER BY sort_order, created_at').all()) {
 			records.set(row.equipment_id, {
 				id: row.equipment_id,
 				kind: row.kind,
@@ -419,6 +432,7 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 				...(row.notes !== null && { notes: row.notes }),
 				...(row.sensor !== null && { sensor: JSON.parse(row.sensor) as EquipmentSensor }),
 				...(row.limits !== null && { limits: JSON.parse(row.limits) as MountLimitDeclaration }),
+				...(row.enclosure !== null && { enclosure: JSON.parse(row.enclosure) as EnclosureDeclaration }),
 				archived: row.archived === 1,
 				revision: row.revision,
 				createdAt: row.created_at,
@@ -465,6 +479,16 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 	// Returns the declared limits of a mount record, or undefined when it has none or is no record.
 	mountLimits(id: string): MountLimitDeclaration | undefined {
 		return this.#load().get(id)?.limits
+	}
+
+	// Returns the declared enclosure of a dome record, or undefined when it has none or is no record.
+	enclosureOf(id: string): EnclosureDeclaration | undefined {
+		return this.#load().get(id)?.enclosure
+	}
+
+	// Returns the ids of the dome records whose enclosure covers the mount record of id.
+	domesCovering(id: string): string[] {
+		return Array.from(this.#load().values()).flatMap((entry) => (entry.enclosure?.mounts.includes(id) ? [entry.id] : []))
 	}
 
 	// Returns the name of a record, or undefined.
@@ -624,7 +648,7 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 
 	// Edits the name, notes, declared sensor of a camera, declared limits of a mount, and archive flag of a record from
 	// revision. nameTaken when another record has the name without regard to case.
-	save(id: string, { name, notes, sensor, limits, archived, revision }: EquipmentSaveRequest, now: number = this.#now()): EquipmentOutcome<Equipment> {
+	save(id: string, { name, notes, sensor, limits, enclosure, archived, revision }: EquipmentSaveRequest, now: number = this.#now()): EquipmentOutcome<Equipment> {
 		const records = this.#load()
 		const entry = records.get(id)
 		if (!entry) return { status: 'notFound' }
@@ -633,11 +657,13 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 		if (records.values().some((other) => other.id !== id && other.name.toLowerCase() === trimmed.toLowerCase())) return { status: 'nameTaken' }
 		// Limits are kept only for a mount, and only when one of them is declared.
 		const declared = entry.kind === 'mount' && limits && Object.values(limits).some((value) => value !== undefined) ? structuredClone(limits) : undefined
+		// An enclosure is kept only for a dome.
+		const roof = entry.kind === 'dome' && enclosure ? structuredClone(enclosure) : undefined
 
 		this.database.write(() => {
 			this.database.db
-				.query('UPDATE equipment SET name = ?, notes = ?, sensor = ?, limits = ?, archived = ?, revision = ?, updated_at = ? WHERE equipment_id = ?')
-				.run(trimmed, notes || null, sensor === undefined || entry.kind !== 'camera' ? null : JSON.stringify(sensor), declared === undefined ? null : JSON.stringify(declared), archived ? 1 : 0, revision + 1, now, id)
+				.query('UPDATE equipment SET name = ?, notes = ?, sensor = ?, limits = ?, enclosure = ?, archived = ?, revision = ?, updated_at = ? WHERE equipment_id = ?')
+				.run(trimmed, notes || null, sensor === undefined || entry.kind !== 'camera' ? null : JSON.stringify(sensor), declared === undefined ? null : JSON.stringify(declared), roof === undefined ? null : JSON.stringify(roof), archived ? 1 : 0, revision + 1, now, id)
 		})
 
 		entry.name = trimmed
@@ -647,6 +673,8 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 		else delete entry.sensor
 		if (declared) entry.limits = declared
 		else delete entry.limits
+		if (roof) entry.enclosure = roof
+		else delete entry.enclosure
 		entry.archived = archived
 		entry.revision = revision + 1
 		const value = this.#published(entry)
@@ -702,6 +730,8 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 			// A sense both records learned keeps the one of into; the other one names a record that no longer exists.
 			db.query('DELETE FROM rotator_senses WHERE instr(equipment_key, ?) > 0').run(id)
 			db.query("UPDATE pointing_models SET mount = json_set(mount, '$.equipmentId', ?) WHERE json_extract(mount, '$.equipmentId') = ?").run(into, id)
+			// A roof that covered the mount merged away covers the one it was merged into.
+			db.query('UPDATE equipment SET enclosure = replace(enclosure, ?, ?) WHERE instr(enclosure, ?) > 0').run(id, into, id)
 
 			for (const table of ['profile_preferences', 'profile_camera_settings']) {
 				for (const row of db.query<{ rowid: number; value: string }, [string]>(`SELECT rowid, value FROM ${table} WHERE instr(value, ?) > 0`).all(id)) {

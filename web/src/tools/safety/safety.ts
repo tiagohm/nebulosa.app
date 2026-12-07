@@ -53,7 +53,7 @@ export function safetyPolicy(preference: SafetyPreference, cooling: CameraCoolin
 // Returns whether two policies are the same, the warm-up included.
 export function sameSafetyPolicy(a: SafetyPolicy, b: SafetyPolicy) {
 	const sameWarm = a.warm === b.warm || (!!a.warm && !!b.warm && a.warm.target === b.warm.target && a.warm.rate === b.warm.rate && a.warm.tolerance === b.warm.tolerance && a.warm.timeout === b.warm.timeout)
-	return sameWarm && a.unsafeDelay === b.unsafeDelay && a.safeDelay === b.safeDelay && a.parkMount === b.parkMount && a.closeCover === b.closeCover && a.closeEnclosure === b.closeEnclosure && a.parkDome === b.parkDome && a.rollOffRoof === b.rollOffRoof
+	return sameWarm && a.unsafeDelay === b.unsafeDelay && a.safeDelay === b.safeDelay && a.parkMount === b.parkMount && a.closeCover === b.closeCover && a.closeEnclosure === b.closeEnclosure && a.parkDome === b.parkDome
 }
 
 // Replaces the arms with a snapshot of the server, except those an event updated while it was in flight; the

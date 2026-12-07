@@ -7,10 +7,11 @@ import { CameraCommands } from './cameras'
 import { ConnectionManager } from './connection'
 import { CoverCommands } from './covers'
 import { DomeCommands } from './domes'
+import type { EnclosureDeclaration } from './equipment'
 import { IndiPropertyService } from './indi'
 import { MountCommands } from './mounts'
 import { OperationRegistry } from './operations'
-import { type SafetyArm, type SafetyEvent, SafetyInterlocks, type SafetyPolicy, SafetyService, type SafetyTransition } from './safety'
+import { type SafetyArm, type SafetyEquipment, type SafetyEvent, SafetyInterlocks, type SafetyPolicy, SafetyService, type SafetyTransition } from './safety'
 
 const disposables: Disposable[] = []
 
@@ -27,7 +28,7 @@ async function waitUntil(condition: () => boolean, timeout = 60000) {
 }
 
 // Policy of the tests: short delays, every action but the warm-up.
-const POLICY: SafetyPolicy = { unsafeDelay: 0.2, safeDelay: 0.5, parkMount: true, closeCover: true, closeEnclosure: true, parkDome: true, rollOffRoof: false }
+const POLICY: SafetyPolicy = { unsafeDelay: 0.2, safeDelay: 0.5, parkMount: true, closeCover: true, closeEnclosure: true, parkDome: true }
 
 let tokens = 0
 const token = () => `token-${tokens++}`
@@ -42,7 +43,15 @@ async function setup() {
 	const operations = new OperationRegistry(manager.devices, () => {})
 	disposables.push(operations)
 	const resolve = (connectionId: string) => manager.client(connectionId)
-	const interlocks = new SafetyInterlocks()
+	// The equipment of each device is the device itself, and the dome declares the roof a test sets over the mount.
+	const enclosure: { roof?: EnclosureDeclaration; domeId?: string } = {}
+	const equipment: SafetyEquipment = {
+		equipmentOf: (device) => device.id,
+		enclosureOf: (equipmentId) => (equipmentId === enclosure.domeId ? enclosure.roof : undefined),
+		domesCovering: (equipmentId) => (enclosure.domeId !== undefined && enclosure.roof?.mounts.includes(equipmentId) ? [enclosure.domeId] : []),
+		presentInterface: (equipmentId) => ({ connectionId: id, deviceId: equipmentId }),
+	}
+	const interlocks = new SafetyInterlocks(manager.devices, resolve, equipment)
 	const mounts = new MountCommands(
 		manager.devices,
 		resolve,
@@ -61,7 +70,7 @@ async function setup() {
 	disposables.push(mounts, domes, covers, cameras, cooling, indi)
 	const events: SafetyEvent[] = []
 	const guiding = { snapshot: () => ({ sessions: [] }), stop: () => Promise.resolve(new Response(null, { status: 204 })) }
-	const safety = new SafetyService(manager.devices, resolve, operations, { mounts, domes, covers, cooling, guiding }, (event) => events.push(event), { tickInterval: 50, preemptTimeout: 10000, preemptInterval: 20 })
+	const safety = new SafetyService(manager.devices, resolve, operations, { mounts, domes, covers, cooling, guiding }, interlocks, (event) => events.push(event), { tickInterval: 50, preemptTimeout: 10000, preemptInterval: 20 })
 	disposables.push(safety)
 	interlocks.bind(safety)
 	manager.listen((event) => safety.consume(event))
@@ -69,6 +78,9 @@ async function setup() {
 	const listed = manager.devices.list(client)
 	const idOf = (type: string) => listed.find((device) => device.type === type)!.id
 	const [mountId, domeId, coverId, cameraId, monitorId] = [idOf('mount'), idOf('dome'), idOf('cover'), idOf('camera'), idOf('safetyMonitor')]
+	enclosure.domeId = domeId
+	// Declares the dome a roll-off roof over the mount.
+	const declareRoof = () => (enclosure.roof = { kind: 'rollOffRoof', mounts: [mountId] })
 	for (const deviceId of [mountId, domeId, coverId, cameraId, monitorId]) manager.devices.switch(client, deviceId, true)
 	const mount = manager.devices.mount(client, mountId)!
 	const dome = manager.devices.device(client, 'dome', domeId)!
@@ -97,7 +109,7 @@ async function setup() {
 	}
 
 	const devices = { mount: { connectionId: id, deviceId: mountId }, dome: { connectionId: id, deviceId: domeId }, cover: { connectionId: id, deviceId: coverId }, cameras: [{ connectionId: id, deviceId: cameraId }] }
-	return { id, client, operations, mounts, domes, indi, safety, events, mount, dome, cover, camera, monitor, monitorId, condition, arm, transitions, open, devices }
+	return { id, client, operations, mounts, domes, indi, safety, events, mount, dome, cover, camera, monitor, monitorId, condition, arm, transitions, open, devices, declareRoof }
 }
 
 // Resolves the final state of an admitted command.
@@ -175,10 +187,11 @@ test('the shutdown takes the devices back from a capture and from a tool holding
 }, 180000)
 
 test('a roll-off roof stays open over a mount that is not parked, and the shutdown is incomplete', async () => {
-	const { id, safety, dome, monitorId, condition, arm, transitions, open, devices } = await setup()
+	const { id, safety, dome, monitorId, condition, arm, transitions, open, devices, declareRoof } = await setup()
 	await open()
+	declareRoof()
 
-	safety.arm(id, monitorId, { ...devices, policy: { ...POLICY, parkMount: false, closeCover: false, rollOffRoof: true } })
+	safety.arm(id, monitorId, { ...devices, policy: { ...POLICY, parkMount: false, closeCover: false } })
 	condition('UNSAFE')
 	await waitUntil(() => kinds(transitions()).includes('incomplete') || kinds(transitions()).includes('completed'), 120000)
 
@@ -228,22 +241,46 @@ test('an armed monitor refuses opening its dome while unsafe, never closing it, 
 	expect(await finished(domes.admitShutter(id, dome.id, { token: token(), open: true }))).toBe('succeeded')
 }, 120000)
 
-test('a roll-off roof moves only over a parked mount, and the mount unparks only under an open roof', async () => {
-	const { id, mounts, domes, safety, mount, dome, monitorId, operations, arm, devices } = await setup()
+test('a declared roll-off roof moves only over a parked mount, and the mount unparks only under it open, with Safety disarmed', async () => {
+	const { id, mounts, domes, mount, dome, operations, declareRoof } = await setup()
 	if (!mount.parked) expect(await finished(mounts.admitPark(id, mount.id, { token: token() }))).toBe('succeeded')
 	if (dome.parked) expect(await finished(domes.admitUnpark(id, dome.id, { token: token() }))).toBe('succeeded')
 	if (dome.shutterState !== 'CLOSED') expect(await finished(domes.admitShutter(id, dome.id, { token: token(), open: false }))).toBe('succeeded')
-	safety.arm(id, monitorId, { ...devices, policy: { ...POLICY, rollOffRoof: true } })
-	expect(arm()?.state).toBe('safe')
+	declareRoof()
 
-	expect(mounts.admitUnpark(id, mount.id, { token: token() })).toMatchObject({ ok: false, status: 409, code: 'unsafe', error: expect.stringContaining('open roll-off roof') })
+	expect(mounts.admitUnpark(id, mount.id, { token: token() })).toMatchObject({ ok: false, status: 409, code: 'unsafe', error: `${mount.name} unparks only under an open roll-off roof` })
 	expect(await finished(domes.admitShutter(id, dome.id, { token: token(), open: true }))).toBe('succeeded')
 	expect(await finished(mounts.admitUnpark(id, mount.id, { token: token() }))).toBe('succeeded')
 	await waitUntil(() => !mount.parked && operations.available(mount))
 
-	expect(domes.admitShutter(id, dome.id, { token: token(), open: false })).toMatchObject({ ok: false, status: 409, code: 'unsafe', error: expect.stringContaining('parked') })
+	expect(domes.admitShutter(id, dome.id, { token: token(), open: false })).toMatchObject({ ok: false, status: 409, code: 'unsafe', error: `A roll-off roof moves only over parked mounts: ${mount.name} is not parked` })
 	expect(domes.admitPark(id, dome.id, { token: token() })).toMatchObject({ ok: false, status: 409, code: 'unsafe' })
+
+	// A caller holding the roof under its reservation is held to it too.
+	const reserved = operations.arbiter.reserve({ id: 'sequence', kind: 'test' }, [{ key: resourceKey(dome), device: dome }])
+	if (!reserved.ok) throw new Error('not reserved')
+	expect(domes.admitShutter(id, dome.id, { token: token(), open: false }, { reservation: reserved.reservation })).toMatchObject({ ok: false, status: 409, code: 'unsafe' })
+	reserved.reservation.release()
+
+	expect(await finished(mounts.admitPark(id, mount.id, { token: token() }))).toBe('succeeded')
+	await waitUntil(() => mount.parked && operations.available(mount))
+	expect(await finished(domes.admitShutter(id, dome.id, { token: token(), open: false }))).toBe('succeeded')
 }, 120000)
+
+test('a shutdown parks the mount, then closes the declared roll-off roof over it, and never parks the roof', async () => {
+	const { id, safety, mount, dome, monitorId, condition, transitions, open, devices, arm, declareRoof } = await setup()
+	await open()
+	declareRoof()
+
+	safety.arm(id, monitorId, { ...devices, policy: { ...POLICY, closeCover: false } })
+	condition('UNSAFE')
+	await waitUntil(() => kinds(transitions()).includes('incomplete') || kinds(transitions()).includes('completed'), 120000)
+
+	expect(kinds(transitions())).toEqual(['unsafe', 'completed'])
+	expect(arm()?.steps.some((step) => step.kind === 'parkDome')).toBeFalse()
+	expect(mount.parked).toBeTrue()
+	expect(dome.shutterState).toBe('CLOSED')
+}, 180000)
 
 test('a written INDI vector that opens a guarded dome is refused like the command', async () => {
 	const { id, client, indi, safety, dome, monitorId, condition, arm, devices } = await setup()

@@ -1,4 +1,4 @@
-import type { Equipment, EquipmentFields, MountLimitDeclaration, MountState } from 'api'
+import type { EnclosureDeclaration, Equipment, EquipmentFields, MountLimitDeclaration, MountState } from 'api'
 import type { CfaPattern } from 'nebulosa/src/imaging/model/types'
 import { checkEquipmentFields } from './inventory'
 
@@ -28,8 +28,14 @@ export interface Draft {
 	readonly maximumDeclination: string
 	// Minutes of hour angle a German mount may track past the meridian, as typed; blank is not declared.
 	readonly pastMeridianMinutes: string
+	// Enclosure of a dome: a dome, or a roll-off roof over the mounts of roofMounts (equipment ids).
+	readonly enclosure: EnclosureKind
+	readonly roofMounts: readonly string[]
 	readonly archived: boolean
 }
+
+// Enclosure a dome record is: a dome, which declares nothing, or a declared roll-off roof.
+export type EnclosureKind = 'dome' | EnclosureDeclaration['kind']
 
 // Field of a draft that can hold a problem.
 export type DraftField = 'name' | 'width' | 'height' | 'pixelSize' | 'bits' | MountLimitField
@@ -71,7 +77,7 @@ export function typedNumber(text: string) {
 }
 
 // Returns the draft of an equipment.
-export function draftOf(record: Pick<Equipment, 'name' | 'notes' | 'sensor' | 'limits' | 'archived'>): Draft {
+export function draftOf(record: Pick<Equipment, 'name' | 'notes' | 'sensor' | 'limits' | 'enclosure' | 'archived'>): Draft {
 	const { limits } = record
 	return {
 		name: record.name,
@@ -86,18 +92,33 @@ export function draftOf(record: Pick<Equipment, 'name' | 'notes' | 'sensor' | 'l
 		minimumDeclination: numberText(limits?.minimumDeclination),
 		maximumDeclination: numberText(limits?.maximumDeclination),
 		pastMeridianMinutes: numberText(limits?.pastMeridianMinutes),
+		enclosure: record.enclosure?.kind ?? 'dome',
+		roofMounts: record.enclosure?.mounts ?? [],
 		archived: record.archived,
 	}
 }
 
 // Returns the draft of a new equipment named name, with nothing else declared.
 export function emptyDraft(name: string): Draft {
-	return { name, notes: '', width: '', height: '', pixelSize: '', cfa: MONO, bits: '', minimumAltitude: '', maximumAltitude: '', minimumDeclination: '', maximumDeclination: '', pastMeridianMinutes: '', archived: false }
+	return { name, notes: '', width: '', height: '', pixelSize: '', cfa: MONO, bits: '', minimumAltitude: '', maximumAltitude: '', minimumDeclination: '', maximumDeclination: '', pastMeridianMinutes: '', enclosure: 'dome', roofMounts: [], archived: false }
 }
 
 // Whether two drafts hold the same fields.
 export function sameDraft(a: Draft, b: Draft) {
-	return a.name === b.name && a.notes === b.notes && a.width === b.width && a.height === b.height && a.pixelSize === b.pixelSize && a.cfa === b.cfa && a.bits === b.bits && a.archived === b.archived && MOUNT_LIMIT_FIELDS.every((field) => a[field] === b[field])
+	return (
+		a.name === b.name &&
+		a.notes === b.notes &&
+		a.width === b.width &&
+		a.height === b.height &&
+		a.pixelSize === b.pixelSize &&
+		a.cfa === b.cfa &&
+		a.bits === b.bits &&
+		a.archived === b.archived &&
+		MOUNT_LIMIT_FIELDS.every((field) => a[field] === b[field]) &&
+		a.enclosure === b.enclosure &&
+		a.roofMounts.length === b.roofMounts.length &&
+		a.roofMounts.every((id) => b.roofMounts.includes(id))
+	)
 }
 
 // Whether a draft declares no sensor value at all, its CFA included.
@@ -115,7 +136,7 @@ function pixelsProblem(value: number | undefined) {
 // whole pixels above 0; its pixel size, when given, is above 0 µm, and its bit depth a whole 1 to 32 bits. A mount
 // declares each limit apart, an angle from −90° to 90° with a minimum at most its maximum, and the limit past the meridian
 // from MINIMUM_PAST_MERIDIAN_MINUTES to MAXIMUM_PAST_MERIDIAN_MINUTES minutes. Every field that is wrong gets its problem, not only the first.
-export function checkDraft(equipment: readonly Pick<Equipment, 'id' | 'name'>[], id: string, draft: Draft, camera: boolean, mount: boolean = false): DraftCheck {
+export function checkDraft(equipment: readonly Pick<Equipment, 'id' | 'name'>[], id: string, draft: Draft, camera: boolean, mount: boolean = false, dome: boolean = false): DraftCheck {
 	const problems: { [F in DraftField]?: string } = {}
 	const name = draft.name.trim()
 	const clash = name && equipment.find((entry) => entry.id !== id && entry.name.toLowerCase() === name.toLowerCase())
@@ -156,7 +177,8 @@ export function checkDraft(equipment: readonly Pick<Equipment, 'id' | 'name'>[],
 	if (Object.values(problems).some((problem) => problem !== undefined)) return { problems }
 	const sensor = declared && width !== undefined && height !== undefined ? { width, height, ...(pixelSize !== undefined && { pixelSize }), ...(draft.cfa !== MONO && { cfa: draft.cfa }), ...(bits !== undefined && { bits }) } : undefined
 	const declaredLimits = Object.keys(limits).length > 0 ? limits : undefined
-	const check = checkEquipmentFields({ equipment }, id, { name: draft.name, notes: draft.notes, ...(sensor && { sensor }), ...(declaredLimits && { limits: declaredLimits }), archived: draft.archived })
+	const enclosure: EnclosureDeclaration | undefined = dome && draft.enclosure === 'rollOffRoof' ? { kind: 'rollOffRoof', mounts: [...draft.roofMounts] } : undefined
+	const check = checkEquipmentFields({ equipment }, id, { name: draft.name, notes: draft.notes, ...(sensor && { sensor }), ...(declaredLimits && { limits: declaredLimits }), ...(enclosure && { enclosure }), archived: draft.archived })
 	if (check.ok) return { fields: check.fields, problems: {} }
 	return { problems: check.reason === 'sensor' ? { width: 'A sensor value is out of range' } : { name: check.reason === 'name' ? 'Enter a name' : 'Another equipment has this name' } }
 }

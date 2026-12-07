@@ -413,9 +413,9 @@ export type CameraExposureSettings = Pick<CaptureRequest, 'exposureTime' | 'gain
 // the whole sensor.
 export const DEFAULT_EXPOSURE_SETTINGS: CameraExposureSettings = { exposureTime: 1, gain: 0, offset: 0, binX: 1, binY: 1, subframe: false, x: 0, y: 0, width: 0, height: 0, frameFormat: '' }
 
-// Camera Acquisition form of one physical camera besides its exposure: the acquisition mode, the frame type, the output
-// the next capture starts with, and its dithering. Delay in seconds.
-export interface CameraAcquisitionSettings extends Pick<CaptureRequest, 'exposureMode' | 'count' | 'delay' | 'frameType' | 'output'> {
+// Camera Acquisition form of one physical camera besides its exposure: the acquisition mode, the frame type, the object
+// the frames are of, the output the next capture starts with, and its dithering. Delay in seconds.
+export interface CameraAcquisitionSettings extends Pick<CaptureRequest, 'exposureMode' | 'count' | 'delay' | 'frameType' | 'object' | 'output'> {
 	// Automatic dithering of the fixed and loop LIGHT captures; absent until edited, and then DEFAULT_DITHER_SETTINGS holds.
 	// Kept while a single exposure or another frame type is selected, which never dither.
 	dither?: CameraDitherSettings

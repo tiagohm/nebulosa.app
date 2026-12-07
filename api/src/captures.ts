@@ -1,6 +1,6 @@
 import { basename, join } from 'path'
 import { formatTemporal, TIMEZONE } from 'nebulosa/src/astronomy/time/temporal'
-import { type Camera, type CameraTransferFormat, CLIENT, type Client } from 'nebulosa/src/devices/indi/device'
+import { type Camera, type CameraTransferFormat, CLIENT, type Client, type PierSide } from 'nebulosa/src/devices/indi/device'
 import { type FailedOperationResult, failedOperationResult, type OperationFailureReason, type OperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { type ResourceReservation, resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { numericKeyword } from 'nebulosa/src/io/formats/fits/util'
@@ -36,7 +36,10 @@ import { type OperationRegistry, settledResult, type ToolInvocation } from './op
 // capture: while a frame of a camera is being decoded, only the newest of the frames arriving meanwhile is
 // kept for decoding next, so a fast loop previews fewer frames than it saves. Exposure and delay times are
 // in seconds in requests and microseconds in progress. The mount, focuser, filter wheel and rotator a request
-// names by id on the connection of the camera are snooped into the frame headers, never acquired.
+// names by id on the connection of the camera are snooped into the frame headers, never acquired. A filename template may
+// place frames in folders under the directory and name them by the request's object, the snooped filter and pier side, the
+// exposure, gain, and sensor temperature; a frame number another file already has is skipped. The object names the frame
+// in its record, never in the file.
 //
 // A fixed or loop LIGHT capture may dither between its frames (dithering.ts): the capture keeps the cadence, dithering
 // before the frame that follows each `everyFrames` frames taken, after the delay and never before the first frame or
@@ -92,8 +95,11 @@ export interface CaptureOutput {
 	// Absolute directory of the server saved frames go into; DEFAULT_CAPTURES_DIR when absent.
 	readonly directory?: string
 	// Name of each saved frame without its extension, with the placeholders {camera}, {type}, {date}
-	// (YYYY-MM-DD), {time} (HH-mm-ss-SSS), and {seq} (the frame number, from 0001), all in the server's local
-	// time at the moment the exposure is commanded; DEFAULT_FILENAME_TEMPLATE when absent.
+	// (YYYY-MM-DD), {time} (HH-mm-ss-SSS), and {seq} (the frame number, from 0001, after the numbers files already have),
+	// the date and time in the server's local time at the moment the exposure is commanded; {object} (the request's
+	// object), {filter} (the slot of the snooped wheel), {exposure} (such as 300s), {gain}, {temperature} (the sensor's,
+	// such as -10C), and {pierSide} (EAST or WEST of the snooped mount), empty when unknown. Each `/` starts a folder under
+	// the directory; DEFAULT_FILENAME_TEMPLATE when absent.
 	readonly filenameTemplate?: string
 	// Format the driver transfers and the frame is saved in.
 	readonly format: CaptureFormat
@@ -120,6 +126,9 @@ export interface CaptureSnoop {
 export interface CaptureRequest extends CaptureSettings {
 	// Destination of the frames.
 	readonly output: CaptureOutput
+	// Name of what the frames are of, such as a target; it fills {object} and is recorded with each frame, never written
+	// into the file. Absent names nothing.
+	readonly object?: string
 	// Devices snooped into the frame headers; absent snoops none.
 	readonly snoop?: CaptureSnoop
 	// Automatic dither between the frames of a fixed or loop LIGHT capture (see dithering.ts); absent, or on a single
@@ -439,6 +448,9 @@ interface ActiveCapture {
 	readonly frames: Map<number, FrameRecord>
 	// Generation of the exposure currently open.
 	generation: number
+	// Numbers the session's file names skipped because files of other sessions already had them, added to each generation,
+	// so the frames of a session keep counting after the files already in their folder.
+	fileOffset: number
 	// Reservation the capture was admitted under; such a capture already belongs to a tool and is never paused for another.
 	readonly invocation?: ToolInvocation
 	// Generation whose boundary dither already settled, so a gate run again for the same frame after a pause never dithers
@@ -485,7 +497,7 @@ export function sanitizeFileName(name: string) {
 	return sanitized.replace(/[. ]+$/, '')
 }
 
-// Fields a filename template is filled with.
+// Fields a filename template is filled with. An optional field that is absent fills its placeholder with nothing.
 export interface FrameNameFields {
 	// Camera name.
 	readonly camera: string
@@ -493,24 +505,59 @@ export interface FrameNameFields {
 	readonly type: string
 	// Instant the exposure is commanded, Unix milliseconds (UTC).
 	readonly time: number
-	// Frame number within the session, from 1.
+	// Number of the frame's file, from 1.
 	readonly generation: number
 	// Offset of the local time zone at time, in minutes east of UTC.
 	readonly timezoneOffset: number
+	// Name of what the frames are of, as the request gives it.
+	readonly object?: string
+	// Name of the filter in front of the sensor.
+	readonly filter?: string
+	// Exposure time, in seconds.
+	readonly exposure?: number
+	// Gain, in the driver's units.
+	readonly gain?: number
+	// Sensor temperature, in degrees Celsius.
+	readonly temperature?: number
+	// Side of the pier the mount points from.
+	readonly pierSide?: PierSide
 }
 
-// Fills a filename template with a frame's fields and sanitizes the result (see CaptureOutput for the
-// placeholders); an unknown placeholder is kept as written. Returns `frame` when nothing usable is left.
-export function frameName(template: string, { camera, type, time, generation, timezoneOffset }: FrameNameFields) {
+// Whether a filename template numbers its frames, so a name taken by another file can move on to the next number.
+export function numbersFrames(template: string) {
+	return template.includes('{seq}')
+}
+
+// Fills a filename template with a frame's fields (see CaptureOutput for the placeholders) and returns the relative path
+// of the frame without its extension: each part of the template separated by `/` is filled and sanitized on its own, so a
+// value never adds a folder, and a part left empty, `.`, or `..` is dropped, so the path never leaves its directory. An
+// unknown placeholder is kept as written. The file name is `frame` when nothing usable is left of the last part.
+export function frameName(template: string, { camera, type, time, generation, timezoneOffset, object, filter, exposure, gain, temperature, pierSide }: FrameNameFields) {
 	const values: Readonly<Record<string, string>> = {
 		camera,
 		type,
 		date: formatTemporal(time, 'YYYY-MM-DD', timezoneOffset),
 		time: formatTemporal(time, 'HH-mm-ss-SSS', timezoneOffset),
 		seq: String(generation).padStart(4, '0'),
+		object: object ?? '',
+		filter: filter ?? '',
+		exposure: exposure === undefined ? '' : `${Number(exposure.toFixed(3))}s`,
+		gain: gain === undefined ? '' : String(gain),
+		temperature: temperature === undefined ? '' : `${Math.round(temperature)}C`,
+		pierSide: pierSide === 'EAST' || pierSide === 'WEST' ? pierSide : '',
 	}
 
-	return sanitizeFileName(template.replaceAll(/\{(\w+)\}/g, (placeholder, key: string) => values[key] ?? placeholder)) || 'frame'
+	const parts = template.split('/')
+	const folders = parts
+		.slice(0, -1)
+		.map((part) => fillName(part, values))
+		.filter(Boolean)
+	return [...folders, fillName(parts.at(-1) ?? '', values) || 'frame'].join('/')
+}
+
+// Fills one part of a filename template and sanitizes it; empty when nothing usable is left.
+function fillName(part: string, values: Readonly<Record<string, string>>) {
+	return sanitizeFileName(part.replaceAll(/\{(\w+)\}/g, (placeholder, key: string) => values[key] ?? placeholder))
 }
 
 // Returns the names of the devices a request snoops on the connection of its camera, as the capture request of the
@@ -806,6 +853,7 @@ export class CameraCaptures implements Disposable {
 			camera,
 			frames: new Map(),
 			generation: 0,
+			fileOffset: 0,
 			ended: Promise.withResolvers(),
 			beforeFrame: options.beforeFrame,
 			token,
@@ -1075,11 +1123,41 @@ export class CameraCaptures implements Disposable {
 		this.listener({ type: 'capture:updated', session: capture.session })
 	}
 
-	// Resolves the file of a saved frame from the request's directory and template.
-	#framePath(capture: ActiveCapture, { generation, time, camera }: CameraFramePathRequest) {
-		const { output, frameType } = capture.session.request
-		const name = frameName(output.filenameTemplate ?? DEFAULT_FILENAME_TEMPLATE, { camera: camera.name, type: frameType, time, generation, timezoneOffset: TIMEZONE })
-		const path = join(output.directory || this.capturesDir, `${name}.${output.format === 'XISF' ? 'xisf' : 'fit'}`)
+	// Resolves the file of a saved frame from the request's directory and template, filled with the request's exposure and
+	// gain (the camera is configured only after), the sensor temperature, and the filter and pier side of the devices the
+	// request snoops; the exclusive write creates its folders. A number a file already has is skipped when the template numbers its frames,
+	// and the session keeps counting from there; otherwise the existing file fails the frame, as it is never replaced.
+	async #framePath(capture: ActiveCapture, { generation, time, camera }: CameraFramePathRequest) {
+		const { output, frameType, object, exposureTime, gain, snoop } = capture.session.request
+		const template = output.filenameTemplate ?? DEFAULT_FILENAME_TEMPLATE
+		const client = camera[CLIENT]
+		const wheel = client && snoop?.wheel ? this.devices.device(client, 'wheel', snoop.wheel) : undefined
+		const mount = client && snoop?.mount ? this.devices.device(client, 'mount', snoop.mount) : undefined
+		const fields = {
+			camera: camera.name,
+			type: frameType,
+			time,
+			timezoneOffset: TIMEZONE,
+			object,
+			exposure: exposureTime,
+			gain,
+			temperature: camera.hasThermometer ? camera.temperature : undefined,
+			filter: wheel?.connected ? slotName(wheel, wheel.position) : undefined,
+			pierSide: mount?.connected ? mount.pierSide : undefined,
+		}
+		const extension = output.format === 'XISF' ? 'xisf' : 'fit'
+		const directory = output.directory || this.capturesDir
+		const pathOf = () => join(directory, `${frameName(template, { ...fields, generation: generation + capture.fileOffset })}.${extension}`)
+
+		let path = pathOf()
+
+		if (numbersFrames(template)) {
+			while (await Bun.file(path).exists()) {
+				capture.fileOffset++
+				path = pathOf()
+			}
+		}
+
 		capture.frames.set(generation, { time, path, file: 'saving' })
 		capture.frames.delete(generation - FRAME_HISTORY)
 		this.#writes.set(path, { capture, generation })
@@ -1175,8 +1253,11 @@ export class CameraCaptures implements Disposable {
 			try {
 				const info = await this.images.openCapture(bytes, path === undefined ? `${cameraName} #${generation}` : basename(path), { connectionId, deviceId, frameId: `${sessionId}:${generation}`, time, path })
 				const bitpix = numericKeyword<number, undefined>(info.header, 'BITPIX', undefined)
-				const { width, height, channels, cfa, acquisition } = info
+				const { width, height, channels, cfa } = info
 				const file = path === undefined ? undefined : (capture.frames.get(generation)?.file ?? 'saving')
+				// The object of the request names the frame in its record, since it is never written into the file.
+				const { object } = capture.session.request
+				const acquisition = object ? { ...info.acquisition, object } : info.acquisition
 				preview.frame = { imageId: info.id, sessionId, connectionId, deviceId, generation, time, path, file, frameType: capture.session.request.frameType, width, height, channels, cfa, bitpix, acquisition }
 				this.frames.previewed(info, preview.frame, cameraName)
 				this.listener({ type: 'capture:frame', frame: preview.frame })

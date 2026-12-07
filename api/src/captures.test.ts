@@ -11,6 +11,7 @@ import { CameraCaptures, type CaptureEvent, type CaptureFrame, type CaptureFrame
 import { ConnectionManager } from './connection'
 import { AppDatabase } from './database'
 import type { CameraCapabilities } from './devices'
+import { slotName } from './focusoffsets'
 import { ImageStore } from './images'
 import { type OperationEvent, OperationRegistry } from './operations'
 
@@ -202,6 +203,47 @@ test('snoops the mount, focuser, filter wheel and rotator a request names by id,
 	snoop.mockRestore()
 })
 
+test('a template names a frame by its object and settings in folders, and numbers after the files already there', async () => {
+	const { id, cameraId, captures, frames, ended } = await setup()
+	const directory = mkdtempSync(join(root, 'identity-'))
+	const output = { mode: 'preview-save', directory, filenameTemplate: '{object}/{type}_{exposure}_{gain}_{seq}', format: 'FITS' } as const
+
+	captures.start(id, cameraId, request({ object: 'M 42', output }))
+	await waitUntil(ended)
+	await waitUntil(() => frames().some((frame) => frame.file === 'saved'))
+	expect(readdirSync(join(directory, 'M 42'))).toEqual(['LIGHT_0.05s_0_0001.fit'])
+	expect(frames().at(-1)?.acquisition).toMatchObject({ object: 'M 42' })
+
+	const second = await setup()
+	second.captures.start(second.id, second.cameraId, request({ exposureMode: 'fixed', count: 2, object: 'M 42', output }))
+	await waitUntil(second.ended)
+	expect(second.session()).toMatchObject({ phase: 'completed', saved: 2 })
+	expect(readdirSync(join(directory, 'M 42')).toSorted()).toEqual(['LIGHT_0.05s_0_0001.fit', 'LIGHT_0.05s_0_0002.fit', 'LIGHT_0.05s_0_0003.fit'])
+
+	// A template that does not number its frames never moves on: the existing file fails the frame.
+	const third = await setup()
+	third.captures.start(third.id, third.cameraId, request({ object: 'M 42', output: { ...output, filenameTemplate: '{object}/{type}_{exposure}_{gain}_0001' } }))
+	await waitUntil(third.ended)
+	expect(third.session()).toMatchObject({ phase: 'failed', saved: 0 })
+}, 60000)
+
+test('a template names a frame by the filter and the pier side of the devices the capture snoops', async () => {
+	const { manager, client, id, cameraId, captures, ended } = await setup()
+	const wheelId = manager.devices.list(client).find((device) => device.type === 'wheel')!.id
+	const mountId = manager.devices.list(client).find((device) => device.type === 'mount')!.id
+	manager.devices.switch(client, wheelId, true)
+	manager.devices.switch(client, mountId, true)
+	const wheel = manager.devices.device(client, 'wheel', wheelId)!
+	const mount = manager.devices.mount(client, mountId)!
+	await waitUntil(() => wheel.connected && wheel.count > 0 && mount.connected)
+	const directory = mkdtempSync(join(root, 'snooped-'))
+
+	captures.start(id, cameraId, request({ snoop: { wheel: wheelId, mount: mountId }, output: { mode: 'preview-save', directory, filenameTemplate: '{filter}_{pierSide}_{seq}', format: 'FITS' } }))
+	await waitUntil(ended)
+	const side = mount.pierSide === 'EAST' || mount.pierSide === 'WEST' ? mount.pierSide : ''
+	expect(readdirSync(directory)).toEqual([sanitizeFileName(`${slotName(wheel, wheel.position)}_${side}_0001`) + '.fit'])
+}, 60000)
+
 test('a failed write fails the capture, marks the frame file as failed, and leaves no file', async () => {
 	const { id, cameraId, captures, session, frames, ended } = await setup()
 	const blocker = join(mkdtempSync(join(root, 'blocked-')), 'not-a-directory')
@@ -276,8 +318,23 @@ test('fills a filename template with the frame fields', () => {
 	const fields = { camera: 'ZWO ASI2600MM', type: 'DARK', time, generation: 12, timezoneOffset: -180 }
 
 	expect(frameName('{date}_{time}_{camera}_{type}_{seq}', fields)).toBe('2026-10-19_18-05-07-089_ZWO ASI2600MM_DARK_0012')
-	expect(frameName('{camera}/{unknown}', fields)).toBe('ZWO ASI2600MM_{unknown}')
+	expect(frameName('{camera}_{unknown}', fields)).toBe('ZWO ASI2600MM_{unknown}')
 	expect(frameName('...', fields)).toBe('frame')
+})
+
+test('fills the identity of a frame and places it in folders that never leave the directory', () => {
+	const time = Date.UTC(2026, 9, 19, 21, 5, 7, 89)
+	const fields = { camera: 'ZWO ASI2600MM', type: 'LIGHT', time, generation: 3, timezoneOffset: -180, object: 'M 42', filter: 'Ha', exposure: 300, gain: 100, temperature: -9.6, pierSide: 'WEST' } as const
+
+	expect(frameName('{object}/{filter}/{type}_{seq}', fields)).toBe('M 42/Ha/LIGHT_0003')
+	expect(frameName('{object}_{exposure}_{gain}_{temperature}_{pierSide}', fields)).toBe('M 42_300s_100_-10C_WEST')
+	expect(frameName('{exposure}', { ...fields, exposure: 0.0501 })).toBe('0.05s')
+	// A value never adds a folder, and no part climbs out of the directory.
+	expect(frameName('{object}/{seq}', { ...fields, object: 'NGC 2070/Tarantula' })).toBe('NGC 2070_Tarantula/0003')
+	expect(frameName('/../{object}/./..//{seq}', fields)).toBe('M 42/0003')
+	expect(frameName('{object}/', fields)).toBe('M 42/frame')
+	// An unknown value is left empty, so is its folder.
+	expect(frameName('{object}/{filter}/{type}_{pierSide}', { camera: 'C', type: 'DARK', time, generation: 1, timezoneOffset: 0, pierSide: 'NEITHER' })).toBe('DARK_')
 })
 
 test('sanitizes a file name for every platform', () => {

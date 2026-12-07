@@ -143,6 +143,12 @@ test('starts a capture once, reports a refusal, and refreshes after a lost respo
 	expect(state.sessions[key]?.phase).toBe('exposing')
 })
 
+test('sends the object of the acquisition form trimmed, and none when blank', () => {
+	expect(captureRequest(DEFAULT_EXPOSURE_SETTINGS, { ...DEFAULT_ACQUISITION_SETTINGS, object: '  M 42 ' }).object).toBe('M 42')
+	expect('object' in captureRequest(DEFAULT_EXPOSURE_SETTINGS, { ...DEFAULT_ACQUISITION_SETTINGS, object: '   ' })).toBeFalse()
+	expect('object' in DEFAULT_REQUEST).toBeFalse()
+})
+
 test('composes the exposure settings and the acquisition form of a camera, fitted to its capabilities', () => {
 	const exposure = { ...DEFAULT_EXPOSURE_SETTINGS, exposureTime: 0.0001, gain: 500, binX: 8, binY: 8, subframe: true, x: 900, y: 0, width: 400, height: 200, frameFormat: 'RGB' }
 	const acquisition = { exposureMode: 'loop', count: DEFAULT_ACQUISITION_SETTINGS.count, delay: 3, frameType: 'FLAT', output: { mode: 'preview-save', format: 'XISF' } } as const

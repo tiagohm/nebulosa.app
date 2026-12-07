@@ -28,6 +28,9 @@ The registry gives every camera one place for its frames, keeps them reachable a
 
 - A frame belongs to a physical camera (its equipment, or the connection and device ids of a camera that cannot be identified), never a role, profile, tool, or operation; a disconnected camera keeps its frames but loses its tab, which comes back on reconnection with the saved or held frame it showed.
 - A frame becomes saved only once its write succeeds; saved rows are never pruned and no file is deleted with them.
+- A filename template can place frames in folders under the output directory, never outside it, and no file is ever replaced: a frame number another file already has is skipped, while a template without a number fails the frame instead.
+- The object of a capture names its frames and is kept in their records, but it is not written into the file header, so the tools that read headers, such as Image Stacking and the Calibration Library, do not see it.
+- The filter and the pier side that name a frame are those the snooped devices report when its file is named, before its exposure.
 - After a restart no camera has a latest frame and only saved frames are available; a previewed-only frame can be opened only while it is the latest of its camera or leased.
 - Opening a frame never substitutes another one, and the preview may skip frames of a loop.
 - Results are keyed by image id, so a frame reopened from its file shows none of the results of its first document.

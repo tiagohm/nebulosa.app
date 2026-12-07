@@ -122,7 +122,7 @@ const ORIGIN_LABELS: Readonly<Record<CaptureFrameOrigin, string>> = {
 	guiding: 'Guiding',
 }
 
-// Camera, origin, session, and storage of the frame a camera tab shows, as the capture frame registry describes it,
+// Camera, origin, session, object, and storage of the frame a camera tab shows, as the capture frame registry describes it,
 // and, for an Auto Focus frame, its measurement and the focuser position its session recorded, for a TPPA or iPolar
 // frame, the step of its session it was taken for, and for a DARV frame, the settings and outcome of its measurement.
 function CapturedFrame({ frame, selection }: CapturedFrameProps) {
@@ -201,6 +201,7 @@ function CapturedFrame({ frame, selection }: CapturedFrameProps) {
 				)}
 				<DataRow label="Frame of session">#{frame.generation}</DataRow>
 				<DataRow label="Frame type">{frame.frameType}</DataRow>
+				{frame.acquisition?.object && <DataRow label="Object">{frame.acquisition.object}</DataRow>}
 				<DataRow label="Captured">{formatZonedDateTime(frame.time, timeZone)}</DataRow>
 				<DataRow label="Frame ID">
 					<span title={frame.frameId} className="block truncate">

@@ -74,7 +74,13 @@ const FILENAME_TAGS: readonly (readonly [string, string])[] = [
 	['type', 'Frame type: LIGHT, DARK, FLAT, or BIAS'],
 	['date', 'Date the exposure started, as YYYY-MM-DD'],
 	['time', 'Time the exposure started, as HH-mm-ss-SSS'],
-	['seq', 'Frame number within the capture, from 0001'],
+	['seq', 'Frame number, from 0001, after the numbers the files already in the folder have'],
+	['object', 'Object of the capture'],
+	['filter', 'Filter of the Filter Wheel'],
+	['exposure', 'Exposure time, such as 300s'],
+	['gain', 'Gain'],
+	['temperature', 'Sensor temperature, such as -10C'],
+	['pierSide', 'Side of the pier, EAST or WEST'],
 ]
 
 // Largest frame count of a fixed capture.
@@ -205,6 +211,7 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 			{dithers && <DitheringSection camera={camera} acquisition={settings} devices={ditherDevices} session={session} running={running} locked={locked} outcome={dither} />}
 			<CameraSettings device={device} settings={exposure} capabilities={capabilities} disabled={locked} onChange={updateExposure} />
 			<CollapsibleSection id="images.camera-acquisition.output" title="Output">
+				<TextInput label="Object" placeholder="Name of the target" value={settings.object ?? ''} disabled={locked} onChange={(e) => update({ object: e.target.value || undefined })} />
 				<SegmentedControl options={OUTPUT_MODES} value={settings.output.mode} format={(mode) => OUTPUT_MODE_LABELS[mode]} disabled={locked} onChange={(mode) => updateOutput({ mode })} />
 				{settings.output.mode === 'preview-save' && (
 					<>
@@ -213,7 +220,7 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 							<IconButton icon="folder" label="Choose directory" disabled={locked} onClick={() => setChoosingDirectory(true)} />
 						</div>
 						<TextInput label="Filename template" placeholder="{date}_{time}_{camera}_{type}_{seq}" value={settings.output.filenameTemplate ?? ''} disabled={locked} onChange={(e) => updateOutput({ filenameTemplate: e.target.value || undefined })} />
-						<Notice>Existing files are never replaced.</Notice>
+						<Notice>Existing files are never replaced. A / in the template starts a folder under the directory.</Notice>
 						<Select label="Format" options={xisf ? (['FITS', 'XISF'] as const) : (['FITS'] as const)} value={xisf ? settings.output.format : 'FITS'} disabled={locked} onChange={(format) => updateOutput({ format })} />
 					</>
 				)}
@@ -229,6 +236,7 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 							</div>
 						))}
 					</dl>
+					<Notice>An unknown value, such as a filter without a Filter Wheel, is left empty. The object names the frames and their records, but is not written into the file.</Notice>
 				</CollapsibleSection>
 			)}
 			<FileExplorerModal

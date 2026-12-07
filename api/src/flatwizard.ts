@@ -793,7 +793,7 @@ export class FlatWizardSessions {
 			}
 
 			this.#update(session, { state: 'saving' })
-			const file = `${frameName(FILENAME_TEMPLATE.replace('{filter}', name.replaceAll(/[{}]/g, '')), { camera: cameraName, type: 'FLAT', time, generation: accepted.length + 1, timezoneOffset: TIMEZONE })}.fit`
+			const file = `${frameName(FILENAME_TEMPLATE, { camera: cameraName, type: 'FLAT', time, generation: accepted.length + 1, timezoneOffset: TIMEZONE, filter: name })}.fit`
 
 			try {
 				await publishFrame(staged, join(directory, file))

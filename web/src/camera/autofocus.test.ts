@@ -5,6 +5,7 @@ import { DEFAULT_EXPOSURE_SETTINGS, DEFAULT_AUTO_FOCUS_SETTINGS } from '../profi
 import { DEFAULT_STAR_REQUEST } from '../stars/stars'
 import {
 	autoFocusBlocker,
+	autoFocusExposure,
 	autoFocusFilter,
 	autoFocusFilterBlocker,
 	autoFocusFailureText,
@@ -276,4 +277,19 @@ test('the request reads the thermometer of the setup, and starts at the last foc
 	const last = autoFocusRequest({ ...DEFAULT_AUTO_FOCUS_SETTINGS, startAtLastFocus: true }, DEFAULT_STAR_REQUEST, DEFAULT_EXPOSURE_SETTINGS, FOCUSER, 100, {}, undefined, undefined, { coefficient: -120 })
 	expect(last).toMatchObject({ startAtLastFocus: true, coefficient: -120 })
 	expect('temperatureSource' in last).toBeFalse()
+})
+
+test('a filter with its own exposure is focused through with it while the wheel still names its slot so', () => {
+	const settings = { ...DEFAULT_AUTO_FOCUS_SETTINGS, exposureTime: 2, exposures: { 1: { name: 'Ha', exposure: 30 } } }
+	const wheel = { names: ['L', 'Ha', 'OIII'], position: 1 }
+	expect(autoFocusExposure(settings, wheel)).toBe(30)
+	expect(autoFocusExposure(settings, { ...wheel, position: 0 })).toBe(2)
+	expect(autoFocusExposure({ ...settings, focusFilter: 1 }, { ...wheel, position: 0 })).toBe(30)
+	expect(autoFocusExposure({ ...settings, focusFilter: 2 }, wheel)).toBe(2)
+	// A slot named otherwise now, or no wheel, takes the exposure of the form.
+	expect(autoFocusExposure(settings, { ...wheel, names: ['L', 'H-alpha'] })).toBe(2)
+	expect(autoFocusExposure(settings, undefined)).toBe(2)
+
+	const body = autoFocusRequest(settings, DEFAULT_STAR_REQUEST, DEFAULT_EXPOSURE_SETTINGS, FOCUSER, 100, {}, undefined, undefined, undefined, autoFocusExposure(settings, wheel))
+	expect(body.capture.exposureTime).toBe(30)
 })

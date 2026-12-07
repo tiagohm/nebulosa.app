@@ -1,7 +1,7 @@
 import type { ExecutorEligibility, FlipStrategyChoice, MeridianFlipExecution, MeridianFlipExecutionRequest, MeridianFlipExecutorPolicy, MeridianFlipMonitor, MeridianFlipStepOutcome, OperationDevice } from 'api'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { autoFocusFilter, autoFocusRequest, autoFocusStepSize } from '../../camera/autofocus'
+import { autoFocusExposure, autoFocusFilter, autoFocusRequest, autoFocusStepSize } from '../../camera/autofocus'
 import { cameraKey, captureRunning, captureRuntime, captureSnoop } from '../../camera/capture'
 import { targetCenteringRequest } from '../../camera/targetcentering'
 import { controlRuntime, deviceStateOf, watchedDeviceState } from '../../equipment-control/control'
@@ -115,7 +115,18 @@ export function MeridianFlipExecutorView({ mount, monitor }: { readonly mount: R
 				const setupWheel = roleDevice(activeSetup(profile), 'FILTER_WHEEL', deviceState)
 				const wheelState = setupWheel && deviceStateOf(control.states, 'wheel', setupWheel.id)
 				const filter = autoFocusFilter(focus, setupFocusOffsets(profile, wheelState?.connected ? wheelState : undefined, device.connectionId))
-				const { focuser: _focuser, ...request } = autoFocusRequest(focus, starDetectionSettings(profile.settings), roleExposureSettings(profile.settings, cameraIdentity, 'focus'), focuserDevice, stepSize, captureSnoop(activeSetup(profile)), capabilities, filter)
+				const { focuser: _focuser, ...request } = autoFocusRequest(
+					focus,
+					starDetectionSettings(profile.settings),
+					roleExposureSettings(profile.settings, cameraIdentity, 'focus'),
+					focuserDevice,
+					stepSize,
+					captureSnoop(activeSetup(profile)),
+					capabilities,
+					filter,
+					undefined,
+					autoFocusExposure(focus, wheelState?.connected ? wheelState : undefined),
+				)
 				autoFocus = request
 			}
 		}

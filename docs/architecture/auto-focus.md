@@ -31,6 +31,7 @@ Auto Focus gives the operator, and the automations that run unattended, a measur
 - Focusers that only move relatively are refused.
 - The web refuses a run whose first pass would leave the travel the focuser reports; a sweep that later extends past it fails. The session names that cause and a rejected curve apart from other failures, and says whether the focuser stands at its start position afterwards.
 - One frame per position, no repeated samples.
+- A filter of the setup's wheel may have an exposure of its own, used when the session focuses through it, its focus filter or else the filter in place; it keeps the name of the slot it was entered for, and a slot named otherwise takes the exposure of the form. The calibration of the focus offsets runs every filter with the exposure of the form.
 - The filter wheel is moved only to focus through a focus filter: both the focus filter and the filter in place need an offset, the wheel returns to the filter in place once the session ends, and a stop returns it only when it restores the start position.
 - A slew during a session goes unnoticed, since the mount is not held.
 - Sessions live in memory and do not survive a restart; only the outcome of a run that completed or failed is kept, never its frames, and a stopped run is not kept.

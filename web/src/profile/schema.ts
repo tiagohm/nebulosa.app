@@ -614,6 +614,18 @@ export interface AutoFocusSettings {
 	// Whether the session first moves the focuser to the best focus of the newest run of the Auto Focus history through
 	// the same filter, corrected to the present temperature; absent starts where the focuser stands.
 	startAtLastFocus?: boolean
+	// Exposure of the frames through a filter of the Equipment Setup's filter wheel, by 0-based slot, used instead of
+	// exposureTime when the session focuses through it; absent for a slot without one.
+	exposures?: Record<string, AutoFocusFilterExposure>
+}
+
+// Exposure of the Auto Focus frames through one slot of a filter wheel, with the name the slot had: a slot the wheel names
+// otherwise now takes the exposure of the form again.
+export interface AutoFocusFilterExposure {
+	// Name of the slot when the exposure was entered.
+	readonly name: string
+	// Exposure, in seconds; > 0.
+	readonly exposure: number
 }
 
 // Focus offset of one slot of a filter wheel, in steps of a focuser.

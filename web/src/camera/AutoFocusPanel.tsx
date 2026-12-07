@@ -6,7 +6,7 @@ import { type RoleAvailability, roleAvailability } from '../equipment/availabili
 import { setupDarkSlot } from '../equipment/darkfilter'
 import { DarkFilterGuard } from '../equipment/DarkFilterGuard'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
-import { filterSlotName } from '../equipment/filterslots'
+import { filterSlotName, sameFilterName } from '../equipment/filterslots'
 import { focusOffsetSnapshot, setupFocusOffsetTable } from '../equipment/focusoffsets'
 import { setupTemperatureCompensation, temperatureSourceDevice } from '../equipment/temperaturecompensation'
 import { type RoleDevice, useRoleDevice, useWatchedDevices } from '../equipment/useEquipment'
@@ -29,6 +29,7 @@ import { useNow } from '../useNow'
 import {
 	AUTO_FOCUS_STATE_LABELS,
 	autoFocusBlocker,
+	autoFocusExposure,
 	autoFocusFilter,
 	autoFocusFilterBlocker,
 	autoFocusFailureText,
@@ -122,6 +123,8 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 	const calibrating = key !== undefined && calibrationRunning(calibrations.sessions[key])
 	// The setup's Filter Wheel as it reports itself, with the focus offsets of the setup for it.
 	const wheelSlots = wheelState?.connected && wheelState.count > 0 ? wheelState : undefined
+	// Exposure of the frames of the next session, of the filter it focuses through when it has one.
+	const focusExposure = autoFocusExposure(settings, wheelSlots)
 	// The dark filter has no offset and is never a focus filter.
 	const dark = setupDarkSlot(profile, wheelSlots)
 	const offsets = wheelSlots && focuserDevice ? focusOffsetSnapshot(setupFocusOffsetTable(profile), wheelSlots, dark) : undefined
@@ -142,7 +145,7 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 
 	// Auto Focus request of the form, through the filter in place.
 	function request() {
-		return focuserDevice && autoFocusRequest(settings, detection, exposure, { connectionId: focuserDevice.connectionId, deviceId: focuserDevice.id }, stepSize, snoop, capabilities, undefined, temperature)
+		return focuserDevice && autoFocusRequest(settings, detection, exposure, { connectionId: focuserDevice.connectionId, deviceId: focuserDevice.id }, stepSize, snoop, capabilities, undefined, temperature, focusExposure)
 	}
 
 	function start() {
@@ -248,7 +251,7 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 				exposure={acquisition}
 				capabilities={capabilities}
 				defaultOpen={false}
-				summary={[formatExposureTime(running && session ? session.request.capture.exposureTime : settings.exposureTime), `${acquisition.binX}×${acquisition.binY}`, ...(filter ? [filter] : [])].join(' · ')}
+				summary={[formatExposureTime(running && session ? session.request.capture.exposureTime : focusExposure), `${acquisition.binX}×${acquisition.binY}`, ...(filter ? [filter] : [])].join(' · ')}
 				description={
 					<>
 						Frames are LIGHT, taken with the camera settings of the focus frames.
@@ -257,6 +260,30 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 				}
 			>
 				<ExposureTimeInput value={settings.exposureTime} exposure={capabilities?.exposure} units={EXPOSURE_UNITS} disabled={locked} onChange={(exposureTime) => update({ exposureTime })} />
+				{wheelSlots &&
+					Array.from({ length: wheelSlots.count }, (_, slot) => slot)
+						.filter((slot) => slot !== dark)
+						.map((slot) => {
+							const name = filterSlotName(wheelSlots, slot)
+							const entry = settings.exposures?.[slot]
+							const own = entry !== undefined && sameFilterName(entry.name, name)
+
+							// Gives the slot an exposure of its own, or takes the one of the form again.
+							function setOwn(exposure: number | undefined) {
+								const exposures = { ...settings.exposures }
+								if (exposure === undefined) delete exposures[slot]
+								else exposures[slot] = { name, exposure }
+								update({ exposures })
+							}
+
+							return (
+								<div key={slot} className="flex flex-col gap-1">
+									<Checkbox label={`Own exposure through ${name}`} checked={own} disabled={locked} onChange={(checked) => setOwn(checked ? settings.exposureTime : undefined)} />
+									{own && <ExposureTimeInput value={entry.exposure} exposure={capabilities?.exposure} units={EXPOSURE_UNITS} disabled={locked} onChange={(exposure) => setOwn(exposure)} />}
+								</div>
+							)
+						})}
+				{wheelSlots && <Notice>{`The next session exposes ${formatExposureTime(focusExposure)} through ${filterSlotName(wheelSlots, settings.focusFilter ?? wheelSlots.position)}; a filter without its own exposure takes the one above.`}</Notice>}
 			</CameraAcquisitionSection>
 			<CameraStarDetectionSection id="images.auto-focus.star-detection" device={device} defaultOpen={false} description={(detector) => <>Each frame is measured by the median HFD of its accepted stars with the Star Detection settings ({detector} detector). Frames are kept in memory only.</>} />
 		</>

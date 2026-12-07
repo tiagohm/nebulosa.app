@@ -2,7 +2,7 @@ import type { AutoFocusFilterRequest, AutoFocusRequest, AutoFocusSession, AutoFo
 import { nanoid } from 'nanoid'
 import { proxy } from 'valtio'
 import type { RoleAvailability } from '../equipment/availability'
-import { filterSlotName, type WheelSlots } from '../equipment/filterslots'
+import { filterSlotName, sameFilterName, type WheelSlots } from '../equipment/filterslots'
 import { focusOffsetDelta } from '../equipment/focusoffsets'
 import { formatPixelLength } from '../format'
 import { type ApiFetch, browserFetch, deviceUrl, jsonInit } from '../http'
@@ -216,13 +216,24 @@ export function autoFocusFilterBlocker(slot: number | undefined, offsets: readon
 	return undefined
 }
 
+// Returns the exposure of the Auto Focus frames, in seconds: the one of the slot the session focuses through (its focus
+// filter, else the slot the wheel stands at) when the form has one for that slot under the name the wheel reports now,
+// else the exposure of the form. Without a wheel, the exposure of the form.
+export function autoFocusExposure(settings: Pick<AutoFocusSettings, 'exposureTime' | 'exposures' | 'focusFilter'>, wheel: (Pick<WheelSlots, 'names'> & { readonly position: number }) | undefined): number {
+	if (!wheel) return settings.exposureTime
+	const slot = settings.focusFilter ?? wheel.position
+	const entry = settings.exposures?.[slot]
+	return entry && sameFilterName(entry.name, filterSlotName(wheel, slot)) ? entry.exposure : settings.exposureTime
+}
+
 // Builds the start request of the Auto Focus form of a camera for a focuser. The frames take the exposure time of the
 // form and the camera settings (gain, offset, binning, subframe, readout mode) of exposure, whose own exposure time is
 // never sent, fitted to the camera's capabilities as a capture is, and snoop the mount, filter wheel, and rotator of
 // snoop besides the focuser; they are measured with detection, the star detection request of the profile. stepSize is
 // the step size shown, in steps, and focusFilter the filter to focus through (autoFocusFilter), absent for the one in
 // place. temperature names the thermometer of the setup's temperature compensation, read at every sample, and its
-// coefficient, which corrects the last focus the form may start at.
+// coefficient, which corrects the last focus the form may start at; exposureTime is the exposure of the frames, in seconds
+// (autoFocusExposure), the form's when absent.
 export function autoFocusRequest(
 	settings: Readonly<AutoFocusSettings>,
 	detection: Readonly<StarDetectionRequest>,
@@ -233,12 +244,13 @@ export function autoFocusRequest(
 	capabilities?: CameraCapabilities,
 	focusFilter?: AutoFocusFilterRequest,
 	temperature?: Pick<AutoFocusRequest, 'temperatureSource' | 'coefficient'>,
+	exposureTime: number = settings.exposureTime,
 ): Omit<AutoFocusRequest, 'token'> {
 	const { detector, acceptance } = detection
 
 	return {
 		focuser,
-		capture: fitExposure({ ...exposure, exposureTime: settings.exposureTime }, capabilities),
+		capture: fitExposure({ ...exposure, exposureTime }, capabilities),
 		snoop: { mount: snoop.mount, wheel: snoop.wheel, rotator: snoop.rotator },
 		// The detector always measures with a grown aperture, the profile's or the default one.
 		detection: { acceptance: { ...acceptance }, detector: { ...detector, maximumRadius: detector.maximumRadius ?? DEFAULT_APERTURE_RADIUS } },

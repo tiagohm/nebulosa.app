@@ -10,6 +10,7 @@ import { searchExtrema } from 'nebulosa/src/astronomy/events/search'
 import { type VisibilityConstraints, visibilityWindows } from 'nebulosa/src/astronomy/events/visibility'
 import { airmassKastenYoung } from 'nebulosa/src/astronomy/formulas'
 import { meteorMoonIllumination } from 'nebulosa/src/astronomy/meteors/observation'
+import type { HorizonSample } from 'nebulosa/src/astronomy/observer/horizon'
 import { type GeographicPosition, localSiderealTime } from 'nebulosa/src/astronomy/observer/location'
 import { moonInterference, type ObservationScoreFactors, observationScore, observationScoreFactors } from 'nebulosa/src/astronomy/planning'
 import { greenwichApparentSiderealTime, precessionNutationMatrix, type Time, type TimeProviders, timeShift, timeToUnixMillis, timeUnix, ut1 } from 'nebulosa/src/astronomy/time/time'
@@ -24,6 +25,7 @@ import { geocentricOf, geographic, type SkyObserver, solarSystemSource } from '.
 import { type TimeSpan, zonedDate } from './sky/sun'
 import type { SolarSystemBodyCode } from './sky/types'
 import type { SpiceKernelSnapshot } from './spicekernels.runtime'
+import type { HorizonPoint } from './workspace'
 
 // Astronomy of the Observing Planner: the night of a site and civil evening date, and the analysis of one target over
 // it (visibility windows, display samples, culmination, reasons, and an explainable score). Fixed targets and major
@@ -121,12 +123,21 @@ export const OBSERVING_PRESETS: Readonly<Record<ObservingMode, ObservingConstrai
 	planetary: { mode: 'planetary', minimumAltitude: 25 * DEG2RAD, maximumSunAltitude: -6 * DEG2RAD, minimumContinuousMs: 900_000 },
 }
 
-// Observing site of an analysis: its place (degrees and meters), name, and the IANA zone that names its civil dates.
+// Observing site of an analysis: its place (degrees and meters), name, the IANA zone that names its civil dates, and its
+// local horizon of obstructions.
 export interface PlanningSite extends SkyObserver {
 	// Name shown for the site.
 	readonly name: string
 	// IANA time zone of the site's civil time.
 	readonly timeZone: string
+	// Local horizon of obstructions, degrees, sorted by azimuth; absent for the open sky. Every window keeps the target
+	// above it as well as above the minimum altitude.
+	readonly horizon?: readonly HorizonPoint[]
+}
+
+// Returns the key of the horizon of a site among nights and analyses: its points, or empty for the open sky.
+export function horizonKey(site: Pick<PlanningSite, 'horizon'>) {
+	return site.horizon && site.horizon.length > 0 ? JSON.stringify(site.horizon) : ''
 }
 
 // Request of one target's analysis.
@@ -417,6 +428,8 @@ export class PlanningNight {
 	readonly #snapshot: SpiceKernelSnapshot
 	// Instants at which the kernels must resolve every body of the night, Unix milliseconds.
 	readonly #probes: readonly number[]
+	// Local horizon of the site in radians, built on first use.
+	#horizon?: readonly HorizonSample[]
 
 	// Toolkit instant of a Unix time in milliseconds, with the night's Earth orientation.
 	time(time: number) {
@@ -445,7 +458,15 @@ export class PlanningNight {
 	// Key of the night among the nights of other sites and evenings: the site's place and zone, the evening date, and the
 	// kernel generation its states were chosen from.
 	get key() {
-		return `${this.site.latitude}|${this.site.longitude}|${this.site.elevation}|${this.site.timeZone}|${this.night.sun.localDate}|${this.#snapshot.generation}`
+		return `${this.site.latitude}|${this.site.longitude}|${this.site.elevation}|${this.site.timeZone}|${this.night.sun.localDate}|${this.#snapshot.generation}|${horizonKey(this.site)}`
+	}
+
+	// Local horizon of obstructions of the site, radians, for the window searches; undefined for the open sky.
+	get horizon(): readonly HorizonSample[] | undefined {
+		const points = this.site.horizon
+		if (!points || points.length === 0) return undefined
+		this.#horizon ??= points.map(({ azimuth, altitude }) => ({ azimuth: azimuth * DEG2RAD, minimumAltitude: altitude * DEG2RAD }))
+		return this.#horizon
 	}
 
 	// Stretches of the night with the Sun's center at or below a geometric altitude (radians), the planning scope of a
@@ -604,10 +625,11 @@ function scoreOptions(constraints: ObservingConstraints) {
 	return { minimumAltitude: constraints.minimumAltitude, maximumAirmass: constraints.maximumAirmass ?? SCORE_MAXIMUM_AIRMASS, scale: 100 } as const
 }
 
-// Visibility constraints of the toolkit for a set of planner constraints.
-function visibilityConstraints(constraints: ObservingConstraints): VisibilityConstraints {
+// Visibility constraints of the toolkit for a set of planner constraints and the local horizon of the site.
+function visibilityConstraints(constraints: ObservingConstraints, horizon: readonly HorizonSample[] | undefined): VisibilityConstraints {
 	return {
 		minimumAltitude: constraints.minimumAltitude,
+		horizon,
 		maximumAirmass: constraints.maximumAirmass,
 		maximumSunAltitude: constraints.maximumSunAltitude,
 		minimumMoonSeparation: constraints.minimumMoonSeparation,
@@ -623,10 +645,11 @@ function diagnose(night: PlanningNight, target: ResolvedTarget, constraints: Obs
 	const { minimumAltitude, maximumAirmass, maximumSunAltitude } = constraints
 
 	if (search({ maximumSunAltitude }).length === 0) return [maximumSunAltitude <= ASTRONOMICAL_TWILIGHT && night.night.sun.darkness.length === 0 ? 'noAstronomicalDarkness' : 'sunTooHigh']
-	if (search({ minimumAltitude }).length === 0) return ['belowMinimumAltitude']
-	if (maximumAirmass !== undefined && search({ minimumAltitude, maximumAirmass }).length === 0) return ['airmassTooHigh']
+	const { horizon } = night
+	if (search({ minimumAltitude, horizon }).length === 0) return ['belowMinimumAltitude']
+	if (maximumAirmass !== undefined && search({ minimumAltitude, maximumAirmass, horizon }).length === 0) return ['airmassTooHigh']
 
-	const dark = search({ minimumAltitude, maximumAirmass, maximumSunAltitude }).map((e) => timeToUnixMillis(e.end) - timeToUnixMillis(e.start))
+	const dark = search({ minimumAltitude, maximumAirmass, maximumSunAltitude, horizon }).map((e) => timeToUnixMillis(e.end) - timeToUnixMillis(e.start))
 	if (dark.length === 0) return ['notDuringDarkness']
 	if (all.length === 0) return ['moonTooClose']
 	if (dark.every((e) => e < constraints.minimumContinuousMs)) return ['windowTooShort']
@@ -642,7 +665,7 @@ export function analyzeTarget(night: PlanningNight, target: ResolvedTarget, requ
 	const constraints = moon ? { ...requested, minimumMoonSeparation: undefined } : requested
 	const step = target.step ?? SEARCH_STEP_DAYS
 	const sources = { sunAt: night.sunAt, moonAt: night.moonAt, step }
-	const all = visibilityWindows(target.directionAt, night.location, night.start, night.end, visibilityConstraints(constraints), sources).map((e) => ({ start: timeToUnixMillis(e.start), end: timeToUnixMillis(e.end) }))
+	const all = visibilityWindows(target.directionAt, night.location, night.start, night.end, visibilityConstraints(constraints, night.horizon), sources).map((e) => ({ start: timeToUnixMillis(e.start), end: timeToUnixMillis(e.end) }))
 	const stretches = all.filter((e) => e.end - e.start >= constraints.minimumContinuousMs)
 	const required = requestedDurationMs ?? constraints.minimumContinuousMs
 	const options = scoreOptions(constraints)

@@ -27,7 +27,7 @@ It answers what is worth observing tonight from the site, when, and for how long
 ## Rules and Limitations
 
 - Plans are documents, not runnable sequences: nothing here moves a device, changes the Sky clock, the profile, or a site, or starts an operation.
-- Altitudes are geometric: no refraction, horizon mask, or terrain is applied.
+- Altitudes are geometric, without refraction or terrain. A window also keeps the target above the horizon of a saved site, a copy of which a plan keeps; coordinates typed in have the open sky.
 - The score is a relative ranking heuristic, never a predicted signal-to-noise ratio, and never makes an unobservable target eligible; the presets are heuristics, not equipment limits.
 - A target the catalog or SBDB no longer knows stays unresolved, never replaced by another object or stored coordinates, and a moving body is never treated as fixed.
 - A minor body takes one source for the whole night; the two-body orbit of its elements ignores the planets, so no accuracy is promised for it.

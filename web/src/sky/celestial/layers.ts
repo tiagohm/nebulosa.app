@@ -1,3 +1,4 @@
+import { horizonMinimumAltitudeLookup } from 'nebulosa/src/astronomy/observer/horizon'
 import { DEG2RAD, PI, PIOVERTWO, TAU } from 'nebulosa/src/core/constants'
 import type { Point, Size } from 'nebulosa/src/math/numerical/geometry'
 import { clamp, type NumberArray } from 'nebulosa/src/math/numerical/math'
@@ -168,23 +169,36 @@ export class BackgroundLayer extends InternalLayer {
 	}
 }
 
-// Local horizon ring, projection boundary, cardinal points, and zenith.
+// Samples of the line of the local horizon of obstructions around the circle: one every 0.5° of azimuth.
+const OBSTRUCTION_STEPS = 720
+
+// Local horizon ring, the local horizon of obstructions of the observer with the band it hides above 0°, projection
+// boundary, cardinal points, and zenith.
 export class HorizonLayer extends InternalLayer {
 	private readonly point = new Float32Array(2)
 	private readonly previous = new Float32Array(2)
 	private path = new Path2D()
+	// Line of the obstructions, and the band between it and the 0° horizon, filled even-odd.
+	private obstruction = new Path2D()
+	private band = new Path2D()
 	private samplerState!: RenderState
 	private cachedRevision = -1
+	// Horizon of obstructions the obstruction paths were built for, and its lookup by azimuth (radians).
+	private cachedHorizon: RenderState['horizon'] = []
+	private altitudeAt?: (azimuth: number) => number
 
 	// Samples the horizon at azimuth t × 2π.
 	private readonly horizonSampler: ProjectedSampler = (t, out) => this.samplerState.projectHorizontalBaseSample(t * TAU, 0, out)
+	// Samples the horizon of obstructions at azimuth t × 2π.
+	private readonly obstructionSampler: ProjectedSampler = (t, out) => this.samplerState.projectHorizontalBaseSample(t * TAU, this.altitudeAt?.(t * TAU) ?? 0, out)
 
 	// Creates the horizon layer.
 	constructor() {
 		super('horizon', 10)
 	}
 
-	// Draws the projection boundary and labels, and in equatorial views the horizon line and fill below it.
+	// Draws the projection boundary and labels, in equatorial views the horizon line and fill below it, and in both the
+	// line of the obstructions with the band they hide above 0°, filled like the sky below the horizon.
 	render(ctx: CanvasRenderingContext2D, state: RenderState) {
 		ctx.fillStyle = state.theme.horizon.fillBelowHorizon
 		ctx.strokeStyle = state.theme.horizon.color
@@ -194,34 +208,55 @@ export class HorizonLayer extends InternalLayer {
 			drawProjectionBoundary(ctx, state)
 		}
 
-		if (state.coordinateSystem === 'horizontal') {
-			drawCardinalPoints(ctx, state)
-			drawZenithLabel(ctx, state)
-			return
-		}
-
 		this.ensurePath(state)
-		ctx.save()
-		applyBasePathTransform(ctx, state)
-		ctx.lineWidth = 0.9 / state.transform.k
+		const equatorial = state.coordinateSystem !== 'horizontal'
+		const obstructed = state.horizon.length > 0
+		const filled = state.theme.horizon.fillBelowHorizon !== TRANSPARENT
 
-		if (state.theme.horizon.fillBelowHorizon !== TRANSPARENT) {
-			ctx.fill(this.path)
+		if (equatorial || obstructed) {
+			ctx.save()
+			applyBasePathTransform(ctx, state)
+			ctx.lineWidth = 0.9 / state.transform.k
+
+			if (equatorial) {
+				if (filled) ctx.fill(this.path)
+				ctx.stroke(this.path)
+			}
+
+			if (obstructed) {
+				if (filled) ctx.fill(this.band, 'evenodd')
+				ctx.stroke(this.obstruction)
+			}
+
+			ctx.restore()
 		}
 
-		ctx.stroke(this.path)
-		ctx.restore()
 		drawCardinalPoints(ctx, state)
 		drawZenithLabel(ctx, state)
 	}
 
-	// Rebuilds the cached horizon path when projected geometry changed.
+	// Rebuilds the cached horizon paths when projected geometry or the horizon of obstructions changed.
 	private ensurePath(state: RenderState) {
-		if (this.cachedRevision === state.projectedGeometryRevision) return
+		if (this.cachedRevision === state.projectedGeometryRevision && this.cachedHorizon === state.horizon) return
 
 		this.samplerState = state
 		this.path = new Path2D()
 		drawClippedPolyline(this.path, state, 288, this.point, this.previous, this.horizonSampler)
+
+		if (this.cachedHorizon !== state.horizon) {
+			this.cachedHorizon = state.horizon
+			this.altitudeAt = state.horizon.length > 0 ? horizonMinimumAltitudeLookup(state.horizon.map(({ azimuth, altitude }) => ({ azimuth: azimuth * DEG2RAD, minimumAltitude: altitude * DEG2RAD }))) : undefined
+		}
+
+		this.obstruction = new Path2D()
+		this.band = new Path2D()
+
+		if (this.altitudeAt) {
+			drawClippedPolyline(this.obstruction, state, OBSTRUCTION_STEPS, this.point, this.previous, this.obstructionSampler)
+			drawClippedPolyline(this.band, state, OBSTRUCTION_STEPS, this.point, this.previous, this.obstructionSampler)
+			drawClippedPolyline(this.band, state, 288, this.point, this.previous, this.horizonSampler)
+		}
+
 		this.cachedRevision = state.projectedGeometryRevision
 	}
 }

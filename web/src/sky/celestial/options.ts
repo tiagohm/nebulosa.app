@@ -240,6 +240,7 @@ export function resolveOptions(options: CelestialOptions, time: number): Resolve
 		projection: validateProjection(options.projection ?? 'stereographic'),
 		coordinateSystem: options.coordinateSystem ?? 'horizontal',
 		observer: DEFAULT_OBSERVER,
+		horizon: [],
 		time,
 		stars: { ...DEFAULT_STAR_OPTIONS, ...options.stars },
 		referenceLines: mergeReferenceLines(options.referenceLines),

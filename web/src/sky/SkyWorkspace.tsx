@@ -87,6 +87,11 @@ export function SkyWorkspace() {
 		appliedObserver = key
 	}, [map, key])
 
+	// Draws the horizon of the active profile's site, which changes nothing else.
+	const horizon = observer?.horizon
+	const horizonKey = JSON.stringify(horizon ?? [])
+	useEffect(() => map.setHorizon(horizon), [map, horizonKey])
+
 	// Applies the display preferences of the active profile to the map, in place.
 	useEffect(() => {
 		map.applyDisplay(display)

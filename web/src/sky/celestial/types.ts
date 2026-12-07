@@ -31,6 +31,14 @@ export interface ObserverLocation {
 	elevation?: number
 }
 
+// Point of the local horizon of obstructions at the observer: the lowest altitude the sky is open at an azimuth.
+export interface ObserverHorizonPoint {
+	// Azimuth in degrees, north through east, [0, 360).
+	readonly azimuth: number
+	// Minimum altitude in degrees, [-90, 90].
+	readonly altitude: number
+}
+
 // Star entry for object-array catalog loading.
 export interface Star extends EquatorialCoordinate {
 	// Catalog identifier.
@@ -365,6 +373,8 @@ export interface ResolvedCelestialOptions {
 	readonly coordinateSystem: CoordinateSystem
 	// Observer location.
 	observer: ObserverLocation
+	// Local horizon of obstructions at the observer, sorted by azimuth; empty for the open sky.
+	horizon: readonly ObserverHorizonPoint[]
 	// Observation instant as Unix time in milliseconds (UTC).
 	time: number
 	// Star layer options.
@@ -454,6 +464,8 @@ export interface RenderState {
 	readonly time: number
 	// Observer location.
 	readonly observer: Readonly<ObserverLocation>
+	// Local horizon of obstructions at the observer; empty for the open sky.
+	readonly horizon: readonly ObserverHorizonPoint[]
 	// Map projection.
 	readonly projection: ProjectionType
 	// Frame the view is oriented in.

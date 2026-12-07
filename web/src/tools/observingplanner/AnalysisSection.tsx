@@ -123,7 +123,7 @@ export function AnalysisSection({ location, timeZone, onAdd }: AnalysisSectionPr
 						</Notice>
 					)}
 					{state.elementsError && <Notice error>{formatSentence(state.elementsError)}</Notice>}
-					{analysis.samples.length > 0 && <NightChart analysis={analysis} timeZone={timeZone} cursor={Math.min(cursor, analysis.samples.length - 1)} onCursor={setCursor} now={now} />}
+					{analysis.samples.length > 0 && <NightChart analysis={analysis} timeZone={timeZone} cursor={Math.min(cursor, analysis.samples.length - 1)} onCursor={setCursor} now={now} horizon={location?.horizon} />}
 					{analysis.target.kind === 'minorBody' && <MinorBodyDetails analysis={analysis} cursor={Math.min(cursor, analysis.samples.length - 1)} timeZone={timeZone} />}
 					<div className="grid gap-4 md:grid-cols-2">
 						<section className="flex flex-col gap-2 rounded-md border border-line-100 bg-base-100 p-4">

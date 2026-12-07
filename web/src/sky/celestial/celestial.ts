@@ -40,6 +40,7 @@ import type {
 	MilkyWayCoordinates,
 	MilkyWayStep,
 	MovingBody,
+	ObserverHorizonPoint,
 	ObserverLocation,
 	RenderState,
 	ResolvedCelestialOptions,
@@ -239,6 +240,16 @@ export class Celestial {
 			this.#options.observer = observer
 			this.queueUpdate()
 		}
+	}
+
+	// Sets the local horizon of obstructions at the observer, degrees, drawn by the horizon layer; empty or absent is the
+	// open sky. Redraws when it changed.
+	setHorizon(horizon: readonly ObserverHorizonPoint[] = []) {
+		const current = this.#options.horizon
+		if (current.length === horizon.length && current.every((point, index) => point.azimuth === horizon[index].azimuth && point.altitude === horizon[index].altitude)) return
+		this.#options.horizon = horizon.map(({ azimuth, altitude }) => ({ azimuth, altitude }))
+		this.#renderer.markDirty('horizon')
+		this.requestRender()
 	}
 
 	// Sets the faintest star magnitude projected and drawn.
@@ -1360,6 +1371,7 @@ export class Celestial {
 		state.dpr = this.#renderer.devicePixelRatio
 		state.time = options.time
 		state.observer = options.observer
+		state.horizon = options.horizon
 		state.projection = options.projection
 		state.coordinateSystem = options.coordinateSystem
 		state.transform = this.#transform

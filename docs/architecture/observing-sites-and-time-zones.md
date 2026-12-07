@@ -18,7 +18,7 @@ This mechanism gives them one source and one rule, so every screen of a profile 
 - The [Sky Map](sky-map.md), the [Sun Inspector](sun-inspector.md), the [Moon Inspector](moon-inspector.md), the [Observing Planner](observing-planner.md), the [Jupiter](jupiter-observing-planner.md), [Saturn](saturn-observing-planner.md), and [Planet](planet-observing-planner.md) Observing Planners, [Planetary Events](planetary-events.md), [Meteor Showers](meteor-showers.md), [Astro Weather](astro-weather.md), [Close Approaches](close-approaches.md), and [iPolar](ipolar.md) observe from the active site.
 - The [Solar Eclipse Map](solar-eclipse-map.md), the [Lunar Eclipse Map](lunar-eclipse-map.md), and the [Astronomical Time Converter](astronomical-time-converter.md) may choose a place and zone of their own, kept in tab memory.
 - The mount reports its own site, which equals a saved site only once Send Active Site to Mount wrote it.
-- The horizon of a site holds the mounts at its position through the [Mount Limits](mount-limits.md).
+- The horizon of a site holds the mounts at its position through the [Mount Limits](mount-limits.md), and the [Sky Map](sky-map.md) and the [Observing Planner](observing-planner.md) draw and keep it.
 
 ## Rules and Limitations
 

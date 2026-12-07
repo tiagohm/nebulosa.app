@@ -26,6 +26,7 @@ import {
 	overwritePlan,
 	planDocument,
 	planLabel,
+	planningSite,
 	planSaveStatus,
 	previewKey,
 	previewPlan,
@@ -465,4 +466,13 @@ test('time-axis labels fall on the even hours of the display zone', () => {
 	expect(hourLabels(start, end, 2, 'Asia/Kolkata')).toEqual([Date.UTC(2026, 0, 15, 12, 30), Date.UTC(2026, 0, 15, 14, 30), Date.UTC(2026, 0, 15, 16, 30)])
 	expect(hourLabels(start, end, 2, 'America/St_Johns')).toEqual([Date.UTC(2026, 0, 15, 13, 30), Date.UTC(2026, 0, 15, 15, 30), Date.UTC(2026, 0, 15, 17, 30)])
 	expect(hourLabels(start, end, 2, 'America/New_York')).toEqual([Date.UTC(2026, 0, 15, 13), Date.UTC(2026, 0, 15, 15), Date.UTC(2026, 0, 15, 17)])
+})
+
+describe('planning site', () => {
+	test('a saved site carries its horizon, and coordinates typed in the open sky', () => {
+		const horizon = [{ azimuth: 90, altitude: 30 }]
+		expect(planningSite({ ...SITE, horizon })).toEqual({ ...SITE, horizon })
+		expect(planningSite({ ...SITE, horizon: [] })).toEqual(SITE)
+		expect(planningSite({ latitude: 1, longitude: 2, elevation: 3, timeZone: 'UTC' })).toEqual({ name: 'Coordinates entered', latitude: 1, longitude: 2, elevation: 3, timeZone: 'UTC' })
+	})
 })

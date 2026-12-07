@@ -42,7 +42,7 @@ Devices and operations:
 - **Mount pointing model**: Implemented ([Mount Pointing Model](mount-pointing-model.md)).
 - **Mount remote control (LX200, Stellarium)**: Implemented ([Mount Remote Control](mount-remote-control.md)).
 - **Meridian flip**: Implemented ([Meridian Flip](meridian-flip.md), [Meridian Flip Monitor](meridian-flip-monitor.md), [Meridian Flip Executor](meridian-flip-executor.md)).
-- **Mount limits and custom horizon**: Partial, enforced on every slew and while tracking; no planning tool reads the horizon yet ([Mount Limits](mount-limits.md)).
+- **Mount limits and custom horizon**: Partial, enforced on every slew and while tracking, and the horizon drawn by the [Sky Map](sky-map.md) and kept by the [Observing Planner](observing-planner.md); the other planners use a fixed minimum altitude ([Mount Limits](mount-limits.md)).
 - **Observatory cameras**: Implemented ([Observatory Cameras](observatory-cameras.md)).
 - **Alpaca server**: Integration Required, no `api` service and the Tools entry is planned.
 - **PHD2 guiding**: Integration Required.

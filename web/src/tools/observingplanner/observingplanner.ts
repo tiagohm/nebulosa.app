@@ -347,7 +347,8 @@ function errorMessage(error: unknown) {
 
 // Returns the planning site of a location.
 export function planningSite(location: SiteLocation): PlanningSite {
-	return { name: location.name ?? 'Coordinates entered', latitude: location.latitude, longitude: location.longitude, elevation: location.elevation, timeZone: location.timeZone }
+	const horizon = location.horizon && location.horizon.length > 0 ? location.horizon.map(({ azimuth, altitude }) => ({ azimuth, altitude })) : undefined
+	return { name: location.name ?? 'Coordinates entered', latitude: location.latitude, longitude: location.longitude, elevation: location.elevation, timeZone: location.timeZone, ...(horizon && { horizon }) }
 }
 
 // Returns the civil date of tonight's evening in a zone: the date of twelve hours ago, since a night belongs to the evening

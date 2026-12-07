@@ -1,5 +1,7 @@
-import type { ObservingSample, TargetAnalysis } from 'api'
-import type { KeyboardEvent, MouseEvent } from 'react'
+import type { HorizonPoint, ObservingSample, TargetAnalysis } from 'api'
+import { horizonMinimumAltitudeLookup } from 'nebulosa/src/astronomy/observer/horizon'
+import { DEG2RAD } from 'nebulosa/src/core/constants'
+import { type KeyboardEvent, type MouseEvent, useMemo } from 'react'
 import { formatClockTime, formatDegrees, formatFixed, formatFullTurn } from '../../format'
 import { CHART_TEXT_PX, useFrameWidth } from '../../ui/chart'
 import { ChartLegend, LegendItem } from '../../ui/ChartLegend'
@@ -10,7 +12,8 @@ import { formatScore } from './format'
 import { hourLabels, nearestSample } from './observingplanner'
 
 // Chart of a target over a night: its geometric altitude and the Moon's against time, over bands of how dark the sky is,
-// with the windows shaded, the minimum altitude drawn, and a line at the current time while the night shown contains it. The lines join the display samples of the server; the windows
+// with the windows shaded, the minimum altitude drawn, the local horizon of the site at the azimuth of the target with the
+// sky it hides below it, and a line at the current time while the night shown contains it. The lines join the display samples of the server; the windows
 // are the exact crossings, never read from the samples. A sample is chosen by a click or with the arrow keys, Home, and
 // End, never by hovering, and its values are listed below the chart.
 
@@ -41,6 +44,10 @@ const MOON_DASH = '5 4'
 const MINIMUM_STROKE = 'var(--color-ink-200)'
 const MINIMUM_DASH = '1.5 3'
 
+// Stroke and fill of the local horizon, the obstructions at the azimuth of the target.
+const HORIZON_STROKE = 'var(--color-ink-300)'
+const HORIZON_FILL = 'var(--color-base-300)'
+
 // Hours between two labels of the time axis.
 const LABEL_HOURS = 2
 
@@ -55,6 +62,8 @@ export interface NightChartProps {
 	readonly onCursor: (index: number) => void
 	// Current time, Unix milliseconds, drawn as a line while the night shown contains it.
 	readonly now: number
+	// Local horizon of the site, degrees, sorted by azimuth; absent for the open sky.
+	readonly horizon?: readonly HorizonPoint[]
 }
 
 // Path through the samples of a quantity, in viewBox units; a sample without the quantity breaks the line.
@@ -77,8 +86,10 @@ function linePath(samples: readonly ObservingSample[], x: (time: number) => numb
 }
 
 // Chart of a target over a night.
-export function NightChart({ analysis, timeZone, cursor, onCursor, now }: NightChartProps) {
+export function NightChart({ analysis, timeZone, cursor, onCursor, now, horizon }: NightChartProps) {
 	const { samples, night, windows, constraints, summary } = analysis
+	// Minimum altitude the sky is open at an azimuth, radians, or undefined for the open sky.
+	const obstruction = useMemo(() => (horizon && horizon.length > 0 ? horizonMinimumAltitudeLookup(horizon.map(({ azimuth, altitude }) => ({ azimuth: azimuth * DEG2RAD, minimumAltitude: altitude * DEG2RAD }))) : undefined), [horizon])
 	const [frame, measured] = useFrameWidth()
 	const width = Math.max(MIN_WIDTH, measured)
 	const { start, end } = night.display
@@ -151,6 +162,11 @@ export function NightChart({ analysis, timeZone, cursor, onCursor, now }: NightC
 						</text>
 					))}
 					<g clipPath="url(#observing-plot)">
+						{obstruction && samples.length > 1 && (
+							<path d={`${linePath(samples, x, y, (e) => obstruction(e.azimuth))}L${x(samples.at(-1)!.time).toFixed(1)},${MARGIN.top + plotHeight} L${x(samples[0].time).toFixed(1)},${MARGIN.top + plotHeight} Z`} fill={HORIZON_FILL} fillOpacity={0.7} stroke={HORIZON_STROKE} strokeWidth={1}>
+								<title>Local horizon at the azimuth of the target</title>
+							</path>
+						)}
 						<path d={linePath(samples, x, y, (e) => e.moonAltitude)} fill="none" stroke={MOON_STROKE} strokeWidth={1.5} strokeDasharray={MOON_DASH} />
 						<path d={linePath(samples, x, y, (e) => e.altitude)} fill="none" stroke="var(--color-accent)" strokeWidth={2} />
 						{summary.culminationAt !== undefined && summary.culminationAltitude !== undefined && summary.culminationAt >= start && summary.culminationAt <= end && <circle cx={x(summary.culminationAt)} cy={y(summary.culminationAltitude)} r={3.5} fill="var(--color-accent)" />}
@@ -176,6 +192,11 @@ export function NightChart({ analysis, timeZone, cursor, onCursor, now }: NightC
 				<LegendItem label="minimum altitude">
 					<line x1="0" y1="5" x2="16" y2="5" stroke={MINIMUM_STROKE} strokeDasharray={MINIMUM_DASH} />
 				</LegendItem>
+				{obstruction && (
+					<LegendItem label="horizon">
+						<rect x="0" y="2" width="16" height="8" fill={HORIZON_FILL} fillOpacity={0.7} stroke={HORIZON_STROKE} strokeWidth="1" />
+					</LegendItem>
+				)}
 				<LegendItem label="window">
 					<rect x="0" y="0" width="16" height="10" fill="url(#observing-window)" opacity={0.6} />
 				</LegendItem>

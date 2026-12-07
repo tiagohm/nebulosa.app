@@ -30,6 +30,18 @@ describe('save', () => {
 		expect(store.get('p1')!.items).toEqual([FIELD, { ...M42, scheduledStartAt: 5 }])
 	})
 
+	test('keeps the copy of the horizon of the site, and none for the open sky', () => {
+		const { store } = setup()
+		const horizon = [
+			{ azimuth: 90, altitude: 30 },
+			{ azimuth: 270, altitude: 5 },
+		]
+		store.save('p1', { ...PLAN, site: { ...SITE, horizon } })
+		expect(store.get('p1')!.site).toEqual({ ...SITE, horizon })
+		store.save('p1', { ...PLAN, revision: 1 })
+		expect(store.get('p1')!.site).toEqual(SITE)
+	})
+
 	test('refuses an outdated revision and keeps the stored plan', () => {
 		const { store } = setup()
 		store.save('p1', PLAN)

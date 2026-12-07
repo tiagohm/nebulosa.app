@@ -7,7 +7,7 @@ import { type FramePoint, framePolygon, isFraming, type OpticalConfiguration, re
 import { formatFieldSize } from '../framing/OpticsFields'
 import { type GeographicLocation, locationKey, siteObserver } from '../location/site'
 import { spiceKernelsState } from '../tools/spicekernels/spicekernels'
-import { Celestial, type CelestialObject, type CelestialOptions, type ConstellationLine, type CoordinateSystem, type MovingBody, type MovingBodyType, type RenderState, type SelectionTarget } from './celestial/celestial'
+import { Celestial, type CelestialObject, type CelestialOptions, type ConstellationLine, type CoordinateSystem, type MovingBody, type MovingBodyType, type ObserverHorizonPoint, type RenderState, type SelectionTarget } from './celestial/celestial'
 import { SKY_REALTIME_TICK_MS, type SkyClockMode, skyClock, skyTime } from './clock'
 import { applySkyDisplay, MAP_STAR_MAGNITUDE_LIMIT, type SkyDisplaySettings } from './display'
 import { fromDate, type ImageFootprint, ofDateMatrix, outlineLabel, type ScreenPoint, type SkyCoordinateIntent, type SkyPoint, toDate } from './footprint'
@@ -661,6 +661,11 @@ export class Planetarium {
 	// Computes the map data again for an instant (Unix milliseconds) more than MAP_DATA_EPOCH_MS from the data's.
 	#followEpoch(time: number) {
 		if (this.#dataTime !== undefined && !mapDataCovers(this.#dataTime, time)) this.#showEpoch(time)
+	}
+
+	// Draws the local horizon of obstructions of the observer, degrees; absent or empty is the open sky.
+	setHorizon(horizon?: readonly ObserverHorizonPoint[]) {
+		this.celestial.setHorizon(horizon)
 	}
 
 	// Follows an observer: its location on the map and in the requests of bodies and selections.

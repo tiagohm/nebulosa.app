@@ -987,6 +987,8 @@ CREATE TABLE observing_plans (
 	longitude REAL NOT NULL CHECK (longitude BETWEEN -180 AND 180),
 	elevation REAL NOT NULL CHECK (elevation BETWEEN -500 AND 9000),
 	time_zone TEXT NOT NULL CHECK (length(time_zone) > 0),
+	-- Copy of the local horizon of the site (HorizonPoint[], degrees); NULL for the open sky.
+	horizon TEXT CHECK (horizon IS NULL OR json_valid(horizon)),
 	-- Base constraints of the items: the mode, the minimum geometric altitude of the target in radians, the maximum
 	-- Kasten–Young airmass (none when null), the maximum geometric altitude of the Sun in radians, the minimum
 	-- target–Moon separation in radians while the Moon is up (none when null), and the shortest continuous window in

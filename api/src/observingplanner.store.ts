@@ -1,5 +1,6 @@
 import type { AppDatabase } from './database'
 import type { ObservingConstraints, ObservingMode, ObservingTargetRef, PlanningBodyCode, PlanningSite } from './observingplanner.astronomy'
+import type { HorizonPoint } from './workspace'
 
 // Night plans of the Observing Planner in the operational database (observing_plans and observing_plan_items): what the
 // operator chose, never anything computed from it. A plan and its items are one document with one revision; every save
@@ -76,6 +77,7 @@ interface PlanRow {
 	readonly longitude: number
 	readonly elevation: number
 	readonly timeZone: string
+	readonly horizon: string | null
 	readonly mode: ObservingMode
 	readonly minimumAltitude: number
 	readonly maximumAirmass: number | null
@@ -108,7 +110,7 @@ interface ItemRow {
 
 // Columns of a plan, named as the API names them.
 const PLAN_COLUMNS =
-	'id, name, evening_date AS eveningDate, observing_site_id AS observingSiteId, site_name AS siteName, latitude, longitude, elevation, time_zone AS timeZone, mode, minimum_altitude AS minimumAltitude, maximum_airmass AS maximumAirmass, maximum_sun_altitude AS maximumSunAltitude, minimum_moon_separation AS minimumMoonSeparation, minimum_continuous_ms AS minimumContinuousMs, revision, created_at AS createdAt, updated_at AS updatedAt'
+	'id, name, evening_date AS eveningDate, observing_site_id AS observingSiteId, site_name AS siteName, latitude, longitude, elevation, time_zone AS timeZone, horizon, mode, minimum_altitude AS minimumAltitude, maximum_airmass AS maximumAirmass, maximum_sun_altitude AS maximumSunAltitude, minimum_moon_separation AS minimumMoonSeparation, minimum_continuous_ms AS minimumContinuousMs, revision, created_at AS createdAt, updated_at AS updatedAt'
 
 // Columns of an item, named as the API names them.
 const ITEM_COLUMNS =
@@ -147,7 +149,7 @@ function itemOf(row: ItemRow): ObservingPlanItem {
 function planOf(row: PlanRow, items: readonly ObservingPlanItem[]): ObservingPlan {
 	const { id, name, eveningDate, observingSiteId, siteName, latitude, longitude, elevation, timeZone, mode, minimumAltitude, maximumSunAltitude, minimumContinuousMs, revision, createdAt, updatedAt } = row
 	const constraints = { mode, minimumAltitude, maximumSunAltitude, minimumContinuousMs, ...defined<Pick<ObservingConstraints, 'maximumAirmass' | 'minimumMoonSeparation'>>({ maximumAirmass: row.maximumAirmass, minimumMoonSeparation: row.minimumMoonSeparation }) }
-	const site = { name: siteName, latitude, longitude, elevation, timeZone }
+	const site = { name: siteName, latitude, longitude, elevation, timeZone, ...(row.horizon !== null && { horizon: JSON.parse(row.horizon) as HorizonPoint[] }) }
 	return { id, name, eveningDate, ...(observingSiteId !== null && { observingSiteId }), site, constraints, items, revision, createdAt, updatedAt }
 }
 
@@ -222,9 +224,9 @@ export class ObservingPlanStore {
 		const { name, eveningDate, observingSiteId, site, constraints, items } = document
 
 		db.query(
-			`INSERT INTO observing_plans (id, name, evening_date, observing_site_id, site_name, latitude, longitude, elevation, time_zone, mode, minimum_altitude, maximum_airmass, maximum_sun_altitude, minimum_moon_separation, minimum_continuous_ms, revision, created_at, updated_at)
-			VALUES (?, ?, ?, (SELECT id FROM observing_sites WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT (id) DO UPDATE SET name = excluded.name, evening_date = excluded.evening_date, observing_site_id = excluded.observing_site_id, site_name = excluded.site_name, latitude = excluded.latitude, longitude = excluded.longitude, elevation = excluded.elevation, time_zone = excluded.time_zone, mode = excluded.mode, minimum_altitude = excluded.minimum_altitude, maximum_airmass = excluded.maximum_airmass, maximum_sun_altitude = excluded.maximum_sun_altitude, minimum_moon_separation = excluded.minimum_moon_separation, minimum_continuous_ms = excluded.minimum_continuous_ms, revision = excluded.revision, updated_at = excluded.updated_at`,
+			`INSERT INTO observing_plans (id, name, evening_date, observing_site_id, site_name, latitude, longitude, elevation, time_zone, horizon, mode, minimum_altitude, maximum_airmass, maximum_sun_altitude, minimum_moon_separation, minimum_continuous_ms, revision, created_at, updated_at)
+			VALUES (?, ?, ?, (SELECT id FROM observing_sites WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (id) DO UPDATE SET name = excluded.name, evening_date = excluded.evening_date, observing_site_id = excluded.observing_site_id, site_name = excluded.site_name, latitude = excluded.latitude, longitude = excluded.longitude, elevation = excluded.elevation, time_zone = excluded.time_zone, horizon = excluded.horizon, mode = excluded.mode, minimum_altitude = excluded.minimum_altitude, maximum_airmass = excluded.maximum_airmass, maximum_sun_altitude = excluded.maximum_sun_altitude, minimum_moon_separation = excluded.minimum_moon_separation, minimum_continuous_ms = excluded.minimum_continuous_ms, revision = excluded.revision, updated_at = excluded.updated_at`,
 		).run(
 			id,
 			name,
@@ -235,6 +237,7 @@ export class ObservingPlanStore {
 			site.longitude,
 			site.elevation,
 			site.timeZone,
+			site.horizon && site.horizon.length > 0 ? JSON.stringify(site.horizon) : null,
 			constraints.mode,
 			constraints.minimumAltitude,
 			constraints.maximumAirmass ?? null,

@@ -95,7 +95,7 @@ export function ObservingPlanner() {
 					<NumberInput label="Moon separation while up (0 for none)" suffix="°" value={Math.round((constraints.minimumMoonSeparation ?? 0) * RAD2DEG)} min={0} max={180} onChange={(value) => setConstraint('minimumMoonSeparation', value > 0 ? value * DEG2RAD : undefined)} />
 					<NumberInput label="Minimum continuous time" suffix="min" value={Math.round(constraints.minimumContinuousMs / MINUTE_MS)} min={state.presets.minimumContinuousMs / MINUTE_MS} max={720} step={5} onChange={(value) => setConstraint('minimumContinuousMs', value * MINUTE_MS)} />
 					<FoldedNote summary="Hard limits: a target outside them is never ranked.">
-						Altitudes are geometric, without refraction or a local horizon. The Moon separation counts only while the Moon is above the horizon. Windows shorter than {formatHours(constraints.minimumContinuousMs)} are left out.
+						Altitudes are geometric, without refraction, and a target must also clear the horizon of a saved site. The Moon separation counts only while the Moon is above the horizon. Windows shorter than {formatHours(constraints.minimumContinuousMs)} are left out.
 					</FoldedNote>
 				</CollapsibleSection>
 			)}

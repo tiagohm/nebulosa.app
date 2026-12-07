@@ -125,6 +125,25 @@ describe('analysis', () => {
 		expect((await analyze({ target: M42, constraints: long })).reasons).toEqual(['windowTooShort'])
 	})
 
+	test('the horizon of the site delays a window behind an eastern wall, and alone can leave nothing', async () => {
+		// From São Paulo M 42 stands near 61° in the northeast at dusk and culminates near 72° to the north; a 66° wall hides
+		// the eastern sky until it climbs past it.
+		const open = await analyze({ target: M42 })
+		const wall = [
+			{ azimuth: 10, altitude: 0 },
+			{ azimuth: 30, altitude: 66 },
+			{ azimuth: 150, altitude: 66 },
+			{ azimuth: 170, altitude: 0 },
+		]
+		const walled = await analyze({ target: M42, site: { ...SAO_PAULO, horizon: wall } })
+		expect(walled.status).toBe('observable')
+		expect(walled.windows[0].start).toBeGreaterThan(open.windows[0].start + 30 * 60_000)
+		expect(walled.windows[0].end).toBe(open.windows[0].end)
+
+		const everywhere = await analyze({ target: M42, site: { ...SAO_PAULO, horizon: [{ azimuth: 0, altitude: 80 }] } })
+		expect(everywhere).toMatchObject({ status: 'notObservable', reasons: ['belowMinimumAltitude'], windows: [] })
+	})
+
 	test('a requested duration longer than every window limits the target', async () => {
 		const analysis = await analyze({ target: M42, requestedDurationMs: 10 * 3_600_000 })
 		expect(analysis.status).toBe('limitedDuration')

@@ -48,6 +48,9 @@ export interface SiteLocation extends GeographicLocation {
 	readonly name?: string
 	// IANA time zone of the place's civil time.
 	readonly timeZone: string
+	// Local horizon of obstructions of a saved site, degrees, sorted by azimuth; absent for the open sky and for
+	// coordinates typed in.
+	readonly horizon?: readonly HorizonPoint[]
 }
 
 // Where a tool observes from: the active profile's site, followed live; another saved site; or coordinates typed in for
@@ -149,7 +152,7 @@ export function resolveToolLocation(location: ToolLocation, activeSiteId: string
 
 	const id = location.mode === 'active' ? activeSiteId : location.siteId
 	const site = id === undefined ? undefined : sites.find((entry) => entry.id === id)
-	return site && { source: location.mode, name: site.name, latitude: site.latitude, longitude: site.longitude, elevation: site.elevation, timeZone: site.timeZone }
+	return site && { source: location.mode, name: site.name, latitude: site.latitude, longitude: site.longitude, elevation: site.elevation, timeZone: site.timeZone, ...(site.horizon && { horizon: site.horizon }) }
 }
 
 // Returns the place of a location as the API takes it, without its name and zone; undefined without one.

@@ -16,6 +16,7 @@ import {
 	type ObservingStatus,
 	type ObservingTargetRef,
 	type ObservingWindow,
+	horizonKey,
 	PLANNING_BODY_CODES,
 	PlanningNight,
 	type PlanningSite,
@@ -336,7 +337,7 @@ export class ObservingPlannerService {
 	// Night of a site whose evening falls on a civil date, shared by every analysis of it over one kernel generation.
 	planningNight(site: PlanningSite, eveningDate: string) {
 		const snapshot = this.options.kernels.current()
-		const key = `${site.latitude}|${site.longitude}|${site.elevation}|${site.timeZone}|${eveningDate}|${snapshot.generation}`
+		const key = `${site.latitude}|${site.longitude}|${site.elevation}|${site.timeZone}|${eveningDate}|${snapshot.generation}|${horizonKey(site)}`
 		let night = this.#nights.get(key)
 
 		if (!night) {

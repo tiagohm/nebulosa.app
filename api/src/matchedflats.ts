@@ -213,11 +213,18 @@ export class MatchedFlatsSessions {
 		return { sessions: this.#sessions.summaries() }
 	}
 
-	// Responds with the configurations of the saved lights of a camera since a time, each filter with the flat masters the
-	// library already matches. Responds 409 when the camera is not linked to an equipment, which its frames are kept by.
+	// Responds with the configurations of the saved lights of a camera since a time (planFor), or 409 cameraUnidentified.
 	async plan(connectionId: string, deviceId: string, since: number): Promise<Response> {
+		const planned = await this.planFor(connectionId, deviceId, since)
+		return 'ok' in planned ? refusalResponse(planned) : Response.json(planned)
+	}
+
+	// Returns the configurations of the saved lights of a camera since a time (Unix milliseconds), each filter with the flat
+	// masters the library already matches, for a caller inside the process; refused with 409 when the camera is not linked
+	// to an equipment, which its frames are kept by.
+	async planFor(connectionId: string, deviceId: string, since: number): Promise<MatchedFlatsPlan | CommandRefusal<string>> {
 		const cameraId = this.equipment.resolvedEquipment({ connectionId, deviceId })
-		if (cameraId === undefined) return errorResponse('The camera is not linked to an equipment: its frames are kept by it', 409, 'cameraUnidentified')
+		if (cameraId === undefined) return refusal('The camera is not linked to an equipment: its frames are kept by it', 409, 'cameraUnidentified')
 		const { configurations, unrecorded } = lightConfigurations(this.frames.lights(cameraId, since))
 		const planned: MatchedFlatsPlanConfiguration[] = []
 
@@ -239,7 +246,7 @@ export class MatchedFlatsSessions {
 			planned.push({ ...configuration, filters })
 		}
 
-		return Response.json({ since, configurations: planned, unrecorded } satisfies MatchedFlatsPlan)
+		return { since, configurations: planned, unrecorded }
 	}
 
 	// Starts a run, holding the camera, the wheel, the focuser of the focus offsets, the panel, the cover, and the rotator
@@ -255,7 +262,8 @@ export class MatchedFlatsSessions {
 	// reserves the devices of the run itself and releases them once it ended; with one, every device of the run must be
 	// held by the invocation's reservation and free of any operation (409 busy otherwise), and its rotator turns and Flat
 	// Wizard sessions run inside that reservation, which it never releases. A repeated token answers the run it started,
-	// while it is remembered.
+	// while it is remembered. Under an invocation, a configuration through several filters without a wheel is refused with
+	// 422, since a manual filter change waits for a person.
 	admit(connectionId: string, deviceId: string, { token, ...request }: MatchedFlatsRequest, invocation?: ToolInvocation): MatchedFlatsAdmission {
 		const repeated = this.#sessions.repeated(token)
 		if (repeated) return admitted(repeated, true)
@@ -272,6 +280,8 @@ export class MatchedFlatsSessions {
 		let held: ToolInvocation
 
 		if (invocation) {
+			// A configuration that would wait for a person is refused before anything moves, as each Flat Wizard session would be.
+			if (!devices.wheel && request.configurations.some((configuration) => configuration.filters.length > 1)) return refusal('Flats taken unattended through several filters need a filter wheel: a manual filter change waits for a person', 422, 'unsupported')
 			if (used.some((device) => !this.operations.admits(device, invocation))) return refusal('The device is busy', 409, 'busy')
 			held = invocation
 		} else {
@@ -319,11 +329,17 @@ export class MatchedFlatsSessions {
 		return admitted(session, false)
 	}
 
-	// Stops a run: the Flat Wizard session or the turn of the rotator in progress is stopped, and no further configuration
-	// starts. Resolves once the devices were released. Responds 204, and 404 when the run is unknown or already ended.
+	// Stops a run (interrupt). Responds 204 once it ended, and 404 when the run is unknown or already ended.
 	async stop(sessionId: string): Promise<Response> {
+		return (await this.interrupt(sessionId)) ? new Response(null, { status: 204 }) : errorResponse('No run of flats for the lights is running with this id', 404, 'notFound')
+	}
+
+	// Stops a running run: the Flat Wizard session or the turn of the rotator in progress is stopped, and no further
+	// configuration starts. Resolves once it ended and released what it reserved, whether it was running; an ended or
+	// unknown run is left as it is. A reservation the run was admitted under stays held.
+	async interrupt(sessionId: string): Promise<boolean> {
 		const session = this.#sessions.find(sessionId)
-		if (!session || session.summary.endedAt !== undefined) return errorResponse('No run of flats for the lights is running with this id', 404, 'notFound')
+		if (!session || session.summary.endedAt !== undefined) return false
 
 		if (!session.controller.signal.aborted) {
 			session.controller.abort()
@@ -333,7 +349,7 @@ export class MatchedFlatsSessions {
 		}
 
 		await session.ended.promise
-		return new Response(null, { status: 204 })
+		return true
 	}
 
 	// Resolves the connected devices of a request, or why they cannot be used.

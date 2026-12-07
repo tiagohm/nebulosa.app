@@ -57,6 +57,17 @@ const analyzer = {
 // One frame through a filter, reaching its target [20000, 30000] DN at about 0.24 s.
 const FILTER: Omit<FlatWizardFilter, 'slot' | 'name'> = { count: 1, initialExposure: 0.1, minimumExposure: 0.01, maximumExposure: 2, targetRange: [20000, 30000], brightness: 40 }
 
+// Reserves devices for a caller composing the tools, as a sequence at the end of the night does; released after the test.
+function reserveFor(operations: OperationRegistry, ...devices: readonly Device[]) {
+	const reserved = operations.arbiter.reserve(
+		{ id: Bun.randomUUIDv7(), kind: 'test' },
+		devices.map((device) => ({ key: resourceKey(device), device })),
+	)
+	if (!reserved.ok) throw new Error('not reserved')
+	disposables.push({ [Symbol.dispose]: () => reserved.reservation.release() })
+	return { reservation: reserved.reservation }
+}
+
 async function setup(lights: LightFrameRecord[] = [], masters: (target: CalibrationTarget) => number = () => 0) {
 	const manager = new ConnectionManager()
 	disposables.push(manager)
@@ -113,7 +124,7 @@ async function setup(lights: LightFrameRecord[] = [], masters: (target: Calibrat
 	})
 	const summary = () => events.at(-1)?.session
 	const ended = () => summary()?.endedAt !== undefined
-	return { id, cameraId, operations, matchedFlats, camera, wheel, panel, rotator, angles, request, summary, ended }
+	return { id, cameraId, operations, captures, matchedFlats, camera, wheel, panel, rotator, angles, request, summary, ended }
 }
 
 test('the plan groups the saved lights and counts the flat masters the library matches to each filter', async () => {
@@ -203,14 +214,7 @@ test('an angle without a rotator is refused', async () => {
 
 test('a run admitted under a reservation turns the rotator and takes its flats inside it, and leaves it held', async () => {
 	const { id, cameraId, operations, matchedFlats, camera, wheel, panel, rotator, angles, request } = await setup()
-	const reserve = (...devices: readonly Device[]) => {
-		const reserved = operations.arbiter.reserve(
-			{ id: Bun.randomUUIDv7(), kind: 'test' },
-			devices.map((device) => ({ key: resourceKey(device), device })),
-		)
-		if (!reserved.ok) throw new Error('not reserved')
-		return { reservation: reserved.reservation }
-	}
+	const reserve = (...devices: readonly Device[]) => reserveFor(operations, ...devices)
 
 	// A reservation without the panel cannot take the run.
 	const partial = reserve(camera, wheel, rotator)
@@ -232,4 +236,66 @@ test('a run admitted under a reservation turns the rotator and takes its flats i
 	expect(operations.admits(camera, invocation)).toBeTrue()
 	invocation.reservation.release()
 	expect(operations.available(rotator)).toBeTrue()
+}, 180000)
+
+test('under a reservation, configurations through several filters without a wheel are refused before anything moves', async () => {
+	const { id, cameraId, operations, matchedFlats, camera, panel, rotator, request } = await setup()
+	const invocation = reserveFor(operations, camera, panel, rotator)
+	const { wheel: _, ...body } = request([
+		{
+			key: 'a',
+			binX: 1,
+			binY: 1,
+			gain: 0,
+			offset: 0,
+			readoutMode: '',
+			filters: [
+				{ ...FILTER, name: 'L' },
+				{ ...FILTER, name: 'R' },
+			],
+		},
+	])
+	expect(matchedFlats.admit(id, cameraId, body, invocation)).toMatchObject({ ok: false, status: 422, code: 'unsupported' })
+	for (const device of [camera, panel, rotator]) expect(operations.admits(device, invocation)).toBeTrue()
+}, 60000)
+
+test('interrupting a run admitted under a reservation ends it and leaves the reservation held', async () => {
+	const { id, cameraId, operations, matchedFlats, camera, wheel, panel, rotator, request, summary } = await setup()
+	const invocation = reserveFor(operations, camera, wheel, panel, rotator)
+	const filter = { ...FILTER, name: slotName(wheel, 1), count: 3 }
+	const admitted = matchedFlats.admit(
+		id,
+		cameraId,
+		request([
+			{ key: 'a', binX: 1, binY: 1, gain: 0, offset: 0, readoutMode: '', filters: [filter] },
+			{ key: 'b', binX: 1, binY: 1, gain: 0, offset: 0, readoutMode: '', filters: [filter] },
+		]),
+		invocation,
+	)
+	if (!admitted.ok) throw new Error(admitted.error)
+	await waitUntil(() => summary()?.configurations[0].state === 'taking', 60000)
+
+	expect(await matchedFlats.interrupt(admitted.sessionId)).toBeTrue()
+	expect(await admitted.ended).toMatchObject({ state: 'cancelled' })
+	expect(await matchedFlats.interrupt(admitted.sessionId)).toBeFalse()
+	for (const device of [camera, wheel, panel, rotator]) expect(operations.admits(device, invocation)).toBeTrue()
+}, 120000)
+
+test('one reservation takes the lights, then the flats matched to them', async () => {
+	const { id, cameraId, operations, captures, matchedFlats, camera, wheel, panel, rotator, request } = await setup()
+	const invocation = reserveFor(operations, camera, wheel, panel, rotator)
+	const directory = mkdtempSync(join(root, 'lights-'))
+	const lights = captures.admit(
+		id,
+		cameraId,
+		{ token: Bun.randomUUIDv7(), exposureMode: 'single', count: 1, delay: 0, exposureTime: 0.05, frameType: 'LIGHT', gain: 0, offset: 0, binX: 1, binY: 1, subframe: true, x: 0, y: 0, width: 32, height: 32, frameFormat: '', output: { mode: 'preview-save', directory, format: 'FITS' } },
+		{ invocation },
+	)
+	if (!lights.ok) throw new Error(lights.error)
+	expect(await lights.ended).toMatchObject({ phase: 'completed', saved: 1 })
+
+	const flats = matchedFlats.admit(id, cameraId, request([{ key: 'a', binX: 1, binY: 1, gain: 0, offset: 0, readoutMode: '', filters: [{ ...FILTER, name: slotName(wheel, 1) }] }]), invocation)
+	if (!flats.ok) throw new Error(flats.error)
+	expect(await flats.ended).toMatchObject({ state: 'completed' })
+	for (const device of [camera, wheel, panel, rotator]) expect(operations.reserves(device, invocation)).toBeTrue()
 }, 180000)

@@ -20,6 +20,7 @@ import { equipmentName, inventoryState } from './inventory'
 import { isRoleEnd, type RelationDefinition, type RelationEnd, type RelationId, RELATIONS, relationEndLabel } from './relations'
 import type { EquipmentSetup } from './roles'
 import { TelescopeModelSearch } from './TelescopeModelSearch'
+import { TemperatureCompensationRelation } from './TemperatureCompensationRelation'
 
 // Relations tab of the Equipment Setup: one card per relation of RELATIONS, read as its two ends joined by a verb, holding
 // every setting that ties them together; a relation waiting for an answer comes first. The main and guide optics hold the
@@ -31,8 +32,9 @@ import { TelescopeModelSearch } from './TelescopeModelSearch'
 // assigning another guide camera or rotator asks again. The focus offsets hold the offset of each filter of the Filter
 // Wheel in steps of the Focuser (FocusOffsetsRelation), and the dark filter the slot of the Filter Wheel holding an opaque
 // blank, which the light-blocked frames of the Main Camera use (DarkFilterRelation), and the dome geometry the measurements
-// of the Dome around the Mount that dome slaving by Nebulosa turns it with (DomeGeometryRelation). A relation whose role is not assigned
-// says so and leads to the Devices tab.
+// of the Dome around the Mount that dome slaving by Nebulosa turns it with (DomeGeometryRelation), and the temperature
+// compensation how the focus of the Focuser follows the temperature of a thermometer (TemperatureCompensationRelation). A
+// relation whose role is not assigned says so and leads to the Devices tab.
 
 // Answers of the question whether the guide camera turns with the rotator.
 const ROTATION_ANSWERS = ['yes', 'no'] as const
@@ -100,6 +102,14 @@ export function EquipmentRelations({ profile, setup, runtime, unanswered, onShow
 				) : (
 					<p className={NOTE_CLASS_NAME}>
 						Applies once a Dome and a Mount are assigned in <LinkButton onClick={onShowDevices}>Devices</LinkButton>.
+					</p>
+				)
+			case 'temperatureCompensation':
+				return setup.FOCUSER ? (
+					<TemperatureCompensationRelation profile={profile} setup={setup} />
+				) : (
+					<p className={NOTE_CLASS_NAME}>
+						Applies once a Focuser is assigned in <LinkButton onClick={onShowDevices}>Devices</LinkButton>.
 					</p>
 				)
 			case 'darkFilter':

@@ -26,6 +26,7 @@ import type {
 	SmallBodyOrbitClass,
 	StarDetectionRequest,
 	StreakDetectorSettings,
+	TemperatureSourceType,
 } from 'api'
 import type { EquipmentSetup } from '../equipment/roles'
 import type { TelescopeOptics } from '../framing/geometry'
@@ -127,6 +128,10 @@ export interface ProfileSettings {
 	// entered. Dome slaving by Nebulosa turns the dome with it; a preference only, which never starts or changes a running
 	// slaving.
 	domeGeometry?: Record<string, Record<string, DomeGeometryEntry>>
+	// Temperature compensation of the focus, by equipment id of the focuser; absent until entered. Temperature compensation
+	// by Nebulosa moves the focuser with it, and Auto Focus records the temperature of its source; a preference only, which
+	// never starts or changes a running compensation.
+	temperatureCompensation?: Record<string, TemperatureCompensationEntry>
 	// Appearance of the astrometric aids of solved images in Images (coordinates, grid, crosshair, scale bar, orientation);
 	// absent until edited, and then DEFAULT_IMAGE_ASTROMETRY holds. Whether a document shows its grid is the document's.
 	imageAstrometry?: ImageAstrometrySettings
@@ -624,6 +629,30 @@ export interface DomeGeometryEntry {
 // Geometry of a dome before any was entered: no radius, so slaving waits for one; the mount at the centre, a 2° tolerance,
 // and a check every 5 s.
 export const DEFAULT_DOME_GEOMETRY: DomeGeometryEntry = { radius: 0, northDisplacement: 0, eastDisplacement: 0, upDisplacement: 0, otaOffset: 0, tolerance: 2, interval: 5 }
+
+// Thermometer whose reading stands for the temperature of the tube: a device of the equipment, by its kind.
+export interface TemperatureSourceEntry {
+	// Type of the device whose thermometer is read.
+	readonly type: TemperatureSourceType
+	// Equipment the device resolves to.
+	readonly equipmentId: string
+}
+
+// How the best focus of a focuser follows the temperature, and how Nebulosa moves it to follow.
+export interface TemperatureCompensationEntry {
+	// Change of the best focus, steps per °C, signed: negative moves the focuser inwards as it warms; 0 when unknown.
+	readonly coefficient: number
+	// Thermometer read; absent for the focuser's own probe, else the setup's Weather Station.
+	readonly source?: TemperatureSourceEntry
+	// Smallest move made, steps, >= 0: a smaller correction waits until it grows.
+	readonly minimumMove: number
+	// Largest distance the compensation takes the focuser from where Auto Focus or the operator left it, steps, > 0.
+	readonly maximumTotal: number
+}
+
+// Temperature compensation before any was entered: no coefficient, so compensation waits for one; moves of 10 steps at
+// least, and at most 2000 steps in all.
+export const DEFAULT_TEMPERATURE_COMPENSATION: TemperatureCompensationEntry = { coefficient: 0, minimumMove: 10, maximumTotal: 2000 }
 
 // Slot of a filter wheel designated as holding an opaque blank, and the name it had then.
 export interface DarkFilterEntry {

@@ -7,11 +7,12 @@ import { type EquipmentRole, roleDefinition } from './roles'
 // is the single place to add one; the Relations tab of the Equipment Setup lists them in its order, and counts the
 // questions still open on the tab.
 
-// One end of a relation: a role of the setup, or the main or guide telescope optics no device reports.
-export type RelationEnd = EquipmentRole | 'MAIN_TELESCOPE' | 'GUIDE_TELESCOPE'
+// One end of a relation: a role of the setup, the main or guide telescope optics no device reports, or a thermometer any
+// device of the equipment may hold.
+export type RelationEnd = EquipmentRole | 'MAIN_TELESCOPE' | 'GUIDE_TELESCOPE' | 'THERMOMETER'
 
 // Identifier of a relation.
-export type RelationId = 'mainOptics' | 'guideOptics' | 'offAxisGuider' | 'focusOffsets' | 'darkFilter' | 'domeGeometry'
+export type RelationId = 'mainOptics' | 'guideOptics' | 'offAxisGuider' | 'focusOffsets' | 'darkFilter' | 'domeGeometry' | 'temperatureCompensation'
 
 // Definition of a relation.
 export interface RelationDefinition {
@@ -35,19 +36,20 @@ export const RELATIONS: readonly RelationDefinition[] = [
 	{ id: 'focusOffsets', title: 'Focus offsets', from: 'FILTER_WHEEL', verb: 'shifts the focus of', to: 'FOCUSER' },
 	{ id: 'darkFilter', title: 'Dark filter', from: 'FILTER_WHEEL', verb: 'darkens', to: 'MAIN_CAMERA' },
 	{ id: 'domeGeometry', title: 'Dome geometry', from: 'DOME', verb: 'turns around', to: 'MOUNT' },
+	{ id: 'temperatureCompensation', title: 'Temperature compensation', from: 'FOCUSER', verb: 'follows', to: 'THERMOMETER' },
 ]
 
 // Display name of each end that is not a role.
-const OPTICS_LABELS: Readonly<Record<Exclude<RelationEnd, EquipmentRole>, string>> = { MAIN_TELESCOPE: 'Main Telescope', GUIDE_TELESCOPE: 'Guide Telescope' }
+const OTHER_END_LABELS: Readonly<Record<Exclude<RelationEnd, EquipmentRole>, string>> = { MAIN_TELESCOPE: 'Main Telescope', GUIDE_TELESCOPE: 'Guide Telescope', THERMOMETER: 'Thermometer' }
 
-// Whether an end of a relation is a role of the setup rather than optics.
+// Whether an end of a relation is a role of the setup rather than optics or a thermometer.
 export function isRoleEnd(end: RelationEnd): end is EquipmentRole {
-	return !(end in OPTICS_LABELS)
+	return !(end in OTHER_END_LABELS)
 }
 
 // Returns the display name of an end of a relation.
 export function relationEndLabel(end: RelationEnd): string {
-	return isRoleEnd(end) ? roleDefinition(end).label : OPTICS_LABELS[end]
+	return isRoleEnd(end) ? roleDefinition(end).label : OTHER_END_LABELS[end]
 }
 
 // Returns the relations of the active setup of a profile that wait for an answer the operator alone can give, in display

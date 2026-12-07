@@ -60,6 +60,10 @@ import { toMeter } from 'nebulosa/src/math/units/distance'
 // Device types the application manages.
 export type ManagedDeviceType = Extract<DeviceType, 'camera' | 'mount' | 'focuser' | 'wheel' | 'rotator' | 'guideOutput' | 'dome' | 'cover' | 'flatPanel' | 'dewHeater' | 'weather' | 'safetyMonitor'>
 
+// Device types whose thermometer can stand for the temperature of the tube: a focuser's probe, a camera's sensor, and a
+// weather station's ambient reading.
+export type TemperatureSourceType = Extract<ManagedDeviceType, 'focuser' | 'camera' | 'weather'>
+
 // Device model of each managed type.
 export interface ManagedDeviceMap {
 	// Camera.

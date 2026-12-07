@@ -302,6 +302,7 @@ export type {
 	GuideOutputState,
 	ManagedDeviceType,
 	MountSite,
+	TemperatureSourceType,
 	MountState,
 	MountTime,
 	RotatorState,

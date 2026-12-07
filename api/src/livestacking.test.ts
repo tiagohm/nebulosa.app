@@ -393,7 +393,7 @@ describe('live stacking', () => {
 
 		await deliver(captured('cap', 1), await fits(0, 0, { FILTER: 'L' }))
 		await waitUntil(() => stacking.session(sessionId).state === 'failed')
-		expect(sink().wants('c1', 'cam')).toBeTrue()
+		expect(sink().wants('c1', 'cam', captured('cap', 9).request)).toBeTrue()
 		expect(sink().gate('c1', 'cam', new AbortController().signal)).toBeUndefined()
 		await deliver(captured('cap', 2), await fits(0, 0, { FILTER: 'L' }))
 
@@ -434,7 +434,7 @@ describe('live stacking', () => {
 		stacking.stop(first)
 		await waitUntil(() => stacking.session(first).state === 'stopped')
 		expect(stacking.session(first).counters.accepted).toBe(1)
-		expect(sink().wants('c1', 'cam')).toBeFalse()
+		expect(sink().wants('c1', 'cam', captured('cap', 9).request)).toBeFalse()
 
 		// A start repeated once its session stopped answers that session, and once it was closed starts nothing.
 		expect(stacking.start('c1', 'cam', { token: 'a' })).toMatchObject({ created: false, session: { sessionId: first, state: 'stopped', counters: { accepted: 1 } } })

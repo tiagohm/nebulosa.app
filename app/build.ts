@@ -22,6 +22,7 @@ const CALIBRATION_WORKER = join(ROOT, 'api/src/calibrationlibrary.worker.ts')
 const CALIBRATIONDARK_WORKER = join(ROOT, 'api/src/calibrationdark.worker.ts')
 const IMAGESTACKING_WORKER = join(ROOT, 'api/src/imagestacking.worker.ts')
 const LIVESTACKING_WORKER = join(ROOT, 'api/src/livestacking.worker.ts')
+const FRAMEMETRICS_WORKER = join(ROOT, 'api/src/framemetrics.worker.ts')
 const MOUNTPOINTING_WORKER = join(ROOT, 'api/src/mountpointing.worker.ts')
 const GUIDING_WORKER = join(ROOT, 'api/src/guiding.worker.ts')
 const SOLARECLIPSE_WORKER = join(ROOT, 'api/src/solareclipses.worker.ts')
@@ -65,6 +66,7 @@ await build({
 		CALIBRATIONDARK_WORKER,
 		IMAGESTACKING_WORKER,
 		LIVESTACKING_WORKER,
+		FRAMEMETRICS_WORKER,
 		GUIDING_WORKER,
 		MOUNTPOINTING_WORKER,
 		SOLARECLIPSE_WORKER,
@@ -97,6 +99,7 @@ await build({
 		'process.env.NEBULOSA_CALIBRATIONDARK_WORKER': embeddedPath(CALIBRATIONDARK_WORKER),
 		'process.env.NEBULOSA_IMAGESTACKING_WORKER': embeddedPath(IMAGESTACKING_WORKER),
 		'process.env.NEBULOSA_LIVESTACKING_WORKER': embeddedPath(LIVESTACKING_WORKER),
+		'process.env.NEBULOSA_FRAMEMETRICS_WORKER': embeddedPath(FRAMEMETRICS_WORKER),
 		'process.env.NEBULOSA_GUIDING_WORKER': embeddedPath(GUIDING_WORKER),
 		'process.env.NEBULOSA_MOUNTPOINTING_WORKER': embeddedPath(MOUNTPOINTING_WORKER),
 		'process.env.NEBULOSA_SOLARECLIPSE_WORKER': embeddedPath(SOLARECLIPSE_WORKER),

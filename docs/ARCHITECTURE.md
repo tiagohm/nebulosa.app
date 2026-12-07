@@ -120,6 +120,7 @@ Reading order for a new contributor: the [Glossary](#glossary), the [Architectur
 - [Flat Wizard](architecture/flat-wizard.md)
 - [Dark Library Wizard](architecture/dark-library-wizard.md)
 - [Live Stacking](architecture/live-stacking.md)
+- [Frame Metrics](architecture/frame-metrics.md)
 - [Target Centering](architecture/target-centering.md)
 - [Guiding](architecture/guiding.md)
 

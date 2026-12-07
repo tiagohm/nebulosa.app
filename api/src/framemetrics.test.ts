@@ -1,0 +1,212 @@
+import { afterAll, afterEach, expect, spyOn, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
+import { type CaptureFrameEvent, CaptureFrameRegistry } from './captureframes'
+import { CameraCaptures, type CapturedFrame, type CaptureEvent, type CaptureFrameSink, type CaptureRequest, type CaptureStartRequest } from './captures'
+import { ConnectionManager } from './connection'
+import { AppDatabase } from './database'
+import { type FrameMeasurer, type FrameMetricsEvent, FrameMetricsService } from './framemetrics'
+import type { FrameMeasurement, FrameSource } from './framemetrics.analysis'
+import { ImageStore } from './images'
+import { OperationRegistry } from './operations'
+
+const root = mkdtempSync(join(tmpdir(), 'nebulosa-framemetrics-'))
+const disposables: Disposable[] = []
+
+afterEach(() => {
+	for (const disposable of disposables.splice(0).toReversed()) disposable[Symbol.dispose]()
+})
+
+afterAll(() => rmSync(root, { recursive: true, force: true }))
+
+async function waitUntil(condition: () => boolean, timeout = 30000) {
+	const start = Date.now()
+	while (!condition()) {
+		if (Date.now() - start > timeout) throw new Error('timeout')
+		await Bun.sleep(10)
+	}
+}
+
+// A measurement of a frame, distinct per call.
+function measurement(stars: number): FrameMeasurement {
+	return { metrics: { stars, hfd: 2.5, background: 0.01, noise: 0.001 }, filter: 'L' }
+}
+
+// Light frame of camera c1 as a sink receives it.
+function frame(generation: number, patch: Partial<CaptureRequest> = {}): CapturedFrame {
+	const request = { exposureMode: 'loop', count: 1, delay: 0, exposureTime: 2, frameType: 'LIGHT', gain: 0, offset: 0, binX: 1, binY: 1, subframe: false, x: 0, y: 0, width: 0, height: 0, frameFormat: '', measure: true, output: { mode: 'preview-only', format: 'FITS' }, ...patch } as const
+	return { frameId: `s:${generation}`, sessionId: 's', generation, connectionId: 'c1', deviceId: 'cam', cameraName: 'Camera', time: generation, request }
+}
+
+// The service over a fake capture service, a measurer resolved by the test, and a recorder of the frame records.
+function unit() {
+	let sink: CaptureFrameSink | undefined
+	const measuring: { readonly source: FrameSource; readonly resolve: (measurement: FrameMeasurement) => void; readonly reject: (error: Error) => void }[] = []
+	const analyzer: FrameMeasurer = {
+		measure: (source) => {
+			const { promise, resolve, reject } = Promise.withResolvers<FrameMeasurement>()
+			measuring.push({ source, resolve, reject })
+			return promise
+		},
+		[Symbol.dispose]: () => {},
+	}
+	const recorded: string[] = []
+	const events: FrameMetricsEvent[] = []
+	const service = new FrameMetricsService(
+		{
+			listenFrames: (listener) => {
+				sink = listener
+				return () => (sink = undefined)
+			},
+		},
+		{ measured: (frameId) => void recorded.push(frameId) },
+		(event) => events.push(event),
+		analyzer,
+	)
+	disposables.push(service)
+	return { sink: () => sink!, measuring, recorded, events, service }
+}
+
+const bytes = () => new Uint8Array(new ArrayBuffer(8))
+
+test('measures the frames of a capture that asks for it and never holds a capture back', async () => {
+	const { sink, measuring, recorded, events, service } = unit()
+	expect(sink().wants('c1', 'cam', frame(1).request)).toBeTrue()
+	expect(sink().wants('c1', 'cam', frame(1, { measure: undefined }).request)).toBeFalse()
+	expect(sink().gate('c1', 'cam', new AbortController().signal)).toBeUndefined()
+
+	sink().captured(frame(1), bytes())
+	expect(measuring).toHaveLength(1)
+	measuring[0].resolve(measurement(40))
+	await waitUntil(() => events.length === 1)
+
+	expect(events[0]).toMatchObject({ type: 'frameMetrics:updated', connectionId: 'c1', deviceId: 'cam', counters: { measured: 1, skipped: 0, failed: 0 }, sample: { frameId: 's:1', exposure: 2, filter: 'L', metrics: { stars: 40, hfd: 2.5 } } })
+	expect(recorded).toEqual(['s:1'])
+	expect(service.samples('c1', 'cam')).toHaveLength(1)
+	expect(service.snapshot().cameras).toMatchObject([{ connectionId: 'c1', deviceId: 'cam', counters: { measured: 1 } }])
+})
+
+test('a saved frame is measured from its file once written, and a failed write is never measured', () => {
+	const { sink, measuring } = unit()
+	sink().captured(frame(1))
+	sink().captured(frame(2))
+	expect(measuring).toHaveLength(0)
+
+	sink().saveFailed('s:1')
+	sink().saved('s:2', '/frames/2.fit')
+	expect(measuring.map(({ source }) => source)).toEqual([{ kind: 'file', path: '/frames/2.fit' }])
+	sink().saved('s:1', '/frames/1.fit')
+	expect(measuring).toHaveLength(1)
+})
+
+test('while a frame is measured only the newest waits, the frames it replaced are skipped, and a failure lets the next one go', async () => {
+	const { sink, measuring, events } = unit()
+	const warn = spyOn(console, 'warn').mockImplementation(() => undefined)
+
+	for (const generation of [1, 2, 3, 4]) sink().captured(frame(generation), bytes())
+	expect(measuring).toHaveLength(1)
+	expect(events.at(-1)?.counters).toEqual({ measured: 0, skipped: 2, failed: 0 })
+
+	measuring[0].reject(new Error('unreadable'))
+	await waitUntil(() => measuring.length === 2)
+	expect(events.at(-1)?.counters).toEqual({ measured: 0, skipped: 2, failed: 1 })
+
+	measuring[1].resolve(measurement(10))
+	await waitUntil(() => events.at(-1)?.counters.measured === 1)
+	expect(events.at(-1)?.sample?.frameId).toBe('s:4')
+	warn.mockRestore()
+})
+
+// Simulator connection with its camera connected, its captures, frame registry, and Frame Metrics.
+async function simulator() {
+	const manager = new ConnectionManager()
+	disposables.push(manager)
+	const { id } = await manager.connect({ type: 'SIMULATOR' })
+	const client = manager.client(id)!
+	const operations = new OperationRegistry(manager.devices, () => {})
+	disposables.push(operations)
+	const images = new ImageStore()
+	const database = AppDatabase.memory()
+	const frameEvents: CaptureFrameEvent[] = []
+	const frames = new CaptureFrameRegistry(images, (event) => frameEvents.push(event), { database, connected: () => true })
+	disposables.push(frames)
+	const captureEvents: CaptureEvent[] = []
+	const captures = new CameraCaptures(
+		manager.devices,
+		(connectionId) => manager.client(connectionId),
+		operations,
+		images,
+		frames,
+		(event) => captureEvents.push(event),
+		mkdtempSync(join(root, 'default-')),
+	)
+	disposables.push(captures)
+	const events: FrameMetricsEvent[] = []
+	const metrics = new FrameMetricsService(captures, frames, (event) => events.push(event))
+	disposables.push(metrics)
+	const cameraId = manager.devices.list(client).find((device) => device.type === 'camera')!.id
+	manager.devices.switch(client, cameraId, true)
+	const camera = manager.devices.camera(client, cameraId)!
+	await waitUntil(() => camera.connected && camera.frame.width.max > 0 && operations.arbiter.availability(resourceKey(camera)) === 'available')
+	const ended = () => captureEvents.some((event) => event.type === 'capture:updated' && ['completed', 'stopped', 'failed'].includes(event.session.phase))
+	return { id, cameraId, captures, database, frameEvents, events, ended }
+}
+
+// A capture of small frames with stars, with fields replaced.
+function request(patch: Partial<CaptureStartRequest> = {}): CaptureStartRequest {
+	return {
+		token: Bun.randomUUIDv7(),
+		exposureMode: 'fixed',
+		count: 2,
+		delay: 0,
+		exposureTime: 0.5,
+		frameType: 'LIGHT',
+		gain: 0,
+		offset: 0,
+		binX: 1,
+		binY: 1,
+		subframe: true,
+		x: 0,
+		y: 0,
+		width: 512,
+		height: 512,
+		frameFormat: '',
+		measure: true,
+		output: { mode: 'preview-save', directory: mkdtempSync(join(root, 'frames-')), format: 'FITS' },
+		...patch,
+	}
+}
+
+test('the saved frames of a capture are measured on a worker and keep their metrics in their records', async () => {
+	const { id, cameraId, captures, database, frameEvents, events, ended } = await simulator()
+	captures.start(id, cameraId, request())
+	await waitUntil(ended)
+	await waitUntil(() => events.filter((event) => event.sample).length === 2, 60000)
+
+	for (const { sample } of events.filter((event) => event.sample)) {
+		expect(sample!.metrics.stars).toBeGreaterThan(0)
+		expect(Number.isFinite(sample!.metrics.hfd)).toBeTrue()
+		expect(sample!.metrics.background).toBeGreaterThanOrEqual(0)
+	}
+
+	const frameId = events.find((event) => event.sample)!.sample!.frameId
+	await waitUntil(() => frameEvents.some((event) => event.type === 'captureFrame:updated' && event.frame.frameId === frameId && event.frame.metrics !== undefined))
+	const row = database.db.query<{ metrics: string | null }, [string]>('SELECT metrics FROM capture_frames WHERE frame_id = ?').get(frameId)
+	expect(JSON.parse(row!.metrics!)).toMatchObject({ stars: expect.any(Number), hfd: expect.any(Number) })
+}, 90000)
+
+test('a preview-only capture is measured from its bytes, and one that does not ask is never measured', async () => {
+	const { id, cameraId, captures, events, ended } = await simulator()
+	captures.start(id, cameraId, request({ measure: undefined, count: 1, output: { mode: 'preview-only', format: 'FITS' } }))
+	await waitUntil(ended)
+	await Bun.sleep(500)
+	expect(events).toEqual([])
+
+	const second = await simulator()
+	second.captures.start(second.id, second.cameraId, request({ count: 1, output: { mode: 'preview-only', format: 'FITS' } }))
+	await waitUntil(second.ended)
+	await waitUntil(() => second.events.some((event) => event.sample), 60000)
+	expect(second.events.find((event) => event.sample)?.sample?.metrics.stars).toBeGreaterThan(0)
+}, 90000)

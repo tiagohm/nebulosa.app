@@ -6,7 +6,7 @@ import { ipolarFrameRole, ipolarRuntime } from '../camera/ipolar'
 import { liveAcquisitionLabel, liveCalibrationLabel } from '../camera/livestacking'
 import { tppaFrameRole, tppaRuntime } from '../camera/tppa'
 import { connectionState } from '../connection/connection'
-import { formatDuration, formatExposureTime, formatFixed, formatMillimeters, formatTemperature, MISSING, formatZonedDateTime } from '../format'
+import { formatCount, formatDuration, formatExposureTime, formatFixed, formatMillimeters, formatTemperature, MISSING, formatZonedDateTime } from '../format'
 import { useActiveTimeZone } from '../location/useLocation'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { EmptyState } from '../shell/WorkspaceLayout'
@@ -122,7 +122,7 @@ const ORIGIN_LABELS: Readonly<Record<CaptureFrameOrigin, string>> = {
 	guiding: 'Guiding',
 }
 
-// Camera, origin, session, object, and storage of the frame a camera tab shows, as the capture frame registry describes it,
+// Camera, origin, session, object, measured metrics, and storage of the frame a camera tab shows, as the capture frame registry describes it,
 // and, for an Auto Focus frame, its measurement and the focuser position its session recorded, for a TPPA or iPolar
 // frame, the step of its session it was taken for, and for a DARV frame, the settings and outcome of its measurement.
 function CapturedFrame({ frame, selection }: CapturedFrameProps) {
@@ -202,6 +202,14 @@ function CapturedFrame({ frame, selection }: CapturedFrameProps) {
 				<DataRow label="Frame of session">#{frame.generation}</DataRow>
 				<DataRow label="Frame type">{frame.frameType}</DataRow>
 				{frame.acquisition?.object && <DataRow label="Object">{frame.acquisition.object}</DataRow>}
+				{frame.metrics && (
+					<>
+						<DataRow label="Stars">{formatCount(frame.metrics.stars)}</DataRow>
+						<DataRow label="HFD">{frame.metrics.hfd === undefined ? MISSING : `${formatFixed(frame.metrics.hfd, 2)} px`}</DataRow>
+						<DataRow label="FWHM">{frame.metrics.fwhm === undefined ? MISSING : `${formatFixed(frame.metrics.fwhm, 2)} px`}</DataRow>
+						<DataRow label="Eccentricity">{frame.metrics.eccentricity === undefined ? MISSING : formatFixed(frame.metrics.eccentricity, 2)}</DataRow>
+					</>
+				)}
 				<DataRow label="Captured">{formatZonedDateTime(frame.time, timeZone)}</DataRow>
 				<DataRow label="Frame ID">
 					<span title={frame.frameId} className="block truncate">

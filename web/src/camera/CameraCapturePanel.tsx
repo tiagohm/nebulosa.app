@@ -191,6 +191,9 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 				<SegmentedControl label="Mode" options={EXPOSURE_MODES} value={settings.exposureMode} format={(mode) => EXPOSURE_MODE_LABELS[mode]} disabled={locked} onChange={(exposureMode) => update({ exposureMode })} />
 				{settings.exposureMode === 'fixed' && <NumberInput label="Frame count" value={settings.count} min={1} max={MAX_FRAME_COUNT} disabled={locked} onChange={(count) => update({ count })} />}
 				{settings.exposureMode !== 'single' && <NumberInput label="Delay between frames" suffix="s" value={settings.delay} min={0} disabled={locked} onChange={(delay) => update({ delay })} />}
+				{settings.frameType === 'LIGHT' && (
+					<Checkbox label="Measure frames" title="Measure the stars, HFD, FWHM, and background of each frame; a frame arriving while another is measured is skipped" checked={settings.measure === true} disabled={locked} onChange={(measure) => update({ measure: measure || undefined })} />
+				)}
 				<CaptureCommands
 					session={session}
 					capabilities={capabilities}

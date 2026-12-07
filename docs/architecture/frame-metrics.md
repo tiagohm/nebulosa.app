@@ -1,0 +1,27 @@
+# Frame Metrics
+
+Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
+
+Frame Metrics measures each light frame of a Camera Acquisition that asks for it: the stars detected, their median half-flux diameter, FWHM, eccentricity, and signal-to-noise ratio, and the sky background and its noise.
+The service is `api/src/framemetrics.ts`, measuring on workers of its own (`api/src/framemetrics.analysis.ts`, `api/src/framemetrics.worker.ts`); its graph is a view of the bottom area of the camera tab (`web/src/camera/FrameMetricsGraph.tsx`), and the "Measure frames" option of Camera Acquisition asks for it.
+
+## Purpose
+
+A night is judged frame by frame: focus drifting with the temperature, clouds passing, wind, or a tracking fault show first as a growing HFD, a collapsing star count, or elongated stars.
+Measuring every frame as it arrives lets the operator see that during the capture, and is what the triggers and the grading of a future sequencer will act on.
+
+## Relations
+
+- Receives the light frames of Camera Acquisition through the frame sink of the capture service, beside [Live Stacking](live-stacking.md) (see [Capture Frames](capture-frames.md)): a saved frame from its file once written, a Preview Only frame from the bytes the driver sent.
+- Measures with the toolkit's star detector and subframe quality metrics, the parameters Live Stacking measures its frames with (see [Star Detection](star-detection.md)).
+- Keeps each measurement with the record of its frame in the [Capture Frames](capture-frames.md) registry, which a saved frame keeps in the operational database (see [Persistence and State](persistence-and-state.md)); the Image Inspector shows it with the frame.
+- Keeps the latest measurements of each camera in server memory for the graph of the camera tab.
+
+## Rules and Limitations
+
+- Only a capture that asks for it is measured, and only its LIGHT frames; the option is off until the operator checks it.
+- It never holds a capture back: each camera measures one frame at a time and only the newest frame waits, so a frame that arrives while another waits replaces it and is counted as skipped; a frame that cannot be measured is counted as failed, and nothing is notified.
+- A Preview Only frame the registry never recorded, because the preview skipped it, keeps its measurement only in the latest measurements, which do not survive a restart.
+- The measurements are of the raw frame, never calibrated; background and noise are fractions of the full scale of the frame, sizes are in pixels of the frame.
+- No frame is plate-solved, and nothing acts on the measurements yet.
+- Live Stacking measures its own frames separately, so both on the same capture measure each frame twice.

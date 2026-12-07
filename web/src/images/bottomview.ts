@@ -1,17 +1,17 @@
 import { proxy } from 'valtio'
 import type { ViewEntry } from '../profile/view'
 
-// View of the bottom area of each camera tab: the capture frames carousel, or the Focus Curve, guiding graph, or
-// Pointing Map of a session of its camera. The view is the operator's choice, except that a new Auto Focus session of
+// View of the bottom area of each camera tab: the capture frames carousel, the Frame Metrics of its camera, or the Focus
+// Curve, guiding graph, or Pointing Map of a session of its camera. The view is the operator's choice, except that a new Auto Focus session of
 // the camera shows its Focus Curve once, the first time the tab sees it running, so a run is watched as it forms; the
 // operator can then choose another view, which a later update of the same session never overrides. Both are kept in
 // this tab's browser storage, so a reload comes back to the same view without following a session again.
 
 // View of the bottom area of a camera tab.
-export type BottomView = 'frames' | 'curve' | 'guiding' | 'pointing'
+export type BottomView = 'frames' | 'metrics' | 'curve' | 'guiding' | 'pointing'
 
 // Views of the bottom area, in display order.
-export const BOTTOM_VIEWS: readonly BottomView[] = ['frames', 'curve', 'guiding', 'pointing']
+export const BOTTOM_VIEWS: readonly BottomView[] = ['frames', 'metrics', 'curve', 'guiding', 'pointing']
 
 // Bottom area of the camera tabs of this browser tab.
 export interface CameraBottomViews {

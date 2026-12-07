@@ -321,6 +321,8 @@ CREATE TABLE capture_frames (
 	cfa TEXT,
 	-- Acquisition data read from the header (ImageAcquisition); NULL when never decoded.
 	acquisition TEXT CHECK (acquisition IS NULL OR json_valid(acquisition)),
+	-- What Frame Metrics measured of the frame (FrameMetrics); NULL when it was not measured.
+	metrics TEXT CHECK (metrics IS NULL OR json_valid(metrics)),
 	-- Absolute path of the saved file; never sent to clients.
 	path TEXT NOT NULL
 ) STRICT;

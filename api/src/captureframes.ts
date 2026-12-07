@@ -4,6 +4,7 @@ import type { CaptureFileState, CaptureFrame, CaptureSettings } from './captures
 import type { ConnectionRegistryEvent } from './connection'
 import type { AppDatabase } from './database'
 import { type EquipmentResolver, NO_EQUIPMENT } from './equipment'
+import type { FrameMetrics } from './framemetrics.analysis'
 import { errorResponse } from './http'
 import type { ImageAcquisition, ImageInfo, ImageStore } from './images'
 import { ClientPresence } from './websocket'
@@ -131,6 +132,8 @@ interface StoredFrame {
 	cfa?: CaptureFrame['cfa']
 	// Acquisition data read from the header; absent for a saved frame never decoded.
 	acquisition?: ImageAcquisition
+	// What Frame Metrics measured of the frame (framemetrics.ts); absent when it was not measured.
+	metrics?: FrameMetrics
 	// Absolute path of the saved file; absent when only previewed. Set once by a publication. Never sent to clients.
 	path?: string
 	// State of the write of the file; absent when only previewed.
@@ -189,6 +192,8 @@ export interface CaptureFrameSummary {
 	readonly cfa?: CaptureFrame['cfa']
 	// Acquisition data read from the header; absent for a saved frame never decoded.
 	readonly acquisition?: ImageAcquisition
+	// What Frame Metrics measured of the frame; absent when it was not measured.
+	readonly metrics?: FrameMetrics
 	// Name of the saved file, without its directory; absent when only previewed.
 	readonly fileName?: string
 	// State of the write of the file; absent when only previewed.
@@ -375,12 +380,13 @@ interface FrameRow {
 	readonly bitpix: number | null
 	readonly cfa: CaptureFrame['cfa'] | null
 	readonly acquisition: string | null
+	readonly metrics: string | null
 	readonly path: string
 }
 
 // Returns the saved frame of a row, as restored after a restart.
 function rowFrame(row: FrameRow): FrameEntry {
-	const { frame_id, sequence, connection_id, device_id, camera_name, camera_id, origin, session_id, generation, time, frame_type, width, height, channels, bitpix, cfa, acquisition, path } = row
+	const { frame_id, sequence, connection_id, device_id, camera_name, camera_id, origin, session_id, generation, time, frame_type, width, height, channels, bitpix, cfa, acquisition, metrics, path } = row
 	const frame: FrameEntry = {
 		frameId: frame_id,
 		origin,
@@ -399,6 +405,7 @@ function rowFrame(row: FrameRow): FrameEntry {
 		bitpix: bitpix ?? undefined,
 		cfa: cfa ?? undefined,
 		acquisition: acquisition === null ? undefined : (JSON.parse(acquisition) as ImageAcquisition),
+		metrics: metrics === null ? undefined : (JSON.parse(metrics) as FrameMetrics),
 		path,
 		file: 'saved',
 		revision: sequence,
@@ -409,8 +416,28 @@ function rowFrame(row: FrameRow): FrameEntry {
 }
 
 // Values of the row of a saved frame, in the order of the columns of capture_frames.
-function rowValues({ frameId, sequence, connectionId, deviceId, cameraName, cameraId, origin, sessionId, generation, time, frameType, width, height, channels, bitpix, cfa, acquisition, path }: FrameEntry) {
-	return [frameId, sequence, connectionId, deviceId, cameraName, cameraId ?? null, origin, sessionId, generation, time, frameType, width ?? null, height ?? null, channels ?? null, bitpix ?? null, cfa ?? null, acquisition === undefined ? null : JSON.stringify(acquisition), path ?? ''] as const
+function rowValues({ frameId, sequence, connectionId, deviceId, cameraName, cameraId, origin, sessionId, generation, time, frameType, width, height, channels, bitpix, cfa, acquisition, metrics, path }: FrameEntry) {
+	return [
+		frameId,
+		sequence,
+		connectionId,
+		deviceId,
+		cameraName,
+		cameraId ?? null,
+		origin,
+		sessionId,
+		generation,
+		time,
+		frameType,
+		width ?? null,
+		height ?? null,
+		channels ?? null,
+		bitpix ?? null,
+		cfa ?? null,
+		acquisition === undefined ? null : JSON.stringify(acquisition),
+		metrics === undefined ? null : JSON.stringify(metrics),
+		path ?? '',
+	] as const
 }
 
 // Removes an item from a list, if present.
@@ -676,6 +703,15 @@ export class CaptureFrameRegistry implements Disposable {
 		this.#latest.set(key, info.id)
 		this.#changed(source, entry)
 		if (previousImageId !== undefined && previousImageId !== info.id) this.#closeIfUnused(previousImageId)
+	}
+
+	// Records what Frame Metrics measured of a frame, kept with the row of a saved frame, and publishes the frame. A frame the
+	// registry does not know, such as a preview-only frame the preview skipped, is not recorded.
+	measured(frameId: string, metrics: FrameMetrics) {
+		const found = this.#find(frameId)
+		if (!found) return
+		found.frame.metrics = metrics
+		this.#changed(found.source, found.frame)
 	}
 
 	// Records the outcome of the write of a frame's file. A saved frame joins the saved frames of its camera, and one
@@ -954,7 +990,7 @@ export class CaptureFrameRegistry implements Disposable {
 		try {
 			if (values)
 				this.database.db
-					.query('INSERT OR REPLACE INTO capture_frames (frame_id, sequence, connection_id, device_id, camera_name, camera_id, origin, session_id, generation, time, frame_type, width, height, channels, bitpix, cfa, acquisition, path) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+					.query('INSERT OR REPLACE INTO capture_frames (frame_id, sequence, connection_id, device_id, camera_name, camera_id, origin, session_id, generation, time, frame_type, width, height, channels, bitpix, cfa, acquisition, metrics, path) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
 					.run(...values)
 			else this.database.db.query('DELETE FROM capture_frames WHERE frame_id = ?').run(frame.frameId)
 			frame.persisted = encoded
@@ -978,8 +1014,8 @@ export class CaptureFrameRegistry implements Disposable {
 
 	// Returns a frame of a camera as published, named by the device of the camera now.
 	#summary({ connectionId, deviceId }: SourceEntry, frame: FrameEntry): CaptureFrameSummary {
-		const { frameId, origin, sequence, revision, cameraName, sessionId, generation, time, frameType, width, height, channels, bitpix, cfa, acquisition, path, file, imageId } = frame
-		return { frameId, origin, sequence, revision, connectionId, deviceId, cameraName, sessionId, generation, time, frameType, width, height, channels, bitpix, cfa, acquisition, fileName: path && basename(path), file, imageId, ...this.#availability(frame) }
+		const { frameId, origin, sequence, revision, cameraName, sessionId, generation, time, frameType, width, height, channels, bitpix, cfa, acquisition, metrics, path, file, imageId } = frame
+		return { frameId, origin, sequence, revision, connectionId, deviceId, cameraName, sessionId, generation, time, frameType, width, height, channels, bitpix, cfa, acquisition, metrics, fileName: path && basename(path), file, imageId, ...this.#availability(frame) }
 	}
 
 	// Returns a camera as published.

@@ -12,6 +12,7 @@ import { darkLibraryWizardRuntime, handleDarkLibraryWizardEvent, refreshDarkLibr
 import { darvRuntime, handleDarvEvent, refreshDarv } from './camera/darv'
 import { flatWizardRuntime, handleFlatWizardEvent, refreshFlatWizard } from './camera/flatwizard'
 import { focusOffsetCalibrationRuntime, handleFocusOffsetCalibrationEvent, refreshFocusOffsetCalibration } from './camera/focusoffsetcalibration'
+import { frameMetricsRuntime, handleFrameMetricsEvent, refreshFrameMetrics } from './camera/framemetrics'
 import { guidingRuntime, handleGuidingEvent, refreshGuiding } from './camera/guiding'
 import { handleIPolarEvent, ipolarRuntime, refreshIPolar } from './camera/ipolar'
 import { handleLiveStackingEvent, liveStackingRuntime, refreshLiveStacking } from './camera/livestacking'
@@ -147,6 +148,7 @@ const SERVER_STORES: readonly ServerStore[] = [
 	{ handle: (event) => handleImageStackingEvent(imageStackingRuntime, event), refresh: () => refreshImageStacking(imageStackingRuntime) },
 	{ handle: (event) => handleLiveStackingEvent(liveStackingRuntime, event), refresh: () => refreshLiveStacking(liveStackingRuntime) },
 	{ handle: (event) => handleGuidingEvent(guidingRuntime, event), refresh: () => refreshGuiding(guidingRuntime) },
+	{ handle: (event) => handleFrameMetricsEvent(frameMetricsRuntime, event), refresh: () => refreshFrameMetrics(frameMetricsRuntime) },
 	{ handle: (event) => handleExternalToolEvent(externalToolsState, event), refresh: () => refreshExternalTools(externalToolsState) },
 	{ handle: (event) => handleOnlineServiceEvent(onlineServicesState, event), refresh: () => refreshOnlineServices(onlineServicesState) },
 	{ handle: (event) => handleQuadIndexEvent(quadIndexesState, event), refresh: () => refreshQuadIndexes(quadIndexesState) },

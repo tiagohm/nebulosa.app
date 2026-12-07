@@ -19,10 +19,10 @@ One service gives both the same measurement, so the HFD Auto Focus measured on a
 - The detector settings are one profile preference, shared by every document and by the frames of Auto Focus and Guiding.
 - [Streak Detection](streak-detection.md) may use its accepted stars, and the [Star Profile Inspector](star-profile-inspector.md) receives a star it found.
 - The markers are an [Overlay](overlay.md); a run never holds the frame a camera tab shows (see [Capture Frames](capture-frames.md)).
-- Captures never analyze their frames; [Guiding](guiding.md), the stacking analyses, and the Star Profile Inspector run the toolkit's detector on their own.
+- Captures never analyze their frames; [Guiding](guiding.md), the stacking analyses, [Frame Metrics](frame-metrics.md), and the Star Profile Inspector run the toolkit's detector on their own.
 
 ## Rules and Limitations
 
-- Runs are explicit: nothing is measured automatically, and no per-frame quality history is kept.
+- Runs are explicit: nothing is measured automatically here, and no per-frame quality history is kept; Frame Metrics measures the light frames of a capture that asks for it.
 - The aggregate HFD is unavailable, never 0, when too few stars are accepted.
 - Saturation is not detected; stars near a frame edge, faint stars beside a much brighter neighbor, long trails, and stars under a streak are left out, as ASTAP does.

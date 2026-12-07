@@ -471,6 +471,42 @@ test('an abort releases the gate of a frame sink', async () => {
 	expect(session()).toMatchObject({ phase: 'aborted', captured: 1 })
 })
 
+test('several frame sinks receive the frames they want, each with its own bytes, and a failing one stops none', async () => {
+	const { id, cameraId, captures, session, ended } = await setup()
+	const first = recordingSink()
+	const second = recordingSink()
+	const requests: unknown[] = []
+	const declining: CaptureFrameSink = { ...recordingSink().sink, wants: (_connectionId, _deviceId, request) => (requests.push(request), false), captured: () => requests.push('captured') }
+	const error = spyOn(console, 'error').mockImplementation(() => undefined)
+	const failing: CaptureFrameSink = {
+		...recordingSink().sink,
+		captured: () => {
+			throw new Error('sink failure')
+		},
+	}
+	const detachFirst = captures.listenFrames(first.sink)
+	captures.listenFrames(failing)
+	captures.listenFrames(declining)
+	captures.listenFrames(second.sink)
+
+	captures.start(id, cameraId, request({ measure: true, output: { mode: 'preview-only', format: 'FITS' } }))
+	await waitUntil(() => ended() && first.calls.some(([call]) => call === 'ended') && second.calls.some(([call]) => call === 'ended'))
+	expect(session()).toMatchObject({ phase: 'completed', captured: 1 })
+	expect(first.calls.filter(([call]) => call === 'captured')).toEqual(second.calls.filter(([call]) => call === 'captured'))
+	const frameId = [...first.bytes.keys()][0]
+	expect(first.bytes.get(frameId)).not.toBe(second.bytes.get(frameId))
+	expect(first.bytes.get(frameId)).toEqual(second.bytes.get(frameId))
+	expect(requests).toEqual([expect.objectContaining({ measure: true })])
+	error.mockRestore()
+
+	// Detaching one sink leaves the others listening.
+	detachFirst()
+	const before = first.calls.length
+	captures.start(id, cameraId, request({ output: { mode: 'preview-only', format: 'FITS' } }))
+	await waitUntil(() => second.calls.filter(([call]) => call === 'ended').length === 2)
+	expect(first.calls).toHaveLength(before)
+}, 30000)
+
 test('a failing frame sink never fails the capture, and a detached one receives nothing', async () => {
 	const { id, cameraId, captures, session, frames, ended } = await setup()
 	const fail = () => {

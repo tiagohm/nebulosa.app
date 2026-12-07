@@ -27,7 +27,7 @@ Rules of the workspace:
 
 - Every document is shown by the one shared viewer ([Shared Image](shared-image.md)); display settings, full screen, and save and download are controls of the viewer toolbar for every document, whatever tool is selected, and no panel repeats them.
 - An image tool declares its outputs: a new rendering of the document, a new temporary document, or an analysis that leaves the pixels untouched.
-- Camera operations are listed only on a camera tab and have no outputs: their frames reach the tab as the camera's latest frame, and a view of a session (such as a focus curve, a guiding graph, or a pointing map) belongs to the bottom area of the tab.
+- Camera operations are listed only on a camera tab and have no outputs: their frames reach the tab as the camera's latest frame, and a view of a session (such as a focus curve, a guiding graph, or a pointing map) or of the camera ([Frame Metrics](frame-metrics.md)) belongs to the bottom area of the tab.
 - There is no Capture workspace: acquisition and the assisted operations of equipment are camera operations of the camera tabs.
 - The equipment of a camera operation is the `CameraOperationContext` of the tab (`web/src/images/cameracontext.ts`), read from the active equipment setup: the setup's mount for every camera of the connection, the focuser, filter wheel, flat panel, and cover only for the main camera, and the guide output only for the guide camera.
 - A missing assignment is reported by the operation's panel, which offers Equipment Setup, never replaced by another connected device.

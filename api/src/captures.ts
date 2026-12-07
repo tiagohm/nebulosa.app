@@ -52,8 +52,9 @@ import { type OperationRegistry, settledResult, type ToolInvocation } from './op
 // back once, then fails the capture; a frame that ended with the wheel away from it fails the capture. A failed restore is
 // published with the outcome and never fails a capture that succeeded. The focuser is never moved.
 //
-// A capture never analyzes or solves its frames: star detection and plate solving are run on demand on the frames the
-// Images workspace shows, and Auto Focus measures its own frames.
+// A capture never analyzes or solves its frames itself: star detection and plate solving are run on demand on the frames the
+// Images workspace shows, Auto Focus measures its own frames, and Frame Metrics measures the light frames of a capture that
+// asks for it, as a frame sink.
 //
 // Every start carries a token the tab generates for it, so a repeated request answers the session it started instead of
 // exposing again. A capture is stopped or aborted by its session id, so a late command never reaches the session that
@@ -129,6 +130,8 @@ export interface CaptureRequest extends CaptureSettings {
 	// Name of what the frames are of, such as a target; it fills {object} and is recorded with each frame, never written
 	// into the file. Absent names nothing.
 	readonly object?: string
+	// Whether Frame Metrics measures the LIGHT frames (framemetrics.ts); absent or false measures nothing.
+	readonly measure?: boolean
 	// Devices snooped into the frame headers; absent snoops none.
 	readonly snoop?: CaptureSnoop
 	// Automatic dither between the frames of a fixed or loop LIGHT capture (see dithering.ts); absent, or on a single
@@ -375,12 +378,13 @@ export interface CapturedFrame {
 	readonly request: CaptureRequest
 }
 
-// Consumer of every LIGHT frame of the capture sessions, such as Live Stacking, fed from the decoded frames
-// before the lossy preview and from the confirmed writes. It never commands the camera. Every call is
+// Consumer of every LIGHT frame of the capture sessions, such as Live Stacking and Frame Metrics, fed from the decoded
+// frames before the lossy preview and from the confirmed writes. It never commands the camera. Every call is
 // synchronous, but the gate, and none may throw into the capture: a throwing sink is ignored for that call.
 export interface CaptureFrameSink {
-	// Whether the frames of a camera are wanted now; asked for each LIGHT frame as it is decoded.
-	readonly wants: (connectionId: string, deviceId: string) => boolean
+	// Whether the frames of a camera taken for request are wanted now; asked for each LIGHT frame as it is decoded, before
+	// the bytes of a preview-only frame are copied for the sink.
+	readonly wants: (connectionId: string, deviceId: string, request: CaptureRequest) => boolean
 	// A wanted frame was decoded. Preview-only frames carry bytes, a copy the sink owns; a saved frame carries none,
 	// and its file follows with saved or saveFailed once its write completed.
 	readonly captured: (frame: CapturedFrame, bytes?: Uint8Array<ArrayBuffer>) => void
@@ -608,8 +612,8 @@ export class CameraCaptures implements Disposable {
 	readonly #previews = new Map<string, CameraPreview>()
 	// Capture and generation of each frame path being saved, so the write can be attributed to its frame.
 	readonly #writes = new Map<string, { readonly capture: ActiveCapture; readonly generation: number }>()
-	// Consumer of every LIGHT frame, when one listens.
-	#sink?: CaptureFrameSink
+	// Consumers of every LIGHT frame, in the order they listened.
+	readonly #sinks = new Set<CaptureFrameSink>()
 
 	// Creates the service over the device registry. client resolves an open connection id to its client,
 	// operations holds and publishes every capture, images receives the frames, frames records them and closes their
@@ -644,37 +648,31 @@ export class CameraCaptures implements Disposable {
 		return this.#capturer
 	}
 
-	// Feeds every LIGHT frame of the capture sessions to sink, which replaces any previous one, and returns the
-	// function that detaches it. A capture already running delivers its next frames.
+	// Feeds every LIGHT frame of the capture sessions to sink, beside the sinks already listening, and returns the function
+	// that detaches it. A capture already running delivers its next frames.
 	listenFrames(sink: CaptureFrameSink) {
-		this.#sink = sink
-
-		return () => {
-			if (this.#sink === sink) this.#sink = undefined
-		}
+		this.#sinks.add(sink)
+		return () => void this.#sinks.delete(sink)
 	}
 
-	// Calls the frame sink, if any, keeping its failures out of the capture.
+	// Calls every frame sink, keeping the failure of each out of the capture and of the other sinks.
 	#notify(call: (sink: CaptureFrameSink) => void) {
-		const sink = this.#sink
-		if (!sink) return
-
-		try {
-			call(sink)
-		} catch (error) {
-			console.error('the capture frame sink failed:', error)
+		for (const sink of this.#sinks) {
+			try {
+				call(sink)
+			} catch (error) {
+				console.error('the capture frame sink failed:', error)
+			}
 		}
 	}
 
-	// Awaits the gate of the frame sink, then the dither of the boundary, when the capture dithers before this frame, then
-	// the dark filter, then the gate of the caller that admitted the capture, before a frame of a capture is prepared. The
+	// Awaits the gates of the frame sinks, then the dither of the boundary, when the capture dithers before this frame, then
+	// the dark filter, then the gate of the caller that admitted the capture, before a frame of a capture is prepared. A
 	// sink never fails the capture: a failing sink gate lets the frame go. A failed dither, or a dark filter that cannot be
 	// kept, ends the capture with its failure, without exposing. The caller's gate answers for the frame (see
 	// CaptureAdmissionOptions.beforeFrame).
 	async #gate(capture: ActiveCapture, frame: CameraFramePreparation, signal: AbortSignal) {
-		const sink = this.#sink
-
-		if (sink) {
+		for (const sink of this.#sinks) {
 			try {
 				await sink.gate(capture.session.connectionId, capture.session.deviceId, signal)
 			} catch (error) {
@@ -1216,12 +1214,13 @@ export class CameraCaptures implements Disposable {
 		const resolved = capture.frames.get(generation)
 		this.#update(capture, { captured: capture.session.captured + 1, phase: capture.session.request.output.mode === 'preview-save' ? 'saving' : capture.session.phase })
 
-		// Every LIGHT frame reaches the sink, before the preview below drops any of them.
+		// Every LIGHT frame reaches the sinks, before the preview below drops any of them; each one wanting a preview-only
+		// frame owns its copy of the bytes.
 		const { sessionId, connectionId, deviceId, cameraName, request } = capture.session
 
 		if (request.frameType === 'LIGHT') {
 			this.#notify((sink) => {
-				if (!sink.wants(connectionId, deviceId)) return
+				if (!sink.wants(connectionId, deviceId, request)) return
 				const captured: CapturedFrame = { frameId: `${sessionId}:${generation}`, sessionId, generation, connectionId, deviceId, cameraName, time: resolved?.time ?? Date.now(), request }
 				sink.captured(captured, request.output.mode === 'preview-only' ? new Uint8Array(frame) : undefined)
 			})

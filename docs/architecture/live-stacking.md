@@ -13,7 +13,7 @@ Live Stacking gives that view, calibrated when the operator chooses masters, and
 
 ## Relations
 
-- Receives every light frame of Camera Acquisition of its camera through the frame sink of the capture service (see [Capture Frames](capture-frames.md)), Preview Only frames included, and spans any number of captures.
+- Receives every light frame of Camera Acquisition of its camera through a frame sink of the capture service, beside [Frame Metrics](frame-metrics.md) (see [Capture Frames](capture-frames.md)), Preview Only frames included, and spans any number of captures.
 - Groups frames by filter and acquisition cohort as [Image Stacking](image-stacking.md) keys them, and composes color views of mono stacks as it composes masters, sharing its color presets.
 - Calibrates with the masters the operator chose from the [Calibration Library](calibration-library.md), limited to the camera's equipment ([Equipment Identity](equipment-identity.md)), leased while read.
 - Serves its views as derived documents of the image store, so the viewer shows them and saves what it integrates.

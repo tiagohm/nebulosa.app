@@ -10,6 +10,8 @@ import { AUTO_FOCUS_STATE_LABELS, autoFocusRunning, autoFocusRuntime } from '../
 import { cameraKey, captureFrames, captureRuntime, captureRunning, captureStatus, FILE_STATE_LABELS, fileState } from '../camera/capture'
 import { DarvOverlay, useDarvOverlay } from '../camera/DarvOverlay'
 import { FocusCurve } from '../camera/FocusCurve'
+import { frameMetricsRuntime } from '../camera/framemetrics'
+import { FrameMetricsGraph } from '../camera/FrameMetricsGraph'
 import { GUIDING_STATE_LABELS, guidingRuntime, selectGuidingTarget } from '../camera/guiding'
 import { GuidingGraphs } from '../camera/GuidingGraphs'
 import { GuidingOverlay, useGuidingOverlay } from '../camera/GuidingOverlay'
@@ -18,7 +20,7 @@ import { useTargetCenteringOverlay } from '../camera/targetcentering.overlay'
 import { TppaOverlay, useTppaOverlay } from '../camera/TppaOverlay'
 import { FileExplorerModal } from '../files/FileExplorerModal'
 import { IMAGE_EXTENSIONS } from '../files/files'
-import { formatCount, formatSentence, MISSING } from '../format'
+import { formatCount, formatFixed, formatSentence, MISSING } from '../format'
 import { MOUNT_POINTING_STATE_LABELS, mountPointingRuntime } from '../mountpointing/mountpointing'
 import { PointingMapView } from '../mountpointing/PointingMapView'
 import { ASTROMETRY_MODES, type AstrometryMode } from '../platesolving/measurement'
@@ -729,10 +731,10 @@ function CameraFrameButton({ document }: { readonly document: ImageDocument }) {
 }
 
 // Label of each view of the bottom area.
-const BOTTOM_VIEW_LABELS: Readonly<Record<BottomView, string>> = { frames: 'Captured Frames', curve: 'Focus Curve', guiding: 'Guiding Graph', pointing: 'Pointing Map' }
+const BOTTOM_VIEW_LABELS: Readonly<Record<BottomView, string>> = { frames: 'Captured Frames', metrics: 'Frame Metrics', curve: 'Focus Curve', guiding: 'Guiding Graph', pointing: 'Pointing Map' }
 
 // Short label of each view of the bottom area, so every view fits the header of a phone beside the state.
-const BOTTOM_VIEW_SHORT_LABELS: Readonly<Record<BottomView, string>> = { frames: 'Frames', curve: 'Curve', guiding: 'Guiding', pointing: 'Pointing' }
+const BOTTOM_VIEW_SHORT_LABELS: Readonly<Record<BottomView, string>> = { frames: 'Frames', metrics: 'Metrics', curve: 'Curve', guiding: 'Guiding', pointing: 'Pointing' }
 
 // Props of the bottom area of a camera tab.
 interface CameraBottomProps {
@@ -747,9 +749,9 @@ interface CameraBottomProps {
 	readonly onToggle: () => void
 }
 
-// Bottom area of a camera tab: a header that collapses it, then the capture frames carousel, or, once its camera has an
-// Auto Focus, a guiding, or a mount pointing session, the Focus Curve, the guiding graph, or the Pointing Map of that
-// session, chosen in the header. The header stays while the area is collapsed, so the choice and the way back are always
+// Bottom area of a camera tab: a header that collapses it, then the capture frames carousel, the Frame Metrics graph once
+// its camera has measured frames, or, once its camera has an Auto Focus, a guiding, or a mount pointing session, the Focus
+// Curve, the guiding graph, or the Pointing Map of that session, chosen in the header. The header stays while the area is collapsed, so the choice and the way back are always
 // in sight; choosing a view expands the area. The views belong to the session, never to the frame selected, so they keep
 // updating whatever frame or tool is shown; choosing a view never changes the selection. A view whose session is gone
 // shows the carousel. The view is kept per camera tab (bottomview.ts), and a new Auto Focus session of the camera shows
@@ -760,6 +762,7 @@ function CameraBottom({ document, expanded, compact, onToggle }: CameraBottomPro
 	const guidingState = useSnapshot(guidingRuntime)
 	const mountPointing = useSnapshot(mountPointingRuntime)
 	const frames = useSnapshot(captureFramesState)
+	const frameMetrics = useSnapshot(frameMetricsRuntime)
 	const source = document.source.kind === 'camera' ? document.source : undefined
 	const key = source ? cameraKey(source.connectionId, source.deviceId) : undefined
 	const session = key ? autoFocus.sessions[key] : undefined
@@ -773,7 +776,10 @@ function CameraBottom({ document, expanded, compact, onToggle }: CameraBottomPro
 
 	const guiding = guidingState.sessions[key]
 	const pointing = mountPointing.sessions[key]
-	const available = BOTTOM_VIEWS.filter((option) => option === 'frames' || (option === 'curve' && session) || (option === 'guiding' && guiding) || (option === 'pointing' && pointing))
+	const metrics = frameMetrics.cameras[key]
+	const measured = metrics && metrics.samples.length > 0 ? metrics : undefined
+	const latest = measured?.samples.at(-1)?.metrics
+	const available = BOTTOM_VIEWS.filter((option) => option === 'frames' || (option === 'metrics' && measured) || (option === 'curve' && session) || (option === 'guiding' && guiding) || (option === 'pointing' && pointing))
 	const chosen = bottom.views[document.key] ?? 'frames'
 	const view = available.includes(chosen) ? chosen : 'frames'
 	const frameKey = frameSourceKey(source.connectionId, source.deviceId)
@@ -781,13 +787,15 @@ function CameraBottom({ document, expanded, compact, onToggle }: CameraBottomPro
 	const state =
 		view === 'frames'
 			? `${savedCount === undefined ? MISSING : formatCount(savedCount)} saved`
-			: view === 'pointing' && pointing
-				? MOUNT_POINTING_STATE_LABELS[pointing.state]
-				: view === 'guiding' && guiding
-					? guiding.active
-						? GUIDING_STATE_LABELS[guiding.state]
-						: 'Stopped'
-					: session && AUTO_FOCUS_STATE_LABELS[session.state]
+			: view === 'metrics' && latest
+				? `${formatCount(latest.stars)} stars · HFD ${formatFixed(latest.hfd, 2)}`
+				: view === 'pointing' && pointing
+					? MOUNT_POINTING_STATE_LABELS[pointing.state]
+					: view === 'guiding' && guiding
+						? guiding.active
+							? GUIDING_STATE_LABELS[guiding.state]
+							: 'Stopped'
+						: session && AUTO_FOCUS_STATE_LABELS[session.state]
 	const labels = compact ? BOTTOM_VIEW_SHORT_LABELS : BOTTOM_VIEW_LABELS
 
 	// Shows a view, expanding the area when it is collapsed.
@@ -846,7 +854,9 @@ function CameraBottom({ document, expanded, compact, onToggle }: CameraBottomPro
 					<CaptureFramesCarousel document={document} />
 				) : (
 					<div className="min-h-0 overflow-y-auto overscroll-contain px-2 pb-2">
-						{view === 'pointing' && pointing ? (
+						{view === 'metrics' && measured ? (
+							<FrameMetricsGraph samples={measured.samples} counters={measured.counters} />
+						) : view === 'pointing' && pointing ? (
 							<PointingMapView session={pointing} />
 						) : view === 'guiding' && guiding ? (
 							<GuidingGraphs session={guiding} telemetry={guidingState.telemetry[guiding.sessionId]} events={guidingState.events[guiding.sessionId]} />

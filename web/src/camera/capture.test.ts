@@ -149,6 +149,12 @@ test('sends the object of the acquisition form trimmed, and none when blank', ()
 	expect('object' in DEFAULT_REQUEST).toBeFalse()
 })
 
+test('asks Frame Metrics to measure only LIGHT frames, and only when checked', () => {
+	expect(captureRequest(DEFAULT_EXPOSURE_SETTINGS, { ...DEFAULT_ACQUISITION_SETTINGS, frameType: 'LIGHT', measure: true }).measure).toBeTrue()
+	expect('measure' in captureRequest(DEFAULT_EXPOSURE_SETTINGS, { ...DEFAULT_ACQUISITION_SETTINGS, frameType: 'DARK', measure: true })).toBeFalse()
+	expect('measure' in captureRequest(DEFAULT_EXPOSURE_SETTINGS, { ...DEFAULT_ACQUISITION_SETTINGS, frameType: 'LIGHT' })).toBeFalse()
+})
+
 test('composes the exposure settings and the acquisition form of a camera, fitted to its capabilities', () => {
 	const exposure = { ...DEFAULT_EXPOSURE_SETTINGS, exposureTime: 0.0001, gain: 500, binX: 8, binY: 8, subframe: true, x: 900, y: 0, width: 400, height: 200, frameFormat: 'RGB' }
 	const acquisition = { exposureMode: 'loop', count: DEFAULT_ACQUISITION_SETTINGS.count, delay: 3, frameType: 'FLAT', output: { mode: 'preview-save', format: 'XISF' } } as const

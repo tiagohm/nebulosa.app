@@ -33,6 +33,7 @@ import { FlatWizardAnalyzer } from './flatwizard.analysis'
 import { FocuserBacklashStore } from './focuserbacklash'
 import { createFocuserRoutes, FocuserCommands } from './focusers'
 import { createFocusOffsetCalibrationRoutes, FocusOffsetCalibrations } from './focusoffsetcalibration'
+import { createFrameMetricsRoutes, FrameMetricsService } from './framemetrics'
 import { createFramingRoutes, FramingService, FramingStore } from './framings'
 import { createHipsCutoutRoutes, HipsCutouts } from './framings.hips'
 import { createGuideOutputRoutes, GuideOutputCommands } from './guideoutputs'
@@ -917,6 +918,8 @@ export type {
 	LiveStackingViewTarget,
 } from './livestacking'
 export type { LiveCompositionSource, LiveExportTarget, LiveStackingComposition, LiveStackingRecipe } from './livestacking.engine'
+export type { FrameMetricsCamera, FrameMetricsCounters, FrameMetricsEvent, FrameMetricsSample, FrameMetricsSnapshot } from './framemetrics'
+export type { FrameMetrics } from './framemetrics.analysis'
 export type { LiveCalibrationFallback, LiveFilterCalibration, LiveMasterKind, LiveStackingCalibration } from './livestacking.groups'
 export type { LiveProductCohort, LiveStackingProduct } from './livestacking.store'
 export type { DarvCaptureSettings, DarvEvent, DarvFinishRequest, DarvMeasurement, DarvMeasurementRequest, DarvMeasurementState, DarvMeasurementTrails, DarvRequest, DarvSession, DarvSessionState, DarvSessionSummary, DarvSnapshot, DarvStartResponse } from './darv'
@@ -1367,6 +1370,10 @@ const imageStacking = new ImageStacking(new ImageStackingStore(database), publis
 // service, calibrated with the masters of the Calibration Library, and integrated on a worker of their own per session.
 const liveStacking = new LiveStacking(captures, connections.devices, (id) => connections.client(id), calibrationLibrary, images, new LiveStackingStore(database), publish, { equipment })
 
+// Frame Metrics of the light frames of the captures that ask for them, measured on workers of its own and recorded with
+// their frames.
+const frameMetrics = new FrameMetricsService(captures, captureFrames, publish)
+
 // Measures Flat Wizard frames in DN on a worker of its own.
 const flatWizardAnalyzer = new FlatWizardAnalyzer()
 
@@ -1545,6 +1552,7 @@ export function stopOperations() {
 const RESOURCES: readonly Disposable[] = [
 	meridianFlipExecutor,
 	liveStacking,
+	frameMetrics,
 	imageStacking,
 	calibrationLibrary,
 	guiding,
@@ -1731,6 +1739,7 @@ export const routes = {
 	...createCalibrationLibraryRoutes(calibrationLibrary),
 	...createImageStackingRoutes(imageStacking),
 	...createLiveStackingRoutes(liveStacking),
+	...createFrameMetricsRoutes(frameMetrics),
 	...createGuidingRoutes(guiding),
 	...createTargetCenteringRoutes(targetCentering),
 	...createFileRoutes(),

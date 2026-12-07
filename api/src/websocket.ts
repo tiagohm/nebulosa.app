@@ -13,6 +13,7 @@ import type { ExternalToolEvent } from './externaltools'
 import type { FlatWizardEvent } from './flatwizard'
 import type { FocuserBacklashEvent } from './focusers'
 import type { FocusOffsetCalibrationEvent } from './focusoffsetcalibration'
+import type { FrameMetricsEvent } from './framemetrics'
 import type { FramingEvent } from './framings'
 import type { GuidingServerEvent } from './guiding'
 import type { ImageStackingEvent } from './imagestacking'
@@ -75,6 +76,7 @@ export type ServerEvent =
 	| CalibrationLibraryEvent
 	| ImageStackingEvent
 	| LiveStackingEvent
+	| FrameMetricsEvent
 	| MountNudgeEvent
 	| MountRemoteControlEvent
 	| MeridianFlipEvent

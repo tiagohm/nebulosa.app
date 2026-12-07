@@ -55,6 +55,7 @@ export function MeridianFlipExecutorView({ mount, monitor }: { readonly mount: R
 	const guideOutput = useRoleDevice('GUIDE_OUTPUT')
 	const focuser = useRoleDevice('FOCUSER')
 	const rotator = useRoleDevice('ROTATOR')
+	const dome = useRoleDevice('DOME')
 	const now = useNow(!!monitor)
 	const profile = activeProfile(profiles)
 	const device = mount.device
@@ -90,7 +91,7 @@ export function MeridianFlipExecutorView({ mount, monitor }: { readonly mount: R
 		const exposure = exposureSettings(profile.settings, cameraIdentity)
 		const mountDevice = { connectionId: device.connectionId, deviceId: device.id }
 		const focuserDevice = operationDevice(focuser)
-		const setup = { camera: operationDevice(camera), guideOutput: operationDevice(guideOutput), focuser: focuserDevice, rotator: operationDevice(rotator) }
+		const setup = { camera: operationDevice(camera), guideOutput: operationDevice(guideOutput), focuser: focuserDevice, rotator: operationDevice(rotator), dome: operationDevice(dome) }
 
 		let centering: MeridianFlipExecutionRequest['centering']
 		let autoFocus: MeridianFlipExecutionRequest['autoFocus']

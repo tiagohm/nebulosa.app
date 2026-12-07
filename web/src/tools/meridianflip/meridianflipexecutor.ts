@@ -169,6 +169,7 @@ export const MERIDIAN_FLIP_STEP_LABELS: Readonly<Record<MeridianFlipStep, string
 	flipping: 'Flipping',
 	verifying: 'Verifying the flip',
 	settling: 'Mount settling',
+	waitingForDome: 'Waiting for the dome',
 	measuring: 'Solving after the flip',
 	recentering: 'Recentering',
 	autofocusing: 'Auto Focus',

@@ -25,6 +25,7 @@ Driver slaving computes the slit with the driver's own model, if any, and turns 
     - the toolkit's slit solution for a German equatorial mount.
 - **What it moves:** the dome, through the toolkit's dome commander. It runs inside one operation that holds the dome while slaving runs.
 - **The gate:** every frame of the capturer of [Capture Frames](capture-frames.md) passes through its dome-ready gate, those of [Auto Focus](auto-focus.md), [Target Centering](target-centering.md), plate solving, and the [Mount Pointing Model](mount-pointing-model.md) included.
+- **Meridian flip:** the [Meridian Flip Executor](meridian-flip-executor.md) waits after a flip until it reports the dome ready.
 - **Safety:** [Safety](safety.md) takes the dome back from it on unsafe, which ends it.
 - **Notifications:** an end that was not asked for becomes a [Notification](notifications.md).
 - **Persistence:** nothing of a running slaving is persisted.

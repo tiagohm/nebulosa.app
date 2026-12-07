@@ -1,7 +1,7 @@
 import { afterEach, expect, spyOn, test } from 'bun:test'
 import type { MountFlipExecution } from 'nebulosa/src/devices/commanders/mount'
 import { type Client, DEFAULT_GUIDE_OUTPUT, DEFAULT_MOUNT, type GuideOutput, type Mount } from 'nebulosa/src/devices/indi/device'
-import { failedOperationResult, type OperationResult, successfulOperationResult } from 'nebulosa/src/devices/orchestration/operation'
+import { type FailedOperationResult, failedOperationResult, type OperationResult, successfulOperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { deg, hour } from 'nebulosa/src/math/units/angle'
 import type { AutoFocusSessionSummary } from './autofocus'
@@ -105,6 +105,12 @@ async function setup(mountPatch: Partial<Mount> = {}) {
 	let suspendGate: Promise<void> = Promise.resolve()
 	const captureSession = { sessionId: 'capture', connectionId: id, deviceId: cameraId, request: { exposureTime: 60, delay: 0 } } as unknown as CaptureSession
 
+	// Whether Nebulosa turns the dome with the mount, and what waiting for it answers.
+	let domeFollowing = false
+	let domeWait: FailedOperationResult | undefined
+	const domeId = list.find((device) => device.type === 'dome')!.id
+	const dome: OperationDevice = { connectionId: id, deviceId: domeId }
+
 	// Guiding through the setup's guide output.
 	let guiding: GuidingSessionSummary['state'] | undefined = 'guiding'
 	let restoration: GuidingRestoration = 'restored'
@@ -193,6 +199,13 @@ async function setup(mountPatch: Partial<Mount> = {}) {
 			},
 			interrupt: () => Promise.resolve(true),
 		},
+		domeSlaving: {
+			ready: () => (domeFollowing ? false : undefined),
+			waitReady: () => {
+				calls.push('dome:wait')
+				return Promise.resolve(domeWait)
+			},
+		},
 	}
 
 	const solutions = new Map<string, { readonly orientation: number; readonly parity: 'NORMAL' }>()
@@ -247,6 +260,12 @@ async function setup(mountPatch: Partial<Mount> = {}) {
 		},
 		setSolutionsFound: (value: boolean) => (solutionsFound = value),
 		setRecenterBlocks: (value: boolean) => (recenterBlocks = value),
+		setDomeFollowing: (value: boolean) => (domeFollowing = value),
+		setDomeWait: (value: FailedOperationResult | undefined) => (domeWait = value),
+		dome,
+		camera,
+		guide,
+		focuserId,
 	}
 }
 
@@ -520,4 +539,33 @@ test('a repeated token answers the first response without flipping again', async
 
 	expect(second.status).toBe(first.status)
 	expect(context.calls.filter((call) => call.startsWith('flip:'))).toHaveLength(1)
+})
+
+test('a flip waits for a dome that follows the mount before it measures, and never for one that follows nothing', async () => {
+	const unfollowed = await setup()
+	const withDome = (context: typeof unfollowed) => context.request({ setup: { camera: context.camera, guideOutput: context.guide, focuser: { connectionId: context.id, deviceId: context.focuserId }, dome: context.dome } })
+	const skipped = await unfollowed.ended(unfollowed.execute('now', withDome(unfollowed)))
+	expect(skipped.state).toBe('completed')
+	expect(skipped.steps.some((step) => step.step === 'waitingForDome')).toBeFalse()
+	expect(unfollowed.calls).not.toContain('dome:wait')
+
+	const context = await setup()
+	context.setDomeFollowing(true)
+	const waited = await context.ended(context.execute('now', withDome(context)))
+	expect(waited.state).toBe('completed')
+	expect(waited.steps.find((step) => step.step === 'waitingForDome')).toMatchObject({ outcome: 'done' })
+	expect(context.calls.indexOf('dome:wait')).toBeGreaterThan(context.calls.indexOf('flip:forcedGoto:reserved'))
+	expect(context.calls.indexOf('dome:wait')).toBeLessThan(context.calls.indexOf('center:center'))
+})
+
+test('a dome that never reaches the slit fails the flip before it measures, and leaves the capture paused', async () => {
+	const context = await setup()
+	context.setDomeFollowing(true)
+	context.setDomeWait({ ok: false, reason: 'timeout', error: 'Dome Simulator did not reach the telescope in 180 s' })
+	const failed = await context.ended(context.execute('now', context.request({ setup: { camera: context.camera, guideOutput: context.guide, focuser: { connectionId: context.id, deviceId: context.focuserId }, dome: context.dome } })))
+	expect(failed).toMatchObject({ state: 'failed', error: 'Dome Simulator did not reach the telescope in 180 s' })
+	expect(failed.steps.find((step) => step.step === 'waitingForDome')).toMatchObject({ outcome: 'failed' })
+	expect(context.calls.filter((call) => call.startsWith('center:'))).toEqual([])
+	expect(failed.outcome).toMatchObject({ captureRestoration: 'leftSuspended', readyForImaging: 'notReady' })
+	expect(context.calls).not.toContain('capture:resume')
 })

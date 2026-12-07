@@ -106,6 +106,7 @@ function ExecutorSections({ mount }: { readonly mount: RoleDevice }) {
 	const guideOutput = useRoleDevice('GUIDE_OUTPUT')
 	const focuser = useRoleDevice('FOCUSER')
 	const rotator = useRoleDevice('ROTATOR')
+	const dome = useRoleDevice('DOME')
 	const profile = activeProfile(profiles)
 	const device = mount.device
 	const identity = deviceIdentity(device)
@@ -114,7 +115,7 @@ function ExecutorSections({ mount }: { readonly mount: RoleDevice }) {
 	const mountState = watchedDeviceState(control, 'mount', device)
 	const hasCamera = !!camera.device
 	const locked = running ? 'A flip of this mount is running with this policy.' : undefined
-	const assigned = [camera, guideOutput, focuser, rotator].filter((role) => role.device).length
+	const assigned = [camera, guideOutput, focuser, rotator, dome].filter((role) => role.device).length
 
 	// Updates fields of the policy of the mount.
 	function update(patch: Partial<MeridianFlipExecutorPolicy>) {
@@ -139,7 +140,7 @@ function ExecutorSections({ mount }: { readonly mount: RoleDevice }) {
 				<Notice>A mount that reports no usable pier side, or a simulator, has its flip inferred: Target Centering solves the target before and after it and compares the turn of the field. A pier side the driver reports verifies the flip by itself, without these solves.</Notice>
 				{policy.allowInferredAutoResume && <Notice>An inferred flip rests on plate solutions taken before and after the motion, not on the mount's own report: a rotator, a changed optical train, or a flipped image can mimic it.</Notice>}
 			</CollapsibleSection>
-			<CollapsibleSection id="meridianFlip.equipment" title="Equipment" summary={device ? `${device.name} and ${assigned} of 4 more` : 'No mount'} defaultOpen={false}>
+			<CollapsibleSection id="meridianFlip.equipment" title="Equipment" summary={device ? `${device.name} and ${assigned} of 5 more` : 'No mount'} defaultOpen={false}>
 				<DataList>
 					<DataRow label="Mount">
 						<DeviceLink device={device} fallback="Not assigned" />
@@ -158,6 +159,9 @@ function ExecutorSections({ mount }: { readonly mount: RoleDevice }) {
 					</DataRow>
 					<DataRow label="Rotator">
 						<DeviceLink device={rotator.device} fallback="Not assigned" />
+					</DataRow>
+					<DataRow label="Dome">
+						<DeviceLink device={dome.device} fallback="Not assigned" />
 					</DataRow>
 				</DataList>
 				<Notice>A flip uses these devices as they are when it starts, and the camera tool settings summarized below as they are when it is asked for or armed; a later change applies to the next request.</Notice>

@@ -11,6 +11,7 @@ import type { AutoFocusRequest, AutoFocusSessions } from './autofocus'
 import type { CameraCaptures, CaptureSuspensionHandle } from './captures'
 import { type ClientResolver, type CommandRefusal, type CommandRequest, type DeviceContext, findDevice, refusal, refusalResponse, resolveConnected } from './commands'
 import type { DeviceRegistry } from './devices'
+import type { DomeSlavingService } from './domeslaving'
 import type { GuidingSessions, GuidingSuspension } from './guiding'
 import { errorResponse } from './http'
 import type { MeridianFlipService } from './meridianflip'
@@ -63,7 +64,7 @@ import type { ServerEvent } from './websocket'
 // seconds.
 
 // Steps of an execution, in the order they run; the optional ones are skipped when they do not apply.
-export type MeridianFlipStep = 'preflight' | 'waitingForBoundary' | 'suspendingGuiding' | 'acquiringResources' | 'referenceSolve' | 'flipping' | 'verifying' | 'settling' | 'measuring' | 'recentering' | 'autofocusing' | 'restoringGuiding' | 'resumingCapture'
+export type MeridianFlipStep = 'preflight' | 'waitingForBoundary' | 'suspendingGuiding' | 'acquiringResources' | 'referenceSolve' | 'flipping' | 'verifying' | 'settling' | 'waitingForDome' | 'measuring' | 'recentering' | 'autofocusing' | 'restoringGuiding' | 'resumingCapture'
 
 // What became of a step: done, skipped because it did not apply or an earlier step failed, or failed.
 export type MeridianFlipStepOutcome = 'running' | 'done' | 'skipped' | 'failed'
@@ -131,6 +132,8 @@ export interface MeridianFlipSetup {
 	readonly focuser?: OperationDevice
 	// Rotator whose angle must not change between the plate solutions of an inferred flip; it is never moved.
 	readonly rotator?: OperationDevice
+	// Dome around the mount, waited for after the flip while it follows the mount; it is never commanded.
+	readonly dome?: OperationDevice
 }
 
 // Target of an execution, ICRS, in radians: the object the operator framed, or, without one, where the mount pointed when
@@ -265,6 +268,8 @@ export interface MeridianFlipExecutorServices {
 	readonly guiding: Pick<GuidingSessions, 'runsOn' | 'hold' | 'suspendForMotion' | 'restoreAfterMotion'>
 	readonly targetCentering: Pick<TargetCenteringSessions, 'admit' | 'interrupt' | 'solutionsOf'>
 	readonly autoFocus: Pick<AutoFocusSessions, 'admit' | 'interrupt'>
+	// Dome slaving by Nebulosa, whose readiness a flip waits for; absent, only a dome its driver slaves is waited for.
+	readonly domeSlaving?: Pick<DomeSlavingService, 'ready' | 'waitReady'>
 }
 
 // Clock and timers of the service, replaced by tests.
@@ -295,6 +300,9 @@ const TARGET_TOLERANCE = deg(1)
 
 // Name the Executor holds guiding and captures under, meant for people.
 const HOLDER = 'Meridian Flip Executor'
+
+// Longest a flip waits for a dome its driver slaves to stop turning after it, in milliseconds.
+const DOME_WAIT = 180_000
 
 // Returns the site a mount reports, as an observer: degrees, longitude east positive, and meters.
 function observerOf({ geographicCoordinate: { latitude, longitude, elevation } }: Mount) {
@@ -640,6 +648,38 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 		return session
 	}
 
+	// Waits after a flip for the dome of the setup to reach the slit while it follows the mount: by Nebulosa until it is
+	// ready, by its driver until it stops turning; a dome that follows nothing is not waited for. Resolves why it did not
+	// get there, or undefined.
+	async #waitForDome(session: Session, device: OperationDevice, signal: AbortSignal): Promise<string | undefined> {
+		const dome = findDevice(this, device.connectionId, 'dome', device.deviceId)
+		const slaving = this.services.domeSlaving
+		const following = slaving?.ready(device.connectionId, device.deviceId) !== undefined
+		if (!dome || (!following && !dome.slaved)) return undefined
+
+		this.#step(session, 'waitingForDome')
+		let error: string | undefined
+
+		if (following && slaving) {
+			error = (await slaving.waitReady(device.connectionId, device.deviceId, signal))?.error
+		} else {
+			const deadline = Date.now() + DOME_WAIT
+			// The driver starts turning the dome after the mount reports its new position; a still dome is checked a few times.
+			let still = 0
+			while (!signal.aborted && still < 3) {
+				still = dome.slewing || dome.moving ? 0 : still + 1
+				if (Date.now() >= deadline) {
+					error = `${dome.name} did not stop turning after the flip`
+					break
+				}
+				await abortable(Bun.sleep(1000), signal)
+			}
+		}
+
+		this.#stepEnd(session, error ? 'failed' : 'done', error)
+		return error
+	}
+
 	// Runs the steps of an execution, then gives back what it took. Never rejects on an expected failure.
 	async #run(session: Session) {
 		const { mount, request, controller } = session
@@ -808,15 +848,22 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 				if (!tracked.ok) fail('failed', 'notReady', `${mount.name} does not track after the flip: ${tracked.error ?? tracked.reason}`)
 			}
 
-			// Lets the mount settle, then measures and classifies the evidence.
+			// Lets the mount settle, waits for a dome that follows it to reach the slit, then measures and classifies the
+			// evidence.
 			if (!outcomeOf.failure && execution) {
 				this.#step(session, 'settling')
 				await abortable(Bun.sleep(Math.max(0, policy.mountSettleSeconds) * 1000), signal)
 				this.#stepEnd(session, 'done')
 
+				if (setup.dome && !signal.aborted) {
+					const domeError = await this.#waitForDome(session, setup.dome, signal)
+					if (domeError) fail('failed', 'notReady', domeError)
+				}
+
 				let measurement: WcsMeasurement | undefined
 
-				if (!signal.aborted && inference && reference && setup.camera && request.centering) {
+				// A dome that did not reach the slit leaves nothing to measure: its frame would wait at the dome gate again.
+				if (!outcomeOf.failure && !signal.aborted && inference && reference && setup.camera && request.centering) {
 					this.#step(session, 'measuring')
 					const measured = await this.#center(session, 'verifyOnly', invocation)
 					measurement = measured.measurement

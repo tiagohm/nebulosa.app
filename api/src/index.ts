@@ -1475,7 +1475,7 @@ const targetCentering = new TargetCenteringSessions(connections.devices, (id) =>
 
 // Meridian Flip Executor of the mounts of the open connections: flips at the meridian passage the Monitor follows, composing the
 // captures, guiding, mount commands, Target Centering, and Auto Focus, after the Monitor so it reads its state of each event.
-const meridianFlipExecutor = new MeridianFlipExecutor(connections.devices, (id) => connections.client(id), operations, { monitor: meridianFlip, mounts, captures, guiding, targetCentering, autoFocus }, publish)
+const meridianFlipExecutor = new MeridianFlipExecutor(connections.devices, (id) => connections.client(id), operations, { monitor: meridianFlip, mounts, captures, guiding, targetCentering, autoFocus, domeSlaving }, publish)
 events.subscribe((event) => meridianFlipExecutor.consume(event))
 
 // Calibrations of the focus offsets of the filters, changing the filters through the wheel commands and focusing through

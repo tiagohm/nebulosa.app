@@ -5,11 +5,10 @@ import type { Camera, Dome, Mount } from 'nebulosa/src/devices/indi/device'
 import { failedOperationResult, type FailedOperationResult, type OperationContext, type OperationHandle, type OperationResult, successfulOperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { deg } from 'nebulosa/src/math/units/angle'
-import { type ClientResolver, findDevice, resolveConnected } from './commands'
+import { type ClientResolver, type CommandRefusal, findDevice, refusal, refusalResponse, resolveConnected } from './commands'
 import type { DeviceRegistry } from './devices'
 import { type DomeSlavingGeometry, domeError, domeMoveRequired, domeReady, slitTarget } from './domeslaving.policy'
-import { errorResponse } from './http'
-import type { OperationDevice, OperationRegistry } from './operations'
+import type { OperationDevice, OperationRegistry, ToolInvocation } from './operations'
 import type { ServerEvent } from './websocket'
 
 // Dome slaving by Nebulosa: a long-lived, process-wide service that turns a dome so its slit stays on the telescope of a
@@ -22,8 +21,12 @@ import type { ServerEvent } from './websocket'
 // or a removal end the slaving, as disabling it does. The dome moves only while none of its cameras exposes, so a frame is
 // never taken through a moving slit, and every frame of those cameras, whatever tool takes it, waits first until the dome is
 // within the tolerance of where the slit has to be (the dome-ready gate, registered on the capturer of the captures). A
-// mount that is parked, disconnected, or reports no site leaves the dome where it is. Angles are radians unless said
-// otherwise; instants are Unix milliseconds.
+// mount that is parked, disconnected, or reports no site leaves the dome where it is.
+//
+// A caller inside the process, such as a sequence that holds the dome for the whole night, can admit it under its
+// reservation instead: the operation that holds the dome then runs inside that reservation, and the slaving ends
+// (released) once the reservation no longer holds the dome, since releasing a reservation leaves its operations running.
+// Angles are radians unless said otherwise; instants are Unix milliseconds.
 
 // Body of POST /api/connections/:id/domes/:deviceId/slaving/enable.
 export interface DomeSlavingEnableRequest {
@@ -63,8 +66,13 @@ export interface DomeSlaving {
 	readonly startedAt: number
 }
 
-// Why a slaving ended: disabled on request; stopped by a stop, a cancellation, or Safety; disconnected with its dome.
-export type DomeSlavingEndReason = 'disabled' | 'stopped' | 'disconnected'
+// Why a slaving ended: disabled on request; stopped by a stop, a cancellation, or Safety; disconnected with its dome;
+// released with the reservation it was admitted under.
+export type DomeSlavingEndReason = 'disabled' | 'stopped' | 'disconnected' | 'released'
+
+// Outcome of asking for a slaving inside the process: the slaving, or why it was refused, with the status and code its route
+// answers.
+export type DomeSlavingAdmission = { readonly ok: true; readonly slaving: DomeSlaving } | CommandRefusal<string>
 
 // Events of dome slaving: a slaving changed, or ended (its slaving absent), and the end with its reason.
 export type DomeSlavingEvent =
@@ -108,6 +116,10 @@ interface SlavingEntry {
 	handle?: OperationHandle<void>
 	// Whether it ends because it was disabled.
 	disabling: boolean
+	// Reservation it was admitted under, which its operation runs inside; absent for one enabled by a person.
+	readonly invocation?: ToolInvocation
+	// Whether it ends because its reservation no longer holds the dome.
+	releasing: boolean
 	// Wakes the loop before its next check.
 	wake?: VoidFunction
 	// Last state published, to publish only changes.
@@ -143,32 +155,41 @@ export class DomeSlavingService implements Disposable {
 	// another id), or slaved (the driver slaves it), and 422 when the dome cannot turn to an azimuth or the mount reports no
 	// site.
 	enable(connectionId: string, deviceId: string, request: DomeSlavingEnableRequest, now: number = Date.now()): Response {
+		const admitted = this.admit(connectionId, deviceId, request, undefined, now)
+		return admitted.ok ? Response.json(admitted.slaving) : refusalResponse(admitted)
+	}
+
+	// Starts following a mount with a dome as enable does, under the reservation of invocation when given: the dome must
+	// then be held by that reservation and free of any operation (409 busy otherwise), and the operation holding it runs
+	// inside the reservation. The same dome through the same ids and the same reservation, or none, answers itself; any
+	// other slaving of it is refused with 409 conflict.
+	admit(connectionId: string, deviceId: string, request: DomeSlavingEnableRequest, invocation?: ToolInvocation, now: number = Date.now()): DomeSlavingAdmission {
 		const resolvedDome = resolveConnected(this, connectionId, 'dome', deviceId, 'Dome')
-		if (!resolvedDome.ok) return errorResponse(resolvedDome.error, resolvedDome.status, resolvedDome.code)
+		if (!resolvedDome.ok) return resolvedDome
 		const dome = resolvedDome.device
 		const key = resourceKey(dome)
 		const current = this.#entries.get(key)
 
 		if (current) {
-			if (current.connectionId === connectionId && current.deviceId === deviceId) return Response.json(this.#slaving(current))
-			return errorResponse('This dome already follows a mount through another connection', 409, 'conflict')
+			if (current.connectionId === connectionId && current.deviceId === deviceId && current.invocation?.reservation === invocation?.reservation) return { ok: true, slaving: this.#slaving(current) }
+			return refusal(current.connectionId === connectionId && current.deviceId === deviceId ? 'This dome already follows a mount; disable it first' : 'This dome already follows a mount through another connection', 409, 'conflict')
 		}
 
-		if (!dome.canSetAzimuth) return errorResponse('The dome cannot turn to an azimuth', 422, 'unsupported')
-		if (dome.slaved) return errorResponse('The driver slaves the dome; switch driver slaving off first', 409, 'slaved')
+		if (!dome.canSetAzimuth) return refusal('The dome cannot turn to an azimuth', 422, 'unsupported')
+		if (dome.slaved) return refusal('The driver slaves the dome; switch driver slaving off first', 409, 'slaved')
 		const resolvedMount = resolveConnected(this, request.mount.connectionId, 'mount', request.mount.deviceId, 'Mount')
-		if (!resolvedMount.ok) return errorResponse(resolvedMount.error, resolvedMount.status, resolvedMount.code)
-		if (!located(resolvedMount.device)) return errorResponse(`${resolvedMount.device.name} reports no site; send the active site to it`, 422, 'unsupported')
-		if (!this.operations.available(dome)) return errorResponse('The dome is busy', 409, 'busy')
+		if (!resolvedMount.ok) return resolvedMount
+		if (!located(resolvedMount.device)) return refusal(`${resolvedMount.device.name} reports no site; send the active site to it`, 422, 'unsupported')
+		if (!this.operations.admits(dome, invocation)) return refusal('The dome is busy', 409, 'busy')
 
-		const entry: SlavingEntry = { slavingId: Bun.randomUUIDv7(), connectionId, deviceId, key, dome, request: structuredClone(request), startedAt: now, phase: 'waiting', disabling: false, published: '' }
+		const entry: SlavingEntry = { slavingId: Bun.randomUUIDv7(), connectionId, deviceId, key, dome, request: structuredClone(request), startedAt: now, phase: 'waiting', disabling: false, releasing: false, published: '', ...(invocation && { invocation }) }
 		this.#entries.set(key, entry)
-		const handle = this.operations.coordinator.start('dome.slaving', [{ key, device: dome }], (context) => this.#follow(entry, context))
+		const handle = this.operations.scope(invocation).start('dome.slaving', [{ key, device: dome }], (context) => this.#follow(entry, context))
 		entry.handle = handle
 		this.operations.track('dome.slaving', [{ connectionId, deviceId }], handle.result)
 		void handle.result.then((result) => this.#ended(entry, result))
 		this.#publish(entry, true)
-		return Response.json(this.#slaving(entry))
+		return { ok: true, slaving: this.#slaving(entry) }
 	}
 
 	// Stops following a mount with a dome, which stays where it is; responds 204 once it stopped, also when it was not
@@ -205,8 +226,14 @@ export class DomeSlavingService implements Disposable {
 		return gated.length === 0 ? undefined : await this.#waitReady(gated, signal)
 	}
 
-	// Observes the events of the process: a report of a followed dome or of the mount it follows wakes its loop.
+	// Observes the events of the process: a report of a followed dome or of the mount it follows wakes its loop, and every
+	// change of an operation ends a slaving whose reservation no longer holds its dome, as a run releases it when it ends.
 	consume(event: ServerEvent) {
+		if (event.type === 'operation:updated') {
+			for (const entry of Array.from(this.#entries.values())) this.#released(entry)
+			return
+		}
+
 		if (event.type !== 'mount:updated' && event.type !== 'dome:updated') return
 
 		for (const entry of this.#entries.values()) {
@@ -230,7 +257,7 @@ export class DomeSlavingService implements Disposable {
 	async #follow(entry: SlavingEntry, context: OperationContext): Promise<OperationResult<void>> {
 		const { signal } = context
 
-		while (!signal.aborted) {
+		while (!signal.aborted && !this.#released(entry)) {
 			const decision = this.#evaluate(entry)
 			this.#publish(entry)
 
@@ -331,11 +358,20 @@ export class DomeSlavingService implements Disposable {
 		if (entry.wake === resolve) entry.wake = undefined
 	}
 
+	// Ends a slaving admitted under a reservation that no longer holds its dome, cancelling the operation that still holds
+	// it, and returns whether it did.
+	#released(entry: SlavingEntry) {
+		if (!entry.invocation || entry.releasing || this.operations.reserves(entry.dome, entry.invocation)) return entry.releasing
+		entry.releasing = true
+		void entry.handle?.cancel()
+		return true
+	}
+
 	// Forgets a slaving whose operation ended and publishes why.
 	#ended(entry: SlavingEntry, result: OperationResult<void>) {
 		if (this.#entries.get(entry.key) !== entry) return
 		this.#entries.delete(entry.key)
-		const reason: DomeSlavingEndReason = entry.disabling ? 'disabled' : !result.ok && (result.reason === 'disconnected' || result.reason === 'removed') ? 'disconnected' : 'stopped'
+		const reason: DomeSlavingEndReason = entry.disabling ? 'disabled' : entry.releasing ? 'released' : !result.ok && (result.reason === 'disconnected' || result.reason === 'removed') ? 'disconnected' : 'stopped'
 		this.publish({ type: 'domeSlaving:updated', connectionId: entry.connectionId, deviceId: entry.deviceId })
 		this.publish({ type: 'domeSlaving:ended', connectionId: entry.connectionId, deviceId: entry.deviceId, domeName: entry.dome.name, slavingId: entry.slavingId, reason, at: Date.now() })
 	}

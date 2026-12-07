@@ -152,3 +152,30 @@ test('a dome the driver slaves, or a mount without a site, cannot be followed', 
 	await waitUntil(() => mount.geographicCoordinate.latitude === 0 && mount.geographicCoordinate.longitude === 0)
 	expect(slaving.enable(id, domeId, request).status).toBe(422)
 }, 60000)
+
+test('admitted under a reservation of the dome, it follows inside it, and ends once the reservation is released', async () => {
+	const { id, operations, domes, slaving, dome, domeId, request, point, latest, ended } = await setup()
+	const reserved = operations.arbiter.reserve({ id: 'sequence', kind: 'test' }, [{ key: resourceKey(dome), device: dome }])
+	if (!reserved.ok) throw new Error('not reserved')
+	const invocation = { reservation: reserved.reservation }
+	point(-30, 10)
+
+	// A manual enable finds the reserved dome busy; the caller holding it admits the slaving.
+	expect(slaving.enable(id, domeId, request).status).toBe(409)
+	expect(slaving.admit(id, domeId, request, invocation)).toMatchObject({ ok: true })
+	expect(slaving.admit(id, domeId, request, invocation)).toMatchObject({ ok: true })
+	await waitUntil(() => latest()?.phase === 'ready')
+	point(40, -20)
+	await waitUntil(() => latest()?.phase === 'ready' && Math.abs(domeError(dome.azimuth.value, latest()!.target!)) <= deg(GEOMETRY.tolerance))
+
+	// The slaving holds the dome inside the reservation: a slew of the caller finds it busy, as a manual one does.
+	expect(domes.admitSlew(id, domeId, { token: 'caller', azimuth: 120 }, invocation)).toMatchObject({ ok: false, status: 409, code: 'busy' })
+	expect(domes.admitSlew(id, domeId, { token: 'manual', azimuth: 120 })).toMatchObject({ ok: false, status: 409, code: 'busy' })
+
+	reserved.reservation.release()
+	slaving.consume({ type: 'operation:updated', operation: {} as never })
+	await waitUntil(() => ended().length === 1)
+	expect(ended()[0]).toMatchObject({ reason: 'released', deviceId: domeId })
+	await waitUntil(() => operations.available(dome))
+	expect(slaving.admit(id, domeId, request, invocation)).toMatchObject({ ok: false, status: 409, code: 'busy' })
+}, 60000)

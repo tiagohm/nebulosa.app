@@ -284,7 +284,7 @@ export class NotificationClassifier {
 			case 'safety:transition':
 				return this.#safety(event.transition)
 			case 'domeSlaving:ended':
-				return event.reason === 'disabled'
+				return event.reason === 'disabled' || event.reason === 'released'
 					? []
 					: [
 							{

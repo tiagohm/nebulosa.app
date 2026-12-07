@@ -10,7 +10,7 @@ import { setupFocusOffsets } from '../../equipment/focusoffsets'
 import { type RoleDevice, useRoleDevice } from '../../equipment/useEquipment'
 import { formatDuration, formatLocalTime, formatSentence, MISSING } from '../../format'
 import { useActiveTimeZone } from '../../location/useLocation'
-import { activeProfile, activeSetup, autoFocusSettings, cameraPlateSolving, exposureSettings, meridianFlipExecutorPolicy, deviceIdentity, profileState, starDetectionSettings, targetCenteringSettings } from '../../profile/profile'
+import { activeProfile, activeSetup, autoFocusSettings, cameraPlateSolving, deviceIdentity, meridianFlipExecutorPolicy, profileState, roleExposureSettings, starDetectionSettings, targetCenteringSettings } from '../../profile/profile'
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
 import { ConfirmButton } from '../../ui/ConfirmButton'
@@ -88,7 +88,7 @@ export function MeridianFlipExecutorView({ mount, monitor }: { readonly mount: R
 
 		const cameraIdentity = deviceIdentity(camera.device)
 		const capabilities = watchedDeviceState(control, 'camera', camera.device)
-		const exposure = exposureSettings(profile.settings, cameraIdentity)
+		const exposure = roleExposureSettings(profile.settings, cameraIdentity, 'solve')
 		const mountDevice = { connectionId: device.connectionId, deviceId: device.id }
 		const focuserDevice = operationDevice(focuser)
 		const setup = { camera: operationDevice(camera), guideOutput: operationDevice(guideOutput), focuser: focuserDevice, rotator: operationDevice(rotator), dome: operationDevice(dome) }
@@ -115,7 +115,7 @@ export function MeridianFlipExecutorView({ mount, monitor }: { readonly mount: R
 				const setupWheel = roleDevice(activeSetup(profile), 'FILTER_WHEEL', deviceState)
 				const wheelState = setupWheel && deviceStateOf(control.states, 'wheel', setupWheel.id)
 				const filter = autoFocusFilter(focus, setupFocusOffsets(profile, wheelState?.connected ? wheelState : undefined, device.connectionId))
-				const { focuser: _focuser, ...request } = autoFocusRequest(focus, starDetectionSettings(profile.settings), exposure, focuserDevice, stepSize, captureSnoop(activeSetup(profile)), capabilities, filter)
+				const { focuser: _focuser, ...request } = autoFocusRequest(focus, starDetectionSettings(profile.settings), roleExposureSettings(profile.settings, cameraIdentity, 'focus'), focuserDevice, stepSize, captureSnoop(activeSetup(profile)), capabilities, filter)
 				autoFocus = request
 			}
 		}

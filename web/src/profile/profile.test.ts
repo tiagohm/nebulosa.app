@@ -36,6 +36,9 @@ import {
 	guideCameraRotates,
 	autoFocusSettings,
 	exposureSettings,
+	frameRoleOverride,
+	roleExposureSettings,
+	setFrameRoleOverride,
 	deviceIdentity,
 	setAutoFocusSettings,
 	setExposureSettings,
@@ -458,6 +461,28 @@ describe('camera forms', () => {
 		expect(acquisitionSettings(settings, GUIDE).output).toEqual({ mode: 'preview-only', format: 'FITS' })
 		expect(autoFocusSettings(settings, GUIDE).stepSize).toBeUndefined()
 		expect(DEFAULT_ACQUISITION_SETTINGS.exposureMode).toBe('single')
+	})
+
+	test('a frame role takes the settings of Camera Acquisition but the fields it overrides, which go back to Acquisition when cleared', () => {
+		const state = load()
+		const settings = activeProfile(state).settings
+		setExposureSettings(state, MAIN, { exposureTime: 120, gain: 100, binX: 1, binY: 1, frameFormat: 'RAW16', subframe: true, width: 800, height: 600 })
+		expect(roleExposureSettings(settings, MAIN, 'solve')).toEqual(exposureSettings(settings, MAIN))
+
+		setFrameRoleOverride(state, MAIN, 'solve', { binX: 2, binY: 2, frameFormat: 'FAST' })
+		setFrameRoleOverride(state, MAIN, 'focus', { gain: 300 })
+		expect(roleExposureSettings(settings, MAIN, 'solve')).toEqual({ ...exposureSettings(settings, MAIN), binX: 2, binY: 2, frameFormat: 'FAST' })
+		expect(roleExposureSettings(settings, MAIN, 'focus')).toMatchObject({ gain: 300, binX: 1, frameFormat: 'RAW16', subframe: true })
+		expect(frameRoleOverride(settings, GUIDE, 'solve')).toEqual({})
+
+		// Acquisition changes the fields the role does not override.
+		setExposureSettings(state, MAIN, { offset: 20, binX: 3, binY: 3 })
+		expect(roleExposureSettings(settings, MAIN, 'solve')).toMatchObject({ offset: 20, binX: 2, binY: 2 })
+
+		setFrameRoleOverride(state, MAIN, 'solve', { binX: undefined, binY: undefined })
+		expect(frameRoleOverride(settings, MAIN, 'solve')).toEqual({ frameFormat: 'FAST' })
+		expect(roleExposureSettings(settings, MAIN, 'solve')).toMatchObject({ binX: 3, binY: 3, frameFormat: 'FAST' })
+		expect(frameRoleOverride(settings, MAIN, 'focus')).toEqual({ gain: 300 })
 	})
 
 	test('a camera resolved to no equipment reads the defaults and keeps nothing', () => {

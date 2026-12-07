@@ -17,7 +17,7 @@ import { type CoordinateStyle, formatDeclinationAs, formatRightAscensionAs } fro
 import { catalogTarget } from '../platesolving/measurement'
 import { AngleField } from '../platesolving/PlateSolveControls'
 import { usePlateSolution } from '../platesolving/usePlateSolution'
-import { activeProfile, cameraPlateSolving, exposureSettings, imageAstrometrySettings, profileState, setTargetCenteringSettings, targetCenteringSettings } from '../profile/profile'
+import { activeProfile, cameraPlateSolving, imageAstrometrySettings, profileState, roleExposureSettings, setTargetCenteringSettings, targetCenteringSettings } from '../profile/profile'
 import { type CameraIdentity, TARGET_CENTERING_LIMITS, type TargetCenteringSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { panelActionReason } from '../shell/panelActionLayout'
@@ -68,7 +68,8 @@ import { TargetCenteringBullseye } from './TargetCenteringBullseye'
 // tool, actions of the panel's header with Stop in the place of Center while a session runs: Center slews only when the
 // mount stands farther than a correction may go, which the panel tells in a dialog before it is confirmed. The target is
 // explicit and always shown: nothing replaces it with where the mount points or with the latest solved center. The exposure
-// time is this form's; every other camera setting is edited only in Camera Acquisition, and the solver only in Images →
+// time is this form's; the other camera settings are those of the solve frames (Camera Acquisition's, with the fields the
+// role overrides), and the solver only in Images →
 // Plate Solver, both linked from here. The form is the camera's, kept in the profile; the session is the server's, shown
 // here whichever tab started it, and keeps running when the panel unmounts. Nothing here commands a device but Center,
 // Verify Only, and Stop. A target may also ask for an orientation, the position angle of the image top, typed or taken from
@@ -110,7 +111,7 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 	const sky = useSnapshot(skyState)
 	const profile = activeProfile(profiles)
 	const settings = targetCenteringSettings(profile.settings, identity)
-	const exposure = exposureSettings(profile.settings, identity)
+	const exposure = roleExposureSettings(profile.settings, identity, 'solve')
 	const solving = cameraPlateSolving(profile.settings, identity)
 	const { coordinates } = imageAstrometrySettings(profile.settings)
 	const key = device && cameraKey(device.connectionId, device.id)
@@ -312,6 +313,7 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 				<Checkbox label="Search the whole sky after an assisted solve finds nothing" checked={shown.blindRetry} disabled={locked} onChange={(blindRetry) => update({ blindRetry })} />
 			</CollapsibleSection>
 			<CameraAcquisitionSection
+				role={{ role: 'solve', camera: identity, disabled: locked }}
 				id="images.target-centering.acquisition"
 				device={device}
 				exposure={acquisition}

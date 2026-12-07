@@ -130,6 +130,7 @@ const PREFERENCE_KEYS = Object.keys(PREFERENCES) as ProfilePreferenceKey[]
 // Form of the server of each camera form of a profile.
 const CAMERA_FORMS: Readonly<Record<keyof CameraSettings, ProfileCameraForm>> = {
 	exposure: 'exposure',
+	frameRoles: 'frameRoles',
 	acquisition: 'acquisition',
 	plateSolving: 'plateSolving',
 	autoFocus: 'autoFocus',

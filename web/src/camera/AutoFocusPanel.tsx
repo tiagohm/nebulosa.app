@@ -13,7 +13,7 @@ import { type RoleDevice, useRoleDevice, useWatchedDevices } from '../equipment/
 import { formatClockDuration, formatExposureTime, formatPixelLength, formatSentence, formatSigned, formatTemperature, formatZonedDateTime, MISSING } from '../format'
 import { useActiveTimeZone } from '../location/useLocation'
 import { operationsState } from '../operations'
-import { activeProfile, activeSetup, autoFocusSettings, exposureSettings, profileState, setAutoFocusSettings, starDetectionSettings } from '../profile/profile'
+import { activeProfile, activeSetup, autoFocusSettings, profileState, roleExposureSettings, setAutoFocusSettings, starDetectionSettings } from '../profile/profile'
 import type { AutoFocusSettings, CameraIdentity } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { panelActionReason } from '../shell/panelActionLayout'
@@ -62,7 +62,7 @@ import { SessionStateText } from './SessionStateText'
 // server's runner follows (fitting, step size, positions per side, the sweep it plans from where the focuser stands,
 // and the advanced settings collapsed), and, collapsed with their summaries, the equipment it uses, each device linked
 // to Equipment Control, and the two sections it only mirrors: the frames are taken with the exposure time of this form
-// and the camera's camera settings, edited only in Camera Acquisition, and measured with the profile's star detection
+// and the camera settings of the focus frames (Camera Acquisition's, with the fields the role overrides), and measured with the profile's star detection
 // request, edited in Images → Star Detection. The camera is the panel's target and the focuser the one associated with
 // it; a camera without a focuser says how to associate one. The filter wheel of the setup, when assigned, is held by the
 // session and moved only to focus through a focus filter, changing to it and back with the focus offsets of the Equipment
@@ -104,7 +104,7 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 	const profile = activeProfile(profiles)
 	const settings = autoFocusSettings(profile.settings, identity)
 	const detection = starDetectionSettings(profile.settings)
-	const exposure = exposureSettings(profile.settings, identity)
+	const exposure = roleExposureSettings(profile.settings, identity, 'focus')
 	const key = device && cameraKey(device.connectionId, device.id)
 	const session = key ? runtime.sessions[key] : undefined
 	const capabilities = watchedDeviceState(control, 'camera', device)
@@ -242,6 +242,7 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 				</DataList>
 			</CollapsibleSection>
 			<CameraAcquisitionSection
+				role={{ role: 'focus', camera: identity, disabled: locked }}
 				id="images.auto-focus.acquisition"
 				device={device}
 				exposure={acquisition}
@@ -250,7 +251,7 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 				summary={[formatExposureTime(running && session ? session.request.capture.exposureTime : settings.exposureTime), `${acquisition.binX}×${acquisition.binY}`, ...(filter ? [filter] : [])].join(' · ')}
 				description={
 					<>
-						Frames are LIGHT, taken with the camera settings of Camera Acquisition.
+						Frames are LIGHT, taken with the camera settings of the focus frames.
 						{wheel.device && ` Filter: ${filter ?? 'not reported'}. ${settings.focusFilter === undefined ? 'The Auto Focus measures through the current filter and never changes it.' : 'The Auto Focus measures through the focus filter of Algorithm.'}`}
 					</>
 				}

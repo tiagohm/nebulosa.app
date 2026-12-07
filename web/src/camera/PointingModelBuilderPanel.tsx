@@ -32,7 +32,7 @@ import {
 } from '../mountpointing/mountpointing'
 import { operationsState } from '../operations'
 import { CameraPlateSolvingSection } from '../platesolving/CameraPlateSolvingSection'
-import { activeProfile, cameraPlateSolving, exposureSettings, pointingModelSettings, profileState, setPointingModelSettings } from '../profile/profile'
+import { activeProfile, cameraPlateSolving, pointingModelSettings, profileState, roleExposureSettings, setPointingModelSettings } from '../profile/profile'
 import { type CameraIdentity, POINTING_MODEL_MAXIMUM_POINTS, POINTING_MODEL_MINIMUM_POINTS, POINTING_MODEL_PRESETS, type PointingModelSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { panelActionReason } from '../shell/panelActionLayout'
@@ -58,7 +58,7 @@ import { SessionStateText } from './SessionStateText'
 // then the sky the session samples with its previewed plan; then the camera,
 // plate solving, and equipment, collapsed with a summary. It builds samples and never touches a model: fitting options,
 // revisions, and activation belong to Tools → Mount Pointing Model. The exposure time is this form's; every other camera
-// setting is edited only in Camera Acquisition, and the solver only in Images → Plate Solver, both linked from here.
+// setting is that of the solve frames (Camera Acquisition's, with the fields the role overrides), and the solver only in Images → Plate Solver, both linked from here.
 // The forms are the camera's, kept in the profile, and stay locked showing the values applied while a session runs; the
 // session is the server's, shown here whichever tab started it, and keeps running when the panel unmounts. The commands
 // are actions of the panel's header: Start, with Stop in its place while a session runs, Pause or Resume, Verify on the
@@ -114,7 +114,7 @@ export function PointingModelBuilderSections({ device, availability, role, mount
 	const control = useSnapshot(controlRuntime)
 	const profile = activeProfile(profiles)
 	const settings = pointingModelSettings(profile.settings, identity)
-	const exposure = exposureSettings(profile.settings, identity)
+	const exposure = roleExposureSettings(profile.settings, identity, 'solve')
 	const solving = cameraPlateSolving(profile.settings, identity)
 	const key = device && cameraKey(device.connectionId, device.id)
 	const session = key ? runtime.sessions[key] : undefined
@@ -277,6 +277,7 @@ export function PointingModelBuilderSections({ device, availability, role, mount
 				{running && plan && <PlanSummary plan={plan} />}
 			</CollapsibleSection>
 			<CameraAcquisitionSection
+				role={{ role: 'solve', camera: identity, disabled: locked }}
 				id="images.pointing-model-builder.acquisition"
 				device={device}
 				exposure={acquisition}

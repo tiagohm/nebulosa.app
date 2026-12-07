@@ -455,6 +455,18 @@ export type CameraExposureSettings = Pick<CaptureRequest, 'exposureTime' | 'gain
 // the whole sensor.
 export const DEFAULT_EXPOSURE_SETTINGS: CameraExposureSettings = { exposureTime: 1, gain: 0, offset: 0, binX: 1, binY: 1, subframe: false, x: 0, y: 0, width: 0, height: 0, frameFormat: '' }
 
+// Role of the frames an operation takes: focus frames (Auto Focus and the focus offset calibration) or solve frames
+// (Target Centering, TPPA, the Pointing Model, and iPolar), which may take a faster readout, a higher gain, or a coarser
+// binning than the lights.
+export type FrameRole = 'focus' | 'solve'
+
+// Camera settings a role takes instead of those of Camera Acquisition; a field absent takes the one of Camera Acquisition.
+// The subframe always does.
+export type FrameRoleOverride = Partial<Pick<CameraExposureSettings, 'gain' | 'offset' | 'binX' | 'binY' | 'frameFormat'>>
+
+// Overrides of the roles of a camera; a role absent takes Camera Acquisition whole.
+export type FrameRoleSettings = Partial<Record<FrameRole, FrameRoleOverride>>
+
 // Camera Acquisition form of one physical camera besides its exposure: the acquisition mode, the frame type, the object
 // the frames are of, whether Frame Metrics measures its light frames (absent is off), the output the next capture starts
 // with, and its dithering. Delay in seconds.
@@ -535,6 +547,8 @@ export const DEFAULT_CAMERA_PLATE_SOLVING: CameraPlateSolvingSettings = { strate
 export interface CameraSettings {
 	// Exposure and camera settings shared by the operations of the camera.
 	exposure?: CameraExposureSettings
+	// Camera settings of the focus and solve frames that differ from those of Camera Acquisition; absent until edited.
+	frameRoles?: FrameRoleSettings
 	// Camera Acquisition form.
 	acquisition?: CameraAcquisitionSettings
 	// Plate solving settings shared by the operations of the camera.

@@ -10,7 +10,7 @@ import type { RoleDevice } from '../equipment/useEquipment'
 import { formatArcmin, formatDegrees, formatExposureTime, formatFixed, formatSentence, formatSignedArcmin, MISSING } from '../format'
 import { operationsState } from '../operations'
 import { CameraPlateSolvingSection } from '../platesolving/CameraPlateSolvingSection'
-import { activeProfile, cameraPlateSolving, exposureSettings, profileState, setTppaSettings, tppaSettings } from '../profile/profile'
+import { activeProfile, cameraPlateSolving, profileState, roleExposureSettings, setTppaSettings, tppaSettings } from '../profile/profile'
 import { type CameraIdentity, TPPA_MAXIMUM_ROTATION, TPPA_MINIMUM_ROTATION, type TppaSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { panelActionReason } from '../shell/panelActionLayout'
@@ -59,7 +59,7 @@ import { formatTppaTolerance } from './TppaOverlay'
 // polar error as the panel's one Readout with the moves of the pole in words, and why a start is blocked with the way to
 // fix it, its commands being actions of the panel's header; then the three points and their geometry; then the settings, collapsed with a summary
 // (alignment, acquisition, plate solving), and the equipment last. Frames are taken with the exposure time of this
-// form and the camera's camera settings, edited only in Camera Acquisition, and solved with the camera's plate solving
+// form and the camera settings of the solve frames (Camera Acquisition's, with the fields the role overrides), and solved with the camera's plate solving
 // settings, edited only in Images → Plate Solver. The camera is the panel's target and the mount the MOUNT of the
 // active equipment setup; a missing or unsuitable mount says why. The forms are the camera's, kept in the profile, and
 // stay locked showing the values applied while a session runs; the session is the server's, shown here whichever tab
@@ -90,7 +90,7 @@ export function TppaSections({ device, availability, mount, settings: identity, 
 	const control = useSnapshot(controlRuntime)
 	const profile = activeProfile(profiles)
 	const settings = tppaSettings(profile.settings, identity)
-	const exposure = exposureSettings(profile.settings, identity)
+	const exposure = roleExposureSettings(profile.settings, identity, 'solve')
 	const solving = cameraPlateSolving(profile.settings, identity)
 	const key = device && cameraKey(device.connectionId, device.id)
 	const session = key ? runtime.sessions[key] : undefined
@@ -177,13 +177,14 @@ export function TppaSections({ device, availability, mount, settings: identity, 
 				<Notice>Rotation is measured by plate solving, never assumed from the motion time.</Notice>
 			</CollapsibleSection>
 			<CameraAcquisitionSection
+				role={{ role: 'solve', camera: identity, disabled: locked }}
 				id="images.tppa.acquisition"
 				device={device}
 				exposure={acquisition}
 				capabilities={capabilities}
 				defaultOpen={false}
 				summary={`${formatExposureTime(shown.exposureTime)} · ${acquisition.binX}×${acquisition.binY}`}
-				description="Frames are LIGHT, taken with the exposure time above and the camera settings of Camera Acquisition, and shown as the latest frame of the camera; they are kept in memory only."
+				description="Frames are LIGHT, taken with the exposure time above and the camera settings of the solve frames, and shown as the latest frame of the camera; they are kept in memory only."
 			>
 				<ExposureTimeInput value={shown.exposureTime} exposure={capabilities?.exposure} disabled={locked} onChange={(exposureTime) => update({ exposureTime })} />
 			</CameraAcquisitionSection>

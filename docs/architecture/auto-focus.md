@@ -15,7 +15,7 @@ Auto Focus gives the operator, and the automations that run unattended, a measur
 
 - Holds the camera, the focuser, and the filter wheel it snoops in one operation for the whole session (see [Operation Lifecycle Rules](operation-lifecycle-rules.md)); the mount is not held.
 - Moves the focuser through the backlash-compensated mover of the focuser commands, and can move it back to the start after a stop.
-- Takes its frames through the shared camera capturer with the camera settings of Camera Acquisition and its own exposure time, snooping the setup's mount, filter wheel, and rotator into them.
+- Takes its frames through the shared camera capturer with the camera settings of the focus frames of the camera (those of Camera Acquisition, with the gain, offset, binning, or readout mode the role overrides) and its own exposure time, snooping the setup's mount, filter wheel, and rotator into them.
 - Measures each frame with [Star Detection](star-detection.md), using the profile's detection settings.
 - Records every frame in the [Capture Frames](capture-frames.md) registry so the camera tab shows it; frames are auxiliary and never saved as captures.
 - Focuses through a focus filter with the [Focus Offsets](focus-offsets.md) of the Equipment Setup when asked, changing the wheel to it and back; the [Dark Filter](dark-filter.md) is never one, and the panel warns while the wheel stands at it.

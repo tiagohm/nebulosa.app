@@ -17,6 +17,7 @@ The registry gives every camera one place for its frames, keeps them reachable a
 - Producers: Camera Acquisition, [Auto Focus](auto-focus.md), [TPPA](tppa.md), [iPolar](ipolar.md), [Mount Pointing Model](mount-pointing-model.md), [Target Centering](target-centering.md), [DARV](darv.md), [Flat Wizard](flat-wizard.md), [Dark Library Wizard](dark-library-wizard.md), and [Guiding](guiding.md).
 - Frames are documents of the [Shared Image](shared-image.md) store; the registry owns their closing and leases them to clients.
 - The analyses and tools of Images run on the frame a camera tab shows; only the operator holds it, so a tab following the latest frame moves on while an analysis of an earlier frame runs.
+- The focus and solve frames of a camera, shared by the tools of each role, take the camera settings of Camera Acquisition but the gain, offset, binning, and readout mode their role overrides, which the Acquisition section of those tools edits; the subframe is always Camera Acquisition's.
 - [Live Stacking](live-stacking.md) receives Camera Acquisition frames through a frame sink and shows its stacks in the camera tab.
 - [Frame Metrics](frame-metrics.md) receives them through another frame sink, and the record of a frame keeps what it measured.
 - Each frame records the equipment its camera resolved to ([Equipment Identity](equipment-identity.md)), which lists the frames of every run together and which [Image Stacking](image-stacking.md) reads back.

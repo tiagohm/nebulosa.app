@@ -78,6 +78,8 @@ import {
 	SKY_FAVORITES_MAXIMUM,
 	type SkyFavorite,
 	type TargetCenteringSettings,
+	type FrameRole,
+	type FrameRoleOverride,
 } from './schema'
 
 // Profiles of the workspace and the profile active in this tab, and the actions that change them. Profiles belong to the
@@ -335,6 +337,27 @@ function setCameraForm<K extends keyof CameraSettings>(state: ProfileState, came
 // Returns the exposure and camera settings of a camera: the ones edited last, or the defaults.
 export function exposureSettings(settings: Pick<ProfileSettings, 'cameras'>, camera: CameraIdentity | undefined): Readonly<CameraExposureSettings> {
 	return cameraSettings(settings, camera)?.exposure ?? DEFAULT_EXPOSURE_SETTINGS
+}
+
+// Returns the overrides of a frame role of a camera; empty when none was set.
+export function frameRoleOverride(settings: Pick<ProfileSettings, 'cameras'>, camera: CameraIdentity | undefined, role: FrameRole): Readonly<FrameRoleOverride> {
+	return cameraSettings(settings, camera)?.frameRoles?.[role] ?? {}
+}
+
+// Returns the camera settings of the frames of a role of a camera: those of Camera Acquisition, with the fields the role
+// overrides.
+export function roleExposureSettings(settings: Pick<ProfileSettings, 'cameras'>, camera: CameraIdentity | undefined, role: FrameRole): Readonly<CameraExposureSettings> {
+	return { ...exposureSettings(settings, camera), ...frameRoleOverride(settings, camera, role) }
+}
+
+// Replaces fields of the overrides of a frame role of a camera in the active profile; a field set to undefined takes the one
+// of Camera Acquisition again.
+export function setFrameRoleOverride(state: ProfileState, camera: CameraIdentity | undefined, role: FrameRole, patch: FrameRoleOverride) {
+	const settings = activeProfile(state).settings
+	const roles = cameraSettings(settings, camera)?.frameRoles ?? {}
+	const override: FrameRoleOverride = { ...roles[role], ...patch }
+	for (const key of Object.keys(override) as (keyof FrameRoleOverride)[]) if (override[key] === undefined) delete override[key]
+	setCameraForm(state, camera, 'frameRoles', roles, { [role]: override })
 }
 
 // Replaces fields of the exposure and camera settings of a camera in the active profile.

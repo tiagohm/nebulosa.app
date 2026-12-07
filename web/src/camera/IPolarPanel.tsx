@@ -14,7 +14,7 @@ import { openObservingSites } from '../location/site'
 import { useActiveSite, useDisplayZone } from '../location/useLocation'
 import { operationsState } from '../operations'
 import { CameraPlateSolvingSection } from '../platesolving/CameraPlateSolvingSection'
-import { activeProfile, cameraPlateSolving, exposureSettings, ipolarSettings, profileState, setIPolarSettings } from '../profile/profile'
+import { activeProfile, cameraPlateSolving, ipolarSettings, profileState, roleExposureSettings, setIPolarSettings } from '../profile/profile'
 import { type CameraIdentity, DEFAULT_IPOLAR_DARK_SETTINGS, IPOLAR_MAXIMUM_ROTATION, IPOLAR_MINIMUM_ROTATION, type IPolarDarkSettings, type IPolarSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { panelActionReason } from '../shell/panelActionLayout'
@@ -69,7 +69,8 @@ import { SessionStateText } from './SessionStateText'
 // the mode and what Start does, and why a start is blocked with the way to fix it, the other commands being actions of
 // the panel's header; then the calibration, collapsed once a measurement leads; then the settings, collapsed with a
 // summary (rotation, acquisition, dark, plate solving, refinement), and the equipment last. Frames are taken with the
-// exposure time of this form and the camera's camera settings, edited only in Camera Acquisition, and solved with the
+// exposure time of this form and the camera settings of the solve frames (Camera Acquisition's, with the fields the role
+// overrides), and solved with the
 // camera's plate solving settings; the site is always the profile's active observing site, which the panel does not
 // show. The camera is the panel's target and the mount the MOUNT of the active equipment setup, required only for the
 // automatic rotation. The forms are the camera's, kept in the profile, and stay locked showing the values applied while
@@ -101,7 +102,7 @@ export function IPolarSections({ device, availability, mount, settings: identity
 	const site = useActiveSite()
 	const profile = activeProfile(profiles)
 	const settings = ipolarSettings(profile.settings, identity)
-	const exposure = exposureSettings(profile.settings, identity)
+	const exposure = roleExposureSettings(profile.settings, identity, 'solve')
 	const solving = cameraPlateSolving(profile.settings, identity)
 	const key = device && cameraKey(device.connectionId, device.id)
 	const session = key ? runtime.sessions[key] : undefined
@@ -215,13 +216,14 @@ export function IPolarSections({ device, availability, mount, settings: identity
 				{!automatic && mountAvailability.status !== 'ready' && mountAvailability.status !== 'busy' && <Notice>Without a mount, its declination and pier side cannot be watched, so the RA-only motion rests on your word.</Notice>}
 			</CollapsibleSection>
 			<CameraAcquisitionSection
+				role={{ role: 'solve', camera: identity, disabled: locked }}
 				id="images.ipolar.acquisition"
 				device={device}
 				exposure={acquisition}
 				capabilities={capabilities}
 				defaultOpen={false}
 				summary={`${formatExposureTime(shown.exposureTime)} · ${acquisition.binX}×${acquisition.binY}`}
-				description="Frames are LIGHT, taken with the exposure time above and the camera settings of Camera Acquisition, and kept in memory only. Keep the binning and the subframe unchanged during a session."
+				description="Frames are LIGHT, taken with the exposure time above and the camera settings of the solve frames, and kept in memory only. Keep the binning and the subframe unchanged during a session."
 			>
 				<ExposureTimeInput value={shown.exposureTime} exposure={capabilities?.exposure} disabled={locked} onChange={(exposureTime) => update({ exposureTime })} />
 			</CameraAcquisitionSection>

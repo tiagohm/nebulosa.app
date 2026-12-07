@@ -9,7 +9,7 @@ import { cameraTabKey } from '../../images/cameratabs'
 import { imagesState } from '../../images/images'
 import { openCameraTool } from '../../images/opencameratool'
 import { CameraPlateSolvingSection } from '../../platesolving/CameraPlateSolvingSection'
-import { activeProfile, autoFocusSettings, cameraPlateSolving, exposureSettings, deviceIdentity, profileState, starDetectionSettings, targetCenteringSettings } from '../../profile/profile'
+import { activeProfile, autoFocusSettings, cameraPlateSolving, deviceIdentity, profileState, roleExposureSettings, starDetectionSettings, targetCenteringSettings } from '../../profile/profile'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { PanelActions } from '../../shell/PanelActions'
 import { detectionSummary } from '../../stars/StarRequestControls'
@@ -45,7 +45,7 @@ export function MeridianFlipToolSections({ camera, focuser, policy }: MeridianFl
 
 	const identity = deviceIdentity(device)
 	const capabilities = watchedDeviceState(control, 'camera', device)
-	const exposure = exposureSettings(profile.settings, identity)
+	const exposure = roleExposureSettings(profile.settings, identity, 'solve')
 	const solving = cameraPlateSolving(profile.settings, identity)
 	const centering = targetCenteringSettings(profile.settings, identity)
 	const focus = autoFocusSettings(profile.settings, identity)
@@ -62,7 +62,7 @@ export function MeridianFlipToolSections({ camera, focuser, policy }: MeridianFl
 				exposure={exposure}
 				capabilities={capabilities}
 				defaultOpen={false}
-				description="Frames are temporary LIGHT frames taken with the camera settings of Camera Acquisition, shown as the latest frame of the camera and never saved. The paused capture keeps its own settings."
+				description="Frames are temporary LIGHT frames taken with the camera settings of the solve frames, Auto Focus's with those of the focus frames, shown as the latest frame of the camera and never saved. The paused capture keeps its own settings."
 			>
 				<DataList>
 					<DataRow label="Target Centering">{formatExposureTime(centering.exposureTime)}</DataRow>

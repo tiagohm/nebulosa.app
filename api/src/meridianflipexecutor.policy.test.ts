@@ -102,6 +102,15 @@ describe('eligibility', () => {
 		expect(evaluateEligibility(input({ mountLimitSeconds: 800, trigger: 'scheduled' }))).toMatchObject({ decision: 'refuse', reason: 'The preferred flip window closes after the limit past the meridian declared on the mount; shorten the window' })
 	})
 
+	test('an arm whose window closes after the limit past the meridian is refused before the window opens, not left waiting', () => {
+		// Transit in 5 min, window from 5 to 15 min past it, a declared limit 10 min past it.
+		const approaching = monitor({ mechanical: 'notDue' }, { phase: 'approaching', transitAt: NOW + 300000, windowOpensAt: NOW + 600000, windowClosesAt: NOW + 1200000 })
+		expect(evaluateEligibility(input({ monitor: approaching, trigger: 'scheduled', mountLimitSeconds: 600 }))).toMatchObject({ decision: 'refuse', code: 'unsafeWindow', reason: 'The preferred flip window closes after the limit past the meridian declared on the mount; shorten the window' })
+		// A window opening after a limit closes after it too.
+		expect(evaluateEligibility(input({ monitor: approaching, trigger: 'scheduled', mountLimitSeconds: 240 }))).toMatchObject({ decision: 'refuse', code: 'unsafeWindow' })
+		expect(evaluateEligibility(input({ monitor: approaching, trigger: 'scheduled', mountLimitSeconds: 1200 }))).toMatchObject({ decision: 'wait', code: 'notDue' })
+	})
+
 	test('a missing or simulated pier side never erases the timing; it only changes how the flip is verified', () => {
 		for (const unusable of [mount({ hasPierSide: false, pierSide: 'NEITHER' }), mount({ client: { type: 'SIMULATOR', id: 'simulator' } })]) {
 			for (const trigger of ['manual', 'scheduled'] as const) {

@@ -201,22 +201,27 @@ export function evaluateEligibility({ now, trigger, monitor, mount, policy, canI
 
 	const { phase, transitAt, windowOpensAt, windowClosesAt } = monitor.timing
 
+	const declared = mountLimitSeconds !== undefined && (policy.firmwareLimitSeconds === undefined || mountLimitSeconds < policy.firmwareLimitSeconds)
+	const limitSeconds = declared ? mountLimitSeconds : policy.firmwareLimitSeconds
+	// Instant of the earlier limit past the meridian, Unix ms, when both the limit and the transit are known.
+	const limit = limitSeconds !== undefined && transitAt !== undefined ? transitAt + limitSeconds * 1000 : undefined
+	const limitName = declared ? 'the limit past the meridian declared on the mount' : 'the firmware limit of the mount'
+	// A scheduled flip may come anywhere in its window, so a window closing after the limit is refused before it waits for
+	// the window, as an arm, and not only once the window opened.
+	const lateWindow = trigger === 'scheduled' && limit !== undefined && windowClosesAt !== undefined && windowClosesAt > limit
+
 	if (phase === 'before' || phase === 'approaching') {
 		if (trigger === 'manual') return refuse('notDue', 'The flip window has not opened; flip when eligible instead')
+		if (lateWindow) return refuse('unsafeWindow', `The preferred flip window closes after ${limitName}; shorten the window`)
 		return wait('notDue', 'Waiting for the flip window to open', windowOpensAt === undefined ? undefined : Math.min(windowOpensAt, now + MAXIMUM_REEVALUATION_DELAY))
 	}
 
 	if (phase === 'pastDeadline' && trigger !== 'manual') return refuse('unsafeWindow', 'The preferred flip window has closed; flip it by hand if the mount still allows it')
 
-	const declared = mountLimitSeconds !== undefined && (policy.firmwareLimitSeconds === undefined || mountLimitSeconds < policy.firmwareLimitSeconds)
-	const limitSeconds = declared ? mountLimitSeconds : policy.firmwareLimitSeconds
-
-	if (limitSeconds !== undefined && transitAt !== undefined) {
-		const limit = transitAt + limitSeconds * 1000
+	if (limit !== undefined) {
 		const end = now + (boundarySeconds + FLIP_DURATION_SECONDS) * 1000
-		const name = declared ? 'the limit past the meridian declared on the mount' : 'the firmware limit of the mount'
-		if (end > limit) return refuse('unsafeWindow', `The flip would not end before ${name}`)
-		if (trigger === 'scheduled' && windowClosesAt !== undefined && windowClosesAt > limit) return refuse('unsafeWindow', `The preferred flip window closes after ${name}; shorten the window`)
+		if (end > limit) return refuse('unsafeWindow', `The flip would not end before ${limitName}`)
+		if (lateWindow) return refuse('unsafeWindow', `The preferred flip window closes after ${limitName}; shorten the window`)
 	}
 
 	const usableSide = pierSideProvenance(mount) === 'driverReported' && (mount.pierSide === 'EAST' || mount.pierSide === 'WEST')

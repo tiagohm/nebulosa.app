@@ -233,13 +233,9 @@ test('a frame Live Stacking measures raw is recorded from its measurement, and o
 	const answers = new Map<string, PromiseWithResolvers<FrameMeasurement | undefined>>([1, 2, 3].map((generation) => [`s:${generation}`, Promise.withResolvers()]))
 	const { sink, measuring, recorded, events } = unit(new Map(Array.from(answers, ([frameId, answer]) => [frameId, answer.promise])))
 
-	// A preview-only frame and a saved one wait for Live Stacking, which measures neither twice.
+	// A preview-only frame waits for Live Stacking, which measures it once.
 	sink().captured(frame(1), bytes())
-	sink().captured(frame(2))
-	sink().captured(frame(3))
-	sink().saved('s:2', '/frames/2.fit')
 	expect(measuring).toHaveLength(0)
-
 	answers.get('s:1')!.resolve(measurement(30))
 	await waitUntil(() => recorded.length === 1)
 	expect(events.at(-1)).toMatchObject({ counters: { measured: 1, skipped: 0 }, sample: { frameId: 's:1', metrics: { stars: 30 } } })
@@ -247,11 +243,16 @@ test('a frame Live Stacking measures raw is recorded from its measurement, and o
 
 	// A frame Live Stacking ends without a raw measurement, such as a calibrated one, is measured here: from its file, or once
 	// it is written.
+	sink().captured(frame(2))
+	sink().saved('s:2', '/frames/2.fit')
 	answers.get('s:2')!.resolve(undefined)
-	answers.get('s:3')!.resolve(undefined)
 	await waitUntil(() => measuring.length === 1)
 	expect(measuring[0].source).toEqual({ kind: 'file', path: '/frames/2.fit' })
 	measuring[0].resolve(measurement(12))
+
+	sink().captured(frame(3))
+	answers.get('s:3')!.resolve(undefined)
+	await Bun.sleep(10)
 	sink().saved('s:3', '/frames/3.fit')
 	await waitUntil(() => measuring.length === 2)
 	expect(measuring[1].source).toEqual({ kind: 'file', path: '/frames/3.fit' })
@@ -260,4 +261,35 @@ test('a frame Live Stacking measures raw is recorded from its measurement, and o
 	// A frame Live Stacking never admitted is measured here.
 	sink().captured(frame(4), bytes())
 	await waitUntil(() => measuring.length === 3)
+})
+
+test('a frame Live Stacking has not answered by the next frame is measured here, and the newest never waits for it', async () => {
+	const answers = new Map<string, PromiseWithResolvers<FrameMeasurement | undefined>>([1, 2, 3, 4].map((generation) => [`s:${generation}`, Promise.withResolvers()]))
+	const { sink, measuring, recorded, events } = unit(new Map(Array.from(answers, ([frameId, answer]) => [frameId, answer.promise])))
+	const samples = () => events.flatMap((event) => (event.sample ? [event.sample.frameId] : []))
+
+	// Live Stacking keeps the first frame pending while more arrive: the first is measured here, and so is the newest.
+	sink().captured(frame(1), bytes())
+	expect(measuring).toHaveLength(0)
+	sink().captured(frame(2), bytes())
+	sink().captured(frame(3), bytes())
+	expect(measuring).toHaveLength(1)
+	measuring[0].resolve(measurement(10))
+	await waitUntil(() => measuring.length === 2)
+	measuring[1].resolve(measurement(11))
+	await waitUntil(() => samples().length === 2)
+	expect(samples()).toEqual(['s:1', 's:3'])
+	expect(events.at(-1)?.counters).toEqual({ measured: 2, skipped: 1, failed: 0 })
+
+	// A late answer for a frame measured here changes nothing; an answer for the newest frame lets the next one wait again.
+	answers.get('s:1')!.resolve(measurement(99))
+	answers.get('s:3')!.resolve(measurement(98))
+	await Bun.sleep(10)
+	expect(samples()).toEqual(['s:1', 's:3'])
+	sink().captured(frame(4), bytes())
+	answers.get('s:4')!.resolve(measurement(20))
+	await waitUntil(() => samples().length === 3)
+	expect(samples()).toEqual(['s:1', 's:3', 's:4'])
+	expect(measuring).toHaveLength(2)
+	expect(recorded).toEqual(['s:1', 's:3', 's:4'])
 })

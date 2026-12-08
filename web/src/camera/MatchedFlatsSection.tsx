@@ -2,6 +2,8 @@ import type { CaptureSnoop, DeviceSummary, OperationDevice } from 'api'
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { formatSentence } from '../format'
+import { useActiveSite } from '../location/useLocation'
+import { BROWSER_TIME_ZONE } from '../location/zone'
 import type { FlatWizardSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { Button } from '../ui/Button'
@@ -28,9 +30,9 @@ type Period = (typeof PERIODS)[number]
 // Words of each period.
 const PERIOD_LABELS: Readonly<Record<Period, string>> = { night: 'This night', day: 'The last 24 hours', week: 'The last 7 days' }
 
-// Returns the start of a period, Unix milliseconds.
-function periodStart(period: Period, now: number = Date.now()) {
-	return period === 'night' ? nightStart(now) : now - (period === 'day' ? 1 : 7) * 86400000
+// Returns the start of a period, Unix milliseconds; the night is the one of the site, on the clocks of timeZone.
+function periodStart(period: Period, timeZone: string, now: number = Date.now()) {
+	return period === 'night' ? nightStart(now, timeZone) : now - (period === 'day' ? 1 : 7) * 86400000
 }
 
 export interface MatchedFlatsSectionProps {
@@ -54,6 +56,8 @@ export interface MatchedFlatsSectionProps {
 export function MatchedFlatsSection({ device, settings, wheelNames, equipment, rotator, snoop, blocker }: MatchedFlatsSectionProps) {
 	const state = useSnapshot(matchedFlatsState)
 	const [period, setPeriod] = useState<Period>('night')
+	// Zone of the site the lights were taken at, whose noon starts the night; the browser's without a site.
+	const timeZone = useActiveSite()?.timeZone ?? BROWSER_TIME_ZONE
 	const [selection, setSelection] = useState<Record<string, Record<string, boolean>>>({})
 	const key = device && cameraKey(device.connectionId, device.id)
 	const plan = key ? state.plans[key] : undefined
@@ -64,12 +68,12 @@ export function MatchedFlatsSection({ device, settings, wheelNames, equipment, r
 
 	// Reads the lights of the period.
 	function read() {
-		if (device) void loadMatchedFlatsPlan(matchedFlatsState, device.connectionId, device.id, periodStart(period))
+		if (device) void loadMatchedFlatsPlan(matchedFlatsState, device.connectionId, device.id, periodStart(period, timeZone))
 	}
 
 	// Reads the lights whenever the period changes or a run ended, which may have made masters, and selects by default what
 	// has no flat master.
-	useEffect(read, [device?.connectionId, device?.id, period, session?.endedAt])
+	useEffect(read, [device?.connectionId, device?.id, period, timeZone, session?.endedAt])
 
 	useEffect(() => {
 		if (plan) setSelection(defaultSelection(plan))
@@ -142,9 +146,9 @@ export function MatchedFlatsSection({ device, settings, wheelNames, equipment, r
 				</DataList>
 			)}
 			{session?.configurations
-				.flatMap((run) => (run.error ? [run.error] : []))
-				.map((note) => (
-					<Notice key={note}>{formatSentence(note)}</Notice>
+				.flatMap((run) => (run.error ? [[run.key, run.error] as const] : []))
+				.map(([key, note]) => (
+					<Notice key={key}>{formatSentence(note)}</Notice>
 				))}
 			{error && <Notice error>{formatSentence(error)}</Notice>}
 			<Notice>Each configuration turns the rotator back to the angle of its lights, then takes the flats of its filters with the settings of the form filter of the same name, unattended: the panel lights them and the cover closes.</Notice>

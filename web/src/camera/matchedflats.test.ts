@@ -53,11 +53,14 @@ test('filters without a matched master are selected by default, and a request ta
 	expect(matchedFlatsRequest(PLAN, selection, settings, undefined, {}, undefined, {})).toBeUndefined()
 })
 
-test('the night starts at the latest local noon, and an older revision of a run never replaces a newer one', () => {
-	const evening = new Date(2026, 11, 7, 22, 0).getTime()
-	const morning = new Date(2026, 11, 8, 3, 0).getTime()
-	expect(nightStart(evening)).toBe(new Date(2026, 11, 7, 12, 0).getTime())
-	expect(nightStart(morning)).toBe(new Date(2026, 11, 7, 12, 0).getTime())
+test('the night starts at the latest noon of the site, and an older revision of a run never replaces a newer one', () => {
+	// Santiago is at UTC-3 in December: its noon is 15:00 UTC, whatever the zone of the browser.
+	const noon = Date.UTC(2026, 11, 7, 15, 0)
+	expect(nightStart(Date.UTC(2026, 11, 8, 1, 0), 'America/Santiago')).toBe(noon)
+	expect(nightStart(Date.UTC(2026, 11, 8, 13, 0), 'America/Santiago')).toBe(noon)
+	expect(nightStart(Date.UTC(2026, 11, 8, 15, 0), 'America/Santiago')).toBe(noon + 86_400_000)
+	expect(nightStart(Date.UTC(2026, 11, 8, 11, 0), 'Asia/Tokyo')).toBe(Date.UTC(2026, 11, 8, 3, 0))
+	expect(nightStart(Date.UTC(2027, 0, 1, 2, 0), 'UTC')).toBe(Date.UTC(2026, 11, 31, 12, 0))
 
 	const state = proxy<MatchedFlatsMirror>({ sessions: {}, plans: {}, pending: {}, errors: {} })
 	const session = (revision: number) => ({ sessionId: 's', operationId: 'o', revision, camera: { connectionId: 'c', deviceId: 'cam' }, cameraName: 'Camera', state: 'running', current: 0, configurations: [], startedAt: 0 }) as MatchedFlatsSessionSummary

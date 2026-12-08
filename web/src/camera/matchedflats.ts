@@ -3,6 +3,7 @@ import { nanoid } from 'nanoid'
 import { proxy } from 'valtio'
 import { filterSlotName } from '../equipment/filterslots'
 import { type ApiFetch, browserFetch, deviceUrl, jsonInit, responseError } from '../http'
+import { wallTimeAsUtc, wallTimeToInstant, zonedWallTime } from '../location/zone'
 import { DEFAULT_FLAT_WIZARD_FILTER, type FlatWizardSettings } from '../profile/schema'
 import { SnapshotRefreshes } from '../refresh'
 import { cameraKey } from './capture'
@@ -43,12 +44,19 @@ export function matchedFlatsRunning(session: Pick<MatchedFlatsSessionSummary, 'e
 	return session !== undefined && session.endedAt === undefined
 }
 
-// Returns the start of the current night, Unix milliseconds: the latest local noon at or before now.
-export function nightStart(now: number = Date.now()) {
-	const noon = new Date(now)
-	noon.setHours(12, 0, 0, 0)
-	if (noon.getTime() > now) noon.setDate(noon.getDate() - 1)
-	return noon.getTime()
+// Milliseconds in one day.
+const DAY_MS = 86_400_000
+
+// Returns the start of the night of a site at now (Unix milliseconds): the latest noon at or before now on the clocks of
+// timeZone, the IANA zone of the site, whatever the zone of the browser. A noon the clocks skip is taken as the instant
+// the time since the wall-clock noon before now is subtracted from now.
+export function nightStart(now: number, timeZone: string) {
+	const wall = zonedWallTime(now, timeZone)
+	const day = zonedWallTime(wallTimeAsUtc({ ...wall, hour: 12, minute: 0, second: 0 }) - (wall.hour < 12 ? DAY_MS : 0), 'UTC')
+	const instant = wallTimeToInstant({ ...day, hour: 12, minute: 0, second: 0 }, timeZone)
+	if (instant.kind === 'exact') return instant.time
+	if (instant.kind === 'ambiguous') return instant.earlier
+	return Math.floor(now / 1000) * 1000 - (wallTimeAsUtc(wall) - wallTimeAsUtc({ ...day, hour: 12, minute: 0, second: 0 }))
 }
 
 // Key of a filter of a configuration, for the selection of the form: its name, or an empty one for the filter in place.

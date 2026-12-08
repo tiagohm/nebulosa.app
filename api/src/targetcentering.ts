@@ -54,8 +54,8 @@ import type { SkyObserver } from './sky/ephemeris'
 //
 // The operation's root holds the camera and a child of it the mount, both until the end, so nothing comes between an
 // exposure and its correction. Frames are auxiliary files deleted once solved, recorded as the latest frame of their camera
-// (origin targetCentering), never saved as captures. Guiding that may pulse the mount is stopped first, in the operation and
-// before the mount is taken, since it may hold the mount itself, and restored once the mount was released, with the calibration
+// (origin targetCentering), never saved as captures. Guiding that may pulse the mount is stopped in the operation, right
+// before the mount is taken (after the change to a solve filter), since it may hold the mount itself, and restored once the mount was released, with the calibration
 // in use derived again for where the mount points (solved again only where it does not apply, see
 // GuidingSessions.restoreAfterMotion); only what the session stopped is restored, and a failure there is told apart from the position, which stays verified. Guiding it
 // does not stop refuses the start, and the mount is kept from being guided until the operation ends. The guiding that moves
@@ -733,10 +733,12 @@ export class TargetCenteringSessions {
 		return true
 	}
 
-	// Runs a session: the root holds the camera, with the wheel and the focuser of a solve filter, stops guiding, and changes
-	// to the solve filter, and its child then holds the mount, and the rotator when it turns one, for all the work; the root
-	// returns the filter in place once the child ended, unless the session was stopped. Resolves what was verified; a Verify
-	// Only that measured out of tolerance succeeds with it, and a failed return leaves the verification as it was.
+	// Runs a session: the root holds the camera, with the wheel and the focuser of a solve filter, changes to the solve filter,
+	// and stops guiding, and its child then holds the mount, and the rotator when it turns one, for all the work; the root
+	// returns the filter in place once the child ended, unless the session was stopped. The filter changes while guiding still
+	// runs, which it does not need stopped, so the mount is unguided and unheld only between the stop and the child. Resolves
+	// what was verified; a Verify Only that measured out of tolerance succeeds with it, and a failed return leaves the
+	// verification as it was.
 	#run(session: Session): OperationHandle<TargetCenteringVerification> {
 		const { camera, mount, rotator, wheel, focuser } = session
 		const motion = rotator ? [mount, rotator] : [mount]
@@ -744,10 +746,10 @@ export class TargetCenteringSessions {
 		if (wheel) for (const resource of filterChangeResources(wheel, focuser)) resources.set(resource.key, resource)
 
 		return this.operations.scope(session.invocation).start<TargetCenteringVerification>('targetCenteringSession', Array.from(resources.values()), async (root) => {
-			const stopped = await this.#stopGuiding(session)
-			if (!stopped.ok) return stopped
 			const changed = await this.#changeToSolveFilter(session, root)
 			if (!changed.ok) return changed
+			const stopped = await this.#stopGuiding(session)
+			if (!stopped.ok) return stopped
 			const result = await root.start<TargetCenteringVerification>(
 				'targetCenteringMotion',
 				motion.map((device) => ({ key: resourceKey(device), device })),
@@ -796,8 +798,8 @@ export class TargetCenteringSessions {
 
 	// Changes the wheel of a session that ended without returning it back to the filter in place, once its operation released
 	// the devices, and resolves once it ended. The change takes the wheel and the focuser again for itself, inside the
-	// reservation of the session when it has one; another operation that took one first or a disconnection leaves the wheel
-	// where it stands, with a warning.
+	// reservation of the session when it has one; another operation that took one first, a disconnection, or a reservation
+	// that refuses the change leaves the wheel where it stands, with a warning.
 	async #restoreFilter(session: Session) {
 		const { wheel, focuser } = session
 		const { solveFilter } = session.summary
@@ -813,7 +815,13 @@ export class TargetCenteringSessions {
 			await this.#returnFilter(session, context, true)
 			return successfulOperationResult(undefined)
 		})
-		await settledResult(restore.result)
+		const restored = await settledResult(restore.result)
+
+		// A return refused before it ran, such as inside a reservation its holder cancelled, recorded nothing.
+		if (session.summary.solveFilter?.returned === undefined) {
+			this.#sessions.update(session, { solveFilter: { ...solveFilter, returned: false } })
+			this.#warn(session, `${wheel.name} was left at ${solveFilter.name}; change it back to ${solveFilter.returnName}${restored.ok ? '' : ` (${restored.error ?? restored.reason})`}.`)
+		}
 	}
 
 	// Stops the guiding the session found, keeping what it stopped so it is restored whatever comes next.

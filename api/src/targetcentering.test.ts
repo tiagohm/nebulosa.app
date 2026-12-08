@@ -922,6 +922,25 @@ describe('solve filter', () => {
 		expect(focusers.mover.position(focuser)).toBe(20000)
 	})
 
+	test('the solve filter changes before guiding is stopped, so the mount is taken right after the stop', async () => {
+		const { start, request, ended, summary, guiding, withWheel } = await setup()
+		const { wheel, wheelDevice } = await withWheel(1, 20000)
+		guiding.runs = [{ sessionId: 'g1', state: 'guiding' } as GuidingSessionSummary]
+		const suspend = guiding.suspendForMotion
+		const slots: number[] = []
+		guiding.suspendForMotion = () => {
+			slots.push(wheel.position)
+			return suspend()
+		}
+
+		await start(request({ solveFilter: { wheel: wheelDevice, slot: 0 } }))
+		await ended()
+
+		expect(slots).toEqual([0])
+		expect(summary()).toMatchObject({ state: 'completed', guidingRestoration: 'restored', solveFilter: { slot: 0, returned: true } })
+		expect(wheel.position).toBe(1)
+	})
+
 	test('a slot outside the wheel and a focus offset out of travel are refused before anything moves', async () => {
 		const { sessions, id, cameraId, request, withWheel } = await setup()
 		const { wheel, focuser, wheelDevice, focuserDevice } = await withWheel(1, 20000)
@@ -1004,5 +1023,27 @@ describe('composition', () => {
 		expect(wheel.position).toBe(1)
 		expect(focusers.mover.position(focuser)).toBe(20000)
 		expect(operations.arbiter.availability(resourceKey(wheel))).toBe('reserved')
+	})
+
+	test('a session whose reservation was cancelled leaves the solve filter in place with a warning', async () => {
+		const context = await setup()
+		const { sessions, id, cameraId, request, operations, camera, mount, withWheel, summary } = context
+		const { wheel, focuser, wheelDevice, focuserDevice } = await withWheel(1, 20000)
+		const reserved = operations.arbiter.reserve(
+			{ id: 'composition', kind: 'test' },
+			[camera, mount, wheel, focuser].map((device) => ({ key: resourceKey(device), device })),
+		)
+		if (!reserved.ok) throw new Error('the devices could not be reserved')
+		disposables.push({ [Symbol.dispose]: () => reserved.reservation.release() })
+		const body = request({ capture: { ...request().capture, exposureTime: 30 }, solveFilter: { wheel: wheelDevice, slot: 0, focus: { focuser: focuserDevice, offsets: [0, 300, null] } } })
+
+		const admitted = await sessions.admit(id, cameraId, body, { reservation: reserved.reservation })
+		if (!admitted.ok) throw new Error(admitted.error)
+		await waitUntil(() => summary().step === 'exposing')
+		await operations.coordinator.cancelByReservationOwner(reserved.reservation.token.owner)
+
+		expect(await admitted.ended).toMatchObject({ state: 'cancelled', readyForImaging: false, solveFilter: { slot: 0, returnSlot: 1, returned: false } })
+		expect(summary().warnings.at(-1)).toStartWith(`${wheel.name} was left at`)
+		expect(wheel.position).toBe(0)
 	})
 })

@@ -1,4 +1,4 @@
-import { ROTATOR_ANGLE_TOLERANCE } from './calibrationlibrary.compatibility'
+import { angleSeparation, ROTATOR_ANGLE_TOLERANCE, wrapDegrees } from './calibrationlibrary.compatibility'
 import type { FrameCaptureSettings, LightFrameRecord } from './captureframes'
 
 // Pure rules of the flats matched to the lights: the configurations a night of saved lights used, each a group of the same
@@ -49,7 +49,8 @@ export interface LightConfigurations {
 }
 
 // Returns the configurations of lights, in the order of their first light. Lights of the same settings and rotator whose
-// mechanical angles are within tolerance of the first of a run, sorted by angle, are one configuration.
+// mechanical angles are within tolerance of the first of a run, sorted by angle and across north, are one configuration,
+// at the circular mean of their angles.
 export function lightConfigurations(lights: readonly LightFrameRecord[], tolerance: number = ANGLE_TOLERANCE): LightConfigurations {
 	const bases = new Map<string, { readonly capture: FrameCaptureSettings; readonly lights: LightFrameRecord[]; readonly first: number }>()
 	let unrecorded = 0
@@ -72,7 +73,7 @@ export function lightConfigurations(lights: readonly LightFrameRecord[], toleran
 	for (const [key, { capture, lights: members }] of bases) {
 		for (const run of angleRuns(members, tolerance)) {
 			const angles = run.flatMap((light) => (light.capture?.rotator ? [light.capture.rotator.angle] : []))
-			const angle = angles.length > 0 ? angles.reduce((sum, value) => sum + value, 0) / angles.length : undefined
+			const angle = angles.length > 0 ? meanAngle(angles) : undefined
 			const rotator = capture.rotator && angle !== undefined ? { ...(capture.rotator.equipmentId !== undefined && { equipmentId: capture.rotator.equipmentId }), angle } : undefined
 			const { binX, binY, gain, offset, readoutMode } = capture
 			configurations.push({
@@ -98,21 +99,59 @@ function baseKey({ binX, binY, gain, offset, readoutMode, rotator }: FrameCaptur
 	return JSON.stringify([binX, binY, gain, offset, readoutMode, rotator ? (rotator.equipmentId ?? '') : null])
 }
 
-// Splits lights of one base into runs of mechanical angles within tolerance of the first of each run, by angle; lights
-// without a rotator are one run.
+// Splits lights of one base into runs of mechanical angles within tolerance of the first of each run, by angle in
+// [0°, 360°); the last run joins the first when the first's lights are within tolerance of its first across north, so a
+// rotator standing at 0° makes one run. Lights without a rotator are one run.
 function angleRuns(lights: readonly LightFrameRecord[], tolerance: number): LightFrameRecord[][] {
-	const sorted = lights.toSorted((a, b) => (a.capture?.rotator?.angle ?? 0) - (b.capture?.rotator?.angle ?? 0))
+	const angleOf = (light: LightFrameRecord) => {
+		const angle = light.capture?.rotator?.angle
+		return angle === undefined ? undefined : wrapDegrees(angle)
+	}
+	const sorted = lights.toSorted((a, b) => (angleOf(a) ?? 0) - (angleOf(b) ?? 0))
 	const runs: LightFrameRecord[][] = []
 
 	for (const light of sorted) {
 		const run = runs.at(-1)
-		const angle = light.capture?.rotator?.angle
-		const start = run?.[0].capture?.rotator?.angle
+		const angle = angleOf(light)
+		const start = run && angleOf(run[0])
 		if (run && (angle === undefined || start === undefined || angle - start <= tolerance)) run.push(light)
 		else runs.push([light])
 	}
 
+	const first = runs[0]
+	const last = runs.at(-1)
+	const start = last && angleOf(last[0])
+
+	if (
+		runs.length > 1 &&
+		last &&
+		start !== undefined &&
+		first.every((light) => {
+			const angle = angleOf(light)
+			return angle !== undefined && angleSeparation(angle, start) <= tolerance
+		})
+	) {
+		last.push(...first)
+		runs.shift()
+	}
+
 	return runs
+}
+
+// Returns the circular mean of mechanical angles in degrees, in [0°, 360°) to a thousandth of a degree, so angles either
+// side of north average near 0° rather than near 180°; angles must not be empty.
+function meanAngle(angles: readonly number[]) {
+	let x = 0
+	let y = 0
+
+	for (const angle of angles) {
+		const radians = (angle * Math.PI) / 180
+		x += Math.cos(radians)
+		y += Math.sin(radians)
+	}
+
+	const mean = Math.round(wrapDegrees((Math.atan2(y, x) * 180) / Math.PI) * 1000) / 1000
+	return mean === 360 ? 0 : mean
 }
 
 // Returns the filters of lights, by name in order of first use, the lights without a wheel last.

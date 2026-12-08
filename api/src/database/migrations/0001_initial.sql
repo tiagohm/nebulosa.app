@@ -589,6 +589,7 @@ CREATE TABLE pointing_verifications (
 -- the Flat Wizard published, and imported files. What an operator declared (an override, a role, an exclusion) is the
 -- current state of the row. Kept until an operator deletes the frame with its file.
 CREATE TABLE calibration_sources (
+	-- @version 2
 	-- Stable id, derived from its path.
 	source_id TEXT PRIMARY KEY,
 	-- Id of its group, and its compatibility key.
@@ -633,6 +634,7 @@ CREATE INDEX calibration_sources_filter ON calibration_sources (camera_id, kind,
 -- until its directory is gone; the start reconciles both from the disk. Only published masters are listed. Its FITS file
 -- is products/<masterId>/master.fit.
 CREATE TABLE calibration_masters (
+	-- @version 2
 	master_id INTEGER PRIMARY KEY AUTOINCREMENT,
 	publication TEXT NOT NULL CHECK (publication IN ('publishing', 'published', 'deleting')),
 	-- State now, and the one it was published with, which it returns to when what made it unavailable or stale is gone.
@@ -707,6 +709,7 @@ CREATE TABLE stack_projects (
 -- Light frames of a project, by reference: files are never written, moved, or copied. One file joins a project once,
 -- under whichever name it was found first.
 CREATE TABLE stack_sources (
+	-- @version 2
 	-- Stable id, derived from its project and path.
 	source_id TEXT PRIMARY KEY,
 	project_id TEXT NOT NULL REFERENCES stack_projects (project_id) ON DELETE CASCADE,

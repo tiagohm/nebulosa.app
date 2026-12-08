@@ -132,7 +132,7 @@ async function setup(lights: LightFrameRecord[] = [], masters: (target: Calibrat
 	})
 	const summary = () => events.at(-1)?.session
 	const ended = () => summary()?.endedAt !== undefined
-	return { id, cameraId, operations, captures, matchedFlats, camera, wheel, panel, rotator, angles, request, summary, ended }
+	return { id, cameraId, operations, captures, flatWizard, matchedFlats, camera, wheel, panel, rotator, angles, request, summary, ended }
 }
 
 test('the plan groups the saved lights and counts the flat masters the library matches to each filter', async () => {
@@ -215,6 +215,27 @@ test('a configuration without a filter on the wheel is skipped, and a stop ends 
 	expect(summary()).toMatchObject({ state: 'cancelled' })
 	expect(summary()!.configurations.map((run) => run.state)).toEqual(['skipped', 'cancelled', 'cancelled'])
 	expect((await matchedFlats.stop(started.sessionId)).status).toBe(404)
+}, 180000)
+
+test('a Flat Wizard session cancelled from outside the run ends the run, and no further configuration starts', async () => {
+	const { id, cameraId, flatWizard, matchedFlats, wheel, angles, request, summary, ended } = await setup()
+	const filter = { ...FILTER, name: slotName(wheel, 1), count: 3 }
+	const response = matchedFlats.start(
+		id,
+		cameraId,
+		request([
+			{ key: 'a', binX: 1, binY: 1, gain: 0, offset: 0, readoutMode: '', filters: [filter] },
+			{ key: 'b', binX: 1, binY: 1, gain: 0, offset: 0, readoutMode: '', filters: [filter] },
+		]),
+	)
+	expect(response.status).toBe(202)
+
+	await waitUntil(() => summary()?.configurations[0].state === 'taking' && summary()!.configurations[0].sessionId !== undefined, 60000)
+	expect(await flatWizard.interrupt(summary()!.configurations[0].sessionId!)).toBeTrue()
+	await waitUntil(ended)
+	expect(summary()).toMatchObject({ state: 'cancelled' })
+	expect(summary()!.configurations.map((run) => run.state)).toEqual(['cancelled', 'cancelled'])
+	expect(angles).toHaveLength(1)
 }, 180000)
 
 test('an angle without a rotator is refused', async () => {

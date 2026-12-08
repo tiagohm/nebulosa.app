@@ -395,7 +395,7 @@ export class MatchedFlatsSessions {
 	}
 
 	// Turns the rotator back to the angle of a configuration and takes its flats with one Flat Wizard session under the
-	// reservation. Resolves whether the run goes on: false once it was stopped.
+	// reservation. Resolves whether the run goes on: false once it was stopped, or once that session or turn was cancelled.
 	async #configuration(session: Session, { camera, rotator, wheel }: RunDevices, request: Omit<MatchedFlatsRequest, 'token'>, index: number, invocation: ToolInvocation): Promise<boolean> {
 		const configuration = request.configurations[index]
 		const { signal } = session.controller
@@ -410,6 +410,7 @@ export class MatchedFlatsSessions {
 
 			if (!turned.ok) {
 				if (signal.aborted) return false
+				if (turned.reason === 'aborted') return this.#cancelled(session)
 				this.#patch(session, index, { state: 'failed', error: `${rotator.name} did not turn to ${angle.toFixed(1)}°: ${turned.error ?? turned.reason}` })
 				return true
 			}
@@ -471,10 +472,18 @@ export class MatchedFlatsSessions {
 		if (summary.state === 'completed') this.#patch(session, index, { state: 'completed', accepted, ...(left && { error: left }) })
 		else if (summary.state === 'cancelled') {
 			this.#patch(session, index, { state: 'cancelled', accepted })
-			return !signal.aborted
+			return signal.aborted ? false : this.#cancelled(session)
 		} else this.#patch(session, index, { state: 'failed', accepted, error: summary.error ?? summary.reason ?? 'The Flat Wizard failed' })
 
 		return !signal.aborted
+	}
+
+	// Ends a run whose Flat Wizard session or rotator turn was cancelled from outside it (an Abort of that operation, a server
+	// stop, or a caller or Safety cancelling its reservation) as a stop of the run: no further configuration starts, and the
+	// run ends cancelled. Returns false, so the run does not go on.
+	#cancelled(session: Session) {
+		session.controller.abort()
+		return false
 	}
 
 	// Changes a configuration of a run and publishes the run.

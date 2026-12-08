@@ -44,3 +44,12 @@ test('lights without a rotator or a wheel are one configuration, the filter in p
 		[undefined, 1],
 	])
 })
+
+test('lights either side of north are one configuration at the circular mean of their angles', () => {
+	const rotator = (angle: number) => ({ rotator: { equipmentId: 'rotator', angle } })
+	const { configurations } = lightConfigurations([light('a', 1, { filter: 'L', ...rotator(359.9) }), light('b', 2, { filter: 'L', ...rotator(0.1) }), light('c', 3, { filter: 'L', ...rotator(180) })])
+	expect(configurations.map((configuration) => [configuration.rotator?.angle, configuration.lights])).toEqual([
+		[0, 2],
+		[180, 1],
+	])
+})

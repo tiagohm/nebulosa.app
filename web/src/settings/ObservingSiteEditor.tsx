@@ -101,7 +101,7 @@ function angleProblem(text: string, axis: 'latitude' | 'longitude'): string | un
 
 // Returns the problems of the fields of a draft; empty when it can be saved.
 function problemsOf(draft: Draft): Problems {
-	const problems: { -readonly [K in CheckedField]?: string } = {}
+	const problems: Partial<Record<CheckedField, string>> = {}
 	if (draft.name.trim() === '') problems.name = 'Enter a name.'
 	problems.latitude = angleProblem(draft.latitude, 'latitude')
 	problems.longitude = angleProblem(draft.longitude, 'longitude')

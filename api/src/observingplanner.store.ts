@@ -117,7 +117,7 @@ const ITEM_COLUMNS =
 	'plan_id AS planId, id, target_kind AS targetKind, catalog_id AS catalogId, body_code AS bodyCode, right_ascension AS rightAscension, declination, minor_body_spk_id AS minorBodySpkId, minor_body_designation AS minorBodyDesignation, meteor_shower_id AS meteorShowerId, target_name AS targetName, priority, requested_duration_ms AS requestedDurationMs, scheduled_start_at AS scheduledStartAt, notes'
 
 // Copies the defined fields of an object, so absent optional fields stay absent rather than undefined or null.
-function defined<T extends object>(value: { [K in keyof T]: T[K] | null | undefined }): T {
+function defined<T extends object>(value: Partial<Record<keyof T, T[keyof T] | null>>): T {
 	const result: Partial<T> = {}
 	for (const key of Object.keys(value) as (keyof T)[]) if (value[key] !== null && value[key] !== undefined) result[key] = value[key]
 	return result as T

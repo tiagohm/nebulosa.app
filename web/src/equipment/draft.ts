@@ -156,7 +156,7 @@ export function checkDraft(equipment: readonly Pick<Equipment, 'id' | 'name'>[],
 		if (bits !== undefined && !(Number.isInteger(bits) && bits >= 1 && bits <= 32)) problems.bits = 'Enter a whole bit depth from 1 to 32'
 	}
 
-	const limits: { -readonly [F in MountLimitField]?: number } = {}
+	const limits: Partial<Record<MountLimitField, number>> = {}
 
 	if (mount) {
 		for (const field of MOUNT_ANGLE_FIELDS) {

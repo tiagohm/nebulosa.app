@@ -1,5 +1,6 @@
 import { mkdir, rename, rm, stat, statfs } from 'fs/promises'
 import { basename, join, relative } from 'path'
+import type { Writable } from 'nebulosa/src/core/types'
 import { type ChannelMixIssueCode, validateChannelMix } from 'nebulosa/src/imaging/processing/channel.composition'
 import { composeRegistrationTransforms } from 'nebulosa/src/imaging/processing/registration'
 import { frameWeight } from 'nebulosa/src/imaging/processing/stacking.combination'
@@ -1038,7 +1039,7 @@ export class ImageStacking implements Disposable {
 		const calibrations: Record<string, AnalysisCalibration> = {}
 
 		for (const cohort of cohorts) {
-			const calibration: { -readonly [K in keyof AnalysisCalibration]: AnalysisCalibration[K] } = {}
+			const calibration: Writable<AnalysisCalibration> = {}
 
 			for (const [kind, pin] of pinsOf(cohort.calibration)) {
 				const master = await this.masters.pinnedMaster(pin)
@@ -1615,7 +1616,7 @@ export class ImageStacking implements Disposable {
 			if (!reused) {
 				for (const [cohortId, cohortCalibration] of Object.entries(calibration)) {
 					if (calibrations[cohortId]) continue
-					const masters: { -readonly [K in keyof AnalysisCalibration]: AnalysisCalibration[K] } = {}
+					const masters: Writable<AnalysisCalibration> = {}
 
 					for (const [kind, pin] of pinsOf(cohortCalibration)) {
 						const master = await this.masters.pinnedMaster(pin)

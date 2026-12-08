@@ -1,5 +1,6 @@
 import { mkdir, rename, rm, stat } from 'fs/promises'
 import { join } from 'path'
+import type { Writable } from 'nebulosa/src/core/types'
 import type { Client } from 'nebulosa/src/devices/indi/device'
 import { type FitsHeader, readFits } from 'nebulosa/src/io/formats/fits/fits'
 import { uncompressedWidthKeyword } from 'nebulosa/src/io/formats/fits/util'
@@ -348,7 +349,7 @@ interface Session {
 	phase: 'active' | 'paused' | 'stopping' | 'stopped' | 'failed'
 	readonly token: string
 	readonly processor: LiveStackingProcessor
-	counters: { -readonly [K in keyof LiveStackingCounters]: LiveStackingCounters[K] }
+	counters: Writable<LiveStackingCounters>
 	skips: Record<LiveSkipReason, number>
 	readonly queue: FrameEntry[]
 	// Held candidates of a new field, by frame id.
@@ -969,7 +970,7 @@ export class LiveStacking implements Disposable {
 		const chosen = filterCalibration(entry.calibration, filter)
 		if (!chosen && entry.calibration.otherwise === 'skip') return this.#skip(session, entry, 'otherFilter', true)
 
-		const calibration: { -readonly [K in keyof AnalysisCalibration]: AnalysisCalibration[K] } = {}
+		const calibration: Writable<AnalysisCalibration> = {}
 		const pins: MasterReference[] = []
 		const { cameraId } = session.summary
 

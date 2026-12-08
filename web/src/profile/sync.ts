@@ -79,11 +79,8 @@ interface PreferenceField {
 	readonly set: (settings: ProfileSettings, value: unknown) => void
 }
 
-// Optional field of ProfileSettings.
-type OptionalSetting = { [K in keyof ProfileSettings]-?: undefined extends ProfileSettings[K] ? K : never }[keyof ProfileSettings]
-
 // Preference kept as an optional field of ProfileSettings.
-function setting(key: OptionalSetting): PreferenceField {
+function setting(key: keyof ProfileSettings): PreferenceField {
 	return {
 		get: (settings) => settings[key],
 		set: (settings, value) => Object.assign(settings, { [key]: value }),

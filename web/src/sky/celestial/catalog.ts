@@ -141,9 +141,9 @@ export class StarCatalog {
 	}
 
 	// Recomputes each star's style bucket from its magnitude and B-V index, outside the draw loop.
-	cacheStyleBuckets(options: Required<StarLayerOptions>, theme: ThemeOptions) {
-		const minMag = theme.stars.magnitudeScale[0]
-		const maxMag = theme.stars.magnitudeScale[1]
+	cacheStyleBuckets(options: Required<StarLayerOptions>, theme: Readonly<Required<NonNullable<ThemeOptions['stars']>>>) {
+		const minMag = theme.magnitudeScale[0]
+		const maxMag = theme.magnitudeScale[1]
 		const magRange = Math.max(0.01, maxMag - minMag)
 
 		for (let i = 0; i < this.count; i++) {

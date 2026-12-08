@@ -1,3 +1,4 @@
+import type { Writable } from 'nebulosa/src/core/types'
 import { angleSeparation, ROTATOR_ANGLE_TOLERANCE, wrapDegrees } from './calibrationlibrary.compatibility'
 import type { FrameCaptureSettings, LightFrameRecord } from './captureframes'
 
@@ -190,7 +191,7 @@ function filtersOf(lights: readonly LightFrameRecord[]): LightConfigurationFilte
 	return Array.from(filters)
 		.sort(([a], [b]) => Number(a === undefined) - Number(b === undefined))
 		.map(([name, { lights, newest, geometry }]) => {
-			const filter: { -readonly [K in keyof LightConfigurationFilter]: LightConfigurationFilter[K] } = { lights, newest }
+			const filter: Writable<LightConfigurationFilter> = { lights, newest }
 			if (name !== undefined) filter.name = name
 			if (geometry) filter.geometry = geometry
 			return filter

@@ -1,5 +1,6 @@
 import { stat } from 'fs/promises'
 import { basename } from 'path'
+import type { Writable } from 'nebulosa/src/core/types'
 import type { CaptureFileState, CaptureFrame, CaptureSettings } from './captures'
 import type { ConnectionRegistryEvent } from './connection'
 import type { AppDatabase } from './database'
@@ -822,7 +823,7 @@ export class CaptureFrameRegistry implements Disposable {
 			)
 			.all(cameraId, since)
 		return rows.map(({ frame_id, time, capture, acquisition, width, height, channels, cfa }) => {
-			const light: { -readonly [K in keyof LightFrameRecord]: LightFrameRecord[K] } = { frameId: frame_id, time }
+			const light: Writable<LightFrameRecord> = { frameId: frame_id, time }
 			if (capture !== null) light.capture = JSON.parse(capture) as FrameCaptureSettings
 			if (acquisition !== null) light.acquisition = JSON.parse(acquisition) as ImageAcquisition
 			if (width !== null && height !== null && channels !== null) light.geometry = { width, height, channels, ...(cfa !== null && { cfa }) }

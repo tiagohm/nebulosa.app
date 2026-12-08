@@ -1,6 +1,7 @@
+import type { DeepRequired } from 'nebulosa/src/core/types'
 import { clamp } from 'nebulosa/src/math/numerical/math'
 import { isFiniteNumber } from './geometry'
-import type { CelestialOptions, InteractionOptions, ObserverLocation, PartialThemeOptions, ProjectionType, ReferenceLineOptions, ReferenceLinesOptions, ResolvedCelestialOptions, ResolvedReferenceLineOptions, ResolvedReferenceLinesOptions, StarLayerOptions, ThemeOptions } from './types'
+import type { CelestialOptions, InteractionOptions, ObserverLocation, ProjectionType, ReferenceLineOptions, ReferenceLinesOptions, ResolvedCelestialOptions, ResolvedReferenceLineOptions, ResolvedReferenceLinesOptions, StarLayerOptions, ThemeOptions } from './types'
 
 // Defaults of the star map and the resolution of caller options into a fully specified, validated shape.
 
@@ -23,7 +24,7 @@ const MUTED = '#9c9a92'
 const LINE = '#6b6a64'
 
 // Theme used for every field callers leave unspecified.
-export const DEFAULT_THEME: ThemeOptions = {
+export const DEFAULT_THEME = {
 	background: TRANSPARENT,
 	fontFamily: 'ui-monospace, monospace',
 	stars: {
@@ -87,7 +88,7 @@ export const DEFAULT_THEME: ThemeOptions = {
 	hoverHighlight: {
 		color: INK,
 	},
-}
+} as const satisfies ThemeOptions
 
 // Observer at the intersection of the equator and the prime meridian, used until one is set.
 const DEFAULT_OBSERVER: ObserverLocation = {
@@ -184,7 +185,7 @@ export function validateObserver(observer: ObserverLocation): ObserverLocation {
 }
 
 // Deep-merges theme overrides over the default theme without mutating it.
-function mergeTheme(theme?: PartialThemeOptions): ThemeOptions {
+function mergeTheme(theme?: ThemeOptions): Readonly<DeepRequired<ThemeOptions>> {
 	return {
 		background: theme?.background ?? DEFAULT_THEME.background,
 		fontFamily: theme?.fontFamily ?? DEFAULT_THEME.fontFamily,

@@ -841,12 +841,12 @@ function milkyWayRingSegmentCount(ring: MilkyWayRing) {
 }
 
 // Returns the outline color of a Milky Way level.
-function milkyWayLevelColor(theme: ThemeOptions['milkyWay'], index: number) {
+function milkyWayLevelColor(theme: Required<NonNullable<ThemeOptions['milkyWay']>>, index: number) {
 	return theme.levelColors?.[index] ?? theme.lineColor
 }
 
 // Returns the outline opacity in [0, 1] of a Milky Way level.
-function milkyWayLevelOpacity(theme: ThemeOptions['milkyWay'], index: number) {
+function milkyWayLevelOpacity(theme: NonNullable<ThemeOptions['milkyWay']>, index: number) {
 	return theme.levelOpacities?.[index] ?? 1
 }
 
@@ -1056,14 +1056,14 @@ function bvToColor(bv: number) {
 }
 
 // Builds one sprite style per star style bucket, ordered as StarCatalog style buckets.
-function buildStarStyles(theme: ThemeOptions, starOptions: Required<StarLayerOptions>, dpr: number): StarStyle[] {
+function buildStarStyles(theme: Readonly<Required<NonNullable<ThemeOptions['stars']>>>, starOptions: Required<StarLayerOptions>, dpr: number): StarStyle[] {
 	const styles: StarStyle[] = []
 
 	for (let colorBucket = 0; colorBucket < STAR_COLOR_BUCKETS; colorBucket++) {
-		const color = starOptions.colorByBV ? bvToColor(-0.4 + (colorBucket / (STAR_COLOR_BUCKETS - 1)) * 2.4) : theme.stars.baseColor
+		const color = starOptions.colorByBV ? bvToColor(-0.4 + (colorBucket / (STAR_COLOR_BUCKETS - 1)) * 2.4) : theme.baseColor
 
 		for (let radiusBucket = 0; radiusBucket < STAR_RADIUS_BUCKETS; radiusBucket++) {
-			const radius = theme.stars.minRadius + (radiusBucket / (STAR_RADIUS_BUCKETS - 1)) * (theme.stars.maxRadius - theme.stars.minRadius)
+			const radius = theme.minRadius + (radiusBucket / (STAR_RADIUS_BUCKETS - 1)) * (theme.maxRadius - theme.minRadius)
 			styles.push(createStarStyle(color, radius, dpr))
 		}
 	}
@@ -1101,7 +1101,7 @@ function createStarStyle(color: string, radius: number, dpr: number): StarStyle 
 // circles because a GPU-backed canvas rasterizes thousands of arcs two to three times slower than it draws the same
 // discs as images (measured at 2 to 8 times the base zoom), which is what stalls a zoom gesture on a deep catalog.
 export class StarLayer extends InternalLayer {
-	private styles = buildStarStyles(DEFAULT_THEME, DEFAULT_STAR_OPTIONS, 1)
+	private styles = buildStarStyles(DEFAULT_THEME.stars, DEFAULT_STAR_OPTIONS, 1)
 	// Theme and option values the styles were built from.
 	private styleSignature = ''
 	private readonly baseViewportBounds = new Float64Array(4)
@@ -1224,7 +1224,7 @@ export class StarLayer extends InternalLayer {
 
 		if (signature === this.styleSignature) return
 
-		this.styles = buildStarStyles(state.theme, state.stars, state.dpr)
+		this.styles = buildStarStyles(state.theme.stars, state.stars, state.dpr)
 		this.styleSignature = signature
 	}
 }

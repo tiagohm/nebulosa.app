@@ -1,4 +1,4 @@
-import type { PartialThemeOptions, ReferenceLinesOptions } from './celestial/types'
+import type { ReferenceLinesOptions, ThemeOptions } from './celestial/types'
 
 // Colours and font of the star map, read once from the design tokens of `web/src/index.css`, so the canvas draws in the
 // same language as the rest of the console: ink and line neutrals for stars, labels, and lines, the low-chroma
@@ -92,7 +92,7 @@ export function skyMapFont(size: number) {
 
 // Theme of the star map in the palette. Lines stay faint behind the stars, each grid but the equatorial one in the hue of
 // its reference line; names are muted so the selection and the bright objects lead.
-export function skyMapTheme(): PartialThemeOptions {
+export function skyMapTheme(): ThemeOptions {
 	const p = skyMapPalette()
 
 	return {

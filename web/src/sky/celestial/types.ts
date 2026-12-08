@@ -1,5 +1,6 @@
 import type { EquatorialCoordinate } from 'nebulosa/src/astronomy/coordinates/coordinate'
 import type { StellariumObjectType } from 'nebulosa/src/catalogs/stars/stellarium/nebulae'
+import type { DeepRequired, Writable } from 'nebulosa/src/core/types'
 import type { NumberArray } from 'nebulosa/src/math/numerical/math'
 import type { Angle } from 'nebulosa/src/math/units/angle'
 import type { DeepSkyCatalog, StarCatalog } from './catalog'
@@ -158,60 +159,60 @@ export interface GridTheme {
 // Theme used by the Canvas layers; colors are CSS color strings and opacities are in [0, 1].
 export interface ThemeOptions {
 	// Sky background fill.
-	background: string
+	background?: string
 	// CSS font family of the zoom-scaled labels (the names of deep-sky objects, moving bodies, and satellites).
-	fontFamily: string
+	fontFamily?: string
 	// Star symbols and labels.
-	stars: {
+	stars?: {
 		// Star color when colors are not derived from B-V.
-		baseColor: string
+		baseColor?: string
 		// Star label color.
-		labelColor: string
+		labelColor?: string
 		// Star label CSS font.
-		labelFont: string
+		labelFont?: string
 		// Magnitudes mapped to the largest and smallest star radius.
-		magnitudeScale: [number, number]
+		magnitudeScale?: readonly [number, number]
 		// Radius of the faintest star in pixels.
-		minRadius: number
+		minRadius?: number
 		// Radius of the brightest star in pixels.
-		maxRadius: number
+		maxRadius?: number
 	}
 	// Equatorial grid.
-	grid: GridTheme
+	grid?: GridTheme
 	// Azimuthal grid of the observer's local sky.
-	azimuthalGrid: GridTheme
+	azimuthalGrid?: GridTheme
 	// Ecliptic grid of date.
-	eclipticGrid: GridTheme
+	eclipticGrid?: GridTheme
 	// Horizon ring and cardinal points.
-	horizon: {
+	horizon?: {
 		// Horizon line and label color.
-		color: string
+		color?: string
 		// Fill below the horizon in equatorial views.
-		fillBelowHorizon: string
+		fillBelowHorizon?: string
 	}
 	// Milky Way outline.
-	milkyWay: {
+	milkyWay?: {
 		// Color of levels without a specific color.
-		lineColor: string
+		lineColor?: string
 		// Color per brightness level.
 		levelColors?: readonly string[]
 		// Opacity per brightness level.
 		levelOpacities?: readonly number[]
 		// Opacity applied to every level.
-		lineOpacity: number
+		lineOpacity?: number
 		// Outline width in pixels.
-		lineWidth: number
+		lineWidth?: number
 	}
 	// Constellation lines, boundaries, and labels.
-	constellations: {
+	constellations?: {
 		// Fallback color of every constellation element.
-		color: string
+		color?: string
 		// Fallback opacity of every constellation element.
-		opacity: number
+		opacity?: number
 		// Label color.
 		labelColor?: string
 		// Label CSS font.
-		labelFont: string
+		labelFont?: string
 		// Label opacity.
 		labelOpacity?: number
 		// Stick-figure line color.
@@ -224,44 +225,39 @@ export interface ThemeOptions {
 		boundaryOpacity?: number
 	}
 	// Deep-sky objects.
-	deepSky: {
+	deepSky?: {
 		// Symbol color.
-		color: string
+		color?: string
 		// Label color.
-		labelColor: string
+		labelColor?: string
 	}
 	// The Sun, the Moon, planets, asteroids, and comets.
-	movingBodies: {
+	movingBodies?: {
 		// Planet symbol color.
-		planetColor: string
+		planetColor?: string
 		// Sun symbol color.
-		sunColor: string
+		sunColor?: string
 		// Moon symbol color.
-		moonColor: string
+		moonColor?: string
 		// Asteroid symbol color.
-		asteroidColor: string
+		asteroidColor?: string
 		// Comet symbol color.
-		cometColor: string
+		cometColor?: string
 		// Artificial satellite symbol color.
-		satelliteColor: string
+		satelliteColor?: string
 		// Label color.
-		labelColor: string
+		labelColor?: string
 	}
 	// Selected object ring.
-	selectedObject: {
+	selectedObject?: {
 		// Ring color.
-		color: string
+		color?: string
 	}
 	// Hovered object ring.
-	hoverHighlight: {
+	hoverHighlight?: {
 		// Ring color.
-		color: string
+		color?: string
 	}
-}
-
-// Theme override where each group may be partially specified.
-export type PartialThemeOptions = {
-	[K in keyof ThemeOptions]?: ThemeOptions[K] extends Record<string, unknown> ? Partial<ThemeOptions[K]> : ThemeOptions[K]
 }
 
 // Star layer options.
@@ -354,7 +350,7 @@ export interface CelestialOptions {
 	// Initial visibility per layer id.
 	layers?: Partial<Record<string, boolean>>
 	// Theme overrides.
-	theme?: PartialThemeOptions
+	theme?: ThemeOptions
 	// Pointer interaction options.
 	interactions?: InteractionOptions
 }
@@ -384,7 +380,7 @@ export interface ResolvedCelestialOptions {
 	// Visibility per layer id.
 	readonly layers: Record<string, boolean>
 	// Theme.
-	readonly theme: ThemeOptions
+	readonly theme: Readonly<DeepRequired<ThemeOptions>>
 	// Pointer interaction options.
 	readonly interactions: Required<InteractionOptions>
 }
@@ -481,7 +477,7 @@ export interface RenderState {
 	// Star layer options.
 	readonly stars: Readonly<Required<StarLayerOptions>>
 	// Theme.
-	readonly theme: Readonly<ThemeOptions>
+	readonly theme: Readonly<DeepRequired<ThemeOptions>>
 	// Loaded star catalog.
 	readonly starCatalog: StarCatalog | null
 	// Loaded deep-sky catalog.
@@ -535,9 +531,7 @@ export interface ShapeRenderState {
 }
 
 // Shape render state reused by the shape layer across draws.
-export type MutableShapeRenderState = {
-	-readonly [K in keyof ShapeRenderState]: ShapeRenderState[K]
-}
+export type MutableShapeRenderState = Writable<ShapeRenderState>
 
 // Custom marker anchored at an equatorial coordinate and drawn by the caller.
 export interface CelestialShape {

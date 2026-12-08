@@ -1,3 +1,4 @@
+import type { Writable } from 'nebulosa/src/core/types'
 import { clamp } from 'nebulosa/src/math/numerical/math'
 import type { CelestialObject, MovingBodyType } from './types'
 
@@ -23,11 +24,6 @@ export interface PickIndex {
 	readonly index: number
 }
 
-// Pick result reused by the index to avoid allocation.
-type MutablePickIndex = {
-	-readonly [K in keyof PickIndex]: PickIndex[K]
-}
-
 // Fixed-grid spatial index of pickable screen positions, rebuilt after projection and view changes.
 export class FixedGridSpatialIndex {
 	// Grid cell size in pixels.
@@ -51,7 +47,7 @@ export class FixedGridSpatialIndex {
 	// Magnitude of each entry, which biases picking toward brighter objects.
 	private mag = new Float32Array(0)
 	// Reused nearest result.
-	private readonly nearest: MutablePickIndex = { type: 0, index: 0 }
+	private readonly nearest: Writable<PickIndex> = { type: 0, index: 0 }
 	// Number of entries.
 	private count = 0
 

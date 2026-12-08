@@ -29,6 +29,7 @@ import type {
 	ServerEvent,
 } from 'api'
 import { nanoid } from 'nanoid'
+import type { Writable } from 'nebulosa/src/core/types'
 import { proxy } from 'valtio'
 import type { RoleAvailability } from '../equipment/availability'
 import { formatDegrees, formatFixed, formatSentence, MISSING } from '../format'
@@ -358,7 +359,7 @@ export function guidingWatchdogSettings(settings: Readonly<Pick<GuidingSettings,
 
 // Returns the thresholds of the enabled criteria of a watchdog, or undefined when none is enabled.
 export function guidingWatchdogThresholds({ noData, error, rms, starMass, lostFrames }: GuidingWatchdogSettings): GuidingWatchdogThresholds | undefined {
-	const thresholds: { -readonly [K in keyof GuidingWatchdogThresholds]: GuidingWatchdogThresholds[K] } = {}
+	const thresholds: Writable<GuidingWatchdogThresholds> = {}
 	if (noData.enabled) thresholds.noData = { seconds: noData.seconds }
 	if (error.enabled) thresholds.error = { arcseconds: error.arcseconds, seconds: error.seconds }
 	if (rms.enabled) thresholds.rms = { arcseconds: rms.arcseconds }

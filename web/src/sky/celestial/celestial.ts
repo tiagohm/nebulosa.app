@@ -376,7 +376,7 @@ export class Celestial {
 	loadStars(stars: readonly Star[] | StarCatalogInput) {
 		try {
 			this.#starCatalog = new StarCatalog(stars)
-			this.#starCatalog.cacheStyleBuckets(this.#options.stars, this.#options.theme)
+			this.#starCatalog.cacheStyleBuckets(this.#options.stars, this.#options.theme.stars)
 			// The next update projects them, whatever the chart.
 			this.#geometryTime = Number.NaN
 			this.queueUpdate()

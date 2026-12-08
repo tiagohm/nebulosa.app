@@ -358,11 +358,13 @@ export class OperationRegistry implements Disposable {
 	}
 
 	// Takes a device back from the reservation holding it, as a safety command does: tells its holder when it asked to be
-	// told (see whenRevoked), cancels every operation started inside that reservation and awaits their cleanups, then releases
-	// the reservation, so a holder idle between two of its steps (a sequence waiting for its next target, a capture between
-	// two dithers) gives its devices up too; everything the holder asks under it afterwards is refused. The reservations that
-	// lent it devices (see lend) are revoked with it, since they would otherwise take back as their own what was revoked.
-	// Resolves at once when no reservation holds the device.
+	// told (see whenRevoked), cancels every operation started inside that reservation, releases the reservation at once, so
+	// a holder idle between two of its steps (a sequence waiting for its next target, a capture between two dithers) gives
+	// its devices up too, and resolves once the cancelled operations finished their cleanups. A device an operation still
+	// holds while it stops stays held by it until then, while the others are free at once, so a slow cleanup of one device
+	// (a frame still downloading) never keeps the others from the caller; everything the holder asks under the reservation
+	// afterwards is refused. The reservations that lent it devices (see lend) are revoked with it, since they would
+	// otherwise take back as their own what was revoked. Resolves at once when no reservation holds the device.
 	async revoke(device: Device) {
 		const owner = this.arbiter.reservationOwnerOf(resourceKey(device))
 		if (!owner) return
@@ -380,8 +382,11 @@ export class OperationRegistry implements Disposable {
 			notify?.()
 		}
 
-		await Promise.all(revoked.map(({ token }) => this.coordinator.cancelByReservationOwner(token.owner)))
+		// Cancelling closes every token for good before its first await, so nothing starts inside the reservations once they
+		// are released below.
+		const cancelled = Promise.all(revoked.map(({ token }) => this.coordinator.cancelByReservationOwner(token.owner)))
 		for (const reservation of revoked) reservation.release()
+		await cancelled
 	}
 
 	// Cancels every running operation and resolves once each one finished its cleanup, which stops what it commanded (a

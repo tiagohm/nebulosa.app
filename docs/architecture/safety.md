@@ -44,7 +44,7 @@ An unattended night needs one authority that closes the observatory when rain or
     - The unsafe delay debounces the readings.
     - A shutdown starts once per unsafe episode.
     - An unsafe reading while recovering starts a new episode, which shuts down again.
-- **What a shutdown takes over**: it may cancel any operation and revoke any reservation on the guarded devices, as a stop does, which ends [Dome Slaving](dome-slaving.md) of the dome; a revoked reservation is released even when nothing runs inside it, and refuses whatever its holder asks afterwards. While its steps run, it holds the free devices under a reservation of its own.
+- **What a shutdown takes over**: it may cancel any operation and revoke any reservation on the guarded devices, as a stop does, which ends [Dome Slaving](dome-slaving.md) of the dome; a revoked reservation is released even when nothing runs inside it, at once rather than once the operations it cancelled stopped, so a device of it nothing holds is free for the shutdown while another one still finishes a frame, and refuses whatever its holder asks afterwards. While its steps run, it holds the free devices under a reservation of its own.
 - **Several arms**: shutdowns of arms that guard a device in common run one after the other and never take it from each other.
 - **How its steps run**:
     - The steps run in order, and a failed one never stops the next.

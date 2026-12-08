@@ -276,3 +276,37 @@ test('a loan given back returns the device to the lender, and not while the borr
 	lender.reservation.release()
 	borrower.reservation.release()
 })
+
+test('a revocation frees the devices no operation holds at once, while another one of the reservation still stops', async () => {
+	const { manager, client, operations, mount } = await setup()
+	const cameraId = manager.devices.list(client).find((d) => d.type === 'camera')!.id
+	manager.devices.switch(client, cameraId, true)
+	const camera = manager.devices.camera(client, cameraId)!
+	await waitUntil(() => camera.connected && operations.arbiter.availability(resourceKey(camera)) === 'available')
+
+	const reserved = operations.arbiter.reserve({ id: 'sequence', kind: 'test' }, [
+		{ key: resourceKey(mount), device: mount },
+		{ key: resourceKey(camera), device: camera },
+	])
+	if (!reserved.ok) throw new Error('not reserved')
+	// A frame of the reservation still downloading, whose cleanup ends only once it arrived.
+	const arrived = Promise.withResolvers<void>()
+	operations.coordinator.reservedScope(reserved.reservation).start('test.frame', [{ key: resourceKey(camera), device: camera }], async ({ signal }: OperationContext) => {
+		await new Promise<void>((resolve) => {
+			signal.addEventListener('abort', () => resolve())
+		})
+		await arrived.promise
+		return successfulOperationResult(undefined)
+	})
+	await waitUntil(() => operations.arbiter.availability(resourceKey(camera)) === 'leased')
+
+	const revoking = operations.revoke(mount)
+	expect(operations.arbiter.reservationOwnerOf(resourceKey(mount))).toBeUndefined()
+	expect(operations.available(mount)).toBeTrue()
+	expect(operations.arbiter.availability(resourceKey(camera))).toBe('leased')
+	expect(reserved.reservation.extend([]).ok).toBeFalse()
+
+	arrived.resolve()
+	await revoking
+	expect(operations.available(camera)).toBeTrue()
+})

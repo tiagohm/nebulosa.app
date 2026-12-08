@@ -2,6 +2,7 @@ import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { basename, dirname, join } from 'path'
+import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import type { DarkFrameRegistration } from './calibrationlibrary'
 import { CameraCooling } from './cameracooling'
 import { CameraCommands } from './cameras'
@@ -526,6 +527,16 @@ describe('Dark Library Wizard sessions', () => {
 		await start(wizard, id, cameraId, request(directory, { groups: [{ exposure: 0.01, count: 1, temperature: camera.temperature - 40 }], thermal: { tolerance: 0.5, hold: 1, timeout: 0.5 } }))
 		await waitUntil(ended, 60000)
 		expect(summary()).toMatchObject({ state: 'failed', code: 'temperatureTimeout', reason: 'timeout', groups: [{ missing: 1 }] })
+	})
+
+	test('a cooling wait cancelled for a reason that says nothing of the temperature records no thermal code', async () => {
+		const { id, cameraId, wizard, directory, camera, operations, summary, ended } = await setup()
+		await start(wizard, id, cameraId, request(directory, { groups: [{ exposure: 0.01, count: 1, temperature: camera.temperature - 40 }], thermal: { tolerance: 0.5, hold: 1, timeout: 600 } }))
+		await waitUntil(() => summary()?.state === 'cooling' || summary()?.state === 'stabilizing', 30000)
+		await operations.coordinator.cancelByResource(resourceKey(camera), 'removed')
+		await waitUntil(ended, 30000)
+		expect(summary()).toMatchObject({ state: 'failed', reason: 'removed' })
+		expect(summary()?.code).toBeUndefined()
 	})
 
 	test('a disconnection ends the session, and what it held is reported rather than restored', async () => {

@@ -797,10 +797,10 @@ export class DarkLibraryWizardSessions {
 		return stable
 	}
 
-	// Records the code of a thermal failure on the session and returns it; a disconnection or a cancellation keeps no code,
-	// since neither says anything about the temperature.
+	// Records the code of a thermal failure on the session and returns it, only for a reason that says something about the
+	// temperature (see THERMAL_FAILURE_REASONS); a disconnection, a removal, or a cancellation keeps no code.
 	#thermalFailure(session: Session, result: OperationResult<void> & { readonly ok: false }, code: DarkLibraryWizardErrorCode) {
-		return result.reason === 'disconnected' || result.reason === 'aborted' ? result : this.#failWith(session, code, result)
+		return THERMAL_FAILURE_REASONS.has(result.reason) ? this.#failWith(session, code, result) : result
 	}
 
 	// Takes frames of a group until it has the frames it misses.
@@ -1222,6 +1222,11 @@ export class DarkLibraryWizardSessions {
 		this.#sessions.replace(session, { ...session.summary, ...patch, state })
 	}
 }
+
+// Reasons a cooling wait of Camera Cooling fails with that say something about the temperature: a hold never reached in
+// time, a temperature alert of the driver, a thermometer that stopped reporting, or a setpoint or cooler command the driver
+// refused or never confirmed. Every other reason (a disconnection, a removal, a busy device, a cancellation) does not.
+const THERMAL_FAILURE_REASONS: ReadonlySet<OperationFailureReason> = new Set(['timeout', 'alert', 'unexpectedState', 'commandFailed'])
 
 // States a stopping session may move on to.
 const AFTER_STOPPING: ReadonlySet<DarkLibraryWizardState> = new Set(['restoring', 'completed', 'cancelled', 'failed'])

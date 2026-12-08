@@ -981,6 +981,9 @@ describe('integration and publication', () => {
 })
 
 describe('scale', () => {
+	// Longest wait for a job of the scale test, in milliseconds: its slowest run takes 13 s alone.
+	const SCALE_JOB_TIMEOUT = 120000
+
 	// Writes a 16-bit light of 96 × 96 pixels with Gaussian stars at the given centers over a noisy sky.
 	async function writeSmall(path: string, stars: readonly (readonly [number, number])[], seed: number) {
 		const size = 96
@@ -1002,69 +1005,75 @@ describe('scale', () => {
 		writeFileSync(path, buffer.subarray(0, sink.position))
 	}
 
-	test.skipIf(SKIP)('hundreds of frames integrate in strips of one row as in one strip, and a cancelled run leaves nothing to the next process', async () => {
-		// Keep enough stars inside the detector border and enough frames to force one-row strips.
-		const frames = 400
-		const folder = directory('scale')
-		const field = [
-			[20, 20],
-			[70, 25],
-			[30, 70],
-			[75, 75],
-			[50, 48],
-			[20, 50],
-			[75, 50],
-			[48, 20],
-			[60, 65],
-			[35, 38],
-		] as const
-		const next = random(5)
+	// About 25 s on its own, most of it the run in one-row strips (400 frames read once per row of 96) and the whole run; a
+	// full parallel suite slows it two to three times, so the test and its job waits allow for that rather than the default.
+	test.skipIf(SKIP)(
+		'hundreds of frames integrate in strips of one row as in one strip, and a cancelled run leaves nothing to the next process',
+		async () => {
+			// Keep enough stars inside the detector border and enough frames to force one-row strips.
+			const frames = 400
+			const folder = directory('scale')
+			const field = [
+				[20, 20],
+				[70, 25],
+				[30, 70],
+				[75, 75],
+				[50, 48],
+				[20, 50],
+				[75, 50],
+				[48, 20],
+				[60, 65],
+				[35, 38],
+			] as const
+			const next = random(5)
 
-		for (let index = 0; index < frames; index++) {
-			const dx = Math.round(next() * 4 - 2)
-			const dy = Math.round(next() * 4 - 2)
-			await writeSmall(
-				join(folder, `l${index}.fit`),
-				field.map(([x, y]) => [x + dx, y + dy] as const),
-				index + 1,
-			)
-		}
+			for (let index = 0; index < frames; index++) {
+				const dx = Math.round(next() * 4 - 2)
+				const dy = Math.round(next() * 4 - 2)
+				await writeSmall(
+					join(folder, `l${index}.fit`),
+					field.map(([x, y]) => [x + dx, y + dy] as const),
+					index + 1,
+				)
+			}
 
-		const database = AppDatabase.memory()
-		const managed = directory('scale-managed')
-		const store = new ImageStackingStore(database, managed)
-		const first = new ImageStacking(store, () => undefined, masters().library, [managed])
-		const { projectId } = await first.createProject({ name: 'Scale' })
-		expect(await importAll(first, projectId, [folder])).toEqual({ committed: frames })
-		expect(await settled(first, (await first.startAnalysis(projectId)).jobId, 30000)).toMatchObject({ state: 'completed', measured: frames, failures: 0, registered: frames, registrationTotal: frames })
-		expect((await first.validate(projectId)).ready).toBeTrue()
+			const database = AppDatabase.memory()
+			const managed = directory('scale-managed')
+			const store = new ImageStackingStore(database, managed)
+			const first = new ImageStacking(store, () => undefined, masters().library, [managed])
+			const { projectId } = await first.createProject({ name: 'Scale' })
+			expect(await importAll(first, projectId, [folder])).toEqual({ committed: frames })
+			expect(await settled(first, (await first.startAnalysis(projectId)).jobId, SCALE_JOB_TIMEOUT)).toMatchObject({ state: 'completed', measured: frames, failures: 0, registered: frames, registrationTotal: frames })
+			expect((await first.validate(projectId)).ready).toBeTrue()
 
-		const recipe = { method: 'sigma-clip' as const, minimumCoverage: 0.9 }
-		const tight = await first.preflight(projectId, { recipe, memoryBudget: 300000 })
-		expect(tight.groups[0].frames).toBe(frames)
-		expect(tight.groups[0].plan).toMatchObject({ mode: 'spill', stripRows: 1, fits: true })
+			const recipe = { method: 'sigma-clip' as const, minimumCoverage: 0.9 }
+			const tight = await first.preflight(projectId, { recipe, memoryBudget: 300000 })
+			expect(tight.groups[0].frames).toBe(frames)
+			expect(tight.groups[0].plan).toMatchObject({ mode: 'spill', stripRows: 1, fits: true })
 
-		const cancelled = await first.startRun(projectId, { token: 'cancel', recipe, memoryBudget: 300000 })
-		while ((await first.job(cancelled.jobId)).measured === 0) await Bun.sleep(5)
-		first.cancel(cancelled.jobId)
-		expect(await settled(first, cancelled.jobId)).toMatchObject({ state: 'cancelled' })
+			const cancelled = await first.startRun(projectId, { token: 'cancel', recipe, memoryBudget: 300000 })
+			while ((await first.job(cancelled.jobId)).measured === 0) await Bun.sleep(5)
+			first.cancel(cancelled.jobId)
+			expect(await settled(first, cancelled.jobId)).toMatchObject({ state: 'cancelled' })
 
-		const second = new ImageStacking(store, () => undefined, masters().library, [managed])
-		expect(await second.products(projectId)).toEqual([])
-		expect(readdirSync(managed)).not.toContain('staging')
+			const second = new ImageStacking(store, () => undefined, masters().library, [managed])
+			expect(await second.products(projectId)).toEqual([])
+			expect(readdirSync(managed)).not.toContain('staging')
 
-		const strips = await second.startRun(projectId, { token: 'strips', recipe, memoryBudget: 300000 })
-		expect(await settled(second, strips.jobId, 30000)).toMatchObject({ state: 'completed', measured: frames, published: 1 })
-		const [narrow] = await second.products(projectId)
-		expect(narrow.diagnostics).toMatchObject({ mode: 'spill', stripRows: 1 })
-		await second.deleteProduct(narrow.productId)
+			const strips = await second.startRun(projectId, { token: 'strips', recipe, memoryBudget: 300000 })
+			expect(await settled(second, strips.jobId, SCALE_JOB_TIMEOUT)).toMatchObject({ state: 'completed', measured: frames, published: 1 })
+			const [narrow] = await second.products(projectId)
+			expect(narrow.diagnostics).toMatchObject({ mode: 'spill', stripRows: 1 })
+			await second.deleteProduct(narrow.productId)
 
-		const whole = await second.startRun(projectId, { token: 'whole', recipe })
-		expect(await settled(second, whole.jobId, 30000)).toMatchObject({ state: 'completed', measured: frames, published: 1 })
-		const [wide] = await second.products(projectId)
-		expect(wide.diagnostics.stripRows).toBe(96)
-		expect(wide.contentDigest).toBe(narrow.contentDigest)
-	})
+			const whole = await second.startRun(projectId, { token: 'whole', recipe })
+			expect(await settled(second, whole.jobId, SCALE_JOB_TIMEOUT)).toMatchObject({ state: 'completed', measured: frames, published: 1 })
+			const [wide] = await second.products(projectId)
+			expect(wide.diagnostics.stripRows).toBe(96)
+			expect(wide.contentDigest).toBe(narrow.contentDigest)
+		},
+		180000,
+	)
 })
 
 describe('composition', () => {

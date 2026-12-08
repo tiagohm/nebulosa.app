@@ -603,3 +603,17 @@ test('a dome that never reaches the slit fails the flip before it measures, and 
 	expect(failed.outcome).toMatchObject({ captureRestoration: 'leftSuspended', readyForImaging: 'notReady' })
 	expect(context.calls).not.toContain('capture:resume')
 })
+
+test('a revocation of the reservation while the mount settles cancels the execution, never ready for imaging', async () => {
+	const context = await setup()
+	const response = context.execute('now', context.request({}, { mountSettleSeconds: 30 }))
+	const { sessionId } = (await response.clone().json()) as MeridianFlipExecution
+	await waitUntil(() => context.events.some((event) => event.type === 'meridianFlipExecutor:updated' && event.execution.steps.some((step) => step.step === 'settling')))
+
+	await context.operations.revoke(context.mount)
+	const execution = await context.executor.ended(sessionId)!
+	expect(execution).toMatchObject({ state: 'cancelled', code: 'cancelled' })
+	expect(execution.outcome).toMatchObject({ readyForImaging: 'notReady' })
+	expect(context.calls).not.toContain('center:center')
+	expect(context.calls).not.toContain('capture:resume')
+})

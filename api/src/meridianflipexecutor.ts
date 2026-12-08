@@ -699,6 +699,8 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 		}
 		const reservation = reserved.reservation
 		const invocation = { reservation }
+		// A revocation of the reservation, such as by a Safety shutdown, cancels the execution, which then ends cancelled.
+		const unwatch = this.operations.whenRevoked(reservation, () => this.#cancel(session))
 		// Keeps guiding of the setup from starting or dithering once the capture paused; taken before, it would refuse the dither
 		// of a capture finishing its frame, which ends that capture.
 		let hold: Disposable | undefined
@@ -968,6 +970,7 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 				this.#stepEnd(session, captureRestoration === 'resumed' ? 'done' : 'skipped', captureRestoration === 'leftSuspended' ? 'The capture stays paused for the operator' : undefined)
 			}
 
+			unwatch()
 			reservation.release()
 
 			// A passage counts as serviced only once its flip was sent; an execution that ended before leaves it to a retry.

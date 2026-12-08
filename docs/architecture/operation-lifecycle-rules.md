@@ -43,6 +43,7 @@ What an operation is, who may hold a device, and how tools compose.
 - A reservation can take a device from a session that keeps running by naming it as guest: the device stays in the reservation when the guest lets it go, and only the guest may take it again, while manual commands stay refused.
   A paused capture lends its camera this way, and a suspended guiding run its mount and guide output.
 - A reservation can be extended with more devices, and free devices can move between two live reservations at once.
+  A reservation that lent devices to another this way is revoked with it, so it never takes back as its own what was revoked; and a holder can ask to be told its reservation was revoked, as the [Meridian Flip Executor](meridian-flip-executor.md) does to end its execution.
 
 ## Process Lifetime
 

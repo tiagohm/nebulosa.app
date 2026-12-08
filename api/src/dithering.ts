@@ -124,9 +124,10 @@ export interface CaptureDitherPlan {
 
 // What the dither reservation of a capture lent to another reservation, to give back before the capture dithers again.
 export interface CaptureDitherLoan {
-	// Moves the lent mount and guide output back to the reservation of the capture, at once. Returns whether they came
-	// back: not while an operation of the borrower still holds one, nor once the capture finished and gave its reservation
-	// up, and then what was lent stays in the borrower's reservation until it is released.
+	// Moves the lent mount and guide output back to the reservation of the capture, at once. Returns whether nothing is left
+	// to take back: true once they came back, or once the capture gave its reservation up or a revocation of the borrower
+	// revoked it too, and its dithers are then refused; false while an operation of the borrower still holds one, or once the
+	// borrower was released (see OperationRegistry.lend).
 	readonly return: () => boolean
 }
 
@@ -371,10 +372,8 @@ export class CaptureDithering implements DeviceContext {
 
 				const own = reserved.reservation
 				const keys = requests.map((request) => request.key)
-				const lent = this.operations.arbiter.transfer(own, to, keys)
-				if (!lent.ok) return { ok: false, error: 'A dither still holds the mount or the guide output' }
-
-				return { ok: true, loan: { return: () => this.operations.arbiter.transfer(to, own, keys).ok } }
+				const loan = this.operations.lend(own, to, keys)
+				return loan ? { ok: true, loan } : { ok: false, error: 'A dither still holds the mount or the guide output' }
 			},
 		}
 	}

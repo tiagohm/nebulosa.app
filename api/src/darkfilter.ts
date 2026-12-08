@@ -69,8 +69,10 @@ export interface CaptureDarkFilterRestoration {
 
 // What the dark filter of a capture lent to another reservation, to give back before the capture's next frame.
 export interface CaptureDarkFilterLoan {
-	// Moves the wheel back to the reservation of the capture at once; false while an operation of the borrower holds it,
-	// or once the capture finished, and it then stays in the borrower's reservation until released.
+	// Moves the wheel back to the reservation of the capture at once. Returns whether nothing is left to take back: true once
+	// it came back, or once the capture gave its reservation up or a revocation of the borrower revoked it too, and its moves
+	// are then refused; false while an operation of the borrower holds it, or once the borrower was released (see
+	// OperationRegistry.lend).
 	readonly return: () => boolean
 }
 
@@ -205,9 +207,8 @@ export class CaptureDarkFilters implements DeviceContext {
 			lend: (to) => {
 				if (!reserved) return { ok: true }
 				const own = reserved.reservation
-				const lent = this.operations.arbiter.transfer(own, to, [key])
-				if (!lent.ok) return { ok: false, error: `${wheel.name} is still moving to the dark filter` }
-				return { ok: true, loan: { return: () => this.operations.arbiter.transfer(to, own, [key]).ok } }
+				const loan = this.operations.lend(own, to, [key])
+				return loan ? { ok: true, loan } : { ok: false, error: `${wheel.name} is still moving to the dark filter` }
 			},
 		}
 	}

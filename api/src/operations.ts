@@ -1,7 +1,7 @@
 import type { Device } from 'nebulosa/src/devices/indi/device'
 import { DeviceLifecycle } from 'nebulosa/src/devices/orchestration/device.lifecycle'
 import { failedOperationResult, OperationCoordinator, type OperationFailureReason, type OperationResult, type OperationScope } from 'nebulosa/src/devices/orchestration/operation'
-import { ResourceArbiter, type ResourceReservation, resourceKey } from 'nebulosa/src/devices/orchestration/resource'
+import { ResourceArbiter, type ResourceKey, type ResourceReservation, type ResourceReservationOwner, resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import type { DeviceRegistry } from './devices'
 
 // Device operations of the whole server process. One resource arbiter grants each physical device to one
@@ -14,7 +14,8 @@ import type { DeviceRegistry } from './devices'
 // A caller inside the process (a service composing tools) can run a tool under a reservation of the arbiter, passed
 // as a ToolInvocation: the tool then admits only the devices that reservation holds and runs under its scope, while
 // every other operation stays refused on them; and it can await the end of the exact operation it admitted. A safety
-// command can revoke such a reservation from outside, its holder idle or not.
+// command can revoke such a reservation from outside, its holder idle or not, and with it every reservation that lent it
+// devices; a holder asking to be told learns it was revoked.
 
 // Kind of operation, prefixed by the service that runs it.
 export type OperationKind =
@@ -142,17 +143,40 @@ export function settledResult<T>(result: Promise<OperationResult<T>>): Promise<O
 	return result.catch((error: unknown) => failedOperationResult('commandFailed', Error.isError(error) ? error.message : String(error)))
 }
 
-// Resolves once promise settles or once timeout milliseconds passed, whichever comes first; a rejection is reported.
-// Never rejects.
-async function within(promise: Promise<unknown>, timeout: number) {
+// Resolves once promise settles or once timeout milliseconds passed, whichever comes first, so work that never ends cannot
+// hold its caller; a rejection is reported with failure, what could not be done, meant for people. Never rejects.
+export async function within(promise: Promise<unknown>, timeout: number, failure: string) {
 	const { promise: timedOut, resolve } = Promise.withResolvers<void>()
 	const timer = setTimeout(resolve, Math.max(0, timeout))
 
 	try {
-		await Promise.race([promise.catch((error: unknown) => console.error('The running operations could not be stopped', error)), timedOut])
+		await Promise.race([promise.catch((error: unknown) => console.error(failure, error)), timedOut])
 	} finally {
 		clearTimeout(timer)
 	}
+}
+
+// Devices one reservation lent another (see OperationRegistry.lend), until they are given back.
+interface ReservationLoan {
+	// Reservation the devices belong to, which takes them back.
+	readonly lender: ResourceReservation
+	// Reservation holding the devices meanwhile.
+	readonly borrower: ResourceReservation
+	// Capability keys of the lent devices.
+	readonly keys: readonly ResourceKey[]
+}
+
+// Devices a reservation lent another, as the lender holds the loan.
+export interface ResourceLoan {
+	// Moves the lent devices back to the lender at once. Returns whether nothing is left to take back: true once they came
+	// back, or once the lender was released or revoked, which can no longer take them; false while an operation of the
+	// borrower still holds one, or once the borrower was released, and then the devices stay where they are.
+	readonly return: () => boolean
+}
+
+// Whether a reservation was not released yet: extending one by nothing is refused only once it was released.
+function live(reservation: ResourceReservation) {
+	return reservation.extend([]).ok
 }
 
 // Process-wide registry of device operations.
@@ -171,6 +195,10 @@ export class OperationRegistry implements Disposable {
 	readonly #unobserve: VoidFunction
 	// Work services run once operations of theirs ended (see follow), until it settles.
 	readonly #following = new Set<Promise<void>>()
+	// Devices lent between reservations and not given back yet (see lend).
+	readonly #loans = new Set<ReservationLoan>()
+	// What tells the holder of a reservation that a revocation took it, by reservation owner (see whenRevoked).
+	readonly #revocations = new Map<ResourceReservationOwner, VoidFunction>()
 
 	// Creates the registry over the devices of every open connection; listener receives every operation
 	// event synchronously.
@@ -294,19 +322,66 @@ export class OperationRegistry implements Disposable {
 		return followed
 	}
 
-	// Takes a device back from the reservation holding it, as a safety command does: cancels every operation started inside
-	// that reservation and awaits their cleanups, then releases what the reservation still holds, so a holder idle between
-	// two of its steps (a sequence waiting for its next target, a capture between two dithers) gives its devices up too;
-	// everything the holder asks under it afterwards is refused. Resolves at once when no reservation holds the device.
+	// Lends devices of the live reservation lender, which no operation holds now, to the live reservation borrower at once,
+	// so no instant leaves them available: a session paused for a tool lends what it reserved for its own steps. keys are
+	// the capability keys of the devices. Returns the loan, or undefined, having moved nothing, when one cannot move. A
+	// revocation of the borrower revokes the lender with it (see revoke).
+	lend(lender: ResourceReservation, borrower: ResourceReservation, keys: readonly ResourceKey[]): ResourceLoan | undefined {
+		if (!this.arbiter.transfer(lender, borrower, keys).ok) return undefined
+
+		// A loan of a released reservation is over, whether it was given back or not.
+		for (const loan of this.#loans) if (!live(loan.lender) || !live(loan.borrower)) this.#loans.delete(loan)
+
+		const loan: ReservationLoan = { lender, borrower, keys }
+		this.#loans.add(loan)
+
+		return {
+			return: () => {
+				const back = !live(lender) || this.arbiter.transfer(borrower, lender, keys).ok
+				if (back) this.#loans.delete(loan)
+				return back
+			},
+		}
+	}
+
+	// Calls revoked, once and synchronously, when a revocation takes the reservation (see revoke), before the operations
+	// started inside it are cancelled, so a run between two of its steps ends instead of starting the next. A second call
+	// for the same reservation replaces the first. Returns what removes it, for the holder to call once it released the
+	// reservation. Kept in process memory only.
+	whenRevoked(reservation: ResourceReservation, revoked: VoidFunction): VoidFunction {
+		const owner = reservation.token.owner
+		this.#revocations.set(owner, revoked)
+
+		return () => {
+			if (this.#revocations.get(owner) === revoked) this.#revocations.delete(owner)
+		}
+	}
+
+	// Takes a device back from the reservation holding it, as a safety command does: tells its holder when it asked to be
+	// told (see whenRevoked), cancels every operation started inside that reservation and awaits their cleanups, then releases
+	// the reservation, so a holder idle between two of its steps (a sequence waiting for its next target, a capture between
+	// two dithers) gives its devices up too; everything the holder asks under it afterwards is refused. The reservations that
+	// lent it devices (see lend) are revoked with it, since they would otherwise take back as their own what was revoked.
+	// Resolves at once when no reservation holds the device.
 	async revoke(device: Device) {
-		const key = resourceKey(device)
-		const owner = this.arbiter.reservationOwnerOf(key)
+		const owner = this.arbiter.reservationOwnerOf(resourceKey(device))
 		if (!owner) return
-		await this.coordinator.cancelByReservationOwner(owner)
-		if (this.arbiter.reservationOwnerOf(key) !== owner) return
+
 		// Reserving nothing for the owner of a live reservation answers that same reservation, whose handle releases it.
 		const reserved = this.arbiter.reserve(owner, [])
-		if (reserved.ok) reserved.reservation.release()
+		if (!reserved.ok) return
+
+		const loans = this.#loans.values().filter((loan) => loan.borrower === reserved.reservation)
+		const revoked = [reserved.reservation, ...loans.map((loan) => loan.lender)]
+
+		for (const { token } of revoked) {
+			const notify = this.#revocations.get(token.owner)
+			this.#revocations.delete(token.owner)
+			notify?.()
+		}
+
+		await Promise.all(revoked.map(({ token }) => this.coordinator.cancelByReservationOwner(token.owner)))
+		for (const reservation of revoked) reservation.release()
 	}
 
 	// Cancels every running operation and resolves once each one finished its cleanup, which stops what it commanded (a
@@ -314,8 +389,8 @@ export class OperationRegistry implements Disposable {
 	// milliseconds passed in all, whichever comes first, so a cleanup that never ends cannot hold its caller. Never rejects.
 	async stop(timeout: number): Promise<void> {
 		const deadline = performance.now() + timeout
-		await within(this.coordinator.cancelAll(), timeout)
-		await within(Promise.all(this.#following), deadline - performance.now())
+		await within(this.coordinator.cancelAll(), timeout, 'The running operations could not be stopped')
+		await within(Promise.all(this.#following), deadline - performance.now(), 'The running operations could not be stopped')
 	}
 
 	// Cancels every running operation and stops following the devices.

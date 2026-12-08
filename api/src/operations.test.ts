@@ -222,3 +222,57 @@ test('a result whose executor threw settles as a failure', async () => {
 	expect(await settledResult(Promise.reject(new Error('boom')))).toEqual({ ok: false, reason: 'commandFailed', error: 'boom' })
 	expect(await settledResult(Promise.resolve({ ok: true, value: 1 } as const))).toEqual({ ok: true, value: 1 })
 })
+
+test('a revocation of a borrower revokes the reservation that lent it the device, which can no longer take it', async () => {
+	const { operations, mount } = await setup()
+	const key = resourceKey(mount)
+	const lender = operations.arbiter.reserve({ id: 'capture', kind: 'test' }, [{ key, device: mount }])
+	const borrower = operations.arbiter.reserve({ id: 'flip', kind: 'test' }, [])
+	if (!lender.ok || !borrower.ok) throw new Error('not reserved')
+	const loan = operations.lend(lender.reservation, borrower.reservation, [key])
+	expect(loan).toBeDefined()
+	expect(operations.arbiter.reservationOwnerOf(key)?.id).toBe('flip')
+
+	let revoked = 0
+	const unwatch = operations.whenRevoked(borrower.reservation, () => revoked++)
+	// An operation of the lender, idle while its device is lent, ends with it.
+	const idle = operations.scope(lender).start('test.idle', [], ({ signal }: OperationContext) => {
+		const { promise, resolve } = Promise.withResolvers<OperationResult<undefined>>()
+		signal.addEventListener('abort', () => resolve(successfulOperationResult(undefined)))
+		return promise
+	})
+
+	await operations.revoke(mount)
+	unwatch()
+	expect(revoked).toBe(1)
+	expect(idle.signal.aborted).toBeTrue()
+	expect(operations.arbiter.reservationOwnerOf(key)).toBeUndefined()
+	expect(lender.reservation.extend([]).ok).toBeFalse()
+	expect(operations.arbiter.acquire({ id: 'dither', kind: 'test' }, [{ key, device: mount }], lender.reservation.token).ok).toBeFalse()
+	// Nothing is left to take back, so the lender is not told busy forever.
+	expect(loan?.return()).toBeTrue()
+	expect(operations.available(mount)).toBeTrue()
+})
+
+test('a loan given back returns the device to the lender, and not while the borrower holds it', async () => {
+	const { operations, mount } = await setup()
+	const key = resourceKey(mount)
+	const lender = operations.arbiter.reserve({ id: 'capture', kind: 'test' }, [{ key, device: mount }])
+	const borrower = operations.arbiter.reserve({ id: 'flip', kind: 'test' }, [])
+	if (!lender.ok || !borrower.ok) throw new Error('not reserved')
+	const loan = operations.lend(lender.reservation, borrower.reservation, [key])!
+
+	const held = operations.scope(borrower).start('test.hold', [{ key, device: mount }], ({ signal }: OperationContext) => {
+		const { promise, resolve } = Promise.withResolvers<OperationResult<undefined>>()
+		signal.addEventListener('abort', () => resolve(successfulOperationResult(undefined)))
+		return promise
+	})
+	await waitUntil(() => operations.arbiter.availability(key) === 'leased')
+	expect(loan.return()).toBeFalse()
+
+	await held.cancel()
+	expect(loan.return()).toBeTrue()
+	expect(operations.arbiter.reservationOwnerOf(key)?.id).toBe('capture')
+	lender.reservation.release()
+	borrower.reservation.release()
+})

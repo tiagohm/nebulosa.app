@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { checkDraft, draftOf, emptyDraft, firstProblem, pastMeridianSkipped, sameDraft, sensorBlank, typedNumber } from './draft'
+import { checkDraft, draftOf, editorDraft, emptyDraft, firstProblem, followRecord, pastMeridianSkipped, sameDraft, sensorBlank, typedNumber } from './draft'
 
 const inventory = [
 	{ id: 'a', name: 'Main Camera' },
@@ -66,10 +66,24 @@ describe('draft', () => {
 		expect(checkDraft(inventory, 'new', { ...limited, pastMeridianMinutes: '-61' }, false, true).problems).toEqual({ pastMeridianMinutes: 'Enter minutes from -60 to 240' })
 		expect(checkDraft(inventory, 'new', { ...limited, pastMeridianMinutes: '241' }, false, true).problems).toEqual({ pastMeridianMinutes: 'Enter minutes from -60 to 240' })
 		expect(draftOf({ name: 'EQ6', limits: { pastMeridianMinutes: 10 }, archived: false }).pastMeridianMinutes).toBe('10')
-		expect(pastMeridianSkipped('EQ6', { mountType: 'EQ_GEM', hasPierSide: true })).toBeUndefined()
+		const site = { latitude: -0.4, longitude: -0.8, elevation: 0 }
+		expect(pastMeridianSkipped('EQ6', { mountType: 'EQ_GEM', hasPierSide: true, site })).toBeUndefined()
 		expect(pastMeridianSkipped('EQ6', undefined)).toBeUndefined()
-		expect(pastMeridianSkipped('EQ6', { mountType: 'UNKNOWN', hasPierSide: true })).toBe('EQ6 does not report a German equatorial mount, so the limit past the meridian is not judged for it.')
-		expect(pastMeridianSkipped('EQ6', { mountType: 'EQ_GEM', hasPierSide: false })).toBe('EQ6 reports no pier side, so the limit past the meridian is not judged for it.')
+		expect(pastMeridianSkipped('EQ6', { mountType: 'UNKNOWN', hasPierSide: true, site })).toBe('EQ6 does not report a German equatorial mount, so the limit past the meridian is not judged for it.')
+		expect(pastMeridianSkipped('EQ6', { mountType: 'EQ_GEM', hasPierSide: false, site })).toBe('EQ6 reports no pier side, so the limit past the meridian is not judged for it.')
+		expect(pastMeridianSkipped('EQ6', { mountType: 'EQ_GEM', hasPierSide: true, site: { latitude: 0, longitude: 0, elevation: 0 } })).toBe('EQ6 reports no site, so the limit past the meridian is not judged for it.')
+	})
+
+	test('an editor follows a record saved again only while nothing was edited, and keeps the revision it was taken from', () => {
+		const record = { name: 'Roof', enclosure: { kind: 'rollOffRoof', mounts: ['old'] }, archived: false, revision: 2 } as const
+		const merged = { ...record, enclosure: { kind: 'rollOffRoof', mounts: ['eq6'] }, revision: 3 } as const
+		const editor = editorDraft(record)
+		expect(followRecord(editor, record)).toBe(editor)
+		expect(followRecord(editor, merged)).toEqual(editorDraft(merged))
+
+		const edited = { ...editor, draft: { ...editor.draft, notes: 'Edited' } }
+		expect(followRecord(edited, merged)).toBe(edited)
+		expect(followRecord(edited, merged).revision).toBe(2)
 	})
 
 	test('a chosen CFA pattern alone declares a sensor, which then needs its size', () => {

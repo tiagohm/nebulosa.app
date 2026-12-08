@@ -25,7 +25,7 @@ import { StatusBadge } from '../ui/StatusBadge'
 import { TextInput } from '../ui/TextInput'
 import { DEFAULT_COLOR_CFA, modelCfa } from './cameramodels'
 import { CameraModelSearch } from './CameraModelSearch'
-import { checkDraft, type Draft, type DraftProblems, draftOf, emptyDraft, firstProblem, MONO, numberText, pastMeridianSkipped, sameDraft, sensorBlank } from './draft'
+import { checkDraft, type Draft, type DraftProblems, draftOf, editorDraft, emptyDraft, followRecord, firstProblem, MONO, numberText, pastMeridianSkipped, sameDraft, sensorBlank } from './draft'
 import { EnclosureFields } from './EnclosureFields'
 import { deviceState, type InventoryItem, type PhysicalDevice } from './equipment'
 import {
@@ -627,7 +627,10 @@ function EquipmentEditor({ record, resolution, created, onClose, onClosed, onDir
 	const profiles = useSnapshot(profileState)
 	const profile = activeProfile(profiles)
 	const { summary } = useSnapshot(calibrationLibraryRuntime)
-	const [draft, setDraft] = useState(() => draftOf(record))
+	const [taken, setEditor] = useState(() => editorDraft(record))
+	const editor = followRecord(taken, record)
+	if (editor !== taken) setEditor(editor)
+	const { draft } = editor
 	const [busy, setBusy] = useState<EditorScope>()
 	const [failure, setFailure] = useState<{ readonly scope: EditorScope; readonly text: string }>()
 	// Whether the last save succeeded and nothing was edited since.
@@ -661,7 +664,7 @@ function EquipmentEditor({ record, resolution, created, onClose, onClosed, onDir
 	// Changes fields of the draft.
 	function edit(patch: Partial<Draft>) {
 		setSaved(false)
-		setDraft({ ...draft, ...patch })
+		setEditor({ ...editor, draft: { ...draft, ...patch } })
 	}
 
 	// Runs a request of a part of the editor, showing its refusal there; done runs once it succeeded.
@@ -707,9 +710,11 @@ function EquipmentEditor({ record, resolution, created, onClose, onClosed, onDir
 					if (fields)
 						void run(
 							'save',
-							() => saveEquipment(record.id, fields, record.revision),
+							() => saveEquipment(record.id, fields, editor.revision),
 							() => {
-								setDraft(draftOf(fields))
+								// The server saved it under the next revision.
+								const next = draftOf(fields)
+								setEditor({ draft: next, origin: next, revision: editor.revision + 1 })
 								setSaved(true)
 							},
 						)
@@ -724,7 +729,7 @@ function EquipmentEditor({ record, resolution, created, onClose, onClosed, onDir
 					<Button type="submit" disabled={busy !== undefined || !dirty || fields === undefined} title={firstProblem(problems) ?? (dirty ? undefined : 'No changes to save')}>
 						{busy === 'save' ? 'Saving…' : 'Save'}
 					</Button>
-					<Button variant="secondary" disabled={!dirty || busy !== undefined} onClick={() => setDraft(draftOf(record))}>
+					<Button variant="secondary" disabled={!dirty || busy !== undefined} onClick={() => setEditor(editorDraft(record))}>
 						Revert
 					</Button>
 					{saved && !dirty && <span className="text-xs leading-4 text-success">Saved</span>}

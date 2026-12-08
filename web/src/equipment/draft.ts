@@ -98,6 +98,30 @@ export function draftOf(record: Pick<Equipment, 'name' | 'notes' | 'sensor' | 'l
 	}
 }
 
+// Draft of the editor of an equipment, with what it was taken from: the record's draft and revision. A save sends that
+// revision, so the server refuses it once the record changed since, as a merge or another tab changes it.
+export interface EditorDraft {
+	// Fields as typed.
+	readonly draft: Draft
+	// Draft of the record at revision, which tells whether anything was edited.
+	readonly origin: Draft
+	// Revision of the record the draft was taken from.
+	readonly revision: number
+}
+
+// Returns the editor draft of a record, nothing edited.
+export function editorDraft(record: Parameters<typeof draftOf>[0] & Pick<Equipment, 'revision'>): EditorDraft {
+	const draft = draftOf(record)
+	return { draft, origin: draft, revision: record.revision }
+}
+
+// Returns the editor draft once record may have changed: taken again from a record saved under a newer revision while
+// nothing was edited, else the same, so an edit is never lost and its save is refused instead of writing an older record
+// back.
+export function followRecord(editor: EditorDraft, record: Parameters<typeof editorDraft>[0]): EditorDraft {
+	return record.revision > editor.revision && sameDraft(editor.draft, editor.origin) ? editorDraft(record) : editor
+}
+
 // Returns the draft of a new equipment named name, with nothing else declared.
 export function emptyDraft(name: string): Draft {
 	return { name, notes: '', width: '', height: '', pixelSize: '', cfa: MONO, bits: '', minimumAltitude: '', maximumAltitude: '', minimumDeclination: '', maximumDeclination: '', pastMeridianMinutes: '', enclosure: 'dome', roofMounts: [], archived: false }
@@ -185,10 +209,12 @@ export function checkDraft(equipment: readonly Pick<Equipment, 'id' | 'name'>[],
 
 // Returns why the limit past the meridian is not judged for a mount, from the state it reports: it is judged only for a
 // German equatorial mount that reports its pier side. Undefined when it is, or nothing is reported.
-export function pastMeridianSkipped(name: string, state: Pick<MountState, 'mountType' | 'hasPierSide'> | undefined): string | undefined {
+export function pastMeridianSkipped(name: string, state: Pick<MountState, 'mountType' | 'hasPierSide' | 'site'> | undefined): string | undefined {
 	if (!state) return undefined
 	if (state.mountType !== 'EQ_GEM') return `${name} does not report a German equatorial mount, so the limit past the meridian is not judged for it.`
 	if (!state.hasPierSide) return `${name} reports no pier side, so the limit past the meridian is not judged for it.`
+	// A site at latitude and longitude 0 is one the driver never reported, as the server reads it.
+	if (state.site.latitude === 0 && state.site.longitude === 0) return `${name} reports no site, so the limit past the meridian is not judged for it.`
 	return undefined
 }
 

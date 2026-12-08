@@ -369,10 +369,12 @@ export function guidingWatchdogThresholds({ noData, error, rms, starMass, lostFr
 }
 
 // Returns the words of how a criterion of the watchdog stands: its measure (seconds without a frame, arcseconds, percent
-// of the reference mass, or percent of frames lost), or why it is not judged yet.
-export function guidingWatchdogText(criterion: GuidingWatchdogCriterion, { status, value, reason }: GuidingWatchdogCriterionState): string {
+// of the reference mass, or percent of frames lost), or why it is not judged yet. elapsed is the time since the evaluation
+// (seconds, never negative), which the seconds without a frame grow by, since the server publishes no new value of them
+// until a frame arrives or a criterion changes state.
+export function guidingWatchdogText(criterion: GuidingWatchdogCriterion, { status, value, reason }: GuidingWatchdogCriterionState, elapsed: number = 0): string {
 	if (status === 'unknown' || value === undefined) return reason === 'noPixelScale' ? 'Needs the guide optics' : 'Waiting for frames'
-	if (criterion === 'noData') return `${Math.round(value)} s since the last frame`
+	if (criterion === 'noData') return `${Math.round(value + Math.max(0, elapsed))} s since the last frame`
 	if (criterion === 'error' || criterion === 'rms') return `${formatFixed(value, 2)}″`
 	if (criterion === 'starMass') return `${Math.round(value)} % of the reference`
 	return `${Math.round(value)} % lost`

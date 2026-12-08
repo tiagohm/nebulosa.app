@@ -28,6 +28,7 @@ import { NumberInput } from '../ui/NumberInput'
 import { Readout } from '../ui/Readout'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
+import { useNow } from '../useNow'
 import { CameraAcquisitionSection } from './CameraAcquisitionSection'
 import { cameraKey } from './capture'
 import { ExposureTimeInput } from './ExposureTimeInput'
@@ -657,6 +658,10 @@ function SessionStatus({ session, pixelScale }: SessionStatusProps) {
 
 // How the run stands against each criterion its watchdog watches, a tripped one in the warning tone.
 function WatchdogStatus({ watchdog }: { readonly watchdog: NonNullable<GuidingSessionSummary['watchdog']> }) {
+	// The seconds without data grow between the evaluations the server publishes.
+	const now = useNow(watchdog.criteria.noData?.value !== undefined)
+	const elapsed = (now - watchdog.at) / 1000
+
 	return (
 		<DataList>
 			{GUIDING_WATCHDOG_ORDER.map((criterion) => {
@@ -664,7 +669,7 @@ function WatchdogStatus({ watchdog }: { readonly watchdog: NonNullable<GuidingSe
 				if (!state) return null
 				return (
 					<DataRow key={criterion} label={GUIDING_WATCHDOG_LABELS[criterion]} tone={state.status === 'tripped' ? 'warning' : 'default'}>
-						{guidingWatchdogText(criterion, state)}
+						{guidingWatchdogText(criterion, state, elapsed)}
 					</DataRow>
 				)
 			})}

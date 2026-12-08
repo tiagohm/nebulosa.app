@@ -199,7 +199,7 @@ test('reports guiding calibrations and failures, never telemetry or frames', () 
 test('reports each tripped criterion of the guiding watchdog under one key per episode', () => {
 	const classifier = new NotificationClassifier()
 	const thresholds = { rms: { arcseconds: 2 }, lostFrames: { percent: 50, frames: 20 } }
-	const watched = (rms: GuidingWatchdogCriterionState, lostFrames: GuidingWatchdogCriterionState) => guiding({ active: true, watchdog: { thresholds, criteria: { rms, lostFrames }, tripped: rms.status === 'tripped' || lostFrames.status === 'tripped' } })
+	const watched = (rms: GuidingWatchdogCriterionState, lostFrames: GuidingWatchdogCriterionState) => guiding({ active: true, watchdog: { thresholds, criteria: { rms, lostFrames }, tripped: rms.status === 'tripped' || lostFrames.status === 'tripped', at: 0 } })
 
 	expect(classifier.classify(watched({ status: 'ok', value: 1 }, { status: 'unknown', reason: 'fewFrames' }))).toEqual([])
 	const first = classifier.classify(watched({ status: 'tripped', value: 2.345, since: 1000 }, { status: 'ok', value: 10 }))

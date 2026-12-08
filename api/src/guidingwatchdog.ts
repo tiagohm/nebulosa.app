@@ -50,6 +50,9 @@ export interface GuidingWatchdogStatus {
 	readonly criteria: Partial<Record<GuidingWatchdogCriterion, GuidingWatchdogCriterionState>>
 	// Whether any criterion is tripped.
 	readonly tripped: boolean
+	// Instant of the evaluation, Unix milliseconds: the seconds without data grow from it until the next one, which a
+	// caller publishing only a change of state does not send in between.
+	readonly at: number
 }
 
 // What the evaluation needs besides the telemetry.
@@ -133,7 +136,7 @@ export function evaluateGuidingWatchdog(samples: readonly GuidingTelemetrySample
 		}
 	}
 
-	return { thresholds, criteria, tripped: Object.values(criteria).some((state) => state.status === 'tripped') }
+	return { thresholds, criteria, tripped: Object.values(criteria).some((state) => state.status === 'tripped'), at: context.now }
 }
 
 // Returns how the error criterion stands: tripped when the latest measured steps were all above the threshold for at

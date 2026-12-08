@@ -196,6 +196,9 @@ describe('requests', () => {
 
 	test('a criterion of the watchdog reads as its measure, or why it is not judged', () => {
 		expect(guidingWatchdogText('noData', { status: 'ok', value: 12.4 })).toBe('12 s since the last frame')
+		expect(guidingWatchdogText('noData', { status: 'tripped', value: 60, since: 1 }, 30)).toBe('90 s since the last frame')
+		expect(guidingWatchdogText('noData', { status: 'ok', value: 2 }, -3)).toBe('2 s since the last frame')
+		expect(guidingWatchdogText('rms', { status: 'ok', value: 1.5 }, 30)).toBe('1.50″')
 		expect(guidingWatchdogText('rms', { status: 'tripped', value: 3.456, since: 1 })).toBe('3.46″')
 		expect(guidingWatchdogText('starMass', { status: 'ok', value: 87.6 })).toBe('88 % of the reference')
 		expect(guidingWatchdogText('lostFrames', { status: 'ok', value: 5 })).toBe('5 % lost')

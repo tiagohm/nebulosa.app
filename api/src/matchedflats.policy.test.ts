@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
+import { angleSeparation } from './calibrationlibrary.compatibility'
 import type { FrameCaptureSettings, LightFrameRecord } from './captureframes'
-import { lightConfigurations } from './matchedflats.policy'
+import { ANGLE_TOLERANCE, lightConfigurations } from './matchedflats.policy'
 
 const GEOMETRY = { width: 1280, height: 1024, channels: 1 }
 
@@ -43,6 +44,30 @@ test('lights without a rotator or a wheel are one configuration, the filter in p
 		['L', 2],
 		[undefined, 1],
 	])
+})
+
+test('every light lies within half the tolerance of the angle of its configuration, whose keys never collide', () => {
+	const rotator = (angle: number) => ({ rotator: { equipmentId: 'rotator', angle } })
+	const angles = [10, ...Array.from({ length: 19 }, () => 10.5), 10.51, 359.8, 0.2, 0.45]
+	// Each light goes through a filter of its own, which tells the configuration it joined.
+	const lights = angles.map((angle, i) => light(`${i}`, i, { filter: `${i}`, ...rotator(angle) }))
+	const { configurations } = lightConfigurations(lights)
+
+	expect(new Set(configurations.map((configuration) => configuration.key)).size).toBe(configurations.length)
+	// The lights at 10.5° are never split, the one at 10° is too far from their mean to join them, and of those across north
+	// the one at 0.45° is too far from the mean of the others.
+	expect(configurations.map((configuration) => [configuration.rotator?.angle, configuration.lights])).toEqual([
+		[10, 1],
+		[expect.closeTo(10.5, 2), 20],
+		[0, 2],
+		[0.45, 1],
+	])
+
+	for (const configuration of configurations) {
+		for (const filter of configuration.filters) expect(angleSeparation(angles[Number(filter.name)], configuration.rotator!.angle)).toBeLessThanOrEqual(ANGLE_TOLERANCE / 2)
+	}
+
+	expect(lightConfigurations(lights).configurations.map((configuration) => configuration.key)).toEqual(configurations.map((configuration) => configuration.key))
 })
 
 test('lights either side of north are one configuration at the circular mean of their angles', () => {

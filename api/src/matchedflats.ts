@@ -257,7 +257,8 @@ export class MatchedFlatsSessions {
 	// Starts a run, holding the camera, the wheel, the focuser of the focus offsets, the panel, the cover, and the rotator
 	// under one reservation until it ended. Responds 202 with MatchedFlatsStartResponse (a repeated token answers its run),
 	// 404 for an unknown device, 409 when one is disconnected or busy or a run of the camera is running, and 422 when a
-	// configuration has an angle and no rotator is given, or the focuser cannot move to a position.
+	// configuration has an angle and no rotator is given, the focuser cannot move to a position, or the cover cannot be
+	// opened and closed.
 	start(connectionId: string, deviceId: string, request: MatchedFlatsRequest): Response {
 		const admitted = this.admit(connectionId, deviceId, request)
 		return admitted.ok ? Response.json({ sessionId: admitted.sessionId, operationId: admitted.operationId } satisfies MatchedFlatsStartResponse, { status: 202 }) : refusalResponse(admitted)
@@ -370,6 +371,8 @@ export class MatchedFlatsSessions {
 		if (focuser && !focuser.device.canAbsoluteMove) return refusal(`${focuser.device.name} cannot move to a position, which a focus offset needs`, 422, 'unsupported')
 		const cover = request.cover && resolveConnected(this, request.cover.connectionId, 'cover', request.cover.deviceId, 'Cover')
 		if (cover && !cover.ok) return cover
+		// Every Flat Wizard session would refuse it, after the rotator had turned for its configuration.
+		if (cover && !cover.device.canPark) return refusal('The cover cannot be opened and closed', 422, 'unsupported')
 		const rotator = request.rotator && resolveConnected(this, request.rotator.connectionId, 'rotator', request.rotator.deviceId, 'Rotator')
 		if (rotator && !rotator.ok) return rotator
 		if (!rotator && request.configurations.some((configuration) => configuration.rotatorAngle !== undefined)) return refusal('The lights were taken at a rotator angle: assign the Rotator to turn it back', 422, 'unsupported')

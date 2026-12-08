@@ -6,9 +6,9 @@ import type { FrameCaptureSettings, LightFrameRecord } from './captureframes'
 // through. A flat must be taken in the same configuration as its lights, the rotator back at their angle, so each
 // configuration is one Flat Wizard session. Angles are degrees, instants Unix milliseconds.
 
-// Largest difference of mechanical angle, degrees, between lights of one configuration: the tolerance the Calibration
-// Library matches flats to lights with, since a flat at half a degree from its lights still matches their vignetting and
-// dust.
+// Tolerance of mechanical angle, degrees, the Calibration Library matches flats to lights with, since a flat at half a degree
+// from its lights still matches their vignetting and dust. Every light of a configuration lies within half of it of the
+// angle of the configuration, which leaves the other half to the flats taken there.
 export const ANGLE_TOLERANCE = ROTATOR_ANGLE_TOLERANCE
 
 // A filter of a configuration.
@@ -25,7 +25,7 @@ export interface LightConfigurationFilter {
 
 // A configuration of the lights.
 export interface LightConfiguration {
-	// Stable key of the configuration among those of the same lights.
+	// Stable key of the configuration, unique among those of the same lights.
 	readonly key: string
 	readonly binX: number
 	readonly binY: number
@@ -48,9 +48,21 @@ export interface LightConfigurations {
 	readonly unrecorded: number
 }
 
-// Returns the configurations of lights, in the order of their first light. Lights of the same settings and rotator whose
-// mechanical angles are within tolerance of the first of a run, sorted by angle and across north, are one configuration,
-// at the circular mean of their angles.
+// Lights of one base whose mechanical angles lie within a radius of their circular mean.
+interface AngleRun {
+	// Lights of the run.
+	readonly lights: readonly LightFrameRecord[]
+	// Circular mean of their mechanical angles, degrees in [0°, 360°) to a thousandth; absent for lights without a rotator.
+	readonly angle?: number
+	// Mechanical angle the run starts at going east, degrees in [0°, 360°), which no other run of its base shares; absent for
+	// lights without a rotator.
+	readonly start?: number
+}
+
+// Returns the configurations of lights, in the order of their first light. Lights of the same settings and rotator are
+// grouped by mechanical angle, across north too, so that every light of a configuration lies within half the tolerance of
+// the circular mean of their angles, the angle of the configuration: a flat taken there, and a master the library matches
+// to it, stays within the tolerance of each light. Lights at the same angle are never split.
 export function lightConfigurations(lights: readonly LightFrameRecord[], tolerance: number = ANGLE_TOLERANCE): LightConfigurations {
 	const bases = new Map<string, { readonly capture: FrameCaptureSettings; readonly lights: LightFrameRecord[]; readonly first: number }>()
 	let unrecorded = 0
@@ -71,13 +83,11 @@ export function lightConfigurations(lights: readonly LightFrameRecord[], toleran
 	const configurations: (LightConfiguration & { readonly first: number })[] = []
 
 	for (const [key, { capture, lights: members }] of bases) {
-		for (const run of angleRuns(members, tolerance)) {
-			const angles = run.flatMap((light) => (light.capture?.rotator ? [light.capture.rotator.angle] : []))
-			const angle = angles.length > 0 ? meanAngle(angles) : undefined
+		for (const { lights: run, angle, start } of angleRuns(members, tolerance / 2)) {
 			const rotator = capture.rotator && angle !== undefined ? { ...(capture.rotator.equipmentId !== undefined && { equipmentId: capture.rotator.equipmentId }), angle } : undefined
 			const { binX, binY, gain, offset, readoutMode } = capture
 			configurations.push({
-				key: angle === undefined ? key : `${key}@${angle.toFixed(1)}`,
+				key: start === undefined ? key : `${key}@${start}`,
 				binX,
 				binY,
 				gain,
@@ -99,57 +109,67 @@ function baseKey({ binX, binY, gain, offset, readoutMode, rotator }: FrameCaptur
 	return JSON.stringify([binX, binY, gain, offset, readoutMode, rotator ? (rotator.equipmentId ?? '') : null])
 }
 
-// Splits lights of one base into runs of mechanical angles within tolerance of the first of each run, by angle in
-// [0°, 360°); the last run joins the first when the first's lights are within tolerance of its first across north, so a
-// rotator standing at 0° makes one run. Lights without a rotator are one run.
-function angleRuns(lights: readonly LightFrameRecord[], tolerance: number): LightFrameRecord[][] {
-	const angleOf = (light: LightFrameRecord) => {
+// Splits lights of one base into runs whose mechanical angles all lie within radius (degrees) of the circular mean of the
+// run. The angles, wrapped to [0°, 360°) and grouped by value, are walked east from the widest gap between them, so a run
+// never straddles that gap and a rotator standing at 0° makes one run across north; each value joins the run before it when
+// the first and the newest value of the run, its extremes, stay within radius of the mean with it, and starts a new run
+// otherwise. Lights without a rotator are one run.
+function angleRuns(lights: readonly LightFrameRecord[], radius: number): AngleRun[] {
+	const values = new Map<number, LightFrameRecord[]>()
+
+	for (const light of lights) {
 		const angle = light.capture?.rotator?.angle
-		return angle === undefined ? undefined : wrapDegrees(angle)
+		// A base has a rotator for all of its lights or for none.
+		if (angle === undefined) return [{ lights }]
+		const value = wrapDegrees(angle)
+		const group = values.get(value)
+		if (group) group.push(light)
+		else values.set(value, [light])
 	}
-	const sorted = lights.toSorted((a, b) => (angleOf(a) ?? 0) - (angleOf(b) ?? 0))
-	const runs: LightFrameRecord[][] = []
 
-	for (const light of sorted) {
+	const angles = values
+		.keys()
+		.toArray()
+		.sort((a, b) => a - b)
+	let start = 0
+	let widest = -1
+
+	for (let i = 0; i < angles.length; i++) {
+		const gap = i + 1 < angles.length ? angles[i + 1] - angles[i] : angles[0] + 360 - angles[i]
+
+		if (gap > widest) {
+			widest = gap
+			start = (i + 1) % angles.length
+		}
+	}
+
+	const runs: { lights: LightFrameRecord[]; x: number; y: number; readonly start: number }[] = []
+
+	for (let i = 0; i < angles.length; i++) {
+		const angle = angles[(start + i) % angles.length]
+		const group = values.get(angle) ?? []
+		const radians = (angle * Math.PI) / 180
+		const x = group.length * Math.cos(radians)
+		const y = group.length * Math.sin(radians)
 		const run = runs.at(-1)
-		const angle = angleOf(light)
-		const start = run && angleOf(run[0])
-		if (run && (angle === undefined || start === undefined || angle - start <= tolerance)) run.push(light)
-		else runs.push([light])
+		const mean = run && circularMean(run.x + x, run.y + y)
+
+		if (run && mean !== undefined && angleSeparation(run.start, mean) <= radius && angleSeparation(angle, mean) <= radius) {
+			for (const light of group) run.lights.push(light)
+			run.x += x
+			run.y += y
+		} else {
+			runs.push({ lights: group.slice(), x, y, start: angle })
+		}
 	}
 
-	const first = runs[0]
-	const last = runs.at(-1)
-	const start = last && angleOf(last[0])
-
-	if (
-		runs.length > 1 &&
-		last &&
-		start !== undefined &&
-		first.every((light) => {
-			const angle = angleOf(light)
-			return angle !== undefined && angleSeparation(angle, start) <= tolerance
-		})
-	) {
-		last.push(...first)
-		runs.shift()
-	}
-
-	return runs
+	return runs.map((run) => ({ lights: run.lights, angle: circularMean(run.x, run.y), start: run.start }))
 }
 
-// Returns the circular mean of mechanical angles in degrees, in [0°, 360°) to a thousandth of a degree, so angles either
-// side of north average near 0° rather than near 180°; angles must not be empty.
-function meanAngle(angles: readonly number[]) {
-	let x = 0
-	let y = 0
-
-	for (const angle of angles) {
-		const radians = (angle * Math.PI) / 180
-		x += Math.cos(radians)
-		y += Math.sin(radians)
-	}
-
+// Returns the circular mean of mechanical angles from the sums of their unit vectors (x the cosines, y the sines), degrees
+// in [0°, 360°) to a thousandth of a degree, so angles either side of north average near 0° rather than near 180°; the sums
+// must not both be zero.
+function circularMean(x: number, y: number) {
 	const mean = Math.round(wrapDegrees((Math.atan2(y, x) * 180) / Math.PI) * 1000) / 1000
 	return mean === 360 ? 0 : mean
 }

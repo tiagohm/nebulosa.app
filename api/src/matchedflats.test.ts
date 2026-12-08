@@ -132,7 +132,15 @@ async function setup(lights: LightFrameRecord[] = [], masters: (target: Calibrat
 	})
 	const summary = () => events.at(-1)?.session
 	const ended = () => summary()?.endedAt !== undefined
-	return { id, cameraId, operations, captures, flatWizard, matchedFlats, camera, wheel, panel, rotator, angles, request, summary, ended }
+	// Connects the cover of the simulator.
+	const withCover = async () => {
+		const coverId = idOf('cover')
+		manager.devices.switch(client, coverId, true)
+		const cover = manager.devices.device(client, 'cover', coverId)!
+		await waitUntil(() => cover.connected && operations.available(cover))
+		return { cover, coverDevice: { connectionId: id, deviceId: coverId } }
+	}
+	return { id, cameraId, operations, captures, flatWizard, matchedFlats, camera, wheel, panel, rotator, angles, request, summary, ended, withCover }
 }
 
 test('the plan groups the saved lights and counts the flat masters the library matches to each filter', async () => {
@@ -242,6 +250,20 @@ test('an angle without a rotator is refused', async () => {
 	const { id, cameraId, matchedFlats, request } = await setup()
 	const { rotator: _, ...body } = request([{ key: 'a', binX: 1, binY: 1, gain: 0, offset: 0, readoutMode: '', rotatorAngle: 30, filters: [FILTER] }])
 	expect(matchedFlats.start(id, cameraId, body).status).toBe(422)
+}, 60000)
+
+test('a cover that cannot be opened and closed is refused before the rotator turns', async () => {
+	const { id, cameraId, operations, matchedFlats, camera, rotator, angles, request, withCover } = await setup()
+	const { cover, coverDevice } = await withCover()
+	Object.assign(cover, { canPark: false })
+	const angle = rotator.angle.value
+	const body = { ...request([{ key: 'a', binX: 1, binY: 1, gain: 0, offset: 0, readoutMode: '', rotatorAngle: angle + 30, filters: [FILTER] }]), cover: coverDevice }
+
+	expect(matchedFlats.admit(id, cameraId, body)).toMatchObject({ ok: false, status: 422, code: 'unsupported' })
+	await Bun.sleep(100)
+	expect(rotator.angle.value).toBe(angle)
+	expect(angles).toBeEmpty()
+	for (const device of [camera, rotator, cover]) expect(operations.available(device)).toBeTrue()
 }, 60000)
 
 test('a run admitted under a reservation turns the rotator and takes its flats inside it, and leaves it held', async () => {

@@ -957,9 +957,10 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 
 			if (capture && reclaimed !== 'ended') {
 				this.#step(session, 'resumingCapture')
-				// Imaging goes on when everything succeeded, or when nothing moved and guiding is as the capture left it.
+				// Imaging goes on when everything succeeded, or when nothing moved, guiding is as the capture left it, and the mount
+				// still tracks: one the Mount Limits stopped meanwhile would only trail the frames.
 				const guidingKept = guidingRestoration === 'restored' || guidingRestoration === 'notNeeded'
-				const resume = guidingKept && (outcomeOf.failure === undefined || !dispatched)
+				const resume = guidingKept && (outcomeOf.failure === undefined || (!dispatched && mount.tracking))
 				// A camera that cannot be taken back now leaves the capture to the operator, whose resume takes it back once it can.
 				const resumed = resume ? capture.resume() : undefined
 				const answer = resumed === undefined || resumed === 'busy' ? capture.release() : resumed

@@ -103,7 +103,7 @@ test('a pooled worker that ran out of time is terminated and replaced', async ()
 	expect(started).toHaveLength(2)
 })
 
-test('an idle worker that dies is dropped, and a disposed pool keeps none', async () => {
+test('an idle worker that dies is dropped, and a disposed pool keeps none and starts none', async () => {
 	const { pool, started, run } = pooled()
 	await run('a')
 	started[0].dispatchEvent(new Event('error'))
@@ -113,6 +113,6 @@ test('an idle worker that dies is dropped, and a disposed pool keeps none', asyn
 
 	pool[Symbol.dispose]()
 	expect(started[1].terminated).toBeTrue()
-	await run('c')
-	expect(started[2].terminated).toBeTrue()
+	await expect(run('c')).rejects.toThrow('The worker pool was disposed')
+	expect(started).toHaveLength(2)
 })

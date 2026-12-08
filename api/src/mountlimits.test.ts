@@ -1,11 +1,11 @@
-import { afterEach, expect, test } from 'bun:test'
+import { afterEach, expect, spyOn, test } from 'bun:test'
 import { localSiderealTime } from 'nebulosa/src/astronomy/observer/location'
 import { timeNow } from 'nebulosa/src/astronomy/time/time'
 import type { Mount, MountTargetCoordinate } from 'nebulosa/src/devices/indi/device'
 import { deg } from 'nebulosa/src/math/units/angle'
 import { ConnectionManager } from './connection'
 import type { MountLimitDeclaration } from './equipment'
-import { MountLimits, type MountLimitsStoppedEvent } from './mountlimits'
+import { DEFAULT_MOUNT_LIMITS_OPTIONS, MountLimits, type MountLimitsOptions, type MountLimitsStoppedEvent } from './mountlimits'
 import { MountCommands } from './mounts'
 import { OperationRegistry } from './operations'
 import type { HorizonPoint, ObservingSite } from './workspace'
@@ -35,7 +35,7 @@ const SOUTH_WALL: HorizonPoint[] = [
 ]
 
 // Simulator mount at SITE, held to the limits a test declares and the horizon of the one saved site.
-async function setup(site = SITE) {
+async function setup(site = SITE, options: Partial<MountLimitsOptions> = {}) {
 	const manager = new ConnectionManager()
 	disposables.push(manager)
 	const { id } = await manager.connect({ type: 'SIMULATOR' })
@@ -46,7 +46,7 @@ async function setup(site = SITE) {
 	const state: { declaration?: MountLimitDeclaration; horizon?: HorizonPoint[]; revision: number } = { revision: 1 }
 	const sites = (): ObservingSite[] => [{ id: 'home', name: 'Home', ...SITE, timeZone: 'UTC', revision: state.revision, ...(state.horizon && { horizon: state.horizon }) }]
 	const events: MountLimitsStoppedEvent[] = []
-	const limits = new MountLimits(manager.devices, resolve, { equipmentOf: () => 'mount', mountLimits: () => state.declaration }, sites, operations, (event) => events.push(event), { tickInterval: 50 })
+	const limits = new MountLimits(manager.devices, resolve, { equipmentOf: () => 'mount', mountLimits: () => state.declaration }, sites, operations, (event) => events.push(event), { ...DEFAULT_MOUNT_LIMITS_OPTIONS, tickInterval: 50, pierSideSettleTime: 300, stopRetryTime: 300, ...options })
 	const mounts = new MountCommands(
 		manager.devices,
 		resolve,
@@ -70,7 +70,7 @@ async function setup(site = SITE) {
 	await waitUntil(() => Math.abs(mount.geographicCoordinate.latitude - deg(site.latitude)) < 1e-6)
 	if (mount.parked) manager.devices.mounts.unpark(mount)
 	await waitUntil(() => !mount.parked)
-	return { id, manager, mount, mounts, operations, state, events }
+	return { id, manager, mount, mounts, operations, state, events, limits }
 }
 
 // JNOW target on the local meridian of SITE at an altitude, to the north or to the south.
@@ -113,8 +113,8 @@ test('a mount that reports no site is refused only when it has altitude limits t
 	expect(mounts.refusal(mount, target, zenith)).toEqual([`${mount.name} reports no site, so its altitude limits cannot be judged; send the active site to it`, 422, 'outsideLimits'])
 }, 60000)
 
-test('tracking into the horizon stops once, and tracking outside it is refused', async () => {
-	const { id, mount, mounts, operations, state, events } = await setup()
+test('tracking into the horizon stops once, is remembered until the mount tracks again, and tracking outside it is refused', async () => {
+	const { id, mount, mounts, operations, state, events, limits } = await setup()
 	await goTo(id, mount, mounts, operations, meridian(40, 'south'))
 	expect(await mounts.applyTracking(id, mount.id, { enabled: true })).toEqual({ ok: true })
 	await Bun.sleep(200)
@@ -125,10 +125,35 @@ test('tracking into the horizon stops once, and tracking outside it is refused',
 	state.revision++
 	await waitUntil(() => !mount.tracking)
 	await Bun.sleep(200)
-	expect(events).toEqual([expect.objectContaining({ type: 'mountLimits:stopped', deviceId: mount.id, message: expect.stringContaining('below the horizon of Home') })])
+	expect(events).toEqual([expect.objectContaining({ type: 'mountLimits:stopped', stopped: true, deviceId: mount.id, message: expect.stringContaining('below the horizon of Home') })])
+	expect(limits.stoppedAt(id, mount.id)).toStartWith('below the horizon of Home')
 
 	expect(await mounts.applyTracking(id, mount.id, { enabled: true })).toMatchObject({ ok: false, status: 422, code: 'outsideLimits' })
 	expect(await mounts.applyTracking(id, mount.id, { enabled: false })).toEqual({ ok: true })
+	expect(limits.stoppedAt(id, mount.id)).toBeDefined()
+
+	// Back inside the limits, the mount tracks again and is no longer stopped at its limit.
+	await goTo(id, mount, mounts, operations, meridian(40, 'north'))
+	expect(await mounts.applyTracking(id, mount.id, { enabled: true })).toEqual({ ok: true })
+	await Bun.sleep(200)
+	expect(limits.stoppedAt(id, mount.id)).toBeUndefined()
+}, 90000)
+
+test('a stop the mount ignores is sent once more and published as not stopped', async () => {
+	const { id, manager, mount, mounts, operations, state, events } = await setup()
+	await goTo(id, mount, mounts, operations, meridian(40, 'south'))
+	expect(await mounts.applyTracking(id, mount.id, { enabled: true })).toEqual({ ok: true })
+	const tracking = spyOn(manager.devices.mounts, 'tracking').mockImplementation(() => {})
+
+	state.horizon = SOUTH_WALL
+	state.revision++
+	await waitUntil(() => events.length === 2)
+	await Bun.sleep(600)
+
+	expect(events.map((event) => event.stopped)).toEqual([true, false])
+	expect(tracking.mock.calls.map(([, enabled]) => enabled)).toEqual([false, false])
+	expect(mount.tracking).toBeTrue()
+	tracking.mockRestore()
 }, 90000)
 
 test('a mount without limits at a site without a horizon keeps the geometric horizon only', async () => {
@@ -156,9 +181,27 @@ test('a German mount tracking past the meridian on its side of the pier stops th
 	manager.devices.mounts.syncTo(mount, lst() - deg(5 / 4), deg(0))
 	await waitUntil(() => !mount.tracking)
 	expect(mount.pierSide).toBe('WEST')
-	expect(events).toEqual([expect.objectContaining({ type: 'mountLimits:stopped', deviceId: mount.id, message: expect.stringMatching(/^5\.\d min past the meridian on the west side of the pier, beyond the limit of 2\.0 min$/) })])
+	expect(events).toEqual([expect.objectContaining({ type: 'mountLimits:stopped', stopped: true, deviceId: mount.id, message: expect.stringMatching(/^5\.\d min past the meridian on the west side of the pier, beyond the limit of 2\.0 min$/) })])
 	expect(await mounts.applyTracking(id, mount.id, { enabled: true })).toMatchObject({ ok: false, status: 422, code: 'outsideLimits' })
 
 	// A slew west of the meridian lands on the other side of the pier, so it is not refused.
 	expect(mounts.refusal(mount, { type: 'JNOW', JNOW: { x: lst() - deg(15), y: deg(0) } }, SITE)).toBeUndefined()
+}, 90000)
+
+test('the limit past the meridian waits for the side of the pier to settle after the mount moved', async () => {
+	const { id, manager, mount, mounts, operations, state, events } = await setup(SITE, { pierSideSettleTime: 2000 })
+	const lst = () => localSiderealTime(timeNow(true), deg(SITE.longitude))
+	state.declaration = { pastMeridianMinutes: 2 }
+	await goTo(id, mount, mounts, operations, { type: 'JNOW', JNOW: { x: lst() + deg(30 / 4), y: deg(0) } })
+	const arrived = Date.now()
+	await waitUntil(() => mount.pierSide === 'WEST')
+	expect(await mounts.applyTracking(id, mount.id, { enabled: true })).toEqual({ ok: true })
+
+	// Right after the slew the mount reports a position past the meridian on the side it may not have reported yet.
+	manager.devices.mounts.syncTo(mount, lst() - deg(5 / 4), deg(0))
+	await Bun.sleep(300)
+	if (Date.now() - arrived < 1500) expect(mount.tracking).toBeTrue()
+	await waitUntil(() => !mount.tracking)
+	expect(Date.now() - arrived).toBeGreaterThanOrEqual(1800)
+	expect(events).toEqual([expect.objectContaining({ stopped: true, message: expect.stringContaining('past the meridian') })])
 }, 90000)

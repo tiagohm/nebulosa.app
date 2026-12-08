@@ -127,6 +127,8 @@ export class FrameMetricsService implements Disposable {
 
 	// Frames Live Stacking may measure, by frame id.
 	readonly #shared = new Map<string, SharedFrame>()
+	// Whether the service was disposed, after which no frame is measured.
+	#disposed = false
 
 	// Creates the service: it listens to the light frames of captures, records each measurement with its frame in frames,
 	// and publishes every change to listener synchronously; analyzer measures the frames, and live gives the measurement of
@@ -158,10 +160,14 @@ export class FrameMetricsService implements Disposable {
 		return this.#cameras.get(keyOf(connectionId, deviceId))?.samples ?? []
 	}
 
-	// Stops listening to the frames and terminates the idle workers; a measurement still running ends on its own.
+	// Stops listening to the frames and terminates the idle workers; a measurement still running ends on its own, and no
+	// frame is measured from then on, those Live Stacking answers late and those that waited included.
 	[Symbol.dispose]() {
+		this.#disposed = true
 		this.#detach()
 		this.analyzer[Symbol.dispose]()
+		this.#shared.clear()
+		for (const camera of this.#cameras.values()) camera.waiting = undefined
 	}
 
 	// Takes a light frame: one Live Stacking measures raw waits for its answer, a preview-only one is queued with its bytes,
@@ -214,6 +220,7 @@ export class FrameMetricsService implements Disposable {
 	// Records the measurement Live Stacking gave of a frame, or measures the frame here when it gave none: with its bytes,
 	// its file, or once its file is written.
 	#answered(frameId: string, measurement: FrameMeasurement | undefined) {
+		if (this.#disposed) return
 		const shared = this.#shared.get(frameId)
 		if (!shared) return
 		this.#shared.delete(frameId)
@@ -228,6 +235,7 @@ export class FrameMetricsService implements Disposable {
 
 	// Measures a frame now, or keeps it as the one waiting, replacing and counting as skipped the frame that waited.
 	#enqueue(queued: QueuedFrame) {
+		if (this.#disposed) return
 		const camera = this.#camera(queued.frame.connectionId, queued.frame.deviceId)
 
 		if (!camera.running) {
@@ -253,7 +261,7 @@ export class FrameMetricsService implements Disposable {
 			camera.running = false
 			const next = camera.waiting
 			camera.waiting = undefined
-			if (next) void this.#measure(camera, next)
+			if (next && !this.#disposed) void this.#measure(camera, next)
 		}
 	}
 

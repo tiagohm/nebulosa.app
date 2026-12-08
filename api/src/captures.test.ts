@@ -7,7 +7,7 @@ import { failedOperationResult } from 'nebulosa/src/devices/orchestration/operat
 import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { DEFAULT_CAMERA_CAPTURE_START } from 'nebulosa/src/observation/capture/types'
 import { type CaptureFrameEvent, CaptureFrameRegistry } from './captureframes'
-import { CameraCaptures, type CaptureEvent, type CaptureFrame, type CaptureFrameSink, type CaptureAdmissionOptions, type CaptureSession, type CaptureStartRequest, frameName, sanitizeFileName } from './captures'
+import { CameraCaptures, type CaptureEvent, type CaptureFrame, type CaptureFrameSink, type CaptureAdmissionOptions, type CaptureMountLimits, type CaptureSession, type CaptureStartRequest, frameName, sanitizeFileName } from './captures'
 import { ConnectionManager } from './connection'
 import { AppDatabase } from './database'
 import type { CameraCapabilities } from './devices'
@@ -58,7 +58,7 @@ function request(patch: Partial<CaptureStartRequest> = {}): CaptureStartRequest 
 	}
 }
 
-async function setup() {
+async function setup(mountLimits?: CaptureMountLimits) {
 	const manager = new ConnectionManager()
 	disposables.push(manager)
 	const { id } = await manager.connect({ type: 'SIMULATOR' })
@@ -79,6 +79,9 @@ async function setup() {
 		frameRegistry,
 		(event) => events.push(event),
 		mkdtempSync(join(root, 'default-')),
+		undefined,
+		undefined,
+		mountLimits,
 	)
 	disposables.push(captures)
 	const cameraId = manager.devices.list(client).find((device) => device.type === 'camera')!.id
@@ -251,6 +254,25 @@ test('a template names a frame by its object and settings in folders, and number
 	expect(third.session()).toMatchObject({ phase: 'failed', saved: 0 })
 }, 60000)
 
+test('two captures saving at once into one folder never take the same frame number', async () => {
+	const { manager, client, id, cameraId, captures, events } = await setup()
+	const guideId = manager.devices.list(client).filter((device) => device.type === 'camera')[1].id
+	manager.devices.switch(client, guideId, true)
+	const guide = manager.devices.camera(client, guideId)!
+	await waitUntil(() => guide.connected && guide.frame.width.max > 0)
+	const directory = mkdtempSync(join(root, 'shared-'))
+	const output = { mode: 'preview-save', directory, filenameTemplate: '{type}_{seq}', format: 'FITS' } as const
+
+	captures.start(id, cameraId, request({ exposureMode: 'fixed', count: 2, output }))
+	captures.start(id, guideId, request({ exposureMode: 'fixed', count: 2, output }))
+	const ended = (deviceId: string) => events.findLast((event): event is Extract<CaptureEvent, { type: 'capture:updated' }> => event.type === 'capture:updated' && event.session.deviceId === deviceId)?.session
+	await waitUntil(() => ended(cameraId)?.endedAt !== undefined && ended(guideId)?.endedAt !== undefined)
+
+	expect(ended(cameraId)).toMatchObject({ phase: 'completed', saved: 2 })
+	expect(ended(guideId)).toMatchObject({ phase: 'completed', saved: 2 })
+	expect(readdirSync(directory).toSorted()).toEqual(['LIGHT_0001.fit', 'LIGHT_0002.fit', 'LIGHT_0003.fit', 'LIGHT_0004.fit'])
+}, 60000)
+
 test('a template names a frame by the filter and the pier side of the devices the capture snoops', async () => {
 	const { manager, client, id, cameraId, captures, ended } = await setup()
 	const wheelId = manager.devices.list(client).find((device) => device.type === 'wheel')!.id
@@ -302,11 +324,11 @@ test('a saved light records what its capture used, the rotator by its equipment 
 	await waitUntil(() => camera.connected && camera.frame.width.max > 0 && wheel.connected && wheel.count > 0 && rotator.connected && operations.available(camera))
 
 	const before = Date.now()
-	captures.start(id, cameraId, request({ exposureMode: 'fixed', count: 2, gain: 30, offset: 5, binX: 2, binY: 2, snoop: { wheel: wheelId, rotator: rotatorId } }))
+	captures.start(id, cameraId, request({ exposureMode: 'fixed', count: 2, gain: 30, offset: 5, binX: 2, binY: 2, object: 'M 42', snoop: { wheel: wheelId, rotator: rotatorId } }))
 	await waitUntil(() => frameRegistry.lights('camera-equipment', before).length === 2, 30000)
 
 	const lights = frameRegistry.lights('camera-equipment', before)
-	expect(lights[0].capture).toEqual({ filter: slotName(wheel, wheel.position), binX: 2, binY: 2, gain: 30, offset: 5, readoutMode: camera.frameFormat, rotator: { equipmentId: 'rotator-equipment', angle: rotator.angle.value } })
+	expect(lights[0].capture).toEqual({ object: 'M 42', filter: slotName(wheel, wheel.position), binX: 2, binY: 2, gain: 30, offset: 5, readoutMode: camera.frameFormat, rotator: { equipmentId: 'rotator-equipment', angle: rotator.angle.value } })
 	expect(lights[0].time).toBeLessThanOrEqual(lights[1].time)
 	expect(frameRegistry.lights('camera-equipment', Date.now() + 60000)).toEqual([])
 	expect(frameRegistry.lights('other', before)).toEqual([])
@@ -708,6 +730,48 @@ test('the gate of the caller holds each next frame, and its failure ends the cap
 		beforeFrame: ({ generation }) => Promise.resolve(generation === 2 ? failedOperationResult('unexpectedState', 'not now') : undefined),
 	})
 	expect(await refused.ended).toMatchObject({ phase: 'failed', reason: 'unexpectedState', error: 'not now', captured: 1 })
+})
+
+test('the gates of the capturer answer for a frame of a capture last, after the gate of its caller', async () => {
+	const { id, cameraId, captures } = await setup()
+	const order: string[] = []
+	captures.gateFrames(() => {
+		order.push('capturer')
+		return Promise.resolve(undefined)
+	})
+
+	const held = admitted(captures, id, cameraId, request({ output: { mode: 'preview-only', format: 'FITS' } }), {
+		beforeFrame: () => {
+			order.push('caller')
+			return Promise.resolve(undefined)
+		},
+	})
+	expect(await held.ended).toMatchObject({ phase: 'completed', captured: 1 })
+	expect(order).toEqual(['caller', 'capturer'])
+})
+
+test('a light capture whose snooped mount was stopped at a limit fails before its next frame', async () => {
+	let stopped: string | undefined
+	const { manager, client, id, cameraId, captures } = await setup({ stoppedAt: () => stopped })
+	const mountId = manager.devices.list(client).find((device) => device.type === 'mount')!.id
+	manager.devices.switch(client, mountId, true)
+	const mount = manager.devices.mount(client, mountId)!
+	await waitUntil(() => mount.connected)
+
+	const preview = { mode: 'preview-only', format: 'FITS' } as const
+	const generations: number[] = []
+	const loop = admitted(captures, id, cameraId, request({ exposureMode: 'loop', snoop: { mount: mountId }, output: preview }), {
+		beforeFrame: ({ generation }) => {
+			generations.push(generation)
+			if (generation === 2) stopped = 'below the horizon of Home (32.0° at azimuth 112.0°)'
+			return Promise.resolve(undefined)
+		},
+	})
+	expect(await loop.ended).toMatchObject({ phase: 'failed', reason: 'unexpectedState', error: `${mount.name} stopped tracking at a limit: it pointed below the horizon of Home (32.0° at azimuth 112.0°)`, captured: 1 })
+
+	// A dark takes no light, and a capture that snoops no mount knows of none.
+	expect(await admitted(captures, id, cameraId, request({ frameType: 'DARK', snoop: { mount: mountId }, output: preview })).ended).toMatchObject({ phase: 'completed', captured: 1 })
+	expect(await admitted(captures, id, cameraId, request({ output: preview })).ended).toMatchObject({ phase: 'completed', captured: 1 })
 })
 
 // Opens a reservation a tool would pause captures for, released after the test.

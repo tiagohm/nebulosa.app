@@ -100,6 +100,8 @@ export type CaptureFrameUnavailableReason = 'expired' | 'fileMissing' | 'saveFai
 // from the header, which a frame the preview skipped never had read, and which says nothing of the readout mode or the
 // rotator. Angles are degrees.
 export interface FrameCaptureSettings {
+	// Name of what the frame is of, the object of the request; absent when it named none. Never written into the file.
+	readonly object?: string
 	// Name of the slot of the snooped wheel in place before the exposure; absent without a wheel.
 	readonly filter?: string
 	// Binning, gain, and offset requested.

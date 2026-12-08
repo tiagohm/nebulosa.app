@@ -28,6 +28,7 @@ A mount must not point at the pier, the trees, or the roof, whether a person or 
     - the sessions of the [Mount Pointing Model](mount-pointing-model.md), whose plan also keeps inside the limits;
     - enabling tracking.
 - **The watcher:** it watches every connected mount and stops its tracking through the mount manager, outside the arbiter.
+- **Who asks it after a stop:** Camera Acquisition, before each frame of a LIGHT capture of the mount (see [Capture Frames](capture-frames.md)).
 - **Notifications:** a stop at a limit becomes a [Notification](notifications.md).
 - **The Meridian Flip Executor:** reads the limit past the meridian, so a flip ends before it (see [Meridian Flip Executor](meridian-flip-executor.md)).
 - **Persistence:** the limits and the horizon are persisted with the equipment and the site; the service itself persists nothing.
@@ -39,7 +40,7 @@ A mount must not point at the pier, the trees, or the roof, whether a person or 
 - **No site reported:** only the declination is judged for a mount that reports no site. A slew of such a mount with altitude limits is refused.
 - **Minimum altitude:** the higher of the declared minimum (0° when absent) and the horizon at the azimuth of the target.
 - **Units:** altitudes are geometric, without refraction; declinations are of date.
-- **Crossing while tracking:** the watcher stops tracking once and notifies, as a stop is a safety command. Whatever holds the mount is not cancelled: a capture or guiding fails on its own. Nothing parks.
+- **Crossing while tracking:** the watcher stops tracking once and notifies, as a stop is a safety command, and sends the stop once more, with a notification of its own, when the mount still tracks a while after it. Whatever holds the mount is not cancelled: the stop is remembered until the mount tracks again, and a LIGHT capture that snoops the mount fails before its next frame (see [Capture Frames](capture-frames.md)); guiding fails on its own. Nothing parks.
 - **Re-enabling tracking:** enabling tracking where the mount points outside the limits is refused.
 - **Not checked before moving:**
     - manual motions (nudges, TPPA, DARV, iPolar), which only the watcher catches while tracking;
@@ -47,6 +48,7 @@ A mount must not point at the pier, the trees, or the roof, whether a person or 
     - the path of a slew, only its target.
 - **Past the meridian:**
     - It is judged by the side of the pier the mount reports: past the meridian is west of it on the west side, where the mount points east, and east of it on the east side.
+    - It is not judged until a few seconds after the mount last moved, since a driver may report the side of the pier late after a slew.
     - It protects the pier when a flip does not happen: the watcher stops tracking beyond it, and re-enabling tracking there is refused.
     - A slew is never judged on it, since the mount chooses its side when it slews.
     - A negative limit stops the mount before the meridian, for a setup that collides earlier.

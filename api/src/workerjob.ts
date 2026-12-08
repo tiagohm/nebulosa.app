@@ -93,8 +93,10 @@ export class WorkerPool implements Disposable {
 	// Creates the pool; start starts a worker, which must not keep the process alive on its own.
 	constructor(readonly start: () => Worker) {}
 
-	// Takes an idle worker, or starts one.
+	// Takes an idle worker, or starts one; throws once the pool was disposed, so no worker outlives it.
 	acquire(): Worker {
+		if (this.#disposed) throw new Error('The worker pool was disposed')
+
 		for (const [worker, dropped] of this.#idle) {
 			this.#idle.delete(worker)
 			worker.removeEventListener('error', dropped)

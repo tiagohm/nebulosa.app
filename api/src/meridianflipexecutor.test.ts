@@ -516,6 +516,26 @@ test('a scheduled flip is decided again after the frame boundary, refusing a win
 	expect(context.calls).toContain('capture:resume')
 })
 
+test('a flip that failed before the mount moved leaves the capture paused when the mount stopped tracking meanwhile', async () => {
+	const context = await setup()
+	const gate = Promise.withResolvers<void>()
+	context.setSuspendGate(gate.promise)
+	expect(context.execute('whenEligible').status).toBe(202)
+	await waitUntil(() => context.calls.includes('capture:suspend'))
+	const running = context.executor.snapshot().executions[0]
+
+	// The frame overran the window, and the Mount Limits stopped the tracking at the limit past the meridian meanwhile.
+	context.mount.tracking = false
+	context.setMonitor(openWindow(context.id, context.mountId, {}, { phase: 'pastDeadline' }))
+	gate.resolve()
+	const execution = await context.executor.ended(running.sessionId)!
+
+	expect(execution).toMatchObject({ state: 'failed', code: 'unsafeWindow' })
+	expect(context.calls.some((call) => call.startsWith('flip:'))).toBeFalse()
+	expect(context.calls).not.toContain('capture:resume')
+	expect(context.calls).toContain('capture:release')
+})
+
 test('a flip that ended before the mount moved leaves its passage to a retry', async () => {
 	const context = await setup()
 	context.setGuiding('calibrating')

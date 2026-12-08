@@ -402,7 +402,7 @@ describe('temperature compensation', () => {
 describe('mount limits', () => {
 	test('tracking stopped at a limit is an error opening the mount, once per stop', () => {
 		const classifier = new NotificationClassifier(() => undefined)
-		const event: ServerEvent = { type: 'mountLimits:stopped', connectionId: 'c', deviceId: 'mnt', mountName: 'EQ6', message: 'below the horizon of Home (32.0° at azimuth 112.0°)', at: 5 }
+		const event: ServerEvent = { type: 'mountLimits:stopped', stopped: true, connectionId: 'c', deviceId: 'mnt', mountName: 'EQ6', message: 'below the horizon of Home (32.0° at azimuth 112.0°)', at: 5 }
 		expect(classifier.classify(event)).toEqual([
 			{
 				key: 'mountLimits:c:mnt:5',
@@ -414,6 +414,12 @@ describe('mount limits', () => {
 				target: { kind: 'equipment', connectionId: 'c', deviceId: 'mnt' },
 			},
 		])
+	})
+
+	test('a stop the mount ignored is an error of its own', () => {
+		const classifier = new NotificationClassifier(() => undefined)
+		const event: ServerEvent = { type: 'mountLimits:stopped', stopped: false, connectionId: 'c', deviceId: 'mnt', mountName: 'EQ6', message: 'below the horizon of Home (32.0° at azimuth 112.0°)', at: 6 }
+		expect(classifier.classify(event)).toMatchObject([{ key: 'mountLimits:c:mnt:6', level: 'error', code: 'mountLimits.trackingNotStopped', title: 'Tracking could not be stopped at a limit' }])
 	})
 })
 

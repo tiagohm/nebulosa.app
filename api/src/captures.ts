@@ -62,6 +62,12 @@ import { type OperationRegistry, settledResult, type ToolInvocation } from './op
 // reservation it holds, may hold each next frame back with a gate of its own, and awaits the final session of the exact
 // capture it admitted, which stays known after a newer session of the camera replaced it.
 //
+// The gates other services add to every frame of the capturer (gateFrames), such as the dome-ready gate, answer last for a
+// frame of a capture of this service, after its frame sinks, dither, dark filter and caller's gate, so the minutes those
+// take never leave a dome turning when the exposure starts; the frames of the tools that take their own pass them first.
+// A LIGHT capture whose snooped mount the Mount Limits stopped at a limit fails before its next frame, rather than saving
+// trailed frames.
+//
 // A capture started by a tab can be paused between two frames by a tool of the process that needs its camera, such as the
 // Meridian Flip Executor (suspendForMotion): the pause takes effect after the frame in flight was exposed, received and
 // written, before the next frame's gate and dither, and lends the camera, and the reservation of its mount dithers, to the
@@ -464,6 +470,15 @@ interface ActiveCapture {
 	ditheredGeneration?: number
 	// Pause a tool asked for, while it is pending or effective.
 	suspension?: Suspension
+	// Whether its toolkit capture ended, so frames of the camera are no longer its own while it gives back what it held.
+	closed?: boolean
+}
+
+// Mount Limits as a capture asks them: the limit a mount was stopped at, while it still does not track.
+export interface CaptureMountLimits {
+	// Returns the limit the mount with deviceId of the connection connectionId was stopped at, as a phrase, while it stays
+	// stopped; undefined otherwise.
+	readonly stoppedAt: (connectionId: string, deviceId: string) => string | undefined
 }
 
 // Pause of a capture, from its request to its resumption.
@@ -616,14 +631,16 @@ export class CameraCaptures implements Disposable {
 	readonly #writes = new Map<string, { readonly capture: ActiveCapture; readonly generation: number }>()
 	// Consumers of every LIGHT frame, in the order they listened.
 	readonly #sinks = new Set<CaptureFrameSink>()
-	// Gates awaited before every frame of every capture of the capturer, in the order they were added.
+	// Gates awaited before every frame of every capture of the capturer, in the order they were added; last for a frame of a
+	// capture of this service (see #gate).
 	readonly #gates = new Set<CameraCapturerFrameGate>()
 
 	// Creates the service over the device registry. client resolves an open connection id to its client,
 	// operations holds and publishes every capture, images receives the frames, frames records them and closes their
 	// documents, and listener receives every capture event synchronously. capturesDir replaces DEFAULT_CAPTURES_DIR,
 	// dithering runs the dithers requests ask for, and darkFilters moves the wheel of the requests through the dark filter;
-	// without them, a request that asks for them is refused.
+	// without them, a request that asks for them is refused. mountLimits tells when the snooped mount of a LIGHT capture was
+	// stopped at a limit; without it, no capture fails for that.
 	constructor(
 		readonly devices: DeviceRegistry,
 		readonly client: (connectionId: string) => Client | undefined,
@@ -634,6 +651,7 @@ export class CameraCaptures implements Disposable {
 		readonly capturesDir: string = DEFAULT_CAPTURES_DIR,
 		readonly dithering?: CaptureDithering,
 		readonly darkFilters?: CaptureDarkFilters,
+		readonly mountLimits?: CaptureMountLimits,
 	) {
 		this.#capturer = new CameraCapturer(devices.cameras, operations.arbiter, {
 			capturesDir,
@@ -654,8 +672,16 @@ export class CameraCaptures implements Disposable {
 		return () => void this.#gates.delete(gate)
 	}
 
+	// Gate of the capturer for a frame of camera: lets a frame of a running capture of this service go, since its own gate
+	// awaits the gates last (see #gate), and awaits them for a frame of a tool, the borrower of a paused capture included.
+	#beforeFrame(camera: Camera, frame: CameraFramePreparation, signal: AbortSignal) {
+		const capture = this.#active.get(resourceKey(camera))
+		if (capture && !capture.closed && !capture.suspension?.lent) return Promise.resolve(undefined)
+		return this.#ready(camera, frame, signal)
+	}
+
 	// Awaits every gate of the capturer for a frame of camera in turn, and resolves the first refusal, or undefined.
-	async #beforeFrame(camera: Camera, frame: CameraFramePreparation, signal: AbortSignal) {
+	async #ready(camera: Camera, frame: CameraFramePreparation, signal: AbortSignal) {
 		for (const gate of this.#gates) {
 			const refusal = await gate(camera, frame, signal)
 			if (refusal !== undefined || signal.aborted) return refusal
@@ -689,11 +715,15 @@ export class CameraCaptures implements Disposable {
 	}
 
 	// Awaits the gates of the frame sinks, then the dither of the boundary, when the capture dithers before this frame, then
-	// the dark filter, then the gate of the caller that admitted the capture, before a frame of a capture is prepared. A
-	// sink never fails the capture: a failing sink gate lets the frame go. A failed dither, or a dark filter that cannot be
+	// the dark filter, then the gate of the caller that admitted the capture, then the gates of the capturer, right before
+	// the exposure, before a frame of a capture is prepared. A sink never fails the capture: a failing sink gate lets the
+	// frame go. A LIGHT capture whose snooped mount was stopped at a limit, a failed dither, or a dark filter that cannot be
 	// kept, ends the capture with its failure, without exposing. The caller's gate answers for the frame (see
-	// CaptureAdmissionOptions.beforeFrame).
+	// CaptureAdmissionOptions.beforeFrame), and so do the gates of the capturer.
 	async #gate(capture: ActiveCapture, frame: CameraFramePreparation, signal: AbortSignal) {
+		const stopped = this.#stoppedMount(capture)
+		if (stopped) return stopped
+
 		for (const sink of this.#sinks) {
 			try {
 				await sink.gate(capture.session.connectionId, capture.session.deviceId, signal)
@@ -714,7 +744,20 @@ export class CameraCaptures implements Disposable {
 			if (failed) return failed
 		}
 
-		return capture.beforeFrame && !signal.aborted ? await capture.beforeFrame(frame, signal) : undefined
+		const refused = capture.beforeFrame && !signal.aborted ? await capture.beforeFrame(frame, signal) : undefined
+		if (refused !== undefined || signal.aborted) return refused
+		return this.#stoppedMount(capture) ?? (await this.#ready(capture.camera, frame, signal))
+	}
+
+	// Returns the failure of a LIGHT capture whose snooped mount the Mount Limits stopped at a limit, or undefined.
+	#stoppedMount({ session: { request, connectionId }, camera }: ActiveCapture): FailedOperationResult | undefined {
+		const mountId = request.snoop?.mount
+		if (request.frameType !== 'LIGHT' || mountId === undefined || !this.mountLimits) return undefined
+		const limit = this.mountLimits.stoppedAt(connectionId, mountId)
+		if (limit === undefined) return undefined
+		const client = camera[CLIENT]
+		const mount = client && this.devices.device(client, 'mount', mountId)
+		return failedOperationResult('unexpectedState', `${mount?.name ?? 'The mount'} stopped tracking at a limit: it pointed ${limit}`)
 	}
 
 	// Dithers a capture before the frame opening generation, publishing the dither phase and its outcome. Resolves the
@@ -909,6 +952,7 @@ export class CameraCaptures implements Disposable {
 		// dithers gave back what they held and the wheel came back, so its end, and a new capture of the camera, come only
 		// once nothing it commanded still moves.
 		const end = async (result: Awaited<typeof handle.result>) => {
+			capture.closed = true
 			for (const [path, write] of this.#writes) if (write.capture === capture) this.#writes.delete(path)
 			this.#notify((sink) => sink.captureEnded(handle.id, connectionId, deviceId))
 			if (capture.dither) await capture.dither.finish().catch((error: unknown) => console.error('capture: the dithers could not give back what they held', error))
@@ -1145,8 +1189,9 @@ export class CameraCaptures implements Disposable {
 
 	// Resolves the file of a saved frame from the request's directory and template, filled with the request's exposure and
 	// gain (the camera is configured only after), the sensor temperature, and the filter and pier side of the devices the
-	// request snoops; the exclusive write creates its folders. A number a file already has is skipped when the template numbers its frames,
-	// and the session keeps counting from there; otherwise the existing file fails the frame, as it is never replaced.
+	// request snoops; the exclusive write creates its folders. A number a file, or a frame of any capture still being saved,
+	// already has is skipped when the template numbers its frames, and the session keeps counting from there; otherwise the
+	// existing file, or the frame being saved under the same name, fails the frame, as a file is never replaced.
 	async #framePath(capture: ActiveCapture, { generation, time, camera }: CameraFramePathRequest) {
 		const { output, frameType, object, exposureTime, gain, offset, binX, binY, frameFormat, snoop } = capture.session.request
 		const template = output.filenameTemplate ?? DEFAULT_FILENAME_TEMPLATE
@@ -1156,6 +1201,7 @@ export class CameraCaptures implements Disposable {
 		const rotator = client && snoop?.rotator ? this.devices.device(client, 'rotator', snoop.rotator) : undefined
 		const filter = wheel?.connected ? slotName(wheel, wheel.position) : undefined
 		const used: FrameCaptureInput = {
+			...(object && { object }),
 			...(filter !== undefined && { filter }),
 			binX,
 			binY,
@@ -1183,10 +1229,13 @@ export class CameraCaptures implements Disposable {
 		let path = pathOf()
 
 		if (numbersFrames(template)) {
-			while (await Bun.file(path).exists()) {
+			// The name is claimed below without awaiting after the last check, so two captures never take the same one.
+			while (this.#writes.has(path) || (await Bun.file(path).exists()) || this.#writes.has(path)) {
 				capture.fileOffset++
 				path = pathOf()
 			}
+		} else if (this.#writes.has(path)) {
+			throw new Error(`the output file "${path}" is being saved by another frame`)
 		}
 
 		capture.frames.set(generation, { time, path, file: 'saving', capture: used })

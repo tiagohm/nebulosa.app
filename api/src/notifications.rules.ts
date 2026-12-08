@@ -316,9 +316,9 @@ export class NotificationClassifier {
 					{
 						key: `mountLimits:${event.connectionId}:${event.deviceId}:${event.at}`,
 						level: 'error',
-						code: 'mountLimits.trackingStopped',
-						title: 'Tracking stopped at a limit',
-						message: `${event.mountName} stopped tracking: it pointed ${event.message}.`,
+						code: event.stopped ? 'mountLimits.trackingStopped' : 'mountLimits.trackingNotStopped',
+						title: event.stopped ? 'Tracking stopped at a limit' : 'Tracking could not be stopped at a limit',
+						message: event.stopped ? `${event.mountName} stopped tracking: it pointed ${event.message}.` : `${event.mountName} still tracks after it was told to stop: it points ${event.message}. The stop was sent again; stop the mount.`,
 						source: { kind: 'mountLimits', connectionId: event.connectionId, endpoint: this.#endpoints.get(event.connectionId), deviceId: event.deviceId },
 						target: { kind: 'equipment', connectionId: event.connectionId, deviceId: event.deviceId },
 					},

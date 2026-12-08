@@ -1419,8 +1419,9 @@ const dithering = new CaptureDithering(connections.devices, (id) => connections.
 const darkFilters = new CaptureDarkFilters(connections.devices, (id) => connections.client(id), operations, wheels.commander)
 
 // Camera captures over the devices of the open connections, their frames entering the image store, dithering between
-// their frames and blocking the light with the dark filter when their request asks for it.
-const captures = new CameraCaptures(connections.devices, (id) => connections.client(id), operations, images, captureFrames, publish, undefined, dithering, darkFilters)
+// their frames and blocking the light with the dark filter when their request asks for it, and failing a LIGHT capture
+// whose mount the Mount Limits stopped.
+const captures = new CameraCaptures(connections.devices, (id) => connections.client(id), operations, images, captureFrames, publish, undefined, dithering, darkFilters, mountLimits)
 
 // Dome slaving by Nebulosa: the domes turned with their mounts, which hold every frame of the cameras they gate, whatever
 // tool takes it, until the slit is on the telescope.

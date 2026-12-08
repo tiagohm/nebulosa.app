@@ -121,6 +121,22 @@ test('while a frame is measured only the newest waits, the frames it replaced ar
 	warn.mockRestore()
 })
 
+test('a disposed service measures no frame, neither the one that waited nor one Live Stacking answers late', async () => {
+	const answer = Promise.withResolvers<FrameMeasurement | undefined>()
+	const { sink, measuring, service } = unit(new Map([['s:3', answer.promise]]))
+
+	sink().captured(frame(1), bytes())
+	sink().captured(frame(2), bytes())
+	sink().captured(frame(3), bytes())
+	expect(measuring).toHaveLength(1)
+
+	service[Symbol.dispose]()
+	measuring[0].resolve(measurement(10))
+	answer.resolve(undefined)
+	await Bun.sleep(50)
+	expect(measuring).toHaveLength(1)
+})
+
 // Simulator connection with its camera connected, its captures, frame registry, and Frame Metrics.
 async function simulator() {
 	const manager = new ConnectionManager()

@@ -31,7 +31,7 @@ The wizard removes the trial and error of finding that exposure and the bookkeep
 - A session admitted under a reservation runs unattended: it is refused without a panel, or with several filters and no wheel, since a manual light or filter change waits for a person; without a wheel it takes its only filter as it is.
 - A published frame is never replaced or modified, and published frames stay whatever the session ends in.
 - A frame records the angle of the rotator the session snoops, which the [Calibration Library](calibration-library.md) matches flats to lights by.
-- A light the session switched on is switched off, and a cover it closed is opened again, once the session ended; what could not be restored is reported.
+- A light the session switched on is switched off, and a cover it closed is opened again, before the session releases them, also while a caller pauses its reservation; what could not be restored, such as under a reservation its holder gave up, is reported.
 - Without a wheel, the filter name only names the files and the session; it is not written into the FITS header.
 - Sessions live in memory and do not survive a restart; the trained flat values do.
 - A trained value belongs to one configuration: the camera and panel, the filter name, binning, gain, offset, readout mode, the search, and the brightness or exposure that stays fixed. A filter starts its search at it, and when that first trial lands in the target no search follows; otherwise the search goes on from it. Every filter that completes trains its configuration again, and a panel without equipment trains nothing.

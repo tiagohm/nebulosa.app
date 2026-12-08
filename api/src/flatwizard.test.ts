@@ -621,6 +621,24 @@ describe('Flat Wizard brightness search and admission', () => {
 		expect(await flatWizard.interrupt(admitted.sessionId)).toBeFalse()
 	})
 
+	test('a session whose reservation its holder drained to pause switches the light off and opens the cover inside it', async () => {
+		const { id, cameraId, flatWizard, operations, camera, wheel, wheelDevice, panel, panelDevice, cover, coverDevice, directory } = await setup()
+		const invocation = reserve(operations, camera, wheel, panel, cover)
+		const body = request(directory, { filters: [filter({ slot: 1, count: 5, brightness: 40 })], wheel: wheelDevice, panel: panelDevice, cover: coverDevice })
+
+		const admitted = flatWizard.admit(id, cameraId, body, invocation)
+		if (!admitted.ok) throw new Error(admitted.error)
+		await waitUntil(() => panel.enabled && cover.parked)
+		await operations.coordinator.drainByReservationOwner(invocation.reservation.token.owner)
+
+		const ended = await admitted.ended
+		expect(ended).toMatchObject({ sessionId: admitted.sessionId, state: 'cancelled' })
+		expect(ended.cleanupWarning).toBeUndefined()
+		expect(panel.enabled).toBeFalse()
+		expect(cover.parked).toBeFalse()
+		expect(operations.arbiter.availability(resourceKey(panel))).toBe('reserved')
+	})
+
 	test('a session under a reservation that would wait for a person is refused', async () => {
 		const { id, cameraId, flatWizard, operations, camera, panel, panelDevice, directory } = await setup()
 		const invocation = reserve(operations, camera, panel)

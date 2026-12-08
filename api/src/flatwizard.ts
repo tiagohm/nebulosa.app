@@ -5,7 +5,7 @@ import { TIMEZONE } from 'nebulosa/src/astronomy/time/temporal'
 import type { CoverCommander } from 'nebulosa/src/devices/commanders/cover'
 import type { FlatPanelCommander } from 'nebulosa/src/devices/commanders/flatpanel'
 import type { Camera, Cover, FlatPanel, Focuser, Wheel } from 'nebulosa/src/devices/indi/device'
-import { failedOperationResult, type OperationContext, type OperationFailureReason, type OperationHandle, type OperationResult, successfulOperationResult } from 'nebulosa/src/devices/orchestration/operation'
+import { failedOperationResult, type OperationContext, type OperationFailureReason, type OperationHandle, type OperationResult, type OperationScope, successfulOperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { abortableDelay, abortReason } from 'nebulosa/src/devices/orchestration/operation.wait'
 import { type ResourceRequest, resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { estimateFlatBrightness, estimateFlatExposure } from 'nebulosa/src/imaging/analysis/flat/exposure'
@@ -613,7 +613,7 @@ export class FlatWizardSessions {
 
 		this.#sessions.adopt(key, session, record.operationId)
 
-		void this.operations.follow(settledResult(session.handle!.result).then((result) => this.#ended(session, devices, result)))
+		void this.operations.follow(settledResult(session.handle!.result).then((result) => this.#ended(session, result)))
 		return admitted(session, false)
 	}
 
@@ -657,6 +657,8 @@ export class FlatWizardSessions {
 		for (const device of [devices.camera, devices.wheel, devices.focuser, devices.panel, devices.cover]) if (device) resources.set(resourceKey(device), { key: resourceKey(device), device })
 
 		return this.operations.scope(session.invocation).start<void>('flatWizardSession', Array.from(resources.values()), async (context) => {
+			// Registered first, so it runs last, once the session's own work stopped, and before the devices are released.
+			context.onCleanup((scope) => this.#restore(session, devices, scope))
 			const { request, sessionId } = session.summary
 			const directory = flatsDirectory(request, this.capturesDir)
 			// Staging lives in the flats directory, so publishing a frame is a link on the same file system.
@@ -1153,32 +1155,34 @@ export class FlatWizardSessions {
 		}
 	}
 
-	// Records the end of a session: switches off the light it switched on, opens the cover it closed, then publishes
-	// its outcome. A device the session could not restore is reported in cleanupWarning.
-	async #ended(session: Session, { panel, cover }: SessionDevices, result: OperationResult<void>) {
+	// Switches off the light the session switched on and opens the cover it closed, through the restoring scope of its
+	// operation, which still holds them, also while a caller's reservation is drained; a reservation given up for good,
+	// a disconnection, or a command that fails leaves the device as it is, reported in cleanupWarning.
+	async #restore(session: Session, { panel, cover }: SessionDevices, scope: OperationScope) {
 		const warnings: string[] = []
 
 		if (session.lightOn && panel) {
-			// The operation released the panel, so the cleanup takes it again for itself; another operation that took
-			// it first, or a disconnection, leaves the light on.
-			const disabled = panel.connected && this.operations.admits(panel, session.invocation) ? await settledResult(this.panels.disable(this.operations.scope(session.invocation), panel)) : undefined
+			const disabled = panel.connected ? await settledResult(this.panels.disable(scope, panel)) : undefined
 			if (disabled?.ok) session.lightOn = false
 			else warnings.push(`The light of ${panel.name} was left on: ${disabled && !disabled.ok ? (disabled.error ?? disabled.reason) : 'the panel was not available'}`)
 		}
 
 		if (session.coverClosed && cover) {
-			// The light goes off first, so the cover never opens on a lit panel: a light left on keeps the cover closed. Like
-			// the light, the cover is taken again only if no other operation took it first and it is still connected.
+			// The light goes off first, so the cover never opens on a lit panel: a light left on keeps the cover closed.
 			if (session.lightOn && panel) warnings.push(`The cover ${cover.name} stayed closed because the panel light could not be confirmed off`)
 			else {
-				const opened = cover.connected && this.operations.admits(cover, session.invocation) ? await settledResult(this.covers.unpark(this.operations.scope(session.invocation), cover)) : undefined
+				const opened = cover.connected ? await settledResult(this.covers.unpark(scope, cover)) : undefined
 				if (opened?.ok) session.coverClosed = false
 				else warnings.push(`The cover ${cover.name} was left closed: ${opened && !opened.ok ? (opened.error ?? opened.reason) : 'the cover was not available'}`)
 			}
 		}
 
 		if (warnings.length > 0) this.#update(session, { cleanupWarning: warnings.join(' ') })
+	}
 
+	// Records the end of a session, once its operation restored the light and the cover (see #restore) and released the
+	// devices, and publishes its outcome.
+	#ended(session: Session, result: OperationResult<void>) {
 		const filters = session.summary.filters.map((filter) => (filter.state === 'calibrating' || filter.state === 'acquiring' ? { ...filter, state: 'cancelled' as const, candidateExposure: undefined, candidateBrightness: undefined } : filter))
 		if (result.ok) this.#update(session, { state: 'completed', filters, pending: undefined, endedAt: Date.now() })
 		else if (result.reason === 'aborted') this.#update(session, { state: 'cancelled', filters, pending: undefined, endedAt: Date.now() })

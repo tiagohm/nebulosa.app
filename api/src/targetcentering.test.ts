@@ -1046,4 +1046,32 @@ describe('composition', () => {
 		expect(summary().warnings.at(-1)).toStartWith(`${wheel.name} was left at`)
 		expect(wheel.position).toBe(0)
 	})
+
+	test('a session whose reservation its holder drained to pause returns the filter in place and stops the tracking it started', async () => {
+		const context = await setup()
+		const { sessions, id, cameraId, request, operations, camera, mount, withWheel, summary, commander } = context
+		const { wheel, focuser, wheelDevice, focuserDevice } = await withWheel(1, 20000)
+		expect(await commander.setTracking(operations.coordinator, mount, false)).toMatchObject({ ok: true })
+		await waitUntil(() => !mount.tracking)
+		const reserved = operations.arbiter.reserve(
+			{ id: 'composition', kind: 'test' },
+			[camera, mount, wheel, focuser].map((device) => ({ key: resourceKey(device), device })),
+		)
+		if (!reserved.ok) throw new Error('the devices could not be reserved')
+		disposables.push({ [Symbol.dispose]: () => reserved.reservation.release() })
+		const body = request({ capture: { ...request().capture, exposureTime: 30 }, solveFilter: { wheel: wheelDevice, slot: 0, focus: { focuser: focuserDevice, offsets: [0, 300, null] } } })
+
+		const admitted = await sessions.admit(id, cameraId, body, { reservation: reserved.reservation })
+		if (!admitted.ok) throw new Error(admitted.error)
+		await waitUntil(() => summary().step === 'exposing')
+		expect(summary().trackingStarted).toBeTrue()
+		expect(mount.tracking).toBeTrue()
+		await operations.coordinator.drainByReservationOwner(reserved.reservation.token.owner)
+
+		expect(await admitted.ended).toMatchObject({ state: 'cancelled', solveFilter: { slot: 0, returnSlot: 1, returned: true }, trackingStopped: true })
+		expect(summary().warnings).toEqual([])
+		expect(wheel.position).toBe(1)
+		expect(mount.tracking).toBeFalse()
+		expect(operations.reserves(wheel, { reservation: reserved.reservation })).toBeTrue()
+	})
 })

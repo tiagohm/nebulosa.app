@@ -42,6 +42,7 @@ What an operation is, who may hold a device, and how tools compose.
 - Only the services the [Capture–Sequencer Compatibility Report](capture-sequencer-compatibility-report.md) lists as ready accept an invocation; every other operation is manual and refused on a reserved device.
 - A reservation can take a device from a session that keeps running by naming it as guest: the device stays in the reservation when the guest lets it go, and only the guest may take it again, while manual commands stay refused.
   A paused capture lends its camera this way, and a suspended guiding run its mount and guide output.
+- A holder pausing its work drains its reservation, cancelling what runs inside it and keeping the devices; what an interrupted tool changed and must put back, such as a panel light, a cover, a filter, or the tracking, it restores in a cleanup of its operation, which the drain awaits, while a reservation given up for good refuses that restore and the tool reports it.
 - A reservation can be extended with more devices, and free devices can move between two live reservations at once.
   A reservation that lent devices to another this way is revoked with it, so it never takes back as its own what was revoked; and a holder can ask to be told its reservation was revoked, as the [Meridian Flip Executor](meridian-flip-executor.md) does to end its execution.
 

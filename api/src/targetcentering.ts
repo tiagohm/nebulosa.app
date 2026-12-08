@@ -77,8 +77,9 @@ import type { SkyObserver } from './sky/ephemeris'
 // solve faster than those of a narrowband one. The root operation then holds the wheel, and the focuser of the focus
 // offsets, with the camera: the wheel changes to the solve filter before the motion and back to the filter in place after
 // it, with the difference of the focus offsets both ways when both are known, else the wheel alone, which leaves the focus
-// where it was. A session that was stopped, failed, or blocked returns the filter once its operation released the devices,
-// inside its reservation when it has one; a session is ready for imaging only with the filter back in place.
+// where it was. A session that was stopped, failed, or blocked returns the filter in a cleanup of its operation, before the
+// devices are released, also while a caller pauses its reservation; a session is ready for imaging only with the filter back
+// in place. The tracking a session started and did not need is stopped the same way, in a cleanup of the motion.
 
 // What a session does:
 // - center: slews to the target when the mount stands farther than a correction may go, then corrects until a solution
@@ -735,7 +736,8 @@ export class TargetCenteringSessions {
 
 	// Runs a session: the root holds the camera, with the wheel and the focuser of a solve filter, changes to the solve filter,
 	// and stops guiding, and its child then holds the mount, and the rotator when it turns one, for all the work; the root
-	// returns the filter in place once the child ended, unless the session was stopped. The filter changes while guiding still
+	// returns the filter in place once the child ended, unless the session was stopped, and a cleanup of the root otherwise
+	// (see #restoreFilter). The filter changes while guiding still
 	// runs, which it does not need stopped, so the mount is unguided and unheld only between the stop and the child. Resolves
 	// what was verified; a Verify Only that measured out of tolerance succeeds with it, and a failed return leaves the
 	// verification as it was.
@@ -746,6 +748,7 @@ export class TargetCenteringSessions {
 		if (wheel) for (const resource of filterChangeResources(wheel, focuser)) resources.set(resource.key, resource)
 
 		return this.operations.scope(session.invocation).start<TargetCenteringVerification>('targetCenteringSession', Array.from(resources.values()), async (root) => {
+			root.onCleanup((scope) => this.#restoreFilter(session, scope))
 			const changed = await this.#changeToSolveFilter(session, root)
 			if (!changed.ok) return changed
 			const stopped = await this.#stopGuiding(session)
@@ -796,32 +799,43 @@ export class TargetCenteringSessions {
 		if (!returned.ok) this.#warn(session, `${wheel.name} could not return to ${solveFilter.returnName}: ${returned.error ?? returned.reason}`)
 	}
 
-	// Changes the wheel of a session that ended without returning it back to the filter in place, once its operation released
-	// the devices, and resolves once it ended. The change takes the wheel and the focuser again for itself, inside the
-	// reservation of the session when it has one; another operation that took one first, a disconnection, or a reservation
-	// that refuses the change leaves the wheel where it stands, with a warning.
-	async #restoreFilter(session: Session) {
+	// Changes the wheel of a session whose operation is ending without having returned it back to the filter in place, through
+	// the restoring scope of that operation, which still holds the wheel and the focuser, also while a caller's reservation is
+	// drained, and resolves once it ended. A disconnection, a reservation given up for good, or a change that fails leaves the
+	// wheel where it stands, with a warning.
+	async #restoreFilter(session: Session, scope: OperationScope) {
 		const { wheel, focuser } = session
 		const { solveFilter } = session.summary
 		if (!wheel || !solveFilter || solveFilter.returned !== undefined) return
 
-		if (!wheel.connected || (focuser && !focuser.connected) || !this.operations.admits(wheel, session.invocation) || (focuser && !this.operations.admits(focuser, session.invocation))) {
+		if (!wheel.connected || (focuser && !focuser.connected)) {
 			this.#sessions.update(session, { solveFilter: { ...solveFilter, returned: false } })
 			this.#warn(session, `${wheel.name} was left at ${solveFilter.name}; change it back to ${solveFilter.returnName}.`)
 			return
 		}
 
-		const restore = this.operations.scope(session.invocation).start<void>('targetCenteringFilterReturn', filterChangeResources(wheel, focuser), async (context) => {
+		const restore = scope.start<void>('targetCenteringFilterReturn', filterChangeResources(wheel, focuser), async (context) => {
 			await this.#returnFilter(session, context, true)
 			return successfulOperationResult(undefined)
 		})
 		const restored = await settledResult(restore.result)
 
-		// A return refused before it ran, such as inside a reservation its holder cancelled, recorded nothing.
+		// A return refused before it ran, such as inside a reservation its holder gave up, recorded nothing.
 		if (session.summary.solveFilter?.returned === undefined) {
 			this.#sessions.update(session, { solveFilter: { ...solveFilter, returned: false } })
 			this.#warn(session, `${wheel.name} was left at ${solveFilter.name}; change it back to ${solveFilter.returnName}${restored.ok ? '' : ` (${restored.error ?? restored.reason})`}.`)
 		}
+	}
+
+	// Stops the tracking the session started when its motion ends without success, through the restoring scope of the motion,
+	// which still holds the mount, also while a caller's reservation is drained. A mount that could not be confirmed stopped is
+	// left to the block of the session; a tracking that cannot be stopped is left on, with a warning.
+	async #stopTracking(session: Session, motion: OperationContext, scope: OperationScope) {
+		const { mount } = session
+		if (!motion.signal.aborted || (mount.connected && !isDeviceQuiescent(mount))) return
+		const stopped = !mount.tracking || (mount.connected && (await settledResult(this.commander.setTracking(scope, mount, false))).ok)
+		if (stopped) this.#sessions.update(session, { trackingStopped: true })
+		else this.#warn(session, `The tracking of ${mount.name} that the session started was left on.`)
 	}
 
 	// Stops the guiding the session found, keeping what it stopped so it is restored whatever comes next.
@@ -864,6 +878,7 @@ export class TargetCenteringSessions {
 			if (mode !== 'verifyOnly' && !mount.tracking) {
 				// Recorded before the command: a start stopped or timed out halfway may have left the mount tracking.
 				this.#sessions.update(session, { trackingStarted: true })
+				context.onCleanup((scope) => this.#stopTracking(session, context, scope))
 				const started = await this.commander.setTracking(context, mount, true)
 				if (!started.ok) return started
 			}
@@ -1104,14 +1119,13 @@ export class TargetCenteringSessions {
 		return { ...preparation, request: { ...preparation.request, hints: { ...preparation.request.hints, rightAscension, declination } } }
 	}
 
-	// Ends a session once its operation ended. The tracking a session started stays on only for a position it reached, and a mount
-	// that cannot be confirmed stopped keeps the session blocked.
+	// Ends a session once its operation ended, the filter and the tracking already restored by its cleanups (see #restoreFilter
+	// and #stopTracking). A mount that cannot be confirmed stopped keeps the session blocked.
 	async #operationEnded(session: Session, result: OperationResult<TargetCenteringVerification>) {
 		const { mount } = session
 		session.handle = undefined
 		session.guidingHold?.[Symbol.dispose]()
 		session.guidingHold = undefined
-		await this.#restoreFilter(session)
 
 		if (!result.ok && mount.connected && !isDeviceQuiescent(mount)) {
 			const guidingRestoration = session.suspensions.length > 0 ? 'failed' : 'notNeeded'
@@ -1125,13 +1139,6 @@ export class TargetCenteringSessions {
 		if (result.ok) return this.#finish(session, 'completed', result.value)
 
 		const failure = { reason: result.reason, ...(result.error !== undefined && { error: result.error }) }
-
-		if (session.summary.trackingStarted) {
-			const stopped = !mount.tracking || (mount.connected && this.operations.admits(mount, session.invocation) && (await settledResult(this.commander.setTracking(this.operations.scope(session.invocation), mount, false))).ok)
-			if (stopped) this.#sessions.update(session, { trackingStopped: true })
-			else this.#warn(session, `The tracking of ${mount.name} that the session started was left on.`)
-		}
-
 		return this.#finish(session, session.intent === 'stop' || result.reason === 'aborted' ? 'cancelled' : 'failed', NOTHING_VERIFIED, failure)
 	}
 

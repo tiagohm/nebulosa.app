@@ -14,7 +14,7 @@ import type { EnclosureDeclaration } from './equipment'
 import { IndiPropertyService } from './indi'
 import { MountCommands } from './mounts'
 import { OperationRegistry } from './operations'
-import { type SafetyArm, type SafetyEquipment, type SafetyEvent, SafetyInterlocks, type SafetyPolicy, SafetyService, type SafetyTransition } from './safety'
+import { type SafetyArm, type SafetyCommands, type SafetyEquipment, type SafetyEvent, SafetyInterlocks, type SafetyOptions, type SafetyPolicy, SafetyService, type SafetyTransition } from './safety'
 
 const disposables: Disposable[] = []
 
@@ -33,12 +33,15 @@ async function waitUntil(condition: () => boolean, timeout = 60000) {
 // Policy of the tests: short delays, every action but the warm-up.
 const POLICY: SafetyPolicy = { unsafeDelay: 0.2, safeDelay: 0.5, parkMount: true, closeCover: true, closeEnclosure: true, parkDome: true }
 
+// Guiding with no session running.
+const IDLE_GUIDING: SafetyCommands['guiding'] = { snapshot: () => ({ sessions: [] }), stop: () => Promise.resolve(new Response(null, { status: 204 })) }
+
 let tokens = 0
 const token = () => `token-${tokens++}`
 
 // Simulator connection with its mount, dome, cover, camera, and safety monitor connected, the services a shutdown
-// commands, and Safety over them.
-async function setup() {
+// commands, and Safety over them, with the timing and the guiding sessions a test may replace.
+async function setup(options: Partial<SafetyOptions> = {}, guiding: SafetyCommands['guiding'] = IDLE_GUIDING) {
 	const manager = new ConnectionManager()
 	disposables.push(manager)
 	const { id } = await manager.connect({ type: 'SIMULATOR' })
@@ -72,8 +75,7 @@ async function setup() {
 	const cooling = new CameraCooling(manager.devices, resolve, operations, cameras.commander)
 	disposables.push(mounts, domes, covers, cameras, cooling, indi)
 	const events: SafetyEvent[] = []
-	const guiding = { snapshot: () => ({ sessions: [] }), stop: () => Promise.resolve(new Response(null, { status: 204 })) }
-	const safety = new SafetyService(manager.devices, resolve, operations, { mounts, domes, covers, cooling, guiding }, interlocks, (event) => events.push(event), { tickInterval: 50, preemptTimeout: 10000, preemptInterval: 20, restTimeout: 60000 })
+	const safety = new SafetyService(manager.devices, resolve, operations, { mounts, domes, covers, cooling, guiding }, interlocks, (event) => events.push(event), { tickInterval: 50, preemptTimeout: 10000, preemptInterval: 20, restTimeout: 60000, ...options })
 	disposables.push(safety)
 	interlocks.bind(safety)
 	manager.listen((event) => safety.consume(event))
@@ -219,7 +221,7 @@ test('a roll-off roof stays open over a mount that is not parked, and the shutdo
 	expect(dome.shutterState).toBe('OPEN')
 }, 180000)
 
-test('a guarded device that is disconnected skips its steps, saying so, and leaves the shutdown incomplete', async () => {
+test('a guarded device disconnected when the shutdown reserved skips its steps, saying so, also once it reconnected', async () => {
 	const { id, client, safety, mount, cover, monitorId, condition, arm, transitions, open, devices } = await setup()
 	await open()
 	client.sendSwitch({ device: cover.name, name: 'CONNECTION', elements: { DISCONNECT: true } })
@@ -227,6 +229,10 @@ test('a guarded device that is disconnected skips its steps, saying so, and leav
 
 	safety.arm(id, monitorId, { ...devices, policy: { ...POLICY, closeEnclosure: false, parkDome: false } })
 	condition('UNSAFE')
+	// The cover reconnects while the mount parks, before its own step.
+	await waitUntil(() => arm()?.steps.find((step) => step.kind === 'parkMount')?.state === 'running', 120000)
+	client.sendSwitch({ device: cover.name, name: 'CONNECTION', elements: { CONNECT: true } })
+	await waitUntil(() => cover.connected)
 	await waitUntil(() => kinds(transitions()).includes('completed') || kinds(transitions()).includes('incomplete'), 120000)
 
 	expect(kinds(transitions())).toEqual(['unsafe', 'incomplete'])
@@ -440,3 +446,69 @@ test('a manual rotation of a declared roll-off roof is held to its interlocks, a
 		expect(await refused.json()).toMatchObject({ code: 'unsafe' })
 	}
 }, 60000)
+
+test('a shutdown that outlasts its episode reports its outcome in that episode, and the next one in its own', async () => {
+	const { id, operations, safety, camera, monitorId, condition, arm, transitions, devices } = await setup()
+	// A capture of the camera that takes its time to stop, keeping the first shutdown in its preemption.
+	const stopped = Promise.withResolvers<void>()
+	operations.coordinator.start('test.capture', [{ key: resourceKey(camera), device: camera }], async ({ signal }) => {
+		const aborted = Promise.withResolvers<void>()
+		signal.addEventListener('abort', () => aborted.resolve(), { once: true })
+		await aborted.promise
+		await stopped.promise
+		return { ok: true, value: undefined }
+	})
+
+	safety.arm(id, monitorId, { ...devices, policy: { ...POLICY, parkMount: false, closeCover: false, closeEnclosure: false, parkDome: false } })
+	condition('UNSAFE')
+	await waitUntil(() => arm()?.episode === 1 && arm()?.steps[0]?.state === 'running')
+
+	// The weather flaps: safe for a moment, then unsafe again, which starts the second episode.
+	condition('SAFE')
+	await waitUntil(() => arm()?.state === 'recovering')
+	condition('UNSAFE')
+	await waitUntil(() => arm()?.episode === 2)
+	stopped.resolve()
+
+	const outcomes = () => transitions().filter((transition) => transition.kind === 'completed' || transition.kind === 'incomplete')
+	await waitUntil(() => outcomes().length === 2, 60000)
+	expect(outcomes().map(({ kind, episode }) => [kind, episode])).toEqual([
+		['completed', 1],
+		['completed', 2],
+	])
+}, 120000)
+
+test('a preemption whose cleanups never end gives up at its timeout and still runs the steps on the free devices', async () => {
+	let stops = 0
+	// A guiding session on the camera whose stop never answers.
+	const guiding = {
+		snapshot: () => ({ sessions: [{ sessionId: 'guiding', active: true, camera: devices.cameras[0] }] }),
+		stop: () => {
+			stops++
+			return new Promise<Response>(() => {})
+		},
+	} as unknown as SafetyCommands['guiding']
+	const { id, operations, safety, mount, cover, camera, monitorId, condition, arm, transitions, open, devices } = await setup({ preemptTimeout: 200 }, guiding)
+	await open()
+
+	// A tool holding the camera under its reservation, whose cancellation never ends.
+	const reserved = operations.arbiter.reserve({ id: 'tool', kind: 'test' }, [{ key: resourceKey(camera), device: camera }])
+	if (!reserved.ok) throw new Error('not reserved')
+	operations.coordinator.reservedScope(reserved.reservation).start('test.stuck', [{ key: resourceKey(camera), device: camera }], () => new Promise<OperationResult<undefined>>(() => {}))
+	await waitUntil(() => operations.arbiter.availability(resourceKey(camera)) === 'leased')
+
+	safety.arm(id, monitorId, { ...devices, policy: { ...POLICY, closeEnclosure: false, parkDome: false } })
+	condition('UNSAFE')
+	await waitUntil(() => kinds(transitions()).includes('completed') || kinds(transitions()).includes('incomplete'), 120000)
+
+	expect(stops).toBe(1)
+	expect(kinds(transitions())).toEqual(['unsafe', 'incomplete'])
+	expect(arm()?.steps.map(({ kind, state }) => [kind, state])).toEqual([
+		['preempt', 'failed'],
+		['stopTracking', 'done'],
+		['parkMount', 'done'],
+		['closeCover', 'done'],
+	])
+	expect(arm()?.steps[0].reason).toContain(camera.name)
+	expect([mount.parked, cover.parked]).toEqual([true, true])
+}, 180000)

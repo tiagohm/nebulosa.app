@@ -9,7 +9,7 @@ import type { EnclosureDeclaration, EquipmentRegistry } from './equipment'
 import type { GuidingSessions } from './guiding'
 import { errorResponse } from './http'
 import type { MountCommands } from './mounts'
-import type { OperationDevice, OperationRegistry, ToolInvocation } from './operations'
+import { type OperationDevice, type OperationRegistry, type ToolInvocation, within } from './operations'
 import { armedSafety, evaluateSafety, type SafetyMemory, type SafetyState } from './safety.policy'
 import type { ServerEvent } from './websocket'
 
@@ -322,6 +322,14 @@ interface GuardedDevice {
 	readonly device: OperationDevice
 }
 
+// Why a guarded device was left out of the reservation of a shutdown, and what that makes of its steps.
+interface LeftOut {
+	// skipped for a device absent or disconnected, failed for one held by another operation.
+	readonly state: SafetyStepState
+	// Why, meant for people.
+	readonly reason: string
+}
+
 // Kind of the reservation owner of a shutdown, whose devices another shutdown waits for instead of taking them.
 const SAFETY_OWNER_KIND = 'safety'
 
@@ -553,11 +561,18 @@ export class SafetyService implements Disposable {
 		mark(0, held.length === 0 ? 'done' : 'failed', held.length === 0 ? undefined : `Still held by another operation: ${held.join(', ')}`)
 
 		const owner = { id: `safety:${entry.armId}:${episode}`, kind: SAFETY_OWNER_KIND }
-		// Every guarded device nothing holds is reserved, also one still moving, which its step waits for.
-		const free = guarded.flatMap(({ type, device }) => {
+		// Every guarded device nothing holds is reserved, also one still moving, which its step waits for; why each other one
+		// was left out is recorded now, by device id, since it may reconnect or be freed before its step.
+		const free: Device[] = []
+		const left = new Map<string, LeftOut>()
+
+		for (const { type, device } of guarded) {
 			const found = findDevice(this, device.connectionId, type, device.deviceId)
-			return found?.connected && !this.#held(found) ? [found] : []
-		})
+			const why = this.#leftOut(type, found)
+			if (why) left.set(device.deviceId, why)
+			else if (found) free.push(found)
+		}
+
 		const reserved = this.operations.arbiter.reserve(
 			owner,
 			free.map((device) => ({ key: resourceKey(device), device })),
@@ -579,8 +594,8 @@ export class SafetyService implements Disposable {
 				const found = free.find((candidate) => candidate.id === device.deviceId)
 
 				if (!found) {
-					const left = this.#leftOut(step.kind, device)
-					mark(index, left.state, left.reason)
+					const why = left.get(device.deviceId) ?? { state: 'failed', reason: 'The device could not be reserved' }
+					mark(index, why.state, why.reason)
 					continue
 				}
 
@@ -598,19 +613,19 @@ export class SafetyService implements Disposable {
 			reservation?.release()
 		}
 
+		// The outcome belongs to the episode this shutdown serves, even when a later one started meanwhile.
 		const incomplete = entry.steps.filter((step) => step.state === 'failed' || step.state === 'skipped')
-		this.#transition(entry, incomplete.length === 0 ? 'completed' : 'incomplete', incomplete.length === 0 ? undefined : incomplete)
+		this.#transition(entry, incomplete.length === 0 ? 'completed' : 'incomplete', incomplete.length === 0 ? undefined : incomplete, episode)
 	}
 
-	// Returns why a step's device was left out of the shutdown's reservation: absent or disconnected, which skips the step
-	// (the hardware may still be open, so the shutdown stays incomplete), or held by an operation or a reservation, which
-	// fails it.
-	#leftOut(kind: SafetyStepKind, { connectionId, deviceId }: OperationDevice): { readonly state: SafetyStepState; readonly reason: string } {
-		const type = STEP_DEVICE_TYPES[kind]
-		const device = findDevice(this, connectionId, type, deviceId)
+	// Returns why a guarded device of a type, as found now, is left out of the shutdown's reservation, or undefined when it
+	// is free to reserve: absent or disconnected, which skips its steps (the hardware may still be open, so the shutdown
+	// stays incomplete), or held by an operation or a reservation, which fails them.
+	#leftOut(type: ManagedDeviceType, device: Device | undefined): LeftOut | undefined {
 		if (!device) return { state: 'skipped', reason: `The ${type} is not present` }
 		if (!device.connected) return { state: 'skipped', reason: `The ${type} is disconnected` }
-		return { state: 'failed', reason: 'The device is held by another operation' }
+		if (this.#held(device)) return { state: 'failed', reason: 'The device is held by another operation' }
+		return undefined
 	}
 
 	// Whether an operation or a reservation holds a device; one that only moves or exposes is not held.
@@ -646,12 +661,14 @@ export class SafetyService implements Disposable {
 			}
 			case 'parkMount': {
 				const mount = findDevice(this, connectionId, 'mount', deviceId)
-				if (mount?.parked) return { state: 'done' }
+				if (!mount?.connected) return { state: 'skipped', reason: 'The mount is disconnected' }
+				if (mount.parked) return { state: 'done' }
 				return await finished(mounts.admitPark(connectionId, deviceId, { token }, invocation))
 			}
 			case 'closeCover': {
 				const cover = findDevice(this, connectionId, 'cover', deviceId)
-				if (cover?.parked && !cover.parking) return { state: 'done' }
+				if (!cover?.connected) return { state: 'skipped', reason: 'The cover is disconnected' }
+				if (cover.parked && !cover.parking) return { state: 'done' }
 				return await finished(covers.admitClose(connectionId, deviceId, { token }, invocation))
 			}
 			case 'stopSlaving': {
@@ -675,13 +692,15 @@ export class SafetyService implements Disposable {
 			}
 			case 'parkDome': {
 				const dome = findDevice(this, connectionId, 'dome', deviceId)
-				if (dome?.parked) return { state: 'done' }
-				if (!dome?.canPark) return { state: 'unneeded', reason: 'The dome cannot park' }
+				if (!dome?.connected) return { state: 'skipped', reason: 'The dome is disconnected' }
+				if (dome.parked) return { state: 'done' }
+				if (!dome.canPark) return { state: 'unneeded', reason: 'The dome cannot park' }
 				return await finished(domes.admitPark(connectionId, deviceId, { token }, invocation))
 			}
 			case 'warmCamera': {
 				const camera = findDevice(this, connectionId, 'camera', deviceId)
-				if (!camera?.canSetTemperature || !policy.warm) return { state: 'unneeded', reason: 'The camera has no cooler to warm' }
+				if (!camera?.connected) return { state: 'skipped', reason: 'The camera is disconnected' }
+				if (!camera.canSetTemperature || !policy.warm) return { state: 'unneeded', reason: 'The camera has no cooler to warm' }
 				return await finished(cooling.admitWarm(connectionId, deviceId, { token, ...policy.warm }, invocation))
 			}
 			case 'preempt':
@@ -691,24 +710,24 @@ export class SafetyService implements Disposable {
 
 	// Takes the guarded devices back from whatever holds them: stops the guiding sessions on them, then cancels every
 	// operation holding one of them and revokes every reservation holding one, again until none is held or the preemption
-	// time ran out; a device that only moves or exposes is not held, and its step waits for it. Returns the names of the
-	// devices still held.
+	// time ran out; a device that only moves or exposes is not held, and its step waits for it. Each stop, cancellation, and
+	// revocation is awaited only for what is left of the preemption time, so a cleanup that never ends cannot keep the
+	// steps from running. Returns the names of the devices still held.
 	async #preempt(connectionId: string, guarded: readonly GuardedDevice[]): Promise<string[]> {
 		const devices = guarded.flatMap(({ type, device }) => findDevice(this, device.connectionId, type, device.deviceId) ?? [])
 		const ids = new Set(guarded.map(({ device }) => device.deviceId))
 		const { guiding } = this.commands
+		const deadline = performance.now() + this.options.preemptTimeout
 
 		for (const session of guiding.snapshot().sessions) {
 			const touches = session.camera.connectionId === connectionId && (ids.has(session.camera.deviceId) || (session.mount !== undefined && ids.has(session.mount.deviceId)))
-			if (session.active && touches) await guiding.stop(session.sessionId).catch((error: unknown) => console.warn('safety: a guiding session could not be stopped', error))
+			if (session.active && touches) await within(guiding.stop(session.sessionId), deadline - performance.now(), 'safety: a guiding session could not be stopped')
 		}
-
-		const deadline = performance.now() + this.options.preemptTimeout
 
 		for (;;) {
 			const held = devices.filter((device) => device.connected && this.#held(device))
 			if (held.length === 0 || performance.now() >= deadline) return held.map((device) => device.name)
-			await Promise.all(held.map((device) => this.#release(device)))
+			await within(Promise.all(held.map((device) => this.#release(device))), deadline - performance.now(), 'safety: a device could not be taken back')
 			if (held.every((device) => !device.connected || !this.#held(device))) continue
 			await Bun.sleep(this.options.preemptInterval)
 		}
@@ -729,9 +748,9 @@ export class SafetyService implements Disposable {
 		return undefined
 	}
 
-	// Records a transition of an arm and publishes it.
-	#transition(entry: ArmEntry, kind: SafetyTransitionKind, steps?: readonly SafetyStep[]) {
-		const transition: SafetyTransition = { transitionId: Bun.randomUUIDv7(), armId: entry.armId, connectionId: entry.connectionId, deviceId: entry.deviceId, kind, episode: entry.memory.episode, at: Date.now(), ...(steps && { steps }) }
+	// Records a transition of an arm in an episode, the arm's current one by default, and publishes it.
+	#transition(entry: ArmEntry, kind: SafetyTransitionKind, steps?: readonly SafetyStep[], episode: number = entry.memory.episode) {
+		const transition: SafetyTransition = { transitionId: Bun.randomUUIDv7(), armId: entry.armId, connectionId: entry.connectionId, deviceId: entry.deviceId, kind, episode, at: Date.now(), ...(steps && { steps }) }
 		entry.transitions.push(transition)
 		if (entry.transitions.length > TRANSITION_HISTORY) entry.transitions.shift()
 		this.publish({ type: 'safety:transition', transition })

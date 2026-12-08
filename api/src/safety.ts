@@ -300,6 +300,9 @@ interface ArmEntry {
 	readonly transitions: SafetyTransition[]
 }
 
+// Managed type of the device each step of a shutdown commands.
+const STEP_DEVICE_TYPES = { preempt: 'mount', stopTracking: 'mount', parkMount: 'mount', closeCover: 'cover', stopSlaving: 'dome', closeEnclosure: 'dome', parkDome: 'dome', warmCamera: 'camera' } as const satisfies Record<SafetyStepKind, ManagedDeviceType>
+
 // Device of a step, with the managed type it is resolved as.
 interface GuardedDevice {
 	readonly type: ManagedDeviceType
@@ -519,8 +522,14 @@ export class SafetyService implements Disposable {
 				if (index === 0) continue
 				const device = step.device!
 
-				if (!invocation || !free.some((found) => found.id === device.deviceId)) {
-					mark(index, 'failed', 'The device is held by another operation')
+				if (!invocation) {
+					mark(index, 'failed', 'The devices could not be reserved')
+					continue
+				}
+
+				if (!free.some((found) => found.id === device.deviceId)) {
+					const left = this.#leftOut(step.kind, device)
+					mark(index, left.state, left.reason)
 					continue
 				}
 
@@ -536,6 +545,19 @@ export class SafetyService implements Disposable {
 		this.#transition(entry, incomplete.length === 0 ? 'completed' : 'incomplete', incomplete.length === 0 ? undefined : incomplete)
 	}
 
+	// Returns why a step's device was left out of the shutdown's reservation: absent or disconnected, which skips the step
+	// (the hardware may still be open, so the shutdown stays incomplete); held by an operation or a reservation; or connected
+	// but not at rest (still moving or exposing, or a driver payload outstanding), which fails it.
+	#leftOut(kind: SafetyStepKind, { connectionId, deviceId }: OperationDevice): { readonly state: SafetyStepState; readonly reason: string } {
+		const type = STEP_DEVICE_TYPES[kind]
+		const device = findDevice(this, connectionId, type, deviceId)
+		if (!device) return { state: 'skipped', reason: `The ${type} is not present` }
+		if (!device.connected) return { state: 'skipped', reason: `The ${type} is disconnected` }
+		const { owner, reservationOwner } = this.operations.arbiter.snapshot(resourceKey(device))
+		if (owner !== undefined || reservationOwner !== undefined) return { state: 'failed', reason: 'The device is held by another operation' }
+		return { state: 'failed', reason: `The ${type} is not at rest` }
+	}
+
 	// Runs one step under the shutdown's reservation and resolves its outcome.
 	async #run(kind: SafetyStepKind, device: OperationDevice, policy: SafetyPolicy, invocation: ToolInvocation, token: string): Promise<{ readonly state: SafetyStepState; readonly reason?: string }> {
 		const { connectionId, deviceId } = device
@@ -544,7 +566,7 @@ export class SafetyService implements Disposable {
 		switch (kind) {
 			case 'stopTracking': {
 				const mount = findDevice(this, connectionId, 'mount', deviceId)
-				if (!mount?.connected) return { state: 'failed', reason: 'The mount is disconnected' }
+				if (!mount?.connected) return { state: 'skipped', reason: 'The mount is disconnected' }
 				if (!mount.tracking || !mount.canTracking) return { state: 'unneeded', reason: 'The mount was not tracking' }
 				return settled(await mounts.applyTracking(connectionId, deviceId, { enabled: false }, invocation))
 			}
@@ -565,7 +587,7 @@ export class SafetyService implements Disposable {
 			}
 			case 'closeEnclosure': {
 				const dome = findDevice(this, connectionId, 'dome', deviceId)
-				if (!dome?.connected) return { state: 'failed', reason: 'The dome is disconnected' }
+				if (!dome?.connected) return { state: 'skipped', reason: 'The dome is disconnected' }
 				// A roll-off roof without a shutter of its own, as INDI roll-off drivers have it, closes by parking.
 				const roof = this.enclosures.roofOf(connectionId, deviceId)
 				const byPark = roof !== undefined && (!dome.hasShutter || !dome.canSetShutter)

@@ -202,6 +202,26 @@ test('a roll-off roof stays open over a mount that is not parked, and the shutdo
 	expect(dome.shutterState).toBe('OPEN')
 }, 180000)
 
+test('a guarded device that is disconnected skips its steps, saying so, and leaves the shutdown incomplete', async () => {
+	const { id, client, safety, mount, cover, monitorId, condition, arm, transitions, open, devices } = await setup()
+	await open()
+	client.sendSwitch({ device: cover.name, name: 'CONNECTION', elements: { DISCONNECT: true } })
+	await waitUntil(() => !cover.connected)
+
+	safety.arm(id, monitorId, { ...devices, policy: { ...POLICY, closeEnclosure: false, parkDome: false } })
+	condition('UNSAFE')
+	await waitUntil(() => kinds(transitions()).includes('completed') || kinds(transitions()).includes('incomplete'), 120000)
+
+	expect(kinds(transitions())).toEqual(['unsafe', 'incomplete'])
+	expect(arm()?.steps.map(({ kind, state, reason }) => [kind, state, reason])).toEqual([
+		['preempt', 'done', undefined],
+		['stopTracking', 'done', undefined],
+		['parkMount', 'done', undefined],
+		['closeCover', 'skipped', 'The cover is disconnected'],
+	])
+	expect(mount.parked).toBeTrue()
+}, 180000)
+
 test('a disconnected monitor reads unsafe, disarming stops watching, and arming is idempotent', async () => {
 	const { id, client, safety, monitor, monitorId, arm, transitions, devices } = await setup()
 	const policy = { ...POLICY, unsafeDelay: 3600 }

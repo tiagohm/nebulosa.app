@@ -49,6 +49,7 @@ An unattended night needs one authority that closes the observatory when rain or
     - The steps run in order, and a failed one never stops the next.
     - Nothing is retried.
     - A device still held when the preemption times out is not commanded.
+    - A step on a guarded device that is absent or disconnected is skipped and says so; the shutdown is then incomplete, since the hardware may still be open.
 - **Roll-off roof**: a shutdown closes it only over mounts that report parked: by its shutter, or by parking when it has no shutter, as INDI roll-off drivers do. It never parks it otherwise.
 - **Weather interlock, while armed**: opening the guarded dome's shutter, or unparking a declared roll-off roof, is refused while the state is not safe. Closing is never refused, and a device no armed monitor guards is not interlocked.
 - **Mechanical interlock, always**: armed or not, and whoever sends the command, a reservation included:

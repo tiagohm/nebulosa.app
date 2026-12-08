@@ -524,6 +524,20 @@ describe('inventory', () => {
 		expect(registry.enclosureOf('dome')).toEqual({ kind: 'rollOffRoof', mounts: ['mount'] })
 		expect(registry.domesCovering('mount')).toEqual(['dome'])
 	})
+
+	test('a merge of a covered mount publishes the dome under a new revision, so a save from the old one conflicts', () => {
+		const { database, events, registry } = harness()
+		insertEquipment(database, 'dome', 'dome', 'Roof')
+		insertEquipment(database, 'mount', 'mount', 'EQ6')
+		insertEquipment(database, 'old', 'mount', 'Old EQ6')
+		expect(registry.save('dome', { name: 'Roof', enclosure: { kind: 'rollOffRoof', mounts: ['old', 'mount'] }, archived: false, revision: 1 })).toMatchObject({ status: 'saved' })
+		events.length = 0
+
+		expect(registry.merge('old', 'mount')).toMatchObject({ status: 'saved' })
+		expect(events).toContainEqual({ type: 'equipment:updated', equipment: expect.objectContaining({ id: 'dome', revision: 3, enclosure: { kind: 'rollOffRoof', mounts: ['mount'] } }) })
+		expect(registry.save('dome', { name: 'Roof', enclosure: { kind: 'rollOffRoof', mounts: ['old', 'mount'] }, archived: false, revision: 2 })).toMatchObject({ status: 'conflict' })
+		expect(harness(database).registry.enclosureOf('dome')).toEqual({ kind: 'rollOffRoof', mounts: ['mount'] })
+	})
 })
 
 describe('routes', () => {

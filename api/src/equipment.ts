@@ -708,11 +708,15 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 
 	// Merges two records of one physical device: the identities of the record of id and what was recorded against it move
 	// to the record of into, where the stores allow it (a setting both records hold keeps the one of into), and the record
-	// of id is deleted. Refused for an unknown record, and while both records are held by present devices.
-	merge(id: string, into: string): EquipmentOutcome<Equipment> {
+	// of id is deleted. Refused for an unknown record, and while both records are held by present devices. A dome whose roof
+	// covered the record of id is saved again at now (Unix ms) under a new revision, covering into, and published.
+	merge(id: string, into: string, now: number = this.#now()): EquipmentOutcome<Equipment> {
 		const records = this.#load()
 		if (id === into || !records.has(id) || !records.has(into)) return { status: 'notFound' }
 		if (this.#holder(id) && this.#holder(into)) return { status: 'present' }
+		// Domes whose roof covered the mount merged away, saved again under a new revision so an edit made from the previous
+		// one is refused rather than writing the merged mount back.
+		const roofs = Array.from(records.values()).filter((entry) => entry.enclosure?.mounts.includes(id))
 
 		this.database.write(() => {
 			const { db } = this.database
@@ -730,8 +734,11 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 			// A sense both records learned keeps the one of into; the other one names a record that no longer exists.
 			db.query('DELETE FROM rotator_senses WHERE instr(equipment_key, ?) > 0').run(id)
 			db.query("UPDATE pointing_models SET mount = json_set(mount, '$.equipmentId', ?) WHERE json_extract(mount, '$.equipmentId') = ?").run(into, id)
-			// A roof that covered the mount merged away covers the one it was merged into.
-			db.query('UPDATE equipment SET enclosure = replace(enclosure, ?, ?) WHERE instr(enclosure, ?) > 0').run(id, into, id)
+			// A roof that covered the mount merged away covers the one it was merged into, once.
+			for (const roof of roofs) {
+				const enclosure: EnclosureDeclaration = { ...roof.enclosure!, mounts: [...new Set(roof.enclosure!.mounts.map((mount) => (mount === id ? into : mount)))] }
+				db.query('UPDATE equipment SET enclosure = ?, revision = revision + 1, updated_at = ? WHERE equipment_id = ?').run(JSON.stringify(enclosure), now, roof.id)
+			}
 
 			for (const table of ['profile_preferences', 'profile_camera_settings']) {
 				for (const row of db.query<{ rowid: number; value: string }, [string]>(`SELECT rowid, value FROM ${table} WHERE instr(value, ?) > 0`).all(id)) {
@@ -745,8 +752,10 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 
 		this.#forget()
 		this.options.listener?.({ type: 'equipment:removed', id, mergedInto: into })
-		const kept = this.#published(this.#load().get(into)!)
+		const merged = this.#load()
+		const kept = this.#published(merged.get(into)!)
 		this.options.listener?.({ type: 'equipment:updated', equipment: kept })
+		for (const roof of roofs) this.options.listener?.({ type: 'equipment:updated', equipment: this.#published(merged.get(roof.id)!) })
 		this.#reresolve()
 		this.#publishProfiles()
 		return { status: 'saved', value: kept }

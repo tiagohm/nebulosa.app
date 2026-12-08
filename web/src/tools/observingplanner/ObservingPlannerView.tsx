@@ -20,7 +20,7 @@ import { AddToPlan } from './AddToPlan'
 import { AnalysisSection } from './AnalysisSection'
 import { DiscoverSection } from './DiscoverSection'
 import { FoldedNote } from './FoldedNote'
-import { analyze, loadPresets, MODE_LABELS, type NamedTarget, OBSERVING_MODES, OBSERVING_PLANNER_SECTIONS, type ObservingPlannerState, observingPlannerState, refreshAnalysis, SECTION_LABELS, selectMode, tonight } from './observingplanner'
+import { analyze, loadPresets, MODE_LABELS, type NamedTarget, nightKey, OBSERVING_MODES, OBSERVING_PLANNER_SECTIONS, type ObservingPlannerState, observingPlannerState, planningSite, refreshAnalysis, SECTION_LABELS, selectMode, tonight } from './observingplanner'
 import { PlanSection } from './PlanSection'
 
 // Observing Planner tool: the best targets of a night, the analysis of one target, and manual night plans, all computed by
@@ -49,7 +49,7 @@ export function ObservingPlanner() {
 		scroller.current?.scrollTo({ top: 0 })
 	}, [state.section])
 	const siteId = profile.activeSiteId
-	const key = location && JSON.stringify([location.latitude, location.longitude, location.elevation, location.timeZone, state.eveningDate, state.constraints])
+	const key = location && nightKey(planningSite(location), state.eveningDate, state.constraints)
 
 	useEffect(() => void loadPresets(observingPlannerState), [])
 

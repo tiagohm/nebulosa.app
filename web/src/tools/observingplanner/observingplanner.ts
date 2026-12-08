@@ -393,9 +393,10 @@ export function selectMode(state: ObservingPlannerState, mode: ObservingMode) {
 	if (state.presets) state.constraints = { ...state.presets.presets[mode] }
 }
 
-// Key of what a night's results depend on: the place, its zone, the evening, and the constraints; never the display zone.
-function nightKey(site: PlanningSite, eveningDate: string, constraints: ObservingConstraints) {
-	return JSON.stringify([site.latitude, site.longitude, site.elevation, site.timeZone, eveningDate, constraints])
+// Key of what a night's results depend on: the place, its zone, its horizon, the evening, and the constraints, either of
+// them absent until known; never the display zone.
+export function nightKey(site: PlanningSite, eveningDate: string | undefined, constraints: ObservingConstraints | undefined) {
+	return JSON.stringify([site.latitude, site.longitude, site.elevation, site.timeZone, site.horizon ?? [], eveningDate, constraints])
 }
 
 // Reads the first page of the catalog for the filter, or the next one with `more` while the listing shown is for the

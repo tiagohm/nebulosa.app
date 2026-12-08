@@ -216,6 +216,7 @@ describe('stale results', () => {
 		expect(discoveryStale(state, SITE)).toBe(true)
 		state.filter.text = ''
 		expect(discoveryStale(state, { ...SITE, latitude: 10 })).toBe(true)
+		expect(discoveryStale(state, { ...SITE, horizon: [{ azimuth: 0, altitude: 20 }] })).toBe(true)
 		expect(discoveryStale(state, undefined)).toBe(true)
 		expect(discoveryStale(createObservingPlannerState(), SITE)).toBe(false)
 	})

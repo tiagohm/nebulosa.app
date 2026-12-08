@@ -25,14 +25,24 @@ test('an event adds its sample once, keeps the latest ones, and the counters nev
 
 test('a refresh keeps the samples that arrived while it was in flight', async () => {
 	const state = newFrameMetricsRuntime()
+	const response = Promise.withResolvers<Response>()
+	const refreshing = refreshFrameMetrics(state, () => response.promise)
 	handleFrameMetricsEvent(state, { type: 'frameMetrics:updated', connectionId: 'c', deviceId: 'cam', counters: counters(3), sample: sample(3) })
-	const snapshot = { cameras: [{ connectionId: 'c', deviceId: 'cam', counters: counters(2, 1), samples: [sample(1), sample(2)] }] }
-	await refreshFrameMetrics(state, () => Promise.resolve(Response.json(snapshot)))
+	response.resolve(Response.json({ cameras: [{ connectionId: 'c', deviceId: 'cam', counters: counters(2, 1), samples: [sample(1), sample(2)] }] }))
+	await refreshing
 	expect(state.cameras['c:cam']).toEqual({ counters: counters(3, 1), samples: [sample(1), sample(2), sample(3)] })
 
 	// A failed request keeps the store.
 	await refreshFrameMetrics(state, () => Promise.resolve(new Response(null, { status: 500 })))
 	expect(state.cameras['c:cam'].samples).toHaveLength(3)
+})
+
+test('a snapshot of a restarted server forgets the cameras it no longer reports and their counters', async () => {
+	const state = newFrameMetricsRuntime()
+	handleFrameMetricsEvent(state, { type: 'frameMetrics:updated', connectionId: 'c', deviceId: 'cam', counters: counters(5, 3, 1), sample: sample(5) })
+	handleFrameMetricsEvent(state, { type: 'frameMetrics:updated', connectionId: 'c', deviceId: 'other', counters: counters(2), sample: sample(2, { deviceId: 'other' }) })
+	await refreshFrameMetrics(state, () => Promise.resolve(Response.json({ cameras: [{ connectionId: 'c', deviceId: 'cam', counters: counters(1), samples: [sample(1)] }] })))
+	expect(state.cameras).toEqual({ 'c:cam': { counters: counters(1), samples: [sample(1)] } })
 })
 
 test('the graph splits the HFD where a frame has none, and lists the filters in order', () => {

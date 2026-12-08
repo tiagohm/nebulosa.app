@@ -117,7 +117,9 @@ function TemperatureFit({ focuserId }: { readonly focuserId: string }) {
 	}, [focuserId, period, signature])
 
 	if (!fit) return null
-	const coefficient = fit.status === 'fitted' ? Math.round(fit.coefficient) : undefined
+	// The relation keeps whole steps per °C; a fit that rounds to 0 would switch the compensation off, so it is not offered.
+	const coefficient = fit.status === 'fitted' ? Math.round(fit.coefficient) || 0 : undefined
+	const useReason = coefficient === 0 ? 'The coefficient rounds to 0 steps/°C, which follows no temperature' : coefficient === saved ? 'The Temperature compensation relation holds this coefficient' : undefined
 
 	return (
 		<>
@@ -130,7 +132,7 @@ function TemperatureFit({ focuserId }: { readonly focuserId: string }) {
 						<DataRow label="Scatter">{`${formatFixed(fit.scatter, 0)} steps`}</DataRow>
 					</DataList>
 					<TemperatureFitChart fit={fit} />
-					<Button variant="secondary" disabled={coefficient === saved} title={coefficient === saved ? 'The Temperature compensation relation holds this coefficient' : undefined} onClick={() => setTemperatureCompensation(profileState, { coefficient })}>
+					<Button variant="secondary" disabled={useReason !== undefined} title={useReason} onClick={() => setTemperatureCompensation(profileState, { coefficient })}>
 						Use This Coefficient
 					</Button>
 				</>

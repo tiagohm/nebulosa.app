@@ -82,9 +82,11 @@ function sameDraft(a: Draft, b: Draft) {
 	return a.name === b.name && a.latitude === b.latitude && a.longitude === b.longitude && a.elevation === b.elevation && a.timeZone === b.timeZone && sameHorizon
 }
 
-// Returns the point a row of the horizon reads as, a comma read as the decimal dot.
+// Returns the point a row of the horizon reads as, a comma read as the decimal dot and an azimuth of 360° as 0°, north
+// again, as a horizon file reads it.
 function horizonPoint({ azimuth, altitude }: HorizonRow) {
-	return { azimuth: +azimuth.trim().replace(',', '.'), altitude: +altitude.trim().replace(',', '.') }
+	const degrees = +azimuth.trim().replace(',', '.')
+	return { azimuth: degrees === 360 ? 0 : degrees, altitude: +altitude.trim().replace(',', '.') }
 }
 
 // Returns the problem of a latitude or longitude typed, or undefined when it reads as one in range.

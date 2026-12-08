@@ -161,7 +161,8 @@ function useToolReadinessContext(): ToolReadinessContext {
 	const { arms } = useSnapshot(safetyState)
 	const setup = activeSetup(activeProfile(useSnapshot(profileState)))
 	const arm = setupSafetyArm(arms, setup.SAFETY_MONITOR?.equipmentId, safetyMonitor.device)
-	const now = useNow(arm !== undefined)
+	// The headline of Safety only counts a delay down while one runs.
+	const now = useNow(arm?.state === 'unsafePending' || arm?.state === 'recovering')
 	const device = mount.device
 	const key = device && monitorKey(device.connectionId, device.id)
 	const monitor = key ? monitors[key] : undefined

@@ -3,7 +3,9 @@ import { existsSync, mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { type FitsHeader, writeFits } from 'nebulosa/src/io/formats/fits/fits'
-import { bufferSink } from 'nebulosa/src/io/io'
+import { bufferSink, bufferSource } from 'nebulosa/src/io/io'
+import { measureFrame } from './framemetrics.analysis'
+import { readDigitalFrom } from './imagestacking.analysis'
 import { DEFAULT_LIVE_STACKING_RECIPE, LIVE_COVERAGE_FILE, LIVE_PRODUCT_FILE, LiveEngineError, type LiveEngineOutcome, LiveStackingEngine, LiveWorkerFailure, WorkerProcessor } from './livestacking.engine'
 
 const root = mkdtempSync(join(tmpdir(), 'nebulosa-livestacking-engine-'))
@@ -98,6 +100,14 @@ describe('live stacking engine', () => {
 		expect(b.measurement.stars).toBeGreaterThanOrEqual(9)
 		expect(engine.snapshot(a.cohortId)?.frames).toBe(2)
 		expect(second.retainedBytes).toBeGreaterThan(0)
+	})
+
+	test('a frame without masters is measured as Frame Metrics measures it, so its measurement stands for that one', async () => {
+		const bytes = await frame(FIELD_A, 0, 0, 1, 1)
+		const result = await new LiveStackingEngine(DEFAULT_LIVE_STACKING_RECIPE).integrate(await request('s:1', Promise.resolve(bytes)))
+		const raw = measureFrame(await readDigitalFrom(bufferSource(Buffer.from(bytes)), false)).metrics
+		expect(result.rawMetrics).toEqual(raw)
+		expect(raw.stars).toBeGreaterThan(0)
 	})
 
 	test('another filter stacks on the same field and keeps its own brightness', async () => {

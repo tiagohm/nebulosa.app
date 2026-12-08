@@ -7,10 +7,11 @@ import { debayer } from 'nebulosa/src/imaging/processing/debayer'
 import { registerStars } from 'nebulosa/src/imaging/processing/registration'
 import { type FrameAcceptanceResult, type FrameRejectionReason, LiveStacker, type LiveStackingField, liveStackerMemoryBytes, type StackingInterpolationMode, type StackingOptions, type StackingWeightingMode } from 'nebulosa/src/imaging/processing/stacker'
 import { measureSubframeQuality } from 'nebulosa/src/imaging/processing/subframe.selector'
-import { type DetectedStar, detectStars } from 'nebulosa/src/imaging/stars/detector'
+import type { DetectedStar } from 'nebulosa/src/imaging/stars/detector'
 import type { FitsHeader } from 'nebulosa/src/io/formats/fits/fits'
 import { bufferSource } from 'nebulosa/src/io/io'
 import { stableId } from './calibrationlibrary.compatibility'
+import { detectFrameStars, type FrameMetrics, frameMetricsOf } from './framemetrics.analysis'
 import { type AnalysisCalibration, calibrateLight, type CohortMasters, readCohortMasters, readDigital, readDigitalFrom } from './imagestacking.analysis'
 import { writePlanes } from './imagestacking.integration'
 
@@ -32,12 +33,6 @@ import { writePlanes } from './imagestacking.integration'
 
 // Candidates of a new field that must register onto one another before it is confirmed.
 export const FIELD_CONFIRMATION_FRAMES = 3
-
-// Stars detected per frame before keeping the brightest, as Image Stacking does.
-const DETECTED_STARS = 500
-
-// Smallest signal-to-noise ratio of a detected star, as Image Stacking uses.
-const DETECTION_MIN_SNR = 5
 
 // Stars kept per frame for registration, the brightest first, as Image Stacking keeps.
 const REGISTRATION_STARS = 100
@@ -142,6 +137,10 @@ export type LiveEngineOutcome =
 export interface LiveEngineResult {
 	readonly outcomes: readonly LiveEngineOutcome[]
 	readonly retainedBytes: number
+	// Aggregates of the frame integrated, as Frame Metrics measures a raw frame (frameMetricsOf), when it was measured without
+	// masters: the same frame Frame Metrics would measure, whose measurement it then takes. Absent for a calibrated frame and
+	// for one that could not be read.
+	readonly rawMetrics?: FrameMetrics
 }
 
 // A source of a color composition: a mono cohort with the linear correction applied to it first.
@@ -201,6 +200,8 @@ interface PreparedFrame {
 	// Brightest stars, in its pixel centers.
 	readonly stars: readonly DetectedStar[]
 	readonly measurement: LiveFrameMeasurement
+	// Aggregates of a frame measured without masters (LiveEngineResult.rawMetrics).
+	readonly rawMetrics?: FrameMetrics
 	// Source pixels whose flat was unusable, when there are any.
 	readonly mask?: Uint8Array
 	readonly maskedPixels: number
@@ -311,6 +312,13 @@ export class LiveStackingEngine {
 			return this.#result([{ frameId: frame.frameId, status: 'rejected', reason, detail: Error.isError(error) ? error.message : String(error) }])
 		}
 
+		const placed = this.#place(frame, prepared)
+		return prepared.rawMetrics ? { ...placed, rawMetrics: prepared.rawMetrics } : placed
+	}
+
+	// Rejects a measured frame of poor quality, or places it: on the field it registers onto, as the reference of a new
+	// field, or held as a candidate of one.
+	#place(frame: LiveEngineFrame, prepared: PreparedFrame): LiveEngineResult {
 		const { measurement } = prepared
 		const reject = (reason: LiveRejectionReason, detail: string): LiveEngineResult => this.#result([{ frameId: prepared.frameId, status: 'rejected', reason, detail, measurement }])
 
@@ -458,7 +466,7 @@ export class LiveStackingEngine {
 		}
 
 		const calibrated = calibrateLight(light, masters.masters)
-		const detected = detectStars(calibrated, { maxStars: DETECTED_STARS, minSNR: DETECTION_MIN_SNR })
+		const detected = detectFrameStars(calibrated)
 		const quality = measureSubframeQuality({ image: calibrated, stars: detected })
 		const image = calibrated.metadata.bayer ? debayer(calibrated) : calibrated
 		if (!image) throw new Error('The color frame could not be debayered')
@@ -473,7 +481,9 @@ export class LiveStackingEngine {
 			background: quality.estimatedBackground,
 		}
 
-		return { frameId: frame.frameId, segment: frame.segment, geometry: frame.geometry, image, stars, measurement, ...(mask && { mask }), maskedPixels: mask ? masters.maskedPixels : 0 }
+		// Without masters the frame is the one Frame Metrics measures, read and scaled alike (calibrateLight returns it as it is).
+		const rawMetrics = frame.calibration ? undefined : frameMetricsOf(detected.length, quality)
+		return { frameId: frame.frameId, segment: frame.segment, geometry: frame.geometry, image, stars, measurement, ...(rawMetrics && { rawMetrics }), ...(mask && { mask }), maskedPixels: mask ? masters.maskedPixels : 0 }
 	}
 
 	// Returns the masters of a calibration, read once and kept until another calibration is needed. Throws LiveEngineError

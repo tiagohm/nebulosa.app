@@ -231,6 +231,20 @@ describe('live stacking', () => {
 		expect(stacking.session(sessionId).skips).toMatchObject({ unknownFilter: 1, notLight: 1, metadata: 0 })
 	})
 
+	test('a frame admitted without masters gives its raw measurement, and a session with masters gives none', async () => {
+		const raw = setup()
+		raw.start()
+		await raw.deliver(captured('cap', 1), await fits(1, 1, { FILTER: 'Ha' }))
+		expect(await raw.stacking.rawMeasurement('cap:1')).toMatchObject({ filter: 'Ha', metrics: { stars: expect.any(Number), noise: expect.any(Number) } })
+		expect(raw.stacking.rawMeasurement('cap:1')).toBeUndefined()
+		expect(raw.stacking.rawMeasurement('cap:2')).toBeUndefined()
+
+		const calibrated = setup()
+		calibrated.start('t1', { calibration: { filters: { Ha: { dark: { masterId: 7, digest: 'abc' } } }, otherwise: 'uncalibrated' } })
+		await calibrated.deliver(captured('cap', 1), await fits(1, 1, { FILTER: 'OIII' }))
+		expect(calibrated.stacking.rawMeasurement('cap:1')).toBeUndefined()
+	})
+
 	test('frames of a filter without masters are skipped when asked, and chosen masters that no longer exist reject them', async () => {
 		const { stacking, sink, deliver, start } = setup()
 		const sessionId = start('t1', { calibration: { filters: { Ha: { dark: { masterId: 7, digest: 'abc' } } }, otherwise: 'skip' } })

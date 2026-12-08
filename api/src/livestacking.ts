@@ -12,6 +12,7 @@ import { type FileInspection, inspectFile, inspectHeader } from './calibrationli
 import type { CapturedFrame, CaptureFrameSink, CaptureOutputMode } from './captures'
 import type { DeviceRegistry } from './devices'
 import { type EquipmentResolver, NO_EQUIPMENT } from './equipment'
+import type { FrameMeasurement } from './framemetrics.analysis'
 import { errorResponse } from './http'
 import type { ImageInfo, ImageStore, LiveStackingProvenanceStack } from './images'
 import type { AnalysisCalibration } from './imagestacking.analysis'
@@ -441,6 +442,11 @@ function provenanceStack(session: Session, { fieldId, filter, acquisition, calib
 	return { filter, field, acquisition, ...(calibration && { calibration }), accepted, exposure, ...(temperature && { temperature }) }
 }
 
+// Whether a calibration chooses no master for any filter, so every frame it admits is measured raw.
+function uncalibrated({ filters }: LiveStackingCalibration) {
+	return Object.values(filters).every((chosen) => LIVE_MASTER_KINDS.every((kind) => !chosen[kind]))
+}
+
 // Returns the key of a view target.
 function viewKey(target: LiveStackingViewTarget) {
 	return 'cohortId' in target ? `cohort:${target.cohortId}` : `composite:${stableId(JSON.stringify(target.composition))}`
@@ -460,6 +466,9 @@ export class LiveStacking implements Disposable {
 	// Equipment each camera resolves to.
 	readonly #cameras: EquipmentResolver
 	readonly #detach: () => void
+	// Measurements of the admitted frames whose session chose no masters, by frame id, settled once the frame was measured
+	// raw (with the aggregates Frame Metrics measures) or ended without such a measurement (undefined).
+	readonly #raw = new Map<string, PromiseWithResolvers<FrameMeasurement | undefined>>()
 	#revision = 0
 	#opened?: Promise<void>
 
@@ -766,6 +775,15 @@ export class LiveStacking implements Disposable {
 	[Symbol.dispose]() {
 		this.#detach()
 		for (const session of this.#sessions.values()) this.#close(session, false)
+		for (const frameId of Array.from(this.#raw.keys())) this.#measured(frameId)
+	}
+
+	// Returns the raw measurement of a frame a session admitted without masters: a promise of the aggregates Frame Metrics
+	// would measure, as the frame is the same, or of undefined once it ended without being measured so (skipped, failed,
+	// unreadable). Undefined for a frame no session admitted, or one whose session chose masters, which measures another
+	// frame than the raw one.
+	rawMeasurement(frameId: string): Promise<FrameMeasurement | undefined> | undefined {
+		return this.#raw.get(frameId)?.promise
 	}
 
 	// Whether the frames of a camera are wanted: a session admits them, or is paused or failed and accounts for them.
@@ -786,6 +804,7 @@ export class LiveStacking implements Disposable {
 		const entry: FrameEntry = { frameId: frame.frameId, captureSessionId: frame.sessionId, outputMode, state: 'queued', awaitingFile: outputMode === 'preview-save', wheelSnooped: !!frame.request.snoop?.wheel, calibration: session.summary.calibration }
 		session.counters.received++
 		session.counters.queued++
+		if (uncalibrated(entry.calibration) && !this.#raw.has(entry.frameId)) this.#raw.set(entry.frameId, Promise.withResolvers())
 
 		if (session.phase === 'failed') return this.#finish(session, entry, 'deliveryFailed')
 		if (session.phase === 'paused') return this.#skip(session, entry, 'paused')
@@ -976,6 +995,8 @@ export class LiveStacking implements Disposable {
 			for (const [sessionId, bytes] of this.#integrating) if (sessionId !== session.summary.sessionId) others += bytes
 			this.#integrating.set(session.summary.sessionId, liveFrameGrowthBytes(metadata.width, metadata.height, metadata.channels, metadata.cfa !== undefined, pins.length))
 			const result = await session.processor.integrate({ frameId: entry.frameId, source, segment, geometry: geometryKeyOf(metadata), ...(pins.length > 0 && { calibration }), budget: this.memoryBudget - others })
+			const filterName = metadata.filter.value?.trim()
+			this.#measured(entry.frameId, result.rawMetrics && { metrics: result.rawMetrics, ...(filterName && { filter: filterName }) })
 			session.summary = { ...session.summary, retainedBytes: result.retainedBytes }
 			this.#settle(session, result.outcomes, entry)
 		} finally {
@@ -1054,8 +1075,17 @@ export class LiveStacking implements Disposable {
 
 		entry.state = 'finished'
 		entry.bytes = undefined
+		this.#measured(entry.frameId)
 		session.counters[result]++
 		this.#publish(session)
+	}
+
+	// Settles the raw measurement of a frame, once: its aggregates, or undefined when it ended without them.
+	#measured(frameId: string, measurement?: FrameMeasurement) {
+		const raw = this.#raw.get(frameId)
+		if (!raw) return
+		this.#raw.delete(frameId)
+		raw.resolve(measurement)
 	}
 
 	// Counts a skipped frame under its reason, then as skipped. processing says it was being integrated.

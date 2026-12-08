@@ -40,8 +40,9 @@ function frame(generation: number, patch: Partial<CaptureRequest> = {}): Capture
 	return { frameId: `s:${generation}`, sessionId: 's', generation, connectionId: 'c1', deviceId: 'cam', cameraName: 'Camera', time: generation, request }
 }
 
-// The service over a fake capture service, a measurer resolved by the test, and a recorder of the frame records.
-function unit() {
+// The service over a fake capture service, a measurer resolved by the test, a recorder of the frame records, and the raw
+// measurements of a fake Live Stacking, by frame id.
+function unit(live?: Map<string, Promise<FrameMeasurement | undefined>>) {
 	let sink: CaptureFrameSink | undefined
 	const measuring: { readonly source: FrameSource; readonly resolve: (measurement: FrameMeasurement) => void; readonly reject: (error: Error) => void }[] = []
 	const analyzer: FrameMeasurer = {
@@ -64,6 +65,7 @@ function unit() {
 		{ measured: (frameId) => void recorded.push(frameId) },
 		(event) => events.push(event),
 		analyzer,
+		live && { rawMeasurement: (frameId) => live.get(frameId) },
 	)
 	disposables.push(service)
 	return { sink: () => sink!, measuring, recorded, events, service }
@@ -210,3 +212,36 @@ test('a preview-only capture is measured from its bytes, and one that does not a
 	await waitUntil(() => second.events.some((event) => event.sample), 60000)
 	expect(second.events.find((event) => event.sample)?.sample?.metrics.stars).toBeGreaterThan(0)
 }, 90000)
+
+test('a frame Live Stacking measures raw is recorded from its measurement, and one it does not is measured here', async () => {
+	const answers = new Map<string, PromiseWithResolvers<FrameMeasurement | undefined>>([1, 2, 3].map((generation) => [`s:${generation}`, Promise.withResolvers()]))
+	const { sink, measuring, recorded, events } = unit(new Map(Array.from(answers, ([frameId, answer]) => [frameId, answer.promise])))
+
+	// A preview-only frame and a saved one wait for Live Stacking, which measures neither twice.
+	sink().captured(frame(1), bytes())
+	sink().captured(frame(2))
+	sink().captured(frame(3))
+	sink().saved('s:2', '/frames/2.fit')
+	expect(measuring).toHaveLength(0)
+
+	answers.get('s:1')!.resolve(measurement(30))
+	await waitUntil(() => recorded.length === 1)
+	expect(events.at(-1)).toMatchObject({ counters: { measured: 1, skipped: 0 }, sample: { frameId: 's:1', metrics: { stars: 30 } } })
+	expect(measuring).toHaveLength(0)
+
+	// A frame Live Stacking ends without a raw measurement, such as a calibrated one, is measured here: from its file, or once
+	// it is written.
+	answers.get('s:2')!.resolve(undefined)
+	answers.get('s:3')!.resolve(undefined)
+	await waitUntil(() => measuring.length === 1)
+	expect(measuring[0].source).toEqual({ kind: 'file', path: '/frames/2.fit' })
+	measuring[0].resolve(measurement(12))
+	sink().saved('s:3', '/frames/3.fit')
+	await waitUntil(() => measuring.length === 2)
+	expect(measuring[1].source).toEqual({ kind: 'file', path: '/frames/3.fit' })
+	measuring[1].resolve(measurement(14))
+
+	// A frame Live Stacking never admitted is measured here.
+	sink().captured(frame(4), bytes())
+	await waitUntil(() => measuring.length === 3)
+})

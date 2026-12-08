@@ -10,6 +10,11 @@ import { type FrameMeasurement, FrameMetricsAnalyzer, type FrameMetrics, type Fr
 // is counted as skipped, so the work never grows with the cadence of a loop. A frame that cannot be measured is counted as
 // failed and the next one is measured.
 //
+// A frame Live Stacking admits without masters is the very frame measured here, read, scaled, and detected alike, so it is
+// measured once: its aggregates come from Live Stacking (LiveStacking.rawMeasurement) and are recorded as this service's
+// own, outside its queue, since Live Stacking never drops a frame. A frame Live Stacking calibrates is another frame, never
+// shared: it is measured here, as is one Live Stacking ends without measuring.
+//
 // The latest samples of each camera, with the counters, stay in memory for the graph of the camera tab and for the
 // services that will act on them; every sample is also kept with the record of its frame (captureframes.ts), which a saved
 // frame keeps across restarts. Nothing is ever plate-solved here.
@@ -98,6 +103,18 @@ interface CameraMetrics {
 	counters: FrameMetricsCounters
 }
 
+// Raw measurements of the frames Live Stacking admits without masters (LiveStacking.rawMeasurement).
+export type RawFrameMeasurements = { readonly rawMeasurement: (frameId: string) => Promise<FrameMeasurement | undefined> | undefined }
+
+// Frame whose measurement Live Stacking may give, kept until it answers.
+interface SharedFrame {
+	readonly frame: CapturedFrame
+	// Bytes of a preview-only frame, measured here when Live Stacking answers none.
+	readonly bytes?: Uint8Array<ArrayBuffer>
+	// File of a saved frame, once written.
+	path?: string
+}
+
 // Measures frames: the analyzer of the service, replaceable by tests.
 export type FrameMeasurer = Pick<FrameMetricsAnalyzer, 'measure'> & Disposable
 
@@ -108,13 +125,18 @@ export class FrameMetricsService implements Disposable {
 	// Detaches the frame sink from the captures.
 	readonly #detach: () => void
 
+	// Frames Live Stacking may measure, by frame id.
+	readonly #shared = new Map<string, SharedFrame>()
+
 	// Creates the service: it listens to the light frames of captures, records each measurement with its frame in frames,
-	// and publishes every change to listener synchronously; analyzer measures the frames.
+	// and publishes every change to listener synchronously; analyzer measures the frames, and live gives the measurement of
+	// a frame Live Stacking measures raw.
 	constructor(
 		captures: Pick<CameraCaptures, 'listenFrames'>,
 		readonly frames: Pick<CaptureFrameRegistry, 'measured'>,
 		readonly listener: FrameMetricsListener,
 		readonly analyzer: FrameMeasurer = new FrameMetricsAnalyzer(),
+		readonly live?: RawFrameMeasurements,
 	) {
 		this.#detach = captures.listenFrames({
 			wants: (_connectionId, _deviceId, request) => wants(request),
@@ -142,8 +164,17 @@ export class FrameMetricsService implements Disposable {
 		this.analyzer[Symbol.dispose]()
 	}
 
-	// Takes a light frame: a preview-only one is queued with its bytes, a saved one waits for its file.
+	// Takes a light frame: one Live Stacking measures raw waits for its answer, a preview-only one is queued with its bytes,
+	// and a saved one waits for its file.
 	#captured(frame: CapturedFrame, bytes?: Uint8Array<ArrayBuffer>) {
+		const raw = this.live?.rawMeasurement(frame.frameId)
+
+		if (raw) {
+			this.#shared.set(frame.frameId, { frame, ...(bytes && { bytes }) })
+			void raw.then((measurement) => this.#answered(frame.frameId, measurement))
+			return
+		}
+
 		if (bytes) {
 			this.#enqueue({ frame, source: { kind: 'bytes', bytes } })
 			return
@@ -154,8 +185,15 @@ export class FrameMetricsService implements Disposable {
 		if (awaitingFile.size > MAX_AWAITING_FILES) awaitingFile.delete(awaitingFile.keys().next().value!)
 	}
 
-	// Queues a saved frame once its file was written.
+	// Queues a saved frame once its file was written, or keeps its file for a frame Live Stacking may measure.
 	#saved(frameId: string, path: string) {
+		const shared = this.#shared.get(frameId)
+
+		if (shared) {
+			shared.path = path
+			return
+		}
+
 		for (const camera of this.#cameras.values()) {
 			const frame = camera.awaitingFile.get(frameId)
 
@@ -169,7 +207,23 @@ export class FrameMetricsService implements Disposable {
 
 	// Forgets a saved frame whose write failed.
 	#forget(frameId: string) {
+		this.#shared.delete(frameId)
 		for (const camera of this.#cameras.values()) camera.awaitingFile.delete(frameId)
+	}
+
+	// Records the measurement Live Stacking gave of a frame, or measures the frame here when it gave none: with its bytes,
+	// its file, or once its file is written.
+	#answered(frameId: string, measurement: FrameMeasurement | undefined) {
+		const shared = this.#shared.get(frameId)
+		if (!shared) return
+		this.#shared.delete(frameId)
+		const { frame, bytes, path } = shared
+		const camera = this.#camera(frame.connectionId, frame.deviceId)
+
+		if (measurement) this.#record(camera, frame, measurement)
+		else if (bytes) this.#enqueue({ frame, source: { kind: 'bytes', bytes } })
+		else if (path) this.#enqueue({ frame, source: { kind: 'file', path } })
+		else camera.awaitingFile.set(frameId, frame)
 	}
 
 	// Measures a frame now, or keeps it as the one waiting, replacing and counting as skipped the frame that waited.

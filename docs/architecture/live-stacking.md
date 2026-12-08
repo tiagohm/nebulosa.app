@@ -25,6 +25,7 @@ Live Stacking gives that view, calibrated when the operator chooses masters, and
 - It never commands or holds a device; it slows Camera Acquisition only by delaying the next exposure while its small in-memory queue is full.
 - Every received frame is counted in exactly one outcome; a skipped frame is also counted by why it was skipped, and nothing else about a frame is kept.
 - Closing a stopped session, starting a new one for its camera, and a reset discard its stacks; only what was saved stays.
+- Each frame is measured after its calibration: the quality gate and the registration stars must see the frame that is stacked, without the hot pixels, amp glow, and dust shadows the masters remove. A frame of a session that chose no masters is measured raw, as [Frame Metrics](frame-metrics.md) measures it, which takes that measurement instead of measuring again.
 - The Calibration Library never chooses masters: a stack is calibrated only with masters chosen before its frames arrive, and no stack mixes calibrated and uncalibrated frames.
 - Retained memory of all sessions is bounded, nothing is evicted, and a new field, stack, or held frame beyond it is refused.
 - A failed worker loses the session's stacks, and the capture goes on.

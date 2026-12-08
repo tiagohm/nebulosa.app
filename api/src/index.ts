@@ -37,6 +37,7 @@ import { FocuserBacklashStore } from './focuserbacklash'
 import { createFocuserRoutes, FocuserCommands } from './focusers'
 import { createFocusOffsetCalibrationRoutes, FocusOffsetCalibrations } from './focusoffsetcalibration'
 import { createFrameMetricsRoutes, FrameMetricsService } from './framemetrics'
+import { FrameMetricsAnalyzer } from './framemetrics.analysis'
 import { createFramingRoutes, FramingService, FramingStore } from './framings'
 import { createHipsCutoutRoutes, HipsCutouts } from './framings.hips'
 import { createGuideOutputRoutes, GuideOutputCommands } from './guideoutputs'
@@ -1476,9 +1477,9 @@ const imageStacking = new ImageStacking(new ImageStackingStore(database), publis
 // service, calibrated with the masters of the Calibration Library, and integrated on a worker of their own per session.
 const liveStacking = new LiveStacking(captures, connections.devices, (id) => connections.client(id), calibrationLibrary, images, new LiveStackingStore(database), publish, { equipment })
 
-// Frame Metrics of the light frames of the captures that ask for them, measured on workers of its own and recorded with
-// their frames.
-const frameMetrics = new FrameMetricsService(captures, captureFrames, publish)
+// Frame Metrics of the light frames of the captures that ask for them, measured on workers of its own, or by Live Stacking
+// for a frame it takes without masters, and recorded with their frames.
+const frameMetrics = new FrameMetricsService(captures, captureFrames, publish, new FrameMetricsAnalyzer(), liveStacking)
 
 // Measures Flat Wizard frames in DN on a worker of its own.
 const flatWizardAnalyzer = new FlatWizardAnalyzer()

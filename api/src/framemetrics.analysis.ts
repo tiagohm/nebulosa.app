@@ -1,7 +1,7 @@
-import type { DigitalImage } from 'nebulosa/src/imaging/model/types'
+import type { DigitalImage, Image } from 'nebulosa/src/imaging/model/types'
 import { calibrationMasterImage } from 'nebulosa/src/imaging/processing/calibration'
-import { measureSubframeQuality } from 'nebulosa/src/imaging/processing/subframe.selector'
-import { detectStars } from 'nebulosa/src/imaging/stars/detector'
+import { measureSubframeQuality, type SubframeQualityMetrics } from 'nebulosa/src/imaging/processing/subframe.selector'
+import { type DetectedStar, detectStars } from 'nebulosa/src/imaging/stars/detector'
 import { textKeyword } from 'nebulosa/src/io/formats/fits/util'
 import { isXisf } from 'nebulosa/src/io/formats/xisf/xisf'
 import { bufferSource } from 'nebulosa/src/io/io'
@@ -12,13 +12,15 @@ import { runPooledWorkerJob, WorkerPool } from './workerjob'
 // Measurement of one light frame for Frame Metrics (framemetrics.ts), run on a worker of its own
 // (`framemetrics.worker.ts`): the frame is read in digital numbers from its file or from the bytes the driver sent,
 // normalized to the full scale of its sample format, and measured with the toolkit's star detector and subframe quality
-// metrics, the parameters Live Stacking measures its frames with. Only the aggregates leave the worker, so the main
-// thread never holds the pixels. Sizes are pixels of the frame; background and noise are fractions of its full scale.
+// metrics. Live Stacking detects the stars of its frames with detectFrameStars too, so a frame it takes without masters is
+// measured exactly as here and its aggregates (frameMetricsOf) stand for this measurement. Only the aggregates leave the
+// worker, so the main thread never holds the pixels. Sizes are pixels of the frame; background and noise are fractions of
+// its full scale.
 
-// Most stars detected in a frame, the toolkit's default and Live Stacking's.
+// Most stars detected in a frame, the toolkit's default.
 const DETECTED_STARS = 500
 
-// Smallest signal-to-noise ratio of a detected star, Live Stacking's.
+// Smallest signal-to-noise ratio of a detected star.
 const DETECTION_MIN_SNR = 5
 
 // Time a measurement may run, in milliseconds, before its worker is terminated.
@@ -75,20 +77,22 @@ function finite(value: number | undefined) {
 	return value !== undefined && Number.isFinite(value) ? value : undefined
 }
 
-// Measures a light frame read in digital numbers: the image normalized to the full scale of its sample format, its stars
-// detected, and the medians of their measures. Never answers Infinity or NaN.
-export function measureFrame(light: DigitalImage): FrameMeasurement {
-	const image = calibrationMasterImage(light, digitalFullScale(light.metadata.bitpix))
-	const stars = detectStars(image, { maxStars: DETECTED_STARS, minSNR: DETECTION_MIN_SNR })
-	const quality = measureSubframeQuality({ image, stars })
-	const hfd = stars.length > 0 ? finite(quality.medianHFD) : undefined
+// Detects the stars of a frame normalized to its full scale, the brightest first, as every measurement of a light frame
+// does: Frame Metrics and Live Stacking.
+export function detectFrameStars(image: Image): DetectedStar[] {
+	return detectStars(image, { maxStars: DETECTED_STARS, minSNR: DETECTION_MIN_SNR })
+}
+
+// Returns the aggregates of a frame from the number of its stars and the subframe quality measured over them. Never
+// answers Infinity or NaN; a median without stars is absent.
+export function frameMetricsOf(stars: number, quality: SubframeQualityMetrics): FrameMetrics {
+	const hfd = stars > 0 ? finite(quality.medianHFD) : undefined
 	const fwhm = finite(quality.medianFWHM)
 	const eccentricity = finite(quality.medianEccentricity)
-	const snr = stars.length > 0 ? finite(quality.medianSNR) : undefined
-	const filter = textKeyword(light.header, 'FILTER').trim()
+	const snr = stars > 0 ? finite(quality.medianSNR) : undefined
 
-	const metrics: FrameMetrics = {
-		stars: stars.length,
+	return {
+		stars,
 		...(hfd !== undefined && { hfd }),
 		...(fwhm !== undefined && { fwhm }),
 		...(eccentricity !== undefined && { eccentricity }),
@@ -96,7 +100,15 @@ export function measureFrame(light: DigitalImage): FrameMeasurement {
 		background: finite(quality.estimatedBackground) ?? 0,
 		noise: finite(quality.noise) ?? 0,
 	}
+}
 
+// Measures a light frame read in digital numbers: the image normalized to the full scale of its sample format, its stars
+// detected, and the medians of their measures.
+export function measureFrame(light: DigitalImage): FrameMeasurement {
+	const image = calibrationMasterImage(light, digitalFullScale(light.metadata.bitpix))
+	const stars = detectFrameStars(image)
+	const metrics = frameMetricsOf(stars.length, measureSubframeQuality({ image, stars }))
+	const filter = textKeyword(light.header, 'FILTER').trim()
 	return filter ? { metrics, filter } : { metrics }
 }
 

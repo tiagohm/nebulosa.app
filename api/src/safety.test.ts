@@ -171,6 +171,14 @@ test('an unsafe monitor shuts the observatory down in order once the unsafe dela
 	await waitUntil(() => arm()?.state === 'safe')
 	expect(kinds(transitions())).toEqual(['unsafe', 'completed', 'safe'])
 	expect([mount.parked, dome.shutterState]).toEqual([true, 'CLOSED'])
+
+	// An unsafe reading shorter than the unsafe delay is no episode, and the safe reading after it no recovery.
+	condition('UNSAFE')
+	await waitUntil(() => arm()?.state === 'unsafePending')
+	condition('SAFE')
+	await waitUntil(() => arm()?.state === 'safe')
+	expect(arm()?.episode).toBe(1)
+	expect(kinds(transitions())).toEqual(['unsafe', 'completed', 'safe'])
 }, 180000)
 
 test('the shutdown takes the devices back from a capture and from a tool holding a reservation', async () => {

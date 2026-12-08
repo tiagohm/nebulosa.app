@@ -512,7 +512,8 @@ export class SafetyService implements Disposable {
 		entry.equipmentId = equipmentId
 
 		if (wasAvailable && !available) this.#transition(entry, 'unavailable')
-		if (previous !== 'safe' && memory.state === 'safe' && memory.episode > 0) this.#transition(entry, 'safe')
+		// Only the end of a recovery is safe again: an unsafe reading shorter than the unsafe delay after it changed nothing.
+		if (previous === 'recovering' && memory.state === 'safe') this.#transition(entry, 'safe')
 		if (changed) this.#publishArm(entry)
 
 		if (shutdown) {

@@ -249,8 +249,8 @@ test('a revocation of a borrower revokes the reservation that lent it the device
 	expect(operations.arbiter.reservationOwnerOf(key)).toBeUndefined()
 	expect(lender.reservation.extend([]).ok).toBeFalse()
 	expect(operations.arbiter.acquire({ id: 'dither', kind: 'test' }, [{ key, device: mount }], lender.reservation.token).ok).toBeFalse()
-	// Nothing is left to take back, so the lender is not told busy forever.
-	expect(loan?.return()).toBeTrue()
+	// Nothing is left to take back, so the lender is not told busy forever, and it learns why.
+	expect(loan?.return()).toBe('revoked')
 	expect(operations.available(mount)).toBeTrue()
 })
 
@@ -268,10 +268,10 @@ test('a loan given back returns the device to the lender, and not while the borr
 		return promise
 	})
 	await waitUntil(() => operations.arbiter.availability(key) === 'leased')
-	expect(loan.return()).toBeFalse()
+	expect(loan.return()).toBe('busy')
 
 	await held.cancel()
-	expect(loan.return()).toBeTrue()
+	expect(loan.return()).toBe('returned')
 	expect(operations.arbiter.reservationOwnerOf(key)?.id).toBe('capture')
 	lender.reservation.release()
 	borrower.reservation.release()
@@ -309,4 +309,37 @@ test('a revocation frees the devices no operation holds at once, while another o
 	arrived.resolve()
 	await revoking
 	expect(operations.available(camera)).toBeTrue()
+})
+
+test('a loan whose borrower was released is given back by reserving the devices again, unless another operation took one', async () => {
+	const { operations, mount } = await setup()
+	const key = resourceKey(mount)
+	const lender = operations.arbiter.reserve({ id: 'capture', kind: 'test' }, [{ key, device: mount }])
+	const borrower = operations.arbiter.reserve({ id: 'flip', kind: 'test' }, [])
+	if (!lender.ok || !borrower.ok) throw new Error('not reserved')
+	const loan = operations.lend(lender.reservation, borrower.reservation, [key])!
+	borrower.reservation.release()
+
+	const manual = hold(operations, mount)
+	await waitUntil(() => operations.arbiter.availability(key) === 'leased')
+	expect(loan.return()).toBe('busy')
+
+	await manual.cancel()
+	expect(loan.return()).toBe('returned')
+	expect(operations.arbiter.reservationOwnerOf(key)?.id).toBe('capture')
+	lender.reservation.release()
+})
+
+test('a loan of a lender its holder released has nothing left to take back', async () => {
+	const { operations, mount } = await setup()
+	const key = resourceKey(mount)
+	const lender = operations.arbiter.reserve({ id: 'capture', kind: 'test' }, [{ key, device: mount }])
+	const borrower = operations.arbiter.reserve({ id: 'flip', kind: 'test' }, [])
+	if (!lender.ok || !borrower.ok) throw new Error('not reserved')
+	const loan = operations.lend(lender.reservation, borrower.reservation, [key])!
+	lender.reservation.release()
+
+	expect(loan.return()).toBe('returned')
+	expect(operations.arbiter.reservationOwnerOf(key)?.id).toBe('flip')
+	borrower.reservation.release()
 })

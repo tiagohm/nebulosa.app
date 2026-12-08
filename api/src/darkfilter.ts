@@ -6,7 +6,7 @@ import { settleOnAbort } from 'nebulosa/src/observation/guiding/ditherer'
 import { type ClientResolver, type CommandErrorCode, type CommandRefusal, type DeviceContext, refusal, resolveConnected } from './commands'
 import type { DeviceRegistry } from './devices'
 import { slotName } from './focusoffsets'
-import type { OperationDevice, OperationRegistry, ToolInvocation } from './operations'
+import type { OperationDevice, OperationRegistry, ResourceLoanReturn, ToolInvocation } from './operations'
 
 // Dark filter of Camera Acquisition: the slot of the setup's Filter Wheel the operator designated in the Equipment Setup as
 // holding an opaque blank, which a DARK or BIAS capture moves the wheel to before its first frame and back to the slot it
@@ -69,11 +69,10 @@ export interface CaptureDarkFilterRestoration {
 
 // What the dark filter of a capture lent to another reservation, to give back before the capture's next frame.
 export interface CaptureDarkFilterLoan {
-	// Moves the wheel back to the reservation of the capture at once. Returns whether nothing is left to take back: true once
-	// it came back, or once the capture gave its reservation up or a revocation of the borrower revoked it too, and its moves
-	// are then refused; false while an operation of the borrower holds it, or once the borrower was released (see
-	// OperationRegistry.lend).
-	readonly return: () => boolean
+	// Moves the wheel back to the reservation of the capture at once, and answers how it went: returned once it came back or
+	// the capture gave its reservation up, revoked once a revocation of the borrower revoked it too, and its moves are then
+	// refused, and busy while an operation holds it (see OperationRegistry.lend).
+	readonly return: () => ResourceLoanReturn
 }
 
 // Outcome of lending the dark filter of a capture: the loan, absent when the capture reserved nothing of its own, or why

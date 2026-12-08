@@ -214,6 +214,40 @@ test('a capture lends the dark filter with its camera while paused, and moves th
 	expect(wheel.position).toBe(0)
 })
 
+test('a paused capture takes its dark filter back once the tool that borrowed it released its reservation', async () => {
+	const { operations, wheel, captures, session, request, admit } = await setup()
+	const reserved = operations.arbiter.reserve({ id: 'flip', kind: 'mount.meridianFlip' }, [])
+	if (!reserved.ok) throw new Error('reservation refused')
+	const capture = admit(request({ exposureMode: 'loop' }))
+	await waitUntil(() => (session()?.captured ?? 0) >= 1)
+	const suspended = await captures.suspendForMotion(capture.sessionId, { id: 'flip', holder: 'Meridian Flip Executor', reservation: reserved.reservation }, new AbortController().signal)
+	if (!('status' in suspended) || suspended.status !== 'suspended') throw new Error('not suspended')
+
+	// The tool gives its reservation up before the capture took anything back.
+	reserved.reservation.release()
+	const captured = session()!.captured
+	expect(suspended.handle.resume()).toBe('resumed')
+	await waitUntil(() => session()!.captured >= captured + 1)
+	expect(operations.arbiter.reservationOwnerOf(resourceKey(wheel))?.kind).toBe('camera.capture.darkFilter')
+
+	captures.stopSession(capture.sessionId)
+	expect(await capture.ended).toMatchObject({ phase: 'stopped', darkFilter: { state: 'restored' } })
+})
+
+test('a revocation of the tool that borrowed the dark filter of a paused capture ends the capture, failed with why', async () => {
+	const { operations, wheel, captures, session, request, admit } = await setup()
+	const reserved = operations.arbiter.reserve({ id: 'flip', kind: 'mount.meridianFlip' }, [])
+	if (!reserved.ok) throw new Error('reservation refused')
+	const capture = admit(request({ exposureMode: 'loop' }))
+	await waitUntil(() => (session()?.captured ?? 0) >= 1)
+	const suspended = await captures.suspendForMotion(capture.sessionId, { id: 'flip', holder: 'Meridian Flip Executor', reservation: reserved.reservation }, new AbortController().signal)
+	if (!('status' in suspended) || suspended.status !== 'suspended') throw new Error('not suspended')
+
+	await operations.revoke(wheel)
+	expect(suspended.handle.resume()).toBe('ended')
+	expect(await capture.ended).toMatchObject({ phase: 'failed', error: 'A revocation of Meridian Flip Executor took the filter wheel of its dark filter' })
+})
+
 test('a capture admitted under a reservation needs the wheel in it', async () => {
 	const { id, operations, captures, camera, cameraId, wheel, request } = await setup()
 	const cameraOnly = operations.arbiter.reserve({ id: 'tool', kind: 'test' }, [{ key: resourceKey(camera), device: camera }])

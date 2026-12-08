@@ -166,12 +166,16 @@ interface ReservationLoan {
 	readonly keys: readonly ResourceKey[]
 }
 
+// Answer of giving lent devices back: returned once the lender holds them again, or once it was released by its holder and
+// has nothing left to take back; revoked once a revocation took the lender, which then holds nothing and refuses its
+// holder; busy while an operation of the borrower, or one that took them once the borrower was released, still holds one.
+export type ResourceLoanReturn = 'returned' | 'revoked' | 'busy'
+
 // Devices a reservation lent another, as the lender holds the loan.
 export interface ResourceLoan {
-	// Moves the lent devices back to the lender at once. Returns whether nothing is left to take back: true once they came
-	// back, or once the lender was released or revoked, which can no longer take them; false while an operation of the
-	// borrower still holds one, or once the borrower was released, and then the devices stay where they are.
-	readonly return: () => boolean
+	// Moves the lent devices back to the lender at once, from the borrower while it lives, else by reserving them again
+	// once the borrower was released, and answers how it went (see ResourceLoanReturn). Busy may be asked again later.
+	readonly return: () => ResourceLoanReturn
 }
 
 // Whether a reservation was not released yet: extending one by nothing is refused only once it was released.
@@ -199,6 +203,8 @@ export class OperationRegistry implements Disposable {
 	readonly #loans = new Set<ReservationLoan>()
 	// What tells the holder of a reservation that a revocation took it, by reservation owner (see whenRevoked).
 	readonly #revocations = new Map<ResourceReservationOwner, VoidFunction>()
+	// Reservations a revocation took, so a loan they lent answers revoked (see lend).
+	readonly #revoked = new WeakSet<ResourceReservation>()
 
 	// Creates the registry over the devices of every open connection; listener receives every operation
 	// event synchronously.
@@ -337,9 +343,9 @@ export class OperationRegistry implements Disposable {
 
 		return {
 			return: () => {
-				const back = !live(lender) || this.arbiter.transfer(borrower, lender, keys).ok
-				if (back) this.#loans.delete(loan)
-				return back
+				const answer: ResourceLoanReturn = !live(lender) ? (this.#revoked.has(lender) ? 'revoked' : 'returned') : (live(borrower) ? this.arbiter.transfer(borrower, lender, keys) : lender.extend(keys.map((key) => ({ key })))).ok ? 'returned' : 'busy'
+				if (answer !== 'busy') this.#loans.delete(loan)
+				return answer
 			},
 		}
 	}
@@ -385,7 +391,10 @@ export class OperationRegistry implements Disposable {
 		// Cancelling closes every token for good before its first await, so nothing starts inside the reservations once they
 		// are released below.
 		const cancelled = Promise.all(revoked.map(({ token }) => this.coordinator.cancelByReservationOwner(token.owner)))
-		for (const reservation of revoked) reservation.release()
+		for (const reservation of revoked) {
+			this.#revoked.add(reservation)
+			reservation.release()
+		}
 		await cancelled
 	}
 

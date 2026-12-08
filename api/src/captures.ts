@@ -208,7 +208,8 @@ export interface CaptureSuspensionHandle {
 	// Final session once the capture ended, however it ended; never rejects.
 	readonly ended: Promise<CaptureSession>
 	// Takes the camera and the dither reservation back from the tool's reservation, still paused, at once: busy while an
-	// operation of the tool still holds one of them, ended once the capture ended.
+	// operation of the tool still holds one of them, ended once the capture ended, or once a revocation of the tool's
+	// reservation took what the capture lent it, which ends the capture failed.
 	readonly reclaim: () => 'reclaimed' | 'busy' | 'ended'
 	// Takes everything back and lets the capture go on with its next frame; busy or ended as reclaim. Once resumed, the
 	// handle does nothing more.
@@ -473,6 +474,8 @@ interface ActiveCapture {
 	suspension?: Suspension
 	// Whether its toolkit capture ended, so frames of the camera are no longer its own while it gives back what it held.
 	closed?: boolean
+	// Why a revocation that took what the capture lent while paused ended it, which fails the capture.
+	revoked?: string
 }
 
 // Mount Limits as a capture asks them: the limit a mount was stopped at, while it still does not track.
@@ -1003,7 +1006,8 @@ export class CameraCaptures implements Disposable {
 			// A dither interrupted by a stop or an abort no longer settles once the capture ended, and a pause ends with it.
 			const ended = { endedAt: Date.now(), exposure: undefined, delay: undefined, suspension: undefined, ...(capture.session.dither && { dither: { ...capture.session.dither, settling: false } }) }
 			// A frame that ended with the wheel away from the dark filter may hold light, so the capture did not do what it was asked.
-			if (result.ok && capture.darkFault) this.#update(capture, { phase: 'failed', reason: 'unexpectedState', error: capture.darkFault, ...ended })
+			if (capture.revoked) this.#update(capture, { phase: 'failed', reason: 'aborted', error: capture.revoked, ...ended })
+			else if (result.ok && capture.darkFault) this.#update(capture, { phase: 'failed', reason: 'unexpectedState', error: capture.darkFault, ...ended })
 			else if (result.ok) this.#update(capture, { phase: capture.session.stopping ? 'stopped' : 'completed', ...ended })
 			else this.#update(capture, { phase: result.reason === 'aborted' ? 'aborted' : 'failed', reason: result.reason, error: result.error, ...ended })
 			capture.ended.resolve(capture.session)
@@ -1163,19 +1167,21 @@ export class CameraCaptures implements Disposable {
 			sessionId: capture.session.sessionId,
 			generation: paused.generation,
 			ended: capture.ended.promise,
-			reclaim: () => (current() ? this.#reclaim(suspension) : 'ended'),
+			reclaim: () => (current() ? this.#reclaim(capture, suspension) : 'ended'),
 			resume: () => (current() ? this.#resume(capture, suspension) : 'ended'),
 			release: () => {
 				if (!current()) return 'ended'
-				const reclaimed = this.#reclaim(suspension)
-				this.#update(capture, { suspension: { holder: suspension.requester.holder, state: 'released' } })
+				const reclaimed = this.#reclaim(capture, suspension)
+				if (reclaimed !== 'ended') this.#update(capture, { suspension: { holder: suspension.requester.holder, state: 'released' } })
 				return reclaimed === 'reclaimed' ? 'released' : reclaimed
 			},
 		})
 	}
 
-	// Takes the camera and the dither reservation of a paused capture back from the tool, still paused.
-	#reclaim(suspension: Suspension): 'reclaimed' | 'busy' {
+	// Takes the camera and the dither reservation of a paused capture back from the tool, still paused. A revocation that took
+	// the tool's reservation revoked what the capture lent it too, whose dithers or dark filter moves would then be refused,
+	// so the capture ends, failed with why, instead of going on.
+	#reclaim(capture: ActiveCapture, suspension: Suspension): 'reclaimed' | 'busy' | 'ended' {
 		const paused = suspension.paused
 		if (paused === undefined) return 'busy'
 
@@ -1184,15 +1190,20 @@ export class CameraCaptures implements Disposable {
 			suspension.lent = false
 		}
 
-		if (suspension.loan) {
-			// A capture that finished already gave its dither reservation up; what was lent then goes with the tool's.
-			if (!suspension.loan.return()) return 'busy'
-			suspension.loan = undefined
-		}
+		for (const [loan, lent] of [
+			['loan', 'the mount and guide output of its dithers'],
+			['darkLoan', 'the filter wheel of its dark filter'],
+		] as const) {
+			const answer = suspension[loan]?.return()
+			if (answer === undefined) continue
+			if (answer === 'busy') return 'busy'
+			suspension[loan] = undefined
 
-		if (suspension.darkLoan) {
-			if (!suspension.darkLoan.return()) return 'busy'
-			suspension.darkLoan = undefined
+			if (answer === 'revoked') {
+				capture.revoked = `A revocation of ${suspension.requester.holder} took ${lent}`
+				void capture.handle?.cancel()
+				return 'ended'
+			}
 		}
 
 		return 'reclaimed'
@@ -1201,7 +1212,7 @@ export class CameraCaptures implements Disposable {
 	// Takes everything back and lets a paused capture go on with its next frame.
 	#resume(capture: ActiveCapture, suspension: Suspension): 'resumed' | 'busy' | 'ended' {
 		if (capture.session.endedAt !== undefined) return 'ended'
-		const reclaimed = this.#reclaim(suspension)
+		const reclaimed = this.#reclaim(capture, suspension)
 		if (reclaimed !== 'reclaimed') return reclaimed
 		if (!suspension.paused?.resume().ok) return 'busy'
 

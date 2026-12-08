@@ -17,7 +17,7 @@ import type { DeviceRegistry } from './devices'
 import type { GuidingSessions } from './guiding'
 import type { MeridianFlipService } from './meridianflip'
 import type { MountLimits } from './mountlimits'
-import type { OperationDevice, OperationRegistry, ToolInvocation } from './operations'
+import type { OperationDevice, OperationRegistry, ResourceLoanReturn, ToolInvocation } from './operations'
 
 // Automatic dithering of Camera Acquisition: the preflight, the device coordination, and the execution of the dithers a
 // capture asks for between its frames, by the method its request names and never another. The capture owns the
@@ -124,11 +124,10 @@ export interface CaptureDitherPlan {
 
 // What the dither reservation of a capture lent to another reservation, to give back before the capture dithers again.
 export interface CaptureDitherLoan {
-	// Moves the lent mount and guide output back to the reservation of the capture, at once. Returns whether nothing is left
-	// to take back: true once they came back, or once the capture gave its reservation up or a revocation of the borrower
-	// revoked it too, and its dithers are then refused; false while an operation of the borrower still holds one, or once the
-	// borrower was released (see OperationRegistry.lend).
-	readonly return: () => boolean
+	// Moves the lent mount and guide output back to the reservation of the capture, at once, and answers how it went:
+	// returned once they came back or the capture gave its reservation up, revoked once a revocation of the borrower revoked
+	// it too, and its dithers are then refused, and busy while an operation holds one (see OperationRegistry.lend).
+	readonly return: () => ResourceLoanReturn
 }
 
 // Outcome of lending the dither reservation of a capture: the loan, absent when the plan had nothing to lend, or why

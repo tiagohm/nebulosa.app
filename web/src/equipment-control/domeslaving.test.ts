@@ -46,4 +46,16 @@ describe('dome slaving mirror', () => {
 		expect(state.errors[domeSlavingKey('c', 'other')]).toContain('busy')
 		expect(state.pending).toEqual({})
 	})
+
+	test('the end of a slaving that arrives before the answer of its enable is not undone by it', async () => {
+		const state = newState()
+		const request = { mount: { connectionId: 'c', deviceId: 'mount' }, cameras: [], geometry: GEOMETRY }
+		const response = Promise.withResolvers<Response>()
+		const enabling = enableDomeSlaving(state, 'c', 'dome', request, () => response.promise)
+		handleDomeSlavingEvent(state, { type: 'domeSlaving:updated', connectionId: 'c', deviceId: 'dome', slaving: slaving() })
+		handleDomeSlavingEvent(state, { type: 'domeSlaving:updated', connectionId: 'c', deviceId: 'dome' })
+		response.resolve(Response.json(slaving()))
+		expect(await enabling).toBeTrue()
+		expect(state.slavings).toEqual({})
+	})
 })

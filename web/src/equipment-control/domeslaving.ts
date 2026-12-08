@@ -26,6 +26,10 @@ let updatedDuringRefresh: Set<string> | undefined
 // Generation of the latest snapshot request; an older response is dropped.
 let generation = 0
 
+// Number of events received for each domeSlavingKey, which tells a request whether an event, newer than its response,
+// arrived while it was in flight.
+const eventCounts = new Map<string, number>()
+
 // Key of a followed dome: the exact dome of an open connection.
 export function domeSlavingKey(connectionId: string, deviceId: string) {
 	return JSON.stringify([connectionId, deviceId])
@@ -70,6 +74,7 @@ export function handleDomeSlavingEvent(state: DomeSlavingMirror, event: ServerEv
 	if (event.type !== 'domeSlaving:updated') return
 	const key = domeSlavingKey(event.connectionId, event.deviceId)
 	updatedDuringRefresh?.add(key)
+	eventCounts.set(key, (eventCounts.get(key) ?? 0) + 1)
 	if (event.slaving) state.slavings[key] = event.slaving
 	else delete state.slavings[key]
 }
@@ -84,13 +89,15 @@ export async function disableDomeSlaving(state: DomeSlavingMirror, connectionId:
 	return await send(state, connectionId, deviceId, 'disable', undefined, 'The dome could not stop following the mount.', request)
 }
 
-// Sends a request of a dome, keeping it pending meanwhile and its failure in errors; an enabled slaving is applied at once.
+// Sends a request of a dome, keeping it pending meanwhile and its failure in errors; an enabled slaving is applied at once,
+// unless an event of the dome arrived meanwhile, which is newer, such as the end of a slaving that failed at once.
 async function send(state: DomeSlavingMirror, connectionId: string, deviceId: string, action: 'enable' | 'disable', body: object | undefined, failure: string, request: ApiFetch) {
 	const key = domeSlavingKey(connectionId, deviceId)
 	if (state.pending[key]) return false
 
 	state.pending[key] = action
 	delete state.errors[key]
+	const events = eventCounts.get(key)
 
 	try {
 		const response = await request(`/api/connections/${encodeURIComponent(connectionId)}/domes/${encodeURIComponent(deviceId)}/slaving/${action}`, body ? jsonInit('POST', body) : { method: 'POST' })
@@ -100,7 +107,10 @@ async function send(state: DomeSlavingMirror, connectionId: string, deviceId: st
 			return false
 		}
 
-		if (action === 'enable') state.slavings[key] = (await response.json()) as DomeSlaving
+		if (action === 'enable') {
+			const slaving = (await response.json()) as DomeSlaving
+			if (eventCounts.get(key) === events) state.slavings[key] = slaving
+		}
 		return true
 	} catch {
 		state.errors[key] = 'The server is unreachable.'

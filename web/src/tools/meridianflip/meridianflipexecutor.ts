@@ -46,10 +46,12 @@ export interface MeridianFlipFilters {
 
 // Returns what a flip goes through after the motion, as the server decides it: whether it solves with Target Centering,
 // with a main camera, to recenter or to infer the flip of a mount whose driver confirms no pier side; and whether it
-// refocuses with Auto Focus, asked for with a focuser, unless the capture it pauses takes DARK or BIAS frames.
+// refocuses with Auto Focus, asked for with a focuser. A capture it pauses that takes DARK or BIAS frames has no star, so
+// the flip neither solves nor refocuses then, and the server refuses a flip it could only infer.
 export function meridianFlipFollowUp(policy: Pick<MeridianFlipExecutorPolicy, 'recenterAfterFlip' | 'autofocusAfterFlip'>, mount: Pick<MeridianMountView, 'pierSide' | 'pierSideReported'> | undefined, camera: boolean, focuser: boolean, frameType: CaptureSettings['frameType'] | undefined) {
 	const confirmed = mount !== undefined && mount.pierSideReported && (mount.pierSide === 'EAST' || mount.pierSide === 'WEST')
-	return { centers: camera && (policy.recenterAfterFlip || !confirmed), refocus: policy.autofocusAfterFlip && focuser && frameType !== 'DARK' && frameType !== 'BIAS' }
+	const lightBlocked = frameType === 'DARK' || frameType === 'BIAS'
+	return { centers: camera && !lightBlocked && (policy.recenterAfterFlip || !confirmed), refocus: policy.autofocusAfterFlip && focuser && !lightBlocked }
 }
 
 // Returns why a flip cannot go through the filters it would use after the motion, or undefined: the solve filter of a

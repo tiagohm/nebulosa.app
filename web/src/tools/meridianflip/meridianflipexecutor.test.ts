@@ -203,13 +203,14 @@ describe('filters', () => {
 		expect(meridianFlipFilterBlocker({ solveFilter: 2, centers: false, refocus: false }, wheel, undefined, 2)).toBeUndefined()
 	})
 
-	test('a flip solves to recenter or to infer it, and never refocuses a dark or bias capture', () => {
+	test('a flip solves to recenter or to infer it, and never solves nor refocuses a dark or bias capture', () => {
 		const policy = { recenterAfterFlip: false, autofocusAfterFlip: true }
 		const reported = { pierSide: 'WEST', pierSideReported: true } as const
 		expect(meridianFlipFollowUp(policy, reported, true, true, 'LIGHT')).toEqual({ centers: false, refocus: true })
 		expect(meridianFlipFollowUp(policy, { ...reported, pierSideReported: false }, true, true, undefined)).toEqual({ centers: true, refocus: true })
 		expect(meridianFlipFollowUp(policy, { ...reported, pierSide: 'NEITHER' }, true, true, undefined).centers).toBeTrue()
-		expect(meridianFlipFollowUp({ ...policy, recenterAfterFlip: true }, reported, true, true, 'DARK')).toEqual({ centers: true, refocus: false })
+		expect(meridianFlipFollowUp({ ...policy, recenterAfterFlip: true }, reported, true, true, 'DARK')).toEqual({ centers: false, refocus: false })
+		expect(meridianFlipFollowUp(policy, { ...reported, pierSideReported: false }, true, true, 'BIAS')).toEqual({ centers: false, refocus: false })
 		expect(meridianFlipFollowUp({ ...policy, recenterAfterFlip: true }, reported, false, false, 'BIAS')).toEqual({ centers: false, refocus: false })
 	})
 })

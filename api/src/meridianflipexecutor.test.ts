@@ -307,14 +307,25 @@ test('the wheel Target Centering solves through joins the reservation, and only 
 	expect(unfiltered.centered.map(({ wheelReserved }) => wheelReserved)).toEqual([false])
 })
 
-test('Auto Focus is skipped after a flip that paused a capture of light-blocked frames', async () => {
+test('Target Centering and Auto Focus are skipped after a flip that paused a capture of light-blocked frames', async () => {
 	const context = await setup()
 	context.setCaptureFrameType('DARK')
 	const execution = await context.ended(context.execute('now', context.request({}, { autofocusAfterFlip: true })))
 
-	expect(execution.outcome).toMatchObject({ autofocus: 'skipped', captureRestoration: 'resumed', readyForImaging: 'ready' })
+	expect(execution.outcome).toMatchObject({ recentering: 'skipped', autofocus: 'skipped', captureRestoration: 'resumed', readyForImaging: 'ready' })
+	expect(execution.steps.find((step) => step.step === 'recentering')).toMatchObject({ outcome: 'skipped' })
 	expect(execution.steps.find((step) => step.step === 'autofocusing')).toMatchObject({ outcome: 'skipped' })
-	expect(context.calls).not.toContain('autofocus:reserved')
+	expect(context.calls.filter((call) => call.startsWith('center:') || call === 'autofocus:reserved')).toEqual([])
+})
+
+test('a flip that would be inferred from plate solutions refuses to move while it pauses a capture of light-blocked frames', async () => {
+	const context = await setup({ hasPierSide: false, pierSide: 'NEITHER' })
+	context.setCaptureFrameType('BIAS')
+	const execution = await context.ended(context.execute('now'))
+
+	expect(execution).toMatchObject({ state: 'failed', code: 'notEligible', verificationMode: 'inference' })
+	expect(execution.outcome).toMatchObject({ flipCommandCompleted: false, captureRestoration: 'resumed' })
+	expect(context.calls.filter((call) => call.startsWith('center:') || call.startsWith('flip:'))).toEqual([])
 })
 
 test('a flip without movement or side change is never retried and leaves the capture paused', async () => {

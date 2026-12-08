@@ -31,7 +31,7 @@ It composes the services that own each step instead of commanding devices itself
 - A flip is always sent, never corrected by a pointing model, and never repeated.
 - A flip is verified only by a pier side the driver reports; an inference from plate solutions is supporting evidence, never a mechanical confirmation.
 - Only an accepted flip goes on to recentering and Auto Focus, and the Executor alone suspends and restores guiding.
-- A paused capture of DARK or BIAS frames is never refocused for: it has no stars and may stand at the [Dark Filter](dark-filter.md), whose wheel it lends with its camera.
+- A paused capture of DARK or BIAS frames is never recentered nor refocused for: it has no stars and may stand at the [Dark Filter](dark-filter.md), whose wheel it lends with its camera; a flip that could only be inferred from plate solutions is refused while it pauses one.
 - A dome that follows the mount is waited for, within a bounded time, before anything measures; one that does not reach the slit fails the execution and leaves the capture paused. A dome that follows nothing is not waited for.
 - A flip that leaves the mount not tracking has it track again before anything measures or images; a mount that cannot fails the execution.
 - The capture resumes only when every step succeeded, or when the execution ended before the mount moved with guiding as the capture left it and the mount still tracking; otherwise it stays paused for the operator, and a flip motion that fails with the mount still moving leaves the execution blocked.

@@ -717,8 +717,10 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 		let recentering: MeridianFlipOutcome['recentering'] = 'skipped'
 		let autofocus: MeridianFlipOutcome['autofocus'] = 'skipped'
 		let captureSessionId: string | undefined
-		// Whether Auto Focus runs after the flip: as the policy says, but never for a capture of light-blocked frames, which has
-		// no star to focus on, may stand at the dark filter, and needs no focus.
+		// Whether the paused capture takes light-blocked frames, which have no star to solve or focus on, may stand at the dark
+		// filter, and need neither a centered target nor a focus: no Target Centering nor Auto Focus runs after the flip then.
+		let lightBlocked = false
+		// Whether Auto Focus runs after the flip: as the policy says, but never for a capture of light-blocked frames.
 		let refocus = policy.autofocusAfterFlip
 		// A cancel names any failure of the steps but a blocked mount, which needs the operator's eyes whatever stopped it.
 		const fail = (state: 'failed' | 'blocked' | 'cancelled', code: MeridianFlipExecutorErrorCode, error: string) => {
@@ -730,7 +732,10 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 			const running = this.#capture(setup)
 
 			if (running) {
-				if (running.request.frameType === 'DARK' || running.request.frameType === 'BIAS') refocus = false
+				if (running.request.frameType === 'DARK' || running.request.frameType === 'BIAS') {
+					lightBlocked = true
+					refocus = false
+				}
 				this.#step(session, 'waitingForBoundary')
 				captureSessionId = running.sessionId
 				const suspended = await this.services.captures.suspendForMotion(running.sessionId, { id: session.execution.sessionId, holder: HOLDER, reservation }, signal)
@@ -747,6 +752,11 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 				} else {
 					fail('cancelled', 'cancelled', 'The execution was cancelled while the capture finished its frame')
 				}
+			}
+
+			// A flip inferred from plate solutions needs frames of the sky, which a capture of light-blocked frames never takes.
+			if (!outcomeOf.failure && lightBlocked && session.execution.verificationMode === 'inference') {
+				fail('failed', 'notEligible', `${mount.name} reports no pier side, and the paused capture takes light-blocked frames, through which no plate solution can infer the flip`)
 			}
 
 			// Suspends the guiding of the setup into the reservation.
@@ -780,7 +790,7 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 			if (!outcomeOf.failure) {
 				this.#step(session, 'acquiringResources')
 				// Whether a Target Centering runs: the solve before the flip that infers it, or the recentering after it.
-				const centers = setup.camera !== undefined && (session.execution.verificationMode === 'inference' || policy.recenterAfterFlip)
+				const centers = setup.camera !== undefined && !lightBlocked && (session.execution.verificationMode === 'inference' || policy.recenterAfterFlip)
 				const devices = [
 					mount,
 					...[
@@ -899,7 +909,12 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 			}
 
 			// Recenters and refocuses, only once the flip is accepted.
-			if (!outcomeOf.failure && !signal.aborted && policy.recenterAfterFlip && setup.camera && request.centering) {
+			if (!outcomeOf.failure && !signal.aborted && policy.recenterAfterFlip && lightBlocked) {
+				this.#step(session, 'recentering')
+				this.#stepEnd(session, 'skipped', 'The paused capture takes light-blocked frames, through which nothing solves')
+			}
+
+			if (!outcomeOf.failure && !signal.aborted && policy.recenterAfterFlip && !lightBlocked && setup.camera && request.centering) {
 				this.#step(session, 'recentering')
 				const centered = await this.#center(session, 'center', invocation)
 				if (centered.blocked) fail('blocked', 'unknownResult', centered.error ?? 'Target Centering blocked')

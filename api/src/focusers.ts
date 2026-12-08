@@ -117,6 +117,8 @@ export class FocuserCommands implements DeviceHandler<Focuser>, Disposable {
 	// Compensator of each focuser whose compensated moves have a memory, by device object, so a reconnection,
 	// which creates new device objects, never inherits it.
 	readonly #compensations = new Map<Focuser, Compensation>()
+	// Receivers told of every Stop on a focuser before its operations are cancelled (see onStop).
+	readonly #stopListeners = new Set<(focuser: Focuser) => void>()
 
 	// Moves of a focuser in its logical counter with the saved backlash compensation, for composite features
 	// such as the autofocus; it holds the focuser in the scope it is given.
@@ -237,7 +239,16 @@ export class FocuserCommands implements DeviceHandler<Focuser>, Disposable {
 	async stop(connectionId: string, deviceId: string): Promise<Response> {
 		const focuser = findDevice(this, connectionId, 'focuser', deviceId)
 		if (!focuser) return notFound('Focuser')
+		for (const listener of this.#stopListeners) listener(focuser)
 		return await stopResponse(this.operations, focuser, () => this.#commander.stopMotion(focuser))
+	}
+
+	// Registers listener to be told, synchronously, of every Stop on a focuser before the operations holding it are
+	// cancelled, so a service can tell the operator's Stop apart from any other cancellation of its move. Returns the
+	// function that unregisters it.
+	onStop(listener: (focuser: Focuser) => void): VoidFunction {
+		this.#stopListeners.add(listener)
+		return () => this.#stopListeners.delete(listener)
 	}
 
 	// Responds with the backlash compensation of a focuser, connected or not, or 404.

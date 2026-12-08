@@ -45,9 +45,11 @@ A tube changes length as it cools, and its best focus moves with it, often by mo
     - A caller inside the process, such as a sequence that holds the focuser all night, can admit compensation under its reservation, which must hold the focuser.
     - The focuser is then free when no operation of that reservation holds it, and the moves run inside it.
     - It ends, with no warning, once the reservation no longer holds the focuser.
+    - A move cancelled by its holder pausing, or by a safety command taking the focuser back, ends nothing by itself; only Stop on the focuser does.
     - A compensation a person enabled leaves a reserved focuser alone, and is disabled before a caller admits its own.
 - **The reference:**
     - The reference is the temperature and position when compensation starts, and again after every completed Auto Focus.
+    - After an Auto Focus, the temperature is the one it read when it read the same thermometer, else what that thermometer reads then.
     - A move of the focuser made by anything else shifts the reference by the same steps, so the operator's move or a focus offset is kept, never undone.
 - **Bounds:** a correction below the smallest move waits until it grows; the total distance from the reference never exceeds the largest total.
 - **The model:**

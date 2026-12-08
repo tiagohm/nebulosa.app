@@ -1,10 +1,10 @@
-import type { FocuserMover } from 'nebulosa/src/devices/commanders/focuser'
 import type { Camera, Focuser } from 'nebulosa/src/devices/indi/device'
 import type { FailedOperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { type ClientResolver, type CommandRefusal, findDevice, refusal, refusalResponse, resolveConnected } from './commands'
 import type { DeviceRegistry } from './devices'
 import { type CompensationReference, compensationMoveRequired, compensationTarget, rebaseCompensation } from './focuscompensation.policy'
+import type { FocuserCommands } from './focusers'
 import { type OperationDevice, type OperationRegistry, settledResult, type ToolInvocation } from './operations'
 import { sourceTemperature, type TemperatureSource } from './temperature'
 import type { ServerEvent } from './websocket'
@@ -18,9 +18,12 @@ import type { ServerEvent } from './websocket'
 // capturer of the captures), it reads the thermometer and, when the focuser is free and has drifted by the minimum move,
 // moves it inside a short operation of its own, so a frame is never taken while it moves. A focuser held by Auto Focus, a
 // filter change, or any other operation is left alone for that frame. The reference (temperature and position) is set
-// when it is enabled and again by every Auto Focus of the focuser that completes; a move made by anything else shifts the
-// reference by the same steps, so it is kept rather than undone. A disconnection or removal of the focuser, Stop on it
-// during a move, or a move that fails ends it, as disabling it does; a failed move lets the frame go.
+// when it is enabled and again by every Auto Focus of the focuser that completes, with the temperature that Auto Focus read
+// when it read the same thermometer; a move made by anything else shifts the reference by the same steps, so it is kept
+// rather than undone. A disconnection or removal of the focuser, Stop on it during a move, or a move that fails ends it,
+// as disabling it does; a failed move lets the frame go. A move cancelled by anything but Stop on the focuser, such as a
+// sequence pausing the reservation it runs under or a safety command taking the focuser back, ends nothing: the focuser
+// is compensated again at the next frame, if it is still free to it.
 //
 // A caller inside the process, such as a sequence that holds the focuser for the whole night, can admit it under its
 // reservation instead: the focuser is then free when no operation holds it inside that reservation, its moves run inside
@@ -110,15 +113,20 @@ export class FocusCompensationService implements Disposable {
 	// Compensated focusers, by resource key of the focuser.
 	readonly #entries = new Map<string, CompensationEntry>()
 
-	// Creates the service over the devices of every open connection: operations runs the moves, mover moves the focusers with
-	// their backlash compensation, and publish receives every event synchronously.
+	// Stops listening to the Stop of the focusers.
+	readonly #unlisten: VoidFunction
+
+	// Creates the service over the devices of every open connection: operations runs the moves, focusers moves the focusers
+	// with their backlash compensation and tells of every Stop on one, and publish receives every event synchronously.
 	constructor(
 		readonly devices: DeviceRegistry,
 		readonly client: ClientResolver,
 		readonly operations: OperationRegistry,
-		readonly mover: FocuserMover,
+		readonly focusers: FocuserCommands,
 		readonly publish: (event: FocusCompensationEvent) => void,
-	) {}
+	) {
+		this.#unlisten = focusers.onStop((focuser) => this.#stopped(focuser))
+	}
 
 	// Returns every compensated focuser.
 	snapshot(): FocusCompensationSnapshot {
@@ -157,7 +165,7 @@ export class FocusCompensationService implements Disposable {
 		const temperature = sourceTemperature(this, request.source)
 		if (temperature === undefined) return refusal('The thermometer reports no temperature', 422, 'unsupported')
 
-		const position = this.mover.position(focuser)
+		const position = this.focusers.mover.position(focuser)
 		const entry: CompensationEntry = { compensationId: Bun.randomUUIDv7(), connectionId, deviceId, key, focuser, request: structuredClone(request), startedAt: now, phase: 'idle', reference: { temperature, position }, lastCommanded: position, temperature, ...(invocation && { invocation }) }
 		this.#entries.set(key, entry)
 		this.#publish(entry)
@@ -181,7 +189,8 @@ export class FocusCompensationService implements Disposable {
 		return undefined
 	}
 
-	// Observes the events of the process: an Auto Focus of a compensated focuser that completed sets its reference; a
+	// Observes the events of the process: an Auto Focus of a compensated focuser that completed sets its reference, with the
+	// temperature it read when it read the thermometer of the compensation, else with what that thermometer reads now; a
 	// disconnection or removal of the focuser, or the close of its connection, ends its compensation; and every change of an
 	// operation ends a compensation whose reservation no longer holds its focuser, as a run releases it when it ends.
 	consume(event: ServerEvent) {
@@ -193,7 +202,10 @@ export class FocusCompensationService implements Disposable {
 				const { session } = event
 				const entry = this.#find(session.focuser.connectionId, session.focuser.deviceId)
 				if (!entry || session.state !== 'completed' || session.finalPosition === undefined) return
-				const temperature = session.temperature ?? sourceTemperature(this, entry.request.source)
+				const read = session.request.temperatureSource
+				const { source } = entry.request
+				const sameSource = read?.type === source.type && read.connectionId === source.connectionId && read.deviceId === source.deviceId
+				const temperature = (sameSource ? session.temperature : undefined) ?? sourceTemperature(this, source)
 				if (temperature === undefined) return
 				entry.reference = { temperature, position: session.finalPosition }
 				entry.lastCommanded = session.finalPosition
@@ -213,7 +225,14 @@ export class FocusCompensationService implements Disposable {
 
 	// Stops compensating every focuser.
 	[Symbol.dispose]() {
+		this.#unlisten()
 		this.#entries.clear()
+	}
+
+	// Ends, as stopped, the compensation of a focuser that Stop is asked on during its move.
+	#stopped(focuser: Focuser) {
+		const entry = this.#entries.get(resourceKey(focuser))
+		if (entry?.phase === 'moving') this.#end(entry, 'stopped')
 	}
 
 	// Moves a focuser to where the temperature puts it, when it is free, connected, and drifted by the minimum move, and
@@ -237,7 +256,7 @@ export class FocusCompensationService implements Disposable {
 			return this.#publish(entry)
 		}
 
-		const current = this.mover.position(focuser)
+		const current = this.focusers.mover.position(focuser)
 		entry.reference = rebaseCompensation(entry.reference, current, entry.lastCommanded)
 		entry.lastCommanded = current
 		const target = compensationTarget(entry.reference, temperature, request.coefficient, request.maximumTotal)
@@ -249,17 +268,20 @@ export class FocusCompensationService implements Disposable {
 
 		entry.phase = 'moving'
 		this.#publish(entry)
-		const handle = this.operations.scope(entry.invocation).start<void>('focuser.temperatureCompensation', [{ key: entry.key, device: focuser }], (context) => this.mover.moveTo(context, focuser, target))
+		const handle = this.operations.scope(entry.invocation).start<void>('focuser.temperatureCompensation', [{ key: entry.key, device: focuser }], (context) => this.focusers.mover.moveTo(context, focuser, target))
 		this.operations.track('focuser.temperatureCompensation', [{ connectionId: entry.connectionId, deviceId: entry.deviceId }], handle.result)
 		const moved = await settledResult(handle.result)
 		if (this.#entries.get(entry.key) !== entry) return
 
-		if (!moved.ok) {
-			const reason: FocusCompensationEndReason = moved.reason === 'aborted' ? 'stopped' : moved.reason === 'disconnected' || moved.reason === 'removed' ? 'disconnected' : 'failed'
+		// Stop on the focuser ended it already (see #stopped): any other cancellation, such as a drain or a revoke of the
+		// reservation, leaves it to the next frame, or to the release of the reservation.
+		if (!moved.ok && moved.reason !== 'aborted') {
+			const reason: FocusCompensationEndReason = moved.reason === 'disconnected' || moved.reason === 'removed' ? 'disconnected' : 'failed'
 			return this.#end(entry, reason, reason === 'failed' ? (moved.error ?? `The focuser could not move (${moved.reason})`) : undefined)
 		}
 
-		entry.lastCommanded = this.mover.position(focuser)
+		if (this.#released(entry)) return
+		entry.lastCommanded = this.focusers.mover.position(focuser)
 		entry.phase = 'idle'
 		this.#publish(entry)
 	}

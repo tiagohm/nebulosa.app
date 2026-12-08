@@ -1431,7 +1431,7 @@ captures.gateFrames((camera, _, signal) => domeSlaving.gate(camera, signal))
 
 // Temperature compensation by Nebulosa: the focusers moved as the temperature changes, before the frames of the cameras
 // they follow, once the dome is ready.
-const focusCompensation = new FocusCompensationService(connections.devices, (id) => connections.client(id), operations, focusers.mover, publish)
+const focusCompensation = new FocusCompensationService(connections.devices, (id) => connections.client(id), operations, focusers, publish)
 events.subscribe((event) => focusCompensation.consume(event))
 captures.gateFrames((camera) => focusCompensation.gate(camera))
 

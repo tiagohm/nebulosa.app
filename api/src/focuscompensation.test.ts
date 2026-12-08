@@ -39,7 +39,7 @@ async function setup() {
 		manager.devices,
 		(connectionId) => manager.client(connectionId),
 		operations,
-		focusers.mover,
+		focusers,
 		(event) => events.push(event),
 	)
 	disposables.push(compensation)
@@ -112,7 +112,7 @@ test('a focuser another operation holds is left alone, a manual move is kept, an
 
 	// Auto Focus leaves the focuser at its best focus, found at 15 °C.
 	expect(await focusers.mover.moveTo(operations.coordinator, focuser, start + 400)).toEqual({ ok: true, value: undefined })
-	const session = { focuser: focuserDevice, state: 'completed', finalPosition: start + 400, temperature: 15 } as AutoFocusSessionSummary
+	const session = { focuser: focuserDevice, request: { temperatureSource: request.source }, state: 'completed', finalPosition: start + 400, temperature: 15 } as AutoFocusSessionSummary
 	compensation.consume({ type: 'autofocus:updated', session })
 	expect(latest()?.reference).toEqual({ temperature: 15, position: start + 400 })
 	setTemperature(14)
@@ -193,4 +193,57 @@ test('a compensation whose reservation was released without an event gives way t
 	expect(ended().at(-1)).toMatchObject({ reason: 'released' })
 	expect(compensation.snapshot().compensations).toHaveLength(1)
 	second.reservation.release()
+}, 60000)
+
+test('an Auto Focus that read another thermometer sets the reference at the temperature of the compensation thermometer', async () => {
+	const { id, focusers, operations, compensation, focuser, camera, focuserId, focuserDevice, request, latest, position } = await setup()
+	const start = position()
+	compensation.enable(id, focuserId, request)
+
+	expect(await focusers.mover.moveTo(operations.coordinator, focuser, start + 400)).toEqual({ ok: true, value: undefined })
+	const weather = { type: 'weather' as const, connectionId: id, deviceId: 'station' }
+	const session = { focuser: focuserDevice, request: { temperatureSource: weather }, state: 'completed', finalPosition: start + 400, temperature: 15 } as AutoFocusSessionSummary
+	compensation.consume({ type: 'autofocus:updated', session })
+	expect(latest()?.reference).toEqual({ temperature: 20, position: start + 400 })
+	await compensation.gate(camera)
+	expect(position()).toBe(start + 400)
+}, 60000)
+
+test('under a reservation, a drain of its move leaves it compensating, Stop on the focuser ends it as stopped, and a revoke ends it as released', async () => {
+	const { id, operations, focusers, compensation, focuser, camera, focuserId, request, latest, ended, setTemperature } = await setup()
+	const long = { ...request, coefficient: -20000, maximumTotal: 40000 }
+	let reserved = operations.arbiter.reserve({ id: 'sequence', kind: 'test' }, [{ key: resourceKey(focuser), device: focuser }])
+	if (!reserved.ok) throw new Error('not reserved')
+	expect(compensation.admit(id, focuserId, long, { reservation: reserved.reservation })).toMatchObject({ ok: true })
+
+	// A sequence pausing drains its reservation, which keeps the focuser.
+	setTemperature(18)
+	let gated = compensation.gate(camera)
+	await waitUntil(() => focuser.moving)
+	await operations.coordinator.drainByReservationOwner(reserved.reservation.token.owner)
+	expect(await gated).toBeUndefined()
+	expect(ended()).toEqual([])
+	expect(latest()?.phase).toBe('idle')
+
+	// It moves again at the next frame, and Safety taking the focuser back ends it silently.
+	gated = compensation.gate(camera)
+	expect(latest()?.phase).toBe('moving')
+	await waitUntil(() => focuser.moving)
+	await operations.revoke(focuser)
+	await gated
+	compensation.consume({ type: 'operation:updated', operation: {} as never })
+	expect(ended()).toMatchObject([{ reason: 'released' }])
+	await waitUntil(() => !focuser.moving)
+
+	// Stop on the focuser during a move of a reserved compensation ends it as stopped.
+	reserved = operations.arbiter.reserve({ id: 'next', kind: 'test' }, [{ key: resourceKey(focuser), device: focuser }])
+	if (!reserved.ok) throw new Error('not reserved')
+	expect(compensation.admit(id, focuserId, long, { reservation: reserved.reservation })).toMatchObject({ ok: true })
+	setTemperature(16)
+	gated = compensation.gate(camera)
+	await waitUntil(() => focuser.moving)
+	await focusers.stop(id, focuserId)
+	await gated
+	expect(ended()).toMatchObject([{ reason: 'released' }, { reason: 'stopped' }])
+	reserved.reservation.release()
 }, 60000)

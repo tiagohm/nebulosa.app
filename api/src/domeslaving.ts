@@ -26,7 +26,8 @@ import type { ServerEvent } from './websocket'
 // A caller inside the process, such as a sequence that holds the dome for the whole night, can admit it under its
 // reservation instead: the operation that holds the dome then runs inside that reservation, and the slaving ends
 // (released) once the reservation no longer holds the dome, since releasing a reservation leaves its operations running;
-// it checks for that every release poll, so the dome is free again soon after the reservation.
+// it checks for that every release poll, so the dome is free again soon after the reservation. rootOf names the root a drain
+// of that reservation preserves, so the dome keeps following through a pause of the caller's other work.
 // Angles are radians unless said otherwise; instants are Unix milliseconds.
 
 // Body of POST /api/connections/:id/domes/:deviceId/slaving/enable.
@@ -212,6 +213,13 @@ export class DomeSlavingService implements Disposable {
 		}
 
 		return new Response(null, { status: 204 })
+	}
+
+	// Returns the id of the root operation that holds a followed dome, or undefined when Nebulosa does not follow it: the root
+	// a caller that admitted the slaving under its reservation preserves when it drains the reservation
+	// (drainByReservationOwner), so the dome keeps following through the interruption of the other work.
+	rootOf(connectionId: string, deviceId: string): string | undefined {
+		return this.#find(connectionId, deviceId)?.handle?.id
 	}
 
 	// Returns whether a followed dome is ready for an exposure, or undefined when Nebulosa does not follow it.

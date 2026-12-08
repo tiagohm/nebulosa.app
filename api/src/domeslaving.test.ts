@@ -188,6 +188,17 @@ test('admitted under a reservation of the dome, it follows inside it, and ends o
 	expect(domes.admitSlew(id, domeId, { token: 'caller', azimuth: 120 }, invocation)).toMatchObject({ ok: false, status: 409, code: 'busy' })
 	expect(domes.admitSlew(id, domeId, { token: 'manual', azimuth: 120 })).toMatchObject({ ok: false, status: 409, code: 'busy' })
 
+	// A pause of the caller's other work drains the reservation, preserving the slaving with the caller's guiding.
+	const other = operations.scope(invocation).start('test.step', [], ({ signal }) => {
+		const { promise, resolve } = Promise.withResolvers<{ ok: true; value: undefined }>()
+		signal.addEventListener('abort', () => resolve({ ok: true, value: undefined }))
+		return promise
+	})
+	await operations.coordinator.drainByReservationOwner(reserved.reservation.token.owner, 'aborted', [slaving.rootOf(id, domeId)!])
+	expect(other.signal.aborted).toBeTrue()
+	expect(ended()).toEqual([])
+	expect(slaving.snapshot().slavings.map((entry) => entry.deviceId)).toEqual([domeId])
+
 	// No event says a reservation was released: the slaving notices it on its own, and frees the dome soon after.
 	reserved.reservation.release()
 	await waitUntil(() => ended().length === 1, 2000)

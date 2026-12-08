@@ -7,10 +7,11 @@ import { failedOperationResult } from 'nebulosa/src/devices/orchestration/operat
 import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { DEFAULT_CAMERA_CAPTURE_START } from 'nebulosa/src/observation/capture/types'
 import { type CaptureFrameEvent, CaptureFrameRegistry } from './captureframes'
-import { CameraCaptures, type CaptureEvent, type CaptureFrame, type CaptureFrameSink, type CaptureAdmissionOptions, type CaptureMountLimits, type CaptureSession, type CaptureStartRequest, frameName, sanitizeFileName } from './captures'
+import { CameraCaptures, type CaptureEvent, type CaptureFrame, type CaptureFrameSink, type CaptureAdmissionOptions, type CaptureMountLimits, type CaptureSession, type CaptureStartRequest, frameName, lastFrameNumber, sanitizeFileName } from './captures'
 import { ConnectionManager } from './connection'
 import { AppDatabase } from './database'
 import type { CameraCapabilities } from './devices'
+import type { CaptureDither, CaptureDitherPlan, CaptureDithering } from './dithering'
 import { NO_EQUIPMENT } from './equipment'
 import { insertEquipment } from './equipment.fixture'
 import { slotName } from './focusoffsets'
@@ -58,7 +59,7 @@ function request(patch: Partial<CaptureStartRequest> = {}): CaptureStartRequest 
 	}
 }
 
-async function setup(mountLimits?: CaptureMountLimits) {
+async function setup(mountLimits?: CaptureMountLimits, dithering?: Pick<CaptureDithering, 'prepare'>) {
 	const manager = new ConnectionManager()
 	disposables.push(manager)
 	const { id } = await manager.connect({ type: 'SIMULATOR' })
@@ -79,7 +80,7 @@ async function setup(mountLimits?: CaptureMountLimits) {
 		frameRegistry,
 		(event) => events.push(event),
 		mkdtempSync(join(root, 'default-')),
-		undefined,
+		dithering,
 		undefined,
 		mountLimits,
 	)
@@ -435,6 +436,37 @@ test('sanitizes a file name for every platform', () => {
 	expect(sanitizeFileName('a<b>c:d"e/f\\g|h?i*j\u0001k. ')).toBe('a_b_c_d_e_f_g_h_i_j_k')
 })
 
+test('a part named as a device Windows reserves gets a stem of its own', () => {
+	for (const name of ['CON', 'prn', 'Aux', 'NUL', 'COM1', 'lpt9']) expect(sanitizeFileName(name)).toBe(`${name}_`)
+	expect(sanitizeFileName('AUX.fits')).toBe('AUX_.fits')
+	expect(sanitizeFileName('nul.tar.gz')).toBe('nul_.tar.gz')
+	for (const name of ['CONSOLE', 'COM0', 'LPT10', 'AUXILIARY.fit', 'M 42 AUX']) expect(sanitizeFileName(name)).toBe(name)
+
+	const fields = { camera: 'C', type: 'LIGHT', time: 0, generation: 1, timezoneOffset: 0, object: 'aux' }
+	expect(frameName('{object}/{object}', fields)).toBe('aux_/aux_')
+})
+
+test('the frame number goes on after the highest number its folder has, read once', async () => {
+	const directory = mkdtempSync(join(root, 'numbers-'))
+	const fields = { camera: 'C', type: 'LIGHT', time: 0, timezoneOffset: 0, object: 'M 42' }
+	for (const name of ['LIGHT_0001.fit', 'LIGHT_0002.fit', 'LIGHT_0007.fit', 'LIGHT_0010.xisf', 'DARK_0040.fit', 'LIGHT_x.fit']) writeFileSync(join(directory, name), '')
+
+	expect(await lastFrameNumber(directory, '{type}_{seq}', fields, 'fit')).toBe(7)
+	expect(await lastFrameNumber(directory, '{type}_{seq}', fields, 'xisf')).toBe(10)
+	expect(await lastFrameNumber(directory, '{object}/{type}_{seq}', fields, 'fit')).toBe(0)
+	expect(await lastFrameNumber(directory, '{type}_0001', fields, 'fit')).toBe(0)
+	expect(await lastFrameNumber(join(directory, 'missing'), '{type}_{seq}', fields, 'fit')).toBe(0)
+	writeFileSync(join(directory, 'LIGHT_0003_0003.fit'), '')
+	writeFileSync(join(directory, 'LIGHT_0004_0005.fit'), '')
+	expect(await lastFrameNumber(directory, '{type}_{seq}_{seq}', fields, 'fit')).toBe(3)
+
+	const { id, cameraId, captures, ended } = await setup()
+	captures.start(id, cameraId, request({ output: { mode: 'preview-save', directory, filenameTemplate: '{type}_{seq}', format: 'FITS' } }))
+	await waitUntil(ended)
+	expect(readdirSync(directory)).toContain('LIGHT_0008.fit')
+	expect(readdirSync(directory)).not.toContain('LIGHT_0003.fit')
+})
+
 test('mounts the capture routes', async () => {
 	const { routes } = await import('./index')
 	type Handler = (req: Request & { params: Record<string, string> }) => Response | Promise<Response>
@@ -772,6 +804,62 @@ test('a light capture whose snooped mount was stopped at a limit fails before it
 	// A dark takes no light, and a capture that snoops no mount knows of none.
 	expect(await admitted(captures, id, cameraId, request({ frameType: 'DARK', snoop: { mount: mountId }, output: preview })).ended).toMatchObject({ phase: 'completed', captured: 1 })
 	expect(await admitted(captures, id, cameraId, request({ output: preview })).ended).toMatchObject({ phase: 'completed', captured: 1 })
+})
+
+test('a light capture whose mount a limit stopped while a gate of the capturer waited exposes nothing', async () => {
+	let stopped: string | undefined
+	const { manager, client, id, cameraId, captures } = await setup({ stoppedAt: () => stopped })
+	const mountId = manager.devices.list(client).find((device) => device.type === 'mount')!.id
+	manager.devices.switch(client, mountId, true)
+	const mount = manager.devices.mount(client, mountId)!
+	await waitUntil(() => mount.connected)
+
+	// The dome turns for a while, and the mount reaches a limit meanwhile.
+	captures.gateFrames(async () => {
+		await Bun.sleep(50)
+		stopped = 'below the horizon of Home (32.0° at azimuth 112.0°)'
+		return undefined
+	})
+
+	const directory = mkdtempSync(join(root, 'limit-gated-'))
+	const capture = admitted(captures, id, cameraId, request({ snoop: { mount: mountId }, output: { mode: 'preview-save', directory, format: 'FITS' } }))
+	expect(await capture.ended).toMatchObject({ phase: 'failed', reason: 'unexpectedState', error: expect.stringContaining('stopped tracking at a limit'), captured: 0, saved: 0 })
+	expect(readdirSync(directory)).toEqual([])
+})
+
+test('a capture still giving back what it held after its last frame counts no frame of a tool and answers no stop', async () => {
+	const finished = Promise.withResolvers<void>()
+	const plan: CaptureDitherPlan = { ok: true, everyFrames: 10, dither: () => Promise.resolve({ ok: true, value: undefined }), finish: () => finished.promise, lend: () => ({ ok: true }) }
+	const { id, cameraId, captures, operations, camera, session, frames } = await setup(undefined, { prepare: () => plan })
+	const { sink, calls } = recordingSink()
+	captures.listenFrames(sink)
+	const dither: CaptureDither = { method: 'mount', movement: 'slew', everyFrames: 10, mount: { connectionId: id, deviceId: 'mount' }, amount: 5, raOnly: false, pattern: 'random', settleTime: 0 }
+
+	const capture = admitted(captures, id, cameraId, request({ exposureMode: 'fixed', count: 1, dither, output: { mode: 'preview-only', format: 'FITS' } }))
+	await waitUntil(() => calls.some(([kind]) => kind === 'ended') && frames().length === 1 && operations.available(camera))
+	expect(session()).toMatchObject({ sessionId: capture.sessionId, captured: 1 })
+	expect(session()!.endedAt).toBeUndefined()
+
+	// A tool takes the camera while the dithers give back what they held: its frame is its own.
+	const borrowed = await captures.capturer.start(operations.scope(), camera, { ...structuredClone(DEFAULT_CAMERA_CAPTURE_START), exposureTime: 0.05, exposureTimeUnit: 'second', width: 16, height: 16, subframe: true }).result
+	expect(borrowed.ok).toBeTrue()
+	await Bun.sleep(200)
+	expect(session()).toMatchObject({ captured: 1 })
+	expect(calls.map(([kind]) => kind)).toEqual(['captured', 'ended'])
+	expect(frames()).toHaveLength(1)
+
+	// No stop, abort, or resume reaches it, a pause learns its end, and a new capture of the camera waits for it.
+	expect(captures.stop(id, cameraId, { sessionId: capture.sessionId }).status).toBe(404)
+	expect(captures.stopSession(capture.sessionId)).toBeFalse()
+	expect((await captures.abort(id, cameraId, { sessionId: capture.sessionId })).status).toBe(404)
+	expect(await captures.abortSession(capture.sessionId)).toBe('notRunning')
+	expect(captures.resume(id, cameraId, { sessionId: capture.sessionId }).status).toBe(404)
+	const paused = captures.suspendForMotion(capture.sessionId, { id: 'flip', holder: 'Meridian Flip Executor', reservation: toolReservation(operations) }, new AbortController().signal)
+	expect(captures.start(id, cameraId, request()).status).toBe(409)
+
+	finished.resolve()
+	expect(await capture.ended).toMatchObject({ phase: 'completed', stopping: false, captured: 1 })
+	expect(await paused).toMatchObject({ status: 'captureEnded', session: { sessionId: capture.sessionId, phase: 'completed' } })
 })
 
 // Opens a reservation a tool would pause captures for, released after the test.

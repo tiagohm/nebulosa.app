@@ -1,3 +1,4 @@
+import { readdir } from 'fs/promises'
 import { basename, join } from 'path'
 import { formatTemporal, TIMEZONE } from 'nebulosa/src/astronomy/time/temporal'
 import { type Camera, type CameraTransferFormat, CLIENT, type Client, type PierSide } from 'nebulosa/src/devices/indi/device'
@@ -38,8 +39,8 @@ import { type OperationRegistry, settledResult, type ToolInvocation } from './op
 // in seconds in requests and microseconds in progress. The mount, focuser, filter wheel and rotator a request
 // names by id on the connection of the camera are snooped into the frame headers, never acquired. A filename template may
 // place frames in folders under the directory and name them by the request's object, the snooped filter and pier side, the
-// exposure, gain, and sensor temperature; a frame number another file already has is skipped. The object names the frame
-// in its record, never in the file.
+// exposure, gain, and sensor temperature; a frame number another file already has moves the numbering past the highest
+// number of its folder. The object names the frame in its record, never in the file.
 //
 // A fixed or loop LIGHT capture may dither between its frames (dithering.ts): the capture keeps the cadence, dithering
 // before the frame that follows each `everyFrames` frames taken, after the delay and never before the first frame or
@@ -510,12 +511,16 @@ interface CameraPreview {
 // Characters no file name may contain on some supported platform, besides the control characters.
 const FORBIDDEN_FILE_NAME_CHARACTERS: ReadonlySet<string> = new Set(['\\', '/', '<', '>', ':', '"', '|', '?', '*'])
 
+// Device names Windows reserves, in any case, alone or before an extension: no file or folder can be named so there.
+const RESERVED_FILE_NAME = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?=\.|$)/i
+
 // Replaces the characters a file name cannot contain on any platform (separators, control characters, and
-// the ones Windows forbids) with `_`, and drops trailing dots and spaces, which Windows strips.
+// the ones Windows forbids) with `_`, drops trailing dots and spaces, which Windows strips, and appends `_` to a stem
+// Windows reserves for a device, such as AUX or nul.fits.
 export function sanitizeFileName(name: string) {
 	let sanitized = ''
 	for (const character of name) sanitized += character.charCodeAt(0) < 32 || FORBIDDEN_FILE_NAME_CHARACTERS.has(character) ? '_' : character
-	return sanitized.replace(/[. ]+$/, '')
+	return sanitized.replace(/[. ]+$/, '').replace(RESERVED_FILE_NAME, '$1_')
 }
 
 // Fields a filename template is filled with. An optional field that is absent fills its placeholder with nothing.
@@ -544,22 +549,53 @@ export interface FrameNameFields {
 	readonly pierSide?: PierSide
 }
 
+// Placeholder of the frame number in a filename template, also what it is filled with when the names a template gives are
+// matched against the files of a folder (see lastFrameNumber).
+const SEQ = '{seq}'
+
 // Whether a filename template numbers its frames, so a name taken by another file can move on to the next number.
 export function numbersFrames(template: string) {
-	return template.includes('{seq}')
+	return template.includes(SEQ)
 }
 
 // Fills a filename template with a frame's fields (see CaptureOutput for the placeholders) and returns the relative path
 // of the frame without its extension: each part of the template separated by `/` is filled and sanitized on its own, so a
 // value never adds a folder, and a part left empty, `.`, or `..` is dropped, so the path never leaves its directory. An
 // unknown placeholder is kept as written. The file name is `frame` when nothing usable is left of the last part.
-export function frameName(template: string, { camera, type, time, generation, timezoneOffset, object, filter, exposure, gain, temperature, pierSide }: FrameNameFields) {
+export function frameName(template: string, fields: FrameNameFields) {
+	return fillFrameName(template, fields, String(fields.generation).padStart(4, '0'))
+}
+
+// Returns the highest frame number the files and folders under directory already have where template, filled with fields,
+// numbers its frames: the part of the template that holds {seq} first is matched against the entries of its folder, with
+// extension after the file name. 0 when the template numbers nothing, no entry matches, or the folder is missing.
+export async function lastFrameNumber(directory: string, template: string, fields: Omit<FrameNameFields, 'generation'>, extension: string) {
+	const parts = `${fillFrameName(template, fields, SEQ)}.${extension}`.split('/')
+	const index = parts.findIndex((part) => part.includes(SEQ))
+	if (index < 0) return 0
+
+	// A number repeated in the same part is the same number.
+	const [head, ...tail] = parts[index].split(SEQ).map((text) => RegExp.escape(text))
+	const pattern = new RegExp(`^${head}(\\d+)${tail.join('\\1')}$`)
+	const entries = await readdir(join(directory, ...parts.slice(0, index))).catch(() => [])
+	let last = 0
+
+	for (const entry of entries) {
+		const matched = pattern.exec(entry)
+		if (matched) last = Math.max(last, Number(matched[1]))
+	}
+
+	return last
+}
+
+// Fills a filename template as frameName does, with seq in place of {seq}.
+function fillFrameName(template: string, { camera, type, time, timezoneOffset, object, filter, exposure, gain, temperature, pierSide }: Omit<FrameNameFields, 'generation'>, seq: string) {
 	const values: Readonly<Record<string, string>> = {
 		camera,
 		type,
 		date: formatTemporal(time, 'YYYY-MM-DD', timezoneOffset),
 		time: formatTemporal(time, 'HH-mm-ss-SSS', timezoneOffset),
-		seq: String(generation).padStart(4, '0'),
+		seq,
 		object: object ?? '',
 		filter: filter ?? '',
 		exposure: exposure === undefined ? '' : `${Number(exposure.toFixed(3))}s`,
@@ -649,7 +685,7 @@ export class CameraCaptures implements Disposable {
 		readonly frames: CaptureFrameRegistry,
 		readonly listener: CaptureListener,
 		readonly capturesDir: string = DEFAULT_CAPTURES_DIR,
-		readonly dithering?: CaptureDithering,
+		readonly dithering?: Pick<CaptureDithering, 'prepare'>,
 		readonly darkFilters?: CaptureDarkFilters,
 		readonly mountLimits?: CaptureMountLimits,
 	) {
@@ -718,8 +754,9 @@ export class CameraCaptures implements Disposable {
 	// the dark filter, then the gate of the caller that admitted the capture, then the gates of the capturer, right before
 	// the exposure, before a frame of a capture is prepared. A sink never fails the capture: a failing sink gate lets the
 	// frame go. A LIGHT capture whose snooped mount was stopped at a limit, a failed dither, or a dark filter that cannot be
-	// kept, ends the capture with its failure, without exposing. The caller's gate answers for the frame (see
-	// CaptureAdmissionOptions.beforeFrame), and so do the gates of the capturer.
+	// kept, ends the capture with its failure, without exposing; #beforeExposure checks the mount and the dark filter again
+	// once every gate waited. The caller's gate answers for the frame (see CaptureAdmissionOptions.beforeFrame), and so do the
+	// gates of the capturer.
 	async #gate(capture: ActiveCapture, frame: CameraFramePreparation, signal: AbortSignal) {
 		const stopped = this.#stoppedMount(capture)
 		if (stopped) return stopped
@@ -747,6 +784,16 @@ export class CameraCaptures implements Disposable {
 		const refused = capture.beforeFrame && !signal.aborted ? await capture.beforeFrame(frame, signal) : undefined
 		if (refused !== undefined || signal.aborted) return refused
 		return this.#stoppedMount(capture) ?? (await this.#ready(capture.camera, frame, signal))
+	}
+
+	// The last word on a frame of a capture, right before its exposure, after every gate waited: the failure of a LIGHT
+	// capture whose snooped mount the Mount Limits stopped meanwhile, such as while a gate of the capturer waited for the
+	// dome, or of a wheel away from the dark filter the gate placed it at; undefined lets the exposure go.
+	#beforeExposure(capture: ActiveCapture): FailedOperationResult | undefined {
+		const stopped = this.#stoppedMount(capture)
+		if (stopped) return stopped
+		const fault = capture.darkFilter?.check()
+		return fault ? failedOperationResult('unexpectedState', fault) : undefined
 	}
 
 	// Returns the failure of a LIGHT capture whose snooped mount the Mount Limits stopped at a limit, or undefined.
@@ -931,13 +978,7 @@ export class CameraCaptures implements Disposable {
 			listener: (event, path) => this.#reported(capture, event, path),
 			framePath: (frame) => this.#framePath(capture, frame),
 			beforeFrame: (frame, signal) => this.#gate(capture, frame, signal),
-			// The last word on the dark filter, right before each exposure, after the gate placed the wheel.
-			...(darkFilter && {
-				beforeExposure: () => {
-					const fault = darkFilter.check()
-					return fault ? failedOperationResult('unexpectedState', fault) : undefined
-				},
-			}),
+			beforeExposure: () => this.#beforeExposure(capture),
 			suspendable: true,
 		})
 
@@ -1049,6 +1090,8 @@ export class CameraCaptures implements Disposable {
 		const capture = this.#session(sessionId)
 
 		if (!capture?.handle) {
+			const closing = this.#closing(sessionId)
+			if (closing) return closing.ended.promise.then((session) => ({ status: 'captureEnded', session }))
 			const session = this.#sessions.values().find((session) => session.sessionId === sessionId)
 			return Promise.resolve(session?.endedAt !== undefined ? { status: 'captureEnded', session } : refusal('No capture with this id is running', 404, 'notFound'))
 		}
@@ -1167,16 +1210,24 @@ export class CameraCaptures implements Disposable {
 		return 'resumed'
 	}
 
-	// Returns the running capture of a camera, if any.
+	// Returns the running capture of a camera, if any; one whose toolkit capture ended is no longer running, even while it
+	// gives back what it held.
 	#running(connectionId: string, deviceId: string): ActiveCapture | undefined {
 		const client = this.client(connectionId)
 		const camera = client && this.devices.camera(client, deviceId)
-		return camera && this.#active.get(resourceKey(camera))
+		const capture = camera && this.#active.get(resourceKey(camera))
+		return capture?.closed ? undefined : capture
 	}
 
-	// Returns the running capture of a session, if any.
+	// Returns the running capture of a session, if any; one whose toolkit capture ended is no longer running (see #closing).
 	#session(sessionId: string): ActiveCapture | undefined {
-		for (const capture of this.#active.values()) if (capture.session.sessionId === sessionId) return capture
+		for (const capture of this.#active.values()) if (!capture.closed && capture.session.sessionId === sessionId) return capture
+		return undefined
+	}
+
+	// Returns the capture of a session whose toolkit capture ended while it still gives back what it held, if any.
+	#closing(sessionId: string): ActiveCapture | undefined {
+		for (const capture of this.#active.values()) if (capture.closed && capture.session.sessionId === sessionId) return capture
 		return undefined
 	}
 
@@ -1189,9 +1240,10 @@ export class CameraCaptures implements Disposable {
 
 	// Resolves the file of a saved frame from the request's directory and template, filled with the request's exposure and
 	// gain (the camera is configured only after), the sensor temperature, and the filter and pier side of the devices the
-	// request snoops; the exclusive write creates its folders. A number a file, or a frame of any capture still being saved,
-	// already has is skipped when the template numbers its frames, and the session keeps counting from there; otherwise the
-	// existing file, or the frame being saved under the same name, fails the frame, as a file is never replaced.
+	// request snoops; the exclusive write creates its folders. When the template numbers its frames, a number a file already
+	// has moves the frame past the highest number of its folder (see lastFrameNumber), read once, a number a frame of any
+	// capture still being saved has is skipped, and the session keeps counting from there; otherwise the existing file, or
+	// the frame being saved under the same name, fails the frame, as a file is never replaced.
 	async #framePath(capture: ActiveCapture, { generation, time, camera }: CameraFramePathRequest) {
 		const { output, frameType, object, exposureTime, gain, offset, binX, binY, frameFormat, snoop } = capture.session.request
 		const template = output.filenameTemplate ?? DEFAULT_FILENAME_TEMPLATE
@@ -1231,7 +1283,8 @@ export class CameraCaptures implements Disposable {
 		if (numbersFrames(template)) {
 			// The name is claimed below without awaiting after the last check, so two captures never take the same one.
 			while (this.#writes.has(path) || (await Bun.file(path).exists()) || this.#writes.has(path)) {
-				capture.fileOffset++
+				const last = this.#writes.has(path) ? 0 : await lastFrameNumber(directory, template, fields, extension)
+				capture.fileOffset = Math.max(capture.fileOffset + 1, last + 1 - generation)
 				path = pathOf()
 			}
 		} else if (this.#writes.has(path)) {
@@ -1289,8 +1342,9 @@ export class CameraCaptures implements Disposable {
 	#published(frame: Buffer, camera: Camera) {
 		const key = resourceKey(camera)
 		const capture = this.#active.get(key)
-		// The frames of a tool the camera is lent to are the tool's own, never this capture's.
-		if (!capture || capture.suspension?.lent) return
+		// The frames of a tool the camera is lent to, or that took it once the capture ended, are the tool's own, never this
+		// capture's.
+		if (!capture || capture.closed || capture.suspension?.lent) return
 
 		const generation = capture.generation
 		const resolved = capture.frames.get(generation)

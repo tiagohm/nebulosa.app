@@ -109,6 +109,30 @@ export interface AutoFocusRequest extends CommandRequest {
 	// Change of the best focus with the temperature, steps per °C, which corrects the last focus to the present
 	// temperature; absent or 0 corrects nothing.
 	readonly coefficient?: number
+	// Exposures of the frames through filters of the snooped wheel: the session takes the one of the filter it focuses
+	// through as it starts (its focus filter, else the filter in place) instead of capture's exposure time, while the wheel
+	// still names that slot so; absent, or without a match, every frame takes capture's.
+	readonly exposures?: readonly AutoFocusFilterExposure[]
+}
+
+// Exposure of the Auto Focus frames through one slot of a filter wheel.
+export interface AutoFocusFilterExposure {
+	// Slot, 0-based.
+	readonly slot: number
+	// Name of the slot when the exposure was chosen, compared ignoring case and surrounding blanks with the name the wheel
+	// reports now, or "Slot n".
+	readonly name: string
+	// Exposure, in seconds; > 0.
+	readonly exposure: number
+}
+
+// Returns the exposure of the frames of a session, in seconds: the one of exposures for the slot it focuses through (its
+// focus filter, else the wheel's position) while wheel names that slot as it was named, else capture's exposure time.
+export function autoFocusExposureTime({ capture, exposures, focusFilter }: Pick<AutoFocusRequest, 'capture' | 'exposures' | 'focusFilter'>, wheel: Pick<Wheel, 'names' | 'position'> | undefined): number {
+	if (!wheel || !exposures) return capture.exposureTime
+	const slot = focusFilter?.slot ?? wheel.position
+	const name = slotName(wheel, slot).toLowerCase()
+	return exposures.find((entry) => entry.slot === slot && entry.name.trim().toLowerCase() === name)?.exposure ?? capture.exposureTime
 }
 
 // Where a session asked to start at the last focus started:
@@ -470,7 +494,9 @@ export class AutoFocusSessions {
 
 		if (!this.operations.admits(camera, invocation) || !this.operations.admits(focuser, invocation) || (wheel && !this.operations.admits(wheel, invocation))) return refusal('The device is busy', 409, 'busy')
 
-		const { token, ...settings } = request
+		// The exposure of the filter the session focuses through is resolved now, so the request it keeps is the one it runs.
+		const { token, ...requested } = request
+		const settings = { ...requested, capture: { ...requested.capture, exposureTime: autoFocusExposureTime(request, wheel) } }
 		const cameraDevice = { connectionId, deviceId }
 		const held: OperationDevice[] = [cameraDevice]
 		const keys = new Set([resourceKey(camera)])

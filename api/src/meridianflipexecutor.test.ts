@@ -62,7 +62,7 @@ function openWindow(connectionId: string, deviceId: string, patch: Partial<Merid
 		sampledAt: now,
 		contextId: 'context',
 		episodeId: 'episode',
-		mount: { mountType: 'EQ_GEM', pierSide: 'WEST', tracking: true, trackMode: 'SIDEREAL' },
+		mount: { mountType: 'EQ_GEM', pierSide: 'WEST', pierSideReported: true, tracking: true, trackMode: 'SIDEREAL' },
 		availability: 'monitoring',
 		timing: { phase: 'windowOpen', quality: 'valid', transitAt: now - 400000, windowOpensAt: now - 100000, windowClosesAt: now + 500000, ...timing },
 		mechanical: 'flipCandidate',

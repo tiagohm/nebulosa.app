@@ -14,6 +14,7 @@ import {
 	latestExecution,
 	meridianFlipExecutionHeadline,
 	meridianFlipFilterBlocker,
+	meridianFlipFollowUp,
 	type MeridianFlipExecutorState,
 	resumePausedCapture,
 } from './meridianflipexecutor'
@@ -193,11 +194,22 @@ describe('filters', () => {
 	const wheel = { count: 3, names: ['L', 'R', 'Dark'], position: 0 }
 
 	test('a flip never solves or focuses through the dark filter, nor through a filter the wheel does not report', () => {
-		expect(meridianFlipFilterBlocker({ solveFilter: 1, refocus: false }, wheel, undefined, 2)).toBeUndefined()
-		expect(meridianFlipFilterBlocker({ solveFilter: 2, refocus: false }, wheel, undefined, 2)).toBe('The solve filter is the dark filter, which blocks the light; choose another one.')
-		expect(meridianFlipFilterBlocker({ solveFilter: 1, refocus: false }, undefined, undefined, 2)).toBe('The solve filter needs the Filter Wheel of the Equipment Setup, connected.')
-		expect(meridianFlipFilterBlocker({ focusFilter: 2, refocus: true }, wheel, [0, 10, null], 2)).toBe('The focus filter is the dark filter, which blocks the light; choose another one.')
-		expect(meridianFlipFilterBlocker({ focusFilter: 2, refocus: false }, wheel, [0, 10, null], 2)).toBeUndefined()
-		expect(meridianFlipFilterBlocker({ focusFilter: 1, refocus: true }, wheel, [0, 10, null], 2)).toBeUndefined()
+		expect(meridianFlipFilterBlocker({ solveFilter: 1, centers: true, refocus: false }, wheel, undefined, 2)).toBeUndefined()
+		expect(meridianFlipFilterBlocker({ solveFilter: 2, centers: true, refocus: false }, wheel, undefined, 2)).toBe('The solve filter is the dark filter, which blocks the light; choose another one.')
+		expect(meridianFlipFilterBlocker({ solveFilter: 1, centers: true, refocus: false }, undefined, undefined, 2)).toBe('The solve filter needs the Filter Wheel of the Equipment Setup, connected.')
+		expect(meridianFlipFilterBlocker({ centers: false, focusFilter: 2, refocus: true }, wheel, [0, 10, null], 2)).toBe('The focus filter is the dark filter, which blocks the light; choose another one.')
+		expect(meridianFlipFilterBlocker({ centers: false, focusFilter: 2, refocus: false }, wheel, [0, 10, null], 2)).toBeUndefined()
+		expect(meridianFlipFilterBlocker({ centers: false, focusFilter: 1, refocus: true }, wheel, [0, 10, null], 2)).toBeUndefined()
+		expect(meridianFlipFilterBlocker({ solveFilter: 2, centers: false, refocus: false }, wheel, undefined, 2)).toBeUndefined()
+	})
+
+	test('a flip solves to recenter or to infer it, and never refocuses a dark or bias capture', () => {
+		const policy = { recenterAfterFlip: false, autofocusAfterFlip: true }
+		const reported = { pierSide: 'WEST', pierSideReported: true } as const
+		expect(meridianFlipFollowUp(policy, reported, true, true, 'LIGHT')).toEqual({ centers: false, refocus: true })
+		expect(meridianFlipFollowUp(policy, { ...reported, pierSideReported: false }, true, true, undefined)).toEqual({ centers: true, refocus: true })
+		expect(meridianFlipFollowUp(policy, { ...reported, pierSide: 'NEITHER' }, true, true, undefined).centers).toBeTrue()
+		expect(meridianFlipFollowUp({ ...policy, recenterAfterFlip: true }, reported, true, true, 'DARK')).toEqual({ centers: true, refocus: false })
+		expect(meridianFlipFollowUp({ ...policy, recenterAfterFlip: true }, reported, false, false, 'BIAS')).toEqual({ centers: false, refocus: false })
 	})
 })

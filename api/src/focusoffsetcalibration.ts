@@ -25,8 +25,9 @@ import type { WheelCommands } from './wheels'
 // Body of POST /api/connections/:id/cameras/:deviceId/focus-offset-calibration.
 export interface FocusOffsetCalibrationRequest extends CommandRequest {
 	// Auto Focus of every run: its focuser, frames, detection, and routine; its snoop names the wheel whose filters are
-	// calibrated, a device of the camera's connection. A focus filter is never used.
-	readonly autoFocus: Omit<AutoFocusRequest, 'token' | 'focusFilter'>
+	// calibrated, a device of the camera's connection. A focus filter is never used, and every filter takes the exposure
+	// of capture.
+	readonly autoFocus: Omit<AutoFocusRequest, 'token' | 'focusFilter' | 'exposures'>
 	// Slot of the reference filter, 0-based.
 	readonly reference: number
 	// Slots calibrated against the reference, 0-based, in run order; at least one, the reference excluded.

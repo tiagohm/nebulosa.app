@@ -232,8 +232,9 @@ export function autoFocusExposure(settings: Pick<AutoFocusSettings, 'exposureTim
 // snoop besides the focuser; they are measured with detection, the star detection request of the profile. stepSize is
 // the step size shown, in steps, and focusFilter the filter to focus through (autoFocusFilter), absent for the one in
 // place. temperature names the thermometer of the setup's temperature compensation, read at every sample, and its
-// coefficient, which corrects the last focus the form may start at; exposureTime is the exposure of the frames, in seconds
-// (autoFocusExposure), the form's when absent.
+// coefficient, which corrects the last focus the form may start at. With filterExposures, the exposures the form keeps for
+// filters of the wheel are sent, fitted to the camera as the form's is, so the server takes the one of the filter the
+// session focuses through when it starts (autoFocusExposure shows which); without, every frame takes the form's.
 export function autoFocusRequest(
 	settings: Readonly<AutoFocusSettings>,
 	detection: Readonly<StarDetectionRequest>,
@@ -244,13 +245,14 @@ export function autoFocusRequest(
 	capabilities?: CameraCapabilities,
 	focusFilter?: AutoFocusFilterRequest,
 	temperature?: Pick<AutoFocusRequest, 'temperatureSource' | 'coefficient'>,
-	exposureTime: number = settings.exposureTime,
+	filterExposures: boolean = true,
 ): Omit<AutoFocusRequest, 'token'> {
 	const { detector, acceptance } = detection
+	const exposures = filterExposures ? Object.entries(settings.exposures ?? {}).map(([slot, { name, exposure: exposureTime }]) => ({ slot: Number(slot), name, exposure: fitExposure({ ...exposure, exposureTime }, capabilities).exposureTime })) : []
 
 	return {
 		focuser,
-		capture: fitExposure({ ...exposure, exposureTime }, capabilities),
+		capture: fitExposure({ ...exposure, exposureTime: settings.exposureTime }, capabilities),
 		snoop: { mount: snoop.mount, wheel: snoop.wheel, rotator: snoop.rotator },
 		// The detector always measures with a grown aperture, the profile's or the default one.
 		detection: { acceptance: { ...acceptance }, detector: { ...detector, maximumRadius: detector.maximumRadius ?? DEFAULT_APERTURE_RADIUS } },
@@ -266,6 +268,7 @@ export function autoFocusRequest(
 		...(temperature?.temperatureSource && { temperatureSource: temperature.temperatureSource }),
 		...(settings.startAtLastFocus && { startAtLastFocus: true }),
 		...(temperature?.coefficient && { coefficient: temperature.coefficient }),
+		...(exposures.length > 0 && { exposures }),
 	}
 }
 

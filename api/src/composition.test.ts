@@ -354,7 +354,7 @@ test('a meridian flip pauses a real capture at a frame boundary, flips the simul
 		sampledAt: now,
 		contextId: 'context',
 		episodeId: 'episode',
-		mount: { mountType: 'EQ_GEM', pierSide: mount.pierSide, tracking: true, trackMode: 'SIDEREAL' },
+		mount: { mountType: 'EQ_GEM', pierSide: mount.pierSide, pierSideReported: false, tracking: true, trackMode: 'SIDEREAL' },
 		availability: 'monitoring',
 		timing: { phase: 'windowOpen', quality: 'valid', transitAt: now - 1000, windowOpensAt: now - 1000, windowClosesAt: now + 900000 },
 		mechanical: 'flipCandidate',

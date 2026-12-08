@@ -1,4 +1,21 @@
-import type { ExecutorEligibility, FlipTrigger, FlipVerification, FlipVerificationMode, MeridianFlipArm, MeridianFlipExecuteRequest, MeridianFlipExecution, MeridianFlipExecutionRequest, MeridianFlipExecutionState, MeridianFlipExecutorSnapshot, MeridianFlipMonitor, MeridianFlipStep, ServerEvent } from 'api'
+import type {
+	CaptureSettings,
+	ExecutorEligibility,
+	FlipTrigger,
+	FlipVerification,
+	FlipVerificationMode,
+	MeridianFlipArm,
+	MeridianFlipExecuteRequest,
+	MeridianFlipExecution,
+	MeridianFlipExecutionRequest,
+	MeridianFlipExecutionState,
+	MeridianFlipExecutorPolicy,
+	MeridianFlipExecutorSnapshot,
+	MeridianFlipMonitor,
+	MeridianFlipStep,
+	MeridianMountView,
+	ServerEvent,
+} from 'api'
 import { nanoid } from 'nanoid'
 import { proxy } from 'valtio'
 import { autoFocusFilterBlocker } from '../../camera/autofocus'
@@ -17,19 +34,30 @@ import { monitorKey } from './meridianflip'
 
 // Filters a flip would go through after the motion, as the saved forms of the main camera name them (0-based slots).
 export interface MeridianFlipFilters {
-	// Solve filter of Target Centering, which recenters or infers the flip; undefined without one or without a camera.
+	// Solve filter of Target Centering, judged only when the flip solves (centers).
 	readonly solveFilter?: number
+	// Whether the flip solves with Target Centering, to recenter or to infer the flip.
+	readonly centers: boolean
 	// Focus filter of Auto Focus, judged only when the flip refocuses.
 	readonly focusFilter?: number
 	// Whether the flip refocuses with Auto Focus.
 	readonly refocus: boolean
 }
 
-// Returns why a flip cannot go through the filters it would use after the motion, or undefined: the solve filter, then
-// the focus filter of a flip that refocuses, each checked as its own panel checks it (the setup's wheel connected and
-// reporting the slot, never the dark filter, dark, 0-based, and for focusing the focus offsets of both filters).
-export function meridianFlipFilterBlocker({ solveFilter, focusFilter, refocus }: MeridianFlipFilters, wheel: (WheelSlots & { readonly position: number }) | undefined, offsets: readonly (number | null)[] | undefined, dark: number | undefined): string | undefined {
-	return targetCenteringFilterBlocker(solveFilter, wheel, dark) ?? (refocus ? autoFocusFilterBlocker(focusFilter, offsets, wheel, dark) : undefined)
+// Returns what a flip goes through after the motion, as the server decides it: whether it solves with Target Centering,
+// with a main camera, to recenter or to infer the flip of a mount whose driver confirms no pier side; and whether it
+// refocuses with Auto Focus, asked for with a focuser, unless the capture it pauses takes DARK or BIAS frames.
+export function meridianFlipFollowUp(policy: Pick<MeridianFlipExecutorPolicy, 'recenterAfterFlip' | 'autofocusAfterFlip'>, mount: Pick<MeridianMountView, 'pierSide' | 'pierSideReported'> | undefined, camera: boolean, focuser: boolean, frameType: CaptureSettings['frameType'] | undefined) {
+	const confirmed = mount !== undefined && mount.pierSideReported && (mount.pierSide === 'EAST' || mount.pierSide === 'WEST')
+	return { centers: camera && (policy.recenterAfterFlip || !confirmed), refocus: policy.autofocusAfterFlip && focuser && frameType !== 'DARK' && frameType !== 'BIAS' }
+}
+
+// Returns why a flip cannot go through the filters it would use after the motion, or undefined: the solve filter of a
+// flip that centers, then the focus filter of a flip that refocuses, each checked as its own panel checks it (the setup's
+// wheel connected and reporting the slot, never the dark filter, dark, 0-based, and for focusing the focus offsets of
+// both filters).
+export function meridianFlipFilterBlocker({ solveFilter, centers, focusFilter, refocus }: MeridianFlipFilters, wheel: (WheelSlots & { readonly position: number }) | undefined, offsets: readonly (number | null)[] | undefined, dark: number | undefined): string | undefined {
+	return (centers ? targetCenteringFilterBlocker(solveFilter, wheel, dark) : undefined) ?? (refocus ? autoFocusFilterBlocker(focusFilter, offsets, wheel, dark) : undefined)
 }
 
 // Executions and arms known to the tab and the requests in flight.

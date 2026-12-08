@@ -92,11 +92,12 @@ export function normalizeMeridianFlipSettings(settings: MeridianFlipSettings): M
 	}
 }
 
-// Returns the warning that the limit past the meridian declared on the mount's equipment, in minutes, stops its tracking
-// before the flip window closes (maximumSeconds after the transit), or undefined when none is declared or it is not
-// earlier.
+// Returns the warning that the limit past the meridian declared on the mount's equipment, in minutes of hour angle,
+// stops its tracking before the flip window closes (maximumSeconds after the transit), or undefined when none is declared
+// or it is not earlier. The limit is reached after as many seconds as the server counts: the hour angle (15° per hour)
+// over the sidereal drift rate, a little under 60 s per minute.
 export function mountLimitWarning(limitMinutes: number | undefined, { maximumSeconds }: Pick<MeridianFlipSettings, 'maximumSeconds'>) {
-	if (limitMinutes === undefined || limitMinutes * 60 >= maximumSeconds) return undefined
+	if (limitMinutes === undefined || (limitMinutes * PI) / 720 / SIDEREAL_DRIFT_RATE >= maximumSeconds) return undefined
 	return `The mount stops tracking ${formatFixed(limitMinutes, 0)} min past the meridian, by its limit in the Inventory, before this window closes. Close the window earlier, or the Executor refuses a scheduled flip.`
 }
 

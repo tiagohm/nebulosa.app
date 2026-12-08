@@ -290,6 +290,9 @@ test('a filter with its own exposure is focused through with it while the wheel 
 	expect(autoFocusExposure(settings, { ...wheel, names: ['L', 'H-alpha'] })).toBe(2)
 	expect(autoFocusExposure(settings, undefined)).toBe(2)
 
-	const body = autoFocusRequest(settings, DEFAULT_STAR_REQUEST, DEFAULT_EXPOSURE_SETTINGS, FOCUSER, 100, {}, undefined, undefined, undefined, autoFocusExposure(settings, wheel))
-	expect(body.capture.exposureTime).toBe(30)
+	// The server takes the exposure of the filter as the session starts; the focus offset calibration sends none.
+	const body = autoFocusRequest(settings, DEFAULT_STAR_REQUEST, DEFAULT_EXPOSURE_SETTINGS, FOCUSER, 100, {})
+	expect(body.capture.exposureTime).toBe(2)
+	expect(body.exposures).toEqual([{ slot: 1, name: 'Ha', exposure: 30 }])
+	expect('exposures' in autoFocusRequest(settings, DEFAULT_STAR_REQUEST, DEFAULT_EXPOSURE_SETTINGS, FOCUSER, 100, {}, undefined, undefined, undefined, false)).toBeFalse()
 })

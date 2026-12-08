@@ -6,7 +6,7 @@ import type { Device } from 'nebulosa/src/devices/indi/device'
 import { failedOperationResult, type OperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import type { AutoFocusFittingMode } from 'nebulosa/src/observation/focus/autofocus'
-import { type AutoFocusEvent, type AutoFocusRequest, type AutoFocusSession, AutoFocusSessions, type AutoFocusSessionSummary } from './autofocus'
+import { type AutoFocusEvent, autoFocusExposureTime, type AutoFocusRequest, type AutoFocusSession, AutoFocusSessions, type AutoFocusSessionSummary } from './autofocus'
 import { AutoFocusHistoryStore, type AutoFocusRunHeader } from './autofocushistory.store'
 import { type CaptureFrameEvent, CaptureFrameRegistry } from './captureframes'
 import { CameraCaptures, type CaptureStartRequest } from './captures'
@@ -615,4 +615,14 @@ describe('history', () => {
 		expect(summary()).toMatchObject({ state: 'cancelled', initialPosition: START + 3000, restored: true })
 		expect(focusers.mover.position(focuser)).toBe(START + 3000)
 	})
+})
+
+test('the exposure of the filter a session focuses through is taken while the wheel still names its slot so', () => {
+	const request = { capture: { exposureTime: 2 } as AutoFocusRequest['capture'], exposures: [{ slot: 1, name: ' ha ', exposure: 30 }] }
+	const wheel = { names: ['L', 'Ha', 'OIII'], position: 1 }
+	expect(autoFocusExposureTime(request, wheel)).toBe(30)
+	expect(autoFocusExposureTime(request, { ...wheel, position: 0 })).toBe(2)
+	expect(autoFocusExposureTime({ ...request, focusFilter: { slot: 1, offsets: [] } }, { ...wheel, position: 0 })).toBe(30)
+	expect(autoFocusExposureTime(request, { ...wheel, names: ['L', 'H-alpha'] })).toBe(2)
+	expect(autoFocusExposureTime(request, undefined)).toBe(2)
 })

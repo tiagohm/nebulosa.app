@@ -39,7 +39,7 @@ function monitor(revision: number, overrides: Partial<MeridianFlipMonitor> = {})
 		settings: DEFAULT_MERIDIAN_FLIP_SETTINGS,
 		settingsRevision: 1,
 		sampledAt: 1000,
-		mount: { mountType: 'EQ_GEM', pierSide: 'WEST', tracking: true, trackMode: 'SIDEREAL' },
+		mount: { mountType: 'EQ_GEM', pierSide: 'WEST', pierSideReported: true, tracking: true, trackMode: 'SIDEREAL' },
 		availability: 'monitoring',
 		timing: { phase: 'before', quality: 'valid', secondsToTransit: 600 },
 		mechanical: 'notDue',
@@ -158,7 +158,10 @@ describe('settings', () => {
 
 	test('warn when the mount limit past the meridian stops tracking before the window closes', () => {
 		expect(mountLimitWarning(5, { maximumSeconds: 900 })).toStartWith('The mount stops tracking 5 min past the meridian')
-		expect(mountLimitWarning(15, { maximumSeconds: 900 })).toBeUndefined()
+		// 15 min of hour angle pass in about 897.5 s, before a window of 900 s closes.
+		expect(mountLimitWarning(15, { maximumSeconds: 900 })).toBeDefined()
+		expect(mountLimitWarning(15.05, { maximumSeconds: 900 })).toBeUndefined()
+		expect(mountLimitWarning(15, { maximumSeconds: 897 })).toBeUndefined()
 		expect(mountLimitWarning(undefined, { maximumSeconds: 900 })).toBeUndefined()
 	})
 })

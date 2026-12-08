@@ -1,4 +1,4 @@
-import type { DeviceSummary, TemperatureSourceType } from 'api'
+import type { AutoFocusRequest, DeviceSummary, TemperatureSourceType } from 'api'
 import { type ControlStates, deviceStateOf } from '../equipment-control/control'
 import { activeProfile, activeSetup, type ProfileState } from '../profile/profile'
 import { DEFAULT_TEMPERATURE_COMPENSATION, type Profile, type ProfileSettings, type TemperatureCompensationEntry } from '../profile/schema'
@@ -81,4 +81,14 @@ export function temperatureSourceDevice(entry: TemperatureCompensationEntry | un
 	const focuser = roleDevice(setup, 'FOCUSER', { devices })
 	if (focuser && deviceTemperature(states, focuser) !== undefined) return focuser
 	return roleDevice(setup, 'WEATHER', { devices })
+}
+
+// Returns what an Auto Focus request carries of the temperature compensation of the profile's Equipment Setup
+// (autoFocusRequest's temperature): the thermometer it reads among the watched connection's devices
+// (temperatureSourceDevice), read at every sample, and the coefficient, in steps per °C, that corrects the last focus the
+// session may start at; each is absent when there is none.
+export function autoFocusTemperature(profile: Pick<Profile, 'connectionId' | 'equipment' | 'settings'>, devices: readonly DeviceSummary[], states: Readonly<ControlStates>): Pick<AutoFocusRequest, 'temperatureSource' | 'coefficient'> {
+	const compensation = setupTemperatureCompensation(profile)
+	const thermometer = temperatureSourceDevice(compensation, activeSetup(profile), devices, states)
+	return { ...(thermometer && { temperatureSource: { type: thermometer.type as TemperatureSourceType, connectionId: thermometer.connectionId, deviceId: thermometer.id } }), ...(compensation?.coefficient && { coefficient: compensation.coefficient }) }
 }

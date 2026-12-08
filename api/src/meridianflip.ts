@@ -3,6 +3,7 @@ import { hourAngle } from 'nebulosa/src/astronomy/events/hourangle'
 import { localSiderealTime } from 'nebulosa/src/astronomy/observer/location'
 import { timeUnix } from 'nebulosa/src/astronomy/time/time'
 import { PIOVERTWO, SIDEREAL_DRIFT_RATE } from 'nebulosa/src/core/constants'
+import { pierSideProvenance } from 'nebulosa/src/devices/commanders/mount'
 import { expectedPierSide, type Mount, type MountType, type PierSide, type TrackMode } from 'nebulosa/src/devices/indi/device'
 import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { type Angle, deg } from 'nebulosa/src/math/units/angle'
@@ -132,6 +133,9 @@ export interface MeridianMountView {
 	readonly mountType: MountType
 	// Pier side the driver reports; NEITHER when unknown.
 	readonly pierSide: PierSide
+	// Whether the pier side comes from the driver of a real mount, the only one the Meridian Flip Executor trusts to
+	// confirm a flip; otherwise a flip is inferred by solving before and after it.
+	readonly pierSideReported: boolean
 	// Pier side the geometry expects for the position now, never proof of the mechanics; absent without position and site.
 	readonly expectedPierSide?: PierSide
 	// Whether the mount tracks.
@@ -843,7 +847,7 @@ export class MeridianFlipService implements Disposable {
 			sampledAt,
 			contextId: memory.context?.id,
 			episodeId: memory.episodeId,
-			mount: { mountType: mount.mountType, pierSide: mount.pierSide, expectedPierSide, tracking: mount.tracking, trackMode: mount.trackMode },
+			mount: { mountType: mount.mountType, pierSide: mount.pierSide, pierSideReported: pierSideProvenance(mount) === 'driverReported', expectedPierSide, tracking: mount.tracking, trackMode: mount.trackMode },
 			availability,
 			timing,
 			mechanical,

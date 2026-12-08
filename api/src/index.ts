@@ -148,6 +148,7 @@ export type {
 	AutoFocusCaptureSettings,
 	AutoFocusEvent,
 	AutoFocusFilter,
+	AutoFocusFilterExposure,
 	AutoFocusFilterRequest,
 	AutoFocusHistory,
 	AutoFocusLastFocus,

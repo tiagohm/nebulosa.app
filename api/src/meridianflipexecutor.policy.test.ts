@@ -22,7 +22,7 @@ function monitor(patch: Partial<MeridianFlipMonitor> = {}, timing: Partial<Merid
 		sampledAt: NOW,
 		contextId: 'context',
 		episodeId: 'episode',
-		mount: { mountType: 'EQ_GEM', pierSide: 'WEST', tracking: true, trackMode: 'SIDEREAL' },
+		mount: { mountType: 'EQ_GEM', pierSide: 'WEST', pierSideReported: true, tracking: true, trackMode: 'SIDEREAL' },
 		availability: 'monitoring',
 		timing: { phase: 'windowOpen', quality: 'valid', transitAt: NOW - 400000, windowOpensAt: NOW - 100000, windowClosesAt: NOW + 500000, ...timing },
 		mechanical: 'flipCandidate',

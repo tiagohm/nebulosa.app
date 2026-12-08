@@ -1,4 +1,4 @@
-import type { AutoFocusLastFocus, AutoFocusSessionSummary, CaptureSnoop, DeviceSummary, TemperatureSourceType } from 'api'
+import type { AutoFocusLastFocus, AutoFocusSessionSummary, CaptureSnoop, DeviceSummary } from 'api'
 import { useSnapshot } from 'valtio'
 import { controlRuntime, deviceStateOf, watchedDeviceState } from '../equipment-control/control'
 import { DeviceLink } from '../equipment-control/DeviceLink'
@@ -8,12 +8,12 @@ import { DarkFilterGuard } from '../equipment/DarkFilterGuard'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import { filterSlotName, sameFilterName } from '../equipment/filterslots'
 import { focusOffsetSnapshot, setupFocusOffsetTable } from '../equipment/focusoffsets'
-import { setupTemperatureCompensation, temperatureSourceDevice } from '../equipment/temperaturecompensation'
+import { autoFocusTemperature, setupTemperatureCompensation } from '../equipment/temperaturecompensation'
 import { type RoleDevice, useRoleDevice, useWatchedDevices } from '../equipment/useEquipment'
 import { formatClockDuration, formatExposureTime, formatPixelLength, formatSentence, formatSigned, formatTemperature, formatZonedDateTime, MISSING } from '../format'
 import { useActiveTimeZone } from '../location/useLocation'
 import { operationsState } from '../operations'
-import { activeProfile, activeSetup, autoFocusSettings, profileState, roleExposureSettings, setAutoFocusSettings, starDetectionSettings } from '../profile/profile'
+import { activeProfile, autoFocusSettings, profileState, roleExposureSettings, setAutoFocusSettings, starDetectionSettings } from '../profile/profile'
 import type { AutoFocusSettings, CameraIdentity } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { panelActionReason } from '../shell/panelActionLayout'
@@ -130,22 +130,22 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 	const offsets = wheelSlots && focuserDevice ? focusOffsetSnapshot(setupFocusOffsetTable(profile), wheelSlots, dark) : undefined
 	const focusFilter = wheelSlots && offsets && focuserDevice ? autoFocusFilter(settings, { focuser: { connectionId: focuserDevice.connectionId, deviceId: focuserDevice.id }, offsets }) : undefined
 	const baseBlocker = running ? undefined : autoFocusBlocker(availability, focuser && roleAvailability('FOCUSER', focuser, operations), focuserState, sweep)
-	const blocker = running ? undefined : (baseBlocker ?? (calibrating ? 'The focus offset calibration is running.' : autoFocusFilterBlocker(settings.focusFilter, offsets, wheelSlots, dark)))
+	const blocker = running ? undefined : (baseBlocker ?? (calibrating ? 'The focus offset calibration is running.' : wheel.device ? autoFocusFilterBlocker(settings.focusFilter, offsets, wheelSlots, dark) : undefined))
 	const acquisition = running && session ? session.request.capture : exposure
 	// Thermometer and coefficient of the setup's temperature compensation, which the session reads and corrects the last
 	// focus with.
 	const compensation = setupTemperatureCompensation(profile)
-	const thermometer = temperatureSourceDevice(compensation, activeSetup(profile), watched.devices, control.states)
-	const temperature = { ...(thermometer && { temperatureSource: { type: thermometer.type as TemperatureSourceType, connectionId: thermometer.connectionId, deviceId: thermometer.id } }), ...(compensation?.coefficient && { coefficient: compensation.coefficient }) }
+	const temperature = autoFocusTemperature(profile, watched.devices, control.states)
 
 	// Updates fields of the camera's Auto Focus form.
 	function update(patch: Partial<AutoFocusSettings>) {
 		setAutoFocusSettings(profileState, identity, patch)
 	}
 
-	// Auto Focus request of the form, through the filter in place.
-	function request() {
-		return focuserDevice && autoFocusRequest(settings, detection, exposure, { connectionId: focuserDevice.connectionId, deviceId: focuserDevice.id }, stepSize, snoop, capabilities, undefined, temperature, focusExposure)
+	// Auto Focus request of the form, through the filter in place, with the exposures of the filters when filterExposures;
+	// the focus offset calibration runs every filter with the form's own.
+	function request(filterExposures = true) {
+		return focuserDevice && autoFocusRequest(settings, detection, exposure, { connectionId: focuserDevice.connectionId, deviceId: focuserDevice.id }, stepSize, snoop, capabilities, undefined, temperature, filterExposures)
 	}
 
 	function start() {
@@ -227,7 +227,7 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 				<NumberInput label="Max RMSD / HFD" value={settings.rmsdThreshold} min={0} max={10} step={0.01} disabled={locked} onChange={(rmsdThreshold) => update({ rmsdThreshold })} />
 				<Notice>A fitted curve whose error exceeds this fraction of its best HFD is rejected; 0 accepts any fit. Backlash is compensated as saved for the focuser in Equipment Control.</Notice>
 			</CollapsibleSection>
-			<FocusOffsetCalibrationSection device={device} wheel={wheelSlots} request={request()} blocker={baseBlocker} focusing={running} />
+			<FocusOffsetCalibrationSection device={device} wheel={wheelSlots} request={request(false)} blocker={baseBlocker} focusing={running} />
 			<AutoFocusHistorySection focuserId={focuserDevice?.equipmentId} />
 			<CollapsibleSection id="images.auto-focus.equipment" title="Equipment" summary={focuserDevice?.name ?? 'No focuser'} defaultOpen={false}>
 				<DataList>

@@ -1,13 +1,14 @@
 import type { ExecutorEligibility, FlipStrategyChoice, MeridianFlipExecution, MeridianFlipExecutionRequest, MeridianFlipExecutorPolicy, MeridianFlipMonitor, MeridianFlipStepOutcome, OperationDevice } from 'api'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { autoFocusExposure, autoFocusFilter, autoFocusRequest, autoFocusStepSize } from '../../camera/autofocus'
+import { autoFocusFilter, autoFocusRequest, autoFocusStepSize } from '../../camera/autofocus'
 import { cameraKey, captureRunning, captureRuntime, captureSnoop } from '../../camera/capture'
 import { targetCenteringRequest, targetCenteringSolveFilter } from '../../camera/targetcentering'
 import { controlRuntime, deviceStateOf, watchedDeviceState } from '../../equipment-control/control'
 import { setupDarkSlot } from '../../equipment/darkfilter'
 import { deviceState, roleDevice } from '../../equipment/equipment'
 import { setupFocusOffsets } from '../../equipment/focusoffsets'
+import { autoFocusTemperature } from '../../equipment/temperaturecompensation'
 import { type RoleDevice, useRoleDevice } from '../../equipment/useEquipment'
 import { formatDuration, formatLocalTime, formatSentence, MISSING } from '../../format'
 import { useActiveTimeZone } from '../../location/useLocation'
@@ -21,7 +22,7 @@ import { StatusBadge } from '../../ui/StatusBadge'
 import { Cell, Row, Table } from '../../ui/Table'
 import { useNow } from '../../useNow'
 import { formatFromNow, MERIDIAN_AVAILABILITY_LABELS, MERIDIAN_PIER_SIDES, monitorKey } from './meridianflip'
-import { eligibilityContext, executeMeridianFlip, meridianFlipFilterBlocker, FLIP_VERIFICATION_LABELS, FLIP_VERIFICATION_MODE_LABELS, latestExecution, MERIDIAN_FLIP_STEP_LABELS, meridianFlipEligibility, meridianFlipExecutionHeadline, meridianFlipExecutorState } from './meridianflipexecutor'
+import { eligibilityContext, executeMeridianFlip, meridianFlipFilterBlocker, meridianFlipFollowUp, FLIP_VERIFICATION_LABELS, FLIP_VERIFICATION_MODE_LABELS, latestExecution, MERIDIAN_FLIP_STEP_LABELS, meridianFlipEligibility, meridianFlipExecutionHeadline, meridianFlipExecutorState } from './meridianflipexecutor'
 import { FlipSection } from './MeridianFlipSection'
 
 // Executor section of the Meridian Flip tool, for the MOUNT of the Equipment Setup and its monitor: when the window opens
@@ -80,10 +81,15 @@ export function MeridianFlipExecutorView({ mount, monitor }: { readonly mount: R
 	const wheelSlots = wheelState?.connected ? wheelState : undefined
 	const offsets = device && setupFocusOffsets(profile, wheelSlots, device.connectionId)
 	const cameraIdentity = deviceIdentity(camera.device)
+	// The capture of the main camera the flip pauses, and whether the flip then solves and refocuses, as the server decides.
+	const capture = camera.device && captures.sessions[cameraKey(camera.device.connectionId, camera.device.id)]
+	const runningCapture = captureRunning(capture) ? capture : undefined
+	const followUp = meridianFlipFollowUp(policy, monitor?.mount, camera.device !== undefined, focuser.device !== undefined, runningCapture?.request.frameType)
 	// Why the filters a flip would solve or focus through cannot be used, the dark filter above all.
 	const filterBlocker = camera.device
 		? meridianFlipFilterBlocker(
-				{ solveFilter: targetCenteringSettings(profile.settings, cameraIdentity).solveFilter, focusFilter: autoFocusSettings(profile.settings, cameraIdentity).focusFilter, refocus: policy.autofocusAfterFlip && focuser.device !== undefined },
+				// Without the setup's wheel present, no filter is sent, so none blocks the flip.
+				setupWheel ? { solveFilter: targetCenteringSettings(profile.settings, cameraIdentity).solveFilter, centers: followUp.centers, focusFilter: autoFocusSettings(profile.settings, cameraIdentity).focusFilter, refocus: followUp.refocus } : { centers: false, refocus: false },
 				wheelSlots,
 				offsets?.offsets,
 				setupDarkSlot(profile, wheelSlots),
@@ -94,7 +100,7 @@ export function MeridianFlipExecutorView({ mount, monitor }: { readonly mount: R
 	// Why a flip cannot be asked for now; the server decides again in any case.
 	const flipBlocker = blocker ?? busy ?? filterBlocker ?? (arm ? 'A flip is already scheduled; disarm it first.' : monitor && monitor.availability !== 'monitoring' ? `The monitor follows no settled target: ${MERIDIAN_AVAILABILITY_LABELS[monitor.availability].toLowerCase()}.` : undefined)
 	const checkBlocker = blocker ?? busy
-	const captureCamera = camera.device && captureRunning(captures.sessions[cameraKey(camera.device.connectionId, camera.device.id)]) ? camera.device.name : undefined
+	const captureCamera = runningCapture && camera.device?.name
 	const opensAt = monitor?.timing.windowOpensAt
 	const waits = opensAt !== undefined && opensAt > now
 	const whenOpen = waits ? `When the window opens at ${formatLocalTime(opensAt, timeZone, now)}, ${formatFromNow(opensAt, now)}` : 'As soon as it is eligible'
@@ -131,7 +137,17 @@ export function MeridianFlipExecutorView({ mount, monitor }: { readonly mount: R
 				const focuserState = deviceStateOf(control.states, 'focuser', focuser.device.id)
 				const stepSize = autoFocusStepSize(focus.stepSize, focuserState)
 				const filter = autoFocusFilter(focus, offsets)
-				const { focuser: _focuser, ...request } = autoFocusRequest(focus, starDetectionSettings(profile.settings), roleExposureSettings(profile.settings, cameraIdentity, 'focus'), focuserDevice, stepSize, captureSnoop(activeSetup(profile)), capabilities, filter, undefined, autoFocusExposure(focus, wheelSlots))
+				const { focuser: _focuser, ...request } = autoFocusRequest(
+					focus,
+					starDetectionSettings(profile.settings),
+					roleExposureSettings(profile.settings, cameraIdentity, 'focus'),
+					focuserDevice,
+					stepSize,
+					captureSnoop(activeSetup(profile)),
+					capabilities,
+					filter,
+					autoFocusTemperature(profile, deviceState.devices, control.states),
+				)
 				autoFocus = request
 			}
 		}

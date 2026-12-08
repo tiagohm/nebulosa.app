@@ -149,7 +149,8 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 	const wheelState = watchedDeviceState(control, 'wheel', wheel?.device)
 	const wheelSlots = wheelState?.connected && wheelState.count > 0 ? wheelState : undefined
 	const dark = setupDarkSlot(profile, wheelSlots)
-	const filterBlocker = targetCenteringFilterBlocker(settings.solveFilter, wheelSlots, dark)
+	// Without a Filter Wheel assigned, the solve filter is not sent and the form cannot show it, so it blocks nothing.
+	const filterBlocker = wheel?.device ? targetCenteringFilterBlocker(settings.solveFilter, wheelSlots, dark) : undefined
 	const centerBlocker = running ? undefined : (targetCenteringBlocker('center', availability, mountAvailability, mountState, draft, position, rotation) ?? filterBlocker)
 	const verifyBlocker = running ? undefined : (targetCenteringBlocker('verifyOnly', availability, mountAvailability, mountState, draft, position, rotation) ?? filterBlocker)
 	const filterOptions = [

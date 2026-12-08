@@ -708,8 +708,9 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 
 	// Merges two records of one physical device: the identities of the record of id and what was recorded against it move
 	// to the record of into, where the stores allow it (a setting both records hold keeps the one of into), and the record
-	// of id is deleted. Refused for an unknown record, and while both records are held by present devices. A dome whose roof
-	// covered the record of id is saved again at now (Unix ms) under a new revision, covering into, and published.
+	// of id is deleted. A declared sensor, limits, or enclosure only the record of id holds moves to into, saved again at now
+	// (Unix ms) under a new revision. Refused for an unknown record, and while both records are held by present devices. A
+	// dome whose roof covered the record of id is saved again at now under a new revision, covering into, and published.
 	merge(id: string, into: string, now: number = this.#now()): EquipmentOutcome<Equipment> {
 		const records = this.#load()
 		if (id === into || !records.has(id) || !records.has(into)) return { status: 'notFound' }
@@ -738,6 +739,18 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 			for (const roof of roofs) {
 				const enclosure: EnclosureDeclaration = { ...roof.enclosure!, mounts: [...new Set(roof.enclosure!.mounts.map((mount) => (mount === id ? into : mount)))] }
 				db.query('UPDATE equipment SET enclosure = ?, revision = revision + 1, updated_at = ? WHERE equipment_id = ?').run(JSON.stringify(enclosure), now, roof.id)
+			}
+
+			// A declaration only the record merged away holds goes with it, under a new revision so an edit made from the previous
+			// one is refused rather than dropping it.
+			const merged = records.get(id)!
+			const kept = records.get(into)!
+			const sensor = kept.sensor ?? merged.sensor
+			const limits = kept.limits ?? merged.limits
+			const enclosure = kept.enclosure ?? merged.enclosure
+			if (sensor !== kept.sensor || limits !== kept.limits || enclosure !== kept.enclosure) {
+				const json = (value: object | undefined) => (value === undefined ? null : JSON.stringify(value))
+				db.query('UPDATE equipment SET sensor = ?, limits = ?, enclosure = ?, revision = revision + 1, updated_at = ? WHERE equipment_id = ?').run(json(sensor), json(limits), json(enclosure), now, into)
 			}
 
 			for (const table of ['profile_preferences', 'profile_camera_settings']) {

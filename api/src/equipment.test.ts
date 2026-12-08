@@ -429,6 +429,26 @@ describe('inventory', () => {
 		expect(registry.snapshot().equipment.map((record) => record.id)).toEqual(['a'])
 	})
 
+	test('a merge moves the declared limits, enclosure, and sensor the record kept lacks, and keeps its own', () => {
+		const { database, registry } = harness()
+		for (const id of ['a', 'b', 'c']) insertEquipment(database, id, 'mount')
+		for (const id of ['d', 'e']) insertEquipment(database, id, 'dome')
+		const limits = { minimumAltitude: 15, pastMeridianMinutes: 10 }
+		expect(registry.save('b', { name: 'B', limits, archived: false, revision: 1 }).status).toBe('saved')
+		expect(registry.save('c', { name: 'C', limits: { minimumAltitude: 30 }, archived: false, revision: 1 }).status).toBe('saved')
+		const enclosure = { kind: 'rollOffRoof' as const, mounts: ['a'] }
+		expect(registry.save('e', { name: 'E', enclosure, archived: false, revision: 1 }).status).toBe('saved')
+
+		expect(registry.merge('b', 'a')).toMatchObject({ status: 'saved', value: { id: 'a', limits, revision: 2 } })
+		expect(harness(database).registry.mountLimits('a')).toEqual(limits)
+		expect(registry.merge('c', 'a').status).toBe('saved')
+		expect(registry.mountLimits('a')).toEqual(limits)
+
+		expect(registry.merge('e', 'd')).toMatchObject({ status: 'saved', value: { id: 'd', enclosure } })
+		expect(registry.enclosureOf('d')).toEqual(enclosure)
+		expect(registry.domesCovering('a')).toEqual(['d'])
+	})
+
 	test('a merge of two records held by present devices, of a record into itself, or of an unknown one is refused', () => {
 		const { open, link, registry } = harness()
 		const [first, second] = open('first', INDI_A, fakeDevice({ id: 'a', name: 'A', connected: true }), fakeDevice({ id: 'b', name: 'B', connected: true }))

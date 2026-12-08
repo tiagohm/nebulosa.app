@@ -13,7 +13,8 @@ import type { OperationDevice, OperationProgressReporter } from './operations'
 // resolved them from the Equipment Setup when it started, and the displacement is computed here, from the slot the wheel
 // reports once the change holds it. A filter change that applies an offset moves the wheel first, which cannot be stopped
 // nor undone, and the focuser only after the wheel arrived; a target outside the travel of the focuser, the backlash
-// compensated plan included, refuses the change before anything moves.
+// compensated plan included, refuses the change before anything moves. A stop can leave the offset applied in part, so a
+// change back to the filter in place moves the focuser to the absolute position its caller recorded, never by the offsets.
 
 // Focus offsets of the filters of a wheel, sent with a filter change.
 export interface FilterFocusOffsets {
@@ -38,6 +39,15 @@ export interface FilterChangeOutcome {
 	// Focuser displacement applied, in steps; 0 when the change moved no focuser or the offsets were equal; undefined
 	// when the change carried offsets and one of the two slots had none, so the focuser was left where it stood.
 	readonly delta?: number
+}
+
+// Where a change back to the filter in place leaves a focuser: the position, in steps of its logical counter, that the focus
+// of that filter has, as the caller recorded it around the change it undoes.
+export interface FocusReturn {
+	// Focuser moved back.
+	readonly focuser: Focuser
+	// Logical position to move it to, in steps.
+	readonly position: number
 }
 
 // Positioning of the focusers a filter change uses: their backlash compensated mover and the check of a target.
@@ -113,5 +123,31 @@ export class FilterChanger {
 		const focused = await this.focusers.mover.moveTo(scope, shift.focuser, shift.target)
 		if (focused.ok) return successfulOperationResult({ from, delta: shift.delta })
 		return failedOperationResult(focused.reason, `changed to ${name}; ${shift.focuser.name} stopped at ${this.focusers.mover.position(shift.focuser)} steps before its focus offset: ${focused.error ?? focused.reason}`)
+	}
+
+	// Changes the wheel back to slot (0-based) inside scope, which must hold the wheel and, with focus, the focuser, without
+	// focus offsets, then moves the focuser of focus to its absolute position, and resolves once both stand there. It undoes
+	// a change whose focus offset may have been applied only in part, as a stop leaves it, where the offsets, relative to
+	// where the focuser stands, would apply the full difference. A target outside the travel refuses the change before
+	// anything moves. report receives a step for the wheel and one for the focuser.
+	async changeBack(scope: OperationScope, wheel: Wheel, slot: number, focus?: FocusReturn, report?: OperationProgressReporter): Promise<OperationResult<void>> {
+		const name = slotName(wheel, slot)
+		const move = focus && this.focusers.mover.position(focus.focuser) !== focus.position ? focus : undefined
+
+		if (move) {
+			const unreachable = this.focusers.reachable(move.focuser, move.position)
+			if (unreachable) return failedOperationResult('unexpectedState', `the focus of ${name} cannot be restored: ${unreachable}`)
+		}
+
+		const steps = move ? 2 : 1
+		report?.({ step: 1, steps, message: `Changing to ${name}` })
+		const moved = await this.wheels.moveTo(scope, wheel, slot)
+		if (!moved.ok) return moved
+		if (!move) return successfulOperationResult(undefined)
+
+		report?.({ step: 2, steps, message: `Focus back to ${move.position}` })
+		const focused = await this.focusers.mover.moveTo(scope, move.focuser, move.position)
+		if (focused.ok) return focused
+		return failedOperationResult(focused.reason, `changed to ${name}; ${move.focuser.name} stopped at ${this.focusers.mover.position(move.focuser)} steps before ${move.position}: ${focused.error ?? focused.reason}`)
 	}
 }

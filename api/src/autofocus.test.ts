@@ -432,6 +432,31 @@ describe('composition', () => {
 		expect(operations.available(wheel)).toBeTrue()
 	})
 
+	test('a stop after the wheel reached the focus filter and before its focus offset returns the focus to where it was', async () => {
+		const { manager, client, id, cameraId, autoFocus, focuserDevice, focuser, focusers, operations, wheels, summary, ended } = await setup()
+		const wheelId = manager.devices.list(client).find((device) => device.type === 'wheel')!.id
+		manager.devices.switch(client, wheelId, true)
+		const wheel = manager.devices.device(client, 'wheel', wheelId)!
+		await waitUntil(() => wheel.connected && wheel.count > 1 && operations.available(wheel))
+		const placed = wheels.admitMove(id, wheelId, { token: 'place', slot: 1 })
+		if (!placed.ok) throw new Error(placed.error)
+		await placed.admission.finished
+		const moveTo = focusers.mover.moveTo
+		// The stop lands once the wheel stands at the focus filter, just before the focus offset moves the focuser.
+		const spy = spyOn(focusers.mover, 'moveTo').mockImplementation((scope, device, position, options) => {
+			if (position === START - 300) void autoFocus.stop(summary()!.sessionId)
+			return moveTo(scope, device, position, options)
+		})
+
+		await start(autoFocus, id, cameraId, { ...slow(focuserDevice), snoop: { wheel: wheelId }, focusFilter: { slot: 0, offsets: [0, 300, null] }, restoreOnStop: true })
+		await waitUntil(ended)
+		spy.mockRestore()
+
+		expect(summary()).toMatchObject({ state: 'cancelled', returnFilter: { slot: 1, returned: true } })
+		expect(wheel.position).toBe(1)
+		expect(focusers.mover.position(focuser)).toBe(START)
+	})
+
 	function reserve(operations: OperationRegistry, ...devices: readonly Device[]) {
 		const reserved = operations.arbiter.reserve(
 			{ id: 'composition', kind: 'test' },
@@ -550,4 +575,44 @@ describe('history', () => {
 		},
 		300000,
 	)
+
+	test('a last focus whose compensated move leaves the travel starts where the focuser stands', async () => {
+		const { id, cameraId, autoFocus, focuserDevice, focusers, focuser, ended, summary, history, equipment } = await setup()
+		const focuserId = equipment.resolvedEquipment(focuserDevice)!
+		history.insert({ runId: 'last', endedAt: 1, focuserId, focuserName: 'Focuser', cameraName: 'Camera', state: 'completed', bestPosition: START + 3000, fittingMode: 'HYPERBOLIC', stepSize: 3000, excluded: false, samples: [] })
+		// The plain position is inside the travel, the backlash compensated plan is not.
+		const reachable = spyOn(focusers, 'reachable').mockImplementation((device, position) => (position === START + 3000 ? 'outside its travel' : undefined))
+
+		const { sessionId } = await start(autoFocus, id, cameraId, { ...slow(focuserDevice), startAtLastFocus: true })
+		await waitUntil(() => summary()?.lastFocus !== undefined)
+		reachable.mockRestore()
+		expect(summary()?.lastFocus).toEqual({ status: 'outOfRange', runId: 'last', position: START + 3000 })
+		await autoFocus.stop(sessionId)
+		await waitUntil(ended)
+		expect(focusers.mover.position(focuser)).not.toBe(START + 3000)
+	})
+
+	test('a stop during the move to the last focus that restores on stop leaves the focuser at the last focus', async () => {
+		const { id, cameraId, autoFocus, focuserDevice, focusers, focuser, ended, summary, history, equipment } = await setup()
+		const focuserId = equipment.resolvedEquipment(focuserDevice)!
+		history.insert({ runId: 'last', endedAt: 1, focuserId, focuserName: 'Focuser', cameraName: 'Camera', state: 'completed', bestPosition: START + 3000, fittingMode: 'HYPERBOLIC', stepSize: 3000, excluded: false, samples: [] })
+		const moveTo = focusers.mover.moveTo
+		let stopped = false
+		// The first move to the last focus is stopped before it starts.
+		const spy = spyOn(focusers.mover, 'moveTo').mockImplementation((scope, device, position, options) => {
+			if (position === START + 3000 && !stopped) {
+				stopped = true
+				void autoFocus.stop(summary()!.sessionId)
+			}
+			return moveTo(scope, device, position, options)
+		})
+
+		await start(autoFocus, id, cameraId, { ...slow(focuserDevice), startAtLastFocus: true, restoreOnStop: true })
+		await waitUntil(ended)
+		spy.mockRestore()
+
+		expect(stopped).toBeTrue()
+		expect(summary()).toMatchObject({ state: 'cancelled', initialPosition: START + 3000, restored: true })
+		expect(focusers.mover.position(focuser)).toBe(START + 3000)
+	})
 })

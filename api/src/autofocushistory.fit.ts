@@ -2,7 +2,8 @@ import { robustLinearLeastSquares } from 'nebulosa/src/math/numerical/least.squa
 import type { AutoFocusRunFilter, AutoFocusRunHeader } from './autofocushistory.store'
 
 // Temperature coefficient of a focuser fitted from its Auto Focus history: the best focus of the completed runs that are not
-// excluded and read a temperature, as one change per °C shared by every filter, `position = k·T + b(filter)`, with an
+// excluded and read a temperature with the kind of thermometer of the newest of them, since the tube and the air read apart,
+// as one change per °C shared by every filter, `position = k·T + b(filter)`, with an
 // intercept of its own for each filter of each wheel, so the focus offsets of the filters never pass for a temperature
 // drift. The fit is robust (Huber), so a run whose focus was wrong weighs less. Positions are steps, temperatures °C.
 
@@ -59,9 +60,12 @@ function filterKey({ wheelId, filter }: AutoFocusRunHeader) {
 }
 
 // Fits the temperature coefficient of a focuser from runs of its history, which may hold any run: only the completed ones
-// that are not excluded and have a best focus and a temperature enter it.
+// that are not excluded and have a best focus and a temperature read by the kind of thermometer of the newest of them enter it.
 export function fitTemperatureCoefficient(runs: readonly AutoFocusRunHeader[]): TemperatureCoefficientFit {
-	const used = runs.filter((run) => run.state === 'completed' && !run.excluded && run.bestPosition !== undefined && run.temperature !== undefined && Number.isFinite(run.temperature))
+	const measured = runs.filter((run) => run.state === 'completed' && !run.excluded && run.bestPosition !== undefined && run.temperature !== undefined && Number.isFinite(run.temperature))
+	let newest: AutoFocusRunHeader | undefined
+	for (const run of measured) if (newest === undefined || run.endedAt > newest.endedAt) newest = run
+	const used = measured.filter((run) => run.temperatureSource === newest?.temperatureSource)
 	const temperatures = used.map((run) => run.temperature!)
 	const span = used.length === 0 ? 0 : Math.max(...temperatures) - Math.min(...temperatures)
 

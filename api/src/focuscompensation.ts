@@ -145,7 +145,8 @@ export class FocusCompensationService implements Disposable {
 		const key = resourceKey(focuser)
 		const current = this.#entries.get(key)
 
-		if (current) {
+		// A release publishes no event, so a compensation whose reservation no longer holds the focuser ends here first.
+		if (current && !this.#released(current)) {
 			if (current.connectionId === connectionId && current.deviceId === deviceId && current.invocation?.reservation === invocation?.reservation) return { ok: true, compensation: this.#compensation(current) }
 			return refusal(current.connectionId === connectionId && current.deviceId === deviceId ? 'This focuser is already compensated; disable it first' : 'This focuser is already compensated through another connection', 409, 'conflict')
 		}

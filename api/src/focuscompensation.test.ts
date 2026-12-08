@@ -179,3 +179,18 @@ test('admitted under a reservation of the focuser, it moves inside it, and ends 
 	expect(compensation.snapshot().compensations).toHaveLength(0)
 	expect(compensation.admit(id, focuserId, request, invocation)).toMatchObject({ ok: false, status: 409, code: 'busy' })
 }, 60000)
+
+test('a compensation whose reservation was released without an event gives way to the admission of the next reservation', async () => {
+	const { id, operations, compensation, focuser, focuserId, request, ended } = await setup()
+	const first = operations.arbiter.reserve({ id: 'first', kind: 'test' }, [{ key: resourceKey(focuser), device: focuser }])
+	if (!first.ok) throw new Error('not reserved')
+	expect(compensation.admit(id, focuserId, request, { reservation: first.reservation })).toMatchObject({ ok: true })
+
+	first.reservation.release()
+	const second = operations.arbiter.reserve({ id: 'second', kind: 'test' }, [{ key: resourceKey(focuser), device: focuser }])
+	if (!second.ok) throw new Error('not reserved')
+	expect(compensation.admit(id, focuserId, request, { reservation: second.reservation })).toMatchObject({ ok: true })
+	expect(ended().at(-1)).toMatchObject({ reason: 'released' })
+	expect(compensation.snapshot().compensations).toHaveLength(1)
+	second.reservation.release()
+}, 60000)

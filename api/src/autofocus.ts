@@ -54,8 +54,9 @@ import { sourceTemperature, type TemperatureSource } from './temperature'
 // The filter wheel the request snoops is held with the camera and the focuser, so no filter change comes between two
 // frames of the curve. A session may focus through another filter of that wheel (a focus filter, typically a luminance
 // one, with more stars at a shorter exposure): it changes to it with the difference of the focus offsets of the request
-// before the sweep, and back to the filter that was in place with the opposite difference once the session ended, which
-// a stop does only when it restores; a slot without an offset refuses the session before anything moves.
+// before the sweep, and back to the filter that was in place once the session ended, taking off the focuser the steps that
+// change applied, all of the difference or the part a stop let it apply, which a stop does only when it restores; a slot
+// without an offset refuses the session before anything moves.
 //
 // A service composing tools inside the process admits a session (admit) under the ToolInvocation of the reservation it
 // holds: every operation of the session, the move back after a stop included, then runs inside that reservation, and the
@@ -352,6 +353,10 @@ interface Session {
 	readonly focuser: Focuser
 	// Filter wheel the session holds, changed to the focus filter and back when the request has one.
 	readonly wheel?: Wheel
+	// Logical focuser position before the change to the focus filter, in steps; absent without that change.
+	focusOrigin?: number
+	// Steps the change to the focus filter moved the focuser by, all of its offset or the part a stop let it apply.
+	focusShift?: number
 	// Reservation the session runs inside, when a caller composing tools admitted it.
 	readonly invocation?: ToolInvocation
 	// Resolved with the final summary once the session ended.
@@ -562,7 +567,7 @@ export class AutoFocusSessions {
 			if (!changed.ok) return changed
 			const result = await this.#focus(session, context, camera, focuser, detection)
 			if (session.summary.returnFilter && !context.signal.aborted) {
-				const returned = await this.#returnFilter(session, context)
+				const returned = await this.#returnFilter(session, context, false)
 				if (result.ok && !returned.ok) return returned
 			}
 			return result
@@ -581,7 +586,10 @@ export class AutoFocusSessions {
 		if (from !== slot) {
 			if (focusOffsetDelta(offsets, from, slot) === undefined) return failedOperationResult('unexpectedState', `${slotName(wheel, from)} has no focus offset; a focus filter needs the offsets of both filters`)
 			this.#sessions.update(session, { state: 'changingFilter', returnFilter: { slot: from, name: slotName(wheel, from) } })
+			const origin = this.mover.position(focuser)
+			session.focusOrigin = origin
 			const changed = await this.filters.change(context, wheel, slot, { focuser, offsets })
+			session.focusShift = this.mover.position(focuser) - origin
 			if (!changed.ok) return changed
 		}
 
@@ -589,14 +597,20 @@ export class AutoFocusSessions {
 		return successfulOperationResult(undefined)
 	}
 
-	// Changes the wheel of a session back to the filter that was in place before its focus filter, with the focus offset,
-	// inside scope, which must hold the wheel and the focuser, and records whether it got there.
-	async #returnFilter(session: Session, scope: OperationScope): Promise<OperationResult<unknown>> {
-		const { wheel, focuser } = session
-		const { returnFilter, request } = session.summary
-		if (!wheel || !returnFilter || !request.focusFilter) return successfulOperationResult(undefined)
+	// Changes the wheel of a session back to the filter that was in place before its focus filter, and takes off the focuser
+	// the steps the change to it applied, inside scope, which must hold the wheel and the focuser, and records whether it got
+	// there. The focuser stands in the frame of the focus filter once the session reached its start position, at the focus it
+	// found or where a failure or a restore left it, and otherwise where the change to the focus filter left it, which then
+	// goes back to where it stood before. A return a stop interrupted is recorded only when last, so a session that restores
+	// on stop tries it again once its operation released the devices.
+	async #returnFilter(session: Session, scope: OperationScope, last: boolean): Promise<OperationResult<unknown>> {
+		const { wheel, focuser, focusOrigin, focusShift } = session
+		const { returnFilter, initialPosition } = session.summary
+		if (!wheel || !returnFilter || focusOrigin === undefined) return successfulOperationResult(undefined)
 		if (session.summary.state !== 'stopping') this.#sessions.update(session, { state: 'changingFilter', target: undefined, exposure: undefined })
-		const returned = await this.filters.change(scope, wheel, returnFilter.slot, { focuser, offsets: request.focusFilter.offsets })
+		const position = initialPosition === undefined ? focusOrigin : this.mover.position(focuser) - (focusShift ?? 0)
+		const returned = await this.filters.changeBack(scope, wheel, returnFilter.slot, { focuser, position })
+		if (!returned.ok && returned.reason === 'aborted' && !last) return returned
 		this.#sessions.update(session, { returnFilter: { ...returnFilter, returned: returned.ok } })
 		return returned.ok ? returned : failedOperationResult(returned.reason, `the return to ${returnFilter.name} failed: ${returned.error ?? returned.reason}`)
 	}
@@ -788,8 +802,9 @@ export class AutoFocusSessions {
 
 	// Moves the focuser of a session asked to start at the last focus to the best focus of the newest run of its focuser
 	// through the filter of the curve, corrected to the present temperature by the coefficient of the request when both
-	// temperatures are known, inside the operation of the session, and records where it started. A session without a
-	// matching run, or whose corrected position lies outside the travel, starts where the focuser stands.
+	// temperatures are known and read by the same kind of thermometer, inside the operation of the session, and records
+	// where it started. A session without a matching run, or whose corrected position or its backlash compensated move lies
+	// outside the travel, starts where the focuser stands.
 	async #startAtLastFocus(session: Session, context: OperationContext, focuser: Focuser): Promise<OperationResult<void>> {
 		const { request, wheel, filter } = session.summary
 		if (!request.startAtLastFocus || !this.recorder) return successfulOperationResult(undefined)
@@ -806,16 +821,19 @@ export class AutoFocusSessions {
 
 		const temperature = this.#temperature(session)
 		const coefficient = request.coefficient ?? 0
-		const correction = coefficient !== 0 && temperature !== undefined && last.temperature !== undefined ? Math.round(coefficient * (temperature - last.temperature)) : 0
+		// Two kinds of thermometer read apart, such as the tube and the air, so only a reading of the same kind corrects.
+		const sameSource = last.temperatureSource === request.temperatureSource?.type
+		const correction = coefficient !== 0 && sameSource && temperature !== undefined && last.temperature !== undefined ? Math.round(coefficient * (temperature - last.temperature)) : 0
 		const position = last.bestPosition + correction
-		const { min, max } = focuser.position
 
-		if (!(position >= min && position <= max)) {
+		// The backlash compensated plan of the move must stay inside the travel, as the mover refuses it otherwise.
+		if (this.filters.focusers.reachable(focuser, position) !== undefined) {
 			this.#sessions.update(session, { lastFocus: { status: 'outOfRange', runId: last.runId, position } })
 			return successfulOperationResult(undefined)
 		}
 
-		this.#sessions.update(session, { state: 'moving', target: position, lastFocus: { status: 'moved', runId: last.runId, position, correction } })
+		// The last focus is the start position from now on, so a stop during the move restores it.
+		this.#sessions.update(session, { state: 'moving', target: position, initialPosition: position, lastFocus: { status: 'moved', runId: last.runId, position, correction } })
 		return await this.mover.moveTo(context, focuser, position)
 	}
 
@@ -931,8 +949,8 @@ export class AutoFocusSessions {
 
 	// Displacement in steps the return to the filter in place applied to the focuser, so the start position measured
 	// through the focus filter is compared with where the focuser stands after the return; 0 without one.
-	#returnDelta({ summary: { returnFilter, filter, request } }: Session) {
-		return (returnFilter?.returned && filter && request.focusFilter && focusOffsetDelta(request.focusFilter.offsets, filter.slot, returnFilter.slot)) || 0
+	#returnDelta({ focusShift, summary: { returnFilter } }: Session) {
+		return returnFilter?.returned && focusShift ? -focusShift : 0
 	}
 
 	// Returns the cause of a failure with reason and error (the runner's detail) and the detail meant for people, which
@@ -982,7 +1000,7 @@ export class AutoFocusSessions {
 		}
 
 		const resources = filterChangeResources(wheel, focuser)
-		const restore = this.operations.scope(session.invocation).start<unknown>('autofocusFilterReturn', resources, (context) => this.#returnFilter(session, context))
+		const restore = this.operations.scope(session.invocation).start<unknown>('autofocusFilterReturn', resources, (context) => this.#returnFilter(session, context, true))
 		session.restore = restore
 		try {
 			await settledResult(restore.result)

@@ -879,6 +879,49 @@ describe('solve filter', () => {
 		expect(operations.available(wheel) && operations.available(focuser)).toBeTrue()
 	})
 
+	test('a stop after the wheel reached the solve filter and before its focus offset leaves the focus where it was', async () => {
+		const { start, request, ended, summary, sessions, withWheel, focusers } = await setup()
+		const { wheel, focuser, wheelDevice, focuserDevice } = await withWheel(1, 20000)
+		const moveTo = focusers.mover.moveTo
+		// The stop lands once the wheel stands at the solve filter, just before the focus offset moves the focuser.
+		const spy = spyOn(focusers.mover, 'moveTo').mockImplementation((scope, device, position, options) => {
+			if (position === 19700) sessions.stop(summary().sessionId)
+			return moveTo(scope, device, position, options)
+		})
+
+		await start(request({ solveFilter: { wheel: wheelDevice, slot: 0, focus: { focuser: focuserDevice, offsets: [0, 300, null] } } }))
+		await ended()
+		spy.mockRestore()
+
+		expect(summary()).toMatchObject({ state: 'cancelled', solveFilter: { slot: 0, returnSlot: 1, returned: true } })
+		expect(wheel.position).toBe(1)
+		expect(focusers.mover.position(focuser)).toBe(20000)
+	})
+
+	test('a stop during the return to the filter in place returns it again once the operation released the devices', async () => {
+		const { start, request, ended, summary, sessions, withWheel, focusers } = await setup()
+		const { wheel, focuser, wheelDevice, focuserDevice } = await withWheel(1, 20000)
+		const moveTo = focusers.mover.moveTo
+		let stopped = false
+		// The first move back to the focus of the filter in place is stopped before it starts.
+		const spy = spyOn(focusers.mover, 'moveTo').mockImplementation((scope, device, position, options) => {
+			if (position === 20000 && !stopped) {
+				stopped = true
+				sessions.stop(summary().sessionId)
+			}
+			return moveTo(scope, device, position, options)
+		})
+
+		await start(request({ solveFilter: { wheel: wheelDevice, slot: 0, focus: { focuser: focuserDevice, offsets: [0, 300, null] } } }))
+		await ended()
+		spy.mockRestore()
+
+		expect(stopped).toBeTrue()
+		expect(summary().solveFilter).toMatchObject({ returned: true })
+		expect(wheel.position).toBe(1)
+		expect(focusers.mover.position(focuser)).toBe(20000)
+	})
+
 	test('a slot outside the wheel and a focus offset out of travel are refused before anything moves', async () => {
 		const { sessions, id, cameraId, request, withWheel } = await setup()
 		const { wheel, focuser, wheelDevice, focuserDevice } = await withWheel(1, 20000)

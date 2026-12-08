@@ -415,6 +415,9 @@ interface Session {
 	handle?: OperationHandle<TargetCenteringVerification>
 	// Reservation the session runs inside, when a caller composing tools admitted it.
 	readonly invocation?: ToolInvocation
+	// Logical position of the focuser of the focus offsets before the change to the solve filter, in steps, which the change
+	// back restores, whatever part of the offset that change applied; absent without focus offsets.
+	focusOrigin?: number
 	// Resolved with the final summary once the session ended.
 	readonly ended: PromiseWithResolvers<TargetCenteringSessionSummary>
 	// Resolved with the summary once the session ended or was blocked, whichever comes first.
@@ -750,7 +753,7 @@ export class TargetCenteringSessions {
 				motion.map((device) => ({ key: resourceKey(device), device })),
 				(context) => this.#work(session, context),
 			).result
-			if (session.summary.solveFilter && !root.signal.aborted) await this.#returnFilter(session, root)
+			if (session.summary.solveFilter && !root.signal.aborted) await this.#returnFilter(session, root, false)
 			return result
 		})
 	}
@@ -770,19 +773,23 @@ export class TargetCenteringSessions {
 		const from = wheel.position
 		const { slot } = solveFilter
 		this.#sessions.update(session, { state: 'running', step: 'changingFilter', solveFilter: { slot, name: slotName(wheel, slot), returnSlot: from, returnName: slotName(wheel, from) } })
-		const changed = await this.filters.change(context, wheel, slot, this.#focusOf(session))
+		const focus = this.#focusOf(session)
+		if (focus) session.focusOrigin = this.filters.focusers.mover.position(focus.focuser)
+		const changed = await this.filters.change(context, wheel, slot, focus)
 		return changed.ok ? successfulOperationResult(undefined) : changed
 	}
 
-	// Changes the wheel of a session back to the filter in place before its solve filter, with the focus offset when both are
-	// known, inside scope, which must hold the wheel and the focuser, and records whether it got there; a failure leaves a
-	// warning.
-	async #returnFilter(session: Session, scope: OperationScope) {
-		const { wheel } = session
+	// Changes the wheel of a session back to the filter in place before its solve filter, and the focuser of the focus offsets
+	// back to where it stood before the change, inside scope, which must hold the wheel and the focuser, and records whether
+	// it got there; a failure leaves a warning. A return a stop interrupted is recorded only when last, so the session tries
+	// it again once its operation released the devices.
+	async #returnFilter(session: Session, scope: OperationScope, last: boolean) {
+		const { wheel, focuser, focusOrigin } = session
 		const { solveFilter } = session.summary
 		if (!wheel || !solveFilter || !this.filters) return
 		this.#sessions.update(session, { state: session.intent === 'stop' ? 'stopping' : 'running', step: 'changingFilter', exposure: undefined })
-		const returned = await this.filters.change(scope, wheel, solveFilter.returnSlot, this.#focusOf(session))
+		const returned = await this.filters.changeBack(scope, wheel, solveFilter.returnSlot, focuser && focusOrigin !== undefined ? { focuser, position: focusOrigin } : undefined)
+		if (!returned.ok && returned.reason === 'aborted' && !last) return
 		this.#sessions.update(session, { solveFilter: { ...solveFilter, returned: returned.ok } })
 		if (!returned.ok) this.#warn(session, `${wheel.name} could not return to ${solveFilter.returnName}: ${returned.error ?? returned.reason}`)
 	}
@@ -803,7 +810,7 @@ export class TargetCenteringSessions {
 		}
 
 		const restore = this.operations.scope(session.invocation).start<void>('targetCenteringFilterReturn', filterChangeResources(wheel, focuser), async (context) => {
-			await this.#returnFilter(session, context)
+			await this.#returnFilter(session, context, true)
 			return successfulOperationResult(undefined)
 		})
 		await settledResult(restore.result)

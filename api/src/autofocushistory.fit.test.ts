@@ -37,3 +37,14 @@ test('too few runs, too narrow a span, or no filter at two temperatures fits not
 	const apart = fitTemperatureCoefficient(Array.from({ length: 6 }, (_, i) => run(`s${i}`, 5 + i, 50000, { filter: { slot: i, name: `F${i}` } })))
 	expect(apart).toMatchObject({ status: 'insufficient', reason: 'no filter was focused at two temperatures' })
 })
+
+test('only the runs of the kind of thermometer of the newest run enter the fit', () => {
+	// The air read 5 °C colder than the tube; mixed, that step would pass for a drift.
+	const tube = Array.from({ length: 6 }, (_, i) => run(`t${i}`, 10 + i, 50000 - 100 * (10 + i), { endedAt: 100 + i, temperatureSource: 'focuser' }))
+	const air = Array.from({ length: 6 }, (_, i) => run(`a${i}`, 5 + i, 50000 - 100 * (10 + i) + 700, { endedAt: i, temperatureSource: 'weather' }))
+	const fit = fitTemperatureCoefficient([...air, ...tube])
+	if (fit.status !== 'fitted') throw new Error(fit.reason)
+	expect(fit.runs).toBe(6)
+	expect(fit.coefficient).toBeCloseTo(-100, 3)
+	expect(fit.points.every((point) => point.runId.startsWith('t'))).toBe(true)
+})

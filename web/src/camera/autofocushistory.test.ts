@@ -42,6 +42,27 @@ test('loads the runs of a focuser, keeps a newer run an event added meanwhile, a
 	const again = fakeFetch(() => Response.json({ runs: [run('d', 4000)] }))
 	await refreshAutoFocusHistory(state, again.request)
 	expect(state.runs.f.map((entry) => entry.runId)).toEqual(['d'])
+
+	const emptied = fakeFetch(() => Response.json({ runs: [] }))
+	await refreshAutoFocusHistory(state, emptied.request)
+	expect(state.runs.f).toEqual([])
+})
+
+test('an exclusion an event changed while the runs were read is kept over the older response', async () => {
+	const state = newState()
+	state.runs.f = [run('a', 1000)]
+	const response = Promise.withResolvers<Response>()
+	const { request } = fakeFetch(() => response.promise)
+
+	const loading = loadAutoFocusHistory(state, 'f', request)
+	handleAutoFocusHistoryEvent(state, { type: 'autofocus:history', run: run('a', 1000, { excluded: true }) })
+	response.resolve(Response.json({ runs: [run('b', 2000), run('a', 1000)] }))
+	await loading
+
+	expect(state.runs.f.map((entry) => [entry.runId, entry.excluded])).toEqual([
+		['b', false],
+		['a', true],
+	])
 })
 
 test('an exclusion follows the response, and a refusal is kept by the focuser of the run', async () => {

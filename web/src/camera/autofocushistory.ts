@@ -29,11 +29,18 @@ export const HISTORY_RUNS = 200
 // Generation of the latest request of each focuser; an older response is dropped.
 const generations = new Map<string, number>()
 
-// Fetches the runs of a focuser equipment, replacing those the mirror holds. Runs an event added meanwhile and the
-// response lacks are kept.
+// Ids of the runs an event added or changed while the latest request of their focuser was in flight, by equipment id of
+// the focuser; absent while none is in flight.
+const updatedDuringLoad = new Map<string, Set<string>>()
+
+// Fetches the runs of a focuser equipment, replacing those the mirror holds, so a run the server no longer has is
+// forgotten. A run an event added or changed while the request was in flight keeps the event's copy, which is newer than
+// the response.
 export async function loadAutoFocusHistory(state: AutoFocusHistoryMirror, focuserId: string, request: ApiFetch = browserFetch) {
 	const generation = (generations.get(focuserId) ?? 0) + 1
 	generations.set(focuserId, generation)
+	const updated = new Set<string>()
+	updatedDuringLoad.set(focuserId, updated)
 
 	try {
 		const response = await request(`/api/autofocus/history?focuser=${encodeURIComponent(focuserId)}&limit=${HISTORY_RUNS}`)
@@ -46,12 +53,13 @@ export async function loadAutoFocusHistory(state: AutoFocusHistoryMirror, focuse
 
 		const { runs } = (await response.json()) as AutoFocusHistory
 		if (generations.get(focuserId) !== generation) return
-		const fetched = new Set(runs.map((run) => run.runId))
-		const newer = (state.runs[focuserId] ?? []).filter((run) => !fetched.has(run.runId) && run.endedAt > (runs[0]?.endedAt ?? 0))
-		state.runs[focuserId] = [...newer, ...runs]
+		const events = (state.runs[focuserId] ?? []).filter((run) => updated.has(run.runId))
+		state.runs[focuserId] = [...events, ...runs.filter((run) => !updated.has(run.runId))].toSorted((a, b) => b.endedAt - a.endedAt).slice(0, HISTORY_RUNS)
 		delete state.errors[focuserId]
 	} catch {
 		if (generations.get(focuserId) === generation) state.errors[focuserId] = 'The server is unreachable.'
+	} finally {
+		if (generations.get(focuserId) === generation) updatedDuringLoad.delete(focuserId)
 	}
 }
 
@@ -79,11 +87,13 @@ export async function refreshAutoFocusHistory(state: AutoFocusHistoryMirror, req
 	await Promise.all(Object.keys(state.runs).map((focuserId) => loadAutoFocusHistory(state, focuserId, request)))
 }
 
-// Applies an autofocus:history event to a focuser the mirror holds: the run replaces the one of the same id, or is added
-// in order of its end; any other event, or a focuser not asked for, is ignored.
+// Applies an autofocus:history event to a focuser the mirror holds or is fetching: the run replaces the one of the same id,
+// or is added in order of its end; any other event, or a focuser not asked for, is ignored.
 export function handleAutoFocusHistoryEvent(state: AutoFocusHistoryMirror, event: ServerEvent) {
 	if (event.type !== 'autofocus:history') return
-	const runs = state.runs[event.run.focuserId]
+	const updated = updatedDuringLoad.get(event.run.focuserId)
+	updated?.add(event.run.runId)
+	const runs = state.runs[event.run.focuserId] ?? (updated ? [] : undefined)
 	if (!runs) return
 	const index = runs.findIndex((run) => run.runId === event.run.runId)
 	if (index >= 0) runs[index] = event.run

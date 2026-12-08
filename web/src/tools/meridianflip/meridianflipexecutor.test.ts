@@ -13,6 +13,7 @@ import {
 	handleMeridianFlipExecutorEvent,
 	latestExecution,
 	meridianFlipExecutionHeadline,
+	meridianFlipCheckedFrameType,
 	meridianFlipFilterBlocker,
 	meridianFlipFollowUp,
 	type MeridianFlipExecutorState,
@@ -212,5 +213,17 @@ describe('filters', () => {
 		expect(meridianFlipFollowUp({ ...policy, recenterAfterFlip: true }, reported, true, true, 'DARK')).toEqual({ centers: false, refocus: false })
 		expect(meridianFlipFollowUp(policy, { ...reported, pierSideReported: false }, true, true, 'BIAS')).toEqual({ centers: false, refocus: false })
 		expect(meridianFlipFollowUp({ ...policy, recenterAfterFlip: true }, reported, false, false, 'BIAS')).toEqual({ centers: false, refocus: false })
+	})
+
+	test('a scheduled flip is checked as if it paused a capture of light frames, since another may run when it flips', () => {
+		const wheel = { count: 3, names: ['L', 'R', 'Dark'], position: 0 }
+		const policy = { recenterAfterFlip: true, autofocusAfterFlip: false }
+		const reported = { pierSide: 'WEST', pierSideReported: true } as const
+		const blocker = (mode: 'now' | 'whenEligible') => {
+			const { centers, refocus } = meridianFlipFollowUp(policy, reported, true, true, meridianFlipCheckedFrameType(mode, 'DARK'))
+			return meridianFlipFilterBlocker({ solveFilter: 2, centers, refocus }, wheel, undefined, 2)
+		}
+		expect(blocker('now')).toBeUndefined()
+		expect(blocker('whenEligible')).toBe('The solve filter is the dark filter, which blocks the light; choose another one.')
 	})
 })

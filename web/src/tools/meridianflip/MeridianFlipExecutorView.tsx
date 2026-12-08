@@ -22,7 +22,20 @@ import { StatusBadge } from '../../ui/StatusBadge'
 import { Cell, Row, Table } from '../../ui/Table'
 import { useNow } from '../../useNow'
 import { formatFromNow, MERIDIAN_AVAILABILITY_LABELS, MERIDIAN_PIER_SIDES, monitorKey } from './meridianflip'
-import { eligibilityContext, executeMeridianFlip, meridianFlipFilterBlocker, meridianFlipFollowUp, FLIP_VERIFICATION_LABELS, FLIP_VERIFICATION_MODE_LABELS, latestExecution, MERIDIAN_FLIP_STEP_LABELS, meridianFlipEligibility, meridianFlipExecutionHeadline, meridianFlipExecutorState } from './meridianflipexecutor'
+import {
+	eligibilityContext,
+	executeMeridianFlip,
+	meridianFlipCheckedFrameType,
+	meridianFlipFilterBlocker,
+	meridianFlipFollowUp,
+	FLIP_VERIFICATION_LABELS,
+	FLIP_VERIFICATION_MODE_LABELS,
+	latestExecution,
+	MERIDIAN_FLIP_STEP_LABELS,
+	meridianFlipEligibility,
+	meridianFlipExecutionHeadline,
+	meridianFlipExecutorState,
+} from './meridianflipexecutor'
 import { FlipSection } from './MeridianFlipSection'
 
 // Executor section of the Meridian Flip tool, for the MOUNT of the Equipment Setup and its monitor: when the window opens
@@ -84,21 +97,26 @@ export function MeridianFlipExecutorView({ mount, monitor }: { readonly mount: R
 	// The capture of the main camera the flip pauses, and whether the flip then solves and refocuses, as the server decides.
 	const capture = camera.device && captures.sessions[cameraKey(camera.device.connectionId, camera.device.id)]
 	const runningCapture = captureRunning(capture) ? capture : undefined
-	const followUp = meridianFlipFollowUp(policy, monitor?.mount, camera.device !== undefined, focuser.device !== undefined, runningCapture?.request.frameType)
-	// Why the filters a flip would solve or focus through cannot be used, the dark filter above all.
-	const filterBlocker = camera.device
-		? meridianFlipFilterBlocker(
-				// Without the setup's wheel present, no filter is sent, so none blocks the flip.
-				setupWheel ? { solveFilter: targetCenteringSettings(profile.settings, cameraIdentity).solveFilter, centers: followUp.centers, focusFilter: autoFocusSettings(profile.settings, cameraIdentity).focusFilter, refocus: followUp.refocus } : { centers: false, refocus: false },
-				wheelSlots,
-				offsets?.offsets,
-				setupDarkSlot(profile, wheelSlots),
-			)
-		: undefined
+	// Why the filters a flip would solve or focus through cannot be used, the dark filter above all, for a flip now or a
+	// scheduled one; whether it solves and refocuses depends on the capture it pauses, as the server decides.
+	function filterBlocker(mode: 'now' | 'whenEligible') {
+		if (!camera.device) return undefined
+		const followUp = meridianFlipFollowUp(policy, monitor?.mount, true, focuser.device !== undefined, meridianFlipCheckedFrameType(mode, runningCapture?.request.frameType))
+		return meridianFlipFilterBlocker(
+			// Without the setup's wheel present, no filter is sent, so none blocks the flip.
+			setupWheel ? { solveFilter: targetCenteringSettings(profile.settings, cameraIdentity).solveFilter, centers: followUp.centers, focusFilter: autoFocusSettings(profile.settings, cameraIdentity).focusFilter, refocus: followUp.refocus } : { centers: false, refocus: false },
+			wheelSlots,
+			offsets?.offsets,
+			setupDarkSlot(profile, wheelSlots),
+		)
+	}
+
 	const blocker = !connected ? 'The mount of the Equipment Setup is not connected.' : !monitor ? 'Enable the monitor first; the Executor follows its forecast.' : undefined
 	const busy = pending ? 'Waiting for the server to answer the last request.' : running ? 'A flip of this mount is running.' : undefined
-	// Why a flip cannot be asked for now; the server decides again in any case.
-	const flipBlocker = blocker ?? busy ?? filterBlocker ?? (arm ? 'A flip is already scheduled; disarm it first.' : monitor && monitor.availability !== 'monitoring' ? `The monitor follows no settled target: ${MERIDIAN_AVAILABILITY_LABELS[monitor.availability].toLowerCase()}.` : undefined)
+	const settled = arm ? 'A flip is already scheduled; disarm it first.' : monitor && monitor.availability !== 'monitoring' ? `The monitor follows no settled target: ${MERIDIAN_AVAILABILITY_LABELS[monitor.availability].toLowerCase()}.` : undefined
+	// Why a flip cannot be asked for now, or scheduled; the server decides again in any case.
+	const flipBlocker = blocker ?? busy ?? filterBlocker('now') ?? settled
+	const scheduleBlocker = blocker ?? busy ?? filterBlocker('whenEligible') ?? settled
 	const checkBlocker = blocker ?? busy
 	const captureCamera = runningCapture && camera.device?.name
 	const opensAt = monitor?.timing.windowOpensAt
@@ -206,8 +224,8 @@ export function MeridianFlipExecutorView({ mount, monitor }: { readonly mount: R
 							</>
 						}
 						confirmLabel="Schedule"
-						disabled={!!flipBlocker}
-						tooltip={flipBlocker}
+						disabled={!!scheduleBlocker}
+						tooltip={scheduleBlocker}
 						onConfirm={() => execute('whenEligible')}
 					>
 						Flip When Eligible

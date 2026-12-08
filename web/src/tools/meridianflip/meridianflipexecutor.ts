@@ -54,6 +54,13 @@ export function meridianFlipFollowUp(policy: Pick<MeridianFlipExecutorPolicy, 'r
 	return { centers: camera && !lightBlocked && (policy.recenterAfterFlip || !confirmed), refocus: policy.autofocusAfterFlip && focuser && !lightBlocked }
 }
 
+// Returns the frame type of the capture a flip is checked against, as meridianFlipFollowUp reads it: the one of the capture
+// running now for a flip now, which pauses that capture, and none for a scheduled flip, which pauses whatever capture runs
+// when its window opens, so it may still solve and focus through the filters it would send.
+export function meridianFlipCheckedFrameType(mode: 'now' | 'whenEligible', frameType: CaptureSettings['frameType'] | undefined) {
+	return mode === 'now' ? frameType : undefined
+}
+
 // Returns why a flip cannot go through the filters it would use after the motion, or undefined: the solve filter of a
 // flip that centers, then the focus filter of a flip that refocuses, each checked as its own panel checks it (the setup's
 // wheel connected and reporting the slot, never the dark filter, dark, 0-based, and for focusing the focus offsets of

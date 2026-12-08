@@ -486,6 +486,32 @@ describe('composition', () => {
 		expect(await autoFocus.interrupt(admitted.sessionId)).toBeFalse()
 	})
 
+	test('a caller draining its reservation puts back the focus and the filter in place before the drain resolves', async () => {
+		const { manager, client, id, cameraId, autoFocus, focuserDevice, focuser, focusers, camera, operations, wheels, summary } = await setup()
+		const wheelId = manager.devices.list(client).find((device) => device.type === 'wheel')!.id
+		manager.devices.switch(client, wheelId, true)
+		const wheel = manager.devices.device(client, 'wheel', wheelId)!
+		await waitUntil(() => wheel.connected && wheel.count > 1 && operations.available(wheel))
+		const placed = wheels.admitMove(id, wheelId, { token: 'place', slot: 1 })
+		if (!placed.ok) throw new Error(placed.error)
+		await placed.admission.finished
+		const invocation = reserve(operations, camera, focuser, wheel)
+
+		const admitted = autoFocus.admit(id, cameraId, { ...slow(focuserDevice), snoop: { wheel: wheelId }, focusFilter: { slot: 0, offsets: [0, 300, null] }, restoreOnStop: true }, invocation)
+		if (!admitted.ok) throw new Error(admitted.error)
+		await waitUntil(() => summary()?.state === 'exposing')
+		expect(wheel.position).toBe(0)
+
+		await operations.coordinator.drainByReservationOwner(invocation.reservation.token.owner)
+		expect(wheel.position).toBe(1)
+		expect(focusers.mover.position(focuser)).toBe(START)
+		expect(await admitted.ended).toMatchObject({ state: 'cancelled', restored: true, returnFilter: { slot: 1, returned: true } })
+		// The reservation stays open to the caller's next step.
+		const moved = wheels.admitMove(id, wheelId, { token: 'next', slot: 2 }, invocation)
+		if (!moved.ok) throw new Error(moved.error)
+		expect((await moved.admission.finished).state).toBe('succeeded')
+	})
+
 	test('a repeated token answers the session it started after a newer session of the camera replaced it', async () => {
 		const { id, cameraId, autoFocus, focuserDevice, summary } = await setup()
 		const first = slow(focuserDevice)

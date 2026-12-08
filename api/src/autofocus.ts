@@ -583,12 +583,14 @@ export class AutoFocusSessions {
 
 	// Starts the operation of a session holding its camera, focuser, and wheel, changes to the focus filter when the
 	// request has one, and runs the autofocus and its verification inside it, then returns to the filter that was in place
-	// unless the session was stopped.
+	// unless the session was stopped. An operation cancelled by anything but the stop route, such as a caller draining its
+	// reservation, puts back what it changed in its cleanup (see #putBack).
 	#run(session: Session, camera: Camera, focuser: Focuser, detection: StarDetectionRequest): OperationHandle<AutoFocusRunResult> {
 		const resources = new Map<string, ResourceRequest>()
 		for (const device of [camera, focuser, session.wheel]) if (device && !resources.has(resourceKey(device))) resources.set(resourceKey(device), { key: resourceKey(device), device })
 
 		return this.operations.scope(session.invocation).start<AutoFocusRunResult>('autofocusSession', Array.from(resources.values()), async (context) => {
+			context.onCleanup((scope) => this.#putBack(session, context, focuser, scope))
 			const changed = await this.#changeToFocusFilter(session, context, focuser)
 			if (!changed.ok) return changed
 			const result = await this.#focus(session, context, camera, focuser, detection)
@@ -639,6 +641,38 @@ export class AutoFocusSessions {
 		if (!returned.ok && returned.reason === 'aborted' && !last) return returned
 		this.#sessions.update(session, { returnFilter: { ...returnFilter, returned: returned.ok } })
 		return returned.ok ? returned : failedOperationResult(returned.reason, `the return to ${returnFilter.name} failed: ${returned.error ?? returned.reason}`)
+	}
+
+	// Puts back what a session changed when its operation is ending aborted by anything but the stop route (a caller draining
+	// or revoking its reservation, an Equipment Control stop, a disconnection), through the restoring scope of that operation,
+	// which still holds the focuser and the wheel, also while a caller's reservation is drained: the focuser goes back to the
+	// start position when the request restores on stop, then the wheel to the filter in place before the focus filter. A
+	// stopped session restores once its operation ended instead (see #ended), and a reservation given up for good, a
+	// disconnection, or a failed move leaves the devices where they stand, recorded as not restored.
+	async #putBack(session: Session, context: OperationContext, focuser: Focuser, scope: OperationScope) {
+		// A failure aborts the operation with its own reason, and returned the filter inside it already.
+		if (context.signal.reason !== 'aborted' || session.stops > 0) return
+		const { initialPosition, request } = session.summary
+
+		// The start position is in the frame of the focus filter, so the focuser goes back to it only before the return.
+		if (request.restoreOnStop && initialPosition !== undefined && session.summary.returnFilter?.returned === undefined && this.mover.position(focuser) !== initialPosition) {
+			this.#sessions.update(session, { state: 'restoring', target: initialPosition, exposure: undefined })
+			const restore = scope.start<void>('autofocusRestore', [{ key: resourceKey(focuser), device: focuser }], (restoring) => this.mover.moveTo(restoring, focuser, initialPosition))
+			const restored = (await settledResult(restore.result)).ok
+			this.#sessions.update(session, { restored })
+		}
+
+		const { wheel } = session
+		const { returnFilter } = session.summary
+		if (!wheel || !returnFilter || returnFilter.returned !== undefined || session.focusOrigin === undefined) return
+
+		if (wheel.connected && focuser.connected) {
+			const restore = scope.start<unknown>('autofocusFilterReturn', filterChangeResources(wheel, focuser), (restoring) => this.#returnFilter(session, restoring, true))
+			await settledResult(restore.result)
+		}
+
+		// A return refused before it ran, such as inside a reservation its holder gave up, recorded nothing.
+		if (session.summary.returnFilter?.returned === undefined) this.#sessions.update(session, { returnFilter: { ...returnFilter, returned: false } })
 	}
 
 	// Runs the autofocus of a session and its verification inside the operation of the session.
@@ -1033,6 +1067,10 @@ export class AutoFocusSessions {
 		} finally {
 			session.restore = undefined
 		}
+
+		// A return refused before it ran, such as inside a reservation its holder gave up, recorded nothing.
+		const { returnFilter } = session.summary
+		if (returnFilter?.returned === undefined && returnFilter) this.#sessions.update(session, { returnFilter: { ...returnFilter, returned: false } })
 	}
 
 	// Returns the complete record of a session.

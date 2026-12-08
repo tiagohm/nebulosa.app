@@ -1,8 +1,10 @@
 import type { SafetyArm, SafetyArmRequest, SafetyPolicy, SafetySnapshot, SafetyState as SafetyArmState, SafetyStepKind, SafetyStepState, SafetyTransition, SafetyTransitionKind, ServerEvent } from 'api'
 import { proxy } from 'valtio'
+import type { EquipmentSetup } from '../../equipment/roles'
 import { formatClockDuration } from '../../format'
 import { type ApiFetch, browserFetch, jsonInit, responseError } from '../../http'
-import type { CameraCoolingSettings, SafetyPreference } from '../../profile/schema'
+import { cameraCoolingSettings, safetyPreference } from '../../profile/profile'
+import type { CameraCoolingSettings, ProfileSettings, SafetyPreference } from '../../profile/schema'
 import type { StatusTone } from '../../ui/StatusBadge'
 
 // Mirror of the armed safety monitors of the server, their recent transitions, and the requests this tab sends to arm,
@@ -70,6 +72,14 @@ export function safetyPolicy(preference: SafetyPreference, cooling: CameraCoolin
 	return { ...policy, warm: { target: cooling.warmTarget, rate: cooling.rate, tolerance: cooling.tolerance, timeout: cooling.timeout } }
 }
 
+// Returns the policy Arm sends for the safety monitor of an Equipment Setup, from the preference the profile remembers for
+// that monitor and the cooling form of the setup's main camera (see safetyPolicy). Both are read by the equipment the setup
+// assigns, never by a present device, so a monitor or camera gone from its connection while armed keeps its policy.
+export function setupSafetyPolicy(settings: Pick<ProfileSettings, 'safety' | 'cameras'>, setup: Readonly<EquipmentSetup>): SafetyPolicy {
+	const camera = setup.MAIN_CAMERA
+	return safetyPolicy(safetyPreference(settings, setup.SAFETY_MONITOR), camera && cameraCoolingSettings(settings, camera))
+}
+
 // Returns whether two policies are the same, the warm-up included.
 export function sameSafetyPolicy(a: SafetyPolicy, b: SafetyPolicy) {
 	const sameWarm = a.warm === b.warm || (!!a.warm && !!b.warm && a.warm.target === b.warm.target && a.warm.rate === b.warm.rate && a.warm.tolerance === b.warm.tolerance && a.warm.timeout === b.warm.timeout)
@@ -130,13 +140,17 @@ export function handleSafetyEvent(state: SafetyMirror, event: ServerEvent) {
 	forgetTransitions(state)
 }
 
-// Fetches the recent transitions of an armed monitor and merges them with the ones received meanwhile.
+// Fetches the recent transitions of an armed monitor and merges them with the ones received meanwhile. A monitor still
+// armed keeps its entry in transitions even when it has none yet, which marks it as loaded so refreshSafety loads it again
+// on the next socket open.
 export async function loadSafetyTransitions(state: SafetyMirror, connectionId: string, deviceId: string, request: ApiFetch = browserFetch) {
 	try {
 		const response = await request(`${safetyUrl(connectionId, deviceId)}/transitions`)
 		if (!response.ok) return
 		const { transitions } = (await response.json()) as { readonly transitions: readonly SafetyTransition[] }
 		addTransitions(state, transitions)
+		const key = safetyKey(connectionId, deviceId)
+		if (state.arms[key]) state.transitions[key] ??= []
 	} catch {
 		// The server is unreachable; the events of the next transitions still arrive.
 	}

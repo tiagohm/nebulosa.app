@@ -3,8 +3,8 @@ import { useSnapshot } from 'valtio'
 import { DeviceLink } from '../../equipment-control/DeviceLink'
 import { type RoleDevice, useRoleDevice } from '../../equipment/useEquipment'
 import { formatClockDuration } from '../../format'
-import { activeProfile, deviceIdentity, profileState, safetyPreference, setSafetyPreference } from '../../profile/profile'
-import { SAFETY_MAXIMUM_DELAY, type SafetyPreference } from '../../profile/schema'
+import { activeProfile, profileState, safetyPreference, setSafetyPreference } from '../../profile/profile'
+import { type CameraIdentity, SAFETY_MAXIMUM_DELAY, type SafetyPreference } from '../../profile/schema'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
@@ -21,6 +21,9 @@ import { sameSafetyPolicy, safetyKey, safetyState, updateSafetyPolicy } from './
 interface SafetyPanelProps {
 	// Safety monitor of the Equipment Setup.
 	readonly monitor: RoleDevice
+	// Equipment the setup assigns to the safety monitor, which the profile remembers the policy by, also while its device
+	// is gone; absent while none is assigned.
+	readonly identity?: CameraIdentity
 	// Arm of that monitor; absent while it is disarmed.
 	readonly arm?: SafetyArm
 	// Policy Arm would send: the preference of the profile, with the warm-up from the cooling form of the main camera.
@@ -28,10 +31,10 @@ interface SafetyPanelProps {
 }
 
 // Sections of the contextual panel: the shutdown policy, then the equipment.
-export function SafetyPanel({ monitor, arm, policy }: SafetyPanelProps) {
+export function SafetyPanel({ monitor, identity, arm, policy }: SafetyPanelProps) {
 	return (
 		<>
-			<PolicySection monitor={monitor} arm={arm} policy={policy} />
+			<PolicySection identity={identity} arm={arm} policy={policy} />
 			<EquipmentSection monitor={monitor} arm={arm} />
 		</>
 	)
@@ -39,11 +42,10 @@ export function SafetyPanel({ monitor, arm, policy }: SafetyPanelProps) {
 
 // Policy of the monitor: the unsafe delay in seconds and the safe delay in minutes, what the shutdown does, and Apply to
 // an armed monitor whose policy differs; each edit is remembered by the profile at once.
-function PolicySection({ monitor, arm, policy }: SafetyPanelProps) {
+function PolicySection({ identity, arm, policy }: Omit<SafetyPanelProps, 'monitor'>) {
 	const profile = activeProfile(useSnapshot(profileState))
 	const { pending } = useSnapshot(safetyState)
 	const mainCamera = useRoleDevice('MAIN_CAMERA')
-	const identity = deviceIdentity(monitor.device)
 	const preference = safetyPreference(profile.settings, identity)
 	const busy = arm ? pending[safetyKey(arm.connectionId, arm.deviceId)] !== undefined : false
 	const changed = arm !== undefined && !sameSafetyPolicy(policy, arm.policy)
@@ -83,7 +85,7 @@ function PolicySection({ monitor, arm, policy }: SafetyPanelProps) {
 }
 
 // Devices a shutdown commands: those of the Equipment Setup, which Arm sends, or those the monitor is armed with.
-function EquipmentSection({ monitor, arm }: Omit<SafetyPanelProps, 'policy'>) {
+function EquipmentSection({ monitor, arm }: Pick<SafetyPanelProps, 'monitor' | 'arm'>) {
 	const mount = useRoleDevice('MOUNT')
 	const dome = useRoleDevice('DOME')
 	const cover = useRoleDevice('COVER')

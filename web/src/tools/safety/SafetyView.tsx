@@ -7,7 +7,7 @@ import { EquipmentSetupButton } from '../../equipment/EquipmentSetupButton'
 import { type RoleDevice, useRoleDevice, useWatchedDevices } from '../../equipment/useEquipment'
 import { formatClockDuration, formatLocalTime, formatSentence } from '../../format'
 import { useActiveTimeZone } from '../../location/useLocation'
-import { activeProfile, activeSetup, cameraCoolingSettings, deviceIdentity, profileState, safetyPreference } from '../../profile/profile'
+import { activeProfile, activeSetup, profileState } from '../../profile/profile'
 import { WorkspaceLayout } from '../../shell/WorkspaceLayout'
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
@@ -17,7 +17,7 @@ import { SectionHeading } from '../../ui/SectionHeading'
 import { TONE_TEXT } from '../../ui/StatusBadge'
 import { Cell, Row, Table } from '../../ui/Table'
 import { useNow } from '../../useNow'
-import { armSafety, disarmSafety, loadSafetyTransitions, SAFETY_STEP_LABELS, SAFETY_STEP_STATES, SAFETY_TRANSITION_LABELS, safetyHeadline, safetyKey, safetyPolicy, safetyState, setupSafetyArm } from './safety'
+import { armSafety, disarmSafety, loadSafetyTransitions, SAFETY_STEP_LABELS, SAFETY_STEP_STATES, SAFETY_TRANSITION_LABELS, safetyHeadline, safetyKey, safetyState, setupSafetyArm, setupSafetyPolicy } from './safety'
 import { SafetyPanel } from './SafetyPanel'
 
 // Safety tool, for the SAFETY_MONITOR of the active profile's Equipment Setup: the monitor, the state Safety reads from
@@ -41,14 +41,14 @@ export function SafetyView() {
 	const device = monitor.device
 	const blocker = monitor.status === 'connected' ? undefined : SAFETY_MONITOR_ROLE_BLOCKERS[monitor.status]
 	// The arm of the setup's monitor, also while its device is gone from the connection and the server keeps it armed.
-	const arm = setupSafetyArm(state.arms, activeSetup(profile).SAFETY_MONITOR?.equipmentId, device)
+	const setup = activeSetup(profile)
+	const arm = setupSafetyArm(state.arms, setup.SAFETY_MONITOR?.equipmentId, device)
 	const key = arm ? safetyKey(arm.connectionId, arm.deviceId) : device ? safetyKey(device.connectionId, device.id) : undefined
 	const pending = key ? state.pending[key] : undefined
 	const error = key ? state.errors[key] : undefined
 	const now = useNow(arm !== undefined)
 	const armId = arm?.armId
-	const cooling = mainCamera.device ? cameraCoolingSettings(profile.settings, deviceIdentity(mainCamera.device)) : undefined
-	const policy = safetyPolicy(safetyPreference(profile.settings, deviceIdentity(device)), cooling)
+	const policy = setupSafetyPolicy(profile.settings, setup)
 
 	const armConnectionId = arm?.connectionId
 	const armDeviceId = arm?.deviceId
@@ -84,7 +84,7 @@ export function SafetyView() {
 		</Actions>
 	)
 
-	const panel = <SafetyPanel monitor={monitor} arm={arm} policy={policy} />
+	const panel = <SafetyPanel monitor={monitor} identity={setup.SAFETY_MONITOR} arm={arm} policy={policy} />
 
 	return (
 		<WorkspaceLayout workspace="tools" title="Safety" actions={actions} panel={{ title: 'Safety Policy', content: panel }}>

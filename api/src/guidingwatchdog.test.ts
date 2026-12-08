@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { GuidingTelemetrySample } from './guiding'
-import { evaluateGuidingWatchdog, type GuidingWatchdogContext, MASS_REFERENCE_FRAMES } from './guidingwatchdog'
+import { evaluateGuidingWatchdog, type GuidingWatchdogContext, guideStarMassReference, MASS_REFERENCE_FRAMES } from './guidingwatchdog'
 
 const NONE = { duration: 0, limited: false }
 
@@ -89,6 +89,17 @@ describe('star mass', () => {
 		const samples = [...steps(0, 20, 0.5), ...steps(30, 45, 0.5, { mass: 400 })]
 		expect(evaluateGuidingWatchdog(samples, at(45), { starMass: { percent: 50 } }).criteria.starMass?.status).toBe('tripped')
 		expect(evaluateGuidingWatchdog(samples, at(45, 30), { starMass: { percent: 50 } }).criteria.starMass).toEqual({ status: 'ok', value: 100 })
+	})
+
+	test('a reference frozen for the run still judges a long run whose first steps the telemetry dropped', () => {
+		const start = steps(0, 99, 0.5)
+		const reference = guideStarMassReference(start, 0)
+		expect(reference).toBe(1000)
+		expect(guideStarMassReference(start.slice(0, MASS_REFERENCE_FRAMES - 1), 0)).toBeUndefined()
+		// The bounded telemetry kept only the faint steps of a slow fade.
+		const kept = steps(100, 2099, 0.5, { mass: 400 })
+		expect(evaluateGuidingWatchdog(kept, at(2099), { starMass: { percent: 50 } }).criteria.starMass).toEqual({ status: 'ok', value: 100 })
+		expect(evaluateGuidingWatchdog(kept, { ...at(2099), massReference: reference }, { starMass: { percent: 50 } }).criteria.starMass).toEqual({ status: 'tripped', value: 40, since: 2099000 })
 	})
 })
 

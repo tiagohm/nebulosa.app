@@ -30,7 +30,7 @@ import type { GuideRegions } from './guideregions'
 import { equipmentKeyOf, evidenceRejections, type GuidingCalibrationCandidate, type GuidingCalibrationEvidence, type GuidingDeviceIdentity, selectGuidingCalibration } from './guidingcalibration'
 import type { GuidingCalibrationHeader, GuidingCalibrationStore } from './guidingcalibration.store'
 import { guideStarProfile, type GuidingStarProfile } from './guidingprofile'
-import { evaluateGuidingWatchdog, GUIDING_WATCHDOG_CRITERIA, type GuidingWatchdogStatus, type GuidingWatchdogThresholds } from './guidingwatchdog'
+import { evaluateGuidingWatchdog, GUIDING_WATCHDOG_CRITERIA, type GuidingWatchdogStatus, type GuidingWatchdogThresholds, guideStarMassReference } from './guidingwatchdog'
 import { errorResponse } from './http'
 import type { ImageStore } from './images'
 import { frameTarget } from './livestacking.groups'
@@ -858,6 +858,9 @@ interface Session {
 	watchdog?: GuidingWatchdogThresholds
 	// Instant the run the watchdog judges began, Unix milliseconds: guiding started, or a dither or a resume settled from.
 	watchdogSince: number
+	// Reference mass of the guide star of that run, once it had enough measured steps; kept apart from the telemetry,
+	// which drops its oldest samples, so a long run is still judged against its start.
+	watchdogMassReference?: number
 	// Evaluates the watchdog every WATCHDOG_INTERVAL while it watches, for the criterion of no data.
 	watchdogTimer?: Timer
 	// Claimant of the dither commands, while one holds them.
@@ -1817,7 +1820,10 @@ export class GuidingSessions implements Disposable {
 		} else if (event.type === 'calibrationStep') this.#update(session, { calibrating: calibrationProgressOf(event.diagnostics, session.calibrator) })
 		else if (event.type === 'guidingStarted' || event.type === 'dithered') session.errors.length = 0
 
-		if (event.type === 'guidingStarted' || event.type === 'dithered' || event.type === 'resumed') session.watchdogSince = Date.now()
+		if (event.type === 'guidingStarted' || event.type === 'dithered' || event.type === 'resumed') {
+			session.watchdogSince = Date.now()
+			session.watchdogMassReference = undefined
+		}
 
 		if (!PER_FRAME_EVENTS.has(event.type)) {
 			const record: GuidingEventRecord = { sequence: session.summary.eventSequence + 1, event }
@@ -2048,7 +2054,9 @@ export class GuidingSessions implements Disposable {
 		}
 
 		session.watchdogTimer ??= setInterval(() => this.#watch(session, true), WATCHDOG_INTERVAL)
-		const status = evaluateGuidingWatchdog(session.telemetry, { now: Date.now(), since: session.watchdogSince, ...(pixelScale !== undefined && { pixelScale }) }, thresholds, previous)
+		session.watchdogMassReference ??= guideStarMassReference(session.telemetry, session.watchdogSince)
+		const massReference = session.watchdogMassReference
+		const status = evaluateGuidingWatchdog(session.telemetry, { now: Date.now(), since: session.watchdogSince, ...(pixelScale !== undefined && { pixelScale }), ...(massReference !== undefined && { massReference }) }, thresholds, previous)
 		if (onlyStates && previous && sameStates(previous, status)) return
 		this.#update(session, { watchdog: status })
 	}

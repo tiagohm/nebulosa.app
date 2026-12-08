@@ -60,6 +60,9 @@ export interface GuidingWatchdogContext {
 	readonly since: number
 	// Arcseconds per guide pixel; absent while unknown, which leaves the angular criteria unknown.
 	readonly pixelScale?: number
+	// Reference mass of the guide star the caller froze for the run (see guideStarMassReference), which the telemetry it
+	// keeps may no longer hold once it dropped the oldest samples; absent, it is taken from the samples of the run.
+	readonly massReference?: number
 }
 
 // Measured guide steps the reference mass of the guide star is the median of, the first of the run.
@@ -73,6 +76,14 @@ export const WATCHDOG_RMS_STEPS = 50
 
 // Fewest measured guide steps the RMS is judged with.
 export const RMS_MINIMUM_STEPS = 10
+
+// Returns the reference mass of the guide star of the run that began at since (Unix ms): the median mass of its first
+// MASS_REFERENCE_FRAMES measured guide steps, or undefined while it has fewer. A caller keeping a bounded telemetry freezes
+// it once known, so the reference stays the start of the run however long the run lasts.
+export function guideStarMassReference(samples: readonly GuidingTelemetrySample[], since: number): number | undefined {
+	const measured = samples.filter((sample) => sample.timestamp >= since && sample.phase === 'guiding' && !sample.lost)
+	return measured.length < MASS_REFERENCE_FRAMES ? undefined : median(measured.slice(0, MASS_REFERENCE_FRAMES).map((sample) => sample.mass))
+}
 
 // Evaluates the telemetry of a session against thresholds. samples are in time order; only those of the run count, and
 // only those of the guiding phase but for no data. previous is the status of the last evaluation, whose criteria still
@@ -99,9 +110,10 @@ export function evaluateGuidingWatchdog(samples: readonly GuidingTelemetrySample
 	if (thresholds.rms) criteria.rms = rmsState(measured, context, thresholds.rms, tripped)
 
 	if (thresholds.starMass) {
-		if (measured.length < MASS_REFERENCE_FRAMES) criteria.starMass = { status: 'unknown', reason: 'fewFrames' }
+		if (context.massReference === undefined && measured.length < MASS_REFERENCE_FRAMES) criteria.starMass = { status: 'unknown', reason: 'fewFrames' }
+		else if (measured.length < MASS_CURRENT_FRAMES) criteria.starMass = { status: 'unknown', reason: 'fewFrames' }
 		else {
-			const reference = median(measured.slice(0, MASS_REFERENCE_FRAMES).map((sample) => sample.mass))
+			const reference = context.massReference ?? median(measured.slice(0, MASS_REFERENCE_FRAMES).map((sample) => sample.mass))
 			const current = median(measured.slice(-MASS_CURRENT_FRAMES).map((sample) => sample.mass))
 			if (!(reference > 0)) criteria.starMass = { status: 'unknown', reason: 'fewFrames' }
 			else {

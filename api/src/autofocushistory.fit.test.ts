@@ -20,7 +20,7 @@ test('the fit finds the drift shared by the filters apart from their offsets, an
 	expect(fit.coefficient).toBeCloseTo(-120, 0)
 	expect(fit.standardError).toBeLessThan(2)
 	expect(fit.runs).toBe(13)
-	expect(fit.span).toBe(11)
+	expect(fit.span).toBe(10)
 	expect(fit.filters).toHaveLength(2)
 	expect(fit.filters[1].intercept - fit.filters[0].intercept).toBeCloseTo(300, -1)
 	expect(fit.points.find((point) => point.runId === 'outlier')!.weight).toBeLessThan(0.1)
@@ -35,7 +35,14 @@ test('too few runs, too narrow a span, or no filter at two temperatures fits not
 	if (narrow.status === 'insufficient') expect(narrow.reason).toContain('at least 2 °C')
 
 	const apart = fitTemperatureCoefficient(Array.from({ length: 6 }, (_, i) => run(`s${i}`, 5 + i, 50000, { filter: { slot: i, name: `F${i}` } })))
-	expect(apart).toMatchObject({ status: 'insufficient', reason: 'no filter was focused at two temperatures' })
+	expect(apart).toMatchObject({ status: 'insufficient', runs: 0, span: 0 })
+})
+
+test('filters focused once count neither as runs nor as a span of temperature', () => {
+	const runs = [run('l0', 10, 50000), run('l1', 10.1, 50010)]
+	for (const [i, name] of ['R', 'G', 'B', 'Ha'].entries()) runs.push(run(name, i * 4, 50000 - 100 * i, { filter: { slot: i + 1, name } }))
+	expect(fitTemperatureCoefficient(runs)).toMatchObject({ status: 'insufficient', runs: 2 })
+	expect(fitTemperatureCoefficient(runs).span).toBeCloseTo(0.1, 6)
 })
 
 test('only the runs of the kind of thermometer of the newest run enter the fit', () => {

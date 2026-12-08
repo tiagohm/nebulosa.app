@@ -111,6 +111,9 @@ export interface SafetyArm {
 	readonly connectionId: string
 	// Exact id of the safety monitor.
 	readonly deviceId: string
+	// Equipment the monitor resolved to when it was last present, absent when it was never linked; it names the arm while
+	// the monitor is gone from its connection.
+	readonly equipmentId?: string
 	// Devices it guards.
 	readonly devices: SafetyDevices
 	// What a shutdown does.
@@ -301,6 +304,8 @@ interface ArmEntry {
 	readonly deviceId: string
 	// Resource key of the monitor, which no other arming may share.
 	readonly key: string
+	// Equipment the monitor resolved to when it was last present.
+	equipmentId?: string
 	readonly devices: SafetyDevices
 	policy: SafetyPolicy
 	policyRevision: number
@@ -365,14 +370,14 @@ export class SafetyService implements Disposable {
 	#timer?: ReturnType<typeof setInterval>
 
 	// Creates the service over the devices of every open connection: operations holds and frees the guarded devices,
-	// commands are the services a shutdown commands, enclosures tells a declared roll-off roof and its unparked mount,
-	// publish receives every event synchronously, and options sets the timing.
+	// commands are the services a shutdown commands, enclosures tells a declared roll-off roof and its unparked mount and
+	// the equipment a monitor resolves to, publish receives every event synchronously, and options sets the timing.
 	constructor(
 		readonly devices: DeviceRegistry,
 		readonly client: ClientResolver,
 		readonly operations: OperationRegistry,
 		readonly commands: SafetyCommands,
-		readonly enclosures: Pick<SafetyInterlocks, 'roofOf' | 'unparkedMount'>,
+		readonly enclosures: Pick<SafetyInterlocks, 'roofOf' | 'unparkedMount' | 'equipment'>,
 		readonly publish: (event: SafetyEvent) => void,
 		readonly options: SafetyOptions = DEFAULT_SAFETY_OPTIONS,
 	) {}
@@ -398,7 +403,8 @@ export class SafetyService implements Disposable {
 		}
 
 		const safe = monitor.connected && monitor.safe
-		const entry: ArmEntry = { armId: Bun.randomUUIDv7(), connectionId, deviceId, key, devices, policy, policyRevision: 1, memory: armedSafety(safe, now), safe, available: monitor.connected, steps: [], transitions: [] }
+		const equipmentId = this.enclosures.equipment.equipmentOf(monitor, connectionId)
+		const entry: ArmEntry = { armId: Bun.randomUUIDv7(), connectionId, deviceId, key, ...(equipmentId !== undefined && { equipmentId }), devices, policy, policyRevision: 1, memory: armedSafety(safe, now), safe, available: monitor.connected, steps: [], transitions: [] }
 		this.#arms.set(key, entry)
 		this.#timer ??= setInterval(() => this.#tick(), this.options.tickInterval)
 		this.#publishArm(entry)
@@ -494,13 +500,16 @@ export class SafetyService implements Disposable {
 		const monitor = findDevice(this, entry.connectionId, 'safetyMonitor', entry.deviceId)
 		const available = monitor?.connected === true
 		const safe = monitor?.connected === true && monitor.safe
+		// A present monitor names its equipment as it resolves now; a gone one keeps the last it resolved to.
+		const equipmentId = monitor ? this.enclosures.equipment.equipmentOf(monitor, entry.connectionId) : entry.equipmentId
 		const { memory, shutdown } = evaluateSafety(entry.memory, safe, entry.policy, now)
-		const changed = memory !== entry.memory || safe !== entry.safe || available !== entry.available
+		const changed = memory !== entry.memory || safe !== entry.safe || available !== entry.available || equipmentId !== entry.equipmentId
 		const wasAvailable = entry.available
 		const previous = entry.memory.state
 		entry.memory = memory
 		entry.safe = safe
 		entry.available = available
+		entry.equipmentId = equipmentId
 
 		if (wasAvailable && !available) this.#transition(entry, 'unavailable')
 		if (previous !== 'safe' && memory.state === 'safe' && memory.episode > 0) this.#transition(entry, 'safe')
@@ -777,8 +786,8 @@ export class SafetyService implements Disposable {
 
 	// Returns an arm as published.
 	#arm(entry: ArmEntry): SafetyArm {
-		const { armId, connectionId, deviceId, devices, policy, policyRevision, safe, available, memory, steps, running } = entry
-		return { armId, connectionId, deviceId, devices, policy, policyRevision, safe, available, state: memory.state, since: memory.since, episode: memory.episode, shuttingDown: running !== undefined, steps }
+		const { armId, connectionId, deviceId, equipmentId, devices, policy, policyRevision, safe, available, memory, steps, running } = entry
+		return { armId, connectionId, deviceId, ...(equipmentId !== undefined && { equipmentId }), devices, policy, policyRevision, safe, available, state: memory.state, since: memory.since, episode: memory.episode, shuttingDown: running !== undefined, steps }
 	}
 }
 

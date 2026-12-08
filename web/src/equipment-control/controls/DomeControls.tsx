@@ -2,8 +2,10 @@ import { cn } from 'cn'
 import { toDeg } from 'nebulosa/src/math/units/angle'
 import { type PointerEvent, useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { equipmentOf, inventoryState } from '../../equipment/inventory'
 import { formatSentence } from '../../format'
 import { PanelSection } from '../../shell/ContextualPanel'
+import { safetyOpeningRefusal, safetyState } from '../../tools/safety/safety'
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
@@ -48,6 +50,12 @@ export function DomeControls({ device }: InterfaceProps) {
 	const rotateReason = firstReason(blocked, !(delta > 0) && 'Enter an angle above 0°')
 	const altitudeReason = firstReason(blocked, !altitude.edited && 'Enter a shutter altitude other than the current one')
 	const shutterReason = firstReason(busy, motion)
+	// An armed Safety keeps the enclosure closed while it reads unsafe: the shutter of a dome, and the unparking of a declared
+	// roll-off roof, which opens it.
+	const unsafe = safetyOpeningRefusal(useSnapshot(safetyState).arms, device.connectionId, device.id)
+	const roof = equipmentOf(useSnapshot(inventoryState).equipment, device.equipmentId)?.enclosure?.kind === 'rollOffRoof'
+	const openReason = firstReason(shutterReason, unsafe)
+	const unparkReason = firstReason(shutterReason, roof && unsafe)
 	const syncReason = firstReason(blocked, !sync.edited && 'Enter the azimuth the dome should report')
 	const speedReason = firstReason(busy, !speed.edited && 'Change the speed first')
 	const backlashReason = firstReason(shutterReason, !backlash.edited && 'Change the backlash first')
@@ -123,7 +131,7 @@ export function DomeControls({ device }: InterfaceProps) {
 					<Actions>
 						{dome.hasShutter && dome.canSetShutter && (
 							<>
-								<Button variant="secondary" disabled={!!shutterReason || dome.shutterState === 'OPEN'} title={firstReason(shutterReason, dome.shutterState === 'OPEN' && 'The shutter is open')} onClick={() => run('shutter', 'Open shutter', { open: true })}>
+								<Button variant="secondary" disabled={!!openReason || dome.shutterState === 'OPEN'} title={firstReason(openReason, dome.shutterState === 'OPEN' && 'The shutter is open')} onClick={() => run('shutter', 'Open shutter', { open: true })}>
 									Open Shutter
 								</Button>
 								<Button variant="secondary" disabled={!!shutterReason || dome.shutterState === 'CLOSED'} title={firstReason(shutterReason, dome.shutterState === 'CLOSED' && 'The shutter is closed')} onClick={() => run('shutter', 'Close shutter', { open: false })}>
@@ -137,7 +145,7 @@ export function DomeControls({ device }: InterfaceProps) {
 							</Button>
 						)}
 						{dome.canUnpark && dome.parked && (
-							<Button variant="secondary" disabled={!!shutterReason} title={shutterReason} onClick={() => run('unpark', 'Unpark')}>
+							<Button variant="secondary" disabled={!!unparkReason} title={unparkReason} onClick={() => run('unpark', 'Unpark')}>
 								Unpark
 							</Button>
 						)}

@@ -2,6 +2,7 @@ import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from
 import { useSnapshot } from 'valtio'
 import { useRoleDevice } from '../equipment/useEquipment'
 import { useActiveSite } from '../location/useLocation'
+import { activeProfile, activeSetup, profileState } from '../profile/profile'
 import { navigate, openWorkspace, redirect, routeState, type ToolId } from '../shell/route'
 import { EmptyState, WorkspaceLayout } from '../shell/WorkspaceLayout'
 import { Button } from '../ui/Button'
@@ -16,7 +17,7 @@ import { latestExecution, MERIDIAN_FLIP_STEP_LABELS, meridianFlipExecutorState }
 import { formatEndpoint, MOUNT_REMOTE_PROTOCOL_LABELS, mountListeners, mountRemoteControlState } from './mountremotecontrol/listeners'
 import { observatoryCamerasState } from './observatorycameras/observatorycameras'
 import { type ToolReadiness, toolReadiness, type ToolReadinessContext } from './readiness'
-import { safetyHeadline, safetyKey, safetyState } from './safety/safety'
+import { safetyHeadline, safetyState, setupSafetyArm } from './safety/safety'
 import { catalogGroups, TOOL_DEFINITIONS, type ToolDefinition, toolStatus } from './tools'
 
 // Tools workspace: the catalog of standalone tools, grouped in the order of a night and narrowed by a filter, and the
@@ -158,7 +159,8 @@ function useToolReadinessContext(): ToolReadinessContext {
 	const { servers } = useSnapshot(mountRemoteControlState)
 	const safetyMonitor = useRoleDevice('SAFETY_MONITOR')
 	const { arms } = useSnapshot(safetyState)
-	const arm = safetyMonitor.device && arms[safetyKey(safetyMonitor.device.connectionId, safetyMonitor.device.id)]
+	const setup = activeSetup(activeProfile(useSnapshot(profileState)))
+	const arm = setupSafetyArm(arms, setup.SAFETY_MONITOR?.equipmentId, safetyMonitor.device)
 	const now = useNow(arm !== undefined)
 	const device = mount.device
 	const key = device && monitorKey(device.connectionId, device.id)

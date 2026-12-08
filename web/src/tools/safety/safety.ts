@@ -41,6 +41,26 @@ export function safetyKey(connectionId: string, deviceId: string) {
 	return JSON.stringify([connectionId, deviceId])
 }
 
+// Returns the arm of the safety monitor of an Equipment Setup: the arm of its device while one is present, else the arm
+// whose monitor last resolved to the setup's equipmentId, so an armed monitor that left its connection (a driver restart,
+// a lost connection) stays shown, and can be disarmed, while the server keeps it armed and reading unsafe.
+export function setupSafetyArm(arms: Readonly<Record<string, SafetyArm>>, equipmentId: string | undefined, device: { readonly connectionId: string; readonly id: string } | undefined): SafetyArm | undefined {
+	const armed = device && arms[safetyKey(device.connectionId, device.id)]
+	if (armed || equipmentId === undefined) return armed
+	return Object.values(arms).find((arm) => arm.equipmentId === equipmentId)
+}
+
+// Returns why an armed Safety refuses to open a dome of an open connection, as the server refuses it: an arm guarding that
+// exact dome reads anything but safe. A roof is opened by its shutter, or by unparking a declared roll-off roof; closing
+// and parking are never refused. Undefined when nothing refuses it.
+export function safetyOpeningRefusal(arms: Readonly<Record<string, Pick<SafetyArm, 'connectionId' | 'devices' | 'state'>>>, connectionId: string, deviceId: string): string | undefined {
+	for (const arm of Object.values(arms)) {
+		if (arm.connectionId === connectionId && arm.devices.dome?.deviceId === deviceId && arm.state !== 'safe') return 'The safety monitor reads unsafe: the enclosure stays closed until it is safe again'
+	}
+
+	return undefined
+}
+
 // Returns the policy a monitor is armed with from the preference of the profile: the delays and actions as they are, and
 // the warm-up of the cameras, when asked for, from the cooling form of the main camera (its warm target, rate,
 // tolerance, and timeout); without a cooling form the cameras are not warmed.
@@ -71,7 +91,8 @@ export function applySafetySnapshot(state: SafetyMirror, snapshot: SafetySnapsho
 	forgetTransitions(state)
 }
 
-// Fetches the armed monitors again; called on every socket (re)open, since they may have changed while it was closed.
+// Fetches the armed monitors again, and the transitions of those whose transitions a view already loaded; called on every
+// socket (re)open, since they may have changed while it was closed.
 export async function refreshSafety(state: SafetyMirror, request: ApiFetch = browserFetch) {
 	const current = ++generation
 	const updated = new Set<string>()
@@ -81,7 +102,10 @@ export async function refreshSafety(state: SafetyMirror, request: ApiFetch = bro
 		const response = await request('/api/safety')
 		if (!response.ok || current !== generation) return
 		const snapshot = (await response.json()) as SafetySnapshot
-		if (current === generation) applySafetySnapshot(state, snapshot, updated)
+		if (current !== generation) return
+		applySafetySnapshot(state, snapshot, updated)
+		const loaded = Object.keys(state.transitions).flatMap((key) => state.arms[key] ?? [])
+		await Promise.all(loaded.map((arm) => loadSafetyTransitions(state, arm.connectionId, arm.deviceId, request)))
 	} catch {
 		// The server is unreachable; the next socket open refreshes the arms.
 	} finally {

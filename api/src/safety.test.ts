@@ -252,11 +252,13 @@ test('a disconnected monitor reads unsafe, disarming stops watching, and arming 
 	const first = (await safety.arm(id, monitorId, { ...devices, policy }).json()) as SafetyArm
 	const again = (await safety.arm(id, monitorId, { ...devices, policy }).json()) as SafetyArm
 	expect(again.armId).toBe(first.armId)
+	expect(first.equipmentId).toBe(monitorId)
 
 	client.sendSwitch({ device: monitor.name, name: 'CONNECTION', elements: { DISCONNECT: true } })
 	await waitUntil(() => arm()?.available === false)
 	expect(arm()).toMatchObject({ state: 'unsafePending', safe: false })
 	expect(kinds(transitions())).toEqual(['unavailable'])
+	expect(arm()?.equipmentId).toBe(monitorId)
 
 	expect(safety.disarm(id, monitorId).status).toBe(204)
 	expect(safety.snapshot().arms).toEqual([])

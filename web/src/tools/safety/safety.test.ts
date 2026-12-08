@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { SafetyArm, SafetyTransition } from 'api'
 import { proxy } from 'valtio'
 import { DEFAULT_CAMERA_COOLING_SETTINGS, DEFAULT_SAFETY_PREFERENCE } from '../../profile/schema'
-import { armSafety, handleSafetyEvent, refreshSafety, type SafetyMirror, safetyHeadline, safetyKey, safetyPolicy, updateSafetyPolicy } from './safety'
+import { armSafety, handleSafetyEvent, refreshSafety, type SafetyMirror, safetyHeadline, safetyKey, safetyOpeningRefusal, safetyPolicy, setupSafetyArm, updateSafetyPolicy } from './safety'
 
 function newState() {
 	return proxy<SafetyMirror>({ arms: {}, transitions: {}, pending: {}, errors: {} })
@@ -57,6 +57,37 @@ describe('mirror', () => {
 		expect(await updateSafetyPolicy(state, 'c', 'd', POLICY, 1, conflict)).toBeFalse()
 		expect(state.arms[KEY]?.policyRevision).toBe(3)
 		expect(state.pending).toEqual({})
+	})
+})
+
+describe('setup', () => {
+	test('the arm of the setup is found by its monitor, and by its equipment once the monitor is gone', () => {
+		const arms = { [KEY]: arm({ equipmentId: 'e1' }) }
+		expect(setupSafetyArm(arms, 'e1', { connectionId: 'c', id: 'd' })?.armId).toBe('a1')
+		expect(setupSafetyArm(arms, 'e1', undefined)?.armId).toBe('a1')
+		expect(setupSafetyArm(arms, 'e2', undefined)).toBeUndefined()
+		expect(setupSafetyArm(arms, undefined, undefined)).toBeUndefined()
+	})
+
+	test('an armed Safety refuses opening its dome only while not safe', () => {
+		const arms = { [KEY]: arm({ devices: { dome: { connectionId: 'c', deviceId: 'dome' }, cameras: [] }, state: 'unsafePending' }) }
+		expect(safetyOpeningRefusal(arms, 'c', 'dome')).toContain('unsafe')
+		expect(safetyOpeningRefusal(arms, 'c', 'other')).toBeUndefined()
+		expect(safetyOpeningRefusal({ [KEY]: arm({ devices: { dome: { connectionId: 'c', deviceId: 'dome' }, cameras: [] } }) }, 'c', 'dome')).toBeUndefined()
+	})
+
+	test('a refresh loads again the transitions a view already loaded', async () => {
+		const state = newState()
+		state.arms[KEY] = arm()
+		state.transitions[KEY] = [transition('t1', 10)]
+		const urls: string[] = []
+		const request = (url: string) => {
+			urls.push(url)
+			return Promise.resolve(url === '/api/safety' ? Response.json({ arms: [arm()] }) : Response.json({ transitions: [transition('t1', 10), transition('t2', 20)] }))
+		}
+		await refreshSafety(state, request)
+		expect(urls).toEqual(['/api/safety', '/api/connections/c/safety-monitors/d/safety/transitions'])
+		expect(state.transitions[KEY]?.map((known) => known.transitionId)).toEqual(['t1', 't2'])
 	})
 })
 

@@ -18,7 +18,7 @@ import { skyState } from '../sky/sky'
 import { meridianFlipState, monitorKey } from '../tools/meridianflip/meridianflip'
 import { capturePausedBy, latestExecution, MERIDIAN_FLIP_STEP_LABELS, meridianFlipExecutorState } from '../tools/meridianflip/meridianflipexecutor'
 import { mountListeners, mountRemoteControlState } from '../tools/mountremotecontrol/listeners'
-import { safetyKey, safetyState } from '../tools/safety/safety'
+import { safetyState, setupSafetyArm } from '../tools/safety/safety'
 import { spiceKernelsState } from '../tools/spicekernels/spicekernels'
 import type { IconName } from '../ui/Icon'
 import { astronomicalClockRuntime, CLOCK_ZONE_ID, effectiveReadings, watchAstronomicalClock } from './statusbar/astronomicalclock'
@@ -152,7 +152,7 @@ export function StatusBar() {
 	const mountState = watchedDeviceState(control, 'mount', mount)
 	const monitor = mount ? meridianFlip.monitors[monitorKey(mount.connectionId, mount.id)] : undefined
 	const safetyMonitor = roleDevice(setup, 'SAFETY_MONITOR', devices)
-	const arm = safetyMonitor ? safety.arms[safetyKey(safetyMonitor.connectionId, safetyMonitor.id)] : undefined
+	const arm = setupSafetyArm(safety.arms, setup.SAFETY_MONITOR?.equipmentId, safetyMonitor)
 	const flip = mount ? latestExecution(meridianFlipExecutor, mount.connectionId, mount.id) : undefined
 	const executor = mount && { step: flip?.state === 'running' && flip.step ? MERIDIAN_FLIP_STEP_LABELS[flip.step] : undefined, armed: meridianFlipExecutor.arms[monitorKey(mount.connectionId, mount.id)] !== undefined, paused: capturePausedBy(flip, captures.sessions) }
 	const listeners = mount ? mountListeners(remoteControl.servers, mount.connectionId, mount.id) : []

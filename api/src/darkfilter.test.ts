@@ -230,6 +230,36 @@ test('a capture admitted under a reservation needs the wheel in it', async () =>
 	expect(operations.arbiter.reservationOwnerOf(resourceKey(wheel))?.id).toBe('tool')
 })
 
+test('a caller draining its reservation has the wheel back at the filter the capture found before the drain resolves', async () => {
+	const { id, operations, captures, camera, cameraId, wheel, session, request } = await setup()
+	const reserved = operations.arbiter.reserve({ id: 'sequence', kind: 'test' }, [
+		{ key: resourceKey(camera), device: camera },
+		{ key: resourceKey(wheel), device: wheel },
+	])
+	if (!reserved.ok) throw new Error('reservation refused')
+	disposables.push({ [Symbol.dispose]: () => reserved.reservation.release() })
+	const invocation = { reservation: reserved.reservation }
+	// Another step of the caller that takes a while to stop, so the drain keeps the reservation closed meanwhile.
+	operations.scope(invocation).start('test.slow', [], ({ signal }) => {
+		const { promise, resolve } = Promise.withResolvers<{ ok: true; value: undefined }>()
+		signal.addEventListener('abort', () => setTimeout(() => resolve({ ok: true, value: undefined }), 1000))
+		return promise
+	})
+
+	const admitted = captures.admit(id, cameraId, request({ exposureMode: 'loop', exposureTime: 0.5 }), { invocation })
+	if (!admitted.ok) throw new Error(admitted.error)
+	await waitUntil(() => session()?.darkFilter?.state === 'inPlace' && session()?.phase === 'exposing')
+	expect(wheel.position).toBe(DARK)
+
+	await operations.coordinator.drainByReservationOwner(reserved.reservation.token.owner)
+	expect(wheel.position).toBe(0)
+	expect(await admitted.ended).toMatchObject({ phase: 'aborted', darkFilter: { from: 0, state: 'restored' } })
+	// The reservation stays the caller's, open to its next step.
+	const next = captures.admit(id, cameraId, request({ count: 1 }), { invocation })
+	if (!next.ok) throw new Error(next.error)
+	expect(await next.ended).toMatchObject({ phase: 'completed', darkFilter: { state: 'restored' } })
+})
+
 test('a wheel lost during the capture fails it, since its frame may hold light, and the restore is reported', async () => {
 	const { manager, client, wheel, wheelId, session, request, admit } = await setup()
 	const capture = admit(request({ exposureMode: 'loop', exposureTime: 0.5 }))

@@ -1,6 +1,6 @@
 import type { WheelCommander } from 'nebulosa/src/devices/commanders/wheel'
 import type { Camera, Wheel } from 'nebulosa/src/devices/indi/device'
-import { type OperationResult, successfulOperationResult } from 'nebulosa/src/devices/orchestration/operation'
+import { type OperationResult, type OperationScope, successfulOperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { type ResourceReservation, resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { settleOnAbort } from 'nebulosa/src/observation/guiding/ditherer'
 import { type ClientResolver, type CommandErrorCode, type CommandRefusal, type DeviceContext, refusal, resolveConnected } from './commands'
@@ -95,7 +95,9 @@ export interface CaptureDarkFilterPlan {
 	// wheel reports.
 	readonly check: () => string | undefined
 	// Waits for a move in flight, moves the wheel back to the slot the capture found when the capture moved it, and gives
-	// back the reservation. Idempotent; never rejects.
+	// back the reservation. The return runs in the cleanup of an operation of the reservation that lives as long as the
+	// capture, so a caller draining or revoking its reservation has it run, and awaits it, before the drain resolves; finish
+	// then answers what it did. Idempotent; never rejects.
 	readonly finish: () => Promise<CaptureDarkFilterRestoration>
 	// Lends the wheel the capture reserved to another reservation, at once, while the capture is paused between two frames;
 	// nothing is lent when the caller's invocation reserves the wheel. Refused while a move holds the wheel.
@@ -107,6 +109,9 @@ export type CaptureDarkFilterPreparation = CaptureDarkFilterPlan | CommandRefusa
 
 // Kind of the reservation of the wheel a capture through the dark filter holds, for diagnostics.
 const RESERVATION_KIND = 'camera.capture.darkFilter'
+
+// Kind of the operation of the reservation, holding no device, whose cleanup returns the wheel from the dark filter.
+const RETURN_KIND = 'camera.capture.darkFilterReturn'
 
 // Returns why the dark filter at slot (0-based) named name cannot be used with wheel, with the status and code refusing it,
 // or undefined when it can: a slot the wheel lacks, or a slot the wheel names otherwise than name, whatever the case and the
@@ -174,6 +179,33 @@ export class CaptureDarkFilters implements DeviceContext {
 		let inFlight: Promise<OperationResult<void>> | undefined
 		let finished: Promise<CaptureDarkFilterRestoration> | undefined
 
+		// Moves the wheel back to the slot the capture found, through scope, once the move in flight stood.
+		const restore = async (restoring: OperationScope): Promise<CaptureDarkFilterRestoration> => {
+			try {
+				await inFlight
+				if (!moved || from === undefined || from === slot) return { state: 'unchanged' }
+				if (!wheel.connected) return { state: 'notRestored', error: `${wheel.name} is disconnected` }
+				const restored = await this.wheels.moveTo(restoring, wheel, from)
+				return restored.ok ? { state: 'restored' } : { state: 'notRestored', error: restored.error ?? restored.reason }
+			} catch (error) {
+				return { state: 'notRestored', error: Error.isError(error) ? error.message : String(error) }
+			}
+		}
+
+		// The operation whose cleanup returns the wheel, ended by finish or by a cancellation of the reservation.
+		const ending = Promise.withResolvers<void>()
+		const outcome = Promise.withResolvers<CaptureDarkFilterRestoration>()
+		const keeper = scope.start<void>(RETURN_KIND, [], async (context) => {
+			context.onCleanup(async (restoring) => outcome.resolve(await restore(restoring)))
+			await new Promise<void>((resolve) => {
+				context.signal.addEventListener('abort', () => resolve(), { once: true })
+				void ending.promise.then(resolve)
+			})
+			return successfulOperationResult(undefined)
+		})
+		// An operation refused before it ran, inside a reservation already cancelled, returns nothing.
+		void keeper.result.then(() => outcome.resolve(moved && from !== undefined && from !== slot ? { state: 'notRestored', error: 'The reservation was cancelled' } : { state: 'unchanged' }))
+
 		return {
 			ok: true,
 			wheel,
@@ -190,13 +222,8 @@ export class CaptureDarkFilters implements DeviceContext {
 			finish: () => {
 				finished ??= (async (): Promise<CaptureDarkFilterRestoration> => {
 					try {
-						await inFlight
-						if (!moved || from === undefined || from === slot) return { state: 'unchanged' }
-						if (!wheel.connected) return { state: 'notRestored', error: `${wheel.name} is disconnected` }
-						const restored = await this.wheels.moveTo(scope, wheel, from)
-						return restored.ok ? { state: 'restored' } : { state: 'notRestored', error: restored.error ?? restored.reason }
-					} catch (error) {
-						return { state: 'notRestored', error: Error.isError(error) ? error.message : String(error) }
+						ending.resolve()
+						return await outcome.promise
 					} finally {
 						reserved?.reservation.release()
 					}

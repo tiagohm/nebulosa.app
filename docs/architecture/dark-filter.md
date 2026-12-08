@@ -28,7 +28,7 @@ An opaque blank in the wheel is the one barrier the application can operate by i
 - The designation keeps the slot name it was made for; once the wheel names the slot otherwise it is stale and unusable until designated again or kept for the new name, and the server refuses a stale request before anything moves.
 - The moves never apply focus offsets nor hold or move the focuser, so the focus after the darks is the focus of the filter in place before them.
 - Camera Acquisition checks the wheel before every frame, moving it back once when it left, and a frame that ended with the wheel away from the slot fails the capture, since it may hold light.
-- The previous slot is restored once the capture ended; a restore that fails is reported with the outcome and never fails a capture that succeeded.
+- The previous slot is restored once the capture ended, and before a drain of the caller's reservation resolves when the drain ends the capture; a reservation given up for good refuses it, and a restore that fails is reported with the outcome and never fails a capture that succeeded.
 - Camera Acquisition makes no claim about light leaks and analyzes nothing; most wheels are not light-tight, and only the Dark Library Wizard examines its frames for light.
 - A wheel built into the camera cannot move beside the capture's hold of the camera, so Camera Acquisition refuses it; the Dark Library Wizard can use it.
 - The camera's own shutter is not modelled, so the dark filter is offered whether or not the camera has one; a session lost to a restart leaves the wheel at the dark filter, which the warnings of the light-taking tools show.

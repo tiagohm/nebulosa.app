@@ -30,10 +30,11 @@ Matched Flats reads that from the saved frames and does it in one unattended run
 ## Rules and Limitations
 
 - **The lights it knows:** only the lights saved after their captures recorded what they used; older ones match no configuration and are counted apart.
+- **Rotator angle of the flats:** each Flat Wizard session snoops the rotator it turned, so its flats record the angle of their lights.
 - **Configurations:**
     - Lights within half a degree of mechanical angle are one configuration.
     - The angle is the one the rotator reported, so a sync of the rotator since the lights changes what it means.
     - Only the rotator is restored: the focus follows the focus offsets of each filter, as in the Flat Wizard.
 - **Unattended:** a run needs a flat panel. A configuration taken at a rotator angle needs the setup's rotator. A filter the wheel no longer names is left out, and a configuration with none is skipped. Under a caller's reservation, a configuration through several filters without a wheel is refused before anything moves.
-- **Flats in the library:** the library matches flats to lights without the rotation, so the master count of a filter cannot tell flats taken at another angle apart.
+- **Flats in the library:** the master count of a filter is of masters at the configuration's angle; masters that record no angle, such as older ones or imported files without one, are counted apart, since they may have been taken at another angle.
 - **Stop and failure:** a stop ends the Flat Wizard session or the turn in progress and the run. A configuration that failed is recorded and the run goes on. The rotator is left at the last angle.

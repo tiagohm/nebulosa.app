@@ -204,7 +204,7 @@ function contents(path: string) {
 // Metadata with every value unknown but the ones given.
 function metadata(patch: Partial<HeaderMetadata> = {}): HeaderMetadata {
 	const unknown = { evidence: 'unknown' } as const
-	return { exposure: unknown, setTemperature: unknown, sensorTemperature: unknown, gain: unknown, offset: unknown, binX: unknown, binY: unknown, readoutMode: unknown, filter: unknown, telescope: unknown, focalLength: unknown, width: 10, height: 10, channels: 1, bitpix: 16, ...patch }
+	return { exposure: unknown, setTemperature: unknown, sensorTemperature: unknown, gain: unknown, offset: unknown, binX: unknown, binY: unknown, readoutMode: unknown, filter: unknown, telescope: unknown, focalLength: unknown, rotatorAngle: unknown, width: 10, height: 10, channels: 1, bitpix: 16, ...patch }
 }
 
 describe('light frame facts', () => {

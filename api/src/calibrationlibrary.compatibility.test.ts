@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { type CalibrationMetadata, compareFrames, compatibilityKey, flatCorrectionMismatch, groupReadiness, matchesTarget } from './calibrationlibrary.compatibility'
+import { angleSeparation, type CalibrationMetadata, compareFrames, compatibilityKey, flatCorrectionMismatch, groupReadiness, matchesTarget } from './calibrationlibrary.compatibility'
 
 const unknown = { evidence: 'unknown' } as const
 const verified = <T>(value: T) => ({ value, evidence: 'verified' }) as const
@@ -18,6 +18,7 @@ function metadata(patch: Partial<CalibrationMetadata> = {}): CalibrationMetadata
 		filter: unknown,
 		telescope: unknown,
 		focalLength: unknown,
+		rotatorAngle: unknown,
 		width: 1000,
 		height: 700,
 		channels: 1,
@@ -147,5 +148,30 @@ describe('matching', () => {
 		expect(matchesTarget('bias', metadata({ exposure: verified(0) }), target)).toBe(true)
 		expect(matchesTarget('flat', metadata({ filter: verified('L') }), { ...target, filter: 'R' })).toBe(false)
 		expect(matchesTarget('flat', metadata({ filter: verified('L') }), { ...target, filter: 'L' })).toBe(true)
+	})
+})
+
+describe('rotation', () => {
+	const flat = (angle?: number) => metadata({ filter: verified('L'), telescope: verified('Scope'), focalLength: verified(800), ...(angle !== undefined && { rotatorAngle: verified(angle) }) })
+	const target = { cameraId: 'camera-1', width: 1000, height: 700, channels: 1, filter: 'L' }
+
+	test('flats group by the whole degree of their rotator, an unknown angle being ordinary', () => {
+		expect(compatibilityKey('flat', flat(30.2))).toBe(compatibilityKey('flat', flat(29.8)))
+		expect(compatibilityKey('flat', flat(30.2))).not.toBe(compatibilityKey('flat', flat(60)))
+		expect(compatibilityKey('flat', flat(359.8))).toBe(compatibilityKey('flat', flat(0.2)))
+		expect(compareFrames('flat', [flat(), flat()])).toEqual([])
+		expect(compareFrames('flat', [flat(30.2), flat(29.9)])).toEqual([])
+		expect(compareFrames('flat', [flat(30.4), flat(29.6)])).toEqual([expect.objectContaining({ code: 'rotatorSpread', severity: 'review', message: 'Rotator angles span 0.8°' })])
+		expect(compatibilityKey('dark', flat(30))).toBe(compatibilityKey('dark', flat(60)))
+	})
+
+	test('a flat matches lights within half a degree of its angle, across north, and an unknown angle matches any', () => {
+		expect(matchesTarget('flat', flat(30), { ...target, rotatorAngle: 30.4 })).toBeTrue()
+		expect(matchesTarget('flat', flat(30), { ...target, rotatorAngle: 31 })).toBeFalse()
+		expect(matchesTarget('flat', flat(359.8), { ...target, rotatorAngle: 0.1 })).toBeTrue()
+		expect(matchesTarget('flat', flat(), { ...target, rotatorAngle: 90 })).toBeTrue()
+		expect(matchesTarget('flat', flat(90), target)).toBeTrue()
+		expect(matchesTarget('dark', flat(90), { ...target, rotatorAngle: 0 })).toBeTrue()
+		expect(angleSeparation(10, 350)).toBeCloseTo(20, 9)
 	})
 })

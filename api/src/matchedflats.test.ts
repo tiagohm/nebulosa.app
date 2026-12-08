@@ -68,7 +68,7 @@ function reserveFor(operations: OperationRegistry, ...devices: readonly Device[]
 	return { reservation: reserved.reservation }
 }
 
-async function setup(lights: LightFrameRecord[] = [], masters: (target: CalibrationTarget) => number = () => 0) {
+async function setup(lights: LightFrameRecord[] = [], masters: (target: CalibrationTarget) => readonly (number | undefined)[] = () => []) {
 	const manager = new ConnectionManager()
 	disposables.push(manager)
 	const { id } = await manager.connect({ type: 'SIMULATOR' })
@@ -110,8 +110,16 @@ async function setup(lights: LightFrameRecord[] = [], masters: (target: Calibrat
 		interrupt: (sessionId: string) => flatWizard.interrupt(sessionId),
 	}
 	const events: MatchedFlatsEvent[] = []
-	const matchedFlats = new MatchedFlatsSessions(manager.devices, resolve, operations, { lights: () => lights }, { resolvePreview: (target) => Promise.resolve({ candidates: Array.from({ length: masters(target) }, () => ({ kind: 'flat' }) as never) }) }, wizard, rotators.commander, equipment, (event) =>
-		events.push(event),
+	const matchedFlats = new MatchedFlatsSessions(
+		manager.devices,
+		resolve,
+		operations,
+		{ lights: () => lights },
+		{ resolvePreview: (target) => Promise.resolve({ candidates: masters(target).map((angle) => ({ kind: 'flat', metadata: { rotatorAngle: { value: angle } } }) as never) }) },
+		wizard,
+		rotators.commander,
+		equipment,
+		(event) => events.push(event),
 	)
 
 	const request = (configurations: MatchedFlatsRequest['configurations']): MatchedFlatsRequest => ({
@@ -134,14 +142,17 @@ test('the plan groups the saved lights and counts the flat masters the library m
 		{ frameId: 'b', time: 2, capture: { ...capture, filter: 'R', rotator: { angle: 10 } } },
 		{ frameId: 'c', time: 3 },
 	]
-	const { id, cameraId, matchedFlats } = await setup(lights, (target) => (target.filter === 'L' ? 2 : 0))
+	// The library matches L to a master at the angle of its lights and to one that records no angle.
+	const angles: (number | undefined)[] = []
+	const { id, cameraId, matchedFlats } = await setup(lights, (target) => (angles.push(target.rotatorAngle), target.filter === 'L' ? [10.2, undefined] : []))
 	const plan = (await (await matchedFlats.plan(id, cameraId, 0)).json()) as MatchedFlatsPlan
 	expect(plan.unrecorded).toBe(1)
 	expect(plan.configurations).toHaveLength(1)
-	expect(plan.configurations[0].filters.map((filter) => [filter.name, filter.masters])).toEqual([
-		['L', 2],
-		['R', undefined],
+	expect(plan.configurations[0].filters.map((filter) => [filter.name, filter.masters, filter.unknownAngleMasters])).toEqual([
+		['L', 1, 1],
+		['R', undefined, undefined],
 	])
+	expect(angles).toEqual([10])
 }, 60000)
 
 test('each configuration turns the rotator back to the angle of its lights before its flats, all under one reservation', async () => {

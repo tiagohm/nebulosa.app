@@ -907,6 +907,19 @@ describe('flats', () => {
 		return { flat, correction }
 	}
 
+	test('a flat records the rotator angle its header gives, else the one its session declared, and flats of two angles are two groups', async () => {
+		const { library, store } = open(local)
+		const folder = directory('angles')
+		const declared = await writeFrame(join(folder, 'declared.fit'), () => 20000, flatKeywords)
+		const headed = await writeFrame(join(folder, 'headed.fit'), () => 20000, { ...flatKeywords, ROTATANG: 361.5 })
+		await library.registerFlat({ path: declared, sessionId: 's', cameraId: 'camera', cameraName: 'Camera', rotatorAngle: 45 })
+		await library.registerFlat({ path: headed, sessionId: 's', cameraId: 'camera', cameraName: 'Camera', rotatorAngle: 45 })
+
+		const angles = Object.fromEntries(store.sourcesOf('flatWizard').map(({ path, metadata }) => [path.endsWith('declared.fit') ? 'declared' : 'headed', metadata.rotatorAngle]))
+		expect(angles).toEqual({ declared: { value: 45, evidence: 'planDeclared' }, headed: { value: 1.5, evidence: 'verified' } })
+		expect((await library.groups({ kind: 'flat' }, 0, 50)).items).toHaveLength(2)
+	})
+
 	test('measuring the flats proves the integration alive after every frame', async () => {
 		const reports: IntegrationProgress[] = []
 		const recording: Integrator = {

@@ -7,7 +7,7 @@ import { type SubframeRejectionReason, subframeRejectionReasons } from 'nebulosa
 import { medianOf } from 'nebulosa/src/math/numerical/statistics'
 import type { CalibrationMasterDetail, ResolvePreview } from './calibrationlibrary'
 import { fileDigest } from './calibrationlibrary.analysis'
-import { type CalibrationKind, type CalibrationTarget, type HeaderMetadata, type MasterReference, stableId } from './calibrationlibrary.compatibility'
+import { angleSeparation, type CalibrationKind, type CalibrationTarget, type HeaderMetadata, type MasterReference, ROTATOR_ANGLE_TOLERANCE, stableId } from './calibrationlibrary.compatibility'
 import { fileIdentity, type FileInspection, inspectFile, scanDirectory } from './calibrationlibrary.sources'
 import { MAX_PAGE_SIZE, type Page, type ProductStatus, type SourceFormat, type SourceStatus } from './calibrationlibrary.store'
 import { errorResponse } from './http'
@@ -547,6 +547,9 @@ function cohortTarget(sources: readonly StackingSource[], cameraId: string | und
 	const temperatures = sources.flatMap((source) => source.metadata.setTemperature.value ?? source.metadata.sensorTemperature.value ?? []).sort((a, b) => a - b)
 	const filter = mostFrequent(sources.flatMap((source) => source.metadata.filter.value ?? []))
 	const exposure = metadata.exposure.value
+	// The rotator angle of the cohort, when every light records one within the tolerance of the first; otherwise unknown.
+	const angles = sources.map((source) => source.metadata.rotatorAngle.value)
+	const angle = angles[0] !== undefined && angles.every((other) => other !== undefined && angleSeparation(other, angles[0]!) <= ROTATOR_ANGLE_TOLERANCE) ? angles[0] : undefined
 
 	return {
 		...(cameraId !== undefined && { cameraId }),
@@ -562,6 +565,7 @@ function cohortTarget(sources: readonly StackingSource[], cameraId: string | und
 		...(exposure !== undefined && { exposure: exposure / 1000000 }),
 		...(temperatures.length > 0 && { temperature: medianOf(temperatures), temperatureRange: [temperatures[0], temperatures.at(-1) ?? temperatures[0]] }),
 		...(filter !== undefined && { filter }),
+		...(angle !== undefined && { rotatorAngle: angle }),
 	}
 }
 

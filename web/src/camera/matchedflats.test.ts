@@ -3,7 +3,7 @@ import type { MatchedFlatsPlan, MatchedFlatsSessionSummary } from 'api'
 import { proxy } from 'valtio'
 import { DEFAULT_FLAT_WIZARD_FILTER, DEFAULT_FLAT_WIZARD_SETTINGS } from '../profile/schema'
 import { cameraKey } from './capture'
-import { defaultSelection, handleMatchedFlatsEvent, type MatchedFlatsMirror, matchedFlatsRequest, nightStart } from './matchedflats'
+import { defaultSelection, handleMatchedFlatsEvent, type MatchedFlatsMirror, masterFlatText, matchedFlatsRequest, nightStart } from './matchedflats'
 
 const PLAN: MatchedFlatsPlan = {
 	since: 0,
@@ -64,4 +64,11 @@ test('the night starts at the latest local noon, and an older revision of a run 
 	handleMatchedFlatsEvent(state, { type: 'matchedFlats:updated', session: session(2) })
 	handleMatchedFlatsEvent(state, { type: 'matchedFlats:updated', session: session(1) })
 	expect(state.sessions[cameraKey('c', 'cam')].revision).toBe(2)
+})
+
+test('a master flat is named for the angle of its lights, or as of unknown angle', () => {
+	expect(masterFlatText({})).toBe('')
+	expect(masterFlatText({ masters: 1 })).toBe(' · has a master flat')
+	expect(masterFlatText({ masters: 0, unknownAngleMasters: 2 })).toBe(' · has a master flat of unknown angle')
+	expect(masterFlatText({ masters: 0, unknownAngleMasters: 0 })).toBe('')
 })

@@ -1,4 +1,4 @@
-import type { CaptureSnoop, MatchedFlatsConfigurationRequest, MatchedFlatsPlan, MatchedFlatsPlanConfiguration, MatchedFlatsRequest, MatchedFlatsSessionSummary, MatchedFlatsSnapshot, OperationDevice, ServerEvent } from 'api'
+import type { CaptureSnoop, MatchedFlatsConfigurationRequest, MatchedFlatsPlan, MatchedFlatsPlanConfiguration, MatchedFlatsPlanFilter, MatchedFlatsRequest, MatchedFlatsSessionSummary, MatchedFlatsSnapshot, OperationDevice, ServerEvent } from 'api'
 import { nanoid } from 'nanoid'
 import { proxy } from 'valtio'
 import { type ApiFetch, browserFetch, deviceUrl, jsonInit, responseError } from '../http'
@@ -47,8 +47,16 @@ export function filterKey(name: string | undefined) {
 	return name ?? ''
 }
 
-// Returns the filters of a plan selected by default: those without a flat master the library matches, or whose masters are
-// unknown.
+// Returns the words of the master flats the library matches to a filter of a plan, to follow its lights: one at the
+// rotator angle of its lights, else one that records no angle and may have been taken at another, else nothing.
+export function masterFlatText({ masters, unknownAngleMasters }: Pick<MatchedFlatsPlanFilter, 'masters' | 'unknownAngleMasters'>) {
+	if (masters === undefined) return ''
+	if (masters > 0) return ' · has a master flat'
+	return unknownAngleMasters ? ' · has a master flat of unknown angle' : ''
+}
+
+// Returns the filters of a plan selected by default: those without a flat master the library matches (at the rotator angle
+// of their lights), or whose masters are unknown.
 export function defaultSelection(plan: Pick<MatchedFlatsPlan, 'configurations'>): Record<string, Record<string, boolean>> {
 	return Object.fromEntries(plan.configurations.map((configuration) => [configuration.key, Object.fromEntries(configuration.filters.map((filter) => [filterKey(filter.name), !filter.masters]))]))
 }

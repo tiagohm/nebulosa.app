@@ -11,7 +11,7 @@ import { Notice } from '../ui/Notice'
 import { Select } from '../ui/Select'
 import { cameraKey } from './capture'
 import type { FlatWizardEquipment } from './flatwizard'
-import { configurationText, defaultSelection, filterKey, loadMatchedFlatsPlan, MATCHED_FLATS_CONFIGURATION_LABELS, matchedFlatsRequest, matchedFlatsRunning, matchedFlatsState, nightStart, startMatchedFlats, stopMatchedFlats } from './matchedflats'
+import { configurationText, defaultSelection, filterKey, loadMatchedFlatsPlan, MATCHED_FLATS_CONFIGURATION_LABELS, masterFlatText, matchedFlatsRequest, matchedFlatsRunning, matchedFlatsState, nightStart, startMatchedFlats, stopMatchedFlats } from './matchedflats'
 
 // Flats for the lights section of the Flat Wizard panel: the configurations the saved lights of the camera used since a
 // chosen time (binning, gain, offset, readout mode, and rotator angle, with their filters), each filter marked with the flat
@@ -103,7 +103,7 @@ export function MatchedFlatsSection({ device, settings, wheelNames, equipment, r
 					{configuration.filters.map((filter) => (
 						<Checkbox
 							key={filterKey(filter.name)}
-							label={`${filter.name ?? 'Filter in place'} · ${filter.lights} ${filter.lights === 1 ? 'light' : 'lights'}${filter.masters === undefined ? '' : filter.masters > 0 ? ' · has a master flat' : ''}`}
+							label={`${filter.name ?? 'Filter in place'} · ${filter.lights} ${filter.lights === 1 ? 'light' : 'lights'}${masterFlatText(filter)}`}
 							checked={selection[configuration.key]?.[filterKey(filter.name)] === true}
 							disabled={running}
 							onChange={(selected) => select(configuration.key, filterKey(filter.name), selected)}

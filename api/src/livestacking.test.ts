@@ -103,6 +103,7 @@ function masterMetadata(): CalibrationMetadata {
 		filter: unknown,
 		telescope: unknown,
 		focalLength: unknown,
+		rotatorAngle: unknown,
 	}
 }
 

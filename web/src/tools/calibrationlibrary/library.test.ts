@@ -26,6 +26,7 @@ function metadata(patch: Partial<CalibrationMetadata> = {}): CalibrationMetadata
 		filter: unknown,
 		telescope: unknown,
 		focalLength: unknown,
+		rotatorAngle: unknown,
 		width: 100,
 		height: 80,
 		channels: 1,

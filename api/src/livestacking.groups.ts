@@ -103,5 +103,6 @@ export function frameTarget(metadata: HeaderMetadata, cameraId: string): Calibra
 		...(exposure !== undefined && { exposure: exposure / 1000000 }),
 		...(temperature !== undefined && { temperature }),
 		...(metadata.filter.value !== undefined && { filter: metadata.filter.value }),
+		...(metadata.rotatorAngle.value !== undefined && { rotatorAngle: metadata.rotatorAngle.value }),
 	}
 }

@@ -31,6 +31,7 @@ function metadata(patch: Partial<HeaderMetadata> = {}): HeaderMetadata {
 		filter: UNKNOWN,
 		telescope: UNKNOWN,
 		focalLength: UNKNOWN,
+		rotatorAngle: UNKNOWN,
 		width: 32,
 		height: 24,
 		channels: 1,

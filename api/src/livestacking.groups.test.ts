@@ -24,6 +24,7 @@ function metadata(patch: Partial<HeaderMetadata> = {}): HeaderMetadata {
 		filter: verified('Ha'),
 		telescope: unknown,
 		focalLength: unknown,
+		rotatorAngle: unknown,
 		...patch,
 	}
 }
@@ -74,6 +75,8 @@ describe('live stacking groups', () => {
 
 	test('a frame matches masters with its own settings, exposure in seconds, and sensor temperature', () => {
 		expect(frameTarget(metadata(), 'catalog-camera')).toEqual({ cameraId: 'catalog-camera', width: 100, height: 80, channels: 1, binX: 1, binY: 1, gain: 100, offset: 10, exposure: 60, temperature: -9.8, filter: 'Ha' })
+		// A light that records its rotator angle is matched only to flats of that angle.
+		expect(frameTarget(metadata({ rotatorAngle: { value: 45, evidence: 'verified' } }), 'catalog-camera')).toMatchObject({ rotatorAngle: 45 })
 		expect(missingMetadata(metadata({ exposure: { value: undefined, evidence: 'unknown' } }))).toBe('The frame does not record its exposure')
 		expect(missingMetadata(metadata({ channels: 2 }))).toBe('The frame has no usable image size')
 		expect(missingMetadata(metadata())).toBeUndefined()

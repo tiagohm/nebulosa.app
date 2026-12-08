@@ -30,6 +30,7 @@ The wizard removes the trial and error of finding that exposure and the bookkeep
 - A filter searches either the exposure at a fixed brightness, or the brightness of the panel at a fixed exposure, which needs a panel; the light found stays constant for its final frames. There are no sky flats.
 - A session admitted under a reservation runs unattended: it is refused without a panel, or with several filters and no wheel, since a manual light or filter change waits for a person; without a wheel it takes its only filter as it is.
 - A published frame is never replaced or modified, and published frames stay whatever the session ends in.
+- A frame records the angle of the rotator the session snoops, which the [Calibration Library](calibration-library.md) matches flats to lights by.
 - A light the session switched on is switched off, and a cover it closed is opened again, once the session ended; what could not be restored is reported.
 - Without a wheel, the filter name only names the files and the session; it is not written into the FITS header.
 - Sessions live in memory and do not survive a restart; the trained flat values do.

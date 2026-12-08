@@ -50,6 +50,8 @@ export interface HeaderMetadata {
 	readonly telescope: Evidenced<string>
 	// Focal length, in millimeters.
 	readonly focalLength: Evidenced<number>
+	// Mechanical angle of the rotator, in degrees within [0, 360) (ROTATANG); unknown without a rotator.
+	readonly rotatorAngle: Evidenced<number>
 	// Image size of the file, in pixels, and channels per pixel.
 	readonly width: number
 	readonly height: number
@@ -87,7 +89,7 @@ export type OverridableField = (typeof OVERRIDABLE_FIELDS)[number]
 export type FindingSeverity = 'blocker' | 'review' | 'notice'
 
 // Stable code of a finding.
-export type FindingCode = 'incompatibleFrames' | 'unknownMetadata' | 'unverifiedTemperature' | 'temperatureSpread' | 'lowSampleCount' | 'warnedFrames' | 'operatorMetadata' | 'incompleteGroup' | 'sourceMissing' | 'insufficientFrames' | 'invalidFlatCorrection'
+export type FindingCode = 'incompatibleFrames' | 'unknownMetadata' | 'unverifiedTemperature' | 'temperatureSpread' | 'rotatorSpread' | 'lowSampleCount' | 'warnedFrames' | 'operatorMetadata' | 'incompleteGroup' | 'sourceMissing' | 'insufficientFrames' | 'invalidFlatCorrection'
 
 // One explained reason about a set of frames.
 export interface CompatibilityFinding {
@@ -130,7 +132,7 @@ export interface MasterReference {
 }
 
 // Version of the compatibility policy. A change regroups frames and makes other masters, never older ones wrong.
-export const COMPATIBILITY_VERSION = 2
+export const COMPATIBILITY_VERSION = 3
 
 // Default combination of a master: 3 sigma on both sides, which keeps almost all Gaussian samples and removes impulses.
 export const DEFAULT_RECIPE: CalibrationRecipe = { method: 'sigmaClip', sigmaLow: 3, sigmaHigh: 3, maxIterations: 5 }
@@ -140,6 +142,21 @@ export const RECOMMENDED_FRAMES = 30
 
 // Largest spread of observed temperatures in a thermal group, in degrees Celsius, before it asks for a review.
 export const TEMPERATURE_SPREAD_LIMIT = 1
+
+// Largest separation of rotator mechanical angles, in degrees, for flats to stand for one another and for the lights they
+// correct: a rotator turns the dust and vignetting of the optical train with the camera. Lights of Matched Flats group
+// within it too.
+export const ROTATOR_ANGLE_TOLERANCE = 0.5
+
+// Returns the separation of two angles in degrees across 0°/360°, within [0, 180].
+export function angleSeparation(a: number, b: number) {
+	return Math.abs(((((a - b) % 360) + 540) % 360) - 180)
+}
+
+// Returns an angle in degrees wrapped to [0, 360).
+export function wrapDegrees(angle: number) {
+	return ((angle % 360) + 360) % 360
+}
 
 // Unitless placeholder of an unknown value in a key, which never equals a known one.
 const UNKNOWN_VALUE = '?'
@@ -177,11 +194,14 @@ const THERMAL_FIELDS: readonly CompatibilityField[] = [
 	{ name: 'temperature', label: 'Temperature', read: temperatureGroup, unknown: 'review' },
 ]
 
-// Properties of a flat, which records an optical path. Missing ones ask for a review and are never made up.
+// Properties of a flat, which records an optical path. Missing ones ask for a review and are never made up, but for the
+// rotator angle, unknown for every setup without a rotator: its angle groups by whole degrees, and a group whose angles
+// spread wider than ROTATOR_ANGLE_TOLERANCE asks for a review (compareFrames).
 const OPTICAL_FIELDS: readonly CompatibilityField[] = [
 	{ name: 'filter', label: 'Filter', read: ({ filter }) => filter.value, unknown: 'review' },
 	{ name: 'telescope', label: 'Telescope', read: ({ telescope }) => telescope.value, unknown: 'review' },
 	{ name: 'focalLength', label: 'Focal length', read: ({ focalLength }) => focalLength.value, unknown: 'notice' },
+	{ name: 'rotatorAngle', label: 'Rotator angle', read: ({ rotatorAngle }) => (rotatorAngle.value === undefined ? undefined : Math.round(wrapDegrees(rotatorAngle.value)) % 360) },
 ]
 
 // Properties that must agree, per kind.
@@ -254,6 +274,13 @@ export function compareFrames(kind: CalibrationKind, frames: readonly Calibratio
 		}
 	}
 
+	if (kind === 'flat') {
+		const angles = frames.flatMap(({ rotatorAngle }) => rotatorAngle.value ?? [])
+		let spread = 0
+		for (const a of angles) for (const b of angles) spread = Math.max(spread, angleSeparation(a, b))
+		if (spread > ROTATOR_ANGLE_TOLERANCE) findings.push({ field: 'rotatorAngle', code: 'rotatorSpread', severity: 'review', message: `Rotator angles span ${spread.toFixed(1)}°` })
+	}
+
 	if (frames.some((frame) => OVERRIDABLE_FIELDS.some((field) => frame[field].evidence === 'operatorDeclared'))) {
 		findings.push({ field: 'metadata', code: 'operatorMetadata', severity: 'review', message: 'Some values were declared by an operator, not measured' })
 	}
@@ -316,6 +343,8 @@ export interface CalibrationTarget {
 	readonly temperatureRange?: readonly [minimum: number, maximum: number]
 	// Filter in the beam.
 	readonly filter?: string
+	// Mechanical angle of the rotator, in degrees.
+	readonly rotatorAngle?: number
 }
 
 // Returns whether a master can calibrate a target, from metadata alone: it must be of the camera of the target, every
@@ -323,7 +352,8 @@ export interface CalibrationTarget {
 // what either side does not know never refuses a master, since the operator chooses among those listed. There is no
 // closest match. A dark must be within the temperature spread limit of the temperatures of the target (of their range when
 // its frames vary, since a dark inside it differs from them no more than they differ from each other), a flat must share
-// its filter, and a bias ignores exposure and temperature.
+// its filter and, when both sides know it, its rotator angle within ROTATOR_ANGLE_TOLERANCE, and a bias ignores exposure and
+// temperature.
 export function matchesTarget(kind: CalibrationKind, master: CalibrationMetadata, target: CalibrationTarget) {
 	function agrees(ours: string | number | undefined, theirs: string | number | undefined) {
 		return ours === undefined || theirs === undefined || ours === theirs
@@ -341,5 +371,7 @@ export function matchesTarget(kind: CalibrationKind, master: CalibrationMetadata
 		if (temperature !== undefined && range !== undefined && (temperature < range[0] - TEMPERATURE_SPREAD_LIMIT || temperature > range[1] + TEMPERATURE_SPREAD_LIMIT)) return false
 	}
 
-	return kind !== 'flat' || agrees(master.filter.value, target.filter)
+	if (kind !== 'flat') return true
+	const angle = master.rotatorAngle.value
+	return agrees(master.filter.value, target.filter) && (angle === undefined || target.rotatorAngle === undefined || angleSeparation(angle, target.rotatorAngle) <= ROTATOR_ANGLE_TOLERANCE)
 }

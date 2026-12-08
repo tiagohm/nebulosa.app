@@ -5,7 +5,7 @@ import { type FitsHeader, readFits } from 'nebulosa/src/io/formats/fits/fits'
 import { readFitsProvenance } from 'nebulosa/src/io/formats/fits/provenance'
 import { cfaPatternKeyword, numericKeyword, uncompressedBitpixKeyword, uncompressedHeightKeyword, uncompressedNumberOfChannelsKeyword, uncompressedWidthKeyword } from 'nebulosa/src/io/formats/fits/util'
 import { readXisf } from 'nebulosa/src/io/formats/xisf/xisf'
-import { type CalibrationKind, type CalibrationMetadata, compatibilityKey, type Evidenced, groupIdOf, type HeaderMetadata, stableId } from './calibrationlibrary.compatibility'
+import { type CalibrationKind, type CalibrationMetadata, compatibilityKey, type Evidenced, groupIdOf, type HeaderMetadata, stableId, wrapDegrees } from './calibrationlibrary.compatibility'
 import type { CalibrationSource, SourceFormat, SourceOrigin } from './calibrationlibrary.store'
 import { type DarkCapturePlan, type DarkFrameRecord, type DarkPlanGroup, REJECTED_DIRECTORY, STAGING_DIRECTORY } from './darklibrarywizard.plan'
 import { imageAcquisition } from './images'
@@ -97,6 +97,7 @@ export function inspectHeader(header: FitsHeader, format: SourceFormat, imageTyp
 		filter: verified(provenance.filter),
 		telescope: verified(provenance.telescope),
 		focalLength: verified(acquisition.focalLength),
+		rotatorAngle: verified(typeof header.ROTATANG === 'number' && Number.isFinite(header.ROTATANG) ? wrapDegrees(header.ROTATANG) : undefined),
 		width: uncompressedWidthKeyword(header, 0),
 		height: uncompressedHeightKeyword(header, 0),
 		channels: uncompressedNumberOfChannelsKeyword(header, 1),

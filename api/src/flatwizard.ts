@@ -1039,7 +1039,8 @@ export class FlatWizardSessions {
 
 			const { sessionId, camera: device } = session.summary
 			this.frames.published({ sessionId, generation, ...device, cameraName, time, frameType: 'FLAT', path: join(directory, file) }, 'flatWizard')
-			this.framePublished({ path: join(directory, file), sessionId, cameraId: session.cameraId, cameraName, filter: name })
+			const rotatorAngle = this.#snoopedRotatorAngle(session)
+			this.framePublished({ path: join(directory, file), sessionId, cameraId: session.cameraId, cameraName, filter: name, ...(rotatorAngle !== undefined && { rotatorAngle }) })
 			accepted.push({ file, sample: sample! })
 			this.#record(session, { ...record, frameId: captureFrameId(sessionId, generation), verdict, file })
 			this.#patch(session, index, { accepted: run.accepted + 1, files: [...run.files, file] })
@@ -1106,6 +1107,14 @@ export class FlatWizardSessions {
 			this.#update(session, { previewError: `Unable to decode the frame: ${Error.isError(error) ? error.message : String(error)}` })
 			return undefined
 		}
+	}
+
+	// Returns the mechanical angle the rotator the session snoops reports now, in degrees, or undefined without one connected.
+	#snoopedRotatorAngle({ summary }: Session) {
+		const rotatorId = summary.request.snoop?.rotator
+		const owner = rotatorId === undefined ? undefined : this.client(summary.camera.connectionId)
+		const rotator = owner && rotatorId !== undefined ? this.devices.device(owner, 'rotator', rotatorId) : undefined
+		return rotator?.connected ? rotator.angle.value : undefined
 	}
 
 	// Builds the capture request of one frame: the session's camera settings, a FLAT frame of exposure seconds

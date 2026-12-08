@@ -30,9 +30,12 @@ import { type OperationDevice, type OperationRegistry, settledResult, type ToolI
 
 // A filter of a configuration in the plan, with the flat masters the library already matches.
 export interface MatchedFlatsPlanFilter extends LightConfigurationFilter {
-	// Flat masters the Calibration Library matches to its lights; absent when no light of it was decoded, so the geometry a
-	// master must share is unknown.
+	// Flat masters the Calibration Library matches to its lights, at the rotator angle of their configuration when it has
+	// one; absent when no light of it was decoded, so the geometry a master must share is unknown.
 	readonly masters?: number
+	// Flat masters that match but record no rotator angle, so they may have been taken at another one; counted only for a
+	// configuration with an angle.
+	readonly unknownAngleMasters?: number
 }
 
 // A configuration of the plan.
@@ -238,9 +241,11 @@ export class MatchedFlatsSessions {
 				}
 
 				const { binX, binY, gain, offset, readoutMode } = configuration
-				const target: CalibrationTarget = { cameraId, ...filter.geometry, binX, binY, gain, offset, ...(readoutMode && { readoutMode }), ...(filter.name !== undefined && { filter: filter.name }) }
-				const { candidates } = await this.library.resolvePreview(target)
-				filters.push({ ...filter, masters: candidates.filter((master) => master.kind === 'flat').length })
+				const angle = configuration.rotator?.angle
+				const target: CalibrationTarget = { cameraId, ...filter.geometry, binX, binY, gain, offset, ...(readoutMode && { readoutMode }), ...(filter.name !== undefined && { filter: filter.name }), ...(angle !== undefined && { rotatorAngle: angle }) }
+				const flats = (await this.library.resolvePreview(target)).candidates.filter((master) => master.kind === 'flat')
+				const unknownAngle = angle === undefined ? 0 : flats.filter((master) => master.metadata.rotatorAngle.value === undefined).length
+				filters.push({ ...filter, masters: flats.length - unknownAngle, ...(angle !== undefined && { unknownAngleMasters: unknownAngle }) })
 			}
 
 			planned.push({ ...configuration, filters })
@@ -432,6 +437,9 @@ export class MatchedFlatsSessions {
 
 		this.#patch(session, index, { state: 'taking', ...(left && { error: left }) })
 		const { binX, binY, gain, offset, readoutMode } = configuration
+		// The rotator turned back to the angle of the lights is snooped, so each flat records that angle.
+		const rotatorDevice = request.rotator?.connectionId === session.summary.camera.connectionId ? request.rotator.deviceId : undefined
+		const snoop = rotatorDevice ? { ...request.snoop, rotator: rotatorDevice } : request.snoop
 		const admitted = this.flatWizard.admit(
 			session.summary.camera.connectionId,
 			session.summary.camera.deviceId,
@@ -443,7 +451,7 @@ export class MatchedFlatsSessions {
 				...(request.wheel && { wheel: request.wheel }),
 				...(request.focus && { focus: request.focus }),
 				...(request.cover && { cover: request.cover }),
-				...(request.snoop && { snoop: request.snoop }),
+				...(snoop && { snoop }),
 				...request.wizard,
 			},
 			invocation,

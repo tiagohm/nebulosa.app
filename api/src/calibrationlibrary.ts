@@ -21,6 +21,7 @@ import {
 	OVERRIDABLE_FIELDS,
 	RECOMMENDED_FRAMES,
 	stableId,
+	wrapDegrees,
 } from './calibrationlibrary.compatibility'
 import { ACTIVE_JOB_STATES, type CalibrationJob, CalibrationJobs, type CalibrationJobSummary, type Integrator, jobSummary, type MasterBuild, NO_PROGRESS } from './calibrationlibrary.jobs'
 import { darkPlanSource, fileIdentity, inspectFile, makeSource, regrouped, type ScanCandidate, scanDirectory } from './calibrationlibrary.sources'
@@ -300,6 +301,8 @@ export interface FlatFrameRegistration {
 	readonly cameraName: string
 	// Name of the filter in the beam, which a file taken without a wheel leaves out.
 	readonly filter?: string
+	// Mechanical angle of the rotator the session snooped when the frame was written, in degrees; absent without one.
+	readonly rotatorAngle?: number
 }
 
 // Frame the Dark Library Wizard published, with the plan and the record it was taken under.
@@ -342,10 +345,27 @@ function masterContent(kind: CalibrationKind): Pick<CalibrationMaster, 'calibrat
 // Returns metadata for a set of compatible frames: what they share, with the observed temperature averaged.
 function mergedMetadata(frames: readonly CalibrationMetadata[]): CalibrationMetadata {
 	const readings = frames.flatMap(({ sensorTemperature }) => sensorTemperature.value ?? [])
-	if (readings.length === 0) return frames[0]
-	let sum = 0
-	for (const reading of readings) sum += reading
-	return { ...frames[0], sensorTemperature: { value: Math.round((sum / readings.length) * 100) / 100, evidence: frames[0].sensorTemperature.evidence } }
+	const angles = frames.flatMap(({ rotatorAngle }) => rotatorAngle.value ?? [])
+	let merged = frames[0]
+
+	if (readings.length > 0) {
+		let sum = 0
+		for (const reading of readings) sum += reading
+		merged = { ...merged, sensorTemperature: { value: Math.round((sum / readings.length) * 100) / 100, evidence: frames[0].sensorTemperature.evidence } }
+	}
+
+	// The angles of a group are within a degree of one another, so their circular mean is the angle of the master.
+	if (angles.length > 0) {
+		let x = 0
+		let y = 0
+		for (const angle of angles) {
+			x += Math.cos((angle * Math.PI) / 180)
+			y += Math.sin((angle * Math.PI) / 180)
+		}
+		merged = { ...merged, rotatorAngle: { value: Math.round(wrapDegrees((Math.atan2(y, x) * 180) / Math.PI) * 1000) / 1000, evidence: frames[0].rotatorAngle.evidence } }
+	}
+
+	return merged
 }
 
 // Returns the shortest and longest known exposure of frames, in integer microseconds, or undefined when they share one.
@@ -1211,12 +1231,19 @@ export class CalibrationLibrary implements Disposable {
 	}
 
 	// Indexes one published flat.
-	async #registerFlat({ path, sessionId, cameraId, cameraName, filter }: FlatFrameRegistration) {
+	async #registerFlat({ path, sessionId, cameraId, cameraName, filter, rotatorAngle }: FlatFrameRegistration) {
 		await this.#usable()
 		const [inspection, info] = await Promise.all([inspectFile(path), stat(path)])
 		if (!inspection) return
 
-		const metadata: CalibrationMetadata = { ...inspection.metadata, cameraId, cameraName: inspection.metadata.cameraName ?? cameraName, filter: inspection.metadata.filter.value === undefined && filter !== undefined ? { value: filter, evidence: 'planDeclared' } : inspection.metadata.filter }
+		const declared = inspection.metadata
+		const metadata: CalibrationMetadata = {
+			...declared,
+			cameraId,
+			cameraName: declared.cameraName ?? cameraName,
+			filter: declared.filter.value === undefined && filter !== undefined ? { value: filter, evidence: 'planDeclared' } : declared.filter,
+			rotatorAngle: declared.rotatorAngle.value === undefined && rotatorAngle !== undefined ? { value: wrapDegrees(rotatorAngle), evidence: 'planDeclared' } : declared.rotatorAngle,
+		}
 		const source = makeSource('flatWizard', sessionId, 'flat', path, inspection.format, info.size, info.mtimeMs, metadata, inspection.warnings)
 		this.store.putSources([source])
 		this.#changed()

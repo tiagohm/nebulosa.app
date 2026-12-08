@@ -1,3 +1,4 @@
+import { ROTATOR_ANGLE_TOLERANCE } from './calibrationlibrary.compatibility'
 import type { FrameCaptureSettings, LightFrameRecord } from './captureframes'
 
 // Pure rules of the flats matched to the lights: the configurations a night of saved lights used, each a group of the same
@@ -5,9 +6,10 @@ import type { FrameCaptureSettings, LightFrameRecord } from './captureframes'
 // through. A flat must be taken in the same configuration as its lights, the rotator back at their angle, so each
 // configuration is one Flat Wizard session. Angles are degrees, instants Unix milliseconds.
 
-// Largest difference of mechanical angle, degrees, between lights of one configuration: the rotator settles within a
-// degree, and a flat at half a degree from its lights still matches their vignetting and dust.
-export const ANGLE_TOLERANCE = 0.5
+// Largest difference of mechanical angle, degrees, between lights of one configuration: the tolerance the Calibration
+// Library matches flats to lights with, since a flat at half a degree from its lights still matches their vignetting and
+// dust.
+export const ANGLE_TOLERANCE = ROTATOR_ANGLE_TOLERANCE
 
 // A filter of a configuration.
 export interface LightConfigurationFilter {

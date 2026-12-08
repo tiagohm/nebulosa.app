@@ -211,14 +211,23 @@ export class MountLimits implements Disposable {
 
 	// Stops the tracking of a watched mount that tracks outside its limits, once per crossing, and once more when it still
 	// tracks a while after; a mount that tracks again after its stop is no longer stopped at its limit. The limit past the
-	// meridian waits for the side of the pier to settle after the mount moved.
+	// meridian waits for the side of the pier to settle after the mount moved, also when it moved with its tracking off, as
+	// a flip from a hand controller after a stop at that limit does.
 	#evaluate(key: string) {
 		const watched = this.#watched.get(key)
 		if (!watched) return
 		const mount = findDevice(this, watched.connectionId, 'mount', watched.deviceId)
 		const now = Date.now()
 
-		if (!mount?.connected || !mount.tracking) {
+		if (!mount?.connected) {
+			this.#stopping.delete(key)
+			return
+		}
+
+		const moving = mount.parking || mount.slewing || mount.moving || mount.homing || this.#moved(watched.connectionId, watched.deviceId)
+		if (moving) this.#movedAt.set(key, now)
+
+		if (!mount.tracking) {
 			this.#stopping.delete(key)
 			return
 		}
@@ -236,11 +245,7 @@ export class MountLimits implements Disposable {
 		}
 
 		this.#stopped.delete(key)
-
-		if (mount.parking || mount.slewing || mount.moving || mount.homing || this.#moved(watched.connectionId, watched.deviceId)) {
-			this.#movedAt.set(key, now)
-			return
-		}
+		if (moving) return
 
 		if (mount.parked) return
 		const violation = this.#violation(mount)

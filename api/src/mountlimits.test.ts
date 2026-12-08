@@ -205,3 +205,30 @@ test('the limit past the meridian waits for the side of the pier to settle after
 	expect(Date.now() - arrived).toBeGreaterThanOrEqual(1800)
 	expect(events).toEqual([expect.objectContaining({ stopped: true, message: expect.stringContaining('past the meridian') })])
 }, 90000)
+
+test('the side of the pier also settles after a move made with the tracking off, such as from a hand controller', async () => {
+	const { id, manager, mount, mounts, operations, state, events } = await setup(SITE, { pierSideSettleTime: 2000 })
+	const lst = () => localSiderealTime(timeNow(true), deg(SITE.longitude))
+	await goTo(id, mount, mounts, operations, { type: 'JNOW', JNOW: { x: lst() + deg(30 / 4), y: deg(0) } })
+	await waitUntil(() => mount.pierSide === 'WEST')
+	manager.devices.mounts.tracking(mount, false)
+	await waitUntil(() => !mount.tracking)
+	state.declaration = { pastMeridianMinutes: 2 }
+	// The move of the goto above is settled long ago.
+	await Bun.sleep(2500)
+
+	// A slew commanded outside Nebulosa, with the tracking off, then the tracking on, the position reported past the meridian
+	// before the side of the pier.
+	manager.devices.mounts.goTo(mount, lst() + deg(20 / 4), deg(0))
+	await waitUntil(() => mount.slewing)
+	expect(mount.tracking).toBeFalse()
+	await waitUntil(() => !mount.slewing)
+	const arrived = Date.now()
+	manager.devices.mounts.tracking(mount, true)
+	manager.devices.mounts.syncTo(mount, lst() - deg(5 / 4), deg(0))
+	await waitUntil(() => mount.tracking)
+	await Bun.sleep(500)
+	if (Date.now() - arrived < 1500) expect(events).toEqual([])
+	await waitUntil(() => !mount.tracking)
+	expect(Date.now() - arrived).toBeGreaterThanOrEqual(1800)
+}, 90000)

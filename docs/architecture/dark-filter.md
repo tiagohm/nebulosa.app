@@ -19,7 +19,7 @@ An opaque blank in the wheel is the one barrier the application can operate by i
 - [Focus Offsets](focus-offsets.md) give the slot no offset, and Equipment Control changes to it without one.
 - The [Flat Wizard](flat-wizard.md), the focus filter of [Auto Focus](auto-focus.md), the solve filter of [Target Centering](target-centering.md), and the calibration of the focus offsets never use it.
 - Camera Acquisition for light frames, Auto Focus, [Target Centering](target-centering.md), [TPPA](tppa.md), and the Flat Wizard warn while the wheel stands at it.
-- The [Meridian Flip Executor](meridian-flip-executor.md) does not refocus after a flip that paused a capture of light-blocked frames.
+- The [Meridian Flip Executor](meridian-flip-executor.md) does not refocus after a flip that paused a capture of light-blocked frames, and refuses a flip whose solve or focus filter is the dark filter, as Target Centering and Auto Focus do.
 
 ## Rules and Limitations
 

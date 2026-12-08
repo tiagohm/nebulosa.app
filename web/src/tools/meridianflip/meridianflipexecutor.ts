@@ -1,7 +1,10 @@
 import type { ExecutorEligibility, FlipTrigger, FlipVerification, FlipVerificationMode, MeridianFlipArm, MeridianFlipExecuteRequest, MeridianFlipExecution, MeridianFlipExecutionRequest, MeridianFlipExecutionState, MeridianFlipExecutorSnapshot, MeridianFlipMonitor, MeridianFlipStep, ServerEvent } from 'api'
 import { nanoid } from 'nanoid'
 import { proxy } from 'valtio'
+import { autoFocusFilterBlocker } from '../../camera/autofocus'
 import { cameraKey } from '../../camera/capture'
+import { targetCenteringFilterBlocker } from '../../camera/targetcentering'
+import type { WheelSlots } from '../../equipment/filterslots'
 import { type ApiFetch, browserFetch, jsonInit, responseError } from '../../http'
 import type { StatusTone } from '../../ui/StatusBadge'
 import { monitorKey } from './meridianflip'
@@ -11,6 +14,23 @@ import { monitorKey } from './meridianflip'
 // GET /api/meridian-flip/executions and the meridianFlipExecutor:updated and meridianFlipExecutor:armed events, and no tab,
 // profile, or route change starts, arms, or cancels one. Revisions order the snapshot and the events within one server
 // process (epoch). Requests carry a token generated here, so a repeated request never flips twice.
+
+// Filters a flip would go through after the motion, as the saved forms of the main camera name them (0-based slots).
+export interface MeridianFlipFilters {
+	// Solve filter of Target Centering, which recenters or infers the flip; undefined without one or without a camera.
+	readonly solveFilter?: number
+	// Focus filter of Auto Focus, judged only when the flip refocuses.
+	readonly focusFilter?: number
+	// Whether the flip refocuses with Auto Focus.
+	readonly refocus: boolean
+}
+
+// Returns why a flip cannot go through the filters it would use after the motion, or undefined: the solve filter, then
+// the focus filter of a flip that refocuses, each checked as its own panel checks it (the setup's wheel connected and
+// reporting the slot, never the dark filter, dark, 0-based, and for focusing the focus offsets of both filters).
+export function meridianFlipFilterBlocker({ solveFilter, focusFilter, refocus }: MeridianFlipFilters, wheel: (WheelSlots & { readonly position: number }) | undefined, offsets: readonly (number | null)[] | undefined, dark: number | undefined): string | undefined {
+	return targetCenteringFilterBlocker(solveFilter, wheel, dark) ?? (refocus ? autoFocusFilterBlocker(focusFilter, offsets, wheel, dark) : undefined)
+}
 
 // Executions and arms known to the tab and the requests in flight.
 export interface MeridianFlipExecutorState {

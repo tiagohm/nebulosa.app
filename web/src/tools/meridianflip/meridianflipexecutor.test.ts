@@ -3,7 +3,20 @@ import type { MeridianFlipArm, MeridianFlipExecution, MeridianFlipExecutorEvent,
 import { proxy } from 'valtio'
 import { DEFAULT_MERIDIAN_FLIP_EXECUTOR_POLICY } from '../../profile/schema'
 import { monitorKey } from './meridianflip'
-import { applyMeridianFlipExecutorSnapshot, cancelMeridianFlip, capturePausedBy, disarmMeridianFlip, eligibilityContext, executeMeridianFlip, handleMeridianFlipExecutorEvent, latestExecution, meridianFlipExecutionHeadline, type MeridianFlipExecutorState, resumePausedCapture } from './meridianflipexecutor'
+import {
+	applyMeridianFlipExecutorSnapshot,
+	cancelMeridianFlip,
+	capturePausedBy,
+	disarmMeridianFlip,
+	eligibilityContext,
+	executeMeridianFlip,
+	handleMeridianFlipExecutorEvent,
+	latestExecution,
+	meridianFlipExecutionHeadline,
+	meridianFlipFilterBlocker,
+	type MeridianFlipExecutorState,
+	resumePausedCapture,
+} from './meridianflipexecutor'
 
 function newState() {
 	return proxy<MeridianFlipExecutorState>({ revision: 0, executions: {}, arms: {}, pending: {}, errors: {} })
@@ -173,5 +186,18 @@ describe('eligibility context', () => {
 		expect(eligibilityContext('c:d', { ...watched, availability: 'idle' }, undefined)).not.toBe(context)
 		expect(eligibilityContext('c:d', { ...watched, timing: { phase: 'pastDeadline', quality: 'valid' } }, undefined)).not.toBe(context)
 		expect(eligibilityContext('c:d', watched, execution('x', 1))).not.toBe(context)
+	})
+})
+
+describe('filters', () => {
+	const wheel = { count: 3, names: ['L', 'R', 'Dark'], position: 0 }
+
+	test('a flip never solves or focuses through the dark filter, nor through a filter the wheel does not report', () => {
+		expect(meridianFlipFilterBlocker({ solveFilter: 1, refocus: false }, wheel, undefined, 2)).toBeUndefined()
+		expect(meridianFlipFilterBlocker({ solveFilter: 2, refocus: false }, wheel, undefined, 2)).toBe('The solve filter is the dark filter, which blocks the light; choose another one.')
+		expect(meridianFlipFilterBlocker({ solveFilter: 1, refocus: false }, undefined, undefined, 2)).toBe('The solve filter needs the Filter Wheel of the Equipment Setup, connected.')
+		expect(meridianFlipFilterBlocker({ focusFilter: 2, refocus: true }, wheel, [0, 10, null], 2)).toBe('The focus filter is the dark filter, which blocks the light; choose another one.')
+		expect(meridianFlipFilterBlocker({ focusFilter: 2, refocus: false }, wheel, [0, 10, null], 2)).toBeUndefined()
+		expect(meridianFlipFilterBlocker({ focusFilter: 1, refocus: true }, wheel, [0, 10, null], 2)).toBeUndefined()
 	})
 })

@@ -5,6 +5,7 @@ import { autoFocusExposure, autoFocusFilter, autoFocusRequest, autoFocusStepSize
 import { cameraKey, captureRunning, captureRuntime, captureSnoop } from '../../camera/capture'
 import { targetCenteringRequest, targetCenteringSolveFilter } from '../../camera/targetcentering'
 import { controlRuntime, deviceStateOf, watchedDeviceState } from '../../equipment-control/control'
+import { setupDarkSlot } from '../../equipment/darkfilter'
 import { deviceState, roleDevice } from '../../equipment/equipment'
 import { setupFocusOffsets } from '../../equipment/focusoffsets'
 import { type RoleDevice, useRoleDevice } from '../../equipment/useEquipment'
@@ -20,7 +21,7 @@ import { StatusBadge } from '../../ui/StatusBadge'
 import { Cell, Row, Table } from '../../ui/Table'
 import { useNow } from '../../useNow'
 import { formatFromNow, MERIDIAN_AVAILABILITY_LABELS, MERIDIAN_PIER_SIDES, monitorKey } from './meridianflip'
-import { eligibilityContext, executeMeridianFlip, FLIP_VERIFICATION_LABELS, FLIP_VERIFICATION_MODE_LABELS, latestExecution, MERIDIAN_FLIP_STEP_LABELS, meridianFlipEligibility, meridianFlipExecutionHeadline, meridianFlipExecutorState } from './meridianflipexecutor'
+import { eligibilityContext, executeMeridianFlip, meridianFlipFilterBlocker, FLIP_VERIFICATION_LABELS, FLIP_VERIFICATION_MODE_LABELS, latestExecution, MERIDIAN_FLIP_STEP_LABELS, meridianFlipEligibility, meridianFlipExecutionHeadline, meridianFlipExecutorState } from './meridianflipexecutor'
 import { FlipSection } from './MeridianFlipSection'
 
 // Executor section of the Meridian Flip tool, for the MOUNT of the Equipment Setup and its monitor: when the window opens
@@ -72,10 +73,26 @@ export function MeridianFlipExecutorView({ mount, monitor }: { readonly mount: R
 	const [checked, setChecked] = useState<{ readonly context?: string; readonly answer: { readonly decision: ExecutorEligibility } | { readonly error: string } }>()
 	const decision = checked && checked.context === context ? checked.answer : undefined
 	const connected = mount.status === 'connected' && device !== undefined
+	// The setup's Filter Wheel, which Target Centering may solve through and Auto Focus may focus through, while it reports
+	// its slots.
+	const setupWheel = roleDevice(activeSetup(profile), 'FILTER_WHEEL', deviceState)
+	const wheelState = setupWheel && deviceStateOf(control.states, 'wheel', setupWheel.id)
+	const wheelSlots = wheelState?.connected ? wheelState : undefined
+	const offsets = device && setupFocusOffsets(profile, wheelSlots, device.connectionId)
+	const cameraIdentity = deviceIdentity(camera.device)
+	// Why the filters a flip would solve or focus through cannot be used, the dark filter above all.
+	const filterBlocker = camera.device
+		? meridianFlipFilterBlocker(
+				{ solveFilter: targetCenteringSettings(profile.settings, cameraIdentity).solveFilter, focusFilter: autoFocusSettings(profile.settings, cameraIdentity).focusFilter, refocus: policy.autofocusAfterFlip && focuser.device !== undefined },
+				wheelSlots,
+				offsets?.offsets,
+				setupDarkSlot(profile, wheelSlots),
+			)
+		: undefined
 	const blocker = !connected ? 'The mount of the Equipment Setup is not connected.' : !monitor ? 'Enable the monitor first; the Executor follows its forecast.' : undefined
 	const busy = pending ? 'Waiting for the server to answer the last request.' : running ? 'A flip of this mount is running.' : undefined
 	// Why a flip cannot be asked for now; the server decides again in any case.
-	const flipBlocker = blocker ?? busy ?? (arm ? 'A flip is already scheduled; disarm it first.' : monitor && monitor.availability !== 'monitoring' ? `The monitor follows no settled target: ${MERIDIAN_AVAILABILITY_LABELS[monitor.availability].toLowerCase()}.` : undefined)
+	const flipBlocker = blocker ?? busy ?? filterBlocker ?? (arm ? 'A flip is already scheduled; disarm it first.' : monitor && monitor.availability !== 'monitoring' ? `The monitor follows no settled target: ${MERIDIAN_AVAILABILITY_LABELS[monitor.availability].toLowerCase()}.` : undefined)
 	const checkBlocker = blocker ?? busy
 	const captureCamera = camera.device && captureRunning(captures.sessions[cameraKey(camera.device.connectionId, camera.device.id)]) ? camera.device.name : undefined
 	const opensAt = monitor?.timing.windowOpensAt
@@ -86,7 +103,6 @@ export function MeridianFlipExecutorView({ mount, monitor }: { readonly mount: R
 	function body(): Omit<MeridianFlipExecutionRequest, 'token'> | undefined {
 		if (!device) return undefined
 
-		const cameraIdentity = deviceIdentity(camera.device)
 		const capabilities = watchedDeviceState(control, 'camera', camera.device)
 		const exposure = roleExposureSettings(profile.settings, cameraIdentity, 'solve')
 		const mountDevice = { connectionId: device.connectionId, deviceId: device.id }
@@ -97,11 +113,6 @@ export function MeridianFlipExecutorView({ mount, monitor }: { readonly mount: R
 		let autoFocus: MeridianFlipExecutionRequest['autoFocus']
 
 		if (camera.device) {
-			// The setup's Filter Wheel, which Target Centering may solve through and Auto Focus may focus through.
-			const setupWheel = roleDevice(activeSetup(profile), 'FILTER_WHEEL', deviceState)
-			const wheelState = setupWheel && deviceStateOf(control.states, 'wheel', setupWheel.id)
-			const wheelSlots = wheelState?.connected ? wheelState : undefined
-			const offsets = setupFocusOffsets(profile, wheelSlots, device.connectionId)
 			const centeringSettings = targetCenteringSettings(profile.settings, cameraIdentity)
 			const solveFilter = targetCenteringSolveFilter(centeringSettings, setupWheel && { connectionId: device.connectionId, deviceId: setupWheel.id }, offsets)
 			// The mount, the target, the mode and the guiding coordination are the Executor's own.

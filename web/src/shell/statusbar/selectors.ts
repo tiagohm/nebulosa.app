@@ -7,10 +7,12 @@ import type { DarvRuntime } from '../../camera/darv'
 import type { FlatWizardRuntime } from '../../camera/flatwizard'
 import { GUIDING_STATE_LABELS, type GuidingRuntime, guidingRunning } from '../../camera/guiding'
 import type { IPolarRuntime } from '../../camera/ipolar'
+import type { MatchedFlatsMirror } from '../../camera/matchedflats'
 import type { TargetCenteringRuntime } from '../../camera/targetcentering'
 import type { TppaRuntime } from '../../camera/tppa'
 import type { SelectedConnectionStatus } from '../../connection/useSelectedConnection'
 import { type ControlRuntime, watchedDeviceState } from '../../equipment-control/control'
+import { type DomeSlavingMirror, domeSlavingKey } from '../../equipment-control/domeslaving'
 import { mountMotion } from '../../equipment-control/mountActivity'
 import { mountSiteDiffers, mountSiteDistance } from '../../equipment-control/mountSite'
 import { ROLE_STATUS_LABELS, type RoleStatus } from '../../equipment/equipment'
@@ -749,7 +751,6 @@ const DEVICE_MOTIONS: Readonly<Partial<Record<OperationKind, InterruptibleDevice
 	'dome.unpark': 'dome',
 	'dome.shutter': 'dome',
 	'dome.move': 'dome',
-	'dome.slaving': 'dome',
 	'cover.open': 'cover',
 	'cover.close': 'cover',
 	'guideOutput.pulse': 'guideOutput',
@@ -772,13 +773,14 @@ export interface InterruptibleSession {
 }
 
 // Tool whose session is ended to interrupt its operation.
-export type InterruptibleTool = 'autoFocus' | 'tppa' | 'ipolar' | 'darv' | 'flatWizard' | 'darkLibraryWizard' | 'targetCentering' | 'mountPointing' | 'guiding'
+export type InterruptibleTool = 'autoFocus' | 'tppa' | 'ipolar' | 'darv' | 'flatWizard' | 'matchedFlats' | 'darkLibraryWizard' | 'targetCentering' | 'mountPointing' | 'guiding'
 
 // The one command that interrupts an operation: the stop of a device, the stop of the cooling or warm-up of a camera,
-// the abort of a capture, or the end of a session.
+// the end of the slaving of a dome, the abort of a capture, or the end of a session.
 export type Interruption =
 	| { readonly type: 'device'; readonly device: InterruptibleDevice; readonly deviceId: string }
 	| { readonly type: 'cooling'; readonly deviceId: string }
+	| { readonly type: 'domeSlaving'; readonly connectionId: string; readonly deviceId: string }
 	| { readonly type: 'capture'; readonly camera: SessionCamera; readonly sessionId: string; readonly abort: boolean }
 	| { readonly type: 'session'; readonly tool: InterruptibleTool; readonly session: InterruptibleSession }
 
@@ -796,9 +798,12 @@ export interface InterruptionInput {
 	readonly ipolar: Pick<IPolarRuntime, 'sessions'>
 	readonly darv: Pick<DarvRuntime, 'sessions'>
 	readonly flatWizard: Pick<FlatWizardRuntime, 'sessions'>
+	readonly matchedFlats: Pick<MatchedFlatsMirror, 'sessions'>
 	readonly darkLibraryWizard: Pick<DarkLibraryWizardRuntime, 'sessions'>
 	readonly targetCentering: Pick<TargetCenteringRuntime, 'sessions'>
 	readonly mountPointing: Pick<MountPointingRuntime, 'sessions'>
+	// Domes Nebulosa turns with their mount.
+	readonly domeSlaving: Pick<DomeSlavingMirror, 'slavings'>
 }
 
 // Returns the stop of the device of a motion, when the control store mirrors its connection, its driver reports it
@@ -818,7 +823,7 @@ function sessionInterruption(tool: InterruptibleTool, sessions: Readonly<Record<
 
 // Returns the command that interrupts a running operation, or undefined when none can: the operation has none, or the
 // event socket is not online (a closed socket means the state may be stale). A motion is stopped through its device, a
-// cooling or warm-up through the cooling stop of its camera, a capture aborts its exposure, or ends after it when the camera cannot abort, and a session of a tool is ended, with
+// cooling or warm-up through the cooling stop of its camera, the slaving of a dome by switching it off as its page does, a capture aborts its exposure, or ends after it when the camera cannot abort, and a session of a tool is ended, with
 // whatever it has done kept as its own Stop keeps it.
 export function operationInterruption(operation: OperationRecord, input: InterruptionInput): Interruption | undefined {
 	if (input.link !== 'online' || operation.state !== 'running') return undefined
@@ -847,8 +852,14 @@ export function operationInterruption(operation: OperationRecord, input: Interru
 			return sessionInterruption('tppa', input.tppa.sessions, operationId)
 		case 'camera.ipolar':
 			return sessionInterruption('ipolar', input.ipolar.sessions, operationId)
+		case 'dome.slaving': {
+			const ref = operation.devices.find(({ connectionId, deviceId }) => input.domeSlaving.slavings[domeSlavingKey(connectionId, deviceId)] !== undefined)
+			return ref && { type: 'domeSlaving', connectionId: ref.connectionId, deviceId: ref.deviceId }
+		}
 		case 'camera.flatWizard':
 			return sessionInterruption('flatWizard', input.flatWizard.sessions, operationId)
+		case 'camera.matchedFlats':
+			return sessionInterruption('matchedFlats', input.matchedFlats.sessions, operationId)
 		case 'camera.darkLibraryWizard':
 			return sessionInterruption('darkLibraryWizard', input.darkLibraryWizard.sessions, operationId)
 		case 'mount.targetCentering':

@@ -5,10 +5,12 @@ import { abortDarv, type DarvRuntime } from '../../camera/darv'
 import { type FlatWizardRuntime, stopFlatWizard } from '../../camera/flatwizard'
 import { type GuidingRuntime, stopGuidingSession } from '../../camera/guiding'
 import { type IPolarRuntime, stopIPolar } from '../../camera/ipolar'
+import { type MatchedFlatsMirror, stopMatchedFlats } from '../../camera/matchedflats'
 import { stopTargetCentering, type TargetCenteringRuntime } from '../../camera/targetcentering'
 import { stopTppa, type TppaRuntime } from '../../camera/tppa'
 import type { ConnectionState } from '../../connection/connection'
 import { COOLING_STOP, type ControlRuntime, stopCommand, watchedDeviceState } from '../../equipment-control/control'
+import { type DomeSlavingMirror, disableDomeSlaving, domeSlavingKey } from '../../equipment-control/domeslaving'
 import { type DeviceState, roleDevice } from '../../equipment/equipment'
 import { activeServerIdOf } from '../../equipment/useEquipment'
 import { type ApiFetch, browserFetch } from '../../http'
@@ -67,9 +69,12 @@ export interface OperationAbortStores extends MountAbortStores {
 	readonly ipolar: IPolarRuntime
 	readonly darv: DarvRuntime
 	readonly flatWizard: FlatWizardRuntime
+	readonly matchedFlats: MatchedFlatsMirror
 	readonly darkLibraryWizard: DarkLibraryWizardRuntime
 	readonly targetCentering: TargetCenteringRuntime
 	readonly mountPointing: MountPointingRuntime
+	// Domes Nebulosa turns with their mount.
+	readonly domeSlaving: DomeSlavingMirror
 }
 
 // Sends an interruption and returns why it was refused, undefined when it was not. Each command records its failure in
@@ -84,6 +89,12 @@ async function interrupt(interruption: Interruption, stores: OperationAbortStore
 	if (interruption.type === 'cooling') {
 		await stopCommand(stores.control, { type: 'camera', deviceId: interruption.deviceId, action: COOLING_STOP }, request)
 		return stores.control.errors[interruption.deviceId]
+	}
+
+	if (interruption.type === 'domeSlaving') {
+		const { connectionId, deviceId } = interruption
+		await disableDomeSlaving(stores.domeSlaving, connectionId, deviceId, request)
+		return stores.domeSlaving.errors[domeSlavingKey(connectionId, deviceId)]
 	}
 
 	if (interruption.type === 'capture') {
@@ -114,6 +125,9 @@ async function interrupt(interruption: Interruption, stores: OperationAbortStore
 		case 'flatWizard':
 			await stopFlatWizard(stores.flatWizard, session, request)
 			return stores.flatWizard.errors[key]
+		case 'matchedFlats':
+			await stopMatchedFlats(stores.matchedFlats, session, request)
+			return stores.matchedFlats.errors[key]
 		case 'darkLibraryWizard':
 			await stopDarkLibraryWizard(stores.darkLibraryWizard, session, request)
 			return stores.darkLibraryWizard.errors[key]
@@ -141,6 +155,7 @@ export async function abortOperation(id: string, stores: OperationAbortStores, r
 	const error = await interrupt(interruption, stores, request)
 	if (!error) return true
 
-	if (interruption.type !== 'device' && interruption.type !== 'cooling') stores.control.errors[interruption.type === 'capture' ? interruption.camera.deviceId : interruption.session.camera.deviceId] = error
+	if (interruption.type === 'domeSlaving') stores.control.errors[interruption.deviceId] = error
+	else if (interruption.type !== 'device' && interruption.type !== 'cooling') stores.control.errors[interruption.type === 'capture' ? interruption.camera.deviceId : interruption.session.camera.deviceId] = error
 	return false
 }

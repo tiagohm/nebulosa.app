@@ -1,10 +1,13 @@
-import type { CaptureSnoop, MatchedFlatsConfigurationRequest, MatchedFlatsPlan, MatchedFlatsPlanConfiguration, MatchedFlatsPlanFilter, MatchedFlatsRequest, MatchedFlatsSessionSummary, MatchedFlatsSnapshot, OperationDevice, ServerEvent } from 'api'
+import type { CaptureSnoop, FlatWizardFilter, MatchedFlatsConfigurationRequest, MatchedFlatsPlan, MatchedFlatsPlanConfiguration, MatchedFlatsPlanFilter, MatchedFlatsRequest, MatchedFlatsSessionSummary, OperationDevice, ServerEvent } from 'api'
 import { nanoid } from 'nanoid'
 import { proxy } from 'valtio'
+import { filterSlotName } from '../equipment/filterslots'
 import { type ApiFetch, browserFetch, deviceUrl, jsonInit, responseError } from '../http'
 import { DEFAULT_FLAT_WIZARD_FILTER, type FlatWizardSettings } from '../profile/schema'
+import { SnapshotRefreshes } from '../refresh'
 import { cameraKey } from './capture'
-import { type FlatWizardEquipment, flatWizardFilterName } from './flatwizard'
+import type { FlatWizardEquipment } from './flatwizard'
+import { acceptSession, type CameraSessionSource, refreshSessions } from './sessions'
 
 // Mirror of the runs of flats matched to the lights, the plans this tab asked for, and the requests it sends: the
 // configurations the saved lights of a camera used since a time, which flats to take for them, and the run the server does,
@@ -25,6 +28,12 @@ export interface MatchedFlatsMirror {
 
 // Matched flats of the tab, shared by every view.
 export const matchedFlatsState = proxy<MatchedFlatsMirror>({ sessions: {}, plans: {}, pending: {}, errors: {} })
+
+// Where the runs are read, and the refreshes of their snapshot.
+const MATCHED_FLATS_SESSIONS: CameraSessionSource = { url: '/api/matched-flats', refreshes: new SnapshotRefreshes() }
+
+// Latest plan request of each camera, by cameraKey; the response of an earlier one is dropped.
+const planGenerations = new Map<string, number>()
 
 // Words of each state of a configuration of a run.
 export const MATCHED_FLATS_CONFIGURATION_LABELS: Readonly<Record<MatchedFlatsSessionSummary['configurations'][number]['state'], string>> = { pending: 'Pending', turning: 'Turning the rotator', taking: 'Taking flats', completed: 'Completed', failed: 'Failed', skipped: 'Skipped', cancelled: 'Stopped' }
@@ -61,9 +70,21 @@ export function defaultSelection(plan: Pick<MatchedFlatsPlan, 'configurations'>)
 	return Object.fromEntries(plan.configurations.map((configuration) => [configuration.key, Object.fromEntries(configuration.filters.map((filter) => [filterKey(filter.name), !filter.masters]))]))
 }
 
+// Returns the name the lights recorded for a filter of the Flat Wizard form: the name the wheel reports for its slot, or
+// "Slot n" from 1 for a blank one, as the server names it; without a wheel, the name typed in the form.
+function lightFilterName(names: readonly string[] | undefined, { slot, name }: Pick<FlatWizardFilter, 'slot' | 'name'>) {
+	return names ? filterSlotName({ names }, slot) : name?.trim()
+}
+
+// Returns whether a run of a plan needs a filter wheel: a selected configuration goes through more than one filter.
+export function matchedFlatsNeedWheel(request: Pick<MatchedFlatsRequest, 'configurations'>) {
+	return request.configurations.some((configuration) => configuration.filters.length > 1)
+}
+
 // Builds the start request of a run: the selected filters of each configuration of the plan, each with the Flat Wizard
-// settings of the form filter of the same name (as the wheel names its slot, or as typed without a wheel), else the default
-// ones; a configuration with nothing selected is left out. The equipment is the setup's, the rotator included.
+// settings of the form filter the lights named alike (lightFilterName), or the first form filter for lights taken without
+// a wheel, else the default ones; a configuration with nothing selected is left out. The equipment is the setup's, the
+// rotator included.
 export function matchedFlatsRequest(
 	plan: Pick<MatchedFlatsPlan, 'configurations'>,
 	selection: Readonly<Record<string, Readonly<Record<string, boolean>>>>,
@@ -80,7 +101,7 @@ export function matchedFlatsRequest(
 		const filters = configuration.filters
 			.filter((filter) => selection[configuration.key]?.[filterKey(filter.name)] === true)
 			.map(({ name }) => {
-				const form = settings.filters.find((entry) => flatWizardFilterName(wheelNames, entry.slot, entry.name) === name)
+				const form = name === undefined ? settings.filters[0] : settings.filters.find((entry) => lightFilterName(wheelNames, entry) === name)
 				const { slot: _, name: __, ...values } = form ?? { ...DEFAULT_FLAT_WIZARD_FILTER, name: undefined }
 				return Object.assign(values, name !== undefined ? { name } : {})
 			})
@@ -111,47 +132,39 @@ export function configurationText(configuration: Pick<MatchedFlatsPlanConfigurat
 	return [`${binX}×${binY}`, `gain ${gain}`, `offset ${offset}`, ...(readoutMode ? [readoutMode] : []), ...(rotator ? [`rotator ${rotator.angle.toFixed(1)}°`] : [])].join(' · ')
 }
 
-// Fetches the runs of every camera again; called on every socket (re)open.
-export async function refreshMatchedFlats(state: MatchedFlatsMirror, request: ApiFetch = browserFetch) {
-	try {
-		const response = await request('/api/matched-flats')
-		if (!response.ok) return
-		const { sessions } = (await response.json()) as MatchedFlatsSnapshot
-		for (const session of sessions) accept(state, session)
-	} catch {
-		// The server is unreachable; the next socket open refreshes the runs.
-	}
+// Replaces the runs with the server's snapshot (refreshSessions), so a run the server no longer keeps, as after a restart,
+// is forgotten; called on every socket (re)open.
+export function refreshMatchedFlats(state: MatchedFlatsMirror, request: ApiFetch = browserFetch) {
+	return refreshSessions<MatchedFlatsSessionSummary>(state, MATCHED_FLATS_SESSIONS, request, () => undefined)
 }
 
-// Applies a run event; any other event is ignored.
+// Applies a run event (acceptSession), never replacing a later run of its camera or a later revision; any other event is
+// ignored.
 export function handleMatchedFlatsEvent(state: MatchedFlatsMirror, event: ServerEvent) {
-	if (event.type === 'matchedFlats:updated') accept(state, event.session)
-}
-
-// Keeps a run as the latest of its camera unless an older revision of the same run.
-function accept(state: MatchedFlatsMirror, session: MatchedFlatsSessionSummary) {
-	const key = cameraKey(session.camera.connectionId, session.camera.deviceId)
-	const current = state.sessions[key]
-	if (current?.sessionId === session.sessionId && current.revision > session.revision) return
-	state.sessions[key] = session
+	if (event.type === 'matchedFlats:updated') acceptSession(state, MATCHED_FLATS_SESSIONS.refreshes, event.session)
 }
 
 // Fetches the configurations of the saved lights of a camera since a time, Unix milliseconds.
 export async function loadMatchedFlatsPlan(state: MatchedFlatsMirror, connectionId: string, deviceId: string, since: number, request: ApiFetch = browserFetch) {
 	const key = cameraKey(connectionId, deviceId)
+	const generation = (planGenerations.get(key) ?? 0) + 1
+	planGenerations.set(key, generation)
+	const latest = () => planGenerations.get(key) === generation
 
 	try {
 		const response = await request(`${deviceUrl(connectionId, 'camera', deviceId, 'matched-flats')}/plan?since=${Math.floor(since)}`)
 
 		if (!response.ok) {
-			state.errors[key] = await responseError(response, 'The lights could not be read.')
+			if (latest()) state.errors[key] = await responseError(response, 'The lights could not be read.')
 			return
 		}
 
-		state.plans[key] = (await response.json()) as MatchedFlatsPlan
+		const plan = (await response.json()) as MatchedFlatsPlan
+		if (!latest()) return
+		state.plans[key] = plan
 		delete state.errors[key]
 	} catch {
-		state.errors[key] = 'The server is unreachable.'
+		if (latest()) state.errors[key] = 'The server is unreachable.'
 	}
 }
 

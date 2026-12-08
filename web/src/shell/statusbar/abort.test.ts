@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { CameraCapabilities, DeviceSummary, FocuserState, MountState, OperationRecord } from 'api'
 import type { CaptureRuntime } from '../../camera/capture'
 import { newControlRuntime } from '../../equipment-control/control'
+import { domeSlavingKey } from '../../equipment-control/domeslaving'
 import { newProfile } from '../../profile/profile'
 import type { Profile } from '../../profile/schema'
 import { abortOperation, abortProfileMount, type MountAbortStores, type OperationAbortStores } from './abort'
@@ -114,6 +115,8 @@ describe('abort of an operation', () => {
 					ipolar: running('ipolar', 'camera.ipolar', 'c2'),
 					wheel: running('wheel', 'wheel.move', 'w1'),
 					cool: running('cool', 'camera.cool', 'c3'),
+					flats: running('flats', 'camera.matchedFlats', 'c4'),
+					slaving: running('slaving', 'dome.slaving', 'd1'),
 					other: running('other', 'focuser.move', 'f1', 'B'),
 				},
 			},
@@ -124,9 +127,11 @@ describe('abort of an operation', () => {
 			ipolar: tool({ 'A:c2': ipolar }),
 			darv: tool(),
 			flatWizard: tool(),
+			matchedFlats: tool({ 'A:c4': { sessionId: 'm', operationId: 'flats', camera: { connectionId: 'A', deviceId: 'c4' } } }),
 			darkLibraryWizard: tool(),
 			targetCentering: tool(),
 			mountPointing: tool(),
+			domeSlaving: { slavings: { [domeSlavingKey('A', 'd1')]: {} }, pending: {}, errors: {} } as never,
 		}
 	}
 
@@ -138,6 +143,8 @@ describe('abort of an operation', () => {
 			['tppa', '/api/tppa/s/stop'],
 			['ipolar', '/api/ipolar/i/stop'],
 			['cool', '/api/connections/A/cameras/c3/cooling/stop'],
+			['flats', '/api/matched-flats/m/stop'],
+			['slaving', '/api/connections/A/domes/d1/slaving/disable'],
 		] as const) {
 			const { calls, request } = recorder()
 			expect(await abortOperation(id, operationStores(), request)).toBe(true)

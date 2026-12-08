@@ -10,10 +10,12 @@ import { flatWizardRuntime } from '../../camera/flatwizard'
 import { guidingRuntime } from '../../camera/guiding'
 import { ipolarRuntime } from '../../camera/ipolar'
 import { liveStatus } from '../../camera/livestacking'
+import { matchedFlatsState } from '../../camera/matchedflats'
 import { targetCenteringRuntime } from '../../camera/targetcentering'
 import { tppaRuntime } from '../../camera/tppa'
 import { connectionState } from '../../connection/connection'
 import { controlRuntime } from '../../equipment-control/control'
+import { domeSlavingState } from '../../equipment-control/domeslaving'
 import { deviceState } from '../../equipment/equipment'
 import { openCameraTool } from '../../images/opencameratool'
 import { mountPointingRuntime } from '../../mountpointing/mountpointing'
@@ -77,9 +79,11 @@ const ABORT_STORES: OperationAbortStores = {
 	ipolar: ipolarRuntime,
 	darv: darvRuntime,
 	flatWizard: flatWizardRuntime,
+	matchedFlats: matchedFlatsState,
 	darkLibraryWizard: darkLibraryWizardRuntime,
 	targetCentering: targetCenteringRuntime,
 	mountPointing: mountPointingRuntime,
+	domeSlaving: domeSlavingState,
 }
 
 // Returns whether a running operation can be interrupted right now, from snapshots of what decides it.
@@ -96,8 +100,10 @@ export function useOperationAbortable() {
 	const darkLibraryWizard = useSnapshot(darkLibraryWizardRuntime)
 	const targetCentering = useSnapshot(targetCenteringRuntime)
 	const mountPointing = useSnapshot(mountPointingRuntime)
+	const matchedFlats = useSnapshot(matchedFlatsState)
+	const domeSlaving = useSnapshot(domeSlavingState)
 
-	return (operation: OperationRecord) => operationInterruption(operation, { link, control, captures, guiding, autoFocus, tppa, ipolar, darv, flatWizard, darkLibraryWizard, targetCentering, mountPointing }) !== undefined
+	return (operation: OperationRecord) => operationInterruption(operation, { link, control, captures, guiding, autoFocus, tppa, ipolar, darv, flatWizard, matchedFlats, darkLibraryWizard, targetCentering, mountPointing, domeSlaving }) !== undefined
 }
 
 interface ServerLinkItemProps {

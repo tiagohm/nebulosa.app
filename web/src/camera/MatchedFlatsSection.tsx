@@ -11,7 +11,7 @@ import { Notice } from '../ui/Notice'
 import { Select } from '../ui/Select'
 import { cameraKey } from './capture'
 import type { FlatWizardEquipment } from './flatwizard'
-import { configurationText, defaultSelection, filterKey, loadMatchedFlatsPlan, MATCHED_FLATS_CONFIGURATION_LABELS, masterFlatText, matchedFlatsRequest, matchedFlatsRunning, matchedFlatsState, nightStart, startMatchedFlats, stopMatchedFlats } from './matchedflats'
+import { configurationText, defaultSelection, filterKey, loadMatchedFlatsPlan, MATCHED_FLATS_CONFIGURATION_LABELS, masterFlatText, matchedFlatsNeedWheel, matchedFlatsRequest, matchedFlatsRunning, matchedFlatsState, nightStart, startMatchedFlats, stopMatchedFlats } from './matchedflats'
 
 // Flats for the lights section of the Flat Wizard panel: the configurations the saved lights of the camera used since a
 // chosen time (binning, gain, offset, readout mode, and rotator angle, with their filters), each filter marked with the flat
@@ -77,7 +77,17 @@ export function MatchedFlatsSection({ device, settings, wheelNames, equipment, r
 
 	const request = plan && matchedFlatsRequest(plan, selection, settings, wheelNames, equipment, rotator, snoop)
 	const needsRotator = request?.configurations.some((configuration) => configuration.rotatorAngle !== undefined) === true && !rotator
-	const startReason = blocker ?? (!equipment.panel ? 'Assign a Flat Panel: the flats are taken unattended.' : !request ? 'Select a filter of a configuration.' : needsRotator ? 'Assign the Rotator: the lights were taken at a rotator angle.' : undefined)
+	const startReason =
+		blocker ??
+		(!equipment.panel
+			? 'Assign a Flat Panel: the flats are taken unattended.'
+			: !request
+				? 'Select a filter of a configuration.'
+				: needsRotator
+					? 'Assign the Rotator: the lights were taken at a rotator angle.'
+					: !equipment.wheel && matchedFlatsNeedWheel(request)
+						? 'Assign the Filter Wheel: the lights went through several filters.'
+						: undefined)
 
 	// Selects or leaves out a filter of a configuration.
 	function select(configuration: string, filter: string, selected: boolean) {

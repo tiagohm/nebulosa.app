@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { CaptureSession, GuidingSessionSummary, OperationKind, OperationRecord } from 'api'
 import { deg } from 'nebulosa/src/math/units/angle'
 import { newControlRuntime } from '../../equipment-control/control'
+import { domeSlavingKey } from '../../equipment-control/domeslaving'
 import {
 	absentChip,
 	activeCapture,
@@ -599,7 +600,9 @@ describe('interruption of an operation', () => {
 		const control = newControlRuntime()
 		control.watched = 'A'
 		Object.assign(control.states, states)
-		return { link: 'online', control, captures: empty, guiding: empty, autoFocus: empty, tppa: empty, ipolar: empty, darv: empty, flatWizard: empty, darkLibraryWizard: empty, targetCentering: empty, mountPointing: empty } as Parameters<typeof operationInterruption>[1]
+		return { link: 'online', control, captures: empty, guiding: empty, autoFocus: empty, tppa: empty, ipolar: empty, darv: empty, flatWizard: empty, matchedFlats: empty, darkLibraryWizard: empty, targetCentering: empty, mountPointing: empty, domeSlaving: { slavings: {} } } as Parameters<
+			typeof operationInterruption
+		>[1]
 	}
 
 	test('a motion stops its device, when the driver reports it can', () => {
@@ -614,6 +617,12 @@ describe('interruption of an operation', () => {
 		expect(operationInterruption(operation('1', 'camera.warm', 'A', 'c1'), input({ camera: { c1: { connected: true } } }))).toEqual({ type: 'cooling', deviceId: 'c1' })
 		expect(operationInterruption(operation('1', 'camera.cool', 'A', 'c1'), input({ camera: { c1: { connected: false } } }))).toBeUndefined()
 		expect(operationInterruption(operation('1', 'camera.cool', 'A', 'c1'), input())).toBeUndefined()
+	})
+
+	test('the slaving of a dome is switched off, even on a dome that cannot abort a motion', () => {
+		const slaving = input({ dome: { d1: { connected: true, canAbort: false } } } as never)
+		expect(operationInterruption(operation('1', 'dome.slaving', 'A', 'd1'), slaving)).toBeUndefined()
+		expect(operationInterruption(operation('1', 'dome.slaving', 'A', 'd1'), { ...slaving, domeSlaving: { slavings: { [domeSlavingKey('A', 'd1')]: {} } } } as never)).toEqual({ type: 'domeSlaving', connectionId: 'A', deviceId: 'd1' })
 	})
 
 	test('a filter wheel and a property write cannot be interrupted', () => {
@@ -638,6 +647,7 @@ describe('interruption of an operation', () => {
 		expect(operationInterruption(operation('op', 'camera.ipolar', 'A', 'c1'), { ...input(), ipolar: sessions })).toMatchObject({ type: 'session', tool: 'ipolar' })
 		expect(operationInterruption(operation('op', 'camera.guiding', 'A', 'c1'), { ...input(), guiding: sessions })).toMatchObject({ type: 'session', tool: 'guiding' })
 		expect(operationInterruption(operation('measure', 'mount.darv', 'A', 'c1'), { ...input(), darv: sessions })).toMatchObject({ type: 'session', tool: 'darv' })
+		expect(operationInterruption(operation('op', 'camera.matchedFlats', 'A', 'c1'), { ...input(), matchedFlats: sessions })).toMatchObject({ type: 'session', tool: 'matchedFlats' })
 		expect(operationInterruption(operation('other', 'mount.tppa', 'A', 'c1'), { ...input(), tppa: sessions })).toBeUndefined()
 	})
 

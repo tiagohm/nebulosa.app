@@ -701,12 +701,15 @@ export class FlatWizardSessions {
 		this.#update(session, { filter: index })
 		this.#patch(session, index, { state: 'calibrating' })
 
-		const prepared = await this.#prepare(session, context, devices, index)
+		// A brightness search is trained for its fixed exposure, known before the light is ready, so its trained brightness is
+		// the first one the panel is set to; an exposure search is trained for the brightness the panel reports once ready.
+		const brightnessSearch = filter.search === 'brightness'
+		const early = brightnessSearch ? this.#trainedFor(session, devices, index) : undefined
+		const prepared = await this.#prepare(session, context, devices, index, early?.trained?.found)
 		if (!prepared.ok) return this.#failFilter(session, index, prepared)
 
-		const key = this.#trainedKey(session, devices, index)
-		const trained = key && session.summary.request.useTrained !== false ? this.trained?.find(key) : undefined
-		const calibrated = filter.search === 'brightness' ? await this.#calibrateBrightness(session, context, devices, index, staging, trained?.found) : await this.#calibrate(session, context, devices, index, staging, trained?.found)
+		const { key, trained } = early ?? this.#trainedFor(session, devices, index)
+		const calibrated = brightnessSearch ? await this.#calibrateBrightness(session, context, devices, index, staging) : await this.#calibrate(session, context, devices, index, staging, trained?.found)
 		if (trained) this.#patch(session, index, { trained: session.summary.filters[index].trials === 1 && calibrated.ok ? 'used' : 'searched' })
 		if (!calibrated.ok) return this.#failFilter(session, index, calibrated)
 
@@ -735,6 +738,14 @@ export class FlatWizardSessions {
 		return { cameraId: session.cameraId, ...(panelId !== undefined && { panelId }), filterName: session.summary.filters[index].name, binX, binY, gain, offset, readoutMode: frameFormat || camera.frameFormat || '', search, ...(fixed !== undefined && { fixed }) }
 	}
 
+	// Returns the configuration a filter of a session is trained for (#trainedKey) and what it was trained with, absent when
+	// it names none, has not been trained, or the request does not use the trained values.
+	#trainedFor(session: Session, devices: SessionDevices, index: number): { readonly key?: TrainedFlatKey; readonly trained?: TrainedFlat } {
+		const key = this.#trainedKey(session, devices, index)
+		const trained = key && session.summary.request.useTrained !== false ? this.trained?.find(key) : undefined
+		return { key, trained }
+	}
+
 	// Trains a configuration with what its search found and the level reached, and publishes the change of its camera; a
 	// failed write is logged and never fails the session.
 	#train(session: Session, key: TrainedFlatKey, found: number, level: number) {
@@ -752,9 +763,9 @@ export class FlatWizardSessions {
 
 	// Puts the filter in place and readies the light: the wheel moves, with the focus offset of the filter when the request
 	// has offsets, or the operator confirms (an unattended session takes the filter in place); the panel is set to the
-	// brightness of the filter, the first one of a brightness search, and switched on, then settles, or the operator confirms
-	// a manual light.
-	async #prepare(session: Session, context: OperationContext, { wheel, focuser, panel }: SessionDevices, index: number): Promise<OperationResult<void>> {
+	// brightness of the filter, the first one of a brightness search (trained, the brightness its training found, in the
+	// panel's units), and switched on, then settles, or the operator confirms a manual light.
+	async #prepare(session: Session, context: OperationContext, { wheel, focuser, panel }: SessionDevices, index: number, trained?: number): Promise<OperationResult<void>> {
 		const filter = session.summary.request.filters[index]
 		const { name } = session.summary.filters[index]
 		let confirmed = false
@@ -779,7 +790,7 @@ export class FlatWizardSessions {
 		this.#update(session, { state: 'settingLight' })
 		let changed = false
 
-		const brightness = filter.search === 'brightness' ? initialBrightness(filter, panel) : filter.brightness
+		const brightness = filter.search === 'brightness' ? initialBrightness(filter, panel, trained) : filter.brightness
 
 		if (brightness !== undefined && panel.intensity.value !== brightness) {
 			const set = await this.panels.intensity(context, panel, brightness)
@@ -904,9 +915,9 @@ export class FlatWizardSessions {
 	// filter, with trial frames that are never kept, as #calibrate searches the exposure: an out-of-target first trial is
 	// followed by twice or half its brightness, the toolkit's estimate then interpolates or fits the response, a clipped
 	// trial halves the brightness, and a level above the target that no model explains drops the brighter trials as
-	// saturated. Every brightness is rounded to the panel's step, and the panel settles after each change; the brightness
-	// found stays for the final frames.
-	async #calibrateBrightness(session: Session, context: OperationContext, { camera, panel }: SessionDevices, index: number, staging: string, initial?: number): Promise<OperationResult<CalibratedFilter>> {
+	// saturated. The first trial is at the brightness #prepare set, the trained one when there is one. Every brightness is
+	// rounded to the panel's step, and the panel settles after each change; the brightness found stays for the final frames.
+	async #calibrateBrightness(session: Session, context: OperationContext, { camera, panel }: SessionDevices, index: number, staging: string): Promise<OperationResult<CalibratedFilter>> {
 		const { request } = session.summary
 		const filter = request.filters[index]
 		const { name } = session.summary.filters[index]
@@ -916,7 +927,7 @@ export class FlatWizardSessions {
 		const [minimum, maximum] = bounds
 		let observations: FlatBrightnessObservation[] = []
 		const tried: number[] = []
-		let brightness = initial !== undefined ? roundBrightness(initial, panel, bounds) : panel.intensity.value
+		let brightness = panel.intensity.value
 		let plane: FlatPlane | undefined
 
 		for (let trial = 1; ; trial++) {
@@ -1238,11 +1249,11 @@ function roundBrightness(value: number, panel: Pick<FlatPanel, 'intensity'>, [mi
 	return clamp(Math.round(value / step) * step, minimum, maximum)
 }
 
-// Returns the brightness of the first trial of a brightness search, in the panel's units: the brightness of the filter,
-// else the middle of its range, rounded to the panel's step.
-function initialBrightness(filter: Pick<FlatWizardFilter, 'brightness' | 'brightnessRange'>, panel: Pick<FlatPanel, 'intensity'>) {
+// Returns the brightness of the first trial of a brightness search, in the panel's units: the trained brightness when there
+// is one, else the brightness of the filter, else the middle of its range, rounded to the panel's step within its bounds.
+function initialBrightness(filter: Pick<FlatWizardFilter, 'brightness' | 'brightnessRange'>, panel: Pick<FlatPanel, 'intensity'>, trained?: number) {
 	const bounds = brightnessBounds(filter, panel)
-	return roundBrightness(filter.brightness ?? (bounds[0] + bounds[1]) / 2, panel, bounds)
+	return roundBrightness(trained ?? filter.brightness ?? (bounds[0] + bounds[1]) / 2, panel, bounds)
 }
 
 // What the search of a filter found: the exposure of its final frames, in seconds, the plane driving it, and the level its

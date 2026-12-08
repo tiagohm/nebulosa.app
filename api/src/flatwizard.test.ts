@@ -1,4 +1,4 @@
-import { afterAll, afterEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -668,6 +668,27 @@ describe('Flat Wizard trained values', () => {
 		expect(flatWizard.forgetTrained(trained.list(CATALOG_CAMERA)[0].trainedId).status).toBe(204)
 		expect(flatWizard.forgetTrained('missing').status).toBe(404)
 		expect(trained.list(CATALOG_CAMERA)).toEqual([])
+	})
+
+	test('a brightness search sets its trained brightness once, before its first trial', async () => {
+		const { id, cameraId, flatWizard, wheelDevice, panel, panelDevice, panels, operations, directory, summary, ended } = await setup((context) => 400 * (context.illumination?.brightness ?? 0))
+		const body = () => request(directory, { filters: [filter({ slot: 1, count: 1, search: 'brightness', exposure: 1, brightness: 20, brightnessRange: [1, 255] })], wheel: wheelDevice, panel: panelDevice })
+
+		await start(flatWizard, id, cameraId, body())
+		await waitUntil(ended, 60000)
+		const found = summary()!.filters[0].brightness!
+		expect(found).toBeGreaterThan(30)
+
+		// The panel stands at neither the brightness of the request nor the trained one.
+		expect(await panels.commander.intensity(operations.coordinator, panel, 30)).toMatchObject({ ok: true })
+		const intensity = spyOn(panels.commander, 'intensity')
+		await start(flatWizard, id, cameraId, body())
+		await waitUntil(() => ended() && summary()!.filters[0].state === 'completed', 60000)
+		const values = intensity.mock.calls.map((call) => call[2])
+		intensity.mockRestore()
+
+		expect(summary()!.filters[0]).toMatchObject({ trials: 1, trained: 'used', brightness: found })
+		expect(values).toEqual([found])
 	})
 })
 

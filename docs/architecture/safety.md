@@ -22,7 +22,7 @@ An unattended night needs one authority that closes the observatory when rain or
     - the cameras, through [Camera Cooling](camera-cooling.md).
 - **Preemption**:
     - It stops the guiding sessions of the guarded cameras through [Guiding](guiding.md).
-    - It cancels the operations and reservations holding the guarded devices through the operation coordinator and the arbiter. This includes captures, Auto Focus, the wizards, Target Centering, and the [Meridian Flip Executor](meridian-flip-executor.md).
+    - It cancels the operations and revokes the reservations holding the guarded devices through the operation registry, the coordinator, and the arbiter. This includes captures, Auto Focus, the wizards, Target Centering, the [Meridian Flip Executor](meridian-flip-executor.md), and a caller that holds a reservation with nothing running inside it.
 - **Arming**: the web sends the monitor, the devices of the setup's roles, and the policy. The policy is a preference of the profile, keyed by the safety monitor's equipment; the warm-up comes from the cooling form of the main camera.
 - **Interlocks**: the dome and mount commands of [Equipment Control](equipment-control.md) and the writes of [INDI Properties](indi-properties.md) ask them before moving a dome or mount.
 - **Roll-off roof**: declared on the equipment of the dome in the Inventory ([Equipment Identity](equipment-identity.md)), with the mounts under it; the interlocks and the shutdown read it from there.
@@ -44,9 +44,12 @@ An unattended night needs one authority that closes the observatory when rain or
     - The unsafe delay debounces the readings.
     - A shutdown starts once per unsafe episode.
     - An unsafe reading while recovering starts a new episode, which shuts down again.
-- **What a shutdown takes over**: it may cancel any operation and any reservation on the guarded devices, as a stop does, which ends [Dome Slaving](dome-slaving.md) of the dome. While its steps run, it holds the free devices under a reservation of its own.
+- **What a shutdown takes over**: it may cancel any operation and revoke any reservation on the guarded devices, as a stop does, which ends [Dome Slaving](dome-slaving.md) of the dome; a revoked reservation is released even when nothing runs inside it, and refuses whatever its holder asks afterwards. While its steps run, it holds the free devices under a reservation of its own.
+- **Several arms**: shutdowns of arms that guard a device in common run one after the other and never take it from each other.
 - **How its steps run**:
     - The steps run in order, and a failed one never stops the next.
+    - The driver's slaving of the dome is switched off first, so the dome does not turn after the parking mount.
+    - Each step first waits, for a bounded time, until its device comes to rest, such as a dome still turning.
     - Nothing is retried.
     - A device still held when the preemption times out is not commanded.
     - A step on a guarded device that is absent or disconnected is skipped and says so; the shutdown is then incomplete, since the hardware may still be open.
@@ -54,6 +57,7 @@ An unattended night needs one authority that closes the observatory when rain or
 - **Weather interlock, while armed**: opening the guarded dome's shutter, or unparking a declared roll-off roof, is refused while the state is not safe. Closing is never refused, and a device no armed monitor guards is not interlocked.
 - **Mechanical interlock, always**: armed or not, and whoever sends the command, a reservation included:
     - a declared roll-off roof moves either way only while every mount under it that is connected reports parked; a connected mount that reports no park state counts as unparked;
+    - a manual rotation of a declared roof moves the roof, opening it clockwise and closing it counterclockwise as INDI roll-off drivers do, and is judged as that opening or closing, the weather interlock included; rotating any other dome is never refused;
     - a mount under it unparks only under the roof connected and open;
     - a mount that is not connected is not judged.
 - **Not interlocked**: the commands of a driver's own panel or of another client of the INDI server.

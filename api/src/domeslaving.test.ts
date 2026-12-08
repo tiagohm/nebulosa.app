@@ -46,7 +46,7 @@ async function setup() {
 	)
 	const domes = new DomeCommands(manager.devices, resolve, operations, () => {})
 	const events: DomeSlavingEvent[] = []
-	const slaving = new DomeSlavingService(manager.devices, resolve, operations, (event) => events.push(event), { gateTimeout: 20000, gatePoll: 50, holdPoll: 100 })
+	const slaving = new DomeSlavingService(manager.devices, resolve, operations, (event) => events.push(event), { gateTimeout: 20000, gatePoll: 50, holdPoll: 100, releasePoll: 50 })
 	disposables.push(mounts, domes, slaving)
 	manager.listen((event) => slaving.consume(event))
 
@@ -108,8 +108,22 @@ test('an exposure of a gated camera holds the dome, and the next frame waits for
 	expect(slaving.ready(id, domeId)).toBeFalse()
 
 	await waitUntil(() => !camera.exposuring, 10000)
-	const gated = await slaving.gate(camera, new AbortController().signal)
+	// The gate polls the dome while it turns, and leaves no listener on the signal of the frame, which outlives it.
+	const { signal } = new AbortController()
+	let listeners = 0
+	const add = signal.addEventListener.bind(signal)
+	const remove = signal.removeEventListener.bind(signal)
+	signal.addEventListener = (...args: Parameters<AbortSignal['addEventListener']>) => {
+		listeners++
+		add(...args)
+	}
+	signal.removeEventListener = (...args: Parameters<AbortSignal['removeEventListener']>) => {
+		listeners--
+		remove(...args)
+	}
+	const gated = await slaving.gate(camera, signal)
 	expect(gated).toBeUndefined()
+	expect(listeners).toBe(0)
 	expect(slaving.ready(id, domeId)).toBeTrue()
 	expect(dome.azimuth.value).not.toBe(held)
 }, 60000)
@@ -154,7 +168,9 @@ test('a dome the driver slaves, or a mount without a site, cannot be followed', 
 }, 60000)
 
 test('admitted under a reservation of the dome, it follows inside it, and ends once the reservation is released', async () => {
-	const { id, operations, domes, slaving, dome, domeId, request, point, latest, ended } = await setup()
+	const { id, operations, domes, slaving, dome, domeId, request: base, point, latest, ended } = await setup()
+	// Checks seldom, so only the release poll notices the reservation was released.
+	const request = { ...base, geometry: { ...base.geometry, interval: 600 } }
 	const reserved = operations.arbiter.reserve({ id: 'sequence', kind: 'test' }, [{ key: resourceKey(dome), device: dome }])
 	if (!reserved.ok) throw new Error('not reserved')
 	const invocation = { reservation: reserved.reservation }
@@ -172,9 +188,9 @@ test('admitted under a reservation of the dome, it follows inside it, and ends o
 	expect(domes.admitSlew(id, domeId, { token: 'caller', azimuth: 120 }, invocation)).toMatchObject({ ok: false, status: 409, code: 'busy' })
 	expect(domes.admitSlew(id, domeId, { token: 'manual', azimuth: 120 })).toMatchObject({ ok: false, status: 409, code: 'busy' })
 
+	// No event says a reservation was released: the slaving notices it on its own, and frees the dome soon after.
 	reserved.reservation.release()
-	slaving.consume({ type: 'operation:updated', operation: {} as never })
-	await waitUntil(() => ended().length === 1)
+	await waitUntil(() => ended().length === 1, 2000)
 	expect(ended()[0]).toMatchObject({ reason: 'released', deviceId: domeId })
 	await waitUntil(() => operations.available(dome))
 	expect(slaving.admit(id, domeId, request, invocation)).toMatchObject({ ok: false, status: 409, code: 'busy' })

@@ -13,7 +13,8 @@ import type { DeviceRegistry } from './devices'
 // started for a command token is remembered by it, so a repeated request never commands a device twice.
 // A caller inside the process (a service composing tools) can run a tool under a reservation of the arbiter, passed
 // as a ToolInvocation: the tool then admits only the devices that reservation holds and runs under its scope, while
-// every other operation stays refused on them; and it can await the end of the exact operation it admitted.
+// every other operation stays refused on them; and it can await the end of the exact operation it admitted. A safety
+// command can revoke such a reservation from outside, its holder idle or not.
 
 // Kind of operation, prefixed by the service that runs it.
 export type OperationKind =
@@ -291,6 +292,21 @@ export class OperationRegistry implements Disposable {
 			.finally(() => this.#following.delete(followed))
 		this.#following.add(followed)
 		return followed
+	}
+
+	// Takes a device back from the reservation holding it, as a safety command does: cancels every operation started inside
+	// that reservation and awaits their cleanups, then releases what the reservation still holds, so a holder idle between
+	// two of its steps (a sequence waiting for its next target, a capture between two dithers) gives its devices up too;
+	// everything the holder asks under it afterwards is refused. Resolves at once when no reservation holds the device.
+	async revoke(device: Device) {
+		const key = resourceKey(device)
+		const owner = this.arbiter.reservationOwnerOf(key)
+		if (!owner) return
+		await this.coordinator.cancelByReservationOwner(owner)
+		if (this.arbiter.reservationOwnerOf(key) !== owner) return
+		// Reserving nothing for the owner of a live reservation answers that same reservation, whose handle releases it.
+		const reserved = this.arbiter.reserve(owner, [])
+		if (reserved.ok) reserved.reservation.release()
 	}
 
 	// Cancels every running operation and resolves once each one finished its cleanup, which stops what it commanded (a

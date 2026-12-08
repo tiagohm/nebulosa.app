@@ -43,7 +43,7 @@ Driver slaving computes the slit with the driver's own model, if any, and turns 
 - **Under a reservation:**
     - A caller inside the process, such as a sequence that holds the dome all night, can admit slaving under its reservation, which must hold the dome free of any operation.
     - Its operation then runs inside that reservation, so the dome stays busy to the caller's own commands too: closing the shutter needs slaving disabled first.
-    - It ends, with no warning, once the reservation no longer holds the dome.
+    - It ends, with no warning, soon after the reservation no longer holds the dome; until then it still holds the dome, so a caller admitting slaving again at once is refused as busy.
 - **What ends it:** disabling it, Stop on the dome, a cancellation of its operation, Safety's shutdown, a disconnection or removal of the dome, or, for one admitted under a reservation, the release of that reservation.
 - **During exposures:** the dome never moves while a gated camera exposes. A frame waits for the dome within the tolerance of the slit, and fails after a bounded wait.
 - **When it stops following:** a mount that is parked, disconnected, or without a site leaves the dome where it is, and lets the frames go.

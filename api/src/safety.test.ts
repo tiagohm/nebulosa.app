@@ -1,5 +1,8 @@
 import { afterEach, expect, test } from 'bun:test'
+import { localSiderealTime } from 'nebulosa/src/astronomy/observer/location'
+import { timeNow } from 'nebulosa/src/astronomy/time/time'
 import type { ClientSimulator } from 'nebulosa/src/devices/indi/simulator/client'
+import { SafetyMonitorSimulator } from 'nebulosa/src/devices/indi/simulator/safetymonitor'
 import type { OperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { CameraCooling } from './cameracooling'
@@ -70,7 +73,7 @@ async function setup() {
 	disposables.push(mounts, domes, covers, cameras, cooling, indi)
 	const events: SafetyEvent[] = []
 	const guiding = { snapshot: () => ({ sessions: [] }), stop: () => Promise.resolve(new Response(null, { status: 204 })) }
-	const safety = new SafetyService(manager.devices, resolve, operations, { mounts, domes, covers, cooling, guiding }, interlocks, (event) => events.push(event), { tickInterval: 50, preemptTimeout: 10000, preemptInterval: 20 })
+	const safety = new SafetyService(manager.devices, resolve, operations, { mounts, domes, covers, cooling, guiding }, interlocks, (event) => events.push(event), { tickInterval: 50, preemptTimeout: 10000, preemptInterval: 20, restTimeout: 60000 })
 	disposables.push(safety)
 	interlocks.bind(safety)
 	manager.listen((event) => safety.consume(event))
@@ -108,8 +111,22 @@ async function setup() {
 		await waitUntil(() => [mount, dome, cover].every((device) => operations.available(device)))
 	}
 
+	// Adds a second safety monitor to the connection, connected and reading safe, and returns its id and how to set it.
+	async function secondMonitor() {
+		void new SafetyMonitorSimulator('Second Safety Monitor', client)
+		await waitUntil(() => manager.devices.list(client).some((device) => device.type === 'safetyMonitor' && device.id !== monitorId))
+		const secondId = manager.devices.list(client).find((device) => device.type === 'safetyMonitor' && device.id !== monitorId)!.id
+		manager.devices.switch(client, secondId, true)
+		const second = manager.devices.device(client, 'safetyMonitor', secondId)!
+		await waitUntil(() => second.connected)
+		const set = (value: 'SAFE' | 'UNSAFE') => client.sendSwitch({ device: second.name, name: 'SIMULATOR_SAFETY', elements: { [value]: true } })
+		set('SAFE')
+		await waitUntil(() => second.safe)
+		return { secondId, second, set }
+	}
+
 	const devices = { mount: { connectionId: id, deviceId: mountId }, dome: { connectionId: id, deviceId: domeId }, cover: { connectionId: id, deviceId: coverId }, cameras: [{ connectionId: id, deviceId: cameraId }] }
-	return { id, client, operations, mounts, domes, indi, safety, events, mount, dome, cover, camera, monitor, monitorId, condition, arm, transitions, open, devices, declareRoof }
+	return { id, client, operations, mounts, domes, indi, safety, events, mount, dome, cover, camera, monitor, monitorId, condition, arm, transitions, open, devices, declareRoof, secondMonitor }
 }
 
 // Resolves the final state of an admitted command.
@@ -137,10 +154,10 @@ test('an unsafe monitor shuts the observatory down in order once the unsafe dela
 	expect(kinds(transitions())).toEqual(['unsafe', 'completed'])
 	expect(arm()?.steps.map(({ kind, state }) => [kind, state])).toEqual([
 		['preempt', 'done'],
+		['stopSlaving', 'unneeded'],
 		['stopTracking', 'done'],
 		['parkMount', 'done'],
 		['closeCover', 'done'],
-		['stopSlaving', 'unneeded'],
 		['closeEnclosure', 'done'],
 		['parkDome', 'done'],
 	])
@@ -315,4 +332,111 @@ test('a written INDI vector that opens a guarded dome is refused like the comman
 	expect(refused.status).toBe(409)
 	expect(await refused.json()).toMatchObject({ code: 'unsafe' })
 	expect(write(false).status).toBe(202)
+}, 60000)
+
+test('a dome the driver slaves stops following first, so it closes and parks after the mount parked', async () => {
+	const { id, client, domes, safety, mount, dome, monitorId, condition, arm, transitions, open, devices } = await setup()
+	await open()
+	// The mount points low in the east, and the dome the driver slaves follows it there.
+	safety.devices.mounts.syncTo(mount, localSiderealTime(timeNow(true), mount.geographicCoordinate.longitude) + Math.PI / 4, -Math.PI / 6)
+	client.sendText({ device: dome.name, name: 'ACTIVE_DEVICES', elements: { ACTIVE_TELESCOPE: mount.name } })
+	expect(await domes.applySlaving(id, dome.id, { enabled: true })).toEqual({ ok: true })
+	await waitUntil(() => dome.slaved && !dome.slewing)
+
+	safety.arm(id, monitorId, { ...devices, policy: { ...POLICY, closeCover: false } })
+	condition('UNSAFE')
+	await waitUntil(() => kinds(transitions()).includes('completed') || kinds(transitions()).includes('incomplete'), 120000)
+
+	expect(arm()?.steps.map(({ kind, state }) => [kind, state])).toEqual([
+		['preempt', 'done'],
+		['stopSlaving', 'done'],
+		['stopTracking', 'done'],
+		['parkMount', 'done'],
+		['closeEnclosure', 'done'],
+		['parkDome', 'done'],
+	])
+	expect([mount.parked, dome.slaved, dome.shutterState, dome.parked]).toEqual([true, false, 'CLOSED', true])
+}, 180000)
+
+test('the shutdown revokes a reservation that holds a guarded device with no operation running', async () => {
+	const { id, operations, safety, mount, monitorId, condition, transitions, open, devices } = await setup()
+	await open()
+
+	// A sequence holding the mount between two of its steps, with nothing running inside its reservation.
+	const reserved = operations.arbiter.reserve({ id: 'sequence', kind: 'test' }, [{ key: resourceKey(mount), device: mount }])
+	if (!reserved.ok) throw new Error('not reserved')
+
+	safety.arm(id, monitorId, { ...devices, policy: { ...POLICY, closeCover: false, closeEnclosure: false, parkDome: false } })
+	condition('UNSAFE')
+	await waitUntil(() => kinds(transitions()).includes('completed') || kinds(transitions()).includes('incomplete'), 120000)
+
+	expect(kinds(transitions())).toEqual(['unsafe', 'completed'])
+	expect(mount.parked).toBeTrue()
+	expect(operations.arbiter.reservationOwnerOf(resourceKey(mount))).toBeUndefined()
+	// The sequence's reservation refuses whatever it asks afterwards.
+	expect(reserved.reservation.extend([{ key: resourceKey(mount), device: mount }]).ok).toBeFalse()
+}, 180000)
+
+test('any armed monitor guarding a dome that reads unsafe refuses opening it', async () => {
+	const { id, domes, safety, dome, monitorId, devices, secondMonitor } = await setup()
+	const { secondId, set } = await secondMonitor()
+	const policy = { ...POLICY, unsafeDelay: 3600 }
+	safety.arm(id, monitorId, { ...devices, policy })
+	safety.arm(id, secondId, { ...devices, policy })
+	if (dome.parked) expect(await finished(domes.admitUnpark(id, dome.id, { token: token() }))).toBe('succeeded')
+
+	// The first arm reads safe, the second unsafe.
+	set('UNSAFE')
+	await waitUntil(() => safety.snapshot().arms.find((arm) => arm.deviceId === secondId)?.state === 'unsafePending')
+	expect(domes.admitShutter(id, dome.id, { token: token(), open: true })).toMatchObject({ ok: false, status: 409, code: 'unsafe' })
+}, 60000)
+
+test('arms guarding the same devices shut down one after the other, never taking them from each other', async () => {
+	const { id, safety, mount, dome, monitorId, condition, open, devices, secondMonitor } = await setup()
+	const { secondId, set } = await secondMonitor()
+	await open()
+	const policy = { ...POLICY, closeCover: false }
+	safety.arm(id, monitorId, { ...devices, policy })
+	safety.arm(id, secondId, { ...devices, policy })
+
+	condition('UNSAFE')
+	set('UNSAFE')
+	const ended = () => safety.snapshot().arms.filter((arm) => arm.episode === 1 && !arm.shuttingDown && arm.steps.length > 0 && arm.steps.every((step) => step.state !== 'pending' && step.state !== 'running'))
+	await waitUntil(() => ended().length === 2, 120000)
+
+	for (const arm of safety.snapshot().arms) expect(arm.steps.filter((step) => step.state === 'failed' || step.state === 'skipped')).toEqual([])
+	expect([mount.parked, dome.shutterState, dome.parked]).toEqual([true, 'CLOSED', true])
+}, 180000)
+
+test('a manual rotation of a declared roll-off roof is held to its interlocks, and of any other dome is not', async () => {
+	const { id, client, indi, domes, safety, mount, dome, monitorId, condition, arm, open, devices, declareRoof } = await setup()
+	await open()
+	safety.arm(id, monitorId, { ...devices, policy: { ...POLICY, unsafeDelay: 3600 } })
+	condition('UNSAFE')
+	await waitUntil(() => arm()?.state === 'unsafePending')
+
+	// A dome that is no roof rotates while the monitor reads unsafe.
+	const rotated = await domes.startMotion(id, dome.id, { token: token(), direction: 'COUNTER_CLOCKWISE' })
+	expect(rotated.status).toBe(202)
+	const { session } = (await rotated.json()) as { session: { token: string } }
+	expect((await domes.stopMotion(session.token)).status).toBe(204)
+
+	// Declared a roof over the unparked mount, rotating either way moves the roof: opening is unsafe, closing would hit the
+	// mount, through the command and through a written vector alike.
+	declareRoof()
+	expect(mount.parked).toBeFalse()
+	const { properties } = safety.devices.properties.device(client, dome.hardwareId)!
+	const write = (cw: boolean) => indi.write(id, dome.hardwareId, 'DOME_MOTION', { token: token(), baseRevision: properties.DOME_MOTION.revision, elements: { DOME_CW: cw, DOME_CCW: !cw } })
+
+	for (const direction of ['CLOCKWISE', 'COUNTER_CLOCKWISE'] as const) {
+		const refused = await domes.startMotion(id, dome.id, { token: token(), direction })
+		expect(refused.status).toBe(409)
+		expect(await refused.json()).toMatchObject({ code: 'unsafe' })
+	}
+
+	for (const cw of [true, false]) {
+		const refused = write(cw)
+		expect(refused.status).toBe(409)
+		expect(await refused.json()).toMatchObject({ code: 'unsafe' })
+	}
 }, 60000)

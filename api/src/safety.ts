@@ -21,20 +21,23 @@ import type { ServerEvent } from './websocket'
 // reading unsafe.
 //
 // A shutdown first takes the guarded devices back from whatever holds them, since a stop is a safety command: it stops
-// the guiding sessions on them cleanly, then cancels every operation and every reservation holding one of them (a
-// capture, Auto Focus, a wizard, the Meridian Flip Executor, a future sequencer run), until each is free or the preemption
-// time ran out. It then holds the free devices under a reservation of its own, so no manual command takes them meanwhile,
-// and runs its steps in order, each awaited: the mount stops tracking and parks, the cover closes, the dome stops following
-// the mount, closes its shutter or roof, and parks, and the cameras warm up when the policy says so. A roll-off roof, as
-// the equipment of the dome declares it, closes only over mounts that report parked, by its shutter or, without one, by
-// parking, and never parks otherwise. A step that fails or cannot
-// run is recorded, the next ones still run, and nothing is retried. Safe again, the observatory recovers for the safe
-// delay; nothing is reopened or resumed. Delays are seconds and instants Unix milliseconds.
+// the guiding sessions on them cleanly, then cancels every operation holding one of them and revokes every reservation
+// holding one (a capture, Auto Focus, a wizard, the Meridian Flip Executor, a future sequencer run, idle between two of its
+// steps or not), until each is free or the preemption time ran out. It then holds the free devices under a reservation of
+// its own, so no manual command takes them meanwhile, and runs its steps in order, each awaited once its device came to
+// rest: the dome stops following the mount, so it no longer turns after it, the mount stops tracking and parks, the cover
+// closes, the dome closes its shutter or roof and parks, and the cameras warm up when the policy says so. A roll-off roof,
+// as the equipment of the dome declares it, closes only over mounts that report parked, by its shutter or, without one, by
+// parking, and never parks otherwise. A step that fails or cannot run is recorded, the next ones still run, and nothing is
+// retried. Shutdowns of arms that guard a device in common run one after the other, never taking it from each other.
+// Safe again, the observatory recovers for the safe delay; nothing is reopened or resumed. Delays are seconds and instants
+// Unix milliseconds.
 //
 // The interlocks (SafetyInterlocks) refuse the commands and INDI writes that would open the dome an armed monitor guards
 // while its state is not safe, and, always, armed or not, move a roll-off roof the equipment of a dome declares while a
-// mount under it is not parked, or unpark such a mount under its roof not open; closing a dome that is not a roll-off roof
-// is never refused.
+// mount under it is not parked, or unpark such a mount under its roof not open; a manual rotation of a declared roof moves
+// the roof, opening it clockwise and closing it counterclockwise as INDI roll-off drivers do, and is judged so. Closing a
+// dome that is not a roll-off roof, or rotating it, is never refused.
 
 // What a shutdown does, every action on by default but the warm-up. Delays in seconds.
 export interface SafetyPolicy {
@@ -181,8 +184,13 @@ export interface SafetyCommands {
 }
 
 // Action of a command or a written vector on a dome or mount that the interlocks may refuse: opening or closing the
-// shutter, parking or unparking the dome, and unparking the mount.
-export type SafetyAction = 'openShutter' | 'closeShutter' | 'parkDome' | 'unparkDome' | 'unparkMount'
+// shutter, parking or unparking the dome, a manual rotation of the dome clockwise or counterclockwise, which opens or closes
+// a declared roll-off roof, and unparking the mount.
+export type SafetyAction = 'openShutter' | 'closeShutter' | 'parkDome' | 'unparkDome' | 'rotateClockwise' | 'rotateCounterClockwise' | 'unparkMount'
+
+// Shutter action a manual rotation stands for on a declared roll-off roof, which INDI roll-off drivers open clockwise and
+// close counterclockwise.
+const ROOF_ROTATIONS = { rotateClockwise: 'openShutter', rotateCounterClockwise: 'closeShutter' } as const satisfies Partial<Record<SafetyAction, SafetyAction>>
 
 // Equipment lookups of the interlocks: the record a device resolves to, the enclosure a dome record declares, the domes
 // whose roof covers a mount record, and the device present for a record.
@@ -211,9 +219,12 @@ export class SafetyInterlocks {
 	}
 
 	// Returns the refusal of an action on a dome or mount of an open connection, 409 unsafe, or undefined when it may run:
-	// the weather rule of an armed monitor first, then the mechanical rule of a roll-off roof.
+	// the weather rule of an armed monitor first, then the mechanical rule of a roll-off roof. A manual rotation is judged
+	// as the opening or closing of a declared roof, and never refused for any other dome.
 	refusal(connectionId: string, deviceId: string, action: SafetyAction): CommandRefusal | undefined {
-		const reason = this.#safety?.refuses(connectionId, deviceId, action) ?? this.#mechanical(connectionId, deviceId, action)
+		const judged = action === 'rotateClockwise' || action === 'rotateCounterClockwise' ? this.roofOf(connectionId, deviceId) && ROOF_ROTATIONS[action] : action
+		if (!judged) return undefined
+		const reason = this.#safety?.refuses(connectionId, deviceId, judged) ?? this.#mechanical(connectionId, deviceId, judged)
 		return reason === undefined ? undefined : refusal(reason, 409, 'unsafe')
 	}
 
@@ -271,12 +282,14 @@ export interface SafetyOptions {
 	readonly tickInterval: number
 	// Longest time a shutdown waits for the guarded devices to be released by what holds them.
 	readonly preemptTimeout: number
-	// Interval between two attempts of the preemption.
+	// Interval between two attempts of the preemption, and between two checks while a step waits for its device to rest.
 	readonly preemptInterval: number
+	// Longest time a step waits for its device to come to rest, such as a dome still turning after the mount it followed.
+	readonly restTimeout: number
 }
 
-// Timing of a running server.
-export const DEFAULT_SAFETY_OPTIONS: SafetyOptions = { tickInterval: 1000, preemptTimeout: 60000, preemptInterval: 250 }
+// Timing of a running server: a step waits up to 2 minutes, enough for a dome to turn half a revolution.
+export const DEFAULT_SAFETY_OPTIONS: SafetyOptions = { tickInterval: 1000, preemptTimeout: 60000, preemptInterval: 250, restTimeout: 120000 }
 
 // Transitions kept per armed monitor, the latest ones.
 const TRANSITION_HISTORY = 100
@@ -309,6 +322,26 @@ interface GuardedDevice {
 	readonly device: OperationDevice
 }
 
+// Kind of the reservation owner of a shutdown, whose devices another shutdown waits for instead of taking them.
+const SAFETY_OWNER_KIND = 'safety'
+
+// Shutdown in progress and the devices of its arm, which a shutdown guarding one of them waits for.
+interface RunningShutdown {
+	readonly devices: SafetyDevices
+	readonly done: Promise<void>
+}
+
+// Returns the devices an arm guards.
+function guardedDevices({ mount, dome, cover, cameras }: SafetyDevices): OperationDevice[] {
+	return [mount, dome, cover, ...cameras].filter((device) => device !== undefined)
+}
+
+// Returns whether two arms guard a device in common, by the ids they were armed with.
+function sharesDevice(a: SafetyDevices, b: SafetyDevices) {
+	const others = guardedDevices(b)
+	return guardedDevices(a).some((device) => others.some((other) => other.connectionId === device.connectionId && other.deviceId === device.deviceId))
+}
+
 // Returns the reason of a refusal or of a failed operation record.
 function reasonOf(outcome: { readonly error?: string; readonly reason?: string }) {
 	return outcome.error ?? outcome.reason ?? 'The command failed'
@@ -318,6 +351,8 @@ function reasonOf(outcome: { readonly error?: string; readonly reason?: string }
 export class SafetyService implements Disposable {
 	// Armed monitors, by resource key of the monitor.
 	readonly #arms = new Map<string, ArmEntry>()
+	// Shutdowns in progress, of every arm, disarmed ones included.
+	readonly #shutdowns = new Set<RunningShutdown>()
 	// Evaluates every armed monitor while any is armed.
 	#timer?: ReturnType<typeof setInterval>
 
@@ -399,7 +434,6 @@ export class SafetyService implements Disposable {
 			if (entry.connectionId !== connectionId || entry.devices.dome?.deviceId !== deviceId) continue
 			const opening = action === 'openShutter' || (action === 'unparkDome' && this.enclosures.roofOf(connectionId, deviceId) !== undefined)
 			if (opening && entry.memory.state !== 'safe') return 'The safety monitor reads unsafe: the enclosure stays closed until it is safe again'
-			return undefined
 		}
 
 		return undefined
@@ -466,13 +500,23 @@ export class SafetyService implements Disposable {
 
 		if (shutdown) {
 			this.#transition(entry, 'unsafe')
-			const previousRun = entry.running ?? Promise.resolve()
-			const run = previousRun.then(() => this.#shutdown(entry, memory.episode))
+			// The previous shutdown of the arm, and every shutdown guarding a device in common, end first.
+			const first = Array.from(
+				this.#shutdowns.values().filter((running) => sharesDevice(running.devices, entry.devices)),
+				(running) => running.done,
+			)
+			if (entry.running) first.push(entry.running)
+			const run = Promise.allSettled(first).then(() => this.#shutdown(entry, memory.episode))
+			const running: RunningShutdown = { devices: entry.devices, done: run }
 			entry.running = run
-			void run.finally(() => {
-				if (entry.running === run) entry.running = undefined
-				this.#publishArm(entry)
-			})
+			this.#shutdowns.add(running)
+			void run
+				.catch((error: unknown) => console.error('safety: the shutdown failed', error))
+				.finally(() => {
+					this.#shutdowns.delete(running)
+					if (entry.running === run) entry.running = undefined
+					this.#publishArm(entry)
+				})
 		}
 	}
 
@@ -482,11 +526,15 @@ export class SafetyService implements Disposable {
 		const { connectionId } = entry
 		const { mount, dome, cover, cameras } = entry.devices
 		const steps: SafetyStep[] = [{ kind: 'preempt', state: 'pending' }]
+		const parksDome = dome !== undefined && policy.parkDome && !this.enclosures.roofOf(dome.connectionId, dome.deviceId)
 
+		// The driver stops slaving the dome first, so it does not turn after the parking mount, which would keep it from
+		// closing and parking.
+		if (dome && (policy.closeEnclosure || parksDome)) steps.push({ kind: 'stopSlaving', device: dome, state: 'pending' })
 		if (mount && policy.parkMount) steps.push({ kind: 'stopTracking', device: mount, state: 'pending' }, { kind: 'parkMount', device: mount, state: 'pending' })
 		if (cover && policy.closeCover) steps.push({ kind: 'closeCover', device: cover, state: 'pending' })
-		if (dome && policy.closeEnclosure) steps.push({ kind: 'stopSlaving', device: dome, state: 'pending' }, { kind: 'closeEnclosure', device: dome, state: 'pending' })
-		if (dome && policy.parkDome && !this.enclosures.roofOf(dome.connectionId, dome.deviceId)) steps.push({ kind: 'parkDome', device: dome, state: 'pending' })
+		if (dome && policy.closeEnclosure) steps.push({ kind: 'closeEnclosure', device: dome, state: 'pending' })
+		if (dome && parksDome) steps.push({ kind: 'parkDome', device: dome, state: 'pending' })
 		if (policy.warm) for (const camera of cameras) steps.push({ kind: 'warmCamera', device: camera, state: 'pending' })
 
 		entry.steps = steps
@@ -504,10 +552,11 @@ export class SafetyService implements Disposable {
 		const held = await this.#preempt(connectionId, guarded)
 		mark(0, held.length === 0 ? 'done' : 'failed', held.length === 0 ? undefined : `Still held by another operation: ${held.join(', ')}`)
 
-		const owner = { id: `safety:${entry.armId}:${episode}`, kind: 'safety' }
+		const owner = { id: `safety:${entry.armId}:${episode}`, kind: SAFETY_OWNER_KIND }
+		// Every guarded device nothing holds is reserved, also one still moving, which its step waits for.
 		const free = guarded.flatMap(({ type, device }) => {
 			const found = findDevice(this, device.connectionId, type, device.deviceId)
-			return found && this.operations.available(found) ? [found] : []
+			return found?.connected && !this.#held(found) ? [found] : []
 		})
 		const reserved = this.operations.arbiter.reserve(
 			owner,
@@ -527,13 +576,21 @@ export class SafetyService implements Disposable {
 					continue
 				}
 
-				if (!free.some((found) => found.id === device.deviceId)) {
+				const found = free.find((candidate) => candidate.id === device.deviceId)
+
+				if (!found) {
 					const left = this.#leftOut(step.kind, device)
 					mark(index, left.state, left.reason)
 					continue
 				}
 
 				mark(index, 'running')
+
+				if (!(await this.#rest(found, invocation))) {
+					mark(index, 'failed', `The ${STEP_DEVICE_TYPES[step.kind]} did not come to rest`)
+					continue
+				}
+
 				const outcome = await this.#run(step.kind, device, policy, invocation, token(step.kind, device.deviceId))
 				mark(index, outcome.state, outcome.reason)
 			}
@@ -546,16 +603,33 @@ export class SafetyService implements Disposable {
 	}
 
 	// Returns why a step's device was left out of the shutdown's reservation: absent or disconnected, which skips the step
-	// (the hardware may still be open, so the shutdown stays incomplete); held by an operation or a reservation; or connected
-	// but not at rest (still moving or exposing, or a driver payload outstanding), which fails it.
+	// (the hardware may still be open, so the shutdown stays incomplete), or held by an operation or a reservation, which
+	// fails it.
 	#leftOut(kind: SafetyStepKind, { connectionId, deviceId }: OperationDevice): { readonly state: SafetyStepState; readonly reason: string } {
 		const type = STEP_DEVICE_TYPES[kind]
 		const device = findDevice(this, connectionId, type, deviceId)
 		if (!device) return { state: 'skipped', reason: `The ${type} is not present` }
 		if (!device.connected) return { state: 'skipped', reason: `The ${type} is disconnected` }
+		return { state: 'failed', reason: 'The device is held by another operation' }
+	}
+
+	// Whether an operation or a reservation holds a device; one that only moves or exposes is not held.
+	#held(device: Device) {
 		const { owner, reservationOwner } = this.operations.arbiter.snapshot(resourceKey(device))
-		if (owner !== undefined || reservationOwner !== undefined) return { state: 'failed', reason: 'The device is held by another operation' }
-		return { state: 'failed', reason: `The ${type} is not at rest` }
+		return owner !== undefined || reservationOwner !== undefined
+	}
+
+	// Waits until the shutdown's reservation can grant a device to a step: at rest, such as a dome no longer turning after
+	// the mount it followed, or disconnected, which the step reports. Resolves false once the rest time ran out.
+	async #rest(device: Device, invocation: ToolInvocation) {
+		const deadline = performance.now() + this.options.restTimeout
+
+		while (device.connected && !this.operations.admits(device, invocation)) {
+			if (performance.now() >= deadline) return false
+			await Bun.sleep(this.options.preemptInterval)
+		}
+
+		return true
 	}
 
 	// Runs one step under the shutdown's reservation and resolves its outcome.
@@ -616,8 +690,9 @@ export class SafetyService implements Disposable {
 	}
 
 	// Takes the guarded devices back from whatever holds them: stops the guiding sessions on them, then cancels every
-	// operation and reservation holding one of them, again until each is free or the preemption time ran out. Returns the
-	// names of the devices still held.
+	// operation holding one of them and revokes every reservation holding one, again until none is held or the preemption
+	// time ran out; a device that only moves or exposes is not held, and its step waits for it. Returns the names of the
+	// devices still held.
 	async #preempt(connectionId: string, guarded: readonly GuardedDevice[]): Promise<string[]> {
 		const devices = guarded.flatMap(({ type, device }) => findDevice(this, device.connectionId, type, device.deviceId) ?? [])
 		const ids = new Set(guarded.map(({ device }) => device.deviceId))
@@ -631,19 +706,20 @@ export class SafetyService implements Disposable {
 		const deadline = performance.now() + this.options.preemptTimeout
 
 		for (;;) {
-			const held = devices.filter((device) => device.connected && !this.operations.available(device))
+			const held = devices.filter((device) => device.connected && this.#held(device))
 			if (held.length === 0 || performance.now() >= deadline) return held.map((device) => device.name)
 			await Promise.all(held.map((device) => this.#release(device)))
-			if (held.every((device) => !device.connected || this.operations.available(device))) continue
+			if (held.every((device) => !device.connected || !this.#held(device))) continue
 			await Bun.sleep(this.options.preemptInterval)
 		}
 	}
 
-	// Cancels the reservation holding a device, if any, and every operation holding it, and resolves once their cleanups ran.
+	// Revokes the reservation holding a device, if any, and cancels every operation holding it, and resolves once their
+	// cleanups ran. A device another shutdown holds is left to it, and waited for.
 	async #release(device: Device) {
 		const key = resourceKey(device)
-		const owner = this.operations.arbiter.reservationOwnerOf(key)
-		if (owner) await this.operations.coordinator.cancelByReservationOwner(owner)
+		if (this.operations.arbiter.reservationOwnerOf(key)?.kind === SAFETY_OWNER_KIND) return
+		await this.operations.revoke(device)
 		await this.operations.coordinator.cancelByDevice(key)
 	}
 

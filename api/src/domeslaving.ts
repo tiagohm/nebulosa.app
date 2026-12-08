@@ -25,7 +25,8 @@ import type { ServerEvent } from './websocket'
 //
 // A caller inside the process, such as a sequence that holds the dome for the whole night, can admit it under its
 // reservation instead: the operation that holds the dome then runs inside that reservation, and the slaving ends
-// (released) once the reservation no longer holds the dome, since releasing a reservation leaves its operations running.
+// (released) once the reservation no longer holds the dome, since releasing a reservation leaves its operations running;
+// it checks for that every release poll, so the dome is free again soon after the reservation.
 // Angles are radians unless said otherwise; instants are Unix milliseconds.
 
 // Body of POST /api/connections/:id/domes/:deviceId/slaving/enable.
@@ -92,11 +93,13 @@ export interface DomeSlavingOptions {
 	readonly gatePoll: number
 	// Longest wait between two checks while the dome holds for an exposure.
 	readonly holdPoll: number
+	// Interval a slaving admitted under a reservation checks that the reservation still holds the dome, which no event says.
+	readonly releasePoll: number
 }
 
-// Default timing: a frame waits up to 3 minutes for the dome, checked every quarter second, and a held dome checks every
-// second whether the exposure ended.
-export const DEFAULT_DOME_SLAVING_OPTIONS: DomeSlavingOptions = { gateTimeout: 180_000, gatePoll: 250, holdPoll: 1000 }
+// Default timing: a frame waits up to 3 minutes for the dome, checked every quarter second, a held dome checks every
+// second whether the exposure ended, and a slaving under a reservation checks it every quarter second.
+export const DEFAULT_DOME_SLAVING_OPTIONS: DomeSlavingOptions = { gateTimeout: 180_000, gatePoll: 250, holdPoll: 1000, releasePoll: 250 }
 
 // Followed dome and what the service keeps of it.
 interface SlavingEntry {
@@ -120,6 +123,8 @@ interface SlavingEntry {
 	readonly invocation?: ToolInvocation
 	// Whether it ends because its reservation no longer holds the dome.
 	releasing: boolean
+	// Checks that the reservation still holds the dome, for a slaving admitted under one.
+	releaseWatch?: ReturnType<typeof setInterval>
 	// Wakes the loop before its next check.
 	wake?: VoidFunction
 	// Last state published, to publish only changes.
@@ -171,6 +176,8 @@ export class DomeSlavingService implements Disposable {
 		const current = this.#entries.get(key)
 
 		if (current) {
+			// A slaving whose reservation was released is ending and still holds the dome for a moment.
+			if (this.#released(current)) return refusal('The dome is busy', 409, 'busy')
 			if (current.connectionId === connectionId && current.deviceId === deviceId && current.invocation?.reservation === invocation?.reservation) return { ok: true, slaving: this.#slaving(current) }
 			return refusal(current.connectionId === connectionId && current.deviceId === deviceId ? 'This dome already follows a mount; disable it first' : 'This dome already follows a mount through another connection', 409, 'conflict')
 		}
@@ -187,6 +194,7 @@ export class DomeSlavingService implements Disposable {
 		const handle = this.operations.scope(invocation).start('dome.slaving', [{ key, device: dome }], (context) => this.#follow(entry, context))
 		entry.handle = handle
 		this.operations.track('dome.slaving', [{ connectionId, deviceId }], handle.result)
+		if (invocation) entry.releaseWatch = setInterval(() => this.#released(entry), this.options.releasePoll)
 		void handle.result.then((result) => this.#ended(entry, result))
 		this.#publish(entry, true)
 		return { ok: true, slaving: this.#slaving(entry) }
@@ -369,6 +377,7 @@ export class DomeSlavingService implements Disposable {
 
 	// Forgets a slaving whose operation ended and publishes why.
 	#ended(entry: SlavingEntry, result: OperationResult<void>) {
+		clearInterval(entry.releaseWatch)
 		if (this.#entries.get(entry.key) !== entry) return
 		this.#entries.delete(entry.key)
 		const reason: DomeSlavingEndReason = entry.disabling ? 'disabled' : entry.releasing ? 'released' : !result.ok && (result.reason === 'disconnected' || result.reason === 'removed') ? 'disconnected' : 'stopped'
@@ -406,19 +415,20 @@ function located(mount: Mount) {
 	return mount.hasGeographicCoordinate && !(latitude === 0 && longitude === 0)
 }
 
-// Resolves after ms, or at once when signal aborts.
-function abortableSleep(ms: number, signal: AbortSignal) {
+// Resolves after ms, or at once when signal aborts; the listener on signal is removed either way, since the signal of a
+// capture outlives many waits.
+async function abortableSleep(ms: number, signal: AbortSignal) {
 	const { promise, resolve } = Promise.withResolvers<void>()
 	const timer = setTimeout(resolve, ms)
-	signal.addEventListener(
-		'abort',
-		() => {
-			clearTimeout(timer)
-			resolve()
-		},
-		{ once: true },
-	)
-	return promise
+	const onAbort = () => resolve()
+	signal.addEventListener('abort', onAbort, { once: true })
+
+	try {
+		await promise
+	} finally {
+		clearTimeout(timer)
+		signal.removeEventListener('abort', onAbort)
+	}
 }
 
 // Routes of dome slaving.

@@ -15,6 +15,7 @@ import {
 	findDevice,
 	notFound,
 	refusal,
+	refusalResponse,
 	repeatedAdmission,
 	resolveConnected,
 	settle,
@@ -142,7 +143,8 @@ export class DomeCommands implements Disposable {
 	// Creates the commands over the device registry; client resolves an open connection id to its client,
 	// operations runs and publishes every motion, listener receives every manual rotation event
 	// synchronously, lease sets the lease timing of manual rotations, and interlocks, when given, lets an armed safety
-	// monitor refuse opening, closing, parking, or unparking the dome it guards.
+	// monitor refuse opening, closing, parking, or unparking the dome it guards, and holds a declared roll-off roof, which
+	// a manual rotation opens or closes, to its mechanical rule.
 	constructor(
 		readonly devices: DeviceRegistry,
 		readonly client: ClientResolver,
@@ -363,15 +365,21 @@ export class DomeCommands implements Disposable {
 	}
 
 	// Starts a manual rotation held by a lease, answered like a mount nudge (see LeasedMotions.start): 202
-	// with the session and the lease timing, 404, 409 disconnected, slaved, parked, busy, or already stopped,
-	// 422 when the dome cannot rotate manually, 502 when the command could not be sent.
+	// with the session and the lease timing, 404, 409 disconnected, slaved, parked, busy, already stopped, or unsafe (a
+	// declared roll-off roof the rotation would open or close against the interlocks), 422 when the dome cannot rotate
+	// manually, 502 when the command could not be sent.
 	async startMotion(connectionId: string, deviceId: string, { token, direction }: DomeMotionRequest): Promise<Response> {
 		const dome = findDevice(this, connectionId, 'dome', deviceId)
 		if (!dome) return notFound('Dome')
 		return await this.#motions.start(
 			dome,
 			{ token, connectionId, deviceId, direction },
-			() => motionRefusal(dome),
+			() => {
+				const refused = motionRefusal(dome)
+				if (refused) return refused
+				const unsafe = this.interlocks?.refusal(connectionId, deviceId, direction === 'CLOCKWISE' ? 'rotateClockwise' : 'rotateCounterClockwise')
+				return unsafe && refusalResponse(unsafe)
+			},
 			(context, motion) => this.#rotate(context, dome, direction, motion),
 		)
 	}

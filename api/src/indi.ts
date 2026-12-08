@@ -335,8 +335,8 @@ export class IndiPropertyService implements SocketListener, Disposable {
 		return Response.json({ operationId } satisfies CommandAccepted, { status: 202 })
 	}
 
-	// Returns the refusal of an armed safety monitor of a write that opens, closes, parks, or unparks the dome or mount it
-	// guards, or undefined when nothing refuses it.
+	// Returns the refusal of the interlocks of a write that opens, closes, parks, unparks, or rotates a dome, or unparks a
+	// mount, or undefined when nothing refuses it.
 	#interlock(client: Client, connectionId: string, hardwareId: string, name: string, elements: Readonly<Record<string, string | number | boolean>>): CommandRefusal | undefined {
 		const action = interlockedAction(name, elements)
 		if (!action || !this.interlocks) return undefined
@@ -652,12 +652,15 @@ function update(property: IndiProperty, names: Iterable<string>): IndiPropertyUp
 	return { name, revision, state, message, timestamp, timeout: property.type === 'LIGHT' ? undefined : property.timeout, elements }
 }
 
-// Returns the action a write of a vector asks of a dome or a mount that an armed safety monitor may refuse, from the
-// standard INDI vectors of the shutter and of the parks, or undefined for any other write.
+// Returns the action a write of a vector asks of a dome or a mount that the interlocks may refuse, from the standard INDI
+// vectors of the shutter, of the manual rotation of the dome (which opens or closes a roll-off roof), and of the parks, or
+// undefined for any other write.
 function interlockedAction(name: string, elements: Readonly<Record<string, string | number | boolean>>): SafetyAction | undefined {
 	switch (name) {
 		case 'DOME_SHUTTER':
 			return elements.SHUTTER_OPEN === true ? 'openShutter' : elements.SHUTTER_CLOSE === true ? 'closeShutter' : undefined
+		case 'DOME_MOTION':
+			return elements.DOME_CW === true ? 'rotateClockwise' : elements.DOME_CCW === true ? 'rotateCounterClockwise' : undefined
 		case 'DOME_PARK':
 			return elements.UNPARK === true ? 'unparkDome' : elements.PARK === true ? 'parkDome' : undefined
 		case 'TELESCOPE_PARK':

@@ -22,7 +22,6 @@ import {
 	flatPanelChip,
 	focuserChip,
 	formatElapsed,
-	guideChip,
 	guidingValue,
 	type MountMotionState,
 	mountAbortTarget,
@@ -34,12 +33,14 @@ import {
 	roleChip,
 	roleDetail,
 	rotatorChip,
+	safetyMonitorChip,
 	scopedDeviceErrors,
 	scopedWarnings,
 	scopedRunningOperations,
 	type ScopedDevice,
 	serverLinkLabel,
 	sessionOperationIds,
+	weatherChip,
 	wheelChip,
 } from './selectors'
 
@@ -287,8 +288,8 @@ describe('device chips', () => {
 		expect(roleChip('FILTER_WHEEL', device, control('wheel', { position: 0, names: ['L'] }))?.text).toBe('L')
 	})
 
-	test('a device of the setup that is not connected says so, as a failure unless it is switching', () => {
-		expect(absentChip('disconnected')).toEqual({ text: 'Disconnected', tone: 'error', moving: false, title: 'Disconnected', state: 'Disconnected', details: '' })
+	test('a device of the setup that is not connected is a failure unless it is switching, a disconnected one its icon alone', () => {
+		expect(absentChip('disconnected')).toEqual({ text: '', tone: 'error', moving: false, title: 'Disconnected', state: 'Disconnected', details: '' })
 		expect(absentChip('unavailable')).toMatchObject({ text: 'Not Found', tone: 'error' })
 		expect(absentChip('error')).toMatchObject({ text: 'Error', tone: 'error' })
 		expect(absentChip('connecting')).toEqual({ text: 'Connecting', tone: 'active', moving: true, title: 'Connecting', state: 'Connecting', details: '' })
@@ -306,8 +307,8 @@ describe('device chips', () => {
 	test('the chip of an assigned device reads it while connected and says its status otherwise', () => {
 		const wheel = control('wheel', { position: 0, names: ['L'] })
 		expect(deviceChip('FILTER_WHEEL', 'connected', device, wheel, {}, ['filter']).text).toBe('L')
-		expect(deviceChip('FILTER_WHEEL', 'connected', { ...device, connected: false }, wheel, {}, ['filter'])).toMatchObject({ text: 'Disconnected', tone: 'error' })
-		expect(deviceChip('FILTER_WHEEL', 'disconnected', { ...device, connected: false }, wheel, {}, ['filter'])).toMatchObject({ text: 'Disconnected', tone: 'error' })
+		expect(deviceChip('FILTER_WHEEL', 'connected', { ...device, connected: false }, wheel, {}, ['filter'])).toMatchObject({ text: '', tone: 'error', title: 'Disconnected' })
+		expect(deviceChip('FILTER_WHEEL', 'disconnected', { ...device, connected: false }, wheel, {}, ['filter'])).toMatchObject({ text: '', tone: 'error', title: 'Disconnected' })
 		expect(deviceChip('FILTER_WHEEL', 'unavailable', undefined, wheel, {}, ['filter'])).toMatchObject({ text: 'Not Found', tone: 'error' })
 	})
 
@@ -336,7 +337,6 @@ describe('device chips', () => {
 		expect(flatPanelChip({ enabled: false, intensity: { value: 0, min: 0, max: 255, step: 1 } })).toMatchObject({ state: 'Off', details: '' })
 		expect(domeChip({ ...dome, shutterState: 'OPENING' })).toMatchObject({ state: 'Opening', details: 'Azimuth 90.0°' })
 		expect(domeChip({ ...dome, parked: true, shutterState: 'CLOSED' })).toMatchObject({ state: 'Parked', details: 'Azimuth 90.0° · Shutter closed' })
-		expect(guideChip(undefined, { temperature: -5 })).toMatchObject({ state: 'Not guiding', details: 'Sensor -5.0°C' })
 		expect(mountChip(undefined)).toMatchObject({ state: 'Connected', details: 'State not reported' })
 	})
 
@@ -534,12 +534,27 @@ describe('fitting chips', () => {
 	})
 })
 
-test('a guide camera shows its session, or that it does not guide', () => {
-	expect(guideChip(undefined)).toEqual({ text: 'Not guiding', tone: 'idle', moving: false, title: 'Not guiding', state: 'Not guiding', details: '' })
-	expect(guideChip(undefined, { temperature: 5 }, ['status', 'temperature']).text).toBe('Not guiding 5.0°C')
-	const session = { state: 'guiding', settling: false, dithering: false, rms: { ra: 0.3, dec: 0.4, total: 0.5, samples: 20 }, pixelScale: 1.5 } as GuidingSessionSummary
-	expect(guideChip(session)).toEqual({ text: 'RMS 0.75″', tone: 'ok', moving: false, title: 'Guiding · RMS 0.75″', state: 'Guiding', details: 'RMS 0.75″' })
-	expect(guideChip({ ...session, state: 'calibrating' }).title).toBe('Calibrating')
+test('a guide camera reads as a main camera, from what its driver reports', () => {
+	const camera = { id: 'g', connectionId: 'A', connected: true }
+	const control = newControlRuntime()
+	control.watched = 'A'
+	control.states.camera.g = { connected: true, exposing: true, temperature: 5, cooler: { power: 30 } } as (typeof control.states.camera)[string]
+	expect(roleChip('GUIDE_CAMERA', camera, control, {}, ['status', 'temperature', 'cooler'])).toMatchObject({ text: 'Exposing 5.0°C 30%', tone: 'active', state: 'Exposing', details: 'Sensor 5.0°C · Cooler 30%' })
+})
+
+test('a safety monitor says whether it reads safe, and whether the Safety tool arms it', () => {
+	expect(safetyMonitorChip({ safe: true })).toEqual({ text: 'Safe', tone: 'ok', moving: false, title: 'Safe · Not armed in the Safety tool', state: 'Safe', details: 'Not armed in the Safety tool' })
+	expect(safetyMonitorChip({ safe: false }, [], true)).toMatchObject({ text: 'Unsafe', tone: 'error', state: 'Unsafe', details: 'Armed in the Safety tool' })
+	expect(safetyMonitorChip({ safe: true }, [])).toMatchObject({ text: '', tone: 'idle' })
+	expect(safetyMonitorChip(undefined)).toMatchObject({ state: 'Connected', details: 'State not reported' })
+})
+
+test('a weather station shows the readings chosen that it reports, and all of them in its details', () => {
+	const weather = { connected: true, temperature: 12.34, humidity: 64.6, dewPoint: 5.6, windSpeed: 3.21 } as Parameters<typeof weatherChip>[0]
+	expect(weatherChip(weather)).toEqual({ text: '12.3°C RH 65%', tone: 'idle', moving: false, title: 'Temperature 12.3 °C · Dew point 5.6 °C · Humidity 65% · Wind speed 3.2 m/s', state: '12.3°C', details: 'Dew point 5.6 °C · Humidity 65% · Wind speed 3.2 m/s' })
+	expect(weatherChip(weather, ['dewPoint', 'cloudCover', 'wind']).text).toBe('Dew 5.6°C Wind 3.2 m/s')
+	expect(weatherChip({ connected: true, humidity: 50 } as Parameters<typeof weatherChip>[0])).toMatchObject({ state: 'Reporting', details: 'Humidity 50%' })
+	expect(weatherChip({ connected: true } as Parameters<typeof weatherChip>[0])).toMatchObject({ text: '', state: 'No readings', title: 'No readings', details: '' })
 })
 
 test('elapsed time and progress are shown only as reported', () => {
@@ -584,6 +599,14 @@ describe('operations of the bar', () => {
 		expect(focuser).toMatchObject({ label: 'Move', target: 'Focuser A', title: 'Move of Focuser A' })
 		expect(rotator).toMatchObject({ label: 'Move', target: 'Rotator A' })
 		expect(unknown).toMatchObject({ target: undefined, title: 'Move' })
+	})
+
+	test('a guiding session reads through its state', () => {
+		const running = [operation('g1', 'camera.guiding', 'A', 'g')]
+		const session = { operationId: 'g1', state: 'guiding', settling: false, dithering: false, rms: { ra: 0.3, dec: 0.4, total: 0.5, samples: 20 }, pixelScale: 1.5 } as GuidingSessionSummary
+		expect(barOperations(running, { captures: {}, guiding: { 'A:g': session } }, () => true)[0]).toMatchObject({ label: 'Guiding', detail: 'RMS 0.75″', tone: 'ok', title: 'Guiding · RMS 0.75″' })
+		expect(barOperations(running, { captures: {}, guiding: { 'A:g': { ...session, state: 'lostLock' } } }, () => true)[0]).toMatchObject({ detail: 'Star lost', tone: 'error' })
+		expect(barOperations(running, { captures: {}, guiding: { 'A:g': { ...session, rms: undefined } } }, () => true)[0]).toMatchObject({ detail: undefined, tone: 'ok', title: 'Guiding' })
 	})
 
 	test('a guiding session counts once', () => {

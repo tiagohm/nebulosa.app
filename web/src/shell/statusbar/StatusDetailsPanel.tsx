@@ -1,4 +1,4 @@
-import type { DeviceSummary, NotificationTarget, OperationRecord } from 'api'
+import type { CaptureSession, DeviceSummary, NotificationTarget, OperationRecord } from 'api'
 import { cn } from 'cn'
 import type { ReactNode, Ref } from 'react'
 import { useSnapshot } from 'valtio'
@@ -20,6 +20,7 @@ import { activeProfile, activeSetup, profileState } from '../../profile/profile'
 import { openAstronomicalTimeConverter, qualityNotes } from '../../tools/astronomicaltime/astronomicaltime'
 import { meridianFlipHeadline, meridianFlipState, meridianFlipStatusText, monitorKey } from '../../tools/meridianflip/meridianflip'
 import { listenersStatusText, mountListeners, mountRemoteControlState } from '../../tools/mountremotecontrol/listeners'
+import { safetyState, setupSafetyArm } from '../../tools/safety/safety'
 import { DataRow } from '../../ui/DataRow'
 import { Icon } from '../../ui/Icon'
 import { LinkButton } from '../../ui/LinkButton'
@@ -187,7 +188,7 @@ function StatusDetailsPanel({ ref, placement, warnings, onClose }: StatusDetails
 				<Row label="Server">{serverLinkLabel(link)}</Row>
 				<Row label="Equipment">{connectionLabel(connection?.name, status)}</Row>
 			</Section>
-			<EquipmentSection devices={devices} online={status === 'connected'} onNavigate={onClose} sessions={{ capture, guiding: session }} />
+			<EquipmentSection devices={devices} online={status === 'connected'} onNavigate={onClose} capture={capture} />
 			{(capture !== undefined || session !== undefined || monitor !== undefined || listeners !== undefined) && (
 				<Section title="Sessions">
 					{capture && (
@@ -316,18 +317,20 @@ interface EquipmentSectionProps {
 	readonly online: boolean
 	// Called after a device or the Equipment Setup was opened.
 	readonly onNavigate: () => void
-	// Running sessions of the main and guide cameras, read by their rows.
-	readonly sessions: ChipSessions
+	// Running capture of the main camera, read by its row.
+	readonly capture?: CaptureSession
 }
 
 // Roles of the active profile's Equipment Setup: how many of its devices are connected, a row per assigned role in the
 // order of its group, the roles with no device on one line, then Connect all while an assigned device on the open
 // connection is not connected, and the way to the Equipment Setup. Connecting never closes the panel, and nothing here
 // disconnects a device.
-function EquipmentSection({ devices, online, onNavigate, sessions }: EquipmentSectionProps) {
+function EquipmentSection({ devices, online, onNavigate, capture }: EquipmentSectionProps) {
 	const profiles = useSnapshot(profileState)
 	const control = useSnapshot(controlRuntime)
+	const safety = useSnapshot(safetyState)
 	const setup = activeSetup(activeProfile(profiles))
+	const sessions: ChipSessions = { capture, safetyArmed: setupSafetyArm(safety.arms, setup.SAFETY_MONITOR?.equipmentId, roleDevice(setup, 'SAFETY_MONITOR', devices)) !== undefined }
 	const { equipment } = useSnapshot(inventoryState)
 	const assigned = ROLES.filter(({ role }) => setup[role] !== undefined)
 	const unassigned = ROLES.filter(({ role }) => setup[role] === undefined)

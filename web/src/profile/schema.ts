@@ -319,17 +319,20 @@ export interface AstronomicalClockPreferences {
 }
 
 // Readings the status bar can show for the device of each role, in the order they are shown. The status is what the
-// device is doing, such as Slewing, Tracking, or Exposing; the other ones are its measurements.
+// device is doing, such as Slewing, Tracking, or Exposing, or for a safety monitor whether it reads safe; the other ones
+// are its measurements. A weather station has no status, only the readings of its sensors.
 export const STATUS_CHIP_FIELDS = {
 	MAIN_CAMERA: ['status', 'temperature', 'cooler'],
 	FILTER_WHEEL: ['status', 'filter'],
 	FOCUSER: ['status', 'position', 'temperature'],
 	ROTATOR: ['status', 'angle'],
 	MOUNT: ['status', 'coordinates'],
-	GUIDE_CAMERA: ['status', 'temperature'],
+	GUIDE_CAMERA: ['status', 'temperature', 'cooler'],
 	DOME: ['status', 'shutter', 'azimuth'],
 	COVER: ['status'],
 	FLAT_PANEL: ['status', 'brightness'],
+	SAFETY_MONITOR: ['status'],
+	WEATHER: ['temperature', 'humidity', 'dewPoint', 'pressure', 'cloudCover', 'skyTemperature', 'skyQuality', 'rain', 'wind', 'seeing'],
 } as const
 
 // Role with a device chip in the status bar.
@@ -353,10 +356,12 @@ export const DEFAULT_STATUS_CHIPS: Readonly<Record<StatusChipRole, StatusChipPre
 	FOCUSER: { visible: true, fields: ['status', 'position'] },
 	ROTATOR: { visible: true, fields: ['status', 'angle'] },
 	MOUNT: { visible: true, fields: ['status'] },
-	GUIDE_CAMERA: { visible: true, fields: ['status'] },
+	GUIDE_CAMERA: { visible: true, fields: ['status', 'temperature'] },
 	DOME: { visible: true, fields: ['status', 'shutter'] },
 	COVER: { visible: true, fields: ['status'] },
 	FLAT_PANEL: { visible: true, fields: ['status'] },
+	SAFETY_MONITOR: { visible: true, fields: ['status'] },
+	WEATHER: { visible: true, fields: ['temperature', 'humidity'] },
 }
 
 // Preferences of the status bar.

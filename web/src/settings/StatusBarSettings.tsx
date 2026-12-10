@@ -1,7 +1,6 @@
 import { cn } from 'cn'
 import { useSnapshot } from 'valtio'
 import { captureRuntime } from '../camera/capture'
-import { guidingRuntime } from '../camera/guiding'
 import { controlRuntime } from '../equipment-control/control'
 import { roleDevice, roleStatus } from '../equipment/equipment'
 import { equipmentOf, inventoryState } from '../equipment/inventory'
@@ -12,8 +11,9 @@ import { useActiveSite } from '../location/useLocation'
 import { activeProfile, activeSetup, astronomicalClockPreferences, profileState, setAstronomicalClockPreferences, setStatusChipPreferences, statusChipPreferences } from '../profile/profile'
 import { ASTRONOMICAL_CLOCK_READINGS, type AstronomicalClockReading, STATUS_CHIP_FIELDS, type StatusChipField } from '../profile/schema'
 import { ASTRONOMICAL_CLOCK_READING_LABELS } from '../shell/statusbar/astronomicalclock'
-import { activeCapture, activeGuiding, CHIP_ICONS, CHIP_ROLES, type ChipRole, type ChipValue, chipShown, deviceChip } from '../shell/statusbar/selectors'
+import { activeCapture, CHIP_ICONS, CHIP_ROLES, type ChipRole, type ChipValue, chipShown, deviceChip } from '../shell/statusbar/selectors'
 import { TONE_CLASSES } from '../shell/statusbar/StatusItems'
+import { safetyState, setupSafetyArm } from '../tools/safety/safety'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DisclosureSummary } from '../ui/DisclosureSummary'
@@ -61,6 +61,15 @@ const CHIP_FIELD_LABELS: Readonly<Record<StatusChipField, string>> = {
 	shutter: 'Shutter',
 	azimuth: 'Azimuth',
 	brightness: 'Brightness',
+	humidity: 'Humidity',
+	dewPoint: 'Dew point',
+	pressure: 'Pressure',
+	cloudCover: 'Cloud cover',
+	skyTemperature: 'Sky temperature',
+	skyQuality: 'Sky quality',
+	rain: 'Rain',
+	wind: 'Wind',
+	seeing: 'Seeing',
 }
 
 // What the bar shows for the device of a role right now: its chip, or hidden while the profile hides it connected.
@@ -73,14 +82,16 @@ interface ChipReadingProps {
 	readonly preview: ChipPreview
 }
 
-// Icon and short reading of a chip as the bar shows it, its full reading in its title; "Hidden" while the bar leaves it out.
+// Icon and short reading of a chip as the bar shows it, its full reading in its title, its icon red while it fails;
+// "Hidden" while the bar leaves it out. A failing chip with no reading, as a disconnected device, is the red icon alone.
 function ChipReading({ role, preview }: ChipReadingProps) {
 	if (preview === 'hidden') return <span className="flex-none text-xs leading-4 text-ink-300">Hidden</span>
+	const failed = preview.tone === 'error'
 
 	return (
 		<span title={preview.title} className="flex max-w-[50%] min-w-0 flex-none items-center gap-1 text-xs leading-4">
-			<Icon name={CHIP_ICONS[role]} className="size-3.5 flex-none text-ink-300" />
-			<span className={cn('truncate tabular-nums', preview.text ? TONE_CLASSES[preview.tone] : 'text-ink-300')}>{preview.text || 'Icon only'}</span>
+			<Icon name={CHIP_ICONS[role]} className={cn('size-3.5 flex-none', failed ? TONE_CLASSES.error : 'text-ink-300')} />
+			{(preview.text || !failed) && <span className={cn('truncate tabular-nums', preview.text ? TONE_CLASSES[preview.tone] : 'text-ink-300')}>{preview.text || 'Icon only'}</span>}
 		</span>
 	)
 }
@@ -135,7 +146,7 @@ export function StatusBarSettings() {
 	const devices = useWatchedDevices()
 	const control = useSnapshot(controlRuntime)
 	const captures = useSnapshot(captureRuntime)
-	const guiding = useSnapshot(guidingRuntime)
+	const safety = useSnapshot(safetyState)
 	const { enabled, primary, secondary, showSeconds, showTimeZone } = astronomicalClockPreferences(settings)
 	const located = useActiveSite() !== undefined
 	const siteless = enabled && !located ? sitelessText(primary, secondary) : undefined
@@ -144,7 +155,8 @@ export function StatusBarSettings() {
 	const unassigned = CHIP_ROLES.filter((role) => setup[role] === undefined)
 	// The bar knows the devices of the setup only once the device list of the profile's open connection is.
 	const known = serverId !== undefined && !devices.loading
-	const sessions = { capture: activeCapture(captures.sessions, roleDevice(setup, 'MAIN_CAMERA', devices)), guiding: activeGuiding(guiding.sessions, roleDevice(setup, 'GUIDE_CAMERA', devices)) }
+	const capture = activeCapture(captures.sessions, roleDevice(setup, 'MAIN_CAMERA', devices))
+	const safetyArmed = setupSafetyArm(safety.arms, setup.SAFETY_MONITOR?.equipmentId, roleDevice(setup, 'SAFETY_MONITOR', devices)) !== undefined
 
 	// Returns what the bar shows for the device of a role, as the bar decides it, or undefined while it shows none.
 	function preview(role: ChipRole): ChipPreview | undefined {
@@ -152,7 +164,7 @@ export function StatusBarSettings() {
 		if (!known || status === 'notSelected') return undefined
 		const { visible, fields } = statusChipPreferences(settings, role)
 		if (!chipShown(visible, status)) return 'hidden'
-		return deviceChip(role, status, roleDevice(setup, role, devices), control, { capture: role === 'MAIN_CAMERA' ? sessions.capture : undefined, guiding: role === 'GUIDE_CAMERA' ? sessions.guiding : undefined }, fields)
+		return deviceChip(role, status, roleDevice(setup, role, devices), control, { capture: role === 'MAIN_CAMERA' ? capture : undefined, safetyArmed: role === 'SAFETY_MONITOR' && safetyArmed }, fields)
 	}
 
 	// Makes a reading the primary one; choosing the secondary reading swaps the two, so the clock keeps both.
@@ -209,7 +221,10 @@ export function StatusBarSettings() {
 								<div className="-mt-1 flex flex-col gap-3 pb-1">{unassignedRows}</div>
 							</details>
 						)}
-				<Notice>Unchecking a device hides its chip while it is connected. A device of the equipment setup that is not connected always has a chip that says so in red, kept in view first. A chip with no reading checked shows its icon alone. The details button lists every device with its full reading.</Notice>
+				<Notice>
+					Unchecking a device hides its chip while it is connected. A device of the equipment setup that is not connected always has a chip, kept in view first: a disconnected one shows its icon in red, and any other says its status. A safety monitor that reads unsafe is kept in view first too. A chip with no
+					reading checked shows its icon alone. Guiding shows its state with the running operations, apart from the guide camera. The details button lists every device with its full reading.
+				</Notice>
 			</section>
 		</div>
 	)

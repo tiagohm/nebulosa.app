@@ -1,4 +1,4 @@
-import type { CameraCapabilities, CapturePhase, CaptureSession, CoverState, DeviceSummary, DomeState, FlatPanelState, FocuserState, GuidingSessionSummary, MountState, OperationKind, OperationProgress, OperationRecord, RotatorState, WheelState } from 'api'
+import type { CameraCapabilities, CapturePhase, CaptureSession, CoverState, DeviceSummary, DomeState, FlatPanelState, FocuserState, GuidingSessionSummary, MountState, OperationKind, OperationProgress, OperationRecord, RotatorState, SafetyMonitorState, WeatherState, WheelState } from 'api'
 import { formatDEC, formatRA, normalizeAngle } from 'nebulosa/src/math/units/angle'
 import type { AutoFocusRuntime } from '../../camera/autofocus'
 import { type CaptureRuntime, cameraKey, captureRunning, frameProgress } from '../../camera/capture'
@@ -15,6 +15,7 @@ import { type ControlRuntime, watchedDeviceState } from '../../equipment-control
 import { type DomeSlavingMirror, domeSlavingKey } from '../../equipment-control/domeslaving'
 import { mountMotion } from '../../equipment-control/mountActivity'
 import { mountSiteDiffers, mountSiteDistance } from '../../equipment-control/mountSite'
+import { weatherReadings } from '../../equipment-control/weather'
 import { ROLE_STATUS_LABELS, type RoleStatus } from '../../equipment/equipment'
 import { type EquipmentRole, ROLES } from '../../equipment/roles'
 import { formatClockDuration, formatDegrees, formatFixed, formatFullTurn, formatKilometers, MISSING } from '../../format'
@@ -275,7 +276,7 @@ export function otherOperations(operations: readonly OperationRecord[], sessionI
 }
 
 // Roles with a device chip in the status bar, in display order: imaging, then telescope, then observatory.
-export const CHIP_ROLES = ['MAIN_CAMERA', 'FILTER_WHEEL', 'FOCUSER', 'ROTATOR', 'MOUNT', 'GUIDE_CAMERA', 'DOME', 'COVER', 'FLAT_PANEL'] as const satisfies readonly StatusChipRole[]
+export const CHIP_ROLES = ['MAIN_CAMERA', 'FILTER_WHEEL', 'FOCUSER', 'ROTATOR', 'MOUNT', 'GUIDE_CAMERA', 'DOME', 'COVER', 'FLAT_PANEL', 'SAFETY_MONITOR', 'WEATHER'] as const satisfies readonly StatusChipRole[]
 
 // Role with a device chip in the status bar.
 export type ChipRole = (typeof CHIP_ROLES)[number]
@@ -286,8 +287,9 @@ export function isChipRole(role: EquipmentRole): role is ChipRole {
 }
 
 // Roles in the order a narrow bar keeps their chips, within each group of fitItems: what tells at a glance whether the
-// night is going (the mount, the imaging camera, the guider), then the imaging accessories, then the observatory.
-export const CHIP_PRIORITY = ['MOUNT', 'MAIN_CAMERA', 'GUIDE_CAMERA', 'FILTER_WHEEL', 'FOCUSER', 'ROTATOR', 'DOME', 'COVER', 'FLAT_PANEL'] as const satisfies readonly ChipRole[]
+// night is going (the mount, the imaging camera, the guide camera), then the imaging accessories, then the observatory,
+// whose safety monitor comes first and whose weather station comes last.
+export const CHIP_PRIORITY = ['MOUNT', 'MAIN_CAMERA', 'GUIDE_CAMERA', 'FILTER_WHEEL', 'FOCUSER', 'ROTATOR', 'SAFETY_MONITOR', 'DOME', 'COVER', 'FLAT_PANEL', 'WEATHER'] as const satisfies readonly ChipRole[]
 
 // Reading of a device chip: a short value after its icon, and whether the device moves.
 export interface ChipValue {
@@ -344,9 +346,9 @@ function temperatureText(temperature: number | undefined) {
 // Status of a camera in each phase of a capture that is running.
 const CAPTURE_PHASE_STATUS: Readonly<Partial<Record<CapturePhase, string>>> = { starting: 'Starting', exposing: 'Exposing', reading: 'Reading', saving: 'Saving', waiting: 'Waiting', dithering: 'Dithering' }
 
-// Returns the reading of a main camera: what it is doing, from its running capture or, for any other tool, from the
-// exposure its driver reports, its sensor temperature when the driver reports a finite one, and its cooler power in
-// percent when it has a cooler.
+// Returns the reading of a main or guide camera: what it is doing, from its running capture or, for any other tool, such
+// as guiding, from the exposure its driver reports, its sensor temperature when the driver reports a finite one, and its
+// cooler power in percent when it has a cooler.
 export function cameraChip(state: Partial<Pick<CameraCapabilities, 'temperature' | 'exposing' | 'cooler'>> | undefined, capture?: Pick<CaptureSession, 'phase'>, fields: readonly StatusChipField[] = DEFAULT_STATUS_CHIPS.MAIN_CAMERA.fields): ChipValue {
 	const status = capture ? CAPTURE_PHASE_STATUS[capture.phase] : state?.exposing ? 'Exposing' : undefined
 	const temperature = temperatureText(state?.temperature)
@@ -435,38 +437,70 @@ export function domeChip(state: Pick<DomeState, 'moving' | 'homing' | 'parking' 
 	return { ...chipReading(readings, fields, tone), moving, title: `${rotation ?? `Azimuth ${azimuth}`}${shutter}`, state: (shutterOnly ? shutterText : rotation) ?? 'Idle', details }
 }
 
-// Returns the reading of a guide camera: its running session (see guidingValue), or "Not guiding" while it does not
-// guide, and its sensor temperature when the driver reports a finite one.
-export function guideChip(session: GuidingSessionSummary | undefined, state?: Pick<CameraCapabilities, 'temperature'>, fields: readonly StatusChipField[] = DEFAULT_STATUS_CHIPS.GUIDE_CAMERA.fields): ChipValue {
-	const temperature = temperatureText(state?.temperature)
-	const sensor = temperature && `Sensor ${temperature}`
-	if (!session) return { text: chipText({ status: 'Not guiding', temperature }, fields), tone: 'idle', moving: false, title: 'Not guiding', state: 'Not guiding', details: detailsText([sensor]) }
-	const value = guidingValue(session)
-	const label = GUIDING_STATE_LABELS[session.state]
-	return { ...chipReading({ status: value.text, temperature }, fields, value.tone), moving: false, title: value.text === label ? label : `${label} · ${value.text}`, state: label, details: detailsText([value.text !== label && value.text, sensor]) }
+// Returns the reading of a safety monitor: Safe in the ok tone, or Unsafe as a failure, kept in view first, since only an
+// explicit safe status reads as safe. armed says whether the Safety tool arms the monitor, which the title and the details
+// panel read: an unsafe reading shuts the observatory down only then.
+export function safetyMonitorChip(state: Pick<SafetyMonitorState, 'safe'> | undefined, fields: readonly StatusChipField[] = DEFAULT_STATUS_CHIPS.SAFETY_MONITOR.fields, armed: boolean = false): ChipValue {
+	if (!state) return UNREPORTED
+	const status = state.safe ? 'Safe' : 'Unsafe'
+	const details = armed ? 'Armed in the Safety tool' : 'Not armed in the Safety tool'
+	return { ...chipReading({ status }, fields, state.safe ? 'ok' : 'error'), moving: false, title: `${status} · ${details}`, state: status, details }
+}
+
+// Returns a weather reading rounded to the given decimals, with its unit and an optional name before it, such as
+// "Wind 3.2 m/s", or undefined when the station does not report it or reports a non-finite one.
+function weatherText(value: number | undefined, decimals: number, unit: string, name?: string) {
+	const text = formatFixed(value, decimals)
+	if (text === MISSING) return undefined
+	return name ? `${name} ${text}${unit}` : `${text}${unit}`
+}
+
+// Returns the reading of a weather station: the readings the profile chose that it reports, each named when its unit alone
+// would not tell it apart, such as "12.3°C RH 65%", never compared with a threshold. In the details panel, its temperature
+// is its state, or "Reporting" without one and "No readings" while it reports nothing, followed by every other reading.
+export function weatherChip(state: WeatherState | undefined, fields: readonly StatusChipField[] = DEFAULT_STATUS_CHIPS.WEATHER.fields): ChipValue {
+	if (!state) return UNREPORTED
+	const readings: ChipReadings = {
+		temperature: temperatureText(state.temperature),
+		humidity: weatherText(state.humidity, 0, '%', 'RH'),
+		dewPoint: weatherText(state.dewPoint, 1, '°C', 'Dew'),
+		pressure: weatherText(state.pressure, 0, ' hPa'),
+		cloudCover: weatherText(state.cloudCover, 0, '%', 'Cloud'),
+		skyTemperature: weatherText(state.skyTemperature, 1, '°C', 'Sky'),
+		skyQuality: weatherText(state.skyQuality, 2, '', 'SQM'),
+		rain: weatherText(state.rainRate, 1, ' mm/h', 'Rain'),
+		wind: weatherText(state.windSpeed, 1, ' m/s', 'Wind'),
+		seeing: weatherText(state.starFWHM, 1, '″', 'Seeing'),
+	}
+	const all = weatherReadings(state).map(([label, value]) => `${label} ${value}`)
+	const others = weatherReadings(state).flatMap(([label, value]) => (label === 'Temperature' ? [] : [`${label} ${value}`]))
+	const headline = readings.temperature ?? (all.length > 0 ? 'Reporting' : 'No readings')
+	return { text: chipText(readings, fields), tone: 'idle', moving: false, title: detailsText(all) || 'No readings', state: headline, details: detailsText(others) }
 }
 
 // Role statuses of an assigned device that is not connected.
 export type AbsentStatus = Exclude<RoleStatus, 'notSelected' | 'connected'>
 
-// Returns the chip of a role whose assigned device is not connected: its role status as the word, whatever readings the
-// profile chose, since the Equipment Setup says the device is in use. A device connecting or disconnecting is active and
-// kept in view like a moving one; one disconnected, failed, or missing from the connection is a failure.
+// Returns the chip of a role whose assigned device is not connected, whatever readings the profile chose, since the
+// Equipment Setup says the device is in use. A device connecting or disconnecting is active, says so, and is kept in view
+// like a moving one; one disconnected, failed, or missing from the connection is a failure, whose icon the bar draws in
+// red. A disconnected one is that red icon alone, its status in its title, while a failed or missing one says why.
 export function absentChip(status: AbsentStatus): ChipValue {
 	const switching = status === 'connecting' || status === 'disconnecting'
-	return { text: ROLE_STATUS_LABELS[status], tone: switching ? 'active' : 'error', moving: switching, title: ROLE_STATUS_LABELS[status], state: ROLE_STATUS_LABELS[status], details: '' }
+	const label = ROLE_STATUS_LABELS[status]
+	return { text: status === 'disconnected' ? '' : label, tone: switching ? 'active' : 'error', moving: switching, title: label, state: label, details: '' }
 }
 
 // Sessions that read through a device chip.
 export interface ChipSessions {
-	// Running guiding session of the guide camera.
-	readonly guiding?: GuidingSessionSummary
 	// Running capture of the main camera.
 	readonly capture?: CaptureSession
 	// Whether Nebulosa turns the dome with the mount.
 	readonly domeFollowing?: boolean
 	// Whether Nebulosa compensates the focuser for the temperature.
 	readonly focuserCompensating?: boolean
+	// Whether the Safety tool arms the safety monitor.
+	readonly safetyArmed?: boolean
 }
 
 // Returns the reading of the device of a role, from the control state of the watched connection, or undefined while no
@@ -479,7 +513,7 @@ export function roleChip(role: ChipRole, device: Pick<DeviceSummary, 'id' | 'con
 		case 'MAIN_CAMERA':
 			return cameraChip(watchedDeviceState(control, 'camera', device), sessions.capture, fields)
 		case 'GUIDE_CAMERA':
-			return guideChip(sessions.guiding, watchedDeviceState(control, 'camera', device), fields)
+			return cameraChip(watchedDeviceState(control, 'camera', device), undefined, fields)
 		case 'MOUNT':
 			return mountChip(watchedDeviceState(control, 'mount', device), fields)
 		case 'FOCUSER':
@@ -494,6 +528,10 @@ export function roleChip(role: ChipRole, device: Pick<DeviceSummary, 'id' | 'con
 			return coverChip(watchedDeviceState(control, 'cover', device), fields)
 		case 'FLAT_PANEL':
 			return flatPanelChip(watchedDeviceState(control, 'flatPanel', device), fields)
+		case 'SAFETY_MONITOR':
+			return safetyMonitorChip(watchedDeviceState(control, 'safetyMonitor', device), fields, sessions.safetyArmed)
+		case 'WEATHER':
+			return weatherChip(watchedDeviceState(control, 'weather', device), fields)
 	}
 }
 
@@ -526,6 +564,8 @@ export const CHIP_ICONS: Readonly<Record<ChipRole, IconName>> = {
 	DOME: 'dome',
 	COVER: 'cover',
 	FLAT_PANEL: 'flatPanel',
+	SAFETY_MONITOR: 'safetyMonitor',
+	WEATHER: 'weather',
 }
 
 // Returns the icon of a role: the icon of its chip, else the icon of the device type it takes.
@@ -655,8 +695,9 @@ export interface RoleDetail {
 }
 
 // Returns the row of a role's assigned device for the details panel. A connected device says what it does and what it
-// reads, from its chip (see roleChip). One that is not connected says its role status in the tone its chip has, since the
-// Equipment Setup says it is in use, except a guide output, which is absent until its mount or camera connects.
+// reads, from its chip (see roleChip), a safety monitor whether it reads safe and a weather station its readings. One that
+// is not connected says its role status in the tone its chip has, since the Equipment Setup says it is in use, except a
+// guide output, which is absent until its mount or camera connects.
 export function roleDetail(role: EquipmentRole, status: AssignedStatus, device: Pick<DeviceSummary, 'id' | 'connectionId' | 'connected'> | undefined, control: Pick<ControlRuntime, 'watched' | 'states'>, sessions?: ChipSessions): RoleDetail {
 	if (!isChipRole(role)) return { state: roleValue(status), details: '' }
 	const chip = status === 'connected' ? roleChip(role, device, control, sessions) : absentChip(status)
@@ -689,6 +730,9 @@ export interface BarOperation {
 	readonly target?: string
 	// Short progress, such as "12/50 · 24%" or "2/5"; absent while it reports none.
 	readonly detail?: string
+	// Severity of the progress, for a session whose state can fail, such as guiding that lost its star; absent for the tone
+	// of a running operation.
+	readonly tone?: StatusTone
 	// Full description, shown as its title, such as "Move · 2/5 · Moving to 1100".
 	readonly title: string
 	// Whether the operation can be interrupted from the bar.
@@ -713,8 +757,8 @@ export function operationTarget(operation: Pick<OperationRecord, 'devices'>, dev
 }
 
 // Returns the running operations as the bar shows them, those it can interrupt first, each group in start order, each
-// named with its devices among devices. A guiding session counts once: its guideOutput.guiding is part of its
-// camera.guiding, which interrupts both.
+// named with its devices among devices. A capture shows its frames and a guiding session its state (guidingValue) as its
+// progress. A guiding session counts once: its guideOutput.guiding is part of its camera.guiding, which interrupts both.
 export function barOperations(operations: readonly OperationRecord[], { captures, guiding }: BarOperationSessions, abortable: (operation: OperationRecord) => boolean, devices: readonly ScopedDevice[] = []): BarOperation[] {
 	const runs = new Set(Object.values(guiding).map((session) => session.runOperationId))
 	const shown: BarOperation[] = []
@@ -724,12 +768,15 @@ export function barOperations(operations: readonly OperationRecord[], { captures
 
 		const [icon, label] = OPERATION_LABELS[operation.kind]
 		const capture = operation.kind === 'camera.capture' ? Object.values(captures).find((session) => session.operationId === operation.operationId) : undefined
+		const session = operation.kind === 'camera.guiding' ? Object.values(guiding).find((candidate) => candidate.operationId === operation.operationId) : undefined
+		const state = session && guidingValue(session)
 		const { progress } = operation
-		const detail = capture ? captureValue(capture).text : progress && progress.steps >= 1 ? `${progress.step}/${progress.steps}` : undefined
-		const full = progressText(progress) ?? detail
+		// A session guiding with no measured step yet says only its name.
+		const detail = capture ? captureValue(capture).text : state ? (state.text === label ? undefined : state.text) : progress && progress.steps >= 1 ? `${progress.step}/${progress.steps}` : undefined
+		const full = state ? detail : (progressText(progress) ?? detail)
 		const target = operationTarget(operation, devices)
 		const name = target ? `${label} of ${target}` : label
-		shown.push({ id: operation.operationId, icon, label, target, detail, title: full ? `${name} · ${full}` : name, abortable: abortable(operation) })
+		shown.push({ id: operation.operationId, icon, label, target, detail, tone: state?.tone, title: full ? `${name} · ${full}` : name, abortable: abortable(operation) })
 	}
 
 	return [...shown.filter((operation) => operation.abortable), ...shown.filter((operation) => !operation.abortable)]

@@ -33,8 +33,9 @@ import { abortOperation, type OperationAbortStores } from './abort'
 import { type BarOperation, type ChipValue, operationInterruption, type ScopedDevice, serverLinkLabel, type StatusTone } from './selectors'
 
 // Items of the status bar, as small as they can be: the server link is an icon alone while it is online and says its
-// state otherwise, each chip an icon and a short reading, its name and full reading in its title, each running
-// operation its icon, name, and progress, followed by its Abort, the armed safety monitor of the profile its icon and state,
+// state otherwise, each chip an icon and a short reading, its name and full reading in its title, its icon red while it
+// fails, as a device of the setup that is not connected, each running operation its icon, name, and progress, such as the
+// state of a guiding session, followed by its Abort, the armed safety monitor of the profile its icon and state,
 // the enabled Meridian Flip Monitor of the profile's mount its icon and status, the running Mount Remote Control listeners of that mount their protocols and clients, and each
 // Live Stacking session of the profile's connection what it stacked. A chip
 // opens its exact device in Equipment Control, or the page itself for a device missing from the connection. Every
@@ -143,12 +144,13 @@ interface StatusChipProps {
 	readonly measure?: boolean
 }
 
-// Icon and short reading of a device, a button opening it in Equipment Control.
+// Icon and short reading of a device, a button opening it in Equipment Control. The icon is red while the chip shows a
+// failure, which is all a disconnected device shows.
 export function StatusChip({ icon, label, name, value, device, measure }: StatusChipProps) {
 	const title = `${label}${name ? ` ${name}` : ''}: ${value.title}`
 	const content = (
 		<>
-			<Icon name={icon} className="size-3.5 text-ink-300" />
+			<Icon name={icon} className={cn('size-3.5', value.tone === 'error' ? TONE_CLASSES.error : 'text-ink-300')} />
 			{value.text && <span className={cn('max-w-44 truncate', TONE_CLASSES[value.tone])}>{value.text}</span>}
 		</>
 	)
@@ -317,13 +319,14 @@ interface OperationItemProps {
 	readonly online: boolean
 }
 
-// Icon, name, and progress of a running operation, followed by its Abort when it can be interrupted.
-export function OperationItem({ operation: { id, icon, label, target, detail, title, abortable }, online }: OperationItemProps) {
+// Icon, name, and progress of a running operation, the progress in its own tone when it has one, followed by its Abort
+// when it can be interrupted.
+export function OperationItem({ operation: { id, icon, label, target, detail, tone, title, abortable }, online }: OperationItemProps) {
 	return (
 		<span title={online ? title : `Server offline: last known operation · ${title}`} className={cn('flex flex-none items-center gap-2', online ? 'text-info' : 'text-ink-300')}>
 			<Icon name={icon} className="size-3.5 text-ink-300" />
 			{label}
-			{detail && <span className="tabular-nums">{detail}</span>}
+			{detail && <span className={cn('tabular-nums', online && tone && TONE_CLASSES[tone])}>{detail}</span>}
 			{abortable && <AbortButton id={id} label={target ? `${label} of ${target}` : label} inBar />}
 		</span>
 	)

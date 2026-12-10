@@ -54,14 +54,15 @@ import { EphemerisOfflineItem, LiveStackingItem, MeridianFlipItem, MountRemoteIt
 
 // Compact bar at the bottom of the window, visible from every workspace, showing everything the active profile has in
 // as little room as it can: the tab's link to the application server, a chip per device of the Equipment Setup's
-// roles, the device operations running on the profile's server connection, each with its Abort, Safety while it arms the
+// roles, the safety monitor and the weather station included, the device operations running on the profile's server
+// connection, guiding with its state among them, each with its Abort, Safety while it arms the
 // profile's safety monitor, the Meridian Flip Monitor of the profile's mount while it is enabled, the Mount Remote Control listeners of that mount while one runs, the
 // Live Stacking sessions of the profile's connection, which hold no device,
 // the offline switch of the ephemeris sources while it is on, its device failures, its warnings, such as a mount reporting
 // another site than the profile's, and the details button that lists
 // all of it. While the profile's server connection is open, every device the Equipment Setup assigns has a chip: a
 // connected one with what the profile asks of it, or none while the profile hides it, any other with its status in
-// words, even when hidden, kept in view first, since the setup says it is in use. A narrower bar shows fewer chips, by priority, and fewer operations, and counts the others
+// words, or a disconnected one its icon in red, even when hidden, kept in view first, since the setup says it is in use. A narrower bar shows fewer chips, by priority, and fewer operations, and counts the others
 // on the details button; the server link, Safety, the monitor, the listeners, the live stacking sessions, the offline switch, the failures, the warnings, and the first
 // operation are never left out. Every operation has its own Abort, through the same command as the page that started
 // it, and it interrupts that operation alone; a motion of the mount of the profile that no operation holds has one too.
@@ -175,7 +176,7 @@ export function StatusBar() {
 		const device = roleDevice(setup, role, devices)
 		const domeFollowing = role === 'DOME' && device !== undefined && domeSlaving.slavings[domeSlavingKey(device.connectionId, device.id)] !== undefined
 		const focuserCompensating = role === 'FOCUSER' && device !== undefined && focusCompensation.compensations[focusCompensationKey(device.connectionId, device.id)] !== undefined
-		const value = deviceChip(role, status, device, control, { capture: role === 'MAIN_CAMERA' ? capture : undefined, guiding: role === 'GUIDE_CAMERA' ? session : undefined, domeFollowing, focuserCompensating }, preferences.fields)
+		const value = deviceChip(role, status, device, control, { capture: role === 'MAIN_CAMERA' ? capture : undefined, domeFollowing, focuserCompensating, safetyArmed: role === 'SAFETY_MONITOR' && arm !== undefined }, preferences.fields)
 		// A mount moved by an operation the driver does not report yet is moving too.
 		const moving = role === 'MOUNT' && status === 'connected' && device ? value.moving || mountMoving(mountState, running, device) : value.moving
 		chips.push({ id: role, icon: CHIP_ICONS[role], label: roleDefinition(role).label, name: equipmentOf(equipment, setup[role]?.equipmentId)?.name ?? device?.name ?? '', value: { ...value, moving }, active: (role === 'GUIDE_CAMERA' && !!session) || (role === 'MAIN_CAMERA' && !!capture), device })

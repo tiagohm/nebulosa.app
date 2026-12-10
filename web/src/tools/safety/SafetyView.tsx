@@ -1,6 +1,7 @@
 import type { OperationDevice, SafetyArm, SafetyArmRequest, SafetyStep } from 'api'
 import { type ReactNode, useEffect } from 'react'
 import { useSnapshot } from 'valtio'
+import { controlRuntime, watchedDeviceState } from '../../equipment-control/control'
 import { DeviceLink } from '../../equipment-control/DeviceLink'
 import { SAFETY_MONITOR_ROLE_BLOCKERS } from '../../equipment/equipment'
 import { EquipmentSetupButton } from '../../equipment/EquipmentSetupButton'
@@ -24,7 +25,8 @@ import { SafetyPanel } from './SafetyPanel'
 // it, the steps of the latest shutdown, and the recent transitions; the contextual panel Safety Policy (SafetyPanel.tsx)
 // holds the policy and the devices a shutdown commands. This view owns the workspace actions Arm and Disarm. Arm sends the
 // monitor, the MOUNT, DOME, and COVER, the MAIN_CAMERA and GUIDE_CAMERA of the setup, and the policy the profile remembers
-// for the monitor. The monitor is never chosen here: a missing or unavailable one is reported and Arm is disabled. Safety
+// for the monitor. The monitor is never chosen here: a missing or unavailable one is reported and Arm is disabled, and so
+// is a weather station standing in for the monitor (RoleDefinition.standIn) that does not judge its readings. Safety
 // is the server's, so changing profile, setup, or workspace, or closing the tab, leaves it armed with the devices it was
 // armed with; a restart of the server disarms it.
 
@@ -38,8 +40,10 @@ export function SafetyView() {
 	const guideCamera = useRoleDevice('GUIDE_CAMERA')
 	const profile = activeProfile(useSnapshot(profileState))
 	const state = useSnapshot(safetyState)
+	const control = useSnapshot(controlRuntime)
 	const device = monitor.device
-	const blocker = monitor.status === 'connected' ? undefined : SAFETY_MONITOR_ROLE_BLOCKERS[monitor.status]
+	const unjudged = device?.type === 'weather' && watchedDeviceState(control, 'weather', device)?.hasSafety !== true
+	const blocker = monitor.status !== 'connected' ? SAFETY_MONITOR_ROLE_BLOCKERS[monitor.status] : unjudged ? `${device.name} does not judge its readings.` : undefined
 	// The arm of the setup's monitor, also while its device is gone from the connection and the server keeps it armed.
 	const setup = activeSetup(profile)
 	const arm = setupSafetyArm(state.arms, setup.SAFETY_MONITOR?.equipmentId, device)
@@ -105,8 +109,8 @@ export function SafetyView() {
 					</div>
 					<EventsSection safetyKey={key} now={now} />
 					<Notice>
-						Once the monitor reads unsafe for the unsafe delay, Safety stops whatever holds the guarded devices (captures, guiding, Auto Focus, wizards, the Meridian Flip Executor) and shuts the observatory down in order. A disconnected monitor reads unsafe. Safe again, nothing reopens or resumes by itself,
-						and a restart of the server leaves Safety disarmed.
+						Once the monitor reads unsafe for the unsafe delay, Safety stops whatever holds the guarded devices (captures, guiding, Auto Focus, wizards, the Meridian Flip Executor) and shuts the observatory down in order. A disconnected monitor reads unsafe, and a weather station reads safe only while its
+						driver judges its readings safe. Safe again, nothing reopens or resumes by itself, and a restart of the server leaves Safety disarmed.
 					</Notice>
 				</div>
 			</div>

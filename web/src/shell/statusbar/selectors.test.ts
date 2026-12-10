@@ -300,7 +300,7 @@ describe('device chips', () => {
 		return runtime
 	}
 
-	const device = { id: 'd', connectionId: 'A', connected: true }
+	const device = { id: 'd', connectionId: 'A', connected: true, type: 'wheel' as const }
 
 	test('a device that is not connected, absent, or unassigned has no chip', () => {
 		expect(roleChip('FILTER_WHEEL', { ...device, connected: false }, control('wheel', { position: 0, names: ['L'] }))).toBeUndefined()
@@ -573,7 +573,7 @@ describe('fitting chips', () => {
 })
 
 test('a guide camera reads as a main camera, from what its driver reports', () => {
-	const camera = { id: 'g', connectionId: 'A', connected: true }
+	const camera = { id: 'g', connectionId: 'A', connected: true, type: 'camera' as const }
 	const control = newControlRuntime()
 	control.watched = 'A'
 	control.states.camera.g = { connected: true, exposing: true, temperature: 5, cooler: { power: 30 } } as (typeof control.states.camera)[string]
@@ -593,6 +593,20 @@ test('a safety monitor says whether it reads safe, and whether the Safety tool a
 	expect(safetyMonitorChip({ safe: false }, [], true)).toMatchObject({ text: 'Unsafe', tone: 'error', state: 'Unsafe', readings: [{ label: 'Safety tool', value: 'Armed' }] })
 	expect(safetyMonitorChip({ safe: true }, [])).toMatchObject({ text: '', tone: 'idle' })
 	expect(safetyMonitorChip(undefined)).toMatchObject({ state: 'State not reported', readings: [] })
+})
+
+test('a weather station standing in for the safety monitor reads as its judgement, and as nothing while it judges none', () => {
+	const station = { id: 'ws', connectionId: 'A', connected: true, type: 'weather' as const }
+	const control = (hasSafety: boolean, safe: boolean) => {
+		const runtime = newControlRuntime()
+		runtime.watched = 'A'
+		runtime.states.weather.ws = { id: 'ws', connectionId: 'A', connected: true, hasSafety, safe }
+		return runtime
+	}
+
+	expect(roleChip('SAFETY_MONITOR', station, control(true, false), { safetyArmed: true }, ['status'])).toMatchObject({ text: 'Unsafe', tone: 'error', readings: [{ label: 'Safety tool', value: 'Armed' }] })
+	expect(roleChip('SAFETY_MONITOR', station, control(true, true), {}, ['status'])).toMatchObject({ text: 'Safe', tone: 'ok' })
+	expect(roleChip('SAFETY_MONITOR', station, control(false, false), {}, ['status'])).toMatchObject({ state: 'State not reported' })
 })
 
 test('a weather station shows the readings chosen that it reports, and all of them in its details', () => {

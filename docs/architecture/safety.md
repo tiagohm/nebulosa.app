@@ -2,7 +2,7 @@
 
 Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
-Safety watches the safety monitor of an observatory and, once the monitor has read unsafe for a delay, shuts the observatory down in order. It takes the guarded devices back from whatever holds them, then parks the mount, closes the cover, closes the dome or roll-off roof, and may warm the cameras up.
+Safety watches the safety monitor of an observatory, or a weather station that judges its own readings, and, once the monitor has read unsafe for a delay, shuts the observatory down in order. It takes the guarded devices back from whatever holds them, then parks the mount, closes the cover, closes the dome or roll-off roof, and may warm the cameras up.
 
 It is `SafetyService` (`api/src/safety.ts`), a long-lived service of the server. Its decisions from the readings are the pure reducer `api/src/safety.policy.ts`. In the web, the Safety tool (`web/src/tools/safety/`) arms it and shows it, and the status bar shows its state while it is armed.
 
@@ -13,7 +13,7 @@ An unattended night needs one authority that closes the observatory when rain or
 ## Relations
 
 - **What it watches**:
-    - a safety monitor (`safetyMonitor`), managed in [Equipment Control](equipment-control.md);
+    - a safety monitor (`safetyMonitor`), or a weather station (`weather`) that judges its readings, managed in [Equipment Control](equipment-control.md) and assigned to the safety monitor role of the Equipment Setup;
     - its connection, through the events of the server.
 - **What it commands**: the devices of the Equipment Setup it was armed with:
     - the mount, through the mount commands;
@@ -28,16 +28,16 @@ An unattended night needs one authority that closes the observatory when rain or
 - **Roll-off roof**: declared on the equipment of the dome in the Inventory ([Equipment Identity](equipment-identity.md)), with the mounts under it; the interlocks and the shutdown read it from there.
 - **Notifications**: its transitions become [Notifications](notifications.md).
 - **Persistence**: nothing of an arm is persisted.
-- **Weather station**: managed as a device, but Safety does not read it.
 
 ## Rules and Limitations
 
 - **Arming**:
-    - Safety is armed explicitly, once per physical safety monitor.
+    - Safety is armed explicitly, once per physical safety monitor; a weather station and the safety monitor its driver publishes are the same one.
+    - A weather station that does not judge its readings cannot be armed.
     - A restart of the server leaves it disarmed, and nothing re-arms it.
     - A tab, a profile, or a reload never arms or disarms it.
 - **Reading the monitor**:
-    - Only an explicit safe status reads safe.
+    - Only an explicit safe status reads safe; a weather station reads safe only while its driver judges its critical sensors safe, a judgement that keeps its last value when a read fails.
     - A disconnected or removed monitor reads unsafe, and so does the lost connection of an armed monitor.
     - A connection closed on request disarms the monitors it provided.
 - **When a shutdown starts**:

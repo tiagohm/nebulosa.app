@@ -497,6 +497,14 @@ export function safetyMonitorChip(state: Pick<SafetyMonitorState, 'safe'> | unde
 	return { ...chipReading({ status }, fields, state.safe ? 'ok' : 'error'), moving: false, title: `${status} · ${safetyTool} in the Safety tool`, state: status, readings: [{ label: 'Safety tool', value: safetyTool }] }
 }
 
+// Returns what the device of the SAFETY_MONITOR role reads: the state of a safety monitor, or the judgement of the weather
+// station standing in for one, undefined while the station judges nothing.
+function safetyReading(control: Pick<ControlRuntime, 'watched' | 'states'>, device: Pick<DeviceSummary, 'id' | 'connectionId' | 'type'> | undefined): Pick<SafetyMonitorState, 'safe'> | undefined {
+	if (device?.type !== 'weather') return watchedDeviceState(control, 'safetyMonitor', device)
+	const weather = watchedDeviceState(control, 'weather', device)
+	return weather?.hasSafety ? weather : undefined
+}
+
 // Returns a weather reading rounded to the given decimals, with its unit and an optional name before it, such as
 // "Wind 3.2 m/s", or undefined when the station does not report it or reports a non-finite one.
 function weatherText(value: number | undefined, decimals: number, unit: string, name?: string) {
@@ -562,7 +570,7 @@ export interface ChipSessions {
 // Returns the reading of the device of a role, from the control state of the watched connection, or undefined while no
 // device is assigned or present or its driver does not report it connected, for which the bar shows absentChip instead.
 // fields are the readings shown.
-export function roleChip(role: ChipRole, device: Pick<DeviceSummary, 'id' | 'connectionId' | 'connected'> | undefined, control: Pick<ControlRuntime, 'watched' | 'states'>, sessions: ChipSessions = {}, fields: readonly StatusChipField[] = DEFAULT_STATUS_CHIPS[role].fields): ChipValue | undefined {
+export function roleChip(role: ChipRole, device: Pick<DeviceSummary, 'id' | 'connectionId' | 'connected' | 'type'> | undefined, control: Pick<ControlRuntime, 'watched' | 'states'>, sessions: ChipSessions = {}, fields: readonly StatusChipField[] = DEFAULT_STATUS_CHIPS[role].fields): ChipValue | undefined {
 	if (!device?.connected) return undefined
 
 	switch (role) {
@@ -585,7 +593,7 @@ export function roleChip(role: ChipRole, device: Pick<DeviceSummary, 'id' | 'con
 		case 'FLAT_PANEL':
 			return flatPanelChip(watchedDeviceState(control, 'flatPanel', device), fields)
 		case 'SAFETY_MONITOR':
-			return safetyMonitorChip(watchedDeviceState(control, 'safetyMonitor', device), fields, sessions.safetyArmed)
+			return safetyMonitorChip(safetyReading(control, device), fields, sessions.safetyArmed)
 		case 'WEATHER':
 			return weatherChip(watchedDeviceState(control, 'weather', device), fields)
 	}
@@ -604,7 +612,7 @@ export function chipShown(visible: boolean, status: AssignedStatus): boolean {
 // Returns the chip of the device a role is assigned, as the bar shows it: the readings the profile chose (fields) while it
 // is connected, from the control state of the watched connection and the sessions that read through it, and otherwise
 // its status in words (absentChip).
-export function deviceChip(role: ChipRole, status: AssignedStatus, device: Pick<DeviceSummary, 'id' | 'connectionId' | 'connected'> | undefined, control: Pick<ControlRuntime, 'watched' | 'states'>, sessions: ChipSessions, fields: readonly StatusChipField[]): ChipValue {
+export function deviceChip(role: ChipRole, status: AssignedStatus, device: Pick<DeviceSummary, 'id' | 'connectionId' | 'connected' | 'type'> | undefined, control: Pick<ControlRuntime, 'watched' | 'states'>, sessions: ChipSessions, fields: readonly StatusChipField[]): ChipValue {
 	const reading = status === 'connected' ? roleChip(role, device, control, sessions, fields) : undefined
 	return reading ?? absentChip(status === 'connected' ? 'disconnected' : status)
 }
@@ -754,7 +762,7 @@ export interface RoleDetail {
 // reads, from its chip (see roleChip), a safety monitor whether it reads safe and a weather station its readings. One that
 // is not connected says its role status in the tone its chip has, since the Equipment Setup says it is in use, except a
 // guide output, which is absent until its mount or camera connects.
-export function roleDetail(role: EquipmentRole, status: AssignedStatus, device: Pick<DeviceSummary, 'id' | 'connectionId' | 'connected'> | undefined, control: Pick<ControlRuntime, 'watched' | 'states'>, sessions?: ChipSessions): RoleDetail {
+export function roleDetail(role: EquipmentRole, status: AssignedStatus, device: Pick<DeviceSummary, 'id' | 'connectionId' | 'connected' | 'type'> | undefined, control: Pick<ControlRuntime, 'watched' | 'states'>, sessions?: ChipSessions): RoleDetail {
 	if (!isChipRole(role)) return { state: roleValue(status), readings: [] }
 	const chip = status === 'connected' ? roleChip(role, device, control, sessions) : absentChip(status)
 	if (!chip) return { state: roleValue('disconnected'), readings: [] }

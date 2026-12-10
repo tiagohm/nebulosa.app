@@ -1,7 +1,7 @@
 import type { Device } from 'nebulosa/src/devices/indi/device'
 import { type ResourceReservation, resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import type { CameraCooling, WarmingPlan } from './cameracooling'
-import { type ClientResolver, type CommandAdmission, type CommandRefusal, type CommandSettlement, findDevice, refusal, resolveConnected } from './commands'
+import { type ClientResolver, type CommandAdmission, type CommandRefusal, type CommandSettlement, type DeviceContext, findDevice, refusal, resolveConnected } from './commands'
 import type { CoverCommands } from './covers'
 import type { DeviceRegistry, ManagedDeviceType } from './devices'
 import type { DomeCommands } from './domes'
@@ -14,11 +14,12 @@ import { armedSafety, evaluateSafety, type SafetyMemory, type SafetyState } from
 import type { ServerEvent } from './websocket'
 
 // Safety of the observatory: a long-lived, process-wide service that watches a safety monitor and, once it has read
-// unsafe for the unsafe delay of its policy, shuts the observatory down in order. It is armed explicitly for one safety
-// monitor with the devices it guards (the mount, the dome or roll-off roof, the cover, and the cameras of the Equipment
-// Setup) and the policy the operator chose, and nothing re-arms it after a restart. An unavailable monitor, disconnected
-// or removed, reads unsafe. A connection closed on request disarms the monitors it provided; a lost one leaves them armed,
-// reading unsafe.
+// unsafe for the unsafe delay of its policy, shuts the observatory down in order. The monitor is a safety monitor, or a
+// weather station that judges its readings itself (WEATHER_STATUS) and so reads safe only while its driver judges them
+// safe. It is armed explicitly for one monitor with the devices it guards (the mount, the dome or roll-off roof, the
+// cover, and the cameras of the Equipment Setup) and the policy the operator chose, and nothing re-arms it after a
+// restart. An unavailable monitor, disconnected or removed, reads unsafe. A connection closed on request disarms the
+// monitors it provided; a lost one leaves them armed, reading unsafe.
 //
 // A shutdown first takes the guarded devices back from whatever holds them, since a stop is a safety command: it stops
 // the guiding sessions on them cleanly, then cancels every operation holding one of them and revokes every reservation
@@ -174,8 +175,11 @@ export interface SafetySnapshot {
 // Notification published when an armed safety monitor changes or is disarmed (arm absent), and on every transition.
 export type SafetyEvent = { readonly type: 'safety:updated'; readonly connectionId: string; readonly deviceId: string; readonly arm?: SafetyArm } | { readonly type: 'safety:transition'; readonly transition: SafetyTransition }
 
-// Stable code of a refused safety request.
-export type SafetyErrorCode = 'notFound' | 'disconnected' | 'conflict'
+// Stable code of a refused safety request; noSafety is a weather station that does not judge its readings.
+export type SafetyErrorCode = 'notFound' | 'disconnected' | 'conflict' | 'noSafety'
+
+// Managed types Safety watches: a safety monitor, or a weather station that judges its readings.
+export type SafetyMonitorType = Extract<ManagedDeviceType, 'safetyMonitor' | 'weather'>
 
 // Command services a shutdown commands, under its reservation.
 export interface SafetyCommands {
@@ -302,6 +306,8 @@ interface ArmEntry {
 	readonly armId: string
 	readonly connectionId: string
 	readonly deviceId: string
+	// Managed type of the monitor.
+	readonly monitorType: SafetyMonitorType
 	// Resource key of the monitor, which no other arming may share.
 	readonly key: string
 	// Equipment the monitor resolved to when it was last present.
@@ -355,6 +361,18 @@ function sharesDevice(a: SafetyDevices, b: SafetyDevices) {
 	return guardedDevices(a).some((device) => others.some((other) => other.connectionId === device.connectionId && other.deviceId === device.deviceId))
 }
 
+// Returns the monitor of an arm on an open connection, absent when it is gone, and whether it reads safe now: connected
+// and reporting safe, and, for a weather station, judging its readings.
+function readMonitor(context: DeviceContext, connectionId: string, type: SafetyMonitorType, deviceId: string): { readonly monitor?: Device; readonly safe: boolean } {
+	if (type === 'weather') {
+		const weather = findDevice(context, connectionId, 'weather', deviceId)
+		return { monitor: weather, safe: weather?.connected === true && weather.hasSafety && weather.safe }
+	}
+
+	const monitor = findDevice(context, connectionId, 'safetyMonitor', deviceId)
+	return { monitor, safe: monitor?.connected === true && monitor.safe }
+}
+
 // Returns the reason of a refusal or of a failed operation record.
 function reasonOf(outcome: { readonly error?: string; readonly reason?: string }) {
 	return outcome.error ?? outcome.reason ?? 'The command failed'
@@ -387,13 +405,16 @@ export class SafetyService implements Disposable {
 		return { arms: Array.from(this.#arms.values(), (entry) => this.#arm(entry)) }
 	}
 
-	// Arms a connected safety monitor with the devices it guards and its policy, and responds 200 with SafetyArm. A monitor
-	// already armed through the same ids answers itself unchanged. Responds 404 for an unknown monitor, 409 disconnected,
-	// and 409 conflict when the same physical monitor is armed through another connection or id.
+	// Arms a connected safety monitor, or weather station, with the devices it guards and its policy, and responds 200 with
+	// SafetyArm. A monitor already armed through the same ids answers itself unchanged. Responds 404 for an unknown monitor,
+	// 409 disconnected, 409 noSafety for a weather station that does not judge its readings, and 409 conflict when the same
+	// physical monitor is armed through another connection or id, a weather station and its safety monitor included.
 	arm(connectionId: string, deviceId: string, { policy, ...devices }: SafetyArmRequest, now: number = Date.now()): Response {
-		const resolved = resolveConnected(this, connectionId, 'safetyMonitor', deviceId, 'Safety monitor')
+		const monitorType: SafetyMonitorType = findDevice(this, connectionId, 'weather', deviceId) ? 'weather' : 'safetyMonitor'
+		const resolved = resolveConnected(this, connectionId, monitorType, deviceId, monitorType === 'weather' ? 'Weather station' : 'Safety monitor')
 		if (!resolved.ok) return errorResponse(resolved.error, resolved.status, resolved.code)
 		const monitor = resolved.device
+		if (monitorType === 'weather' && 'hasSafety' in monitor && !monitor.hasSafety) return errorResponse('This weather station does not judge its readings', 409, 'noSafety' satisfies SafetyErrorCode)
 		const key = resourceKey(monitor)
 		const armed = this.#arms.get(key)
 
@@ -402,9 +423,9 @@ export class SafetyService implements Disposable {
 			return errorResponse('This safety monitor is already armed through another connection', 409, 'conflict' satisfies SafetyErrorCode)
 		}
 
-		const safe = monitor.connected && monitor.safe
+		const { safe } = readMonitor(this, connectionId, monitorType, deviceId)
 		const equipmentId = this.enclosures.equipment.equipmentOf(monitor, connectionId)
-		const entry: ArmEntry = { armId: Bun.randomUUIDv7(), connectionId, deviceId, key, ...(equipmentId !== undefined && { equipmentId }), devices, policy, policyRevision: 1, memory: armedSafety(safe, now), safe, available: monitor.connected, steps: [], transitions: [] }
+		const entry: ArmEntry = { armId: Bun.randomUUIDv7(), connectionId, deviceId, monitorType, key, ...(equipmentId !== undefined && { equipmentId }), devices, policy, policyRevision: 1, memory: armedSafety(safe, now), safe, available: monitor.connected, steps: [], transitions: [] }
 		this.#arms.set(key, entry)
 		this.#timer ??= setInterval(() => this.#tick(), this.options.tickInterval)
 		this.#publishArm(entry)
@@ -457,7 +478,8 @@ export class SafetyService implements Disposable {
 	// connection closed on request disarms the monitors it provided.
 	consume(event: ServerEvent) {
 		switch (event.type) {
-			case 'safetyMonitor:updated': {
+			case 'safetyMonitor:updated':
+			case 'weather:updated': {
 				const entry = this.#find(event.state.connectionId, event.state.id)
 				if (entry) this.#evaluate(entry)
 				break
@@ -497,9 +519,8 @@ export class SafetyService implements Disposable {
 
 	// Reads the monitor of an arm and advances its state; a new unsafe episode starts its shutdown.
 	#evaluate(entry: ArmEntry, now: number = Date.now()) {
-		const monitor = findDevice(this, entry.connectionId, 'safetyMonitor', entry.deviceId)
+		const { monitor, safe } = readMonitor(this, entry.connectionId, entry.monitorType, entry.deviceId)
 		const available = monitor?.connected === true
-		const safe = monitor?.connected === true && monitor.safe
 		// A present monitor names its equipment as it resolves now; a gone one keeps the last it resolved to.
 		const equipmentId = monitor ? this.enclosures.equipment.equipmentOf(monitor, entry.connectionId) : entry.equipmentId
 		const { memory, shutdown } = evaluateSafety(entry.memory, safe, entry.policy, now)

@@ -6,6 +6,7 @@ import type { CaptureSession } from './captures'
 import type { ConnectRequest, ConnectionStatus } from './connection'
 import type { DarkLibraryWizardSessionSummary } from './darklibrarywizard'
 import type { DarvSessionSummary } from './darv'
+import type { WeatherState } from './devices'
 import type { FlatWizardSessionSummary } from './flatwizard'
 import type { FocusCompensationEndReason } from './focuscompensation'
 import type { GuidingEventRecord, GuidingSessionSummary } from './guiding'
@@ -70,7 +71,7 @@ export type NotificationTarget =
 
 // What a notification is about.
 export interface NotificationSource {
-	// Service that reported the occurrence: connection, capture, liveStacking, autofocus, tppa, ipolar, mountPointing, targetCentering, flatWizard, darkLibraryWizard, calibrationLibrary, spiceKernels, guiding, darv, meridianFlip (the Monitor and the Executor), safety, mountLimits, domeSlaving, focusCompensation, matchedFlats, operation, or indi (a global message of an INDI server).
+	// Service that reported the occurrence: connection, capture, liveStacking, autofocus, tppa, ipolar, mountPointing, targetCentering, flatWizard, darkLibraryWizard, calibrationLibrary, spiceKernels, guiding, darv, meridianFlip (the Monitor and the Executor), safety, weather, mountLimits, domeSlaving, focusCompensation, matchedFlats, operation, or indi (a global message of an INDI server).
 	readonly kind: string
 	// Id of the connection involved; absent for an application-wide notification.
 	readonly connectionId?: string
@@ -236,6 +237,9 @@ export class NotificationClassifier {
 	readonly #flipArmed = new Set<string>()
 	// Mounts with a meridian flip running, by flipKey.
 	readonly #flipRunning = new Set<string>()
+	// Judgement of each weather station, by weatherKey: whether it last read safe, absent while it judges nothing
+	// (disconnected or not judging its readings), and the unsafe episodes it had, which key its notifications.
+	readonly #weathers = new Map<string, { readonly judged?: boolean; readonly episode: number }>()
 
 	// Creates the classifier; deviceName names the devices of operations, which carry only ids.
 	constructor(readonly deviceName: DeviceNameResolver = () => undefined) {}
@@ -283,6 +287,8 @@ export class NotificationClassifier {
 				return this.#meridianFlip(event.transition)
 			case 'safety:transition':
 				return this.#safety(event.transition)
+			case 'weather:updated':
+				return this.#weather(event.state)
 			case 'domeSlaving:ended':
 				return event.reason === 'disabled' || event.reason === 'released'
 					? []
@@ -373,6 +379,22 @@ export class NotificationClassifier {
 			default:
 				return []
 		}
+	}
+
+	// Warns once a weather station that judges its readings turns from safe to unsafe, whether Safety watches it or not;
+	// a station already unsafe when it starts judging, or one that stops judging, gives none.
+	#weather(state: WeatherState): NotificationDraft[] {
+		const { connectionId, id } = state
+		const key = weatherKey(connectionId, id)
+		const last = this.#weathers.get(key)
+		const judged = state.connected && state.hasSafety ? state.safe : undefined
+		const unsafe = last?.judged === true && judged === false
+		const episode = (last?.episode ?? 0) + (unsafe ? 1 : 0)
+		this.#weathers.set(key, { ...(judged !== undefined && { judged }), episode })
+		if (!unsafe) return []
+		const name = this.deviceName(connectionId, id) ?? 'The weather station'
+		const source: NotificationSource = { kind: 'weather', connectionId, endpoint: this.#endpoints.get(connectionId), deviceId: id }
+		return [{ key: `weather:${key}:${this.#epoch}:${episode}`, level: 'warning', code: 'weather.unsafe', title: 'Weather unsafe', message: `${name} judges the conditions unsafe.`, source, target: { kind: 'equipment', connectionId, deviceId: id } }]
 	}
 
 	// Reports the transitions of an armed safety monitor the operator must know about: unsafe, with the shutdown starting
@@ -769,6 +791,11 @@ export class NotificationClassifier {
 
 // Key of a mount among the flips the classifier follows: its connection and exact device id.
 function flipKey(connectionId: string, deviceId: string) {
+	return JSON.stringify([connectionId, deviceId])
+}
+
+// Key of a weather station among the judgements the classifier follows: its connection and exact device id.
+function weatherKey(connectionId: string, deviceId: string) {
 	return JSON.stringify([connectionId, deviceId])
 }
 

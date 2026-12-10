@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import type { DeviceSummary } from 'api'
 import { proxy } from 'valtio'
-import { type DeviceState, handleDeviceEvent, refreshDevices, roleDevice, roleHost, roleStatus, roleSwitch, switchDevice, switchSetup, watchServer } from './equipment'
+import { type DeviceState, handleDeviceEvent, refreshDevices, roleCandidates, roleDevice, roleHost, roleStatus, roleSwitch, switchDevice, switchSetup, watchServer } from './equipment'
 
 const fetchSpy = spyOn(globalThis, 'fetch')
 
@@ -75,24 +75,46 @@ describe('role devices by equipment', () => {
 describe('hosted safety monitor', () => {
 	const setup = { SAFETY_MONITOR: { equipmentId: 'eq-ws' }, WEATHER: { equipmentId: 'eq-ws' } }
 
-	test('follows the weather station that carries it until the station lists it', () => {
+	test('a weather station stands in for its safety monitor until it lists one', () => {
 		const station = device('ws', false, 's1', 'weather', 'eq-ws')
 		const state = { devices: [station], pending: {}, errors: {} }
 
-		expect(roleDevice(setup, 'SAFETY_MONITOR', state)).toBeUndefined()
-		expect(roleHost(setup, 'SAFETY_MONITOR', state)).toBe(station)
+		expect(roleDevice(setup, 'SAFETY_MONITOR', state)).toBe(station)
+		expect(roleHost(setup, 'SAFETY_MONITOR', state)).toBeUndefined()
 		expect(roleSwitch(setup, 'SAFETY_MONITOR', state)).toBe(station)
 		expect(roleStatus(setup, 'SAFETY_MONITOR', state)).toBe('disconnected')
 		expect(roleStatus(setup, 'SAFETY_MONITOR', { ...state, pending: { ws: 'connect' as const } })).toBe('connecting')
 		expect(roleStatus(setup, 'SAFETY_MONITOR', { ...state, errors: { ws: 'boom' } })).toBe('error')
-		// Connected without a safety status, the station carries none.
-		expect(roleStatus(setup, 'SAFETY_MONITOR', { ...state, devices: [{ ...station, connected: true }] })).toBe('unavailable')
+		// Connected without a safety status, the station is the monitor itself.
+		expect(roleStatus(setup, 'SAFETY_MONITOR', { ...state, devices: [{ ...station, connected: true }] })).toBe('connected')
 
 		const monitor = device('ws-safety', true, 's1', 'safetyMonitor', 'eq-ws', 'ws')
 		const listed = { ...state, devices: [{ ...station, connected: true }, monitor] }
-		expect(roleHost(setup, 'SAFETY_MONITOR', listed)).toBeUndefined()
+		expect(roleDevice(setup, 'SAFETY_MONITOR', listed)).toBe(monitor)
 		expect(roleSwitch(setup, 'SAFETY_MONITOR', listed)).toBe(monitor)
 		expect(roleStatus(setup, 'SAFETY_MONITOR', listed)).toBe('connected')
+	})
+
+	test('a station is a candidate for the safety monitor only while it lists none', () => {
+		const station = device('ws', true, 's1', 'weather', 'eq-ws')
+		const monitor = device('ws-safety', true, 's1', 'safetyMonitor', 'eq-ws', 'ws')
+		const standalone = device('sm', false, 's1', 'safetyMonitor')
+
+		expect(roleCandidates('SAFETY_MONITOR', { devices: [station, standalone] })).toEqual([station, standalone])
+		expect(roleCandidates('SAFETY_MONITOR', { devices: [station, monitor, standalone] })).toEqual([monitor, standalone])
+		expect(roleCandidates('WEATHER', { devices: [station, monitor] })).toEqual([station])
+	})
+
+	test('follows the dome that carries it until the dome lists it', () => {
+		const dome = device('dm', false, 's1', 'dome', 'eq-dm')
+		const domeSetup = { SAFETY_MONITOR: { equipmentId: 'eq-dm' } }
+		const state = { devices: [dome], pending: {}, errors: {} }
+
+		expect(roleDevice(domeSetup, 'SAFETY_MONITOR', state)).toBeUndefined()
+		expect(roleHost(domeSetup, 'SAFETY_MONITOR', state)).toBe(dome)
+		expect(roleStatus(domeSetup, 'SAFETY_MONITOR', state)).toBe('disconnected')
+		// Connected without a safety status, the dome carries none.
+		expect(roleStatus(domeSetup, 'SAFETY_MONITOR', { ...state, devices: [{ ...dome, connected: true }] })).toBe('unavailable')
 	})
 
 	test('only a safety monitor role is hosted, and never by another interface', () => {

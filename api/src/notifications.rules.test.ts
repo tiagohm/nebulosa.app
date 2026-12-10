@@ -353,6 +353,34 @@ describe('safety', () => {
 	})
 })
 
+describe('weather', () => {
+	function reading(safe: boolean, hasSafety = true, connected = true): ServerEvent {
+		return { type: 'weather:updated', state: { connectionId: 'c', id: 'ws', connected, hasSafety, safe: connected && hasSafety && safe } }
+	}
+
+	test('a station that judges its readings turning unsafe is a warning, once per episode, armed or not', () => {
+		const classifier = new NotificationClassifier((_, deviceId) => (deviceId === 'ws' ? 'Weather Simulator' : undefined))
+		expect(classifier.classify(reading(true))).toEqual([])
+		const [first] = classifier.classify(reading(false))
+		expect(first).toMatchObject({ level: 'warning', code: 'weather.unsafe', message: 'Weather Simulator judges the conditions unsafe.', target: { kind: 'equipment', connectionId: 'c', deviceId: 'ws' }, source: { kind: 'weather', connectionId: 'c', deviceId: 'ws' } })
+		expect(classifier.classify(reading(false))).toEqual([])
+		expect(classifier.classify(reading(true))).toEqual([])
+		const [second] = classifier.classify(reading(false))
+		expect(second.key).not.toBe(first.key)
+	})
+
+	test('a station already unsafe when it starts judging, or that stops judging, is quiet', () => {
+		const classifier = new NotificationClassifier(() => undefined)
+		expect(classifier.classify(reading(false))).toEqual([])
+		expect(classifier.classify(reading(true))).toEqual([])
+		expect(classifier.classify(reading(false, false))).toEqual([])
+		expect(classifier.classify(reading(false))).toEqual([])
+		expect(classifier.classify(reading(true))).toEqual([])
+		expect(classifier.classify(reading(true, true, false))).toEqual([])
+		expect(classifier.classify(reading(false))).toEqual([])
+	})
+})
+
 describe('dome slaving', () => {
 	test('an end that was not asked for is a warning opening the dome, and disabling it is quiet', () => {
 		const classifier = new NotificationClassifier(() => undefined)

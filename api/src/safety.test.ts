@@ -128,7 +128,7 @@ async function setup(options: Partial<SafetyOptions> = {}, guiding: SafetyComman
 	}
 
 	const devices = { mount: { connectionId: id, deviceId: mountId }, dome: { connectionId: id, deviceId: domeId }, cover: { connectionId: id, deviceId: coverId }, cameras: [{ connectionId: id, deviceId: cameraId }] }
-	return { id, client, operations, mounts, domes, indi, safety, events, mount, dome, cover, camera, monitor, monitorId, condition, arm, transitions, open, devices, declareRoof, secondMonitor }
+	return { id, manager, client, operations, mounts, domes, indi, safety, events, mount, dome, cover, camera, monitor, monitorId, condition, arm, transitions, open, devices, declareRoof, secondMonitor }
 }
 
 // Resolves the final state of an admitted command.
@@ -271,6 +271,35 @@ test('a disconnected monitor reads unsafe, disarming stops watching, and arming 
 	expect(safety.disarm(id, monitorId).status).toBe(204)
 	expect(safety.snapshot().arms).toEqual([])
 	expect(safety.updatePolicy(id, monitorId, { policy, expectedRevision: 1 }).status).toBe(404)
+}, 60000)
+
+test('a weather station that judges its readings is armed as its monitor, and its safety monitor is the same one', async () => {
+	const { id, manager, client, safety, arm, transitions, devices } = await setup()
+	const policy = { ...POLICY, unsafeDelay: 3600 }
+	const weatherId = manager.devices.list(client).find((device) => device.type === 'weather')!.id
+	manager.devices.switch(client, weatherId, true)
+	const weather = manager.devices.device(client, 'weather', weatherId)!
+	await waitUntil(() => weather.connected && weather.hasSafety && weather.safe)
+
+	expect(await safety.arm(id, weatherId, { ...devices, policy }).json()).toMatchObject({ deviceId: weatherId, safe: true, available: true, state: 'safe' })
+	await waitUntil(() => manager.devices.list(client).some((device) => device.type === 'safetyMonitor' && device.hardwareId === weather.hardwareId))
+	const proxyId = manager.devices.list(client).find((device) => device.type === 'safetyMonitor' && device.hardwareId === weather.hardwareId)!.id
+	const conflict = safety.arm(id, proxyId, { ...devices, policy })
+	expect(conflict.status).toBe(409)
+	expect(await conflict.json()).toMatchObject({ code: 'conflict' })
+
+	client.sendNumber({ device: weather.name, name: 'SIMULATOR_WEATHER', elements: { WEATHER_RAIN_HOUR: 1 } })
+	await waitUntil(() => arm()?.safe === false)
+	expect(arm()).toMatchObject({ state: 'unsafePending', available: true })
+	expect(transitions()).toEqual([])
+
+	// A station that stops judging its readings cannot be armed.
+	safety.disarm(id, weatherId)
+	client.handler.delProperty?.(client, { device: weather.name, name: 'WEATHER_STATUS' })
+	expect(weather.hasSafety).toBeFalse()
+	const refused = safety.arm(id, weatherId, { ...devices, policy })
+	expect(refused.status).toBe(409)
+	expect(await refused.json()).toMatchObject({ code: 'noSafety' })
 }, 60000)
 
 test('an armed monitor refuses opening its dome while unsafe, never closing it, and nothing once disarmed', async () => {

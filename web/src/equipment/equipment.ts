@@ -301,16 +301,24 @@ export async function switchSetup(state: DeviceState, setup: Readonly<EquipmentS
 }
 
 // Returns the device of a role among the watched connection's devices: the interface of the role's type of the device
-// that resolves to the equipment assigned to it.
+// that resolves to the equipment assigned to it, else the interface of its stand-in type (RoleDefinition.standIn), such
+// as the weather station standing in for a safety monitor its driver does not publish.
 export function roleDevice(setup: Readonly<EquipmentSetup>, role: EquipmentRole, state: Pick<DeviceView, 'devices'>): DeviceSummary | undefined {
 	const equipmentId = setup[role]?.equipmentId
 	if (equipmentId === undefined) return undefined
-	const { deviceType } = roleDefinition(role)
-	return state.devices.find((d) => d.equipmentId === equipmentId && d.type === deviceType)
+	const { deviceType, standIn } = roleDefinition(role)
+	return state.devices.find((d) => d.equipmentId === equipmentId && d.type === deviceType) ?? (standIn && state.devices.find((d) => d.equipmentId === equipmentId && d.type === standIn))
+}
+
+// Returns the devices of the watched connection a role can be assigned: those of its type, and those of its stand-in type
+// whose physical device lists none of its type.
+export function roleCandidates(role: EquipmentRole, state: Pick<DeviceView, 'devices'>): DeviceSummary[] {
+	const { deviceType, standIn } = roleDefinition(role)
+	return state.devices.filter((d) => d.type === deviceType || (d.type === standIn && !state.devices.some((other) => other.type === deviceType && other.hardwareId === d.hardwareId)))
 }
 
 // Device types the server lists only while the physical device that carries them reports them, which an INDI driver
-// does only once connected: the safety status of a weather station or a dome, while a standalone safety monitor is
+// does only once connected: the safety status of a dome, or of a weather station, while a standalone safety monitor is
 // listed connected or not.
 const HOSTED_TYPES: ReadonlySet<DeviceSummary['type']> = new Set(['safetyMonitor'])
 
@@ -318,9 +326,9 @@ const HOSTED_TYPES: ReadonlySet<DeviceSummary['type']> = new Set(['safetyMonitor
 const INTERFACE_TYPES: ReadonlySet<DeviceSummary['type']> = new Set(['guideOutput', 'dewHeater', 'safetyMonitor'])
 
 // Returns the device that carries the hosted interface of a role while the server does not list that interface: a
-// device of another type that resolves to the assigned equipment, such as the weather station whose safety status the
-// safety monitor is, disconnected or connected without it. Undefined while the role's device is listed, for a role whose
-// type is not hosted, or when no such device is on the watched connection.
+// device of another type that resolves to the assigned equipment, such as the dome whose safety status the safety
+// monitor is, disconnected or connected without it. Undefined while the role's device, or its stand-in, is listed, for a
+// role whose type is not hosted, or when no such device is on the watched connection.
 export function roleHost(setup: Readonly<EquipmentSetup>, role: EquipmentRole, state: Pick<DeviceView, 'devices'>): DeviceSummary | undefined {
 	const equipmentId = setup[role]?.equipmentId
 	if (equipmentId === undefined || !HOSTED_TYPES.has(roleDefinition(role).deviceType) || roleDevice(setup, role, state)) return undefined
@@ -341,7 +349,8 @@ export function roleStatus(setup: Readonly<EquipmentSetup>, role: EquipmentRole,
 	if (setup[role] === undefined) return 'notSelected'
 
 	const device = roleSwitch(setup, role, state)
-	if (!device || (device.connected && device.type !== roleDefinition(role).deviceType)) return 'unavailable'
+	const { deviceType, standIn } = roleDefinition(role)
+	if (!device || (device.connected && device.type !== deviceType && device.type !== standIn)) return 'unavailable'
 
 	const { id } = device
 	const pending = state.pending[id]

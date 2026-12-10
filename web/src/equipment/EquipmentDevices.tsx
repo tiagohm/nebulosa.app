@@ -1,6 +1,7 @@
 import type { DeviceSummary } from 'api'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
 import { operationsEndedBy, operationsState } from '../operations'
 import { assignEquipment, profileState } from '../profile/profile'
 import { Button } from '../ui/Button'
@@ -11,7 +12,7 @@ import { LinkButton } from '../ui/LinkButton'
 import { SectionHeading } from '../ui/SectionHeading'
 import { Select } from '../ui/Select'
 import { StatusBadge, type StatusTone } from '../ui/StatusBadge'
-import { type DeviceView, deviceState, openInventory, openNewEquipment, ROLE_STATUS_LABELS, type RoleStatus, roleDevice, roleHost, roleStatus, roleSwitch, switchDevice } from './equipment'
+import { type DeviceView, deviceState, openInventory, openNewEquipment, ROLE_STATUS_LABELS, type RoleStatus, roleCandidates, roleDevice, roleHost, roleStatus, roleSwitch, switchDevice } from './equipment'
 import { deviceResolution, equipmentOf, inventoryState } from './inventory'
 import { conflictingRole, type EquipmentRole, type EquipmentSetup, type RoleDefinition, roleDefinition, ROLE_GROUPS, ROLES } from './roles'
 
@@ -117,7 +118,10 @@ function RoleRow({ definition, setup, runtime, device, host, status, error, offl
 	const serverOpen = offlineReason === undefined
 	const assigned = setup[role]?.equipmentId
 	const record = equipmentOf(equipment, assigned)
-	const candidates = runtime.devices.filter((d) => d.type === deviceType)
+	const candidates = roleCandidates(role, runtime)
+	const control = useSnapshot(controlRuntime)
+	// A weather station standing in for a safety monitor that, connected, does not judge its readings.
+	const unjudged = role === 'SAFETY_MONITOR' && device?.type === 'weather' && device.connected && watchedDeviceState(control, 'weather', device)?.hasSafety === false
 	// Device the role's Connect and Disconnect switch.
 	const switched = device ?? host
 	// The assigned equipment stays selectable while no device is it, so the assignment is shown and can be replaced or cleared.
@@ -186,6 +190,7 @@ function RoleRow({ definition, setup, runtime, device, host, status, error, offl
 			return { text: `Not found on this connection; ${record?.name ?? 'the equipment'} stays assigned until you change it. `, ...(assigned !== undefined && { link: { label: 'Link a device to it', open: () => openInventory(deviceState, assigned) } }) }
 		}
 
+		if (unjudged) return { text: `${device.name} does not judge its readings, so Safety cannot watch it.` }
 		if (candidates.length === 0) return { text: deviceType === 'guideOutput' ? 'None yet: guide outputs appear once their mount or camera connects.' : 'No devices of this kind on this connection.' }
 		if (!noneLinked || device) return undefined
 		const text = deviceType === 'guideOutput' ? 'No mount or camera of these guide outputs is linked to an equipment yet. ' : 'No device of this kind is linked to an equipment yet. '

@@ -2,8 +2,8 @@ import type { WeatherState } from 'api'
 import { formatFixed, formatTemperature } from '../format'
 
 // Readings of a weather station as the application lists them: in Equipment Control and in the details of the status
-// bar. A reading the station does not report is left out, and none is ever compared with a threshold: only a safety
-// monitor says whether the sky is safe.
+// bar. A reading the station does not report is left out, and none is ever compared with a threshold by the application:
+// the station says whether it is safe only when its driver judges its critical sensors against its own limits.
 
 // Readings listed, in display order, related readings together: label and the formatted value, absent when the station does
 // not report it.
@@ -22,6 +22,12 @@ const WEATHER_READINGS: readonly (readonly [label: string, format: (state: Weath
 	['Wind direction', (w) => (w.windDirection === undefined ? undefined : `${formatFixed(w.windDirection, 0)}°`)],
 	['Seeing', (w) => (w.starFWHM === undefined ? undefined : `${formatFixed(w.starFWHM, 2)}″`)],
 ]
+
+// Returns the judgement of a station's driver as a word, Safe or Unsafe, or undefined when its driver does not judge its
+// sensors.
+export function weatherSafety(state: Pick<WeatherState, 'hasSafety' | 'safe'>): 'Safe' | 'Unsafe' | undefined {
+	return state.hasSafety ? (state.safe ? 'Safe' : 'Unsafe') : undefined
+}
 
 // Returns the readings a station reports, in display order, each as its label and its value with the unit, such as
 // ["Humidity", "65%"]; empty while it reports none.

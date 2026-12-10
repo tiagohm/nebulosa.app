@@ -78,3 +78,15 @@ test('the INDI directory adds the identity of managed devices and the devices no
 	expect(groupActivity(groups[1], runtime.states, false)).toEqual({ label: 'Available', tone: 'idle' })
 	expect(groupActivity(groups[1], runtime.states, true)).toEqual({ label: 'Busy', tone: 'active' })
 })
+
+test('a weather station whose driver judges its sensors says whether it is safe', () => {
+	const runtime = newControlRuntime()
+	const [station] = groupDevices([device('w', 'weather', 'Station')])
+
+	runtime.states.weather.w = { connectionId: 'c', id: 'w', connected: true, hasSafety: false, safe: false, temperature: 12 }
+	expect(groupActivity(station, runtime.states, false)).toEqual({ label: 'Connected', tone: 'idle' })
+	runtime.states.weather.w = { ...runtime.states.weather.w, hasSafety: true, safe: true }
+	expect(groupActivity(station, runtime.states, false)).toEqual({ label: 'Safe', tone: 'idle' })
+	runtime.states.weather.w = { ...runtime.states.weather.w, safe: false }
+	expect(groupActivity(station, runtime.states, false)).toEqual({ label: 'Unsafe', tone: 'warning' })
+})

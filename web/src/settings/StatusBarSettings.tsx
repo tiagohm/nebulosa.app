@@ -222,8 +222,8 @@ export function StatusBarSettings() {
 							</details>
 						)}
 				<Notice>
-					Unchecking a device hides its chip while it is connected. A device of the equipment setup that is not connected always has a chip, kept in view first: a disconnected one shows its icon in red, and any other says its status. A safety monitor that reads unsafe is kept in view first too. A chip with no
-					reading checked shows its icon alone. Guiding shows its state with the running operations, apart from the guide camera. The details button lists every device with its full reading.
+					Unchecking a device hides its chip while it is connected. A device of the equipment setup that is not connected always has a chip, kept in view first: a disconnected one shows its icon in red, and any other says its status. A safety monitor or a weather station that reads unsafe is kept in view
+					first too, saying so even with its status unchecked. A chip with no reading checked shows its icon alone. Guiding shows its state with the running operations, apart from the guide camera. The details button lists every device with its full reading.
 				</Notice>
 			</section>
 		</div>

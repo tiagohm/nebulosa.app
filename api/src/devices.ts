@@ -473,6 +473,10 @@ export interface DewHeaterState extends DeviceStateBase {
 // Readings of a weather station as reported to clients. A sensor the station does not report is absent, never 0; each
 // reading is whatever the station measured, never compared with any threshold.
 export interface WeatherState extends DeviceStateBase {
+	// Whether the driver judges its critical sensors against its own safe ranges (INDI WEATHER_STATUS).
+	readonly hasSafety: boolean
+	// Whether the driver judges every critical sensor safe; false while disconnected or without hasSafety.
+	readonly safe: boolean
 	// Ambient temperature, degrees Celsius; absent when not reported.
 	readonly temperature?: number
 	// Fraction of the sky covered by cloud, percent in [0, 100].
@@ -791,7 +795,7 @@ export function dewHeaterState(heater: DewHeater, connectionId: string): DewHeat
 // Weather sensors published with a weather state, each in the unit of WeatherState.
 const WEATHER_READINGS = ['temperature', 'cloudCover', 'dewPoint', 'humidity', 'pressure', 'rainRate', 'skyBrightness', 'skyQuality', 'skyTemperature', 'starFWHM', 'windGust', 'windSpeed'] as const
 
-// Returns the readings of a weather station, attributed to its connection.
+// Returns the readings of a weather station and the judgement of its driver, attributed to its connection.
 export function weatherState(weather: Weather, connectionId: string): WeatherState {
 	const readings: Partial<Record<(typeof WEATHER_READINGS)[number], number>> = {}
 
@@ -803,7 +807,7 @@ export function weatherState(weather: Weather, connectionId: string): WeatherSta
 	const direction = weather.windDirection
 	const windDirection = direction === undefined || !Number.isFinite(direction) ? undefined : ((((direction * 180) / Math.PI) % 360) + 360) % 360
 
-	return { connectionId, id: weather.id, connected: weather.connected, ...readings, ...(windDirection !== undefined && { windDirection }), ...(weather.updatePeriod && { updatePeriod: range(weather.updatePeriod) }) }
+	return { connectionId, id: weather.id, connected: weather.connected, hasSafety: weather.hasSafety, safe: weather.connected && weather.hasSafety && weather.safe, ...readings, ...(windDirection !== undefined && { windDirection }), ...(weather.updatePeriod && { updatePeriod: range(weather.updatePeriod) }) }
 }
 
 // Returns the safety status of a safety monitor, attributed to its connection.

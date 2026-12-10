@@ -4,6 +4,7 @@ import { formatDeclination, formatRightAscension } from '../sky/format'
 import { type ControlStates, deviceStateOf } from './control'
 import { DEVICE_TYPE_LABELS, type DeviceGroup } from './groups'
 import { coverStateWord, domeMoving, domeStateWord, guideOutputStateWord, motionWord, mountStateWord, SHUTTER_LABELS, slotLabel } from './lexicon'
+import { weatherSafety } from './weather'
 
 // What the header of a device in Equipment Control shows besides its name: the one live reading of its main
 // interface, large enough to read at arm's length, the stops of the motions its interfaces report, so stopping a
@@ -88,8 +89,12 @@ export function readoutOf(device: Pick<DeviceSummary, 'type' | 'id'>, states: Re
 			if (!weather) return undefined
 			const wind = weather.windSpeed === undefined ? undefined : `wind ${formatFixed(weather.windSpeed, 1)} m/s`
 			const humidity = weather.humidity === undefined ? undefined : `humidity ${formatFixed(weather.humidity, 0)}%`
+			const safety = weatherSafety(weather)
 			const caption = ['Ambient', wind, humidity].filter(Boolean).join(' · ')
-			return weather.temperature === undefined ? (wind || humidity ? { value: wind ?? humidity!, caption: 'Weather' } : undefined) : { value: formatTemperature(weather.temperature), caption }
+			// The judgement of the driver comes first, beside the temperature.
+			if (weather.temperature !== undefined) return { value: [safety, formatTemperature(weather.temperature)].filter(Boolean).join(' · '), caption }
+			if (safety) return { value: safety, caption: ['Weather', wind, humidity].filter(Boolean).join(' · ') }
+			return wind || humidity ? { value: wind ?? humidity!, caption: 'Weather' } : undefined
 		}
 	}
 }

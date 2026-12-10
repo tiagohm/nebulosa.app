@@ -62,3 +62,10 @@ test('warns before disconnecting a device in use', () => {
 	expect(disconnectWarningOf(group, states({ mount: { m: mount }, camera: { c: { cooler: { enabled: true, power: 40 } } } }))).toStartWith('Rig has its cooler on.')
 	expect(disconnectWarningOf(group, states({ mount: { m: mount }, camera: { c: {} } }), 'Goto')).toStartWith('Goto is running on Rig')
 })
+
+test('reads a weather station with the judgement of its driver beside its temperature', () => {
+	const weather = { connected: true, hasSafety: true, safe: true, temperature: 12.34, humidity: 64.6 }
+	expect(readoutOf(device('w', 'weather'), states({ weather: { w: weather } }))).toEqual({ value: 'Safe · 12.3 °C', caption: 'Ambient · humidity 65%' })
+	expect(readoutOf(device('w', 'weather'), states({ weather: { w: { ...weather, safe: false, temperature: undefined } } }))).toEqual({ value: 'Unsafe', caption: 'Weather · humidity 65%' })
+	expect(readoutOf(device('w', 'weather'), states({ weather: { w: { ...weather, hasSafety: false } } }))?.value).toBe('12.3 °C')
+})

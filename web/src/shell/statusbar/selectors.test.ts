@@ -614,6 +614,19 @@ test('a weather station shows the readings chosen that it reports, and all of th
 	expect(weatherChip({ connected: true } as Parameters<typeof weatherChip>[0])).toMatchObject({ text: '', state: 'No readings', title: 'No readings', readings: [] })
 })
 
+test('a weather station whose driver judges its sensors says whether it is safe', () => {
+	const weather = { connected: true, hasSafety: true, safe: true, temperature: 12.34, humidity: 64.6 } as NonNullable<Parameters<typeof weatherChip>[0]>
+
+	expect(weatherChip(weather, ['status', 'temperature'])).toMatchObject({ text: 'Safe 12.3°C', tone: 'ok', title: 'Safe · Temperature 12.3 °C · Humidity 65%', state: 'Safe · 12.3 °C', readings: [{ label: 'Humidity', value: '65%' }] })
+	// Safe without the status chosen is not said, and its tone falls back to idle.
+	expect(weatherChip(weather, ['temperature'])).toMatchObject({ text: '12.3°C', tone: 'idle', state: 'Safe · 12.3 °C' })
+	// Unsafe is a failure, said first even when the status was not chosen.
+	expect(weatherChip({ ...weather, safe: false }, ['temperature'])).toMatchObject({ text: 'Unsafe 12.3°C', tone: 'error', state: 'Unsafe · 12.3 °C' })
+	expect(weatherChip({ ...weather, safe: false, temperature: undefined }, [])).toMatchObject({ text: 'Unsafe', state: 'Unsafe' })
+	// A driver that does not judge its sensors has no status.
+	expect(weatherChip({ ...weather, hasSafety: false, safe: false }, ['status', 'temperature'])).toMatchObject({ text: '12.3°C', tone: 'idle', state: '12.3 °C' })
+})
+
 test('elapsed time and progress are shown only as reported', () => {
 	expect(formatElapsed(0, 65_000)).toBe('01:05')
 	expect(formatElapsed(0, 3_725_000)).toBe('01:02:05')

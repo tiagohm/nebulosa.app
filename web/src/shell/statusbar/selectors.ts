@@ -15,7 +15,7 @@ import { type ControlRuntime, watchedDeviceState } from '../../equipment-control
 import { type DomeSlavingMirror, domeSlavingKey } from '../../equipment-control/domeslaving'
 import { mountMotion } from '../../equipment-control/mountActivity'
 import { mountSiteDiffers, mountSiteDistance } from '../../equipment-control/mountSite'
-import { weatherReadings } from '../../equipment-control/weather'
+import { weatherReadings, weatherSafety } from '../../equipment-control/weather'
 import { ROLE_STATUS_LABELS, type RoleStatus } from '../../equipment/equipment'
 import { type EquipmentRole, ROLES } from '../../equipment/roles'
 import { formatClockDuration, formatFixed, formatFullTurn, formatKilometers, formatTemperature, MISSING } from '../../format'
@@ -506,12 +506,16 @@ function weatherText(value: number | undefined, decimals: number, unit: string, 
 }
 
 // Returns the reading of a weather station: the readings the profile chose that it reports, each named when its unit alone
-// would not tell it apart, such as "12.3°C RH 65%", never compared with a threshold. In the details panel, its temperature
-// is its state, or "Reporting" without one and "No readings" while it reports nothing, followed by every other reading it
-// reports, as Equipment Control lists them.
+// would not tell it apart, such as "Safe 12.3°C RH 65%", never compared with a threshold by the application. Its status is
+// the judgement of its driver, Safe in the ok tone or Unsafe as a failure, kept in view first as a safety monitor's is, and
+// absent when its driver does not judge its sensors. In the details panel, its status and temperature are its state, such
+// as "Safe · 12.3 °C", or "Reporting" without either and "No readings" while it reports nothing, followed by every other
+// reading it reports, as Equipment Control lists them.
 export function weatherChip(state: WeatherState | undefined, fields: readonly StatusChipField[] = DEFAULT_STATUS_CHIPS.WEATHER.fields): ChipValue {
 	if (!state) return UNREPORTED
+	const status = weatherSafety(state)
 	const readings: ChipReadings = {
+		status,
 		temperature: temperatureText(state.temperature),
 		humidity: weatherText(state.humidity, 0, '%', 'RH'),
 		dewPoint: weatherText(state.dewPoint, 1, '°C', 'Dew'),
@@ -525,8 +529,9 @@ export function weatherChip(state: WeatherState | undefined, fields: readonly St
 	}
 	const all = weatherReadings(state).map(([label, value]) => ({ label, value }))
 	const temperature = all.find(({ label }) => label === 'Temperature')
-	const headline = temperature?.value ?? (all.length > 0 ? 'Reporting' : 'No readings')
-	return { text: chipText(readings, fields), tone: 'idle', moving: false, title: readingsText(all) || 'No readings', state: headline, readings: all.filter((reading) => reading !== temperature) }
+	const headline = detailsText([status, temperature?.value]) || (all.length > 0 ? 'Reporting' : 'No readings')
+	const tone = status === undefined ? 'idle' : status === 'Safe' ? 'ok' : 'error'
+	return { ...chipReading(readings, fields, tone), moving: false, title: detailsText([status, readingsText(all)]) || 'No readings', state: headline, readings: all.filter((reading) => reading !== temperature) }
 }
 
 // Role statuses of an assigned device that is not connected.

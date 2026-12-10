@@ -2,6 +2,7 @@ import type { DeviceSummary, IndiDeviceSummary, ManagedDeviceType } from 'api'
 import { type ControlStates, deviceStateOf } from './control'
 import { coverStateWord, domeMoving, domeStateWord, guideOutputStateWord } from './lexicon'
 import { mountMotion } from './mountActivity'
+import { weatherSafety } from './weather'
 
 // Physical devices of the Equipment Control page. The server lists one entry per interface of a device
 // (a flip-flat is a cover and a flat panel, a mount is also a guide output), all sharing its hardware id,
@@ -152,6 +153,11 @@ function interfaceActivity(states: Readonly<ControlStates>, device: DeviceSummar
 			const monitor = deviceStateOf(states, 'safetyMonitor', device.id)
 			if (!monitor) return undefined
 			return monitor.safe ? { label: 'Safe', tone: 'idle' } : { label: 'Unsafe', tone: 'warning' }
+		}
+		case 'weather': {
+			const weather = deviceStateOf(states, 'weather', device.id)
+			const safety = weather && weatherSafety(weather)
+			return safety && { label: safety, tone: safety === 'Safe' ? 'idle' : 'warning' }
 		}
 		default:
 			return undefined

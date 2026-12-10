@@ -319,8 +319,8 @@ export interface AstronomicalClockPreferences {
 }
 
 // Readings the status bar can show for the device of each role, in the order they are shown. The status is what the
-// device is doing, such as Slewing, Tracking, or Exposing, or for a safety monitor whether it reads safe; the other ones
-// are its measurements. A weather station has no status, only the readings of its sensors.
+// device is doing, such as Slewing, Tracking, or Exposing, or for a safety monitor and a weather station whose driver judges
+// its sensors whether it reads safe; the other ones are its measurements.
 export const STATUS_CHIP_FIELDS = {
 	MAIN_CAMERA: ['status', 'temperature', 'cooler'],
 	FILTER_WHEEL: ['status', 'filter'],
@@ -332,7 +332,7 @@ export const STATUS_CHIP_FIELDS = {
 	COVER: ['status'],
 	FLAT_PANEL: ['status', 'brightness'],
 	SAFETY_MONITOR: ['status'],
-	WEATHER: ['temperature', 'humidity', 'dewPoint', 'pressure', 'cloudCover', 'skyTemperature', 'skyQuality', 'rain', 'wind', 'seeing'],
+	WEATHER: ['status', 'temperature', 'humidity', 'dewPoint', 'pressure', 'cloudCover', 'skyTemperature', 'skyQuality', 'rain', 'wind', 'seeing'],
 } as const
 
 // Role with a device chip in the status bar.

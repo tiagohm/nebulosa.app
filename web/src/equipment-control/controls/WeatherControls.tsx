@@ -9,11 +9,11 @@ import { NumberInput } from '../../ui/NumberInput'
 import { controlRuntime, deviceStateOf, sendCommand } from '../control'
 import type { InterfaceProps } from '../parts'
 import { useBusyReason } from '../useControl'
-import { weatherReadings } from '../weather'
+import { weatherReadings, weatherSafety } from '../weather'
 
-// Controls of a weather station: every reading it reports, in its unit, an immediate re-read, and how often its driver
-// re-reads the sensors. A reading the station does not report is not listed. Readings are what the station measured,
-// never compared with a threshold: only a safety monitor says whether the sky is safe.
+// Controls of a weather station: the judgement of its driver when it judges its critical sensors, every reading it
+// reports, in its unit, an immediate re-read, and how often its driver re-reads the sensors. A reading the station does
+// not report is not listed. Readings are what the station measured, never compared with a threshold by the application.
 
 // Controls of a weather station.
 export function WeatherControls({ device }: InterfaceProps) {
@@ -22,9 +22,11 @@ export function WeatherControls({ device }: InterfaceProps) {
 	const busy = useBusyReason(device)
 	const [period, setPeriod] = useState<number>()
 	const readings = weatherReadings(weather)
+	const safety = weatherSafety(weather)
 
 	return (
 		<PanelSection title="Weather Station">
+			{safety && <DataRow label="Status">{safety}</DataRow>}
 			{readings.length === 0 ? (
 				<Notice>The station reports no reading yet.</Notice>
 			) : (
@@ -47,7 +49,7 @@ export function WeatherControls({ device }: InterfaceProps) {
 					Refresh
 				</Button>
 			</Actions>
-			<Notice>Readings are what the station measures; they never decide whether the sky is safe, which only a safety monitor does.</Notice>
+			<Notice>{safety ? 'The status is the driver’s judgement of its critical sensors against its own limits, safe only while all of them are within. It keeps its last judgement when a read fails.' : 'The driver of this station does not judge its readings, so it never says whether the sky is safe.'}</Notice>
 		</PanelSection>
 	)
 }

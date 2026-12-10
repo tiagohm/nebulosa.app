@@ -171,19 +171,19 @@ export function StatusChip({ icon, label, name, value, device, measure }: Status
 }
 
 interface SafetyItemProps {
-	// Arm of the profile's safety monitor.
+	// Arm of the observatory of the profile's setup.
 	readonly arm: SafetyArm
-	// Name of the monitor, read through the title.
-	readonly name?: string
+	// Names of its sources that do not read safe, read through the title.
+	readonly unsafe: readonly string[]
 }
 
-// Safety while it arms the profile's safety monitor: its icon and headline in its tone (Safe, the countdown of an unsafe
-// reading, Shutting down, Unsafe, Recovering), opening the tool. The countdown is only interpolated from the server's
-// publication.
-export function SafetyItem({ arm, name }: SafetyItemProps) {
+// Safety while it arms the observatory of the profile's setup: its icon and headline in its tone (Safe, the countdown of an
+// unsafe reading, Shutting down, Unsafe, Recovering), opening the tool; its title names the sources that do not read safe.
+// The countdown is only interpolated from the server's publication.
+export function SafetyItem({ arm, unsafe }: SafetyItemProps) {
 	const now = useNow(arm.state === 'unsafePending' || arm.state === 'recovering')
 	const [text, tone] = safetyHeadline(arm, now)
-	const title = `Safety${name ? ` of ${name}` : ''}: ${text}`
+	const title = `Safety: ${text}${unsafe.length > 0 ? ` · Not safe: ${unsafe.join(', ')}` : ''}`
 
 	return (
 		<button type="button" data-fixed title={`${title} · Open the tool`} onClick={() => navigate(routeState, { workspace: 'tools', tool: 'safety' })} className={cn('flex flex-none items-center gap-1', BUTTON_CLASS)}>

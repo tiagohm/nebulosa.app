@@ -326,17 +326,21 @@ describe('spice kernel library', () => {
 
 describe('safety', () => {
 	function transition(kind: SafetyTransition['kind'], overrides: Partial<SafetyTransition> = {}): ServerEvent {
-		return { type: 'safety:transition', transition: { transitionId: `t-${kind}`, armId: 'a', connectionId: 'c', deviceId: 'mon', kind, episode: 1, at: 0, ...overrides } }
+		return { type: 'safety:transition', transition: { transitionId: `t-${kind}`, armId: 'a', connectionId: 'c', anchor: { connectionId: 'c', deviceId: 'mnt' }, kind, episode: 1, at: 0, ...overrides } }
 	}
 
-	const classifier = new NotificationClassifier((_, deviceId) => (deviceId === 'mon' ? 'Cloud Watcher' : undefined))
+	const NAMES: Readonly<Record<string, string>> = { mon: 'Cloud Watcher', rain: 'Rain Sensor', mnt: 'Mount' }
+	const classifier = new NotificationClassifier((_, deviceId) => NAMES[deviceId])
+	const cloud = { type: 'weather', deviceId: 'mon' } as const
+	const rain = { type: 'safetyMonitor', deviceId: 'rain' } as const
 
-	test('an unsafe episode is an error, a complete shutdown a warning, and safe again an info', () => {
-		expect(classifier.classify(transition('unsafe'))).toMatchObject([{ key: 'safety:a:1:unsafe', level: 'error', code: 'safety.unsafe', target: { kind: 'tool', tool: 'safety' }, source: { kind: 'safety', connectionId: 'c', deviceId: 'mon' } }])
-		expect(classifier.classify(transition('unsafe'))[0].message).toContain('Cloud Watcher')
-		expect(classifier.classify(transition('completed'))).toMatchObject([{ level: 'warning', code: 'safety.shutdownCompleted' }])
+	test('an unsafe episode is an error naming its sources, a complete shutdown a warning, and safe again an info', () => {
+		expect(classifier.classify(transition('unsafe', { sources: [rain] }))).toMatchObject([{ key: 'safety:a:1:unsafe', level: 'error', code: 'safety.unsafe', target: { kind: 'tool', tool: 'safety' }, source: { kind: 'safety', connectionId: 'c', deviceId: 'mnt' } }])
+		expect(classifier.classify(transition('unsafe', { sources: [rain] }))[0].message).toBe('Rain Sensor reports unsafe conditions; the observatory of Mount is being shut down.')
+		expect(classifier.classify(transition('unsafe', { sources: [rain, cloud] }))[0].message).toStartWith('Rain Sensor and Cloud Watcher report unsafe conditions')
+		expect(classifier.classify(transition('completed'))).toMatchObject([{ level: 'warning', code: 'safety.shutdownCompleted', message: 'The observatory of Mount was shut down after unsafe conditions.' }])
 		expect(classifier.classify(transition('safe'))).toMatchObject([{ level: 'info', code: 'safety.safe' }])
-		expect(classifier.classify(transition('unavailable'))).toMatchObject([{ key: 'safety:a:t-unavailable', level: 'error', code: 'safety.unavailable' }])
+		expect(classifier.classify(transition('unavailable', { sources: [cloud] }))).toMatchObject([{ key: 'safety:a:t-unavailable', level: 'error', code: 'safety.unavailable', source: { deviceId: 'mon' }, message: expect.stringContaining('Cloud Watcher stopped reporting') }])
 	})
 
 	test('an incomplete shutdown names the steps that did not happen', () => {

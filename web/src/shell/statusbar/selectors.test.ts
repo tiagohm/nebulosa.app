@@ -33,7 +33,6 @@ import {
 	roleChip,
 	roleDetail,
 	rotatorChip,
-	safetyMonitorChip,
 	scopedDeviceErrors,
 	scopedWarnings,
 	scopedRunningOperations,
@@ -586,27 +585,6 @@ test('a guide camera reads as a main camera, from what its driver reports', () =
 			{ label: 'Cooler', value: '30%' },
 		],
 	})
-})
-
-test('a safety monitor says whether it reads safe, and whether the Safety tool arms it', () => {
-	expect(safetyMonitorChip({ safe: true })).toEqual({ text: 'Safe', tone: 'ok', moving: false, title: 'Safe · Not armed in the Safety tool', state: 'Safe', readings: [{ label: 'Safety tool', value: 'Not armed' }] })
-	expect(safetyMonitorChip({ safe: false }, [], true)).toMatchObject({ text: 'Unsafe', tone: 'error', state: 'Unsafe', readings: [{ label: 'Safety tool', value: 'Armed' }] })
-	expect(safetyMonitorChip({ safe: true }, [])).toMatchObject({ text: '', tone: 'idle' })
-	expect(safetyMonitorChip(undefined)).toMatchObject({ state: 'State not reported', readings: [] })
-})
-
-test('a weather station standing in for the safety monitor reads as its judgement, and as nothing while it judges none', () => {
-	const station = { id: 'ws', connectionId: 'A', connected: true, type: 'weather' as const }
-	const control = (hasSafety: boolean, safe: boolean) => {
-		const runtime = newControlRuntime()
-		runtime.watched = 'A'
-		runtime.states.weather.ws = { id: 'ws', connectionId: 'A', connected: true, hasSafety, safe }
-		return runtime
-	}
-
-	expect(roleChip('SAFETY_MONITOR', station, control(true, false), { safetyArmed: true }, ['status'])).toMatchObject({ text: 'Unsafe', tone: 'error', readings: [{ label: 'Safety tool', value: 'Armed' }] })
-	expect(roleChip('SAFETY_MONITOR', station, control(true, true), {}, ['status'])).toMatchObject({ text: 'Safe', tone: 'ok' })
-	expect(roleChip('SAFETY_MONITOR', station, control(false, false), {}, ['status'])).toMatchObject({ state: 'State not reported' })
 })
 
 test('a weather station shows the readings chosen that it reports, and all of them in its details', () => {

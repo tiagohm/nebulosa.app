@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { armedSafety, evaluateSafety, type SafetyMemory } from './safety.policy'
+import { armedSafety, combinedSafe, evaluateSafety, readSafetySource, type SafetyMemory, type SafetySourceFacts, weatherStaleAfter } from './safety.policy'
 
 const TIMING = { unsafeDelay: 30, safeDelay: 600 }
 
@@ -76,4 +76,32 @@ test('an observatory armed unsafe, or with an unavailable monitor, shuts down af
 		]).states,
 	).toEqual(['unsafePending', 'unsafe'])
 	expect(evaluateSafety(armedSafety(false, 0), false, { unsafeDelay: 0, safeDelay: 0 }, 0).shutdown).toBeTrue()
+})
+
+test('a source reads unavailable, unjudged, stale, unsafe, then safe, in that order', () => {
+	const judging: SafetySourceFacts = { present: true, connected: true, hasSafety: true, safe: true }
+	expect(readSafetySource({ ...judging, present: false })).toBe('unavailable')
+	expect(readSafetySource({ ...judging, connected: false, hasSafety: false })).toBe('unavailable')
+	expect(readSafetySource({ ...judging, hasSafety: false, age: 1000, staleAfter: 60 })).toBe('unjudged')
+	expect(readSafetySource({ ...judging, safe: false, age: 61, staleAfter: 60 })).toBe('stale')
+	expect(readSafetySource({ ...judging, staleAfter: 60 })).toBe('stale')
+	expect(readSafetySource({ ...judging, safe: false, age: 60, staleAfter: 60 })).toBe('unsafe')
+	expect(readSafetySource({ ...judging, age: 60, staleAfter: 60 })).toBe('safe')
+	// Without liveness, no age makes a source stale.
+	expect(readSafetySource(judging)).toBe('safe')
+	expect(readSafetySource({ ...judging, age: 1e6 })).toBe('safe')
+})
+
+test('the observatory reads safe only with a source and every source safe', () => {
+	expect(combinedSafe([])).toBeFalse()
+	expect(combinedSafe(['safe', 'stale'])).toBeFalse()
+	expect(combinedSafe(['unjudged'])).toBeFalse()
+	expect(combinedSafe(['safe', 'safe'])).toBeTrue()
+})
+
+test('a weather station is stale after three update periods, at least a minute, or five minutes without a period', () => {
+	expect(weatherStaleAfter(60)).toBe(180)
+	expect(weatherStaleAfter(5)).toBe(60)
+	expect(weatherStaleAfter(0)).toBe(300)
+	expect(weatherStaleAfter(undefined)).toBe(300)
 })

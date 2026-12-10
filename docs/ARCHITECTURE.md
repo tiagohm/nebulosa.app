@@ -16,6 +16,7 @@ Reading order for a new contributor: the [Glossary](#glossary), the [Architectur
   Which profile is active is the tab's own.
 - **Equipment setup** and **role**: the assignment, in a profile, of equipment present on its connection to operational roles (`EquipmentRole` in `web/src/equipment/roles.ts`: main and guide camera, mount, focuser, filter wheel, rotator, guide output, dome, cover, flat panel).
   Roles only choose equipment in the UI; the device of a role is the interface of its type of the device that resolves to that equipment, and every command still names the exact device.
+  The one exception is the safety sources of [Safety](architecture/safety.md), chosen in the Safety tool rather than by a role, since Safety only reads them; the devices a shutdown commands still come from the equipment setup.
   A **relation** is a setting of the equipment setup that ties two of its parts together, such as the telescope a camera looks through or the rotator a guide camera turns with (`RELATIONS` in `web/src/equipment/relations.ts`); a new setting between devices of the setup is added there, not to the panel of a tool.
 - **Equipment**: the app-owned identity of a physical device, shared by every profile, which a device of the open connections resolves to once the operator linked it and every persisted record refers to (see [Equipment Identity](architecture/equipment-identity.md)).
 - **Operation**: a server-owned piece of device work holding devices under the `OperationRegistry` (`api/src/operations.ts`), observed by every tab.
@@ -43,6 +44,7 @@ Reading order for a new contributor: the [Glossary](#glossary), the [Architectur
 - **The equipment setup is the source of truth.**
   The devices it assigns are the ones that physically work together: its guide output drives its mount, whatever device it is, and its cameras look through or guide for that mount.
   No feature second-guesses it, guesses a wiring, or adds protection against a setup assigned wrong; that is the operator's to fix.
+  Safety chooses its sources itself, because it only reads them and never commands them; what it commands comes from the setup.
   A feature that moves the mount through a guide output holds both the guide output and the setup's mount until the motion is over.
 - **One place in the UI.**
   Each feature has exactly one home in one workspace; workspaces share services, not interfaces (see the [Workspace Responsibility Matrix](architecture/workspace-responsibility-matrix.md) and [UI Structure](architecture/ui-and-layout.md)).

@@ -133,7 +133,7 @@ describe('simulator devices', () => {
 		const monitor = hosted()!
 		expect(monitor).toMatchObject({ connected: true, name: station.name })
 		// Nothing changes after the station defined its safety status, so only the addition publishes it.
-		expect(deviceEvents).toContainEqual({ type: 'safetyMonitor:updated', state: { connectionId: id, id: monitor.id, connected: true, safe: true } })
+		expect(deviceEvents).toContainEqual({ type: 'safetyMonitor:updated', state: { connectionId: id, id: monitor.id, connected: true, hasSafety: true, safe: true } })
 
 		client.sendNumber({ device: station.name, name: 'SIMULATOR_WEATHER', elements: { WEATHER_RAIN_HOUR: 1 } })
 		await waitFor(() => manager.devices.state(client, 'safetyMonitor', monitor.id)?.safe === false)

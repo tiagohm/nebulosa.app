@@ -1,4 +1,4 @@
-import type { CameraCapabilities, CapturePhase, CaptureSession, CoverState, DeviceSummary, DomeState, FlatPanelState, FocuserState, GuidingSessionSummary, MountState, OperationKind, OperationProgress, OperationRecord, RotatorState, SafetyMonitorState, WeatherState, WheelState } from 'api'
+import type { CameraCapabilities, CapturePhase, CaptureSession, CoverState, DeviceSummary, DomeState, FlatPanelState, FocuserState, GuidingSessionSummary, MountState, OperationKind, OperationProgress, OperationRecord, RotatorState, WeatherState, WheelState } from 'api'
 import { formatDEC, formatRA, normalizeAngle } from 'nebulosa/src/math/units/angle'
 import type { AutoFocusRuntime } from '../../camera/autofocus'
 import { type CaptureRuntime, cameraKey, captureRunning, frameProgress } from '../../camera/capture'
@@ -276,7 +276,7 @@ export function otherOperations(operations: readonly OperationRecord[], sessionI
 }
 
 // Roles with a device chip in the status bar, in display order: imaging, then telescope, then observatory.
-export const CHIP_ROLES = ['MAIN_CAMERA', 'FILTER_WHEEL', 'FOCUSER', 'ROTATOR', 'MOUNT', 'GUIDE_CAMERA', 'DOME', 'COVER', 'FLAT_PANEL', 'SAFETY_MONITOR', 'WEATHER'] as const satisfies readonly StatusChipRole[]
+export const CHIP_ROLES = ['MAIN_CAMERA', 'FILTER_WHEEL', 'FOCUSER', 'ROTATOR', 'MOUNT', 'GUIDE_CAMERA', 'DOME', 'COVER', 'FLAT_PANEL', 'WEATHER'] as const satisfies readonly StatusChipRole[]
 
 // Role with a device chip in the status bar.
 export type ChipRole = (typeof CHIP_ROLES)[number]
@@ -288,8 +288,8 @@ export function isChipRole(role: EquipmentRole): role is ChipRole {
 
 // Roles in the order a narrow bar keeps their chips, within each group of fitItems: what tells at a glance whether the
 // night is going (the mount, the imaging camera, the guide camera), then the imaging accessories, then the observatory,
-// whose safety monitor comes first and whose weather station comes last.
-export const CHIP_PRIORITY = ['MOUNT', 'MAIN_CAMERA', 'GUIDE_CAMERA', 'FILTER_WHEEL', 'FOCUSER', 'ROTATOR', 'SAFETY_MONITOR', 'DOME', 'COVER', 'FLAT_PANEL', 'WEATHER'] as const satisfies readonly ChipRole[]
+// whose weather station comes last.
+export const CHIP_PRIORITY = ['MOUNT', 'MAIN_CAMERA', 'GUIDE_CAMERA', 'FILTER_WHEEL', 'FOCUSER', 'ROTATOR', 'DOME', 'COVER', 'FLAT_PANEL', 'WEATHER'] as const satisfies readonly ChipRole[]
 
 // Reading of a device chip: a short value after its icon, and whether the device moves.
 export interface ChipValue {
@@ -487,24 +487,6 @@ export function domeChip(state: Pick<DomeState, 'moving' | 'homing' | 'parking' 
 	}
 }
 
-// Returns the reading of a safety monitor: Safe in the ok tone, or Unsafe as a failure, kept in view first, since only an
-// explicit safe status reads as safe. armed says whether the Safety tool arms the monitor, which the title and the details
-// panel read: an unsafe reading shuts the observatory down only then.
-export function safetyMonitorChip(state: Pick<SafetyMonitorState, 'safe'> | undefined, fields: readonly StatusChipField[] = DEFAULT_STATUS_CHIPS.SAFETY_MONITOR.fields, armed: boolean = false): ChipValue {
-	if (!state) return UNREPORTED
-	const status = state.safe ? 'Safe' : 'Unsafe'
-	const safetyTool = armed ? 'Armed' : 'Not armed'
-	return { ...chipReading({ status }, fields, state.safe ? 'ok' : 'error'), moving: false, title: `${status} · ${safetyTool} in the Safety tool`, state: status, readings: [{ label: 'Safety tool', value: safetyTool }] }
-}
-
-// Returns what the device of the SAFETY_MONITOR role reads: the state of a safety monitor, or the judgement of the weather
-// station standing in for one, undefined while the station judges nothing.
-function safetyReading(control: Pick<ControlRuntime, 'watched' | 'states'>, device: Pick<DeviceSummary, 'id' | 'connectionId' | 'type'> | undefined): Pick<SafetyMonitorState, 'safe'> | undefined {
-	if (device?.type !== 'weather') return watchedDeviceState(control, 'safetyMonitor', device)
-	const weather = watchedDeviceState(control, 'weather', device)
-	return weather?.hasSafety ? weather : undefined
-}
-
 // Returns a weather reading rounded to the given decimals, with its unit and an optional name before it, such as
 // "Wind 3.2 m/s", or undefined when the station does not report it or reports a non-finite one.
 function weatherText(value: number | undefined, decimals: number, unit: string, name?: string) {
@@ -515,7 +497,7 @@ function weatherText(value: number | undefined, decimals: number, unit: string, 
 
 // Returns the reading of a weather station: the readings the profile chose that it reports, each named when its unit alone
 // would not tell it apart, such as "Safe 12.3°C RH 65%", never compared with a threshold by the application. Its status is
-// the judgement of its driver, Safe in the ok tone or Unsafe as a failure, kept in view first as a safety monitor's is, and
+// the judgement of its driver, Safe in the ok tone or Unsafe as a failure, kept in view first, and
 // absent when its driver does not judge its sensors. In the details panel, its status and temperature are its state, such
 // as "Safe · 12.3 °C", or "Reporting" without either and "No readings" while it reports nothing, followed by every other
 // reading it reports, as Equipment Control lists them.
@@ -563,8 +545,6 @@ export interface ChipSessions {
 	readonly domeFollowing?: boolean
 	// Whether Nebulosa compensates the focuser for the temperature.
 	readonly focuserCompensating?: boolean
-	// Whether the Safety tool arms the safety monitor.
-	readonly safetyArmed?: boolean
 }
 
 // Returns the reading of the device of a role, from the control state of the watched connection, or undefined while no
@@ -592,8 +572,6 @@ export function roleChip(role: ChipRole, device: Pick<DeviceSummary, 'id' | 'con
 			return coverChip(watchedDeviceState(control, 'cover', device), fields)
 		case 'FLAT_PANEL':
 			return flatPanelChip(watchedDeviceState(control, 'flatPanel', device), fields)
-		case 'SAFETY_MONITOR':
-			return safetyMonitorChip(safetyReading(control, device), fields, sessions.safetyArmed)
 		case 'WEATHER':
 			return weatherChip(watchedDeviceState(control, 'weather', device), fields)
 	}
@@ -628,7 +606,6 @@ const CHIP_ICONS: Readonly<Record<ChipRole, IconName>> = {
 	DOME: 'dome',
 	COVER: 'cover',
 	FLAT_PANEL: 'flatPanel',
-	SAFETY_MONITOR: 'safetyMonitor',
 	WEATHER: 'weather',
 }
 
@@ -759,7 +736,7 @@ export interface RoleDetail {
 }
 
 // Returns the row of a role's assigned device for the details panel. A connected device says what it does and what it
-// reads, from its chip (see roleChip), a safety monitor whether it reads safe and a weather station its readings. One that
+// reads, from its chip (see roleChip), such as the readings of a weather station. One that
 // is not connected says its role status in the tone its chip has, since the Equipment Setup says it is in use, except a
 // guide output, which is absent until its mount or camera connects.
 export function roleDetail(role: EquipmentRole, status: AssignedStatus, device: Pick<DeviceSummary, 'id' | 'connectionId' | 'connected' | 'type'> | undefined, control: Pick<ControlRuntime, 'watched' | 'states'>, sessions?: ChipSessions): RoleDetail {

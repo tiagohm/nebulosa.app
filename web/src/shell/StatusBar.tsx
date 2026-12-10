@@ -18,7 +18,7 @@ import { skyState } from '../sky/sky'
 import { meridianFlipState, monitorKey } from '../tools/meridianflip/meridianflip'
 import { capturePausedBy, latestExecution, MERIDIAN_FLIP_STEP_LABELS, meridianFlipExecutorState } from '../tools/meridianflip/meridianflipexecutor'
 import { mountListeners, mountRemoteControlState } from '../tools/mountremotecontrol/listeners'
-import { safetyState, setupSafetyArm } from '../tools/safety/safety'
+import { safetyAnchor, safetyState, setupSafetyArm, unsafeSafetySources } from '../tools/safety/safety'
 import { spiceKernelsState } from '../tools/spicekernels/spicekernels'
 import type { IconName } from '../ui/Icon'
 import { astronomicalClockRuntime, CLOCK_ZONE_ID, effectiveReadings, watchAstronomicalClock } from './statusbar/astronomicalclock'
@@ -152,8 +152,10 @@ export function StatusBar() {
 	const running = scopedRunningOperations(known, serverId)
 	const mountState = watchedDeviceState(control, 'mount', mount)
 	const monitor = mount ? meridianFlip.monitors[monitorKey(mount.connectionId, mount.id)] : undefined
-	const safetyMonitor = roleDevice(setup, 'SAFETY_MONITOR', devices)
-	const arm = setupSafetyArm(safety.arms, setup.SAFETY_MONITOR?.equipmentId, safetyMonitor)
+	const { equipment } = useSnapshot(inventoryState)
+	const arm = setupSafetyArm(safety.arms, safetyAnchor(setup)?.equipmentId)
+	// Names of the sources of the arm that do not read safe, by the device listed, else the equipment.
+	const unsafeSources = arm ? unsafeSafetySources(arm).map((source) => devices.devices.find((device) => device.connectionId === arm.connectionId && device.id === source.deviceId)?.name ?? equipmentOf(equipment, source.equipmentId)?.name ?? source.deviceId) : []
 	const flip = mount ? latestExecution(meridianFlipExecutor, mount.connectionId, mount.id) : undefined
 	const executor = mount && { step: flip?.state === 'running' && flip.step ? MERIDIAN_FLIP_STEP_LABELS[flip.step] : undefined, armed: meridianFlipExecutor.arms[monitorKey(mount.connectionId, mount.id)] !== undefined, paused: capturePausedBy(flip, captures.sessions) }
 	const listeners = mount ? mountListeners(remoteControl.servers, mount.connectionId, mount.id) : []
@@ -166,7 +168,6 @@ export function StatusBar() {
 	const abort = mountAbortTarget({ link, serverId, watched: control.watched, mount, state: mountState, operations: running })
 	const online = link === 'online'
 	const chips: BarChip[] = []
-	const { equipment } = useSnapshot(inventoryState)
 
 	// The devices of the setup are known only once the device list of the profile's open connection is.
 	for (const role of serverId !== undefined && !devices.loading ? CHIP_ROLES : []) {
@@ -176,7 +177,7 @@ export function StatusBar() {
 		const device = roleDevice(setup, role, devices)
 		const domeFollowing = role === 'DOME' && device !== undefined && domeSlaving.slavings[domeSlavingKey(device.connectionId, device.id)] !== undefined
 		const focuserCompensating = role === 'FOCUSER' && device !== undefined && focusCompensation.compensations[focusCompensationKey(device.connectionId, device.id)] !== undefined
-		const value = deviceChip(role, status, device, control, { capture: role === 'MAIN_CAMERA' ? capture : undefined, domeFollowing, focuserCompensating, safetyArmed: role === 'SAFETY_MONITOR' && arm !== undefined }, preferences.fields)
+		const value = deviceChip(role, status, device, control, { capture: role === 'MAIN_CAMERA' ? capture : undefined, domeFollowing, focuserCompensating }, preferences.fields)
 		// A mount moved by an operation the driver does not report yet is moving too.
 		const moving = role === 'MOUNT' && status === 'connected' && device ? value.moving || mountMoving(mountState, running, device) : value.moving
 		chips.push({ id: role, icon: roleIcon(role), label: roleDefinition(role).label, name: equipmentOf(equipment, setup[role]?.equipmentId)?.name ?? device?.name ?? '', value: { ...value, moving }, active: (role === 'GUIDE_CAMERA' && !!session) || (role === 'MAIN_CAMERA' && !!capture), device })
@@ -275,7 +276,7 @@ export function StatusBar() {
 				{fittedClocks?.has(SKY_SELECTION_ID) && <SkySelectionItem />}
 				{readings.map((reading) => fittedClocks?.has(reading) && <AstronomicalClockChip key={reading} reading={reading} timeZone={timeZone} showSeconds={clock.showSeconds} hasSite={observer !== undefined} />)}
 				{fittedClocks?.has(CLOCK_ZONE_ID) && <ClockZoneChip timeZone={timeZone} />}
-				{arm && <SafetyItem arm={arm} name={safetyMonitor?.name} />}
+				{arm && <SafetyItem arm={arm} unsafe={unsafeSources} />}
 				{monitor && <MeridianFlipItem monitor={monitor} name={mount?.name} executor={executor} />}
 				{listeners.length > 0 && <MountRemoteItem servers={listeners} name={mount?.name} />}
 				{stackings.map((stacking) => (

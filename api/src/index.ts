@@ -430,8 +430,8 @@ export type { DomeSlaving, DomeSlavingEnableRequest, DomeSlavingEndReason, DomeS
 export type { DomeSlavingGeometry } from './domeslaving.policy'
 export type { FocusCompensation, FocusCompensationEnableRequest, FocusCompensationEndReason, FocusCompensationEvent, FocusCompensationPhase, FocusCompensationSnapshot } from './focuscompensation'
 export type { CompensationReference } from './focuscompensation.policy'
-export type { SafetyAction, SafetyArm, SafetyArmRequest, SafetyDevices, SafetyErrorCode, SafetyEvent, SafetyPolicy, SafetyPolicyRequest, SafetySnapshot, SafetyStep, SafetyStepKind, SafetyStepState, SafetyTransition, SafetyTransitionKind } from './safety'
-export type { SafetyState } from './safety.policy'
+export type { SafetyAction, SafetyArm, SafetyArmRequest, SafetyDevices, SafetyErrorCode, SafetyEvent, SafetyPolicy, SafetyPolicyRequest, SafetySnapshot, SafetySource, SafetySourceRef, SafetySourceType, SafetyStep, SafetyStepKind, SafetyStepState, SafetyTransition, SafetyTransitionKind } from './safety'
+export type { SafetySourceReading, SafetyState } from './safety.policy'
 export type { MountLimitsStoppedEvent } from './mountlimits'
 export type { EnclosureDeclaration, MountLimitDeclaration } from './equipment'
 export type { HorizonPoint } from './workspace'
@@ -1406,7 +1406,7 @@ const calibrationLibrary = new CalibrationLibrary(new CalibrationLibraryStore(da
 // guide output commands and previewing their frames in the image store and the capture frame registry.
 const guiding = new GuidingSessions(connections.devices, (id) => connections.client(id), operations, guideOutputs.commander, images, captureFrames, new GuidingCalibrationStore(database), calibrationLibrary, publish, equipment, rotators, rotatorSenses)
 
-// Safety of the observatories: armed safety monitors and the ordered shutdown of the devices they guard, which stops the
+// Safety of the observatories: arms watching their safety sources and the ordered shutdown of the devices they guard, which stops the
 // guiding sessions on them and commands the mount, dome, cover, and camera cooling services.
 const safety = new SafetyService(connections.devices, (id) => connections.client(id), operations, { mounts, domes, covers, cooling: cameraCooling, guiding }, safetyInterlocks, publish)
 events.subscribe((event) => safety.consume(event))

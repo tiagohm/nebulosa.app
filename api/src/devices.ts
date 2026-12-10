@@ -509,7 +509,10 @@ export interface WeatherState extends DeviceStateBase {
 
 // Safety status of a safety monitor as reported to clients.
 export interface SafetyMonitorState extends DeviceStateBase {
-	// Whether the monitor reports an explicit safe status; unknown, warning, alert, and disconnected read as false.
+	// Whether the monitor publishes a judgement now (SAFETY_STATUS defined, or an Alpaca IsSafe read).
+	readonly hasSafety: boolean
+	// Whether the monitor reports an explicit safe status; unknown, warning, alert, disconnected, and no judgement read as
+	// false.
 	readonly safe: boolean
 }
 
@@ -812,7 +815,7 @@ export function weatherState(weather: Weather, connectionId: string): WeatherSta
 
 // Returns the safety status of a safety monitor, attributed to its connection.
 export function safetyMonitorState(monitor: SafetyMonitor, connectionId: string): SafetyMonitorState {
-	return { connectionId, id: monitor.id, connected: monitor.connected, safe: monitor.connected && monitor.safe }
+	return { connectionId, id: monitor.id, connected: monitor.connected, hasSafety: monitor.hasSafety, safe: monitor.connected && monitor.hasSafety && monitor.safe }
 }
 
 // How the control state of every managed type is built and published.

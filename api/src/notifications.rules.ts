@@ -397,30 +397,43 @@ export class NotificationClassifier {
 		return [{ key: `weather:${key}:${this.#epoch}:${episode}`, level: 'warning', code: 'weather.unsafe', title: 'Weather unsafe', message: `${name} judges the conditions unsafe.`, source, target: { kind: 'equipment', connectionId, deviceId: id } }]
 	}
 
-	// Reports the transitions of an armed safety monitor the operator must know about: unsafe, with the shutdown starting
-	// (error); how the shutdown ended, every step done (warning) or a step failed or skipped (error, naming them); the
-	// monitor unavailable (error); safe again (info); and a monitor disarmed by closing its connection (info).
+	// Reports the transitions of an armed observatory the operator must know about: unsafe, with the shutdown starting
+	// (error, naming the sources that tripped it); how the shutdown ended, every step done (warning) or a step failed or
+	// skipped (error, naming them); a source unavailable or stale (error); safe again (info); and an observatory disarmed
+	// by closing its connection (info). The observatory is named by the device it is anchored to.
 	#safety(transition: SafetyTransition): NotificationDraft[] {
-		const { kind, armId, transitionId, episode, connectionId, deviceId, steps } = transition
-		const name = this.deviceName(connectionId, deviceId) ?? 'The safety monitor'
-		const source: NotificationSource = { kind: 'safety', connectionId, endpoint: this.#endpoints.get(connectionId), deviceId }
+		const { kind, armId, transitionId, episode, connectionId, anchor, sources, steps } = transition
+		const anchorName = this.deviceName(connectionId, anchor.deviceId)
+		const observatory = anchorName ? `the observatory of ${anchorName}` : 'the observatory'
+		const names = joinNames((sources ?? []).map((source) => this.deviceName(connectionId, source.deviceId) ?? 'A safety source'))
+		const source: NotificationSource = { kind: 'safety', connectionId, endpoint: this.#endpoints.get(connectionId), deviceId: anchor.deviceId }
 		const base = { key: `safety:${armId}:${episode}:${kind}`, source, target: { kind: 'tool', tool: 'safety' } } as const
 
 		switch (kind) {
 			case 'unsafe':
-				return [{ ...base, level: 'error', code: 'safety.unsafe', title: 'Unsafe: shutting down', message: `${name} reports unsafe conditions; the observatory is being shut down.` }]
+				return [{ ...base, level: 'error', code: 'safety.unsafe', title: 'Unsafe: shutting down', message: `${names ?? 'The safety sources'} ${sources?.length === 1 ? 'reports' : 'report'} unsafe conditions; ${observatory} is being shut down.` }]
 			case 'completed':
-				return [{ ...base, level: 'warning', code: 'safety.shutdownCompleted', title: 'Observatory shut down', message: `The observatory guarded by ${name} was shut down after unsafe conditions.` }]
+				return [{ ...base, level: 'warning', code: 'safety.shutdownCompleted', title: 'Observatory shut down', message: `${capitalize(observatory)} was shut down after unsafe conditions.` }]
 			case 'incomplete': {
 				const listed = (steps ?? []).map((step) => `${SAFETY_STEP_TEXT[step.kind]}${step.reason ? ` (${step.reason})` : ''}`).join('; ')
-				return [{ ...base, level: 'error', code: 'safety.shutdownIncomplete', title: 'Shutdown incomplete', message: `The shutdown of the observatory guarded by ${name} did not complete: ${listed}. Check the observatory.` }]
+				return [{ ...base, level: 'error', code: 'safety.shutdownIncomplete', title: 'Shutdown incomplete', message: `The shutdown of ${observatory} did not complete: ${listed}. Check the observatory.` }]
 			}
 			case 'unavailable':
-				return [{ ...base, key: `safety:${armId}:${transitionId}`, level: 'error', code: 'safety.unavailable', title: 'Safety monitor unavailable', message: `${name} stopped reporting; it reads as unsafe until it reports safe again.` }]
+				return [
+					{
+						...base,
+						key: `safety:${armId}:${transitionId}`,
+						source: { ...source, ...(sources?.[0] && { deviceId: sources[0].deviceId }) },
+						level: 'error',
+						code: 'safety.unavailable',
+						title: 'Safety source unavailable',
+						message: `${names ?? 'A safety source'} stopped reporting; it reads as unsafe until it reports safe again.`,
+					},
+				]
 			case 'safe':
-				return [{ ...base, level: 'info', code: 'safety.safe', title: 'Safe again', message: `${name} has reported safe conditions for the whole safe delay. Nothing was reopened.` }]
+				return [{ ...base, level: 'info', code: 'safety.safe', title: 'Safe again', message: `Every safety source of ${observatory} has reported safe for the whole safe delay. Nothing was reopened.` }]
 			case 'disarmed':
-				return [{ ...base, key: `safety:${armId}:${transitionId}`, level: 'info', code: 'safety.disarmed', title: 'Safety disarmed', message: `${name} was disarmed because its connection was closed.` }]
+				return [{ ...base, key: `safety:${armId}:${transitionId}`, level: 'info', code: 'safety.disarmed', title: 'Safety disarmed', message: `${capitalize(observatory)} was disarmed because its connection was closed.` }]
 		}
 	}
 
@@ -840,4 +853,10 @@ export function failureText(reason: OperationFailureReason | undefined, error: s
 // Text with its first letter in upper case.
 function capitalize(text: string) {
 	return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+// Names joined for a sentence: "A", "A and B", "A, B and C"; undefined for none.
+function joinNames(names: readonly string[]) {
+	if (names.length === 0) return undefined
+	return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 }

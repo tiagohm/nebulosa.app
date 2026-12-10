@@ -20,7 +20,6 @@ import { activeProfile, activeSetup, profileState } from '../../profile/profile'
 import { qualityNotes } from '../../tools/astronomicaltime/astronomicaltime'
 import { meridianFlipHeadline, meridianFlipState, meridianFlipStatusText, monitorKey } from '../../tools/meridianflip/meridianflip'
 import { listenersStatusText, mountListeners, mountRemoteControlState } from '../../tools/mountremotecontrol/listeners'
-import { safetyState, setupSafetyArm } from '../../tools/safety/safety'
 import { DataRow } from '../../ui/DataRow'
 import { Icon } from '../../ui/Icon'
 import { LinkButton } from '../../ui/LinkButton'
@@ -319,9 +318,8 @@ interface EquipmentSectionProps {
 function EquipmentSection({ devices, online, onNavigate, capture }: EquipmentSectionProps) {
 	const profiles = useSnapshot(profileState)
 	const control = useSnapshot(controlRuntime)
-	const safety = useSnapshot(safetyState)
 	const setup = activeSetup(activeProfile(profiles))
-	const sessions: ChipSessions = { capture, safetyArmed: setupSafetyArm(safety.arms, setup.SAFETY_MONITOR?.equipmentId, roleDevice(setup, 'SAFETY_MONITOR', devices)) !== undefined }
+	const sessions: ChipSessions = { capture }
 	const { equipment } = useSnapshot(inventoryState)
 	const assigned = ROLES.filter(({ role }) => setup[role] !== undefined)
 	const unassigned = ROLES.filter(({ role }) => setup[role] === undefined)

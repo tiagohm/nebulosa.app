@@ -17,7 +17,8 @@ import { latestExecution, MERIDIAN_FLIP_STEP_LABELS, meridianFlipExecutorState }
 import { formatEndpoint, MOUNT_REMOTE_PROTOCOL_LABELS, mountListeners, mountRemoteControlState } from './mountremotecontrol/listeners'
 import { observatoryCamerasState } from './observatorycameras/observatorycameras'
 import { type ToolReadiness, toolReadiness, type ToolReadinessContext } from './readiness'
-import { safetyHeadline, safetyState, setupSafetyArm } from './safety/safety'
+import { safetyHeadline } from './safety/safety'
+import { useSafetySetup } from './safety/useSafety'
 import { catalogGroups, TOOL_DEFINITIONS, type ToolDefinition, toolStatus } from './tools'
 
 // Tools workspace: the catalog of standalone tools, grouped in the order of a night and narrowed by a filter, and the
@@ -148,8 +149,8 @@ function ToolsCatalog() {
 }
 
 // Reads what the readiness of the tools depends on from the stores of the tab, for the active profile: its MOUNT role,
-// its observing site, the media gateway, the monitor, armed flip, running flip, and listeners of its mount, and its
-// SAFETY_MONITOR role and whether Safety arms it.
+// its observing site, the media gateway, the monitor, armed flip, running flip, and listeners of its mount, and whether
+// Safety can arm, or arms, the observatory of its setup.
 function useToolReadinessContext(): ToolReadinessContext {
 	const mount = useRoleDevice('MOUNT')
 	const site = useActiveSite()
@@ -157,10 +158,7 @@ function useToolReadinessContext(): ToolReadinessContext {
 	const { monitors } = useSnapshot(meridianFlipState)
 	const executor = useSnapshot(meridianFlipExecutorState)
 	const { servers } = useSnapshot(mountRemoteControlState)
-	const safetyMonitor = useRoleDevice('SAFETY_MONITOR')
-	const { arms } = useSnapshot(safetyState)
-	const setup = activeSetup(activeProfile(useSnapshot(profileState)))
-	const arm = setupSafetyArm(arms, setup.SAFETY_MONITOR?.equipmentId, safetyMonitor.device)
+	const { arm, blocker: safetyBlocker } = useSafetySetup()
 	// The headline of Safety only counts a delay down while one runs.
 	const now = useNow(arm?.state === 'unsafePending' || arm?.state === 'recovering')
 	const device = mount.device
@@ -178,7 +176,7 @@ function useToolReadinessContext(): ToolReadinessContext {
 			armed: key !== undefined && executor.arms[key] !== undefined,
 		},
 		listeners: device ? mountListeners(servers, device.connectionId, device.id).map((server) => `${MOUNT_REMOTE_PROTOCOL_LABELS[server.protocol]} on ${formatEndpoint(server.host, server.port)}`) : [],
-		safetyMonitor: safetyMonitor.status,
+		safetyBlocker,
 		safety: arm && safetyHeadline(arm, now),
 	}
 }

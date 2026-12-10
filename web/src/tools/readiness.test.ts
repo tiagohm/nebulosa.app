@@ -3,7 +3,7 @@ import { TOOL_IDS } from '../shell/route'
 import { toolReadiness, type ToolReadinessContext } from './readiness'
 import { TOOL_DEFINITIONS, toolStatus } from './tools'
 
-const READY: ToolReadinessContext = { mount: 'connected', site: true, gateway: { status: 'ready' }, listeners: [], safetyMonitor: 'connected' }
+const READY: ToolReadinessContext = { mount: 'connected', site: true, gateway: { status: 'ready' }, listeners: [] }
 
 describe('tool readiness', () => {
 	test('a ready profile marks no available tool', () => {
@@ -56,14 +56,14 @@ describe('tool readiness', () => {
 		expect(toolReadiness('observatory-cameras', false, { ...READY, gateway: undefined })).toBeUndefined()
 	})
 
-	test('Safety needs a safety monitor, and an armed one is running work in the tone of its headline', () => {
-		expect(toolReadiness('safety', false, { ...READY, safetyMonitor: 'notSelected' })).toEqual({ label: 'Needs safety monitor', tone: 'muted', reason: 'No safety monitor is assigned in Equipment Setup.' })
+	test('Safety says what keeps it from arming, and an armed observatory is running work in the tone of its headline', () => {
+		expect(toolReadiness('safety', false, { ...READY, safetyBlocker: 'Choose a safety source.' })).toEqual({ label: 'Not ready', tone: 'muted', reason: 'Choose a safety source.' })
 		expect(toolReadiness('safety', false, { ...READY, safety: ['Safe', 'success'] })).toEqual({ label: 'Safe', tone: 'active', reason: 'Safety armed: Safe.', running: true })
-		expect(toolReadiness('safety', false, { ...READY, safetyMonitor: 'disconnected', safety: ['Unsafe', 'danger'] })).toMatchObject({ label: 'Unsafe', tone: 'danger', running: true })
+		expect(toolReadiness('safety', false, { ...READY, safetyBlocker: 'Rain Sensor is disconnected.', safety: ['Unsafe', 'danger'] })).toMatchObject({ label: 'Unsafe', tone: 'danger', running: true })
 	})
 
 	test('internet tools and partial gaps are never marked', () => {
-		const context: ToolReadinessContext = { mount: 'notSelected', site: false, listeners: [], safetyMonitor: 'notSelected' }
+		const context: ToolReadinessContext = { mount: 'notSelected', site: false, listeners: [], safetyBlocker: 'Choose a safety source.' }
 		for (const id of ['close-approaches', 'artificial-satellites', 'observing-planner', 'calculator'] as const) expect(toolReadiness(id, false, context)).toBeUndefined()
 	})
 })

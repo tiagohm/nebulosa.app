@@ -829,20 +829,20 @@ export function setMeridianFlipExecutorPolicy(state: ProfileState, mount: Camera
 	policies[mount.equipmentId] = { ...DEFAULT_MERIDIAN_FLIP_EXECUTOR_POLICY, ...policies[mount.equipmentId], ...patch }
 }
 
-// Returns the Safety policy of a safety monitor: the one edited last, or the defaults. monitor is the equipment of the
-// monitor; absent gives the defaults.
-export function safetyPreference(settings: Pick<ProfileSettings, 'safety'>, monitor: CameraIdentity | undefined): Readonly<SafetyPreference> {
-	return { ...DEFAULT_SAFETY_PREFERENCE, ...(monitor && settings.safety?.[monitor.equipmentId]) }
+// Returns the Safety preference of an observatory, its sources and policy: the one edited last, or the defaults. anchor is
+// the equipment of its anchor (the mount, else the dome of the setup); absent gives the defaults.
+export function safetyPreference(settings: Pick<ProfileSettings, 'safety'>, anchor: CameraIdentity | undefined): Readonly<SafetyPreference> {
+	return { ...DEFAULT_SAFETY_PREFERENCE, ...(anchor && settings.safety?.[anchor.equipmentId]) }
 }
 
-// Remembers fields of the Safety policy of a safety monitor in the active profile. It never arms, disarms, or changes an
-// armed monitor. Does nothing without a monitor.
-export function setSafetyPreference(state: ProfileState, monitor: CameraIdentity | undefined, patch: Partial<SafetyPreference>) {
-	if (!monitor) return
+// Remembers fields of the Safety preference of an observatory in the active profile. It never arms, disarms, or changes an
+// armed observatory. Does nothing without an anchor.
+export function setSafetyPreference(state: ProfileState, anchor: CameraIdentity | undefined, patch: Partial<SafetyPreference>) {
+	if (!anchor) return
 	const profile = activeProfile(state)
 	profile.settings.safety ??= {}
-	const policies = profile.settings.safety
-	policies[monitor.equipmentId] = { ...DEFAULT_SAFETY_PREFERENCE, ...policies[monitor.equipmentId], ...patch }
+	const preferences = profile.settings.safety
+	preferences[anchor.equipmentId] = { ...DEFAULT_SAFETY_PREFERENCE, ...preferences[anchor.equipmentId], ...patch }
 }
 
 // Returns the dithering preferences of the Camera Acquisition form of a camera: the ones edited last, or the defaults.

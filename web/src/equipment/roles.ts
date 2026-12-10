@@ -5,7 +5,7 @@ import type { ManagedDeviceType } from 'api'
 // Equipment Setup modal and the setup store read it.
 
 // Operational function a device can be assigned to.
-export type EquipmentRole = 'MAIN_CAMERA' | 'GUIDE_CAMERA' | 'MOUNT' | 'FOCUSER' | 'FILTER_WHEEL' | 'ROTATOR' | 'GUIDE_OUTPUT' | 'DOME' | 'COVER' | 'FLAT_PANEL' | 'SAFETY_MONITOR' | 'WEATHER'
+export type EquipmentRole = 'MAIN_CAMERA' | 'GUIDE_CAMERA' | 'MOUNT' | 'FOCUSER' | 'FILTER_WHEEL' | 'ROTATOR' | 'GUIDE_OUTPUT' | 'DOME' | 'COVER' | 'FLAT_PANEL' | 'WEATHER'
 
 // Part of the system a role belongs to.
 export type RoleGroup = 'IMAGING' | 'TELESCOPE' | 'OBSERVATORY'
@@ -28,9 +28,6 @@ export interface RoleDefinition {
 	readonly label: string
 	// Device type accepted by the role.
 	readonly deviceType: ManagedDeviceType
-	// Device type that fills the role itself while the physical device lists no device of deviceType: a weather station
-	// stands in for its safety monitor, since it judges its readings itself when its driver publishes no safety status.
-	readonly standIn?: ManagedDeviceType
 	// Group the role is listed under.
 	readonly group: RoleGroup
 }
@@ -62,7 +59,6 @@ export const ROLES: readonly RoleDefinition[] = [
 	{ role: 'DOME', label: 'Dome', deviceType: 'dome', group: 'OBSERVATORY' },
 	{ role: 'COVER', label: 'Cover', deviceType: 'cover', group: 'OBSERVATORY' },
 	{ role: 'FLAT_PANEL', label: 'Flat Panel', deviceType: 'flatPanel', group: 'OBSERVATORY' },
-	{ role: 'SAFETY_MONITOR', label: 'Safety Monitor', deviceType: 'safetyMonitor', standIn: 'weather', group: 'OBSERVATORY' },
 	{ role: 'WEATHER', label: 'Weather Station', deviceType: 'weather', group: 'OBSERVATORY' },
 ]
 

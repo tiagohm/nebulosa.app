@@ -13,7 +13,6 @@ import { ASTRONOMICAL_CLOCK_READINGS, type AstronomicalClockReading, STATUS_CHIP
 import { ASTRONOMICAL_CLOCK_READING_LABELS } from '../shell/statusbar/astronomicalclock'
 import { activeCapture, CHIP_ROLES, type ChipRole, type ChipValue, chipShown, deviceChip, roleIcon } from '../shell/statusbar/selectors'
 import { TONE_CLASSES } from '../shell/statusbar/StatusItems'
-import { safetyState, setupSafetyArm } from '../tools/safety/safety'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DisclosureSummary } from '../ui/DisclosureSummary'
@@ -146,7 +145,6 @@ export function StatusBarSettings() {
 	const devices = useWatchedDevices()
 	const control = useSnapshot(controlRuntime)
 	const captures = useSnapshot(captureRuntime)
-	const safety = useSnapshot(safetyState)
 	const { enabled, primary, secondary, showSeconds, showTimeZone } = astronomicalClockPreferences(settings)
 	const located = useActiveSite() !== undefined
 	const siteless = enabled && !located ? sitelessText(primary, secondary) : undefined
@@ -156,7 +154,6 @@ export function StatusBarSettings() {
 	// The bar knows the devices of the setup only once the device list of the profile's open connection is.
 	const known = serverId !== undefined && !devices.loading
 	const capture = activeCapture(captures.sessions, roleDevice(setup, 'MAIN_CAMERA', devices))
-	const safetyArmed = setupSafetyArm(safety.arms, setup.SAFETY_MONITOR?.equipmentId, roleDevice(setup, 'SAFETY_MONITOR', devices)) !== undefined
 
 	// Returns what the bar shows for the device of a role, as the bar decides it, or undefined while it shows none.
 	function preview(role: ChipRole): ChipPreview | undefined {
@@ -164,7 +161,7 @@ export function StatusBarSettings() {
 		if (!known || status === 'notSelected') return undefined
 		const { visible, fields } = statusChipPreferences(settings, role)
 		if (!chipShown(visible, status)) return 'hidden'
-		return deviceChip(role, status, roleDevice(setup, role, devices), control, { capture: role === 'MAIN_CAMERA' ? capture : undefined, safetyArmed: role === 'SAFETY_MONITOR' && safetyArmed }, fields)
+		return deviceChip(role, status, roleDevice(setup, role, devices), control, { capture: role === 'MAIN_CAMERA' ? capture : undefined }, fields)
 	}
 
 	// Makes a reading the primary one; choosing the secondary reading swaps the two, so the clock keeps both.
@@ -222,8 +219,8 @@ export function StatusBarSettings() {
 							</details>
 						)}
 				<Notice>
-					Unchecking a device hides its chip while it is connected. A device of the equipment setup that is not connected always has a chip, kept in view first: a disconnected one shows its icon in red, and any other says its status. A safety monitor or a weather station that reads unsafe is kept in view
-					first too, saying so even with its status unchecked. A chip with no reading checked shows its icon alone. Guiding shows its state with the running operations, apart from the guide camera. The details button lists every device with its full reading.
+					Unchecking a device hides its chip while it is connected. A device of the equipment setup that is not connected always has a chip, kept in view first: a disconnected one shows its icon in red, and any other says its status. A weather station that reads unsafe is kept in view first too, saying so
+					even with its status unchecked. A chip with no reading checked shows its icon alone. Guiding shows its state with the running operations, apart from the guide camera. The details button lists every device with its full reading.
 				</Notice>
 			</section>
 		</div>

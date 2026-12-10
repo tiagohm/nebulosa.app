@@ -244,7 +244,7 @@ CREATE TABLE profile_equipment (
 	profile_id TEXT NOT NULL REFERENCES profiles (id) ON DELETE CASCADE,
 	saved_connection_id TEXT NOT NULL REFERENCES saved_connections (id) ON DELETE CASCADE,
 	-- Operational role (EquipmentRole of the web).
-	role TEXT NOT NULL CHECK (role IN ('MAIN_CAMERA', 'GUIDE_CAMERA', 'MOUNT', 'FOCUSER', 'FILTER_WHEEL', 'ROTATOR', 'GUIDE_OUTPUT', 'DOME', 'COVER', 'FLAT_PANEL', 'SAFETY_MONITOR', 'WEATHER')),
+	role TEXT NOT NULL CHECK (role IN ('MAIN_CAMERA', 'GUIDE_CAMERA', 'MOUNT', 'FOCUSER', 'FILTER_WHEEL', 'ROTATOR', 'GUIDE_OUTPUT', 'DOME', 'COVER', 'FLAT_PANEL', 'WEATHER')),
 	-- Equipment assigned; its deletion clears the role.
 	equipment_id TEXT NOT NULL REFERENCES equipment (equipment_id) ON DELETE CASCADE,
 	PRIMARY KEY (profile_id, saved_connection_id, role)

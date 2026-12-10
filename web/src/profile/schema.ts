@@ -43,7 +43,7 @@ import type { StarProfileSettings } from '../stars/starprofile.settings'
 // Version of the shape of the preferences and camera forms the server keeps (sync.ts). A value of any other version is
 // read as absent, never migrated, so a change to the shape of what is kept only raises this number; an added optional
 // field, which reads as its default, does not.
-export const PROFILE_SETTINGS_VERSION = 19
+export const PROFILE_SETTINGS_VERSION = 20
 
 // Application preferences that belong to a profile. Each preference is added here, with its default in
 // defaultSettings when it is not optional, and either kept by the server (PREFERENCES and the camera forms of sync.ts) or
@@ -109,9 +109,9 @@ export interface ProfileSettings {
 	// DEFAULT_MERIDIAN_FLIP_EXECUTOR_POLICY holds. A preference only: it never arms, disarms, or changes a running execution,
 	// which keeps the policy it was asked with.
 	meridianFlipExecutor?: Record<string, MeridianFlipExecutorPolicy>
-	// Policy Safety arms each safety monitor with, by equipment id of the monitor; absent until edited, and then
-	// DEFAULT_SAFETY_PREFERENCE holds. A preference only: it never arms, disarms, or changes an armed monitor, whose policy
-	// stays the one it was armed or updated with.
+	// Safety sources and policy of each observatory, by equipment id of its anchor (the mount, else the dome of the setup);
+	// absent until edited, and then DEFAULT_SAFETY_PREFERENCE holds. A preference only: it never arms, disarms, or changes an
+	// armed observatory, whose sources and policy stay the ones it was armed or updated with.
 	safety?: Record<string, SafetyPreference>
 	// Guide pulse settings of the Mount dithers of each mount, by its equipment id; absent until edited,
 	// and then DEFAULT_MOUNT_DITHER_SETTINGS holds. A preference only: a running capture keeps the snapshot of its request.
@@ -331,7 +331,6 @@ export const STATUS_CHIP_FIELDS = {
 	DOME: ['status', 'shutter', 'azimuth'],
 	COVER: ['status'],
 	FLAT_PANEL: ['status', 'brightness'],
-	SAFETY_MONITOR: ['status'],
 	WEATHER: ['status', 'temperature', 'humidity', 'dewPoint', 'pressure', 'cloudCover', 'skyTemperature', 'skyQuality', 'rain', 'wind', 'seeing'],
 } as const
 
@@ -360,7 +359,6 @@ export const DEFAULT_STATUS_CHIPS: Readonly<Record<StatusChipRole, StatusChipPre
 	DOME: { visible: true, fields: ['status', 'shutter'] },
 	COVER: { visible: true, fields: ['status'] },
 	FLAT_PANEL: { visible: true, fields: ['status'] },
-	SAFETY_MONITOR: { visible: true, fields: ['status'] },
 	WEATHER: { visible: true, fields: ['temperature', 'humidity'] },
 }
 
@@ -397,13 +395,15 @@ export const DEFAULT_MERIDIAN_FLIP_SETTINGS: MeridianFlipSettings = { earlyWarni
 // one, recentering, no Auto Focus, 5 seconds of mount settle, and no inference without the operator's consent.
 export const DEFAULT_MERIDIAN_FLIP_EXECUTOR_POLICY: MeridianFlipExecutorPolicy = { strategy: 'auto', recenterAfterFlip: true, autofocusAfterFlip: false, mountSettleSeconds: 5, allowInferredAutoResume: false, treatUnknownMountAsGem: false }
 
-// What Safety shuts down when a safety monitor reads unsafe, and when, as the profile remembers it per monitor: the policy
-// of the server (SafetyPolicy) with the warm-up of the cameras as a choice, whose temperatures and rate are read from the
-// cooling form of the main camera when arming. Delays in seconds.
+// What Safety watches and shuts down when the observatory reads unsafe, and when, as the profile remembers it per anchor:
+// the safety sources, the policy of the server (SafetyPolicy) with the warm-up of the cameras as a choice, whose
+// temperatures and rate are read from the cooling form of the main camera when arming. Delays in seconds.
 export interface SafetyPreference {
-	// Time the monitor must read unsafe before the shutdown starts, the debounce of a passing cloud; 0 acts at once.
+	// Equipment ids of the safety sources Arm sends, in the order they were checked.
+	sources: readonly string[]
+	// Time the observatory must read unsafe before the shutdown starts, the debounce of a passing cloud; 0 acts at once.
 	unsafeDelay: number
-	// Time the monitor must read safe after an unsafe episode before it is safe again; 0 is safe at once.
+	// Time the observatory must read safe after an unsafe episode before it is safe again; 0 is safe at once.
 	safeDelay: number
 	// Whether the mount stops tracking and parks.
 	parkMount: boolean
@@ -417,9 +417,9 @@ export interface SafetyPreference {
 	warmCameras: boolean
 }
 
-// Safety policy of a monitor before any was edited: 30 s of debounce, 10 min safe before it is safe again, every action of
-// the enclosure, and no warm-up.
-export const DEFAULT_SAFETY_PREFERENCE: SafetyPreference = { unsafeDelay: 30, safeDelay: 600, parkMount: true, closeCover: true, closeEnclosure: true, parkDome: true, warmCameras: false }
+// Safety preference of an observatory before any was edited: no source, 30 s of debounce, 10 min safe before it is safe
+// again, every action of the enclosure, and no warm-up.
+export const DEFAULT_SAFETY_PREFERENCE: SafetyPreference = { sources: [], unsafeDelay: 30, safeDelay: 600, parkMount: true, closeCover: true, closeEnclosure: true, parkDome: true, warmCameras: false }
 
 // Longest delay of a Safety policy, in seconds: an hour.
 export const SAFETY_MAXIMUM_DELAY = 3600

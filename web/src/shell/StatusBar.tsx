@@ -28,7 +28,6 @@ import {
 	activeGuiding,
 	type BarOperation,
 	barOperations,
-	CHIP_ICONS,
 	CHIP_ROLES,
 	type ChipRole,
 	type ChipValue,
@@ -47,6 +46,7 @@ import {
 	scopedRunningOperations,
 	scopedWarnings,
 	SKY_SELECTION_ID,
+	roleIcon
 } from './statusbar/selectors'
 import { SkySelectionItem } from './statusbar/SkySelectionItem'
 import { StatusDetails } from './statusbar/StatusDetailsPanel'
@@ -179,7 +179,7 @@ export function StatusBar() {
 		const value = deviceChip(role, status, device, control, { capture: role === 'MAIN_CAMERA' ? capture : undefined, domeFollowing, focuserCompensating, safetyArmed: role === 'SAFETY_MONITOR' && arm !== undefined }, preferences.fields)
 		// A mount moved by an operation the driver does not report yet is moving too.
 		const moving = role === 'MOUNT' && status === 'connected' && device ? value.moving || mountMoving(mountState, running, device) : value.moving
-		chips.push({ id: role, icon: CHIP_ICONS[role], label: roleDefinition(role).label, name: equipmentOf(equipment, setup[role]?.equipmentId)?.name ?? device?.name ?? '', value: { ...value, moving }, active: (role === 'GUIDE_CAMERA' && !!session) || (role === 'MAIN_CAMERA' && !!capture), device })
+		chips.push({ id: role, icon: roleIcon(role), label: roleDefinition(role).label, name: equipmentOf(equipment, setup[role]?.equipmentId)?.name ?? device?.name ?? '', value: { ...value, moving }, active: (role === 'GUIDE_CAMERA' && !!session) || (role === 'MAIN_CAMERA' && !!capture), device })
 	}
 
 	const operations: BarOperation[] = barOperations(running, { captures: captures.sessions, guiding: guiding.sessions }, abortable, devices.devices)

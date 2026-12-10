@@ -7,7 +7,7 @@ import { GUIDING_STATE_LABELS, guidingRuntime } from '../../camera/guiding'
 import { useSelectedConnection } from '../../connection/useSelectedConnection'
 import { controlRuntime } from '../../equipment-control/control'
 import { DeviceLink } from '../../equipment-control/DeviceLink'
-import { type DeviceView, deviceState, openEquipmentSetup, roleDevice, roleStatus, switchDevice, switchSetup } from '../../equipment/equipment'
+import { type DeviceView, deviceState, openEquipmentSetup, roleDevice, roleStatus } from '../../equipment/equipment'
 import { equipmentOf, inventoryState } from '../../equipment/inventory'
 import { type EquipmentRole, ROLE_GROUPS, ROLES } from '../../equipment/roles'
 import { useActiveServerId, useRoleDevice, useWatchedDevices } from '../../equipment/useEquipment'
@@ -17,7 +17,7 @@ import { notificationsState } from '../../notifications/notifications'
 import { openNotificationTarget, targetAvailable } from '../../notifications/target'
 import { OPERATION_LABELS, operationsState } from '../../operations'
 import { activeProfile, activeSetup, profileState } from '../../profile/profile'
-import { openAstronomicalTimeConverter, qualityNotes } from '../../tools/astronomicaltime/astronomicaltime'
+import { qualityNotes } from '../../tools/astronomicaltime/astronomicaltime'
 import { meridianFlipHeadline, meridianFlipState, meridianFlipStatusText, monitorKey } from '../../tools/meridianflip/meridianflip'
 import { listenersStatusText, mountListeners, mountRemoteControlState } from '../../tools/mountremotecontrol/listeners'
 import { safetyState, setupSafetyArm } from '../../tools/safety/safety'
@@ -37,6 +37,7 @@ import {
 	type ChipSessions,
 	connectionLabel,
 	type DeviceError,
+	type DeviceReading,
 	formatElapsed,
 	roleIcon,
 	guidingValue,
@@ -296,16 +297,6 @@ function AstronomicalTimeSection({ onNavigate }: AstronomicalTimeSectionProps) {
 						{note}
 					</p>
 				))}
-			<button
-				type="button"
-				onClick={() => {
-					openAstronomicalTimeConverter()
-					onNavigate()
-				}}
-				className="cursor-pointer self-start border-0 bg-transparent p-0 text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-			>
-				Astronomical Time Converter
-			</button>
 		</Section>
 	)
 }
@@ -371,24 +362,15 @@ function EquipmentSection({ devices, online, onNavigate, capture }: EquipmentSec
 					})}
 				</div>
 			)}
-			{unassigned.length > 0 && assigned.length > 0 && <p className="m-0 text-ink-300">Not assigned: {unassigned.map(({ label }) => label).join(', ')}</p>}
-			<div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-				{connectable.length > 0 && (
-					<LinkButton title={connectable.length === 1 ? `Connect ${connectable[0]?.name}` : `Connect the ${connectable.length} disconnected devices`} onClick={() => void switchSetup(deviceState, setup, true)}>
-						Connect all
-					</LinkButton>
-				)}
-				<LinkButton onClick={openSetup}>Equipment Setup</LinkButton>
-			</div>
 		</Section>
 	)
 }
 
 // Row of a role while the profile's server connection is closed, so its device is not known.
-const OFFLINE_DETAIL: RoleDetail = { state: { text: 'Offline', tone: 'muted' }, details: '' }
+const OFFLINE_DETAIL: RoleDetail = { state: { text: 'Offline', tone: 'muted' }, readings: [] }
 
 // Row of a role while the device list of the connection is being fetched.
-const LOADING_DETAIL: RoleDetail = { state: { text: 'Loading', tone: 'muted' }, details: '' }
+const LOADING_DETAIL: RoleDetail = { state: { text: 'Loading', tone: 'muted' }, readings: [] }
 
 interface EquipmentRowProps {
 	// Role of the row.
@@ -407,27 +389,39 @@ interface EquipmentRowProps {
 	readonly onNavigate: () => void
 }
 
-// One role on two lines: its icon, name, and the state of its device in words, then the device, which opens it in
-// Equipment Control, and its readings, or its Connect while it is not connected.
-function EquipmentRow({ role, label, device, name, detail, canConnect, onNavigate }: EquipmentRowProps) {
+// One role: its icon, name, and the state of its device in words, then the device, which opens it in Equipment Control,
+// with its Connect while it is not connected, then its readings (Readings).
+function EquipmentRow({ role, device, name, detail, canConnect, onNavigate }: EquipmentRowProps) {
 	return (
-		<li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 py-1">
+		<li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 px-2 py-1 bg-neutral-300/5 first:rounded-t-sm last:rounded-b-sm">
 			<Icon name={roleIcon(role)} className="size-3.5 text-ink-300" />
-			<span className="min-w-0 truncate text-sm leading-5 text-ink-100">{label}</span>
-			<span className={cn('text-right text-sm leading-5 tabular-nums', TONE_CLASSES[detail.state.tone])}>{detail.state.text}</span>
-			<span className="col-start-2 col-end-4 flex min-w-0 flex-wrap items-baseline gap-x-3 text-xs leading-4">
-				<span className="min-w-0 truncate text-ink-300">
-					<DeviceLink device={device} fallback={name} className="text-ink-300 hover:text-ink-100" onNavigate={onNavigate} />
-				</span>
-				{canConnect && device ? (
-					<LinkButton className="ml-auto text-ink-200 hover:text-accent" title={`Connect ${device.name}`} onClick={() => void switchDevice(deviceState, device.id, true)}>
-						Connect
-					</LinkButton>
-				) : (
-					detail.details && <span className="ml-auto text-right text-ink-200 tabular-nums">{detail.details}</span>
-				)}
+			<span className="min-w-0 truncate text-sm leading-5 text-ink-100 flex flex-row gap-1">
+				<DeviceLink device={device} fallback={name} className="text-ink-100" onNavigate={onNavigate} />
 			</span>
+			<span className={cn('text-right text-sm leading-5 tabular-nums', TONE_CLASSES[detail.state.tone])}>{detail.state.text}</span>
+			{detail.readings.length > 0 && <Readings readings={detail.readings} />}
 		</li>
+	)
+}
+
+interface ReadingsProps {
+	// Readings of the device, in display order; at least one.
+	readonly readings: readonly DeviceReading[]
+}
+
+// Readings of a device under its name, the same for every device: each name with its value aligned against it in tabular
+// figures, two to a line while both fit, and a pair too wide for half the line, or the last one of an odd count, on a line
+// of its own, its value still at the end of the line.
+function Readings({ readings }: ReadingsProps) {
+	return (
+		<dl className="col-start-2 col-end-4 m-0 mt-1 flex flex-wrap gap-x-5 text-xs leading-5">
+			{readings.map(({ label, value }) => (
+				<div key={label} className="flex min-w-fit grow basis-[calc(50%-0.625rem)] items-baseline justify-between gap-2">
+					<dt className="text-ink-300">{label}</dt>
+					<dd className="m-0 text-ink-200 tabular-nums">{value}</dd>
+				</div>
+			))}
+		</dl>
 	)
 }
 

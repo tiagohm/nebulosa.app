@@ -61,8 +61,8 @@ describe('readings', () => {
 		const live = { unixMillis: Date.UTC(2026, 9, 31, 12, 34, 56), jd: 2461345.024259, lmst: Math.PI / 2, last: Math.PI }
 		expect(clockReadingText('last', live, 'UTC', true)).toEqual({ label: 'LAST', value: '12:00:00' })
 		expect(clockReadingText('lmst', live, 'UTC', false)).toEqual({ label: 'LMST', value: '06:00' })
-		expect(clockReadingText('jd', live, 'UTC', true)).toEqual({ label: 'JD(UTC)', value: '2461345.02426' })
-		expect(clockReadingText('mjd', live, 'UTC', true)).toEqual({ label: 'MJD(UTC)', value: '61344.52426' })
+		expect(clockReadingText('jd', live, 'UTC', true)).toEqual({ label: 'JD (UTC)', value: '2461345.02426' })
+		expect(clockReadingText('mjd', live, 'UTC', true)).toEqual({ label: 'MJD (UTC)', value: '61344.52426' })
 		expect(clockReadingText('utc', live, 'UTC', true)).toEqual({ label: 'UTC', value: '12:34:56' })
 		expect(clockReadingText('utc', live, 'UTC', false)).toEqual({ label: 'UTC', value: '12:34' })
 		expect(clockReadingText('local', live, 'America/Sao_Paulo', true)).toEqual({ label: 'Local', value: '09:34:56' })
@@ -86,7 +86,7 @@ describe('readings', () => {
 
 	test('the title is the full readout, with the way to the converter', () => {
 		const live = { unixMillis: Date.UTC(2026, 9, 31, 12, 34, 56), jd: 2461345.024259, lmst: Math.PI / 2, last: Math.PI }
-		expect(clockTitle(live, 'America/Sao_Paulo', true, ['A note.'], false).split('\n')).toEqual(['UTC 12:34:56', 'Local 09:34:56 (America/Sao_Paulo)', 'JD(UTC) 2461345.02426', 'MJD(UTC) 61344.52426', 'LAST 12:00:00', 'LMST 06:00:00', 'A note.', 'Open Astronomical Time Converter'])
+		expect(clockTitle(live, 'America/Sao_Paulo', true, ['A note.'], false).split('\n')).toEqual(['UTC 12:34:56', 'Local 09:34:56 (America/Sao_Paulo)', 'JD (UTC) 2461345.02426', 'MJD (UTC) 61344.52426', 'LAST 12:00:00', 'LMST 06:00:00', 'A note.', 'Open Astronomical Time Converter'])
 		expect(clockTitle(live, 'UTC', false, [], false)).not.toInclude('LAST')
 	})
 

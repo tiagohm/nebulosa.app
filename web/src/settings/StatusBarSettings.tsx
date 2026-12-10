@@ -11,7 +11,7 @@ import { useActiveSite } from '../location/useLocation'
 import { activeProfile, activeSetup, astronomicalClockPreferences, profileState, setAstronomicalClockPreferences, setStatusChipPreferences, statusChipPreferences } from '../profile/profile'
 import { ASTRONOMICAL_CLOCK_READINGS, type AstronomicalClockReading, STATUS_CHIP_FIELDS, type StatusChipField } from '../profile/schema'
 import { ASTRONOMICAL_CLOCK_READING_LABELS } from '../shell/statusbar/astronomicalclock'
-import { activeCapture, CHIP_ICONS, CHIP_ROLES, type ChipRole, type ChipValue, chipShown, deviceChip } from '../shell/statusbar/selectors'
+import { activeCapture, CHIP_ROLES, type ChipRole, type ChipValue, chipShown, deviceChip, roleIcon } from '../shell/statusbar/selectors'
 import { TONE_CLASSES } from '../shell/statusbar/StatusItems'
 import { safetyState, setupSafetyArm } from '../tools/safety/safety'
 import { Button } from '../ui/Button'
@@ -90,7 +90,7 @@ function ChipReading({ role, preview }: ChipReadingProps) {
 
 	return (
 		<span title={preview.title} className="flex max-w-[50%] min-w-0 flex-none items-center gap-1 text-xs leading-4">
-			<Icon name={CHIP_ICONS[role]} className={cn('size-3.5 flex-none', failed ? TONE_CLASSES.error : 'text-ink-300')} />
+			<Icon name={roleIcon(role)} className={cn('size-3.5 flex-none', failed ? TONE_CLASSES.error : 'text-ink-300')} />
 			{(preview.text || !failed) && <span className={cn('truncate tabular-nums', preview.text ? TONE_CLASSES[preview.tone] : 'text-ink-300')}>{preview.text || 'Icon only'}</span>}
 		</span>
 	)

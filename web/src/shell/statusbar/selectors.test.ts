@@ -189,7 +189,7 @@ describe('device chips', () => {
 		expect(cameraChip({ temperature: -10 }, undefined, ['temperature']).text).toBe('-10.0°C')
 		expect(cameraChip(state, undefined, ['status', 'temperature', 'cooler']).text).toBe('Exposing -10.0°C 42%')
 		expect(cameraChip({ temperature: -10 }, undefined, []).text).toBe('')
-		expect(cameraChip(state, undefined, []).title).toBe('Exposing · Sensor -10.0°C · Cooler 42%')
+		expect(cameraChip(state, undefined, []).title).toBe('Exposing · Sensor -10.0 °C · Cooler 42%')
 		expect(focuserChip({ moving: false, position: { value: 10, min: 0, max: 50, step: 1 }, temperature: 5 }, ['position', 'temperature']).text).toBe('10 5.0°C')
 		expect(mountChip({ ...mount, tracking: true, rightAscension: 0, declination: 0 }, ['status', 'coordinates']).text).toBe('Tracking 00 00 00 +00 00 00')
 		expect(domeChip(dome, ['azimuth']).text).toBe('90.0°')
@@ -210,7 +210,7 @@ describe('device chips', () => {
 	const dome = { slewing: false, moving: false, homing: false, parking: false, parked: false, hasShutter: true, shutterState: 'OPEN', azimuth: { value: Math.PI / 2, min: 0, max: 2 * Math.PI, step: 0 } } as const
 
 	test('a moving mount shows its motion by precedence', () => {
-		expect(mountChip({ ...mount, slewing: true, tracking: true })).toEqual({ text: 'Slewing', tone: 'active', moving: true, title: 'Slewing', state: 'Slewing', details: '' })
+		expect(mountChip({ ...mount, slewing: true, tracking: true })).toEqual({ text: 'Slewing', tone: 'active', moving: true, title: 'Slewing', state: 'Slewing', readings: [] })
 		expect(mountChip({ ...mount, moving: true, parked: true }).text).toBe('Moving')
 		// A manual motion also sets the broad slewing flag; the chip names the manual motion, as Equipment Control does.
 		expect(mountChip({ ...mount, moving: true, slewing: true }).text).toBe('Moving')
@@ -226,7 +226,17 @@ describe('device chips', () => {
 	})
 
 	test('a focuser shows its position, and that it moves', () => {
-		expect(focuserChip({ moving: false, position: { value: 1200, min: 0, max: 5000, step: 1 }, temperature: 12.34 })).toEqual({ text: '1200', tone: 'idle', moving: false, title: 'Position 1200 steps · 12.3°C', state: 'Idle', details: 'Position 1200 steps · 12.3°C' })
+		expect(focuserChip({ moving: false, position: { value: 1200, min: 0, max: 5000, step: 1 }, temperature: 12.34 })).toEqual({
+			text: '1200',
+			tone: 'idle',
+			moving: false,
+			title: 'Position 1200 steps · Temperature 12.3 °C',
+			state: 'Idle',
+			readings: [
+				{ label: 'Position', value: '1200 steps' },
+				{ label: 'Temperature', value: '12.3 °C' },
+			],
+		})
 		// A still focuser that Nebulosa compensates for the temperature says so; its motion says what it does.
 		expect(focuserChip({ moving: false, position: { value: 1200, min: 0, max: 5000, step: 1 } }, undefined, true)).toMatchObject({ state: 'Compensating', title: 'Compensating · Position 1200 steps' })
 		expect(focuserChip({ moving: true, position: { value: 1200, min: 0, max: 5000, step: 1 } }, undefined, true)).toMatchObject({ state: 'Moving' })
@@ -240,7 +250,7 @@ describe('device chips', () => {
 	})
 
 	test('a rotator shows its mechanical angle in degrees', () => {
-		expect(rotatorChip({ moving: false, angle: { value: 90.25, min: 0, max: 360, step: 0 } })).toEqual({ text: '90.3°', tone: 'idle', moving: false, title: 'Mechanical angle 90.3°', state: 'Idle', details: 'Mechanical angle 90.3°' })
+		expect(rotatorChip({ moving: false, angle: { value: 90.25, min: 0, max: 360, step: 0 } })).toEqual({ text: '90.3°', tone: 'idle', moving: false, title: 'Mechanical angle 90.3°', state: 'Idle', readings: [{ label: 'Mechanical angle', value: '90.3°' }] })
 		expect(rotatorChip({ moving: true, angle: { value: 10, min: 0, max: 360, step: 0 } })).toMatchObject({ text: 'Moving 10.0°', moving: true })
 		expect(rotatorChip({ moving: false, angle: { value: -0.04, min: -180, max: 180, step: 0 } }).text).toBe('0.0°')
 	})
@@ -252,12 +262,22 @@ describe('device chips', () => {
 	})
 
 	test('a flat panel shows its light on or off', () => {
-		expect(flatPanelChip({ enabled: true, intensity: { value: 40, min: 0, max: 255, step: 1 } })).toEqual({ text: 'On', tone: 'idle', moving: false, title: 'On · brightness 40', state: 'On', details: 'Brightness 40' })
+		expect(flatPanelChip({ enabled: true, intensity: { value: 40, min: 0, max: 255, step: 1 } })).toEqual({ text: 'On', tone: 'idle', moving: false, title: 'On · brightness 40', state: 'On', readings: [{ label: 'Brightness', value: '40' }] })
 		expect(flatPanelChip({ enabled: false, intensity: { value: 0, min: 0, max: 255, step: 1 } }).text).toBe('Off')
 	})
 
 	test('a dome shows its shutter, and what it is doing while it rotates or the shutter moves', () => {
-		expect(domeChip(dome)).toEqual({ text: 'Open', tone: 'idle', moving: false, title: 'Azimuth 90.0° · shutter open', state: 'Idle', details: 'Azimuth 90.0° · Shutter open' })
+		expect(domeChip(dome)).toEqual({
+			text: 'Open',
+			tone: 'idle',
+			moving: false,
+			title: 'Azimuth 90.0° · shutter open',
+			state: 'Idle',
+			readings: [
+				{ label: 'Azimuth', value: '90.0°' },
+				{ label: 'Shutter', value: 'Open' },
+			],
+		})
 		expect(domeChip({ ...dome, shutterState: 'CLOSED', moving: true })).toMatchObject({ text: 'Moving Closed', moving: true, title: 'Moving · shutter closed' })
 		// A still dome that Nebulosa turns with the mount says so; its motion and park say what it does.
 		expect(domeChip(dome, undefined, true)).toMatchObject({ text: 'Following Open', state: 'Following' })
@@ -289,10 +309,10 @@ describe('device chips', () => {
 	})
 
 	test('a device of the setup that is not connected is a failure unless it is switching, a disconnected one its icon alone', () => {
-		expect(absentChip('disconnected')).toEqual({ text: '', tone: 'error', moving: false, title: 'Disconnected', state: 'Disconnected', details: '' })
+		expect(absentChip('disconnected')).toEqual({ text: '', tone: 'error', moving: false, title: 'Disconnected', state: 'Disconnected', readings: [] })
 		expect(absentChip('unavailable')).toMatchObject({ text: 'Not Found', tone: 'error' })
 		expect(absentChip('error')).toMatchObject({ text: 'Error', tone: 'error' })
-		expect(absentChip('connecting')).toEqual({ text: 'Connecting', tone: 'active', moving: true, title: 'Connecting', state: 'Connecting', details: '' })
+		expect(absentChip('connecting')).toEqual({ text: 'Connecting', tone: 'active', moving: true, title: 'Connecting', state: 'Connecting', readings: [] })
 	})
 
 	test('a hidden device leaves the bar only while it is connected', () => {
@@ -317,27 +337,45 @@ describe('device chips', () => {
 	})
 
 	test('the details say what a connected device does apart from what it reads, and the status of one that is not connected', () => {
-		expect(roleDetail('FILTER_WHEEL', 'connected', device, control('wheel', { position: 1, names: ['L', 'Ha'] }))).toEqual({ state: { text: 'Ha', tone: 'idle' }, details: 'Slot 2' })
-		expect(roleDetail('MOUNT', 'connected', device, control('mount', { ...mount, slewing: true, rightAscension: 0, declination: 0 }))).toEqual({ state: { text: 'Slewing', tone: 'active' }, details: 'RA 00 00 00 · Dec +00 00 00' })
-		expect(roleDetail('MOUNT', 'connected', device, control('mount', { ...mount, tracking: true }))).toEqual({ state: { text: 'Tracking', tone: 'ok' }, details: '' })
-		expect(roleDetail('FILTER_WHEEL', 'disconnected', { ...device, connected: false }, control('wheel', { position: 1, names: ['L'] }))).toEqual({ state: { text: 'Disconnected', tone: 'error' }, details: '' })
-		expect(roleDetail('FILTER_WHEEL', 'connecting', { ...device, connected: false }, control('wheel', {}))).toEqual({ state: { text: 'Connecting', tone: 'active' }, details: '' })
-		expect(roleDetail('FILTER_WHEEL', 'connected', device, control('wheel', {}, 'B'))).toEqual({ state: { text: 'Connected', tone: 'muted' }, details: 'State not reported' })
+		expect(roleDetail('FILTER_WHEEL', 'connected', device, control('wheel', { position: 1, names: ['L', 'Ha'] }))).toEqual({ state: { text: 'Ha', tone: 'idle' }, readings: [{ label: 'Slot', value: '2' }] })
+		expect(roleDetail('MOUNT', 'connected', device, control('mount', { ...mount, slewing: true, rightAscension: 0, declination: 0 }))).toEqual({
+			state: { text: 'Slewing', tone: 'active' },
+			readings: [
+				{ label: 'RA', value: '00 00 00' },
+				{ label: 'Dec', value: '+00 00 00' },
+			],
+		})
+		expect(roleDetail('MOUNT', 'connected', device, control('mount', { ...mount, tracking: true }))).toEqual({ state: { text: 'Tracking', tone: 'ok' }, readings: [] })
+		expect(roleDetail('FILTER_WHEEL', 'disconnected', { ...device, connected: false }, control('wheel', { position: 1, names: ['L'] }))).toEqual({ state: { text: 'Disconnected', tone: 'error' }, readings: [] })
+		expect(roleDetail('FILTER_WHEEL', 'connecting', { ...device, connected: false }, control('wheel', {}))).toEqual({ state: { text: 'Connecting', tone: 'active' }, readings: [] })
+		expect(roleDetail('FILTER_WHEEL', 'connected', device, control('wheel', {}, 'B'))).toEqual({ state: { text: 'State not reported', tone: 'muted' }, readings: [] })
 		expect(roleDetail('GUIDE_OUTPUT', 'connected', device, control('wheel', {})).state).toEqual({ text: 'Connected', tone: 'ok' })
 		expect(roleDetail('GUIDE_OUTPUT', 'unavailable', undefined, control('wheel', {})).state).toEqual({ text: 'Not Found', tone: 'muted' })
 	})
 
 	test('the details of a device keep its state apart from its readings', () => {
-		expect(cameraChip({ temperature: -10, exposing: true, cooler: { power: 41.6 } })).toMatchObject({ state: 'Exposing', details: 'Sensor -10.0°C · Cooler 42%' })
-		expect(cameraChip({ exposing: false })).toMatchObject({ state: 'Idle', details: '' })
-		expect(focuserChip({ moving: true, position: { value: 10, min: 0, max: 50, step: 1 }, temperature: undefined })).toMatchObject({ state: 'Moving', details: 'Position 10 steps' })
-		expect(wheelChip({ moving: false, position: 2, names: ['L', 'Ha'] })).toMatchObject({ state: '#3', details: '' })
-		expect(wheelChip({ moving: true, position: 1, names: ['L', 'Ha'] })).toMatchObject({ state: 'Changing filter', details: '' })
-		expect(coverChip({ parked: true, parking: false })).toMatchObject({ state: 'Closed', details: '' })
-		expect(flatPanelChip({ enabled: false, intensity: { value: 0, min: 0, max: 255, step: 1 } })).toMatchObject({ state: 'Off', details: '' })
-		expect(domeChip({ ...dome, shutterState: 'OPENING' })).toMatchObject({ state: 'Opening', details: 'Azimuth 90.0°' })
-		expect(domeChip({ ...dome, parked: true, shutterState: 'CLOSED' })).toMatchObject({ state: 'Parked', details: 'Azimuth 90.0° · Shutter closed' })
-		expect(mountChip(undefined)).toMatchObject({ state: 'Connected', details: 'State not reported' })
+		expect(cameraChip({ temperature: -10, exposing: true, cooler: { power: 41.6 } })).toMatchObject({
+			state: 'Exposing',
+			readings: [
+				{ label: 'Sensor', value: '-10.0 °C' },
+				{ label: 'Cooler', value: '42%' },
+			],
+		})
+		expect(cameraChip({ exposing: false })).toMatchObject({ state: 'Idle', readings: [] })
+		expect(focuserChip({ moving: true, position: { value: 10, min: 0, max: 50, step: 1 }, temperature: undefined })).toMatchObject({ state: 'Moving', readings: [{ label: 'Position', value: '10 steps' }] })
+		expect(wheelChip({ moving: false, position: 2, names: ['L', 'Ha'] })).toMatchObject({ state: '#3', readings: [] })
+		expect(wheelChip({ moving: true, position: 1, names: ['L', 'Ha'] })).toMatchObject({ state: 'Changing filter', readings: [] })
+		expect(coverChip({ parked: true, parking: false })).toMatchObject({ state: 'Closed', readings: [] })
+		expect(flatPanelChip({ enabled: false, intensity: { value: 0, min: 0, max: 255, step: 1 } })).toMatchObject({ state: 'Off', readings: [] })
+		expect(domeChip({ ...dome, shutterState: 'OPENING' })).toMatchObject({ state: 'Opening', readings: [{ label: 'Azimuth', value: '90.0°' }] })
+		expect(domeChip({ ...dome, parked: true, shutterState: 'CLOSED' })).toMatchObject({
+			state: 'Parked',
+			readings: [
+				{ label: 'Azimuth', value: '90.0°' },
+				{ label: 'Shutter', value: 'Closed' },
+			],
+		})
+		expect(mountChip(undefined)).toMatchObject({ state: 'State not reported', readings: [] })
 	})
 
 	test('the links read as text', () => {
@@ -539,22 +577,41 @@ test('a guide camera reads as a main camera, from what its driver reports', () =
 	const control = newControlRuntime()
 	control.watched = 'A'
 	control.states.camera.g = { connected: true, exposing: true, temperature: 5, cooler: { power: 30 } } as (typeof control.states.camera)[string]
-	expect(roleChip('GUIDE_CAMERA', camera, control, {}, ['status', 'temperature', 'cooler'])).toMatchObject({ text: 'Exposing 5.0°C 30%', tone: 'active', state: 'Exposing', details: 'Sensor 5.0°C · Cooler 30%' })
+	expect(roleChip('GUIDE_CAMERA', camera, control, {}, ['status', 'temperature', 'cooler'])).toMatchObject({
+		text: 'Exposing 5.0°C 30%',
+		tone: 'active',
+		state: 'Exposing',
+		readings: [
+			{ label: 'Sensor', value: '5.0 °C' },
+			{ label: 'Cooler', value: '30%' },
+		],
+	})
 })
 
 test('a safety monitor says whether it reads safe, and whether the Safety tool arms it', () => {
-	expect(safetyMonitorChip({ safe: true })).toEqual({ text: 'Safe', tone: 'ok', moving: false, title: 'Safe · Not armed in the Safety tool', state: 'Safe', details: 'Not armed in the Safety tool' })
-	expect(safetyMonitorChip({ safe: false }, [], true)).toMatchObject({ text: 'Unsafe', tone: 'error', state: 'Unsafe', details: 'Armed in the Safety tool' })
+	expect(safetyMonitorChip({ safe: true })).toEqual({ text: 'Safe', tone: 'ok', moving: false, title: 'Safe · Not armed in the Safety tool', state: 'Safe', readings: [{ label: 'Safety tool', value: 'Not armed' }] })
+	expect(safetyMonitorChip({ safe: false }, [], true)).toMatchObject({ text: 'Unsafe', tone: 'error', state: 'Unsafe', readings: [{ label: 'Safety tool', value: 'Armed' }] })
 	expect(safetyMonitorChip({ safe: true }, [])).toMatchObject({ text: '', tone: 'idle' })
-	expect(safetyMonitorChip(undefined)).toMatchObject({ state: 'Connected', details: 'State not reported' })
+	expect(safetyMonitorChip(undefined)).toMatchObject({ state: 'State not reported', readings: [] })
 })
 
 test('a weather station shows the readings chosen that it reports, and all of them in its details', () => {
 	const weather = { connected: true, temperature: 12.34, humidity: 64.6, dewPoint: 5.6, windSpeed: 3.21 } as Parameters<typeof weatherChip>[0]
-	expect(weatherChip(weather)).toEqual({ text: '12.3°C RH 65%', tone: 'idle', moving: false, title: 'Temperature 12.3 °C · Dew point 5.6 °C · Humidity 65% · Wind speed 3.2 m/s', state: '12.3°C', details: 'Dew point 5.6 °C · Humidity 65% · Wind speed 3.2 m/s' })
+	expect(weatherChip(weather)).toEqual({
+		text: '12.3°C RH 65%',
+		tone: 'idle',
+		moving: false,
+		title: 'Temperature 12.3 °C · Dew point 5.6 °C · Humidity 65% · Wind speed 3.2 m/s',
+		state: '12.3 °C',
+		readings: [
+			{ label: 'Dew point', value: '5.6 °C' },
+			{ label: 'Humidity', value: '65%' },
+			{ label: 'Wind speed', value: '3.2 m/s' },
+		],
+	})
 	expect(weatherChip(weather, ['dewPoint', 'cloudCover', 'wind']).text).toBe('Dew 5.6°C Wind 3.2 m/s')
-	expect(weatherChip({ connected: true, humidity: 50 } as Parameters<typeof weatherChip>[0])).toMatchObject({ state: 'Reporting', details: 'Humidity 50%' })
-	expect(weatherChip({ connected: true } as Parameters<typeof weatherChip>[0])).toMatchObject({ text: '', state: 'No readings', title: 'No readings', details: '' })
+	expect(weatherChip({ connected: true, humidity: 50 } as Parameters<typeof weatherChip>[0])).toMatchObject({ state: 'Reporting', readings: [{ label: 'Humidity', value: '50%' }] })
+	expect(weatherChip({ connected: true } as Parameters<typeof weatherChip>[0])).toMatchObject({ text: '', state: 'No readings', title: 'No readings', readings: [] })
 })
 
 test('elapsed time and progress are shown only as reported', () => {

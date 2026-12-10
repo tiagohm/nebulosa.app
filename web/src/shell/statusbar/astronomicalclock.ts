@@ -83,7 +83,7 @@ const JULIAN_DECIMALS = 5
 export const ASTRONOMICAL_CLOCK_READING_LABELS: Readonly<Record<AstronomicalClockReading, string>> = { last: 'LAST (Apparent Sidereal)', lmst: 'LMST (Mean Sidereal)', jd: 'JD (UTC)', mjd: 'MJD (UTC)', utc: 'UTC', local: 'Local Time' }
 
 // Short name of each reading in the bar, naming the scale of the Julian dates.
-const READING_NAMES: Readonly<Record<AstronomicalClockReading, string>> = { last: 'LAST', lmst: 'LMST', jd: 'JD(UTC)', mjd: 'MJD(UTC)', utc: 'UTC', local: 'Local' }
+const READING_NAMES: Readonly<Record<AstronomicalClockReading, string>> = { last: 'LAST', lmst: 'LMST', jd: 'JD (UTC)', mjd: 'MJD (UTC)', utc: 'UTC', local: 'Local' }
 
 // Id of the time zone among the items the bar fits after its readings.
 export const CLOCK_ZONE_ID = 'clock-zone'

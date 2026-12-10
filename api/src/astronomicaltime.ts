@@ -96,7 +96,7 @@ export interface AstronomicalTimeResult {
 		readonly unixMillis?: number
 		// Whether the instant is inside an inserted leap second.
 		readonly leapSecond: boolean
-		// Whether the UTC day of the instant has a leap second, so JD(UTC) is on a stretched ERFA quasi-JD day.
+		// Whether the UTC day of the instant has a leap second, so JD (UTC) is on a stretched ERFA quasi-JD day.
 		readonly leapSecondDay: boolean
 	}
 	// The instant in each timescale.

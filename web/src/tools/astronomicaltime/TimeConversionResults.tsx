@@ -140,7 +140,7 @@ export function TimeConversionResults({ result, zone, located, current, rightAsc
 						<ResultRow key={scale} label={`JD(${scale})`} value={scales[scale].jd} input={{ format: 'jd', scale }} current={current} />
 					))}
 				</DataList>
-				{civil.leapSecondDay && <Notice>This UTC day has a leap second, so JD(UTC) is the ERFA quasi-Julian date of a stretched day.</Notice>}
+				{civil.leapSecondDay && <Notice>This UTC day has a leap second, so JD (UTC) is the ERFA quasi-Julian date of a stretched day.</Notice>}
 			</CollapsibleSection>
 			<CollapsibleSection id="tools.astronomicalTime.sidereal" title="Sidereal Time">
 				<DataList>

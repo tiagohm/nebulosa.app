@@ -18,7 +18,7 @@ import { mountSiteDiffers, mountSiteDistance } from '../../equipment-control/mou
 import { weatherReadings } from '../../equipment-control/weather'
 import { ROLE_STATUS_LABELS, type RoleStatus } from '../../equipment/equipment'
 import { type EquipmentRole, ROLES } from '../../equipment/roles'
-import { formatClockDuration, formatDegrees, formatFixed, formatFullTurn, formatKilometers, MISSING } from '../../format'
+import { formatClockDuration, formatFixed, formatFullTurn, formatKilometers, formatTemperature, MISSING } from '../../format'
 import type { MountPointingRuntime } from '../../mountpointing/mountpointing'
 import type { ServerLink } from '../../notifications/notifications'
 import { OPERATION_LABELS } from '../../operations'
@@ -305,18 +305,37 @@ export interface ChipValue {
 	// State of the device in words, the first line of its row in the details panel, such as "Exposing", "Tracking", "Idle",
 	// or the name of the filter in place.
 	readonly state: string
-	// Readings that follow the state in the details panel, with their names and units, such as "Sensor -10.2°C · Cooler
-	// 45%"; empty when the device has none.
-	readonly details: string
+	// Readings that follow the state in the details panel, each with its name and unit, in display order; empty when the
+	// device has none right now.
+	readonly readings: readonly DeviceReading[]
 }
 
-// Returns the readings of the details panel joined in order, those the device does not have right now left out.
-function detailsText(readings: readonly (string | undefined | false)[]) {
-	return readings.filter(Boolean).join(' · ')
+// One reading of a device in the details panel, shown as its name and its value aligned against it.
+export interface DeviceReading {
+	// Name of the reading, such as "Sensor" or "Dew point".
+	readonly label: string
+	// Value with its unit, such as "-10.2 °C" or "50000 steps".
+	readonly value: string
+}
+
+// Returns texts joined in order for a title, those that are absent left out.
+function detailsText(texts: readonly (string | undefined | false)[]) {
+	return texts.filter(Boolean).join(' · ')
+}
+
+// Returns the readings of a device from name and value pairs, in order, a pair whose value the device does not have right
+// now left out.
+function readingsOf(pairs: readonly (readonly [label: string, value: string | undefined | false])[]): DeviceReading[] {
+	return pairs.flatMap(([label, value]) => (value ? [{ label, value }] : []))
+}
+
+// Returns readings as one line, such as "Sensor -10.2 °C · Cooler 45%", for a title.
+export function readingsText(readings: readonly DeviceReading[]) {
+	return readings.map(({ label, value }) => `${label} ${value}`).join(' · ')
 }
 
 // Reading of a connected device whose driver has reported no state yet.
-const UNREPORTED: ChipValue = { text: '', tone: 'muted', moving: false, title: 'State not reported', state: 'Connected', details: 'State not reported' }
+const UNREPORTED: ChipValue = { text: '', tone: 'muted', moving: false, title: 'State not reported', state: 'State not reported', readings: [] }
 
 // Readings of a chip by field; a reading the device does not have right now is absent.
 type ChipReadings = Partial<Record<StatusChipField, string>>
@@ -343,6 +362,12 @@ function temperatureText(temperature: number | undefined) {
 	return text === MISSING ? undefined : `${text}°C`
 }
 
+// Returns a temperature in degrees Celsius as the details panel reads it, rounded to 0.1 °C with its unit apart, such as
+// "-10.2 °C", or undefined when the driver reports none or a non-finite one.
+function temperatureValue(temperature: number | undefined) {
+	return temperature === undefined || !Number.isFinite(temperature) ? undefined : formatTemperature(temperature)
+}
+
 // Status of a camera in each phase of a capture that is running.
 const CAPTURE_PHASE_STATUS: Readonly<Partial<Record<CapturePhase, string>>> = { starting: 'Starting', exposing: 'Exposing', reading: 'Reading', saving: 'Saving', waiting: 'Waiting', dithering: 'Dithering' }
 
@@ -353,9 +378,12 @@ export function cameraChip(state: Partial<Pick<CameraCapabilities, 'temperature'
 	const status = capture ? CAPTURE_PHASE_STATUS[capture.phase] : state?.exposing ? 'Exposing' : undefined
 	const temperature = temperatureText(state?.temperature)
 	const cooler = state?.cooler && Number.isFinite(state.cooler.power) ? `${Math.round(state.cooler.power)}%` : undefined
-	const details = detailsText([temperature && `Sensor ${temperature}`, cooler && `Cooler ${cooler}`])
-	const title = detailsText([status, details]) || 'Connected'
-	return { ...chipReading({ status, temperature, cooler }, fields, status ? 'active' : 'idle'), moving: false, title, state: status ?? 'Idle', details }
+	const readings = readingsOf([
+		['Sensor', temperatureValue(state?.temperature)],
+		['Cooler', cooler],
+	])
+	const title = detailsText([status, readingsText(readings)]) || 'Connected'
+	return { ...chipReading({ status, temperature, cooler }, fields, status ? 'active' : 'idle'), moving: false, title, state: status ?? 'Idle', readings }
 }
 
 // Returns the reading of a mount: its motion (mountMotion), otherwise parked, then tracking, then idle, and its
@@ -367,7 +395,18 @@ export function mountChip(state: (Pick<MountState, 'parking' | 'homing' | 'slewi
 	const { rightAscension, declination } = state
 	const position = rightAscension !== undefined && declination !== undefined ? [formatRA(normalizeAngle(rightAscension), false), formatDEC(declination, false)] : undefined
 	const coordinates = position?.join(' ')
-	return { ...chipReading({ status, coordinates }, fields, motion ? 'active' : status === 'Tracking' ? 'ok' : 'idle'), moving: !!motion, title: coordinates ? `${status} · ${coordinates}` : status, state: status, details: position ? `RA ${position[0]} · Dec ${position[1]}` : '' }
+	return {
+		...chipReading({ status, coordinates }, fields, motion ? 'active' : status === 'Tracking' ? 'ok' : 'idle'),
+		moving: !!motion,
+		title: coordinates ? `${status} · ${coordinates}` : status,
+		state: status,
+		readings: position
+			? readingsOf([
+					['RA', position[0]],
+					['Dec', position[1]],
+				])
+			: [],
+	}
 }
 
 // Returns the reading of a focuser: "Moving" while it moves, else "Compensating" while Nebulosa compensates it for the
@@ -375,20 +414,23 @@ export function mountChip(state: (Pick<MountState, 'parking' | 'homing' | 'slewi
 export function focuserChip(state: Pick<FocuserState, 'moving' | 'position' | 'temperature'> | undefined, fields: readonly StatusChipField[] = DEFAULT_STATUS_CHIPS.FOCUSER.fields, compensating: boolean = false): ChipValue {
 	if (!state) return UNREPORTED
 	const temperature = temperatureText(state.temperature)
-	const details = detailsText([`Position ${state.position.value} steps`, temperature])
+	const readings = readingsOf([
+		['Position', `${state.position.value} steps`],
+		['Temperature', temperatureValue(state.temperature)],
+	])
 	const status = state.moving ? 'Moving' : compensating ? 'Compensating' : undefined
-	const title = `${status ? `${status} · ` : ''}${details}`
-	return { ...chipReading({ status, position: String(state.position.value), temperature }, fields, state.moving ? 'active' : 'idle'), moving: state.moving, title, state: status ?? 'Idle', details }
+	const title = detailsText([status, readingsText(readings)])
+	return { ...chipReading({ status, position: String(state.position.value), temperature }, fields, state.moving ? 'active' : 'idle'), moving: state.moving, title, state: status ?? 'Idle', readings }
 }
 
 // Returns the reading of a filter wheel: "Changing" while it changes filter, otherwise the name of the filter at its
 // 0-based slot, or the 1-based slot number when the driver names none.
 export function wheelChip(state: Pick<WheelState, 'moving' | 'position' | 'names'> | undefined, fields: readonly StatusChipField[] = DEFAULT_STATUS_CHIPS.FILTER_WHEEL.fields): ChipValue {
 	if (!state) return UNREPORTED
-	if (state.moving) return { ...chipReading({ status: 'Changing' }, fields, 'active'), moving: true, title: 'Changing filter', state: 'Changing filter', details: '' }
+	if (state.moving) return { ...chipReading({ status: 'Changing' }, fields, 'active'), moving: true, title: 'Changing filter', state: 'Changing filter', readings: [] }
 	const slot = `#${state.position + 1}`
 	const name = state.names[state.position]
-	return { text: chipText({ filter: name || slot }, fields), tone: 'idle', moving: false, title: name ? `${slot} · ${name}` : slot, state: name || slot, details: name ? `Slot ${state.position + 1}` : '' }
+	return { text: chipText({ filter: name || slot }, fields), tone: 'idle', moving: false, title: name ? `${slot} · ${name}` : slot, state: name || slot, readings: name ? [{ label: 'Slot', value: String(state.position + 1) }] : [] }
 }
 
 // Returns the reading of a rotator: "Moving" while it moves, and its mechanical angle in degrees (not a sky position
@@ -396,22 +438,22 @@ export function wheelChip(state: Pick<WheelState, 'moving' | 'position' | 'names
 export function rotatorChip(state: Pick<RotatorState, 'moving' | 'angle'> | undefined, fields: readonly StatusChipField[] = DEFAULT_STATUS_CHIPS.ROTATOR.fields): ChipValue {
 	if (!state) return UNREPORTED
 	const angle = `${formatFixed(state.angle.value, 1)}°`
-	return { ...chipReading({ status: state.moving ? 'Moving' : undefined, angle }, fields, state.moving ? 'active' : 'idle'), moving: state.moving, title: `${state.moving ? 'Moving · ' : ''}Mechanical angle ${angle}`, state: state.moving ? 'Moving' : 'Idle', details: `Mechanical angle ${angle}` }
+	return { ...chipReading({ status: state.moving ? 'Moving' : undefined, angle }, fields, state.moving ? 'active' : 'idle'), moving: state.moving, title: `${state.moving ? 'Moving · ' : ''}Mechanical angle ${angle}`, state: state.moving ? 'Moving' : 'Idle', readings: [{ label: 'Mechanical angle', value: angle }] }
 }
 
 // Returns the reading of a dust cover: closed (parked), open, or moving.
 export function coverChip(state: Pick<CoverState, 'parked' | 'parking'> | undefined, fields: readonly StatusChipField[] = DEFAULT_STATUS_CHIPS.COVER.fields): ChipValue {
 	if (!state) return UNREPORTED
-	if (state.parking) return { ...chipReading({ status: 'Moving' }, fields, 'active'), moving: true, title: 'Moving', state: 'Moving', details: '' }
+	if (state.parking) return { ...chipReading({ status: 'Moving' }, fields, 'active'), moving: true, title: 'Moving', state: 'Moving', readings: [] }
 	const status = state.parked ? 'Closed' : 'Open'
-	return { text: chipText({ status }, fields), tone: 'idle', moving: false, title: status, state: status, details: '' }
+	return { text: chipText({ status }, fields), tone: 'idle', moving: false, title: status, state: status, readings: [] }
 }
 
 // Returns the reading of a flat panel: its light on or off, and, while on, its brightness in the driver's units.
 export function flatPanelChip(state: Pick<FlatPanelState, 'enabled' | 'intensity'> | undefined, fields: readonly StatusChipField[] = DEFAULT_STATUS_CHIPS.FLAT_PANEL.fields): ChipValue {
 	if (!state) return UNREPORTED
 	const brightness = state.enabled ? String(state.intensity.value) : undefined
-	return { text: chipText({ status: state.enabled ? 'On' : 'Off', brightness }, fields), tone: 'idle', moving: false, title: brightness ? `On · brightness ${brightness}` : 'Off', state: state.enabled ? 'On' : 'Off', details: brightness ? `Brightness ${brightness}` : '' }
+	return { text: chipText({ status: state.enabled ? 'On' : 'Off', brightness }, fields), tone: 'idle', moving: false, title: brightness ? `On · brightness ${brightness}` : 'Off', state: state.enabled ? 'On' : 'Off', readings: readingsOf([['Brightness', brightness]]) }
 }
 
 // Text of each shutter state of a dome; an unknown one shows nothing.
@@ -433,8 +475,16 @@ export function domeChip(state: Pick<DomeState, 'moving' | 'homing' | 'parking' 
 	const shutter = state.hasShutter ? ` · shutter ${state.shutterState.toLowerCase()}` : ''
 	const tone: StatusTone = state.hasShutter && state.shutterState === 'ERROR' ? 'error' : moving ? 'active' : 'idle'
 	const readings = shutterOnly ? { status: shutterText, azimuth } : { status: rotation, shutter: shutterText, azimuth }
-	const details = detailsText([`Azimuth ${azimuth}`, !shutterOnly && shutterText !== undefined && `Shutter ${shutterText.toLowerCase()}`])
-	return { ...chipReading(readings, fields, tone), moving, title: `${rotation ?? `Azimuth ${azimuth}`}${shutter}`, state: (shutterOnly ? shutterText : rotation) ?? 'Idle', details }
+	return {
+		...chipReading(readings, fields, tone),
+		moving,
+		title: `${rotation ?? `Azimuth ${azimuth}`}${shutter}`,
+		state: (shutterOnly ? shutterText : rotation) ?? 'Idle',
+		readings: readingsOf([
+			['Azimuth', azimuth],
+			['Shutter', !shutterOnly && shutterText],
+		]),
+	}
 }
 
 // Returns the reading of a safety monitor: Safe in the ok tone, or Unsafe as a failure, kept in view first, since only an
@@ -443,8 +493,8 @@ export function domeChip(state: Pick<DomeState, 'moving' | 'homing' | 'parking' 
 export function safetyMonitorChip(state: Pick<SafetyMonitorState, 'safe'> | undefined, fields: readonly StatusChipField[] = DEFAULT_STATUS_CHIPS.SAFETY_MONITOR.fields, armed: boolean = false): ChipValue {
 	if (!state) return UNREPORTED
 	const status = state.safe ? 'Safe' : 'Unsafe'
-	const details = armed ? 'Armed in the Safety tool' : 'Not armed in the Safety tool'
-	return { ...chipReading({ status }, fields, state.safe ? 'ok' : 'error'), moving: false, title: `${status} · ${details}`, state: status, details }
+	const safetyTool = armed ? 'Armed' : 'Not armed'
+	return { ...chipReading({ status }, fields, state.safe ? 'ok' : 'error'), moving: false, title: `${status} · ${safetyTool} in the Safety tool`, state: status, readings: [{ label: 'Safety tool', value: safetyTool }] }
 }
 
 // Returns a weather reading rounded to the given decimals, with its unit and an optional name before it, such as
@@ -457,7 +507,8 @@ function weatherText(value: number | undefined, decimals: number, unit: string, 
 
 // Returns the reading of a weather station: the readings the profile chose that it reports, each named when its unit alone
 // would not tell it apart, such as "12.3°C RH 65%", never compared with a threshold. In the details panel, its temperature
-// is its state, or "Reporting" without one and "No readings" while it reports nothing, followed by every other reading.
+// is its state, or "Reporting" without one and "No readings" while it reports nothing, followed by every other reading it
+// reports, as Equipment Control lists them.
 export function weatherChip(state: WeatherState | undefined, fields: readonly StatusChipField[] = DEFAULT_STATUS_CHIPS.WEATHER.fields): ChipValue {
 	if (!state) return UNREPORTED
 	const readings: ChipReadings = {
@@ -472,10 +523,10 @@ export function weatherChip(state: WeatherState | undefined, fields: readonly St
 		wind: weatherText(state.windSpeed, 1, ' m/s', 'Wind'),
 		seeing: weatherText(state.starFWHM, 1, '″', 'Seeing'),
 	}
-	const all = weatherReadings(state).map(([label, value]) => `${label} ${value}`)
-	const others = weatherReadings(state).flatMap(([label, value]) => (label === 'Temperature' ? [] : [`${label} ${value}`]))
-	const headline = readings.temperature ?? (all.length > 0 ? 'Reporting' : 'No readings')
-	return { text: chipText(readings, fields), tone: 'idle', moving: false, title: detailsText(all) || 'No readings', state: headline, details: detailsText(others) }
+	const all = weatherReadings(state).map(([label, value]) => ({ label, value }))
+	const temperature = all.find(({ label }) => label === 'Temperature')
+	const headline = temperature?.value ?? (all.length > 0 ? 'Reporting' : 'No readings')
+	return { text: chipText(readings, fields), tone: 'idle', moving: false, title: readingsText(all) || 'No readings', state: headline, readings: all.filter((reading) => reading !== temperature) }
 }
 
 // Role statuses of an assigned device that is not connected.
@@ -488,7 +539,7 @@ export type AbsentStatus = Exclude<RoleStatus, 'notSelected' | 'connected'>
 export function absentChip(status: AbsentStatus): ChipValue {
 	const switching = status === 'connecting' || status === 'disconnecting'
 	const label = ROLE_STATUS_LABELS[status]
-	return { text: status === 'disconnected' ? '' : label, tone: switching ? 'active' : 'error', moving: switching, title: label, state: label, details: '' }
+	return { text: status === 'disconnected' ? '' : label, tone: switching ? 'active' : 'error', moving: switching, title: label, state: label, readings: [] }
 }
 
 // Sessions that read through a device chip.
@@ -554,13 +605,13 @@ export function deviceChip(role: ChipRole, status: AssignedStatus, device: Pick<
 }
 
 // Icon of each role's chip.
-export const CHIP_ICONS: Readonly<Record<ChipRole, IconName>> = {
+const CHIP_ICONS: Readonly<Record<ChipRole, IconName>> = {
 	MAIN_CAMERA: 'camera',
 	FILTER_WHEEL: 'wheel',
 	FOCUSER: 'focuser',
 	ROTATOR: 'rotator',
 	MOUNT: 'mount',
-	GUIDE_CAMERA: 'reticle',
+	GUIDE_CAMERA: 'camera',
 	DOME: 'dome',
 	COVER: 'cover',
 	FLAT_PANEL: 'flatPanel',
@@ -690,8 +741,8 @@ export interface RoleDetail {
 	// State of the device in words, with its tone: what it is doing while connected (see ChipValue.state), in the active
 	// tone while it moves, otherwise its role status.
 	readonly state: StatusValue
-	// Readings that follow the state, such as "Sensor -10.2°C · Cooler 45%"; empty when there are none.
-	readonly details: string
+	// Readings that follow the state (see ChipValue.readings); empty when there are none.
+	readonly readings: readonly DeviceReading[]
 }
 
 // Returns the row of a role's assigned device for the details panel. A connected device says what it does and what it
@@ -699,10 +750,10 @@ export interface RoleDetail {
 // is not connected says its role status in the tone its chip has, since the Equipment Setup says it is in use, except a
 // guide output, which is absent until its mount or camera connects.
 export function roleDetail(role: EquipmentRole, status: AssignedStatus, device: Pick<DeviceSummary, 'id' | 'connectionId' | 'connected'> | undefined, control: Pick<ControlRuntime, 'watched' | 'states'>, sessions?: ChipSessions): RoleDetail {
-	if (!isChipRole(role)) return { state: roleValue(status), details: '' }
+	if (!isChipRole(role)) return { state: roleValue(status), readings: [] }
 	const chip = status === 'connected' ? roleChip(role, device, control, sessions) : absentChip(status)
-	if (!chip) return { state: roleValue('disconnected'), details: '' }
-	return { state: { text: chip.state, tone: chip.moving ? 'active' : chip.tone }, details: chip.details }
+	if (!chip) return { state: roleValue('disconnected'), readings: [] }
+	return { state: { text: chip.state, tone: chip.moving ? 'active' : chip.tone }, readings: chip.readings }
 }
 
 // Returns the time an operation has run, from its start in Unix milliseconds to now in Unix milliseconds, as

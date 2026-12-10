@@ -46,7 +46,7 @@ import {
 	scopedRunningOperations,
 	scopedWarnings,
 	SKY_SELECTION_ID,
-	roleIcon
+	roleIcon,
 } from './statusbar/selectors'
 import { SkySelectionItem } from './statusbar/SkySelectionItem'
 import { StatusDetails } from './statusbar/StatusDetailsPanel'

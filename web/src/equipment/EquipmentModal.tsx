@@ -8,7 +8,7 @@ import { Button } from '../ui/Button'
 import { ConfirmButton } from '../ui/ConfirmButton'
 import { Modal, ModalActions } from '../ui/Modal'
 import { moveIndex } from '../ui/navigation'
-import { deviceState, type EquipmentTab, roleDevice, switchSetup } from './equipment'
+import { deviceState, type EquipmentTab, roleSwitch, switchSetup } from './equipment'
 import { EquipmentDevices } from './EquipmentDevices'
 import { EquipmentInventory } from './EquipmentInventory'
 import { EquipmentRelations } from './EquipmentRelations'
@@ -57,13 +57,13 @@ export function EquipmentModal() {
 	const connectionError = connection && errors[connection.id]
 	// Assigned devices present on the connection, and those without a pending request: the ones Connect all or
 	// Disconnect all would switch.
-	const assignedIds = new Set(ROLES.flatMap(({ role }) => roleDevice(setup, role, runtime)?.id ?? []))
+	const assignedIds = new Set(ROLES.flatMap(({ role }) => roleSwitch(setup, role, runtime)?.id ?? []))
 	const present = runtime.devices.filter((d) => assignedIds.has(d.id))
 	const idle = present.filter((d) => !runtime.pending[d.id])
 	const toConnect = idle.filter((d) => !d.connected)
 	const toDisconnect = idle.filter((d) => d.connected)
 	// Roles whose device Disconnect all would disconnect, named by role since devices of one driver can share a name.
-	const disconnectRoles = ROLES.filter((definition) => toDisconnect.some((d) => d.id === roleDevice(setup, definition.role, runtime)?.id)).map((definition) => definition.label)
+	const disconnectRoles = ROLES.filter((definition) => toDisconnect.some((d) => d.id === roleSwitch(setup, definition.role, runtime)?.id)).map((definition) => definition.label)
 	// Why Connect all or Disconnect all cannot run, as their tooltip.
 	const offlineReason = connection && !serverOpen ? `Connect ${connection.name} to list its devices` : undefined
 	const connectAllReason = offlineReason ?? (present.length === 0 ? 'No assigned device is on this connection' : toConnect.length === 0 ? 'Every assigned device is connected or switching' : undefined)

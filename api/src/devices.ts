@@ -1096,12 +1096,7 @@ export class DeviceRegistry implements DeviceProvider<Device> {
 		const publisher = PUBLISHERS[type]
 		if (publisher.fields && !publisher.fields.has(property)) return
 
-		let publication = this.#publications.get(device.id)
-
-		if (!publication) {
-			publication = { last: -Infinity }
-			this.#publications.set(device.id, publication)
-		}
+		const publication = this.#publication(device)
 
 		if (!publisher.coalesced?.has(property)) {
 			this.#publishState(type, device, publication)
@@ -1116,6 +1111,18 @@ export class DeviceRegistry implements DeviceProvider<Device> {
 		else pending.timer = setTimeout(() => this.#publishState(type, device, pending), delay)
 	}
 
+	// Returns the publication state of a device, creating it on first use.
+	#publication(device: Device) {
+		let publication = this.#publications.get(device.id)
+
+		if (!publication) {
+			publication = { last: -Infinity }
+			this.#publications.set(device.id, publication)
+		}
+
+		return publication
+	}
+
 	// Forgets the publication state of a removed device, cancelling its pending publication.
 	#forget(device: Device) {
 		clearTimeout(this.#publications.get(device.id)?.timer)
@@ -1124,12 +1131,15 @@ export class DeviceRegistry implements DeviceProvider<Device> {
 
 	// Builds the handler that publishes the lifecycle and the control state of the devices of one managed
 	// type. A sub-interface manager also reports changes of the parent device it wraps (a mount behind a
-	// guide output); those belong to the parent's own type and are not published as this type's state.
+	// guide output); those belong to the parent's own type and are not published as this type's state. A device
+	// publishes its state as it is added, since one may arrive already holding it, such as the safety monitor of
+	// a weather station, created with the safety status that defined it, which no later change may follow.
 	#lifecycle(type: ManagedDeviceType): LifecycleHandler {
 		return {
 			added: (device) => {
 				const summary = this.#summary(device, type)
 				if (summary) this.#listener({ type: 'device:added', device: summary })
+				if (device.type === type) this.#publishState(type, device as never, this.#publication(device))
 			},
 			updated: (device, property, state) => {
 				if (device.type !== type) return

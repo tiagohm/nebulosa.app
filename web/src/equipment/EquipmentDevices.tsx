@@ -11,7 +11,7 @@ import { LinkButton } from '../ui/LinkButton'
 import { SectionHeading } from '../ui/SectionHeading'
 import { Select } from '../ui/Select'
 import { StatusBadge, type StatusTone } from '../ui/StatusBadge'
-import { type DeviceView, deviceState, openInventory, openNewEquipment, ROLE_STATUS_LABELS, type RoleStatus, roleDevice, roleStatus, switchDevice } from './equipment'
+import { type DeviceView, deviceState, openInventory, openNewEquipment, ROLE_STATUS_LABELS, type RoleStatus, roleDevice, roleHost, roleStatus, roleSwitch, switchDevice } from './equipment'
 import { deviceResolution, equipmentOf, inventoryState } from './inventory'
 import { conflictingRole, type EquipmentRole, type EquipmentSetup, type RoleDefinition, roleDefinition, ROLE_GROUPS, ROLES } from './roles'
 
@@ -64,8 +64,10 @@ export function EquipmentDevices({ setup, runtime, offlineReason, resetKey }: Eq
 					<ul className="m-0 flex list-none flex-col divide-y divide-line-100 rounded-md border border-line-100 bg-base-100 p-0">
 						{ROLES.filter((definition) => definition.group === group).map((definition) => {
 							const device = roleDevice(setup, definition.role, runtime)
+							const host = roleHost(setup, definition.role, runtime)
+							const switched = device ?? host
 
-							return <RoleRow key={`${resetKey}:${definition.role}`} definition={definition} setup={setup} runtime={runtime} status={roleStatus(setup, definition.role, runtime)} device={device} error={device && runtime.errors[device.id]} offlineReason={offlineReason} />
+							return <RoleRow key={`${resetKey}:${definition.role}`} definition={definition} setup={setup} runtime={runtime} status={roleStatus(setup, definition.role, runtime)} device={device} host={host} error={switched && runtime.errors[switched.id]} offlineReason={offlineReason} />
 						})}
 					</ul>
 				</section>
@@ -83,6 +85,8 @@ interface RoleRowProps {
 	readonly runtime: DeviceView
 	// Device of the assigned equipment, when present on the connection.
 	readonly device?: DeviceSummary
+	// Device that carries the role's interface while the connection does not list it (roleHost), switched for the role.
+	readonly host?: DeviceSummary
 	// Operational state of the role.
 	readonly status: RoleStatus
 	// Last failure of the device of the role.
@@ -101,19 +105,21 @@ const UNLINKED_REASONS = {
 
 // Returns the ids of the devices of the roles of a setup present on the connection.
 function setupDeviceIds(setup: Readonly<EquipmentSetup>, runtime: Pick<DeviceView, 'devices'>) {
-	return new Set((Object.keys(setup) as EquipmentRole[]).flatMap((role) => roleDevice(setup, role, runtime)?.id ?? []))
+	return new Set((Object.keys(setup) as EquipmentRole[]).flatMap((role) => roleSwitch(setup, role, runtime)?.id ?? []))
 }
 
 // Row of one role: icon and name, device selector, status badge, and connect or disconnect action, then the failure or
 // hint of the role, with the way to the Inventory when linking is missing, and the note of a device the last change left
 // connected without a role. Below 640 px the selector and the action share a second line.
-function RoleRow({ definition, setup, runtime, device, status, error, offlineReason }: RoleRowProps) {
+function RoleRow({ definition, setup, runtime, device, host, status, error, offlineReason }: RoleRowProps) {
 	const { role, label, deviceType } = definition
 	const { equipment, devices: resolutions } = useSnapshot(inventoryState)
 	const serverOpen = offlineReason === undefined
 	const assigned = setup[role]?.equipmentId
 	const record = equipmentOf(equipment, assigned)
 	const candidates = runtime.devices.filter((d) => d.type === deviceType)
+	// Device the role's Connect and Disconnect switch.
+	const switched = device ?? host
 	// The assigned equipment stays selectable while no device is it, so the assignment is shown and can be replaced or cleared.
 	const absent = assigned !== undefined && !device ? `${ABSENT}${assigned}` : undefined
 	const options = [NONE, ...candidates.map((d) => d.id), ...(absent ? [absent] : [])]
@@ -176,6 +182,7 @@ function RoleRow({ definition, setup, runtime, device, status, error, offlineRea
 	function roleHint(): { readonly text: string; readonly link?: { readonly label: string; readonly open: () => void } } | undefined {
 		if (status === 'unavailable') {
 			if (deviceType === 'guideOutput') return { text: 'Appears once its mount or camera connects.' }
+			if (host) return { text: `${host.name} is connected but reports no safety status.` }
 			return { text: `Not found on this connection; ${record?.name ?? 'the equipment'} stays assigned until you change it. `, ...(assigned !== undefined && { link: { label: 'Link a device to it', open: () => openInventory(deviceState, assigned) } }) }
 		}
 
@@ -199,7 +206,7 @@ function RoleRow({ definition, setup, runtime, device, status, error, offlineRea
 			<span className="max-sm:col-start-3 max-sm:row-start-1 max-sm:justify-self-end">
 				<StatusBadge tone={offline ? 'muted' : status === 'unavailable' && deviceType === 'guideOutput' ? 'neutral' : ROLE_TONES[status]} label={offline ? 'Offline' : ROLE_STATUS_LABELS[status]} title={offlineReason} />
 			</span>
-			<div className="flex justify-end max-sm:col-start-3 max-sm:row-start-2">{device && <DeviceAction device={device} status={status} />}</div>
+			<div className="flex justify-end max-sm:col-start-3 max-sm:row-start-2">{switched && <DeviceAction device={switched} status={status} />}</div>
 			{failure && <p className={`${noteClassName} text-sm leading-5 text-danger`}>{failure}</p>}
 			{hint && (
 				<p className={`${noteClassName} text-xs leading-4 text-ink-300`}>

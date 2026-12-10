@@ -295,7 +295,7 @@ export async function switchDevice(state: DeviceState, deviceId: string, connect
 // each once even when several roles share it. Devices already in the requested state or with a pending request are
 // skipped; each request settles or fails on its own, as switchDevice.
 export async function switchSetup(state: DeviceState, setup: Readonly<EquipmentSetup>, connect: boolean) {
-	const ids = new Set((Object.keys(setup) as EquipmentRole[]).map((role) => roleDevice(setup, role, state)?.id))
+	const ids = new Set((Object.keys(setup) as EquipmentRole[]).map((role) => roleSwitch(setup, role, state)?.id))
 	const devices = state.devices.filter((d) => ids.has(d.id))
 	await Promise.all(devices.map((d) => switchDevice(state, d.id, connect)))
 }
@@ -309,14 +309,39 @@ export function roleDevice(setup: Readonly<EquipmentSetup>, role: EquipmentRole,
 	return state.devices.find((d) => d.equipmentId === equipmentId && d.type === deviceType)
 }
 
+// Device types the server lists only while the physical device that carries them reports them, which an INDI driver
+// does only once connected: the safety status of a weather station or a dome, while a standalone safety monitor is
+// listed connected or not.
+const HOSTED_TYPES: ReadonlySet<DeviceSummary['type']> = new Set(['safetyMonitor'])
+
+// Device types that are an interface of another device and so never carry a hosted one.
+const INTERFACE_TYPES: ReadonlySet<DeviceSummary['type']> = new Set(['guideOutput', 'dewHeater', 'safetyMonitor'])
+
+// Returns the device that carries the hosted interface of a role while the server does not list that interface: a
+// device of another type that resolves to the assigned equipment, such as the weather station whose safety status the
+// safety monitor is, disconnected or connected without it. Undefined while the role's device is listed, for a role whose
+// type is not hosted, or when no such device is on the watched connection.
+export function roleHost(setup: Readonly<EquipmentSetup>, role: EquipmentRole, state: Pick<DeviceView, 'devices'>): DeviceSummary | undefined {
+	const equipmentId = setup[role]?.equipmentId
+	if (equipmentId === undefined || !HOSTED_TYPES.has(roleDefinition(role).deviceType) || roleDevice(setup, role, state)) return undefined
+	return state.devices.find((d) => d.equipmentId === equipmentId && !INTERFACE_TYPES.has(d.type))
+}
+
+// Returns the device a role connects and disconnects: its own device, else its host (roleHost), whose connection makes
+// the server list the role's interface.
+export function roleSwitch(setup: Readonly<EquipmentSetup>, role: EquipmentRole, state: Pick<DeviceView, 'devices'>): DeviceSummary | undefined {
+	return roleDevice(setup, role, state) ?? roleHost(setup, role, state)
+}
+
 // Returns the operational state of a role: whether equipment is assigned, its device present on the watched
 // connection, switching, failed, or connected. Equipment no device of the watched connection resolves to is unavailable
-// (not found on this connection).
+// (not found on this connection). A role whose device is hosted (roleHost) takes the state of its host until the host
+// connects; a host connected without the role's interface leaves it unavailable.
 export function roleStatus(setup: Readonly<EquipmentSetup>, role: EquipmentRole, state: Pick<DeviceView, 'devices' | 'pending' | 'errors'>): RoleStatus {
 	if (setup[role] === undefined) return 'notSelected'
 
-	const device = roleDevice(setup, role, state)
-	if (!device) return 'unavailable'
+	const device = roleSwitch(setup, role, state)
+	if (!device || (device.connected && device.type !== roleDefinition(role).deviceType)) return 'unavailable'
 
 	const { id } = device
 	const pending = state.pending[id]

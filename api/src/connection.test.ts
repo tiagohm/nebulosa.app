@@ -119,6 +119,31 @@ describe('simulator devices', () => {
 		expect(safety()?.safe).toBeFalse()
 	})
 
+	test('the safety status of a weather station is a safety monitor whose state is published as it is added', async () => {
+		const { manager, deviceEvents } = newManager()
+		const { id } = await manager.connect({ type: 'SIMULATOR' })
+		const client = manager.client(id)! as ClientSimulator
+		const station = manager.devices.list(client).find((d) => d.type === 'weather')!
+		const hosted = () => manager.devices.list(client).find((d) => d.type === 'safetyMonitor' && d.hardwareId === station.hardwareId)
+
+		expect(hosted()).toBeUndefined()
+		manager.devices.switch(client, station.id, true)
+		await waitFor(() => hosted() !== undefined)
+
+		const monitor = hosted()!
+		expect(monitor).toMatchObject({ connected: true, name: station.name })
+		// Nothing changes after the station defined its safety status, so only the addition publishes it.
+		expect(deviceEvents).toContainEqual({ type: 'safetyMonitor:updated', state: { connectionId: id, id: monitor.id, connected: true, safe: true } })
+
+		client.sendNumber({ device: station.name, name: 'SIMULATOR_WEATHER', elements: { WEATHER_RAIN_HOUR: 1 } })
+		await waitFor(() => manager.devices.state(client, 'safetyMonitor', monitor.id)?.safe === false)
+
+		// Disconnecting the station takes its safety status away.
+		manager.devices.switch(client, station.id, false)
+		await waitFor(() => hosted() === undefined)
+		expect(deviceEvents).toContainEqual({ type: 'device:removed', connectionId: id, id: monitor.id })
+	})
+
 	test('connect and disconnect publish the new state', async () => {
 		const { manager, deviceEvents } = newManager()
 		const { id } = await manager.connect({ type: 'SIMULATOR' })

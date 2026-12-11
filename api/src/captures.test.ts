@@ -250,6 +250,13 @@ test('a template names a frame by its object and settings in folders, and number
 	await waitUntil(() => frames().some((frame) => frame.file === 'saved'))
 	expect(readdirSync(join(directory, 'M 42'))).toEqual(['LIGHT_0.05s_0_0001.fit'])
 	expect(frames().at(-1)?.acquisition).toMatchObject({ object: 'M 42' })
+	// The saved file names its object, which the driver never writes.
+	const header = (
+		await Bun.file(join(directory, 'M 42', 'LIGHT_0.05s_0_0001.fit'))
+			.slice(0, 2880 * 4)
+			.text()
+	).match(/.{80}/g)!
+	expect(header.find((card) => card.startsWith('OBJECT  ='))).toStartWith("OBJECT  = 'M 42    '")
 
 	const second = await setup()
 	second.captures.start(second.id, second.cameraId, request({ exposureMode: 'fixed', count: 2, object: 'M 42', output }))
@@ -459,16 +466,30 @@ test('the snapshot keeps the ended session of each camera', async () => {
 
 test('fills a filename template with the frame fields', () => {
 	const time = Date.UTC(2026, 9, 19, 21, 5, 7, 89)
-	const fields = { camera: 'ZWO ASI2600MM', type: 'DARK', time, generation: 12, timezoneOffset: -180 }
+	const fields = { camera: 'ZWO ASI2600MM', type: 'DARK', time, generation: 12, timeZone: 'America/Sao_Paulo' }
 
 	expect(frameName('{date}_{time}_{camera}_{type}_{seq}', fields)).toBe('2026-10-19_18-05-07-089_ZWO ASI2600MM_DARK_0012')
 	expect(frameName('{camera}_{unknown}', fields)).toBe('ZWO ASI2600MM_{unknown}')
 	expect(frameName('...', fields)).toBe('frame')
 })
 
+test('names the date, the time, and the night in the zone of the place observed at each instant', () => {
+	// 23:30 and 00:30 local time in São Paulo (UTC-3), one night.
+	const before = { camera: 'C', type: 'LIGHT', time: Date.UTC(2026, 9, 20, 2, 30), generation: 1, timeZone: 'America/Sao_Paulo' }
+	const after = { ...before, time: Date.UTC(2026, 9, 20, 3, 30) }
+	expect(frameName('{night}/{date}_{time}', before)).toBe('2026-10-19/2026-10-19_23-30-00-000')
+	expect(frameName('{night}/{date}_{time}', after)).toBe('2026-10-19/2026-10-20_00-30-00-000')
+
+	// Across the change to summer time in Berlin, 2026-03-29 at 01:00 UTC, the clock jumps an hour and the night stays.
+	const winter = { camera: 'C', type: 'LIGHT', time: Date.UTC(2026, 2, 29, 0, 30), generation: 1, timeZone: 'Europe/Berlin' }
+	const summer = { ...winter, time: Date.UTC(2026, 2, 29, 1, 30) }
+	expect(frameName('{night}_{time}', winter)).toBe('2026-03-28_01-30-00-000')
+	expect(frameName('{night}_{time}', summer)).toBe('2026-03-28_03-30-00-000')
+})
+
 test('fills the identity of a frame and places it in folders that never leave the directory', () => {
 	const time = Date.UTC(2026, 9, 19, 21, 5, 7, 89)
-	const fields = { camera: 'ZWO ASI2600MM', type: 'LIGHT', time, generation: 3, timezoneOffset: -180, object: 'M 42', filter: 'Ha', exposure: 300, gain: 100, temperature: -9.6, pierSide: 'WEST' } as const
+	const fields = { camera: 'ZWO ASI2600MM', type: 'LIGHT', time, generation: 3, timeZone: 'America/Sao_Paulo', object: 'M 42', filter: 'Ha', exposure: 300, gain: 100, temperature: -9.6, pierSide: 'WEST' } as const
 
 	expect(frameName('{object}/{filter}/{type}_{seq}', fields)).toBe('M 42/Ha/LIGHT_0003')
 	expect(frameName('{object}_{exposure}_{gain}_{temperature}_{pierSide}', fields)).toBe('M 42_300s_100_-10C_WEST')
@@ -478,7 +499,7 @@ test('fills the identity of a frame and places it in folders that never leave th
 	expect(frameName('/../{object}/./..//{seq}', fields)).toBe('M 42/0003')
 	expect(frameName('{object}/', fields)).toBe('M 42/frame')
 	// An unknown value is left empty, so is its folder.
-	expect(frameName('{object}/{filter}/{type}_{pierSide}', { camera: 'C', type: 'DARK', time, generation: 1, timezoneOffset: 0, pierSide: 'NEITHER' })).toBe('DARK_')
+	expect(frameName('{object}/{filter}/{type}_{pierSide}', { camera: 'C', type: 'DARK', time, generation: 1, timeZone: 'UTC', pierSide: 'NEITHER' })).toBe('DARK_')
 })
 
 test('sanitizes a file name for every platform', () => {
@@ -491,13 +512,13 @@ test('a part named as a device Windows reserves gets a stem of its own', () => {
 	expect(sanitizeFileName('nul.tar.gz')).toBe('nul_.tar.gz')
 	for (const name of ['CONSOLE', 'COM0', 'LPT10', 'AUXILIARY.fit', 'M 42 AUX']) expect(sanitizeFileName(name)).toBe(name)
 
-	const fields = { camera: 'C', type: 'LIGHT', time: 0, generation: 1, timezoneOffset: 0, object: 'aux' }
+	const fields = { camera: 'C', type: 'LIGHT', time: 0, generation: 1, timeZone: 'UTC', object: 'aux' }
 	expect(frameName('{object}/{object}', fields)).toBe('aux_/aux_')
 })
 
 test('the frame number goes on after the highest number its folder has, read once', async () => {
 	const directory = mkdtempSync(join(root, 'numbers-'))
-	const fields = { camera: 'C', type: 'LIGHT', time: 0, timezoneOffset: 0, object: 'M 42' }
+	const fields = { camera: 'C', type: 'LIGHT', time: 0, timeZone: 'UTC', object: 'M 42' }
 	for (const name of ['LIGHT_0001.fit', 'LIGHT_0002.fit', 'LIGHT_0007.fit', 'LIGHT_0010.xisf', 'DARK_0040.fit', 'LIGHT_x.fit']) writeFileSync(join(directory, name), '')
 
 	expect(await lastFrameNumber(directory, '{type}_{seq}', fields, 'fit')).toBe(7)

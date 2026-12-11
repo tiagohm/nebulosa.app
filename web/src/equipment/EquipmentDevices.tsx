@@ -1,9 +1,7 @@
 import type { DeviceSummary } from 'api'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { indiSnoopGap } from '../camera/capture'
 import { connectionState } from '../connection/connection'
-import { formatList } from '../format'
 import { assignEquipment, profileState } from '../profile/profile'
 import { Button } from '../ui/Button'
 import { fieldLabelClassName } from '../ui/Field'
@@ -26,8 +24,7 @@ import { conflictingRole, type EquipmentRole, type EquipmentSetup, type RoleDefi
 // resolves to is shown on the closed connection of the profile it was last seen through, or as not found, and stays
 // assigned until the role changes; the row opens it in the Inventory to link a device to it. Selecting a device never
 // connects it; a device a change leaves connected and unassigned is pointed out with its Disconnect. While no connection
-// of the profile is open, the assignments are shown offline and cannot be changed. When the Main Camera is an INDI device
-// and a device it snoops is on another connection, a notice says which header keywords its frames lack.
+// of the profile is open, the assignments are shown offline and cannot be changed.
 
 // Select value of the None option.
 const NONE = ''
@@ -62,19 +59,10 @@ export interface EquipmentDevicesProps {
 	readonly resetKey: string
 }
 
-// Role tables of the active setup, by group, under the notice of the header keywords an INDI Main Camera cannot snoop.
+// Role tables of the active setup, by group.
 export function EquipmentDevices({ setup, runtime, closed, offlineReason, resetKey }: EquipmentDevicesProps) {
-	const { servers } = useSnapshot(connectionState)
-	const gap = indiSnoopGap(setup, runtime, (serverId) => servers.find((server) => server.id === serverId)?.type)
-
 	return (
 		<div className="flex flex-col gap-4">
-			{gap && (
-				<Notice warning>
-					The Main Camera is an INDI device, which only reads devices of its own server: its frames will lack {formatList([...gap.keywords])} in their headers, since the {formatList(gap.roles.map((role) => roleDefinition(role).label))} {gap.roles.length === 1 ? 'is' : 'are'} on another connection. Nebulosa's
-					own records of the frames keep the filter, pier side, and rotator. Chain the INDI servers into one connection to have them in the headers too.
-				</Notice>
-			)}
 			{ROLE_GROUPS.map(({ group, label }) => (
 				<section key={group} className="flex flex-col gap-2">
 					<SectionHeading>{label}</SectionHeading>

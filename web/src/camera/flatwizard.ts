@@ -209,7 +209,7 @@ export function flatWizardResultNotes(filters: readonly Pick<FlatWizardFilterRun
 // Builds the start request of the Flat Wizard form of a camera. The frames take the camera settings of Camera
 // Acquisition, fitted to the camera's capabilities as a capture is, but never its exposure time, which the wizard
 // searches. Brightness is sent only with a panel, and the focus offsets only with a wheel.
-export function flatWizardRequest(settings: Readonly<FlatWizardSettings>, exposure: Readonly<CameraExposureSettings>, { wheel, panel, cover, focus }: FlatWizardEquipment, snoop: CaptureSnoop, capabilities?: CameraCapabilities): Omit<FlatWizardRequest, 'token'> {
+export function flatWizardRequest(settings: Readonly<FlatWizardSettings>, exposure: Readonly<CameraExposureSettings>, { wheel, panel, cover, focus }: FlatWizardEquipment, snoop: CaptureSnoop, capabilities?: CameraCapabilities, timeZone?: string): Omit<FlatWizardRequest, 'token'> {
 	const { exposureTime: _, ...capture } = fitExposure(exposure, capabilities)
 	const filters = settings.filters.map(({ brightness, ...filter }) => ({ ...filter, ...(panel && brightness !== undefined && { brightness }) }))
 
@@ -222,6 +222,7 @@ export function flatWizardRequest(settings: Readonly<FlatWizardSettings>, exposu
 		...(cover && { cover }),
 		settleTime: settings.settleTime,
 		...(settings.directory && { directory: settings.directory }),
+		...(timeZone && { timeZone }),
 		...(settings.effectiveClip !== undefined && { effectiveClip: settings.effectiveClip }),
 		maximumTrials: settings.maximumTrials,
 		maximumRejections: settings.maximumRejections,

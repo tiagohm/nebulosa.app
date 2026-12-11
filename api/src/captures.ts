@@ -1,6 +1,6 @@
 import { readdir } from 'fs/promises'
 import { basename, join } from 'path'
-import { formatTemporal, TIMEZONE } from 'nebulosa/src/astronomy/time/temporal'
+import { formatTemporal, nightDate, timeZoneOffsetAt } from 'nebulosa/src/astronomy/time/temporal'
 import { type Camera, type CameraTransferFormat, CLIENT, type Client, type PierSide } from 'nebulosa/src/devices/indi/device'
 import { type FailedOperationResult, failedOperationResult, type OperationFailureReason, type OperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { type ResourceReservation, resourceKey } from 'nebulosa/src/devices/orchestration/resource'
@@ -15,6 +15,7 @@ import { DEFAULT_DATA_DIRECTORY } from './database'
 import type { DeviceRegistry } from './devices'
 import { type CaptureDither, type CaptureDitherErrorCode, type CaptureDitherLoan, type CaptureDitherPlan, type CaptureDithering, ditherBoundary } from './dithering'
 import { slotName } from './focusoffsets'
+import { completeFrameHeader, type FrameHeaderFacts, frameHeaderFacts } from './frameheader'
 import { errorResponse } from './http'
 import type { ImageAcquisition, ImageInfo, ImageStore } from './images'
 import { type OperationDevice, type OperationRegistry, settledResult, type ToolInvocation } from './operations'
@@ -106,12 +107,15 @@ export interface CaptureOutput {
 	// Absolute directory of the server saved frames go into; DEFAULT_CAPTURES_DIR when absent.
 	readonly directory?: string
 	// Name of each saved frame without its extension, with the placeholders {camera}, {type}, {date}
-	// (YYYY-MM-DD), {time} (HH-mm-ss-SSS), and {seq} (the frame number, from 0001, after the numbers files already have),
-	// the date and time in the server's local time at the moment the exposure is commanded; {object} (the request's
+	// (YYYY-MM-DD), {time} (HH-mm-ss-SSS), {night} (YYYY-MM-DD, the local date of the evening the night started on: the
+	// date 12 hours before), and {seq} (the frame number, from 0001, after the numbers files already have), the date, time,
+	// and night in the zone of timeZone at the moment the exposure is commanded; {object} (the request's
 	// object), {filter} (the slot of the snooped wheel), {exposure} (such as 300s), {gain}, {temperature} (the sensor's,
 	// such as -10C), and {pierSide} (EAST or WEST of the snooped mount), empty when unknown. Each `/` starts a folder under
 	// the directory; DEFAULT_FILENAME_TEMPLATE when absent.
 	readonly filenameTemplate?: string
+	// IANA time zone of the place observed, which names {date}, {time}, and {night}; the server's own zone when absent.
+	readonly timeZone?: string
 	// Format the driver transfers and the frame is saved in.
 	readonly format: CaptureFormat
 }
@@ -137,8 +141,8 @@ export interface CaptureSnoop {
 export interface CaptureRequest extends CaptureSettings {
 	// Destination of the frames.
 	readonly output: CaptureOutput
-	// Name of what the frames are of, such as a target; it fills {object} and is recorded with each frame, never written
-	// into the file. Absent names nothing.
+	// Name of what the frames are of, such as a target; it fills {object}, is recorded with each frame, and is written into
+	// the saved file as OBJECT, replacing the driver's (frameheader.ts). Absent names nothing.
 	readonly object?: string
 	// Whether Frame Metrics measures the LIGHT frames (framemetrics.ts); absent or false measures nothing.
 	readonly measure?: boolean
@@ -420,7 +424,10 @@ interface FrameRecord {
 	// Instant the frame's exposure was commanded, Unix milliseconds (UTC).
 	readonly time: number
 	// What the capture used for the frame, recorded when its file was named; absent when it saves nothing.
-	readonly capture?: FrameCaptureInput
+	capture?: FrameCaptureInput
+	// What the frame's header states, read when its file was named and completed into its bytes when written; absent
+	// when it saves nothing.
+	readonly header?: FrameHeaderFacts
 	// File the frame is saved to, when saving.
 	readonly path?: string
 	// State of the write of that file, when saving.
@@ -539,8 +546,8 @@ export interface FrameNameFields {
 	readonly time: number
 	// Number of the frame's file, from 1.
 	readonly generation: number
-	// Offset of the local time zone at time, in minutes east of UTC.
-	readonly timezoneOffset: number
+	// IANA time zone the date, time, and night are named in; the server's own zone when absent.
+	readonly timeZone?: string
 	// Name of what the frames are of, as the request gives it.
 	readonly object?: string
 	// Name of the filter in front of the sensor.
@@ -595,12 +602,15 @@ export async function lastFrameNumber(directory: string, template: string, field
 }
 
 // Fills a filename template as frameName does, with seq in place of {seq}.
-function fillFrameName(template: string, { camera, type, time, timezoneOffset, object, filter, exposure, gain, temperature, pierSide }: Omit<FrameNameFields, 'generation'>, seq: string) {
+function fillFrameName(template: string, { camera, type, time, timeZone, object, filter, exposure, gain, temperature, pierSide }: Omit<FrameNameFields, 'generation'>, seq: string) {
+	// The offset of the zone at this very instant, so a name follows a daylight saving change during the night.
+	const offset = timeZoneOffsetAt(time, timeZone)
 	const values: Readonly<Record<string, string>> = {
 		camera,
 		type,
-		date: formatTemporal(time, 'YYYY-MM-DD', timezoneOffset),
-		time: formatTemporal(time, 'HH-mm-ss-SSS', timezoneOffset),
+		date: formatTemporal(time, 'YYYY-MM-DD', offset),
+		time: formatTemporal(time, 'HH-mm-ss-SSS', offset),
+		night: nightDate(time, offset),
 		seq,
 		object: object ?? '',
 		filter: filter ?? '',
@@ -1264,6 +1274,7 @@ export class CameraCaptures implements Disposable {
 		const template = output.filenameTemplate ?? DEFAULT_FILENAME_TEMPLATE
 		const wheel = snoopedDevice(this, 'wheel', snoop?.wheel)
 		const mount = snoopedDevice(this, 'mount', snoop?.mount)
+		const focuser = snoopedDevice(this, 'focuser', snoop?.focuser)
 		const rotator = snoopedDevice(this, 'rotator', snoop?.rotator)
 		const filter = wheel?.connected ? slotName(wheel, wheel.position) : undefined
 		const used: FrameCaptureInput = {
@@ -1280,7 +1291,7 @@ export class CameraCaptures implements Disposable {
 			camera: camera.name,
 			type: frameType,
 			time,
-			timezoneOffset: TIMEZONE,
+			timeZone: output.timeZone,
 			object,
 			exposure: exposureTime,
 			gain,
@@ -1305,7 +1316,8 @@ export class CameraCaptures implements Disposable {
 			throw new Error(`the output file "${path}" is being saved by another frame`)
 		}
 
-		capture.frames.set(generation, { time, path, file: 'saving', capture: used })
+		const header = frameHeaderFacts(object, filter, { mount, focuser, rotator }, time)
+		capture.frames.set(generation, { time, path, file: 'saving', capture: used, header })
 		capture.frames.delete(generation - FRAME_HISTORY)
 		this.#writes.set(path, { capture, generation })
 		return path
@@ -1404,7 +1416,7 @@ export class CameraCaptures implements Disposable {
 				const bitpix = numericKeyword<number, undefined>(info.header, 'BITPIX', undefined)
 				const { width, height, channels, cfa } = info
 				const file = path === undefined ? undefined : (capture.frames.get(generation)?.file ?? 'saving')
-				// The object of the request names the frame in its record, since it is never written into the file.
+				// The preview reads the bytes the driver sent, which carry no OBJECT of the request; the request names the frame.
 				const { object } = capture.session.request
 				const acquisition = object ? { ...info.acquisition, object } : info.acquisition
 				preview.frame = { imageId: info.id, sessionId, connectionId, deviceId, generation, time, path, file, frameType: capture.session.request.frameType, width, height, channels, cfa, bitpix, acquisition }
@@ -1419,9 +1431,19 @@ export class CameraCaptures implements Disposable {
 		preview.decoding = false
 	}
 
-	// Writes a saved frame exclusively, and counts it once the write completed. A failed write marks the
-	// frame's file as failed and is rethrown, so the capture fails.
+	// Writes a saved frame exclusively, its header completed with the facts read when its file was named (see
+	// frameheader.ts), and counts it once the write completed. A header that cannot be completed keeps the bytes the driver
+	// sent, recorded as such. A failed write marks the frame's file as failed and is rethrown, so the capture fails.
 	async #write(path: string, data: Buffer) {
+		const write = this.#writes.get(path)
+		const record = write?.capture.frames.get(write.generation)
+
+		if (record?.header) {
+			const completed = completeFrameHeader(data, record.header)
+			data = completed.data
+			if (!completed.completed && record.capture) record.capture = { ...record.capture, headerCompleted: false }
+		}
+
 		try {
 			await writeFrameExclusively(path, data)
 		} catch (error) {

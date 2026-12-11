@@ -11,6 +11,7 @@ import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import type { RoleDevice } from '../equipment/useEquipment'
 import { FileExplorerModal } from '../files/FileExplorerModal'
 import { formatByteSize, formatDuration, formatExposureTime, formatPercent, formatSentence, formatTemperature, MISSING } from '../format'
+import { useActiveSite } from '../location/useLocation'
 import { operationsState } from '../operations'
 import { activeProfile, darkLibraryWizardSettings, exposureSettings, profileState, setDarkLibraryWizardSettings } from '../profile/profile'
 import { type CameraIdentity, DARK_LIBRARY_WIZARD_MAXIMUM_COUNT, DARK_LIBRARY_WIZARD_MAXIMUM_GROUPS, DARK_LIBRARY_WIZARD_MAXIMUM_REJECTIONS, DEFAULT_COOLING_RATE, DEFAULT_DARK_LIBRARY_WIZARD_GROUP, type DarkLibraryWizardSettings } from '../profile/schema'
@@ -129,6 +130,8 @@ function appliedProtection({ protection }: Pick<DarkLibraryWizardSessionSummary,
 
 // Dark Library Wizard panel sections of a camera.
 export function DarkLibraryWizardSections({ device, availability, wheel, flatPanel, cover, settings: identity, snoop }: DarkLibraryWizardTarget) {
+	// Site the frames are taken at, whose zone names the dates and times of their files.
+	const site = useActiveSite()
 	const profiles = useSnapshot(profileState)
 	const runtime = useSnapshot(darkLibraryWizardRuntime)
 	const operations = useSnapshot(operationsState)
@@ -227,7 +230,7 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 
 	function start() {
 		const dark = formProtection.useDarkFilter ? darkFilterRequest(darkFilter, wheelSlots) : undefined
-		if (device) void startDarkLibraryWizard(darkLibraryWizardRuntime, device.connectionId, device.id, darkLibraryWizardRequest(settings, exposure, selectedEquipment(), snoop, capabilities, dark))
+		if (device) void startDarkLibraryWizard(darkLibraryWizardRuntime, device.connectionId, device.id, darkLibraryWizardRequest(settings, exposure, selectedEquipment(), snoop, capabilities, dark, site?.timeZone))
 	}
 
 	const ending = session?.state === 'stopping' || session?.state === 'restoring'

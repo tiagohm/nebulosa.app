@@ -1,7 +1,6 @@
 import { constants } from 'fs'
 import { copyFile, link, mkdir, rm } from 'fs/promises'
 import { join } from 'path'
-import { TIMEZONE } from 'nebulosa/src/astronomy/time/temporal'
 import type { CoverCommander } from 'nebulosa/src/devices/commanders/cover'
 import type { FlatPanelCommander } from 'nebulosa/src/devices/commanders/flatpanel'
 import type { Camera, Cover, FlatPanel, Focuser, Wheel } from 'nebulosa/src/devices/indi/device'
@@ -14,7 +13,7 @@ import type { FlatAnalysis, FlatBrightnessEstimate, FlatBrightnessObservation, F
 import type { SensorOperatingPoint } from 'nebulosa/src/imaging/analysis/sensor/types'
 import { numericKeyword } from 'nebulosa/src/io/formats/fits/util'
 import { clamp } from 'nebulosa/src/math/numerical/math'
-import type { CameraCapturer } from 'nebulosa/src/observation/capture/capture'
+import { type CameraCapturer, writeFrameExclusively } from 'nebulosa/src/observation/capture/capture'
 import { type CameraCaptureStart, type CameraCaptureTime, DEFAULT_CAMERA_CAPTURE_START, SYSTEM_CAMERA_CAPTURE_CLOCK } from 'nebulosa/src/observation/capture/types'
 import type { FlatFrameRegistration, FlatSessionEnd } from './calibrationlibrary'
 import { CameraSessionRegistry } from './camerasessions'
@@ -25,6 +24,7 @@ import type { DeviceRegistry } from './devices'
 import { type EquipmentResolver, NO_EQUIPMENT } from './equipment'
 import type { FlatFrameContext, FlatFrameMeasurement, FlatMeasurementOptions, FlatWizardAnalyzer } from './flatwizard.analysis'
 import type { FilterChanger, FilterFocusOffsets } from './focusoffsets'
+import { completeFrameHeader, type FrameHeaderFacts, frameHeaderCards } from './frameheader'
 import { errorResponse } from './http'
 import type { ImageStore } from './images'
 import { type OperationDevice, type OperationRegistry, settledResult, type ToolInvocation } from './operations'
@@ -119,6 +119,8 @@ export interface FlatWizardRequest extends CommandRequest {
 	readonly settleTime: number
 	// Absolute directory of the server the frames are saved into; DEFAULT_CAPTURES_DIR when absent.
 	readonly directory?: string
+	// IANA time zone of the place observed, which names the date and time of the files; the server's own zone when absent.
+	readonly timeZone?: string
 	// Effective upper clipping code of the camera, in DN; absent leaves saturation evidence unknown.
 	readonly effectiveClip?: number
 	// Trial frames allowed per filter before the exposure search gives up, at least 1.
@@ -1039,10 +1041,11 @@ export class FlatWizardSessions {
 			}
 
 			this.#update(session, { state: 'saving' })
-			const file = `${frameName(FILENAME_TEMPLATE, { camera: cameraName, type: 'FLAT', time, generation: accepted.length + 1, timezoneOffset: TIMEZONE, filter: name })}.fit`
+			const file = `${frameName(FILENAME_TEMPLATE, { camera: cameraName, type: 'FLAT', time, generation: accepted.length + 1, timeZone: request.timeZone, filter: name })}.fit`
 
 			try {
-				await publishFrame(staged, join(directory, file))
+				// A wheel on another server than the camera's leaves FILTER out of the file; the flat is still grouped by it.
+				await publishFrame(staged, join(directory, file), request.wheel ? { filter: name } : undefined)
 			} catch (error) {
 				await rm(staged, { force: true })
 				this.#record(session, { ...record, verdict })
@@ -1359,11 +1362,31 @@ function assessSequence(frames: readonly AcceptedFrame[], options: FlatMeasureme
 const STAGED_REMOVAL_RETRIES = 5
 const STAGED_REMOVAL_DELAY = 200
 
-// Publishes the original bytes of a staged frame under its final path, never replacing an existing file: a hard
-// link on the same file system, or an exclusive copy where links are unsupported. The staged file is then removed;
-// resolves whether it is gone, since the frame is published once its final file exists, whatever becomes of the staged
-// copy. Throws when the final path exists or cannot be written.
-export async function publishFrame(staged: string, path: string): Promise<boolean> {
+// Publishes a staged frame under its final path, never replacing an existing file. Without facts, its original bytes:
+// a hard link on the same file system, or an exclusive copy where links are unsupported. With facts, such as the filter
+// of a flat whose wheel the driver does not snoop, its bytes with the header completed (frameheader.ts), written
+// exclusively; the original bytes when the header cannot be completed. The staged file is then removed; resolves whether
+// it is gone, since the frame is published once its final file exists, whatever becomes of the staged copy. Throws when
+// the final path exists or cannot be written.
+export async function publishFrame(staged: string, path: string, facts?: FrameHeaderFacts): Promise<boolean> {
+	if (facts && frameHeaderCards(facts).length > 0) {
+		await writeFrameExclusively(path, completeFrameHeader(Buffer.from(await Bun.file(staged).arrayBuffer()), facts).data)
+	} else {
+		await linkOrCopy(staged, path)
+	}
+
+	return await rm(staged, { force: true, maxRetries: STAGED_REMOVAL_RETRIES, retryDelay: STAGED_REMOVAL_DELAY }).then(
+		() => true,
+		(error: unknown) => {
+			console.warn('flat wizard: the staged copy of a published frame could not be removed', staged, error)
+			return false
+		},
+	)
+}
+
+// Places the original bytes of a staged file at path, never replacing an existing file: a hard link on the same file
+// system, or an exclusive copy where links are unsupported. Throws when path exists or cannot be written.
+async function linkOrCopy(staged: string, path: string) {
 	try {
 		await link(staged, path)
 	} catch (error) {
@@ -1377,14 +1400,6 @@ export async function publishFrame(staged: string, path: string): Promise<boolea
 			throw copyError
 		}
 	}
-
-	return await rm(staged, { force: true, maxRetries: STAGED_REMOVAL_RETRIES, retryDelay: STAGED_REMOVAL_DELAY }).then(
-		() => true,
-		(error: unknown) => {
-			console.warn('flat wizard: the staged copy of a published frame could not be removed', staged, error)
-			return false
-		},
-	)
 }
 
 // Returns a failure with a detail meant for people, keeping its reason.

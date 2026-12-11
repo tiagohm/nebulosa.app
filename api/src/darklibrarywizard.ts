@@ -1,6 +1,5 @@
 import { mkdir, readdir, rm, rmdir, stat } from 'fs/promises'
 import { join } from 'path'
-import { TIMEZONE } from 'nebulosa/src/astronomy/time/temporal'
 import type { CoverCommander } from 'nebulosa/src/devices/commanders/cover'
 import type { FlatPanelCommander } from 'nebulosa/src/devices/commanders/flatpanel'
 import type { WheelCommander } from 'nebulosa/src/devices/commanders/wheel'
@@ -107,6 +106,8 @@ export interface DarkLibraryWizardRequest extends CommandRequest, DarkLibraryWiz
 	readonly maximumRejections: number
 	// Absolute directory of the server the frames are saved under; DEFAULT_CAPTURES_DIR when absent.
 	readonly directory?: string
+	// IANA time zone of the place observed, which names the date and time of the files; the server's own zone when absent.
+	readonly timeZone?: string
 	// What the frames are for; absent is an ordinary dark.
 	readonly purpose?: 'darkFlat'
 	// Whether the Calibration Library builds the masters of the complete groups once the acquisition ends.
@@ -536,6 +537,7 @@ export class DarkLibraryWizardSessions {
 			...(protection.panelOff && panel && { panel: device(panel) }),
 			...(protection.closeCover && cover && { cover: device(cover) }),
 			directory,
+			...(request.timeZone && { timeZone: request.timeZone }),
 			capture,
 			groups,
 			protection,
@@ -1044,7 +1046,7 @@ export class DarkLibraryWizardSessions {
 	// (darkFrameType), and its sequence, so frames of every plan can share one directory and still say what they are.
 	#fileName({ summary: { cameraName }, plan }: Session, index: number, { time, sequence, trace, measurement }: Pick<ExaminedFrame, 'time' | 'sequence' | 'trace' | 'measurement'>) {
 		const type = darkFrameType(plan.purpose, plan.groups[index], trace?.start ?? measurement.header.temperature)
-		return `${frameName(FILENAME_TEMPLATE, { camera: cameraName, type, time, generation: sequence, timezoneOffset: TIMEZONE })}.fit`
+		return `${frameName(FILENAME_TEMPLATE, { camera: cameraName, type, time, generation: sequence, timeZone: plan.timeZone })}.fit`
 	}
 
 	// Returns the record of a frame.

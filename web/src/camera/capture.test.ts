@@ -16,7 +16,6 @@ import {
 	type CaptureRuntime,
 	captureRunning,
 	captureSnoop,
-	indiSnoopGap,
 	captureDarkFilterText,
 	captureStatus,
 	fileState,
@@ -147,6 +146,9 @@ test('starts a capture once, reports a refusal, and refreshes after a lost respo
 test('sends the object of the acquisition form trimmed, and none when blank', () => {
 	expect(captureRequest(DEFAULT_EXPOSURE_SETTINGS, { ...DEFAULT_ACQUISITION_SETTINGS, object: '  M 42 ' }).object).toBe('M 42')
 	expect('object' in captureRequest(DEFAULT_EXPOSURE_SETTINGS, { ...DEFAULT_ACQUISITION_SETTINGS, object: '   ' })).toBeFalse()
+	// The zone of the active site names the dates, times, and nights of the files; without a site the server's applies.
+	expect(captureRequest(DEFAULT_EXPOSURE_SETTINGS, DEFAULT_ACQUISITION_SETTINGS, undefined, 'America/Sao_Paulo').output.timeZone).toBe('America/Sao_Paulo')
+	expect('timeZone' in DEFAULT_REQUEST.output).toBeFalse()
 	expect('object' in DEFAULT_REQUEST).toBeFalse()
 })
 
@@ -289,17 +291,4 @@ test('builds the frozen dither of the next capture from the preferences and the 
 	// A GoTo carries the guide output of the setup too, which drives the mount and is kept from guiding meanwhile.
 	expect(captureDither({ ...pulse, settings: { ...pulse.settings, movement: 'slew' } }).dither).toMatchObject({ movement: 'slew', guideOutput })
 	expect(captureDither({ ...pulse, guideOutput: undefined, mountSettings: DEFAULT_MOUNT_DITHER_SETTINGS, settings: { ...pulse.settings, movement: 'slew' } })).toEqual({ dither: { method: 'mount', everyFrames: 3, mount, amount: 10, raOnly: false, pattern: 'random', settleTime: 5, movement: 'slew' } })
-})
-
-test('an INDI Main Camera lacks the header keywords of the devices it snoops on another connection', () => {
-	const summary = (id: string, type: DeviceSummary['type'], connectionId: string): DeviceSummary => ({ id, type, name: id, connected: true, connectionId, hardwareId: id, interfaces: [type], driver: { executable: '', version: '' }, equipmentId: `eq-${id}` })
-	const runtime = { devices: [summary('cam', 'camera', 'indi'), summary('mnt', 'mount', 'alpaca'), summary('whl', 'wheel', 'indi'), summary('foc', 'focuser', 'alpaca')] }
-	const setup = { MAIN_CAMERA: { equipmentId: 'eq-cam' }, MOUNT: { equipmentId: 'eq-mnt' }, FILTER_WHEEL: { equipmentId: 'eq-whl' }, FOCUSER: { equipmentId: 'eq-foc' } }
-	const types = { indi: 'INDI', alpaca: 'ALPACA' } as const
-	const typeOf = (serverId: string) => types[serverId as keyof typeof types]
-
-	expect(indiSnoopGap(setup, runtime, typeOf)).toEqual({ roles: ['MOUNT', 'FOCUSER'], keywords: ['RA', 'DEC', 'OBJCTRA', 'OBJCTDEC', 'PIERSIDE', 'SITELAT', 'SITELONG', 'FOCUSPOS'] })
-	// An Alpaca camera, whose header the toolkit composes, or devices all on the camera's server, lose nothing.
-	expect(indiSnoopGap(setup, runtime, () => 'ALPACA')).toBeUndefined()
-	expect(indiSnoopGap({ MAIN_CAMERA: setup.MAIN_CAMERA, FILTER_WHEEL: setup.FILTER_WHEEL }, runtime, typeOf)).toBeUndefined()
 })

@@ -1,0 +1,41 @@
+import { expect, test } from 'bun:test'
+import { deg } from 'nebulosa/src/math/units/angle'
+import { completeFrameHeader, frameHeaderCards } from './frameheader'
+
+// A minimal FITS file of one 8-bit pixel, with the cards given before END.
+function fits(...cards: readonly string[]) {
+	const header = ['SIMPLE  =                    T', 'BITPIX  =                    8', 'NAXIS   =                    2', 'NAXIS1  =                    1', 'NAXIS2  =                    1', ...cards, 'END']
+		.map((card) => card.padEnd(80))
+		.join('')
+		.padEnd(2880)
+	const data = Buffer.alloc(2880)
+	data[0] = 42
+	return Buffer.concat([Buffer.from(header, 'latin1'), data])
+}
+
+// Cards of the primary header of a FITS file.
+function cardsOf(data: Buffer) {
+	return data.subarray(0, 2880).toString('latin1').match(/.{80}/g)!
+}
+
+test('the facts map to the keywords of the Alpaca header', () => {
+	const cards = frameHeaderCards({ object: 'M 42', filter: 'Ha', rightAscension: deg(83.82), declination: deg(-5.39), pierSide: 'WEST', siteLatitude: deg(-22.5), siteLongitude: deg(-45.25), focuserPosition: 1200, rotatorAngle: 90 })
+	expect(cards.map(([key]) => key)).toEqual(['OBJECT', 'FILTER', 'OBJCTRA', 'OBJCTDEC', 'RA', 'DEC', 'EQUINOX', 'PIERSIDE', 'SITELAT', 'SITELONG', 'FOCUSPOS', 'ROTATANG'])
+	expect(cards.find(([key]) => key === 'RA')?.[1]).toBeCloseTo(83.82, 9)
+})
+
+test('a driver keyword is kept, the object of the request replaces the driver one, and the pixels are unchanged', () => {
+	const { data, completed } = completeFrameHeader(fits("FILTER  = 'L'", "OBJECT  = 'driver'"), { object: 'M 42', filter: 'Ha', focuserPosition: 1200 })
+	expect(completed).toBeTrue()
+	const cards = cardsOf(data)
+	expect(cards.find((card) => card.startsWith('FILTER'))).toStartWith("FILTER  = 'L'")
+	expect(cards.find((card) => card.startsWith('OBJECT'))).toStartWith("OBJECT  = 'M 42    '")
+	expect(cards.some((card) => card.startsWith('FOCUSPOS'))).toBeTrue()
+	expect(data[2880]).toBe(42)
+})
+
+test('a payload that cannot be completed keeps the bytes the driver sent', () => {
+	const corrupt = Buffer.from('not a frame')
+	expect(completeFrameHeader(corrupt, { object: 'M 42' })).toEqual({ data: corrupt, completed: false })
+	expect(completeFrameHeader(corrupt, {})).toEqual({ data: corrupt, completed: true })
+})

@@ -123,6 +123,8 @@ export interface DarkCapturePlan {
 	readonly cover?: DarkPlanDevice
 	// Absolute directory whose darks directory holds the frames.
 	readonly directory: string
+	// IANA time zone of the place observed, which names the date and time of the files; the server's own zone when absent.
+	readonly timeZone?: string
 	// Camera settings of every frame.
 	readonly capture: DarkPlanCapture
 	// Groups in acquisition order.

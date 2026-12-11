@@ -12,7 +12,7 @@ import { formatClockDuration, formatTemperature, formatExposureTime, formatZoned
 import { cameraTabKey, releaseCameraFrame } from '../images/cameratabs'
 import { captureFramesState } from '../images/captureframes'
 import { imagesState } from '../images/images'
-import { useActiveTimeZone } from '../location/useLocation'
+import { useActiveSite, useActiveTimeZone } from '../location/useLocation'
 import { operationsState } from '../operations'
 import { acquisitionSettings, activeProfile, exposureSettings, profileState, setAcquisitionSettings, setExposureSettings } from '../profile/profile'
 import type { CameraAcquisitionSettings, CameraExposureSettings, CameraIdentity } from '../profile/schema'
@@ -68,12 +68,14 @@ const OUTPUT_MODES: readonly CaptureOutputMode[] = ['preview-save', 'preview-onl
 const OUTPUT_MODE_LABELS: Readonly<Record<CaptureOutputMode, string>> = { 'preview-save': 'Preview + Save', 'preview-only': 'Preview Only' }
 
 // Placeholders of the filename template the server fills (see frameName of the API), with what each one
-// becomes; dates and times are the server's local time at the moment the exposure is commanded.
+// becomes; dates, times, and nights are those of the zone of the active observing site at the moment the exposure is
+// commanded, or of the server without one.
 const FILENAME_TAGS: readonly (readonly [string, string])[] = [
 	['camera', 'Camera name'],
 	['type', 'Frame type: LIGHT, DARK, FLAT, or BIAS'],
 	['date', 'Date the exposure started, as YYYY-MM-DD'],
 	['time', 'Time the exposure started, as HH-mm-ss-SSS'],
+	['night', 'Date of the evening the night started on, as YYYY-MM-DD; one per night, such as {night}/{object}'],
 	['seq', 'Frame number, from 0001, after the numbers the files already in the folder have'],
 	['object', 'Object of the capture'],
 	['filter', 'Filter of the Filter Wheel'],
@@ -106,6 +108,8 @@ export interface CameraAcquisitionTarget {
 
 // Camera Acquisition panel sections of a camera.
 export function CameraAcquisitionSections({ device, availability, settings: camera, snoop, dither: ditherDevices, wheel }: CameraAcquisitionTarget) {
+	// Site the frames are taken at, whose zone names the dates, times, and nights of their files.
+	const site = useActiveSite()
 	const profiles = useSnapshot(profileState)
 	const runtime = useSnapshot(captureRuntime)
 	const control = useSnapshot(controlRuntime)
@@ -159,7 +163,7 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 		if (darkBlocker) return
 		const wheelDevice = wheel?.device
 		await startCapture(captureRuntime, device.connectionId, device.id, {
-			...captureRequest(exposure, settings, capabilities),
+			...captureRequest(exposure, settings, capabilities, site?.timeZone),
 			snoop,
 			...(dither.dither && { dither: dither.dither }),
 			...(darkFilter && wheelDevice && { darkFilter: { wheel: { connectionId: wheelDevice.connectionId, deviceId: wheelDevice.id }, ...darkFilter } }),

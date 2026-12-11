@@ -15,7 +15,7 @@ The composition boundary the future Sequencer follows, and how ready the service
 - Nothing survives the process: a crash, stop, or reload ends every run, and nothing is checkpointed, replayed, or resumed; saved frames stay on disk, and a person starts a new run.
 - No table is added for plans or runs before the sequencer itself.
 - A run resolves its connection and device ids when it starts and keeps them; changing the active profile in a tab never redirects it.
-- Acquisition exists once, in `CameraCapturer`, which every camera operation but guiding exposes through; every acquisition snoops the managed devices of the equipment setup into the frame headers, reading them, never acquiring them.
+- Acquisition exists once, in `CameraCapturer`, which every camera operation but guiding exposes through; every acquisition snoops the managed devices of the equipment setup into the frame headers, reading them, never acquiring them, and a saved frame's file carries its object and the snooped devices' keywords whatever connection each is on, so a sequenced frame describes itself without the database.
 - A running capture can be paused for a tool of the process at a frame boundary, lending its camera to the tool's reservation, and then taken back, resumed, or left paused for the operator (see [Capture Frames](capture-frames.md)).
 - A capture that dithers keeps its own cadence, so an orchestrator dithering between capture blocks sends none itself.
 - Events a sequencer run will need are added by the sequencer service and published through the same dispatcher (see [Routes and Events](routes-and-events.md)).

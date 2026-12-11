@@ -177,7 +177,15 @@ export function darkLibraryWizardProtectionSummary(settings: DarkLibraryWizardPr
 // Builds the start request of the form of a camera, with the camera settings of Camera Acquisition. darkFilter is the
 // dark filter of the Equipment Setup the session moves the wheel to, absent when it leaves the wheel alone. Only the
 // devices the protection selected are sent.
-export function darkLibraryWizardRequest(settings: Readonly<DarkLibraryWizardSettings>, exposure: Readonly<CameraExposureSettings>, { wheel, panel, cover }: DarkLibraryWizardEquipment, snoop: CaptureSnoop, capabilities?: CameraCapabilities, darkFilter?: DarkFilterSlot): Omit<DarkLibraryWizardRequest, 'token'> {
+export function darkLibraryWizardRequest(
+	settings: Readonly<DarkLibraryWizardSettings>,
+	exposure: Readonly<CameraExposureSettings>,
+	{ wheel, panel, cover }: DarkLibraryWizardEquipment,
+	snoop: CaptureSnoop,
+	capabilities?: CameraCapabilities,
+	darkFilter?: DarkFilterSlot,
+	timeZone?: string,
+): Omit<DarkLibraryWizardRequest, 'token'> {
 	return {
 		capture: darkLibraryWizardCapture(exposure, capabilities),
 		groups: settings.groups,
@@ -188,6 +196,7 @@ export function darkLibraryWizardRequest(settings: Readonly<DarkLibraryWizardSet
 		...(settings.panelOff && panel && { panel }),
 		...(settings.closeCover && cover && { cover }),
 		...(settings.directory && { directory: settings.directory }),
+		...(timeZone && { timeZone }),
 		...(settings.purpose && { purpose: settings.purpose }),
 		...(settings.generateMasters && { generateMasters: true }),
 		snoop,

@@ -14,6 +14,7 @@ import { FileExplorerModal } from '../files/FileExplorerModal'
 import { formatExposureTime, formatSentence, MISSING } from '../format'
 import { cameraTabKey } from '../images/cameratabs'
 import { imagesState, selectImageTool } from '../images/images'
+import { useActiveSite } from '../location/useLocation'
 import { operationsState } from '../operations'
 import { activeProfile, exposureSettings, flatWizardSettings, profileState, setDarkLibraryWizardSettings, setFlatWizardSettings } from '../profile/profile'
 import { type CameraIdentity, DEFAULT_FLAT_WIZARD_EFFECTIVE_CLIP, DEFAULT_FLAT_WIZARD_FILTER, FLAT_WIZARD_MAXIMUM_COUNT, FLAT_WIZARD_MAXIMUM_EXPOSURE, FLAT_WIZARD_MAXIMUM_FILTERS, FLAT_WIZARD_MAXIMUM_REJECTIONS, FLAT_WIZARD_MAXIMUM_TRIALS, type FlatWizardSettings } from '../profile/schema'
@@ -97,6 +98,8 @@ export interface FlatWizardTarget {
 
 // Flat Wizard panel sections of a camera.
 export function FlatWizardSections({ device, availability, wheel, flatPanel, cover, settings: identity, snoop }: FlatWizardTarget) {
+	// Site the frames are taken at, whose zone names the dates and times of their files.
+	const site = useActiveSite()
 	const profiles = useSnapshot(profileState)
 	const runtime = useSnapshot(flatWizardRuntime)
 	const operations = useSnapshot(operationsState)
@@ -184,7 +187,7 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 
 	function start() {
 		if (!device) return
-		void startFlatWizard(flatWizardRuntime, device.connectionId, device.id, flatWizardRequest(settings, exposure, devices, snoop, capabilities))
+		void startFlatWizard(flatWizardRuntime, device.connectionId, device.id, flatWizardRequest(settings, exposure, devices, snoop, capabilities, site?.timeZone))
 	}
 
 	const actions: PanelAction[] =

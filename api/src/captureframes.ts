@@ -101,7 +101,7 @@ export type CaptureFrameUnavailableReason = 'expired' | 'fileMissing' | 'saveFai
 // from the header, which a frame the preview skipped never had read, and which says nothing of the readout mode or the
 // rotator. Angles are degrees.
 export interface FrameCaptureSettings {
-	// Name of what the frame is of, the object of the request; absent when it named none. Never written into the file.
+	// Name of what the frame is of, the object of the request; absent when it named none. Written into the file as OBJECT.
 	readonly object?: string
 	// Name of the slot of the snooped wheel in place before the exposure; absent without a wheel.
 	readonly filter?: string
@@ -114,6 +114,9 @@ export interface FrameCaptureSettings {
 	readonly readoutMode: string
 	// Snooped rotator: the equipment it resolves to (absent when none), and the mechanical angle it reported, degrees.
 	readonly rotator?: { readonly equipmentId?: string; readonly angle: number }
+	// False when the file keeps the header the driver sent, without the object and the snooped devices' keywords it could
+	// not write itself (frameheader.ts), because the payload could not be completed; absent when it was completed.
+	readonly headerCompleted?: false
 }
 
 // What a capture hands to the registry of what it used for a frame: the settings, with the snooped rotator as a device of an

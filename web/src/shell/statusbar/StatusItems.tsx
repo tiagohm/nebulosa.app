@@ -131,6 +131,8 @@ export function ServerLinkItem({ ref }: ServerLinkItemProps) {
 interface StatusChipProps {
 	// Icon of the chip.
 	readonly icon: IconName
+	// Badge of the icon, telling apart the roles that share a device type; absent for the others.
+	readonly badge?: IconName
 	// Name of the chip, such as "Mount", read through its title.
 	readonly label: string
 	// Name of the device of the Equipment Setup, read through its title.
@@ -146,11 +148,11 @@ interface StatusChipProps {
 
 // Icon and short reading of a device, a button opening it in Equipment Control. The icon is red while the chip shows a
 // failure, which is all a disconnected device shows.
-export function StatusChip({ icon, label, name, value, device, measure }: StatusChipProps) {
+export function StatusChip({ icon, badge, label, name, value, device, measure }: StatusChipProps) {
 	const title = `${label}${name ? ` ${name}` : ''}: ${value.title}`
 	const content = (
 		<>
-			<Icon name={icon} className={cn('size-3.5', value.tone === 'error' ? TONE_CLASSES.error : 'text-ink-300')} />
+			<Icon name={icon} badge={badge} className={cn('size-3.5', value.tone === 'error' ? TONE_CLASSES.error : 'text-ink-300')} />
 			{value.text && <span className={cn('max-w-44 truncate', TONE_CLASSES[value.tone])}>{value.text}</span>}
 		</>
 	)

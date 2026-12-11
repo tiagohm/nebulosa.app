@@ -118,3 +118,15 @@ const CHIP_ICONS: Readonly<Record<EquipmentRole, IconName>> = {
 export function roleIcon(role: EquipmentRole): IconName {
 	return CHIP_ICONS[role]
 }
+
+// Badge of the roles that share their device type, drawn over the icon of the role to tell them apart: the sky for the
+// Main Camera, the crosshair of the guide output for the Guide Camera.
+const ROLE_BADGES: Readonly<Partial<Record<EquipmentRole, IconName>>> = {
+	MAIN_CAMERA: 'sky',
+	GUIDE_CAMERA: 'guideOutput',
+}
+
+// Returns the badge of a role, or undefined for a role alone on its device type.
+export function roleBadge(role: EquipmentRole): IconName | undefined {
+	return ROLE_BADGES[role]
+}

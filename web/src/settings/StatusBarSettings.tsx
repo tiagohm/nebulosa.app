@@ -4,7 +4,7 @@ import { captureRuntime } from '../camera/capture'
 import { controlRuntime } from '../equipment-control/control'
 import { roleDevice, roleStatus } from '../equipment/equipment'
 import { equipmentOf, inventoryState } from '../equipment/inventory'
-import { roleDefinition, roleIcon } from '../equipment/roles'
+import { roleBadge, roleDefinition, roleIcon } from '../equipment/roles'
 import { useActiveServerId, useWatchedDevices } from '../equipment/useEquipment'
 import { openObservingSites } from '../location/site'
 import { useActiveSite } from '../location/useLocation'
@@ -89,7 +89,7 @@ function ChipReading({ role, preview }: ChipReadingProps) {
 
 	return (
 		<span title={preview.title} className="flex max-w-[50%] min-w-0 flex-none items-center gap-1 text-xs leading-4">
-			<Icon name={roleIcon(role)} className={cn('size-3.5 flex-none', failed ? TONE_CLASSES.error : 'text-ink-300')} />
+			<Icon name={roleIcon(role)} badge={roleBadge(role)} className={cn('size-3.5 flex-none', failed ? TONE_CLASSES.error : 'text-ink-300')} />
 			{(preview.text || !failed) && <span className={cn('truncate tabular-nums', preview.text ? TONE_CLASSES[preview.tone] : 'text-ink-300')}>{preview.text || 'Icon only'}</span>}
 		</span>
 	)

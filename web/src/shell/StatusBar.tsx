@@ -8,7 +8,7 @@ import { domeSlavingKey, domeSlavingState } from '../equipment-control/domeslavi
 import { focusCompensationKey, focusCompensationState } from '../equipment-control/focuscompensation'
 import { roleDevice, roleStatus } from '../equipment/equipment'
 import { equipmentOf, inventoryState } from '../equipment/inventory'
-import { roleDefinition, roleIcon } from '../equipment/roles'
+import { roleBadge, roleDefinition, roleIcon } from '../equipment/roles'
 import { useActiveServerId, useWatchedDevices } from '../equipment/useEquipment'
 import { useActiveSite, useDisplayZone } from '../location/useLocation'
 import { notificationsState } from '../notifications/notifications'
@@ -100,6 +100,8 @@ interface BarChip {
 	readonly id: ChipRole
 	// Icon of the chip.
 	readonly icon: IconName
+	// Badge of the icon, telling apart the roles that share a device type; absent for the others.
+	readonly badge?: IconName
 	// Name of the chip.
 	readonly label: string
 	// Name of the device the Equipment Setup assigns to the role.
@@ -179,7 +181,16 @@ export function StatusBar() {
 		const value = deviceChip(role, status, device, control, { capture: role === 'MAIN_CAMERA' ? capture : undefined, domeFollowing, focuserCompensating }, preferences.fields)
 		// A mount moved by an operation the driver does not report yet is moving too.
 		const moving = role === 'MOUNT' && status === 'connected' && device ? value.moving || mountMoving(mountState, running, device) : value.moving
-		chips.push({ id: role, icon: roleIcon(role), label: roleDefinition(role).label, name: equipmentOf(equipment, setup[role]?.equipmentId)?.name ?? device?.name ?? '', value: { ...value, moving }, active: (role === 'GUIDE_CAMERA' && !!session) || (role === 'MAIN_CAMERA' && !!capture), device })
+		chips.push({
+			id: role,
+			icon: roleIcon(role),
+			badge: roleBadge(role),
+			label: roleDefinition(role).label,
+			name: equipmentOf(equipment, setup[role]?.equipmentId)?.name ?? device?.name ?? '',
+			value: { ...value, moving },
+			active: (role === 'GUIDE_CAMERA' && !!session) || (role === 'MAIN_CAMERA' && !!capture),
+			device,
+		})
 	}
 
 	const operations: BarOperation[] = barOperations(running, { captures: captures.sessions, guiding: guiding.sessions }, abortable, devices.devices)
@@ -248,7 +259,7 @@ export function StatusBar() {
 			<div ref={measureRef} className="pointer-events-none invisible absolute top-0 left-0 flex">
 				{chips.map((chip) => (
 					<span key={chip.id} data-chip={chip.id} className="flex">
-						<StatusChip icon={chip.icon} label={chip.label} name={chip.name} value={chip.value} measure />
+						<StatusChip icon={chip.icon} badge={chip.badge} label={chip.label} name={chip.name} value={chip.value} measure />
 					</span>
 				))}
 				{operations.map((operation) => (
@@ -269,7 +280,7 @@ export function StatusBar() {
 				</span>
 			</div>
 			<ServerLinkItem ref={serverRef} />
-			{chips.map((chip) => (!fitted || fitted.chips.has(chip.id)) && <StatusChip key={chip.id} icon={chip.icon} label={chip.label} name={chip.name} value={chip.value} device={chip.device} />)}
+			{chips.map((chip) => (!fitted || fitted.chips.has(chip.id)) && <StatusChip key={chip.id} icon={chip.icon} badge={chip.badge} label={chip.label} name={chip.name} value={chip.value} device={chip.device} />)}
 			<span ref={groupRef} className="ml-auto flex min-w-0 items-center gap-3 border-l border-line-100 pl-3">
 				{operations.map((operation) => (!fitted || fitted.operations.has(operation.id)) && <OperationItem key={operation.id} operation={operation} online={online} />)}
 				{fittedClocks?.has(SKY_SELECTION_ID) && <SkySelectionItem />}

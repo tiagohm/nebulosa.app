@@ -1,6 +1,6 @@
 import type { DeviceSummary } from 'api'
 import type { ReactNode } from 'react'
-import { type EquipmentRole, roleDefinition, roleIcon } from '../equipment/roles'
+import { type EquipmentRole, roleBadge, roleDefinition, roleIcon } from '../equipment/roles'
 import { Icon } from '../ui/Icon'
 import { DeviceLink } from './DeviceLink'
 
@@ -26,7 +26,7 @@ interface EquipmentIconProps {
 // Icon of a kind of equipment, with its badge.
 export function EquipmentIcon({ kind, className }: EquipmentIconProps) {
 	const name = kind === 'CAMERA' ? 'camera' : roleIcon(kind)
-	const badge = kind === 'MAIN_CAMERA' ? 'sky' : kind === 'GUIDE_CAMERA' ? 'guideOutput' : undefined
+	const badge = kind === 'CAMERA' ? undefined : roleBadge(kind)
 	return <Icon name={name} badge={badge} className={className} />
 }
 

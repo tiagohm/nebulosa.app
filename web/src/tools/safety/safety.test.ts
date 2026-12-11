@@ -6,7 +6,7 @@ import { DEFAULT_CAMERA_COOLING_SETTINGS, DEFAULT_SAFETY_PREFERENCE } from '../.
 import { armSafety, handleSafetyEvent, loadSafetyTransitions, refreshSafety, resolveSafetySources, type SafetyMirror, safetyAnchor, safetyHeadline, safetyOpeningRefusal, safetyPolicy, safetySourceCandidates, setupSafetyArm, setupSafetyPolicy, updateSafetyPolicy } from './safety'
 
 function newState() {
-	return proxy<SafetyMirror>({ arms: {}, transitions: {}, pending: {}, errors: {} })
+	return proxy<SafetyMirror>({ arms: {}, restoring: {}, transitions: {}, pending: {}, errors: {} })
 }
 
 const POLICY = safetyPolicy(DEFAULT_SAFETY_PREFERENCE, undefined)
@@ -109,7 +109,7 @@ describe('setup', () => {
 		const urls: string[] = []
 		const request = (url: string) => {
 			urls.push(url)
-			return Promise.resolve(url === '/api/safety' ? Response.json({ arms: [arm()] }) : Response.json({ transitions: [transition('t1', 10), transition('t2', 20)] }))
+			return Promise.resolve(url === '/api/safety' ? Response.json({ arms: [arm()], restoring: [] }) : Response.json({ transitions: [transition('t1', 10), transition('t2', 20)] }))
 		}
 		await refreshSafety(state, request)
 		expect(urls).toEqual(['/api/safety', '/api/safety/arms/a1/transitions'])
@@ -122,7 +122,7 @@ describe('setup', () => {
 		await loadSafetyTransitions(state, 'a1', () => Promise.resolve(Response.json({ transitions: [] })))
 		expect(state.transitions.a1).toEqual([])
 
-		const request = (url: string) => Promise.resolve(url === '/api/safety' ? Response.json({ arms: [arm()] }) : Response.json({ transitions: [transition('t1', 10)] }))
+		const request = (url: string) => Promise.resolve(url === '/api/safety' ? Response.json({ arms: [arm()], restoring: [] }) : Response.json({ transitions: [transition('t1', 10)] }))
 		await refreshSafety(state, request)
 		expect(state.transitions.a1?.map((known) => known.transitionId)).toEqual(['t1'])
 	})

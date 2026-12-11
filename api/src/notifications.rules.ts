@@ -229,6 +229,8 @@ export class NotificationClassifier {
 	readonly #requested = new Set<string>()
 	// Losses of each connection so far, numbering their occurrences within this classifier.
 	readonly #losses = new Map<string, number>()
+	// Loss of each connection whose restoration was reported, by connection id.
+	readonly #restored = new Map<string, number>()
 	// Identity of this classifier, which keys the losses: a connection id is the same for an endpoint in every process,
 	// and the records outlive a restart, so the numbering alone would repeat the key of a loss recorded before.
 	readonly #epoch = Bun.randomUUIDv7()
@@ -298,6 +300,20 @@ export class NotificationClassifier {
 				return this.#meridianFlip(event.transition)
 			case 'safety:transition':
 				return this.#safety(event.transition)
+			case 'safety:unprotected': {
+				const { armId, anchorName, missing } = event.arm
+				return [
+					{
+						key: `safety.unprotected:${armId}:${this.#epoch}`,
+						level: 'error',
+						code: 'safety.unprotected',
+						title: 'Observatory not protected',
+						message: `The observatory of ${anchorName} is not protected: ${joinNames([...missing]) ?? 'its devices'} ${missing.length === 1 ? 'is' : 'are'} not present.`,
+						source: { kind: 'safety' },
+						target: { kind: 'tool', tool: 'safety' },
+					},
+				]
+			}
 			case 'weather:updated':
 				return this.#weather(event.state)
 			case 'domeSlaving:ended':
@@ -410,8 +426,9 @@ export class NotificationClassifier {
 
 	// Reports the transitions of an armed observatory the operator must know about: unsafe, with the shutdown starting
 	// (error, naming the sources that tripped it); how the shutdown ended, every step done (warning) or a step failed or
-	// skipped (error, naming them); a source unavailable or stale (error); safe again (info); and an observatory disarmed
-	// by closing its connection (info). The observatory is named by the device it is anchored to.
+	// skipped (error, naming them), again after its steps that waited for a device ran again; those steps running again
+	// (info); a source unavailable or stale (error); safe again (info); and an observatory disarmed by closing its connection
+	// (info). The observatory is named by the device it is anchored to.
 	#safety(transition: SafetyTransition): NotificationDraft[] {
 		const { kind, armId, transitionId, episode, connectionId, anchor, sources, steps } = transition
 		const anchorName = this.deviceName(connectionId, anchor.deviceId)
@@ -423,11 +440,13 @@ export class NotificationClassifier {
 		switch (kind) {
 			case 'unsafe':
 				return [{ ...base, level: 'error', code: 'safety.unsafe', title: 'Unsafe: shutting down', message: `${names ?? 'The safety sources'} ${sources?.length === 1 ? 'reports' : 'report'} unsafe conditions; ${observatory} is being shut down.` }]
+			case 'retried':
+				return [{ ...base, key: `safety:${armId}:${transitionId}`, level: 'info', code: 'safety.retried', title: 'Shutdown resumed', message: `Steps of the shutdown of ${observatory} run again now that their devices are back.` }]
 			case 'completed':
-				return [{ ...base, level: 'warning', code: 'safety.shutdownCompleted', title: 'Observatory shut down', message: `${capitalize(observatory)} was shut down after unsafe conditions.` }]
+				return [{ ...base, key: `safety:${armId}:${transitionId}`, level: 'warning', code: 'safety.shutdownCompleted', title: 'Observatory shut down', message: `${capitalize(observatory)} was shut down after unsafe conditions.` }]
 			case 'incomplete': {
 				const listed = (steps ?? []).map((step) => `${SAFETY_STEP_TEXT[step.kind]}${step.reason ? ` (${step.reason})` : ''}`).join('; ')
-				return [{ ...base, level: 'error', code: 'safety.shutdownIncomplete', title: 'Shutdown incomplete', message: `The shutdown of ${observatory} did not complete: ${listed}. Check the observatory.` }]
+				return [{ ...base, key: `safety:${armId}:${transitionId}`, level: 'error', code: 'safety.shutdownIncomplete', title: 'Shutdown incomplete', message: `The shutdown of ${observatory} did not complete: ${listed}. Check the observatory.` }]
 			}
 			case 'unavailable':
 				return [
@@ -525,7 +544,10 @@ export class NotificationClassifier {
 		const { id, ...endpoint } = connection
 		this.#endpoints.set(id, endpoint)
 		this.#requested.delete(id)
-		return []
+		const occurrence = this.#losses.get(id)
+		if (occurrence === undefined || this.#restored.get(id) === occurrence) return []
+		this.#restored.set(id, occurrence)
+		return [{ key: `connection.restored:${id}:${this.#epoch}:${occurrence}`, level: 'info', code: 'connection.restored', title: 'Connection restored', message: `The connection to ${this.#where(id)} is back. Work that ended with it was not resumed.`, source: { kind: 'connection', connectionId: id, endpoint } }]
 	}
 
 	// Warns once about a physical device that enters identity conflict: the same device reached through a second
@@ -575,7 +597,8 @@ export class NotificationClassifier {
 		const occurrence = (this.#losses.get(id) ?? 0) + 1
 		this.#losses.set(id, occurrence)
 		const where = endpoint?.type === 'SIMULATOR' ? 'the simulator' : endpoint ? `${endpoint.host}:${endpoint.port}` : 'a server'
-		return [{ key: `connection.lost:${id}:${this.#epoch}:${occurrence}`, level: 'warning', code: 'connection.lost', title: 'Connection lost', message: `The connection to ${where} was lost.`, source: { kind: 'connection', connectionId: id, endpoint } }]
+		const again = endpoint?.savedConnectionId !== undefined ? ' Nebulosa opens it again until it is back or closed.' : ''
+		return [{ key: `connection.lost:${id}:${this.#epoch}:${occurrence}`, level: 'warning', code: 'connection.lost', title: 'Connection lost', message: `The connection to ${where} was lost.${again}`, source: { kind: 'connection', connectionId: id, endpoint } }]
 	}
 
 	// Reports a capture that completed or failed; stopped and aborted captures are quiet.

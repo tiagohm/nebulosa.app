@@ -12,7 +12,8 @@ The composition boundary the future Sequencer follows, and how ready the service
 - Each tool stays usable on its own and never knows the sequencer.
 - A caller composes tools under one reservation of the `ResourceArbiter`, which is the only arbitration: no second lock, queue, or busy flag (see [Operation Lifecycle Rules](operation-lifecycle-rules.md)).
 - A command's outcome is what its service returns for the exact request it admitted, never a response that only accepted it, an event, a notification, or the latest session of a camera, which a newer session replaces.
-- Nothing survives the process: a crash, stop, or reload ends every run, and nothing is checkpointed, replayed, or resumed; saved frames stay on disk, and a person starts a new run.
+- Nothing survives the process: a crash, stop, or reload ends every run, and nothing is checkpointed, replayed, or resumed; saved frames stay on disk, and a person starts a new run. Connections and Safety come back by themselves; a run does not.
+- A device lost during a run may come back, since its connection is opened again: a sequencer's recovery from a disconnected device can wait for it, bounded, before it skips or aborts.
 - No table is added for plans or runs before the sequencer itself.
 - A run resolves its connection and device ids when it starts and keeps them; changing the active profile in a tab never redirects it.
 - Acquisition exists once, in `CameraCapturer`, which every camera operation but guiding exposes through; every acquisition snoops the managed devices of the equipment setup into the frame headers, reading them, never acquiring them, and a saved frame's file carries its object and the snooped devices' keywords whatever connection each is on, so a sequenced frame describes itself without the database.

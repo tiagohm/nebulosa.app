@@ -16,7 +16,7 @@ Shell and workspace:
 - **Shell, routes, workspaces, status bar**: Implemented ([UI Structure](ui-and-layout.md)).
 - **About page**: Implemented.
 - **Profiles**: Implemented ([Persistence and State](persistence-and-state.md)).
-- **Connections (INDI, Alpaca, simulator)**: Implemented; the Alpaca servers on the network of the Nebulosa server can be discovered (IPv4 broadcast only).
+- **Connections (INDI, Alpaca, simulator)**: Implemented; the Alpaca servers on the network of the Nebulosa server can be discovered (IPv4 broadcast only); a lost connection is opened again until closed, and the open ones again at startup. An Alpaca client never reports its own loss, so only INDI connections reconnect by themselves.
 - **Equipment Setup**: Implemented.
 - **Equipment Identity**: Implemented ([Equipment Identity](equipment-identity.md)).
 - **Observing sites**: Implemented ([Observing Sites and Time Zones](observing-sites-and-time-zones.md)).
@@ -50,7 +50,7 @@ Devices and operations:
 - **Alpaca server**: Integration Required, no `api` service and the Tools entry is planned.
 - **PHD2 guiding**: Integration Required.
 - **Safety monitor and weather station devices**: Implemented, read in [Equipment Control](equipment-control.md); a weather station is never compared with a threshold by Nebulosa, and one whose driver judges its readings can be a source of [Safety](safety.md).
-- **Safety shutdown and interlocks**: Implemented, armed by the operator over the safety sources chosen in the Safety tool, combined fail-closed; the roll-off roof interlock, declared on the dome's equipment, is always in force ([Safety](safety.md)).
+- **Safety shutdown and interlocks**: Implemented, armed by the operator over the safety sources chosen in the Safety tool, combined fail-closed, kept across a restart, and finishing a shutdown once a device it lost is back; the roll-off roof interlock, declared on the dome's equipment, is always in force ([Safety](safety.md)).
 - **Dome slaving with geometry and the dome-ready gate**: Implemented, started by the operator ([Dome Slaving](dome-slaving.md)).
 - **Power and GPS devices**: Integration Required, not managed by `api`; their INDI vectors are reachable through [INDI Properties](indi-properties.md).
 

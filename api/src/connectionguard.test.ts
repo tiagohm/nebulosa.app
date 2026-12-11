@@ -45,7 +45,7 @@ function sources({ manager, operations }: Awaited<ReturnType<typeof openSimulato
 		devices: manager.devices,
 		client: (id) => manager.client(id),
 		operations,
-		safety: { snapshot: () => ({ arms: followers.arms ?? [] }) },
+		safety: { snapshot: () => ({ arms: followers.arms ?? [], restoring: [] }) },
 		domeSlaving: { snapshot: () => ({ slavings: followers.slavings ?? [] }) },
 		focusCompensation: { snapshot: () => ({ compensations: followers.compensations ?? [] }) },
 		meridianFlip: { snapshot: () => ({ epoch: 'e', revision: 0, monitors: followers.monitors ?? [] }) },

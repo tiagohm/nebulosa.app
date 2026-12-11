@@ -26,7 +26,11 @@ import { skyStarSource } from './sky'
 // open/close, along with the device events of every open connection, is published to the registered
 // listeners. A connection remembers the saved connection it was opened for, which the identity of its INDI devices
 // depends on (equipment.ts); the route opens a saved connection by id and reads its endpoint from the workspace. The
-// simulated devices keep their saved configuration as files of their own, as an INDI driver does.
+// simulated devices keep their saved configuration as files of their own, as an INDI driver does. A connection of a saved
+// connection that is lost is opened again by itself, with a growing delay between attempts and without limit, until it is
+// back or closed on request; its id is that of its endpoint, so its devices come back under the same ids. Only the
+// connection comes back: the work that ended with it is never resumed. The saved connections open now are told to the
+// store, which reopens them when the server starts again.
 
 // Backend of a connection.
 export type ConnectionType = 'INDI' | 'ALPACA' | 'SIMULATOR'
@@ -85,8 +89,44 @@ export type ConnectionStatus = ConnectRequest & {
 // itself reported the close (the server dropped the socket, the network failed).
 export type ConnectionCloseCause = 'requested' | 'lost'
 
-// Notification published when a connection opens or closes, whoever caused it.
-export type ConnectionEvent = { readonly type: 'connection:open'; readonly connection: ConnectionStatus } | { readonly type: 'connection:close'; readonly id: string; readonly cause: ConnectionCloseCause }
+// Notification published when a connection opens or closes, whoever caused it, and before each attempt to open again a
+// lost connection: the endpoint, the attempt (from 1), and the instant it is made, Unix milliseconds (UTC).
+export type ConnectionEvent =
+	| { readonly type: 'connection:open'; readonly connection: ConnectionStatus }
+	| { readonly type: 'connection:close'; readonly id: string; readonly cause: ConnectionCloseCause }
+	| { readonly type: 'connection:reconnecting'; readonly connection: ConnectionStatus; readonly attempt: number; readonly nextAt: number }
+
+// Connection of the server as GET /api/connections lists it: open, or lost and being opened again, with the attempt
+// coming (from 1) and the instant it is made, Unix milliseconds (UTC).
+export type ConnectionEntry = ConnectionStatus & ({ readonly state: 'open' } | { readonly state: 'reconnecting'; readonly attempt: number; readonly nextAt: number })
+
+// Delays before each attempt to open a lost connection again, in milliseconds; the last one repeats without limit.
+export const RECONNECT_DELAYS: readonly number[] = [2000, 5000, 10000, 30000, 60000]
+
+// Hears which saved connections are open, so the server opens them again when it starts: opened when a connection of a
+// saved connection opens, closed when it is closed on request. A lost one, or one open when the server stops, stays.
+export interface OpenConnectionStore {
+	readonly opened: (savedConnectionId: string) => void
+	readonly closed: (savedConnectionId: string) => void
+}
+
+// Options of the registry.
+export interface ConnectionManagerOptions {
+	// Delays before each attempt to open a lost connection again, in milliseconds; RECONNECT_DELAYS by default.
+	readonly reconnectDelays?: readonly number[]
+}
+
+// Lost connection being opened again.
+interface Reconnection {
+	// Request that opened it.
+	readonly request: ConnectRequest
+	// Attempt coming, from 1.
+	attempt: number
+	// Instant of the attempt coming, Unix milliseconds (UTC).
+	nextAt: number
+	// Timer of the attempt coming; absent while an attempt runs.
+	timer?: Timer
+}
 
 // Event the connection registry publishes: a connection opening or closing, or an event of the devices it provides.
 export type ConnectionRegistryEvent = ConnectionEvent | DeviceEvent
@@ -252,11 +292,24 @@ export class ConnectionManager implements Disposable {
 	#disposed = false
 	// Receivers of every connection:open and connection:close event.
 	readonly #listeners = new Set<ConnectionListener>()
+	// Lost connections being opened again, by endpoint id.
+	readonly #reconnecting = new Map<string, Reconnection>()
+	// Store of the saved connections open now, once the server keeps them.
+	#store?: OpenConnectionStore
 	// Devices of every open connection, publishing their events to the same listeners.
 	readonly devices = new DeviceRegistry((event) => this.#emit(event))
 
-	// simulatorDirectory: directory where the simulated devices save and load their configuration.
-	constructor(readonly simulatorDirectory: string = DEFAULT_SIMULATOR_DIRECTORY) {}
+	// simulatorDirectory: directory where the simulated devices save and load their configuration; options: the delays of
+	// the reconnection.
+	constructor(
+		readonly simulatorDirectory: string = DEFAULT_SIMULATOR_DIRECTORY,
+		readonly options: ConnectionManagerOptions = {},
+	) {}
+
+	// Tells store, from now on, which saved connections open and which are closed on request.
+	persist(store: OpenConnectionStore) {
+		this.#store = store
+	}
 
 	// Opens the endpoint addressed by request, or returns the existing connection when it is already open
 	// or opening. Publishes connection:open once per actual open. Rejects with an Error when unreachable.
@@ -293,16 +346,68 @@ export class ConnectionManager implements Disposable {
 
 		const status: ConnectionStatus = { ...request, id }
 		this.#open.set(id, { status, client })
+		this.#cancelReconnection(id)
+		if (request.savedConnectionId !== undefined) this.#store?.opened(request.savedConnectionId)
 		this.#emit({ type: 'connection:open', connection: status })
 		return status
 	}
 
-	// Closes the connection with the given id for every tab, or cancels its opening, which then fails. Returns false when it
-	// is neither open nor opening. Publishes connection:close with the requested cause for an open one.
+	// Opens a connection of a saved connection again until it is back or closed on request, as after its loss: the first
+	// attempt waits the first delay. A connection open or already reconnecting is left as it is.
+	reconnect(request: ConnectRequest) {
+		const id = connectionId(request)
+		if (this.#disposed || this.#open.has(id) || this.#reconnecting.has(id)) return
+		this.#schedule(id, { request, attempt: 1, nextAt: 0 })
+	}
+
+	// Schedules the attempt of a reconnection, publishing connection:reconnecting.
+	#schedule(id: string, reconnection: Reconnection) {
+		const delays = this.options.reconnectDelays ?? RECONNECT_DELAYS
+		const delay = delays[Math.min(reconnection.attempt, delays.length) - 1]
+		reconnection.nextAt = Date.now() + delay
+		reconnection.timer = setTimeout(() => void this.#attempt(id, reconnection), delay)
+		this.#reconnecting.set(id, reconnection)
+		this.#emit({ type: 'connection:reconnecting', connection: { ...reconnection.request, id }, attempt: reconnection.attempt, nextAt: reconnection.nextAt })
+	}
+
+	// Makes an attempt of a reconnection; a failure schedules the next one, unless it was cancelled meanwhile.
+	async #attempt(id: string, reconnection: Reconnection) {
+		reconnection.timer = undefined
+
+		try {
+			await this.connect(reconnection.request)
+		} catch {
+			if (this.#reconnecting.get(id) !== reconnection || this.#disposed) return
+			reconnection.attempt++
+			this.#schedule(id, reconnection)
+		}
+	}
+
+	// Forgets the reconnection of an endpoint, stopping its timer; returns whether there was one.
+	#cancelReconnection(id: string) {
+		const reconnection = this.#reconnecting.get(id)
+		if (!reconnection) return false
+		clearTimeout(reconnection.timer)
+		this.#reconnecting.delete(id)
+		return true
+	}
+
+	// Closes the connection with the given id for every tab, or cancels its opening, which then fails, or its reconnection.
+	// Returns false when it is neither open, opening, nor reconnecting. Publishes connection:close with the requested cause
+	// for an open or reconnecting one. A connection of a saved connection closed here is not opened again at startup.
 	disconnect(id: string): boolean {
 		const open = this.#open.get(id)
+		const reconnection = this.#reconnecting.get(id)
 
 		if (!open) {
+			if (reconnection) {
+				this.#cancelReconnection(id)
+				if (this.#pending.has(id)) this.#cancelled.add(id)
+				if (reconnection.request.savedConnectionId !== undefined && !this.#disposed) this.#store?.closed(reconnection.request.savedConnectionId)
+				this.#emit({ type: 'connection:close', id, cause: 'requested' })
+				return true
+			}
+
 			if (!this.#pending.has(id)) return false
 			this.#cancelled.add(id)
 			return true
@@ -312,6 +417,8 @@ export class ConnectionManager implements Disposable {
 		this.#open.delete(id)
 		open.client[Symbol.dispose]()
 		this.devices.close(open.client)
+		// The disposal of the registry, as when the server stops, keeps what it closes open at the next start.
+		if (open.status.savedConnectionId !== undefined && !this.#disposed) this.#store?.closed(open.status.savedConnectionId)
 		this.#emit({ type: 'connection:close', id, cause: 'requested' })
 
 		return true
@@ -320,6 +427,13 @@ export class ConnectionManager implements Disposable {
 	// Returns the open connections, in opening order.
 	list(): ConnectionStatus[] {
 		return Array.from(this.#open.values(), (open) => open.status)
+	}
+
+	// Returns the open connections, in opening order, then those being opened again after their loss.
+	entries(): ConnectionEntry[] {
+		const open = Array.from(this.#open.values(), ({ status }): ConnectionEntry => ({ ...status, state: 'open' }))
+		const reconnecting = Array.from(this.#reconnecting, ([id, { request, attempt, nextAt }]): ConnectionEntry => ({ ...request, id, state: 'reconnecting', attempt, nextAt }))
+		return [...open, ...reconnecting]
 	}
 
 	// Returns the client of the open connection with the given id.
@@ -339,12 +453,15 @@ export class ConnectionManager implements Disposable {
 	}
 
 	// Handles a close reported by the client itself (e.g. the server dropped the socket), published with the lost
-	// cause. Ignored when the connection was already removed or replaced, so each close is published once.
+	// cause, then opens a connection of a saved connection again. Ignored when the connection was already removed or
+	// replaced, so each close is published once.
 	#closed(id: string, client: Client) {
-		if (this.#open.get(id)?.client !== client) return
+		const open = this.#open.get(id)
+		if (open?.client !== client) return
 		this.#open.delete(id)
 		this.devices.close(client)
 		this.#emit({ type: 'connection:close', id, cause: 'lost' })
+		if (open.status.savedConnectionId !== undefined) this.reconnect(open.status)
 	}
 
 	// Delivers event synchronously to every registered listener, in registration order. A listener that throws is logged
@@ -359,9 +476,11 @@ export class ConnectionManager implements Disposable {
 		}
 	}
 
-	// Closes every open connection; one still opening closes as soon as it opened.
+	// Closes every open connection and stops every reconnection; one still opening closes as soon as it opened. The store
+	// keeps them all, so they open again at the next start.
 	[Symbol.dispose]() {
 		this.#disposed = true
+		for (const id of Array.from(this.#reconnecting.keys())) this.#cancelReconnection(id)
 		for (const id of Array.from(this.#open.keys())) this.disconnect(id)
 	}
 }
@@ -382,8 +501,8 @@ export function createConnectionRoutes(connections: ConnectionManager, savedConn
 
 	return {
 		'/api/connections': {
-			// The open connections, shared by every tab.
-			GET: () => Response.json(connections.list()),
+			// The open connections, and those being opened again after their loss, shared by every tab (ConnectionEntry).
+			GET: () => Response.json(connections.entries()),
 			// Opens the endpoint of a saved connection (SavedConnectRequest), or returns the existing connection of that
 			// endpoint. Responds 404 (notFound) for an unknown saved connection, 502 (unreachable) when the endpoint cannot be
 			// reached, and 409 (cancelled) when a disconnect cancelled the opening.

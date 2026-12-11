@@ -69,7 +69,7 @@ afterEach(() => {
 
 // Opens a tab over storages and a fake server holding workspace, returning its stores and what it wrote to the server.
 async function tab(storages: ViewStorages, workspace = WORKSPACE) {
-	const connections = proxy<ConnectionState>({ open: false, connections: [], servers: [], errors: {} })
+	const connections = proxy<ConnectionState>({ open: false, connections: [], servers: [], reconnecting: {}, errors: {} })
 	const profiles = proxy<ProfileState>({ profiles: [], activeId: '', open: false })
 	const sites = proxy<SiteState>({ sites: [] })
 	const status = proxy<WorkspaceSyncState>({ loaded: false })

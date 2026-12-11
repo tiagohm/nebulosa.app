@@ -576,3 +576,21 @@ test('a device reached through a second connection warns once, naming both conne
 	const [again] = classifier.classify({ type: 'equipment:resolved', resolution: { ...base, connectionId: 'd', hardwareId: 'h2', status: 'conflict' } })
 	expect(again.key).not.toBe(duplicate.key)
 })
+
+test('a lost saved connection says it is opened again, and its return is reported once', () => {
+	const classifier = new NotificationClassifier()
+	const connection = { id: 'c', type: 'INDI', host: 'pi', port: 7624, savedConnectionId: 's' } as const
+	expect(classifier.classify({ type: 'connection:open', connection })).toEqual([])
+	const [lost] = classifier.classify({ type: 'connection:close', id: 'c', cause: 'lost' })
+	expect(lost.message).toBe('The connection to pi:7624 was lost. Nebulosa opens it again until it is back or closed.')
+
+	const [restored] = classifier.classify({ type: 'connection:open', connection })
+	expect(restored).toMatchObject({ level: 'info', code: 'connection.restored', message: 'The connection to pi:7624 is back. Work that ended with it was not resumed.' })
+	expect(classifier.classify({ type: 'connection:open', connection })).toEqual([])
+})
+
+test('an armed observatory still restoring after the restore window is reported unprotected', () => {
+	const classifier = new NotificationClassifier()
+	const [draft] = classifier.classify({ type: 'safety:unprotected', arm: { armId: 'a', anchorEquipmentId: 'e', anchorName: 'EQ6', policy: {} as never, policyRevision: 1, since: 0, missing: ['EQ6', 'Roof'], unprotected: true } })
+	expect(draft).toMatchObject({ level: 'error', code: 'safety.unprotected', message: 'The observatory of EQ6 is not protected: EQ6 and Roof are not present.' })
+})

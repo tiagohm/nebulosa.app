@@ -1,11 +1,13 @@
 import { tv } from 'tailwind-variants'
 import { formatList } from '../format'
-import { connectionState } from './connection'
+import { useNow } from '../useNow'
+import { connectionState, reconnectionText } from './connection'
 import { useProfileConnections } from './useProfileConnections'
 
 // Top bar indicator of the connections the tab's active profile uses and the real state of their servers: a pulsing
 // dot while the server holds every one open, a steady warning dot while only some are open, a fading accent dot while
-// connecting, and a hollow dot while none is open or the profile uses none. Opens the connections modal when clicked.
+// connecting or reconnecting a lost one, and a hollow dot while none is open or the profile uses none. Opens the
+// connections modal when clicked.
 
 // Styles of the status dot and its pulse ring for each status.
 const indicator = tv({
@@ -25,19 +27,23 @@ const indicator = tv({
 
 // Button with the name of the profile's connection, or how many it uses, and the state of their servers.
 export function ConnectionIndicator() {
-	const { connections, closed, status } = useProfileConnections()
+	const { connections, closed, reconnecting, status } = useProfileConnections()
+	const now = useNow(reconnecting.length > 0)
 	const names = connections.map(({ connection }) => connection.name)
-	const label = status === 'connecting' ? 'Connecting…' : names.length === 0 ? 'No connection' : names.length === 1 ? names[0] : `${names.length} connections`
+	const [lost] = reconnecting
+	const label = lost ? reconnectionText(lost.reconnection, now) : status === 'connecting' ? 'Connecting…' : names.length === 0 ? 'No connection' : names.length === 1 ? names[0] : `${names.length} connections`
 	const title =
 		names.length === 0
 			? 'This profile uses no connection'
-			: status === 'connected'
-				? `Connected to ${formatList(names)}`
-				: status === 'partial'
-					? `Not connected: ${formatList(closed.map((c) => c.name))}`
-					: status === 'connecting'
-						? `Connecting to ${formatList(closed.map((c) => c.name))}`
-						: `${formatList(names)} · Not connected`
+			: lost
+				? `${formatList(reconnecting.map(({ connection }) => connection.name))} lost; Nebulosa opens ${reconnecting.length === 1 ? 'it' : 'them'} again until closed`
+				: status === 'connected'
+					? `Connected to ${formatList(names)}`
+					: status === 'partial'
+						? `Not connected: ${formatList(closed.map((c) => c.name))}`
+						: status === 'connecting'
+							? `Connecting to ${formatList(closed.map((c) => c.name))}`
+							: `${formatList(names)} · Not connected`
 	const { dot, ring } = indicator({ status })
 
 	return (

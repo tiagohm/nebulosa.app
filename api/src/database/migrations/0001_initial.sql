@@ -1248,3 +1248,31 @@ CREATE TABLE framings (
 	created_at INTEGER NOT NULL,
 	updated_at INTEGER NOT NULL
 ) STRICT;
+
+-- Saved connections that were open when the server last ran, reopened at startup (OpenConnectionStore). A row is added
+-- when a saved connection opens, removed when it is closed on request, and kept when it is lost or the server stops, so
+-- a crash or a restart opens again what the operator left open.
+CREATE TABLE open_connections (
+	-- Saved connection to open.
+	saved_connection_id TEXT PRIMARY KEY REFERENCES saved_connections (id) ON DELETE CASCADE
+) STRICT;
+
+-- Armed observatories (SafetyArmStore), restored at startup. Devices by equipment, never by runtime ids. A row is deleted
+-- when the arm is disarmed, on request or by the close of a connection on request.
+CREATE TABLE safety_arms (
+	-- Id of the arming.
+	arm_id TEXT PRIMARY KEY,
+	-- Equipment of the anchor: the guarded mount, or the dome when no mount is guarded.
+	anchor_equipment_id TEXT NOT NULL REFERENCES equipment (equipment_id) ON DELETE RESTRICT,
+	-- Managed type of the anchor.
+	anchor_type TEXT NOT NULL CHECK (anchor_type IN ('mount', 'dome')),
+	-- Guarded devices and sources by equipment (StoredSafetyDevices, JSON): { mount?, dome?, cover?, cameras[], sources[{ equipmentId, type }] }.
+	devices TEXT NOT NULL CHECK (json_valid(devices)),
+	-- What a shutdown does (SafetyPolicy, JSON).
+	policy TEXT NOT NULL CHECK (json_valid(policy)),
+	-- Revision of the policy, from 1.
+	policy_revision INTEGER NOT NULL CHECK (policy_revision > 0),
+	-- When it was armed, Unix milliseconds (UTC).
+	armed_at INTEGER NOT NULL
+) STRICT;
+

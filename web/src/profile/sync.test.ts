@@ -31,7 +31,7 @@ const NEW_WORKSPACE: WorkspaceSnapshot = { connections: [], sites: [], profiles:
 // Creates the stores of a tab and its synchronization over a fake server holding workspace, recording what the tab
 // sent. answer replaces the answer of the server to a write.
 function setup(workspace = NEW_WORKSPACE, answer?: (sent: Sent) => Response | undefined) {
-	const connections = proxy<ConnectionState>({ open: false, connections: [], servers: [], errors: {} })
+	const connections = proxy<ConnectionState>({ open: false, connections: [], servers: [], reconnecting: {}, errors: {} })
 	const profiles = proxy<ProfileState>({ profiles: [], activeId: '', open: false })
 	const sites = proxy<SiteState>({ sites: [] })
 	const status = proxy<WorkspaceSyncState>({ loaded: false })
@@ -65,7 +65,7 @@ async function settle(sync: WorkspaceSync) {
 
 describe('loading', () => {
 	test('a first read the server did not answer is read again until the workspace loads', async () => {
-		const connections = proxy<ConnectionState>({ open: false, connections: [], servers: [], errors: {} })
+		const connections = proxy<ConnectionState>({ open: false, connections: [], servers: [], reconnecting: {}, errors: {} })
 		const profiles = proxy<ProfileState>({ profiles: [], activeId: '', open: false })
 		const status = proxy<WorkspaceSyncState>({ loaded: false })
 		let reads = 0
@@ -123,7 +123,7 @@ describe('loading', () => {
 describe('ordering', () => {
 	// A tab whose workspace answers come from answers, one per read, in order.
 	function gated(answers: Promise<WorkspaceSnapshot>[]) {
-		const connections = proxy<ConnectionState>({ open: false, connections: [], servers: [], errors: {} })
+		const connections = proxy<ConnectionState>({ open: false, connections: [], servers: [], reconnecting: {}, errors: {} })
 		const profiles = proxy<ProfileState>({ profiles: [], activeId: '', open: false })
 		const sites = proxy<SiteState>({ sites: [] })
 		const status = proxy<WorkspaceSyncState>({ loaded: false })

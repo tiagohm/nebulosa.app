@@ -1,4 +1,4 @@
-import type { ConnectionDependent, ConnectionDependentKind, ConnectionStatus, ConnectionType, ConnectRequest, DiscoveredAlpacaDevice, DiscoveredAlpacaServer, OperationKind, RemoteConnectRequest, SavedConnectRequest, ServerEvent } from 'api'
+import type { ConnectionDependent, ConnectionDependentKind, ConnectionEntry, ConnectionStatus, ConnectionType, ConnectRequest, DiscoveredAlpacaDevice, DiscoveredAlpacaServer, OperationKind, RemoteConnectRequest, SavedConnectRequest, ServerEvent } from 'api'
 import { nanoid } from 'nanoid'
 import { proxy } from 'valtio'
 import { type ApiFetch, browserFetch, fetchJson, jsonInit, responseError, responseErrorBody } from '../http'
@@ -9,8 +9,9 @@ import { SnapshotRefreshes } from '../refresh'
 // Saved connections of the workspace and the connections the server holds open. Saved connections belong to the server
 // (sync.ts of the profiles) and are shared by every profile, tab, and browser; the actions here change the tab at once,
 // and the synchronization writes what changed. Which ones a tab works with are the active profile's. The open
-// connections mirror the server, which shares them between tabs. Closing one the server knows work still depends on is
-// refused until the operator, shown that work, confirms it.
+// connections mirror the server, which shares them between tabs, with those it is opening again after their loss; a
+// reconnecting one has no devices, and closing it stops the reconnection. Closing one the server knows work still depends
+// on is refused until the operator, shown that work, confirms it.
 
 // Default TCP port of a new connection: the standard INDI server port.
 export const DEFAULT_PORT = 7624
@@ -37,6 +38,16 @@ export interface ConnectionRequest {
 	readonly connectionId: string
 }
 
+// Lost server connection the server is opening again.
+export interface Reconnecting {
+	// Endpoint and id of the server connection.
+	readonly connection: ConnectionStatus
+	// Attempt coming, from 1.
+	readonly attempt: number
+	// Instant of the attempt coming, Unix milliseconds (UTC).
+	readonly nextAt: number
+}
+
 // Close of a connection the server refused because work still depends on it, waiting for the operator to confirm it.
 export interface GuardedDisconnect {
 	// Id of the saved connection to close.
@@ -55,6 +66,8 @@ export interface ConnectionState {
 	selected?: string
 	// Connections the server holds open, for any tab.
 	servers: ConnectionStatus[]
+	// Connections the server is opening again after their loss, by server connection id.
+	reconnecting: Record<string, Reconnecting>
 	// Pending connect or disconnect request; further requests are ignored until it settles.
 	loading?: ConnectionRequest
 	// Message of the last failed connect or disconnect of each saved connection, by saved connection id;
@@ -65,7 +78,18 @@ export interface ConnectionState {
 }
 
 // Connection state of the tab, starting closed with no saved connections.
-export const connectionState = proxy<ConnectionState>({ open: false, connections: [], servers: [], errors: {} })
+export const connectionState = proxy<ConnectionState>({ open: false, connections: [], servers: [], reconnecting: {}, errors: {} })
+
+// Returns the reconnection of the server connection of a saved connection, or undefined while the server is not opening
+// it again.
+export function reconnectingOf(reconnecting: Readonly<Record<string, Reconnecting>>, connection: (ConnectionInput & { readonly id?: string }) | undefined): Reconnecting | undefined {
+	const entries = Object.values(reconnecting)
+	const server = serverOf(
+		entries.map((entry) => entry.connection),
+		connection,
+	)
+	return server && reconnecting[server.id]
+}
 
 // Highlights the given saved connection, such as the one the active profile works with; the current
 // highlight stays when it is absent or no longer saved.
@@ -173,10 +197,14 @@ export async function refreshServers(state: ConnectionState, request: ApiFetch =
 	try {
 		const response = await request('/api/connections')
 		if (!response.ok || !serverRefreshes.current(token)) return
-		const listed = (await response.json()) as ConnectionStatus[]
+		const listed = (await response.json()) as ConnectionEntry[]
 		if (!serverRefreshes.current(token)) return
 		const kept = state.servers.filter(({ id }) => serverRefreshes.changed(id))
-		state.servers = [...listed.filter(({ id }) => !serverRefreshes.changed(id)), ...kept]
+		const open = listed.flatMap((entry) => (entry.state === 'open' ? [statusOf(entry)] : []))
+		state.servers = [...open.filter(({ id }) => !serverRefreshes.changed(id)), ...kept]
+		const keptReconnecting = Object.values(state.reconnecting).filter(({ connection }) => serverRefreshes.changed(connection.id))
+		const reconnecting = listed.flatMap((entry) => (entry.state === 'reconnecting' && !serverRefreshes.changed(entry.id) ? [{ connection: statusOf(entry), attempt: entry.attempt, nextAt: entry.nextAt }] : []))
+		state.reconnecting = Object.fromEntries([...reconnecting, ...keptReconnecting].map((entry) => [entry.connection.id, entry]))
 	} catch {
 		// The server is unreachable; its events resynchronize the list once the socket reopens.
 	} finally {
@@ -188,6 +216,13 @@ export async function refreshServers(state: ConnectionState, request: ApiFetch =
 function removeServer(state: ConnectionState, id: string) {
 	serverRefreshes.updated(id)
 	state.servers = state.servers.filter((s) => s.id !== id)
+}
+
+// Returns the endpoint and id of a listed server connection, without its state.
+function statusOf(entry: ConnectionEntry): ConnectionStatus {
+	const { id, type, savedConnectionId } = entry
+	const saved = savedConnectionId !== undefined ? { savedConnectionId } : {}
+	return type === 'SIMULATOR' ? { id, type, ...saved } : { id, type, host: entry.host, port: entry.port, ...saved }
 }
 
 // Connection events a store applied: how many, and the number of the latest one about each server connection, so the
@@ -263,7 +298,7 @@ export function profileConnections<C extends { readonly id: string }>(connection
 // connection is kept in state.guarded with that work, for the operator to confirm; any other failure is stored under the
 // connection's id in state.errors. Resolves whether the connection closed.
 export async function disconnect(state: ConnectionState, connection: Connection, force: boolean = false): Promise<boolean> {
-	const server = serverOf(state.servers, connection)
+	const server = serverOf(state.servers, connection) ?? reconnectingOf(state.reconnecting, connection)?.connection
 	if (state.loading || !server) return false
 
 	state.loading = { kind: 'disconnect', connectionId: connection.id }
@@ -276,7 +311,11 @@ export async function disconnect(state: ConnectionState, connection: Connection,
 
 		if (response.ok || response.status === 404) {
 			// Its close event, or an open of another tab after it, already says where it stands.
-			if (!eventSince(state, server.id, sent)) removeServer(state, server.id)
+			if (!eventSince(state, server.id, sent)) {
+				removeServer(state, server.id)
+				delete state.reconnecting[server.id]
+			}
+
 			return true
 		}
 
@@ -290,6 +329,12 @@ export async function disconnect(state: ConnectionState, connection: Connection,
 	}
 
 	return false
+}
+
+// Returns the state of a reconnection in words at now (Unix milliseconds): "Reconnecting (attempt 3, next in 8 s)".
+export function reconnectionText({ attempt, nextAt }: Pick<Reconnecting, 'attempt' | 'nextAt'>, now: number): string {
+	const seconds = Math.ceil((nextAt - now) / 1000)
+	return seconds > 0 ? `Reconnecting (attempt ${attempt}, next in ${seconds} s)` : `Reconnecting (attempt ${attempt})`
 }
 
 // What each kind of dependent of a connection is, in words, when it is not an operation or a reservation.
@@ -308,12 +353,20 @@ export function dependentLabel({ kind, activity, devices }: ConnectionDependent)
 	return `${what}: ${devices.join(', ')}`
 }
 
-// Applies a server event: an open or close from any tab, or from the server itself, updates the open
-// server connections.
+// Applies a server event: an open or close from any tab, or from the server itself, updates the open server connections,
+// and a reconnection of a lost one keeps it apart, with its attempt, until it opens or is closed.
 export function handleConnectionEvent(state: ConnectionState, event: ServerEvent) {
+	if (event.type === 'connection:reconnecting') {
+		serverRefreshes.updated(event.connection.id)
+		state.reconnecting[event.connection.id] = { connection: event.connection, attempt: event.attempt, nextAt: event.nextAt }
+		return
+	}
+
 	if (event.type !== 'connection:open' && event.type !== 'connection:close') return
 	const events = eventsOf(state)
-	events.latest.set(event.type === 'connection:open' ? event.connection.id : event.id, ++events.count)
+	const id = event.type === 'connection:open' ? event.connection.id : event.id
+	events.latest.set(id, ++events.count)
+	delete state.reconnecting[id]
 	if (event.type === 'connection:open') addServer(state, event.connection)
 	else removeServer(state, event.id)
 }

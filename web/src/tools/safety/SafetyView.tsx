@@ -57,8 +57,8 @@ export function SafetyView() {
 	const profile = activeProfile(useSnapshot(profileState))
 	const state = useSnapshot(safetyState)
 	const control = useSnapshot(controlRuntime)
-	const { anchor, arm, candidates, checked, sources, blocker } = safety
-	const key = arm ? safetyRequestKey(arm) : anchor?.equipmentId
+	const { anchor, arm, restoring, candidates, checked, sources, blocker } = safety
+	const key = arm ? safetyRequestKey(arm) : restoring ? safetyRequestKey(restoring) : anchor?.equipmentId
 	const pending = key ? state.pending[key] : undefined
 	const error = key ? state.errors[key] : undefined
 	const now = useNow(arm !== undefined)
@@ -81,13 +81,14 @@ export function SafetyView() {
 	}
 
 	function disarmObservatory() {
-		if (arm) void disarmSafety(safetyState, arm)
+		const armed = arm ?? restoring
+		if (armed) void disarmSafety(safetyState, armed)
 	}
 
 	const actions = (
 		<Actions>
-			{arm ? (
-				<Button variant="secondary" disabled={!!pending} title={arm.shuttingDown ? 'The shutdown in progress completes.' : undefined} onClick={disarmObservatory}>
+			{arm || restoring ? (
+				<Button variant="secondary" disabled={!!pending} title={arm?.shuttingDown ? 'The shutdown in progress completes.' : undefined} onClick={disarmObservatory}>
 					{pending === 'disarm' ? 'Disarming…' : 'Disarm'}
 				</Button>
 			) : (
@@ -104,7 +105,12 @@ export function SafetyView() {
 		<WorkspaceLayout workspace="tools" title="Safety" actions={actions} panel={{ title: 'Safety Policy', content: panel }}>
 			<div className="h-full overflow-y-auto bg-base-000">
 				<div className="mx-auto flex max-w-5xl flex-col gap-5 p-4">
-					{blocker && !arm && (
+					{restoring && (
+						<Notice error={restoring.unprotected}>
+							{`Restoring after a restart of the server: Safety protects the observatory again once ${restoring.missing.length > 0 ? restoring.missing.join(', ') : 'its devices'} ${restoring.missing.length === 1 ? 'is' : 'are'} back.${restoring.unprotected ? ' Until then the observatory is not protected.' : ''}`}
+						</Notice>
+					)}
+					{blocker && !arm && !restoring && (
 						<div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm leading-5">
 							<span className="text-ink-300">{blocker}</span>
 							{!anchor && <EquipmentSetupButton />}
@@ -113,15 +119,15 @@ export function SafetyView() {
 					{error && <Notice error>{formatSentence(error)}</Notice>}
 					{!arm && unperiodic.length > 0 && <Notice>{unperiodic.map((candidate) => candidate.name).join(', ')} does not re-read its sensors periodically (update period 0), so it will read stale, and so unsafe, shortly after its last report.</Notice>}
 					<div className="grid gap-x-8 gap-y-5 md:grid-cols-2">
-						<StatusSection arm={arm} now={now} />
+						<StatusSection arm={arm} restoring={restoring !== undefined} now={now} />
 						<StepsSection arm={arm} />
 					</div>
 					<SourcesSection arm={arm} candidates={candidates} checked={checked} now={now} />
 					<EventsSection arm={arm} now={now} />
 					<Notice>
 						The observatory reads safe only while every source reads safe: a source that reads unsafe, is disconnected, stops judging, or, for a weather station, stops reporting, reads unsafe. Once it reads unsafe for the unsafe delay, Safety stops whatever holds the guarded devices (captures, guiding, Auto
-						Focus, wizards, the Meridian Flip Executor) and shuts the observatory down in order. A safety monitor sends its status only when it changes, so a hung driver of one is not detected: pair it with a weather station. Safe again, nothing reopens or resumes by itself, and a restart of the server
-						leaves Safety disarmed.
+						Focus, wizards, the Meridian Flip Executor) and shuts the observatory down in order. A safety monitor sends its status only when it changes, so a hung driver of one is not detected: pair it with a weather station. Safe again, nothing reopens or resumes by itself. A step that could not run
+						because its device was gone runs again once it is back during the same unsafe episode, and a restart of the server restores Safety once the devices it guards are back.
 					</Notice>
 				</div>
 			</div>
@@ -140,14 +146,14 @@ function SafetySection({ title, children }: { readonly title: string; readonly c
 }
 
 // State of the armed observatory at instant now (Unix milliseconds): the headline with the delay left, what it reads, since
-// when, and how many shutdowns ran.
-function StatusSection({ arm, now }: { readonly arm?: SafetyArm; readonly now: number }) {
+// when, and how many shutdowns ran. A restored arm waiting for its devices watches nothing yet.
+function StatusSection({ arm, restoring, now }: { readonly arm?: SafetyArm; readonly restoring: boolean; readonly now: number }) {
 	const timeZone = useActiveTimeZone()
 
 	if (!arm) {
 		return (
 			<SafetySection title="Status">
-				<Notice>Safety is disarmed: nothing watches the sources. Arm it to shut the observatory down when they read unsafe.</Notice>
+				<Notice>{restoring ? 'Restoring: Safety watches the sources again once the devices it guards are back.' : 'Safety is disarmed: nothing watches the sources. Arm it to shut the observatory down when they read unsafe.'}</Notice>
 			</SafetySection>
 		)
 	}
@@ -232,12 +238,13 @@ function StepsSection({ arm }: { readonly arm?: SafetyArm }) {
 				<Table columns={['Step', 'Device', 'State']}>
 					{arm.steps.map((step, index) => {
 						const [label, tone] = SAFETY_STEP_STATES[step.state]
+						const state = step.retry ? `Waiting for ${name(step) || 'its device'}` : step.reason ? `${label}: ${formatSentence(step.reason)}` : label
 
 						return (
 							<Row key={`${step.kind}:${step.device?.deviceId ?? index}`} title={step.reason}>
 								<Cell>{SAFETY_STEP_LABELS[step.kind]}</Cell>
 								<Cell>{name(step)}</Cell>
-								<Cell className={TONE_TEXT[tone]}>{step.reason ? `${label}: ${formatSentence(step.reason)}` : label}</Cell>
+								<Cell className={TONE_TEXT[step.retry ? 'warning' : tone]}>{state}</Cell>
 							</Row>
 						)
 					})}

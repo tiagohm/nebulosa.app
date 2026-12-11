@@ -13,6 +13,7 @@ import {
 	routes,
 	startDatabase,
 	startEarthOrientation,
+	startSafety,
 	startStores,
 	stopObservatoryCameras,
 	stopOperations,
@@ -90,6 +91,9 @@ installInterpolatedNutation()
 
 // What a crash left of the products of the Calibration Library and Image Stacking is finished without anyone opening them.
 startStores()
+
+// The observatories Safety had armed are restored, each waiting for its devices to come back.
+startSafety()
 
 // The SPK files of the SPICE Kernel Library are checked and opened in the background; the Sky uses its other sources meanwhile.
 startSpiceKernels()
@@ -192,7 +196,8 @@ hotReload.closeSockets?.()
 hotReload.stop = stopServer
 hotReload.closeSockets = closeSockets
 
-// The connections the previous run had open are opened again, so a change of the server code keeps the equipment connected.
+// The connections the previous run had open are opened again, so a change of the server code, a restart, or a crash keeps
+// the equipment connected.
 void reopenConnections(reopened)
 
 console.info(`Nebulosa is running at ${server.url}`)

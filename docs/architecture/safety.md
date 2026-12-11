@@ -28,7 +28,8 @@ An unattended night needs one authority that closes the observatory when rain or
 - **Interlocks**: the dome and mount commands of [Equipment Control](equipment-control.md) and the writes of [INDI Properties](indi-properties.md) ask them before moving a dome or mount.
 - **Roll-off roof**: declared on the equipment of the dome in the Inventory ([Equipment Identity](equipment-identity.md)), with the mounts under it; the interlocks and the shutdown read it from there.
 - **Notifications**: its transitions become [Notifications](notifications.md).
-- **Persistence**: nothing of an arm is persisted.
+- **Persistence**: an arm is kept in the operational database by the equipment of its devices and sources (`api/src/safety.store.ts`), written when armed, when its policy changes, and deleted when disarmed; see [Persistence and State](persistence-and-state.md).
+- **Equipment**: every guarded device and source must resolve to equipment ([Equipment Identity](equipment-identity.md)); equipment an arm guards or reads cannot be deleted, and a merge moves the arm to the equipment kept.
 
 ## Rules and Limitations
 
@@ -37,13 +38,15 @@ An unattended night needs one authority that closes the observatory when rain or
     - Its sources and the devices it guards may each be on any open connection, such as an Alpaca safety monitor beside an INDI mount; each is read or commanded on its own.
     - It needs at least one source, each connected and judging; a weather station and the safety monitor its driver publishes are the same physical source and cannot both be chosen.
     - A source may be watched by several arms, such as two piers under one roof.
-    - A restart of the server leaves it disarmed, and nothing re-arms it.
+    - Every guarded device and source must be linked to equipment, since the arm is kept by equipment.
+    - A restart of the server restores it, waiting until its anchor and the devices its policy commands are present again, then guarding them under their new runtime ids; a source still missing reads unavailable, so unsafe. One still waiting after the restore window is reported unprotected.
     - A tab, a profile, or a reload never arms or disarms it.
 - **Reading the sources**:
     - Each source judges itself against the limits set in its driver; Safety never compares a reading with a threshold.
     - The observatory reads safe only while it has a source and every source reads safe: a source that reads unsafe, is disconnected or removed, publishes no judgement, or, for a weather station, whose readings stopped arriving for longer than a bound derived from its update period, reads unsafe. A failed sensor never makes the observatory safe.
     - A plain safety status is sent only when it changes, so a safety monitor whose driver hangs while its connection stays open is not detected; a weather station has the liveness it lacks.
-    - The lost connection of an arm reads unsafe; a connection closed on request disarms the arms on it, and its close is only made once the operator, told the arm depends on it, confirmed it.
+    - The lost connection of an arm reads unsafe until the connection is opened again; a connection closed on request disarms the arms on it, and its close is only made once the operator, told the arm depends on it, confirmed it.
+    - A source gone from its connection is followed by its equipment when it appears on another.
 - **When a shutdown starts**:
     - The unsafe delay debounces the combined reading of the sources; there is no delay per source.
     - A shutdown starts once per unsafe episode, and records the sources that tripped it.
@@ -54,9 +57,9 @@ An unattended night needs one authority that closes the observatory when rain or
     - The steps run in order, and a failed one never stops the next.
     - The driver's slaving of the dome is switched off first, so the dome does not turn after the parking mount.
     - Each step first waits, for a bounded time, until its device comes to rest, such as a dome still turning.
-    - Nothing is retried.
     - A device still held when the preemption times out is not commanded.
-    - A step on a guarded device that is absent or disconnected is skipped and says so; the shutdown is then incomplete, since the hardware may still be open.
+    - A step on a guarded device that is absent or disconnected, or lost while it ran, is skipped and says so; the shutdown is then incomplete, since the hardware may still be open.
+    - Such a step waits for its device: once it is back during the same unsafe episode, those steps run again in the shutdown order, under a reservation of their own, and the shutdown reports its outcome again. A step that fails for another reason, that still cannot run once its device is back, or once the observatory is safe again, is final.
 - **Roll-off roof**: a shutdown closes it only over mounts that report parked: by its shutter, or by parking when it has no shutter, as INDI roll-off drivers do. It never parks it otherwise.
 - **Weather interlock, while armed**: opening the guarded dome's shutter, or unparking a declared roll-off roof, is refused while the state is not safe. Closing is never refused, and a device no arm guards is not interlocked.
 - **Mechanical interlock, always**: armed or not, and whoever sends the command, a reservation included:

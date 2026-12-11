@@ -313,7 +313,7 @@ describe('routes', () => {
 		expect(response.status).toBe(200)
 		const status = (await response.json()) as { id: string }
 
-		expect(await (await fetch(`${server.url}api/connections`)).json()).toEqual([{ type: 'SIMULATOR', savedConnectionId: 'http-simulator', id: status.id }])
+		expect(await (await fetch(`${server.url}api/connections`)).json()).toEqual([{ type: 'SIMULATOR', savedConnectionId: 'http-simulator', id: status.id, state: 'open' }])
 
 		const devices = (await (await fetch(`${server.url}api/connections/${status.id}/devices`)).json()) as DeviceSummary[]
 		const camera = devices.find((d) => d.type === 'camera')!
@@ -442,4 +442,78 @@ test('a disconnect while a connection opens cancels it, and a disposed registry 
 	manager[Symbol.dispose]()
 	await expect(disposed).rejects.toBeInstanceOf(ConnectionCancelledError)
 	expect(manager.list()).toEqual([])
+})
+
+describe('reconnection', () => {
+	// Waits until a condition holds.
+	async function until(condition: () => boolean, timeout = 10000) {
+		const start = Date.now()
+		while (!condition()) {
+			if (Date.now() - start > timeout) throw new Error('timeout')
+			await Bun.sleep(10)
+		}
+	}
+
+	test('a lost connection of a saved connection opens again under the same id, and the store keeps it open', async () => {
+		const { port, sockets } = listenIndi()
+		const manager = new ConnectionManager(undefined, { reconnectDelays: [20] })
+		disposables.push(manager)
+		const events: ConnectionEvent[] = []
+		manager.listen((event) => event.type.startsWith('connection:') && events.push(event as ConnectionEvent))
+		const store = { opened: [] as string[], closed: [] as string[] }
+		manager.persist({ opened: (id) => store.opened.push(id), closed: (id) => store.closed.push(id) })
+
+		const status = await manager.connect({ type: 'INDI', host: '127.0.0.1', port, savedConnectionId: 'pi' })
+		expect(store.opened).toEqual(['pi'])
+		await until(() => sockets.size === 1)
+		for (const socket of sockets) socket.end()
+
+		await until(() => events.filter((event) => event.type === 'connection:open').length === 2)
+		expect(events.map((event) => event.type)).toEqual(['connection:open', 'connection:close', 'connection:reconnecting', 'connection:open'])
+		expect(events[1]).toEqual({ type: 'connection:close', id: status.id, cause: 'lost' })
+		expect(events[2]).toMatchObject({ type: 'connection:reconnecting', connection: { id: status.id, savedConnectionId: 'pi' }, attempt: 1 })
+		expect(manager.status(status.id)).toMatchObject({ id: status.id, savedConnectionId: 'pi' })
+		// A loss is no close on request: the saved connection stays open for the next start.
+		expect(store.closed).toEqual([])
+	})
+
+	test('a reconnection retries with the next delay, is listed, and a close on request stops it', async () => {
+		const manager = new ConnectionManager(undefined, { reconnectDelays: [10, 30] })
+		disposables.push(manager)
+		const events: ConnectionEvent[] = []
+		manager.listen((event) => event.type.startsWith('connection:') && events.push(event as ConnectionEvent))
+		const closed: string[] = []
+		manager.persist({ opened: () => {}, closed: (id) => closed.push(id) })
+		// No server listens on port 1.
+		const request = { type: 'INDI', host: '127.0.0.1', port: 1, savedConnectionId: 'pi' } as const
+		const id = connectionId(request)
+
+		manager.reconnect(request)
+		await until(() => events.some((event) => event.type === 'connection:reconnecting' && event.attempt === 3))
+		const attempts = events.flatMap((event) => (event.type === 'connection:reconnecting' ? [event.attempt] : []))
+		expect(attempts.slice(0, 3)).toEqual([1, 2, 3])
+		expect(manager.entries()).toEqual([{ ...request, id, state: 'reconnecting', attempt: expect.any(Number), nextAt: expect.any(Number) }])
+		expect(manager.list()).toEqual([])
+
+		expect(manager.disconnect(id)).toBeTrue()
+		expect(events.at(-1)).toEqual({ type: 'connection:close', id, cause: 'requested' })
+		expect(closed).toEqual(['pi'])
+		expect(manager.entries()).toEqual([])
+		const count = events.length
+		await Bun.sleep(100)
+		expect(events).toHaveLength(count)
+	})
+
+	test('a connection opened for no saved connection is not opened again', async () => {
+		const { port, sockets } = listenIndi()
+		const manager = new ConnectionManager(undefined, { reconnectDelays: [10] })
+		disposables.push(manager)
+		const events: ConnectionEvent[] = []
+		manager.listen((event) => event.type.startsWith('connection:') && events.push(event as ConnectionEvent))
+		await manager.connect({ type: 'INDI', host: '127.0.0.1', port })
+		await until(() => sockets.size === 1)
+		for (const socket of sockets) socket.end()
+		await Bun.sleep(100)
+		expect(events.map((event) => event.type)).toEqual(['connection:open', 'connection:close'])
+	})
 })

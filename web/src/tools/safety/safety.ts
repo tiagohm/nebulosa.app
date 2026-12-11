@@ -1,4 +1,4 @@
-import type { DeviceSummary, SafetyArm, SafetyArmRequest, SafetyPolicy, SafetySnapshot, SafetySourceReading, SafetySourceRef, SafetyState as SafetyArmState, SafetyStepKind, SafetyStepState, SafetyTransition, SafetyTransitionKind, ServerEvent } from 'api'
+import type { DeviceSummary, SafetyArm, SafetyArmRequest, SafetyPolicy, SafetyRestoringArm, SafetySnapshot, SafetySourceReading, SafetySourceRef, SafetyState as SafetyArmState, SafetyStepKind, SafetyStepState, SafetyTransition, SafetyTransitionKind, ServerEvent } from 'api'
 import { proxy } from 'valtio'
 import { watchedDeviceState, type ControlView } from '../../equipment-control/control'
 import type { DeviceAssignment, EquipmentSetup } from '../../equipment/roles'
@@ -12,8 +12,9 @@ import type { StatusTone } from '../../ui/StatusBadge'
 // disarm, and change their policy, with the words and countdowns the Safety tool and the status bar read them by, and the
 // safety sources of the watched connections the operator chooses from, each on its own connection. Safety is the
 // server's: this mirror is fed by
-// GET /api/safety and the safety:updated and safety:transition events, and no tab, profile, or route change arms or
-// disarms an observatory. Every decision is the server's; the tab only counts the delays down between publications.
+// GET /api/safety and the safety:updated, safety:transition, and safety:restoring events, and no tab, profile, or route
+// change arms or disarms an observatory. An observatory armed when the server last ran is restored by it, and waits,
+// restoring, until its devices are back. Every decision is the server's; the tab only counts the delays down between publications.
 //
 // The observatory of an Equipment Setup is anchored to its MOUNT, or to its DOME without a mount, and the profile
 // remembers its policy and checked sources by the equipment of that anchor. The sources are chosen here rather than by
@@ -26,6 +27,8 @@ const TRANSITION_HISTORY = 100
 export interface SafetyMirror {
 	// Armed observatories by arm id.
 	arms: Record<string, SafetyArm>
+	// Observatories restored by the server that wait for their devices, by arm id.
+	restoring: Record<string, SafetyRestoringArm>
 	// Recent transitions by arm id, oldest first.
 	transitions: Record<string, SafetyTransition[]>
 	// Request in flight, by safetyRequestKey: the equipment id of the anchor.
@@ -35,7 +38,13 @@ export interface SafetyMirror {
 }
 
 // Armed observatories of the server, shared by every view of the tab.
-export const safetyState = proxy<SafetyMirror>({ arms: {}, transitions: {}, pending: {}, errors: {} })
+export const safetyState = proxy<SafetyMirror>({ arms: {}, restoring: {}, transitions: {}, pending: {}, errors: {} })
+
+// Returns the restored observatory of an Equipment Setup that waits for its devices, by the equipment of its anchor.
+export function setupRestoringArm(restoring: Readonly<Record<string, SafetyRestoringArm>>, anchorEquipmentId: string | undefined): SafetyRestoringArm | undefined {
+	if (anchorEquipmentId === undefined) return undefined
+	return Object.values(restoring).find((arm) => arm.anchorEquipmentId === anchorEquipmentId)
+}
 
 // Arm ids an event updated while a snapshot was in flight, which the snapshot must not overwrite; absent when none is in
 // flight.
@@ -197,6 +206,15 @@ export function applySafetySnapshot(state: SafetyMirror, snapshot: SafetySnapsho
 	}
 
 	state.arms = arms
+	const restoring: Record<string, SafetyRestoringArm> = Object.fromEntries(snapshot.restoring.map((arm) => [arm.armId, arm]))
+
+	for (const armId of updated) {
+		const current = state.restoring[armId]
+		if (current) restoring[armId] = current
+		else delete restoring[armId]
+	}
+
+	state.restoring = restoring
 	forgetTransitions(state)
 }
 
@@ -226,6 +244,13 @@ export async function refreshSafety(state: SafetyMirror, request: ApiFetch = bro
 export function handleSafetyEvent(state: SafetyMirror, event: ServerEvent) {
 	if (event.type === 'safety:transition') {
 		addTransitions(state, [event.transition])
+		return
+	}
+
+	if (event.type === 'safety:restoring') {
+		updatedDuringRefresh?.add(event.armId)
+		if (event.arm) state.restoring[event.armId] = event.arm
+		else delete state.restoring[event.armId]
 		return
 	}
 
@@ -363,6 +388,7 @@ export const SAFETY_TRANSITION_LABELS: Readonly<Record<SafetyTransitionKind, str
 	incomplete: 'Shutdown incomplete',
 	safe: 'Safe again',
 	unavailable: 'Source stopped reporting',
+	retried: 'Steps run again, their devices back',
 	disarmed: 'Disarmed',
 }
 

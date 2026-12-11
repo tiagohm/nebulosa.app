@@ -14,7 +14,28 @@ import { SectionHeading } from '../ui/SectionHeading'
 import { Select } from '../ui/Select'
 import { StatusBadge, type StatusTone } from '../ui/StatusBadge'
 import { TextInput } from '../ui/TextInput'
-import { connect, connectAll, type Connection, type ConnectionInput, type ConnectionRequest, connectionState, DEFAULT_PORT, disconnect, discoverAlpacaServers, discoveredDevices, discoveredEndpoint, fillFromDiscovered, highlightConnection, removeConnection, sameEndpoint, saveConnection, serverOf } from './connection'
+import { useNow } from '../useNow'
+import {
+	connect,
+	connectAll,
+	type Connection,
+	type ConnectionInput,
+	type ConnectionRequest,
+	connectionState,
+	DEFAULT_PORT,
+	disconnect,
+	discoverAlpacaServers,
+	discoveredDevices,
+	discoveredEndpoint,
+	fillFromDiscovered,
+	highlightConnection,
+	reconnectingOf,
+	reconnectionText,
+	removeConnection,
+	sameEndpoint,
+	saveConnection,
+	serverOf,
+} from './connection'
 import { DependentsConfirmation } from './DependentsConfirmation'
 
 // Modal that leads with the saved connections: it connects or disconnects the highlighted one on the server, adds it to
@@ -53,11 +74,13 @@ interface ConnectionStatusView {
 	readonly title?: string
 }
 
-// Returns the status of a saved connection from its pending request, whether the server holds it open, and its last failure.
-function connectionStatus(pending: ConnectionRequest['kind'] | undefined, connected: boolean, error: string | undefined): ConnectionStatusView {
+// Returns the status of a saved connection from its pending request, whether the server holds it open or opens it again
+// after its loss, and its last failure.
+function connectionStatus(pending: ConnectionRequest['kind'] | undefined, connected: boolean, error: string | undefined, reconnecting?: string): ConnectionStatusView {
 	if (pending === 'connect') return { tone: 'active', label: 'Connecting…' }
 	if (pending === 'disconnect') return { tone: 'active', label: 'Disconnecting…' }
 	if (connected) return { tone: 'success', label: 'Connected' }
+	if (reconnecting) return { tone: 'warning', label: reconnecting, title: 'The connection was lost; Disconnect stops opening it again' }
 	if (error) return { tone: 'danger', label: 'Failed', title: error }
 	return { tone: 'muted', label: 'Disconnected' }
 }
@@ -158,14 +181,16 @@ interface ConnectionListProps {
 // Saved connections with their status, the actions on the highlighted one (connect or disconnect, use it in the profile or
 // stop, open the Equipment Setup, and edit it), and Connect all, which opens every connection the profile uses.
 function ConnectionList({ onNew, onEdit }: ConnectionListProps) {
-	const { connections, selected, servers, loading, errors } = useSnapshot(connectionState)
+	const { connections, selected, servers, reconnecting, loading, errors } = useSnapshot(connectionState)
+	const now = useNow(Object.keys(reconnecting).length > 0)
 	const profiles = useSnapshot(profileState)
 	const profileConnectionIds = profiles.profiles.length > 0 ? activeProfile(profiles).connectionIds : []
 	// Connections the profile uses that the server does not hold open, which Connect all opens.
 	const closed = connections.filter((c) => profileConnectionIds.includes(c.id) && serverOf(servers, c) === undefined)
 	const selectedConnection = connections.find((c) => c.id === selected)
-	// Whether the server holds the highlighted connection open, for this or another tab.
-	const selectedIsOpen = serverOf(servers, selectedConnection) !== undefined
+	// Whether the server holds the highlighted connection open, for this or another tab, or opens it again after its loss,
+	// which Disconnect stops.
+	const selectedIsOpen = serverOf(servers, selectedConnection) !== undefined || reconnectingOf(reconnecting, selectedConnection) !== undefined
 	// Pending request on the highlighted connection.
 	const selectedLoading = loading?.connectionId === selected ? loading?.kind : undefined
 	// Failure of the highlighted connection's last connect or disconnect.
@@ -181,7 +206,7 @@ function ConnectionList({ onNew, onEdit }: ConnectionListProps) {
 		const connection = connectionState.connections.find((c) => c.id === selected)
 		if (!connection) return
 
-		if (serverOf(connectionState.servers, connection)) {
+		if (serverOf(connectionState.servers, connection) || reconnectingOf(connectionState.reconnecting, connection)) {
 			await disconnect(connectionState, connection)
 		} else {
 			await connect(connectionState, connection)
@@ -228,7 +253,8 @@ function ConnectionList({ onNew, onEdit }: ConnectionListProps) {
 			<div className="max-h-80 overflow-y-auto">
 				<List emptyText="No saved connections yet. Add the INDI or Alpaca server of your rig, or the built-in simulator, with New connection.">
 					{connections.map((c) => {
-						const status = connectionStatus(loading?.connectionId === c.id ? loading.kind : undefined, serverOf(servers, c) !== undefined, errors[c.id])
+						const reconnection = reconnectingOf(reconnecting, c)
+						const status = connectionStatus(loading?.connectionId === c.id ? loading.kind : undefined, serverOf(servers, c) !== undefined, errors[c.id], reconnection && reconnectionText(reconnection, now))
 						return (
 							<ListItem
 								key={c.id}

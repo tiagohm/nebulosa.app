@@ -1,6 +1,6 @@
 import { useSnapshot } from 'valtio'
 import { activeProfile, profileState } from '../profile/profile'
-import { type Connection, connectionState, profileConnections, serverOf } from './connection'
+import { type Connection, connectionState, profileConnections, type Reconnecting, reconnectingOf, serverOf } from './connection'
 
 // React binding of the saved connections the tab's active profile uses and the real state of their servers, aggregated
 // for the top bar indicator, the Equipment Control header, and the status bar.
@@ -23,6 +23,8 @@ export interface ProfileConnections {
 	readonly connections: readonly ProfileConnection[]
 	// Those the server does not hold open.
 	readonly closed: readonly Connection[]
+	// Those of closed the server is opening again after their loss, with their reconnection.
+	readonly reconnecting: readonly { readonly connection: Connection; readonly reconnection: Reconnecting }[]
 	// Aggregate state.
 	readonly status: ProfileConnectionsStatus
 }
@@ -36,11 +38,15 @@ export function profileConnectionsStatus(total: number, open: number, connecting
 
 // Returns the saved connections the active profile uses and the state of their servers.
 export function useProfileConnections(): ProfileConnections {
-	const { connections, servers, loading } = useSnapshot(connectionState)
+	const { connections, servers, reconnecting, loading } = useSnapshot(connectionState)
 	const profiles = useSnapshot(profileState)
 	const ids = profiles.profiles.length > 0 ? activeProfile(profiles).connectionIds : []
 	const used = profileConnections(connections, ids).map((connection): ProfileConnection => ({ connection, serverId: serverOf(servers, connection)?.id }))
 	const closed = used.filter(({ serverId }) => serverId === undefined).map(({ connection }) => connection)
 	const connecting = loading?.kind === 'connect' && closed.some((c) => c.id === loading.connectionId)
-	return { connections: used, closed, status: profileConnectionsStatus(used.length, used.length - closed.length, connecting) }
+	const lost = closed.flatMap((connection) => {
+		const reconnection = reconnectingOf(reconnecting, connection)
+		return reconnection ? [{ connection, reconnection }] : []
+	})
+	return { connections: used, closed, reconnecting: lost, status: profileConnectionsStatus(used.length, used.length - closed.length, connecting || lost.length > 0) }
 }

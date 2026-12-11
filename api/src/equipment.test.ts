@@ -44,6 +44,7 @@ function harness(database = AppDatabase.memory()) {
 	const registry = new EquipmentRegistry(database, {
 		device: ({ connectionId, deviceId }) => connections.get(connectionId)?.devices.get(deviceId),
 		connection: (connectionId) => connections.get(connectionId)?.connection,
+		connectionDevices: (connectionId) => [...(connections.get(connectionId)?.devices.values() ?? [])],
 		listener: (event) => events.push(event),
 		profilesChanged: (ids) => changedProfiles.push([...ids]),
 		now: () => time++,
@@ -231,6 +232,19 @@ describe('resolution', () => {
 		expect(resolution(anonymous)).toMatchObject({ status: 'unidentified' })
 		expect(registry.create(anonymous)).toEqual({ status: 'unidentified' })
 		expect(count()).toBe(1)
+	})
+
+	test('the devices of a connection that opens are resolved at once, before anything asks for them', () => {
+		const { open, appear, link, close, registry } = harness()
+		const [camera] = open('first', INDI_A, fakeDevice({ id: 'camera', name: 'ZWO', connected: true }))
+		const id = link(camera)
+		close('first')
+
+		open('again', INDI_A, fakeDevice({ id: 'camera', name: 'ZWO', hardwareId: 'hw-again' }))
+		expect(registry.presentInterface(id, 'camera')).toBeUndefined()
+		registry.deviceChanged({ type: 'connection:open', connection: { type: 'INDI', host: 'pi', port: 7624, savedConnectionId: 'saved-a', id: 'again' } })
+		expect(registry.presentInterface(id, 'camera')).toEqual({ connectionId: 'again', deviceId: 'camera' })
+		expect(appear({ connectionId: 'again', deviceId: 'camera' })).toBe(id)
 	})
 
 	test('a device seen under another saved connection is only suggested, and binding it gives the equipment a second identity', () => {

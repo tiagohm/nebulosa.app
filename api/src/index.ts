@@ -14,6 +14,7 @@ import { CameraCaptures, createCaptureRoutes } from './captures'
 import { CloseApproachesService, createCloseApproachRoutes } from './closeapproaches'
 import { type ConnectionStatus, type ConnectRequest, connectionId, connections, createConnectionRoutes, savedConnectRequest } from './connection'
 import { createAlpacaDiscoveryRoutes } from './connection.discovery'
+import { SqliteOpenConnectionStore } from './connection.store'
 import { type ConnectionGuardSources, connectionDependents, deviceDependents } from './connectionguard'
 import { CoverCommands, createCoverRoutes } from './covers'
 import { CaptureDarkFilters } from './darkfilter'
@@ -91,7 +92,8 @@ import { createQuadIndexDownloadRoutes, DEFAULT_QUAD_INDEX_DIRECTORY, QuadIndexD
 import { createProfileSetupRoutes, type ProfileSetupSources, resolveProfileSetup } from './profilesetup'
 import { createRotatorRoutes, RotatorCommands } from './rotators'
 import { RotatorSenseStore } from './rotatorsense.store'
-import { createSafetyRoutes, SafetyInterlocks, SafetyService } from './safety'
+import { createSafetyRoutes, DEFAULT_SAFETY_OPTIONS, SafetyInterlocks, SafetyService } from './safety'
+import { SqliteSafetyArmStore } from './safety.store'
 import { createSatelliteRoutes, SatelliteService, satelliteSkyAdapter } from './satellites'
 import { SatelliteAutoDownload } from './satellites.auto'
 import { SatelliteEphemeris } from './satellites.ephemeris'
@@ -255,7 +257,7 @@ export type {
 } from './minorbodyfinder'
 export type { ProvisionalDesignationPeriod } from 'nebulosa/src/adapters/orbits/mpc'
 export type { CloseApproachBody, CloseApproachSort, CloseApproachSortField, ObservabilityMagnitudeKind, SmallBodyOrbitClass } from 'nebulosa/src/adapters/orbits/sbd'
-export type { ConnectionCloseCause, ConnectionErrorCode, ConnectionEvent, ConnectionRegistryEvent, ConnectionStatus, ConnectionType, ConnectRequest, RemoteConnectRequest, SavedConnectRequest } from './connection'
+export type { ConnectionCloseCause, ConnectionEntry, ConnectionErrorCode, ConnectionEvent, ConnectionRegistryEvent, ConnectionStatus, ConnectionType, ConnectRequest, RemoteConnectRequest, SavedConnectRequest } from './connection'
 export type { ConnectionDependent, ConnectionDependentKind, ConnectionDependentsError } from './connectionguard'
 export type { AlpacaDiscoveryErrorCode, DiscoveredAlpacaDevice, DiscoveredAlpacaServer } from './connection.discovery'
 export type { CommandAccepted, CommandError, CommandErrorCode, CommandRequest } from './commands'
@@ -434,7 +436,26 @@ export type { DomeSlaving, DomeSlavingEnableRequest, DomeSlavingEndReason, DomeS
 export type { DomeSlavingGeometry } from './domeslaving.policy'
 export type { FocusCompensation, FocusCompensationEnableRequest, FocusCompensationEndReason, FocusCompensationEvent, FocusCompensationPhase, FocusCompensationSnapshot } from './focuscompensation'
 export type { CompensationReference } from './focuscompensation.policy'
-export type { SafetyAction, SafetyArm, SafetyArmRequest, SafetyDevices, SafetyErrorCode, SafetyEvent, SafetyPolicy, SafetyPolicyRequest, SafetySnapshot, SafetySource, SafetySourceRef, SafetySourceType, SafetyStep, SafetyStepKind, SafetyStepState, SafetyTransition, SafetyTransitionKind } from './safety'
+export type {
+	SafetyAction,
+	SafetyArm,
+	SafetyArmRequest,
+	SafetyDevices,
+	SafetyErrorCode,
+	SafetyEvent,
+	SafetyPolicy,
+	SafetyPolicyRequest,
+	SafetyRestoringArm,
+	SafetySnapshot,
+	SafetySource,
+	SafetySourceRef,
+	SafetySourceType,
+	SafetyStep,
+	SafetyStepKind,
+	SafetyStepState,
+	SafetyTransition,
+	SafetyTransitionKind,
+} from './safety'
 export type { SafetySourceReading, SafetyState } from './safety.policy'
 export type { MountLimitsStoppedEvent } from './mountlimits'
 export type { EnclosureDeclaration, MountLimitDeclaration } from './equipment'
@@ -1220,10 +1241,16 @@ const workspace = new Workspace(database, (event) => {
 const equipment = new EquipmentRegistry(database, {
 	device: ({ connectionId, deviceId }) => connections.devices.get(connections.client(connectionId), deviceId),
 	connection: (connectionId) => connections.status(connectionId),
+	connectionDevices: (connectionId) => {
+		const client = connections.client(connectionId)
+		return client ? connections.devices.list(client).flatMap(({ id }) => connections.devices.get(client, id) ?? []) : []
+	},
 	listener: (event) => {
 		broadcast(event)
 		duplicates.consume(event)
 		notifications.consume(event)
+		// A device that resolves may be what a restored arm of Safety waits for.
+		if (event.type === 'equipment:resolved') safety.consume(event)
 		if (event.type === 'equipment:removed') captureFrames.equipmentRemoved(event.id, event.mergedInto)
 		if (event.type === 'equipment:resolved' || event.type === 'equipment:released') captureFrames.equipmentChanged()
 	},
@@ -1291,6 +1318,10 @@ connections.listen(publish)
 
 // Device operations of the process, published to every tab.
 const operations = new OperationRegistry(connections.devices, publish)
+
+// Saved connections open now, opened again when the server starts, and the armed observatories Safety restores.
+const openConnectionStore = new SqliteOpenConnectionStore(database)
+const safetyArmStore = new SqliteSafetyArmStore(database)
 
 // Block of the devices reached through a second connection while another one holds their equipment.
 const duplicates = new DuplicateDevices(operations.arbiter)
@@ -1452,7 +1483,7 @@ const guiding = new GuidingSessions(connections.devices, (id) => connections.cli
 
 // Safety of the observatories: arms watching their safety sources and the ordered shutdown of the devices they guard, which stops the
 // guiding sessions on them and commands the mount, dome, cover, and camera cooling services.
-const safety = new SafetyService(connections.devices, (id) => connections.client(id), operations, { mounts, domes, covers, cooling: cameraCooling, guiding }, safetyInterlocks, publish)
+const safety = new SafetyService(connections.devices, (id) => connections.client(id), operations, { mounts, domes, covers, cooling: cameraCooling, guiding }, safetyInterlocks, publish, DEFAULT_SAFETY_OPTIONS, safetyArmStore)
 events.subscribe((event) => safety.consume(event))
 safetyInterlocks.bind(safety)
 
@@ -1791,15 +1822,32 @@ function connectRequestOf({ id: _, ...request }: ConnectionStatus): ConnectReque
 	return request
 }
 
-// Opens again the connections a previous run of the server had open, one by one; one that cannot be opened is logged.
+// Opens again, one by one, the connections a previous run of the server in this process had open (requests, after a hot
+// reload) and the saved connections open when the server last ran (open_connections), and keeps telling the store which
+// saved connections are open. One that cannot be opened is logged, and a saved one is opened again until it is back or
+// closed on request, as a lost connection is. Called by the app once it serves; never rejects.
 export async function reopenConnections(requests: readonly ConnectRequest[]) {
-	for (const request of requests) {
+	connections.persist(openConnectionStore)
+	const saved = openConnectionStore.list().flatMap((id) => {
+		const endpoint = workspace.connection(id)
+		return endpoint ? [savedConnectRequest(id, endpoint)] : []
+	})
+	const all = [...requests, ...saved.filter((request) => !requests.some((other) => connectionId(other) === connectionId(request)))]
+
+	for (const request of all) {
 		try {
 			await connections.connect(request)
 		} catch (error) {
 			console.error(`The connection to ${request.type === 'SIMULATOR' ? 'the simulator' : `${request.host}:${request.port}`} could not be opened again`, errorMessage(error))
+			if (request.savedConnectionId !== undefined) connections.reconnect(request)
 		}
 	}
+}
+
+// Restores the observatories Safety had armed when the server last ran, each waiting for its devices to come back.
+// Called by the app after startDatabase and before it serves.
+export function startSafety() {
+	safety.restore(safetyArmStore.list())
 }
 
 // Reads the cached Earth orientation tables and makes them the default of the toolkit, so the Sky, the mounts, and the pointing

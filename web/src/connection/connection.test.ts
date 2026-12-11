@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
-import { connect, type ConnectionState, dependentLabel, disconnect, discoverAlpacaServers, discoveredDevices, fillFromDiscovered, handleConnectionEvent, highlightConnection, refreshServers, removeConnection, saveConnection, serverOf } from './connection'
+import { connect, type ConnectionState, dependentLabel, disconnect, discoverAlpacaServers, discoveredDevices, fillFromDiscovered, handleConnectionEvent, highlightConnection, reconnectionText, refreshServers, removeConnection, saveConnection, serverOf } from './connection'
 
 function newState(): ConnectionState {
-	return { open: true, connections: [], servers: [], errors: {} }
+	return { open: true, connections: [], servers: [], reconnecting: {}, errors: {} }
 }
 
 describe('save connection', () => {
@@ -251,8 +251,8 @@ describe('refresh', () => {
 		handleConnectionEvent(state, { type: 'connection:close', id: 'closing', cause: 'requested' })
 		answer.resolve(
 			Response.json([
-				{ type: 'SIMULATOR', id: 'closing' },
-				{ type: 'SIMULATOR', id: 'other' },
+				{ type: 'SIMULATOR', id: 'closing', state: 'open' },
+				{ type: 'SIMULATOR', id: 'other', state: 'open' },
 			]),
 		)
 		await refreshed
@@ -284,5 +284,51 @@ describe('alpaca discovery', () => {
 		const request = () => Promise.resolve(Response.json({ error: 'Unable to bind', code: 'discoveryFailed' }, { status: 500 }))
 		await expect(discoverAlpacaServers(undefined, request)).rejects.toThrow('Unable to bind')
 		expect(await discoverAlpacaServers(undefined, () => Promise.resolve(Response.json([server])))).toEqual([server])
+	})
+})
+
+describe('reconnection', () => {
+	test('a lost connection the server opens again is kept apart until it opens or is closed', () => {
+		const state = newState()
+		const connection = { type: 'INDI', host: 'pi', port: 7624, savedConnectionId: 's1', id: 'server' } as const
+		handleConnectionEvent(state, { type: 'connection:open', connection })
+		handleConnectionEvent(state, { type: 'connection:close', id: 'server', cause: 'lost' })
+		handleConnectionEvent(state, { type: 'connection:reconnecting', connection, attempt: 2, nextAt: 10000 })
+		expect(state.servers).toEqual([])
+		expect(state.reconnecting.server).toEqual({ connection, attempt: 2, nextAt: 10000 })
+		expect(reconnectionText(state.reconnecting.server, 4500)).toBe('Reconnecting (attempt 2, next in 6 s)')
+
+		handleConnectionEvent(state, { type: 'connection:open', connection })
+		expect(state.reconnecting).toEqual({})
+		expect(state.servers.map(({ id }) => id)).toEqual(['server'])
+	})
+
+	test('a refresh lists the open connections and those being opened again apart', async () => {
+		const state = newState()
+		await refreshServers(state, () =>
+			Promise.resolve(
+				Response.json([
+					{ type: 'SIMULATOR', id: 'open', state: 'open' },
+					{ type: 'INDI', host: 'pi', port: 7624, id: 'lost', state: 'reconnecting', attempt: 1, nextAt: 5 },
+				]),
+			),
+		)
+		expect(state.servers).toEqual([{ type: 'SIMULATOR', id: 'open' }])
+		expect(state.reconnecting.lost).toEqual({ connection: { type: 'INDI', host: 'pi', port: 7624, id: 'lost' }, attempt: 1, nextAt: 5 })
+	})
+
+	test('closing a connection being opened again stops it on the server', async () => {
+		const state = newState()
+		const saved = saveConnection(state, { name: 'Pi', host: 'pi', port: 7624, type: 'INDI' })!
+		state.reconnecting.server = { connection: { type: 'INDI', host: 'pi', port: 7624, savedConnectionId: saved.id, id: 'server' }, attempt: 1, nextAt: 0 }
+		const fetchSpy = spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }))
+
+		try {
+			expect(await disconnect(state, saved)).toBeTrue()
+			expect(fetchSpy).toHaveBeenCalledWith('/api/connections/server', { method: 'DELETE' })
+			expect(state.reconnecting).toEqual({})
+		} finally {
+			fetchSpy.mockRestore()
+		}
 	})
 })

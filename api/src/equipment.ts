@@ -5,6 +5,7 @@ import type { AppDatabase } from './database'
 import type { DeviceEquipment, ManagedDeviceType } from './devices'
 import { errorResponse } from './http'
 import type { OperationDevice } from './operations'
+import { armsUsingEquipment, renameArmedEquipment } from './safety.store'
 
 // Equipment: the app-owned identity of every physical device, the only device reference persisted data uses. A record
 // has an id that never changes; what the protocol reports of a device (its fingerprint: the Alpaca UniqueID, or the
@@ -174,11 +175,12 @@ export type EquipmentEvent =
 // - conflict: the record was saved from another revision since.
 // - nameTaken: another record has the name.
 // - inUse: calibration frames or masters are recorded against the record.
+// - armed: Safety guards or reads the record in an armed observatory.
 // - present: the record is held by another device present now.
 // - unidentified: the device has no fingerprint, or its fingerprint is held by another present device.
 // - linked: the device is already linked to a record.
 // - assigned: an equipment setup of the profile assigns the record.
-export type EquipmentErrorCode = 'notFound' | 'conflict' | 'nameTaken' | 'inUse' | 'present' | 'unidentified' | 'linked' | 'assigned'
+export type EquipmentErrorCode = 'notFound' | 'conflict' | 'nameTaken' | 'inUse' | 'armed' | 'present' | 'unidentified' | 'linked' | 'assigned'
 
 // Body of POST /api/equipment/:id/merge: the record that absorbs the one of the route.
 export interface EquipmentMergeRequest {
@@ -392,6 +394,8 @@ export interface EquipmentRegistryOptions {
 	readonly device: (device: OperationDevice) => Device | undefined
 	// Backend and saved connection of an open connection, or undefined.
 	readonly connection: (connectionId: string) => FingerprintConnection | undefined
+	// Devices of an open connection, resolved as soon as it opens; absent leaves them to their first summary.
+	readonly connectionDevices?: (connectionId: string) => readonly Device[]
 	// Receives every committed change.
 	readonly listener?: (event: EquipmentEvent) => void
 	// Receives the profiles a deletion or a merge changed, so they are published again.
@@ -551,9 +555,17 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 		return entry?.status === 'resolved' ? entry.equipmentId : undefined
 	}
 
-	// Follows the devices of the open connections: a physical device whose last interface leaves is released, which may
-	// resolve a device in conflict and change the suggestions of the others.
+	// Follows the devices of the open connections: the devices of a connection that opens are resolved at once, since those
+	// its client defined while it opened had no connection to resolve by, and nothing else may ask for them before a tab
+	// does (Safety restoring an arm, the block of a duplicate); a physical device whose last interface leaves is released,
+	// which may resolve a device in conflict and change the suggestions of the others.
 	deviceChanged(event: ConnectionRegistryEvent) {
+		if (event.type === 'connection:open') {
+			const { id } = event.connection
+			for (const device of this.options.connectionDevices?.(id) ?? []) this.#presentOf(device, id)
+			return
+		}
+
 		if (event.type !== 'device:removed') return
 		const iface = interfaceKey(event.connectionId, event.id)
 		const key = this.#interfaces.get(iface)
@@ -718,7 +730,7 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 
 	// Deletes a record with its identities and everything kept only for it (assignments, forms, settings, learned
 	// values); frames and stacks keep their rows without it. Refused while calibration frames or masters are recorded
-	// against it. A present device that resolved to it resolves to none.
+	// against it, and while an armed observatory guards or reads it. A present device that resolved to it resolves to none.
 	remove(id: string): EquipmentOutcome<undefined> {
 		const records = this.#load()
 		if (!records.has(id)) return { status: 'notFound' }
@@ -726,6 +738,7 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 		const outcome = this.database.write((): EquipmentOutcome<undefined> => {
 			const usage = equipmentUsage(this.database, id)
 			if (usage.frames > 0 || usage.masters > 0) return { status: 'inUse', usage }
+			if (armsUsingEquipment(this.database, id) > 0) return { status: 'armed' }
 			const profiles = this.#profilesOf(id)
 			this.database.db.query('DELETE FROM equipment WHERE equipment_id = ?').run(id)
 			this.#changedProfiles = profiles
@@ -769,6 +782,8 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 			// A sense both records learned keeps the one of into; the other one names a record that no longer exists.
 			db.query('DELETE FROM rotator_senses WHERE instr(equipment_key, ?) > 0').run(id)
 			db.query("UPDATE pointing_models SET mount = json_set(mount, '$.equipmentId', ?) WHERE json_extract(mount, '$.equipmentId') = ?").run(into, id)
+			// An armed observatory guards or reads the record it was merged into from the next start on.
+			renameArmedEquipment(this.database, id, into)
 			// A roof that covered the mount merged away covers the one it was merged into, once.
 			for (const roof of roofs) {
 				const enclosure: EnclosureDeclaration = { ...roof.enclosure!, mounts: [...new Set(roof.enclosure!.mounts.map((mount) => (mount === id ? into : mount)))] }
@@ -1035,6 +1050,8 @@ function refusedResponse(outcome: Exclude<EquipmentOutcome<unknown>, { readonly 
 			return errorResponse('It was changed by another tab', 409, 'conflict' satisfies EquipmentErrorCode, { equipment: outcome.current })
 		case 'nameTaken':
 			return errorResponse('Another equipment has this name', 409, 'nameTaken' satisfies EquipmentErrorCode)
+		case 'armed':
+			return errorResponse('Safety guards an observatory with this equipment; disarm it first', 409, 'armed' satisfies EquipmentErrorCode)
 		case 'inUse':
 			return errorResponse('Calibration frames or masters are recorded against this equipment; archive it instead', 409, 'inUse' satisfies EquipmentErrorCode, { usage: outcome.usage })
 		case 'present':
@@ -1071,10 +1088,11 @@ export function createEquipmentRoutes(registry: EquipmentRegistry) {
 		'/api/equipment/:id': {
 			// Edits a record (EquipmentSaveRequest); 409 conflict with the current one, 409 nameTaken, 404.
 			PUT: async (req) => outcomeResponse(registry.save(req.params.id, (await req.json()) as EquipmentSaveRequest), (value) => Response.json(value)),
-			// Deletes a record; 409 inUse with what is recorded against it (usage), 204 otherwise, whether or not it existed.
+			// Deletes a record; 409 inUse with what is recorded against it (usage), 409 armed while an armed observatory guards or
+			// reads it, 204 otherwise, whether or not it existed.
 			DELETE: (req) => {
 				const outcome = registry.remove(req.params.id)
-				return outcome.status === 'inUse' ? refusedResponse(outcome) : new Response(undefined, { status: 204 })
+				return outcome.status === 'inUse' || outcome.status === 'armed' ? refusedResponse(outcome) : new Response(undefined, { status: 204 })
 			},
 		},
 		'/api/equipment/:id/bind': {

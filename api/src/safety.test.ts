@@ -15,6 +15,7 @@ import { IndiPropertyService } from './indi'
 import { MountCommands } from './mounts'
 import { OperationRegistry } from './operations'
 import { type SafetyArm, type SafetyCommands, type SafetyEquipment, type SafetyEvent, SafetyInterlocks, type SafetyOptions, type SafetyPolicy, SafetyService, type SafetyTransition } from './safety'
+import type { SafetyArmStore, StoredSafetyArm } from './safety.store'
 
 const disposables: Disposable[] = []
 
@@ -41,7 +42,7 @@ const token = () => `token-${tokens++}`
 
 // Simulator connection with its mount, dome, cover, camera, and safety monitor connected, the services a shutdown
 // commands, and Safety over them, with the timing and the guiding sessions a test may replace.
-async function setup(options: Partial<SafetyOptions> = {}, guiding: SafetyCommands['guiding'] = IDLE_GUIDING) {
+async function setup(options: Partial<SafetyOptions> = {}, guiding: SafetyCommands['guiding'] = IDLE_GUIDING, store?: SafetyArmStore) {
 	const manager = new ConnectionManager()
 	disposables.push(manager)
 	const { id } = await manager.connect({ type: 'SIMULATOR' })
@@ -53,12 +54,15 @@ async function setup(options: Partial<SafetyOptions> = {}, guiding: SafetyComman
 	const resolve = (connectionId: string) => others.get(connectionId) ?? manager.client(connectionId)
 	// The equipment of each device is the device itself, and the dome declares the roof a test sets over the mount.
 	const enclosure: { roof?: EnclosureDeclaration; domeId?: string } = {}
+	// Equipment a test hides from the open connections, as after a restart before its connection is back.
+	const hidden = new Set<string>()
 	const equipment: SafetyEquipment = {
 		equipmentOf: (device) => device.id,
+		equipmentName: (equipmentId) => equipmentId,
 		claimedEquipmentOf: (device) => device.id,
 		enclosureOf: (equipmentId) => (equipmentId === enclosure.domeId ? enclosure.roof : undefined),
 		domesCovering: (equipmentId) => (enclosure.domeId !== undefined && enclosure.roof?.mounts.includes(equipmentId) ? [enclosure.domeId] : []),
-		presentInterface: (equipmentId) => ({ connectionId: id, deviceId: equipmentId }),
+		presentInterface: (equipmentId) => (hidden.has(equipmentId) ? undefined : { connectionId: id, deviceId: equipmentId }),
 	}
 	const interlocks = new SafetyInterlocks(manager.devices, resolve, equipment)
 	const mounts = new MountCommands(
@@ -78,7 +82,7 @@ async function setup(options: Partial<SafetyOptions> = {}, guiding: SafetyComman
 	const cooling = new CameraCooling(manager.devices, resolve, operations, cameras.commander)
 	disposables.push(mounts, domes, covers, cameras, cooling, indi)
 	const events: SafetyEvent[] = []
-	const safety = new SafetyService(manager.devices, resolve, operations, { mounts, domes, covers, cooling, guiding }, interlocks, (event) => events.push(event), { tickInterval: 50, preemptTimeout: 10000, preemptInterval: 20, restTimeout: 60000, ...options })
+	const safety = new SafetyService(manager.devices, resolve, operations, { mounts, domes, covers, cooling, guiding }, interlocks, (event) => events.push(event), { tickInterval: 50, preemptTimeout: 10000, preemptInterval: 20, restTimeout: 60000, ...options }, store)
 	disposables.push(safety)
 	interlocks.bind(safety)
 	manager.listen((event) => safety.consume(event))
@@ -152,7 +156,7 @@ async function setup(options: Partial<SafetyOptions> = {}, guiding: SafetyComman
 	const devices = { mount: { connectionId: id, deviceId: mountId }, dome: { connectionId: id, deviceId: domeId }, cover: { connectionId: id, deviceId: coverId }, cameras: [{ connectionId: id, deviceId: cameraId }] }
 	// The safety monitor as a source.
 	const source = { type: 'safetyMonitor', connectionId: id, deviceId: monitorId } as const
-	return { id, manager, client, operations, mounts, domes, indi, safety, events, mount, dome, cover, camera, monitor, monitorId, source, condition, arm, transitions, open, devices, declareRoof, secondMonitor, remoteMonitor }
+	return { hidden, id, manager, client, operations, mounts, domes, indi, safety, events, mount, dome, cover, camera, monitor, monitorId, source, condition, arm, transitions, open, devices, declareRoof, secondMonitor, remoteMonitor }
 }
 
 test('a source on another connection than the mount shuts it down, and a requested close of its connection disarms', async () => {
@@ -175,12 +179,14 @@ test('a source on another connection than the mount shuts it down, and a request
 	expect(kinds(transitions()).at(-1)).toBe('disarmed')
 }, 180000)
 
-test('an observatory is armed once per anchor, by its connection and device', async () => {
+test('an observatory is armed once per anchor, and only with every device linked to equipment', async () => {
 	const { safety, source, devices } = await setup()
 	expect(safety.arm({ sources: [source], ...devices, policy: POLICY }).status).toBe(200)
 	expect(safety.arm({ sources: [source], ...devices, policy: POLICY }).status).toBe(409)
-	// The same device id on another connection is another anchor.
-	expect(safety.arm({ sources: [source], mount: { connectionId: 'elsewhere', deviceId: devices.mount.deviceId }, cameras: [], policy: POLICY }).status).toBe(200)
+	// A mount that resolves to no equipment, such as one no open connection has, cannot be armed: the arm is kept by equipment.
+	const unlinked = safety.arm({ sources: [source], mount: { connectionId: 'elsewhere', deviceId: devices.mount.deviceId }, cameras: [], policy: POLICY })
+	expect(unlinked.status).toBe(422)
+	expect(await unlinked.json()).toMatchObject({ code: 'unidentified' })
 })
 
 // Resolves the final state of an admitted command.
@@ -279,9 +285,13 @@ test('a roll-off roof stays open over a mount that is not parked, and the shutdo
 	expect(arm()?.steps.some((step) => step.kind === 'parkDome')).toBeFalse()
 	expect(transitions().at(-1)?.steps).toEqual([expect.objectContaining({ kind: 'closeEnclosure', state: 'skipped' })])
 	expect(dome.shutterState).toBe('OPEN')
+	// Its mount is connected, so the roof does not wait for anything to come back, and never runs again by itself.
+	expect(arm()?.steps.find((step) => step.kind === 'closeEnclosure')?.retry).toBeUndefined()
+	await Bun.sleep(300)
+	expect(kinds(transitions())).toEqual(['unsafe', 'incomplete'])
 }, 180000)
 
-test('a guarded device disconnected when the shutdown reserved skips its steps, saying so, also once it reconnected', async () => {
+test('a guarded device disconnected when the shutdown reserved skips its steps, then runs them once it is back', async () => {
 	const { id, client, safety, mount, cover, source, condition, arm, transitions, open, devices } = await setup()
 	await open()
 	client.sendSwitch({ device: cover.name, name: 'CONNECTION', elements: { DISCONNECT: true } })
@@ -293,16 +303,55 @@ test('a guarded device disconnected when the shutdown reserved skips its steps, 
 	await waitUntil(() => arm()?.steps.find((step) => step.kind === 'parkMount')?.state === 'running', 120000)
 	client.sendSwitch({ device: cover.name, name: 'CONNECTION', elements: { CONNECT: true } })
 	await waitUntil(() => cover.connected)
-	await waitUntil(() => kinds(transitions()).includes('completed') || kinds(transitions()).includes('incomplete'), 120000)
+	await waitUntil(() => kinds(transitions()).includes('completed'), 120000)
 
-	expect(kinds(transitions())).toEqual(['unsafe', 'incomplete'])
-	expect(arm()?.steps.map(({ kind, state, reason }) => [kind, state, reason])).toEqual([
+	// The step that waited for the cover ran again once the shutdown found it back, during the same episode.
+	expect(kinds(transitions())).toEqual(['unsafe', 'incomplete', 'retried', 'completed'])
+	expect(transitions().find((transition) => transition.kind === 'incomplete')?.steps).toEqual([{ kind: 'closeCover', device: devices.cover, state: 'skipped', reason: 'The cover is disconnected', retry: 'onReturn' }])
+	expect(arm()?.steps.map(({ kind, state, retry }) => [kind, state, retry])).toEqual([
 		['preempt', 'done', undefined],
 		['stopTracking', 'done', undefined],
 		['parkMount', 'done', undefined],
-		['closeCover', 'skipped', 'The cover is disconnected'],
+		['closeCover', 'done', undefined],
 	])
 	expect(mount.parked).toBeTrue()
+	expect(cover.parked).toBeTrue()
+}, 180000)
+
+test('a step waiting for its device runs again when the device reconnects after the shutdown ended', async () => {
+	const { client, safety, cover, source, condition, arm, transitions, open, devices } = await setup()
+	await open()
+	client.sendSwitch({ device: cover.name, name: 'CONNECTION', elements: { DISCONNECT: true } })
+	await waitUntil(() => !cover.connected)
+
+	safety.arm({ sources: [source], ...devices, policy: { ...POLICY, parkMount: false, closeEnclosure: false, parkDome: false } })
+	condition('UNSAFE')
+	await waitUntil(() => kinds(transitions()).includes('incomplete'), 120000)
+	expect(arm()?.steps.find((step) => step.kind === 'closeCover')).toMatchObject({ state: 'skipped', retry: 'onReturn' })
+
+	client.sendSwitch({ device: cover.name, name: 'CONNECTION', elements: { CONNECT: true } })
+	await waitUntil(() => kinds(transitions()).includes('completed'), 120000)
+	expect(kinds(transitions())).toEqual(['unsafe', 'incomplete', 'retried', 'completed'])
+	expect(cover.parked).toBeTrue()
+}, 180000)
+
+test('a step waiting for its device stops waiting once the observatory is safe again', async () => {
+	const { client, safety, cover, source, condition, arm, transitions, open, devices } = await setup()
+	await open()
+	client.sendSwitch({ device: cover.name, name: 'CONNECTION', elements: { DISCONNECT: true } })
+	await waitUntil(() => !cover.connected)
+
+	safety.arm({ sources: [source], ...devices, policy: { ...POLICY, parkMount: false, closeEnclosure: false, parkDome: false } })
+	condition('UNSAFE')
+	await waitUntil(() => kinds(transitions()).includes('incomplete'), 120000)
+	condition('SAFE')
+	await waitUntil(() => kinds(transitions()).includes('safe'), 120000)
+	expect(arm()?.steps.some((step) => step.retry !== undefined)).toBeFalse()
+
+	client.sendSwitch({ device: cover.name, name: 'CONNECTION', elements: { CONNECT: true } })
+	await waitUntil(() => cover.connected)
+	await Bun.sleep(300)
+	expect(kinds(transitions())).not.toContain('retried')
 }, 180000)
 
 test('a disconnected source reads unavailable, another arm of the same mount conflicts, and disarming stops watching', async () => {
@@ -684,3 +733,58 @@ test('a preemption whose cleanups never end gives up at its timeout and still ru
 	expect(arm()?.steps[0].reason).toContain(camera.name)
 	expect([mount.parked, cover.parked]).toEqual([true, true])
 }, 180000)
+
+// Store of the arms in memory, as the database keeps them.
+function memoryStore(): SafetyArmStore & { readonly rows: Map<string, StoredSafetyArm> } {
+	const rows = new Map<string, StoredSafetyArm>()
+	return {
+		rows,
+		insert: (arm) => rows.set(arm.armId, arm),
+		updatePolicy: (armId, policy, policyRevision) => rows.set(armId, { ...rows.get(armId)!, policy, policyRevision }),
+		remove: (armId) => rows.delete(armId),
+		list: () => [...rows.values()],
+	}
+}
+
+test('an arm is kept by equipment, its policy written through, and forgotten when disarmed', async () => {
+	const store = memoryStore()
+	const { safety, source, devices } = await setup({}, IDLE_GUIDING, store)
+	const armed = (await safety.arm({ sources: [source], ...devices, policy: POLICY }).json()) as SafetyArm
+	// The fake equipment of a device is its id.
+	expect(store.rows.get(armed.armId)).toMatchObject({
+		anchorEquipmentId: devices.mount.deviceId,
+		anchorType: 'mount',
+		devices: { mount: devices.mount.deviceId, dome: devices.dome.deviceId, cover: devices.cover.deviceId, cameras: [devices.cameras[0].deviceId], sources: [{ equipmentId: source.deviceId, type: 'safetyMonitor' }] },
+		policyRevision: 1,
+	})
+
+	expect(safety.updatePolicy(armed.armId, { policy: { ...POLICY, unsafeDelay: 5 }, expectedRevision: 1 }).status).toBe(200)
+	expect(store.rows.get(armed.armId)).toMatchObject({ policy: { unsafeDelay: 5 }, policyRevision: 2 })
+
+	safety.disarm(armed.armId)
+	expect(store.rows.size).toBe(0)
+})
+
+test('a restored arm waits for its devices, then guards them, and reads a missing source unsafe', async () => {
+	const store = memoryStore()
+	const { hidden, safety, source, devices, events, arm, transitions, open } = await setup({ restoreWindow: 200 }, IDLE_GUIDING, store)
+	await open()
+	const armed = (await safety.arm({ sources: [source], ...devices, policy: { ...POLICY, closeCover: false, closeEnclosure: false, parkDome: false } }).json()) as SafetyArm
+	const kept = store.rows.get(armed.armId)!
+	safety.disarm(armed.armId)
+	store.rows.set(kept.armId, kept)
+
+	// As after a restart: the mount is not back yet, nor the source.
+	hidden.add(devices.mount.deviceId)
+	hidden.add(source.deviceId)
+	safety.restore(store.list())
+	expect(safety.snapshot()).toMatchObject({ arms: [], restoring: [{ armId: kept.armId, missing: [devices.mount.deviceId], unprotected: false }] })
+	await waitUntil(() => events.some((event) => event.type === 'safety:unprotected'), 5000)
+
+	// The mount is back: the arm guards it, and the source still missing reads unavailable, so the observatory shuts down.
+	hidden.delete(devices.mount.deviceId)
+	safety.consume({ type: 'equipment:resolved', resolution: { connectionId: devices.mount.connectionId, hardwareId: 'h', deviceName: 'Mount', kind: 'mount', status: 'resolved', equipmentId: devices.mount.deviceId } })
+	expect(safety.snapshot().restoring).toEqual([])
+	expect(arm()).toMatchObject({ armId: kept.armId, anchor: devices.mount, sources: [{ reading: 'unavailable' }] })
+	await waitUntil(() => kinds(transitions()).includes('unsafe'), 120000)
+})

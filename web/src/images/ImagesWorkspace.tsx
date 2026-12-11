@@ -7,7 +7,7 @@ import { annotationMatchesWcs, annotationPlateSolveJobId } from '../annotations/
 import { mergeProjections, pickAnnotation, projectAnnotations } from '../annotations/geometry'
 import { useAnnotationResult } from '../annotations/useAnnotationResult'
 import { AUTO_FOCUS_STATE_LABELS, autoFocusRunning, autoFocusRuntime } from '../camera/autofocus'
-import { cameraKey, captureFrames, captureRuntime, captureRunning, captureStatus, FILE_STATE_LABELS, fileState } from '../camera/capture'
+import { cameraKey } from '../camera/capture'
 import { DarvOverlay, useDarvOverlay } from '../camera/DarvOverlay'
 import { FocusCurve } from '../camera/FocusCurve'
 import { frameMetricsRuntime } from '../camera/framemetrics'
@@ -18,6 +18,7 @@ import { GuidingOverlay, useGuidingOverlay } from '../camera/GuidingOverlay'
 import { IPolarOverlay, useIPolarOverlay } from '../camera/IPolarOverlay'
 import { useTargetCenteringOverlay } from '../camera/targetcentering.overlay'
 import { TppaOverlay, useTppaOverlay } from '../camera/TppaOverlay'
+import { roleBadge } from '../equipment/roles'
 import { FileExplorerModal } from '../files/FileExplorerModal'
 import { IMAGE_EXTENSIONS } from '../files/files'
 import { formatCount, formatFixed, formatSentence, MISSING } from '../format'
@@ -891,8 +892,8 @@ function documentTooltip(document: ImageDocument): string {
 function DocumentName({ document }: { readonly document: ImageDocument }) {
 	return (
 		<>
-			{document.camera && <Icon name="camera" className="size-3.5 flex-none" />}
-			{document.status === 'error' && <Icon name="error" className="size-3.5 flex-none text-danger" />}
+			{document.camera && <Icon name="camera" badge={document.camera.role === 'CAMERA' ? undefined : roleBadge(document.camera.role)} className="size-4 flex-none" />}
+			{document.status === 'error' && <Icon name="error" className="size-4 flex-none text-danger" />}
 			<span className="truncate">{document.name}</span>
 		</>
 	)

@@ -68,6 +68,8 @@ export interface CameraFrameShown {
 
 // Frames of a camera tab: what the operator selected, what is shown, and what is being opened.
 export interface CameraTabState {
+	// Role the camera fills in the tab.
+	role: CameraRole | 'CAMERA'
 	// Frame selected by the operator; shown once opened and rendered.
 	selection: CameraFrameSelection
 	// Frame shown with the document and rendering of the tab; absent before the first one.
@@ -184,7 +186,7 @@ export function reconcileCameraTabs(state: ImagesState, cameras: readonly Camera
 		const restored = parked.get(key)
 		parked.delete(key)
 		const selection = restored?.selection ?? { kind: 'latest' }
-		state.documents.push({ key, name, source: { kind: 'camera', connectionId: camera.connectionId, deviceId: camera.id }, status: 'ready', camera: { selection } })
+		state.documents.push({ key, name, source: { kind: 'camera', connectionId: camera.connectionId, deviceId: camera.id }, status: 'ready', camera: { selection, role: camera.role ?? 'CAMERA' } })
 		state.views[key] = restored?.view ?? newView(io.loadToolPreferences())
 		state.tools[key] = restored?.tool ?? { tool: 'inspector' }
 		added.push([key, selection])

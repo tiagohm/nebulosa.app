@@ -3,7 +3,7 @@ import { arcsec } from 'nebulosa/src/math/units/angle'
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
-import { DeviceLink } from '../equipment-control/DeviceLink'
+import { EquipmentItem, EquipmentList } from '../equipment-control/EquipmentList'
 import { type RoleAvailability, roleAvailability } from '../equipment/availability'
 import { type EquipmentDevice, EquipmentNotice } from '../equipment/EquipmentNotice'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
@@ -316,11 +316,11 @@ export function GuidingSections({ device, availability, guideOutput, mount, sett
 			</CollapsibleSection>
 			<WatchdogSection watchdog={guidingWatchdogSettings(settings)} disabled={pending} onChange={(watchdog) => update({ watchdog })} />
 			<CollapsibleSection id="images.guiding.equipment" title="Equipment" summary={`${guideOutput ? (guideOutput.device?.name ?? 'No guide output') : 'Guide Camera only'} · ${focalLength !== undefined ? formatMillimeters(focalLength) : 'no focal length'}`} defaultOpen={false}>
+				<EquipmentList>
+					<EquipmentItem kind="CAMERA" device={device} />
+					<EquipmentItem kind="GUIDE_OUTPUT" device={guideOutput?.device} fallback={guideOutput ? undefined : 'Guide Camera only'} />
+				</EquipmentList>
 				<DataList>
-					<DataRow label="Camera">
-						<DeviceLink device={device} />
-					</DataRow>
-					<DataRow label="Guide Output">{guideOutput ? <DeviceLink device={guideOutput.device} fallback="Not assigned" /> : 'Guide Camera only'}</DataRow>
 					<DataRow label="Guide focal length">{focalLength !== undefined ? formatMillimeters(focalLength) : 'Not set'}</DataRow>
 					{pixelScale !== undefined && <DataRow label="Pixel scale">{formatPixelScale(arcsec(pixelScale))}</DataRow>}
 				</DataList>

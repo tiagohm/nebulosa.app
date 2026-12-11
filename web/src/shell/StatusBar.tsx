@@ -8,7 +8,7 @@ import { domeSlavingKey, domeSlavingState } from '../equipment-control/domeslavi
 import { focusCompensationKey, focusCompensationState } from '../equipment-control/focuscompensation'
 import { roleDevice, roleStatus } from '../equipment/equipment'
 import { equipmentOf, inventoryState } from '../equipment/inventory'
-import { roleDefinition } from '../equipment/roles'
+import { roleDefinition, roleIcon } from '../equipment/roles'
 import { useActiveServerId, useWatchedDevices } from '../equipment/useEquipment'
 import { useActiveSite, useDisplayZone } from '../location/useLocation'
 import { notificationsState } from '../notifications/notifications'
@@ -46,7 +46,6 @@ import {
 	scopedRunningOperations,
 	scopedWarnings,
 	SKY_SELECTION_ID,
-	roleIcon,
 } from './statusbar/selectors'
 import { SkySelectionItem } from './statusbar/SkySelectionItem'
 import { StatusDetails } from './statusbar/StatusDetailsPanel'

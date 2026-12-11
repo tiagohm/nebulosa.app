@@ -4,7 +4,7 @@ import type { PointingPlan } from 'nebulosa/src/observation/mount/pointing.plan'
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
-import { DeviceLink } from '../equipment-control/DeviceLink'
+import { EquipmentItem, EquipmentList } from '../equipment-control/EquipmentList'
 import { type RoleAvailability, roleAvailability } from '../equipment/availability'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import type { CameraRole } from '../equipment/roles'
@@ -300,13 +300,11 @@ export function PointingModelBuilderSections({ device, availability, role, mount
 				)}
 			/>
 			<CollapsibleSection id="images.pointing-model-builder.equipment" title="Equipment" summary={mount.device?.name ?? 'No mount'} defaultOpen={false}>
+				<EquipmentList>
+					<EquipmentItem kind="CAMERA" device={device} />
+					<EquipmentItem kind="MOUNT" device={mount.device} />
+				</EquipmentList>
 				<DataList>
-					<DataRow label="Camera">
-						<DeviceLink device={device} />
-					</DataRow>
-					<DataRow label="Mount">
-						<DeviceLink device={mount.device} fallback="Not assigned" />
-					</DataRow>
 					<DataRow label="Site">{formatSite(mountState)}</DataRow>
 				</DataList>
 				{!running && mountAvailability.status !== 'ready' && <Notice>{mountAvailability.message}</Notice>}

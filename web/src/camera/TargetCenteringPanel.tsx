@@ -4,7 +4,7 @@ import { deg, toArcsec, toDeg } from 'nebulosa/src/math/units/angle'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
-import { DeviceLink } from '../equipment-control/DeviceLink'
+import { EquipmentItem, EquipmentList } from '../equipment-control/EquipmentList'
 import { deviceAvailability, type RoleAvailability, roleAvailability } from '../equipment/availability'
 import { setupDarkSlot } from '../equipment/darkfilter'
 import { DarkFilterGuard } from '../equipment/DarkFilterGuard'
@@ -377,17 +377,11 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 				)}
 			/>
 			<CollapsibleSection id="images.target-centering.equipment" title="Equipment" summary={mount.device?.name ?? 'No mount'} defaultOpen={false}>
-				<DataList>
-					<DataRow label="Camera">
-						<DeviceLink device={device} />
-					</DataRow>
-					<DataRow label="Mount">
-						<DeviceLink device={mount.device} fallback="Not assigned" />
-					</DataRow>
-					<DataRow label="Guide Output">
-						<DeviceLink device={guideOutput.device} fallback="None" />
-					</DataRow>
-				</DataList>
+				<EquipmentList>
+					<EquipmentItem kind="CAMERA" device={device} />
+					<EquipmentItem kind="MOUNT" device={mount.device} />
+					<EquipmentItem kind="GUIDE_OUTPUT" device={guideOutput.device} fallback="None" />
+				</EquipmentList>
 			</CollapsibleSection>
 		</>
 	)

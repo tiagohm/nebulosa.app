@@ -1,6 +1,6 @@
 import type { SafetyArm, SafetyPolicy } from 'api'
 import { useSnapshot } from 'valtio'
-import { DeviceLink } from '../../equipment-control/DeviceLink'
+import { EquipmentItem, EquipmentList } from '../../equipment-control/EquipmentList'
 import { deviceState, openInventory } from '../../equipment/equipment'
 import { equipmentName, inventoryState } from '../../equipment/inventory'
 import { useRoleDevice } from '../../equipment/useEquipment'
@@ -11,7 +11,6 @@ import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
-import { DataList, DataRow } from '../../ui/DataRow'
 import { LinkButton } from '../../ui/LinkButton'
 import { Notice } from '../../ui/Notice'
 import { NumberInput } from '../../ui/NumberInput'
@@ -155,23 +154,13 @@ function EquipmentSection({ arm }: { readonly arm?: SafetyArm }) {
 
 	return (
 		<CollapsibleSection id="safety.equipment" title="Equipment" summary={`${assigned} of 5 assigned`}>
-			<DataList>
-				<DataRow label="Mount">
-					<DeviceLink device={mount.device} fallback="Not assigned" />
-				</DataRow>
-				<DataRow label="Dome or roof">
-					<DeviceLink device={dome.device} fallback="Not assigned" />
-				</DataRow>
-				<DataRow label="Cover">
-					<DeviceLink device={cover.device} fallback="Not assigned" />
-				</DataRow>
-				<DataRow label="Main camera">
-					<DeviceLink device={mainCamera.device} fallback="Not assigned" />
-				</DataRow>
-				<DataRow label="Guide camera">
-					<DeviceLink device={guideCamera.device} fallback="Not assigned" />
-				</DataRow>
-			</DataList>
+			<EquipmentList>
+				<EquipmentItem kind="MOUNT" device={mount.device} />
+				<EquipmentItem kind="DOME" device={dome.device} label="Dome or roof" />
+				<EquipmentItem kind="COVER" device={cover.device} />
+				<EquipmentItem kind="MAIN_CAMERA" device={mainCamera.device} />
+				<EquipmentItem kind="GUIDE_CAMERA" device={guideCamera.device} />
+			</EquipmentList>
 			{differs ? <Notice>The observatory is armed with other devices than these; disarm and arm it again to guard these.</Notice> : <Notice>Arm guards these devices as they are when it is pressed; a later change of the setup applies the next time.</Notice>}
 		</CollapsibleSection>
 	)

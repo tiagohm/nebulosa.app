@@ -2,7 +2,7 @@ import type { DarvMeasurement, DarvSessionSummary, DeviceSummary, MountState } f
 import { darvExposureTime } from 'nebulosa/src/observation/alignment/darv'
 import { useSnapshot } from 'valtio'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
-import { DeviceLink } from '../equipment-control/DeviceLink'
+import { EquipmentItem, EquipmentList } from '../equipment-control/EquipmentList'
 import { type RoleAvailability, roleAvailability } from '../equipment/availability'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import type { RoleDevice } from '../equipment/useEquipment'
@@ -191,14 +191,10 @@ export function DarvSections({ device, availability, mount, settings: identity }
 				<DataRow label="Exposure">{formatExposureTime(darvExposureTime(shown.legDuration))}</DataRow>
 			</CameraAcquisitionSection>
 			<CollapsibleSection id="images.darv.equipment" title="Equipment" summary={mount.device?.name ?? 'No mount'} defaultOpen={false}>
-				<DataList>
-					<DataRow label="Camera">
-						<DeviceLink device={device} />
-					</DataRow>
-					<DataRow label="Mount">
-						<DeviceLink device={mount.device} fallback="Not assigned" />
-					</DataRow>
-				</DataList>
+				<EquipmentList>
+					<EquipmentItem kind="CAMERA" device={device} />
+					<EquipmentItem kind="MOUNT" device={mount.device} />
+				</EquipmentList>
 				{!measuring && mountAvailability.status !== 'ready' && mountAvailability.message !== blocker && <Notice>{mountAvailability.message}</Notice>}
 			</CollapsibleSection>
 		</>

@@ -7,6 +7,7 @@ import { GUIDING_STATE_LABELS, guidingRuntime } from '../../camera/guiding'
 import { useSelectedConnection } from '../../connection/useSelectedConnection'
 import { controlRuntime } from '../../equipment-control/control'
 import { DeviceLink } from '../../equipment-control/DeviceLink'
+import { EquipmentIcon } from '../../equipment-control/EquipmentList'
 import { type DeviceView, deviceState, openEquipmentSetup, roleDevice, roleStatus } from '../../equipment/equipment'
 import { equipmentOf, inventoryState } from '../../equipment/inventory'
 import { type EquipmentRole, ROLE_GROUPS, ROLES } from '../../equipment/roles'
@@ -38,7 +39,6 @@ import {
 	type DeviceError,
 	type DeviceReading,
 	formatElapsed,
-	roleIcon,
 	guidingValue,
 	operationTarget,
 	otherOperations,
@@ -392,7 +392,7 @@ interface EquipmentRowProps {
 function EquipmentRow({ role, device, name, detail, canConnect, onNavigate }: EquipmentRowProps) {
 	return (
 		<li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 px-2 py-1 bg-neutral-300/5 first:rounded-t-sm last:rounded-b-sm">
-			<Icon name={roleIcon(role)} className="size-3.5 text-ink-300" />
+			<EquipmentIcon kind={role} className="size-3.5 text-ink-300" />
 			<span className="min-w-0 truncate text-sm leading-5 text-ink-100 flex flex-row gap-1">
 				<DeviceLink device={device} fallback={name} className="text-ink-100" onNavigate={onNavigate} />
 			</span>

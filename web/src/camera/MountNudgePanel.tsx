@@ -3,7 +3,7 @@ import { cn } from 'cn'
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef } from 'react'
 import { useSnapshot } from 'valtio'
 import { controlRuntime, startCommand, watchedDeviceState } from '../equipment-control/control'
-import { DeviceLink } from '../equipment-control/DeviceLink'
+import { EquipmentItem, EquipmentList } from '../equipment-control/EquipmentList'
 import { roleAvailability } from '../equipment/availability'
 import { deviceState, ROLE_STATUS_LABELS, switchDevice } from '../equipment/equipment'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
@@ -152,14 +152,10 @@ export function MountNudgeSections({ mount, camera, orientation }: MountNudgeTar
 	return (
 		<>
 			<CollapsibleSection id="images.mount-nudge.equipment" title="Equipment" summary={device?.name ?? (mount.status === 'notSelected' ? 'Not assigned' : 'Unavailable')} defaultOpen={wide}>
-				<DataList>
-					<DataRow label="Camera">
-						<DeviceLink device={camera} />
-					</DataRow>
-					<DataRow label="Mount">
-						<DeviceLink device={device} fallback={mount.status === 'notSelected' ? 'Not assigned' : 'Unavailable'} />
-					</DataRow>
-				</DataList>
+				<EquipmentList>
+					<EquipmentItem kind="CAMERA" device={camera} />
+					<EquipmentItem kind="MOUNT" device={device} fallback={mount.status === 'notSelected' ? 'Not assigned' : 'Unavailable'} />
+				</EquipmentList>
 			</CollapsibleSection>
 			<CollapsibleSection id="images.mount-nudge.manual-movement" title="Manual Movement">
 				<div className="grid grid-cols-3 gap-3" onKeyDown={padKeyDown} onKeyUp={padKeyUp} onBlur={keyRelease}>

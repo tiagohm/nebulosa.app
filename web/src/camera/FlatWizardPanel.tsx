@@ -2,7 +2,7 @@ import type { CaptureSnoop, DeviceSummary, FlatWizardFilter, FlatWizardSessionSu
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
-import { DeviceLink } from '../equipment-control/DeviceLink'
+import { EquipmentItem, EquipmentList } from '../equipment-control/EquipmentList'
 import { type RoleAvailability, roleAvailability } from '../equipment/availability'
 import { setupDarkSlot } from '../equipment/darkfilter'
 import { DarkFilterGuard } from '../equipment/DarkFilterGuard'
@@ -25,7 +25,6 @@ import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
-import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
@@ -234,15 +233,17 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 				blocker={running ? 'The Flat Wizard is running.' : panelAvailability && panelAvailability.status !== 'ready' ? panelAvailability.message : undefined}
 			/>
 			<CollapsibleSection id="images.flat-wizard.equipment" title="Equipment" summary={equipment.length > 0 ? equipment.join(' · ') : 'Manual'}>
-				<DataList>
-					<DataRow label="Camera">
-						<DeviceLink device={device} />
-					</DataRow>
-					<DataRow label="Filter Wheel">{wheelAssigned ? <DeviceLink device={wheel.device} /> : 'Manual'}</DataRow>
-					{focus && <DataRow label="Focus offsets">Applied with each filter change</DataRow>}
-					<DataRow label="Flat Panel">{panelAssigned ? <DeviceLink device={flatPanel.device} /> : 'Manual'}</DataRow>
-					<DataRow label="Cover">{coverAssigned ? <DeviceLink device={cover.device} /> : 'Not used'}</DataRow>
-				</DataList>
+				<EquipmentList>
+					<EquipmentItem kind="CAMERA" device={device} />
+					<EquipmentItem kind="FILTER_WHEEL" device={wheel?.device} fallback={wheelAssigned ? 'Unavailable' : 'Manual'} />
+					<EquipmentItem kind="FLAT_PANEL" device={flatPanel?.device} fallback={panelAssigned ? 'Unavailable' : 'Manual'} />
+					<EquipmentItem kind="COVER" device={cover?.device} fallback={coverAssigned ? 'Unavailable' : 'Not used'} />
+				</EquipmentList>
+				{focus && (
+					<DataList>
+						<DataRow label="Focus offsets">Applied with each filter change</DataRow>
+					</DataList>
+				)}
 				{!running && wheelAvailability && wheelAvailability.status !== 'ready' && <Notice>{wheelAvailability.message}</Notice>}
 				{!running && panelAvailability && panelAvailability.status !== 'ready' && <Notice>{panelAvailability.message}</Notice>}
 				{!running && coverAvailability && coverAvailability.status !== 'ready' && <Notice>{coverAvailability.message}</Notice>}

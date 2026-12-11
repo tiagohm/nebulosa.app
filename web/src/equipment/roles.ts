@@ -1,4 +1,5 @@
 import type { ManagedDeviceType } from 'api'
+import type { IconName } from '../ui/Icon'
 
 // Equipment roles of a profile's setup: the operational function each assigned device fills, grouped by
 // the part of the system it belongs to. The ROLES table is the single place to add a role; the
@@ -96,4 +97,24 @@ export function conflictingRole(setup: Readonly<EquipmentSetup>, role: Equipment
 	}
 
 	return undefined
+}
+
+// Icon of each role's chip.
+const CHIP_ICONS: Readonly<Record<EquipmentRole, IconName>> = {
+	MAIN_CAMERA: 'camera',
+	FILTER_WHEEL: 'wheel',
+	FOCUSER: 'focuser',
+	ROTATOR: 'rotator',
+	MOUNT: 'mount',
+	GUIDE_CAMERA: 'camera',
+	GUIDE_OUTPUT: 'guideOutput',
+	DOME: 'dome',
+	COVER: 'cover',
+	FLAT_PANEL: 'flatPanel',
+	WEATHER: 'weather',
+}
+
+// Returns the icon of a role: the icon of its chip, else the icon of the device type it takes.
+export function roleIcon(role: EquipmentRole): IconName {
+	return CHIP_ICONS[role]
 }

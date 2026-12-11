@@ -1,7 +1,7 @@
 import type { AutoFocusLastFocus, AutoFocusSessionSummary, CaptureSnoop, DeviceSummary } from 'api'
 import { useSnapshot } from 'valtio'
 import { controlRuntime, deviceStateOf, watchedDeviceState } from '../equipment-control/control'
-import { DeviceLink } from '../equipment-control/DeviceLink'
+import { EquipmentItem, EquipmentList } from '../equipment-control/EquipmentList'
 import { type RoleAvailability, roleAvailability } from '../equipment/availability'
 import { setupDarkSlot } from '../equipment/darkfilter'
 import { DarkFilterGuard } from '../equipment/DarkFilterGuard'
@@ -230,19 +230,11 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 			<FocusOffsetCalibrationSection device={device} wheel={wheelSlots} request={request(false)} blocker={baseBlocker} focusing={running} />
 			<AutoFocusHistorySection focuserId={focuserDevice?.equipmentId} />
 			<CollapsibleSection id="images.auto-focus.equipment" title="Equipment" summary={focuserDevice?.name ?? 'No focuser'} defaultOpen={false}>
-				<DataList>
-					<DataRow label="Camera">
-						<DeviceLink device={device} />
-					</DataRow>
-					<DataRow label="Focuser">
-						<DeviceLink device={focuserDevice} fallback="Not assigned" />
-					</DataRow>
-					{wheel.device && (
-						<DataRow label="Filter Wheel">
-							<DeviceLink device={wheel.device} />
-						</DataRow>
-					)}
-				</DataList>
+				<EquipmentList>
+					<EquipmentItem kind="CAMERA" device={device} />
+					<EquipmentItem kind="FOCUSER" device={focuserDevice} />
+					{wheel.device && <EquipmentItem kind="FILTER_WHEEL" device={wheel.device} />}
+				</EquipmentList>
 			</CollapsibleSection>
 			<CameraAcquisitionSection
 				role={{ role: 'focus', camera: identity, disabled: locked }}

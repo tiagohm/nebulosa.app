@@ -17,7 +17,7 @@ import { mountMotion } from '../../equipment-control/mountActivity'
 import { mountSiteDiffers, mountSiteDistance } from '../../equipment-control/mountSite'
 import { weatherReadings, weatherSafety } from '../../equipment-control/weather'
 import { ROLE_STATUS_LABELS, type RoleStatus } from '../../equipment/equipment'
-import { type EquipmentRole, ROLES } from '../../equipment/roles'
+import type { EquipmentRole } from '../../equipment/roles'
 import { formatClockDuration, formatFixed, formatFullTurn, formatKilometers, formatTemperature, MISSING } from '../../format'
 import type { MountPointingRuntime } from '../../mountpointing/mountpointing'
 import type { ServerLink } from '../../notifications/notifications'
@@ -593,25 +593,6 @@ export function chipShown(visible: boolean, status: AssignedStatus): boolean {
 export function deviceChip(role: ChipRole, status: AssignedStatus, device: Pick<DeviceSummary, 'id' | 'connectionId' | 'connected' | 'type'> | undefined, control: Pick<ControlRuntime, 'watched' | 'states'>, sessions: ChipSessions, fields: readonly StatusChipField[]): ChipValue {
 	const reading = status === 'connected' ? roleChip(role, device, control, sessions, fields) : undefined
 	return reading ?? absentChip(status === 'connected' ? 'disconnected' : status)
-}
-
-// Icon of each role's chip.
-const CHIP_ICONS: Readonly<Record<ChipRole, IconName>> = {
-	MAIN_CAMERA: 'camera',
-	FILTER_WHEEL: 'wheel',
-	FOCUSER: 'focuser',
-	ROTATOR: 'rotator',
-	MOUNT: 'mount',
-	GUIDE_CAMERA: 'camera',
-	DOME: 'dome',
-	COVER: 'cover',
-	FLAT_PANEL: 'flatPanel',
-	WEATHER: 'weather',
-}
-
-// Returns the icon of a role: the icon of its chip, else the icon of the device type it takes.
-export function roleIcon(role: EquipmentRole): IconName {
-	return isChipRole(role) ? CHIP_ICONS[role] : ROLES.find((definition) => definition.role === role)!.deviceType
 }
 
 // Chip of the status bar as the fitting sees it.

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { calibrationLibraryRuntime } from '../calibrationlibrary/calibrationlibrary'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
-import { DeviceLink } from '../equipment-control/DeviceLink'
+import { EquipmentItem, EquipmentList } from '../equipment-control/EquipmentList'
 import { type RoleAvailability, roleAvailability } from '../equipment/availability'
 import { type EquipmentDevice, EquipmentNotice, useDeviceEquipment } from '../equipment/EquipmentNotice'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
@@ -246,14 +246,10 @@ export function IPolarSections({ device, availability, mount, settings: identity
 				<Notice>The target error is a requested threshold, not a measure of accuracy.</Notice>
 			</CollapsibleSection>
 			<CollapsibleSection id="images.ipolar.equipment" title="Equipment" summary={mount.device?.name ?? 'No mount'} defaultOpen={false}>
-				<DataList>
-					<DataRow label="Camera">
-						<DeviceLink device={device} />
-					</DataRow>
-					<DataRow label="Mount">
-						<DeviceLink device={mount.device} fallback="Not assigned" />
-					</DataRow>
-				</DataList>
+				<EquipmentList>
+					<EquipmentItem kind="CAMERA" device={device} />
+					<EquipmentItem kind="MOUNT" device={mount.device} />
+				</EquipmentList>
 				{!running && automatic && mountAvailability.status !== 'ready' && <Notice>{mountAvailability.message}</Notice>}
 			</CollapsibleSection>
 		</>

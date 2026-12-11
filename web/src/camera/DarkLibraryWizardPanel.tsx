@@ -2,7 +2,7 @@ import type { CameraCapabilities, CaptureSnoop, DarkGroup, DarkLibraryWizardGrou
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
-import { DeviceLink } from '../equipment-control/DeviceLink'
+import { EquipmentItem, EquipmentList } from '../equipment-control/EquipmentList'
 import { type RoleAvailability, roleAvailability } from '../equipment/availability'
 import { darkFilterRequest, darkFilterStatus, setupDarkFilter } from '../equipment/darkfilter'
 import { deviceState, openEquipmentSetup } from '../equipment/equipment'
@@ -22,13 +22,11 @@ import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
-import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { LinkButton } from '../ui/LinkButton'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
 import { SegmentedControl } from '../ui/SegmentedControl'
-import { Select } from '../ui/Select'
 import { TextInput } from '../ui/TextInput'
 import { CameraAcquisitionSection } from './CameraAcquisitionSection'
 import { cameraKey } from './capture'
@@ -275,14 +273,12 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 			</CollapsibleSection>
 			{session && <Results session={session} />}
 			<CollapsibleSection id="images.dark-library-wizard.equipment" title="Equipment" summary={equipment.length > 0 ? equipment.join(' · ') : 'Manual'}>
-				<DataList>
-					<DataRow label="Camera">
-						<DeviceLink device={device} />
-					</DataRow>
-					<DataRow label="Filter Wheel">{wheelAssigned ? <DeviceLink device={wheel.device} /> : 'Not assigned'}</DataRow>
-					<DataRow label="Flat Panel">{panelAssigned ? <DeviceLink device={flatPanel.device} /> : 'Not assigned'}</DataRow>
-					<DataRow label="Cover">{coverAssigned ? <DeviceLink device={cover.device} /> : 'Not assigned'}</DataRow>
-				</DataList>
+				<EquipmentList>
+					<EquipmentItem kind="CAMERA" device={device} />
+					<EquipmentItem kind="FILTER_WHEEL" device={wheel?.device} fallback={wheelAssigned ? 'Unavailable' : undefined} />
+					<EquipmentItem kind="FLAT_PANEL" device={flatPanel?.device} fallback={panelAssigned ? 'Unavailable' : undefined} />
+					<EquipmentItem kind="COVER" device={cover?.device} fallback={coverAssigned ? 'Unavailable' : undefined} />
+				</EquipmentList>
 				{!running && (!wheelAssigned || !panelAssigned || !coverAssigned) && wheel !== undefined && <EquipmentSetupButton />}
 				{wheel === undefined && <Notice>Only the Main Camera of the equipment setup uses its filter wheel, flat panel, and cover, so for this camera only a manual cap can block the light.</Notice>}
 			</CollapsibleSection>

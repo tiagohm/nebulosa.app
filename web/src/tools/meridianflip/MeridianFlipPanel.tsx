@@ -1,7 +1,7 @@
 import type { FlipStrategyChoice, MeridianFlipExecutorPolicy, MeridianFlipMonitor, MeridianFlipSettings } from 'api'
 import { useSnapshot } from 'valtio'
 import { controlRuntime, watchedDeviceState } from '../../equipment-control/control'
-import { DeviceLink } from '../../equipment-control/DeviceLink'
+import { EquipmentItem, EquipmentList } from '../../equipment-control/EquipmentList'
 import { useDeviceEquipment } from '../../equipment/EquipmentNotice'
 import { inventoryState } from '../../equipment/inventory'
 import { type RoleDevice, useRoleDevice } from '../../equipment/useEquipment'
@@ -149,28 +149,18 @@ function ExecutorSections({ mount }: { readonly mount: RoleDevice }) {
 				{policy.allowInferredAutoResume && <Notice>An inferred flip rests on plate solutions taken before and after the motion, not on the mount's own report: a rotator, a changed optical train, or a flipped image can mimic it.</Notice>}
 			</CollapsibleSection>
 			<CollapsibleSection id="meridianFlip.equipment" title="Equipment" summary={device ? `${device.name} and ${assigned} of 5 more` : 'No mount'} defaultOpen={false}>
+				<EquipmentList>
+					<EquipmentItem kind="MOUNT" device={device} />
+					<EquipmentItem kind="MAIN_CAMERA" device={camera.device} />
+					<EquipmentItem kind="GUIDE_OUTPUT" device={guideOutput.device} />
+					<EquipmentItem kind="FOCUSER" device={focuser.device} />
+					<EquipmentItem kind="ROTATOR" device={rotator.device} />
+					<EquipmentItem kind="DOME" device={dome.device} />
+				</EquipmentList>
 				<DataList>
-					<DataRow label="Mount">
-						<DeviceLink device={device} fallback="Not assigned" />
-					</DataRow>
 					<DataRow label="Mount type">{mountState ? MOUNT_TYPE_LABELS[mountState.mountType] : MISSING}</DataRow>
 					<DataRow label="Pier side">{mountState ? (mountState.hasPierSide ? MERIDIAN_PIER_SIDES[mountState.pierSide] : 'Not reported') : MISSING}</DataRow>
 					<DataRow label="Commands">{mountState ? [mountState.canFlip && 'Native flip', mountState.canGoTo && 'GoTo'].filter(Boolean).join(', ') || 'None' : MISSING}</DataRow>
-					<DataRow label="Main camera">
-						<DeviceLink device={camera.device} fallback="Not assigned" />
-					</DataRow>
-					<DataRow label="Guide output">
-						<DeviceLink device={guideOutput.device} fallback="Not assigned" />
-					</DataRow>
-					<DataRow label="Focuser">
-						<DeviceLink device={focuser.device} fallback="Not assigned" />
-					</DataRow>
-					<DataRow label="Rotator">
-						<DeviceLink device={rotator.device} fallback="Not assigned" />
-					</DataRow>
-					<DataRow label="Dome">
-						<DeviceLink device={dome.device} fallback="Not assigned" />
-					</DataRow>
 				</DataList>
 				<Notice>A flip uses these devices as they are when it starts, and the camera tool settings summarized below as they are when it is asked for or armed; a later change applies to the next request.</Notice>
 			</CollapsibleSection>

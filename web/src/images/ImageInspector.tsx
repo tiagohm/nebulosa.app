@@ -211,11 +211,6 @@ function CapturedFrame({ frame, selection }: CapturedFrameProps) {
 					</>
 				)}
 				<DataRow label="Captured">{formatZonedDateTime(frame.time, timeZone)}</DataRow>
-				<DataRow label="Frame ID">
-					<span title={frame.frameId} className="block truncate">
-						{frame.frameId}
-					</span>
-				</DataRow>
 				<DataRow label="Shown as">{SELECTION_LABELS[selection]}</DataRow>
 			</CollapsibleSection>
 			<CollapsibleSection id="images.inspector.storage" title="Storage">

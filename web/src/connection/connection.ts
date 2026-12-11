@@ -1,14 +1,16 @@
-import type { ConnectionStatus, ConnectionType, ConnectRequest, DiscoveredAlpacaDevice, DiscoveredAlpacaServer, RemoteConnectRequest, SavedConnectRequest, ServerEvent } from 'api'
+import type { ConnectionDependent, ConnectionDependentKind, ConnectionStatus, ConnectionType, ConnectRequest, DiscoveredAlpacaDevice, DiscoveredAlpacaServer, OperationKind, RemoteConnectRequest, SavedConnectRequest, ServerEvent } from 'api'
 import { nanoid } from 'nanoid'
 import { proxy } from 'valtio'
-import { type ApiFetch, browserFetch, fetchJson, jsonInit, responseError } from '../http'
+import { type ApiFetch, browserFetch, fetchJson, jsonInit, responseError, responseErrorBody } from '../http'
+import { OPERATION_LABELS } from '../operations'
 import { flushWorkspace } from '../profile/sync'
 import { SnapshotRefreshes } from '../refresh'
 
 // Saved connections of the workspace and the connections the server holds open. Saved connections belong to the server
 // (sync.ts of the profiles) and are shared by every profile, tab, and browser; the actions here change the tab at once,
-// and the synchronization writes what changed. Which one a tab works with is the active profile's selection. The open
-// connections mirror the server, which shares them between tabs.
+// and the synchronization writes what changed. Which ones a tab works with are the active profile's. The open
+// connections mirror the server, which shares them between tabs. Closing one the server knows work still depends on is
+// refused until the operator, shown that work, confirms it.
 
 // Default TCP port of a new connection: the standard INDI server port.
 export const DEFAULT_PORT = 7624
@@ -35,6 +37,14 @@ export interface ConnectionRequest {
 	readonly connectionId: string
 }
 
+// Close of a connection the server refused because work still depends on it, waiting for the operator to confirm it.
+export interface GuardedDisconnect {
+	// Id of the saved connection to close.
+	readonly connectionId: string
+	// What depends on its server connection, as the server listed it.
+	readonly dependents: readonly ConnectionDependent[]
+}
+
 // Shared state of the connections modal and the server connections.
 export interface ConnectionState {
 	// Whether the connections modal is shown.
@@ -50,6 +60,8 @@ export interface ConnectionState {
 	// Message of the last failed connect or disconnect of each saved connection, by saved connection id;
 	// cleared by its next attempt, an edit, or the server opening it for any tab.
 	errors: Record<string, string>
+	// Close refused because work depends on the connection, until it is confirmed or cancelled.
+	guarded?: GuardedDisconnect
 }
 
 // Connection state of the tab, starting closed with no saved connections.
@@ -234,27 +246,53 @@ export async function connect(state: ConnectionState, connection: Connection) {
 }
 
 // Closes the server connection of a saved connection, for every tab sharing it. A connection the server
-// no longer has (404) is treated as closed. A failure is stored under the connection's id in state.errors.
-export async function disconnect(state: ConnectionState, connection: Connection) {
+// no longer has (404) is treated as closed. Unless forced, a close the server refuses because work still depends on the
+// connection is kept in state.guarded with that work, for the operator to confirm; any other failure is stored under the
+// connection's id in state.errors. Resolves whether the connection closed.
+export async function disconnect(state: ConnectionState, connection: Connection, force: boolean = false): Promise<boolean> {
 	const server = serverOf(state.servers, connection)
-	if (state.loading || !server) return
+	if (state.loading || !server) return false
 
 	state.loading = { kind: 'disconnect', connectionId: connection.id }
+	state.guarded = undefined
 	delete state.errors[connection.id]
 	const sent = eventsOf(state).count
 
 	try {
-		const response = await fetch(`/api/connections/${encodeURIComponent(server.id)}`, { method: 'DELETE' })
+		const response = await fetch(`/api/connections/${encodeURIComponent(server.id)}${force ? '?force=true' : ''}`, { method: 'DELETE' })
 
 		if (response.ok || response.status === 404) {
 			// Its close event, or an open of another tab after it, already says where it stands.
 			if (!eventSince(state, server.id, sent)) removeServer(state, server.id)
-		} else state.errors[connection.id] = await responseError(response)
+			return true
+		}
+
+		const { message, code, details } = await responseErrorBody(response)
+		if (code === 'dependents') state.guarded = { connectionId: connection.id, dependents: details.dependents as ConnectionDependent[] }
+		else state.errors[connection.id] = message
 	} catch (error) {
 		state.errors[connection.id] = error instanceof Error ? error.message : 'Unable to disconnect'
 	} finally {
 		state.loading = undefined
 	}
+
+	return false
+}
+
+// What each kind of dependent of a connection is, in words, when it is not an operation or a reservation.
+const DEPENDENT_LABELS: Readonly<Record<Exclude<ConnectionDependentKind, 'operation' | 'reservation'>, string>> = {
+	safety: 'Safety',
+	domeSlaving: 'Dome slaving',
+	focusCompensation: 'Temperature compensation',
+	meridianFlipMonitor: 'Meridian Flip Monitor',
+	mountRemoteControl: 'Mount Remote Control',
+}
+
+// Returns a dependent of a connection in words: what it is, then the devices of the connection it uses, such as
+// "Capture: CCD Simulator". A reservation of an unknown category is named by the category itself.
+export function dependentLabel({ kind, activity, devices }: ConnectionDependent): string {
+	const what = kind === 'operation' || kind === 'reservation' ? (OPERATION_LABELS[activity as OperationKind]?.[1] ?? (activity === 'safety' ? 'Safety shutdown' : (activity ?? 'Session'))) : DEPENDENT_LABELS[kind]
+	return `${what}: ${devices.join(', ')}`
 }
 
 // Applies a server event: an open or close from any tab, or from the server itself, updates the open

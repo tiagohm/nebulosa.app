@@ -14,6 +14,7 @@ import { CameraCaptures, createCaptureRoutes } from './captures'
 import { CloseApproachesService, createCloseApproachRoutes } from './closeapproaches'
 import { type ConnectionStatus, type ConnectRequest, connections, createConnectionRoutes } from './connection'
 import { createAlpacaDiscoveryRoutes } from './connection.discovery'
+import { connectionDependents } from './connectionguard'
 import { CoverCommands, createCoverRoutes } from './covers'
 import { CaptureDarkFilters } from './darkfilter'
 import { createDarkLibraryWizardRoutes, DarkLibraryWizardSessions } from './darklibrarywizard'
@@ -253,6 +254,7 @@ export type {
 export type { ProvisionalDesignationPeriod } from 'nebulosa/src/adapters/orbits/mpc'
 export type { CloseApproachBody, CloseApproachSort, CloseApproachSortField, ObservabilityMagnitudeKind, SmallBodyOrbitClass } from 'nebulosa/src/adapters/orbits/sbd'
 export type { ConnectionCloseCause, ConnectionErrorCode, ConnectionEvent, ConnectionRegistryEvent, ConnectionStatus, ConnectionType, ConnectRequest, RemoteConnectRequest, SavedConnectRequest } from './connection'
+export type { ConnectionDependent, ConnectionDependentKind, ConnectionDependentsError } from './connectionguard'
 export type { AlpacaDiscoveryErrorCode, DiscoveredAlpacaDevice, DiscoveredAlpacaServer } from './connection.discovery'
 export type { CommandAccepted, CommandError, CommandErrorCode, CommandRequest } from './commands'
 export type { EclipseDirection, EclipseLocation } from './eclipses'
@@ -1827,7 +1829,11 @@ export const routes = {
 	...createOperationRoutes(operations),
 	...createOperationHistoryRoutes(operationHistory),
 	...createNotificationRoutes(notifications),
-	...createConnectionRoutes(connections, (id) => workspace.connection(id)),
+	...createConnectionRoutes(
+		connections,
+		(id) => workspace.connection(id),
+		(id) => connectionDependents(id, { devices: connections.devices, client: (connectionId) => connections.client(connectionId), operations, safety, domeSlaving, focusCompensation, meridianFlip, mountRemoteControl, deviceName }),
+	),
 	...createAlpacaDiscoveryRoutes(),
 	...createIndiRoutes(indi),
 	...createMountRoutes(mounts),

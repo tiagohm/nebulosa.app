@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
-import { connect, type ConnectionState, disconnect, discoverAlpacaServers, discoveredDevices, fillFromDiscovered, handleConnectionEvent, highlightConnection, refreshServers, removeConnection, saveConnection, serverOf } from './connection'
+import { connect, type ConnectionState, dependentLabel, disconnect, discoverAlpacaServers, discoveredDevices, fillFromDiscovered, handleConnectionEvent, highlightConnection, refreshServers, removeConnection, saveConnection, serverOf } from './connection'
 
 function newState(): ConnectionState {
 	return { open: true, connections: [], servers: [], errors: {} }
@@ -182,6 +182,31 @@ describe('connect and disconnect', () => {
 			expect(state.servers).toBeEmpty()
 			expect(state.errors).toEqual({})
 		}
+	})
+
+	test('a disconnect the server refuses for its dependents waits for a forced one', async () => {
+		const state = newState()
+		const sim = saveConnection(state, { name: 'Sim', host: '', port: 7624, type: 'SIMULATOR' })!
+		state.servers = [{ type: 'SIMULATOR', id: 'server-1' }]
+		const dependents = [{ kind: 'operation', activity: 'camera.capture', devices: ['CCD'] }]
+		fetchSpy.mockResolvedValueOnce(Response.json({ error: 'Work still depends on this connection', code: 'dependents', dependents }, { status: 409 }))
+
+		expect(await disconnect(state, sim)).toBeFalse()
+		expect(state.servers).toHaveLength(1)
+		expect(state.errors).toEqual({})
+		expect(state.guarded).toEqual({ connectionId: sim.id, dependents } as never)
+
+		fetchSpy.mockResolvedValueOnce(new Response(null, { status: 204 }))
+		expect(await disconnect(state, sim, true)).toBeTrue()
+		expect(fetchSpy).toHaveBeenLastCalledWith('/api/connections/server-1?force=true', { method: 'DELETE' })
+		expect(state.guarded).toBeUndefined()
+		expect(state.servers).toBeEmpty()
+	})
+
+	test('dependents are named by what they are and the devices they use', () => {
+		expect(dependentLabel({ kind: 'operation', activity: 'camera.capture', devices: ['CCD', 'Wheel'] })).toBe('Capture: CCD, Wheel')
+		expect(dependentLabel({ kind: 'reservation', activity: 'safety', devices: ['Mount'] })).toBe('Safety shutdown: Mount')
+		expect(dependentLabel({ kind: 'domeSlaving', devices: ['Dome'] })).toBe('Dome slaving: Dome')
 	})
 })
 

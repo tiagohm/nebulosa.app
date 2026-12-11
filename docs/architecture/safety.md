@@ -42,7 +42,7 @@ An unattended night needs one authority that closes the observatory when rain or
     - Each source judges itself against the limits set in its driver; Safety never compares a reading with a threshold.
     - The observatory reads safe only while it has a source and every source reads safe: a source that reads unsafe, is disconnected or removed, publishes no judgement, or, for a weather station, whose readings stopped arriving for longer than a bound derived from its update period, reads unsafe. A failed sensor never makes the observatory safe.
     - A plain safety status is sent only when it changes, so a safety monitor whose driver hangs while its connection stays open is not detected; a weather station has the liveness it lacks.
-    - The lost connection of an arm reads unsafe; a connection closed on request disarms the arms on it.
+    - The lost connection of an arm reads unsafe; a connection closed on request disarms the arms on it, and its close is only made once the operator, told the arm depends on it, confirmed it.
 - **When a shutdown starts**:
     - The unsafe delay debounces the combined reading of the sources; there is no delay per source.
     - A shutdown starts once per unsafe episode, and records the sources that tripped it.

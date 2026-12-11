@@ -370,7 +370,11 @@ test('a listener that throws does not keep the event from the listeners after it
 test('the route tells a cancelled opening apart from an endpoint it cannot reach', async () => {
 	const manager = new ConnectionManager()
 	disposables.push(manager)
-	const routes = createConnectionRoutes(manager, (id) => (id === 'sim' ? { type: 'SIMULATOR', host: '', port: 0 } : undefined))
+	const routes = createConnectionRoutes(
+		manager,
+		(id) => (id === 'sim' ? { type: 'SIMULATOR', host: '', port: 0 } : undefined),
+		() => [],
+	)
 	const post = () => Promise.resolve(routes['/api/connections'].POST(new Request('http://localhost/api/connections', { method: 'POST', body: JSON.stringify({ savedConnectionId: 'sim' }) }) as never))
 	const connect = spyOn(manager, 'connect')
 
@@ -392,7 +396,11 @@ test('the route tells a cancelled opening apart from an endpoint it cannot reach
 test('the route opens the endpoint of a saved connection, which the connection remembers, and refuses an unknown one', async () => {
 	const { manager } = newManager()
 	const saved = { indi: { type: 'INDI', host: ' observatory.local ', port: 7624 }, sim: { type: 'SIMULATOR', host: '', port: 0 } } as const
-	const routes = createConnectionRoutes(manager, (id) => saved[id as keyof typeof saved])
+	const routes = createConnectionRoutes(
+		manager,
+		(id) => saved[id as keyof typeof saved],
+		() => [],
+	)
 	const post = (savedConnectionId: string) => Promise.resolve(routes['/api/connections'].POST(new Request('http://localhost/api/connections', { method: 'POST', body: JSON.stringify({ savedConnectionId }) }) as never))
 
 	const missing = await post('missing')

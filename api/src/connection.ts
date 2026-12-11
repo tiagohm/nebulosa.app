@@ -15,6 +15,7 @@ import { SafetyMonitorSimulator } from 'nebulosa/src/devices/indi/simulator/safe
 import type { DeviceSimulatorOptions, SimulatorProperty } from 'nebulosa/src/devices/indi/simulator/types'
 import { WeatherSimulator } from 'nebulosa/src/devices/indi/simulator/weather'
 import { WheelSimulator } from 'nebulosa/src/devices/indi/simulator/wheel'
+import type { ConnectionDependent, ConnectionDependentsError } from './connectionguard'
 import { DEFAULT_DATA_DIRECTORY } from './database'
 import { type DeviceEvent, DeviceRegistry } from './devices'
 import { errorResponse } from './http'
@@ -94,7 +95,8 @@ export type ConnectionRegistryEvent = ConnectionEvent | DeviceEvent
 // - notFound: the connection is not open, or has no such device, or the saved connection to open is unknown.
 // - unreachable: the endpoint cannot be reached, or an Alpaca server has no configured device.
 // - cancelled: a disconnect cancelled the opening; the endpoint may well be reachable.
-export type ConnectionErrorCode = 'notFound' | 'unreachable' | 'cancelled'
+// - dependents: a close not forced was refused because work still depends on the connection (connectionguard.ts).
+export type ConnectionErrorCode = 'notFound' | 'unreachable' | 'cancelled' | 'dependents'
 
 // Receiver of connection and device events.
 export type ConnectionListener = (event: ConnectionRegistryEvent) => void
@@ -368,8 +370,8 @@ export class ConnectionManager implements Disposable {
 export const connections = new ConnectionManager()
 
 // Routes of the connections and of the devices they provide. savedConnection reads a saved connection of the workspace,
-// or undefined when it is unknown.
-export function createConnectionRoutes(connections: ConnectionManager, savedConnection: (id: string) => SavedEndpoint | undefined) {
+// or undefined when it is unknown; dependents lists what depends on an open connection, which a close not forced refuses.
+export function createConnectionRoutes(connections: ConnectionManager, savedConnection: (id: string) => SavedEndpoint | undefined, dependents: (id: string) => readonly ConnectionDependent[]) {
 	// Sends the CONNECTION switch to a device of an open connection. Responds 202 once sent (the new state arrives as a
 	// device:updated event) and 404 when the connection is not open or has no such device.
 	function switchDevice(id: string, deviceId: string, connect: boolean): Response {
@@ -399,8 +401,18 @@ export function createConnectionRoutes(connections: ConnectionManager, savedConn
 			},
 		},
 		'/api/connections/:id': {
-			// Closes the connection for every tab; 404 when it is not open.
-			DELETE: (req) => (connections.disconnect(req.params.id) ? new Response(null, { status: 204 }) : errorResponse('Connection not found', 404, 'notFound' satisfies ConnectionErrorCode)),
+			// Closes the connection for every tab; 404 when it is not open. Without ?force=true, 409 dependents with what still
+			// depends on it (ConnectionDependentsError), closing nothing, so the operator sees the work it would end first.
+			DELETE: (req) => {
+				const { id } = req.params
+
+				if (new URL(req.url).searchParams.get('force') !== 'true') {
+					const found = dependents(id)
+					if (found.length > 0) return errorResponse('Work still depends on this connection', 409, 'dependents' satisfies ConnectionErrorCode, { dependents: found } satisfies ConnectionDependentsError)
+				}
+
+				return connections.disconnect(id) ? new Response(null, { status: 204 }) : errorResponse('Connection not found', 404, 'notFound' satisfies ConnectionErrorCode)
+			},
 		},
 		'/api/connections/:id/devices': {
 			// The managed devices of an open connection; 404 when it is not open.

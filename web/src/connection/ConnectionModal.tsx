@@ -8,18 +8,38 @@ import { activeProfile, forgetConnection, profileState, selectConnection } from 
 import { Button } from '../ui/Button'
 import { ConfirmButton } from '../ui/ConfirmButton'
 import { List, ListItem } from '../ui/List'
-import { Modal } from '../ui/Modal'
+import { Modal, ModalActions } from '../ui/Modal'
 import { NumberInput } from '../ui/NumberInput'
 import { SectionHeading } from '../ui/SectionHeading'
 import { Select } from '../ui/Select'
 import { StatusBadge, type StatusTone } from '../ui/StatusBadge'
 import { TextInput } from '../ui/TextInput'
-import { connect, type Connection, type ConnectionInput, type ConnectionRequest, connectionState, DEFAULT_PORT, disconnect, discoverAlpacaServers, discoveredDevices, discoveredEndpoint, fillFromDiscovered, highlightConnection, removeConnection, sameEndpoint, saveConnection, serverOf } from './connection'
+import {
+	connect,
+	type Connection,
+	type ConnectionInput,
+	type ConnectionRequest,
+	connectionState,
+	DEFAULT_PORT,
+	dependentLabel,
+	disconnect,
+	discoverAlpacaServers,
+	discoveredDevices,
+	discoveredEndpoint,
+	fillFromDiscovered,
+	highlightConnection,
+	removeConnection,
+	sameEndpoint,
+	saveConnection,
+	serverOf,
+} from './connection'
 
 // Modal that leads with the saved connections: it connects or disconnects the highlighted one on the server, makes it the
 // one the active profile works with, and opens its Equipment Setup. Creating, editing, and removing a connection replace
 // the list with a form until it is saved or cancelled; for an Alpaca connection, the form can search the network of the
 // Nebulosa server for Alpaca servers and fill itself with the one chosen. Opening it highlights the profile's connection.
+// A disconnect the server refuses because work depends on the connection asks the operator to confirm it, listing that
+// work.
 
 // Initial form values for a new connection: an INDI server on the default port.
 const EMPTY_FORM: ConnectionInput = { name: '', host: '', port: DEFAULT_PORT, type: 'INDI' }
@@ -115,6 +135,47 @@ export function ConnectionModal() {
 	return (
 		<Modal open={open} onClose={handleClose} title="Connections" className="max-w-160">
 			{view === undefined ? <ConnectionList onNew={() => setView({ kind: 'new' })} onEdit={() => selected !== undefined && setView({ kind: 'edit', id: selected })} /> : <ConnectionForm key={view.kind === 'edit' ? view.id : 'new'} connection={edited} onDone={() => setView(undefined)} />}
+			<DisconnectConfirmation />
+		</Modal>
+	)
+}
+
+// Confirmation of a disconnect the server refused because work depends on the connection: it lists that work, for every
+// tab and profile, and closes the connection anyway only once confirmed. Cancel keeps it open.
+function DisconnectConfirmation() {
+	const { guarded, connections } = useSnapshot(connectionState)
+	const connection = connections.find((c) => c.id === guarded?.connectionId)
+
+	// Forgets the refused close.
+	function handleCancel() {
+		connectionState.guarded = undefined
+	}
+
+	// Closes the connection, ending the work that depends on it.
+	function handleConfirm() {
+		const target = connectionState.connections.find((c) => c.id === connectionState.guarded?.connectionId)
+		connectionState.guarded = undefined
+		if (target) void disconnect(connectionState, target, true)
+	}
+
+	return (
+		<Modal open={guarded !== undefined && connection !== undefined} onClose={handleCancel} title={`Disconnect “${connection?.name ?? ''}”?`} className="max-w-md">
+			<div className="flex flex-col gap-2 text-sm leading-5 text-ink-200">
+				<p className="m-0">Disconnecting ends this work, started from any tab or profile:</p>
+				<ul className="m-0 flex list-disc flex-col gap-1 ps-5">
+					{guarded?.dependents.map((dependent, index) => (
+						<li key={index}>{dependentLabel(dependent)}</li>
+					))}
+				</ul>
+			</div>
+			<ModalActions>
+				<Button variant="secondary" onClick={handleCancel} data-autofocus>
+					Cancel
+				</Button>
+				<Button variant="danger" onClick={handleConfirm}>
+					Disconnect anyway
+				</Button>
+			</ModalActions>
 		</Modal>
 	)
 }
@@ -249,7 +310,10 @@ function ConnectionForm({ connection, onDone }: ConnectionFormProps) {
 		const saved = saveConnection(connectionState, form, connection?.id)
 		if (!saved) return
 		onDone()
-		if (reopen) void disconnect(connectionState, saved).then(() => connect(connectionState, saved))
+		if (reopen)
+			void disconnect(connectionState, saved).then(async (closed) => {
+				if (closed) await connect(connectionState, saved)
+			})
 	}
 
 	// Removes the edited connection; profiles that used it lose their selection and its equipment setup.

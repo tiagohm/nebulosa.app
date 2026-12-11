@@ -10,6 +10,7 @@ Reading order for a new contributor: the [Glossary](#glossary), the [Architectur
 
 - **Connection**: an open INDI, Alpaca, or simulator client on the server (`api/src/connection.ts`).
   Saved connections are workspace data the server keeps; open ones are server state shared by every tab.
+  Closing one on request, for every tab and profile, is refused while work depends on it (operations, reservations, Safety arms, and long-lived followers on its devices) until the operator, shown that work, confirms it (`api/src/connectionguard.ts`).
 - **Device**: one interface a connection reports (camera, mount, focuser, …), identified at run time by connection id and device id.
   Several interfaces of one physical device share a hardware id.
 - **Profile**: the workspace of an operator: its saved connection, equipment setup, and preferences, kept by the server (`api/src/workspace.ts`) for every tab and browser and edited in the tab (`web/src/profile/`).

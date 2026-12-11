@@ -1286,14 +1286,15 @@ export interface Profile {
 	readonly id: string
 	// Display name, trimmed and non-empty.
 	name: string
-	// Id of the saved connection the profile works with; absent when none is selected.
-	connectionId?: string
+	// Ids of the saved connections the profile uses, the endpoints the devices of its rig live on, in its order, without
+	// repetition; empty when none.
+	connectionIds: string[]
 	// Id of the observing site (location/site.ts) the profile observes from; absent when none is selected, and then
 	// nothing assumes a place. Selecting one never commands a device.
 	activeSiteId?: string
-	// Equipment setup of each saved connection the profile has used, keyed by saved connection id. Only
-	// the setup of connectionId is active; the others are restored when that connection is selected again.
-	equipment: Record<string, EquipmentSetup>
+	// Equipment setup of the profile, one for its rig: the device of each role is searched on the open connections of
+	// connectionIds.
+	equipment: EquipmentSetup
 	// Preferences of the profile.
 	settings: ProfileSettings
 }

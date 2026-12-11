@@ -33,7 +33,8 @@ An unattended night needs one authority that closes the observatory when rain or
 ## Rules and Limitations
 
 - **Arming**:
-    - Safety is armed explicitly for one observatory, anchored to the mount it guards, or the dome when it guards no mount; it needs one of them, and an anchor is armed once.
+    - Safety is armed explicitly for one observatory, anchored to the mount it guards, or the dome when it guards no mount; it needs one of them, and an anchor, by its connection and device, is armed once.
+    - Its sources and the devices it guards may each be on any open connection, such as an Alpaca safety monitor beside an INDI mount; each is read or commanded on its own.
     - It needs at least one source, each connected and judging; a weather station and the safety monitor its driver publishes are the same physical source and cannot both be chosen.
     - A source may be watched by several arms, such as two piers under one roof.
     - A restart of the server leaves it disarmed, and nothing re-arms it.

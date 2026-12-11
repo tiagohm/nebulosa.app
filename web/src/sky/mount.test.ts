@@ -68,9 +68,9 @@ test('reads the state the control runtime mirrors for the followed mount only', 
 	control.states.mount = { m1: state({ rightAscension: 3 }), m2: state({ id: 'm2', rightAscension: 2 }) }
 
 	expect(mountView(value, control).state).toBeUndefined()
-	control.watched = 'b'
+	control.watched = ['b']
 	expect(mountView(value, control).state).toBeUndefined()
-	control.watched = 'a'
+	control.watched = ['b', 'a']
 	expect(mountView(value, control).state?.rightAscension).toBe(3)
 
 	watchMount(value, undefined)

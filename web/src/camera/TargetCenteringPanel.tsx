@@ -198,7 +198,7 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 			mount: mountDevice,
 			...(guideOutput.device && { guideOutput: { connectionId: guideOutput.device.connectionId, deviceId: guideOutput.device.id } }),
 			...(rotator?.device && { rotator: { connectionId: rotator.device.connectionId, deviceId: rotator.device.id } }),
-			solveFilter: targetCenteringSolveFilter(settings, wheel?.device && { connectionId: wheel.device.connectionId, deviceId: wheel.device.id }, wheel?.device && setupFocusOffsets(profile, wheelSlots, wheel.device.connectionId)),
+			solveFilter: targetCenteringSolveFilter(settings, wheel?.device && { connectionId: wheel.device.connectionId, deviceId: wheel.device.id }, wheel?.device && setupFocusOffsets(profile, wheelSlots)),
 		}
 		void startTargetCentering(targetCenteringRuntime, device.connectionId, device.id, targetCenteringRequest(mode, { rightAscension, declination, label, positionAngle }, settings, exposure, solving, devices, capabilities))
 	}

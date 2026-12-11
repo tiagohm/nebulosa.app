@@ -60,13 +60,15 @@ describe('scoped running operations', () => {
 		a3: operation('a3', 'dome.slew', 'A', 'd1', 20),
 	}
 
-	test('keeps only running operations of the active connection in start order', () => {
-		expect(scopedRunningOperations(operations, 'A').map((o) => o.operationId)).toEqual(['a1', 'a2', 'a3'])
-		expect(scopedRunningOperations(operations, 'B').map((o) => o.operationId)).toEqual(['b1'])
+	test('keeps only running operations of the active connections in start order', () => {
+		expect(scopedRunningOperations(operations, ['A']).map((o) => o.operationId)).toEqual(['a1', 'a2', 'a3'])
+		expect(scopedRunningOperations(operations, ['B']).map((o) => o.operationId)).toEqual(['b1'])
+		expect(scopedRunningOperations(operations, ['A', 'B']).map((o) => o.operationId)).toEqual(['b1', 'a1', 'a2', 'a3'])
+		expect(scopedRunningOperations(operations, ['C'])).toEqual([])
 	})
 
 	test('is empty without a server connection', () => {
-		expect(scopedRunningOperations(operations, undefined)).toEqual([])
+		expect(scopedRunningOperations(operations, [])).toEqual([])
 	})
 })
 
@@ -96,10 +98,11 @@ describe('mount motion', () => {
 })
 
 describe('mount abort target', () => {
-	const moving = { link: 'online', serverId: 'A', watched: 'A', mount: MOUNT, state: { ...IDLE, slewing: true }, operations: [] } as const
+	const moving = { link: 'online', serverIds: ['A'], watched: ['A'], mount: MOUNT, state: { ...IDLE, slewing: true }, operations: [] } as const
 
 	test('targets exactly the profile mount while it moves', () => {
 		expect(mountAbortTarget(moving)).toEqual({ deviceId: 'm1', name: 'Mount A' })
+		expect(mountAbortTarget({ ...moving, serverIds: ['B', 'A'], watched: ['B', 'A'] })).toEqual({ deviceId: 'm1', name: 'Mount A' })
 	})
 
 	test('is unavailable while the event socket is not online', () => {
@@ -107,14 +110,14 @@ describe('mount abort target', () => {
 		expect(mountAbortTarget({ ...moving, link: undefined })).toBeUndefined()
 	})
 
-	test('is unavailable when the control store mirrors another connection', () => {
-		expect(mountAbortTarget({ ...moving, watched: 'B' })).toBeUndefined()
-		expect(mountAbortTarget({ ...moving, watched: undefined })).toBeUndefined()
+	test('is unavailable when the control store does not mirror the connection of the mount', () => {
+		expect(mountAbortTarget({ ...moving, watched: ['B'] })).toBeUndefined()
+		expect(mountAbortTarget({ ...moving, watched: [] })).toBeUndefined()
 	})
 
 	test('is unavailable for a mount of another connection or without one', () => {
-		expect(mountAbortTarget({ ...moving, serverId: 'B', watched: 'B' })).toBeUndefined()
-		expect(mountAbortTarget({ ...moving, serverId: undefined })).toBeUndefined()
+		expect(mountAbortTarget({ ...moving, serverIds: ['B'], watched: ['B'] })).toBeUndefined()
+		expect(mountAbortTarget({ ...moving, serverIds: [] })).toBeUndefined()
 		expect(mountAbortTarget({ ...moving, mount: undefined })).toBeUndefined()
 	})
 
@@ -130,21 +133,27 @@ describe('scoped device errors', () => {
 	const devices: ScopedDevice[] = [MOUNT, { id: 'c1', connectionId: 'A', name: 'Camera A' }]
 
 	test('lists connect and command failures of the active connection, the command one first', () => {
-		const errors = scopedDeviceErrors({ serverId: 'A', devices: { watched: 'A', devices, errors: { m1: 'Timed out', c1: 'Driver alert' } }, control: { watched: 'A', errors: { m1: 'The mount did not stop' } } })
+		const errors = scopedDeviceErrors({ serverIds: ['A'], devices: { watched: ['A'], devices, errors: { 'A:m1': 'Timed out', 'A:c1': 'Driver alert' } }, control: { watched: ['A'], errors: { m1: 'The mount did not stop' } } })
 		expect(errors).toEqual([
-			{ deviceId: 'm1', name: 'Mount A', message: 'The mount did not stop' },
-			{ deviceId: 'c1', name: 'Camera A', message: 'Driver alert' },
+			{ connectionId: 'A', deviceId: 'm1', name: 'Mount A', message: 'The mount did not stop' },
+			{ connectionId: 'A', deviceId: 'c1', name: 'Camera A', message: 'Driver alert' },
 		])
 	})
 
+	test('lists the failures of every active connection, each by its own connection', () => {
+		const both: ScopedDevice[] = [...devices, { id: 'c1', connectionId: 'B', name: 'Camera B' }]
+		const errors = scopedDeviceErrors({ serverIds: ['A', 'B'], devices: { watched: ['A', 'B'], devices: both, errors: { 'B:c1': 'Driver alert' } }, control: { watched: ['A', 'B'], errors: {} } })
+		expect(errors).toEqual([{ connectionId: 'B', deviceId: 'c1', name: 'Camera B', message: 'Driver alert' }])
+	})
+
 	test('ignores the stores while they track another connection', () => {
-		expect(scopedDeviceErrors({ serverId: 'A', devices: { watched: 'B', devices, errors: { m1: 'Timed out' } }, control: { watched: 'A', errors: {} } })).toEqual([])
-		expect(scopedDeviceErrors({ serverId: 'A', devices: { watched: 'A', devices, errors: {} }, control: { watched: 'B', errors: { m1: 'Refused' } } })).toEqual([])
-		expect(scopedDeviceErrors({ serverId: undefined, devices: { watched: undefined, devices: [], errors: {} }, control: { watched: undefined, errors: {} } })).toEqual([])
+		expect(scopedDeviceErrors({ serverIds: ['A'], devices: { watched: ['B'], devices, errors: { 'A:m1': 'Timed out' } }, control: { watched: ['A'], errors: {} } })).toEqual([])
+		expect(scopedDeviceErrors({ serverIds: ['A'], devices: { watched: ['A'], devices, errors: {} }, control: { watched: ['B'], errors: { m1: 'Refused' } } })).toEqual([])
+		expect(scopedDeviceErrors({ serverIds: [], devices: { watched: [], devices: [], errors: {} }, control: { watched: [], errors: {} } })).toEqual([])
 	})
 
 	test('ignores errors of devices that are not listed on the connection', () => {
-		expect(scopedDeviceErrors({ serverId: 'A', devices: { watched: 'A', devices, errors: { x9: 'Gone' } }, control: { watched: 'A', errors: {} } })).toEqual([])
+		expect(scopedDeviceErrors({ serverIds: ['A'], devices: { watched: ['A'], devices, errors: { 'A:x9': 'Gone', 'B:m1': 'Other connection' } }, control: { watched: ['A'], errors: {} } })).toEqual([])
 	})
 })
 
@@ -153,17 +162,17 @@ describe('scoped warnings', () => {
 	const site = { latitude: deg(-22.5), longitude: deg(-45.5), elevation: 800 }
 
 	test('warns of a connected mount reporting another site, with the distance', () => {
-		const warnings = scopedWarnings({ serverId: 'A', mount: MOUNT, mountState: { connected: true, site: { ...site, latitude: deg(-23.5) } }, observer })
+		const warnings = scopedWarnings({ serverIds: ['B', 'A'], mount: MOUNT, mountState: { connected: true, site: { ...site, latitude: deg(-23.5) } }, observer })
 		expect(warnings).toEqual([{ id: 'mount-site', label: 'Mount site', message: 'Reports a site 111 km from Home, so it converts coordinates for another place', device: MOUNT }])
 	})
 
 	test('says nothing for the same site, a disconnected mount, another connection, or no observing site', () => {
 		const far = { connected: true, site: { ...site, longitude: 0 } }
-		expect(scopedWarnings({ serverId: 'A', mount: MOUNT, mountState: { connected: true, site }, observer })).toEqual([])
-		expect(scopedWarnings({ serverId: 'A', mount: MOUNT, mountState: { ...far, connected: false }, observer })).toEqual([])
-		expect(scopedWarnings({ serverId: 'B', mount: MOUNT, mountState: far, observer })).toEqual([])
-		expect(scopedWarnings({ serverId: 'A', mount: MOUNT, mountState: far, observer: undefined })).toEqual([])
-		expect(scopedWarnings({ serverId: 'A', mount: undefined, mountState: far, observer })).toEqual([])
+		expect(scopedWarnings({ serverIds: ['A'], mount: MOUNT, mountState: { connected: true, site }, observer })).toEqual([])
+		expect(scopedWarnings({ serverIds: ['A'], mount: MOUNT, mountState: { ...far, connected: false }, observer })).toEqual([])
+		expect(scopedWarnings({ serverIds: ['B'], mount: MOUNT, mountState: far, observer })).toEqual([])
+		expect(scopedWarnings({ serverIds: ['A'], mount: MOUNT, mountState: far, observer: undefined })).toEqual([])
+		expect(scopedWarnings({ serverIds: ['A'], mount: undefined, mountState: far, observer })).toEqual([])
 	})
 })
 
@@ -292,7 +301,7 @@ describe('device chips', () => {
 		expect(domeChip(slewing)).toMatchObject({ text: 'Open', tone: 'idle', moving: false })
 	})
 
-	function control(type: 'mount' | 'wheel', state: object, watched = 'A') {
+	function control(type: 'mount' | 'wheel', state: object, watched = ['A']) {
 		const runtime = newControlRuntime()
 		runtime.watched = watched
 		;(runtime.states[type] as Record<string, unknown>).d = { id: 'd', connectionId: 'A', connected: true, moving: false, ...state }
@@ -332,7 +341,7 @@ describe('device chips', () => {
 	})
 
 	test('a chip never reads the state of another connection', () => {
-		expect(roleChip('FILTER_WHEEL', device, control('wheel', { position: 0, names: ['L'] }, 'B'))?.title).toBe('State not reported')
+		expect(roleChip('FILTER_WHEEL', device, control('wheel', { position: 0, names: ['L'] }, ['B']))?.title).toBe('State not reported')
 	})
 
 	test('the details say what a connected device does apart from what it reads, and the status of one that is not connected', () => {
@@ -347,7 +356,7 @@ describe('device chips', () => {
 		expect(roleDetail('MOUNT', 'connected', device, control('mount', { ...mount, tracking: true }))).toEqual({ state: { text: 'Tracking', tone: 'ok' }, readings: [] })
 		expect(roleDetail('FILTER_WHEEL', 'disconnected', { ...device, connected: false }, control('wheel', { position: 1, names: ['L'] }))).toEqual({ state: { text: 'Disconnected', tone: 'error' }, readings: [] })
 		expect(roleDetail('FILTER_WHEEL', 'connecting', { ...device, connected: false }, control('wheel', {}))).toEqual({ state: { text: 'Connecting', tone: 'active' }, readings: [] })
-		expect(roleDetail('FILTER_WHEEL', 'connected', device, control('wheel', {}, 'B'))).toEqual({ state: { text: 'State not reported', tone: 'muted' }, readings: [] })
+		expect(roleDetail('FILTER_WHEEL', 'connected', device, control('wheel', {}, ['B']))).toEqual({ state: { text: 'State not reported', tone: 'muted' }, readings: [] })
 		expect(roleDetail('GUIDE_OUTPUT', 'connected', device, control('wheel', {})).state).toEqual({ text: 'Connected', tone: 'ok' })
 		expect(roleDetail('GUIDE_OUTPUT', 'unavailable', undefined, control('wheel', {})).state).toEqual({ text: 'Not Found', tone: 'muted' })
 	})
@@ -381,8 +390,12 @@ describe('device chips', () => {
 		expect(serverLinkLabel('online')).toBe('Online')
 		expect(serverLinkLabel('offline')).toBe('Reconnecting')
 		expect(serverLinkLabel(undefined)).toBe('Connecting')
-		expect(connectionLabel(undefined, 'disconnected')).toBe('No connection')
-		expect(connectionLabel('Observatory', 'connected')).toBe('Observatory · Connected')
+		expect(connectionLabel([], 'disconnected')).toBe('No connection')
+		expect(connectionLabel(['Observatory'], 'connected')).toBe('Observatory · Connected')
+		expect(connectionLabel(['Observatory'], 'connecting')).toBe('Observatory · Connecting')
+		expect(connectionLabel(['Observatory', 'Backyard'], 'connected')).toBe('2 connections · Connected')
+		expect(connectionLabel(['Observatory', 'Backyard'], 'partial', 1)).toBe('2 connections · 1 of 2 connected')
+		expect(connectionLabel(['Observatory', 'Backyard'], 'disconnected')).toBe('2 connections · Disconnected')
 	})
 })
 
@@ -574,8 +587,8 @@ describe('fitting chips', () => {
 test('a guide camera reads as a main camera, from what its driver reports', () => {
 	const camera = { id: 'g', connectionId: 'A', connected: true, type: 'camera' as const }
 	const control = newControlRuntime()
-	control.watched = 'A'
-	control.states.camera.g = { connected: true, exposing: true, temperature: 5, cooler: { power: 30 } } as (typeof control.states.camera)[string]
+	control.watched = ['A']
+	control.states.camera.g = { connectionId: 'A', connected: true, exposing: true, temperature: 5, cooler: { power: 30 } } as (typeof control.states.camera)[string]
 	expect(roleChip('GUIDE_CAMERA', camera, control, {}, ['status', 'temperature', 'cooler'])).toMatchObject({
 		text: 'Exposing 5.0°C 30%',
 		tone: 'active',
@@ -683,7 +696,7 @@ describe('interruption of an operation', () => {
 
 	function input(states: Partial<Record<'mount' | 'focuser' | 'wheel' | 'camera', Record<string, object>>> = {}) {
 		const control = newControlRuntime()
-		control.watched = 'A'
+		control.watched = ['A']
 		Object.assign(control.states, states)
 		return { link: 'online', control, captures: empty, guiding: empty, autoFocus: empty, tppa: empty, ipolar: empty, darv: empty, flatWizard: empty, matchedFlats: empty, darkLibraryWizard: empty, targetCentering: empty, mountPointing: empty, domeSlaving: { slavings: {} } } as Parameters<
 			typeof operationInterruption

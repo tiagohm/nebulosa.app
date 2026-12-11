@@ -1,34 +1,36 @@
 import { cn } from 'cn'
 import { type KeyboardEvent, type ReactNode, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { connect, connectionState, serverOf } from '../connection/connection'
+import { connectAll, connectionState, profileConnections, serverOf } from '../connection/connection'
+import { formatList } from '../format'
 import { operationsEndedBy, operationsState } from '../operations'
 import { activeProfile, activeSetup, profileState } from '../profile/profile'
 import { Button } from '../ui/Button'
 import { ConfirmButton } from '../ui/ConfirmButton'
 import { Modal, ModalActions } from '../ui/Modal'
 import { moveIndex } from '../ui/navigation'
-import { deviceState, type EquipmentTab, roleDevice, switchSetup } from './equipment'
+import { deviceState, type EquipmentTab, roleDevice, switchSetup, summaryKey } from './equipment'
 import { EquipmentDevices } from './EquipmentDevices'
 import { EquipmentInventory } from './EquipmentInventory'
 import { EquipmentRelations } from './EquipmentRelations'
 import { inventoryAttention, inventoryState } from './inventory'
 import { unansweredRelations } from './relations'
 import { ROLES } from './roles'
-import { useWatchedDevices } from './useEquipment'
+import { useClosedEquipment, useWatchedDevices } from './useEquipment'
 
 // Modal of the active profile's Equipment Setup, the one place that says which devices work together and how, and what
-// each physical device is. It has three tabs: Devices assigns the equipment of the devices of the profile's connection to
-// the equipment roles and connects or disconnects them one by one (EquipmentDevices); Relations holds every setting that
+// each physical device is. It has three tabs: Devices assigns the equipment of the devices of the profile's open
+// connections to the equipment roles, whatever connection each is on, and connects or disconnects them one by one
+// (EquipmentDevices); Relations holds every setting that
 // ties parts of the setup together, such as the telescope a camera looks through (EquipmentRelations), its label counting
 // the relations waiting for an answer; and Inventory lists every physical device the server knows, shared by every
 // profile, where devices are linked to equipment and equipment is edited, merged, archived, and deleted
 // (EquipmentInventory), its label counting the suggestions to confirm and the devices in conflict. Below 640 px the tab
 // labels count in figures alone. Connect all and Disconnect all, shown on the Devices and Relations tabs, switch every
 // assigned device; Disconnect all asks first, since it drops the whole rig, and closing the modal never disconnects
-// anything. Without a connection, or while its server is not connected, the Devices and Inventory tabs say how to fix
-// it, and the relations that need no device stay editable. Leaving the Inventory while its editor holds changes asks
-// before they are lost.
+// anything. Without a connection, or while some of the profile's connections are not open, the Devices and Inventory tabs
+// say how to fix it, and the relations that need no device stay editable. Leaving the Inventory while its editor holds
+// changes asks before they are lost.
 
 // Tabs in display order.
 const TABS: readonly EquipmentTab[] = ['devices', 'relations', 'inventory']
@@ -46,27 +48,30 @@ export function EquipmentModal() {
 	const profiles = useSnapshot(profileState)
 	const { connections, servers, loading, errors } = useSnapshot(connectionState)
 	const runtime = useWatchedDevices()
+	const closedEquipment = useClosedEquipment()
 	const { devices: resolutions } = useSnapshot(inventoryState)
 	const operations = useSnapshot(operationsState)
 	const profile = activeProfile(profiles)
 	const setup = activeSetup(profile)
-	const connection = connections.find((c) => c.id === profile.connectionId)
-	const serverOpen = serverOf(servers, connection) !== undefined
-	const serverConnecting = connection !== undefined && loading?.kind === 'connect' && loading.connectionId === connection.id
-	// Failure of the last connect or disconnect of the profile's connection.
-	const connectionError = connection && errors[connection.id]
-	// Assigned devices present on the connection, and those without a pending request: the ones Connect all or
+	// Saved connections the profile uses, and those of them the server does not hold open.
+	const used = profileConnections(connections, profile.connectionIds)
+	const closed = used.filter((c) => serverOf(servers, c) === undefined)
+	const anyOpen = closed.length < used.length
+	const connecting = loading?.kind === 'connect' && closed.some((c) => c.id === loading.connectionId)
+	// Failures of the last connect or disconnect of the profile's closed connections.
+	const connectionErrors = closed.flatMap((c) => (errors[c.id] ? [`${c.name}: ${errors[c.id]}`] : []))
+	// Assigned devices present on the connections, and those without a pending request: the ones Connect all or
 	// Disconnect all would switch.
-	const assignedIds = new Set(ROLES.flatMap(({ role }) => roleDevice(setup, role, runtime)?.id ?? []))
-	const present = runtime.devices.filter((d) => assignedIds.has(d.id))
-	const idle = present.filter((d) => !runtime.pending[d.id])
+	const assignedKeys = new Set(ROLES.flatMap(({ role }) => roleDevice(setup, role, runtime) ?? []).map(summaryKey))
+	const present = runtime.devices.filter((d) => assignedKeys.has(summaryKey(d)))
+	const idle = present.filter((d) => !runtime.pending[summaryKey(d)])
 	const toConnect = idle.filter((d) => !d.connected)
 	const toDisconnect = idle.filter((d) => d.connected)
 	// Roles whose device Disconnect all would disconnect, named by role since devices of one driver can share a name.
-	const disconnectRoles = ROLES.filter((definition) => toDisconnect.some((d) => d.id === roleDevice(setup, definition.role, runtime)?.id)).map((definition) => definition.label)
+	const disconnectRoles = ROLES.filter((definition) => toDisconnect.some((d) => summaryKey(d) === summaryKey(roleDevice(setup, definition.role, runtime) ?? { connectionId: '', id: '' }))).map((definition) => definition.label)
 	// Why Connect all or Disconnect all cannot run, as their tooltip.
-	const offlineReason = connection && !serverOpen ? `Connect ${connection.name} to list its devices` : undefined
-	const connectAllReason = offlineReason ?? (present.length === 0 ? 'No assigned device is on this connection' : toConnect.length === 0 ? 'Every assigned device is connected or switching' : undefined)
+	const offlineReason = used.length > 0 && !anyOpen ? `Connect ${formatList(used.map((c) => c.name))} to list ${used.length === 1 ? 'its' : 'their'} devices` : undefined
+	const connectAllReason = offlineReason ?? (present.length === 0 ? "No assigned device is on the profile's open connections" : toConnect.length === 0 ? 'Every assigned device is connected or switching' : undefined)
 	const disconnectAllReason = offlineReason ?? (toDisconnect.length === 0 ? 'No assigned device is connected' : undefined)
 	// Operations Disconnect all would end, since a disconnection cancels every operation holding the device.
 	const endedByAll = operationsEndedBy(operations, toDisconnect)
@@ -78,7 +83,7 @@ export function EquipmentModal() {
 	const [dirty, setDirty] = useState(false)
 	// Navigation waiting for the operator to discard the changes of the Inventory.
 	const [pending, setPending] = useState<() => void>()
-	const switches = tab !== 'inventory' && connection !== undefined
+	const switches = tab !== 'inventory' && used.length > 0
 
 	// Closes this modal; the Inventory keeps its editor and its changes while it is closed.
 	function close() {
@@ -104,7 +109,7 @@ export function EquipmentModal() {
 		if (next !== tab) guard(() => (deviceState.tab = next))
 	}
 
-	// Closes this modal and opens the Connections modal, where the profile's connection is chosen.
+	// Closes this modal and opens the Connections modal, where the profile's connections are chosen.
 	function openConnections() {
 		deviceState.open = false
 		connectionState.open = true
@@ -134,27 +139,31 @@ export function EquipmentModal() {
 		)
 	}
 
-	// Explanation of why the devices of the connection cannot be shown, with its fix, on the tabs that list them.
+	// Explanation of why devices of the profile's connections cannot be shown, with its fix, on the tabs that list them.
 	function connectionCallout() {
-		if (!connection)
+		if (used.length === 0)
 			return (
-				<ConnectionCallout
-					text={tab === 'inventory' ? 'This profile has no connection selected, so none of its devices can be linked. Choose the server whose devices it uses in Management → Connections.' : 'This profile has no connection selected. Choose the server whose devices it uses in Management → Connections.'}
-				>
+				<ConnectionCallout text={tab === 'inventory' ? 'This profile uses no connection, so none of its devices can be linked. Choose the servers whose devices it uses in Management → Connections.' : 'This profile uses no connection. Choose the servers whose devices it uses in Management → Connections.'}>
 					<Button data-autofocus onClick={openConnections}>
 						Open Connections
 					</Button>
 				</ConnectionCallout>
 			)
-		if (serverOpen) return undefined
+		if (closed.length === 0) return undefined
+		const names = formatList(closed.map((c) => c.name))
+		const verb = closed.length === 1 ? 'is' : 'are'
 		return (
 			<>
-				<ConnectionCallout text={tab === 'inventory' ? `${connection.name} is not connected. The equipment stays listed; connect it to link its devices.` : `${connection.name} is not connected. The assignments are kept; connect it to list its devices.`}>
-					<Button data-autofocus disabled={loading !== undefined} onClick={() => void connect(connectionState, connection)}>
-						{serverConnecting ? 'Connecting…' : 'Connect'}
+				<ConnectionCallout text={tab === 'inventory' ? `${names} ${verb} not connected. The equipment stays listed; connect to link ${closed.length === 1 ? 'its' : 'their'} devices.` : `${names} ${verb} not connected. The assignments are kept; connect to list ${closed.length === 1 ? 'its' : 'their'} devices.`}>
+					<Button data-autofocus disabled={loading !== undefined} onClick={() => void connectAll(connectionState, closed)}>
+						{connecting ? 'Connecting…' : closed.length === 1 ? 'Connect' : 'Connect all'}
 					</Button>
 				</ConnectionCallout>
-				{connectionError && <p className="m-0 text-sm leading-5 text-danger">{connectionError}</p>}
+				{connectionErrors.map((error) => (
+					<p key={error} className="m-0 text-sm leading-5 text-danger">
+						{error}
+					</p>
+				))}
 			</>
 		)
 	}
@@ -165,15 +174,15 @@ export function EquipmentModal() {
 				<div className="flex flex-col gap-1">
 					<p className="m-0">{INTROS[tab]}</p>
 					<p className="m-0 text-xs leading-5 text-ink-300">
-						Profile: <span className="text-ink-200">{profile.name}</span> · Connection: <span className="text-ink-200">{connection?.name ?? 'None'}</span>
-						{connection && <> · {serverOpen ? 'Connected' : serverConnecting ? 'Connecting…' : 'Not connected'}</>}
+						Profile: <span className="text-ink-200">{profile.name}</span> · {used.length === 1 ? 'Connection' : 'Connections'}: <span className="text-ink-200">{used.length === 0 ? 'None' : formatList(used.map((c) => c.name))}</span>
+						{used.length > 0 && <> · {closed.length === 0 ? 'Connected' : connecting ? 'Connecting…' : anyOpen ? `${closed.length} not connected` : 'Not connected'}</>}
 					</p>
 				</div>
 				<TabStrip tabs={TABS} value={tab} format={tabLabel} onChange={show} />
 				<div className="-mr-2 flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain pr-2 sm:min-h-[min(24rem,50vh)]">
 					{tab !== 'relations' && connectionCallout()}
-					{tab !== 'relations' && serverOpen && runtime.loading && <p className="m-0 text-sm leading-5 text-ink-300">Loading devices…</p>}
-					{tab === 'devices' && connection && <EquipmentDevices setup={setup} runtime={runtime} offlineReason={offlineReason} resetKey={`${profile.id}:${connection.id}`} />}
+					{tab !== 'relations' && anyOpen && runtime.loading && <p className="m-0 text-sm leading-5 text-ink-300">Loading devices…</p>}
+					{tab === 'devices' && used.length > 0 && <EquipmentDevices setup={setup} runtime={runtime} closed={closedEquipment} offlineReason={offlineReason} resetKey={profile.id} />}
 					{tab === 'inventory' && <EquipmentInventory guard={guard} onDirtyChange={setDirty} onShowDevices={() => show('devices')} />}
 					{tab === 'relations' && <EquipmentRelations profile={profile} setup={setup} runtime={runtime} unanswered={unanswered} onShowDevices={() => show('devices')} />}
 				</div>

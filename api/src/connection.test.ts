@@ -327,7 +327,7 @@ describe('routes', () => {
 		// Connecting a device links it to no equipment; the operator links it.
 		const listed = async () => ((await (await fetch(`${server.url}api/connections/${status.id}/devices`)).json()) as DeviceSummary[]).find((d) => d.id === camera.id)!
 		expect((await listed()).equipmentId).toBeUndefined()
-		expect((await fetch(`${server.url}api/profiles/http-profile`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'HTTP', connectionId: 'http-simulator', activeSiteId: null, sortOrder: 0, revision: 0 }) })).status).toBe(200)
+		expect((await fetch(`${server.url}api/profiles/http-profile`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'HTTP', connectionIds: ['http-simulator'], activeSiteId: null, sortOrder: 0, revision: 0 }) })).status).toBe(200)
 		const created = await fetch(`${server.url}api/equipment/create`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ connectionId: status.id, deviceId: camera.id, profileId: 'http-profile' } satisfies EquipmentCreateRequest) })
 		expect(created.status).toBe(200)
 		const connected = await listed()

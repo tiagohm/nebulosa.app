@@ -91,14 +91,14 @@ function useServerToast(): readonly [ServerToast | undefined, () => void] {
 export function NotificationToasts() {
 	const [serverToast, closeServerToast] = useServerToast()
 	const { toasts } = useSnapshot(notificationsState)
-	const { connection } = useNotificationScope()
-	const shown = toasts.filter((toast) => inScope(toast.record, connection))
+	const { connections: scope } = useNotificationScope()
+	const shown = toasts.filter((toast) => inScope(toast.record, scope))
 
 	useEffect(() => {
 		for (const toast of toasts) {
-			if (!inScope(toast.record, connection)) dismissToast(notificationsState, toast.record.id)
+			if (!inScope(toast.record, scope)) dismissToast(notificationsState, toast.record.id)
 		}
-	}, [toasts, connection])
+	}, [toasts, scope])
 
 	if (shown.length === 0 && !serverToast) return null
 

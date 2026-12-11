@@ -4,14 +4,14 @@ import type { ReactNode, Ref } from 'react'
 import { useSnapshot } from 'valtio'
 import { captureCount, captureRuntime, captureStatus } from '../../camera/capture'
 import { GUIDING_STATE_LABELS, guidingRuntime } from '../../camera/guiding'
-import { useSelectedConnection } from '../../connection/useSelectedConnection'
+import { useProfileConnections } from '../../connection/useProfileConnections'
 import { controlRuntime } from '../../equipment-control/control'
 import { DeviceLink } from '../../equipment-control/DeviceLink'
 import { EquipmentIcon } from '../../equipment-control/EquipmentList'
-import { type DeviceView, deviceState, openEquipmentSetup, roleDevice, roleStatus } from '../../equipment/equipment'
+import { type DeviceView, deviceState, openEquipmentSetup, roleDevice, roleStatus, summaryKey } from '../../equipment/equipment'
 import { equipmentOf, inventoryState } from '../../equipment/inventory'
 import { type EquipmentRole, ROLE_GROUPS, ROLES } from '../../equipment/roles'
-import { useActiveServerId, useRoleDevice, useWatchedDevices } from '../../equipment/useEquipment'
+import { useActiveServerIds, useClosedEquipment, useRoleDevice, useWatchedDevices } from '../../equipment/useEquipment'
 import { imagesState } from '../../images/images'
 import { useActiveSite, useDisplayZone } from '../../location/useLocation'
 import { notificationsState } from '../../notifications/notifications'
@@ -136,9 +136,9 @@ interface StatusDetailsPanelProps {
 // Panel of the details.
 function StatusDetailsPanel({ ref, placement, warnings, onClose }: StatusDetailsPanelProps) {
 	const now = useNow()
-	const serverId = useActiveServerId()
+	const serverIds = useActiveServerIds()
 	const { server: link } = useSnapshot(notificationsState)
-	const { connection, status } = useSelectedConnection()
+	const { connections: used, status } = useProfileConnections()
 	const { operations } = useSnapshot(operationsState)
 	const control = useSnapshot(controlRuntime)
 	const captures = useSnapshot(captureRuntime)
@@ -155,11 +155,11 @@ function StatusDetailsPanel({ ref, placement, warnings, onClose }: StatusDetails
 	const listeners = listenersStatusText(mount ? mountListeners(remoteControl.servers, mount.connectionId, mount.id) : [])
 	const capture = activeCapture(captures.sessions, mainCamera)
 	const session = activeGuiding(guiding.sessions, guideCamera)
-	const others = otherOperations(scopedRunningOperations(operations, serverId), sessionOperationIds(capture, session))
+	const others = otherOperations(scopedRunningOperations(operations, serverIds), sessionOperationIds(capture, session))
 	const percent = capture && capturePercent(capture)
 	const captureOperation = capture && operations[capture.operationId]
 	const guidingOperation = session && operations[session.operationId]
-	const errors = scopedDeviceErrors({ serverId, devices, control })
+	const errors = scopedDeviceErrors({ serverIds, devices, control })
 
 	// Opens the camera tab of a session with one of its tools, when the tab is open.
 	function openCamera(target: NotificationTarget) {
@@ -186,7 +186,13 @@ function StatusDetailsPanel({ ref, placement, warnings, onClose }: StatusDetails
 			{link !== 'online' && <p className="m-0 rounded-sm border border-danger px-2 py-1 text-danger">{link === 'offline' ? 'Server offline: showing the last known state.' : 'Connecting to the server.'}</p>}
 			<Section title="Connection">
 				<Row label="Server">{serverLinkLabel(link)}</Row>
-				<Row label="Equipment">{connectionLabel(connection?.name, status)}</Row>
+				<Row label="Equipment">
+					{connectionLabel(
+						used.map(({ connection }) => connection.name),
+						status,
+						used.filter(({ serverId }) => serverId !== undefined).length,
+					)}
+				</Row>
 			</Section>
 			<EquipmentSection devices={devices} online={status === 'connected'} onNavigate={onClose} capture={capture} />
 			{(capture !== undefined || session !== undefined || monitor !== undefined || listeners !== undefined) && (
@@ -316,6 +322,7 @@ interface EquipmentSectionProps {
 // connection is not connected, and the way to the Equipment Setup. Connecting never closes the panel, and nothing here
 // disconnects a device.
 function EquipmentSection({ devices, online, onNavigate, capture }: EquipmentSectionProps) {
+	const closed = useClosedEquipment()
 	const profiles = useSnapshot(profileState)
 	const control = useSnapshot(controlRuntime)
 	const setup = activeSetup(activeProfile(profiles))
@@ -324,8 +331,8 @@ function EquipmentSection({ devices, online, onNavigate, capture }: EquipmentSec
 	const assigned = ROLES.filter(({ role }) => setup[role] !== undefined)
 	const unassigned = ROLES.filter(({ role }) => setup[role] === undefined)
 	const known = online && !devices.loading
-	const connected = assigned.filter(({ role }) => roleStatus(setup, role, devices) === 'connected').length
-	const connectable = known ? assigned.flatMap(({ role }) => roleDevice(setup, role, devices) ?? []).filter((device) => !device.connected && !devices.pending[device.id]) : []
+	const connected = assigned.filter(({ role }) => roleStatus(setup, role, devices, closed) === 'connected').length
+	const connectable = known ? assigned.flatMap(({ role }) => roleDevice(setup, role, devices) ?? []).filter((device) => !device.connected && !devices.pending[summaryKey(device)]) : []
 	const summary = assigned.length === 0 ? undefined : !online ? 'Offline' : devices.loading ? 'Loading devices' : `${connected} of ${assigned.length} connected`
 
 	// Opens the Equipment Setup of the profile.
@@ -347,11 +354,11 @@ function EquipmentSection({ devices, online, onNavigate, capture }: EquipmentSec
 						return (
 							<ul key={group} className="m-0 flex list-none flex-col p-0">
 								{roles.map(({ role, label }) => {
-									const status = roleStatus(setup, role, devices)
+									const status = roleStatus(setup, role, devices, closed)
 									if (status === 'notSelected') return null
 									const device = roleDevice(setup, role, devices)
 									const detail: RoleDetail = !online ? OFFLINE_DETAIL : devices.loading ? LOADING_DETAIL : roleDetail(role, status, device, control, sessions)
-									const canConnect = known && device !== undefined && !device.connected && !devices.pending[device.id]
+									const canConnect = known && device !== undefined && !device.connected && !devices.pending[summaryKey(device)]
 
 									return <EquipmentRow key={role} role={role} label={label} device={device} name={equipmentOf(equipment, setup[role]?.equipmentId)?.name ?? 'Unknown equipment'} detail={detail} canConnect={canConnect} onNavigate={onNavigate} />
 								})}

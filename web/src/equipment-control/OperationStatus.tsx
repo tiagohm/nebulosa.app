@@ -1,7 +1,7 @@
 import type { OperationRecord } from 'api'
 import { cn } from 'cn'
 import { useSnapshot } from 'valtio'
-import { deviceState } from '../equipment/equipment'
+import { deviceState, summaryKey } from '../equipment/equipment'
 import { formatSentence } from '../format'
 import { OPERATION_LABELS, operationsState, runningOn } from '../operations'
 import { controlRuntime } from './control'
@@ -41,7 +41,7 @@ export function OperationStatus({ group }: OperationStatusProps) {
 	if (group.indi) for (const operation of runningOn(operations, group.indi.connectionId, group.hardwareId)) running.set(operation.operationId, operation)
 	const pending = group.devices.flatMap((device) => (control.pending[device.id] ? [control.pending[device.id]] : []))
 	const errors = group.devices.flatMap((device) => (control.errors[device.id] ? [control.errors[device.id]] : []))
-	const connection = group.primary && runtime.errors[group.primary.id]
+	const connection = group.primary && runtime.errors[summaryKey(group.primary)]
 	const finished = group.devices.flatMap((device) => {
 		const operation = operations.operations[control.operations[device.id] ?? '']
 		return operation && operation.state !== 'running' ? [{ operation, label: control.labels[device.id] }] : []

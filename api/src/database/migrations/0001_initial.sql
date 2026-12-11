@@ -91,7 +91,8 @@ CREATE TABLE equipment_identities (
 	equipment_id TEXT NOT NULL REFERENCES equipment (equipment_id) ON DELETE CASCADE,
 	-- Protocol that reported it.
 	protocol TEXT NOT NULL CHECK (protocol IN ('INDI', 'ALPACA', 'SIMULATOR')),
-	-- Saved connection of an INDI fingerprint, as text, since the fingerprint names it; NULL otherwise.
+	-- Saved connection the device was last seen through, as text, part of the fingerprint for INDI; NULL when seen through
+	-- a connection opened for none.
 	saved_connection_id TEXT,
 	-- Device name, driver executable, and driver version last reported: evidence only, never part of the fingerprint.
 	device_name TEXT NOT NULL,
@@ -212,13 +213,11 @@ CREATE TABLE profiles (
 	id TEXT PRIMARY KEY,
 	-- Name shown to people.
 	name TEXT NOT NULL CHECK (length(trim(name)) > 0),
-	-- Saved connection the profile works with; NULL when none, or when it was deleted.
-	connection_id TEXT REFERENCES saved_connections (id) ON DELETE SET NULL,
 	-- Observing site the profile observes from; NULL when none, or when it was deleted.
 	active_site_id TEXT REFERENCES observing_sites (id) ON DELETE SET NULL,
 	-- Position in the list, ascending.
 	sort_order INTEGER NOT NULL,
-	-- Revision of the name, connection, active site, and position, increased by every save; >= 1.
+	-- Revision of the name, connections, active site, and position, increased by every save; >= 1.
 	revision INTEGER NOT NULL CHECK (revision > 0),
 	-- When it was created and last changed, Unix milliseconds (UTC).
 	created_at INTEGER NOT NULL,
@@ -238,16 +237,27 @@ CREATE TABLE equipment_profiles (
 
 CREATE INDEX equipment_profiles_profile ON equipment_profiles (profile_id);
 
--- Equipment each role of a profile's equipment setup takes on a saved connection; the type of the role gives the
--- interface of the equipment it uses.
+-- Saved connections each profile uses, the endpoints the devices of its rig live on, in the profile's order. The device
+-- of a role of its equipment setup is searched on those of them that are open.
+CREATE TABLE profile_connections (
+	-- Profile; its deletion removes its rows.
+	profile_id TEXT NOT NULL REFERENCES profiles (id) ON DELETE CASCADE,
+	-- Saved connection it uses; its deletion removes it from every profile.
+	saved_connection_id TEXT NOT NULL REFERENCES saved_connections (id) ON DELETE CASCADE,
+	-- Position in the profile's list, ascending, from 0.
+	sort_order INTEGER NOT NULL,
+	PRIMARY KEY (profile_id, saved_connection_id)
+) STRICT;
+
+-- Equipment each role of a profile's equipment setup takes, one setup per profile whatever connection each equipment is
+-- reached through; the type of the role gives the interface of the equipment it uses.
 CREATE TABLE profile_equipment (
 	profile_id TEXT NOT NULL REFERENCES profiles (id) ON DELETE CASCADE,
-	saved_connection_id TEXT NOT NULL REFERENCES saved_connections (id) ON DELETE CASCADE,
 	-- Operational role (EquipmentRole of the web).
 	role TEXT NOT NULL CHECK (role IN ('MAIN_CAMERA', 'GUIDE_CAMERA', 'MOUNT', 'FOCUSER', 'FILTER_WHEEL', 'ROTATOR', 'GUIDE_OUTPUT', 'DOME', 'COVER', 'FLAT_PANEL', 'WEATHER')),
 	-- Equipment assigned; its deletion clears the role.
 	equipment_id TEXT NOT NULL REFERENCES equipment (equipment_id) ON DELETE CASCADE,
-	PRIMARY KEY (profile_id, saved_connection_id, role)
+	PRIMARY KEY (profile_id, role)
 ) STRICT;
 
 -- Preferences of a profile, one JSON value per key, in the shape and version of the web (PROFILE_SETTINGS_VERSION); a

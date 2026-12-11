@@ -19,7 +19,7 @@ import { type CameraCaptureStart, type CameraCaptureTime, DEFAULT_CAMERA_CAPTURE
 import type { FlatFrameRegistration, FlatSessionEnd } from './calibrationlibrary'
 import { CameraSessionRegistry } from './camerasessions'
 import { type CaptureFrameRegistry, captureFrameId } from './captureframes'
-import { type CaptureSettings, type CaptureSnoop, DEFAULT_CAPTURES_DIR, exposureProgressListener, frameName, snoopedDevices } from './captures'
+import { type CaptureSettings, type CaptureSnoop, DEFAULT_CAPTURES_DIR, exposureProgressListener, frameName, snoopedDevice, snoopedDevices } from './captures'
 import { type ClientResolver, type CommandRefusal, type CommandRequest, refusal, refusalResponse, resolveConnected } from './commands'
 import type { DeviceRegistry } from './devices'
 import { type EquipmentResolver, NO_EQUIPMENT } from './equipment'
@@ -1124,9 +1124,7 @@ export class FlatWizardSessions {
 
 	// Returns the mechanical angle the rotator the session snoops reports now, in degrees, or undefined without one connected.
 	#snoopedRotatorAngle({ summary }: Session) {
-		const rotatorId = summary.request.snoop?.rotator
-		const owner = rotatorId === undefined ? undefined : this.client(summary.camera.connectionId)
-		const rotator = owner && rotatorId !== undefined ? this.devices.device(owner, 'rotator', rotatorId) : undefined
+		const rotator = snoopedDevice(this, 'rotator', summary.request.snoop?.rotator)
 		return rotator?.connected ? rotator.angle.value : undefined
 	}
 
@@ -1134,7 +1132,7 @@ export class FlatWizardSessions {
 	// written as FITS to name inside staging, and the snooped devices.
 	#captureRequest(session: Session, camera: Camera, exposure: number, staging: string, name: string): CameraCaptureStart {
 		const { capture, snoop, wheel } = session.summary.request
-		const snoopWheel = wheel && wheel.connectionId === session.summary.camera.connectionId ? wheel.deviceId : snoop?.wheel
+		const snoopWheel = wheel ?? snoop?.wheel
 
 		return {
 			...structuredClone(DEFAULT_CAMERA_CAPTURE_START),
@@ -1151,7 +1149,7 @@ export class FlatWizardSessions {
 			compressed: false,
 			outputPath: staging,
 			outputName: name,
-			...snoopedDevices(this.devices, camera, { ...snoop, wheel: snoopWheel }),
+			...snoopedDevices(this, { ...snoop, wheel: snoopWheel }),
 		}
 	}
 

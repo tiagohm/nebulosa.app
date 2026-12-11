@@ -64,9 +64,8 @@ export function SafetyView() {
 	const now = useNow(arm !== undefined)
 	const armId = arm?.armId
 	const policy = setupSafetyPolicy(profile.settings, activeSetup(profile))
-	const serverId = mount.serverId
 	// Checked weather stations whose driver does not re-read its sensors periodically, which will soon read stale.
-	const unperiodic = candidates.filter((candidate) => checked.includes(candidate.equipmentId) && candidate.source?.type === 'weather' && watchedDeviceState(control, 'weather', { connectionId: serverId ?? '', id: candidate.source.deviceId })?.updatePeriod?.value === 0)
+	const unperiodic = candidates.filter((candidate) => checked.includes(candidate.equipmentId) && candidate.source?.type === 'weather' && watchedDeviceState(control, 'weather', { connectionId: candidate.source.connectionId, id: candidate.source.deviceId })?.updatePeriod?.value === 0)
 
 	useEffect(() => {
 		if (armId) void loadSafetyTransitions(safetyState, armId)
@@ -74,11 +73,11 @@ export function SafetyView() {
 
 	// Arms the observatory with the checked sources, the devices of the setup, and the policy of the profile.
 	function armObservatory() {
-		if (!anchor || !sources || !serverId) return
+		if (!anchor || !sources) return
 		const operationDevice = (role: RoleDevice): OperationDevice | undefined => role.device && { connectionId: role.device.connectionId, deviceId: role.device.id }
 		const cameras = [mainCamera, guideCamera].flatMap((role) => operationDevice(role) ?? [])
 		const request: SafetyArmRequest = { sources, mount: operationDevice(mount), dome: operationDevice(dome), cover: operationDevice(cover), cameras, policy }
-		void armSafety(safetyState, anchor.equipmentId, serverId, request)
+		void armSafety(safetyState, anchor.equipmentId, request)
 	}
 
 	function disarmObservatory() {
@@ -170,7 +169,7 @@ function StatusSection({ arm, now }: { readonly arm?: SafetyArm; readonly now: n
 	)
 }
 
-// Returns the name of a device of the watched connection by its id, or undefined when it is not listed.
+// Returns the name of a device of a watched connection by its ids, or undefined when it is not listed.
 function useDeviceName() {
 	const { devices } = useWatchedDevices()
 	return (connectionId: string, deviceId: string) => devices.find((device) => device.connectionId === connectionId && device.id === deviceId)?.name
@@ -190,7 +189,7 @@ function SourcesSection({ arm, candidates, checked, now }: { readonly arm?: Safe
 				<Table columns={['Source', 'Reading', 'Last report', 'Notes']}>
 					{arm.sources.map((source) => (
 						<Row key={`${source.type}:${source.deviceId}`}>
-							<Cell>{deviceName(arm.connectionId, source.deviceId) ?? (source.equipmentId ? equipmentName(equipment, source.equipmentId) : source.deviceId)}</Cell>
+							<Cell>{deviceName(source.connectionId, source.deviceId) ?? (source.equipmentId ? equipmentName(equipment, source.equipmentId) : source.deviceId)}</Cell>
 							<Cell className={TONE_TEXT[SAFETY_SOURCE_READING_TONES[source.reading]]}>{SAFETY_SOURCE_READING_LABELS[source.reading]}</Cell>
 							<Cell numeric>{source.reportedAt === undefined ? '' : `${formatClockDuration((now - source.reportedAt) / 1000)} ago`}</Cell>
 							<Cell>{tripped(source) ? 'Tripped the shutdown' : ''}</Cell>
@@ -257,7 +256,7 @@ function EventsSection({ arm, now }: { readonly arm?: SafetyArm; readonly now: n
 	const state = useSnapshot(safetyState)
 	const deviceName = useDeviceName()
 	const transitions = arm ? (state.transitions[arm.armId] ?? []) : []
-	const details = (transition: SafetyTransition) => [...(transition.sources?.map((source) => deviceName(transition.connectionId, source.deviceId) ?? source.deviceId) ?? []), ...(transition.steps?.map((step) => SAFETY_STEP_LABELS[step.kind]) ?? [])].join(', ')
+	const details = (transition: SafetyTransition) => [...(transition.sources?.map((source) => deviceName(source.connectionId, source.deviceId) ?? source.deviceId) ?? []), ...(transition.steps?.map((step) => SAFETY_STEP_LABELS[step.kind]) ?? [])].join(', ')
 
 	return (
 		<SafetySection title="Recent Events">

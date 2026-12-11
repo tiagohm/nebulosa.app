@@ -1,12 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import { proxy } from 'valtio'
-import { activeProfile, assignEquipment, newProfile, type ProfileState, selectConnection, setGuideCameraRotates } from '../profile/profile'
+import { activeProfile, assignEquipment, newProfile, type ProfileState, setGuideCameraRotates } from '../profile/profile'
 import { isRoleEnd, relationEndLabel, unansweredRelations } from './relations'
 
 function load() {
 	const state = proxy<ProfileState>({ profiles: [newProfile('Default')], activeId: '', open: false })
 	state.activeId = state.profiles[0].id
-	selectConnection(state, 'c')
 	return state
 }
 

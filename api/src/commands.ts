@@ -120,7 +120,7 @@ export async function settle(result: Promise<OperationResult<unknown>>, action: 
 }
 
 // Resolves the device of a managed type with exactly this id on an open connection.
-export function findDevice<T extends ManagedDeviceType>({ devices, client }: DeviceContext, connectionId: string, type: T, deviceId: string): ManagedDeviceMap[T] | undefined {
+export function findDevice<T extends ManagedDeviceType>({ devices, client }: Pick<DeviceContext, 'devices' | 'client'>, connectionId: string, type: T, deviceId: string): ManagedDeviceMap[T] | undefined {
 	const owner = client(connectionId)
 	return owner && devices.device(owner, type, deviceId)
 }

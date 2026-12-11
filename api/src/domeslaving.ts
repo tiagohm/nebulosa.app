@@ -32,7 +32,7 @@ import type { ServerEvent } from './websocket'
 
 // Body of POST /api/connections/:id/domes/:deviceId/slaving/enable.
 export interface DomeSlavingEnableRequest {
-	// Mount the dome follows, of the same connection as the dome.
+	// Mount the dome follows, on its own connection.
 	readonly mount: OperationDevice
 	// Cameras whose exposures hold the dome still and wait for it: the Main Camera of the Equipment Setup.
 	readonly cameras: readonly OperationDevice[]

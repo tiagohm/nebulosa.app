@@ -5,7 +5,7 @@ import { controlRuntime } from '../equipment-control/control'
 import { roleDevice, roleStatus } from '../equipment/equipment'
 import { equipmentOf, inventoryState } from '../equipment/inventory'
 import { roleBadge, roleDefinition, roleIcon } from '../equipment/roles'
-import { useActiveServerId, useWatchedDevices } from '../equipment/useEquipment'
+import { useActiveServerIds, useClosedEquipment, useWatchedDevices } from '../equipment/useEquipment'
 import { openObservingSites } from '../location/site'
 import { useActiveSite } from '../location/useLocation'
 import { activeProfile, activeSetup, astronomicalClockPreferences, profileState, setAstronomicalClockPreferences, setStatusChipPreferences, statusChipPreferences } from '../profile/profile'
@@ -141,8 +141,9 @@ export function StatusBarSettings() {
 	const settings = profile.settings
 	const setup = activeSetup(profile)
 	const { equipment } = useSnapshot(inventoryState)
-	const serverId = useActiveServerId()
+	const serverIds = useActiveServerIds()
 	const devices = useWatchedDevices()
+	const closed = useClosedEquipment()
 	const control = useSnapshot(controlRuntime)
 	const captures = useSnapshot(captureRuntime)
 	const { enabled, primary, secondary, showSeconds, showTimeZone } = astronomicalClockPreferences(settings)
@@ -152,12 +153,12 @@ export function StatusBarSettings() {
 	const assigned = CHIP_ROLES.filter((role) => setup[role] !== undefined)
 	const unassigned = CHIP_ROLES.filter((role) => setup[role] === undefined)
 	// The bar knows the devices of the setup only once the device list of the profile's open connection is.
-	const known = serverId !== undefined && !devices.loading
+	const known = serverIds.length > 0 && !devices.loading
 	const capture = activeCapture(captures.sessions, roleDevice(setup, 'MAIN_CAMERA', devices))
 
 	// Returns what the bar shows for the device of a role, as the bar decides it, or undefined while it shows none.
 	function preview(role: ChipRole): ChipPreview | undefined {
-		const status = roleStatus(setup, role, devices)
+		const status = roleStatus(setup, role, devices, closed)
 		if (!known || status === 'notSelected') return undefined
 		const { visible, fields } = statusChipPreferences(settings, role)
 		if (!chipShown(visible, status)) return 'hidden'
@@ -206,7 +207,7 @@ export function StatusBarSettings() {
 			<section className="flex max-w-md flex-col gap-3">
 				<SectionHeading as="h2">Devices</SectionHeading>
 				{assigned.length === 0 && <Notice>The equipment setup of this profile assigns no device yet, so the bar has no device chip.</Notice>}
-				{assigned.length > 0 && serverId === undefined && <Notice>No connection is open, so the bar shows no device yet. Each device shows what its chip reads here once the profile's connection opens.</Notice>}
+				{assigned.length > 0 && serverIds.length === 0 && <Notice>No connection is open, so the bar shows no device yet. Each device shows what its chip reads here once the profile's connections open.</Notice>}
 				{assigned.map((role) => (
 					<DeviceChipSettings key={role} role={role} settings={settings} device={equipmentOf(equipment, setup[role]?.equipmentId)?.name} preview={preview(role)} />
 				))}

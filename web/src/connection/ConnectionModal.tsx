@@ -4,7 +4,7 @@ import { useSnapshot } from 'valtio'
 import { deviceState, openEquipmentSetup } from '../equipment/equipment'
 import { formatList } from '../format'
 import { aborted } from '../http'
-import { activeProfile, forgetConnection, profileState, selectConnection } from '../profile/profile'
+import { activeProfile, forgetConnection, profileState, setConnectionUsed } from '../profile/profile'
 import { Button } from '../ui/Button'
 import { ConfirmButton } from '../ui/ConfirmButton'
 import { List, ListItem } from '../ui/List'
@@ -16,6 +16,7 @@ import { StatusBadge, type StatusTone } from '../ui/StatusBadge'
 import { TextInput } from '../ui/TextInput'
 import {
 	connect,
+	connectAll,
 	type Connection,
 	type ConnectionInput,
 	type ConnectionRequest,
@@ -34,10 +35,12 @@ import {
 	serverOf,
 } from './connection'
 
-// Modal that leads with the saved connections: it connects or disconnects the highlighted one on the server, makes it the
-// one the active profile works with, and opens its Equipment Setup. Creating, editing, and removing a connection replace
-// the list with a form until it is saved or cancelled; for an Alpaca connection, the form can search the network of the
-// Nebulosa server for Alpaca servers and fill itself with the one chosen. Opening it highlights the profile's connection.
+// Modal that leads with the saved connections: it connects or disconnects the highlighted one on the server, adds it to
+// the connections the active profile uses or removes it from them, opens every connection the profile uses, and opens
+// the profile's Equipment Setup. A connection opened here joins the profile once the server holds it open. Creating,
+// editing, and removing a connection replace the list with a form until it is saved or cancelled; for an Alpaca
+// connection, the form can search the network of the Nebulosa server for Alpaca servers and fill itself with the one
+// chosen. Opening it highlights the profile's first connection.
 // A disconnect the server refuses because work depends on the connection asks the operator to confirm it, listing that
 // work.
 
@@ -80,7 +83,7 @@ function connectionStatus(pending: ConnectionRequest['kind'] | undefined, connec
 // Returns the list description of a saved connection: its backend, its endpoint unless it is the simulator, and whether
 // the active profile uses it.
 function connectionDescription(connection: Connection, inProfile: boolean): string {
-	return [typeLabel(connection.type), connection.type !== 'SIMULATOR' && `${connection.host}:${connection.port}`, inProfile && 'In use'].filter(Boolean).join(' · ')
+	return [typeLabel(connection.type), connection.type !== 'SIMULATOR' && `${connection.host}:${connection.port}`, inProfile && 'Used by this profile'].filter(Boolean).join(' · ')
 }
 
 // Returns what to check after a failed connect or disconnect of a saved connection, or undefined for the simulator,
@@ -100,9 +103,10 @@ function saveBlocker(form: ConnectionInput, connections: readonly Connection[], 
 	return taken && `${taken.name} already has this endpoint: two saved connections of one server would give its devices two identities`
 }
 
-// Returns the confirmation message of removing a saved connection, naming the profiles that lose it and its equipment setup.
+// Returns the confirmation message of removing a saved connection, naming the profiles that stop using it; their
+// equipment setups refer to equipment and stay.
 function removalMessage(profileNames: readonly string[]): string {
-	const loss = profileNames.length === 0 ? 'No profile uses it.' : `${formatList(profileNames.map((name) => `“${name}”`))} ${profileNames.length === 1 ? 'loses' : 'lose'} this connection and its equipment setup.`
+	const loss = profileNames.length === 0 ? 'No profile uses it.' : `${formatList(profileNames.map((name) => `“${name}”`))} ${profileNames.length === 1 ? 'stops' : 'stop'} using this connection; equipment setups are kept.`
 	return `${loss} This cannot be undone.`
 }
 
@@ -114,9 +118,9 @@ export function ConnectionModal() {
 	// Saved connection being edited; undefined for a new one or once another tab removed it.
 	const edited = view?.kind === 'edit' ? connections.find((c) => c.id === view.id) : undefined
 
-	// Highlights the active profile's connection each time the modal opens.
+	// Highlights the active profile's first connection each time the modal opens.
 	useEffect(() => {
-		if (open && profileState.profiles.length > 0) highlightConnection(connectionState, activeProfile(profileState).connectionId)
+		if (open && profileState.profiles.length > 0) highlightConnection(connectionState, activeProfile(profileState).connectionIds[0])
 	}, [open])
 
 	// Returns to the list when the connection being edited is removed, such as by another tab.
@@ -188,12 +192,14 @@ interface ConnectionListProps {
 	readonly onEdit: () => void
 }
 
-// Saved connections with their status, and the actions on the highlighted one: connect or disconnect, use it in the
-// profile, open its Equipment Setup, and edit it.
+// Saved connections with their status, the actions on the highlighted one (connect or disconnect, use it in the profile or
+// stop, open the Equipment Setup, and edit it), and Connect all, which opens every connection the profile uses.
 function ConnectionList({ onNew, onEdit }: ConnectionListProps) {
 	const { connections, selected, servers, loading, errors } = useSnapshot(connectionState)
 	const profiles = useSnapshot(profileState)
-	const profileConnectionId = profiles.profiles.length > 0 ? activeProfile(profiles).connectionId : undefined
+	const profileConnectionIds = profiles.profiles.length > 0 ? activeProfile(profiles).connectionIds : []
+	// Connections the profile uses that the server does not hold open, which Connect all opens.
+	const closed = connections.filter((c) => profileConnectionIds.includes(c.id) && serverOf(servers, c) === undefined)
 	const selectedConnection = connections.find((c) => c.id === selected)
 	// Whether the server holds the highlighted connection open, for this or another tab.
 	const selectedIsOpen = serverOf(servers, selectedConnection) !== undefined
@@ -201,13 +207,13 @@ function ConnectionList({ onNew, onEdit }: ConnectionListProps) {
 	const selectedLoading = loading?.connectionId === selected ? loading?.kind : undefined
 	// Failure of the highlighted connection's last connect or disconnect.
 	const error = selected === undefined ? undefined : errors[selected]
-	const inProfile = selected !== undefined && selected === profileConnectionId
-	// Row that takes the focus: the highlighted one, else the profile's, else the first.
-	const focusId = selected ?? (connections.some((c) => c.id === profileConnectionId) ? profileConnectionId : connections[0]?.id)
+	const inProfile = selected !== undefined && profileConnectionIds.includes(selected)
+	// Row that takes the focus: the highlighted one, else the profile's first, else the first.
+	const focusId = selected ?? connections.find((c) => profileConnectionIds.includes(c.id))?.id ?? connections[0]?.id
 	const empty = connections.length === 0
 
-	// Disconnects the highlighted connection when the server holds it open; otherwise connects it, and makes it the
-	// active profile's connection once the server holds it open, so a failed attempt leaves the profile as it was.
+	// Disconnects the highlighted connection when the server holds it open; otherwise connects it, and adds it to the
+	// active profile's connections once the server holds it open, so a failed attempt leaves the profile as it was.
 	async function handleConnection() {
 		const connection = connectionState.connections.find((c) => c.id === selected)
 		if (!connection) return
@@ -216,16 +222,21 @@ function ConnectionList({ onNew, onEdit }: ConnectionListProps) {
 			await disconnect(connectionState, connection)
 		} else {
 			await connect(connectionState, connection)
-			if (serverOf(connectionState.servers, connection)) selectConnection(profileState, connection.id)
+			if (serverOf(connectionState.servers, connection)) setConnectionUsed(profileState, connection.id, true)
 		}
 	}
 
-	// Makes the highlighted connection the one the active profile works with, without opening it.
+	// Adds the highlighted connection to the active profile's connections, or removes it, without opening or closing it.
 	function handleUse() {
-		if (selected !== undefined) selectConnection(profileState, selected)
+		if (selected !== undefined) setConnectionUsed(profileState, selected, !inProfile)
 	}
 
-	// Closes this modal and opens the Equipment Setup of the profile's connection.
+	// Opens every connection the profile uses that is closed, one after the other.
+	function handleConnectAll() {
+		void connectAll(connectionState, closed)
+	}
+
+	// Closes this modal and opens the Equipment Setup of the profile.
 	function handleEquipment() {
 		connectionState.open = false
 		openEquipmentSetup(deviceState)
@@ -237,6 +248,16 @@ function ConnectionList({ onNew, onEdit }: ConnectionListProps) {
 		<div className="flex flex-col gap-4">
 			<div className="flex items-center gap-4">
 				<SectionHeading className="flex-1">Saved connections · {connections.length}</SectionHeading>
+				{profileConnectionIds.length > 1 && (
+					<Button
+						variant="secondary"
+						disabled={closed.length === 0 || loading !== undefined}
+						title={closed.length === 0 ? 'Every connection of this profile is open' : loading !== undefined ? 'Wait for the pending request to finish' : `Connects ${formatList(closed.map((c) => c.name))}`}
+						onClick={handleConnectAll}
+					>
+						{loading?.kind === 'connect' && closed.some((c) => c.id === loading.connectionId) ? 'Connecting…' : 'Connect all'}
+					</Button>
+				)}
 				<Button variant={empty ? 'primary' : 'secondary'} data-autofocus={empty || undefined} onClick={onNew}>
 					New connection
 				</Button>
@@ -249,7 +270,7 @@ function ConnectionList({ onNew, onEdit }: ConnectionListProps) {
 							<ListItem
 								key={c.id}
 								title={c.name}
-								description={connectionDescription(c, c.id === profileConnectionId)}
+								description={connectionDescription(c, profileConnectionIds.includes(c.id))}
 								meta={<StatusBadge tone={status.tone} label={status.label} title={status.title} />}
 								selected={c.id === selected}
 								autoFocus={c.id === focusId}
@@ -263,10 +284,10 @@ function ConnectionList({ onNew, onEdit }: ConnectionListProps) {
 				<Button variant={selectedIsOpen ? 'secondary' : 'primary'} disabled={connectBlocker !== undefined || selectedLoading !== undefined} title={connectBlocker ?? (selectedIsOpen ? 'Closes this connection for every tab and browser' : undefined)} onClick={() => void handleConnection()}>
 					{selectedLoading === 'connect' ? 'Connecting…' : selectedLoading === 'disconnect' ? 'Disconnecting…' : selectedIsOpen ? 'Disconnect' : 'Connect'}
 				</Button>
-				<Button variant="secondary" disabled={selected === undefined || inProfile} title={selected === undefined ? 'Select a connection' : inProfile ? 'The active profile already uses this connection' : undefined} onClick={handleUse}>
-					Use in profile
+				<Button variant="secondary" disabled={selected === undefined} title={selected === undefined ? 'Select a connection' : inProfile ? 'The profile stops looking for its devices on this connection; nothing is closed' : 'The profile looks for its devices on this connection too'} onClick={handleUse}>
+					{inProfile ? 'Stop using' : 'Use in profile'}
 				</Button>
-				<Button variant="secondary" disabled={!inProfile} title={selected === undefined ? 'Select a connection' : inProfile ? undefined : 'Use this connection in the profile to set up its equipment'} onClick={handleEquipment}>
+				<Button variant="secondary" disabled={profileConnectionIds.length === 0} title={profileConnectionIds.length === 0 ? 'Use a connection in the profile to set up its equipment' : undefined} onClick={handleEquipment}>
 					Equipment Setup
 				</Button>
 				<Button variant="secondary" className="ml-auto" disabled={selected === undefined || selectedIsOpen} title={selected === undefined ? 'Select a connection' : selectedIsOpen ? 'Disconnect to edit' : undefined} onClick={onEdit}>
@@ -299,8 +320,8 @@ function ConnectionForm({ connection, onDone }: ConnectionFormProps) {
 	const blocker = saveBlocker(form, connections, connection?.id)
 	// Whether the server holds the edited connection open, which blocks its removal.
 	const isOpen = serverOf(servers, connection) !== undefined
-	// Names of the profiles that select the edited connection or keep an equipment setup for it.
-	const affected = connection ? profiles.profiles.filter((p) => p.connectionId === connection.id || connection.id in p.equipment).map((p) => p.name) : []
+	// Names of the profiles that use the edited connection.
+	const affected = connection ? profiles.profiles.filter((p) => p.connectionIds.includes(connection.id)).map((p) => p.name) : []
 
 	// Saves the form as a new connection, or over the edited one, and returns to the list on success. An open connection
 	// whose endpoint changed is closed and opened again at the new one; its devices keep their equipment.
@@ -316,7 +337,7 @@ function ConnectionForm({ connection, onDone }: ConnectionFormProps) {
 			})
 	}
 
-	// Removes the edited connection; profiles that used it lose their selection and its equipment setup.
+	// Removes the edited connection; profiles that used it stop using it.
 	function handleRemove() {
 		if (!connection) return
 		removeConnection(connectionState, connection.id)

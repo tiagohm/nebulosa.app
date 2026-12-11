@@ -9,7 +9,7 @@ import { type CameraCaptureHandle, type CameraCaptureSuspension, CameraCapturer,
 import type { CameraCaptureListener } from 'nebulosa/src/observation/capture/reporter'
 import { type CameraCaptureEvent, type CameraCaptureStart, type CameraCaptureTime, DEFAULT_CAMERA_CAPTURE_START } from 'nebulosa/src/observation/capture/types'
 import type { CaptureFrameRegistry, FrameCaptureInput } from './captureframes'
-import { type CommandErrorCode, type CommandRefusal, type CommandRequest, refusal, refusalResponse } from './commands'
+import { type CommandErrorCode, type CommandRefusal, type CommandRequest, type DeviceContext, findDevice, refusal, refusalResponse } from './commands'
 import type { CaptureDarkFilter, CaptureDarkFilterErrorCode, CaptureDarkFilterLoan, CaptureDarkFilterPlan, CaptureDarkFilterProgress, CaptureDarkFilters } from './darkfilter'
 import { DEFAULT_DATA_DIRECTORY } from './database'
 import type { DeviceRegistry } from './devices'
@@ -17,7 +17,7 @@ import { type CaptureDither, type CaptureDitherErrorCode, type CaptureDitherLoan
 import { slotName } from './focusoffsets'
 import { errorResponse } from './http'
 import type { ImageAcquisition, ImageInfo, ImageStore } from './images'
-import { type OperationRegistry, settledResult, type ToolInvocation } from './operations'
+import { type OperationDevice, type OperationRegistry, settledResult, type ToolInvocation } from './operations'
 
 // Camera Capture service: single, fixed-count, and loop acquisitions of one camera, run on the server through
 // the toolkit's CameraCapturer under the process-wide operation registry, so the camera stays held for the
@@ -37,7 +37,10 @@ import { type OperationRegistry, settledResult, type ToolInvocation } from './op
 // capture: while a frame of a camera is being decoded, only the newest of the frames arriving meanwhile is
 // kept for decoding next, so a fast loop previews fewer frames than it saves. Exposure and delay times are
 // in seconds in requests and microseconds in progress. The mount, focuser, filter wheel and rotator a request
-// names by id on the connection of the camera are snooped into the frame headers, never acquired. A filename template may
+// names, each by its own connection and device ids, are snooped into the frame headers, never acquired; a header
+// composed by the toolkit (Alpaca) reads them on any connection, while an INDI driver only snoops devices of its own
+// server. The filter, pier side, and rotator a frame record keeps are read from those devices wherever they are, never
+// from the header. A filename template may
 // place frames in folders under the directory and name them by the request's object, the snooped filter and pier side, the
 // exposure, gain, and sensor temperature; a frame number another file already has moves the numbering past the highest
 // number of its folder. The object names the frame in its record, never in the file.
@@ -120,14 +123,14 @@ export type CaptureSettings = Pick<CameraCaptureStart, 'exposureMode' | 'count' 
 // Devices whose state the driver of a camera stamps into the frame headers, by exact device id on the connection of
 // the camera. A device that is absent, or an id the connection does not have, is not snooped.
 export interface CaptureSnoop {
-	// Id of the mount.
-	readonly mount?: string
-	// Id of the focuser.
-	readonly focuser?: string
-	// Id of the filter wheel.
-	readonly wheel?: string
-	// Id of the rotator.
-	readonly rotator?: string
+	// Mount, on its own connection.
+	readonly mount?: OperationDevice
+	// Focuser, on its own connection.
+	readonly focuser?: OperationDevice
+	// Filter wheel, on its own connection.
+	readonly wheel?: OperationDevice
+	// Rotator, on its own connection.
+	readonly rotator?: OperationDevice
 }
 
 // Request of a capture, as its session keeps it. exposureTime and delay are in seconds.
@@ -620,17 +623,21 @@ function fillName(part: string, values: Readonly<Record<string, string>>) {
 	return sanitizeFileName(part.replaceAll(/\{(\w+)\}/g, (placeholder, key: string) => values[key] ?? placeholder))
 }
 
-// Returns the names of the devices a request snoops on the connection of its camera, as the capture request of the
-// toolkit names them; an id the connection does not have resolves to no device.
-export function snoopedDevices(devices: DeviceRegistry, camera: Camera, snoop: CaptureSnoop | undefined): Pick<CameraCaptureStart, 'mount' | 'focuser' | 'wheel' | 'rotator'> {
-	const client = camera[CLIENT]
-
+// Returns the devices a request snoops, each on its own connection, as the capture request of the toolkit takes them; a
+// device whose connection is closed or does not have it resolves to none.
+export function snoopedDevices(context: Pick<DeviceContext, 'devices' | 'client'>, snoop: CaptureSnoop | undefined): Pick<CameraCaptureStart, 'mount' | 'focuser' | 'wheel' | 'rotator'> {
 	return {
-		mount: snoop?.mount && devices.get(client, snoop.mount, 'mount')?.name,
-		focuser: snoop?.focuser && devices.get(client, snoop.focuser, 'focuser')?.name,
-		wheel: snoop?.wheel && devices.get(client, snoop.wheel, 'wheel')?.name,
-		rotator: snoop?.rotator && devices.get(client, snoop.rotator, 'rotator')?.name,
+		mount: snoopedDevice(context, 'mount', snoop?.mount),
+		focuser: snoopedDevice(context, 'focuser', snoop?.focuser),
+		wheel: snoopedDevice(context, 'wheel', snoop?.wheel),
+		rotator: snoopedDevice(context, 'rotator', snoop?.rotator),
 	}
+}
+
+// Returns a snooped device of a managed type on its own connection, or undefined without one, when its connection is
+// closed, or when it does not have the device.
+export function snoopedDevice<T extends 'mount' | 'focuser' | 'wheel' | 'rotator'>(context: Pick<DeviceContext, 'devices' | 'client'>, type: T, device: OperationDevice | undefined) {
+	return device && findDevice(context, device.connectionId, type, device.deviceId)
 }
 
 // Returns a capture listener that follows the progress of the frame being exposed for an operation that takes its own
@@ -694,8 +701,6 @@ export class CameraCaptures implements Disposable {
 	) {
 		this.#capturer = new CameraCapturer(devices.cameras, operations.arbiter, {
 			capturesDir,
-			// The mount, focuser, filter wheel and rotator a request names are snooped into the frame headers.
-			devices: { mount: devices.mounts, focuser: devices.focusers, wheel: devices.wheels, rotator: devices.rotators },
 			frameGraceTime: FRAME_TRANSFER_TIMEOUT,
 			quiesceTimeout: FRAME_TRANSFER_TIMEOUT,
 			publish: (frame, _, camera) => this.#published(frame, camera),
@@ -800,13 +805,12 @@ export class CameraCaptures implements Disposable {
 	}
 
 	// Returns the failure of a LIGHT capture whose snooped mount the Mount Limits stopped at a limit, or undefined.
-	#stoppedMount({ session: { request, connectionId }, camera }: ActiveCapture): FailedOperationResult | undefined {
-		const mountId = request.snoop?.mount
-		if (request.frameType !== 'LIGHT' || mountId === undefined || !this.mountLimits) return undefined
-		const limit = this.mountLimits.stoppedAt(connectionId, mountId)
+	#stoppedMount({ session: { request } }: ActiveCapture): FailedOperationResult | undefined {
+		const snooped = request.snoop?.mount
+		if (request.frameType !== 'LIGHT' || snooped === undefined || !this.mountLimits) return undefined
+		const limit = this.mountLimits.stoppedAt(snooped.connectionId, snooped.deviceId)
 		if (limit === undefined) return undefined
-		const client = camera[CLIENT]
-		const mount = client && this.devices.device(client, 'mount', mountId)
+		const mount = snoopedDevice(this, 'mount', snooped)
 		return failedOperationResult('unexpectedState', `${mount?.name ?? 'The mount'} stopped tracking at a limit: it pointed ${limit}`)
 	}
 
@@ -943,7 +947,7 @@ export class CameraCaptures implements Disposable {
 			frameFormat: request.frameFormat,
 			autoSave: saving,
 			transferFormat: request.output.format,
-			...snoopedDevices(this.devices, camera, request.snoop),
+			...snoopedDevices(this, request.snoop),
 		}
 
 		const capture: ActiveCapture = {
@@ -1258,10 +1262,9 @@ export class CameraCaptures implements Disposable {
 	async #framePath(capture: ActiveCapture, { generation, time, camera }: CameraFramePathRequest) {
 		const { output, frameType, object, exposureTime, gain, offset, binX, binY, frameFormat, snoop } = capture.session.request
 		const template = output.filenameTemplate ?? DEFAULT_FILENAME_TEMPLATE
-		const client = camera[CLIENT]
-		const wheel = client && snoop?.wheel ? this.devices.device(client, 'wheel', snoop.wheel) : undefined
-		const mount = client && snoop?.mount ? this.devices.device(client, 'mount', snoop.mount) : undefined
-		const rotator = client && snoop?.rotator ? this.devices.device(client, 'rotator', snoop.rotator) : undefined
+		const wheel = snoopedDevice(this, 'wheel', snoop?.wheel)
+		const mount = snoopedDevice(this, 'mount', snoop?.mount)
+		const rotator = snoopedDevice(this, 'rotator', snoop?.rotator)
 		const filter = wheel?.connected ? slotName(wheel, wheel.position) : undefined
 		const used: FrameCaptureInput = {
 			...(object && { object }),
@@ -1271,7 +1274,7 @@ export class CameraCaptures implements Disposable {
 			gain,
 			offset,
 			readoutMode: frameFormat || camera.frameFormat || '',
-			...(rotator?.connected && { rotator: { device: { connectionId: capture.session.connectionId, deviceId: rotator.id }, angle: rotator.angle.value } }),
+			...(rotator?.connected && snoop?.rotator && { rotator: { device: snoop.rotator, angle: rotator.angle.value } }),
 		}
 		const fields = {
 			camera: camera.name,

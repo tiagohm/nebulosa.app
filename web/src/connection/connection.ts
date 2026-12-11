@@ -245,6 +245,19 @@ export async function connect(state: ConnectionState, connection: Connection) {
 	}
 }
 
+// Opens the server connections of several saved connections, one after the other, since the tab sends one request at a
+// time. A failure of one is stored under its id in state.errors and never keeps the next from opening.
+export async function connectAll(state: ConnectionState, connections: readonly Connection[]) {
+	for (const connection of connections) {
+		if (serverOf(state.servers, connection) === undefined) await connect(state, connection)
+	}
+}
+
+// Returns the saved connections of the given ids, in their order, leaving out an id no longer saved.
+export function profileConnections<C extends { readonly id: string }>(connections: readonly C[], ids: readonly string[]): C[] {
+	return ids.flatMap((id) => connections.find((c) => c.id === id) ?? [])
+}
+
 // Closes the server connection of a saved connection, for every tab sharing it. A connection the server
 // no longer has (404) is treated as closed. Unless forced, a close the server refuses because work still depends on the
 // connection is kept in state.guarded with that work, for the operator to confirm; any other failure is stored under the

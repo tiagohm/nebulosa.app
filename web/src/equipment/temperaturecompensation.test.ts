@@ -2,14 +2,13 @@ import { describe, expect, test } from 'bun:test'
 import type { DeviceStateMap, DeviceSummary, ManagedDeviceType } from 'api'
 import { proxy } from 'valtio'
 import { type ControlStates, newControlRuntime } from '../equipment-control/control'
-import { activeProfile, activeSetup, assignEquipment, newProfile, type ProfileState, selectConnection } from '../profile/profile'
+import { activeProfile, activeSetup, assignEquipment, newProfile, type ProfileState } from '../profile/profile'
 import { DEFAULT_TEMPERATURE_COMPENSATION } from '../profile/schema'
 import { deviceTemperature, setTemperatureCompensation, setupTemperatureCompensation, temperatureCompensationEntry, temperatureSourceDevice, temperatureSources, usableTemperatureCompensation } from './temperaturecompensation'
 
 function load() {
 	const state = proxy<ProfileState>({ profiles: [newProfile('Default')], activeId: '', open: false })
 	state.activeId = state.profiles[0].id
-	selectConnection(state, 'c')
 	assignEquipment(state, 'FOCUSER', 'focuser')
 	return state
 }

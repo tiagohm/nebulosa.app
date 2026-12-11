@@ -87,7 +87,7 @@ test('Safety arms and followers on a device of the connection depend on it', asy
 	const camera = simulator.byType('camera')
 	const monitor = simulator.byType('safetyMonitor')
 	const name = (device: OperationDevice) => simulator.devices.find((d) => d.id === device.deviceId)!.name
-	const arm = { armId: 'a', connectionId: id, anchor: mount, devices: { mount, cameras: [camera] }, sources: [{ type: 'safetyMonitor', deviceId: monitor.deviceId }] } as unknown as SafetyArm
+	const arm = { armId: 'a', connectionId: id, anchor: mount, devices: { mount, cameras: [camera] }, sources: [{ type: 'safetyMonitor', ...monitor }] } as unknown as SafetyArm
 	const slaving = { connectionId: id, deviceId: dome.deviceId, mount, cameras: [camera] } as unknown as DomeSlaving
 	const compensation = { connectionId: id, deviceId: focuser.deviceId, request: { camera, source: { ...focuser, type: 'focuser' } } } as unknown as FocusCompensation
 	const flip = { connectionId: id, deviceId: mount.deviceId } as unknown as MeridianFlipMonitor

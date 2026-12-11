@@ -3,6 +3,9 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import type { Camera } from 'nebulosa/src/devices/indi/device'
+import { ClientSimulator } from 'nebulosa/src/devices/indi/simulator/client'
+import { RotatorSimulator } from 'nebulosa/src/devices/indi/simulator/rotator'
+import { WheelSimulator } from 'nebulosa/src/devices/indi/simulator/wheel'
 import { failedOperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { DEFAULT_CAMERA_CAPTURE_START } from 'nebulosa/src/observation/capture/types'
@@ -221,11 +224,17 @@ test('snoops the mount, focuser, filter wheel and rotator a request names by id,
 	const ids = (type: string) => devices.find((device) => device.type === type)!.id
 	const device = (type: string) => manager.devices.get(client, ids(type))
 
-	expect(captures.start(id, cameraId, request({ output: { mode: 'preview-only', format: 'FITS' }, snoop: { mount: ids('mount'), focuser: ids('focuser'), wheel: ids('wheel'), rotator: ids('rotator') } })).status).toBe(202)
+	expect(
+		captures.start(
+			id,
+			cameraId,
+			request({ output: { mode: 'preview-only', format: 'FITS' }, snoop: { mount: { connectionId: id, deviceId: ids('mount') }, focuser: { connectionId: id, deviceId: ids('focuser') }, wheel: { connectionId: id, deviceId: ids('wheel') }, rotator: { connectionId: id, deviceId: ids('rotator') } } }),
+		).status,
+	).toBe(202)
 	await waitUntil(ended)
 	expect(snoop).toHaveBeenLastCalledWith(camera, device('mount'), device('focuser'), device('wheel'), device('rotator'))
 
-	expect(captures.start(id, cameraId, request({ output: { mode: 'preview-only', format: 'FITS' }, snoop: { mount: 'unknown' } })).status).toBe(202)
+	expect(captures.start(id, cameraId, request({ output: { mode: 'preview-only', format: 'FITS' }, snoop: { mount: { connectionId: id, deviceId: 'unknown' } } })).status).toBe(202)
 	await waitUntil(() => snoop.mock.calls.length === 2)
 	expect(snoop).toHaveBeenLastCalledWith(camera, undefined, undefined, undefined, undefined)
 	snoop.mockRestore()
@@ -285,7 +294,7 @@ test('a template names a frame by the filter and the pier side of the devices th
 	await waitUntil(() => wheel.connected && wheel.count > 0 && mount.connected)
 	const directory = mkdtempSync(join(root, 'snooped-'))
 
-	captures.start(id, cameraId, request({ snoop: { wheel: wheelId, mount: mountId }, output: { mode: 'preview-save', directory, filenameTemplate: '{filter}_{pierSide}_{seq}', format: 'FITS' } }))
+	captures.start(id, cameraId, request({ snoop: { wheel: { connectionId: id, deviceId: wheelId }, mount: { connectionId: id, deviceId: mountId } }, output: { mode: 'preview-save', directory, filenameTemplate: '{filter}_{pierSide}_{seq}', format: 'FITS' } }))
 	await waitUntil(ended)
 	const side = mount.pierSide === 'EAST' || mount.pierSide === 'WEST' ? mount.pierSide : ''
 	expect(readdirSync(directory)).toEqual([sanitizeFileName(`${slotName(wheel, wheel.position)}_${side}_0001`) + '.fit'])
@@ -325,7 +334,7 @@ test('a saved light records what its capture used, the rotator by its equipment 
 	await waitUntil(() => camera.connected && camera.frame.width.max > 0 && wheel.connected && wheel.count > 0 && rotator.connected && operations.available(camera))
 
 	const before = Date.now()
-	captures.start(id, cameraId, request({ exposureMode: 'fixed', count: 2, gain: 30, offset: 5, binX: 2, binY: 2, object: 'M 42', snoop: { wheel: wheelId, rotator: rotatorId } }))
+	captures.start(id, cameraId, request({ exposureMode: 'fixed', count: 2, gain: 30, offset: 5, binX: 2, binY: 2, object: 'M 42', snoop: { wheel: { connectionId: id, deviceId: wheelId }, rotator: { connectionId: id, deviceId: rotatorId } } }))
 	await waitUntil(() => frameRegistry.lights('camera-equipment', before).length === 2, 30000)
 
 	const lights = frameRegistry.lights('camera-equipment', before)
@@ -337,6 +346,46 @@ test('a saved light records what its capture used, the rotator by its equipment 
 	// Without a preview, the registry learns of a saved frame only through its write, which carries what the capture used.
 	frameRegistry.written({ sessionId: 'skipped', generation: 1, connectionId: id, deviceId: cameraId, cameraName: camera.name, time: Date.now(), frameType: 'LIGHT', path: join(root, 'skipped.fit') }, 'saved', { binX: 1, binY: 1, gain: 0, offset: 0, readoutMode: '' })
 	expect(frameRegistry.lights('camera-equipment', before).find((light) => light.frameId === 'skipped:1')?.capture).toEqual({ binX: 1, binY: 1, gain: 0, offset: 0, readoutMode: '' })
+}, 60000)
+
+test('a light records the filter and rotator of devices on another connection than its camera', async () => {
+	const manager = new ConnectionManager()
+	disposables.push(manager)
+	const { id } = await manager.connect({ type: 'SIMULATOR' })
+	const client = manager.client(id)!
+	// A second connection holding the filter wheel and the rotator, beside the camera's.
+	const remote = new ClientSimulator('remote', manager.devices.handler)
+	manager.devices.attach(remote, 'remote')
+	disposables.push({ [Symbol.dispose]: () => remote[Symbol.dispose]() })
+	void [new WheelSimulator('Remote Wheel', remote), new RotatorSimulator('Remote Rotator', remote)]
+	const resolve = (connectionId: string) => (connectionId === 'remote' ? remote : manager.client(connectionId))
+	const operations = new OperationRegistry(manager.devices, () => {})
+	disposables.push(operations)
+	const images = new ImageStore()
+	const database = AppDatabase.memory()
+	insertEquipment(database, 'camera-equipment', 'camera')
+	insertEquipment(database, 'rotator-equipment', 'rotator')
+	const cameraId = manager.devices.list(client).find((device) => device.type === 'camera')!.id
+	await waitUntil(() => manager.devices.list(remote).length >= 2)
+	const remoteId = (type: string) => manager.devices.list(remote).find((device) => device.type === type)!.id
+	const [wheelId, rotatorId] = [remoteId('wheel'), remoteId('rotator')]
+	const equipment = { ...NO_EQUIPMENT, resolvedEquipment: ({ connectionId, deviceId }: { readonly connectionId: string; readonly deviceId: string }) => (deviceId === cameraId ? 'camera-equipment' : connectionId === 'remote' && deviceId === rotatorId ? 'rotator-equipment' : undefined) }
+	const frameRegistry = new CaptureFrameRegistry(images, () => {}, { database, connected: () => true, equipment })
+	disposables.push(frameRegistry)
+	const captures = new CameraCaptures(manager.devices, resolve, operations, images, frameRegistry, () => {}, mkdtempSync(join(root, 'default-')))
+	disposables.push(captures)
+	manager.devices.switch(client, cameraId, true)
+	for (const deviceId of [wheelId, rotatorId]) manager.devices.switch(remote, deviceId, true)
+	const camera = manager.devices.camera(client, cameraId)!
+	const wheel = manager.devices.device(remote, 'wheel', wheelId)!
+	const rotator = manager.devices.device(remote, 'rotator', rotatorId)!
+	await waitUntil(() => camera.connected && camera.frame.width.max > 0 && wheel.connected && wheel.count > 0 && rotator.connected && operations.available(camera))
+
+	const before = Date.now()
+	captures.start(id, cameraId, request({ snoop: { wheel: { connectionId: 'remote', deviceId: wheelId }, rotator: { connectionId: 'remote', deviceId: rotatorId } } }))
+	await waitUntil(() => frameRegistry.lights('camera-equipment', before).length === 1, 30000)
+
+	expect(frameRegistry.lights('camera-equipment', before)[0].capture).toMatchObject({ filter: slotName(wheel, wheel.position), rotator: { equipmentId: 'rotator-equipment', angle: rotator.angle.value } })
 }, 60000)
 
 test('a failed write fails the capture, marks the frame file as failed, and leaves no file', async () => {
@@ -792,7 +841,7 @@ test('a light capture whose snooped mount was stopped at a limit fails before it
 
 	const preview = { mode: 'preview-only', format: 'FITS' } as const
 	const generations: number[] = []
-	const loop = admitted(captures, id, cameraId, request({ exposureMode: 'loop', snoop: { mount: mountId }, output: preview }), {
+	const loop = admitted(captures, id, cameraId, request({ exposureMode: 'loop', snoop: { mount: { connectionId: id, deviceId: mountId } }, output: preview }), {
 		beforeFrame: ({ generation }) => {
 			generations.push(generation)
 			if (generation === 2) stopped = 'below the horizon of Home (32.0° at azimuth 112.0°)'
@@ -802,7 +851,7 @@ test('a light capture whose snooped mount was stopped at a limit fails before it
 	expect(await loop.ended).toMatchObject({ phase: 'failed', reason: 'unexpectedState', error: `${mount.name} stopped tracking at a limit: it pointed below the horizon of Home (32.0° at azimuth 112.0°)`, captured: 1 })
 
 	// A dark takes no light, and a capture that snoops no mount knows of none.
-	expect(await admitted(captures, id, cameraId, request({ frameType: 'DARK', snoop: { mount: mountId }, output: preview })).ended).toMatchObject({ phase: 'completed', captured: 1 })
+	expect(await admitted(captures, id, cameraId, request({ frameType: 'DARK', snoop: { mount: { connectionId: id, deviceId: mountId } }, output: preview })).ended).toMatchObject({ phase: 'completed', captured: 1 })
 	expect(await admitted(captures, id, cameraId, request({ output: preview })).ended).toMatchObject({ phase: 'completed', captured: 1 })
 })
 
@@ -822,7 +871,7 @@ test('a light capture whose mount a limit stopped while a gate of the capturer w
 	})
 
 	const directory = mkdtempSync(join(root, 'limit-gated-'))
-	const capture = admitted(captures, id, cameraId, request({ snoop: { mount: mountId }, output: { mode: 'preview-save', directory, format: 'FITS' } }))
+	const capture = admitted(captures, id, cameraId, request({ snoop: { mount: { connectionId: id, deviceId: mountId } }, output: { mode: 'preview-save', directory, format: 'FITS' } }))
 	expect(await capture.ended).toMatchObject({ phase: 'failed', reason: 'unexpectedState', error: expect.stringContaining('stopped tracking at a limit'), captured: 0, saved: 0 })
 	expect(readdirSync(directory)).toEqual([])
 })

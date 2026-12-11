@@ -9,7 +9,7 @@ import { focusCompensationKey, focusCompensationState } from '../equipment-contr
 import { roleDevice, roleStatus } from '../equipment/equipment'
 import { equipmentOf, inventoryState } from '../equipment/inventory'
 import { roleBadge, roleDefinition, roleIcon } from '../equipment/roles'
-import { useActiveServerId, useWatchedDevices } from '../equipment/useEquipment'
+import { useActiveServerIds, useClosedEquipment, useWatchedDevices } from '../equipment/useEquipment'
 import { useActiveSite, useDisplayZone } from '../location/useLocation'
 import { notificationsState } from '../notifications/notifications'
 import { operationsState } from '../operations'
@@ -123,7 +123,7 @@ export function StatusBar() {
 	const [fitted, setFitted] = useState<FittedBar>()
 	const [fittedClocks, setFittedClocks] = useState<ReadonlySet<string>>()
 	const [, setFooterWidth] = useState(0)
-	const serverId = useActiveServerId()
+	const serverIds = useActiveServerIds()
 	const profiles = useSnapshot(profileState)
 	const { server: link } = useSnapshot(notificationsState)
 	const { operations: known } = useSnapshot(operationsState)
@@ -140,6 +140,7 @@ export function StatusBar() {
 	const ephemerisOffline = useSnapshot(spiceKernelsState).snapshot?.offline === true
 	const abortable = useOperationAbortable()
 	const devices = useWatchedDevices()
+	const closed = useClosedEquipment()
 	const profile = activeProfile(profiles)
 	const setup = activeSetup(profile)
 	const observer = useActiveSite()
@@ -150,7 +151,7 @@ export function StatusBar() {
 	const timeZone = useDisplayZone(observer).zone
 	const mount = roleDevice(setup, 'MOUNT', devices)
 	const mainCamera = roleDevice(setup, 'MAIN_CAMERA', devices)
-	const running = scopedRunningOperations(known, serverId)
+	const running = scopedRunningOperations(known, serverIds)
 	const mountState = watchedDeviceState(control, 'mount', mount)
 	const monitor = mount ? meridianFlip.monitors[monitorKey(mount.connectionId, mount.id)] : undefined
 	const { equipment } = useSnapshot(inventoryState)
@@ -160,20 +161,20 @@ export function StatusBar() {
 	const flip = mount ? latestExecution(meridianFlipExecutor, mount.connectionId, mount.id) : undefined
 	const executor = mount && { step: flip?.state === 'running' && flip.step ? MERIDIAN_FLIP_STEP_LABELS[flip.step] : undefined, armed: meridianFlipExecutor.arms[monitorKey(mount.connectionId, mount.id)] !== undefined, paused: capturePausedBy(flip, captures.sessions) }
 	const listeners = mount ? mountListeners(remoteControl.servers, mount.connectionId, mount.id) : []
-	const stackings = serverId === undefined ? [] : Object.values(liveStacking.sessions).filter((candidate) => candidate.connectionId === serverId)
+	const stackings = Object.values(liveStacking.sessions).filter((candidate) => serverIds.includes(candidate.connectionId))
 	const capture = activeCapture(captures.sessions, mainCamera)
 	const session = activeGuiding(guiding.sessions, roleDevice(setup, 'GUIDE_CAMERA', devices))
-	const errors = scopedDeviceErrors({ serverId, devices, control })
-	const warnings = scopedWarnings({ serverId, mount, mountState, observer })
+	const errors = scopedDeviceErrors({ serverIds, devices, control })
+	const warnings = scopedWarnings({ serverIds, mount, mountState, observer })
 	const selected = useSnapshot(skyState).selection !== undefined
-	const abort = mountAbortTarget({ link, serverId, watched: control.watched, mount, state: mountState, operations: running })
+	const abort = mountAbortTarget({ link, serverIds, watched: control.watched, mount, state: mountState, operations: running })
 	const online = link === 'online'
 	const chips: BarChip[] = []
 
-	// The devices of the setup are known only once the device list of the profile's open connection is.
-	for (const role of serverId !== undefined && !devices.loading ? CHIP_ROLES : []) {
+	// The devices of the setup are known only once the device lists of the profile's open connections are.
+	for (const role of serverIds.length > 0 && !devices.loading ? CHIP_ROLES : []) {
 		const preferences = statusChipPreferences(profile.settings, role)
-		const status = roleStatus(setup, role, devices)
+		const status = roleStatus(setup, role, devices, closed)
 		if (status === 'notSelected' || !chipShown(preferences.visible, status)) continue
 		const device = roleDevice(setup, role, devices)
 		const domeFollowing = role === 'DOME' && device !== undefined && domeSlaving.slavings[domeSlavingKey(device.connectionId, device.id)] !== undefined

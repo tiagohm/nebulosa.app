@@ -8,7 +8,7 @@ function device(hardwareId: string, connectionId = 'c', connected?: boolean): In
 }
 
 test('lists the watched connection, replaying the events received while it loads', async () => {
-	const state = proxy<IndiDirectoryState>({ devices: [], loading: false })
+	const state = proxy<IndiDirectoryState>({ watched: [], devices: [], loading: false })
 	const { promise, resolve } = Promise.withResolvers<Response>()
 	const urls: string[] = []
 	const request = ((url: string) => {
@@ -16,7 +16,7 @@ test('lists the watched connection, replaying the events received while it loads
 		return promise
 	}) as typeof fetch
 
-	watchIndiDirectory(state, 'c', request)
+	watchIndiDirectory(state, ['c'], request)
 	expect(state.loading).toBeTrue()
 	handleIndiDirectoryEvent(state, { type: 'indi:deviceAdded', device: device('relay') }, request)
 	handleIndiDirectoryEvent(state, { type: 'indi:deviceAdded', device: device('other', 'x') }, request)
@@ -37,12 +37,12 @@ test('lists the watched connection, replaying the events received while it loads
 })
 
 test('events received during a failed listing are never replayed onto a later one', async () => {
-	const state = proxy<IndiDirectoryState>({ devices: [], loading: false })
+	const state = proxy<IndiDirectoryState>({ watched: [], devices: [], loading: false })
 	const failed = Promise.withResolvers<Response>()
 	const answers = [failed.promise, Promise.resolve(Response.json([]))]
 	const request = (() => answers.shift()!) as unknown as typeof fetch
 
-	watchIndiDirectory(state, 'c', request)
+	watchIndiDirectory(state, ['c'], request)
 	handleIndiDirectoryEvent(state, { type: 'indi:deviceAdded', device: device('ghost') }, request)
 	failed.reject(new TypeError('fetch failed'))
 	await Bun.sleep(0)
@@ -52,7 +52,34 @@ test('events received during a failed listing are never replayed onto a later on
 })
 
 test('a refused listing lists no device', async () => {
-	const state = proxy<IndiDirectoryState>({ watched: 's', devices: [device('stale', 's')], loading: false })
+	const state = proxy<IndiDirectoryState>({ watched: ['s'], devices: [device('stale', 's')], loading: false })
 	await refreshIndiDirectory(state, () => Promise.resolve(Response.json({ error: 'no', code: 'notFound' }, { status: 404 })))
 	expect(state.devices).toEqual([])
+})
+
+test('lists every watched connection in its order, fetching only one newly watched and forgetting one left', async () => {
+	const state = proxy<IndiDirectoryState>({ watched: [], devices: [], loading: false })
+	const urls: string[] = []
+	const request = ((url: string) => {
+		urls.push(url)
+		return Promise.resolve(Response.json(url.includes('/d/') ? [device('focuser', 'd')] : [device('mount', 'e')]))
+	}) as typeof fetch
+
+	watchIndiDirectory(state, ['d'], request)
+	await Bun.sleep(0)
+	watchIndiDirectory(state, ['e', 'd'], request)
+	await Bun.sleep(0)
+
+	expect(urls).toEqual(['/api/connections/d/indi/devices', '/api/connections/e/indi/devices'])
+	expect(state.devices).toEqual([device('mount', 'e'), device('focuser', 'd')])
+
+	handleIndiDirectoryEvent(state, { type: 'indi:deviceAdded', device: device('relay', 'e') }, request)
+	expect(state.devices.map((d) => d.hardwareId)).toEqual(['mount', 'relay', 'focuser'])
+
+	handleIndiDirectoryEvent(state, { type: 'connection:close', id: 'e', cause: 'requested' }, request)
+	expect(state.devices).toEqual([device('focuser', 'd')])
+
+	watchIndiDirectory(state, ['e'], request)
+	expect(state.devices).toEqual([])
+	expect(urls).toHaveLength(2)
 })

@@ -91,13 +91,13 @@ function newWorkspaceSync(kept: unknown) {
 	return new WorkspaceSync(connectionState, profileState)
 }
 
-// Gives the Images workspace a camera tab for each connected camera of the watched connection, named after its equipment
+// Gives the Images workspace a camera tab for each connected camera of the watched connections, named after its equipment
 // (its driver name while it resolves to none) and ordered by the role it fills in the equipment setup of the active
 // profile (none before the workspace is read), and removes the tabs of the others.
 function syncCameraTabs() {
 	const profile = profileState.profiles.length > 0 ? activeProfile(profileState) : undefined
 	const setup = profile ? activeSetup(profile) : {}
-	const roleOf = (connectionId: string, equipmentId: string | undefined) => (connectionId === deviceState.watched && equipmentId !== undefined ? CAMERA_ROLES.find((role) => setup[role]?.equipmentId === equipmentId) : undefined)
+	const roleOf = (connectionId: string, equipmentId: string | undefined) => (deviceState.watched.includes(connectionId) && equipmentId !== undefined ? CAMERA_ROLES.find((role) => setup[role]?.equipmentId === equipmentId) : undefined)
 
 	const cameras = deviceState.devices.filter((device) => device.type === 'camera' && device.connected).map(({ connectionId, id, name, equipmentId }): CameraTabSource => ({ connectionId, id, name: equipmentOf(inventoryState.equipment, equipmentId)?.name ?? name, role: roleOf(connectionId, equipmentId) }))
 

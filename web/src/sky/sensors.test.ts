@@ -10,7 +10,7 @@ function camera(id: string, sensor = SENSOR): CameraCapabilities {
 	return { connectionId: 'a', id, name: id, connected: true, sensor, canAbort: true, exposing: false, frameFormats: [], frameFormat: '', transferFormats: [], canSetTemperature: false }
 }
 
-test('reads the sensors of the role cameras on the watched connection only', () => {
+test('reads the sensors of the role cameras on watched connections only', () => {
 	const runtime = proxy<SensorRuntime>({ cameras: {} })
 	const control = newControlRuntime()
 	control.states.camera = { main: camera('main'), guide: { ...camera('guide'), sensor: undefined } }
@@ -18,7 +18,7 @@ test('reads the sensors of the role cameras on the watched connection only', () 
 	watchSensors(runtime, { MAIN_CAMERA: { connectionId: 'a', id: 'main' }, GUIDE_CAMERA: { connectionId: 'a', id: 'guide' } })
 	expect(liveSensors(runtime, control)).toEqual({})
 
-	control.watched = 'a'
+	control.watched = ['a']
 	expect(liveSensors(runtime, control)).toEqual({ MAIN_CAMERA: SENSOR })
 
 	control.states.camera.guide = camera('guide')
@@ -28,7 +28,7 @@ test('reads the sensors of the role cameras on the watched connection only', () 
 test('a role whose camera changes or goes away drops its sensor', () => {
 	const runtime = proxy<SensorRuntime>({ cameras: {} })
 	const control = newControlRuntime()
-	control.watched = 'a'
+	control.watched = ['a']
 	control.states.camera = { main: camera('main') }
 
 	watchSensors(runtime, { MAIN_CAMERA: { connectionId: 'a', id: 'main' } })
@@ -42,7 +42,7 @@ test('a role whose camera changes or goes away drops its sensor', () => {
 test('a role takes what its device does not report from the sensor its equipment declares', () => {
 	const runtime = proxy<SensorRuntime>({ cameras: {} })
 	const control = newControlRuntime()
-	control.watched = 'a'
+	control.watched = ['a']
 	control.states.camera = { main: { ...camera('main'), sensor: undefined }, guide: camera('guide', { width: 1280, height: 960, pixelSize: 0 }) }
 	watchSensors(runtime, { MAIN_CAMERA: { connectionId: 'a', id: 'main' }, GUIDE_CAMERA: { connectionId: 'a', id: 'guide' } })
 	const setup = { MAIN_CAMERA: 'e1', GUIDE_CAMERA: 'e2' }
@@ -63,7 +63,7 @@ test('a role takes what its device does not report from the sensor its equipment
 test('a role whose camera reports nothing and whose equipment declares no sensor has none', () => {
 	const runtime = proxy<SensorRuntime>({ cameras: {} })
 	const control = newControlRuntime()
-	control.watched = 'a'
+	control.watched = ['a']
 	control.states.camera = { main: { ...camera('main'), sensor: undefined } }
 	watchSensors(runtime, { MAIN_CAMERA: { connectionId: 'a', id: 'main' } })
 

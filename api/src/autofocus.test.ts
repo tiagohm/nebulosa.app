@@ -235,7 +235,7 @@ describe('sessions', () => {
 		const snoop = spyOn(manager.devices.cameras, 'snoop')
 		const devices = manager.devices.list(client)
 		const device = (type: string) => devices.find((device) => device.type === type)!
-		const { sessionId } = await start(autoFocus, id, cameraId, request(focuserDevice, { snoop: { mount: device('mount').id, wheel: device('wheel').id, rotator: device('rotator').id } }))
+		const { sessionId } = await start(autoFocus, id, cameraId, request(focuserDevice, { snoop: { mount: { connectionId: id, deviceId: device('mount').id }, wheel: { connectionId: id, deviceId: device('wheel').id }, rotator: { connectionId: id, deviceId: device('rotator').id } } }))
 		await waitUntil(() => summary()?.state === 'measuring')
 		await autoFocus.stop(sessionId)
 		await waitUntil(ended)
@@ -415,9 +415,9 @@ describe('composition', () => {
 		await placed.admission.finished
 		const offsets = [0, 300, null]
 
-		expect(autoFocus.start(id, cameraId, request(focuserDevice, { snoop: { wheel: wheelId }, focusFilter: { slot: 2, offsets } })).status).toBe(422)
+		expect(autoFocus.start(id, cameraId, request(focuserDevice, { snoop: { wheel: { connectionId: id, deviceId: wheelId } }, focusFilter: { slot: 2, offsets } })).status).toBe(422)
 		expect(autoFocus.start(id, cameraId, request(focuserDevice, { focusFilter: { slot: 0, offsets } })).status).toBe(422)
-		const { sessionId } = await start(autoFocus, id, cameraId, { ...slow(focuserDevice), snoop: { wheel: wheelId }, focusFilter: { slot: 0, offsets }, restoreOnStop: true })
+		const { sessionId } = await start(autoFocus, id, cameraId, { ...slow(focuserDevice), snoop: { wheel: { connectionId: id, deviceId: wheelId } }, focusFilter: { slot: 0, offsets }, restoreOnStop: true })
 		await waitUntil(() => summary()?.state === 'exposing')
 
 		expect(wheel.position).toBe(0)
@@ -448,7 +448,7 @@ describe('composition', () => {
 			return moveTo(scope, device, position, options)
 		})
 
-		await start(autoFocus, id, cameraId, { ...slow(focuserDevice), snoop: { wheel: wheelId }, focusFilter: { slot: 0, offsets: [0, 300, null] }, restoreOnStop: true })
+		await start(autoFocus, id, cameraId, { ...slow(focuserDevice), snoop: { wheel: { connectionId: id, deviceId: wheelId } }, focusFilter: { slot: 0, offsets: [0, 300, null] }, restoreOnStop: true })
 		await waitUntil(ended)
 		spy.mockRestore()
 
@@ -497,7 +497,7 @@ describe('composition', () => {
 		await placed.admission.finished
 		const invocation = reserve(operations, camera, focuser, wheel)
 
-		const admitted = autoFocus.admit(id, cameraId, { ...slow(focuserDevice), snoop: { wheel: wheelId }, focusFilter: { slot: 0, offsets: [0, 300, null] }, restoreOnStop: true }, invocation)
+		const admitted = autoFocus.admit(id, cameraId, { ...slow(focuserDevice), snoop: { wheel: { connectionId: id, deviceId: wheelId } }, focusFilter: { slot: 0, offsets: [0, 300, null] }, restoreOnStop: true }, invocation)
 		if (!admitted.ok) throw new Error(admitted.error)
 		await waitUntil(() => summary()?.state === 'exposing')
 		expect(wheel.position).toBe(0)

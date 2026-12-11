@@ -1,7 +1,7 @@
 import type { MountSlewRequest, MountSlewResponse, MountState, OperationRecord, SkyObjectRef, SkyObserver } from 'api'
 import { nanoid } from 'nanoid'
 import { proxy } from 'valtio'
-import { type ControlRuntime, watchedDeviceState } from '../equipment-control/control'
+import { watchedDeviceState, type ControlView } from '../equipment-control/control'
 import { type ApiFetch, browserFetch, deviceUrl, jsonInit, responseError } from '../http'
 import { type OperationsState, runningOn } from '../operations'
 import { multiplyMatrixVector, writeEquatorialToHorizontalMatrix, writeRaDecUnitVector } from './celestial/geometry'
@@ -70,7 +70,7 @@ function sameMount(a: Pick<MountTarget, 'connectionId' | 'id'> | undefined, b: P
 }
 
 // Returns the runtime with the state the control runtime mirrors for its target.
-export function mountView(runtime: Readonly<MountRuntime>, control: Pick<ControlRuntime, 'watched' | 'states'>): MountView {
+export function mountView(runtime: Readonly<MountRuntime>, control: ControlView): MountView {
 	return { ...runtime, state: watchedDeviceState(control, 'mount', runtime.target) }
 }
 

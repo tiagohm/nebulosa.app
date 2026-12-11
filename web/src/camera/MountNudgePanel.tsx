@@ -315,7 +315,7 @@ function NudgeRemedy({ blocker, mount, connecting, parking }: NudgeRemedyProps) 
 		case 'connect':
 			return (
 				mount && (
-					<Button variant="secondary" className="self-start" disabled={connecting} title={connecting ? 'Connecting…' : undefined} onClick={() => void switchDevice(deviceState, mount.id, true)}>
+					<Button variant="secondary" className="self-start" disabled={connecting} title={connecting ? 'Connecting…' : undefined} onClick={() => void switchDevice(deviceState, { connectionId: mount.connectionId, deviceId: mount.id }, true)}>
 						{connecting ? 'Connecting…' : 'Connect'}
 					</Button>
 				)

@@ -42,7 +42,7 @@ export function focusOffsetTable(settings: Pick<ProfileSettings, 'focusOffsets'>
 }
 
 // Returns the table of the Filter Wheel and Focuser of the active setup of a profile; empty without either.
-export function setupFocusOffsetTable(profile: Pick<Profile, 'connectionId' | 'equipment' | 'settings'>): FocusOffsetTable {
+export function setupFocusOffsetTable(profile: Pick<Profile, 'equipment' | 'settings'>): FocusOffsetTable {
 	const setup = activeSetup(profile)
 	return focusOffsetTable(profile.settings, setup.FILTER_WHEEL?.equipmentId, setup.FOCUSER?.equipmentId)
 }
@@ -95,17 +95,17 @@ export function focusOffsetPreview(offsets: readonly (number | null)[], wheel: P
 	return `The focuser moves ${delta > 0 ? '+' : '−'}${Math.abs(delta)} steps.`
 }
 
-// Returns the focus offsets a filter change of the active setup sends, the focuser named on server (the id of the open
-// connection of the profile's saved connection) by the device of the Focuser among the devices of runtime, or undefined
-// without a server, a Focuser present, or an offset for the wheel it reports. The dark filter of the setup has none.
-export function setupFocusOffsets(profile: Pick<Profile, 'connectionId' | 'equipment' | 'settings'>, wheel: WheelSlots | undefined, server: string | undefined, runtime: Pick<DeviceView, 'devices'> = deviceState): FilterFocusOffsets | undefined {
+// Returns the focus offsets a filter change of the active setup sends, the focuser named by the device of the Focuser
+// among the devices of runtime, on its own connection, whatever connection the wheel is on, or undefined without a
+// Focuser present or an offset for the wheel it reports. The dark filter of the setup has none.
+export function setupFocusOffsets(profile: Pick<Profile, 'equipment' | 'settings'>, wheel: WheelSlots | undefined, runtime: Pick<DeviceView, 'devices'> = deviceState): FilterFocusOffsets | undefined {
 	const setup = activeSetup(profile)
 	const focuser = roleDevice(setup, 'FOCUSER', runtime)
-	if (!server || !focuser || !wheel) return undefined
+	if (!focuser || !wheel) return undefined
 	const table = setupFocusOffsetTable(profile)
 	const dark = setupDarkSlot(profile, wheel)
 	if (!hasFocusOffsets(table, wheel, dark)) return undefined
-	return { focuser: { connectionId: server, deviceId: focuser.id }, offsets: focusOffsetSnapshot(table, wheel, dark) }
+	return { focuser: { connectionId: focuser.connectionId, deviceId: focuser.id }, offsets: focusOffsetSnapshot(table, wheel, dark) }
 }
 
 // Returns the offsets of a table re-expressed so the slot reference reads 0, for display only; undefined when the

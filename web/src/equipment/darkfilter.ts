@@ -32,7 +32,7 @@ export function darkFilterEntry(settings: Pick<ProfileSettings, 'darkFilter'>, w
 
 // Returns the designation of the Filter Wheel of the active setup of a profile, or undefined without a wheel or a
 // designation.
-export function setupDarkFilter(profile: Pick<Profile, 'connectionId' | 'equipment' | 'settings'>): DarkFilterEntry | undefined {
+export function setupDarkFilter(profile: Pick<Profile, 'equipment' | 'settings'>): DarkFilterEntry | undefined {
 	return darkFilterEntry(profile.settings, activeSetup(profile).FILTER_WHEEL?.equipmentId)
 }
 
@@ -49,7 +49,7 @@ export function darkFilterRequest(entry: DarkFilterEntry | undefined, wheel: Whe
 }
 
 // Returns the usable dark slot of the active setup of a profile with the slots its wheel reports, 0-based, or undefined.
-export function setupDarkSlot(profile: Pick<Profile, 'connectionId' | 'equipment' | 'settings'>, wheel: WheelSlots | undefined): number | undefined {
+export function setupDarkSlot(profile: Pick<Profile, 'equipment' | 'settings'>, wheel: WheelSlots | undefined): number | undefined {
 	return darkFilterRequest(setupDarkFilter(profile), wheel)?.slot
 }
 

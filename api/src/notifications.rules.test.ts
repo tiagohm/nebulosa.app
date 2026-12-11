@@ -331,8 +331,8 @@ describe('safety', () => {
 
 	const NAMES: Readonly<Record<string, string>> = { mon: 'Cloud Watcher', rain: 'Rain Sensor', mnt: 'Mount' }
 	const classifier = new NotificationClassifier((_, deviceId) => NAMES[deviceId])
-	const cloud = { type: 'weather', deviceId: 'mon' } as const
-	const rain = { type: 'safetyMonitor', deviceId: 'rain' } as const
+	const cloud = { type: 'weather', connectionId: 'c', deviceId: 'mon' } as const
+	const rain = { type: 'safetyMonitor', connectionId: 'c', deviceId: 'rain' } as const
 
 	test('an unsafe episode is an error naming its sources, a complete shutdown a warning, and safe again an info', () => {
 		expect(classifier.classify(transition('unsafe', { sources: [rain] }))).toMatchObject([{ key: 'safety:a:1:unsafe', level: 'error', code: 'safety.unsafe', target: { kind: 'tool', tool: 'safety' }, source: { kind: 'safety', connectionId: 'c', deviceId: 'mnt' } }])

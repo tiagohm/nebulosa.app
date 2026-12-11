@@ -15,7 +15,7 @@ function arm(overrides: Partial<SafetyArm> = {}): SafetyArm {
 	return {
 		armId: 'a1',
 		connectionId: 'c',
-		sources: [{ type: 'safetyMonitor', deviceId: 'd', reading: 'safe', since: 0 }],
+		sources: [{ type: 'safetyMonitor', connectionId: 'c', deviceId: 'd', reading: 'safe', since: 0 }],
 		anchor: { connectionId: 'c', deviceId: 'mnt' },
 		anchorEquipmentId: 'e-mnt',
 		devices: { cameras: [] },
@@ -71,8 +71,8 @@ describe('mirror', () => {
 			urls.push(url)
 			return Promise.resolve(Response.json({ error: 'This observatory is already armed' }, { status: 409 }))
 		}
-		expect(await armSafety(state, 'e-mnt', 'c', { sources: [{ type: 'safetyMonitor', deviceId: 'd' }], cameras: [], policy: POLICY }, refused)).toBeFalse()
-		expect(urls).toEqual(['/api/connections/c/safety/arms'])
+		expect(await armSafety(state, 'e-mnt', { sources: [{ type: 'safetyMonitor', connectionId: 'c', deviceId: 'd' }], cameras: [], policy: POLICY }, refused)).toBeFalse()
+		expect(urls).toEqual(['/api/safety/arms'])
 		expect(state.errors['e-mnt']).toContain('already armed')
 
 		state.arms.a1 = arm()
@@ -142,7 +142,7 @@ describe('sources', () => {
 	// Control states of the watched connection: a judging station, a non-judging one, and a monitor reading unsafe.
 	function control() {
 		const runtime = newControlRuntime()
-		runtime.watched = 'c'
+		runtime.watched = ['c']
 		runtime.states.weather.ws = { id: 'ws', connectionId: 'c', connected: true, hasSafety: true, safe: true }
 		runtime.states.weather.plain = { id: 'plain', connectionId: 'c', connected: true, hasSafety: false, safe: false }
 		runtime.states.safetyMonitor['ws-safety'] = { id: 'ws-safety', connectionId: 'c', connected: true, hasSafety: true, safe: true }
@@ -162,10 +162,10 @@ describe('sources', () => {
 			device('loose', 'safetyMonitor', true),
 		]
 		expect(safetySourceCandidates(devices, control(), [])).toEqual([
-			{ equipmentId: 'e-ws', name: 'WS', kind: 'weather', source: { type: 'weather', deviceId: 'ws' }, reading: 'safe' },
-			{ equipmentId: 'e-rain', name: 'RAIN', kind: 'safetyMonitor', source: { type: 'safetyMonitor', deviceId: 'rain' }, reading: 'unsafe' },
-			{ equipmentId: 'e-plain', name: 'PLAIN', kind: 'weather', source: { type: 'weather', deviceId: 'plain' }, reading: 'unjudged' },
-			{ equipmentId: 'e-dome', name: 'DOME-SAFETY', kind: 'safetyStatus', source: { type: 'safetyMonitor', deviceId: 'dome-safety' }, reading: 'safe' },
+			{ equipmentId: 'e-ws', name: 'WS', kind: 'weather', source: { type: 'weather', connectionId: 'c', deviceId: 'ws' }, reading: 'safe' },
+			{ equipmentId: 'e-rain', name: 'RAIN', kind: 'safetyMonitor', source: { type: 'safetyMonitor', connectionId: 'c', deviceId: 'rain' }, reading: 'unsafe' },
+			{ equipmentId: 'e-plain', name: 'PLAIN', kind: 'weather', source: { type: 'weather', connectionId: 'c', deviceId: 'plain' }, reading: 'unjudged' },
+			{ equipmentId: 'e-dome', name: 'DOME-SAFETY', kind: 'safetyStatus', source: { type: 'safetyMonitor', connectionId: 'c', deviceId: 'dome-safety' }, reading: 'safe' },
 		])
 	})
 
@@ -181,8 +181,8 @@ describe('sources', () => {
 		expect(resolveSafetySources([], candidates)).toEqual({ blocker: 'Choose a safety source.' })
 		expect(resolveSafetySources(['e-rain', 'e-ws'], candidates)).toEqual({
 			sources: [
-				{ type: 'safetyMonitor', deviceId: 'rain' },
-				{ type: 'weather', deviceId: 'ws' },
+				{ type: 'safetyMonitor', connectionId: 'c', deviceId: 'rain' },
+				{ type: 'weather', connectionId: 'c', deviceId: 'ws' },
 			],
 		})
 		expect(resolveSafetySources(['e-ws', 'e-gone'], candidates).blocker).toContain('not found')

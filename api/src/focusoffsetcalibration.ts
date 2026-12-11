@@ -25,7 +25,7 @@ import type { WheelCommands } from './wheels'
 // Body of POST /api/connections/:id/cameras/:deviceId/focus-offset-calibration.
 export interface FocusOffsetCalibrationRequest extends CommandRequest {
 	// Auto Focus of every run: its focuser, frames, detection, and routine; its snoop names the wheel whose filters are
-	// calibrated, a device of the camera's connection. A focus filter is never used, and every filter takes the exposure
+	// calibrated, on its own connection. A focus filter is never used, and every filter takes the exposure
 	// of capture.
 	readonly autoFocus: Omit<AutoFocusRequest, 'token' | 'focusFilter' | 'exposures'>
 	// Slot of the reference filter, 0-based.
@@ -228,8 +228,8 @@ export class FocusOffsetCalibrations {
 		const resolvedFocuser = resolveConnected(this, focuserDevice.connectionId, 'focuser', focuserDevice.deviceId, 'Focuser')
 		if (!resolvedFocuser.ok) return refusalResponse(resolvedFocuser)
 		if (snoop?.wheel === undefined) return errorResponse('The calibration needs the filter wheel of the camera', 422, 'invalidParameter')
-		const wheelDevice = { connectionId, deviceId: snoop.wheel }
-		const resolvedWheel = resolveConnected(this, connectionId, 'wheel', snoop.wheel, 'Filter wheel')
+		const wheelDevice = snoop.wheel
+		const resolvedWheel = resolveConnected(this, wheelDevice.connectionId, 'wheel', wheelDevice.deviceId, 'Filter wheel')
 		if (!resolvedWheel.ok) return refusalResponse(resolvedWheel)
 		const camera = resolvedCamera.device
 		const focuser = resolvedFocuser.device

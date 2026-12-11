@@ -13,9 +13,10 @@ Runtime ids are hashes of the endpoint, so they cannot carry that memory; equipm
 
 ## Relations
 
-- One inventory is shared by every profile, tab, and browser (see [Persistence and State](persistence-and-state.md)); an equipment setup refers to equipment per saved connection, and per-device forms and preferences belong to equipment, never to a role.
+- One inventory is shared by every profile, tab, and browser (see [Persistence and State](persistence-and-state.md)); an equipment setup refers to equipment per profile, whatever connection reaches it, and per-device forms and preferences belong to equipment, never to a role.
 - Each equipment lists the profiles that use it, which linking a device for a profile or assigning the equipment in one of its setups adds, for the listing of the Inventory only: an equipment and what is recorded against it stay shared by every profile, and removing a profile keeps its equipment.
 - A device is identified by a fingerprint of what its protocol guarantees: the Alpaca UniqueID, which the toolkit exposes as the unique id of a device; for INDI, the device name within a saved connection, so a connection opens a saved connection and remembers it; the device name for the simulator. Driver executable and version are evidence, not identity.
+- An identity remembers the saved connection it was last seen through, whatever its protocol, so an equipment absent from a profile's open connections is shown on the closed connection of the profile it is expected on.
 - [Capture Frames](capture-frames.md), [Live Stacking](live-stacking.md), the [Dark Library Wizard](dark-library-wizard.md), the [Flat Wizard](flat-wizard.md), [Guiding](guiding.md), [iPolar](ipolar.md), the [Mount Pointing Model](mount-pointing-model.md), [Target Centering](target-centering.md), [Auto Focus](auto-focus.md), and the focuser backlash record or look up the equipment of their devices on the server; the [Calibration Library](calibration-library.md) and [Image Stacking](image-stacking.md) record masters and frames against camera equipment.
 - A mount's declared limits hold it through the [Mount Limits](mount-limits.md).
 - A dome's declared enclosure, a roll-off roof with the mounts under it, holds the roof and those mounts through the interlocks of [Safety](safety.md), always in force.

@@ -147,16 +147,27 @@ export interface EquipmentAssignmentRef {
 	readonly role: EquipmentRole
 }
 
-// Returns the roles of every setup of every profile an equipment is assigned to, once per profile and role, in profile
+// Returns the roles of the setup of every profile an equipment is assigned to, once per profile and role, in profile
 // and role order.
-export function equipmentAssignments(profiles: readonly { readonly name: string; readonly equipment: { readonly [connectionId: string]: Readonly<EquipmentSetup> } }[], equipmentId: string): EquipmentAssignmentRef[] {
-	return profiles.flatMap((profile) => {
-		const setups = Object.values(profile.equipment)
-		return ROLES.filter(({ role }) => setups.some((setup) => setup[role]?.equipmentId === equipmentId)).map(({ role }) => ({ profile: profile.name, role }))
-	})
+export function equipmentAssignments(profiles: readonly { readonly name: string; readonly equipment: Readonly<EquipmentSetup> }[], equipmentId: string): EquipmentAssignmentRef[] {
+	return profiles.flatMap((profile) => ROLES.filter(({ role }) => profile.equipment[role]?.equipmentId === equipmentId).map(({ role }) => ({ profile: profile.name, role })))
 }
 
-// Returns the devices of the watched connection a new equipment may be linked to: the main device of each physical device
+// Returns the equipment expected on a closed connection of a profile, by equipment id: each equipment last seen through
+// one of the saved connections of the profile, given by connectionIds, that is closed (in closed), with that saved
+// connection's id. The identities of an equipment are listed the latest seen first.
+export function closedConnectionEquipment(equipment: readonly Pick<Equipment, 'id' | 'identities'>[], connectionIds: readonly string[], closed: readonly string[]): Record<string, string> {
+	const expected: Record<string, string> = {}
+
+	for (const { id, identities } of equipment) {
+		const last = identities.find((identity) => identity.savedConnectionId !== undefined)?.savedConnectionId
+		if (last !== undefined && connectionIds.includes(last) && closed.includes(last)) expected[id] = last
+	}
+
+	return expected
+}
+
+// Returns the devices of the watched connections a new equipment may be linked to: the main device of each physical device
 // that resolves to no equipment without conflict, in list order. A device whose resolution is not known yet is left out.
 export function unlinkedDevices<D extends Pick<DeviceSummary, 'connectionId' | 'hardwareId' | 'type'>>(devices: readonly D[], state: Pick<InventoryState, 'devices'>): D[] {
 	return devices.filter((d) => {

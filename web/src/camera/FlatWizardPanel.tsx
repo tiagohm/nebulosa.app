@@ -127,7 +127,7 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 	const coverAvailability = coverAssigned ? roleAvailability('COVER', cover, operations, coverState && !coverState.canPark ? 'The cover cannot be opened and closed.' : undefined) : undefined
 	const wheelState = wheelAssigned ? watchedDeviceState(control, 'wheel', wheel.device) : undefined
 	// Focus offsets of the setup applied with each filter change, holding the setup's Focuser.
-	const focus = wheelAssigned && wheel.device && wheelState?.connected ? setupFocusOffsets(profile, wheelState, wheel.device.connectionId) : undefined
+	const focus = wheelAssigned && wheel.device && wheelState?.connected ? setupFocusOffsets(profile, wheelState) : undefined
 	// Dark filter of the setup, which is never a flat filter.
 	const dark = wheelAssigned ? setupDarkSlot(profile, wheelState?.connected && wheelState.count > 0 ? wheelState : undefined) : undefined
 	const blocker = running ? undefined : flatWizardBlocker(availability, wheelAvailability, panelAvailability, settings, wheelState, coverAvailability, dark)

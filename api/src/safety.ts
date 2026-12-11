@@ -22,8 +22,9 @@ import type { ServerEvent } from './websocket'
 // one observatory, anchored to the mount it guards, or the dome when it guards no mount; it is armed explicitly with its
 // sources, the devices it guards (the mount, the dome or roll-off roof, the cover, and the cameras of the Equipment
 // Setup), and the policy the operator chose, and nothing re-arms it after a restart. The operator chooses the sources in
-// the Safety tool, since Safety only reads them; the devices a shutdown commands come from the Equipment Setup. A
-// connection closed on request disarms the arms on it; a lost one leaves them armed, reading unsafe.
+// the Safety tool, since Safety only reads them; the devices a shutdown commands come from the Equipment Setup. Sources
+// and guarded devices may each be on any open connection, each found on its own. A connection closed on request disarms
+// the arms that guard or read a device of it; a lost one leaves them armed, a source on it reading unsafe.
 //
 // A shutdown first takes the guarded devices back from whatever holds them, since a stop is a safety command: it stops
 // the guiding sessions on them cleanly, then cancels every operation holding one of them and revokes every reservation
@@ -62,7 +63,7 @@ export interface SafetyPolicy {
 	readonly warm?: WarmingPlan
 }
 
-// Devices an arm guards, on the connection of the arm.
+// Devices an arm guards, each on its own connection.
 export interface SafetyDevices {
 	// Mount, which parks.
 	readonly mount?: OperationDevice
@@ -77,12 +78,10 @@ export interface SafetyDevices {
 // Managed types a safety source may be: the devices that judge safety themselves.
 export type SafetySourceType = Extract<ManagedDeviceType, 'safetyMonitor' | 'weather'>
 
-// Safety source of an arm, on the connection of the arm.
-export interface SafetySourceRef {
+// Safety source of an arm, on its own connection.
+export interface SafetySourceRef extends OperationDevice {
 	// Managed type it is read as.
 	readonly type: SafetySourceType
-	// Exact id of the device.
-	readonly deviceId: string
 }
 
 // Safety source of an arm as published.
@@ -99,7 +98,7 @@ export interface SafetySource extends SafetySourceRef {
 	readonly reportedAt?: number
 }
 
-// Body of POST /api/connections/:id/safety/arms.
+// Body of POST /api/safety/arms.
 export interface SafetyArmRequest extends SafetyDevices {
 	// Sources the observatory watches, at least one, each a different physical device.
 	readonly sources: readonly SafetySourceRef[]
@@ -139,7 +138,7 @@ export interface SafetyStep {
 export interface SafetyArm {
 	// Id of this arming.
 	readonly armId: string
-	// Id of the open connection that provides the sources and the guarded devices.
+	// Id of the open connection of the anchor.
 	readonly connectionId: string
 	// Sources it watches, in the order they were armed.
 	readonly sources: readonly SafetySource[]
@@ -176,7 +175,7 @@ export interface SafetyArm {
 // - completed: a shutdown ended with every step done;
 // - incomplete: a shutdown ended with a step that failed or was skipped;
 // - unavailable: a source became unavailable or stale, which reads unsafe;
-// - disarmed: the observatory was disarmed because its connection was closed.
+// - disarmed: the observatory was disarmed because a connection of one of its devices or sources was closed on request.
 export type SafetyTransitionKind = 'unsafe' | 'safe' | 'completed' | 'incomplete' | 'unavailable' | 'disarmed'
 
 // Change of an armed observatory, kept in its history and published.
@@ -185,7 +184,7 @@ export interface SafetyTransition {
 	readonly transitionId: string
 	// Id of the arming.
 	readonly armId: string
-	// Id of the open connection of the arm.
+	// Id of the open connection of the anchor.
 	readonly connectionId: string
 	// Device the arm is anchored to, which names the observatory.
 	readonly anchor: OperationDevice
@@ -370,7 +369,6 @@ interface SourceEntry extends SafetySourceRef {
 // Armed observatory and what the service keeps of it.
 interface ArmEntry {
 	readonly armId: string
-	readonly connectionId: string
 	readonly sources: readonly SourceEntry[]
 	readonly anchor: OperationDevice
 	// Managed type of the anchor.
@@ -420,14 +418,29 @@ function guardedDevices({ mount, dome, cover, cameras }: SafetyDevices): Operati
 	return [mount, dome, cover, ...cameras].filter((device) => device !== undefined)
 }
 
+// Returns whether a device is the one a reference names.
+function sameDevice(a: OperationDevice, b: OperationDevice) {
+	return a.connectionId === b.connectionId && a.deviceId === b.deviceId
+}
+
+// Returns the key of a device by its connection and device ids, since device ids belong to their connection.
+function deviceKeyOf({ connectionId, deviceId }: OperationDevice) {
+	return `${connectionId}:${deviceId}`
+}
+
+// Returns whether an arm guards or reads a device of a connection.
+function involves({ anchor, devices, sources }: Pick<ArmEntry, 'anchor' | 'devices' | 'sources'>, connectionId: string) {
+	return [anchor, ...guardedDevices(devices), ...sources].some((device) => device.connectionId === connectionId)
+}
+
 // Returns whether two arms guard a device in common, by the ids they were armed with.
 function sharesDevice(a: SafetyDevices, b: SafetyDevices) {
 	const others = guardedDevices(b)
-	return guardedDevices(a).some((device) => others.some((other) => other.connectionId === device.connectionId && other.deviceId === device.deviceId))
+	return guardedDevices(a).some((device) => others.some((other) => sameDevice(other, device)))
 }
 
-// Returns the source of an arm on an open connection, absent when it is gone, and its facts now.
-function readSource(context: DeviceContext, connectionId: string, { type, deviceId }: SafetySourceRef): { readonly device?: Device; readonly facts: SafetySourceFacts } {
+// Returns the source of an arm on its open connection, absent when it is gone, and its facts now.
+function readSource(context: DeviceContext, { type, connectionId, deviceId }: SafetySourceRef): { readonly device?: Device; readonly facts: SafetySourceFacts } {
 	const device = findDevice(context, connectionId, type, deviceId)
 	if (!device) return { facts: { present: false, connected: false, hasSafety: false, safe: false } }
 	const liveness = (SAFETY_SOURCE_TYPES[type] as ((device: Device, devices: DeviceRegistry) => SafetyLiveness) | undefined)?.(device, context.devices)
@@ -435,8 +448,8 @@ function readSource(context: DeviceContext, connectionId: string, { type, device
 }
 
 // Returns the reference of a source.
-function sourceRef({ type, deviceId }: SafetySourceRef): SafetySourceRef {
-	return { type, deviceId }
+function sourceRef({ type, connectionId, deviceId }: SafetySourceRef): SafetySourceRef {
+	return { type, connectionId, deviceId }
 }
 
 // Returns the reason of a refusal or of a failed operation record.
@@ -471,19 +484,18 @@ export class SafetyService implements Disposable {
 		return { arms: Array.from(this.#arms.values(), (entry) => this.#arm(entry)) }
 	}
 
-	// Arms an observatory of an open connection with its sources, the devices it guards, and its policy, and responds 200
-	// with SafetyArm. Responds 404 for a closed connection or an unknown source, 422 noSource without a source, 409
-	// disconnected for a source not connected, 409 noSafety for a source that publishes no judgement, 422 duplicate for
-	// two sources that are the same physical device, 422 nothingGuarded with neither a mount nor a dome, and 409 conflict,
-	// with the arm, when another arm is anchored to the same mount, or dome without a mount. The guarded devices are not
-	// checked further. A source may be shared by several arms.
-	arm(connectionId: string, { sources, policy, ...devices }: SafetyArmRequest, now: number = Date.now()): Response {
-		if (!this.client(connectionId)) return errorResponse('Connection not found', 404, 'notFound' satisfies SafetyErrorCode)
+	// Arms an observatory with its sources, the devices it guards, and its policy, each on its own open connection, and
+	// responds 200 with SafetyArm. Responds 404 for an unknown source or one of a closed connection, 422 noSource without a
+	// source, 409 disconnected for a source not connected, 409 noSafety for a source that publishes no judgement, 422
+	// duplicate for two sources that are the same physical device, 422 nothingGuarded with neither a mount nor a dome, and
+	// 409 conflict, with the arm, when another arm is anchored to the same mount, or dome without a mount. The guarded
+	// devices are not checked further. A source may be shared by several arms.
+	arm({ sources, policy, ...devices }: SafetyArmRequest, now: number = Date.now()): Response {
 		if (sources.length === 0) return errorResponse('Choose at least one safety source', 422, 'noSource' satisfies SafetyErrorCode)
 		const keys = new Set<string>()
 
 		for (const source of sources) {
-			const device = findDevice(this, connectionId, source.type, source.deviceId)
+			const device = findDevice(this, source.connectionId, source.type, source.deviceId)
 			if (!device) return errorResponse(`Safety source ${source.deviceId} not found`, 404, 'notFound' satisfies SafetyErrorCode)
 			if (!device.connected) return errorResponse(`${device.name} is disconnected`, 409, 'disconnected' satisfies SafetyErrorCode)
 			if (!device.hasSafety) return errorResponse(`${device.name} does not judge safety`, 409, 'noSafety' satisfies SafetyErrorCode)
@@ -497,19 +509,19 @@ export class SafetyService implements Disposable {
 		if (!anchor) return errorResponse('Safety guards a mount or a dome', 422, 'nothingGuarded' satisfies SafetyErrorCode)
 
 		for (const armed of this.#arms.values()) {
-			if (armed.connectionId === connectionId && armed.anchor.deviceId === anchor.deviceId) return errorResponse('This observatory is already armed', 409, 'conflict' satisfies SafetyErrorCode, { arm: this.#arm(armed) })
+			if (sameDevice(armed.anchor, anchor)) return errorResponse('This observatory is already armed', 409, 'conflict' satisfies SafetyErrorCode, { arm: this.#arm(armed) })
 		}
 
 		const entries = sources.map((source): SourceEntry => {
-			const { device, facts } = readSource(this, connectionId, source)
-			const equipmentId = device && this.enclosures.equipment.equipmentOf(device, connectionId)
+			const { device, facts } = readSource(this, source)
+			const equipmentId = device && this.enclosures.equipment.equipmentOf(device, source.connectionId)
 			const reportedAt = facts.staleAfter !== undefined && facts.age !== undefined ? now - facts.age * 1000 : undefined
 			return { ...sourceRef(source), ...(equipmentId !== undefined && { equipmentId }), reading: readSafetySource(facts), since: now, ...(reportedAt !== undefined && { reportedAt }) }
 		})
 		const safe = combinedSafe(entries.map((entry) => entry.reading))
-		const anchorDevice = findDevice(this, connectionId, anchorType, anchor.deviceId)
-		const anchorEquipmentId = anchorDevice && this.enclosures.equipment.equipmentOf(anchorDevice, connectionId)
-		const entry: ArmEntry = { armId: Bun.randomUUIDv7(), connectionId, sources: entries, anchor, anchorType, ...(anchorEquipmentId !== undefined && { anchorEquipmentId }), devices, policy, policyRevision: 1, memory: armedSafety(safe, now), safe, steps: [], transitions: [] }
+		const anchorDevice = findDevice(this, anchor.connectionId, anchorType, anchor.deviceId)
+		const anchorEquipmentId = anchorDevice && this.enclosures.equipment.equipmentOf(anchorDevice, anchor.connectionId)
+		const entry: ArmEntry = { armId: Bun.randomUUIDv7(), sources: entries, anchor, anchorType, ...(anchorEquipmentId !== undefined && { anchorEquipmentId }), devices, policy, policyRevision: 1, memory: armedSafety(safe, now), safe, steps: [], transitions: [] }
 		this.#arms.set(entry.armId, entry)
 		this.#timer ??= setInterval(() => this.#tick(), this.options.tickInterval)
 		this.#publishArm(entry)
@@ -551,7 +563,7 @@ export class SafetyService implements Disposable {
 		if (action === 'unparkMount') return undefined
 
 		for (const entry of this.#arms.values()) {
-			if (entry.connectionId !== connectionId || entry.devices.dome?.deviceId !== deviceId) continue
+			if (!entry.devices.dome || !sameDevice(entry.devices.dome, { connectionId, deviceId })) continue
 			const opening = action === 'openShutter' || (action === 'unparkDome' && this.enclosures.roofOf(connectionId, deviceId) !== undefined)
 			if (opening && entry.memory.state !== 'safe') return 'The observatory reads unsafe: the enclosure stays closed until it is safe again'
 		}
@@ -560,8 +572,8 @@ export class SafetyService implements Disposable {
 	}
 
 	// Observes the events of the process: the readings of a source and its connection state evaluate every arm watching
-	// it, and a connection closed on request disarms the arms on it. A source that goes stale reports nothing; the tick
-	// catches it.
+	// it, and a connection closed on request disarms the arms that guard or read a device of it, while a lost one
+	// evaluates them. A source that goes stale reports nothing; the tick catches it.
 	consume(event: ServerEvent) {
 		switch (event.type) {
 			case 'safetyMonitor:updated':
@@ -574,7 +586,7 @@ export class SafetyService implements Disposable {
 				break
 			case 'connection:close':
 				for (const entry of Array.from(this.#arms.values())) {
-					if (entry.connectionId !== event.id) continue
+					if (!involves(entry, event.id)) continue
 					if (event.cause === 'requested') {
 						this.#transition(entry, 'disarmed')
 						this.#remove(entry)
@@ -602,7 +614,7 @@ export class SafetyService implements Disposable {
 	// Evaluates every arm that watches a device of a connection.
 	#evaluateWatching(connectionId: string, deviceId: string) {
 		for (const entry of this.#arms.values()) {
-			if (entry.connectionId === connectionId && entry.sources.some((source) => source.deviceId === deviceId)) this.#evaluate(entry)
+			if (entry.sources.some((source) => sameDevice(source, { connectionId, deviceId }))) this.#evaluate(entry)
 		}
 	}
 
@@ -614,10 +626,10 @@ export class SafetyService implements Disposable {
 		const lost: SafetySourceRef[] = []
 
 		for (const source of entry.sources) {
-			const { device, facts } = readSource(this, entry.connectionId, source)
+			const { device, facts } = readSource(this, source)
 			const reading = readSafetySource(facts)
 			// A present source names its equipment as it resolves now; a gone one keeps the last it resolved to.
-			const equipmentId = device ? this.enclosures.equipment.equipmentOf(device, entry.connectionId) : source.equipmentId
+			const equipmentId = device ? this.enclosures.equipment.equipmentOf(device, source.connectionId) : source.equipmentId
 			const reportedAt = facts.staleAfter !== undefined && facts.age !== undefined ? now - facts.age * 1000 : undefined
 
 			if (reading !== source.reading) {
@@ -639,8 +651,8 @@ export class SafetyService implements Disposable {
 		}
 
 		const safe = combinedSafe(entry.sources.map((source) => source.reading))
-		const anchor = findDevice(this, entry.connectionId, entry.anchorType, entry.anchor.deviceId)
-		const anchorEquipmentId = anchor ? this.enclosures.equipment.equipmentOf(anchor, entry.connectionId) : entry.anchorEquipmentId
+		const anchor = findDevice(this, entry.anchor.connectionId, entry.anchorType, entry.anchor.deviceId)
+		const anchorEquipmentId = anchor ? this.enclosures.equipment.equipmentOf(anchor, entry.anchor.connectionId) : entry.anchorEquipmentId
 		const { memory, shutdown } = evaluateSafety(entry.memory, safe, entry.policy, now)
 		changed ||= memory !== entry.memory || safe !== entry.safe || anchorEquipmentId !== entry.anchorEquipmentId
 		const previous = entry.memory.state
@@ -679,7 +691,6 @@ export class SafetyService implements Disposable {
 	// Shuts the observatory of an arm down, recording each step.
 	async #shutdown(entry: ArmEntry, episode: number) {
 		const policy = entry.policy
-		const { connectionId } = entry
 		const { mount, dome, cover, cameras } = entry.devices
 		const steps: SafetyStep[] = [{ kind: 'preempt', state: 'pending' }]
 		const parksDome = dome !== undefined && policy.parkDome && !this.enclosures.roofOf(dome.connectionId, dome.deviceId)
@@ -705,7 +716,7 @@ export class SafetyService implements Disposable {
 		const guarded: GuardedDevice[] = [...(mount ? [{ type: 'mount' as const, device: mount }] : []), ...(dome ? [{ type: 'dome' as const, device: dome }] : []), ...(cover ? [{ type: 'cover' as const, device: cover }] : []), ...cameras.map((device) => ({ type: 'camera' as const, device }))]
 
 		mark(0, 'running')
-		const held = await this.#preempt(connectionId, guarded)
+		const held = await this.#preempt(guarded)
 		mark(0, held.length === 0 ? 'done' : 'failed', held.length === 0 ? undefined : `Still held by another operation: ${held.join(', ')}`)
 
 		const owner = { id: `safety:${entry.armId}:${episode}`, kind: SAFETY_OWNER_KIND }
@@ -717,7 +728,7 @@ export class SafetyService implements Disposable {
 		for (const { type, device } of guarded) {
 			const found = findDevice(this, device.connectionId, type, device.deviceId)
 			const why = this.#leftOut(type, found)
-			if (why) left.set(device.deviceId, why)
+			if (why) left.set(deviceKeyOf(device), why)
 			else if (found) free.push(found)
 		}
 
@@ -739,10 +750,10 @@ export class SafetyService implements Disposable {
 					continue
 				}
 
-				const found = free.find((candidate) => candidate.id === device.deviceId)
+				const found = free.find((candidate) => candidate.id === device.deviceId && this.devices.connectionOf(candidate) === device.connectionId)
 
 				if (!found) {
-					const why = left.get(device.deviceId) ?? { state: 'failed', reason: 'The device could not be reserved' }
+					const why = left.get(deviceKeyOf(device)) ?? { state: 'failed', reason: 'The device could not be reserved' }
 					mark(index, why.state, why.reason)
 					continue
 				}
@@ -861,14 +872,14 @@ export class SafetyService implements Disposable {
 	// time ran out; a device that only moves or exposes is not held, and its step waits for it. Each stop, cancellation, and
 	// revocation is awaited only for what is left of the preemption time, so a cleanup that never ends cannot keep the
 	// steps from running. Returns the names of the devices still held.
-	async #preempt(connectionId: string, guarded: readonly GuardedDevice[]): Promise<string[]> {
+	async #preempt(guarded: readonly GuardedDevice[]): Promise<string[]> {
 		const devices = guarded.flatMap(({ type, device }) => findDevice(this, device.connectionId, type, device.deviceId) ?? [])
-		const ids = new Set(guarded.map(({ device }) => device.deviceId))
+		const guards = (device: OperationDevice | undefined) => device !== undefined && guarded.some((entry) => sameDevice(entry.device, device))
 		const { guiding } = this.commands
 		const deadline = performance.now() + this.options.preemptTimeout
 
 		for (const session of guiding.snapshot().sessions) {
-			const touches = session.camera.connectionId === connectionId && (ids.has(session.camera.deviceId) || (session.mount !== undefined && ids.has(session.mount.deviceId)))
+			const touches = guards(session.camera) || guards(session.mount)
 			if (session.active && touches) await within(guiding.stop(session.sessionId), deadline - performance.now(), 'safety: a guiding session could not be stopped')
 		}
 
@@ -893,7 +904,7 @@ export class SafetyService implements Disposable {
 	// Records a transition of an arm in an episode, the arm's current one by default, with the sources and steps involved,
 	// and publishes it.
 	#transition(entry: ArmEntry, kind: SafetyTransitionKind, { sources, steps }: { readonly sources?: readonly SafetySourceRef[]; readonly steps?: readonly SafetyStep[] } = {}, episode: number = entry.memory.episode) {
-		const transition: SafetyTransition = { transitionId: Bun.randomUUIDv7(), armId: entry.armId, connectionId: entry.connectionId, anchor: entry.anchor, kind, episode, at: Date.now(), ...(sources && { sources }), ...(steps && { steps }) }
+		const transition: SafetyTransition = { transitionId: Bun.randomUUIDv7(), armId: entry.armId, connectionId: entry.anchor.connectionId, anchor: entry.anchor, kind, episode, at: Date.now(), ...(sources && { sources }), ...(steps && { steps }) }
 		entry.transitions.push(transition)
 		if (entry.transitions.length > TRANSITION_HISTORY) entry.transitions.shift()
 		this.publish({ type: 'safety:transition', transition })
@@ -909,20 +920,20 @@ export class SafetyService implements Disposable {
 			this.#timer = undefined
 		}
 
-		this.publish({ type: 'safety:updated', armId: entry.armId, connectionId: entry.connectionId })
+		this.publish({ type: 'safety:updated', armId: entry.armId, connectionId: entry.anchor.connectionId })
 	}
 
 	// Publishes the state of an arm, when it is still armed.
 	#publishArm(entry: ArmEntry) {
 		if (this.#arms.get(entry.armId) !== entry) return
-		this.publish({ type: 'safety:updated', armId: entry.armId, connectionId: entry.connectionId, arm: this.#arm(entry) })
+		this.publish({ type: 'safety:updated', armId: entry.armId, connectionId: entry.anchor.connectionId, arm: this.#arm(entry) })
 	}
 
 	// Returns an arm as published.
 	#arm(entry: ArmEntry): SafetyArm {
-		const { armId, connectionId, anchor, anchorEquipmentId, devices, policy, policyRevision, safe, memory, tripped, steps, running } = entry
-		const sources = entry.sources.map(({ type, deviceId, equipmentId, reading, since, reportedAt }): SafetySource => ({ type, deviceId, ...(equipmentId !== undefined && { equipmentId }), reading, since, ...(reportedAt !== undefined && { reportedAt }) }))
-		return { armId, connectionId, sources, anchor, ...(anchorEquipmentId !== undefined && { anchorEquipmentId }), devices, policy, policyRevision, safe, state: memory.state, since: memory.since, episode: memory.episode, ...(tripped && { tripped }), shuttingDown: running !== undefined, steps }
+		const { armId, anchor, anchorEquipmentId, devices, policy, policyRevision, safe, memory, tripped, steps, running } = entry
+		const sources = entry.sources.map(({ type, connectionId, deviceId, equipmentId, reading, since, reportedAt }): SafetySource => ({ type, connectionId, deviceId, ...(equipmentId !== undefined && { equipmentId }), reading, since, ...(reportedAt !== undefined && { reportedAt }) }))
+		return { armId, connectionId: anchor.connectionId, sources, anchor, ...(anchorEquipmentId !== undefined && { anchorEquipmentId }), devices, policy, policyRevision, safe, state: memory.state, since: memory.since, episode: memory.episode, ...(tripped && { tripped }), shuttingDown: running !== undefined, steps }
 	}
 }
 
@@ -945,9 +956,10 @@ export function createSafetyRoutes(safety: SafetyService) {
 			// Every armed observatory; their changes arrive as safety:updated events.
 			GET: () => Response.json(safety.snapshot()),
 		},
-		'/api/connections/:id/safety/arms': {
-			// Arms an observatory of a connection with its sources, the devices it guards, and its policy (SafetyArmRequest).
-			POST: async (req) => safety.arm(req.params.id, (await req.json()) as SafetyArmRequest),
+		'/api/safety/arms': {
+			// Arms an observatory with its sources, the devices it guards, and its policy, each on its own connection
+			// (SafetyArmRequest).
+			POST: async (req) => safety.arm((await req.json()) as SafetyArmRequest),
 		},
 		'/api/safety/arms/:armId/disarm': {
 			// Disarms an observatory; idempotent, commands nothing.

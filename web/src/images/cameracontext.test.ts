@@ -3,18 +3,23 @@ import type { DeviceSummary } from 'api'
 import type { EquipmentSetup } from '../equipment/roles'
 import { cameraOperationContext } from './cameracontext'
 
-// Returns a connected device of the watched connection, resolved to the equipment eq-<id> unless told otherwise (none when
-// null).
-function device(id: string, type: DeviceSummary['type'], equipmentId: string | null = `eq-${id}`): DeviceSummary {
-	return { id, type, name: id, connected: true, connectionId: 'conn', hardwareId: id, interfaces: [], driver: { executable: '', version: '' }, ...(equipmentId !== null && { equipmentId }) }
+// Returns a connected device of a watched connection, conn unless told otherwise, resolved to the equipment eq-<id> unless
+// told otherwise (none when null).
+function device(id: string, type: DeviceSummary['type'], equipmentId: string | null = `eq-${id}`, connectionId = 'conn'): DeviceSummary {
+	return { id, type, name: id, connected: true, connectionId, hardwareId: id, interfaces: [], driver: { executable: '', version: '' }, ...(equipmentId !== null && { equipmentId }) }
 }
 
-const RUNTIME = { watched: 'conn', devices: [device('main', 'camera'), device('guide', 'camera'), device('spare', 'camera'), device('focuser', 'focuser'), device('mount', 'mount'), device('wheel', 'wheel'), device('st4', 'guideOutput')], pending: {}, errors: {} }
+// Reference of a device of the connection conn.
+function ref(deviceId: string) {
+	return { connectionId: 'conn', deviceId }
+}
+
+const RUNTIME = { watched: ['conn'], devices: [device('main', 'camera'), device('guide', 'camera'), device('spare', 'camera'), device('focuser', 'focuser'), device('mount', 'mount'), device('wheel', 'wheel'), device('st4', 'guideOutput')], pending: {}, errors: {} }
 
 const SETUP: EquipmentSetup = { MAIN_CAMERA: { equipmentId: 'eq-main' }, GUIDE_CAMERA: { equipmentId: 'eq-guide' }, FOCUSER: { equipmentId: 'eq-focuser' }, MOUNT: { equipmentId: 'eq-mount' }, FILTER_WHEEL: { equipmentId: 'eq-wheel' }, GUIDE_OUTPUT: { equipmentId: 'eq-st4' } }
 
-// Active profile working with the saved connection the watched server connection opened.
-const PROFILE = { connectionId: 'saved', equipment: { saved: SETUP } }
+// Active profile with its equipment setup.
+const PROFILE = { equipment: SETUP }
 
 // Returns the camera tab of a camera.
 function tab(deviceId: string, connectionId = 'conn') {
@@ -35,7 +40,7 @@ describe('camera operation context', () => {
 		expect(context.role).toBe('MAIN_CAMERA')
 		expect(context.focuser).toMatchObject({ device: { id: 'focuser' }, serverId: 'conn', status: 'connected' })
 		expect(context.mount).toMatchObject({ device: { id: 'mount' }, status: 'connected' })
-		expect(context.snoop).toEqual({ mount: 'mount', focuser: 'focuser', wheel: 'wheel', rotator: undefined })
+		expect(context.snoop).toEqual({ mount: ref('mount'), focuser: ref('focuser'), wheel: ref('wheel'), rotator: undefined })
 		expect(context.guideOutput).toBeUndefined()
 	})
 
@@ -48,7 +53,7 @@ describe('camera operation context', () => {
 		expect(context.cover).toBeUndefined()
 		expect(context.guideOutput).toMatchObject({ device: { id: 'st4' }, serverId: 'conn', status: 'connected' })
 		expect(context.mount.status).toBe('connected')
-		expect(context.snoop).toEqual({ mount: 'mount' })
+		expect(context.snoop).toEqual({ mount: ref('mount') })
 	})
 
 	test('a camera without a role has no focuser, snoops nothing, and still reaches the mount of its connection', () => {
@@ -63,11 +68,11 @@ describe('camera operation context', () => {
 
 	test('the Main Camera gets the wheel and the flat panel of the setup, an unassigned one reported as such, and a camera without a role gets neither', () => {
 		const panelRuntime = { ...RUNTIME, devices: [...RUNTIME.devices, device('panel', 'flatPanel')] }
-		const main = cameraOperationContext(tab('main'), { connectionId: 'saved', equipment: { saved: { ...SETUP, FLAT_PANEL: { equipmentId: 'eq-panel' } } } }, panelRuntime)!
+		const main = cameraOperationContext(tab('main'), { equipment: { ...SETUP, FLAT_PANEL: { equipmentId: 'eq-panel' } } }, panelRuntime)!
 		expect(main.wheel).toMatchObject({ device: { id: 'wheel' }, status: 'connected' })
 		expect(main.flatPanel).toMatchObject({ device: { id: 'panel' }, status: 'connected' })
-		expect(main.cover).toEqual({ device: undefined, serverId: 'conn', status: 'notSelected' })
-		expect(cameraOperationContext(tab('main'), PROFILE, RUNTIME)!.flatPanel).toEqual({ device: undefined, serverId: 'conn', status: 'notSelected' })
+		expect(main.cover).toEqual({ device: undefined, serverId: undefined, status: 'notSelected' })
+		expect(cameraOperationContext(tab('main'), PROFILE, RUNTIME)!.flatPanel).toEqual({ device: undefined, serverId: undefined, status: 'notSelected' })
 
 		const spare = cameraOperationContext(tab('spare'), PROFILE, RUNTIME)!
 		expect(spare.wheel).toBeUndefined()
@@ -77,11 +82,25 @@ describe('camera operation context', () => {
 
 	test('a missing mount or guide output assignment is reported, never replaced by another connected device', () => {
 		const { MOUNT: _, GUIDE_OUTPUT: __, ...setup } = SETUP
-		expect(cameraOperationContext(tab('main'), { connectionId: 'saved', equipment: { saved: setup } }, RUNTIME)!.mount).toEqual({ device: undefined, serverId: 'conn', status: 'notSelected' })
-		expect(cameraOperationContext(tab('guide'), { connectionId: 'saved', equipment: { saved: setup } }, RUNTIME)!.guideOutput).toEqual({ device: undefined, serverId: 'conn', status: 'notSelected' })
+		expect(cameraOperationContext(tab('main'), { equipment: setup }, RUNTIME)!.mount).toEqual({ device: undefined, serverId: undefined, status: 'notSelected' })
+		expect(cameraOperationContext(tab('guide'), { equipment: setup }, RUNTIME)!.guideOutput).toEqual({ device: undefined, serverId: undefined, status: 'notSelected' })
 	})
 
-	test('a camera of another connection than the watched one has no role and no reachable mount', () => {
+	test('every role resolves on whatever watched connection its device is, each with its own server', () => {
+		const runtime = { ...RUNTIME, watched: ['conn', 'obs'], devices: [...RUNTIME.devices.filter((d) => d.id !== 'main' && d.id !== 'mount'), device('main', 'camera', 'eq-main', 'obs'), device('mount', 'mount', 'eq-mount', 'obs')] }
+		const context = cameraOperationContext(tab('main', 'obs'), PROFILE, runtime)!
+		expect(context.role).toBe('MAIN_CAMERA')
+		expect(context.settings).toEqual({ equipmentId: 'eq-main' })
+		expect(context.device).toMatchObject({ device: { id: 'main' }, serverId: 'obs', status: 'connected' })
+		expect(context.mount).toMatchObject({ device: { id: 'mount' }, serverId: 'obs', status: 'connected' })
+		expect(context.focuser).toMatchObject({ device: { id: 'focuser' }, serverId: 'conn', status: 'connected' })
+		expect(context.snoop).toEqual({ mount: { connectionId: 'obs', deviceId: 'mount' }, focuser: ref('focuser'), wheel: ref('wheel'), rotator: undefined })
+
+		// The Guide Camera on the first connection reaches the mount on the second.
+		expect(cameraOperationContext(tab('guide'), PROFILE, runtime)!.mount).toMatchObject({ device: { id: 'mount' }, serverId: 'obs', status: 'connected' })
+	})
+
+	test('a camera of a connection not watched has no role and no reachable mount', () => {
 		const context = cameraOperationContext(tab('main', 'other'), PROFILE, RUNTIME)!
 		expect(context.role).toBeUndefined()
 		expect(context.focuser).toBeUndefined()
@@ -91,7 +110,7 @@ describe('camera operation context', () => {
 	})
 
 	test('the camera reports its own state, such as a disconnection in progress', () => {
-		const context = cameraOperationContext(tab('guide'), PROFILE, { ...RUNTIME, pending: { guide: 'disconnect' } })!
+		const context = cameraOperationContext(tab('guide'), PROFILE, { ...RUNTIME, pending: { 'conn:guide': 'disconnect' } })!
 		expect(context.device).toMatchObject({ device: { id: 'guide' }, status: 'disconnecting' })
 	})
 
@@ -105,10 +124,10 @@ describe('camera operation context', () => {
 
 	test('the built-in wheel of the Main Camera is the wheel interface of the camera equipment', () => {
 		const runtime = { ...RUNTIME, devices: [...RUNTIME.devices, device('main-wheel', 'wheel', 'eq-main')] }
-		const context = cameraOperationContext(tab('main'), { connectionId: 'saved', equipment: { saved: { ...SETUP, FILTER_WHEEL: { equipmentId: 'eq-main' } } } }, runtime)!
+		const context = cameraOperationContext(tab('main'), { equipment: { ...SETUP, FILTER_WHEEL: { equipmentId: 'eq-main' } } }, runtime)!
 		expect(context.role).toBe('MAIN_CAMERA')
 		expect(context.device).toMatchObject({ device: { id: 'main' } })
 		expect(context.wheel).toMatchObject({ device: { id: 'main-wheel' }, status: 'connected' })
-		expect(context.snoop.wheel).toBe('main-wheel')
+		expect(context.snoop.wheel).toEqual(ref('main-wheel'))
 	})
 })

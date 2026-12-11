@@ -29,7 +29,7 @@ Rules of the workspace:
 - An image tool declares its outputs: a new rendering of the document, a new temporary document, or an analysis that leaves the pixels untouched.
 - Camera operations are listed only on a camera tab and have no outputs: their frames reach the tab as the camera's latest frame, and a view of a session (such as a focus curve, a guiding graph, or a pointing map) or of the camera ([Frame Metrics](frame-metrics.md)) belongs to the bottom area of the tab.
 - There is no Capture workspace: acquisition and the assisted operations of equipment are camera operations of the camera tabs.
-- The equipment of a camera operation is the `CameraOperationContext` of the tab (`web/src/images/cameracontext.ts`), read from the active equipment setup: the setup's mount for every camera of the connection, the focuser, filter wheel, flat panel, and cover only for the main camera, and the guide output only for the guide camera.
+- The equipment of a camera operation is the `CameraOperationContext` of the tab (`web/src/images/cameracontext.ts`), read from the active equipment setup across the profile's connections: the setup's mount for every camera of the profile, the focuser, filter wheel, flat panel, and cover only for the main camera, and the guide output only for the guide camera.
 - A missing assignment is reported by the operation's panel, which offers Equipment Setup, never replaced by another connected device.
 - The devices a camera operation uses are named as links to their page in Equipment Control.
 
@@ -53,7 +53,7 @@ Rules of the workspace:
 
 ## Equipment Control
 
-- Responsibility: manual control of every device of the profile's connection, a page opened from the Management menu ([Equipment Control](equipment-control.md)).
+- Responsibility: manual control of every device of the profile's open connections, a page opened from the Management menu ([Equipment Control](equipment-control.md)).
 - Features: the controls of each managed device type, among them [Camera Cooling](camera-cooling.md), the [INDI Properties](indi-properties.md) of every device the INDI server reports, managed or not, and the [INDI Messages](indi-messages.md) of its drivers.
 - Registry: `CONTROLS` (`web/src/equipment-control/DeviceDetail.tsx`).
 

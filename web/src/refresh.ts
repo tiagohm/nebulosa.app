@@ -57,3 +57,63 @@ export class SnapshotRefreshes {
 		return records
 	}
 }
+
+// Snapshots of a store that mirrors several server connections, each fetched on its own while the events of every
+// connection keep arriving: per connection, a refresh started later supersedes an earlier one, and the events of the
+// connection received while its snapshot is in flight are queued, to be replayed in order onto the snapshot, which may
+// predate them. Events of one connection never wait for the snapshot of another.
+export class ConnectionSnapshots<E> {
+	// Number of the latest refresh started, by connection id.
+	readonly #generations = new Map<string, number>()
+	// Events received while the latest refresh of a connection waits for its response, by connection id; present exactly
+	// while that refresh is in flight.
+	readonly #queues = new Map<string, E[]>()
+
+	// Starts a refresh of a connection, superseding any earlier one of it. Returns its token.
+	start(connectionId: string): number {
+		const token = (this.#generations.get(connectionId) ?? 0) + 1
+		this.#generations.set(connectionId, token)
+		this.#queues.set(connectionId, [])
+		return token
+	}
+
+	// Whether the refresh of token is the latest one of the connection, so its response may be applied.
+	current(connectionId: string, token: number): boolean {
+		return this.#generations.get(connectionId) === token
+	}
+
+	// Whether a refresh of the connection is in flight.
+	loading(connectionId: string): boolean {
+		return this.#queues.has(connectionId)
+	}
+
+	// Whether a refresh of any connection is in flight.
+	anyLoading(): boolean {
+		return this.#queues.size > 0
+	}
+
+	// Queues an event of a connection while its refresh is in flight; it must still be applied at once by the caller.
+	queue(connectionId: string, event: E): void {
+		this.#queues.get(connectionId)?.push(event)
+	}
+
+	// Returns the events queued for the in-flight refresh of a connection, in order, and empties its queue, for a
+	// snapshot that was just applied.
+	replay(connectionId: string): E[] {
+		const queued = this.#queues.get(connectionId) ?? []
+		if (this.#queues.has(connectionId)) this.#queues.set(connectionId, [])
+		return queued
+	}
+
+	// Ends the refresh of token of a connection, applied or not; an earlier refresh ending changes nothing. The events it
+	// queued are never replayed onto a later snapshot, which is newer than them.
+	end(connectionId: string, token: number): void {
+		if (this.current(connectionId, token)) this.#queues.delete(connectionId)
+	}
+
+	// Forgets a connection: its refresh in flight, if any, is superseded and its queued events dropped.
+	forget(connectionId: string): void {
+		this.#generations.set(connectionId, (this.#generations.get(connectionId) ?? 0) + 1)
+		this.#queues.delete(connectionId)
+	}
+}

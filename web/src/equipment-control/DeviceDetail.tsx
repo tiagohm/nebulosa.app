@@ -1,7 +1,7 @@
 import type { DeviceSummary, ManagedDeviceType } from 'api'
 import type { ComponentType } from 'react'
 import { useSnapshot } from 'valtio'
-import { deviceState, switchDevice } from '../equipment/equipment'
+import { deviceState, switchDevice, summaryKey } from '../equipment/equipment'
 import { OPERATION_LABELS, operationsState, runningOn } from '../operations'
 import { PanelSection } from '../shell/ContextualPanel'
 import { type EquipmentView, navigate, routeState } from '../shell/route'
@@ -121,13 +121,13 @@ function ConnectionButton({ group, primary }: { readonly group: DeviceGroup; rea
 	const runtime = useSnapshot(deviceState)
 	const control = useSnapshot(controlRuntime)
 	const operations = useSnapshot(operationsState)
-	const pending = runtime.pending[primary.id]
+	const pending = runtime.pending[summaryKey(primary)]
 	const tooltip = pending && `Waiting for the answer to ${pending === 'connect' ? 'Connect' : 'Disconnect'}`
-	const disconnect = () => void switchDevice(deviceState, primary.id, false)
+	const disconnect = () => void switchDevice(deviceState, { connectionId: primary.connectionId, deviceId: primary.id }, false)
 
 	if (!primary.connected) {
 		return (
-			<Button disabled={!!pending} title={tooltip} onClick={() => void switchDevice(deviceState, primary.id, true)}>
+			<Button disabled={!!pending} title={tooltip} onClick={() => void switchDevice(deviceState, { connectionId: primary.connectionId, deviceId: primary.id }, true)}>
 				Connect
 			</Button>
 		)
@@ -183,7 +183,7 @@ function DeviceReadout({ group, primary }: { readonly group: DeviceGroup; readon
 export function DeviceDetail({ group, view, messages }: DeviceDetailProps) {
 	const runtime = useSnapshot(deviceState)
 	const { primary, indi } = group
-	const pending = primary && runtime.pending[primary.id]
+	const pending = primary && runtime.pending[summaryKey(primary)]
 	const views: readonly DetailView[] = [...(primary ? ['controls' as const] : []), ...(indi ? ['indi' as const] : []), ...(indi && messages ? ['messages' as const] : [])]
 	// The view the route asks for when the device has it, otherwise its first one.
 	const shown: DetailView = view !== undefined && views.includes(view) ? view : (views[0] ?? 'controls')

@@ -53,7 +53,7 @@ test('a new database has one Default profile, and only one', async () => {
 	const snapshot = (await (await call(routes, '/api/workspace', 'GET')).json()) as WorkspaceSnapshot
 	expect(snapshot.connections).toEqual([])
 	expect(snapshot.sites).toEqual([])
-	expect(snapshot.profiles).toEqual([{ id: expect.any(String), name: DEFAULT_PROFILE_NAME, sortOrder: 0, revision: 1, createdAt: expect.any(Number), equipment: {}, preferences: {}, cameras: {}, mountBindings: {} }])
+	expect(snapshot.profiles).toEqual([{ id: expect.any(String), name: DEFAULT_PROFILE_NAME, connectionIds: [], sortOrder: 0, revision: 1, createdAt: expect.any(Number), equipment: {}, preferences: {}, cameras: {}, mountBindings: {} }])
 })
 
 test('the workspace survives a restart', async () => {
@@ -61,7 +61,7 @@ test('the workspace survives a restart', async () => {
 	const first = setup(new AppDatabase(file))
 	await saveSimulator(first.routes)
 	await saveSite(first.routes)
-	await call(first.routes, '/api/profiles/:id', 'PUT', { id: first.profileId }, { name: 'Deep Sky', connectionId: 'sim', activeSiteId: 'home', sortOrder: 0, revision: 1 })
+	await call(first.routes, '/api/profiles/:id', 'PUT', { id: first.profileId }, { name: 'Deep Sky', connectionIds: ['sim'], activeSiteId: 'home', sortOrder: 0, revision: 1 })
 	await call(first.routes, '/api/profiles/:id/preferences/:key', 'PUT', { id: first.profileId, key: 'mainTelescope' }, { version: 1, value: { focalLength: 800, focalMultiplier: 1, aperture: 200 }, revision: 0 })
 	const before = first.workspace.snapshot()
 	first.database.close()
@@ -86,16 +86,16 @@ test('saved connections are created, edited from their revision, and refused whe
 
 test('a profile edit from an outdated revision is refused with the current profile', async () => {
 	const { routes, profileId } = setup()
-	expect((await call(routes, '/api/profiles/:id', 'PUT', { id: profileId }, { name: 'A', connectionId: null, activeSiteId: null, sortOrder: 0, revision: 1 })).status).toBe(200)
+	expect((await call(routes, '/api/profiles/:id', 'PUT', { id: profileId }, { name: 'A', connectionIds: [], activeSiteId: null, sortOrder: 0, revision: 1 })).status).toBe(200)
 
-	const stale = await call(routes, '/api/profiles/:id', 'PUT', { id: profileId }, { name: 'B', connectionId: null, activeSiteId: null, sortOrder: 0, revision: 1 })
+	const stale = await call(routes, '/api/profiles/:id', 'PUT', { id: profileId }, { name: 'B', connectionIds: [], activeSiteId: null, sortOrder: 0, revision: 1 })
 	expect(stale.status).toBe(409)
 	expect(await stale.json()).toMatchObject({ code: 'conflict', profile: { name: 'A', revision: 2 } })
 })
 
 test('a profile cannot work with a connection that is not saved', async () => {
 	const { routes, profileId } = setup()
-	const response = await call(routes, '/api/profiles/:id', 'PUT', { id: profileId }, { name: 'A', connectionId: 'missing', activeSiteId: null, sortOrder: 0, revision: 1 })
+	const response = await call(routes, '/api/profiles/:id', 'PUT', { id: profileId }, { name: 'A', connectionIds: ['missing'], activeSiteId: null, sortOrder: 0, revision: 1 })
 	expect(response.status).toBe(404)
 })
 
@@ -105,7 +105,7 @@ test('the last profile is never deleted', async () => {
 	expect(refused.status).toBe(409)
 	expect(await refused.json()).toMatchObject({ code: 'lastProfile' })
 
-	await call(routes, '/api/profiles/:id', 'PUT', { id: 'second' }, { name: 'Second', connectionId: null, activeSiteId: null, sortOrder: 1, revision: 0 })
+	await call(routes, '/api/profiles/:id', 'PUT', { id: 'second' }, { name: 'Second', connectionIds: [], activeSiteId: null, sortOrder: 1, revision: 0 })
 	expect((await call(routes, '/api/profiles/:id', 'DELETE', { id: profileId })).status).toBe(204)
 	expect(events.at(-1)).toEqual({ type: 'profile:removed', id: profileId })
 })
@@ -192,24 +192,36 @@ test('a second saved connection of the simulator is refused, whatever its host a
 	expect(await twin.json()).toMatchObject({ code: 'endpointTaken', connectionId: 'sim' })
 })
 
-test('deleting a saved connection drops the equipment setups on it, keeps the forms of the equipment, and publishes those profiles', async () => {
+test('a profile keeps its connections in its order, each once', async () => {
+	const { workspace, routes, profileId } = setup()
+	await saveSimulator(routes)
+	expect((await call(routes, '/api/saved-connections/:id', 'PUT', { id: 'indi' }, { name: 'Pier', type: 'INDI', host: 'pier.local', port: 7624, revision: 0 })).status).toBe(200)
+
+	const saved = await call(routes, '/api/profiles/:id', 'PUT', { id: profileId }, { name: 'Rig', connectionIds: ['indi', 'sim', 'indi'], activeSiteId: null, sortOrder: 0, revision: 1 })
+	expect(await saved.json()).toMatchObject({ connectionIds: ['indi', 'sim'], revision: 2 })
+
+	await call(routes, '/api/profiles/:id', 'PUT', { id: profileId }, { name: 'Rig', connectionIds: ['sim'], activeSiteId: null, sortOrder: 0, revision: 2 })
+	expect(workspace.profile(profileId)?.connectionIds).toEqual(['sim'])
+})
+
+test('deleting a saved connection drops it from the profiles using it, keeps their setups and forms, and publishes those profiles', async () => {
 	const { workspace, routes, events, database, profileId } = setup()
 	await saveSimulator(routes)
+	expect((await call(routes, '/api/saved-connections/:id', 'PUT', { id: 'indi' }, { name: 'Pier', type: 'INDI', host: 'pier.local', port: 7624, revision: 0 })).status).toBe(200)
 	insertEquipment(database, 'camera')
 	insertEquipment(database, 'mount', 'mount')
-	await call(routes, '/api/profiles/:id', 'PUT', { id: profileId }, { name: 'Default', connectionId: 'sim', activeSiteId: null, sortOrder: 0, revision: 1 })
-	await call(routes, '/api/profiles/:id/equipment/:connectionId', 'PUT', { id: profileId, connectionId: 'sim' }, { setup: { MAIN_CAMERA: { equipmentId: 'camera' } } })
+	await call(routes, '/api/profiles/:id', 'PUT', { id: profileId }, { name: 'Default', connectionIds: ['indi', 'sim'], activeSiteId: null, sortOrder: 0, revision: 1 })
+	await call(routes, '/api/profiles/:id/equipment', 'PUT', { id: profileId }, { setup: { MAIN_CAMERA: { equipmentId: 'camera' } } })
 	await call(routes, '/api/profiles/:id/cameras/:equipmentId/:form', 'PUT', { id: profileId, equipmentId: 'camera', form: 'exposure' }, { version: 1, value: {}, revision: 0 })
 	await call(routes, '/api/profiles/:id/mount-bindings/:equipmentId/:protocol', 'PUT', { id: profileId, equipmentId: 'mount', protocol: 'lx200' }, { host: '0.0.0.0', port: 10002 })
 	await call(routes, '/api/profiles/:id/preferences/:key', 'PUT', { id: profileId, key: 'mainTelescope' }, { version: 1, value: { focalLength: 400 }, revision: 0 })
-	expect(workspace.profile(profileId)).toMatchObject({ connectionId: 'sim', equipment: { sim: { MAIN_CAMERA: { equipmentId: 'camera' } } }, mountBindings: { mount: { lx200: { port: 10002 } } } })
+	expect(workspace.profile(profileId)).toMatchObject({ connectionIds: ['indi', 'sim'], equipment: { MAIN_CAMERA: { equipmentId: 'camera' } }, mountBindings: { mount: { lx200: { port: 10002 } } } })
 
 	events.length = 0
 	expect((await call(routes, '/api/saved-connections/:id', 'DELETE', { id: 'sim' })).status).toBe(204)
 
 	const profile = workspace.profile(profileId)!
-	expect(profile.connectionId).toBeUndefined()
-	expect(profile).toMatchObject({ equipment: {}, cameras: { camera: { exposure: { revision: 1 } } }, mountBindings: { mount: { lx200: { port: 10002 } } }, preferences: { mainTelescope: { value: { focalLength: 400 } } } })
+	expect(profile).toMatchObject({ connectionIds: ['indi'], equipment: { MAIN_CAMERA: { equipmentId: 'camera' } }, cameras: { camera: { exposure: { revision: 1 } } }, mountBindings: { mount: { lx200: { port: 10002 } } }, preferences: { mainTelescope: { value: { focalLength: 400 } } } })
 	expect(events).toEqual([
 		{ type: 'savedConnection:removed', id: 'sim' },
 		{ type: 'profile:updated', profile },
@@ -251,19 +263,19 @@ test('the horizon of a site is kept sorted by azimuth, and removed when emptied'
 
 test('a profile observes from a saved site, and never from one that is not saved', async () => {
 	const { workspace, routes, profileId } = setup()
-	expect((await call(routes, '/api/profiles/:id', 'PUT', { id: profileId }, { name: 'A', connectionId: null, activeSiteId: 'missing', sortOrder: 0, revision: 1 })).status).toBe(404)
+	expect((await call(routes, '/api/profiles/:id', 'PUT', { id: profileId }, { name: 'A', connectionIds: [], activeSiteId: 'missing', sortOrder: 0, revision: 1 })).status).toBe(404)
 
 	await saveSite(routes)
-	expect((await call(routes, '/api/profiles/:id', 'PUT', { id: profileId }, { name: 'A', connectionId: null, activeSiteId: 'home', sortOrder: 0, revision: 1 })).status).toBe(200)
+	expect((await call(routes, '/api/profiles/:id', 'PUT', { id: profileId }, { name: 'A', connectionIds: [], activeSiteId: 'home', sortOrder: 0, revision: 1 })).status).toBe(200)
 	expect(workspace.profile(profileId)).toMatchObject({ activeSiteId: 'home', revision: 2 })
 })
 
 test('deleting an observing site clears it from every profile and publishes those profiles after it', async () => {
 	const { workspace, routes, events, profileId } = setup()
 	await saveSite(routes)
-	await call(routes, '/api/profiles/:id', 'PUT', { id: profileId }, { name: 'A', connectionId: null, activeSiteId: 'home', sortOrder: 0, revision: 1 })
-	await call(routes, '/api/profiles/:id', 'PUT', { id: 'second' }, { name: 'B', connectionId: null, activeSiteId: 'home', sortOrder: 1, revision: 0 })
-	await call(routes, '/api/profiles/:id', 'PUT', { id: 'third' }, { name: 'C', connectionId: null, activeSiteId: null, sortOrder: 2, revision: 0 })
+	await call(routes, '/api/profiles/:id', 'PUT', { id: profileId }, { name: 'A', connectionIds: [], activeSiteId: 'home', sortOrder: 0, revision: 1 })
+	await call(routes, '/api/profiles/:id', 'PUT', { id: 'second' }, { name: 'B', connectionIds: [], activeSiteId: 'home', sortOrder: 1, revision: 0 })
+	await call(routes, '/api/profiles/:id', 'PUT', { id: 'third' }, { name: 'C', connectionIds: [], activeSiteId: null, sortOrder: 2, revision: 0 })
 
 	events.length = 0
 	expect((await call(routes, '/api/observing-sites/:id', 'DELETE', { id: 'home' })).status).toBe(204)
@@ -283,14 +295,14 @@ test('deleting an observing site clears it from every profile and publishes thos
 	expect(events).toEqual([])
 })
 
-test('equipment setups replace the roles of their connection', async () => {
+test('an equipment setup replaces every role of the profile', async () => {
 	const { workspace, routes, database, profileId } = setup()
 	await saveSimulator(routes)
 	insertEquipment(database, 'a')
 	insertEquipment(database, 'm', 'mount')
-	expect((await call(routes, '/api/profiles/:id/equipment/:connectionId', 'PUT', { id: profileId, connectionId: 'sim' }, { setup: { MAIN_CAMERA: { equipmentId: 'a' }, MOUNT: { equipmentId: 'm' } } })).status).toBe(204)
-	expect((await call(routes, '/api/profiles/:id/equipment/:connectionId', 'PUT', { id: profileId, connectionId: 'sim' }, { setup: { MOUNT: { equipmentId: 'm' } } })).status).toBe(204)
-	expect(workspace.profile(profileId)!.equipment).toEqual({ sim: { MOUNT: { equipmentId: 'm' } } })
+	expect((await call(routes, '/api/profiles/:id/equipment', 'PUT', { id: profileId }, { setup: { MAIN_CAMERA: { equipmentId: 'a' }, MOUNT: { equipmentId: 'm' } } })).status).toBe(204)
+	expect((await call(routes, '/api/profiles/:id/equipment', 'PUT', { id: profileId }, { setup: { MOUNT: { equipmentId: 'm' } } })).status).toBe(204)
+	expect(workspace.profile(profileId)!.equipment).toEqual({ MOUNT: { equipmentId: 'm' } })
 	// The profile keeps using what it assigned once, for the listing of its inventory.
 	expect(database.db.query('SELECT equipment_id, profile_id FROM equipment_profiles ORDER BY equipment_id').all()).toEqual([
 		{ equipment_id: 'a', profile_id: profileId },
@@ -302,12 +314,12 @@ test('an equipment setup that refers to an equipment that does not exist is refu
 	const { workspace, routes, database, profileId } = setup()
 	await saveSimulator(routes)
 	insertEquipment(database, 'm', 'mount')
-	await call(routes, '/api/profiles/:id/equipment/:connectionId', 'PUT', { id: profileId, connectionId: 'sim' }, { setup: { MOUNT: { equipmentId: 'm' } } })
+	await call(routes, '/api/profiles/:id/equipment', 'PUT', { id: profileId }, { setup: { MOUNT: { equipmentId: 'm' } } })
 
-	const refused = await call(routes, '/api/profiles/:id/equipment/:connectionId', 'PUT', { id: profileId, connectionId: 'sim' }, { setup: { MAIN_CAMERA: { equipmentId: 'missing' }, MOUNT: { equipmentId: 'm' } } })
+	const refused = await call(routes, '/api/profiles/:id/equipment', 'PUT', { id: profileId }, { setup: { MAIN_CAMERA: { equipmentId: 'missing' }, MOUNT: { equipmentId: 'm' } } })
 	expect(refused.status).toBe(404)
 	expect(await refused.json()).toMatchObject({ code: 'notFound' })
-	expect(workspace.profile(profileId)!.equipment).toEqual({ sim: { MOUNT: { equipmentId: 'm' } } })
+	expect(workspace.profile(profileId)!.equipment).toEqual({ MOUNT: { equipmentId: 'm' } })
 })
 
 test('deleting an equipment clears the roles, forms, and bindings that refer to it', async () => {
@@ -315,7 +327,7 @@ test('deleting an equipment clears the roles, forms, and bindings that refer to 
 	await saveSimulator(routes)
 	insertEquipment(database, 'camera')
 	insertEquipment(database, 'm', 'mount')
-	await call(routes, '/api/profiles/:id/equipment/:connectionId', 'PUT', { id: profileId, connectionId: 'sim' }, { setup: { MAIN_CAMERA: { equipmentId: 'camera' }, MOUNT: { equipmentId: 'm' } } })
+	await call(routes, '/api/profiles/:id/equipment', 'PUT', { id: profileId }, { setup: { MAIN_CAMERA: { equipmentId: 'camera' }, MOUNT: { equipmentId: 'm' } } })
 	await call(routes, '/api/profiles/:id/cameras/:equipmentId/:form', 'PUT', { id: profileId, equipmentId: 'camera', form: 'exposure' }, { version: 1, value: {}, revision: 0 })
 	await call(routes, '/api/profiles/:id/mount-bindings/:equipmentId/:protocol', 'PUT', { id: profileId, equipmentId: 'm', protocol: 'stellarium' }, { host: '0.0.0.0', port: 10001 })
 
@@ -327,10 +339,10 @@ test('deleting a profile deletes everything it keeps', async () => {
 	const { database, routes, profileId } = setup()
 	await saveSimulator(routes)
 	insertEquipment(database, 'camera')
-	await call(routes, '/api/profiles/:id', 'PUT', { id: 'second' }, { name: 'Second', connectionId: 'sim', activeSiteId: null, sortOrder: 1, revision: 0 })
+	await call(routes, '/api/profiles/:id', 'PUT', { id: 'second' }, { name: 'Second', connectionIds: ['sim'], activeSiteId: null, sortOrder: 1, revision: 0 })
 	await call(routes, '/api/profiles/:id/preferences/:key', 'PUT', { id: 'second', key: 'mainTelescope' }, { version: 1, value: {}, revision: 0 })
 	expect((await call(routes, '/api/profiles/:id/cameras/:equipmentId/:form', 'PUT', { id: 'second', equipmentId: 'camera', form: 'exposure' }, { version: 1, value: {}, revision: 0 })).status).toBe(200)
-	expect((await call(routes, '/api/profiles/:id/equipment/:connectionId', 'PUT', { id: 'second', connectionId: 'sim' }, { setup: { MAIN_CAMERA: { equipmentId: 'camera' } } })).status).toBe(204)
+	expect((await call(routes, '/api/profiles/:id/equipment', 'PUT', { id: 'second' }, { setup: { MAIN_CAMERA: { equipmentId: 'camera' } } })).status).toBe(204)
 
 	await call(routes, '/api/profiles/:id', 'DELETE', { id: 'second' })
 
@@ -347,6 +359,6 @@ test('deleting a profile deletes everything it keeps', async () => {
 test('events are published only after a write commits', async () => {
 	const { database, routes, events, profileId } = setup()
 	database.db.run('PRAGMA query_only = ON')
-	await expect(Promise.resolve(call(routes, '/api/profiles/:id', 'PUT', { id: profileId }, { name: 'X', connectionId: null, activeSiteId: null, sortOrder: 0, revision: 1 }))).rejects.toThrow()
+	await expect(Promise.resolve(call(routes, '/api/profiles/:id', 'PUT', { id: profileId }, { name: 'X', connectionIds: [], activeSiteId: null, sortOrder: 0, revision: 1 }))).rejects.toThrow()
 	expect(events).toEqual([])
 })

@@ -34,8 +34,10 @@ const INTERFACE_ORDER: readonly ManagedDeviceType[] = ['camera', 'mount', 'dome'
 export interface DeviceGroup {
 	// Id naming the group in the URL: the id of its main interface, or its hardware id when it has none.
 	readonly id: string
-	// Physical identity shared by the interfaces.
+	// Physical identity shared by the interfaces, unique among every connection since it hashes the id of its client.
 	readonly hardwareId: string
+	// Id of the open server connection that provides the device.
+	readonly connectionId: string
 	// Driver-reported name of the device.
 	readonly name: string
 	// Interfaces of the device, main function first; empty for a device no interface manages.
@@ -82,10 +84,10 @@ export function groupDevices(devices: readonly DeviceSummary[], indiDevices: rea
 
 	const managed = Array.from(groups.entries(), ([hardwareId, members]): DeviceGroup => {
 		const sorted = members.toSorted((a, b) => rank(a.type) - rank(b.type))
-		return { id: sorted[0].id, hardwareId, name: sorted[0].name, devices: sorted, primary: sorted[0], indi: indi.get(hardwareId) }
+		return { id: sorted[0].id, hardwareId, connectionId: sorted[0].connectionId, name: sorted[0].name, devices: sorted, primary: sorted[0], indi: indi.get(hardwareId) }
 	})
 
-	const unmanaged = indiDevices.filter((device) => !groups.has(device.hardwareId)).map((device): DeviceGroup => ({ id: device.hardwareId, hardwareId: device.hardwareId, name: device.name, devices: [], indi: device }))
+	const unmanaged = indiDevices.filter((device) => !groups.has(device.hardwareId)).map((device): DeviceGroup => ({ id: device.hardwareId, hardwareId: device.hardwareId, connectionId: device.connectionId, name: device.name, devices: [], indi: device }))
 
 	return [...managed, ...unmanaged].sort((a, b) => rank(a.primary?.type) - rank(b.primary?.type) || a.name.localeCompare(b.name))
 }

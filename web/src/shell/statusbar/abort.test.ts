@@ -18,10 +18,10 @@ function slewing(id: string, connectionId: string, patch: Partial<MountState> = 
 
 // Profile A works with server A and its mount m1, which is slewing; profile B works with server B.
 function stores() {
-	const a: Profile = { ...newProfile('A'), connectionId: 'saved-a', equipment: { 'saved-a': { MOUNT: { equipmentId: 'eq-m1' } } } }
-	const b: Profile = { ...newProfile('B'), connectionId: 'saved-b', equipment: { 'saved-b': { MOUNT: { equipmentId: 'eq-m2' } } } }
+	const a: Profile = { ...newProfile('A'), connectionIds: ['saved-a'], equipment: { MOUNT: { equipmentId: 'eq-m1' } } }
+	const b: Profile = { ...newProfile('B'), connectionIds: ['saved-b'], equipment: { MOUNT: { equipmentId: 'eq-m2' } } }
 	const control = newControlRuntime()
-	control.watched = 'A'
+	control.watched = ['A']
 	control.states.mount.m1 = slewing('m1', 'A')
 
 	return {
@@ -36,7 +36,7 @@ function stores() {
 			],
 		},
 		profiles: { profiles: [a, b], activeId: a.id },
-		devices: { watched: 'A', devices: [mount('m1', 'A')] },
+		devices: { watched: ['A'], devices: [mount('m1', 'A')] },
 		control,
 		operations: { operations: {} },
 		notifications: { server: 'online' },
@@ -59,6 +59,25 @@ describe('abort of the profile mount', () => {
 		expect(calls).toEqual([{ url: '/api/connections/A/mounts/m1/stop', method: 'POST' }])
 	})
 
+	test('stops the mount on whichever connection of the active profile it is', async () => {
+		const state = stores()
+		state.profiles.profiles[0].connectionIds = ['saved-b', 'saved-a']
+		state.devices.watched = ['B', 'A']
+		state.control.watched = ['B', 'A']
+		const { calls, request } = recorder()
+		expect(await abortProfileMount(state, request)).toBe(true)
+		expect(calls).toEqual([{ url: '/api/connections/A/mounts/m1/stop', method: 'POST' }])
+	})
+
+	test('sends nothing while the device store tracks other connections than the profile uses', async () => {
+		const state = stores()
+		state.profiles.profiles[0].connectionIds = ['saved-b', 'saved-a']
+		state.control.watched = ['B', 'A']
+		const { calls, request } = recorder()
+		expect(await abortProfileMount(state, request)).toBe(false)
+		expect(calls).toEqual([])
+	})
+
 	test('sends nothing after a profile switch that happened after the button rendered', async () => {
 		const state = stores()
 		state.profiles.activeId = state.profiles.profiles[1].id
@@ -69,7 +88,7 @@ describe('abort of the profile mount', () => {
 
 	test('sends nothing after the mount role was unassigned or the mount stopped', async () => {
 		const unassigned = stores()
-		unassigned.profiles.profiles[0].equipment['saved-a'] = {}
+		unassigned.profiles.profiles[0].equipment = {}
 		const stopped = stores()
 		stopped.control.states.mount.m1 = slewing('m1', 'A', { slewing: false })
 		const { calls, request } = recorder()

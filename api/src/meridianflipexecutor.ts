@@ -798,7 +798,7 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 						setup.guideOutput && findDevice(this, setup.guideOutput.connectionId, 'guideOutput', setup.guideOutput.deviceId),
 						setup.focuser && findDevice(this, setup.focuser.connectionId, 'focuser', setup.focuser.deviceId),
 						// The filter wheel Auto Focus holds, so no filter change comes between the frames of its curve.
-						refocus && setup.camera && request.autoFocus?.snoop?.wheel !== undefined ? findDevice(this, setup.camera.connectionId, 'wheel', request.autoFocus.snoop.wheel) : undefined,
+						refocus && request.autoFocus?.snoop?.wheel !== undefined ? findDevice(this, request.autoFocus.snoop.wheel.connectionId, 'wheel', request.autoFocus.snoop.wheel.deviceId) : undefined,
 						// The filter wheel Target Centering solves through, and the focuser of its focus offsets, so each centering
 						// changes to the solve filter and back inside the reservation.
 						...(centers && request.centering?.solveFilter

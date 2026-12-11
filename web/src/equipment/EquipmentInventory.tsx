@@ -652,8 +652,8 @@ function EquipmentEditor({ record, resolution, created, onClose, onClosed, onDir
 	const used = frames > 0 || masters > 0
 	const runtimeDevice = resolution && devices.find((d) => d.connectionId === resolution.connectionId && d.hardwareId === resolution.hardwareId && d.type === record.kind)
 	const uses = record.profiles.includes(profile.id)
-	// Whether an equipment setup of the active profile assigns it, which keeps the profile using it.
-	const assigned = Object.values(profile.equipment).some((setup) => Object.values(setup).some((assignment) => assignment?.equipmentId === record.id))
+	// Whether the equipment setup of the active profile assigns it, which keeps the profile using it.
+	const assigned = Object.values(profile.equipment).some((assignment) => assignment?.equipmentId === record.id)
 	// Roles of every profile it is assigned to, as "Profile · Role".
 	const roles = equipmentAssignments(profiles.profiles, record.id).map((entry) => `${entry.profile} · ${roleDefinition(entry.role).label}`)
 	const reported = useReportedSensor(runtimeDevice)

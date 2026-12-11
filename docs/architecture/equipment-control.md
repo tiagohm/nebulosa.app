@@ -2,7 +2,7 @@
 
 Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
-Equipment Control is the management page that lists the devices of the active profile's connection, one entry per physical device, with the controls of each interface, read-only diagnostics, and the INDI views of the devices an INDI server reports.
+Equipment Control is the management page that lists the devices of the active profile's open connections, by connection, one entry per physical device, with the controls of each interface, read-only diagnostics, and the INDI views of the devices an INDI server reports.
 It lives in `web/src/equipment-control/`, and every command goes through `api` under the shared command contract of `api/src/commands.ts`.
 
 ## Purpose

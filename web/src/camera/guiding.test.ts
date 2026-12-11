@@ -122,7 +122,8 @@ describe('requests', () => {
 	})
 
 	test('the start snoops the devices it is given', () => {
-		expect(guidingRequest(DEFAULT_GUIDING_SETTINGS, DEFAULT_EXPOSURE_SETTINGS, { guideOutput: OUTPUT }, { mount: 'm' }, DEFAULT_STAR_DETECTION_SETTINGS, undefined).snoop).toEqual({ mount: 'm' })
+		const snoop = { mount: { connectionId: 'd', deviceId: 'm' } }
+		expect(guidingRequest(DEFAULT_GUIDING_SETTINGS, DEFAULT_EXPOSURE_SETTINGS, { guideOutput: OUTPUT }, snoop, DEFAULT_STAR_DETECTION_SETTINGS, undefined).snoop).toEqual(snoop)
 		// The mount the guide output drives is held while guiding, and none is sent without one in the setup.
 		expect(guidingRequest(DEFAULT_GUIDING_SETTINGS, DEFAULT_EXPOSURE_SETTINGS, { guideOutput: OUTPUT, mount: { connectionId: 'c', deviceId: 'm' } }, {}, DEFAULT_STAR_DETECTION_SETTINGS, undefined).mount).toEqual({ connectionId: 'c', deviceId: 'm' })
 		expect('mount' in guidingRequest(DEFAULT_GUIDING_SETTINGS, DEFAULT_EXPOSURE_SETTINGS, { guideOutput: OUTPUT }, {}, DEFAULT_STAR_DETECTION_SETTINGS, undefined)).toBeFalse()

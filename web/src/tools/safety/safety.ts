@@ -1,6 +1,6 @@
 import type { DeviceSummary, SafetyArm, SafetyArmRequest, SafetyPolicy, SafetySnapshot, SafetySourceReading, SafetySourceRef, SafetyState as SafetyArmState, SafetyStepKind, SafetyStepState, SafetyTransition, SafetyTransitionKind, ServerEvent } from 'api'
 import { proxy } from 'valtio'
-import { type ControlRuntime, watchedDeviceState } from '../../equipment-control/control'
+import { watchedDeviceState, type ControlView } from '../../equipment-control/control'
 import type { DeviceAssignment, EquipmentSetup } from '../../equipment/roles'
 import { formatClockDuration } from '../../format'
 import { type ApiFetch, browserFetch, jsonInit, responseError } from '../../http'
@@ -10,7 +10,8 @@ import type { StatusTone } from '../../ui/StatusBadge'
 
 // Mirror of the armed observatories of the server, their recent transitions, and the requests this tab sends to arm,
 // disarm, and change their policy, with the words and countdowns the Safety tool and the status bar read them by, and the
-// safety sources of the watched connection the operator chooses from. Safety is the server's: this mirror is fed by
+// safety sources of the watched connections the operator chooses from, each on its own connection. Safety is the
+// server's: this mirror is fed by
 // GET /api/safety and the safety:updated and safety:transition events, and no tab, profile, or route change arms or
 // disarms an observatory. Every decision is the server's; the tab only counts the delays down between publications.
 //
@@ -72,9 +73,10 @@ export function setupSafetyArm(arms: Readonly<Record<string, SafetyArm>>, anchor
 // Returns why an armed Safety refuses to open a dome of an open connection, as the server refuses it: an arm guarding that
 // exact dome reads anything but safe. A roof is opened by its shutter, or by unparking a declared roll-off roof; closing
 // and parking are never refused. Undefined when nothing refuses it.
-export function safetyOpeningRefusal(arms: Readonly<Record<string, Pick<SafetyArm, 'connectionId' | 'devices' | 'state'>>>, connectionId: string, deviceId: string): string | undefined {
+export function safetyOpeningRefusal(arms: Readonly<Record<string, Pick<SafetyArm, 'devices' | 'state'>>>, connectionId: string, deviceId: string): string | undefined {
 	for (const arm of Object.values(arms)) {
-		if (arm.connectionId === connectionId && arm.devices.dome?.deviceId === deviceId && arm.state !== 'safe') return 'The observatory reads unsafe: the enclosure stays closed until it is safe again'
+		const { dome } = arm.devices
+		if (dome?.connectionId === connectionId && dome.deviceId === deviceId && arm.state !== 'safe') return 'The observatory reads unsafe: the enclosure stays closed until it is safe again'
 	}
 
 	return undefined
@@ -84,7 +86,7 @@ export function safetyOpeningRefusal(arms: Readonly<Record<string, Pick<SafetyAr
 // safety status (SAFETY_STATUS) another device of the equipment publishes, such as a dome.
 export type SafetySourceKind = 'safetyMonitor' | 'weather' | 'safetyStatus'
 
-// Equipment of the watched connection that can be a safety source, as the Safety tool lists it.
+// Equipment of the watched connections that can be a safety source, as the Safety tool lists it.
 export interface SafetySourceCandidate {
 	// Equipment, which the profile remembers the source by.
 	readonly equipmentId: string
@@ -109,13 +111,13 @@ function candidateReading(connected: boolean, state: { readonly hasSafety: boole
 	return state.safe ? 'safe' : 'unsafe'
 }
 
-// Returns the equipment of the watched connection that can be a safety source, one entry per equipment, in the order its
+// Returns the equipment of the watched connections that can be a safety source, one entry per equipment, in the order its
 // first device is listed: its weather station while that judges its readings, which Safety also reads for liveness, else
 // its safety monitor (a standalone one, or the SAFETY_STATUS of a dome or of a station that does not judge), else its
 // weather station. Equipment that only lists a host while disconnected, such as a dome whose safety status the server
 // lists only once it is connected, is included only when checked, so a remembered source stays shown. Devices linked to
 // no equipment are left out.
-export function safetySourceCandidates(devices: readonly DeviceSummary[], control: Pick<ControlRuntime, 'watched' | 'states'>, checked: readonly string[]): SafetySourceCandidate[] {
+export function safetySourceCandidates(devices: readonly DeviceSummary[], control: ControlView, checked: readonly string[]): SafetySourceCandidate[] {
 	const candidates: SafetySourceCandidate[] = []
 	const seen = new Set<string>()
 
@@ -130,10 +132,10 @@ export function safetySourceCandidates(devices: readonly DeviceSummary[], contro
 		const weatherState = watchedDeviceState(control, 'weather', weather)
 
 		if (weather && (weatherState?.hasSafety === true || !monitor)) {
-			candidates.push({ equipmentId, name: weather.name, kind: 'weather', source: { type: 'weather', deviceId: weather.id }, reading: candidateReading(weather.connected, weatherState) })
+			candidates.push({ equipmentId, name: weather.name, kind: 'weather', source: { type: 'weather', connectionId: weather.connectionId, deviceId: weather.id }, reading: candidateReading(weather.connected, weatherState) })
 		} else if (monitor) {
 			const host = group.some((device) => !INTERFACE_TYPES.has(device.type))
-			candidates.push({ equipmentId, name: monitor.name, kind: host ? 'safetyStatus' : 'safetyMonitor', source: { type: 'safetyMonitor', deviceId: monitor.id }, reading: candidateReading(monitor.connected, watchedDeviceState(control, 'safetyMonitor', monitor)) })
+			candidates.push({ equipmentId, name: monitor.name, kind: host ? 'safetyStatus' : 'safetyMonitor', source: { type: 'safetyMonitor', connectionId: monitor.connectionId, deviceId: monitor.id }, reading: candidateReading(monitor.connected, watchedDeviceState(control, 'safetyMonitor', monitor)) })
 		} else if (checked.includes(equipmentId)) {
 			const host = group.find((device) => !INTERFACE_TYPES.has(device.type))
 			if (host) candidates.push({ equipmentId, name: host.name, kind: 'safetyStatus', reading: 'unavailable' })
@@ -250,16 +252,16 @@ export async function loadSafetyTransitions(state: SafetyMirror, armId: string, 
 	}
 }
 
-// Arms the observatory anchored to the equipment key on an open connection, with its sources, the devices it guards, and
-// its policy. Returns whether it is armed; a failure is kept in errors by key.
-export async function armSafety(state: SafetyMirror, key: string, connectionId: string, body: SafetyArmRequest, request: ApiFetch = browserFetch) {
+// Arms the observatory anchored to the equipment key, with its sources, the devices it guards, and its policy, each on its
+// own open connection. Returns whether it is armed; a failure is kept in errors by key.
+export async function armSafety(state: SafetyMirror, key: string, body: SafetyArmRequest, request: ApiFetch = browserFetch) {
 	if (state.pending[key]) return false
 
 	state.pending[key] = 'arm'
 	delete state.errors[key]
 
 	try {
-		const response = await request(`/api/connections/${encodeURIComponent(connectionId)}/safety/arms`, jsonInit('POST', body))
+		const response = await request('/api/safety/arms', jsonInit('POST', body))
 
 		if (!response.ok) {
 			state.errors[key] = await responseError(response, 'Safety could not be armed.')

@@ -16,6 +16,7 @@ import {
 	type CaptureRuntime,
 	captureRunning,
 	captureSnoop,
+	indiSnoopGap,
 	captureDarkFilterText,
 	captureStatus,
 	fileState,
@@ -167,13 +168,13 @@ test('composes the exposure settings and the acquisition form of a camera, fitte
 	expect(fitExposure(exposure, CAPABILITIES)).toEqual({ ...exposure, gain: 300, binX: 4, binY: 4, x: 600, frameFormat: '' })
 })
 
-test('snoops the mount, focuser, filter wheel, and rotator of the equipment setup among the present devices', () => {
-	const present = (id: string, type: DeviceSummary['type'], equipmentId: string): DeviceSummary => ({ id, type, name: id, connected: true, connectionId: 's', hardwareId: equipmentId, interfaces: [type], driver: { executable: '', version: '' }, equipmentId })
-	const runtime = { devices: [present('cam-1', 'camera', 'cam'), present('mount-1', 'mount', 'mount'), present('focuser-1', 'focuser', 'focuser'), present('rotator-1', 'rotator', 'rotator'), present('dome-1', 'dome', 'dome'), present('wheel-1', 'wheel', 'cam')] }
+test('snoops the mount, focuser, filter wheel, and rotator of the equipment setup among the present devices of every connection', () => {
+	const present = (id: string, type: DeviceSummary['type'], equipmentId: string, connectionId = 's'): DeviceSummary => ({ id, type, name: id, connected: true, connectionId, hardwareId: equipmentId, interfaces: [type], driver: { executable: '', version: '' }, equipmentId })
+	const runtime = { devices: [present('cam-1', 'camera', 'cam'), present('mount-1', 'mount', 'mount', 't'), present('focuser-1', 'focuser', 'focuser'), present('rotator-1', 'rotator', 'rotator'), present('dome-1', 'dome', 'dome'), present('wheel-1', 'wheel', 'cam')] }
 	const setup = { MAIN_CAMERA: { equipmentId: 'cam' }, MOUNT: { equipmentId: 'mount' }, FOCUSER: { equipmentId: 'focuser' }, ROTATOR: { equipmentId: 'rotator' }, DOME: { equipmentId: 'dome' } }
-	expect(captureSnoop(setup, runtime)).toEqual({ mount: 'mount-1', focuser: 'focuser-1', wheel: undefined, rotator: 'rotator-1' })
+	expect(captureSnoop(setup, runtime)).toEqual({ mount: { connectionId: 't', deviceId: 'mount-1' }, focuser: { connectionId: 's', deviceId: 'focuser-1' }, wheel: undefined, rotator: { connectionId: 's', deviceId: 'rotator-1' } })
 	// The built-in wheel of the camera is snooped once the setup assigns the camera's equipment to the Filter Wheel.
-	expect(captureSnoop({ ...setup, FILTER_WHEEL: { equipmentId: 'cam' } }, runtime).wheel).toBe('wheel-1')
+	expect(captureSnoop({ ...setup, FILTER_WHEEL: { equipmentId: 'cam' } }, runtime).wheel).toEqual({ connectionId: 's', deviceId: 'wheel-1' })
 	// Equipment no present device resolves to is not snooped.
 	expect(captureSnoop(setup, { devices: [] })).toEqual({ mount: undefined, focuser: undefined, wheel: undefined, rotator: undefined })
 	expect(captureSnoop({}, runtime)).toEqual({})
@@ -288,4 +289,17 @@ test('builds the frozen dither of the next capture from the preferences and the 
 	// A GoTo carries the guide output of the setup too, which drives the mount and is kept from guiding meanwhile.
 	expect(captureDither({ ...pulse, settings: { ...pulse.settings, movement: 'slew' } }).dither).toMatchObject({ movement: 'slew', guideOutput })
 	expect(captureDither({ ...pulse, guideOutput: undefined, mountSettings: DEFAULT_MOUNT_DITHER_SETTINGS, settings: { ...pulse.settings, movement: 'slew' } })).toEqual({ dither: { method: 'mount', everyFrames: 3, mount, amount: 10, raOnly: false, pattern: 'random', settleTime: 5, movement: 'slew' } })
+})
+
+test('an INDI Main Camera lacks the header keywords of the devices it snoops on another connection', () => {
+	const summary = (id: string, type: DeviceSummary['type'], connectionId: string): DeviceSummary => ({ id, type, name: id, connected: true, connectionId, hardwareId: id, interfaces: [type], driver: { executable: '', version: '' }, equipmentId: `eq-${id}` })
+	const runtime = { devices: [summary('cam', 'camera', 'indi'), summary('mnt', 'mount', 'alpaca'), summary('whl', 'wheel', 'indi'), summary('foc', 'focuser', 'alpaca')] }
+	const setup = { MAIN_CAMERA: { equipmentId: 'eq-cam' }, MOUNT: { equipmentId: 'eq-mnt' }, FILTER_WHEEL: { equipmentId: 'eq-whl' }, FOCUSER: { equipmentId: 'eq-foc' } }
+	const types = { indi: 'INDI', alpaca: 'ALPACA' } as const
+	const typeOf = (serverId: string) => types[serverId as keyof typeof types]
+
+	expect(indiSnoopGap(setup, runtime, typeOf)).toEqual({ roles: ['MOUNT', 'FOCUSER'], keywords: ['RA', 'DEC', 'OBJCTRA', 'OBJCTDEC', 'PIERSIDE', 'SITELAT', 'SITELONG', 'FOCUSPOS'] })
+	// An Alpaca camera, whose header the toolkit composes, or devices all on the camera's server, lose nothing.
+	expect(indiSnoopGap(setup, runtime, () => 'ALPACA')).toBeUndefined()
+	expect(indiSnoopGap({ MAIN_CAMERA: setup.MAIN_CAMERA, FILTER_WHEEL: setup.FILTER_WHEEL }, runtime, typeOf)).toBeUndefined()
 })

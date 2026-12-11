@@ -12,7 +12,7 @@ import type { ConnectionState } from '../../connection/connection'
 import { COOLING_STOP, type ControlRuntime, stopCommand, watchedDeviceState } from '../../equipment-control/control'
 import { type DomeSlavingMirror, disableDomeSlaving, domeSlavingKey } from '../../equipment-control/domeslaving'
 import { type DeviceState, roleDevice } from '../../equipment/equipment'
-import { activeServerIdOf } from '../../equipment/useEquipment'
+import { activeServerIdsOf } from '../../equipment/useEquipment'
 import { type ApiFetch, browserFetch } from '../../http'
 import { type MountPointingRuntime, stopMountPointing } from '../../mountpointing/mountpointing'
 import type { NotificationsState } from '../../notifications/notifications'
@@ -43,17 +43,17 @@ export interface MountAbortStores {
 }
 
 // Stops the motion of the active profile's mount when it can still be aborted. Does nothing, and resolves false,
-// when the profile has no mount, it belongs to another connection than the one mirrored, it is not moving, cannot
+// when the profile has no mount, it belongs to a connection that is not mirrored, it is not moving, cannot
 // abort, or the event socket is not online. Resolves true when the server confirmed the stop; a refused stop is
 // recorded in the control store's errors of the mount.
 export async function abortProfileMount(stores: MountAbortStores, request: ApiFetch = browserFetch): Promise<boolean> {
 	const { connections, profiles, devices, control, operations, notifications } = stores
 	if (profiles.profiles.length === 0) return false
 
-	const serverId = activeServerIdOf(connections, profiles)
-	const mount = serverId !== undefined && devices.watched === serverId ? roleDevice(activeSetup(activeProfile(profiles)), 'MOUNT', devices) : undefined
+	const serverIds = activeServerIdsOf(connections, profiles)
+	const mount = devices.watched.length === serverIds.length && devices.watched.every((id, index) => id === serverIds[index]) ? roleDevice(activeSetup(activeProfile(profiles)), 'MOUNT', devices) : undefined
 	const state = watchedDeviceState(control, 'mount', mount)
-	const target = mountAbortTarget({ link: notifications.server, serverId, watched: control.watched, mount, state, operations: scopedRunningOperations(operations.operations, serverId) })
+	const target = mountAbortTarget({ link: notifications.server, serverIds, watched: control.watched, mount, state, operations: scopedRunningOperations(operations.operations, serverIds) })
 
 	return target ? await stopCommand(control, { type: 'mount', deviceId: target.deviceId, action: 'stop' }, request) : false
 }
@@ -141,14 +141,14 @@ async function interrupt(interruption: Interruption, stores: OperationAbortStore
 }
 
 // Interrupts one operation of the status bar by its id, MOUNT_MOTION_ID being the motion no operation holds. Does
-// nothing, and resolves false, when the operation is no longer running on the active server connection or can no longer
+// nothing, and resolves false, when the operation is no longer running on the active server connections or can no longer
 // be interrupted. Resolves true when the server accepted the command; a refused one is recorded in the control store's
 // errors of the device, so it shows as a device failure of the bar.
 export async function abortOperation(id: string, stores: OperationAbortStores, request: ApiFetch = browserFetch): Promise<boolean> {
 	if (id === MOUNT_MOTION_ID) return await abortProfileMount(stores, request)
 	if (stores.profiles.profiles.length === 0) return false
 
-	const operation = scopedRunningOperations(stores.operations.operations, activeServerIdOf(stores.connections, stores.profiles)).find((candidate) => candidate.operationId === id)
+	const operation = scopedRunningOperations(stores.operations.operations, activeServerIdsOf(stores.connections, stores.profiles)).find((candidate) => candidate.operationId === id)
 	const interruption = operation && operationInterruption(operation, { ...stores, link: stores.notifications.server })
 	if (!interruption) return false
 

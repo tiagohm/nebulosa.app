@@ -92,7 +92,7 @@ export function MeridianFlipExecutorView({ mount, monitor }: { readonly mount: R
 	const setupWheel = roleDevice(activeSetup(profile), 'FILTER_WHEEL', deviceState)
 	const wheelState = setupWheel && deviceStateOf(control.states, 'wheel', setupWheel.id)
 	const wheelSlots = wheelState?.connected ? wheelState : undefined
-	const offsets = device && setupFocusOffsets(profile, wheelSlots, device.connectionId)
+	const offsets = device && setupFocusOffsets(profile, wheelSlots)
 	const cameraIdentity = deviceIdentity(camera.device)
 	// The capture of the main camera the flip pauses, and whether the flip then solves and refocuses, as the server decides.
 	const capture = camera.device && captures.sessions[cameraKey(camera.device.connectionId, camera.device.id)]

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { proxy } from 'valtio'
-import { activeProfile, assignEquipment, newProfile, type ProfileState, selectConnection } from '../profile/profile'
+import { activeProfile, assignEquipment, newProfile, type ProfileState } from '../profile/profile'
 import { clearDarkFilter, darkFilterRequest, darkFilterStatus, proposedDarkSlot, setDarkFilter, setupDarkFilter, setupDarkSlot } from './darkfilter'
 
 const WHEEL = { count: 4, names: ['L', 'Ha', 'OIII', ' Dark '] }
@@ -8,7 +8,6 @@ const WHEEL = { count: 4, names: ['L', 'Ha', 'OIII', ' Dark '] }
 function load() {
 	const state = proxy<ProfileState>({ profiles: [newProfile('Default')], activeId: '', open: false })
 	state.activeId = state.profiles[0].id
-	selectConnection(state, 'c')
 	assignEquipment(state, 'FILTER_WHEEL', 'wheel')
 	return state
 }

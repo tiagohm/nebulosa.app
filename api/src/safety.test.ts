@@ -1,7 +1,7 @@
 import { afterEach, expect, spyOn, test } from 'bun:test'
 import { localSiderealTime } from 'nebulosa/src/astronomy/observer/location'
 import { timeNow } from 'nebulosa/src/astronomy/time/time'
-import type { ClientSimulator } from 'nebulosa/src/devices/indi/simulator/client'
+import { ClientSimulator } from 'nebulosa/src/devices/indi/simulator/client'
 import { SafetyMonitorSimulator } from 'nebulosa/src/devices/indi/simulator/safetymonitor'
 import type { OperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
@@ -48,7 +48,9 @@ async function setup(options: Partial<SafetyOptions> = {}, guiding: SafetyComman
 	const client = manager.client(id)! as ClientSimulator
 	const operations = new OperationRegistry(manager.devices, () => {})
 	disposables.push(operations)
-	const resolve = (connectionId: string) => manager.client(connectionId)
+	// Clients of further connections a test opens beside the simulator, by connection id.
+	const others = new Map<string, ClientSimulator>()
+	const resolve = (connectionId: string) => others.get(connectionId) ?? manager.client(connectionId)
 	// The equipment of each device is the device itself, and the dome declares the roof a test sets over the mount.
 	const enclosure: { roof?: EnclosureDeclaration; domeId?: string } = {}
 	const equipment: SafetyEquipment = {
@@ -127,11 +129,58 @@ async function setup(options: Partial<SafetyOptions> = {}, guiding: SafetyComman
 		return { secondId, second, set }
 	}
 
+	// Opens another connection holding a safety monitor, connected and reading safe, and returns it as a source and how
+	// to set it.
+	async function remoteMonitor(connectionId = 'remote') {
+		const remote = new ClientSimulator(connectionId, manager.devices.handler)
+		manager.devices.attach(remote, connectionId)
+		others.set(connectionId, remote)
+		disposables.push({ [Symbol.dispose]: () => remote[Symbol.dispose]() })
+		void new SafetyMonitorSimulator('Remote Safety Monitor', remote)
+		await waitUntil(() => manager.devices.list(remote).some((device) => device.type === 'safetyMonitor'))
+		const remoteId = manager.devices.list(remote).find((device) => device.type === 'safetyMonitor')!.id
+		manager.devices.switch(remote, remoteId, true)
+		const device = manager.devices.device(remote, 'safetyMonitor', remoteId)!
+		await waitUntil(() => device.connected)
+		const set = (value: 'SAFE' | 'UNSAFE') => remote.sendSwitch({ device: device.name, name: 'SIMULATOR_SAFETY', elements: { [value]: true } })
+		set('SAFE')
+		await waitUntil(() => device.safe)
+		return { source: { type: 'safetyMonitor', connectionId, deviceId: remoteId } as const, set }
+	}
+
 	const devices = { mount: { connectionId: id, deviceId: mountId }, dome: { connectionId: id, deviceId: domeId }, cover: { connectionId: id, deviceId: coverId }, cameras: [{ connectionId: id, deviceId: cameraId }] }
 	// The safety monitor as a source.
-	const source = { type: 'safetyMonitor', deviceId: monitorId } as const
-	return { id, manager, client, operations, mounts, domes, indi, safety, events, mount, dome, cover, camera, monitor, monitorId, source, condition, arm, transitions, open, devices, declareRoof, secondMonitor }
+	const source = { type: 'safetyMonitor', connectionId: id, deviceId: monitorId } as const
+	return { id, manager, client, operations, mounts, domes, indi, safety, events, mount, dome, cover, camera, monitor, monitorId, source, condition, arm, transitions, open, devices, declareRoof, secondMonitor, remoteMonitor }
 }
+
+test('a source on another connection than the mount shuts it down, and a requested close of its connection disarms', async () => {
+	const { safety, mount, arm, transitions, open, devices, remoteMonitor } = await setup()
+	await open()
+	const remote = await remoteMonitor()
+
+	expect(safety.arm({ sources: [remote.source], ...devices, policy: { ...POLICY, closeCover: false, closeEnclosure: false, parkDome: false } }).status).toBe(200)
+	expect(arm()).toMatchObject({ connectionId: devices.mount.connectionId, state: 'safe', sources: [{ ...remote.source, reading: 'safe' }] })
+
+	remote.set('UNSAFE')
+	await waitUntil(() => kinds(transitions()).includes('completed') || kinds(transitions()).includes('incomplete'), 120000)
+	expect(mount.parked).toBeTrue()
+
+	// A lost close leaves it armed, reading unsafe; a requested one disarms it.
+	safety.consume({ type: 'connection:close', id: 'remote', cause: 'lost' })
+	expect(safety.snapshot().arms).toHaveLength(1)
+	safety.consume({ type: 'connection:close', id: 'remote', cause: 'requested' })
+	expect(safety.snapshot().arms).toEqual([])
+	expect(kinds(transitions()).at(-1)).toBe('disarmed')
+}, 180000)
+
+test('an observatory is armed once per anchor, by its connection and device', async () => {
+	const { safety, source, devices } = await setup()
+	expect(safety.arm({ sources: [source], ...devices, policy: POLICY }).status).toBe(200)
+	expect(safety.arm({ sources: [source], ...devices, policy: POLICY }).status).toBe(409)
+	// The same device id on another connection is another anchor.
+	expect(safety.arm({ sources: [source], mount: { connectionId: 'elsewhere', deviceId: devices.mount.deviceId }, cameras: [], policy: POLICY }).status).toBe(200)
+})
 
 // Resolves the final state of an admitted command.
 async function finished(admitted: { readonly ok: boolean; readonly admission?: { readonly finished: Promise<{ readonly state: string }> } }) {
@@ -148,7 +197,7 @@ test('an unsafe monitor shuts the observatory down in order once the unsafe dela
 	const { id, safety, mount, dome, cover, source, condition, arm, transitions, open, devices } = await setup()
 	await open()
 
-	expect(safety.arm(id, { sources: [source], ...devices, policy: POLICY }).status).toBe(200)
+	expect(safety.arm({ sources: [source], ...devices, policy: POLICY }).status).toBe(200)
 	expect(arm()).toMatchObject({ state: 'safe', safe: true, sources: [{ ...source, reading: 'safe' }], episode: 0, steps: [] })
 
 	condition('UNSAFE')
@@ -204,7 +253,7 @@ test('the shutdown takes the devices back from a capture and from a tool holding
 	})
 	void tool.result.then(() => reserved.reservation.release())
 
-	safety.arm(id, { sources: [source], ...devices, policy: { ...POLICY, closeCover: false, closeEnclosure: false, parkDome: false } })
+	safety.arm({ sources: [source], ...devices, policy: { ...POLICY, closeCover: false, closeEnclosure: false, parkDome: false } })
 	condition('UNSAFE')
 	await waitUntil(() => kinds(transitions()).includes('completed') || kinds(transitions()).includes('incomplete'), 120000)
 
@@ -220,7 +269,7 @@ test('a roll-off roof stays open over a mount that is not parked, and the shutdo
 	await open()
 	declareRoof()
 
-	safety.arm(id, { sources: [source], ...devices, policy: { ...POLICY, parkMount: false, closeCover: false } })
+	safety.arm({ sources: [source], ...devices, policy: { ...POLICY, parkMount: false, closeCover: false } })
 	condition('UNSAFE')
 	await waitUntil(() => kinds(transitions()).includes('incomplete') || kinds(transitions()).includes('completed'), 120000)
 
@@ -237,7 +286,7 @@ test('a guarded device disconnected when the shutdown reserved skips its steps, 
 	client.sendSwitch({ device: cover.name, name: 'CONNECTION', elements: { DISCONNECT: true } })
 	await waitUntil(() => !cover.connected)
 
-	safety.arm(id, { sources: [source], ...devices, policy: { ...POLICY, closeEnclosure: false, parkDome: false } })
+	safety.arm({ sources: [source], ...devices, policy: { ...POLICY, closeEnclosure: false, parkDome: false } })
 	condition('UNSAFE')
 	// The cover reconnects while the mount parks, before its own step.
 	await waitUntil(() => arm()?.steps.find((step) => step.kind === 'parkMount')?.state === 'running', 120000)
@@ -259,9 +308,9 @@ test('a disconnected source reads unavailable, another arm of the same mount con
 	const { id, client, safety, monitor, monitorId, source, arm, transitions, devices } = await setup()
 	const policy = { ...POLICY, unsafeDelay: 3600 }
 
-	const first = (await safety.arm(id, { sources: [source], ...devices, policy }).json()) as SafetyArm
+	const first = (await safety.arm({ sources: [source], ...devices, policy }).json()) as SafetyArm
 	expect(first).toMatchObject({ anchor: devices.mount, anchorEquipmentId: devices.mount.deviceId, sources: [{ ...source, equipmentId: monitorId, reading: 'safe' }] })
-	const again = safety.arm(id, { sources: [source], ...devices, policy })
+	const again = safety.arm({ sources: [source], ...devices, policy })
 	expect(again.status).toBe(409)
 	expect(await again.json()).toMatchObject({ code: 'conflict', arm: { armId: first.armId } })
 
@@ -280,9 +329,9 @@ test('arming refuses no source, nothing guarded, an unknown source, and the same
 	const policy = { ...POLICY, unsafeDelay: 3600 }
 	const refused = async (response: Response) => [response.status, ((await response.json()) as { code: string }).code]
 
-	expect(await refused(safety.arm(id, { sources: [], ...devices, policy }))).toEqual([422, 'noSource'])
-	expect(await refused(safety.arm(id, { sources: [{ type: 'safetyMonitor', deviceId: 'nothing' }], ...devices, policy }))).toEqual([404, 'notFound'])
-	expect(await refused(safety.arm(id, { sources: [source], cover: devices.cover, cameras: devices.cameras, policy }))).toEqual([422, 'nothingGuarded'])
+	expect(await refused(safety.arm({ sources: [], ...devices, policy }))).toEqual([422, 'noSource'])
+	expect(await refused(safety.arm({ sources: [{ type: 'safetyMonitor', connectionId: id, deviceId: 'nothing' }], ...devices, policy }))).toEqual([404, 'notFound'])
+	expect(await refused(safety.arm({ sources: [source], cover: devices.cover, cameras: devices.cameras, policy }))).toEqual([422, 'nothingGuarded'])
 
 	// A weather station and the safety monitor of its SAFETY_STATUS are one physical source.
 	const weatherId = manager.devices.list(client).find((device) => device.type === 'weather')!.id
@@ -293,10 +342,10 @@ test('arming refuses no source, nothing guarded, an unknown source, and the same
 	await waitUntil(() => weather.hasSafety && manager.devices.device(client, 'safetyMonitor', proxyId)!.hasSafety)
 	expect(
 		await refused(
-			safety.arm(id, {
+			safety.arm({
 				sources: [
-					{ type: 'weather', deviceId: weatherId },
-					{ type: 'safetyMonitor', deviceId: proxyId },
+					{ type: 'weather', connectionId: id, deviceId: weatherId },
+					{ type: 'safetyMonitor', connectionId: id, deviceId: proxyId },
 				],
 				...devices,
 				policy,
@@ -313,9 +362,9 @@ test('a weather station that judges its readings is a source, read unsafe once i
 	manager.devices.switch(client, weatherId, true)
 	const weather = manager.devices.device(client, 'weather', weatherId)!
 	await waitUntil(() => weather.connected && weather.hasSafety && weather.safe)
-	const station = { type: 'weather', deviceId: weatherId } as const
+	const station = { type: 'weather', connectionId: id, deviceId: weatherId } as const
 
-	const armed = (await safety.arm(id, { sources: [station], ...devices, policy }).json()) as SafetyArm
+	const armed = (await safety.arm({ sources: [station], ...devices, policy }).json()) as SafetyArm
 	expect(armed).toMatchObject({ sources: [{ ...station, reading: 'safe', reportedAt: expect.any(Number) }], safe: true, state: 'safe' })
 
 	client.sendNumber({ device: weather.name, name: 'SIMULATOR_WEATHER', elements: { WEATHER_RAIN_HOUR: 1 } })
@@ -328,7 +377,7 @@ test('a weather station that judges its readings is a source, read unsafe once i
 
 	// A station that does not judge its readings cannot be armed.
 	safety.disarm(armed.armId)
-	const refused = safety.arm(id, { sources: [station], ...devices, policy })
+	const refused = safety.arm({ sources: [station], ...devices, policy })
 	expect(refused.status).toBe(409)
 	expect(await refused.json()).toMatchObject({ code: 'noSafety' })
 }, 60000)
@@ -340,9 +389,9 @@ test('either of two sources reading unsafe shuts the observatory down once, nami
 	manager.devices.switch(client, weatherId, true)
 	const weather = manager.devices.device(client, 'weather', weatherId)!
 	await waitUntil(() => weather.connected && weather.hasSafety && weather.safe)
-	const station = { type: 'weather', deviceId: weatherId } as const
+	const station = { type: 'weather', connectionId: id, deviceId: weatherId } as const
 
-	safety.arm(id, { sources: [source, station], ...devices, policy: { ...POLICY, closeCover: false, closeEnclosure: false, parkDome: false } })
+	safety.arm({ sources: [source, station], ...devices, policy: { ...POLICY, closeCover: false, closeEnclosure: false, parkDome: false } })
 	expect(arm()).toMatchObject({ safe: true, sources: [{ reading: 'safe' }, { reading: 'safe' }] })
 
 	condition('UNSAFE')
@@ -369,9 +418,9 @@ test('a weather station whose readings stopped arriving reads stale, and its obs
 	let age = 1000
 	const elapsed = spyOn(manager.devices.weathers, 'lastElapsedSince').mockImplementation(() => age)
 	disposables.push({ [Symbol.dispose]: () => elapsed.mockRestore() })
-	const station = { type: 'weather', deviceId: weatherId } as const
+	const station = { type: 'weather', connectionId: id, deviceId: weatherId } as const
 
-	safety.arm(id, { sources: [station], ...devices, policy: { ...POLICY, parkMount: false, closeCover: false, closeEnclosure: false, parkDome: false } })
+	safety.arm({ sources: [station], ...devices, policy: { ...POLICY, parkMount: false, closeCover: false, closeEnclosure: false, parkDome: false } })
 	expect(arm()).toMatchObject({ safe: true, sources: [{ reading: 'safe' }] })
 
 	// Readings older than the staleness bound: the judgement of the driver still says safe.
@@ -384,7 +433,7 @@ test('a weather station whose readings stopped arriving reads stale, and its obs
 
 test('an armed monitor refuses opening its dome while unsafe, never closing it, and nothing once disarmed', async () => {
 	const { id, domes, safety, dome, source, condition, arm, devices } = await setup()
-	safety.arm(id, { sources: [source], ...devices, policy: { ...POLICY, unsafeDelay: 3600 } })
+	safety.arm({ sources: [source], ...devices, policy: { ...POLICY, unsafeDelay: 3600 } })
 	if (dome.parked) expect(await finished(domes.admitUnpark(id, dome.id, { token: token() }))).toBe('succeeded')
 
 	condition('UNSAFE')
@@ -434,7 +483,7 @@ test('a shutdown parks the mount, then closes the declared roll-off roof over it
 	await open()
 	declareRoof()
 
-	safety.arm(id, { sources: [source], ...devices, policy: { ...POLICY, closeCover: false } })
+	safety.arm({ sources: [source], ...devices, policy: { ...POLICY, closeCover: false } })
 	condition('UNSAFE')
 	await waitUntil(() => kinds(transitions()).includes('incomplete') || kinds(transitions()).includes('completed'), 120000)
 
@@ -446,7 +495,7 @@ test('a shutdown parks the mount, then closes the declared roll-off roof over it
 
 test('a written INDI vector that opens a guarded dome is refused like the command', async () => {
 	const { id, client, indi, safety, dome, source, condition, arm, devices } = await setup()
-	safety.arm(id, { sources: [source], ...devices, policy: { ...POLICY, unsafeDelay: 3600 } })
+	safety.arm({ sources: [source], ...devices, policy: { ...POLICY, unsafeDelay: 3600 } })
 	condition('UNSAFE')
 	await waitUntil(() => arm()?.state === 'unsafePending')
 
@@ -468,7 +517,7 @@ test('a dome the driver slaves stops following first, so it closes and parks aft
 	expect(await domes.applySlaving(id, dome.id, { enabled: true })).toEqual({ ok: true })
 	await waitUntil(() => dome.slaved && !dome.slewing)
 
-	safety.arm(id, { sources: [source], ...devices, policy: { ...POLICY, closeCover: false } })
+	safety.arm({ sources: [source], ...devices, policy: { ...POLICY, closeCover: false } })
 	condition('UNSAFE')
 	await waitUntil(() => kinds(transitions()).includes('completed') || kinds(transitions()).includes('incomplete'), 120000)
 
@@ -491,7 +540,7 @@ test('the shutdown revokes a reservation that holds a guarded device with no ope
 	const reserved = operations.arbiter.reserve({ id: 'sequence', kind: 'test' }, [{ key: resourceKey(mount), device: mount }])
 	if (!reserved.ok) throw new Error('not reserved')
 
-	safety.arm(id, { sources: [source], ...devices, policy: { ...POLICY, closeCover: false, closeEnclosure: false, parkDome: false } })
+	safety.arm({ sources: [source], ...devices, policy: { ...POLICY, closeCover: false, closeEnclosure: false, parkDome: false } })
 	condition('UNSAFE')
 	await waitUntil(() => kinds(transitions()).includes('completed') || kinds(transitions()).includes('incomplete'), 120000)
 
@@ -505,11 +554,11 @@ test('the shutdown revokes a reservation that holds a guarded device with no ope
 test('any arm guarding a dome that reads unsafe refuses opening it, and two piers may share a source', async () => {
 	const { id, domes, safety, dome, source, devices, secondMonitor } = await setup()
 	const { secondId, set } = await secondMonitor()
-	const second = { type: 'safetyMonitor', deviceId: secondId } as const
+	const second = { type: 'safetyMonitor', connectionId: id, deviceId: secondId } as const
 	const policy = { ...POLICY, unsafeDelay: 3600 }
 	// The second observatory guards the dome alone, so it is anchored to it, and watches the first source too.
-	safety.arm(id, { sources: [source], ...devices, policy })
-	expect(safety.arm(id, { sources: [source, second], dome: devices.dome, cameras: [], policy }).status).toBe(200)
+	safety.arm({ sources: [source], ...devices, policy })
+	expect(safety.arm({ sources: [source, second], dome: devices.dome, cameras: [], policy }).status).toBe(200)
 	if (dome.parked) expect(await finished(domes.admitUnpark(id, dome.id, { token: token() }))).toBe('succeeded')
 
 	// The first arm reads safe, the second unsafe.
@@ -524,8 +573,8 @@ test('arms guarding the same devices shut down one after the other, never taking
 	const { secondId, set } = await secondMonitor()
 	await open()
 	const policy = { ...POLICY, closeCover: false }
-	safety.arm(id, { sources: [source], ...devices, policy })
-	safety.arm(id, { sources: [{ type: 'safetyMonitor', deviceId: secondId }], dome: devices.dome, cameras: [], policy })
+	safety.arm({ sources: [source], ...devices, policy })
+	safety.arm({ sources: [{ type: 'safetyMonitor', connectionId: id, deviceId: secondId }], dome: devices.dome, cameras: [], policy })
 
 	condition('UNSAFE')
 	set('UNSAFE')
@@ -539,7 +588,7 @@ test('arms guarding the same devices shut down one after the other, never taking
 test('a manual rotation of a declared roll-off roof is held to its interlocks, and of any other dome is not', async () => {
 	const { id, client, indi, domes, safety, mount, dome, source, condition, arm, open, devices, declareRoof } = await setup()
 	await open()
-	safety.arm(id, { sources: [source], ...devices, policy: { ...POLICY, unsafeDelay: 3600 } })
+	safety.arm({ sources: [source], ...devices, policy: { ...POLICY, unsafeDelay: 3600 } })
 	condition('UNSAFE')
 	await waitUntil(() => arm()?.state === 'unsafePending')
 
@@ -581,7 +630,7 @@ test('a shutdown that outlasts its episode reports its outcome in that episode, 
 		return { ok: true, value: undefined }
 	})
 
-	safety.arm(id, { sources: [source], ...devices, policy: { ...POLICY, parkMount: false, closeCover: false, closeEnclosure: false, parkDome: false } })
+	safety.arm({ sources: [source], ...devices, policy: { ...POLICY, parkMount: false, closeCover: false, closeEnclosure: false, parkDome: false } })
 	condition('UNSAFE')
 	await waitUntil(() => arm()?.episode === 1 && arm()?.steps[0]?.state === 'running')
 
@@ -619,7 +668,7 @@ test('a preemption whose cleanups never end gives up at its timeout and still ru
 	operations.coordinator.reservedScope(reserved.reservation).start('test.stuck', [{ key: resourceKey(camera), device: camera }], () => new Promise<OperationResult<undefined>>(() => {}))
 	await waitUntil(() => operations.arbiter.availability(resourceKey(camera)) === 'leased')
 
-	safety.arm(id, { sources: [source], ...devices, policy: { ...POLICY, closeEnclosure: false, parkDome: false } })
+	safety.arm({ sources: [source], ...devices, policy: { ...POLICY, closeEnclosure: false, parkDome: false } })
 	condition('UNSAFE')
 	await waitUntil(() => kinds(transitions()).includes('completed') || kinds(transitions()).includes('incomplete'), 120000)
 

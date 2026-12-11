@@ -1,13 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import { proxy } from 'valtio'
-import { activeProfile, assignEquipment, newProfile, type ProfileState, selectConnection } from '../profile/profile'
+import { activeProfile, assignEquipment, newProfile, type ProfileState } from '../profile/profile'
 import { DEFAULT_DOME_GEOMETRY } from '../profile/schema'
 import { domeGeometryEntry, domeGeometryFromMeasurements, setDomeGeometry, setupDomeGeometry, usableDomeGeometry } from './domegeometry'
 
 function load() {
 	const state = proxy<ProfileState>({ profiles: [newProfile('Default')], activeId: '', open: false })
 	state.activeId = state.profiles[0].id
-	selectConnection(state, 'c')
 	assignEquipment(state, 'DOME', 'dome')
 	assignEquipment(state, 'MOUNT', 'mount')
 	return state

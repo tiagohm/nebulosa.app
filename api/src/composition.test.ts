@@ -417,7 +417,7 @@ function calibrationFocus({ id, focuserId, wheelId }: Setup, exposureTime: numbe
 	return {
 		focuser: { connectionId: id, deviceId: focuserId },
 		capture: { exposureTime, gain: 0, offset: 0, binX: 1, binY: 1, subframe: true, x: 0, y: 0, width: 512, height: 512, frameFormat: '' },
-		snoop: { wheel: wheelId },
+		snoop: { wheel: { connectionId: id, deviceId: wheelId } },
 		detection: { detector: { ...DEFAULT_STAR_DETECTION_SETTINGS, maxStars: 20, maximumRadius: 32 }, acceptance: DEFAULT_STAR_ACCEPTANCE },
 		fittingMode: 'HYPERBOLIC',
 		initialOffsetSteps: 4,

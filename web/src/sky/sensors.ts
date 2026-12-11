@@ -1,6 +1,6 @@
 import type { CameraSensor, Equipment } from 'api'
 import { proxy } from 'valtio'
-import { type ControlRuntime, watchedDeviceState } from '../equipment-control/control'
+import { watchedDeviceState, type ControlView } from '../equipment-control/control'
 import { CAMERA_ROLES, type CameraRole } from '../equipment/roles'
 
 // Camera sensor runtime of the tab for the Equipment Setup field of view: the devices the active profile assigns to
@@ -44,7 +44,7 @@ export function watchSensors(runtime: SensorRuntime, targets: Readonly<Partial<R
 
 // Returns the reported sensor of each camera role, for equipmentOptics: the sensor of the camera state the control
 // runtime mirrors for the role's camera.
-export function liveSensors(runtime: Readonly<SensorRuntime>, control: Pick<ControlRuntime, 'watched' | 'states'>): Partial<Record<CameraRole, CameraSensor>> {
+export function liveSensors(runtime: Readonly<SensorRuntime>, control: ControlView): Partial<Record<CameraRole, CameraSensor>> {
 	const sensors: Partial<Record<CameraRole, CameraSensor>> = {}
 
 	for (const role of CAMERA_ROLES) {
@@ -77,7 +77,7 @@ function positive(value: number | undefined) {
 // Equipment Setup assigns to the role (`setupEquipment`, by equipment id, so also while its connection is closed),
 // found in `equipment`, the inventory. A role whose width or height neither gives has no sensor; a pixel size neither
 // gives is 0, which resolveFraming lists as missing.
-export function roleSensors(runtime: Readonly<SensorRuntime>, control: Pick<ControlRuntime, 'watched' | 'states'>, setupEquipment: Readonly<Partial<Record<CameraRole, string>>>, equipment: readonly Pick<Equipment, 'id' | 'name' | 'sensor'>[]): Partial<Record<CameraRole, RoleSensor>> {
+export function roleSensors(runtime: Readonly<SensorRuntime>, control: ControlView, setupEquipment: Readonly<Partial<Record<CameraRole, string>>>, equipment: readonly Pick<Equipment, 'id' | 'name' | 'sensor'>[]): Partial<Record<CameraRole, RoleSensor>> {
 	const reported = liveSensors(runtime, control)
 	const sensors: Partial<Record<CameraRole, RoleSensor>> = {}
 

@@ -22,7 +22,7 @@ import type { CalibrationLibrary } from './calibrationlibrary'
 import type { HeaderMetadata } from './calibrationlibrary.compatibility'
 import { CameraSessionRegistry } from './camerasessions'
 import type { CaptureFrameRegistry } from './captureframes'
-import type { CaptureFrame, CaptureSettings, CaptureSnoop } from './captures'
+import { type CaptureFrame, type CaptureSettings, type CaptureSnoop, snoopedDevices } from './captures'
 import { type ClientResolver, type CommandErrorCode, type CommandRefusal, type CommandRequest, failureResponse, findDevice, notFound, refusal, refusalResponse, resolveConnected } from './commands'
 import type { DeviceRegistry } from './devices'
 import { type EquipmentResolver, NO_EQUIPMENT } from './equipment'
@@ -144,7 +144,7 @@ export interface GuidingStartRequest extends CommandRequest {
 	readonly dark?: GuidingDarkRequest
 	// Whether guiding stops when the mount slews, parks or homes while guiding; absent is true.
 	readonly stopGuidingOnSlew?: boolean
-	// Devices of the camera's connection snooped into the guide frame headers, set once when the session starts; absent
+	// Devices snooped into the guide frame headers, each on its own connection, set once when the session starts; absent
 	// snoops none. A simulated camera renders its star field from the pointing of the snooped mount.
 	readonly snoop?: CaptureSnoop
 	// Settings of the detector of the guide frames, as the Star Detection of the profile edits them; absent uses its
@@ -1092,7 +1092,7 @@ export class GuidingSessions implements Disposable {
 
 		const record = this.operations.run('camera.guiding', [cameraDevice], request.token, async () => {
 			try {
-				this.#snoop(connectionId, camera, request.snoop)
+				this.#snoop(camera, request.snoop)
 				const configuration = { ...request.camera, frameType: 'LIGHT', transferFormat: 'FITS', compressed: false } as const
 				const looped = await interactive.startLoop(session.scope, { exposure: request.exposure, camera: configuration })
 				this.#sync(session)
@@ -1110,15 +1110,11 @@ export class GuidingSessions implements Disposable {
 		return admitted(session, false)
 	}
 
-	// Tells the driver of the guide camera which devices of its connection to stamp into the frame headers. The devices
-	// are resolved, never acquired; an id the connection does not have is cleared.
-	#snoop(connectionId: string, camera: Camera, snoop: CaptureSnoop | undefined) {
-		const client = this.client(connectionId)
-		const { mounts, focusers, wheels, rotators } = this.devices
-		const mount = snoop?.mount ? mounts.get(client, snoop.mount) : undefined
-		const focuser = snoop?.focuser ? focusers.get(client, snoop.focuser) : undefined
-		const wheel = snoop?.wheel ? wheels.get(client, snoop.wheel) : undefined
-		const rotator = snoop?.rotator ? rotators.get(client, snoop.rotator) : undefined
+	// Tells the driver of the guide camera which devices to stamp into the frame headers, each on its own connection. The
+	// devices are resolved, never acquired; one whose connection is closed or does not have it is cleared, and an INDI
+	// driver only snoops devices of its own server.
+	#snoop(camera: Camera, snoop: CaptureSnoop | undefined) {
+		const { mount, focuser, wheel, rotator } = snoopedDevices(this, snoop)
 		this.devices.cameras.snoop(camera, mount, focuser, wheel, rotator)
 	}
 

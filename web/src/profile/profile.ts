@@ -102,7 +102,7 @@ export const profileState = proxy<ProfileState>({ profiles: [], activeId: '', op
 
 // Returns a new profile with default preferences, no connection, and an empty setup, under a new id.
 export function newProfile(name: string, id: string = nanoid()): Profile {
-	return { id, name, equipment: {}, settings: defaultSettings() }
+	return { id, name, connectionIds: [], equipment: {}, settings: defaultSettings() }
 }
 
 // Returns the profile active in the tab, of the state or of a snapshot of it. The state must be loaded.
@@ -110,10 +110,9 @@ export function activeProfile<P extends Pick<Profile, 'id'>>(state: { readonly p
 	return state.profiles.find((p) => p.id === state.activeId) ?? state.profiles[0]
 }
 
-// Returns the equipment setup of the profile's selected connection, of a profile or a snapshot of it;
-// empty when none is selected.
-export function activeSetup(profile: { readonly connectionId?: string; readonly equipment: { readonly [connectionId: string]: Readonly<EquipmentSetup> } }): Readonly<EquipmentSetup> {
-	return (profile.connectionId && profile.equipment[profile.connectionId]) || {}
+// Returns the equipment setup of a profile or a snapshot of it.
+export function activeSetup(profile: { readonly equipment: Readonly<EquipmentSetup> }): Readonly<EquipmentSetup> {
+	return profile.equipment
 }
 
 // Makes a profile active in the tab. Ignored for an unknown id.
@@ -163,7 +162,7 @@ function copyName(state: ProfileState, name: string): string {
 	}
 }
 
-// Adds a copy of a profile, with a new id and a name no profile has, right after it: same connection, equipment, and
+// Adds a copy of a profile, with a new id and a name no profile has, right after it: same connections, equipment, and
 // preferences. Returns the copy, or undefined for an unknown id.
 export function duplicateProfile(state: ProfileState, id: string): Profile | undefined {
 	const index = state.profiles.findIndex((p) => p.id === id)
@@ -184,27 +183,22 @@ export function deleteProfile(state: ProfileState, id: string): boolean {
 	return true
 }
 
-// Selects the saved connection the active profile works with; undefined clears it. The setup the
-// profile used on that connection becomes active again.
-export function selectConnection(state: ProfileState, connectionId: string | undefined) {
+// Adds a saved connection to the connections the active profile uses, at the end, or removes it; its setup is unchanged,
+// since it refers to equipment, never to a connection. Nothing connects or disconnects.
+export function setConnectionUsed(state: ProfileState, connectionId: string, used: boolean) {
 	const profile = activeProfile(state)
-	if (profile.connectionId === connectionId) return
-	if (connectionId) profile.connectionId = connectionId
-	else delete profile.connectionId
+	const index = profile.connectionIds.indexOf(connectionId)
+	if (used && index < 0) profile.connectionIds.push(connectionId)
+	else if (!used && index >= 0) profile.connectionIds.splice(index, 1)
 }
 
-// Result of an assignment: ok, no connection selected, or the role that already holds the device and
-// cannot share it.
-export type AssignResult = { readonly ok: true } | { readonly ok: false; readonly reason: 'no-connection' } | { readonly ok: false; readonly reason: 'conflict'; readonly role: EquipmentRole }
+// Result of an assignment: ok, or the role that already holds the device and cannot share it.
+export type AssignResult = { readonly ok: true } | { readonly ok: false; readonly reason: 'conflict'; readonly role: EquipmentRole }
 
-// Assigns an equipment to a role of the active profile's setup on its selected connection; undefined clears the role.
-// Selecting equipment does not connect its device.
+// Assigns an equipment to a role of the active profile's setup; undefined clears the role. Selecting equipment does not
+// connect its device.
 export function assignEquipment(state: ProfileState, role: EquipmentRole, equipmentId: string | undefined): AssignResult {
-	const profile = activeProfile(state)
-	const connectionId = profile.connectionId
-	if (!connectionId) return { ok: false, reason: 'no-connection' }
-
-	const setup = nestedObject(profile.equipment, connectionId)
+	const setup = activeProfile(state).equipment
 
 	if (equipmentId !== undefined) {
 		const conflict = conflictingRole(setup, role, equipmentId)
@@ -747,7 +741,7 @@ export function setMainTelescopeOptics(state: ProfileState, optics: TelescopeOpt
 // Returns whether the GUIDE_CAMERA of the active Equipment Setup turns with its ROTATOR, as answered in the guiding form of
 // that camera for the rotator assigned now; undefined when either role is empty, or the answer was given for another
 // rotator, or never. A guide camera assigned anew has a form of its own, so the question is asked again for it.
-export function guideCameraRotates(profile: Pick<Profile, 'connectionId' | 'equipment' | 'settings'>): boolean | undefined {
+export function guideCameraRotates(profile: Pick<Profile, 'equipment' | 'settings'>): boolean | undefined {
 	const setup = activeSetup(profile)
 	if (!setup.GUIDE_CAMERA || !setup.ROTATOR) return undefined
 	const answer = guidingSettings(profile.settings, setup.GUIDE_CAMERA).rotation
@@ -770,16 +764,12 @@ export function setGuideTelescopeOptics(state: ProfileState, optics: TelescopeOp
 	profile.settings.guideTelescope = copyTelescopeOptics(optics)
 }
 
-// Forgets a removed saved connection in every profile: profiles that selected it lose their selection, and its equipment
-// setup is dropped, because the removed entry can never be selected again. Forms and preferences belong to the equipment
-// and stay.
+// Forgets a removed saved connection in every profile, which stops using it. Setups, forms, and preferences belong to the
+// equipment and stay.
 export function forgetConnection(state: ProfileState, connectionId: string) {
 	for (const profile of state.profiles) {
-		const selected = profile.connectionId === connectionId
-		const used = connectionId in profile.equipment
-		if (!selected && !used) continue
-		if (selected) delete profile.connectionId
-		delete profile.equipment[connectionId]
+		const index = profile.connectionIds.indexOf(connectionId)
+		if (index >= 0) profile.connectionIds.splice(index, 1)
 	}
 }
 

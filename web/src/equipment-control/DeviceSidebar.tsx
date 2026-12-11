@@ -1,6 +1,6 @@
 import { type KeyboardEvent, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import type { DeviceView } from '../equipment/equipment'
+import { type DeviceView, summaryKey } from '../equipment/equipment'
 import { deviceBusy, operationsState } from '../operations'
 import { List, ListItem } from '../ui/List'
 import { Select } from '../ui/Select'
@@ -9,16 +9,19 @@ import { controlRuntime } from './control'
 import { type DeviceGroup, groupActivity, groupTypes, searchGroups } from './groups'
 import { TONE_COLORS } from './parts'
 
-// Device list of the Equipment Control page: every physical device of the connection, once, with its type
-// and what it reports doing, searchable by name or type; ArrowDown in the search moves into the list. Wide screens show
+// Device list of the Equipment Control page: every physical device of the profile's open connections, once, with its
+// type and what it reports doing, under the name of its connection when there are several, searchable by name or type;
+// ArrowDown in the search moves into the list. Wide screens show
 // it as a sidebar, the activity on the line under the name so names keep the whole row; narrow ones show a select
 // instead, whose entries name the activity before the type so a cut entry still says it. Selecting a device only shows
 // it: nothing is connected or commanded.
 
 export interface DeviceListProps {
-	// Physical devices of the connection.
+	// Physical devices of the connections, grouped by connection.
 	readonly groups: readonly DeviceGroup[]
-	// Device runtime of the connection, for pending connect requests and errors.
+	// Name of each open connection, by server connection id; the devices are listed under it when there are several.
+	readonly connectionNames: Readonly<Record<string, string>>
+	// Device runtime of the connections, for pending connect requests and errors.
 	readonly runtime: DeviceView
 	// Group shown, if any.
 	readonly selected?: DeviceGroup
@@ -34,8 +37,8 @@ function useActivity(runtime: DeviceView) {
 	return (group: DeviceGroup) => {
 		// The writes of INDI properties name the physical device when no interface manages it.
 		const busy = group.devices.some((device) => deviceBusy(operations, device.connectionId, device.id)) || (group.indi !== undefined && deviceBusy(operations, group.indi.connectionId, group.hardwareId))
-		const error = group.devices.map((device) => runtime.errors[device.id]).find(Boolean)
-		return groupActivity(group, control.states, busy, group.primary && runtime.pending[group.primary.id], error)
+		const error = group.devices.map((device) => runtime.errors[summaryKey(device)]).find(Boolean)
+		return groupActivity(group, control.states, busy, group.primary && runtime.pending[summaryKey(group.primary)], error)
 	}
 }
 
@@ -49,10 +52,11 @@ function enterList(event: KeyboardEvent<HTMLInputElement>) {
 }
 
 // Searchable list of the devices, for wide screens.
-export function DeviceSidebar({ groups, runtime, selected, onSelect }: DeviceListProps) {
+export function DeviceSidebar({ groups, connectionNames, runtime, selected, onSelect }: DeviceListProps) {
 	const [query, setQuery] = useState('')
 	const activityOf = useActivity(runtime)
 	const shown = searchGroups(groups, query)
+	const headed = Object.keys(connectionNames).length > 1
 
 	return (
 		<aside className="flex w-80 flex-none flex-col border-r border-line-100 bg-base-000">
@@ -60,8 +64,14 @@ export function DeviceSidebar({ groups, runtime, selected, onSelect }: DeviceLis
 				<TextInput placeholder="Search devices" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={enterList} />
 			</div>
 			<List emptyText={query ? 'No device matches the search.' : 'No devices.'} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-				{shown.map((group) => {
+				{shown.flatMap((group, index) => {
 					const activity = activityOf(group)
+					const heading =
+						headed && group.connectionId !== shown[index - 1]?.connectionId ? (
+							<li key={`connection:${group.connectionId}`} className="truncate px-2 pt-3 pb-1 text-xs font-semibold text-ink-300 first:pt-0">
+								{connectionNames[group.connectionId] ?? 'Connection'}
+							</li>
+						) : undefined
 
 					const description = (
 						<>
@@ -69,7 +79,8 @@ export function DeviceSidebar({ groups, runtime, selected, onSelect }: DeviceLis
 						</>
 					)
 
-					return <ListItem opens key={group.hardwareId} title={group.name} description={description} selected={group === selected} onClick={() => onSelect(group)} />
+					const item = <ListItem opens key={group.hardwareId} title={group.name} description={description} selected={group === selected} onClick={() => onSelect(group)} />
+					return heading ? [heading, item] : [item]
 				})}
 			</List>
 		</aside>
@@ -80,13 +91,14 @@ export function DeviceSidebar({ groups, runtime, selected, onSelect }: DeviceLis
 const NONE = ''
 
 // Select of the devices, for narrow screens.
-export function DeviceSelect({ groups, runtime, selected, onSelect }: DeviceListProps) {
+export function DeviceSelect({ groups, connectionNames, runtime, selected, onSelect }: DeviceListProps) {
 	const activityOf = useActivity(runtime)
 	const options = [NONE, ...groups.map((group) => group.id)]
+	const named = Object.keys(connectionNames).length > 1
 
 	function format(id: string) {
 		const group = groups.find((g) => g.id === id)
-		return group ? `${group.name} · ${activityOf(group).label} · ${groupTypes(group)}` : 'Select a device'
+		return group ? [group.name, activityOf(group).label, groupTypes(group), named && connectionNames[group.connectionId]].filter(Boolean).join(' · ') : 'Select a device'
 	}
 
 	return (

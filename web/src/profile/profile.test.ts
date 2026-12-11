@@ -63,8 +63,8 @@ import {
 	profileNameBlocker,
 	type ProfileState,
 	renameProfile,
-	selectConnection,
 	selectProfile,
+	setConnectionUsed,
 	setAcquisitionSettings,
 	setFramingShownInSky,
 	setFramingVisible,
@@ -149,7 +149,7 @@ describe('management', () => {
 		expect(createProfile(state, '  ')).toBeUndefined()
 		const deep = createProfile(state, ' Deep Sky ')!
 		expect(deep.name).toBe('Deep Sky')
-		expect(deep.connectionId).toBeUndefined()
+		expect(deep.connectionIds).toEqual([])
 
 		expect(renameProfile(state, deep.id, '')).toBeFalse()
 		expect(renameProfile(state, deep.id, 'Planetary')).toBeTrue()
@@ -186,16 +186,18 @@ describe('management', () => {
 
 	test('a duplicate is independent of its source', () => {
 		const state = load()
-		selectConnection(state, 'conn')
+		setConnectionUsed(state, 'conn', true)
 		assignEquipment(state, 'MOUNT', 'mount-1')
 		const source = activeProfile(state)
 		const copy = duplicateProfile(state, source.id)!
 
 		expect(copy.id).not.toBe(source.id)
-		expect(copy).toMatchObject({ name: 'Default (copy)', connectionId: 'conn', equipment: { conn: { MOUNT: dev('mount-1') } } })
+		expect(snapshot(state).profiles[1]).toMatchObject({ name: 'Default (copy)', connectionIds: ['conn'], equipment: { MOUNT: dev('mount-1') } })
 
 		assignEquipment(state, 'MOUNT', 'mount-2')
-		expect(state.profiles[1].equipment.conn.MOUNT).toEqual(dev('mount-1'))
+		setConnectionUsed(state, 'other', true)
+		expect(state.profiles[1].equipment.MOUNT).toEqual(dev('mount-1'))
+		expect(state.profiles[1].connectionIds).toEqual(['conn'])
 	})
 
 	test('the last profile cannot be deleted; deleting the active one selects another', () => {
@@ -212,24 +214,39 @@ describe('management', () => {
 })
 
 describe('equipment', () => {
-	test('each connection keeps its own setup', () => {
+	test('a profile has one setup whatever connections it uses', () => {
 		const state = load()
 
-		expect(assignEquipment(state, 'MOUNT', 'm')).toEqual({ ok: false, reason: 'no-connection' })
+		expect(assignEquipment(state, 'MOUNT', 'm')).toEqual({ ok: true })
 
-		selectConnection(state, 'indi')
+		setConnectionUsed(state, 'indi', true)
 		assignEquipment(state, 'MAIN_CAMERA', 'cam-indi')
-		selectConnection(state, 'sim')
-		expect(activeSetup(activeProfile(state))).toEqual({})
-		assignEquipment(state, 'MAIN_CAMERA', 'cam-sim')
+		setConnectionUsed(state, 'sim', true)
+		assignEquipment(state, 'GUIDE_CAMERA', 'cam-sim')
+		setConnectionUsed(state, 'indi', false)
 
-		selectConnection(state, 'indi')
-		expect(activeSetup(activeProfile(state))).toEqual({ MAIN_CAMERA: dev('cam-indi') })
+		expect(activeSetup(activeProfile(state))).toEqual({ MOUNT: dev('m'), MAIN_CAMERA: dev('cam-indi'), GUIDE_CAMERA: dev('cam-sim') })
+	})
+
+	test('connections are used in the order they were added, each once', () => {
+		const state = load()
+
+		setConnectionUsed(state, 'indi', true)
+		setConnectionUsed(state, 'alpaca', true)
+		setConnectionUsed(state, 'indi', true)
+		expect(activeProfile(state).connectionIds).toEqual(['indi', 'alpaca'])
+
+		setConnectionUsed(state, 'indi', false)
+		setConnectionUsed(state, 'unknown', false)
+		expect(activeProfile(state).connectionIds).toEqual(['alpaca'])
+
+		setConnectionUsed(state, 'indi', true)
+		expect(activeProfile(state).connectionIds).toEqual(['alpaca', 'indi'])
+		expect(createProfile(state, 'Other')!.connectionIds).toEqual([])
 	})
 
 	test('main and guide camera cannot share a device', () => {
 		const state = load()
-		selectConnection(state, 'c')
 
 		expect(assignEquipment(state, 'MAIN_CAMERA', 'cam')).toEqual({ ok: true })
 		expect(assignEquipment(state, 'GUIDE_CAMERA', 'cam')).toEqual({ ok: false, reason: 'conflict', role: 'MAIN_CAMERA' })
@@ -240,7 +257,6 @@ describe('equipment', () => {
 
 	test('whether the guide camera turns with the rotator is asked once, and again when either device changes', () => {
 		const state = load()
-		selectConnection(state, 'c')
 		expect(guideCameraRotates(activeProfile(state))).toBeUndefined()
 		setGuideCameraRotates(state, true)
 		expect(guideCameraRotates(activeProfile(state))).toBeUndefined()
@@ -262,19 +278,19 @@ describe('equipment', () => {
 		expect(guideCameraRotates(activeProfile(state))).toBeUndefined()
 	})
 
-	test('a removed connection is forgotten by every profile', () => {
+	test('a removed connection is forgotten by every profile, which keep their setups', () => {
 		const state = load()
-		selectConnection(state, 'gone')
+		setConnectionUsed(state, 'gone', true)
+		setConnectionUsed(state, 'kept', true)
 		assignEquipment(state, 'MOUNT', 'm')
 		const other = createProfile(state, 'Other')!
-		other.equipment.gone = { FOCUSER: dev('f') }
-		other.connectionId = 'kept'
+		other.equipment.FOCUSER = dev('f')
+		other.connectionIds.push('gone')
 
 		forgetConnection(state, 'gone')
 
-		expect(state.profiles[0].connectionId).toBeUndefined()
-		expect(state.profiles[0].equipment).toEqual({})
-		expect(state.profiles[1]).toMatchObject({ connectionId: 'kept', equipment: {} })
+		expect(snapshot(state).profiles[0]).toMatchObject({ connectionIds: ['kept'], equipment: { MOUNT: dev('m') } })
+		expect(snapshot(state).profiles[1]).toMatchObject({ connectionIds: [], equipment: { FOCUSER: dev('f') } })
 	})
 })
 
@@ -497,9 +513,10 @@ describe('camera forms', () => {
 
 	test('belong to the equipment whatever connection reaches it', () => {
 		const state = load()
-		selectConnection(state, 'indi')
+		setConnectionUsed(state, 'indi', true)
 		setExposureSettings(state, MAIN, { gain: 120 })
-		selectConnection(state, 'alpaca')
+		setConnectionUsed(state, 'indi', false)
+		setConnectionUsed(state, 'alpaca', true)
 		expect(exposureSettings(activeProfile(state).settings, MAIN).gain).toBe(120)
 		expect(activeProfile(state).settings.cameras).toEqual({ 'cam-main': { exposure: { ...DEFAULT_EXPOSURE_SETTINGS, gain: 120 } } })
 	})

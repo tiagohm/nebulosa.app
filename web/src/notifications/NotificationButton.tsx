@@ -58,13 +58,13 @@ export interface NotificationButtonProps {
 // Bell button with an unread-count badge and the notification panel.
 export function NotificationButton({ className }: NotificationButtonProps) {
 	const { records } = useSnapshot(notificationsState)
-	const { connection } = useNotificationScope()
+	const { connections: scope } = useNotificationScope()
 	const [placement, setPlacement] = useState<PanelPlacement>()
 	const [filter, setFilter] = useState<NotificationFilter>('all')
 	const [allConnections, setAllConnections] = useState(false)
 	const rootRef = useRef<HTMLSpanElement>(null)
 	const buttonRef = useRef<HTMLButtonElement>(null)
-	const unread = visibleNotifications(records, connection).filter((record) => !record.read)
+	const unread = visibleNotifications(records, scope).filter((record) => !record.read)
 	const level = worstLevel(unread)
 	const open = !!placement
 

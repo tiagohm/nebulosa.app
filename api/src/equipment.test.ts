@@ -105,7 +105,7 @@ function insertCaptureFrame(database: AppDatabase, frameId: string, sequence: nu
 }
 
 function insertProfile(database: AppDatabase, id: string) {
-	database.db.query('INSERT INTO profiles (id, name, connection_id, active_site_id, sort_order, revision, created_at, updated_at) VALUES (?, ?, NULL, NULL, 0, 1, 1, 1)').run(id, id)
+	database.db.query('INSERT INTO profiles (id, name, active_site_id, sort_order, revision, created_at, updated_at) VALUES (?, ?, NULL, 0, 1, 1, 1)').run(id, id)
 }
 
 const INDI_A: FingerprintConnection = { type: 'INDI', savedConnectionId: 'saved-a' }
@@ -617,7 +617,7 @@ describe('routes', () => {
 		expect((await call(routes, '/api/equipment/:id/profiles', 'POST', { id: 'missing' }, { profileId: 'p1' })).status).toBe(404)
 
 		database.db.query("INSERT INTO saved_connections (id, name, type, host, port, sort_order, revision, created_at, updated_at) VALUES ('saved-a', 'A', 'INDI', 'localhost', 7624, 0, 1, 1, 1)").run()
-		database.db.query("INSERT INTO profile_equipment (profile_id, saved_connection_id, role, equipment_id) VALUES ('p1', 'saved-a', 'MAIN_CAMERA', ?)").run(id)
+		database.db.query("INSERT INTO profile_equipment (profile_id, role, equipment_id) VALUES ('p1', 'MAIN_CAMERA', ?)").run(id)
 		const assigned = await call(routes, '/api/equipment/:id/profiles/:profileId', 'DELETE', { id, profileId: 'p1' })
 		expect(assigned.status).toBe(409)
 		expect(await assigned.json()).toMatchObject({ code: 'assigned' })

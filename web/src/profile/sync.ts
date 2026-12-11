@@ -1,5 +1,5 @@
 import type { MountRemoteProtocol, ObservingSite as SavedObservingSite, ProfileCameraForm, ProfilePreferenceKey, ProfileRecord, SavedConnection, ServerEvent, WorkspaceSnapshot, WorkspaceValue } from 'api'
-import { proxy, snapshot, subscribe } from 'valtio'
+import { proxy, type Snapshot, snapshot, subscribe } from 'valtio'
 import type { Connection, ConnectionState } from '../connection/connection'
 import { type ApiFetch, browserFetch, jsonInit } from '../http'
 import { type ObservingSite, siteState, type SiteState } from '../location/site'
@@ -8,8 +8,8 @@ import { type CameraSettings, type MountRemoteBinding, type Profile, PROFILE_SET
 
 // Synchronization of the workspace (the saved connections, the observing sites, and the profiles) with the server, which
 // keeps it for every tab and browser. The tab changes its stores at once, as before; this module compares what the tab
-// holds with what the server last confirmed, unit by unit (a saved connection, an observing site, the name, connection,
-// and active site of a profile, an equipment setup, a preference, a camera form, a Mount Remote Control binding), and
+// holds with what the server last confirmed, unit by unit (a saved connection, an observing site, the name, connections,
+// and active site of a profile, its equipment setup, a preference, a camera form, a Mount Remote Control binding), and
 // writes each unit that changed, a moment after the latest change
 // and one request at a time. A unit with a revision is written from the revision it was
 // edited from; when another tab saved it first the server refuses it, and the tab shows what the server kept and says
@@ -51,7 +51,7 @@ type Unit =
 	| { readonly kind: 'connection'; readonly connectionId: string }
 	| { readonly kind: 'site'; readonly siteId: string }
 	| { readonly kind: 'profile'; readonly profileId: string }
-	| { readonly kind: 'equipment'; readonly profileId: string; readonly connectionId: string }
+	| { readonly kind: 'equipment'; readonly profileId: string }
 	| { readonly kind: 'preference'; readonly profileId: string; readonly key: ProfilePreferenceKey }
 	| { readonly kind: 'camera'; readonly profileId: string; readonly equipmentId: string; readonly form: ProfileCameraForm }
 	| { readonly kind: 'binding'; readonly profileId: string; readonly equipmentId: string; readonly protocol: MountRemoteProtocol }
@@ -159,13 +159,13 @@ function siteUnit(siteId: string): Unit {
 	return { kind: 'site', siteId }
 }
 
-// Name, connection, active site, and position unit of a profile.
+// Name, connections, active site, and position unit of a profile.
 function profileUnit(profileId: string): Unit {
 	return { kind: 'profile', profileId }
 }
 
 // Returns every unit the tab holds, with the value each one would be written with.
-function localUnits(connections: readonly Connection[], sites: readonly ObservingSite[], profiles: readonly Profile[]): Map<string, LocalUnit> {
+function localUnits(connections: readonly Connection[], sites: readonly ObservingSite[], profiles: readonly Snapshot<Profile>[]): Map<string, LocalUnit> {
 	const units = new Map<string, LocalUnit>()
 
 	const add = (unit: Unit, value: unknown) => {
@@ -175,9 +175,9 @@ function localUnits(connections: readonly Connection[], sites: readonly Observin
 	for (const { id, name, type, host, port } of connections) add(connectionUnit(id), { name, type, host, port })
 	for (const { id, name, latitude, longitude, elevation, timeZone, horizon } of sites) add(siteUnit(id), { name, latitude, longitude, elevation, timeZone, ...(horizon && { horizon }) })
 
-	for (const [sortOrder, { id: profileId, name, connectionId, activeSiteId, equipment, settings }] of profiles.entries()) {
-		add(profileUnit(profileId), { name, connectionId: connectionId ?? null, activeSiteId: activeSiteId ?? null, sortOrder })
-		for (const [connectionId, setup] of Object.entries(equipment)) add({ kind: 'equipment', profileId, connectionId }, setup)
+	for (const [sortOrder, { id: profileId, name, connectionIds, activeSiteId, equipment, settings }] of profiles.entries()) {
+		add(profileUnit(profileId), { name, connectionIds, activeSiteId: activeSiteId ?? null, sortOrder })
+		add({ kind: 'equipment', profileId }, equipment)
 		for (const key of PREFERENCE_KEYS) add({ kind: 'preference', profileId, key }, PREFERENCES[key].get(settings))
 
 		for (const [equipmentId, forms] of Object.entries(settings.cameras)) {
@@ -204,7 +204,7 @@ function unitPath(unit: Unit): string {
 		case 'profile':
 			return `/api/profiles/${e(unit.profileId)}`
 		case 'equipment':
-			return `/api/profiles/${e(unit.profileId)}/equipment/${e(unit.connectionId)}`
+			return `/api/profiles/${e(unit.profileId)}/equipment`
 		case 'preference':
 			return `/api/profiles/${e(unit.profileId)}/preferences/${unit.key}`
 		case 'camera':
@@ -243,11 +243,10 @@ function writeOrder(unit: Unit, deleting: boolean) {
 	return workspaceWide(unit) ? 0 : unit.kind === 'profile' ? 1 : 2
 }
 
-// Profile and saved connection a unit belongs to, whose deletion takes it along; none for a saved connection, an
-// observing site, or a profile itself.
-function ownersOf(unit: Unit): { readonly profileId?: string; readonly connectionId?: string } {
-	if (workspaceWide(unit) || unit.kind === 'profile') return {}
-	return { profileId: unit.profileId, connectionId: 'connectionId' in unit ? unit.connectionId : undefined }
+// Profile a unit belongs to, whose deletion takes it along; none for a saved connection, an observing site, or a profile
+// itself.
+function ownerOf(unit: Unit): string | undefined {
+	return workspaceWide(unit) || unit.kind === 'profile' ? undefined : unit.profileId
 }
 
 // Value of a preference or a camera form the tab uses: absent when reset or of another version of its shape.
@@ -453,7 +452,6 @@ export class WorkspaceSync {
 
 		const local = this.#local()
 		const profiles = new Set(this.profiles.profiles.map(({ id }) => id))
-		const connections = new Set(this.connections.connections.map(({ id }) => id))
 
 		for (const [key, { unit, value }] of local) {
 			const encoded = JSON.stringify(value)
@@ -470,10 +468,10 @@ export class WorkspaceSync {
 				continue
 			}
 
-			const { profileId, connectionId } = ownersOf(unit)
-			const orphan = (profileId !== undefined && !profiles.has(profileId)) || (connectionId !== undefined && !connections.has(connectionId))
+			const profileId = ownerOf(unit)
+			const orphan = profileId !== undefined && !profiles.has(profileId)
 
-			// What went with its profile or connection goes on the server with it too.
+			// What went with its profile goes on the server with it too.
 			if (orphan || !(DELETABLE.has(unit.kind) || RESETTABLE.has(unit.kind))) {
 				this.#synced.delete(key)
 				this.#dirty.delete(key)
@@ -667,7 +665,7 @@ export class WorkspaceSync {
 	}
 
 	// Applies a profile of the server to the tab, creating it when the tab does not know it, unit by unit, leaving alone
-	// the units the tab is changing; with force, its name, connection, and active site apply anyway.
+	// the units the tab is changing; with force, its name, connections, and active site apply anyway.
 	#applyProfile(record: ProfileRecord, force = false) {
 		let profile = this.profiles.profiles.find(({ id }) => id === record.id)
 
@@ -683,18 +681,12 @@ export class WorkspaceSync {
 		if (force || (!this.#busy(headerKey) && (known === undefined || record.revision >= known))) {
 			this.#revisions.set(headerKey, record.revision)
 			profile.name = record.name
-			if (record.connectionId) profile.connectionId = record.connectionId
-			else delete profile.connectionId
+			profile.connectionIds = [...record.connectionIds]
 			if (record.activeSiteId) profile.activeSiteId = record.activeSiteId
 			else delete profile.activeSiteId
 		}
 
-		for (const connectionId of new Set([...Object.keys(profile.equipment), ...Object.keys(record.equipment)])) {
-			if (this.#busy(unitKey({ kind: 'equipment', profileId, connectionId }))) continue
-			const setup = record.equipment[connectionId]
-			if (setup) profile.equipment[connectionId] = structuredClone(setup)
-			else delete profile.equipment[connectionId]
-		}
+		if (!this.#busy(unitKey({ kind: 'equipment', profileId }))) profile.equipment = structuredClone(record.equipment)
 
 		for (const key of PREFERENCE_KEYS) this.#applyValue({ kind: 'preference', profileId, key }, record.preferences[key])
 

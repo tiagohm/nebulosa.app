@@ -28,7 +28,7 @@ function states(patch: Partial<DeviceStates> = {}): DeviceStates {
 	return { camera: [], mount: [], focuser: [], wheel: [], rotator: [], guideOutput: [], dome: [], cover: [], flatPanel: [], dewHeater: [], weather: [], safetyMonitor: [], ...patch }
 }
 
-function newState(watched = 'c'): ControlRuntime {
+function newState(watched: string[] = ['c']): ControlRuntime {
 	return proxy<ControlRuntime>({ ...newControlRuntime(), watched })
 }
 
@@ -84,20 +84,59 @@ test('events of other connections are ignored and a removed device is forgotten'
 	expect(deviceStateOf(state.states, 'focuser', 'f')).toBeUndefined()
 })
 
-test('a closing connection drops its states and switching connection starts over', () => {
+test('a closing connection drops its states only', () => {
+	const state = newState(['c', 'd'])
+	handleControlEvent(state, event(focuser()))
+	handleControlEvent(state, event(focuser({ connectionId: 'd', id: 'g' })))
+	handleControlEvent(state, { type: 'connection:close', id: 'c', cause: 'requested' })
+	expect(Object.keys(state.states.focuser)).toEqual(['g'])
+})
+
+test('a connection no longer watched drops its states and commands, and only one newly watched is fetched', () => {
 	const state = newState()
 	handleControlEvent(state, event(focuser()))
-	handleControlEvent(state, { type: 'connection:close', id: 'c', cause: 'requested' })
-	expect(state.states.focuser).toEqual({})
+	state.errors.f = 'boom'
+	state.operations.f = 'o1'
 
 	const { requests, request } = fakeFetch(() => Response.json(states()))
-	state.errors.f = 'boom'
-	watchControl(state, 'd', request)
+	watchControl(state, ['d'], request)
+	expect(state.watched).toEqual(['d'])
+	expect(state.states.focuser).toEqual({})
 	expect(state.errors).toEqual({})
-	expect(requests[0].url).toBe('/api/connections/d/states')
-	watchControl(state, undefined, request)
-	expect(state.watched).toBeUndefined()
-	expect(requests).toHaveLength(1)
+	expect(state.operations).toEqual({})
+	expect(requests.map((r) => r.url)).toEqual(['/api/connections/d/states'])
+
+	watchControl(state, ['d', 'e'], request)
+	watchControl(state, ['d', 'e'], request)
+	expect(requests.map((r) => r.url)).toEqual(['/api/connections/d/states', '/api/connections/e/states'])
+
+	watchControl(state, [], request)
+	expect(state.watched).toEqual([])
+	expect(requests).toHaveLength(2)
+})
+
+test('the snapshot of a connection replaces the states of its devices only', async () => {
+	const state = newState(['c', 'd'])
+	handleControlEvent(state, event(focuser({ id: 'stale' })))
+	handleControlEvent(state, event(focuser({ connectionId: 'd', id: 'g' })))
+
+	await refreshStates(state, fakeFetch(() => Response.json(states({ focuser: [focuser()] }))).request, ['c'])
+
+	expect(Object.keys(state.states.focuser).sort()).toEqual(['f', 'g'])
+})
+
+test('a command goes to the connection its device is mirrored from, and none without a mirrored state', async () => {
+	const state = newState(['c', 'd'])
+	handleControlEvent(state, event(focuser({ connectionId: 'd', id: 'g' })))
+	const { requests, request } = fakeFetch(() => new Response(null, { status: 204 }))
+
+	expect(await sendCommand(state, { type: 'focuser', deviceId: 'g', action: 'reverse', label: 'Reverse', body: { enabled: true } }, request)).toBeTrue()
+	expect(await sendCommand(state, { type: 'focuser', deviceId: 'f', action: 'reverse', label: 'Reverse', body: { enabled: true } }, request)).toBeFalse()
+	expect(await stopCommand(state, { type: 'focuser', deviceId: 'f', action: 'stop' }, request)).toBeFalse()
+
+	expect(requests.map((r) => r.url)).toEqual([deviceUrl('d', 'focuser', 'g', 'reverse')])
+	expect(state.pending).toEqual({})
+	expect(state.errors).toEqual({})
 })
 
 test('a failed snapshot is reported without dropping the states', async () => {
@@ -110,6 +149,7 @@ test('a failed snapshot is reported without dropping the states', async () => {
 
 test('an immediate command is sent once and its refusal is recorded', async () => {
 	const state = newState()
+	handleControlEvent(state, event(focuser()))
 	const { promise, resolve } = Promise.withResolvers<Response>()
 	const { requests, request } = fakeFetch(() => promise)
 	const command = { type: 'focuser', deviceId: 'f', action: 'reverse', label: 'Reverse', body: { enabled: true } } as const
@@ -130,6 +170,7 @@ test('an immediate command is sent once and its refusal is recorded', async () =
 
 test('a durable command carries a fresh token and records its operation', async () => {
 	const state = newState()
+	handleControlEvent(state, event(focuser()))
 	const { requests, request } = fakeFetch(() => Response.json({ operationId: 'o1' }, { status: 202 }))
 
 	await startCommand(state, { type: 'focuser', deviceId: 'f', action: 'move-to', label: 'Move', body: { position: 10 } }, request)
@@ -143,6 +184,7 @@ test('a durable command carries a fresh token and records its operation', async 
 
 test('an unreachable server reports that the command may have been applied and refreshes the states', async () => {
 	const state = newState()
+	handleControlEvent(state, event(focuser()))
 	const { requests, request } = fakeFetch((url) => {
 		if (url.endsWith('/states')) return Response.json(states({ focuser: [focuser({ moving: true })] }))
 		throw new Error('offline')
@@ -156,6 +198,7 @@ test('an unreachable server reports that the command may have been applied and r
 
 test('a stop is sent even while another command of the device is in flight', async () => {
 	const state = newState()
+	handleControlEvent(state, event(focuser()))
 	state.pending.f = 'Move'
 	const { requests, request } = fakeFetch(() => new Response(null, { status: 204 }))
 

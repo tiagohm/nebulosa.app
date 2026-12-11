@@ -150,23 +150,28 @@ test('a reconnect never toasts the history again', async () => {
 	expect(state.toasts).toEqual([])
 })
 
-test('scopes notifications to the endpoint of the active connection', () => {
+test('scopes notifications to the endpoints of the connections of the active profile', () => {
 	const mine = notification('mine', 1)
 	const other = notification('other', 2, { source: { kind: 'capture', connectionId: 'd', endpoint: { type: 'SIMULATOR' } } })
 	const global = notification('global', 3, { source: { kind: 'app' } })
 	const unknown = notification('unknown', 4, { source: { kind: 'capture', connectionId: 'e' } })
+	const simulator: ConnectionInput = { name: 'Simulator', type: 'SIMULATOR', host: '', port: 0 }
 
-	expect(inScope(mine, pi)).toBeTrue()
-	expect(inScope(other, pi)).toBeFalse()
-	expect(inScope(global, pi)).toBeTrue()
-	expect(inScope(unknown, pi)).toBeFalse()
-	expect(inScope(mine, undefined)).toBeFalse()
-	expect(inScope(global, undefined)).toBeTrue()
-	expect(inScope(other, pi, true)).toBeTrue()
+	expect(inScope(mine, [pi])).toBeTrue()
+	expect(inScope(other, [pi])).toBeFalse()
+	expect(inScope(global, [pi])).toBeTrue()
+	expect(inScope(unknown, [pi])).toBeFalse()
+	expect(inScope(mine, [])).toBeFalse()
+	expect(inScope(global, [])).toBeTrue()
+	expect(inScope(other, [pi], true)).toBeTrue()
+	expect(inScope(other, [pi, simulator])).toBeTrue()
+	expect(inScope(mine, [simulator, pi])).toBeTrue()
 
 	const records = [global, other, mine]
-	expect(visibleNotifications(records, pi).map((r) => r.id)).toEqual(['global', 'mine'])
-	expect(visibleNotifications(records, pi, true).map((r) => r.id)).toEqual(['global', 'other', 'mine'])
+	expect(visibleNotifications(records, [pi]).map((r) => r.id)).toEqual(['global', 'mine'])
+	expect(visibleNotifications(records, [pi], true).map((r) => r.id)).toEqual(['global', 'other', 'mine'])
+	expect(visibleNotifications(records, [pi, simulator]).map((r) => r.id)).toEqual(['global', 'other', 'mine'])
+	expect(visibleNotifications(records, [simulator]).map((r) => r.id)).toEqual(['global', 'other'])
 })
 
 test('applies what any tab read or dismissed, removing the dismissed toasts', async () => {

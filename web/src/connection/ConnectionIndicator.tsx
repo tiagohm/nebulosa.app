@@ -1,10 +1,11 @@
 import { tv } from 'tailwind-variants'
+import { formatList } from '../format'
 import { connectionState } from './connection'
-import { useSelectedConnection } from './useSelectedConnection'
+import { useProfileConnections } from './useProfileConnections'
 
-// Top bar indicator of the connection selected by the tab's active profile and the real state of its
-// server: a pulsing dot while the server holds it open, a fading accent dot while connecting, and a
-// hollow dot while it is closed or none is selected. Opens the connections modal when clicked.
+// Top bar indicator of the connections the tab's active profile uses and the real state of their servers: a pulsing
+// dot while the server holds every one open, a steady warning dot while only some are open, a fading accent dot while
+// connecting, and a hollow dot while none is open or the profile uses none. Opens the connections modal when clicked.
 
 // Styles of the status dot and its pulse ring for each status.
 const indicator = tv({
@@ -15,17 +16,28 @@ const indicator = tv({
 	variants: {
 		status: {
 			connected: { dot: 'bg-success', ring: 'animate-ping bg-success opacity-60 motion-reduce:hidden' },
+			partial: { dot: 'bg-warning', ring: 'hidden' },
 			connecting: { dot: 'animate-pulse bg-accent motion-reduce:animate-none', ring: 'hidden' },
 			disconnected: { dot: 'border-[1.5px] border-ink-300 box-border', ring: 'hidden' },
 		},
 	},
 })
 
-// Button with the selected connection's name and server status.
+// Button with the name of the profile's connection, or how many it uses, and the state of their servers.
 export function ConnectionIndicator() {
-	const { connection, status } = useSelectedConnection()
-	const label = status === 'connecting' ? 'Connecting…' : (connection?.name ?? 'No connection')
-	const title = !connection ? 'No connection selected' : status === 'connected' ? `Connected to ${connection.name}` : status === 'connecting' ? `Connecting to ${connection.name}` : `${connection.name} · Not connected`
+	const { connections, closed, status } = useProfileConnections()
+	const names = connections.map(({ connection }) => connection.name)
+	const label = status === 'connecting' ? 'Connecting…' : names.length === 0 ? 'No connection' : names.length === 1 ? names[0] : `${names.length} connections`
+	const title =
+		names.length === 0
+			? 'This profile uses no connection'
+			: status === 'connected'
+				? `Connected to ${formatList(names)}`
+				: status === 'partial'
+					? `Not connected: ${formatList(closed.map((c) => c.name))}`
+					: status === 'connecting'
+						? `Connecting to ${formatList(closed.map((c) => c.name))}`
+						: `${formatList(names)} · Not connected`
 	const { dot, ring } = indicator({ status })
 
 	return (

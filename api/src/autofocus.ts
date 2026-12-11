@@ -476,8 +476,8 @@ export class AutoFocusSessions {
 		const focuser = resolvedFocuser.device
 		if (!focuser.canAbsoluteMove) return refusal(`${focuser.name} cannot move to absolute positions, which the Auto Focus needs`, 422, 'unsupported')
 		const { focusFilter } = request
-		// The snooped wheel is a device of the camera's connection.
-		const wheelDevice = request.snoop?.wheel === undefined ? undefined : { connectionId, deviceId: request.snoop.wheel }
+		// The snooped wheel is on its own connection.
+		const wheelDevice = request.snoop?.wheel
 		let wheel: Wheel | undefined
 
 		if (focusFilter) {
@@ -681,7 +681,7 @@ export class AutoFocusSessions {
 
 		try {
 			const { request } = session.summary
-			const { mount, wheel, rotator } = snoopedDevices(this.devices, camera, request.snoop)
+			const { mount, wheel, rotator } = snoopedDevices(this, request.snoop)
 			const capture: AutoFocusCaptureOptions = { ...request.capture, exposureTimeUnit: 'second', frameType: 'LIGHT', compressed: false, mount, wheel, rotator }
 			const started = await this.#startAtLastFocus(session, context, focuser)
 			if (!started.ok) return started
@@ -944,9 +944,8 @@ export class AutoFocusSessions {
 	// Returns the altitude the snooped mount of a session points at now, radians, or undefined without one that reports a
 	// site.
 	#altitude(session: Session) {
-		const { camera, request } = session.summary
-		const mountId = request.snoop?.mount
-		const mount = mountId === undefined ? undefined : findDevice(this, camera.connectionId, 'mount', mountId)
+		const snooped = session.summary.request.snoop?.mount
+		const mount = snooped && findDevice(this, snooped.connectionId, 'mount', snooped.deviceId)
 		return mount?.connected ? mountAltitude(mount) : undefined
 	}
 

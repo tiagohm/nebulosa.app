@@ -180,16 +180,17 @@ export function dismissToast(state: NotificationsState, id: string) {
 	state.toasts = state.toasts.filter((toast) => toast.record.id !== id)
 }
 
-// Whether a notification concerns the saved connection of the active profile: application-wide ones always do, and
-// the others when their endpoint is that connection's, open or not. With all, every notification does.
-export function inScope(record: NotificationRecord, connection: ConnectionInput | undefined, all = false) {
+// Whether a notification concerns the saved connections of the active profile: application-wide ones always do, and
+// the others when their endpoint is one of those connections', open or not. With all, every notification does.
+export function inScope(record: NotificationRecord, connections: readonly ConnectionInput[], all = false) {
 	if (all || !record.source.connectionId) return true
-	return !!connection && !!record.source.endpoint && sameEndpoint(record.source.endpoint, connection)
+	const { endpoint } = record.source
+	return !!endpoint && connections.some((connection) => sameEndpoint(endpoint, connection))
 }
 
 // Returns the notifications listed in scope, newest first.
-export function visibleNotifications(records: readonly NotificationRecord[], connection: ConnectionInput | undefined, all = false): NotificationRecord[] {
-	return records.filter((record) => inScope(record, connection, all))
+export function visibleNotifications(records: readonly NotificationRecord[], connections: readonly ConnectionInput[], all = false): NotificationRecord[] {
+	return records.filter((record) => inScope(record, connections, all))
 }
 
 // Severities from the most to the least pressing: what failed, what needs a look, what to know, and what went well.

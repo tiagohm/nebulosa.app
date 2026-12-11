@@ -1,9 +1,9 @@
-import type { CameraCapabilities, CaptureControlRequest, CaptureDarkFilterProgress, CaptureDither, CaptureFrame, CaptureRequest, CaptureSession, CaptureSnapshot, CaptureSnoop, CaptureStartRequest, GuidingSessionSummary, OperationDevice, ServerEvent } from 'api'
+import type { CameraCapabilities, CaptureControlRequest, CaptureDarkFilterProgress, CaptureDither, CaptureFrame, CaptureRequest, CaptureSession, CaptureSnapshot, CaptureSnoop, CaptureStartRequest, ConnectionType, GuidingSessionSummary, OperationDevice, ServerEvent } from 'api'
 import { nanoid } from 'nanoid'
 import type { CameraCaptureTime } from 'nebulosa/src/observation/capture/types'
 import { proxy } from 'valtio'
-import { type DeviceView, deviceState, roleDevice } from '../equipment/equipment'
-import type { EquipmentSetup } from '../equipment/roles'
+import { deviceRef, type DeviceView, deviceState, roleDevice } from '../equipment/equipment'
+import type { EquipmentRole, EquipmentSetup } from '../equipment/roles'
 import { formatExposureTime } from '../format'
 import { type ApiFetch, browserFetch, deviceUrl, jsonInit, responseError } from '../http'
 import type { CameraAcquisitionSettings, CameraDitherSettings, CameraExposureSettings, GuidingSettings, MountDitherSettings } from '../profile/schema'
@@ -232,10 +232,40 @@ export function captureDither({ acquisition, settings, guideCamera, guidingSessi
 }
 
 // Returns the devices every capture of a setup's cameras snoops into its frame headers: the mount, focuser, filter
-// wheel, and rotator of the setup among the devices of the watched connection, by device id; a role with no device
-// present is not snooped.
+// wheel, and rotator of the setup among the devices of the watched connections, each by its own connection and device
+// ids, whatever connection the camera is on; a role with no device present is not snooped.
 export function captureSnoop(setup: Readonly<EquipmentSetup>, runtime: Pick<DeviceView, 'devices'> = deviceState): CaptureSnoop {
-	return { mount: roleDevice(setup, 'MOUNT', runtime)?.id, focuser: roleDevice(setup, 'FOCUSER', runtime)?.id, wheel: roleDevice(setup, 'FILTER_WHEEL', runtime)?.id, rotator: roleDevice(setup, 'ROTATOR', runtime)?.id }
+	return { mount: deviceRef(roleDevice(setup, 'MOUNT', runtime)), focuser: deviceRef(roleDevice(setup, 'FOCUSER', runtime)), wheel: deviceRef(roleDevice(setup, 'FILTER_WHEEL', runtime)), rotator: deviceRef(roleDevice(setup, 'ROTATOR', runtime)) }
+}
+
+// Header keywords an INDI camera driver writes from each device it snoops.
+const SNOOPED_KEYWORDS = {
+	MOUNT: ['RA', 'DEC', 'OBJCTRA', 'OBJCTDEC', 'PIERSIDE', 'SITELAT', 'SITELONG'],
+	FILTER_WHEEL: ['FILTER'],
+	FOCUSER: ['FOCUSPOS'],
+	ROTATOR: ['ROTATANG'],
+} as const satisfies Partial<Record<EquipmentRole, readonly string[]>>
+
+// Devices of a setup an INDI Main Camera cannot stamp into its frame headers, and the keywords its frames lack.
+export interface SnoopGap {
+	// Roles whose device is on another connection than the camera.
+	readonly roles: readonly (keyof typeof SNOOPED_KEYWORDS)[]
+	// Header keywords those devices would have written.
+	readonly keywords: readonly string[]
+}
+
+// Returns what the frames of the Main Camera of a setup lack in their headers when it is an INDI device and the mount,
+// filter wheel, focuser, or rotator of the setup is on another connection, since an INDI driver only snoops the devices
+// of its own server (or of the servers chained into it); undefined when nothing is lost. typeOf gives the backend of an
+// open server connection. Nebulosa's own records of the frames are complete either way.
+export function indiSnoopGap(setup: Readonly<EquipmentSetup>, runtime: Pick<DeviceView, 'devices'>, typeOf: (serverId: string) => ConnectionType | undefined): SnoopGap | undefined {
+	const camera = roleDevice(setup, 'MAIN_CAMERA', runtime)
+	if (!camera || typeOf(camera.connectionId) !== 'INDI') return undefined
+	const roles = (Object.keys(SNOOPED_KEYWORDS) as (keyof typeof SNOOPED_KEYWORDS)[]).filter((role) => {
+		const device = roleDevice(setup, role, runtime)
+		return device !== undefined && device.connectionId !== camera.connectionId
+	})
+	return roles.length === 0 ? undefined : { roles, keywords: roles.flatMap((role) => SNOOPED_KEYWORDS[role]) }
 }
 
 // Formats a running countdown in seconds to the tenth, such as 3.2 or 12.0, so its width holds still as it ticks.

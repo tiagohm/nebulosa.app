@@ -142,7 +142,7 @@ function request({ id, guideOutputId }: Setup, patch: Partial<GuidingStartReques
 function guided(context: Setup, patch: Partial<GuidingStartRequest> = {}): Partial<GuidingStartRequest> {
 	return {
 		mount: { connectionId: context.id, deviceId: context.mountId },
-		snoop: { mount: context.mountId },
+		snoop: { mount: { connectionId: context.id, deviceId: context.mountId } },
 		camera: { gain: 0, offset: 0, binX: 1, binY: 1, subframe: false, x: 0, y: 0, width: 0, height: 0, frameFormat: '' },
 		calibration: { clearingMoveEnabled: false, decReturnEnabled: false, settleFramesAfterMove: 1, raPulse: 2000, decPulse: 2000, minMovePerStepPx: 0.5, minNetRaTravelPx: 5, minNetDecTravelPx: 5 },
 		...patch,
@@ -243,7 +243,7 @@ describe('start', () => {
 
 	test('loops under one camera.guiding operation, snoops the devices of the request, and previews the frames as guiding frames of the camera', async () => {
 		const context = await setup()
-		const body = request(context, { snoop: { mount: context.mountId } })
+		const body = request(context, { snoop: { mount: { connectionId: context.id, deviceId: context.mountId } } })
 		const first = (await context.guiding.start(context.id, context.cameraId, body).json()) as { sessionId: string; operationId: string }
 		// A repeated token answers its first session.
 		expect(await context.guiding.start(context.id, context.cameraId, body).json()).toEqual(first)
@@ -741,7 +741,7 @@ describe('guiding', () => {
 				const rotator = context.manager.devices.device(context.client, 'rotator', rotatorId)!
 				await waitUntil(() => rotator.connected && rotator.angle.max > 0)
 
-				const { sessionId } = await start(context, guided(context, { snoop: { mount: context.mountId, rotator: rotatorId }, rotator: { device: { connectionId: context.id, deviceId: rotatorId }, guideCameraRotates: true } }))
+				const { sessionId } = await start(context, guided(context, { snoop: { mount: { connectionId: context.id, deviceId: context.mountId }, rotator: { connectionId: context.id, deviceId: rotatorId } }, rotator: { device: { connectionId: context.id, deviceId: rotatorId }, guideCameraRotates: true } }))
 				await waitUntil(() => context.guiding.selectTarget(sessionId, {}).status === 200)
 				expect(context.guiding.startGuiding(sessionId, { token: `token-${tokens++}`, recalibrate: false, settle: SETTLE }).status).toBe(202)
 				await waitUntil(() => context.summary()?.calibration?.saved === true, 90000)

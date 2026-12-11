@@ -13,7 +13,7 @@ export function domeGeometryEntry(settings: Pick<ProfileSettings, 'domeGeometry'
 }
 
 // Returns the geometry of the Dome around the Mount of the active setup of a profile, or undefined without both or an entry.
-export function setupDomeGeometry(profile: Pick<Profile, 'connectionId' | 'equipment' | 'settings'>): DomeGeometryEntry | undefined {
+export function setupDomeGeometry(profile: Pick<Profile, 'equipment' | 'settings'>): DomeGeometryEntry | undefined {
 	const setup = activeSetup(profile)
 	return domeGeometryEntry(profile.settings, setup.DOME?.equipmentId, setup.MOUNT?.equipmentId)
 }

@@ -2,7 +2,7 @@ import type { CaptureSnoop, DeviceSummary, OperationDevice } from 'api'
 import { useSnapshot } from 'valtio'
 import { captureSnoop } from '../camera/capture'
 import type { DitherDevices } from '../camera/DitheringSection'
-import { type DeviceView, roleDevice, roleStatus } from '../equipment/equipment'
+import { deviceRef, type DeviceView, roleDevice, roleStatus, summaryKey } from '../equipment/equipment'
 import { CAMERA_ROLES, type CameraRole, type EquipmentRole, type EquipmentSetup } from '../equipment/roles'
 import { type RoleDevice, useWatchedDevices } from '../equipment/useEquipment'
 import { activeProfile, activeSetup, deviceIdentity, guideCameraRotates, profileState } from '../profile/profile'
@@ -10,10 +10,11 @@ import type { CameraIdentity, Profile } from '../profile/schema'
 import type { ImageDocument } from './images'
 
 // Equipment a camera tab's operations command: the physical camera of the tab, and the focuser, mount, guide output,
-// filter wheel, flat panel, and cover of the active profile's equipment setup associated with it. The setup assigns flat roles per
-// connection, with no optical train, so the association is a fixed rule: the focuser, the filter wheel, the flat panel,
-// and the cover belong to the Main Camera, which looks through them, and only its operations move them; the mount is
-// shared by every camera of the connection, since a nudge holds only the mount; the guide output drives that mount, as the
+// filter wheel, flat panel, and cover of the active profile's equipment setup associated with it, whatever connection each
+// is on. The setup assigns flat roles per profile, with no optical train, so the association is a fixed rule: the focuser,
+// the filter wheel, the flat panel, and the cover belong to the Main Camera, which looks through them, and only its
+// operations move them; the mount is shared by every camera of the profile, since a nudge holds only the mount; the guide
+// output drives that mount, as the
 // setup says whatever device it is, so it is shared the same way, but only the Guide Camera guides through it. Any other camera takes its flats with manual filters and light and leaves the
 // cover as it is. The Main Camera snoops the devices of the setup into its headers, the Guide Camera only the mount, and a
 // camera without a role nothing. The rotator carries the Main Camera, which Target Centering turns with it, and the Guide
@@ -25,17 +26,17 @@ import type { ImageDocument } from './images'
 export interface CameraOperationContext {
 	// Camera of the tab, by its exact connection and device ids.
 	readonly camera: OperationDevice
-	// Camera of the tab as the watched connection lists it, and its state.
+	// Camera of the tab as its watched connection lists it, and its state.
 	readonly device: RoleDevice
-	// Camera whose forms the operations edit in the active profile; absent when the camera is not on the profile's
-	// connection.
+	// Camera whose forms the operations edit in the active profile; absent when the camera is not on one of the profile's
+	// connections.
 	readonly settings?: CameraIdentity
 	// Role the camera is assigned in the active equipment setup; absent when it has none.
 	readonly role?: CameraRole
 	// Focuser Auto Focus moves: the FOCUSER of the setup when the camera is its Main Camera; absent otherwise,
 	// meaning the camera has no focuser associated with it.
 	readonly focuser?: RoleDevice
-	// Mount Mount Nudge moves: the MOUNT of the setup of the camera's connection.
+	// Mount Mount Nudge moves: the MOUNT of the setup, on whatever connection it is.
 	readonly mount: RoleDevice
 	// Guide output that drives the mount: the GUIDE_OUTPUT of the setup, shared by every camera like the mount. The setup is
 	// the truth about which mount it moves, whether it is the mount's own port or a camera's ST4, so the operations moving the
@@ -71,18 +72,23 @@ export interface CameraOperationContext {
 }
 
 // Resolves the equipment of the camera tab of a document from the active profile and the devices of the watched
-// connection, which is the profile's, or undefined for a document that is not a camera tab. A camera of another
-// connection than the watched one has no role, no forms, and its devices are unavailable.
-export function cameraOperationContext(document: Pick<ImageDocument, 'source'> | undefined, profile: Pick<Profile, 'connectionId' | 'equipment'> & Partial<Pick<Profile, 'settings'>>, runtime: Pick<DeviceView, 'watched' | 'devices' | 'pending' | 'errors'>): CameraOperationContext | undefined {
+// connections, which are the profile's, or undefined for a document that is not a camera tab. Every role resolves to its
+// device on any of them. A camera of a connection the profile does not use has no role, no forms, and its devices are
+// unavailable.
+export function cameraOperationContext(document: Pick<ImageDocument, 'source'> | undefined, profile: Pick<Profile, 'equipment'> & Partial<Pick<Profile, 'settings'>>, runtime: Pick<DeviceView, 'watched' | 'devices' | 'pending' | 'errors'>): CameraOperationContext | undefined {
 	if (document?.source.kind !== 'camera') return undefined
 
 	const { connectionId, deviceId } = document.source
 	const camera = { connectionId, deviceId }
-	const watched = runtime.watched === connectionId
+	const watched = runtime.watched.includes(connectionId)
 	const setup = activeSetup(profile)
-	const resolve = (role: EquipmentRole, assignments: Readonly<EquipmentSetup> = setup): RoleDevice => (watched ? { device: roleDevice(assignments, role, runtime), serverId: runtime.watched, status: roleStatus(assignments, role, runtime) } : { status: 'unavailable' })
+	const resolve = (role: EquipmentRole, assignments: Readonly<EquipmentSetup> = setup): RoleDevice => {
+		if (!watched) return { status: 'unavailable' }
+		const device = roleDevice(assignments, role, runtime)
+		return { device, serverId: device?.connectionId, status: roleStatus(assignments, role, runtime) }
+	}
 	// The camera itself reports the same states as an assigned device.
-	const own = watched ? runtime.devices.find((d) => d.id === deviceId) : undefined
+	const own = watched ? runtime.devices.find((d) => d.connectionId === connectionId && d.id === deviceId) : undefined
 	const device = cameraDevice(own, runtime)
 	const role = own?.equipmentId === undefined ? undefined : CAMERA_ROLES.find((role) => setup[role]?.equipmentId === own.equipmentId)
 	const settings = deviceIdentity(own)
@@ -102,17 +108,17 @@ export function cameraOperationContext(document: Pick<ImageDocument, 'source'> |
 	if (role === 'MAIN_CAMERA')
 		return { ...context, ...rotator, role, snoop: captureSnoop(setup, runtime), focuser: resolve('FOCUSER'), wheel: resolve('FILTER_WHEEL'), flatPanel: resolve('FLAT_PANEL'), cover: resolve('COVER'), dither: { mount: context.mount, guideCamera: resolve('GUIDE_CAMERA'), guideOutput: context.mountGuideOutput } }
 	// A guide camera turning with the rotator snoops it, so its frames carry the angle.
-	if (role === 'GUIDE_CAMERA') return { ...context, ...rotator, role, snoop: { mount: roleDevice(setup, 'MOUNT', runtime)?.id, ...(rotates && { rotator: roleDevice(setup, 'ROTATOR', runtime)?.id }) }, guideOutput: context.mountGuideOutput }
+	if (role === 'GUIDE_CAMERA') return { ...context, ...rotator, role, snoop: { mount: deviceRef(roleDevice(setup, 'MOUNT', runtime)), ...(rotates && { rotator: deviceRef(roleDevice(setup, 'ROTATOR', runtime)) }) }, guideOutput: context.mountGuideOutput }
 	return context
 }
 
 // Returns the state of the camera of a tab as a role reports it: its pending request, its failure, or its connection;
-// unavailable when the watched connection does not list it.
-function cameraDevice(device: DeviceSummary | undefined, runtime: Pick<DeviceView, 'watched' | 'pending' | 'errors'>): RoleDevice {
+// unavailable when no watched connection lists it.
+function cameraDevice(device: DeviceSummary | undefined, runtime: Pick<DeviceView, 'pending' | 'errors'>): RoleDevice {
 	if (!device) return { status: 'unavailable' }
-	const pending = runtime.pending[device.id]
-	const status = pending ? (pending === 'connect' ? 'connecting' : 'disconnecting') : runtime.errors[device.id] ? 'error' : device.connected ? 'connected' : 'disconnected'
-	return { device, serverId: runtime.watched, status }
+	const pending = runtime.pending[summaryKey(device)]
+	const status = pending ? (pending === 'connect' ? 'connecting' : 'disconnecting') : runtime.errors[summaryKey(device)] ? 'error' : device.connected ? 'connected' : 'disconnected'
+	return { device, serverId: device.connectionId, status }
 }
 
 // Resolves the equipment of the camera tab of a document for the active profile, following its setup and the watched

@@ -1,6 +1,8 @@
 import { type SubmitEvent, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { type Connection, connectionState } from '../connection/connection'
+import { type Connection, connectionState, profileConnections } from '../connection/connection'
+import type { EquipmentSetup } from '../equipment/roles'
+import { formatList } from '../format'
 import { Button } from '../ui/Button'
 import { ConfirmButton } from '../ui/ConfirmButton'
 import { List, ListItem } from '../ui/List'
@@ -18,14 +20,13 @@ import type { Profile } from './schema'
 // What the form shows: a new profile, or the profile of the given id being renamed.
 type FormView = { readonly kind: 'new' } | { readonly kind: 'rename'; readonly id: string }
 
-// Returns the list description of a profile: the saved connection it works with and how many roles of that
-// connection's equipment setup hold a device, or that it has no connection.
-function profileDescription(profile: Readonly<Profile>, connections: readonly Readonly<Connection>[]): string {
-	if (!profile.connectionId) return 'No connection'
-	const connection = connections.find((c) => c.id === profile.connectionId)
+// Returns the list description of a profile: the saved connections it uses and how many roles of its equipment setup
+// hold a device, or that it uses no connection.
+function profileDescription(profile: { readonly connectionIds: readonly string[]; readonly equipment: Readonly<EquipmentSetup> }, connections: readonly Readonly<Connection>[]): string {
 	const roles = Object.values(activeSetup(profile)).filter(Boolean).length
 	const assigned = roles === 0 ? 'No roles assigned' : roles === 1 ? '1 role assigned' : `${roles} roles assigned`
-	return connection ? `${connection.name} · ${assigned}` : assigned
+	const names = profileConnections(connections, profile.connectionIds).map((c) => c.name)
+	return names.length === 0 ? (roles === 0 ? 'No connection' : `No connection · ${assigned}`) : `${formatList(names)} · ${assigned}`
 }
 
 // Returns the confirmation message of deleting a profile: everything it holds, what it leaves alone, and fallback, the
@@ -186,7 +187,7 @@ function ProfileList({ highlighted, notice, onHighlight, onNotice, onNew, onRena
 // Properties of the form view of the Profiles modal.
 interface ProfileFormProps {
 	// Profile to rename; undefined for a new one.
-	readonly profile?: Readonly<Profile>
+	readonly profile?: Readonly<Pick<Profile, 'id' | 'name'>>
 	// Returns to the list with the id of the profile created or renamed and what was done, or with neither on Cancel.
 	readonly onDone: (id?: string, notice?: string) => void
 }

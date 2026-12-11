@@ -5,6 +5,7 @@ import type { ApiFetch } from '../http'
 import {
 	addEquipmentProfile,
 	bindEquipment,
+	closedConnectionEquipment,
 	cameraEquipment,
 	checkEquipmentFields,
 	createEquipment,
@@ -301,14 +302,17 @@ describe('linking', () => {
 		expect(inventoryAttention([], { devices: {} })).toEqual({ suggested: 0, conflicts: 0 })
 	})
 
-	test('the roles an equipment is assigned to are named once per profile and role, across connections', () => {
-		const profiles: { readonly name: string; readonly equipment: Record<string, EquipmentSetup> }[] = [
-			{ name: 'Default', equipment: { c1: { MAIN_CAMERA: { equipmentId: 'a' }, FOCUSER: { equipmentId: 'f' } }, c2: { MAIN_CAMERA: { equipmentId: 'a' }, GUIDE_CAMERA: { equipmentId: 'a' } } } },
+	test('the roles an equipment is assigned to are named once per profile and role, in profile and role order', () => {
+		const profiles: { readonly name: string; readonly equipment: EquipmentSetup }[] = [
+			// A camera with a built-in filter wheel fills both roles with one equipment.
+			{ name: 'Default', equipment: { FILTER_WHEEL: { equipmentId: 'a' }, MAIN_CAMERA: { equipmentId: 'a' }, FOCUSER: { equipmentId: 'f' } } },
 			{ name: 'Solar', equipment: {} },
+			{ name: 'Guiding', equipment: { GUIDE_CAMERA: { equipmentId: 'a' } } },
 		]
 		expect(equipmentAssignments(profiles, 'a')).toEqual([
 			{ profile: 'Default', role: 'MAIN_CAMERA' },
-			{ profile: 'Default', role: 'GUIDE_CAMERA' },
+			{ profile: 'Default', role: 'FILTER_WHEEL' },
+			{ profile: 'Guiding', role: 'GUIDE_CAMERA' },
 		])
 		expect(equipmentAssignments(profiles, 'none')).toEqual([])
 	})
@@ -331,4 +335,10 @@ describe('linking', () => {
 		}
 		expect(unlinkedDevices(devices, { devices: devicesOf }).map((d) => d.id)).toEqual(['cam', 'wheel'])
 	})
+})
+
+test('equipment last seen through a closed connection of the profile is expected there', () => {
+	const seen = (savedConnectionId?: string) => ({ fingerprint: `f-${savedConnectionId}`, protocol: 'INDI' as const, ...(savedConnectionId && { savedConnectionId }), deviceName: '', driverExecutable: '', driverVersion: '', firstSeenAt: 0, lastSeenAt: 0 })
+	const list = [equipment('a', { identities: [seen('pier'), seen('dome')] }), equipment('b', { identities: [seen(), seen('dome')] }), equipment('c', { identities: [seen('other')] }), equipment('d', { identities: [seen('open')] })]
+	expect(closedConnectionEquipment(list, ['pier', 'dome', 'open'], ['pier', 'dome'])).toEqual({ a: 'pier', b: 'dome' })
 })

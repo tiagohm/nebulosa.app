@@ -1,6 +1,6 @@
 import type { DeviceSummary } from 'api'
 import { useSnapshot } from 'valtio'
-import { deviceState } from '../equipment/equipment'
+import { deviceState, summaryKey } from '../equipment/equipment'
 import { MISSING } from '../format'
 import { operationsState, runningOn } from '../operations'
 import { DataRow } from '../ui/DataRow'
@@ -43,7 +43,7 @@ function InterfaceDiagnostics({ device }: { readonly device: DeviceSummary }) {
 			<DataRow label="Driver version">{device.driver.version || MISSING}</DataRow>
 			<DataRow label="Capabilities">{capabilities.length > 0 ? capabilities.map(([key, value]) => `${key}: ${value ? 'yes' : 'no'}`).join(', ') : state ? 'None declared' : 'Not reported yet'}</DataRow>
 			<DataRow label="Operations">{running.length > 0 ? running.map((operation) => `${operation.kind} (${operation.operationId})`).join(', ') : 'None'}</DataRow>
-			<DataRow label="Last error">{control.errors[device.id] ?? runtime.errors[device.id] ?? 'None'}</DataRow>
+			<DataRow label="Last error">{control.errors[device.id] ?? runtime.errors[summaryKey(device)] ?? 'None'}</DataRow>
 			{state && <pre className="m-0 max-h-60 overflow-auto rounded-sm bg-base-200 p-2 font-mono text-xs leading-4 whitespace-pre-wrap text-ink-200">{JSON.stringify(state, undefined, 2)}</pre>}
 		</div>
 	)

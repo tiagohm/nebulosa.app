@@ -75,7 +75,25 @@ async function waitUntil(condition: () => boolean, timeout = 15000) {
 
 // A capture request of a mode, snooping a wheel when asked.
 function request(mode: 'preview-only' | 'preview-save', wheel = false): CaptureRequest {
-	return { exposureMode: 'loop', count: 1, delay: 0, exposureTime: 60, frameType: 'LIGHT', gain: 100, offset: 0, binX: 1, binY: 1, subframe: false, x: 0, y: 0, width: SIZE, height: SIZE, frameFormat: '', output: { mode, format: 'FITS' }, ...(wheel && { snoop: { wheel: 'wheel' } }) }
+	return {
+		exposureMode: 'loop',
+		count: 1,
+		delay: 0,
+		exposureTime: 60,
+		frameType: 'LIGHT',
+		gain: 100,
+		offset: 0,
+		binX: 1,
+		binY: 1,
+		subframe: false,
+		x: 0,
+		y: 0,
+		width: SIZE,
+		height: SIZE,
+		frameFormat: '',
+		output: { mode, format: 'FITS' },
+		...(wheel && { snoop: { wheel: { connectionId: 'connection', deviceId: 'wheel' } } }),
+	}
 }
 
 // A captured frame of a capture session.

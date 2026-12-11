@@ -86,7 +86,7 @@ export function connectionDependents(connectionId: string, sources: ConnectionGu
 
 	for (const arm of sources.safety.snapshot().arms) {
 		const { mount, dome, cover, cameras } = arm.devices
-		add('safety', [arm.anchor, mount, dome, cover, ...cameras, ...arm.sources.map(({ deviceId }) => ({ connectionId: arm.connectionId, deviceId }))])
+		add('safety', [arm.anchor, mount, dome, cover, ...cameras, ...arm.sources])
 	}
 
 	for (const slaving of sources.domeSlaving.snapshot().slavings) add('domeSlaving', [{ connectionId: slaving.connectionId, deviceId: slaving.deviceId }, slaving.mount, ...slaving.cameras])

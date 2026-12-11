@@ -12,7 +12,7 @@ import { CameraCommands, createCameraRoutes } from './cameras'
 import { CaptureFrameRegistry, createCaptureFrameRoutes } from './captureframes'
 import { CameraCaptures, createCaptureRoutes } from './captures'
 import { CloseApproachesService, createCloseApproachRoutes } from './closeapproaches'
-import { type ConnectionStatus, type ConnectRequest, connections, createConnectionRoutes } from './connection'
+import { type ConnectionStatus, type ConnectRequest, connectionId, connections, createConnectionRoutes, savedConnectRequest } from './connection'
 import { createAlpacaDiscoveryRoutes } from './connection.discovery'
 import { connectionDependents } from './connectionguard'
 import { CoverCommands, createCoverRoutes } from './covers'
@@ -87,6 +87,7 @@ import { createPlanetaryEventsRoutes, PlanetaryEventsService } from './planetary
 import { createPlanetRoutes, PlanetPlannerService } from './planets'
 import { createPlateSolvingRoutes, PlateSolvingService } from './platesolving'
 import { createQuadIndexDownloadRoutes, DEFAULT_QUAD_INDEX_DIRECTORY, QuadIndexDownloads } from './platesolving.downloads'
+import { createProfileSetupRoutes, type ProfileSetupSources, resolveProfileSetup } from './profilesetup'
 import { createRotatorRoutes, RotatorCommands } from './rotators'
 import { RotatorSenseStore } from './rotatorsense.store'
 import { createSafetyRoutes, SafetyInterlocks, SafetyService } from './safety'
@@ -437,6 +438,7 @@ export type { SafetySourceReading, SafetyState } from './safety.policy'
 export type { MountLimitsStoppedEvent } from './mountlimits'
 export type { EnclosureDeclaration, MountLimitDeclaration } from './equipment'
 export type { HorizonPoint } from './workspace'
+export type { ProfileEquipmentRole, ProfileRoleResolution, ProfileSetupResolution } from './profilesetup'
 export type { FramingCutoutErrorCode, FramingCutoutRequest } from './framings.hips'
 export type { HipsSurveyCatalog } from './framings.surveys'
 export type {
@@ -1226,6 +1228,18 @@ const equipment = new EquipmentRegistry(database, {
 connections.devices.identify(equipment)
 connections.listen((event) => equipment.deviceChanged(event))
 
+// What the resolution of a profile's setup reads: the open connection of a saved connection, which is the connection of
+// its endpoint, and where each equipment is present or was last seen.
+const profileSetupSources: ProfileSetupSources = {
+	openConnection: (savedConnectionId) => {
+		const saved = workspace.connection(savedConnectionId)
+		const id = saved && connectionId(savedConnectRequest(savedConnectionId, saved))
+		return id !== undefined && connections.status(id) ? id : undefined
+	},
+	presence: (equipmentId, type, connectionIds) => equipment.presence(equipmentId, type, connectionIds),
+	lastSavedConnection: (equipmentId) => equipment.lastSavedConnection(equipmentId),
+}
+
 // Equipment a device of an open connection resolves to, or undefined.
 function deviceEquipment(connectionId: string, deviceId: string) {
 	return equipment.resolvedEquipment({ connectionId, deviceId })
@@ -1879,6 +1893,10 @@ export const routes = {
 	...createQuadIndexDownloadRoutes(quadIndexes),
 	...createObservatoryCameraRoutes(observatoryCameras),
 	...createWorkspaceRoutes(workspace),
+	...createProfileSetupRoutes((id) => {
+		const profile = workspace.profile(id)
+		return profile && resolveProfileSetup(profile, profileSetupSources)
+	}),
 	...createEquipmentRoutes(equipment),
 	...createStarDetectionRoutes(stars),
 	...createStarProfileRoutes(starProfiles),

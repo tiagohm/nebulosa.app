@@ -55,7 +55,7 @@ export function relationEndLabel(end: RelationEnd): string {
 // Returns the relations of the active setup of a profile that wait for an answer the operator alone can give, in display
 // order: today the off-axis guider, while the setup has a Guide Camera and a Rotator and no answer whether the guide camera
 // turns with that rotator.
-export function unansweredRelations(profile: Pick<Profile, 'connectionId' | 'equipment' | 'settings'>): RelationId[] {
+export function unansweredRelations(profile: Pick<Profile, 'equipment' | 'settings'>): RelationId[] {
 	const setup = activeSetup(profile)
 	const unanswered: RelationId[] = []
 	if (setup.GUIDE_CAMERA && setup.ROTATOR && guideCameraRotates(profile) === undefined) unanswered.push('offAxisGuider')

@@ -3,7 +3,7 @@ import type { ProfileRecord, WorkspaceSnapshot } from 'api'
 import { proxy, snapshot } from 'valtio'
 import { type ConnectionState, removeConnection, saveConnection } from '../connection/connection'
 import { forgetSite, removeSite, saveSite, selectSite, type SiteState } from '../location/site'
-import { assignEquipment, createProfile, deleteProfile, forgetConnection, type ProfileState, selectConnection, setExposureSettings, setFramingShownInSky, setFramingVisible, setMountRemoteBinding, setPanelOpen, setMainTelescopeOptics, setPlannerFraming } from './profile'
+import { assignEquipment, createProfile, deleteProfile, forgetConnection, type ProfileState, setConnectionUsed, setExposureSettings, setFramingShownInSky, setFramingVisible, setMountRemoteBinding, setPanelOpen, setMainTelescopeOptics, setPlannerFraming } from './profile'
 import { PROFILE_SETTINGS_VERSION } from './schema'
 import { WorkspaceSync, type WorkspaceSyncState } from './sync'
 
@@ -16,7 +16,7 @@ interface Sent {
 
 // Profile record of the server with nothing kept.
 function record(id: string, patch: Partial<ProfileRecord> = {}): ProfileRecord {
-	return { id, name: id, sortOrder: 0, revision: 1, createdAt: 0, equipment: {}, preferences: {}, cameras: {}, mountBindings: {}, ...patch }
+	return { id, name: id, connectionIds: [], sortOrder: 0, revision: 1, createdAt: 0, equipment: {}, preferences: {}, cameras: {}, mountBindings: {}, ...patch }
 }
 
 const stops: (() => void)[] = []
@@ -86,8 +86,8 @@ describe('loading', () => {
 			sites: [],
 			profiles: [
 				record('p1', {
-					connectionId: 'c1',
-					equipment: { c1: { MAIN_CAMERA: { equipmentId: 'cam' } } },
+					connectionIds: ['c1'],
+					equipment: { MAIN_CAMERA: { equipmentId: 'cam' } },
 					preferences: { mainTelescope: { version: PROFILE_SETTINGS_VERSION, value: { focalLength: 800, focalMultiplier: 1, aperture: 200 }, revision: 3 } },
 					cameras: { cam: { exposure: { version: PROFILE_SETTINGS_VERSION, value: { exposureTime: 2 }, revision: 1 } } },
 					mountBindings: { mount: { lx200: { host: '0.0.0.0', port: 4030 } } },
@@ -104,8 +104,8 @@ describe('loading', () => {
 		expect(profiles.activeId).toBe('p1')
 		expect(profiles.profiles.map(({ id }) => id)).toEqual(['p1', 'p2'])
 		expect(snapshot(profiles).profiles[0]).toMatchObject({
-			connectionId: 'c1',
-			equipment: { c1: { MAIN_CAMERA: { equipmentId: 'cam' } } },
+			connectionIds: ['c1'],
+			equipment: { MAIN_CAMERA: { equipmentId: 'cam' } },
 			settings: { mainTelescope: { focalLength: 800 }, cameras: { cam: { exposure: { exposureTime: 2 } } }, mountRemoteControl: { mount: { lx200: { port: 4030 } } } },
 		})
 
@@ -139,11 +139,11 @@ describe('ordering', () => {
 		await sync.refresh()
 
 		const refreshed = sync.refresh()
-		sync.handle({ type: 'profile:updated', profile: record('p1', { name: 'Default', revision: 2, equipment: { c1: { MOUNT: { equipmentId: 'mount' } } } }) })
+		sync.handle({ type: 'profile:updated', profile: record('p1', { name: 'Default', revision: 2, equipment: { MOUNT: { equipmentId: 'mount' } } }) })
 		older.resolve(NEW_WORKSPACE)
 		await refreshed
 
-		expect(snapshot(profiles).profiles[0].equipment).toEqual({ c1: { MOUNT: { equipmentId: 'mount' } } })
+		expect(snapshot(profiles).profiles[0].equipment).toEqual({ MOUNT: { equipmentId: 'mount' } })
 	})
 
 	test('an event received before the first load is applied once it loads', async () => {
@@ -195,7 +195,7 @@ describe('writes', () => {
 			sites: [],
 			profiles: [
 				record('p1', {
-					connectionId: 'c1',
+					connectionIds: ['c1'],
 					cameras: { cam: { exposure: { version: PROFILE_SETTINGS_VERSION, value: { exposureTime: 5 }, revision: 2 } } },
 					mountBindings: { mount: { lx200: { host: '0.0.0.0', port: 4030 } } },
 				}),
@@ -235,14 +235,15 @@ describe('writes', () => {
 		await sync.refresh()
 
 		const saved = saveConnection(connections, { name: 'Simulator', host: '', port: 7624, type: 'SIMULATOR' })!
-		selectConnection(profiles, saved.id)
+		setConnectionUsed(profiles, saved.id, true)
 		assignEquipment(profiles, 'MAIN_CAMERA', 'cam')
 		setExposureSettings(profiles, { equipmentId: 'cam' }, { exposureTime: 3 })
 		await settle(sync)
 
-		expect(sent.map(({ method, path }) => `${method} ${path}`)).toEqual([`PUT /api/saved-connections/${saved.id}`, 'PUT /api/profiles/p1', `PUT /api/profiles/p1/equipment/${saved.id}`, 'PUT /api/profiles/p1/cameras/cam/exposure'])
+		expect(sent.map(({ method, path }) => `${method} ${path}`)).toEqual([`PUT /api/saved-connections/${saved.id}`, 'PUT /api/profiles/p1', 'PUT /api/profiles/p1/equipment', 'PUT /api/profiles/p1/cameras/cam/exposure'])
 		expect(sent[0].body).toEqual({ name: 'Simulator', type: 'SIMULATOR', host: '', port: 7624, revision: 0 })
-		expect(sent[1].body).toEqual({ name: 'Default', connectionId: saved.id, activeSiteId: null, sortOrder: 0, revision: 1 })
+		expect(sent[1].body).toEqual({ name: 'Default', connectionIds: [saved.id], activeSiteId: null, sortOrder: 0, revision: 1 })
+		expect(sent[2].body).toEqual({ setup: { MAIN_CAMERA: { equipmentId: 'cam' } } })
 	})
 
 	test('deletions and resets reach the server, and what went with a connection is not written', async () => {
@@ -251,7 +252,7 @@ describe('writes', () => {
 			sites: [],
 			profiles: [
 				record('p1', {
-					connectionId: 'c1',
+					connectionIds: ['c1'],
 					preferences: { dateTime: { version: PROFILE_SETTINGS_VERSION, value: { displayTimeZone: 'utc' }, revision: 2 } },
 					cameras: { cam: { exposure: { version: PROFILE_SETTINGS_VERSION, value: { exposureTime: 2 }, revision: 1 } } },
 				}),
@@ -281,7 +282,11 @@ describe('writes', () => {
 		profiles.activeId = created.id
 		await settle(sync)
 
-		expect(sent).toEqual([{ method: 'PUT', path: `/api/profiles/${created.id}`, body: { name: 'Planetary', connectionId: null, activeSiteId: null, sortOrder: 1, revision: 0 } }])
+		// The profile is written before its setup, which every profile has, empty or not.
+		expect(sent).toEqual([
+			{ method: 'PUT', path: `/api/profiles/${created.id}`, body: { name: 'Planetary', connectionIds: [], activeSiteId: null, sortOrder: 1, revision: 0 } },
+			{ method: 'PUT', path: `/api/profiles/${created.id}/equipment`, body: { setup: {} } },
+		])
 	})
 
 	test('a change the server could not receive is written again', async () => {
@@ -380,7 +385,7 @@ describe('observing sites', () => {
 
 		expect(sent).toEqual([
 			{ method: 'PUT', path: `/api/observing-sites/${site.id}`, body: { ...HOME, revision: 0 } },
-			{ method: 'PUT', path: '/api/profiles/p1', body: { name: 'Default', connectionId: null, activeSiteId: site.id, sortOrder: 0, revision: 1 } },
+			{ method: 'PUT', path: '/api/profiles/p1', body: { name: 'Default', connectionIds: [], activeSiteId: site.id, sortOrder: 0, revision: 1 } },
 		])
 	})
 

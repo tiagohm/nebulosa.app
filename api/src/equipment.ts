@@ -70,7 +70,8 @@ export interface EquipmentIdentity {
 	readonly fingerprint: string
 	// Protocol that reported it.
 	readonly protocol: ConnectionType
-	// Saved connection an INDI fingerprint belongs to; absent for Alpaca and the simulator.
+	// Saved connection the device was last seen through, part of the fingerprint for INDI; absent when it was seen through
+	// a connection opened for none. It tells where an absent equipment is expected.
 	readonly savedConnectionId?: string
 	// Device name, driver executable, and driver version last reported; evidence only, never part of the fingerprint.
 	readonly deviceName: string
@@ -504,6 +505,26 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 		return undefined
 	}
 
+	// Returns how a record is present among the open connections given: the interface of a type of the device that
+	// resolves to it when that device is on one of them (undefined when the device has no interface of that type), conflict
+	// when a device of them is refused it because another device holds it, or undefined when none of them has it.
+	presence(id: string, type: ManagedDeviceType, connectionIds: readonly string[]): { readonly device: OperationDevice } | 'conflict' | undefined {
+		const holder = this.#holder(id)
+
+		if (holder && connectionIds.includes(holder.connectionId)) {
+			for (const [deviceId, interfaceType] of holder.deviceIds) if (interfaceType === type) return { device: { connectionId: holder.connectionId, deviceId } }
+			return undefined
+		}
+
+		for (const entry of this.#present.values()) if (entry.status === 'conflict' && entry.equipmentId === id && connectionIds.includes(entry.connectionId)) return 'conflict'
+		return undefined
+	}
+
+	// Returns the saved connection a record was last seen through, or undefined when it never was through one.
+	lastSavedConnection(id: string): string | undefined {
+		return this.equipment(id)?.identities.find((identity) => identity.savedConnectionId !== undefined)?.savedConnectionId
+	}
+
 	// Returns the record a device of an open connection resolves to, resolving its physical device on its first summary
 	// (DeviceEquipment).
 	equipmentOf(device: Device, connectionId: string): string | undefined {
@@ -834,7 +855,7 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 			deviceName: physical.name,
 			kind: physical.type as EquipmentKind,
 			protocol: connection.type,
-			...(connection.type === 'INDI' && connection.savedConnectionId !== undefined && { savedConnectionId: connection.savedConnectionId }),
+			...(connection.savedConnectionId !== undefined && { savedConnectionId: connection.savedConnectionId }),
 			...(fingerprint !== undefined && { fingerprint }),
 			driverExecutable: physical.driver.executable,
 			driverVersion: physical.driver.version,

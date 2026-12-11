@@ -1097,7 +1097,7 @@ export class DarkLibraryWizardSessions {
 		const { exposure } = session.plan.groups[index]
 		const { snoop } = session
 		const { wheel } = session.summary
-		const snoopWheel = wheel && wheel.connectionId === session.summary.camera.connectionId ? wheel.deviceId : snoop?.wheel
+		const snoopWheel = wheel ?? snoop?.wheel
 
 		return {
 			...structuredClone(DEFAULT_CAMERA_CAPTURE_START),
@@ -1114,7 +1114,7 @@ export class DarkLibraryWizardSessions {
 			compressed: false,
 			outputPath: staging,
 			outputName: name,
-			...snoopedDevices(this.devices, camera, { ...snoop, wheel: snoopWheel }),
+			...snoopedDevices(this, { ...snoop, wheel: snoopWheel }),
 		}
 	}
 

@@ -7,10 +7,10 @@ import { activeProfile, activeSetup, profileState, safetyPreference } from '../.
 import { resolveSafetySources, type SafetyAnchor, type SafetySourceCandidate, safetyAnchor, safetySourceCandidates, safetyState, setupSafetyArm } from './safety'
 
 // Safety of the observatory of the active profile's Equipment Setup as every view reads it: its anchor, its arm, the
-// safety sources of the watched connection the operator chooses from, the ones checked in the profile, and why Arm is
+// safety sources of the watched connections the operator chooses from, the ones checked in the profile, and why Arm is
 // disabled.
 
-// Words of the anchor role when its device is not found on the watched connection.
+// Words of the anchor role when its device is not found on the watched connections.
 const ANCHOR_NAMES = { MOUNT: 'mount', DOME: 'dome' } as const
 
 // Safety of the observatory of the active setup.
@@ -19,7 +19,7 @@ export interface SafetySetup {
 	readonly anchor?: SafetyAnchor
 	// Arm of the observatory, also while its anchor is gone from the connection; absent while disarmed.
 	readonly arm?: SafetyArm
-	// Equipment of the watched connection that can be a safety source.
+	// Equipment of the watched connections that can be a safety source.
 	readonly candidates: readonly SafetySourceCandidate[]
 	// Equipment ids of the sources checked in the profile, in the order they were checked.
 	readonly checked: readonly string[]

@@ -44,7 +44,7 @@ const NOTE_CLASS_NAME = 'm-0 text-xs leading-5 text-ink-300'
 
 export interface EquipmentRelationsProps {
 	// Active profile.
-	readonly profile: Pick<Profile, 'connectionId' | 'equipment' | 'settings'>
+	readonly profile: Pick<Profile, 'equipment' | 'settings'>
 	// Active setup of the profile.
 	readonly setup: Readonly<EquipmentSetup>
 	// Device runtime of the watched connection.

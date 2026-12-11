@@ -47,8 +47,9 @@ export function FilterWheelControls({ device }: InterfaceProps) {
 	const setup = activeSetup(profile)
 	const runtime = useWatchedDevices()
 	// Focus offsets of the setup when this is its Filter Wheel and the setup has offsets for its Focuser.
-	const setupWheel = roleDevice(setup, 'FILTER_WHEEL', runtime)?.id === device.id && control.watched === device.connectionId
-	const focus = setupWheel ? setupFocusOffsets(profile, wheel, device.connectionId, runtime) : undefined
+	const setupWheelDevice = roleDevice(setup, 'FILTER_WHEEL', runtime)
+	const setupWheel = setupWheelDevice?.id === device.id && setupWheelDevice.connectionId === device.connectionId && control.watched.includes(device.connectionId)
+	const focus = setupWheel ? setupFocusOffsets(profile, wheel, runtime) : undefined
 	// Dark filter of the setup when this is its Filter Wheel.
 	const dark = setupWheel ? setupDarkSlot(profile, wheel) : undefined
 	const applying = focus !== undefined && applyOffsets && slot !== dark

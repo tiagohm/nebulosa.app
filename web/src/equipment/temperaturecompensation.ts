@@ -21,7 +21,7 @@ export function temperatureCompensationEntry(settings: Pick<ProfileSettings, 'te
 }
 
 // Returns the temperature compensation of the Focuser of the active setup of a profile, or undefined without one or an entry.
-export function setupTemperatureCompensation(profile: Pick<Profile, 'connectionId' | 'equipment' | 'settings'>): TemperatureCompensationEntry | undefined {
+export function setupTemperatureCompensation(profile: Pick<Profile, 'equipment' | 'settings'>): TemperatureCompensationEntry | undefined {
 	return temperatureCompensationEntry(profile.settings, activeSetup(profile).FOCUSER?.equipmentId)
 }
 
@@ -87,7 +87,7 @@ export function temperatureSourceDevice(entry: TemperatureCompensationEntry | un
 // (autoFocusRequest's temperature): the thermometer it reads among the watched connection's devices
 // (temperatureSourceDevice), read at every sample, and the coefficient, in steps per °C, that corrects the last focus the
 // session may start at; each is absent when there is none.
-export function autoFocusTemperature(profile: Pick<Profile, 'connectionId' | 'equipment' | 'settings'>, devices: readonly DeviceSummary[], states: Readonly<ControlStates>): Pick<AutoFocusRequest, 'temperatureSource' | 'coefficient'> {
+export function autoFocusTemperature(profile: Pick<Profile, 'equipment' | 'settings'>, devices: readonly DeviceSummary[], states: Readonly<ControlStates>): Pick<AutoFocusRequest, 'temperatureSource' | 'coefficient'> {
 	const compensation = setupTemperatureCompensation(profile)
 	const thermometer = temperatureSourceDevice(compensation, activeSetup(profile), devices, states)
 	return { ...(thermometer && { temperatureSource: { type: thermometer.type as TemperatureSourceType, connectionId: thermometer.connectionId, deviceId: thermometer.id } }), ...(compensation?.coefficient && { coefficient: compensation.coefficient }) }

@@ -10,13 +10,13 @@ import type { IPolarRuntime } from '../../camera/ipolar'
 import type { MatchedFlatsMirror } from '../../camera/matchedflats'
 import type { TargetCenteringRuntime } from '../../camera/targetcentering'
 import type { TppaRuntime } from '../../camera/tppa'
-import type { SelectedConnectionStatus } from '../../connection/useSelectedConnection'
-import { type ControlRuntime, watchedDeviceState } from '../../equipment-control/control'
+import type { ProfileConnectionsStatus } from '../../connection/useProfileConnections'
+import { watchedDeviceState, type ControlView } from '../../equipment-control/control'
 import { type DomeSlavingMirror, domeSlavingKey } from '../../equipment-control/domeslaving'
 import { mountMotion } from '../../equipment-control/mountActivity'
 import { mountSiteDiffers, mountSiteDistance } from '../../equipment-control/mountSite'
 import { weatherReadings, weatherSafety } from '../../equipment-control/weather'
-import { ROLE_STATUS_LABELS, type RoleStatus } from '../../equipment/equipment'
+import { ROLE_STATUS_LABELS, type RoleStatus, summaryKey } from '../../equipment/equipment'
 import type { EquipmentRole } from '../../equipment/roles'
 import { formatClockDuration, formatFixed, formatFullTurn, formatKilometers, formatTemperature, MISSING } from '../../format'
 import type { MountPointingRuntime } from '../../mountpointing/mountpointing'
@@ -26,8 +26,9 @@ import { DEFAULT_STATUS_CHIPS, type StatusChipField, type StatusChipRole } from 
 import type { IconName } from '../../ui/Icon'
 
 // Pure view-model selectors of the status bar. Every selector is scoped to the active profile's open server
-// connection by exact connection and device ids, so the status bar never shows or commands what belongs to
-// another connection, and takes plain data (stores or their snapshots) so it can be tested without React.
+// connections by exact connection and device ids, so the status bar never shows or commands what belongs to
+// a connection the profile does not use, and takes plain data (stores or their snapshots) so it can be tested without
+// React.
 
 // Mount operations that move the mount physically, stopped by the mount stop of the server, which cancels every
 // operation holding the mount before stopping its axes, so it ends each of these, nudges and remote-control motions
@@ -40,14 +41,14 @@ export type MountMotionState = Pick<MountState, 'connected' | 'canAbort' | 'slew
 // Device identity the status bar matches operations and states against.
 export type ScopedDevice = Pick<DeviceSummary, 'id' | 'connectionId' | 'name'>
 
-// Returns the running operations holding at least one device of the server connection, in start order (Unix
+// Returns the running operations holding at least one device of the server connections, in start order (Unix
 // milliseconds, then operation id); empty without a server connection. Operations without devices are never
 // included, since nothing scopes them to a connection.
-export function scopedRunningOperations(operations: Readonly<Record<string, OperationRecord>>, serverId: string | undefined): OperationRecord[] {
-	if (serverId === undefined) return []
+export function scopedRunningOperations(operations: Readonly<Record<string, OperationRecord>>, serverIds: readonly string[]): OperationRecord[] {
+	if (serverIds.length === 0) return []
 
 	return Object.values(operations)
-		.filter((operation) => operation.state === 'running' && operation.devices.some((device) => device.connectionId === serverId))
+		.filter((operation) => operation.state === 'running' && operation.devices.some((device) => serverIds.includes(device.connectionId)))
 		.sort((a, b) => a.startedAt - b.startedAt || (a.operationId < b.operationId ? -1 : a.operationId > b.operationId ? 1 : 0))
 }
 
@@ -67,38 +68,40 @@ export function mountMotionRunning(operations: readonly OperationRecord[], mount
 export interface MountAbortInput {
 	// State of the event socket of the tab; absent before it first opened.
 	readonly link: ServerLink | undefined
-	// Id of the active profile's open server connection.
-	readonly serverId: string | undefined
-	// Id of the server connection the control store mirrors.
-	readonly watched: string | undefined
-	// Device assigned to the profile's MOUNT role on the watched connection.
+	// Ids of the active profile's open server connections.
+	readonly serverIds: readonly string[]
+	// Ids of the server connections the control store mirrors.
+	readonly watched: readonly string[]
+	// Device assigned to the profile's MOUNT role on a watched connection.
 	readonly mount: ScopedDevice | undefined
 	// Control state of that mount, read only while the control store mirrors its connection.
 	readonly state: MountMotionState | undefined
-	// Running operations of the server connection.
+	// Running operations of the server connections.
 	readonly operations: readonly OperationRecord[]
 }
 
 // Mount the status bar may abort.
 export interface MountAbortTarget {
-	// Exact id of the mount on the watched connection.
+	// Exact id of the mount on its connection.
 	readonly deviceId: string
 	// Driver-reported name of the mount.
 	readonly name: string
 }
 
 // Returns the mount the status bar may abort, or undefined unless every condition holds: the event socket is
-// online (a closed socket means the state may be stale), the mount belongs to the active server connection and
+// online (a closed socket means the state may be stale), the mount belongs to an active server connection and
 // the control store mirrors that same connection, the driver reports it connected and able to abort, and it
 // is moving.
-export function mountAbortTarget({ link, serverId, watched, mount, state, operations }: MountAbortInput): MountAbortTarget | undefined {
-	if (link !== 'online' || !mount || serverId === undefined || mount.connectionId !== serverId || watched !== serverId) return undefined
+export function mountAbortTarget({ link, serverIds, watched, mount, state, operations }: MountAbortInput): MountAbortTarget | undefined {
+	if (link !== 'online' || !mount || !serverIds.includes(mount.connectionId) || !watched.includes(mount.connectionId)) return undefined
 	if (!state?.connected || !state.canAbort || !mountMoving(state, operations, mount)) return undefined
 	return { deviceId: mount.id, name: mount.name }
 }
 
-// Failure of a device of the active connection, as listed by the status bar.
+// Failure of a device of the active connections, as listed by the status bar.
 export interface DeviceError {
+	// Id of the open connection of the device.
+	readonly connectionId: string
 	// Exact id of the device.
 	readonly deviceId: string
 	// Driver-reported name of the device.
@@ -107,29 +110,27 @@ export interface DeviceError {
 	readonly message: string
 }
 
-// Inputs of the device errors of the active connection.
+// Inputs of the device errors of the active connections.
 export interface DeviceErrorsInput {
-	// Id of the active profile's open server connection.
-	readonly serverId: string | undefined
-	// Id of the server connection the device store tracks, its devices, and their connect failures by device id.
-	readonly devices: { readonly watched?: string; readonly devices: readonly ScopedDevice[]; readonly errors: Readonly<Record<string, string>> }
-	// Id of the server connection the control store mirrors and its command failures by device id.
-	readonly control: { readonly watched?: string; readonly errors: Readonly<Record<string, string>> }
+	// Ids of the active profile's open server connections.
+	readonly serverIds: readonly string[]
+	// Ids of the server connections the device store tracks, its devices, and their connect failures by deviceKey.
+	readonly devices: { readonly watched: readonly string[]; readonly devices: readonly ScopedDevice[]; readonly errors: Readonly<Record<string, string>> }
+	// Ids of the server connections the control store mirrors and its command failures by device id.
+	readonly control: { readonly watched: readonly string[]; readonly errors: Readonly<Record<string, string>> }
 }
 
-// Returns the failures of the devices of the active server connection, in device list order: connect and
+// Returns the failures of the devices of the active server connections, in device list order: connect and
 // driver failures of the device store, and refused or failed commands of the control store, each only while
-// its store tracks that connection. A device with both shows the command failure, the more recent one.
-export function scopedDeviceErrors({ serverId, devices, control }: DeviceErrorsInput): DeviceError[] {
-	if (serverId === undefined || devices.watched !== serverId) return []
-
-	const commands = control.watched === serverId ? control.errors : {}
+// its store tracks the connection of the device. A device with both shows the command failure, the more recent one.
+export function scopedDeviceErrors({ serverIds, devices, control }: DeviceErrorsInput): DeviceError[] {
 	const errors: DeviceError[] = []
 
 	for (const device of devices.devices) {
-		if (device.connectionId !== serverId) continue
-		const message = commands[device.id] ?? devices.errors[device.id]
-		if (message) errors.push({ deviceId: device.id, name: device.name, message })
+		const { connectionId } = device
+		if (!serverIds.includes(connectionId) || !devices.watched.includes(connectionId)) continue
+		const message = (control.watched.includes(connectionId) ? control.errors[device.id] : undefined) ?? devices.errors[summaryKey(device)]
+		if (message) errors.push({ connectionId, deviceId: device.id, name: device.name, message })
 	}
 
 	return errors
@@ -147,10 +148,10 @@ export interface StatusWarning {
 	readonly device: ScopedDevice
 }
 
-// Inputs of the warnings of the active connection.
+// Inputs of the warnings of the active connections.
 export interface StatusWarningsInput {
-	// Id of the active profile's open server connection.
-	readonly serverId: string | undefined
+	// Ids of the active profile's open server connections.
+	readonly serverIds: readonly string[]
 	// Device assigned to the profile's MOUNT role.
 	readonly mount: ScopedDevice | undefined
 	// Control state of that mount, read only while the control store mirrors its connection.
@@ -159,11 +160,11 @@ export interface StatusWarningsInput {
 	readonly observer: { readonly name?: string; readonly latitude: number; readonly longitude: number } | undefined
 }
 
-// Returns the warnings of the active server connection: today the profile's mount, connected, reporting another site than
+// Returns the warnings of the active server connections: today the profile's mount, connected, reporting another site than
 // the profile's observing site (mountSiteDiffers), so it converts coordinates for another place, with the distance between
 // them. Nothing is said without an observing site, since there is nothing to compare with.
-export function scopedWarnings({ serverId, mount, mountState, observer }: StatusWarningsInput): StatusWarning[] {
-	if (serverId === undefined || !mount || mount.connectionId !== serverId || !mountState?.connected || !observer) return []
+export function scopedWarnings({ serverIds, mount, mountState, observer }: StatusWarningsInput): StatusWarning[] {
+	if (!mount || !serverIds.includes(mount.connectionId) || !mountState?.connected || !observer) return []
 	if (!mountSiteDiffers(mountState.site, observer)) return []
 	const kilometers = mountSiteDistance(mountState.site, observer)
 	const distance = formatKilometers(kilometers, kilometers < 10 ? 1 : 0)
@@ -185,6 +186,7 @@ export interface StatusValue {
 const ROLE_STATUS_TONES: Readonly<Record<RoleStatus, StatusTone>> = {
 	notSelected: 'muted',
 	unavailable: 'muted',
+	connectionClosed: 'muted',
 	disconnected: 'idle',
 	connecting: 'active',
 	connected: 'ok',
@@ -203,10 +205,12 @@ export function serverLinkLabel(link: ServerLink | undefined) {
 	return link === 'online' ? 'Online' : link === 'offline' ? 'Reconnecting' : 'Connecting'
 }
 
-// Returns the state of the active profile's selected connection as text, such as "Observatory · Connected".
-export function connectionLabel(name: string | undefined, status: SelectedConnectionStatus) {
-	if (name === undefined) return 'No connection'
-	return `${name} · ${status === 'connected' ? 'Connected' : status === 'connecting' ? 'Connecting' : 'Disconnected'}`
+// Returns the state of the active profile's connections as text, such as "Observatory · Connected", or, for several,
+// "2 connections · 1 of 2 connected".
+export function connectionLabel(names: readonly string[], status: ProfileConnectionsStatus, open: number = status === 'connected' ? names.length : 0) {
+	if (names.length === 0) return 'No connection'
+	const name = names.length === 1 ? names[0] : `${names.length} connections`
+	return `${name} · ${status === 'connected' ? 'Connected' : status === 'partial' ? `${open} of ${names.length} connected` : status === 'connecting' ? 'Connecting' : 'Disconnected'}`
 }
 
 // Returns the running capture session of a camera, or undefined without a camera or while its latest session ended.
@@ -550,7 +554,7 @@ export interface ChipSessions {
 // Returns the reading of the device of a role, from the control state of the watched connection, or undefined while no
 // device is assigned or present or its driver does not report it connected, for which the bar shows absentChip instead.
 // fields are the readings shown.
-export function roleChip(role: ChipRole, device: Pick<DeviceSummary, 'id' | 'connectionId' | 'connected' | 'type'> | undefined, control: Pick<ControlRuntime, 'watched' | 'states'>, sessions: ChipSessions = {}, fields: readonly StatusChipField[] = DEFAULT_STATUS_CHIPS[role].fields): ChipValue | undefined {
+export function roleChip(role: ChipRole, device: Pick<DeviceSummary, 'id' | 'connectionId' | 'connected' | 'type'> | undefined, control: ControlView, sessions: ChipSessions = {}, fields: readonly StatusChipField[] = DEFAULT_STATUS_CHIPS[role].fields): ChipValue | undefined {
 	if (!device?.connected) return undefined
 
 	switch (role) {
@@ -590,7 +594,7 @@ export function chipShown(visible: boolean, status: AssignedStatus): boolean {
 // Returns the chip of the device a role is assigned, as the bar shows it: the readings the profile chose (fields) while it
 // is connected, from the control state of the watched connection and the sessions that read through it, and otherwise
 // its status in words (absentChip).
-export function deviceChip(role: ChipRole, status: AssignedStatus, device: Pick<DeviceSummary, 'id' | 'connectionId' | 'connected' | 'type'> | undefined, control: Pick<ControlRuntime, 'watched' | 'states'>, sessions: ChipSessions, fields: readonly StatusChipField[]): ChipValue {
+export function deviceChip(role: ChipRole, status: AssignedStatus, device: Pick<DeviceSummary, 'id' | 'connectionId' | 'connected' | 'type'> | undefined, control: ControlView, sessions: ChipSessions, fields: readonly StatusChipField[]): ChipValue {
 	const reading = status === 'connected' ? roleChip(role, device, control, sessions, fields) : undefined
 	return reading ?? absentChip(status === 'connected' ? 'disconnected' : status)
 }
@@ -720,7 +724,7 @@ export interface RoleDetail {
 // reads, from its chip (see roleChip), such as the readings of a weather station. One that
 // is not connected says its role status in the tone its chip has, since the Equipment Setup says it is in use, except a
 // guide output, which is absent until its mount or camera connects.
-export function roleDetail(role: EquipmentRole, status: AssignedStatus, device: Pick<DeviceSummary, 'id' | 'connectionId' | 'connected' | 'type'> | undefined, control: Pick<ControlRuntime, 'watched' | 'states'>, sessions?: ChipSessions): RoleDetail {
+export function roleDetail(role: EquipmentRole, status: AssignedStatus, device: Pick<DeviceSummary, 'id' | 'connectionId' | 'connected' | 'type'> | undefined, control: ControlView, sessions?: ChipSessions): RoleDetail {
 	if (!isChipRole(role)) return { state: roleValue(status), readings: [] }
 	const chip = status === 'connected' ? roleChip(role, device, control, sessions) : absentChip(status)
 	if (!chip) return { state: roleValue('disconnected'), readings: [] }
@@ -858,7 +862,7 @@ export interface InterruptionInput {
 	// State of the event socket of the tab; absent before it first opened.
 	readonly link: ServerLink | undefined
 	// Control states of the watched connection.
-	readonly control: Pick<ControlRuntime, 'watched' | 'states'>
+	readonly control: ControlView
 	// Latest sessions of each tool, by camera.
 	readonly captures: Pick<CaptureRuntime, 'sessions'>
 	readonly guiding: Pick<GuidingRuntime, 'sessions'>
@@ -878,7 +882,7 @@ export interface InterruptionInput {
 // Returns the stop of the device of a motion, when the control store mirrors its connection, its driver reports it
 // connected, and able to stop.
 function deviceInterruption(device: InterruptibleDevice, operation: OperationRecord, control: InterruptionInput['control']): Interruption | undefined {
-	const ref = operation.devices.find(({ connectionId, deviceId }) => connectionId === control.watched && control.states[device][deviceId])
+	const ref = operation.devices.find(({ connectionId, deviceId }) => control.watched.includes(connectionId) && control.states[device][deviceId])
 	const state = ref && control.states[device][ref.deviceId]
 	if (!ref || !state?.connected || ('canAbort' in state && !state.canAbort)) return undefined
 	return { type: 'device', device, deviceId: ref.deviceId }
@@ -904,7 +908,7 @@ export function operationInterruption(operation: OperationRecord, input: Interru
 	switch (kind) {
 		case 'camera.cool':
 		case 'camera.warm': {
-			const ref = operation.devices.find(({ connectionId, deviceId }) => connectionId === input.control.watched && input.control.states.camera[deviceId])
+			const ref = operation.devices.find(({ connectionId, deviceId }) => input.control.watched.includes(connectionId) && input.control.states.camera[deviceId])
 			return ref && input.control.states.camera[ref.deviceId]?.connected ? { type: 'cooling', deviceId: ref.deviceId } : undefined
 		}
 		case 'camera.capture': {

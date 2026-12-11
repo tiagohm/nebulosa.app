@@ -299,11 +299,11 @@ const RENDER_HEADER = 'X-Image-Render'
 export const imagesState = proxy<ImagesState>({ documents: [], views: {}, tools: {} })
 
 // Returns where the active profile keeps the display settings of a source: the camera of a camera tab of its watched
-// connection (like the forms of its camera operations), or undefined for the global settings of any other document;
-// null for a camera of another connection, whose settings are neither read nor saved.
+// connections (like the forms of its camera operations), or undefined for the global settings of any other document;
+// null for a camera of a connection the profile does not use, whose settings are neither read nor saved.
 function displayScope(source: ImageSource) {
 	if (source.kind !== 'camera') return undefined
-	return deviceState.watched === source.connectionId ? (deviceIdentity(deviceState.devices.find((d) => d.id === source.deviceId)) ?? null) : null
+	return deviceState.watched.includes(source.connectionId) ? (deviceIdentity(deviceState.devices.find((d) => d.connectionId === source.connectionId && d.id === source.deviceId)) ?? null) : null
 }
 
 // Browser implementation of ImagesIo, keeping display settings in the active profile.

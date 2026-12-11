@@ -45,12 +45,12 @@ test('the request takes the camera settings without the exposure, the slot alway
 	const wheel = { connectionId: 'c', deviceId: 'w' }
 	const panel = { connectionId: 'c', deviceId: 'p' }
 
-	const manual = flatWizardRequest(settings, exposure, {}, { mount: 'm' })
+	const manual = flatWizardRequest(settings, exposure, {}, { mount: { connectionId: 'c', deviceId: 'm' } })
 	expect('exposureTime' in manual.capture).toBeFalse()
 	expect(manual.capture.gain).toBe(100)
 	expect(manual.filters[0].slot).toBe(2)
 	expect(manual.filters[0].brightness).toBeUndefined()
-	expect(manual).toMatchObject({ directory: '/flats', effectiveClip: 60000, snoop: { mount: 'm' } })
+	expect(manual).toMatchObject({ directory: '/flats', effectiveClip: 60000, snoop: { mount: { connectionId: 'c', deviceId: 'm' } } })
 	expect('wheel' in manual || 'panel' in manual || 'cover' in manual).toBeFalse()
 	expect('generateMasters' in manual).toBeFalse()
 	expect(flatWizardRequest({ ...settings, generateMasters: true }, exposure, {}, {}).generateMasters).toBeTrue()

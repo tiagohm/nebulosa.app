@@ -15,7 +15,7 @@ The listeners let them do so while Nebulosa keeps arbitrating the mount, checkin
 - Hosted by the Tools workspace; it chooses no mount and offers the Equipment Setup without one, and the status bar shows the listeners of the profile's mount (see [UI Structure](ui-and-layout.md)).
 - Commands run through the shared `MountCommands` commander and the operation registry: GoTos as `mount.goto` operations, corrected by the [Mount Pointing Model](mount-pointing-model.md), syncs, an LX200 client's manual motion as its own `mount.remoteMove` operation, and the site an LX200 client sends.
 - The [Meridian Flip Monitor](meridian-flip-monitor.md) sees its motions as mount motion.
-- The binding a listener was last started with is remembered in the profile per saved connection, mount, and protocol; listeners themselves are memory only.
+- The binding a listener was last started with is remembered in the profile per mount equipment and protocol; listeners themselves are memory only.
 
 ## Rules and Limitations
 

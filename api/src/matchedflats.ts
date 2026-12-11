@@ -442,8 +442,7 @@ export class MatchedFlatsSessions {
 		this.#patch(session, index, { state: 'taking', ...(left && { error: left }) })
 		const { binX, binY, gain, offset, readoutMode } = configuration
 		// The rotator turned back to the angle of the lights is snooped, so each flat records that angle.
-		const rotatorDevice = request.rotator?.connectionId === session.summary.camera.connectionId ? request.rotator.deviceId : undefined
-		const snoop = rotatorDevice ? { ...request.snoop, rotator: rotatorDevice } : request.snoop
+		const snoop = request.rotator ? { ...request.snoop, rotator: request.rotator } : request.snoop
 		const admitted = this.flatWizard.admit(
 			session.summary.camera.connectionId,
 			session.summary.camera.deviceId,

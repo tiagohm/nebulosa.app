@@ -60,7 +60,7 @@ export function NotificationPanel({ top, right, width, filter, onFilterChange, a
 	const { documents } = useSnapshot(imagesState)
 	const { devices } = useSnapshot(deviceState)
 	const { connections } = useSnapshot(connectionState)
-	const { connection } = useNotificationScope()
+	const { connections: scope } = useNotificationScope()
 	const { zone } = useDisplayZone(useActiveSite())
 	const [now, setNow] = useState(() => Date.now())
 	const listRef = useRef<HTMLDivElement>(null)
@@ -70,7 +70,7 @@ export function NotificationPanel({ top, right, width, filter, onFilterChange, a
 		return () => clearInterval(timer)
 	}, [])
 
-	const listed = visibleNotifications(records, connection, allConnections)
+	const listed = visibleNotifications(records, scope, allConnections)
 	const unread = listed.filter((record) => !record.read)
 	const shown = filter === 'unread' ? unread : listed
 	const groups = groupNotifications(shown)
@@ -105,7 +105,7 @@ export function NotificationPanel({ top, right, width, filter, onFilterChange, a
 					group={group}
 					available={available}
 					reason={record.target && !available ? unavailableReason(record.target) : undefined}
-					connection={allConnections ? connectionName(record, connections) : undefined}
+					connection={allConnections || scope.length > 1 ? connectionName(record, connections) : undefined}
 					zone={zone}
 					now={now}
 					onChoose={() => choose(group)}
@@ -140,7 +140,7 @@ export function NotificationPanel({ top, right, width, filter, onFilterChange, a
 					{others.length > 0 && <NotificationSection title={attention.length > 0 ? 'Others' : undefined}>{rows(others)}</NotificationSection>}
 				</div>
 			) : (
-				<p className="m-0 border-t border-line-100 px-3 py-6 text-center text-xs text-ink-300">{filter === 'unread' ? 'No unread notifications.' : connection || allConnections ? 'No notifications.' : 'No notifications. Select a connection or show all connections.'}</p>
+				<p className="m-0 border-t border-line-100 px-3 py-6 text-center text-xs text-ink-300">{filter === 'unread' ? 'No unread notifications.' : scope.length > 0 || allConnections ? 'No notifications.' : 'No notifications. Select a connection or show all connections.'}</p>
 			)}
 			<div className="flex flex-wrap justify-end gap-2 border-t border-line-100 p-3">
 				<Button variant="secondary" disabled={unread.length === 0} onClick={() => void markNotificationsRead(unread.map((record) => record.id))}>

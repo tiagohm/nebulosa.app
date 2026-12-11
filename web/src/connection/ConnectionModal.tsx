@@ -8,32 +8,14 @@ import { activeProfile, forgetConnection, profileState, setConnectionUsed } from
 import { Button } from '../ui/Button'
 import { ConfirmButton } from '../ui/ConfirmButton'
 import { List, ListItem } from '../ui/List'
-import { Modal, ModalActions } from '../ui/Modal'
+import { Modal } from '../ui/Modal'
 import { NumberInput } from '../ui/NumberInput'
 import { SectionHeading } from '../ui/SectionHeading'
 import { Select } from '../ui/Select'
 import { StatusBadge, type StatusTone } from '../ui/StatusBadge'
 import { TextInput } from '../ui/TextInput'
-import {
-	connect,
-	connectAll,
-	type Connection,
-	type ConnectionInput,
-	type ConnectionRequest,
-	connectionState,
-	DEFAULT_PORT,
-	dependentLabel,
-	disconnect,
-	discoverAlpacaServers,
-	discoveredDevices,
-	discoveredEndpoint,
-	fillFromDiscovered,
-	highlightConnection,
-	removeConnection,
-	sameEndpoint,
-	saveConnection,
-	serverOf,
-} from './connection'
+import { connect, connectAll, type Connection, type ConnectionInput, type ConnectionRequest, connectionState, DEFAULT_PORT, disconnect, discoverAlpacaServers, discoveredDevices, discoveredEndpoint, fillFromDiscovered, highlightConnection, removeConnection, sameEndpoint, saveConnection, serverOf } from './connection'
+import { DependentsConfirmation } from './DependentsConfirmation'
 
 // Modal that leads with the saved connections: it connects or disconnects the highlighted one on the server, adds it to
 // the connections the active profile uses or removes it from them, opens every connection the profile uses, and opens
@@ -162,26 +144,7 @@ function DisconnectConfirmation() {
 		if (target) void disconnect(connectionState, target, true)
 	}
 
-	return (
-		<Modal open={guarded !== undefined && connection !== undefined} onClose={handleCancel} title={`Disconnect “${connection?.name ?? ''}”?`} className="max-w-md">
-			<div className="flex flex-col gap-2 text-sm leading-5 text-ink-200">
-				<p className="m-0">Disconnecting ends this work, started from any tab or profile:</p>
-				<ul className="m-0 flex list-disc flex-col gap-1 ps-5">
-					{guarded?.dependents.map((dependent, index) => (
-						<li key={index}>{dependentLabel(dependent)}</li>
-					))}
-				</ul>
-			</div>
-			<ModalActions>
-				<Button variant="secondary" onClick={handleCancel} data-autofocus>
-					Cancel
-				</Button>
-				<Button variant="danger" onClick={handleConfirm}>
-					Disconnect anyway
-				</Button>
-			</ModalActions>
-		</Modal>
-	)
+	return <DependentsConfirmation open={guarded !== undefined && connection !== undefined} title={`Disconnect “${connection?.name ?? ''}”?`} dependents={guarded?.dependents ?? []} onCancel={handleCancel} onConfirm={handleConfirm} />
 }
 
 // Properties of the list view of the Connections modal.

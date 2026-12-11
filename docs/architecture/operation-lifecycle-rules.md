@@ -19,7 +19,8 @@ What an operation is, who may hold a device, and how tools compose.
 
 - An operation holds its devices by capability: the interfaces of one physical device share a hardware id and are one resource, while the ST4 port of a camera is a capability of its own, granted apart from the camera's sensor so it pulses while that camera exposes.
 - A second operation on a held capability is refused as busy, whichever service or tab starts it; nothing waits or queues.
-- Disconnecting or removing a device cancels the operations holding any of its capabilities.
+- Disconnecting or removing a device cancels the operations holding any of its capabilities. Disconnecting one on request is guarded like closing its connection: refused, listing what depends on its physical device, until confirmed.
+- Arbitration is by physical device across connections where identity proves it: a device in identity conflict, the same hardware reached through a second connection, is blocked by the arbiter, so it never becomes a second holder of that hardware ([Equipment Identity](equipment-identity.md)).
 - Every operation that moves the mount through a guide output holds the guide output and the mount it drives until the motion is over.
 - See the [Device Resource Matrix](device-resource-matrix.md) for what each operation holds.
 

@@ -26,6 +26,8 @@ function deviceProblem(label: string, status: RoleStatus): string | undefined {
 			return `No ${label} selected in Equipment Setup.`
 		case 'unavailable':
 			return `The ${label} is not found on this connection, or its connection is not open.`
+		case 'conflict':
+			return `The ${label} is already open through another connection. Close one of the two connections.`
 		case 'connecting':
 			return `The ${label} is still connecting.`
 		case 'disconnecting':

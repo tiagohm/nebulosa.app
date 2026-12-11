@@ -1,4 +1,4 @@
-import type { ClientMessage, CommandAccepted, IndiDeviceSummary, IndiErrorCode, IndiProperty, IndiPropertyUpdate, IndiWriteRequest, ServerEvent } from 'api'
+import type { ClientMessage, CommandAccepted, ConnectionDependent, IndiDeviceSummary, IndiErrorCode, IndiProperty, IndiPropertyUpdate, IndiWriteRequest, ServerEvent } from 'api'
 import { nanoid } from 'nanoid'
 import { proxy } from 'valtio'
 import { type ApiFetch, browserFetch, jsonInit } from '../../http'
@@ -56,6 +56,18 @@ export interface IndiViewState {
 	definitions: Record<string, number>
 	// Latest write of each vector, by name.
 	writes: Record<string, IndiVectorWrite>
+	// Write of the CONNECTION vector the server refused because work depends on the device, until confirmed or cancelled.
+	guarded?: IndiGuardedWrite
+}
+
+// Write of a vector refused because work depends on the device it disconnects.
+export interface IndiGuardedWrite {
+	// Name of the vector.
+	readonly name: string
+	// Values that were sent.
+	readonly elements: IndiWriteRequest['elements']
+	// What depends on the device, as the server listed it.
+	readonly dependents: readonly ConnectionDependent[]
 }
 
 // Sends a control message over the socket of the tab; returns false when the socket is not open.
@@ -83,6 +95,7 @@ function clear(state: IndiViewState) {
 	state.vectors = []
 	state.definitions = {}
 	state.writes = {}
+	state.guarded = undefined
 }
 
 // Starts following a device, or keeps following it when it is already the target: the view waits for the
@@ -192,8 +205,9 @@ function applyVector(state: IndiViewState, vector: IndiProperty) {
 // Writes values to a vector of the followed device, naming the revision the view shows so a vector that changed
 // meanwhile is refused as a conflict, whose current vector then replaces the one shown. Values left out are
 // completed by the server (see IndiWriteRequest). The write's state is kept per vector until the next one; a
-// response for a device the view no longer follows is dropped.
-export async function writeIndiVector(state: IndiViewState, name: string, elements: IndiWriteRequest['elements'], request: ApiFetch = browserFetch) {
+// response for a device the view no longer follows is dropped. Unless forced, a write the server refuses because work
+// depends on the device it disconnects is kept in state.guarded, for the operator to confirm.
+export async function writeIndiVector(state: IndiViewState, name: string, elements: IndiWriteRequest['elements'], request: ApiFetch = browserFetch, force: boolean = false) {
 	const target = state.target
 	const vector = state.vectors.find((candidate) => candidate.name === name)
 	if (!target || !vector || state.writes[name]?.sending) return
@@ -201,7 +215,7 @@ export async function writeIndiVector(state: IndiViewState, name: string, elemen
 	state.writes[name] = { sending: true }
 
 	const url = `/api/connections/${encodeURIComponent(target.connectionId)}/indi/devices/${encodeURIComponent(target.hardwareId)}/properties/${encodeURIComponent(name)}`
-	const body: IndiWriteRequest = { token: nanoid(), baseRevision: vector.revision, elements }
+	const body: IndiWriteRequest = { token: nanoid(), baseRevision: vector.revision, elements, ...(force && { force }) }
 
 	try {
 		const response = await request(url, jsonInit('POST', body))
@@ -213,8 +227,15 @@ export async function writeIndiVector(state: IndiViewState, name: string, elemen
 			return
 		}
 
-		const refusal = (await response.json()) as { error?: string; code?: IndiErrorCode; vector?: IndiProperty }
+		const refusal = (await response.json()) as { error?: string; code?: IndiErrorCode; vector?: IndiProperty; dependents?: ConnectionDependent[] }
 		if (!sameTarget(state.target, target)) return
+
+		if (refusal.code === 'dependents' && refusal.dependents) {
+			delete state.writes[name]
+			state.guarded = { name, elements, dependents: refusal.dependents }
+			return
+		}
+
 		if (refusal.code === 'conflict' && refusal.vector) applyVector(state, refusal.vector)
 		state.writes[name] = { sending: false, error: refusal.error ?? `${response.status} ${response.statusText}`.trim(), code: refusal.code }
 	} catch {

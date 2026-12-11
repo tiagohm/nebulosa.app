@@ -371,7 +371,7 @@ export const connections = new ConnectionManager()
 
 // Routes of the connections and of the devices they provide. savedConnection reads a saved connection of the workspace,
 // or undefined when it is unknown; dependents lists what depends on an open connection, which a close not forced refuses.
-export function createConnectionRoutes(connections: ConnectionManager, savedConnection: (id: string) => SavedEndpoint | undefined, dependents: (id: string) => readonly ConnectionDependent[]) {
+export function createConnectionRoutes(connections: ConnectionManager, savedConnection: (id: string) => SavedEndpoint | undefined, dependents: (id: string) => readonly ConnectionDependent[], deviceDependents: (id: string, deviceId: string) => readonly ConnectionDependent[]) {
 	// Sends the CONNECTION switch to a device of an open connection. Responds 202 once sent (the new state arrives as a
 	// device:updated event) and 404 when the connection is not open or has no such device.
 	function switchDevice(id: string, deviceId: string, connect: boolean): Response {
@@ -432,7 +432,18 @@ export function createConnectionRoutes(connections: ConnectionManager, savedConn
 			POST: (req) => switchDevice(req.params.id, req.params.deviceId, true),
 		},
 		'/api/connections/:id/devices/:deviceId/disconnect': {
-			POST: (req) => switchDevice(req.params.id, req.params.deviceId, false),
+			// Disconnects a device on request. Without ?force=true, 409 dependents with what still depends on its physical device
+			// (ConnectionDependentsError), sending nothing, as the close of a connection does.
+			POST: (req) => {
+				const { id, deviceId } = req.params
+
+				if (new URL(req.url).searchParams.get('force') !== 'true') {
+					const found = deviceDependents(id, deviceId)
+					if (found.length > 0) return errorResponse('Work still depends on this device', 409, 'dependents' satisfies ConnectionErrorCode, { dependents: found } satisfies ConnectionDependentsError)
+				}
+
+				return switchDevice(id, deviceId, false)
+			},
 		},
 	} as const satisfies Bun.Serve.Routes<undefined, string>
 }

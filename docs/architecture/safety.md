@@ -64,6 +64,7 @@ An unattended night needs one authority that closes the observatory when rain or
     - a manual rotation of a declared roof moves the roof, opening it clockwise and closing it counterclockwise as INDI roll-off drivers do, and is judged as that opening or closing, the weather interlock included; rotating any other dome is never refused;
     - a mount under it unparks only under the roof connected and open;
     - a mount that is not connected is not judged.
+- **Same hardware twice**: the interlocks judge a dome or mount reached through a second connection by the equipment it claims, so a duplicate of a guarded dome or of a declared roof is refused like the device itself.
 - **Not interlocked**: the commands of a driver's own panel or of another client of the INDI server.
 
 - **Safe again**: after an unsafe episode, every source must read safe for the safe delay before the state is safe. Nothing is reopened, unparked, or resumed.

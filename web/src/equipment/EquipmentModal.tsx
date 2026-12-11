@@ -3,7 +3,6 @@ import { type KeyboardEvent, type ReactNode, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { connectAll, connectionState, profileConnections, serverOf } from '../connection/connection'
 import { formatList } from '../format'
-import { operationsEndedBy, operationsState } from '../operations'
 import { activeProfile, activeSetup, profileState } from '../profile/profile'
 import { Button } from '../ui/Button'
 import { ConfirmButton } from '../ui/ConfirmButton'
@@ -50,7 +49,6 @@ export function EquipmentModal() {
 	const runtime = useWatchedDevices()
 	const closedEquipment = useClosedEquipment()
 	const { devices: resolutions } = useSnapshot(inventoryState)
-	const operations = useSnapshot(operationsState)
 	const profile = activeProfile(profiles)
 	const setup = activeSetup(profile)
 	// Saved connections the profile uses, and those of them the server does not hold open.
@@ -73,8 +71,6 @@ export function EquipmentModal() {
 	const offlineReason = used.length > 0 && !anyOpen ? `Connect ${formatList(used.map((c) => c.name))} to list ${used.length === 1 ? 'its' : 'their'} devices` : undefined
 	const connectAllReason = offlineReason ?? (present.length === 0 ? "No assigned device is on the profile's open connections" : toConnect.length === 0 ? 'Every assigned device is connected or switching' : undefined)
 	const disconnectAllReason = offlineReason ?? (toDisconnect.length === 0 ? 'No assigned device is connected' : undefined)
-	// Operations Disconnect all would end, since a disconnection cancels every operation holding the device.
-	const endedByAll = operationsEndedBy(operations, toDisconnect)
 	const assignedCount = ROLES.filter(({ role }) => setup[role] !== undefined).length
 	const unanswered = unansweredRelations(profile)
 	// What the Inventory asks the operator to settle: suggestions to confirm and devices in conflict.
@@ -194,7 +190,7 @@ export function EquipmentModal() {
 						disabled={disconnectAllReason !== undefined}
 						tooltip={disconnectAllReason}
 						title="Disconnect all devices?"
-						message={`Disconnects ${toDisconnect.length === 1 ? 'the one connected device' : `the ${toDisconnect.length} connected devices`} of this setup, used as ${disconnectRoles.join(', ')}.${endedByAll.length > 0 ? ` It ends ${endedByAll.join(', ')}.` : ''}`}
+						message={`Disconnects ${toDisconnect.length === 1 ? 'the one connected device' : `the ${toDisconnect.length} connected devices`} of this setup, used as ${disconnectRoles.join(', ')}.`}
 						confirmLabel="Disconnect all"
 						onConfirm={() => void switchSetup(deviceState, setup, false)}
 					>

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import type { DeviceSummary } from 'api'
 import { proxy } from 'valtio'
-import { type DeviceState, handleDeviceEvent, refreshDevices, roleCandidates, roleDevice, roleStatus, switchDevice, switchSetup, watchServer } from './equipment'
+import { confirmGuarded, type DeviceState, handleDeviceEvent, refreshDevices, roleCandidates, roleDevice, roleStatus, switchDevice, switchSetup, watchServer } from './equipment'
 
 const fetchSpy = spyOn(globalThis, 'fetch')
 
@@ -140,9 +140,20 @@ describe('equipment resolution', () => {
 		handleDeviceEvent(state, resolution('a', 'unresolved'))
 		handleDeviceEvent(state, resolution('b', 'conflict', 'eq-b'))
 
-		expect(state.devices).toEqual([device('a', false, 's1', 'camera', null), device('b', false, 's1', 'camera', null)])
+		expect(state.devices).toEqual([device('a', false, 's1', 'camera', null), { ...device('b', false, 's1', 'camera', null), duplicateOf: 'eq-b' }])
 		expect(state.devices.some((d) => 'equipmentId' in d)).toBeFalse()
 		expect(roleStatus({ MAIN_CAMERA: eq('a') }, 'MAIN_CAMERA', state)).toBe('unavailable')
+	})
+
+	test('a role whose equipment is reached only through a duplicate is in conflict until it resolves', () => {
+		const state = newState([device('b')])
+
+		handleDeviceEvent(state, resolution('b', 'conflict', 'eq-b'))
+		expect(roleStatus({ MAIN_CAMERA: { equipmentId: 'eq-b' } }, 'MAIN_CAMERA', state)).toBe('conflict')
+
+		handleDeviceEvent(state, resolution('b', 'resolved', 'eq-b'))
+		expect(state.devices[0].duplicateOf).toBeUndefined()
+		expect(roleStatus({ MAIN_CAMERA: { equipmentId: 'eq-b' } }, 'MAIN_CAMERA', state)).toBe('disconnected')
 	})
 
 	test('a resolution of a connection not watched is ignored', () => {
@@ -344,6 +355,31 @@ describe('switching a device', () => {
 
 		expect(state.pending['s1:a']).toBeUndefined()
 		expect(state.errors['s1:a']).toBeUndefined()
+	})
+
+	test('a disconnection refused for its dependents is kept for confirmation and resent forced', async () => {
+		const dependents = [{ kind: 'safety', devices: ['A'] }] as const
+		fetchSpy.mockResolvedValueOnce(Response.json({ error: 'Work still depends on this device', code: 'dependents', dependents }, { status: 409 }))
+		const state = newState([device('a', true)])
+
+		await switchDevice(state, ref('a'), false)
+		expect(state.pending['s1:a']).toBeUndefined()
+		expect(state.errors['s1:a']).toBeUndefined()
+		expect(state.guarded).toEqual({ devices: [ref('a')], names: [state.devices[0].name], dependents: [...dependents] })
+
+		fetchSpy.mockResolvedValueOnce(new Response(null, { status: 202 }))
+		await confirmGuarded(state)
+		expect(state.guarded).toBeUndefined()
+		expect(fetchSpy).toHaveBeenLastCalledWith('/api/connections/s1/devices/a/disconnect?force=true', { method: 'POST' })
+	})
+
+	test('Disconnect all gathers the refused disconnections into one confirmation', async () => {
+		fetchSpy.mockImplementation(Object.assign(() => Promise.resolve(Response.json({ code: 'dependents', dependents: [{ kind: 'operation', activity: 'camera.capture', devices: ['A'] }] }, { status: 409 })), { preconnect: fetch.preconnect }))
+		const state = newState([device('a', true), device('b', true)])
+
+		await switchSetup(state, { MAIN_CAMERA: eq('a'), GUIDE_CAMERA: eq('b') }, false)
+		expect(state.guarded?.devices).toEqual([ref('a'), ref('b')])
+		expect(state.guarded?.dependents).toHaveLength(1)
 	})
 
 	test('a device not on a watched connection is never commanded', async () => {

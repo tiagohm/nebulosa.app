@@ -233,9 +233,9 @@ export type SafetyAction = 'openShutter' | 'closeShutter' | 'parkDome' | 'unpark
 // close counterclockwise.
 const ROOF_ROTATIONS = { rotateClockwise: 'openShutter', rotateCounterClockwise: 'closeShutter' } as const satisfies Partial<Record<SafetyAction, SafetyAction>>
 
-// Equipment lookups of the interlocks: the record a device resolves to, the enclosure a dome record declares, the domes
+// Equipment lookups of the interlocks: the record a device resolves to or claims (claimedEquipmentOf), the enclosure a dome record declares, the domes
 // whose roof covers a mount record, and the device present for a record.
-export type SafetyEquipment = Pick<EquipmentRegistry, 'equipmentOf' | 'enclosureOf' | 'domesCovering' | 'presentInterface'>
+export type SafetyEquipment = Pick<EquipmentRegistry, 'equipmentOf' | 'claimedEquipmentOf' | 'enclosureOf' | 'domesCovering' | 'presentInterface'>
 
 // Interlocks the dome, mount, and INDI property commands ask before admitting an action on a device, whoever sends it. The
 // mechanical rule of a roll-off roof the equipment of a dome declares is always in force: the roof moves only while every
@@ -272,7 +272,7 @@ export class SafetyInterlocks {
 	// Returns the roll-off roof the equipment of a dome of an open connection declares, or undefined.
 	roofOf(connectionId: string, deviceId: string): EnclosureDeclaration | undefined {
 		const dome = this.#device(connectionId, 'dome', deviceId)
-		const id = dome && this.equipment.equipmentOf(dome, connectionId)
+		const id = dome && this.equipment.claimedEquipmentOf(dome, connectionId)
 		return id === undefined ? undefined : this.equipment.enclosureOf(id)
 	}
 
@@ -297,7 +297,7 @@ export class SafetyInterlocks {
 		}
 
 		const mount = this.#device(connectionId, 'mount', deviceId)
-		const id = mount && this.equipment.equipmentOf(mount, connectionId)
+		const id = mount && this.equipment.claimedEquipmentOf(mount, connectionId)
 		if (!mount || id === undefined) return undefined
 
 		for (const domeId of this.equipment.domesCovering(id)) {
@@ -558,12 +558,15 @@ export class SafetyService implements Disposable {
 	// Returns why an arm refuses an action on the dome it guards, or undefined when nothing refuses it: opening its
 	// shutter, or unparking a declared roll-off roof, while the state of any arm guarding it is not safe. Closing is never
 	// refused, and nothing is refused for a device no arm guards; the mechanical rule of a roll-off roof is the interlocks'
-	// own, armed or not.
+	// own, armed or not. The guarded dome is matched by its device, or by the equipment both sides resolve to or claim, so
+	// the same dome reached through another connection is refused too.
 	refuses(connectionId: string, deviceId: string, action: SafetyAction): string | undefined {
 		if (action === 'unparkMount') return undefined
+		const claimed = this.#claimedDome(connectionId, deviceId)
 
 		for (const entry of this.#arms.values()) {
-			if (!entry.devices.dome || !sameDevice(entry.devices.dome, { connectionId, deviceId })) continue
+			const dome = entry.devices.dome
+			if (!dome || !(sameDevice(dome, { connectionId, deviceId }) || (claimed !== undefined && claimed === this.#claimedDome(dome.connectionId, dome.deviceId)))) continue
 			const opening = action === 'openShutter' || (action === 'unparkDome' && this.enclosures.roofOf(connectionId, deviceId) !== undefined)
 			if (opening && entry.memory.state !== 'safe') return 'The observatory reads unsafe: the enclosure stays closed until it is safe again'
 		}
@@ -571,6 +574,11 @@ export class SafetyService implements Disposable {
 		return undefined
 	}
 
+	// Returns the equipment a dome of an open connection resolves to or claims, or undefined.
+	#claimedDome(connectionId: string, deviceId: string): string | undefined {
+		const dome = findDevice(this, connectionId, 'dome', deviceId)
+		return dome && this.enclosures.equipment.claimedEquipmentOf(dome, connectionId)
+	}
 	// Observes the events of the process: the readings of a source and its connection state evaluate every arm watching
 	// it, and a connection closed on request disarms the arms that guard or read a device of it, while a lost one
 	// evaluates them. A source that goes stale reports nothing; the tick catches it.

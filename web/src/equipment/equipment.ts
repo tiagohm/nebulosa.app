@@ -1,6 +1,6 @@
-import type { DeviceEvent, DeviceSummary, ServerEvent } from 'api'
+import type { ConnectionDependent, DeviceEvent, DeviceSummary, ServerEvent } from 'api'
 import { proxy } from 'valtio'
-import { responseError } from '../http'
+import { responseError, responseErrorBody } from '../http'
 import { ConnectionSnapshots } from '../refresh'
 import { type EquipmentRole, type EquipmentSetup, roleDefinition } from './roles'
 
@@ -32,6 +32,18 @@ export interface DeviceState {
 	tab: EquipmentTab
 	// What the Inventory tab shows beside its list; absent shows its list alone.
 	inventoryItem?: InventoryItem
+	// Disconnections the server refused because work depends on the devices, until confirmed or cancelled.
+	guarded?: GuardedDevices
+}
+
+// Disconnections of devices the server refused because work depends on them: the devices, named, and that work.
+export interface GuardedDevices {
+	// Devices to disconnect once confirmed.
+	readonly devices: readonly DeviceRef[]
+	// Names of those devices, in their order.
+	readonly names: readonly string[]
+	// What depends on them, as the server listed it, without repetition.
+	readonly dependents: readonly ConnectionDependent[]
 }
 
 // What the Inventory tab shows beside its list: the editor of an equipment, by id, marked created right after a device
@@ -107,14 +119,17 @@ export function openNewEquipment(state: Pick<DeviceState, 'open' | 'tab' | 'inve
 }
 
 // Operational state of a role, as shown to the user. connectionClosed is an equipment no open connection of the profile
-// has, last seen through one of the profile's saved connections, which is closed.
-export type RoleStatus = 'notSelected' | 'unavailable' | 'connectionClosed' | 'disconnected' | 'connecting' | 'connected' | 'disconnecting' | 'error'
+// has, last seen through one of the profile's saved connections, which is closed. conflict is an equipment a device of the
+// profile's connections claims while a device of another connection holds it: the same hardware reached twice, whose
+// commands the server refuses.
+export type RoleStatus = 'notSelected' | 'unavailable' | 'connectionClosed' | 'conflict' | 'disconnected' | 'connecting' | 'connected' | 'disconnecting' | 'error'
 
 // Display text of each role status.
 export const ROLE_STATUS_LABELS: Readonly<Record<RoleStatus, string>> = {
 	notSelected: 'Not Selected',
 	unavailable: 'Not Found',
 	connectionClosed: 'Not Connected',
+	conflict: 'Reached Twice',
 	disconnected: 'Disconnected',
 	connecting: 'Connecting',
 	connected: 'Connected',
@@ -128,6 +143,7 @@ export const MOUNT_ROLE_BLOCKERS: Readonly<Record<Exclude<RoleStatus, 'connected
 	notSelected: 'No mount is assigned in Equipment Setup.',
 	unavailable: "The assigned mount is not found on the profile's connections.",
 	connectionClosed: 'The connection of the assigned mount is not open.',
+	conflict: 'The assigned mount is already open through another connection.',
 	disconnected: 'The assigned mount is disconnected.',
 	connecting: 'The assigned mount is connecting.',
 	disconnecting: 'The assigned mount is disconnecting.',
@@ -237,9 +253,9 @@ export function handleDeviceEvent(state: DeviceState, event: ServerEvent) {
 	}
 }
 
-// Returns a device summary resolved to another equipment, or to none.
-function withEquipment({ equipmentId: _, ...device }: DeviceSummary, equipmentId: string | undefined): DeviceSummary {
-	return equipmentId === undefined ? device : { ...device, equipmentId }
+// Returns a device summary resolved to another equipment, or to none, and claiming one held through another connection.
+function withEquipment({ equipmentId: _, duplicateOf: __, ...device }: DeviceSummary, equipmentId: string | undefined, duplicateOf: string | undefined): DeviceSummary {
+	return { ...device, ...(equipmentId !== undefined && { equipmentId }), ...(duplicateOf !== undefined && { duplicateOf }) }
 }
 
 // Applies a device or resolution event of a watched connection to its device list, pending requests, and errors.
@@ -248,8 +264,9 @@ function applyDeviceEvent(state: DeviceState, event: DeviceEvent | ResolutionEve
 		case 'equipment:resolved': {
 			const { connectionId, hardwareId, status, equipmentId } = event.resolution
 			const resolved = status === 'resolved' ? equipmentId : undefined
-			const affected = (d: DeviceSummary) => d.connectionId === connectionId && d.hardwareId === hardwareId && d.equipmentId !== resolved
-			if (state.devices.some(affected)) state.devices = state.devices.map((d) => (affected(d) ? withEquipment(d, resolved) : d))
+			const claimed = status === 'conflict' ? equipmentId : undefined
+			const affected = (d: DeviceSummary) => d.connectionId === connectionId && d.hardwareId === hardwareId && (d.equipmentId !== resolved || d.duplicateOf !== claimed)
+			if (state.devices.some(affected)) state.devices = state.devices.map((d) => (affected(d) ? withEquipment(d, resolved, claimed) : d))
 			return
 		}
 		case 'device:added': {
@@ -280,12 +297,34 @@ function applyDeviceEvent(state: DeviceState, event: DeviceEvent | ResolutionEve
 }
 
 // Connects (connect = true) or disconnects a device of a watched connection. Ignored while the device has a pending
-// request. The request settles when the server reports the new state, or fails after SWITCH_TIMEOUT.
-export async function switchDevice(state: DeviceState, { connectionId, deviceId }: DeviceRef, connect: boolean) {
+// request. The request settles when the server reports the new state, or fails after SWITCH_TIMEOUT. Unless forced, a
+// disconnection the server refuses because work depends on the device is kept in state.guarded with that work, for the
+// operator to confirm (confirmGuarded).
+export async function switchDevice(state: DeviceState, ref: DeviceRef, connect: boolean, force: boolean = false) {
+	const dependents = await requestSwitch(state, ref, connect, force)
+	const device = dependents && state.devices.find((d) => d.connectionId === ref.connectionId && d.id === ref.deviceId)
+	if (dependents && device) state.guarded = { devices: [ref], names: [device.name], dependents }
+}
+
+// Disconnects every guarded device, forced, ending the work that depends on them.
+export async function confirmGuarded(state: DeviceState) {
+	const guarded = state.guarded
+	state.guarded = undefined
+	if (guarded) await Promise.all(guarded.devices.map((ref) => switchDevice(state, ref, false, true)))
+}
+
+// Forgets the refused disconnections.
+export function cancelGuarded(state: Pick<DeviceState, 'guarded'>) {
+	state.guarded = undefined
+}
+
+// Sends a connect or disconnect of a device, as switchDevice describes; resolves the work the server listed when it refused
+// the disconnection because of it, else undefined.
+async function requestSwitch(state: DeviceState, { connectionId, deviceId }: DeviceRef, connect: boolean, force: boolean): Promise<readonly ConnectionDependent[] | undefined> {
 	const key = deviceKey(connectionId, deviceId)
 	const device = state.devices.find((d) => d.connectionId === connectionId && d.id === deviceId)
-	if (!device || state.pending[key]) return
-	if (device.connected === connect) return
+	if (!device || state.pending[key]) return undefined
+	if (device.connected === connect) return undefined
 
 	state.pending[key] = connect ? 'connect' : 'disconnect'
 	delete state.errors[key]
@@ -299,30 +338,45 @@ export async function switchDevice(state: DeviceState, { connectionId, deviceId 
 	)
 
 	try {
-		const url = `/api/connections/${encodeURIComponent(connectionId)}/devices/${encodeURIComponent(deviceId)}/${connect ? 'connect' : 'disconnect'}`
+		const url = `/api/connections/${encodeURIComponent(connectionId)}/devices/${encodeURIComponent(deviceId)}/${connect ? 'connect' : 'disconnect'}${force ? '?force=true' : ''}`
 		const response = await fetch(url, { method: 'POST' })
 
 		if (!response.ok && state.watched.includes(connectionId)) {
 			settle(state, key)
 			// A device the server no longer has is disconnected: a guide output leaves with its mount or camera, so
 			// disconnecting both at once is not a failure.
-			if (!connect && response.status === 404) return
+			if (!connect && response.status === 404) return undefined
+
+			if (response.status === 409) {
+				const { message, code, details } = await responseErrorBody(response)
+				if (code === 'dependents') return details.dependents as ConnectionDependent[]
+				state.errors[key] = message
+				return undefined
+			}
+
 			state.errors[key] = await responseError(response)
 		}
 	} catch (error) {
-		if (!state.watched.includes(connectionId)) return
+		if (!state.watched.includes(connectionId)) return undefined
 		settle(state, key)
 		state.errors[key] = error instanceof Error ? error.message : 'Unable to reach the server'
 	}
+
+	return undefined
 }
 
 // Connects (connect = true) or disconnects the device of every role of the setup present on a watched connection,
 // whatever connection each is on, each once even when several roles share it. Devices already in the requested state or
-// with a pending request are skipped; each request settles or fails on its own, as switchDevice.
+// with a pending request are skipped; each request settles or fails on its own, as switchDevice. The disconnections the
+// server refuses because work depends on the devices are gathered into one state.guarded, for one confirmation.
 export async function switchSetup(state: DeviceState, setup: Readonly<EquipmentSetup>, connect: boolean) {
 	const keys = new Set((Object.keys(setup) as EquipmentRole[]).flatMap((role) => roleDevice(setup, role, state) ?? []).map(summaryKey))
 	const devices = state.devices.filter((d) => keys.has(summaryKey(d)))
-	await Promise.all(devices.map((d) => switchDevice(state, { connectionId: d.connectionId, deviceId: d.id }, connect)))
+	const refused = await Promise.all(devices.map(async (d) => ({ device: d, dependents: await requestSwitch(state, { connectionId: d.connectionId, deviceId: d.id }, connect, false) })))
+	const guarded = refused.filter((entry) => entry.dependents !== undefined)
+	if (guarded.length === 0) return
+	const dependents = new Map(guarded.flatMap((entry) => entry.dependents!).map((dependent) => [JSON.stringify(dependent), dependent]))
+	state.guarded = { devices: guarded.map(({ device }) => ({ connectionId: device.connectionId, deviceId: device.id })), names: guarded.map(({ device }) => device.name), dependents: [...dependents.values()] }
 }
 
 // Returns the device of a role among the watched connections' devices: the interface of the role's type of the device
@@ -342,7 +396,7 @@ export function roleCandidates(role: EquipmentRole, state: Pick<DeviceView, 'dev
 }
 
 // Returns the operational state of a role: whether equipment is assigned, its device present on a watched connection,
-// switching, failed, or connected. Equipment no device of the watched connections resolves to is connectionClosed when
+// reached only as a duplicate of a device of another connection (conflict), switching, failed, or connected. Equipment no device of the watched connections resolves to is connectionClosed when
 // closed names it (the equipment expected on a closed connection of the profile, by equipment id), else unavailable (not
 // found on the profile's connections).
 export function roleStatus(setup: Readonly<EquipmentSetup>, role: EquipmentRole, state: Pick<DeviceView, 'devices' | 'pending' | 'errors'>, closed: Readonly<Record<string, string>> = {}): RoleStatus {
@@ -350,7 +404,12 @@ export function roleStatus(setup: Readonly<EquipmentSetup>, role: EquipmentRole,
 	if (assigned === undefined) return 'notSelected'
 
 	const device = roleDevice(setup, role, state)
-	if (!device) return Object.hasOwn(closed, assigned.equipmentId) ? 'connectionClosed' : 'unavailable'
+
+	if (!device) {
+		const { deviceType } = roleDefinition(role)
+		if (state.devices.some((d) => d.duplicateOf === assigned.equipmentId && d.type === deviceType)) return 'conflict'
+		return Object.hasOwn(closed, assigned.equipmentId) ? 'connectionClosed' : 'unavailable'
+	}
 
 	const key = summaryKey(device)
 	const pending = state.pending[key]

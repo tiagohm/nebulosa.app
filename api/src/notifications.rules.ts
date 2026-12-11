@@ -7,6 +7,7 @@ import type { ConnectRequest, ConnectionStatus } from './connection'
 import type { DarkLibraryWizardSessionSummary } from './darklibrarywizard'
 import type { DarvSessionSummary } from './darv'
 import type { WeatherState } from './devices'
+import type { DeviceResolution } from './equipment'
 import type { FlatWizardSessionSummary } from './flatwizard'
 import type { FocusCompensationEndReason } from './focuscompensation'
 import type { GuidingEventRecord, GuidingSessionSummary } from './guiding'
@@ -240,6 +241,12 @@ export class NotificationClassifier {
 	// Judgement of each weather station, by weatherKey: whether it last read safe, absent while it judges nothing
 	// (disconnected or not judging its readings), and the unsafe episodes it had, which key its notifications.
 	readonly #weathers = new Map<string, { readonly judged?: boolean; readonly episode: number }>()
+	// Device holding each equipment, by equipment id: its open connection, and its key among the conflicts.
+	readonly #holders = new Map<string, { readonly connectionId: string; readonly key: string }>()
+	// Physical devices in identity conflict, by connection and hardware id; a device entering it is reported once.
+	readonly #conflicts = new Set<string>()
+	// Conflicts reported so far, numbering their occurrences within this classifier.
+	#duplicates = 0
 
 	// Creates the classifier; deviceName names the devices of operations, which carry only ids.
 	constructor(readonly deviceName: DeviceNameResolver = () => undefined) {}
@@ -251,6 +258,10 @@ export class NotificationClassifier {
 				return this.#opened(event.connection)
 			case 'connection:close':
 				return this.#closed(event.id, event.cause === 'lost')
+			case 'equipment:resolved':
+				return this.#resolved(event.resolution)
+			case 'equipment:released':
+				return this.#released(`${event.connectionId}:${event.hardwareId}`)
 			case 'capture:updated':
 				return this.#capture(event.session)
 			case 'liveStacking:updated':
@@ -515,6 +526,40 @@ export class NotificationClassifier {
 		this.#endpoints.set(id, endpoint)
 		this.#requested.delete(id)
 		return []
+	}
+
+	// Warns once about a physical device that enters identity conflict: the same device reached through a second
+	// connection while the device of another one holds its equipment, which blocks every command but a stop through it.
+	// Its end is quiet.
+	#resolved({ connectionId, hardwareId, deviceName, status, equipmentId }: DeviceResolution): NotificationDraft[] {
+		const key = `${connectionId}:${hardwareId}`
+
+		if (status === 'resolved' && equipmentId !== undefined) this.#holders.set(equipmentId, { connectionId, key })
+
+		if (status !== 'conflict' || equipmentId === undefined) {
+			this.#conflicts.delete(key)
+			return []
+		}
+
+		if (this.#conflicts.has(key)) return []
+		this.#conflicts.add(key)
+		const holder = this.#holders.get(equipmentId)?.connectionId
+		const occurrence = ++this.#duplicates
+		const message = `${deviceName} on ${this.#where(connectionId)} is already open through ${holder !== undefined ? this.#where(holder) : 'another connection'}. Its commands are refused until one of the two connections is closed.`
+		return [{ key: `equipment.duplicate:${connectionId}:${holder ?? ''}:${hardwareId}:${this.#epoch}:${occurrence}`, level: 'warning', code: 'equipment.duplicate', title: 'Device reached twice', message, source: { kind: 'equipment', connectionId, endpoint: this.#endpoints.get(connectionId) } }]
+	}
+
+	// Forgets a physical device that left its connection, as a holder or a device in conflict.
+	#released(key: string): NotificationDraft[] {
+		this.#conflicts.delete(key)
+		for (const [equipmentId, holder] of this.#holders) if (holder.key === key) this.#holders.delete(equipmentId)
+		return []
+	}
+
+	// Names an open connection for people: its endpoint, or the simulator.
+	#where(id: string) {
+		const endpoint = this.#endpoints.get(id)
+		return endpoint?.type === 'SIMULATOR' ? 'the simulator' : endpoint ? `${endpoint.host}:${endpoint.port}` : 'a server'
 	}
 
 	// Warns about a lost connection; a requested close is quiet, and so are the failures it causes.

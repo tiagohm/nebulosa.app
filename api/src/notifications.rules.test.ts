@@ -559,3 +559,20 @@ describe('meridian flip executor', () => {
 		expect(classifier.classify({ type: 'meridianFlipExecutor:updated', epoch: 'e', revision: 2, execution: still })[0]).toMatchObject({ level: 'error', code: 'meridianFlip.unverified', title: 'Meridian flip not completed' })
 	})
 })
+
+test('a device reached through a second connection warns once, naming both connections', () => {
+	const classifier = new NotificationClassifier()
+	classifier.classify(open)
+	classifier.classify({ type: 'connection:open', connection: { id: 'd', type: 'INDI', host: 'pi2', port: 7624 } })
+	const base = { hardwareId: 'h', deviceName: 'Mount', kind: 'mount', equipmentId: 'e' } as const
+	expect(classifier.classify({ type: 'equipment:resolved', resolution: { ...base, connectionId: 'c', status: 'resolved' } })).toEqual([])
+
+	const [duplicate] = classifier.classify({ type: 'equipment:resolved', resolution: { ...base, connectionId: 'd', hardwareId: 'h2', status: 'conflict' } })
+	expect(duplicate).toMatchObject({ level: 'warning', code: 'equipment.duplicate', message: 'Mount on pi2:7624 is already open through pi:7624. Its commands are refused until one of the two connections is closed.' })
+	expect(classifier.classify({ type: 'equipment:resolved', resolution: { ...base, connectionId: 'd', hardwareId: 'h2', status: 'conflict' } })).toEqual([])
+
+	// Its end is quiet, and a new conflict is a new occurrence.
+	expect(classifier.classify({ type: 'equipment:released', connectionId: 'd', hardwareId: 'h2' })).toEqual([])
+	const [again] = classifier.classify({ type: 'equipment:resolved', resolution: { ...base, connectionId: 'd', hardwareId: 'h2', status: 'conflict' } })
+	expect(again.key).not.toBe(duplicate.key)
+})

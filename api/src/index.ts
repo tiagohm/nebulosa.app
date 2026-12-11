@@ -14,7 +14,7 @@ import { CameraCaptures, createCaptureRoutes } from './captures'
 import { CloseApproachesService, createCloseApproachRoutes } from './closeapproaches'
 import { type ConnectionStatus, type ConnectRequest, connectionId, connections, createConnectionRoutes, savedConnectRequest } from './connection'
 import { createAlpacaDiscoveryRoutes } from './connection.discovery'
-import { connectionDependents } from './connectionguard'
+import { type ConnectionGuardSources, connectionDependents, deviceDependents } from './connectionguard'
 import { CoverCommands, createCoverRoutes } from './covers'
 import { CaptureDarkFilters } from './darkfilter'
 import { createDarkLibraryWizardRoutes, DarkLibraryWizardSessions } from './darklibrarywizard'
@@ -26,6 +26,7 @@ import { createDewHeaterRoutes, DewHeaterCommands } from './dewheaters'
 import { CaptureDithering } from './dithering'
 import { createDomeRoutes, DomeCommands } from './domes'
 import { createDomeSlavingRoutes, DomeSlavingService } from './domeslaving'
+import { DuplicateDevices } from './duplicates'
 import { createEquipmentRoutes, deviceEquipmentLookup, EquipmentRegistry } from './equipment'
 import { ServerEventDispatcher } from './events'
 import { createExternalToolsRoutes, ExternalToolsStore } from './externaltools'
@@ -1214,12 +1215,15 @@ const workspace = new Workspace(database, (event) => {
 // Inventory of the physical devices, shared by every profile, which each list the equipment they use, and the resolution
 // of every device of the open connections to its equipment, the identity every persisted record refers to. A deleted
 // equipment is forgotten by the captured frames, the cameras of the captured frames follow the devices their equipment
-// resolves to, and the profiles a deletion or a merge changed are published again.
+// resolves to, the profiles a deletion or a merge changed are published again, a device in conflict is blocked at the
+// arbiter (duplicates), and the notifications hear of it.
 const equipment = new EquipmentRegistry(database, {
 	device: ({ connectionId, deviceId }) => connections.devices.get(connections.client(connectionId), deviceId),
 	connection: (connectionId) => connections.status(connectionId),
 	listener: (event) => {
 		broadcast(event)
+		duplicates.consume(event)
+		notifications.consume(event)
 		if (event.type === 'equipment:removed') captureFrames.equipmentRemoved(event.id, event.mergedInto)
 		if (event.type === 'equipment:resolved' || event.type === 'equipment:released') captureFrames.equipmentChanged()
 	},
@@ -1243,6 +1247,18 @@ const profileSetupSources: ProfileSetupSources = {
 // Equipment a device of an open connection resolves to, or undefined.
 function deviceEquipment(connectionId: string, deviceId: string) {
 	return equipment.resolvedEquipment({ connectionId, deviceId })
+}
+
+// Equipment a device of an open connection resolves to, or claims while another device holds it, or undefined.
+function claimedEquipment(connectionId: string, deviceId: string) {
+	const device = connections.devices.get(connections.client(connectionId), deviceId)
+	return device && equipment.claimedEquipmentOf(device, connectionId)
+}
+
+// What the guard of a connection close or a device disconnection reads, built when asked since the services it reads are
+// created after the routes that ask it.
+function guardSources(): ConnectionGuardSources {
+	return { devices: connections.devices, client: (connectionId) => connections.client(connectionId), operations, safety, domeSlaving, focusCompensation, meridianFlip, mountRemoteControl, deviceName, claimedEquipment, holderConnection: (equipmentId) => equipment.holderConnection(equipmentId) }
 }
 
 // Name of a device of an open connection, or undefined: the name of its equipment, else the name its driver reports.
@@ -1275,6 +1291,9 @@ connections.listen(publish)
 
 // Device operations of the process, published to every tab.
 const operations = new OperationRegistry(connections.devices, publish)
+
+// Block of the devices reached through a second connection while another one holds their equipment.
+const duplicates = new DuplicateDevices(operations.arbiter)
 
 // Pointing models in force on the mounts of the open connections, which suspend when a mount stops matching them.
 const corrections = new MountCorrections(connections.devices.mounts, (event) => publish(event), spiceKernels)
@@ -1343,7 +1362,16 @@ const cameraCooling = new CameraCooling(connections.devices, (id) => connections
 
 // Directory and property streams of the INDI devices of the open connections; a stream reaches only the
 // sockets that subscribed to it.
-const indi = new IndiPropertyService(connections.devices, (id) => connections.client(id), operations, broadcast, undefined, corrections, safetyInterlocks)
+const indi = new IndiPropertyService(
+	connections.devices,
+	(id) => connections.client(id),
+	operations,
+	broadcast,
+	undefined,
+	corrections,
+	safetyInterlocks,
+	(id, deviceId) => deviceDependents(id, deviceId, guardSources()),
+)
 listenSockets(indi)
 
 // The <message> elements of the INDI servers of the open connections: a global one becomes a notification through
@@ -1846,7 +1874,8 @@ export const routes = {
 	...createConnectionRoutes(
 		connections,
 		(id) => workspace.connection(id),
-		(id) => connectionDependents(id, { devices: connections.devices, client: (connectionId) => connections.client(connectionId), operations, safety, domeSlaving, focusCompensation, meridianFlip, mountRemoteControl, deviceName }),
+		(id) => connectionDependents(id, guardSources()),
+		(id, deviceId) => deviceDependents(id, deviceId, guardSources()),
 	),
 	...createAlpacaDiscoveryRoutes(),
 	...createIndiRoutes(indi),

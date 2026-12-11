@@ -34,7 +34,8 @@ import { type OperationAdmission, type OperationKind, type OperationProgressRepo
 // - correctionRefused: the pointing model in force refused to correct the target, such as one far from its samples.
 // - unsafe: an armed safety monitor refuses it, such as opening a dome while it reads unsafe (safety.ts).
 // - outsideLimits: the target or position is outside the declared limits of the mount or the horizon of its site (mountlimits.ts).
-export type CommandErrorCode = 'notFound' | 'disconnected' | 'busy' | 'unsupported' | 'invalidParameter' | 'timeout' | 'rejected' | 'deviceError' | 'connectionLost' | 'unknownResult' | 'serviceUnavailable' | 'correctionRefused' | 'unsafe' | 'outsideLimits'
+// - duplicate: the device is the same physical device as one another open connection already holds (duplicates.ts).
+export type CommandErrorCode = 'notFound' | 'disconnected' | 'busy' | 'unsupported' | 'invalidParameter' | 'timeout' | 'rejected' | 'deviceError' | 'connectionLost' | 'unknownResult' | 'serviceUnavailable' | 'correctionRefused' | 'unsafe' | 'outsideLimits' | 'duplicate'
 
 // Body of an error response of a command.
 export type CommandError = ApiError<CommandErrorCode>
@@ -182,11 +183,14 @@ export function admissionResponse(admitted: CommandAdmission): Response {
 }
 
 // Resolves the connected device of a managed type with exactly this id on an open connection, or its refusal: 404 when
-// there is none, 409 when it is disconnected. what names the device in the messages, such as "Focuser".
+// there is none, 409 when it is disconnected, 409 duplicate when it is the same physical device as one another open
+// connection holds (the arbiter blocks it with the duplicate cause). what names the device in the messages, such as
+// "Focuser".
 export function resolveConnected<T extends ManagedDeviceType>(context: DeviceContext, connectionId: string, type: T, deviceId: string, what: string): { readonly ok: true; readonly device: ManagedDeviceMap[T] } | CommandRefusal {
 	const device = findDevice(context, connectionId, type, deviceId)
 	if (!device) return refusal(`${what} not found`, 404, 'notFound')
 	if (!device.connected) return refusal(`The ${what.toLowerCase()} is disconnected`, 409, 'disconnected')
+	if (context.operations.arbiter.snapshot(deviceKey(device)).causes.includes('duplicate')) return refusal(`The ${what.toLowerCase()} is already open through another connection. Close one of the two connections`, 409, 'duplicate')
 	return { ok: true, device }
 }
 

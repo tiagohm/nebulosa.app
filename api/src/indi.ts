@@ -5,6 +5,7 @@ import type { SetVector } from 'nebulosa/src/devices/indi/types'
 import { failedOperationResult, type OperationResult, successfulOperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { abortReason } from 'nebulosa/src/devices/orchestration/operation.wait'
 import { busy, type ClientResolver, type CommandAccepted, type CommandErrorCode, type CommandRefusal, type CommandRequest, notFound, refusalResponse, unsupported } from './commands'
+import type { ConnectionDependent, ConnectionDependentsError } from './connectionguard'
 import type { DeviceRegistry } from './devices'
 import { errorResponse } from './http'
 import type { MountCorrections } from './mountpointing.corrections'
@@ -196,11 +197,15 @@ export interface IndiWriteRequest extends CommandRequest {
 	// number vector and an AnyOfMany switch vector, is off in any other switch vector, and must be given in a
 	// write-only text or number vector.
 	readonly elements: Readonly<Record<string, string | number | boolean>>
+	// Whether a write of the CONNECTION vector that disconnects the device goes on although work depends on it; without
+	// it such a write is refused with what depends on it, as the disconnection of a device is.
+	readonly force?: boolean
 }
 
 // Stable code of a refused write: the command codes, plus conflict when the vector changed since the
-// revision the request names (the body then carries the current vector as vector).
-export type IndiErrorCode = CommandErrorCode | 'conflict'
+// revision the request names (the body then carries the current vector as vector), and dependents when a write of the
+// CONNECTION vector would disconnect a device work depends on (the body then carries it as dependents).
+export type IndiErrorCode = CommandErrorCode | 'conflict' | 'dependents'
 
 // A vector a write can change: a text, number, or switch vector.
 type IndiWritableProperty = Extract<IndiProperty, { readonly type: 'TEXT' | 'NUMBER' | 'SWITCH' }>
@@ -271,8 +276,9 @@ export class IndiPropertyService implements SocketListener, Disposable {
 
 	// Creates the service over the devices of every connection; client resolves an open connection id to its
 	// client, operations runs and arbitrates the writes, broadcast publishes the directory events to every tab,
-	// corrections, when given, hears of the writes that invalidate a pointing model, and interlocks, when given, lets an
-	// armed safety monitor refuse a write that opens, closes, parks, or unparks the dome or mount it guards.
+	// corrections, when given, hears of the writes that invalidate a pointing model, interlocks, when given, lets an
+	// armed safety monitor refuse a write that opens, closes, parks, or unparks the dome or mount it guards, and dependents,
+	// when given, lists what depends on a device a write of its CONNECTION vector disconnects (deviceDependents).
 	constructor(
 		readonly devices: DeviceRegistry,
 		readonly client: ClientResolver,
@@ -281,6 +287,7 @@ export class IndiPropertyService implements SocketListener, Disposable {
 		options?: IndiPropertyServiceOptions,
 		readonly corrections?: Pick<MountCorrections, 'suspendHardware'>,
 		readonly interlocks?: Pick<SafetyInterlocks, 'refusal'>,
+		readonly dependents?: (connectionId: string, deviceId: string) => readonly ConnectionDependent[],
 	) {
 		this.#valueInterval = options?.valueInterval ?? VALUE_INTERVAL
 		this.#maxBufferedAmount = options?.maxBufferedAmount ?? MAX_BUFFERED_AMOUNT
@@ -291,8 +298,10 @@ export class IndiPropertyService implements SocketListener, Disposable {
 
 	// Writes new values to a vector of a device of an open connection. Responds 202 with the operation id; 404
 	// when the connection, the device, or the vector does not exist, 409 busy while another operation holds the
-	// connected device, 409 conflict when the vector changed since baseRevision, 422 unsupported for a vector
-	// that cannot be written and invalidParameter for values it cannot take.
+	// connected device, 409 duplicate for a device another open connection holds (only its CONNECTION vector may be
+	// written while it is not connected), 409 dependents for a CONNECTION write that disconnects a device work depends on
+	// unless forced, 409 conflict when the vector changed since baseRevision, 422 unsupported for a vector that cannot be
+	// written and invalidParameter for values it cannot take.
 	write(connectionId: string, hardwareId: string, name: string, request: IndiWriteRequest): Response {
 		const known = this.operations.started(request.token)
 		if (known) return Response.json({ operationId: known.operationId } satisfies CommandAccepted, { status: 202 })
@@ -311,9 +320,21 @@ export class IndiPropertyService implements SocketListener, Disposable {
 		const elements = writtenElements(property, request.elements)
 		if (typeof elements === 'string') return errorResponse(elements, 422, 'invalidParameter')
 
-		// Nothing can hold a device that is not connected, and its settings must be writable before it connects.
+		// Nothing can hold a device that is not connected, and its settings must be writable before it connects; but a
+		// duplicate of a device another connection holds is not written at all, except to connect or disconnect it.
 		const connected = device.connected === true
+		const duplicate = this.operations.arbiter.snapshot(device.hardwareId).causes.includes('duplicate')
+		if (duplicate && (connected || name !== 'CONNECTION')) return errorResponse('The device is already open through another connection. Close one of the two connections', 409, 'duplicate' satisfies CommandErrorCode)
 		if (connected && this.operations.arbiter.availability(device.hardwareId) !== 'available') return busy()
+
+		// Disconnecting a device on request is guarded like the close of its connection, held or not: Safety arms and
+		// followers hold nothing between their moves.
+		const managed: Device | undefined = this.devices.get(client, device.hardwareId)
+
+		if (name === 'CONNECTION' && elements.DISCONNECT === true && request.force !== true && managed && this.dependents) {
+			const found = this.dependents(connectionId, managed.id)
+			if (found.length > 0) return errorResponse('Work still depends on this device', 409, 'dependents', { dependents: found } satisfies ConnectionDependentsError)
+		}
 
 		const unsafe = this.#interlock(client, connectionId, device.hardwareId, name, elements)
 		if (unsafe) return refusalResponse(unsafe)
@@ -323,7 +344,6 @@ export class IndiPropertyService implements SocketListener, Disposable {
 		if (MODEL_SENSITIVE_VECTORS.has(name)) this.corrections?.suspendHardware(hardwareId, `${name} was written by hand`)
 
 		// The managed interface of the physical device, when one exists, ties the hold to its lifecycle.
-		const managed: Device | undefined = this.devices.get(client, device.hardwareId)
 		const operationDevice = { connectionId, deviceId: managed?.id ?? device.hardwareId }
 
 		if (!connected) {

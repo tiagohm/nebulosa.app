@@ -4,10 +4,8 @@ import { useSnapshot } from 'valtio'
 import { indiSnoopGap } from '../camera/capture'
 import { connectionState } from '../connection/connection'
 import { formatList } from '../format'
-import { operationsEndedBy, operationsState } from '../operations'
 import { assignEquipment, profileState } from '../profile/profile'
 import { Button } from '../ui/Button'
-import { ConfirmButton } from '../ui/ConfirmButton'
 import { fieldLabelClassName } from '../ui/Field'
 import { Icon } from '../ui/Icon'
 import { LinkButton } from '../ui/LinkButton'
@@ -43,6 +41,7 @@ const ROLE_TONES: Readonly<Record<RoleStatus, StatusTone>> = {
 	notSelected: 'muted',
 	unavailable: 'warning',
 	connectionClosed: 'muted',
+	conflict: 'warning',
 	disconnected: 'neutral',
 	connecting: 'active',
 	disconnecting: 'active',
@@ -204,6 +203,7 @@ function RoleRow({ definition, setup, runtime, closed, device, status, error, of
 	// Hint of the role, with the way to the Inventory when linking is missing: the absent equipment, to link a device to
 	// it, or the form of a new equipment for the first device linked to none.
 	function roleHint(): { readonly text: string; readonly link?: { readonly label: string; readonly open: () => void } } | undefined {
+		if (status === 'conflict') return { text: `${record?.name ?? 'The equipment'} is already open through a connection this profile does not use; its commands are refused until one of the two connections is closed.` }
 		if (status === 'connectionClosed') return { text: `On ${expectedOn?.name ?? 'a connection of this profile'}, which is not connected; ${record?.name ?? 'the equipment'} stays assigned.` }
 
 		if (status === 'unavailable') {
@@ -257,20 +257,11 @@ interface DeviceActionProps {
 }
 
 // Connect or Disconnect button of an assigned device, disabled while a request is pending. Secondary, so Connect all
-// stays the one primary action of the modal.
+// stays the one primary action of the modal. A disconnection the server refuses because work depends on the device asks
+// first (DeviceDisconnectConfirmation).
 function DeviceAction({ device, status }: DeviceActionProps) {
 	const busy = status === 'connecting' || status === 'disconnecting'
 	const connected = device.connected
-	const ended = operationsEndedBy(useSnapshot(operationsState), [device])
-
-	// A disconnection cancels the operations holding the device, so it asks first while one runs.
-	if (connected && !busy && ended.length > 0) {
-		return (
-			<ConfirmButton title={`Disconnect ${device.name}?`} message={`Disconnecting it ends ${ended.join(', ')}.`} confirmLabel="Disconnect" onConfirm={() => void switchDevice(deviceState, { connectionId: device.connectionId, deviceId: device.id }, false)}>
-				Disconnect
-			</ConfirmButton>
-		)
-	}
 
 	return (
 		<Button variant="secondary" disabled={busy} onClick={() => void switchDevice(deviceState, { connectionId: device.connectionId, deviceId: device.id }, !connected)}>
@@ -279,16 +270,7 @@ function DeviceAction({ device, status }: DeviceActionProps) {
 	)
 }
 
-// Disconnects a device no role of the setup names any more; asks first while an operation holds it.
+// Disconnects a device no role of the setup names any more; asks first when the server says work depends on it.
 function DisconnectOrphan({ device }: { readonly device: DeviceSummary }) {
-	const ended = operationsEndedBy(useSnapshot(operationsState), [device])
-	const disconnect = () => void switchDevice(deviceState, { connectionId: device.connectionId, deviceId: device.id }, false)
-
-	return ended.length > 0 ? (
-		<ConfirmButton title={`Disconnect ${device.name}?`} message={`Disconnecting it ends ${ended.join(', ')}.`} confirmLabel="Disconnect" onConfirm={disconnect}>
-			Disconnect it
-		</ConfirmButton>
-	) : (
-		<LinkButton onClick={disconnect}>Disconnect it</LinkButton>
-	)
+	return <LinkButton onClick={() => void switchDevice(deviceState, { connectionId: device.connectionId, deviceId: device.id }, false)}>Disconnect it</LinkButton>
 }

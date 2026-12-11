@@ -55,6 +55,7 @@ async function setup(options: Partial<SafetyOptions> = {}, guiding: SafetyComman
 	const enclosure: { roof?: EnclosureDeclaration; domeId?: string } = {}
 	const equipment: SafetyEquipment = {
 		equipmentOf: (device) => device.id,
+		claimedEquipmentOf: (device) => device.id,
 		enclosureOf: (equipmentId) => (equipmentId === enclosure.domeId ? enclosure.roof : undefined),
 		domesCovering: (equipmentId) => (enclosure.domeId !== undefined && enclosure.roof?.mounts.includes(equipmentId) ? [enclosure.domeId] : []),
 		presentInterface: (equipmentId) => ({ connectionId: id, deviceId: equipmentId }),

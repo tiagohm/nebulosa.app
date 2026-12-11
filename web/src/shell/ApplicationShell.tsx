@@ -2,6 +2,7 @@ import { useSnapshot } from 'valtio'
 import { AboutPage } from '../about/AboutPage'
 import { ConnectionModal } from '../connection/ConnectionModal'
 import { EquipmentControlPage } from '../equipment-control/EquipmentControlPage'
+import { DeviceDisconnectConfirmation } from '../equipment/DeviceDisconnectConfirmation'
 import { EquipmentModal } from '../equipment/EquipmentModal'
 import { TopBar } from '../layout/TopBar'
 import { NotificationToasts } from '../notifications/NotificationToasts'
@@ -35,6 +36,7 @@ export function ApplicationShell() {
 			<StatusBar />
 			<ConnectionModal />
 			<EquipmentModal />
+			<DeviceDisconnectConfirmation />
 			<ProfileModal />
 			<NotificationToasts />
 		</div>

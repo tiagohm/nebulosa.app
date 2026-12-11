@@ -4,7 +4,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { ConnectionManager, createConnectionRoutes } from './connection'
-import { type ConnectionDependent, connectionDependents, type ConnectionGuardSources } from './connectionguard'
+import { type ConnectionDependent, connectionDependents, type ConnectionGuardSources, deviceDependents } from './connectionguard'
 import type { DomeSlaving } from './domeslaving'
 import type { FocusCompensation } from './focuscompensation'
 import type { MeridianFlipMonitor } from './meridianflip'
@@ -113,6 +113,7 @@ test('a close is refused with its dependents unless forced', async () => {
 		simulator.manager,
 		() => undefined,
 		() => listed,
+		() => [],
 	)
 	const close = (query = '') => Promise.resolve(routes['/api/connections/:id'].DELETE(Object.assign(new Request(`http://localhost/api/connections/${id}${query}`, { method: 'DELETE' }), { params: { id } }) as never))
 
@@ -128,4 +129,63 @@ test('a close is refused with its dependents unless forced', async () => {
 	await simulator.manager.connect({ type: 'SIMULATOR' })
 	expect((await close()).status).toBe(204)
 	expect((await close()).status).toBe(404)
+})
+
+test('what depends on the physical device of a device, and nothing on an unrelated one', async () => {
+	const simulator = await openSimulator()
+	const { id } = simulator.status
+	const camera = simulator.byType('camera')
+	const mount = simulator.byType('mount')
+	const wheel = simulator.byType('wheel')
+	const monitor = simulator.byType('safetyMonitor')
+	const name = (device: OperationDevice) => simulator.devices.find((d) => d.id === device.deviceId)!.name
+	simulator.operations.track('camera.capture', [camera], new Promise(() => {}))
+	const device = simulator.manager.devices.get(simulator.client, wheel.deviceId)!
+	expect(simulator.operations.arbiter.reserve({ id: 'wizard', kind: 'camera.flatWizard' }, [{ key: resourceKey(device), device }]).ok).toBeTrue()
+	const arm = { armId: 'a', connectionId: id, anchor: mount, devices: { mount, cameras: [] }, sources: [{ type: 'safetyMonitor', ...monitor }] } as unknown as SafetyArm
+	const flip = { connectionId: id, deviceId: mount.deviceId } as unknown as MeridianFlipMonitor
+	const guarded = sources(simulator, { arms: [arm], monitors: [flip] })
+
+	expect(deviceDependents(id, camera.deviceId, guarded)).toEqual([{ kind: 'operation', activity: 'camera.capture', devices: [name(camera)] }])
+	expect(deviceDependents(id, wheel.deviceId, guarded)).toEqual([{ kind: 'reservation', activity: 'camera.flatWizard', devices: [name(wheel)] }])
+	expect(deviceDependents(id, mount.deviceId, guarded)).toEqual([
+		{ kind: 'safety', devices: [name(mount)] },
+		{ kind: 'meridianFlipMonitor', devices: [name(mount)] },
+	])
+	expect(deviceDependents(id, simulator.byType('focuser').deviceId, guarded)).toEqual([])
+	expect(deviceDependents('closed', camera.deviceId, guarded)).toEqual([])
+})
+
+test('a device on another connection claiming the same equipment shares its dependents', async () => {
+	const simulator = await openSimulator()
+	const { id } = simulator.status
+	const mount = simulator.byType('mount')
+	const arm = { armId: 'a', connectionId: id, anchor: mount, devices: { mount, cameras: [] }, sources: [] } as unknown as SafetyArm
+	const guarded: ConnectionGuardSources = {
+		...sources(simulator, { arms: [arm] }),
+		claimedEquipment: (connectionId, deviceId) => (deviceId === mount.deviceId || connectionId === 'other' ? 'equipment-mount' : undefined),
+		holderConnection: () => id,
+		client: (connectionId) => simulator.manager.client(connectionId === 'other' ? id : connectionId),
+	}
+	// The duplicate is the same simulator seen through another connection id.
+	expect(deviceDependents('other', mount.deviceId, guarded).map((dependent) => dependent.kind)).toEqual(['safety'])
+})
+
+test('a device disconnection is refused with its dependents unless forced', async () => {
+	const simulator = await openSimulator()
+	const { id } = simulator.status
+	const camera = simulator.byType('camera')
+	const dependents: ConnectionDependent[] = [{ kind: 'safety', devices: ['Camera'] }]
+	const routes = createConnectionRoutes(
+		simulator.manager,
+		() => undefined,
+		() => [],
+		() => dependents,
+	)
+	const disconnect = (query = '') => Promise.resolve(routes['/api/connections/:id/devices/:deviceId/disconnect'].POST(Object.assign(new Request(`http://localhost/api/connections/${id}/devices/${camera.deviceId}/disconnect${query}`, { method: 'POST' }), { params: { id, deviceId: camera.deviceId } }) as never))
+
+	const refused = await disconnect()
+	expect(refused.status).toBe(409)
+	expect(await refused.json()).toMatchObject({ code: 'dependents', dependents })
+	expect((await disconnect('?force=true')).status).toBe(202)
 })

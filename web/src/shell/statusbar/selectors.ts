@@ -187,6 +187,7 @@ const ROLE_STATUS_TONES: Readonly<Record<RoleStatus, StatusTone>> = {
 	notSelected: 'muted',
 	unavailable: 'muted',
 	connectionClosed: 'muted',
+	conflict: 'error',
 	disconnected: 'idle',
 	connecting: 'active',
 	connected: 'ok',

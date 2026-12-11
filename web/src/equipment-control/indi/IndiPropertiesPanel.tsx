@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { DependentsConfirmation } from '../../connection/DependentsConfirmation'
 import { formatCount, formatSentence } from '../../format'
 import { Button } from '../../ui/Button'
 import { DisclosureSummary } from '../../ui/DisclosureSummary'
 import { Notice } from '../../ui/Notice'
 import { TextInput } from '../../ui/TextInput'
-import { indiView } from './indi'
+import { indiView, writeIndiVector } from './indi'
 import { groupVectors, searchVectors } from './indi.format'
 import { IndiPropertyVector } from './IndiPropertyVector'
 import { useIndiSubscription, useWatchedIndiDevices } from './useIndi'
@@ -79,8 +80,16 @@ export function IndiPropertiesPanel({ connectionId, hardwareId }: IndiProperties
 					</div>
 				</details>
 			))}
+			<DependentsConfirmation open={view.guarded !== undefined} title={`Disconnect ${view.device?.name ?? 'the device'}?`} dependents={view.guarded?.dependents ?? []} onCancel={() => (indiView.guarded = undefined)} onConfirm={confirmGuarded} />
 		</div>
 	)
+}
+
+// Sends the refused CONNECTION write again, forced, ending the work that depends on the device.
+function confirmGuarded() {
+	const guarded = indiView.guarded
+	indiView.guarded = undefined
+	if (guarded) void writeIndiVector(indiView, guarded.name, guarded.elements, undefined, true)
 }
 
 // One line explaining what the view shows instead of properties.

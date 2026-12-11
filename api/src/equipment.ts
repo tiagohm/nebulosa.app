@@ -532,6 +532,19 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 		return entry?.status === 'resolved' ? entry.equipmentId : undefined
 	}
 
+	// Returns the record a device of an open connection resolves to, or the one it claims while another present device
+	// holds it (conflict): the same physical device reached through two connections is judged by what it is, whichever
+	// connection a command comes through. Undefined while it resolves to none.
+	claimedEquipmentOf(device: Device, connectionId: string): string | undefined {
+		const entry = this.#presentOf(device, connectionId)
+		return entry?.status === 'resolved' || entry?.status === 'conflict' ? entry.equipmentId : undefined
+	}
+
+	// Returns the open connection of the present device that holds a record, or undefined when none holds it.
+	holderConnection(id: string): string | undefined {
+		return this.#holder(id)?.connectionId
+	}
+
 	// Returns the record a device resolves to, or undefined (EquipmentResolver).
 	resolvedEquipment(device: OperationDevice): string | undefined {
 		const entry = this.#lookup(device)

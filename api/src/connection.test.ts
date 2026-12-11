@@ -374,6 +374,7 @@ test('the route tells a cancelled opening apart from an endpoint it cannot reach
 		manager,
 		(id) => (id === 'sim' ? { type: 'SIMULATOR', host: '', port: 0 } : undefined),
 		() => [],
+		() => [],
 	)
 	const post = () => Promise.resolve(routes['/api/connections'].POST(new Request('http://localhost/api/connections', { method: 'POST', body: JSON.stringify({ savedConnectionId: 'sim' }) }) as never))
 	const connect = spyOn(manager, 'connect')
@@ -399,6 +400,7 @@ test('the route opens the endpoint of a saved connection, which the connection r
 	const routes = createConnectionRoutes(
 		manager,
 		(id) => saved[id as keyof typeof saved],
+		() => [],
 		() => [],
 	)
 	const post = (savedConnectionId: string) => Promise.resolve(routes['/api/connections'].POST(new Request('http://localhost/api/connections', { method: 'POST', body: JSON.stringify({ savedConnectionId }) }) as never))

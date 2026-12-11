@@ -2,7 +2,6 @@ import type { DeviceSummary, ManagedDeviceType } from 'api'
 import type { ComponentType } from 'react'
 import { useSnapshot } from 'valtio'
 import { deviceState, switchDevice, summaryKey } from '../equipment/equipment'
-import { OPERATION_LABELS, operationsState, runningOn } from '../operations'
 import { PanelSection } from '../shell/ContextualPanel'
 import { type EquipmentView, navigate, routeState } from '../shell/route'
 import { Button } from '../ui/Button'
@@ -96,8 +95,17 @@ function InterfaceSection({ device }: InterfaceProps) {
 	return <Controls device={device} />
 }
 
-// Controls of every interface of a managed device, once it is connected.
+// Controls of every interface of a managed device, once it is connected. A device reached through a second connection
+// while another holds its equipment shows none: the server refuses every command to it but a stop.
 function DeviceControls({ group, primary }: { readonly group: DeviceGroup; readonly primary: DeviceSummary }) {
+	if (primary.duplicateOf !== undefined) {
+		return (
+			<div className="border-b border-line-100 px-4 py-3">
+				<Notice>{group.name} is already open through another connection. Close one of the two connections to control it here.</Notice>
+			</div>
+		)
+	}
+
 	if (!primary.connected) {
 		return (
 			<div className="border-b border-line-100 px-4 py-3">
@@ -120,7 +128,6 @@ function connectionText(connected: boolean | undefined, pending?: 'connect' | 'd
 function ConnectionButton({ group, primary }: { readonly group: DeviceGroup; readonly primary: DeviceSummary }) {
 	const runtime = useSnapshot(deviceState)
 	const control = useSnapshot(controlRuntime)
-	const operations = useSnapshot(operationsState)
 	const pending = runtime.pending[summaryKey(primary)]
 	const tooltip = pending && `Waiting for the answer to ${pending === 'connect' ? 'Connect' : 'Disconnect'}`
 	const disconnect = () => void switchDevice(deviceState, { connectionId: primary.connectionId, deviceId: primary.id }, false)
@@ -133,8 +140,9 @@ function ConnectionButton({ group, primary }: { readonly group: DeviceGroup; rea
 		)
 	}
 
-	const running = group.devices.flatMap((device) => runningOn(operations, device.connectionId, device.id))[0]
-	const warning = disconnectWarningOf(group, control.states, running && OPERATION_LABELS[running.kind][1])
+	// The work that depends on the device is listed by the server when it refuses the disconnection; only a motion it
+	// reports on its own is warned about here.
+	const warning = disconnectWarningOf(group, control.states)
 
 	return warning ? (
 		<ConfirmButton title={`Disconnect ${group.name}?`} message={warning} confirmLabel="Disconnect" disabled={!!pending} tooltip={tooltip} onConfirm={disconnect}>
@@ -202,6 +210,7 @@ export function DeviceDetail({ group, view, messages }: DeviceDetailProps) {
 						<h2 className="m-0 truncate leading-6 font-medium text-ink-100">{group.name}</h2>
 						<p className="m-0 truncate text-sm leading-5 text-ink-300">
 							{groupTypes(group)} · {connectionText(groupConnected(group), pending)}
+							{primary?.duplicateOf !== undefined && ' · Reached through another connection'}
 						</p>
 					</div>
 					{primary && <ConnectionButton group={group} primary={primary} />}

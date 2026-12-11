@@ -114,6 +114,9 @@ export interface DeviceSummary {
 	// Equipment the physical device resolves to (equipment.ts), the identity every persisted record refers to; absent
 	// while it resolves to none.
 	readonly equipmentId?: string
+	// Equipment the physical device claims while the device of another open connection holds it: the same hardware
+	// reached twice, refused every command but a stop (duplicates.ts); absent otherwise.
+	readonly duplicateOf?: string
 }
 
 // Resolves the equipment of the devices the registry summarizes.
@@ -121,6 +124,9 @@ export interface DeviceEquipment {
 	// Returns the equipment a device of the connection connectionId resolves to, resolving it on its first summary;
 	// undefined while it resolves to none.
 	readonly equipmentOf: (device: Device, connectionId: string) => string | undefined
+	// Returns the equipment a device of the connection connectionId resolves to or claims while in conflict; undefined
+	// while it resolves to none.
+	readonly claimedEquipmentOf: (device: Device, connectionId: string) => string | undefined
 }
 
 // Numeric value with the range and resolution its driver publishes, in the units of the owning field.
@@ -1075,7 +1081,8 @@ export class DeviceRegistry implements DeviceProvider<Device> {
 		if (!connectionId) return undefined
 		const { executable, version } = device.driver
 		const equipmentId = this.#equipment?.equipmentOf(device, connectionId)
-		return { id: device.id, type, name: device.name, connected: device.connected, connectionId, hardwareId: device.hardwareId, interfaces: [...device.interfaces], driver: { executable, version }, ...(equipmentId !== undefined && { equipmentId }) }
+		const duplicateOf = equipmentId === undefined ? this.#equipment?.claimedEquipmentOf(device, connectionId) : undefined
+		return { id: device.id, type, name: device.name, connected: device.connected, connectionId, hardwareId: device.hardwareId, interfaces: [...device.interfaces], driver: { executable, version }, ...(equipmentId !== undefined && { equipmentId }), ...(duplicateOf !== undefined && { duplicateOf }) }
 	}
 
 	// Publishes the current control state of a device now, cancelling its pending trailing publication,

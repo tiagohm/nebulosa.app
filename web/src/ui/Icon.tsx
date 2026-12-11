@@ -20,7 +20,7 @@ export const ICONS = {
 	flatPanel: 'M4 8h16v11H4zM8 4l1 2M12 3v3M16 4l-1 2',
 	dewHeater: 'M5 20h14M8 4c-1.5 2 1.5 3 0 5s1.5 3 0 5M12 4c-1.5 2 1.5 3 0 5s1.5 3 0 5M16 4c-1.5 2 1.5 3 0 5s1.5 3 0 5',
 	// A cloud over a thermometer: a weather station.
-	weather: 'M7 15a4 4 0 0 1-.6-7.96A5 5 0 0 1 15.8 6.1a4 4 0 0 1 .7 7.9M12 12v6.5M12 18.5a1.5 1.5 0 1 0 .01 0M10.5 12a1.5 1.5 0 0 1 3 0v6',
+	weather: 'M7 15a4 4 0 0 1-.6-7.96 5 5 0 0 1 9.4-.94 4 4 0 0 1 .7 7.9m-3.25 3.5V12a1.25 1.25 0 0 0-2.5 0v5.5a2 2 0 1 0 2.5 0M12 13v5.5',
 	// A shield with a check mark: a safety monitor.
 	safetyMonitor: 'M12 3l7 3v5c0 4.5-3 8.2-7 10c-4-1.8-7-5.5-7-10V6zM8.8 12l2.2 2.2l4.2-4.4',
 	bell: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0',

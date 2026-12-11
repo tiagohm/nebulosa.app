@@ -43,8 +43,8 @@ test('gives the first reason a command is unavailable', () => {
 	expect(firstReason(undefined, false)).toBeUndefined()
 })
 
-test('measures the ground distance from a mount site to the observing site', () => {
+test('measures the ground distance from a mount site to the observing site along the ellipsoid', () => {
 	expect(mountSiteDistance({ latitude: deg(-22.5), longitude: deg(-45.5) }, { latitude: -22.5, longitude: -45.5 })).toBe(0)
-	expect(mountSiteDistance({ latitude: deg(-23.5), longitude: deg(-45.5) }, { latitude: -22.5, longitude: -45.5 })).toBeCloseTo(111.32, 1)
+	expect(mountSiteDistance({ latitude: deg(-23.5), longitude: deg(-45.5) }, { latitude: -22.5, longitude: -45.5 })).toBeCloseTo(110.74, 1)
 	expect(mountSiteDistance({ latitude: 0, longitude: deg(-179.5) }, { latitude: 0, longitude: 179.5 })).toBeCloseTo(111.32, 1)
 })

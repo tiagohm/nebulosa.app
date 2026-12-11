@@ -49,15 +49,16 @@ Run it and open the address it prints (`http://localhost:7000` by default):
 
 To run from source instead, without compiling, use `bun start`, which takes the same options (`bun start --port 8080`).
 
-| Option / variable              | Default      | Description                                                                                                                                                            |
-| ------------------------------ | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--host` / `APP_HOST` / `HOST` | `localhost`  | Host or IP address the server listens on; `0.0.0.0` accepts every network interface                                                                                    |
-| `--port` / `APP_PORT` / `PORT` | `7000`       | TCP port the server listens on                                                                                                                                         |
-| `--home` / `NEBULOSA_HOME`     | `~/Nebulosa` | Data directory, relative to the working directory when not absolute: the database (`nebulosa.sqlite`), captures, calibration frames and masters, and stacking projects |
-| `--name` / `APP_NAME`          | `Nebulosa`   | Name of the web app the browser installs from this server; servers under different names install as different apps                                                     |
-| `--cert` / `APP_CERT` / `CERT` | (none)       | PEM file of the TLS certificate (followed by its intermediate certificates, if any); with `--key`, the server serves HTTPS, see [HTTPS](#https)                        |
-| `--key` / `APP_KEY` / `KEY`    | (none)       | PEM file of the private key of the TLS certificate                                                                                                                     |
-| `NEBULOSA_CAMERA_SECRET_KEY`   | (none)       | Base64 of 32 random bytes that encrypts the addresses of the observatory cameras; without it, the key is kept by the operating system's credential storage             |
+| Option / variable                  | Default      | Description                                                                                                                                                                                 |
+| ---------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--host` / `APP_HOST` / `HOST`     | `localhost`  | Host or IP address the server listens on; `0.0.0.0` accepts every network interface                                                                                                         |
+| `--port` / `APP_PORT` / `PORT`     | `7000`       | TCP port the server listens on                                                                                                                                                              |
+| `--home` / `NEBULOSA_HOME`         | `~/Nebulosa` | Data directory, relative to the working directory when not absolute: the database (`nebulosa.sqlite`), captures, calibration frames and masters, and stacking projects                      |
+| `--name` / `APP_NAME`              | `Nebulosa`   | Name of the web app the browser installs from this server; servers under different names install as different apps                                                                          |
+| `--cert` / `APP_CERT` / `CERT`     | (none)       | PEM file of the TLS certificate (followed by its intermediate certificates, if any); with `--key`, the server serves HTTPS, see [HTTPS](#https)                                             |
+| `--key` / `APP_KEY` / `KEY`        | (none)       | PEM file of the private key of the TLS certificate                                                                                                                                          |
+| `NEBULOSA_CAMERA_SECRET_KEY`       | (none)       | Base64 of 32 random bytes that encrypts the addresses of the observatory cameras; without it, the key is kept by the operating system's credential storage                                  |
+| `NEBULOSA_NOTIFICATION_SECRET_KEY` | (none)       | Base64 of 32 random bytes that encrypts the webhook URL notifications are forwarded to (Settings → Notifications); without it, the key is kept by the operating system's credential storage |
 
 The command-line options win over the environment variables. The executable also reads a `.env` file from the directory it is started in, and `APP_HOST` and `APP_PORT` present when it was compiled become its defaults.
 

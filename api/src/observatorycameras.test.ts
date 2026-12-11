@@ -2,8 +2,8 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { join } from 'path'
 import { AppDatabase } from './database'
 import { createObservatoryCameraRoutes, type ObservatoryCameraEvent, ObservatoryCameraService, type ObservatoryCamerasSnapshot, sourceHost } from './observatorycameras'
-import { CameraSecretKey, type CameraSecretStorage } from './observatorycameras.secret'
 import { ObservatoryCameraStore } from './observatorycameras.store'
+import { MasterSecretKey, type SecretStorage } from './secret'
 
 const FAKE = join(import.meta.dir, 'observatorycameras.fake.ts')
 const SECRET = 'rtsp://admin:s3cr3t@192.0.2.10:554/cam/realmonitor?channel=1&subtype=0&token=t0k3n'
@@ -12,7 +12,7 @@ const BAD_AUTH = 'rtsp://admin:badauth@192.0.2.11:554/live'
 type Routes = ReturnType<typeof createObservatoryCameraRoutes>
 type Handler = (req: Request) => Response | Promise<Response>
 
-function memoryStorage(): CameraSecretStorage {
+function memoryStorage(): SecretStorage {
 	let value: string | null = null
 	return {
 		get: () => Promise.resolve(value),
@@ -28,11 +28,11 @@ afterEach(async () => {
 	await Promise.all(running.splice(0).map((service) => service.stop()))
 })
 
-function setup(options: { readonly storage?: CameraSecretStorage; readonly executable?: boolean; readonly mode?: string } = {}) {
+function setup(options: { readonly storage?: SecretStorage; readonly executable?: boolean; readonly mode?: string } = {}) {
 	const database = AppDatabase.memory()
 	const events: ObservatoryCameraEvent[] = []
 	const program = () => Promise.resolve(options.executable === false ? undefined : { executable: FAKE, timeout: 5000 })
-	const service = new ObservatoryCameraService(new ObservatoryCameraStore(database), new CameraSecretKey(undefined, options.storage ?? memoryStorage()), program, (event) => events.push(event), {
+	const service = new ObservatoryCameraService(new ObservatoryCameraStore(database), new MasterSecretKey('NEBULOSA_CAMERA_SECRET_KEY', undefined, options.storage ?? memoryStorage()), program, (event) => events.push(event), {
 		command: (_, args) => [process.execPath, FAKE, options.mode ?? 'ok', ...args],
 		pollInterval: 50,
 		sweepInterval: 50,
@@ -105,7 +105,7 @@ describe('definitions', () => {
 	})
 
 	test('without a usable key nothing is saved', async () => {
-		const broken: CameraSecretStorage = { get: () => Promise.reject(new Error('none')), set: () => Promise.reject(new Error('none')) }
+		const broken: SecretStorage = { get: () => Promise.reject(new Error('none')), set: () => Promise.reject(new Error('none')) }
 		const { routes } = setup({ storage: broken, executable: false })
 		const response = await save(routes, 'c1', { source: SECRET })
 		expect(response.status).toBe(503)

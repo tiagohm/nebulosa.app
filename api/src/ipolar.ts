@@ -3,7 +3,7 @@ import { tmpdir } from 'os'
 import { basename, join } from 'path'
 import type { PlateSolution } from 'nebulosa/src/astrometry/solvers/platesolver'
 import { DEFAULT_REFRACTION_PARAMETERS } from 'nebulosa/src/astronomy/coordinates/astrometry'
-import { geodeticLocation } from 'nebulosa/src/astronomy/observer/location'
+import { geodeticLocation, sameSite } from 'nebulosa/src/astronomy/observer/location'
 import { timeToUnixMillis } from 'nebulosa/src/astronomy/time/time'
 import { DEG2RAD } from 'nebulosa/src/core/constants'
 import type { MountCommander } from 'nebulosa/src/devices/commanders/mount'
@@ -13,7 +13,7 @@ import { abortableDelay } from 'nebulosa/src/devices/orchestration/operation.wai
 import { type ResourceRequest, resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import type { FitsHeader } from 'nebulosa/src/io/formats/fits/fits'
 import { numericKeyword } from 'nebulosa/src/io/formats/fits/util'
-import { meter, toMeter } from 'nebulosa/src/math/units/distance'
+import { meter } from 'nebulosa/src/math/units/distance'
 import { DEFAULT_IPOLAR_CONVERGENCE, type IPolarAcceptedMeasurement, type IPolarConvergence, IPOLAR_CONVERGENCE_START, type IPolarMeasurement, type IPolarRejection } from 'nebulosa/src/observation/alignment/ipolar'
 import type { IPolarObserver, IPolarProjection } from 'nebulosa/src/observation/alignment/ipolar.geometry'
 import { type IPolarCalibrationRun, type IPolarEvent as IPolarRunnerEvent, type IPolarMode, ipolarMountRefusal, type IPolarRunnerFrame, type IPolarServices, runIPolarCalibration, runIPolarRefinement } from 'nebulosa/src/observation/alignment/ipolar.runner'
@@ -384,11 +384,6 @@ const MAXIMUM_REFINEMENT_FAILURES = 3
 
 // Consecutive measurements within the threshold that make the alignment converged.
 const COMPLETION_COUNT = 3
-
-// Distance between the site of the request and the one the mount reports beyond which a warning is added, in radians of
-// latitude or longitude (0.1°) and meters of elevation.
-const SITE_MISMATCH_ANGLE = 0.1 * DEG2RAD
-const SITE_MISMATCH_ELEVATION = 500
 
 // Warnings and rejected candidates kept per session.
 const MAXIMUM_WARNINGS = 20
@@ -969,13 +964,10 @@ export class IPolarSessions {
 	}
 }
 
-// Warnings for a mount that reports another site than the request, which the session uses anyway.
+// Warnings for a mount that reports another site than the request, which the session uses anyway: one the toolkit's
+// sameSite does not read as the same place, the tolerance the Equipment Control shows; the elevation is not compared.
 function siteMismatch(mount: Mount, site: IPolarSite): string[] {
-	if (!mount.hasGeographicCoordinate) return []
-	const { latitude, longitude, elevation } = mount.geographicCoordinate
-	const angle = Math.max(Math.abs(latitude - site.latitude), Math.abs(Math.atan2(Math.sin(longitude - site.longitude), Math.cos(longitude - site.longitude))))
-	const height = Math.abs(toMeter(elevation) - site.elevation)
-	if (angle <= SITE_MISMATCH_ANGLE && height <= SITE_MISMATCH_ELEVATION) return []
+	if (!mount.hasGeographicCoordinate || sameSite(mount.geographicCoordinate, site)) return []
 	return [`${mount.name} reports a site different from ${site.name}; the alignment uses ${site.name}.`]
 }
 

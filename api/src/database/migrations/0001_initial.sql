@@ -1276,3 +1276,21 @@ CREATE TABLE safety_arms (
 	armed_at INTEGER NOT NULL
 ) STRICT;
 
+-- Forwarding of the notifications of the server instance to a webhook (NotificationForwarder), one row once saved. The
+-- URL is kept only as AES-256-GCM ciphertext (secret.ts), bound to this setting.
+CREATE TABLE notification_forwarding (
+	-- Always 1: the setting of the server instance.
+	id INTEGER PRIMARY KEY CHECK (id = 1),
+	-- Whether notifications are forwarded, 0 or 1.
+	enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+	-- Ciphertext of the URL followed by its authentication tag; NULL while no URL is kept.
+	url_ciphertext BLOB,
+	-- Nonce of the encryption, 12 bytes; NULL with the ciphertext.
+	url_nonce BLOB,
+	-- Id of the key that encrypted it; NULL with the ciphertext.
+	key_id TEXT,
+	-- Revision of the setting, increased by every save; >= 1.
+	revision INTEGER NOT NULL CHECK (revision >= 0),
+	-- When it last changed, Unix milliseconds (UTC).
+	updated_at INTEGER NOT NULL
+) STRICT;

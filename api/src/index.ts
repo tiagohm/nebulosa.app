@@ -74,9 +74,9 @@ import { PointingModelStore } from './mountpointing.store'
 import { createMountRemoteControlRoutes, MountRemoteControlService } from './mountremotecontrol'
 import { createMountRoutes, MountCommands } from './mounts'
 import { createNotificationRoutes, NotificationService } from './notifications'
+import { createNotificationForwardingRoutes, NOTIFICATION_SECRET_KEY_VARIABLE, NotificationForwarder } from './notifications.forwarding'
 import { NotificationClassifier } from './notifications.rules'
-import { createObservatoryCameraRoutes, ObservatoryCameraService } from './observatorycameras'
-import { CAMERA_SECRET_KEY_VARIABLE, CameraSecretKey, systemSecretStorage } from './observatorycameras.secret'
+import { CAMERA_SECRET_KEY_VARIABLE, CAMERA_SECRET_PURPOSE, createObservatoryCameraRoutes, ObservatoryCameraService } from './observatorycameras'
 import { ObservatoryCameraStore } from './observatorycameras.store'
 import { createObservingPlannerRoutes, ObservingPlannerService } from './observingplanner'
 import { ObservingMinorBodyStore } from './observingplanner.minorbodies.store'
@@ -100,6 +100,7 @@ import { SatelliteEphemeris } from './satellites.ephemeris'
 import { SatelliteStore } from './satellites.store'
 import { SatelliteSync } from './satellites.sync'
 import { createSaturnRoutes, SaturnPlannerService } from './saturn'
+import { MasterSecretKey, systemSecretStorage } from './secret'
 import { annotationSky, createSkyApiRoutes, minorBodies, skyCatalog, skyLocator, spiceKernels, ssdRequests } from './sky'
 import { fieldBodies } from './sky/fieldbodies'
 import { createSolarEclipseRoutes, SolarEclipseService } from './solareclipses'
@@ -521,7 +522,8 @@ export type {
 	TargetAnalysisRequest,
 } from './observingplanner'
 export type { GatewayCode, GatewayState, GatewayStatus, SourceCode } from './observatorycameras.gateway'
-export type { CameraSecretKeyStatus } from './observatorycameras.secret'
+export type { SecretKeyStatus } from './secret'
+export type { ForwardedNotification, NotificationForwardingErrorCode, NotificationForwardingSaveRequest, NotificationForwardingSettings } from './notifications.forwarding'
 export type { WhepErrorCode } from './observatorycameras.whep'
 export type { OperationDevice, OperationEvent, OperationKind, OperationProgress, OperationRecord, OperationState } from './operations'
 export type { OperationHistoryPage, OperationRun, OperationRunDevice, OperationRunState } from './operationhistory'
@@ -1296,7 +1298,17 @@ function deviceName(connectionId: string, deviceId: string) {
 
 // History of the notifications in memory, created from the events of the connections, the operations, and the sessions;
 // its own events are broadcast directly, so they are never classified again.
-const notifications = new NotificationService(broadcast, { classifier: new NotificationClassifier(deviceName) })
+const notifications = new NotificationService(
+	(event) => {
+		broadcast(event)
+		notificationForwarder.consume(event)
+	},
+	{ classifier: new NotificationClassifier(deviceName) },
+)
+
+// Forwarding of the notifications to a webhook, whose URL is encrypted with the key of NEBULOSA_NOTIFICATION_SECRET_KEY,
+// else of the operating system's credential storage.
+const notificationForwarder = new NotificationForwarder(database, new MasterSecretKey(NOTIFICATION_SECRET_KEY_VARIABLE, process.env[NOTIFICATION_SECRET_KEY_VARIABLE], systemSecretStorage('notification-forwarding', DEFAULT_DATABASE_FILE), 'the first URL saved makes one'))
 
 // History of the device operations: when each one started and how it ended.
 const operationHistory = new OperationRecorder(database, deviceName, Date.now, deviceEquipment)
@@ -1438,7 +1450,7 @@ const quadIndexes = new QuadIndexDownloads(DEFAULT_QUAD_INDEX_DIRECTORY, { index
 // addresses are encrypted with the key of NEBULOSA_CAMERA_SECRET_KEY, else of the operating system's credential storage.
 const observatoryCameras = new ObservatoryCameraService(
 	new ObservatoryCameraStore(database),
-	new CameraSecretKey(process.env[CAMERA_SECRET_KEY_VARIABLE], systemSecretStorage(DEFAULT_DATABASE_FILE)),
+	new MasterSecretKey(CAMERA_SECRET_KEY_VARIABLE, process.env[CAMERA_SECRET_KEY_VARIABLE], systemSecretStorage(CAMERA_SECRET_PURPOSE, DEFAULT_DATABASE_FILE), 'the first camera saved makes one'),
 	async () => {
 		const tool = await externalTools.resolve('mediamtx')
 		return tool && { executable: tool.executable, timeout: tool.timeout }
@@ -1919,6 +1931,7 @@ export const routes = {
 	...createOperationRoutes(operations),
 	...createOperationHistoryRoutes(operationHistory),
 	...createNotificationRoutes(notifications),
+	...createNotificationForwardingRoutes(notificationForwarder),
 	...createConnectionRoutes(
 		connections,
 		(id) => workspace.connection(id),

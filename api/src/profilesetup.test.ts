@@ -49,3 +49,22 @@ test('the route answers the resolution of a profile, and 404 for an unknown one'
 	expect(await found.json()).toMatchObject({ profileId: 'p', roles: { MAIN_CAMERA: { device: { connectionId: 's-pier', deviceId: 'd-cam' } } } })
 	expect((await get('missing')).status).toBe(404)
 })
+
+// One setup seen by the server's resolution (resolveProfileSetup) and the web's (roleStatus); the two must agree on every
+// status the server reports. The same table is kept in api/src/profilesetup.test.ts and web/src/equipment/equipment.test.ts:
+// change both together. 'device' is a role whose device is present on an open connection of the profile.
+const SHARED_ROLE_STATUSES = {
+	MAIN_CAMERA: 'device',
+	GUIDE_CAMERA: 'notSelected',
+	MOUNT: 'unavailable',
+	FOCUSER: 'connectionClosed',
+	FILTER_WHEEL: 'conflict',
+	ROTATOR: 'unavailable',
+	DOME: 'unavailable',
+} as const
+
+test('the resolution agrees with the role statuses of the web', () => {
+	const { roles } = resolveProfileSetup(PROFILE, SOURCES)
+	const statuses = Object.fromEntries(Object.keys(SHARED_ROLE_STATUSES).map((role) => [role, 'device' in roles[role as keyof typeof roles] ? 'device' : (roles[role as keyof typeof roles] as { readonly status: string }).status]))
+	expect(statuses).toEqual(SHARED_ROLE_STATUSES)
+})

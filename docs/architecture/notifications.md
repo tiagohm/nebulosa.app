@@ -16,9 +16,11 @@ An operator away from the tool that started something still learns when it ended
 - A notification may target a tool, a camera tool on its camera tab, or a device in [Equipment Control](equipment-control.md).
 - The shell mounts the toasts once, and the tab also uses them to report the loss of its own event socket.
 - The history is kept in server memory only.
+- Forwards every notification of level warning or error, and every one of [Safety](safety.md), to a webhook the operator sets in Settings → Notifications (`api/src/notifications.forwarding.ts`), so an unattended night wakes someone; the setting is kept in the operational database with its URL encrypted at rest (`api/src/secret.ts`), never returned by a route.
 
 ## Rules and Limitations
 
+- A forward never delays a notification and is never retried; a webhook that fails loses that notification, and only the server log says so.
 - A notification is a fact, never a state; classifying, storing, and publishing never throw into or wait inside the publishing service.
 - Progress, telemetry, successful operations, manual moves, and cancellations stay quiet.
 - Text comes from fixed templates and device names; driver errors, paths, and payloads are never copied, except the messages of an INDI server, which are its text for people.

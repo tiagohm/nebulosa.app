@@ -473,3 +473,32 @@ test('an equipment expected on a closed connection of the profile reads connecti
 	expect(roleStatus({ MAIN_CAMERA: eq('gone') }, 'MAIN_CAMERA', state, { 'eq-other': 'pier' })).toBe('unavailable')
 	expect(roleStatus({ MAIN_CAMERA: eq('a') }, 'MAIN_CAMERA', state, { 'eq-a': 'pier' })).toBe('connected')
 })
+
+// One setup seen by the server's resolution (resolveProfileSetup) and the web's (roleStatus); the two must agree on every
+// status the server reports. The same table is kept in api/src/profilesetup.test.ts and web/src/equipment/equipment.test.ts:
+// change both together. 'device' is a role whose device is present on an open connection of the profile.
+const SHARED_ROLE_STATUSES = {
+	MAIN_CAMERA: 'device',
+	GUIDE_CAMERA: 'notSelected',
+	MOUNT: 'unavailable',
+	FOCUSER: 'connectionClosed',
+	FILTER_WHEEL: 'conflict',
+	ROTATOR: 'unavailable',
+	DOME: 'unavailable',
+} as const
+
+test('the role statuses agree with the resolution of the server', () => {
+	// The fixture of api/src/profilesetup.test.ts as the tab sees it: the profile watches the open connection s-pier; mnt is
+	// only on a connection the profile does not use, foc was last seen on its closed connection, and whl is claimed by a
+	// device of s-pier while another connection holds it.
+	const state = newState([device('cam', true, 's-pier', 'camera', 'cam'), { ...device('whl', false, 's-pier', 'wheel', null), duplicateOf: 'whl' }], ['s-pier'])
+	const setup = { MAIN_CAMERA: { equipmentId: 'cam' }, MOUNT: { equipmentId: 'mnt' }, FOCUSER: { equipmentId: 'foc' }, FILTER_WHEEL: { equipmentId: 'whl' }, ROTATOR: { equipmentId: 'rot' }, DOME: { equipmentId: 'gone' } }
+	const closed = { foc: 'dome' }
+	const statuses = Object.fromEntries(
+		Object.keys(SHARED_ROLE_STATUSES).map((role) => {
+			const status = roleStatus(setup, role as keyof typeof SHARED_ROLE_STATUSES, state, closed)
+			return [role, status === 'connected' || status === 'disconnected' ? 'device' : status]
+		}),
+	)
+	expect(statuses).toEqual(SHARED_ROLE_STATUSES)
+})

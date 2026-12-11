@@ -1,13 +1,19 @@
 import type { ExternalToolEvent } from './externaltools'
 import { errorResponse } from './http'
 import { type GatewayProgram, type GatewayState, MEDIAMTX_ICE_PORT, MediaMtxGateway, type SourceCode, cameraPathName } from './observatorycameras.gateway'
-import { type CameraKeyOutcome, type CameraSecretKeyStatus, type CameraSecretKey, decryptSource, encryptSource } from './observatorycameras.secret'
 import type { CameraSourceUpdate, ObservatoryCameraStore } from './observatorycameras.store'
 import { WhepBroker, type WhepErrorCode } from './observatorycameras.whep'
+import { type SecretKeyOutcome, type SecretKeyStatus, type MasterSecretKey, decryptSecret, encryptSecret } from './secret'
+
+// Name of the environment variable that supplies the master key of the camera addresses, base64 of 32 bytes.
+export const CAMERA_SECRET_KEY_VARIABLE = 'NEBULOSA_CAMERA_SECRET_KEY'
+
+// Purpose the master key of the camera addresses is kept under in the credential storage of the operating system.
+export const CAMERA_SECRET_PURPOSE = 'observatory-cameras'
 
 // Observatory Cameras: IP cameras watching the observatory, relayed live to browsers. The server keeps their definitions
 // in the operational database (observatorycameras.store.ts), the desired state, with the RTSP addresses encrypted
-// (observatorycameras.secret.ts); runs one MediaMTX gateway for all of them while any is enabled
+// (secret.ts), bound to the id of each camera; runs one MediaMTX gateway for all of them while any is enabled
 // (observatorycameras.gateway.ts), whose paths it brings to that state after every save and every start; and brokers the
 // WebRTC signaling of the browsers (observatorycameras.whep.ts). A camera's stream is read only while a browser watches
 // it. Browsers never learn an address nor reach the gateway's control API, and events carry no address. Watching is
@@ -74,7 +80,7 @@ export interface ObservatoryCameraStream {
 // Availability of the key of the addresses, with a message meant for people when it is not available.
 export interface ObservatoryCameraSecretKeyState {
 	// Availability of the key; unavailable before the first save when the key is made by the operating system.
-	readonly status: CameraSecretKeyStatus
+	readonly status: SecretKeyStatus
 	// Why it is not available.
 	readonly message?: string
 }
@@ -214,7 +220,7 @@ export class ObservatoryCameraService implements Disposable {
 	// listener of its events.
 	constructor(
 		readonly store: ObservatoryCameraStore,
-		readonly key: CameraSecretKey,
+		readonly key: MasterSecretKey,
 		readonly program: () => Promise<GatewayProgram | undefined>,
 		readonly listener: ObservatoryCameraListener,
 		readonly options: ObservatoryCameraOptions = {},
@@ -292,7 +298,7 @@ export class ObservatoryCameraService implements Disposable {
 			const outcome = await this.key.resolve(true)
 			this.#keyChanged(outcome)
 			if (outcome.status !== 'available') return { status: 'secretKey', code: outcome.status === 'invalid' ? 'secretKeyInvalid' : 'secretKeyUnavailable', message: outcome.message }
-			update = { ...(await encryptSource(outcome.key, id, source)), host }
+			update = { ...(await encryptSecret(outcome.key, id, source)), host }
 		}
 
 		const outcome = this.store.save(id, { name, observingSiteId, enabled, rtspTransport, sortOrder }, update, revision)
@@ -418,7 +424,7 @@ export class ObservatoryCameraService implements Disposable {
 			}
 
 			try {
-				const address = await decryptSource(outcome.key, source.id, source)
+				const address = await decryptSecret(outcome.key, source.id, source)
 				await this.#gateway.setPath(source.id, { source: address, rtspTransport: source.rtspTransport }, existing.includes(cameraPathName(source.id)))
 				this.#applied.set(source.id, source.revision)
 				const stream = this.#streams.get(source.id)
@@ -503,7 +509,7 @@ export class ObservatoryCameraService implements Disposable {
 	}
 
 	// Keeps the state of the key from an outcome of resolving it, publishing a change.
-	#keyChanged(outcome: CameraKeyOutcome) {
+	#keyChanged(outcome: SecretKeyOutcome) {
 		const next: ObservatoryCameraSecretKeyState = outcome.status === 'available' ? { status: 'available' } : { status: outcome.status, message: outcome.message }
 		if (next.status === this.#secretKey.status && next.message === this.#secretKey.message) return
 		this.#secretKey = next

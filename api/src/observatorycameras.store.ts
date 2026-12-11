@@ -1,6 +1,6 @@
 import type { AppDatabase } from './database'
 import type { ObservatoryCamera, RtspTransport } from './observatorycameras'
-import type { EncryptedSource } from './observatorycameras.secret'
+import type { EncryptedSecret } from './secret'
 
 // Definitions of the observatory cameras in the operational database (observatory_cameras): what the operators saved,
 // which is the state the media gateway is brought to. The RTSP address is kept only encrypted, with the host it names
@@ -22,13 +22,13 @@ export interface CameraFields {
 }
 
 // New address of a camera, encrypted, with the host it names.
-export interface CameraSourceUpdate extends EncryptedSource {
+export interface CameraSourceUpdate extends EncryptedSecret {
 	// Host name or address of the camera, without user, password, port, path, or query.
 	readonly host: string
 }
 
 // Address of an enabled camera as the gateway needs it, still encrypted.
-export interface StoredCameraSource extends EncryptedSource {
+export interface StoredCameraSource extends EncryptedSecret {
 	// Id of the camera.
 	readonly id: string
 	// How the gateway reads the RTSP stream.

@@ -294,7 +294,8 @@ interface DevicesToLinkProps {
 
 // Devices of the connection linked to no equipment, which no role can take until they are: each one linked to the absent
 // equipment the server suggests it most likely is, which keeps what was recorded against it, or to a new equipment, and
-// every device without a suggestion linked at once to a new equipment named after it.
+// every device without a suggestion linked at once to a new equipment named after it. A device the server suspects is a
+// device of another INDI connection reached twice says so.
 function DevicesToLink({ devices, profileId, className, onCreate, onLinked }: DevicesToLinkProps) {
 	const { equipment, devices: resolutions } = useSnapshot(inventoryState)
 	const [busy, setBusy] = useState(false)
@@ -335,6 +336,8 @@ function DevicesToLink({ devices, profileId, className, onCreate, onLinked }: De
 				{devices.map((device) => {
 					const suggestion = suggestionOf(device)
 					const failure = failures[device.id]
+					// Equipment a device of another INDI connection resolves to that this one may be, reached twice.
+					const duplicate = equipmentOf(equipment, deviceResolution({ devices: resolutions }, device)?.suspectedDuplicateOf)
 
 					return (
 						<li key={device.id} className="flex flex-col gap-1 px-3 py-2">
@@ -359,6 +362,7 @@ function DevicesToLink({ devices, profileId, className, onCreate, onLinked }: De
 									</Button>
 								)}
 							</div>
+							{duplicate && <p className="m-0 text-xs leading-4 text-warning">{`It may be ${duplicate.name}, already open through another connection: close one of the two if it is the same device, or link it to a new equipment if it is another one.`}</p>}
 							{failure && <p className="m-0 text-sm leading-5 text-danger">{failure}</p>}
 						</li>
 					)

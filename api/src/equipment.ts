@@ -150,6 +150,10 @@ export interface DeviceResolution {
 	readonly equipmentId?: string
 	// The one absent record it most likely is, while unresolved.
 	readonly suggestion?: string
+	// Record of a device of another open INDI connection it may be, while unresolved: one that resolves to it and has the
+	// same name and driver executable, as one INDI server reached through two connections shows it. Never blocked, since
+	// two identical devices on two hosts are legitimate; linked to that record, it would be in conflict.
+	readonly suspectedDuplicateOf?: string
 	// Its fingerprint; absent while unidentified.
 	readonly fingerprint?: string
 }
@@ -383,6 +387,7 @@ interface PresentDevice {
 	status: DeviceResolutionStatus
 	equipmentId?: string
 	suggestion?: string
+	suspectedDuplicateOf?: string
 }
 
 // Outcome of a change of the inventory.
@@ -909,6 +914,7 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 		const before = JSON.stringify(this.#resolution(entry))
 		const records = this.#load()
 		delete entry.suggestion
+		delete entry.suspectedDuplicateOf
 
 		if (entry.fingerprint === undefined) {
 			entry.status = 'unidentified'
@@ -932,11 +938,26 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 				delete entry.equipmentId
 				const suggestion = this.#suggest(entry)
 				if (suggestion !== undefined) entry.suggestion = suggestion
+				const suspected = this.#suspectedDuplicate(entry)
+				if (suspected !== undefined) entry.suspectedDuplicateOf = suspected
 			}
 		}
 
 		const resolution = this.#resolution(entry)
-		if (JSON.stringify(resolution) !== before) this.options.listener?.({ type: 'equipment:resolved', resolution })
+
+		if (JSON.stringify(resolution) !== before) {
+			this.options.listener?.({ type: 'equipment:resolved', resolution })
+			// A device that resolves may be what an unlinked INDI device of another connection duplicates.
+			if (entry.status === 'resolved' && entry.protocol === 'INDI') for (const other of this.#present.values()) if (other !== entry && other.status === 'unresolved' && other.deviceName === entry.deviceName) this.#resolve(other)
+		}
+	}
+
+	// Returns the record of a present device of another open INDI connection that an unresolved INDI device may be: one that
+	// resolves to a record and has the same name and driver executable; undefined otherwise.
+	#suspectedDuplicate(entry: PresentDevice) {
+		if (entry.protocol !== 'INDI') return undefined
+		for (const other of this.#present.values()) if (other.connectionId !== entry.connectionId && other.protocol === 'INDI' && other.status === 'resolved' && other.deviceName === entry.deviceName && other.driverExecutable === entry.driverExecutable) return other.equipmentId
+		return undefined
 	}
 
 	// Resolves every present device again, after a change of the bound fingerprints or of the present devices.
@@ -1026,8 +1047,18 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 	}
 
 	// Returns the resolution of a present device as published.
-	#resolution({ connectionId, hardwareId, deviceName, kind, status, equipmentId, suggestion, fingerprint }: PresentDevice): DeviceResolution {
-		return { connectionId, hardwareId, deviceName, kind, status, ...((status === 'resolved' || status === 'conflict') && equipmentId !== undefined && { equipmentId }), ...(suggestion !== undefined && { suggestion }), ...(fingerprint !== undefined && { fingerprint }) }
+	#resolution({ connectionId, hardwareId, deviceName, kind, status, equipmentId, suggestion, suspectedDuplicateOf, fingerprint }: PresentDevice): DeviceResolution {
+		return {
+			connectionId,
+			hardwareId,
+			deviceName,
+			kind,
+			status,
+			...((status === 'resolved' || status === 'conflict') && equipmentId !== undefined && { equipmentId }),
+			...(suggestion !== undefined && { suggestion }),
+			...(suspectedDuplicateOf !== undefined && { suspectedDuplicateOf }),
+			...(fingerprint !== undefined && { fingerprint }),
+		}
 	}
 }
 

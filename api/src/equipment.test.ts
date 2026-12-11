@@ -247,6 +247,24 @@ describe('resolution', () => {
 		expect(appear({ connectionId: 'again', deviceId: 'camera' })).toBe(id)
 	})
 
+	test('an unlinked INDI device like a resolved one of another connection is suspected a duplicate, never blocked', () => {
+		const { open, appear, link, close, resolution } = harness()
+		const [camera] = open('first', INDI_A, fakeDevice({ id: 'camera', name: 'ZWO', hardwareId: 'hw-1', connected: true }))
+		const id = link(camera)
+
+		const [twin] = open('second', INDI_B, fakeDevice({ id: 'camera', name: 'ZWO', hardwareId: 'hw-2' }))
+		expect(appear(twin)).toBeUndefined()
+		expect(resolution(twin)).toMatchObject({ status: 'unresolved', suspectedDuplicateOf: id })
+
+		// Another driver under the same name is another device.
+		const [other] = open('third', { type: 'INDI', savedConnectionId: 'saved-c' }, fakeDevice({ id: 'camera', name: 'ZWO', hardwareId: 'hw-3', executable: 'indi_qhy_ccd' }))
+		appear(other)
+		expect(resolution(other)).not.toHaveProperty('suspectedDuplicateOf')
+
+		close('first')
+		expect(resolution(twin)).not.toHaveProperty('suspectedDuplicateOf')
+	})
+
 	test('a device seen under another saved connection is only suggested, and binding it gives the equipment a second identity', () => {
 		const { database, open, appear, link, close, connect, count, registry, resolution } = harness()
 		insertProfile(database, 'p1')

@@ -28,7 +28,8 @@ This mechanism gives them one source and one rule, so every screen of a profile 
 - A zone is always an IANA identifier chosen by a person; the map sets coordinates, never the zone.
 - A horizon is a list of points, an azimuth and the altitude the sky is open at there, interpolated linearly around the circle; it is typed or imported from a horizon file, and no horizon is the open sky down to 0°.
 - A tool's own place and zone are never written to the profile or a site.
-- Instants are UTC; a zone only formats them, and a local day or night is always named in the zone of the place observed.
+- Instants are UTC; a zone only formats them, and a local day or night is always named in the zone of the place observed, as the file names of captured frames are; a night is named by the local date of the evening it started on.
+- Whether the site a mount stores is the observing site is one rule of the toolkit (`sameSite`, 0.01° of latitude and longitude), shared by Equipment Control, iPolar, and the server, so they never disagree on it.
 - The profile's display zone is the site's, UTC, the device's own, or one IANA zone; the device's own is read by each browser, so two devices of one profile may write the same instant differently, while every other choice reads the same everywhere.
 - A screen that shows times in the profile's display zone does not name it: the clock of the status bar shows its offset from UTC. A zone is named where it may differ from that one: a tool's own zone, the device's zone standing in for a missing place, and a wall time the clocks repeat or skip.
 - A wall time typed in a zone may name two instants or none, and the Sky time bar and the Astronomical Time Converter say which they took or refuse a skipped one.

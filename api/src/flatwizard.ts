@@ -1370,7 +1370,7 @@ const STAGED_REMOVAL_DELAY = 200
 // the final path exists or cannot be written.
 export async function publishFrame(staged: string, path: string, facts?: FrameHeaderFacts): Promise<boolean> {
 	if (facts && frameHeaderCards(facts).length > 0) {
-		await writeFrameExclusively(path, completeFrameHeader(Buffer.from(await Bun.file(staged).arrayBuffer()), facts).data)
+		await writeFrameExclusively(path, completeFrameHeader(Buffer.from(await Bun.file(staged).arrayBuffer()), facts).parts)
 	} else {
 		await linkOrCopy(staged, path)
 	}

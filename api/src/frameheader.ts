@@ -94,8 +94,10 @@ export function frameHeaderCards(facts: FrameHeaderFacts): FitsHeaderCard[] {
 
 // Bytes of a frame to write, and whether its header carries the facts.
 export interface CompletedFrame {
-	// Bytes to write: the completed file, or the bytes the driver sent when it could not be completed.
-	readonly data: Buffer
+	// Parts to write one after the other (writeFrameExclusively): the completed header and a view of the pixels of the bytes
+	// the driver sent, which are never copied, or those bytes alone when they could not be completed. They share the memory
+	// of the bytes the driver sent, which must stay unchanged until they were written.
+	readonly parts: readonly Buffer[]
 	// Whether the facts were added; false when the payload is not a FITS or XISF file the toolkit completes (compressed,
 	// unknown layout, corrupt) or the completion failed, and the bytes the driver sent are kept.
 	readonly completed: boolean
@@ -105,14 +107,14 @@ export interface CompletedFrame {
 // one. Never throws: a frame is never lost to its header.
 export function completeFrameHeader(data: Buffer, facts: FrameHeaderFacts): CompletedFrame {
 	const cards = frameHeaderCards(facts)
-	if (cards.length === 0) return { data, completed: true }
+	if (cards.length === 0) return { parts: [data], completed: true }
 	const options = { replace: facts.object ? ['OBJECT'] : [] }
 
 	try {
 		const completed = completeFitsHeader(data, cards, options) ?? completeXisfHeader(data, cards, options)
-		return completed ? { data: completed.data, completed: true } : { data, completed: false }
+		return completed ? { parts: [completed.header, completed.body], completed: true } : { parts: [data], completed: false }
 	} catch (error) {
 		console.warn('the header of a frame cannot be completed:', error)
-		return { data, completed: false }
+		return { parts: [data], completed: false }
 	}
 }

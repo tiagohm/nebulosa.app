@@ -25,7 +25,12 @@ test('the facts map to the keywords of the Alpaca header', () => {
 })
 
 test('a driver keyword is kept, the object of the request replaces the driver one, and the pixels are unchanged', () => {
-	const { data, completed } = completeFrameHeader(fits("FILTER  = 'L'", "OBJECT  = 'driver'"), { object: 'M 42', filter: 'Ha', focuserPosition: 1200 })
+	const original = fits("FILTER  = 'L'", "OBJECT  = 'driver'")
+	const { parts, completed } = completeFrameHeader(original, { object: 'M 42', filter: 'Ha', focuserPosition: 1200 })
+	// The new header, then the pixels of the bytes the driver sent, never copied.
+	expect(parts).toHaveLength(2)
+	expect(parts[1].buffer).toBe(original.buffer)
+	const data = Buffer.concat(parts)
 	expect(completed).toBeTrue()
 	const cards = cardsOf(data)
 	expect(cards.find((card) => card.startsWith('FILTER'))).toStartWith("FILTER  = 'L'")
@@ -36,6 +41,6 @@ test('a driver keyword is kept, the object of the request replaces the driver on
 
 test('a payload that cannot be completed keeps the bytes the driver sent', () => {
 	const corrupt = Buffer.from('not a frame')
-	expect(completeFrameHeader(corrupt, { object: 'M 42' })).toEqual({ data: corrupt, completed: false })
-	expect(completeFrameHeader(corrupt, {})).toEqual({ data: corrupt, completed: true })
+	expect(completeFrameHeader(corrupt, { object: 'M 42' })).toEqual({ parts: [corrupt], completed: false })
+	expect(completeFrameHeader(corrupt, {})).toEqual({ parts: [corrupt], completed: true })
 })

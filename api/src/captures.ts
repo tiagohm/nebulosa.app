@@ -1437,15 +1437,16 @@ export class CameraCaptures implements Disposable {
 	async #write(path: string, data: Buffer) {
 		const write = this.#writes.get(path)
 		const record = write?.capture.frames.get(write.generation)
+		let parts: readonly Buffer[] = [data]
 
 		if (record?.header) {
 			const completed = completeFrameHeader(data, record.header)
-			data = completed.data
+			parts = completed.parts
 			if (!completed.completed && record.capture) record.capture = { ...record.capture, headerCompleted: false }
 		}
 
 		try {
-			await writeFrameExclusively(path, data)
+			await writeFrameExclusively(path, parts)
 		} catch (error) {
 			this.#written(path, 'failed')
 			throw error

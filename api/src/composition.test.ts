@@ -496,7 +496,7 @@ test('a meridian flip admitted under the reservation of a run flips the simulato
 	expect(await capture(context, invocation, directory)).toMatchObject({ phase: 'completed' })
 })
 
-test('a run of the Sequencer takes a round-robin of two filters with the real capture, wheel, and mount, each frame naming its object and filter', async () => {
+test('a run of the Sequencer takes two targets through four filters in balanced turns with the real capture, wheel, and mount, each frame describing itself', async () => {
 	const context = await setup()
 	const { manager, client, id, operations, captures, wheels, camera, wheel } = context
 	const resolve = (connectionId: string) => manager.client(connectionId)
@@ -518,22 +518,15 @@ test('a run of the Sequencer takes a round-robin of two filters with the real ca
 	const plans = new SequencerPlanStore(database)
 	const runs = new SequencerRunStore(database)
 	const directory = mkdtempSync(join(root, 'sequencer-'))
-	const [first, second] = [slotName(wheel, 0), slotName(wheel, 1)]
-	// A target near the zenith of the simulated site, imaged all night through two filters in turn.
+	const filters = [0, 1, 2, 3].map((slot) => slotName(wheel, slot))
+	// Two targets near the zenith of the simulated site, imaged all night through four filters in balanced turns.
 	const { latitude, longitude } = mount.geographicCoordinate
-	const zenith = { rightAscension: localSiderealTime(timeNow(true), longitude), declination: latitude }
+	const lst = localSiderealTime(timeNow(true), longitude)
+	const target = (id: string, name: string, rightAscension: number) =>
+		sampleTarget({ id, name, rightAscension, declination: latitude, window: { horizon: false }, ordering: 'balanced', onArrival: { center: false, startGuiding: false, autoFocus: false }, blocks: filters.map((filter, index) => sampleBlock({ id: `${id}-${index}`, filter, exposure: 0.05, count: 1 })) })
 	const plan = samplePlan({
 		settings: { ...SAMPLE_SETTINGS, capture: { directory, format: 'FITS', measure: false } },
-		targets: [
-			sampleTarget({
-				name: 'Zenith',
-				...zenith,
-				window: { horizon: false },
-				ordering: 'roundRobin',
-				onArrival: { center: false, startGuiding: false, autoFocus: false },
-				blocks: [sampleBlock({ id: 'first', filter: first, exposure: 0.05, count: 2 }), sampleBlock({ id: 'second', filter: second, exposure: 0.05, count: 2 })],
-			}),
-		],
+		targets: [target('zenith', 'Zenith', lst), target('west', 'West', (lst - hour(0.5) + 2 * Math.PI) % (2 * Math.PI))],
 		end: { park: false, closeCover: false, closeDome: false, matchedFlats: false, warm: false },
 	})
 	expect(plans.save(plan, 0, false).status).toBe('saved')
@@ -582,20 +575,28 @@ test('a run of the Sequencer takes a round-robin of two filters with the real ca
 	expect(started.status).toBe(202)
 	await service.run(runId)!.ended.promise
 
-	expect(service.run(runId)!.snapshot()).toMatchObject({ state: 'completed', summary: { frames: 4 } })
-	expect(plans.progress(plan.id).map(({ blockId, acquired }) => [blockId, acquired])).toEqual([
-		['first', 2],
-		['second', 2],
-	])
-	// Every saved file names the target and the filter it was taken through, alternating.
+	expect(service.run(runId)!.snapshot()).toMatchObject({
+		state: 'completed',
+		summary: {
+			frames: 8,
+			targets: [
+				{ outcome: 'completed', frames: 4 },
+				{ outcome: 'completed', frames: 4 },
+			],
+		},
+	})
+	expect(plans.progress(plan.id)).toHaveLength(8)
+	expect(plans.progress(plan.id).every(({ acquired }) => acquired === 1)).toBeTrue()
+	// Every saved file names its target, its filter, where the mount pointed, and its side of the pier.
 	const files = readdirSync(directory, { recursive: true, withFileTypes: true })
 		.filter((entry) => entry.isFile())
 		.map((entry) => join(entry.parentPath, entry.name))
-		.toSorted()
-	expect(files).toHaveLength(4)
+	expect(files).toHaveLength(8)
 	const headers = await Promise.all(files.map(async (file) => new TextDecoder().decode((await Bun.file(file).bytes()).subarray(0, 2880 * 4))))
-	expect(headers.every((header) => header.includes("OBJECT  = 'Zenith"))).toBeTrue()
-	expect(headers.map((header) => /FILTER {2}= '([^']*?) *'/.exec(header)?.[1])).toEqual([first, second, first, second])
+	const keyword = (header: string, name: string) => new RegExp(`^${name.padEnd(8)}= +'?([^'/]*?)'? *(/|$)`, 'm').exec(header.match(/.{80}/g)!.join('\n'))?.[1]?.trim()
+	expect(headers.map((header) => keyword(header, 'OBJECT')).toSorted((a, b) => (a ?? '').localeCompare(b ?? ''))).toEqual(['West', 'West', 'West', 'West', 'Zenith', 'Zenith', 'Zenith', 'Zenith'])
+	expect(new Set(headers.map((header) => keyword(header, 'FILTER')))).toEqual(new Set(filters))
+	for (const header of headers) for (const name of ['RA', 'DEC', 'PIERSIDE']) expect(keyword(header, name)).toBeDefined()
 	expect(operations.available(camera) && operations.available(mount) && operations.available(wheel)).toBeTrue()
 })
 

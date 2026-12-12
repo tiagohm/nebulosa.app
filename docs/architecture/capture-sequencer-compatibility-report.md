@@ -45,5 +45,5 @@ The composition boundary the [Sequencer](sequencer.md) follows, and how ready th
 
 ## Gaps
 
-- `api/src/composition.test.ts` proves the composition with direct calls of the services and with a run of the Sequencer over the simulator's camera, wheel, and mount; part of it runs only with `RUN_ALL_TESTS`. Guiding, Auto Focus, and Target Centering inside a run are proven with fakes of their services only, since they need a calibrated and plate-solved simulator.
+- `api/src/composition.test.ts` proves the composition with direct calls of the services and with a run of the Sequencer over the simulator's camera, wheel, and mount, two targets through four filters whose frames name their object, filter, pointing, and pier side; part of it runs only with `RUN_ALL_TESTS`. Guiding, Auto Focus, and Target Centering inside a run are proven with fakes of their services only, since they need a calibrated and plate-solved simulator.
 - The physical exclusivity of a camera and its integrated filter wheel is not simulated, since the simulator's devices are separate hardware; the arbiter's own tests cover shared keys.

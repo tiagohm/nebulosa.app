@@ -67,13 +67,18 @@ interface ForwardingRow {
 	readonly revision: number
 }
 
+// URL kept, decrypted, or why there is none to send to: noUrl when none is kept, keyUnavailable when it cannot be decrypted.
+type DecryptedUrl = { readonly url: string } | { readonly problem: 'noUrl' | 'keyUnavailable' }
+
 // Sends a forwarded notification; fetch in the server, a fake in tests.
 export type ForwardingFetch = (url: string, init: RequestInit) => Promise<Response>
 
 // Forwarding of the notifications of the server instance, read from and written to the operational database.
 export class NotificationForwarder {
-	// URL decrypted once, kept in memory until it changes.
-	#url?: string
+	// Decryption of the URL kept, started once and shared by every forward that needs it, so forwards created together leave
+	// in the order of their notifications; kept in memory until the URL changes, and forgotten when it found no URL to send
+	// to, so the next forward looks again.
+	#url?: Promise<DecryptedUrl>
 
 	// Creates the forwarder over database, with the master key of the URL and the way it sends.
 	constructor(
@@ -135,7 +140,7 @@ export class NotificationForwarder {
 	}
 
 	// Observes the notification events: a notification created of level warning or error, or of Safety, is forwarded
-	// while forwarding is enabled. Never throws, never waits.
+	// while forwarding is enabled, in the order the notifications were created. Never throws, never waits.
 	consume(event: NotificationEvent) {
 		if (event.type !== 'notification:created') return
 		const { level, code, title, message, createdAt, source } = event.notification
@@ -156,16 +161,26 @@ export class NotificationForwarder {
 	}
 
 	// Returns the URL kept, decrypted once, or why there is none to send to.
-	async #decrypted(): Promise<{ readonly url: string } | { readonly problem: 'noUrl' | 'keyUnavailable' }> {
-		if (this.#url !== undefined) return { url: this.#url }
+	#decrypted(): Promise<DecryptedUrl> {
+		if (this.#url) return this.#url
+		const pending = this.#decrypt()
+		this.#url = pending
+		const forget = () => {
+			if (this.#url === pending) this.#url = undefined
+		}
+		void pending.then((decrypted) => 'problem' in decrypted && forget(), forget)
+		return pending
+	}
+
+	// Decrypts the URL kept, or tells why there is none to send to.
+	async #decrypt(): Promise<DecryptedUrl> {
 		const row = this.#row()
 		if (!row?.url_ciphertext || !row.url_nonce || !row.key_id) return { problem: 'noUrl' }
 		const outcome = await this.key.resolve(false)
 		if (outcome.status !== 'available') return { problem: 'keyUnavailable' }
 
 		try {
-			this.#url = await decryptSecret(outcome.key, URL_CONTEXT, { ciphertext: row.url_ciphertext, nonce: row.url_nonce, keyId: row.key_id })
-			return { url: this.#url }
+			return { url: await decryptSecret(outcome.key, URL_CONTEXT, { ciphertext: row.url_ciphertext, nonce: row.url_nonce, keyId: row.key_id }) }
 		} catch {
 			return { problem: 'keyUnavailable' }
 		}

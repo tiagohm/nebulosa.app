@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { ProfileEquipmentRole, ProfileRoleResolution } from './profilesetup'
 import { SAMPLE_SETTINGS, samplePlan, sampleBlock, sampleTarget } from './sequencer.fixture'
-import type { SequencerPlan } from './sequencer.plan'
+import type { SequencerFlatsFilter, SequencerPlan } from './sequencer.plan'
 import { requiredRoles, type SequencerValidationInput, validateStart } from './sequencer.validation'
 
 const SITE = { name: 'Site', latitude: -23, longitude: -46, elevation: 800, timeZone: 'America/Sao_Paulo' }
@@ -150,7 +150,9 @@ test('a target the ones before it keep out of its window warns, and a parked mou
 test('an observatory Safety reads unsafe, a closed roof over a parked mount the start unparks, and a Sun-up opening refuse the start', () => {
 	const plan = samplePlan({ start: { ...samplePlan().start, unpark: true, openDome: false } })
 	const parked = { sameSite: true, gem: true, monitorEnabled: true, parked: true }
-	expect(codes(validateStart(input(plan, { unsafe: { state: 'unsafe' } }))).errors).toContain('observatoryUnsafe')
+	const openingNow = { ...plan, start: { ...plan.start, openDome: true } }
+	expect(codes(validateStart(input(openingNow, { unsafe: { state: 'unsafe' } }))).errors).toContain('observatoryUnsafe')
+	expect(codes(validateStart(input(plan, { unsafe: { state: 'unsafe' } }))).warnings).toContain('observatoryUnsafe')
 	expect(codes(validateStart(input(plan, { roofClosed: true, mount: parked }))).errors).toContain('roofClosed')
 	expect(codes(validateStart(input({ ...plan, start: { ...plan.start, openDome: true } }, { roofClosed: true, mount: parked }))).errors).not.toContain('roofClosed')
 
@@ -164,8 +166,21 @@ test('an observatory Safety reads unsafe, a closed roof over a parked mount the 
 	expect(codes(validateStart(input(opening, { windows: daylight, now: 2000 }))).errors).not.toContain('sunUpOpening')
 })
 
-test('a recovering Safety refuses the start until the instant it reads safe', () => {
-	const issue = validateStart(input(samplePlan(), { unsafe: { state: 'recovering', safeAt: 5000 } })).errors.find((each) => each.code === 'observatoryUnsafe')
-	expect(issue?.until).toBe(5000)
-	expect(issue?.message).toContain('recovering')
+test('a recovering Safety refuses a start that opens the observatory before it reads safe, and warns of a later one', () => {
+	const plan = samplePlan({ start: { ...samplePlan().start, openDome: true }, end: { ...samplePlan().end, closeDome: true } })
+	const early = validateStart(input(plan, { now: 1000, unsafe: { state: 'recovering', safeAt: 5000 } })).errors.find((each) => each.code === 'observatoryUnsafe')
+	expect(early?.until).toBe(5000)
+	expect(early?.message).toContain('recovering')
+	const later = validateStart(input(plan, { now: 1000, windows: { ...input(plan).windows, startAt: 9000 }, unsafe: { state: 'recovering', safeAt: 5000 } }))
+	expect(codes(later).errors).not.toContain('observatoryUnsafe')
+	expect(codes(later).warnings).toContain('observatoryUnsafe')
+})
+
+test('a start step the end does not undo, and flats without the settings of a filter, warn', () => {
+	const plan = samplePlan({ start: { cool: true, unpark: true, openCover: true, openDome: true, domeSlaving: false, temperatureCompensation: false } })
+	expect(codes(validateStart(input(plan))).warnings).toEqual(expect.arrayContaining(['roofLeftOpen', 'coverLeftOpen', 'mountLeftUnparked', 'cameraLeftCold']))
+	const paired = { ...plan, end: { park: true, closeCover: true, closeDome: true, matchedFlats: false, warm: true } }
+	expect(codes(validateStart(input(paired))).warnings).not.toEqual(expect.arrayContaining(['roofLeftOpen']))
+	const flats = { ...paired, end: { ...paired.end, matchedFlats: true }, settings: { ...paired.settings, flats: { ...paired.settings.flats, filters: [{ ...({} as Omit<SequencerFlatsFilter, 'filter'>), filter: 'Slot 9' }] } } }
+	expect(codes(validateStart(input(flats))).warnings).toContain('flatsFilterMissing')
 })

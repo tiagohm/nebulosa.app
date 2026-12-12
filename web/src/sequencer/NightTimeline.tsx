@@ -163,7 +163,7 @@ export function NightTimeline({ windows, lanes, zone, now, startAt, onSelect }: 
 								))}
 								{lane.window ? (
 									<>
-										<span className={cn('absolute inset-y-1 rounded-sm bg-ink-300/45', lane.pending && 'opacity-40')} style={{ left: `${at(lane.window.start)}%`, width: `${Math.max(0.5, at(lane.window.end) - at(lane.window.start))}%` }} />
+										<span className={cn('absolute inset-y-1 rounded-sm border border-ink-200 bg-ink-300/20', lane.pending && 'opacity-40')} style={{ left: `${at(lane.window.start)}%`, width: `${Math.max(0.5, at(lane.window.end) - at(lane.window.start))}%` }} />
 										{lane.scheduled && <span className={cn('absolute inset-y-0.5 rounded-sm', LANE_FILL[state], lane.pending && 'opacity-40')} style={{ left: `${at(lane.scheduled.start)}%`, width: `${Math.max(0.5, at(lane.scheduled.end) - at(lane.scheduled.start))}%` }} />}
 										{lane.unreached && <span className="absolute inset-y-0 left-1.5 flex items-center text-warning">Not reached</span>}
 									</>
@@ -180,7 +180,7 @@ export function NightTimeline({ windows, lanes, zone, now, startAt, onSelect }: 
 				})}
 			</div>
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-ink-300">
-				<LegendMark className="h-2 w-3 bg-ink-300/45">window</LegendMark>
+				<LegendMark className="h-2 w-3 border border-ink-200 bg-ink-300/20">window</LegendMark>
 				<LegendMark className="h-3 w-3 bg-ink-200">imaged</LegendMark>
 				{lanes.some((lane) => lane.state === 'current') && <LegendMark className="h-3 w-3 bg-accent">imaging now</LegendMark>}
 				<LegendMark className="h-3 w-3 bg-line-200">daylight</LegendMark>

@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import type { SequencerPlan, SequencerSettings } from 'api'
 import {
 	applyToFilter,
+	leftOpen,
 	copyBlocks,
 	draftChanges,
 	sameFilterBlocks,
@@ -165,4 +166,10 @@ test('a block applies its settings to the blocks of its filter in the other targ
 	const [ha, oiii] = applied.targets[1].blocks
 	expect([ha.id, ha.exposure, ha.count, ha.gain, ha.offset]).toEqual([other.id, 600, 12, 100, undefined])
 	expect(oiii).toBe(b.blocks[1])
+})
+
+test('what the end leaves open of the start is said', () => {
+	const start = { cool: true, unpark: true, openCover: false, openDome: true, domeSlaving: false, temperatureCompensation: false }
+	expect(leftOpen({ start, end: { park: true, closeCover: false, closeDome: false, matchedFlats: false, warm: false } })).toEqual(['the dome or roof stays open', 'the camera stays cold'])
+	expect(leftOpen({ start, end: { park: true, closeCover: false, closeDome: true, matchedFlats: false, warm: true } })).toEqual([])
 })

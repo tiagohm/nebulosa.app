@@ -341,3 +341,15 @@ export function applyToFilter(plan: SequencerPlan, targetId: string, block: Sequ
 export function sameFilterBlocks(plan: SequencerPlan, targetId: string, block: SequencerBlock) {
 	return plan.targets.reduce((sum, target) => sum + (target.id === targetId ? 0 : target.blocks.filter((each) => each.filter === block.filter).length), 0)
 }
+
+// Returns what the start of a plan opens or changes that its end leaves so, in words, such as "the dome or roof stays
+// open"; empty when the end undoes every step of the start.
+export function leftOpen(plan: Pick<SequencerPlan, 'start' | 'end'>): string[] {
+	const { start, end } = plan
+	const left: string[] = []
+	if (start.openDome && !end.closeDome) left.push('the dome or roof stays open')
+	if (start.openCover && !end.closeCover) left.push('the cover stays open')
+	if (start.unpark && !end.park) left.push('the mount stays unparked')
+	if (start.cool && !end.warm) left.push('the camera stays cold')
+	return left
+}

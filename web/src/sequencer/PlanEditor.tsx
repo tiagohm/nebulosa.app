@@ -94,11 +94,11 @@ const BLOCK_TABLE_WIDTH = { withBatch: 880, withoutBatch: 810 } as const
 const UNDO_MS = 15_000
 
 // Section of the editor a caller can ask to show, such as the one the remedy of a problem is made in.
-export type PlanSection = 'start' | 'dither'
+export type PlanSection = 'start' | 'end' | 'dither'
 
-// Field of a section a caller can ask to point at, outlined for a moment: the unpark or the opening of the Start, or its
-// wait.
-export type PlanField = 'unpark' | 'openDome' | 'wait'
+// Field of a section a caller can ask to point at, outlined for a moment: the unpark, the opening, or the wait of the
+// Start, or the park, the closings, or the warming of the End.
+export type PlanField = 'unpark' | 'openDome' | 'wait' | 'park' | 'closeDome' | 'closeCover' | 'warm'
 
 // How long a field asked for stays outlined, in milliseconds.
 const MARK_MS = 2500
@@ -108,7 +108,7 @@ const MARK_MS = 2500
 export type PlanEditorFocus = { readonly section: PlanSection; readonly field?: PlanField; readonly at: number } | { readonly targetId: string; readonly blockId?: string; readonly at: number }
 
 // Id of the collapsible section of each section a caller can ask to show.
-const SECTION_IDS: Readonly<Record<PlanSection, string>> = { start: 'sequencer.start', dither: 'sequencer.dither' }
+const SECTION_IDS: Readonly<Record<PlanSection, string>> = { start: 'sequencer.start', end: 'sequencer.end', dither: 'sequencer.dither' }
 
 // A deletion or a replacement that can still be undone: what it did, in a sentence, how to take it back from the plan as
 // it is then (putting back only what it removed, so every edit since stays), and where the row it changed was: among the
@@ -116,6 +116,8 @@ const SECTION_IDS: Readonly<Record<PlanSection, string>> = { start: 'sequencer.s
 interface Undo {
 	readonly label: string
 	readonly restore: (plan: SequencerPlan) => SequencerPlan
+	// Instant the undo is no longer offered, Unix milliseconds.
+	readonly expires: number
 	readonly targetId?: string
 	// Whether it replaced the target by an object, offered beside the search rather than among the blocks.
 	readonly replacement?: boolean
@@ -155,6 +157,7 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, fi
 	const target = plan.targets.find((each) => each.id === selected) ?? plan.targets[0]
 	const detailRef = useRef<HTMLDivElement>(null)
 	const startRef = useRef<HTMLDivElement>(null)
+	const endRef = useRef<HTMLDivElement>(null)
 	const ditherRef = useRef<HTMLDivElement>(null)
 	const [frame, width] = useFrameWidth()
 	const zone = useActiveTimeZone()
@@ -164,7 +167,7 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, fi
 	const autoFocus = triggers.autoFocus
 	const summaries = settingsSummaries(settings)
 	const set = (patch: Partial<SequencerPlan['settings']>) => onChange({ ...plan, settings: { ...settings, ...patch } })
-	const sectionRefs: Readonly<Record<PlanSection, RefObject<HTMLDivElement | null>>> = { start: startRef, dither: ditherRef }
+	const sectionRefs: Readonly<Record<PlanSection, RefObject<HTMLDivElement | null>>> = { start: startRef, end: endRef, dither: ditherRef }
 	// Whether anything in the plan runs Auto Focus: a trigger, a flip that refocuses, or an arrival step.
 	// Whether the settings are those the forms of the active profile give, so Copy from profile would change nothing.
 	const unchanged = changedParts(settings, profileSettings()).length === 0
@@ -214,7 +217,7 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, fi
 	// Applies a deletion or a replacement, said in a sentence, offering its undo where the row was: among the targets, or
 	// among the blocks of a target.
 	function remove(label: string, next: SequencerPlan, restore: Undo['restore'], targetId?: string, replacement = false) {
-		setUndo({ label, restore, ...(targetId !== undefined && { targetId }), ...(replacement && { replacement }) })
+		setUndo({ label, restore, expires: Date.now() + UNDO_MS, ...(targetId !== undefined && { targetId }), ...(replacement && { replacement }) })
 		onChange(next)
 	}
 
@@ -324,20 +327,30 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, fi
 				)}
 			</CollapsibleSection>
 
-			<CollapsibleSection id="sequencer.end" title="End" heading="h2" summary={endSummary}>
-				<div className="flex flex-col gap-1.5">
-					<Checkbox label="Park the mount" checked={end.park} onChange={(park) => onChange({ ...plan, end: { ...end, park } })} />
-					<Checkbox label="Close the dome or roof" checked={end.closeDome} onChange={(closeDome) => onChange({ ...plan, end: { ...end, closeDome } })} />
-					<Checkbox label="Take the matched flats" checked={end.matchedFlats} onChange={(matchedFlats) => onChange({ ...plan, end: { ...end, matchedFlats } })} />
-					<Checkbox label="Close the cover" checked={end.closeCover} onChange={(closeCover) => onChange({ ...plan, end: { ...end, closeCover } })} />
-					<StepRow field={end.warm && <NumberField label="" suffix="°C" required value={warming.target} min={-30} max={40} onChange={(target) => target !== undefined && set({ warming: { ...warming, target } })} />}>
-						<Checkbox label="Warm the camera" checked={end.warm} onChange={(warm) => onChange({ ...plan, end: { ...end, warm } })} />
-					</StepRow>
-				</div>
-				{end.matchedFlats && <Notice>Matched flats are taken after the dome closes, with the filters, binning, and settings of the lights of the run; the flat settings name {settings.flats.filters.length === 0 ? 'no filter' : settings.flats.filters.map((filter) => filter.filter).join(', ')}.</Notice>}
-			</CollapsibleSection>
+			<div ref={endRef} className="scroll-mt-2">
+				<CollapsibleSection id="sequencer.end" title="End" heading="h2" summary={endSummary}>
+					<div className="flex flex-col gap-1.5">
+						<div className={markClass(marked === 'park')}>
+							<Checkbox label="Park the mount" checked={end.park} onChange={(park) => onChange({ ...plan, end: { ...end, park } })} />
+						</div>
+						<div className={markClass(marked === 'closeDome')}>
+							<Checkbox label="Close the dome or roof" checked={end.closeDome} onChange={(closeDome) => onChange({ ...plan, end: { ...end, closeDome } })} />
+						</div>
+						<Checkbox label="Take the matched flats" checked={end.matchedFlats} onChange={(matchedFlats) => onChange({ ...plan, end: { ...end, matchedFlats } })} />
+						<div className={markClass(marked === 'closeCover')}>
+							<Checkbox label="Close the cover" checked={end.closeCover} onChange={(closeCover) => onChange({ ...plan, end: { ...end, closeCover } })} />
+						</div>
+						<div className={markClass(marked === 'warm')}>
+							<StepRow field={end.warm && <NumberField label="" suffix="°C" required value={warming.target} min={-30} max={40} onChange={(target) => target !== undefined && set({ warming: { ...warming, target } })} />}>
+								<Checkbox label="Warm the camera" checked={end.warm} onChange={(warm) => onChange({ ...plan, end: { ...end, warm } })} />
+							</StepRow>
+						</div>
+					</div>
+					{end.matchedFlats && <Notice>Matched flats are taken after the dome closes, with the filters, binning, and settings of the lights of the run; the flat settings name {settings.flats.filters.length === 0 ? 'no filter' : settings.flats.filters.map((filter) => filter.filter).join(', ')}.</Notice>}
+				</CollapsibleSection>
+			</div>
 
-			<div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-100 pt-3">
+			<div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
 				<SectionHeading as="h2">Settings of the tools</SectionHeading>
 				<ConfirmButton
 					title={`Replace the settings with those of ${profileName}?`}
@@ -350,6 +363,11 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, fi
 					Copy from profile
 				</ConfirmButton>
 			</div>
+			{filters === undefined && (
+				<div className="px-4 pt-2">
+					<Notice>The filter wheel of the setup is not known yet: filters are named by its slots until it is connected, and Copy from profile then takes their names.</Notice>
+				</div>
+			)}
 
 			<CollapsibleSection id="sequencer.autofocus" title="Auto Focus" heading="h2" summary={focusSummary} defaultOpen={focuses}>
 				<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
@@ -450,14 +468,18 @@ function StepRow({ field, children }: { readonly field?: ReactNode; readonly chi
 	)
 }
 
-// Line offering to take back a deletion, shown where the deleted row was.
+// Line offering to take back a deletion, shown where the deleted row was, with the seconds it is still offered.
 function UndoLine({ undo, onUndo }: { readonly undo: Undo; readonly onUndo: () => void }) {
+	const now = useNow(true, 1000)
+	const left = Math.max(0, Math.ceil((undo.expires - now) / 1000))
+
 	return (
 		<p className="m-0 flex flex-wrap items-baseline gap-x-2 px-2 text-sm leading-5 text-ink-200">
 			{undo.label}
 			<LinkButton className="text-ink-100 underline" onClick={onUndo}>
 				Undo
 			</LinkButton>
+			<span className="text-ink-300 tabular-nums">{left} s</span>
 		</p>
 	)
 }
@@ -476,7 +498,9 @@ function menuPoint(event: MouseEvent<HTMLElement>) {
 
 // Returns the index a row moves to for Alt+ArrowUp or Alt+ArrowDown, or undefined for another key.
 function reorderKey(event: KeyboardEvent, index: number) {
-	if (!event.altKey) return undefined
+	if (!event.altKey || event.defaultPrevented) return undefined
+	// Alt+Arrow inside a list control, such as the filter of a block, belongs to that control.
+	if (event.target instanceof Element && event.target.closest('[role=combobox], [role=listbox]')) return undefined
 	if (event.key === 'ArrowUp') return index - 1
 	if (event.key === 'ArrowDown') return index + 1
 	return undefined
@@ -800,7 +824,7 @@ function TargetDetail({ target, onChange, plan, onPlanChange, onRemove, undo, on
 			</div>
 			<SectionHeading className="pt-2">Blocks</SectionHeading>
 			<div className="flex flex-col gap-1">
-				<SegmentedControl label="Order mode" options={['sequential', 'roundRobin', 'balanced'] as const} value={target.ordering} format={(value) => ORDERING_LABELS[value]} onChange={(ordering) => onChange({ ordering })} />
+				<SegmentedControl label="Order mode" className="self-start" options={['sequential', 'roundRobin', 'balanced'] as const} value={target.ordering} format={(value) => ORDERING_LABELS[value]} onChange={(ordering) => onChange({ ordering })} />
 				<Notice>{ORDERING_TEXT[target.ordering]}</Notice>
 			</div>
 			<BlockList target={target} plan={plan} onPlanChange={onPlanChange} onRemove={onRemove} undo={undo} onUndo={onUndo} filters={filters} highlight={highlight} batched={batched} table={width >= (batched ? BLOCK_TABLE_WIDTH.withBatch : BLOCK_TABLE_WIDTH.withoutBatch)} />
@@ -893,7 +917,7 @@ function BlockList({ target, plan, onPlanChange, onRemove, undo, onUndo, filters
 		{ key: 'offset', label: 'Offset', numeric: true, className: 'w-24' },
 		{ key: 'readout', label: 'Readout', className: 'w-28' },
 		...(batched ? [{ key: 'batch', label: 'Batch', numeric: true, className: 'w-20' }] : []),
-		{ key: 'time', label: 'Time', numeric: true, className: 'w-24' },
+		{ key: 'time', label: 'Exposure time', numeric: true, className: 'w-28' },
 		{ key: 'menu', label: '', className: 'w-10' },
 	]
 

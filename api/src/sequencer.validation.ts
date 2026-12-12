@@ -76,6 +76,11 @@ export type SequencerIssueCode =
 	| 'filtersWithoutOffsets'
 	| 'redundantTemperatureFocus'
 	| 'outsideMountLimits'
+	| 'roofLeftOpen'
+	| 'coverLeftOpen'
+	| 'mountLeftUnparked'
+	| 'cameraLeftCold'
+	| 'flatsFilterMissing'
 
 // An error or a warning, meant for people, with what to do about it and what it is about.
 export interface SequencerIssue {
@@ -256,13 +261,21 @@ export function validateStart(input: SequencerValidationInput): SequencerValidat
 		if (!request.acknowledgements?.includes('noSafetySource')) error({ code: 'noSafetySource', message: 'The setup has an enclosure but no safety monitor or weather station', remedy: 'Acknowledge running without a safety source' })
 	}
 
-	if (input.unsafe?.state === 'recovering') error({ code: 'observatoryUnsafe', message: 'Safety is recovering: the observatory has not read safe for long enough yet', remedy: 'Start once Safety reads it safe', ...(input.unsafe.safeAt !== undefined && { until: input.unsafe.safeAt }) })
-	else if (input.unsafe) error({ code: 'observatoryUnsafe', message: 'Safety reads the observatory unsafe', remedy: 'Start once Safety reads it safe again' })
 	if (input.roofClosed && input.mount?.parked && plan.start.unpark && !plan.start.openDome) error({ code: 'roofClosed', message: 'The mount unparks only under an open roll-off roof, which the start of the plan does not open', remedy: 'Open the dome or roof in the Start of the plan' })
 
 	// Opening the observatory with the Sun up: the start opens it once its wait is over, or at once without a wait.
 	const opens = plan.start.openDome || plan.start.openCover
 	const at = input.windows.startAt ?? input.now
+
+	// Safety not safe now refuses a start that opens the observatory before it reads safe, and only warns of one that opens
+	// later or not at all: the run stops through Safety if it never does. An unsafe observatory has no time it reads safe.
+	if (input.unsafe) {
+		const { state, safeAt } = input.unsafe
+		const until = safeAt !== undefined ? { until: safeAt } : {}
+		const message = state === 'recovering' ? 'Safety is recovering: the observatory has not read safe for long enough yet' : 'Safety reads the observatory unsafe'
+		if (opens && (safeAt === undefined || at < safeAt)) error({ code: 'observatoryUnsafe', message: `${message}, and the start opens it${safeAt === undefined ? '' : ' before then'}`, remedy: 'Start once Safety reads it safe, or wait later in the Start of the plan', ...until })
+		else warn({ code: 'observatoryUnsafe', message: `${message}; the start opens the observatory only later, and the run stops if Safety still does not read it safe`, ...until })
+	}
 	const sunUp = (input.windows.sunset !== undefined && at < input.windows.sunset) || (input.windows.sunrise !== undefined && at >= input.windows.sunrise)
 
 	if (opens && sunUp) {
@@ -283,6 +296,21 @@ export function validateStart(input: SequencerValidationInput): SequencerValidat
 	if (active.length === 0) error({ code: 'nothingToDo', message: 'No enabled target has a block left to take', remedy: 'Enable a target, or reset its progress' })
 
 	// Warnings.
+	// What the start opens or changes that the end leaves so at dawn, unless Safety shuts it down.
+	const { start, end } = plan
+	if (start.openDome && !end.closeDome) warn({ code: 'roofLeftOpen', message: 'The start opens the dome or roof and the end does not close it', remedy: 'Close the dome or roof in the End of the plan' })
+	if (start.openCover && !end.closeCover) warn({ code: 'coverLeftOpen', message: 'The start opens the cover and the end does not close it', remedy: 'Close the cover in the End of the plan' })
+	if (start.unpark && !end.park) warn({ code: 'mountLeftUnparked', message: 'The start unparks the mount and the end does not park it', remedy: 'Park the mount in the End of the plan' })
+	if (start.cool && !end.warm) warn({ code: 'cameraLeftCold', message: 'The start cools the camera and the end does not warm it', remedy: 'Warm the camera in the End of the plan' })
+
+	// Matched flats take the settings the flats name for the filter of each light, else those of the first one named.
+	if (end.matchedFlats && plan.settings.flats.filters.length > 0) {
+		const named = new Set(plan.settings.flats.filters.map((entry) => filterKey(entry.filter)))
+		const missing = [...new Set(enabledBlocks(plan).flatMap(({ block }) => (block.filter !== undefined && !named.has(filterKey(block.filter)) ? [block.filter] : [])))]
+		if (missing.length > 0)
+			warn({ code: 'flatsFilterMissing', message: `The flat settings name no ${missing.join(', ')}: their flats take the settings of ${plan.settings.flats.filters[0].filter}`, remedy: 'Copy the settings from the profile once the wheel is connected, or set the flats of these filters in the profile' })
+	}
+
 	const nights = new Map(input.windows.targets.map((night) => [night.targetId, night]))
 
 	for (const target of active) {

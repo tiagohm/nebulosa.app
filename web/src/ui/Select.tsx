@@ -24,6 +24,18 @@ export interface SelectProps<T extends string> {
 // Largest height of the open list, in pixels (the max-h-88 default).
 export const LIST_MAX_HEIGHT = 352
 
+// Height of an option of the list, in pixels: its 8 px padding above and below and its 20 px line.
+const OPTION_HEIGHT = 36
+
+// Position of a list lifted out of the clipping ancestors of its trigger, such as the scrolling frame of a table: fixed in
+// the viewport against the trigger, in viewport pixels, at least as wide as it and as wide as its options.
+interface LiftedList {
+	readonly left: number
+	readonly minWidth: number
+	readonly top?: number
+	readonly bottom?: number
+}
+
 // Returns the vertical range, in viewport pixels, in which content around element is visible: the
 // viewport narrowed by every clipping ancestor, so a list opened near the edge of a scrolling panel
 // is not clipped by it. A panel that scrolls clips its content even while it fits and has nothing to
@@ -58,13 +70,17 @@ export function listPlacement(trigger: HTMLElement): { readonly up: boolean; rea
 	return { up, room: Math.max(120, (up ? above : below) - 12) }
 }
 
-// Select-only combobox (WAI-ARIA) with a custom listbox, so the open list matches the theme.
+// Select-only combobox (WAI-ARIA) with a custom listbox, so the open list matches the theme. Where the scrolling frame
+// around it, such as a table's, would clip the list to fewer rows than its options, the list is lifted out of it.
 export function Select<T extends string>({ label, options, value, onChange, className, format = String, disabledReason, disabled = false, group, title }: SelectProps<T>) {
 	const [open, setOpen] = useState(false)
 	const [active, setActive] = useState(-1)
 	const [up, setUp] = useState(false)
 	// Height available to the open list on its side, in pixels; undefined keeps the default maximum.
 	const [room, setRoom] = useState<number>()
+	// Where the open list stands when its trigger's clipping ancestors leave it less room than its options need; absent when
+	// it opens under or over its trigger inside them.
+	const [lifted, setLifted] = useState<LiftedList>()
 	const rootRef = useRef<HTMLDivElement>(null)
 	const triggerRef = useRef<HTMLButtonElement>(null)
 	const listRef = useRef<HTMLUListElement>(null)
@@ -76,8 +92,22 @@ export function Select<T extends string>({ label, options, value, onChange, clas
 
 		if (trigger) {
 			const placement = listPlacement(trigger)
-			setUp(placement.up)
-			setRoom(placement.room)
+			const wanted = Math.min(LIST_MAX_HEIGHT, options.length * OPTION_HEIGHT + 8)
+
+			if (placement.room >= wanted) {
+				setUp(placement.up)
+				setRoom(placement.room)
+				setLifted(undefined)
+			} else {
+				// Lifted out of what clips it: placed against the viewport alone.
+				const rect = trigger.getBoundingClientRect()
+				const below = window.innerHeight - rect.bottom
+				const above = rect.top
+				const liftUp = below < wanted && above > below
+				setUp(liftUp)
+				setRoom(Math.max(120, (liftUp ? above : below) - 12))
+				setLifted({ left: rect.left, minWidth: rect.width, ...(liftUp ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4 }) })
+			}
 		}
 
 		setActive(at)
@@ -175,6 +205,23 @@ export function Select<T extends string>({ label, options, value, onChange, clas
 		return () => document.removeEventListener('mousedown', handlePointerDown)
 	}, [open])
 
+	// A lifted list stands where its trigger was when it opened: a scroll of anything but the list, or a resize, closes it.
+	useEffect(() => {
+		if (!open || !lifted) return
+
+		function handleMove(e: Event) {
+			if (e.target instanceof Node && listRef.current?.contains(e.target)) return
+			setOpen(false)
+		}
+
+		window.addEventListener('scroll', handleMove, true)
+		window.addEventListener('resize', handleMove)
+		return () => {
+			window.removeEventListener('scroll', handleMove, true)
+			window.removeEventListener('resize', handleMove)
+		}
+	}, [open, lifted])
+
 	useEffect(() => {
 		if (open && active >= 0) listRef.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' })
 	}, [open, active])
@@ -200,8 +247,8 @@ export function Select<T extends string>({ label, options, value, onChange, clas
 					role="listbox"
 					tabIndex={-1}
 					hidden={!open}
-					style={room === undefined ? undefined : { maxHeight: Math.min(room, LIST_MAX_HEIGHT) }}
-					className={cn('absolute inset-x-0 z-20 m-0 box-border max-h-88 list-none overflow-y-auto overscroll-contain rounded-md border border-line-100 bg-base-200 p-1 text-sm leading-5 shadow-[0_12px_32px_rgb(0_0_0/0.45)]', up ? 'bottom-[calc(100%+4px)]' : 'top-[calc(100%+4px)]')}
+					style={{ ...(room !== undefined && { maxHeight: Math.min(room, LIST_MAX_HEIGHT) }), ...(lifted && { position: 'fixed', left: lifted.left, top: lifted.top, bottom: lifted.bottom, minWidth: lifted.minWidth, width: 'max-content', maxWidth: `calc(100vw - ${lifted.left + 8}px)` }) }}
+					className={cn('z-20 m-0 box-border max-h-88 list-none overflow-y-auto overscroll-contain rounded-md border border-line-100 bg-base-200 p-1 text-sm leading-5 shadow-[0_12px_32px_rgb(0_0_0/0.45)]', !lifted && 'absolute inset-x-0', !lifted && (up ? 'bottom-[calc(100%+4px)]' : 'top-[calc(100%+4px)]'))}
 				>
 					{options.map((option, index) => {
 						const reason = disabledReason?.(option)

@@ -366,3 +366,19 @@ export async function loadDraftWindows(plan: SequencerPlan, site: PlanningSite, 
 		return undefined
 	}
 }
+
+// Returns the messages of devices that are not ready gathered by what is wrong with them, one line each, such as "Not
+// connected: Main Camera, Mount" from "The Main Camera of the setup is not connected" and "The Mount of the setup is not
+// connected"; a message of another form stays as it is.
+export function deviceLines(messages: readonly string[]): string[] {
+	const byState = new Map<string, string[]>()
+	const others: string[] = []
+
+	for (const message of messages) {
+		const match = /^The (.+) of the setup (?:is )?(.+)$/.exec(message)
+		if (!match) others.push(message)
+		else byState.set(match[2], [...(byState.get(match[2]) ?? []), match[1]])
+	}
+
+	return [...byState.entries().map(([state, roles]) => `${state.replace(/^./, (letter) => letter.toUpperCase())}: ${roles.join(', ')}`), ...others]
+}

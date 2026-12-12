@@ -142,9 +142,9 @@ interface TargetProgressProps {
 // Columns of the progress of the blocks of a target; the numbers aligned to the end.
 const BLOCK_COLUMNS = ['Filter', { key: 'exposure', label: 'Exposure', numeric: true }, { key: 'binning', label: 'Bin', numeric: true }, { key: 'acquired', label: 'Acquired', numeric: true }, { key: 'bar', label: '', className: 'w-32' }, 'Last frame', { key: 'reset', label: '' }] as const
 
-// Returns the frames of a block acquired of those wanted, and those rejected when any was: "3 / 10", "3 / 10 · 1 rejected".
+// Returns the frames of a block acquired of those wanted, and those rejected when any was: "3 of 10", "3 of 10 · 1 rejected".
 function framesText(block: SequencerBlock, acquired: number, accepted: number) {
-	return `${acquired} / ${block.count}${accepted < acquired ? ` · ${acquired - accepted} rejected` : ''}`
+	return `${acquired} of ${block.count}${accepted < acquired ? ` · ${acquired - accepted} rejected` : ''}`
 }
 
 // Progress of the blocks of a target.

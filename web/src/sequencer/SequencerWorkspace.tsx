@@ -3,6 +3,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { downloadText } from '../download'
 import { controlRuntime } from '../equipment-control/control'
+import { setupDarkFilter } from '../equipment/darkfilter'
 import { roleDevice } from '../equipment/equipment'
 import { filterSlotName } from '../equipment/filterslots'
 import { useWatchedDevices } from '../equipment/useEquipment'
@@ -199,6 +200,13 @@ export function SequencerWorkspace() {
 		return slots ? Array.from({ length: slots.count }, (_, slot) => filterSlotName(slots, slot)) : undefined
 	}
 
+	// Slots a block can take its lights through: those of the wheel but the dark filter of the setup, which a start refuses;
+	// undefined while the wheel is not known.
+	function lightFilters() {
+		const dark = setupDarkFilter(profile)?.name.trim().toLowerCase()
+		return slotNames()?.filter((name) => name.trim().toLowerCase() !== dark)
+	}
+
 	function open(id?: string) {
 		navigate(routeState, id === undefined ? { workspace: 'sequencer' } : { workspace: 'sequencer', plan: id })
 	}
@@ -242,6 +250,13 @@ export function SequencerWorkspace() {
 	function showTarget(targetId: string, blockId?: string) {
 		setView('plan')
 		setFocus({ targetId, blockId, at: Date.now() })
+	}
+
+	// Makes the draft's start wait until a local time of the site (HH:mm), such as the first window, and shows that wait.
+	function waitUntil(notBefore: string) {
+		if (!draft) return
+		setDraft({ ...draft, start: { ...draft.start, waitUntil: { ...draft.start.waitUntil, notBefore } } })
+		showSection('start', 'wait')
 	}
 
 	// Shows a section of the editor, and points at a field of it when given.
@@ -339,7 +354,8 @@ export function SequencerWorkspace() {
 					value={planId}
 					format={(id) => {
 						const last = lastRunOf(state, id)
-						return `${state.plans.find((plan) => plan.id === id)?.name ?? 'Plan'}${last ? ` · ${runBadge(last).label}` : ''}`
+						const badge = id === planId && dirty ? 'Unsaved' : last && runBadge(last).label
+						return `${state.plans.find((plan) => plan.id === id)?.name ?? 'Plan'}${badge ? ` · ${badge}` : ''}`
 					}}
 					onChange={(id) => open(id)}
 					title="Plan shown"
@@ -368,6 +384,7 @@ export function SequencerWorkspace() {
 						shownRunId={shownRunId}
 						onShowTarget={showTarget}
 						onShowSection={showSection}
+						onWaitUntil={waitUntil}
 						onShowProgress={() => setView('progress')}
 						onOpenRun={openRun}
 						reported={view === 'progress' && panel.docked}
@@ -426,7 +443,7 @@ export function SequencerWorkspace() {
 									onChange={setDraft}
 									windows={editorWindows}
 									windowsPending={windowsPending}
-									filters={slotNames()}
+									filters={lightFilters()}
 									focus={focus}
 									running={isRunning}
 									profileName={profile.name}
@@ -483,11 +500,11 @@ export function SequencerWorkspace() {
 				</ModalActions>
 			</Modal>
 			<Modal open={leaving !== undefined} onClose={() => setLeaving(undefined)} title={`Leave ${detail?.plan.name ?? 'the plan'} with unsaved edits?`} className="max-w-md">
-				<p className="m-0">The edits were not saved. Leaving discards them, unless you save them first.</p>
+				<p className="m-0">{edits.length === 0 ? 'The edits were not saved.' : `These edits were not saved: ${edits.length === 1 ? edits[0] : `${edits.slice(0, -1).join(', ')}, and ${edits.at(-1)}`}.`} Leaving discards them, unless you save them first.</p>
 				<ModalActions>
 					<Button
-						variant="secondary"
-						className="mr-auto text-danger"
+						variant="danger"
+						className="mr-auto"
 						onClick={() => {
 							const proceed = leaving
 							setLeaving(undefined)

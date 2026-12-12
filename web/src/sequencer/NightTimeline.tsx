@@ -101,9 +101,9 @@ function hourTicks(start: number, end: number, zone: string, step: number): { re
 
 // Classes of the window of a lane, by how a run sees its target.
 const LANE_FILL: Readonly<Record<NonNullable<TimelineLane['state']>, string>> = {
-	planned: 'bg-ink-200',
+	planned: 'bg-ink-300',
 	current: 'bg-accent',
-	done: 'bg-ink-300/60',
+	done: 'bg-ink-300/50',
 	off: 'bg-ink-300/30',
 }
 
@@ -169,7 +169,7 @@ export function NightTimeline({ windows, lanes, zone, now, startAt, onSelect, ch
 					const trackCell = side ? { gridRow: index + 2, gridColumn: 2 } : { gridRow: index * 2 + 3, gridColumn: 1 }
 					return (
 						<Fragment key={lane.id}>
-							<span style={nameCell} className={cn('truncate', !side && index > 0 && 'pt-1', state === 'current' ? 'text-accent' : state === 'planned' ? 'text-ink-100' : 'text-ink-300')}>
+							<span style={nameCell} title={lane.name} className={cn('truncate', !side && index > 0 && 'pt-1', state === 'current' ? 'text-accent' : state === 'planned' ? 'text-ink-100' : 'text-ink-300')}>
 								{lane.name}
 							</span>
 							<Track
@@ -201,7 +201,7 @@ export function NightTimeline({ windows, lanes, zone, now, startAt, onSelect, ch
 			</div>
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-ink-300">
 				<LegendMark className="h-2 w-3 border border-ink-200 bg-ink-300/20">window</LegendMark>
-				<LegendMark className="h-3 w-3 bg-ink-200">imaged</LegendMark>
+				<LegendMark className="h-3 w-3 bg-ink-300">imaged</LegendMark>
 				{lanes.some((lane) => lane.state === 'current') && <LegendMark className="h-3 w-3 bg-accent">imaging now</LegendMark>}
 				<LegendMark className="h-3 w-3 bg-line-200">daylight</LegendMark>
 				<LegendMark className="h-3 w-3 bg-base-300">twilight</LegendMark>

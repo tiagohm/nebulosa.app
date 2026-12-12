@@ -1,5 +1,5 @@
 import type { SequencerNightWindows, SequencerPlan, SequencerProgressLoss } from 'api'
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { downloadText } from '../download'
 import { controlRuntime } from '../equipment-control/control'
@@ -35,7 +35,7 @@ import { dithersFromProfile, settingsFromProfile } from './settings'
 // header instead, so the editor keeps the room of its block table, and New and Import join the menu of the plan. The plan
 // shown is in the middle, edited in its editor or followed in its Progress view, which are kept apart; a plan that ran
 // opens on its Progress, which leads with its run, or with a run chosen in the history. The header saves (also with
-// Ctrl+S or Cmd+S anywhere in the workspace; on a phone the Save button stays out of the menu while there are edits) and
+// Ctrl+S or Cmd+S anywhere in the workspace; on a phone Save, Revert while there are edits, and the menu stay in the header) and
 // reverts the draft, and its menu duplicates, exports, or deletes the plan; where the Run panel is a drawer, its button is
 // named Run. The Run panel beside them validates, starts, and stops the runs, draws the night only while the editor does
 // not, and asks the editor to show the part of the plan a problem is about. The editor works on a draft saved
@@ -348,14 +348,14 @@ export function SequencerWorkspace() {
 	const saved = savedAt?.planId === planId && !dirty ? savedAt : undefined
 	const saveButton = editing && (
 		<>
-			{saved && <span className="self-center text-xs leading-4 whitespace-nowrap text-ink-300 tabular-nums">Saved {formatClockTime(saved.at, zone)}</span>}
+			{saved && !narrow && <span className="self-center text-xs leading-4 whitespace-nowrap text-ink-300 tabular-nums">Saved {formatClockTime(saved.at, zone)}</span>}
 			<Button disabled={!dirty} title={dirty ? 'Save (Ctrl+S)' : 'No edits to save'} onClick={() => void save()}>
 				Save
 			</Button>
 		</>
 	)
 
-	// Revert, beside Save: in the header's actions on wide screens, in its context row on narrow ones while there are edits.
+	// Revert, beside Save in the header's actions: always on wide screens, only while there are edits on narrow ones.
 	const revertButton = editing && (
 		<ConfirmButton title={`Discard the edits of ${detail.plan.name}?`} message={revertMessage} confirmLabel="Discard" destructive disabled={!dirty} tooltip={dirty ? undefined : 'No edits to revert'} onConfirm={() => take(detail)}>
 			Revert
@@ -372,31 +372,18 @@ export function SequencerWorkspace() {
 
 	const actions = (
 		<>
-			{!narrow && saveButton}
-			{!narrow && revertButton}
-			{narrow ? (
-				planItems.map((item) => (
-					<Fragment key={item.label}>
-						{item.danger && <div className="border-t border-line-100" />}
-						<Button variant="secondary" className={item.danger ? 'text-danger' : undefined} disabled={item.disabledReason !== undefined} title={item.disabledReason} onClick={() => void item.onSelect()}>
-							{item.label}
-						</Button>
-					</Fragment>
-				))
-			) : (
-				<IconButton icon="more" label="Plan actions" pressed={menu !== undefined} onClick={openMenu} />
-			)}
+			{saveButton}
+			{(!narrow || dirty) && revertButton}
+			<IconButton icon="more" label="Plan actions" pressed={menu !== undefined} onClick={openMenu} />
 		</>
 	)
 
 	const views = detail && <SegmentedControl options={['plan', 'progress'] as const} value={view} format={(value) => VIEW_LABELS[value]} onChange={setView} />
 	const context = (
 		<>
-			{compact && planId !== undefined && state.plans.length > 0 && <Select options={state.plans.map((plan) => plan.id)} value={planId} format={(id) => state.plans.find((plan) => plan.id === id)?.name ?? 'Plan'} onChange={(id) => open(id)} title="Plan shown" />}
+			{compact && planId !== undefined && state.plans.length > 0 && <Select className="min-w-28" options={state.plans.map((plan) => plan.id)} value={planId} format={(id) => state.plans.find((plan) => plan.id === id)?.name ?? 'Plan'} onChange={(id) => open(id)} title="Plan shown" />}
 			{compact && planId !== undefined && planBadge(planId)}
 			{views}
-			{narrow && saveButton}
-			{narrow && dirty && revertButton}
 		</>
 	)
 
@@ -406,6 +393,7 @@ export function SequencerWorkspace() {
 			title="Sequencer"
 			context={context}
 			actions={actions}
+			compactActions
 			panelState={panel}
 			panel={{
 				title: 'Run',

@@ -190,11 +190,12 @@ export function endStepsOf(plan: Pick<SequencerPlan, 'end' | 'settings'>): strin
 	return steps
 }
 
-// Returns what the windows of a plan depend on, as text: its targets with their position and limits, and the wait of its
-// start. Two plans with the same key have the same windows, so an editor asks for the windows of its draft only once the
-// key differs from the saved plan's.
+// Returns what the windows of a plan depend on, as text: the wait of its start, and its targets with their position, limits,
+// arrival steps, and the blocks that set the time each needs (their switch, count, exposure, and batch). Two plans with
+// the same key have the same windows, so an editor asks for the windows of its draft only once the key differs from the
+// saved plan's.
 export function windowKey(plan: Pick<SequencerPlan, 'targets' | 'start'>) {
-	return JSON.stringify([plan.start.waitUntil ?? null, plan.targets.map((target) => [target.id, target.enabled, target.rightAscension, target.declination, target.window])])
+	return JSON.stringify([plan.start.waitUntil ?? null, plan.targets.map((target) => [target.id, target.enabled, target.rightAscension, target.declination, target.window, target.onArrival, target.blocks.map((block) => [block.id, block.enabled, block.count, block.exposure, block.batch])])])
 }
 
 // Returns the instant (Unix milliseconds) a run of a plan started at now would open the dome, the roof, or the cover with
@@ -295,6 +296,25 @@ export function restoreBlock(plan: SequencerPlan, targetId: string, block: Seque
 	}
 }
 
+// Returns what changed between the blocks of a target as saved and as drafted, in words named by the target: blocks added
+// or deleted, counted, then that the rest were reordered or changed; empty when they are the same.
+function blockChanges(saved: readonly SequencerBlock[], draft: readonly SequencerBlock[], name: string): string[] {
+	const savedIds = new Set(saved.map((block) => block.id))
+	const draftIds = new Set(draft.map((block) => block.id))
+	const added = draft.filter((block) => !savedIds.has(block.id)).length
+	const deleted = saved.filter((block) => !draftIds.has(block.id)).length
+	const kept = (blocks: readonly SequencerBlock[], ids: ReadonlySet<string>) => blocks.filter((block) => ids.has(block.id))
+	const before = kept(saved, draftIds)
+	const after = kept(draft, savedIds)
+	const changes: string[] = []
+	const count = (n: number) => (n === 1 ? 'a block' : `${n} blocks`)
+	if (added > 0) changes.push(`added ${count(added)} to ${name}`)
+	if (deleted > 0) changes.push(`deleted ${count(deleted)} of ${name}`)
+	if (before.map((block) => block.id).join() !== after.map((block) => block.id).join()) changes.push(`reordered the blocks of ${name}`)
+	if (after.some((block) => JSON.stringify(block) !== JSON.stringify(before.find((each) => each.id === block.id)))) changes.push(`changed the blocks of ${name}`)
+	return changes
+}
+
 // Returns what a draft changed of the plan as saved, in words, the edits Revert discards, such as "added M 42",
 // "reordered the targets", "edited 47 Tuc", "changed the start"; empty when they are the same.
 export function draftChanges(saved: SequencerPlan, draft: SequencerPlan): string[] {
@@ -310,7 +330,10 @@ export function draftChanges(saved: SequencerPlan, draft: SequencerPlan): string
 	if (!same(kept(saved.targets, draftIds), kept(draft.targets, savedIds))) changes.push('reordered the targets')
 	for (const target of draft.targets) {
 		const before = saved.targets.find((each) => each.id === target.id)
-		if (before && !same(before, target)) changes.push(`edited ${before.name === target.name ? target.name : `${before.name} (now ${target.name})`}`)
+		if (!before || same(before, target)) continue
+		const name = before.name === target.name ? target.name : `${before.name} (now ${target.name})`
+		changes.push(...blockChanges(before.blocks, target.blocks, name))
+		if (!same({ ...before, blocks: [] }, { ...target, blocks: [] })) changes.push(`edited ${name}`)
 	}
 	if (!same(saved.start, draft.start)) changes.push('changed the start')
 	if (!same(saved.end, draft.end)) changes.push('changed the end')

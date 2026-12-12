@@ -3,7 +3,7 @@ import { cn } from 'cn'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { controlRuntime } from '../equipment-control/control'
-import { deviceState, openEquipmentSetup, roleDevice } from '../equipment/equipment'
+import { deviceState, openEquipmentSetup, roleDevice, switchSetup } from '../equipment/equipment'
 import { useWatchedDevices } from '../equipment/useEquipment'
 import { formatClockTime, formatSpan, formatTimeUntil, formatZonedDateTime } from '../format'
 import { useActiveSite, useActiveTimeZone } from '../location/useLocation'
@@ -124,7 +124,7 @@ interface RemedyAction {
 	readonly run: () => void
 }
 
-// Step a wait for Safety's safe time is rounded up to, in milliseconds: five minutes, a margin past its recovery.
+// Margin a wait for Safety's safe time adds to it, in milliseconds: five minutes past its recovery.
 const SAFE_WAIT_STEP = 300_000
 
 // Words of what a run left opened or changed, as its report says them.
@@ -157,10 +157,11 @@ const REVALIDATE_DELAY_MS = 1500
 // the time too: a window closes, nothing is left to take tonight.
 const REPORT_MAX_AGE_MS = 300_000
 
-// Tonight and Start of a plan with the active profile and site, under the live verdict of its check: the saved plan is
-// checked once shown, again when the Equipment Setup closes, since most remedies are made there, shortly after a device
-// connects or disconnects, the mount parks or unparks, Safety arms or disarms, or the site changes, when the tab is seen
-// again, and every few minutes, so the report never says Ready about a world that changed. A start accepted is reported.
+// The live verdict of the check of a plan with the active profile and site, and Start beside it, then Tonight: the saved
+// plan is checked once shown, again when the Equipment Setup closes, since most remedies are made there, shortly after a
+// device connects or disconnects, the mount parks or unparks, the dome, roof, or cover opens or closes, Safety arms or
+// changes state, or the site changes, at once when an acknowledgement is given or taken back, when the tab is seen again,
+// and every few minutes, so the report never says Ready about a world that changed. A start accepted is reported.
 function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onWaitUntil, onSetStep, onShowProgress, onStarted }: StartFormProps) {
 	const profile = activeProfile(useSnapshot(profileState))
 	const site = useActiveSite()
@@ -178,18 +179,23 @@ function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onWai
 	const setupWasOpen = useRef(setupOpen)
 	// Why the plan cannot be checked nor started, in words; absent when it can.
 	const blocked = !site ? 'Choose an observing site first' : dirty ? 'Save the plan first: a run takes the plan as saved' : undefined
-	// What a check depends on beyond the plan: which devices are connected, whether the mount is parked, which observatories
-	// Safety arms and whether they read safe, the site, and what the operator acknowledged.
-	const setupMount = roleDevice(activeSetup(profile), 'MOUNT', watched)
+	// What a check depends on beyond the plan: which devices are connected, whether the mount is parked, whether the dome or
+	// roof and the cover are open, the state of each observatory Safety arms, and the site.
+	const setup = activeSetup(profile)
+	const setupMount = roleDevice(setup, 'MOUNT', watched)
+	const setupDome = roleDevice(setup, 'DOME', watched)
+	const setupCover = roleDevice(setup, 'COVER', watched)
 	const parked = setupMount ? control.states.mount[setupMount.id]?.parked : undefined
+	const dome = setupDome ? control.states.dome[setupDome.id] : undefined
 	const world = JSON.stringify([
 		watched.devices.map((device) => `${device.id}:${device.connected}`),
 		parked,
+		dome && [dome.parked, dome.shutterState],
+		setupCover ? control.states.cover[setupCover.id]?.parked : undefined,
 		Object.values(arms)
-			.map((arm) => `${arm.armId}:${arm.safe}`)
+			.map((arm) => `${arm.armId}:${arm.state}`)
 			.sort(),
 		site?.name,
-		acknowledged,
 	])
 	const refused = received !== undefined && received.report.errors.length > 0
 	// Why Start is not offered: the plan cannot be checked, no verdict arrived yet, or the last one refuses it. Start goes
@@ -252,6 +258,12 @@ function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onWai
 		return () => clearTimeout(timer)
 	}, [blocked === undefined, world])
 
+	// Validates again at once when the operator gives or takes back an acknowledgement, which only the check can answer.
+	useEffect(() => {
+		if (blocked || received === undefined) return
+		void validate()
+	}, [acknowledged])
+
 	// Validates again once the Equipment Setup closes, where most remedies are made.
 	useEffect(() => {
 		if (setupWasOpen.current && !setupOpen && !blocked) void validate()
@@ -273,6 +285,17 @@ function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onWai
 	// for; absent when none is imaged or the windows are not known.
 	const firstWindow = windows[detail.plan.id]?.targets.find((night) => night.scheduled)?.scheduled?.start
 
+	// Whether every device not ready is only disconnected, which connecting the setup answers without the Equipment Setup.
+	const disconnectedOnly = (received?.report.errors ?? []).filter((issue) => issue.code === 'roleMissing').every((issue) => issue.message.endsWith('is not connected'))
+
+	// Remedy of a wait until an instant (Unix milliseconds) of the site's day, said with why: the wait to set, or, once the plan
+	// as saved already waits until then, the way to it.
+	function waitActions(time: number, why: string): RemedyAction[] {
+		const clock = formatClockTime(time, zone)
+		if (detail.plan.start.waitUntil?.notBefore === clock) return [{ label: 'Show the wait', run: () => onShowSection('start', 'wait') }]
+		return [{ label: `Wait until ${clock}${why}`, run: () => onWaitUntil(clock) }]
+	}
+
 	// Buttons of the remedies of a problem: a change of the draft that answers it (then shown, to be saved), the places it is
 	// made, the part of the plan it is about, or checking again.
 	function remedyActions(issue: SequencerIssue): readonly RemedyAction[] {
@@ -284,7 +307,7 @@ function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onWai
 			case 'stale':
 				return [{ label: 'Check again', run: () => void validate() }]
 			case 'roleMissing':
-				return [{ label: 'Open the Equipment Setup', run: () => openEquipmentSetup(deviceState) }]
+				return [...(disconnectedOnly ? [{ label: 'Connect them', run: () => void switchSetup(deviceState, activeSetup(profile), true) }] : []), { label: 'Open the Equipment Setup', run: () => openEquipmentSetup(deviceState) }]
 			case 'noTemperatureSource':
 			case 'filtersWithoutOffsets':
 				return [{ label: 'Open the Equipment Setup', run: () => openEquipmentSetup(deviceState, 'relations') }]
@@ -295,7 +318,7 @@ function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onWai
 			case 'roofClosed':
 				return [{ label: 'Open it in the start', run: () => onSetStep({ section: 'start', field: 'openDome' }) }]
 			case 'sunUpOpening':
-				return [...(firstWindow === undefined ? [] : [{ label: `Wait until ${formatClockTime(firstWindow, zone)}, the first window`, run: () => onWaitUntil(formatClockTime(firstWindow, zone)) }]), { label: 'Show the wait', run: () => onShowSection('start', 'wait') }]
+				return firstWindow === undefined ? [{ label: 'Show the wait', run: () => onShowSection('start', 'wait') }] : waitActions(firstWindow, ', the first window')
 			case 'roofLeftOpen':
 				return [{ label: 'Close it in the end', run: () => onSetStep({ section: 'end', field: 'closeDome' }) }]
 			case 'coverLeftOpen':
@@ -309,17 +332,9 @@ function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onWai
 			case 'safetyNotArmed':
 				return [openSafety]
 			case 'observatoryUnsafe': {
-				// Safety's safe time, rounded up to the next SAFE_WAIT_STEP, as a wait of the start that opens only after it.
-				const wait = issue.until === undefined ? undefined : Math.ceil(issue.until / SAFE_WAIT_STEP) * SAFE_WAIT_STEP
-				return [
-					...(wait === undefined
-						? []
-						: [
-								{ label: `Wait until ${formatClockTime(wait, zone)}`, run: () => onWaitUntil(formatClockTime(wait, zone)) },
-								{ label: 'Show the wait', run: () => onShowSection('start', 'wait') },
-							]),
-					openSafety,
-				]
+				// SAFE_WAIT_STEP past Safety's safe time, to the minute, as a wait of the start that opens only after it.
+				const wait = issue.until === undefined ? undefined : Math.ceil((issue.until + SAFE_WAIT_STEP) / 60_000) * 60_000
+				return [...(wait === undefined ? [] : waitActions(wait, `, at least ${SAFE_WAIT_STEP / 60_000} min after it reads safe`)), openSafety]
 			}
 			case 'flipMonitorDisabled':
 				return [{ label: 'Open Meridian Flip', run: () => navigate(routeState, { workspace: 'tools', tool: 'meridian-flip' }) }]
@@ -341,14 +356,13 @@ function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onWai
 				<DataRow label="Site">{site?.name ?? 'None'}</DataRow>
 			</DataList>
 			{!site && <Notice warning>Choose an observing site in the top bar: the windows of the targets depend on it.</Notice>}
-			<Tonight detail={detail} zone={zone} timeline={timeline} heading={dirty ? 'Tonight, as saved' : 'Tonight'} />
 			<ValidationReport
 				received={received}
 				checking={checking}
 				zone={zone}
 				dirty={dirty}
 				acknowledged={acknowledged}
-				onAcknowledge={(acknowledgement, on) => setAcknowledged(on ? [...acknowledged, acknowledgement] : acknowledged.filter((each) => each !== acknowledgement))}
+				onAcknowledge={(acknowledgement, on) => setAcknowledged(on ? [...new Set([...acknowledged, acknowledgement])] : acknowledged.filter((each) => each !== acknowledgement))}
 				remedyActions={remedyActions}
 				actions={
 					<div className="flex flex-wrap gap-2">
@@ -366,6 +380,7 @@ function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onWai
 				{dirty && <Notice warning>Save the plan first: a run takes the plan as saved.</Notice>}
 				{error && <Notice error>{error}</Notice>}
 			</ValidationReport>
+			<Tonight detail={detail} zone={zone} timeline={timeline} heading={dirty ? 'Tonight, as saved' : 'Tonight'} />
 		</div>
 	)
 }
@@ -411,7 +426,7 @@ function Tonight({ detail, zone, timeline, heading = 'Tonight', run }: TonightPr
 	const latest = Math.max(...lanes.flatMap((lane) => (lane.state !== 'done' && lane.scheduled ? [lane.scheduled.end] : [])))
 	const first = lanes.find((lane) => lane.scheduled)?.scheduled
 	// The wait for the first target imaged, after the start steps, when it opens later than the start ends its wait.
-	const firstWait = first && first.start > (night.startAt ?? now) + 60_000 ? `waits for ${lanes.find((lane) => lane.scheduled)!.name}, ${formatClockTime(first.start, zone)}` : undefined
+	const firstWait = first && first.start > (night.startAt ?? now) + 60_000 ? `Wait for ${lanes.find((lane) => lane.scheduled)!.name}, ${formatClockTime(first.start, zone)}` : undefined
 	const startText =
 		[...start, firstWait]
 			.filter((part) => part !== undefined)
@@ -469,7 +484,7 @@ function Tonight({ detail, zone, timeline, heading = 'Tonight', run }: TonightPr
 					{left.length > 0 && <span className={TONE_TEXT.warning}>{`, and ${left.join(', ')}`}</span>}
 				</li>
 			</ul>
-			<p className="m-0 text-xs leading-4 text-pretty text-ink-300">{`Times count ${night.overhead} s per frame beyond its exposure, and the arrival at each target: the slew, and its centering, guiding, and Auto Focus when asked.`}</p>
+			<p className="m-0 text-xs leading-4 text-pretty text-ink-300">{`Times include ${night.overhead} s per frame and each target's arrival.`}</p>
 		</div>
 	)
 }
@@ -571,7 +586,7 @@ export function ValidationReport({ received, checking, zone, dirty, acknowledged
 										))}
 									</span>
 								)}
-								{acknowledgement && report?.acknowledgements.includes(acknowledgement) && <Checkbox label={ACKNOWLEDGEMENTS[acknowledgement].label} checked={false} onChange={(on) => onAcknowledge(acknowledgement, on)} />}
+								{acknowledgement && report?.acknowledgements.includes(acknowledgement) && <Checkbox label={ACKNOWLEDGEMENTS[acknowledgement].label} checked={acknowledged.includes(acknowledgement)} onChange={(on) => onAcknowledge(acknowledgement, on)} />}
 							</li>
 						)
 					})}
@@ -858,8 +873,8 @@ export function StopRunButton({ run }: StopRunButtonProps) {
 	return (
 		<div className="flex flex-col gap-1">
 			<div>
-				<Button variant="danger" onClick={() => setStopping(true)} disabled={run.state === 'stopping'} title={run.state === 'stopping' ? 'The run is stopping' : undefined}>
-					Stop
+				<Button variant="secondary" className="text-danger" onClick={() => setStopping(true)} disabled={run.state === 'stopping'}>
+					{run.state === 'stopping' ? 'Stopping' : 'Stop'}
 				</Button>
 			</div>
 			{error && <Notice error>{error}</Notice>}
@@ -924,7 +939,7 @@ function History({ planId, shownRunId, onOpenRun }: HistoryProps) {
 	if (rows.length === 0) return null
 	// Run whose report the Progress view shows, when it is one of the history.
 	const marked = shownRunId
-	// Minutes two runs started in, whose rows show their seconds to tell them apart.
+	// Minutes two runs started in: once any is shared, every row shows its seconds, so the runs tell apart and the column aligns.
 	const minutes = rows.map((row) => formatZonedDateTime(row.startedAt, zone, false))
 	const shared = new Set(minutes.filter((minute, index) => minutes.indexOf(minute) !== index))
 
@@ -941,7 +956,7 @@ function History({ planId, shownRunId, onOpenRun }: HistoryProps) {
 							className={cn('flex w-full cursor-pointer flex-col rounded-md border-0 px-2 py-1 text-left font-mono text-inherit focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent', row.runId === marked ? 'bg-accent-subtle' : 'bg-transparent hover:bg-base-300')}
 						>
 							<span className="flex w-full flex-wrap items-baseline justify-between gap-x-3 tabular-nums">
-								<span className={row.runId === marked ? 'text-accent' : 'text-ink-300'}>{formatZonedDateTime(row.startedAt, zone, shared.has(formatZonedDateTime(row.startedAt, zone, false)))}</span>
+								<span className={row.runId === marked ? 'text-accent' : 'text-ink-300'}>{formatZonedDateTime(row.startedAt, zone, shared.size > 0)}</span>
 								<span className="ml-auto text-right text-ink-100">
 									<span className={TONE_TEXT[RUN_STATE_TONES[row.state]]}>{RUN_STATE_LABELS[row.state]}</span> · {row.summary?.frames ?? 0} {row.summary?.frames === 1 ? 'frame' : 'frames'}
 								</span>

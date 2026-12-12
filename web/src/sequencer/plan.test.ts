@@ -173,3 +173,22 @@ test('what the end leaves open of the start is said', () => {
 	expect(leftOpen({ start, end: { park: true, closeCover: false, closeDome: false, matchedFlats: false, warm: false } })).toEqual(['the dome or roof stays open', 'the camera stays cold'])
 	expect(leftOpen({ start, end: { park: true, closeCover: false, closeDome: true, matchedFlats: false, warm: true } })).toEqual([])
 })
+
+test('the windows of a draft are asked again when its blocks or arrival steps change', () => {
+	const target = { ...newTarget('A'), blocks: [newBlock('L')] }
+	const plan = { ...newPlan('Plan', SETTINGS), targets: [target] }
+	const block = target.blocks[0]
+	expect(windowKey(plan)).not.toBe(windowKey(updateBlock(plan, target.id, block.id, { count: block.count + 30 })))
+	expect(windowKey(plan)).not.toBe(windowKey(updateBlock(plan, target.id, block.id, { enabled: false })))
+	expect(windowKey(plan)).not.toBe(windowKey(updateTarget(plan, target.id, { onArrival: { ...target.onArrival, autoFocus: !target.onArrival.autoFocus } })))
+	expect(windowKey(plan)).toBe(windowKey(updateBlock(plan, target.id, block.id, { gain: 100 })))
+})
+
+test('the changes of a draft name what happened to the blocks', () => {
+	const a = { ...newTarget('A'), blocks: [newBlock('L'), newBlock('R')] }
+	const saved = { ...newPlan('Plan', SETTINGS), targets: [a] }
+	const extra = newBlock('G')
+	const draft = { ...saved, targets: [{ ...a, blocks: [{ ...a.blocks[1], count: 40 }, a.blocks[0], extra] }] }
+	expect(draftChanges(saved, draft)).toEqual(['added a block to A', 'reordered the blocks of A', 'changed the blocks of A'])
+	expect(draftChanges(saved, { ...saved, targets: [{ ...a, name: 'B' }] })).toEqual(['edited A (now B)'])
+})

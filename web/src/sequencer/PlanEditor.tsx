@@ -26,6 +26,7 @@ import { TextInput } from '../ui/TextInput'
 import { useNow } from '../useNow'
 import { NightTimeline } from './NightTimeline'
 import {
+	leftOpen,
 	applyToFilter,
 	copyBlocks,
 	duplicateBlock,
@@ -180,7 +181,9 @@ export function PlanEditor({ plan, revision, onChange, windows, windowsPending =
 	const unchanged = changedParts(settings, profileSettings()).length === 0
 	// What each section does, in a line, shown beside its heading while it is folded.
 	const startSummary = startStepsOf(plan).join(' · ') || 'Nothing before the first target'
-	const endSummary = endStepsOf(plan).join(' · ') || 'Nothing after the last target'
+	// What the start opens or changes that the end leaves so, which the End says.
+	const left = leftOpen(plan)
+	const endSummary = [endStepsOf(plan).join(' · ') || 'Nothing after the last target', ...(left.length > 0 ? [left.join(', ')] : [])].join(' · ')
 	const focusTriggers = [
 		autoFocus.afterFrames !== undefined && `every ${autoFocus.afterFrames} frames`,
 		autoFocus.afterMinutes !== undefined && `every ${autoFocus.afterMinutes} min`,
@@ -353,6 +356,7 @@ export function PlanEditor({ plan, revision, onChange, windows, windowsPending =
 
 			<div ref={endRef} className="scroll-mt-2">
 				<CollapsibleSection id="sequencer.end" title="End" heading="h2" summary={endSummary}>
+					{left.length > 0 && <Notice warning>{`After the last target ${left.join(', ')}: the start does it and the end does not undo it.`}</Notice>}
 					<div className="flex flex-col gap-1.5">
 						<div className={markClass(marked === 'park')}>
 							<Checkbox label="Park the mount" checked={end.park} onChange={(park) => onChange({ ...plan, end: { ...end, park } })} />
@@ -663,7 +667,7 @@ function TargetList({ plan, selected, onSelect, onChange, onRemove, undo, onUndo
 			})}
 			{plan.targets.length === 0 && !undo && <p className="m-0 px-2 text-sm leading-5 text-ink-300">No target yet: add one from the sky catalog or by its coordinates.</p>}
 			{undo && <UndoLine undo={undo} onUndo={onUndo} />}
-			{unreachedAny && <Notice>A run takes the targets in this order, each once: a target whose window passed is not come back to.</Notice>}
+			{unreachedAny && <Notice>A run takes the targets in this order, each once: it never returns to a target whose window has passed.</Notice>}
 			{adding ? (
 				<AddTarget plan={plan} onAdd={add} onCancel={() => setAdding(false)} />
 			) : (
@@ -696,12 +700,15 @@ interface Candidate {
 }
 
 // Adding a target: its object picked from the sky catalog, which shows its window tonight at the active site, under the
-// limits of a new target, before it is added; or its name and coordinates typed, so no target exists without a position.
+// limits of a new target, before it is added; or, behind a link, its name and coordinates typed, so no target exists without
+// a position.
 function AddTarget({ plan, onAdd, onCancel }: AddTargetProps) {
 	const [name, setName] = useState('')
 	const [rightAscension, setRightAscension] = useState<number>()
 	const [declination, setDeclination] = useState<number>()
 	const [candidate, setCandidate] = useState<Candidate>()
+	// Whether the operator chose to type the name and coordinates instead of picking an object.
+	const [typing, setTyping] = useState(false)
 	const site = useActiveSite()
 	const zone = useActiveTimeZone()
 	const ready = name.trim() !== '' && rightAscension !== undefined && declination !== undefined
@@ -737,7 +744,7 @@ function AddTarget({ plan, onAdd, onCancel }: AddTargetProps) {
 						<span className={TONE_TEXT.warning}>No window tonight{site ? ` at ${site.name}` : ''}: it never meets the limits of a new target.</span>
 					)}
 					<div className="flex flex-wrap gap-2">
-						<Button variant="secondary" onClick={() => onAdd(candidate.name, candidate.rightAscension, candidate.declination)}>
+						<Button variant="primary" onClick={() => onAdd(candidate.name, candidate.rightAscension, candidate.declination)}>
 							Add {candidate.name}
 						</Button>
 						<Button variant="secondary" onClick={() => setCandidate(undefined)}>
@@ -746,16 +753,23 @@ function AddTarget({ plan, onAdd, onCancel }: AddTargetProps) {
 					</div>
 				</div>
 			)}
-			<Notice>Or type its name and coordinates.</Notice>
-			<div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-2">
-				<TextInput label="Name" value={name} onChange={(e) => setName(e.currentTarget.value)} />
-				<AngleInput label="RA (J2000)" hours live onChange={setRightAscension} />
-				<AngleInput label="Dec (J2000)" live onChange={setDeclination} />
-			</div>
+			{typing ? (
+				<div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-2">
+					<TextInput label="Name" value={name} onChange={(e) => setName(e.currentTarget.value)} />
+					<AngleInput label="RA (J2000)" hours live onChange={setRightAscension} />
+					<AngleInput label="Dec (J2000)" live onChange={setDeclination} />
+				</div>
+			) : (
+				<LinkButton className="self-start text-sm text-ink-100 underline" onClick={() => setTyping(true)}>
+					Type its coordinates instead
+				</LinkButton>
+			)}
 			<div className="flex gap-2">
-				<Button variant="secondary" disabled={!ready} title={ready ? undefined : 'Type its name, right ascension, and declination'} onClick={() => ready && onAdd(name.trim(), rightAscension, declination)}>
-					Add
-				</Button>
+				{typing && (
+					<Button variant="primary" disabled={!ready} title={ready ? undefined : 'Type its name, right ascension, and declination'} onClick={() => ready && onAdd(name.trim(), rightAscension, declination)}>
+						Add
+					</Button>
+				)}
 				<Button variant="secondary" onClick={onCancel}>
 					Cancel
 				</Button>
@@ -813,7 +827,7 @@ function TargetDetail({ target, night, onChange, plan, onPlanChange, onRemove, u
 			{undo?.replacement && <UndoLine undo={undo} onUndo={onUndo} />}
 			{searchable && (
 				<CenterSearch
-					label="Replace with object"
+					label={`Replace ${target.name} with`}
 					onPick={(center, name) =>
 						onRemove(
 							`Replaced ${target.name} by ${name}.`,
@@ -836,7 +850,7 @@ function TargetDetail({ target, night, onChange, plan, onPlanChange, onRemove, u
 					onChange={(value) => onChange({ window: { ...window, minimumAltitude: value === undefined ? undefined : value * DEG2RAD } })}
 				/>
 				<NumberField
-					label="Sun below"
+					label="Image with the Sun below"
 					suffix="°"
 					placeholder="Any"
 					value={window.maximumSunAltitude === undefined ? undefined : window.maximumSunAltitude * RAD2DEG}
@@ -950,7 +964,7 @@ function BlockList({ target, plan, onPlanChange, onRemove, undo, onUndo, filters
 		{ key: 'offset', label: 'Offset', numeric: true, className: 'w-24' },
 		{ key: 'readout', label: 'Readout', className: 'w-28' },
 		...(batched ? [{ key: 'batch', label: 'Batch', numeric: true, className: 'w-20' }] : []),
-		{ key: 'time', label: 'Exposure time', numeric: true, className: 'w-28' },
+		{ key: 'time', label: 'Total', numeric: true, className: 'w-24' },
 		{ key: 'menu', label: '', className: 'w-10' },
 	]
 
@@ -1055,8 +1069,8 @@ function BlockList({ target, plan, onPlanChange, onRemove, undo, onUndo, filters
 	)
 }
 
-// Returns a block in one line: "10 × 300 s · Hα · bin 1 · 50 min", with the gain, offset, and readout mode when set, and
-// its batch when the order mode takes batches.
+// Returns a block in one line: "10 × 300 s · Hα · bin 1 · 50 min", with the gain, offset, and readout mode when set, its
+// batch when the order mode takes batches, and "disabled" when it is.
 function blockSentence(block: SequencerBlock, batched: boolean) {
 	const parts = [`${block.count} × ${block.exposure} s`, block.filter ?? 'No filter', `bin ${block.binning}`]
 	if (block.gain !== undefined) parts.push(`gain ${block.gain}`)
@@ -1064,6 +1078,7 @@ function blockSentence(block: SequencerBlock, batched: boolean) {
 	if (block.readoutMode) parts.push(block.readoutMode)
 	if (batched) parts.push(`batches of ${block.batch}`)
 	parts.push(formatNightDuration(block.count * block.exposure))
+	if (!block.enabled) parts.push('disabled')
 	return parts.join(' · ')
 }
 

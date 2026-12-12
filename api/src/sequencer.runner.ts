@@ -21,10 +21,11 @@ import { DEFAULT_MERIDIAN_FLIP_EXECUTOR_POLICY, type ExecutorEligibility } from 
 import type { MountLimits } from './mountlimits'
 import type { MountCommands } from './mounts'
 import type { OperationDevice, OperationRegistry, ToolInvocation } from './operations'
+import type { ProfileEquipmentRole } from './profilesetup'
 import { filterKey, type SequencerPlan, type SequencerTarget } from './sequencer.plan'
 import { apply, decide, enabledTargets, initialRunState, nextBlock, runSummary, type SequencerAction, type SequencerFacts, type SequencerFlipFacts, type SequencerGuidingFacts, type SequencerOutcome, type SequencerRunState } from './sequencer.policy'
 import type { SequencerPlanStore, SequencerRunRecord, SequencerRunStore, SequencerRunSummary } from './sequencer.store'
-import type { SequencerStartRequest } from './sequencer.validation'
+import { requiredRoles, type SequencerStartRequest } from './sequencer.validation'
 import type { SequencerInterval, SequencerNightWindows } from './sequencer.windows'
 import type { TargetCenteringSessions } from './targetcentering'
 import { sourceTemperature } from './temperature'
@@ -204,6 +205,10 @@ export class SequencerRun implements DeviceContext {
 	#wake?: () => void
 	// Stops the tool running now: an Auto Focus, a Target Centering, a flip, the flats.
 	#interrupt?: () => unknown
+	// Whether the step in flight was cut short by a stop now or a revocation; reset before each step.
+	#cut = false
+	// Drain of the reservation a stop now runs, which the next step waits for, so nothing is admitted while it is closed.
+	#draining?: Promise<void>
 	// Guiding session of the run, admitted at the first target that guides.
 	#guidingSessionId?: string
 	// Dither plan of the current target.
@@ -229,7 +234,7 @@ export class SequencerRun implements DeviceContext {
 		this.#state = initialRunState(input.plan, input.acquired)
 		this.#unwatch = services.operations.whenRevoked(input.reservation, () => {
 			this.#revoked = true
-			this.#cut()
+			this.#cutShort()
 		})
 	}
 
@@ -285,10 +290,15 @@ export class SequencerRun implements DeviceContext {
 		this.#info(mode === 'now' ? `Stopping now${runEnd ? ', then running the end' : ''}` : `Stopping after the current step${runEnd ? ', then running the end' : ''}`)
 
 		if (mode === 'now') {
-			this.#cut()
+			this.#cutShort()
 			const preserve = [this.#guidingSessionId && this.services.guiding.rootOf(this.#guidingSessionId), this.input.devices.dome && this.services.domeSlaving.rootOf(this.input.devices.dome.connectionId, this.input.devices.dome.deviceId)].filter((id) => id !== undefined)
-			await this.services.operations.coordinator.drainByReservationOwner(this.owner, 'aborted', preserve)
-			this.#controller = new AbortController()
+			// Set before anything awaits, so the loop waits for the drain before it admits the end.
+			const draining = this.services.operations.coordinator.drainByReservationOwner(this.owner, 'aborted', preserve).then(() => {
+				this.#controller = new AbortController()
+				if (this.#draining === draining) this.#draining = undefined
+			})
+			this.#draining = draining
+			await draining
 		} else {
 			this.#wake?.()
 		}
@@ -308,6 +318,9 @@ export class SequencerRun implements DeviceContext {
 
 		try {
 			while (this.#state.phase !== 'ended') {
+				// A stop now drains the reservation first; nothing of the end is admitted while it is closed.
+				if (this.#draining) await this.#draining
+				this.#cut = false
 				const facts = this.#facts()
 				const action = decide(this.input.plan, this.#state, facts)
 				this.#step = { kind: action.kind, description: describe(this.input.plan, action), startedAt: this.now(), ...(action.kind === 'wait' && { until: action.until }) }
@@ -321,8 +334,12 @@ export class SequencerRun implements DeviceContext {
 					outcome = failure(Error.isError(error) ? error.message : String(error))
 				}
 
-				// A step cut short by a stop now or a revocation is not a failure of the step.
-				if (!outcome.ok && (this.#revoked || this.#stop?.mode === 'now') && action.kind !== 'endRun') outcome = { ok: true }
+				// A step cut short by a stop now or a revocation neither failed nor succeeded: it leaves the state as it was, and the
+				// next decision ends the run.
+				if (this.#cut && action.kind !== 'endRun' && action.kind !== 'beginEnd') {
+					this.#info(`${describe(this.input.plan, action)}: cut short`)
+					continue
+				}
 
 				const before = this.#state
 				this.#state = apply(this.input.plan, this.#state, action, outcome, { now: this.now(), temperature: this.#temperature() })
@@ -333,12 +350,20 @@ export class SequencerRun implements DeviceContext {
 			this.#error(this.#reason)
 			this.#life = 'failed'
 		} finally {
-			await this.#finish()
+			try {
+				await this.#finish()
+			} catch (error) {
+				console.error('A Sequencer run could not end cleanly', error)
+			} finally {
+				this.#endedAt ??= this.now()
+				this.ended.resolve()
+			}
 		}
 	}
 
 	// Cuts the wait or the step in flight short.
-	#cut() {
+	#cutShort() {
+		this.#cut = true
 		this.#controller.abort()
 		this.#wake?.()
 		this.#interrupt?.()
@@ -383,26 +408,28 @@ export class SequencerRun implements DeviceContext {
 		return findDevice(this, device.connectionId, type, device.deviceId)
 	}
 
-	// Names of the devices of the run that are absent or disconnected now.
+	// Names of the devices the plan needs (requiredRoles) that are absent or disconnected now; a device of the setup the plan
+	// only snoops, such as a rotator without an orientation, never stops the run.
 	#lost() {
 		const lost: string[] = []
 		const { devices } = this.input
-		const check = (type: ManagedDeviceType, device: OperationDevice | undefined, role: string) => {
-			if (!device) return
+		const needed = new Set(requiredRoles(this.input.plan))
+		const check = (role: ProfileEquipmentRole, type: ManagedDeviceType, device: OperationDevice | undefined, name: string) => {
+			if (!device || !needed.has(role)) return
 			const found = findDevice(this, device.connectionId, type, device.deviceId)
-			if (!found?.connected) lost.push(found?.name ?? role)
+			if (!found?.connected) lost.push(found?.name ?? name)
 		}
 
-		check('camera', devices.camera, 'Main Camera')
-		check('mount', devices.mount, 'Mount')
-		check('camera', devices.guideCamera, 'Guide Camera')
-		check('guideOutput', devices.guideOutput, 'Guide Output')
-		check('focuser', devices.focuser, 'Focuser')
-		check('wheel', devices.wheel, 'Filter Wheel')
-		check('rotator', devices.rotator, 'Rotator')
-		check('dome', devices.dome, 'Dome')
-		check('cover', devices.cover, 'Cover')
-		check('flatPanel', devices.panel, 'Flat Panel')
+		check('MAIN_CAMERA', 'camera', devices.camera, 'Main Camera')
+		check('MOUNT', 'mount', devices.mount, 'Mount')
+		check('GUIDE_CAMERA', 'camera', devices.guideCamera, 'Guide Camera')
+		check('GUIDE_OUTPUT', 'guideOutput', devices.guideOutput, 'Guide Output')
+		check('FOCUSER', 'focuser', devices.focuser, 'Focuser')
+		check('FILTER_WHEEL', 'wheel', devices.wheel, 'Filter Wheel')
+		check('ROTATOR', 'rotator', devices.rotator, 'Rotator')
+		check('DOME', 'dome', devices.dome, 'Dome')
+		check('COVER', 'cover', devices.cover, 'Cover')
+		check('FLAT_PANEL', 'flatPanel', devices.panel, 'Flat Panel')
 		return lost
 	}
 
@@ -426,7 +453,7 @@ export class SequencerRun implements DeviceContext {
 	// Meridian flip of the mount at this boundary, as the Executor would decide it for the run.
 	#flipFacts(): SequencerFlipFacts {
 		const { mount } = this.input.devices
-		const decision = this.services.flip.decision(mount.connectionId, mount.deviceId, this.#flipRequest(), 'run')
+		const decision = this.services.flip.decision(mount.connectionId, mount.deviceId, this.#flipRequest(`${this.runId}:flipDecision`), 'run')
 		if (!decision) return { status: 'none' }
 		return flipFacts(decision, this.services.monitor.monitor(mount.connectionId, mount.deviceId)?.timing, this.#limitAt())
 	}
@@ -657,7 +684,9 @@ export class SequencerRun implements DeviceContext {
 		let summary = this.#guidingSessionId === undefined ? undefined : s.guiding.summaryOf(this.#guidingSessionId)
 
 		if (!summary?.active) {
-			const rotator = devices.rotator ? { device: devices.rotator, guideCameraRotates: false } : undefined
+			// A setup that did not answer whether the guide camera turns with the rotator is taken as turning, as the camera
+			// tools take it, so its calibration is checked after a rotation instead of trusted.
+			const rotator = devices.rotator ? { device: devices.rotator, guideCameraRotates: this.input.request.relations.guideCameraRotates !== false } : undefined
 			const admitted = s.guiding.admit(guideCamera.connectionId, guideCamera.deviceId, { ...settings, token: this.#token('guiding'), guideOutput, mount: devices.mount, ...(rotator && { rotator }), snoop: this.#snoop() }, this.invocation)
 			if (!admitted.ok) return failure(admitted.error, admitted.code)
 			this.#guidingSessionId = admitted.sessionId
@@ -787,15 +816,16 @@ export class SequencerRun implements DeviceContext {
 		await dither?.plan.finish()
 	}
 
-	// Request of the Meridian Flip Executor for the run.
-	#flipRequest(target?: SequencerTarget): MeridianFlipExecutionRequest {
+	// Request of the Meridian Flip Executor for the run, with its token: the next one of the run for a flip, a fixed one for a
+	// decision, which starts nothing.
+	#flipRequest(token: string, target?: SequencerTarget): MeridianFlipExecutionRequest {
 		const { devices, plan, request } = this.input
 		const { solveFilter, orientationTolerance: _, ...centering } = plan.settings.centering
 		const slot = solveFilter === undefined ? undefined : this.#slot(solveFilter)
 		const offsets = this.#offsets()
 
 		return {
-			token: this.#token('flip'),
+			token,
 			setup: { camera: devices.camera, ...(devices.guideOutput && { guideOutput: devices.guideOutput }), ...(devices.focuser && { focuser: devices.focuser }), ...(devices.rotator && { rotator: devices.rotator }), ...(devices.dome && { dome: devices.dome }) },
 			...(target && { target: { rightAscension: target.rightAscension, declination: target.declination, label: target.name } }),
 			policy: { ...DEFAULT_MERIDIAN_FLIP_EXECUTOR_POLICY, ...request.relations.flip, ...plan.settings.flip, autofocusAfterFlip: plan.settings.flip.autofocusAfterFlip && devices.focuser !== undefined },
@@ -807,20 +837,23 @@ export class SequencerRun implements DeviceContext {
 	// Flips the mount between two frames through the Executor under the run's reservation.
 	async #flip(target: SequencerTarget): Promise<SequencerOutcome> {
 		const { mount } = this.input.devices
-		const request = this.#flipRequest(target)
+		const request = this.#flipRequest(this.#token('flip'), target)
 		const admitted = this.services.flip.admit(mount.connectionId, mount.deviceId, request, this.invocation)
 
+		// A refused flip never moved the mount: nothing to do for a passage already flipped, else the target cannot go on past
+		// the meridian and is left.
 		if (!admitted.ok) {
-			if (admitted.code === 'alreadyFlipped' || admitted.code === 'alreadyServiced' || admitted.code === 'notDue') return { ok: true }
-			if (admitted.code === 'unsafeWindow' || admitted.code === 'nearPole' || admitted.code === 'nonSidereal' || admitted.code === 'unsupportedMount') return { ok: false, reason: admitted.error, code: admitted.code, flip: 'impossible' }
-			return { ok: false, reason: admitted.error, code: admitted.code, flip: 'uncertain' }
+			if (admitted.code === 'alreadyFlipped' || admitted.code === 'alreadyServiced' || admitted.code === 'notDue') return { ok: true, declined: true }
+			return { ok: false, reason: admitted.error, code: admitted.code, flip: 'impossible' }
 		}
 
 		this.#interrupt = () => this.services.flip.cancel(admitted.sessionId)
 		const execution = await admitted.ended
 		this.#interrupt = undefined
 		if (execution.state === 'completed') return { ok: true, refocused: execution.outcome?.autofocus === 'completed' }
-		return { ok: false, reason: execution.error ?? `The flip ended ${execution.state}`, code: execution.code, flip: 'uncertain' }
+		// Only a flip whose motion was sent may have left the mount in doubt.
+		const dispatched = execution.state === 'blocked' || execution.steps.some((step) => step.step === 'flipping' && step.outcome !== 'skipped')
+		return { ok: false, reason: execution.error ?? `The flip ended ${execution.state}`, code: execution.code, flip: dispatched ? 'uncertain' : 'impossible' }
 	}
 
 	// Takes one light frame of a block and records it with its progress once it was saved.
@@ -968,7 +1001,13 @@ export class SequencerRun implements DeviceContext {
 		this.#step = undefined
 		const summary = runSummary(this.input.plan, this.#state)
 		const state = this.#life as Exclude<SequencerRunLife, 'running' | 'stopping' | 'interrupted'>
-		this.runs.end(this.runId, state, this.#reason, summary, this.#endedAt)
+
+		try {
+			this.runs.end(this.runId, state, this.#reason, summary, this.#endedAt)
+		} catch (error) {
+			// The database of a server stopping may be closed already; its row is recorded as interrupted at the next start.
+			console.error('The end of a Sequencer run could not be recorded', error)
+		}
 
 		const { name } = this.input.plan
 		if (state === 'completed') this.#notice('completed', `${name} completed: ${summary.frames} frames.`)
@@ -976,7 +1015,6 @@ export class SequencerRun implements DeviceContext {
 		else this.#notice('endedEarly', `${name} ended early (${state})${this.#reason ? `: ${this.#reason}` : ''}.`)
 
 		this.#publish()
-		this.ended.resolve()
 	}
 
 	// Publishes the snapshot.
@@ -1017,8 +1055,9 @@ export function flipFacts(decision: ExecutorEligibility, timing: { readonly wind
 	switch (decision.code) {
 		case 'notDue':
 			return { status: 'notDue', windowOpensAt: timing?.windowOpensAt, windowClosesAt: timing?.windowClosesAt, limitAt }
+		// A mount that does not track a settled target (stopped, or parked by its firmware) is not settling: the wait for one
+		// moving or settling is a wait decision, never this refusal.
 		case 'notTracking':
-			return { status: 'settling' }
 		case 'unsafeWindow':
 		case 'nearPole':
 		case 'nonSidereal':

@@ -83,7 +83,7 @@ import { ObservingMinorBodyStore } from './observingplanner.minorbodies.store'
 import { ObservingPlanStore } from './observingplanner.store'
 import { createOnlineServicesRoutes, OnlineServices } from './onlineservices'
 import { createOperationHistoryRoutes, OperationRecorder } from './operationhistory'
-import { createOperationRoutes, OperationRegistry } from './operations'
+import { createOperationRoutes, OperationRegistry, within } from './operations'
 import { createOrbitalMechanicsRoutes, OrbitalMechanicsService } from './orbitalmechanics'
 import { createPlanetaryEventsRoutes, PlanetaryEventsService } from './planetaryevents'
 import { createPlanetRoutes, PlanetPlannerService } from './planets'
@@ -1832,9 +1832,13 @@ const STOP_TIMEOUT = 3000
 // Cancels every running device operation and waits, at most STOP_TIMEOUT in all, for each one to stop what it commanded
 // and for the sessions to restore what they changed once their operations ended (a slew rate, the tracking, a flat panel
 // light), so a server about to exit never leaves a device moving, such as a mount under a held nudge, whose driver keeps
-// the motion once the connection closes, nor a light on. Called by the app before it closes the database; never rejects.
-export function stopOperations() {
-	return operations.stop(STOP_TIMEOUT)
+// the motion once the connection closes, nor a light on. The runs of the Sequencer are stopped first, without their end,
+// so none admits new work, such as a retried slew, once the operations were cancelled. Called by the app before it closes
+// the database; never rejects.
+export async function stopOperations() {
+	const deadline = performance.now() + STOP_TIMEOUT
+	await within(sequencer.stopAll(), STOP_TIMEOUT, 'The Sequencer runs could not be stopped')
+	await operations.stop(Math.max(0, deadline - performance.now()))
 }
 
 // Services holding devices, sockets, listeners, timers, or workers, in the order a server stopping in place releases them:

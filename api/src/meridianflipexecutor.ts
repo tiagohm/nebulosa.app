@@ -435,10 +435,15 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 	// invocation's reservation, which the execution never releases nor cancels. Refused with 409 unsupported while a
 	// capture of the main camera runs, since such a caller flips between its frames; with 409 and the decision's code when
 	// the flip is not eligible now (notDue before the window); and as execute refuses a request otherwise. A repeated token
-	// answers its first admission. The execution ends cancelled when the reservation is revoked.
+	// answers its first admission while the execution is kept (404 notFound once it left the history, never a second flip).
+	// The execution ends cancelled when the reservation is revoked.
 	admit(connectionId: string, deviceId: string, request: MeridianFlipExecutionRequest, invocation: ToolInvocation): MeridianFlipAdmission {
 		const known = this.#admitted.get(request.token)
-		if (known) return { ok: true, sessionId: known, ended: this.#executions.get(known)!.ended.promise }
+
+		if (known !== undefined) {
+			const session = this.#executions.get(known)
+			return session ? { ok: true, sessionId: known, ended: session.ended.promise } : refusal('The execution of this token is no longer known', 404, 'notFound')
+		}
 
 		const prepared = this.#prepare(connectionId, deviceId, request)
 		if (!prepared.ok) return prepared

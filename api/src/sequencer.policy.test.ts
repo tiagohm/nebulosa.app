@@ -368,3 +368,20 @@ describe('a whole night', () => {
 		})
 	})
 })
+
+describe('fixes', () => {
+	const plan = samplePlan({ targets: [sampleTarget(), sampleTarget({ id: 'second', name: 'Second', onArrival: { center: false, startGuiding: false, autoFocus: false } })], triggers: { autoFocus: { afterFlip: true, firstUseOfEachFilter: false }, meridianFlip: true, restoreGuiding: true, dither: false } })
+
+	test('a flip the Executor declined counts no flip and asks no Auto Focus', () => {
+		const state = apply(plan, imaging(plan), { kind: 'flip', targetId: 'target' }, { ok: true, declined: true }, { now: 0 })
+		expect(state).toMatchObject({ flips: 0, autoFocus: { afterFlip: false } })
+		expect(apply(plan, imaging(plan), { kind: 'flip', targetId: 'target' }, OK, { now: 0 })).toMatchObject({ flips: 1, autoFocus: { afterFlip: true } })
+	})
+
+	test('leaving a target forgets the guiding it started, so a target without guiding never restores it', () => {
+		const left = apply(plan, imaging(plan, { guidingExpected: true }), { kind: 'leaveTarget', targetId: 'target', outcome: 'completed', reason: '' }, OK, { now: 0 })
+		expect(left.guidingExpected).toBeFalse()
+		const arrived = { ...left, arrival: 5 }
+		expect(decide(plan, arrived, facts({ guiding: 'none', flip: { status: 'none' } })).kind).toBe('capture')
+	})
+})

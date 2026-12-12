@@ -24,6 +24,9 @@ export interface SequencerRelations {
 	readonly domeGeometry?: DomeSlavingGeometry
 	// Temperature compensation of the focuser, for its follower and for Auto Focus.
 	readonly temperatureCompensation?: Omit<FocusCompensationEnableRequest, 'camera'>
+	// Whether the guide camera turns with the rotator (an off-axis guider behind it); absent when the setup did not answer,
+	// which is taken as turning.
+	readonly guideCameraRotates?: boolean
 	// How the mount flips and its limits.
 	readonly flip?: Pick<MeridianFlipExecutorPolicy, 'strategy' | 'firmwareLimitSeconds' | 'treatUnknownMountAsGem'>
 }

@@ -8,12 +8,12 @@ import type { CaptureSession, CaptureStartRequest } from './captures'
 import type { CommandAdmission } from './commands'
 import { ConnectionManager } from './connection'
 import { AppDatabase } from './database'
-import { OperationRegistry, type ToolInvocation } from './operations'
+import { type OperationRecord, OperationRegistry, type ToolInvocation } from './operations'
 import type { ProfileEquipmentRole, ProfileRoleResolution } from './profilesetup'
 import { type SequencerEvent, SequencerService, type SequencerSources } from './sequencer'
 import { samplePlan, sampleBlock, sampleTarget } from './sequencer.fixture'
 import type { SequencerPlan } from './sequencer.plan'
-import type { SequencerRunServices } from './sequencer.runner'
+import { flipFacts, type SequencerRunServices } from './sequencer.runner'
 import { SequencerPlanStore, SequencerRunStore } from './sequencer.store'
 import type { SequencerStartRequest } from './sequencer.validation'
 
@@ -49,12 +49,13 @@ async function setup() {
 	disposables.push(operations)
 	const list = manager.devices.list(client)
 	const idOf = (name: string) => list.find((device) => device.name === name)!.id
-	const [cameraId, guideCameraId, mountId] = [idOf('Camera Simulator'), idOf('Guide Camera Simulator'), idOf('Mount Simulator')]
-	for (const deviceId of [cameraId, guideCameraId, mountId]) manager.devices.switch(client, deviceId, true)
+	const [cameraId, guideCameraId, mountId, rotatorId] = [idOf('Camera Simulator'), idOf('Guide Camera Simulator'), idOf('Mount Simulator'), idOf('Rotator Simulator')]
+	for (const deviceId of [cameraId, guideCameraId, mountId, rotatorId]) manager.devices.switch(client, deviceId, true)
+	const rotator = manager.devices.device(client, 'rotator', rotatorId)!
 	const camera = manager.devices.camera(client, cameraId)!
 	const guideCamera = manager.devices.camera(client, guideCameraId)!
 	const mount = manager.devices.mount(client, mountId)!
-	await waitUntil(() => [camera, guideCamera, mount].every((device) => device.connected && operations.available(device)) && camera.frame.width.max > 0)
+	await waitUntil(() => [camera, guideCamera, mount, rotator].every((device) => device.connected && operations.available(device)) && camera.frame.width.max > 0)
 
 	// A mount of the second pier, on the same connection.
 	const pier: Mount = { ...structuredClone(DEFAULT_MOUNT), id: 'pier', name: 'Pier Mount', hardwareId: 'pier-hardware', connected: true, client: { type: 'INDI', id: 'indi' }, geographicCoordinate: { ...mount.geographicCoordinate } }
@@ -71,6 +72,10 @@ async function setup() {
 	let sequence = 0
 	// Whether a capture waits until it is cancelled, as one under a reservation that Safety revokes.
 	let captureBlocks = false
+	// Releases the blocking captures, each saving its frame.
+	const releases: VoidFunction[] = []
+	// Kinds of the commands that fail.
+	const failing = new Set<string>()
 
 	const reservedBy = (invocation: ToolInvocation | undefined, devices: readonly { readonly connectionId: string; readonly deviceId: string }[]) =>
 		invocation !== undefined && devices.every((each) => operations.arbiter.reservationOwnerOf(resourceKey(manager.devices.device(client, 'camera', each.deviceId) ?? manager.devices.device(client, 'mount', each.deviceId)!)) === invocation.reservation.token.owner)
@@ -79,7 +84,7 @@ async function setup() {
 		(kind: string) =>
 		(connectionId: string, deviceId: string, request: { readonly token: string }, invocation?: ToolInvocation): CommandAdmission => {
 			calls.push({ kind, token: request.token, reserved: reservedBy(invocation, [{ connectionId, deviceId }]) })
-			const record = { operationId: request.token, kind: 'mount.park', devices: [], state: 'succeeded', startedAt: Date.now() } as const
+			const record: OperationRecord = { operationId: request.token, kind: 'mount.park', devices: [], state: failing.has(kind) ? 'failed' : 'succeeded', ...(failing.has(kind) && { reason: 'commandFailed' as const, error: `The ${kind} failed` }), startedAt: Date.now() }
 			return { ok: true, admission: { record, finished: Promise.resolve(record), repeated: false } }
 		}
 
@@ -100,14 +105,16 @@ async function setup() {
 					.query("INSERT INTO capture_frames (frame_id, sequence, connection_id, device_id, camera_name, origin, session_id, generation, time, frame_type, path) VALUES (?, ?, ?, ?, 'Camera', 'capture', ?, 1, ?, 'LIGHT', ?)")
 					.run(`${sessionId}:1`, sequence, connectionId, deviceId, sessionId, Date.now(), `/${sessionId}.fit`)
 				const session = { sessionId, connectionId, deviceId, saved: 1, captured: 1, phase: 'completed', request } as unknown as CaptureSession
+				// A blocking capture ends saving its frame once released, or without it once cancelled.
+				const saved = Promise.withResolvers<boolean>()
+				releases.push(() => saved.resolve(true))
 				const handle = captureBlocks
 					? operations.scope(options!.invocation).start('test.capture', [], ({ signal }: OperationContext) => {
-							const { promise, resolve } = Promise.withResolvers<OperationResult<undefined>>()
-							signal.addEventListener('abort', () => resolve(successfulOperationResult(undefined)))
-							return promise
+							signal.addEventListener('abort', () => saved.resolve(false))
+							return saved.promise.then((): OperationResult<undefined> => successfulOperationResult(undefined))
 						})
 					: undefined
-				const ended = handle ? handle.result.then(() => ({ ...session, saved: 0, phase: 'aborted' as const })) : Promise.resolve(session)
+				const ended = handle ? saved.promise.then(async (kept) => (await handle.result, kept ? session : { ...session, saved: 0, phase: 'aborted' as const })) : Promise.resolve(session)
 				return { ok: true, sessionId, operationId: sessionId, repeated: false, started: Promise.resolve(successfulOperationResult(undefined)), ended }
 			},
 		},
@@ -137,6 +144,7 @@ async function setup() {
 		a: roles({ MAIN_CAMERA: device_(cameraId), MOUNT: device_(mountId) }),
 		b: roles({ MAIN_CAMERA: device_(guideCameraId), MOUNT: device_('pier') }),
 		shared: roles({ MAIN_CAMERA: device_(guideCameraId), MOUNT: device_(mountId) }),
+		rotator: roles({ MAIN_CAMERA: device_(cameraId), MOUNT: device_(mountId), ROTATOR: device_(rotatorId) }),
 	}
 
 	const sources: SequencerSources = {
@@ -166,7 +174,32 @@ async function setup() {
 		return service.run(runId)!.snapshot()
 	}
 
-	return { id, manager, operations, plans, runs, events, calls, service, save, request, start, ended, camera, guideCamera, mount, pier, setCaptureBlocks: (value: boolean) => (captureBlocks = value) }
+	return {
+		id,
+		client,
+		manager,
+		operations,
+		plans,
+		runs,
+		events,
+		calls,
+		services,
+		service,
+		save,
+		request,
+		start,
+		ended,
+		camera,
+		guideCamera,
+		mount,
+		pier,
+		rotatorId,
+		failing,
+		setCaptureBlocks: (value: boolean) => (captureBlocks = value),
+		release: () => {
+			for (const release of releases.splice(0)) release()
+		},
+	}
 }
 
 test('a run takes its frames under one reservation with deterministic tokens, links each frame with its progress, and releases everything at its end', async () => {
@@ -222,18 +255,88 @@ test('a stop now without its end cancels the frame in flight and ends the run st
 	expect(context.calls.map((call) => call.kind)).toEqual(['goto', 'capture'])
 })
 
-test('a stop after the step with its end runs the end', async () => {
+test('a stop after the step lets the frame in flight end and count, then runs the end', async () => {
 	const context = await setup()
 	context.save(nightPlan('plan', 3, { end: { park: true, closeCover: false, closeDome: false, matchedFlats: false, warm: false } }))
 	context.setCaptureBlocks(true)
 	const { body } = await context.start('plan')
 	await waitUntil(() => context.calls.length === 2)
 
-	context.service.stop(body.runId, { mode: 'afterStep', runEnd: true })
-	context.setCaptureBlocks(false)
-	await context.service.run(body.runId)!.stop('now', true)
-	expect(await context.ended(body.runId)).toMatchObject({ state: 'stopped' })
+	expect(context.service.stop(body.runId, { mode: 'afterStep', runEnd: true }).status).toBe(202)
+	context.release()
+	expect(await context.ended(body.runId)).toMatchObject({ state: 'stopped', summary: { frames: 1 } })
 	expect(context.calls.map((call) => call.kind)).toEqual(['goto', 'capture', 'park'])
+	expect(context.plans.progress('plan')).toMatchObject([{ acquired: 1 }])
+})
+
+test('a stop now with its end counts no frame of the step it cut, waits for the drain, and records a failed end step', async () => {
+	const context = await setup()
+	context.save(nightPlan('plan', 3, { end: { park: true, closeCover: false, closeDome: false, matchedFlats: false, warm: false } }))
+	context.setCaptureBlocks(true)
+	context.failing.add('park')
+	const { body } = await context.start('plan')
+	await waitUntil(() => context.calls.length === 2)
+
+	await context.service.run(body.runId)!.stop('now', true)
+	const snapshot = await context.ended(body.runId)
+	expect(snapshot).toMatchObject({ state: 'stopped', summary: { frames: 0, targets: [{ frames: 0 }] } })
+	expect(context.calls.map((call) => call.kind)).toEqual(['goto', 'capture', 'park'])
+	// The park was admitted inside the reservation once the drain reopened it, and its failure is kept.
+	expect(context.calls.at(-1)?.reserved).toBeTrue()
+	expect(snapshot.summary.failures).toMatchObject([{ step: 'park', reason: 'The park failed' }])
+})
+
+test('stopping every run before the operations ends each one without its end, and nothing is admitted after', async () => {
+	const context = await setup()
+	context.save(nightPlan('plan', 3, { end: { park: true, closeCover: false, closeDome: false, matchedFlats: false, warm: false } }))
+	context.setCaptureBlocks(true)
+	const { body } = await context.start('plan')
+	await waitUntil(() => context.calls.length === 2)
+
+	await context.service.stopAll()
+	expect(context.service.run(body.runId)!.snapshot()).toMatchObject({ state: 'stopped' })
+	await context.operations.stop(1000)
+	await Bun.sleep(50)
+	expect(context.calls.map((call) => call.kind)).toEqual(['goto', 'capture'])
+})
+
+test('the progress of a running plan cannot be reset', async () => {
+	const context = await setup()
+	context.save(nightPlan('plan', 3))
+	context.setCaptureBlocks(true)
+	const { body } = await context.start('plan')
+	expect(context.service.resetProgress('plan', {}).status).toBe(409)
+	await context.service.run(body.runId)!.stop('now', false)
+	await context.ended(body.runId)
+	expect(context.service.resetProgress('plan', {}).status).toBe(200)
+})
+
+test('a flip the Executor refuses before the mount moves leaves the target instead of ending the night', async () => {
+	const context = await setup()
+	context.save(nightPlan('plan', 3, { triggers: { autoFocus: { afterFlip: false, firstUseOfEachFilter: false }, meridianFlip: true, restoreGuiding: false, dither: false } }))
+	Object.assign(context.services.monitor, { monitor: () => ({ timing: {} }) })
+	Object.assign(context.services.flip, {
+		decision: () => ({ decision: 'eligible', strategy: 'forcedGoto', verificationMode: 'driverPierSide', contextId: 'context', passage: { mount: 'mount', transitAt: 0 }, reason: 'open' }),
+		admit: () => ({ ok: false, status: 409, code: 'conflict', error: 'A meridian flip of this mount is already armed; disarm it first' }),
+	})
+	const { body } = await context.start('plan')
+	const snapshot = await context.ended(body.runId)
+	expect(snapshot).toMatchObject({ state: 'completed', summary: { flips: 0, targets: [{ outcome: 'flipImpossible' }] } })
+	expect(context.events.some((event) => event.type === 'sequencer:notice' && event.notice === 'flipUncertain')).toBeFalse()
+})
+
+test('a device of the setup the plan does not use never stops the run when it disconnects', async () => {
+	const context = await setup()
+	context.save(nightPlan('plan', 2))
+	context.setCaptureBlocks(true)
+	const { body } = await context.start('plan', 'rotator')
+	await waitUntil(() => context.calls.length === 2)
+
+	context.manager.devices.switch(context.client, context.rotatorId, false)
+	await waitUntil(() => !context.manager.devices.device(context.client, 'rotator', context.rotatorId)!.connected)
+	context.setCaptureBlocks(false)
+	context.release()
+	expect(await context.ended(body.runId)).toMatchObject({ state: 'completed', summary: { frames: 2 } })
 })
 
 test('two runs on disjoint setups go on side by side, apart, and a third is refused by plan, by device, and by shared roof', async () => {
@@ -284,4 +387,10 @@ test('a run under a roll-off roof another run opens is refused, and so is one th
 	expect(((await refusal.json()) as { errors: { code: string }[] }).errors.map((issue) => issue.code)).toContain('enclosureShared')
 	context.service.stop(first.body.runId, { mode: 'now', runEnd: false })
 	await context.ended(first.body.runId)
+})
+
+test('a mount that does not track a settled target cannot be flipped for, while one moving or settling is waited for', () => {
+	expect(flipFacts({ decision: 'refuse', code: 'notTracking', reason: 'Not tracking' }, undefined, undefined)).toEqual({ status: 'impossible', reason: 'Not tracking', code: 'notTracking' })
+	expect(flipFacts({ decision: 'wait', code: 'notTracking', reason: 'Moving' }, undefined, undefined)).toEqual({ status: 'settling' })
+	expect(flipFacts({ decision: 'refuse', code: 'notDue', reason: 'Not open' }, { windowOpensAt: 5, windowClosesAt: 9 }, 12)).toEqual({ status: 'notDue', windowOpensAt: 5, windowClosesAt: 9, limitAt: 12 })
 })

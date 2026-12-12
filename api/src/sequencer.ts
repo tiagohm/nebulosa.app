@@ -229,9 +229,11 @@ export class SequencerService implements Disposable {
 		return Response.json({ ...outcome.record, progress: [], progressReset: [] } satisfies SequencerPlanSaved, { status: 201 })
 	}
 
-	// Resets the progress of some blocks of a plan, or all. Responds with the progress left, and 404 for an unknown plan.
+	// Resets the progress of some blocks of a plan, or all. Responds with the progress left, 404 for an unknown plan, and 409
+	// running while a run uses it, since the run counts from the progress it started with.
 	resetProgress(id: string, { blockIds }: SequencerProgressResetRequest): Response {
 		if (!this.plans.get(id)) return errorResponse('Plan not found', 404, 'notFound' satisfies SequencerErrorCode)
+		if (this.running(id)) return errorResponse('The plan is running', 409, 'running' satisfies SequencerErrorCode)
 		this.plans.resetProgress(id, blockIds)
 		const progress = this.plans.progress(id)
 		this.publish({ type: 'sequencer:progress', planId: id, progress })
@@ -332,9 +334,17 @@ export class SequencerService implements Disposable {
 		}
 	}
 
+	// Stops every run now, without its end, and resolves once each one ended and released its reservation; nothing resumes
+	// them. Never rejects.
+	async stopAll() {
+		const active = this.#active()
+		for (const run of active) void run.stop('now', false)
+		await Promise.all(active.map((run) => run.ended.promise))
+	}
+
 	// Stops every run now, without its end; nothing resumes them.
 	[Symbol.dispose]() {
-		for (const run of this.#active()) void run.stop('now', false)
+		void this.stopAll()
 	}
 
 	// Runs that have not ended.

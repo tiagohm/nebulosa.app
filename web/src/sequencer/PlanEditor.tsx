@@ -339,7 +339,15 @@ interface OptionalNumberProps {
 // Number that may be absent: an empty field absents it.
 function OptionalNumber({ label, value, min, max, step, onChange }: OptionalNumberProps) {
 	// Shown to a millionth, so a value converted from radians reads as typed.
-	const [text, setText] = useState(value === undefined ? '' : String(Math.round(value * 1e6) / 1e6))
+	const shown = (input: number | undefined) => (input === undefined ? '' : String(Math.round(input * 1e6) / 1e6))
+	const [text, setText] = useState(shown(value))
+
+	// A value set elsewhere, such as by Revert or Copy from profile, is shown; one typed here keeps the text as typed.
+	useEffect(() => {
+		const typed = text.trim() === '' ? undefined : Number(text)
+		const same = typed === undefined ? value === undefined : value !== undefined && Number.isFinite(typed) && Math.abs(Math.min(max, Math.max(min, typed)) - value) < 1e-6
+		if (!same) setText(shown(value))
+	}, [value])
 
 	function commit(input: string) {
 		setText(input)

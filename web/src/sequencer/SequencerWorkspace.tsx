@@ -46,21 +46,37 @@ export function SequencerWorkspace() {
 	const planId = route.workspace === 'sequencer' ? (route.plan ?? state.plans[0]?.id) : undefined
 	const detail = planId === undefined ? undefined : state.details[planId]
 	const [draft, setDraft] = useState<SequencerPlan>()
+	// Saved plan the draft was taken from, and its revision, which a save is checked against.
+	const [base, setBase] = useState<{ readonly plan: SequencerPlan; readonly revision: number }>()
 	const [view, setView] = useState<SequencerView>('plan')
 	const [error, setError] = useState<string>()
 	const [losses, setLosses] = useState<readonly SequencerProgressLoss[]>()
 	const [leaving, setLeaving] = useState<() => void>()
 	const fileRef = useRef<HTMLInputElement>(null)
-	const dirty = draft !== undefined && detail !== undefined && JSON.stringify(draft) !== JSON.stringify(detail.plan)
+	const dirty = draft !== undefined && base !== undefined && JSON.stringify(draft) !== JSON.stringify(base.plan)
 
-	// Reads the plan shown, and takes its saved document as the draft whenever another one is shown or saved.
+	// Takes a saved plan as the draft and its base.
+	function take(saved: { readonly plan: SequencerPlan; readonly revision: number }) {
+		setDraft(clonePlan(saved.plan))
+		setBase({ plan: clonePlan(saved.plan), revision: saved.revision })
+		setError(undefined)
+	}
+
+	// Reads the plan shown, and takes its saved document as the draft whenever another one is shown, or saved while the
+	// draft has no edit; edits are never replaced by a save of another tab, which is said instead.
 	useEffect(() => {
 		if (planId !== undefined && !sequencerState.details[planId]) void loadPlan(sequencerState, planId)
 	}, [planId])
 
 	useEffect(() => {
-		setDraft(detail ? clonePlan(detail.plan) : undefined)
-		setError(undefined)
+		if (!detail) {
+			setDraft(undefined)
+			setBase(undefined)
+		} else if (base?.plan.id !== detail.plan.id || !dirty) {
+			take(detail)
+		} else if (detail.revision !== base.revision) {
+			setError('Another tab saved this plan while you edited it. Revert takes its version; saving yours is refused.')
+		}
 	}, [detail?.plan.id, detail?.revision])
 
 	// The windows of the targets tonight at the active site, read again after each save.
@@ -96,12 +112,11 @@ export function SequencerWorkspace() {
 	async function save(resetProgress = false) {
 		if (!draft || !detail) return
 		setLosses(undefined)
-		const saved = await savePlan(sequencerState, draft, detail.revision, resetProgress)
+		const saved = await savePlan(sequencerState, draft, base?.revision ?? detail.revision, resetProgress)
 		if (saved.status === 'progressReset') setLosses(saved.blocks)
-		else if (saved.status === 'conflict') setError('Another tab saved this plan; its edits are shown again. Make your changes on them.')
+		else if (saved.status === 'conflict') setError('Another tab saved this plan while you edited it. Revert takes its version; saving yours is refused.')
 		else if (saved.status === 'failed') setError(saved.error)
-		else setError(undefined)
-		if (saved.status === 'conflict') void loadPlan(sequencerState, detail.plan.id)
+		else take(saved.detail)
 	}
 
 	async function remove() {
@@ -130,7 +145,7 @@ export function SequencerWorkspace() {
 					<Button disabled={!dirty} onClick={() => void save()}>
 						Save
 					</Button>
-					<Button variant="secondary" disabled={!dirty} onClick={() => setDraft(clonePlan(detail.plan))}>
+					<Button variant="secondary" disabled={!dirty} onClick={() => take(detail)}>
 						Revert
 					</Button>
 				</>
@@ -218,7 +233,7 @@ export function SequencerWorkspace() {
 						onClick={() => {
 							const proceed = leaving
 							setLeaving(undefined)
-							if (detail) setDraft(clonePlan(detail.plan))
+							if (detail) take(detail)
 							proceed?.()
 						}}
 					>

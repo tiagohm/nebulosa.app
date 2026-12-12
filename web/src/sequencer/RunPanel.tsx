@@ -13,14 +13,14 @@ import { Notice } from '../ui/Notice'
 import { SectionHeading } from '../ui/SectionHeading'
 import { Select } from '../ui/Select'
 import { StatusBadge } from '../ui/StatusBadge'
-import { activeRuns, RUN_STATE_LABELS, RUN_STATE_TONES, sequencerState, startRun, stopRun, validateRun } from './sequencer'
+import { activeRuns, latestRunOf, RUN_STATE_LABELS, RUN_STATE_TONES, sequencerState, startRun, stopRun, validateRun } from './sequencer'
 import { startRelations } from './start'
 
 // Run panel of the Sequencer: the profile and the site a run of the plan shown starts with (the active ones of the tab),
 // Validate and Start with the report of the validation and the acknowledgement it asks for, and, while a run goes on, its
 // monitor: its state and step, its target and window, the block it takes, guiding, Auto Focus, flips and frames, its log,
-// and Stop, which asks whether the end of the plan still runs, or aborts the step in flight. When several runs go on, a
-// selector at its top shows any of them. A run is the server's: closing the tab changes nothing.
+// and Stop, which asks whether the end of the plan still runs, or aborts the step in flight. The runs of other plans going
+// on show below, a selector choosing among them, so a plan of another setup can start while they go on. A run is the server's: closing the tab changes nothing.
 
 interface RunPanelProps {
 	// Plan shown, as last saved; absent while none is.
@@ -33,15 +33,24 @@ interface RunPanelProps {
 export function RunPanel({ detail, dirty }: RunPanelProps) {
 	const state = useSnapshot(sequencerState)
 	const active = activeRuns(state)
-	const ofPlan = detail && Object.values(state.runs).find((run) => run.planId === detail.plan.id && run.endedAt === undefined)
+	// Run of the plan shown: the one going on, else its latest of this server process.
+	const latest = detail && latestRunOf(state, detail.plan.id)
+	const ofPlan = latest?.endedAt === undefined ? latest : undefined
+	// Runs of other plans going on, any of which the selector shows below the plan's own.
+	const others = active.filter((run) => run.runId !== ofPlan?.runId)
 	const [chosen, setChosen] = useState<string>()
-	const shown = (chosen === undefined ? undefined : state.runs[chosen]) ?? ofPlan ?? active.at(0)
+	const other = others.find((run) => run.runId === chosen) ?? others.at(0)
 
 	return (
 		<div className="flex flex-col gap-3 p-4 text-sm text-ink-200">
-			{active.length > 1 && <Select label="Run" options={active.map((run) => run.runId)} value={shown?.runId ?? active[0].runId} format={(runId) => runLabel(state.runs[runId])} onChange={setChosen} />}
-			{shown && shown.endedAt === undefined ? <RunMonitor run={shown} /> : detail ? <StartForm detail={detail} dirty={dirty} /> : <p className="m-0">Choose or create a plan.</p>}
-			{shown && shown.endedAt !== undefined && <RunMonitor run={shown} />}
+			{ofPlan ? <RunMonitor run={ofPlan} /> : detail ? <StartForm detail={detail} dirty={dirty} /> : <p className="m-0">Choose or create a plan.</p>}
+			{!ofPlan && latest && <RunMonitor run={latest} />}
+			{other && (
+				<div className="flex flex-col gap-3 border-t border-line-100 pt-3">
+					{others.length > 1 ? <Select label="Other runs" options={others.map((run) => run.runId)} value={other.runId} format={(runId) => runLabel(state.runs[runId])} onChange={setChosen} /> : <SectionHeading>Other run</SectionHeading>}
+					<RunMonitor run={other} />
+				</div>
+			)}
 			<History planId={detail?.plan.id} />
 		</div>
 	)

@@ -208,6 +208,8 @@ export type SequencerOutcome =
 			readonly focus?: { readonly position?: number; readonly temperature?: number }
 			// Whether a flip refocused by itself.
 			readonly refocused?: boolean
+			// Whether a flip was declined, the passage being flipped already or its window not open: nothing happened.
+			readonly declined?: boolean
 	  }
 	| {
 			readonly ok: false
@@ -542,6 +544,7 @@ export function apply(plan: SequencerPlan, state: SequencerRunState, action: Seq
 		case 'dither':
 			return { ...next, framesSinceDither: 0 }
 		case 'flip':
+			if (outcome.declined) return next
 			return { ...next, flips: next.flips + 1, autoFocus: outcome.refocused ? { ...next.autoFocus, at: now, temperature: facts.temperature, frames: 0, afterFlip: false } : { ...next.autoFocus, afterFlip: plan.triggers.autoFocus.afterFlip } }
 		case 'capture':
 			return captured(plan, next, action, outcome.seconds, now, facts.temperature)
@@ -627,6 +630,8 @@ function left(plan: SequencerPlan, state: SequencerRunState, action: Extract<Seq
 		cursor: undefined,
 		framesSinceDither: 0,
 		positionedFor: undefined,
+		// Guiding is restored only for a target that started it.
+		guidingExpected: false,
 		leave: undefined,
 		attempts: {},
 		targets: { ...state.targets, [action.targetId]: { outcome: action.outcome, frames: previous?.frames ?? 0 } },

@@ -1,4 +1,4 @@
-import type { SequencerPlan, SequencerProgressLoss } from 'api'
+import type { SequencerNightWindows, SequencerPlan, SequencerProgressLoss } from 'api'
 import { useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { downloadText } from '../download'
@@ -21,23 +21,25 @@ import { Notice } from '../ui/Notice'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import { StatusBadge } from '../ui/StatusBadge'
-import { clonePlan, duplicatePlan, exportPlanFile, newPlan } from './plan'
+import { clonePlan, duplicatePlan, exportPlanFile, newPlan, windowKey } from './plan'
 import { PlanEditor, type PlanEditorFocus, type PlanSection } from './PlanEditor'
 import { ProgressView } from './ProgressView'
 import { RunPanel } from './RunPanel'
-import { deletePlan, importPlan, lastRunOf, loadPlan, loadWindows, RUN_STATE_LABELS, RUN_STATE_TONES, savePlan, sequencerState } from './sequencer'
+import { deletePlan, importPlan, lastRunOf, loadDraftWindows, loadPlan, loadWindows, runBadge, savePlan, sequencerState } from './sequencer'
 import { dithersFromProfile, settingsFromProfile } from './settings'
 
-// Sequencer workspace: the plans on the left, with New and Import above them, each with its frames and the state of its
-// running or last run, or Unsaved while the one shown has edits; on a phone the plan is chosen in the header instead, and
-// New and Import join the menu of the plan. The plan shown is in the middle, edited in its editor or followed in its
-// Progress view, which are kept apart; a plan that ran opens on its Progress, which leads with its run, and any other on
-// its editor. The header saves (also with Ctrl+S or Cmd+S anywhere in the workspace) and reverts the draft, and its menu
-// duplicates, exports, or deletes the plan; where the Run panel is a drawer, a Run button opens it. The Run panel beside
-// them validates, starts, and stops the runs, and asks the editor to show the part of the plan a problem is about. The
-// editor works on a draft saved explicitly; a save that would drop frames already acquired names them for confirmation
-// first, and reverting, leaving, or closing the tab with edits asks first. A run is the server's: leaving the workspace
-// or closing the tab changes nothing of it.
+// Sequencer workspace: the plans on the left, with New and Import above them, each with its frames and what its running
+// or last run does or did, or Unsaved while the one shown has edits; below a laptop's width the plan is chosen in the
+// header instead, so the editor keeps the room of its block table, and New and Import join the menu of the plan. The plan
+// shown is in the middle, edited in its editor or followed in its Progress view, which are kept apart; a plan that ran
+// opens on its Progress, which leads with its run, or with a run chosen in the history. The header saves (also with
+// Ctrl+S or Cmd+S anywhere in the workspace; on a phone the Save button stays out of the menu while there are edits) and
+// reverts the draft, and its menu duplicates, exports, or deletes the plan; where the Run panel is a drawer, its button is
+// named Run. The Run panel beside them validates, starts, and stops the runs, draws the night only while the editor does
+// not, and asks the editor to show the part of the plan a problem is about. The editor works on a draft saved
+// explicitly, whose windows are computed again shortly after an edit changes what they depend on; a save that would drop
+// frames already acquired names them for confirmation first, and reverting, leaving, or closing the tab with edits asks
+// first. A run is the server's: leaving the workspace or closing the tab changes nothing of it.
 
 // What the middle of the workspace shows for the plan.
 type SequencerView = 'plan' | 'progress'
@@ -48,6 +50,13 @@ const VIEW_LABELS: Readonly<Record<SequencerView, string>> = { plan: 'Plan', pro
 // Message of a save refused because another tab saved the plan first.
 const CONFLICT_TEXT = 'Another tab saved this plan while you edited it. Revert takes its version; saving yours is refused.'
 
+// Screens too narrow for the list of plans beside the editor and the docked Run panel with the editor's block table
+// (below 80 rem, 1120 px at 14 px to the rem), where the plan is chosen in the header.
+const COMPACT_SCREEN = '(width < 80rem)'
+
+// Pause after the last edit before the windows of the draft are asked for, in milliseconds.
+const DRAFT_WINDOWS_DELAY_MS = 600
+
 // Sequencer workspace.
 export function SequencerWorkspace() {
 	const state = useSnapshot(sequencerState)
@@ -57,6 +66,7 @@ export function SequencerWorkspace() {
 	const watched = useWatchedDevices()
 	const control = useSnapshot(controlRuntime)
 	const narrow = useMediaQuery(NARROW_SCREEN)
+	const compact = useMediaQuery(COMPACT_SCREEN)
 	const panel = useWorkspacePanel('sequencer', 'context')
 	const planId = route.workspace === 'sequencer' ? (route.plan ?? state.plans[0]?.id) : undefined
 	const detail = planId === undefined ? undefined : state.details[planId]
@@ -66,6 +76,9 @@ export function SequencerWorkspace() {
 	const [base, setBase] = useState<{ readonly plan: SequencerPlan; readonly revision: number }>()
 	const [view, setView] = useState<SequencerView>('plan')
 	const [focus, setFocus] = useState<PlanEditorFocus>()
+	const [shownRunId, setShownRunId] = useState<string>()
+	// Windows of the draft, with the window key of the draft they were computed for.
+	const [draftWindows, setDraftWindows] = useState<{ readonly key: string; readonly windows: SequencerNightWindows }>()
 	const [error, setError] = useState<string>()
 	const [losses, setLosses] = useState<readonly SequencerProgressLoss[]>()
 	const [leaving, setLeaving] = useState<() => void>()
@@ -73,6 +86,11 @@ export function SequencerWorkspace() {
 	const [menu, setMenu] = useState<{ readonly x: number; readonly y: number }>()
 	const fileRef = useRef<HTMLInputElement>(null)
 	const dirty = draft !== undefined && base !== undefined && JSON.stringify(draft) !== JSON.stringify(base.plan)
+	const draftKey = draft && windowKey(draft)
+	const savedKey = detail && windowKey(detail.plan)
+	// Windows the editor shows: the saved plan's while the draft has the same windows, else the draft's once computed.
+	const editorWindows = draftKey === savedKey ? (planId === undefined ? undefined : state.windows[planId]) : draftWindows?.key === draftKey ? draftWindows?.windows : undefined
+	const windowsPending = site !== undefined && draftKey !== savedKey && draftWindows?.key !== draftKey
 
 	// Takes a saved plan as the draft and its base.
 	function take(saved: { readonly plan: SequencerPlan; readonly revision: number }) {
@@ -87,10 +105,11 @@ export function SequencerWorkspace() {
 		if (planId !== undefined && !sequencerState.details[planId]) void loadPlan(sequencerState, planId)
 	}, [planId])
 
-	// A plan that ran opens on its Progress, which leads with its run; any other on its editor.
+	// A plan that ran opens on its Progress, which leads with its latest run; any other on its editor.
 	useEffect(() => {
 		if (planId !== undefined) setView(lastRunOf(sequencerState, planId) ? 'progress' : 'plan')
 		setFocus(undefined)
+		setShownRunId(undefined)
 	}, [planId, state.loaded])
 
 	// A route to a plan the server no longer has, deleted or never saved, shows the first plan instead.
@@ -115,6 +134,16 @@ export function SequencerWorkspace() {
 	useEffect(() => {
 		if (planId !== undefined && site) void loadWindows(sequencerState, planId, site)
 	}, [planId, detail?.revision, site])
+
+	// The windows of the draft, asked for shortly after an edit changed what they depend on.
+	useEffect(() => {
+		if (!draft || !site || draftKey === savedKey || draftWindows?.key === draftKey) return undefined
+		const key = draftKey!
+		const timer = setTimeout(() => {
+			void loadDraftWindows(draft, site).then((windows) => windows && setDraftWindows({ key, windows }))
+		}, DRAFT_WINDOWS_DELAY_MS)
+		return () => clearTimeout(timer)
+	}, [draftKey, savedKey, site])
 
 	// Holds every navigation away from a plan with unsaved edits, and asks the browser to confirm a reload or a close of
 	// the tab, which would lose them.
@@ -205,6 +234,12 @@ export function SequencerWorkspace() {
 		setFocus({ section, at: Date.now() })
 	}
 
+	// Shows the report of a run of the history in the Progress view.
+	function openRun(runId: string) {
+		setShownRunId(runId)
+		setView('progress')
+	}
+
 	const running = new Set(Object.values(state.runs).flatMap((run) => (run.endedAt === undefined ? [run.planId] : [])))
 	const isRunning = detail !== undefined && running.has(detail.plan.id)
 	const blockName = (blockId: string) => {
@@ -215,47 +250,49 @@ export function SequencerWorkspace() {
 	const createNew = () => void create(newPlan(`Plan ${state.plans.length + 1}`, settingsFromProfile(profile, slotNames())))
 	const importNew = () => fileRef.current?.click()
 
-	// Actions of the plan's menu: on a phone also New and Import, whose place beside the list is gone.
+	// Actions of the menu: those of the plan shown, named with it, and, where the list of plans is not shown, New and Import.
 	const planItems: ContextMenuItem[] = [
-		...(narrow
+		...(detail
+			? [
+					{ label: `Duplicate ${detail.plan.name}`, onSelect: () => void create(duplicatePlan(detail.plan, `${detail.plan.name} copy`)) },
+					{ label: `Export ${detail.plan.name}`, onSelect: () => downloadText(JSON.stringify(exportPlanFile(detail.plan), null, 2), `${detail.plan.name}.json`, 'application/json') },
+					{ label: `Delete ${detail.plan.name}`, onSelect: () => setDeleting(true), disabledReason: isRunning ? 'The plan is running' : undefined },
+				]
+			: []),
+		...(compact
 			? [
 					{ label: 'New plan', onSelect: createNew },
 					{ label: 'Import a plan', onSelect: importNew },
 				]
 			: []),
-		...(detail
-			? [
-					{ label: 'Duplicate', onSelect: () => void create(duplicatePlan(detail.plan, `${detail.plan.name} copy`)) },
-					{ label: 'Export', onSelect: () => downloadText(JSON.stringify(exportPlanFile(detail.plan), null, 2), `${detail.plan.name}.json`, 'application/json') },
-					{ label: 'Delete', onSelect: () => setDeleting(true), disabledReason: isRunning ? 'The plan is running' : undefined },
-				]
-			: []),
 	]
 
-	// Opens the plan's menu under the control pressed.
+	// Opens the menu under the control pressed.
 	function openMenu(event: { readonly currentTarget: HTMLElement }) {
 		const box = event.currentTarget.getBoundingClientRect()
 		setMenu({ x: box.left, y: box.bottom + 4 })
 	}
 
+	const saveButton = detail && (
+		<Button disabled={!dirty} title={dirty ? 'Save (Ctrl+S)' : 'No edits to save'} onClick={() => void save()}>
+			Save
+		</Button>
+	)
+
 	const actions = (
 		<>
+			{!(narrow && dirty) && saveButton}
 			{detail && (
-				<>
-					<Button disabled={!dirty} title={dirty ? 'Save (Ctrl+S)' : 'No edits to save'} onClick={() => void save()}>
-						Save
-					</Button>
-					<ConfirmButton title={`Discard the edits of ${detail.plan.name}?`} message="The plan goes back to how it was last saved." confirmLabel="Discard" destructive disabled={!dirty} tooltip={dirty ? undefined : 'No edits to revert'} onConfirm={() => take(detail)}>
-						Revert
-					</ConfirmButton>
-				</>
+				<ConfirmButton title={`Discard the edits of ${detail.plan.name}?`} message="The plan goes back to how it was last saved." confirmLabel="Discard" destructive disabled={!dirty} tooltip={dirty ? undefined : 'No edits to revert'} onConfirm={() => take(detail)}>
+					Revert
+				</ConfirmButton>
 			)}
 			{narrow ? (
 				<Button variant="secondary" onClick={openMenu}>
 					Plan actions
 				</Button>
 			) : (
-				detail && <IconButton icon="more" label={`Actions of ${detail.plan.name}`} pressed={menu !== undefined} onClick={openMenu} />
+				<IconButton icon="more" label="Plan actions" pressed={menu !== undefined} onClick={openMenu} />
 			)}
 		</>
 	)
@@ -263,20 +300,27 @@ export function SequencerWorkspace() {
 	const views = detail && <SegmentedControl options={['plan', 'progress'] as const} value={view} format={(value) => VIEW_LABELS[value]} onChange={setView} />
 	const context = (
 		<>
-			{narrow && planId !== undefined && state.plans.length > 0 && <Select options={state.plans.map((plan) => plan.id)} value={planId} format={(id) => state.plans.find((plan) => plan.id === id)?.name ?? 'Plan'} onChange={(id) => open(id)} title="Plan shown" />}
+			{compact && planId !== undefined && state.plans.length > 0 && <Select options={state.plans.map((plan) => plan.id)} value={planId} format={(id) => state.plans.find((plan) => plan.id === id)?.name ?? 'Plan'} onChange={(id) => open(id)} title="Plan shown" />}
 			{views}
-			{!panel.docked && !panel.open && detail && (
-				<Button variant="secondary" onClick={() => panel.setOpen(true)}>
-					Run
-				</Button>
-			)}
+			{narrow && dirty && saveButton}
 		</>
 	)
 
 	return (
-		<WorkspaceLayout workspace="sequencer" title="Sequencer" context={context} actions={actions} panelState={panel} panel={{ title: 'Run', content: <RunPanel detail={detail} dirty={dirty} onShowTarget={showTarget} onShowSection={showSection} onShowProgress={() => setView('progress')} /> }}>
+		<WorkspaceLayout
+			workspace="sequencer"
+			title="Sequencer"
+			context={context}
+			actions={actions}
+			panelState={panel}
+			panel={{
+				title: 'Run',
+				label: 'Run',
+				content: <RunPanel detail={detail} dirty={dirty} timeline={view === 'progress' || !panel.docked} shownRunId={shownRunId} onShowTarget={showTarget} onShowSection={showSection} onShowProgress={() => setView('progress')} onOpenRun={openRun} />,
+			}}
+		>
 			<div className="flex h-full min-h-0">
-				{!narrow && (
+				{!compact && (
 					<div className="flex w-56 flex-none flex-col border-r border-line-100">
 						<div className="flex flex-none gap-1 border-b border-line-100 p-2">
 							<Button variant="secondary" className="flex-1" onClick={createNew}>
@@ -289,8 +333,9 @@ export function SequencerWorkspace() {
 						<div className="min-h-0 flex-1 overflow-auto">
 							<List emptyText={state.loaded ? 'No plan yet' : 'Loading…'}>
 								{state.plans.map((plan) => {
-									const last = running.has(plan.id) ? undefined : lastRunOf(state, plan.id)
-									const meta = running.has(plan.id) ? <StatusBadge tone="active" label="Running" /> : plan.id === planId && dirty ? <StatusBadge tone="warning" label="Unsaved" /> : last ? <StatusBadge tone={RUN_STATE_TONES[last.state]} label={RUN_STATE_LABELS[last.state]} /> : undefined
+									const last = lastRunOf(state, plan.id)
+									const badge = last && runBadge(last)
+									const meta = plan.id === planId && dirty ? <StatusBadge tone="warning" label="Unsaved" /> : badge ? <StatusBadge tone={badge.tone} label={badge.label} /> : undefined
 									return <ListItem key={plan.id} title={plan.name} description={`${plan.acquired} of ${plan.total} frames · ${plan.targets} ${plan.targets === 1 ? 'target' : 'targets'}`} meta={meta} selected={plan.id === planId} onClick={() => open(plan.id)} />
 								})}
 							</List>
@@ -322,15 +367,17 @@ export function SequencerWorkspace() {
 									key={detail.plan.id}
 									plan={draft}
 									onChange={setDraft}
-									windows={state.windows[detail.plan.id]}
+									windows={editorWindows}
+									windowsPending={windowsPending}
 									filters={slotNames()}
 									focus={focus}
+									running={isRunning}
 									profileName={profile.name}
 									onCopySettings={() => setDraft({ ...draft, settings: settingsFromProfile(profile, slotNames()) })}
 									ditherVariants={() => dithersFromProfile(profile)}
 								/>
 							) : (
-								<ProgressView detail={detail} />
+								<ProgressView detail={detail} runId={shownRunId} onShowLatest={() => setShownRunId(undefined)} />
 							)}
 						</>
 					)}
@@ -347,12 +394,12 @@ export function SequencerWorkspace() {
 					if (file) void importFile(file)
 				}}
 			/>
-			<ContextMenu at={menu} title={detail?.plan.name} items={planItems} onClose={() => setMenu(undefined)} />
+			<ContextMenu at={menu} items={planItems} onClose={() => setMenu(undefined)} />
 			<Modal open={deleting} onClose={() => setDeleting(false)} title={`Delete ${detail?.plan.name ?? 'the plan'}?`} className="max-w-md">
 				<p className="m-0">The plan is deleted with its progress{summary && summary.acquired > 0 ? `, ${summary.acquired} of ${summary.total} frames` : ''}. The frames on disk and the history of its runs stay.</p>
 				<ModalActions>
 					<Button variant="secondary" data-autofocus onClick={() => setDeleting(false)}>
-						Keep it
+						Cancel
 					</Button>
 					<Button variant="danger" onClick={() => void remove()}>
 						Delete
@@ -370,7 +417,7 @@ export function SequencerWorkspace() {
 				</ul>
 				<ModalActions>
 					<Button variant="secondary" data-autofocus onClick={() => setLosses(undefined)}>
-						Keep editing
+						Cancel
 					</Button>
 					<Button variant="danger" onClick={() => void save(true)}>
 						Save and drop them
@@ -393,7 +440,7 @@ export function SequencerWorkspace() {
 						Discard
 					</Button>
 					<Button variant="secondary" data-autofocus onClick={() => setLeaving(undefined)}>
-						Keep editing
+						Cancel
 					</Button>
 					<Button
 						variant="primary"

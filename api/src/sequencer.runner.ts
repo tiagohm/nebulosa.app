@@ -342,7 +342,10 @@ export class SequencerRun implements DeviceContext {
 				this.#cut = false
 				const facts = this.#facts()
 				const action = decide(this.input.plan, this.#state, facts)
-				this.#step = { kind: action.kind, description: describe(this.input.plan, action), startedAt: this.now(), ...(action.kind === 'wait' && { until: action.until }) }
+				const description = describe(this.input.plan, action)
+				// The log names each new step, but not every frame of a block, which would crowd out what matters.
+				if (action.kind !== this.#step?.kind || (action.kind !== 'capture' && description !== this.#step.description)) this.#append('info', description)
+				this.#step = { kind: action.kind, description, startedAt: this.now(), ...(action.kind === 'wait' && { until: action.until }) }
 				this.#publish()
 
 				let outcome: SequencerOutcome
@@ -1015,7 +1018,14 @@ export class SequencerRun implements DeviceContext {
 		const state = this.#life as Exclude<SequencerRunLife, 'running' | 'stopping' | 'interrupted'>
 
 		try {
-			this.runs.end(this.runId, state, this.#reason, summary, this.#endedAt)
+			this.runs.end(
+				this.runId,
+				state,
+				this.#reason,
+				summary,
+				this.#log.filter((entry) => entry.level !== 'info'),
+				this.#endedAt,
+			)
 		} catch (error) {
 			// The database of a server stopping may be closed already; its row is recorded as interrupted at the next start.
 			console.error('The end of a Sequencer run could not be recorded', error)

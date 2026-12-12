@@ -367,9 +367,9 @@ export function decide(plan: SequencerPlan, state: SequencerRunState, facts: Seq
 	const { now } = facts
 
 	if (facts.revoked) return { kind: 'endRun', state: 'endedBySafety', reason: 'Safety shut the observatory down' }
-	if (facts.stop && !facts.stop.runEnd) return { kind: 'endRun', state: 'stopped', reason: 'Stopped by the operator' }
+	if (facts.stop && !facts.stop.runEnd) return { kind: 'endRun', state: 'stopped', reason: 'Stopped by the operator, without the end: the observatory was left as it was' }
 	if (state.phase === 'ending' || state.ending) return decideEnd(plan, state, facts)
-	if (facts.stop) return { kind: 'beginEnd', state: 'stopped', mode: 'full', reason: 'Stopped by the operator' }
+	if (facts.stop) return { kind: 'beginEnd', state: 'stopped', mode: 'full', reason: 'Stopped by the operator, then the end ran' }
 	if (state.pendingEnd) return { kind: 'beginEnd', ...state.pendingEnd }
 
 	// A lost device is waited for, bounded, wherever the run stands before its end.

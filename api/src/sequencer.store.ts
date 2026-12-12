@@ -1,6 +1,7 @@
 import type { AppDatabase } from './database'
 import type { PlanningSite } from './observingplanner.astronomy'
 import { enabledBlocks, progressChanges, resetsProgress, SEQUENCER_PLAN_SCHEMA_VERSION, type SequencerBlock, type SequencerPlan } from './sequencer.plan'
+import type { SequencerLogEntry } from './sequencer.runner'
 
 // Persistence of the Sequencer in the operational database: the plans (sequencer_plans), the progress of their blocks
 // (sequencer_progress), the runs (sequencer_runs), and the frames each run saved (sequencer_run_frames). A plan is one
@@ -125,6 +126,8 @@ export interface SequencerRunRecord {
 	// Why it ended, meant for people.
 	readonly reason?: string
 	readonly summary?: SequencerRunSummary
+	// Warnings and errors of its log, oldest first; absent while running.
+	readonly log?: readonly SequencerLogEntry[]
 	readonly startedAt: number
 	readonly endedAt?: number
 }
@@ -160,6 +163,7 @@ interface RunRow {
 	readonly state: SequencerRunState
 	readonly reason: string | null
 	readonly summary: string | null
+	readonly log: string | null
 	readonly started_at: number
 	readonly ended_at: number | null
 }
@@ -182,6 +186,7 @@ function runOf(row: RunRow): SequencerRunRecord {
 		state: row.state,
 		...(row.reason !== null && { reason: row.reason }),
 		...(row.summary !== null && { summary: JSON.parse(row.summary) as SequencerRunSummary }),
+		...(row.log !== null && { log: JSON.parse(row.log) as SequencerLogEntry[] }),
 		startedAt: row.started_at,
 		...(row.ended_at !== null && { endedAt: row.ended_at }),
 	}
@@ -317,10 +322,10 @@ export class SequencerRunStore {
 		})
 	}
 
-	// Records how a run ended.
-	end(runId: string, state: Exclude<SequencerRunState, 'running' | 'interrupted'>, reason: string | undefined, summary: SequencerRunSummary, endedAt: number) {
+	// Records how a run ended, with the warnings and errors of its log.
+	end(runId: string, state: Exclude<SequencerRunState, 'running' | 'interrupted'>, reason: string | undefined, summary: SequencerRunSummary, log: readonly SequencerLogEntry[], endedAt: number) {
 		this.database.write(() => {
-			this.database.db.query('UPDATE sequencer_runs SET state = ?, reason = ?, summary = ?, ended_at = ? WHERE run_id = ?').run(state, reason ?? null, JSON.stringify(summary), endedAt, runId)
+			this.database.db.query('UPDATE sequencer_runs SET state = ?, reason = ?, summary = ?, log = ?, ended_at = ? WHERE run_id = ?').run(state, reason ?? null, JSON.stringify(summary), JSON.stringify(log), endedAt, runId)
 		})
 	}
 

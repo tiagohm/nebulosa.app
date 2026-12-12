@@ -12,7 +12,7 @@ import { errorResponse } from './http'
 import type { MountLimits } from './mountlimits'
 import type { PlanningSite } from './observingplanner.astronomy'
 import type { OperationDevice } from './operations'
-import type { ProfileEquipmentRole, ProfileSetupResolution } from './profilesetup'
+import { PROFILE_ROLE_TYPES, type ProfileEquipmentRole, type ProfileSetupResolution } from './profilesetup'
 import type { SafetySnapshot } from './safety'
 import { importSequencerPlan, type SequencerPlan, type SequencerPlanFile, sequencerPlanErrors } from './sequencer.plan'
 import { SEQUENCER_ROLE_TYPES, SEQUENCER_RUN_OWNER_KIND, SequencerRun, type SequencerRunDevices, type SequencerRunEvent, type SequencerRunServices, type SequencerRunSnapshot } from './sequencer.runner'
@@ -73,6 +73,8 @@ export interface SequencerProgressResetRequest {
 // Body of POST /api/sequencer/plans/:id/windows.
 export interface SequencerWindowsRequest {
 	readonly site: PlanningSite
+	// Draft of the plan, whose windows are computed in place of the saved plan's, so an editor shows the windows of its edits.
+	readonly plan?: SequencerPlan
 	// Instant of the night asked for; now when absent.
 	readonly at?: number
 }
@@ -228,10 +230,10 @@ export class SequencerService implements Disposable {
 	}
 
 	// Responds with the windows of the targets of a plan on the night of an instant at a site, and 404 for an unknown plan.
-	windows(id: string, { site, at }: SequencerWindowsRequest): Response {
+	windows(id: string, { site, at, plan }: SequencerWindowsRequest): Response {
 		const record = this.plans.get(id)
 		if (!record) return errorResponse('Plan not found', 404, 'notFound' satisfies SequencerErrorCode)
-		return Response.json(this.#windows(record.plan, site, at ?? this.#now()) satisfies SequencerNightWindows)
+		return Response.json(this.#windows(plan ?? record.plan, site, at ?? this.#now()) satisfies SequencerNightWindows)
 	}
 
 	// Whether a run uses a plan now.
@@ -371,6 +373,12 @@ export class SequencerService implements Disposable {
 			if ('device' in role_ && (required.has(name) || TRAIN_ROLES.has(name))) resolved[role] = role_.device
 		}
 
+		// Roles the plan needs whose device is there but not connected to its hardware; the mount of a disconnected one reports
+		// no site, so its facts are left out.
+		const disconnected = [...required].filter((role) => {
+			const resolved = resolution.roles[role]
+			return 'device' in resolved && findDevice(services, resolved.device.connectionId, PROFILE_ROLE_TYPES[role], resolved.device.deviceId)?.connected !== true
+		})
 		const devices = resolved as SequencerRunDevices
 		const { site } = request
 		const windows = this.#windows(plan, site, this.#now())
@@ -419,7 +427,8 @@ export class SequencerService implements Disposable {
 			request,
 			roles: resolution.roles,
 			...(wheel && { wheelNames: Array.from({ length: wheel.count }, (_, slot) => slotName(wheel, slot)) }),
-			...(mount && {
+			disconnected,
+			...(mount?.connected && {
 				mount: {
 					sameSite: sameSite(mount.geographicCoordinate, { latitude: deg(site.latitude), longitude: deg(site.longitude) }),
 					gem: mount.mountType === 'EQ_GEM' || (mount.mountType === 'UNKNOWN' && request.relations.flip?.treatUnknownMountAsGem === true),

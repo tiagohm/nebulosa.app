@@ -14,6 +14,7 @@ function input(plan: SequencerPlan, patch: Partial<SequencerValidationInput> = {
 		revision: 1,
 		request: { token: 't', planId: plan.id, expectedRevision: 1, profileId: 'profile', site: SITE, relations: { focusOffsets: { offsets: [] } } },
 		roles: ROLES,
+		disconnected: [],
 		wheelNames: ['L', 'R', 'G', 'B', 'Dark'],
 		mount: { sameSite: true, gem: true, monitorEnabled: true },
 		safety: { dome: false, guarded: false, sources: false },
@@ -125,4 +126,10 @@ test('every warning allows the start', () => {
 	)
 	expect(report.errors).toEqual([])
 	expect(codes(report).warnings).toEqual(['noWindow', 'shortWindow', 'windowTooShortForPlan', 'outsideMountLimits', 'filtersWithoutOffsets', 'redundantTemperatureFocus'])
+})
+
+test('a device the plan needs that is there but not connected refuses the start, and a disconnected mount is not asked its site', () => {
+	const plan = samplePlan()
+	const report = validateStart(input(plan, { disconnected: ['MAIN_CAMERA'] }))
+	expect(report.errors).toContainEqual({ code: 'roleMissing', message: 'The Main Camera of the setup is not connected', remedy: 'Connect the Main Camera' })
 })

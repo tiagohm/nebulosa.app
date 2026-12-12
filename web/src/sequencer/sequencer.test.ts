@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { SequencerPlanDetail, SequencerRunSnapshot } from 'api'
 import { proxy } from 'valtio'
-import { activeRuns, formatNightDuration, handleSequencerEvent, lastRunOf, reportHeading, runActivity, type SequencerState } from './sequencer'
+import { activeRuns, findRun, formatNightDuration, handleSequencerEvent, isLive, lastRunOf, runBadge, reportHeading, runActivity, type SequencerState } from './sequencer'
 
 function state(): SequencerState {
 	return proxy<SequencerState>({ plans: [], details: {}, runs: {}, history: [{ runId: 'old' } as never], windows: {}, loaded: true })
@@ -57,4 +57,15 @@ test('a length of the night drops its seconds from ten minutes on', () => {
 	expect(formatNightDuration(45)).toBe('45.0 s')
 	expect(formatNightDuration(3000)).toBe('50 min')
 	expect(formatNightDuration(6000)).toBe('1 h 40 min')
+})
+
+test('a live run is badged by what it does, an ended one by how it ended, and a run is found where it is', () => {
+	expect(runBadge(run({ step: { kind: 'wait', description: 'Waiting', startedAt: 1 } }))).toEqual({ label: 'Waiting', tone: 'neutral' })
+	expect(runBadge(run())).toEqual({ label: 'Running', tone: 'active' })
+	expect(runBadge(run({ state: 'stopped', endedAt: 5 }))).toEqual({ label: 'Stopped', tone: 'neutral' })
+	const mirror = state()
+	mirror.runs.run = run()
+	expect(findRun(mirror, 'run')?.runId).toBe('run')
+	expect(findRun(mirror, 'old')?.runId).toBe('old')
+	expect(isLive(mirror.runs.run)).toBeTrue()
 })

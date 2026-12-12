@@ -240,11 +240,11 @@ describe('failures', () => {
 	test('a Safety revocation ends the run at once without its end, and a stop ends it with or without its end', () => {
 		const end = samplePlan({ ...plan, end: { ...plan.end, park: true } })
 		expect(decide(end, imaging(end), facts({ revoked: true }))).toEqual({ kind: 'endRun', state: 'endedBySafety', reason: 'Safety shut the observatory down' })
-		expect(decide(end, imaging(end), facts({ stop: { runEnd: false } }))).toEqual({ kind: 'endRun', state: 'stopped', reason: 'Stopped by the operator' })
+		expect(decide(end, imaging(end), facts({ stop: { runEnd: false } }))).toEqual({ kind: 'endRun', state: 'stopped', reason: 'Stopped by the operator, without the end: the observatory was left as it was' })
 		const stopping = apply(end, imaging(end), decide(end, imaging(end), facts({ stop: { runEnd: true } })), OK, { now: 0 })
 		expect(decide(end, stopping, facts({ stop: { runEnd: true } }))).toEqual({ kind: 'park' })
 		const parked = apply(end, stopping, { kind: 'park' }, OK, { now: 0 })
-		expect(decide(end, parked, facts({ stop: { runEnd: true } }))).toEqual({ kind: 'endRun', state: 'stopped', reason: 'Stopped by the operator' })
+		expect(decide(end, parked, facts({ stop: { runEnd: true } }))).toEqual({ kind: 'endRun', state: 'stopped', reason: 'Stopped by the operator, then the end ran' })
 	})
 
 	test('targets are taken in order: a later one is never taken first, and a closed or missing window leaves one', () => {

@@ -78,11 +78,11 @@ test('runs are recorded at their start and end, and one left running by a previo
 	const { runs } = setup()
 	runs.start({ runId: 'a', planId: 'missing', planName: 'Plan', planRevision: 3, profileId: 'profile', site: SITE, startedAt: 1 })
 	runs.start({ runId: 'b', planName: 'Plan', planRevision: 3, site: SITE, startedAt: 2 })
-	runs.end('b', 'completed', undefined, { targets: [], failures: [], frames: 0, autoFocusRuns: 0, flips: 0 }, 5)
+	runs.end('b', 'completed', undefined, { targets: [], failures: [], frames: 0, autoFocusRuns: 0, flips: 0 }, [{ at: 4, level: 'warning', message: 'Auto Focus failed' }], 5)
 	runs.interruptRunning(9)
 
 	expect(runs.list(10)).toEqual([
-		{ runId: 'b', planName: 'Plan', planRevision: 3, site: SITE, state: 'completed', summary: { targets: [], failures: [], frames: 0, autoFocusRuns: 0, flips: 0 }, startedAt: 2, endedAt: 5 },
+		{ runId: 'b', planName: 'Plan', planRevision: 3, site: SITE, state: 'completed', summary: { targets: [], failures: [], frames: 0, autoFocusRuns: 0, flips: 0 }, log: [{ at: 4, level: 'warning', message: 'Auto Focus failed' }], startedAt: 2, endedAt: 5 },
 		// A plan that does not exist is not linked.
 		{ runId: 'a', planName: 'Plan', planRevision: 3, profileId: 'profile', site: SITE, state: 'interrupted', reason: 'The server stopped while the run was going on', startedAt: 1, endedAt: 9 },
 	])

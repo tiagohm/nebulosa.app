@@ -284,7 +284,7 @@ test('a stop now without its end cancels the frame in flight and ends the run st
 	await waitUntil(() => context.calls.length === 2)
 
 	expect(context.service.stop(body.runId, { mode: 'now', runEnd: false }).status).toBe(202)
-	expect(await context.ended(body.runId)).toMatchObject({ state: 'stopped', reason: 'Stopped by the operator' })
+	expect(await context.ended(body.runId)).toMatchObject({ state: 'stopped', reason: 'Stopped by the operator, without the end: the observatory was left as it was' })
 	expect(context.calls.map((call) => call.kind)).toEqual(['goto', 'capture'])
 })
 

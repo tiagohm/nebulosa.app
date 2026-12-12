@@ -332,3 +332,37 @@ export function formatNightDuration(seconds: number) {
 	const minutes = Math.round(seconds / 60)
 	return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`
 }
+
+// Whether a run, of this server process or of the history, is going on; only a snapshot of this process has a phase.
+export function isLive(run: SequencerRunSnapshot | SequencerRunRecord): run is SequencerRunSnapshot {
+	return 'phase' in run && run.endedAt === undefined
+}
+
+// Words and tone of what a run going on does, which the status bar shows too.
+const ACTIVITY_BADGES: Readonly<Record<ReturnType<typeof runActivity>, { readonly label: string; readonly tone: StatusTone }>> = {
+	running: { label: 'Running', tone: 'active' },
+	waiting: { label: 'Waiting', tone: 'neutral' },
+	ending: { label: 'Ending', tone: 'warning' },
+	stopping: { label: 'Stopping', tone: 'warning' },
+}
+
+// Returns the badge of a run: what it does while it goes on (waiting, running, ending, stopping), else how it ended.
+export function runBadge(run: SequencerRunSnapshot | SequencerRunRecord): { readonly label: string; readonly tone: StatusTone } {
+	return isLive(run) ? ACTIVITY_BADGES[runActivity(run)] : { label: RUN_STATE_LABELS[run.state], tone: RUN_STATE_TONES[run.state] }
+}
+
+// Returns a run by its id, from this server process or the history, or undefined.
+export function findRun(state: Pick<SequencerState, 'runs'> & { readonly history: readonly SequencerRunRecord[] }, runId: string): SequencerRunSnapshot | SequencerRunRecord | undefined {
+	return state.runs[runId] ?? state.history.find((row) => row.runId === runId)
+}
+
+// Asks for the windows of the targets of a draft of a plan tonight at a site; returns them, or undefined when they could
+// not be computed. Nothing is kept in the mirror, which holds the windows of the saved plans.
+export async function loadDraftWindows(plan: SequencerPlan, site: PlanningSite, request: ApiFetch = browserFetch): Promise<SequencerNightWindows | undefined> {
+	try {
+		const response = await request(`/api/sequencer/plans/${encodeURIComponent(plan.id)}/windows`, jsonInit('POST', { site, plan }))
+		return response.ok ? ((await response.json()) as SequencerNightWindows) : undefined
+	} catch {
+		return undefined
+	}
+}

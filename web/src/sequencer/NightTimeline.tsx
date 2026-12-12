@@ -27,6 +27,8 @@ export interface TimelineLane {
 	readonly window?: SequencerInterval
 	// How a run sees it: planned (the default), taken now, left already, or disabled.
 	readonly state?: 'planned' | 'current' | 'done' | 'off'
+	// Whether its window is being computed, such as after an edit of its position or limits, which shows no window yet.
+	readonly pending?: boolean
 }
 
 interface NightTimelineProps {
@@ -120,12 +122,14 @@ export function NightTimeline({ windows, lanes, zone, now, startAt }: NightTimel
 							<span style={{ gridRow, gridColumn: 1 }} className={cn('truncate', state === 'current' ? 'text-accent' : state === 'planned' ? 'text-ink-100' : 'text-ink-300')}>
 								{lane.name}
 							</span>
-							<div style={{ gridRow, gridColumn: 2 }} className="relative h-4 overflow-hidden rounded-sm bg-base-000" title={lane.window ? `${lane.name}: ${formatSpan(lane.window.start, lane.window.end, zone)}` : `${lane.name}: no window tonight`}>
+							<div style={{ gridRow, gridColumn: 2 }} className="relative h-4 overflow-hidden rounded-sm bg-base-200" title={lane.window ? `${lane.name}: ${formatSpan(lane.window.start, lane.window.end, zone)}` : `${lane.name}: no window tonight`}>
 								{bands.map((band) => (
-									<span key={`${band.light}-${band.start}`} className={cn('absolute inset-y-0', band.light === 'day' ? 'bg-base-300' : 'bg-base-200')} style={{ left: `${at(band.start)}%`, width: `${at(band.end) - at(band.start)}%` }} />
+									<span key={`${band.light}-${band.start}`} className={cn('absolute inset-y-0', band.light === 'day' ? 'bg-line-200' : 'bg-base-300')} style={{ left: `${at(band.start)}%`, width: `${at(band.end) - at(band.start)}%` }} />
 								))}
 								{lane.window ? (
 									<span className={cn('absolute inset-y-1 rounded-sm', LANE_FILL[state])} style={{ left: `${at(lane.window.start)}%`, width: `${Math.max(0.5, at(lane.window.end) - at(lane.window.start))}%` }} />
+								) : lane.pending ? (
+									<span className="absolute inset-y-0 left-1.5 flex items-center text-ink-300">Computing…</span>
 								) : (
 									<span className="absolute inset-y-0 left-1.5 flex items-center text-warning">No window</span>
 								)}
@@ -138,7 +142,7 @@ export function NightTimeline({ windows, lanes, zone, now, startAt }: NightTimel
 					{inside(now) && <span className="absolute -inset-y-1 w-px bg-ink-100" style={{ left: `${at(now)}%` }} />}
 				</div>
 			</div>
-			<p className="m-0 text-ink-300">
+			<p className="m-0 text-pretty text-ink-300">
 				{sky}
 				{inside(now) && ` · now ${formatClockTime(now, zone)}`}
 				{inside(startAt) && ` · start ${formatClockTime(startAt, zone)}`}

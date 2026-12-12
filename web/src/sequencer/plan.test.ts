@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
-import type { SequencerSettings } from 'api'
-import { duplicateBlock, duplicatePlan, duplicateTarget, endStepsOf, exportPlanFile, insertBlock, insertTarget, moveBlock, moveItem, newBlock, newPlan, newTarget, plannedSecondsOf, remainingOf, removeBlock, removeTarget, startStepsOf, updateBlock, updateTarget } from './plan'
+import type { SequencerPlan, SequencerSettings } from 'api'
+import { duplicateBlock, duplicatePlan, duplicateTarget, endStepsOf, exportPlanFile, insertBlock, insertTarget, moveBlock, moveItem, newBlock, newPlan, newTarget, plannedSecondsOf, remainingOf, removeBlock, removeTarget, startStepsOf, sunUpOpening, updateBlock, updateTarget, windowKey } from './plan'
 
 const SETTINGS = {} as SequencerSettings
 
@@ -63,4 +63,17 @@ test('the start and the end of a plan are named in the order a run takes them, w
 	const plan = { ...newPlan('Plan', { cooling: { target: -10 }, warming: { target: 5 } } as SequencerSettings), start: { cool: true, unpark: true, openCover: true, openDome: true, domeSlaving: false, temperatureCompensation: false } }
 	expect(startStepsOf(plan, 'Wait until 19:42')).toEqual(['Cool the camera to -10.0 °C', 'Wait until 19:42', 'Open the dome or roof', 'Unpark the mount', 'Open the cover'])
 	expect(endStepsOf({ ...plan, end: { park: true, closeCover: true, closeDome: true, matchedFlats: true, warm: true } })).toEqual(['Park the mount', 'Close the dome or roof', 'Take the flats of the lights', 'Close the cover', 'Warm the camera to 5.0 °C'])
+})
+
+test('a new plan waits for darkness, and an opening with the Sun up is found', () => {
+	expect(newPlan('Plan', SETTINGS).start.waitUntil?.sunBelow).toBeCloseTo((-12 * Math.PI) / 180)
+	const night = { sunset: 100, sunrise: 900 }
+	expect(sunUpOpening({ openDome: true, openCover: false }, night, 50)).toBe(50)
+	expect(sunUpOpening({ openDome: true, openCover: false }, { ...night, startAt: 200 }, 50)).toBeUndefined()
+	expect(sunUpOpening({ openDome: false, openCover: false }, night, 50)).toBeUndefined()
+	expect(sunUpOpening({ openDome: false, openCover: true }, night, 950)).toBe(950)
+	const plan = insertTarget(newPlan('Plan', SETTINGS), newTarget('A'))
+	const renamed: SequencerPlan = { ...plan, name: 'Renamed' }
+	expect(windowKey(plan)).toBe(windowKey(renamed))
+	expect(windowKey(plan)).not.toBe(windowKey(updateTarget(plan, plan.targets[0].id, { rightAscension: 1 })))
 })

@@ -1,4 +1,4 @@
-import type { SequencerBlock, SequencerPlan, SequencerPlanFile, SequencerSettings, SequencerTarget } from 'api'
+import type { SequencerBlock, SequencerNightWindows, SequencerPlan, SequencerPlanFile, SequencerSettings, SequencerTarget } from 'api'
 import { nanoid } from 'nanoid'
 import { DEG2RAD } from 'nebulosa/src/core/constants'
 import { formatTemperature } from '../format'
@@ -36,13 +36,18 @@ export function newTarget(name = 'Target', rightAscension = 0, declination = 0, 
 	}
 }
 
-// Returns an empty plan with the settings given, a start that unparks, and an end that parks, guiding restored when lost.
+// Altitude of the Sun a new plan waits to be below before its start opens or unparks anything, in radians: -12°, nautical
+// darkness, so a plan started in the afternoon never opens the observatory in daylight.
+export const DEFAULT_START_SUN_ALTITUDE = -12 * DEG2RAD
+
+// Returns an empty plan with the settings given, a start that waits for the Sun below DEFAULT_START_SUN_ALTITUDE and
+// unparks, and an end that parks, guiding restored when lost.
 export function newPlan(name: string, settings: SequencerSettings): SequencerPlan {
 	return {
 		id: nanoid(),
 		name,
 		settings,
-		start: { cool: false, unpark: true, openCover: false, openDome: false, domeSlaving: false, temperatureCompensation: false },
+		start: { waitUntil: { sunBelow: DEFAULT_START_SUN_ALTITUDE }, cool: false, unpark: true, openCover: false, openDome: false, domeSlaving: false, temperatureCompensation: false },
 		targets: [],
 		end: { park: true, closeCover: false, closeDome: false, matchedFlats: false, warm: false },
 		triggers: { autoFocus: { afterFlip: false, firstUseOfEachFilter: false }, meridianFlip: false, restoreGuiding: true, dither: false },
@@ -182,4 +187,40 @@ export function endStepsOf(plan: Pick<SequencerPlan, 'end' | 'settings'>): strin
 	if (end.closeCover) steps.push('Close the cover')
 	if (end.warm) steps.push(`Warm the camera to ${formatTemperature(settings.warming.target)}`)
 	return steps
+}
+
+// Returns what the windows of a plan depend on, as text: its targets with their position and limits, and the wait of its
+// start. Two plans with the same key have the same windows, so an editor asks for the windows of its draft only once the
+// key differs from the saved plan's.
+export function windowKey(plan: Pick<SequencerPlan, 'targets' | 'start'>) {
+	return JSON.stringify([plan.start.waitUntil ?? null, plan.targets.map((target) => [target.id, target.enabled, target.rightAscension, target.declination, target.window])])
+}
+
+// Returns the instant (Unix milliseconds) a run of a plan started at now would open the dome, the roof, or the cover with
+// the Sun up, or undefined when it opens nothing or the Sun is down by then: the run opens them once its wait is over,
+// at startAt, or at once without a wait.
+export function sunUpOpening(start: Pick<SequencerPlan['start'], 'openDome' | 'openCover'>, windows: Pick<SequencerNightWindows, 'startAt' | 'sunset' | 'sunrise'>, now: number) {
+	if (!start.openDome && !start.openCover) return undefined
+	const at = windows.startAt ?? now
+	const up = (windows.sunset !== undefined && at < windows.sunset) || (windows.sunrise !== undefined && at >= windows.sunrise)
+	return up ? at : undefined
+}
+
+// Returns the settings of a plan copied from the profile that the editor does not edit, in words, by the section they
+// belong to, so the operator can read what the night will do: how a dither moves and settles, how guiding settles and is
+// watched, how centering solves, the format of the frames, and how the camera cools and warms.
+export function settingsSummaries(settings: SequencerSettings): { readonly dither: string; readonly guiding: string; readonly centering: string; readonly capture: string; readonly cooling: string } {
+	const { dither, guiding, centering, capture, cooling, warming } = settings
+	const ditherText =
+		dither.method === 'guided'
+			? `${dither.amount.unit === 'guidePixel' ? `${dither.amount.value} guide px` : `${Math.round(dither.amount.value * (648000 / Math.PI) * 10) / 10}″`}${dither.raOnly ? ', RA only' : ''}, settling within ${dither.settle.pixels} px for ${dither.settle.time} s (at most ${dither.settle.timeout} s)`
+			: `${dither.amount}″ ${dither.pattern} pattern${dither.raOnly ? ', RA only' : ''}, then ${dither.settleTime} s to settle`
+	const watched = guiding.watchdog ? 'watched by the watchdog' : 'without the watchdog'
+	return {
+		dither: `Each dither: ${ditherText}.`,
+		guiding: `Settles within ${guiding.settle.pixels} px for ${guiding.settle.time} s (at most ${guiding.settle.timeout} s), ${watched}.`,
+		centering: `Up to ${centering.maximumCorrections} corrections, orientation within ${Math.round(centering.orientationTolerance * (180 / Math.PI) * 10) / 10}°.`,
+		capture: `Frames saved as ${capture.format}.`,
+		cooling: `Cooling ${cooling.rate === undefined ? 'at once' : `at ${cooling.rate} °C/min`}, reached within ${cooling.tolerance} °C held ${cooling.hold} s, at most ${cooling.timeout} s; warming ${warming.rate === undefined ? 'at once' : `at ${warming.rate} °C/min`}.`,
+	}
 }

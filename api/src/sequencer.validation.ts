@@ -97,6 +97,8 @@ export interface SequencerValidationInput {
 	readonly roles: Readonly<Record<ProfileEquipmentRole, ProfileRoleResolution>>
 	// Slot names of the wheel of the setup; absent without one.
 	readonly wheelNames?: readonly string[]
+	// Roles the plan needs whose device is on an open connection but not connected to its hardware.
+	readonly disconnected: readonly ProfileEquipmentRole[]
 	// Mount of the setup: whether it reports the site of the run, whether it is a German equatorial mount (or an unknown one
 	// the relations classify as one), and whether its Meridian Flip Monitor is enabled.
 	readonly mount?: { readonly sameSite: boolean; readonly gem: boolean; readonly monitorEnabled: boolean }
@@ -220,6 +222,7 @@ export function validateStart(input: SequencerValidationInput): SequencerValidat
 	for (const role of requiredRoles(plan)) {
 		const resolution = roles[role]
 		if ('status' in resolution) error({ code: 'roleMissing', message: `The ${ROLE_TEXT[role]} of the setup ${ROLE_STATUS_TEXT[resolution.status]}`, remedy: roleRemedy(role, resolution) })
+		else if (input.disconnected.includes(role)) error({ code: 'roleMissing', message: `The ${ROLE_TEXT[role]} of the setup is not connected`, remedy: `Connect the ${ROLE_TEXT[role]}` })
 	}
 
 	// Filters by name, and never the dark filter.

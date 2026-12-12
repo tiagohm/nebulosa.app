@@ -5,6 +5,7 @@ import { formatZonedDateTime } from '../format'
 import { useActiveTimeZone } from '../location/useLocation'
 import { useFrameWidth } from '../ui/chart'
 import { ConfirmButton } from '../ui/ConfirmButton'
+import { LinkButton } from '../ui/LinkButton'
 import { Notice } from '../ui/Notice'
 import { ProgressBar } from '../ui/ProgressBar'
 import { SectionHeading } from '../ui/SectionHeading'
@@ -12,10 +13,10 @@ import { StatusBadge } from '../ui/StatusBadge'
 import { Cell, Row, Table } from '../ui/Table'
 import { remainingOf } from './plan'
 import { RunReport, StopRunButton } from './RunPanel'
-import { acquiredOf, formatNightDuration, lastRunOf, RUN_STATE_LABELS, RUN_STATE_TONES, resetProgress, sequencerState } from './sequencer'
+import { acquiredOf, findRun, formatNightDuration, isLive, lastRunOf, resetProgress, runBadge, sequencerState } from './sequencer'
 
-// Progress of a plan of the Sequencer, which a plan that ran opens on, and the report of its runs: first its latest run,
-// the one going on with its reading and Stop, or the last one with how long it lasted, why it ended, each target's
+// Progress of a plan of the Sequencer, which a plan that ran opens on, and the report of its runs: first its latest run, or
+// one chosen in the history of the Run panel with the way back to the latest, the one going on with its reading and Stop, or the last one with how long it lasted, why it ended, each target's
 // outcome and exposure per filter, and its failures, read from the history once the server restarted; then the only
 // place the progress of the blocks shows: for each target, each block as its filter, exposure, and binning, with the
 // frames wanted and acquired (and those rejected, when any was), a bar, and the time of its last frame, totals per
@@ -28,10 +29,14 @@ const BLOCK_TABLE_WIDTH = 600
 
 interface ProgressViewProps {
 	readonly detail: SequencerPlanDetail
+	// Run of the history to report in place of the latest, chosen in the history of the Run panel; absent for the latest.
+	readonly runId?: string
+	// Goes back to the report of the latest run.
+	readonly onShowLatest: () => void
 }
 
 // Progress of a plan.
-export function ProgressView({ detail }: ProgressViewProps) {
+export function ProgressView({ detail, runId, onShowLatest }: ProgressViewProps) {
 	const state = useSnapshot(sequencerState)
 	const [error, setError] = useState<string>()
 	const [frame, width] = useFrameWidth()
@@ -39,8 +44,12 @@ export function ProgressView({ detail }: ProgressViewProps) {
 	const progress = new Map(detail.progress.map((entry) => [entry.blockId, entry]))
 	const acquiredBy = acquiredOf(detail)
 	const { plan } = detail
-	const run = lastRunOf(state, plan.id)
-	const live = run !== undefined && 'log' in run && run.endedAt === undefined ? run : undefined
+	const latest = lastRunOf(state, plan.id)
+	const chosen = runId === undefined ? undefined : findRun(state, runId)
+	const run = chosen ?? latest
+	// Run of the plan going on, which tints the bars and holds the resets, whichever run is reported.
+	const live = latest && isLive(latest) ? latest : undefined
+	const badge = run && runBadge(run)
 	let wanted = 0
 	let acquired = 0
 	let left = 0
@@ -61,14 +70,19 @@ export function ProgressView({ detail }: ProgressViewProps) {
 
 	return (
 		<div ref={frame} className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto p-4 text-sm text-ink-200">
-			{run && (
+			{run && badge && (
 				<section className="flex max-w-xl flex-col gap-3">
 					<div className="flex flex-wrap items-center gap-2">
-						<SectionHeading as="h2">{live ? 'Run' : 'Last run'}</SectionHeading>
-						<StatusBadge tone={RUN_STATE_TONES[run.state]} label={RUN_STATE_LABELS[run.state]} />
+						<SectionHeading as="h2">{chosen && chosen.runId !== latest?.runId ? `Run of ${formatZonedDateTime(chosen.startedAt, zone, false)}` : live && run.runId === live.runId ? 'Run' : 'Last run'}</SectionHeading>
+						<StatusBadge tone={badge.tone} label={badge.label} />
+						{chosen && chosen.runId !== latest?.runId && (
+							<LinkButton className="ml-auto" onClick={onShowLatest}>
+								Show the latest run
+							</LinkButton>
+						)}
 					</div>
-					<RunReport run={run} zone={zone} />
-					{live && <StopRunButton run={live} />}
+					<RunReport run={run} zone={zone} plan={plan} />
+					{live && run.runId === live.runId && <StopRunButton run={live} />}
 				</section>
 			)}
 			<section className="flex flex-col gap-4">
@@ -134,12 +148,14 @@ function TargetProgress({ target, progress, acquired: acquiredBy, zone, running,
 	const { seconds } = remainingOf(target, acquiredBy)
 	const tone = (block: SequencerBlock, count: number) => (count >= block.count ? 'success' : running ? 'accent' : 'neutral')
 
-	// Reset of the progress of a block, held while it has none or the plan runs.
-	const resetBlock = (block: SequencerBlock) => (
-		<ConfirmButton title="Reset the progress of the block?" message="The block starts again from no frame. The frames on disk stay." confirmLabel="Reset" destructive size="sm" onConfirm={() => onReset([block.id])} disabled={!progress.has(block.id) || running}>
-			Reset
-		</ConfirmButton>
-	)
+	// Reset of the progress of a block, shown only while it has some and the plan does not run.
+	const resetBlock = (block: SequencerBlock) =>
+		progress.has(block.id) &&
+		!running && (
+			<ConfirmButton title="Reset the progress of the block?" message="The block starts again from no frame. The frames on disk stay." confirmLabel="Reset" destructive size="sm" onConfirm={() => onReset([block.id])}>
+				Reset
+			</ConfirmButton>
+		)
 
 	return (
 		<div className="flex flex-col gap-2">
@@ -149,18 +165,13 @@ function TargetProgress({ target, progress, acquired: acquiredBy, zone, running,
 					{acquired} of {wanted}
 				</span>
 				<span className="text-ink-300 tabular-nums">{!target.enabled ? 'Disabled' : seconds === 0 ? 'Complete' : `${formatNightDuration(seconds)} left`}</span>
-				<span className="ml-auto">
-					<ConfirmButton
-						title={`Reset the progress of ${target.name}?`}
-						message="Its blocks start again from no frame. The frames on disk stay."
-						confirmLabel="Reset"
-						destructive
-						onConfirm={() => onReset(target.blocks.map((block) => block.id))}
-						disabled={!target.blocks.some((block) => progress.has(block.id)) || running}
-					>
-						Reset
-					</ConfirmButton>
-				</span>
+				{target.blocks.some((block) => progress.has(block.id)) && !running && (
+					<span className="ml-auto">
+						<ConfirmButton title={`Reset the progress of ${target.name}?`} message="Its blocks start again from no frame. The frames on disk stay." confirmLabel="Reset" destructive onConfirm={() => onReset(target.blocks.map((block) => block.id))}>
+							Reset
+						</ConfirmButton>
+					</span>
+				)}
 			</div>
 			{table ? (
 				<Table columns={BLOCK_COLUMNS} className="shrink-0">

@@ -297,7 +297,7 @@ export const GUIDING_LABELS: Readonly<Record<SequencerGuidingFacts, string>> = {
 export const GUIDING_TONES: Readonly<Record<SequencerGuidingFacts, StatusTone>> = { none: 'muted', idle: 'neutral', guiding: 'active', lost: 'warning' }
 
 // Words of what became of a target in a run.
-export const OUTCOME_LABELS: Readonly<Record<SequencerTargetOutcome, string>> = { pending: 'Not reached', completed: 'Completed', windowClosed: 'Window closed', failed: 'Failed', flipImpossible: 'Flip impossible', stopped: 'Stopped' }
+export const OUTCOME_LABELS: Readonly<Record<SequencerTargetOutcome, string>> = { pending: 'Not started', completed: 'Completed', windowClosed: 'Window closed', failed: 'Failed', flipImpossible: 'Flip impossible', stopped: 'Stopped' }
 
 // Tone of what became of a target in a run.
 export const OUTCOME_TONES: Readonly<Record<SequencerTargetOutcome, StatusTone>> = { pending: 'muted', completed: 'success', windowClosed: 'neutral', failed: 'danger', flipImpossible: 'danger', stopped: 'neutral' }

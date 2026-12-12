@@ -57,6 +57,9 @@ export interface SequencerNightWindows {
 	// Instant a run waits for before it opens the observatory (SequencerStart.waitUntil), absent when it waits for nothing;
 	// the end of the night when the Sun never gets low enough.
 	readonly startAt?: number
+	// Seconds a frame is counted beyond its exposure in what the targets need (DEFAULT_FRAME_OVERHEAD), for download,
+	// dithering, and settling.
+	readonly overhead: number
 	// Window of each target, in plan order.
 	readonly targets: readonly SequencerTargetNight[]
 }
@@ -158,6 +161,7 @@ export function sequencerNightWindows(plan: Pick<SequencerPlan, 'targets' | 'sta
 		...(sun.sunrise !== undefined && { sunrise: sun.sunrise }),
 		darkness: sun.darkness.map(({ start, end }) => ({ start, end })),
 		...(startAt !== undefined && { startAt }),
+		overhead: DEFAULT_FRAME_OVERHEAD,
 		targets,
 	}
 }

@@ -230,3 +230,17 @@ export function settingsSummaries(settings: SequencerSettings): { readonly dithe
 		cooling: `Cooling ${cooling.rate === undefined ? 'at once' : `at ${cooling.rate} °C/min`}, reached within ${cooling.tolerance} °C held ${cooling.hold} s, at most ${cooling.timeout} s; warming ${warming.rate === undefined ? 'at once' : `at ${warming.rate} °C/min`}.`,
 	}
 }
+
+// Returns what the overheads of the times of the targets count, for a tooltip: the seconds of each frame beyond its
+// exposure the server adds for download, dithering, and settling; absent while the windows are not known.
+export function overheadTitle(windows: Pick<SequencerNightWindows, 'overhead'> | undefined) {
+	return windows && `With ${windows.overhead} s per frame beyond its exposure, for download, dithering, and settling`
+}
+
+// Returns a plan whose target of targetId gets copies of the blocks of the target of fromId at its end, each with a new
+// id and no frame of its own yet; unchanged when either target is unknown.
+export function copyBlocks(plan: SequencerPlan, targetId: string, fromId: string): SequencerPlan {
+	const from = plan.targets.find((target) => target.id === fromId)
+	if (!from) return plan
+	return { ...plan, targets: plan.targets.map((target) => (target.id === targetId ? { ...target, blocks: [...target.blocks, ...from.blocks.map(duplicateBlock)] } : target)) }
+}

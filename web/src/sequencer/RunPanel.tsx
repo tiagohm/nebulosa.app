@@ -1,4 +1,4 @@
-import type { SequencerIssue, SequencerPlan, SequencerPlanDetail, SequencerRunRecord, SequencerRunSnapshot, SequencerValidationReport } from 'api'
+import type { SequencerAcknowledgement, SequencerIssue, SequencerPlan, SequencerPlanDetail, SequencerRunRecord, SequencerRunSnapshot, SequencerValidationReport } from 'api'
 import { cn } from 'cn'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
@@ -23,8 +23,8 @@ import { Select } from '../ui/Select'
 import { StatusBadge, TONE_TEXT } from '../ui/StatusBadge'
 import { useNow } from '../useNow'
 import { NightTimeline, type TimelineLane } from './NightTimeline'
-import { endStepsOf, startStepsOf, sunUpOpening } from './plan'
-import type { PlanSection } from './PlanEditor'
+import { endStepsOf, overheadTitle, startStepsOf, sunUpOpening } from './plan'
+import type { PlanField, PlanSection } from './PlanEditor'
 import { activeRuns, formatNightDuration, GUIDING_LABELS, isLive, latestRunOf, OUTCOME_LABELS, OUTCOME_TONES, type ReportSource, reportHeading, RUN_STATE_LABELS, RUN_STATE_TONES, runBadge, sequencerState, startRun, stopRun, validateRun } from './sequencer'
 import { startRelations } from './start'
 
@@ -52,8 +52,8 @@ interface RunPanelProps {
 	readonly shownRunId?: string
 	// Shows a target of the plan in the editor, and a block of it when given.
 	readonly onShowTarget: (targetId: string, blockId?: string) => void
-	// Shows a section of the editor.
-	readonly onShowSection: (section: PlanSection) => void
+	// Shows a section of the editor, and a field of it when given.
+	readonly onShowSection: (section: PlanSection, field?: PlanField) => void
 	// Shows the progress of the plan.
 	readonly onShowProgress: () => void
 	// Shows the report of a run of the history in the Progress view.
@@ -107,9 +107,21 @@ interface StartFormProps {
 	readonly dirty: boolean
 	readonly timeline: boolean
 	readonly onShowTarget: (targetId: string, blockId?: string) => void
-	readonly onShowSection: (section: PlanSection) => void
+	readonly onShowSection: (section: PlanSection, field?: PlanField) => void
 	readonly onShowProgress: () => void
 	readonly onStarted: () => void
+}
+
+// Button of a remedy of a problem.
+interface RemedyAction {
+	readonly label: string
+	readonly run: () => void
+}
+
+// Words of the checkbox of each acknowledgement a start may need, given for this run only.
+const ACKNOWLEDGEMENT_LABELS: Readonly<Record<SequencerAcknowledgement, string>> = {
+	noSafetySource: 'Run without a safety monitor or weather station',
+	sunUp: 'Open the observatory in daylight for this run',
 }
 
 // Report of a validation with what produced it and when (Unix milliseconds).
@@ -140,7 +152,7 @@ function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onSho
 	const { arms } = useSnapshot(safetyState)
 	const zone = useActiveTimeZone()
 	const [received, setReceived] = useState<ReceivedReport>()
-	const [acknowledged, setAcknowledged] = useState(false)
+	const [acknowledged, setAcknowledged] = useState<readonly SequencerAcknowledgement[]>([])
 	const [error, setError] = useState<string>()
 	const [checking, setChecking] = useState(false)
 	const [starting, setStarting] = useState(false)
@@ -148,10 +160,18 @@ function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onSho
 	// Why the plan cannot be checked nor started, in words; absent when it can.
 	const blocked = !site ? 'Choose an observing site first' : dirty ? 'Save the plan first: a run takes the plan as saved' : undefined
 	// What a check depends on beyond the plan: which devices are connected, whether the mount is parked, which observatories
-	// Safety arms, the site.
+	// Safety arms and whether they read safe, the site, and what the operator acknowledged.
 	const setupMount = roleDevice(activeSetup(profile), 'MOUNT', watched)
 	const parked = setupMount ? control.states.mount[setupMount.id]?.parked : undefined
-	const world = JSON.stringify([watched.devices.map((device) => `${device.id}:${device.connected}`), parked, Object.keys(arms).sort(), site?.name])
+	const world = JSON.stringify([
+		watched.devices.map((device) => `${device.id}:${device.connected}`),
+		parked,
+		Object.values(arms)
+			.map((arm) => `${arm.armId}:${arm.safe}`)
+			.sort(),
+		site?.name,
+		acknowledged,
+	])
 	const refused = received !== undefined && received.report.errors.length > 0
 	const validateRef = useRef<() => void>(undefined)
 
@@ -165,7 +185,7 @@ function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onSho
 			profileId: profile.id,
 			site: { name, latitude, longitude, elevation, timeZone, ...(horizon && { horizon }) },
 			relations: startRelations(profile, watched.devices, control.states),
-			...(acknowledged && { acknowledgements: ['noSafetySource' as const] }),
+			...(acknowledged.length > 0 && { acknowledgements: [...acknowledged] }),
 		}
 	}
 
@@ -227,35 +247,42 @@ function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onSho
 		}
 	}, [])
 
-	// Button of the remedy of a problem: the place it is made, the part of the plan it is about, or validating again.
-	function remedyAction(issue: SequencerIssue): { readonly label: string; readonly run: () => void } | undefined {
+	// Buttons of the remedies of a problem: the places it is made, the part of the plan it is about, or checking again.
+	function remedyActions(issue: SequencerIssue): readonly RemedyAction[] {
+		const mount = roleDevice(activeSetup(profile), 'MOUNT', watched)
+		const openMount = mount ? [{ label: 'Open the mount', run: () => navigate(routeState, { workspace: 'equipment', device: mount.id }) }] : []
+		const openSafety = { label: 'Open Safety', run: () => navigate(routeState, { workspace: 'tools', tool: 'safety' }) }
+
 		switch (issue.code) {
 			case 'stale':
-				return { label: 'Check again', run: () => void validate() }
+				return [{ label: 'Check again', run: () => void validate() }]
 			case 'roleMissing':
-				return { label: 'Open the Equipment Setup', run: () => openEquipmentSetup(deviceState) }
+				return [{ label: 'Open the Equipment Setup', run: () => openEquipmentSetup(deviceState) }]
 			case 'noTemperatureSource':
 			case 'filtersWithoutOffsets':
-				return { label: 'Open the Equipment Setup', run: () => openEquipmentSetup(deviceState, 'relations') }
-			case 'siteMismatch': {
-				const mount = roleDevice(activeSetup(profile), 'MOUNT', watched)
-				return mount ? { label: 'Open the mount', run: () => navigate(routeState, { workspace: 'equipment', device: mount.id }) } : undefined
-			}
+				return [{ label: 'Open the Equipment Setup', run: () => openEquipmentSetup(deviceState, 'relations') }]
+			case 'siteMismatch':
+				return openMount
 			case 'mountParked':
-				return { label: 'Show the start', run: () => onShowSection('start') }
+				return [{ label: 'Unpark it in the start', run: () => onShowSection('start', 'unpark') }, ...openMount]
+			case 'roofClosed':
+				return [{ label: 'Open it in the start', run: () => onShowSection('start', 'openDome') }]
+			case 'sunUpOpening':
+				return [{ label: 'Show the wait', run: () => onShowSection('start', 'wait') }]
 			case 'safetyNotArmed':
-				return { label: 'Open Safety', run: () => navigate(routeState, { workspace: 'tools', tool: 'safety' }) }
+			case 'observatoryUnsafe':
+				return [openSafety]
 			case 'flipMonitorDisabled':
-				return { label: 'Open Meridian Flip', run: () => navigate(routeState, { workspace: 'tools', tool: 'meridian-flip' }) }
+				return [{ label: 'Open Meridian Flip', run: () => navigate(routeState, { workspace: 'tools', tool: 'meridian-flip' }) }]
 			case 'solverUnusable':
-				return { label: 'Open the quad indexes', run: () => navigate(routeState, { workspace: 'settings', section: 'external-tools', tool: 'nebulosa' }) }
+				return [{ label: 'Open the quad indexes', run: () => navigate(routeState, { workspace: 'settings', section: 'external-tools', tool: 'nebulosa' }) }]
 			case 'nothingToDo':
-				return { label: 'Show the progress', run: onShowProgress }
+				return [{ label: 'Show the progress', run: onShowProgress }]
 			case 'ditherWithoutGuiding':
 			case 'ditherWhileGuiding':
-				return { label: 'Show the dither', run: () => onShowSection('dither') }
+				return [{ label: 'Show the dither', run: () => onShowSection('dither') }]
 		}
-		return issue.targetId === undefined ? undefined : { label: issue.blockId === undefined ? 'Show the target' : 'Show the block', run: () => onShowTarget(issue.targetId!, issue.blockId) }
+		return issue.targetId === undefined ? [] : [{ label: issue.blockId === undefined ? 'Show the target' : 'Show the block', run: () => onShowTarget(issue.targetId!, issue.blockId) }]
 	}
 
 	return (
@@ -267,7 +294,7 @@ function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onSho
 			</DataList>
 			{!site && <Notice warning>Choose an observing site in the top bar: the windows of the targets depend on it.</Notice>}
 			<Tonight detail={detail} zone={zone} timeline={timeline} heading={dirty ? 'Tonight, as saved' : 'Tonight'} />
-			<ValidationReport received={received} checking={checking} zone={zone} acknowledged={acknowledged} onAcknowledge={setAcknowledged} remedyAction={remedyAction}>
+			<ValidationReport received={received} checking={checking} zone={zone} dirty={dirty} acknowledged={acknowledged} onAcknowledge={(acknowledgement, on) => setAcknowledged(on ? [...acknowledged, acknowledgement] : acknowledged.filter((each) => each !== acknowledgement))} remedyActions={remedyActions}>
 				<div className="flex flex-col gap-1">
 					<div>
 						<Button variant={refused ? 'secondary' : 'primary'} onClick={() => void start()} disabled={starting || !!blocked} title={blocked ?? (refused ? 'Checks the plan again first, and starts only if nothing refuses it' : undefined)}>
@@ -320,7 +347,13 @@ function Tonight({ detail, zone, timeline, heading = 'Tonight', run }: TonightPr
 	})
 	const latest = Math.max(...lanes.flatMap((lane) => (lane.state !== 'done' && lane.scheduled ? [lane.scheduled.end] : [])))
 	const first = lanes.find((lane) => lane.scheduled)?.scheduled
-	const startText = start.length > 0 ? start.join(' · ') : first && first.start > now ? `Waits for ${lanes.find((lane) => lane.scheduled)!.name}, ${formatClockTime(first.start, zone)}` : 'At once'
+	// The wait for the first target imaged, after the start steps, when it opens later than the start ends its wait.
+	const firstWait = first && first.start > (night.startAt ?? now) + 60_000 ? `waits for ${lanes.find((lane) => lane.scheduled)!.name}, ${formatClockTime(first.start, zone)}` : undefined
+	const startText =
+		[...start, firstWait]
+			.filter((part) => part !== undefined)
+			.join(' · ')
+			.replace(/^./, (letter) => letter.toUpperCase()) || 'At once'
 
 	return (
 		<div className="flex flex-col gap-2">
@@ -331,7 +364,7 @@ function Tonight({ detail, zone, timeline, heading = 'Tonight', run }: TonightPr
 					<span className="text-ink-300">Start · </span>
 					<span className="text-ink-200">{startText}</span>
 				</li>
-				{opening !== undefined && <li className={TONE_TEXT.warning}>Opens the observatory at {formatClockTime(opening, zone)}, with the Sun up: wait for the Sun below a limit in the Start of the plan.</li>}
+				{opening !== undefined && <li className={TONE_TEXT.warning}>Opens the observatory at {formatClockTime(opening, zone)}, with the Sun up</li>}
 				{targets.map((target, index) => {
 					const each = nightOf(target.id)
 					const lane = lanes[index]
@@ -350,7 +383,7 @@ function Tonight({ detail, zone, timeline, heading = 'Tonight', run }: TonightPr
 									<span className={TONE_TEXT[OUTCOME_TONES[outcome.outcome]]}>{OUTCOME_LABELS[outcome.outcome]}</span> · {outcome.frames} {outcome.frames === 1 ? 'frame' : 'frames'}
 								</span>
 							) : (
-								<span className={cn('ml-auto text-right', !window || short || lane.unreached ? TONE_TEXT.warning : 'text-ink-200')}>
+								<span className={cn('ml-auto text-right', !window || short || lane.unreached ? TONE_TEXT.warning : 'text-ink-200')} title={overheadTitle(night)}>
 									{taken && waiting && window ? `Next · opens ${formatClockTime(window.start, zone)} · ` : taken ? 'Now · ' : ''}
 									{!window
 										? 'No window tonight'
@@ -358,7 +391,7 @@ function Tonight({ detail, zone, timeline, heading = 'Tonight', run }: TonightPr
 											? 'Complete'
 											: lane.unreached
 												? `Not reached: the targets before it fill its window, ${formatSpan(window.start, window.end, zone)}`
-												: scheduled && `≈${formatSpan(scheduled.start, scheduled.end, zone)} · ${short ? `needs ${formatNightDuration(needed)}, cut by its window` : `${formatNightDuration(needed)} with overheads`}`}
+												: scheduled && `imaged ≈${formatSpan(scheduled.start, scheduled.end, zone)} · ${short ? `needs ${formatNightDuration(needed)}, cut by its window` : `${formatNightDuration(needed)} with overheads`}`}
 								</span>
 							)}
 						</li>
@@ -383,10 +416,13 @@ interface ValidationReportProps {
 	readonly checking: boolean
 	// IANA zone the time of the report is shown in.
 	readonly zone: string
-	readonly acknowledged: boolean
-	readonly onAcknowledge: (acknowledged: boolean) => void
+	// Whether the plan has unsaved edits, so the verdict is that of the plan as saved.
+	readonly dirty: boolean
+	// Acknowledgements the operator gave for this run.
+	readonly acknowledged: readonly SequencerAcknowledgement[]
+	readonly onAcknowledge: (acknowledgement: SequencerAcknowledgement, on: boolean) => void
 	// Button of the remedy of a problem, when it has one.
-	readonly remedyAction: (issue: SequencerIssue) => { readonly label: string; readonly run: () => void } | undefined
+	readonly remedyActions: (issue: SequencerIssue) => readonly RemedyAction[]
 	// Start and its notes, right under the verdict, so they stay in sight above a long list of problems.
 	readonly children: ReactNode
 }
@@ -413,7 +449,7 @@ function shownIssues(report: SequencerValidationReport): ShownIssue[] {
 // produced it, when, and how many problems it found, or that it is checking; Start under it; then the errors, which
 // refuse a start, and the warnings, which do not, each led by its word, with its remedy and a button to it, the devices
 // not ready gathered into one; and the acknowledgement a start needs.
-export function ValidationReport({ received, checking, zone, acknowledged, onAcknowledge, remedyAction, children }: ValidationReportProps) {
+export function ValidationReport({ received, checking, zone, dirty, acknowledged, onAcknowledge, remedyActions, children }: ValidationReportProps) {
 	const report = received?.report
 	const ready = report !== undefined && report.errors.length === 0
 	const issues = report ? shownIssues(report) : []
@@ -423,7 +459,7 @@ export function ValidationReport({ received, checking, zone, acknowledged, onAck
 			<div className="flex flex-wrap items-center gap-2">
 				{report && received ? (
 					<>
-						<StatusBadge tone={ready ? 'success' : 'danger'} label={ready ? 'Ready' : received.source === 'start' ? 'Refused' : 'Not ready'} />
+						<StatusBadge tone={dirty ? 'neutral' : ready ? 'success' : 'danger'} label={dirty ? `${ready ? 'Ready' : 'Not ready'} as saved` : ready ? 'Ready' : received.source === 'start' ? 'Refused' : 'Not ready'} />
 						<span className="text-sm text-ink-100 tabular-nums">{reportHeading(report, received.source, formatClockTime(received.at, zone))}</span>
 					</>
 				) : (
@@ -435,7 +471,7 @@ export function ValidationReport({ received, checking, zone, acknowledged, onAck
 			{issues.length > 0 && (
 				<ul className="m-0 flex list-none flex-col gap-2 p-0">
 					{issues.map(({ issue, error, gathered }, index) => {
-						const action = remedyAction(issue)
+						const actions = remedyActions(issue)
 						return (
 							<li key={`${issue.code}-${index}`} className="flex flex-col gap-0.5 text-sm leading-5">
 								<span className="text-ink-100">
@@ -448,14 +484,14 @@ export function ValidationReport({ received, checking, zone, acknowledged, onAck
 										))}
 									</ul>
 								)}
-								{(issue.remedy || action) && (
+								{(issue.remedy || actions.length > 0) && (
 									<span className="flex flex-wrap items-baseline gap-x-2 text-ink-300">
 										{issue.remedy && <span>{issue.remedy}</span>}
-										{action && (
-											<LinkButton className="text-ink-100 underline" onClick={action.run}>
+										{actions.map((action) => (
+											<LinkButton key={action.label} className="text-ink-100 underline" onClick={action.run}>
 												{action.label}
 											</LinkButton>
-										)}
+										))}
 									</span>
 								)}
 							</li>
@@ -463,7 +499,9 @@ export function ValidationReport({ received, checking, zone, acknowledged, onAck
 					})}
 				</ul>
 			)}
-			{report?.acknowledgements.includes('noSafetySource') && <Checkbox label="Run without a safety monitor or weather station" checked={acknowledged} onChange={onAcknowledge} />}
+			{report?.acknowledgements.map((acknowledgement) => (
+				<Checkbox key={acknowledgement} label={ACKNOWLEDGEMENT_LABELS[acknowledgement]} checked={acknowledged.includes(acknowledgement)} onChange={(on) => onAcknowledge(acknowledgement, on)} />
+			))}
 		</div>
 	)
 }
@@ -559,9 +597,15 @@ function RunLog({ entries, zone, heading = 'Log', empty = 'Nothing logged yet.' 
 	)
 }
 
-// Returns what a run does once its wait is over, in words, from the plan it started with: the arrival steps of its target
-// and the frames of its block, such as "center, start guiding, 10 × 300 s Ha"; empty when nothing is known.
+// Returns what a run does once its wait is over, in words, from the plan it started with: while it waits for the night,
+// the start steps after the wait, then its first target; else the arrival steps of its target and the frames of its block,
+// such as "center, start guiding, 10 × 300 s Ha"; empty when nothing is known.
 function nextText(run: SequencerRunSnapshot, plan: SequencerPlan | undefined) {
+	if (plan && run.phase === 'starting') {
+		const after = startStepsOf({ ...plan, start: { ...plan.start, cool: false } }).map((step) => step.replace(/^./, (letter) => letter.toLowerCase()))
+		const first = plan.targets.find((each) => each.enabled)
+		return [...after, first && `then ${first.name}`].filter((part) => typeof part === 'string').join(', ')
+	}
 	const target = plan?.targets.find((each) => each.id === run.target?.targetId)
 	const steps = target ? [target.onArrival.center && 'center', target.onArrival.startGuiding && 'start guiding', target.onArrival.autoFocus && 'focus'].filter((step) => typeof step === 'string') : []
 	if (run.block) steps.push(`${run.block.count - run.block.acquired} × ${run.block.exposure} s ${run.block.filter ?? 'without a filter'}`)
@@ -609,16 +653,11 @@ export function RunReport({ run, zone, plan }: RunReportProps) {
 					)
 				)}
 				<DataList>
-					{step && <DataRow label="Step">{step.until !== undefined ? `${step.description} until ${formatClockTime(step.until, zone)}` : step.description}</DataRow>}
+					{step && step.kind !== 'wait' && <DataRow label="Step">{step.description}</DataRow>}
 					{target && <DataRow label="Target">{target.name}</DataRow>}
 					{window && (
 						<DataRow label="Window">
 							{formatSpan(window.start, window.end, zone)} · {now < window.start ? `opens ${formatTimeUntil(window.start, now)}` : `ends ${formatTimeUntil(window.end, now)}`}
-						</DataRow>
-					)}
-					{block && step?.kind === 'wait' && (
-						<DataRow label="Block">
-							{block.acquired} / {block.count} · {block.filter ?? 'No filter'} {block.exposure} s
 						</DataRow>
 					)}
 					<DataRow label="Guiding" tone={live.guiding === 'lost' ? 'warning' : undefined}>
@@ -627,14 +666,16 @@ export function RunReport({ run, zone, plan }: RunReportProps) {
 					<DataRow label="Last Auto Focus">{live.lastAutoFocusAt === undefined ? 'None' : formatClockTime(live.lastAutoFocusAt, zone)}</DataRow>
 					<DataRow label="Frames">{live.summary.frames}</DataRow>
 					<DataRow label="Flips">{live.summary.flips}</DataRow>
-					{live.reason && <DataRow label="Reason">{live.reason}</DataRow>}
 				</DataList>
+				{live.reason && <p className="m-0 text-sm leading-5 text-pretty text-ink-200">{live.reason}</p>}
 			</div>
 		)
 	}
 
 	const seconds = summary?.targets.reduce((sum, each) => sum + each.seconds, 0) ?? 0
-	const problems = (run.log ?? []).filter((entry) => entry.level !== 'info')
+	// Warnings and errors of the log, those the failures already tell left out.
+	const reasons = summary?.failures.map((failure) => failure.reason) ?? []
+	const problems = (run.log ?? []).filter((entry) => entry.level !== 'info' && !reasons.some((reason) => entry.message.includes(reason)))
 	// The night in one sentence: what it got, how and when it ended, and how long it lasted.
 	const verdict = `${summary === undefined || summary.frames === 0 ? 'No frame' : `${summary.frames} ${summary.frames === 1 ? 'frame' : 'frames'}, ${formatNightDuration(seconds)} of exposure`}. ${run.reason ?? RUN_STATE_LABELS[run.state]}${run.endedAt === undefined ? '' : ` at ${formatClockTime(run.endedAt, zone)}, after ${formatNightDuration((run.endedAt - run.startedAt) / 1000)}`}.`
 
@@ -645,7 +686,6 @@ export function RunReport({ run, zone, plan }: RunReportProps) {
 				<DataRow label="Started">{formatZonedDateTime(run.startedAt, zone, false)}</DataRow>
 				{run.endedAt !== undefined && <DataRow label="Ended">{formatZonedDateTime(run.endedAt, zone, false)}</DataRow>}
 				{run.endedAt !== undefined && <DataRow label="Lasted">{formatNightDuration((run.endedAt - run.startedAt) / 1000)}</DataRow>}
-				{run.reason && <DataRow label="Why it ended">{run.reason}</DataRow>}
 				{summary && (
 					<>
 						<DataRow label="Exposure">{summary.frames === 0 ? 'None' : `${formatNightDuration(seconds)} in ${summary.frames} ${summary.frames === 1 ? 'frame' : 'frames'}`}</DataRow>
@@ -777,6 +817,9 @@ function History({ planId, shownRunId, onOpenRun }: HistoryProps) {
 	const zone = useActiveTimeZone()
 	const rows = history.filter((row) => planId === undefined || row.planId === planId).slice(0, 10)
 	if (rows.length === 0) return null
+	// Minutes two runs started in, whose rows show their seconds to tell them apart.
+	const minutes = rows.map((row) => formatZonedDateTime(row.startedAt, zone, false))
+	const shared = new Set(minutes.filter((minute, index) => minutes.indexOf(minute) !== index))
 
 	return (
 		<div className="flex flex-col gap-1 border-t border-line-100 pt-4">
@@ -791,12 +834,12 @@ function History({ planId, shownRunId, onOpenRun }: HistoryProps) {
 							className={cn('flex w-full cursor-pointer flex-col rounded-md border-0 px-2 py-1 text-left font-mono text-inherit focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent', row.runId === shownRunId ? 'bg-accent-subtle' : 'bg-transparent hover:bg-base-300')}
 						>
 							<span className="flex w-full flex-wrap items-baseline justify-between gap-x-3 tabular-nums">
-								<span className={row.runId === shownRunId ? 'text-accent' : 'text-ink-300'}>{formatZonedDateTime(row.startedAt, zone, false)}</span>
+								<span className={row.runId === shownRunId ? 'text-accent' : 'text-ink-300'}>{formatZonedDateTime(row.startedAt, zone, shared.has(formatZonedDateTime(row.startedAt, zone, false)))}</span>
 								<span className="ml-auto text-right text-ink-100">
 									<span className={TONE_TEXT[RUN_STATE_TONES[row.state]]}>{RUN_STATE_LABELS[row.state]}</span> · {row.summary?.frames ?? 0} frames
 								</span>
 							</span>
-							{row.reason && <span className="text-ink-300">{row.reason}</span>}
+							{row.reason && row.runId !== shownRunId && <span className="text-ink-300">{row.reason}</span>}
 						</button>
 					</li>
 				))}

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { SequencerPlan, SequencerSettings } from 'api'
-import { duplicateBlock, duplicatePlan, duplicateTarget, endStepsOf, exportPlanFile, insertBlock, insertTarget, moveBlock, moveItem, newBlock, newPlan, newTarget, plannedSecondsOf, remainingOf, removeBlock, removeTarget, startStepsOf, sunUpOpening, updateBlock, updateTarget, windowKey } from './plan'
+import { copyBlocks, duplicateBlock, duplicatePlan, duplicateTarget, endStepsOf, exportPlanFile, insertBlock, insertTarget, moveBlock, moveItem, newBlock, newPlan, newTarget, plannedSecondsOf, remainingOf, removeBlock, removeTarget, startStepsOf, sunUpOpening, updateBlock, updateTarget, windowKey } from './plan'
 
 const SETTINGS = {} as SequencerSettings
 
@@ -76,4 +76,15 @@ test('a new plan waits for darkness, and an opening with the Sun up is found', (
 	const renamed: SequencerPlan = { ...plan, name: 'Renamed' }
 	expect(windowKey(plan)).toBe(windowKey(renamed))
 	expect(windowKey(plan)).not.toBe(windowKey(updateTarget(plan, plan.targets[0].id, { rightAscension: 1 })))
+})
+
+test('copying the blocks of a target appends copies with new ids', () => {
+	const plan = newPlan('Plan', SETTINGS)
+	const a = { ...newTarget('A', 0, 0), blocks: [newBlock('L'), newBlock('R')] }
+	const b = { ...newTarget('B', 1, 1), blocks: [newBlock('Ha')] }
+	const copied = copyBlocks({ ...plan, targets: [a, b] }, b.id, a.id)
+	const blocks = copied.targets[1].blocks
+	expect(blocks.map((block) => block.filter)).toEqual(['Ha', 'L', 'R'])
+	expect(blocks[1].id).not.toBe(a.blocks[0].id)
+	expect(copied.targets[0]).toBe(a)
 })

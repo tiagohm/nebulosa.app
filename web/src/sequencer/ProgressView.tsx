@@ -33,10 +33,12 @@ interface ProgressViewProps {
 	readonly runId?: string
 	// Goes back to the report of the latest run.
 	readonly onShowLatest: () => void
+	// Seconds the server counts per frame beyond its exposure, from the windows of tonight; absent while they are not known.
+	readonly overhead?: number
 }
 
 // Progress of a plan.
-export function ProgressView({ detail, runId, onShowLatest }: ProgressViewProps) {
+export function ProgressView({ detail, runId, onShowLatest, overhead }: ProgressViewProps) {
 	const state = useSnapshot(sequencerState)
 	const [error, setError] = useState<string>()
 	const [frame, width] = useFrameWidth()
@@ -53,10 +55,13 @@ export function ProgressView({ detail, runId, onShowLatest }: ProgressViewProps)
 	let wanted = 0
 	let acquired = 0
 	let left = 0
+	let frames = 0
 
 	for (const target of plan.targets) {
 		if (!target.enabled) continue
-		left += remainingOf(target, acquiredBy).seconds
+		const remaining = remainingOf(target, acquiredBy)
+		left += remaining.seconds
+		frames += remaining.frames
 		for (const block of target.blocks) {
 			if (!block.enabled) continue
 			wanted += block.count
@@ -94,7 +99,7 @@ export function ProgressView({ detail, runId, onShowLatest }: ProgressViewProps)
 					<span className="max-w-80 min-w-32 flex-1">
 						<ProgressBar fraction={wanted === 0 ? 0 : acquired / wanted} tone={wanted > 0 && acquired >= wanted ? 'success' : live ? 'accent' : 'neutral'} />
 					</span>
-					<span className="text-ink-300 tabular-nums">{left === 0 ? 'Complete' : `${formatNightDuration(left)} of exposure left`}</span>
+					<span className="text-ink-300 tabular-nums">{left === 0 ? 'Complete' : `${formatNightDuration(left)} of exposure left${overhead === undefined ? '' : `, ${formatNightDuration(left + frames * overhead)} with overheads`}`}</span>
 					<span className="ml-auto">
 						<ConfirmButton
 							title={`Reset the progress of ${plan.name}?`}

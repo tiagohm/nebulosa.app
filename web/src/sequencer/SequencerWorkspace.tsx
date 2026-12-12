@@ -6,7 +6,8 @@ import { controlRuntime } from '../equipment-control/control'
 import { roleDevice } from '../equipment/equipment'
 import { filterSlotName } from '../equipment/filterslots'
 import { useWatchedDevices } from '../equipment/useEquipment'
-import { useActiveSite } from '../location/useLocation'
+import { formatClockTime } from '../format'
+import { useActiveSite, useActiveTimeZone } from '../location/useLocation'
 import { activeProfile, activeSetup, profileState } from '../profile/profile'
 import { navigate, redirect, routeState, setLeaveGuard } from '../shell/route'
 import { NARROW_SCREEN, useMediaQuery } from '../shell/useMediaQuery'
@@ -22,7 +23,7 @@ import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import { StatusBadge } from '../ui/StatusBadge'
 import { clonePlan, duplicatePlan, exportPlanFile, newPlan, windowKey } from './plan'
-import { PlanEditor, type PlanEditorFocus, type PlanSection } from './PlanEditor'
+import { PlanEditor, type PlanEditorFocus, type PlanField, type PlanSection } from './PlanEditor'
 import { ProgressView } from './ProgressView'
 import { RunPanel } from './RunPanel'
 import { deletePlan, importPlan, lastRunOf, loadDraftWindows, loadPlan, loadWindows, runBadge, savePlan, sequencerState } from './sequencer'
@@ -96,6 +97,10 @@ export function SequencerWorkspace() {
 	if (currentWindows) lastWindows.current = { planId, windows: currentWindows }
 	const editorWindows = currentWindows ?? (lastWindows.current.planId === planId ? lastWindows.current.windows : undefined)
 	const windowsPending = site !== undefined && draftKey !== savedKey && draftWindows?.key !== draftKey
+
+	// Instant the draft was last saved here and the plan it was, Unix milliseconds; absent until a save.
+	const [savedAt, setSavedAt] = useState<{ readonly planId: string; readonly at: number }>()
+	const zone = useActiveTimeZone()
 
 	// Takes a saved plan as the draft and its base.
 	function take(saved: { readonly plan: SequencerPlan; readonly revision: number }) {
@@ -209,7 +214,10 @@ export function SequencerWorkspace() {
 		if (saved.status === 'progressReset') setLosses(saved.blocks)
 		else if (saved.status === 'conflict') setError(CONFLICT_TEXT)
 		else if (saved.status === 'failed') setError(saved.error)
-		else take(saved.detail)
+		else {
+			take(saved.detail)
+			setSavedAt({ planId: saved.detail.plan.id, at: Date.now() })
+		}
 		return saved.status === 'saved'
 	}
 
@@ -233,10 +241,10 @@ export function SequencerWorkspace() {
 		setFocus({ targetId, blockId, at: Date.now() })
 	}
 
-	// Shows a section of the editor.
-	function showSection(section: PlanSection) {
+	// Shows a section of the editor, and points at a field of it when given.
+	function showSection(section: PlanSection, field?: PlanField) {
 		setView('plan')
-		setFocus({ section, at: Date.now() })
+		setFocus({ section, field, at: Date.now() })
 	}
 
 	// Shows the report of a run of the history in the Progress view.
@@ -261,7 +269,7 @@ export function SequencerWorkspace() {
 			? [
 					{ label: `Duplicate ${detail.plan.name}`, onSelect: () => void create(duplicatePlan(detail.plan, `${detail.plan.name} copy`)) },
 					{ label: `Export ${detail.plan.name}`, onSelect: () => downloadText(JSON.stringify(exportPlanFile(detail.plan), null, 2), `${detail.plan.name}.json`, 'application/json') },
-					{ label: `Delete ${detail.plan.name}`, onSelect: () => setDeleting(true), disabledReason: isRunning ? 'The plan is running' : undefined },
+					{ label: `Delete ${detail.plan.name}`, onSelect: () => setDeleting(true), disabledReason: isRunning ? 'The plan is running' : undefined, danger: true },
 				]
 			: []),
 		...(compact
@@ -280,10 +288,15 @@ export function SequencerWorkspace() {
 
 	// Save and Revert show where there is something to edit: in the editor, or while the draft holds edits.
 	const editing = detail !== undefined && (view === 'plan' || dirty)
+	// When the plan shown was saved here last, said beside Save until it is edited again.
+	const saved = savedAt?.planId === planId && !dirty ? savedAt : undefined
 	const saveButton = editing && (
-		<Button disabled={!dirty} title={dirty ? 'Save (Ctrl+S)' : 'No edits to save'} onClick={() => void save()}>
-			Save
-		</Button>
+		<>
+			{saved && <span className="self-center text-xs leading-4 whitespace-nowrap text-ink-300 tabular-nums">Saved {formatClockTime(saved.at, zone)}</span>}
+			<Button disabled={!dirty} title={dirty ? 'Save (Ctrl+S)' : 'No edits to save'} onClick={() => void save()}>
+				Save
+			</Button>
+		</>
 	)
 
 	const actions = (
@@ -296,7 +309,7 @@ export function SequencerWorkspace() {
 			)}
 			{narrow ? (
 				planItems.map((item) => (
-					<Button key={item.label} variant="secondary" className={item.label.startsWith('Delete') ? 'text-danger' : undefined} disabled={item.disabledReason !== undefined} title={item.disabledReason} onClick={() => void item.onSelect()}>
+					<Button key={item.label} variant="secondary" className={item.danger ? 'text-danger' : undefined} disabled={item.disabledReason !== undefined} title={item.disabledReason} onClick={() => void item.onSelect()}>
 						{item.label}
 					</Button>
 				))
@@ -369,7 +382,7 @@ export function SequencerWorkspace() {
 									const last = lastRunOf(state, plan.id)
 									const badge = last && runBadge(last)
 									const meta = plan.id === planId && dirty ? <StatusBadge tone="warning" label="Unsaved" /> : badge ? <StatusBadge tone={badge.tone} label={badge.label} /> : undefined
-									return <ListItem key={plan.id} title={plan.name} description={`${plan.acquired} of ${plan.total} frames · ${plan.targets} ${plan.targets === 1 ? 'target' : 'targets'}`} meta={meta} selected={plan.id === planId} onClick={() => open(plan.id)} />
+									return <ListItem key={plan.id} title={plan.name} description={`${plan.acquired}/${plan.total} frames · ${plan.targets} ${plan.targets === 1 ? 'target' : 'targets'}`} meta={meta} selected={plan.id === planId} onClick={() => open(plan.id)} />
 								})}
 							</List>
 						</div>
@@ -411,7 +424,7 @@ export function SequencerWorkspace() {
 									ditherVariants={() => dithersFromProfile(profile)}
 								/>
 							) : (
-								<ProgressView detail={detail} runId={shownRunId} onShowLatest={() => setShownRunId(undefined)} />
+								<ProgressView detail={detail} runId={shownRunId} onShowLatest={() => setShownRunId(undefined)} overhead={editorWindows?.overhead} />
 							)}
 						</>
 					)}

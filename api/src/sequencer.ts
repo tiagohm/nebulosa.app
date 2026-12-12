@@ -422,6 +422,12 @@ export class SequencerService implements Disposable {
 		const underAnother = active.some((run) => run.input.roofEquipmentId !== undefined && covering.includes(run.input.roofEquipmentId))
 		const overAnother = roofEquipmentId !== undefined && active.some((run) => run.input.mountEquipmentId !== undefined && roof!.mounts.includes(run.input.mountEquipmentId))
 
+		// A roll-off roof of the setup over its mount, closed now: the mount unparks only under it open.
+		const roofEquipment = dome && equipment.resolvedEquipment(dome)
+		const roofState = dome && findDevice(services, dome.connectionId, 'dome', dome.deviceId)
+		const coversMount = roofEquipment !== undefined && mountEquipmentId !== undefined && equipment.enclosureOf(roofEquipment)?.kind === 'rollOffRoof' && equipment.domesCovering(mountEquipmentId).includes(roofEquipment)
+		const roofClosed = coversMount && !(roofState?.connected === true && (roofState.hasShutter ? roofState.shutterState === 'OPEN' : !roofState.parked && !roofState.parking))
+
 		const report = validateStart({
 			plan,
 			revision: record.revision,
@@ -438,6 +444,9 @@ export class SequencerService implements Disposable {
 				},
 			}),
 			safety: { dome: dome !== undefined, guarded, sources },
+			unsafe: arms.some((arm) => arm.state !== 'safe'),
+			roofClosed,
+			now: this.#now(),
 			solverUsable,
 			temperatureSource: request.relations.temperatureCompensation ? sourceTemperature(services, request.relations.temperatureCompensation.source) !== undefined : focuser?.hasThermometer === true,
 			windows,

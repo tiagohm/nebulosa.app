@@ -31,8 +31,9 @@ export interface SequencerRelations {
 	readonly flip?: Pick<MeridianFlipExecutorPolicy, 'strategy' | 'firmwareLimitSeconds' | 'treatUnknownMountAsGem'>
 }
 
-// Acknowledgement a run may need for itself, never remembered: the setup has an enclosure but no safety source.
-export type SequencerAcknowledgement = 'noSafetySource'
+// Acknowledgement a run may need for itself, never remembered: the setup has an enclosure but no safety source, or the
+// start opens the observatory with the Sun up.
+export type SequencerAcknowledgement = 'noSafetySource' | 'sunUp'
 
 // Body of POST /api/sequencer/runs/validate and, with its token, of POST /api/sequencer/runs.
 export interface SequencerStartRequest extends CommandRequest {
@@ -56,6 +57,9 @@ export type SequencerIssueCode =
 	| 'siteMismatch'
 	| 'safetyNotArmed'
 	| 'noSafetySource'
+	| 'observatoryUnsafe'
+	| 'roofClosed'
+	| 'sunUpOpening'
 	| 'flipMonitorDisabled'
 	| 'solverUnusable'
 	| 'ditherWithoutGuiding'
@@ -107,6 +111,13 @@ export interface SequencerValidationInput {
 	// Whether the setup has a dome, whether an armed arm of Safety guards it and the mount, and whether any safety source
 	// (a safety monitor or a weather station of an arm, or the WEATHER of the setup) exists.
 	readonly safety: { readonly dome: boolean; readonly guarded: boolean; readonly sources: boolean }
+	// Whether an arm of Safety over the dome or the mount of the setup is in any state but safe now: unsafe, about to be, or
+	// recovering, when it still waits for the observatory to stay safe.
+	readonly unsafe: boolean
+	// Whether a roll-off roof covers the mount of the setup and is closed now, so the mount does not unpark under it.
+	readonly roofClosed: boolean
+	// Now, Unix milliseconds: the start of a run that waits for nothing.
+	readonly now: number
 	// Whether the plate solver can solve.
 	readonly solverUsable: boolean
 	// Whether a thermometer is there for the temperature criterion of Auto Focus: of the compensation, else of the focuser.
@@ -210,7 +221,7 @@ export function validateStart(input: SequencerValidationInput): SequencerValidat
 	const error = (issue: SequencerIssue) => errors.push(issue)
 	const warn = (issue: SequencerIssue) => warnings.push(issue)
 
-	if (input.revision !== request.expectedRevision) error({ code: 'stale', message: 'The plan was saved again since it was read', remedy: 'Validate again' })
+	if (input.revision !== request.expectedRevision) error({ code: 'stale', message: 'The plan was saved again since it was read', remedy: 'Check again' })
 	if (input.planRunning) error({ code: 'planRunning', message: 'The plan is running already' })
 	if (input.enclosureShared) error({ code: 'enclosureShared', message: 'Another run uses the roll-off roof over this mount', remedy: 'Run the plans under one roof one after the other' })
 
@@ -239,6 +250,19 @@ export function validateStart(input: SequencerValidationInput): SequencerValidat
 	if (safety.dome && !safety.sources) {
 		acknowledgements.push('noSafetySource')
 		if (!request.acknowledgements?.includes('noSafetySource')) error({ code: 'noSafetySource', message: 'The setup has an enclosure but no safety monitor or weather station', remedy: 'Acknowledge running without a safety source' })
+	}
+
+	if (input.unsafe) error({ code: 'observatoryUnsafe', message: 'Safety does not read the observatory safe now', remedy: 'Start once Safety reads it safe again' })
+	if (input.roofClosed && input.mount?.parked && plan.start.unpark && !plan.start.openDome) error({ code: 'roofClosed', message: 'The mount unparks only under an open roll-off roof, which the start of the plan does not open', remedy: 'Open the dome or roof in the Start of the plan' })
+
+	// Opening the observatory with the Sun up: the start opens it once its wait is over, or at once without a wait.
+	const opens = plan.start.openDome || plan.start.openCover
+	const at = input.windows.startAt ?? input.now
+	const sunUp = (input.windows.sunset !== undefined && at < input.windows.sunset) || (input.windows.sunrise !== undefined && at >= input.windows.sunrise)
+
+	if (opens && sunUp) {
+		acknowledgements.push('sunUp')
+		if (!request.acknowledgements?.includes('sunUp')) error({ code: 'sunUpOpening', message: 'The start opens the observatory with the Sun up', remedy: 'Wait for the Sun below a limit in the Start of the plan, or acknowledge opening in daylight' })
 	}
 
 	if (plan.triggers.meridianFlip && input.mount?.gem && !input.mount.monitorEnabled) error({ code: 'flipMonitorDisabled', message: 'The Meridian Flip Monitor of the mount is not enabled', remedy: 'Enable the Meridian Flip Monitor in the Meridian Flip tool' })

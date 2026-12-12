@@ -1,15 +1,17 @@
 import type { SequencerInterval, SequencerNightWindows } from 'api'
 import { cn } from 'cn'
-import { Fragment } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { formatClockTime, formatSpan } from '../format'
 import { useFrameWidth } from '../ui/chart'
 
 // The night of a plan drawn as one timeline, from an hour before sunset to an hour after sunrise: the hours of the site's
 // zone across the top, the light of the night as the track of every lane (daylight, twilight, and astronomical darkness),
 // one lane per target with its window as a band and, solid within it, the stretch a run would image it, targets taken in
-// plan order (or that the targets before it fill its window), and lines for the instant a run starts its night and for now. Below it, the
-// sunset, the darkness, and the sunrise in words, since the shades alone say nothing exact. A lane shows how a run sees its
-// target: planned, the one taken now (in Ember, as what is running), done, or disabled.
+// plan order (or that the targets before it fill its window), and lines for the instant a run starts its night and for
+// now. Below it, a legend of its marks and the sunset, the darkness, and the sunrise in words, since the shades alone say
+// nothing exact. A lane shows how a run sees its target: planned, the one taken now (in Ember, as what is running), done,
+// or disabled; while its window is computed again, the last one shows dimmed. Too narrow for names beside the lanes, such
+// as in a docked panel, each name stands above its lane.
 
 // Width an hour label needs with the room around it, in CSS pixels: the hours are labelled every step that leaves it.
 const HOUR_LABEL_PX = 30
@@ -19,6 +21,12 @@ const HOUR_MS = 3_600_000
 
 // Least share of the timeline between an hour label and either end, so no label is cut at its edge.
 const EDGE_SHARE = 0.04
+
+// Narrowest width of the whole timeline at which the names stand beside the lanes, CSS pixels; narrower, above them.
+const SIDE_NAMES_PX = 320
+
+// Width of the names beside the lanes with the gap after them, CSS pixels: 6 rem and 0.5 rem at 14 px to the rem.
+const NAMES_PX = 91
 
 // A target of the timeline.
 export interface TimelineLane {
@@ -94,9 +102,22 @@ const LANE_FILL: Readonly<Record<NonNullable<TimelineLane['state']>, string>> = 
 	off: 'bg-ink-300/30',
 }
 
+// Entry of the legend: a sample of a mark of the timeline, drawn by its classes, and what it stands for.
+function LegendMark({ className, children }: { readonly className: string; readonly children: ReactNode }) {
+	return (
+		<span className="flex items-center gap-1">
+			<span className={cn('flex-none rounded-sm', className)} />
+			{children}
+		</span>
+	)
+}
+
 // Night timeline.
 export function NightTimeline({ windows, lanes, zone, now, startAt }: NightTimelineProps) {
-	const [frame, width] = useFrameWidth()
+	const [frame, whole] = useFrameWidth()
+	const side = whole === 0 || whole >= SIDE_NAMES_PX
+	// Width of the tracks, which the hour labels are spaced for.
+	const width = side ? Math.max(0, whole - NAMES_PX) : whole
 	const { start, end } = windows.display
 	const span = end - start
 	const at = (time: number) => Math.min(100, Math.max(0, ((time - start) / span) * 100))
@@ -108,10 +129,10 @@ export function NightTimeline({ windows, lanes, zone, now, startAt }: NightTimel
 	const sky = [windows.sunset !== undefined && `Sunset ${formatClockTime(windows.sunset, zone)}`, dark, windows.sunrise !== undefined && `sunrise ${formatClockTime(windows.sunrise, zone)}`].filter(Boolean).join(' · ')
 
 	return (
-		<div className="flex flex-col gap-1.5 text-xs leading-4 tabular-nums">
-			<div className="grid grid-cols-[minmax(0,6rem)_minmax(0,1fr)] gap-x-2 gap-y-1">
-				<span />
-				<div ref={frame} className="relative h-4 text-ink-300">
+		<div ref={frame} className="flex flex-col gap-1.5 text-xs leading-4 tabular-nums">
+			<div className={cn('grid gap-x-2', side ? 'grid-cols-[minmax(0,6rem)_minmax(0,1fr)] gap-y-1' : 'grid-cols-1')}>
+				{side && <span />}
+				<div className="relative h-4 text-ink-300">
 					{hourTicks(start, end, zone, step).map((tick) => (
 						<span key={tick.time} className="absolute -translate-x-1/2" style={{ left: `${at(tick.time)}%` }}>
 							{tick.label}
@@ -120,15 +141,16 @@ export function NightTimeline({ windows, lanes, zone, now, startAt }: NightTimel
 				</div>
 				{lanes.map((lane, index) => {
 					const state = lane.state ?? 'planned'
-					// Row of the lane in the grid, after the row of the hours; explicit, so the lines over the lanes take no cell of theirs.
-					const gridRow = index + 2
+					// Cells of the name and the track: side by side in the row after the hours, or the name in a row above its track.
+					const nameCell = side ? { gridRow: index + 2, gridColumn: 1 } : { gridRow: index * 2 + 2, gridColumn: 1 }
+					const trackCell = side ? { gridRow: index + 2, gridColumn: 2 } : { gridRow: index * 2 + 3, gridColumn: 1 }
 					return (
 						<Fragment key={lane.id}>
-							<span style={{ gridRow, gridColumn: 1 }} className={cn('truncate', state === 'current' ? 'text-accent' : state === 'planned' ? 'text-ink-100' : 'text-ink-300')}>
+							<span style={nameCell} className={cn('truncate', !side && index > 0 && 'pt-1', state === 'current' ? 'text-accent' : state === 'planned' ? 'text-ink-100' : 'text-ink-300')}>
 								{lane.name}
 							</span>
 							<div
-								style={{ gridRow, gridColumn: 2 }}
+								style={trackCell}
 								className="relative h-4 overflow-hidden rounded-sm bg-base-200"
 								title={!lane.window ? `${lane.name}: no window tonight` : `${lane.name}: window ${formatSpan(lane.window.start, lane.window.end, zone)}${lane.scheduled ? `, imaged about ${formatSpan(lane.scheduled.start, lane.scheduled.end, zone)}` : lane.unreached ? ', not reached' : ''}`}
 							>
@@ -137,8 +159,8 @@ export function NightTimeline({ windows, lanes, zone, now, startAt }: NightTimel
 								))}
 								{lane.window ? (
 									<>
-										<span className="absolute inset-y-1 rounded-sm bg-ink-300/45" style={{ left: `${at(lane.window.start)}%`, width: `${Math.max(0.5, at(lane.window.end) - at(lane.window.start))}%` }} />
-										{lane.scheduled && <span className={cn('absolute inset-y-0.5 rounded-sm', LANE_FILL[state])} style={{ left: `${at(lane.scheduled.start)}%`, width: `${Math.max(0.5, at(lane.scheduled.end) - at(lane.scheduled.start))}%` }} />}
+										<span className={cn('absolute inset-y-1 rounded-sm bg-ink-300/45', lane.pending && 'opacity-40')} style={{ left: `${at(lane.window.start)}%`, width: `${Math.max(0.5, at(lane.window.end) - at(lane.window.start))}%` }} />
+										{lane.scheduled && <span className={cn('absolute inset-y-0.5 rounded-sm', LANE_FILL[state], lane.pending && 'opacity-40')} style={{ left: `${at(lane.scheduled.start)}%`, width: `${Math.max(0.5, at(lane.scheduled.end) - at(lane.scheduled.start))}%` }} />}
 										{lane.unreached && <span className="absolute inset-y-0 left-1.5 flex items-center text-warning">Not reached</span>}
 									</>
 								) : lane.pending ? (
@@ -146,20 +168,22 @@ export function NightTimeline({ windows, lanes, zone, now, startAt }: NightTimel
 								) : (
 									<span className="absolute inset-y-0 left-1.5 flex items-center text-warning">No window</span>
 								)}
+								{inside(startAt) && <span className="absolute inset-y-0 border-l border-dashed border-ink-200" style={{ left: `${at(startAt)}%` }} />}
+								{inside(now) && <span className="absolute inset-y-0 w-px bg-ink-100" style={{ left: `${at(now)}%` }} />}
 							</div>
 						</Fragment>
 					)
 				})}
-				<div className="pointer-events-none relative z-1" style={{ gridColumn: 2, gridRow: `2 / span ${Math.max(1, lanes.length)}` }}>
-					{inside(startAt) && <span className="absolute inset-y-0 border-l border-dashed border-ink-200" style={{ left: `${at(startAt)}%` }} />}
-					{inside(now) && <span className="absolute -inset-y-1 w-px bg-ink-100" style={{ left: `${at(now)}%` }} />}
-				</div>
 			</div>
-			<p className="m-0 text-pretty text-ink-300">
-				{sky}
-				{inside(now) && ` · now ${formatClockTime(now, zone)}`}
-				{inside(startAt) && ` · start ${formatClockTime(startAt, zone)}`}
-			</p>
+			<div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-ink-300">
+				<LegendMark className="h-2 w-3 bg-ink-300/45">window</LegendMark>
+				<LegendMark className="h-3 w-3 bg-ink-200">imaged</LegendMark>
+				<LegendMark className="h-3 w-3 bg-line-200">daylight</LegendMark>
+				<LegendMark className="h-3 w-3 bg-base-300">twilight</LegendMark>
+				{inside(startAt) && <LegendMark className="h-3 w-0 border-l border-dashed border-ink-200">start {formatClockTime(startAt, zone)}</LegendMark>}
+				{inside(now) && <LegendMark className="h-3 w-px bg-ink-100">now {formatClockTime(now, zone)}</LegendMark>}
+			</div>
+			<p className="m-0 text-pretty text-ink-300">{sky}</p>
 		</div>
 	)
 }

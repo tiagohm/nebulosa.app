@@ -1,3 +1,4 @@
+import { cn } from 'cn'
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { moveIndex } from './navigation'
 
@@ -17,6 +18,8 @@ export interface ContextMenuItem {
 	readonly onSelect: () => void | boolean | Promise<boolean | void>
 	// Why the action is unavailable; absent when it is available.
 	readonly disabledReason?: string
+	// Whether the action destroys something, such as a Delete, which reads in the danger color.
+	readonly danger?: boolean
 }
 
 export interface ContextMenuProps {
@@ -109,7 +112,7 @@ export function ContextMenu({ at, title, items, status, onClose }: ContextMenuPr
 					disabled={item.disabledReason !== undefined}
 					title={item.disabledReason}
 					onClick={() => void run(item)}
-					className="cursor-pointer border-0 bg-transparent px-3 py-1.5 text-left text-ink-100 hover:bg-base-300 focus-visible:bg-base-300 focus-visible:outline-none disabled:cursor-default disabled:text-ink-300 disabled:hover:bg-transparent"
+					className={cn('cursor-pointer border-0 bg-transparent px-3 py-1.5 text-left hover:bg-base-300 focus-visible:bg-base-300 focus-visible:outline-none disabled:cursor-default disabled:text-ink-300 disabled:hover:bg-transparent', item.danger ? 'text-danger' : 'text-ink-100')}
 				>
 					{item.label}
 				</button>

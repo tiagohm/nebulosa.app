@@ -101,6 +101,9 @@ function applyNotificationEvent(state: NotificationsState, event: NotificationEv
 			const { notification } = event
 			if (state.records.some((record) => record.id === notification.id)) return
 			state.records = [notification, ...state.records].sort(newestFirst)
+			// A new run of a plan of the Sequencer makes the toasts of its earlier runs stale, so they leave.
+			const started = notification.code === 'sequencer.started' && notification.target?.kind === 'sequencer' ? notification.target.planId : undefined
+			if (started !== undefined) state.toasts = state.toasts.filter((each) => !(each.record.target?.kind === 'sequencer' && each.record.target.planId === started))
 			if (toast && state.synchronized && TOAST_LEVELS.has(notification.level)) pushToast(state, notification)
 			return
 		}

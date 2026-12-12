@@ -18,9 +18,12 @@ function input(plan: SequencerPlan, patch: Partial<SequencerValidationInput> = {
 		wheelNames: ['L', 'R', 'G', 'B', 'Dark'],
 		mount: { sameSite: true, gem: true, monitorEnabled: true, parked: false },
 		safety: { dome: false, guarded: false, sources: false },
+		unsafe: false,
+		roofClosed: false,
+		now: 0,
 		solverUsable: true,
 		temperatureSource: true,
-		windows: { night: '2026-12-12', start: 0, end: 86_400_000, display: { start: 0, end: 86_400_000 }, darkness: [], targets: plan.targets.map((target) => ({ targetId: target.id, intervals: [], window: { start: 0, end: 36_000_000 }, needed: 0, planned: 0, scheduled: { start: 0, end: 1 } })) },
+		windows: { night: '2026-12-12', start: 0, end: 86_400_000, display: { start: 0, end: 86_400_000 }, darkness: [], overhead: 30, targets: plan.targets.map((target) => ({ targetId: target.id, intervals: [], window: { start: 0, end: 36_000_000 }, needed: 0, planned: 0, scheduled: { start: 0, end: 1 } })) },
 		acquired: {},
 		outsideLimits: new Set(),
 		planRunning: false,
@@ -113,6 +116,7 @@ test('every warning allows the start', () => {
 				start: 0,
 				display: { start: 0, end: 86_400_000 },
 				darkness: [],
+				overhead: 30,
 				end: 1,
 				targets: [
 					{ targetId: 'none', intervals: [], needed: 0, planned: 0 },
@@ -142,4 +146,21 @@ test('a target the ones before it keep out of its window warns, and a parked mou
 	expect(codes(report).warnings).toContain('notReached')
 	expect(codes(report).errors).toContain('mountParked')
 	expect(codes(validateStart(input({ ...plan, start: { ...plan.start, unpark: true } }, { mount: { sameSite: true, gem: true, monitorEnabled: true, parked: true } }))).errors).not.toContain('mountParked')
+})
+
+test('an observatory Safety reads unsafe, a closed roof over a parked mount the start unparks, and a Sun-up opening refuse the start', () => {
+	const plan = samplePlan({ start: { ...samplePlan().start, unpark: true, openDome: false } })
+	const parked = { sameSite: true, gem: true, monitorEnabled: true, parked: true }
+	expect(codes(validateStart(input(plan, { unsafe: true }))).errors).toContain('observatoryUnsafe')
+	expect(codes(validateStart(input(plan, { roofClosed: true, mount: parked }))).errors).toContain('roofClosed')
+	expect(codes(validateStart(input({ ...plan, start: { ...plan.start, openDome: true } }, { roofClosed: true, mount: parked }))).errors).not.toContain('roofClosed')
+
+	const opening = { ...plan, start: { ...plan.start, openDome: true } }
+	const daylight = { ...input(opening).windows, sunset: 1000, sunrise: 90_000_000 }
+	const refused = validateStart(input(opening, { windows: daylight, now: 500 }))
+	expect(codes(refused).errors).toContain('sunUpOpening')
+	expect(refused.acknowledgements).toContain('sunUp')
+	const acknowledged = validateStart(input(opening, { windows: daylight, now: 500, request: { ...input(opening).request, acknowledgements: ['sunUp'] } }))
+	expect(codes(acknowledged).errors).not.toContain('sunUpOpening')
+	expect(codes(validateStart(input(opening, { windows: daylight, now: 2000 }))).errors).not.toContain('sunUpOpening')
 })

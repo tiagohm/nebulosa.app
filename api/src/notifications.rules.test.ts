@@ -594,3 +594,12 @@ test('an armed observatory still restoring after the restore window is reported 
 	const [draft] = classifier.classify({ type: 'safety:unprotected', arm: { armId: 'a', anchorEquipmentId: 'e', anchorName: 'EQ6', policy: {} as never, policyRevision: 1, since: 0, missing: ['EQ6', 'Roof'], unprotected: true } })
 	expect(draft).toMatchObject({ level: 'error', code: 'safety.unprotected', message: 'The observatory of EQ6 is not protected: EQ6 and Roof are not present.' })
 })
+
+test('the occurrences of a run of the Sequencer are reported once each, by severity', () => {
+	const classifier = new NotificationClassifier()
+	const notice = (notice: 'started' | 'targetFailed' | 'flipUncertain' | 'endedBySafety', at = 1) => classifier.classify({ type: 'sequencer:notice', runId: 'run', planId: 'plan', planName: 'Plan', notice, message: `Plan: ${notice}.`, at })
+	expect(notice('started')).toEqual([{ key: 'sequencer:run:started:1', level: 'info', code: 'sequencer.started', title: 'Sequencer started', message: 'Plan: started.', source: { kind: 'sequencer', sessionId: 'run' } }])
+	expect(notice('targetFailed')[0]).toMatchObject({ level: 'warning', code: 'sequencer.targetFailed' })
+	expect(notice('flipUncertain')[0]).toMatchObject({ level: 'error', code: 'sequencer.flipUncertain' })
+	expect(notice('endedBySafety', 2)[0]).toMatchObject({ key: 'sequencer:run:endedBySafety:2', level: 'error' })
+})

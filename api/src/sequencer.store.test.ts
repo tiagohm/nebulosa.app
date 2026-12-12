@@ -12,7 +12,8 @@ function setup() {
 	const plans = new SequencerPlanStore(database)
 	const runs = new SequencerRunStore(database)
 	const events: SequencerEvent[] = []
-	const service = new SequencerService(plans, (event) => events.push(event))
+	// The routes of the plans read none of the sources of the runs.
+	const service = new SequencerService(plans, runs, (event) => events.push(event), {} as never)
 	let sequence = 0
 	// A saved frame of the capture frame registry, which a run frame refers to.
 	const frame = () => {

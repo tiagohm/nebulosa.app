@@ -416,6 +416,13 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 		return Response.json(this.#decide(connectionId, deviceId, resolved.device, request, request.trigger ?? 'manual'))
 	}
 
+	// Returns what would be decided for a request now, as admit and execute decide it, for a caller choosing whether its next
+	// frame fits before the flip; undefined for an unknown mount. Starts nothing.
+	decision(connectionId: string, deviceId: string, request: MeridianFlipExecutionRequest, trigger: FlipTrigger): ExecutorEligibility | undefined {
+		const mount = findDevice(this, connectionId, 'mount', deviceId)
+		return mount && this.#decide(connectionId, deviceId, mount, request, trigger)
+	}
+
 	// Executes a flip now (refused unless eligible at once) or arms a one-shot flip for its window. Responds 202 with the
 	// execution or the arm, and refuses with { error, code }: 404 unknown mount or device; 409 disconnected, busy (an execution
 	// runs), conflict (an arm waits), or a decision refusing it; 422 when the setup lacks what the policy needs.

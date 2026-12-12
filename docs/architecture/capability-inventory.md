@@ -85,7 +85,7 @@ Images and camera operations:
 - **Guiding watchdog**: Implemented, judged and notified; nothing acts on it yet ([Guiding](guiding.md)).
 - **Calibration library**: Implemented ([Calibration Library](calibration-library.md)).
 - **Image stacking**: Implemented ([Image Stacking](image-stacking.md)).
-- **Sequencer**: Planned, no engine exists in `core` or `api` ([Capture–Sequencer Compatibility Report](capture-sequencer-compatibility-report.md)).
+- **Sequencer**: Partial: the engine, its plans, progress, runs, and routes exist in `api`; its workspace in `web` does not yet ([Sequencer](sequencer.md)).
 - **Mosaic planning and night scheduling**: Integration Required.
 
 Sky, ephemerides, and planning:

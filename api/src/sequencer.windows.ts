@@ -1,0 +1,113 @@
+import { visibilityWindows } from 'nebulosa/src/astronomy/events/visibility'
+import { timeToUnixMillis } from 'nebulosa/src/astronomy/time/time'
+import type { AstroWeatherNight } from './astroweather.night'
+import { fixedDirection, PlanningNight, type PlanningSite, SEARCH_STEP_DAYS } from './observingplanner.astronomy'
+import type { LocalTime, SequencerPlan, SequencerTarget, SequencerWaitUntil } from './sequencer.plan'
+import { zoneOffset } from './sky/sun'
+import type { SpiceKernelSnapshot } from './spicekernels.runtime'
+
+// Windows of the targets of a plan on the night of a run: when each target clears its minimum altitude (with the local
+// horizon of the site when asked), the Sun is below its limit, and the local time lies between its not-before and
+// not-after times, through the visibility search of the toolkit the Observing Planner uses, with the same vocabulary and
+// geometric altitudes (refraction, about 0.5° at the horizon and under 0.05° above 45°, is ignored at the altitudes a
+// target is limited to). The night is the one containing the instant asked for, from the Sun's upper transit of its
+// evening to the next one, named by the local date of its evening; a local time from noon on falls on that evening, an
+// earlier one on the next morning, in the zone of the site at that instant, so a change of the clocks during the night is
+// followed. Only the first stretch that has not ended counts: a run takes its targets in order and never comes back to one.
+// Instants are Unix milliseconds (UTC).
+
+// Stretch of time, Unix milliseconds.
+export interface SequencerInterval {
+	readonly start: number
+	readonly end: number
+}
+
+// Window of a target on the night of a run.
+export interface SequencerTargetNight {
+	readonly targetId: string
+	// Every stretch of the night the target clears its limits, in order.
+	readonly intervals: readonly SequencerInterval[]
+	// First of them not ended at the instant asked for; absent when the target has none left that night.
+	readonly window?: SequencerInterval
+}
+
+// Windows of a plan on the night of a run.
+export interface SequencerNightWindows {
+	// Local date of the evening of the night, YYYY-MM-DD.
+	readonly night: string
+	// First and last instants of the night.
+	readonly start: number
+	readonly end: number
+	// Instant a run waits for before it opens the observatory (SequencerStart.waitUntil), absent when it waits for nothing;
+	// the end of the night when the Sun never gets low enough.
+	readonly startAt?: number
+	// Window of each target, in plan order.
+	readonly targets: readonly SequencerTargetNight[]
+}
+
+// Returns the instant of a local time of the site on a night: on its evening from noon on, on the next morning before.
+export function localInstant(time: LocalTime, night: string, timeZone: string): number {
+	const [hours, minutes] = time.split(':').map(Number)
+	const [year, month, day] = night.split('-').map(Number)
+	const wall = Date.UTC(year, month - 1, hours < 12 ? day + 1 : day, hours, minutes)
+	// The offset at the wall time read as UTC is a first guess, refined at the instant it gives.
+	const guess = wall - zoneOffset(wall, timeZone)
+	return wall - zoneOffset(guess, timeZone)
+}
+
+// Returns the stretches of intervals inside [start, end].
+function clip(intervals: readonly SequencerInterval[], start: number, end: number): SequencerInterval[] {
+	return intervals.flatMap((interval) => {
+		const clipped = { start: Math.max(interval.start, start), end: Math.min(interval.end, end) }
+		return clipped.end > clipped.start ? [clipped] : []
+	})
+}
+
+// Bounds the local times of a target or a wait put on a night: from its not-before to its not-after, the latter on the
+// next day when it falls before the former.
+function localBounds(notBefore: LocalTime | undefined, notAfter: LocalTime | undefined, night: string, timeZone: string) {
+	const start = notBefore === undefined ? -Infinity : localInstant(notBefore, night, timeZone)
+	let end = notAfter === undefined ? Infinity : localInstant(notAfter, night, timeZone)
+	if (end <= start) end += 86_400_000
+	return { start, end }
+}
+
+// Returns the stretches of a night a target clears its limits.
+function targetIntervals(night: PlanningNight, target: SequencerTarget): SequencerInterval[] {
+	const { minimumAltitude, horizon, maximumSunAltitude, notBefore, notAfter } = target.window
+	const middle = (night.night.sun.start + night.night.sun.end) / 2
+	const direction = fixedDirection(target.rightAscension, target.declination, 0, 0, middle)
+	const found = visibilityWindows(direction, night.location, night.start, night.end, { minimumAltitude, horizon: horizon ? night.horizon : undefined, maximumSunAltitude }, { sunAt: night.sunAt, step: SEARCH_STEP_DAYS })
+	const intervals = found.map((interval) => ({ start: timeToUnixMillis(interval.start), end: timeToUnixMillis(interval.end) }))
+	const bounds = localBounds(notBefore, notAfter, night.night.sun.localDate, night.site.timeZone)
+	return clip(intervals, bounds.start, bounds.end)
+}
+
+// Returns the instant a run waits for before it opens the observatory, at or after `at`, or undefined when it waits for
+// nothing: the later of the Sun going below its limit and the local time. A Sun that never gets low enough waits to the
+// end of the night.
+function startInstant(night: PlanningNight, waitUntil: SequencerWaitUntil | undefined, at: number): number | undefined {
+	if (!waitUntil || (waitUntil.sunBelow === undefined && waitUntil.notBefore === undefined)) return undefined
+	let start = at
+
+	if (waitUntil.sunBelow !== undefined) {
+		const dark = night.sunWindows(waitUntil.sunBelow).find((interval) => interval.end > at)
+		start = Math.max(start, dark?.start ?? night.night.sun.end)
+	}
+
+	if (waitUntil.notBefore !== undefined) start = Math.max(start, localInstant(waitUntil.notBefore, night.night.sun.localDate, night.site.timeZone))
+	return start
+}
+
+// Computes the windows of every target of a plan on the night containing `at`, as of `at`. nights gives the night of the
+// Astro Weather at an instant; snapshot is the kernels the Sun is taken from.
+export function sequencerNightWindows(plan: Pick<SequencerPlan, 'targets' | 'start'>, site: PlanningSite, at: number, nights: (time: number) => AstroWeatherNight, snapshot?: SpiceKernelSnapshot): SequencerNightWindows {
+	const night = new PlanningNight(site, nights(at), snapshot)
+	const targets = plan.targets.map((target) => {
+		const intervals = targetIntervals(night, target)
+		const window = intervals.find((interval) => interval.end > at)
+		return { targetId: target.id, intervals, ...(window && { window }) }
+	})
+	const startAt = startInstant(night, plan.start.waitUntil, at)
+	return { night: night.night.sun.localDate, start: night.night.sun.start, end: night.night.sun.end, ...(startAt !== undefined && { startAt }), targets }
+}

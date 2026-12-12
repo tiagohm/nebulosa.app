@@ -4,7 +4,7 @@ Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 The Meridian Flip Executor flips a German equatorial mount at the passage its monitor follows and gives imaging back: it pauses the capture, suspends guiding, flips, verifies the flip, recenters, refocuses, and resumes.
 It is `MeridianFlipExecutor` (`api/src/meridianflipexecutor.ts`), with its pure decisions in `api/src/meridianflipexecutor.policy.ts`.
-A request starts it (a flip now, or a one-shot arm that flips unattended once eligible), or a service composing tools admits it under its own reservation, as a run of the Sequencer does at a frame boundary.
+A request starts it (a flip now, or a one-shot arm that flips unattended once eligible), or a service composing tools admits it under its own reservation, as a run of the [Sequencer](sequencer.md) does at a frame boundary.
 
 ## Purpose
 

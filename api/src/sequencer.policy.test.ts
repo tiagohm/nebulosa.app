@@ -1,0 +1,370 @@
+import { describe, expect, test } from 'bun:test'
+import { samplePlan, sampleBlock, sampleTarget, SAMPLE_SETTINGS } from './sequencer.fixture'
+import type { SequencerPlan, SequencerTarget } from './sequencer.plan'
+import { apply, autoFocusDue, decide, frameOverhead, initialRunState, nextBlock, runSummary, type SequencerAction, type SequencerFacts, type SequencerOutcome, type SequencerRunState } from './sequencer.policy'
+
+const HOUR = 3_600_000
+const OK: SequencerOutcome = { ok: true }
+
+// Facts of a setup with every device, focus offsets, guiding, and the L filter in place, both windows open all night.
+function facts(patch: Partial<SequencerFacts> = {}): SequencerFacts {
+	return {
+		now: 0,
+		windows: { target: { start: 0, end: 10 * HOUR }, second: { start: 0, end: 10 * HOUR } },
+		revoked: false,
+		lostDevices: [],
+		mountStoppedAtLimit: false,
+		equipment: { wheel: true, focuser: true, dome: true, cover: true, panel: true, cooler: true, focusOffsets: true, compensation: false },
+		filter: 'L',
+		temperature: 10,
+		guiding: 'idle',
+		...patch,
+	}
+}
+
+// State of a run imaging its first target: past its start and its arrival.
+function imaging(plan: SequencerPlan, patch: Partial<SequencerRunState> = {}): SequencerRunState {
+	return { ...initialRunState(plan, {}), phase: 'targets', step: 7, arrival: 5, ...patch }
+}
+
+const RGB = sampleTarget({ ordering: 'roundRobin', blocks: [sampleBlock({ id: 'L', count: 6, batch: 3 }), sampleBlock({ id: 'R', filter: 'R', count: 2 }), sampleBlock({ id: 'G', filter: 'G', count: 2 }), sampleBlock({ id: 'B', filter: 'B', count: 2 })] })
+
+describe('block selection', () => {
+	const take = (target: SequencerTarget, acquired: Record<string, number> = {}, count = 30) => {
+		const order: string[] = []
+		let cursor
+		const counts = { ...acquired }
+		for (let i = 0; i < count; i++) {
+			const next = nextBlock(target, counts, cursor)
+			if (!next) break
+			order.push(next.block.id)
+			counts[next.block.id] = (counts[next.block.id] ?? 0) + 1
+			cursor = { blockId: next.block.id, remaining: next.turn - 1 }
+		}
+		return order.join('')
+	}
+
+	test('sequential takes each block to its count in plan order, skipping disabled and complete ones', () => {
+		const target = sampleTarget({ blocks: [sampleBlock({ id: 'a', count: 2 }), sampleBlock({ id: 'b', count: 2, enabled: false }), sampleBlock({ id: 'c', count: 1 })] })
+		expect(take(target)).toBe('aac')
+		expect(take(target, { a: 2 })).toBe('c')
+		expect(take(target, { a: 2, c: 1 })).toBe('')
+	})
+
+	test('roundRobin takes the batch of each block in turn, resuming from partial progress', () => {
+		expect(take(RGB)).toBe('LLLRGBLLLRGB')
+		expect(take(RGB, { L: 5, R: 1 })).toBe('LRGBGB')
+		expect(take({ ...RGB, blocks: RGB.blocks.map((block) => (block.id === 'G' ? { ...block, enabled: false } : block)) })).toBe('LLLRBLLLRB')
+	})
+
+	test('balanced takes the least complete block in proportion, ties in plan order', () => {
+		const target = { ...RGB, ordering: 'balanced' as const, blocks: [sampleBlock({ id: 'L', count: 4, batch: 2 }), sampleBlock({ id: 'R', filter: 'R', count: 2 }), sampleBlock({ id: 'G', filter: 'G', count: 2 })] }
+		expect(take(target)).toBe('LLRGLLRG')
+		// After a resumed plan, it catches up on what lags first.
+		expect(take(target, { L: 4 })).toBe('RGRG')
+		expect(take(target, { R: 2, G: 1 })).toBe('LLLLG')
+	})
+})
+
+describe('frame precedence', () => {
+	const plan = samplePlan({ targets: [RGB], triggers: { autoFocus: { afterFrames: 5, afterFlip: true, firstUseOfEachFilter: false }, meridianFlip: true, restoreGuiding: true, dither: true } })
+
+	test('a revocation, a stop, a lost device, the window, the flip, guiding, the filter, Auto Focus, and the dither come before a frame, in that order', () => {
+		const state = imaging(plan, { guidingExpected: true, framesSinceDither: 3, lastLight: 'target', autoFocus: { frames: 5, afterFlip: false, filters: {} }, cursor: { blockId: 'L', remaining: 0 } })
+		// Every condition holds at once; each is removed in turn, and the next one decides.
+		const steps: Partial<SequencerFacts>[] = [{ revoked: false }, { stop: undefined }, { lostDevices: [] }, { windows: facts().windows }, { flip: { status: 'none' } }, { guiding: 'guiding' }, { filter: 'R' }]
+		let current = facts({ filter: 'L', guiding: 'lost', flip: { status: 'eligible' }, lostDevices: ['Mount'], stop: { runEnd: true }, revoked: true, windows: { target: { start: 0, end: 100_000 } } })
+		const kinds = [decide(plan, state, current).kind]
+		for (const step of steps) {
+			current = Object.assign({}, current, step)
+			kinds.push(decide(plan, state, current).kind)
+		}
+		const focused = { ...state, autoFocus: { frames: 0, afterFlip: false, filters: {} } }
+		kinds.push(decide(plan, focused, current).kind)
+		kinds.push(decide(plan, { ...focused, framesSinceDither: 0 }, current).kind)
+		expect(kinds).toEqual(['endRun', 'beginEnd', 'wait', 'leaveTarget', 'flip', 'restoreGuiding', 'changeFilter', 'autoFocus', 'dither', 'capture'])
+	})
+
+	test('a frame that would end after the window leaves the target, measured with the overhead of the run', () => {
+		const state = imaging(plan, { overheads: [10, 12, 14] })
+		expect(frameOverhead(state)).toBe(12)
+		expect(frameOverhead(imaging(plan))).toBe(30)
+		expect(decide(plan, state, facts({ windows: { target: { start: 0, end: 312_000 } } }))).toMatchObject({ kind: 'capture', blockId: 'L' })
+		expect(decide(plan, state, facts({ windows: { target: { start: 0, end: 311_999 } } }))).toEqual({ kind: 'leaveTarget', targetId: 'target', outcome: 'windowClosed', reason: 'The next frame would end after its window' })
+	})
+
+	test('before the flip window a frame starts only when it and the flip end before the limit, else the run waits for the window', () => {
+		const state = imaging(plan, { overheads: [0] })
+		const notDue = (limitAt: number) => facts({ now: 0, filter: 'L', flip: { status: 'notDue', windowOpensAt: 200_000, windowClosesAt: 2 * HOUR, limitAt } })
+		// 300 s of exposure and 180 s of flip end at 480 s.
+		expect(decide(plan, state, notDue(480_000)).kind).toBe('capture')
+		expect(decide(plan, state, notDue(479_999))).toEqual({ kind: 'wait', until: 200_000, on: 'flipWindow', reason: 'Waiting for the flip window: the next frame would end too close to the limit' })
+		expect(decide(plan, state, facts({ flip: { status: 'notDue', windowOpensAt: 400_000, limitAt: 300_000 } })).kind).toBe('leaveTarget')
+		expect(decide(plan, state, facts({ flip: { status: 'impossible', reason: 'The target is too close to the pole', code: 'nearPole' } }))).toEqual({ kind: 'leaveTarget', targetId: 'target', outcome: 'flipImpossible', reason: 'The target is too close to the pole' })
+		expect(decide(plan, state, facts({ flip: { status: 'settling' } }))).toMatchObject({ kind: 'wait', on: 'flipWindow', until: 10_000 })
+	})
+
+	test('a lost device is waited for until the policy gives up, then the night ends safely', () => {
+		const state = apply(plan, imaging(plan), { kind: 'wait', until: 0, on: 'deviceBack', reason: '' }, OK, { now: 1000 })
+		expect(state.lostSince).toBe(1000)
+		expect(decide(plan, state, facts({ now: 60_000, lostDevices: ['Camera'] }))).toEqual({ kind: 'wait', until: 301_000, on: 'deviceBack', reason: 'Waiting for Camera to come back' })
+		expect(decide(plan, state, facts({ now: 301_000, lostDevices: ['Camera'] }))).toEqual({ kind: 'beginEnd', state: 'failed', mode: 'safe', reason: 'Camera did not come back' })
+		// Back in time, the run goes on and forgets it was lost.
+		const back = apply(plan, state, { kind: 'capture', targetId: 'target', blockId: 'L', turn: 3 }, OK, { now: 70_000 })
+		expect(back.lostSince).toBeUndefined()
+	})
+})
+
+describe('Auto Focus', () => {
+	const triggers = (patch: Partial<SequencerPlan['triggers']['autoFocus']>) => samplePlan({ triggers: { autoFocus: { afterFlip: true, firstUseOfEachFilter: false, ...patch }, meridianFlip: false, restoreGuiding: false, dither: false } })
+	const block = sampleBlock({ filter: 'R' })
+
+	test('is due after frames, minutes, a temperature change, or a flip, counted from the last one', () => {
+		const state = imaging(samplePlan(), { autoFocus: { at: 0, temperature: 10, frames: 4, afterFlip: false, filters: {} } })
+		expect(autoFocusDue(triggers({ afterFrames: 5 }), state, facts(), block)).toBeUndefined()
+		expect(autoFocusDue(triggers({ afterFrames: 4 }), state, facts(), block)).toEqual({ reason: '4 frames since the last Auto Focus' })
+		expect(autoFocusDue(triggers({ afterMinutes: 60 }), state, facts({ now: HOUR - 1 }), block)).toBeUndefined()
+		expect(autoFocusDue(triggers({ afterMinutes: 60 }), state, facts({ now: HOUR }), block)).toEqual({ reason: '60 minutes since the last Auto Focus' })
+		expect(autoFocusDue(triggers({ afterTemperatureDelta: 1.5 }), state, facts({ temperature: 8.6 }), block)).toBeUndefined()
+		expect(autoFocusDue(triggers({ afterTemperatureDelta: 1.5 }), state, facts({ temperature: 8.5 }), block)).toEqual({ reason: 'The temperature changed by 1.5 °C' })
+		expect(autoFocusDue(triggers({}), { ...state, autoFocus: { ...state.autoFocus, afterFlip: true } }, facts(), block)).toEqual({ reason: 'After the meridian flip' })
+	})
+
+	test('with focus offsets it runs through the focus filter and ignores the first use of each filter', () => {
+		const plan = { ...triggers({ afterFrames: 1, firstUseOfEachFilter: true }), settings: { ...SAMPLE_SETTINGS, autoFocus: { ...SAMPLE_SETTINGS.autoFocus, focusFilter: 'L' } } }
+		const state = imaging(plan, { autoFocus: { frames: 1, afterFlip: false, filters: {} } })
+		expect(autoFocusDue(plan, state, facts(), block)).toEqual({ filter: 'L', reason: '1 frames since the last Auto Focus' })
+		expect(autoFocusDue(plan, { ...state, autoFocus: { frames: 0, afterFlip: false, filters: {} } }, facts(), block)).toBeUndefined()
+	})
+
+	test('without focus offsets the first use of each filter focuses through it, and its focus is put back after a filter change with the drift of the temperature', () => {
+		const plan = { ...triggers({ firstUseOfEachFilter: true, afterMinutes: 30 }), targets: [RGB] }
+		const offsetless = { ...facts().equipment, focusOffsets: false, coefficient: -10 }
+		let state = imaging(plan)
+		expect(decide(plan, state, facts({ equipment: offsetless, filter: 'L' }))).toEqual({ kind: 'autoFocus', targetId: 'target', filter: 'L', reason: 'First use of L' })
+
+		state = apply(plan, state, { kind: 'autoFocus', targetId: 'target', filter: 'L', reason: '' }, { ok: true, focus: { position: 5000, temperature: 10 } }, { now: 0, temperature: 10 })
+		expect(state.autoFocus.filters).toEqual({ l: { position: 5000, temperature: 10, at: 0 } })
+		expect(decide(plan, state, facts({ equipment: offsetless, filter: 'L' })).kind).toBe('capture')
+
+		// The R filter, then back to L two degrees colder, where the focuser returns to the learned position corrected.
+		state = { ...state, acquired: { L: 3 }, cursor: { blockId: 'L', remaining: 0 } }
+		expect(decide(plan, state, facts({ equipment: offsetless, filter: 'L' }))).toMatchObject({ kind: 'changeFilter', filter: 'R' })
+		state = apply(plan, state, { kind: 'changeFilter', targetId: 'target', filter: 'R' }, OK, { now: 0 })
+		expect(decide(plan, state, facts({ equipment: offsetless, filter: 'R' }))).toMatchObject({ kind: 'autoFocus', filter: 'R', reason: 'First use of R' })
+		state = { ...state, acquired: { L: 3, R: 1, G: 1, B: 1 }, cursor: { blockId: 'B', remaining: 0 }, autoFocus: { ...state.autoFocus, filters: { ...state.autoFocus.filters, r: { at: 0 }, g: { at: 0 }, b: { at: 0 } } } }
+		state = apply(plan, state, { kind: 'changeFilter', targetId: 'target', filter: 'L' }, OK, { now: 0 })
+		expect(decide(plan, state, facts({ now: 60_000, equipment: offsetless, filter: 'L', temperature: 8 }))).toEqual({ kind: 'moveFocuser', targetId: 'target', filter: 'L', position: 5020 })
+		state = apply(plan, state, { kind: 'moveFocuser', targetId: 'target', filter: 'L', position: 5020 }, OK, { now: 60_000 })
+		expect(decide(plan, state, facts({ now: 60_000, equipment: offsetless, filter: 'L', temperature: 8 })).kind).toBe('capture')
+		// Its time criterion counts per filter.
+		expect(decide(plan, state, facts({ now: 30 * 60_000, equipment: offsetless, filter: 'L', temperature: 8 }))).toMatchObject({ kind: 'autoFocus', filter: 'L', reason: '30 minutes since the last Auto Focus' })
+	})
+
+	test('a failed Auto Focus warns, keeps the focus, and counts its criteria from then', () => {
+		const plan = { ...triggers({ afterFrames: 2 }), policies: { onTargetFailure: 'endNight' as const, stepAttempts: 2, deviceLossWaitMinutes: 5 } }
+		const action: SequencerAction = { kind: 'autoFocus', targetId: 'target', reason: '' }
+		let state = imaging(plan, { autoFocus: { frames: 2, afterFlip: false, filters: {} } })
+		state = apply(plan, state, action, { ok: false, reason: 'No stars' }, { now: 10 })
+		expect(decide(plan, state, facts({ now: 10 }))).toMatchObject({ kind: 'autoFocus' })
+		state = apply(plan, state, action, { ok: false, reason: 'No stars' }, { now: 20 })
+		expect(state.failures.map((failure) => failure.attempt)).toEqual([1, 2])
+		expect(state.autoFocus).toMatchObject({ at: 20, frames: 0 })
+		expect(state.leave).toBeUndefined()
+		expect(state.attempts).toEqual({})
+		expect(decide(plan, state, facts({ now: 30 })).kind).toBe('capture')
+	})
+})
+
+describe('failures', () => {
+	const plan = samplePlan({ targets: [sampleTarget(), sampleTarget({ id: 'second', name: 'Second' })], policies: { onTargetFailure: 'nextTarget', stepAttempts: 2, deviceLossWaitMinutes: 5 } })
+	const failure: SequencerOutcome = { ok: false, reason: 'Refused', code: 'busy' }
+	const twice = (state: SequencerRunState, action: SequencerAction, outcome = failure, policy = plan) => apply(policy, apply(policy, state, action, outcome, { now: 0 }), action, outcome, { now: 0 })
+
+	test('a step of a target is tried again, then the target is left as failed and the next one comes, or the night ends', () => {
+		for (const action of [
+			{ kind: 'slew', targetId: 'target' },
+			{ kind: 'center', targetId: 'target' },
+			{ kind: 'startGuiding', targetId: 'target' },
+			{ kind: 'restoreGuiding', targetId: 'target' },
+			{ kind: 'capture', targetId: 'target', blockId: 'block', turn: 1 },
+		] as const) {
+			const once = apply(plan, imaging(plan), action, failure, { now: 0 })
+			expect(once.leave).toBeUndefined()
+			const state = twice(imaging(plan), action)
+			expect(decide(plan, state, facts())).toEqual({ kind: 'leaveTarget', targetId: 'target', outcome: 'failed', reason: 'Refused' })
+			const left = apply(plan, state, decide(plan, state, facts()), OK, { now: 0 })
+			expect(left).toMatchObject({ targetIndex: 1, arrival: 0, targets: { target: { outcome: 'failed' } } })
+			expect(left.pendingEnd).toBeUndefined()
+		}
+
+		const ending = { ...plan, policies: { ...plan.policies, onTargetFailure: 'endNight' as const } }
+		const state = twice(imaging(ending), { kind: 'slew', targetId: 'target' }, failure, ending)
+		const left = apply(ending, state, decide(ending, state, facts()), OK, { now: 0 })
+		expect(decide(ending, left, facts())).toEqual({ kind: 'beginEnd', state: 'failed', mode: 'full', reason: 'M 42 failed: Refused' })
+	})
+
+	test('a start step that fails after its attempts ends the night safely, and a failed end step is passed', () => {
+		const start = samplePlan({ ...plan, start: { ...plan.start, unpark: true } })
+		const state = twice(initialRunState(start, {}), { kind: 'unpark' })
+		expect(decide(start, state, facts())).toEqual({ kind: 'beginEnd', state: 'failed', mode: 'safe', reason: 'The start could not unpark the mount: Refused' })
+
+		const end = samplePlan({ ...plan, end: { park: true, closeCover: true, closeDome: true, matchedFlats: true, warm: true } })
+		let ending = apply(end, imaging(end, { targets: { target: { outcome: 'completed', frames: 3 } } }), { kind: 'beginEnd', state: 'completed', mode: 'full' }, OK, { now: 0 })
+		expect(decide(end, ending, facts())).toEqual({ kind: 'park' })
+		ending = apply(end, ending, { kind: 'park' }, failure, { now: 0 })
+		expect(decide(end, ending, facts())).toEqual({ kind: 'closeDome' })
+		// A safe end skips the flats and the warm-up.
+		const safe = apply(end, imaging(end, { targets: { target: { outcome: 'completed', frames: 3 } } }), { kind: 'beginEnd', state: 'failed', mode: 'safe' }, OK, { now: 0 })
+		const kinds: string[] = []
+		let current = safe
+		for (let action = decide(end, current, facts()); action.kind !== 'endRun'; action = decide(end, current, facts())) {
+			kinds.push(action.kind)
+			current = apply(end, current, action, OK, { now: 0 })
+		}
+		expect(kinds).toEqual(['park', 'closeDome', 'closeCover'])
+	})
+
+	test('a flip that cannot be made leaves the target, and one that left the mount in doubt ends the night safely', () => {
+		const flip: SequencerAction = { kind: 'flip', targetId: 'target' }
+		const impossible = apply(plan, imaging(plan), flip, { ok: false, reason: 'The window closed', code: 'unsafeWindow', flip: 'impossible' }, { now: 0 })
+		expect(decide(plan, impossible, facts())).toEqual({ kind: 'leaveTarget', targetId: 'target', outcome: 'flipImpossible', reason: 'The window closed' })
+		const doubt = apply(plan, imaging(plan), flip, { ok: false, reason: 'The flip is unverified', code: 'noFlipEvidence', flip: 'uncertain' }, { now: 0 })
+		expect(decide(plan, doubt, facts())).toEqual({ kind: 'beginEnd', state: 'failed', mode: 'safe', reason: 'The meridian flip left the mount in doubt: The flip is unverified' })
+	})
+
+	test('a mount stopped at its limit ends the night safely', () => {
+		expect(decide(plan, imaging(plan), facts({ mountStoppedAtLimit: true }))).toEqual({ kind: 'beginEnd', state: 'failed', mode: 'safe', reason: 'The mount was stopped at its limit' })
+	})
+
+	test('a Safety revocation ends the run at once without its end, and a stop ends it with or without its end', () => {
+		const end = samplePlan({ ...plan, end: { ...plan.end, park: true } })
+		expect(decide(end, imaging(end), facts({ revoked: true }))).toEqual({ kind: 'endRun', state: 'endedBySafety', reason: 'Safety shut the observatory down' })
+		expect(decide(end, imaging(end), facts({ stop: { runEnd: false } }))).toEqual({ kind: 'endRun', state: 'stopped', reason: 'Stopped by the operator' })
+		const stopping = apply(end, imaging(end), decide(end, imaging(end), facts({ stop: { runEnd: true } })), OK, { now: 0 })
+		expect(decide(end, stopping, facts({ stop: { runEnd: true } }))).toEqual({ kind: 'park' })
+		const parked = apply(end, stopping, { kind: 'park' }, OK, { now: 0 })
+		expect(decide(end, parked, facts({ stop: { runEnd: true } }))).toEqual({ kind: 'endRun', state: 'stopped', reason: 'Stopped by the operator' })
+	})
+
+	test('targets are taken in order: a later one is never taken first, and a closed or missing window leaves one', () => {
+		const state = initialRunState(plan, {})
+		expect(decide(plan, state, facts({ now: 100, windows: { target: { start: 1000, end: 2 * HOUR }, second: { start: 0, end: 2 * HOUR } } }))).toEqual({ kind: 'wait', until: 1000, on: 'window', reason: 'Waiting for the window of M 42' })
+		expect(decide(plan, state, facts({ windows: { second: { start: 0, end: HOUR } } }))).toEqual({ kind: 'leaveTarget', targetId: 'target', outcome: 'windowClosed', reason: 'It has no window tonight' })
+		expect(decide(plan, initialRunState(plan, { block: 10 }), facts())).toEqual({ kind: 'leaveTarget', targetId: 'target', outcome: 'completed', reason: 'Every block reached its count' })
+	})
+})
+
+describe('a whole night', () => {
+	const MINUTE = 60_000
+	const plan = samplePlan({
+		settings: { ...SAMPLE_SETTINGS, autoFocus: { ...SAMPLE_SETTINGS.autoFocus, focusFilter: 'L' } },
+		start: { cool: true, unpark: true, openCover: true, openDome: false, domeSlaving: false, temperatureCompensation: false },
+		targets: [{ ...RGB, onArrival: { center: true, startGuiding: true, autoFocus: true } }, sampleTarget({ id: 'second', name: 'NGC 2070', blocks: [sampleBlock({ id: 'Ha', filter: 'Ha', exposure: 600, count: 6 })] })],
+		end: { park: true, closeCover: true, closeDome: false, matchedFlats: true, warm: true },
+		triggers: { autoFocus: { afterMinutes: 60, afterFlip: true, firstUseOfEachFilter: false }, meridianFlip: true, restoreGuiding: true, dither: true },
+	})
+	// Seconds each action takes on the simulated night.
+	const DURATION: Partial<Record<SequencerAction['kind'], number>> = { cool: 600, slew: 60, center: 60, autoFocus: 300, changeFilter: 10, dither: 20, flip: 240, startGuiding: 30, park: 60, matchedFlats: 900, warm: 600 }
+
+	test('runs from its start to its end on a fake clock: round-robin with dithers, Auto Focus on arrival, after an hour and after the flip, a flip, and the flats of its lights', () => {
+		let now = 0
+		let filter = 'L'
+		let guiding: SequencerFacts['guiding'] = 'none'
+		let flipped = false
+		let state = initialRunState(plan, {})
+		const actions: string[] = []
+
+		for (let i = 0; i < 200 && state.phase !== 'ended'; i++) {
+			const flip: SequencerFacts['flip'] = flipped ? { status: 'none' } : now >= 90 * MINUTE ? { status: 'eligible' } : { status: 'notDue', windowOpensAt: 90 * MINUTE, windowClosesAt: 120 * MINUTE, limitAt: 150 * MINUTE }
+			const current = facts({ now, startAt: 30 * MINUTE, windows: { target: { start: 40 * MINUTE, end: 5 * HOUR }, second: { start: 0, end: 10 * HOUR } }, filter, guiding, flip })
+			const action = decide(plan, state, current)
+			actions.push(action.kind === 'capture' ? `capture:${action.blockId}` : action.kind === 'changeFilter' ? `filter:${action.filter}` : action.kind === 'autoFocus' ? `autoFocus:${action.filter ?? ''}` : action.kind)
+
+			if (action.kind === 'wait') now = action.until
+			else if (action.kind === 'capture') now += (plan.targets.flatMap((target) => target.blocks).find((block) => block.id === action.blockId)!.exposure + 10) * 1000
+			else now += (DURATION[action.kind] ?? 30) * 1000
+
+			if (action.kind === 'changeFilter') filter = action.filter
+			if (action.kind === 'startGuiding') guiding = 'guiding'
+			if (action.kind === 'stopGuiding') guiding = 'idle'
+			if (action.kind === 'flip') flipped = true
+
+			state = apply(plan, state, action, action.kind === 'capture' ? { ok: true, seconds: 310 } : OK, { now, temperature: 10 })
+		}
+
+		expect(actions).toEqual([
+			// The start: cooling during twilight, the wait for the night, then the mount and the cover.
+			'cool',
+			'wait',
+			'unpark',
+			'openCover',
+			// The first target from its window on, focused through L on arrival.
+			'wait',
+			'slew',
+			'center',
+			'startGuiding',
+			'autoFocus:L',
+			// A turn of three L, then one of each color, a dither every three frames, after the filter change it waits for.
+			'capture:L',
+			'capture:L',
+			'capture:L',
+			'filter:R',
+			'dither',
+			'capture:R',
+			'filter:G',
+			'capture:G',
+			'filter:B',
+			'capture:B',
+			'filter:L',
+			'dither',
+			'capture:L',
+			'capture:L',
+			// The flip window opened: the flip, then Auto Focus after it, and the turn goes on.
+			'flip',
+			'autoFocus:L',
+			'capture:L',
+			'filter:R',
+			'dither',
+			'capture:R',
+			'filter:G',
+			'capture:G',
+			'filter:B',
+			'capture:B',
+			'leaveTarget',
+			// The second target, guided anew, with Auto Focus an hour after the last one.
+			'stopGuiding',
+			'slew',
+			'center',
+			'startGuiding',
+			'filter:Ha',
+			'capture:Ha',
+			'capture:Ha',
+			'capture:Ha',
+			'dither',
+			'capture:Ha',
+			'autoFocus:L',
+			'capture:Ha',
+			'capture:Ha',
+			'leaveTarget',
+			// The end at once, in the order of a shutdown, with the flats of the lights.
+			'beginEnd',
+			'stopGuiding',
+			'park',
+			'matchedFlats',
+			'closeCover',
+			'warm',
+			'endRun',
+		])
+		expect(runSummary(plan, state)).toMatchObject({
+			frames: 18,
+			flips: 1,
+			autoFocusRuns: 3,
+			failures: [],
+			targets: [
+				{ targetId: 'target', outcome: 'completed', frames: 12 },
+				{ targetId: 'second', outcome: 'completed', frames: 6 },
+			],
+		})
+	})
+})

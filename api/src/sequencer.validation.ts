@@ -1,0 +1,260 @@
+import type { CommandRequest } from './commands'
+import type { DomeSlavingGeometry } from './domeslaving.policy'
+import type { FocusCompensationEnableRequest } from './focuscompensation'
+import type { MeridianFlipExecutorPolicy } from './meridianflipexecutor.policy'
+import type { PlanningSite } from './observingplanner.astronomy'
+import type { ProfileEquipmentRole, ProfileRoleResolution } from './profilesetup'
+import { enabledBlocks, filterKey, type SequencerPlan, type SequencerTarget } from './sequencer.plan'
+import { DEFAULT_FRAME_OVERHEAD } from './sequencer.policy'
+import type { SequencerNightWindows } from './sequencer.windows'
+
+// Validation of the start of a run (SEQ-07): what refuses it (errors, each with its remedy), what it allows but tells
+// (warnings), and the acknowledgement a run without any safety source needs. Pure: the service reads the equipment
+// setup, the devices, Safety, and the other runs, and hands this module what it found. A plan names its filters; the start
+// request names the hardware relations the tab resolved from the profile, which the server checks against the live
+// devices.
+
+// Hardware relations of the equipment setup, resolved by the tab from the profile when it starts a run.
+export interface SequencerRelations {
+	// Focus offsets of the filters, by filter name; null when unknown.
+	readonly focusOffsets?: { readonly offsets: readonly { readonly filter: string; readonly offset: number | null }[] }
+	// Name of the opaque filter of the wheel, which no block may take.
+	readonly darkFilter?: string
+	// Geometry of the dome around the mount, for its slaving.
+	readonly domeGeometry?: DomeSlavingGeometry
+	// Temperature compensation of the focuser, for its follower and for Auto Focus.
+	readonly temperatureCompensation?: Omit<FocusCompensationEnableRequest, 'camera'>
+	// How the mount flips and its limits.
+	readonly flip?: Pick<MeridianFlipExecutorPolicy, 'strategy' | 'firmwareLimitSeconds' | 'treatUnknownMountAsGem'>
+}
+
+// Acknowledgement a run may need for itself, never remembered: the setup has an enclosure but no safety source.
+export type SequencerAcknowledgement = 'noSafetySource'
+
+// Body of POST /api/sequencer/runs/validate and, with its token, of POST /api/sequencer/runs.
+export interface SequencerStartRequest extends CommandRequest {
+	readonly planId: string
+	// Revision the tab read; a plan saved since is refused as stale.
+	readonly expectedRevision: number
+	// Profile whose equipment setup the run uses.
+	readonly profileId: string
+	// Site the run observes from.
+	readonly site: PlanningSite
+	readonly relations: SequencerRelations
+	readonly acknowledgements?: readonly SequencerAcknowledgement[]
+}
+
+// Stable code of an issue of the validation.
+export type SequencerIssueCode =
+	| 'stale'
+	| 'roleMissing'
+	| 'filterMissing'
+	| 'darkFilter'
+	| 'siteMismatch'
+	| 'safetyNotArmed'
+	| 'noSafetySource'
+	| 'flipMonitorDisabled'
+	| 'solverUnusable'
+	| 'ditherWithoutGuiding'
+	| 'ditherWhileGuiding'
+	| 'noTemperatureSource'
+	| 'nothingToDo'
+	| 'planRunning'
+	| 'enclosureShared'
+	| 'noWindow'
+	| 'shortWindow'
+	| 'windowTooShortForPlan'
+	| 'filtersWithoutOffsets'
+	| 'redundantTemperatureFocus'
+	| 'outsideMountLimits'
+
+// An error or a warning, meant for people, with what to do about it and what it is about.
+export interface SequencerIssue {
+	readonly code: SequencerIssueCode
+	readonly message: string
+	readonly remedy?: string
+	readonly targetId?: string
+	readonly blockId?: string
+}
+
+// Answer of a validation: errors refuse the start, warnings do not, and the acknowledgements the start must carry.
+export interface SequencerValidationReport {
+	readonly errors: readonly SequencerIssue[]
+	readonly warnings: readonly SequencerIssue[]
+	readonly acknowledgements: readonly SequencerAcknowledgement[]
+}
+
+// What the service found for a start, besides the plan and the request.
+export interface SequencerValidationInput {
+	readonly plan: SequencerPlan
+	// Revision of the plan stored now.
+	readonly revision: number
+	readonly request: SequencerStartRequest
+	// Resolution of every role of the equipment setup.
+	readonly roles: Readonly<Record<ProfileEquipmentRole, ProfileRoleResolution>>
+	// Slot names of the wheel of the setup; absent without one.
+	readonly wheelNames?: readonly string[]
+	// Mount of the setup: whether it reports the site of the run, whether it is a German equatorial mount (or an unknown one
+	// the relations classify as one), and whether its Meridian Flip Monitor is enabled.
+	readonly mount?: { readonly sameSite: boolean; readonly gem: boolean; readonly monitorEnabled: boolean }
+	// Whether the setup has a dome, whether an armed arm of Safety guards it and the mount, and whether any safety source
+	// (a safety monitor or a weather station of an arm, or the WEATHER of the setup) exists.
+	readonly safety: { readonly dome: boolean; readonly guarded: boolean; readonly sources: boolean }
+	// Whether the plate solver can solve.
+	readonly solverUsable: boolean
+	// Whether a thermometer is there for the temperature criterion of Auto Focus: of the compensation, else of the focuser.
+	readonly temperatureSource: boolean
+	// Windows of the targets tonight.
+	readonly windows: SequencerNightWindows
+	// Frames acquired per block id.
+	readonly acquired: Readonly<Record<string, number>>
+	// Targets that stay outside the limits of the mount for their whole window, by id.
+	readonly outsideLimits: ReadonlySet<string>
+	// Concurrency with the other runs: this plan runs already; a roof this run would control, or under which its mount is,
+	// is controlled by, or covers the mount of, another run.
+	readonly planRunning: boolean
+	readonly enclosureShared: boolean
+}
+
+// Text of a role, completing sentences.
+const ROLE_TEXT: Readonly<Record<ProfileEquipmentRole, string>> = {
+	MAIN_CAMERA: 'Main Camera',
+	GUIDE_CAMERA: 'Guide Camera',
+	MOUNT: 'Mount',
+	FOCUSER: 'Focuser',
+	FILTER_WHEEL: 'Filter Wheel',
+	ROTATOR: 'Rotator',
+	GUIDE_OUTPUT: 'Guide Output',
+	DOME: 'Dome',
+	COVER: 'Cover',
+	FLAT_PANEL: 'Flat Panel',
+	WEATHER: 'Weather',
+}
+
+// Whether a plan runs Auto Focus at all.
+export function usesAutoFocus(plan: SequencerPlan) {
+	const { afterFrames, afterMinutes, afterTemperatureDelta, afterFlip, firstUseOfEachFilter } = plan.triggers.autoFocus
+	return activeTargets(plan).some((target) => target.onArrival.autoFocus) || afterFrames !== undefined || afterMinutes !== undefined || afterTemperatureDelta !== undefined || afterFlip || firstUseOfEachFilter || (plan.triggers.meridianFlip && plan.settings.flip.autofocusAfterFlip)
+}
+
+// Whether a plan guides at all: a target starts guiding, or the dithers go through guiding.
+export function usesGuiding(plan: SequencerPlan) {
+	return activeTargets(plan).some((target) => target.onArrival.startGuiding) || (plan.triggers.dither && plan.settings.dither.method === 'guided')
+}
+
+// Whether a plan plate solves: a target is centered, or a flip recenters.
+export function usesPlateSolving(plan: SequencerPlan) {
+	return activeTargets(plan).some((target) => target.onArrival.center) || (plan.triggers.meridianFlip && plan.settings.flip.recenterAfterFlip)
+}
+
+// Enabled targets with an enabled block.
+function activeTargets(plan: SequencerPlan) {
+	return plan.targets.filter((target) => target.enabled && target.blocks.some((block) => block.enabled))
+}
+
+// Roles a plan needs resolved.
+export function requiredRoles(plan: SequencerPlan): ProfileEquipmentRole[] {
+	const roles: ProfileEquipmentRole[] = ['MAIN_CAMERA', 'MOUNT']
+	const { start, end } = plan
+	if (enabledBlocks(plan).some(({ block }) => block.filter !== undefined)) roles.push('FILTER_WHEEL')
+	if (usesAutoFocus(plan) || start.temperatureCompensation) roles.push('FOCUSER')
+	if (usesGuiding(plan)) roles.push('GUIDE_CAMERA', 'GUIDE_OUTPUT')
+	if (activeTargets(plan).some((target) => target.orientation !== undefined)) roles.push('ROTATOR')
+	if (start.openDome || end.closeDome || start.domeSlaving) roles.push('DOME')
+	if (start.openCover || end.closeCover) roles.push('COVER')
+	if (end.matchedFlats) roles.push('FLAT_PANEL')
+	return roles
+}
+
+// Remedy of a role that did not resolve.
+function roleRemedy(role: ProfileEquipmentRole, resolution: Extract<ProfileRoleResolution, { status: string }>) {
+	switch (resolution.status) {
+		case 'notSelected':
+			return `Assign the ${ROLE_TEXT[role]} in the Equipment Setup`
+		case 'connectionClosed':
+			return `Connect the saved connection of the ${ROLE_TEXT[role]}`
+		case 'conflict':
+			return `Disconnect the second connection that reaches the ${ROLE_TEXT[role]}`
+		case 'unavailable':
+			return `Connect the ${ROLE_TEXT[role]}`
+	}
+}
+
+// Seconds a target still needs: its missing frames times their exposure and the overhead.
+function plannedSeconds(target: SequencerTarget, acquired: Readonly<Record<string, number>>) {
+	let seconds = 0
+	for (const block of target.blocks) if (block.enabled) seconds += Math.max(0, block.count - (acquired[block.id] ?? 0)) * (block.exposure + DEFAULT_FRAME_OVERHEAD)
+	return seconds
+}
+
+// Validates the start of a run.
+export function validateStart(input: SequencerValidationInput): SequencerValidationReport {
+	const { plan, request, roles } = input
+	const errors: SequencerIssue[] = []
+	const warnings: SequencerIssue[] = []
+	const acknowledgements: SequencerAcknowledgement[] = []
+	const error = (issue: SequencerIssue) => errors.push(issue)
+	const warn = (issue: SequencerIssue) => warnings.push(issue)
+
+	if (input.revision !== request.expectedRevision) error({ code: 'stale', message: 'The plan was saved again since it was read', remedy: 'Validate again' })
+	if (input.planRunning) error({ code: 'planRunning', message: 'The plan is running already' })
+	if (input.enclosureShared) error({ code: 'enclosureShared', message: 'Another run uses the roll-off roof over this mount', remedy: 'Run the plans under one roof one after the other' })
+
+	for (const role of requiredRoles(plan)) {
+		const resolution = roles[role]
+		if ('status' in resolution) error({ code: 'roleMissing', message: `The ${ROLE_TEXT[role]} of the setup is not available (${resolution.status})`, remedy: roleRemedy(role, resolution) })
+	}
+
+	// Filters by name, and never the dark filter.
+	const names = new Set(input.wheelNames?.map(filterKey))
+	const dark = request.relations.darkFilter === undefined ? undefined : filterKey(request.relations.darkFilter)
+
+	for (const { target, block } of enabledBlocks(plan)) {
+		if (block.filter === undefined) continue
+		if (input.wheelNames && !names.has(filterKey(block.filter))) error({ code: 'filterMissing', message: `${block.filter} of ${target.name} is not on the filter wheel`, remedy: 'Name the slot of the wheel as the block names it', targetId: target.id, blockId: block.id })
+		else if (dark !== undefined && filterKey(block.filter) === dark) error({ code: 'darkFilter', message: `${block.filter} of ${target.name} is the dark filter of the setup`, targetId: target.id, blockId: block.id })
+	}
+
+	if (input.mount && !input.mount.sameSite) error({ code: 'siteMismatch', message: 'The mount reports another site than the one of the run', remedy: 'Send Active Site to Mount' })
+
+	const { safety } = input
+	if (safety.dome && safety.sources && !safety.guarded) error({ code: 'safetyNotArmed', message: 'Safety does not guard the dome and the mount of the setup', remedy: 'Arm Safety' })
+
+	if (safety.dome && !safety.sources) {
+		acknowledgements.push('noSafetySource')
+		if (!request.acknowledgements?.includes('noSafetySource')) error({ code: 'noSafetySource', message: 'The setup has an enclosure but no safety monitor or weather station', remedy: 'Acknowledge running without a safety source' })
+	}
+
+	if (plan.triggers.meridianFlip && input.mount?.gem && !input.mount.monitorEnabled) error({ code: 'flipMonitorDisabled', message: 'The Meridian Flip Monitor of the mount is not enabled', remedy: 'Enable the Meridian Flip Monitor in the Meridian Flip tool' })
+	if (usesPlateSolving(plan) && !input.solverUsable) error({ code: 'solverUnusable', message: 'The plate solver has no index to solve with', remedy: 'Download the quad indexes in Settings → External Tools' })
+
+	const guiding = activeTargets(plan).some((target) => target.onArrival.startGuiding)
+	if (plan.triggers.dither && plan.settings.dither.method === 'guided' && !guiding) error({ code: 'ditherWithoutGuiding', message: 'The dithers go through guiding, which no target starts', remedy: 'Start guiding on arrival, or dither with the mount' })
+	if (plan.triggers.dither && plan.settings.dither.method === 'mount' && guiding) error({ code: 'ditherWhileGuiding', message: 'The dithers move the mount while guiding corrects it', remedy: 'Dither through guiding' })
+
+	if (plan.triggers.autoFocus.afterTemperatureDelta !== undefined && !input.temperatureSource) error({ code: 'noTemperatureSource', message: 'No thermometer measures the temperature the focus drifts with', remedy: 'Choose a temperature source in the temperature compensation of the setup' })
+
+	const active = activeTargets(plan).filter((target) => target.blocks.some((block) => block.enabled && (input.acquired[block.id] ?? 0) < block.count))
+	if (active.length === 0) error({ code: 'nothingToDo', message: 'No enabled target has a block left to take', remedy: 'Enable a target, or reset its progress' })
+
+	// Warnings.
+	const windows = new Map(input.windows.targets.map((night) => [night.targetId, night.window]))
+
+	for (const target of active) {
+		const window = windows.get(target.id)
+		const shortest = Math.min(...target.blocks.filter((block) => block.enabled).map((block) => block.exposure))
+
+		if (!window) warn({ code: 'noWindow', message: `${target.name} has no window tonight`, targetId: target.id })
+		else if ((window.end - window.start) / 1000 < shortest + DEFAULT_FRAME_OVERHEAD) warn({ code: 'shortWindow', message: `The window of ${target.name} is shorter than one frame`, targetId: target.id })
+		else if (plannedSeconds(target, input.acquired) > (window.end - window.start) / 1000) warn({ code: 'windowTooShortForPlan', message: `${target.name} needs more time than its window has; the run leaves it when the window closes`, targetId: target.id })
+
+		if (input.outsideLimits.has(target.id)) warn({ code: 'outsideMountLimits', message: `${target.name} stays outside the limits of the mount during its window`, targetId: target.id })
+
+		const filters = new Set(target.blocks.filter((block) => block.enabled && block.filter !== undefined).map((block) => filterKey(block.filter!)))
+		if (target.ordering !== 'sequential' && filters.size > 1 && !request.relations.focusOffsets) warn({ code: 'filtersWithoutOffsets', message: `${target.name} changes filters without focus offsets`, remedy: 'Calibrate the focus offsets of the filters', targetId: target.id })
+	}
+
+	if (plan.triggers.autoFocus.afterTemperatureDelta !== undefined && plan.start.temperatureCompensation) warn({ code: 'redundantTemperatureFocus', message: 'Auto Focus after a temperature change and the temperature compensation both follow the temperature' })
+
+	return { errors, warnings, acknowledgements }
+}

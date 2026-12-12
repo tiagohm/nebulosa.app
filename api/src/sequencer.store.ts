@@ -273,7 +273,8 @@ export class SequencerPlanStore {
 	recordFrame({ runId, planId, frameId, targetId, block }: SequencerFrameRecord, now: number = Date.now()): SequencerBlockProgress | undefined {
 		return this.database.write(() => {
 			const db = this.database.db
-			db.query('INSERT OR IGNORE INTO sequencer_run_frames (run_id, frame_id, target_id, block_id) VALUES (?, ?, ?, ?)').run(runId, frameId, targetId, block.id)
+			// A frame the registry did not record (it failed to persist) gives no row, but still counts.
+			db.query('INSERT OR IGNORE INTO sequencer_run_frames (run_id, frame_id, target_id, block_id) SELECT ?, frame_id, ?, ? FROM capture_frames WHERE frame_id = ?').run(runId, targetId, block.id, frameId)
 			const current = this.get(planId)
 				?.plan.targets.flatMap((target) => target.blocks)
 				.find((each) => each.id === block.id)

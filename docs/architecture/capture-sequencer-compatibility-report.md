@@ -2,12 +2,12 @@
 
 Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
-The composition boundary the future Sequencer follows, and how ready the services it would call are.
+The composition boundary the [Sequencer](sequencer.md) follows, and how ready the services it calls are.
 
 ## Composition Boundary
 
-- There is no sequencer engine yet.
-  It will be an `api` service that orchestrates the tools as they are: it decides when and why a tool runs, and calls the same application services the manual screens call, never `CameraCapturer` or a commander directly.
+- The engine is an `api` service that orchestrates the tools as they are ([Sequencer](sequencer.md)): it decides when and why a tool runs, and calls the same application services the manual screens call, never `CameraCapturer` or a commander directly.
+- It takes each light frame as a capture of one frame under its reservation, so every tool that needs the camera runs between two frames, and it pauses no capture.
 - How a tool operates its equipment (capabilities, device commands, resources, cleanup, progress, outcome) stays in the service that owns it; a direct `CameraCapturer` or commander call belongs only inside such a service, for its own procedure.
 - Each tool stays usable on its own and never knows the sequencer.
 - A caller composes tools under one reservation of the `ResourceArbiter`, which is the only arbitration: no second lock, queue, or busy flag (see [Operation Lifecycle Rules](operation-lifecycle-rules.md)).
@@ -36,7 +36,7 @@ The composition boundary the future Sequencer follows, and how ready the service
 - **Dome slaving**: admitted under a reservation that holds the dome, following inside it, and ended once that reservation is released ([Dome Slaving](dome-slaving.md)).
 - **Camera cooling**: ready for the cooler, the setpoint, and a [Camera Cooling](camera-cooling.md) cooling or warm-up.
 - The device settings (sync, reversal, park and home positions, speed, backlash, site, clock) and the held manual motions stay manual until a caller needs them; a stop is a safety command and takes no reservation.
-- **Server events**: ready; no event of a sequencer exists yet.
+- **Server events**: ready; the Sequencer publishes its plans, progress, and runs.
 - **TPPA, iPolar, DARV, Mount Pointing Model**: future; only their routes start them, and TPPA, iPolar, and DARV need a person adjusting the mount.
 - **Flat Wizard**: admitted under a reservation, unattended: with a flat panel, and a wheel for several filters, so no manual step waits for a person.
 - **Matched Flats**: admitted under a reservation that holds every device of its run, which then reserves and releases nothing, so a run of the night can take the flats of its lights at its end.
@@ -45,5 +45,5 @@ The composition boundary the future Sequencer follows, and how ready the service
 
 ## Gaps
 
-- `api/src/composition.test.ts` proves the composition with direct calls of the services, without engine, plan, or step; part of it runs only with `RUN_ALL_TESTS`.
+- `api/src/composition.test.ts` proves the composition with direct calls of the services and with a run of the Sequencer over the simulator's camera, wheel, and mount; part of it runs only with `RUN_ALL_TESTS`. Guiding, Auto Focus, and Target Centering inside a run are proven with fakes of their services only, since they need a calibrated and plate-solved simulator.
 - The physical exclusivity of a camera and its integrated filter wheel is not simulated, since the simulator's devices are separate hardware; the arbiter's own tests cover shared keys.

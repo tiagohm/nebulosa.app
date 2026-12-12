@@ -102,7 +102,7 @@ import { SatelliteSync } from './satellites.sync'
 import { createSaturnRoutes, SaturnPlannerService } from './saturn'
 import { MasterSecretKey, systemSecretStorage } from './secret'
 import { createSequencerRoutes, SequencerService } from './sequencer'
-import { SequencerPlanStore } from './sequencer.store'
+import { SequencerPlanStore, SequencerRunStore } from './sequencer.store'
 import { annotationSky, createSkyApiRoutes, minorBodies, skyCatalog, skyLocator, spiceKernels, ssdRequests } from './sky'
 import { fieldBodies } from './sky/fieldbodies'
 import { createSolarEclipseRoutes, SolarEclipseService } from './solareclipses'
@@ -463,7 +463,25 @@ export type { SafetySourceReading, SafetyState } from './safety.policy'
 export type { MountLimitsStoppedEvent } from './mountlimits'
 export type { EnclosureDeclaration, MountLimitDeclaration } from './equipment'
 export type { HorizonPoint } from './workspace'
-export type { SequencerErrorCode, SequencerEvent, SequencerPlanDetail, SequencerPlanSaved, SequencerPlanSaveRequest, SequencerPlansSnapshot, SequencerProgressResetRefusal, SequencerProgressResetRequest } from './sequencer'
+export type {
+	SequencerErrorCode,
+	SequencerEvent,
+	SequencerPlanDetail,
+	SequencerPlanSaved,
+	SequencerPlanSaveRequest,
+	SequencerPlansSnapshot,
+	SequencerProgressResetRefusal,
+	SequencerProgressResetRequest,
+	SequencerRunsSnapshot,
+	SequencerRunStarted,
+	SequencerStartRefusal,
+	SequencerStopRequest,
+	SequencerWindowsRequest,
+} from './sequencer'
+export type { SequencerAcknowledgement, SequencerIssue, SequencerIssueCode, SequencerRelations, SequencerStartRequest, SequencerValidationReport } from './sequencer.validation'
+export type { SequencerInterval, SequencerNightWindows, SequencerTargetNight } from './sequencer.windows'
+export type { SequencerLogEntry, SequencerNoticeKind, SequencerRunEvent, SequencerRunLife, SequencerRunSnapshot } from './sequencer.runner'
+export type { SequencerActionKind, SequencerGuidingFacts } from './sequencer.policy'
 export type {
 	LocalTime,
 	SequencerArrival,
@@ -1746,8 +1764,47 @@ const spiceKernelLibrary = new SpiceKernelLibrary(new SpiceKernelStore(database)
 // Annotation of the image documents with the sky catalog, SkyBoT, and the solar-system bodies of the SPICE Kernel
 // Library and the analytical theories, through the WCS of each image. The small bodies of the kernels are named as the
 // library names them.
-// Plans of the Sequencer and the progress of their blocks.
-const sequencer = new SequencerService(new SequencerPlanStore(database), publish)
+// Plans of the Sequencer, the progress of their blocks, and the runs, which compose the tools under one reservation each and
+// wake from their waits on the events of the devices and the meridian flip monitors.
+const sequencerRuns = new SequencerRunStore(database)
+const sequencer = new SequencerService(new SequencerPlanStore(database), sequencerRuns, publish, {
+	services: {
+		devices: connections.devices,
+		client: (id) => connections.client(id),
+		operations,
+		captures,
+		autoFocus,
+		targetCentering,
+		guiding,
+		dithering,
+		mounts,
+		wheels,
+		focusers,
+		covers,
+		domes,
+		domeSlaving,
+		focusCompensation,
+		cooling: cameraCooling,
+		matchedFlats,
+		flip: meridianFlipExecutor,
+		monitor: meridianFlip,
+		limits: mountLimits,
+	},
+	setup: (profileId) => {
+		const profile = workspace.profile(profileId)
+		return profile && resolveProfileSetup(profile, profileSetupSources)
+	},
+	night: (site, time) => astroWeather.night({ observer: site, timeZone: site.timeZone, time }),
+	kernels: () => spiceKernels.current(),
+	safety: () => safety.snapshot(),
+	equipment: { resolvedEquipment: (device) => equipment.resolvedEquipment(device), enclosureOf: (id) => equipment.enclosureOf(id), domesCovering: (id) => equipment.domesCovering(id) },
+	solverUsable: async () => {
+		const indexes = await quadIndexes.snapshot()
+		return !indexes.searched || indexes.bands.some((band) => band.installed !== 'missing')
+	},
+	limits: mountLimits,
+})
+events.subscribe((event) => sequencer.consume(event))
 
 const annotations = new AnnotationService(images, plateSolving, { ...annotationSky, bodies: (query, signal) => fieldBodies(spiceKernels.current(), spiceKernelLibrary.bodyNames(), query, signal) }, broadcast, { online: onlineServices.request })
 
@@ -1760,6 +1817,7 @@ export function startDatabase() {
 	workspace.ensureProfile()
 	operationHistory.interruptRunning()
 	pointingModels.store.interruptRunning()
+	sequencerRuns.interruptRunning()
 }
 
 // Closes the operational database, for a server about to stop.
@@ -1783,6 +1841,7 @@ export function stopOperations() {
 // the sessions and commands before the registries they use, the image documents once nothing closes one any more, the
 // connections last.
 const RESOURCES: readonly Disposable[] = [
+	sequencer,
 	meridianFlipExecutor,
 	liveStacking,
 	frameMetrics,

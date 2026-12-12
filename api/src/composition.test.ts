@@ -7,7 +7,8 @@ import { timeNow } from 'nebulosa/src/astronomy/time/time'
 import type { Device } from 'nebulosa/src/devices/indi/device'
 import { ClientSimulator } from 'nebulosa/src/devices/indi/simulator/client'
 import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
-import { hour } from 'nebulosa/src/math/units/angle'
+import { hour, toDeg } from 'nebulosa/src/math/units/angle'
+import { AstroWeatherNights } from './astroweather.night'
 import { type AutoFocusRequest, AutoFocusSessions } from './autofocus'
 import { CameraCooling } from './cameracooling'
 import { CameraCommands } from './cameras'
@@ -23,6 +24,7 @@ import { FlatPanelCommands } from './flatpanels'
 import { FocuserBacklashStore } from './focuserbacklash'
 import { FocuserCommands } from './focusers'
 import { type FocusOffsetCalibrationEvent, FocusOffsetCalibrations } from './focusoffsetcalibration'
+import { slotName } from './focusoffsets'
 import type { GuidingSessionSummary } from './guiding'
 import { ImageStore } from './images'
 import type { MeridianFlipMonitor } from './meridianflip'
@@ -30,6 +32,9 @@ import { type MeridianFlipExecution, MeridianFlipExecutor } from './meridianflip
 import { DEFAULT_MERIDIAN_FLIP_EXECUTOR_POLICY } from './meridianflipexecutor.policy'
 import { MountCommands } from './mounts'
 import { OperationRegistry, type ToolInvocation } from './operations'
+import { SequencerService } from './sequencer'
+import { SAMPLE_SETTINGS, sampleBlock, samplePlan, sampleTarget } from './sequencer.fixture'
+import { SequencerPlanStore, SequencerRunStore } from './sequencer.store'
 import { DEFAULT_STAR_DETECTION_SETTINGS, DEFAULT_STAR_ACCEPTANCE, StarDetectionService } from './stars'
 import { WheelCommands } from './wheels'
 
@@ -489,6 +494,109 @@ test('a meridian flip admitted under the reservation of a run flips the simulato
 	expect(operations.reserves(mount, invocation)).toBeTrue()
 	expect(operations.reserves(camera, invocation)).toBeTrue()
 	expect(await capture(context, invocation, directory)).toMatchObject({ phase: 'completed' })
+})
+
+test('a run of the Sequencer takes a round-robin of two filters with the real capture, wheel, and mount, each frame naming its object and filter', async () => {
+	const context = await setup()
+	const { manager, client, id, operations, captures, wheels, camera, wheel } = context
+	const resolve = (connectionId: string) => manager.client(connectionId)
+	const mounts = new MountCommands(
+		manager.devices,
+		resolve,
+		() => Promise.resolve(undefined),
+		operations,
+		() => {},
+	)
+	disposables.push(mounts)
+	const mountId = manager.devices.list(client).find((device) => device.type === 'mount')!.id
+	manager.devices.switch(client, mountId, true)
+	const mount = manager.devices.mount(client, mountId)!
+	await waitUntil(() => mount.connected && mount.canGoTo && operations.available(mount))
+	manager.devices.mounts.slewRate(mount, 'SPEED_7')
+
+	const database = AppDatabase.memory()
+	const plans = new SequencerPlanStore(database)
+	const runs = new SequencerRunStore(database)
+	const directory = mkdtempSync(join(root, 'sequencer-'))
+	const [first, second] = [slotName(wheel, 0), slotName(wheel, 1)]
+	// A target near the zenith of the simulated site, imaged all night through two filters in turn.
+	const { latitude, longitude } = mount.geographicCoordinate
+	const zenith = { rightAscension: localSiderealTime(timeNow(true), longitude), declination: latitude }
+	const plan = samplePlan({
+		settings: { ...SAMPLE_SETTINGS, capture: { directory, format: 'FITS', measure: false } },
+		targets: [
+			sampleTarget({
+				name: 'Zenith',
+				...zenith,
+				window: { horizon: false },
+				ordering: 'roundRobin',
+				onArrival: { center: false, startGuiding: false, autoFocus: false },
+				blocks: [sampleBlock({ id: 'first', filter: first, exposure: 0.05, count: 2 }), sampleBlock({ id: 'second', filter: second, exposure: 0.05, count: 2 })],
+			}),
+		],
+		end: { park: false, closeCover: false, closeDome: false, matchedFlats: false, warm: false },
+	})
+	expect(plans.save(plan, 0, false).status).toBe('saved')
+
+	const unused = () => {
+		throw new Error('not used')
+	}
+	const device = (deviceId: string) => ({ device: { connectionId: id, deviceId } })
+	const roles = Object.fromEntries((['GUIDE_CAMERA', 'FOCUSER', 'ROTATOR', 'GUIDE_OUTPUT', 'DOME', 'COVER', 'FLAT_PANEL', 'WEATHER'] as const).map((role) => [role, { status: 'notSelected' as const }]))
+	const nights = new AstroWeatherNights()
+	const service = new SequencerService(plans, runs, () => {}, {
+		services: {
+			devices: manager.devices,
+			client: resolve,
+			operations,
+			captures,
+			autoFocus: { admit: unused, interrupt: unused },
+			targetCentering: { admit: unused, interrupt: unused },
+			guiding: { admit: unused, admitStartGuiding: unused, admitStopGuiding: unused, summaryOf: () => undefined, clearTarget: unused, selectTarget: unused, rootOf: () => undefined },
+			dithering: { prepare: unused },
+			mounts,
+			wheels,
+			focusers: { admitMoveTo: unused },
+			covers: { admitOpen: unused, admitClose: unused },
+			domes: { admitShutter: unused, admitPark: unused, admitUnpark: unused },
+			domeSlaving: { admit: unused, disable: unused, rootOf: () => undefined },
+			focusCompensation: { admit: unused, disable: unused },
+			cooling: { admitCool: unused, admitWarm: unused },
+			matchedFlats: { admit: unused, planFor: unused, interrupt: unused },
+			flip: { admit: unused, decision: () => undefined, cancel: unused },
+			monitor: { monitor: () => undefined },
+			limits: { stoppedAt: () => undefined, pastMeridianSeconds: () => undefined },
+		},
+		setup: (profileId) => ({ profileId, roles: { ...roles, MAIN_CAMERA: device(camera.id), MOUNT: device(mountId), FILTER_WHEEL: device(wheel.id) } as never }),
+		night: (site, time) => nights.night({ observer: site, timeZone: site.timeZone, time }),
+		safety: () => ({ arms: [], restoring: [] }),
+		equipment: { resolvedEquipment: () => undefined, enclosureOf: () => undefined, domesCovering: () => [] },
+		solverUsable: () => Promise.resolve(true),
+		limits: { refusal: () => undefined },
+	})
+	disposables.push(service)
+
+	const site = { name: 'Simulator', latitude: toDeg(latitude), longitude: toDeg(longitude), elevation: 0, timeZone: 'UTC' }
+	const started = await service.start({ token: `token-${tokens++}`, planId: plan.id, expectedRevision: 1, profileId: 'profile', site, relations: {} })
+	const { runId } = (await started.json()) as { runId: string }
+	expect(started.status).toBe(202)
+	await service.run(runId)!.ended.promise
+
+	expect(service.run(runId)!.snapshot()).toMatchObject({ state: 'completed', summary: { frames: 4 } })
+	expect(plans.progress(plan.id).map(({ blockId, acquired }) => [blockId, acquired])).toEqual([
+		['first', 2],
+		['second', 2],
+	])
+	// Every saved file names the target and the filter it was taken through, alternating.
+	const files = readdirSync(directory, { recursive: true, withFileTypes: true })
+		.filter((entry) => entry.isFile())
+		.map((entry) => join(entry.parentPath, entry.name))
+		.toSorted()
+	expect(files).toHaveLength(4)
+	const headers = await Promise.all(files.map(async (file) => new TextDecoder().decode((await Bun.file(file).bytes()).subarray(0, 2880 * 4))))
+	expect(headers.every((header) => header.includes("OBJECT  = 'Zenith"))).toBeTrue()
+	expect(headers.map((header) => /FILTER {2}= '([^']*?) *'/.exec(header)?.[1])).toEqual([first, second, first, second])
+	expect(operations.available(camera) && operations.available(mount) && operations.available(wheel)).toBeTrue()
 })
 
 // Auto Focus of every run of a calibration, snooping the wheel; exposureTime in seconds.

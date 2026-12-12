@@ -18,7 +18,6 @@ function input(plan: SequencerPlan, patch: Partial<SequencerValidationInput> = {
 		wheelNames: ['L', 'R', 'G', 'B', 'Dark'],
 		mount: { sameSite: true, gem: true, monitorEnabled: true, parked: false },
 		safety: { dome: false, guarded: false, sources: false },
-		unsafe: false,
 		roofClosed: false,
 		now: 0,
 		solverUsable: true,
@@ -151,7 +150,7 @@ test('a target the ones before it keep out of its window warns, and a parked mou
 test('an observatory Safety reads unsafe, a closed roof over a parked mount the start unparks, and a Sun-up opening refuse the start', () => {
 	const plan = samplePlan({ start: { ...samplePlan().start, unpark: true, openDome: false } })
 	const parked = { sameSite: true, gem: true, monitorEnabled: true, parked: true }
-	expect(codes(validateStart(input(plan, { unsafe: true }))).errors).toContain('observatoryUnsafe')
+	expect(codes(validateStart(input(plan, { unsafe: { state: 'unsafe' } }))).errors).toContain('observatoryUnsafe')
 	expect(codes(validateStart(input(plan, { roofClosed: true, mount: parked }))).errors).toContain('roofClosed')
 	expect(codes(validateStart(input({ ...plan, start: { ...plan.start, openDome: true } }, { roofClosed: true, mount: parked }))).errors).not.toContain('roofClosed')
 
@@ -163,4 +162,10 @@ test('an observatory Safety reads unsafe, a closed roof over a parked mount the 
 	const acknowledged = validateStart(input(opening, { windows: daylight, now: 500, request: { ...input(opening).request, acknowledgements: ['sunUp'] } }))
 	expect(codes(acknowledged).errors).not.toContain('sunUpOpening')
 	expect(codes(validateStart(input(opening, { windows: daylight, now: 2000 }))).errors).not.toContain('sunUpOpening')
+})
+
+test('a recovering Safety refuses the start until the instant it reads safe', () => {
+	const issue = validateStart(input(samplePlan(), { unsafe: { state: 'recovering', safeAt: 5000 } })).errors.find((each) => each.code === 'observatoryUnsafe')
+	expect(issue?.until).toBe(5000)
+	expect(issue?.message).toContain('recovering')
 })

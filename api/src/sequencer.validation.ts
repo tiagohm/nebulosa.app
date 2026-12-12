@@ -84,6 +84,9 @@ export interface SequencerIssue {
 	readonly remedy?: string
 	readonly targetId?: string
 	readonly blockId?: string
+	// Instant the problem ends by itself if nothing changes, Unix milliseconds, such as when Safety reads safe again after
+	// recovering; absent when it does not end by itself.
+	readonly until?: number
 }
 
 // Answer of a validation: errors refuse the start, warnings do not, and the acknowledgements the start must carry.
@@ -111,9 +114,10 @@ export interface SequencerValidationInput {
 	// Whether the setup has a dome, whether an armed arm of Safety guards it and the mount, and whether any safety source
 	// (a safety monitor or a weather station of an arm, or the WEATHER of the setup) exists.
 	readonly safety: { readonly dome: boolean; readonly guarded: boolean; readonly sources: boolean }
-	// Whether an arm of Safety over the dome or the mount of the setup is in any state but safe now: unsafe, about to be, or
-	// recovering, when it still waits for the observatory to stay safe.
-	readonly unsafe: boolean
+	// State of Safety over the dome or the mount of the setup when an arm is in any state but safe now: unsafe, about to
+	// be, or recovering, with the instant (Unix milliseconds) it reads safe if the conditions hold; absent while every arm
+	// over them is safe, or none is.
+	readonly unsafe?: { readonly state: 'unsafePending' | 'unsafe' | 'recovering'; readonly safeAt?: number }
 	// Whether a roll-off roof covers the mount of the setup and is closed now, so the mount does not unpark under it.
 	readonly roofClosed: boolean
 	// Now, Unix milliseconds: the start of a run that waits for nothing.
@@ -252,7 +256,8 @@ export function validateStart(input: SequencerValidationInput): SequencerValidat
 		if (!request.acknowledgements?.includes('noSafetySource')) error({ code: 'noSafetySource', message: 'The setup has an enclosure but no safety monitor or weather station', remedy: 'Acknowledge running without a safety source' })
 	}
 
-	if (input.unsafe) error({ code: 'observatoryUnsafe', message: 'Safety does not read the observatory safe now', remedy: 'Start once Safety reads it safe again' })
+	if (input.unsafe?.state === 'recovering') error({ code: 'observatoryUnsafe', message: 'Safety is recovering: the observatory has not read safe for long enough yet', remedy: 'Start once Safety reads it safe', ...(input.unsafe.safeAt !== undefined && { until: input.unsafe.safeAt }) })
+	else if (input.unsafe) error({ code: 'observatoryUnsafe', message: 'Safety reads the observatory unsafe', remedy: 'Start once Safety reads it safe again' })
 	if (input.roofClosed && input.mount?.parked && plan.start.unpark && !plan.start.openDome) error({ code: 'roofClosed', message: 'The mount unparks only under an open roll-off roof, which the start of the plan does not open', remedy: 'Open the dome or roof in the Start of the plan' })
 
 	// Opening the observatory with the Sun up: the start opens it once its wait is over, or at once without a wait.

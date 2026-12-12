@@ -428,6 +428,9 @@ export class SequencerService implements Disposable {
 		const coversMount = roofEquipment !== undefined && mountEquipmentId !== undefined && equipment.enclosureOf(roofEquipment)?.kind === 'rollOffRoof' && equipment.domesCovering(mountEquipmentId).includes(roofEquipment)
 		const roofClosed = coversMount && !(roofState?.connected === true && (roofState.hasShutter ? roofState.shutterState === 'OPEN' : !roofState.parked && !roofState.parking))
 
+		// An arm over the setup in any state but safe, the unsafe ones first, so a recovering one is told only alone.
+		const unsafe = arms.find((arm) => arm.state === 'unsafe' || arm.state === 'unsafePending') ?? arms.find((arm) => arm.state === 'recovering')
+
 		const report = validateStart({
 			plan,
 			revision: record.revision,
@@ -444,7 +447,7 @@ export class SequencerService implements Disposable {
 				},
 			}),
 			safety: { dome: dome !== undefined, guarded, sources },
-			unsafe: arms.some((arm) => arm.state !== 'safe'),
+			...(unsafe && unsafe.state !== 'safe' && { unsafe: { state: unsafe.state, ...(unsafe.state === 'recovering' && { safeAt: unsafe.since + unsafe.policy.safeDelay * 1000 }) } }),
 			roofClosed,
 			now: this.#now(),
 			solverUsable,

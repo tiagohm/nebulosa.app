@@ -118,10 +118,16 @@ interface RemedyAction {
 	readonly run: () => void
 }
 
-// Words of the checkbox of each acknowledgement a start may need, given for this run only.
-const ACKNOWLEDGEMENT_LABELS: Readonly<Record<SequencerAcknowledgement, string>> = {
-	noSafetySource: 'Run without a safety monitor or weather station',
-	sunUp: 'Open the observatory in daylight for this run',
+// Each acknowledgement a start may need, given for this run only: the problem it answers, the words of its checkbox, and
+// what it accepts, said once it is given and the problem left the report.
+const ACKNOWLEDGEMENTS: Readonly<Record<SequencerAcknowledgement, { readonly code: SequencerIssue['code']; readonly label: string; readonly accepted: string }>> = {
+	noSafetySource: { code: 'noSafetySource', label: 'Run without a safety monitor or weather station', accepted: 'Runs without a safety monitor or weather station' },
+	sunUp: { code: 'sunUpOpening', label: 'Open the observatory in daylight for this run', accepted: 'Opens the observatory with the Sun up' },
+}
+
+// Returns the acknowledgement that answers a problem, if one does.
+function acknowledgementOf(code: SequencerIssue['code']) {
+	return (Object.keys(ACKNOWLEDGEMENTS) as SequencerAcknowledgement[]).find((each) => ACKNOWLEDGEMENTS[each].code === code)
 }
 
 // Report of a validation with what produced it and when (Unix milliseconds).
@@ -173,6 +179,9 @@ function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onSho
 		acknowledged,
 	])
 	const refused = received !== undefined && received.report.errors.length > 0
+	// Why Start is not offered: the plan cannot be checked, no verdict arrived yet, or the last one refuses it. Start goes
+	// only beside a Ready verdict; while refused, Check again asks for a new one.
+	const startBlocked = blocked ?? (received === undefined ? 'Checking the plan…' : refused ? 'Refused: fix the problems below, then check again' : undefined)
 	const validateRef = useRef<() => void>(undefined)
 
 	// Request of a start: the plan as saved, the active profile, its site, and the relations of its setup.
@@ -288,7 +297,6 @@ function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onSho
 	return (
 		<div className="flex flex-col gap-4">
 			<DataList>
-				<DataRow label="Plan">{detail.plan.name}</DataRow>
 				<DataRow label="Profile">{profile.name}</DataRow>
 				<DataRow label="Site">{site?.name ?? 'None'}</DataRow>
 			</DataList>
@@ -296,10 +304,15 @@ function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onSho
 			<Tonight detail={detail} zone={zone} timeline={timeline} heading={dirty ? 'Tonight, as saved' : 'Tonight'} />
 			<ValidationReport received={received} checking={checking} zone={zone} dirty={dirty} acknowledged={acknowledged} onAcknowledge={(acknowledgement, on) => setAcknowledged(on ? [...acknowledged, acknowledgement] : acknowledged.filter((each) => each !== acknowledgement))} remedyActions={remedyActions}>
 				<div className="flex flex-col gap-1">
-					<div>
-						<Button variant={refused ? 'secondary' : 'primary'} onClick={() => void start()} disabled={starting || !!blocked} title={blocked ?? (refused ? 'Checks the plan again first, and starts only if nothing refuses it' : undefined)}>
+					<div className="flex flex-wrap gap-2">
+						<Button variant="primary" onClick={() => void start()} disabled={starting || startBlocked !== undefined} title={startBlocked}>
 							Start
 						</Button>
+						{refused && !blocked && (
+							<Button variant="secondary" disabled={checking} onClick={() => void validate()}>
+								Check again
+							</Button>
+						)}
 					</div>
 					{dirty && <Notice warning>Save the plan first: a run takes the plan as saved.</Notice>}
 					{error && <Notice error>{error}</Notice>}
@@ -453,6 +466,8 @@ export function ValidationReport({ received, checking, zone, dirty, acknowledged
 	const report = received?.report
 	const ready = report !== undefined && report.errors.length === 0
 	const issues = report ? shownIssues(report) : []
+	// Acknowledgements given, whose problems left the report: each still shown, so it can be taken back.
+	const accepted = report?.acknowledgements.filter((each) => acknowledged.includes(each) && !issues.some(({ issue }) => issue.code === ACKNOWLEDGEMENTS[each].code)) ?? []
 
 	return (
 		<div className="flex flex-col gap-2">
@@ -460,7 +475,7 @@ export function ValidationReport({ received, checking, zone, dirty, acknowledged
 				{report && received ? (
 					<>
 						<StatusBadge tone={dirty ? 'neutral' : ready ? 'success' : 'danger'} label={dirty ? `${ready ? 'Ready' : 'Not ready'} as saved` : ready ? 'Ready' : received.source === 'start' ? 'Refused' : 'Not ready'} />
-						<span className="text-sm text-ink-100 tabular-nums">{reportHeading(report, received.source, formatClockTime(received.at, zone))}</span>
+						<span className="text-sm text-ink-100 tabular-nums">{reportHeading({ errors: issues.filter((each) => each.error).length, warnings: issues.filter((each) => !each.error).length }, received.source, formatClockTime(received.at, zone))}</span>
 					</>
 				) : (
 					<span className="text-sm text-ink-300">Checking the plan…</span>
@@ -468,10 +483,11 @@ export function ValidationReport({ received, checking, zone, dirty, acknowledged
 				{report && checking && <span className="text-sm text-ink-300">Checking…</span>}
 			</div>
 			{children}
-			{issues.length > 0 && (
+			{(issues.length > 0 || accepted.length > 0) && (
 				<ul className="m-0 flex list-none flex-col gap-2 p-0">
 					{issues.map(({ issue, error, gathered }, index) => {
 						const actions = remedyActions(issue)
+						const acknowledgement = acknowledgementOf(issue.code)
 						return (
 							<li key={`${issue.code}-${index}`} className="flex flex-col gap-0.5 text-sm leading-5">
 								<span className="text-ink-100">
@@ -480,13 +496,16 @@ export function ValidationReport({ received, checking, zone, dirty, acknowledged
 								{gathered && (
 									<ul className="m-0 flex list-none flex-col p-0 pl-3 text-ink-200">
 										{gathered.map((message) => (
-											<li key={message}>{message}</li>
+											<li key={message} className="text-balance">
+												{message}
+											</li>
 										))}
 									</ul>
 								)}
 								{(issue.remedy || actions.length > 0) && (
 									<span className="flex flex-wrap items-baseline gap-x-2 text-ink-300">
 										{issue.remedy && <span>{issue.remedy}</span>}
+										{issue.until !== undefined && <span className="tabular-nums">{`Safe at ${formatClockTime(issue.until, zone)} if the conditions hold`}</span>}
 										{actions.map((action) => (
 											<LinkButton key={action.label} className="text-ink-100 underline" onClick={action.run}>
 												{action.label}
@@ -494,14 +513,20 @@ export function ValidationReport({ received, checking, zone, dirty, acknowledged
 										))}
 									</span>
 								)}
+								{acknowledgement && report?.acknowledgements.includes(acknowledgement) && <Checkbox label={ACKNOWLEDGEMENTS[acknowledgement].label} checked={false} onChange={(on) => onAcknowledge(acknowledgement, on)} />}
 							</li>
 						)
 					})}
+					{accepted.map((acknowledgement) => (
+						<li key={acknowledgement} className="flex flex-col gap-0.5 text-sm leading-5">
+							<span className="text-ink-100">
+								<span className="font-medium text-ink-200">Acknowledged for this run</span> · {ACKNOWLEDGEMENTS[acknowledgement].accepted}
+							</span>
+							<Checkbox label={ACKNOWLEDGEMENTS[acknowledgement].label} checked onChange={(on) => onAcknowledge(acknowledgement, on)} />
+						</li>
+					))}
 				</ul>
 			)}
-			{report?.acknowledgements.map((acknowledgement) => (
-				<Checkbox key={acknowledgement} label={ACKNOWLEDGEMENT_LABELS[acknowledgement]} checked={acknowledged.includes(acknowledgement)} onChange={(on) => onAcknowledge(acknowledgement, on)} />
-			))}
 		</div>
 	)
 }
@@ -577,21 +602,33 @@ function RunMonitor({ run, plan }: RunMonitorProps) {
 	)
 }
 
-// Entries of a log, newest first, each warning and error led by its word; a note while it holds none.
+// Entries of a log shown before Show all, newest first: enough for the last steps without a scroll inside the panel's.
+const LOG_SHOWN = 10
+
+// Entries of a log, newest first, each warning and error led by its word, the latest LOG_SHOWN until Show all; a note
+// while it holds none.
 function RunLog({ entries, zone, heading = 'Log', empty = 'Nothing logged yet.' }: { readonly entries: readonly SequencerRunSnapshot['log'][number][]; readonly zone: string; readonly heading?: string; readonly empty?: string }) {
+	const [all, setAll] = useState(false)
+	const shown = all ? entries.toReversed() : entries.slice(-LOG_SHOWN).toReversed()
+
 	return (
 		<div className="flex flex-col gap-1">
 			<SectionHeading>{heading}</SectionHeading>
 			{entries.length === 0 ? (
 				<Notice>{empty}</Notice>
 			) : (
-				<ol className="m-0 flex max-h-64 list-none flex-col gap-0.5 overflow-auto p-0 text-xs leading-4 tabular-nums">
-					{entries.toReversed().map((entry, index) => (
+				<ol className="m-0 flex list-none flex-col gap-0.5 p-0 text-xs leading-4 tabular-nums">
+					{shown.map((entry, index) => (
 						<li key={`${entry.at}-${index}`} className="text-ink-200">
 							<span className="text-ink-300">{formatClockTime(entry.at, zone, { seconds: true })}</span> {entry.level !== 'info' && <span className={cn('font-medium', entry.level === 'error' ? TONE_TEXT.danger : TONE_TEXT.warning)}>{entry.level === 'error' ? 'Error' : 'Warning'}</span>} {entry.message}
 						</li>
 					))}
 				</ol>
+			)}
+			{entries.length > LOG_SHOWN && (
+				<LinkButton className="self-start text-sm text-ink-100 underline" onClick={() => setAll(!all)}>
+					{all ? 'Show the latest' : `Show all ${entries.length}`}
+				</LinkButton>
 			)}
 		</div>
 	)
@@ -676,8 +713,8 @@ export function RunReport({ run, zone, plan }: RunReportProps) {
 	// Warnings and errors of the log, those the failures already tell left out.
 	const reasons = summary?.failures.map((failure) => failure.reason) ?? []
 	const problems = (run.log ?? []).filter((entry) => entry.level !== 'info' && !reasons.some((reason) => entry.message.includes(reason)))
-	// The night in one sentence: what it got, how and when it ended, and how long it lasted.
-	const verdict = `${summary === undefined || summary.frames === 0 ? 'No frame' : `${summary.frames} ${summary.frames === 1 ? 'frame' : 'frames'}, ${formatNightDuration(seconds)} of exposure`}. ${run.reason ?? RUN_STATE_LABELS[run.state]}${run.endedAt === undefined ? '' : ` at ${formatClockTime(run.endedAt, zone)}, after ${formatNightDuration((run.endedAt - run.startedAt) / 1000)}`}.`
+	// The night in one sentence: how and when it ended, after how long, and what it got; then why, as the run says it.
+	const verdict = `${RUN_STATE_LABELS[run.state]}${run.endedAt === undefined ? '' : ` at ${formatClockTime(run.endedAt, zone)}, after ${formatNightDuration((run.endedAt - run.startedAt) / 1000)}`}, with ${summary === undefined || summary.frames === 0 ? 'no frame' : `${summary.frames} ${summary.frames === 1 ? 'frame' : 'frames'} and ${formatNightDuration(seconds)} of exposure`}.${run.reason ? ` ${run.reason.replace(/\.?$/, '.')}` : ''}`
 
 	return (
 		<div className="flex flex-col gap-3">
@@ -836,7 +873,7 @@ function History({ planId, shownRunId, onOpenRun }: HistoryProps) {
 							<span className="flex w-full flex-wrap items-baseline justify-between gap-x-3 tabular-nums">
 								<span className={row.runId === shownRunId ? 'text-accent' : 'text-ink-300'}>{formatZonedDateTime(row.startedAt, zone, shared.has(formatZonedDateTime(row.startedAt, zone, false)))}</span>
 								<span className="ml-auto text-right text-ink-100">
-									<span className={TONE_TEXT[RUN_STATE_TONES[row.state]]}>{RUN_STATE_LABELS[row.state]}</span> · {row.summary?.frames ?? 0} frames
+									<span className={TONE_TEXT[RUN_STATE_TONES[row.state]]}>{RUN_STATE_LABELS[row.state]}</span> · {row.summary?.frames ?? 0} {row.summary?.frames === 1 ? 'frame' : 'frames'}
 								</span>
 							</span>
 							{row.reason && row.runId !== shownRunId && <span className="text-ink-300">{row.reason}</span>}

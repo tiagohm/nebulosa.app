@@ -1,5 +1,5 @@
 import type { SequencerNightWindows, SequencerPlan, SequencerProgressLoss } from 'api'
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { downloadText } from '../download'
 import { controlRuntime } from '../equipment-control/control'
@@ -22,7 +22,7 @@ import { Notice } from '../ui/Notice'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import { StatusBadge } from '../ui/StatusBadge'
-import { clonePlan, duplicatePlan, exportPlanFile, newPlan, windowKey } from './plan'
+import { clonePlan, draftChanges, duplicatePlan, exportPlanFile, newPlan, windowKey } from './plan'
 import { PlanEditor, type PlanEditorFocus, type PlanField, type PlanSection } from './PlanEditor'
 import { ProgressView } from './ProgressView'
 import { RunPanel } from './RunPanel'
@@ -96,6 +96,9 @@ export function SequencerWorkspace() {
 	const lastWindows = useRef<{ readonly planId?: string; readonly windows?: SequencerNightWindows }>({})
 	if (currentWindows) lastWindows.current = { planId, windows: currentWindows }
 	const editorWindows = currentWindows ?? (lastWindows.current.planId === planId ? lastWindows.current.windows : undefined)
+	// Seconds what is left of the saved plan takes tonight with its overheads, as its windows count it; absent until known.
+	const savedWindows = planId === undefined ? undefined : state.windows[planId]
+	const savedNeeded = detail && savedWindows ? savedWindows.targets.filter((night) => detail.plan.targets.some((target) => target.id === night.targetId && target.enabled)).reduce((sum, night) => sum + night.needed, 0) : undefined
 	const windowsPending = site !== undefined && draftKey !== savedKey && draftWindows?.key !== draftKey
 
 	// Instant the draft was last saved here and the plan it was, Unix milliseconds; absent until a save.
@@ -263,13 +266,13 @@ export function SequencerWorkspace() {
 	const createNew = () => void create(newPlan(`Plan ${state.plans.length + 1}`, settingsFromProfile(profile, slotNames())))
 	const importNew = () => fileRef.current?.click()
 
-	// Actions of the menu: those of the plan shown, named with it, and, where the list of plans is not shown, New and Import.
+	// Actions of the menu: those of the plan shown, named with it, then, where the list of plans is not shown, New and
+	// Import, and its Delete last, away from the others.
 	const planItems: ContextMenuItem[] = [
 		...(detail
 			? [
 					{ label: `Duplicate ${detail.plan.name}`, onSelect: () => void create(duplicatePlan(detail.plan, `${detail.plan.name} copy`)) },
 					{ label: `Export ${detail.plan.name}`, onSelect: () => downloadText(JSON.stringify(exportPlanFile(detail.plan), null, 2), `${detail.plan.name}.json`, 'application/json') },
-					{ label: `Delete ${detail.plan.name}`, onSelect: () => setDeleting(true), disabledReason: isRunning ? 'The plan is running' : undefined, danger: true },
 				]
 			: []),
 		...(compact
@@ -278,6 +281,7 @@ export function SequencerWorkspace() {
 					{ label: 'Import a plan', onSelect: importNew },
 				]
 			: []),
+		...(detail ? [{ label: `Delete ${detail.plan.name}`, onSelect: () => setDeleting(true), disabledReason: isRunning ? 'The plan is running' : undefined, danger: true }] : []),
 	]
 
 	// Opens the menu under the control pressed.
@@ -285,6 +289,10 @@ export function SequencerWorkspace() {
 		const box = event.currentTarget.getBoundingClientRect()
 		setMenu({ x: box.left, y: box.bottom + 4 })
 	}
+
+	// What Revert discards, in a sentence: the edits of the draft, then that the plan goes back to how it was saved.
+	const edits = draft && base && dirty ? draftChanges(base.plan, draft) : []
+	const revertMessage = `${edits.length === 0 ? '' : `Discards ${edits.length === 1 ? 'this edit' : 'these edits'}: ${edits.length === 1 ? edits[0] : `${edits.slice(0, -1).join(', ')}, and ${edits.at(-1)}`}. `}The plan goes back to how it was last saved.`
 
 	// Save and Revert show where there is something to edit: in the editor, or while the draft holds edits.
 	const editing = detail !== undefined && (view === 'plan' || dirty)
@@ -303,15 +311,18 @@ export function SequencerWorkspace() {
 		<>
 			{!narrow && saveButton}
 			{editing && (
-				<ConfirmButton title={`Discard the edits of ${detail.plan.name}?`} message="The plan goes back to how it was last saved." confirmLabel="Discard" destructive disabled={!dirty} tooltip={dirty ? undefined : 'No edits to revert'} onConfirm={() => take(detail)}>
+				<ConfirmButton title={`Discard the edits of ${detail.plan.name}?`} message={revertMessage} confirmLabel="Discard" destructive disabled={!dirty} tooltip={dirty ? undefined : 'No edits to revert'} onConfirm={() => take(detail)}>
 					Revert
 				</ConfirmButton>
 			)}
 			{narrow ? (
 				planItems.map((item) => (
-					<Button key={item.label} variant="secondary" className={item.danger ? 'text-danger' : undefined} disabled={item.disabledReason !== undefined} title={item.disabledReason} onClick={() => void item.onSelect()}>
-						{item.label}
-					</Button>
+					<Fragment key={item.label}>
+						{item.danger && <div className="border-t border-line-100" />}
+						<Button variant="secondary" className={item.danger ? 'text-danger' : undefined} disabled={item.disabledReason !== undefined} title={item.disabledReason} onClick={() => void item.onSelect()}>
+							{item.label}
+						</Button>
+					</Fragment>
 				))
 			) : (
 				<IconButton icon="more" label="Plan actions" pressed={menu !== undefined} onClick={openMenu} />
@@ -382,7 +393,7 @@ export function SequencerWorkspace() {
 									const last = lastRunOf(state, plan.id)
 									const badge = last && runBadge(last)
 									const meta = plan.id === planId && dirty ? <StatusBadge tone="warning" label="Unsaved" /> : badge ? <StatusBadge tone={badge.tone} label={badge.label} /> : undefined
-									return <ListItem key={plan.id} title={plan.name} description={`${plan.acquired}/${plan.total} frames · ${plan.targets} ${plan.targets === 1 ? 'target' : 'targets'}`} meta={meta} selected={plan.id === planId} onClick={() => open(plan.id)} />
+									return <ListItem key={plan.id} title={plan.name} description={`${plan.acquired} of ${plan.total} frames · ${plan.targets} ${plan.targets === 1 ? 'target' : 'targets'}`} meta={meta} selected={plan.id === planId} onClick={() => open(plan.id)} />
 								})}
 							</List>
 						</div>
@@ -424,7 +435,7 @@ export function SequencerWorkspace() {
 									ditherVariants={() => dithersFromProfile(profile)}
 								/>
 							) : (
-								<ProgressView detail={detail} runId={shownRunId} onShowLatest={() => setShownRunId(undefined)} overhead={editorWindows?.overhead} />
+								<ProgressView detail={detail} runId={shownRunId} onShowLatest={() => setShownRunId(undefined)} needed={savedNeeded} />
 							)}
 						</>
 					)}

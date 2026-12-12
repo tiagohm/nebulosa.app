@@ -1,6 +1,35 @@
 import { expect, test } from 'bun:test'
 import type { SequencerPlan, SequencerSettings } from 'api'
-import { copyBlocks, duplicateBlock, duplicatePlan, duplicateTarget, endStepsOf, exportPlanFile, insertBlock, insertTarget, moveBlock, moveItem, newBlock, newPlan, newTarget, plannedSecondsOf, remainingOf, removeBlock, removeTarget, startStepsOf, sunUpOpening, updateBlock, updateTarget, windowKey } from './plan'
+import {
+	applyToFilter,
+	copyBlocks,
+	draftChanges,
+	sameFilterBlocks,
+	restoreBlock,
+	restoreTarget,
+	strictAngle,
+	duplicateBlock,
+	duplicatePlan,
+	duplicateTarget,
+	endStepsOf,
+	exportPlanFile,
+	insertBlock,
+	insertTarget,
+	moveBlock,
+	moveItem,
+	newBlock,
+	newPlan,
+	newTarget,
+	plannedSecondsOf,
+	remainingOf,
+	removeBlock,
+	removeTarget,
+	startStepsOf,
+	sunUpOpening,
+	updateBlock,
+	updateTarget,
+	windowKey,
+} from './plan'
 
 const SETTINGS = {} as SequencerSettings
 
@@ -87,4 +116,53 @@ test('copying the blocks of a target appends copies with new ids', () => {
 	expect(blocks.map((block) => block.filter)).toEqual(['Ha', 'L', 'R'])
 	expect(blocks[1].id).not.toBe(a.blocks[0].id)
 	expect(copied.targets[0]).toBe(a)
+})
+
+test('a typed angle counts only when it is wholly one', () => {
+	expect(strictAngle('13 02 00', true)).toBeCloseTo((13 + 2 / 60) * (Math.PI / 12), 9)
+	expect(strictAngle('13:02', true)).toBeCloseTo((13 + 2 / 60) * (Math.PI / 12), 9)
+	expect(strictAngle('-72 04 53.2', false)).toBeCloseTo(-(72 + 4 / 60 + 53.2 / 3600) * (Math.PI / 180), 9)
+	expect(strictAngle('12.5', false)).toBeCloseTo(12.5 * (Math.PI / 180), 9)
+	expect(strictAngle('13 2x 00', true)).toBeUndefined()
+	expect(strictAngle('1 2 3 4', true)).toBeUndefined()
+	expect(strictAngle('12-5', false)).toBeUndefined()
+	expect(strictAngle('', true)).toBeUndefined()
+})
+
+test('restoring a deleted target or block keeps the edits made since', () => {
+	const a = { ...newTarget('A'), blocks: [newBlock('L'), newBlock('R')] }
+	const b = newTarget('B')
+	const plan = { ...newPlan('Plan', SETTINGS), targets: [a, b] }
+	const renamed = { ...removeTarget(plan, a.id), name: 'Renamed' }
+	const back = restoreTarget(renamed, a, 0)
+	expect(back.name).toBe('Renamed')
+	expect(back.targets.map((target) => target.name)).toEqual(['A', 'B'])
+	const withoutBlock = removeBlock(plan, a.id, a.blocks[0].id)
+	expect(restoreBlock({ ...withoutBlock, name: 'Renamed' }, a.id, a.blocks[0], 0).targets[0].blocks.map((block) => block.filter)).toEqual(['L', 'R'])
+	expect(restoreBlock(plan, 'gone', a.blocks[0], 0)).toEqual(plan)
+})
+
+test('the changes of a draft are said in words', () => {
+	const a = newTarget('A')
+	const b = newTarget('B')
+	const saved = { ...newPlan('Plan', SETTINGS), targets: [a, b] }
+	expect(draftChanges(saved, saved)).toEqual([])
+	const c = newTarget('C')
+	const draft = { ...saved, name: 'Night', targets: [{ ...b, name: 'B2' }, a, c] }
+	expect(draftChanges(saved, draft)).toEqual(['renamed it Night', 'added C', 'reordered the targets', 'edited B (now B2)'])
+	expect(draftChanges(saved, { ...saved, targets: [a] })).toEqual(['deleted B'])
+})
+
+test('a block applies its settings to the blocks of its filter in the other targets', () => {
+	const source = { ...newBlock('Ha'), exposure: 600, count: 12, gain: 100 }
+	const a = { ...newTarget('A'), blocks: [source] }
+	const other = { ...newBlock('Ha'), offset: 5 }
+	const b = { ...newTarget('B'), blocks: [other, newBlock('OIII')] }
+	const plan = { ...newPlan('Plan', SETTINGS), targets: [a, b] }
+	expect(sameFilterBlocks(plan, a.id, source)).toBe(1)
+	const { plan: applied, changed } = applyToFilter(plan, a.id, source)
+	expect(changed).toBe(1)
+	const [ha, oiii] = applied.targets[1].blocks
+	expect([ha.id, ha.exposure, ha.count, ha.gain, ha.offset]).toEqual([other.id, 600, 12, 100, undefined])
+	expect(oiii).toBe(b.blocks[1])
 })

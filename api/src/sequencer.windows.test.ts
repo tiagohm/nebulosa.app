@@ -3,7 +3,7 @@ import { deg, hour } from 'nebulosa/src/math/units/angle'
 import { AstroWeatherNights } from './astroweather.night'
 import type { PlanningSite } from './observingplanner.astronomy'
 import { samplePlan, sampleTarget } from './sequencer.fixture'
-import { localInstant, sequencerNightWindows } from './sequencer.windows'
+import { localInstant, sequencerNightWindows, targetSeconds } from './sequencer.windows'
 
 const nights = new AstroWeatherNights()
 const night = (site: PlanningSite) => (time: number) => nights.night({ observer: site, timeZone: site.timeZone, time })
@@ -110,4 +110,12 @@ test('targets are scheduled in plan order, each after the one before, and one wh
 	expect(c.scheduled!.end).toBe(c.window!.end)
 	expect(d.window).toBeDefined()
 	expect(d.scheduled).toBeUndefined()
+})
+
+test('a target counts its arrival steps once it has frames left, and nothing once complete', () => {
+	const target = sampleTarget({ onArrival: { center: false, startGuiding: false, autoFocus: false } })
+	const bare = targetSeconds(target)
+	expect(targetSeconds({ ...target, onArrival: { center: true, startGuiding: true, autoFocus: true } }) - bare).toBe(90 + 60 + 180)
+	const done = Object.fromEntries(target.blocks.map((block) => [block.id, block.count]))
+	expect(targetSeconds(target, done)).toBe(0)
 })

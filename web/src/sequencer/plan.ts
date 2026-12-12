@@ -1,6 +1,7 @@
 import type { SequencerBlock, SequencerNightWindows, SequencerPlan, SequencerPlanFile, SequencerSettings, SequencerTarget } from 'api'
 import { nanoid } from 'nanoid'
-import { DEG2RAD } from 'nebulosa/src/core/constants'
+import { DEG2RAD, PIOVERTWO, TAU } from 'nebulosa/src/core/constants'
+import { parseAngle } from 'nebulosa/src/math/units/angle'
 import { formatTemperature } from '../format'
 
 // Editing of a plan of the Sequencer in the tab: new plans, targets, and blocks with fresh ids, their duplicates, their
@@ -232,9 +233,10 @@ export function settingsSummaries(settings: SequencerSettings): { readonly dithe
 }
 
 // Returns what the overheads of the times of the targets count, for a tooltip: the seconds of each frame beyond its
-// exposure the server adds for download, dithering, and settling; absent while the windows are not known.
+// exposure the server adds for download, dithering, and settling, and the arrival at each target; absent while the
+// windows are not known.
 export function overheadTitle(windows: Pick<SequencerNightWindows, 'overhead'> | undefined) {
-	return windows && `With ${windows.overhead} s per frame beyond its exposure, for download, dithering, and settling`
+	return windows && `With ${windows.overhead} s per frame beyond its exposure, for download, dithering, and settling, and the arrival at the target: the slew, and its centering, start of guiding, and Auto Focus when it asks for them`
 }
 
 // Returns a plan whose target of targetId gets copies of the blocks of the target of fromId at its end, each with a new
@@ -243,4 +245,99 @@ export function copyBlocks(plan: SequencerPlan, targetId: string, fromId: string
 	const from = plan.targets.find((target) => target.id === fromId)
 	if (!from) return plan
 	return { ...plan, targets: plan.targets.map((target) => (target.id === targetId ? { ...target, blocks: [...target.blocks, ...from.blocks.map(duplicateBlock)] } : target)) }
+}
+
+// Characters a typed angle may hold: digits, a sign, a decimal point, and the separators of its parts.
+const ANGLE_CHARACTERS = /^[\d\s.:+\-hdms°'"′″]+$/
+
+// Separators between the parts of a typed angle: spaces, colons, and the units h, d, m, s, °, ′ or ', ″ or ".
+const ANGLE_SEPARATORS = /[\s:hdms°'"′″]+/
+
+// Integer or floating-point value without sign char.
+const NUMERIC_ANGLE = /^\d+(\.\d+)?$/
+
+// Returns the angle (radians) of a text that is wholly one, typed as one to three parts of degrees, or of hours when hours
+// is set ("13 02 00", "13:02", "-72 04 53.2", "12.5"); undefined for anything else, such as "13 2x 00", which never yields
+// the angle of its leading parts. A right ascension is brought into [0, 2π), a declination into [−π/2, π/2].
+export function strictAngle(text: string, hours: boolean): number | undefined {
+	const trimmed = text.trim()
+	if (!ANGLE_CHARACTERS.test(trimmed)) return undefined
+	const parts = trimmed
+		.replace(/^[+-]/, '')
+		.split(ANGLE_SEPARATORS)
+		.filter((part) => part !== '')
+	if (parts.length === 0 || parts.length > 3 || parts.some((part) => !NUMERIC_ANGLE.test(part))) return undefined
+	if (/[+-]/.test(trimmed.slice(1))) return undefined
+	const parsed = parseAngle(trimmed, { isHour: hours })
+	if (parsed === undefined || !Number.isFinite(parsed)) return undefined
+	return hours ? ((parsed % TAU) + TAU) % TAU : Math.max(-PIOVERTWO, Math.min(PIOVERTWO, parsed))
+}
+
+// Returns a plan with a target put back at an index of its targets (clamped to their count), such as the undo of its
+// deletion, keeping every other edit since.
+export function restoreTarget(plan: SequencerPlan, target: SequencerTarget, index: number): SequencerPlan {
+	const targets = [...plan.targets]
+	targets.splice(Math.min(index, targets.length), 0, target)
+	return { ...plan, targets }
+}
+
+// Returns a plan with a block put back at an index of the blocks of the target of targetId (clamped to their count), such
+// as the undo of its deletion, keeping every other edit since; unchanged when the target is gone.
+export function restoreBlock(plan: SequencerPlan, targetId: string, block: SequencerBlock, index: number): SequencerPlan {
+	return {
+		...plan,
+		targets: plan.targets.map((target) => {
+			if (target.id !== targetId) return target
+			const blocks = [...target.blocks]
+			blocks.splice(Math.min(index, blocks.length), 0, block)
+			return { ...target, blocks }
+		}),
+	}
+}
+
+// Returns what a draft changed of the plan as saved, in words, the edits Revert discards, such as "added M 42",
+// "reordered the targets", "edited 47 Tuc", "changed the start"; empty when they are the same.
+export function draftChanges(saved: SequencerPlan, draft: SequencerPlan): string[] {
+	const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+	const changes: string[] = []
+	if (saved.name !== draft.name) changes.push(`renamed it ${draft.name}`)
+	if ((saved.notes ?? '') !== (draft.notes ?? '')) changes.push('changed its notes')
+	const savedIds = new Set(saved.targets.map((target) => target.id))
+	const draftIds = new Set(draft.targets.map((target) => target.id))
+	for (const target of draft.targets) if (!savedIds.has(target.id)) changes.push(`added ${target.name}`)
+	for (const target of saved.targets) if (!draftIds.has(target.id)) changes.push(`deleted ${target.name}`)
+	const kept = (targets: readonly SequencerTarget[], ids: ReadonlySet<string>) => targets.filter((target) => ids.has(target.id)).map((target) => target.id)
+	if (!same(kept(saved.targets, draftIds), kept(draft.targets, savedIds))) changes.push('reordered the targets')
+	for (const target of draft.targets) {
+		const before = saved.targets.find((each) => each.id === target.id)
+		if (before && !same(before, target)) changes.push(`edited ${before.name === target.name ? target.name : `${before.name} (now ${target.name})`}`)
+	}
+	if (!same(saved.start, draft.start)) changes.push('changed the start')
+	if (!same(saved.end, draft.end)) changes.push('changed the end')
+	if (!same(saved.triggers, draft.triggers) || !same(saved.settings, draft.settings)) changes.push('changed the settings of the tools')
+	if (!same(saved.policies, draft.policies)) changes.push('changed the policies')
+	return changes
+}
+
+// Returns a plan whose blocks of the same filter as a block, in every other target, take its exposure (seconds), count,
+// binning, gain, offset, and readout mode, keeping their ids, switch, and batch; and how many blocks changed.
+export function applyToFilter(plan: SequencerPlan, targetId: string, block: SequencerBlock): { readonly plan: SequencerPlan; readonly changed: number } {
+	const { exposure, count, binning, gain, offset, readoutMode } = block
+	let changed = 0
+	const targets = plan.targets.map((target) => {
+		if (target.id === targetId) return target
+		const blocks = target.blocks.map((each) => {
+			if (each.filter !== block.filter) return each
+			changed++
+			const { gain: _gain, offset: _offset, readoutMode: _readout, ...rest } = each
+			return { ...rest, exposure, count, binning, ...(gain !== undefined && { gain }), ...(offset !== undefined && { offset }), ...(readoutMode !== undefined && { readoutMode }) }
+		})
+		return { ...target, blocks }
+	})
+	return { plan: { ...plan, targets }, changed }
+}
+
+// Returns how many blocks of other targets than targetId share the filter of a block, which applyToFilter would change.
+export function sameFilterBlocks(plan: SequencerPlan, targetId: string, block: SequencerBlock) {
+	return plan.targets.reduce((sum, target) => sum + (target.id === targetId ? 0 : target.blocks.filter((each) => each.filter === block.filter).length), 0)
 }

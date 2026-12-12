@@ -33,12 +33,13 @@ interface ProgressViewProps {
 	readonly runId?: string
 	// Goes back to the report of the latest run.
 	readonly onShowLatest: () => void
-	// Seconds the server counts per frame beyond its exposure, from the windows of tonight; absent while they are not known.
-	readonly overhead?: number
+	// Seconds what is left takes tonight with the overheads of its frames and its arrivals, as the windows of the saved plan
+	// count it; absent while they are not known.
+	readonly needed?: number
 }
 
 // Progress of a plan.
-export function ProgressView({ detail, runId, onShowLatest, overhead }: ProgressViewProps) {
+export function ProgressView({ detail, runId, onShowLatest, needed }: ProgressViewProps) {
 	const state = useSnapshot(sequencerState)
 	const [error, setError] = useState<string>()
 	const [frame, width] = useFrameWidth()
@@ -55,13 +56,10 @@ export function ProgressView({ detail, runId, onShowLatest, overhead }: Progress
 	let wanted = 0
 	let acquired = 0
 	let left = 0
-	let frames = 0
 
 	for (const target of plan.targets) {
 		if (!target.enabled) continue
-		const remaining = remainingOf(target, acquiredBy)
-		left += remaining.seconds
-		frames += remaining.frames
+		left += remainingOf(target, acquiredBy).seconds
 		for (const block of target.blocks) {
 			if (!block.enabled) continue
 			wanted += block.count
@@ -78,7 +76,17 @@ export function ProgressView({ detail, runId, onShowLatest, overhead }: Progress
 			{run && badge && (
 				<section className="flex max-w-xl flex-col gap-3">
 					<div className="flex flex-wrap items-center gap-2">
-						<SectionHeading as="h2">{chosen && chosen.runId !== latest?.runId ? `Run of ${formatZonedDateTime(chosen.startedAt, zone, false)}` : live && run.runId === live.runId ? 'Run' : 'Last run'}</SectionHeading>
+						<SectionHeading as="h2">
+							{chosen && chosen.runId !== latest?.runId
+								? `Run of ${formatZonedDateTime(
+										chosen.startedAt,
+										zone,
+										state.history.some((row) => row.runId !== chosen.runId && formatZonedDateTime(row.startedAt, zone, false) === formatZonedDateTime(chosen.startedAt, zone, false)),
+									)}`
+								: live && run.runId === live.runId
+									? 'Run'
+									: 'Last run'}
+						</SectionHeading>
 						<StatusBadge tone={badge.tone} label={badge.label} />
 						{chosen && chosen.runId !== latest?.runId && (
 							<LinkButton className="ml-auto text-ink-100 underline" onClick={onShowLatest}>
@@ -99,20 +107,14 @@ export function ProgressView({ detail, runId, onShowLatest, overhead }: Progress
 					<span className="max-w-80 min-w-32 flex-1">
 						<ProgressBar fraction={wanted === 0 ? 0 : acquired / wanted} tone={wanted > 0 && acquired >= wanted ? 'success' : live ? 'accent' : 'neutral'} />
 					</span>
-					<span className="text-ink-300 tabular-nums">{left === 0 ? 'Complete' : `${formatNightDuration(left)} of exposure left${overhead === undefined ? '' : `, ${formatNightDuration(left + frames * overhead)} with overheads`}`}</span>
-					<span className="ml-auto">
-						<ConfirmButton
-							title={`Reset the progress of ${plan.name}?`}
-							message="Every block of the plan starts again from no frame. The frames on disk stay."
-							confirmLabel="Reset"
-							destructive
-							onConfirm={() => void reset()}
-							disabled={detail.progress.length === 0 || live !== undefined}
-							tooltip={live ? 'The plan is running' : undefined}
-						>
-							Reset progress
-						</ConfirmButton>
-					</span>
+					<span className="text-ink-300 tabular-nums">{left === 0 ? 'Complete' : `${formatNightDuration(left)} of exposure left${needed === undefined ? '' : `, ${formatNightDuration(needed)} with overheads`}`}</span>
+					{acquired > 0 && !live && (
+						<span className="ml-auto">
+							<ConfirmButton title={`Reset the progress of ${plan.name}?`} message="Every block of the plan starts again from no frame. The frames on disk stay." confirmLabel="Reset" destructive onConfirm={() => void reset()}>
+								Reset progress
+							</ConfirmButton>
+						</span>
+					)}
 				</div>
 				{error && <Notice error>{error}</Notice>}
 				{plan.targets.map((target) => (

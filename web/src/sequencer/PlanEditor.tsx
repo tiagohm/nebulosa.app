@@ -1,10 +1,10 @@
-import type { SequencerBlock, SequencerDither, SequencerNightWindows, SequencerOrdering, SequencerPlan, SequencerPolicies, SequencerSettings, SequencerTarget } from 'api'
+import type { SequencerBlock, SequencerDither, SequencerNightWindows, SequencerOrdering, SequencerPlan, SequencerPolicies, SequencerSettings, SequencerTarget, SequencerTargetNight } from 'api'
 import { cn } from 'cn'
 import { DEG2RAD, RAD2DEG } from 'nebulosa/src/core/constants'
-import { formatDEC, formatRA, parseAngle } from 'nebulosa/src/math/units/angle'
+import { formatDEC, formatRA } from 'nebulosa/src/math/units/angle'
 import { type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
-import { formatSpan } from '../format'
-import { useActiveTimeZone } from '../location/useLocation'
+import { formatSpan, formatTemperature } from '../format'
+import { useActiveSite, useActiveTimeZone } from '../location/useLocation'
 import { collapsibleSections, setSectionOpen } from '../shell/collapsible'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { CenterSearch } from '../tools/framing/CenterSearch'
@@ -25,8 +25,32 @@ import { Cell, Row, Table } from '../ui/Table'
 import { TextInput } from '../ui/TextInput'
 import { useNow } from '../useNow'
 import { NightTimeline } from './NightTimeline'
-import { copyBlocks, duplicateBlock, duplicateTarget, endStepsOf, insertBlock, insertTarget, moveBlock, moveItem, newBlock, newTarget, overheadTitle, plannedSecondsOf, removeBlock, removeTarget, settingsSummaries, startStepsOf, updateBlock, updateTarget } from './plan'
-import { formatNightDuration } from './sequencer'
+import {
+	applyToFilter,
+	copyBlocks,
+	duplicateBlock,
+	duplicateTarget,
+	endStepsOf,
+	insertBlock,
+	insertTarget,
+	moveBlock,
+	moveItem,
+	newBlock,
+	newTarget,
+	overheadTitle,
+	plannedSecondsOf,
+	removeBlock,
+	removeTarget,
+	restoreBlock,
+	restoreTarget,
+	sameFilterBlocks,
+	settingsSummaries,
+	startStepsOf,
+	strictAngle,
+	updateBlock,
+	updateTarget,
+} from './plan'
+import { formatNightDuration, loadDraftWindows } from './sequencer'
 import { type DitherKind, ditherKind } from './settings'
 
 // Editor of a plan of the Sequencer, in the order of the night and then by tool: its name and notes, with Copy from
@@ -42,7 +66,7 @@ import { type DitherKind, ditherKind } from './settings'
 // never shows here: the Progress view follows it. A target is added by picking its object in the sky catalog or typing
 // its coordinates, so none exists without a position. Targets and blocks reorder by dragging a target, with Alt+Arrow on
 // a focused row, or from the menu of the row, which also duplicates (choosing the copy) and deletes it, a deletion
-// offering its undo for a while where the row was. Copy from profile says which parts of the settings it would change. Blocks are a table where the editor is wide enough, else one line each that opens its form. A filter is chosen
+// offering its undo for a while where the row was. Copy from profile, above the settings of the tools, says each part it would change, as it is and as the profile gives it. Blocks are a table where the editor is wide enough, else one line each that opens its form. A filter is chosen
 // among the slots of the setup's wheel when it is known. Angles are kept in radians and shown in degrees, local times as
 // HH:mm.
 
@@ -86,11 +110,12 @@ export type PlanEditorFocus = { readonly section: PlanSection; readonly field?: 
 // Id of the collapsible section of each section a caller can ask to show.
 const SECTION_IDS: Readonly<Record<PlanSection, string>> = { start: 'sequencer.start', dither: 'sequencer.dither' }
 
-// A deletion or a replacement that can still be undone: what it did, in a sentence, the plan before it, and where the
-// row it changed was: among the blocks of the target of targetId, or among the targets without it.
+// A deletion or a replacement that can still be undone: what it did, in a sentence, how to take it back from the plan as
+// it is then (putting back only what it removed, so every edit since stays), and where the row it changed was: among the
+// blocks of the target of targetId, or among the targets without it.
 interface Undo {
 	readonly label: string
-	readonly plan: SequencerPlan
+	readonly restore: (plan: SequencerPlan) => SequencerPlan
 	readonly targetId?: string
 	// Whether it replaced the target by an object, offered beside the search rather than among the blocks.
 	readonly replacement?: boolean
@@ -188,15 +213,21 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, fi
 
 	// Applies a deletion or a replacement, said in a sentence, offering its undo where the row was: among the targets, or
 	// among the blocks of a target.
-	function remove(label: string, next: SequencerPlan, targetId?: string, replacement = false) {
-		setUndo({ label, plan, ...(targetId !== undefined && { targetId }), ...(replacement && { replacement }) })
+	function remove(label: string, next: SequencerPlan, restore: Undo['restore'], targetId?: string, replacement = false) {
+		setUndo({ label, restore, ...(targetId !== undefined && { targetId }), ...(replacement && { replacement }) })
 		onChange(next)
 	}
 
-	// Takes back the deletion offered.
+	// Chooses a target to edit, bringing its detail into view when it is off the screen, such as below a long list.
+	function choose(targetId: string) {
+		setSelected(targetId)
+		requestAnimationFrame(() => detailRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+	}
+
+	// Takes back the deletion offered, into the plan as it is now.
 	function takeBack() {
 		if (!undo) return
-		onChange(undo.plan)
+		onChange(undo.restore(plan))
 		setUndo(undefined)
 	}
 
@@ -207,24 +238,7 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, fi
 					<Notice warning>A run of this plan goes on from the version saved before it started; edits apply to the next run.</Notice>
 				</div>
 			)}
-			<CollapsibleSection
-				id="sequencer.plan"
-				title="Plan"
-				heading="h2"
-				summary={plan.name}
-				actions={
-					<ConfirmButton
-						title={`Replace the settings with those of ${profileName}?`}
-						message={<SettingsChanges current={settings} next={profileSettings} />}
-						confirmLabel="Replace"
-						disabled={unchanged}
-						tooltip={unchanged ? `Nothing differs from the forms of ${profileName}` : undefined}
-						onConfirm={onCopySettings}
-					>
-						Copy from profile
-					</ConfirmButton>
-				}
-			>
+			<CollapsibleSection id="sequencer.plan" title="Plan" heading="h2" summary={plan.name}>
 				<TextInput label="Name" value={plan.name} clearable={false} onChange={(e) => onChange({ ...plan, name: e.currentTarget.value })} onBlur={() => plan.name.trim() === '' && onChange({ ...plan, name: 'Untitled plan' })} />
 				<TextInput label="Notes" value={plan.notes ?? ''} onChange={(e) => onChange({ ...plan, notes: e.currentTarget.value || undefined })} />
 			</CollapsibleSection>
@@ -261,7 +275,7 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, fi
 				</CollapsibleSection>
 			</div>
 
-			<CollapsibleSection id="sequencer.targets" title="Targets" heading="h2" summary={`${plan.targets.filter((each) => each.enabled).length} of ${plan.targets.length} enabled`}>
+			<CollapsibleSection id="sequencer.targets" title="Targets" heading="h2" summary={plan.targets.length === 0 ? 'No target yet' : `${plan.targets.filter((each) => each.enabled).length} of ${plan.targets.length} enabled`}>
 				{windows && plan.targets.length > 0 && (
 					<NightTimeline
 						windows={windows}
@@ -273,14 +287,15 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, fi
 						zone={zone}
 						now={now}
 						startAt={windows.startAt}
+						onSelect={choose}
 					/>
 				)}
 				<TargetList
 					plan={plan}
 					selected={target?.id}
-					onSelect={setSelected}
+					onSelect={choose}
 					onChange={onChange}
-					onRemove={(label, next) => remove(label, next)}
+					onRemove={(label, next, restore) => remove(label, next, restore)}
 					undo={undo && undo.targetId === undefined ? undo : undefined}
 					onUndo={takeBack}
 					windows={windows}
@@ -297,7 +312,7 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, fi
 							onChange={(patch) => onChange(updateTarget(plan, target.id, patch))}
 							plan={plan}
 							onPlanChange={onChange}
-							onRemove={(label, next, replacement) => remove(label, next, target.id, replacement)}
+							onRemove={(label, next, restore, replacement) => remove(label, next, restore, target.id, replacement)}
 							searchable={!adding}
 							undo={undo?.targetId === target.id ? undo : undefined}
 							onUndo={takeBack}
@@ -321,6 +336,20 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, fi
 				</div>
 				{end.matchedFlats && <Notice>Matched flats are taken after the dome closes, with the filters, binning, and settings of the lights of the run; the flat settings name {settings.flats.filters.length === 0 ? 'no filter' : settings.flats.filters.map((filter) => filter.filter).join(', ')}.</Notice>}
 			</CollapsibleSection>
+
+			<div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-100 pt-3">
+				<SectionHeading as="h2">Settings of the tools</SectionHeading>
+				<ConfirmButton
+					title={`Replace the settings with those of ${profileName}?`}
+					message={<SettingsChanges current={settings} next={profileSettings} profileName={profileName} />}
+					confirmLabel="Replace"
+					disabled={unchanged}
+					tooltip={unchanged ? `Nothing differs from the forms of ${profileName}` : `Takes the settings of the tools below from the forms of ${profileName}`}
+					onConfirm={onCopySettings}
+				>
+					Copy from profile
+				</ConfirmButton>
+			</div>
 
 			<CollapsibleSection id="sequencer.autofocus" title="Auto Focus" heading="h2" summary={focusSummary} defaultOpen={focuses}>
 				<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
@@ -469,8 +498,8 @@ interface TargetListProps {
 	readonly selected?: string
 	readonly onSelect: (targetId: string) => void
 	readonly onChange: (plan: SequencerPlan) => void
-	// Applies a deletion, said in a sentence, offering its undo.
-	readonly onRemove: (label: string, plan: SequencerPlan) => void
+	// Applies a deletion, said in a sentence, offering its undo, which takes it back from the plan as it is then.
+	readonly onRemove: (label: string, plan: SequencerPlan, restore: Undo['restore']) => void
 	// Deletion of a target that can still be undone, offered under the targets; absent for none.
 	readonly undo?: Undo
 	readonly onUndo: () => void
@@ -522,7 +551,7 @@ function TargetList({ plan, selected, onSelect, onChange, onRemove, undo, onUndo
 					onChange(insertTarget(plan, copy, subject.id))
 					onSelect(copy.id)
 				},
-				() => onRemove(`Deleted ${subject.name}.`, removeTarget(plan, subject.id)),
+				() => onRemove(`Deleted ${subject.name}.`, removeTarget(plan, subject.id), (current) => restoreTarget(current, subject, index)),
 			)
 		: []
 
@@ -531,9 +560,13 @@ function TargetList({ plan, selected, onSelect, onChange, onRemove, undo, onUndo
 			{plan.targets.map((target, at) => {
 				const night = windows?.targets.find((each) => each.targetId === target.id)
 				const exposure = plannedSecondsOf(target)
-				// Time the plan asks of the window, with the overhead of each frame, as the server counts it.
+				// Time the plan asks of the window, and what is left of it, with the overheads of the frames and the arrival, as the
+				// server counts them.
 				const planned = night?.planned ?? exposure
-				const long = night?.window !== undefined && planned * 1000 > night.window.end - night.window.start
+				const needed = night?.needed ?? planned
+				const complete = night !== undefined && planned > 0 && needed === 0
+				const long = night?.window !== undefined && needed * 1000 > night.window.end - night.window.start
+				const asked = needed < planned ? `${formatNightDuration(needed)} left of ${formatNightDuration(planned)}` : formatNightDuration(planned)
 				const unreached = night?.window !== undefined && night.needed > 0 && !night.scheduled && target.enabled
 				const chosen = target.id === selected
 				return (
@@ -562,7 +595,7 @@ function TargetList({ plan, selected, onSelect, onChange, onRemove, undo, onUndo
 									<>
 										window {formatSpan(night.window.start, night.window.end, zone)} · {night.scheduled && target.enabled && <>imaged ≈{formatSpan(night.scheduled.start, night.scheduled.end, zone)} · </>}
 										<span className={long || unreached ? TONE_TEXT.warning : undefined} title={overheadTitle(windows)}>
-											{unreached ? 'not reached: the targets before it fill its window' : long ? `needs ${formatNightDuration(planned)} with overheads, longer than its window` : `${formatNightDuration(planned)} with overheads`}
+											{complete ? 'complete: not imaged tonight' : unreached ? 'not reached: the targets before it fill its window' : long ? `needs ${asked} with overheads, longer than its window` : `${asked} with overheads`}
 										</span>
 									</>
 								) : windowsPending || (windows && !night) ? (
@@ -578,9 +611,11 @@ function TargetList({ plan, selected, onSelect, onChange, onRemove, undo, onUndo
 					</div>
 				)
 			})}
+			{plan.targets.length === 0 && !undo && <p className="m-0 px-2 text-sm leading-5 text-ink-300">No target yet: add one from the sky catalog or by its coordinates.</p>}
 			{undo && <UndoLine undo={undo} onUndo={onUndo} />}
+			{plan.targets.length > 1 && <Notice>A run takes the targets in this order, each once: a target whose window passed is not come back to.</Notice>}
 			{adding ? (
-				<AddTarget onAdd={add} onCancel={() => setAdding(false)} />
+				<AddTarget plan={plan} onAdd={add} onCancel={() => setAdding(false)} />
 			) : (
 				<div>
 					<Button variant="secondary" onClick={() => setAdding(true)}>
@@ -594,28 +629,73 @@ function TargetList({ plan, selected, onSelect, onChange, onRemove, undo, onUndo
 }
 
 interface AddTargetProps {
+	// Plan the target joins, whose windows request the window of an object picked is asked through.
+	readonly plan: SequencerPlan
 	// Adds a target of a name at a J2000 position, radians.
 	readonly onAdd: (name: string, rightAscension: number, declination: number) => void
 	readonly onCancel: () => void
 }
 
-// Adding a target: its object picked from the sky catalog, which adds it at once, or its name and coordinates typed, so no
-// target exists without a position.
-function AddTarget({ onAdd, onCancel }: AddTargetProps) {
+// Object picked from the sky catalog, shown with its window tonight before it is added: its name, its J2000 position
+// (radians), and its night once known (loading while asked, unknown when it could not be).
+interface Candidate {
+	readonly name: string
+	readonly rightAscension: number
+	readonly declination: number
+	readonly night: SequencerTargetNight | 'loading' | 'unknown'
+}
+
+// Adding a target: its object picked from the sky catalog, which shows its window tonight at the active site, under the
+// limits of a new target, before it is added; or its name and coordinates typed, so no target exists without a position.
+function AddTarget({ plan, onAdd, onCancel }: AddTargetProps) {
 	const [name, setName] = useState('')
 	const [rightAscension, setRightAscension] = useState<number>()
 	const [declination, setDeclination] = useState<number>()
+	const [candidate, setCandidate] = useState<Candidate>()
+	const site = useActiveSite()
+	const zone = useActiveTimeZone()
 	const ready = name.trim() !== '' && rightAscension !== undefined && declination !== undefined
+
+	// Shows an object picked with its window tonight, asked for a plan of it alone; added at once without a site.
+	async function preview(picked: string, ra: number, dec: number) {
+		if (!site) return onAdd(picked, ra, dec)
+		const probe = newTarget(picked, ra, dec)
+		setCandidate({ name: picked, rightAscension: ra, declination: dec, night: 'loading' })
+		const windows = await loadDraftWindows({ ...plan, targets: [probe] }, site)
+		setCandidate((current) => (current?.name === picked && current.rightAscension === ra ? { ...current, night: windows?.targets[0] ?? 'unknown' } : current))
+	}
 
 	return (
 		<div className="flex flex-col gap-2 rounded-md border border-line-100 p-3">
 			<SectionHeading>Add a target</SectionHeading>
-			<CenterSearch autoFocus onPick={(center, picked) => onAdd(picked, center.rightAscension, center.declination)} />
+			<CenterSearch autoFocus onPick={(center, picked) => void preview(picked, center.rightAscension, center.declination)} />
+			{candidate && (
+				<div className="flex flex-col gap-2 rounded-md bg-base-200 p-2 text-sm leading-5">
+					<span className="text-ink-100">{candidate.name}</span>
+					{candidate.night === 'loading' ? (
+						<span className="text-ink-300">Computing its window tonight…</span>
+					) : candidate.night === 'unknown' ? (
+						<span className="text-ink-300">Its window tonight could not be computed.</span>
+					) : candidate.night.window ? (
+						<span className="text-ink-200 tabular-nums">Window tonight {formatSpan(candidate.night.window.start, candidate.night.window.end, zone)}</span>
+					) : (
+						<span className={TONE_TEXT.warning}>No window tonight{site ? ` at ${site.name}` : ''}: it never meets the limits of a new target.</span>
+					)}
+					<div className="flex flex-wrap gap-2">
+						<Button variant="secondary" onClick={() => onAdd(candidate.name, candidate.rightAscension, candidate.declination)}>
+							Add {candidate.name}
+						</Button>
+						<Button variant="secondary" onClick={() => setCandidate(undefined)}>
+							Choose another
+						</Button>
+					</div>
+				</div>
+			)}
 			<Notice>Or type its name and coordinates.</Notice>
 			<div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-2">
 				<TextInput label="Name" value={name} onChange={(e) => setName(e.currentTarget.value)} />
-				<AngleInput label="RA (J2000)" hours onChange={setRightAscension} />
-				<AngleInput label="Dec (J2000)" onChange={setDeclination} />
+				<AngleInput label="RA (J2000)" hours live onChange={setRightAscension} />
+				<AngleInput label="Dec (J2000)" live onChange={setDeclination} />
 			</div>
 			<div className="flex gap-2">
 				<Button variant="secondary" disabled={!ready} title={ready ? undefined : 'Type its name, right ascension, and declination'} onClick={() => ready && onAdd(name.trim(), rightAscension, declination)}>
@@ -634,8 +714,9 @@ interface TargetDetailProps {
 	readonly onChange: (patch: Partial<SequencerTarget>) => void
 	readonly plan: SequencerPlan
 	readonly onPlanChange: (plan: SequencerPlan) => void
-	// Applies a deletion of a block or a replacement of the target by an object, said in a sentence, offering its undo.
-	readonly onRemove: (label: string, plan: SequencerPlan, replacement?: boolean) => void
+	// Applies a deletion of a block or a replacement of the target by an object, said in a sentence, offering its undo,
+	// which takes it back from the plan as it is then.
+	readonly onRemove: (label: string, plan: SequencerPlan, restore: Undo['restore'], replacement?: boolean) => void
 	// Deletion of a block of the target, or its replacement, that can still be undone; absent for none.
 	readonly undo?: Undo
 	readonly onUndo: () => void
@@ -673,7 +754,19 @@ function TargetDetail({ target, onChange, plan, onPlanChange, onRemove, undo, on
 				/>
 			</div>
 			{undo?.replacement && <UndoLine undo={undo} onUndo={onUndo} />}
-			{searchable && <CenterSearch label="Replace with object" onPick={(center, name) => onRemove(`Replaced ${target.name} by ${name}.`, updateTarget(plan, target.id, { name, rightAscension: center.rightAscension, declination: center.declination }), true)} />}
+			{searchable && (
+				<CenterSearch
+					label="Replace with object"
+					onPick={(center, name) =>
+						onRemove(
+							`Replaced ${target.name} by ${name}.`,
+							updateTarget(plan, target.id, { name, rightAscension: center.rightAscension, declination: center.declination }),
+							(current) => updateTarget(current, target.id, { name: target.name, rightAscension: target.rightAscension, declination: target.declination }),
+							true,
+						)
+					}
+				/>
+			)}
 			<SectionHeading className="pt-2">Window</SectionHeading>
 			<div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-2">
 				<NumberField
@@ -719,7 +812,7 @@ interface BlockListProps {
 	readonly target: SequencerTarget
 	readonly plan: SequencerPlan
 	readonly onPlanChange: (plan: SequencerPlan) => void
-	readonly onRemove: (label: string, plan: SequencerPlan) => void
+	readonly onRemove: (label: string, plan: SequencerPlan, restore: Undo['restore']) => void
 	// Deletion of a block of the target that can still be undone, offered under the blocks; absent for none.
 	readonly undo?: Undo
 	readonly onUndo: () => void
@@ -761,9 +854,25 @@ function BlockList({ target, plan, onPlanChange, onRemove, undo, onUndo, filters
 				target.blocks.length,
 				move,
 				() => onPlanChange(insertBlock(plan, target.id, duplicateBlock(subject), subject.id)),
-				() => onRemove(`Deleted the block ${blockSentence(subject, batched)} of ${target.name}.`, removeBlock(plan, target.id, subject.id)),
-			)
+				() => onRemove(`Deleted the block ${blockSentence(subject, batched)} of ${target.name}.`, removeBlock(plan, target.id, subject.id), (current) => restoreBlock(current, target.id, subject, index)),
+			).toSpliced(3, 0, applyItem(subject))
 		: []
+
+	// Item of the menu of a block that gives its settings to the blocks of its filter in the other targets, said with its
+	// undo; unavailable when no other target has a block of that filter.
+	function applyItem(block: SequencerBlock): ContextMenuItem {
+		const filter = block.filter ?? 'unfiltered'
+		const others = sameFilterBlocks(plan, target.id, block)
+		return {
+			label: `Apply to every ${filter} block`,
+			disabledReason: others === 0 ? `No other target has a ${filter} block` : undefined,
+			onSelect: () => {
+				const before = new Map(plan.targets.flatMap((each) => (each.id === target.id ? [] : each.blocks.map((one) => [one.id, one] as const))))
+				const { plan: next, changed } = applyToFilter(plan, target.id, block)
+				onRemove(`Applied ${block.count} × ${block.exposure} s to ${changed} ${filter} ${changed === 1 ? 'block' : 'blocks'} of the other targets.`, next, (current) => ({ ...current, targets: current.targets.map((each) => ({ ...each, blocks: each.blocks.map((one) => before.get(one.id) ?? one) })) }))
+			},
+		}
+	}
 
 	// Moves a block with Alt+Arrow pressed inside its row.
 	function reorder(event: KeyboardEvent, at: number) {
@@ -937,41 +1046,74 @@ interface NumberFieldProps {
 }
 
 // The one number field of the editor: compact, without steppers, right-aligned in tabular figures, applied as it is
-// typed, clamped to its range; an empty field absents the value unless it is required.
+// typed while it is within its range; an empty field absents the value unless it is required. A number outside the range
+// is kept as typed and says the range, and leaving the field sets the nearest allowed value and says so.
 function NumberField({ label, value, min, max, step, suffix, placeholder, integer = false, required = false, onChange }: NumberFieldProps) {
 	// Shown to a millionth, so a value converted from radians reads as typed.
 	const shown = (input: number | undefined) => (input === undefined ? '' : String(Math.round(input * 1e6) / 1e6))
 	const [text, setText] = useState(shown(value))
+	// What leaving the field changed of the number typed, said until the next keystroke; absent when it changed nothing.
+	const [note, setNote] = useState<string>()
+	const typed = text.trim() === '' ? undefined : Number(text)
+	const outside = typed !== undefined && Number.isFinite(typed) && (typed < min || typed > max)
+	// The range in words, with the minus sign of typography and the unit.
+	const range = `between ${signed(min)} and ${signed(max)}${suffix ? ` ${suffix}` : ''}`
 
 	// A value set elsewhere, such as by Revert or Copy from profile, is shown; one typed here keeps the text as typed.
 	useEffect(() => {
-		const typed = text.trim() === '' ? undefined : Number(text)
 		const same = typed === undefined ? value === undefined : value !== undefined && Number.isFinite(typed) && Math.abs(Math.min(max, Math.max(min, typed)) - value) < 1e-6
-		if (!same) setText(shown(value))
+		if (same) return
+		setText(shown(value))
+		setNote(undefined)
 	}, [value])
 
 	function commit(input: string) {
 		setText(input)
+		setNote(undefined)
 		if (input.trim() === '') return required ? undefined : onChange(undefined)
 		const parsed = Number(input)
-		if (Number.isFinite(parsed)) onChange(Math.min(max, Math.max(min, integer ? Math.round(parsed) : parsed)))
+		if (Number.isFinite(parsed) && parsed >= min && parsed <= max) onChange(integer ? Math.round(parsed) : parsed)
+	}
+
+	// Leaves the field: a number outside the range takes the nearest allowed value, said beside it; anything else shows
+	// the value held.
+	function settle() {
+		if (!outside) return setText(shown(value))
+		const nearest = Math.min(max, Math.max(min, integer ? Math.round(typed) : typed))
+		onChange(nearest)
+		setText(shown(nearest))
+		setNote(`Set to ${signed(nearest)}: ${range}`)
 	}
 
 	return (
-		<TextInput
-			label={label || undefined}
-			inputMode="decimal"
-			step={step}
-			suffix={text === '' && placeholder ? undefined : suffix}
-			placeholder={placeholder}
-			clearable={false}
-			value={text}
-			className="min-w-0"
-			style={{ textAlign: 'right' }}
-			onBlur={() => setText(shown(value))}
-			onChange={(e) => commit(e.currentTarget.value)}
-		/>
+		<div className="flex min-w-0 flex-col gap-0.5">
+			<TextInput
+				label={label || undefined}
+				inputMode="decimal"
+				step={step}
+				suffix={text === '' && placeholder ? undefined : suffix}
+				placeholder={placeholder}
+				clearable={false}
+				invalid={outside}
+				value={text}
+				className="min-w-0"
+				style={{ textAlign: 'right' }}
+				onBlur={settle}
+				onChange={(e) => commit(e.currentTarget.value)}
+			/>
+			{outside ? <FieldNote tone="danger">{`Allowed ${range}`}</FieldNote> : note && <FieldNote>{note}</FieldNote>}
+		</div>
 	)
+}
+
+// Returns a number with the minus sign of typography, such as "−30".
+function signed(input: number) {
+	return String(Math.round(input * 1e6) / 1e6).replace('-', '−')
+}
+
+// Line under a field: why what is typed is not taken (danger), or what leaving it changed.
+function FieldNote({ tone, children }: { readonly tone?: 'danger'; readonly children: ReactNode }) {
+	return <span className={cn('text-xs leading-4 text-pretty', tone === 'danger' ? 'text-danger' : 'text-ink-300')}>{children}</span>
 }
 
 interface LocalTimeInputProps {
@@ -991,55 +1133,126 @@ interface AngleInputProps {
 	readonly value?: number
 	// Whether it is typed in hours (a right ascension).
 	readonly hours?: boolean
-	// Receives the angle typed once it parses (radians), or undefined while it does not.
+	// Whether it is applied as it is typed, such as where nothing changes until a button; else on leaving it or Enter.
+	readonly live?: boolean
+	// Receives the angle typed once it is wholly one (radians), or undefined for an empty field.
 	readonly onChange: (value: number | undefined) => void
 }
 
-// Sexagesimal angle, applied once it parses.
-function AngleInput({ label, value, hours = false, onChange }: AngleInputProps) {
+// Sexagesimal angle, applied only when the text is wholly an angle: while it is not, the field says so and the value
+// held stays, so what the field shows and what the plan holds never disagree unseen.
+function AngleInput({ label, value, hours = false, live = false, onChange }: AngleInputProps) {
 	const shown = (angle: number | undefined) => (angle === undefined ? '' : hours ? formatRA(angle) : formatDEC(angle))
 	const [text, setText] = useState(shown(value))
+	const parsed = strictAngle(text, hours)
+	const invalid = text.trim() !== '' && parsed === undefined
 
 	// A value set elsewhere, such as by the catalog search, is shown; one typed here keeps the text as typed.
 	useEffect(() => {
 		if (value === undefined) return
-		const parsed = parseAngle(text.trim(), { isHour: hours })
 		if (parsed === undefined || Math.abs(parsed - value) > 1e-9) setText(shown(value))
 	}, [value])
 
-	function commit(input: string) {
-		setText(input)
-		const parsed = input.trim() === '' ? undefined : parseAngle(input.trim(), { isHour: hours })
-		onChange(parsed === undefined || !Number.isFinite(parsed) ? undefined : hours ? ((parsed % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) : Math.max(-Math.PI / 2, Math.min(Math.PI / 2, parsed)))
+	// Applies a text: an empty one absents the angle, a whole angle is taken when it differs from the value held.
+	function apply(input: string) {
+		if (input.trim() === '') return onChange(undefined)
+		const angle = strictAngle(input, hours)
+		if (angle !== undefined && (value === undefined || Math.abs(angle - value) > 1e-9)) onChange(angle)
 	}
 
-	return <TextInput label={label} value={text} onChange={(e) => commit(e.currentTarget.value)} />
+	return (
+		<div className="flex min-w-0 flex-col gap-0.5">
+			<TextInput
+				label={label}
+				value={text}
+				invalid={invalid}
+				onChange={(e) => {
+					setText(e.currentTarget.value)
+					if (live) apply(e.currentTarget.value)
+				}}
+				onBlur={() => apply(text)}
+				onKeyDown={(e) => e.key === 'Enter' && apply(text)}
+			/>
+			{invalid && <FieldNote tone="danger">{`Not an angle: type it as ${hours ? 'HH MM SS' : '±DD MM SS'}`}</FieldNote>}
+		</div>
+	)
 }
 
 // Words of each part of the settings of a plan.
 const SETTINGS_PARTS: Readonly<Record<keyof SequencerSettings, string>> = {
-	capture: 'the capture',
+	capture: 'Capture',
 	autoFocus: 'Auto Focus',
-	centering: 'centering',
-	guiding: 'guiding',
-	dither: 'dithering',
-	flip: 'the flip',
-	cooling: 'cooling',
-	warming: 'warming',
-	flats: 'the flats',
+	centering: 'Centering',
+	guiding: 'Guiding',
+	dither: 'Dithering',
+	flip: 'Meridian flip',
+	cooling: 'Cooling',
+	warming: 'Warming',
+	flats: 'Flats',
 }
 
-// Returns the names of the parts of the settings whose values differ from those the profile gives, in the order of
-// SETTINGS_PARTS; empty when Copy from profile would change nothing.
+// Returns a part of the settings in words, to set its value now beside the one the profile gives.
+function partWords(settings: SequencerSettings, part: keyof SequencerSettings) {
+	const summaries = settingsSummaries(settings)
+	const { autoFocus, flip, warming, flats } = settings
+
+	switch (part) {
+		case 'capture':
+			return `${summaries.capture.replace(/\.$/, '')}${settings.capture.measure ? ', measured' : ''}${settings.capture.directory ? `, in ${settings.capture.directory}` : ''}`
+		case 'autoFocus':
+			return `${autoFocus.capture.exposureTime} s exposures, steps of ${autoFocus.stepSize}, ${autoFocus.initialOffsetSteps} per side`
+		case 'centering':
+			return `${settings.centering.capture.exposureTime} s exposures, within ${Math.round(settings.centering.tolerance * RAD2DEG * 3600)}″. ${summaries.centering}`
+		case 'guiding':
+			return `${settings.guiding.exposure} ms exposures. ${summaries.guiding}`
+		case 'dither':
+			return summaries.dither
+		case 'flip':
+			return [flip.recenterAfterFlip && 'recenters', flip.autofocusAfterFlip && 'refocuses', flip.allowInferredAutoResume && 'goes on after an inferred flip'].filter((each) => typeof each === 'string').join(', ') || 'Nothing after the flip'
+		case 'cooling':
+			return `To ${formatTemperature(settings.cooling.target)}. ${summaries.cooling}`
+		case 'warming':
+			return `To ${formatTemperature(warming.target)}${warming.rate === undefined ? ', at once' : `, at ${warming.rate} °C/min`}`
+		case 'flats':
+			return flats.filters.length === 0 ? 'No filter' : flats.filters.map((filter) => filter.filter).join(', ')
+	}
+}
+
+// Returns the parts of the settings whose values differ from those the profile gives, in the order of SETTINGS_PARTS;
+// empty when Copy from profile would change nothing.
 function changedParts(current: SequencerSettings, profile: SequencerSettings) {
-	return (Object.keys(SETTINGS_PARTS) as (keyof SequencerSettings)[]).filter((part) => JSON.stringify(current[part]) !== JSON.stringify(profile[part])).map((part) => SETTINGS_PARTS[part])
+	return (Object.keys(SETTINGS_PARTS) as (keyof SequencerSettings)[]).filter((part) => JSON.stringify(current[part]) !== JSON.stringify(profile[part]))
 }
 
 // What Copy from profile would change: the parts of the settings whose values differ from those the profile gives, read
 // when the confirmation shows, and that it changes only the draft, which Revert restores until it is saved.
-function SettingsChanges({ current, next }: { readonly current: SequencerSettings; readonly next: () => SequencerSettings }) {
-	const changed = changedParts(current, next())
-	const list = changed.length < 2 ? changed.join('') : `${changed.slice(0, -1).join(', ')}, and ${changed.at(-1)}`
+function SettingsChanges({ current, next, profileName }: { readonly current: SequencerSettings; readonly next: () => SequencerSettings; readonly profileName: string }) {
+	const profile = next()
+	const changed = changedParts(current, profile)
+	if (changed.length === 0) return <>Nothing differs from the forms of the profile.</>
 
-	return <>{changed.length === 0 ? 'Nothing differs from the forms of the profile.' : `Changes ${list} to the values of the forms of the profile, in the draft only: Revert restores them until you save.`}</>
+	return (
+		<div className="flex flex-col gap-2">
+			<p className="m-0">Changes these parts to the forms of {profileName}, in the draft only: Revert restores them until you save.</p>
+			<ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-sm leading-5">
+				{changed.map((part) => {
+					const now = partWords(current, part)
+					const then = partWords(profile, part)
+					return (
+						<li key={part} className="flex flex-col">
+							<span className="text-ink-100">{SETTINGS_PARTS[part]}</span>
+							{now === then ? (
+								<span className="text-ink-300">Differs in settings the editor does not show</span>
+							) : (
+								<>
+									<span className="text-ink-300">Now: {now}</span>
+									<span className="text-ink-200">Profile: {then}</span>
+								</>
+							)}
+						</li>
+					)
+				})}
+			</ul>
+		</div>
+	)
 }

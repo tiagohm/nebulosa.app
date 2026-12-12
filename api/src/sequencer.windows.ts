@@ -118,12 +118,20 @@ function startInstant(night: PlanningNight, waitUntil: SequencerWaitUntil | unde
 	return start
 }
 
+// Seconds the arrival at a target is assumed to take before its first frame, a planning margin: the slew, and each
+// arrival step the target asks for (a plate-solved centering of a few exposures, the start of guiding with its settling,
+// an Auto Focus run).
+const ARRIVAL_SECONDS = { slew: 60, center: 90, startGuiding: 60, autoFocus: 180 } as const
+
 // Returns the seconds the enabled blocks of a target take, the frames still missing of acquired (frames per block id),
-// or all of them without it, times their exposure and DEFAULT_FRAME_OVERHEAD each.
+// or all of them without it, times their exposure and DEFAULT_FRAME_OVERHEAD each, with the arrival at the target
+// (ARRIVAL_SECONDS) when any frame is left; 0 when none is.
 export function targetSeconds(target: SequencerTarget, acquired?: Readonly<Record<string, number>>) {
 	let seconds = 0
 	for (const block of target.blocks) if (block.enabled) seconds += Math.max(0, block.count - (acquired?.[block.id] ?? 0)) * (block.exposure + DEFAULT_FRAME_OVERHEAD)
-	return seconds
+	if (seconds === 0) return 0
+	const { center, startGuiding, autoFocus } = target.onArrival
+	return seconds + ARRIVAL_SECONDS.slew + (center ? ARRIVAL_SECONDS.center : 0) + (startGuiding ? ARRIVAL_SECONDS.startGuiding : 0) + (autoFocus ? ARRIVAL_SECONDS.autoFocus : 0)
 }
 
 // Computes the windows of every target of a plan on the night containing `at`, as of `at`, with what each still needs of

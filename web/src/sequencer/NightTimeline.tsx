@@ -10,7 +10,8 @@ import { useFrameWidth } from '../ui/chart'
 // plan order (or that the targets before it fill its window), and lines for the instant a run starts its night and for
 // now. Below it, a legend of its marks and the sunset, the darkness, and the sunrise in words, since the shades alone say
 // nothing exact. A lane shows how a run sees its target: planned, the one taken now (in Ember, as what is running), done,
-// or disabled; while its window is computed again, the last one shows dimmed. Too narrow for names beside the lanes, such
+// or disabled; while its window is computed again, the last one shows dimmed. Where the caller chooses targets, pressing a
+// lane chooses its target. Too narrow for names beside the lanes, such
 // as in a docked panel, each name stands above its lane.
 
 // Width an hour label needs with the room around it, in CSS pixels: the hours are labelled every step that leaves it.
@@ -53,6 +54,8 @@ interface NightTimelineProps {
 	readonly now: number
 	// Instant a run starts its night, after its wait, Unix milliseconds; absent when it waits for nothing.
 	readonly startAt?: number
+	// Chooses the target of a lane pressed, such as to edit it; absent where lanes are not chosen.
+	readonly onSelect?: (id: string) => void
 }
 
 // Light of a stretch of the night.
@@ -113,7 +116,7 @@ function LegendMark({ className, children }: { readonly className: string; reado
 }
 
 // Night timeline.
-export function NightTimeline({ windows, lanes, zone, now, startAt }: NightTimelineProps) {
+export function NightTimeline({ windows, lanes, zone, now, startAt, onSelect }: NightTimelineProps) {
 	const [frame, whole] = useFrameWidth()
 	const side = whole === 0 || whole >= SIDE_NAMES_PX
 	// Width of the tracks, which the hour labels are spaced for.
@@ -151,7 +154,8 @@ export function NightTimeline({ windows, lanes, zone, now, startAt }: NightTimel
 							</span>
 							<div
 								style={trackCell}
-								className="relative h-4 overflow-hidden rounded-sm bg-base-200"
+								className={cn('relative h-4 overflow-hidden rounded-sm bg-base-200', onSelect && 'cursor-pointer')}
+								onClick={onSelect && (() => onSelect(lane.id))}
 								title={!lane.window ? `${lane.name}: no window tonight` : `${lane.name}: window ${formatSpan(lane.window.start, lane.window.end, zone)}${lane.scheduled ? `, imaged about ${formatSpan(lane.scheduled.start, lane.scheduled.end, zone)}` : lane.unreached ? ', not reached' : ''}`}
 							>
 								{bands.map((band) => (
@@ -178,6 +182,7 @@ export function NightTimeline({ windows, lanes, zone, now, startAt }: NightTimel
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-ink-300">
 				<LegendMark className="h-2 w-3 bg-ink-300/45">window</LegendMark>
 				<LegendMark className="h-3 w-3 bg-ink-200">imaged</LegendMark>
+				{lanes.some((lane) => lane.state === 'current') && <LegendMark className="h-3 w-3 bg-accent">imaging now</LegendMark>}
 				<LegendMark className="h-3 w-3 bg-line-200">daylight</LegendMark>
 				<LegendMark className="h-3 w-3 bg-base-300">twilight</LegendMark>
 				{inside(startAt) && <LegendMark className="h-3 w-0 border-l border-dashed border-ink-200">start {formatClockTime(startAt, zone)}</LegendMark>}

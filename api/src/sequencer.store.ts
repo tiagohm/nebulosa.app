@@ -71,6 +71,19 @@ export interface SequencerTargetSummary {
 	readonly outcome: SequencerTargetOutcome
 	// Light frames the run saved of it.
 	readonly frames: number
+	// Exposure of those frames, in seconds.
+	readonly seconds: number
+	// Its frames and their exposure per filter, in the order the run first used each.
+	readonly filters: readonly SequencerFilterSummary[]
+}
+
+// Light frames of one filter of a target in the summary of a run.
+export interface SequencerFilterSummary {
+	// Name of the filter; absent for the frames taken without one.
+	readonly filter?: string
+	readonly frames: number
+	// Exposure of those frames, in seconds.
+	readonly seconds: number
 }
 
 // A failure of a step of a run, as recorded.

@@ -47,14 +47,7 @@ export function settingsFromProfile(profile: Pick<Profile, 'equipment' | 'settin
 	const { settle, watchdog } = guidingStartRequest(guidingForm)
 
 	const ditherForm = acquisition.dither ?? DEFAULT_DITHER_SETTINGS
-	const pulses = mountDitherSettings(settings, mount)
-	const mountDither = { method: 'mount', everyFrames: ditherForm.everyFrames, amount: ditherForm.amount, raOnly: ditherForm.raOnly, pattern: ditherForm.pattern, settleTime: ditherForm.settleTime } as const
-	const dither: SequencerDither =
-		ditherForm.method === 'guided'
-			? { method: 'guided', everyFrames: ditherForm.everyFrames, amount: { unit: 'guidePixel', value: guidingForm.ditherPixels }, raOnly: guidingForm.ditherRaOnly, settle: { ...guidingForm.settle } }
-			: ditherForm.movement === 'slew'
-				? { ...mountDither, movement: 'slew' }
-				: { ...mountDither, movement: 'pulse', maxPulseDuration: pulses.maxPulseDuration, rightAscensionDirection: pulses.rightAscensionDirection, declinationDirection: pulses.declinationDirection }
+	const dither = dithersFromProfile(profile)[ditherForm.method === 'guided' ? 'guided' : ditherForm.movement === 'slew' ? 'slew' : 'pulse']
 
 	const { recenterAfterFlip, autofocusAfterFlip, mountSettleSeconds, allowInferredAutoResume } = meridianFlipExecutorPolicy(settings, mount)
 	const cooling = cameraCoolingSettings(settings, main)
@@ -75,4 +68,31 @@ export function settingsFromProfile(profile: Pick<Profile, 'equipment' | 'settin
 			filters: flats.filters.map(({ slot, name, ...values }) => Object.assign(values, { filter: name?.trim() || slotName(wheelNames, slot)! })),
 		},
 	}
+}
+
+// How a plan dithers: through guiding, or by moving the mount with a slew or with guide pulses.
+export type DitherKind = 'guided' | 'slew' | 'pulse'
+
+// Returns the dither of each kind from the forms of a profile: the guided one from the guiding form of its Guide Camera,
+// the mount ones from the dither form of its Main Camera and the pulses of its Mount; every one keeps the frames between
+// dithers of the dither form.
+export function dithersFromProfile(profile: Pick<Profile, 'equipment' | 'settings'>): Readonly<Record<DitherKind, SequencerDither>> {
+	const setup = activeSetup(profile)
+	const { settings } = profile
+	const main = deviceIdentity(setup.MAIN_CAMERA)
+	const guidingForm = guidingSettings(settings, deviceIdentity(setup.GUIDE_CAMERA))
+	const ditherForm = acquisitionSettings(settings, main).dither ?? DEFAULT_DITHER_SETTINGS
+	const pulses = mountDitherSettings(settings, deviceIdentity(setup.MOUNT))
+	const mountDither = { method: 'mount', everyFrames: ditherForm.everyFrames, amount: ditherForm.amount, raOnly: ditherForm.raOnly, pattern: ditherForm.pattern, settleTime: ditherForm.settleTime } as const
+
+	return {
+		guided: { method: 'guided', everyFrames: ditherForm.everyFrames, amount: { unit: 'guidePixel', value: guidingForm.ditherPixels }, raOnly: guidingForm.ditherRaOnly, settle: { ...guidingForm.settle } },
+		slew: { ...mountDither, movement: 'slew' },
+		pulse: { ...mountDither, movement: 'pulse', maxPulseDuration: pulses.maxPulseDuration, rightAscensionDirection: pulses.rightAscensionDirection, declinationDirection: pulses.declinationDirection },
+	}
+}
+
+// Returns the kind of a dither.
+export function ditherKind(dither: SequencerDither): DitherKind {
+	return dither.method === 'guided' ? 'guided' : dither.movement
 }

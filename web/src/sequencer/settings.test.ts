@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { newProfile } from '../profile/profile'
 import { DEFAULT_FLAT_WIZARD_SETTINGS } from '../profile/schema'
-import { settingsFromProfile } from './settings'
+import { ditherKind, dithersFromProfile, settingsFromProfile } from './settings'
 
 test('the settings of a plan copy the forms of the setup, naming the filters the forms keep by slot, and keep no device', () => {
 	const profile = newProfile('Default')
@@ -31,4 +31,13 @@ test('a profile without forms gives the defaults of every tool', () => {
 	expect(settings.centering).toMatchObject({ solving: { strategy: 'assisted' }, maximumCorrections: 4 })
 	expect(settings.guiding).toMatchObject({ trackingMode: expect.any(String), settle: expect.any(Object) })
 	expect(settings.autoFocus.focusFilter).toBeUndefined()
+})
+
+test('the dither of each kind comes from the forms of the profile, so a plan can switch between them', () => {
+	const dithers = dithersFromProfile(newProfile('Default'))
+	expect(dithers.guided).toMatchObject({ method: 'guided', amount: { unit: 'guidePixel' } })
+	expect(dithers.slew).toMatchObject({ method: 'mount', movement: 'slew' })
+	expect(dithers.pulse).toMatchObject({ method: 'mount', movement: 'pulse' })
+	expect(ditherKind(dithers.pulse)).toBe('pulse')
+	expect(ditherKind(dithers.guided)).toBe('guided')
 })

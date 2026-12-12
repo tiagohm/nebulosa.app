@@ -190,7 +190,7 @@ export interface SequencerRunState {
 	// The end running, once begun.
 	readonly ending?: SequencerEnding
 	// Outcome and light frames of each target.
-	readonly targets: Readonly<Record<string, { readonly outcome: SequencerTargetOutcome; readonly frames: number }>>
+	readonly targets: Readonly<Record<string, SequencerTargetTally>>
 	readonly failures: readonly SequencerFailure[]
 	readonly autoFocusRuns: number
 	readonly flips: number
@@ -232,7 +232,7 @@ export function initialRunState(plan: SequencerPlan, acquired: Readonly<Record<s
 		followers: { slaving: false, compensation: false },
 		acquired,
 		attempts: {},
-		targets: Object.fromEntries(plan.targets.filter((target) => target.enabled).map((target) => [target.id, { outcome: 'pending' as const, frames: 0 }])),
+		targets: Object.fromEntries(plan.targets.filter((target) => target.enabled).map((target) => [target.id, { outcome: 'pending' as const, frames: 0, filters: {} }])),
 		failures: [],
 		autoFocusRuns: 0,
 		flips: 0,
@@ -595,6 +595,22 @@ function focused(plan: SequencerPlan, state: SequencerRunState, action: Extract<
 	}
 }
 
+// Light frames a target got in a run, and its frames and exposure seconds per filter name ("" without a filter).
+export interface SequencerTargetTally {
+	readonly outcome: SequencerTargetOutcome
+	readonly frames: number
+	readonly filters: Readonly<Record<string, { readonly frames: number; readonly seconds: number }>>
+}
+
+// Returns the tally of a target with one more light frame of a block (exposure in seconds), still pending unless it
+// already ended.
+function tallied(target: SequencerTargetTally | undefined, block: SequencerBlock | undefined): SequencerTargetTally {
+	const key = block?.filter ?? ''
+	const filters = target?.filters ?? {}
+	const filter = filters[key] ?? { frames: 0, seconds: 0 }
+	return { outcome: target?.outcome ?? 'pending', frames: (target?.frames ?? 0) + 1, filters: { ...filters, [key]: { frames: filter.frames + 1, seconds: filter.seconds + (block?.exposure ?? 0) } } }
+}
+
 // State once a frame was saved: its block, its turn, its target, and the counters of the triggers advance.
 function captured(plan: SequencerPlan, state: SequencerRunState, action: Extract<SequencerAction, { kind: 'capture' }>, seconds: number | undefined, now: number, temperature: number | undefined): SequencerRunState {
 	const block = plan.targets.flatMap((target) => target.blocks).find((each) => each.id === action.blockId)
@@ -610,7 +626,7 @@ function captured(plan: SequencerPlan, state: SequencerRunState, action: Extract
 		framesSinceDither: state.framesSinceDither + 1,
 		lastLight: action.targetId,
 		autoFocus: { ...state.autoFocus, frames: state.autoFocus.frames + 1, at: state.autoFocus.at ?? now, temperature: state.autoFocus.temperature ?? temperature },
-		targets: { ...state.targets, [action.targetId]: { outcome: target?.outcome ?? 'pending', frames: (target?.frames ?? 0) + 1 } },
+		targets: { ...state.targets, [action.targetId]: tallied(target, block) },
 		overheads,
 	}
 }
@@ -634,7 +650,7 @@ function left(plan: SequencerPlan, state: SequencerRunState, action: Extract<Seq
 		guidingExpected: false,
 		leave: undefined,
 		attempts: {},
-		targets: { ...state.targets, [action.targetId]: { outcome: action.outcome, frames: previous?.frames ?? 0 } },
+		targets: { ...state.targets, [action.targetId]: { frames: previous?.frames ?? 0, filters: previous?.filters ?? {}, outcome: action.outcome } },
 		...(endNight && { pendingEnd: { state: 'failed', mode: 'full', reason: `${plan.targets.find((target) => target.id === action.targetId)?.name ?? 'A target'} failed: ${action.reason}` } }),
 	}
 }
@@ -698,6 +714,10 @@ function withoutKey(attempts: Readonly<Record<string, number>>, key: string) {
 
 // Returns the summary of a run from its state.
 export function runSummary(plan: SequencerPlan, state: SequencerRunState): SequencerRunSummary {
-	const targets = enabledTargets(plan).map((target) => ({ targetId: target.id, name: target.name, outcome: state.targets[target.id]?.outcome ?? 'pending', frames: state.targets[target.id]?.frames ?? 0 }))
+	const targets = enabledTargets(plan).map((target) => {
+		const tally = state.targets[target.id]
+		const filters = Object.entries(tally?.filters ?? {}).map(([filter, { frames, seconds }]) => (filter === '' ? { frames, seconds } : { filter, frames, seconds }))
+		return { targetId: target.id, name: target.name, outcome: tally?.outcome ?? 'pending', frames: tally?.frames ?? 0, seconds: filters.reduce((sum, each) => sum + each.seconds, 0), filters }
+	})
 	return { targets, failures: state.failures, frames: targets.reduce((sum, target) => sum + target.frames, 0), autoFocusRuns: state.autoFocusRuns, flips: state.flips }
 }

@@ -19,7 +19,7 @@ function input(plan: SequencerPlan, patch: Partial<SequencerValidationInput> = {
 		safety: { dome: false, guarded: false, sources: false },
 		solverUsable: true,
 		temperatureSource: true,
-		windows: { night: '2026-12-12', start: 0, end: 86_400_000, targets: plan.targets.map((target) => ({ targetId: target.id, intervals: [], window: { start: 0, end: 36_000_000 } })) },
+		windows: { night: '2026-12-12', start: 0, end: 86_400_000, display: { start: 0, end: 86_400_000 }, darkness: [], targets: plan.targets.map((target) => ({ targetId: target.id, intervals: [], window: { start: 0, end: 36_000_000 } })) },
 		acquired: {},
 		outsideLimits: new Set(),
 		planRunning: false,
@@ -110,6 +110,8 @@ test('every warning allows the start', () => {
 			windows: {
 				night: '2026-12-12',
 				start: 0,
+				display: { start: 0, end: 86_400_000 },
+				darkness: [],
 				end: 1,
 				targets: [
 					{ targetId: 'none', intervals: [] },

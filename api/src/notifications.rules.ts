@@ -181,6 +181,7 @@ const MERIDIAN_FLIP_FAILURE_TEXT: Readonly<Record<MeridianFlipExecutorErrorCode,
 const SEQUENCER_LEVELS: Readonly<Record<SequencerNoticeKind, NotificationLevel>> = {
 	started: 'info',
 	completed: 'info',
+	stopped: 'info',
 	targetFailed: 'warning',
 	autoFocusFailed: 'warning',
 	endedEarly: 'warning',
@@ -192,6 +193,7 @@ const SEQUENCER_LEVELS: Readonly<Record<SequencerNoticeKind, NotificationLevel>>
 const SEQUENCER_TITLES: Readonly<Record<SequencerNoticeKind, string>> = {
 	started: 'Sequencer started',
 	completed: 'Sequencer completed',
+	stopped: 'Sequencer stopped',
 	targetFailed: 'Sequencer target failed',
 	autoFocusFailed: 'Sequencer Auto Focus failed',
 	endedEarly: 'Sequencer ended early',

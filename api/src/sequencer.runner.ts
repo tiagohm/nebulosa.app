@@ -97,7 +97,7 @@ export interface SequencerRunSnapshot {
 }
 
 // Occurrence of a run worth a notification.
-export type SequencerNoticeKind = 'started' | 'completed' | 'targetFailed' | 'autoFocusFailed' | 'endedEarly' | 'flipUncertain' | 'endedBySafety'
+export type SequencerNoticeKind = 'started' | 'completed' | 'stopped' | 'targetFailed' | 'autoFocusFailed' | 'endedEarly' | 'flipUncertain' | 'endedBySafety'
 
 // Events of the runs: a snapshot after every change, and the occurrences worth a notification.
 export type SequencerRunEvent = { readonly type: 'sequencer:run'; readonly run: SequencerRunSnapshot } | { readonly type: 'sequencer:notice'; readonly runId: string; readonly planId: string; readonly planName: string; readonly notice: SequencerNoticeKind; readonly message: string; readonly at: number }
@@ -1024,6 +1024,7 @@ export class SequencerRun implements DeviceContext {
 		const { name } = this.input.plan
 		if (state === 'completed') this.#notice('completed', `${name} completed: ${summary.frames} frames.`)
 		else if (state === 'endedBySafety') this.#notice('endedBySafety', `Safety ended ${name}; its progress is kept.`)
+		else if (state === 'stopped') this.#notice('stopped', `${name} stopped${this.#reason ? `: ${this.#reason}` : ''}.`)
 		else this.#notice('endedEarly', `${name} ended early (${state})${this.#reason ? `: ${this.#reason}` : ''}.`)
 
 		this.#publish()

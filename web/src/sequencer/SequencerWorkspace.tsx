@@ -1,15 +1,16 @@
 import type { SequencerPlan, SequencerProgressLoss } from 'api'
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { downloadText } from '../download'
 import { controlRuntime } from '../equipment-control/control'
 import { roleDevice } from '../equipment/equipment'
+import { filterSlotName } from '../equipment/filterslots'
 import { useWatchedDevices } from '../equipment/useEquipment'
 import { useActiveSite } from '../location/useLocation'
 import { activeProfile, activeSetup, profileState } from '../profile/profile'
 import { navigate, redirect, routeState, setLeaveGuard } from '../shell/route'
 import { NARROW_SCREEN, useMediaQuery } from '../shell/useMediaQuery'
-import { EmptyState, WorkspaceLayout } from '../shell/WorkspaceLayout'
+import { EmptyState, useWorkspacePanel, WorkspaceLayout } from '../shell/WorkspaceLayout'
 import { Button } from '../ui/Button'
 import { ConfirmButton } from '../ui/ConfirmButton'
 import { ContextMenu, type ContextMenuItem } from '../ui/ContextMenu'
@@ -21,21 +22,22 @@ import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import { StatusBadge } from '../ui/StatusBadge'
 import { clonePlan, duplicatePlan, exportPlanFile, newPlan } from './plan'
-import { PlanEditor, type PlanEditorFocus } from './PlanEditor'
+import { PlanEditor, type PlanEditorFocus, type PlanSection } from './PlanEditor'
 import { ProgressView } from './ProgressView'
 import { RunPanel } from './RunPanel'
 import { deletePlan, importPlan, lastRunOf, loadPlan, loadWindows, RUN_STATE_LABELS, RUN_STATE_TONES, savePlan, sequencerState } from './sequencer'
-import { settingsFromProfile } from './settings'
+import { dithersFromProfile, settingsFromProfile } from './settings'
 
 // Sequencer workspace: the plans on the left, with New and Import above them, each with its frames and the state of its
-// running or last run, or Unsaved while the one shown has edits; on a phone the plan is chosen in the header instead.
-// The plan shown is in the middle, edited in its editor or followed in its Progress view, which are kept apart; a plan
-// that ran opens on its Progress, which leads with its run, and any other on its editor. The header saves (also with
-// Ctrl+S or Cmd+S in the editor) and reverts the draft, and its menu duplicates, exports, or deletes the plan. The Run
-// panel beside them validates, starts, and follows the runs, and asks the editor to show the target a problem is about.
-// The editor works on a draft saved explicitly; a save that would drop frames already acquired names them for
-// confirmation first, and reverting or leaving with edits asks first. A run is the server's: leaving the workspace or
-// closing the tab changes nothing of it.
+// running or last run, or Unsaved while the one shown has edits; on a phone the plan is chosen in the header instead, and
+// New and Import join the menu of the plan. The plan shown is in the middle, edited in its editor or followed in its
+// Progress view, which are kept apart; a plan that ran opens on its Progress, which leads with its run, and any other on
+// its editor. The header saves (also with Ctrl+S or Cmd+S anywhere in the workspace) and reverts the draft, and its menu
+// duplicates, exports, or deletes the plan; where the Run panel is a drawer, a Run button opens it. The Run panel beside
+// them validates, starts, and stops the runs, and asks the editor to show the part of the plan a problem is about. The
+// editor works on a draft saved explicitly; a save that would drop frames already acquired names them for confirmation
+// first, and reverting, leaving, or closing the tab with edits asks first. A run is the server's: leaving the workspace
+// or closing the tab changes nothing of it.
 
 // What the middle of the workspace shows for the plan.
 type SequencerView = 'plan' | 'progress'
@@ -55,6 +57,7 @@ export function SequencerWorkspace() {
 	const watched = useWatchedDevices()
 	const control = useSnapshot(controlRuntime)
 	const narrow = useMediaQuery(NARROW_SCREEN)
+	const panel = useWorkspacePanel('sequencer', 'context')
 	const planId = route.workspace === 'sequencer' ? (route.plan ?? state.plans[0]?.id) : undefined
 	const detail = planId === undefined ? undefined : state.details[planId]
 	const summary = state.plans.find((plan) => plan.id === planId)
@@ -113,19 +116,45 @@ export function SequencerWorkspace() {
 		if (planId !== undefined && site) void loadWindows(sequencerState, planId, site)
 	}, [planId, detail?.revision, site])
 
-	// Holds every navigation away from a plan with unsaved edits.
+	// Holds every navigation away from a plan with unsaved edits, and asks the browser to confirm a reload or a close of
+	// the tab, which would lose them.
 	useEffect(() => {
 		if (!dirty) return undefined
-		return setLeaveGuard((proceed) => {
+		const unload = (event: BeforeUnloadEvent) => event.preventDefault()
+		window.addEventListener('beforeunload', unload)
+		const release = setLeaveGuard((proceed) => {
 			setLeaving(() => proceed)
 			return false
 		})
+		return () => {
+			window.removeEventListener('beforeunload', unload)
+			release()
+		}
 	}, [dirty])
 
-	// Slot names of the setup's wheel, which name the filters the forms keep by slot.
-	function wheelNames() {
+	// Saves with Ctrl+S or Cmd+S pressed anywhere in the workspace, instead of the browser saving the page.
+	const saveRef = useRef<() => void>(undefined)
+	saveRef.current = () => {
+		if (dirty) void save()
+	}
+
+	useEffect(() => {
+		function press(event: KeyboardEvent) {
+			if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+				event.preventDefault()
+				saveRef.current?.()
+			}
+		}
+
+		window.addEventListener('keydown', press)
+		return () => window.removeEventListener('keydown', press)
+	}, [])
+
+	// Name of every slot of the setup's wheel, as the plan names its filters; undefined while the wheel is not known.
+	function slotNames() {
 		const wheel = roleDevice(activeSetup(profile), 'FILTER_WHEEL', watched)
-		return wheel ? control.states.wheel[wheel.id]?.names : undefined
+		const slots = wheel && control.states.wheel[wheel.id]
+		return slots ? Array.from({ length: slots.count }, (_, slot) => filterSlotName(slots, slot)) : undefined
 	}
 
 	function open(id?: string) {
@@ -164,18 +193,16 @@ export function SequencerWorkspace() {
 		else open(imported.plan.id)
 	}
 
-	// Saves with Ctrl+S or Cmd+S pressed in the editor.
-	function saveKey(event: KeyboardEvent) {
-		if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
-			event.preventDefault()
-			if (dirty) void save()
-		}
-	}
-
 	// Shows a target, and a block of it, in the editor.
 	function showTarget(targetId: string, blockId?: string) {
 		setView('plan')
 		setFocus({ targetId, blockId, at: Date.now() })
+	}
+
+	// Shows a section of the editor.
+	function showSection(section: PlanSection) {
+		setView('plan')
+		setFocus({ section, at: Date.now() })
 	}
 
 	const running = new Set(Object.values(state.runs).flatMap((run) => (run.endedAt === undefined ? [run.planId] : [])))
@@ -185,85 +212,69 @@ export function SequencerWorkspace() {
 		return blockId
 	}
 
-	const createNew = () => void create(newPlan(`Plan ${state.plans.length + 1}`, settingsFromProfile(profile, wheelNames())))
-	const duplicate = () => detail && void create(duplicatePlan(detail.plan, `${detail.plan.name} copy`))
-	const exportFile = () => detail && downloadText(JSON.stringify(exportPlanFile(detail.plan), null, 2), `${detail.plan.name}.json`, 'application/json')
-	const deleteReason = isRunning ? 'The plan is running' : undefined
+	const createNew = () => void create(newPlan(`Plan ${state.plans.length + 1}`, settingsFromProfile(profile, slotNames())))
+	const importNew = () => fileRef.current?.click()
 
+	// Actions of the plan's menu: on a phone also New and Import, whose place beside the list is gone.
 	const planItems: ContextMenuItem[] = [
-		{ label: 'Duplicate', onSelect: duplicate },
-		{ label: 'Export', onSelect: exportFile },
-		{ label: 'Delete', onSelect: () => setDeleting(true), disabledReason: deleteReason },
+		...(narrow
+			? [
+					{ label: 'New plan', onSelect: createNew },
+					{ label: 'Import a plan', onSelect: importNew },
+				]
+			: []),
+		...(detail
+			? [
+					{ label: 'Duplicate', onSelect: () => void create(duplicatePlan(detail.plan, `${detail.plan.name} copy`)) },
+					{ label: 'Export', onSelect: () => downloadText(JSON.stringify(exportPlanFile(detail.plan), null, 2), `${detail.plan.name}.json`, 'application/json') },
+					{ label: 'Delete', onSelect: () => setDeleting(true), disabledReason: isRunning ? 'The plan is running' : undefined },
+				]
+			: []),
 	]
+
+	// Opens the plan's menu under the control pressed.
+	function openMenu(event: { readonly currentTarget: HTMLElement }) {
+		const box = event.currentTarget.getBoundingClientRect()
+		setMenu({ x: box.left, y: box.bottom + 4 })
+	}
 
 	const actions = (
 		<>
 			{detail && (
 				<>
-					<Button disabled={!dirty} title="Save (Ctrl+S)" onClick={() => void save()}>
+					<Button disabled={!dirty} title={dirty ? 'Save (Ctrl+S)' : 'No edits to save'} onClick={() => void save()}>
 						Save
 					</Button>
-					<ConfirmButton title={`Discard the edits of ${detail.plan.name}?`} message="The plan goes back to how it was last saved." confirmLabel="Discard" destructive disabled={!dirty} onConfirm={() => take(detail)}>
+					<ConfirmButton title={`Discard the edits of ${detail.plan.name}?`} message="The plan goes back to how it was last saved." confirmLabel="Discard" destructive disabled={!dirty} tooltip={dirty ? undefined : 'No edits to revert'} onConfirm={() => take(detail)}>
 						Revert
 					</ConfirmButton>
 				</>
 			)}
 			{narrow ? (
-				<>
-					<Button variant="secondary" onClick={createNew}>
-						New
-					</Button>
-					<Button variant="secondary" onClick={() => fileRef.current?.click()}>
-						Import
-					</Button>
-					{detail && (
-						<>
-							<Button variant="secondary" onClick={duplicate}>
-								Duplicate
-							</Button>
-							<Button variant="secondary" onClick={exportFile}>
-								Export
-							</Button>
-							<Button variant="danger" disabled={isRunning} title={deleteReason} onClick={() => setDeleting(true)}>
-								Delete
-							</Button>
-						</>
-					)}
-				</>
+				<Button variant="secondary" onClick={openMenu}>
+					Plan actions
+				</Button>
 			) : (
-				detail && (
-					<IconButton
-						icon="more"
-						label={`Actions of ${detail.plan.name}`}
-						pressed={menu !== undefined}
-						onClick={(e) => {
-							const box = e.currentTarget.getBoundingClientRect()
-							setMenu({ x: box.left, y: box.bottom + 4 })
-						}}
-					/>
-				)
+				detail && <IconButton icon="more" label={`Actions of ${detail.plan.name}`} pressed={menu !== undefined} onClick={openMenu} />
 			)}
 		</>
 	)
 
 	const views = detail && <SegmentedControl options={['plan', 'progress'] as const} value={view} format={(value) => VIEW_LABELS[value]} onChange={setView} />
-	const context = narrow ? (
+	const context = (
 		<>
-			{planId !== undefined && state.plans.length > 0 && <Select options={state.plans.map((plan) => plan.id)} value={planId} format={(id) => state.plans.find((plan) => plan.id === id)?.name ?? 'Plan'} onChange={(id) => open(id)} title="Plan shown" />}
+			{narrow && planId !== undefined && state.plans.length > 0 && <Select options={state.plans.map((plan) => plan.id)} value={planId} format={(id) => state.plans.find((plan) => plan.id === id)?.name ?? 'Plan'} onChange={(id) => open(id)} title="Plan shown" />}
 			{views}
+			{!panel.docked && !panel.open && detail && (
+				<Button variant="secondary" onClick={() => panel.setOpen(true)}>
+					Run
+				</Button>
+			)}
 		</>
-	) : (
-		views
 	)
 
 	return (
-		<WorkspaceLayout
-			workspace="sequencer"
-			title="Sequencer"
-			context={context}
-			actions={actions}
-			panel={{ title: 'Run', aside: dirty ? <StatusBadge tone="warning" label="Unsaved" /> : undefined, content: <RunPanel detail={detail} dirty={dirty} onShowTarget={showTarget} onShowPlan={() => setView('plan')} onShowProgress={() => setView('progress')} /> }}
-		>
+		<WorkspaceLayout workspace="sequencer" title="Sequencer" context={context} actions={actions} panelState={panel} panel={{ title: 'Run', content: <RunPanel detail={detail} dirty={dirty} onShowTarget={showTarget} onShowSection={showSection} onShowProgress={() => setView('progress')} /> }}>
 			<div className="flex h-full min-h-0">
 				{!narrow && (
 					<div className="flex w-56 flex-none flex-col border-r border-line-100">
@@ -271,7 +282,7 @@ export function SequencerWorkspace() {
 							<Button variant="secondary" className="flex-1" onClick={createNew}>
 								New
 							</Button>
-							<Button variant="secondary" className="flex-1" onClick={() => fileRef.current?.click()}>
+							<Button variant="secondary" className="flex-1" onClick={importNew}>
 								Import
 							</Button>
 						</div>
@@ -286,7 +297,7 @@ export function SequencerWorkspace() {
 						</div>
 					</div>
 				)}
-				<div className="flex min-h-0 min-w-0 flex-1 flex-col" onKeyDown={saveKey}>
+				<div className="flex min-h-0 min-w-0 flex-1 flex-col">
 					{!draft || !detail ? (
 						<EmptyState
 							title={state.plans.length === 0 ? 'No plan' : 'Loading the plan…'}
@@ -307,7 +318,17 @@ export function SequencerWorkspace() {
 								</div>
 							)}
 							{view === 'plan' ? (
-								<PlanEditor key={detail.plan.id} plan={draft} onChange={setDraft} windows={state.windows[detail.plan.id]} filters={wheelNames()} focus={focus} profileName={profile.name} onCopySettings={() => setDraft({ ...draft, settings: settingsFromProfile(profile, wheelNames()) })} />
+								<PlanEditor
+									key={detail.plan.id}
+									plan={draft}
+									onChange={setDraft}
+									windows={state.windows[detail.plan.id]}
+									filters={slotNames()}
+									focus={focus}
+									profileName={profile.name}
+									onCopySettings={() => setDraft({ ...draft, settings: settingsFromProfile(profile, slotNames()) })}
+									ditherVariants={() => dithersFromProfile(profile)}
+								/>
 							) : (
 								<ProgressView detail={detail} />
 							)}
@@ -327,7 +348,7 @@ export function SequencerWorkspace() {
 				}}
 			/>
 			<ContextMenu at={menu} title={detail?.plan.name} items={planItems} onClose={() => setMenu(undefined)} />
-			<Modal open={deleting} onClose={() => setDeleting(false)} title={`Delete ${detail?.plan.name ?? 'the plan'}?`}>
+			<Modal open={deleting} onClose={() => setDeleting(false)} title={`Delete ${detail?.plan.name ?? 'the plan'}?`} className="max-w-md">
 				<p className="m-0">The plan is deleted with its progress{summary && summary.acquired > 0 ? `, ${summary.acquired} of ${summary.total} frames` : ''}. The frames on disk and the history of its runs stay.</p>
 				<ModalActions>
 					<Button variant="secondary" data-autofocus onClick={() => setDeleting(false)}>
@@ -338,7 +359,7 @@ export function SequencerWorkspace() {
 					</Button>
 				</ModalActions>
 			</Modal>
-			<Modal open={losses !== undefined} onClose={() => setLosses(undefined)} title="Drop acquired frames?">
+			<Modal open={losses !== undefined} onClose={() => setLosses(undefined)} title="Drop acquired frames?" className="max-w-md">
 				<p className="m-0">These blocks change their filter, binning, or readout mode, or are deleted, so their frames no longer count. The files on disk stay.</p>
 				<ul className="my-2 pl-5">
 					{losses?.map((loss) => (
@@ -348,7 +369,7 @@ export function SequencerWorkspace() {
 					))}
 				</ul>
 				<ModalActions>
-					<Button variant="secondary" onClick={() => setLosses(undefined)}>
+					<Button variant="secondary" data-autofocus onClick={() => setLosses(undefined)}>
 						Keep editing
 					</Button>
 					<Button variant="danger" onClick={() => void save(true)}>
@@ -356,14 +377,12 @@ export function SequencerWorkspace() {
 					</Button>
 				</ModalActions>
 			</Modal>
-			<Modal open={leaving !== undefined} onClose={() => setLeaving(undefined)} title={`Discard the edits of ${detail?.plan.name ?? 'the plan'}?`}>
+			<Modal open={leaving !== undefined} onClose={() => setLeaving(undefined)} title={`Discard the edits of ${detail?.plan.name ?? 'the plan'}?`} className="max-w-md">
 				<p className="m-0">The edits were not saved. Leaving discards them, unless you save them first.</p>
 				<ModalActions>
-					<Button variant="secondary" onClick={() => setLeaving(undefined)}>
-						Keep editing
-					</Button>
 					<Button
-						variant="danger"
+						variant="secondary"
+						className="mr-auto text-danger"
 						onClick={() => {
 							const proceed = leaving
 							setLeaving(undefined)
@@ -372,6 +391,9 @@ export function SequencerWorkspace() {
 						}}
 					>
 						Discard
+					</Button>
+					<Button variant="secondary" data-autofocus onClick={() => setLeaving(undefined)}>
+						Keep editing
 					</Button>
 					<Button
 						variant="primary"

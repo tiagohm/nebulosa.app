@@ -1,9 +1,9 @@
-import type { SequencerBlock, SequencerNightWindows, SequencerOrdering, SequencerPlan, SequencerPolicies, SequencerTarget } from 'api'
+import type { SequencerBlock, SequencerDither, SequencerNightWindows, SequencerOrdering, SequencerPlan, SequencerPolicies, SequencerTarget } from 'api'
 import { cn } from 'cn'
 import { DEG2RAD, RAD2DEG } from 'nebulosa/src/core/constants'
 import { formatDEC, formatRA, parseAngle } from 'nebulosa/src/math/units/angle'
-import { type DragEvent, type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from 'react'
-import { formatDuration, formatSpan } from '../format'
+import { type DragEvent, type KeyboardEvent, type MouseEvent, type RefObject, useEffect, useRef, useState } from 'react'
+import { formatSpan } from '../format'
 import { useActiveTimeZone } from '../location/useLocation'
 import { collapsibleSections, setSectionOpen } from '../shell/collapsible'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
@@ -16,20 +16,28 @@ import { ContextMenu, type ContextMenuItem } from '../ui/ContextMenu'
 import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
-import { NumberInput } from '../ui/NumberInput'
+import { SectionHeading } from '../ui/SectionHeading'
 import { Select } from '../ui/Select'
 import { TONE_TEXT } from '../ui/StatusBadge'
 import { Cell, Row, Table } from '../ui/Table'
 import { TextInput } from '../ui/TextInput'
+import { useNow } from '../useNow'
+import { NightTimeline } from './NightTimeline'
 import { duplicateBlock, duplicateTarget, insertBlock, insertTarget, moveBlock, moveItem, newBlock, newTarget, plannedSecondsOf, removeBlock, removeTarget, updateBlock, updateTarget } from './plan'
+import { formatNightDuration } from './sequencer'
+import { type DitherKind, ditherKind } from './settings'
 
-// Editor of a plan of the Sequencer: what the night does at its start and its end, its targets with their windows tonight
-// and whether the exposure they ask fits them, their arrival steps, their order mode, and their blocks, the triggers and
-// the policies of the run, and the settings of the tools. It edits the draft it is given and reports every change; saving
-// is its caller's. Progress never shows here: the Progress view follows it. Targets and blocks reorder by dragging a
-// target, with Alt+Arrow on a focused row, or from the menu of the row, which also duplicates and deletes it. Blocks are
-// a table where the editor is wide enough, else one line each that opens its form. A filter is chosen among the slot
-// names of the setup's wheel when they are known. Angles are kept in radians and shown in degrees, local times as HH:mm.
+// Editor of a plan of the Sequencer, in the order of the night and then by tool: its name and notes, with Copy from
+// profile; what the night does at its start (the cooling temperature beside its switch); its targets on the night drawn
+// as a timeline, each with its window tonight and whether the exposure it asks fits it, its arrival steps, its order
+// mode, and its blocks; what the night does at its end (the warming temperature beside its switch); then each tool with
+// its trigger and its settings together (Auto Focus, the meridian flip, guiding, dithering, centering, capture), the
+// settings of a trigger that is off folded away; and the policies of the run. It edits the draft it is given and
+// reports every change; saving is its caller's. Progress never shows here: the Progress view follows it. Targets and
+// blocks reorder by dragging a target, with Alt+Arrow on a focused row, or from the menu of the row, which also
+// duplicates and deletes it. Blocks are a table where the editor is wide enough, else one line each that opens its form.
+// A filter is chosen among the slots of the setup's wheel when it is known. Angles are kept in radians and shown in
+// degrees, local times as HH:mm.
 
 // Words of each order mode.
 const ORDERING_LABELS: Readonly<Record<SequencerOrdering, string>> = { sequential: 'Sequential', roundRobin: 'Round-robin', balanced: 'Balanced' }
@@ -44,17 +52,22 @@ const ORDERING_TEXT: Readonly<Record<SequencerOrdering, string>> = {
 // Words of each policy after a failed target.
 const FAILURE_LABELS: Readonly<Record<SequencerPolicies['onTargetFailure'], string>> = { nextTarget: 'Go to the next target', endNight: 'End the night' }
 
-// Narrowest width of the editor's content, in CSS pixels, at which the blocks of a target are a table; narrower, each
-// block is one line that opens its form.
-const BLOCK_TABLE_WIDTH = 780
+// Words of each way of dithering.
+const DITHER_LABELS: Readonly<Record<DitherKind, string>> = { guided: 'Through guiding', slew: 'Slewing the mount', pulse: 'Guide pulses to the mount' }
 
-// Block or target the editor is asked to show, such as the one a problem of a validation is about; at tells apart two
-// asks of the same one (Unix milliseconds).
-export interface PlanEditorFocus {
-	readonly targetId: string
-	readonly blockId?: string
-	readonly at: number
-}
+// Narrowest width of the editor's content at which the blocks of a target are a table, in CSS pixels: the widths of its
+// columns, at 14 px to the rem, with the room of its frame; without the Batch column of a sequential target, narrower.
+const BLOCK_TABLE_WIDTH = { withBatch: 880, withoutBatch: 810 } as const
+
+// Section of the editor a caller can ask to show, such as the one the remedy of a problem is made in.
+export type PlanSection = 'dither'
+
+// Section, or target and block of it, the editor is asked to show; at tells apart two asks of the same one (Unix
+// milliseconds).
+export type PlanEditorFocus = { readonly section: PlanSection; readonly at: number } | { readonly targetId: string; readonly blockId?: string; readonly at: number }
+
+// Id of the collapsible section of each section a caller can ask to show.
+const SECTION_IDS: Readonly<Record<PlanSection, string>> = { dither: 'sequencer.dither' }
 
 interface PlanEditorProps {
 	// Draft of the plan.
@@ -65,26 +78,41 @@ interface PlanEditorProps {
 	readonly windows?: SequencerNightWindows
 	// Slot names of the setup's wheel, which the filters of the blocks are chosen among; absent when they are not known.
 	readonly filters?: readonly string[]
-	// Target, and block of it, to show; absent for the editor's own choice.
+	// Section, or target and block, to show; absent for the editor's own choice.
 	readonly focus?: PlanEditorFocus
 	// Name of the active profile, whose forms Copy from profile reads.
 	readonly profileName: string
 	// Fills the settings from the forms of the active profile.
 	readonly onCopySettings: () => void
+	// Returns the dither of each kind from the forms of the active profile, which choosing a kind takes.
+	readonly ditherVariants: () => Readonly<Record<DitherKind, SequencerDither>>
 }
 
 // Editor of a plan.
-export function PlanEditor({ plan, onChange, windows, filters, focus, profileName, onCopySettings }: PlanEditorProps) {
+export function PlanEditor({ plan, onChange, windows, filters, focus, profileName, onCopySettings, ditherVariants }: PlanEditorProps) {
 	const [selected, setSelected] = useState<string | undefined>(plan.targets[0]?.id)
 	const target = plan.targets.find((each) => each.id === selected) ?? plan.targets[0]
 	const detailRef = useRef<HTMLDivElement>(null)
+	const ditherRef = useRef<HTMLDivElement>(null)
 	const [frame, width] = useFrameWidth()
-	const { start, end, triggers, policies } = plan
+	const zone = useActiveTimeZone()
+	const now = useNow(true, 60_000)
+	const { start, end, triggers, policies, settings } = plan
+	const { capture, autoFocus: focusSettings, centering, guiding, dither, flip, cooling, warming } = settings
 	const autoFocus = triggers.autoFocus
+	const set = (patch: Partial<SequencerPlan['settings']>) => onChange({ ...plan, settings: { ...settings, ...patch } })
+	const sectionRefs: Readonly<Record<PlanSection, RefObject<HTMLDivElement | null>>> = { dither: ditherRef }
 
-	// Shows the target asked for, opening its section and scrolling its detail into view.
+	// Shows what was asked for: a section, opened and scrolled into view, or a target, its section opened and its detail
+	// scrolled into view.
 	useEffect(() => {
 		if (!focus) return
+		if ('section' in focus) {
+			setSectionOpen(collapsibleSections, SECTION_IDS[focus.section], true)
+			const ref = sectionRefs[focus.section]
+			requestAnimationFrame(() => ref.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+			return
+		}
 		setSectionOpen(collapsibleSections, 'sequencer.targets', true)
 		setSelected(focus.targetId)
 		requestAnimationFrame(() => detailRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
@@ -92,7 +120,23 @@ export function PlanEditor({ plan, onChange, windows, filters, focus, profileNam
 
 	return (
 		<div ref={frame} className="flex min-h-0 flex-1 flex-col overflow-auto">
-			<CollapsibleSection id="sequencer.plan" title="Plan" heading="h2" summary={plan.name}>
+			<CollapsibleSection
+				id="sequencer.plan"
+				title="Plan"
+				heading="h2"
+				summary={plan.name}
+				actions={
+					<ConfirmButton
+						title={`Replace the settings with those of ${profileName}?`}
+						message="Every setting of the tools of the plan (Auto Focus, guiding, dithering, centering, capture, the flip, the temperatures, the flats) is copied again from the forms of the profile; the edits made here are lost."
+						confirmLabel="Replace"
+						destructive
+						onConfirm={onCopySettings}
+					>
+						Copy from profile
+					</ConfirmButton>
+				}
+			>
 				<TextInput label="Name" value={plan.name} onChange={(e) => onChange({ ...plan, name: e.currentTarget.value })} />
 				<TextInput label="Notes" value={plan.notes ?? ''} onChange={(e) => onChange({ ...plan, notes: e.currentTarget.value || undefined })} />
 			</CollapsibleSection>
@@ -118,13 +162,21 @@ export function PlanEditor({ plan, onChange, windows, filters, focus, profileNam
 					<Checkbox label="Open the cover" checked={start.openCover} onChange={(openCover) => onChange({ ...plan, start: { ...start, openCover } })} />
 					<Checkbox label="Temperature compensation" checked={start.temperatureCompensation} onChange={(temperatureCompensation) => onChange({ ...plan, start: { ...start, temperatureCompensation } })} />
 				</div>
+				{start.cool && (
+					<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
+						<NumberField label="Cool the camera to" suffix="°C" required value={cooling.target} min={-60} max={30} onChange={(target) => target !== undefined && set({ cooling: { ...cooling, target } })} />
+					</div>
+				)}
 			</CollapsibleSection>
 
 			<CollapsibleSection id="sequencer.targets" title="Targets" heading="h2" summary={`${plan.targets.filter((each) => each.enabled).length} of ${plan.targets.length} enabled`}>
-				<TargetList plan={plan} selected={target?.id} onSelect={setSelected} onChange={onChange} windows={windows} />
+				{windows && plan.targets.length > 0 && (
+					<NightTimeline windows={windows} lanes={plan.targets.map((each) => ({ id: each.id, name: each.name, window: windows.targets.find((night) => night.targetId === each.id)?.window, state: each.enabled ? 'planned' : 'off' }))} zone={zone} now={now} startAt={windows.startAt} />
+				)}
+				<TargetList plan={plan} selected={target?.id} onSelect={setSelected} onChange={onChange} windows={windows} zone={zone} />
 				{target && (
 					<div ref={detailRef} className="scroll-mt-2">
-						<TargetDetail key={target.id} target={target} onChange={(patch) => onChange(updateTarget(plan, target.id, patch))} plan={plan} onPlanChange={onChange} filters={filters} highlight={focus?.targetId === target.id ? focus.blockId : undefined} table={width >= BLOCK_TABLE_WIDTH} />
+						<TargetDetail key={target.id} target={target} onChange={(patch) => onChange(updateTarget(plan, target.id, patch))} plan={plan} onPlanChange={onChange} filters={filters} highlight={focus && 'targetId' in focus && focus.targetId === target.id ? focus.blockId : undefined} width={width} />
 					</div>
 				)}
 			</CollapsibleSection>
@@ -133,36 +185,87 @@ export function PlanEditor({ plan, onChange, windows, filters, focus, profileNam
 				<div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-4 gap-y-1">
 					<Checkbox label="Park the mount" checked={end.park} onChange={(park) => onChange({ ...plan, end: { ...end, park } })} />
 					<Checkbox label="Close the dome or roof" checked={end.closeDome} onChange={(closeDome) => onChange({ ...plan, end: { ...end, closeDome } })} />
-					<Checkbox label="Matched flats" title="Takes flats with the filters, binning, and settings of the lights of the run, after closing the dome" checked={end.matchedFlats} onChange={(matchedFlats) => onChange({ ...plan, end: { ...end, matchedFlats } })} />
+					<Checkbox label="Matched flats" checked={end.matchedFlats} onChange={(matchedFlats) => onChange({ ...plan, end: { ...end, matchedFlats } })} />
 					<Checkbox label="Close the cover" checked={end.closeCover} onChange={(closeCover) => onChange({ ...plan, end: { ...end, closeCover } })} />
 					<Checkbox label="Warm the camera" checked={end.warm} onChange={(warm) => onChange({ ...plan, end: { ...end, warm } })} />
 				</div>
+				{end.warm && (
+					<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
+						<NumberField label="Warm the camera to" suffix="°C" required value={warming.target} min={-30} max={40} onChange={(target) => target !== undefined && set({ warming: { ...warming, target } })} />
+					</div>
+				)}
+				{end.matchedFlats && <Notice>Matched flats are taken after the dome closes, with the filters, binning, and settings of the lights of the run; the flat settings name {settings.flats.filters.length === 0 ? 'no filter' : settings.flats.filters.map((filter) => filter.filter).join(', ')}.</Notice>}
 			</CollapsibleSection>
 
-			<CollapsibleSection id="sequencer.triggers" title="Triggers" heading="h2">
+			<CollapsibleSection id="sequencer.autofocus" title="Auto Focus" heading="h2">
 				<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
 					<NumberField label="Auto Focus every" suffix="frames" placeholder="Never" integer value={autoFocus.afterFrames} min={1} max={1000} onChange={(afterFrames) => onChange({ ...plan, triggers: { ...triggers, autoFocus: { ...autoFocus, afterFrames } } })} />
 					<NumberField label="Auto Focus after" suffix="min" placeholder="Never" integer value={autoFocus.afterMinutes} min={1} max={600} onChange={(afterMinutes) => onChange({ ...plan, triggers: { ...triggers, autoFocus: { ...autoFocus, afterMinutes } } })} />
 					<NumberField label="Auto Focus at a drift of" suffix="°C" placeholder="Never" value={autoFocus.afterTemperatureDelta} min={0.1} max={20} step={0.1} onChange={(afterTemperatureDelta) => onChange({ ...plan, triggers: { ...triggers, autoFocus: { ...autoFocus, afterTemperatureDelta } } })} />
 				</div>
-				<div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-4 gap-y-1">
-					<Checkbox label="Auto Focus after the flip" title="After a meridian flip that did not refocus itself" checked={autoFocus.afterFlip} onChange={(afterFlip) => onChange({ ...plan, triggers: { ...triggers, autoFocus: { ...autoFocus, afterFlip } } })} />
-					<Checkbox label="Auto Focus on first use of each filter" checked={autoFocus.firstUseOfEachFilter} title="Used only when the setup has no focus offsets" onChange={(firstUseOfEachFilter) => onChange({ ...plan, triggers: { ...triggers, autoFocus: { ...autoFocus, firstUseOfEachFilter } } })} />
-					<Checkbox label="Meridian flip" checked={triggers.meridianFlip} onChange={(meridianFlip) => onChange({ ...plan, triggers: { ...triggers, meridianFlip } })} />
-					<Checkbox label="Restore guiding" title="Starts guiding again when the guide star is lost" checked={triggers.restoreGuiding} onChange={(restoreGuiding) => onChange({ ...plan, triggers: { ...triggers, restoreGuiding } })} />
-					<Checkbox label="Dither" title="Dithers between light frames, as the Settings section says" checked={triggers.dither} onChange={(dither) => onChange({ ...plan, triggers: { ...triggers, dither } })} />
+				<div className="flex flex-col gap-1">
+					<Checkbox label="Auto Focus on first use of each filter" checked={autoFocus.firstUseOfEachFilter} onChange={(firstUseOfEachFilter) => onChange({ ...plan, triggers: { ...triggers, autoFocus: { ...autoFocus, firstUseOfEachFilter } } })} />
+					<Notice>Used only when the setup has no focus offsets.</Notice>
 				</div>
+				<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
+					<NumberField label="Exposure" suffix="s" required value={focusSettings.capture.exposureTime} min={0.001} max={600} onChange={(exposureTime) => exposureTime !== undefined && set({ autoFocus: { ...focusSettings, capture: { ...focusSettings.capture, exposureTime } } })} />
+					<NumberField label="Step size" suffix="steps" required integer value={focusSettings.stepSize} min={1} max={100000} onChange={(stepSize) => stepSize !== undefined && set({ autoFocus: { ...focusSettings, stepSize } })} />
+					<NumberField label="Steps per side" required integer value={focusSettings.initialOffsetSteps} min={1} max={20} onChange={(initialOffsetSteps) => initialOffsetSteps !== undefined && set({ autoFocus: { ...focusSettings, initialOffsetSteps } })} />
+				</div>
+			</CollapsibleSection>
+
+			<CollapsibleSection id="sequencer.flip" title="Meridian flip" heading="h2">
+				<Checkbox label="Flip at the meridian" checked={triggers.meridianFlip} onChange={(meridianFlip) => onChange({ ...plan, triggers: { ...triggers, meridianFlip } })} />
+				{triggers.meridianFlip && (
+					<div className="flex flex-col gap-1">
+						<Checkbox label="Recenter after the flip" checked={flip.recenterAfterFlip} onChange={(recenterAfterFlip) => set({ flip: { ...flip, recenterAfterFlip } })} />
+						<Checkbox label="Auto Focus inside the flip" checked={flip.autofocusAfterFlip} onChange={(autofocusAfterFlip) => set({ flip: { ...flip, autofocusAfterFlip } })} />
+						<Checkbox label="Auto Focus after a flip that did not refocus" checked={autoFocus.afterFlip} onChange={(afterFlip) => onChange({ ...plan, triggers: { ...triggers, autoFocus: { ...autoFocus, afterFlip } } })} />
+						<Checkbox label="Go on after an inferred flip" checked={flip.allowInferredAutoResume} onChange={(allowInferredAutoResume) => set({ flip: { ...flip, allowInferredAutoResume } })} />
+						<Notice>{flip.allowInferredAutoResume ? 'A flip the mount did not confirm, only inferred from its pier side or a plate solve, lets the frames go on unattended.' : 'A flip the mount did not confirm, only inferred, holds the frames until you look; the night does not go on by itself.'}</Notice>
+					</div>
+				)}
+			</CollapsibleSection>
+
+			<CollapsibleSection id="sequencer.guiding" title="Guiding" heading="h2">
+				<Checkbox label="Restore guiding when the star is lost" checked={triggers.restoreGuiding} onChange={(restoreGuiding) => onChange({ ...plan, triggers: { ...triggers, restoreGuiding } })} />
+				<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
+					<NumberField label="Guide exposure" suffix="ms" required integer value={guiding.exposure} min={10} max={60000} onChange={(exposure) => exposure !== undefined && set({ guiding: { ...guiding, exposure } })} />
+				</div>
+			</CollapsibleSection>
+
+			<div ref={ditherRef} className="scroll-mt-2">
+				<CollapsibleSection id="sequencer.dither" title="Dither" heading="h2">
+					<Checkbox label="Dither between light frames" checked={triggers.dither} onChange={(on) => onChange({ ...plan, triggers: { ...triggers, dither: on } })} />
+					{triggers.dither && (
+						<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
+							<Select label="Dither by" options={['guided', 'slew', 'pulse'] as const} value={ditherKind(dither)} format={(kind) => DITHER_LABELS[kind]} onChange={(kind) => set({ dither: { ...ditherVariants()[kind], everyFrames: dither.everyFrames } })} />
+							<NumberField label="Dither every" suffix="frames" required integer value={dither.everyFrames} min={1} max={100} onChange={(everyFrames) => everyFrames !== undefined && set({ dither: { ...dither, everyFrames } })} />
+						</div>
+					)}
+				</CollapsibleSection>
+			</div>
+
+			<CollapsibleSection id="sequencer.centering" title="Centering" heading="h2" defaultOpen={false}>
+				<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
+					<NumberField label="Exposure" suffix="s" required value={centering.capture.exposureTime} min={0.001} max={600} onChange={(exposureTime) => exposureTime !== undefined && set({ centering: { ...centering, capture: { ...centering.capture, exposureTime } } })} />
+					<NumberField label="Tolerance" suffix="″" required integer value={(centering.tolerance * RAD2DEG * 3600) | 0} min={1} max={3600} onChange={(tolerance) => tolerance !== undefined && set({ centering: { ...centering, tolerance: (tolerance / 3600) * DEG2RAD } })} />
+				</div>
+			</CollapsibleSection>
+
+			<CollapsibleSection id="sequencer.capture" title="Capture" heading="h2" defaultOpen={false}>
+				<TextInput label="Capture directory" value={capture.directory ?? ''} onChange={(e) => set({ capture: { ...capture, directory: e.currentTarget.value || undefined } })} />
+				<TextInput label="File name template" value={capture.filenameTemplate ?? ''} onChange={(e) => set({ capture: { ...capture, filenameTemplate: e.currentTarget.value || undefined } })} />
+				<Checkbox label="Measure frames" checked={capture.measure} onChange={(measure) => set({ capture: { ...capture, measure } })} />
 			</CollapsibleSection>
 
 			<CollapsibleSection id="sequencer.policies" title="Policies" heading="h2">
 				<Select label="When a target fails" options={['nextTarget', 'endNight'] as const} value={policies.onTargetFailure} format={(value) => FAILURE_LABELS[value]} onChange={(onTargetFailure) => onChange({ ...plan, policies: { ...policies, onTargetFailure } })} />
 				<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
-					<NumberInput label="Attempts per step" value={policies.stepAttempts} min={1} max={5} onChange={(stepAttempts) => onChange({ ...plan, policies: { ...policies, stepAttempts } })} />
-					<NumberInput label="Wait for a lost device" suffix="min" value={policies.deviceLossWaitMinutes} min={0} max={60} onChange={(deviceLossWaitMinutes) => onChange({ ...plan, policies: { ...policies, deviceLossWaitMinutes } })} />
+					<NumberField label="Attempts per step" required integer value={policies.stepAttempts} min={1} max={5} onChange={(stepAttempts) => stepAttempts !== undefined && onChange({ ...plan, policies: { ...policies, stepAttempts } })} />
+					<NumberField label="Wait for a lost device" suffix="min" required integer value={policies.deviceLossWaitMinutes} min={0} max={60} onChange={(deviceLossWaitMinutes) => deviceLossWaitMinutes !== undefined && onChange({ ...plan, policies: { ...policies, deviceLossWaitMinutes } })} />
 				</div>
 			</CollapsibleSection>
-
-			<SettingsSection plan={plan} onChange={onChange} profileName={profileName} onCopySettings={onCopySettings} />
 		</div>
 	)
 }
@@ -187,26 +290,38 @@ function reorderKey(event: KeyboardEvent, index: number) {
 	return undefined
 }
 
+// Returns the items of the menu of a row at index of count rows: move it up or down (with the keys that also do it),
+// duplicate it, delete it.
+function rowItems(noun: string, index: number, count: number, move: (from: number, to: number) => void, duplicate: () => void, remove: () => void): ContextMenuItem[] {
+	return [
+		{ label: 'Move up (Alt+↑)', onSelect: () => move(index, index - 1), disabledReason: index === 0 ? `It is the first ${noun}` : undefined },
+		{ label: 'Move down (Alt+↓)', onSelect: () => move(index, index + 1), disabledReason: index === count - 1 ? `It is the last ${noun}` : undefined },
+		{ label: 'Duplicate', onSelect: duplicate },
+		{ label: 'Delete', onSelect: remove },
+	]
+}
+
 interface TargetListProps {
 	readonly plan: SequencerPlan
 	readonly selected?: string
 	readonly onSelect: (targetId: string) => void
 	readonly onChange: (plan: SequencerPlan) => void
 	readonly windows?: SequencerNightWindows
+	// IANA zone the windows are shown in.
+	readonly zone: string
 }
 
-// Targets of a plan in order, each with its enabled switch, its window tonight in words and as a bar of the night, the
-// exposure it asks, in the warning tone when it is longer than its window, and its menu (move, duplicate, delete).
+// Targets of a plan in order, each with its enabled switch, its window tonight, the exposure it asks, in the warning tone
+// when it is longer than its window, and its menu (move, duplicate, delete); the one edited below is marked as chosen.
 // Reordered by dragging, by Alt+Arrow on a focused row, or from its menu.
-function TargetList({ plan, selected, onSelect, onChange, windows }: TargetListProps) {
+function TargetList({ plan, selected, onSelect, onChange, windows, zone }: TargetListProps) {
 	const [dragged, setDragged] = useState<number>()
 	const [menu, setMenu] = useState<RowMenu>()
-	const zone = useActiveTimeZone()
 	const index = menu ? plan.targets.findIndex((each) => each.id === menu.id) : -1
 	const subject = plan.targets[index]
 
 	function move(from: number, to: number) {
-		onChange({ ...plan, targets: moveItem(plan.targets, from, to) })
+		if (to >= 0 && to < plan.targets.length) onChange({ ...plan, targets: moveItem(plan.targets, from, to) })
 	}
 
 	function drop(event: DragEvent, to: number) {
@@ -221,13 +336,15 @@ function TargetList({ plan, selected, onSelect, onChange, windows }: TargetListP
 		onSelect(target.id)
 	}
 
-	const items: ContextMenuItem[] = subject
-		? [
-				{ label: 'Move up', onSelect: () => move(index, index - 1), disabledReason: index === 0 ? 'It is the first target' : undefined },
-				{ label: 'Move down', onSelect: () => move(index, index + 1), disabledReason: index === plan.targets.length - 1 ? 'It is the last target' : undefined },
-				{ label: 'Duplicate', onSelect: () => onChange(insertTarget(plan, duplicateTarget(subject), subject.id)) },
-				{ label: 'Delete', onSelect: () => onChange(removeTarget(plan, subject.id)) },
-			]
+	const items = subject
+		? rowItems(
+				'target',
+				index,
+				plan.targets.length,
+				move,
+				() => onChange(insertTarget(plan, duplicateTarget(subject), subject.id)),
+				() => onChange(removeTarget(plan, subject.id)),
+			)
 		: []
 
 	return (
@@ -236,6 +353,7 @@ function TargetList({ plan, selected, onSelect, onChange, windows }: TargetListP
 				const night = windows?.targets.find((each) => each.targetId === target.id)
 				const planned = plannedSecondsOf(target)
 				const long = night?.window !== undefined && planned * 1000 > night.window.end - night.window.start
+				const chosen = target.id === selected
 				return (
 					<div
 						key={target.id}
@@ -245,31 +363,30 @@ function TargetList({ plan, selected, onSelect, onChange, windows }: TargetListP
 						onDrop={(e) => drop(e, at)}
 						onKeyDown={(e) => {
 							const to = reorderKey(e, at)
-							if (to === undefined || to < 0 || to >= plan.targets.length) return
+							if (to === undefined) return
 							e.preventDefault()
 							move(at, to)
 						}}
-						className={cn('flex items-center gap-2 rounded px-2 py-1', target.id === selected ? 'bg-base-200' : 'hover:bg-base-100')}
+						className={cn('flex items-center gap-2 rounded-md px-2 py-1', chosen ? 'bg-accent-subtle' : 'hover:bg-base-300')}
 					>
 						<span className="flex cursor-grab text-ink-300" title="Drag, or press Alt+↑ or Alt+↓, to reorder">
 							<Icon name="grip" className="size-4" />
 						</span>
 						<Checkbox label={`Enable ${target.name}`} hideLabel checked={target.enabled} onChange={(enabled) => onChange(updateTarget(plan, target.id, { enabled }))} />
 						<button type="button" className="flex min-w-0 flex-1 cursor-pointer flex-col items-start border-0 bg-transparent p-0 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" onClick={() => onSelect(target.id)}>
-							<span className="max-w-full truncate text-ink-100">{target.name}</span>
-							<span className="max-w-full truncate text-xs leading-4 text-ink-300 tabular-nums">
+							<span className={cn('max-w-full truncate', chosen ? 'text-accent' : 'text-ink-100')}>{target.name}</span>
+							<span className="max-w-full truncate text-sm leading-5 text-ink-300 tabular-nums">
 								{!windows ? (
-									`${formatDuration(planned)} of exposure`
+									`${formatNightDuration(planned)} of exposure`
 								) : !night?.window ? (
 									<span className={TONE_TEXT.warning}>No window tonight</span>
 								) : (
 									<>
-										{formatSpan(night.window.start, night.window.end, zone)} · <span className={long ? TONE_TEXT.warning : undefined}>{long ? `needs ${formatDuration(planned)}, longer than its window` : `${formatDuration(planned)} of exposure`}</span>
+										{formatSpan(night.window.start, night.window.end, zone)} · <span className={long ? TONE_TEXT.warning : undefined}>{long ? `needs ${formatNightDuration(planned)}, longer than its window` : `${formatNightDuration(planned)} of exposure`}</span>
 									</>
 								)}
 							</span>
 						</button>
-						{windows && night?.window && <WindowBar windows={windows} start={night.window.start} end={night.window.end} />}
 						<IconButton icon="more" label={`Actions of ${target.name}`} onClick={(e) => setMenu({ id: target.id, at: menuPoint(e) })} />
 					</div>
 				)
@@ -284,26 +401,6 @@ function TargetList({ plan, selected, onSelect, onChange, windows }: TargetListP
 	)
 }
 
-interface WindowBarProps {
-	readonly windows: SequencerNightWindows
-	// Window of the target, Unix milliseconds.
-	readonly start: number
-	readonly end: number
-}
-
-// Bar of the window of a target within the night, the night as its track.
-function WindowBar({ windows, start, end }: WindowBarProps) {
-	const span = windows.end - windows.start
-	const left = ((start - windows.start) / span) * 100
-	const width = ((end - start) / span) * 100
-
-	return (
-		<span className="relative h-1.5 w-20 flex-none rounded bg-base-300 max-sm:hidden">
-			<span className="absolute inset-y-0 rounded bg-ink-200" style={{ left: `${left}%`, width: `${Math.max(1, width)}%` }} />
-		</span>
-	)
-}
-
 interface TargetDetailProps {
 	readonly target: SequencerTarget
 	readonly onChange: (patch: Partial<SequencerTarget>) => void
@@ -312,17 +409,19 @@ interface TargetDetailProps {
 	readonly filters?: readonly string[]
 	// Block to show marked, such as the one a problem is about.
 	readonly highlight?: string
-	// Whether the blocks are a table rather than one line each.
-	readonly table: boolean
+	// Width of the editor's content, CSS pixels, which chooses between the table and the lines of the blocks.
+	readonly width: number
 }
 
-// Detail of a target: its name and coordinates, typed or picked from the sky catalog, its position angle, its window, its
-// arrival steps, its order mode with what it does, and its blocks.
-function TargetDetail({ target, onChange, plan, onPlanChange, filters, highlight, table }: TargetDetailProps) {
+// Detail of a target under its name: its name and coordinates, typed or picked from the sky catalog, its position angle,
+// its window, its arrival steps, and its blocks with their order mode and what it does.
+function TargetDetail({ target, onChange, plan, onPlanChange, filters, highlight, width }: TargetDetailProps) {
 	const { window, onArrival } = target
+	const batched = target.ordering !== 'sequential'
 
 	return (
-		<div className="flex flex-col gap-2 border-t border-line-100 pt-2">
+		<div className="flex flex-col gap-2 border-t border-line-100 pt-3">
+			<SectionHeading className="text-ink-100">{target.name || 'Target'}</SectionHeading>
 			<TextInput label="Name" value={target.name} onChange={(e) => onChange({ name: e.currentTarget.value })} />
 			<CenterSearch onPick={(center, name) => onChange({ name, rightAscension: center.rightAscension, declination: center.declination })} />
 			<div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-2">
@@ -339,6 +438,7 @@ function TargetDetail({ target, onChange, plan, onPlanChange, filters, highlight
 					onChange={(value) => onChange({ orientation: value === undefined ? undefined : { positionAngle: value * DEG2RAD, flipEquivalent: target.orientation?.flipEquivalent ?? true } })}
 				/>
 			</div>
+			<SectionHeading className="pt-2">Window</SectionHeading>
 			<div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-2">
 				<NumberField
 					label="Minimum altitude"
@@ -361,17 +461,19 @@ function TargetDetail({ target, onChange, plan, onPlanChange, filters, highlight
 				<LocalTimeInput label="Not before" value={window.notBefore} onChange={(notBefore) => onChange({ window: { ...window, notBefore } })} />
 				<LocalTimeInput label="Not after" value={window.notAfter} onChange={(notAfter) => onChange({ window: { ...window, notAfter } })} />
 			</div>
+			<Checkbox label="Above the horizon profile of the site" checked={window.horizon} onChange={(horizon) => onChange({ window: { ...window, horizon } })} />
+			<SectionHeading className="pt-2">On arrival</SectionHeading>
 			<div className="flex flex-wrap gap-x-4 gap-y-1">
-				<Checkbox label="Use horizon" title="Keeps the target above the horizon profile of the site" checked={window.horizon} onChange={(horizon) => onChange({ window: { ...window, horizon } })} />
-				<Checkbox label="Center on arrival" checked={onArrival.center} onChange={(center) => onChange({ onArrival: { ...onArrival, center } })} />
-				<Checkbox label="Start guiding on arrival" checked={onArrival.startGuiding} onChange={(startGuiding) => onChange({ onArrival: { ...onArrival, startGuiding } })} />
-				<Checkbox label="Auto Focus on arrival" checked={onArrival.autoFocus} onChange={(autoFocus) => onChange({ onArrival: { ...onArrival, autoFocus } })} />
+				<Checkbox label="Center" checked={onArrival.center} onChange={(center) => onChange({ onArrival: { ...onArrival, center } })} />
+				<Checkbox label="Start guiding" checked={onArrival.startGuiding} onChange={(startGuiding) => onChange({ onArrival: { ...onArrival, startGuiding } })} />
+				<Checkbox label="Auto Focus" checked={onArrival.autoFocus} onChange={(autoFocus) => onChange({ onArrival: { ...onArrival, autoFocus } })} />
 			</div>
+			<SectionHeading className="pt-2">Blocks</SectionHeading>
 			<div className="flex flex-col gap-1">
 				<Select label="Order mode" options={['sequential', 'roundRobin', 'balanced'] as const} value={target.ordering} format={(value) => ORDERING_LABELS[value]} onChange={(ordering) => onChange({ ordering })} />
 				<Notice>{ORDERING_TEXT[target.ordering]}</Notice>
 			</div>
-			<BlockList target={target} plan={plan} onPlanChange={onPlanChange} filters={filters} highlight={highlight} table={table} />
+			<BlockList target={target} plan={plan} onPlanChange={onPlanChange} filters={filters} highlight={highlight} batched={batched} table={width >= (batched ? BLOCK_TABLE_WIDTH.withBatch : BLOCK_TABLE_WIDTH.withoutBatch)} />
 		</div>
 	)
 }
@@ -382,50 +484,44 @@ interface BlockListProps {
 	readonly onPlanChange: (plan: SequencerPlan) => void
 	readonly filters?: readonly string[]
 	readonly highlight?: string
+	// Whether the order mode takes the blocks in batches, which shows their batch.
+	readonly batched: boolean
 	readonly table: boolean
 }
 
-// Columns of the table of the blocks; the numbers aligned to the end, the less common settings explained by a tooltip.
-const BLOCK_COLUMNS = [
-	{ key: 'enabled', label: '', className: 'w-10' },
-	{ key: 'filter', label: 'Filter', className: 'w-36' },
-	{ key: 'exposure', label: 'Exposure', numeric: true, className: 'w-28' },
-	{ key: 'count', label: 'Count', numeric: true, className: 'w-24' },
-	{ key: 'binning', label: 'Bin', numeric: true, className: 'w-18' },
-	{ key: 'gain', label: <span title="Empty leaves the camera's gain">Gain</span>, numeric: true, className: 'w-24' },
-	{ key: 'offset', label: <span title="Empty leaves the camera's offset">Offset</span>, numeric: true, className: 'w-24' },
-	{ key: 'readout', label: <span title="Readout mode of the camera; empty leaves the camera's">Readout</span>, className: 'w-28' },
-	{ key: 'batch', label: <span title="Frames taken per turn in Round-robin and Balanced; Sequential ignores it">Batch</span>, numeric: true, className: 'w-20' },
-	{ key: 'time', label: 'Time', numeric: true, className: 'w-24' },
-	{ key: 'menu', label: '', className: 'w-10' },
-] as const
-
-// Blocks of a target, each with its enabled switch, filter, exposure, count, binning, gain, offset, readout mode, batch,
-// the exposure time it takes in all, and its menu (move, duplicate, delete): a table, or one line each that opens its form.
-// It shows no progress.
-function BlockList({ target, plan, onPlanChange, filters, highlight, table }: BlockListProps) {
+// Blocks of a target, each with its enabled switch, filter, exposure, count, binning, gain, offset, readout mode, its
+// batch when the order mode takes batches, the exposure time it takes in all, and its menu (move, duplicate, delete): a
+// table, or one line each that opens its form. What an empty gain, offset, or readout mode means is said under them. It
+// shows no progress.
+function BlockList({ target, plan, onPlanChange, filters, highlight, batched, table }: BlockListProps) {
 	const [menu, setMenu] = useState<RowMenu>()
 	const [open, setOpen] = useState<string>()
 	const change = (block: SequencerBlock, patch: Partial<SequencerBlock>) => onPlanChange(updateBlock(plan, target.id, block.id, patch))
 	const index = menu ? target.blocks.findIndex((each) => each.id === menu.id) : -1
 	const subject = target.blocks[index]
-	const move = (from: number, to: number) => to >= 0 && to < target.blocks.length && onPlanChange(moveBlock(plan, target.id, from, to))
+
+	function move(from: number, to: number) {
+		if (to >= 0 && to < target.blocks.length) onPlanChange(moveBlock(plan, target.id, from, to))
+	}
+
 	// Opens the form of a block a problem is about.
 	useEffect(() => {
 		if (highlight !== undefined) setOpen(highlight)
 	}, [highlight])
 
-	const items: ContextMenuItem[] = subject
-		? [
-				{ label: 'Move up', onSelect: () => void move(index, index - 1), disabledReason: index === 0 ? 'It is the first block' : undefined },
-				{ label: 'Move down', onSelect: () => void move(index, index + 1), disabledReason: index === target.blocks.length - 1 ? 'It is the last block' : undefined },
-				{ label: 'Duplicate', onSelect: () => onPlanChange(insertBlock(plan, target.id, duplicateBlock(subject), subject.id)) },
-				{ label: 'Delete', onSelect: () => onPlanChange(removeBlock(plan, target.id, subject.id)) },
-			]
+	const items = subject
+		? rowItems(
+				'block',
+				index,
+				target.blocks.length,
+				move,
+				() => onPlanChange(insertBlock(plan, target.id, duplicateBlock(subject), subject.id)),
+				() => onPlanChange(removeBlock(plan, target.id, subject.id)),
+			)
 		: []
 
 	// Moves a block with Alt+Arrow pressed inside its row.
-	const reorder = (event: KeyboardEvent, at: number) => {
+	function reorder(event: KeyboardEvent, at: number) {
 		const to = reorderKey(event, at)
 		if (to === undefined) return
 		event.preventDefault()
@@ -433,6 +529,19 @@ function BlockList({ target, plan, onPlanChange, filters, highlight, table }: Bl
 	}
 
 	const menuButton = (block: SequencerBlock, at: number) => <IconButton icon="more" label={`Actions of block ${at + 1}`} onClick={(e) => setMenu({ id: block.id, at: menuPoint(e) })} />
+	const columns = [
+		{ key: 'enabled', label: '', className: 'w-10' },
+		{ key: 'filter', label: 'Filter', className: 'w-36' },
+		{ key: 'exposure', label: 'Exposure', numeric: true, className: 'w-28' },
+		{ key: 'count', label: 'Count', numeric: true, className: 'w-24' },
+		{ key: 'binning', label: 'Bin', numeric: true, className: 'w-18' },
+		{ key: 'gain', label: 'Gain', numeric: true, className: 'w-24' },
+		{ key: 'offset', label: 'Offset', numeric: true, className: 'w-24' },
+		{ key: 'readout', label: 'Readout', className: 'w-28' },
+		...(batched ? [{ key: 'batch', label: 'Batch', numeric: true, className: 'w-20' }] : []),
+		{ key: 'time', label: 'Time', numeric: true, className: 'w-24' },
+		{ key: 'menu', label: '', className: 'w-10' },
+	]
 
 	return (
 		<div className="flex flex-col gap-2">
@@ -445,7 +554,7 @@ function BlockList({ target, plan, onPlanChange, filters, highlight, table }: Bl
 							if (row instanceof HTMLTableRowElement) reorder(e, row.sectionRowIndex)
 						}}
 					>
-						<Table columns={BLOCK_COLUMNS} className="shrink-0">
+						<Table columns={columns} className="shrink-0">
 							{target.blocks.map((block, at) => (
 								<Row key={block.id} selected={block.id === highlight}>
 									<Cell>
@@ -472,11 +581,13 @@ function BlockList({ target, plan, onPlanChange, filters, highlight, table }: Bl
 									<Cell>
 										<TextInput placeholder="Camera" value={block.readoutMode ?? ''} clearable={false} className="min-w-0" onChange={(e) => change(block, { readoutMode: e.currentTarget.value === '' ? undefined : e.currentTarget.value })} />
 									</Cell>
-									<Cell>
-										<NumberField label="" required integer value={block.batch} min={1} max={1000} onChange={(batch) => batch !== undefined && change(block, { batch })} />
-									</Cell>
+									{batched && (
+										<Cell>
+											<NumberField label="" required integer value={block.batch} min={1} max={1000} onChange={(batch) => batch !== undefined && change(block, { batch })} />
+										</Cell>
+									)}
 									<Cell numeric className={block.enabled ? 'whitespace-nowrap text-ink-200' : 'whitespace-nowrap text-ink-300'}>
-										{formatDuration(block.count * block.exposure)}
+										{formatNightDuration(block.count * block.exposure)}
 									</Cell>
 									<Cell className="text-right">{menuButton(block, at)}</Cell>
 								</Row>
@@ -495,7 +606,7 @@ function BlockList({ target, plan, onPlanChange, filters, highlight, table }: Bl
 										className={cn('flex min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent', block.enabled ? 'text-ink-100' : 'text-ink-300')}
 									>
 										<Icon name="stepForward" className={cn('size-3.5 flex-none text-ink-300 transition-transform duration-150 motion-reduce:transition-none', open === block.id && 'rotate-90')} />
-										<span className="min-w-0 text-pretty">{blockSentence(block)}</span>
+										<span className="min-w-0 text-pretty">{blockSentence(block, batched)}</span>
 									</button>
 									{menuButton(block, at)}
 								</div>
@@ -508,105 +619,51 @@ function BlockList({ target, plan, onPlanChange, filters, highlight, table }: Bl
 										<NumberField label="Gain" placeholder="Camera" value={block.gain} min={0} max={100000} onChange={(gain) => change(block, { gain })} />
 										<NumberField label="Offset" placeholder="Camera" value={block.offset} min={0} max={100000} onChange={(offset) => change(block, { offset })} />
 										<TextInput label="Readout" placeholder="Camera" value={block.readoutMode ?? ''} clearable={false} className="min-w-0" onChange={(e) => change(block, { readoutMode: e.currentTarget.value === '' ? undefined : e.currentTarget.value })} />
-										<NumberField label="Batch" title="Frames taken per turn in Round-robin and Balanced; Sequential ignores it" required integer value={block.batch} min={1} max={1000} onChange={(batch) => batch !== undefined && change(block, { batch })} />
+										{batched && <NumberField label="Batch" required integer value={block.batch} min={1} max={1000} onChange={(batch) => batch !== undefined && change(block, { batch })} />}
 									</div>
 								)}
 							</li>
 						))}
 					</ul>
 				))}
+			{target.blocks.length > 0 && <Notice>An empty gain, offset, or readout leaves the camera's own.{batched && ' Batch is the frames a block takes in its turn.'}</Notice>}
 			<div>
 				<Button variant="secondary" onClick={() => onPlanChange(insertBlock(plan, target.id, newBlock(target.blocks.at(-1)?.filter)))}>
 					Add block
 				</Button>
 			</div>
-			<ContextMenu at={menu?.at} title={subject ? blockSentence(subject) : undefined} items={items} onClose={() => setMenu(undefined)} />
+			<ContextMenu at={menu?.at} title={subject ? blockSentence(subject, batched) : undefined} items={items} onClose={() => setMenu(undefined)} />
 		</div>
 	)
 }
 
-// Returns a block in one line: "10 × 300 s · Hα · bin 1 · 50 min", with the gain, offset, and readout mode when set.
-function blockSentence(block: SequencerBlock) {
+// Returns a block in one line: "10 × 300 s · Hα · bin 1 · 50 min", with the gain, offset, and readout mode when set, and
+// its batch when the order mode takes batches.
+function blockSentence(block: SequencerBlock, batched: boolean) {
 	const parts = [`${block.count} × ${block.exposure} s`, block.filter ?? 'No filter', `bin ${block.binning}`]
 	if (block.gain !== undefined) parts.push(`gain ${block.gain}`)
 	if (block.offset !== undefined) parts.push(`offset ${block.offset}`)
 	if (block.readoutMode) parts.push(block.readoutMode)
-	parts.push(formatDuration(block.count * block.exposure))
+	if (batched) parts.push(`batches of ${block.batch}`)
+	parts.push(formatNightDuration(block.count * block.exposure))
 	return parts.join(' · ')
 }
 
 interface FilterFieldProps {
 	readonly label?: string
 	readonly block: SequencerBlock
-	// Slot names of the setup's wheel; absent when they are not known, which leaves the name typed.
+	// Name of every slot of the setup's wheel; absent when they are not known, which leaves the name typed.
 	readonly filters?: readonly string[]
 	readonly onChange: (filter: string | undefined) => void
 }
 
-// Filter of a block: one of the slot names of the setup's wheel, or none; the name typed while the names are not known. A
-// name the wheel does not have stays among the choices, so it shows as it is until another is chosen.
+// Filter of a block: one of the slots of the setup's wheel, or none; the name typed while the wheel is not known. A name
+// the wheel does not have stays among the choices, so it shows as it is until another is chosen.
 function FilterField({ label, block, filters, onChange }: FilterFieldProps) {
 	if (!filters) return <TextInput label={label} placeholder="No filter" value={block.filter ?? ''} clearable={false} className="min-w-0" onChange={(e) => onChange(e.currentTarget.value === '' ? undefined : e.currentTarget.value)} />
 	const missing = block.filter !== undefined && !filters.includes(block.filter)
 	const options = ['', ...(missing ? [block.filter] : []), ...filters]
 	return <Select label={label} options={options} value={block.filter ?? ''} format={(value) => (value === '' ? 'No filter' : value === block.filter && missing ? `${value} (not on the wheel)` : value)} onChange={(value) => onChange(value === '' ? undefined : value)} className="min-w-0" />
-}
-
-interface SettingsSectionProps {
-	readonly plan: SequencerPlan
-	readonly onChange: (plan: SequencerPlan) => void
-	readonly profileName: string
-	readonly onCopySettings: () => void
-}
-
-// Settings of the tools of a plan: copied once from the forms of the active profile, then the plan's own, the fields a
-// night most often changes editable here. Copying them again asks first, since it replaces every one.
-function SettingsSection({ plan, onChange, profileName, onCopySettings }: SettingsSectionProps) {
-	const { settings } = plan
-	const { capture, autoFocus, centering, guiding, dither, flip, cooling, warming } = settings
-	const set = (patch: Partial<SequencerPlan['settings']>) => onChange({ ...plan, settings: { ...settings, ...patch } })
-
-	return (
-		<CollapsibleSection
-			id="sequencer.settings"
-			title="Settings"
-			heading="h2"
-			defaultOpen={false}
-			actions={
-				<ConfirmButton title={`Replace the settings with those of ${profileName}?`} message="Every setting of the tools of the plan is copied again from the forms of the profile; the edits made here are lost." confirmLabel="Replace" onConfirm={onCopySettings}>
-					Copy from profile
-				</ConfirmButton>
-			}
-		>
-			<TextInput label="Capture directory" value={capture.directory ?? ''} onChange={(e) => set({ capture: { ...capture, directory: e.currentTarget.value || undefined } })} />
-			<TextInput label="File name template" value={capture.filenameTemplate ?? ''} onChange={(e) => set({ capture: { ...capture, filenameTemplate: e.currentTarget.value || undefined } })} />
-			<Checkbox label="Measure frames" checked={capture.measure} onChange={(measure) => set({ capture: { ...capture, measure } })} />
-			<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
-				<NumberInput label="Auto Focus exposure" suffix="s" value={autoFocus.capture.exposureTime} min={0.001} max={600} onChange={(exposureTime) => set({ autoFocus: { ...autoFocus, capture: { ...autoFocus.capture, exposureTime } } })} />
-				<NumberInput label="Step size" suffix="steps" value={autoFocus.stepSize} min={1} max={100000} onChange={(stepSize) => set({ autoFocus: { ...autoFocus, stepSize } })} />
-				<NumberInput label="Steps per side" value={autoFocus.initialOffsetSteps} min={1} max={20} onChange={(initialOffsetSteps) => set({ autoFocus: { ...autoFocus, initialOffsetSteps } })} />
-				<NumberInput label="Centering exposure" suffix="s" value={centering.capture.exposureTime} min={0.001} max={600} onChange={(exposureTime) => set({ centering: { ...centering, capture: { ...centering.capture, exposureTime } } })} />
-				<NumberInput label="Centering tolerance" suffix="″" value={(centering.tolerance * RAD2DEG * 3600) | 0} min={1} max={3600} onChange={(tolerance) => set({ centering: { ...centering, tolerance: (tolerance / 3600) * DEG2RAD } })} />
-				<NumberInput label="Guide exposure" suffix="ms" value={guiding.exposure} min={10} max={60000} onChange={(exposure) => set({ guiding: { ...guiding, exposure } })} />
-				<NumberInput label="Dither every" suffix="frames" value={dither.everyFrames} min={1} max={100} onChange={(everyFrames) => set({ dither: { ...dither, everyFrames } })} />
-				<NumberInput label="Cooling target" suffix="°C" value={cooling.target} min={-60} max={30} onChange={(target) => set({ cooling: { ...cooling, target } })} />
-				<NumberInput label="Warming target" suffix="°C" value={warming.target} min={-30} max={40} onChange={(target) => set({ warming: { ...warming, target } })} />
-			</div>
-			<div className="flex flex-wrap gap-x-4 gap-y-1">
-				<Checkbox label="Recenter after the flip" checked={flip.recenterAfterFlip} onChange={(recenterAfterFlip) => set({ flip: { ...flip, recenterAfterFlip } })} />
-				<Checkbox label="Auto Focus inside the flip" title="The Meridian Flip Executor focuses after the flip, before the frames go on" checked={flip.autofocusAfterFlip} onChange={(autofocusAfterFlip) => set({ flip: { ...flip, autofocusAfterFlip } })} />
-				<Checkbox
-					label="Go on after an inferred flip"
-					title="A flip the mount did not confirm, only inferred from its pier side or a plate solve, lets the frames go on by themselves; off, the run waits for the operator"
-					checked={flip.allowInferredAutoResume}
-					onChange={(allowInferredAutoResume) => set({ flip: { ...flip, allowInferredAutoResume } })}
-				/>
-			</div>
-			<Notice>
-				Dithers {dither.method === 'guided' ? 'through guiding' : `by moving the mount (${dither.movement})`}; flats for {settings.flats.filters.length === 0 ? 'no filter' : settings.flats.filters.map((filter) => filter.filter).join(', ')}.
-			</Notice>
-		</CollapsibleSection>
-	)
 }
 
 interface NumberFieldProps {
@@ -624,14 +681,12 @@ interface NumberFieldProps {
 	readonly integer?: boolean
 	// Whether the value cannot be absent: an empty field changes nothing, and shows the value again once left.
 	readonly required?: boolean
-	// Tooltip of the field.
-	readonly title?: string
 	readonly onChange: (value: number | undefined) => void
 }
 
-// Compact number field without steppers, right-aligned in tabular figures, applied as it is typed, clamped to its range;
-// an empty field absents the value unless it is required.
-function NumberField({ label, value, min, max, step, suffix, placeholder, integer = false, required = false, title, onChange }: NumberFieldProps) {
+// The one number field of the editor: compact, without steppers, right-aligned in tabular figures, applied as it is
+// typed, clamped to its range; an empty field absents the value unless it is required.
+function NumberField({ label, value, min, max, step, suffix, placeholder, integer = false, required = false, onChange }: NumberFieldProps) {
 	// Shown to a millionth, so a value converted from radians reads as typed.
 	const shown = (input: number | undefined) => (input === undefined ? '' : String(Math.round(input * 1e6) / 1e6))
 	const [text, setText] = useState(shown(value))
@@ -650,7 +705,7 @@ function NumberField({ label, value, min, max, step, suffix, placeholder, intege
 		if (Number.isFinite(parsed)) onChange(Math.min(max, Math.max(min, integer ? Math.round(parsed) : parsed)))
 	}
 
-	return <TextInput label={label || undefined} title={title} inputMode="decimal" step={step} suffix={suffix} placeholder={placeholder} clearable={false} value={text} className="min-w-0" style={{ textAlign: 'right' }} onBlur={() => setText(shown(value))} onChange={(e) => commit(e.currentTarget.value)} />
+	return <TextInput label={label || undefined} inputMode="decimal" step={step} suffix={suffix} placeholder={placeholder} clearable={false} value={text} className="min-w-0" style={{ textAlign: 'right' }} onBlur={() => setText(shown(value))} onChange={(e) => commit(e.currentTarget.value)} />
 }
 
 interface LocalTimeInputProps {

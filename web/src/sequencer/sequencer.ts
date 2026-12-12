@@ -20,6 +20,7 @@ import type {
 } from 'api'
 import { nanoid } from 'nanoid'
 import { proxy } from 'valtio'
+import { formatDuration } from '../format'
 import { type ApiFetch, browserFetch, jsonInit, responseError, responseErrorBody } from '../http'
 import type { StatusTone } from '../ui/StatusBadge'
 
@@ -322,4 +323,12 @@ export function reportHeading(report: Pick<SequencerValidationReport, 'errors' |
 	const counts = [errors > 0 && `${errors} ${errors === 1 ? 'problem' : 'problems'}`, warnings > 0 && `${warnings} ${warnings === 1 ? 'warning' : 'warnings'}`].filter(Boolean).join(', ')
 	if (errors > 0) return `${source === 'start' ? 'Start refused' : 'Validated'} at ${clock} · ${counts}`
 	return warnings > 0 ? `Validated at ${clock} · ${counts}` : `Validated at ${clock}`
+}
+
+// Returns a length of a night, such as an exposure total or a window, in seconds: as formatDuration below 10 min, then in
+// whole minutes ("50 min") and hours and minutes ("1 h 40 min"), the seconds no longer meaning anything at that scale.
+export function formatNightDuration(seconds: number) {
+	if (!Number.isFinite(seconds) || seconds < 600) return formatDuration(seconds)
+	const minutes = Math.round(seconds / 60)
+	return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`
 }

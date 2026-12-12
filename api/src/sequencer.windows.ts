@@ -38,6 +38,13 @@ export interface SequencerNightWindows {
 	// First and last instants of the night.
 	readonly start: number
 	readonly end: number
+	// Part of the night worth drawing: an hour before sunset to an hour after sunrise, or the ends of the night missing one.
+	readonly display: SequencerInterval
+	// Sunset and sunrise, absent when the Sun does not set or rise that night.
+	readonly sunset?: number
+	readonly sunrise?: number
+	// Stretches with the Sun below −18° (astronomical darkness); empty when it never gets that low.
+	readonly darkness: readonly SequencerInterval[]
 	// Instant a run waits for before it opens the observatory (SequencerStart.waitUntil), absent when it waits for nothing;
 	// the end of the night when the Sun never gets low enough.
 	readonly startAt?: number
@@ -109,5 +116,16 @@ export function sequencerNightWindows(plan: Pick<SequencerPlan, 'targets' | 'sta
 		return { targetId: target.id, intervals, ...(window && { window }) }
 	})
 	const startAt = startInstant(night, plan.start.waitUntil, at)
-	return { night: night.night.sun.localDate, start: night.night.sun.start, end: night.night.sun.end, ...(startAt !== undefined && { startAt }), targets }
+	const { sun, display } = night.night
+	return {
+		night: sun.localDate,
+		start: sun.start,
+		end: sun.end,
+		display: { start: display.start, end: display.end },
+		...(sun.sunset !== undefined && { sunset: sun.sunset }),
+		...(sun.sunrise !== undefined && { sunrise: sun.sunrise }),
+		darkness: sun.darkness.map(({ start, end }) => ({ start, end })),
+		...(startAt !== undefined && { startAt }),
+		targets,
+	}
 }

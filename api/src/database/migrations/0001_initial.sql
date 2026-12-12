@@ -1331,6 +1331,7 @@ CREATE TABLE sequencer_progress (
 -- Runs of the Sequencer (SequencerRunStore): one row per run, written at its start and its end. A row still running when
 -- the server starts is recorded as interrupted; nothing resumes it.
 CREATE TABLE sequencer_runs (
+	-- @version 2
 	-- Id of the run.
 	run_id TEXT PRIMARY KEY,
 	-- Plan it ran; NULL once that plan was deleted, its name and revision staying.
@@ -1346,7 +1347,8 @@ CREATE TABLE sequencer_runs (
 	state TEXT NOT NULL CHECK (state IN ('running', 'completed', 'stopped', 'failed', 'endedBySafety', 'interrupted')),
 	-- Why it ended, meant for people; NULL while running and for a completed run.
 	reason TEXT,
-	-- Outcome of each target and the failures with their step and reason (SequencerRunSummary, JSON); NULL while running.
+	-- Outcome of each target with its frames and exposure per filter, and the failures with their step and reason
+	-- (SequencerRunSummary, JSON); NULL while running.
 	summary TEXT CHECK (summary IS NULL OR json_valid(summary)),
 	started_at INTEGER NOT NULL,
 	ended_at INTEGER

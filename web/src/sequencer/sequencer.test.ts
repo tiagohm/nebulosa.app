@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { SequencerPlanDetail, SequencerRunSnapshot } from 'api'
 import { proxy } from 'valtio'
-import { activeRuns, handleSequencerEvent, lastRunOf, reportHeading, runActivity, type SequencerState } from './sequencer'
+import { activeRuns, formatNightDuration, handleSequencerEvent, lastRunOf, reportHeading, runActivity, type SequencerState } from './sequencer'
 
 function state(): SequencerState {
 	return proxy<SequencerState>({ plans: [], details: {}, runs: {}, history: [{ runId: 'old' } as never], windows: {}, loaded: true })
@@ -51,4 +51,10 @@ test('a validation report is headed by what produced it, when, and what it found
 	expect(reportHeading({ errors: [{}] as never, warnings: [] }, 'validate', '20:04')).toBe('Validated at 20:04 · 1 problem')
 	expect(reportHeading({ errors: [], warnings: [{}] as never }, 'validate', '20:04')).toBe('Validated at 20:04 · 1 warning')
 	expect(reportHeading({ errors: [], warnings: [] }, 'start', '20:04')).toBe('Validated at 20:04')
+})
+
+test('a length of the night drops its seconds from ten minutes on', () => {
+	expect(formatNightDuration(45)).toBe('45.0 s')
+	expect(formatNightDuration(3000)).toBe('50 min')
+	expect(formatNightDuration(6000)).toBe('1 h 40 min')
 })

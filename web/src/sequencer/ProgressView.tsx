@@ -1,8 +1,9 @@
-import type { SequencerPlanDetail, SequencerTarget } from 'api'
+import type { SequencerBlock, SequencerPlanDetail, SequencerTarget } from 'api'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { formatDuration, formatZonedDateTime } from '../format'
+import { formatZonedDateTime } from '../format'
 import { useActiveTimeZone } from '../location/useLocation'
+import { useFrameWidth } from '../ui/chart'
 import { ConfirmButton } from '../ui/ConfirmButton'
 import { Notice } from '../ui/Notice'
 import { ProgressBar } from '../ui/ProgressBar'
@@ -11,14 +12,19 @@ import { StatusBadge } from '../ui/StatusBadge'
 import { Cell, Row, Table } from '../ui/Table'
 import { remainingOf } from './plan'
 import { RunReport, StopRunButton } from './RunPanel'
-import { acquiredOf, lastRunOf, RUN_STATE_LABELS, RUN_STATE_TONES, resetProgress, sequencerState } from './sequencer'
+import { acquiredOf, formatNightDuration, lastRunOf, RUN_STATE_LABELS, RUN_STATE_TONES, resetProgress, sequencerState } from './sequencer'
 
-// Progress of a plan of the Sequencer, which a plan that ran opens on: first its latest run, the one going on with its
-// reading and Stop, or the last one with how it ended, each target's outcome, and its failures, read from the history
-// once the server restarted; then the only place the progress of the blocks shows: for each target, each block as its
-// filter, exposure, and binning, with the frames wanted, acquired, and accepted, a bar, and the time of its last frame,
-// totals per target and per plan with the exposure still to take, and the resets of a block, a target, or the whole plan.
-// Updated live while the plan runs, and readable when nothing runs. Times are those of the active site's zone.
+// Progress of a plan of the Sequencer, which a plan that ran opens on, and the report of its runs: first its latest run,
+// the one going on with its reading and Stop, or the last one with how long it lasted, why it ended, each target's
+// outcome and exposure per filter, and its failures, read from the history once the server restarted; then the only
+// place the progress of the blocks shows: for each target, each block as its filter, exposure, and binning, with the
+// frames wanted and acquired (and those rejected, when any was), a bar, and the time of its last frame, totals per
+// target and per plan with the exposure still to take, and the resets of a block, a target, or the whole plan, held while
+// it runs. The bars are in Ember only while the plan runs. Blocks are a table where the view is wide enough, else one
+// line each. Updated live while the plan runs, and readable when nothing runs. Times are those of the active site's zone.
+
+// Narrowest width of the view, in CSS pixels, at which the blocks of a target are a table.
+const BLOCK_TABLE_WIDTH = 600
 
 interface ProgressViewProps {
 	readonly detail: SequencerPlanDetail
@@ -26,11 +32,15 @@ interface ProgressViewProps {
 
 // Progress of a plan.
 export function ProgressView({ detail }: ProgressViewProps) {
+	const state = useSnapshot(sequencerState)
 	const [error, setError] = useState<string>()
+	const [frame, width] = useFrameWidth()
 	const zone = useActiveTimeZone()
 	const progress = new Map(detail.progress.map((entry) => [entry.blockId, entry]))
 	const acquiredBy = acquiredOf(detail)
 	const { plan } = detail
+	const run = lastRunOf(state, plan.id)
+	const live = run !== undefined && 'log' in run && run.endedAt === undefined ? run : undefined
 	let wanted = 0
 	let acquired = 0
 	let left = 0
@@ -50,8 +60,17 @@ export function ProgressView({ detail }: ProgressViewProps) {
 	}
 
 	return (
-		<div className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto p-4 text-sm text-ink-200">
-			<LastRun planId={plan.id} zone={zone} />
+		<div ref={frame} className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto p-4 text-sm text-ink-200">
+			{run && (
+				<section className="flex max-w-xl flex-col gap-3">
+					<div className="flex flex-wrap items-center gap-2">
+						<SectionHeading as="h2">{live ? 'Run' : 'Last run'}</SectionHeading>
+						<StatusBadge tone={RUN_STATE_TONES[run.state]} label={RUN_STATE_LABELS[run.state]} />
+					</div>
+					<RunReport run={run} zone={zone} />
+					{live && <StopRunButton run={live} />}
+				</section>
+			)}
 			<section className="flex flex-col gap-4">
 				<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
 					<SectionHeading as="h2">Progress</SectionHeading>
@@ -59,46 +78,29 @@ export function ProgressView({ detail }: ProgressViewProps) {
 						{acquired} of {wanted} frames
 					</span>
 					<span className="max-w-80 min-w-32 flex-1">
-						<ProgressBar fraction={wanted === 0 ? 0 : acquired / wanted} tone={wanted > 0 && acquired >= wanted ? 'success' : 'accent'} />
+						<ProgressBar fraction={wanted === 0 ? 0 : acquired / wanted} tone={wanted > 0 && acquired >= wanted ? 'success' : live ? 'accent' : 'neutral'} />
 					</span>
-					<span className="text-ink-300 tabular-nums">{left === 0 ? 'Complete' : `${formatDuration(left)} of exposure left`}</span>
+					<span className="text-ink-300 tabular-nums">{left === 0 ? 'Complete' : `${formatNightDuration(left)} of exposure left`}</span>
 					<span className="ml-auto">
-						<ConfirmButton title={`Reset the progress of ${plan.name}?`} message="Every block of the plan starts again from no frame. The frames on disk stay." confirmLabel="Reset" destructive onConfirm={() => void reset()} disabled={detail.progress.length === 0}>
+						<ConfirmButton
+							title={`Reset the progress of ${plan.name}?`}
+							message="Every block of the plan starts again from no frame. The frames on disk stay."
+							confirmLabel="Reset"
+							destructive
+							onConfirm={() => void reset()}
+							disabled={detail.progress.length === 0 || live !== undefined}
+							tooltip={live ? 'The plan is running' : undefined}
+						>
 							Reset progress
 						</ConfirmButton>
 					</span>
 				</div>
 				{error && <Notice error>{error}</Notice>}
 				{plan.targets.map((target) => (
-					<TargetProgress key={target.id} target={target} progress={progress} acquired={acquiredBy} zone={zone} onReset={(blockIds) => void reset(blockIds)} />
+					<TargetProgress key={target.id} target={target} progress={progress} acquired={acquiredBy} zone={zone} running={live !== undefined} table={width === 0 || width >= BLOCK_TABLE_WIDTH} onReset={(blockIds) => void reset(blockIds)} />
 				))}
 			</section>
 		</div>
-	)
-}
-
-interface LastRunProps {
-	readonly planId: string
-	// IANA zone the times are shown in.
-	readonly zone: string
-}
-
-// Latest run of a plan, going on or ended; nothing while the plan never ran.
-function LastRun({ planId, zone }: LastRunProps) {
-	const state = useSnapshot(sequencerState)
-	const run = lastRunOf(state, planId)
-	if (!run) return null
-	const live = 'log' in run && run.endedAt === undefined ? run : undefined
-
-	return (
-		<section className="flex max-w-xl flex-col gap-3">
-			<div className="flex flex-wrap items-center gap-2">
-				<SectionHeading as="h2">{live ? 'Run' : 'Last run'}</SectionHeading>
-				<StatusBadge tone={RUN_STATE_TONES[run.state]} label={RUN_STATE_LABELS[run.state]} />
-			</div>
-			<RunReport run={run} zone={zone} />
-			{live && <StopRunButton run={live} />}
-		</section>
 	)
 }
 
@@ -109,27 +111,35 @@ interface TargetProgressProps {
 	readonly acquired: Readonly<Record<string, number>>
 	// IANA zone the times are shown in.
 	readonly zone: string
+	// Whether the plan runs, which tints the bars and holds the resets.
+	readonly running: boolean
+	// Whether the blocks are a table rather than one line each.
+	readonly table: boolean
 	readonly onReset: (blockIds: readonly string[]) => void
 }
 
 // Columns of the progress of the blocks of a target; the numbers aligned to the end.
-const BLOCK_COLUMNS = [
-	'Filter',
-	{ key: 'exposure', label: 'Exposure', numeric: true },
-	{ key: 'binning', label: 'Bin', numeric: true },
-	{ key: 'acquired', label: 'Acquired', numeric: true },
-	{ key: 'accepted', label: 'Accepted', numeric: true },
-	{ key: 'bar', label: '', className: 'w-32' },
-	'Last frame',
-	{ key: 'reset', label: '' },
-] as const
+const BLOCK_COLUMNS = ['Filter', { key: 'exposure', label: 'Exposure', numeric: true }, { key: 'binning', label: 'Bin', numeric: true }, { key: 'acquired', label: 'Acquired', numeric: true }, { key: 'bar', label: '', className: 'w-32' }, 'Last frame', { key: 'reset', label: '' }] as const
+
+// Returns the frames of a block acquired of those wanted, and those rejected when any was: "3 / 10", "3 / 10 · 1 rejected".
+function framesText(block: SequencerBlock, acquired: number, accepted: number) {
+	return `${acquired} / ${block.count}${accepted < acquired ? ` · ${acquired - accepted} rejected` : ''}`
+}
 
 // Progress of the blocks of a target.
-function TargetProgress({ target, progress, acquired: acquiredBy, zone, onReset }: TargetProgressProps) {
+function TargetProgress({ target, progress, acquired: acquiredBy, zone, running, table, onReset }: TargetProgressProps) {
 	const blocks = target.blocks.filter((block) => block.enabled)
 	const wanted = blocks.reduce((sum, block) => sum + block.count, 0)
 	const acquired = blocks.reduce((sum, block) => sum + Math.min(block.count, progress.get(block.id)?.acquired ?? 0), 0)
 	const { seconds } = remainingOf(target, acquiredBy)
+	const tone = (block: SequencerBlock, count: number) => (count >= block.count ? 'success' : running ? 'accent' : 'neutral')
+
+	// Reset of the progress of a block, held while it has none or the plan runs.
+	const resetBlock = (block: SequencerBlock) => (
+		<ConfirmButton title="Reset the progress of the block?" message="The block starts again from no frame. The frames on disk stay." confirmLabel="Reset" destructive size="sm" onConfirm={() => onReset([block.id])} disabled={!progress.has(block.id) || running}>
+			Reset
+		</ConfirmButton>
+	)
 
 	return (
 		<div className="flex flex-col gap-2">
@@ -138,7 +148,7 @@ function TargetProgress({ target, progress, acquired: acquiredBy, zone, onReset 
 				<span className="tabular-nums">
 					{acquired} of {wanted}
 				</span>
-				<span className="text-ink-300 tabular-nums">{!target.enabled ? 'Disabled' : seconds === 0 ? 'Complete' : `${formatDuration(seconds)} left`}</span>
+				<span className="text-ink-300 tabular-nums">{!target.enabled ? 'Disabled' : seconds === 0 ? 'Complete' : `${formatNightDuration(seconds)} left`}</span>
 				<span className="ml-auto">
 					<ConfirmButton
 						title={`Reset the progress of ${target.name}?`}
@@ -146,41 +156,61 @@ function TargetProgress({ target, progress, acquired: acquiredBy, zone, onReset 
 						confirmLabel="Reset"
 						destructive
 						onConfirm={() => onReset(target.blocks.map((block) => block.id))}
-						disabled={!target.blocks.some((block) => progress.has(block.id))}
+						disabled={!target.blocks.some((block) => progress.has(block.id)) || running}
 					>
 						Reset
 					</ConfirmButton>
 				</span>
 			</div>
-			<Table columns={BLOCK_COLUMNS} className="shrink-0">
-				{target.blocks.map((block) => {
-					const entry = progress.get(block.id)
-					const count = entry?.acquired ?? 0
-					return (
-						<Row key={block.id}>
-							<Cell className={block.enabled ? 'whitespace-nowrap text-ink-100' : 'whitespace-nowrap text-ink-300'}>
-								{block.filter ?? 'No filter'}
-								{!block.enabled && ' · disabled'}
-							</Cell>
-							<Cell numeric>{block.exposure} s</Cell>
-							<Cell numeric>{block.binning}</Cell>
-							<Cell numeric>
-								{count} / {block.count}
-							</Cell>
-							<Cell numeric>{entry?.accepted ?? 0}</Cell>
-							<Cell>
-								<ProgressBar fraction={Math.min(1, count / block.count)} tone={count >= block.count ? 'success' : 'accent'} />
-							</Cell>
-							<Cell className="whitespace-nowrap text-ink-300">{entry ? formatZonedDateTime(entry.updatedAt, zone, false) : 'No frame yet'}</Cell>
-							<Cell className="text-right">
-								<ConfirmButton title="Reset the progress of the block?" message="The block starts again from no frame. The frames on disk stay." confirmLabel="Reset" destructive size="sm" onConfirm={() => onReset([block.id])} disabled={!entry}>
-									Reset
-								</ConfirmButton>
-							</Cell>
-						</Row>
-					)
-				})}
-			</Table>
+			{table ? (
+				<Table columns={BLOCK_COLUMNS} className="shrink-0">
+					{target.blocks.map((block) => {
+						const entry = progress.get(block.id)
+						const count = entry?.acquired ?? 0
+						return (
+							<Row key={block.id}>
+								<Cell className={block.enabled ? 'whitespace-nowrap text-ink-100' : 'whitespace-nowrap text-ink-300'}>
+									{block.filter ?? 'No filter'}
+									{!block.enabled && ' · disabled'}
+								</Cell>
+								<Cell numeric>{block.exposure} s</Cell>
+								<Cell numeric>{block.binning}</Cell>
+								<Cell numeric className="whitespace-nowrap">
+									{framesText(block, count, entry?.accepted ?? 0)}
+								</Cell>
+								<Cell>
+									<ProgressBar fraction={Math.min(1, count / block.count)} tone={tone(block, count)} />
+								</Cell>
+								<Cell className="whitespace-nowrap text-ink-300">{entry ? formatZonedDateTime(entry.updatedAt, zone, false) : 'No frame yet'}</Cell>
+								<Cell className="text-right">{resetBlock(block)}</Cell>
+							</Row>
+						)
+					})}
+				</Table>
+			) : (
+				<ul className="m-0 flex list-none flex-col gap-3 p-0">
+					{target.blocks.map((block) => {
+						const entry = progress.get(block.id)
+						const count = entry?.acquired ?? 0
+						return (
+							<li key={block.id} className="flex flex-col gap-1">
+								<span className="flex flex-wrap items-baseline justify-between gap-x-3 tabular-nums">
+									<span className={block.enabled ? 'text-ink-100' : 'text-ink-300'}>
+										{block.filter ?? 'No filter'} · {block.exposure} s · bin {block.binning}
+										{!block.enabled && ' · disabled'}
+									</span>
+									<span className="ml-auto">{framesText(block, count, entry?.accepted ?? 0)}</span>
+								</span>
+								<ProgressBar fraction={Math.min(1, count / block.count)} tone={tone(block, count)} />
+								<span className="flex items-center justify-between gap-3 text-ink-300 tabular-nums">
+									<span>{entry ? `Last frame ${formatZonedDateTime(entry.updatedAt, zone, false)}` : 'No frame yet'}</span>
+									{resetBlock(block)}
+								</span>
+							</li>
+						)
+					})}
+				</ul>
+			)}
 		</div>
 	)
 }

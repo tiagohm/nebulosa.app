@@ -5,10 +5,11 @@ import { useSnapshot } from 'valtio'
 import { controlRuntime } from '../equipment-control/control'
 import { deviceState, openEquipmentSetup, roleDevice } from '../equipment/equipment'
 import { useWatchedDevices } from '../equipment/useEquipment'
-import { formatClockTime, formatDuration, formatSpan, formatTimeUntil, formatZonedDateTime } from '../format'
+import { formatClockTime, formatSpan, formatTimeUntil, formatZonedDateTime } from '../format'
 import { useActiveSite, useActiveTimeZone } from '../location/useLocation'
 import { activeProfile, activeSetup, profileState } from '../profile/profile'
 import { navigate, routeState } from '../shell/route'
+import { safetyState } from '../tools/safety/safety'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
@@ -21,18 +22,21 @@ import { SectionHeading } from '../ui/SectionHeading'
 import { Select } from '../ui/Select'
 import { StatusBadge, TONE_TEXT } from '../ui/StatusBadge'
 import { useNow } from '../useNow'
+import { NightTimeline, type TimelineLane } from './NightTimeline'
 import { endStepsOf, remainingOf, startStepsOf } from './plan'
-import { acquiredOf, activeRuns, GUIDING_LABELS, GUIDING_TONES, latestRunOf, OUTCOME_LABELS, OUTCOME_TONES, type ReportSource, reportHeading, RUN_STATE_LABELS, RUN_STATE_TONES, sequencerState, startRun, stopRun, validateRun } from './sequencer'
+import type { PlanSection } from './PlanEditor'
+import { acquiredOf, activeRuns, formatNightDuration, GUIDING_LABELS, latestRunOf, OUTCOME_LABELS, OUTCOME_TONES, type ReportSource, reportHeading, RUN_STATE_LABELS, RUN_STATE_TONES, sequencerState, startRun, stopRun, validateRun } from './sequencer'
 import { startRelations } from './start'
 
-// Run panel of the Sequencer: the profile and the site a run of the plan shown starts with (the active ones of the tab),
-// what a run started now would do tonight, Validate and Start with the report of the validation, headed by what produced
-// it and when, each problem with a button to its remedy or to the target it is about, and the acknowledgement it asks
-// for; and, while a run goes on, its monitor: the reading of the block it takes, its step, target, window, guiding, Auto
-// Focus, flips, and frames, its log, and Stop, which asks whether the end of the plan still runs, or aborts the step in
-// flight. A run that ended shows how each target ended and what failed. The runs of other plans going on show below, a
-// selector choosing among them, so a plan of another setup can start while they go on, and the history of the plan's runs
-// after them. A run is the server's: closing the tab changes nothing. The times are those of the active site's zone.
+// Run panel of the Sequencer, the controls of the runs: before a run, the profile and the site it starts with (the active
+// ones of the tab), Tonight (what a run started now would do: the night as a timeline, its start, each target's window
+// and the exposure it still needs, its end, and when the night ends at the latest), Validate and Start with the report of
+// the validation, headed by what produced it and when, each problem with a button to its remedy or to the part of the plan
+// it is about, and the acknowledgement it asks for. While the plan runs: its state, step, block, and guiding, Stop, which
+// says what each way of stopping leaves behind, Tonight with the target taken now and how the ones left ended, and the
+// log. The report of the plan's runs is the Progress view's; the runs of other plans going on show here whole, a selector
+// choosing among them, so a plan of another setup can start while they go on, and the history of the plan's runs after
+// them. A run is the server's: closing the tab changes nothing. Times are those of the active site's zone.
 
 interface RunPanelProps {
 	// Plan shown, as last saved; absent while none is.
@@ -41,17 +45,17 @@ interface RunPanelProps {
 	readonly dirty: boolean
 	// Shows a target of the plan in the editor, and a block of it when given.
 	readonly onShowTarget: (targetId: string, blockId?: string) => void
-	// Shows the editor, for a problem of the plan as a whole.
-	readonly onShowPlan: () => void
+	// Shows a section of the editor.
+	readonly onShowSection: (section: PlanSection) => void
 	// Shows the progress of the plan.
 	readonly onShowProgress: () => void
 }
 
 // Run panel.
-export function RunPanel({ detail, dirty, onShowTarget, onShowPlan, onShowProgress }: RunPanelProps) {
+export function RunPanel({ detail, dirty, onShowTarget, onShowSection, onShowProgress }: RunPanelProps) {
 	const state = useSnapshot(sequencerState)
 	const active = activeRuns(state)
-	// Run of the plan shown: the one going on, else its latest of this server process.
+	// Run of the plan shown going on.
 	const latest = detail && latestRunOf(state, detail.plan.id)
 	const ofPlan = latest?.endedAt === undefined ? latest : undefined
 	// Runs of other plans going on, any of which the selector shows below the plan's own.
@@ -61,18 +65,13 @@ export function RunPanel({ detail, dirty, onShowTarget, onShowPlan, onShowProgre
 
 	return (
 		<div className="flex flex-col gap-4 p-4 text-sm text-ink-200">
-			{ofPlan ? (
-				<RunMonitor run={ofPlan} />
+			{ofPlan && detail ? (
+				<LiveRun run={ofPlan} detail={detail} />
 			) : detail ? (
 				// Keyed by the plan and its revision, so a report and an acknowledgement never outlive the plan they were for.
-				<StartForm key={`${detail.plan.id}:${detail.revision}`} detail={detail} dirty={dirty} onShowTarget={onShowTarget} onShowPlan={onShowPlan} onShowProgress={onShowProgress} />
+				<StartForm key={`${detail.plan.id}:${detail.revision}`} detail={detail} dirty={dirty} onShowTarget={onShowTarget} onShowSection={onShowSection} onShowProgress={onShowProgress} />
 			) : (
 				<p className="m-0">Choose or create a plan.</p>
-			)}
-			{!ofPlan && latest && (
-				<div className="flex flex-col gap-3 border-t border-line-100 pt-4">
-					<RunMonitor run={latest} />
-				</div>
 			)}
 			{other && (
 				<div className="flex flex-col gap-3 border-t border-line-100 pt-4">
@@ -94,7 +93,7 @@ interface StartFormProps {
 	readonly detail: SequencerPlanDetail
 	readonly dirty: boolean
 	readonly onShowTarget: (targetId: string, blockId?: string) => void
-	readonly onShowPlan: () => void
+	readonly onShowSection: (section: PlanSection) => void
 	readonly onShowProgress: () => void
 }
 
@@ -105,14 +104,20 @@ interface ReceivedReport {
 	readonly at: number
 }
 
-// What a run started now would do, Validate and Start of a plan with the active profile and site. The saved plan is
-// validated once shown, and again when the Equipment Setup closes, since its remedies are made there.
-function StartForm({ detail, dirty, onShowTarget, onShowPlan, onShowProgress }: StartFormProps) {
+// Delay before validating again after the devices, Safety, or the site changed, in milliseconds, so a burst of changes
+// (Connect all) validates once.
+const REVALIDATE_DELAY_MS = 1500
+
+// Tonight, Validate, and Start of a plan with the active profile and site. The saved plan is validated once shown, again
+// when the Equipment Setup closes, since most remedies are made there, and again shortly after a device connects or
+// disconnects, Safety arms or disarms, or the site changes, so the report never says Ready about a world that changed.
+function StartForm({ detail, dirty, onShowTarget, onShowSection, onShowProgress }: StartFormProps) {
 	const profile = activeProfile(useSnapshot(profileState))
 	const site = useActiveSite()
 	const watched = useWatchedDevices()
 	const control = useSnapshot(controlRuntime)
 	const { open: setupOpen } = useSnapshot(deviceState)
+	const { arms } = useSnapshot(safetyState)
 	const zone = useActiveTimeZone()
 	const [received, setReceived] = useState<ReceivedReport>()
 	const [acknowledged, setAcknowledged] = useState(false)
@@ -121,6 +126,9 @@ function StartForm({ detail, dirty, onShowTarget, onShowPlan, onShowProgress }: 
 	const setupWasOpen = useRef(setupOpen)
 	// Why Validate and Start cannot be pressed, in words; absent when they can.
 	const blocked = !site ? 'Choose an observing site first' : dirty ? 'Save the plan first: a run takes the plan as saved' : undefined
+	// What a validation depends on beyond the plan: which devices are connected, which observatories Safety arms, the site.
+	const world = JSON.stringify([watched.devices.map((device) => `${device.id}:${device.connected}`), Object.keys(arms).sort(), site?.name])
+	const refused = received !== undefined && received.report.errors.length > 0
 
 	// Request of a start: the plan as saved, the active profile, its site, and the relations of its setup.
 	function request() {
@@ -165,10 +173,12 @@ function StartForm({ detail, dirty, onShowTarget, onShowPlan, onShowProgress }: 
 		}
 	}
 
-	// Validates the saved plan once it is shown, so the panel says at once whether it can start.
+	// Validates the saved plan once it is shown, and again shortly after what it depends on changed.
 	useEffect(() => {
-		if (!blocked) void validate()
-	}, [blocked === undefined])
+		if (blocked) return undefined
+		const timer = setTimeout(() => void validate(), received ? REVALIDATE_DELAY_MS : 0)
+		return () => clearTimeout(timer)
+	}, [blocked === undefined, world])
 
 	// Validates again once the Equipment Setup closes, where most remedies are made.
 	useEffect(() => {
@@ -176,7 +186,7 @@ function StartForm({ detail, dirty, onShowTarget, onShowPlan, onShowProgress }: 
 		setupWasOpen.current = setupOpen
 	}, [setupOpen])
 
-	// Button of the remedy of a problem: the place it is made, the target it is about, or validating again.
+	// Button of the remedy of a problem: the place it is made, the part of the plan it is about, or validating again.
 	function remedyAction(issue: SequencerIssue): { readonly label: string; readonly run: () => void } | undefined {
 		switch (issue.code) {
 			case 'stale':
@@ -200,7 +210,7 @@ function StartForm({ detail, dirty, onShowTarget, onShowPlan, onShowProgress }: 
 				return { label: 'Show the progress', run: onShowProgress }
 			case 'ditherWithoutGuiding':
 			case 'ditherWhileGuiding':
-				return { label: 'Show the plan', run: onShowPlan }
+				return { label: 'Show the dither', run: () => onShowSection('dither') }
 		}
 		return issue.targetId === undefined ? undefined : { label: issue.blockId === undefined ? 'Show the target' : 'Show the block', run: () => onShowTarget(issue.targetId!, issue.blockId) }
 	}
@@ -213,7 +223,7 @@ function StartForm({ detail, dirty, onShowTarget, onShowPlan, onShowProgress }: 
 				<DataRow label="Site">{site?.name ?? 'None'}</DataRow>
 			</DataList>
 			{!site && <Notice warning>Choose an observing site in the top bar: the windows of the targets depend on it.</Notice>}
-			<Preflight detail={detail} zone={zone} />
+			<Tonight detail={detail} zone={zone} />
 			{received && <ValidationReport received={received} zone={zone} acknowledged={acknowledged} onAcknowledge={setAcknowledged} remedyAction={remedyAction} />}
 			{error && <Notice error>{error}</Notice>}
 			<div className="flex flex-col gap-1">
@@ -221,7 +231,7 @@ function StartForm({ detail, dirty, onShowTarget, onShowPlan, onShowProgress }: 
 					<Button variant="secondary" onClick={() => void validate()} disabled={busy || !!blocked} title={blocked}>
 						Validate
 					</Button>
-					<Button variant="primary" onClick={() => void start()} disabled={busy || !!blocked} title={blocked}>
+					<Button variant={refused ? 'secondary' : 'primary'} onClick={() => void start()} disabled={busy || !!blocked} title={blocked ?? (refused ? 'Validates again first, and starts only if nothing refuses it' : undefined)}>
 						Start
 					</Button>
 				</div>
@@ -231,44 +241,73 @@ function StartForm({ detail, dirty, onShowTarget, onShowPlan, onShowProgress }: 
 	)
 }
 
-interface PreflightProps {
+interface TonightProps {
 	readonly detail: SequencerPlanDetail
 	// IANA zone the times are shown in.
 	readonly zone: string
+	// Run of the plan going on, which marks the target it takes and the ones it left.
+	readonly run?: SequencerRunSnapshot
 }
 
-// What a run of the saved plan started now would do tonight, in order: its start, with the wait for the night, each
-// enabled target with its window and the exposure it still needs, and its end. Built from the windows of the active
-// site; absent until they are known.
-function Preflight({ detail, zone }: PreflightProps) {
+// What a run of the saved plan does tonight, in the order it does it: the night as a timeline, then its start, with the
+// wait for the night, each enabled target with its window and the exposure it still needs (or, during a run, how the run
+// left it), and its end, which comes when the last window closes at the latest. Built from the windows of the active site;
+// absent until they are known.
+function Tonight({ detail, zone, run }: TonightProps) {
 	const { windows } = useSnapshot(sequencerState)
+	const now = useNow(true, 60_000)
 	const night = windows[detail.plan.id]
 	if (!night) return null
 	const { plan } = detail
 	const acquired = acquiredOf(detail)
-	const wait = night.startAt === undefined ? undefined : `Wait until ${formatClockTime(night.startAt, zone)}`
-	const start = startStepsOf(plan, wait)
+	const start = startStepsOf(plan, night.startAt === undefined ? undefined : `Wait until ${formatClockTime(night.startAt, zone)}`)
 	const end = endStepsOf(plan)
+	const outcomes = new Map(run?.summary.targets.map((each) => [each.targetId, each]))
 	const targets = plan.targets.filter((target) => target.enabled)
+	const windowOf = (targetId: string) => night.targets.find((each) => each.targetId === targetId)?.window
+	const stateOf = (targetId: string): TimelineLane['state'] => (run?.target?.targetId === targetId ? 'current' : outcomes.get(targetId) && outcomes.get(targetId)!.outcome !== 'pending' ? 'done' : 'planned')
+	const lanes = targets.map((target) => ({ id: target.id, name: target.name, window: windowOf(target.id), state: stateOf(target.id) }))
+	const latest = Math.max(...lanes.flatMap((lane) => (lane.state !== 'done' && lane.window ? [lane.window.end] : [])))
 
 	return (
 		<div className="flex flex-col gap-2">
 			<SectionHeading>Tonight</SectionHeading>
-			<ol className="m-0 flex list-none flex-col gap-1 p-0 text-sm leading-5 tabular-nums">
-				{start.length > 0 && <li className="text-ink-200">{start.join(' · ')}</li>}
+			<NightTimeline windows={night} lanes={lanes} zone={zone} now={now} startAt={night.startAt} />
+			<ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm leading-5 tabular-nums">
+				<li>
+					<span className="text-ink-300">Start · </span>
+					<span className="text-ink-200">{start.length > 0 ? start.join(' · ') : 'At once'}</span>
+				</li>
 				{targets.map((target) => {
-					const window = night.targets.find((each) => each.targetId === target.id)?.window
+					const window = windowOf(target.id)
+					const outcome = outcomes.get(target.id)
 					const { seconds } = remainingOf(target, acquired)
 					const short = window !== undefined && seconds * 1000 > window.end - window.start
+					const state = stateOf(target.id)
 					return (
 						<li key={target.id} className="flex flex-wrap items-baseline justify-between gap-x-3">
-							<span className="text-ink-100">{target.name}</span>
-							<span className={cn('ml-auto text-right', !window || short ? TONE_TEXT.warning : 'text-ink-200')}>{!window ? 'No window tonight' : `${formatSpan(window.start, window.end, zone)} · ${seconds === 0 ? 'complete' : `${formatDuration(seconds)} left`}`}</span>
+							<span className={state === 'current' ? 'text-accent' : 'text-ink-100'}>{target.name}</span>
+							{state === 'done' && outcome ? (
+								<span className="ml-auto text-right">
+									<span className={TONE_TEXT[OUTCOME_TONES[outcome.outcome]]}>{OUTCOME_LABELS[outcome.outcome]}</span> · {outcome.frames} {outcome.frames === 1 ? 'frame' : 'frames'}
+								</span>
+							) : (
+								<span className={cn('ml-auto text-right', !window || short ? TONE_TEXT.warning : 'text-ink-200')}>
+									{state === 'current' && 'Now · '}
+									{!window ? 'No window tonight' : `${formatSpan(window.start, window.end, zone)} · ${seconds === 0 ? 'complete' : short ? `${formatNightDuration(seconds)} left, longer than its window` : `${formatNightDuration(seconds)} left`}`}
+								</span>
+							)}
 						</li>
 					)
 				})}
-				{end.length > 0 && <li className="text-ink-200">{end.join(' · ')}</li>}
-			</ol>
+				<li>
+					<span className="text-ink-300">End · </span>
+					<span className="text-ink-200">
+						{end.length > 0 ? end.join(' · ') : 'Nothing'}
+						{Number.isFinite(latest) && `, by ${formatClockTime(latest, zone)} at the latest`}
+					</span>
+				</li>
+			</ul>
 		</div>
 	)
 }
@@ -309,7 +348,11 @@ export function ValidationReport({ received, zone, acknowledged, onAcknowledge, 
 								{(issue.remedy || action) && (
 									<span className="flex flex-wrap items-baseline gap-x-2 text-ink-300">
 										{issue.remedy && <span>{issue.remedy}</span>}
-										{action && <LinkButton onClick={action.run}>{action.label}</LinkButton>}
+										{action && (
+											<LinkButton className="text-ink-100 underline" onClick={action.run}>
+												{action.label}
+											</LinkButton>
+										)}
 									</span>
 								)}
 							</li>
@@ -322,11 +365,48 @@ export function ValidationReport({ received, zone, acknowledged, onAcknowledge, 
 	)
 }
 
+interface LiveRunProps {
+	readonly run: SequencerRunSnapshot
+	readonly detail: SequencerPlanDetail
+}
+
+// Controls of a run of the plan shown going on: its state, step, block, and guiding, Stop, Tonight with the target it
+// takes, and its log. The Progress view reports it in full.
+function LiveRun({ run, detail }: LiveRunProps) {
+	const zone = useActiveTimeZone()
+	const { step, block } = run
+
+	return (
+		<div className="flex flex-col gap-4">
+			<div className="flex flex-col gap-2">
+				<div className="flex items-center gap-2">
+					<SectionHeading>{run.planName}</SectionHeading>
+					<StatusBadge tone={RUN_STATE_TONES[run.state]} label={RUN_STATE_LABELS[run.state]} />
+				</div>
+				<DataList>
+					{step && <DataRow label="Step">{step.until !== undefined ? `${step.description} until ${formatClockTime(step.until, zone)}` : step.description}</DataRow>}
+					{block && (
+						<DataRow label="Block">
+							{block.acquired} / {block.count} · {block.filter ?? 'No filter'} {block.exposure} s
+						</DataRow>
+					)}
+					<DataRow label="Guiding" tone={run.guiding === 'lost' ? 'warning' : undefined}>
+						{GUIDING_LABELS[run.guiding]}
+					</DataRow>
+				</DataList>
+				<StopRunButton run={run} />
+			</div>
+			<Tonight detail={detail} zone={zone} run={run} />
+			<RunLog run={run} zone={zone} />
+		</div>
+	)
+}
+
 interface RunMonitorProps {
 	readonly run: SequencerRunSnapshot
 }
 
-// Monitor of a run: its plan and state, the report of what it does or did, Stop while it goes on, and its log.
+// Monitor of a run of another plan: its plan and state, the report of what it does, Stop, and its log.
 function RunMonitor({ run }: RunMonitorProps) {
 	const zone = useActiveTimeZone()
 
@@ -338,13 +418,27 @@ function RunMonitor({ run }: RunMonitorProps) {
 			</div>
 			<RunReport run={run} zone={zone} />
 			{run.endedAt === undefined && <StopRunButton run={run} />}
-			<ol className="m-0 flex max-h-64 list-none flex-col gap-0.5 overflow-auto p-0 text-xs leading-4 tabular-nums">
-				{run.log.toReversed().map((entry, index) => (
-					<li key={`${entry.at}-${index}`} className="text-ink-200">
-						<span className="text-ink-300">{formatClockTime(entry.at, zone, { seconds: true })}</span> {entry.level !== 'info' && <span className={cn('font-medium', entry.level === 'error' ? TONE_TEXT.danger : TONE_TEXT.warning)}>{entry.level === 'error' ? 'Error' : 'Warning'}</span>} {entry.message}
-					</li>
-				))}
-			</ol>
+			<RunLog run={run} zone={zone} />
+		</div>
+	)
+}
+
+// Log of a run, newest first, each warning and error led by its word.
+function RunLog({ run, zone }: { readonly run: SequencerRunSnapshot; readonly zone: string }) {
+	return (
+		<div className="flex flex-col gap-1">
+			<SectionHeading>Log</SectionHeading>
+			{run.log.length === 0 ? (
+				<Notice>Nothing logged yet.</Notice>
+			) : (
+				<ol className="m-0 flex max-h-64 list-none flex-col gap-0.5 overflow-auto p-0 text-xs leading-4 tabular-nums">
+					{run.log.toReversed().map((entry, index) => (
+						<li key={`${entry.at}-${index}`} className="text-ink-200">
+							<span className="text-ink-300">{formatClockTime(entry.at, zone, { seconds: true })}</span> {entry.level !== 'info' && <span className={cn('font-medium', entry.level === 'error' ? TONE_TEXT.danger : TONE_TEXT.warning)}>{entry.level === 'error' ? 'Error' : 'Warning'}</span>} {entry.message}
+						</li>
+					))}
+				</ol>
+			)}
 		</div>
 	)
 }
@@ -357,9 +451,9 @@ interface RunReportProps {
 }
 
 // What a run does or did. While it goes on: the frames of the block it takes as the reading, with its bar, then its step,
-// its target and the end of its window, guiding, the last Auto Focus, and its counts. Once ended: when it started and
-// ended and why, its counts, how each target ended with its frames, and each failure with its target, step, attempt, and
-// reason.
+// its target and when its window opens or ends, guiding, the last Auto Focus, and its counts. Once ended: when it started
+// and ended, how long it lasted and why it ended, its counts, how each target ended with its frames and exposure per
+// filter, and each failure with its target, step, attempt, and reason.
 export function RunReport({ run, zone }: RunReportProps) {
 	const live = 'log' in run && run.endedAt === undefined ? run : undefined
 	const now = useNow(live !== undefined, 30_000)
@@ -368,6 +462,7 @@ export function RunReport({ run, zone }: RunReportProps) {
 
 	if (live) {
 		const { block, target, step } = live
+		const window = target?.window
 		return (
 			<div className="flex flex-col gap-3">
 				{block && (
@@ -381,9 +476,9 @@ export function RunReport({ run, zone }: RunReportProps) {
 				<DataList>
 					{step && <DataRow label="Step">{step.until !== undefined ? `${step.description} until ${formatClockTime(step.until, zone)}` : step.description}</DataRow>}
 					{target && <DataRow label="Target">{target.name}</DataRow>}
-					{target?.window && (
+					{window && (
 						<DataRow label="Window">
-							{formatSpan(target.window.start, target.window.end, zone)} · ends {formatTimeUntil(target.window.end, now)}
+							{formatSpan(window.start, window.end, zone)} · {now < window.start ? `opens ${formatTimeUntil(window.start, now)}` : `ends ${formatTimeUntil(window.end, now)}`}
 						</DataRow>
 					)}
 					<DataRow label="Guiding" tone={live.guiding === 'lost' ? 'warning' : undefined}>
@@ -398,15 +493,18 @@ export function RunReport({ run, zone }: RunReportProps) {
 		)
 	}
 
+	const seconds = summary?.targets.reduce((sum, each) => sum + each.seconds, 0) ?? 0
+
 	return (
 		<div className="flex flex-col gap-3">
 			<DataList>
 				<DataRow label="Started">{formatZonedDateTime(run.startedAt, zone, false)}</DataRow>
 				{run.endedAt !== undefined && <DataRow label="Ended">{formatZonedDateTime(run.endedAt, zone, false)}</DataRow>}
+				{run.endedAt !== undefined && <DataRow label="Lasted">{formatNightDuration((run.endedAt - run.startedAt) / 1000)}</DataRow>}
 				{run.reason && <DataRow label="Why it ended">{run.reason}</DataRow>}
 				{summary && (
 					<>
-						<DataRow label="Frames">{summary.frames}</DataRow>
+						<DataRow label="Exposure">{summary.frames === 0 ? 'None' : `${formatNightDuration(seconds)} in ${summary.frames} ${summary.frames === 1 ? 'frame' : 'frames'}`}</DataRow>
 						<DataRow label="Auto Focus runs">{summary.autoFocusRuns}</DataRow>
 						<DataRow label="Flips">{summary.flips}</DataRow>
 					</>
@@ -415,13 +513,19 @@ export function RunReport({ run, zone }: RunReportProps) {
 			{summary && summary.targets.length > 0 && (
 				<div className="flex flex-col gap-1">
 					<SectionHeading>Targets</SectionHeading>
-					<DataList>
+					<ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-sm leading-5 tabular-nums">
 						{summary.targets.map((each) => (
-							<DataRow key={each.targetId} label={each.name}>
-								<span className={TONE_TEXT[OUTCOME_TONES[each.outcome]]}>{OUTCOME_LABELS[each.outcome]}</span> · {each.frames} {each.frames === 1 ? 'frame' : 'frames'}
-							</DataRow>
+							<li key={each.targetId} className="flex flex-col">
+								<span className="flex flex-wrap items-baseline justify-between gap-x-3">
+									<span className="text-ink-100">{each.name}</span>
+									<span className="ml-auto text-right">
+										<span className={TONE_TEXT[OUTCOME_TONES[each.outcome]]}>{OUTCOME_LABELS[each.outcome]}</span> · {each.frames === 0 ? 'no frame' : formatNightDuration(each.seconds)}
+									</span>
+								</span>
+								{each.filters.length > 0 && <span className="text-ink-300">{each.filters.map((filter) => `${filter.filter ?? 'No filter'} ${formatNightDuration(filter.seconds)} (${filter.frames})`).join(' · ')}</span>}
+							</li>
 						))}
-					</DataList>
+					</ul>
 				</div>
 			)}
 			{summary && summary.failures.length > 0 && (
@@ -448,10 +552,14 @@ interface StopRunButtonProps {
 	readonly run: SequencerRunSnapshot
 }
 
-// Stop of a run going on, which asks how: after the step in flight with the end of the plan or without it, or now.
+// Stop of a run going on, which asks how, saying what each way leaves behind: after the step in flight with the end of
+// the plan (its own steps, when the plan it started with is known) or without it, or now.
 export function StopRunButton({ run }: StopRunButtonProps) {
+	const { details } = useSnapshot(sequencerState)
 	const [stopping, setStopping] = useState(false)
 	const [error, setError] = useState<string>()
+	const detail = details[run.planId]
+	const end = detail && detail.revision === run.planRevision ? endStepsOf(detail.plan) : undefined
 
 	async function stop(mode: 'afterStep' | 'now', runEnd: boolean) {
 		setStopping(false)
@@ -466,14 +574,24 @@ export function StopRunButton({ run }: StopRunButtonProps) {
 				</Button>
 			</div>
 			{error && <Notice error>{error}</Notice>}
-			<Modal open={stopping} onClose={() => setStopping(false)} title={`Stop ${run.planName}?`}>
-				<p className="m-0">Stop after the current step and run the end of the plan (park, close, flats, warm-up), stop after the step without it, or abort the step in flight now, without the end.</p>
+			<Modal open={stopping} onClose={() => setStopping(false)} title={`Stop ${run.planName}?`} className="max-w-lg">
+				<ul className="m-0 flex list-none flex-col gap-2 p-0 text-sm leading-5 text-ink-200">
+					<li>
+						<span className="text-ink-100">Stop and run the end</span>: finishes the current step, then {end === undefined ? 'runs the end of the plan' : end.length === 0 ? 'ends, since the plan has no end steps' : end.join(', ').replace(/^./, (first) => first.toLowerCase())}.
+					</li>
+					<li>
+						<span className="text-ink-100">Stop without the end</span>: finishes the current step and leaves the mount, the dome, and the camera as they are.
+					</li>
+					<li>
+						<span className="text-ink-100">Abort now</span>: cuts the current step and leaves everything as it is, the mount unparked and the dome open if they were.
+					</li>
+				</ul>
 				<ModalActions>
+					<Button variant="secondary" className="mr-auto text-danger" onClick={() => void stop('now', false)}>
+						Abort now
+					</Button>
 					<Button variant="secondary" data-autofocus onClick={() => setStopping(false)}>
 						Keep running
-					</Button>
-					<Button variant="danger" onClick={() => void stop('now', false)}>
-						Abort now
 					</Button>
 					<Button variant="secondary" onClick={() => void stop('afterStep', false)}>
 						Stop without the end
@@ -506,7 +624,7 @@ function History({ planId }: { readonly planId?: string }) {
 								<span className={TONE_TEXT[RUN_STATE_TONES[row.state]]}>{RUN_STATE_LABELS[row.state]}</span> · {row.summary?.frames ?? 0} frames
 							</span>
 						</span>
-						{row.reason && <span className="text-xs leading-4 text-ink-300">{row.reason}</span>}
+						{row.reason && <span className="text-ink-300">{row.reason}</span>}
 					</li>
 				))}
 			</ul>

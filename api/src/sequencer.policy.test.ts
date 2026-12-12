@@ -210,12 +210,12 @@ describe('failures', () => {
 		expect(decide(start, state, facts())).toEqual({ kind: 'beginEnd', state: 'failed', mode: 'safe', reason: 'The start could not unpark the mount: Refused' })
 
 		const end = samplePlan({ ...plan, end: { park: true, closeCover: true, closeDome: true, matchedFlats: true, warm: true } })
-		let ending = apply(end, imaging(end, { targets: { target: { outcome: 'completed', frames: 3 } } }), { kind: 'beginEnd', state: 'completed', mode: 'full' }, OK, { now: 0 })
+		let ending = apply(end, imaging(end, { targets: { target: { outcome: 'completed', frames: 3, filters: {} } } }), { kind: 'beginEnd', state: 'completed', mode: 'full' }, OK, { now: 0 })
 		expect(decide(end, ending, facts())).toEqual({ kind: 'park' })
 		ending = apply(end, ending, { kind: 'park' }, failure, { now: 0 })
 		expect(decide(end, ending, facts())).toEqual({ kind: 'closeDome' })
 		// A safe end skips the flats and the warm-up.
-		const safe = apply(end, imaging(end, { targets: { target: { outcome: 'completed', frames: 3 } } }), { kind: 'beginEnd', state: 'failed', mode: 'safe' }, OK, { now: 0 })
+		const safe = apply(end, imaging(end, { targets: { target: { outcome: 'completed', frames: 3, filters: {} } } }), { kind: 'beginEnd', state: 'failed', mode: 'safe' }, OK, { now: 0 })
 		const kinds: string[] = []
 		let current = safe
 		for (let action = decide(end, current, facts()); action.kind !== 'endRun'; action = decide(end, current, facts())) {
@@ -383,5 +383,19 @@ describe('fixes', () => {
 		expect(left.guidingExpected).toBeFalse()
 		const arrived = { ...left, arrival: 5 }
 		expect(decide(plan, arrived, facts({ guiding: 'none', flip: { status: 'none' } })).kind).toBe('capture')
+	})
+})
+
+test('the summary of a run gives each target its frames and exposure per filter, in the order first used', () => {
+	const plan = samplePlan({ targets: [sampleTarget({ blocks: [sampleBlock({ id: 'ha', filter: 'Ha', exposure: 300 }), sampleBlock({ id: 'none', filter: undefined, exposure: 60 })] })] })
+	const capture = (state: SequencerRunState, blockId: string) => apply(plan, state, { kind: 'capture', targetId: plan.targets[0].id, blockId, turn: 1 }, { ok: true }, { now: 0 })
+	const state = capture(capture(capture(imaging(plan), 'ha'), 'none'), 'ha')
+	expect(runSummary(plan, state).targets[0]).toMatchObject({
+		frames: 3,
+		seconds: 660,
+		filters: [
+			{ filter: 'Ha', frames: 2, seconds: 600 },
+			{ frames: 1, seconds: 60 },
+		],
 	})
 })

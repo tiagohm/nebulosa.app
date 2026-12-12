@@ -1,0 +1,38 @@
+import { expect, test } from 'bun:test'
+import type { SequencerPlanDetail, SequencerRunSnapshot } from 'api'
+import { proxy } from 'valtio'
+import { activeRuns, handleSequencerEvent, runActivity, type SequencerState } from './sequencer'
+
+function state(): SequencerState {
+	return proxy<SequencerState>({ plans: [], details: {}, runs: {}, history: [{ runId: 'old' } as never], windows: {}, loaded: true })
+}
+
+function run(patch: Partial<SequencerRunSnapshot> = {}): SequencerRunSnapshot {
+	return { runId: 'run', planId: 'plan', planName: 'Plan', planRevision: 1, profileId: 'profile', siteName: 'Site', state: 'running', phase: 'targets', guiding: 'none', summary: { targets: [], failures: [], frames: 0, autoFocusRuns: 0, flips: 0 }, log: [], startedAt: 1, revision: 1, ...patch }
+}
+
+test('a run snapshot replaces an older one of the same run, never a newer one', () => {
+	const mirror = state()
+	handleSequencerEvent(mirror, { type: 'sequencer:run', run: run({ revision: 2, summary: { targets: [], failures: [], frames: 2, autoFocusRuns: 0, flips: 0 } }) })
+	handleSequencerEvent(mirror, { type: 'sequencer:run', run: run({ revision: 1 }) })
+	expect(mirror.runs.run.summary.frames).toBe(2)
+	expect(activeRuns(mirror)).toHaveLength(1)
+	expect(runActivity(mirror.runs.run)).toBe('running')
+	expect(runActivity(run({ step: { kind: 'wait', description: 'Waiting', startedAt: 1 } }))).toBe('waiting')
+	expect(runActivity(run({ phase: 'ending' }))).toBe('ending')
+	expect(runActivity(run({ state: 'stopping' }))).toBe('stopping')
+})
+
+test('progress updates the plan the tab opened, and a deleted plan leaves the mirror', () => {
+	const mirror = state()
+	mirror.plans = [{ id: 'plan', name: 'Plan', revision: 1, updatedAt: 1, targets: 1, total: 10, acquired: 0 }]
+	mirror.details.plan = { plan: { id: 'plan' }, revision: 1, createdAt: 1, updatedAt: 1, progress: [] } as unknown as SequencerPlanDetail
+	handleSequencerEvent(mirror, { type: 'sequencer:progress', planId: 'plan', runId: 'run', progress: [{ blockId: 'b', acquired: 3, accepted: 3, updatedAt: 5 }] })
+	expect(mirror.details.plan.progress).toEqual([{ blockId: 'b', acquired: 3, accepted: 3, updatedAt: 5 }])
+
+	handleSequencerEvent(mirror, { type: 'sequencer:plan', planId: 'other', summary: { id: 'other', name: 'Other', revision: 1, updatedAt: 2, targets: 0, total: 0, acquired: 0 } })
+	expect(mirror.plans.map((plan) => plan.id)).toEqual(['other', 'plan'])
+	handleSequencerEvent(mirror, { type: 'sequencer:plan', planId: 'plan' })
+	expect(mirror.plans.map((plan) => plan.id)).toEqual(['other'])
+	expect(mirror.details.plan).toBeUndefined()
+})

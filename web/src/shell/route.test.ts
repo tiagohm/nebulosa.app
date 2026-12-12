@@ -121,13 +121,12 @@ describe('parse', () => {
 	test('opens Images for empty and unknown paths, the removed Capture workspace included', () => {
 		expect(DEFAULT_ROUTE).toEqual({ workspace: 'images' })
 		expect(parseRoute('/')).toEqual(DEFAULT_ROUTE)
-		expect(parseRoute('/sequencer')).toEqual(DEFAULT_ROUTE)
 		expect(parseRoute('/capture')).toEqual(DEFAULT_ROUTE)
 		expect(parseRoute('/capture/main/auto-focus')).toEqual(DEFAULT_ROUTE)
 	})
 
 	test('round-trips canonical paths', () => {
-		for (const path of ['/images', '/sky', '/tools', '/tools/calculator', '/tools/solar-eclipse-map/1786556760000', '/tools/lunar-eclipse-map/1803423600000', '/tools/observing-planner/p1', '/equipment/abc123', '/equipment/abc123/indi', '/equipment/abc123/messages', '/about'])
+		for (const path of ['/images', '/sky', '/sequencer', '/sequencer/p1', '/tools', '/tools/calculator', '/tools/solar-eclipse-map/1786556760000', '/tools/lunar-eclipse-map/1803423600000', '/tools/observing-planner/p1', '/equipment/abc123', '/equipment/abc123/indi', '/equipment/abc123/messages', '/about'])
 			expect(routePath(parseRoute(path))).toBe(path)
 	})
 })
@@ -232,4 +231,11 @@ describe('navigate', () => {
 
 		expect(state.route).toEqual({ workspace: 'tools' })
 	})
+})
+
+test('the Sequencer route names the plan it shows, round trip', () => {
+	expect(parseRoute('/sequencer')).toEqual({ workspace: 'sequencer' })
+	expect(parseRoute('/sequencer/a%20plan')).toEqual({ workspace: 'sequencer', plan: 'a plan' })
+	expect(routePath({ workspace: 'sequencer', plan: 'a plan' })).toBe('/sequencer/a%20plan')
+	expect(routePath({ workspace: 'sequencer' })).toBe('/sequencer')
 })

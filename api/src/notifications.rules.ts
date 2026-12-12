@@ -70,6 +70,11 @@ export type NotificationTarget =
 			// Exact id of the device.
 			readonly deviceId: string
 	  }
+	| {
+			readonly kind: 'sequencer'
+			// Plan of the run, shown in the Sequencer workspace.
+			readonly planId: string
+	  }
 
 // What a notification is about.
 export interface NotificationSource {
@@ -383,7 +388,17 @@ export class NotificationClassifier {
 			case 'meridianFlipExecutor:updated':
 				return this.#meridianFlipExecution(event.execution)
 			case 'sequencer:notice':
-				return [{ key: `sequencer:${event.runId}:${event.notice}:${event.at}`, level: SEQUENCER_LEVELS[event.notice], code: `sequencer.${event.notice}`, title: SEQUENCER_TITLES[event.notice], message: event.message, source: { kind: 'sequencer', sessionId: event.runId } }]
+				return [
+					{
+						key: `sequencer:${event.runId}:${event.notice}:${event.at}`,
+						level: SEQUENCER_LEVELS[event.notice],
+						code: `sequencer.${event.notice}`,
+						title: SEQUENCER_TITLES[event.notice],
+						message: event.message,
+						source: { kind: 'sequencer', sessionId: event.runId },
+						target: { kind: 'sequencer', planId: event.planId },
+					},
+				]
 			case 'meridianFlipExecutor:armed':
 				if (event.arm) this.#flipArmed.add(flipKey(event.key.connectionId, event.key.deviceId))
 				else this.#flipArmed.delete(flipKey(event.key.connectionId, event.key.deviceId))

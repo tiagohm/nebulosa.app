@@ -14,6 +14,7 @@ import { useActiveSite, useDisplayZone } from '../location/useLocation'
 import { notificationsState } from '../notifications/notifications'
 import { operationsState } from '../operations'
 import { activeProfile, activeSetup, astronomicalClockPreferences, profileState, statusChipPreferences } from '../profile/profile'
+import { activeRuns, sequencerState } from '../sequencer/sequencer'
 import { skyState } from '../sky/sky'
 import { meridianFlipState, monitorKey } from '../tools/meridianflip/meridianflip'
 import { capturePausedBy, latestExecution, MERIDIAN_FLIP_STEP_LABELS, meridianFlipExecutorState } from '../tools/meridianflip/meridianflipexecutor'
@@ -49,7 +50,7 @@ import {
 } from './statusbar/selectors'
 import { SkySelectionItem } from './statusbar/SkySelectionItem'
 import { StatusDetails } from './statusbar/StatusDetailsPanel'
-import { EphemerisOfflineItem, LiveStackingItem, MeridianFlipItem, MountRemoteItem, OperationItem, SafetyItem, ServerLinkItem, StatusChip, useOperationAbortable } from './statusbar/StatusItems'
+import { EphemerisOfflineItem, LiveStackingItem, MeridianFlipItem, MountRemoteItem, OperationItem, SafetyItem, SequencerItem, ServerLinkItem, StatusChip, useOperationAbortable } from './statusbar/StatusItems'
 
 // Compact bar at the bottom of the window, visible from every workspace, showing everything the active profile has in
 // as little room as it can: the tab's link to the application server, a chip per device of the Equipment Setup's
@@ -138,6 +139,7 @@ export function StatusBar() {
 	const focusCompensation = useSnapshot(focusCompensationState)
 	const remoteControl = useSnapshot(mountRemoteControlState)
 	const ephemerisOffline = useSnapshot(spiceKernelsState).snapshot?.offline === true
+	const sequencerRuns = activeRuns(useSnapshot(sequencerState))
 	const abortable = useOperationAbortable()
 	const devices = useWatchedDevices()
 	const closed = useClosedEquipment()
@@ -287,6 +289,7 @@ export function StatusBar() {
 				{fittedClocks?.has(SKY_SELECTION_ID) && <SkySelectionItem />}
 				{readings.map((reading) => fittedClocks?.has(reading) && <AstronomicalClockChip key={reading} reading={reading} timeZone={timeZone} showSeconds={clock.showSeconds} hasSite={observer !== undefined} />)}
 				{fittedClocks?.has(CLOCK_ZONE_ID) && <ClockZoneChip timeZone={timeZone} />}
+				{sequencerRuns.length > 0 && <SequencerItem runs={sequencerRuns} />}
 				{arm && <SafetyItem arm={arm} unsafe={unsafeSources} />}
 				{monitor && <MeridianFlipItem monitor={monitor} name={mount?.name} executor={executor} />}
 				{listeners.length > 0 && <MountRemoteItem servers={listeners} name={mount?.name} />}

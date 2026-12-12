@@ -18,6 +18,7 @@ The progress of each block is kept across runs and nights, so a later run of the
 - Keeps its plans, the progress of their blocks, its runs, and the frames each run saved in the operational database ([Persistence and State](persistence-and-state.md)); a frame refers to its row of the capture frames.
 - Publishes its plans, progress, and runs as server events, and the occurrences worth it (a start, an end, a failed target or Auto Focus, a flip in doubt, an end by Safety) as [Notifications](notifications.md), which the webhook forwards.
 - [Safety](safety.md) revokes the reservation of a run when a shutdown needs its devices, and the run ends without its end: Safety already shuts the observatory down.
+- Lives in the Sequencer workspace of the web (`web/src/sequencer/`), which mirrors the plans, their progress, and the runs, copies the settings of a plan from the forms of the active profile (`web/src/sequencer/settings.ts`), and resolves the hardware relations of the equipment setup when it starts a run (`web/src/sequencer/start.ts`); the status bar shows the runs that go on.
 
 ## Rules and Limitations
 
@@ -25,6 +26,7 @@ The progress of each block is kept across runs and nights, so a later run of the
 - Filters are named, never slotted, and compared as the focus offsets compare slot names.
 - A plan is exported and imported as a file of its schema version; another version is refused, never migrated, and an import gets a new id while its targets and blocks keep theirs, without progress.
 - Changing a block's filter, binning, or readout mode, or deleting it, drops its progress; the tab confirms it first.
+- Editing a plan and following its progress are separate views; the editor never shows progress, and a run starts only from the plan as saved.
 - A run freezes the plan it started with; edits apply to the next run, and a block changed meanwhile gets no progress for frames of its old settings.
 - Each light frame is a capture of one frame, so the run decides before every frame: a stop or a Safety revocation, a lost device (waited for, bounded, then the night ends), the window closing before the frame would end, the meridian flip, guiding to restore, the filter, Auto Focus, a dither, then the frame.
 - Targets are taken in plan order, never a later one first; only the first stretch of a window that has not ended counts, and a target is never come back to.

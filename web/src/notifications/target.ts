@@ -4,10 +4,9 @@ import { type ImagesState, selectImage, selectImageTool } from '../images/images
 import { navigate, type RouteState } from '../shell/route'
 
 // Opens the context of a notification: the camera tab and tool of a session, a device in Equipment Control, or a plan in
-// the Sequencer. The
-// target is resolved against what the tab shows now, so a context that is gone (a camera disconnected, another
-// connection watched, a restarted server) is reported unavailable instead of being recreated. Opening only changes
-// what is shown: it never switches profile or connection, commands a device, or touches a session.
+// the Sequencer. The target is resolved against what the tab shows now, so a context that is gone (a camera disconnected,
+// another connection watched, a restarted server) is reported unavailable instead of being recreated. Opening only
+// changes what is shown: it never switches profile or connection, commands a device, or touches a session.
 
 // What a target is resolved against.
 export interface NotificationTargetContext {

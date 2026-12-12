@@ -42,6 +42,14 @@ test('the roles a plan needs follow what it does', () => {
 		end: { park: true, closeCover: true, closeDome: true, matchedFlats: true, warm: true },
 	})
 	expect(requiredRoles(everything)).toEqual(['MAIN_CAMERA', 'MOUNT', 'FILTER_WHEEL', 'FOCUSER', 'GUIDE_CAMERA', 'GUIDE_OUTPUT', 'ROTATOR', 'DOME', 'COVER', 'FLAT_PANEL'])
+	const unguided = sampleTarget({ onArrival: { center: false, startGuiding: false, autoFocus: false }, blocks: [sampleBlock({ filter: undefined })] })
+	const dither = { method: 'mount', everyFrames: 1, amount: 5, raOnly: false, pattern: 'random', settleTime: 1 } as const
+	expect(requiredRoles(samplePlan({ targets: [unguided], triggers: { ...samplePlan().triggers, dither: true }, settings: { ...SAMPLE_SETTINGS, dither: { ...dither, movement: 'pulse', maxPulseDuration: 1000, rightAscensionDirection: 'WEST', declinationDirection: 'NORTH' } } }))).toEqual([
+		'MAIN_CAMERA',
+		'MOUNT',
+		'GUIDE_OUTPUT',
+	])
+	expect(requiredRoles(samplePlan({ targets: [unguided], triggers: { ...samplePlan().triggers, dither: true }, settings: { ...SAMPLE_SETTINGS, dither: { ...dither, movement: 'slew' } } }))).toEqual(['MAIN_CAMERA', 'MOUNT'])
 	const missing = validateStart(input(everything, { roles: { ...ROLES, DOME: { status: 'notSelected' }, COVER: { status: 'connectionClosed', savedConnectionId: 's' } } }))
 	expect(missing.errors).toEqual([
 		{ code: 'roleMissing', message: 'The Dome of the setup is not available (notSelected)', remedy: 'Assign the Dome in the Equipment Setup' },

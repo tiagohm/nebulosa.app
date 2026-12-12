@@ -94,6 +94,8 @@ async function setup(mountPatch: Partial<Mount> = {}) {
 	const calls: string[] = []
 	let monitor: MeridianFlipMonitor | undefined = openWindow(id, mountId)
 	let flip: MountFlipExecution | OperationResult<never> | Error = moved()
+	// What the flip motion waits for before it ends with flip.
+	let flipGate: Promise<void> = Promise.resolve()
 	// Whether the mount tracks after the flip, and what switching it on answers.
 	let trackingAfterFlip = true
 	let tracking: OperationResult<void> = successfulOperationResult(undefined)
@@ -132,7 +134,7 @@ async function setup(mountPatch: Partial<Mount> = {}) {
 				const record = { operationId: 'flip', kind: 'mount.flip', devices: [], state: 'running', startedAt: Date.now() } as const
 				flipped = true
 				mount.tracking = trackingAfterFlip
-				const result = flip instanceof Error ? Promise.reject(flip) : 'ok' in flip ? Promise.resolve(flip) : Promise.resolve(successfulOperationResult(flip))
+				const result = flipGate.then(() => (flip instanceof Error ? Promise.reject(flip) : 'ok' in flip ? flip : successfulOperationResult(flip)))
 				return { ok: true, admission: { record, finished: Promise.resolve({ ...record, state: 'succeeded' }), repeated: false }, result }
 			},
 			startTracking: (_, invocation) => {
@@ -250,6 +252,9 @@ async function setup(mountPatch: Partial<Mount> = {}) {
 		ended,
 		setMonitor: (value: MeridianFlipMonitor | undefined) => (monitor = value),
 		setFlip: (value: MountFlipExecution | OperationResult<never> | Error) => (flip = value),
+		setFlipGate: (value: Promise<void>) => {
+			flipGate = value
+		},
 		setTrackingAfterFlip: (value: boolean) => (trackingAfterFlip = value),
 		setTracking: (value: OperationResult<void>) => (tracking = value),
 		setCaptureResume: (value: 'resumed' | 'busy') => (captureResume = value),
@@ -680,6 +685,29 @@ test('a flip under the reservation of a run fails before the mount moves when th
 	if (!admitted.ok) throw new Error(admitted.error)
 	expect(await admitted.ended).toMatchObject({ state: 'failed', code: 'busy' })
 	expect(context.calls.some((call) => call.startsWith('flip:'))).toBeFalse()
+	expect(invocation.reservation.extend([]).ok).toBeTrue()
+})
+
+test('cancelling a flip under the reservation of a run while the mount flips cancels the flip motion, not the reservation', async () => {
+	const context = await setup()
+	context.setCaptureRunning(false)
+	const { invocation } = runReservation(context)
+	const gate = Promise.withResolvers<void>()
+	context.setFlipGate(gate.promise)
+	// The coordinator cancels the motion, which then ends aborted.
+	const cancel = spyOn(context.operations.coordinator, 'cancel').mockImplementation(() => {
+		context.setFlip(failedOperationResult('aborted', 'The flip was cancelled'))
+		gate.resolve()
+		return Promise.resolve()
+	})
+
+	const admitted = context.executor.admit(context.id, context.mountId, context.request(), invocation)
+	if (!admitted.ok) throw new Error(admitted.error)
+	await waitUntil(() => context.calls.includes('flip:forcedGoto:reserved'))
+
+	expect(context.executor.cancel(admitted.sessionId).status).toBe(202)
+	expect(cancel).toHaveBeenCalledWith('flip')
+	expect(await admitted.ended).toMatchObject({ state: 'cancelled' })
 	expect(invocation.reservation.extend([]).ok).toBeTrue()
 })
 

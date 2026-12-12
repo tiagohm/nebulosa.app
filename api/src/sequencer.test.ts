@@ -220,6 +220,8 @@ test('a run takes its frames under one reservation with deterministic tokens, li
 	expect(context.runs.frames(body.runId)).toEqual([1, 2, 3].map((n) => ({ frameId: `capture-${n}:1`, targetId: 'target', blockId: 'block' })))
 	expect(context.runs.list(1)).toMatchObject([{ runId: body.runId, state: 'completed', summary: { frames: 3 } }])
 	expect(context.events.filter((event) => event.type === 'sequencer:progress').map((event) => event.type === 'sequencer:progress' && event.progress[0].acquired)).toEqual([1, 2, 3])
+	// The summary of the plan in the list counts them too.
+	expect(context.events.filter((event) => event.type === 'sequencer:plan').map((event) => event.type === 'sequencer:plan' && event.summary?.acquired)).toEqual([1, 2, 3])
 	expect(context.events.filter((event) => event.type === 'sequencer:notice').map((event) => event.type === 'sequencer:notice' && event.notice)).toEqual(['started', 'completed'])
 	expect(context.operations.arbiter.reservationOwnerOf(resourceKey(context.camera))).toBeUndefined()
 
@@ -239,6 +241,37 @@ test('a Safety revocation ends the run without its end, keeping its progress', a
 	const snapshot = await context.ended(body.runId)
 	expect(snapshot).toMatchObject({ state: 'endedBySafety', reason: 'Safety shut the observatory down' })
 	expect(context.calls.map((call) => call.kind)).toEqual(['goto', 'capture'])
+	expect(context.runs.list(1)).toMatchObject([{ state: 'endedBySafety' }])
+	expect(context.events.some((event) => event.type === 'sequencer:notice' && event.notice === 'endedBySafety')).toBeTrue()
+})
+
+test('a stop while a run ended by Safety gives its devices back changes nothing of how it ended', async () => {
+	const context = await setup()
+	context.save(nightPlan('plan', 3))
+	context.setCaptureBlocks(true)
+	const { body } = await context.start('plan')
+	await waitUntil(() => context.calls.length === 2)
+	const run = context.service.run(body.runId)!
+
+	// The run holds its reservation open while it ends, as a guiding stop settling would.
+	const { coordinator } = context.operations
+	const cancel = coordinator.cancelByReservationOwner.bind(coordinator)
+	const gate = Promise.withResolvers<void>()
+	let finishing = false
+	spyOn(coordinator, 'cancelByReservationOwner').mockImplementation(async (owner, reason) => {
+		if (owner.id === body.runId && run.snapshot().state !== 'running') {
+			finishing = true
+			await gate.promise
+		}
+		return await cancel(owner, reason)
+	})
+
+	await context.operations.revoke(context.mount)
+	await waitUntil(() => finishing)
+	await run.stop('now', false)
+	gate.resolve()
+
+	expect(await context.ended(body.runId)).toMatchObject({ state: 'endedBySafety' })
 	expect(context.runs.list(1)).toMatchObject([{ state: 'endedBySafety' }])
 	expect(context.events.some((event) => event.type === 'sequencer:notice' && event.notice === 'endedBySafety')).toBeTrue()
 })

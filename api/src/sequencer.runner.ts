@@ -25,7 +25,7 @@ import type { ProfileEquipmentRole } from './profilesetup'
 import { filterKey, type SequencerPlan, type SequencerTarget } from './sequencer.plan'
 import { apply, decide, enabledTargets, initialRunState, nextBlock, runSummary, type SequencerAction, type SequencerFacts, type SequencerFlipFacts, type SequencerGuidingFacts, type SequencerOutcome, type SequencerRunState } from './sequencer.policy'
 import type { SequencerPlanStore, SequencerRunRecord, SequencerRunStore, SequencerRunSummary } from './sequencer.store'
-import { requiredRoles, type SequencerStartRequest } from './sequencer.validation'
+import { ROLE_TEXT, requiredRoles, type SequencerStartRequest } from './sequencer.validation'
 import type { SequencerInterval, SequencerNightWindows } from './sequencer.windows'
 import type { TargetCenteringSessions } from './targetcentering'
 import { sourceTemperature } from './temperature'
@@ -45,6 +45,10 @@ export const SEQUENCER_RUN_OWNER_KIND = 'sequencer.run'
 
 // Longest single wait of a run before it decides again, in milliseconds, so a forecast that drifts is followed.
 const MAXIMUM_WAIT = 60_000
+
+// Wait of a run whose instant already passed before it decides again, in milliseconds: the facts it waited on, such as the
+// view of the meridian flip monitor sampled once a second, are stale until their source samples again.
+const STALE_WAIT = 1000
 
 // Wait between two looks at the guide frames while guiding starts, in milliseconds.
 const GUIDE_FRAME_POLL = 500
@@ -111,6 +115,20 @@ export interface SequencerRunDevices {
 	readonly cover?: OperationDevice
 	readonly panel?: OperationDevice
 }
+
+// Device of a run of each role, with its managed type: what a run reserves and resolves, and checks for loss.
+export const SEQUENCER_ROLE_TYPES: readonly (readonly [keyof SequencerRunDevices, ProfileEquipmentRole, ManagedDeviceType])[] = [
+	['camera', 'MAIN_CAMERA', 'camera'],
+	['mount', 'MOUNT', 'mount'],
+	['guideCamera', 'GUIDE_CAMERA', 'camera'],
+	['guideOutput', 'GUIDE_OUTPUT', 'guideOutput'],
+	['focuser', 'FOCUSER', 'focuser'],
+	['wheel', 'FILTER_WHEEL', 'wheel'],
+	['rotator', 'ROTATOR', 'rotator'],
+	['dome', 'DOME', 'dome'],
+	['cover', 'COVER', 'cover'],
+	['panel', 'FLAT_PANEL', 'flatPanel'],
+]
 
 // Services a run composes, as far as it uses them.
 export interface SequencerRunServices {
@@ -283,8 +301,9 @@ export class SequencerRun implements DeviceContext {
 
 	// Asks the run to stop: after the step in flight, or now, cancelling it and draining the reservation while keeping guiding
 	// and the dome that follows the mount; then with the end of the plan or without it.
+	// A run whose end is decided already (ended, or failed) finishes as decided: a stop then changes nothing.
 	async stop(mode: 'afterStep' | 'now', runEnd: boolean) {
-		if (!this.active) return
+		if (!this.active || (this.#life !== 'running' && this.#life !== 'stopping')) return
 		this.#stop = { mode, runEnd }
 		this.#life = 'stopping'
 		this.#info(mode === 'now' ? `Stopping now${runEnd ? ', then running the end' : ''}` : `Stopping after the current step${runEnd ? ', then running the end' : ''}`)
@@ -414,22 +433,14 @@ export class SequencerRun implements DeviceContext {
 		const lost: string[] = []
 		const { devices } = this.input
 		const needed = new Set(requiredRoles(this.input.plan))
-		const check = (role: ProfileEquipmentRole, type: ManagedDeviceType, device: OperationDevice | undefined, name: string) => {
-			if (!device || !needed.has(role)) return
+
+		for (const [key, role, type] of SEQUENCER_ROLE_TYPES) {
+			const device = devices[key]
+			if (!device || !needed.has(role)) continue
 			const found = findDevice(this, device.connectionId, type, device.deviceId)
-			if (!found?.connected) lost.push(found?.name ?? name)
+			if (!found?.connected) lost.push(found?.name ?? ROLE_TEXT[role])
 		}
 
-		check('MAIN_CAMERA', 'camera', devices.camera, 'Main Camera')
-		check('MOUNT', 'mount', devices.mount, 'Mount')
-		check('GUIDE_CAMERA', 'camera', devices.guideCamera, 'Guide Camera')
-		check('GUIDE_OUTPUT', 'guideOutput', devices.guideOutput, 'Guide Output')
-		check('FOCUSER', 'focuser', devices.focuser, 'Focuser')
-		check('FILTER_WHEEL', 'wheel', devices.wheel, 'Filter Wheel')
-		check('ROTATOR', 'rotator', devices.rotator, 'Rotator')
-		check('DOME', 'dome', devices.dome, 'Dome')
-		check('COVER', 'cover', devices.cover, 'Cover')
-		check('FLAT_PANEL', 'flatPanel', devices.panel, 'Flat Panel')
 		return lost
 	}
 
@@ -584,9 +595,10 @@ export class SequencerRun implements DeviceContext {
 		}
 	}
 
-	// Waits until an instant, at most MAXIMUM_WAIT, or until woken or cut short.
+	// Waits until an instant, at most MAXIMUM_WAIT, or STALE_WAIT when it already passed, or until woken or cut short.
 	async #wait(until: number): Promise<SequencerOutcome> {
-		const delay = Math.max(0, Math.min(MAXIMUM_WAIT, until - this.now()))
+		const remaining = until - this.now()
+		const delay = remaining > 0 ? Math.min(MAXIMUM_WAIT, remaining) : STALE_WAIT
 		const { promise, resolve } = Promise.withResolvers<void>()
 		const timer = setTimeout(resolve, delay)
 		this.#wake = resolve

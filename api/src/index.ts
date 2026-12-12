@@ -1761,9 +1761,6 @@ const spiceKernelLibrary = new SpiceKernelLibrary(new SpiceKernelStore(database)
 	},
 })
 
-// Annotation of the image documents with the sky catalog, SkyBoT, and the solar-system bodies of the SPICE Kernel
-// Library and the analytical theories, through the WCS of each image. The small bodies of the kernels are named as the
-// library names them.
 // Plans of the Sequencer, the progress of their blocks, and the runs, which compose the tools under one reservation each and
 // wake from their waits on the events of the devices and the meridian flip monitors.
 const sequencerRuns = new SequencerRunStore(database)
@@ -1806,6 +1803,9 @@ const sequencer = new SequencerService(new SequencerPlanStore(database), sequenc
 })
 events.subscribe((event) => sequencer.consume(event))
 
+// Annotation of the image documents with the sky catalog, SkyBoT, and the solar-system bodies of the SPICE Kernel
+// Library and the analytical theories, through the WCS of each image. The small bodies of the kernels are named as the
+// library names them.
 const annotations = new AnnotationService(images, plateSolving, { ...annotationSky, bodies: (query, signal) => fieldBodies(spiceKernels.current(), spiceKernelLibrary.bodyNames(), query, signal) }, broadcast, { online: onlineServices.request })
 
 // Opens the operational database and brings its schema up to date, before anything is served, creates the Default
@@ -1832,13 +1832,14 @@ const STOP_TIMEOUT = 3000
 // Cancels every running device operation and waits, at most STOP_TIMEOUT in all, for each one to stop what it commanded
 // and for the sessions to restore what they changed once their operations ended (a slew rate, the tracking, a flat panel
 // light), so a server about to exit never leaves a device moving, such as a mount under a held nudge, whose driver keeps
-// the motion once the connection closes, nor a light on. The runs of the Sequencer are stopped first, without their end,
-// so none admits new work, such as a retried slew, once the operations were cancelled. Called by the app before it closes
-// the database; never rejects.
+// the motion once the connection closes, nor a light on. The runs of the Sequencer are asked to stop first, without their
+// end, so none admits new work, such as a retried slew, once the operations were cancelled; their ends and the stop of the
+// operations then share the whole STOP_TIMEOUT, so a run slow to end never takes the time of the other devices. Called by
+// the app before it closes the database; never rejects.
 export async function stopOperations() {
-	const deadline = performance.now() + STOP_TIMEOUT
-	await within(sequencer.stopAll(), STOP_TIMEOUT, 'The Sequencer runs could not be stopped')
-	await operations.stop(Math.max(0, deadline - performance.now()))
+	// Each run takes its stop synchronously, before stopAll first awaits.
+	const runs = within(sequencer.stopAll(), STOP_TIMEOUT, 'The Sequencer runs could not be stopped')
+	await Promise.all([runs, operations.stop(STOP_TIMEOUT)])
 }
 
 // Services holding devices, sockets, listeners, timers, or workers, in the order a server stopping in place releases them:

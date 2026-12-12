@@ -335,7 +335,7 @@ interface Session {
 	readonly controller: AbortController
 	// Resolved once it ended.
 	readonly ended: PromiseWithResolvers<MeridianFlipExecution>
-	// Target Centering or Auto Focus session running, interrupted on cancel.
+	// Target Centering, Auto Focus, or flip motion running, interrupted on cancel.
 	tool?: { readonly interrupt: () => unknown }
 	// Reservation of the service that admitted it (admit), which it runs inside and never releases; absent for an execution
 	// of a request, which opens a reservation of its own.
@@ -907,7 +907,10 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 					this.#stepEnd(session, 'failed', admitted.error)
 				} else {
 					dispatched = true
+					const { operationId } = admitted.admission.record
+					session.tool = { interrupt: () => this.operations.coordinator.cancel(operationId).catch((error: unknown) => console.error('The meridian flip could not be cancelled', error)) }
 					const result = await settledResult(admitted.result)
+					session.tool = undefined
 
 					if (!result.ok) {
 						// The motion ended in a state nothing established; the mount needs the operator's eyes.
@@ -1123,8 +1126,7 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 	}
 
 	// Cancels an execution once. One admitted under the reservation of a caller only stops its pending steps and its running
-	// Target Centering or Auto Focus: the reservation and what else runs inside it, such as a flip motion, are the caller's
-	// to drain.
+	// Target Centering, Auto Focus, or flip motion: the reservation and what else runs inside it are the caller's to drain.
 	#cancel(session: Session) {
 		if (session.execution.endedAt !== undefined || session.controller.signal.aborted) return
 		session.controller.abort()

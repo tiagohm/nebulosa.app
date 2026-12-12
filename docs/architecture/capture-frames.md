@@ -30,7 +30,7 @@ The registry gives every camera one place for its frames, keeps them reachable a
 ## Rules and Limitations
 
 - A frame belongs to a physical camera (its equipment, or the connection and device ids of a camera that cannot be identified), never a role, profile, tool, or operation; a disconnected camera keeps its frames but loses its tab, which comes back on reconnection with the saved or held frame it showed.
-- A frame becomes saved only once its write succeeds; saved rows are never pruned and no file is deleted with them.
+- A frame becomes saved only once its write succeeds; saved rows are never pruned and no file is deleted with them. A saved row that changes, such as one measured later, is updated in place, never deleted and written again, so the rows that refer to it, such as the frames of a Sequencer run, are kept.
 - A filename template can place frames in folders under the output directory, never outside it, and no file is ever replaced: a frame number another file already has moves the numbering past the highest number of its folder, one a frame of any capture still being saved has is skipped, while a template without a number fails the frame instead.
 - The object of a capture names its frames, is kept in their records, and is written into the saved file as `OBJECT`, replacing the driver's, since the operator knows what the frame is of.
 - A saved frame of a capture also records what the capture used, from its request and snooped devices rather than the header: the object, the filter in place, binning, gain, offset, readout mode, and the rotator's equipment and the mechanical angle it reported. A frame whose preview was skipped records it too; the angle is the reported one, so a sync of the rotator after the frame changes what it means.

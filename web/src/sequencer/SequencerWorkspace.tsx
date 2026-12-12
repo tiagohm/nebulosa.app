@@ -7,7 +7,7 @@ import { roleDevice } from '../equipment/equipment'
 import { useWatchedDevices } from '../equipment/useEquipment'
 import { useActiveSite } from '../location/useLocation'
 import { activeProfile, activeSetup, profileState } from '../profile/profile'
-import { navigate, routeState, setLeaveGuard } from '../shell/route'
+import { navigate, redirect, routeState, setLeaveGuard } from '../shell/route'
 import { EmptyState, WorkspaceLayout } from '../shell/WorkspaceLayout'
 import { Button } from '../ui/Button'
 import { ConfirmButton } from '../ui/ConfirmButton'
@@ -67,6 +67,13 @@ export function SequencerWorkspace() {
 	useEffect(() => {
 		if (planId !== undefined && !sequencerState.details[planId]) void loadPlan(sequencerState, planId)
 	}, [planId])
+
+	// A route to a plan the server no longer has, deleted or never saved, shows the first plan instead.
+	const missing = state.loaded && route.workspace === 'sequencer' && route.plan !== undefined && !state.details[route.plan] && !state.plans.some((plan) => plan.id === route.plan)
+
+	useEffect(() => {
+		if (missing) redirect(routeState, { workspace: 'sequencer' })
+	}, [missing])
 
 	useEffect(() => {
 		if (!detail) {

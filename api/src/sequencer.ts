@@ -15,7 +15,7 @@ import type { OperationDevice } from './operations'
 import type { ProfileEquipmentRole, ProfileSetupResolution } from './profilesetup'
 import type { SafetySnapshot } from './safety'
 import { importSequencerPlan, type SequencerPlan, type SequencerPlanFile, sequencerPlanErrors } from './sequencer.plan'
-import { SEQUENCER_RUN_OWNER_KIND, SequencerRun, type SequencerRunDevices, type SequencerRunEvent, type SequencerRunServices, type SequencerRunSnapshot } from './sequencer.runner'
+import { SEQUENCER_ROLE_TYPES, SEQUENCER_RUN_OWNER_KIND, SequencerRun, type SequencerRunDevices, type SequencerRunEvent, type SequencerRunServices, type SequencerRunSnapshot } from './sequencer.runner'
 import type { SequencerBlockProgress, SequencerPlanRecord, SequencerPlanStore, SequencerPlanSummary, SequencerProgressLoss, SequencerRunRecord, SequencerRunStore } from './sequencer.store'
 import { requiredRoles, type SequencerStartRequest, type SequencerValidationReport, validateStart } from './sequencer.validation'
 import { type SequencerNightWindows, sequencerNightWindows } from './sequencer.windows'
@@ -136,20 +136,6 @@ const HISTORY_ROWS = 20
 
 // Start tokens remembered, so a repeated start answers its run; oldest first out.
 const MAX_TOKENS = 256
-
-// Device of a run of each role, with its managed type.
-const ROLE_TYPES: readonly (readonly [keyof SequencerRunDevices, ProfileEquipmentRole, ManagedDeviceType])[] = [
-	['camera', 'MAIN_CAMERA', 'camera'],
-	['mount', 'MOUNT', 'mount'],
-	['guideCamera', 'GUIDE_CAMERA', 'camera'],
-	['guideOutput', 'GUIDE_OUTPUT', 'guideOutput'],
-	['focuser', 'FOCUSER', 'focuser'],
-	['wheel', 'FILTER_WHEEL', 'wheel'],
-	['rotator', 'ROTATOR', 'rotator'],
-	['dome', 'DOME', 'dome'],
-	['cover', 'COVER', 'cover'],
-	['panel', 'FLAT_PANEL', 'flatPanel'],
-]
 
 // Roles of the optical train a run holds whenever the setup has them, so no filter, focus, or angle changes under it.
 const TRAIN_ROLES: ReadonlySet<ProfileEquipmentRole> = new Set(['FILTER_WHEEL', 'FOCUSER', 'ROTATOR'])
@@ -282,7 +268,7 @@ export class SequencerService implements Disposable {
 		const { services } = this.sources
 		const resources = new Map<string, ResourceRequest>()
 
-		for (const [role, , type] of ROLE_TYPES) {
+		for (const [role, , type] of SEQUENCER_ROLE_TYPES) {
 			const device = devices[role] && findDevice(services, devices[role].connectionId, type, devices[role].deviceId)
 			if (device) resources.set(resourceKey(device), { key: resourceKey(device), device })
 		}
@@ -302,7 +288,11 @@ export class SequencerService implements Disposable {
 			services,
 			this.plans,
 			this.history,
-			(event) => this.publish(event),
+			(event) => {
+				this.publish(event)
+				// The summary of the plan counts the frames acquired too.
+				if (event.type === 'sequencer:progress') this.#published(event.planId)
+			},
 			(planId) => this.plans.progress(planId),
 			this.#now,
 		)
@@ -376,7 +366,7 @@ export class SequencerService implements Disposable {
 		const required = new Set(requiredRoles(plan))
 		const resolved: Partial<Record<keyof SequencerRunDevices, OperationDevice>> = {}
 
-		for (const [role, name] of ROLE_TYPES) {
+		for (const [role, name] of SEQUENCER_ROLE_TYPES) {
 			const role_ = resolution.roles[name]
 			if ('device' in role_ && (required.has(name) || TRAIN_ROLES.has(name))) resolved[role] = role_.device
 		}

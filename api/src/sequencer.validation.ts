@@ -120,7 +120,7 @@ export interface SequencerValidationInput {
 }
 
 // Text of a role, completing sentences.
-const ROLE_TEXT: Readonly<Record<ProfileEquipmentRole, string>> = {
+export const ROLE_TEXT: Readonly<Record<ProfileEquipmentRole, string>> = {
 	MAIN_CAMERA: 'Main Camera',
 	GUIDE_CAMERA: 'Guide Camera',
 	MOUNT: 'Mount',
@@ -145,6 +145,11 @@ export function usesGuiding(plan: SequencerPlan) {
 	return activeTargets(plan).some((target) => target.onArrival.startGuiding) || (plan.triggers.dither && plan.settings.dither.method === 'guided')
 }
 
+// Whether the dithers of a plan move the mount by guide pulses, which go through the Guide Output.
+export function usesPulseDithers(plan: SequencerPlan) {
+	return plan.triggers.dither && plan.settings.dither.method === 'mount' && plan.settings.dither.movement === 'pulse'
+}
+
 // Whether a plan plate solves: a target is centered, or a flip recenters.
 export function usesPlateSolving(plan: SequencerPlan) {
 	return activeTargets(plan).some((target) => target.onArrival.center) || (plan.triggers.meridianFlip && plan.settings.flip.recenterAfterFlip)
@@ -162,6 +167,7 @@ export function requiredRoles(plan: SequencerPlan): ProfileEquipmentRole[] {
 	if (enabledBlocks(plan).some(({ block }) => block.filter !== undefined)) roles.push('FILTER_WHEEL')
 	if (usesAutoFocus(plan) || start.temperatureCompensation) roles.push('FOCUSER')
 	if (usesGuiding(plan)) roles.push('GUIDE_CAMERA', 'GUIDE_OUTPUT')
+	else if (usesPulseDithers(plan)) roles.push('GUIDE_OUTPUT')
 	if (activeTargets(plan).some((target) => target.orientation !== undefined)) roles.push('ROTATOR')
 	if (start.openDome || end.closeDome || start.domeSlaving) roles.push('DOME')
 	if (start.openCover || end.closeCover) roles.push('COVER')

@@ -10,8 +10,10 @@ import type {
 	SequencerPlanSummary,
 	SequencerProgressLoss,
 	SequencerRunRecord,
+	SequencerGuidingFacts,
 	SequencerRunSnapshot,
 	SequencerRunsSnapshot,
+	SequencerTargetOutcome,
 	SequencerStartRequest,
 	SequencerValidationReport,
 	ServerEvent,
@@ -26,6 +28,7 @@ import type { StatusTone } from '../ui/StatusBadge'
 // mirror is fed by GET /api/sequencer/plans and /api/sequencer/runs and the sequencer:plan, sequencer:progress, and
 // sequencer:run events, and no tab, profile, or route change starts or stops a run. A run snapshot replaces an older one
 // of the same run by its revision. Requests that act carry a token generated here, so a repeated one never acts twice.
+// It also holds the words and tones the views show a run in, the latest run of a plan, and the heading of a validation.
 
 // Plans and runs known to the tab.
 export interface SequencerState {
@@ -284,4 +287,39 @@ export function runActivity(run: Pick<SequencerRunSnapshot, 'state' | 'phase' | 
 	if (run.state === 'stopping') return 'stopping'
 	if (run.phase === 'ending') return 'ending'
 	return run.step?.kind === 'wait' ? 'waiting' : 'running'
+}
+
+// Words of the state of guiding during a run.
+export const GUIDING_LABELS: Readonly<Record<SequencerGuidingFacts, string>> = { none: 'Not guiding', idle: 'Idle', guiding: 'Guiding', lost: 'Lost' }
+
+// Tone of the state of guiding during a run: a lost star warns.
+export const GUIDING_TONES: Readonly<Record<SequencerGuidingFacts, StatusTone>> = { none: 'muted', idle: 'neutral', guiding: 'active', lost: 'warning' }
+
+// Words of what became of a target in a run.
+export const OUTCOME_LABELS: Readonly<Record<SequencerTargetOutcome, string>> = { pending: 'Not reached', completed: 'Completed', windowClosed: 'Window closed', failed: 'Failed', flipImpossible: 'Flip impossible', stopped: 'Stopped' }
+
+// Tone of what became of a target in a run.
+export const OUTCOME_TONES: Readonly<Record<SequencerTargetOutcome, StatusTone>> = { pending: 'muted', completed: 'success', windowClosed: 'neutral', failed: 'danger', flipImpossible: 'danger', stopped: 'neutral' }
+
+// Latest run of a plan as the tab knows it: the snapshot of a run of this server process, which a live run always has, or
+// the newest row of the history, which outlives a restart; undefined when the plan never ran.
+export function lastRunOf(state: Pick<SequencerState, 'runs'> & { readonly history: readonly SequencerRunRecord[] }, planId: string): SequencerRunSnapshot | SequencerRunRecord | undefined {
+	const snapshot = latestRunOf(state, planId)
+	let record: SequencerRunRecord | undefined
+	for (const row of state.history) if (row.planId === planId && (!record || row.startedAt > record.startedAt)) record = row
+	return snapshot && (!record || snapshot.startedAt >= record.startedAt) ? snapshot : record
+}
+
+// What a validation report answers: a press of Validate, or a press of Start that the report refused.
+export type ReportSource = 'validate' | 'start'
+
+// Returns the heading of a validation report in words, beside the badge that says whether the plan can start: what
+// produced it, the time of day it came (in the clock text given), and how many errors and warnings it holds, such as
+// "Start refused at 20:04 · 3 problems, 1 warning" or "Validated at 20:04".
+export function reportHeading(report: Pick<SequencerValidationReport, 'errors' | 'warnings'>, source: ReportSource, clock: string) {
+	const errors = report.errors.length
+	const warnings = report.warnings.length
+	const counts = [errors > 0 && `${errors} ${errors === 1 ? 'problem' : 'problems'}`, warnings > 0 && `${warnings} ${warnings === 1 ? 'warning' : 'warnings'}`].filter(Boolean).join(', ')
+	if (errors > 0) return `${source === 'start' ? 'Start refused' : 'Validated'} at ${clock} · ${counts}`
+	return warnings > 0 ? `Validated at ${clock} · ${counts}` : `Validated at ${clock}`
 }

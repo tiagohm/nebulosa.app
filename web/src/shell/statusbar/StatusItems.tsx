@@ -240,11 +240,13 @@ const SEQUENCER_ACTIVITIES = [
 ] as const
 
 // Runs of the Sequencer while any goes on: its icon, how many, and the most urgent of what they do (stopping, ending,
-// running, waiting), with the step of a single run in the title, opening the workspace on its plan.
+// running, waiting), with the frames of the block a single run takes and its step in the title, opening the workspace on its
+// plan.
 export function SequencerItem({ runs }: SequencerItemProps) {
 	const activities = new Set(runs.map(runActivity))
 	const [, tone, label] = SEQUENCER_ACTIVITIES.find(([activity]) => activities.has(activity)) ?? SEQUENCER_ACTIVITIES[2]
-	const text = runs.length === 1 ? label : `${runs.length} runs · ${label}`
+	const block = runs.length === 1 ? runs[0].block : undefined
+	const text = runs.length === 1 ? (block ? `${label} · ${block.acquired}/${block.count}` : label) : `${runs.length} runs · ${label}`
 	const title = runs.length === 1 ? `Sequencer: ${runs[0].planName}${runs[0].step ? ` · ${runs[0].step.description}` : ''}` : `Sequencer: ${runs.map((run) => run.planName).join(', ')}`
 
 	return (

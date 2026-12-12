@@ -175,6 +175,14 @@ export function requiredRoles(plan: SequencerPlan): ProfileEquipmentRole[] {
 	return roles
 }
 
+// Words of why a role did not resolve, completing "The <role> of the setup …".
+const ROLE_STATUS_TEXT: Readonly<Record<Extract<ProfileRoleResolution, { status: string }>['status'], string>> = {
+	notSelected: 'is not assigned',
+	connectionClosed: 'is on a connection that is closed',
+	conflict: 'is reached by two connections',
+	unavailable: 'is not connected',
+}
+
 // Remedy of a role that did not resolve.
 function roleRemedy(role: ProfileEquipmentRole, resolution: Extract<ProfileRoleResolution, { status: string }>) {
 	switch (resolution.status) {
@@ -211,7 +219,7 @@ export function validateStart(input: SequencerValidationInput): SequencerValidat
 
 	for (const role of requiredRoles(plan)) {
 		const resolution = roles[role]
-		if ('status' in resolution) error({ code: 'roleMissing', message: `The ${ROLE_TEXT[role]} of the setup is not available (${resolution.status})`, remedy: roleRemedy(role, resolution) })
+		if ('status' in resolution) error({ code: 'roleMissing', message: `The ${ROLE_TEXT[role]} of the setup ${ROLE_STATUS_TEXT[resolution.status]}`, remedy: roleRemedy(role, resolution) })
 	}
 
 	// Filters by name, and never the dark filter.

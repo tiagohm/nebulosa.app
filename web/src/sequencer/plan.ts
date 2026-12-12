@@ -1,9 +1,11 @@
 import type { SequencerBlock, SequencerPlan, SequencerPlanFile, SequencerSettings, SequencerTarget } from 'api'
 import { nanoid } from 'nanoid'
 import { DEG2RAD } from 'nebulosa/src/core/constants'
+import { formatTemperature } from '../format'
 
 // Editing of a plan of the Sequencer in the tab: new plans, targets, and blocks with fresh ids, their duplicates, their
-// order, and the file a plan is exported to. Every function returns a new plan and never changes the one it was given, so
+// order, the exposure time a target asks of its window, the words of what a run does at its start and its end, and
+// the file a plan is exported to. Every function returns a new plan and never changes the one it was given, so
 // the editor keeps its draft in React state and saves it whole. The server validates every save and import; block ids are
 // stable across edits, since the progress of a block is kept by its id.
 
@@ -115,6 +117,11 @@ export function insertBlock(plan: SequencerPlan, targetId: string, block: Sequen
 	}
 }
 
+// Returns a plan with the block at from of a target moved to to; out-of-range indexes leave its blocks as they are.
+export function moveBlock(plan: SequencerPlan, targetId: string, from: number, to: number): SequencerPlan {
+	return { ...plan, targets: plan.targets.map((target) => (target.id === targetId ? { ...target, blocks: moveItem(target.blocks, from, to) } : target)) }
+}
+
 // Returns a plan without a block of a target.
 export function removeBlock(plan: SequencerPlan, targetId: string, blockId: string): SequencerPlan {
 	return { ...plan, targets: plan.targets.map((target) => (target.id === targetId ? { ...target, blocks: target.blocks.filter((block) => block.id !== blockId) } : target)) }
@@ -138,4 +145,41 @@ export function remainingOf(target: SequencerTarget, acquired: Readonly<Record<s
 	}
 
 	return { frames, seconds }
+}
+
+// Returns the seconds of exposure the enabled blocks of a target take in all, whatever they acquired already: the time
+// the plan asks of its window, which the editor compares it with.
+export function plannedSecondsOf(target: SequencerTarget) {
+	let seconds = 0
+	for (const block of target.blocks) if (block.enabled) seconds += block.count * block.exposure
+	return seconds
+}
+
+// Returns what a run of a plan does before its first target, in the order the run takes them and in words, such as "Cool the
+// camera to -10.0 °C": cooling names the target temperature of the plan's settings, in °C, and wait, when given, is the
+// words of the wait for the night, which comes after the cooling. A step whose device the setup lacks is skipped by the run.
+export function startStepsOf(plan: Pick<SequencerPlan, 'start' | 'settings'>, wait?: string): string[] {
+	const { start, settings } = plan
+	const steps: string[] = []
+	if (start.cool) steps.push(`Cool the camera to ${formatTemperature(settings.cooling.target)}`)
+	if (wait) steps.push(wait)
+	if (start.openDome) steps.push('Open the dome or roof')
+	if (start.unpark) steps.push('Unpark the mount')
+	if (start.domeSlaving) steps.push('Slave the dome')
+	if (start.openCover) steps.push('Open the cover')
+	if (start.temperatureCompensation) steps.push('Compensate the focus for the temperature')
+	return steps
+}
+
+// Returns what a run of a plan does after its last target, in the order of a Safety shutdown and in words; warming names
+// the target temperature of the plan's settings, in °C.
+export function endStepsOf(plan: Pick<SequencerPlan, 'end' | 'settings'>): string[] {
+	const { end, settings } = plan
+	const steps: string[] = []
+	if (end.park) steps.push('Park the mount')
+	if (end.closeDome) steps.push('Close the dome or roof')
+	if (end.matchedFlats) steps.push('Take the flats of the lights')
+	if (end.closeCover) steps.push('Close the cover')
+	if (end.warm) steps.push(`Warm the camera to ${formatTemperature(settings.warming.target)}`)
+	return steps
 }

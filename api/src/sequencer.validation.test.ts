@@ -52,8 +52,8 @@ test('the roles a plan needs follow what it does', () => {
 	expect(requiredRoles(samplePlan({ targets: [unguided], triggers: { ...samplePlan().triggers, dither: true }, settings: { ...SAMPLE_SETTINGS, dither: { ...dither, movement: 'slew' } } }))).toEqual(['MAIN_CAMERA', 'MOUNT'])
 	const missing = validateStart(input(everything, { roles: { ...ROLES, DOME: { status: 'notSelected' }, COVER: { status: 'connectionClosed', savedConnectionId: 's' } } }))
 	expect(missing.errors).toEqual([
-		{ code: 'roleMissing', message: 'The Dome of the setup is not available (notSelected)', remedy: 'Assign the Dome in the Equipment Setup' },
-		{ code: 'roleMissing', message: 'The Cover of the setup is not available (connectionClosed)', remedy: 'Connect the saved connection of the Cover' },
+		{ code: 'roleMissing', message: 'The Dome of the setup is not assigned', remedy: 'Assign the Dome in the Equipment Setup' },
+		{ code: 'roleMissing', message: 'The Cover of the setup is on a connection that is closed', remedy: 'Connect the saved connection of the Cover' },
 	])
 })
 

@@ -17,14 +17,18 @@ export interface DisclosureSummaryProps {
 	readonly className?: string
 	// Content after the heading, such as a summary shown while collapsed.
 	readonly children?: ReactNode
+	// Level of the heading; h3 by default.
+	readonly heading?: 'h2' | 'h3'
 }
 
 // Toggle of a disclosure.
-export function DisclosureSummary({ title, className, children }: DisclosureSummaryProps) {
+export function DisclosureSummary({ title, className, children, heading }: DisclosureSummaryProps) {
 	return (
 		<summary className={cn('flex cursor-pointer list-none items-center gap-2 py-3 select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden', className)}>
 			<Icon name="stepForward" className="size-3.5 flex-none text-ink-300 transition-transform duration-150 [details[open]>summary>&]:rotate-90 motion-reduce:transition-none" />
-			<SectionHeading className="flex-none">{title}</SectionHeading>
+			<SectionHeading as={heading} className="flex-none">
+				{title}
+			</SectionHeading>
 			{children}
 		</summary>
 	)

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { SequencerPlanDetail, SequencerRunSnapshot } from 'api'
 import { proxy } from 'valtio'
-import { activeRuns, handleSequencerEvent, runActivity, type SequencerState } from './sequencer'
+import { activeRuns, handleSequencerEvent, lastRunOf, reportHeading, runActivity, type SequencerState } from './sequencer'
 
 function state(): SequencerState {
 	return proxy<SequencerState>({ plans: [], details: {}, runs: {}, history: [{ runId: 'old' } as never], windows: {}, loaded: true })
@@ -35,4 +35,20 @@ test('progress updates the plan the tab opened, and a deleted plan leaves the mi
 	handleSequencerEvent(mirror, { type: 'sequencer:plan', planId: 'plan' })
 	expect(mirror.plans.map((plan) => plan.id)).toEqual(['other'])
 	expect(mirror.details.plan).toBeUndefined()
+})
+
+test('the last run of a plan is its newest, from this process or the history', () => {
+	const mirror = state()
+	mirror.history = [{ runId: 'h', planId: 'plan', planName: 'Plan', planRevision: 1, site: {} as never, state: 'completed', startedAt: 5 }]
+	expect(lastRunOf(mirror, 'plan')?.runId).toBe('h')
+	mirror.runs.run = run({ startedAt: 9 })
+	expect(lastRunOf(mirror, 'plan')?.runId).toBe('run')
+	expect(lastRunOf(mirror, 'other')).toBeUndefined()
+})
+
+test('a validation report is headed by what produced it, when, and what it found', () => {
+	expect(reportHeading({ errors: [{}, {}] as never, warnings: [{}] as never }, 'start', '20:04')).toBe('Start refused at 20:04 · 2 problems, 1 warning')
+	expect(reportHeading({ errors: [{}] as never, warnings: [] }, 'validate', '20:04')).toBe('Validated at 20:04 · 1 problem')
+	expect(reportHeading({ errors: [], warnings: [{}] as never }, 'validate', '20:04')).toBe('Validated at 20:04 · 1 warning')
+	expect(reportHeading({ errors: [], warnings: [] }, 'start', '20:04')).toBe('Validated at 20:04')
 })

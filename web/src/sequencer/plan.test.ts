@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { SequencerSettings } from 'api'
-import { duplicateBlock, duplicatePlan, duplicateTarget, exportPlanFile, insertBlock, insertTarget, moveItem, newBlock, newPlan, newTarget, remainingOf, removeBlock, removeTarget, updateBlock, updateTarget } from './plan'
+import { duplicateBlock, duplicatePlan, duplicateTarget, endStepsOf, exportPlanFile, insertBlock, insertTarget, moveBlock, moveItem, newBlock, newPlan, newTarget, plannedSecondsOf, remainingOf, removeBlock, removeTarget, startStepsOf, updateBlock, updateTarget } from './plan'
 
 const SETTINGS = {} as SequencerSettings
 
@@ -35,6 +35,8 @@ test('targets and blocks are inserted after another, moved, updated, and removed
 	expect(withBlock.targets[0].blocks.map((block) => block.filter)).toEqual([undefined, 'R'])
 	expect(updateBlock(withBlock, a.id, red.id, { count: 3 }).targets[0].blocks[1].count).toBe(3)
 	expect(removeBlock(withBlock, a.id, red.id).targets[0].blocks).toHaveLength(1)
+	expect(moveBlock(withBlock, a.id, 1, 0).targets[0].blocks.map((block) => block.filter)).toEqual(['R', undefined])
+	expect(withBlock.targets[0].blocks.map((block) => block.filter)).toEqual([undefined, 'R'])
 })
 
 test('a duplicated plan is another document under a new id, and an export carries the plan without progress', () => {
@@ -54,4 +56,11 @@ test('what a target still wants counts its enabled blocks only', () => {
 		],
 	}
 	expect(remainingOf(target, { l: 1 })).toEqual({ frames: 3, seconds: 180 })
+	expect(plannedSecondsOf(target)).toBe(240)
+})
+
+test('the start and the end of a plan are named in the order a run takes them, with their temperatures', () => {
+	const plan = { ...newPlan('Plan', { cooling: { target: -10 }, warming: { target: 5 } } as SequencerSettings), start: { cool: true, unpark: true, openCover: true, openDome: true, domeSlaving: false, temperatureCompensation: false } }
+	expect(startStepsOf(plan, 'Wait until 19:42')).toEqual(['Cool the camera to -10.0 °C', 'Wait until 19:42', 'Open the dome or roof', 'Unpark the mount', 'Open the cover'])
+	expect(endStepsOf({ ...plan, end: { park: true, closeCover: true, closeDome: true, matchedFlats: true, warm: true } })).toEqual(['Park the mount', 'Close the dome or roof', 'Take the flats of the lights', 'Close the cover', 'Warm the camera to 5.0 °C'])
 })

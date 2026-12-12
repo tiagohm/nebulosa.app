@@ -101,6 +101,8 @@ import { SatelliteStore } from './satellites.store'
 import { SatelliteSync } from './satellites.sync'
 import { createSaturnRoutes, SaturnPlannerService } from './saturn'
 import { MasterSecretKey, systemSecretStorage } from './secret'
+import { createSequencerRoutes, SequencerService } from './sequencer'
+import { SequencerPlanStore } from './sequencer.store'
 import { annotationSky, createSkyApiRoutes, minorBodies, skyCatalog, skyLocator, spiceKernels, ssdRequests } from './sky'
 import { fieldBodies } from './sky/fieldbodies'
 import { createSolarEclipseRoutes, SolarEclipseService } from './solareclipses'
@@ -461,6 +463,33 @@ export type { SafetySourceReading, SafetyState } from './safety.policy'
 export type { MountLimitsStoppedEvent } from './mountlimits'
 export type { EnclosureDeclaration, MountLimitDeclaration } from './equipment'
 export type { HorizonPoint } from './workspace'
+export type { SequencerErrorCode, SequencerEvent, SequencerPlanDetail, SequencerPlanSaved, SequencerPlanSaveRequest, SequencerPlansSnapshot, SequencerProgressResetRefusal, SequencerProgressResetRequest } from './sequencer'
+export type {
+	LocalTime,
+	SequencerArrival,
+	SequencerAutoFocusSettings,
+	SequencerAutoFocusTriggers,
+	SequencerBlock,
+	SequencerCaptureSettings,
+	SequencerCenteringSettings,
+	SequencerDither,
+	SequencerEnd,
+	SequencerFilterExposure,
+	SequencerFlatsFilter,
+	SequencerGuidingSettings,
+	SequencerOrdering,
+	SequencerOrientation,
+	SequencerPlan,
+	SequencerPlanFile,
+	SequencerPolicies,
+	SequencerSettings,
+	SequencerStart,
+	SequencerTarget,
+	SequencerTargetWindow,
+	SequencerTriggers,
+	SequencerWaitUntil,
+} from './sequencer.plan'
+export type { SequencerBlockProgress, SequencerFailure, SequencerPlanSummary, SequencerProgressLoss, SequencerRunRecord, SequencerRunState, SequencerRunSummary, SequencerTargetOutcome, SequencerTargetSummary } from './sequencer.store'
 export type { ProfileEquipmentRole, ProfileRoleResolution, ProfileSetupResolution } from './profilesetup'
 export type { FramingCutoutErrorCode, FramingCutoutRequest } from './framings.hips'
 export type { HipsSurveyCatalog } from './framings.surveys'
@@ -1717,6 +1746,9 @@ const spiceKernelLibrary = new SpiceKernelLibrary(new SpiceKernelStore(database)
 // Annotation of the image documents with the sky catalog, SkyBoT, and the solar-system bodies of the SPICE Kernel
 // Library and the analytical theories, through the WCS of each image. The small bodies of the kernels are named as the
 // library names them.
+// Plans of the Sequencer and the progress of their blocks.
+const sequencer = new SequencerService(new SequencerPlanStore(database), publish)
+
 const annotations = new AnnotationService(images, plateSolving, { ...annotationSky, bodies: (query, signal) => fieldBodies(spiceKernels.current(), spiceKernelLibrary.bodyNames(), query, signal) }, broadcast, { online: onlineServices.request })
 
 // Opens the operational database and brings its schema up to date, before anything is served, creates the Default
@@ -2013,6 +2045,7 @@ export const routes = {
 	...createAstronomicalTimeRoutes(astronomicalTime),
 	...createSatelliteRoutes(satellites),
 	...createSpiceKernelRoutes(spiceKernelLibrary),
+	...createSequencerRoutes(sequencer),
 	'/api/ws': {
 		// Upgrades to the event WebSocket, attaching the client id the tab names itself with; Bun sends the handshake
 		// response itself.

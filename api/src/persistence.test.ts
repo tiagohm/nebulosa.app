@@ -57,3 +57,8 @@ test('the web keeps only the view state of the tab in browser storage', () => {
 	// The view state of the tab (panels, last directories, the active profile, …), never operational state.
 	expect(web.filter(({ text }) => /\b(localStorage|sessionStorage|indexedDB)\b/.test(text)).map(({ path }) => path)).toEqual(['web/src/profile/view.ts'])
 })
+
+test('the tables of the Sequencer are written only through their stores', () => {
+	const writes = /\b(INSERT\s+(OR\s+\w+\s+)?INTO|UPDATE|DELETE\s+FROM)\s+sequencer_(plans|progress|runs|run_frames)\b/
+	expect(files.filter(({ text }) => writes.test(text)).map(({ path }) => path)).toEqual(['api/src/sequencer.store.ts'])
+})

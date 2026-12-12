@@ -507,7 +507,7 @@ export type {
 	SequencerTriggers,
 	SequencerWaitUntil,
 } from './sequencer.plan'
-export type { SequencerBlockProgress, SequencerFailure, SequencerFilterSummary, SequencerPlanSummary, SequencerProgressLoss, SequencerRunRecord, SequencerRunState, SequencerRunSummary, SequencerTargetOutcome, SequencerTargetSummary } from './sequencer.store'
+export type { SequencerBlockProgress, SequencerFailure, SequencerFilterSummary, SequencerOpened, SequencerPlanSummary, SequencerProgressLoss, SequencerRunRecord, SequencerRunState, SequencerRunSummary, SequencerTargetOutcome, SequencerTargetSummary } from './sequencer.store'
 export type { ProfileEquipmentRole, ProfileRoleResolution, ProfileSetupResolution } from './profilesetup'
 export type { FramingCutoutErrorCode, FramingCutoutRequest } from './framings.hips'
 export type { HipsSurveyCatalog } from './framings.surveys'

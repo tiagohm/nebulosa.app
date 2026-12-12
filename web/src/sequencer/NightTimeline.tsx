@@ -1,6 +1,6 @@
 import type { SequencerInterval, SequencerNightWindows } from 'api'
 import { cn } from 'cn'
-import { Fragment, type ReactNode } from 'react'
+import { type CSSProperties, Fragment, type ReactNode } from 'react'
 import { formatClockTime, formatSpan } from '../format'
 import { useFrameWidth } from '../ui/chart'
 
@@ -56,6 +56,8 @@ interface NightTimelineProps {
 	readonly startAt?: number
 	// Chooses the target of a lane pressed, such as to edit it; absent where lanes are not chosen.
 	readonly onSelect?: (id: string) => void
+	// Lane of the target chosen, outlined in Ember; absent for none.
+	readonly chosen?: string
 }
 
 // Light of a stretch of the night.
@@ -115,8 +117,26 @@ function LegendMark({ className, children }: { readonly className: string; reado
 	)
 }
 
+// Track of a lane in its cell of the grid: a button that chooses its target where lanes are chosen, so the keyboard reaches
+// it too, else a plain box.
+function Track({ cell, className, title, onSelect, children }: { readonly cell: CSSProperties; readonly className: string; readonly title: string; readonly onSelect?: () => void; readonly children: ReactNode }) {
+	if (!onSelect) {
+		return (
+			<div style={cell} className={className} title={title}>
+				{children}
+			</div>
+		)
+	}
+
+	return (
+		<button type="button" style={cell} className={cn(className, 'block w-full cursor-pointer border-0 p-0 text-left text-inherit focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent')} title={title} onClick={onSelect}>
+			{children}
+		</button>
+	)
+}
+
 // Night timeline.
-export function NightTimeline({ windows, lanes, zone, now, startAt, onSelect }: NightTimelineProps) {
+export function NightTimeline({ windows, lanes, zone, now, startAt, onSelect, chosen }: NightTimelineProps) {
 	const [frame, whole] = useFrameWidth()
 	const side = whole === 0 || whole >= SIDE_NAMES_PX
 	// Width of the tracks, which the hour labels are spaced for.
@@ -152,10 +172,10 @@ export function NightTimeline({ windows, lanes, zone, now, startAt, onSelect }: 
 							<span style={nameCell} className={cn('truncate', !side && index > 0 && 'pt-1', state === 'current' ? 'text-accent' : state === 'planned' ? 'text-ink-100' : 'text-ink-300')}>
 								{lane.name}
 							</span>
-							<div
-								style={trackCell}
-								className={cn('relative h-4 overflow-hidden rounded-sm bg-base-200', onSelect && 'cursor-pointer')}
-								onClick={onSelect && (() => onSelect(lane.id))}
+							<Track
+								cell={trackCell}
+								className={cn('relative overflow-hidden rounded-sm bg-base-200', side ? 'h-4' : 'h-6', lane.id === chosen && 'outline-2 outline-offset-1 outline-accent')}
+								onSelect={onSelect && (() => onSelect(lane.id))}
 								title={!lane.window ? `${lane.name}: no window tonight` : `${lane.name}: window ${formatSpan(lane.window.start, lane.window.end, zone)}${lane.scheduled ? `, imaged about ${formatSpan(lane.scheduled.start, lane.scheduled.end, zone)}` : lane.unreached ? ', not reached' : ''}`}
 							>
 								{bands.map((band) => (
@@ -174,7 +194,7 @@ export function NightTimeline({ windows, lanes, zone, now, startAt, onSelect }: 
 								)}
 								{inside(startAt) && <span className="absolute inset-y-0 border-l border-dashed border-ink-200" style={{ left: `${at(startAt)}%` }} />}
 								{inside(now) && <span className="absolute inset-y-0 w-px bg-ink-100" style={{ left: `${at(now)}%` }} />}
-							</div>
+							</Track>
 						</Fragment>
 					)
 				})}

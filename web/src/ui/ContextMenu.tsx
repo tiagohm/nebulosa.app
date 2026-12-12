@@ -5,7 +5,8 @@ import { moveIndex } from './navigation'
 // Menu opened at a point of the page, such as a right click or a long press on an image: a list of actions in a
 // floating panel kept inside the viewport. The first enabled action takes the focus; the arrow keys, Home, and End move
 // between actions and Enter or Space runs one. A press outside, Escape, a resize, or a scroll closes it. An action may
-// leave it open with a status line, to say why it could not be done.
+// leave it open with a status line, to say why it could not be done. A destroying action, such as a Delete, reads in the
+// danger color behind a rule.
 
 // Distance kept between the menu and the edges of the viewport, in CSS pixels.
 const VIEWPORT_GUTTER = 8
@@ -105,7 +106,8 @@ export function ContextMenu({ at, title, items, status, onClose }: ContextMenuPr
 			className="fixed z-40 box-border flex max-w-[calc(100vw-16px)] min-w-56 flex-col rounded-md border border-line-100 bg-base-200 py-1 text-sm shadow-[0_12px_32px_rgb(0_0_0/0.45)]"
 		>
 			{title && <div className="truncate border-b border-line-100 px-3 pt-1 pb-1.5 font-mono text-xs text-ink-300 tabular-nums">{title}</div>}
-			{items.map((item) => (
+			{items.map((item, index) => [
+				item.danger && index > 0 && <div key={`${item.label}:rule`} className="my-1 border-t border-line-100" />,
 				<button
 					key={item.label}
 					type="button"
@@ -115,8 +117,8 @@ export function ContextMenu({ at, title, items, status, onClose }: ContextMenuPr
 					className={cn('cursor-pointer border-0 bg-transparent px-3 py-1.5 text-left hover:bg-base-300 focus-visible:bg-base-300 focus-visible:outline-none disabled:cursor-default disabled:text-ink-300 disabled:hover:bg-transparent', item.danger ? 'text-danger' : 'text-ink-100')}
 				>
 					{item.label}
-				</button>
-			))}
+				</button>,
+			])}
 			{status && <div className="border-t border-line-100 px-3 pt-1.5 pb-1 text-xs text-danger">{status}</div>}
 		</div>
 	)

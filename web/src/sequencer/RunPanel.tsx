@@ -1,4 +1,4 @@
-import type { SequencerAcknowledgement, SequencerIssue, SequencerPlan, SequencerPlanDetail, SequencerRunRecord, SequencerRunSnapshot, SequencerValidationReport } from 'api'
+import type { SequencerAcknowledgement, SequencerIssue, SequencerOpened, SequencerPlan, SequencerPlanDetail, SequencerRunRecord, SequencerRunSnapshot, SequencerValidationReport } from 'api'
 import { cn } from 'cn'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
@@ -24,8 +24,8 @@ import { StatusBadge, TONE_TEXT } from '../ui/StatusBadge'
 import { useNow } from '../useNow'
 import { NightTimeline, type TimelineLane } from './NightTimeline'
 import { endStepsOf, leftOpen, overheadTitle, startStepsOf, sunUpOpening } from './plan'
-import type { PlanField, PlanSection } from './PlanEditor'
-import { activeRuns, deviceLines, formatNightDuration, GUIDING_LABELS, isLive, latestRunOf, OUTCOME_LABELS, OUTCOME_TONES, type ReportSource, reportHeading, RUN_STATE_LABELS, RUN_STATE_TONES, runBadge, sequencerState, startRun, stopRun, validateRun } from './sequencer'
+import type { PlanField, PlanSection, PlanStepFix } from './PlanEditor'
+import { activeRuns, deviceLines, doesStep, formatNightDuration, GUIDING_LABELS, isLive, latestRunOf, OUTCOME_LABELS, OUTCOME_TONES, type ReportSource, reportHeading, RUN_STATE_LABELS, RUN_STATE_TONES, runBadge, sequencerState, STEP_WORDS, startRun, stopRun, validateRun } from './sequencer'
 import { startRelations } from './start'
 
 // Run panel of the Sequencer, the controls of the runs: before a run, the profile and the site it starts with (the active
@@ -48,7 +48,7 @@ interface RunPanelProps {
 	readonly dirty: boolean
 	// Whether Tonight draws the night as a timeline; false while the editor beside it draws it.
 	readonly timeline: boolean
-	// Run whose report the Progress view shows, marked in the history; absent for the latest.
+	// Run whose report the Progress view shows, marked in the history; absent while Progress is not shown.
 	readonly shownRunId?: string
 	// Shows a target of the plan in the editor, and a block of it when given.
 	readonly onShowTarget: (targetId: string, blockId?: string) => void
@@ -56,6 +56,8 @@ interface RunPanelProps {
 	readonly onShowSection: (section: PlanSection, field?: PlanField) => void
 	// Makes the draft's start wait until a local time of the site (HH:mm), and shows it.
 	readonly onWaitUntil: (notBefore: string) => void
+	// Turns a step of the Start or the End on in the draft, and shows it.
+	readonly onSetStep: (fix: PlanStepFix) => void
 	// Shows the progress of the plan.
 	readonly onShowProgress: () => void
 	// Shows the report of a run of the history in the Progress view.
@@ -67,7 +69,7 @@ interface RunPanelProps {
 }
 
 // Run panel.
-export function RunPanel({ detail, dirty, timeline, shownRunId, onShowTarget, onShowSection, onWaitUntil, onShowProgress, onOpenRun, reported, onStarted }: RunPanelProps) {
+export function RunPanel({ detail, dirty, timeline, shownRunId, onShowTarget, onShowSection, onWaitUntil, onSetStep, onShowProgress, onOpenRun, reported, onStarted }: RunPanelProps) {
 	const state = useSnapshot(sequencerState)
 	const active = activeRuns(state)
 	// Run of the plan shown going on.
@@ -84,7 +86,7 @@ export function RunPanel({ detail, dirty, timeline, shownRunId, onShowTarget, on
 				<LiveRun run={ofPlan} detail={detail} timeline={timeline} reported={reported} />
 			) : detail ? (
 				// Keyed by the plan and its revision, so a report and an acknowledgement never outlive the plan they were for.
-				<StartForm key={`${detail.plan.id}:${detail.revision}`} detail={detail} dirty={dirty} timeline={timeline} onShowTarget={onShowTarget} onShowSection={onShowSection} onWaitUntil={onWaitUntil} onShowProgress={onShowProgress} onStarted={onStarted} />
+				<StartForm key={`${detail.plan.id}:${detail.revision}`} detail={detail} dirty={dirty} timeline={timeline} onShowTarget={onShowTarget} onShowSection={onShowSection} onWaitUntil={onWaitUntil} onSetStep={onSetStep} onShowProgress={onShowProgress} onStarted={onStarted} />
 			) : state.loaded ? (
 				<p className="m-0">Choose or create a plan.</p>
 			) : undefined}
@@ -111,6 +113,7 @@ interface StartFormProps {
 	readonly onShowTarget: (targetId: string, blockId?: string) => void
 	readonly onShowSection: (section: PlanSection, field?: PlanField) => void
 	readonly onWaitUntil: (notBefore: string) => void
+	readonly onSetStep: (fix: PlanStepFix) => void
 	readonly onShowProgress: () => void
 	readonly onStarted: () => void
 }
@@ -120,6 +123,12 @@ interface RemedyAction {
 	readonly label: string
 	readonly run: () => void
 }
+
+// Step a wait for Safety's safe time is rounded up to, in milliseconds: five minutes, a margin past its recovery.
+const SAFE_WAIT_STEP = 300_000
+
+// Words of what a run left opened or changed, as its report says them.
+const LEFT_WORDS: Readonly<Record<SequencerOpened, string>> = { dome: 'Dome or roof open', cover: 'Cover open', mount: 'Mount unparked', camera: 'Camera cooled' }
 
 // Each acknowledgement a start may need, given for this run only: the problem it answers, the words of its checkbox, and
 // what it accepts, said once it is given and the problem left the report.
@@ -152,7 +161,7 @@ const REPORT_MAX_AGE_MS = 300_000
 // checked once shown, again when the Equipment Setup closes, since most remedies are made there, shortly after a device
 // connects or disconnects, the mount parks or unparks, Safety arms or disarms, or the site changes, when the tab is seen
 // again, and every few minutes, so the report never says Ready about a world that changed. A start accepted is reported.
-function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onWaitUntil, onShowProgress, onStarted }: StartFormProps) {
+function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onWaitUntil, onSetStep, onShowProgress, onStarted }: StartFormProps) {
 	const profile = activeProfile(useSnapshot(profileState))
 	const site = useActiveSite()
 	const watched = useWatchedDevices()
@@ -264,7 +273,8 @@ function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onWai
 	// for; absent when none is imaged or the windows are not known.
 	const firstWindow = windows[detail.plan.id]?.targets.find((night) => night.scheduled)?.scheduled?.start
 
-	// Buttons of the remedies of a problem: the places it is made, the part of the plan it is about, or checking again.
+	// Buttons of the remedies of a problem: a change of the draft that answers it (then shown, to be saved), the places it is
+	// made, the part of the plan it is about, or checking again.
 	function remedyActions(issue: SequencerIssue): readonly RemedyAction[] {
 		const mount = roleDevice(activeSetup(profile), 'MOUNT', watched)
 		const openMount = mount ? [{ label: 'Open the mount', run: () => navigate(routeState, { workspace: 'equipment', device: mount.id }) }] : []
@@ -281,24 +291,36 @@ function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onWai
 			case 'siteMismatch':
 				return openMount
 			case 'mountParked':
-				return [{ label: 'Unpark it in the start', run: () => onShowSection('start', 'unpark') }, ...openMount]
+				return [{ label: 'Unpark it in the start', run: () => onSetStep({ section: 'start', field: 'unpark' }) }, ...openMount]
 			case 'roofClosed':
-				return [{ label: 'Open it in the start', run: () => onShowSection('start', 'openDome') }]
+				return [{ label: 'Open it in the start', run: () => onSetStep({ section: 'start', field: 'openDome' }) }]
 			case 'sunUpOpening':
 				return [...(firstWindow === undefined ? [] : [{ label: `Wait until ${formatClockTime(firstWindow, zone)}, the first window`, run: () => onWaitUntil(formatClockTime(firstWindow, zone)) }]), { label: 'Show the wait', run: () => onShowSection('start', 'wait') }]
 			case 'roofLeftOpen':
-				return [{ label: 'Close it in the end', run: () => onShowSection('end', 'closeDome') }]
+				return [{ label: 'Close it in the end', run: () => onSetStep({ section: 'end', field: 'closeDome' }) }]
 			case 'coverLeftOpen':
-				return [{ label: 'Close it in the end', run: () => onShowSection('end', 'closeCover') }]
+				return [{ label: 'Close it in the end', run: () => onSetStep({ section: 'end', field: 'closeCover' }) }]
 			case 'mountLeftUnparked':
-				return [{ label: 'Park it in the end', run: () => onShowSection('end', 'park') }]
+				return [{ label: 'Park it in the end', run: () => onSetStep({ section: 'end', field: 'park' }) }]
 			case 'cameraLeftCold':
-				return [{ label: 'Warm it in the end', run: () => onShowSection('end', 'warm') }]
+				return [{ label: 'Warm it in the end', run: () => onSetStep({ section: 'end', field: 'warm' }) }]
 			case 'flatsFilterMissing':
 				return [{ label: 'Show the end', run: () => onShowSection('end') }]
 			case 'safetyNotArmed':
-			case 'observatoryUnsafe':
 				return [openSafety]
+			case 'observatoryUnsafe': {
+				// Safety's safe time, rounded up to the next SAFE_WAIT_STEP, as a wait of the start that opens only after it.
+				const wait = issue.until === undefined ? undefined : Math.ceil(issue.until / SAFE_WAIT_STEP) * SAFE_WAIT_STEP
+				return [
+					...(wait === undefined
+						? []
+						: [
+								{ label: `Wait until ${formatClockTime(wait, zone)}`, run: () => onWaitUntil(formatClockTime(wait, zone)) },
+								{ label: 'Show the wait', run: () => onShowSection('start', 'wait') },
+							]),
+					openSafety,
+				]
+			}
 			case 'flipMonitorDisabled':
 				return [{ label: 'Open Meridian Flip', run: () => navigate(routeState, { workspace: 'tools', tool: 'meridian-flip' }) }]
 			case 'solverUnusable':
@@ -320,21 +342,29 @@ function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onWai
 			</DataList>
 			{!site && <Notice warning>Choose an observing site in the top bar: the windows of the targets depend on it.</Notice>}
 			<Tonight detail={detail} zone={zone} timeline={timeline} heading={dirty ? 'Tonight, as saved' : 'Tonight'} />
-			<ValidationReport received={received} checking={checking} zone={zone} dirty={dirty} acknowledged={acknowledged} onAcknowledge={(acknowledgement, on) => setAcknowledged(on ? [...acknowledged, acknowledgement] : acknowledged.filter((each) => each !== acknowledgement))} remedyActions={remedyActions}>
-				<div className="flex flex-col gap-1">
+			<ValidationReport
+				received={received}
+				checking={checking}
+				zone={zone}
+				dirty={dirty}
+				acknowledged={acknowledged}
+				onAcknowledge={(acknowledgement, on) => setAcknowledged(on ? [...acknowledged, acknowledgement] : acknowledged.filter((each) => each !== acknowledgement))}
+				remedyActions={remedyActions}
+				actions={
 					<div className="flex flex-wrap gap-2">
-						<Button variant="primary" onClick={() => void start()} disabled={starting || startBlocked !== undefined} title={startBlocked}>
-							Start
-						</Button>
 						{refused && !blocked && (
 							<Button variant="secondary" disabled={checking} onClick={() => void validate()}>
 								Check again
 							</Button>
 						)}
+						<Button variant="primary" onClick={() => void start()} disabled={starting || startBlocked !== undefined} title={startBlocked}>
+							Start
+						</Button>
 					</div>
-					{dirty && <Notice warning>Save the plan first: a run takes the plan as saved.</Notice>}
-					{error && <Notice error>{error}</Notice>}
-				</div>
+				}
+			>
+				{dirty && <Notice warning>Save the plan first: a run takes the plan as saved.</Notice>}
+				{error && <Notice error>{error}</Notice>}
 			</ValidationReport>
 		</div>
 	)
@@ -439,6 +469,7 @@ function Tonight({ detail, zone, timeline, heading = 'Tonight', run }: TonightPr
 					{left.length > 0 && <span className={TONE_TEXT.warning}>{`, and ${left.join(', ')}`}</span>}
 				</li>
 			</ul>
+			<p className="m-0 text-xs leading-4 text-pretty text-ink-300">{`Times count ${night.overhead} s per frame beyond its exposure, and the arrival at each target: the slew, and its centering, guiding, and Auto Focus when asked.`}</p>
 		</div>
 	)
 }
@@ -457,8 +488,10 @@ interface ValidationReportProps {
 	readonly onAcknowledge: (acknowledgement: SequencerAcknowledgement, on: boolean) => void
 	// Button of the remedy of a problem, when it has one.
 	readonly remedyActions: (issue: SequencerIssue) => readonly RemedyAction[]
-	// Start and its notes, right under the verdict, so they stay in sight above a long list of problems.
-	readonly children: ReactNode
+	// Start, and Check again while refused, beside the verdict, so they stay in sight above a long list of problems.
+	readonly actions: ReactNode
+	// Notes of the start under the verdict, such as that the plan must be saved first.
+	readonly children?: ReactNode
 }
 
 // A problem of a report as shown: one issue, or the devices of the setup that are not ready, gathered under one remedy.
@@ -479,11 +512,11 @@ function shownIssues(report: SequencerValidationReport): ShownIssue[] {
 	return [...gathered, ...others.map((issue) => ({ issue, error: true })), ...report.warnings.map((issue) => ({ issue, error: false }))]
 }
 
-// Live verdict of the checks of a plan: a badge (Ready, Not ready, or Refused after a Start), a heading that says what
-// produced it, when, and how many problems it found, or that it is checking; Start under it; then the errors, which
-// refuse a start, and the warnings, which do not, each led by its word, with its remedy and a button to it, the devices
-// not ready gathered into one; and the acknowledgement a start needs.
-export function ValidationReport({ received, checking, zone, dirty, acknowledged, onAcknowledge, remedyActions, children }: ValidationReportProps) {
+// Live verdict of the checks of a plan: its word as a headline (Ready, Not ready, or Refused after a Start) with Start
+// beside it, then what produced it, when, and how many problems it found, or that it is checking; the notes of the start;
+// then the problems, which refuse a start, and the warnings, which do not, each group under its heading, each with its
+// remedy and its buttons, the devices not ready gathered into one; and the acknowledgements a start needs.
+export function ValidationReport({ received, checking, zone, dirty, acknowledged, onAcknowledge, remedyActions, actions, children }: ValidationReportProps) {
 	const report = received?.report
 	const ready = report !== undefined && report.errors.length === 0
 	const issues = report ? shownIssues(report) : []
@@ -492,16 +525,19 @@ export function ValidationReport({ received, checking, zone, dirty, acknowledged
 
 	return (
 		<div className="flex flex-col gap-2">
-			<div className="flex flex-wrap items-center gap-2">
-				{report && received ? (
-					<>
-						<StatusBadge tone={dirty ? 'neutral' : ready ? 'success' : 'danger'} label={dirty ? `${ready ? 'Ready' : 'Not ready'} as saved` : ready ? 'Ready' : received.source === 'start' ? 'Refused' : 'Not ready'} />
-						<span className="text-sm text-ink-100 tabular-nums">{reportHeading({ errors: issues.filter((each) => each.error).length, warnings: issues.filter((each) => !each.error).length }, received.source, formatClockTime(received.at, zone))}</span>
-					</>
-				) : (
-					<span className="text-sm text-ink-300">Checking the plan…</span>
+			<div className="flex flex-col gap-0.5">
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					<span className={cn('text-base leading-6 font-semibold', report && received ? TONE_TEXT[dirty ? 'neutral' : ready ? 'success' : 'danger'] : 'text-ink-300')}>
+						{report && received ? (dirty ? `${ready ? 'Ready' : 'Not ready'} as saved` : ready ? 'Ready' : received.source === 'start' ? 'Refused' : 'Not ready') : 'Checking…'}
+					</span>
+					{actions}
+				</div>
+				{report && received && (
+					<span className="text-sm text-ink-200 tabular-nums">
+						{reportHeading({ errors: issues.filter((each) => each.error).length, warnings: issues.filter((each) => !each.error).length }, received.source, formatClockTime(received.at, zone))}
+						{checking && ' · checking again…'}
+					</span>
 				)}
-				{report && checking && <span className="text-sm text-ink-300">Checking…</span>}
 			</div>
 			{children}
 			{(issues.length > 0 || accepted.length > 0) && (
@@ -513,7 +549,7 @@ export function ValidationReport({ received, checking, zone, dirty, acknowledged
 						const opens = index === 0 || issues[index - 1].error !== error
 						return (
 							<li key={`${issue.code}-${index}`} className="flex flex-col gap-0.5 text-sm leading-5">
-								{opens && <span className={cn('font-medium', error ? TONE_TEXT.danger : TONE_TEXT.warning)}>{error ? 'Problems, which refuse the start' : 'Warnings, which do not'}</span>}
+								{opens && <span className={cn('font-medium', error ? TONE_TEXT.danger : TONE_TEXT.warning)}>{error ? 'Problems: the start is refused' : 'Warnings: the start is allowed'}</span>}
 								<span className="text-ink-100">{issue.message}</span>
 								{gathered && (
 									<ul className="m-0 flex list-none flex-col p-0 pl-3 text-ink-200">
@@ -745,6 +781,11 @@ export function RunReport({ run, zone, plan }: RunReportProps) {
 				<DataRow label="Started">{formatZonedDateTime(run.startedAt, zone, false)}</DataRow>
 				{run.endedAt !== undefined && <DataRow label="Ended">{formatZonedDateTime(run.endedAt, zone, false)}</DataRow>}
 				{run.endedAt !== undefined && <DataRow label="Lasted">{formatNightDuration((run.endedAt - run.startedAt) / 1000)}</DataRow>}
+				{run.endedAt !== undefined && summary?.left && (
+					<DataRow label="Left by the run" tone="warning" title="What the start opened or changed and the end of the run did not undo; Safety or you may have undone it since">
+						{summary.left.map((each, index) => (index === 0 ? LEFT_WORDS[each] : LEFT_WORDS[each].toLowerCase())).join(', ')}
+					</DataRow>
+				)}
 				{summary && (
 					<>
 						<DataRow label="Exposure">{summary.frames === 0 ? 'None' : `${formatNightDuration(seconds)} in ${summary.frames} ${summary.frames === 1 ? 'frame' : 'frames'}`}</DataRow>
@@ -778,7 +819,7 @@ export function RunReport({ run, zone, plan }: RunReportProps) {
 						{summary.failures.map((failure, index) => (
 							<li key={`${failure.at}-${index}`} className="flex flex-col">
 								<span className="text-ink-100 tabular-nums">
-									{formatClockTime(failure.at, zone)} · {failure.targetId === undefined ? 'Outside a target' : (names.get(failure.targetId) ?? 'A target')} · {failure.step}
+									{formatClockTime(failure.at, zone)} · {failure.targetId === undefined ? 'Outside a target' : (names.get(failure.targetId) ?? 'A target')} · {STEP_WORDS[failure.step] ?? failure.step}
 									{failure.attempt > 1 && `, attempt ${failure.attempt}`}
 								</span>
 								<span className="text-ink-300">{failure.reason}</span>
@@ -807,7 +848,7 @@ export function StopRunButton({ run }: StopRunButtonProps) {
 	const end = detail && detail.revision === run.planRevision ? endStepsOf(detail.plan) : undefined
 	const waiting = run.step?.kind === 'wait'
 	// What the end of the plan does, in words.
-	const endText = end === undefined ? 'runs the end of the plan' : end.length === 0 ? 'ends, since the plan has no end steps' : end.join(', ').replace(/^./, (first) => first.toLowerCase())
+	const endText = end === undefined ? 'runs the end of the plan' : end.length === 0 ? 'ends, since the plan has no end steps' : end.map(doesStep).join(', ')
 
 	async function stop(mode: 'afterStep' | 'now', runEnd: boolean) {
 		setStopping(false)
@@ -881,8 +922,8 @@ function History({ planId, shownRunId, onOpenRun }: HistoryProps) {
 	const runs = history.filter((row) => planId === undefined || row.planId === planId)
 	const rows = all ? runs : runs.slice(0, HISTORY_SHOWN)
 	if (rows.length === 0) return null
-	// Run whose report the Progress view shows: the one chosen, else the latest.
-	const marked = shownRunId ?? rows[0].runId
+	// Run whose report the Progress view shows, when it is one of the history.
+	const marked = shownRunId
 	// Minutes two runs started in, whose rows show their seconds to tell them apart.
 	const minutes = rows.map((row) => formatZonedDateTime(row.startedAt, zone, false))
 	const shared = new Set(minutes.filter((minute, index) => minutes.indexOf(minute) !== index))

@@ -1,6 +1,6 @@
 import { FLIP_DURATION_SECONDS } from './meridianflipexecutor.policy'
 import { filterKey, sameFilter, type SequencerBlock, type SequencerPlan, type SequencerTarget } from './sequencer.plan'
-import type { SequencerFailure, SequencerRunState as SequencerRunEnd, SequencerRunSummary, SequencerTargetOutcome } from './sequencer.store'
+import type { SequencerFailure, SequencerOpened, SequencerRunState as SequencerRunEnd, SequencerRunSummary, SequencerTargetOutcome } from './sequencer.store'
 import type { SequencerInterval } from './sequencer.windows'
 
 // Decisions of the Sequencer: given the plan a run froze, the state of the run, and the facts its runner collected, the
@@ -196,7 +196,13 @@ export interface SequencerRunState {
 	readonly flips: number
 	// Overhead of the recent frames beyond their exposure, in seconds.
 	readonly overheads: readonly number[]
+	// What the start opened or changed that no end step undid yet, in the order of the start.
+	readonly opened: readonly SequencerOpened[]
 }
+
+// What each start step that succeeded opens or changes, and each end step that succeeded undoes.
+const OPENS: Partial<Record<SequencerAction['kind'], SequencerOpened>> = { cool: 'camera', openDome: 'dome', unpark: 'mount', openCover: 'cover' }
+const UNDOES: Partial<Record<SequencerAction['kind'], SequencerOpened>> = { warm: 'camera', closeDome: 'dome', park: 'mount', closeCover: 'cover' }
 
 // What an action came to, as the runner reports it.
 export type SequencerOutcome =
@@ -237,6 +243,7 @@ export function initialRunState(plan: SequencerPlan, acquired: Readonly<Record<s
 		autoFocusRuns: 0,
 		flips: 0,
 		overheads: [],
+		opened: [],
 	}
 }
 
@@ -511,7 +518,10 @@ export function apply(plan: SequencerPlan, state: SequencerRunState, action: Seq
 
 	const key = attemptKey(action)
 	const { [key]: _, ...attempts } = base.attempts
-	const next: SequencerRunState = { ...base, attempts }
+	const opens = OPENS[action.kind]
+	const undoes = UNDOES[action.kind]
+	const opened = opens && !base.opened.includes(opens) ? [...base.opened, opens] : undoes ? base.opened.filter((each) => each !== undoes) : base.opened
+	const next: SequencerRunState = { ...base, attempts, opened }
 
 	switch (action.kind) {
 		case 'wait':
@@ -719,5 +729,5 @@ export function runSummary(plan: SequencerPlan, state: SequencerRunState): Seque
 		const filters = Object.entries(tally?.filters ?? {}).map(([filter, { frames, seconds }]) => (filter === '' ? { frames, seconds } : { filter, frames, seconds }))
 		return { targetId: target.id, name: target.name, outcome: tally?.outcome ?? 'pending', frames: tally?.frames ?? 0, seconds: filters.reduce((sum, each) => sum + each.seconds, 0), filters }
 	})
-	return { targets, failures: state.failures, frames: targets.reduce((sum, target) => sum + target.frames, 0), autoFocusRuns: state.autoFocusRuns, flips: state.flips }
+	return { targets, failures: state.failures, frames: targets.reduce((sum, target) => sum + target.frames, 0), autoFocusRuns: state.autoFocusRuns, flips: state.flips, ...(state.opened.length > 0 && { left: state.opened }) }
 }

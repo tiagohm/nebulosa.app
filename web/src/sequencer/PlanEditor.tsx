@@ -90,18 +90,21 @@ const DITHER_LABELS: Readonly<Record<DitherKind, string>> = { guided: 'Through g
 // columns, at 14 px to the rem, with the room of its frame; without the Batch column of a sequential target, narrower.
 const BLOCK_TABLE_WIDTH = { withBatch: 880, withoutBatch: 810 } as const
 
-// How long the undo of a deleted target or block is offered, in milliseconds.
-const UNDO_MS = 15_000
+// Returns the shape of a plan, its targets and their blocks by id in order, which a deletion's undo is offered for: a change
+// of it, such as another deletion, an addition, or a move, ends the offer.
+function shapeOf(plan: SequencerPlan) {
+	return plan.targets.map((target) => `${target.id}:${target.blocks.map((block) => block.id).join(',')}`).join(';')
+}
 
 // Section of the editor a caller can ask to show, such as the one the remedy of a problem is made in.
 export type PlanSection = 'start' | 'end' | 'dither'
 
+// Step of the Start or the End a remedy turns on in the draft, named by its field.
+export type PlanStepFix = { readonly section: 'start'; readonly field: 'unpark' | 'openDome' } | { readonly section: 'end'; readonly field: 'park' | 'closeDome' | 'closeCover' | 'warm' }
+
 // Field of a section a caller can ask to point at, outlined for a moment: the unpark, the opening, or the wait of the
 // Start, or the park, the closings, or the warming of the End.
 export type PlanField = 'unpark' | 'openDome' | 'wait' | 'park' | 'closeDome' | 'closeCover' | 'warm'
-
-// How long a field asked for stays outlined, in milliseconds.
-const MARK_MS = 2500
 
 // Section, and a field of it, or target and block of it, the editor is asked to show; at tells apart two asks of the
 // same one (Unix milliseconds).
@@ -116,8 +119,8 @@ const SECTION_IDS: Readonly<Record<PlanSection, string>> = { start: 'sequencer.s
 interface Undo {
 	readonly label: string
 	readonly restore: (plan: SequencerPlan) => SequencerPlan
-	// Instant the undo is no longer offered, Unix milliseconds.
-	readonly expires: number
+	// Shape of the plan right after it (shapeOf), which the undo is offered for.
+	readonly shape: string
 	readonly targetId?: string
 	// Whether it replaced the target by an object, offered beside the search rather than among the blocks.
 	readonly replacement?: boolean
@@ -132,12 +135,16 @@ interface PlanEditorProps {
 	readonly windows?: SequencerNightWindows
 	// Whether the windows of the draft are being computed, after an edit of what they depend on.
 	readonly windowsPending?: boolean
+	// Whether the windows of the draft could not be computed; the last ones show dimmed until an edit asks again.
+	readonly windowsFailed?: boolean
 	// Slot names of the setup's wheel, which the filters of the blocks are chosen among; absent when they are not known.
 	readonly filters?: readonly string[]
 	// Section, or target and block, to show; absent for the editor's own choice.
 	readonly focus?: PlanEditorFocus
 	// Whether a run of the plan goes on, which keeps the version it started with.
 	readonly running?: boolean
+	// Revision of the plan as saved, whose change, such as a save, ends the undo offered.
+	readonly revision: number
 	// Name of the active profile, whose forms Copy from profile reads.
 	readonly profileName: string
 	// Fills the settings from the forms of the active profile.
@@ -149,7 +156,7 @@ interface PlanEditorProps {
 }
 
 // Editor of a plan.
-export function PlanEditor({ plan, onChange, windows, windowsPending = false, filters, focus, running = false, profileName, onCopySettings, profileSettings, ditherVariants }: PlanEditorProps) {
+export function PlanEditor({ plan, revision, onChange, windows, windowsPending = false, windowsFailed = false, filters, focus, running = false, profileName, onCopySettings, profileSettings, ditherVariants }: PlanEditorProps) {
 	const [selected, setSelected] = useState<string | undefined>(plan.targets[0]?.id)
 	const [undo, setUndo] = useState<Undo>()
 	const [marked, setMarked] = useState<PlanField>()
@@ -198,26 +205,39 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, fi
 			const ref = sectionRefs[focus.section]
 			requestAnimationFrame(() => ref.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
 			setMarked(focus.field)
-			if (!focus.field) return
-			const timer = setTimeout(() => setMarked(undefined), MARK_MS)
-			return () => clearTimeout(timer)
+			return
 		}
 		setSectionOpen(collapsibleSections, 'sequencer.targets', true)
 		setSelected(focus.targetId)
 		requestAnimationFrame(() => detailRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
 	}, [focus?.at])
 
-	// Forgets the undo once its time is over.
+	// Forgets the undo once the targets or blocks change again, or the plan is saved.
 	useEffect(() => {
-		if (!undo) return undefined
-		const timer = setTimeout(() => setUndo(undefined), UNDO_MS)
-		return () => clearTimeout(timer)
-	}, [undo])
+		if (undo && shapeOf(plan) !== undo.shape) setUndo(undefined)
+	}, [plan])
+	useEffect(() => setUndo(undefined), [revision])
+
+	// A field outlined for a remedy stays so until the operator next presses a key or the pointer anywhere.
+	useEffect(() => {
+		if (!marked) return undefined
+		const clear = () => setMarked(undefined)
+		// Armed after the press that asked for the outline, which would end it at once.
+		const timer = setTimeout(() => {
+			document.addEventListener('pointerdown', clear, { once: true })
+			document.addEventListener('keydown', clear, { once: true })
+		})
+		return () => {
+			clearTimeout(timer)
+			document.removeEventListener('pointerdown', clear)
+			document.removeEventListener('keydown', clear)
+		}
+	}, [marked])
 
 	// Applies a deletion or a replacement, said in a sentence, offering its undo where the row was: among the targets, or
 	// among the blocks of a target.
 	function remove(label: string, next: SequencerPlan, restore: Undo['restore'], targetId?: string, replacement = false) {
-		setUndo({ label, restore, expires: Date.now() + UNDO_MS, ...(targetId !== undefined && { targetId }), ...(replacement && { replacement }) })
+		setUndo({ label, restore, shape: shapeOf(next), ...(targetId !== undefined && { targetId }), ...(replacement && { replacement }) })
 		onChange(next)
 	}
 
@@ -279,6 +299,7 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, fi
 			</div>
 
 			<CollapsibleSection id="sequencer.targets" title="Targets" heading="h2" summary={plan.targets.length === 0 ? 'No target yet' : `${plan.targets.filter((each) => each.enabled).length} of ${plan.targets.length} enabled`}>
+				{windowsFailed && <Notice warning>The windows of the edited plan could not be computed: the timeline shows the last ones, dimmed, until the next edit asks again.</Notice>}
 				{windows && plan.targets.length > 0 && (
 					<NightTimeline
 						windows={windows}
@@ -291,6 +312,7 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, fi
 						now={now}
 						startAt={windows.startAt}
 						onSelect={choose}
+						chosen={target?.id}
 					/>
 				)}
 				<TargetList
@@ -303,6 +325,7 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, fi
 					onUndo={takeBack}
 					windows={windows}
 					windowsPending={windowsPending}
+					windowsFailed={windowsFailed}
 					zone={zone}
 					adding={adding}
 					onAdding={setAdding}
@@ -312,6 +335,7 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, fi
 						<TargetDetail
 							key={target.id}
 							target={target}
+							night={windows?.targets.find((each) => each.targetId === target.id)}
 							onChange={(patch) => onChange(updateTarget(plan, target.id, patch))}
 							plan={plan}
 							onPlanChange={onChange}
@@ -377,7 +401,7 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, fi
 				</div>
 				<div className="flex flex-col gap-1">
 					<Checkbox label="Auto Focus on first use of each filter" checked={autoFocus.firstUseOfEachFilter} onChange={(firstUseOfEachFilter) => onChange({ ...plan, triggers: { ...triggers, autoFocus: { ...autoFocus, firstUseOfEachFilter } } })} />
-					<Notice>Used only when the setup has no focus offsets.</Notice>
+					{autoFocus.firstUseOfEachFilter && <Notice>Used only when the setup has no focus offsets.</Notice>}
 				</div>
 				{focuses ? (
 					<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
@@ -468,18 +492,14 @@ function StepRow({ field, children }: { readonly field?: ReactNode; readonly chi
 	)
 }
 
-// Line offering to take back a deletion, shown where the deleted row was, with the seconds it is still offered.
+// Line offering to take back a deletion, shown where the deleted row was until the targets or blocks change again.
 function UndoLine({ undo, onUndo }: { readonly undo: Undo; readonly onUndo: () => void }) {
-	const now = useNow(true, 1000)
-	const left = Math.max(0, Math.ceil((undo.expires - now) / 1000))
-
 	return (
 		<p className="m-0 flex flex-wrap items-baseline gap-x-2 px-2 text-sm leading-5 text-ink-200">
 			{undo.label}
 			<LinkButton className="text-ink-100 underline" onClick={onUndo}>
 				Undo
 			</LinkButton>
-			<span className="text-ink-300 tabular-nums">{left} s</span>
 		</p>
 	)
 }
@@ -529,6 +549,7 @@ interface TargetListProps {
 	readonly onUndo: () => void
 	readonly windows?: SequencerNightWindows
 	readonly windowsPending: boolean
+	readonly windowsFailed: boolean
 	// IANA zone the windows are shown in.
 	readonly zone: string
 	// Whether a target is being added, which the detail of the chosen one hides its object search for.
@@ -540,8 +561,13 @@ interface TargetListProps {
 // exposure it asks, in the warning tone when it is longer than its window, and its menu (move, duplicate, delete); the one
 // edited below is marked as chosen. Reordered by dragging, by Alt+Arrow on a focused row, or from its menu. A target is
 // added from the sky catalog or by its coordinates.
-function TargetList({ plan, selected, onSelect, onChange, onRemove, undo, onUndo, windows, windowsPending, zone, adding, onAdding }: TargetListProps) {
+function TargetList({ plan, selected, onSelect, onChange, onRemove, undo, onUndo, windows, windowsPending, windowsFailed, zone, adding, onAdding }: TargetListProps) {
 	const [dragged, setDragged] = useState<number>()
+	// Whether an enabled target is not reached tonight, the targets before it filling its window, which the order rule explains.
+	const unreachedAny = plan.targets.some((target) => {
+		const night = windows?.targets.find((each) => each.targetId === target.id)
+		return target.enabled && night?.window !== undefined && night.needed > 0 && !night.scheduled
+	})
 	const [menu, setMenu] = useState<RowMenu>()
 	const setAdding = onAdding
 	const index = menu ? plan.targets.findIndex((each) => each.id === menu.id) : -1
@@ -623,7 +649,7 @@ function TargetList({ plan, selected, onSelect, onChange, onRemove, undo, onUndo
 										</span>
 									</>
 								) : windowsPending || (windows && !night) ? (
-									`Computing its window · ${formatNightDuration(exposure)} of exposure`
+									`${windowsFailed ? 'Its window could not be computed' : 'Computing its window'} · ${formatNightDuration(exposure)} of exposure`
 								) : windows ? (
 									<span className={TONE_TEXT.warning}>No window tonight</span>
 								) : (
@@ -637,7 +663,7 @@ function TargetList({ plan, selected, onSelect, onChange, onRemove, undo, onUndo
 			})}
 			{plan.targets.length === 0 && !undo && <p className="m-0 px-2 text-sm leading-5 text-ink-300">No target yet: add one from the sky catalog or by its coordinates.</p>}
 			{undo && <UndoLine undo={undo} onUndo={onUndo} />}
-			{plan.targets.length > 1 && <Notice>A run takes the targets in this order, each once: a target whose window passed is not come back to.</Notice>}
+			{unreachedAny && <Notice>A run takes the targets in this order, each once: a target whose window passed is not come back to.</Notice>}
 			{adding ? (
 				<AddTarget plan={plan} onAdd={add} onCancel={() => setAdding(false)} />
 			) : (
@@ -680,13 +706,15 @@ function AddTarget({ plan, onAdd, onCancel }: AddTargetProps) {
 	const zone = useActiveTimeZone()
 	const ready = name.trim() !== '' && rightAscension !== undefined && declination !== undefined
 
-	// Shows an object picked with its window tonight, asked for a plan of it alone; added at once without a site.
+	// Shows an object picked with its window tonight, and when a run would image it after the targets of the plan, asked for
+	// the plan with it last; added at once without a site.
 	async function preview(picked: string, ra: number, dec: number) {
 		if (!site) return onAdd(picked, ra, dec)
 		const probe = newTarget(picked, ra, dec)
 		setCandidate({ name: picked, rightAscension: ra, declination: dec, night: 'loading' })
-		const windows = await loadDraftWindows({ ...plan, targets: [probe] }, site)
-		setCandidate((current) => (current?.name === picked && current.rightAscension === ra ? { ...current, night: windows?.targets[0] ?? 'unknown' } : current))
+		const windows = await loadDraftWindows({ ...plan, targets: [...plan.targets, probe] }, site)
+		const night = windows?.targets.find((each) => each.targetId === probe.id)
+		setCandidate((current) => (current?.name === picked && current.rightAscension === ra ? { ...current, night: night ?? 'unknown' } : current))
 	}
 
 	return (
@@ -701,7 +729,10 @@ function AddTarget({ plan, onAdd, onCancel }: AddTargetProps) {
 					) : candidate.night === 'unknown' ? (
 						<span className="text-ink-300">Its window tonight could not be computed.</span>
 					) : candidate.night.window ? (
-						<span className="text-ink-200 tabular-nums">Window tonight {formatSpan(candidate.night.window.start, candidate.night.window.end, zone)}</span>
+						<span className={cn('tabular-nums', candidate.night.scheduled ? 'text-ink-200' : TONE_TEXT.warning)}>
+							Window tonight {formatSpan(candidate.night.window.start, candidate.night.window.end, zone)} ·{' '}
+							{candidate.night.scheduled ? `imaged ≈${formatSpan(candidate.night.scheduled.start, candidate.night.scheduled.end, zone)} after the targets before it` : 'not reached: the targets before it fill its window'}
+						</span>
 					) : (
 						<span className={TONE_TEXT.warning}>No window tonight{site ? ` at ${site.name}` : ''}: it never meets the limits of a new target.</span>
 					)}
@@ -735,6 +766,8 @@ function AddTarget({ plan, onAdd, onCancel }: AddTargetProps) {
 
 interface TargetDetailProps {
 	readonly target: SequencerTarget
+	// Night of the target tonight, when the windows are known, which says when the window rule needs telling.
+	readonly night?: SequencerTargetNight
 	readonly onChange: (patch: Partial<SequencerTarget>) => void
 	readonly plan: SequencerPlan
 	readonly onPlanChange: (plan: SequencerPlan) => void
@@ -755,7 +788,7 @@ interface TargetDetailProps {
 
 // Detail of a target under its name: its name and coordinates, typed or picked from the sky catalog, its position angle,
 // its window, its arrival steps, and its blocks with their order mode and what it does.
-function TargetDetail({ target, onChange, plan, onPlanChange, onRemove, undo, onUndo, filters, highlight, searchable, width }: TargetDetailProps) {
+function TargetDetail({ target, night, onChange, plan, onPlanChange, onRemove, undo, onUndo, filters, highlight, searchable, width }: TargetDetailProps) {
 	const { window, onArrival } = target
 	const batched = target.ordering !== 'sequential'
 
@@ -815,7 +848,7 @@ function TargetDetail({ target, onChange, plan, onPlanChange, onRemove, undo, on
 				<LocalTimeInput label="Not after" value={window.notAfter} onChange={(notAfter) => onChange({ window: { ...window, notAfter } })} />
 			</div>
 			<Checkbox label="Above the horizon profile of the site" checked={window.horizon} onChange={(horizon) => onChange({ window: { ...window, horizon } })} />
-			<Notice>The target is imaged only while every limit holds; the run also waits for the Sun limit of the Start of the plan before its first target.</Notice>
+			{night !== undefined && (!night.window || (night.needed > 0 && !night.scheduled)) && <Notice>The target is imaged only while every limit holds; the run also waits for the Sun limit of the Start of the plan before its first target.</Notice>}
 			<SectionHeading className="pt-2">On arrival</SectionHeading>
 			<div className="flex flex-wrap gap-x-4 gap-y-1">
 				<Checkbox label="Center" checked={onArrival.center} onChange={(center) => onChange({ onArrival: { ...onArrival, center } })} />
@@ -825,7 +858,7 @@ function TargetDetail({ target, onChange, plan, onPlanChange, onRemove, undo, on
 			<SectionHeading className="pt-2">Blocks</SectionHeading>
 			<div className="flex flex-col gap-1">
 				<SegmentedControl label="Order mode" className="self-start" options={['sequential', 'roundRobin', 'balanced'] as const} value={target.ordering} format={(value) => ORDERING_LABELS[value]} onChange={(ordering) => onChange({ ordering })} />
-				<Notice>{ORDERING_TEXT[target.ordering]}</Notice>
+				{target.ordering !== 'sequential' && <Notice>{ORDERING_TEXT[target.ordering]}</Notice>}
 			</div>
 			<BlockList target={target} plan={plan} onPlanChange={onPlanChange} onRemove={onRemove} undo={undo} onUndo={onUndo} filters={filters} highlight={highlight} batched={batched} table={width >= (batched ? BLOCK_TABLE_WIDTH.withBatch : BLOCK_TABLE_WIDTH.withoutBatch)} />
 		</div>
@@ -1005,7 +1038,7 @@ function BlockList({ target, plan, onPlanChange, onRemove, undo, onUndo, filters
 					</ul>
 				))}
 			{undo && !undo.replacement && <UndoLine undo={undo} onUndo={onUndo} />}
-			{target.blocks.length > 0 && (table || open !== undefined) && <Notice>An empty gain, offset, or readout leaves the camera's own.{batched && ' Batch is the frames a block takes in its turn.'}</Notice>}
+			{target.blocks.length > 0 && open !== undefined && <Notice>An empty gain, offset, or readout leaves the camera's own.{batched && ' Batch is the frames a block takes in its turn.'}</Notice>}
 			<div className="flex flex-wrap gap-2">
 				<Button variant="secondary" onClick={() => onPlanChange(insertBlock(plan, target.id, newBlock(target.blocks.at(-1)?.filter)))}>
 					Add block

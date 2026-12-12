@@ -24,7 +24,7 @@ import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import { StatusBadge } from '../ui/StatusBadge'
 import { clonePlan, draftChanges, duplicatePlan, exportPlanFile, newPlan, windowKey } from './plan'
-import { PlanEditor, type PlanEditorFocus, type PlanField, type PlanSection } from './PlanEditor'
+import { PlanEditor, type PlanEditorFocus, type PlanField, type PlanSection, type PlanStepFix } from './PlanEditor'
 import { ProgressView } from './ProgressView'
 import { RunPanel } from './RunPanel'
 import { deletePlan, importPlan, lastRunOf, loadDraftWindows, loadPlan, loadWindows, runBadge, savePlan, sequencerState } from './sequencer'
@@ -81,6 +81,8 @@ export function SequencerWorkspace() {
 	const [shownRunId, setShownRunId] = useState<string>()
 	// Windows of the draft, with the window key of the draft they were computed for.
 	const [draftWindows, setDraftWindows] = useState<{ readonly key: string; readonly windows: SequencerNightWindows }>()
+	// Key of the draft whose windows could not be computed, until an edit asks again.
+	const [draftWindowsFailed, setDraftWindowsFailed] = useState<string>()
 	const [error, setError] = useState<string>()
 	const [losses, setLosses] = useState<readonly SequencerProgressLoss[]>()
 	const [leaving, setLeaving] = useState<() => void>()
@@ -101,6 +103,8 @@ export function SequencerWorkspace() {
 	const savedWindows = planId === undefined ? undefined : state.windows[planId]
 	const savedNeeded = detail && savedWindows ? savedWindows.targets.filter((night) => detail.plan.targets.some((target) => target.id === night.targetId && target.enabled)).reduce((sum, night) => sum + night.needed, 0) : undefined
 	const windowsPending = site !== undefined && draftKey !== savedKey && draftWindows?.key !== draftKey
+	// Whether the windows of the draft as it is could not be computed.
+	const windowsFailed = windowsPending && draftWindowsFailed === draftKey
 
 	// Instant the draft was last saved here and the plan it was, Unix milliseconds; absent until a save.
 	const [savedAt, setSavedAt] = useState<{ readonly planId: string; readonly at: number }>()
@@ -126,6 +130,12 @@ export function SequencerWorkspace() {
 		setShownRunId(undefined)
 	}, [planId, state.loaded])
 
+	// A new live run of the plan, such as one started from another tab, replaces the run of the history shown.
+	const liveRunId = planId === undefined ? undefined : Object.values(state.runs).find((run) => run.planId === planId && run.endedAt === undefined)?.runId
+	useEffect(() => {
+		if (liveRunId !== undefined) setShownRunId(undefined)
+	}, [liveRunId])
+
 	// A route to a plan the server no longer has, deleted or never saved, shows the first plan instead.
 	const missing = state.loaded && route.workspace === 'sequencer' && route.plan !== undefined && !state.details[route.plan] && !state.plans.some((plan) => plan.id === route.plan)
 
@@ -149,12 +159,13 @@ export function SequencerWorkspace() {
 		if (planId !== undefined && site) void loadWindows(sequencerState, planId, site)
 	}, [planId, detail?.revision, site])
 
-	// The windows of the draft, asked for shortly after an edit changed what they depend on.
+	// The windows of the draft, asked for shortly after an edit changed what they depend on; a failure is kept by the key of
+	// the draft it was for, so the next edit asks again.
 	useEffect(() => {
 		if (!draft || !site || draftKey === savedKey || draftWindows?.key === draftKey) return undefined
 		const key = draftKey!
 		const timer = setTimeout(() => {
-			void loadDraftWindows(draft, site).then((windows) => windows && setDraftWindows({ key, windows }))
+			void loadDraftWindows(draft, site).then((windows) => (windows ? setDraftWindows({ key, windows }) : setDraftWindowsFailed(key)))
 		}, DRAFT_WINDOWS_DELAY_MS)
 		return () => clearTimeout(timer)
 	}, [draftKey, savedKey, site])
@@ -250,6 +261,7 @@ export function SequencerWorkspace() {
 	function showTarget(targetId: string, blockId?: string) {
 		setView('plan')
 		setFocus({ targetId, blockId, at: Date.now() })
+		leaveDrawer()
 	}
 
 	// Makes the draft's start wait until a local time of the site (HH:mm), such as the first window, and shows that wait.
@@ -259,15 +271,36 @@ export function SequencerWorkspace() {
 		showSection('start', 'wait')
 	}
 
+	// Turns a step of the Start or the End on in the draft, such as the remedy of a problem, and points at it.
+	function setStep(fix: PlanStepFix) {
+		if (!draft) return
+		if (fix.section === 'start') setDraft({ ...draft, start: { ...draft.start, [fix.field]: true } })
+		else setDraft({ ...draft, end: { ...draft.end, [fix.field]: true } })
+		showSection(fix.section, fix.field)
+	}
+
 	// Shows a section of the editor, and points at a field of it when given.
 	function showSection(section: PlanSection, field?: PlanField) {
 		setView('plan')
 		setFocus({ section, field, at: Date.now() })
+		leaveDrawer()
 	}
 
 	// Shows the report of a run of the history in the Progress view.
 	function openRun(runId: string) {
 		setShownRunId(runId)
+		setView('progress')
+		leaveDrawer()
+	}
+
+	// Closes the Run panel where it is a drawer over what it just showed, such as a report, a target, or a section.
+	function leaveDrawer() {
+		if (!panel.docked) panel.setOpen(false)
+	}
+
+	// A start shows its own run: the run of the history chosen before gives way, so Progress reports it with its Stop.
+	function started() {
+		setShownRunId(undefined)
 		setView('progress')
 	}
 
@@ -322,14 +355,25 @@ export function SequencerWorkspace() {
 		</>
 	)
 
+	// Revert, beside Save: in the header's actions on wide screens, in its context row on narrow ones while there are edits.
+	const revertButton = editing && (
+		<ConfirmButton title={`Discard the edits of ${detail.plan.name}?`} message={revertMessage} confirmLabel="Discard" destructive disabled={!dirty} tooltip={dirty ? undefined : 'No edits to revert'} onConfirm={() => take(detail)}>
+			Revert
+		</ConfirmButton>
+	)
+
+	// Badge of a plan: Unsaved while the one shown holds edits, else how its latest run stands; nothing before its first run.
+	function planBadge(id: string) {
+		if (id === planId && dirty) return <StatusBadge tone="neutral" label="Unsaved" />
+		const last = lastRunOf(state, id)
+		const badge = last && runBadge(last)
+		return badge && <StatusBadge tone={badge.tone} label={badge.label} />
+	}
+
 	const actions = (
 		<>
 			{!narrow && saveButton}
-			{editing && (
-				<ConfirmButton title={`Discard the edits of ${detail.plan.name}?`} message={revertMessage} confirmLabel="Discard" destructive disabled={!dirty} tooltip={dirty ? undefined : 'No edits to revert'} onConfirm={() => take(detail)}>
-					Revert
-				</ConfirmButton>
-			)}
+			{!narrow && revertButton}
 			{narrow ? (
 				planItems.map((item) => (
 					<Fragment key={item.label}>
@@ -348,21 +392,11 @@ export function SequencerWorkspace() {
 	const views = detail && <SegmentedControl options={['plan', 'progress'] as const} value={view} format={(value) => VIEW_LABELS[value]} onChange={setView} />
 	const context = (
 		<>
-			{compact && planId !== undefined && state.plans.length > 0 && (
-				<Select
-					options={state.plans.map((plan) => plan.id)}
-					value={planId}
-					format={(id) => {
-						const last = lastRunOf(state, id)
-						const badge = id === planId && dirty ? 'Unsaved' : last && runBadge(last).label
-						return `${state.plans.find((plan) => plan.id === id)?.name ?? 'Plan'}${badge ? ` · ${badge}` : ''}`
-					}}
-					onChange={(id) => open(id)}
-					title="Plan shown"
-				/>
-			)}
+			{compact && planId !== undefined && state.plans.length > 0 && <Select options={state.plans.map((plan) => plan.id)} value={planId} format={(id) => state.plans.find((plan) => plan.id === id)?.name ?? 'Plan'} onChange={(id) => open(id)} title="Plan shown" />}
+			{compact && planId !== undefined && planBadge(planId)}
 			{views}
 			{narrow && saveButton}
+			{narrow && dirty && revertButton}
 		</>
 	)
 
@@ -376,19 +410,21 @@ export function SequencerWorkspace() {
 			panel={{
 				title: 'Run',
 				label: 'Run',
+				wide: true,
 				content: (
 					<RunPanel
 						detail={detail}
 						dirty={dirty}
 						timeline={view === 'progress' || !panel.docked}
-						shownRunId={shownRunId}
+						shownRunId={view === 'progress' ? (shownRunId ?? (planId === undefined ? undefined : lastRunOf(state, planId)?.runId)) : undefined}
 						onShowTarget={showTarget}
 						onShowSection={showSection}
 						onWaitUntil={waitUntil}
+						onSetStep={setStep}
 						onShowProgress={() => setView('progress')}
 						onOpenRun={openRun}
 						reported={view === 'progress' && panel.docked}
-						onStarted={() => setView('progress')}
+						onStarted={started}
 					/>
 				),
 			}}
@@ -406,12 +442,20 @@ export function SequencerWorkspace() {
 						</div>
 						<div className="min-h-0 flex-1 overflow-auto">
 							<List emptyText={state.loaded ? 'No plan yet' : 'Loading…'}>
-								{state.plans.map((plan) => {
-									const last = lastRunOf(state, plan.id)
-									const badge = last && runBadge(last)
-									const meta = plan.id === planId && dirty ? <StatusBadge tone="warning" label="Unsaved" /> : badge ? <StatusBadge tone={badge.tone} label={badge.label} /> : undefined
-									return <ListItem key={plan.id} title={plan.name} description={`${plan.acquired} of ${plan.total} frames · ${plan.targets} ${plan.targets === 1 ? 'target' : 'targets'}`} meta={meta} selected={plan.id === planId} onClick={() => open(plan.id)} />
-								})}
+								{state.plans.map((plan) => (
+									<ListItem
+										key={plan.id}
+										title={plan.name}
+										description={
+											<span className="flex flex-col items-start gap-1">
+												{`${plan.acquired} of ${plan.total} frames · ${plan.targets} ${plan.targets === 1 ? 'target' : 'targets'}`}
+												{planBadge(plan.id)}
+											</span>
+										}
+										selected={plan.id === planId}
+										onClick={() => open(plan.id)}
+									/>
+								))}
 							</List>
 						</div>
 					</div>
@@ -443,9 +487,11 @@ export function SequencerWorkspace() {
 									onChange={setDraft}
 									windows={editorWindows}
 									windowsPending={windowsPending}
+									windowsFailed={windowsFailed}
 									filters={lightFilters()}
 									focus={focus}
 									running={isRunning}
+									revision={detail.revision}
 									profileName={profile.name}
 									onCopySettings={() => setDraft({ ...draft, settings: settingsFromProfile(profile, slotNames()) })}
 									profileSettings={() => settingsFromProfile(profile, slotNames())}
@@ -471,8 +517,13 @@ export function SequencerWorkspace() {
 			/>
 			<ContextMenu at={menu} items={planItems} onClose={() => setMenu(undefined)} />
 			<Modal open={deleting} onClose={() => setDeleting(false)} title={`Delete ${detail?.plan.name ?? 'the plan'}?`} className="max-w-md">
-				<p className="m-0">The plan is deleted with its progress{summary && summary.acquired > 0 ? `, ${summary.acquired} of ${summary.total} frames` : ''}. The frames on disk and the history of its runs stay.</p>
+				<p className="m-0">The plan is deleted with its progress{summary && summary.acquired > 0 ? `, ${summary.acquired} of ${summary.total} frames` : ''}. The frames on disk and the history of its runs stay. The deletion cannot be undone: export the plan first to keep a copy.</p>
 				<ModalActions>
+					{detail && (
+						<Button variant="secondary" className="mr-auto" onClick={() => downloadText(JSON.stringify(exportPlanFile(detail.plan), null, 2), `${detail.plan.name}.json`, 'application/json')}>
+							Export first
+						</Button>
+					)}
 					<Button variant="secondary" data-autofocus onClick={() => setDeleting(false)}>
 						Cancel
 					</Button>
@@ -503,8 +554,8 @@ export function SequencerWorkspace() {
 				<p className="m-0">{edits.length === 0 ? 'The edits were not saved.' : `These edits were not saved: ${edits.length === 1 ? edits[0] : `${edits.slice(0, -1).join(', ')}, and ${edits.at(-1)}`}.`} Leaving discards them, unless you save them first.</p>
 				<ModalActions>
 					<Button
-						variant="danger"
-						className="mr-auto"
+						variant="secondary"
+						className="mr-auto text-danger"
 						onClick={() => {
 							const proceed = leaving
 							setLeaving(undefined)

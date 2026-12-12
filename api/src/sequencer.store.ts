@@ -111,7 +111,14 @@ export interface SequencerRunSummary {
 	readonly frames: number
 	readonly autoFocusRuns: number
 	readonly flips: number
+	// What the run's start opened or changed and its end did not undo, in the order of the start; absent when it undid all.
+	// Only the run's own steps count: Safety or the operator may have undone them since.
+	readonly left?: readonly SequencerOpened[]
 }
+
+// What a start step opens or changes and an end step undoes: the dome or roof, the cover, the mount (unparked), the
+// camera (cooled).
+export type SequencerOpened = 'dome' | 'cover' | 'mount' | 'camera'
 
 // Row of the history of runs.
 export interface SequencerRunRecord {

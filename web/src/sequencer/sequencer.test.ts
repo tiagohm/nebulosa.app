@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { SequencerPlanDetail, SequencerRunSnapshot } from 'api'
 import { proxy } from 'valtio'
-import { activeRuns, deviceLines, findRun, formatNightDuration, handleSequencerEvent, isLive, lastRunOf, runBadge, reportHeading, runActivity, type SequencerState } from './sequencer'
+import { activeRuns, deviceLines, doesStep, findRun, formatNightDuration, handleSequencerEvent, isLive, lastRunOf, runBadge, reportHeading, runActivity, type SequencerState } from './sequencer'
 
 function state(): SequencerState {
 	return proxy<SequencerState>({ plans: [], details: {}, runs: {}, history: [{ runId: 'old' } as never], windows: {}, loaded: true })
@@ -72,4 +72,10 @@ test('a live run is badged by what it does, an ended one by how it ended, and a 
 
 test('devices that are not ready are gathered by what is wrong with them', () => {
 	expect(deviceLines(['The Main Camera of the setup is not connected', 'The Mount of the setup is not connected', 'The Dome of the setup is not assigned', 'Something else'])).toEqual(['Not connected: Main Camera, Mount', 'Not assigned: Dome', 'Something else'])
+})
+
+test('a step reads as what the run does', () => {
+	expect(doesStep('Park the mount')).toBe('parks the mount')
+	expect(doesStep('Close the dome or roof')).toBe('closes the dome or roof')
+	expect(doesStep('Warm the camera to 5 °C')).toBe('warms the camera to 5 °C')
 })

@@ -382,3 +382,36 @@ export function deviceLines(messages: readonly string[]): string[] {
 
 	return [...byState.entries().map(([state, roles]) => `${state.replace(/^./, (letter) => letter.toUpperCase())}: ${roles.join(', ')}`), ...others]
 }
+
+// Words of each step a run takes, by the kind the server names it with, for its failures.
+export const STEP_WORDS: Readonly<Record<string, string>> = {
+	cool: 'Cool the camera',
+	waitUntil: 'Wait',
+	openDome: 'Open the dome or roof',
+	unpark: 'Unpark the mount',
+	enableSlaving: 'Slave the dome',
+	openCover: 'Open the cover',
+	enableCompensation: 'Compensate the focus',
+	slew: 'Slew to the target',
+	center: 'Center the target',
+	startGuiding: 'Start guiding',
+	stopGuiding: 'Stop guiding',
+	restoreGuiding: 'Restore guiding',
+	changeFilter: 'Change the filter',
+	moveFocuser: 'Move the focuser',
+	autoFocus: 'Auto Focus',
+	dither: 'Dither',
+	flip: 'Meridian flip',
+	capture: 'Capture a frame',
+	park: 'Park the mount',
+	disableFollowers: 'Stop the dome slaving and the focus compensation',
+	closeDome: 'Close the dome or roof',
+	matchedFlats: 'Take the matched flats',
+	closeCover: 'Close the cover',
+	warm: 'Warm the camera',
+}
+
+// Returns a step in words as a run does it, third person and lowercase, such as "parks the mount" from "Park the mount".
+export function doesStep(step: string) {
+	return step.replace(/^(\S+)/, (verb) => `${verb.toLowerCase()}s`)
+}

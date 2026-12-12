@@ -399,3 +399,16 @@ test('the summary of a run gives each target its frames and exposure per filter,
 		],
 	})
 })
+
+test('the summary says what the start opened and the end did not undo', () => {
+	const plan = samplePlan()
+	const ok: SequencerOutcome = { ok: true }
+	let state = initialRunState(plan, {})
+	for (const kind of ['cool', 'openDome', 'unpark'] as const) state = apply(plan, state, { kind }, ok, facts())
+	expect(runSummary(plan, state).left).toEqual(['camera', 'dome', 'mount'])
+	state = apply(plan, state, { kind: 'park' }, ok, facts())
+	state = apply(plan, state, { kind: 'warm' }, ok, facts())
+	expect(runSummary(plan, state).left).toEqual(['dome'])
+	state = apply(plan, state, { kind: 'closeDome' }, ok, facts())
+	expect(runSummary(plan, state).left).toBeUndefined()
+})

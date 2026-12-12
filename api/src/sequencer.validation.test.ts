@@ -16,11 +16,11 @@ function input(plan: SequencerPlan, patch: Partial<SequencerValidationInput> = {
 		roles: ROLES,
 		disconnected: [],
 		wheelNames: ['L', 'R', 'G', 'B', 'Dark'],
-		mount: { sameSite: true, gem: true, monitorEnabled: true },
+		mount: { sameSite: true, gem: true, monitorEnabled: true, parked: false },
 		safety: { dome: false, guarded: false, sources: false },
 		solverUsable: true,
 		temperatureSource: true,
-		windows: { night: '2026-12-12', start: 0, end: 86_400_000, display: { start: 0, end: 86_400_000 }, darkness: [], targets: plan.targets.map((target) => ({ targetId: target.id, intervals: [], window: { start: 0, end: 36_000_000 } })) },
+		windows: { night: '2026-12-12', start: 0, end: 86_400_000, display: { start: 0, end: 86_400_000 }, darkness: [], targets: plan.targets.map((target) => ({ targetId: target.id, intervals: [], window: { start: 0, end: 36_000_000 }, needed: 0, planned: 0, scheduled: { start: 0, end: 1 } })) },
 		acquired: {},
 		outsideLimits: new Set(),
 		planRunning: false,
@@ -77,7 +77,7 @@ test('every error refuses the start with its remedy', () => {
 			revision: 2,
 			planRunning: true,
 			enclosureShared: true,
-			mount: { sameSite: false, gem: true, monitorEnabled: false },
+			mount: { sameSite: false, gem: true, monitorEnabled: false, parked: false },
 			safety: { dome: true, guarded: false, sources: true },
 			solverUsable: false,
 			temperatureSource: false,
@@ -115,10 +115,10 @@ test('every warning allows the start', () => {
 				darkness: [],
 				end: 1,
 				targets: [
-					{ targetId: 'none', intervals: [] },
-					{ targetId: 'short', intervals: [], window: { start: 0, end: 300_000 } },
-					{ targetId: 'long', intervals: [], window: { start: 0, end: 3_000_000 } },
-					{ targetId: 'rgb', intervals: [], window: { start: 0, end: 36_000_000 } },
+					{ targetId: 'none', intervals: [], needed: 0, planned: 0 },
+					{ targetId: 'short', intervals: [], window: { start: 0, end: 300_000 }, needed: 100, planned: 100, scheduled: { start: 0, end: 100_000 } },
+					{ targetId: 'long', intervals: [], window: { start: 0, end: 3_000_000 }, needed: 10_000, planned: 10_000, scheduled: { start: 0, end: 3_000_000 } },
+					{ targetId: 'rgb', intervals: [], window: { start: 0, end: 36_000_000 }, needed: 100, planned: 100, scheduled: { start: 0, end: 100_000 } },
 				],
 			},
 			outsideLimits: new Set(['rgb']),
@@ -132,4 +132,14 @@ test('a device the plan needs that is there but not connected refuses the start,
 	const plan = samplePlan()
 	const report = validateStart(input(plan, { disconnected: ['MAIN_CAMERA'] }))
 	expect(report.errors).toContainEqual({ code: 'roleMissing', message: 'The Main Camera of the setup is not connected', remedy: 'Connect the Main Camera' })
+})
+
+test('a target the ones before it keep out of its window warns, and a parked mount the start does not unpark refuses', () => {
+	const plan = samplePlan({ start: { ...samplePlan().start, unpark: false } })
+	const target = plan.targets[0]
+	const windows = { ...input(plan).windows, targets: [{ targetId: target.id, intervals: [], window: { start: 0, end: 36_000_000 }, needed: 600, planned: 600 }] }
+	const report = validateStart(input(plan, { windows, mount: { sameSite: true, gem: true, monitorEnabled: true, parked: true } }))
+	expect(codes(report).warnings).toContain('notReached')
+	expect(codes(report).errors).toContain('mountParked')
+	expect(codes(validateStart(input({ ...plan, start: { ...plan.start, unpark: true } }, { mount: { sameSite: true, gem: true, monitorEnabled: true, parked: true } }))).errors).not.toContain('mountParked')
 })

@@ -3,6 +3,7 @@ import { timeToUnixMillis } from 'nebulosa/src/astronomy/time/time'
 import type { AstroWeatherNight } from './astroweather.night'
 import { fixedDirection, PlanningNight, type PlanningSite, SEARCH_STEP_DAYS } from './observingplanner.astronomy'
 import type { LocalTime, SequencerPlan, SequencerTarget, SequencerWaitUntil } from './sequencer.plan'
+import { DEFAULT_FRAME_OVERHEAD } from './sequencer.policy'
 import { zoneOffset } from './sky/sun'
 import type { SpiceKernelSnapshot } from './spicekernels.runtime'
 
@@ -29,6 +30,14 @@ export interface SequencerTargetNight {
 	readonly intervals: readonly SequencerInterval[]
 	// First of them not ended at the instant asked for; absent when the target has none left that night.
 	readonly window?: SequencerInterval
+	// Seconds it still needs, and its plan asks in all, over its enabled blocks: the frames times their exposure and
+	// DEFAULT_FRAME_OVERHEAD each.
+	readonly needed: number
+	readonly planned: number
+	// Stretch of its window a run started at the instant asked for would image it, the targets taken in plan order, each
+	// from the later of its window's start and the end of the one before, for what it needs or until its window closes;
+	// absent when it is disabled, has no window, needs nothing, or the targets before it fill its window, so it is not reached.
+	readonly scheduled?: SequencerInterval
 }
 
 // Windows of a plan on the night of a run.
@@ -106,16 +115,39 @@ function startInstant(night: PlanningNight, waitUntil: SequencerWaitUntil | unde
 	return start
 }
 
-// Computes the windows of every target of a plan on the night containing `at`, as of `at`. nights gives the night of the
-// Astro Weather at an instant; snapshot is the kernels the Sun is taken from.
-export function sequencerNightWindows(plan: Pick<SequencerPlan, 'targets' | 'start'>, site: PlanningSite, at: number, nights: (time: number) => AstroWeatherNight, snapshot?: SpiceKernelSnapshot): SequencerNightWindows {
+// Returns the seconds the enabled blocks of a target take, the frames still missing of acquired (frames per block id),
+// or all of them without it, times their exposure and DEFAULT_FRAME_OVERHEAD each.
+export function targetSeconds(target: SequencerTarget, acquired?: Readonly<Record<string, number>>) {
+	let seconds = 0
+	for (const block of target.blocks) if (block.enabled) seconds += Math.max(0, block.count - (acquired?.[block.id] ?? 0)) * (block.exposure + DEFAULT_FRAME_OVERHEAD)
+	return seconds
+}
+
+// Computes the windows of every target of a plan on the night containing `at`, as of `at`, with what each still needs of
+// the frames acquired (per block id) and when a run started at `at` would image it. nights gives the night of the Astro
+// Weather at an instant; snapshot is the kernels the Sun is taken from.
+export function sequencerNightWindows(plan: Pick<SequencerPlan, 'targets' | 'start'>, site: PlanningSite, at: number, nights: (time: number) => AstroWeatherNight, acquired: Readonly<Record<string, number>> = {}, snapshot?: SpiceKernelSnapshot): SequencerNightWindows {
 	const night = new PlanningNight(site, nights(at), snapshot)
+	const startAt = startInstant(night, plan.start.waitUntil, at)
+	// End of the target imaged before, from which the next one may begin.
+	let cursor = startAt ?? at
 	const targets = plan.targets.map((target) => {
 		const intervals = targetIntervals(night, target)
 		const window = intervals.find((interval) => interval.end > at)
-		return { targetId: target.id, intervals, ...(window && { window }) }
+		const needed = targetSeconds(target, acquired)
+		const planned = targetSeconds(target)
+		let scheduled: SequencerInterval | undefined
+
+		if (target.enabled && window && needed > 0) {
+			const start = Math.max(cursor, window.start)
+			if (start < window.end) {
+				scheduled = { start, end: Math.min(window.end, start + needed * 1000) }
+				cursor = scheduled.end
+			}
+		}
+
+		return { targetId: target.id, intervals, ...(window && { window }), needed, planned, ...(scheduled && { scheduled }) }
 	})
-	const startAt = startInstant(night, plan.start.waitUntil, at)
 	const { sun, display } = night.night
 	return {
 		night: sun.localDate,

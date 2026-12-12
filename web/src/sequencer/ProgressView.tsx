@@ -76,7 +76,7 @@ export function ProgressView({ detail, runId, onShowLatest }: ProgressViewProps)
 						<SectionHeading as="h2">{chosen && chosen.runId !== latest?.runId ? `Run of ${formatZonedDateTime(chosen.startedAt, zone, false)}` : live && run.runId === live.runId ? 'Run' : 'Last run'}</SectionHeading>
 						<StatusBadge tone={badge.tone} label={badge.label} />
 						{chosen && chosen.runId !== latest?.runId && (
-							<LinkButton className="ml-auto" onClick={onShowLatest}>
+							<LinkButton className="ml-auto text-ink-100 underline" onClick={onShowLatest}>
 								Show the latest run
 							</LinkButton>
 						)}
@@ -87,7 +87,7 @@ export function ProgressView({ detail, runId, onShowLatest }: ProgressViewProps)
 			)}
 			<section className="flex flex-col gap-4">
 				<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-					<SectionHeading as="h2">Progress</SectionHeading>
+					<SectionHeading as="h2">{chosen && chosen.runId !== latest?.runId ? 'Progress now' : 'Progress'}</SectionHeading>
 					<span className="text-ink-100 tabular-nums">
 						{acquired} of {wanted} frames
 					</span>

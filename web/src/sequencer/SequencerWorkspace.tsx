@@ -89,7 +89,12 @@ export function SequencerWorkspace() {
 	const draftKey = draft && windowKey(draft)
 	const savedKey = detail && windowKey(detail.plan)
 	// Windows the editor shows: the saved plan's while the draft has the same windows, else the draft's once computed.
-	const editorWindows = draftKey === savedKey ? (planId === undefined ? undefined : state.windows[planId]) : draftWindows?.key === draftKey ? draftWindows?.windows : undefined
+	const currentWindows = draftKey === savedKey ? (planId === undefined ? undefined : state.windows[planId]) : draftWindows?.key === draftKey ? draftWindows?.windows : undefined
+	// Windows the editor shows: the current ones, else the last ones of the plan while new ones are computed, so the timeline
+	// stays in place and only says it is computing.
+	const lastWindows = useRef<{ readonly planId?: string; readonly windows?: SequencerNightWindows }>({})
+	if (currentWindows) lastWindows.current = { planId, windows: currentWindows }
+	const editorWindows = currentWindows ?? (lastWindows.current.planId === planId ? lastWindows.current.windows : undefined)
 	const windowsPending = site !== undefined && draftKey !== savedKey && draftWindows?.key !== draftKey
 
 	// Takes a saved plan as the draft and its base.
@@ -273,7 +278,9 @@ export function SequencerWorkspace() {
 		setMenu({ x: box.left, y: box.bottom + 4 })
 	}
 
-	const saveButton = detail && (
+	// Save and Revert show where there is something to edit: in the editor, or while the draft holds edits.
+	const editing = detail !== undefined && (view === 'plan' || dirty)
+	const saveButton = editing && (
 		<Button disabled={!dirty} title={dirty ? 'Save (Ctrl+S)' : 'No edits to save'} onClick={() => void save()}>
 			Save
 		</Button>
@@ -281,16 +288,18 @@ export function SequencerWorkspace() {
 
 	const actions = (
 		<>
-			{!(narrow && dirty) && saveButton}
-			{detail && (
+			{!narrow && saveButton}
+			{editing && (
 				<ConfirmButton title={`Discard the edits of ${detail.plan.name}?`} message="The plan goes back to how it was last saved." confirmLabel="Discard" destructive disabled={!dirty} tooltip={dirty ? undefined : 'No edits to revert'} onConfirm={() => take(detail)}>
 					Revert
 				</ConfirmButton>
 			)}
 			{narrow ? (
-				<Button variant="secondary" onClick={openMenu}>
-					Plan actions
-				</Button>
+				planItems.map((item) => (
+					<Button key={item.label} variant="secondary" className={item.label.startsWith('Delete') ? 'text-danger' : undefined} disabled={item.disabledReason !== undefined} title={item.disabledReason} onClick={() => void item.onSelect()}>
+						{item.label}
+					</Button>
+				))
 			) : (
 				<IconButton icon="more" label="Plan actions" pressed={menu !== undefined} onClick={openMenu} />
 			)}
@@ -300,9 +309,20 @@ export function SequencerWorkspace() {
 	const views = detail && <SegmentedControl options={['plan', 'progress'] as const} value={view} format={(value) => VIEW_LABELS[value]} onChange={setView} />
 	const context = (
 		<>
-			{compact && planId !== undefined && state.plans.length > 0 && <Select options={state.plans.map((plan) => plan.id)} value={planId} format={(id) => state.plans.find((plan) => plan.id === id)?.name ?? 'Plan'} onChange={(id) => open(id)} title="Plan shown" />}
+			{compact && planId !== undefined && state.plans.length > 0 && (
+				<Select
+					options={state.plans.map((plan) => plan.id)}
+					value={planId}
+					format={(id) => {
+						const last = lastRunOf(state, id)
+						return `${state.plans.find((plan) => plan.id === id)?.name ?? 'Plan'}${last ? ` · ${runBadge(last).label}` : ''}`
+					}}
+					onChange={(id) => open(id)}
+					title="Plan shown"
+				/>
+			)}
 			{views}
-			{narrow && dirty && saveButton}
+			{narrow && saveButton}
 		</>
 	)
 
@@ -316,7 +336,20 @@ export function SequencerWorkspace() {
 			panel={{
 				title: 'Run',
 				label: 'Run',
-				content: <RunPanel detail={detail} dirty={dirty} timeline={view === 'progress' || !panel.docked} shownRunId={shownRunId} onShowTarget={showTarget} onShowSection={showSection} onShowProgress={() => setView('progress')} onOpenRun={openRun} />,
+				content: (
+					<RunPanel
+						detail={detail}
+						dirty={dirty}
+						timeline={view === 'progress' || !panel.docked}
+						shownRunId={shownRunId}
+						onShowTarget={showTarget}
+						onShowSection={showSection}
+						onShowProgress={() => setView('progress')}
+						onOpenRun={openRun}
+						reported={view === 'progress' && panel.docked}
+						onStarted={() => setView('progress')}
+					/>
+				),
 			}}
 		>
 			<div className="flex h-full min-h-0">
@@ -345,7 +378,7 @@ export function SequencerWorkspace() {
 				<div className="flex min-h-0 min-w-0 flex-1 flex-col">
 					{!draft || !detail ? (
 						<EmptyState
-							title={state.plans.length === 0 ? 'No plan' : 'Loading the plan…'}
+							title={!state.loaded ? 'Loading the plans…' : state.plans.length === 0 ? 'No plan' : 'Loading the plan…'}
 							description="A plan holds the targets of a night, their blocks of exposures, and what to do at its start and its end."
 							action={
 								state.loaded && state.plans.length === 0 ? (
@@ -374,6 +407,7 @@ export function SequencerWorkspace() {
 									running={isRunning}
 									profileName={profile.name}
 									onCopySettings={() => setDraft({ ...draft, settings: settingsFromProfile(profile, slotNames()) })}
+									profileSettings={() => settingsFromProfile(profile, slotNames())}
 									ditherVariants={() => dithersFromProfile(profile)}
 								/>
 							) : (
@@ -424,7 +458,7 @@ export function SequencerWorkspace() {
 					</Button>
 				</ModalActions>
 			</Modal>
-			<Modal open={leaving !== undefined} onClose={() => setLeaving(undefined)} title={`Discard the edits of ${detail?.plan.name ?? 'the plan'}?`} className="max-w-md">
+			<Modal open={leaving !== undefined} onClose={() => setLeaving(undefined)} title={`Leave ${detail?.plan.name ?? 'the plan'} with unsaved edits?`} className="max-w-md">
 				<p className="m-0">The edits were not saved. Leaving discards them, unless you save them first.</p>
 				<ModalActions>
 					<Button

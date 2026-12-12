@@ -48,9 +48,9 @@ test('the last run of a plan is its newest, from this process or the history', (
 
 test('a validation report is headed by what produced it, when, and what it found', () => {
 	expect(reportHeading({ errors: [{}, {}] as never, warnings: [{}] as never }, 'start', '20:04')).toBe('Start refused at 20:04 · 2 problems, 1 warning')
-	expect(reportHeading({ errors: [{}] as never, warnings: [] }, 'validate', '20:04')).toBe('Validated at 20:04 · 1 problem')
-	expect(reportHeading({ errors: [], warnings: [{}] as never }, 'validate', '20:04')).toBe('Validated at 20:04 · 1 warning')
-	expect(reportHeading({ errors: [], warnings: [] }, 'start', '20:04')).toBe('Validated at 20:04')
+	expect(reportHeading({ errors: [{}] as never, warnings: [] }, 'validate', '20:04')).toBe('Checked at 20:04 · 1 problem')
+	expect(reportHeading({ errors: [], warnings: [{}] as never }, 'validate', '20:04')).toBe('Checked at 20:04 · 1 warning')
+	expect(reportHeading({ errors: [], warnings: [] }, 'start', '20:04')).toBe('Checked at 20:04')
 })
 
 test('a length of the night drops its seconds from ten minutes on', () => {

@@ -28,7 +28,9 @@ test('a target of the southern summer clears 30° at night, and one never that h
 	expect(m42.window!.start).toBeLessThan(Date.UTC(2026, 11, 12, 23, 40))
 	expect(m42.window!.end).toBeGreaterThan(Date.UTC(2026, 11, 13, 6, 30))
 	expect(m42.window!.end).toBeLessThan(Date.UTC(2026, 11, 13, 7, 0))
-	expect(north).toEqual({ targetId: 'polaris', intervals: [] })
+	expect(north).toMatchObject({ targetId: 'polaris', intervals: [] })
+	expect(north.window).toBeUndefined()
+	expect(north.scheduled).toBeUndefined()
 })
 
 test('a northern night follows the same rules, and the first stretch not ended is the window', () => {
@@ -89,4 +91,23 @@ test('a run waits for the Sun below its limit and for a local time, whichever is
 	expect(sun).toBeGreaterThan(Date.UTC(2026, 11, 12, 22, 30))
 	expect(sun).toBeLessThan(Date.UTC(2026, 11, 13, 0, 0))
 	expect(sequencerNightWindows(samplePlan(), SAO_PAULO, SUMMER_EVENING, night(SAO_PAULO)).startAt).toBeUndefined()
+})
+
+test('targets are scheduled in plan order, each after the one before, and one whose window the others fill is not reached', () => {
+	const first = sampleTarget({ id: 'first' })
+	const second = sampleTarget({ id: 'second' })
+	const block = first.blocks[0]
+	// A third that needs more than the whole window, so a fourth with the same window is never reached.
+	const long = sampleTarget({ id: 'long', blocks: [{ ...block, id: 'long', count: 1000 }] })
+	const last = sampleTarget({ id: 'last' })
+	const windows = sequencerNightWindows(samplePlan({ targets: [first, second, long, last] }), SAO_PAULO, SUMMER_EVENING, night(SAO_PAULO), { [block.id]: 0 })
+	const [a, b, c, d] = windows.targets
+
+	expect(a.needed).toBe(a.planned)
+	expect(a.scheduled!.start).toBe(Math.max(SUMMER_EVENING, a.window!.start))
+	expect(a.scheduled!.end - a.scheduled!.start).toBe(a.needed * 1000)
+	expect(b.scheduled!.start).toBe(a.scheduled!.end)
+	expect(c.scheduled!.end).toBe(c.window!.end)
+	expect(d.window).toBeDefined()
+	expect(d.scheduled).toBeUndefined()
 })

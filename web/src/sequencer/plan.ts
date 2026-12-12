@@ -215,7 +215,13 @@ export function settingsSummaries(settings: SequencerSettings): { readonly dithe
 		dither.method === 'guided'
 			? `${dither.amount.unit === 'guidePixel' ? `${dither.amount.value} guide px` : `${Math.round(dither.amount.value * (648000 / Math.PI) * 10) / 10}″`}${dither.raOnly ? ', RA only' : ''}, settling within ${dither.settle.pixels} px for ${dither.settle.time} s (at most ${dither.settle.timeout} s)`
 			: `${dither.amount}″ ${dither.pattern} pattern${dither.raOnly ? ', RA only' : ''}, then ${dither.settleTime} s to settle`
-	const watched = guiding.watchdog ? 'watched by the watchdog' : 'without the watchdog'
+	const { watchdog } = guiding
+	const limits = watchdog
+		? [watchdog.noData && `no guide data for ${watchdog.noData.seconds} s`, watchdog.error && `an error above ${watchdog.error.arcseconds}″ for ${watchdog.error.seconds} s`, watchdog.rms && `an RMS above ${watchdog.rms.arcseconds}″`, watchdog.starMass && `a star mass below ${watchdog.starMass.percent} %`].filter(
+				(limit) => typeof limit === 'string',
+			)
+		: []
+	const watched = limits.length > 0 ? `and counts guiding as lost after ${limits.join(', or ')}` : 'and never counts guiding as lost on its own'
 	return {
 		dither: `Each dither: ${ditherText}.`,
 		guiding: `Settles within ${guiding.settle.pixels} px for ${guiding.settle.time} s (at most ${guiding.settle.timeout} s), ${watched}.`,

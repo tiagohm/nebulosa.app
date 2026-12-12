@@ -350,9 +350,10 @@ export class SequencerService implements Disposable {
 		for (const run of ended.slice(0, Math.max(0, ended.length - RECENT_RUNS))) this.#runs.delete(run.runId)
 	}
 
-	// Windows of a plan on the night of an instant.
+	// Windows of a plan on the night of an instant, with what each target still needs of the progress of the plan.
 	#windows(plan: SequencerPlan, site: PlanningSite, at: number) {
-		return sequencerNightWindows(plan, site, at, (time) => this.sources.night(site, time), this.sources.kernels?.())
+		const acquired = Object.fromEntries(this.plans.progress(plan.id).map((entry) => [entry.blockId, entry.acquired]))
+		return sequencerNightWindows(plan, site, at, (time) => this.sources.night(site, time), acquired, this.sources.kernels?.())
 	}
 
 	// Reads what the validation of a start needs and validates it, with the devices of the setup it would reserve: the
@@ -433,6 +434,7 @@ export class SequencerService implements Disposable {
 					sameSite: sameSite(mount.geographicCoordinate, { latitude: deg(site.latitude), longitude: deg(site.longitude) }),
 					gem: mount.mountType === 'EQ_GEM' || (mount.mountType === 'UNKNOWN' && request.relations.flip?.treatUnknownMountAsGem === true),
 					monitorEnabled: services.monitor.monitor(devices.mount.connectionId, devices.mount.deviceId) !== undefined,
+					parked: mount.parked,
 				},
 			}),
 			safety: { dome: dome !== undefined, guarded, sources },

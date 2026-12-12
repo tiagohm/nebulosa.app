@@ -67,6 +67,8 @@ export type SequencerIssueCode =
 	| 'noWindow'
 	| 'shortWindow'
 	| 'windowTooShortForPlan'
+	| 'notReached'
+	| 'mountParked'
 	| 'filtersWithoutOffsets'
 	| 'redundantTemperatureFocus'
 	| 'outsideMountLimits'
@@ -100,8 +102,8 @@ export interface SequencerValidationInput {
 	// Roles the plan needs whose device is on an open connection but not connected to its hardware.
 	readonly disconnected: readonly ProfileEquipmentRole[]
 	// Mount of the setup: whether it reports the site of the run, whether it is a German equatorial mount (or an unknown one
-	// the relations classify as one), and whether its Meridian Flip Monitor is enabled.
-	readonly mount?: { readonly sameSite: boolean; readonly gem: boolean; readonly monitorEnabled: boolean }
+	// the relations classify as one), whether its Meridian Flip Monitor is enabled, and whether it is parked.
+	readonly mount?: { readonly sameSite: boolean; readonly gem: boolean; readonly monitorEnabled: boolean; readonly parked: boolean }
 	// Whether the setup has a dome, whether an armed arm of Safety guards it and the mount, and whether any safety source
 	// (a safety monitor or a weather station of an arm, or the WEATHER of the setup) exists.
 	readonly safety: { readonly dome: boolean; readonly guarded: boolean; readonly sources: boolean }
@@ -199,13 +201,6 @@ function roleRemedy(role: ProfileEquipmentRole, resolution: Extract<ProfileRoleR
 	}
 }
 
-// Seconds a target still needs: its missing frames times their exposure and the overhead.
-function plannedSeconds(target: SequencerTarget, acquired: Readonly<Record<string, number>>) {
-	let seconds = 0
-	for (const block of target.blocks) if (block.enabled) seconds += Math.max(0, block.count - (acquired[block.id] ?? 0)) * (block.exposure + DEFAULT_FRAME_OVERHEAD)
-	return seconds
-}
-
 // Validates the start of a run.
 export function validateStart(input: SequencerValidationInput): SequencerValidationReport {
 	const { plan, request, roles } = input
@@ -236,6 +231,7 @@ export function validateStart(input: SequencerValidationInput): SequencerValidat
 	}
 
 	if (input.mount && !input.mount.sameSite) error({ code: 'siteMismatch', message: 'The mount reports another site than the one of the run', remedy: 'Send Active Site to Mount' })
+	if (input.mount?.parked && !plan.start.unpark) error({ code: 'mountParked', message: 'The mount is parked and the start of the plan does not unpark it', remedy: 'Unpark the mount in the Start of the plan' })
 
 	const { safety } = input
 	if (safety.dome && safety.sources && !safety.guarded) error({ code: 'safetyNotArmed', message: 'Safety does not guard the dome and the mount of the setup', remedy: 'Arm Safety' })
@@ -258,15 +254,17 @@ export function validateStart(input: SequencerValidationInput): SequencerValidat
 	if (active.length === 0) error({ code: 'nothingToDo', message: 'No enabled target has a block left to take', remedy: 'Enable a target, or reset its progress' })
 
 	// Warnings.
-	const windows = new Map(input.windows.targets.map((night) => [night.targetId, night.window]))
+	const nights = new Map(input.windows.targets.map((night) => [night.targetId, night]))
 
 	for (const target of active) {
-		const window = windows.get(target.id)
+		const night = nights.get(target.id)
+		const window = night?.window
 		const shortest = Math.min(...target.blocks.filter((block) => block.enabled).map((block) => block.exposure))
 
 		if (!window) warn({ code: 'noWindow', message: `${target.name} has no window tonight`, targetId: target.id })
 		else if ((window.end - window.start) / 1000 < shortest + DEFAULT_FRAME_OVERHEAD) warn({ code: 'shortWindow', message: `The window of ${target.name} is shorter than one frame`, targetId: target.id })
-		else if (plannedSeconds(target, input.acquired) > (window.end - window.start) / 1000) warn({ code: 'windowTooShortForPlan', message: `${target.name} needs more time than its window has; the run leaves it when the window closes`, targetId: target.id })
+		else if (night && night.needed > 0 && !night.scheduled) warn({ code: 'notReached', message: `${target.name} is not reached: the targets before it fill its window`, remedy: 'Move it earlier, or shorten the targets before it', targetId: target.id })
+		else if (night && night.needed > (window.end - window.start) / 1000) warn({ code: 'windowTooShortForPlan', message: `${target.name} needs more time than its window has; the run leaves it when the window closes`, targetId: target.id })
 
 		if (input.outsideLimits.has(target.id)) warn({ code: 'outsideMountLimits', message: `${target.name} stays outside the limits of the mount during its window`, targetId: target.id })
 

@@ -6,7 +6,8 @@ import { useFrameWidth } from '../ui/chart'
 
 // The night of a plan drawn as one timeline, from an hour before sunset to an hour after sunrise: the hours of the site's
 // zone across the top, the light of the night as the track of every lane (daylight, twilight, and astronomical darkness),
-// one lane per target with its window, and lines for the instant a run starts its night and for now. Below it, the
+// one lane per target with its window as a band and, solid within it, the stretch a run would image it, targets taken in
+// plan order (or that the targets before it fill its window), and lines for the instant a run starts its night and for now. Below it, the
 // sunset, the darkness, and the sunrise in words, since the shades alone say nothing exact. A lane shows how a run sees its
 // target: planned, the one taken now (in Ember, as what is running), done, or disabled.
 
@@ -25,6 +26,10 @@ export interface TimelineLane {
 	readonly name: string
 	// Window of the target tonight, Unix milliseconds; absent when it has none.
 	readonly window?: SequencerInterval
+	// Stretch of the window a run would image it, the targets taken in plan order; absent when it is not imaged tonight.
+	readonly scheduled?: SequencerInterval
+	// Whether the targets before it fill its window, so a run never reaches it.
+	readonly unreached?: boolean
 	// How a run sees it: planned (the default), taken now, left already, or disabled.
 	readonly state?: 'planned' | 'current' | 'done' | 'off'
 	// Whether its window is being computed, such as after an edit of its position or limits, which shows no window yet.
@@ -122,12 +127,20 @@ export function NightTimeline({ windows, lanes, zone, now, startAt }: NightTimel
 							<span style={{ gridRow, gridColumn: 1 }} className={cn('truncate', state === 'current' ? 'text-accent' : state === 'planned' ? 'text-ink-100' : 'text-ink-300')}>
 								{lane.name}
 							</span>
-							<div style={{ gridRow, gridColumn: 2 }} className="relative h-4 overflow-hidden rounded-sm bg-base-200" title={lane.window ? `${lane.name}: ${formatSpan(lane.window.start, lane.window.end, zone)}` : `${lane.name}: no window tonight`}>
+							<div
+								style={{ gridRow, gridColumn: 2 }}
+								className="relative h-4 overflow-hidden rounded-sm bg-base-200"
+								title={!lane.window ? `${lane.name}: no window tonight` : `${lane.name}: window ${formatSpan(lane.window.start, lane.window.end, zone)}${lane.scheduled ? `, imaged about ${formatSpan(lane.scheduled.start, lane.scheduled.end, zone)}` : lane.unreached ? ', not reached' : ''}`}
+							>
 								{bands.map((band) => (
 									<span key={`${band.light}-${band.start}`} className={cn('absolute inset-y-0', band.light === 'day' ? 'bg-line-200' : 'bg-base-300')} style={{ left: `${at(band.start)}%`, width: `${at(band.end) - at(band.start)}%` }} />
 								))}
 								{lane.window ? (
-									<span className={cn('absolute inset-y-1 rounded-sm', LANE_FILL[state])} style={{ left: `${at(lane.window.start)}%`, width: `${Math.max(0.5, at(lane.window.end) - at(lane.window.start))}%` }} />
+									<>
+										<span className="absolute inset-y-1 rounded-sm bg-ink-300/45" style={{ left: `${at(lane.window.start)}%`, width: `${Math.max(0.5, at(lane.window.end) - at(lane.window.start))}%` }} />
+										{lane.scheduled && <span className={cn('absolute inset-y-0.5 rounded-sm', LANE_FILL[state])} style={{ left: `${at(lane.scheduled.start)}%`, width: `${Math.max(0.5, at(lane.scheduled.end) - at(lane.scheduled.start))}%` }} />}
+										{lane.unreached && <span className="absolute inset-y-0 left-1.5 flex items-center text-warning">Not reached</span>}
+									</>
 								) : lane.pending ? (
 									<span className="absolute inset-y-0 left-1.5 flex items-center text-ink-300">Computing…</span>
 								) : (

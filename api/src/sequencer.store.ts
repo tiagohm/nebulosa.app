@@ -341,6 +341,17 @@ export class SequencerRunStore {
 		return this.database.db.query<RunRow, [number]>('SELECT * FROM sequencer_runs ORDER BY started_at DESC, run_id LIMIT ?').all(limit).map(runOf)
 	}
 
+	// Deletes the rows of the runs of a plan that ended, with the frames they recorded (the files on disk and the progress
+	// of the plan stay); a run going on keeps its row. Returns the ids of the runs deleted.
+	clear(planId: string): string[] {
+		return this.database.write(() =>
+			this.database.db
+				.query<{ run_id: string }, [string]>("DELETE FROM sequencer_runs WHERE plan_id = ? AND state != 'running' RETURNING run_id")
+				.all(planId)
+				.map((row) => row.run_id),
+		)
+	}
+
 	// Records the runs a previous server left running as interrupted, at now; nothing resumes them.
 	interruptRunning(now: number = Date.now()) {
 		this.database.write(() => {

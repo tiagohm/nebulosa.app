@@ -37,6 +37,15 @@ test('progress updates the plan the tab opened, and a deleted plan leaves the mi
 	expect(mirror.details.plan).toBeUndefined()
 })
 
+test('a clear of the history of a plan forgets its ended runs, and keeps its run going on and the runs of other plans', () => {
+	const mirror = state()
+	mirror.history = [{ runId: 'a', planId: 'plan' } as never, { runId: 'b', planId: 'other' } as never]
+	mirror.runs = { a: run({ runId: 'a', endedAt: 2 }), live: run({ runId: 'live' }), b: run({ runId: 'b', planId: 'other', endedAt: 3 }) }
+	handleSequencerEvent(mirror, { type: 'sequencer:history', planId: 'plan' })
+	expect(mirror.history.map((row) => row.runId)).toEqual(['b'])
+	expect(Object.keys(mirror.runs).toSorted()).toEqual(['b', 'live'])
+})
+
 test('the last run of a plan is its newest, from this process or the history', () => {
 	const mirror = state()
 	mirror.history = [{ runId: 'h', planId: 'plan', planName: 'Plan', planRevision: 1, site: {} as never, state: 'completed', startedAt: 5 }]

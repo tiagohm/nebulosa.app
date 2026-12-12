@@ -7,15 +7,12 @@ import { setupDarkFilter } from '../equipment/darkfilter'
 import { roleDevice } from '../equipment/equipment'
 import { filterSlotName } from '../equipment/filterslots'
 import { useWatchedDevices } from '../equipment/useEquipment'
-import { formatClockTime } from '../format'
-import { useActiveSite, useActiveTimeZone } from '../location/useLocation'
-import { activeProfile, activeSetup, profileState } from '../profile/profile'
+import { useActiveSite } from '../location/useLocation'
+import { activeProfile, activeSetup, deviceIdentity, exposureSettings, profileState } from '../profile/profile'
 import { navigate, redirect, routeState, setLeaveGuard } from '../shell/route'
-import { NARROW_SCREEN, useMediaQuery } from '../shell/useMediaQuery'
+import { useMediaQuery } from '../shell/useMediaQuery'
 import { EmptyState, useWorkspacePanel, WorkspaceLayout } from '../shell/WorkspaceLayout'
 import { Button } from '../ui/Button'
-import { ConfirmButton } from '../ui/ConfirmButton'
-import { ContextMenu, type ContextMenuItem } from '../ui/ContextMenu'
 import { IconButton } from '../ui/IconButton'
 import { List, ListItem } from '../ui/List'
 import { Modal, ModalActions } from '../ui/Modal'
@@ -23,25 +20,28 @@ import { Notice } from '../ui/Notice'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import { StatusBadge } from '../ui/StatusBadge'
-import { clonePlan, draftChanges, duplicatePlan, exportPlanFile, newPlan, windowKey } from './plan'
-import { PlanEditor, type PlanEditorFocus, type PlanField, type PlanSection, type PlanStepFix } from './PlanEditor'
+import { clonePlan, duplicatePlan, exportPlanFile, newPlan, windowKey } from './plan'
+import { type PlanCamera, PlanEditor, type PlanEditorFocus, type PlanField, type PlanSection, type PlanStepFix } from './PlanEditor'
 import { ProgressView } from './ProgressView'
 import { RunPanel } from './RunPanel'
 import { deletePlan, importPlan, lastRunOf, loadDraftWindows, loadPlan, loadWindows, runBadge, savePlan, sequencerState } from './sequencer'
 import { dithersFromProfile, settingsFromProfile } from './settings'
 
-// Sequencer workspace: the plans on the left, with New and Import above them, each with its frames and what its running
-// or last run does or did, or Unsaved while the one shown has edits; below a laptop's width the plan is chosen in the
-// header instead, so the editor keeps the room of its block table, and New and Import join the menu of the plan. The plan
-// shown is in the middle, edited in its editor or followed in its Progress view, which are kept apart; a plan that ran
-// opens on its Progress, which leads with its run, or with a run chosen in the history. The header saves (also with
-// Ctrl+S or Cmd+S anywhere in the workspace; on a phone Save, Revert while there are edits, and the menu stay in the header) and
-// reverts the draft, and its menu duplicates, exports, or deletes the plan; where the Run panel is a drawer, its button is
-// named Run. The Run panel beside them validates, starts, and stops the runs, draws the night only while the editor does
-// not, and asks the editor to show the part of the plan a problem is about. The editor works on a draft saved
-// explicitly, whose windows are computed again shortly after an edit changes what they depend on; a save that would drop
-// frames already acquired names them for confirmation first, and reverting, leaving, or closing the tab with edits asks
-// first. A run is the server's: leaving the workspace or closing the tab changes nothing of it.
+// Sequencer workspace: the plans on the left, with New and Import above them, each with its frames and how its running
+// or last run does or did; below a laptop's width the plan is chosen in the header instead, so the editor keeps the room
+// of its block table, and New and Import join the buttons of the header. The plan shown is in the middle, edited in its
+// editor or followed in its Progress view, which are kept apart; a plan that ran opens on its Progress, which leads with
+// its run, or with a run chosen in the history. The header duplicates, exports, and deletes the plan; where the Run panel
+// is a drawer, its button is named Run. The Run panel beside them validates, starts, and stops the runs, draws the night
+// only while the editor does not, and asks the editor to show the part of the plan a problem is about. The editor works
+// on a draft saved by itself shortly after each edit, whose windows are computed again shortly after an edit changes what
+// they depend on; a save that would drop frames already acquired names them first, keeping them undoing the edit, and
+// leaving or closing the tab waits for the last edit to be saved. A run is the server's: leaving the workspace or closing
+// the tab changes nothing of it.
+
+// How a save of the draft went: saved, waiting for the loss of acquired frames to be answered, or refused (failed, or
+// another tab saved first).
+type SaveResult = 'saved' | 'progressReset' | 'refused'
 
 // What the middle of the workspace shows for the plan.
 type SequencerView = 'plan' | 'progress'
@@ -49,8 +49,8 @@ type SequencerView = 'plan' | 'progress'
 // Words of each view.
 const VIEW_LABELS: Readonly<Record<SequencerView, string>> = { plan: 'Plan', progress: 'Progress' }
 
-// Message of a save refused because another tab saved the plan first.
-const CONFLICT_TEXT = 'Another tab saved this plan while you edited it. Revert takes its version; saving yours is refused.'
+// Message of a save refused because another tab saved the plan first, whose version the editor then takes.
+const CONFLICT_TEXT = 'Another tab saved this plan while you edited it: the editor shows its version, without your last edit.'
 
 // Screens too narrow for the list of plans beside the editor and the docked Run panel with the editor's block table
 // (below 80 rem, 1120 px at 14 px to the rem), where the plan is chosen in the header.
@@ -58,6 +58,9 @@ const COMPACT_SCREEN = '(width < 80rem)'
 
 // Pause after the last edit before the windows of the draft are asked for, in milliseconds.
 const DRAFT_WINDOWS_DELAY_MS = 600
+
+// Pause after the last edit before the draft is saved, in milliseconds: long enough that typing a number saves it once.
+const AUTOSAVE_DELAY_MS = 800
 
 // Sequencer workspace.
 export function SequencerWorkspace() {
@@ -67,14 +70,13 @@ export function SequencerWorkspace() {
 	const site = useActiveSite()
 	const watched = useWatchedDevices()
 	const control = useSnapshot(controlRuntime)
-	const narrow = useMediaQuery(NARROW_SCREEN)
 	const compact = useMediaQuery(COMPACT_SCREEN)
 	const panel = useWorkspacePanel('sequencer', 'context')
 	const planId = route.workspace === 'sequencer' ? (route.plan ?? state.plans[0]?.id) : undefined
 	const detail = planId === undefined ? undefined : state.details[planId]
 	const summary = state.plans.find((plan) => plan.id === planId)
 	const [draft, setDraft] = useState<SequencerPlan>()
-	// Saved plan the draft was taken from, and its revision, which a save is checked against.
+	// Saved plan the draft was taken from or last saved as, and its revision, which a save is checked against.
 	const [base, setBase] = useState<{ readonly plan: SequencerPlan; readonly revision: number }>()
 	const [view, setView] = useState<SequencerView>('plan')
 	const [focus, setFocus] = useState<PlanEditorFocus>()
@@ -85,11 +87,21 @@ export function SequencerWorkspace() {
 	const [draftWindowsFailed, setDraftWindowsFailed] = useState<string>()
 	const [error, setError] = useState<string>()
 	const [losses, setLosses] = useState<readonly SequencerProgressLoss[]>()
+	// Navigation held until the draft is saved, or the loss of frames it waits for is answered.
 	const [leaving, setLeaving] = useState<() => void>()
 	const [deleting, setDeleting] = useState(false)
-	const [menu, setMenu] = useState<{ readonly x: number; readonly y: number }>()
+	// Whether a save is in flight.
+	const [saving, setSaving] = useState(false)
+	// Draft, as JSON, whose save failed or waits for the loss of frames to be answered, which is not saved again by itself.
+	const [refused, setRefused] = useState<string>()
 	const fileRef = useRef<HTMLInputElement>(null)
-	const dirty = draft !== undefined && base !== undefined && JSON.stringify(draft) !== JSON.stringify(base.plan)
+	const draftJson = draft && JSON.stringify(draft)
+	const dirty = draft !== undefined && base !== undefined && draftJson !== JSON.stringify(base.plan)
+	// Latest draft and base, which a save in a timer or after a navigation reads.
+	const latest = useRef({ draft, base, dirty })
+	latest.current = { draft, base, dirty }
+	// Save in flight, which a navigation waits for.
+	const inflight = useRef<Promise<SaveResult>>(undefined)
 	const draftKey = draft && windowKey(draft)
 	const savedKey = detail && windowKey(detail.plan)
 	// Windows the editor shows: the saved plan's while the draft has the same windows, else the draft's once computed.
@@ -106,19 +118,14 @@ export function SequencerWorkspace() {
 	// Whether the windows of the draft as it is could not be computed.
 	const windowsFailed = windowsPending && draftWindowsFailed === draftKey
 
-	// Instant the draft was last saved here and the plan it was, Unix milliseconds; absent until a save.
-	const [savedAt, setSavedAt] = useState<{ readonly planId: string; readonly at: number }>()
-	const zone = useActiveTimeZone()
-
 	// Takes a saved plan as the draft and its base.
 	function take(saved: { readonly plan: SequencerPlan; readonly revision: number }) {
 		setDraft(clonePlan(saved.plan))
 		setBase({ plan: clonePlan(saved.plan), revision: saved.revision })
-		setError(undefined)
+		setRefused(undefined)
 	}
 
-	// Reads the plan shown, and takes its saved document as the draft whenever another one is shown, or saved while the
-	// draft has no edit; edits are never replaced by a save of another tab, which is said instead.
+	// Reads the plan shown.
 	useEffect(() => {
 		if (planId !== undefined && !sequencerState.details[planId]) void loadPlan(sequencerState, planId)
 	}, [planId])
@@ -143,14 +150,14 @@ export function SequencerWorkspace() {
 		if (missing) redirect(routeState, { workspace: 'sequencer' })
 	}, [missing])
 
+	// Takes the saved document as the draft whenever another plan is shown, or another tab saved it while the draft has no
+	// edit waiting; an edit waiting is saved against its base, and a save of another tab meanwhile refuses it.
 	useEffect(() => {
 		if (!detail) {
 			setDraft(undefined)
 			setBase(undefined)
-		} else if (base?.plan.id !== detail.plan.id || !dirty) {
+		} else if (base?.plan.id !== detail.plan.id || (!dirty && !saving && detail.revision !== base.revision)) {
 			take(detail)
-		} else if (detail.revision !== base.revision) {
-			setError(CONFLICT_TEXT)
 		}
 	}, [detail?.plan.id, detail?.revision])
 
@@ -170,39 +177,32 @@ export function SequencerWorkspace() {
 		return () => clearTimeout(timer)
 	}, [draftKey, savedKey, site])
 
-	// Holds every navigation away from a plan with unsaved edits, and asks the browser to confirm a reload or a close of
-	// the tab, which would lose them.
+	// Saves the draft shortly after its last edit, one save at a time; a draft whose save was refused waits for its next
+	// edit, or the answer to the loss of frames.
 	useEffect(() => {
-		if (!dirty) return undefined
+		if (!dirty || saving || refused === draftJson || losses) return undefined
+		const timer = setTimeout(() => void save(), AUTOSAVE_DELAY_MS)
+		return () => clearTimeout(timer)
+	}, [draftJson, base?.revision, saving, refused, losses])
+
+	// While an edit is not saved yet, asks the browser to confirm a reload or a close of the tab, and holds a navigation
+	// away until it is saved.
+	useEffect(() => {
+		if (!dirty && !saving) return undefined
 		const unload = (event: BeforeUnloadEvent) => event.preventDefault()
 		window.addEventListener('beforeunload', unload)
 		const release = setLeaveGuard((proceed) => {
-			setLeaving(() => proceed)
+			void persist().then((outcome) => {
+				if (outcome === 'saved') proceed()
+				else if (outcome === 'progressReset') setLeaving(() => proceed)
+			})
 			return false
 		})
 		return () => {
 			window.removeEventListener('beforeunload', unload)
 			release()
 		}
-	}, [dirty])
-
-	// Saves with Ctrl+S or Cmd+S pressed anywhere in the workspace, instead of the browser saving the page.
-	const saveRef = useRef<() => void>(undefined)
-	saveRef.current = () => {
-		if (dirty) void save()
-	}
-
-	useEffect(() => {
-		function press(event: KeyboardEvent) {
-			if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
-				event.preventDefault()
-				saveRef.current?.()
-			}
-		}
-
-		window.addEventListener('keydown', press)
-		return () => window.removeEventListener('keydown', press)
-	}, [])
+	}, [dirty, saving])
 
 	// Name of every slot of the setup's wheel, as the plan names its filters; undefined while the wheel is not known.
 	function slotNames() {
@@ -218,6 +218,24 @@ export function SequencerWorkspace() {
 		return slotNames()?.filter((name) => name.trim().toLowerCase() !== dark)
 	}
 
+	// Camera of the setup as the blocks use it: the gain, offset, and readout mode its form holds, which a new block takes,
+	// each within what the camera accepts, and its ranges and readout modes once it is connected.
+	function planCamera(): PlanCamera {
+		const setup = activeSetup(profile)
+		const device = roleDevice(setup, 'MAIN_CAMERA', watched)
+		const capabilities = device && control.states.camera[device.id]
+		const form = exposureSettings(profile.settings, deviceIdentity(setup.MAIN_CAMERA))
+		const clamp = (value: number, range: { readonly min: number; readonly max: number } | undefined) => (range ? Math.min(range.max, Math.max(range.min, value)) : Math.max(0, value))
+		const formats = capabilities?.frameFormats
+		const readoutMode = form.frameFormat && (!formats || formats.some((format) => format.name === form.frameFormat)) ? form.frameFormat : undefined
+		return {
+			defaults: { gain: clamp(form.gain, capabilities?.gain), offset: clamp(form.offset, capabilities?.offset), ...(readoutMode && { readoutMode }) },
+			...(capabilities?.gain && { gain: capabilities.gain }),
+			...(capabilities?.offset && { offset: capabilities.offset }),
+			...(formats && { formats }),
+		}
+	}
+
 	function open(id?: string) {
 		navigate(routeState, id === undefined ? { workspace: 'sequencer' } : { workspace: 'sequencer', plan: id })
 	}
@@ -228,19 +246,59 @@ export function SequencerWorkspace() {
 		else setError(saved.status === 'failed' ? saved.error : 'The plan could not be created')
 	}
 
-	// Saves the draft; returns whether it was saved, not when it was refused or waits for the loss of frames to be confirmed.
-	async function save(resetProgress = false) {
-		if (!draft || !detail) return false
-		setLosses(undefined)
-		const saved = await savePlan(sequencerState, draft, base?.revision ?? detail.revision, resetProgress)
-		if (saved.status === 'progressReset') setLosses(saved.blocks)
-		else if (saved.status === 'conflict') setError(CONFLICT_TEXT)
-		else if (saved.status === 'failed') setError(saved.error)
-		else {
-			take(saved.detail)
-			setSavedAt({ planId: saved.detail.plan.id, at: Date.now() })
+	// Saves the latest draft from its base; returns how it went. A save that would drop acquired frames names them and
+	// waits; one refused because another tab saved first takes that version; a failure is said.
+	function save(resetProgress = false): Promise<SaveResult> {
+		const run = async (): Promise<SaveResult> => {
+			const { draft: sent, base: from } = latest.current
+			if (!sent || !from) return 'refused'
+			const json = JSON.stringify(sent)
+			setSaving(true)
+			const saved = await savePlan(sequencerState, sent, from.revision, resetProgress)
+			setSaving(false)
+
+			if (saved.status === 'saved') {
+				// Edits made while it was in flight stay in the draft, saved next.
+				setBase({ plan: clonePlan(saved.detail.plan), revision: saved.detail.revision })
+				setLosses(undefined)
+				setError(undefined)
+				return 'saved'
+			}
+
+			setRefused(json)
+			if (saved.status === 'progressReset') setLosses(saved.blocks)
+			else if (saved.status === 'failed') setError(saved.error)
+			else {
+				const current = await loadPlan(sequencerState, sent.id)
+				if (current) take(current)
+				setError(CONFLICT_TEXT)
+			}
+			return saved.status === 'progressReset' ? 'progressReset' : 'refused'
 		}
-		return saved.status === 'saved'
+
+		const promise = run()
+		inflight.current = promise
+		return promise
+	}
+
+	// Saves what is not saved yet, after the save in flight; returns how it went, saved when nothing is left unsaved.
+	async function persist(): Promise<SaveResult> {
+		await inflight.current
+		return latest.current.dirty ? save() : 'saved'
+	}
+
+	// Answers the loss of frames a save waits for: dropping them saves the draft so; keeping them takes back the edit. A
+	// navigation held for the save goes on either way.
+	async function answerLosses(drop: boolean) {
+		const proceed = leaving
+		setLeaving(undefined)
+		if (drop) {
+			if ((await save(true)) !== 'saved') return
+		} else {
+			setLosses(undefined)
+			if (base) take(base)
+		}
+		proceed?.()
 	}
 
 	async function remove() {
@@ -255,6 +313,11 @@ export function SequencerWorkspace() {
 		const imported = await importPlan(sequencerState, await file.text())
 		if ('error' in imported) setError(imported.error)
 		else open(imported.plan.id)
+	}
+
+	// Downloads the plan as it is edited.
+	function exportPlan(plan: SequencerPlan) {
+		downloadText(JSON.stringify(exportPlanFile(plan), null, 2), `${plan.name}.json`, 'application/json')
 	}
 
 	// Shows a target, and a block of it, in the editor.
@@ -314,67 +377,27 @@ export function SequencerWorkspace() {
 	const createNew = () => void create(newPlan(`Plan ${state.plans.length + 1}`, settingsFromProfile(profile, slotNames())))
 	const importNew = () => fileRef.current?.click()
 
-	// Actions of the menu: those of the plan shown, named with it, then, where the list of plans is not shown, New and
-	// Import, and its Delete last, away from the others.
-	const planItems: ContextMenuItem[] = [
-		...(detail
-			? [
-					{ label: `Duplicate ${detail.plan.name}`, onSelect: () => void create(duplicatePlan(detail.plan, `${detail.plan.name} copy`)) },
-					{ label: `Export ${detail.plan.name}`, onSelect: () => downloadText(JSON.stringify(exportPlanFile(detail.plan), null, 2), `${detail.plan.name}.json`, 'application/json') },
-				]
-			: []),
-		...(compact
-			? [
-					{ label: 'New plan', onSelect: createNew },
-					{ label: 'Import a plan', onSelect: importNew },
-				]
-			: []),
-		...(detail ? [{ label: `Delete ${detail.plan.name}`, onSelect: () => setDeleting(true), disabledReason: isRunning ? 'The plan is running' : undefined, danger: true }] : []),
-	]
-
-	// Opens the menu under the control pressed.
-	function openMenu(event: { readonly currentTarget: HTMLElement }) {
-		const box = event.currentTarget.getBoundingClientRect()
-		setMenu({ x: box.left, y: box.bottom + 4 })
-	}
-
-	// What Revert discards, in a sentence: the edits of the draft, then that the plan goes back to how it was saved.
-	const edits = draft && base && dirty ? draftChanges(base.plan, draft) : []
-	const revertMessage = `${edits.length === 0 ? '' : `Discards ${edits.length === 1 ? 'this edit' : 'these edits'}: ${edits.length === 1 ? edits[0] : `${edits.slice(0, -1).join(', ')}, and ${edits.at(-1)}`}. `}The plan goes back to how it was last saved.`
-
-	// Save and Revert show where there is something to edit: in the editor, or while the draft holds edits.
-	const editing = detail !== undefined && (view === 'plan' || dirty)
-	// When the plan shown was saved here last, said beside Save until it is edited again.
-	const saved = savedAt?.planId === planId && !dirty ? savedAt : undefined
-	const saveButton = editing && (
-		<>
-			{saved && !narrow && <span className="self-center text-xs leading-4 whitespace-nowrap text-ink-300 tabular-nums">Saved {formatClockTime(saved.at, zone)}</span>}
-			<Button disabled={!dirty} title={dirty ? 'Save (Ctrl+S)' : 'No edits to save'} onClick={() => void save()}>
-				Save
-			</Button>
-		</>
-	)
-
-	// Revert, beside Save in the header's actions: always on wide screens, only while there are edits on narrow ones.
-	const revertButton = editing && (
-		<ConfirmButton title={`Discard the edits of ${detail.plan.name}?`} message={revertMessage} confirmLabel="Discard" destructive disabled={!dirty} tooltip={dirty ? undefined : 'No edits to revert'} onConfirm={() => take(detail)}>
-			Revert
-		</ConfirmButton>
-	)
-
-	// Badge of a plan: Unsaved while the one shown holds edits, else how its latest run stands; nothing before its first run.
+	// Badge of a plan: how its latest run stands; nothing before its first run.
 	function planBadge(id: string) {
-		if (id === planId && dirty) return <StatusBadge tone="neutral" label="Unsaved" />
 		const last = lastRunOf(state, id)
 		const badge = last && runBadge(last)
 		return badge && <StatusBadge tone={badge.tone} label={badge.label} />
 	}
 
+	// Plan as it is edited, which Duplicate and Export take, edits not saved yet included.
+	const shown = draft ?? detail?.plan
+
 	const actions = (
 		<>
-			{saveButton}
-			{(!narrow || dirty) && revertButton}
-			<IconButton icon="more" label="Plan actions" pressed={menu !== undefined} onClick={openMenu} />
+			{compact && <IconButton icon="plus" label="New plan" onClick={createNew} />}
+			{compact && <IconButton icon="file" badge="arrowUp" label="Import a plan" onClick={importNew} />}
+			{shown && (
+				<>
+					<IconButton icon="duplicate" label={`Duplicate ${shown.name}`} onClick={() => void create(duplicatePlan(shown, `${shown.name} copy`))} />
+					<IconButton icon="file" badge="arrowDown" label={`Export ${shown.name}`} onClick={() => exportPlan(shown)} />
+					<IconButton icon="trash" label={isRunning ? `${shown.name} is running and cannot be deleted` : `Delete ${shown.name}`} disabled={isRunning} onClick={() => setDeleting(true)} />
+				</>
+			)}
 		</>
 	)
 
@@ -402,7 +425,7 @@ export function SequencerWorkspace() {
 				content: (
 					<RunPanel
 						detail={detail}
-						dirty={dirty}
+						saving={dirty || saving}
 						timeline={view === 'progress' || !panel.docked}
 						shownRunId={view === 'progress' ? (shownRunId ?? (planId === undefined ? undefined : lastRunOf(state, planId)?.runId)) : undefined}
 						onShowTarget={showTarget}
@@ -477,9 +500,9 @@ export function SequencerWorkspace() {
 									windowsPending={windowsPending}
 									windowsFailed={windowsFailed}
 									filters={lightFilters()}
+									camera={planCamera()}
 									focus={focus}
 									running={isRunning}
-									revision={detail.revision}
 									profileName={profile.name}
 									onCopySettings={() => setDraft({ ...draft, settings: settingsFromProfile(profile, slotNames()) })}
 									profileSettings={() => settingsFromProfile(profile, slotNames())}
@@ -503,12 +526,11 @@ export function SequencerWorkspace() {
 					if (file) void importFile(file)
 				}}
 			/>
-			<ContextMenu at={menu} items={planItems} onClose={() => setMenu(undefined)} />
-			<Modal open={deleting} onClose={() => setDeleting(false)} title={`Delete ${detail?.plan.name ?? 'the plan'}?`} className="max-w-md">
+			<Modal open={deleting} onClose={() => setDeleting(false)} title={`Delete ${shown?.name ?? 'the plan'}?`} className="max-w-md">
 				<p className="m-0">The plan is deleted with its progress{summary && summary.acquired > 0 ? `, ${summary.acquired} of ${summary.total} frames` : ''}. The frames on disk and the history of its runs stay. The deletion cannot be undone: export the plan first to keep a copy.</p>
 				<ModalActions>
-					{detail && (
-						<Button variant="secondary" className="mr-auto" onClick={() => downloadText(JSON.stringify(exportPlanFile(detail.plan), null, 2), `${detail.plan.name}.json`, 'application/json')}>
+					{shown && (
+						<Button variant="secondary" className="mr-auto" onClick={() => exportPlan(shown)}>
 							Export first
 						</Button>
 					)}
@@ -520,8 +542,8 @@ export function SequencerWorkspace() {
 					</Button>
 				</ModalActions>
 			</Modal>
-			<Modal open={losses !== undefined} onClose={() => setLosses(undefined)} title="Drop acquired frames?" className="max-w-md">
-				<p className="m-0">These blocks change their filter, binning, or readout mode, or are deleted, so their frames no longer count. The files on disk stay.</p>
+			<Modal open={losses !== undefined} onClose={() => void answerLosses(false)} title="Drop acquired frames?" className="max-w-md">
+				<p className="m-0">The last edit changes the filter, binning, or readout mode of these blocks, or deletes them, so their frames no longer count. The files on disk stay. Keeping the frames takes the edit back.</p>
 				<ul className="my-2 pl-5">
 					{losses?.map((loss) => (
 						<li key={loss.blockId}>
@@ -530,41 +552,11 @@ export function SequencerWorkspace() {
 					))}
 				</ul>
 				<ModalActions>
-					<Button variant="secondary" data-autofocus onClick={() => setLosses(undefined)}>
-						Cancel
+					<Button variant="secondary" data-autofocus onClick={() => void answerLosses(false)}>
+						Keep the frames
 					</Button>
-					<Button variant="danger" onClick={() => void save(true)}>
-						Save and drop them
-					</Button>
-				</ModalActions>
-			</Modal>
-			<Modal open={leaving !== undefined} onClose={() => setLeaving(undefined)} title={`Leave ${detail?.plan.name ?? 'the plan'} with unsaved edits?`} className="max-w-md">
-				<p className="m-0">{edits.length === 0 ? 'The edits were not saved.' : `These edits were not saved: ${edits.length === 1 ? edits[0] : `${edits.slice(0, -1).join(', ')}, and ${edits.at(-1)}`}.`} Leaving discards them, unless you save them first.</p>
-				<ModalActions>
-					<Button
-						variant="secondary"
-						className="mr-auto text-danger"
-						onClick={() => {
-							const proceed = leaving
-							setLeaving(undefined)
-							if (detail) take(detail)
-							proceed?.()
-						}}
-					>
-						Discard
-					</Button>
-					<Button variant="secondary" data-autofocus onClick={() => setLeaving(undefined)}>
-						Cancel
-					</Button>
-					<Button
-						variant="primary"
-						onClick={async () => {
-							const proceed = leaving
-							setLeaving(undefined)
-							if (await save()) proceed?.()
-						}}
-					>
-						Save and leave
+					<Button variant="danger" onClick={() => void answerLosses(true)}>
+						Drop them
 					</Button>
 				</ModalActions>
 			</Modal>

@@ -88,6 +88,30 @@ test('runs are recorded at their start and end, and one left running by a previo
 	])
 })
 
+test('clearing the history of a plan deletes its ended runs with their frames, and keeps a run going on and the runs of other plans', () => {
+	const { plans, runs, database, frame, events, routes } = setup()
+	plans.save(TWO_BLOCKS, 0, false)
+	plans.save({ ...TWO_BLOCKS, id: 'other' }, 0, false)
+	const summary = { targets: [], failures: [], frames: 1, autoFocusRuns: 0, flips: 0 }
+	runs.start({ runId: 'ended', planId: 'plan', planName: 'Plan', planRevision: 1, site: SITE, startedAt: 1 })
+	runs.end('ended', 'completed', undefined, summary, [], 2)
+	plans.recordFrame({ runId: 'ended', planId: 'plan', frameId: frame(), targetId: 'target', block: sampleBlock({ id: 'L', count: 4 }) })
+	runs.start({ runId: 'running', planId: 'plan', planName: 'Plan', planRevision: 1, site: SITE, startedAt: 3 })
+	runs.start({ runId: 'elsewhere', planId: 'other', planName: 'Other', planRevision: 1, site: SITE, startedAt: 4 })
+	runs.end('elsewhere', 'stopped', 'Stopped', summary, [], 5)
+
+	const route = routes['/api/sequencer/plans/:id/history'] as unknown as Record<string, (req: Request & { params: { id: string } }) => Response>
+	const response = route.DELETE(Object.assign(new Request('http://localhost/', { method: 'DELETE' }), { params: { id: 'plan' } }))
+	expect(response.status).toBe(200)
+	expect(runs.list(10).map((run) => run.runId)).toEqual(['elsewhere', 'running'])
+	expect(runs.frames('ended')).toEqual([])
+	// The progress the run added stays with the plan.
+	expect(plans.progress('plan')).toMatchObject([{ blockId: 'L', acquired: 1 }])
+	expect(events.at(-1)).toEqual({ type: 'sequencer:history', planId: 'plan' })
+	expect(route.DELETE(Object.assign(new Request('http://localhost/', { method: 'DELETE' }), { params: { id: 'missing' } })).status).toBe(404)
+	expect(database.db.query('SELECT COUNT(*) AS count FROM sequencer_run_frames').get()).toEqual({ count: 0 })
+})
+
 test('the routes save, import, reset, and delete plans, publishing their changes', async () => {
 	const { routes, events } = setup()
 	const route = routes['/api/sequencer/plans/:id'] as unknown as Record<string, (req: Request & { params: { id: string } }) => Response | Promise<Response>>

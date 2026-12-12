@@ -25,10 +25,11 @@ import { type ApiFetch, browserFetch, jsonInit, responseError, responseErrorBody
 import type { StatusTone } from '../ui/StatusBadge'
 
 // Mirror of the Sequencer of the server: the plans with their progress, the runs going on and their history, and the
-// requests this tab sends to save, import, reset, validate, start, and stop. The plans and the runs are the server's: this
+// requests this tab sends to save, import, reset, validate, start, stop, and clear the history. The plans and the runs are the server's: this
 // mirror is fed by GET /api/sequencer/plans and /api/sequencer/runs and the sequencer:plan, sequencer:progress, and
-// sequencer:run events, and no tab, profile, or route change starts or stops a run. A run snapshot replaces an older one
-// of the same run by its revision. Requests that act carry a token generated here, so a repeated one never acts twice.
+// sequencer:run and sequencer:history events, and no tab, profile, or route change starts or stops a run. A run snapshot
+// replaces an older one of the same run by its revision. Requests that act carry a token generated here, so a repeated
+// one never acts twice; a clear of the history of a plan forgets its ended runs.
 // It also holds the words and tones the views show a run in, the latest run of a plan, and the heading of a validation.
 
 // Plans and runs known to the tab.
@@ -93,6 +94,9 @@ export function handleSequencerEvent(state: SequencerState, event: ServerEvent) 
 			if (detail) state.details[event.planId] = { ...detail, progress: [...event.progress] }
 			return
 		}
+		case 'sequencer:history':
+			forgetHistory(state, event.planId)
+			return
 		case 'sequencer:run': {
 			const known = state.runs[event.run.runId]
 			if (!known || known.revision < event.run.revision) state.runs[event.run.runId] = event.run
@@ -109,6 +113,26 @@ async function refreshHistory(state: SequencerState, request: ApiFetch = browser
 		if (response.ok) state.history = [...((await response.json()) as SequencerRunsSnapshot).history]
 	} catch {
 		// The next socket open refreshes it.
+	}
+}
+
+// Forgets the ended runs of a plan, in the history and among the runs of this server process, as a clear of its history
+// does; a run going on stays.
+function forgetHistory(state: SequencerState, planId: string) {
+	state.history = state.history.filter((row) => row.planId !== planId)
+	for (const run of Object.values(state.runs)) if (run.planId === planId && run.endedAt !== undefined) delete state.runs[run.runId]
+}
+
+// Deletes the history of the ended runs of a plan; the files on disk and its progress stay. Returns why it could not, or
+// undefined.
+export async function clearHistory(state: SequencerState, planId: string, request: ApiFetch = browserFetch): Promise<string | undefined> {
+	try {
+		const response = await request(`/api/sequencer/plans/${encodeURIComponent(planId)}/history`, { method: 'DELETE' })
+		if (!response.ok) return await responseError(response, 'The history could not be cleared')
+		forgetHistory(state, planId)
+		return undefined
+	} catch {
+		return 'The server could not be reached'
 	}
 }
 

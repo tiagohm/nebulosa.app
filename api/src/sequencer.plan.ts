@@ -18,7 +18,7 @@ import type { TargetCenteringRequest } from './targetcentering'
 // exposures seconds, local times 'HH:mm'.
 
 // Version of the plan schema; an export of another version is refused, never migrated.
-export const SEQUENCER_PLAN_SCHEMA_VERSION = 1
+export const SEQUENCER_PLAN_SCHEMA_VERSION = 2
 
 // Name of the export format of a plan file.
 export const SEQUENCER_PLAN_FORMAT = 'nebulosa.sequencer-plan'
@@ -166,9 +166,9 @@ export interface SequencerBlock {
 	readonly count: number
 	// Square binning, >= 1.
 	readonly binning: number
-	// Gain and offset; absent leaves the camera's.
-	readonly gain?: number
-	readonly offset?: number
+	// Gain and offset the frames are taken with, in the camera's units; >= 0.
+	readonly gain: number
+	readonly offset: number
 	// Readout mode; absent leaves the camera's.
 	readonly readoutMode?: string
 	// Frames per turn in roundRobin and balanced, >= 1; ignored by sequential.
@@ -297,6 +297,7 @@ export function sequencerPlanErrors(plan: SequencerPlan): string[] {
 			if (!Number.isInteger(block.count) || block.count < 1) errors.push(`A block of ${name} wants no frame`)
 			if (!Number.isInteger(block.binning) || block.binning < 1) errors.push(`A block of ${name} has an invalid binning`)
 			if (!Number.isInteger(block.batch) || block.batch < 1) errors.push(`A block of ${name} has an invalid batch`)
+			if (!(block.gain >= 0) || !(block.offset >= 0)) errors.push(`A block of ${name} has an invalid gain or offset`)
 		}
 	}
 

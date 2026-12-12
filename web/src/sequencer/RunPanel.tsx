@@ -12,6 +12,7 @@ import { navigate, routeState } from '../shell/route'
 import { safetyState } from '../tools/safety/safety'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
+import { ConfirmButton } from '../ui/ConfirmButton'
 import { DataList, DataRow } from '../ui/DataRow'
 import { LinkButton } from '../ui/LinkButton'
 import { Modal, ModalActions } from '../ui/Modal'
@@ -25,7 +26,7 @@ import { useNow } from '../useNow'
 import { NightTimeline, type TimelineLane } from './NightTimeline'
 import { endStepsOf, leftOpen, overheadTitle, startStepsOf, sunUpOpening } from './plan'
 import type { PlanField, PlanSection, PlanStepFix } from './PlanEditor'
-import { activeRuns, deviceLines, doesStep, formatNightDuration, GUIDING_LABELS, isLive, latestRunOf, OUTCOME_LABELS, OUTCOME_TONES, type ReportSource, reportHeading, RUN_STATE_LABELS, RUN_STATE_TONES, runBadge, sequencerState, STEP_WORDS, startRun, stopRun, validateRun } from './sequencer'
+import { activeRuns, deviceLines, doesStep, formatNightDuration, GUIDING_LABELS, isLive, latestRunOf, OUTCOME_LABELS, OUTCOME_TONES, type ReportSource, reportHeading, RUN_STATE_LABELS, RUN_STATE_TONES, runBadge, sequencerState, STEP_WORDS, startRun, stopRun, validateRun, clearHistory } from './sequencer'
 import { startRelations } from './start'
 
 // Run panel of the Sequencer, the controls of the runs: before a run, the profile and the site it starts with (the active
@@ -36,16 +37,17 @@ import { startRelations } from './start'
 // of the plan it is about, the devices not ready gathered into one, and the acknowledgement it asks for; a start accepted
 // shows the run. While the plan runs: what it does (waiting, running, ending), its step with the time a wait has left,
 // block, and guiding, and Stop, which says what each way of stopping leaves behind, unless the Progress view beside the
-// panel reports them, then Tonight with the target taken now or next and how the ones left ended, and the log. The report of the plan's runs is the Progress view's; the runs of other plans
-// going on show here whole, a selector choosing among them, so a plan of another setup can start while they go on, and
-// the history of the plan's runs after them, each opening its report. A run is the server's: closing the tab changes
-// nothing. Times are those of the active site's zone.
+// panel reports them, then Tonight with the target taken now or next and how the ones left ended, and the log. The report
+// of the plan's runs is the Progress view's; the runs of other plans going on show here whole, a selector choosing among
+// them, so a plan of another setup can start while they go on, and the history of the plan's runs after them, each opening
+// its report, which can be cleared. A run is the server's: closing the tab changes nothing. Times are those of the active
+// site's zone.
 
 interface RunPanelProps {
 	// Plan shown, as last saved; absent while none is.
 	readonly detail?: SequencerPlanDetail
-	// Whether the plan shown has unsaved edits, which a run would not take.
-	readonly dirty: boolean
+	// Whether an edit of the plan shown is not saved yet, which a run would not take.
+	readonly saving: boolean
 	// Whether Tonight draws the night as a timeline; false while the editor beside it draws it.
 	readonly timeline: boolean
 	// Run whose report the Progress view shows, marked in the history; absent while Progress is not shown.
@@ -69,7 +71,7 @@ interface RunPanelProps {
 }
 
 // Run panel.
-export function RunPanel({ detail, dirty, timeline, shownRunId, onShowTarget, onShowSection, onWaitUntil, onSetStep, onShowProgress, onOpenRun, reported, onStarted }: RunPanelProps) {
+export function RunPanel({ detail, saving, timeline, shownRunId, onShowTarget, onShowSection, onWaitUntil, onSetStep, onShowProgress, onOpenRun, reported, onStarted }: RunPanelProps) {
 	const state = useSnapshot(sequencerState)
 	const active = activeRuns(state)
 	// Run of the plan shown going on.
@@ -86,7 +88,7 @@ export function RunPanel({ detail, dirty, timeline, shownRunId, onShowTarget, on
 				<LiveRun run={ofPlan} detail={detail} timeline={timeline} reported={reported} />
 			) : detail ? (
 				// Keyed by the plan and its revision, so a report and an acknowledgement never outlive the plan they were for.
-				<StartForm key={`${detail.plan.id}:${detail.revision}`} detail={detail} dirty={dirty} timeline={timeline} onShowTarget={onShowTarget} onShowSection={onShowSection} onWaitUntil={onWaitUntil} onSetStep={onSetStep} onShowProgress={onShowProgress} onStarted={onStarted} />
+				<StartForm key={`${detail.plan.id}:${detail.revision}`} detail={detail} saving={saving} timeline={timeline} onShowTarget={onShowTarget} onShowSection={onShowSection} onWaitUntil={onWaitUntil} onSetStep={onSetStep} onShowProgress={onShowProgress} onStarted={onStarted} />
 			) : state.loaded ? (
 				<p className="m-0">Choose or create a plan.</p>
 			) : undefined}
@@ -96,7 +98,7 @@ export function RunPanel({ detail, dirty, timeline, shownRunId, onShowTarget, on
 					<RunMonitor run={other} plan={state.details[other.planId]?.plan} />
 				</div>
 			)}
-			<History planId={detail?.plan.id} shownRunId={shownRunId} onOpenRun={onOpenRun} />
+			<History planId={detail?.plan.id} planName={detail?.plan.name} shownRunId={shownRunId} onOpenRun={onOpenRun} />
 		</div>
 	)
 }
@@ -108,7 +110,7 @@ function runLabel(run: SequencerRunSnapshot | undefined) {
 
 interface StartFormProps {
 	readonly detail: SequencerPlanDetail
-	readonly dirty: boolean
+	readonly saving: boolean
 	readonly timeline: boolean
 	readonly onShowTarget: (targetId: string, blockId?: string) => void
 	readonly onShowSection: (section: PlanSection, field?: PlanField) => void
@@ -162,7 +164,7 @@ const REPORT_MAX_AGE_MS = 300_000
 // device connects or disconnects, the mount parks or unparks, the dome, roof, or cover opens or closes, Safety arms or
 // changes state, or the site changes, at once when an acknowledgement is given or taken back, when the tab is seen again,
 // and every few minutes, so the report never says Ready about a world that changed. A start accepted is reported.
-function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onWaitUntil, onSetStep, onShowProgress, onStarted }: StartFormProps) {
+function StartForm({ detail, saving, timeline, onShowTarget, onShowSection, onWaitUntil, onSetStep, onShowProgress, onStarted }: StartFormProps) {
 	const profile = activeProfile(useSnapshot(profileState))
 	const site = useActiveSite()
 	const watched = useWatchedDevices()
@@ -178,7 +180,7 @@ function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onWai
 	const [starting, setStarting] = useState(false)
 	const setupWasOpen = useRef(setupOpen)
 	// Why the plan cannot be checked nor started, in words; absent when it can.
-	const blocked = !site ? 'Choose an observing site first' : dirty ? 'Save the plan first: a run takes the plan as saved' : undefined
+	const blocked = !site ? 'Choose an observing site first' : saving ? 'The last edit of the plan is being saved' : undefined
 	// What a check depends on beyond the plan: which devices are connected, whether the mount is parked, whether the dome or
 	// roof and the cover are open, the state of each observatory Safety arms, and the site.
 	const setup = activeSetup(profile)
@@ -360,7 +362,7 @@ function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onWai
 				received={received}
 				checking={checking}
 				zone={zone}
-				dirty={dirty}
+				saving={saving}
 				acknowledged={acknowledged}
 				onAcknowledge={(acknowledgement, on) => setAcknowledged(on ? [...new Set([...acknowledged, acknowledgement])] : acknowledged.filter((each) => each !== acknowledgement))}
 				remedyActions={remedyActions}
@@ -377,10 +379,9 @@ function StartForm({ detail, dirty, timeline, onShowTarget, onShowSection, onWai
 					</div>
 				}
 			>
-				{dirty && <Notice warning>Save the plan first: a run takes the plan as saved.</Notice>}
 				{error && <Notice error>{error}</Notice>}
 			</ValidationReport>
-			<Tonight detail={detail} zone={zone} timeline={timeline} heading={dirty ? 'Tonight, as saved' : 'Tonight'} />
+			<Tonight detail={detail} zone={zone} timeline={timeline} heading={saving ? 'Tonight, as last saved' : 'Tonight'} />
 		</div>
 	)
 }
@@ -496,8 +497,8 @@ interface ValidationReportProps {
 	readonly checking: boolean
 	// IANA zone the time of the report is shown in.
 	readonly zone: string
-	// Whether the plan has unsaved edits, so the verdict is that of the plan as saved.
-	readonly dirty: boolean
+	// Whether an edit of the plan is not saved yet, so the verdict is that of the plan as last saved.
+	readonly saving: boolean
 	// Acknowledgements the operator gave for this run.
 	readonly acknowledged: readonly SequencerAcknowledgement[]
 	readonly onAcknowledge: (acknowledgement: SequencerAcknowledgement, on: boolean) => void
@@ -505,7 +506,7 @@ interface ValidationReportProps {
 	readonly remedyActions: (issue: SequencerIssue) => readonly RemedyAction[]
 	// Start, and Check again while refused, beside the verdict, so they stay in sight above a long list of problems.
 	readonly actions: ReactNode
-	// Notes of the start under the verdict, such as that the plan must be saved first.
+	// Notes of the start under the verdict, such as why it failed.
 	readonly children?: ReactNode
 }
 
@@ -531,7 +532,7 @@ function shownIssues(report: SequencerValidationReport): ShownIssue[] {
 // beside it, then what produced it, when, and how many problems it found, or that it is checking; the notes of the start;
 // then the problems, which refuse a start, and the warnings, which do not, each group under its heading, each with its
 // remedy and its buttons, the devices not ready gathered into one; and the acknowledgements a start needs.
-export function ValidationReport({ received, checking, zone, dirty, acknowledged, onAcknowledge, remedyActions, actions, children }: ValidationReportProps) {
+export function ValidationReport({ received, checking, zone, saving, acknowledged, onAcknowledge, remedyActions, actions, children }: ValidationReportProps) {
 	const report = received?.report
 	const ready = report !== undefined && report.errors.length === 0
 	const issues = report ? shownIssues(report) : []
@@ -542,8 +543,8 @@ export function ValidationReport({ received, checking, zone, dirty, acknowledged
 		<div className="flex flex-col gap-2">
 			<div className="flex flex-col gap-0.5">
 				<div className="flex flex-wrap items-center justify-between gap-2">
-					<span className={cn('text-base leading-6 font-semibold', report && received ? TONE_TEXT[dirty ? 'neutral' : ready ? 'success' : 'danger'] : 'text-ink-300')}>
-						{report && received ? (dirty ? `${ready ? 'Ready' : 'Not ready'} as saved` : ready ? 'Ready' : received.source === 'start' ? 'Refused' : 'Not ready') : 'Checking…'}
+					<span className={cn('text-base leading-6 font-semibold', report && received ? TONE_TEXT[saving ? 'neutral' : ready ? 'success' : 'danger'] : 'text-ink-300')}>
+						{report && received ? (saving ? `${ready ? 'Ready' : 'Not ready'} as last saved` : ready ? 'Ready' : received.source === 'start' ? 'Refused' : 'Not ready') : 'Checking…'}
 					</span>
 					{actions}
 				</div>
@@ -920,6 +921,8 @@ export function StopRunButton({ run }: StopRunButtonProps) {
 
 interface HistoryProps {
 	readonly planId?: string
+	// Name of the plan, which the confirmation of a clear names.
+	readonly planName?: string
 	// Run whose report the Progress view shows, marked; absent for the latest.
 	readonly shownRunId?: string
 	readonly onOpenRun: (runId: string) => void
@@ -929,11 +932,13 @@ interface HistoryProps {
 const HISTORY_SHOWN = 10
 
 // Latest runs of a plan, from the history: when each started, how it ended with its frames, and why; each opens its report
-// in the Progress view, the one it shows marked; the latest HISTORY_SHOWN until Show all.
-function History({ planId, shownRunId, onOpenRun }: HistoryProps) {
+// in the Progress view, the one it shows marked; the latest HISTORY_SHOWN until Show all. Clear deletes the runs of the
+// plan that ended, once confirmed.
+function History({ planId, planName, shownRunId, onOpenRun }: HistoryProps) {
 	const { history } = useSnapshot(sequencerState)
 	const zone = useActiveTimeZone()
 	const [all, setAll] = useState(false)
+	const [error, setError] = useState<string>()
 	const runs = history.filter((row) => planId === undefined || row.planId === planId)
 	const rows = all ? runs : runs.slice(0, HISTORY_SHOWN)
 	if (rows.length === 0) return null
@@ -945,7 +950,21 @@ function History({ planId, shownRunId, onOpenRun }: HistoryProps) {
 
 	return (
 		<div className="flex flex-col gap-1 border-t border-line-100 pt-4">
-			<SectionHeading>History</SectionHeading>
+			<div className="flex items-center justify-between gap-2">
+				<SectionHeading>History</SectionHeading>
+				{planId !== undefined && (
+					<ConfirmButton
+						title={`Clear the history of ${planName ?? 'the plan'}?`}
+						message={`Deletes the ${runs.length === 1 ? 'run' : `${runs.length} runs`} of the plan that ended, with their reports. The frames on disk and the progress of the plan stay. It cannot be undone.`}
+						confirmLabel="Clear"
+						destructive
+						onConfirm={() => void clearHistory(sequencerState, planId).then(setError)}
+					>
+						Clear
+					</ConfirmButton>
+				)}
+			</div>
+			{error && <Notice error>{error}</Notice>}
 			<ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm leading-5">
 				{rows.map((row) => (
 					<li key={row.runId}>

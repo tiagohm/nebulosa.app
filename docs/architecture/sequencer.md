@@ -22,11 +22,11 @@ The progress of each block is kept across runs and nights, so a later run of the
 
 ## Rules and Limitations
 
-- A plan is self-contained and portable: it holds how each tool works, copied once from a profile and then its own, never a device id nor a hardware relation; focus offsets, the dark filter, the dome geometry, the temperature compensation, and how the mount flips come from the setup when a run starts, resolved by the tab from the profile.
+- A plan is self-contained and portable: it holds how each tool works, copied once from a profile and then its own, and the gain and offset of each block, a new block taking those of the camera's form, never a device id nor a hardware relation; focus offsets, the dark filter, the dome geometry, the temperature compensation, and how the mount flips come from the setup when a run starts, resolved by the tab from the profile.
 - Filters are named, never slotted, and compared as the focus offsets compare slot names.
 - A plan is exported and imported as a file of its schema version; another version is refused, never migrated, and an import gets a new id while its targets and blocks keep theirs, without progress.
 - Changing a block's filter, binning, or readout mode, or deleting it, drops its progress; the tab confirms it first. The progress of a running plan cannot be reset, since the run counts from what it started with.
-- Editing a plan and following its progress are separate views; the editor never shows progress, and a run starts only from the plan as saved.
+- Editing a plan and following its progress are separate views; the editor never shows progress, saves each edit by itself shortly after it, and a run starts only from the plan as saved.
 - A run freezes the plan it started with; edits apply to the next run, and a block changed meanwhile gets no progress for frames of its old settings.
 - Each light frame is a capture of one frame, so the run decides before every frame: a stop or a Safety revocation, a lost device (waited for, bounded, then the night ends), the window closing before the frame would end, the meridian flip, guiding to restore, the filter, Auto Focus, a dither, then the frame.
 - Targets are taken in plan order, never a later one first; only the first stretch of a window that has not ended counts, and a target is never come back to.
@@ -37,6 +37,7 @@ The progress of each block is kept across runs and nights, so a later run of the
 - Several runs go on at once on disjoint setups, one per plan; a device held by another run refuses the start, and so does a roll-off roof one run would open or close over the mount of another, which would need an observatory coordinator.
 - A stop now cuts the step in flight, which counts neither as done nor as failed, and the end it may run waits until the reservation is drained. A server that stops asks its runs to stop this way, without their end, before it cancels the operations, so no run admits new work afterwards; the runs end while the operations stop, within the same time limit.
 - Nothing survives the process: a restart ends every run, recorded as interrupted, and nothing resumes it; a new run of the plan skips what its progress says is done.
+- The history of the runs of a plan that ended can be deleted, with their links to the frames they saved; the files on disk and the progress of the plan stay.
 - A frame taken as a capture of its own costs about half a second more than its exposure on the simulator, full frame; a real camera, whose driver may send its settings again with every capture, was not measured.
 - Every frame is one operation in the history, which shortens its window for long nights.
 - An Alpaca device that stops answering is not seen as lost; its frame times out instead.

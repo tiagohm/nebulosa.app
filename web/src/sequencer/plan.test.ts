@@ -4,7 +4,6 @@ import {
 	applyToFilter,
 	leftOpen,
 	copyBlocks,
-	draftChanges,
 	sameFilterBlocks,
 	restoreBlock,
 	restoreTarget,
@@ -74,7 +73,7 @@ test('a duplicated plan is another document under a new id, and an export carrie
 	const copy = duplicatePlan(plan, 'Copy')
 	expect(copy.id).not.toBe(plan.id)
 	expect(copy).toMatchObject({ name: 'Copy', targets: [{ id: plan.targets[0].id }] })
-	expect(exportPlanFile(plan)).toEqual({ format: 'nebulosa.sequencer-plan', schemaVersion: 1, plan })
+	expect(exportPlanFile(plan)).toEqual({ format: 'nebulosa.sequencer-plan', schemaVersion: 2, plan })
 })
 
 test('what a target still wants counts its enabled blocks only', () => {
@@ -143,19 +142,8 @@ test('restoring a deleted target or block keeps the edits made since', () => {
 	expect(restoreBlock(plan, 'gone', a.blocks[0], 0)).toEqual(plan)
 })
 
-test('the changes of a draft are said in words', () => {
-	const a = newTarget('A')
-	const b = newTarget('B')
-	const saved = { ...newPlan('Plan', SETTINGS), targets: [a, b] }
-	expect(draftChanges(saved, saved)).toEqual([])
-	const c = newTarget('C')
-	const draft = { ...saved, name: 'Night', targets: [{ ...b, name: 'B2' }, a, c] }
-	expect(draftChanges(saved, draft)).toEqual(['renamed it Night', 'added C', 'reordered the targets', 'edited B (now B2)'])
-	expect(draftChanges(saved, { ...saved, targets: [a] })).toEqual(['deleted B'])
-})
-
 test('a block applies its settings to the blocks of its filter in the other targets', () => {
-	const source = { ...newBlock('Ha'), exposure: 600, count: 12, gain: 100 }
+	const source = { ...newBlock('Ha', { gain: 100, offset: 10, readoutMode: 'High' }), exposure: 600, count: 12 }
 	const a = { ...newTarget('A'), blocks: [source] }
 	const other = { ...newBlock('Ha'), offset: 5 }
 	const b = { ...newTarget('B'), blocks: [other, newBlock('OIII')] }
@@ -164,7 +152,7 @@ test('a block applies its settings to the blocks of its filter in the other targ
 	const { plan: applied, changed } = applyToFilter(plan, a.id, source)
 	expect(changed).toBe(1)
 	const [ha, oiii] = applied.targets[1].blocks
-	expect([ha.id, ha.exposure, ha.count, ha.gain, ha.offset]).toEqual([other.id, 600, 12, 100, undefined])
+	expect([ha.id, ha.exposure, ha.count, ha.gain, ha.offset, ha.readoutMode]).toEqual([other.id, 600, 12, 100, 10, 'High'])
 	expect(oiii).toBe(b.blocks[1])
 })
 
@@ -182,13 +170,4 @@ test('the windows of a draft are asked again when its blocks or arrival steps ch
 	expect(windowKey(plan)).not.toBe(windowKey(updateBlock(plan, target.id, block.id, { enabled: false })))
 	expect(windowKey(plan)).not.toBe(windowKey(updateTarget(plan, target.id, { onArrival: { ...target.onArrival, autoFocus: !target.onArrival.autoFocus } })))
 	expect(windowKey(plan)).toBe(windowKey(updateBlock(plan, target.id, block.id, { gain: 100 })))
-})
-
-test('the changes of a draft name what happened to the blocks', () => {
-	const a = { ...newTarget('A'), blocks: [newBlock('L'), newBlock('R')] }
-	const saved = { ...newPlan('Plan', SETTINGS), targets: [a] }
-	const extra = newBlock('G')
-	const draft = { ...saved, targets: [{ ...a, blocks: [{ ...a.blocks[1], count: 40 }, a.blocks[0], extra] }] }
-	expect(draftChanges(saved, draft)).toEqual(['added a block to A', 'reordered the blocks of A', 'changed the blocks of A'])
-	expect(draftChanges(saved, { ...saved, targets: [{ ...a, name: 'B' }] })).toEqual(['edited A (now B)'])
 })

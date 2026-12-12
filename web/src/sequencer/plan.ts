@@ -7,23 +7,35 @@ import { formatTemperature } from '../format'
 // Editing of a plan of the Sequencer in the tab: new plans, targets, and blocks with fresh ids, their duplicates, their
 // order, the exposure time a target asks of its window, the words of what a run does at its start and its end, and
 // the file a plan is exported to. Every function returns a new plan and never changes the one it was given, so
-// the editor keeps its draft in React state and saves it whole. The server validates every save and import; block ids are
+// the editor keeps its draft in React state, which is saved whole after each edit. The server validates every save and import; block ids are
 // stable across edits, since the progress of a block is kept by its id.
 
 // Format of the file of an exported plan, as the server reads it back.
 export const SEQUENCER_PLAN_FORMAT = 'nebulosa.sequencer-plan'
 
 // Version of the plan schema this tab writes, the one the server reads.
-export const SEQUENCER_PLAN_SCHEMA_VERSION = 1
+export const SEQUENCER_PLAN_SCHEMA_VERSION = 2
 
-// Returns a block of ten 300 s frames, through filter when given.
-export function newBlock(filter?: string): SequencerBlock {
-	return { id: nanoid(), enabled: true, ...(filter !== undefined && { filter }), exposure: 300, count: 10, binning: 1, batch: 1 }
+// Camera settings a new block takes: the gain and offset (camera units, >= 0) and the readout mode, absent for the
+// camera's default.
+export interface BlockCamera {
+	readonly gain: number
+	readonly offset: number
+	readonly readoutMode?: string
+}
+
+// Camera settings of a new block when the camera's are not known: no gain, no offset, its default readout mode.
+export const NO_BLOCK_CAMERA: BlockCamera = { gain: 0, offset: 0 }
+
+// Returns a block of ten 300 s frames, through filter when given, with the camera settings given.
+export function newBlock(filter?: string, camera: BlockCamera = NO_BLOCK_CAMERA): SequencerBlock {
+	const { gain, offset, readoutMode } = camera
+	return { id: nanoid(), enabled: true, ...(filter !== undefined && { filter }), exposure: 300, count: 10, binning: 1, gain, offset, ...(readoutMode && { readoutMode }), batch: 1 }
 }
 
 // Returns a target at the given ICRS coordinates (radians), above 30° with the horizon of the site and in astronomical
-// darkness, centered and guided on arrival, with one block.
-export function newTarget(name = 'Target', rightAscension = 0, declination = 0, filter?: string): SequencerTarget {
+// darkness, centered and guided on arrival, with one block of the camera settings given.
+export function newTarget(name = 'Target', rightAscension = 0, declination = 0, filter?: string, camera: BlockCamera = NO_BLOCK_CAMERA): SequencerTarget {
 	return {
 		id: nanoid(),
 		name,
@@ -33,7 +45,7 @@ export function newTarget(name = 'Target', rightAscension = 0, declination = 0, 
 		window: { minimumAltitude: 30 * DEG2RAD, horizon: true, maximumSunAltitude: -18 * DEG2RAD },
 		onArrival: { center: true, startGuiding: true, autoFocus: false },
 		ordering: 'sequential',
-		blocks: [newBlock(filter)],
+		blocks: [newBlock(filter, camera)],
 	}
 }
 
@@ -296,52 +308,6 @@ export function restoreBlock(plan: SequencerPlan, targetId: string, block: Seque
 	}
 }
 
-// Returns what changed between the blocks of a target as saved and as drafted, in words named by the target: blocks added
-// or deleted, counted, then that the rest were reordered or changed; empty when they are the same.
-function blockChanges(saved: readonly SequencerBlock[], draft: readonly SequencerBlock[], name: string): string[] {
-	const savedIds = new Set(saved.map((block) => block.id))
-	const draftIds = new Set(draft.map((block) => block.id))
-	const added = draft.filter((block) => !savedIds.has(block.id)).length
-	const deleted = saved.filter((block) => !draftIds.has(block.id)).length
-	const kept = (blocks: readonly SequencerBlock[], ids: ReadonlySet<string>) => blocks.filter((block) => ids.has(block.id))
-	const before = kept(saved, draftIds)
-	const after = kept(draft, savedIds)
-	const changes: string[] = []
-	const count = (n: number) => (n === 1 ? 'a block' : `${n} blocks`)
-	if (added > 0) changes.push(`added ${count(added)} to ${name}`)
-	if (deleted > 0) changes.push(`deleted ${count(deleted)} of ${name}`)
-	if (before.map((block) => block.id).join() !== after.map((block) => block.id).join()) changes.push(`reordered the blocks of ${name}`)
-	if (after.some((block) => JSON.stringify(block) !== JSON.stringify(before.find((each) => each.id === block.id)))) changes.push(`changed the blocks of ${name}`)
-	return changes
-}
-
-// Returns what a draft changed of the plan as saved, in words, the edits Revert discards, such as "added M 42",
-// "reordered the targets", "edited 47 Tuc", "changed the start"; empty when they are the same.
-export function draftChanges(saved: SequencerPlan, draft: SequencerPlan): string[] {
-	const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
-	const changes: string[] = []
-	if (saved.name !== draft.name) changes.push(`renamed it ${draft.name}`)
-	if ((saved.notes ?? '') !== (draft.notes ?? '')) changes.push('changed its notes')
-	const savedIds = new Set(saved.targets.map((target) => target.id))
-	const draftIds = new Set(draft.targets.map((target) => target.id))
-	for (const target of draft.targets) if (!savedIds.has(target.id)) changes.push(`added ${target.name}`)
-	for (const target of saved.targets) if (!draftIds.has(target.id)) changes.push(`deleted ${target.name}`)
-	const kept = (targets: readonly SequencerTarget[], ids: ReadonlySet<string>) => targets.filter((target) => ids.has(target.id)).map((target) => target.id)
-	if (!same(kept(saved.targets, draftIds), kept(draft.targets, savedIds))) changes.push('reordered the targets')
-	for (const target of draft.targets) {
-		const before = saved.targets.find((each) => each.id === target.id)
-		if (!before || same(before, target)) continue
-		const name = before.name === target.name ? target.name : `${before.name} (now ${target.name})`
-		changes.push(...blockChanges(before.blocks, target.blocks, name))
-		if (!same({ ...before, blocks: [] }, { ...target, blocks: [] })) changes.push(`edited ${name}`)
-	}
-	if (!same(saved.start, draft.start)) changes.push('changed the start')
-	if (!same(saved.end, draft.end)) changes.push('changed the end')
-	if (!same(saved.triggers, draft.triggers) || !same(saved.settings, draft.settings)) changes.push('changed the settings of the tools')
-	if (!same(saved.policies, draft.policies)) changes.push('changed the policies')
-	return changes
-}
-
 // Returns a plan whose blocks of the same filter as a block, in every other target, take its exposure (seconds), count,
 // binning, gain, offset, and readout mode, keeping their ids, switch, and batch; and how many blocks changed.
 export function applyToFilter(plan: SequencerPlan, targetId: string, block: SequencerBlock): { readonly plan: SequencerPlan; readonly changed: number } {
@@ -352,8 +318,8 @@ export function applyToFilter(plan: SequencerPlan, targetId: string, block: Sequ
 		const blocks = target.blocks.map((each) => {
 			if (each.filter !== block.filter) return each
 			changed++
-			const { gain: _gain, offset: _offset, readoutMode: _readout, ...rest } = each
-			return { ...rest, exposure, count, binning, ...(gain !== undefined && { gain }), ...(offset !== undefined && { offset }), ...(readoutMode !== undefined && { readoutMode }) }
+			const { readoutMode: _readout, ...rest } = each
+			return { ...rest, exposure, count, binning, gain, offset, ...(readoutMode !== undefined && { readoutMode }) }
 		})
 		return { ...target, blocks }
 	})

@@ -102,8 +102,13 @@ export interface SequencerRunsSnapshot {
 }
 
 // Notification published when a plan was saved (summary present) or deleted (summary absent), when the progress of a
-// plan changed, with its whole progress after the change and the run that added a frame, if one did, and by the runs.
-export type SequencerEvent = { readonly type: 'sequencer:plan'; readonly planId: string; readonly summary?: SequencerPlanSummary } | { readonly type: 'sequencer:progress'; readonly planId: string; readonly runId?: string; readonly progress: readonly SequencerBlockProgress[] } | SequencerRunEvent
+// plan changed, with its whole progress after the change and the run that added a frame, if one did, when the history of
+// the ended runs of a plan was deleted, and by the runs.
+export type SequencerEvent =
+	| { readonly type: 'sequencer:plan'; readonly planId: string; readonly summary?: SequencerPlanSummary }
+	| { readonly type: 'sequencer:progress'; readonly planId: string; readonly runId?: string; readonly progress: readonly SequencerBlockProgress[] }
+	| { readonly type: 'sequencer:history'; readonly planId: string }
+	| SequencerRunEvent
 
 // What the service reads besides the plans and the runs.
 export interface SequencerSources {
@@ -201,6 +206,16 @@ export class SequencerService implements Disposable {
 		if (!this.plans.remove(id)) return errorResponse('Plan not found', 404, 'notFound' satisfies SequencerErrorCode)
 		this.publish({ type: 'sequencer:plan', planId: id })
 		return new Response(null, { status: 204 })
+	}
+
+	// Deletes the history of the runs of a plan that ended, forgetting them here too; a run going on stays. Responds with
+	// the runs snapshot left (SequencerRunsSnapshot), and 404 for an unknown plan.
+	clearHistory(id: string): Response {
+		if (!this.plans.get(id)) return errorResponse('Plan not found', 404, 'notFound' satisfies SequencerErrorCode)
+		this.history.clear(id)
+		for (const run of this.#runs.values()) if (run.planId === id && !run.active) this.#runs.delete(run.runId)
+		this.publish({ type: 'sequencer:history', planId: id })
+		return Response.json(this.runs())
 	}
 
 	// Imports an exported plan under a new id, keeping the ids of its targets and blocks; progress never travels. Responds
@@ -494,6 +509,10 @@ export function createSequencerRoutes(service: SequencerService) {
 		'/api/sequencer/plans/:id/progress/reset': {
 			// Resets the progress of blocks of a plan (SequencerProgressResetRequest).
 			POST: async (req) => service.resetProgress(req.params.id, (await req.json()) as SequencerProgressResetRequest),
+		},
+		'/api/sequencer/plans/:id/history': {
+			// Deletes the history of the ended runs of a plan; answers the runs left (SequencerRunsSnapshot).
+			DELETE: (req) => service.clearHistory(req.params.id),
 		},
 		'/api/sequencer/plans/:id/windows': {
 			// Windows of the targets of a plan tonight (SequencerNightWindows) for a site (SequencerWindowsRequest).

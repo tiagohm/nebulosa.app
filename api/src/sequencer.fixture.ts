@@ -23,7 +23,7 @@ export const SAMPLE_SETTINGS: SequencerSettings = {
 
 // Returns a block of 300 s light frames through L, 10 wanted, patched.
 export function sampleBlock(patch: Partial<SequencerBlock> = {}): SequencerBlock {
-	return { id: 'block', enabled: true, filter: 'L', exposure: 300, count: 10, binning: 1, batch: 1, ...patch }
+	return { id: 'block', enabled: true, filter: 'L', exposure: 300, count: 10, binning: 1, gain: 0, offset: 0, batch: 1, ...patch }
 }
 
 // Returns an enabled target in Orion with one block, centered and guided on arrival, patched.

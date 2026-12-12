@@ -412,6 +412,85 @@ test('a meridian flip pauses a real capture at a frame boundary, flips the simul
 	expect(await capture.ended).toMatchObject({ phase: 'stopped' })
 })
 
+test('a meridian flip admitted under the reservation of a run flips the simulator between frames and leaves every device in that reservation', async () => {
+	const context = await setup()
+	const { manager, client, id, cameraId, captures, operations, camera } = context
+	const resolve = (connectionId: string) => manager.client(connectionId)
+	const mounts = new MountCommands(
+		manager.devices,
+		resolve,
+		() => Promise.resolve(undefined),
+		operations,
+		() => {},
+	)
+	disposables.push(mounts)
+	const mountId = manager.devices.list(client).find((device) => device.type === 'mount')!.id
+	manager.devices.switch(client, mountId, true)
+	const mount = manager.devices.mount(client, mountId)!
+	await waitUntil(() => mount.connected && mount.canGoTo && operations.available(mount))
+	manager.devices.mounts.slewRate(mount, 'SPEED_7')
+
+	// Seconds past the meridian of its own site, tracking, as a run would find it at the frame boundary it flips at.
+	const lst = localSiderealTime(timeNow(true), mount.geographicCoordinate.longitude)
+	expect(await mounts.commander.sync(operations.coordinator, mount, { type: 'JNOW', JNOW: { x: lst + hour(2 / 3600), y: mount.geographicCoordinate.latitude } })).toMatchObject({ ok: true })
+	expect(await mounts.commander.setTracking(operations.coordinator, mount, true)).toMatchObject({ ok: true })
+	await Bun.sleep(3000)
+
+	const now = Date.now()
+	const monitor: MeridianFlipMonitor = {
+		monitorId: 'monitor',
+		connectionId: id,
+		deviceId: mountId,
+		revision: 1,
+		settings: { earlyWarningSeconds: 900, minimumSeconds: 0, maximumSeconds: 900, deadlineWarningSeconds: 180, settleSeconds: 2 },
+		settingsRevision: 1,
+		sampledAt: now,
+		contextId: 'context',
+		episodeId: 'episode',
+		mount: { mountType: 'EQ_GEM', pierSide: mount.pierSide, pierSideReported: false, tracking: true, trackMode: 'SIDEREAL' },
+		availability: 'monitoring',
+		timing: { phase: 'windowOpen', quality: 'valid', transitAt: now - 1000, windowOpensAt: now - 1000, windowClosesAt: now + 900000 },
+		mechanical: 'flipCandidate',
+	}
+	const none = () => Promise.reject(new Error('not used'))
+	const executor = new MeridianFlipExecutor(
+		manager.devices,
+		resolve,
+		operations,
+		{
+			monitor: { monitor: () => monitor },
+			mounts,
+			captures,
+			guiding: { runsOn: () => [], hold: () => ({ [Symbol.dispose]: () => {} }), suspendForMotion: none, restoreAfterMotion: none },
+			targetCentering: { admit: none, interrupt: () => false, solutionsOf: () => undefined },
+			autoFocus: {
+				admit: () => {
+					throw new Error('not used')
+				},
+				interrupt: () => Promise.resolve(false),
+			},
+		},
+		() => {},
+	)
+	disposables.push(executor)
+
+	const { invocation } = reserve(context, mount, camera)
+	const directory = mkdtempSync(join(root, 'frames-'))
+	expect(await capture(context, invocation, directory)).toMatchObject({ phase: 'completed' })
+
+	const admitted = executor.admit(id, mountId, { token: `token-${tokens++}`, setup: { camera: { connectionId: id, deviceId: cameraId } }, policy: { ...DEFAULT_MERIDIAN_FLIP_EXECUTOR_POLICY, recenterAfterFlip: false, mountSettleSeconds: 0 } }, invocation)
+	if (!admitted.ok) throw new Error(admitted.error)
+	const execution = await admitted.ended
+
+	// The simulator's pier side is simulated and nothing solved the field, so the flip stays unverified; the mount moved under
+	// the run's reservation, which still holds it and the camera for the next frame.
+	expect(execution).toMatchObject({ state: 'failed', trigger: 'run', verificationMode: 'none' })
+	expect(execution.outcome).toMatchObject({ verification: 'unverified', flipCommandCompleted: true, captureRestoration: 'notNeeded' })
+	expect(operations.reserves(mount, invocation)).toBeTrue()
+	expect(operations.reserves(camera, invocation)).toBeTrue()
+	expect(await capture(context, invocation, directory)).toMatchObject({ phase: 'completed' })
+})
+
 // Auto Focus of every run of a calibration, snooping the wheel; exposureTime in seconds.
 function calibrationFocus({ id, focuserId, wheelId }: Setup, exposureTime: number): FocusOffsetCalibrationRequestFocus {
 	return {

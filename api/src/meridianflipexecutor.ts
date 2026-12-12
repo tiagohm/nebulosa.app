@@ -35,7 +35,7 @@ import {
 } from './meridianflipexecutor.policy'
 import type { MountLimits } from './mountlimits'
 import type { MountCommands } from './mounts'
-import { type OperationDevice, type OperationRegistry, settledResult } from './operations'
+import { type OperationDevice, type OperationRegistry, settledResult, type ToolInvocation } from './operations'
 import type { TargetCenteringMode, TargetCenteringRequest, TargetCenteringSessions, TargetCenteringSessionSummary } from './targetcentering'
 import type { ServerEvent } from './websocket'
 
@@ -58,6 +58,11 @@ import type { ServerEvent } from './websocket'
 // reservation, gives the camera back to the capture, restores guiding, and lets the capture go on only when the flip was
 // accepted and every step it asked for succeeded; otherwise the capture stays paused for the operator. A flip never repeats:
 // an uncertain motion stays uncertain, and a passage already flipped is never flipped again.
+//
+// A service composing tools, such as a run of the Sequencer, admits an execution under its own reservation (admit): the
+// execution then reserves and releases nothing, every device it commands must already be held by that reservation, it is
+// refused while a capture of the main camera runs (such a caller flips between its frames, so there is nothing to pause),
+// and the caller decides the instant, so a window not open yet is refused instead of waited for.
 //
 // Nothing survives the process: arms, executions, the passages flipped, and the reservation live in memory, a restart re-arms
 // nothing and replays no motion. Cancelling an execution cancels its operations through the reservation, as every other
@@ -238,6 +243,10 @@ export interface MeridianFlipArm {
 	readonly policy: MeridianFlipExecutorPolicy
 }
 
+// Execution admitted by a service composing tools under its reservation (MeridianFlipExecutor.admit): its id and its end,
+// which never rejects, or why it was refused.
+export type MeridianFlipAdmission = { readonly ok: true; readonly sessionId: string; readonly ended: Promise<MeridianFlipExecution> } | CommandRefusal<MeridianFlipExecutorErrorCode | 'notFound' | 'disconnected'>
+
 // Snapshot of GET /api/meridian-flip/executions.
 export interface MeridianFlipExecutorSnapshot {
 	// Id of this server process; revisions only compare within one epoch.
@@ -328,6 +337,9 @@ interface Session {
 	readonly ended: PromiseWithResolvers<MeridianFlipExecution>
 	// Target Centering or Auto Focus session running, interrupted on cancel.
 	tool?: { readonly interrupt: () => unknown }
+	// Reservation of the service that admitted it (admit), which it runs inside and never releases; absent for an execution
+	// of a request, which opens a reservation of its own.
+	readonly invocation?: ToolInvocation
 }
 
 // Target frozen for an execution, with where it came from.
@@ -367,6 +379,8 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 	readonly #passages = new Map<string, { readonly passage: MeridianPassage; readonly until: number }>()
 	// Answers of the remembered tokens.
 	readonly #tokens = new Map<string, Response>()
+	// Execution each remembered token of admit started, by token.
+	readonly #admitted = new Map<string, string>()
 
 	// Creates the service over the devices of every open connection. services are the tools it composes, publish receives
 	// every event, and options the clock.
@@ -407,6 +421,29 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 	// runs), conflict (an arm waits), or a decision refusing it; 422 when the setup lacks what the policy needs.
 	execute(connectionId: string, deviceId: string, request: MeridianFlipExecuteRequest): Response {
 		return this.#remembered(request.token, () => (request.mode === 'now' ? this.#now(connectionId, deviceId, request) : this.#arm(connectionId, deviceId, request)))
+	}
+
+	// Admits an execution for a service composing tools under its reservation, the flip window being open now (trigger run):
+	// every device of the setup, and the filter wheels its Target Centering and Auto Focus change, must be held by the
+	// invocation's reservation, which the execution never releases nor cancels. Refused with 409 unsupported while a
+	// capture of the main camera runs, since such a caller flips between its frames; with 409 and the decision's code when
+	// the flip is not eligible now (notDue before the window); and as execute refuses a request otherwise. A repeated token
+	// answers its first admission. The execution ends cancelled when the reservation is revoked.
+	admit(connectionId: string, deviceId: string, request: MeridianFlipExecutionRequest, invocation: ToolInvocation): MeridianFlipAdmission {
+		const known = this.#admitted.get(request.token)
+		if (known) return { ok: true, sessionId: known, ended: this.#executions.get(known)!.ended.promise }
+
+		const prepared = this.#prepare(connectionId, deviceId, request)
+		if (!prepared.ok) return prepared
+		if (this.#capture(request.setup)) return refusal('A capture of the main camera runs; a run flips between its frames', 409, 'unsupported')
+
+		const decision = this.#decide(connectionId, deviceId, prepared.mount, request, 'run')
+		if (decision.decision !== 'eligible') return refusal(decision.reason, 409, decision.code)
+
+		const session = this.#start(connectionId, deviceId, prepared.mount, request, this.#frozen(prepared.mount, request), 'run', decision, invocation)
+		this.#admitted.set(request.token, session.execution.sessionId)
+		if (this.#admitted.size > MAX_TOKENS) this.#admitted.delete(this.#admitted.keys().next().value!)
+		return { ok: true, sessionId: session.execution.sessionId, ended: session.ended.promise }
 	}
 
 	// Removes the arm of a mount; a running execution is left alone. Responds 204, also when nothing was armed.
@@ -598,7 +635,7 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 	}
 
 	// Starts an execution decided eligible: records its passage at once, so nothing flips it again, and runs it.
-	#start(connectionId: string, deviceId: string, mount: Mount, request: MeridianFlipExecutionRequest, target: FrozenTarget, trigger: FlipTrigger, decision: Extract<ExecutorEligibility, { decision: 'eligible' }>): Session {
+	#start(connectionId: string, deviceId: string, mount: Mount, request: MeridianFlipExecutionRequest, target: FrozenTarget, trigger: FlipTrigger, decision: Extract<ExecutorEligibility, { decision: 'eligible' }>, invocation?: ToolInvocation): Session {
 		const now = this.options.now()
 		const key = resourceKey(mount)
 		const passage = passageKey(decision.passage)
@@ -629,6 +666,7 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 			request,
 			controller: new AbortController(),
 			ended: Promise.withResolvers(),
+			invocation,
 		}
 
 		this.#active.set(key, session)
@@ -685,20 +723,21 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 		return error
 	}
 
-	// Runs the steps of an execution, then gives back what it took. Never rejects on an expected failure.
+	// Runs the steps of an execution, then gives back what it took. Never rejects on an expected failure. An execution admitted
+	// under a reservation (admit) runs inside it, and neither cancels nor releases it.
 	async #run(session: Session) {
 		const { mount, request, controller } = session
 		const { signal } = controller
 		const { setup } = request
 		const policy = session.execution.policy
 		const owner: ResourceReservationOwner = { id: session.execution.sessionId, kind: 'mount.meridianFlipExecutor' }
-		const reserved = this.operations.arbiter.reserve(owner, [])
+		const reserved = session.invocation ? ({ ok: true, reservation: session.invocation.reservation } as const) : this.operations.arbiter.reserve(owner, [])
 		if (!reserved.ok) {
 			this.#passages.delete(session.execution.passage)
 			return this.#end(session, 'failed', { code: 'busy', error: 'The reservation could not be opened' })
 		}
 		const reservation = reserved.reservation
-		const invocation = { reservation }
+		const invocation: ToolInvocation = { reservation }
 		// A revocation of the reservation, such as by a Safety shutdown, cancels the execution, which then ends cancelled.
 		const unwatch = this.operations.whenRevoked(reservation, () => this.#cancel(session))
 		// Keeps guiding of the setup from starting or dithering once the capture paused; taken before, it would refuse the dither
@@ -810,9 +849,13 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 					].filter((device) => device !== undefined),
 				]
 				const resources = new Map(devices.map((device) => [resourceKey(device), { key: resourceKey(device), device }]))
-				const extended = reservation.extend(Array.from(resources.values()))
+				// Under the reservation of a caller, every device must already be held by it: the execution takes nothing else.
+				const missing = session.invocation ? devices.filter((device) => !this.operations.reserves(device, invocation)) : []
+				const extended = session.invocation ? undefined : reservation.extend(Array.from(resources.values()))
 
-				if (!extended.ok) {
+				if (missing.length > 0) {
+					fail('failed', 'busy', `The reservation of the run does not hold ${missing.map((device) => device.name).join(', ')}`)
+				} else if (extended && !extended.ok) {
 					fail('failed', 'busy', `Another operation holds ${extended.conflicts.map((conflict) => conflict.ownerKind).join(', ')}`)
 				} else {
 					const decision = this.#decide(session.execution.connectionId, session.execution.deviceId, mount, request, session.execution.trigger, session.execution.contextId, session.execution.passage)
@@ -944,7 +987,8 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 		} finally {
 			// Gives back what the execution took, whatever happened: its operations end first, so nothing of it still holds a
 			// device, then the camera goes back to the capture, guiding is restored, and the capture goes on only when ready.
-			await this.operations.coordinator.cancelByReservationOwner(owner)
+			// The reservation of a caller is its own: the steps were awaited, and what still runs inside it is the caller's.
+			if (!session.invocation) await this.operations.coordinator.cancelByReservationOwner(owner)
 			const cancelled = signal.aborted
 			if (cancelled) fail('cancelled', 'cancelled', 'The execution was cancelled')
 
@@ -986,7 +1030,7 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 			}
 
 			unwatch()
-			reservation.release()
+			if (!session.invocation) reservation.release()
 
 			// A passage counts as serviced only once its flip was sent; an execution that ended before leaves it to a retry.
 			if (!dispatched) this.#passages.delete(session.execution.passage)
@@ -1066,12 +1110,14 @@ export class MeridianFlipExecutor implements DeviceContext, Disposable {
 		return rotator && { angle: rotator.angle.value, moving: rotator.moving }
 	}
 
-	// Cancels an execution once.
+	// Cancels an execution once. One admitted under the reservation of a caller only stops its pending steps and its running
+	// Target Centering or Auto Focus: the reservation and what else runs inside it, such as a flip motion, are the caller's
+	// to drain.
 	#cancel(session: Session) {
 		if (session.execution.endedAt !== undefined || session.controller.signal.aborted) return
 		session.controller.abort()
 		session.tool?.interrupt()
-		void this.operations.coordinator.cancelByReservationOwner({ id: session.execution.sessionId, kind: 'mount.meridianFlipExecutor' })
+		if (!session.invocation) void this.operations.coordinator.cancelByReservationOwner({ id: session.execution.sessionId, kind: 'mount.meridianFlipExecutor' })
 	}
 
 	// Starts a step.

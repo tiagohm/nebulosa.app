@@ -245,7 +245,7 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, wi
 
 			<CollapsibleSection ref={startRef} className="scroll-mt-2" id="sequencer.start" title="Start" heading="h2" summary={startSummary}>
 				<div className="flex flex-col gap-1.5">
-					<StepRow field={start.cool && <NumberInput suffix="°C" value={cooling.target} min={-60} max={30} step={0.5} onChange={(target) => set({ cooling: { ...cooling, target } })} />}>
+					<StepRow field={start.cool && <NumberInput suffix="°C" value={cooling.target} min={-60} max={40} step={0.5} onChange={(target) => set({ cooling: { ...cooling, target } })} />}>
 						<Checkbox label="Cool the camera" checked={start.cool} onChange={(cool) => onChange({ ...plan, start: { ...start, cool } })} />
 					</StepRow>
 					<div className={cn('grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2 py-1', markClass(marked === 'wait'))}>
@@ -322,7 +322,7 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, wi
 						<Checkbox label="Close the cover" checked={end.closeCover} onChange={(closeCover) => onChange({ ...plan, end: { ...end, closeCover } })} />
 					</div>
 					<div className={markClass(marked === 'warm')}>
-						<StepRow field={end.warm && <NumberInput suffix="°C" value={warming.target} min={-30} max={40} step={0.5} onChange={(target) => set({ warming: { ...warming, target } })} />}>
+						<StepRow field={end.warm && <NumberInput suffix="°C" value={warming.target} min={-20} max={40} step={0.5} onChange={(target) => set({ warming: { ...warming, target } })} />}>
 							<Checkbox label="Warm the camera" checked={end.warm} onChange={(warm) => onChange({ ...plan, end: { ...end, warm } })} />
 						</StepRow>
 					</div>
@@ -354,7 +354,7 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, wi
 				<div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2">
 					<NumberInput label="Exposure" suffix="s" value={focusSettings.capture.exposureTime} min={0.001} max={600} step={0.01} onChange={(exposureTime) => set({ autoFocus: { ...focusSettings, capture: { ...focusSettings.capture, exposureTime } } })} />
 					<NumberInput label="Step size" suffix="steps" value={focusSettings.stepSize} min={1} max={100000} onChange={(stepSize) => set({ autoFocus: { ...focusSettings, stepSize } })} />
-					<NumberInput label="Steps per side" value={focusSettings.initialOffsetSteps} min={1} max={20} onChange={(initialOffsetSteps) => set({ autoFocus: { ...focusSettings, initialOffsetSteps } })} />
+					<NumberInput label="Steps per side" value={focusSettings.initialOffsetSteps} min={1} max={50} onChange={(initialOffsetSteps) => set({ autoFocus: { ...focusSettings, initialOffsetSteps } })} />
 				</div>
 			</CollapsibleSection>
 
@@ -389,7 +389,7 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, wi
 					<>
 						<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
 							<Select label="Dither by" options={['guided', 'slew', 'pulse'] as const} value={ditherKind(dither)} format={(kind) => DITHER_LABELS[kind]} onChange={(kind) => set({ dither: { ...ditherVariants()[kind], everyFrames: dither.everyFrames } })} />
-							<NumberInput label="Dither every" suffix="frames" value={dither.everyFrames} min={1} max={100} onChange={(everyFrames) => set({ dither: { ...dither, everyFrames } })} />
+							<NumberInput label="Dither every" suffix="frames" value={dither.everyFrames} min={1} max={1000} onChange={(everyFrames) => set({ dither: { ...dither, everyFrames } })} />
 						</div>
 						<Notice>{summaries.dither}</Notice>
 					</>
@@ -399,7 +399,7 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, wi
 			<CollapsibleSection id="sequencer.centering" title="Centering" heading="h2" summary={centeringSummary} defaultOpen={false}>
 				<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
 					<NumberInput label="Exposure" suffix="s" value={centering.capture.exposureTime} min={0.001} max={600} step={0.01} onChange={(exposureTime) => set({ centering: { ...centering, capture: { ...centering.capture, exposureTime } } })} />
-					<NumberInput label="Tolerance" suffix="″" value={(centering.tolerance * RAD2DEG * 3600) | 0} min={1} max={3600} onChange={(tolerance) => set({ centering: { ...centering, tolerance: (tolerance / 3600) * DEG2RAD } })} />
+					<NumberInput label="Tolerance" suffix="″" value={Math.round(centering.tolerance * RAD2DEG * 3600)} min={1} max={3600} onChange={(tolerance) => set({ centering: { ...centering, tolerance: (tolerance / 3600) * DEG2RAD } })} />
 				</div>
 				<Notice>{summaries.centering}</Notice>
 			</CollapsibleSection>
@@ -728,7 +728,7 @@ function TargetDetail({ target, onChange, plan, onPlanChange, filters, highlight
 			<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
 				<NumberField label="Minimum altitude" suffix="°" fallback={30} value={window.minimumAltitude === undefined ? undefined : window.minimumAltitude * RAD2DEG} min={0} max={89} onChange={(value) => onChange({ window: { ...window, minimumAltitude: value === undefined ? undefined : value * DEG2RAD } })} />
 				<NumberField
-					label="With the Sun below"
+					label="Image with the Sun below"
 					suffix="°"
 					fallback={-18}
 					value={window.maximumSunAltitude === undefined ? undefined : window.maximumSunAltitude * RAD2DEG}

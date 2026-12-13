@@ -27,6 +27,9 @@ export interface SequencerRelations {
 	// Whether the guide camera turns with the rotator (an off-axis guider behind it); absent when the setup did not answer,
 	// which is taken as turning.
 	readonly guideCameraRotates?: boolean
+	// Effective focal length of the guide telescope, in mm, > 0, for the pixel scale of guiding (angular dithers, the
+	// arcsecond RMS, and the watchdog's arcsecond criteria); absent when the setup does not know it.
+	readonly guideFocalLength?: number
 	// How the mount flips and its limits.
 	readonly flip?: Pick<MeridianFlipExecutorPolicy, 'strategy' | 'firmwareLimitSeconds' | 'treatUnknownMountAsGem'>
 }

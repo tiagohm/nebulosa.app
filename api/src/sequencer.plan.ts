@@ -71,8 +71,9 @@ export type SequencerCenteringSettings = Omit<TargetCenteringRequest, 'token' | 
 	readonly orientationTolerance: Angle
 }
 
-// Guiding settings: the session request without the devices the setup gives, and the settle and watchdog of each start.
-export type SequencerGuidingSettings = Omit<GuidingStartRequest, 'token' | 'guideOutput' | 'mount' | 'rotator' | 'snoop'> & Pick<GuidingStartGuidingRequest, 'settle' | 'watchdog'>
+// Guiding settings: the session request without the devices and the optics the setup gives, and the settle and watchdog of
+// each start.
+export type SequencerGuidingSettings = Omit<GuidingStartRequest, 'token' | 'guideOutput' | 'mount' | 'rotator' | 'snoop' | 'optics'> & Pick<GuidingStartGuidingRequest, 'settle' | 'watchdog'>
 
 // Dither between light frames of a target: through guiding, or by moving the unguided mount, without session or device ids.
 export type SequencerDither = Omit<GuidedCaptureDither, 'guidingSessionId'> | DistributiveOmit<SlewCaptureDither | PulseCaptureDither, 'mount' | 'guideOutput'>

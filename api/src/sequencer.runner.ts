@@ -702,7 +702,13 @@ export class SequencerRun implements DeviceContext {
 			// A setup that did not answer whether the guide camera turns with the rotator is taken as turning, as the camera
 			// tools take it, so its calibration is checked after a rotation instead of trusted.
 			const rotator = devices.rotator ? { device: devices.rotator, guideCameraRotates: this.input.request.relations.guideCameraRotates !== false } : undefined
-			const admitted = s.guiding.admit(guideCamera.connectionId, guideCamera.deviceId, { ...settings, token: this.#token('guiding'), guideOutput, mount: devices.mount, ...(rotator && { rotator }), snoop: this.#snoop() }, this.invocation)
+			const { guideFocalLength } = this.input.request.relations
+			const admitted = s.guiding.admit(
+				guideCamera.connectionId,
+				guideCamera.deviceId,
+				{ ...settings, token: this.#token('guiding'), guideOutput, mount: devices.mount, ...(rotator && { rotator }), ...(guideFocalLength !== undefined && { optics: { focalLength: guideFocalLength } }), snoop: this.#snoop() },
+				this.invocation,
+			)
 			if (!admitted.ok) return failure(admitted.error, admitted.code)
 			this.#guidingSessionId = admitted.sessionId
 			summary = s.guiding.summaryOf(admitted.sessionId)

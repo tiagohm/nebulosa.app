@@ -11,10 +11,13 @@ test('the settings of a plan copy the forms of the setup, naming the filters the
 		autoFocus: { exposureTime: 4, fittingMode: 'PARABOLIC', initialOffsetSteps: 5, stepSize: 50, reversed: false, rmsdThreshold: 0, settleDelay: 1, measureTimeout: 30, restoreOnStop: true, focusFilter: 0, exposures: { 1: { name: 'Ha', exposure: 20 } } },
 		flatWizard: { ...DEFAULT_FLAT_WIZARD_SETTINGS, filters: [{ ...DEFAULT_FLAT_WIZARD_SETTINGS.filters[0], slot: 2 }] },
 		cooling: { target: -15, rate: 2, tolerance: 0.5, hold: 60, timeout: 900, warmTarget: 10 },
+		frameRoles: { focus: { gain: 200, binX: 2, binY: 2 }, solve: { offset: 30 } },
 	} as never
 
 	const settings = settingsFromProfile(profile, ['L', 'Ha', 'OIII'])
 	expect(settings.autoFocus).toMatchObject({ capture: { exposureTime: 4 }, fittingMode: 'PARABOLIC', initialOffsetSteps: 5, stepSize: 50, focusFilter: 'L', exposures: [{ filter: 'Ha', exposure: 20 }] })
+	expect(settings.autoFocus.capture).toMatchObject({ gain: 200, binX: 2, binY: 2 })
+	expect(settings.centering.capture).toMatchObject({ offset: 30 })
 	expect(settings.flats.filters.map((filter) => filter.filter)).toEqual(['OIII'])
 	expect(settings.cooling).toEqual({ target: -15, rate: 2, tolerance: 0.5, hold: 60, timeout: 900 })
 	expect(settings.warming).toEqual({ target: 10, rate: 2, tolerance: 0.5, timeout: 900 })

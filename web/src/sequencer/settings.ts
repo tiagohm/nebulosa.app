@@ -1,15 +1,32 @@
 import type { SequencerDither, SequencerSettings } from 'api'
 import { DEG2RAD } from 'nebulosa/src/core/constants'
 import { autoFocusRequest, autoFocusStepSize } from '../camera/autofocus'
+import { flatWizardFilterName } from '../camera/flatwizard'
 import { guidingRequest, guidingStartRequest } from '../camera/guiding'
 import { targetCenteringRequest } from '../camera/targetcentering'
 import { filterSlotName } from '../equipment/filterslots'
-import { acquisitionSettings, activeSetup, autoFocusSettings, cameraCoolingSettings, cameraPlateSolving, deviceIdentity, exposureSettings, flatWizardSettings, guidingSettings, meridianFlipExecutorPolicy, mountDitherSettings, starDetectionSettings, targetCenteringSettings } from '../profile/profile'
+import {
+	acquisitionSettings,
+	activeSetup,
+	autoFocusSettings,
+	cameraCoolingSettings,
+	cameraPlateSolving,
+	deviceIdentity,
+	exposureSettings,
+	flatWizardSettings,
+	roleExposureSettings,
+	guidingSettings,
+	meridianFlipExecutorPolicy,
+	mountDitherSettings,
+	starDetectionSettings,
+	targetCenteringSettings,
+} from '../profile/profile'
 import { DEFAULT_DITHER_SETTINGS, type Profile } from '../profile/schema'
 
 // Copy from profile: the settings of a plan of the Sequencer built from the forms of the active profile, the only place
-// that knows both shapes. The forms of the setup's Main Camera give the capture output, Auto Focus, Target Centering,
-// cooling, and flats; those of its Guide Camera give guiding and its dithers; those of its Mount the mount dithers and the
+// that knows both shapes. The forms of the setup's Main Camera give the capture output, Auto Focus and Target Centering
+// (their frames with the overrides of the focus and solve frame roles), cooling, and flats, a flat filter named as the
+// Flat Wizard names it; those of its Guide Camera give guiding and its dithers; those of its Mount the mount dithers and the
 // workflow of a meridian flip. Filters the forms keep by slot are named by the slot names of the wheel, since a plan names
 // its filters. Copied once, the settings are then the plan's own; no device id is kept.
 
@@ -29,21 +46,24 @@ export function settingsFromProfile(profile: Pick<Profile, 'equipment' | 'settin
 	const main = deviceIdentity(setup.MAIN_CAMERA)
 	const guide = deviceIdentity(setup.GUIDE_CAMERA)
 	const mount = deviceIdentity(setup.MOUNT)
-	const exposure = exposureSettings(settings, main)
+	// Frames of Auto Focus and of plate solving take the overrides of their frame role, as the tools take them.
+	const focusExposure = roleExposureSettings(settings, main, 'focus')
+	const solveExposure = roleExposureSettings(settings, main, 'solve')
 	const acquisition = acquisitionSettings(settings, main)
 	const detection = starDetectionSettings(settings)
 
 	const focus = autoFocusSettings(settings, main)
-	const { focuser: _, snoop: __, focusFilter: ___, temperatureSource: ____, coefficient: _____, exposures: ______, ...autoFocus } = autoFocusRequest(focus, detection, exposure, NO_DEVICE, autoFocusStepSize(focus.stepSize, undefined), {}, undefined, undefined, undefined, false)
+	const { focuser: _, snoop: __, focusFilter: ___, temperatureSource: ____, coefficient: _____, exposures: ______, ...autoFocus } = autoFocusRequest(focus, detection, focusExposure, NO_DEVICE, autoFocusStepSize(focus.stepSize, undefined), {}, undefined, undefined, undefined, false)
 	const exposures = Object.entries(focus.exposures ?? {}).map(([slot, entry]) => ({ filter: entry.name || slotName(wheelNames, Number(slot))!, exposure: entry.exposure }))
 	const focusFilter = slotName(wheelNames, focus.focusFilter)
 
 	const centeringForm = targetCenteringSettings(settings, main)
-	const { mount: _m, guideOutput: _g, mode: _mode, target: _t, guiding: _gd, orientation: _o, rotator: _r, solveFilter: _s, ...centering } = targetCenteringRequest('center', { rightAscension: 0, declination: 0 }, centeringForm, exposure, cameraPlateSolving(settings, main), { mount: NO_DEVICE })
+	const { mount: _m, guideOutput: _g, mode: _mode, target: _t, guiding: _gd, orientation: _o, rotator: _r, solveFilter: _s, ...centering } = targetCenteringRequest('center', { rightAscension: 0, declination: 0 }, centeringForm, solveExposure, cameraPlateSolving(settings, main), { mount: NO_DEVICE })
 	const solveFilter = slotName(wheelNames, centeringForm.solveFilter)
 
 	const guidingForm = guidingSettings(settings, guide)
-	const { guideOutput: _go, mount: _gm, rotator: _gr, snoop: _gs, ...guiding } = guidingRequest(guidingForm, exposureSettings(settings, guide), { guideOutput: NO_DEVICE }, {}, detection.detector, undefined)
+	// The optics of the guide telescope are the setup's, sent with the start (SequencerRelations), never kept in the plan.
+	const { guideOutput: _go, mount: _gm, rotator: _gr, snoop: _gs, optics: _op, ...guiding } = guidingRequest(guidingForm, exposureSettings(settings, guide), { guideOutput: NO_DEVICE }, {}, detection.detector, undefined)
 	const { settle, watchdog } = guidingStartRequest(guidingForm)
 
 	const ditherForm = acquisition.dither ?? DEFAULT_DITHER_SETTINGS
@@ -65,7 +85,7 @@ export function settingsFromProfile(profile: Pick<Profile, 'equipment' | 'settin
 		warming: { target: cooling.warmTarget, ...(cooling.rate !== undefined && { rate: cooling.rate }), tolerance: cooling.tolerance, timeout: cooling.timeout },
 		flats: {
 			wizard: { settleTime, maximumTrials, maximumRejections, ...(directory && { directory }), ...(effectiveClip !== undefined && { effectiveClip }), ...(generateMasters && { generateMasters }), ...(useTrained === false && { useTrained }) },
-			filters: flats.filters.map(({ slot, name, ...values }) => Object.assign(values, { filter: name?.trim() || slotName(wheelNames, slot)! })),
+			filters: flats.filters.map(({ slot, name, ...values }) => Object.assign(values, { filter: flatWizardFilterName(wheelNames, slot, name) })),
 		},
 	}
 }

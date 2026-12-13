@@ -22,7 +22,7 @@ The progress of each block is kept across runs and nights, so a later run of the
 
 ## Rules and Limitations
 
-- A plan is self-contained and portable: it holds how each tool works, copied once from a profile and then its own, and the gain and offset of each block, a new block taking those of the camera's form, never a device id nor a hardware relation; focus offsets, the dark filter, the dome geometry, the temperature compensation, and how the mount flips come from the setup when a run starts, resolved by the tab from the profile.
+- A plan is self-contained and portable: it holds how each tool works, copied once from a profile and then its own, and the gain and offset of each block, a new block taking those of the camera's form, never a device id nor a hardware relation; focus offsets, the dark filter, the dome geometry, the temperature compensation, the focal length of the guide telescope, and how the mount flips come from the setup when a run starts, resolved by the tab from the profile.
 - Filters are named, never slotted, and compared as the focus offsets compare slot names.
 - A plan is exported and imported as a file of its schema version; another version is refused, never migrated, and an import gets a new id while its targets and blocks keep theirs, without progress.
 - Changing a block's filter, binning, or readout mode, or deleting it, drops its progress; the tab confirms it first. The progress of a running plan cannot be reset, since the run counts from what it started with.

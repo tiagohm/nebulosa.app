@@ -1,9 +1,10 @@
-import type { SequencerAutoFocusSettings, SequencerDither, SequencerFilterExposure, SequencerPlan, SequencerSettings } from 'api'
+import type { SequencerAutoFocusSettings, SequencerDither, SequencerFilterExposure, SequencerPlan, SequencerSettings, StarDetectionRequest } from 'api'
 import { cn } from 'cn'
 import { DEG2RAD, RAD2DEG } from 'nebulosa/src/core/constants'
-import type { Ref } from 'react'
+import { type ReactNode, type Ref, useEffect, useState } from 'react'
 import { FITTING_MODE_LABELS, FITTING_MODES } from '../camera/autofocus'
 import { AdvancedControls, StrategyControls } from '../platesolving/PlateSolveControls'
+import { DEFAULT_GUIDING_SETTINGS, DEFAULT_GUIDING_WATCHDOG } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { AcceptanceControls, DetectorSettingsControls } from '../stars/StarRequestControls'
 import { Checkbox } from '../ui/Checkbox'
@@ -11,6 +12,7 @@ import { ConfirmButton } from '../ui/ConfirmButton'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
 import { SectionHeading } from '../ui/SectionHeading'
+import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import { TextInput } from '../ui/TextInput'
 import { NumberField } from './NumberField'
@@ -21,7 +23,10 @@ import { type DitherKind, ditherKind } from './settings'
 // Settings of the tools of a plan of the Sequencer, under Copy from profile, which replaces them with the forms of the
 // active profile once confirmed: each tool with its trigger and every setting its own tool lets the operator set, in the
 // plan's request shape (Auto Focus with its sweep, frames, exposures by filter, and star detection; the meridian flip;
-// guiding; dithering; centering with its frames and plate solving; and the capture output). A tool nothing in the plan uses
+// guiding with its tracking, calibration, guide algorithm, settle, camera, watchdog, and detector; dithering by each of its
+// ways; centering with its frames and plate solving; and the capture output). Where a request leaves a value out, such as
+// a watchdog criterion that does not apply, the field shows the default of the tool's form, and a value turned off keeps
+// its last setting, which turning it on again restores. A tool nothing in the plan uses
 // is folded away. The filters a setting names are chosen among the slots of the setup's wheel when it is known, else typed.
 // Angles are kept in radians and shown in degrees or arcseconds, exposures in seconds.
 
@@ -39,6 +44,22 @@ const WIDE_GRID = 'grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2'
 
 // Settings of the frames of Auto Focus and of centering.
 type FrameSettings = SequencerAutoFocusSettings['capture']
+
+// Camera settings of the frames of a tool, without their exposure, as guiding keeps them.
+type CameraFields = PlanGuiding['camera']
+
+// Guiding settings of a plan.
+type PlanGuiding = SequencerSettings['guiding']
+
+// Thresholds of the guiding watchdog, each criterion present while it applies.
+type Watchdog = NonNullable<PlanGuiding['watchdog']>
+
+// DEC backlash compensation of guiding, and its adaptive form.
+type Backlash = NonNullable<NonNullable<PlanGuiding['guider']>['decBacklashCompensation']>
+type AdaptiveBacklash = Extract<Backlash, { readonly mode: 'adaptive' }>
+
+// Pattern of the successive dithers of the mount.
+type DitherPattern = Extract<SequencerDither, { readonly method: 'mount' }>['pattern']
 
 interface ToolSettingsProps {
 	readonly plan: SequencerPlan
@@ -62,7 +83,7 @@ interface ToolSettingsProps {
 // Settings of the tools of a plan.
 export function ToolSettings({ plan, onChange, filters, camera, ditherRef, profileName, onCopySettings, profileSettings, ditherVariants }: ToolSettingsProps) {
 	const { triggers, settings } = plan
-	const { capture, autoFocus: focusSettings, centering, guiding, dither, flip } = settings
+	const { capture, autoFocus: focusSettings, centering, flip } = settings
 	const autoFocus = triggers.autoFocus
 	const summaries = settingsSummaries(settings)
 	const set = (patch: Partial<SequencerSettings>) => onChange({ ...plan, settings: { ...settings, ...patch } })
@@ -78,8 +99,6 @@ export function ToolSettings({ plan, onChange, filters, camera, ditherRef, profi
 	].filter((each) => typeof each === 'string')
 	const focusSummary = focusTriggers.length > 0 ? focusTriggers.join(', ').replace(/^./, (letter) => letter.toUpperCase()) : 'No trigger'
 	const flipSummary = triggers.meridianFlip ? (flip.recenterAfterFlip ? 'Flips, then recenters' : 'Flips') : 'Off'
-	const guidingSummary = `${guiding.exposure} ms exposures${triggers.restoreGuiding ? ', restored when lost' : ''}`
-	const ditherSummary = triggers.dither ? `Every ${dither.everyFrames} frames, ${DITHER_LABELS[ditherKind(dither)].toLowerCase()}` : 'Off'
 	const centeringSummary = `${centering.capture.exposureTime} s exposures, within ${Math.round(centering.tolerance * RAD2DEG * 3600)}″`
 	const captureSummary = `${capture.format}${capture.measure ? ', measured' : ''}`
 	// Whether anything in the plan runs Auto Focus: a trigger, a flip that refocuses, or an arrival step.
@@ -124,7 +143,7 @@ export function ToolSettings({ plan, onChange, filters, camera, ditherRef, profi
 					<Checkbox label="Return to the start position when stopped" checked={focusSettings.restoreOnStop} onChange={(restoreOnStop) => setFocus({ restoreOnStop })} />
 				</div>
 				<SectionHeading className="pt-2">Frames</SectionHeading>
-				<FrameFields capture={focusSettings.capture} camera={camera} onChange={(next) => setFocus({ capture: next })} />
+				<FrameFields capture={focusSettings.capture} camera={camera} onChange={(patch) => setFocus({ capture: { ...focusSettings.capture, ...patch } })} />
 				<ExposuresByFilter exposures={focusSettings.exposures} filters={filters} fallback={focusSettings.capture.exposureTime} onChange={(exposures) => setFocus({ exposures })} />
 				<SectionHeading className="pt-2">Star detection</SectionHeading>
 				<div className={NOTED_GRID}>
@@ -153,26 +172,9 @@ export function ToolSettings({ plan, onChange, filters, camera, ditherRef, profi
 				)}
 			</CollapsibleSection>
 
-			<CollapsibleSection id="sequencer.guiding" title="Guiding" heading="h2" summary={guidingSummary} defaultOpen={false}>
-				<Checkbox label="Restore guiding when the star is lost" checked={triggers.restoreGuiding} onChange={(restoreGuiding) => onChange({ ...plan, triggers: { ...triggers, restoreGuiding } })} />
-				<div className={GRID}>
-					<NumberInput label="Guide exposure" suffix="ms" value={guiding.exposure} min={10} max={60000} step={10} onChange={(exposure) => set({ guiding: { ...guiding, exposure } })} />
-				</div>
-				<Notice>{summaries.guiding}</Notice>
-			</CollapsibleSection>
+			<GuidingSection plan={plan} onChange={onChange} detection={focusSettings.detection} />
 
-			<CollapsibleSection ref={ditherRef} className="scroll-mt-2" id="sequencer.dither" title="Dither" heading="h2" summary={ditherSummary} defaultOpen={false}>
-				<Checkbox label="Dither between light frames" checked={triggers.dither} onChange={(on) => onChange({ ...plan, triggers: { ...triggers, dither: on } })} />
-				{triggers.dither && (
-					<>
-						<div className={GRID}>
-							<Select label="Dither by" options={['guided', 'slew', 'pulse'] as const} value={ditherKind(dither)} format={(kind) => DITHER_LABELS[kind]} onChange={(kind) => set({ dither: { ...ditherVariants()[kind], everyFrames: dither.everyFrames } })} />
-							<NumberInput label="Dither every" suffix="frames" value={dither.everyFrames} min={1} max={1000} onChange={(everyFrames) => set({ dither: { ...dither, everyFrames } })} />
-						</div>
-						<Notice>{summaries.dither}</Notice>
-					</>
-				)}
-			</CollapsibleSection>
+			<DitherSection plan={plan} onChange={onChange} sectionRef={ditherRef} ditherVariants={ditherVariants} />
 
 			<CollapsibleSection id="sequencer.centering" title="Centering" heading="h2" summary={centeringSummary} defaultOpen={false}>
 				<div className={GRID}>
@@ -187,7 +189,7 @@ export function ToolSettings({ plan, onChange, filters, camera, ditherRef, profi
 				</div>
 				<Checkbox label="Search the whole sky after an assisted solve finds nothing" checked={centering.blindRetry} onChange={(blindRetry) => setCentering({ blindRetry })} />
 				<SectionHeading className="pt-2">Frames</SectionHeading>
-				<FrameFields capture={centering.capture} camera={camera} onChange={(next) => setCentering({ capture: next })} />
+				<FrameFields capture={centering.capture} camera={camera} onChange={(patch) => setCentering({ capture: { ...centering.capture, ...patch } })} />
 				<SectionHeading className="pt-2">Plate solving</SectionHeading>
 				<div className={NOTED_GRID}>
 					<StrategyControls request={centering.solving} onChange={(solving) => setCentering({ solving })} />
@@ -205,26 +207,295 @@ export function ToolSettings({ plan, onChange, filters, camera, ditherRef, profi
 	)
 }
 
-interface FrameFieldsProps {
-	readonly capture: FrameSettings
-	// Camera of the setup, whose ranges bound the gain and offset and whose readout modes are offered.
-	readonly camera: PlanCamera
-	readonly onChange: (capture: FrameSettings) => void
+// Calibration policy of a plan whose guiding names none, as the guiding service takes it: restore, calibrate only when
+// nothing matches.
+const DEFAULT_CALIBRATION_POLICY = { autoRestore: true, recalibrateOnEveryStart: false } as const
+
+// Words of each tracking mode of guiding.
+const TRACKING_LABELS: Readonly<Record<PlanGuiding['trackingMode'], string>> = { singleStar: 'Single star', multiStar: 'Multi-star' }
+
+// Words of each pattern of successive dithers.
+const PATTERN_LABELS: Readonly<Record<DitherPattern, string>> = { random: 'Random', spiral: 'Spiral', golden: 'Golden spiral', grid: 'Grid' }
+
+// Patterns of successive dithers, in the order they are offered.
+const PATTERNS = ['random', 'spiral', 'golden', 'grid'] as const satisfies readonly DitherPattern[]
+
+// Thresholds a watchdog criterion takes when it is checked before it held any: the defaults of the guiding form.
+const WATCHDOG_DEFAULTS: Required<Watchdog> = {
+	noData: { seconds: DEFAULT_GUIDING_WATCHDOG.noData.seconds },
+	error: { arcseconds: DEFAULT_GUIDING_WATCHDOG.error.arcseconds, seconds: DEFAULT_GUIDING_WATCHDOG.error.seconds },
+	rms: { arcseconds: DEFAULT_GUIDING_WATCHDOG.rms.arcseconds },
+	starMass: { percent: DEFAULT_GUIDING_WATCHDOG.starMass.percent },
+	lostFrames: { percent: DEFAULT_GUIDING_WATCHDOG.lostFrames.percent, frames: DEFAULT_GUIDING_WATCHDOG.lostFrames.frames },
 }
 
-// Camera settings of the frames of a tool: exposure (seconds), gain and offset (camera units), binning (both axes),
-// readout mode, and an optional subframe in unbinned sensor pixels.
+// Adaptive DEC backlash compensation a plan takes when it is turned on before it held one: that of the guiding form.
+const BACKLASH_DEFAULTS: AdaptiveBacklash = { mode: 'adaptive', initialMs: DEFAULT_GUIDING_SETTINGS.decBacklash.initialMs, maxCompensationMs: DEFAULT_GUIDING_SETTINGS.decBacklash.maximumMs, adaptationRate: DEFAULT_GUIDING_SETTINGS.decBacklash.adaptationRate }
+
+interface SectionProps {
+	readonly plan: SequencerPlan
+	readonly onChange: (plan: SequencerPlan) => void
+}
+
+interface GuidingSectionProps extends SectionProps {
+	// Star detection of Auto Focus, whose acceptance fills the request the detector controls edit; guiding keeps only its
+	// detector.
+	readonly detection: StarDetectionRequest
+}
+
+// Guiding of a plan: restoring it when the star is lost, then every setting the Guiding tool sets, its client, calibration,
+// and guider options falling back on the defaults of the guiding form where the plan names none; the camera of the guide
+// frames, whose ranges are not known here; the settle of each start; the watchdog, a criterion checked while it applies;
+// and the detector of the guide frames.
+function GuidingSection({ plan, onChange, detection }: GuidingSectionProps) {
+	const { triggers, settings } = plan
+	const { guiding } = settings
+	const client = guiding.client ?? {}
+	const calibration = guiding.calibration ?? {}
+	const guider = guiding.guider ?? {}
+	const policy = guiding.calibrationPolicy ?? DEFAULT_CALIBRATION_POLICY
+	const defaults = DEFAULT_GUIDING_SETTINGS
+	const set = (patch: Partial<PlanGuiding>) => onChange({ ...plan, settings: { ...settings, guiding: { ...guiding, ...patch } } })
+	const setClient = (patch: Partial<NonNullable<PlanGuiding['client']>>) => set({ client: { ...client, ...patch } })
+	const setGuider = (patch: Partial<NonNullable<PlanGuiding['guider']>>) => set({ guider: { ...guider, ...patch } })
+	const summary = `${guiding.exposure} ms exposures${triggers.restoreGuiding ? ', restored when lost' : ''}`
+
+	return (
+		<CollapsibleSection id="sequencer.guiding" title="Guiding" heading="h2" summary={summary} defaultOpen={false}>
+			<Checkbox label="Restore guiding when the star is lost" checked={triggers.restoreGuiding} onChange={(restoreGuiding) => onChange({ ...plan, triggers: { ...triggers, restoreGuiding } })} />
+			<div className={GRID}>
+				<NumberInput label="Exposure" suffix="ms" value={guiding.exposure} min={10} max={60000} step={10} onChange={(exposure) => set({ exposure })} />
+				<SegmentedControl label="Tracking" options={['singleStar', 'multiStar'] as const} value={guiding.trackingMode} format={(mode) => TRACKING_LABELS[mode]} onChange={(trackingMode) => set({ trackingMode })} />
+				<NumberInput label="Search region" suffix="px" value={client.searchRegion ?? defaults.searchRegion} min={16} max={128} step={4} onChange={(searchRegion) => setClient({ searchRegion })} />
+				<Select label="Dither pattern" options={PATTERNS} value={client.ditherMode ?? defaults.ditherMode} format={(mode) => PATTERN_LABELS[mode]} onChange={(ditherMode) => setClient({ ditherMode })} />
+			</div>
+			<div className="flex flex-col gap-1">
+				<Checkbox label="Sticky lock position" checked={client.stickyLockPosition ?? defaults.stickyLockPosition} onChange={(stickyLockPosition) => setClient({ stickyLockPosition })} />
+				<Checkbox label="Fast recenter after calibration or dither" checked={client.fastRecenter ?? defaults.fastRecenter} onChange={(fastRecenter) => setClient({ fastRecenter })} />
+				<Checkbox label="Stop guiding when the mount slews" checked={guiding.stopGuidingOnSlew ?? true} onChange={(stopGuidingOnSlew) => set({ stopGuidingOnSlew })} />
+				<Checkbox label="Subtract a Calibration Library dark" checked={guiding.dark !== undefined} onChange={(on) => set({ dark: on ? {} : undefined })} />
+			</div>
+			<SectionHeading className="pt-2">Calibration</SectionHeading>
+			<div className={GRID}>
+				<NumberInput label="Calibration step" suffix="ms" value={calibration.raPulse ?? defaults.calibrationPulse} min={1} max={10000} step={50} onChange={(pulse) => set({ calibration: { ...calibration, raPulse: pulse, decPulse: pulse } })} />
+			</div>
+			<div className="flex flex-col gap-1">
+				<Checkbox label="Restore a saved calibration that matches" checked={policy.autoRestore} onChange={(autoRestore) => set({ calibrationPolicy: { ...policy, autoRestore } })} />
+				<Checkbox label="Calibrate again on every start" checked={policy.recalibrateOnEveryStart} onChange={(recalibrateOnEveryStart) => set({ calibrationPolicy: { ...policy, recalibrateOnEveryStart } })} />
+				<Checkbox label="Declination compensation" checked={client.declinationCompensation ?? defaults.declinationCompensation} onChange={(declinationCompensation) => setClient({ declinationCompensation })} />
+				<Checkbox label="Assume DEC orthogonal to RA" checked={calibration.assumeDecOrthogonalToRa ?? defaults.assumeDecOrthogonalToRa} onChange={(assumeDecOrthogonalToRa) => set({ calibration: { ...calibration, assumeDecOrthogonalToRa } })} />
+				<Checkbox label="Reverse DEC output after a meridian flip" checked={client.reverseDecOutputAfterMeridianFlip ?? defaults.reverseDecOutputAfterMeridianFlip} onChange={(reverseDecOutputAfterMeridianFlip) => setClient({ reverseDecOutputAfterMeridianFlip })} />
+			</div>
+			<SectionHeading className="pt-2">Guide algorithm</SectionHeading>
+			<div className={GRID}>
+				<NumberInput label="RA aggressiveness" value={guider.aggressivenessRA ?? defaults.aggressivenessRA} min={0} max={1} step={0.05} onChange={(aggressivenessRA) => setGuider({ aggressivenessRA })} />
+				<NumberInput label="DEC aggressiveness" value={guider.aggressivenessDEC ?? defaults.aggressivenessDEC} min={0} max={1} step={0.05} onChange={(aggressivenessDEC) => setGuider({ aggressivenessDEC })} />
+				<NumberInput label="RA max pulse" suffix="ms" value={guider.maxPulseMsRA ?? defaults.maximumPulseRA} min={1} max={10000} step={100} onChange={(maxPulseMsRA) => setGuider({ maxPulseMsRA })} />
+				<NumberInput label="DEC max pulse" suffix="ms" value={guider.maxPulseMsDEC ?? defaults.maximumPulseDEC} min={1} max={10000} step={100} onChange={(maxPulseMsDEC) => setGuider({ maxPulseMsDEC })} />
+			</div>
+			<BacklashFields compensation={guider.decBacklashCompensation ?? { mode: 'off' }} onChange={(decBacklashCompensation) => setGuider({ decBacklashCompensation })} />
+			<SectionHeading className="pt-2">Settle</SectionHeading>
+			<div className={GRID}>
+				<NumberInput label="Settle within" suffix="px" value={guiding.settle.pixels} min={0.1} max={50} step={0.1} onChange={(pixels) => set({ settle: { ...guiding.settle, pixels } })} />
+				<NumberInput label="Settle for" suffix="s" value={guiding.settle.time} min={0} max={600} onChange={(time) => set({ settle: { ...guiding.settle, time } })} />
+				<NumberInput label="Settle timeout" suffix="s" value={guiding.settle.timeout} min={1} max={3600} step={5} onChange={(timeout) => set({ settle: { ...guiding.settle, timeout } })} />
+			</div>
+			<SectionHeading className="pt-2">Camera</SectionHeading>
+			<FrameFields capture={guiding.camera} onChange={(patch) => set({ camera: { ...guiding.camera, ...patch } })} />
+			<SectionHeading className="pt-2">Watchdog</SectionHeading>
+			<WatchdogFields watchdog={guiding.watchdog} onChange={(watchdog) => set({ watchdog })} />
+			{guiding.detection && (
+				<>
+					<SectionHeading className="pt-2">Star detection</SectionHeading>
+					<div className={NOTED_GRID}>
+						<DetectorSettingsControls request={{ ...detection, detector: guiding.detection }} onChange={(request) => set({ detection: request.detector })} />
+					</div>
+				</>
+			)}
+		</CollapsibleSection>
+	)
+}
+
+interface BacklashFieldsProps {
+	readonly compensation: Backlash
+	readonly onChange: (compensation: Backlash) => void
+}
+
+// DEC backlash compensation of guiding: off, or adaptive with its initial estimate and its largest compensation
+// (milliseconds) and its adaptation rate. Turned off, the fields keep its last values, which turning it on again restores.
+function BacklashFields({ compensation, onChange }: BacklashFieldsProps) {
+	const [last, setLast] = useState<AdaptiveBacklash>(compensation.mode === 'adaptive' ? compensation : BACKLASH_DEFAULTS)
+	const shown = compensation.mode === 'adaptive' ? compensation : last
+	const off = compensation.mode === 'off'
+
+	// Keeps the last adaptive compensation set, here or elsewhere, such as by Copy from profile.
+	useEffect(() => {
+		if (compensation.mode === 'adaptive') setLast(compensation)
+	}, [compensation])
+
+	return (
+		<div className={GRID}>
+			<SegmentedControl label="DEC backlash" options={['off', 'adaptive'] as const} value={compensation.mode} format={(mode) => (mode === 'off' ? 'Off' : 'Adaptive')} onChange={(mode) => onChange(mode === 'off' ? { mode: 'off' } : last)} />
+			<NumberInput label="Initial backlash" suffix="ms" value={shown.initialMs} min={0} max={shown.maxCompensationMs} step={50} disabled={off} onChange={(initialMs) => onChange({ ...shown, initialMs })} />
+			<NumberInput label="Largest compensation" suffix="ms" value={shown.maxCompensationMs} min={0} max={10000} step={50} disabled={off} onChange={(maxCompensationMs) => onChange({ ...shown, maxCompensationMs, initialMs: Math.min(shown.initialMs, maxCompensationMs) })} />
+			<NumberInput label="Adaptation rate" value={shown.adaptationRate} min={0} max={1} step={0.05} disabled={off} onChange={(adaptationRate) => onChange({ ...shown, adaptationRate })} />
+		</div>
+	)
+}
+
+interface WatchdogFieldsProps {
+	// Thresholds of the criteria that apply; absent when none does.
+	readonly watchdog?: Watchdog
+	readonly onChange: (watchdog: Watchdog | undefined) => void
+}
+
+// Criteria of the guiding watchdog, each a checkbox checked while it applies and its thresholds: no guide data for seconds,
+// an error above arcseconds held for seconds, an RMS above arcseconds, a star mass below a percent of its reference, and
+// at least a percent of the latest frames lost. Unchecked, a criterion keeps its last thresholds, which checking it again
+// restores.
+function WatchdogFields({ watchdog = {}, onChange }: WatchdogFieldsProps) {
+	const [last, setLast] = useState<Required<Watchdog>>({ ...WATCHDOG_DEFAULTS, ...watchdog })
+	const shown: Required<Watchdog> = { ...last, ...watchdog }
+	const key = JSON.stringify(watchdog)
+
+	// Keeps the last thresholds of every criterion set, here or elsewhere, such as by Copy from profile.
+	useEffect(() => {
+		setLast((previous) => ({ ...previous, ...watchdog }))
+	}, [key])
+
+	// Turns a criterion on with its last thresholds, or off; the watchdog is absent once no criterion applies.
+	function toggle(criterion: keyof Watchdog, on: boolean) {
+		const pick = <K extends keyof Watchdog>(name: K) => (name === criterion ? (on ? shown[name] : undefined) : watchdog[name])
+		const noData = pick('noData')
+		const error = pick('error')
+		const rms = pick('rms')
+		const starMass = pick('starMass')
+		const lostFrames = pick('lostFrames')
+		const next: Watchdog = { ...(noData && { noData }), ...(error && { error }), ...(rms && { rms }), ...(starMass && { starMass }), ...(lostFrames && { lostFrames }) }
+		onChange(Object.keys(next).length > 0 ? next : undefined)
+	}
+
+	return (
+		<div className="flex flex-col gap-2">
+			<WatchdogCriterion label="Warn without guide data" on={watchdog.noData !== undefined} onToggle={(on) => toggle('noData', on)}>
+				<NumberInput label="No frame for" suffix="s" value={shown.noData.seconds} min={5} max={3600} step={5} disabled={watchdog.noData === undefined} onChange={(seconds) => onChange({ ...watchdog, noData: { seconds } })} />
+			</WatchdogCriterion>
+			<WatchdogCriterion label="Warn on a large error" on={watchdog.error !== undefined} onToggle={(on) => toggle('error', on)}>
+				<NumberInput label="Error above" suffix="″" value={shown.error.arcseconds} min={0.1} max={60} step={0.1} disabled={watchdog.error === undefined} onChange={(arcseconds) => onChange({ ...watchdog, error: { ...shown.error, arcseconds } })} />
+				<NumberInput label="Held for" suffix="s" value={shown.error.seconds} min={1} max={3600} step={5} disabled={watchdog.error === undefined} onChange={(seconds) => onChange({ ...watchdog, error: { ...shown.error, seconds } })} />
+			</WatchdogCriterion>
+			<WatchdogCriterion label="Warn on a high RMS" on={watchdog.rms !== undefined} onToggle={(on) => toggle('rms', on)}>
+				<NumberInput label="RMS above" suffix="″" value={shown.rms.arcseconds} min={0.1} max={60} step={0.1} disabled={watchdog.rms === undefined} onChange={(arcseconds) => onChange({ ...watchdog, rms: { arcseconds } })} />
+			</WatchdogCriterion>
+			<WatchdogCriterion label="Warn on a star mass drop" on={watchdog.starMass !== undefined} onToggle={(on) => toggle('starMass', on)}>
+				<NumberInput label="Mass below" suffix="%" value={shown.starMass.percent} min={1} max={99} step={5} disabled={watchdog.starMass === undefined} onChange={(percent) => onChange({ ...watchdog, starMass: { percent } })} />
+			</WatchdogCriterion>
+			<WatchdogCriterion label="Warn on lost frames" on={watchdog.lostFrames !== undefined} onToggle={(on) => toggle('lostFrames', on)}>
+				<NumberInput label="Lost at least" suffix="%" value={shown.lostFrames.percent} min={1} max={100} step={5} disabled={watchdog.lostFrames === undefined} onChange={(percent) => onChange({ ...watchdog, lostFrames: { ...shown.lostFrames, percent } })} />
+				<NumberInput label="Of the last" suffix="frames" value={shown.lostFrames.frames} min={2} max={500} disabled={watchdog.lostFrames === undefined} onChange={(frames) => onChange({ ...watchdog, lostFrames: { ...shown.lostFrames, frames } })} />
+			</WatchdogCriterion>
+		</div>
+	)
+}
+
+// A criterion of the watchdog: its checkbox and, beside it, its thresholds.
+function WatchdogCriterion({ label, on, onToggle, children }: { readonly label: string; readonly on: boolean; readonly onToggle: (on: boolean) => void; readonly children: ReactNode }) {
+	return (
+		<div className="flex flex-col gap-1">
+			<Checkbox label={label} checked={on} onChange={onToggle} />
+			<div className={WIDE_GRID}>{children}</div>
+		</div>
+	)
+}
+
+interface DitherSectionProps extends SectionProps {
+	// Ref of the section, which a remedy of the Run panel scrolls into view.
+	readonly sectionRef: Ref<HTMLDetailsElement>
+	// Returns the dither of each kind from the forms of the active profile, which choosing a kind takes.
+	readonly ditherVariants: () => Readonly<Record<DitherKind, SequencerDither>>
+}
+
+// Dithering of a plan: whether it dithers between light frames, by which way, every how many frames, and the settings of
+// that way: through guiding, its size in guide pixels (or arcseconds), whether it moves RA only, and the settle it waits
+// for; by moving the mount, its size in arcseconds, pattern, mechanical settle, and RA only, and for guide pulses the
+// direction of each axis and the longest pulse.
+function DitherSection({ plan, onChange, sectionRef, ditherVariants }: DitherSectionProps) {
+	const { triggers, settings } = plan
+	const { dither } = settings
+	const set = (next: SequencerDither) => onChange({ ...plan, settings: { ...settings, dither: next } })
+	const summary = triggers.dither ? `Every ${dither.everyFrames} frames, ${DITHER_LABELS[ditherKind(dither)].toLowerCase()}` : 'Off'
+
+	return (
+		<CollapsibleSection ref={sectionRef} className="scroll-mt-2" id="sequencer.dither" title="Dither" heading="h2" summary={summary} defaultOpen={false}>
+			<Checkbox label="Dither between light frames" checked={triggers.dither} onChange={(on) => onChange({ ...plan, triggers: { ...triggers, dither: on } })} />
+			{triggers.dither && (
+				<>
+					<div className={WIDE_GRID}>
+						<Select label="Dither by" options={['guided', 'slew', 'pulse'] as const} value={ditherKind(dither)} format={(kind) => DITHER_LABELS[kind]} onChange={(kind) => set({ ...ditherVariants()[kind], everyFrames: dither.everyFrames })} />
+						<NumberInput label="Dither every" suffix="frames" value={dither.everyFrames} min={1} max={1000} onChange={(everyFrames) => set({ ...dither, everyFrames })} />
+						{dither.method === 'guided' ? (
+							dither.amount.unit === 'guidePixel' ? (
+								<NumberInput label="Amount" suffix="px" value={dither.amount.value} min={0.1} max={100} step={0.5} onChange={(value) => set({ ...dither, amount: { ...dither.amount, value } })} />
+							) : (
+								<NumberInput label="Amount" suffix="″" value={dither.amount.value * RAD2DEG * 3600} min={0.1} max={120} step={0.5} onChange={(arcseconds) => set({ ...dither, amount: { ...dither.amount, value: (arcseconds / 3600) * DEG2RAD } })} />
+							)
+						) : (
+							<>
+								<NumberInput label="Amount" suffix="″" value={dither.amount} min={0.1} max={120} onChange={(amount) => set({ ...dither, amount })} />
+								<Select label="Pattern" options={PATTERNS} value={dither.pattern} format={(pattern) => PATTERN_LABELS[pattern]} onChange={(pattern) => set({ ...dither, pattern })} />
+								<NumberInput label="Settle" suffix="s" value={dither.settleTime} min={0} max={120} onChange={(settleTime) => set({ ...dither, settleTime })} />
+							</>
+						)}
+						{dither.method === 'guided' && (
+							<>
+								<NumberInput label="Settle within" suffix="px" value={dither.settle.pixels} min={0.1} max={50} step={0.1} onChange={(pixels) => set({ ...dither, settle: { ...dither.settle, pixels } })} />
+								<NumberInput label="Settle for" suffix="s" value={dither.settle.time} min={0} max={600} onChange={(time) => set({ ...dither, settle: { ...dither.settle, time } })} />
+								<NumberInput label="Settle timeout" suffix="s" value={dither.settle.timeout} min={1} max={3600} step={5} onChange={(timeout) => set({ ...dither, settle: { ...dither.settle, timeout } })} />
+							</>
+						)}
+						{dither.method === 'mount' && dither.movement === 'pulse' && (
+							<>
+								<Select label="+RA pulse" options={['EAST', 'WEST'] as const} value={dither.rightAscensionDirection} format={directionLabel} onChange={(rightAscensionDirection) => set({ ...dither, rightAscensionDirection })} />
+								<Select label="+DEC pulse" options={['NORTH', 'SOUTH'] as const} value={dither.declinationDirection} format={directionLabel} onChange={(declinationDirection) => set({ ...dither, declinationDirection })} />
+								<NumberInput label="Max pulse" suffix="ms" value={dither.maxPulseDuration} min={1} max={10000} step={100} onChange={(maxPulseDuration) => set({ ...dither, maxPulseDuration })} />
+							</>
+						)}
+					</div>
+					<Checkbox label="Dither in RA only" checked={dither.raOnly} onChange={(raOnly) => set({ ...dither, raOnly })} />
+				</>
+			)}
+		</CollapsibleSection>
+	)
+}
+
+// Returns a guide direction in words, such as "East".
+function directionLabel(direction: string) {
+	return direction.charAt(0) + direction.slice(1).toLowerCase()
+}
+
+interface FrameFieldsProps {
+	// Camera settings, with the exposure of the frames when the tool sets one here (not guiding, whose exposure is its own).
+	readonly capture: CameraFields & { readonly exposureTime?: number }
+	// Camera whose ranges bound the gain and offset and whose readout modes are offered; absent for one not known here,
+	// such as the guide camera.
+	readonly camera?: PlanCamera
+	// Receives the fields changed.
+	readonly onChange: (patch: Partial<FrameSettings>) => void
+}
+
+// Camera settings of the frames of a tool: exposure (seconds) when it has one here, gain and offset (camera units),
+// binning (both axes), readout mode, and an optional subframe in unbinned sensor pixels.
 function FrameFields({ capture, camera, onChange }: FrameFieldsProps) {
-	const edit = (patch: Partial<FrameSettings>) => onChange({ ...capture, ...patch })
+	const edit = onChange
 
 	return (
 		<>
 			<div className={GRID}>
-				<NumberInput label="Exposure" suffix="s" value={capture.exposureTime} min={0.001} max={3600} step={0.01} onChange={(exposureTime) => edit({ exposureTime })} />
-				<NumberInput label="Gain" value={capture.gain} min={camera.gain?.min ?? 0} max={camera.gain?.max ?? 100000} onChange={(gain) => edit({ gain })} />
-				<NumberInput label="Offset" value={capture.offset} min={camera.offset?.min ?? 0} max={camera.offset?.max ?? 100000} onChange={(offset) => edit({ offset })} />
+				{capture.exposureTime !== undefined && <NumberInput label="Exposure" suffix="s" value={capture.exposureTime} min={0.001} max={3600} step={0.01} onChange={(exposureTime) => edit({ exposureTime })} />}
+				<NumberInput label="Gain" value={capture.gain} min={camera?.gain?.min ?? 0} max={camera?.gain?.max ?? 100000} onChange={(gain) => edit({ gain })} />
+				<NumberInput label="Offset" value={capture.offset} min={camera?.offset?.min ?? 0} max={camera?.offset?.max ?? 100000} onChange={(offset) => edit({ offset })} />
 				<NumberInput label="Bin" value={capture.binX} min={1} max={16} onChange={(bin) => edit({ binX: bin, binY: bin })} />
-				<ReadoutChoice value={capture.frameFormat} formats={camera.formats} onChange={(frameFormat) => edit({ frameFormat })} />
+				<ReadoutChoice value={capture.frameFormat} formats={camera?.formats} onChange={(frameFormat) => edit({ frameFormat })} />
 			</div>
 			<Checkbox label="Subframe" checked={capture.subframe} onChange={(subframe) => edit({ subframe })} />
 			{capture.subframe && (

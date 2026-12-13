@@ -23,8 +23,13 @@ const stepButtonClassName =
 	'flex flex-[0_0_38px] cursor-pointer items-center justify-center border border-line-200 bg-base-300 p-0 text-base leading-none text-ink-100 transition-colors duration-150 not-disabled:hover:bg-accent-subtle not-disabled:hover:text-accent disabled:cursor-not-allowed disabled:bg-base-200 disabled:text-ink-300'
 
 // Look of the text field between the step buttons: square corners against the buttons, centered tabular figures,
-// raised while focused so its focus ring is drawn over the buttons.
-export const stepperInputClassName = cn(inputClassName, 'relative flex-1 rounded-none text-center tabular-nums focus:z-1')
+// raised while focused so its focus ring is drawn over the buttons; disabled, the background of the disabled buttons, so
+// the field reads as one with them.
+export const stepperInputClassName = cn(inputClassName, 'relative flex-1 rounded-none text-center tabular-nums focus:z-1 disabled:bg-base-200')
+
+// Look of the step buttons of a field that is disabled as a whole: the quiet border of a disabled text field, so the
+// buttons and the field between them read as one disabled control.
+const disabledFrameButtonClassName = 'border-line-100'
 
 // Props of the frame of a numeric field.
 export interface StepperFrameProps {
@@ -38,19 +43,21 @@ export interface StepperFrameProps {
 	readonly onIncrease: () => void
 	// Text field and its unit suffix, between the buttons.
 	readonly children: ReactNode
+	// Whether the whole field is disabled, which gives the buttons the border of the disabled text field; false by default.
+	readonly disabled?: boolean
 }
 
 // Frame of a numeric field: the − and + step buttons around its text field, kept out of the Tab order since the arrow
 // keys step the field.
 // Shared by NumberInput and the fields that keep their text as typed, such as the Calculator's.
-export function StepperFrame({ decreaseDisabled, increaseDisabled, onDecrease, onIncrease, children }: StepperFrameProps) {
+export function StepperFrame({ decreaseDisabled, increaseDisabled, onDecrease, onIncrease, children, disabled = false }: StepperFrameProps) {
 	return (
 		<div className="flex h-9.5 items-stretch">
-			<button type="button" tabIndex={-1} title="Decrease" disabled={decreaseDisabled} onClick={onDecrease} className={cn(stepButtonClassName, 'rounded-l-sm border-r-0')}>
+			<button type="button" tabIndex={-1} title="Decrease" disabled={decreaseDisabled} onClick={onDecrease} className={cn(stepButtonClassName, 'rounded-l-sm border-r-0', disabled && disabledFrameButtonClassName)}>
 				−
 			</button>
 			<div className="relative flex min-w-0 flex-1">{children}</div>
-			<button type="button" tabIndex={-1} title="Increase" disabled={increaseDisabled} onClick={onIncrease} className={cn(stepButtonClassName, 'rounded-r-sm border-l-0')}>
+			<button type="button" tabIndex={-1} title="Increase" disabled={increaseDisabled} onClick={onIncrease} className={cn(stepButtonClassName, 'rounded-r-sm border-l-0', disabled && disabledFrameButtonClassName)}>
 				+
 			</button>
 		</div>
@@ -72,7 +79,7 @@ export function NumberInput({ label, value, onChange, min, max, step = 1, classN
 
 	return (
 		<Field label={label} htmlFor={id} className={className}>
-			<StepperFrame decreaseDisabled={!!disabled || (min !== undefined && value <= min)} increaseDisabled={!!disabled || (max !== undefined && value >= max)} onDecrease={() => commit(value - step)} onIncrease={() => commit(value + step)}>
+			<StepperFrame disabled={disabled} decreaseDisabled={!!disabled || (min !== undefined && value <= min)} increaseDisabled={!!disabled || (max !== undefined && value >= max)} onDecrease={() => commit(value - step)} onIncrease={() => commit(value + step)}>
 				<input
 					id={id}
 					type="text"

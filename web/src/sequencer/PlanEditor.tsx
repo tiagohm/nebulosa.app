@@ -728,7 +728,7 @@ function TargetDetail({ target, onChange, plan, onPlanChange, filters, highlight
 			<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
 				<NumberField label="Minimum altitude" suffix="°" fallback={30} value={window.minimumAltitude === undefined ? undefined : window.minimumAltitude * RAD2DEG} min={0} max={89} onChange={(value) => onChange({ window: { ...window, minimumAltitude: value === undefined ? undefined : value * DEG2RAD } })} />
 				<NumberField
-					label="Image with the Sun below"
+					label="With the Sun below"
 					suffix="°"
 					fallback={-18}
 					value={window.maximumSunAltitude === undefined ? undefined : window.maximumSunAltitude * RAD2DEG}

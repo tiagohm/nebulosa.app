@@ -99,6 +99,10 @@ function hourTicks(start: number, end: number, zone: string, step: number): { re
 	return ticks
 }
 
+// Classes of the line of the instant a run starts its night, in the timeline and in its legend: 1 px wide, dashed 2 px on
+// and 2 px off, drawn as a gradient since a dashed border as short as the legend's sample reads as a solid line.
+const START_LINE = 'w-px bg-[repeating-linear-gradient(to_bottom,var(--color-ink-200)_0_2px,transparent_2px_4px)]'
+
 // Classes of the window of a lane, by how a run sees its target.
 const LANE_FILL: Readonly<Record<NonNullable<TimelineLane['state']>, string>> = {
 	planned: 'bg-ink-300',
@@ -192,7 +196,7 @@ export function NightTimeline({ windows, lanes, zone, now, startAt, onSelect, ch
 								) : (
 									<span className="absolute inset-y-0 left-1.5 flex items-center text-warning">No window</span>
 								)}
-								{inside(startAt) && <span className="absolute inset-y-0 border-l border-dashed border-ink-200" style={{ left: `${at(startAt)}%` }} />}
+								{inside(startAt) && <span className={cn('absolute inset-y-0', START_LINE)} style={{ left: `${at(startAt)}%` }} />}
 								{inside(now) && <span className="absolute inset-y-0 w-px bg-ink-100" style={{ left: `${at(now)}%` }} />}
 							</Track>
 						</Fragment>
@@ -205,7 +209,7 @@ export function NightTimeline({ windows, lanes, zone, now, startAt, onSelect, ch
 				{lanes.some((lane) => lane.state === 'current') && <LegendMark className="h-3 w-3 bg-accent">imaging now</LegendMark>}
 				<LegendMark className="h-3 w-3 bg-line-200">daylight</LegendMark>
 				<LegendMark className="h-3 w-3 bg-base-300">twilight</LegendMark>
-				{inside(startAt) && <LegendMark className="h-3 w-0 border-l border-dashed border-ink-200">start {formatClockTime(startAt, zone)}</LegendMark>}
+				{inside(startAt) && <LegendMark className={cn('h-3 rounded-none', START_LINE)}>start {formatClockTime(startAt, zone)}</LegendMark>}
 				{inside(now) && <LegendMark className="h-3 w-px bg-ink-100">now {formatClockTime(now, zone)}</LegendMark>}
 			</div>
 			<p className="m-0 text-pretty text-ink-300">{sky}</p>

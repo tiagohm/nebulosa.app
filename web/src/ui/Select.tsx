@@ -59,15 +59,17 @@ function visibleRange(element: HTMLElement): { top: number; bottom: number } {
 	return { top, bottom }
 }
 
-// Side and room of the list a trigger opens: above it when there is less than 280 px below it and more above, and the
-// height available on that side, in pixels, less the 4 px gap and a small margin, never below about three options.
-export function listPlacement(trigger: HTMLElement): { readonly up: boolean; readonly room: number } {
+// Side and room of the list a trigger opens: above it when there is less than 280 px below it and more above; the height
+// available on that side, in pixels, less the 4 px gap and a small margin (available, which may be negative where a
+// clipping ancestor ends at the trigger, such as a table of one row), and the same never below about three options (room).
+export function listPlacement(trigger: HTMLElement): { readonly up: boolean; readonly room: number; readonly available: number } {
 	const rect = trigger.getBoundingClientRect()
 	const range = visibleRange(trigger)
 	const below = range.bottom - rect.bottom
 	const above = rect.top - range.top
 	const up = below < 280 && above > below
-	return { up, room: Math.max(120, (up ? above : below) - 12) }
+	const available = (up ? above : below) - 12
+	return { up, room: Math.max(120, available), available }
 }
 
 // Select-only combobox (WAI-ARIA) with a custom listbox, so the open list matches the theme. Where the scrolling frame
@@ -94,7 +96,7 @@ export function Select<T extends string>({ label, options, value, onChange, clas
 			const placement = listPlacement(trigger)
 			const wanted = Math.min(LIST_MAX_HEIGHT, options.length * OPTION_HEIGHT + 8)
 
-			if (placement.room >= wanted) {
+			if (placement.available >= wanted) {
 				setUp(placement.up)
 				setRoom(placement.room)
 				setLifted(undefined)

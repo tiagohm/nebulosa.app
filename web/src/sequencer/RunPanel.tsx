@@ -8,6 +8,8 @@ import { useWatchedDevices } from '../equipment/useEquipment'
 import { formatClockTime, formatSpan, formatTimeUntil, formatZonedDateTime } from '../format'
 import { useActiveSite, useActiveTimeZone } from '../location/useLocation'
 import { activeProfile, activeSetup, profileState } from '../profile/profile'
+import { type PanelAction, panelActionReason } from '../shell/panelActionLayout'
+import { PanelActions } from '../shell/PanelActions'
 import { navigate, routeState } from '../shell/route'
 import { safetyState } from '../tools/safety/safety'
 import { Alert } from '../ui/Alert'
@@ -349,8 +351,15 @@ function StartForm({ detail, saving, timeline, onShowTarget, onShowSection, onWa
 		return issue.targetId === undefined ? [] : [{ label: issue.blockId === undefined ? 'Show the target' : 'Show the block', run: () => onShowTarget(issue.targetId!, issue.blockId) }]
 	}
 
+	// Check again and Start, in the header of the panel, so they stay in sight above a long list of problems.
+	const actions: PanelAction[] = [
+		{ id: 'check', icon: 'check', label: 'Check again', primary: true, disabled: blocked !== undefined || checking, reason: panelActionReason(blocked ?? (checking ? 'Checking the plan' : undefined)), onClick: () => void validate() },
+		{ id: 'start', icon: 'play', label: 'Start', primary: true, disabled: starting || startBlocked !== undefined, reason: panelActionReason(startBlocked), onClick: () => void start() },
+	]
+
 	return (
 		<div className="flex flex-col gap-4">
+			<PanelActions actions={actions} />
 			<DataList>
 				<DataRow label="Profile">{profile.name}</DataRow>
 				<DataRow label="Site">{site?.name ?? 'None'}</DataRow>
@@ -364,18 +373,6 @@ function StartForm({ detail, saving, timeline, onShowTarget, onShowSection, onWa
 				acknowledged={acknowledged}
 				onAcknowledge={(acknowledgement, on) => setAcknowledged(on ? [...new Set([...acknowledged, acknowledgement])] : acknowledged.filter((each) => each !== acknowledgement))}
 				remedyActions={remedyActions}
-				actions={
-					<div className="flex flex-wrap gap-2">
-						{refused && !blocked && (
-							<Button variant="secondary" disabled={checking} onClick={() => void validate()}>
-								Check again
-							</Button>
-						)}
-						<Button variant="primary" onClick={() => void start()} disabled={starting || startBlocked !== undefined} title={startBlocked}>
-							Start
-						</Button>
-					</div>
-				}
 			>
 				{error && <Alert tone="danger">{error}</Alert>}
 			</ValidationReport>
@@ -495,8 +492,6 @@ interface ValidationReportProps {
 	readonly onAcknowledge: (acknowledgement: SequencerAcknowledgement, on: boolean) => void
 	// Button of the remedy of a problem, when it has one.
 	readonly remedyActions: (issue: SequencerIssue) => readonly RemedyAction[]
-	// Start, and Check again while refused, beside the verdict, so they stay in sight above a long list of problems.
-	readonly actions: ReactNode
 	// Notes of the start under the verdict, such as why it failed.
 	readonly children?: ReactNode
 }
@@ -523,7 +518,7 @@ function shownIssues(report: SequencerValidationReport): ShownIssue[] {
 // does not, each with the buttons of its remedy (its remedy in words only when no button answers it) and the
 // acknowledgement it asks for, the devices not ready gathered into one; and the acknowledgements given, so they can be
 // taken back.
-export function ValidationReport({ received, checking, zone, saving, acknowledged, onAcknowledge, remedyActions, actions, children }: ValidationReportProps) {
+export function ValidationReport({ received, checking, zone, saving, acknowledged, onAcknowledge, remedyActions, children }: ValidationReportProps) {
 	const report = received?.report
 	const ready = report !== undefined && report.errors.length === 0
 	const issues = report ? shownIssues(report) : []
@@ -532,12 +527,9 @@ export function ValidationReport({ received, checking, zone, saving, acknowledge
 
 	return (
 		<div className="flex flex-col gap-2">
-			<div className="flex flex-wrap items-center justify-between gap-2">
-				<div className="flex items-center gap-2">
-					{received ? <StatusBadge tone={saving ? 'neutral' : ready ? 'success' : 'danger'} label={ready ? 'Ready' : received.source === 'start' ? 'Refused' : 'Not ready'} /> : <StatusBadge tone="muted" label="Checking" />}
-					{received && <span className="text-xs text-ink-300 tabular-nums">{checking ? 'Checking…' : formatClockTime(received.at, zone)}</span>}
-				</div>
-				{actions}
+			<div className="flex items-center gap-2">
+				{received ? <StatusBadge tone={saving ? 'neutral' : ready ? 'success' : 'danger'} label={ready ? 'Ready' : received.source === 'start' ? 'Refused' : 'Not ready'} /> : <StatusBadge tone="muted" label="Checking" />}
+				{received && <span className="text-xs text-ink-300 tabular-nums">{checking ? 'Checking…' : formatClockTime(received.at, zone)}</span>}
 			</div>
 			{children}
 			{issues.map(({ issue, error, gathered }, index) => {

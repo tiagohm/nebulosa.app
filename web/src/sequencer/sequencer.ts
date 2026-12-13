@@ -339,16 +339,6 @@ export function lastRunOf(state: Pick<SequencerState, 'runs'> & { readonly histo
 // Start that the report refused.
 export type ReportSource = 'validate' | 'start'
 
-// Returns the heading of a validation report in words, beside the badge that says whether the plan can start: what
-// produced it, the time of day it came (in the clock text given), and how many problems and warnings are listed (the
-// devices not ready gathered into one), such as
-// "Start refused at 20:04 · 3 problems, 1 warning" or "Checked at 20:04".
-export function reportHeading({ errors, warnings }: { readonly errors: number; readonly warnings: number }, source: ReportSource, clock: string) {
-	const counts = [errors > 0 && `${errors} ${errors === 1 ? 'problem' : 'problems'}`, warnings > 0 && `${warnings} ${warnings === 1 ? 'warning' : 'warnings'}`].filter(Boolean).join(', ')
-	if (errors > 0 && source === 'start') return `Start refused at ${clock} · ${counts}`
-	return counts ? `Checked at ${clock} · ${counts}` : `Checked at ${clock}`
-}
-
 // Returns a length of a night, such as an exposure total or a window, in seconds: as formatDuration below 10 min, then in
 // whole minutes ("50 min") and hours and minutes ("1 h 40 min"), the seconds no longer meaning anything at that scale.
 export function formatNightDuration(seconds: number) {

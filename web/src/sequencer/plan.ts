@@ -210,16 +210,6 @@ export function windowKey(plan: Pick<SequencerPlan, 'targets' | 'start'>) {
 	return JSON.stringify([plan.start.waitUntil ?? null, plan.targets.map((target) => [target.id, target.enabled, target.rightAscension, target.declination, target.window, target.onArrival, target.blocks.map((block) => [block.id, block.enabled, block.count, block.exposure, block.batch])])])
 }
 
-// Returns the instant (Unix milliseconds) a run of a plan started at now would open the dome, the roof, or the cover with
-// the Sun up, or undefined when it opens nothing or the Sun is down by then: the run opens them once its wait is over,
-// at startAt, or at once without a wait.
-export function sunUpOpening(start: Pick<SequencerPlan['start'], 'openDome' | 'openCover'>, windows: Pick<SequencerNightWindows, 'startAt' | 'sunset' | 'sunrise'>, now: number) {
-	if (!start.openDome && !start.openCover) return undefined
-	const at = windows.startAt ?? now
-	const up = (windows.sunset !== undefined && at < windows.sunset) || (windows.sunrise !== undefined && at >= windows.sunrise)
-	return up ? at : undefined
-}
-
 // Returns the settings of a plan copied from the profile that the editor does not edit, in words, by the section they
 // belong to, so the operator can read what the night will do: how a dither moves and settles, how guiding settles and is
 // watched, how centering solves, the format of the frames, and how the camera cools and warms.
@@ -284,28 +274,6 @@ export function strictAngle(text: string, hours: boolean): number | undefined {
 	const parsed = parseAngle(trimmed, { isHour: hours })
 	if (parsed === undefined || !Number.isFinite(parsed)) return undefined
 	return hours ? ((parsed % TAU) + TAU) % TAU : Math.max(-PIOVERTWO, Math.min(PIOVERTWO, parsed))
-}
-
-// Returns a plan with a target put back at an index of its targets (clamped to their count), such as the undo of its
-// deletion, keeping every other edit since.
-export function restoreTarget(plan: SequencerPlan, target: SequencerTarget, index: number): SequencerPlan {
-	const targets = [...plan.targets]
-	targets.splice(Math.min(index, targets.length), 0, target)
-	return { ...plan, targets }
-}
-
-// Returns a plan with a block put back at an index of the blocks of the target of targetId (clamped to their count), such
-// as the undo of its deletion, keeping every other edit since; unchanged when the target is gone.
-export function restoreBlock(plan: SequencerPlan, targetId: string, block: SequencerBlock, index: number): SequencerPlan {
-	return {
-		...plan,
-		targets: plan.targets.map((target) => {
-			if (target.id !== targetId) return target
-			const blocks = [...target.blocks]
-			blocks.splice(Math.min(index, blocks.length), 0, block)
-			return { ...target, blocks }
-		}),
-	}
 }
 
 // Returns a plan whose blocks of the same filter as a block, in every other target, take its exposure (seconds), count,

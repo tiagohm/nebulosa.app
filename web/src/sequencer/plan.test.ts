@@ -5,8 +5,6 @@ import {
 	leftOpen,
 	copyBlocks,
 	sameFilterBlocks,
-	restoreBlock,
-	restoreTarget,
 	strictAngle,
 	duplicateBlock,
 	duplicatePlan,
@@ -25,7 +23,6 @@ import {
 	removeBlock,
 	removeTarget,
 	startStepsOf,
-	sunUpOpening,
 	updateBlock,
 	updateTarget,
 	windowKey,
@@ -94,13 +91,8 @@ test('the start and the end of a plan are named in the order a run takes them, w
 	expect(endStepsOf({ ...plan, end: { park: true, closeCover: true, closeDome: true, matchedFlats: true, warm: true } })).toEqual(['Park the mount', 'Close the dome or roof', 'Take the flats of the lights', 'Close the cover', 'Warm the camera to 5.0 °C'])
 })
 
-test('a new plan waits for darkness, and an opening with the Sun up is found', () => {
+test('a new plan waits for darkness, and its window key ignores its name', () => {
 	expect(newPlan('Plan', SETTINGS).start.waitUntil?.sunBelow).toBeCloseTo((-12 * Math.PI) / 180)
-	const night = { sunset: 100, sunrise: 900 }
-	expect(sunUpOpening({ openDome: true, openCover: false }, night, 50)).toBe(50)
-	expect(sunUpOpening({ openDome: true, openCover: false }, { ...night, startAt: 200 }, 50)).toBeUndefined()
-	expect(sunUpOpening({ openDome: false, openCover: false }, night, 50)).toBeUndefined()
-	expect(sunUpOpening({ openDome: false, openCover: true }, night, 950)).toBe(950)
 	const plan = insertTarget(newPlan('Plan', SETTINGS), newTarget('A'))
 	const renamed: SequencerPlan = { ...plan, name: 'Renamed' }
 	expect(windowKey(plan)).toBe(windowKey(renamed))
@@ -127,19 +119,6 @@ test('a typed angle counts only when it is wholly one', () => {
 	expect(strictAngle('1 2 3 4', true)).toBeUndefined()
 	expect(strictAngle('12-5', false)).toBeUndefined()
 	expect(strictAngle('', true)).toBeUndefined()
-})
-
-test('restoring a deleted target or block keeps the edits made since', () => {
-	const a = { ...newTarget('A'), blocks: [newBlock('L'), newBlock('R')] }
-	const b = newTarget('B')
-	const plan = { ...newPlan('Plan', SETTINGS), targets: [a, b] }
-	const renamed = { ...removeTarget(plan, a.id), name: 'Renamed' }
-	const back = restoreTarget(renamed, a, 0)
-	expect(back.name).toBe('Renamed')
-	expect(back.targets.map((target) => target.name)).toEqual(['A', 'B'])
-	const withoutBlock = removeBlock(plan, a.id, a.blocks[0].id)
-	expect(restoreBlock({ ...withoutBlock, name: 'Renamed' }, a.id, a.blocks[0], 0).targets[0].blocks.map((block) => block.filter)).toEqual(['L', 'R'])
-	expect(restoreBlock(plan, 'gone', a.blocks[0], 0)).toEqual(plan)
 })
 
 test('a block applies its settings to the blocks of its filter in the other targets', () => {

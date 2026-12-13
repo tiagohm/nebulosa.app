@@ -10,13 +10,13 @@ import { useActiveSite, useActiveTimeZone } from '../location/useLocation'
 import { activeProfile, activeSetup, profileState } from '../profile/profile'
 import { navigate, routeState } from '../shell/route'
 import { safetyState } from '../tools/safety/safety'
+import { Alert } from '../ui/Alert'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { ConfirmButton } from '../ui/ConfirmButton'
 import { DataList, DataRow } from '../ui/DataRow'
 import { LinkButton } from '../ui/LinkButton'
 import { Modal, ModalActions } from '../ui/Modal'
-import { Notice } from '../ui/Notice'
 import { ProgressBar } from '../ui/ProgressBar'
 import { Readout } from '../ui/Readout'
 import { SectionHeading } from '../ui/SectionHeading'
@@ -24,18 +24,17 @@ import { Select } from '../ui/Select'
 import { StatusBadge, TONE_TEXT } from '../ui/StatusBadge'
 import { useNow } from '../useNow'
 import { NightTimeline, type TimelineLane } from './NightTimeline'
-import { endStepsOf, leftOpen, overheadTitle, startStepsOf, sunUpOpening } from './plan'
+import { endStepsOf, overheadTitle, startStepsOf } from './plan'
 import type { PlanField, PlanSection, PlanStepFix } from './PlanEditor'
-import { activeRuns, deviceLines, doesStep, formatNightDuration, GUIDING_LABELS, isLive, latestRunOf, OUTCOME_LABELS, OUTCOME_TONES, type ReportSource, reportHeading, RUN_STATE_LABELS, RUN_STATE_TONES, runBadge, sequencerState, STEP_WORDS, startRun, stopRun, validateRun, clearHistory } from './sequencer'
+import { activeRuns, deviceLines, doesStep, formatNightDuration, GUIDING_LABELS, isLive, latestRunOf, OUTCOME_LABELS, OUTCOME_TONES, type ReportSource, RUN_STATE_LABELS, RUN_STATE_TONES, runBadge, sequencerState, STEP_WORDS, startRun, stopRun, validateRun, clearHistory } from './sequencer'
 import { startRelations } from './start'
 
 // Run panel of the Sequencer, the controls of the runs: before a run, the profile and the site it starts with (the active
 // ones of the tab), Tonight (what a run started now would do: the night as a timeline, unless the editor beside it draws
-// it already, its start, warned when it would open the observatory with the Sun up, each target when a run would image
-// it, in plan order, or that it is not reached, its end, and about when), and the live verdict of the checks of the plan,
-// headed by what produced it and when, with Start under it, then each problem with a button to its remedy or to the part
-// of the plan it is about, the devices not ready gathered into one, and the acknowledgement it asks for; a start accepted
-// shows the run. While the plan runs: what it does (waiting, running, ending), its step with the time a wait has left,
+// it already, its start, each target when a run would image it, in plan order, or that it is not reached, its end, and
+// about when), and the live verdict of the checks of the plan as a badge with the time it came and Start beside it, then
+// one alert per problem or warning with the buttons of its remedy or of the part of the plan it is about, the devices not
+// ready gathered into one, and the acknowledgement it asks for; a start accepted shows the run. While the plan runs: what it does (waiting, running, ending), its step with the time a wait has left,
 // block, and guiding, and Stop, which says what each way of stopping leaves behind, unless the Progress view beside the
 // panel reports them, then Tonight with the target taken now or next and how the ones left ended, and the log. The report
 // of the plan's runs is the Progress view's; the runs of other plans going on show here whole, a selector choosing among
@@ -132,11 +131,10 @@ const SAFE_WAIT_STEP = 300_000
 // Words of what a run left opened or changed, as its report says them.
 const LEFT_WORDS: Readonly<Record<SequencerOpened, string>> = { dome: 'Dome or roof open', cover: 'Cover open', mount: 'Mount unparked', camera: 'Camera cooled' }
 
-// Each acknowledgement a start may need, given for this run only: the problem it answers, the words of its checkbox, and
-// what it accepts, said once it is given and the problem left the report.
-const ACKNOWLEDGEMENTS: Readonly<Record<SequencerAcknowledgement, { readonly code: SequencerIssue['code']; readonly label: string; readonly accepted: string }>> = {
-	noSafetySource: { code: 'noSafetySource', label: 'Run without a safety monitor or weather station', accepted: 'Runs without a safety monitor or weather station' },
-	sunUp: { code: 'sunUpOpening', label: 'Open the observatory in daylight for this run', accepted: 'Opens the observatory with the Sun up' },
+// Each acknowledgement a start may need, given for this run only: the problem it answers and the words of its checkbox.
+const ACKNOWLEDGEMENTS: Readonly<Record<SequencerAcknowledgement, { readonly code: SequencerIssue['code']; readonly label: string }>> = {
+	noSafetySource: { code: 'noSafetySource', label: 'Run without a safety monitor or weather station' },
+	sunUp: { code: 'sunUpOpening', label: 'Open the observatory in daylight for this run' },
 }
 
 // Returns the acknowledgement that answers a problem, if one does.
@@ -357,7 +355,7 @@ function StartForm({ detail, saving, timeline, onShowTarget, onShowSection, onWa
 				<DataRow label="Profile">{profile.name}</DataRow>
 				<DataRow label="Site">{site?.name ?? 'None'}</DataRow>
 			</DataList>
-			{!site && <Notice warning>Choose an observing site in the top bar: the windows of the targets depend on it.</Notice>}
+			{!site && <Alert tone="warning">Choose an observing site in the top bar.</Alert>}
 			<ValidationReport
 				received={received}
 				checking={checking}
@@ -379,7 +377,7 @@ function StartForm({ detail, saving, timeline, onShowTarget, onShowSection, onWa
 					</div>
 				}
 			>
-				{error && <Notice error>{error}</Notice>}
+				{error && <Alert tone="danger">{error}</Alert>}
 			</ValidationReport>
 			<Tonight detail={detail} zone={zone} timeline={timeline} heading={saving ? 'Tonight, as last saved' : 'Tonight'} />
 		</div>
@@ -399,8 +397,7 @@ interface TonightProps {
 }
 
 // What a run of the saved plan does tonight, in the order it does it: the night as a timeline, then its start, with the
-// wait for the night (or for its first target when it opens nothing and waits for nothing), warned when it would open the
-// observatory with the Sun up, each enabled target with when the run would image it, the targets taken in plan order, and
+// wait for the night (or for its first target when it opens nothing and waits for nothing), each enabled target with when the run would image it, the targets taken in plan order, and
 // the time it still needs with the overhead of its frames, or that the targets before it fill its window (or, during a
 // run, the one taken now or next and how the run left the others), and its end, after the last target imaged. Built from
 // the windows of the active site; absent until they are known.
@@ -412,9 +409,6 @@ function Tonight({ detail, zone, timeline, heading = 'Tonight', run }: TonightPr
 	const { plan } = detail
 	const start = startStepsOf(plan, night.startAt === undefined ? undefined : `Wait until ${formatClockTime(night.startAt, zone)}`)
 	const end = endStepsOf(plan)
-	// What the start opens or changes that the end leaves so until Safety or the operator undoes it.
-	const left = leftOpen(plan)
-	const opening = run ? undefined : sunUpOpening(plan.start, night, now)
 	const outcomes = new Map(run?.summary.targets.map((each) => [each.targetId, each]))
 	const waiting = run?.step?.kind === 'wait'
 	const targets = plan.targets.filter((target) => target.enabled)
@@ -443,7 +437,6 @@ function Tonight({ detail, zone, timeline, heading = 'Tonight', run }: TonightPr
 					<span className="text-ink-300">Start · </span>
 					<span className="text-ink-200">{startText}</span>
 				</li>
-				{opening !== undefined && <li className={TONE_TEXT.warning}>Opens the observatory at {formatClockTime(opening, zone)}, with the Sun up</li>}
 				{targets.map((target, index) => {
 					const each = nightOf(target.id)
 					const lane = lanes[index]
@@ -469,7 +462,7 @@ function Tonight({ detail, zone, timeline, heading = 'Tonight', run }: TonightPr
 										: needed === 0
 											? 'Complete'
 											: lane.unreached
-												? `Not reached: the targets before it fill its window, ${formatSpan(window.start, window.end, zone)}`
+												? 'Not reached'
 												: scheduled && `imaged ≈${formatSpan(scheduled.start, scheduled.end, zone)} · ${short ? `needs ${formatNightDuration(needed)}, cut by its window` : `${formatNightDuration(needed)} with overheads`}`}
 								</span>
 							)}
@@ -482,10 +475,8 @@ function Tonight({ detail, zone, timeline, heading = 'Tonight', run }: TonightPr
 						{end.length > 0 ? end.join(' · ') : 'Nothing'}
 						{Number.isFinite(latest) && `, about ${formatClockTime(latest, zone)}`}
 					</span>
-					{left.length > 0 && <span className={TONE_TEXT.warning}>{`, and ${left.join(', ')}`}</span>}
 				</li>
 			</ul>
-			<p className="m-0 text-xs leading-4 text-pretty text-ink-300">{`Times include ${night.overhead} s per frame and each target's arrival.`}</p>
 		</div>
 	)
 }
@@ -510,11 +501,11 @@ interface ValidationReportProps {
 	readonly children?: ReactNode
 }
 
-// A problem of a report as shown: one issue, or the devices of the setup that are not ready, gathered under one remedy.
+// A problem of a report as shown: one issue, or the devices of the setup that are not ready, gathered into one.
 interface ShownIssue {
 	readonly issue: SequencerIssue
 	readonly error: boolean
-	// Messages of the devices gathered in this item, when several issues share its cause and remedy.
+	// Lines of the devices gathered in this item, said instead of its message, when several issues share its cause.
 	readonly gathered?: readonly string[]
 }
 
@@ -523,15 +514,15 @@ interface ShownIssue {
 function shownIssues(report: SequencerValidationReport): ShownIssue[] {
 	const devices = report.errors.filter((issue) => issue.code === 'roleMissing')
 	const others = report.errors.filter((issue) => issue.code !== 'roleMissing')
-	const gathered: ShownIssue[] =
-		devices.length > 1 ? [{ issue: { code: 'roleMissing', message: `${devices.length} devices of the setup are not ready`, remedy: 'Connect them, or assign them in the Equipment Setup' }, error: true, gathered: deviceLines(devices.map((issue) => issue.message)) }] : devices.map((issue) => ({ issue, error: true }))
+	const gathered: ShownIssue[] = devices.length > 1 ? [{ issue: { code: 'roleMissing', message: '' }, error: true, gathered: deviceLines(devices.map((issue) => issue.message)) }] : devices.map((issue) => ({ issue, error: true }))
 	return [...gathered, ...others.map((issue) => ({ issue, error: true })), ...report.warnings.map((issue) => ({ issue, error: false }))]
 }
 
-// Live verdict of the checks of a plan: its word as a headline (Ready, Not ready, or Refused after a Start) with Start
-// beside it, then what produced it, when, and how many problems it found, or that it is checking; the notes of the start;
-// then the problems, which refuse a start, and the warnings, which do not, each group under its heading, each with its
-// remedy and its buttons, the devices not ready gathered into one; and the acknowledgements a start needs.
+// Live verdict of the checks of a plan: its word as a badge (Ready, Not ready, or Refused after a Start) with the time it
+// came, and Start beside it; the notes of the start; then one alert per problem, which refuses a start, or warning, which
+// does not, each with the buttons of its remedy (its remedy in words only when no button answers it) and the
+// acknowledgement it asks for, the devices not ready gathered into one; and the acknowledgements given, so they can be
+// taken back.
 export function ValidationReport({ received, checking, zone, saving, acknowledged, onAcknowledge, remedyActions, actions, children }: ValidationReportProps) {
 	const report = received?.report
 	const ready = report !== undefined && report.errors.length === 0
@@ -541,66 +532,46 @@ export function ValidationReport({ received, checking, zone, saving, acknowledge
 
 	return (
 		<div className="flex flex-col gap-2">
-			<div className="flex flex-col gap-0.5">
-				<div className="flex flex-wrap items-center justify-between gap-2">
-					<span className={cn('text-base leading-6 font-semibold', report && received ? TONE_TEXT[saving ? 'neutral' : ready ? 'success' : 'danger'] : 'text-ink-300')}>
-						{report && received ? (saving ? `${ready ? 'Ready' : 'Not ready'} as last saved` : ready ? 'Ready' : received.source === 'start' ? 'Refused' : 'Not ready') : 'Checking…'}
-					</span>
-					{actions}
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<div className="flex items-center gap-2">
+					{received ? <StatusBadge tone={saving ? 'neutral' : ready ? 'success' : 'danger'} label={ready ? 'Ready' : received.source === 'start' ? 'Refused' : 'Not ready'} /> : <StatusBadge tone="muted" label="Checking" />}
+					{received && <span className="text-xs text-ink-300 tabular-nums">{checking ? 'Checking…' : formatClockTime(received.at, zone)}</span>}
 				</div>
-				{report && received && (
-					<span className="text-sm text-ink-200 tabular-nums">
-						{reportHeading({ errors: issues.filter((each) => each.error).length, warnings: issues.filter((each) => !each.error).length }, received.source, formatClockTime(received.at, zone))}
-						{checking && ' · checking again…'}
-					</span>
-				)}
+				{actions}
 			</div>
 			{children}
-			{(issues.length > 0 || accepted.length > 0) && (
-				<ul className="m-0 flex list-none flex-col gap-2 p-0">
-					{issues.map(({ issue, error, gathered }, index) => {
-						const actions = remedyActions(issue)
-						const acknowledgement = acknowledgementOf(issue.code)
-						// The first problem and the first warning open their group with its heading.
-						const opens = index === 0 || issues[index - 1].error !== error
-						return (
-							<li key={`${issue.code}-${index}`} className="flex flex-col gap-0.5 text-sm leading-5">
-								{opens && <span className={cn('font-medium', error ? TONE_TEXT.danger : TONE_TEXT.warning)}>{error ? 'Problems: the start is refused' : 'Warnings: the start is allowed'}</span>}
-								<span className="text-ink-100">{issue.message}</span>
-								{gathered && (
-									<ul className="m-0 flex list-none flex-col p-0 pl-3 text-ink-200">
-										{gathered.map((message) => (
-											<li key={message} className="text-balance">
-												{message}
-											</li>
-										))}
-									</ul>
-								)}
-								{(issue.remedy || actions.length > 0) && (
-									<span className="flex flex-wrap items-baseline gap-x-2 text-ink-300">
-										{issue.remedy && <span>{issue.remedy}</span>}
-										{issue.until !== undefined && <span className="tabular-nums">{`Safe at ${formatClockTime(issue.until, zone)} if the conditions hold`}</span>}
-										{actions.map((action) => (
-											<LinkButton key={action.label} className="text-ink-100 underline" onClick={action.run}>
-												{action.label}
-											</LinkButton>
-										))}
-									</span>
-								)}
-								{acknowledgement && report?.acknowledgements.includes(acknowledgement) && <Checkbox label={ACKNOWLEDGEMENTS[acknowledgement].label} checked={acknowledged.includes(acknowledgement)} onChange={(on) => onAcknowledge(acknowledgement, on)} />}
-							</li>
-						)
-					})}
-					{accepted.map((acknowledgement) => (
-						<li key={acknowledgement} className="flex flex-col gap-0.5 text-sm leading-5">
-							<span className="text-ink-100">
-								<span className="font-medium text-ink-200">Acknowledged for this run</span> · {ACKNOWLEDGEMENTS[acknowledgement].accepted}
-							</span>
-							<Checkbox label={ACKNOWLEDGEMENTS[acknowledgement].label} checked onChange={(on) => onAcknowledge(acknowledgement, on)} />
-						</li>
-					))}
-				</ul>
-			)}
+			{issues.map(({ issue, error, gathered }, index) => {
+				const buttons = remedyActions(issue)
+				const acknowledgement = acknowledgementOf(issue.code)
+				const asks = acknowledgement !== undefined && report?.acknowledgements.includes(acknowledgement)
+				return (
+					<Alert
+						key={`${issue.code}-${index}`}
+						tone={error ? 'danger' : 'warning'}
+						actions={
+							(buttons.length > 0 || asks) && (
+								<>
+									{buttons.map((action) => (
+										<LinkButton key={action.label} onClick={action.run}>
+											{action.label}
+										</LinkButton>
+									))}
+									{asks && <Checkbox label={ACKNOWLEDGEMENTS[acknowledgement].label} checked={acknowledged.includes(acknowledgement)} onChange={(on) => onAcknowledge(acknowledgement, on)} />}
+								</>
+							)
+						}
+					>
+						{gathered ? gathered.map((line) => <div key={line}>{line}</div>) : issue.message}
+						{issue.until !== undefined && <span className="tabular-nums">{`; safe at ${formatClockTime(issue.until, zone)}`}</span>}
+						{issue.remedy && buttons.length === 0 && !asks && <div className="text-ink-300">{issue.remedy}</div>}
+					</Alert>
+				)
+			})}
+			{accepted.map((acknowledgement) => (
+				<Alert key={acknowledgement}>
+					<Checkbox label={ACKNOWLEDGEMENTS[acknowledgement].label} checked onChange={(on) => onAcknowledge(acknowledgement, on)} />
+				</Alert>
+			))}
 		</div>
 	)
 }
@@ -689,7 +660,7 @@ function RunLog({ entries, zone, heading = 'Log', empty = 'Nothing logged yet.' 
 		<div className="flex flex-col gap-1">
 			<SectionHeading>{heading}</SectionHeading>
 			{entries.length === 0 ? (
-				<Notice>{empty}</Notice>
+				<p className="m-0 text-xs leading-4 text-ink-300">{empty}</p>
 			) : (
 				<ol className="m-0 flex list-none flex-col gap-0.5 p-0 text-xs leading-4 tabular-nums">
 					{shown.map((entry, index) => (
@@ -878,7 +849,7 @@ export function StopRunButton({ run }: StopRunButtonProps) {
 					{run.state === 'stopping' ? 'Stopping' : 'Stop'}
 				</Button>
 			</div>
-			{error && <Notice error>{error}</Notice>}
+			{error && <Alert tone="danger">{error}</Alert>}
 			<Modal open={stopping} onClose={() => setStopping(false)} title={`Stop ${run.planName}?`} className="max-w-xl">
 				<div className="flex flex-col gap-3 text-sm leading-5 text-ink-200">
 					{waiting ? (
@@ -964,7 +935,7 @@ function History({ planId, planName, shownRunId, onOpenRun }: HistoryProps) {
 					</ConfirmButton>
 				)}
 			</div>
-			{error && <Notice error>{error}</Notice>}
+			{error && <Alert tone="danger">{error}</Alert>}
 			<ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm leading-5">
 				{rows.map((row) => (
 					<li key={row.runId}>

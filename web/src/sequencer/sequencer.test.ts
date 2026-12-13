@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { SequencerPlanDetail, SequencerRunSnapshot } from 'api'
 import { proxy } from 'valtio'
-import { activeRuns, deviceLines, doesStep, findRun, formatNightDuration, handleSequencerEvent, isLive, lastRunOf, runBadge, reportHeading, runActivity, type SequencerState } from './sequencer'
+import { activeRuns, deviceLines, doesStep, findRun, formatNightDuration, handleSequencerEvent, isLive, lastRunOf, runBadge, runActivity, type SequencerState } from './sequencer'
 
 function state(): SequencerState {
 	return proxy<SequencerState>({ plans: [], details: {}, runs: {}, history: [{ runId: 'old' } as never], windows: {}, loaded: true })
@@ -53,13 +53,6 @@ test('the last run of a plan is its newest, from this process or the history', (
 	mirror.runs.run = run({ startedAt: 9 })
 	expect(lastRunOf(mirror, 'plan')?.runId).toBe('run')
 	expect(lastRunOf(mirror, 'other')).toBeUndefined()
-})
-
-test('a validation report is headed by what produced it, when, and what it found', () => {
-	expect(reportHeading({ errors: 2, warnings: 1 }, 'start', '20:04')).toBe('Start refused at 20:04 · 2 problems, 1 warning')
-	expect(reportHeading({ errors: 1, warnings: 0 }, 'validate', '20:04')).toBe('Checked at 20:04 · 1 problem')
-	expect(reportHeading({ errors: 0, warnings: 1 }, 'validate', '20:04')).toBe('Checked at 20:04 · 1 warning')
-	expect(reportHeading({ errors: 0, warnings: 0 }, 'start', '20:04')).toBe('Checked at 20:04')
 })
 
 test('a length of the night drops its seconds from ten minutes on', () => {

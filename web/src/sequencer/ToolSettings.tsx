@@ -1,22 +1,22 @@
-import type { SequencerAutoFocusSettings, SequencerDither, SequencerFilterExposure, SequencerPlan, SequencerSettings, StarDetectionRequest } from 'api'
+import type { SequencerAutoFocusSettings, SequencerCaptureSettings, SequencerDither, SequencerFilterExposure, SequencerFlatsFilter, SequencerPlan, SequencerSettings, StarDetectionRequest } from 'api'
 import { cn } from 'cn'
 import { DEG2RAD, RAD2DEG } from 'nebulosa/src/core/constants'
 import { type ReactNode, type Ref, useEffect, useState } from 'react'
 import { FITTING_MODE_LABELS, FITTING_MODES } from '../camera/autofocus'
+import { formatTemperature } from '../format'
 import { AdvancedControls, StrategyControls } from '../platesolving/PlateSolveControls'
-import { DEFAULT_GUIDING_SETTINGS, DEFAULT_GUIDING_WATCHDOG } from '../profile/schema'
+import { DEFAULT_FLAT_WIZARD_EFFECTIVE_CLIP, DEFAULT_FLAT_WIZARD_FILTER, DEFAULT_GUIDING_SETTINGS, DEFAULT_GUIDING_WATCHDOG, FLAT_WIZARD_MAXIMUM_FILTERS } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { AcceptanceControls, DetectorSettingsControls } from '../stars/StarRequestControls'
+import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { ConfirmButton } from '../ui/ConfirmButton'
-import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
 import { SectionHeading } from '../ui/SectionHeading'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import { TextInput } from '../ui/TextInput'
 import { NumberField } from './NumberField'
-import { settingsSummaries } from './plan'
 import type { PlanCamera } from './PlanEditor'
 import { type DitherKind, ditherKind } from './settings'
 
@@ -85,7 +85,6 @@ export function ToolSettings({ plan, onChange, filters, camera, ditherRef, profi
 	const { triggers, settings } = plan
 	const { capture, autoFocus: focusSettings, centering, flip } = settings
 	const autoFocus = triggers.autoFocus
-	const summaries = settingsSummaries(settings)
 	const set = (patch: Partial<SequencerSettings>) => onChange({ ...plan, settings: { ...settings, ...patch } })
 	const setFocus = (patch: Partial<SequencerAutoFocusSettings>) => set({ autoFocus: { ...focusSettings, ...patch } })
 	const setCentering = (patch: Partial<SequencerSettings['centering']>) => set({ centering: { ...centering, ...patch } })
@@ -168,6 +167,9 @@ export function ToolSettings({ plan, onChange, filters, camera, ditherRef, profi
 							checked={flip.allowInferredAutoResume}
 							onChange={(allowInferredAutoResume) => set({ flip: { ...flip, allowInferredAutoResume } })}
 						/>
+						<div className={GRID}>
+							<NumberInput label="Mount settle" suffix="s" value={flip.mountSettleSeconds} min={0} max={600} onChange={(mountSettleSeconds) => set({ flip: { ...flip, mountSettleSeconds } })} />
+						</div>
 					</div>
 				)}
 			</CollapsibleSection>
@@ -183,7 +185,7 @@ export function ToolSettings({ plan, onChange, filters, camera, ditherRef, profi
 					<NumberInput label="Corrections" value={centering.maximumCorrections} min={1} max={10} onChange={(maximumCorrections) => setCentering({ maximumCorrections })} />
 					<NumberInput label="Largest correction" suffix="°" value={centering.maximumCorrection * RAD2DEG} min={0.1} max={10} step={0.1} onChange={(correction) => setCentering({ maximumCorrection: correction * DEG2RAD })} />
 					<NumberInput label="Frames" value={centering.maximumFrames} min={1} max={30} onChange={(maximumFrames) => setCentering({ maximumFrames })} />
-					<NumberInput label="Retries without a solution" value={centering.noSolutionRetries} min={0} max={5} onChange={(noSolutionRetries) => setCentering({ noSolutionRetries })} />
+					<NumberInput label="Retries" value={centering.noSolutionRetries} min={0} max={5} onChange={(noSolutionRetries) => setCentering({ noSolutionRetries })} />
 					<NumberInput label="Settle time" suffix="s" value={centering.settleDelay} min={0} max={120} step={0.5} onChange={(settleDelay) => setCentering({ settleDelay })} />
 					<FilterChoice label="Solve through" value={centering.solveFilter} filters={filters} onChange={(solveFilter) => setCentering({ solveFilter })} />
 				</div>
@@ -200,9 +202,15 @@ export function ToolSettings({ plan, onChange, filters, camera, ditherRef, profi
 			<CollapsibleSection id="sequencer.capture" title="Capture" heading="h2" summary={captureSummary} defaultOpen={false}>
 				<TextInput label="Capture directory" value={capture.directory ?? ''} onChange={(e) => set({ capture: { ...capture, directory: e.currentTarget.value || undefined } })} />
 				<TextInput label="File name template" value={capture.filenameTemplate ?? ''} onChange={(e) => set({ capture: { ...capture, filenameTemplate: e.currentTarget.value || undefined } })} />
+				<div className={GRID}>
+					<Select label="Format" options={CAPTURE_FORMATS} value={capture.format} onChange={(format) => set({ capture: { ...capture, format } })} />
+				</div>
 				<Checkbox label="Measure frames" checked={capture.measure} onChange={(measure) => set({ capture: { ...capture, measure } })} />
-				<Notice>{summaries.capture}</Notice>
 			</CollapsibleSection>
+
+			<CoolingSection plan={plan} onChange={onChange} />
+
+			<FlatsSection plan={plan} onChange={onChange} filters={filters} />
 		</>
 	)
 }
@@ -471,6 +479,163 @@ function DitherSection({ plan, onChange, sectionRef, ditherVariants }: DitherSec
 // Returns a guide direction in words, such as "East".
 function directionLabel(direction: string) {
 	return direction.charAt(0) + direction.slice(1).toLowerCase()
+}
+
+// Formats the frames of a plan can be saved in.
+const CAPTURE_FORMATS = ['FITS', 'XISF'] as const satisfies readonly SequencerCaptureSettings['format'][]
+
+// Brightness range a brightness search of a flat filter takes when it is limited before it held one, in the panel's
+// units; the operator narrows it to the panel.
+const BRIGHTNESS_RANGE_FALLBACK: readonly [number, number] = [0, 100]
+
+// Cooling and warming of the camera: the temperature each reaches (also set beside its step of the start and the end), the
+// rate the setpoint moves at, absent commanding it at once, the tolerance a reading counts as reached within, the hold of
+// the cooling, and the longest wait of each.
+function CoolingSection({ plan, onChange }: SectionProps) {
+	const { settings } = plan
+	const { cooling, warming } = settings
+	const setCooling = (patch: Partial<SequencerSettings['cooling']>) => onChange({ ...plan, settings: { ...settings, cooling: { ...cooling, ...patch } } })
+	const setWarming = (patch: Partial<SequencerSettings['warming']>) => onChange({ ...plan, settings: { ...settings, warming: { ...warming, ...patch } } })
+	const summary = `Cools to ${formatTemperature(cooling.target)}, warms to ${formatTemperature(warming.target)}`
+
+	return (
+		<CollapsibleSection id="sequencer.cooling" title="Cooling and warming" heading="h2" summary={summary} defaultOpen={false}>
+			<SectionHeading>Cooling</SectionHeading>
+			<div className={WIDE_GRID}>
+				<NumberInput label="Target" suffix="°C" value={cooling.target} min={-60} max={40} step={0.5} onChange={(target) => setCooling({ target })} />
+				<NumberField label="Ramp the setpoint" suffix="°C/min" fallback={1} value={cooling.rate} min={0.1} max={20} step={0.1} onChange={(rate) => setCooling({ rate })} />
+				<NumberInput label="Tolerance" suffix="°C" value={cooling.tolerance} min={0.1} max={5} step={0.1} onChange={(tolerance) => setCooling({ tolerance })} />
+				<NumberInput label="Hold" suffix="s" value={cooling.hold} min={0} max={3600} onChange={(hold) => setCooling({ hold })} />
+				<NumberInput label="Timeout" suffix="s" value={cooling.timeout} min={1} max={14400} onChange={(timeout) => setCooling({ timeout })} />
+			</div>
+			<SectionHeading className="pt-2">Warming</SectionHeading>
+			<div className={WIDE_GRID}>
+				<NumberInput label="Target" suffix="°C" value={warming.target} min={-20} max={40} step={0.5} onChange={(target) => setWarming({ target })} />
+				<NumberField label="Ramp the setpoint" suffix="°C/min" fallback={1} value={warming.rate} min={0.1} max={20} step={0.1} onChange={(rate) => setWarming({ rate })} />
+				<NumberInput label="Tolerance" suffix="°C" value={warming.tolerance} min={0.1} max={5} step={0.1} onChange={(tolerance) => setWarming({ tolerance })} />
+				<NumberInput label="Timeout" suffix="s" value={warming.timeout} min={1} max={14400} onChange={(timeout) => setWarming({ timeout })} />
+			</div>
+		</CollapsibleSection>
+	)
+}
+
+interface FlatsSectionProps extends SectionProps {
+	// Slot names of the setup's wheel, which the flat filters are chosen among; absent when they are not known.
+	readonly filters?: readonly string[]
+}
+
+// Matched flats at the end of the night: the Flat Wizard settings of every filter (directory, masters, effective clipping,
+// panel settle, trials, rejections, and starting at the trained values), then each filter with its frames and search, up
+// to FLAT_WIZARD_MAXIMUM_FILTERS, added and removed here. Exposures in seconds, levels in DN, brightness in the panel's
+// units.
+function FlatsSection({ plan, onChange, filters }: FlatsSectionProps) {
+	const { settings } = plan
+	const { flats } = settings
+	const { wizard } = flats
+	const setFlats = (patch: Partial<SequencerSettings['flats']>) => onChange({ ...plan, settings: { ...settings, flats: { ...flats, ...patch } } })
+	const setWizard = (patch: Partial<SequencerSettings['flats']['wizard']>) => setFlats({ wizard: { ...wizard, ...patch } })
+	const setFilter = (index: number, patch: Partial<SequencerFlatsFilter>) => setFlats({ filters: flats.filters.map((each, at) => (at === index ? { ...each, ...patch } : each)) })
+	const summary = flats.filters.length === 0 ? 'No filter' : flats.filters.map((each) => each.filter).join(', ')
+	const used = new Set(flats.filters.map((each) => each.filter))
+	// Filter a new group takes: the first of the wheel no group names yet, else a numbered one.
+	const nextFilter = filters?.find((name) => !used.has(name)) ?? `Filter ${flats.filters.length + 1}`
+
+	return (
+		<CollapsibleSection id="sequencer.flats" title="Matched flats" heading="h2" summary={summary} defaultOpen={false}>
+			<TextInput label="Server directory" value={wizard.directory ?? ''} onChange={(e) => setWizard({ directory: e.currentTarget.value.trim() || undefined })} />
+			<div className={WIDE_GRID}>
+				<NumberInput label="Panel settle" suffix="s" value={wizard.settleTime} min={0} max={600} step={0.5} onChange={(settleTime) => setWizard({ settleTime })} />
+				<NumberInput label="Trial frames" value={wizard.maximumTrials} min={1} max={20} onChange={(maximumTrials) => setWizard({ maximumTrials })} />
+				<NumberInput label="Rejections" value={wizard.maximumRejections} min={0} max={100} onChange={(maximumRejections) => setWizard({ maximumRejections })} />
+				<NumberField label="Effective clipping" suffix="DN" fallback={DEFAULT_FLAT_WIZARD_EFFECTIVE_CLIP} value={wizard.effectiveClip} min={1} max={1000000} onChange={(effectiveClip) => setWizard({ effectiveClip })} />
+			</div>
+			<div className="flex flex-col gap-1">
+				<Checkbox label="Generate masters after acquisition" checked={wizard.generateMasters === true} onChange={(generateMasters) => setWizard({ generateMasters: generateMasters || undefined })} />
+				<Checkbox label="Start at the trained values" checked={wizard.useTrained !== false} onChange={(useTrained) => setWizard({ useTrained: useTrained ? undefined : false })} />
+			</div>
+			{flats.filters.map((filter, index) => (
+				<FlatFilterFields key={`${filter.filter}-${index}`} filter={filter} filters={filters} onChange={(patch) => setFilter(index, patch)} onRemove={() => setFlats({ filters: flats.filters.filter((_, at) => at !== index) })} />
+			))}
+			<div>
+				<Button
+					variant="secondary"
+					disabled={flats.filters.length >= FLAT_WIZARD_MAXIMUM_FILTERS}
+					title={flats.filters.length >= FLAT_WIZARD_MAXIMUM_FILTERS ? `At most ${FLAT_WIZARD_MAXIMUM_FILTERS} filters` : undefined}
+					onClick={() => setFlats({ filters: [...flats.filters, { ...NEW_FLAT_FILTER, filter: nextFilter }] })}
+				>
+					Add filter
+				</Button>
+			</div>
+		</CollapsibleSection>
+	)
+}
+
+// Flat filter a new group starts as, but for its name: the Flat Wizard's first group.
+const { slot: _slot, ...NEW_FLAT_FILTER } = DEFAULT_FLAT_WIZARD_FILTER
+
+interface FlatFilterFieldsProps {
+	readonly filter: SequencerFlatsFilter
+	// Slot names of the setup's wheel; absent when they are not known, which leaves the name typed.
+	readonly filters?: readonly string[]
+	readonly onChange: (patch: Partial<SequencerFlatsFilter>) => void
+	readonly onRemove: () => void
+}
+
+// A filter of the matched flats: its name, the frames to save, what its search finds, with the exposures of an exposure
+// search (seconds) or the fixed exposure and brightness range of a brightness search, the levels the median must reach
+// (DN), and the brightness of the panel, absent keeping the one it reports.
+function FlatFilterFields({ filter, filters, onChange, onRemove }: FlatFilterFieldsProps) {
+	const search = filter.search ?? 'exposure'
+	const missing = filters !== undefined && !filters.includes(filter.filter)
+
+	return (
+		<div className="flex flex-col gap-2 rounded-md border border-line-100 p-3">
+			<div className={WIDE_GRID}>
+				{filters ? (
+					<Select label="Filter" options={missing ? [filter.filter, ...filters] : filters} value={filter.filter} format={(name) => (name === filter.filter && missing ? `${name} (not on the wheel)` : name)} onChange={(name) => onChange({ filter: name })} />
+				) : (
+					<TextInput label="Filter" value={filter.filter} clearable={false} onChange={(e) => onChange({ filter: e.currentTarget.value })} onBlur={(e) => e.currentTarget.value.trim() === '' && onChange({ filter: 'Filter' })} />
+				)}
+				<NumberInput label="Frames" value={filter.count} min={1} max={500} onChange={(count) => onChange({ count })} />
+				<SegmentedControl label="Search" options={['exposure', 'brightness'] as const} value={search} format={(each) => (each === 'exposure' ? 'Exposure' : 'Brightness')} onChange={(next) => onChange({ search: next === 'exposure' ? undefined : next })} />
+				{search === 'exposure' ? (
+					<>
+						<NumberInput label="First exposure" suffix="s" value={filter.initialExposure} min={filter.minimumExposure} max={filter.maximumExposure} step={0.01} onChange={(initialExposure) => onChange({ initialExposure })} />
+						<NumberInput label="Min exposure" suffix="s" value={filter.minimumExposure} min={0.001} max={600} step={0.001} onChange={(minimumExposure) => onChange({ minimumExposure })} />
+						<NumberInput label="Max exposure" suffix="s" value={filter.maximumExposure} min={0.001} max={600} step={0.1} onChange={(maximumExposure) => onChange({ maximumExposure })} />
+					</>
+				) : (
+					<>
+						<NumberInput label="Exposure" suffix="s" value={filter.exposure ?? filter.initialExposure} min={0.001} max={600} step={0.01} onChange={(exposure) => onChange({ exposure })} />
+						<NumberField
+							label="Min brightness"
+							fallback={(filter.brightnessRange ?? BRIGHTNESS_RANGE_FALLBACK)[0]}
+							value={filter.brightnessRange?.[0]}
+							min={0}
+							max={1000000}
+							onChange={(minimum) => onChange({ brightnessRange: minimum === undefined ? undefined : [minimum, Math.max(minimum, filter.brightnessRange?.[1] ?? BRIGHTNESS_RANGE_FALLBACK[1])] })}
+						/>
+						<NumberField
+							label="Max brightness"
+							fallback={(filter.brightnessRange ?? BRIGHTNESS_RANGE_FALLBACK)[1]}
+							value={filter.brightnessRange?.[1]}
+							min={0}
+							max={1000000}
+							onChange={(maximum) => onChange({ brightnessRange: maximum === undefined ? undefined : [Math.min(maximum, filter.brightnessRange?.[0] ?? BRIGHTNESS_RANGE_FALLBACK[0]), maximum] })}
+						/>
+					</>
+				)}
+				<NumberInput label="Target min" suffix="DN" value={filter.targetRange[0]} min={0} max={filter.targetRange[1]} step={100} onChange={(minimum) => onChange({ targetRange: [minimum, filter.targetRange[1]] })} />
+				<NumberInput label="Target max" suffix="DN" value={filter.targetRange[1]} min={filter.targetRange[0]} max={1000000} step={100} onChange={(maximum) => onChange({ targetRange: [filter.targetRange[0], maximum] })} />
+				<NumberField label={search === 'brightness' ? 'First brightness' : 'Panel brightness'} fallback={0} value={filter.brightness} min={0} max={1000000} onChange={(brightness) => onChange({ brightness })} />
+			</div>
+			<div>
+				<Button variant="secondary" onClick={onRemove}>
+					Remove {filter.filter}
+				</Button>
+			</div>
+		</div>
+	)
 }
 
 interface FrameFieldsProps {

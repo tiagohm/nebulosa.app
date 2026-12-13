@@ -210,31 +210,6 @@ export function windowKey(plan: Pick<SequencerPlan, 'targets' | 'start'>) {
 	return JSON.stringify([plan.start.waitUntil ?? null, plan.targets.map((target) => [target.id, target.enabled, target.rightAscension, target.declination, target.window, target.onArrival, target.blocks.map((block) => [block.id, block.enabled, block.count, block.exposure, block.batch])])])
 }
 
-// Returns the settings of a plan copied from the profile that the editor does not edit, in words, by the section they
-// belong to, so the operator can read what the night will do: how a dither moves and settles, how guiding settles and is
-// watched, how centering solves, the format of the frames, and how the camera cools and warms.
-export function settingsSummaries(settings: SequencerSettings): { readonly dither: string; readonly guiding: string; readonly centering: string; readonly capture: string; readonly cooling: string } {
-	const { dither, guiding, centering, capture, cooling, warming } = settings
-	const ditherText =
-		dither.method === 'guided'
-			? `${dither.amount.unit === 'guidePixel' ? `${dither.amount.value} guide px` : `${Math.round(dither.amount.value * (648000 / Math.PI) * 10) / 10}″`}${dither.raOnly ? ', RA only' : ''}, settling within ${dither.settle.pixels} px for ${dither.settle.time} s (at most ${dither.settle.timeout} s)`
-			: `${dither.amount}″ ${dither.pattern} pattern${dither.raOnly ? ', RA only' : ''}, then ${dither.settleTime} s to settle`
-	const { watchdog } = guiding
-	const limits = watchdog
-		? [watchdog.noData && `no guide data for ${watchdog.noData.seconds} s`, watchdog.error && `an error above ${watchdog.error.arcseconds}″ for ${watchdog.error.seconds} s`, watchdog.rms && `an RMS above ${watchdog.rms.arcseconds}″`, watchdog.starMass && `a star mass below ${watchdog.starMass.percent} %`].filter(
-				(limit) => typeof limit === 'string',
-			)
-		: []
-	const watched = limits.length > 0 ? `and counts guiding as lost after ${limits.join(', or ')}` : 'and never counts guiding as lost on its own'
-	return {
-		dither: `Each dither: ${ditherText}.`,
-		guiding: `Settles within ${guiding.settle.pixels} px for ${guiding.settle.time} s (at most ${guiding.settle.timeout} s), ${watched}.`,
-		centering: `Up to ${centering.maximumCorrections} corrections, orientation within ${Math.round(centering.orientationTolerance * (180 / Math.PI) * 10) / 10}°.`,
-		capture: `Frames saved as ${capture.format}.`,
-		cooling: `Cooling ${cooling.rate === undefined ? 'at once' : `at ${cooling.rate} °C/min`}, reached within ${cooling.tolerance} °C held ${cooling.hold} s, at most ${cooling.timeout} s; warming ${warming.rate === undefined ? 'at once' : `at ${warming.rate} °C/min`}.`,
-	}
-}
-
 // Returns what the overheads of the times of the targets count, for a tooltip: the seconds of each frame beyond its
 // exposure the server adds for download, dithering, and settling, and the arrival at each target; absent while the
 // windows are not known.

@@ -44,7 +44,6 @@ import {
 	removeBlock,
 	removeTarget,
 	sameFilterBlocks,
-	settingsSummaries,
 	startStepsOf,
 	strictAngle,
 	updateBlock,
@@ -160,7 +159,6 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, wi
 	const now = useNow(true, 60_000)
 	const { start, end, triggers, policies, settings } = plan
 	const { cooling, warming } = settings
-	const summaries = settingsSummaries(settings)
 	const set = (patch: Partial<SequencerPlan['settings']>) => onChange({ ...plan, settings: { ...settings, ...patch } })
 	const sectionRefs: Readonly<Record<PlanSection, RefObject<HTMLDetailsElement | null>>> = { start: startRef, end: endRef, dither: ditherRef }
 	// What each section does, in a line, shown beside its heading while it is folded.
@@ -222,9 +220,6 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, wi
 
 			<CollapsibleSection ref={startRef} className="scroll-mt-2" id="sequencer.start" title="Start" heading="h2" summary={startSummary}>
 				<div className="flex flex-col gap-1.5">
-					<StepRow field={start.cool && <NumberInput suffix="°C" value={cooling.target} min={-60} max={40} step={0.5} onChange={(target) => set({ cooling: { ...cooling, target } })} />}>
-						<Checkbox label="Cool the camera" checked={start.cool} onChange={(cool) => onChange({ ...plan, start: { ...start, cool } })} />
-					</StepRow>
 					<div className={cn('grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2 py-1', markClass(marked === 'wait'))}>
 						<NumberField
 							label="Wait for the Sun below"
@@ -237,6 +232,9 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, wi
 						/>
 						<LocalTimeInput label="Wait until, local time" value={start.waitUntil?.notBefore} onChange={(notBefore) => onChange({ ...plan, start: { ...start, waitUntil: { ...start.waitUntil, notBefore } } })} />
 					</div>
+					<StepRow field={start.cool && <NumberInput className="min-w-50" suffix="°C" value={cooling.target} min={-60} max={40} step={0.5} onChange={(target) => set({ cooling: { ...cooling, target } })} />}>
+						<Checkbox label="Cool the camera" checked={start.cool} onChange={(cool) => onChange({ ...plan, start: { ...start, cool } })} />
+					</StepRow>
 					<div className={markClass(marked === 'openDome')}>
 						<Checkbox label="Open the dome or roof" checked={start.openDome} onChange={(openDome) => onChange({ ...plan, start: { ...start, openDome } })} />
 					</div>
@@ -247,7 +245,6 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, wi
 					<Checkbox label="Open the cover" checked={start.openCover} onChange={(openCover) => onChange({ ...plan, start: { ...start, openCover } })} />
 					<Checkbox label="Compensate the focus for the temperature" checked={start.temperatureCompensation} onChange={(temperatureCompensation) => onChange({ ...plan, start: { ...start, temperatureCompensation } })} />
 				</div>
-				{start.cool && <Notice>{summaries.cooling}</Notice>}
 			</CollapsibleSection>
 
 			<CollapsibleSection id="sequencer.targets" title="Targets" heading="h2" summary={plan.targets.length === 0 ? 'No target yet' : `${plan.targets.filter((each) => each.enabled).length} of ${plan.targets.length} enabled`}>
@@ -299,7 +296,7 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, wi
 						<Checkbox label="Close the cover" checked={end.closeCover} onChange={(closeCover) => onChange({ ...plan, end: { ...end, closeCover } })} />
 					</div>
 					<div className={markClass(marked === 'warm')}>
-						<StepRow field={end.warm && <NumberInput suffix="°C" value={warming.target} min={-20} max={40} step={0.5} onChange={(target) => set({ warming: { ...warming, target } })} />}>
+						<StepRow field={end.warm && <NumberInput className="min-w-50" suffix="°C" value={warming.target} min={-20} max={40} step={0.5} onChange={(target) => set({ warming: { ...warming, target } })} />}>
 							<Checkbox label="Warm the camera" checked={end.warm} onChange={(warm) => onChange({ ...plan, end: { ...end, warm } })} />
 						</StepRow>
 					</div>
@@ -626,7 +623,7 @@ function TargetDetail({ target, onChange, plan, onPlanChange, filters, highlight
 			<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
 				<NumberField label="Minimum altitude" suffix="°" fallback={30} value={window.minimumAltitude === undefined ? undefined : window.minimumAltitude * RAD2DEG} min={0} max={89} onChange={(value) => onChange({ window: { ...window, minimumAltitude: value === undefined ? undefined : value * DEG2RAD } })} />
 				<NumberField
-					label="Image with the Sun below"
+					label="With the Sun below"
 					suffix="°"
 					fallback={-18}
 					value={window.maximumSunAltitude === undefined ? undefined : window.maximumSunAltitude * RAD2DEG}

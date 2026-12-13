@@ -12,7 +12,8 @@ import type { SpiceKernelSnapshot } from './spicekernels.runtime'
 // not-after times, through the visibility search of the toolkit the Observing Planner uses, with the same vocabulary and
 // geometric altitudes (refraction, about 0.5° at the horizon and under 0.05° above 45°, is ignored at the altitudes a
 // target is limited to). The night is the one containing the instant asked for, from the Sun's upper transit of its
-// evening to the next one, named by the local date of its evening; a local time from noon on falls on that evening, an
+// evening to the next one, named by the local date of its evening, until its Sun has risen: from sunrise on, the night
+// of a run is the coming one, since the one ending has nothing left to image. A local time from noon on falls on that evening, an
 // earlier one on the next morning, in the zone of the site at that instant, so a change of the clocks during the night is
 // followed. Only the first stretch that has not ended counts: a run takes its targets in order and never comes back to one.
 // Instants are Unix milliseconds (UTC).
@@ -134,11 +135,18 @@ export function targetSeconds(target: SequencerTarget, acquired?: Readonly<Recor
 	return seconds + ARRIVAL_SECONDS.slew + (center ? ARRIVAL_SECONDS.center : 0) + (startGuiding ? ARRIVAL_SECONDS.startGuiding : 0) + (autoFocus ? ARRIVAL_SECONDS.autoFocus : 0)
 }
 
-// Computes the windows of every target of a plan on the night containing `at`, as of `at`, with what each still needs of
+// Returns the Astro Weather night a run started at `at` would image: the one containing it, or the next one once the Sun of
+// that one has risen. nights gives the night of the Astro Weather at an instant.
+function runNight(nights: (time: number) => AstroWeatherNight, at: number) {
+	const current = nights(at)
+	return current.sun.sunrise !== undefined && at >= current.sun.sunrise ? nights(current.sun.end + 1) : current
+}
+
+// Computes the windows of every target of a plan on the night of a run started at `at` (runNight), as of `at`, with what each still needs of
 // the frames acquired (per block id) and when a run started at `at` would image it. nights gives the night of the Astro
 // Weather at an instant; snapshot is the kernels the Sun is taken from.
 export function sequencerNightWindows(plan: Pick<SequencerPlan, 'targets' | 'start'>, site: PlanningSite, at: number, nights: (time: number) => AstroWeatherNight, acquired: Readonly<Record<string, number>> = {}, snapshot?: SpiceKernelSnapshot): SequencerNightWindows {
-	const night = new PlanningNight(site, nights(at), snapshot)
+	const night = new PlanningNight(site, runNight(nights, at), snapshot)
 	const startAt = startInstant(night, plan.start.waitUntil, at)
 	// End of the target imaged before, from which the next one may begin.
 	let cursor = startAt ?? at

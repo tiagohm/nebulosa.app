@@ -13,7 +13,7 @@ import { useFrameWidth } from '../ui/chart'
 import { Checkbox } from '../ui/Checkbox'
 import { ConfirmButton } from '../ui/ConfirmButton'
 import { ContextMenu, type ContextMenuItem } from '../ui/ContextMenu'
-import { Field } from '../ui/Field'
+import { fieldLabelClassName } from '../ui/Field'
 import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
@@ -158,9 +158,9 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, wi
 	const [adding, setAdding] = useState(false)
 	const target = plan.targets.find((each) => each.id === selected) ?? plan.targets[0]
 	const detailRef = useRef<HTMLDivElement>(null)
-	const startRef = useRef<HTMLDivElement>(null)
-	const endRef = useRef<HTMLDivElement>(null)
-	const ditherRef = useRef<HTMLDivElement>(null)
+	const startRef = useRef<HTMLDetailsElement>(null)
+	const endRef = useRef<HTMLDetailsElement>(null)
+	const ditherRef = useRef<HTMLDetailsElement>(null)
 	const [frame, width] = useFrameWidth()
 	const zone = useActiveTimeZone()
 	const now = useNow(true, 60_000)
@@ -169,7 +169,7 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, wi
 	const autoFocus = triggers.autoFocus
 	const summaries = settingsSummaries(settings)
 	const set = (patch: Partial<SequencerPlan['settings']>) => onChange({ ...plan, settings: { ...settings, ...patch } })
-	const sectionRefs: Readonly<Record<PlanSection, RefObject<HTMLDivElement | null>>> = { start: startRef, end: endRef, dither: ditherRef }
+	const sectionRefs: Readonly<Record<PlanSection, RefObject<HTMLDetailsElement | null>>> = { start: startRef, end: endRef, dither: ditherRef }
 	// Whether anything in the plan runs Auto Focus: a trigger, a flip that refocuses, or an arrival step.
 	// Whether the settings are those the forms of the active profile give, so Copy from profile would change nothing.
 	const unchanged = JSON.stringify(settings) === JSON.stringify(profileSettings())
@@ -243,37 +243,35 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, wi
 				<TextInput label="Notes" value={plan.notes ?? ''} onChange={(e) => onChange({ ...plan, notes: e.currentTarget.value || undefined })} />
 			</CollapsibleSection>
 
-			<div ref={startRef} className="scroll-mt-2">
-				<CollapsibleSection id="sequencer.start" title="Start" heading="h2" summary={startSummary}>
-					<div className="flex flex-col gap-1.5">
-						<StepRow field={start.cool && <NumberInput suffix="°C" value={cooling.target} min={-60} max={30} step={0.5} onChange={(target) => set({ cooling: { ...cooling, target } })} />}>
-							<Checkbox label="Cool the camera" checked={start.cool} onChange={(cool) => onChange({ ...plan, start: { ...start, cool } })} />
-						</StepRow>
-						<div className={cn('grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2 py-1', markClass(marked === 'wait'))}>
-							<NumberField
-								label="Wait for the Sun below"
-								suffix="°"
-								fallback={-12}
-								value={start.waitUntil?.sunBelow === undefined ? undefined : start.waitUntil.sunBelow * RAD2DEG}
-								min={-30}
-								max={0}
-								onChange={(value) => onChange({ ...plan, start: { ...start, waitUntil: { ...start.waitUntil, sunBelow: value === undefined ? undefined : value * DEG2RAD } } })}
-							/>
-							<LocalTimeInput label="Wait until, local time" value={start.waitUntil?.notBefore} onChange={(notBefore) => onChange({ ...plan, start: { ...start, waitUntil: { ...start.waitUntil, notBefore } } })} />
-						</div>
-						<div className={markClass(marked === 'openDome')}>
-							<Checkbox label="Open the dome or roof" checked={start.openDome} onChange={(openDome) => onChange({ ...plan, start: { ...start, openDome } })} />
-						</div>
-						<div className={markClass(marked === 'unpark')}>
-							<Checkbox label="Unpark the mount" checked={start.unpark} onChange={(unpark) => onChange({ ...plan, start: { ...start, unpark } })} />
-						</div>
-						<Checkbox label="Slave the dome" checked={start.domeSlaving} onChange={(domeSlaving) => onChange({ ...plan, start: { ...start, domeSlaving } })} />
-						<Checkbox label="Open the cover" checked={start.openCover} onChange={(openCover) => onChange({ ...plan, start: { ...start, openCover } })} />
-						<Checkbox label="Compensate the focus for the temperature" checked={start.temperatureCompensation} onChange={(temperatureCompensation) => onChange({ ...plan, start: { ...start, temperatureCompensation } })} />
+			<CollapsibleSection ref={startRef} className="scroll-mt-2" id="sequencer.start" title="Start" heading="h2" summary={startSummary}>
+				<div className="flex flex-col gap-1.5">
+					<StepRow field={start.cool && <NumberInput suffix="°C" value={cooling.target} min={-60} max={30} step={0.5} onChange={(target) => set({ cooling: { ...cooling, target } })} />}>
+						<Checkbox label="Cool the camera" checked={start.cool} onChange={(cool) => onChange({ ...plan, start: { ...start, cool } })} />
+					</StepRow>
+					<div className={cn('grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2 py-1', markClass(marked === 'wait'))}>
+						<NumberField
+							label="Wait for the Sun below"
+							suffix="°"
+							fallback={-12}
+							value={start.waitUntil?.sunBelow === undefined ? undefined : start.waitUntil.sunBelow * RAD2DEG}
+							min={-30}
+							max={0}
+							onChange={(value) => onChange({ ...plan, start: { ...start, waitUntil: { ...start.waitUntil, sunBelow: value === undefined ? undefined : value * DEG2RAD } } })}
+						/>
+						<LocalTimeInput label="Wait until, local time" value={start.waitUntil?.notBefore} onChange={(notBefore) => onChange({ ...plan, start: { ...start, waitUntil: { ...start.waitUntil, notBefore } } })} />
 					</div>
-					{start.cool && <Notice>{summaries.cooling}</Notice>}
-				</CollapsibleSection>
-			</div>
+					<div className={markClass(marked === 'openDome')}>
+						<Checkbox label="Open the dome or roof" checked={start.openDome} onChange={(openDome) => onChange({ ...plan, start: { ...start, openDome } })} />
+					</div>
+					<div className={markClass(marked === 'unpark')}>
+						<Checkbox label="Unpark the mount" checked={start.unpark} onChange={(unpark) => onChange({ ...plan, start: { ...start, unpark } })} />
+					</div>
+					<Checkbox label="Slave the dome" checked={start.domeSlaving} onChange={(domeSlaving) => onChange({ ...plan, start: { ...start, domeSlaving } })} />
+					<Checkbox label="Open the cover" checked={start.openCover} onChange={(openCover) => onChange({ ...plan, start: { ...start, openCover } })} />
+					<Checkbox label="Compensate the focus for the temperature" checked={start.temperatureCompensation} onChange={(temperatureCompensation) => onChange({ ...plan, start: { ...start, temperatureCompensation } })} />
+				</div>
+				{start.cool && <Notice>{summaries.cooling}</Notice>}
+			</CollapsibleSection>
 
 			<CollapsibleSection id="sequencer.targets" title="Targets" heading="h2" summary={plan.targets.length === 0 ? 'No target yet' : `${plan.targets.filter((each) => each.enabled).length} of ${plan.targets.length} enabled`}>
 				{windowsFailed && <Notice warning>The windows of the edited plan could not be computed: the timeline shows the last ones, dimmed, until the next edit asks again.</Notice>}
@@ -311,28 +309,26 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, wi
 				)}
 			</CollapsibleSection>
 
-			<div ref={endRef} className="scroll-mt-2">
-				<CollapsibleSection id="sequencer.end" title="End" heading="h2" summary={endSummary}>
-					<div className="flex flex-col gap-1.5">
-						<div className={markClass(marked === 'park')}>
-							<Checkbox label="Park the mount" checked={end.park} onChange={(park) => onChange({ ...plan, end: { ...end, park } })} />
-						</div>
-						<div className={markClass(marked === 'closeDome')}>
-							<Checkbox label="Close the dome or roof" checked={end.closeDome} onChange={(closeDome) => onChange({ ...plan, end: { ...end, closeDome } })} />
-						</div>
-						<Checkbox label="Take the matched flats" checked={end.matchedFlats} onChange={(matchedFlats) => onChange({ ...plan, end: { ...end, matchedFlats } })} />
-						<div className={markClass(marked === 'closeCover')}>
-							<Checkbox label="Close the cover" checked={end.closeCover} onChange={(closeCover) => onChange({ ...plan, end: { ...end, closeCover } })} />
-						</div>
-						<div className={markClass(marked === 'warm')}>
-							<StepRow field={end.warm && <NumberInput suffix="°C" value={warming.target} min={-30} max={40} step={0.5} onChange={(target) => set({ warming: { ...warming, target } })} />}>
-								<Checkbox label="Warm the camera" checked={end.warm} onChange={(warm) => onChange({ ...plan, end: { ...end, warm } })} />
-							</StepRow>
-						</div>
+			<CollapsibleSection ref={endRef} className="scroll-mt-2" id="sequencer.end" title="End" heading="h2" summary={endSummary}>
+				<div className="flex flex-col gap-1.5">
+					<div className={markClass(marked === 'park')}>
+						<Checkbox label="Park the mount" checked={end.park} onChange={(park) => onChange({ ...plan, end: { ...end, park } })} />
 					</div>
-					{end.matchedFlats && <Notice>Matched flats are taken after the dome closes, with the filters, binning, and settings of the lights of the run; the flat settings name {settings.flats.filters.length === 0 ? 'no filter' : settings.flats.filters.map((filter) => filter.filter).join(', ')}.</Notice>}
-				</CollapsibleSection>
-			</div>
+					<div className={markClass(marked === 'closeDome')}>
+						<Checkbox label="Close the dome or roof" checked={end.closeDome} onChange={(closeDome) => onChange({ ...plan, end: { ...end, closeDome } })} />
+					</div>
+					<Checkbox label="Take the matched flats" checked={end.matchedFlats} onChange={(matchedFlats) => onChange({ ...plan, end: { ...end, matchedFlats } })} />
+					<div className={markClass(marked === 'closeCover')}>
+						<Checkbox label="Close the cover" checked={end.closeCover} onChange={(closeCover) => onChange({ ...plan, end: { ...end, closeCover } })} />
+					</div>
+					<div className={markClass(marked === 'warm')}>
+						<StepRow field={end.warm && <NumberInput suffix="°C" value={warming.target} min={-30} max={40} step={0.5} onChange={(target) => set({ warming: { ...warming, target } })} />}>
+							<Checkbox label="Warm the camera" checked={end.warm} onChange={(warm) => onChange({ ...plan, end: { ...end, warm } })} />
+						</StepRow>
+					</div>
+				</div>
+				{end.matchedFlats && <Notice>Matched flats are taken after the dome closes, with the filters, binning, and settings of the lights of the run; the flat settings name {settings.flats.filters.length === 0 ? 'no filter' : settings.flats.filters.map((filter) => filter.filter).join(', ')}.</Notice>}
+			</CollapsibleSection>
 
 			<div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
 				<SectionHeading as="h2">Settings of the tools</SectionHeading>
@@ -349,13 +345,13 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, wi
 			</div>
 
 			<CollapsibleSection id="sequencer.autofocus" title="Auto Focus" heading="h2" summary={focusSummary} defaultOpen={focuses}>
-				<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
+				<div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2">
 					<NumberField label="Auto Focus every" suffix="frames" fallback={30} value={autoFocus.afterFrames} min={1} max={1000} onChange={(afterFrames) => onChange({ ...plan, triggers: { ...triggers, autoFocus: { ...autoFocus, afterFrames } } })} />
 					<NumberField label="Auto Focus after" suffix="min" fallback={60} value={autoFocus.afterMinutes} min={1} max={600} onChange={(afterMinutes) => onChange({ ...plan, triggers: { ...triggers, autoFocus: { ...autoFocus, afterMinutes } } })} />
 					<NumberField label="Auto Focus at a drift of" suffix="°C" fallback={1} value={autoFocus.afterTemperatureDelta} min={0.1} max={20} step={0.1} onChange={(afterTemperatureDelta) => onChange({ ...plan, triggers: { ...triggers, autoFocus: { ...autoFocus, afterTemperatureDelta } } })} />
 				</div>
 				<Checkbox label="Auto Focus on first use of each filter" title="Used only when the setup has no focus offsets" checked={autoFocus.firstUseOfEachFilter} onChange={(firstUseOfEachFilter) => onChange({ ...plan, triggers: { ...triggers, autoFocus: { ...autoFocus, firstUseOfEachFilter } } })} />
-				<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
+				<div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2">
 					<NumberInput label="Exposure" suffix="s" value={focusSettings.capture.exposureTime} min={0.001} max={600} step={0.01} onChange={(exposureTime) => set({ autoFocus: { ...focusSettings, capture: { ...focusSettings.capture, exposureTime } } })} />
 					<NumberInput label="Step size" suffix="steps" value={focusSettings.stepSize} min={1} max={100000} onChange={(stepSize) => set({ autoFocus: { ...focusSettings, stepSize } })} />
 					<NumberInput label="Steps per side" value={focusSettings.initialOffsetSteps} min={1} max={20} onChange={(initialOffsetSteps) => set({ autoFocus: { ...focusSettings, initialOffsetSteps } })} />
@@ -387,20 +383,18 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, wi
 				<Notice>{summaries.guiding}</Notice>
 			</CollapsibleSection>
 
-			<div ref={ditherRef} className="scroll-mt-2">
-				<CollapsibleSection id="sequencer.dither" title="Dither" heading="h2" summary={ditherSummary} defaultOpen={false}>
-					<Checkbox label="Dither between light frames" checked={triggers.dither} onChange={(on) => onChange({ ...plan, triggers: { ...triggers, dither: on } })} />
-					{triggers.dither && (
-						<>
-							<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
-								<Select label="Dither by" options={['guided', 'slew', 'pulse'] as const} value={ditherKind(dither)} format={(kind) => DITHER_LABELS[kind]} onChange={(kind) => set({ dither: { ...ditherVariants()[kind], everyFrames: dither.everyFrames } })} />
-								<NumberInput label="Dither every" suffix="frames" value={dither.everyFrames} min={1} max={100} onChange={(everyFrames) => set({ dither: { ...dither, everyFrames } })} />
-							</div>
-							<Notice>{summaries.dither}</Notice>
-						</>
-					)}
-				</CollapsibleSection>
-			</div>
+			<CollapsibleSection ref={ditherRef} className="scroll-mt-2" id="sequencer.dither" title="Dither" heading="h2" summary={ditherSummary} defaultOpen={false}>
+				<Checkbox label="Dither between light frames" checked={triggers.dither} onChange={(on) => onChange({ ...plan, triggers: { ...triggers, dither: on } })} />
+				{triggers.dither && (
+					<>
+						<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
+							<Select label="Dither by" options={['guided', 'slew', 'pulse'] as const} value={ditherKind(dither)} format={(kind) => DITHER_LABELS[kind]} onChange={(kind) => set({ dither: { ...ditherVariants()[kind], everyFrames: dither.everyFrames } })} />
+							<NumberInput label="Dither every" suffix="frames" value={dither.everyFrames} min={1} max={100} onChange={(everyFrames) => set({ dither: { ...dither, everyFrames } })} />
+						</div>
+						<Notice>{summaries.dither}</Notice>
+					</>
+				)}
+			</CollapsibleSection>
 
 			<CollapsibleSection id="sequencer.centering" title="Centering" heading="h2" summary={centeringSummary} defaultOpen={false}>
 				<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
@@ -1006,8 +1000,9 @@ interface NumberFieldProps {
 	readonly onChange: (value: number | undefined) => void
 }
 
-// Number of the editor that may be absent, such as a trigger or a limit: a checkbox before a stepper field, checked while
-// the value is set. Unchecked, the field is disabled and keeps the last value, which checking it again restores.
+// Number of the editor that may be absent, such as a trigger or a limit: a stepper field under its label, which is a
+// checkbox checked while the value is set, so the field keeps the whole width of its column. Unchecked, the field is
+// disabled and keeps the last value, which checking it again restores.
 function NumberField({ label, value, fallback, min, max, step, suffix, onChange }: NumberFieldProps) {
 	const [last, setLast] = useState(value ?? fallback)
 
@@ -1017,12 +1012,10 @@ function NumberField({ label, value, fallback, min, max, step, suffix, onChange 
 	}, [value])
 
 	return (
-		<Field label={label} className="min-w-0">
-			<div className="flex items-center gap-2">
-				<Checkbox label={label} hideLabel title={label} checked={value !== undefined} onChange={(on) => onChange(on ? last : undefined)} />
-				<NumberInput className="min-w-0 flex-1" value={value ?? last} min={min} max={max} step={step} suffix={suffix} disabled={value === undefined} onChange={onChange} />
-			</div>
-		</Field>
+		<div className="flex min-w-0 flex-col gap-1">
+			<Checkbox label={label} className={fieldLabelClassName} checked={value !== undefined} onChange={(on) => onChange(on ? last : undefined)} />
+			<NumberInput value={value ?? last} min={min} max={max} step={step} suffix={suffix} disabled={value === undefined} onChange={onChange} />
+		</div>
 	)
 }
 

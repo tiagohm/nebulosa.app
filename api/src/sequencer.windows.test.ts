@@ -33,6 +33,19 @@ test('a target of the southern summer clears 30° at night, and one never that h
 	expect(north.scheduled).toBeUndefined()
 })
 
+test('from sunrise on, the night of a run is the coming one, and before it the one ending', () => {
+	const plan = samplePlan({ targets: [sampleTarget({ id: 'orion', window: { minimumAltitude: 0, horizon: false, maximumSunAltitude: deg(-18) } })] })
+	// 08:10 of 2026-12-13 in São Paulo, after sunrise: tonight is the evening of 2026-12-13, and M 42 has its window in it.
+	const morning = sequencerNightWindows(plan, SAO_PAULO, Date.UTC(2026, 11, 13, 11, 10), night(SAO_PAULO))
+	expect(morning.night).toBe('2026-12-13')
+	expect(morning.targets[0].window!.start).toBeGreaterThan(Date.UTC(2026, 11, 13, 22, 0))
+	expect(morning.targets[0].scheduled).toBeDefined()
+	// 04:30, before sunrise and after the astronomical darkness: still the night of 2026-12-12, with nothing left of it.
+	const dawn = sequencerNightWindows(plan, SAO_PAULO, Date.UTC(2026, 11, 13, 7, 30), night(SAO_PAULO))
+	expect(dawn.night).toBe('2026-12-12')
+	expect(dawn.targets[0].window).toBeUndefined()
+})
+
 test('a northern night follows the same rules, and the first stretch not ended is the window', () => {
 	const vega = sampleTarget({ id: 'vega', rightAscension: hour(18.6156), declination: deg(38.78), window: { minimumAltitude: deg(20), horizon: false, maximumSunAltitude: deg(-12) } })
 	const evening = Date.UTC(2026, 6, 1, 20, 0)

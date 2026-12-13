@@ -11,9 +11,7 @@ import { CenterSearch } from '../tools/framing/CenterSearch'
 import { Button } from '../ui/Button'
 import { useFrameWidth } from '../ui/chart'
 import { Checkbox } from '../ui/Checkbox'
-import { ConfirmButton } from '../ui/ConfirmButton'
 import { ContextMenu, type ContextMenuItem } from '../ui/ContextMenu'
-import { fieldLabelClassName } from '../ui/Field'
 import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
@@ -26,6 +24,7 @@ import { Cell, Row, Table } from '../ui/Table'
 import { TextInput } from '../ui/TextInput'
 import { useNow } from '../useNow'
 import { NightTimeline } from './NightTimeline'
+import { NumberField } from './NumberField'
 import {
 	leftOpen,
 	applyToFilter,
@@ -52,24 +51,22 @@ import {
 	updateTarget,
 } from './plan'
 import { formatNightDuration, loadDraftWindows } from './sequencer'
-import { type DitherKind, ditherKind } from './settings'
+import type { DitherKind } from './settings'
+import { ToolSettings } from './ToolSettings'
 
 // Editor of a plan of the Sequencer, in the order of the night and then by tool: its name and notes; what the night does
 // at its start, one step per line in the order a run takes them, the cooling temperature beside its switch; its targets
 // on the night drawn as a timeline, each with its window tonight (computed for the draft once it changed), the stretch a
 // run would image it in plan order, or that the targets before it fill its window, and whether the time it asks with the
 // overhead of its frames fits its window, its arrival steps, its order mode, and its blocks; what the night does at its
-// end, in its order, the warming temperature beside its switch; then each tool with its trigger and its settings together
-// (Auto Focus, the meridian flip, guiding, dithering, centering, capture), the settings of a tool that nothing in the plan
-// uses folded away, and what the plan copied from the profile without editing it said in words; and the policies of the
-// run. It edits the draft it is given and reports every change; saving is its caller's. Progress never shows here: the
+// end, in its order, the warming temperature beside its switch; then the settings of the tools (ToolSettings); and the
+// policies of the run. It edits the draft it is given and reports every change; saving is its caller's. Progress never shows here: the
 // Progress view follows it. A number is a stepper field; one that may be absent, such as a trigger, has a checkbox before
 // it, checked while it is set. A target is added with its name and coordinates, typed or filled by
 // picking an object in the sky catalog, its window tonight computed as they change, so none exists without a position.
 // Targets and blocks reorder by dragging a target, with Alt+Arrow on a focused row, or from the menu of the row, which
-// also duplicates (choosing the copy) and deletes it. Copy from profile, above the settings of the tools, replaces them
-// once confirmed. Blocks are a table where the editor is wide enough, else one line each that opens its form; a new block takes the gain,
-// offset, and readout mode of the camera, and a readout mode is chosen among the camera's. A filter is chosen among the
+// also duplicates (choosing the copy) and deletes it. Blocks are a table where the editor is wide enough, else one line
+// each that opens its form; a new block takes the gain, offset, and readout mode of the camera, and a readout mode is chosen among the camera's. A filter is chosen among the
 // slots of the setup's wheel when it is known. Angles are kept in radians and shown in degrees, local times as HH:mm.
 
 // Words of each order mode.
@@ -85,9 +82,6 @@ const ORDERING_TEXT: Readonly<Record<SequencerOrdering, string>> = {
 const FAILURES = ['nextTarget', 'endNight'] as const satisfies SequencerPolicies['onTargetFailure'][]
 // Words of each policy after a failed target.
 const FAILURE_LABELS: Readonly<Record<SequencerPolicies['onTargetFailure'], string>> = { nextTarget: 'Go to the next target', endNight: 'End the night' }
-
-// Words of each way of dithering.
-const DITHER_LABELS: Readonly<Record<DitherKind, string>> = { guided: 'Through guiding', slew: 'Slewing the mount', pulse: 'Guide pulses to the mount' }
 
 // Narrowest width of the editor's content at which the blocks of a target are a table, in CSS pixels: the widths of its
 // columns, stepper fields included, at 14 px to the rem, with the room of its frame; without the Batch column of a
@@ -165,33 +159,16 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, wi
 	const zone = useActiveTimeZone()
 	const now = useNow(true, 60_000)
 	const { start, end, triggers, policies, settings } = plan
-	const { capture, autoFocus: focusSettings, centering, guiding, dither, flip, cooling, warming } = settings
-	const autoFocus = triggers.autoFocus
+	const { cooling, warming } = settings
 	const summaries = settingsSummaries(settings)
 	const set = (patch: Partial<SequencerPlan['settings']>) => onChange({ ...plan, settings: { ...settings, ...patch } })
 	const sectionRefs: Readonly<Record<PlanSection, RefObject<HTMLDetailsElement | null>>> = { start: startRef, end: endRef, dither: ditherRef }
-	// Whether anything in the plan runs Auto Focus: a trigger, a flip that refocuses, or an arrival step.
-	// Whether the settings are those the forms of the active profile give, so Copy from profile would change nothing.
-	const unchanged = JSON.stringify(settings) === JSON.stringify(profileSettings())
 	// What each section does, in a line, shown beside its heading while it is folded.
 	const startSummary = startStepsOf(plan).join(' · ') || 'Nothing before the first target'
 	// What the start opens or changes that the end leaves so, which the End says.
 	const left = leftOpen(plan)
 	const endSummary = [endStepsOf(plan).join(' · ') || 'Nothing after the last target', ...(left.length > 0 ? [left.join(', ')] : [])].join(' · ')
-	const focusTriggers = [
-		autoFocus.afterFrames !== undefined && `every ${autoFocus.afterFrames} frames`,
-		autoFocus.afterMinutes !== undefined && `every ${autoFocus.afterMinutes} min`,
-		autoFocus.afterTemperatureDelta !== undefined && `at a drift of ${autoFocus.afterTemperatureDelta} °C`,
-		autoFocus.firstUseOfEachFilter && 'on each new filter',
-	].filter((each) => typeof each === 'string')
-	const focusSummary = focusTriggers.length > 0 ? focusTriggers.join(', ').replace(/^./, (letter) => letter.toUpperCase()) : 'No trigger'
-	const flipSummary = triggers.meridianFlip ? (flip.recenterAfterFlip ? 'Flips, then recenters' : 'Flips') : 'Off'
-	const guidingSummary = `${guiding.exposure} ms exposures${triggers.restoreGuiding ? ', restored when lost' : ''}`
-	const ditherSummary = triggers.dither ? `Every ${dither.everyFrames} frames, ${DITHER_LABELS[ditherKind(dither)].toLowerCase()}` : 'Off'
-	const centeringSummary = `${centering.capture.exposureTime} s exposures, within ${Math.round(centering.tolerance * RAD2DEG * 3600)}″`
-	const captureSummary = `${capture.format}${capture.measure ? ', measured' : ''}`
 	const policiesSummary = `${FAILURE_LABELS[policies.onTargetFailure]} · ${policies.stepAttempts} ${policies.stepAttempts === 1 ? 'attempt' : 'attempts'} per step`
-	const focuses = autoFocus.afterFrames !== undefined || autoFocus.afterMinutes !== undefined || autoFocus.afterTemperatureDelta !== undefined || autoFocus.firstUseOfEachFilter || (triggers.meridianFlip && (autoFocus.afterFlip || flip.autofocusAfterFlip)) || plan.targets.some((each) => each.onArrival.autoFocus)
 
 	// Shows what was asked for: a section, opened and scrolled into view, or a target, its section opened and its detail
 	// scrolled into view.
@@ -330,86 +307,7 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, wi
 				{end.matchedFlats && <Notice>Matched flats are taken after the dome closes, with the filters, binning, and settings of the lights of the run; the flat settings name {settings.flats.filters.length === 0 ? 'no filter' : settings.flats.filters.map((filter) => filter.filter).join(', ')}.</Notice>}
 			</CollapsibleSection>
 
-			<div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
-				<SectionHeading as="h2">Settings of the tools</SectionHeading>
-				<ConfirmButton
-					title={`Replace the settings with those of ${profileName}?`}
-					message={`The settings of the tools below take the values of the forms of ${profileName}.`}
-					confirmLabel="Replace"
-					disabled={unchanged}
-					tooltip={unchanged ? `Nothing differs from the forms of ${profileName}` : `Takes the settings of the tools below from the forms of ${profileName}`}
-					onConfirm={onCopySettings}
-				>
-					Copy from profile
-				</ConfirmButton>
-			</div>
-
-			<CollapsibleSection id="sequencer.autofocus" title="Auto Focus" heading="h2" summary={focusSummary} defaultOpen={focuses}>
-				<div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2">
-					<NumberField label="Auto Focus every" suffix="frames" fallback={30} value={autoFocus.afterFrames} min={1} max={1000} onChange={(afterFrames) => onChange({ ...plan, triggers: { ...triggers, autoFocus: { ...autoFocus, afterFrames } } })} />
-					<NumberField label="Auto Focus after" suffix="min" fallback={60} value={autoFocus.afterMinutes} min={1} max={600} onChange={(afterMinutes) => onChange({ ...plan, triggers: { ...triggers, autoFocus: { ...autoFocus, afterMinutes } } })} />
-					<NumberField label="Auto Focus at a drift of" suffix="°C" fallback={1} value={autoFocus.afterTemperatureDelta} min={0.1} max={20} step={0.1} onChange={(afterTemperatureDelta) => onChange({ ...plan, triggers: { ...triggers, autoFocus: { ...autoFocus, afterTemperatureDelta } } })} />
-				</div>
-				<Checkbox label="Auto Focus on first use of each filter" title="Used only when the setup has no focus offsets" checked={autoFocus.firstUseOfEachFilter} onChange={(firstUseOfEachFilter) => onChange({ ...plan, triggers: { ...triggers, autoFocus: { ...autoFocus, firstUseOfEachFilter } } })} />
-				<div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2">
-					<NumberInput label="Exposure" suffix="s" value={focusSettings.capture.exposureTime} min={0.001} max={600} step={0.01} onChange={(exposureTime) => set({ autoFocus: { ...focusSettings, capture: { ...focusSettings.capture, exposureTime } } })} />
-					<NumberInput label="Step size" suffix="steps" value={focusSettings.stepSize} min={1} max={100000} onChange={(stepSize) => set({ autoFocus: { ...focusSettings, stepSize } })} />
-					<NumberInput label="Steps per side" value={focusSettings.initialOffsetSteps} min={1} max={50} onChange={(initialOffsetSteps) => set({ autoFocus: { ...focusSettings, initialOffsetSteps } })} />
-				</div>
-			</CollapsibleSection>
-
-			<CollapsibleSection id="sequencer.flip" title="Meridian flip" heading="h2" summary={flipSummary} defaultOpen={false}>
-				<Checkbox label="Flip at the meridian" checked={triggers.meridianFlip} onChange={(meridianFlip) => onChange({ ...plan, triggers: { ...triggers, meridianFlip } })} />
-				{triggers.meridianFlip && (
-					<div className="flex flex-col gap-1">
-						<Checkbox label="Recenter after the flip" checked={flip.recenterAfterFlip} onChange={(recenterAfterFlip) => set({ flip: { ...flip, recenterAfterFlip } })} />
-						<Checkbox label="Auto Focus inside the flip" checked={flip.autofocusAfterFlip} onChange={(autofocusAfterFlip) => set({ flip: { ...flip, autofocusAfterFlip } })} />
-						<Checkbox label="Auto Focus after a flip that did not refocus" checked={autoFocus.afterFlip} onChange={(afterFlip) => onChange({ ...plan, triggers: { ...triggers, autoFocus: { ...autoFocus, afterFlip } } })} />
-						<Checkbox
-							label="Go on after an inferred flip"
-							title="A flip the mount did not confirm, only inferred from its pier side or a plate solve; unchecked, it holds the frames until you look"
-							checked={flip.allowInferredAutoResume}
-							onChange={(allowInferredAutoResume) => set({ flip: { ...flip, allowInferredAutoResume } })}
-						/>
-					</div>
-				)}
-			</CollapsibleSection>
-
-			<CollapsibleSection id="sequencer.guiding" title="Guiding" heading="h2" summary={guidingSummary} defaultOpen={false}>
-				<Checkbox label="Restore guiding when the star is lost" checked={triggers.restoreGuiding} onChange={(restoreGuiding) => onChange({ ...plan, triggers: { ...triggers, restoreGuiding } })} />
-				<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
-					<NumberInput label="Guide exposure" suffix="ms" value={guiding.exposure} min={10} max={60000} step={10} onChange={(exposure) => set({ guiding: { ...guiding, exposure } })} />
-				</div>
-				<Notice>{summaries.guiding}</Notice>
-			</CollapsibleSection>
-
-			<CollapsibleSection ref={ditherRef} className="scroll-mt-2" id="sequencer.dither" title="Dither" heading="h2" summary={ditherSummary} defaultOpen={false}>
-				<Checkbox label="Dither between light frames" checked={triggers.dither} onChange={(on) => onChange({ ...plan, triggers: { ...triggers, dither: on } })} />
-				{triggers.dither && (
-					<>
-						<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
-							<Select label="Dither by" options={['guided', 'slew', 'pulse'] as const} value={ditherKind(dither)} format={(kind) => DITHER_LABELS[kind]} onChange={(kind) => set({ dither: { ...ditherVariants()[kind], everyFrames: dither.everyFrames } })} />
-							<NumberInput label="Dither every" suffix="frames" value={dither.everyFrames} min={1} max={1000} onChange={(everyFrames) => set({ dither: { ...dither, everyFrames } })} />
-						</div>
-						<Notice>{summaries.dither}</Notice>
-					</>
-				)}
-			</CollapsibleSection>
-
-			<CollapsibleSection id="sequencer.centering" title="Centering" heading="h2" summary={centeringSummary} defaultOpen={false}>
-				<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
-					<NumberInput label="Exposure" suffix="s" value={centering.capture.exposureTime} min={0.001} max={600} step={0.01} onChange={(exposureTime) => set({ centering: { ...centering, capture: { ...centering.capture, exposureTime } } })} />
-					<NumberInput label="Tolerance" suffix="″" value={Math.round(centering.tolerance * RAD2DEG * 3600)} min={1} max={3600} onChange={(tolerance) => set({ centering: { ...centering, tolerance: (tolerance / 3600) * DEG2RAD } })} />
-				</div>
-				<Notice>{summaries.centering}</Notice>
-			</CollapsibleSection>
-
-			<CollapsibleSection id="sequencer.capture" title="Capture" heading="h2" summary={captureSummary} defaultOpen={false}>
-				<TextInput label="Capture directory" value={capture.directory ?? ''} onChange={(e) => set({ capture: { ...capture, directory: e.currentTarget.value || undefined } })} />
-				<TextInput label="File name template" value={capture.filenameTemplate ?? ''} onChange={(e) => set({ capture: { ...capture, filenameTemplate: e.currentTarget.value || undefined } })} />
-				<Checkbox label="Measure frames" checked={capture.measure} onChange={(measure) => set({ capture: { ...capture, measure } })} />
-				<Notice>{summaries.capture}</Notice>
-			</CollapsibleSection>
+			<ToolSettings plan={plan} onChange={onChange} filters={filters} camera={camera} ditherRef={ditherRef} profileName={profileName} onCopySettings={onCopySettings} profileSettings={profileSettings} ditherVariants={ditherVariants} />
 
 			<CollapsibleSection id="sequencer.policies" title="Policies" heading="h2" summary={policiesSummary} defaultOpen={false}>
 				<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
@@ -983,40 +881,6 @@ function ReadoutField({ label, block, formats = [], onChange }: ReadoutFieldProp
 	const options = ['', ...(missing ? [held] : []), ...formats.map((format) => format.name)]
 	const format = (name: string) => (name === '' ? 'Camera default' : formats.find((each) => each.name === name)?.label || name)
 	return <Select label={label} options={options} value={held ?? ''} format={format} onChange={(value) => onChange(value === '' ? undefined : value)} className="min-w-0" />
-}
-
-interface NumberFieldProps {
-	// Label above the field.
-	readonly label: string
-	// Value, or absent for none, such as a trigger that never fires or a limit that does not apply.
-	readonly value?: number
-	// Value the field takes when it is checked while it has none.
-	readonly fallback: number
-	readonly min: number
-	readonly max: number
-	readonly step?: number
-	// Unit drawn inside the field's right end.
-	readonly suffix?: string
-	readonly onChange: (value: number | undefined) => void
-}
-
-// Number of the editor that may be absent, such as a trigger or a limit: a stepper field under its label, which is a
-// checkbox checked while the value is set, so the field keeps the whole width of its column. Unchecked, the field is
-// disabled and keeps the last value, which checking it again restores.
-function NumberField({ label, value, fallback, min, max, step, suffix, onChange }: NumberFieldProps) {
-	const [last, setLast] = useState(value ?? fallback)
-
-	// Keeps the last value set, here or elsewhere, such as by Copy from profile.
-	useEffect(() => {
-		if (value !== undefined) setLast(value)
-	}, [value])
-
-	return (
-		<div className="flex min-w-0 flex-col gap-1">
-			<Checkbox label={label} className={fieldLabelClassName} checked={value !== undefined} onChange={(on) => onChange(on ? last : undefined)} />
-			<NumberInput value={value ?? last} min={min} max={max} step={step} suffix={suffix} disabled={value === undefined} onChange={onChange} />
-		</div>
-	)
 }
 
 interface LocalTimeInputProps {

@@ -84,11 +84,11 @@ Run every command from the repository root.
 - Development server with hot reload and frontend HMR: `bun dev`. A change of `web/` only reloads the page; a change of `api/` or `core/` evaluates the server again, which stops the running operations and in-memory sessions and reopens the connections, so avoid it during a capture
 - Production-mode server without compiling: `bun start`
 - Standalone executable: `bun compile`, written to `.dist/nebulosa.exe` on Windows and `.dist/nebulosa` elsewhere
-- Lint and type-check: `bun lint` (type-aware, runs with `--disable-nested-config` so `core/` is skipped), never run `bunx tsc`
-- Lint with fixes: `bun lint --fix`
-- Format: `bun fmt`, or `bun fmt <explicit paths>` for touched files
-- Check formatting: `bun fmt --check`
-- Tests: `bun test --parallel --timeout 30000`, or `bun test --timeout 30000 <file>` for one file
+- Lint and type-check: `bun lint --changed` (type-aware, runs with `--disable-nested-config` so `core/` is skipped), never run `bunx tsc`
+- Lint with fixes: `bun lint --changed --fix`
+- Format: `bun fmt --changed`, or `bun fmt <explicit paths>` for touched files
+- Check formatting: `bun fmt --changed --check`
+- Tests: `bun test --changed --parallel --timeout 30000`, or `bun test --timeout 30000 <file>` for one file
 
 Runtime and build notes:
 
@@ -168,8 +168,8 @@ Verification is proportional to the change, but the touched area must have zero 
 
 The app is in development and all of its data is test data: the database, settings, equipment setups, captures, and calibration library under `NEBULOSA_HOME`, and the data directory itself. Verify against them freely, creating, changing, or deleting whatever a check needs; never skip or narrow a verification to keep them intact. Only hardware tests with real motion still need explicit authorization.
 
-- Documentation-only changes: `bun fmt --check` and `git diff --check`.
-- TypeScript changes: the closest targeted tests, `bun lint`, `bun fmt --check`, and `git diff --check`.
+- Documentation-only changes: `bun fmt --changed --check` and `git diff --check`.
+- TypeScript changes: the closest targeted tests, `bun lint --changed`, `bun fmt --changed --check`, and `git diff --check`.
 - Changes to `app/`, bundling, Tailwind, `bunfig.toml`, `package.json`, or HTML entry points: also run `bun compile` and smoke-test the executable (`/api/health` and the UI load with styles).
 - UI changes: run `bun dev` and check the affected screen in a browser.
 - Report every skipped or failed verification command and its exact reason, and distinguish pre-existing failures from ones introduced by the task.

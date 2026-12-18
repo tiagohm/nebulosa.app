@@ -95,7 +95,6 @@
     "api/src/sky/catalog.test.ts": 27,
     "web/src/sky/format.test.ts": 27,
     "api/src/events.test.ts": 26,
-    "bin/src/moon/zip.test.ts": 26,
     "web/src/camera/capture.test.ts": 26,
     "web/src/sky/sun/sun.test.ts": 26,
     "web/src/annotations/geometry.test.ts": 23,

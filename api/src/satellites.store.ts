@@ -1,5 +1,6 @@
 import type { OMM } from 'nebulosa/src/astronomy/orbits/propagation/sgp4'
 import type { AppDatabase } from './database'
+import { foldText } from './database/connection'
 
 // Catalog of artificial satellites kept in the operational database: the identity and SATCAT metadata of each object,
 // its element sets (the latest GP set and the last imported one), the groups of the sources, and the download state of
@@ -247,11 +248,6 @@ const SEARCH_FILTER = `(:text IS NULL OR o.norad_id = :id OR o.cospar_id = :cosp
 	AND (:status IS NULL OR o.ops_status = :status)
 	AND (:ids IS NULL OR o.norad_id IN (SELECT value FROM json_each(:ids)))`
 
-// Returns text in the form names are searched in: decomposed, without combining marks, in lower case.
-export function satelliteSearchText(text: string) {
-	return text.normalize('NFD').replaceAll(/\p{M}/gu, '').toLowerCase()
-}
-
 // Returns the canonical NORAD id a text names when it is decimal digits (leading zeros dropped); undefined otherwise.
 export function canonicalNoradId(text: string) {
 	const trimmed = text.trim()
@@ -322,7 +318,7 @@ export class SatelliteStore {
 	// diacritics and case ignored.
 	search(query: SatelliteSearchQuery): SatelliteSearchPage {
 		const text = query.text?.trim() || undefined
-		const name = text === undefined ? undefined : escapeLike(satelliteSearchText(text))
+		const name = text === undefined ? undefined : escapeLike(foldText(text))
 		const params = {
 			text: text ?? null,
 			id: text === undefined ? null : (canonicalNoradId(text) ?? null),
@@ -428,7 +424,7 @@ export class SatelliteStore {
 			const choice = db.query('UPDATE satellite_objects SET element_source = ? WHERE norad_id = ?')
 
 			for (const object of publication.objects) {
-				identity.run({ id: object.noradId, name: object.name, search: satelliteSearchText(object.name), cospar: object.cosparId ?? null })
+				identity.run({ id: object.noradId, name: object.name, search: foldText(object.name), cospar: object.cosparId ?? null })
 
 				if (object.catalog) {
 					const c = object.catalog

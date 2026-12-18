@@ -57,6 +57,18 @@ test('a new database is created with its schema and the settings of the server',
 	expect(db.query('PRAGMA locking_mode').get()).toEqual({ locking_mode: 'exclusive' })
 })
 
+test('fold matches names without regard to accents or case', () => {
+	const database = AppDatabase.memory()
+	opened.push(database)
+	const { db } = database
+	db.run('CREATE TABLE files (name TEXT)')
+	db.run("INSERT INTO files VALUES ('ÓRION_001.fit'), ('Ômega_002.fit'), ('m42_003.fit')")
+
+	expect(db.query('SELECT fold(?) AS folded, fold(NULL) AS absent').get('Ñandú ÉTÉ')).toEqual({ folded: 'nandu ete', absent: null })
+	expect(db.query('SELECT name FROM files WHERE fold(name) LIKE ? ORDER BY name').all('%orion%')).toEqual([{ name: 'ÓRION_001.fit' }])
+	expect(db.query('SELECT name FROM files WHERE fold(name) LIKE ? ORDER BY name').all('%omega%')).toEqual([{ name: 'Ômega_002.fit' }])
+})
+
 test('reopening keeps the data and the record of the migrations', () => {
 	const file = databaseFile()
 	const first = open(file)

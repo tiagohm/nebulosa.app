@@ -4,8 +4,8 @@ import { dirname } from 'path'
 import { errorCode } from '../util'
 
 // Opening of the SQLite connection of the operational database: the settings every connection runs with, the
-// exclusive lock that keeps a second server off the same file when asked for, and the check of the SQLite the runtime
-// carries.
+// exclusive lock that keeps a second server off the same file when asked for, the SQL functions the queries call, and
+// the check of the SQLite the runtime carries.
 
 // Name of a database that lives in memory only, as the tests open it.
 export const MEMORY_DATABASE = ':memory:'
@@ -34,12 +34,21 @@ export function openConnection(file: string, exclusive = true): Database {
 		db.run('PRAGMA journal_mode = WAL')
 		db.run('PRAGMA synchronous = FULL')
 		db.run('PRAGMA foreign_keys = ON')
+		db.function('fold', { deterministic: true }, (text: string | null) => (text === null ? null : foldText(text)))
 		checkCapabilities(db)
 		return db
 	} catch (error) {
 		db.close()
 		throw openError(file, error, exclusive)
 	}
+}
+
+// Returns text in the form names are searched in: decomposed, without combining marks, in lower case, so neither
+// accents nor the case of any script tell two names apart. Every connection offers it to its queries as the SQL
+// function fold(text), NULL for NULL; only the server's connections have it, so the schema (indexes, CHECK constraints,
+// generated columns, views, triggers) never calls it, or another program could not read the file.
+export function foldText(text: string) {
+	return text.normalize('NFD').replaceAll(/\p{M}/gu, '').toLowerCase()
 }
 
 // Throws when the SQLite of the runtime lacks what the schema needs.

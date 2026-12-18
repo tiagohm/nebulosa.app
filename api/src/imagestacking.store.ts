@@ -8,6 +8,7 @@ import type { SubframeQualityMetrics, SubframeSelectionOptions } from 'nebulosa/
 import type { HeaderMetadata, MasterReference } from './calibrationlibrary.compatibility'
 import { fileNameOf, MAX_PAGE_SIZE, type Page, type SourceFormat, type SourceStatus } from './calibrationlibrary.store'
 import { type AppDatabase, DEFAULT_DATA_DIRECTORY } from './database'
+import { foldText } from './database/connection'
 import type { StackingRole } from './imagestacking.sources'
 
 // Persistence of Image Stacking. Projects with the choices of an operator, the light frames chosen for them with what an
@@ -325,7 +326,7 @@ export interface StackingSourceFilter {
 	readonly status?: SourceStatus
 	// Whether only included, or only excluded, frames.
 	readonly included?: boolean
-	// Text of a file name.
+	// Text of a file name, accents and case ignored.
 	readonly search?: string
 }
 
@@ -462,8 +463,8 @@ function sourceWhere(projectId: string, filter: StackingSourceFilter) {
 	if (filter.included !== undefined) clauses.push(filter.included ? 'excluded = 0' : 'excluded = 1')
 
 	if (filter.search !== undefined) {
-		clauses.push("name LIKE ? ESCAPE '\\'")
-		values.push(`%${filter.search.toLowerCase().replaceAll(/[\\%_]/g, (match) => `\\${match}`)}%`)
+		clauses.push("fold(name) LIKE ? ESCAPE '\\'")
+		values.push(`%${foldText(filter.search).replaceAll(/[\\%_]/g, (match) => `\\${match}`)}%`)
 	}
 
 	return { where: `WHERE ${clauses.join(' AND ')}`, values }

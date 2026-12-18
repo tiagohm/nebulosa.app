@@ -2,6 +2,7 @@ import { mkdir, readdir, rm } from 'fs/promises'
 import { join } from 'path'
 import type { CalibrationKind, CalibrationMetadata, CalibrationRecipe, CompatibilityFinding, MasterReference } from './calibrationlibrary.compatibility'
 import { type AppDatabase, DEFAULT_DATA_DIRECTORY } from './database'
+import { foldText } from './database/connection'
 import { errorCode } from './util'
 
 // Persistence of the Calibration Library. The frames it indexes, what an operator declared about them, and every master
@@ -188,7 +189,7 @@ export interface SourceFilter {
 	readonly status?: SourceStatus
 	// Group.
 	readonly groupId?: string
-	// Text in the file name.
+	// Text in the file name, accents and case ignored.
 	readonly search?: string
 }
 
@@ -661,7 +662,7 @@ function sourceWhere(filter: SourceFilter) {
 	if (filter.cameraId !== undefined) add('camera_id = ?', filter.cameraId)
 	if (filter.status !== undefined) add('status = ?', filter.status)
 	if (filter.groupId !== undefined) add('group_id = ?', filter.groupId)
-	if (filter.search !== undefined) add('name LIKE ?', `%${filter.search.toLowerCase()}%`)
+	if (filter.search !== undefined) add('fold(name) LIKE ?', `%${foldText(filter.search)}%`)
 
 	return { where: clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '', values }
 }

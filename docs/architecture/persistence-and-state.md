@@ -36,6 +36,7 @@ Rules:
 - The schema is one migration file, `api/src/database/migrations/0001_initial.sql`, edited in place while the application is in development; numbered migrations start with the first release.
 - Writes are synchronous transactions that never wait on files or the network, and an event is broadcast only after its transaction committed.
 - In production only one server can use a data directory at a time; in development the database stays open to other processes.
+- Queries may call the SQL functions the server registers on its connections (`api/src/database/connection.ts`), but the schema never does, so another program still reads the file.
 - Nothing of a former storage is read, converted, or imported.
 
 ## No Migrations in Development

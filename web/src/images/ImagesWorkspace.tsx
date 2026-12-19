@@ -86,6 +86,7 @@ import {
 	toolOverlayShown,
 	toggleOriginal,
 } from './images'
+import { ImagesEmptyState } from './ImagesEmptyState'
 import { ImageToolBar } from './ImageToolBar'
 import { MeasurementOverlay } from './MeasurementOverlay'
 import { PixelCursorStatus } from './PixelCursorStatus'
@@ -408,15 +409,7 @@ export function ImagesWorkspace() {
 									}
 								/>
 							) : (
-								<EmptyState
-									title="No image open"
-									description="Open a FITS or XISF image from the server, or connect a camera to follow its frames."
-									action={
-										<Button variant="secondary" onClick={() => setChoosing(true)}>
-											Open Image
-										</Button>
-									}
-								/>
+								<ImagesEmptyState onOpenImage={() => setChoosing(true)} />
 							)
 						}
 					/>

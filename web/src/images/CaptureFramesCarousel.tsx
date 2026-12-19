@@ -185,7 +185,7 @@ function FrameCard({ card, selected, focusable, loading, error, restored, newer,
 				)}
 			</span>
 			<span className="flex items-baseline justify-between gap-1 text-ink-300">
-				<span>{frame ? formatClockTime(frame.time, timeZone) : MISSING}</span>
+				<span>{frame ? formatClockTime(frame.time, timeZone, { seconds: true }) : MISSING}</span>
 				{frame?.acquisition?.exposure !== undefined && <span>{formatExposureTime(frame.acquisition.exposure)}</span>}
 			</span>
 			{frame?.metrics && (

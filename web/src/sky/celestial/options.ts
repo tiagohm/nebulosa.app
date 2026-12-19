@@ -212,6 +212,13 @@ function mergeReferenceLines(referenceLines?: ReferenceLinesOptions): ResolvedRe
 	}
 }
 
+// Returns the reference lines restyled with the colours and widths of styles, each keeping whether it is drawn, which only
+// setReferenceLineVisible and the construction choose; a line without a style keeps its own.
+export function restyleReferenceLines(current: ResolvedReferenceLinesOptions, styles: ReferenceLinesOptions): ResolvedReferenceLinesOptions {
+	const restyle = (line: keyof ResolvedReferenceLinesOptions) => mergeReferenceLine(current[line], { ...styles[line], enabled: current[line].enabled })
+	return { localMeridian: restyle('localMeridian'), celestialEquator: restyle('celestialEquator'), ecliptic: restyle('ecliptic') }
+}
+
 // Merges one reference line override over its defaults, keeping the width at least 0.1 pixel.
 function mergeReferenceLine(defaults: ResolvedReferenceLineOptions, options?: ReferenceLineOptions): ResolvedReferenceLineOptions {
 	return {

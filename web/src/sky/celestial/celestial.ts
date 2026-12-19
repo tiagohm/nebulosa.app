@@ -25,7 +25,7 @@ import {
 import { anchoredTransform, beginGesture, type GestureAnchor, type GesturePointer, gestureTransform } from './gesture'
 import { SkyLabelSpace } from './labels'
 import { BackgroundLayer, CONSTELLATION_LABEL_MIN_ZOOM, ConstellationBoundaryLayer, ConstellationLabelLayer, ConstellationLineLayer, DeepSkyObjectLayer, GridLayer, HorizonLayer, InteractionOverlayLayer, MilkyWayLayer, MovingBodyLayer, ReferenceLineLayer, ShapeLayer, StarLayer } from './layers'
-import { mergeTheme, resolveOptions, validateObserver } from './options'
+import { mergeTheme, resolveOptions, restyleReferenceLines, validateObserver } from './options'
 import { FixedGridSpatialIndex, isPickableLayerId, movingBodyLayerId, objectLayerId, PICK_TYPE_CONSTELLATION_LABEL, PICK_TYPE_DSO, PICK_TYPE_MOVING_BODY, PICK_TYPE_SHAPE, PICK_TYPE_STAR, type PickIndex, pickMatchesObject, sameObject } from './picking'
 import { CanvasRenderer } from './renderer'
 import { type CelestialTime, unixTimeOf } from './time'
@@ -45,6 +45,7 @@ import type {
 	RenderState,
 	ResolvedCelestialOptions,
 	ThemeOptions,
+	ReferenceLinesOptions,
 	ResolvedReferenceLinesOptions,
 	SelectionTarget,
 	Star,
@@ -288,9 +289,12 @@ export class Celestial {
 		}
 	}
 
-	// Draws the map in another theme, its stars coloured by their B-V index or all in the base colour of the theme.
-	setTheme(theme: ThemeOptions, colorByBV: boolean) {
-		;(this.#options as Writable<ResolvedCelestialOptions>).theme = mergeTheme(theme)
+	// Draws the map in another theme, its stars coloured by their B-V index or all in the base colour of the theme, and its
+	// reference lines in the colours and widths of referenceLines, each still shown or hidden as it was.
+	setTheme(theme: ThemeOptions, colorByBV: boolean, referenceLines: ReferenceLinesOptions = {}) {
+		const options = this.#options as Writable<ResolvedCelestialOptions>
+		options.theme = mergeTheme(theme)
+		options.referenceLines = restyleReferenceLines(options.referenceLines, referenceLines)
 		this.#options.stars.colorByBV = colorByBV
 		this.#renderer.markAllDirty()
 		this.requestRender()

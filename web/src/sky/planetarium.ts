@@ -1194,9 +1194,10 @@ let current: Planetarium | undefined
 let appliedCoordinateSeq = 0
 
 // Draws the tab's star map again in the palette of the tokens now, its stars in the base colour while the red night mode
-// is on and by their B-V index otherwise; the palette must have been invalidated first.
+// is on and by their B-V index otherwise, and its reference lines in the colours of the palette; the palette must have been
+// invalidated first.
 export function applySkyTheme() {
-	current?.celestial.setTheme(skyMapTheme(), !nightMode.enabled)
+	current?.celestial.setTheme(skyMapTheme(), !nightMode.enabled, skyMapReferenceLines())
 }
 
 // Returns the tab's star map for a kind of chart, replacing the map of the other kind.

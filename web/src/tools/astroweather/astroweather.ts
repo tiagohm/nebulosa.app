@@ -1,6 +1,7 @@
 import type { AstroWeatherForecast, AstroWeatherNight, AstroWeatherNightRequest, AstroWeatherSunNight, TimeSpan } from 'api'
 import { proxy } from 'valtio'
 import { aborted, fetchJson } from '../../http'
+import { nightBands, type SkyBandSpan } from '../../location/nightbands'
 import { locationKey, type SiteLocation, siteObserver } from '../../location/site'
 import type { AstroWeatherMode } from '../../profile/schema'
 import { createRequestGuard } from '../../sky/selection'
@@ -274,33 +275,8 @@ export function coverage(span: TimeSpan, validFrom: number | undefined, validTo:
 	return validFrom <= span.start && validTo >= span.end ? 'full' : 'partial'
 }
 
-// Part of a night by how dark it is.
-export type SkyBand = 'day' | 'twilight' | 'dark'
-
-// Interval of one darkness of the sky.
-export interface SkyBandSpan extends TimeSpan {
-	// Darkness of the interval.
-	readonly band: SkyBand
-}
-
-// Returns the display window of a night split by how dark the sky is, in time order. Polar nights and days need no invented
-// crossing: what the Sun does not cross is simply not split.
+// Returns the display window of a night split by how dark the sky is, in time order (nightBands), a Sun that never sets
+// making a day.
 export function skyBands({ sun, display }: AstroWeatherSunNight): readonly SkyBandSpan[] {
-	const sunset = sun.sunset ?? (sun.daylight === 'continuousAbove' ? display.end : display.start)
-	const sunrise = sun.sunrise ?? (sun.daylight === 'continuousAbove' ? display.start : display.end)
-	const cuts = new Set([display.start, display.end])
-	const inside = (time: number) => time > display.start && time < display.end
-	for (const time of [sunset, sunrise, ...sun.darkness.flatMap((span) => [span.start, span.end])]) if (inside(time)) cuts.add(time)
-	const edges = [...cuts].sort((a, b) => a - b)
-	const bands: SkyBandSpan[] = []
-
-	for (let i = 1; i < edges.length; i++) {
-		const start = edges[i - 1]
-		const end = edges[i]
-		const middle = (start + end) / 2
-		const band = sun.darkness.some((span) => span.start <= middle && middle < span.end) ? 'dark' : middle < sunset || middle >= sunrise ? 'day' : 'twilight'
-		bands.push({ start, end, band })
-	}
-
-	return bands
+	return nightBands({ display, sunset: sun.sunset, sunrise: sun.sunrise, darkness: sun.darkness, continuousDaylight: sun.daylight === 'continuousAbove' })
 }

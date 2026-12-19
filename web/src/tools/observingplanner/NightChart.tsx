@@ -3,11 +3,12 @@ import { horizonMinimumAltitudeLookup } from 'nebulosa/src/astronomy/observer/ho
 import { DEG2RAD } from 'nebulosa/src/core/constants'
 import { type KeyboardEvent, type MouseEvent, useMemo } from 'react'
 import { formatClockTime, formatDegrees, formatFixed, formatFullTurn } from '../../format'
+import type { SkyBand } from '../../location/nightbands'
 import { CHART_TEXT_PX, useFrameWidth } from '../../ui/chart'
 import { ChartLegend, LegendItem } from '../../ui/ChartLegend'
 import { DataList, DataRow } from '../../ui/DataRow'
 import { moveIndex } from '../../ui/navigation'
-import { type SkyBand, skyBands } from '../astroweather/astroweather'
+import { skyBands } from '../astroweather/astroweather'
 import { formatScore } from './format'
 import { hourLabels, nearestSample } from './observingplanner'
 

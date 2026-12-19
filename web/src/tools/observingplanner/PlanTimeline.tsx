@@ -2,9 +2,10 @@ import type { ObservingPlanDocument, ObservingPlanPreview } from 'api'
 import { cn } from 'cn'
 import { type KeyboardEvent, type PointerEvent, useRef, useState } from 'react'
 import { formatClockTime, formatSpan } from '../../format'
+import type { SkyBand } from '../../location/nightbands'
 import { Icon } from '../../ui/Icon'
 import { moveIndex } from '../../ui/navigation'
-import { type SkyBand, skyBands } from '../astroweather/astroweather'
+import { skyBands } from '../astroweather/astroweather'
 import { conflictSentence, hourLabels } from './observingplanner'
 
 // Timeline of a night plan, the main surface of the Night Plan: one lane per item over the displayed night, in plan order,

@@ -1,8 +1,10 @@
+import { medianOf, percentileOf } from 'nebulosa/src/math/numerical/statistics'
 import { useCallback, useState } from 'react'
 
 // Shared pieces of the app's SVG charts: the size of their text, the width of the frame a chart is drawn at (one SVG unit
 // to a CSS pixel, so its labels keep the caption size on a phone and a desktop), the text size of a plot that scales its
-// viewBox instead, and the round values and calendar boundaries their axes are labeled on, with the text of a tick.
+// viewBox instead, the round values and calendar boundaries their axes are labeled on, with the text of a tick, and the
+// summary statistics of the values a chart draws, with the toolkit's median and percentile definitions.
 
 // Size of a chart's text, in CSS pixels: the caption size of the interface (text-xs).
 export const CHART_TEXT_PX = 10.5
@@ -15,6 +17,22 @@ const LABEL_ROOM_PX = 14
 
 // Months between two calendar labels, the first that leaves room for them.
 const MONTH_STEPS = [1, 2, 3, 6, 12, 24, 60, 120] as const
+
+// Fewest values a 90th percentile is given for: over fewer it is one of a handful of points, noise rather than a tail.
+export const CHART_P90_MIN_COUNT = 10
+
+// Summary of the values a chart draws, in their unit.
+export interface ChartStats {
+	// Median.
+	readonly median: number
+	// 90th percentile, interpolated between ranks; absent with fewer than CHART_P90_MIN_COUNT values.
+	readonly p90?: number
+	// Smallest and largest values.
+	readonly min: number
+	readonly max: number
+	// Values summarized, at least 1.
+	readonly count: number
+}
 
 // Returns the ref of the frame a chart is drawn in (an element, or the <svg> of a plot that scales its viewBox) and its
 // width in CSS pixels, 0 until it is attached, kept current while it is resized. The width is read when the element is
@@ -38,6 +56,32 @@ export function useFrameWidth() {
 // in viewBox units, so its labels read at CHART_TEXT_PX whatever its drawn size; CHART_TEXT_PX before it is measured.
 export function viewBoxTextSize(viewBoxWidth: number, width: number) {
 	return width > 0 ? (CHART_TEXT_PX * viewBoxWidth) / width : CHART_TEXT_PX
+}
+
+// Returns the median, 90th percentile, range, and count of the finite values, the others left out; undefined without one.
+export function chartStats(values: Iterable<number>): ChartStats | undefined {
+	const finite: number[] = []
+	for (const value of values) if (Number.isFinite(value)) finite.push(value)
+	const sorted = Float64Array.from(finite).sort()
+	const count = sorted.length
+	if (count === 0) return undefined
+	const median = medianOf(sorted)
+	const p90 = count >= CHART_P90_MIN_COUNT ? percentileOf(sorted, 0.9) : undefined
+	return { median, ...(p90 !== undefined && { p90 }), min: sorted[0], max: sorted[count - 1], count }
+}
+
+// Returns the root mean square of the finite values, √(mean(x²)), the others left out; undefined without one.
+export function rootMeanSquare(values: Iterable<number>): number | undefined {
+	let sum = 0
+	let count = 0
+
+	for (const value of values) {
+		if (!Number.isFinite(value)) continue
+		sum += value * value
+		count++
+	}
+
+	return count > 0 ? Math.sqrt(sum / count) : undefined
 }
 
 // Returns the text of a round tick value of an axis: whole from 100 in magnitude, else three significant digits without

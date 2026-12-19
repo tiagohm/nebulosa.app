@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { CHART_CHARACTER_PX, calendarTicks, fittingCalendarTicks, ticks } from './chart'
+import { CHART_CHARACTER_PX, CHART_P90_MIN_COUNT, calendarTicks, chartStats, fittingCalendarTicks, rootMeanSquare, ticks } from './chart'
 
 describe('ticks', () => {
 	test('round steps of 1, 2, or 5 inside the span', () => {
@@ -40,4 +40,29 @@ describe('calendar ticks', () => {
 		expect(fittingCalendarTicks([tick], () => half, 100)).toEqual([tick])
 		expect(fittingCalendarTicks([tick], () => 100 - half + 1, 100)).toEqual([])
 	})
+})
+
+describe('chartStats', () => {
+	test('the median, range, and count of the finite values, an even count taking the mean of the middle two', () => {
+		expect(chartStats([3, 1, Number.NaN, 2])).toEqual({ median: 2, min: 1, max: 3, count: 3 })
+		expect(chartStats([4, 1, 3, 2, Number.POSITIVE_INFINITY])).toEqual({ median: 2.5, min: 1, max: 4, count: 4 })
+	})
+
+	test('a single value is its own range, and no finite value gives nothing', () => {
+		expect(chartStats([2.4])).toEqual({ median: 2.4, min: 2.4, max: 2.4, count: 1 })
+		expect(chartStats([Number.NaN])).toBeUndefined()
+		expect(chartStats([])).toBeUndefined()
+	})
+
+	test('a 90th percentile only from CHART_P90_MIN_COUNT values, interpolated between ranks', () => {
+		const values = Array.from({ length: CHART_P90_MIN_COUNT }, (_, index) => index + 1)
+		expect(chartStats(values.slice(1))!.p90).toBeUndefined()
+		// Rank 0.9 × 9 = 8.1 between 9 and 10.
+		expect(chartStats(values)!.p90).toBeCloseTo(9.1, 12)
+	})
+})
+
+test('rootMeanSquare is the square root of the mean square of the finite values', () => {
+	expect(rootMeanSquare([3, -4, Number.NaN])).toBeCloseTo(Math.sqrt(12.5), 12)
+	expect(rootMeanSquare([])).toBeUndefined()
 })

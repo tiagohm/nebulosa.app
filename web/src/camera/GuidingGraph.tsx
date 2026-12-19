@@ -1,15 +1,18 @@
 import type { GuidingEventRecord, GuidingSessionSummary, GuidingTelemetrySample } from 'api'
 import { formatFixed, formatPulse } from '../format'
-import { CHART_TEXT_PX, formatTick, ticks, useFrameWidth } from '../ui/chart'
+import { CHART_TEXT_PX, chartStats, formatTick, rootMeanSquare, ticks, useFrameWidth } from '../ui/chart'
 import { ChartLegend, LegendItem } from '../ui/ChartLegend'
+import { ChartFigures, ChartStats } from '../ui/ChartStats'
 
 // Guiding graph of a session, drawn under the viewer: the RA and DEC guide errors of the latest guide steps, in
 // arcseconds when the pixel scale is known and in guide pixels otherwise, with the corrections issued for each step as
 // bars in a band under the plot (pulse durations in ms, drawn solid when a pulse reached its axis maximum), gaps where
 // the star was lost, and vertical markers for dithers, pauses, resumes, guiding starts, and lost locks, each named by the
-// legend under the graph. The horizontal axis is the step order, one slot per telemetry sample, not time. Everything
-// comes from the session's telemetry and control events as the server published them; nothing is recomputed but the
-// scale.
+// legend under the graph. The horizontal axis is the step order, one slot per telemetry sample, not time. Over the plot,
+// the median, 90th percentile, range, and count of the size of the RA and DEC errors of the steps shown, and the RMS
+// error of each axis and their total, the guiding convention; lost steps are left out of both. Everything comes from the
+// session's telemetry and control events as the server published them; nothing is recomputed but the scale and these
+// summaries.
 
 // Height of the chart, in CSS pixels.
 const HEIGHT = 164
@@ -48,6 +51,22 @@ export function guidingSegments(samples: readonly GuidingTelemetrySample[], valu
 	}
 
 	return segments
+}
+
+// RMS guide errors of the steps that measured the star, in the unit of scale: each axis, √(mean(x²)), and their total,
+// √(RA² + DEC²), the RMS of the error distance; absent without such a step.
+export interface GuidingRms {
+	readonly ra: number
+	readonly dec: number
+	readonly total: number
+}
+
+// Returns the RMS guide errors of the samples that measured the star, scaled to arcseconds (or pixels by a scale of 1).
+export function guidingRms(samples: readonly GuidingTelemetrySample[], scale: number): GuidingRms | undefined {
+	const measured = samples.filter((sample) => !sample.lost)
+	const ra = rootMeanSquare(measured.map((sample) => sample.raDistance * scale))
+	const dec = rootMeanSquare(measured.map((sample) => sample.decDistance * scale))
+	return ra === undefined || dec === undefined ? undefined : { ra, dec, total: Math.hypot(ra, dec) }
 }
 
 // Returns the symmetric error range [-limit, limit] of the samples, at least 1 unit and 15% beyond the largest error.
@@ -122,9 +141,28 @@ function Chart({ samples, events, pixelScale, width }: ChartProps) {
 	const lost = samples.some((sample) => sample.lost)
 	// Kinds of control event marked, in the order of MARKERS.
 	const marked = Object.values(MARKERS).filter((style) => markers.some((marker) => marker.label === style.label))
+	const measured = samples.filter((sample) => !sample.lost)
+	const rms = guidingRms(samples, scale)
+	const value = (number: number) => formatFixed(number, 2)
+	const suffix = unit === 'px' ? ' px' : unit
+	const withUnit = (number: number) => `${value(number)}${suffix}`
 
 	return (
 		<div className="flex flex-col gap-2">
+			<div className="flex flex-col gap-0.5">
+				{rms && (
+					<ChartFigures
+						label="RMS"
+						figures={[
+							{ label: 'RA', value: withUnit(rms.ra) },
+							{ label: 'DEC', value: withUnit(rms.dec) },
+							{ label: 'Total', value: withUnit(rms.total) },
+						]}
+					/>
+				)}
+				<ChartStats label="|RA error|" stats={chartStats(measured.map((sample) => Math.abs(sample.raDistance * scale)))} format={value} unit={suffix} />
+				<ChartStats label="|DEC error|" stats={chartStats(measured.map((sample) => Math.abs(sample.decDistance * scale)))} format={value} unit={suffix} />
+			</div>
 			<svg width={width} height={HEIGHT} fontSize={CHART_TEXT_PX} className="block">
 				<title>{`Guiding graph: RA and DEC errors (${unit}) and corrections (ms) of the latest guide steps`}</title>
 				{yTicks.map((y) => (

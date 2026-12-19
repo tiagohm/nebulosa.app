@@ -6,6 +6,7 @@ import { AstronomicalTimeConverter } from './astronomicaltime/AstronomicalTimeCo
 import { AstroWeather } from './astroweather/AstroWeatherView'
 import { Calculator } from './calculator/Calculator'
 import { CalibrationLibrary } from './calibrationlibrary/CalibrationLibrary'
+import { CampaignsView } from './campaigns/CampaignsView'
 import { CloseApproaches } from './closeapproaches/CloseApproachesView'
 import { FramingView } from './framing/FramingView'
 import { ImageStacking } from './imagestacking/ImageStacking'
@@ -278,6 +279,15 @@ export const TOOL_DEFINITIONS: Readonly<Record<ToolId, ToolDefinition>> = {
 		icon: 'satellite',
 		view: ArtificialSatellites,
 	},
+	campaigns: {
+		id: 'campaigns',
+		label: 'Campaigns',
+		summary: 'Follows fields across nights.',
+		description: 'Adds up the frames aimed at a field of the sky across nights, toward goals of hours per filter, with the pace and the nights it took.',
+		keywords: ['campaign', 'project', 'target', 'integration', 'total integration', 'hours', 'goal', 'progress', 'nights', 'pace', 'lights', 'light frames', 'field', 'mosaic panel', 'filter'],
+		icon: 'layers',
+		view: CampaignsView,
+	},
 	'calibration-library': {
 		id: 'calibration-library',
 		label: 'Calibration Library',
@@ -381,7 +391,7 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
 		tools: ['astro-weather', 'observing-planner', 'framing', 'planetary-events', 'meteor-showers', 'jupiter-observing-planner', 'saturn-observing-planner', 'planet-observing-planner', 'artificial-satellites', 'close-approaches', 'minor-bodies', 'solar-eclipse-map', 'lunar-eclipse-map'],
 	},
 	{ label: 'Rig & Observatory', tools: ['safety', 'meridian-flip', 'mount-remote-control', 'mount-pointing-model', 'observatory-cameras', 'alpaca-server'] },
-	{ label: 'Frames', tools: ['calibration-library', 'image-stacking'] },
+	{ label: 'Frames', tools: ['campaigns', 'calibration-library', 'image-stacking'] },
 	{ label: 'Reference', tools: ['calculator', 'astronomical-time-converter', 'orbital-mechanics-explorer', 'spice-kernel-library'] },
 ]
 

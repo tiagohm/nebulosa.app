@@ -4,7 +4,7 @@ Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 A campaign is a field of the sky an operator accumulates integration on over as many nights as it takes: its center and an optional orientation, the camera that images it, the optics its field is computed from, and goals of accepted hours per filter. It answers how much a field has, through which filters, over which nights, and at what pace.
 
-It is `CampaignService` and `CampaignStore` (`api/src/campaigns.ts`), with the pure membership rule in `api/src/campaigns.match.ts`.
+It is `CampaignService` and `CampaignStore` (`api/src/campaigns.ts`), with the pure membership rule in `api/src/campaigns.match.ts`. In the web, it is the Campaigns tool of Tools (`web/src/tools/campaigns/`) over the mirror of `web/src/campaigns/campaigns.ts`.
 
 ## Purpose
 
@@ -15,6 +15,7 @@ An imaging project of a faint object spans weeks or seasons, across sessions, pl
 - **What it reads:** the saved LIGHT frames of the captures of its camera, with the aim, optics, exposure, and filter their capture recorded and what [Frame Metrics](frame-metrics.md) measured, from [Capture Frames](capture-frames.md), by the [equipment](equipment-identity.md) of the camera. It follows the registry's events, so a frame written, measured, or deleted changes the totals at once.
 - **Equipment:** the camera of a campaign is an equipment; a merge moves the campaign to the equipment kept, and a deletion leaves it without a camera.
 - **Nights:** a night is named by the evening it started on in the zone the request gives, the convention of the `{night}` token of the file names ([Observing Sites and Time Zones](observing-sites-and-time-zones.md)).
+- **Handoffs:** the tool marks a campaign's center on the [Sky Map](sky-map.md) and centers the [Framing](framing.md) preview on it; a new campaign copies by value the optics of a framing, the Main Camera's of the Equipment Setup by default, and the camera of its Main Camera.
 - **Persistence:** campaigns and the operator's decisions about their frames are rows of the operational database, shared by every profile, tab, and browser (see [Persistence and State](persistence-and-state.md)); which frames belong to a campaign is never stored.
 
 ## Rules and Limitations

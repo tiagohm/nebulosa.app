@@ -48,6 +48,8 @@ describe('parse', () => {
 		expect(parseRoute('/tools/framing/f%201')).toEqual({ workspace: 'tools', tool: 'framing', framing: 'f 1' })
 		expect(routePath({ workspace: 'tools', tool: 'framing', framing: 'f 1' })).toBe('/tools/framing/f%201')
 		expect(parseRoute('/tools/framing')).toEqual({ workspace: 'tools', tool: 'framing' })
+		expect(parseRoute('/tools/campaigns/c%201')).toEqual({ workspace: 'tools', tool: 'campaigns', campaign: 'c 1' })
+		expect(routePath({ workspace: 'tools', tool: 'campaigns', campaign: 'c 1' })).toBe('/tools/campaigns/c%201')
 		expect(parseRoute('/tools/calculator/sampling')).toEqual({ workspace: 'tools', tool: 'calculator', calculator: 'sampling' })
 		expect(routePath({ workspace: 'tools', tool: 'calculator', calculator: 'sampling' })).toBe('/tools/calculator/sampling')
 		expect(parseRoute('/tools/calculator')).toEqual({ workspace: 'tools', tool: 'calculator' })

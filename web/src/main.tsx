@@ -22,6 +22,7 @@ import { handleNudgeEvent, nudgeRuntime, refreshNudges } from './camera/nudge'
 import { handleTargetCenteringEvent, refreshTargetCentering, targetCenteringRuntime } from './camera/targetcentering'
 import { handleTppaEvent, refreshTppa, tppaRuntime } from './camera/tppa'
 import { handleTrainedFlatEvent, refreshTrainedFlats, trainedFlatState } from './camera/trainedflats'
+import { campaignsState, handleCampaignEvent, refreshCampaigns } from './campaigns/campaigns'
 import { connectionState, handleConnectionEvent, refreshServers } from './connection/connection'
 import { controlRuntime, handleControlEvent, refreshStates } from './equipment-control/control'
 import { domeMotionRuntime, handleDomeMotionEvent, refreshDomeMotions } from './equipment-control/domeMotion'
@@ -145,6 +146,7 @@ const SERVER_STORES: readonly ServerStore[] = [
 	{ handle: (event) => handleObservingPlanEvent(observingPlansState, event), refresh: () => refreshObservingPlans(observingPlansState) },
 	{ handle: (event) => handleSequencerEvent(sequencerState, event), refresh: () => refreshSequencer(sequencerState) },
 	{ handle: (event) => handleFramingEvent(framingsState, event), refresh: () => refreshFramings(framingsState) },
+	{ handle: (event) => handleCampaignEvent(campaignsState, event), refresh: () => refreshCampaigns(campaignsState) },
 	{ handle: (event) => handleJupiterGrsEvent(jupiterGrsState, event), refresh: () => refreshJupiterGrs(jupiterGrsState) },
 	{ handle: (event) => handleAutoFocusEvent(autoFocusRuntime, event), refresh: () => refreshAutoFocus(autoFocusRuntime) },
 	{ handle: (event) => handleAutoFocusHistoryEvent(autoFocusHistoryState, event), refresh: () => refreshAutoFocusHistory(autoFocusHistoryState) },

@@ -1,6 +1,7 @@
 import type { AppDatabase } from './database'
 import type { PlanningSite } from './observingplanner.astronomy'
 import { enabledBlocks, progressChanges, resetsProgress, SEQUENCER_PLAN_SCHEMA_VERSION, type SequencerBlock, type SequencerPlan } from './sequencer.plan'
+import type { SequencerActionKind } from './sequencer.policy'
 import type { SequencerLogEntry } from './sequencer.runner'
 
 // Persistence of the Sequencer in the operational database: the plans (sequencer_plans), the progress of their blocks
@@ -107,10 +108,14 @@ export interface SequencerFailure {
 export interface SequencerRunSummary {
 	readonly targets: readonly SequencerTargetSummary[]
 	readonly failures: readonly SequencerFailure[]
-	// Light frames saved, Auto Focus runs, and meridian flips of the run.
+	// Light frames saved, Auto Focus runs, meridian flips, and dithers of the run.
 	readonly frames: number
 	readonly autoFocusRuns: number
 	readonly flips: number
+	readonly dithers: number
+	// Milliseconds the run spent in the actions of each kind, failed attempts included; a kind absent spent none. The
+	// captures hold the exposures, their downloads, and their saves.
+	readonly durations: Readonly<Partial<Record<SequencerActionKind, number>>>
 	// What the run's start opened or changed and its end did not undo, in the order of the start; absent when it undid all.
 	// Only the run's own steps count: Safety or the operator may have undone them since.
 	readonly left?: readonly SequencerOpened[]
@@ -337,6 +342,11 @@ export class SequencerRunStore {
 	}
 
 	// Returns the latest runs, newest first.
+	// Returns the runs started at from or later and before to (Unix ms), oldest first.
+	between(from: number, to: number): SequencerRunRecord[] {
+		return this.database.db.query<RunRow, [number, number]>('SELECT * FROM sequencer_runs WHERE started_at >= ? AND started_at < ? ORDER BY started_at, run_id').all(from, to).map(runOf)
+	}
+
 	list(limit: number): SequencerRunRecord[] {
 		return this.database.db.query<RunRow, [number]>('SELECT * FROM sequencer_runs ORDER BY started_at DESC, run_id LIMIT ?').all(limit).map(runOf)
 	}

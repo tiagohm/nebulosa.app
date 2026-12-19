@@ -17,6 +17,7 @@ import { MeteorShowers } from './meteorshowers/MeteorShowersView'
 import { MinorBodyFinder } from './minorbodyfinder/MinorBodyFinderView'
 import { MountPointingModel } from './mountpointing/MountPointingModel'
 import { MountRemoteControl } from './mountremotecontrol/MountRemoteControl'
+import { NightReportView } from './nightreport/NightReportView'
 import { ObservatoryCamerasView } from './observatorycameras/ObservatoryCamerasView'
 import { ObservingPlanner } from './observingplanner/ObservingPlannerView'
 import { OrbitalMechanicsExplorer } from './orbitalmechanics/OrbitalMechanicsExplorer'
@@ -279,6 +280,15 @@ export const TOOL_DEFINITIONS: Readonly<Record<ToolId, ToolDefinition>> = {
 		icon: 'satellite',
 		view: ArtificialSatellites,
 	},
+	'night-report': {
+		id: 'night-report',
+		label: 'Night Report',
+		summary: 'Reports what each night gave.',
+		description: 'What each night of imaging gave: frames and integration by target and filter, HFD, FWHM, and stars over the night, and how the Sequencer runs spent their time.',
+		keywords: ['night', 'report', 'session', 'log', 'summary', 'integration', 'frames', 'lights', 'HFD', 'FWHM', 'eccentricity', 'stars', 'background', 'efficiency', 'overhead', 'dithers', 'runs', 'failures', 'history'],
+		icon: 'moon',
+		view: NightReportView,
+	},
 	campaigns: {
 		id: 'campaigns',
 		label: 'Campaigns',
@@ -391,7 +401,7 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
 		tools: ['astro-weather', 'observing-planner', 'framing', 'planetary-events', 'meteor-showers', 'jupiter-observing-planner', 'saturn-observing-planner', 'planet-observing-planner', 'artificial-satellites', 'close-approaches', 'minor-bodies', 'solar-eclipse-map', 'lunar-eclipse-map'],
 	},
 	{ label: 'Rig & Observatory', tools: ['safety', 'meridian-flip', 'mount-remote-control', 'mount-pointing-model', 'observatory-cameras', 'alpaca-server'] },
-	{ label: 'Frames', tools: ['campaigns', 'calibration-library', 'image-stacking'] },
+	{ label: 'Frames', tools: ['night-report', 'campaigns', 'calibration-library', 'image-stacking'] },
 	{ label: 'Reference', tools: ['calculator', 'astronomical-time-converter', 'orbital-mechanics-explorer', 'spice-kernel-library'] },
 ]
 

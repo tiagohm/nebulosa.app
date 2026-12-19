@@ -352,6 +352,8 @@ CREATE TABLE capture_frames (
 
 CREATE INDEX capture_frames_camera ON capture_frames (camera_id, sequence);
 CREATE INDEX capture_frames_lights ON capture_frames (camera_id, frame_type, time);
+-- The frames of a range of nights of every camera, which the Night Report reads.
+CREATE INDEX capture_frames_time ON capture_frames (frame_type, time);
 CREATE INDEX capture_frames_device ON capture_frames (connection_id, device_id, sequence);
 CREATE INDEX capture_frames_path ON capture_frames (path);
 
@@ -1373,7 +1375,7 @@ CREATE TABLE sequencer_progress (
 -- Runs of the Sequencer (SequencerRunStore): one row per run, written at its start and its end. A row still running when
 -- the server starts is recorded as interrupted; nothing resumes it.
 CREATE TABLE sequencer_runs (
-	-- @version 3
+	-- @version 4
 	-- Id of the run.
 	run_id TEXT PRIMARY KEY,
 	-- Plan it ran; NULL once that plan was deleted, its name and revision staying.

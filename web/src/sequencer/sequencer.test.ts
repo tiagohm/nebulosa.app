@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { SequencerPlanDetail, SequencerRunSnapshot } from 'api'
 import { proxy } from 'valtio'
-import { activeRuns, deviceLines, doesStep, findRun, formatNightDuration, handleSequencerEvent, isLive, lastRunOf, runBadge, runActivity, type SequencerState } from './sequencer'
+import { activeRuns, deviceLines, doesStep, findRun, formatNightDuration, handleSequencerEvent, isLive, lastRunOf, runBadge, runActivity, runTime, type SequencerState } from './sequencer'
 
 function state(): SequencerState {
 	return proxy<SequencerState>({ plans: [], details: {}, runs: {}, history: [{ runId: 'old' } as never], windows: {}, loaded: true })
@@ -18,7 +18,7 @@ function run(patch: Partial<SequencerRunSnapshot> = {}): SequencerRunSnapshot {
 		state: 'running',
 		phase: 'targets',
 		guiding: 'none',
-		summary: { targets: [], failures: [], frames: 0, autoFocusRuns: 0, flips: 0 },
+		summary: { targets: [], failures: [], frames: 0, autoFocusRuns: 0, flips: 0, dithers: 0, durations: {} },
 		log: [],
 		startedAt: 1,
 		revision: 1,
@@ -29,7 +29,7 @@ function run(patch: Partial<SequencerRunSnapshot> = {}): SequencerRunSnapshot {
 
 test('a run snapshot replaces an older one of the same run, never a newer one', () => {
 	const mirror = state()
-	handleSequencerEvent(mirror, { type: 'sequencer:run', run: run({ revision: 2, summary: { targets: [], failures: [], frames: 2, autoFocusRuns: 0, flips: 0 } }) })
+	handleSequencerEvent(mirror, { type: 'sequencer:run', run: run({ revision: 2, summary: { targets: [], failures: [], frames: 2, autoFocusRuns: 0, flips: 0, dithers: 0, durations: {} } }) })
 	handleSequencerEvent(mirror, { type: 'sequencer:run', run: run({ revision: 1 }) })
 	expect(mirror.runs.run.summary.frames).toBe(2)
 	expect(activeRuns(mirror)).toHaveLength(1)
@@ -96,4 +96,17 @@ test('a step reads as what the run does', () => {
 	expect(doesStep('Park the mount')).toBe('parks the mount')
 	expect(doesStep('Close the dome or roof')).toBe('closes the dome or roof')
 	expect(doesStep('Warm the camera to 5 °C')).toBe('warms the camera to 5 °C')
+})
+
+test('the time of an ended run splits by kind of action, the longest first, and the rest falls between the steps', () => {
+	const summary = { targets: [{ targetId: 't', name: 'M42', outcome: 'completed' as const, frames: 10, seconds: 3000, filters: [] }], durations: { capture: 3_300_000, slew: 60_000, dither: 120_000 } }
+	const time = runTime(summary, 0, 3_600_000)!
+	expect(time.efficiency).toBeCloseTo(3000 / 3600, 9)
+	expect(time.shares.map((share) => [share.kind, share.ms])).toEqual([
+		['capture', 3_300_000],
+		['dither', 120_000],
+		['slew', 60_000],
+		[undefined, 120_000],
+	])
+	expect(runTime(summary, 0, undefined)).toBeUndefined()
 })

@@ -29,6 +29,7 @@ import { forecastLine } from './forecast'
 import { NightTimeline, type TimelineLane } from './NightTimeline'
 import { endStepsOf, overheadTitle, startStepsOf } from './plan'
 import type { PlanField, PlanSection, PlanStepFix } from './PlanEditor'
+import { RunTimeSection } from './RunTimeSection'
 import { activeRuns, deviceLines, doesStep, formatNightDuration, GUIDING_LABELS, isLive, latestRunOf, OUTCOME_LABELS, OUTCOME_TONES, type ReportSource, RUN_STATE_LABELS, RUN_STATE_TONES, runBadge, sequencerState, STEP_WORDS, startRun, stopRun, validateRun, clearHistory } from './sequencer'
 import { startRelations } from './start'
 
@@ -799,6 +800,7 @@ export function RunReport({ run, zone, plan }: RunReportProps) {
 					</>
 				)}
 			</DataList>
+			{summary && <RunTimeSection summary={summary} startedAt={run.startedAt} {...(run.endedAt !== undefined && { endedAt: run.endedAt })} />}
 			{summary && summary.targets.length > 0 && (
 				<div className="flex flex-col gap-1">
 					<SectionHeading>Targets</SectionHeading>

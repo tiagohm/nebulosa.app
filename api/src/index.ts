@@ -74,6 +74,7 @@ import { createMountPointingRoutes, MountPointingSessions } from './mountpointin
 import { PointingModelStore } from './mountpointing.store'
 import { createMountRemoteControlRoutes, MountRemoteControlService } from './mountremotecontrol'
 import { createMountRoutes, MountCommands } from './mounts'
+import { createNightReportRoutes, NightReportService } from './nightreport'
 import { createNotificationRoutes, NotificationService } from './notifications'
 import { createNotificationForwardingRoutes, NOTIFICATION_SECRET_KEY_VARIABLE, NotificationForwarder } from './notifications.forwarding'
 import { NotificationClassifier } from './notifications.rules'
@@ -553,6 +554,7 @@ export type {
 	CampaignSummary,
 } from './campaigns'
 export type { CampaignDecision, CampaignMembershipReason, CampaignOptics } from './campaigns.match'
+export type { NightGroup, NightList, NightReport, NightReportErrorCode, NightRun, NightSample, NightStatistic, NightSummary } from './nightreport'
 export type { MountRemoteClient, MountRemoteControlEvent, MountRemoteErrorCode, MountRemoteKey, MountRemoteProtocol, MountRemoteServer, MountRemoteSnapshot, MountRemoteStartRequest } from './mountremotecontrol'
 export type { ObservatoryCamera, ObservatoryCameraErrorCode, ObservatoryCameraEvent, ObservatoryCameraSaveRequest, ObservatoryCameraSecretKeyState, ObservatoryCameraStream, ObservatoryCameraStreamCode, ObservatoryCameraStreamState, ObservatoryCamerasSnapshot, RtspTransport } from './observatorycameras'
 export type {
@@ -1801,6 +1803,9 @@ const spiceKernelLibrary = new SpiceKernelLibrary(new SpiceKernelStore(database)
 // Plans of the Sequencer, the progress of their blocks, and the runs, which compose the tools under one reservation each and
 // wake from their waits on the events of the devices and the meridian flip monitors.
 const sequencerRuns = new SequencerRunStore(database)
+
+// Night Report, read back from the saved frames, the campaigns they count toward, and the runs of the Sequencer.
+const nightReport = new NightReportService({ lights: (from, to) => captureFrames.lightsBetween(from, to), campaigns: (frames) => campaigns.campaignsOf(frames), runs: (from, to) => sequencerRuns.between(from, to) })
 const sequencer = new SequencerService(new SequencerPlanStore(database), sequencerRuns, publish, {
 	services: {
 		devices: connections.devices,
@@ -2138,6 +2143,7 @@ export const routes = {
 	...createObservingPlannerRoutes(observingPlanner),
 	...createFramingRoutes(framings),
 	...createCampaignRoutes(campaigns),
+	...createNightReportRoutes(nightReport),
 	...createHipsCutoutRoutes(new HipsCutouts({ online: onlineServices.request })),
 	...createJupiterRoutes(jupiterPlanner),
 	...createSaturnRoutes(saturnPlanner),

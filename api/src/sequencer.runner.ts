@@ -352,7 +352,8 @@ export class SequencerRun implements DeviceContext {
 				const description = describe(this.input.plan, action)
 				// The log names each new step, but not every frame of a block, which would crowd out what matters.
 				if (action.kind !== this.#step?.kind || (action.kind !== 'capture' && description !== this.#step.description)) this.#append('info', description)
-				this.#step = { kind: action.kind, description, startedAt: this.now(), ...(action.kind === 'wait' && { until: action.until }) }
+				const startedAt = this.now()
+				this.#step = { kind: action.kind, description, startedAt, ...(action.kind === 'wait' && { until: action.until }) }
 				this.#publish()
 
 				let outcome: SequencerOutcome
@@ -371,7 +372,7 @@ export class SequencerRun implements DeviceContext {
 				}
 
 				const before = this.#state
-				this.#state = apply(this.input.plan, this.#state, action, outcome, { now: this.now(), temperature: this.#temperature() })
+				this.#state = apply(this.input.plan, this.#state, action, outcome, { now: this.now(), temperature: this.#temperature(), startedAt })
 				this.#report(action, outcome, before)
 			}
 		} catch (error) {

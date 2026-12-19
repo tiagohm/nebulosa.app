@@ -21,6 +21,7 @@ describe('registry', () => {
 			'planetary-events',
 			'meteor-showers',
 			'artificial-satellites',
+			'night-report',
 			'campaigns',
 			'calibration-library',
 			'image-stacking',

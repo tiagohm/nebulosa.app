@@ -49,6 +49,8 @@ describe('parse', () => {
 		expect(routePath({ workspace: 'tools', tool: 'framing', framing: 'f 1' })).toBe('/tools/framing/f%201')
 		expect(parseRoute('/tools/framing')).toEqual({ workspace: 'tools', tool: 'framing' })
 		expect(parseRoute('/tools/campaigns/c%201')).toEqual({ workspace: 'tools', tool: 'campaigns', campaign: 'c 1' })
+		expect(parseRoute('/tools/night-report/2026-12-18')).toEqual({ workspace: 'tools', tool: 'night-report', night: '2026-12-18' })
+		expect(routePath({ workspace: 'tools', tool: 'night-report', night: '2026-12-18' })).toBe('/tools/night-report/2026-12-18')
 		expect(routePath({ workspace: 'tools', tool: 'campaigns', campaign: 'c 1' })).toBe('/tools/campaigns/c%201')
 		expect(parseRoute('/tools/calculator/sampling')).toEqual({ workspace: 'tools', tool: 'calculator', calculator: 'sampling' })
 		expect(routePath({ workspace: 'tools', tool: 'calculator', calculator: 'sampling' })).toBe('/tools/calculator/sampling')

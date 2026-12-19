@@ -448,6 +448,27 @@ export class CampaignService {
 		for (const campaign of this.options.store.list()) this.options.listener?.({ type: 'campaign:updated', campaign: this.#entry(campaign) })
 	}
 
+	// Returns the campaign each frame counts toward, by frame id: the first by name of those it is a member of; a frame of
+	// none is absent. For callers that group frames by field, such as the Night Report.
+	campaignsOf(frames: Iterable<CameraLightFrameRecord>): Map<string, Pick<Campaign, 'id' | 'name'>> {
+		const campaigns = this.options.store.list().filter((campaign) => campaign.cameraId !== undefined)
+		const decisions = new Map(campaigns.map((campaign) => [campaign.id, this.options.store.decisions(campaign.id)]))
+		const found = new Map<string, Pick<Campaign, 'id' | 'name'>>()
+
+		for (const frame of frames) {
+			if (frame.cameraId === undefined) continue
+
+			for (const campaign of campaigns) {
+				if (campaign.cameraId !== frame.cameraId) continue
+				if (!this.#membership(campaign, frame, decisions.get(campaign.id)?.get(frame.frameId)).member) continue
+				found.set(frame.frameId, { id: campaign.id, name: campaign.name })
+				break
+			}
+		}
+
+		return found
+	}
+
 	// Returns the saved LIGHT frames of a camera equipment, read from the registry the first time; none without a camera.
 	#lights(cameraId: string | undefined): Iterable<LightFrameRecord> {
 		if (cameraId === undefined) return []

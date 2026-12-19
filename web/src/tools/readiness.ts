@@ -72,6 +72,7 @@ export function toolReadiness(id: ToolId, planned: boolean, context: ToolReadine
 			return undefined
 		case 'astro-weather':
 		case 'minor-bodies':
+		case 'night-report':
 			return context.site ? undefined : { label: 'Needs site', tone: 'muted', reason: 'Set the observing site of this profile.' }
 		case 'observatory-cameras':
 			if (context.gateway?.status === 'notInstalled') return { label: 'Needs MediaMTX', tone: 'muted', reason: context.gateway.message ?? 'MediaMTX is not installed.' }

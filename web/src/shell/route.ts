@@ -3,7 +3,7 @@ import { proxy } from 'valtio'
 // Navigation state of the tab: the active workspace, and for Tools the standalone tool shown. The URL path is the
 // source of truth, so each tab navigates independently and a reload reopens the same context.
 // Paths are /images, /sky, /sequencer, /sequencer/<plan id>, /tools, /tools/<tool>, /tools/calculator/<calculator id>, /tools/solar-eclipse-map/<eclipse id>,
-// /tools/lunar-eclipse-map/<eclipse id>, /tools/planet-observing-planner/<planet>, /tools/campaigns/<campaign id>, /tools/calibration-library/<group id>, /tools/image-stacking/<project id>/<step>,
+// /tools/lunar-eclipse-map/<eclipse id>, /tools/planet-observing-planner/<planet>, /tools/night-report/<night>, /tools/campaigns/<campaign id>, /tools/calibration-library/<group id>, /tools/image-stacking/<project id>/<step>,
 // /tools/artificial-satellites/<NORAD id>, /tools/observing-planner/<plan id>, /tools/framing/<framing id>, the Equipment
 // Control page
 // /equipment, /equipment/<device id>, /equipment/<device id>/indi for the INDI properties of the device, and
@@ -36,6 +36,7 @@ export const TOOL_IDS = [
 	'planetary-events',
 	'meteor-showers',
 	'artificial-satellites',
+	'night-report',
 	'campaigns',
 	'calibration-library',
 	'image-stacking',
@@ -80,6 +81,8 @@ export interface ToolsRoute {
 	readonly framing?: string
 	// Id of the campaign the Campaigns tool shows; absent for its own choice and for every other tool.
 	readonly campaign?: string
+	// Night the Night Report shows, as YYYY-MM-DD (its evening); absent for its own choice and for every other tool.
+	readonly night?: string
 	// Id of the shower Meteor Showers shows (such as iau:4); absent for its own choice and for every other tool.
 	readonly meteorShower?: string
 	// Planet the Planet Observing Planner shows (mercury, venus, mars, uranus, neptune or pluto, as the tool checks); absent
@@ -206,6 +209,7 @@ export function parseRoute(pathname: string): Route {
 		if (!isToolId(first)) return { workspace }
 		if (first === 'calibration-library' && second) return { workspace, tool: first, group: decodeURIComponent(second) }
 		if (first === 'campaigns' && second) return { workspace, tool: first, campaign: decodeURIComponent(second) }
+		if (first === 'night-report' && second) return { workspace, tool: first, night: decodeURIComponent(second) }
 		if (first === 'image-stacking' && second) return { workspace, tool: first, project: decodeURIComponent(second), ...(third && { stackingStep: third }) }
 		if (first === 'artificial-satellites' && second) return { workspace, tool: first, satellite: decodeURIComponent(second) }
 		if (first === 'observing-planner' && second) return { workspace, tool: first, plan: decodeURIComponent(second) }
@@ -229,6 +233,7 @@ export function routePath(route: Route): string {
 	if (route.workspace === 'tools' && route.tool === 'planet-observing-planner' && route.planet) return `/tools/${route.tool}/${encodeURIComponent(route.planet)}`
 	if (route.workspace === 'tools' && route.tool === 'framing' && route.framing) return `/tools/${route.tool}/${encodeURIComponent(route.framing)}`
 	if (route.workspace === 'tools' && route.tool === 'campaigns' && route.campaign) return `/tools/${route.tool}/${encodeURIComponent(route.campaign)}`
+	if (route.workspace === 'tools' && route.tool === 'night-report' && route.night) return `/tools/${route.tool}/${encodeURIComponent(route.night)}`
 	if (route.workspace === 'tools' && route.tool === 'calculator' && route.calculator) return `/tools/${route.tool}/${encodeURIComponent(route.calculator)}`
 	if (route.workspace === 'tools' && route.tool) return ECLIPSE_MAP_TOOLS.has(route.tool) && route.eclipse ? `/tools/${route.tool}/${encodeURIComponent(route.eclipse)}` : `/tools/${route.tool}`
 	if (route.workspace === 'sequencer' && route.plan) return `/sequencer/${encodeURIComponent(route.plan)}`

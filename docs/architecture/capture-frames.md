@@ -22,7 +22,7 @@ The registry gives every camera one place for its frames, keeps them reachable a
 - [Frame Metrics](frame-metrics.md) receives them through another frame sink, and the record of a frame keeps what it measured and the thumbnail its measurement made.
 - Camera Acquisition asks the [Mount Limits](mount-limits.md) whether the snooped mount of a LIGHT capture was stopped at a limit before each of its frames.
 - Each frame records the equipment its camera resolved to ([Equipment Identity](equipment-identity.md)), which lists the frames of every run together and which [Image Stacking](image-stacking.md) reads back.
-- [Campaigns](campaigns.md) read the saved lights of each camera with what their capture recorded and follow the registry's events.
+- [Campaigns](campaigns.md) read the saved lights of each camera with what their capture recorded and follow the registry's events; the [Night Report](night-report.md) reads those of every camera by night.
 - Saved frames are rows of the operational database (see [Persistence and State](persistence-and-state.md)).
 - Camera tabs follow the connected cameras of the active profile's open connections, ordered by their role in the equipment setup of the active profile.
 - DARK and BIAS captures may block the light with the [Dark Filter](dark-filter.md), reserving the setup's filter wheel for the whole capture.

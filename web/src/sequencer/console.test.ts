@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { CaptureFrameSummary, FrameMetricsSample } from 'api'
-import { deviationFrom, runLastLight, runMedians, runSamples } from './console'
+import { metricValue, runLastLight, runSamples } from './console'
 
 const RUN = { devices: { camera: { connectionId: 'c', deviceId: 'cam' } }, startedAt: 1000 }
 
@@ -19,10 +19,7 @@ test('the frames of a run are those of its camera from its start', () => {
 	expect(runLastLight([frame('old', 500)], RUN)).toBeUndefined()
 })
 
-test('the medians of a run leave out the frames without a value, and a deviation is relative to the median', () => {
-	const medians = runMedians([sample('a', 1000, 2), sample('b', 2000, 4), sample('c', 3000)])
-	expect(medians).toEqual({ hfd: 3, stars: 100, background: 0.01 })
-	expect(deviationFrom(3.3, medians.hfd)).toBeCloseTo(0.1, 9)
-	expect(deviationFrom(undefined, 3)).toBeUndefined()
-	expect(deviationFrom(1, 0)).toBeUndefined()
+test('a quantity of a measurement is absent when the frame has none', () => {
+	expect(metricValue(sample('a', 1000, 2).metrics, 'hfd')).toBe(2)
+	expect(metricValue(sample('b', 1000).metrics, 'hfd')).toBeUndefined()
 })

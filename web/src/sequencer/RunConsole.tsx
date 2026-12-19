@@ -9,12 +9,13 @@ import { guidingRuntime } from '../camera/guiding'
 import { GuidingGraph } from '../camera/GuidingGraph'
 import { TemperatureFitChart } from '../camera/TemperatureFitChart'
 import { useWatchedDevices } from '../equipment/useEquipment'
-import { formatClockTime, formatExposureTime, formatFixed, formatPercent, formatSigned } from '../format'
+import { formatClockTime, formatExposureTime, formatFixed, formatSigned } from '../format'
 import { aborted } from '../http'
 import { captureFramesState, captureFrameThumbnailUrl, frameSourceKey, loadRecentFrames } from '../images/captureframes'
+import { deviationCaption, deviationFromMedian } from '../ui/chart'
 import { Readout } from '../ui/Readout'
 import { SectionHeading } from '../ui/SectionHeading'
-import { type ConsoleQuantity, deviationFrom, metricValue, type RunMedians, runLastLight, runMedians, runSamples } from './console'
+import { type ConsoleQuantity, metricValue, runLastLight, runSamples } from './console'
 
 // Night console of a Sequencer run going on, under its step: the latest light frame the run saved, as its thumbnail with
 // its HFD, stars, eccentricity, and background beside the medians of the run's measured frames, then compact charts of
@@ -22,13 +23,14 @@ import { type ConsoleQuantity, deviationFrom, metricValue, type RunMedians, runL
 // over the temperature. Everything comes from the mirrors of the tab (saved frames, Frame Metrics, guiding, the Auto Focus
 // history), picked by the run's devices and start; a chart with nothing to draw is left out. Times are those of zone.
 
-// Readouts of the latest frame: quantity, label, digits, and the factor from the measured value to the one shown (the
-// background is a fraction of the full scale, shown in percent), with its unit.
-const READOUTS: readonly { readonly quantity: ConsoleQuantity; readonly label: string; readonly digits: number; readonly scale: number; readonly unit: string }[] = [
-	{ quantity: 'hfd', label: 'HFD', digits: 2, scale: 1, unit: ' px' },
-	{ quantity: 'stars', label: 'Stars', digits: 0, scale: 1, unit: '' },
-	{ quantity: 'eccentricity', label: 'Eccentricity', digits: 2, scale: 1, unit: '' },
-	{ quantity: 'background', label: 'Background', digits: 2, scale: 100, unit: ' %' },
+// Readouts of the latest frame: quantity, label, digits, the factor from the measured value to the one shown (the
+// background is a fraction of the full scale, shown in percent) with its unit, and whether its deviation from the run's
+// median reads relative (in percent) or as a difference.
+const READOUTS: readonly { readonly quantity: ConsoleQuantity; readonly label: string; readonly digits: number; readonly scale: number; readonly unit: string; readonly relative: boolean }[] = [
+	{ quantity: 'hfd', label: 'HFD', digits: 2, scale: 1, unit: ' px', relative: false },
+	{ quantity: 'stars', label: 'Stars', digits: 0, scale: 1, unit: '', relative: true },
+	{ quantity: 'eccentricity', label: 'Eccentricity', digits: 2, scale: 1, unit: '', relative: false },
+	{ quantity: 'background', label: 'Background', digits: 2, scale: 100, unit: ' %', relative: true },
 ]
 
 // Night console of a run.
@@ -43,7 +45,6 @@ export function RunConsole({ run, zone }: { readonly run: SequencerRunSnapshot; 
 	const counters = metrics.cameras[cameraKey(camera.connectionId, camera.deviceId)]?.counters
 	const last = runLastLight(frames.frames[key] ?? [], run)
 	const lastMetrics = samples.find((sample) => sample.frameId === last?.frameId)?.metrics ?? last?.metrics
-	const medians = runMedians(samples)
 	const session = guideCamera && guiding.sessions[cameraKey(guideCamera.connectionId, guideCamera.deviceId)]
 	const guided = session?.active ? session : undefined
 	const focuserId = focuser && watched.devices.find((device) => device.connectionId === focuser.connectionId && device.id === focuser.deviceId)?.equipmentId
@@ -65,7 +66,7 @@ export function RunConsole({ run, zone }: { readonly run: SequencerRunSnapshot; 
 						{last.thumbnail && <img src={captureFrameThumbnailUrl(last.frameId)} alt={`Frame #${last.generation}`} loading="lazy" decoding="async" draggable={false} className="size-24 flex-none rounded-sm border border-line-100 bg-base-100 object-contain" />}
 						<div className="flex min-w-0 flex-1 flex-col gap-1">
 							<p className="m-0 text-sm leading-5 text-ink-200 tabular-nums">{`${formatClockTime(last.time, zone)} · ${last.acquisition?.filter ?? 'No filter'}${last.acquisition?.exposure === undefined ? '' : ` · ${formatExposureTime(last.acquisition.exposure)}`}`}</p>
-							{lastMetrics ? <LastFrameReadouts metrics={lastMetrics} medians={medians} /> : <p className="m-0 text-sm leading-5 text-ink-300">Not measured.</p>}
+							{lastMetrics ? <LastFrameReadouts metrics={lastMetrics} run={samples.map((sample) => sample.metrics)} /> : <p className="m-0 text-sm leading-5 text-ink-300">Not measured.</p>}
 						</div>
 					</div>
 				</div>
@@ -93,16 +94,18 @@ export function RunConsole({ run, zone }: { readonly run: SequencerRunSnapshot; 
 	)
 }
 
-// Readouts of the latest frame, each with the median of the run and how far from it the frame is.
-function LastFrameReadouts({ metrics, medians }: { readonly metrics: Parameters<typeof metricValue>[0]; readonly medians: RunMedians }) {
+// Readouts of the latest frame, each against the median of the run's measured frames once it has enough of them.
+function LastFrameReadouts({ metrics, run }: { readonly metrics: Parameters<typeof metricValue>[0]; readonly run: readonly Parameters<typeof metricValue>[0][] }) {
 	return (
 		<div className="grid grid-cols-2 gap-x-3 gap-y-1">
-			{READOUTS.map(({ quantity, label, digits, scale, unit }) => {
+			{READOUTS.map(({ quantity, label, digits, scale, unit, relative }) => {
 				const value = metricValue(metrics, quantity)
-				const median = medians[quantity]
-				const deviation = deviationFrom(value, median)
+				const values = run.flatMap((each) => {
+					const other = metricValue(each, quantity)
+					return other === undefined ? [] : [other * scale]
+				})
 				return (
-					<Readout key={quantity} label={label} caption={median === undefined ? undefined : `run ${formatFixed(median * scale, digits)}${unit}${deviation === undefined ? '' : ` · ${deviation >= 0 ? '+' : ''}${formatPercent(deviation, 0)}`}`}>
+					<Readout key={quantity} label={label} caption={deviationCaption(deviationFromMedian(value === undefined ? undefined : value * scale, values), { digits, unit, relative })}>
 						{value === undefined ? '—' : `${formatFixed(value * scale, digits)}${unit}`}
 					</Readout>
 				)

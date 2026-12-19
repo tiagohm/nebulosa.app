@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { CHART_CHARACTER_PX, CHART_P90_MIN_COUNT, calendarTicks, chartStats, fittingCalendarTicks, rootMeanSquare, ticks } from './chart'
+import { CHART_CHARACTER_PX, CHART_P90_MIN_COUNT, calendarTicks, chartStats, deviationCaption, deviationFromMedian, fittingCalendarTicks, rootMeanSquare, ticks } from './chart'
 
 describe('ticks', () => {
 	test('round steps of 1, 2, or 5 inside the span', () => {
@@ -65,4 +65,20 @@ describe('chartStats', () => {
 test('rootMeanSquare is the square root of the mean square of the finite values', () => {
 	expect(rootMeanSquare([3, -4, Number.NaN])).toBeCloseTo(Math.sqrt(12.5), 12)
 	expect(rootMeanSquare([])).toBeUndefined()
+})
+
+describe('deviation from the median', () => {
+	test('is given only once the baseline has enough samples', () => {
+		expect(deviationFromMedian(3, [2, 2, 2, 2])).toBeUndefined()
+		expect(deviationFromMedian(3, [2, 2, 2, 2, 2])).toEqual({ median: 2, difference: 1, fraction: 0.5 })
+		expect(deviationFromMedian(undefined, [2, 2, 2, 2, 2])).toBeUndefined()
+		expect(deviationFromMedian(1, [0, 0, 0], 3)).toEqual({ median: 0, difference: 1 })
+	})
+
+	test('reads as a signed difference or a signed percent', () => {
+		expect(deviationCaption(deviationFromMedian(2.52, [2.4, 2.4, 2.4, 2.4, 2.4]), { unit: ' px' })).toBe('+0.12 px vs median')
+		expect(deviationCaption(deviationFromMedian(62, [100, 100, 100, 100, 100]), { relative: true })).toBe('−38 % vs median')
+		expect(deviationCaption(deviationFromMedian(100, [100, 100, 100, 100, 100]), { relative: true })).toBe('±0 % vs median')
+		expect(deviationCaption(undefined)).toBeUndefined()
+	})
 })

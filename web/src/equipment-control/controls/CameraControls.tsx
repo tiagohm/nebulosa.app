@@ -1,5 +1,5 @@
 import { useSnapshot } from 'valtio'
-import { formatExposureTime, formatPercent, formatPixelSize } from '../../format'
+import { formatExposureTime, formatPercent, formatPixelSize, formatTemperature, MISSING } from '../../format'
 import { openCameraTool } from '../../images/opencameratool'
 import { deviceBusy, operationsState, runningOn } from '../../operations'
 import { activeProfile, cameraCoolingSettings, deviceIdentity, profileState, setCameraCoolingSettings } from '../../profile/profile'
@@ -11,6 +11,7 @@ import { DataRow } from '../../ui/DataRow'
 import { LinkButton } from '../../ui/LinkButton'
 import { Notice } from '../../ui/Notice'
 import { NumberInput } from '../../ui/NumberInput'
+import { Readout } from '../../ui/Readout'
 import { COOLING_STOP, controlRuntime, deviceStateOf, sendCommand, startCommand, stopCommand } from '../control'
 import type { InterfaceProps } from '../parts'
 import { useBusyReason } from '../useControl'
@@ -53,7 +54,11 @@ export function CameraControls({ device }: InterfaceProps) {
 			</PanelSection>
 			{(camera.cooler !== undefined || camera.canSetTemperature) && (
 				<PanelSection title="Cooling">
-					{camera.cooler && <DataRow label="Cooler power">{formatPercent(camera.cooler.power / 100)}</DataRow>}
+					<div className="grid grid-cols-3 gap-x-3">
+						<Readout label="Temperature">{camera.temperature === undefined ? MISSING : formatTemperature(camera.temperature)}</Readout>
+						{camera.canSetTemperature && <Readout label="Target">{formatTemperature(target)}</Readout>}
+						{camera.cooler && <Readout label="Power">{formatPercent(camera.cooler.power / 100)}</Readout>}
+					</div>
 					{camera.cooler?.enabled !== undefined && (
 						<Checkbox label="Cooler on" checked={camera.cooler.enabled} disabled={!!busy} title={busy} onChange={(enabled) => void sendCommand(controlRuntime, { type: 'camera', deviceId: device.id, action: 'cooler', label: enabled ? 'Cooler on' : 'Cooler off', body: { enabled } })} />
 					)}

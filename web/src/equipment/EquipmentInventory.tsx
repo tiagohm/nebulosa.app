@@ -3,6 +3,7 @@ import { cn } from 'cn'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { calibrationLibraryRuntime } from '../calibrationlibrary/calibrationlibrary'
+import { SensorResultsList } from '../camera/SensorCharacterizationPanel'
 import { connectionState } from '../connection/connection'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
 import { formatAge } from '../format'
@@ -759,6 +760,12 @@ function EquipmentEditor({ record, resolution, created, onClose, onClosed, onDir
 						{frames} frames · {masters} masters
 					</DataRow>
 				</DataList>
+			)}
+			{camera && (
+				<section className="flex flex-col gap-2">
+					<SectionHeading>Sensor characterizations</SectionHeading>
+					<SensorResultsList cameraId={record.id} />
+				</section>
 			)}
 			<section className="flex flex-col gap-2">
 				<SectionHeading>Profile</SectionHeading>

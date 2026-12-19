@@ -148,6 +148,7 @@ describe('abort of an operation', () => {
 			flatWizard: tool(),
 			matchedFlats: tool({ 'A:c4': { sessionId: 'm', operationId: 'flats', camera: { connectionId: 'A', deviceId: 'c4' } } }),
 			darkLibraryWizard: tool(),
+			sensorCharacterization: tool(),
 			targetCentering: tool(),
 			mountPointing: tool(),
 			domeSlaving: { slavings: { [domeSlavingKey('A', 'd1')]: {} }, pending: {}, errors: {} } as never,

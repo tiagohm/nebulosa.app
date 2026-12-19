@@ -11,6 +11,7 @@ import { guidingRuntime } from '../../camera/guiding'
 import { ipolarRuntime } from '../../camera/ipolar'
 import { liveStatus } from '../../camera/livestacking'
 import { matchedFlatsState } from '../../camera/matchedflats'
+import { sensorCharacterizationRuntime } from '../../camera/sensorcharacterization'
 import { targetCenteringRuntime } from '../../camera/targetcentering'
 import { tppaRuntime } from '../../camera/tppa'
 import { connectionState } from '../../connection/connection'
@@ -83,6 +84,7 @@ const ABORT_STORES: OperationAbortStores = {
 	flatWizard: flatWizardRuntime,
 	matchedFlats: matchedFlatsState,
 	darkLibraryWizard: darkLibraryWizardRuntime,
+	sensorCharacterization: sensorCharacterizationRuntime,
 	targetCentering: targetCenteringRuntime,
 	mountPointing: mountPointingRuntime,
 	domeSlaving: domeSlavingState,
@@ -100,12 +102,13 @@ export function useOperationAbortable() {
 	const darv = useSnapshot(darvRuntime)
 	const flatWizard = useSnapshot(flatWizardRuntime)
 	const darkLibraryWizard = useSnapshot(darkLibraryWizardRuntime)
+	const sensorCharacterization = useSnapshot(sensorCharacterizationRuntime)
 	const targetCentering = useSnapshot(targetCenteringRuntime)
 	const mountPointing = useSnapshot(mountPointingRuntime)
 	const matchedFlats = useSnapshot(matchedFlatsState)
 	const domeSlaving = useSnapshot(domeSlavingState)
 
-	return (operation: OperationRecord) => operationInterruption(operation, { link, control, captures, guiding, autoFocus, tppa, ipolar, darv, flatWizard, matchedFlats, darkLibraryWizard, targetCentering, mountPointing, domeSlaving }) !== undefined
+	return (operation: OperationRecord) => operationInterruption(operation, { link, control, captures, guiding, autoFocus, tppa, ipolar, darv, flatWizard, matchedFlats, darkLibraryWizard, sensorCharacterization, targetCentering, mountPointing, domeSlaving }) !== undefined
 }
 
 interface ServerLinkItemProps {

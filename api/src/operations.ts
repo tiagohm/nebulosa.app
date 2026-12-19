@@ -58,6 +58,7 @@ export type OperationKind =
 	| 'camera.flatWizard'
 	| 'camera.matchedFlats'
 	| 'camera.darkLibraryWizard'
+	| 'camera.sensorCharacterization'
 	| 'camera.guiding'
 	| 'guideOutput.guiding'
 	| 'indi.propertyWrite'

@@ -57,6 +57,7 @@ export const OPERATION_LABELS: Readonly<Record<OperationKind, readonly [IconName
 	'camera.flatWizard': ['camera', 'Flat Wizard'],
 	'camera.matchedFlats': ['camera', 'Flats for the lights'],
 	'camera.darkLibraryWizard': ['camera', 'Dark Library Wizard'],
+	'camera.sensorCharacterization': ['camera', 'Sensor Characterization'],
 	'camera.guiding': ['camera', 'Guiding'],
 	'guideOutput.guiding': ['guideOutput', 'Corrections'],
 	'indi.propertyWrite': ['success', 'INDI property change'],

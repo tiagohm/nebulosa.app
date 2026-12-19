@@ -154,6 +154,8 @@ export const ICONS = {
 	target: 'M11 5a8 8 0 1 0 0 16a8 8 0 1 0 0-16M11 9a4 4 0 1 0 0 8a4 4 0 1 0 0-8M11 13l9-9M11 13h4M11 13V9M17 4v3h3',
 	// An evenly lit frame with light around it.
 	flatField: 'M7 7h10v10H7zM12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8',
+	// A sensor chip with its pins.
+	sensorChip: 'M7 7h10v10H7zM10 10h4v4h-4zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',
 	// Two stacked frames with a crescent: frames taken in the dark, kept for later.
 	darkLibrary: 'M8 3h13v13H8zM5 6v13h13M17.86 10.55A3.36 3.36 0 1 1 13.45 6.14a2.73 2.73 0 0 0 4.41 4.41z',
 	// The Sun with the edge of the Moon crossing its disk.

@@ -8,6 +8,7 @@ import type { FlatWizardRuntime } from '../../camera/flatwizard'
 import { GUIDING_STATE_LABELS, type GuidingRuntime, guidingRunning } from '../../camera/guiding'
 import type { IPolarRuntime } from '../../camera/ipolar'
 import type { MatchedFlatsMirror } from '../../camera/matchedflats'
+import type { SensorCharacterizationRuntime } from '../../camera/sensorcharacterization'
 import type { TargetCenteringRuntime } from '../../camera/targetcentering'
 import type { TppaRuntime } from '../../camera/tppa'
 import type { ProfileConnectionsStatus } from '../../connection/useProfileConnections'
@@ -847,7 +848,7 @@ export interface InterruptibleSession {
 }
 
 // Tool whose session is ended to interrupt its operation.
-export type InterruptibleTool = 'autoFocus' | 'tppa' | 'ipolar' | 'darv' | 'flatWizard' | 'matchedFlats' | 'darkLibraryWizard' | 'targetCentering' | 'mountPointing' | 'guiding'
+export type InterruptibleTool = 'autoFocus' | 'tppa' | 'ipolar' | 'darv' | 'flatWizard' | 'matchedFlats' | 'darkLibraryWizard' | 'sensorCharacterization' | 'targetCentering' | 'mountPointing' | 'guiding'
 
 // The one command that interrupts an operation: the stop of a device, the stop of the cooling or warm-up of a camera,
 // the end of the slaving of a dome, the abort of a capture, or the end of a session.
@@ -874,6 +875,7 @@ export interface InterruptionInput {
 	readonly flatWizard: Pick<FlatWizardRuntime, 'sessions'>
 	readonly matchedFlats: Pick<MatchedFlatsMirror, 'sessions'>
 	readonly darkLibraryWizard: Pick<DarkLibraryWizardRuntime, 'sessions'>
+	readonly sensorCharacterization: Pick<SensorCharacterizationRuntime, 'sessions'>
 	readonly targetCentering: Pick<TargetCenteringRuntime, 'sessions'>
 	readonly mountPointing: Pick<MountPointingRuntime, 'sessions'>
 	// Domes Nebulosa turns with their mount.
@@ -936,6 +938,8 @@ export function operationInterruption(operation: OperationRecord, input: Interru
 			return sessionInterruption('matchedFlats', input.matchedFlats.sessions, operationId)
 		case 'camera.darkLibraryWizard':
 			return sessionInterruption('darkLibraryWizard', input.darkLibraryWizard.sessions, operationId)
+		case 'camera.sensorCharacterization':
+			return sessionInterruption('sensorCharacterization', input.sensorCharacterization.sessions, operationId)
 		case 'mount.targetCentering':
 			return sessionInterruption('targetCentering', input.targetCentering.sessions, operationId)
 		case 'mount.pointingModel':

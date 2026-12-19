@@ -286,6 +286,13 @@ export const CREDIT_GROUPS: readonly CreditGroup[] = [
 			{ name: 'Levenberg-Marquardt', owner: 'K. Levenberg and D. W. Marquardt', url: 'https://doi.org/10.1137/0111030', use: 'Nonlinear fits, such as star profiles and focus curves.', notice: 'Q. Appl. Math. 2, 164 (1944), and SIAM J. 11, 431 (1963).' },
 			{ name: 'Theil-Sen estimator', owner: 'Henri Theil and Pranab K. Sen', url: 'https://doi.org/10.1080/01621459.1968.10480934', use: 'Robust trend lines of Auto Focus and flat frames.', notice: 'JASA 63, 1379 (1968).' },
 			{ name: 'Robust weights', owner: 'P. J. Huber, A. E. Beaton, and J. W. Tukey', url: 'https://doi.org/10.1214/aoms/1177703732', use: 'Outlier rejection of the pointing model and DARV fits.', notice: 'Ann. Math. Stat. (1964), and Technometrics 16, 147 (1974).' },
+			{
+				name: 'EMVA 1288',
+				owner: 'European Machine Vision Association',
+				url: 'https://www.emva.org/standards-technology/emva-1288/',
+				use: 'Photon transfer method of Sensor Characterization, as the toolkit adapts it: conversion gain, read noise, saturation, linearity, and dark current.',
+				notice: 'EMVA Standard 1288, Release 4.0 Linear (2021).',
+			},
 		],
 	},
 	{

@@ -19,6 +19,7 @@ import { handleIPolarEvent, ipolarRuntime, refreshIPolar } from './camera/ipolar
 import { handleLiveStackingEvent, liveStackingRuntime, refreshLiveStacking } from './camera/livestacking'
 import { handleMatchedFlatsEvent, matchedFlatsState, refreshMatchedFlats } from './camera/matchedflats'
 import { handleNudgeEvent, nudgeRuntime, refreshNudges } from './camera/nudge'
+import { handleSensorCharacterizationEvent, refreshSensorCharacterization, sensorCharacterizationRuntime } from './camera/sensorcharacterization'
 import { handleTargetCenteringEvent, refreshTargetCentering, targetCenteringRuntime } from './camera/targetcentering'
 import { handleTppaEvent, refreshTppa, tppaRuntime } from './camera/tppa'
 import { handleTrainedFlatEvent, refreshTrainedFlats, trainedFlatState } from './camera/trainedflats'
@@ -165,6 +166,7 @@ const SERVER_STORES: readonly ServerStore[] = [
 	{ handle: (event) => handleTrainedFlatEvent(trainedFlatState, event), refresh: () => refreshTrainedFlats(trainedFlatState) },
 	{ handle: (event) => handleMatchedFlatsEvent(matchedFlatsState, event), refresh: () => refreshMatchedFlats(matchedFlatsState) },
 	{ handle: (event) => handleDarkLibraryWizardEvent(darkLibraryWizardRuntime, event), refresh: () => refreshDarkLibraryWizard(darkLibraryWizardRuntime) },
+	{ handle: (event) => handleSensorCharacterizationEvent(sensorCharacterizationRuntime, event), refresh: () => refreshSensorCharacterization(sensorCharacterizationRuntime) },
 	{ handle: (event) => handleCalibrationLibraryEvent(calibrationLibraryRuntime, event), refresh: () => refreshCalibrationLibrary(calibrationLibraryRuntime) },
 	{ handle: (event) => handleImageStackingEvent(imageStackingRuntime, event), refresh: () => refreshImageStacking(imageStackingRuntime) },
 	{ handle: (event) => handleLiveStackingEvent(liveStackingRuntime, event), refresh: () => refreshLiveStacking(liveStackingRuntime) },

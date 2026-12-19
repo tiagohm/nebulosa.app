@@ -15,6 +15,7 @@ import { LiveStackingTool } from './LiveStackingTool'
 import { MountNudgeTool } from './MountNudgeTool'
 import { PlateSolverPanel } from './PlateSolverPanel'
 import { PointingModelBuilderTool } from './PointingModelBuilderTool'
+import { SensorCharacterizationTool } from './SensorCharacterizationTool'
 import { StarDetectionPanel } from './StarDetectionPanel'
 import { StarProfileInspectorPanel } from './StarProfileInspectorPanel'
 import { StreakDetectionPanel } from './StreakDetectionPanel'
@@ -50,6 +51,7 @@ export const IMAGE_TOOLS = [
 	'mount-nudge',
 	'flat-wizard',
 	'dark-library-wizard',
+	'sensor-characterization',
 ] as const
 
 // Identifier of an Images contextual tool.
@@ -131,6 +133,7 @@ export const IMAGE_TOOL_DEFINITIONS: Readonly<Record<ImageToolId, ImageToolDefin
 	'target-centering': { id: 'target-centering', label: 'Target Centering', panelTitle: 'Target Centering', icon: 'target', category: 'camera', group: 'capture', panel: TargetCenteringTool, overlay: true },
 	'flat-wizard': { id: 'flat-wizard', label: 'Flat Wizard', panelTitle: 'Flat Wizard', icon: 'flatField', category: 'camera', group: 'calibrate', panel: FlatWizardTool },
 	'dark-library-wizard': { id: 'dark-library-wizard', label: 'Dark Library Wizard', panelTitle: 'Dark Library Wizard', icon: 'darkLibrary', category: 'camera', group: 'calibrate', panel: DarkLibraryWizardTool },
+	'sensor-characterization': { id: 'sensor-characterization', label: 'Sensor Characterization', panelTitle: 'Sensor Characterization', icon: 'sensorChip', category: 'camera', group: 'calibrate', panel: SensorCharacterizationTool },
 }
 
 // Returns the section of the tool bar a tool is in: the image tools, or the group of a camera operation.

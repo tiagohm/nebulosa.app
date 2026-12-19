@@ -45,6 +45,7 @@ import type { PlateSolvingEvent } from './platesolving'
 import type { QuadIndexDownloadsEvent } from './platesolving.downloads'
 import type { SafetyEvent } from './safety'
 import type { SatellitesChangedEvent } from './satellites'
+import type { SensorCharacterizationEvent } from './sensorcharacterization'
 import type { SequencerEvent } from './sequencer'
 import type { SpiceKernelEvent } from './spicekernels'
 import type { StarDetectionEvent } from './stars'
@@ -80,6 +81,7 @@ export type ServerEvent =
 	| DarvEvent
 	| FlatWizardEvent
 	| DarkLibraryWizardEvent
+	| SensorCharacterizationEvent
 	| CalibrationLibraryEvent
 	| ImageStackingEvent
 	| LiveStackingEvent

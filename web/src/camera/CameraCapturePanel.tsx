@@ -1,5 +1,5 @@
 import type { CameraCapabilities, CaptureFrame, FrameMetrics, CaptureOutputMode, CaptureRequest, CaptureSession, CaptureSnoop, DeviceSummary } from 'api'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { campaignAim, cameraCampaigns, campaignsState } from '../campaigns/campaigns'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
@@ -10,7 +10,7 @@ import { filterSlotName } from '../equipment/filterslots'
 import { inventoryState } from '../equipment/inventory'
 import type { RoleDevice } from '../equipment/useEquipment'
 import { FileExplorerModal } from '../files/FileExplorerModal'
-import { formatClockDuration, formatExposureTime, formatFixed, formatPixelLength, formatSentence, formatTemperature, formatZonedDateTime, MISSING } from '../format'
+import { formatClockDuration, formatDuration, formatExposureTime, formatFixed, formatPixelLength, formatSentence, formatTemperature, formatZonedDateTime, MISSING } from '../format'
 import { effectiveFocalLength } from '../framing/geometry'
 import { cameraTabKey, releaseCameraFrame } from '../images/cameratabs'
 import { captureFramesState } from '../images/captureframes'
@@ -39,6 +39,8 @@ import { CaptureAimField } from './CaptureAimField'
 import { type DitherDevices, DitheringSection, useCaptureDither } from './DitheringSection'
 import { CameraSettings, ExposureSection } from './ExposureSettings'
 import { frameMetricsRuntime } from './framemetrics'
+import { loadSensorResults, sensorResults } from './sensorcharacterization'
+import { matchingCharacterization, type SensorPoint, type SkyLimitedHint, skyLimitedHint } from './skylimited'
 
 // Contextual panel sections of Camera Acquisition, the camera operation of the Images camera tabs: the exposure, the
 // acquisition mode with why a capture cannot start, its start, stop, and abort commands being actions of the panel's
@@ -229,7 +231,7 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 				{error && <Notice error>{formatSentence(error)}</Notice>}
 			</CollapsibleSection>
 			{session && <CaptureState session={session} />}
-			{frame && <LastFrame frame={frame} />}
+			{frame && <LastFrame frame={frame} cameraId={camera?.equipmentId} {...(session?.sessionId === frame.sessionId && { point: { gain: session.request.gain, offset: session.request.offset, readoutMode: session.request.frameFormat, binX: session.request.binX, binY: session.request.binY } })} />}
 			{dithers && <DitheringSection camera={camera} acquisition={settings} devices={ditherDevices} session={session} running={running} locked={locked} outcome={dither} />}
 			<CameraSettings device={device} settings={exposure} capabilities={capabilities} disabled={locked} onChange={updateExposure} />
 			<CollapsibleSection id="images.camera-acquisition.output" title="Output">
@@ -365,9 +367,9 @@ function CaptureState({ session }: CaptureStateProps) {
 }
 
 // Readouts of a measured frame: what an operator reads from a distance, each against the median of its session once it
-// has DEVIATION_MIN_SAMPLES measured frames. The background is a fraction of the full scale, shown in percent; HFD and
-// FWHM are pixels of the frame.
-function FrameMetricsReadouts({ metrics, session }: { readonly metrics: FrameMetrics; readonly session: readonly FrameMetrics[] }) {
+// has DEVIATION_MIN_SAMPLES measured frames, and the sky-limited exposure when the camera's operating point was
+// characterized. The background is a fraction of the full scale, shown in percent; HFD and FWHM are pixels of the frame.
+function FrameMetricsReadouts({ metrics, session, hint }: { readonly metrics: FrameMetrics; readonly session: readonly FrameMetrics[]; readonly hint?: SkyLimitedHint }) {
 	const readouts: readonly { readonly label: string; readonly value?: number; readonly values: number[]; readonly text: (value: number) => string; readonly caption: (deviation: ReturnType<typeof deviationFromMedian>) => string | undefined }[] = [
 		{ label: 'HFD', value: metrics.hfd, values: session.flatMap((each) => (each.hfd === undefined ? [] : [each.hfd])), text: (value) => formatPixelLength(value), caption: (deviation) => deviationCaption(deviation, { unit: ' px' }) },
 		{ label: 'FWHM', value: metrics.fwhm, values: session.flatMap((each) => (each.fwhm === undefined ? [] : [each.fwhm])), text: (value) => formatPixelLength(value), caption: (deviation) => deviationCaption(deviation, { unit: ' px' }) },
@@ -384,6 +386,15 @@ function FrameMetricsReadouts({ metrics, session }: { readonly metrics: FrameMet
 					{value === undefined ? MISSING : text(value)}
 				</Readout>
 			))}
+			{hint && (
+				<Readout
+					label="Sky-limited from"
+					caption="read noise under 5 %"
+					title={`From this exposure the read noise adds less than about 5 % to the noise of the sky of this frame (${formatFixed(hint.skyRate, 2)} e⁻/s/px), by the Sensor Characterization of this operating point; ${hint.darkSubtracted ? `its dark current${hint.darkTemperature === undefined ? '' : `, measured at ≈ ${formatTemperature(hint.darkTemperature)},`} is subtracted` : 'the dark current was not characterized and is taken as negligible'}. Tracking, seeing, satellites, and saturation may call for shorter exposures.`}
+				>
+					{`≈ ${hint.exposure < 600 ? `${Math.round(hint.exposure)} s` : formatDuration(hint.exposure)}`}
+				</Readout>
+			)}
 		</div>
 	)
 }
@@ -391,19 +402,32 @@ function FrameMetricsReadouts({ metrics, session }: { readonly metrics: FrameMet
 interface LastFrameProps {
 	// Latest previewed frame of the camera.
 	readonly frame: CaptureFrame
+	// Equipment of the camera, whose characterizations give the sky-limited exposure; absent when it has none.
+	readonly cameraId?: string
+	// Operating point the frame was taken at, by its capture; absent when it is not known.
+	readonly point?: SensorPoint
 }
 
 // State and metadata of the camera's latest frame, as its header and the capture report them; a datum the
 // frame does not carry is not shown. The frame and its file keep their own states whatever the outcome of
 // the capture, so the last frame of an aborted capture is still shown as saved. The frame itself is shown by the
 // Images camera tab.
-function LastFrame({ frame }: LastFrameProps) {
+function LastFrame({ frame, cameraId, point }: LastFrameProps) {
 	const timeZone = useActiveTimeZone()
 	const { cameras } = useSnapshot(frameMetricsRuntime)
+	const { results } = useSnapshot(sensorResults)
 	// Measurements of the frames of the frame's session, the baseline its own is read against.
 	const session = (cameras[cameraKey(frame.connectionId, frame.deviceId)]?.samples ?? []).filter((sample) => sample.sessionId === frame.sessionId)
 	const measured = session.find((sample) => sample.generation === frame.generation)?.metrics
 	const { acquisition } = frame
+	const light = frame.frameType === 'LIGHT'
+	const record = light && cameraId !== undefined && point ? matchingCharacterization(results[cameraId], point) : undefined
+	const hint = measured && record && acquisition.exposure !== undefined && frame.bitpix !== undefined ? skyLimitedHint({ background: measured.background, bitpix: frame.bitpix, exposure: acquisition.exposure }, record) : undefined
+
+	// Reads the characterizations of the camera once a light shows, which the stored events keep current.
+	useEffect(() => {
+		if (light && cameraId !== undefined && sensorResults.results[cameraId] === undefined) void loadSensorResults(cameraId)
+	}, [light, cameraId])
 	const file = fileState(frame)
 	const rows: [string, string, boolean?][] = [
 		['Frame', `#${frame.generation} · ${frame.frameType}`],
@@ -422,7 +446,7 @@ function LastFrame({ frame }: LastFrameProps) {
 
 	return (
 		<CollapsibleSection id="images.camera-acquisition.last-frame" title="Last Frame" summary={`#${frame.generation} · ${FILE_STATE_LABELS[file]}`}>
-			{measured && <FrameMetricsReadouts metrics={measured} session={session.map((sample) => sample.metrics)} />}
+			{measured && <FrameMetricsReadouts metrics={measured} session={session.map((sample) => sample.metrics)} {...(hint && { hint })} />}
 			<DataList>
 				{rows.map(([label, value, danger]) => (
 					<DataRow key={label} label={label} tone={danger ? 'danger' : undefined}>

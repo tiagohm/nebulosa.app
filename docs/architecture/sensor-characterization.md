@@ -19,6 +19,7 @@ The tool measures them with the photon transfer method from bias, flat, and dark
 - Analyzes the frames with the sensor characterization of the toolkit (`nebulosa/src/imaging/analysis/sensor`) and searches the exposure of each flat level with its flat exposure estimate.
 - Keeps one result per operating point against the equipment of the camera ([Equipment Identity](equipment-identity.md)), in the operational database ([Persistence and State](persistence-and-state.md)); a camera not linked to an equipment is refused.
 - Its manual steps, cleanup warnings, and outcome raise [notifications](notifications.md).
+- Camera Acquisition reads the result of the operating point of its latest light, with the background [Frame Metrics](frame-metrics.md) measured, for the exposure from which the frames are sky-limited.
 
 ## Rules and Limitations
 
@@ -29,3 +30,4 @@ The tool measures them with the photon transfer method from bias, flat, and dark
 - A session stopped or failed stores nothing and deletes its frames; frames are kept, in a dated folder, only when asked and only once the result was stored.
 - The light a session switched on is switched off when it ends, and then the cover it closed is opened again, only if no other operation took them first.
 - Nothing is resumed, and sessions do not survive a restart.
+- The sky-limited exposure is a planning criterion, read as "from ≈ t": it is shown only for a measured light whose operating point was characterized and whose background lies above the bias, takes the dark current as negligible when it was not characterized, and says nothing of tracking, seeing, or saturation.

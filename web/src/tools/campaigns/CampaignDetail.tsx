@@ -2,26 +2,34 @@ import type { CampaignEntry, CampaignFrameEntry, CampaignFramePage, CampaignFram
 import { toDeg } from 'nebulosa/src/math/units/angle'
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { CAMPAIGN_PAGE_SIZE, campaignFraming, campaignsState, decideCampaignFrame, fetchCampaignFrames, fetchCampaignProgress, goalHours, paceSentence } from '../../campaigns/campaigns'
+import { CAMPAIGN_PAGE_SIZE, campaignFraming, campaignsState, decideCampaignFrame, fetchCampaignFrames, fetchCampaignProgress, goalHours, paceSentence, stackCampaign } from '../../campaigns/campaigns'
 import { inventoryState } from '../../equipment/inventory'
 import { formatAngularSize, formatCivilDate, formatCount, formatDateTime, formatExposureTime, formatFixed, formatPixelLength, formatSentence } from '../../format'
 import { isFraming } from '../../framing/geometry'
 import { aborted } from '../../http'
 import { formatDeclinationAs, formatRightAscensionAs } from '../../platesolving/coordinates'
 import { activeProfile, imageAstrometrySettings, profileState } from '../../profile/profile'
+import { navigate, routeState } from '../../shell/route'
+import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
+import { Checkbox } from '../../ui/Checkbox'
 import { DataList, DataRow } from '../../ui/DataRow'
+import { LinkButton } from '../../ui/LinkButton'
+import { Modal } from '../../ui/Modal'
 import { Notice } from '../../ui/Notice'
 import { Pager } from '../../ui/Pager'
 import { ProgressBar } from '../../ui/ProgressBar'
 import { SectionHeading } from '../../ui/SectionHeading'
 import { SegmentedControl } from '../../ui/SegmentedControl'
 import { Cell, Row, Table } from '../../ui/Table'
+import { imageStackingRuntime, reviewStackingImport } from '../imagestacking/projects'
 
 // Detail of a campaign in the Campaigns tool: its field (center, orientation, camera, field of view, image scale, and
 // notes), its progress toward each goal with the pace, its nights, and its frames in three lists (matched, candidates,
-// and excluded) where the operator attaches, excludes, or includes a frame. The progress and the frames are read again
-// whenever the campaign's frames or decisions change on the server; nights are evenings of the display zone.
+// and excluded) where the operator attaches, excludes, or includes a frame. Stack in Image Stacking imports the accepted
+// frames of the nights chosen into the campaign's project there (created the first time) and opens their review; the
+// nights not in it yet are pointed out. The progress and the frames are read again whenever the campaign's frames or
+// decisions change on the server; nights are evenings of the display zone.
 
 // Lists of the Frames section, in order.
 const FRAME_STATES: readonly CampaignFrameState[] = ['matched', 'candidates', 'excluded']
@@ -83,7 +91,7 @@ export function CampaignDetail({ campaign, timeZone }: CampaignDetailProps) {
 			<FieldSection campaign={campaign} />
 			{error && <Notice error>{formatSentence(error)}</Notice>}
 			{progress && <ProgressSection progress={progress} timeZone={timeZone} />}
-			{progress && <NightsSection progress={progress} />}
+			{progress && <NightsSection campaign={campaign} progress={progress} timeZone={timeZone} />}
 			<FramesSection campaign={campaign} changes={changes} timeZone={timeZone} />
 		</div>
 	)
@@ -165,12 +173,28 @@ function ProgressSection({ progress, timeZone }: { readonly progress: CampaignPr
 }
 
 // Nights of a campaign, the latest first.
-function NightsSection({ progress }: { readonly progress: CampaignProgress }) {
+function NightsSection({ campaign, progress, timeZone }: { readonly campaign: CampaignEntry; readonly progress: CampaignProgress; readonly timeZone: string }) {
+	const [stacking, setStacking] = useState(false)
 	if (progress.nights.length === 0) return null
+	const { stacking: project } = progress
 
 	return (
 		<section className="flex flex-col gap-2">
-			<SectionHeading as="h2">Nights</SectionHeading>
+			<div className="flex flex-wrap items-center gap-2">
+				<SectionHeading as="h2" className="mr-auto">
+					Nights
+				</SectionHeading>
+				<Button variant="secondary" onClick={() => setStacking(true)}>
+					Stack in Image Stacking
+				</Button>
+			</div>
+			{project && (
+				<p className="m-0 flex flex-wrap items-center gap-x-2 text-sm leading-5 text-ink-300">
+					<span>{project.unstacked.length === 0 ? 'Every night is in its Image Stacking project.' : `${project.unstacked.length} ${project.unstacked.length === 1 ? 'night is' : 'nights are'} not in its Image Stacking project yet.`}</span>
+					<LinkButton onClick={() => navigate(routeState, { workspace: 'tools', tool: 'image-stacking', project: project.projectId })}>Open the project</LinkButton>
+				</p>
+			)}
+			{stacking && <StackDialog campaign={campaign} progress={progress} timeZone={timeZone} onClose={() => setStacking(false)} />}
 			<Table columns={['Night', 'Filters', { key: 'frames', label: 'Frames', numeric: true }, { key: 'hours', label: 'Time', numeric: true }, { key: 'hfd', label: 'HFD', numeric: true }, { key: 'fwhm', label: 'FWHM', numeric: true }]} className="max-h-80">
 				{progress.nights.map((night) => (
 					<Row key={night.night}>
@@ -184,6 +208,73 @@ function NightsSection({ progress }: { readonly progress: CampaignProgress }) {
 				))}
 			</Table>
 		</section>
+	)
+}
+
+// Props of the dialog that stacks nights of a campaign.
+interface StackDialogProps {
+	readonly campaign: CampaignEntry
+	readonly progress: CampaignProgress
+	readonly timeZone: string
+	readonly onClose: () => void
+}
+
+// Dialog that chooses the nights whose accepted frames go to the campaign's project of Image Stacking: those not in it yet
+// when it has one, else every night. Stack imports them and opens their review in Image Stacking.
+function StackDialog({ campaign, progress, timeZone, onClose }: StackDialogProps) {
+	const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(progress.stacking ? progress.stacking.unstacked : progress.nights.map((night) => night.night)))
+	const [pending, setPending] = useState(false)
+	const [error, setError] = useState<string>()
+
+	// Imports the frames of the nights chosen and shows their review in Image Stacking.
+	async function stack() {
+		setPending(true)
+		setError(undefined)
+
+		try {
+			const { projectId, job } = await stackCampaign(campaign.id, [...chosen], timeZone)
+			if (job) reviewStackingImport(imageStackingRuntime, job)
+			navigate(routeState, { workspace: 'tools', tool: 'image-stacking', project: projectId })
+		} catch (failure) {
+			setError(failure instanceof Error ? failure.message : String(failure))
+			setPending(false)
+		}
+	}
+
+	return (
+		<Modal open title={`Stack ${campaign.name}`} className="w-full max-w-md" onClose={onClose}>
+			<div className="flex flex-col gap-3">
+				<p className="m-0 text-sm leading-5 text-ink-200">
+					{progress.stacking
+						? 'The accepted frames of the nights chosen that are not in the project of this campaign are imported into it, for you to review there.'
+						: 'A project of Image Stacking named after this campaign is created, and the accepted frames of the nights chosen are imported into it, for you to review there.'}
+				</p>
+				<div className="flex max-h-72 flex-col gap-1 overflow-y-auto">
+					{progress.nights.map((night) => (
+						<Checkbox
+							key={night.night}
+							label={`${formatCivilDate(night.night)} · ${formatCount(night.frames)} ${night.frames === 1 ? 'frame' : 'frames'} · ${hours(night.seconds)}${progress.stacking && !progress.stacking.unstacked.includes(night.night) ? ' · in the project' : ''}`}
+							checked={chosen.has(night.night)}
+							onChange={(checked) => {
+								const next = new Set(chosen)
+								if (checked) next.add(night.night)
+								else next.delete(night.night)
+								setChosen(next)
+							}}
+						/>
+					))}
+				</div>
+				{error && <Notice error>{formatSentence(error)}</Notice>}
+				<Actions>
+					<Button variant="secondary" onClick={onClose}>
+						Cancel
+					</Button>
+					<Button disabled={pending || chosen.size === 0} onClick={() => void stack()}>
+						Stack
+					</Button>
+				</Actions>
+			</div>
+		</Modal>
 	)
 }
 

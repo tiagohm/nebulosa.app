@@ -86,7 +86,7 @@ Images and camera operations:
 - **Calibration library**: Implemented ([Calibration Library](calibration-library.md)).
 - **Image stacking**: Implemented ([Image Stacking](image-stacking.md)).
 - **Night Report**: Implemented, nights by target, filter, and binning with their statistics and charts, and the time of the Sequencer runs; opening a night's frames in Images is not ([Night Report](night-report.md)).
-- **Campaigns**: Partial, fields followed across nights by the aim their frames recorded, with goals, progress, nights, and the operator's decisions in the Campaigns tool, aimed by the Sequencer or by the Aim of Camera Acquisition; the Sequencer plan editor, Image Stacking, and Notifications do not use campaigns yet ([Campaigns](campaigns.md)).
+- **Campaigns**: Implemented, fields followed across nights by the aim their frames recorded, with goals, progress, nights, decisions, the Sequencer plan editor and progress, stacking in Image Stacking, and goal notifications; an Aim from the last centered target and campaigns of moving targets are not ([Campaigns](campaigns.md)).
 - **Sequencer**: Implemented for one imaging train and one night, started by a person: plans, progress across runs, order modes, windows, Auto Focus, dithers, guiding restored, the meridian flip, failure policies, and several runs at once on disjoint setups ([Sequencer](sequencer.md)). Restarting after Safety, suggesting the order, grading frames, interleaved darks, and several trains are not.
 - **Mosaic planning and night scheduling**: Integration Required.
 

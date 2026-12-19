@@ -1,7 +1,7 @@
 import type { CampaignDocument, CampaignEntry } from 'api'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { campaignOpticsOf, campaignsState, deleteCampaign, goalAcceptedHours, goalHours, newCampaignDocument, newCampaignName, saveCampaign, sortedCampaigns } from '../../campaigns/campaigns'
+import { campaignHandoff, campaignOpticsOf, campaignsState, deleteCampaign, goalAcceptedHours, goalHours, newCampaignDocument, newCampaignName, saveCampaign, sortedCampaigns, takeCampaignHandoff } from '../../campaigns/campaigns'
 import { inventoryState } from '../../equipment/inventory'
 import { formatDate, formatFixed, formatSentence } from '../../format'
 import { useResolvedFramings } from '../../framing/resolve'
@@ -26,7 +26,8 @@ import { CampaignForm } from './CampaignForm'
 // their goal hours, and the detail of the one the URL names (its field, progress, nights, and frames). New Campaign and
 // Edit open the editor in the contextual panel; a new campaign takes the camera of the profile's Main Camera and the
 // optics of its Equipment Setup by value. Show in Sky marks the center on the map; Open in Framing centers the Framing
-// preview on it. Nothing here moves a device; campaigns are shared by every profile.
+// preview on it. Another tool (a Sequencer target, a framing, a sky object, a solved frame) hands over a new campaign, which
+// opens the editor prefilled. Nothing here moves a device; campaigns are shared by every profile.
 
 // What the editor edits: a new campaign, or a saved one from the revision it opened at.
 type Editing = { readonly id?: string; readonly document: CampaignDocument; readonly revision: number }
@@ -37,7 +38,7 @@ function showCampaign(id: string | undefined) {
 }
 
 // Returns the document of a saved campaign, without what the server adds.
-function documentOf({ id: _id, revision: _revision, createdAt: _created, updatedAt: _updated, summary: _summary, ...document }: CampaignEntry): CampaignDocument {
+function documentOf({ id: _id, revision: _revision, createdAt: _created, updatedAt: _updated, summary: _summary, stackingProjectId: _project, ...document }: CampaignEntry): CampaignDocument {
 	return document
 }
 
@@ -55,6 +56,15 @@ export function CampaignsView() {
 	const listed = sortedCampaigns({ campaigns }, archived)
 	const requested = route.workspace === 'tools' ? route.campaign : undefined
 	const selected = (requested !== undefined ? (campaigns[requested] as CampaignEntry | undefined) : undefined) ?? listed[0]
+	const handed = useSnapshot(campaignHandoff).pending?.at
+
+	// Opens the editor on a new campaign another tool handed over.
+	useEffect(() => {
+		const document = takeCampaignHandoff()
+		if (!document) return
+		setEditing({ document, revision: 0 })
+		panel.setOpen(true)
+	}, [handed])
 
 	// Opens the editor on a new campaign of the Main Camera with the optics of the Equipment Setup.
 	function create() {

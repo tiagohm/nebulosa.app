@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import type { CampaignEntry } from 'api'
 import { deg } from 'nebulosa/src/math/units/angle'
-import { campaignAim, campaignBlocker, cameraCampaigns, type CampaignsState, goalAcceptedHours, handleCampaignEvent, newCampaignDocument, newCampaignName, overlappingCampaigns, paceSentence, saveCampaign, sortedCampaigns } from './campaigns'
+import type { RouteState } from '../shell/route'
+import { campaignAim, campaignBlocker, type CampaignHandoff, cameraCampaigns, openNewCampaign, takeCampaignHandoff, type CampaignsState, goalAcceptedHours, handleCampaignEvent, newCampaignDocument, newCampaignName, overlappingCampaigns, paceSentence, saveCampaign, sortedCampaigns } from './campaigns'
 
 const OPTICS = { focalLength: 800, pixelSize: { x: 3.76, y: 3.76 }, width: 6248, height: 4176 }
 
@@ -94,4 +95,14 @@ test('a capture aims at the center and orientation of a campaign of its camera t
 	const campaigns = { a: entry('a'), b: entry('b', { archived: true }), c: entry('c', { cameraId: 'other' }) }
 	expect(cameraCampaigns({ campaigns }, 'camera').map((campaign) => campaign.id)).toEqual(['a'])
 	expect(cameraCampaigns({ campaigns }, undefined)).toEqual([])
+})
+
+test('a new campaign handed to the Campaigns tool opens once', () => {
+	const state: CampaignHandoff = {}
+	const route = { route: { workspace: 'sky' } } as RouteState
+	const history = { pushState: () => {} }
+	openNewCampaign(newCampaignDocument('M42', 'camera', OPTICS), state, route, history)
+	expect(route.route).toEqual({ workspace: 'tools', tool: 'campaigns' })
+	expect(takeCampaignHandoff(state)).toMatchObject({ name: 'M42', cameraId: 'camera' })
+	expect(takeCampaignHandoff(state)).toBeUndefined()
 })

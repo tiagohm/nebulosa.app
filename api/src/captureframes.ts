@@ -948,6 +948,20 @@ export class CaptureFrameRegistry implements Disposable {
 		return row ? cameraLightOf(row) : undefined
 	}
 
+	// Returns the paths of the files of saved frames, by frame id; a frame not saved is absent. For the server only: a path is
+	// never sent to a client.
+	paths(frameIds: Iterable<string>): Map<string, string> {
+		const query = this.database.db.query<{ path: string }, [string]>('SELECT path FROM capture_frames WHERE frame_id = ?')
+		const paths = new Map<string, string>()
+
+		for (const frameId of frameIds) {
+			const row = query.get(frameId)
+			if (row) paths.set(frameId, row.path)
+		}
+
+		return paths
+	}
+
 	// Returns the saved LIGHT frames of the captures of every camera taken at from or later and before to (Unix ms), oldest
 	// first, with their cameras.
 	lightsBetween(from: number, to: number): CameraLightFrameRecord[] {

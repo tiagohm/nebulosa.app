@@ -41,6 +41,9 @@ export interface ObjectActionsProps {
 	readonly observer?: GeographicLocation
 	// Opens the Framing tool centered on the selection; absent while its position is not known.
 	readonly onOpenFraming?: () => void
+	// Opens the Campaigns tool on a new campaign of the setup's Main Camera at the object's J2000 position; absent for an
+	// object without a fixed one, such as a solar-system body.
+	readonly onCreateCampaign?: () => void
 }
 
 // Description of each reason a mount operation fails.
@@ -71,7 +74,7 @@ export function plannerTarget(ref: SkyObjectRef, name: string): ObservingTargetR
 type Preview = { readonly status: 'loading' } | { readonly status: 'ready'; readonly position: SkyPosition } | { readonly status: 'error'; readonly error: string }
 
 // Actions of the selected object.
-export function ObjectActions({ target, targetName, observer, onOpenFraming }: ObjectActionsProps) {
+export function ObjectActions({ target, targetName, observer, onOpenFraming, onCreateCampaign }: ObjectActionsProps) {
 	const runtime = mountView(useSnapshot(mountRuntime), useSnapshot(controlRuntime))
 	const operations = useSnapshot(operationsState)
 	const [preview, setPreview] = useState<Preview>()
@@ -128,6 +131,7 @@ export function ObjectActions({ target, targetName, observer, onOpenFraming }: O
 					...(connected && moving ? [{ id: 'stopMount', icon: 'mount', badge: 'stop', label: 'Stop the Mount', disabled: !runtime.state?.canAbort, reason: 'the mount cannot stop now', primary: true, onClick: () => void stopMount(mountRuntime) } as const] : []),
 					...(connected && !moving ? [{ id: 'slew', icon: 'mount', badge: 'goto', label: `Slew to ${what}`, disabled: !!blocker, reason: blocker, primary: true, onClick: confirm } as const] : []),
 					{ id: 'framing', icon: 'frame', label: 'Open in Framing', disabled: !onOpenFraming, reason: 'the position of the object is not known yet', onClick: onOpenFraming },
+					...(onCreateCampaign ? [{ id: 'campaign', icon: 'layers', badge: 'plus', label: 'Create campaign', onClick: onCreateCampaign } as const] : []),
 					...(plannable ? [{ id: 'planner', icon: 'compass', badge: 'plus', label: 'Add to Observing Planner', onClick: () => addToObservingPlanner({ target: plannable, name: targetName }) } as const] : []),
 					...(planet ? [{ id: 'planets', icon: 'planet', label: 'Open in Planet Observing Planner', onClick: () => openPlanetPlanner(planet) } as const] : []),
 					...(target.kind === 'minorBody' ? [{ id: 'orbit', icon: 'orbit', label: 'Explore Orbit', onClick: () => exploreMinorBody({ spkId: target.spkId, name: targetName }) } as const] : []),

@@ -84,7 +84,7 @@ export function CampaignForm({ id, initial, revision: initialRevision, onSaved, 
 
 	// Takes the campaign another tab saved, dropping the edits.
 	function keepTheirs(current: CampaignEntry) {
-		const { id: _id, revision: theirs, createdAt: _created, updatedAt: _updated, summary: _summary, ...rest } = current
+		const { id: _id, revision: theirs, createdAt: _created, updatedAt: _updated, summary: _summary, stackingProjectId: _project, ...rest } = current
 		setDocument(rest)
 		setGoalKeys(rest.goals.map(() => nanoid()))
 		setRevision(theirs)

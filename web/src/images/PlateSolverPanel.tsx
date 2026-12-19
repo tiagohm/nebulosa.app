@@ -7,6 +7,7 @@ import { useSnapshot } from 'valtio'
 import { analysisElapsed, isActive } from '../analysis'
 import { targetCenteringRuntime } from '../camera/targetcentering'
 import { sendToTargetCentering, targetCenteringHandoffBlocker } from '../camera/targetcentering.handoff'
+import { useSetupCampaigns } from '../campaigns/useSetupCampaigns'
 import { controlRuntime, sendCommand, watchedDeviceState } from '../equipment-control/control'
 import { roleAvailability } from '../equipment/availability'
 import { useRoleDevice } from '../equipment/useEquipment'
@@ -418,7 +419,9 @@ interface CenterOnFrameProps {
 	readonly header?: Readonly<FitsHeader>
 }
 
-// Center Here and Open in Framing, declared to the panel's header, each with the icon of the tool it opens. Center Here
+// Center Here, Open in Framing, and Create campaign, declared to the panel's header, each with the icon of the tool it
+// opens. Create campaign opens the Campaigns tool on a new campaign of the Main Camera at the solved center and position
+// angle, saved only there. Center Here
 // fills the Target Centering of the Main Camera with the solved center of the frame and the position angle of its image
 // top, so a project goes on framed as it was, and shows it; nothing moves until Center is confirmed there. A mirrored
 // frame of another camera is pointed out, since the Main Camera would frame it unmirrored. Open in Framing opens the
@@ -433,6 +436,7 @@ function CenterOnFrame({ solution, positionAngle, name, acquisition, header }: C
 	// A camera tab is named after its camera, which names no object.
 	const label = acquisition?.object?.trim() || (name !== acquisition?.camera ? name : undefined)
 	const otherCamera = acquisition?.camera !== undefined && mainCamera !== undefined && acquisition.camera !== mainCamera.name
+	const setupCampaigns = useSetupCampaigns()
 
 	// Opens the Framing tool on the solved center, with the orientation measured at the center of the frame.
 	function openFraming() {
@@ -453,6 +457,7 @@ function CenterOnFrame({ solution, positionAngle, name, acquisition, header }: C
 						onClick: () => camera && sendToTargetCentering(camera, { rightAscension: solution.rightAscension, declination: solution.declination, label, oriented: true, positionAngle, orientationSource: `the solved image ${name}` }),
 					},
 					{ id: 'framing', icon: 'frame', label: 'Open in Framing (centered on this frame, offering its orientation to a framing)', onClick: openFraming },
+					{ id: 'campaign', icon: 'layers', badge: 'plus', label: 'Create campaign (of the Main Camera, at the center and orientation of this frame)', onClick: () => setupCampaigns.create(label ?? name, solution, { orientation: { positionAngle, flipEquivalent: false } }) },
 				]}
 			/>
 			{solution.parity === 'FLIPPED' && otherCamera && <Notice warning>This frame is mirrored and was taken by another camera: the Main Camera frames the same field unmirrored.</Notice>}

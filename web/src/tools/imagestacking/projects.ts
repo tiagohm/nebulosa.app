@@ -74,6 +74,8 @@ export interface ImageStackingRuntime {
 	frame?: StackingSourceDetail
 	// Whether the frame asked for in detail is not in the project any more, or could not be read.
 	frameMissing?: true
+	// Import job another tool started (such as a campaign stacked), whose review the view of its project opens once.
+	review?: string
 	// Whether a page of frames is on its way.
 	loading: boolean
 	// Commands of this tab waiting for the server, by key.
@@ -357,6 +359,12 @@ export async function startStackingImport(state: ImageStackingRuntime, projectId
 	const job = await command<StackingJobSummary>(state, 'import', `${projectUrl(projectId)}/imports`, jsonInit('POST', { paths, recursive }), request)
 	if (job) recordJob(state, job)
 	return job
+}
+
+// Records an import another tool started for a project and asks the view of that project to open its review.
+export function reviewStackingImport(state: ImageStackingRuntime, job: StackingJobSummary) {
+	recordJob(state, job)
+	state.review = job.jobId
 }
 
 // Fetches what an import found.

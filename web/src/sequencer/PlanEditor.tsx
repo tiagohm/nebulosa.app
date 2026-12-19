@@ -1,8 +1,11 @@
-import type { CameraCapabilities, CameraRange, SequencerBlock, SequencerDither, SequencerNightWindows, SequencerOrdering, SequencerPlan, SequencerPolicies, SequencerSettings, SequencerTarget, SequencerTargetNight } from 'api'
+import type { CampaignEntry, CameraCapabilities, CameraRange, SequencerBlock, SequencerDither, SequencerNightWindows, SequencerOrdering, SequencerPlan, SequencerPolicies, SequencerSettings, SequencerTarget, SequencerTargetNight } from 'api'
 import { cn } from 'cn'
 import { DEG2RAD, RAD2DEG } from 'nebulosa/src/core/constants'
 import { formatDEC, formatRA } from 'nebulosa/src/math/units/angle'
 import { type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
+import { useSnapshot } from 'valtio'
+import { cameraCampaigns, campaignsState } from '../campaigns/campaigns'
+import { useCampaignMatches, useSetupCampaigns } from '../campaigns/useSetupCampaigns'
 import { formatSpan } from '../format'
 import { useActiveSite, useActiveTimeZone } from '../location/useLocation'
 import { collapsibleSections, setSectionOpen } from '../shell/collapsible'
@@ -23,6 +26,7 @@ import { TONE_TEXT } from '../ui/StatusBadge'
 import { Cell, Row, Table } from '../ui/Table'
 import { TextInput } from '../ui/TextInput'
 import { useNow } from '../useNow'
+import { CampaignLine, targetAim } from './CampaignLine'
 import { NightTimeline } from './NightTimeline'
 import { NumberField } from './NumberField'
 import {
@@ -46,6 +50,7 @@ import {
 	sameFilterBlocks,
 	startStepsOf,
 	strictAngle,
+	targetFromCampaign,
 	updateBlock,
 	updateTarget,
 } from './plan'
@@ -108,6 +113,8 @@ const SECTION_IDS: Readonly<Record<PlanSection, string>> = { start: 'sequencer.s
 // ranges of its gain and offset (camera units) and its readout modes.
 export interface PlanCamera {
 	readonly defaults: BlockCamera
+	// Exposure of the camera form, in seconds, which the blocks of a target added from a campaign take.
+	readonly exposure: number
 	readonly gain?: CameraRange
 	readonly offset?: CameraRange
 	// Readout modes of the camera; absent while it is not connected.
@@ -167,6 +174,10 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, wi
 	const left = leftOpen(plan)
 	const endSummary = [endStepsOf(plan).join(' · ') || 'Nothing after the last target', ...(left.length > 0 ? [left.join(', ')] : [])].join(' · ')
 	const policiesSummary = `${FAILURE_LABELS[policies.onTargetFailure]} · ${policies.stepAttempts} ${policies.stepAttempts === 1 ? 'attempt' : 'attempts'} per step`
+	// Campaigns of the setup's camera, and those each target's frames would count toward.
+	const setupCampaigns = useSetupCampaigns()
+	const matches = useCampaignMatches(plan.targets.map(targetAim), setupCampaigns.optics)
+	const campaigns = cameraCampaigns(useSnapshot(campaignsState), setupCampaigns.optics.cameraId)
 
 	// Shows what was asked for: a section, opened and scrolled into view, or a target, its section opened and its detail
 	// scrolled into view.
@@ -264,7 +275,22 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, wi
 						chosen={target?.id}
 					/>
 				)}
-				<TargetList plan={plan} selected={target?.id} onSelect={choose} onChange={onChange} windows={windows} windowsPending={windowsPending} windowsFailed={windowsFailed} zone={zone} adding={adding} onAdding={setAdding} camera={camera.defaults} />
+				<TargetList
+					plan={plan}
+					selected={target?.id}
+					onSelect={choose}
+					onChange={onChange}
+					windows={windows}
+					windowsPending={windowsPending}
+					windowsFailed={windowsFailed}
+					zone={zone}
+					adding={adding}
+					onAdding={setAdding}
+					camera={camera.defaults}
+					exposure={camera.exposure}
+					campaigns={campaigns}
+					onCreateCampaign={(each) => setupCampaigns.create(each.name, each, each.orientation && { orientation: each.orientation })}
+				/>
 				{target && (
 					<div ref={detailRef} className="scroll-mt-2">
 						<TargetDetail
@@ -278,6 +304,8 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, wi
 							camera={camera}
 							highlight={focus && 'targetId' in focus && focus.targetId === target.id ? focus.blockId : undefined}
 							width={width}
+							campaigns={matches[target.id]}
+							onCreateCampaign={() => setupCampaigns.create(target.name, target, target.orientation && { orientation: target.orientation })}
 						/>
 					</div>
 				)}
@@ -381,13 +409,19 @@ interface TargetListProps {
 	readonly onAdding: (adding: boolean) => void
 	// Camera settings the block of a new target takes.
 	readonly camera: BlockCamera
+	// Exposure of the camera form, in seconds, which the blocks of a target added from a campaign take.
+	readonly exposure: number
+	// Campaigns of the setup's camera a target can be added from, by name.
+	readonly campaigns: readonly CampaignEntry[]
+	// Opens the Campaigns tool on a new campaign prefilled from a target.
+	readonly onCreateCampaign: (target: SequencerTarget) => void
 }
 
 // Targets of a plan in order, each with its enabled switch, its window tonight (or that it is being computed), the
 // exposure it asks, in the warning tone when it is longer than its window, and its menu (move, duplicate, delete); the one
 // edited below is marked as chosen. Reordered by dragging, by Alt+Arrow on a focused row, or from its menu. A target is
 // added with its name and coordinates, typed or picked from the sky catalog.
-function TargetList({ plan, selected, onSelect, onChange, windows, windowsPending, windowsFailed, zone, adding, onAdding, camera }: TargetListProps) {
+function TargetList({ plan, selected, onSelect, onChange, windows, windowsPending, windowsFailed, zone, adding, onAdding, camera, exposure, campaigns, onCreateCampaign }: TargetListProps) {
 	const [dragged, setDragged] = useState<number>()
 	const [menu, setMenu] = useState<RowMenu>()
 	const setAdding = onAdding
@@ -411,6 +445,14 @@ function TargetList({ plan, selected, onSelect, onChange, windows, windowsPendin
 		setAdding(false)
 	}
 
+	// Adds a target for a campaign, with one block per goal that asks what the goal still lacks.
+	function addFrom(campaign: CampaignEntry) {
+		const target = targetFromCampaign(campaign, exposure, camera)
+		onChange(insertTarget(plan, target))
+		onSelect(target.id)
+	}
+
+	// Items of the menu of a target: its moves and duplicate, then Create campaign, then Delete last.
 	const items = subject
 		? rowItems(
 				'target',
@@ -423,7 +465,7 @@ function TargetList({ plan, selected, onSelect, onChange, windows, windowsPendin
 					onSelect(copy.id)
 				},
 				() => onChange(removeTarget(plan, subject.id)),
-			)
+			).toSpliced(-1, 0, { label: 'Create campaign', onSelect: () => onCreateCampaign(subject) })
 		: []
 
 	return (
@@ -486,10 +528,23 @@ function TargetList({ plan, selected, onSelect, onChange, windows, windowsPendin
 			{adding ? (
 				<AddTarget plan={plan} onAdd={add} onCancel={() => setAdding(false)} />
 			) : (
-				<div>
+				<div className="flex flex-wrap items-end gap-2">
 					<Button variant="secondary" onClick={() => setAdding(true)}>
 						Add target
 					</Button>
+					{campaigns.length > 0 && (
+						<Select
+							title="Add a target for a campaign of the setup's camera, with a block per goal for what it still lacks"
+							className="w-56"
+							options={['', ...campaigns.map((campaign) => campaign.id)]}
+							value=""
+							format={(id) => (id ? (campaigns.find((campaign) => campaign.id === id)?.name ?? id) : 'Add from campaign')}
+							onChange={(id) => {
+								const campaign = campaigns.find((each) => each.id === id)
+								if (campaign) addFrom(campaign)
+							}}
+						/>
+					)}
 				</div>
 			)}
 			<ContextMenu at={menu?.at} title={subject?.name} items={items} onClose={() => setMenu(undefined)} />
@@ -591,12 +646,17 @@ interface TargetDetailProps {
 	readonly camera: PlanCamera
 	// Width of the editor's content, CSS pixels, which chooses between the table and the lines of the blocks.
 	readonly width: number
+	// Campaigns its frames would count toward through the setup's camera and optics; absent while not known, or when the
+	// setup cannot tell.
+	readonly campaigns?: readonly CampaignEntry[]
+	// Opens the Campaigns tool on a new campaign prefilled from the target.
+	readonly onCreateCampaign: () => void
 }
 
 // Detail of a target under its name: its name, coordinates, and position angle, the coordinates applied as they are
 // typed so its window is computed again, or filled with the name by picking an object in the sky catalog under them; its
 // window, its arrival steps, and its blocks with their order mode and what it does.
-function TargetDetail({ target, onChange, plan, onPlanChange, filters, highlight, searchable, width, camera }: TargetDetailProps) {
+function TargetDetail({ target, onChange, plan, onPlanChange, filters, highlight, searchable, width, camera, campaigns, onCreateCampaign }: TargetDetailProps) {
 	const { window, onArrival } = target
 	const batched = target.ordering !== 'sequential'
 
@@ -619,6 +679,7 @@ function TargetDetail({ target, onChange, plan, onPlanChange, filters, highlight
 				/>
 			</div>
 			{searchable && <CenterSearch label="Search the sky catalog" onPick={(center, name) => onChange({ name, rightAscension: center.rightAscension, declination: center.declination })} />}
+			<CampaignLine campaigns={campaigns} onCreate={onCreateCampaign} />
 			<SectionHeading className="pt-2">Window</SectionHeading>
 			<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
 				<NumberField label="Minimum altitude" suffix="°" fallback={30} value={window.minimumAltitude === undefined ? undefined : window.minimumAltitude * RAD2DEG} min={0} max={89} onChange={(value) => onChange({ window: { ...window, minimumAltitude: value === undefined ? undefined : value * DEG2RAD } })} />

@@ -230,6 +230,7 @@ export function SequencerWorkspace() {
 		const readoutMode = form.frameFormat && (!formats || formats.some((format) => format.name === form.frameFormat)) ? form.frameFormat : undefined
 		return {
 			defaults: { gain: clamp(form.gain, capabilities?.gain), offset: clamp(form.offset, capabilities?.offset), ...(readoutMode && { readoutMode }) },
+			exposure: form.exposureTime,
 			...(capabilities?.gain && { gain: capabilities.gain }),
 			...(capabilities?.offset && { offset: capabilities.offset }),
 			...(formats && { formats }),

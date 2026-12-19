@@ -546,10 +546,15 @@ export type {
 	CampaignFrameState,
 	CampaignGoal,
 	CampaignGoalProgress,
+	CampaignMatchAim,
+	CampaignMatchRequest,
+	CampaignMatchResult,
 	CampaignNight,
 	CampaignPace,
 	CampaignProgress,
 	CampaignSaveRequest,
+	CampaignStackRequest,
+	CampaignStackResult,
 	CampaignsSnapshot,
 	CampaignSummary,
 } from './campaigns'
@@ -1566,8 +1571,17 @@ const captureFrames = new CaptureFrameRegistry(
 connections.listen((event) => captureFrames.deviceChanged(event))
 
 // Campaigns, the fields an operator accumulates integration on, as views over the saved frames of their cameras, followed
-// through the events of the registry.
-const campaigns = new CampaignService({ store: new CampaignStore(database), frames: captureFrames, listener: broadcast })
+// through the events of the registry; their events go through the dispatcher, so a goal reached becomes a notification.
+const campaigns = new CampaignService({
+	store: new CampaignStore(database),
+	frames: captureFrames,
+	stacking: {
+		create: async (name) => (await imageStacking.createProject({ name })).projectId,
+		sources: (projectId) => imageStacking.projectSourcePaths(projectId),
+		import: (projectId, paths) => imageStacking.startImport(projectId, { paths, recursive: false }),
+	},
+	listener: publish,
+})
 listenClients(captureFrames)
 listenClients(images)
 

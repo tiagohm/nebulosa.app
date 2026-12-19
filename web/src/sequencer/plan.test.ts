@@ -26,6 +26,7 @@ import {
 	updateBlock,
 	updateTarget,
 	windowKey,
+	targetFromCampaign,
 } from './plan'
 
 const SETTINGS = {} as SequencerSettings
@@ -149,4 +150,18 @@ test('the windows of a draft are asked again when its blocks or arrival steps ch
 	expect(windowKey(plan)).not.toBe(windowKey(updateBlock(plan, target.id, block.id, { enabled: false })))
 	expect(windowKey(plan)).not.toBe(windowKey(updateTarget(plan, target.id, { onArrival: { ...target.onArrival, autoFocus: !target.onArrival.autoFocus } })))
 	expect(windowKey(plan)).toBe(windowKey(updateBlock(plan, target.id, block.id, { gain: 100 })))
+})
+
+test('a target from a campaign asks each goal what it still lacks, in frames of the camera exposure', () => {
+	const campaign = { name: 'M42', rightAscension: 1.46, declination: -0.09, orientation: { positionAngle: 0.5, flipEquivalent: true }, goals: [{ filter: 'Ha', hours: 1 }, { filter: 'OIII', hours: 0.5 }, { hours: 0.1 }], summary: { frames: 6, seconds: 1800, filters: [{ filter: 'ha', frames: 6, seconds: 1800 }] } }
+	const target = targetFromCampaign(campaign, 300, { gain: 100, offset: 10 })
+	expect(target).toMatchObject({ name: 'M42', rightAscension: 1.46, declination: -0.09, orientation: { positionAngle: 0.5, flipEquivalent: true } })
+	expect(target.blocks.map((block) => [block.filter, block.exposure, block.count, block.gain])).toEqual([
+		['Ha', 300, 6, 100],
+		['OIII', 300, 6, 100],
+		[undefined, 300, 2, 100],
+	])
+	// A goal already met still gets one frame, and a campaign without goals one block of a new target.
+	expect(targetFromCampaign({ ...campaign, goals: [{ filter: 'Ha', hours: 0.1 }] }, 300).blocks[0].count).toBe(1)
+	expect(targetFromCampaign({ ...campaign, goals: [] }, 120).blocks).toHaveLength(1)
 })

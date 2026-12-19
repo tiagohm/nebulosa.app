@@ -18,6 +18,7 @@ It explains every decision and every blocker of a stack instead of guessing, so 
 - The camera of a light is the camera equipment ([Equipment Identity](equipment-identity.md)) its capture recorded (see [Capture Frames](capture-frames.md)), or the one an operator declares.
 - Uses the toolkit for star detection, registration, normalization, subframe quality, stacking, debayering, calibration, and channel composition.
 - Projects, frames, measurements, chosen masters, products, and composites are rows of the operational database (see [Persistence and State](persistence-and-state.md)); product and composite files live under its directory of the data directory.
+- A [Campaign](campaigns.md) is linked to one project and imports the files of its accepted frames into it, through the same import review.
 - Needs no connection, claims no device, and runs no operation.
 
 ## Rules and Limitations

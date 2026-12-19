@@ -1,4 +1,4 @@
-import type { CaptureAim, CampaignDecision, CampaignDocument, CampaignEntry, CampaignFramePage, CampaignFrameState, CampaignOptics, CampaignPace, CampaignProgress, CampaignsSnapshot, CampaignSummary, ServerEvent } from 'api'
+import type { CaptureAim, CampaignDecision, CampaignDocument, CampaignEntry, CampaignFramePage, CampaignFrameState, CampaignMatchRequest, CampaignMatchResult, CampaignOptics, CampaignPace, CampaignProgress, CampaignsSnapshot, CampaignStackResult, CampaignSummary, ServerEvent } from 'api'
 import { nanoid } from 'nanoid'
 import { angularDistanceHaversine } from 'nebulosa/src/astronomy/coordinates/coordinate'
 import { proxy } from 'valtio'
@@ -6,6 +6,7 @@ import { formatList } from '../format'
 import { type FramePoint, type Framing, isFraming, type MissingFraming, resolveFraming } from '../framing/geometry'
 import type { ResolvedFraming } from '../framing/resolve'
 import { type ApiFetch, browserFetch, fetchJson, jsonInit, responseError } from '../http'
+import { navigate, type RouteState, routeState } from '../shell/route'
 
 // Mirror of the campaigns of the server (GET /api/campaigns and campaign:updated / campaign:removed / campaign:progress),
 // shared by every profile, tab, and browser. A campaign is written whole from the revision it was edited from; a
@@ -228,4 +229,43 @@ export function campaignAim({ rightAscension, declination, orientation }: Pick<C
 // Returns the campaigns of a camera equipment a capture can be aimed at, by name: those not archived.
 export function cameraCampaigns(state: Pick<CampaignsState, 'campaigns'>, cameraId: string | undefined): CampaignEntry[] {
 	return cameraId === undefined ? [] : sortedCampaigns(state, false).filter((campaign) => campaign.cameraId === cameraId)
+}
+
+// Reads which campaigns the frames of a camera aimed at each field of a request would count toward.
+export function fetchCampaignMatches(request: CampaignMatchRequest, signal?: AbortSignal, fetch: ApiFetch = browserFetch) {
+	return fetchJson<CampaignMatchResult>({ fetch }, '/api/campaigns/match', { ...jsonInit('POST', request), ...(signal && { signal }) })
+}
+
+// A new campaign another tool hands to the Campaigns tool, which opens its editor on it once: the document prefilled, and
+// when it was handed (Unix ms), which tells two handoffs apart.
+export interface CampaignHandoff {
+	pending?: { readonly document: CampaignDocument; readonly at: number }
+}
+
+// Handoff of a new campaign to the Campaigns tool.
+export const campaignHandoff = proxy<CampaignHandoff>({})
+
+// Opens the Campaigns tool with its editor on a new campaign prefilled with document; nothing is saved until the operator
+// saves it there.
+export function openNewCampaign(document: CampaignDocument, state: CampaignHandoff = campaignHandoff, route: RouteState = routeState, history: Pick<History, 'pushState'> = window.history) {
+	state.pending = { document, at: Date.now() }
+	navigate(route, { workspace: 'tools', tool: 'campaigns' }, history)
+}
+
+// Takes the new campaign handed to the Campaigns tool, if any, so it opens once.
+export function takeCampaignHandoff(state: CampaignHandoff = campaignHandoff): CampaignDocument | undefined {
+	const document = state.pending?.document
+	state.pending = undefined
+	return document && plain(document)
+}
+
+// Returns a plain copy of a JSON value read from a valtio proxy.
+function plain<T>(value: T): T {
+	return JSON.parse(JSON.stringify(value)) as T
+}
+
+// Stacks the accepted frames of nights (YYYY-MM-DD, in an IANA zone) of a campaign in its project of Image Stacking,
+// created the first time; answers the project and the import job to review, none when every frame is in it already.
+export function stackCampaign(id: string, nights: readonly string[], timeZone: string, fetch: ApiFetch = browserFetch) {
+	return fetchJson<CampaignStackResult>({ fetch }, `/api/campaigns/${encodeURIComponent(id)}/stacking`, jsonInit('POST', { nights, zone: timeZone }))
 }

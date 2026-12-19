@@ -603,3 +603,12 @@ test('the occurrences of a run of the Sequencer are reported once each, by sever
 	expect(notice('flipUncertain')[0]).toMatchObject({ level: 'error', code: 'sequencer.flipUncertain' })
 	expect(notice('endedBySafety', 2)[0]).toMatchObject({ key: 'sequencer:run:endedBySafety:2', level: 'error' })
 })
+
+test('a campaign goal reached is good news at info level that opens the campaign', () => {
+	const classifier = new NotificationClassifier()
+	expect(classifier.classify({ type: 'campaign:goalReached', id: 'c1', name: 'M42', filter: 'Ha', hours: 10, at: 5 })).toEqual([
+		{ key: 'campaign:c1:ha:5', level: 'info', code: 'campaign.goalReached', title: 'Campaign goal reached', message: 'M42 reached its Ha goal (10 h).', source: { kind: 'campaign' }, target: { kind: 'tool', tool: 'campaigns', campaign: 'c1' } },
+	])
+	expect(classifier.classify({ type: 'campaign:goalReached', id: 'c1', name: 'M42', hours: 2, at: 6 })[0]).toMatchObject({ key: 'campaign:c1::6', message: 'M42 reached its unfiltered goal (2 h).' })
+	expect(classifier.classify({ type: 'campaign:progress', id: 'c1', summary: { frames: 0, seconds: 0, filters: [] } })).toEqual([])
+})

@@ -153,6 +153,11 @@ async function serve() {
 			hostname: process.env.APP_HOST,
 			port: process.env.APP_PORT,
 			tls: TLS,
+			// Over TLS, browsers that offer h2 get HTTP/2, so the many requests of the UI share one connection instead
+			// of queuing behind the six a browser opens per host; the event WebSocket still upgrades an HTTP/1.1
+			// connection, which browsers open for it because the server does not offer WebSockets over HTTP/2. Bun ignores
+			// HTTP/2, with a warning, while the development server serves the HTML imports with HMR.
+			http2: TLS !== undefined && !development,
 			maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
 			development: development && { hmr: true, console: true },
 			routes: {

@@ -7,8 +7,8 @@ import { parseArgs } from 'util'
 import { constants, createZstdCompress } from 'zlib'
 
 // Packs the quad index files of a folder written by bun make:quads into one zstd-compressed tarball per band of its
-// manifest. The tarball is streamed file by file through zstd to disk, so no band is held in memory (Bun.Archive needs
-// every entry in memory, and writes a lazy Bun.file as an empty entry).
+// manifest. The tarball is streamed file by file through zstd to disk, so no band is held in memory or written twice
+// (Bun.Archive compresses only with gzip, so its tarball would go through zstd again from a temporary file).
 // Usage: bun bin/src/quad.archive.ts <folder> [--output <directory>] [--level 1..22]
 
 // Band of the manifest, as far as the packing needs it.

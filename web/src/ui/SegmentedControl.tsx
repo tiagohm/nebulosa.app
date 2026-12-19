@@ -60,7 +60,7 @@ export function SegmentedControl<T extends string>({ label, options, value, onCh
 						onKeyDown={(event) => handleKeyDown(event, index)}
 						className={cn(
 							'min-w-fit flex-1 cursor-pointer truncate border border-line-200 px-2 text-sm leading-5 transition-colors duration-150 first:rounded-l-sm last:rounded-r-sm not-first:-ml-px focus-visible:z-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed motion-reduce:transition-none',
-							option === value ? 'z-1 border-accent bg-accent-subtle text-accent disabled:border-line-200 disabled:bg-base-300 disabled:text-ink-200' : 'bg-base-200 text-ink-200 not-disabled:hover:bg-base-300 not-disabled:hover:text-ink-100 disabled:text-ink-300',
+							option === value ? 'z-1 border-accent bg-accent-subtle text-accent disabled:border-line-200 disabled:bg-base-300 disabled:text-ink-200' : 'bg-base-200 text-ink-200 not-disabled:hover:bg-base-300 not-disabled:hover:text-ink-100 not-disabled:hover:border-ink-300 disabled:text-ink-300',
 						)}
 					>
 						{format(option)}

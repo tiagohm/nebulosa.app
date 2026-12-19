@@ -28,13 +28,13 @@
 				"canonical": "#30302e",
 				"tonalRamp": ["oklch(15% 0.002 106.6)", "oklch(25% 0.003 106.6)", "oklch(35% 0.004 106.6)", "oklch(45% 0.004 106.6)", "oklch(55% 0.004 106.6)", "oklch(65% 0.004 106.6)", "oklch(80% 0.002 106.6)", "oklch(95% 0.001 106.6)"]
 			},
-			"line-100": {
+			"line-200": {
 				"role": "neutral",
 				"displayName": "Faint Meridian",
 				"canonical": "#3d3d3a",
 				"tonalRamp": ["oklch(15% 0.003 106.7)", "oklch(25% 0.004 106.7)", "oklch(35% 0.005 106.7)", "oklch(45% 0.005 106.7)", "oklch(55% 0.005 106.7)", "oklch(65% 0.005 106.7)", "oklch(80% 0.004 106.7)", "oklch(95% 0.001 106.7)"]
 			},
-			"line-200": {
+			"line-300": {
 				"role": "neutral",
 				"displayName": "Graticule",
 				"canonical": "#6b6a64",

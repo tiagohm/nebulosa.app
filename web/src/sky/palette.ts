@@ -71,7 +71,7 @@ export function skyMapPalette(): SkyMapPalette {
 		ink100: token('--color-ink-100'),
 		ink200: token('--color-ink-200'),
 		ink300: token('--color-ink-300'),
-		line: token('--color-line-200'),
+		line: token('--color-line-300'),
 		accent: token('--color-accent'),
 		mount: token('--color-success'),
 		horizon: token('--color-map-horizon'),

@@ -37,6 +37,12 @@ describe('red palette', async () => {
 			expect(luminance(r, g, b), name).toBeLessThanOrEqual(0.25)
 		}
 	})
+
+	test('dims image content without dropping the filters of the utilities on the same element', () => {
+		const rule = /:root\[data-night-mode='red'\] \.night-image \{\s*filter: ([^;]+);/.exec(css)
+		expect(rule).not.toBeNull()
+		for (const name of ['blur', 'brightness', 'contrast', 'grayscale', 'hue-rotate', 'invert', 'saturate', 'sepia', 'drop-shadow']) expect(rule![1]).toContain(`var(--tw-${name},)`)
+	})
 })
 
 test('no colour literal escapes the tokens outside the files allowed', async () => {

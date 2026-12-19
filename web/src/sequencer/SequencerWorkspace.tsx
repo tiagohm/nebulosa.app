@@ -22,7 +22,7 @@ import { Notice } from '../ui/Notice'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import { StatusBadge } from '../ui/StatusBadge'
-import { DUPLICATE_SEPARATION, sequencerHandoff, takeSequencerIntent } from './handoff'
+import { DUPLICATE_SEPARATION, sequencerHandoff, takeSequencerIntent, takesHandedTarget } from './handoff'
 import { clonePlan, duplicatePlan, exportPlanFile, insertTarget, newPlan, newTarget, removeTarget, windowKey } from './plan'
 import { type PlanCamera, PlanEditor, type PlanEditorFocus, type PlanField, type PlanSection, type PlanStepFix } from './PlanEditor'
 import { ProgressView } from './ProgressView'
@@ -379,9 +379,10 @@ export function SequencerWorkspace() {
 	const handed = useSnapshot(sequencerHandoff).intent
 
 	// Appends a target another tool handed over to the plan open and not running, once, as a typed target would be, and
-	// says so with an Undo; a plan running, or no plan open, keeps it until one can take it.
+	// says so with an Undo; a plan running, no plan open, or a draft still of the plan shown before keeps it until one can
+	// take it.
 	useEffect(() => {
-		if (!handed || !draft || !detail || isRunning) return
+		if (!handed || !draft || !takesHandedTarget({ planId: detail?.plan.id, draftId: draft.id, baseId: base?.plan.id, running: isRunning })) return
 		const intent = takeSequencerIntent()
 		if (!intent) return
 		const target = newTarget(intent.name, intent.rightAscension, intent.declination, draft.targets.at(-1)?.blocks.at(-1)?.filter, planCamera().defaults)
@@ -390,7 +391,7 @@ export function SequencerWorkspace() {
 		setDraft(insertTarget(draft, oriented))
 		setView('plan')
 		setAdded({ planId: draft.id, targetId: oriented.id, name: intent.name, ...(duplicate && { duplicate: duplicate.name }) })
-	}, [handed?.seq, draft === undefined, detail?.plan.id, isRunning])
+	}, [handed?.seq, draft?.id, base?.plan.id, detail?.plan.id, isRunning])
 	const blockName = (blockId: string) => {
 		for (const target of detail?.plan.targets ?? []) for (const block of target.blocks) if (block.id === blockId) return `${target.name} · ${block.filter ?? 'no filter'} ${block.exposure} s`
 		return blockId

@@ -61,8 +61,10 @@ function setup() {
 			return Promise.resolve({ jobId: `j${imports.length}`, projectId } as never)
 		},
 	}
-	const service = new CampaignService({ store: new CampaignStore(database), frames, stacking, listener: (event) => events.push(event) })
-	return { database, service, events, projects, imports, routes: createCampaignRoutes(service) }
+	// Files of frames deleted from disk.
+	const deleted = new Set<string>()
+	const service = new CampaignService({ store: new CampaignStore(database), frames, stacking, listener: (event) => events.push(event), exists: (path) => !deleted.has(path) })
+	return { database, service, events, projects, imports, deleted, routes: createCampaignRoutes(service) }
 }
 
 function request(url: string, params: Record<string, string>, init?: RequestInit) {
@@ -245,6 +247,30 @@ test('the first count after a restart announces a goal the new frame meets, not 
 	insertLight(database, 'c', 3, NIGHT + 1_200_000, 'camera', capture('OIII'))
 	service.frameChanged({ type: 'captureFrame:updated', frame: { frameId: 'c', frameType: 'LIGHT', origin: 'capture' } as CaptureFrameSummary, source: {} as never })
 	expect(events.filter((event) => event.type === 'campaign:goalReached')).toMatchObject([{ filter: 'OIII' }])
+})
+
+test('the first count after a restart announces the goal a new frame meets for every campaign of its camera', () => {
+	const { database, service, events } = setup()
+	insertLight(database, 'a', 1, NIGHT, 'camera', capture('Ha'))
+	const document = JSON.stringify({ rightAscension: M42.rightAscension, declination: M42.declination, optics: OPTICS, goals: [{ filter: 'Ha', hours: 1 / 6 }], archived: false })
+	for (const id of ['c1', 'c2']) database.db.query("INSERT INTO campaigns (id, name, camera_id, document, revision, created_at, updated_at) VALUES (?, ?, 'camera', ?, 1, 1, 1)").run(id, id, document)
+	insertLight(database, 'b', 2, NIGHT + 600_000, 'camera', capture('Ha'))
+	service.frameChanged({ type: 'captureFrame:updated', frame: { frameId: 'b', frameType: 'LIGHT', origin: 'capture' } as CaptureFrameSummary, source: {} as never })
+	expect(events.filter((event) => event.type === 'campaign:goalReached').map((event) => 'id' in event && event.id)).toEqual(['c1', 'c2'])
+})
+
+test('stacking leaves out the frames whose file was deleted, and their nights are not told unstacked', async () => {
+	const { database, service, imports, deleted } = setup()
+	insertLight(database, 'a', 1, NIGHT, 'camera', capture('Ha'))
+	insertLight(database, 'b', 2, NIGHT + 600_000, 'camera', capture('Ha'))
+	insertLight(database, 'c', 3, NIGHT + 86_400_000, 'camera', capture('Ha'))
+	service.save('c1', M42)
+	deleted.add('/b.fit')
+	deleted.add('/c.fit')
+
+	await service.stack('c1', { nights: ['2026-12-18', '2026-12-19'], zone: 'America/Sao_Paulo' })
+	expect(imports).toEqual([{ projectId: 'p1', paths: ['/a.fit'] }])
+	expect(service.progress('c1', 'America/Sao_Paulo')?.stacking).toEqual({ projectId: 'p1', unstacked: ['2026-12-18'] })
 })
 
 test('stacking imports the accepted frames of the nights chosen into the campaign project, created once', async () => {

@@ -273,9 +273,11 @@
 	--color-moon-charon: rgb(151 8 8);
 }
 
-/* Image content while the red night mode is on: its pixels are kept, only dimmed by the viewer brightness limit. */
+/* Image content while the red night mode is on: its pixels are kept, only dimmed by the viewer brightness limit. The
+   filters of Tailwind's utilities on the same element (a dimmed video, the contrast of a solar image) still apply after
+   it, read from the variables they set, since this rule replaces their filter property. */
 :root[data-night-mode='red'] .night-image {
-	filter: brightness(var(--night-image-brightness, 0.6));
+	filter: brightness(var(--night-image-brightness, 0.6)) var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,) var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,) var(--tw-drop-shadow,);
 }
 
 /* Drawings with fixed neutral colours, such as the tiles of the world map, mapped to red by their luminance while the red

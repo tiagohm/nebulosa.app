@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { timeZoneOffsetAt, nightDate } from 'nebulosa/src/astronomy/time/temporal'
 import { medianOf } from 'nebulosa/src/math/numerical/statistics'
 import type { Angle } from 'nebulosa/src/math/units/angle'
@@ -383,6 +384,9 @@ export interface CampaignServiceOptions {
 	readonly stacking: CampaignStacking
 	// Receives every committed change.
 	readonly listener?: (event: CampaignEvent) => void
+	// Whether the file of a frame is still on disk, so a frame whose file was deleted is never imported nor told unstacked;
+	// existsSync without one.
+	readonly exists?: (path: string) => boolean
 }
 
 // Campaigns, their memberships, and their progress.
@@ -471,8 +475,8 @@ export class CampaignService {
 		return { summary, goals, others, nights: listed, ...(pace && { pace }), ...(stacking && { stacking }), unknownExposure }
 	}
 
-	// Returns the campaign's project of Image Stacking and the nights, latest first, whose accepted frames are not all in
-	// it; undefined without a project.
+	// Returns the campaign's project of Image Stacking and the nights, latest first, whose accepted frames still on disk are
+	// not all in it; undefined without a project.
 	#unstacked(campaign: Campaign, timeZone: string | undefined) {
 		const projectId = campaign.stackingProjectId
 		const sources = projectId === undefined ? undefined : this.options.stacking.sources(projectId)
@@ -483,7 +487,7 @@ export class CampaignService {
 
 		for (const frame of members) {
 			const path = paths.get(frame.frameId)
-			if (path !== undefined && !sources.has(path)) nights.add(nightDate(frame.time, timeZoneOffsetAt(frame.time, timeZone)))
+			if (path !== undefined && !sources.has(path) && this.#exists(path)) nights.add(nightDate(frame.time, timeZoneOffsetAt(frame.time, timeZone)))
 		}
 
 		return { projectId, unstacked: Array.from(nights).sort((a, b) => b.localeCompare(a)) }
@@ -491,7 +495,8 @@ export class CampaignService {
 
 	// Stacks the accepted frames of nights of a campaign with Image Stacking: in its project, created and linked the first
 	// time (or again once deleted) under the campaign's name, through an import of the frames not in it yet, which the
-	// operator reviews there as any import. Returns undefined when the campaign does not exist.
+	// operator reviews there as any import. A frame whose file was deleted from disk is left out, since one file the import
+	// cannot read refuses it whole. Returns undefined when the campaign does not exist.
 	async stack(id: string, { nights, zone }: CampaignStackRequest): Promise<CampaignStackResult | undefined> {
 		const campaign = this.options.store.get(id)
 		if (!campaign) return undefined
@@ -508,7 +513,7 @@ export class CampaignService {
 			if (linked) this.options.listener?.({ type: 'campaign:updated', campaign: this.#entry(linked) })
 		}
 
-		const paths = Array.from(this.options.frames.paths(frames.map((frame) => frame.frameId)).values()).filter((path) => !sources.has(path))
+		const paths = Array.from(this.options.frames.paths(frames.map((frame) => frame.frameId)).values()).filter((path) => !sources.has(path) && this.#exists(path))
 		if (paths.length === 0) return { projectId }
 		return { projectId, job: await this.options.stacking.import(projectId, paths) }
 	}
@@ -587,7 +592,9 @@ export class CampaignService {
 		const campaigns = this.options.store.list().filter((campaign) => campaign.cameraId !== undefined && cameras.has(campaign.cameraId))
 
 		// The goals met before the frame changed: from the frames read so far, else from those of the registry but this one.
-		for (const campaign of campaigns) this.#count(campaign, this.#index.has(campaign.cameraId!) ? undefined : frame.frameId)
+		// Which cameras were read is taken before counting, since counting a campaign reads its camera, the frame included.
+		const read = new Set(this.#index.keys())
+		for (const campaign of campaigns) this.#count(campaign, read.has(campaign.cameraId!) ? undefined : frame.frameId)
 		for (const frames of this.#index.values()) frames.delete(frame.frameId)
 		if (record?.cameraId !== undefined) this.#index.get(record.cameraId)?.set(record.frameId, record)
 		for (const campaign of campaigns) this.#publish(campaign)
@@ -641,6 +648,11 @@ export class CampaignService {
 		}
 
 		return found
+	}
+
+	// Returns whether the file of a frame is on disk.
+	#exists(path: string) {
+		return (this.options.exists ?? existsSync)(path)
 	}
 
 	// Returns the saved LIGHT frames of a camera equipment, read from the registry the first time; none without a camera.

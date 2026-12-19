@@ -31,6 +31,6 @@ An imaging project of a faint object spans weeks or seasons, across sessions, pl
 - **Accepted frames:** every member counts. Exposure is the one the capture requested, else the one of the header; a frame with neither counts with none and is reported apart.
 - **Pace:** given only after three nights with frames, as the median of their hours.
 - **Plans keep no campaign:** a plan never stores a campaign; a target counts toward a campaign only by geometry, camera, and optics, so a plan imported on another rig matches that rig's campaigns. The setup matches nothing without a Main Camera, a main focal length, and a known pixel size.
-- **Stacking is reviewed:** frames reach a project only through the import review, which decides their roles from their headers as any import; no file path is ever sent to a client.
+- **Stacking is reviewed:** frames reach a project only through the import review, which decides their roles from their headers as any import; a frame whose file was deleted from disk is left out of the import and of the nights not in the project; no file path is ever sent to a client.
 - **Goal notifications:** a goal is announced once each time its accepted frames come to meet it, never for a goal already met when the server first counted the campaign or when it was saved; the first count after a restart may miss a crossing by a frame changed in place.
 - **Optics are a copy:** a campaign keeps the optics it was written with, so a change of telescope or reducer later changes no campaign and frames through other optics stop matching it.

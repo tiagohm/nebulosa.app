@@ -1,14 +1,16 @@
 import type { FrameMetricsCounters, FrameMetricsSample } from 'api'
 import { useState } from 'react'
 import { formatFixed } from '../format'
-import { CHART_TEXT_PX, formatTick, ticks, useFrameWidth } from '../ui/chart'
+import { CHART_TEXT_PX, chartStats, formatTick, ticks, useFrameWidth } from '../ui/chart'
 import { ChartLegend, LegendItem } from '../ui/ChartLegend'
+import { ChartStats } from '../ui/ChartStats'
 import { Select } from '../ui/Select'
 
 // Frame Metrics graph of a camera, drawn under the viewer: the median half-flux diameter (pixels, left axis) and the star
 // count (right axis) of its latest measured light frames, one slot per frame, the newest at the right edge, with gaps
-// where a frame has no HFD. With frames of several filters, one filter, or all of them, is shown. Every value is the one
-// the server measured; nothing is recomputed.
+// where a frame has no HFD. With frames of several filters, one filter, or all of them, is shown. Over the plot, the
+// median, 90th percentile, range, and count of the HFD and of the stars of the frames shown, and a rule at the median
+// HFD. Every value is the one the server measured; only these summaries are computed.
 
 // Height of the chart, in CSS pixels.
 const HEIGHT = 150
@@ -99,9 +101,15 @@ function Chart({ samples, counters, width }: ChartProps) {
 	const hfdTicks = ticks(0, hfdMax, 4)
 	const starTicks = ticks(0, starsMax, 4)
 	const stars = samples.map(({ metrics }, index) => `${sx(index)},${sy(metrics.stars)}`).join(' ')
+	const hfdStats = chartStats(hfds)
+	const starStats = chartStats(samples.map(({ metrics }) => metrics.stars))
 
 	return (
 		<div className="flex flex-col gap-2">
+			<div className="flex flex-col gap-0.5">
+				<ChartStats label="HFD" stats={hfdStats} format={(value) => formatFixed(value, 2)} unit=" px" />
+				<ChartStats label="Stars" stats={starStats} format={(value) => formatFixed(value, 0)} />
+			</div>
 			<svg width={width} height={HEIGHT} fontSize={CHART_TEXT_PX} className="block">
 				<title>Frame Metrics: median HFD (px) and star count of the latest measured frames</title>
 				{hfdTicks.map((y) => (
@@ -117,6 +125,7 @@ function Chart({ samples, counters, width }: ChartProps) {
 						{formatTick(y)}
 					</text>
 				))}
+				{hfdStats && <line x1={MARGIN.left} x2={MARGIN.left + plotWidth} y1={hy(hfdStats.median)} y2={hy(hfdStats.median)} stroke="var(--color-ink-300)" />}
 				<polyline points={stars} fill="none" stroke="var(--color-axis-2)" strokeWidth={1.5} strokeDasharray="4 3" />
 				{hfdSegments(samples).map((segment, index) => (
 					<polyline key={`hfd${index}`} points={segment.map(([slotIndex, hfd]) => `${sx(slotIndex)},${hy(hfd)}`).join(' ')} fill="none" stroke="var(--color-axis-1)" strokeWidth={1.5} />
@@ -138,6 +147,11 @@ function Chart({ samples, counters, width }: ChartProps) {
 				<LegendItem label="Stars">
 					<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-axis-2)" strokeWidth="1.5" strokeDasharray="4 3" />
 				</LegendItem>
+				{hfdStats && (
+					<LegendItem label="Median HFD of the frames shown">
+						<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-ink-300)" />
+					</LegendItem>
+				)}
 				<span>{`latest ${samples.length} frames · ${counters.skipped} skipped · ${counters.failed} failed`}</span>
 			</ChartLegend>
 		</div>

@@ -31,6 +31,7 @@ Rules of the workspace:
 - There is no Capture workspace: acquisition and the assisted operations of equipment are camera operations of the camera tabs.
 - The equipment of a camera operation is the `CameraOperationContext` of the tab (`web/src/images/cameracontext.ts`), read from the active equipment setup across the profile's connections: the setup's mount for every camera of the profile, the focuser, filter wheel, flat panel, and cover only for the main camera, and the guide output only for the guide camera.
 - A missing assignment is reported by the operation's panel, which offers Equipment Setup, never replaced by another connected device.
+- While no image is open and no camera of the profile is connected, the workspace lists what the profile lacks before its first capture (an observing site, an open connection, a connected Main Camera), each with the screen that provides it; it stores nothing and does nothing for the operator.
 - The devices a camera operation uses are named as links to their page in Equipment Control.
 
 ## Sky

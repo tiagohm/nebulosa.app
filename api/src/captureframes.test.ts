@@ -560,6 +560,56 @@ describe('persistence', () => {
 		expect(database.db.query('SELECT count(*) AS count FROM capture_frames').get()).toEqual({ count: 0 })
 	})
 
+	test('a measured saved frame keeps its thumbnail, served by its route, flagged after a restart, and lost with its row', async () => {
+		const { registry, preview, database, events } = setup()
+		const path = join(root, 'thumbnail-1.fits')
+		await preview(1, { path })
+		await preview(2)
+		const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
+
+		registry.measured('session:1', { stars: 40, hfd: 2.5, background: 0.01, noise: 0.001 }, jpeg)
+		registry.measured('session:2', { stars: 30, hfd: 2.4, background: 0.01, noise: 0.001 }, jpeg)
+
+		expect(events.findLast((event) => event.type === 'captureFrame:updated' && event.frame.frameId === 'session:1')).toMatchObject({ frame: { thumbnail: true } })
+		expect((await registry.frame('session:2'))!.thumbnail).toBeUndefined()
+		expect(database.db.query('SELECT frame_id FROM capture_frame_thumbnails').all()).toEqual([{ frame_id: 'session:1' }])
+
+		const route = createCaptureFrameRoutes(registry)['/api/capture-frames/frames/:frameId/thumbnail']
+		const get = (frameId: string) => route.GET(Object.assign(new Request(`http://localhost/api/capture-frames/frames/${encodeURIComponent(frameId)}/thumbnail`), { params: { frameId: encodeURIComponent(frameId) } }) as never)
+		const served = get('session:1')
+		expect(served.status).toBe(200)
+		expect(served.headers.get('Content-Type')).toBe('image/jpeg')
+		expect(new Uint8Array(await served.arrayBuffer())).toEqual(jpeg)
+		expect(get('session:2').status).toBe(404)
+		expect(get('unknown:1').status).toBe(404)
+
+		const restarted = setup({ database })
+		expect((await restarted.registry.recent('connection', 'camera')).frames[0]).toMatchObject({ frameId: 'session:1', thumbnail: true })
+
+		registry.written({ sessionId: 'session', generation: 1, connectionId: 'connection', deviceId: 'camera', time: 0, frameType: 'LIGHT', path, cameraName: 'Camera' }, 'failed')
+		expect(database.db.query('SELECT count(*) AS count FROM capture_frame_thumbnails').get()).toEqual({ count: 0 })
+		expect((await registry.frame('session:1'))!.thumbnail).toBeUndefined()
+	})
+
+	test('only the newest frames of a camera keep their thumbnail', async () => {
+		const { registry, preview, database, events } = setup({ thumbnailsPerCamera: 2 })
+		const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
+
+		for (const generation of [1, 2, 3]) {
+			await preview(generation, { path: join(root, `thumbnail-cap-${generation}.fits`) })
+			registry.measured(`session:${generation}`, { stars: 10, background: 0.01, noise: 0.001 }, jpeg)
+		}
+
+		expect(database.db.query('SELECT frame_id FROM capture_frame_thumbnails ORDER BY frame_id').all()).toEqual([{ frame_id: 'session:2' }, { frame_id: 'session:3' }])
+		const pruned = events.findLast((event) => event.type === 'captureFrame:updated' && event.frame.frameId === 'session:1')
+		expect(pruned?.type === 'captureFrame:updated' && pruned.frame.thumbnail).toBeUndefined()
+		expect((await registry.recent('connection', 'camera')).frames.map((frame) => [frame.frameId, frame.thumbnail])).toEqual([
+			['session:3', true],
+			['session:2', true],
+			['session:1', undefined],
+		])
+	})
+
 	test('a row that cannot be written never fails the capture', async () => {
 		const { registry, preview, database } = setup()
 		database.db.run('PRAGMA query_only = ON')

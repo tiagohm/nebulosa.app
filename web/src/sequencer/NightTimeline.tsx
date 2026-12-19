@@ -2,6 +2,7 @@ import type { SequencerInterval, SequencerNightWindows } from 'api'
 import { cn } from 'cn'
 import { type CSSProperties, Fragment, type ReactNode } from 'react'
 import { formatClockTime, formatSpan } from '../format'
+import { nightBands } from '../location/nightbands'
 import { useFrameWidth } from '../ui/chart'
 
 // The night of a plan drawn as one timeline, from an hour before sunset to an hour after sunrise: the hours of the site's
@@ -58,29 +59,6 @@ interface NightTimelineProps {
 	readonly onSelect?: (id: string) => void
 	// Lane of the target chosen, outlined in Ember; absent for none.
 	readonly chosen?: string
-}
-
-// Light of a stretch of the night.
-type Light = 'day' | 'twilight'
-
-// Returns the stretches of daylight and twilight within the display span of a night; the rest is darkness.
-function lightBands(windows: SequencerNightWindows): { readonly light: Light; readonly start: number; readonly end: number }[] {
-	const { display, sunset, sunrise, darkness } = windows
-	const dusk = sunset ?? display.start
-	const dawn = sunrise ?? display.end
-	const bands: { light: Light; start: number; end: number }[] = [
-		{ light: 'day', start: display.start, end: dusk },
-		{ light: 'day', start: dawn, end: display.end },
-	]
-
-	if (darkness.length === 0) bands.push({ light: 'twilight', start: dusk, end: dawn })
-	else {
-		bands.push({ light: 'twilight', start: dusk, end: darkness[0].start })
-		for (let i = 1; i < darkness.length; i++) bands.push({ light: 'twilight', start: darkness[i - 1].end, end: darkness[i].start })
-		bands.push({ light: 'twilight', start: darkness.at(-1)!.end, end: dawn })
-	}
-
-	return bands.filter((band) => band.end > band.start)
 }
 
 // Returns the whole hours of the zone between start and end (Unix milliseconds) whose hour is a multiple of step, with
@@ -150,7 +128,8 @@ export function NightTimeline({ windows, lanes, zone, now, startAt, onSelect, ch
 	const at = (time: number) => Math.min(100, Math.max(0, ((time - start) / span) * 100))
 	const hours = span / HOUR_MS
 	const step = width > 0 ? Math.max(1, Math.ceil((hours * HOUR_LABEL_PX) / width)) : 2
-	const bands = lightBands(windows)
+	// Daylight and twilight are drawn over the track, which is the darkness.
+	const bands = nightBands(windows).filter((band) => band.band !== 'dark')
 	const inside = (time: number | undefined): time is number => time !== undefined && time > start && time < end
 	const dark = windows.darkness.length > 0 ? `dark ${windows.darkness.map((each) => formatSpan(each.start, each.end, zone)).join(', ')}` : 'never fully dark'
 	const sky = [windows.sunset !== undefined && `Sunset ${formatClockTime(windows.sunset, zone)}`, dark, windows.sunrise !== undefined && `sunrise ${formatClockTime(windows.sunrise, zone)}`].filter(Boolean).join(' · ')
@@ -183,7 +162,7 @@ export function NightTimeline({ windows, lanes, zone, now, startAt, onSelect, ch
 								title={!lane.window ? `${lane.name}: no window tonight` : `${lane.name}: window ${formatSpan(lane.window.start, lane.window.end, zone)}${lane.scheduled ? `, imaged about ${formatSpan(lane.scheduled.start, lane.scheduled.end, zone)}` : lane.unreached ? ', not reached' : ''}`}
 							>
 								{bands.map((band) => (
-									<span key={`${band.light}-${band.start}`} className={cn('absolute inset-y-0', band.light === 'day' ? 'bg-line-200' : 'bg-base-300')} style={{ left: `${at(band.start)}%`, width: `${at(band.end) - at(band.start)}%` }} />
+									<span key={`${band.band}-${band.start}`} className={cn('absolute inset-y-0', band.band === 'day' ? 'bg-line-200' : 'bg-base-300')} style={{ left: `${at(band.start)}%`, width: `${at(band.end) - at(band.start)}%` }} />
 								))}
 								{lane.window ? (
 									<>

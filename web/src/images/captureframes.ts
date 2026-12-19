@@ -1,4 +1,5 @@
 import type { CaptureFramePage, CaptureFramesSnapshot, CaptureFrameSummary, CaptureSourceSummary, ConnectionStatus, ServerEvent } from 'api'
+import { medianOf } from 'nebulosa/src/math/numerical/statistics'
 import { proxy, ref } from 'valtio'
 import { type Connection, serverOf } from '../connection/connection'
 import { type ApiFetch, browserFetch, responseError } from '../http'
@@ -39,6 +40,23 @@ export interface CaptureFramesState {
 // Captured frames of the tab.
 export const captureFramesState = proxy<CaptureFramesState>({ limit: 20, sources: {}, latest: {}, frames: {}, next: {}, extended: {}, loading: {}, errors: {}, loaded: false })
 
+// Relative excess of the half-flux diameter of a frame over the median of its session above which the frame is soft:
+// 0.15 is 15 %, about what a focus drift of a few steps adds, well above the scatter of seeing between frames.
+export const HFD_DEVIATION = 0.15
+
+// Fewest measured frames of a session the median of its half-flux diameters is taken over.
+export const DEVIATION_MIN_FRAMES = 5
+
+// Half-flux diameter of a frame against the median of the measured frames of its session.
+export interface FrameDeviation {
+	// Relative difference from the median, hfd / median − 1: 0.18 is 18 % above it.
+	readonly ratio: number
+	// Median half-flux diameter of the measured frames of the session, in pixels.
+	readonly median: number
+	// Measured frames of the session the median is taken over, at least DEVIATION_MIN_FRAMES.
+	readonly count: number
+}
+
 // Counter of snapshot refreshes; a response is applied only if no later refresh started.
 let generation = 0
 
@@ -50,6 +68,28 @@ export function frameSourceKey(connectionId: string, deviceId: string) {
 // Returns the URL of a frame's routes.
 export function captureFrameUrl(frameId: string) {
 	return `/api/capture-frames/frames/${encodeURIComponent(frameId)}`
+}
+
+// Returns the URL of the JPEG thumbnail of a frame whose summary says it has one.
+export function captureFrameThumbnailUrl(frameId: string) {
+	return `${captureFrameUrl(frameId)}/thumbnail`
+}
+
+// Returns how the half-flux diameter of a frame compares with the median of the frames of its session among frames, each
+// counted once by its id; undefined when the frame was not measured, or when fewer than DEVIATION_MIN_FRAMES of them were.
+export function frameDeviation(frames: readonly CaptureFrameSummary[], frame: CaptureFrameSummary): FrameDeviation | undefined {
+	const hfd = frame.metrics?.hfd
+	if (hfd === undefined) return undefined
+	const values = new Map<string, number>()
+
+	for (const { frameId, sessionId, metrics } of frames) {
+		if (sessionId === frame.sessionId && metrics?.hfd !== undefined) values.set(frameId, metrics.hfd)
+	}
+
+	values.set(frame.frameId, hfd)
+	if (values.size < DEVIATION_MIN_FRAMES) return undefined
+	const median = medianOf(Array.from(values.values()).sort((a, b) => a - b))
+	return median > 0 ? { ratio: hfd / median - 1, median, count: values.size } : undefined
 }
 
 // Inserts, replaces, or removes a frame in the saved frames of its camera, newest first, keeping at most limit frames

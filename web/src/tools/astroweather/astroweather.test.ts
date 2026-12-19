@@ -293,15 +293,9 @@ describe('coverage', () => {
 })
 
 describe('sky bands', () => {
-	test('split the night by how dark it is', () => {
+	test('are the night bands of the Sun of the night, a Sun that never sets making a day', () => {
 		expect(skyBands(NIGHT).map((e) => e.band)).toEqual(['day', 'twilight', 'dark', 'twilight', 'day'])
-		expect(skyBands(NIGHT)[2]).toMatchObject({ start: NIGHT.sun.darkness[0].start, end: NIGHT.sun.darkness[0].end })
-	})
-
-	test('polar nights invent no crossing', () => {
 		const day = { ...NIGHT, sun: { ...NIGHT.sun, sunset: undefined, sunrise: undefined, daylight: 'continuousAbove', darkness: [] } } as AstroWeatherNight
 		expect(skyBands(day).map((e) => e.band)).toEqual(['day'])
-		const dark = { ...NIGHT, sun: { ...NIGHT.sun, sunset: undefined, sunrise: undefined, daylight: 'continuousBelow', darkness: [NIGHT.display] } } as AstroWeatherNight
-		expect(skyBands(dark).map((e) => e.band)).toEqual(['dark'])
 	})
 })

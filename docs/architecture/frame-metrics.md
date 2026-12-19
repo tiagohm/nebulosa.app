@@ -16,6 +16,7 @@ Measuring every frame as it arrives lets the operator see that during the captur
 - Measures with the toolkit's star detector and subframe quality metrics, with the detection Live Stacking uses for its frames (see [Star Detection](star-detection.md)).
 - Takes from [Live Stacking](live-stacking.md) the measurement of a frame it admits into a session that chose no masters.
 - Keeps each measurement with the record of its frame in the [Capture Frames](capture-frames.md) registry, which a saved frame keeps in the operational database (see [Persistence and State](persistence-and-state.md)); the Image Inspector shows it with the frame.
+- Makes a small JPEG thumbnail of each frame it measures, in the same pass, with the toolkit's area downsample and auto stretch, and hands it to the [Capture Frames](capture-frames.md) registry with the measurement; the frame strip of the camera tab shows it.
 - Keeps the latest measurements of each camera in server memory for the graph of the camera tab.
 
 ## Rules and Limitations
@@ -25,4 +26,5 @@ Measuring every frame as it arrives lets the operator see that during the captur
 - A Preview Only frame the registry never recorded, because the preview skipped it, keeps its measurement only in the latest measurements, which do not survive a restart.
 - The measurements are of the raw frame, never calibrated; background and noise are fractions of the full scale of the frame, sizes are in pixels of the frame.
 - No frame is plate-solved, and nothing acts on the measurements yet.
+- A thumbnail is only looked at, never measured; a frame Live Stacking measures has none, and one that cannot be made never fails the measurement.
 - A frame Live Stacking admits into a session that chose no masters is the same raw frame, so it is measured once, by Live Stacking, and recorded here. Only the newest frame of a camera waits for Live Stacking, and only until the next frame arrives: once Live Stacking falls behind, the frames are measured here until it answers the newest one, so the measurements never trail its queue. A frame of a session with masters is calibrated there, another frame, so both measure it; so does a frame Live Stacking ends without measuring.

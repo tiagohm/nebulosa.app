@@ -1,11 +1,12 @@
 import type { MeteorNightSample, MeteorObservingNight } from 'api'
 import { type KeyboardEvent, type MouseEvent, useState } from 'react'
 import { formatClockTime, formatDegrees } from '../../format'
+import type { SkyBand } from '../../location/nightbands'
 import { CHART_TEXT_PX, useFrameWidth } from '../../ui/chart'
 import { ChartLegend, LegendItem } from '../../ui/ChartLegend'
 import { DataList, DataRow } from '../../ui/DataRow'
 import { moveIndex } from '../../ui/navigation'
-import { type SkyBand, skyBands } from '../astroweather/astroweather'
+import { skyBands } from '../astroweather/astroweather'
 import { bestWindow } from './meteorshowers.format'
 
 // Chart of a shower's radiant over a night: its geometric altitude and the Moon's above the horizon against time, over the

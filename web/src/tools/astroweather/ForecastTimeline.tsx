@@ -1,10 +1,11 @@
 import type { AstronomicalSample, AstroWeatherForecast, AstroWeatherNight, MeteorologySample } from 'api'
 import type { KeyboardEvent, MouseEvent } from 'react'
 import { formatClockTime } from '../../format'
+import type { SkyBand } from '../../location/nightbands'
 import { CHART_TEXT_PX, useFrameWidth } from '../../ui/chart'
 import { ChartLegend, LegendItem } from '../../ui/ChartLegend'
 import { moveIndex } from '../../ui/navigation'
-import { OUTLOOK_LABELS, type SkyBand, skyBands } from './astroweather'
+import { OUTLOOK_LABELS, skyBands } from './astroweather'
 import type { NightEvaluation, ObservingWindow, Outlook, OutlookSegment } from './observing'
 
 // Timeline of a night: one time axis shared by rows of the outlook, then the sky (cloud, seeing, transparency), the weather

@@ -46,6 +46,10 @@ import { ClientPresence } from './websocket'
 // and never fails the capture that produced it. Older saved frames are listed by pages read from the database, and kept
 // in memory once listed or opened, at most ARCHIVED_FRAMES per camera besides those with an open document.
 //
+// A saved frame Frame Metrics measured keeps the small JPEG thumbnail its measurement made, in capture_frame_thumbnails,
+// deleted with its row; only the newest THUMBNAILS_PER_CAMERA frames of each camera keep theirs. A summary says whether a
+// frame has one, so a client asks only for those that exist. A preview-only frame has no row and keeps no thumbnail.
+//
 // Every frame records, once, when the registry first learns of it, the equipment its device resolves to then (see
 // equipment.ts), so rebinding the device never changes it; a frame of a device linked to no equipment records none, and
 // a capture is never refused for it. Image Stacking reads it back by path. A camera of
@@ -69,6 +73,12 @@ export const MAX_LEASED_FRAMES = 16
 
 // Time the leases of a client survive after its last socket closed, in milliseconds.
 export const LEASE_GRACE = 10 * 60 * 1000
+
+// Saved frames of a camera that keep their thumbnail, the newest ones: about 4 to 8 KB each, some 16 MB per camera.
+export const THUMBNAILS_PER_CAMERA = 2000
+
+// Columns a saved frame is read with: those of its row, and whether it keeps a thumbnail (FrameRow).
+const FRAME_COLUMNS = '*, EXISTS (SELECT 1 FROM capture_frame_thumbnails WHERE capture_frame_thumbnails.frame_id = capture_frames.frame_id) AS thumbnail'
 
 // Whether the pixels of a frame can be opened:
 // - memory: its document is open in the image store.
@@ -197,6 +207,8 @@ interface FrameEntry extends StoredFrame {
 	missing?: boolean
 	// Values of the row of the database as last written, joined; absent when the frame has no row.
 	persisted?: string
+	// Whether the database keeps a thumbnail of the frame.
+	thumbnail?: boolean
 }
 
 // Frame as published to clients.
@@ -237,6 +249,8 @@ export interface CaptureFrameSummary {
 	readonly acquisition?: ImageAcquisition
 	// What Frame Metrics measured of the frame; absent when it was not measured.
 	readonly metrics?: FrameMetrics
+	// Whether the frame has a thumbnail, served by GET /api/capture-frames/frames/:frameId/thumbnail; absent when not.
+	readonly thumbnail?: true
 	// Name of the saved file, without its directory; absent when only previewed.
 	readonly fileName?: string
 	// State of the write of the file; absent when only previewed.
@@ -350,6 +364,8 @@ export interface CaptureFrameRegistryOptions {
 	readonly connected?: CameraConnectedResolver
 	// Equipment each device resolves to; a frame of a device linked to none records none, as every frame when absent.
 	readonly equipment?: EquipmentResolver
+	// Saved frames of a camera that keep their thumbnail; THUMBNAILS_PER_CAMERA when absent.
+	readonly thumbnailsPerCamera?: number
 }
 
 // Camera of the registry.
@@ -426,11 +442,13 @@ interface FrameRow {
 	readonly metrics: string | null
 	readonly path: string
 	readonly capture: string | null
+	// 1 when the frame keeps a thumbnail, else 0 (FRAME_COLUMNS).
+	readonly thumbnail: number
 }
 
 // Returns the saved frame of a row, as restored after a restart.
 function rowFrame(row: FrameRow): FrameEntry {
-	const { frame_id, sequence, connection_id, device_id, camera_name, camera_id, origin, session_id, generation, time, frame_type, width, height, channels, bitpix, cfa, acquisition, metrics, path, capture } = row
+	const { frame_id, sequence, connection_id, device_id, camera_name, camera_id, origin, session_id, generation, time, frame_type, width, height, channels, bitpix, cfa, acquisition, metrics, path, capture, thumbnail } = row
 	const frame: FrameEntry = {
 		frameId: frame_id,
 		origin,
@@ -455,6 +473,7 @@ function rowFrame(row: FrameRow): FrameEntry {
 		file: 'saved',
 		revision: sequence,
 		restored: true,
+		thumbnail: thumbnail === 1,
 	}
 	frame.persisted = rowValues(frame).join('\u0000')
 	return frame
@@ -536,15 +555,18 @@ export class CaptureFrameRegistry implements Disposable {
 	readonly #connected: CameraConnectedResolver
 	// Equipment each device resolves to.
 	readonly #cameras: EquipmentResolver
+	// Saved frames of a camera that keep their thumbnail.
+	readonly thumbnailsPerCamera: number
 
 	// Creates the registry over the image store, publishing every change to listener synchronously. Reading the
 	// database waits for the first use.
 	constructor(
 		readonly images: ImageStore,
 		readonly listener: CaptureFrameListener,
-		{ database, leaseGrace = LEASE_GRACE, connected = () => false, equipment = NO_EQUIPMENT }: CaptureFrameRegistryOptions,
+		{ database, leaseGrace = LEASE_GRACE, connected = () => false, equipment = NO_EQUIPMENT, thumbnailsPerCamera = THUMBNAILS_PER_CAMERA }: CaptureFrameRegistryOptions,
 	) {
 		this.database = database
+		this.thumbnailsPerCamera = thumbnailsPerCamera
 		this.#cameras = equipment
 		this.leaseGrace = leaseGrace
 		this.#presence = new ClientPresence(leaseGrace, (client) => {
@@ -559,7 +581,7 @@ export class CaptureFrameRegistry implements Disposable {
 		if (this.#sources) return this.#sources
 
 		const { db } = this.database
-		const rows = db.query<FrameRow, [number]>("SELECT * FROM (SELECT *, row_number() OVER (PARTITION BY coalesce(camera_id, connection_id || ':' || device_id) ORDER BY sequence DESC) AS rank FROM capture_frames) WHERE rank <= ? ORDER BY sequence").all(FRAMES_PER_SOURCE)
+		const rows = db.query<FrameRow, [number]>(`SELECT * FROM (SELECT ${FRAME_COLUMNS}, row_number() OVER (PARTITION BY coalesce(camera_id, connection_id || ':' || device_id) ORDER BY sequence DESC) AS rank FROM capture_frames) WHERE rank <= ? ORDER BY sequence`).all(FRAMES_PER_SOURCE)
 		this.#counter = db.query<{ sequence: number | null }, []>('SELECT max(sequence) AS sequence FROM capture_frames').get()?.sequence ?? 0
 		const totals = new Map(
 			db
@@ -629,8 +651,8 @@ export class CaptureFrameRegistry implements Disposable {
 		const size = Math.min(Math.max(1, Math.trunc(limit)), MAX_FRAME_PAGE)
 		const rows =
 			source.equipmentId !== undefined
-				? this.database.db.query<FrameRow, [string, number, number]>('SELECT * FROM capture_frames WHERE camera_id = ? AND sequence < ? ORDER BY sequence DESC LIMIT ?').all(source.equipmentId, before, size + 1)
-				: this.database.db.query<FrameRow, [string, string, number, number]>('SELECT * FROM capture_frames WHERE camera_id IS NULL AND connection_id = ? AND device_id = ? AND sequence < ? ORDER BY sequence DESC LIMIT ?').all(source.connectionId, source.deviceId, before, size + 1)
+				? this.database.db.query<FrameRow, [string, number, number]>(`SELECT ${FRAME_COLUMNS} FROM capture_frames WHERE camera_id = ? AND sequence < ? ORDER BY sequence DESC LIMIT ?`).all(source.equipmentId, before, size + 1)
+				: this.database.db.query<FrameRow, [string, string, number, number]>(`SELECT ${FRAME_COLUMNS} FROM capture_frames WHERE camera_id IS NULL AND connection_id = ? AND device_id = ? AND sequence < ? ORDER BY sequence DESC LIMIT ?`).all(source.connectionId, source.deviceId, before, size + 1)
 		const known = new Map(this.#frames(source).map((frame) => [frame.frameId, frame]))
 		const frames = rows.slice(0, size).map((row) => known.get(row.frame_id) ?? this.#archive(source, rowFrame(row)))
 		await Promise.all(frames.map((frame) => this.#check(source, frame)))
@@ -752,12 +774,59 @@ export class CaptureFrameRegistry implements Disposable {
 	}
 
 	// Records what Frame Metrics measured of a frame, kept with the row of a saved frame, and publishes the frame. A frame the
-	// registry does not know, such as a preview-only frame the preview skipped, is not recorded.
-	measured(frameId: string, metrics: FrameMetrics) {
+	// registry does not know, such as a preview-only frame the preview skipped, is not recorded. thumbnail, the JPEG its
+	// measurement made, is kept only for a frame with a row: a preview-only frame drops it.
+	measured(frameId: string, metrics: FrameMetrics, thumbnail?: Uint8Array) {
 		const found = this.#find(frameId)
 		if (!found) return
 		found.frame.metrics = metrics
+
+		if (thumbnail) {
+			this.#persist(found.source, found.frame)
+			this.#keepThumbnail(found.source, found.frame, thumbnail)
+		}
+
 		this.#changed(found.source, found.frame)
+	}
+
+	// Returns the JPEG thumbnail of a saved frame, or undefined when it keeps none.
+	thumbnail(frameId: string): Uint8Array<ArrayBuffer> | undefined {
+		return this.database.db.query<{ jpeg: Uint8Array<ArrayBuffer> }, [string]>('SELECT jpeg FROM capture_frame_thumbnails WHERE frame_id = ?').get(frameId)?.jpeg
+	}
+
+	// Keeps the thumbnail of a frame of source that has a row, and deletes those of the frames of source beyond the newest
+	// thumbnailsPerCamera, publishing the frames in memory that lose theirs. A failure is reported on the console and the
+	// frame keeps no thumbnail.
+	#keepThumbnail(source: SourceEntry, frame: FrameEntry, jpeg: Uint8Array) {
+		if (frame.persisted === undefined) return
+		const { db } = this.database
+		let pruned: readonly { frame_id: string }[]
+
+		try {
+			pruned = db.transaction(() => {
+				db.query('INSERT INTO capture_frame_thumbnails (frame_id, jpeg) VALUES (?, ?) ON CONFLICT (frame_id) DO UPDATE SET jpeg = excluded.jpeg').run(frame.frameId, jpeg)
+				const camera = source.equipmentId !== undefined ? 'f.camera_id = ?' : 'f.camera_id IS NULL AND f.connection_id = ? AND f.device_id = ?'
+				const keys = source.equipmentId !== undefined ? [source.equipmentId] : [source.connectionId, source.deviceId]
+				return db
+					.query<{ frame_id: string }, (string | number)[]>(`DELETE FROM capture_frame_thumbnails WHERE frame_id IN (SELECT t.frame_id FROM capture_frame_thumbnails t JOIN capture_frames f ON f.frame_id = t.frame_id WHERE ${camera} ORDER BY f.sequence DESC LIMIT -1 OFFSET ?) RETURNING frame_id`)
+					.all(...keys, this.thumbnailsPerCamera)
+			})()
+		} catch (error) {
+			console.warn('capture frames: the thumbnail of a saved frame cannot be recorded', error)
+			return
+		}
+
+		frame.thumbnail = true
+		if (pruned.length === 0) return
+		const lost = new Set(pruned.map((row) => row.frame_id))
+
+		for (const entry of this.#frames(source)) {
+			if (entry === frame || !lost.has(entry.frameId)) continue
+			entry.thumbnail = false
+			this.#changed(source, entry)
+		}
+
+		if (lost.has(frame.frameId)) frame.thumbnail = false
 	}
 
 	// Records the outcome of the write of a frame's file, with what its capture used. A saved frame joins the saved frames of
@@ -981,7 +1050,7 @@ export class CaptureFrameRegistry implements Disposable {
 			if (frame) return { source, frame }
 		}
 
-		const row = this.database.db.query<FrameRow, [string]>('SELECT * FROM capture_frames WHERE frame_id = ?').get(frameId)
+		const row = this.database.db.query<FrameRow, [string]>(`SELECT ${FRAME_COLUMNS} FROM capture_frames WHERE frame_id = ?`).get(frameId)
 		const source = row ? sources.get(rowKey(row)) : undefined
 		return row && source ? { source, frame: this.#archive(source, rowFrame(row)) } : undefined
 	}
@@ -1067,7 +1136,11 @@ export class CaptureFrameRegistry implements Disposable {
 						'INSERT INTO capture_frames (frame_id, sequence, connection_id, device_id, camera_name, camera_id, origin, session_id, generation, time, frame_type, width, height, channels, bitpix, cfa, acquisition, metrics, path, capture) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (frame_id) DO UPDATE SET sequence = excluded.sequence, connection_id = excluded.connection_id, device_id = excluded.device_id, camera_name = excluded.camera_name, camera_id = excluded.camera_id, origin = excluded.origin, session_id = excluded.session_id, generation = excluded.generation, time = excluded.time, frame_type = excluded.frame_type, width = excluded.width, height = excluded.height, channels = excluded.channels, bitpix = excluded.bitpix, cfa = excluded.cfa, acquisition = excluded.acquisition, metrics = excluded.metrics, path = excluded.path, capture = excluded.capture',
 					)
 					.run(...values)
-			else this.database.db.query('DELETE FROM capture_frames WHERE frame_id = ?').run(frame.frameId)
+			else {
+				// The thumbnail of the frame goes with its row (ON DELETE CASCADE).
+				this.database.db.query('DELETE FROM capture_frames WHERE frame_id = ?').run(frame.frameId)
+				frame.thumbnail = false
+			}
 			frame.persisted = encoded
 			source.total =
 				source.equipmentId !== undefined
@@ -1089,8 +1162,8 @@ export class CaptureFrameRegistry implements Disposable {
 
 	// Returns a frame of a camera as published, named by the device of the camera now.
 	#summary({ connectionId, deviceId }: SourceEntry, frame: FrameEntry): CaptureFrameSummary {
-		const { frameId, origin, sequence, revision, cameraName, sessionId, generation, time, frameType, width, height, channels, bitpix, cfa, acquisition, metrics, path, file, imageId } = frame
-		return { frameId, origin, sequence, revision, connectionId, deviceId, cameraName, sessionId, generation, time, frameType, width, height, channels, bitpix, cfa, acquisition, metrics, fileName: path && basename(path), file, imageId, ...this.#availability(frame) }
+		const { frameId, origin, sequence, revision, cameraName, sessionId, generation, time, frameType, width, height, channels, bitpix, cfa, acquisition, metrics, thumbnail, path, file, imageId } = frame
+		return { frameId, origin, sequence, revision, connectionId, deviceId, cameraName, sessionId, generation, time, frameType, width, height, channels, bitpix, cfa, acquisition, metrics, ...(thumbnail && { thumbnail }), fileName: path && basename(path), file, imageId, ...this.#availability(frame) }
 	}
 
 	// Returns a camera as published.
@@ -1144,6 +1217,13 @@ export function createCaptureFrameRoutes(registry: CaptureFrameRegistry) {
 			GET: async (req) => {
 				const frame = await registry.frame(decodeURIComponent(req.params.frameId))
 				return frame ? Response.json(frame) : errorResponse('Frame not found', 404, 'notFound')
+			},
+		},
+		'/api/capture-frames/frames/:frameId/thumbnail': {
+			// The JPEG thumbnail of a saved frame, which never changes for its id; 404 when it keeps none.
+			GET: (req) => {
+				const jpeg = registry.thumbnail(decodeURIComponent(req.params.frameId))
+				return jpeg ? new Response(jpeg, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable' } }) : errorResponse('Thumbnail not found', 404, 'notFound')
 			},
 		},
 		'/api/capture-frames/frames/:frameId/open': {

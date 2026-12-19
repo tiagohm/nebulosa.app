@@ -16,12 +16,14 @@ It is the operator's place for direct manual control and inspection of each devi
 - Hosts the controls of [Camera Cooling](camera-cooling.md) on the page of a camera.
 - Hosts the [INDI Properties](indi-properties.md) and [INDI Messages](indi-messages.md) views of a device.
 - Device links of the camera operations, [Mount Remote Control](mount-remote-control.md), the [Mount Pointing Model](mount-pointing-model.md), the status bar, and [Notifications](notifications.md) open a device here.
+- While no device is shown, it shows the devices of the roles of the active profile's Equipment Setup ([Equipment Identity](equipment-identity.md)), with the live reading each device header shows, and the connected devices of no role; choosing one shows it.
 - Its manual Flip only moves the mount and links to [Meridian Flip](meridian-flip.md).
 - A filter change of the setup's Filter Wheel applies the [Focus Offsets](focus-offsets.md) of the setup, moving its Focuser too, unless the operator unchecks it for that change; a change to the [Dark Filter](dark-filter.md) carries none.
 
 ## Rules and Limitations
 
 - Opening the page, switching devices, or reloading never connects, disconnects, or commands anything.
+- The overview of the roles is not a status surface: it raises nothing and the status bar stays the only global status.
 - Command controls are disabled while a command of the device is in flight or an operation holds it; stop buttons never are.
 - Fields that type a request follow the value the device reports until the operator edits them, so a command never starts from a value read when the page opened.
 - Disconnecting a device asks first while an operation holds it or it reports an activity a disconnection would leave out of reach (a motion, tracking, a cooler on).

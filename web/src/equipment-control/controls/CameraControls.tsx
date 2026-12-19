@@ -74,21 +74,17 @@ export function CameraControls({ device }: InterfaceProps) {
 								<NumberInput label="Hold" value={hold} min={0} max={3600} suffix="s" onChange={(value) => edit({ hold: value })} />
 								<NumberInput label="Timeout" value={timeout} min={1} max={14400} suffix="s" onChange={(value) => edit({ timeout: value })} />
 							</div>
-							<div className="flex items-end gap-2">
-								<NumberInput className="min-w-0 flex-1" label="Warm target" value={warmTarget} min={-20} max={40} step={0.5} suffix="°C" onChange={(value) => edit({ warmTarget: value })} />
-								<Button disabled={!!busy} title={busy} onClick={() => void startCommand(controlRuntime, { type: 'camera', deviceId: device.id, action: 'warm', label: 'Warm-up', body: { target: warmTarget, rate, tolerance, timeout } })}>
+							<NumberInput className="min-w-0 flex-1" label="Warm target" value={warmTarget} min={-20} max={40} step={0.5} suffix="°C" onChange={(value) => edit({ warmTarget: value })} />
+							<div className="flex gap-2">
+								<Button className="flex-1" disabled={!!busy} title={busy} onClick={() => void startCommand(controlRuntime, { type: 'camera', deviceId: device.id, action: 'warm', label: 'Warm-up', body: { target: warmTarget, rate, tolerance, timeout } })}>
 									Warm up
 								</Button>
-							</div>
-							<div className="flex gap-2">
 								<Button className="flex-1" disabled={!!busy} title={busy} onClick={() => void startCommand(controlRuntime, { type: 'camera', deviceId: device.id, action: 'cool', label: 'Cooling', body: { target, rate, tolerance, hold, timeout } })}>
 									Cool
 								</Button>
-								{cooling && (
-									<Button className="flex-1" title="Stop the cooling or warm-up now; the setpoint stays where the ramp left it" onClick={() => void stopCommand(controlRuntime, { type: 'camera', deviceId: device.id, action: COOLING_STOP })}>
-										Stop
-									</Button>
-								)}
+								<Button className="flex-1" disabled={!cooling} title="Stop the cooling or warm-up now; the setpoint stays where the ramp left it" onClick={() => void stopCommand(controlRuntime, { type: 'camera', deviceId: device.id, action: COOLING_STOP })}>
+									Stop
+								</Button>
 							</div>
 						</>
 					)}

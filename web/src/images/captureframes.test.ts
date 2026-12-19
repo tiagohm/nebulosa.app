@@ -1,0 +1,41 @@
+import { expect, test } from 'bun:test'
+import type { CaptureFrameSummary } from 'api'
+import { captureFrameThumbnailUrl, DEVIATION_MIN_FRAMES, frameDeviation } from './captureframes'
+
+// A saved light frame of a session, measured with a half-flux diameter when one is given.
+function frame(generation: number, hfd?: number, sessionId = 'session'): CaptureFrameSummary {
+	return {
+		frameId: `${sessionId}:${generation}`,
+		origin: 'capture',
+		sequence: generation,
+		revision: generation,
+		connectionId: 'connection',
+		deviceId: 'camera',
+		cameraName: 'Camera',
+		sessionId,
+		generation,
+		time: generation,
+		frameType: 'LIGHT',
+		...(hfd !== undefined && { metrics: { stars: 100, hfd, background: 0.01, noise: 0.001 } }),
+		file: 'saved',
+		availability: 'file',
+	}
+}
+
+test('the deviation of a frame is taken over the measured frames of its session, once each, with at least five', () => {
+	const frames = [frame(1, 2), frame(2, 2.1), frame(3, 1.9), frame(4, 2), frame(5, 2.4), frame(6, 9, 'other'), frame(7)]
+
+	expect(frameDeviation(frames, frames[4])).toEqual({ ratio: expect.closeTo(0.2, 12), median: 2, count: 5 })
+	expect(frameDeviation(frames, frames[2])!.ratio).toBeCloseTo(-0.05, 12)
+	// The frame of another session and the unmeasured one are never compared.
+	expect(frameDeviation(frames, frames[5])).toBeUndefined()
+	expect(frameDeviation(frames, frames[6])).toBeUndefined()
+	// The same frame listed twice, as the Latest card and a saved card, counts once.
+	expect(frameDeviation([...frames.slice(0, DEVIATION_MIN_FRAMES - 1), frames[0]], frames[0])).toBeUndefined()
+	// A median of an even count is the mean of the two middle values.
+	expect(frameDeviation([...frames, frame(8, 3)], frames[4])).toMatchObject({ median: 2.05, count: 6 })
+})
+
+test('the thumbnail of a frame is a route of the frame', () => {
+	expect(captureFrameThumbnailUrl('session:1')).toBe('/api/capture-frames/frames/session%3A1/thumbnail')
+})

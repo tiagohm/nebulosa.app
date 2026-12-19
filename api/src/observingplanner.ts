@@ -147,6 +147,8 @@ export interface ObservingDiscoveryPage {
 	readonly nextCursor?: string
 	// Version of the score model.
 	readonly modelVersion: number
+	// The night the candidates were evaluated over, without its Moon (sunNight), whose light their windows are drawn on.
+	readonly night: AstroWeatherSunNight
 }
 
 // Canonical sort key of a target, for deterministic ties: bodies, then catalog objects, then coordinates, then minor
@@ -414,7 +416,7 @@ export class ObservingPlannerService {
 			await evaluate(entry.ref, { class: entry.class, constellation: entry.constellation, magnitude: entry.magnitude, majorAxis: entry.majorAxis, minorAxis: entry.minorAxis })
 		}
 
-		return { candidates: candidates.sort(compareCandidates), evaluated, total: page.total + bodies.length, nextCursor: page.nextCursor, modelVersion: OBSERVING_SCORE_MODEL_VERSION }
+		return { candidates: candidates.sort(compareCandidates), evaluated, total: page.total + bodies.length, nextCursor: page.nextCursor, modelVersion: OBSERVING_SCORE_MODEL_VERSION, night: sunNight(night.night) }
 	}
 }
 

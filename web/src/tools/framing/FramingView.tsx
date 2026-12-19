@@ -22,6 +22,7 @@ import { useActiveTimeZone } from '../../location/useLocation'
 import { catalogTarget } from '../../platesolving/measurement'
 import { AngleField } from '../../platesolving/PlateSolveControls'
 import { usePlateSolution } from '../../platesolving/usePlateSolution'
+import { sendToSequencer } from '../../sequencer/handoff'
 import { routeState } from '../../shell/route'
 import { useWorkspacePanel, WorkspaceLayout, type WorkspacePanelState } from '../../shell/WorkspaceLayout'
 import { mountPoint, mountRuntime, mountView } from '../../sky/mount'
@@ -102,11 +103,22 @@ export function FramingView() {
 		setupCampaigns.create(centerName, center, { ...(optics && { optics }), ...(editable && { orientation: { positionAngle: framingAngle(selected.optics.rotation), flipEquivalent: false } }) })
 	}
 
+	// Hands the preview center to the plan the Sequencer shows, with the rotation of the framing shown unless it is the
+	// Equipment Setup's, which has none.
+	function addToSequencer() {
+		const { center, centerName } = framingPreviewState
+		if (!center) return
+		sendToSequencer({ name: centerName ?? 'Framing target', rightAscension: center.rightAscension, declination: center.declination, ...(editable && { positionAngle: framingAngle(selected.optics.rotation) }), source: 'framing' })
+	}
+
 	const actions = (
 		<Actions>
 			<CenterHere framing={selected} />
 			<Button variant="secondary" disabled={!preview.center} title={preview.center ? `Create a campaign of the Main Camera at the preview center, through the optics of ${selected.name}` : 'Choose a center first'} onClick={createCampaign}>
 				Create Campaign
+			</Button>
+			<Button variant="secondary" disabled={!preview.center} title={preview.center ? `Add a target at the preview center${editable ? `, oriented as ${selected.name}` : ''}, to the plan the Sequencer shows` : 'Choose a center first'} onClick={addToSequencer}>
+				Add to Plan
 			</Button>
 			<Button onClick={() => void create()}>New Framing</Button>
 		</Actions>

@@ -162,14 +162,17 @@ describe('plan edits', () => {
 	})
 })
 
+// Night of a discovery page, which the tests read nothing of.
+const NIGHT = {} as ObservingDiscoveryPage['night']
+
 describe('discovery', () => {
 	test('batches add up and are ranked together, and a later request wins', async () => {
 		const state = createObservingPlannerState()
 		state.eveningDate = '2026-01-15'
 		state.constraints = CONSTRAINTS
 		const pages: ObservingDiscoveryPage[] = [
-			{ candidates: [candidate(1, 50)], evaluated: 100, total: 250, nextCursor: 'c1', modelVersion: 1 },
-			{ candidates: [candidate(2, 80)], evaluated: 100, total: 250, nextCursor: 'c2', modelVersion: 1 },
+			{ candidates: [candidate(1, 50)], evaluated: 100, total: 250, nextCursor: 'c1', modelVersion: 1, night: NIGHT },
+			{ candidates: [candidate(2, 80)], evaluated: 100, total: 250, nextCursor: 'c2', modelVersion: 1, night: NIGHT },
 		]
 		const { io: fake, requests } = io(() => respond(pages.shift()))
 		await discover(state, SITE, false, fake)

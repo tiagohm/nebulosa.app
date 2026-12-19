@@ -1,4 +1,5 @@
 import type {
+	AstroWeatherSunNight,
 	MinorBody,
 	MinorBodySearchResponse,
 	ObservingCandidate,
@@ -212,6 +213,8 @@ export interface DiscoveryListing {
 	readonly total: number
 	// Cursor of the next batch.
 	readonly nextCursor?: string
+	// Night the candidates were evaluated over, whose light their windows are drawn on.
+	readonly night: AstroWeatherSunNight
 }
 
 // Order of the best targets: by score with ties broken by how they fit the field of view, or by name, magnitude, apparent
@@ -469,7 +472,7 @@ export async function discover(state: ObservingPlannerState, location: SiteLocat
 	try {
 		const page = await fetchJson<ObservingDiscoveryPage>(io, '/api/observing-planner/discover', jsonInit('POST', body, request.signal))
 		if (!request.current()) return
-		state.discovery = { key, candidates: rank([...(previous?.candidates ?? []), ...page.candidates]), evaluated: (previous?.evaluated ?? 0) + page.evaluated, total: page.total, nextCursor: page.nextCursor }
+		state.discovery = { key, candidates: rank([...(previous?.candidates ?? []), ...page.candidates]), evaluated: (previous?.evaluated ?? 0) + page.evaluated, total: page.total, nextCursor: page.nextCursor, night: page.night }
 	} catch (error) {
 		if (!request.current() || aborted(error)) return
 		state.discoveryError = errorMessage(error)

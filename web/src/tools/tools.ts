@@ -429,6 +429,6 @@ export function matchesTool(tool: Pick<ToolDefinition, 'label' | 'summary' | 'de
 }
 
 // Lowercases text and strips its diacritics, so "Júpiter" matches "jupiter".
-function foldText(text: string): string {
+export function foldText(text: string): string {
 	return text.normalize('NFD').replaceAll(/\p{M}/gu, '').toLowerCase()
 }

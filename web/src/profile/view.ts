@@ -98,7 +98,7 @@ export type ViewFieldKey = keyof typeof VIEW_FIELDS
 const VIEW_FIELD_KEYS = Object.keys(VIEW_FIELDS) as ViewFieldKey[]
 
 // View state kept outside the profiles, each under one key of browser storage (ViewEntry).
-export type ViewEntryName = 'sections' | 'cameraTools' | 'openImages' | 'activeImage' | 'centeringTargets' | 'pixelInspection' | 'framingPreview' | 'meridianFlipSection' | 'observatoryCamerasView' | 'calibrationLibraryView' | 'cameraBottomViews' | 'planetPlannerView' | 'screenWakeLock' | 'nightMode'
+export type ViewEntryName = 'sections' | 'cameraTools' | 'openImages' | 'activeImage' | 'centeringTargets' | 'pixelInspection' | 'framingPreview' | 'meridianFlipSection' | 'observatoryCamerasView' | 'calibrationLibraryView' | 'cameraBottomViews' | 'planetPlannerView' | 'screenWakeLock' | 'nightMode' | 'commandPalette'
 
 // Storage areas of each field of the view, of the active profile, and of each view entry, in the order they are read;
 // every one listed is written. An empty list keeps it in the memory of the page only.
@@ -143,6 +143,7 @@ export const VIEW_STORAGE: Readonly<Record<ViewFieldKey | ViewEntryName | 'activ
 	// Whether this browser keeps the screen awake.
 	screenWakeLock: ['local'],
 	nightMode: ['local'],
+	commandPalette: ['local'],
 }
 
 // Document of the view of a profile in one storage area.

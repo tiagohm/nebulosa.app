@@ -58,6 +58,7 @@ import { externalToolsState, handleExternalToolEvent, refreshExternalTools } fro
 import { handleOnlineServiceEvent, onlineServicesState, refreshOnlineServices } from './settings/onlineservices'
 import { handleQuadIndexEvent, quadIndexesState, refreshQuadIndexes } from './settings/quadindexes'
 import { collapsibleSections } from './shell/collapsible'
+import { commandPalette, commandPaletteEntry } from './shell/commands'
 import { nightMode, nightModeEntry, watchNightMode } from './shell/nightmode'
 import { routeState, watchHistory } from './shell/route'
 import { screenWakeLock, screenWakeLockEntry, watchScreenWakeLock } from './shell/wakelock'
@@ -210,6 +211,7 @@ const stops = [
 		planetPlannerViewEntry(planetPlannerView),
 		screenWakeLockEntry(screenWakeLock),
 		nightModeEntry(nightMode),
+		commandPaletteEntry(commandPalette),
 	]),
 	watchNightMode(nightMode, () => {
 		invalidateSkyMapPalette()

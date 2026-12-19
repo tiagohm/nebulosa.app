@@ -16,7 +16,7 @@ import { StatusBarSettings } from './StatusBarSettings'
 // Date & Time and Status Bar to the active profile.
 
 // Display name of each section.
-const SECTION_LABELS: Readonly<Record<SettingsSectionId, string>> = {
+export const SECTION_LABELS: Readonly<Record<SettingsSectionId, string>> = {
 	'external-tools': 'External Tools',
 	'online-services': 'Online Services',
 	'observing-sites': 'Observing Sites',

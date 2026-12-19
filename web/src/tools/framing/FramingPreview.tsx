@@ -1,9 +1,12 @@
 import type { FramingField } from 'api'
+import { cn } from 'cn'
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from 'react'
+import { useSnapshot } from 'valtio'
 import { type FramePoint, frameOutline, isFraming } from '../../framing/geometry'
 import { frameColor } from '../../framing/palette'
 import { isSetupFraming, type ResolvedFraming } from '../../framing/resolve'
 import { aborted, ApiResponseError } from '../../http'
+import { nightMode } from '../../shell/nightmode'
 import { skyMapPalette } from '../../sky/palette'
 import { createRequestGuard } from '../../sky/selection'
 import { Button } from '../../ui/Button'
@@ -137,6 +140,8 @@ function frameOf(framing: ResolvedFraming) {
 export function FramingPreview({ framings, selectedId, center, source, survey, fit, onCenter, onRotate, onShowMiniSky }: FramingPreviewProps) {
 	const host = useRef<HTMLDivElement>(null)
 	const canvas = useRef<HTMLCanvasElement>(null)
+	// Changes of the red night mode, after which the view is drawn again with the colour tokens of the mode.
+	const palette = useSnapshot(nightMode).revision
 	const [size, setSize] = useState<{ readonly width: number; readonly height: number }>()
 	const [field, setField] = useState<Field>()
 	const [fieldFailed, setFieldFailed] = useState(false)
@@ -229,7 +234,7 @@ export function FramingPreview({ framings, selectedId, center, source, survey, f
 		[],
 	)
 
-	// Draws the view.
+	// Draws the view, again on every render, such as when the red night mode changes the colour tokens (palette).
 	useEffect(() => {
 		const element = canvas.current
 		if (!element || !layout) return
@@ -313,6 +318,7 @@ export function FramingPreview({ framings, selectedId, center, source, survey, f
 		<div ref={host} className="relative h-full min-h-64 w-full overflow-hidden rounded-sm border border-line-100 bg-base-000">
 			<canvas
 				ref={canvas}
+				data-palette={palette}
 				tabIndex={0}
 				title={title}
 				onPointerDown={handlePointerDown}
@@ -320,7 +326,7 @@ export function FramingPreview({ framings, selectedId, center, source, survey, f
 				onPointerUp={handlePointerUp}
 				onPointerCancel={() => (press.current = undefined)}
 				onKeyDown={handleKeyDown}
-				className="absolute inset-0 size-full cursor-crosshair touch-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+				className={cn('absolute inset-0 size-full cursor-crosshair touch-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent', source === 'survey' && 'night-image')}
 			/>
 			<div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-start gap-2 p-2">
 				{source === 'survey' && downloading && (

@@ -93,7 +93,7 @@ export function MoonCanvas({ appearance, up, texture, transform, faded, classNam
 
 	return (
 		<div ref={container} className={cn('relative overflow-hidden', className)}>
-			<canvas ref={canvas} className={cn('absolute inset-0 size-full transition-opacity duration-150', faded && 'opacity-60')} />
+			<canvas ref={canvas} className={cn('night-image absolute inset-0 size-full transition-opacity duration-150', faded && 'opacity-60')} />
 			{children}
 			{error && <p className="absolute inset-x-0 bottom-0 m-0 text-center text-xs text-danger">{error}</p>}
 		</div>

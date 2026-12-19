@@ -33,7 +33,7 @@ export function StarPreview({ star, settings }: StarPreviewProps) {
 
 	return (
 		<div className="relative overflow-hidden rounded-md border border-line-100 bg-black">
-			<canvas ref={canvas} width={width} height={height} className="block h-auto w-full brightness-80 [image-rendering:pixelated]" />
+			<canvas ref={canvas} width={width} height={height} className="night-image block h-auto w-full brightness-80 [image-rendering:pixelated]" />
 			<svg viewBox={`0 0 ${width} ${height}`} className="absolute inset-0 size-full">
 				<title>{`${width} × ${height} pixels around the star`}</title>
 				{settings.grid && (

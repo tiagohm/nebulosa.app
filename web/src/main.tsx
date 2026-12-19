@@ -35,6 +35,7 @@ import { equipmentOf, handleInventoryEvent, inventoryState, refreshInventory } f
 import { CAMERA_ROLES } from './equipment/roles'
 import { onClose, onOpen, subscribe } from './events'
 import { framingsState, handleFramingEvent, refreshFramings } from './framing/framings'
+import { invalidateFrameColors } from './framing/palette'
 import { cameraBottomViews, cameraBottomViewsEntry } from './images/bottomview'
 import { type CameraTabSource, followLiveStacks, handleCapturedFrame, reconcileCameraTabs, reconcileCapturedFrames, releaseLeasesOnHide } from './images/cameratabs'
 import { captureFramesState, handleCaptureFramesEvent, refreshCaptureFrames } from './images/captureframes'
@@ -57,8 +58,11 @@ import { externalToolsState, handleExternalToolEvent, refreshExternalTools } fro
 import { handleOnlineServiceEvent, onlineServicesState, refreshOnlineServices } from './settings/onlineservices'
 import { handleQuadIndexEvent, quadIndexesState, refreshQuadIndexes } from './settings/quadindexes'
 import { collapsibleSections } from './shell/collapsible'
+import { nightMode, nightModeEntry, watchNightMode } from './shell/nightmode'
 import { routeState, watchHistory } from './shell/route'
 import { screenWakeLock, screenWakeLockEntry, watchScreenWakeLock } from './shell/wakelock'
+import { invalidateSkyMapPalette } from './sky/palette'
+import { applySkyTheme } from './sky/planetarium'
 import { handleStarsEvent, refreshStars, starsState } from './stars/stars'
 import { handleStreaksEvent, refreshStreaks, streaksState } from './streaks/streaks'
 import { framingPreviewEntry, framingPreviewState } from './tools/framing/framing'
@@ -205,7 +209,13 @@ const stops = [
 		calibrationLibraryViewEntry(calibrationLibraryView),
 		planetPlannerViewEntry(planetPlannerView),
 		screenWakeLockEntry(screenWakeLock),
+		nightModeEntry(nightMode),
 	]),
+	watchNightMode(nightMode, () => {
+		invalidateSkyMapPalette()
+		invalidateFrameColors()
+		applySkyTheme()
+	}),
 	watchScreenWakeLock(screenWakeLock),
 	watchHistory(routeState),
 	watchPlayers(),

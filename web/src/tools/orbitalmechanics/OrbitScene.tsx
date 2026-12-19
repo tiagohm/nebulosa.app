@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { subscribe } from 'valtio'
+import { subscribe, useSnapshot } from 'valtio'
+import { nightMode } from '../../shell/nightmode'
 import { type FitKind, orbitalMechanicsState, PITCH_LIMIT, selectOrbit } from './orbitalmechanics'
 import { buildSceneModel, cameraOf, drawScene, FIELD_OF_VIEW, fitDistance, pickOrbit, readTheme, selectedExtent } from './scene'
 
@@ -32,6 +33,8 @@ export function OrbitScene() {
 	const container = useRef<HTMLDivElement>(null)
 	const canvas = useRef<HTMLCanvasElement>(null)
 	const [unsupported, setUnsupported] = useState(false)
+	// Changes of the red night mode, which read the colour tokens of the scene again.
+	const palette = useSnapshot(nightMode).revision
 
 	useEffect(() => {
 		const element = canvas.current!
@@ -204,7 +207,7 @@ export function OrbitScene() {
 			element.removeEventListener('contextmenu', menu)
 			element.removeEventListener('keydown', key)
 		}
-	}, [])
+	}, [palette])
 
 	return (
 		<div ref={container} className="absolute inset-0 overflow-hidden bg-base-000">

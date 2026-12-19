@@ -1,5 +1,7 @@
 import type { DisplaySettings, DisplayStretch, ImageInfo, RenderResult, Stretch } from 'api'
 import { useState } from 'react'
+import { useSnapshot } from 'valtio'
+import { clampImageBrightness, NIGHT_IMAGE_BRIGHTNESS_MAX, NIGHT_IMAGE_BRIGHTNESS_MIN, nightMode } from '../shell/nightmode'
 import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
@@ -23,7 +25,7 @@ import { applyDisplay, copySettings, currentDisplaySettings, type ImageViewState
 // survives a switch, with Invert as a checkbox under them.
 
 // Popup of the toolbar: Debayer, one of the sections applied with Apply, or all of them on a phone.
-type DisplayPopup = 'debayer' | DisplaySection | 'display'
+type DisplayPopup = 'debayer' | DisplaySection | 'display' | 'night'
 
 // Section of the phone's Display popup: Debayer or a section applied with Apply.
 type DisplayPart = 'debayer' | DisplaySection
@@ -72,6 +74,7 @@ export function DisplayToolbar({ documentKey, info, view, compact = false }: Dis
 	const rendering = view.rendering?.result
 	const ready = info !== undefined && applied !== undefined
 	const color = ready && (info.channels === 3 || (info.channels === 1 && applied.debayer.enabled))
+	const night = useSnapshot(nightMode)
 
 	function apply(patch: Partial<DisplaySettings>) {
 		void applyDisplay(imagesState, documentKey, patch)
@@ -114,6 +117,7 @@ export function DisplayToolbar({ documentKey, info, view, compact = false }: Dis
 						<div className="border-t border-line-100 pt-2">
 							<Checkbox label="Invert" checked={applied.invert} onChange={invert} />
 						</div>
+						{night.enabled && <NightImageBrightness value={night.imageBrightness} />}
 					</>
 				)}
 			</Popover>
@@ -135,7 +139,23 @@ export function DisplayToolbar({ documentKey, info, view, compact = false }: Dis
 				{ready && <ColorControls applied={applied} onApply={apply} />}
 			</Popover>
 			<IconButton icon="invert" label="Invert" pressed={applied?.invert === true} disabled={!ready} onClick={invert} />
+			{night.enabled && (
+				<Popover icon="moon" label="Image brightness in red mode" {...popover('night')}>
+					<NightImageBrightness value={night.imageBrightness} />
+				</Popover>
+			)}
 		</>
+	)
+}
+
+// Brightness limit images are drawn with while the red night mode is on: a display factor of this browser, never a
+// change of the data, the stretch, or the histogram.
+function NightImageBrightness({ value }: { readonly value: number }) {
+	return (
+		<div className="flex flex-col gap-1">
+			<Slider label={`Image brightness ${Math.round(value * 100)} %`} value={value} min={NIGHT_IMAGE_BRIGHTNESS_MIN} max={NIGHT_IMAGE_BRIGHTNESS_MAX} step={0.05} onChange={(next) => (nightMode.imageBrightness = clampImageBrightness(next))} />
+			<p className="m-0 text-xs leading-5 text-ink-300">Images keep their colours in red mode and are only dimmed, in this browser.</p>
+		</div>
 	)
 }
 

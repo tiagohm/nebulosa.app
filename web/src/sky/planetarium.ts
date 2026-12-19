@@ -6,6 +6,7 @@ import { formatFixed } from '../format'
 import { type FramePoint, framePolygon, isFraming, type OpticalConfiguration, resolveFraming } from '../framing/geometry'
 import { formatFieldSize } from '../framing/OpticsFields'
 import { type GeographicLocation, locationKey, siteObserver } from '../location/site'
+import { nightMode } from '../shell/nightmode'
 import { spiceKernelsState } from '../tools/spicekernels/spicekernels'
 import { Celestial, type CelestialObject, type CelestialOptions, type ConstellationLine, type CoordinateSystem, type MovingBody, type MovingBodyType, type ObserverHorizonPoint, type RenderState, type SelectionTarget } from './celestial/celestial'
 import { SKY_REALTIME_TICK_MS, type SkyClockMode, skyClock, skyTime } from './clock'
@@ -341,7 +342,7 @@ function mapOptions(coordinateSystem: CoordinateSystem): CelestialOptions {
 		height: 1,
 		projection: 'stereographic',
 		coordinateSystem,
-		stars: { maxMagnitude: MAP_STAR_MAGNITUDE_LIMIT },
+		stars: { maxMagnitude: MAP_STAR_MAGNITUDE_LIMIT, ...(nightMode.enabled && { colorByBV: false }) },
 		layers: { milkyWay: false, constellationBoundaries: false },
 		referenceLines: { ...references, localMeridian: { ...references.localMeridian, enabled: coordinateSystem === 'horizontal' } },
 		theme: skyMapTheme(),
@@ -1191,6 +1192,12 @@ let current: Planetarium | undefined
 // Number of the coordinate request from an image the maps of the tab applied last, so a map that replaces one of the
 // other kind never pans to a request applied before it.
 let appliedCoordinateSeq = 0
+
+// Draws the tab's star map again in the palette of the tokens now, its stars in the base colour while the red night mode
+// is on and by their B-V index otherwise; the palette must have been invalidated first.
+export function applySkyTheme() {
+	current?.celestial.setTheme(skyMapTheme(), !nightMode.enabled)
+}
 
 // Returns the tab's star map for a kind of chart, replacing the map of the other kind.
 export function planetarium(coordinateSystem: CoordinateSystem, observer?: GeographicLocation): Planetarium {

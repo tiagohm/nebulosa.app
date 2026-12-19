@@ -23,9 +23,14 @@ const SETUP_SWATCHES: Readonly<Record<SetupFrameColor, string>> = { main: 'bg-in
 // Value a token reads when no document defines it.
 const FALLBACK = '#9c9a92'
 
-// Colours read on first use, the framing tokens then those of the Main Camera and the Guide Camera; the tokens never change while the page runs (the
-// interface is dark only).
+// Colours read on first use, the framing tokens then those of the Main Camera and the Guide Camera, and again after
+// invalidateFrameColors, as when the red night mode changes the tokens.
 let colors: readonly string[] | undefined
+
+// Forgets the colours read, so the next drawing reads the tokens of the document again.
+export function invalidateFrameColors() {
+	colors = undefined
+}
 
 // Returns the index, 0 to FRAME_COLOR_COUNT − 1, of a stored colour, folding one out of range into it.
 export function frameColorIndex(color: number) {

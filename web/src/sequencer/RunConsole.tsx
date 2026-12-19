@@ -63,7 +63,7 @@ export function RunConsole({ run, zone }: { readonly run: SequencerRunSnapshot; 
 				<div className="flex flex-col gap-2">
 					<SectionHeading>Last frame</SectionHeading>
 					<div className="flex gap-3">
-						{last.thumbnail && <img src={captureFrameThumbnailUrl(last.frameId)} alt={`Frame #${last.generation}`} loading="lazy" decoding="async" draggable={false} className="size-24 flex-none rounded-sm border border-line-100 bg-base-100 object-contain" />}
+						{last.thumbnail && <img src={captureFrameThumbnailUrl(last.frameId)} alt={`Frame #${last.generation}`} loading="lazy" decoding="async" draggable={false} className="night-image size-24 flex-none rounded-sm border border-line-100 bg-base-100 object-contain" />}
 						<div className="flex min-w-0 flex-1 flex-col gap-1">
 							<p className="m-0 text-sm leading-5 text-ink-200 tabular-nums">{`${formatClockTime(last.time, zone)} · ${last.acquisition?.filter ?? 'No filter'}${last.acquisition?.exposure === undefined ? '' : ` · ${formatExposureTime(last.acquisition.exposure)}`}`}</p>
 							{lastMetrics ? <LastFrameReadouts metrics={lastMetrics} run={samples.map((sample) => sample.metrics)} /> : <p className="m-0 text-sm leading-5 text-ink-300">Not measured.</p>}

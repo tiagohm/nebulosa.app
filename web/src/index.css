@@ -185,6 +185,105 @@
 	--color-moon-charon: oklch(0.72 0.015 80);
 }
 
+/* Red night mode (web/src/shell/nightmode.ts): every colour token as a deep red that keeps the token's lightness, so the
+   chrome reads the same while it spares the dark adaptation of the eyes, the rods being far less sensitive to long
+   wavelengths. Green and blue stay equal and at most 0.15 of red, and the brightest token stays under a relative
+   luminance of 0.25 (white text becomes a mid red). The accent and the signal colours step in brightness instead of hue,
+   so a state is always told by its words. Images are never tinted: they are only dimmed (.night-image). */
+:root[data-night-mode='red'] {
+	--color-base-000: rgb(18 1 1);
+	--color-base-100: rgb(25 1 1);
+	--color-base-200: rgb(31 2 2);
+	--color-base-300: rgb(39 2 2);
+	--color-line-100: rgb(50 3 3);
+	--color-line-200: rgb(90 5 5);
+	--color-ink-100: rgb(215 11 11);
+	--color-ink-200: rgb(165 8 8);
+	--color-ink-300: rgb(125 6 6);
+	--color-accent: rgb(255 13 13);
+	--color-accent-hover: rgb(230 12 12);
+	--color-accent-subtle: rgb(52 3 3);
+	--color-on-accent: rgb(16 1 1);
+	--color-danger: rgb(255 13 13);
+	--color-success: rgb(178 9 9);
+	--color-warning: rgb(215 11 11);
+	--color-info: rgb(150 8 8);
+	--color-scrim: rgb(0 0 0);
+	--color-map-horizon: rgb(113 6 6);
+	--color-map-equator: rgb(113 6 6);
+	--color-map-ecliptic: rgb(113 6 6);
+	--color-map-meridian: rgb(113 6 6);
+	--color-map-deep-sky: rgb(113 6 6);
+	--color-map-planet: rgb(113 6 6);
+	--color-map-sun: rgb(178 9 9);
+	--color-map-moon: rgb(128 6 6);
+	--color-map-asteroid: rgb(113 6 6);
+	--color-map-comet: rgb(113 6 6);
+	--color-map-radiant: rgb(113 6 6);
+	--color-axis-1: rgb(151 8 8);
+	--color-axis-2: rgb(151 8 8);
+	--color-channel-red: rgb(144 7 7);
+	--color-channel-green: rgb(158 8 8);
+	--color-channel-blue: rgb(151 8 8);
+	--color-frame-1: rgb(151 8 8);
+	--color-frame-2: rgb(158 8 8);
+	--color-frame-3: rgb(151 8 8);
+	--color-frame-4: rgb(151 8 8);
+	--color-frame-5: rgb(144 7 7);
+	--color-frame-6: rgb(151 8 8);
+	--color-orbit-1: rgb(164 8 8);
+	--color-orbit-2: rgb(158 8 8);
+	--color-orbit-3: rgb(158 8 8);
+	--color-orbit-4: rgb(151 8 8);
+	--color-orbit-5: rgb(151 8 8);
+	--color-orbit-6: rgb(158 8 8);
+	--color-jupiter-disk: rgb(151 8 8);
+	--color-jupiter-belt: rgb(84 4 4);
+	--color-jupiter-spot: rgb(98 5 5);
+	--color-jupiter-shadow: rgb(9 0 0);
+	--color-moon-io: rgb(178 9 9);
+	--color-moon-europa: rgb(158 8 8);
+	--color-moon-ganymede: rgb(144 7 7);
+	--color-moon-callisto: rgb(138 7 7);
+	--color-saturn-disk: rgb(144 7 7);
+	--color-saturn-ring: rgb(131 7 7);
+	--color-saturn-sun: rgb(158 8 8);
+	--color-moon-mimas: rgb(144 7 7);
+	--color-moon-enceladus: rgb(200 10 10);
+	--color-moon-tethys: rgb(164 8 8);
+	--color-moon-dione: rgb(151 8 8);
+	--color-moon-rhea: rgb(151 8 8);
+	--color-moon-titan: rgb(151 8 8);
+	--color-moon-iapetus: rgb(125 6 6);
+	--color-planet-mercury: rgb(131 7 7);
+	--color-planet-venus: rgb(178 9 9);
+	--color-planet-mars: rgb(119 6 6);
+	--color-planet-uranus: rgb(164 8 8);
+	--color-planet-neptune: rgb(119 6 6);
+	--color-planet-pluto: rgb(144 7 7);
+	--color-planet-night: rgb(19 1 1);
+	--color-moon-phobos: rgb(144 7 7);
+	--color-moon-deimos: rgb(158 8 8);
+	--color-moon-miranda: rgb(151 8 8);
+	--color-moon-ariel: rgb(186 9 9);
+	--color-moon-umbriel: rgb(131 7 7);
+	--color-moon-titania: rgb(158 8 8);
+	--color-moon-oberon: rgb(158 8 8);
+	--color-moon-triton: rgb(178 9 9);
+	--color-moon-charon: rgb(151 8 8);
+}
+
+/* Image content while the red night mode is on: its pixels are kept, only dimmed by the viewer brightness limit. */
+:root[data-night-mode='red'] .night-image {
+	filter: brightness(var(--night-image-brightness, 0.6));
+}
+
+/* Drawings with fixed neutral colours, such as the tiles of the world map, mapped to red by their luminance while the red
+   night mode is on. */
+:root[data-night-mode='red'] .night-red {
+	filter: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='r'%3E%3CfeColorMatrix values='0.2126 0.7152 0.0722 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0'/%3E%3C/filter%3E%3C/svg%3E#r");
+}
+
 @layer base {
 	html {
 		color-scheme: dark;

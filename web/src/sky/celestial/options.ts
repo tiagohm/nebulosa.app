@@ -185,7 +185,7 @@ export function validateObserver(observer: ObserverLocation): ObserverLocation {
 }
 
 // Deep-merges theme overrides over the default theme without mutating it.
-function mergeTheme(theme?: ThemeOptions): Readonly<DeepRequired<ThemeOptions>> {
+export function mergeTheme(theme?: ThemeOptions): Readonly<DeepRequired<ThemeOptions>> {
 	return {
 		background: theme?.background ?? DEFAULT_THEME.background,
 		fontFamily: theme?.fontFamily ?? DEFAULT_THEME.fontFamily,

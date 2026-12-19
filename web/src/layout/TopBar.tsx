@@ -10,6 +10,7 @@ import { ProfileMenu } from '../profile/ProfileMenu'
 import { navigate, routeState } from '../shell/route'
 import { Icon } from '../ui/Icon'
 import { Menu, MenuItem, NavigationMenu } from '../ui/NavigationMenu'
+import { NightModeButton } from './NightModeButton'
 import { ScreenWakeLockButton } from './ScreenWakeLockButton'
 
 // Application top bar: logo and the primary-action menus on the left, the observing site switcher, the connection
@@ -40,6 +41,7 @@ export function TopBar() {
 				<ObservingSiteMenu />
 				<ConnectionIndicator />
 				<ScreenWakeLockButton className={ICON_BUTTON_CLASS} />
+				<NightModeButton className={ICON_BUTTON_CLASS} />
 				<NotificationButton className={ICON_BUTTON_CLASS} />
 				<SettingsButton />
 				<ProfileMenu />

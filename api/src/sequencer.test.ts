@@ -76,6 +76,8 @@ async function setup() {
 	const releases: VoidFunction[] = []
 	// Kinds of the commands that fail.
 	const failing = new Set<string>()
+	// Requests of the captures, in order.
+	const captureRequests: CaptureStartRequest[] = []
 
 	const reservedBy = (invocation: ToolInvocation | undefined, devices: readonly { readonly connectionId: string; readonly deviceId: string }[]) =>
 		invocation !== undefined && devices.every((each) => operations.arbiter.reservationOwnerOf(resourceKey(manager.devices.device(client, 'camera', each.deviceId) ?? manager.devices.device(client, 'mount', each.deviceId)!)) === invocation.reservation.token.owner)
@@ -99,6 +101,7 @@ async function setup() {
 		captures: {
 			admit: (connectionId, deviceId, request: CaptureStartRequest, options) => {
 				calls.push({ kind: 'capture', token: request.token, reserved: reservedBy(options?.invocation, [{ connectionId, deviceId }]) })
+				captureRequests.push(request)
 				const sessionId = `capture-${++sequence}`
 				// A saved frame of the registry, which the run links.
 				database.db
@@ -183,6 +186,7 @@ async function setup() {
 		runs,
 		events,
 		calls,
+		captureRequests,
 		services,
 		service,
 		save,
@@ -228,6 +232,34 @@ test('a run takes its frames under one reservation with deterministic tokens, li
 	// A new run of the same plan skips what is done.
 	const again = await context.start('plan')
 	expect(again).toMatchObject({ status: 422, body: { code: 'invalidStart', error: 'No enabled target has a block left to take' } })
+})
+
+test('each frame of a run is meant for the field of its target as the plan froze it, through the main telescope of the setup', async () => {
+	const context = await setup()
+	const orientation = { positionAngle: 1.2, flipEquivalent: true }
+	const plan = nightPlan('plan', 2)
+	const target = { ...plan.targets[0], orientation }
+	context.save({ ...plan, targets: [target] })
+	// A target with an orientation needs the rotator of the setup.
+	const response = await context.service.start({ ...context.request('plan', 'rotator'), relations: { mainFocalLength: 800 } })
+	const { runId } = (await response.json()) as { runId: string }
+	expect(response.status).toBe(202)
+	await context.ended(runId)
+
+	expect(context.captureRequests).toHaveLength(2)
+	for (const request of context.captureRequests) {
+		expect(request.aim).toEqual({ rightAscension: target.rightAscension, declination: target.declination, positionAngle: 1.2, flipEquivalent: true, source: 'sequencer' })
+		expect(request.focalLength).toBe(800)
+	}
+
+	// A setup without the focal length of its main telescope names none.
+	context.save(nightPlan('other', 1))
+	const other = await context.start('other')
+	expect(other).toMatchObject({ status: 202 })
+	await context.ended(other.body.runId)
+	expect(context.captureRequests.at(-1)?.focalLength).toBeUndefined()
+	expect(context.captureRequests.at(-1)?.aim).toMatchObject({ source: 'sequencer' })
+	expect(context.captureRequests.at(-1)?.aim?.positionAngle).toBeUndefined()
 })
 
 test('a Safety revocation ends the run without its end, keeping its progress', async () => {

@@ -877,7 +877,8 @@ export class SequencerRun implements DeviceContext {
 		return { ok: false, reason: execution.error ?? `The flip ended ${execution.state}`, code: execution.code, flip: dispatched ? 'uncertain' : 'impossible' }
 	}
 
-	// Takes one light frame of a block and records it with its progress once it was saved.
+	// Takes one light frame of a block, meant for the field of its target as the plan froze it and through the optics of the
+	// main telescope, and records it with its progress once it was saved.
 	async #capture(target: SequencerTarget, blockId: string): Promise<SequencerOutcome> {
 		const { devices, plan, request } = this.input
 		const block = target.blocks.find((each) => each.id === blockId)!
@@ -910,6 +911,8 @@ export class SequencerRun implements DeviceContext {
 				object: target.name,
 				measure: capture.measure,
 				snoop: this.#snoop(),
+				aim: { rightAscension: target.rightAscension, declination: target.declination, ...(target.orientation && { positionAngle: target.orientation.positionAngle, flipEquivalent: target.orientation.flipEquivalent }), source: 'sequencer' },
+				...(request.relations.mainFocalLength !== undefined && { focalLength: request.relations.mainFocalLength }),
 			},
 			{ invocation: this.invocation },
 		)

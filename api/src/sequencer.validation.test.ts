@@ -12,7 +12,7 @@ function input(plan: SequencerPlan, patch: Partial<SequencerValidationInput> = {
 	return {
 		plan,
 		revision: 1,
-		request: { token: 't', planId: plan.id, expectedRevision: 1, profileId: 'profile', site: SITE, relations: { focusOffsets: { offsets: [] } } },
+		request: { token: 't', planId: plan.id, expectedRevision: 1, profileId: 'profile', site: SITE, relations: { focusOffsets: { offsets: [] }, mainFocalLength: 800 } },
 		roles: ROLES,
 		disconnected: [],
 		wheelNames: ['L', 'R', 'G', 'B', 'Dark'],
@@ -62,7 +62,7 @@ test('the roles a plan needs follow what it does', () => {
 
 test('filters are found by name, never the dark filter', () => {
 	const plan = samplePlan({ targets: [sampleTarget({ blocks: [sampleBlock({ id: 'a', filter: ' r ' }), sampleBlock({ id: 'b', filter: 'Ha' }), sampleBlock({ id: 'c', filter: 'dark' })] })] })
-	const report = validateStart(input(plan, { request: { ...input(plan).request, relations: { darkFilter: 'Dark', focusOffsets: { offsets: [] } } } }))
+	const report = validateStart(input(plan, { request: { ...input(plan).request, relations: { darkFilter: 'Dark', focusOffsets: { offsets: [] }, mainFocalLength: 800 } } }))
 	expect(report.errors).toEqual([
 		{ code: 'filterMissing', message: 'Ha of M 42 is not on the filter wheel', remedy: 'Name the slot of the wheel as the block names it', targetId: 'target', blockId: 'b' },
 		{ code: 'darkFilter', message: 'dark of M 42 is the dark filter of the setup', targetId: 'target', blockId: 'c' },
@@ -128,7 +128,7 @@ test('every warning allows the start', () => {
 		}),
 	)
 	expect(report.errors).toEqual([])
-	expect(codes(report).warnings).toEqual(['noWindow', 'shortWindow', 'windowTooShortForPlan', 'outsideMountLimits', 'filtersWithoutOffsets', 'redundantTemperatureFocus'])
+	expect(codes(report).warnings).toEqual(['noWindow', 'shortWindow', 'windowTooShortForPlan', 'outsideMountLimits', 'filtersWithoutOffsets', 'redundantTemperatureFocus', 'noMainFocalLength'])
 })
 
 test('a device the plan needs that is there but not connected refuses the start, and a disconnected mount is not asked its site', () => {

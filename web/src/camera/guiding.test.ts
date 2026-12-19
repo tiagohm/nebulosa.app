@@ -9,7 +9,6 @@ import {
 	formatCalibrationAdaptation,
 	formatCalibrationPlace,
 	formatCalibrationRate,
-	guideFocalLength,
 	GUIDING_TELEMETRY_KEPT,
 	guidingBlocker,
 	guidingCalibrationBlocker,
@@ -127,12 +126,6 @@ describe('requests', () => {
 		// The mount the guide output drives is held while guiding, and none is sent without one in the setup.
 		expect(guidingRequest(DEFAULT_GUIDING_SETTINGS, DEFAULT_EXPOSURE_SETTINGS, { guideOutput: OUTPUT, mount: { connectionId: 'c', deviceId: 'm' } }, {}, DEFAULT_STAR_DETECTION_SETTINGS, undefined).mount).toEqual({ connectionId: 'c', deviceId: 'm' })
 		expect('mount' in guidingRequest(DEFAULT_GUIDING_SETTINGS, DEFAULT_EXPOSURE_SETTINGS, { guideOutput: OUTPUT }, {}, DEFAULT_STAR_DETECTION_SETTINGS, undefined)).toBeFalse()
-	})
-
-	test('the guide focal length is the focal length of the guide telescope times its reducer or Barlow, unknown while not set', () => {
-		expect(guideFocalLength({ focalLength: 240, focalMultiplier: 0.8, aperture: 60 })).toBeCloseTo(192, 9)
-		expect(guideFocalLength({ focalLength: 0, focalMultiplier: 1, aperture: 0 })).toBeUndefined()
-		expect(guideFocalLength(undefined)).toBeUndefined()
 	})
 
 	test('says which inputs the calibration step calculator lacks, and when the RA motion vanishes', () => {

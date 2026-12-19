@@ -80,6 +80,13 @@ export interface TelescopeOptics {
 // Telescope optics of a profile that has not entered any.
 export const DEFAULT_TELESCOPE: TelescopeOptics = { focalLength: 0, focalMultiplier: 1, aperture: 0 }
 
+// Returns the effective focal length of a telescope in mm, its focal length times its reducer or Barlow, or undefined
+// while it is absent or not a positive number, which leaves the image scale of its camera unknown.
+export function effectiveFocalLength(telescope: Readonly<TelescopeOptics> | undefined): number | undefined {
+	const focalLength = telescope ? telescope.focalLength * telescope.focalMultiplier : 0
+	return Number.isFinite(focalLength) && focalLength > 0 ? focalLength : undefined
+}
+
 // Main telescope and guide telescope optics of a profile's Equipment Setup; each absent until entered.
 export interface EquipmentTelescopes {
 	// Optics of the Main Camera.

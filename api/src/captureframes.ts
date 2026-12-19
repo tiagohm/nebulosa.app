@@ -1,7 +1,7 @@
 import { stat } from 'fs/promises'
 import { basename } from 'path'
 import type { Writable } from 'nebulosa/src/core/types'
-import type { CaptureFileState, CaptureFrame, CaptureSettings } from './captures'
+import type { CaptureAim, CaptureFileState, CaptureFrame, CaptureSettings } from './captures'
 import type { ConnectionRegistryEvent } from './connection'
 import type { AppDatabase } from './database'
 import { type EquipmentResolver, NO_EQUIPMENT } from './equipment'
@@ -107,9 +107,19 @@ export type CaptureFrameOrigin = 'capture' | 'autofocus' | 'tppa' | 'ipolar' | '
 // - restarted: it was only previewed before the server restarted.
 export type CaptureFrameUnavailableReason = 'expired' | 'fileMissing' | 'saveFailed' | 'restarted'
 
+// Optics a frame was taken through: the effective focal length its request named and the unbinned pixel size of its
+// camera, which give its image scale.
+export interface FrameOptics {
+	// Effective focal length, focal multiplier included, in millimeters, > 0.
+	readonly focalLength: number
+	// Unbinned pixel size, in micrometers, each > 0: the one the camera reported, else the one its equipment declares, as a
+	// square pixel; absent when neither is known.
+	readonly pixelSize?: { readonly x: number; readonly y: number }
+}
+
 // What a capture used for a frame, recorded from its request and the devices it snoops when the file is written, rather than
-// from the header, which a frame the preview skipped never had read, and which says nothing of the readout mode or the
-// rotator. Angles are degrees.
+// from the header, which a frame the preview skipped never had read, and which says nothing of the readout mode, the
+// rotator, or where the frame was meant to point. The rotator angle is in degrees, the aim in radians.
 export interface FrameCaptureSettings {
 	// Name of what the frame is of, the object of the request; absent when it named none. Written into the file as OBJECT.
 	readonly object?: string
@@ -127,6 +137,12 @@ export interface FrameCaptureSettings {
 	// False when the file keeps the header the driver sent, without the object and the snooped devices' keywords it could
 	// not write itself (frameheader.ts), because the payload could not be completed; absent when it was completed.
 	readonly headerCompleted?: false
+	// Exposure time requested, in seconds; absent for a frame saved before it was recorded.
+	readonly exposure?: number
+	// Field a LIGHT frame was meant for, as its capture named it; absent when none was named.
+	readonly aim?: CaptureAim
+	// Optics the frame was taken through; absent when its capture named no focal length.
+	readonly optics?: FrameOptics
 }
 
 // What a capture hands to the registry of what it used for a frame: the settings, with the snooped rotator as a device of an
@@ -836,7 +852,8 @@ export class CaptureFrameRegistry implements Disposable {
 		const { sessionId, generation, connectionId, deviceId, time, frameType, path, cameraName } = frame
 		const frameId = captureFrameId(sessionId, generation)
 		const found = this.#find(frameId)
-		const capture = input && this.#captureSettings(input)
+		const cameraId = found ? found.frame.cameraId : this.#cameras.resolvedEquipment({ connectionId, deviceId })
+		const capture = input && this.#captureSettings(input, cameraId)
 
 		if (found) {
 			found.frame.file = file
@@ -852,7 +869,6 @@ export class CaptureFrameRegistry implements Disposable {
 
 			this.#changed(found.source, found.frame)
 		} else if (file === 'saved') {
-			const cameraId = this.#cameras.resolvedEquipment({ connectionId, deviceId })
 			const source = this.#source(connectionId, deviceId, cameraName, cameraId)
 			const entry: FrameEntry = { frameId, origin: 'capture', sequence: ++this.#counter, connectionId, deviceId, cameraName, cameraId, sessionId, generation, time, frameType, path, file, ...(capture && { capture }), revision: 0, restored: false }
 			this.#save(source, entry)
@@ -903,11 +919,13 @@ export class CaptureFrameRegistry implements Disposable {
 		})
 	}
 
-	// Returns what a capture used for a frame, with the snooped rotator resolved to its equipment.
-	#captureSettings({ rotator, ...settings }: FrameCaptureInput): FrameCaptureSettings {
-		if (!rotator) return settings
-		const equipmentId = this.#cameras.resolvedEquipment(rotator.device)
-		return { ...settings, rotator: { ...(equipmentId !== undefined && { equipmentId }), angle: rotator.angle } }
+	// Returns what a capture used for a frame, with the snooped rotator resolved to its equipment, and optics the camera
+	// reported no pixel size for completed with the one its equipment (cameraId) declares, as a square pixel.
+	#captureSettings({ rotator, optics, ...settings }: FrameCaptureInput, cameraId: string | undefined): FrameCaptureSettings {
+		const declared = optics && !optics.pixelSize && cameraId !== undefined ? this.#cameras.equipmentSensor(cameraId)?.pixelSize : undefined
+		const completed = optics && (declared !== undefined ? { ...optics, pixelSize: { x: declared, y: declared } } : optics)
+		const equipmentId = rotator && this.#cameras.resolvedEquipment(rotator.device)
+		return { ...settings, ...(completed && { optics: completed }), ...(rotator && { rotator: { ...(equipmentId !== undefined && { equipmentId }), angle: rotator.angle } }) }
 	}
 
 	// Opens a frame for a client: leases its open document, or opens its saved file as a new document and

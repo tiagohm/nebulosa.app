@@ -30,6 +30,9 @@ export interface SequencerRelations {
 	// Effective focal length of the guide telescope, in mm, > 0, for the pixel scale of guiding (angular dithers, the
 	// arcsecond RMS, and the watchdog's arcsecond criteria); absent when the setup does not know it.
 	readonly guideFocalLength?: number
+	// Effective focal length of the main telescope, in mm, > 0, recorded with the optics of each light frame of the run;
+	// absent when the setup does not know it, and the frames then record no optics.
+	readonly mainFocalLength?: number
 	// How the mount flips and its limits.
 	readonly flip?: Pick<MeridianFlipExecutorPolicy, 'strategy' | 'firmwareLimitSeconds' | 'treatUnknownMountAsGem'>
 }
@@ -84,6 +87,7 @@ export type SequencerIssueCode =
 	| 'mountLeftUnparked'
 	| 'cameraLeftCold'
 	| 'flatsFilterMissing'
+	| 'noMainFocalLength'
 
 // An error or a warning, meant for people, with what to do about it and what it is about.
 export interface SequencerIssue {
@@ -333,6 +337,7 @@ export function validateStart(input: SequencerValidationInput): SequencerValidat
 	}
 
 	if (plan.triggers.autoFocus.afterTemperatureDelta !== undefined && plan.start.temperatureCompensation) warn({ code: 'redundantTemperatureFocus', message: 'Auto Focus after a temperature change and the temperature compensation both follow the temperature' })
+	if (request.relations.mainFocalLength === undefined) warn({ code: 'noMainFocalLength', message: 'The main telescope of the setup has no focal length, so the frames of the run record no image scale', remedy: 'Enter the focal length of the main telescope in the Equipment Setup' })
 
 	return { errors, warnings, acknowledgements }
 }

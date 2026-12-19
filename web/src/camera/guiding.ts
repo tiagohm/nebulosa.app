@@ -33,7 +33,6 @@ import type { Writable } from 'nebulosa/src/core/types'
 import { proxy } from 'valtio'
 import type { RoleAvailability } from '../equipment/availability'
 import { formatDegrees, formatFixed, formatSentence, MISSING } from '../format'
-import type { TelescopeOptics } from '../framing/geometry'
 import { type ApiFetch, ApiResponseError, browserFetch, deviceUrl, fetchJson, jsonInit, responseError } from '../http'
 import { type CameraExposureSettings, DEFAULT_GUIDING_WATCHDOG, GUIDING_MAXIMUM_EXPOSURE, GUIDING_MAXIMUM_PULSE, GUIDING_MINIMUM_EXPOSURE, GUIDING_MINIMUM_PULSE, type GuidingSettings, type GuidingWatchdogSettings } from '../profile/schema'
 import { SnapshotRefreshes } from '../refresh'
@@ -132,7 +131,7 @@ export function guidingExposureRange(exposure: CameraCapabilities['exposure'] | 
 // after a flip, declination compensation), the reuse of saved calibrations, the stop on a slew and the master dark of the form, the
 // devices snooped into the frame headers, and the star detector of the profile's Star Detection with its settings (its
 // acceptance criteria are not sent: the tracker filters the stars). The effective focal length of the guide optics, in
-// mm (see guideFocalLength), is sent only when known. The rotator of the setup is sent with whether the guide camera turns
+// mm (see effectiveFocalLength), is sent only when known. The rotator of the setup is sent with whether the guide camera turns
 // with it, as the Equipment Setup answers it, a camera without an answer taken as turning: its calibration is then
 // checked after a rotation instead of trusted.
 export function guidingRequest(
@@ -169,13 +168,6 @@ export function guidingRequest(
 		snoop,
 		detection: { ...detection },
 	}
-}
-
-// Returns the effective focal length of the guide telescope in mm, its focal length times its reducer or Barlow, or
-// undefined while it is absent or not a positive number, which leaves the pixel scale of guiding unknown.
-export function guideFocalLength(telescope: Readonly<TelescopeOptics> | undefined): number | undefined {
-	const focalLength = telescope ? telescope.focalLength * telescope.focalMultiplier : 0
-	return Number.isFinite(focalLength) && focalLength > 0 ? focalLength : undefined
 }
 
 // Image travel a calibration leg aims at, in guide-camera pixels: the calibration distance of PHD2.

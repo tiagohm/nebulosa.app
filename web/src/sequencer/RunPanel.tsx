@@ -312,6 +312,7 @@ function StartForm({ detail, saving, timeline, onShowTarget, onShowSection, onWa
 				return [...(disconnectedOnly ? [{ label: 'Connect them', run: () => void switchSetup(deviceState, activeSetup(profile), true) }] : []), { label: 'Open the Equipment Setup', run: () => openEquipmentSetup(deviceState) }]
 			case 'noTemperatureSource':
 			case 'filtersWithoutOffsets':
+			case 'noMainFocalLength':
 				return [{ label: 'Open the Equipment Setup', run: () => openEquipmentSetup(deviceState, 'relations') }]
 			case 'siteMismatch':
 				return openMount

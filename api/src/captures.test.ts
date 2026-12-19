@@ -10,12 +10,12 @@ import { failedOperationResult } from 'nebulosa/src/devices/orchestration/operat
 import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { DEFAULT_CAMERA_CAPTURE_START } from 'nebulosa/src/observation/capture/types'
 import { type CaptureFrameEvent, CaptureFrameRegistry } from './captureframes'
-import { CameraCaptures, type CaptureEvent, type CaptureFrame, type CaptureFrameSink, type CaptureAdmissionOptions, type CaptureMountLimits, type CaptureSession, type CaptureStartRequest, frameName, lastFrameNumber, sanitizeFileName } from './captures'
+import { CameraCaptures, type CaptureEvent, type CaptureFrame, type CaptureFrameSink, type CaptureAdmissionOptions, type CaptureMountLimits, type CaptureSession, type CaptureStartRequest, frameName, frameOptics, lastFrameNumber, sanitizeFileName } from './captures'
 import { ConnectionManager } from './connection'
 import { AppDatabase } from './database'
 import type { CameraCapabilities } from './devices'
 import type { CaptureDither, CaptureDitherPlan, CaptureDithering } from './dithering'
-import { NO_EQUIPMENT } from './equipment'
+import { type EquipmentSensor, NO_EQUIPMENT } from './equipment'
 import { insertEquipment } from './equipment.fixture'
 import { slotName } from './focusoffsets'
 import { ImageStore } from './images'
@@ -345,7 +345,7 @@ test('a saved light records what its capture used, the rotator by its equipment 
 	await waitUntil(() => frameRegistry.lights('camera-equipment', before).length === 2, 30000)
 
 	const lights = frameRegistry.lights('camera-equipment', before)
-	expect(lights[0].capture).toEqual({ object: 'M 42', filter: slotName(wheel, wheel.position), binX: 2, binY: 2, gain: 30, offset: 5, readoutMode: camera.frameFormat, rotator: { equipmentId: 'rotator-equipment', angle: rotator.angle.value } })
+	expect(lights[0].capture).toEqual({ object: 'M 42', filter: slotName(wheel, wheel.position), binX: 2, binY: 2, gain: 30, offset: 5, readoutMode: camera.frameFormat, rotator: { equipmentId: 'rotator-equipment', angle: rotator.angle.value }, exposure: 0.05 })
 	expect(lights[0].time).toBeLessThanOrEqual(lights[1].time)
 	expect(frameRegistry.lights('camera-equipment', Date.now() + 60000)).toEqual([])
 	expect(frameRegistry.lights('other', before)).toEqual([])
@@ -354,6 +354,66 @@ test('a saved light records what its capture used, the rotator by its equipment 
 	frameRegistry.written({ sessionId: 'skipped', generation: 1, connectionId: id, deviceId: cameraId, cameraName: camera.name, time: Date.now(), frameType: 'LIGHT', path: join(root, 'skipped.fit') }, 'saved', { binX: 1, binY: 1, gain: 0, offset: 0, readoutMode: '' })
 	expect(frameRegistry.lights('camera-equipment', before).find((light) => light.frameId === 'skipped:1')?.capture).toEqual({ binX: 1, binY: 1, gain: 0, offset: 0, readoutMode: '' })
 }, 60000)
+
+test('a saved light records the field it was meant for and its optics, and a dark records neither aim nor a field', async () => {
+	const manager = new ConnectionManager()
+	disposables.push(manager)
+	const { id } = await manager.connect({ type: 'SIMULATOR' })
+	const client = manager.client(id)!
+	const operations = new OperationRegistry(manager.devices, () => {})
+	disposables.push(operations)
+	const images = new ImageStore()
+	const database = AppDatabase.memory()
+	insertEquipment(database, 'camera-equipment', 'camera')
+	const cameraId = manager.devices.list(client).find((device) => device.type === 'camera')!.id
+	let sensor: EquipmentSensor = { width: 1280, height: 1024, pixelSize: 4.63 }
+	const equipment = { ...NO_EQUIPMENT, resolvedEquipment: ({ deviceId }: { readonly deviceId: string }) => (deviceId === cameraId ? 'camera-equipment' : undefined), equipmentSensor: (equipmentId: string) => (equipmentId === 'camera-equipment' ? sensor : undefined) }
+	const frameRegistry = new CaptureFrameRegistry(images, () => {}, { database, connected: () => true, equipment })
+	disposables.push(frameRegistry)
+	const captures = new CameraCaptures(
+		manager.devices,
+		(connectionId) => manager.client(connectionId),
+		operations,
+		images,
+		frameRegistry,
+		() => {},
+		mkdtempSync(join(root, 'default-')),
+	)
+	disposables.push(captures)
+	manager.devices.switch(client, cameraId, true)
+	const camera = manager.devices.camera(client, cameraId)!
+	await waitUntil(() => camera.connected && camera.frame.width.max > 0 && operations.available(camera))
+	const aim = { rightAscension: 1.46, declination: -0.094, positionAngle: 0.5, flipEquivalent: true, source: 'sequencer' } as const
+
+	const before = Date.now()
+	captures.start(id, cameraId, request({ aim, focalLength: 800 }))
+	await waitUntil(() => frameRegistry.lights('camera-equipment', before).length === 1, 30000)
+	expect(frameRegistry.lights('camera-equipment', before)[0].capture).toMatchObject({ exposure: 0.05, aim, optics: { focalLength: 800, pixelSize: { x: camera.pixelSize.x, y: camera.pixelSize.y } } })
+
+	// A dark is meant for no field: it records its exposure and optics only.
+	await waitUntil(() => operations.available(camera))
+	const dark = captures.admit(id, cameraId, request({ frameType: 'DARK', aim, focalLength: 800 }))
+	if (!dark.ok) throw new Error(dark.error)
+	await dark.ended
+	const row = database.db.query<{ capture: string }, []>("SELECT capture FROM capture_frames WHERE frame_type = 'DARK'").get()!
+	const recorded = JSON.parse(row.capture) as { aim?: unknown; optics?: unknown; exposure?: number }
+	expect(recorded.aim).toBeUndefined()
+	expect(recorded).toMatchObject({ exposure: 0.05, optics: { focalLength: 800 } })
+
+	// A camera that reports no pixel size takes the one its equipment declares, as a square pixel; without one, none.
+	const written = (generation: number, cameraName: string) => ({ sessionId: 'written', generation, connectionId: id, deviceId: cameraId, cameraName, time: Date.now(), frameType: 'LIGHT' as const, path: join(root, `written-${generation}.fit`) })
+	frameRegistry.written(written(1, camera.name), 'saved', { binX: 1, binY: 1, gain: 0, offset: 0, readoutMode: '', optics: { focalLength: 400 } })
+	expect(frameRegistry.lights('camera-equipment', before).find((light) => light.frameId === 'written:1')?.capture?.optics).toEqual({ focalLength: 400, pixelSize: { x: 4.63, y: 4.63 } })
+	sensor = { width: 1280, height: 1024 }
+	frameRegistry.written(written(2, camera.name), 'saved', { binX: 1, binY: 1, gain: 0, offset: 0, readoutMode: '', optics: { focalLength: 400 } })
+	expect(frameRegistry.lights('camera-equipment', before).find((light) => light.frameId === 'written:2')?.capture?.optics).toEqual({ focalLength: 400 })
+}, 60000)
+
+test('the optics of a frame keep the pixel size of the camera only when both of its sides are known', () => {
+	expect(frameOptics(800, { pixelSize: { x: 3.76, y: 3.76 } })).toEqual({ focalLength: 800, pixelSize: { x: 3.76, y: 3.76 } })
+	expect(frameOptics(800, { pixelSize: { x: 0, y: 3.76 } })).toEqual({ focalLength: 800 })
+	expect(frameOptics(800, { pixelSize: { x: Number.NaN, y: Number.NaN } })).toEqual({ focalLength: 800 })
+})
 
 test('a light records the filter and rotator of devices on another connection than its camera', async () => {
 	const manager = new ConnectionManager()

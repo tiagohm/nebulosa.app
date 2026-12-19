@@ -9,6 +9,7 @@ import { filterSlotName } from '../equipment/filterslots'
 import type { RoleDevice } from '../equipment/useEquipment'
 import { FileExplorerModal } from '../files/FileExplorerModal'
 import { formatClockDuration, formatTemperature, formatExposureTime, formatZonedDateTime, formatSentence } from '../format'
+import { effectiveFocalLength } from '../framing/geometry'
 import { cameraTabKey, releaseCameraFrame } from '../images/cameratabs'
 import { captureFramesState } from '../images/captureframes'
 import { imagesState } from '../images/images'
@@ -104,10 +105,12 @@ export interface CameraAcquisitionTarget {
 	// Filter Wheel of the setup, whose dark filter the light-blocked frames go through; absent for a camera that is not the
 	// Main Camera, which never moves the wheel.
 	readonly wheel?: RoleDevice
+	// Whether the camera is the Main Camera of the setup, whose frames record the optics of the main telescope.
+	readonly main?: boolean
 }
 
 // Camera Acquisition panel sections of a camera.
-export function CameraAcquisitionSections({ device, availability, settings: camera, snoop, dither: ditherDevices, wheel }: CameraAcquisitionTarget) {
+export function CameraAcquisitionSections({ device, availability, settings: camera, snoop, dither: ditherDevices, wheel, main = false }: CameraAcquisitionTarget) {
 	// Site the frames are taken at, whose zone names the dates, times, and nights of their files.
 	const site = useActiveSite()
 	const profiles = useSnapshot(profileState)
@@ -163,7 +166,7 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 		if (darkBlocker) return
 		const wheelDevice = wheel?.device
 		await startCapture(captureRuntime, device.connectionId, device.id, {
-			...captureRequest(exposure, settings, capabilities, site?.timeZone),
+			...captureRequest(exposure, settings, capabilities, site?.timeZone, main ? effectiveFocalLength(profile.settings.mainTelescope) : undefined),
 			snoop,
 			...(dither.dither && { dither: dither.dither }),
 			...(darkFilter && wheelDevice && { darkFilter: { wheel: { connectionId: wheelDevice.connectionId, deviceId: wheelDevice.id }, ...darkFilter } }),

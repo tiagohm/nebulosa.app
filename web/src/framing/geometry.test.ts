@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { deg, toArcsec, toDeg } from 'nebulosa/src/math/units/angle'
-import { DEFAULT_OPTICS, type Framing, frameHalfExtent, frameOutline, framePolygon, isFraming, type OpticalConfiguration, resolveFraming, toTangentPlane } from './geometry'
+import { DEFAULT_OPTICS, effectiveFocalLength, type Framing, frameHalfExtent, frameOutline, framePolygon, isFraming, type OpticalConfiguration, resolveFraming, toTangentPlane } from './geometry'
 
 const resolve = (optics: OpticalConfiguration) => {
 	const framing = resolveFraming(optics)
@@ -121,4 +121,10 @@ test('the box of a turned frame holds its outline', () => {
 	const outline = frameOutline(width, height, deg(30), 1)
 	expect(Math.max(...outline.map((e) => Math.abs(e.xi)))).toBeCloseTo(box.xi, 12)
 	expect(Math.max(...outline.map((e) => Math.abs(e.eta)))).toBeCloseTo(box.eta, 12)
+})
+
+test('the effective focal length is the focal length times the reducer or Barlow, unknown while not set', () => {
+	expect(effectiveFocalLength({ focalLength: 240, focalMultiplier: 0.8, aperture: 60 })).toBeCloseTo(192, 9)
+	expect(effectiveFocalLength({ focalLength: 0, focalMultiplier: 1, aperture: 0 })).toBeUndefined()
+	expect(effectiveFocalLength(undefined)).toBeUndefined()
 })

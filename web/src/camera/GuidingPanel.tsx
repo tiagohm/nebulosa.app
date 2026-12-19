@@ -9,6 +9,7 @@ import { type EquipmentDevice, EquipmentNotice } from '../equipment/EquipmentNot
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import type { RoleDevice } from '../equipment/useEquipment'
 import { formatArcsec, formatDegrees, formatExposureTime, formatFixed, formatList, formatMillimeters, formatPixelLength, formatPixelPosition, formatPulse, formatSentence, formatTemperature, formatZonedDateTime } from '../format'
+import { effectiveFocalLength } from '../framing/geometry'
 import { useActiveTimeZone } from '../location/useLocation'
 import { operationsState } from '../operations'
 import { formatPixelScale } from '../platesolving/coordinates'
@@ -39,7 +40,6 @@ import {
 	ditherGuiding,
 	GUIDING_CALIBRATION_PHASE_LABELS,
 	GUIDING_STATE_LABELS,
-	guideFocalLength,
 	GUIDING_CALIBRATION_FAILURES,
 	guidingBlocker,
 	guidingCalibrationBlocker,
@@ -159,7 +159,7 @@ export function GuidingSections({ device, availability, guideOutput, mount, sett
 	const mountState = watchedDeviceState(control, 'mount', mount.device)
 	const outputAvailability = guideOutput && roleAvailability('GUIDE_OUTPUT', guideOutput, operations, outputState && !outputState.canPulseGuide ? 'The guide output cannot pulse guide.' : undefined)
 	const blocker = running ? undefined : guidingBlocker(availability, outputAvailability, settings)
-	const focalLength = guideFocalLength(profile.settings.guideTelescope)
+	const focalLength = effectiveFocalLength(profile.settings.guideTelescope)
 	const calibrationInputs = { focalLength, pixelSize: capabilities?.sensor?.pixelSize, guideRate: outputState?.hasGuideRate ? outputState.guideRate.rightAscension : undefined, declination: mountState?.declination }
 	const calculateBlocker = guidingCalibrationBlocker(calibrationInputs, exposure.binX)
 	const calibrationWarning = guidingCalibrationWarning(calibrationInputs, exposure.binX)

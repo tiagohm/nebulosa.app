@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { samplePlan, sampleBlock, sampleTarget, SAMPLE_SETTINGS } from './sequencer.fixture'
 import type { SequencerPlan, SequencerTarget } from './sequencer.plan'
-import { apply, autoFocusDue, decide, frameOverhead, initialRunState, nextBlock, runSummary, type SequencerAction, type SequencerFacts, type SequencerOutcome, type SequencerRunState } from './sequencer.policy'
+import { apply, autoFocusDue, decide, forecast, frameOverhead, initialRunState, nextBlock, runSummary, type SequencerAction, type SequencerFacts, type SequencerOutcome, type SequencerRunState } from './sequencer.policy'
 
 const HOUR = 3_600_000
 const OK: SequencerOutcome = { ok: true }
@@ -411,4 +411,104 @@ test('the summary says what the start opened and the end did not undo', () => {
 	expect(runSummary(plan, state).left).toEqual(['dome'])
 	state = apply(plan, state, { kind: 'closeDome' }, ok, facts())
 	expect(runSummary(plan, state).left).toBeUndefined()
+})
+
+describe('forecast', () => {
+	// Seconds a frame of the sample block takes with the default overhead.
+	const FRAME = 330_000
+	const triggers = (patch: Partial<SequencerPlan['triggers']> = {}, autoFocus: Partial<SequencerPlan['triggers']['autoFocus']> = {}): SequencerPlan['triggers'] => ({ autoFocus: { afterFlip: false, firstUseOfEachFilter: false, ...autoFocus }, meridianFlip: false, restoreGuiding: false, dither: false, ...patch })
+
+	test('the next dither and Auto Focus by frames, with the frames before them, then the change of target', () => {
+		const plan = samplePlan({ triggers: triggers({ dither: true }, { afterFrames: 4 }) })
+		const state = imaging(plan, { lastLight: 'target', framesSinceDither: 1, autoFocus: { frames: 1, at: 0, afterFlip: false, filters: {} } })
+
+		expect(forecast(plan, state, facts(), {})).toEqual([
+			{ kind: 'dither', frames: 2, at: 2 * FRAME, every: 3 },
+			{ kind: 'autoFocus', trigger: 'frames', frames: 3, at: 3 * FRAME, every: 4 },
+			{ kind: 'targetChange', at: 10 * FRAME, reason: 'complete', from: { targetId: 'target', name: 'M 42' } },
+		])
+	})
+
+	test('an Auto Focus due at the frame of a dither comes first, as decide takes them', () => {
+		const plan = samplePlan({ triggers: triggers({ dither: true }, { afterFrames: 4 }) })
+		const state = imaging(plan, { lastLight: 'target', framesSinceDither: 0, autoFocus: { frames: 1, at: 0, afterFlip: false, filters: {} } })
+		expect(forecast(plan, state, facts(), {}).map((event) => event.kind)).toEqual(['autoFocus', 'dither', 'targetChange'])
+	})
+
+	test('Auto Focus by minutes at the first frame boundary after them, and by temperature as a condition with its change', () => {
+		const plan = samplePlan({ triggers: triggers({}, { afterMinutes: 30, afterTemperatureDelta: 1 }) })
+		const state = imaging(plan, { autoFocus: { frames: 3, at: 0, temperature: 10, afterFlip: false, filters: {} } })
+		const events = forecast(plan, state, facts({ now: 1_200_000, temperature: 10.4 }), {})
+
+		// Due at 30 minutes, ten after now: the second boundary of 330 s frames.
+		expect(events[0]).toEqual({ kind: 'autoFocus', trigger: 'minutes', frames: 2, at: 1_200_000 + 2 * FRAME, every: 30 })
+		expect(events.at(-1)).toEqual({ kind: 'autoFocus', trigger: 'temperature', delta: 1, change: expect.closeTo(0.4, 9) })
+	})
+
+	test('the first use of a filter and a flip that asked for one focus at the next frame', () => {
+		const firstUse = samplePlan({ triggers: triggers({}, { firstUseOfEachFilter: true }) })
+		expect(forecast(firstUse, imaging(firstUse), facts({ equipment: { ...facts().equipment, focusOffsets: false } }), {})[0]).toEqual({ kind: 'autoFocus', trigger: 'firstUse', frames: 0, at: 0 })
+
+		const flipped = samplePlan({ triggers: triggers({}, { afterFlip: true }) })
+		expect(forecast(flipped, imaging(flipped, { autoFocus: { frames: 2, afterFlip: true, filters: {} } }), facts(), {})[0]).toEqual({ kind: 'autoFocus', trigger: 'afterFlip', frames: 0, at: 0 })
+	})
+
+	test('the flip once its window opens, with the limit, or at the next frame once eligible', () => {
+		const plan = samplePlan({ triggers: triggers({ meridianFlip: true }) })
+		expect(forecast(plan, imaging(plan), facts({ flip: { status: 'notDue', windowOpensAt: HOUR / 2, limitAt: HOUR } }), {})[0]).toEqual({ kind: 'flip', due: false, at: HOUR / 2, limitAt: HOUR })
+		// A window that opens after the target is left is not listed.
+		expect(forecast(plan, imaging(plan), facts({ flip: { status: 'notDue', windowOpensAt: 2 * HOUR } }), {}).map((event) => event.kind)).toEqual(['targetChange'])
+		expect(forecast(plan, imaging(plan), facts({ flip: { status: 'eligible' } }), {})[0]).toEqual({ kind: 'flip', due: true, at: 0 })
+		expect(forecast(plan, imaging(plan), facts({ flip: { status: 'none' } }), {}).map((event) => event.kind)).toEqual(['targetChange'])
+	})
+
+	test('a window that ends first leaves the target then, for the next one, and nothing after it is listed', () => {
+		const second = sampleTarget({ id: 'second', name: 'M 78' })
+		const plan = samplePlan({ targets: [sampleTarget(), second], triggers: triggers({}, { afterFrames: 20 }) })
+		const events = forecast(plan, imaging(plan), facts({ windows: { target: { start: 0, end: HOUR / 2 }, second: { start: 0, end: 10 * HOUR } } }), {})
+		expect(events).toEqual([{ kind: 'targetChange', at: HOUR / 2, reason: 'windowEnds', from: { targetId: 'target', name: 'M 42' }, to: { targetId: 'second', name: 'M 78' } }])
+	})
+
+	test('the end of the darkness is listed, and nothing past sunrise', () => {
+		const plan = samplePlan()
+		expect(forecast(plan, imaging(plan), facts(), { darknessEnd: 5 * HOUR, sunrise: 6 * HOUR })).toEqual([
+			{ kind: 'targetChange', at: 10 * FRAME, reason: 'complete', from: { targetId: 'target', name: 'M 42' } },
+			{ kind: 'nightEnd', at: 5 * HOUR },
+		])
+		expect(forecast(plan, imaging(plan), facts(), { darknessEnd: 0.5 * HOUR, sunrise: 0.6 * HOUR })).toEqual([{ kind: 'nightEnd', at: 0.5 * HOUR }])
+	})
+
+	test('a run waiting for the night counts from its start, and an ending run expects nothing', () => {
+		const plan = samplePlan({ triggers: triggers({ dither: true }) })
+		const starting = initialRunState(plan, {})
+		expect(forecast(plan, starting, facts({ startAt: 2 * HOUR }), {})[0]).toEqual({ kind: 'dither', frames: 3, at: 2 * HOUR + 3 * FRAME, every: 3 })
+		expect(forecast(plan, { ...imaging(plan), phase: 'ending' }, facts(), { darknessEnd: 5 * HOUR })).toEqual([])
+	})
+
+	test('stepping decide and apply frame by frame meets the dither and the Auto Focus at the frames and instants forecast', () => {
+		const plan = samplePlan({ triggers: triggers({ dither: true }, { afterFrames: 4 }) })
+		let state = imaging(plan)
+		const predicted = forecast(plan, state, facts(), {})
+		const met: { readonly kind: string; readonly frames: number; readonly at: number }[] = []
+		let now = 0
+		let frames = 0
+
+		while (met.length < 2 && frames < 20) {
+			const action = decide(plan, state, facts({ now }))
+
+			if (action.kind === 'capture') {
+				now += FRAME
+				frames++
+				state = apply(plan, state, action, { ok: true, seconds: FRAME / 1000 }, { now, temperature: 10 })
+			} else if (action.kind === 'dither' || action.kind === 'autoFocus') {
+				if (!met.some((each) => each.kind === action.kind)) met.push({ kind: action.kind, frames, at: now })
+				state = apply(plan, state, action, OK, { now, temperature: 10 })
+			} else {
+				throw new Error(`unexpected ${action.kind}`)
+			}
+		}
+
+		const expected = predicted.flatMap((event) => (event.kind === 'dither' || (event.kind === 'autoFocus' && event.trigger === 'frames') ? [{ kind: event.kind, frames: event.frames, at: event.at }] : []))
+		expect(met).toEqual(expected)
+	})
 })

@@ -1,4 +1,4 @@
-import type { SequencerAcknowledgement, SequencerIssue, SequencerOpened, SequencerPlan, SequencerPlanDetail, SequencerRunRecord, SequencerRunSnapshot, SequencerValidationReport } from 'api'
+import type { SequencerAcknowledgement, SequencerForecast, SequencerIssue, SequencerOpened, SequencerPlan, SequencerPlanDetail, SequencerRunRecord, SequencerRunSnapshot, SequencerValidationReport } from 'api'
 import { cn } from 'cn'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
@@ -25,6 +25,7 @@ import { SectionHeading } from '../ui/SectionHeading'
 import { Select } from '../ui/Select'
 import { StatusBadge, TONE_TEXT } from '../ui/StatusBadge'
 import { useNow } from '../useNow'
+import { forecastLine } from './forecast'
 import { NightTimeline, type TimelineLane } from './NightTimeline'
 import { endStepsOf, overheadTitle, startStepsOf } from './plan'
 import type { PlanField, PlanSection, PlanStepFix } from './PlanEditor'
@@ -606,12 +607,35 @@ function LiveRun({ run, detail, timeline, reported }: LiveRunProps) {
 								{GUIDING_LABELS[run.guiding]}
 							</DataRow>
 						</DataList>
+						<ComingUp forecast={run.forecast} zone={zone} />
 						<StopRunButton run={run} />
 					</>
 				)}
 			</div>
 			<Tonight detail={detail} zone={zone} timeline={timeline} run={run} />
 			<RunLog entries={run.log} zone={zone} />
+		</div>
+	)
+}
+
+// What a run expects next at its target, nearest first, one row per event with when or after what, and its instant,
+// marked ≈ when estimated; nothing while the run expects nothing.
+function ComingUp({ forecast, zone }: { readonly forecast: SequencerForecast; readonly zone: string }) {
+	if (forecast.length === 0) return null
+
+	return (
+		<div className="flex flex-col gap-1">
+			<SectionHeading>Coming up</SectionHeading>
+			<DataList>
+				{forecast.map((event, index) => {
+					const line = forecastLine(event, zone)
+					return (
+						<DataRow key={`${event.kind}-${index}`} label={line.label} title={line.time?.startsWith('≈') ? 'Estimated from the exposures and the overhead of the frames' : undefined}>
+							{line.time ? `${line.detail} · ${line.time}` : line.detail}
+						</DataRow>
+					)
+				})}
+			</DataList>
 		</div>
 	)
 }
@@ -742,6 +766,7 @@ export function RunReport({ run, zone, plan }: RunReportProps) {
 					<DataRow label="Frames">{live.summary.frames}</DataRow>
 					<DataRow label="Flips">{live.summary.flips}</DataRow>
 				</DataList>
+				<ComingUp forecast={live.forecast} zone={zone} />
 				{live.reason && <p className="m-0 text-sm leading-5 text-pretty text-ink-200">{live.reason}</p>}
 			</div>
 		)

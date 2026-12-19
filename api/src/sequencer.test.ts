@@ -247,6 +247,9 @@ test('each frame of a run is meant for the field of its target as the plan froze
 	await context.ended(runId)
 
 	expect(context.captureRequests).toHaveLength(2)
+	// While it ran, its snapshots forecast when it leaves its target; once ended, nothing.
+	expect(context.events.some((event) => event.type === 'sequencer:run' && event.run.runId === runId && event.run.forecast.some((each) => each.kind === 'targetChange'))).toBeTrue()
+	expect(context.service.run(runId)!.snapshot().forecast).toEqual([])
 	for (const request of context.captureRequests) {
 		expect(request.aim).toEqual({ rightAscension: target.rightAscension, declination: target.declination, positionAngle: 1.2, flipEquivalent: true, source: 'sequencer' })
 		expect(request.focalLength).toBe(800)

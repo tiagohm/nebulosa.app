@@ -1,4 +1,4 @@
-import type { CampaignDecision, CampaignDocument, CampaignEntry, CampaignFramePage, CampaignFrameState, CampaignOptics, CampaignPace, CampaignProgress, CampaignsSnapshot, CampaignSummary, ServerEvent } from 'api'
+import type { CaptureAim, CampaignDecision, CampaignDocument, CampaignEntry, CampaignFramePage, CampaignFrameState, CampaignOptics, CampaignPace, CampaignProgress, CampaignsSnapshot, CampaignSummary, ServerEvent } from 'api'
 import { nanoid } from 'nanoid'
 import { angularDistanceHaversine } from 'nebulosa/src/astronomy/coordinates/coordinate'
 import { proxy } from 'valtio'
@@ -218,4 +218,14 @@ export function campaignBlocker(document: CampaignDocument): string | undefined 
 	const filters = document.goals.map((goal) => goal.filter?.trim().toLowerCase() ?? '')
 	if (new Set(filters).size !== filters.length) return 'Give each filter one goal.'
 	return undefined
+}
+
+// Returns the aim a LIGHT frame meant for a campaign records: its center and orientation, chosen by the operator.
+export function campaignAim({ rightAscension, declination, orientation }: Pick<CampaignDocument, 'rightAscension' | 'declination' | 'orientation'>): CaptureAim {
+	return { rightAscension, declination, ...(orientation && { positionAngle: orientation.positionAngle, flipEquivalent: orientation.flipEquivalent }), source: 'operator' }
+}
+
+// Returns the campaigns of a camera equipment a capture can be aimed at, by name: those not archived.
+export function cameraCampaigns(state: Pick<CampaignsState, 'campaigns'>, cameraId: string | undefined): CampaignEntry[] {
+	return cameraId === undefined ? [] : sortedCampaigns(state, false).filter((campaign) => campaign.cameraId === cameraId)
 }

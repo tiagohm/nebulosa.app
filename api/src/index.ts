@@ -206,6 +206,7 @@ export type {
 	CaptureAdmission,
 	CaptureAdmissionOptions,
 	CaptureAdmitted,
+	CaptureAim,
 	CaptureControlRequest,
 	CaptureDitherProgress,
 	CaptureFrame,

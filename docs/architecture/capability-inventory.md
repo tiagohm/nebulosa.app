@@ -85,7 +85,7 @@ Images and camera operations:
 - **Guiding watchdog**: Implemented, judged and notified; nothing acts on it yet ([Guiding](guiding.md)).
 - **Calibration library**: Implemented ([Calibration Library](calibration-library.md)).
 - **Image stacking**: Implemented ([Image Stacking](image-stacking.md)).
-- **Campaigns**: Partial, fields followed across nights by the aim their frames recorded, with goals, progress, nights, and the operator's decisions in the Campaigns tool; only the Sequencer records an aim yet ([Campaigns](campaigns.md)).
+- **Campaigns**: Partial, fields followed across nights by the aim their frames recorded, with goals, progress, nights, and the operator's decisions in the Campaigns tool, aimed by the Sequencer or by the Aim of Camera Acquisition; the Sequencer plan editor, Image Stacking, and Notifications do not use campaigns yet ([Campaigns](campaigns.md)).
 - **Sequencer**: Implemented for one imaging train and one night, started by a person: plans, progress across runs, order modes, windows, Auto Focus, dithers, guiding restored, the meridian flip, failure policies, and several runs at once on disjoint setups ([Sequencer](sequencer.md)). Restarting after Safety, suggesting the order, grading frames, interleaved darks, and several trains are not.
 - **Mosaic planning and night scheduling**: Integration Required.
 

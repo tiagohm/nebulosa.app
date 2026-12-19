@@ -1,11 +1,13 @@
 import type { CameraCapabilities, CaptureFrame, CaptureOutputMode, CaptureRequest, CaptureSession, CaptureSnoop, DeviceSummary } from 'api'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { campaignAim, cameraCampaigns, campaignsState } from '../campaigns/campaigns'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
 import { type RoleAvailability, roleAvailability } from '../equipment/availability'
 import { darkFilterRequest, darkFilterStatus, setupDarkFilter } from '../equipment/darkfilter'
 import { DarkFilterGuard } from '../equipment/DarkFilterGuard'
 import { filterSlotName } from '../equipment/filterslots'
+import { inventoryState } from '../equipment/inventory'
 import type { RoleDevice } from '../equipment/useEquipment'
 import { FileExplorerModal } from '../files/FileExplorerModal'
 import { formatClockDuration, formatTemperature, formatExposureTime, formatZonedDateTime, formatSentence } from '../format'
@@ -31,6 +33,7 @@ import { Select } from '../ui/Select'
 import { TextInput } from '../ui/TextInput'
 import { useNow } from '../useNow'
 import { abortCapture, cameraKey, captureDarkFilterText, captureElapsed, captureFrames, captureRemaining, captureRequest, captureRuntime, captureRunning, captureStatus, FILE_STATE_LABELS, fileState, resumeCapture, startCapture, stopCapture } from './capture'
+import { CaptureAimField } from './CaptureAimField'
 import { type DitherDevices, DitheringSection, useCaptureDither } from './DitheringSection'
 import { CameraSettings, ExposureSection } from './ExposureSettings'
 
@@ -142,6 +145,12 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 	const darkOffered = lightBlocked && darkEntry !== undefined && darkStatus !== 'stale'
 	const darkFilter = darkOffered && useDarkFilter ? darkFilterRequest(darkEntry, wheelSlots) : undefined
 	const wheelAvailability = wheelAssigned ? roleAvailability('FILTER_WHEEL', wheel, operations) : undefined
+	const campaigns = useSnapshot(campaignsState)
+	const { equipment } = useSnapshot(inventoryState)
+	const mainFocalLength = main ? effectiveFocalLength(profile.settings.mainTelescope) : undefined
+	// Campaign the LIGHT frames of the Main Camera are meant for; none for another camera, or one since deleted or archived.
+	const aimed = main && settings.aim !== undefined ? cameraCampaigns(campaigns, camera?.equipmentId).find((campaign) => campaign.id === settings.aim) : undefined
+	const pixelSize = (capabilities?.sensor?.pixelSize ?? 0) > 0 || (equipment.find((item) => item.id === camera?.equipmentId)?.sensor?.pixelSize ?? 0) > 0
 	const darkBlocker = darkOffered && useDarkFilter ? (wheelAvailability?.status !== 'ready' ? wheelAvailability?.message : darkFilter ? undefined : 'The Filter Wheel does not report its slots.') : undefined
 
 	// Updates fields of the camera's Camera Acquisition form.
@@ -166,7 +175,7 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 		if (darkBlocker) return
 		const wheelDevice = wheel?.device
 		await startCapture(captureRuntime, device.connectionId, device.id, {
-			...captureRequest(exposure, settings, capabilities, site?.timeZone, main ? effectiveFocalLength(profile.settings.mainTelescope) : undefined),
+			...captureRequest(exposure, settings, capabilities, site?.timeZone, mainFocalLength, aimed && campaignAim(aimed)),
 			snoop,
 			...(dither.dither && { dither: dither.dither }),
 			...(darkFilter && wheelDevice && { darkFilter: { wheel: { connectionId: wheelDevice.connectionId, deviceId: wheelDevice.id }, ...darkFilter } }),
@@ -221,6 +230,7 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 			{dithers && <DitheringSection camera={camera} acquisition={settings} devices={ditherDevices} session={session} running={running} locked={locked} outcome={dither} />}
 			<CameraSettings device={device} settings={exposure} capabilities={capabilities} disabled={locked} onChange={updateExposure} />
 			<CollapsibleSection id="images.camera-acquisition.output" title="Output">
+				{main && settings.frameType === 'LIGHT' && <CaptureAimField device={device} cameraId={camera?.equipmentId} aim={settings.aim} focalLength={mainFocalLength} pixelSize={pixelSize} disabled={locked} onChange={(aim, object) => update({ aim, ...(object && { object }) })} />}
 				<TextInput label="Object" placeholder="Name of the target" value={settings.object ?? ''} disabled={locked} onChange={(e) => update({ object: e.target.value || undefined })} />
 				<SegmentedControl options={OUTPUT_MODES} value={settings.output.mode} format={(mode) => OUTPUT_MODE_LABELS[mode]} disabled={locked} onChange={(mode) => updateOutput({ mode })} />
 				{settings.output.mode === 'preview-save' && (

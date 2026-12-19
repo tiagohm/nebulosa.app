@@ -1,4 +1,4 @@
-import type { CameraCapabilities, CaptureControlRequest, CaptureDarkFilterProgress, CaptureDither, CaptureFrame, CaptureRequest, CaptureSession, CaptureSnapshot, CaptureSnoop, CaptureStartRequest, GuidingSessionSummary, OperationDevice, ServerEvent } from 'api'
+import type { CameraCapabilities, CaptureAim, CaptureControlRequest, CaptureDarkFilterProgress, CaptureDither, CaptureFrame, CaptureRequest, CaptureSession, CaptureSnapshot, CaptureSnoop, CaptureStartRequest, GuidingSessionSummary, OperationDevice, ServerEvent } from 'api'
 import { nanoid } from 'nanoid'
 import type { CameraCaptureTime } from 'nebulosa/src/observation/capture/types'
 import { proxy } from 'valtio'
@@ -175,13 +175,15 @@ export function fitExposure(settings: Readonly<CameraExposureSettings>, capabili
 // Builds the request of a capture from the exposure settings and the Camera Acquisition form of a camera, fitted to
 // its capabilities (see fitExposure); XISF is sent only to a driver that offers it, the object only when not blank, the
 // measurement of the frames only for LIGHT frames, and focalLength, the effective focal length in mm of the telescope the
-// camera images through, only when known, for the optics the frames record.
-export function captureRequest(exposure: Readonly<CameraExposureSettings>, acquisition: Readonly<CameraAcquisitionSettings>, capabilities?: CameraCapabilities, timeZone?: string, focalLength?: number): CaptureRequest {
+// camera images through, only when known, for the optics the frames record, and aim, the field the frames are meant for
+// (a campaign's), only for LIGHT frames.
+export function captureRequest(exposure: Readonly<CameraExposureSettings>, acquisition: Readonly<CameraAcquisitionSettings>, capabilities?: CameraCapabilities, timeZone?: string, focalLength?: number, aim?: CaptureAim): CaptureRequest {
 	const { exposureMode, count, delay, frameType, output } = acquisition
 	const format = output.format === 'XISF' && capabilities && !capabilities.transferFormats.includes('XISF') ? 'FITS' : output.format
 	const object = acquisition.object?.trim()
 	const measure = frameType === 'LIGHT' && acquisition.measure === true
-	return { ...fitExposure(exposure, capabilities), exposureMode, count, delay, frameType, ...(object && { object }), ...(measure && { measure }), ...(focalLength !== undefined && { focalLength }), output: { ...output, format, ...(timeZone && { timeZone }) } }
+	const aimed = frameType === 'LIGHT' ? aim : undefined
+	return { ...fitExposure(exposure, capabilities), exposureMode, count, delay, frameType, ...(object && { object }), ...(measure && { measure }), ...(focalLength !== undefined && { focalLength }), ...(aimed && { aim: aimed }), output: { ...output, format, ...(timeZone && { timeZone }) } }
 }
 
 // What the dither of the next capture of a camera is built from: the camera's dithering preferences, and the setup's

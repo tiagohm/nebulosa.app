@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { CampaignEntry } from 'api'
 import { deg } from 'nebulosa/src/math/units/angle'
-import { campaignBlocker, type CampaignsState, goalAcceptedHours, handleCampaignEvent, newCampaignDocument, newCampaignName, overlappingCampaigns, paceSentence, saveCampaign, sortedCampaigns } from './campaigns'
+import { campaignAim, campaignBlocker, cameraCampaigns, type CampaignsState, goalAcceptedHours, handleCampaignEvent, newCampaignDocument, newCampaignName, overlappingCampaigns, paceSentence, saveCampaign, sortedCampaigns } from './campaigns'
 
 const OPTICS = { focalLength: 800, pixelSize: { x: 3.76, y: 3.76 }, width: 6248, height: 4176 }
 
@@ -86,4 +86,12 @@ test('each goal counts at most its own hours, and the pace reads as a sentence',
 	expect(goalAcceptedHours({ goals: [] }, summary)).toBe(3)
 	expect(paceSentence({ hoursPerNight: 2.14, nights: 5, remainingNights: 6 })).toBe('≈ 6 more nights at your pace (median 2.1 h per night over 5 nights)')
 	expect(paceSentence({ hoursPerNight: 2, nights: 3, remainingNights: 0 })).toBe('Goals reached (median 2.0 h per night over 3 nights)')
+})
+
+test('a capture aims at the center and orientation of a campaign of its camera that is not archived', () => {
+	expect(campaignAim({ rightAscension: 1, declination: -0.5, orientation: { positionAngle: 0.2, flipEquivalent: false } })).toEqual({ rightAscension: 1, declination: -0.5, positionAngle: 0.2, flipEquivalent: false, source: 'operator' })
+	expect(campaignAim({ rightAscension: 1, declination: -0.5 })).toEqual({ rightAscension: 1, declination: -0.5, source: 'operator' })
+	const campaigns = { a: entry('a'), b: entry('b', { archived: true }), c: entry('c', { cameraId: 'other' }) }
+	expect(cameraCampaigns({ campaigns }, 'camera').map((campaign) => campaign.id)).toEqual(['a'])
+	expect(cameraCampaigns({ campaigns }, undefined)).toEqual([])
 })

@@ -4,7 +4,7 @@ Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 The Calculator is a tool of the Reference group (`web/src/tools/calculator/`): task-oriented calculators chosen from one menu grouped by category (`catalog.ts`).
 Each calculator composes the pure formulas of the toolkit behind one form, showing its formula, units, domain, and approximations.
-The categories cover optics and field of view, sampling and focus, exposure and integration, visual observation, and atmosphere and conditions.
+The categories cover optics and field of view, sampling and focus, exposure and integration, camera and signal, visual observation, and atmosphere and conditions.
 
 ## Purpose
 
@@ -26,4 +26,5 @@ The Calculator gathers these answers in one place, computed from the operator's 
 - A field the calculation cannot use shows why instead of a previous result; no result is ever NaN or Infinity.
 - Mode switches fix the direction of a calculation, so fields never depend on each other circularly.
 - Results are idealized models (stacking gains, rule-of-thumb sampling, rectangular mosaics), never optimized layouts or measurements.
-- Camera & Signal and Guiding & Tracking calculators are not provided yet.
+- The Camera & Signal calculators take the sensor's figures as typed (electrons, ADU, and e⁻/ADU), never from a measurement or a device.
+- Guiding & Tracking calculators are not provided yet.

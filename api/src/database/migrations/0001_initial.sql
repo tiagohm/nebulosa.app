@@ -502,6 +502,33 @@ CREATE TABLE trained_flats (
 
 CREATE INDEX trained_flats_camera ON trained_flats (camera_id, filter_name);
 
+-- Sensor characterizations (SensorCharacterizationStore): what a Sensor Characterization session measured of one operating
+-- point of a camera (its conversion gain, read noise, full well, dark current, and linearity), one row per operating point,
+-- replaced when the point is measured again. The temperature is not part of the point: the result states it.
+CREATE TABLE sensor_characterizations (
+	-- Id of the row.
+	characterization_id TEXT PRIMARY KEY,
+	-- Equipment of the camera; its deletion removes its characterizations.
+	camera_id TEXT NOT NULL REFERENCES equipment (equipment_id) ON DELETE CASCADE,
+	-- Gain and offset settings of the camera, in its units; NULL when the camera has no such control.
+	gain REAL,
+	offset REAL,
+	-- Readout mode of the camera; NULL when it has none.
+	readout_mode TEXT,
+	-- Binning of the frames.
+	bin_x INTEGER NOT NULL CHECK (bin_x >= 1),
+	bin_y INTEGER NOT NULL CHECK (bin_y >= 1),
+	-- Mean sensor temperature of the frames, °C; NULL when the camera reported none.
+	temperature REAL,
+	-- SensorCharacterization of the toolkit (JSON): the operating point, the results of each mono or CFA plane, the
+	-- acquisition, and the diagnostics.
+	result TEXT NOT NULL CHECK (json_valid(result)),
+	-- When it was measured, Unix milliseconds (UTC).
+	measured_at INTEGER NOT NULL
+) STRICT;
+
+CREATE UNIQUE INDEX sensor_characterizations_point ON sensor_characterizations (camera_id, coalesce(gain, -1), coalesce(offset, -1), coalesce(readout_mode, ''), bin_x, bin_y);
+
 -- Learned senses of camera rotators (RotatorSenseStore): how an image turns per mechanical degree of a rotator, one row
 -- per kind, camera and rotator, and reverse switch, learned only from a check that passed and replaced when learned
 -- again. positionAngle is the sky position angle of the image top of a main camera (Target Centering); guideImage is

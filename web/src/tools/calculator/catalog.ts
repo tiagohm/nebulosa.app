@@ -3,10 +3,10 @@
 // of its own. Only implemented calculators are listed.
 
 // Category of calculators.
-export type CalculatorCategory = 'optics' | 'sampling' | 'exposure' | 'visual' | 'atmosphere'
+export type CalculatorCategory = 'optics' | 'sampling' | 'exposure' | 'signal' | 'visual' | 'atmosphere'
 
 // Stable id of a calculator.
-export type CalculatorId = 'imaging-setup' | 'mosaic' | 'sampling' | 'diffraction' | 'exposure-planner' | 'star-trailing' | 'eyepiece' | 'aperture-comparison' | 'airmass' | 'dew'
+export type CalculatorId = 'imaging-setup' | 'mosaic' | 'sampling' | 'diffraction' | 'exposure-planner' | 'star-trailing' | 'snr' | 'dynamic-range' | 'saturation-time' | 'sky-limited-exposure' | 'eyepiece' | 'aperture-comparison' | 'airmass' | 'dew'
 
 // Definition of a calculator.
 export interface CalculatorDefinition {
@@ -25,6 +25,7 @@ export const CATEGORY_LABELS: Readonly<Record<CalculatorCategory, string>> = {
 	optics: 'Optics & Field of View',
 	sampling: 'Sampling & Focus',
 	exposure: 'Exposure & Integration',
+	signal: 'Camera & Signal',
 	visual: 'Visual Observation',
 	atmosphere: 'Atmosphere & Conditions',
 }
@@ -37,6 +38,10 @@ export const CALCULATORS: readonly CalculatorDefinition[] = [
 	{ id: 'diffraction', label: 'Diffraction & Focus', category: 'sampling', description: 'Airy disk and critical focus zone of a focal ratio.' },
 	{ id: 'exposure-planner', label: 'Exposure Planner', category: 'exposure', description: 'Total integration or frames needed, with the idealized gain of stacking.' },
 	{ id: 'star-trailing', label: 'Star Trailing', category: 'exposure', description: 'Sidereal drift of an untracked star and the longest exposure within a trail budget.' },
+	{ id: 'snr', label: 'Signal-to-Noise Ratio', category: 'signal', description: 'SNR of one exposure from its signal, sky background, dark current, and read noise, with what each adds to the noise.' },
+	{ id: 'dynamic-range', label: 'Dynamic Range', category: 'signal', description: 'Range of a sensor between its full well and its read noise, as a ratio, in stops, and in decibels.' },
+	{ id: 'saturation-time', label: 'Saturation Time', category: 'signal', description: 'Exposure that fills the full well at the rate of the brightest pixel.' },
+	{ id: 'sky-limited-exposure', label: 'Sky-Limited Exposure', category: 'signal', description: 'Exposure from which the sky noise swamps the read noise, from a sky rate or the background of a frame.' },
 	{ id: 'eyepiece', label: 'Eyepiece & Telescope', category: 'visual', description: 'Magnification, exit pupil, true field, and resolving limits of an eyepiece.' },
 	{ id: 'aperture-comparison', label: 'Aperture Comparison', category: 'visual', description: 'Light grasp of two apertures, clear and with their central obstructions.' },
 	{ id: 'airmass', label: 'Airmass & Visibility Effects', category: 'atmosphere', description: 'Airmass, extinction, and refraction at an altitude.' },

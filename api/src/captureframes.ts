@@ -98,7 +98,7 @@ export type CaptureFrameAvailability = 'memory' | 'file' | 'saving' | 'unavailab
 // - flatWizard: a Flat Wizard session, a trial or a final frame; saved once its final frame was accepted and published.
 // - darkLibraryWizard: a Dark Library Wizard session, one frame per attempt; saved once it was accepted and published.
 // - guiding: a guiding session, the newest guide frame previewed; never saved.
-export type CaptureFrameOrigin = 'capture' | 'autofocus' | 'tppa' | 'ipolar' | 'mountPointing' | 'targetCentering' | 'darv' | 'flatWizard' | 'darkLibraryWizard' | 'guiding'
+export type CaptureFrameOrigin = 'capture' | 'autofocus' | 'tppa' | 'ipolar' | 'mountPointing' | 'targetCentering' | 'darv' | 'flatWizard' | 'darkLibraryWizard' | 'sensorCharacterization' | 'guiding'
 
 // Why a frame cannot be opened:
 // - expired: it was only previewed and its document was closed.

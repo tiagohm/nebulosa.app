@@ -7,7 +7,7 @@ import bunTailwindPlugin from './tailwind.plugin'
 // directory of the build (app/), and the workers are embedded outside of it, under a path nothing finds.
 const ROOT = join(import.meta.dir, '..')
 
-// Image, star detection, star profile, streak detection, DARV analysis, Flat Wizard measurement, Dark Library Wizard measurement, Calibration Library integration, master dark subtraction, Live Stacking, Image Stacking, guide frame, mount pointing fit, solar eclipse map, SPICE kernel integration, and built-in plate solving workers, bundled as extra entry points so
+// Image, star detection, star profile, streak detection, DARV analysis, Flat Wizard measurement, Dark Library Wizard measurement, Sensor Characterization analysis, Calibration Library integration, master dark subtraction, Live Stacking, Image Stacking, guide frame, mount pointing fit, solar eclipse map, SPICE kernel integration, and built-in plate solving workers, bundled as extra entry points so
 // the executable embeds them transpiled with their imports. Inside the executable a worker is only found by its
 // path relative to the embedded root, never through `new URL(..., import.meta.url)`, which points at the
 // executable itself.
@@ -18,6 +18,7 @@ const STREAK_WORKER = join(ROOT, 'api/src/streaks.worker.ts')
 const DARV_WORKER = join(ROOT, 'api/src/darv.worker.ts')
 const FLATWIZARD_WORKER = join(ROOT, 'api/src/flatwizard.worker.ts')
 const DARKLIBRARY_WORKER = join(ROOT, 'api/src/darklibrarywizard.worker.ts')
+const SENSORCHARACTERIZATION_WORKER = join(ROOT, 'api/src/sensorcharacterization.worker.ts')
 const CALIBRATION_WORKER = join(ROOT, 'api/src/calibrationlibrary.worker.ts')
 const CALIBRATIONDARK_WORKER = join(ROOT, 'api/src/calibrationdark.worker.ts')
 const IMAGESTACKING_WORKER = join(ROOT, 'api/src/imagestacking.worker.ts')
@@ -62,6 +63,7 @@ await build({
 		DARV_WORKER,
 		FLATWIZARD_WORKER,
 		DARKLIBRARY_WORKER,
+		SENSORCHARACTERIZATION_WORKER,
 		CALIBRATION_WORKER,
 		CALIBRATIONDARK_WORKER,
 		IMAGESTACKING_WORKER,
@@ -95,6 +97,7 @@ await build({
 		'process.env.NEBULOSA_SPICEKERNELS_WORKER': embeddedPath(SPICEKERNELS_WORKER),
 		'process.env.NEBULOSA_FLATWIZARD_WORKER': embeddedPath(FLATWIZARD_WORKER),
 		'process.env.NEBULOSA_DARKLIBRARY_WORKER': embeddedPath(DARKLIBRARY_WORKER),
+		'process.env.NEBULOSA_SENSORCHARACTERIZATION_WORKER': embeddedPath(SENSORCHARACTERIZATION_WORKER),
 		'process.env.NEBULOSA_CALIBRATION_WORKER': embeddedPath(CALIBRATION_WORKER),
 		'process.env.NEBULOSA_CALIBRATIONDARK_WORKER': embeddedPath(CALIBRATIONDARK_WORKER),
 		'process.env.NEBULOSA_IMAGESTACKING_WORKER': embeddedPath(IMAGESTACKING_WORKER),

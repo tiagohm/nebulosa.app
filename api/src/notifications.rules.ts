@@ -22,6 +22,7 @@ import type { MountPointingSessionSummary } from './mountpointing.sessions'
 import type { DeviceNameResolver } from './operationhistory'
 import type { OperationDevice, OperationKind, OperationRecord } from './operations'
 import type { SafetyStepKind, SafetyTransition } from './safety'
+import type { SensorCharacterizationSessionSummary } from './sensorcharacterization'
 import type { SequencerNoticeKind } from './sequencer.runner'
 import type { SpiceKernelJob } from './spicekernels.jobs'
 import type { TargetCenteringSessionSummary } from './targetcentering'
@@ -43,7 +44,7 @@ import type { ServerEvent } from './websocket'
 export type NotificationLevel = 'info' | 'success' | 'warning' | 'error'
 
 // Camera tool a notification can open, named as the Images workspace names it.
-export type NotificationCameraTool = 'camera-acquisition' | 'live-stacking' | 'auto-focus' | 'guiding' | 'tppa' | 'ipolar' | 'pointing-model-builder' | 'target-centering' | 'darv' | 'flat-wizard' | 'dark-library-wizard'
+export type NotificationCameraTool = 'camera-acquisition' | 'live-stacking' | 'auto-focus' | 'guiding' | 'tppa' | 'ipolar' | 'pointing-model-builder' | 'target-centering' | 'darv' | 'flat-wizard' | 'dark-library-wizard' | 'sensor-characterization'
 
 // Context a notification can open in the UI; opening it never commands a device.
 export type NotificationTarget =
@@ -80,7 +81,7 @@ export type NotificationTarget =
 
 // What a notification is about.
 export interface NotificationSource {
-	// Service that reported the occurrence: connection, capture, liveStacking, autofocus, tppa, ipolar, mountPointing, targetCentering, flatWizard, darkLibraryWizard, calibrationLibrary, spiceKernels, guiding, darv, meridianFlip (the Monitor and the Executor), safety, weather, mountLimits, domeSlaving, focusCompensation, matchedFlats, sequencer, campaign, operation, or indi (a global message of an INDI server).
+	// Service that reported the occurrence: connection, capture, liveStacking, autofocus, tppa, ipolar, mountPointing, targetCentering, flatWizard, darkLibraryWizard, sensorCharacterization, calibrationLibrary, spiceKernels, guiding, darv, meridianFlip (the Monitor and the Executor), safety, weather, mountLimits, domeSlaving, focusCompensation, matchedFlats, sequencer, campaign, operation, or indi (a global message of an INDI server).
 	readonly kind: string
 	// Id of the connection involved; absent for an application-wide notification.
 	readonly connectionId?: string
@@ -317,6 +318,8 @@ export class NotificationClassifier {
 				return this.#matchedFlats(event.session)
 			case 'darkLibraryWizard:updated':
 				return this.#darkLibraryWizard(event.session)
+			case 'sensorCharacterization:updated':
+				return this.#sensorCharacterization(event.session)
 			case 'calibrationLibrary:jobUpdated':
 				return this.#calibrationJob(event.job)
 			case 'spiceKernels:jobUpdated':
@@ -774,6 +777,25 @@ export class NotificationClassifier {
 			return [{ key: `targetCentering:${sessionId}`, level: 'warning', code: 'targetCentering.guidingNotRestored', title: 'Guiding not restored', message: `The position of ${mountName} was verified, but guiding was not restored.`, source, target }]
 		if (state === 'completed' && positionVerified) return [{ key: `targetCentering:${sessionId}`, level: 'success', code: 'targetCentering.completed', title: 'Target Centering completed', message: `The position of ${mountName} was verified.`, source, target }]
 		return []
+	}
+
+	// Reports a Sensor Characterization waiting for the operator, leaving a device in an unintended state, and its outcome.
+	#sensorCharacterization(session: SensorCharacterizationSessionSummary): NotificationDraft[] {
+		const { sessionId, camera, cameraName, state, pending, reason, cleanupWarnings, lowConfidence } = session
+		const source = this.#source('sensorCharacterization', camera.connectionId, camera.deviceId, session.operationId, sessionId)
+		const target = cameraTool(camera.connectionId, camera.deviceId, 'sensor-characterization')
+		const drafts: NotificationDraft[] = []
+
+		if (pending)
+			drafts.push({ key: `sensor.step:${pending.stepId}`, level: 'warning', code: 'sensorCharacterization.actionRequired', title: 'Sensor Characterization needs you', message: `${pending.message.replace(/, then continue\.$/, '')} for ${cameraName}, and continue in the Sensor Characterization.`, source, target })
+		if (cleanupWarnings.length > 0)
+			drafts.push({ key: `sensor.cleanup:${sessionId}`, level: 'warning', code: 'sensorCharacterization.cleanupWarning', title: 'Sensor Characterization left a device changed', message: `Check the panel and the cover of ${cameraName}: the Sensor Characterization could not restore them.`, source, target })
+
+		if (state === 'completed') drafts.push({ key: `sensor:${sessionId}`, level: 'success', code: 'sensorCharacterization.completed', title: 'Sensor Characterization completed', message: `${cameraName} was characterized${lowConfidence ? ', with low confidence in part of the result' : ''}.`, source, target })
+		else if (state === 'failed' && !this.#quiet(camera.connectionId, reason))
+			drafts.push({ key: `sensor:${sessionId}`, level: 'error', code: 'sensorCharacterization.failed', title: 'Sensor Characterization failed', message: `Sensor Characterization of ${cameraName} failed: ${failureText(reason, session.error)}.`, source, target })
+
+		return drafts
 	}
 
 	// Reports a Dark Library Wizard waiting for the operator, leaving a device in an unintended state, and its outcome.

@@ -119,6 +119,7 @@ const ORIGIN_LABELS: Readonly<Record<CaptureFrameOrigin, string>> = {
 	darv: 'DARV',
 	flatWizard: 'Flat Wizard',
 	darkLibraryWizard: 'Dark Library Wizard',
+	sensorCharacterization: 'Sensor Characterization',
 	guiding: 'Guiding',
 }
 

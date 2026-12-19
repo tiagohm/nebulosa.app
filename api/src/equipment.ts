@@ -788,6 +788,9 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 			for (const column of ['focuser_id', 'wheel_id']) db.query(`UPDATE autofocus_runs SET ${column} = ? WHERE ${column} = ?`).run(into, id)
 			// A configuration both records trained holds two values until its next training replaces them with one.
 			for (const column of ['camera_id', 'panel_id']) db.query(`UPDATE trained_flats SET ${column} = ? WHERE ${column} = ?`).run(into, id)
+			// An operating point both measured keeps the characterization of the equipment merged into.
+			db.query('UPDATE OR IGNORE sensor_characterizations SET camera_id = ? WHERE camera_id = ?').run(into, id)
+			db.query('DELETE FROM sensor_characterizations WHERE camera_id = ?').run(id)
 			db.query('UPDATE guiding_calibrations SET equipment_key = replace(equipment_key, ?, ?) WHERE instr(equipment_key, ?) > 0').run(id, into, id)
 			db.query('UPDATE operation_runs SET devices = replace(devices, ?, ?) WHERE instr(devices, ?) > 0').run(id, into, id)
 			db.query('UPDATE OR IGNORE rotator_senses SET equipment_key = replace(equipment_key, ?, ?) WHERE instr(equipment_key, ?) > 0').run(id, into, id)

@@ -698,9 +698,23 @@ describe('interruption of an operation', () => {
 		const control = newControlRuntime()
 		control.watched = ['A']
 		Object.assign(control.states, states)
-		return { link: 'online', control, captures: empty, guiding: empty, autoFocus: empty, tppa: empty, ipolar: empty, darv: empty, flatWizard: empty, matchedFlats: empty, darkLibraryWizard: empty, targetCentering: empty, mountPointing: empty, domeSlaving: { slavings: {} } } as Parameters<
-			typeof operationInterruption
-		>[1]
+		return {
+			link: 'online',
+			control,
+			captures: empty,
+			guiding: empty,
+			autoFocus: empty,
+			tppa: empty,
+			ipolar: empty,
+			darv: empty,
+			flatWizard: empty,
+			matchedFlats: empty,
+			darkLibraryWizard: empty,
+			sensorCharacterization: empty,
+			targetCentering: empty,
+			mountPointing: empty,
+			domeSlaving: { slavings: {} },
+		} as Parameters<typeof operationInterruption>[1]
 	}
 
 	test('a motion stops its device, when the driver reports it can', () => {

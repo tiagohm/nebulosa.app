@@ -27,7 +27,7 @@ describe('tool registry', () => {
 		expect([...new Set(sections)]).toEqual(['align', 'capture', 'calibrate'])
 		expect(sections).toEqual(sections.toSorted((a, b) => ['align', 'capture', 'calibrate'].indexOf(a) - ['align', 'capture', 'calibrate'].indexOf(b)))
 		expect(camera.filter((id) => imageToolSection(id) === 'align')).toEqual(['darv', 'tppa', 'ipolar', 'pointing-model-builder'])
-		expect(camera.filter((id) => imageToolSection(id) === 'calibrate')).toEqual(['flat-wizard', 'dark-library-wizard'])
+		expect(camera.filter((id) => imageToolSection(id) === 'calibrate')).toEqual(['flat-wizard', 'dark-library-wizard', 'sensor-characterization'])
 	})
 
 	test('every tool with a panel can be selected', () => {

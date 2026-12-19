@@ -103,6 +103,9 @@ import { SatelliteStore } from './satellites.store'
 import { SatelliteSync } from './satellites.sync'
 import { createSaturnRoutes, SaturnPlannerService } from './saturn'
 import { MasterSecretKey, systemSecretStorage } from './secret'
+import { createSensorCharacterizationRoutes, SensorCharacterizationSessions } from './sensorcharacterization'
+import { SensorCharacterizationAnalyzer } from './sensorcharacterization.analysis'
+import { SensorCharacterizationStore } from './sensorcharacterization.store'
 import { createSequencerRoutes, SequencerService } from './sequencer'
 import { SequencerPlanStore, SequencerRunStore } from './sequencer.store'
 import { annotationSky, createSkyApiRoutes, minorBodies, skyCatalog, skyLocator, spiceKernels, ssdRequests } from './sky'
@@ -1090,6 +1093,22 @@ export type {
 	DarkLibraryWizardState,
 } from './darklibrarywizard'
 export type {
+	SensorCharacterizationCaptureSettings,
+	SensorCharacterizationContinueRequest,
+	SensorCharacterizationErrorCode,
+	SensorCharacterizationEvent,
+	SensorCharacterizationPendingStep,
+	SensorCharacterizationRequest,
+	SensorCharacterizationSessionSummary,
+	SensorCharacterizationSnapshot,
+	SensorCharacterizationStartResponse,
+	SensorCharacterizationState,
+	SensorFlatLevelRun,
+	SensorLightSource,
+} from './sensorcharacterization'
+export type { SensorCharacterizationRecord, SensorOperatingPointKey } from './sensorcharacterization.store'
+export type { SensorCharacterization, SensorDiagnostic, SensorPlaneCharacterization } from 'nebulosa/src/imaging/analysis/sensor/characterization'
+export type {
 	MatchedFlatsAdmission,
 	MatchedFlatsAdmitted,
 	MatchedFlatsConfigurationRequest,
@@ -1724,6 +1743,28 @@ const darkLibraryWizard = new DarkLibraryWizardSessions(
 	equipment,
 )
 
+// Sensor Characterization sessions of the cameras of the open connections: bias, flat, and dark frames of one operating
+// point taken with the capturer of the captures, the panels and covers driven with the commanders of their commands, the
+// frames characterized on a worker of their own, and the results kept per camera equipment.
+const sensorCharacterizationAnalyzer = new SensorCharacterizationAnalyzer()
+
+const sensorCharacterization = new SensorCharacterizationSessions(
+	connections.devices,
+	(id) => connections.client(id),
+	operations,
+	captures.capturer,
+	cameraCooling,
+	flatPanels.commander,
+	covers.commander,
+	images,
+	captureFrames,
+	sensorCharacterizationAnalyzer,
+	new SensorCharacterizationStore(database),
+	publish,
+	undefined,
+	equipment,
+)
+
 // Target Centering sessions of the cameras of the open connections, sending the first slew through the mount commands, so a
 // model in force corrects it once, correcting with their commander from what the plate solving service measures, and taking
 // their frames with the capturer of the captures.
@@ -1910,6 +1951,7 @@ const RESOURCES: readonly Disposable[] = [
 	calibrationLibrary,
 	guiding,
 	darkLibraryWizardAnalyzer,
+	sensorCharacterizationAnalyzer,
 	flatWizardAnalyzer,
 	darvAnalyzer,
 	pointingModelFitter,
@@ -2122,6 +2164,7 @@ export const routes = {
 	...createFlatWizardRoutes(flatWizard),
 	...createMatchedFlatsRoutes(matchedFlats),
 	...createDarkLibraryWizardRoutes(darkLibraryWizard),
+	...createSensorCharacterizationRoutes(sensorCharacterization),
 	...createCalibrationLibraryRoutes(calibrationLibrary),
 	...createImageStackingRoutes(imageStacking),
 	...createLiveStackingRoutes(liveStacking),

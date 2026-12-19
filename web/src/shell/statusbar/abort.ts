@@ -6,6 +6,7 @@ import { type FlatWizardRuntime, stopFlatWizard } from '../../camera/flatwizard'
 import { type GuidingRuntime, stopGuidingSession } from '../../camera/guiding'
 import { type IPolarRuntime, stopIPolar } from '../../camera/ipolar'
 import { type MatchedFlatsMirror, stopMatchedFlats } from '../../camera/matchedflats'
+import { type SensorCharacterizationRuntime, stopSensorCharacterization } from '../../camera/sensorcharacterization'
 import { stopTargetCentering, type TargetCenteringRuntime } from '../../camera/targetcentering'
 import { stopTppa, type TppaRuntime } from '../../camera/tppa'
 import type { ConnectionState } from '../../connection/connection'
@@ -71,6 +72,7 @@ export interface OperationAbortStores extends MountAbortStores {
 	readonly flatWizard: FlatWizardRuntime
 	readonly matchedFlats: MatchedFlatsMirror
 	readonly darkLibraryWizard: DarkLibraryWizardRuntime
+	readonly sensorCharacterization: SensorCharacterizationRuntime
 	readonly targetCentering: TargetCenteringRuntime
 	readonly mountPointing: MountPointingRuntime
 	// Domes Nebulosa turns with their mount.
@@ -131,6 +133,9 @@ async function interrupt(interruption: Interruption, stores: OperationAbortStore
 		case 'darkLibraryWizard':
 			await stopDarkLibraryWizard(stores.darkLibraryWizard, session, request)
 			return stores.darkLibraryWizard.errors[key]
+		case 'sensorCharacterization':
+			await stopSensorCharacterization(stores.sensorCharacterization, session, request)
+			return stores.sensorCharacterization.errors[key]
 		case 'targetCentering':
 			await stopTargetCentering(stores.targetCentering, session, request)
 			return stores.targetCentering.errors[key]

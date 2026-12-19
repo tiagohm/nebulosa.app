@@ -20,7 +20,7 @@ import { type FrameMeasurement, FrameMetricsAnalyzer, type FrameMetrics, type Fr
 //
 // The latest samples of each camera, with the counters, stay in memory for the graph of the camera tab and for the
 // services that will act on them; every sample is also kept with the record of its frame (captureframes.ts), which a saved
-// frame keeps across restarts. Nothing is ever plate-solved here.
+// frame keeps across restarts, together with the thumbnail its measurement made. Nothing is ever plate-solved here.
 
 // Samples kept per camera, the newest ones.
 export const MAX_FRAME_METRICS_SAMPLES = 500
@@ -289,8 +289,8 @@ export class FrameMetricsService implements Disposable {
 		}
 	}
 
-	// Keeps the sample of a measured frame, records it with the frame, and publishes it.
-	#record(camera: CameraMetrics, frame: CapturedFrame, { metrics, filter }: FrameMeasurement) {
+	// Keeps the sample of a measured frame, records it with the frame, its thumbnail included, and publishes it.
+	#record(camera: CameraMetrics, frame: CapturedFrame, { metrics, filter, thumbnail }: FrameMeasurement) {
 		const { frameId, sessionId, generation, connectionId, deviceId, time, request } = frame
 		const sample: FrameMetricsSample = { frameId, sessionId, generation, connectionId, deviceId, time, exposure: request.exposureTime, ...(filter && { filter }), metrics }
 		camera.samples.push(sample)
@@ -298,7 +298,7 @@ export class FrameMetricsService implements Disposable {
 		camera.counters = { ...camera.counters, measured: camera.counters.measured + 1 }
 
 		try {
-			this.frames.measured(frameId, metrics)
+			this.frames.measured(frameId, metrics, thumbnail)
 		} catch (error) {
 			console.warn('frame metrics: a measurement could not be recorded with its frame', error)
 		}

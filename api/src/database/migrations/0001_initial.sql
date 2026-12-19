@@ -355,6 +355,16 @@ CREATE INDEX capture_frames_lights ON capture_frames (camera_id, frame_type, tim
 CREATE INDEX capture_frames_device ON capture_frames (connection_id, device_id, sequence);
 CREATE INDEX capture_frames_path ON capture_frames (path);
 
+-- Thumbnails of saved frames (CaptureFrameRegistry): the small JPEG Frame Metrics made when it measured a frame, for
+-- appearance only, deleted with the frame. Only the newest frames of each camera keep theirs; the camera is the one of
+-- the row of the frame, so it follows an equipment merge.
+CREATE TABLE capture_frame_thumbnails (
+	-- Frame the thumbnail is of.
+	frame_id TEXT PRIMARY KEY REFERENCES capture_frames (frame_id) ON DELETE CASCADE,
+	-- JPEG bytes, at most THUMBNAIL_SIZE pixels on the longest side.
+	jpeg BLOB NOT NULL
+) STRICT;
+
 -- Device operations of the server (OperationRecorder): when each started and how it ended, for 90 days and at most
 -- 10000 rows. An operation still running when the server stopped is interrupted. Never the error text, which may hold
 -- server paths.

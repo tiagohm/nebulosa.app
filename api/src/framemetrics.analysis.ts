@@ -1,5 +1,9 @@
+import { writeImageToFormat } from 'nebulosa/src/imaging/model/image'
 import type { DigitalImage, Image } from 'nebulosa/src/imaging/model/types'
 import { calibrationMasterImage } from 'nebulosa/src/imaging/processing/calibration'
+import { downsample } from 'nebulosa/src/imaging/processing/geometry'
+import { stf } from 'nebulosa/src/imaging/processing/stf'
+import { autoStf } from 'nebulosa/src/imaging/processing/stf.presets'
 import { measureSubframeQuality, type SubframeQualityMetrics } from 'nebulosa/src/imaging/processing/subframe.selector'
 import { type DetectedStar, detectStars } from 'nebulosa/src/imaging/stars/detector'
 import { textKeyword } from 'nebulosa/src/io/formats/fits/util'
@@ -13,9 +17,9 @@ import { runPooledWorkerJob, WorkerPool } from './workerjob'
 // (`framemetrics.worker.ts`): the frame is read in digital numbers from its file or from the bytes the driver sent,
 // normalized to the full scale of its sample format, and measured with the toolkit's star detector and subframe quality
 // metrics. Live Stacking detects the stars of its frames with detectFrameStars too, so a frame it takes without masters is
-// measured exactly as here and its aggregates (frameMetricsOf) stand for this measurement. Only the aggregates leave the
-// worker, so the main thread never holds the pixels. Sizes are pixels of the frame; background and noise are fractions of
-// its full scale.
+// measured exactly as here and its aggregates (frameMetricsOf) stand for this measurement. The same pass makes a small JPEG
+// thumbnail of the frame, for appearance only. Only the aggregates and the thumbnail leave the worker, so the main thread
+// never holds the pixels. Sizes are pixels of the frame; background and noise are fractions of its full scale.
 
 // Most stars detected in a frame, the toolkit's default.
 const DETECTED_STARS = 500
@@ -25,6 +29,13 @@ const DETECTION_MIN_SNR = 5
 
 // Time a measurement may run, in milliseconds, before its worker is terminated.
 export const MEASUREMENT_TIMEOUT = 60000
+
+// Longest side of a thumbnail, in pixels: a frame is reduced by the smallest integer factor that brings it to this size or
+// below, enough for the cards of the frame strip of a camera tab at twice their size.
+export const THUMBNAIL_SIZE = 192
+
+// JPEG quality of a thumbnail, 0 to 100: a few kilobytes for an image that is only looked at.
+const THUMBNAIL_QUALITY = 70
 
 // Aggregates of a light frame. A median that cannot be measured, such as without stars, is absent.
 export interface FrameMetrics {
@@ -44,12 +55,14 @@ export interface FrameMetrics {
 	readonly noise: number
 }
 
-// What a worker measures: the frame and the filter its header names, if any.
+// What a worker measures: the frame, the filter its header names, if any, and its thumbnail.
 export interface FrameMeasurement {
 	// Aggregates of the frame.
 	readonly metrics: FrameMetrics
 	// Filter named by the FILTER keyword of the header; absent when it names none.
 	readonly filter?: string
+	// JPEG thumbnail of the frame (frameThumbnail); absent when it could not be made, or for a measurement Live Stacking gave.
+	readonly thumbnail?: Uint8Array<ArrayBuffer>
 }
 
 // Where the frame of a measurement is read from: its saved file, or the bytes of a frame that was not saved.
@@ -102,14 +115,38 @@ export function frameMetricsOf(stars: number, quality: SubframeQualityMetrics): 
 	}
 }
 
+// Returns the JPEG thumbnail of a frame normalized to its full scale, which is not modified: the frame reduced by an area
+// average to at most THUMBNAIL_SIZE pixels on its longest side, a raw CFA mosaic by an even factor so that whole Bayer
+// cells average into a mono luminance, then auto stretched with one curve linked across its channels. For appearance only:
+// nothing measures it.
+export function frameThumbnail(image: Image): Uint8Array<ArrayBuffer> {
+	const { width, height, bayer } = image.metadata
+	let factor = Math.max(1, Math.ceil(Math.max(width, height) / THUMBNAIL_SIZE))
+	if (bayer !== undefined) factor += factor & 1
+	const thumbnail = downsample(image, Math.min(factor, width, height))
+	const [midtone, shadow, highlight] = autoStf(thumbnail)
+	stf(thumbnail, midtone, shadow, highlight)
+	const jpeg = writeImageToFormat(thumbnail, 'jpeg', { jpeg: { quality: THUMBNAIL_QUALITY } })!
+	return jpeg.byteOffset === 0 && jpeg.byteLength === jpeg.buffer.byteLength ? new Uint8Array(jpeg.buffer as ArrayBuffer) : new Uint8Array(jpeg)
+}
+
 // Measures a light frame read in digital numbers: the image normalized to the full scale of its sample format, its stars
-// detected, and the medians of their measures.
+// detected, the medians of their measures, and its thumbnail. A thumbnail that cannot be made is left out, and never fails
+// the measurement.
 export function measureFrame(light: DigitalImage): FrameMeasurement {
 	const image = calibrationMasterImage(light, digitalFullScale(light.metadata.bitpix))
 	const stars = detectFrameStars(image)
 	const metrics = frameMetricsOf(stars.length, measureSubframeQuality({ image, stars }))
 	const filter = textKeyword(light.header, 'FILTER').trim()
-	return filter ? { metrics, filter } : { metrics }
+	let thumbnail: Uint8Array<ArrayBuffer> | undefined
+
+	try {
+		thumbnail = frameThumbnail(image)
+	} catch (error) {
+		console.warn('frame metrics: the thumbnail of a frame could not be made', error)
+	}
+
+	return { metrics, ...(filter && { filter }), ...(thumbnail && { thumbnail }) }
 }
 
 // Reads the frame of a source in digital numbers and measures it. Throws when it holds no readable image.

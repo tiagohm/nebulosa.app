@@ -3,12 +3,13 @@ import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
+import { Bitpix } from 'nebulosa/src/io/formats/fits/fits'
 import { type CaptureFrameEvent, CaptureFrameRegistry } from './captureframes'
 import { CameraCaptures, type CapturedFrame, type CaptureEvent, type CaptureFrameSink, type CaptureRequest, type CaptureStartRequest } from './captures'
 import { ConnectionManager } from './connection'
 import { AppDatabase } from './database'
 import { type FrameMeasurer, type FrameMetricsEvent, FrameMetricsService } from './framemetrics'
-import type { FrameMeasurement, FrameSource } from './framemetrics.analysis'
+import { type FrameMeasurement, type FrameSource, frameThumbnail } from './framemetrics.analysis'
 import { ImageStore } from './images'
 import { OperationRegistry } from './operations'
 
@@ -213,7 +214,53 @@ test('the saved frames of a capture are measured on a worker and keep their metr
 	await waitUntil(() => frameEvents.some((event) => event.type === 'captureFrame:updated' && event.frame.frameId === frameId && event.frame.metrics !== undefined))
 	const row = database.db.query<{ metrics: string | null }, [string]>('SELECT metrics FROM capture_frames WHERE frame_id = ?').get(frameId)
 	expect(JSON.parse(row!.metrics!)).toMatchObject({ stars: expect.any(Number), hfd: expect.any(Number) })
+	expect(frameEvents.findLast((event) => event.type === 'captureFrame:updated' && event.frame.frameId === frameId)).toMatchObject({ frame: { thumbnail: true } })
+	const thumbnail = database.db.query<{ jpeg: Uint8Array }, [string]>('SELECT jpeg FROM capture_frame_thumbnails WHERE frame_id = ?').get(frameId)
+	expect(jpegSize(thumbnail!.jpeg)).toEqual({ width: 170, height: 170, components: 1 })
 }, 90000)
+
+// Size and components of a baseline JPEG, read from its start-of-frame marker.
+function jpegSize(jpeg: Uint8Array) {
+	for (let i = 2; i + 9 < jpeg.length;) {
+		if (jpeg[i] !== 0xff) throw new Error('not a JPEG marker')
+		const marker = jpeg[i + 1]
+		const length = (jpeg[i + 2] << 8) | jpeg[i + 3]
+		if (marker >= 0xc0 && marker <= 0xc2) return { height: (jpeg[i + 5] << 8) | jpeg[i + 6], width: (jpeg[i + 7] << 8) | jpeg[i + 8], components: jpeg[i + 9] }
+		i += 2 + length
+	}
+
+	throw new Error('no start of frame')
+}
+
+// Normalized mono frame of a sky background with faint noise and Gaussian stars, deterministic.
+function syntheticFrame(width: number, height: number, bayer?: 'RGGB') {
+	const raw = new Float32Array(width * height)
+	let seed = 1
+	const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
+	for (let i = 0; i < raw.length; i++) raw[i] = 0.05 + (random() + random() + random() - 1.5) * 0.004
+
+	for (let star = 0; star < 300; star++) {
+		const cx = random() * width
+		const cy = random() * height
+		const peak = random() * 0.5
+		for (let y = Math.max(0, Math.floor(cy - 8)); y < Math.min(height, cy + 8); y++) for (let x = Math.max(0, Math.floor(cx - 8)); x < Math.min(width, cx + 8); x++) raw[y * width + x] += peak * Math.exp(-((x - cx) ** 2 + (y - cy) ** 2) / 8)
+	}
+
+	return { header: { NAXIS: 2 }, metadata: { width, height, channels: 1, stride: width, pixelCount: width * height, strideInBytes: width * 4, pixelSizeInBytes: 4, bitpix: Bitpix.FLOAT, bayer }, raw }
+}
+
+test('the thumbnail of a large frame is a small JPEG at most THUMBNAIL_SIZE pixels long, a CFA one reduced by whole cells', () => {
+	const mono = frameThumbnail(syntheticFrame(4000, 3000))
+	expect(mono.byteLength).toBeLessThan(16 * 1024)
+	// ceil(4000 / THUMBNAIL_SIZE) = 21: 190 x 142.
+	expect(jpegSize(mono)).toEqual({ width: 190, height: 142, components: 1 })
+
+	// An even factor, 22: 181 x 136.
+	expect(jpegSize(frameThumbnail(syntheticFrame(4000, 3000, 'RGGB')))).toEqual({ width: 181, height: 136, components: 1 })
+	// A small frame keeps its size, and a small CFA one is still reduced by whole cells.
+	expect(jpegSize(frameThumbnail(syntheticFrame(120, 80)))).toEqual({ width: 120, height: 80, components: 1 })
+	expect(jpegSize(frameThumbnail(syntheticFrame(120, 80, 'RGGB')))).toEqual({ width: 60, height: 40, components: 1 })
+})
 
 test('a preview-only capture is measured from its bytes, and one that does not ask is never measured', async () => {
 	const { id, cameraId, captures, events, ended } = await simulator()

@@ -3,7 +3,7 @@
 Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 Capture frames are the frames every camera operation takes, indexed by physical camera, and the camera tabs of the Images workspace that show them.
-`CaptureFrameRegistry` (`api/src/captureframes.ts`) records each frame, its origin operation, its storage state, the latest frame of each camera, and the history of saved frames, without holding pixels.
+`CaptureFrameRegistry` (`api/src/captureframes.ts`) records each frame, its origin operation, its storage state, the latest frame of each camera, and the history of saved frames, without holding pixels beyond the thumbnails of measured saved frames.
 Camera Acquisition (`api/src/captures.ts`) also feeds the frame sinks with each of its light frames and dithers between them (`api/src/dithering.ts`).
 The camera tabs (`web/src/images/cameratabs.ts`, `web/src/images/captureframes.ts`, `web/src/images/CaptureFramesCarousel.tsx`) show one frame of a camera at a time.
 
@@ -19,7 +19,7 @@ The registry gives every camera one place for its frames, keeps them reachable a
 - The analyses and tools of Images run on the frame a camera tab shows; only the operator holds it, so a tab following the latest frame moves on while an analysis of an earlier frame runs.
 - The focus and solve frames of a camera, shared by the tools of each role, take the camera settings of Camera Acquisition but the gain, offset, binning, and readout mode their role overrides, which the Acquisition section of those tools edits; the subframe is always Camera Acquisition's.
 - [Live Stacking](live-stacking.md) receives Camera Acquisition frames through a frame sink and shows its stacks in the camera tab.
-- [Frame Metrics](frame-metrics.md) receives them through another frame sink, and the record of a frame keeps what it measured.
+- [Frame Metrics](frame-metrics.md) receives them through another frame sink, and the record of a frame keeps what it measured and the thumbnail its measurement made.
 - Camera Acquisition asks the [Mount Limits](mount-limits.md) whether the snooped mount of a LIGHT capture was stopped at a limit before each of its frames.
 - Each frame records the equipment its camera resolved to ([Equipment Identity](equipment-identity.md)), which lists the frames of every run together and which [Image Stacking](image-stacking.md) reads back.
 - Saved frames are rows of the operational database (see [Persistence and State](persistence-and-state.md)).
@@ -40,6 +40,7 @@ The registry gives every camera one place for its frames, keeps them reachable a
 - File names are dated in the zone of the observing site the request names, at each frame's instant, so they follow a daylight saving change; without one, the server's zone applies. A night token names the evening the night started on, one name per night.
 - Every frame of the capturer, those of the tools that take their own included, waits at the gates other services register, such as the dome-ready gate of [Dome Slaving](dome-slaving.md) and the focuser moves of [Temperature Compensation](temperature-compensation.md); a gate that refuses fails the capture. For a frame of a capture they come last, right before the exposure, after its frame sinks, dither, dark filter, and the gate of its caller, so none of those leaves the dome turning when the exposure starts.
 - A LIGHT capture whose snooped mount the [Mount Limits](mount-limits.md) stopped at a limit fails before its next frame, while that mount does not track again, rather than saving trailed frames.
+- A saved frame keeps the thumbnail Frame Metrics made of it until its row goes, and only the newest frames of each camera keep theirs; a preview-only frame keeps none. A card marks a frame soft only against the measured frames of its own session the strip lists.
 - After a restart no camera has a latest frame and only saved frames are available; a previewed-only frame can be opened only while it is the latest of its camera or leased.
 - Opening a frame never substitutes another one, and the preview may skip frames of a loop.
 - Results are keyed by image id, so a frame reopened from its file shows none of the results of its first document.

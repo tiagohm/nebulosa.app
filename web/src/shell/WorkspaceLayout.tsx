@@ -190,14 +190,7 @@ export function WorkspaceLayout({ workspace, title, context, contextFill = false
 								onClick={() => (!open || !filtersShown ? show('filters') : panel ? show('context') : setOpen(false))}
 							/>
 						)}
-						{panel &&
-							(panel.label && !docked ? (
-								<Button variant="secondary" onClick={() => setOpen(!open)}>
-									{panel.label}
-								</Button>
-							) : (
-								<IconButton icon="panel" label={open ? 'Hide panel' : 'Show panel'} pressed={open} onClick={() => setOpen(!open)} />
-							))}
+						{panel && <IconButton icon="panel" label={open ? 'Hide panel' : 'Show panel'} pressed={open} onClick={() => setOpen(!open)} />}
 					</div>
 				</header>
 				<div className="relative min-h-0 flex-1 overflow-hidden">{children}</div>

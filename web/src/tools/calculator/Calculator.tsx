@@ -19,6 +19,8 @@ import { IMAGING_SETUP_EXAMPLE, type ImagingSetupDraft, imagingSetupFromOptics, 
 import { ImagingSetupCalculator, MosaicCalculator } from './OpticsCalculator'
 import { DIFFRACTION_EXAMPLE, type DiffractionDraft, diffractionFromOptics, SAMPLING_EXAMPLE, type SamplingDraft, samplingFromOptics } from './sampling'
 import { DiffractionCalculator, SamplingCalculator } from './SamplingCalculator'
+import { DYNAMIC_RANGE_EXAMPLE, type DynamicRangeDraft, SATURATION_EXAMPLE, type SaturationDraft, SKY_LIMITED_EXAMPLE, type SkyLimitedDraft, SNR_EXAMPLE, type SnrDraft } from './signal'
+import { DynamicRangeCalculator, SaturationCalculator, SkyLimitedCalculator, SnrCalculator } from './SignalCalculator'
 import { type DraftEntry, type SourceContext, shownEntry } from './sources'
 import { APERTURE_COMPARISON_EXAMPLE, type ApertureComparisonDraft, EYEPIECE_EXAMPLE, type EyepieceDraft, eyepieceFromOptics } from './visual'
 import { ApertureComparisonCalculator, EyepieceCalculator } from './VisualCalculator'
@@ -40,6 +42,10 @@ interface CalculatorDrafts {
 	readonly diffraction: DraftEntry<DiffractionDraft>
 	readonly 'exposure-planner': DraftEntry<ExposurePlanDraft>
 	readonly 'star-trailing': DraftEntry<StarTrailDraft>
+	readonly snr: DraftEntry<SnrDraft>
+	readonly 'dynamic-range': DraftEntry<DynamicRangeDraft>
+	readonly 'saturation-time': DraftEntry<SaturationDraft>
+	readonly 'sky-limited-exposure': DraftEntry<SkyLimitedDraft>
 	readonly eyepiece: DraftEntry<EyepieceDraft>
 	readonly 'aperture-comparison': DraftEntry<ApertureComparisonDraft>
 	readonly airmass: DraftEntry<AirmassDraft>
@@ -58,6 +64,10 @@ const INITIAL_DRAFTS: CalculatorDrafts = {
 	diffraction: { draft: DIFFRACTION_EXAMPLE, pristine: true },
 	'exposure-planner': { draft: EXPOSURE_PLAN_EXAMPLE, pristine: true },
 	'star-trailing': { draft: STAR_TRAIL_EXAMPLE, pristine: true },
+	snr: { draft: SNR_EXAMPLE, pristine: true },
+	'dynamic-range': { draft: DYNAMIC_RANGE_EXAMPLE, pristine: true },
+	'saturation-time': { draft: SATURATION_EXAMPLE, pristine: true },
+	'sky-limited-exposure': { draft: SKY_LIMITED_EXAMPLE, pristine: true },
 	eyepiece: { draft: EYEPIECE_EXAMPLE, pristine: true },
 	'aperture-comparison': { draft: APERTURE_COMPARISON_EXAMPLE, pristine: true },
 	airmass: { draft: AIRMASS_EXAMPLE, pristine: true },
@@ -124,6 +134,10 @@ function CalculatorBody({ profile }: { readonly profile: Readonly<Pick<Profile, 
 				{selected === 'diffraction' && <DiffractionCalculator {...bind('diffraction')} />}
 				{selected === 'exposure-planner' && <ExposurePlannerCalculator {...bind('exposure-planner')} />}
 				{selected === 'star-trailing' && <StarTrailingCalculator {...bind('star-trailing')} />}
+				{selected === 'snr' && <SnrCalculator {...bind('snr')} />}
+				{selected === 'dynamic-range' && <DynamicRangeCalculator {...bind('dynamic-range')} />}
+				{selected === 'saturation-time' && <SaturationCalculator {...bind('saturation-time')} />}
+				{selected === 'sky-limited-exposure' && <SkyLimitedCalculator {...bind('sky-limited-exposure')} />}
 				{selected === 'eyepiece' && <EyepieceCalculator {...bind('eyepiece')} />}
 				{selected === 'aperture-comparison' && <ApertureComparisonCalculator {...bind('aperture-comparison')} />}
 				{selected === 'airmass' && <AirmassCalculator {...bind('airmass')} />}

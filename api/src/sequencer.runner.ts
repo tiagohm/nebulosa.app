@@ -77,6 +77,9 @@ export interface SequencerRunSnapshot {
 	readonly planRevision: number
 	readonly profileId: string
 	readonly siteName: string
+	// Camera, guide camera, and focuser of the run, which the run panel follows the frames, guiding, and focus of; runtime
+	// ids, never persisted.
+	readonly devices: Pick<SequencerRunDevices, 'camera' | 'guideCamera' | 'focuser'>
 	readonly state: SequencerRunLife
 	readonly phase: SequencerRunState['phase']
 	// Action running, meant for people, and since when; absent once ended.
@@ -287,6 +290,7 @@ export class SequencerRun implements DeviceContext {
 			planRevision: revision,
 			profileId: request.profileId,
 			siteName: request.site.name,
+			devices: { camera: this.input.devices.camera, ...(this.input.devices.guideCamera && { guideCamera: this.input.devices.guideCamera }), ...(this.input.devices.focuser && { focuser: this.input.devices.focuser }) },
 			state: this.#life,
 			phase: this.#state.phase,
 			...(this.#step && { step: this.#step }),
@@ -352,7 +356,8 @@ export class SequencerRun implements DeviceContext {
 				const description = describe(this.input.plan, action)
 				// The log names each new step, but not every frame of a block, which would crowd out what matters.
 				if (action.kind !== this.#step?.kind || (action.kind !== 'capture' && description !== this.#step.description)) this.#append('info', description)
-				this.#step = { kind: action.kind, description, startedAt: this.now(), ...(action.kind === 'wait' && { until: action.until }) }
+				const startedAt = this.now()
+				this.#step = { kind: action.kind, description, startedAt, ...(action.kind === 'wait' && { until: action.until }) }
 				this.#publish()
 
 				let outcome: SequencerOutcome
@@ -371,7 +376,7 @@ export class SequencerRun implements DeviceContext {
 				}
 
 				const before = this.#state
-				this.#state = apply(this.input.plan, this.#state, action, outcome, { now: this.now(), temperature: this.#temperature() })
+				this.#state = apply(this.input.plan, this.#state, action, outcome, { now: this.now(), temperature: this.#temperature(), startedAt })
 				this.#report(action, outcome, before)
 			}
 		} catch (error) {

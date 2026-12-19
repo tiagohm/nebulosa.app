@@ -4,7 +4,7 @@ import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { Popover } from '../ui/Popover'
 import { SectionHeading } from '../ui/SectionHeading'
-import { fitImageToolBar, IMAGE_TOOL_DEFINITIONS, imageToolGroup, type ImageToolId, imageToolUnavailable } from './tools'
+import { fitImageToolBar, IMAGE_TOOL_DEFINITIONS, imageToolGroup, type ImageToolId, imageToolSection, imageToolUnavailable } from './tools'
 
 // Tool bar of the Images header: a button with the icon of each tool of the active document, the image tools and the
 // camera operations apart, and, when the header has no room for all of them, a button at its end that lists the rest
@@ -23,9 +23,10 @@ export interface ImageToolBarProps {
 	readonly onSelect: (id: ImageToolId) => void
 }
 
-// Returns whether a divider separates a tool from the one before it: the first camera operation after the image tools.
+// Returns whether a divider separates a tool from the one before it: the first tool of a section, the image tools or a
+// group of camera operations (Align, Capture, Calibrate).
 function startsCategory(tools: readonly ImageToolId[], index: number): boolean {
-	return index > 0 && IMAGE_TOOL_DEFINITIONS[tools[index]].category !== IMAGE_TOOL_DEFINITIONS[tools[index - 1]].category
+	return index > 0 && imageToolSection(tools[index]) !== imageToolSection(tools[index - 1])
 }
 
 // Returns the tooltip of a tool's button or entry: its name, and why it cannot be selected when it cannot.

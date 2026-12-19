@@ -1,11 +1,13 @@
-import type { ObservingCandidate, SkyCatalogClass } from 'api'
+import type { AstroWeatherSunNight, ObservingCandidate, SkyCatalogClass } from 'api'
 import { cn } from 'cn'
 import { type ReactNode, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { formatAngularSize, formatHours, formatSpan, MISSING, formatSentence } from '../../format'
 import type { Framing } from '../../framing/geometry'
 import type { SiteLocation } from '../../location/site'
+import { sendToSequencer } from '../../sequencer/handoff'
 import { formatMagnitude } from '../../sky/format'
+import { fetchSkyPosition } from '../../sky/sky'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
 import { Field } from '../../ui/Field'
@@ -39,6 +41,7 @@ import {
 	sortCandidates,
 	stopDiscovery,
 } from './observingplanner'
+import { WindowBand } from './WindowBand'
 
 // Discover section of the Observing Planner: the static catalog listing, which needs no location, and the best targets of
 // the night, evaluated by the server in batches that add up. The coverage line says how many objects were evaluated of how
@@ -150,7 +153,7 @@ function CatalogDiscovery({ location, timeZone, onAdd }: DiscoverSectionProps) {
 						</div>
 					)}
 					<FrameLine frame={frame} />
-					{discovery.candidates.length === 0 ? <Notice>No target evaluated so far is observable with these constraints.</Notice> : <Candidates candidates={discovery.candidates} frame={frame.frame} stale={stale} location={location} timeZone={timeZone} onAdd={onAdd} />}
+					{discovery.candidates.length === 0 ? <Notice>No target evaluated so far is observable with these constraints.</Notice> : <Candidates candidates={discovery.candidates} night={discovery.night} frame={frame.frame} stale={stale} location={location} timeZone={timeZone} onAdd={onAdd} />}
 					{discovery.nextCursor && (
 						<Button
 							variant="secondary"
@@ -225,6 +228,8 @@ function CatalogDiscovery({ location, timeZone, onAdd }: DiscoverSectionProps) {
 interface CandidatesProps {
 	// Candidates, in the server's ranking.
 	readonly candidates: readonly ObservingCandidate[]
+	// Night they were evaluated over, whose light the band of each window is drawn on.
+	readonly night: AstroWeatherSunNight
 	// Field of view their fits are judged against; absent when unknown.
 	readonly frame?: Framing
 	// Whether they were found for another night, constraints, or filter.
@@ -239,7 +244,7 @@ interface CandidatesProps {
 
 // Best targets of the night, in the order chosen: a table whose headers sort it on wide screens, two-line rows with an
 // order selector on phones.
-function Candidates({ candidates, frame, stale, location, timeZone, onAdd }: CandidatesProps) {
+function Candidates({ candidates, night, frame, stale, location, timeZone, onAdd }: CandidatesProps) {
 	const sort = (useSnapshot(observingPlannerState) as ObservingPlannerState).candidateSort
 	const fits = new Map(candidates.map((candidate) => [candidate, fitOf(candidate, frame)]))
 	const sorted = sortCandidates(candidates, sort, (candidate) => fits.get(candidate)?.factor)
@@ -282,13 +287,21 @@ function Candidates({ candidates, frame, stale, location, timeZone, onAdd }: Can
 							<Cell numeric className="text-ink-100">
 								{formatScore(candidate.score)}
 							</Cell>
-							<Cell>{best ? formatSpan(best.start, best.end, timeZone) : MISSING}</Cell>
+							<Cell>
+								<span className="flex items-center gap-2">
+									<WindowBand night={night} windows={candidate.windows} bestAt={candidate.bestAt} />
+									<span>{best ? formatSpan(best.start, best.end, timeZone) : MISSING}</span>
+								</span>
+							</Cell>
 							<Cell numeric>{formatHours(candidate.longestWindowMs)}</Cell>
 							<Cell>
 								<StatusBadge tone={STATUS_LABELS[candidate.status].tone} label={STATUS_LABELS[candidate.status].label} />
 							</Cell>
 							<Cell>
-								<AddButton target={target} onAdd={onAdd} />
+								<span className="flex items-center gap-1">
+									<AddButton target={target} onAdd={onAdd} />
+									<SequencerButton target={target} />
+								</span>
 							</Cell>
 						</Row>
 					)
@@ -328,6 +341,38 @@ function AddButton({ target, onAdd, className }: { readonly target: NamedTarget;
 			onClick={(event) => {
 				event.stopPropagation()
 				onAdd(target)
+			}}
+		/>
+	)
+}
+
+// Button handing a target to the plan the Sequencer shows, with its J2000 position; a target that moves, a solar-system
+// body or a minor body, is refused, since the targets of the Sequencer are fixed coordinates.
+function SequencerButton({ target }: { readonly target: NamedTarget }) {
+	const [error, setError] = useState<string>()
+	const moving = target.target.kind !== 'catalog'
+
+	// Reads the J2000 position of the object and hands it over.
+	async function send() {
+		if (target.target.kind !== 'catalog') return
+		setError(undefined)
+
+		try {
+			const { position } = await fetchSkyPosition(target.target, Date.now(), undefined, 'fast')
+			sendToSequencer({ name: target.name, rightAscension: position.rightAscensionJ2000, declination: position.declinationJ2000, source: 'observing-planner' })
+		} catch (failure) {
+			setError(failure instanceof Error ? failure.message : String(failure))
+		}
+	}
+
+	return (
+		<IconButton
+			icon="sequencer"
+			label={moving ? 'Moving targets are not supported by the Sequencer yet' : error ? `${target.name} could not be located: ${error}` : `Add ${target.name} to the Sequencer plan`}
+			disabled={moving}
+			onClick={(event) => {
+				event.stopPropagation()
+				void send()
 			}}
 		/>
 	)

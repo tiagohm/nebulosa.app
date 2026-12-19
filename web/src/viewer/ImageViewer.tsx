@@ -378,7 +378,7 @@ export function ImageViewer({ image, loading = false, error, empty, view, onView
 			>
 				{image && (
 					<div className="absolute top-0 left-0 origin-top-left" style={{ width, height, transform: `matrix(${transformMatrix(transform).join(', ')})` }}>
-						<img src={image.url} alt="" draggable={false} className="block size-full max-w-none" style={{ imageRendering: transform.scale >= 2 ? 'pixelated' : 'auto' }} />
+						<img src={image.url} alt="" draggable={false} className="night-image block size-full max-w-none" style={{ imageRendering: transform.scale >= 2 ? 'pixelated' : 'auto' }} />
 					</div>
 				)}
 				{image && overlays && (

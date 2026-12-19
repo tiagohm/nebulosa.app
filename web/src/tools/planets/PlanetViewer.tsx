@@ -142,7 +142,7 @@ function MarsGlobe({ view, sun, box, width }: { readonly view: Mat3; readonly su
 		renderer.current?.render({ view, sun, viewport: { width, height, centerX: (-box.x / box.width) * width, centerY: (-box.y / box.height) * height, radius }, pixelRatio: window.devicePixelRatio || 1 })
 	}, [view, sun, box.x, box.y, box.width, box.height, width])
 
-	return <canvas ref={canvas} className="pointer-events-none absolute inset-0 size-full" />
+	return <canvas ref={canvas} className="night-image pointer-events-none absolute inset-0 size-full" />
 }
 
 // Schematic view of a planet and its moons.

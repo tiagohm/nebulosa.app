@@ -1,4 +1,4 @@
-import type { SequencerBlock, SequencerNightWindows, SequencerPlan, SequencerPlanFile, SequencerSettings, SequencerTarget } from 'api'
+import type { CampaignEntry, SequencerBlock, SequencerNightWindows, SequencerPlan, SequencerPlanFile, SequencerSettings, SequencerTarget } from 'api'
 import { nanoid } from 'nanoid'
 import { DEG2RAD, PIOVERTWO, TAU } from 'nebulosa/src/core/constants'
 import { parseAngle } from 'nebulosa/src/math/units/angle'
@@ -47,6 +47,21 @@ export function newTarget(name = 'Target', rightAscension = 0, declination = 0, 
 		ordering: 'sequential',
 		blocks: [newBlock(filter, camera)],
 	}
+}
+
+// Returns a target for a campaign: its name, center, and orientation, with one block per goal through the goal's filter,
+// of exposure seconds (the camera form's), whose count is what the goal still lacks over that exposure, rounded up, at
+// least one frame; a campaign without goals gets one block as a new target does.
+export function targetFromCampaign(campaign: Pick<CampaignEntry, 'name' | 'rightAscension' | 'declination' | 'orientation' | 'goals' | 'summary'>, exposure: number, camera: BlockCamera = NO_BLOCK_CAMERA): SequencerTarget {
+	const target = newTarget(campaign.name, campaign.rightAscension, campaign.declination, undefined, camera)
+	const seconds = exposure > 0 ? exposure : 300
+	const blocks = campaign.goals.map((goal) => {
+		const key = goal.filter?.trim().toLowerCase() ?? ''
+		const accepted = campaign.summary.filters.find((filter) => (filter.filter?.trim().toLowerCase() ?? '') === key)?.seconds ?? 0
+		const count = Math.max(1, Math.ceil(Math.max(0, goal.hours * 3600 - accepted) / seconds))
+		return { ...newBlock(goal.filter, camera), exposure: seconds, count }
+	})
+	return { ...target, ...(campaign.orientation && { orientation: campaign.orientation }), ...(blocks.length > 0 && { blocks }) }
 }
 
 // Altitude of the Sun a new plan waits to be below before its start opens or unparks anything, in radians: -12°, nautical

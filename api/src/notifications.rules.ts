@@ -59,9 +59,11 @@ export type NotificationTarget =
 	| {
 			readonly kind: 'tool'
 			// Tool of the Tools workspace to open.
-			readonly tool: 'calibration-library' | 'meridian-flip' | 'safety' | 'spice-kernel-library'
+			readonly tool: 'calibration-library' | 'meridian-flip' | 'safety' | 'spice-kernel-library' | 'campaigns'
 			// Group it shows, for the Calibration Library.
 			readonly group?: string
+			// Campaign it shows, for the Campaigns tool.
+			readonly campaign?: string
 	  }
 	| {
 			readonly kind: 'equipment'
@@ -78,7 +80,7 @@ export type NotificationTarget =
 
 // What a notification is about.
 export interface NotificationSource {
-	// Service that reported the occurrence: connection, capture, liveStacking, autofocus, tppa, ipolar, mountPointing, targetCentering, flatWizard, darkLibraryWizard, calibrationLibrary, spiceKernels, guiding, darv, meridianFlip (the Monitor and the Executor), safety, weather, mountLimits, domeSlaving, focusCompensation, matchedFlats, sequencer, operation, or indi (a global message of an INDI server).
+	// Service that reported the occurrence: connection, capture, liveStacking, autofocus, tppa, ipolar, mountPointing, targetCentering, flatWizard, darkLibraryWizard, calibrationLibrary, spiceKernels, guiding, darv, meridianFlip (the Monitor and the Executor), safety, weather, mountLimits, domeSlaving, focusCompensation, matchedFlats, sequencer, campaign, operation, or indi (a global message of an INDI server).
 	readonly kind: string
 	// Id of the connection involved; absent for an application-wide notification.
 	readonly connectionId?: string
@@ -405,6 +407,18 @@ export class NotificationClassifier {
 				if (event.arm) this.#flipArmed.add(flipKey(event.key.connectionId, event.key.deviceId))
 				else this.#flipArmed.delete(flipKey(event.key.connectionId, event.key.deviceId))
 				return []
+			case 'campaign:goalReached':
+				return [
+					{
+						key: `campaign:${event.id}:${event.filter === undefined ? '' : event.filter.toLowerCase()}:${event.at}`,
+						level: 'info',
+						code: 'campaign.goalReached',
+						title: 'Campaign goal reached',
+						message: `${event.name} reached its ${event.filter ?? 'unfiltered'} goal (${event.hours} h).`,
+						source: { kind: 'campaign' },
+						target: { kind: 'tool', tool: 'campaigns', campaign: event.id },
+					},
+				]
 			case 'indi:globalMessage':
 				return [{ key: `indi:global:${event.connectionId}:${event.epoch}:${event.id}`, level: 'info', code: 'indi.globalMessage', title: 'INDI Server', message: event.text, source: this.#indiSource(event.connectionId) }]
 			case 'indi:globalMessagesSuppressed':

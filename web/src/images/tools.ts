@@ -29,7 +29,8 @@ import { TppaTool } from './TppaTool'
 // a tool never starts or stops an operation. A tool that draws over the image hides or shows that drawing from its
 // panel's header, apart from the other overlays. This registry is the only place Images tools are declared.
 
-// Contextual tools of the Images workspace, in tool bar order: the image tools, then the camera operations.
+// Contextual tools of the Images workspace, in tool bar order: the image tools, then the camera operations in the order of
+// the night, those that align the mount, those that capture, and those that calibrate.
 export const IMAGE_TOOLS = [
 	'inspector',
 	'plate-solver',
@@ -37,16 +38,16 @@ export const IMAGE_TOOLS = [
 	'star-profile',
 	'streak-detection',
 	'annotation',
-	'camera-acquisition',
-	'live-stacking',
-	'auto-focus',
-	'mount-nudge',
-	'guiding',
 	'darv',
 	'tppa',
 	'ipolar',
 	'pointing-model-builder',
+	'camera-acquisition',
+	'live-stacking',
+	'auto-focus',
+	'guiding',
 	'target-centering',
+	'mount-nudge',
 	'flat-wizard',
 	'dark-library-wizard',
 ] as const
@@ -59,6 +60,12 @@ export type ImageToolCategory = 'image' | 'camera'
 
 // Heading of each category in the tool bar's overflow list.
 export const IMAGE_TOOL_CATEGORY_LABELS: Readonly<Record<ImageToolCategory, string>> = { image: 'Image Tools', camera: 'Camera Operations' }
+
+// Group of a camera operation, in the order of the night: aligning the mount, capturing, and calibrating.
+export type CameraToolGroup = 'align' | 'capture' | 'calibrate'
+
+// Heading of each group of camera operations in the tool bar's overflow list.
+export const CAMERA_TOOL_GROUP_LABELS: Readonly<Record<CameraToolGroup, string>> = { align: 'Align', capture: 'Capture', calibrate: 'Calibrate' }
 
 // Properties of a tool's contextual panel.
 export interface ImageToolPanelProps {
@@ -97,6 +104,8 @@ export interface ImageToolOnImage extends ImageToolBase {
 // frame of the camera, never through a viewer of its own.
 export interface CameraOperationTool extends ImageToolBase {
 	readonly category: 'camera'
+	// Group it is listed in.
+	readonly group: CameraToolGroup
 }
 
 // Definition of an Images contextual tool.
@@ -110,23 +119,31 @@ export const IMAGE_TOOL_DEFINITIONS: Readonly<Record<ImageToolId, ImageToolDefin
 	'star-profile': { id: 'star-profile', label: 'Star Profile Inspector', panelTitle: 'Star Profile Inspector', icon: 'starProfile', category: 'image', panel: StarProfileInspectorPanel, overlay: true },
 	'streak-detection': { id: 'streak-detection', label: 'Streak Detection', panelTitle: 'Streak Detection', icon: 'streakDetection', category: 'image', panel: StreakDetectionPanel, overlay: true },
 	annotation: { id: 'annotation', label: 'Annotation', panelTitle: 'Annotation', icon: 'annotation', category: 'image', panel: AnnotationPanel, overlay: true },
-	'camera-acquisition': { id: 'camera-acquisition', label: 'Acquisition', panelTitle: 'Acquisition', icon: 'shutter', category: 'camera', panel: CameraAcquisitionTool },
-	'live-stacking': { id: 'live-stacking', label: 'Live Stacking', panelTitle: 'Live Stacking', icon: 'liveStack', category: 'camera', panel: LiveStackingTool },
-	'auto-focus': { id: 'auto-focus', label: 'Auto Focus', panelTitle: 'Auto Focus', icon: 'focusCurve', category: 'camera', panel: AutoFocusTool },
-	'mount-nudge': { id: 'mount-nudge', label: 'Mount Nudge', panelTitle: 'Mount Nudge', icon: 'move', category: 'camera', panel: MountNudgeTool },
-	guiding: { id: 'guiding', label: 'Guiding', panelTitle: 'Guiding', icon: 'guideStar', category: 'camera', panel: GuidingTool, overlay: true },
-	darv: { id: 'darv', label: 'DARV', panelTitle: 'DARV', icon: 'darv', category: 'camera', panel: DarvTool, overlay: true },
-	tppa: { id: 'tppa', label: 'TPPA', panelTitle: 'TPPA', icon: 'threePoint', category: 'camera', panel: TppaTool, overlay: true },
-	ipolar: { id: 'ipolar', label: 'iPolar', panelTitle: 'iPolar', icon: 'polarScope', category: 'camera', panel: IPolarTool, overlay: true },
-	'pointing-model-builder': { id: 'pointing-model-builder', label: 'Pointing Model Builder', panelTitle: 'Pointing Model Builder', icon: 'pointingModel', category: 'camera', panel: PointingModelBuilderTool },
-	'target-centering': { id: 'target-centering', label: 'Target Centering', panelTitle: 'Target Centering', icon: 'target', category: 'camera', panel: TargetCenteringTool, overlay: true },
-	'flat-wizard': { id: 'flat-wizard', label: 'Flat Wizard', panelTitle: 'Flat Wizard', icon: 'flatField', category: 'camera', panel: FlatWizardTool },
-	'dark-library-wizard': { id: 'dark-library-wizard', label: 'Dark Library Wizard', panelTitle: 'Dark Library Wizard', icon: 'darkLibrary', category: 'camera', panel: DarkLibraryWizardTool },
+	'camera-acquisition': { id: 'camera-acquisition', label: 'Acquisition', panelTitle: 'Acquisition', icon: 'shutter', category: 'camera', group: 'capture', panel: CameraAcquisitionTool },
+	'live-stacking': { id: 'live-stacking', label: 'Live Stacking', panelTitle: 'Live Stacking', icon: 'liveStack', category: 'camera', group: 'capture', panel: LiveStackingTool },
+	'auto-focus': { id: 'auto-focus', label: 'Auto Focus', panelTitle: 'Auto Focus', icon: 'focusCurve', category: 'camera', group: 'capture', panel: AutoFocusTool },
+	'mount-nudge': { id: 'mount-nudge', label: 'Mount Nudge', panelTitle: 'Mount Nudge', icon: 'move', category: 'camera', group: 'capture', panel: MountNudgeTool },
+	guiding: { id: 'guiding', label: 'Guiding', panelTitle: 'Guiding', icon: 'guideStar', category: 'camera', group: 'capture', panel: GuidingTool, overlay: true },
+	darv: { id: 'darv', label: 'DARV', panelTitle: 'DARV', icon: 'darv', category: 'camera', group: 'align', panel: DarvTool, overlay: true },
+	tppa: { id: 'tppa', label: 'TPPA', panelTitle: 'TPPA', icon: 'threePoint', category: 'camera', group: 'align', panel: TppaTool, overlay: true },
+	ipolar: { id: 'ipolar', label: 'iPolar', panelTitle: 'iPolar', icon: 'polarScope', category: 'camera', group: 'align', panel: IPolarTool, overlay: true },
+	'pointing-model-builder': { id: 'pointing-model-builder', label: 'Pointing Model Builder', panelTitle: 'Pointing Model Builder', icon: 'pointingModel', category: 'camera', group: 'align', panel: PointingModelBuilderTool },
+	'target-centering': { id: 'target-centering', label: 'Target Centering', panelTitle: 'Target Centering', icon: 'target', category: 'camera', group: 'capture', panel: TargetCenteringTool, overlay: true },
+	'flat-wizard': { id: 'flat-wizard', label: 'Flat Wizard', panelTitle: 'Flat Wizard', icon: 'flatField', category: 'camera', group: 'calibrate', panel: FlatWizardTool },
+	'dark-library-wizard': { id: 'dark-library-wizard', label: 'Dark Library Wizard', panelTitle: 'Dark Library Wizard', icon: 'darkLibrary', category: 'camera', group: 'calibrate', panel: DarkLibraryWizardTool },
 }
 
-// Returns the category heading a tool is listed under in the tool bar's overflow list.
+// Returns the section of the tool bar a tool is in: the image tools, or the group of a camera operation.
+export function imageToolSection(id: ImageToolId): 'image' | CameraToolGroup {
+	const tool = IMAGE_TOOL_DEFINITIONS[id]
+	return tool.category === 'camera' ? tool.group : 'image'
+}
+
+// Returns the heading a tool is listed under in the tool bar's overflow list: the image tools, or the group of a camera
+// operation.
 export function imageToolGroup(id: ImageToolId): string {
-	return IMAGE_TOOL_CATEGORY_LABELS[IMAGE_TOOL_DEFINITIONS[id].category]
+	const section = imageToolSection(id)
+	return section === 'image' ? IMAGE_TOOL_CATEGORY_LABELS.image : CAMERA_TOOL_GROUP_LABELS[section]
 }
 
 // Returns the tools of the tool bar of a document, in tool bar order: every image tool, plus the camera
@@ -162,13 +179,14 @@ export interface ImageToolBarLayout {
 }
 
 // Returns the width, in CSS pixels, of a tool bar with a button for each of the given tools, in tool bar order, a
-// divider wherever the category changes, and the overflow button when overflow is true.
+// divider wherever the section changes (the image tools, then each group of camera operations), and the overflow button
+// when overflow is true.
 export function imageToolBarWidth(tools: readonly ImageToolId[], overflow: boolean): number {
 	let items = tools.length + (overflow ? 1 : 0)
 	let width = items * TOOL_BAR_BUTTON_WIDTH
 
 	for (let i = 1; i < tools.length; i++) {
-		if (IMAGE_TOOL_DEFINITIONS[tools[i]].category !== IMAGE_TOOL_DEFINITIONS[tools[i - 1]].category) {
+		if (imageToolSection(tools[i]) !== imageToolSection(tools[i - 1])) {
 			width += TOOL_BAR_DIVIDER_WIDTH
 			items++
 		}

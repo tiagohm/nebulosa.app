@@ -149,7 +149,7 @@ export interface FrameCaptureSettings {
 // open connection, whose equipment the registry resolves.
 export type FrameCaptureInput = Omit<FrameCaptureSettings, 'rotator'> & { readonly rotator?: { readonly device: OperationDevice; readonly angle: number } }
 
-// A saved LIGHT frame of a capture, as matched flats read it.
+// A saved LIGHT frame of a capture, as matched flats and campaigns read it.
 export interface LightFrameRecord {
 	readonly frameId: string
 	// Instant the exposure was commanded, Unix milliseconds (UTC).
@@ -160,6 +160,16 @@ export interface LightFrameRecord {
 	readonly acquisition?: ImageAcquisition
 	// Width and height in pixels, channels, and CFA pattern; absent for a frame never decoded.
 	readonly geometry?: { readonly width: number; readonly height: number; readonly channels: number; readonly cfa?: string }
+	// What Frame Metrics measured of the frame; absent when it was not measured.
+	readonly metrics?: FrameMetrics
+}
+
+// A saved LIGHT frame of a capture with its camera, as campaigns follow it frame by frame and the Night Report reads it.
+export interface CameraLightFrameRecord extends LightFrameRecord {
+	// Equipment of the camera that took it; absent when its device resolved to none, or that equipment was deleted.
+	readonly cameraId?: string
+	// Name of the camera device that took it.
+	readonly cameraName: string
 }
 
 // Metadata of a frame, as persisted. Every datum is the one of the acquisition, never changed later.
@@ -460,6 +470,30 @@ interface FrameRow {
 	readonly capture: string | null
 	// 1 when the frame keeps a thumbnail, else 0 (FRAME_COLUMNS).
 	readonly thumbnail: number
+}
+
+// Columns a saved LIGHT frame is read with (LightRow).
+const LIGHT_COLUMNS = 'frame_id, time, capture, acquisition, width, height, channels, cfa, metrics'
+
+// Row of a saved LIGHT frame.
+type LightRow = Pick<FrameRow, 'frame_id' | 'time' | 'capture' | 'acquisition' | 'width' | 'height' | 'channels' | 'cfa' | 'metrics'>
+
+// Row of a saved LIGHT frame with its camera.
+type CameraLightRow = LightRow & Pick<FrameRow, 'camera_id' | 'camera_name'>
+
+// Returns the LIGHT frame of a row with its camera.
+function cameraLightOf(row: CameraLightRow): CameraLightFrameRecord {
+	return { ...lightOf(row), ...(row.camera_id !== null && { cameraId: row.camera_id }), cameraName: row.camera_name }
+}
+
+// Returns the LIGHT frame of a row.
+function lightOf({ frame_id, time, capture, acquisition, width, height, channels, cfa, metrics }: LightRow): LightFrameRecord {
+	const light: Writable<LightFrameRecord> = { frameId: frame_id, time }
+	if (capture !== null) light.capture = JSON.parse(capture) as FrameCaptureSettings
+	if (acquisition !== null) light.acquisition = JSON.parse(acquisition) as ImageAcquisition
+	if (width !== null && height !== null && channels !== null) light.geometry = { width, height, channels, ...(cfa !== null && { cfa }) }
+	if (metrics !== null) light.metrics = JSON.parse(metrics) as FrameMetrics
+	return light
 }
 
 // Returns the saved frame of a row, as restored after a restart.
@@ -903,20 +937,35 @@ export class CaptureFrameRegistry implements Disposable {
 	}
 
 	// Returns the saved LIGHT frames of the captures of a camera equipment taken at since (Unix milliseconds) or later, oldest
-	// first, with what their captures used and what their headers said.
+	// first, with what their captures used, what their headers said, and what Frame Metrics measured.
 	lights(cameraId: string, since: number): LightFrameRecord[] {
-		const rows = this.database.db
-			.query<Pick<FrameRow, 'frame_id' | 'time' | 'capture' | 'acquisition' | 'width' | 'height' | 'channels' | 'cfa'>, [string, number]>(
-				"SELECT frame_id, time, capture, acquisition, width, height, channels, cfa FROM capture_frames WHERE camera_id = ? AND frame_type = 'LIGHT' AND origin = 'capture' AND time >= ? ORDER BY time",
-			)
-			.all(cameraId, since)
-		return rows.map(({ frame_id, time, capture, acquisition, width, height, channels, cfa }) => {
-			const light: Writable<LightFrameRecord> = { frameId: frame_id, time }
-			if (capture !== null) light.capture = JSON.parse(capture) as FrameCaptureSettings
-			if (acquisition !== null) light.acquisition = JSON.parse(acquisition) as ImageAcquisition
-			if (width !== null && height !== null && channels !== null) light.geometry = { width, height, channels, ...(cfa !== null && { cfa }) }
-			return light
-		})
+		return this.database.db.query<LightRow, [string, number]>(`SELECT ${LIGHT_COLUMNS} FROM capture_frames WHERE camera_id = ? AND frame_type = 'LIGHT' AND origin = 'capture' AND time >= ? ORDER BY time`).all(cameraId, since).map(lightOf)
+	}
+
+	// Returns a saved LIGHT frame of a capture with its camera, or undefined when no such frame is saved.
+	light(frameId: string): CameraLightFrameRecord | undefined {
+		const row = this.database.db.query<CameraLightRow, [string]>(`SELECT ${LIGHT_COLUMNS}, camera_id, camera_name FROM capture_frames WHERE frame_id = ? AND frame_type = 'LIGHT' AND origin = 'capture'`).get(frameId)
+		return row ? cameraLightOf(row) : undefined
+	}
+
+	// Returns the paths of the files of saved frames, by frame id; a frame not saved is absent. For the server only: a path is
+	// never sent to a client.
+	paths(frameIds: Iterable<string>): Map<string, string> {
+		const query = this.database.db.query<{ path: string }, [string]>('SELECT path FROM capture_frames WHERE frame_id = ?')
+		const paths = new Map<string, string>()
+
+		for (const frameId of frameIds) {
+			const row = query.get(frameId)
+			if (row) paths.set(frameId, row.path)
+		}
+
+		return paths
+	}
+
+	// Returns the saved LIGHT frames of the captures of every camera taken at from or later and before to (Unix ms), oldest
+	// first, with their cameras.
+	lightsBetween(from: number, to: number): CameraLightFrameRecord[] {
+		return this.database.db.query<CameraLightRow, [number, number]>(`SELECT ${LIGHT_COLUMNS}, camera_id, camera_name FROM capture_frames WHERE frame_type = 'LIGHT' AND origin = 'capture' AND time >= ? AND time < ? ORDER BY time, sequence`).all(from, to).map(cameraLightOf)
 	}
 
 	// Returns what a capture used for a frame, with the snooped rotator resolved to its equipment, and optics the camera

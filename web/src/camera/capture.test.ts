@@ -157,6 +157,13 @@ test('names the focal length of the optics only when known', () => {
 	expect('focalLength' in DEFAULT_REQUEST).toBeFalse()
 })
 
+test('records the aim of a campaign only for LIGHT frames', () => {
+	const aim = { rightAscension: 1.46, declination: -0.09, positionAngle: 0.5, flipEquivalent: true, source: 'operator' as const }
+	expect(captureRequest(DEFAULT_EXPOSURE_SETTINGS, { ...DEFAULT_ACQUISITION_SETTINGS, frameType: 'LIGHT' }, undefined, undefined, undefined, aim).aim).toEqual(aim)
+	expect('aim' in captureRequest(DEFAULT_EXPOSURE_SETTINGS, { ...DEFAULT_ACQUISITION_SETTINGS, frameType: 'FLAT' }, undefined, undefined, undefined, aim)).toBeFalse()
+	expect('aim' in DEFAULT_REQUEST).toBeFalse()
+})
+
 test('asks Frame Metrics to measure only LIGHT frames, and only when checked', () => {
 	expect(captureRequest(DEFAULT_EXPOSURE_SETTINGS, { ...DEFAULT_ACQUISITION_SETTINGS, frameType: 'LIGHT', measure: true }).measure).toBeTrue()
 	expect('measure' in captureRequest(DEFAULT_EXPOSURE_SETTINGS, { ...DEFAULT_ACQUISITION_SETTINGS, frameType: 'DARK', measure: true })).toBeFalse()

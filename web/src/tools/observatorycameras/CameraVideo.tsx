@@ -40,7 +40,7 @@ export function CameraVideo({ cameraId, className, videoRef }: CameraVideoProps)
 		else if (videoRef) videoRef.current = video
 	}
 
-	return <video ref={bind} muted autoPlay playsInline disablePictureInPicture onPlaying={() => markPlaying(cameraId)} onLoadedData={() => markPlaying(cameraId)} className={cn('absolute inset-0 size-full bg-black object-contain', dimmed && 'brightness-50', className)} />
+	return <video ref={bind} muted autoPlay playsInline disablePictureInPicture onPlaying={() => markPlaying(cameraId)} onLoadedData={() => markPlaying(cameraId)} className={cn('night-image absolute inset-0 size-full bg-black object-contain', dimmed && 'brightness-50', className)} />
 }
 
 // Shows the video element in full screen.

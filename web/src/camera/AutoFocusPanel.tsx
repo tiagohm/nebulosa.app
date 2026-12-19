@@ -329,7 +329,14 @@ function SessionState({ session, position, moving }: SessionStateProps) {
 			{(session.state === 'exposing' || session.state === 'verifying') && <FrameProgress exposure={session.exposure} />}
 			{running && <Readout caption={`Focuser position${moving ? `, moving${session.target === undefined ? '' : ` to ${session.target} steps`}` : ''}`}>{position === undefined ? MISSING : `${position} steps`}</Readout>}
 			{completed && session.finalPosition !== undefined && (
-				<Readout caption={session.verification === 'measured' && session.verifiedHfd !== undefined ? `Best focus, ${formatPixelLength(session.verifiedHfd)} HFD verified there` : `Best focus. ${VERIFICATION_LABELS[session.verification]}.`}>{`${session.finalPosition} steps`}</Readout>
+				<div className="grid grid-cols-2 gap-x-3 gap-y-2">
+					<Readout label="Best focus" caption={session.verification === 'measured' && session.verifiedHfd !== undefined ? 'Verified there' : `${VERIFICATION_LABELS[session.verification]}.`}>{`${session.finalPosition} steps`}</Readout>
+					<Readout label="HFD" caption={session.verification === 'measured' && session.verifiedHfd !== undefined ? 'Measured at the best focus' : 'Estimated by the curve'}>
+						{formatPixelLength(session.verification === 'measured' && session.verifiedHfd !== undefined ? session.verifiedHfd : estimatedHfd)}
+					</Readout>
+					{session.temperature !== undefined && <Readout label="Temperature">{formatTemperature(session.temperature)}</Readout>}
+					<Readout label="Samples">{session.measurementCount}</Readout>
+				</div>
 			)}
 			{failed && <Notice error>{autoFocusFailureText(session)}</Notice>}
 			{remedy && <Notice>{remedy}</Notice>}

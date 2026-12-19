@@ -9,7 +9,9 @@ import type {
 	SequencerPlansSnapshot,
 	SequencerPlanSummary,
 	SequencerProgressLoss,
+	SequencerActionKind,
 	SequencerRunRecord,
+	SequencerRunSummary,
 	SequencerGuidingFacts,
 	SequencerRunSnapshot,
 	SequencerRunsSnapshot,
@@ -428,4 +430,77 @@ export const STEP_WORDS: Readonly<Record<string, string>> = {
 // Returns a step in words as a run does it, third person and lowercase, such as "parks the mount" from "Park the mount".
 export function doesStep(step: string) {
 	return step.replace(/^(\S+)/, (verb) => `${verb.toLowerCase()}s`)
+}
+
+// Words of the time a run spent in the actions of each kind, as its time breakdown lists them.
+export const TIME_WORDS: Readonly<Record<SequencerActionKind, string>> = {
+	wait: 'Waiting',
+	cool: 'Cooling the camera',
+	openDome: 'Opening the dome or roof',
+	unpark: 'Unparking the mount',
+	enableSlaving: 'Slaving the dome',
+	openCover: 'Opening the cover',
+	enableCompensation: 'Compensating the focus',
+	stopGuiding: 'Stopping guiding',
+	slew: 'Slews',
+	center: 'Centering',
+	startGuiding: 'Starting guiding',
+	restoreGuiding: 'Restoring guiding',
+	dither: 'Dithers and settling',
+	flip: 'Meridian flips',
+	changeFilter: 'Filter changes',
+	moveFocuser: 'Focuser moves',
+	autoFocus: 'Auto Focus',
+	capture: 'Exposures, downloads, and saves',
+	leaveTarget: 'Leaving targets',
+	park: 'Parking the mount',
+	disableFollowers: 'Stopping the followers',
+	closeDome: 'Closing the dome or roof',
+	matchedFlats: 'Matched flats',
+	closeCover: 'Closing the cover',
+	warm: 'Warming the camera',
+	beginEnd: 'Beginning the end',
+	endRun: 'Ending the run',
+}
+
+// Time of a run spent in one kind of action, or outside any (kind absent: the time between the actions).
+export interface RunTimeShare {
+	// Kind of action; absent for the time no action accounts for.
+	readonly kind?: SequencerActionKind
+	readonly label: string
+	// Milliseconds spent.
+	readonly ms: number
+	// Share of the length of the run, in [0, 1].
+	readonly share: number
+}
+
+// Where the time of an ended run went: its length (ms), the exposure of its light frames (s), its efficiency (exposure over
+// length, in [0, 1]), and the time of each kind of action, the longest first, with the time no action accounts for last.
+export interface RunTime {
+	readonly length: number
+	readonly exposure: number
+	readonly efficiency: number
+	readonly shares: readonly RunTimeShare[]
+}
+
+// Returns where the time of a run went, from its summary and its start and end (Unix ms); undefined for a run that has not
+// ended, or ended at once.
+export function runTime(summary: Pick<SequencerRunSummary, 'targets' | 'durations'>, startedAt: number, endedAt: number | undefined): RunTime | undefined {
+	if (endedAt === undefined || endedAt <= startedAt) return undefined
+	const length = endedAt - startedAt
+	let exposure = 0
+	for (const target of summary.targets) exposure += target.seconds
+	const shares: RunTimeShare[] = []
+	let accounted = 0
+
+	for (const [kind, ms] of Object.entries(summary.durations) as [SequencerActionKind, number][]) {
+		if (!(ms > 0)) continue
+		accounted += ms
+		shares.push({ kind, label: TIME_WORDS[kind], ms, share: ms / length })
+	}
+
+	shares.sort((a, b) => b.ms - a.ms)
+	const other = length - accounted
+	if (other > 0) shares.push({ label: 'Between the steps', ms: other, share: other / length })
+	return { length, exposure, efficiency: Math.min(1, (exposure * 1000) / length), shares }
 }

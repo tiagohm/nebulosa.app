@@ -28,6 +28,7 @@ import { mountPoint, mountRuntime, mountView, selectionPoint } from './mount'
 import { ObjectInspector } from './ObjectInspector'
 import { planetarium, planetariumState } from './planetarium'
 import { skySatelliteState } from './satellite/satellite'
+import { skySearchHandoff, takeSkySearchHandoff } from './searchhandoff'
 import { SHORTCUT_ZOOM_FACTOR, skyShortcut, takesKeys } from './shortcuts'
 import { changeSkyObserver, type SkyPanelView, selectSkyObject, skyState } from './sky'
 import { SkySearch } from './SkySearch'
@@ -208,6 +209,14 @@ export function SkyWorkspace() {
 		if (result.ref.kind === 'minorBody' || result.ref.kind === 'naturalSatellite') void map.locateMovingObject(result.ref)
 		if (!panelState.docked) openPanel(framingShown ? 'framing' : 'inspector')
 	}
+
+	// Selects an object another place of the app handed over, such as the command palette, once.
+	const handed = useSnapshot(skySearchHandoff).pending?.at
+
+	useEffect(() => {
+		const result = takeSkySearchHandoff()
+		if (result) handleSearchSelect(result)
+	}, [handed])
 
 	// Selects the mount marker, as a click on it would, and centers the view on it.
 	function centerOnMount() {

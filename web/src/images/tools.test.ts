@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { fitImageToolBar, IMAGE_TOOL_DEFINITIONS, IMAGE_TOOLS, imageToolBarWidth, imageToolGroup, imageToolsFor, imageToolUnavailable, TOOL_BAR_BUTTON_WIDTH, TOOL_BAR_DIVIDER_WIDTH, TOOL_BAR_GAP } from './tools'
+import { fitImageToolBar, IMAGE_TOOL_DEFINITIONS, IMAGE_TOOLS, imageToolBarWidth, imageToolGroup, imageToolSection, imageToolsFor, imageToolUnavailable, TOOL_BAR_BUTTON_WIDTH, TOOL_BAR_DIVIDER_WIDTH, TOOL_BAR_GAP } from './tools'
 
 const CAMERA_TAB = { source: { kind: 'camera', connectionId: 'conn', deviceId: 'cam' } } as const
 const FILE = { source: { kind: 'file', path: '/images/m42.fits' } } as const
@@ -9,7 +9,9 @@ describe('tool registry', () => {
 		const categories = IMAGE_TOOLS.map((id) => IMAGE_TOOL_DEFINITIONS[id].category)
 		expect(categories.indexOf('camera')).toBeGreaterThan(categories.lastIndexOf('image'))
 		expect(imageToolGroup('inspector')).toBe('Image Tools')
-		expect(imageToolGroup('auto-focus')).toBe('Camera Operations')
+		expect(imageToolGroup('auto-focus')).toBe('Capture')
+		expect(imageToolGroup('tppa')).toBe('Align')
+		expect(imageToolGroup('flat-wizard')).toBe('Calibrate')
 		for (const id of IMAGE_TOOLS) expect(IMAGE_TOOL_DEFINITIONS[id].id).toBe(id)
 	})
 
@@ -17,6 +19,15 @@ describe('tool registry', () => {
 		expect(IMAGE_TOOLS[IMAGE_TOOLS.indexOf('star-detection') + 1]).toBe('star-profile')
 		expect(IMAGE_TOOL_DEFINITIONS['star-profile']).toMatchObject({ label: 'Star Profile Inspector', category: 'image' })
 		expect(imageToolsFor(FILE)).toContain('star-profile')
+	})
+
+	test('groups every camera operation in the order of the night: align, capture, calibrate', () => {
+		const camera = IMAGE_TOOLS.filter((id) => IMAGE_TOOL_DEFINITIONS[id].category === 'camera')
+		const sections = camera.map(imageToolSection)
+		expect([...new Set(sections)]).toEqual(['align', 'capture', 'calibrate'])
+		expect(sections).toEqual(sections.toSorted((a, b) => ['align', 'capture', 'calibrate'].indexOf(a) - ['align', 'capture', 'calibrate'].indexOf(b)))
+		expect(camera.filter((id) => imageToolSection(id) === 'align')).toEqual(['darv', 'tppa', 'ipolar', 'pointing-model-builder'])
+		expect(camera.filter((id) => imageToolSection(id) === 'calibrate')).toEqual(['flat-wizard', 'dark-library-wizard'])
 	})
 
 	test('every tool with a panel can be selected', () => {

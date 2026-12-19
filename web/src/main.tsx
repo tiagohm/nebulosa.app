@@ -22,6 +22,7 @@ import { handleNudgeEvent, nudgeRuntime, refreshNudges } from './camera/nudge'
 import { handleTargetCenteringEvent, refreshTargetCentering, targetCenteringRuntime } from './camera/targetcentering'
 import { handleTppaEvent, refreshTppa, tppaRuntime } from './camera/tppa'
 import { handleTrainedFlatEvent, refreshTrainedFlats, trainedFlatState } from './camera/trainedflats'
+import { campaignsState, handleCampaignEvent, refreshCampaigns } from './campaigns/campaigns'
 import { connectionState, handleConnectionEvent, refreshServers } from './connection/connection'
 import { controlRuntime, handleControlEvent, refreshStates } from './equipment-control/control'
 import { domeMotionRuntime, handleDomeMotionEvent, refreshDomeMotions } from './equipment-control/domeMotion'
@@ -34,6 +35,7 @@ import { equipmentOf, handleInventoryEvent, inventoryState, refreshInventory } f
 import { CAMERA_ROLES } from './equipment/roles'
 import { onClose, onOpen, subscribe } from './events'
 import { framingsState, handleFramingEvent, refreshFramings } from './framing/framings'
+import { invalidateFrameColors } from './framing/palette'
 import { cameraBottomViews, cameraBottomViewsEntry } from './images/bottomview'
 import { type CameraTabSource, followLiveStacks, handleCapturedFrame, reconcileCameraTabs, reconcileCapturedFrames, releaseLeasesOnHide } from './images/cameratabs'
 import { captureFramesState, handleCaptureFramesEvent, refreshCaptureFrames } from './images/captureframes'
@@ -56,8 +58,12 @@ import { externalToolsState, handleExternalToolEvent, refreshExternalTools } fro
 import { handleOnlineServiceEvent, onlineServicesState, refreshOnlineServices } from './settings/onlineservices'
 import { handleQuadIndexEvent, quadIndexesState, refreshQuadIndexes } from './settings/quadindexes'
 import { collapsibleSections } from './shell/collapsible'
+import { commandPalette, commandPaletteEntry } from './shell/commands'
+import { nightMode, nightModeEntry, watchNightMode } from './shell/nightmode'
 import { routeState, watchHistory } from './shell/route'
 import { screenWakeLock, screenWakeLockEntry, watchScreenWakeLock } from './shell/wakelock'
+import { invalidateSkyMapPalette } from './sky/palette'
+import { applySkyTheme } from './sky/planetarium'
 import { handleStarsEvent, refreshStars, starsState } from './stars/stars'
 import { handleStreaksEvent, refreshStreaks, streaksState } from './streaks/streaks'
 import { framingPreviewEntry, framingPreviewState } from './tools/framing/framing'
@@ -145,6 +151,7 @@ const SERVER_STORES: readonly ServerStore[] = [
 	{ handle: (event) => handleObservingPlanEvent(observingPlansState, event), refresh: () => refreshObservingPlans(observingPlansState) },
 	{ handle: (event) => handleSequencerEvent(sequencerState, event), refresh: () => refreshSequencer(sequencerState) },
 	{ handle: (event) => handleFramingEvent(framingsState, event), refresh: () => refreshFramings(framingsState) },
+	{ handle: (event) => handleCampaignEvent(campaignsState, event), refresh: () => refreshCampaigns(campaignsState) },
 	{ handle: (event) => handleJupiterGrsEvent(jupiterGrsState, event), refresh: () => refreshJupiterGrs(jupiterGrsState) },
 	{ handle: (event) => handleAutoFocusEvent(autoFocusRuntime, event), refresh: () => refreshAutoFocus(autoFocusRuntime) },
 	{ handle: (event) => handleAutoFocusHistoryEvent(autoFocusHistoryState, event), refresh: () => refreshAutoFocusHistory(autoFocusHistoryState) },
@@ -203,7 +210,14 @@ const stops = [
 		calibrationLibraryViewEntry(calibrationLibraryView),
 		planetPlannerViewEntry(planetPlannerView),
 		screenWakeLockEntry(screenWakeLock),
+		nightModeEntry(nightMode),
+		commandPaletteEntry(commandPalette),
 	]),
+	watchNightMode(nightMode, () => {
+		invalidateSkyMapPalette()
+		invalidateFrameColors()
+		applySkyTheme()
+	}),
 	watchScreenWakeLock(screenWakeLock),
 	watchHistory(routeState),
 	watchPlayers(),

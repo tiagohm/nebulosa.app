@@ -788,6 +788,12 @@ export class ImageStacking implements Disposable {
 		return this.project(project.projectId)
 	}
 
+	// Returns the paths of the files of the frames of a project, compared with other files on the server and never sent to a
+	// client; undefined when the project does not exist.
+	projectSourcePaths(projectId: string): Set<string> | undefined {
+		return this.store.project(projectId) ? this.store.sourcePaths(projectId) : undefined
+	}
+
 	// Renames a project from the revision it was edited from. Throws 409 with the current project when another edit came first.
 	async updateProject(projectId: string, { name, revision }: { readonly name: string; readonly revision: number }) {
 		await this.ready()

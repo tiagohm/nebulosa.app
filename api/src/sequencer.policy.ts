@@ -198,6 +198,11 @@ export interface SequencerRunState {
 	readonly failures: readonly SequencerFailure[]
 	readonly autoFocusRuns: number
 	readonly flips: number
+	// Dithers that succeeded.
+	readonly dithers: number
+	// Milliseconds spent in the actions of each kind, failed attempts included, from the instant each began to the instant
+	// its outcome was applied; a kind absent spent none.
+	readonly durations: Readonly<Partial<Record<SequencerActionKind, number>>>
 	// Overhead of the recent frames beyond their exposure, in seconds.
 	readonly overheads: readonly number[]
 	// What the start opened or changed that no end step undid yet, in the order of the start.
@@ -377,6 +382,8 @@ export function initialRunState(plan: SequencerPlan, acquired: Readonly<Record<s
 		failures: [],
 		autoFocusRuns: 0,
 		flips: 0,
+		dithers: 0,
+		durations: {},
 		overheads: [],
 		opened: [],
 	}
@@ -641,11 +648,19 @@ function decideFrame(plan: SequencerPlan, state: SequencerRunState, facts: Seque
 	return { kind: 'capture', targetId, blockId: block.id, turn }
 }
 
+// What apply reads besides the outcome: the instant the outcome is applied, the temperature then, and the instant the
+// action began (Unix ms), which counts its time toward its kind; absent counts none.
+export interface SequencerApplyFacts extends Pick<SequencerFacts, 'now' | 'temperature'> {
+	readonly startedAt?: number
+}
+
 // Returns the state an outcome of an action leaves.
-export function apply(plan: SequencerPlan, state: SequencerRunState, action: SequencerAction, outcome: SequencerOutcome, facts: Pick<SequencerFacts, 'now' | 'temperature'>): SequencerRunState {
+export function apply(plan: SequencerPlan, state: SequencerRunState, action: SequencerAction, outcome: SequencerOutcome, facts: SequencerApplyFacts): SequencerRunState {
 	const { now } = facts
+	const spent = facts.startedAt === undefined ? 0 : Math.max(0, now - facts.startedAt)
+	const durations = spent > 0 ? { ...state.durations, [action.kind]: (state.durations[action.kind] ?? 0) + spent } : state.durations
 	// Any decision but a wait for a lost device means it is back.
-	const base: SequencerRunState = action.kind === 'wait' && action.on === 'deviceBack' ? { ...state, lostSince: state.lostSince ?? now } : { ...state, lostSince: undefined }
+	const base: SequencerRunState = action.kind === 'wait' && action.on === 'deviceBack' ? { ...state, durations, lostSince: state.lostSince ?? now } : { ...state, durations, lostSince: undefined }
 	const targets = enabledTargets(plan)
 	const target = targets[state.targetIndex]
 
@@ -687,7 +702,7 @@ export function apply(plan: SequencerPlan, state: SequencerRunState, action: Seq
 		case 'autoFocus':
 			return focused(plan, next, action, outcome.focus, now, facts.temperature)
 		case 'dither':
-			return { ...next, framesSinceDither: 0 }
+			return { ...next, framesSinceDither: 0, dithers: next.dithers + 1 }
 		case 'flip':
 			if (outcome.declined) return next
 			return { ...next, flips: next.flips + 1, autoFocus: outcome.refocused ? { ...next.autoFocus, at: now, temperature: facts.temperature, frames: 0, afterFlip: false } : { ...next.autoFocus, afterFlip: plan.triggers.autoFocus.afterFlip } }
@@ -864,5 +879,5 @@ export function runSummary(plan: SequencerPlan, state: SequencerRunState): Seque
 		const filters = Object.entries(tally?.filters ?? {}).map(([filter, { frames, seconds }]) => (filter === '' ? { frames, seconds } : { filter, frames, seconds }))
 		return { targetId: target.id, name: target.name, outcome: tally?.outcome ?? 'pending', frames: tally?.frames ?? 0, seconds: filters.reduce((sum, each) => sum + each.seconds, 0), filters }
 	})
-	return { targets, failures: state.failures, frames: targets.reduce((sum, target) => sum + target.frames, 0), autoFocusRuns: state.autoFocusRuns, flips: state.flips, ...(state.opened.length > 0 && { left: state.opened }) }
+	return { targets, failures: state.failures, frames: targets.reduce((sum, target) => sum + target.frames, 0), autoFocusRuns: state.autoFocusRuns, flips: state.flips, dithers: state.dithers, durations: state.durations, ...(state.opened.length > 0 && { left: state.opened }) }
 }

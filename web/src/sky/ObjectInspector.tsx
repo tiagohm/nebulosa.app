@@ -1,6 +1,7 @@
 import type { MinorBody, SkyCatalogObject, SkySearchResult } from 'api'
 import { toMas } from 'nebulosa/src/math/units/angle'
 import { useSnapshot } from 'valtio'
+import { useSetupCampaigns } from '../campaigns/useSetupCampaigns'
 import { formatFixed, NO_BREAK_SPACE, formatSentence } from '../format'
 import type { SiteLocation } from '../location/site'
 import { formatPositionAngle } from '../platesolving/coordinates'
@@ -74,6 +75,7 @@ export interface ObjectInspectorProps {
 // Object Inspector.
 export function ObjectInspector({ observer, onSetObserver, timeZone, onOpenFraming, onSelect }: ObjectInspectorProps) {
 	const { selection } = useSnapshot(skyState)
+	const setupCampaigns = useSetupCampaigns()
 
 	if (!selection) return <EmptyInspector onSelect={onSelect} />
 
@@ -99,7 +101,7 @@ export function ObjectInspector({ observer, onSetObserver, timeZone, onOpenFrami
 				<ObjectTitle name={selection.name} kind={selectionType(selection)} designations={joinDesignations(designations)} />
 				{magnitude !== undefined && <DataRow label="Magnitude">{formatMagnitude(magnitude)}</DataRow>}
 				{selection.detailsError && <RetryNotice onRetry={retry}>{formatSentence(`Details unavailable: ${selection.detailsError}`)}</RetryNotice>}
-				<ObjectActions target={selection.ref} targetName={selection.name} observer={observer} onOpenFraming={onOpenFraming} />
+				<ObjectActions target={selection.ref} targetName={selection.name} observer={observer} onOpenFraming={onOpenFraming} onCreateCampaign={catalog && (() => setupCampaigns.create(selection.name, catalog))} />
 			</CollapsibleSection>
 			{position && (
 				<ObserverSection position={position} events={events} hasObserver={!!observer} onSetObserver={onSetObserver} isSolarSystem={ref.kind === 'body' || ref.kind === 'naturalSatellite' || ref.kind === 'minorBody'} geometric={ref.kind === 'coordinates' || ref.kind === 'constellation'} timeZone={timeZone} />

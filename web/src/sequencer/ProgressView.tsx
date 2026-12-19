@@ -1,6 +1,7 @@
-import type { SequencerBlock, SequencerPlanDetail, SequencerTarget } from 'api'
+import type { CampaignEntry, SequencerBlock, SequencerPlanDetail, SequencerTarget } from 'api'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { useCampaignMatches, useSetupCampaigns } from '../campaigns/useSetupCampaigns'
 import { formatZonedDateTime } from '../format'
 import { useActiveTimeZone } from '../location/useLocation'
 import { useFrameWidth } from '../ui/chart'
@@ -11,6 +12,7 @@ import { ProgressBar } from '../ui/ProgressBar'
 import { SectionHeading } from '../ui/SectionHeading'
 import { StatusBadge } from '../ui/StatusBadge'
 import { Cell, Row, Table } from '../ui/Table'
+import { CampaignLine, targetAim } from './CampaignLine'
 import { remainingOf } from './plan'
 import { RunReport, StopRunButton } from './RunPanel'
 import { acquiredOf, findRun, formatNightDuration, isLive, lastRunOf, resetProgress, runBadge, sequencerState } from './sequencer'
@@ -47,6 +49,8 @@ export function ProgressView({ detail, runId, onShowLatest, needed }: ProgressVi
 	const progress = new Map(detail.progress.map((entry) => [entry.blockId, entry]))
 	const acquiredBy = acquiredOf(detail)
 	const { plan } = detail
+	const setupCampaigns = useSetupCampaigns()
+	const matches = useCampaignMatches(plan.targets.map(targetAim), setupCampaigns.optics)
 	const latest = lastRunOf(state, plan.id)
 	const chosen = runId === undefined ? undefined : findRun(state, runId)
 	const run = chosen ?? latest
@@ -118,7 +122,7 @@ export function ProgressView({ detail, runId, onShowLatest, needed }: ProgressVi
 				</div>
 				{error && <Notice error>{error}</Notice>}
 				{plan.targets.map((target) => (
-					<TargetProgress key={target.id} target={target} progress={progress} acquired={acquiredBy} zone={zone} running={live !== undefined} table={width === 0 || width >= BLOCK_TABLE_WIDTH} onReset={(blockIds) => void reset(blockIds)} />
+					<TargetProgress key={target.id} target={target} progress={progress} acquired={acquiredBy} zone={zone} running={live !== undefined} table={width === 0 || width >= BLOCK_TABLE_WIDTH} campaigns={matches[target.id]} onReset={(blockIds) => void reset(blockIds)} />
 				))}
 			</section>
 		</div>
@@ -132,6 +136,8 @@ interface TargetProgressProps {
 	readonly acquired: Readonly<Record<string, number>>
 	// IANA zone the times are shown in.
 	readonly zone: string
+	// Campaigns the target's frames count toward through the setup's camera and optics; absent while not known.
+	readonly campaigns?: readonly CampaignEntry[]
 	// Whether the plan runs, which tints the bars and holds the resets.
 	readonly running: boolean
 	// Whether the blocks are a table rather than one line each.
@@ -148,7 +154,7 @@ function framesText(block: SequencerBlock, acquired: number, accepted: number) {
 }
 
 // Progress of the blocks of a target.
-function TargetProgress({ target, progress, acquired: acquiredBy, zone, running, table, onReset }: TargetProgressProps) {
+function TargetProgress({ target, progress, acquired: acquiredBy, zone, running, table, campaigns, onReset }: TargetProgressProps) {
 	const blocks = target.blocks.filter((block) => block.enabled)
 	const wanted = blocks.reduce((sum, block) => sum + block.count, 0)
 	const acquired = blocks.reduce((sum, block) => sum + Math.min(block.count, progress.get(block.id)?.acquired ?? 0), 0)
@@ -180,6 +186,7 @@ function TargetProgress({ target, progress, acquired: acquiredBy, zone, running,
 					</span>
 				)}
 			</div>
+			{campaigns && campaigns.length > 0 && <CampaignLine campaigns={campaigns} />}
 			{table ? (
 				<Table columns={BLOCK_COLUMNS} className="shrink-0">
 					{target.blocks.map((block) => {

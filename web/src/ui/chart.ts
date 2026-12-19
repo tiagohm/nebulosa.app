@@ -70,6 +70,37 @@ export function chartStats(values: Iterable<number>): ChartStats | undefined {
 	return { median, ...(p90 !== undefined && { p90 }), min: sorted[0], max: sorted[count - 1], count }
 }
 
+// Fewest samples of a baseline a deviation from its median is given against: over fewer, the median is not a baseline.
+export const DEVIATION_MIN_SAMPLES = 5
+
+// How a value stands against the median of a baseline, such as the frames of the session or the run: the median, the
+// signed difference in the unit of the value, and the difference as a fraction of the median (absent for a median of 0).
+export interface MedianDeviation {
+	readonly median: number
+	readonly difference: number
+	readonly fraction?: number
+}
+
+// Returns how a value stands against the median of the finite samples of a baseline; undefined without a value, or with
+// fewer than minimum samples.
+export function deviationFromMedian(value: number | undefined, samples: Iterable<number>, minimum: number = DEVIATION_MIN_SAMPLES): MedianDeviation | undefined {
+	if (value === undefined || !Number.isFinite(value)) return undefined
+	const stats = chartStats(samples)
+	if (!stats || stats.count < minimum) return undefined
+	const difference = value - stats.median
+	return { median: stats.median, difference, ...(stats.median !== 0 && { fraction: difference / stats.median }) }
+}
+
+// Returns the caption of a deviation: the signed difference with digits decimals and its unit, such as "+0.12 px vs
+// median", or, relative, the signed percent, such as "−38 % vs median"; undefined without a deviation.
+export function deviationCaption(deviation: MedianDeviation | undefined, { digits = 2, unit = '', relative = false }: { readonly digits?: number; readonly unit?: string; readonly relative?: boolean } = {}) {
+	if (!deviation) return undefined
+	const amount = relative ? (deviation.fraction ?? 0) * 100 : deviation.difference
+	const text = Math.abs(amount).toFixed(relative ? 0 : digits)
+	const sign = Number(text) === 0 ? '±' : amount < 0 ? '−' : '+'
+	return `${sign}${text}${relative ? ' %' : unit} vs median`
+}
+
 // Returns the root mean square of the finite values, √(mean(x²)), the others left out; undefined without one.
 export function rootMeanSquare(values: Iterable<number>): number | undefined {
 	let sum = 0

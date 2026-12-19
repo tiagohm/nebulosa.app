@@ -512,3 +512,25 @@ describe('forecast', () => {
 		expect(met).toEqual(expected)
 	})
 })
+
+test('the summary of a run sums the time of each kind of action, failures included, and counts each dither once', () => {
+	const plan = samplePlan()
+	const targetId = plan.targets[0].id
+	const steps: [SequencerAction, SequencerOutcome, number, number][] = [
+		[{ kind: 'slew', targetId }, OK, 0, 30_000],
+		[{ kind: 'capture', targetId, blockId: plan.targets[0].blocks[0].id, turn: 1 }, OK, 30_000, 95_000],
+		[{ kind: 'dither', targetId }, OK, 95_000, 105_000],
+		[{ kind: 'dither', targetId }, { ok: false, reason: 'Guiding lost' }, 105_000, 110_000],
+		[{ kind: 'capture', targetId, blockId: plan.targets[0].blocks[0].id, turn: 2 }, OK, 110_000, 172_000],
+		// An action whose start is not known counts no time.
+		[{ kind: 'slew', targetId }, OK, Number.NaN, 200_000],
+	]
+	let state = imaging(plan)
+	for (const [action, outcome, startedAt, now] of steps) state = apply(plan, state, action, outcome, { now, ...(Number.isFinite(startedAt) && { startedAt }) })
+	const summary = runSummary(plan, state)
+	expect(summary.dithers).toBe(1)
+	expect(summary.durations).toEqual({ slew: 30_000, capture: 127_000, dither: 15_000 })
+	let total = 0
+	for (const value of Object.values(summary.durations)) total += value
+	expect(total).toBe(172_000)
+})

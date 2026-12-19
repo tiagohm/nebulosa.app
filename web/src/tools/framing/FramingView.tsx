@@ -5,6 +5,8 @@ import { useSnapshot } from 'valtio'
 import hipsSurveys from '../../../assets/hips.surveys.json.gz' with { type: 'file' }
 import { targetCenteringRuntime } from '../../camera/targetcentering'
 import { framingAngle, sendToTargetCentering, targetCenteringHandoffBlocker } from '../../camera/targetcentering.handoff'
+import { campaignOpticsOf } from '../../campaigns/campaigns'
+import { useSetupCampaigns } from '../../campaigns/useSetupCampaigns'
 import { controlRuntime, watchedDeviceState } from '../../equipment-control/control'
 import { useRoleDevice } from '../../equipment/useEquipment'
 import { formatAge, formatFixed, formatLocalTime, formatSentence } from '../../format'
@@ -20,6 +22,7 @@ import { useActiveTimeZone } from '../../location/useLocation'
 import { catalogTarget } from '../../platesolving/measurement'
 import { AngleField } from '../../platesolving/PlateSolveControls'
 import { usePlateSolution } from '../../platesolving/usePlateSolution'
+import { sendToSequencer } from '../../sequencer/handoff'
 import { routeState } from '../../shell/route'
 import { useWorkspacePanel, WorkspaceLayout, type WorkspacePanelState } from '../../shell/WorkspaceLayout'
 import { mountPoint, mountRuntime, mountView } from '../../sky/mount'
@@ -49,7 +52,7 @@ import { FramingPreview } from './FramingPreview'
 // Framing of the Plate Solver, or taken from the Main Camera's latest solved frame) is offered to the framing shown and
 // applied only by the operator. Center Here fills the Main Camera's Target Centering with the preview center and the
 // rotation of the framing shown, which turns the rotator closed-loop once Center is confirmed there. Nothing here moves
-// a device or changes the profile.
+// a device or changes the profile. Create Campaign opens the Campaigns tool on a new campaign at the preview center.
 
 // Backgrounds in menu order.
 const SOURCES: readonly PreviewSource[] = ['sky', 'survey']
@@ -71,6 +74,7 @@ export function FramingView() {
 	const selectedId = (route.workspace === 'tools' && route.framing) || EQUIPMENT_FRAMING_ID
 	const selected = framings.find((framing) => framing.id === selectedId) ?? framings[0]
 	const editable = !isSetupFraming(selected.id)
+	const setupCampaigns = useSetupCampaigns()
 
 	// Creates a framing from the Equipment Setup when it gives a field, else from the default optics, and shows it.
 	async function create() {
@@ -90,9 +94,32 @@ export function FramingView() {
 		editFraming(framingsState, selected.id, (document) => ({ ...document, rotation }))
 	}
 
+	// Opens the Campaigns tool on a new campaign of the Main Camera at the preview center, through the optics of the framing
+	// shown, copied by value, and with its rotation as the orientation unless it is the Equipment Setup's, which has none.
+	function createCampaign() {
+		const { center, centerName } = framingPreviewState
+		if (!center) return
+		const optics = campaignOpticsOf(selected)
+		setupCampaigns.create(centerName, center, { ...(optics && { optics }), ...(editable && { orientation: { positionAngle: framingAngle(selected.optics.rotation), flipEquivalent: false } }) })
+	}
+
+	// Hands the preview center to the plan the Sequencer shows, with the rotation of the framing shown unless it is the
+	// Equipment Setup's, which has none.
+	function addToSequencer() {
+		const { center, centerName } = framingPreviewState
+		if (!center) return
+		sendToSequencer({ name: centerName ?? 'Framing target', rightAscension: center.rightAscension, declination: center.declination, ...(editable && { positionAngle: framingAngle(selected.optics.rotation) }), source: 'framing' })
+	}
+
 	const actions = (
 		<Actions>
 			<CenterHere framing={selected} />
+			<Button variant="secondary" disabled={!preview.center} title={preview.center ? `Create a campaign of the Main Camera at the preview center, through the optics of ${selected.name}` : 'Choose a center first'} onClick={createCampaign}>
+				Create Campaign
+			</Button>
+			<Button variant="secondary" disabled={!preview.center} title={preview.center ? `Add a target at the preview center${editable ? `, oriented as ${selected.name}` : ''}, to the plan the Sequencer shows` : 'Choose a center first'} onClick={addToSequencer}>
+				Add to Plan
+			</Button>
 			<Button onClick={() => void create()}>New Framing</Button>
 		</Actions>
 	)

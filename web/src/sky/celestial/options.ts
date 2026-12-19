@@ -185,7 +185,7 @@ export function validateObserver(observer: ObserverLocation): ObserverLocation {
 }
 
 // Deep-merges theme overrides over the default theme without mutating it.
-function mergeTheme(theme?: ThemeOptions): Readonly<DeepRequired<ThemeOptions>> {
+export function mergeTheme(theme?: ThemeOptions): Readonly<DeepRequired<ThemeOptions>> {
 	return {
 		background: theme?.background ?? DEFAULT_THEME.background,
 		fontFamily: theme?.fontFamily ?? DEFAULT_THEME.fontFamily,
@@ -210,6 +210,13 @@ function mergeReferenceLines(referenceLines?: ReferenceLinesOptions): ResolvedRe
 		celestialEquator: mergeReferenceLine(DEFAULT_REFERENCE_LINES_OPTIONS.celestialEquator, referenceLines?.celestialEquator),
 		ecliptic: mergeReferenceLine(DEFAULT_REFERENCE_LINES_OPTIONS.ecliptic, referenceLines?.ecliptic),
 	}
+}
+
+// Returns the reference lines restyled with the colours and widths of styles, each keeping whether it is drawn, which only
+// setReferenceLineVisible and the construction choose; a line without a style keeps its own.
+export function restyleReferenceLines(current: ResolvedReferenceLinesOptions, styles: ReferenceLinesOptions): ResolvedReferenceLinesOptions {
+	const restyle = (line: keyof ResolvedReferenceLinesOptions) => mergeReferenceLine(current[line], { ...styles[line], enabled: current[line].enabled })
+	return { localMeridian: restyle('localMeridian'), celestialEquator: restyle('celestialEquator'), ecliptic: restyle('ecliptic') }
 }
 
 // Merges one reference line override over its defaults, keeping the width at least 0.1 pixel.

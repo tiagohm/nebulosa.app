@@ -165,7 +165,7 @@ export function CompositionView({ projectId }: { readonly projectId: string }) {
 			)}
 			{preview && composition && (
 				<figure className="m-0 flex w-fit max-w-full flex-col gap-1.5 self-start">
-					<img src={preview} alt={`Preview of ${mixName}`} className="max-h-96 w-fit max-w-full rounded-md border border-line-100" />
+					<img src={preview} alt={`Preview of ${mixName}`} className="night-image max-h-96 w-fit max-w-full rounded-md border border-line-100" />
 					<figcaption className="text-xs leading-4 text-ink-300">{`${mixName} · stretched for display; the composite stays linear`}</figcaption>
 				</figure>
 			)}

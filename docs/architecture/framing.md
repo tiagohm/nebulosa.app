@@ -14,6 +14,7 @@ It is the one source of fields of view for every tool that applies one, so a cam
 ## Relations
 
 - Hosted by the Tools workspace, in Planning.
+- Hands the preview center, with the rotation of the framing shown, to the plan the [Sequencer](sequencer.md) shows, and a new campaign to the [Campaigns](campaigns.md) tool.
 - Takes its optics from values typed, from the AstroBin camera and telescope model catalogs bundled by `bun make:cameras` and `bun make:telescopes`, from a camera of the inventory of equipment ([Equipment Identity](equipment-identity.md)), or from the telescope and camera roles of the Equipment Setup of the active profile.
 - Draws the Mini-Sky from the sky catalog through the field query shared with [Annotation](annotation.md).
 - Proxies CDS hips2fits cutouts of the surveys bundled by `bun make:surveys` from the CDS MocServer.

@@ -1,14 +1,16 @@
-import type { CameraCapabilities, CaptureFrame, CaptureOutputMode, CaptureRequest, CaptureSession, CaptureSnoop, DeviceSummary } from 'api'
+import type { CameraCapabilities, CaptureFrame, FrameMetrics, CaptureOutputMode, CaptureRequest, CaptureSession, CaptureSnoop, DeviceSummary } from 'api'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { campaignAim, cameraCampaigns, campaignsState } from '../campaigns/campaigns'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
 import { type RoleAvailability, roleAvailability } from '../equipment/availability'
 import { darkFilterRequest, darkFilterStatus, setupDarkFilter } from '../equipment/darkfilter'
 import { DarkFilterGuard } from '../equipment/DarkFilterGuard'
 import { filterSlotName } from '../equipment/filterslots'
+import { inventoryState } from '../equipment/inventory'
 import type { RoleDevice } from '../equipment/useEquipment'
 import { FileExplorerModal } from '../files/FileExplorerModal'
-import { formatClockDuration, formatTemperature, formatExposureTime, formatZonedDateTime, formatSentence } from '../format'
+import { formatClockDuration, formatExposureTime, formatFixed, formatPixelLength, formatSentence, formatTemperature, formatZonedDateTime, MISSING } from '../format'
 import { effectiveFocalLength } from '../framing/geometry'
 import { cameraTabKey, releaseCameraFrame } from '../images/cameratabs'
 import { captureFramesState } from '../images/captureframes'
@@ -20,19 +22,23 @@ import type { CameraAcquisitionSettings, CameraExposureSettings, CameraIdentity 
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { panelActionReason } from '../shell/panelActionLayout'
 import { PanelActions } from '../shell/PanelActions'
+import { deviationCaption, deviationFromMedian } from '../ui/chart'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
 import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
 import { ProgressBar } from '../ui/ProgressBar'
+import { Readout } from '../ui/Readout'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import { TextInput } from '../ui/TextInput'
 import { useNow } from '../useNow'
 import { abortCapture, cameraKey, captureDarkFilterText, captureElapsed, captureFrames, captureRemaining, captureRequest, captureRuntime, captureRunning, captureStatus, FILE_STATE_LABELS, fileState, resumeCapture, startCapture, stopCapture } from './capture'
+import { CaptureAimField } from './CaptureAimField'
 import { type DitherDevices, DitheringSection, useCaptureDither } from './DitheringSection'
 import { CameraSettings, ExposureSection } from './ExposureSettings'
+import { frameMetricsRuntime } from './framemetrics'
 
 // Contextual panel sections of Camera Acquisition, the camera operation of the Images camera tabs: the exposure, the
 // acquisition mode with why a capture cannot start, its start, stop, and abort commands being actions of the panel's
@@ -142,6 +148,12 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 	const darkOffered = lightBlocked && darkEntry !== undefined && darkStatus !== 'stale'
 	const darkFilter = darkOffered && useDarkFilter ? darkFilterRequest(darkEntry, wheelSlots) : undefined
 	const wheelAvailability = wheelAssigned ? roleAvailability('FILTER_WHEEL', wheel, operations) : undefined
+	const campaigns = useSnapshot(campaignsState)
+	const { equipment } = useSnapshot(inventoryState)
+	const mainFocalLength = main ? effectiveFocalLength(profile.settings.mainTelescope) : undefined
+	// Campaign the LIGHT frames of the Main Camera are meant for; none for another camera, or one since deleted or archived.
+	const aimed = main && settings.aim !== undefined ? cameraCampaigns(campaigns, camera?.equipmentId).find((campaign) => campaign.id === settings.aim) : undefined
+	const pixelSize = (capabilities?.sensor?.pixelSize ?? 0) > 0 || (equipment.find((item) => item.id === camera?.equipmentId)?.sensor?.pixelSize ?? 0) > 0
 	const darkBlocker = darkOffered && useDarkFilter ? (wheelAvailability?.status !== 'ready' ? wheelAvailability?.message : darkFilter ? undefined : 'The Filter Wheel does not report its slots.') : undefined
 
 	// Updates fields of the camera's Camera Acquisition form.
@@ -166,7 +178,7 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 		if (darkBlocker) return
 		const wheelDevice = wheel?.device
 		await startCapture(captureRuntime, device.connectionId, device.id, {
-			...captureRequest(exposure, settings, capabilities, site?.timeZone, main ? effectiveFocalLength(profile.settings.mainTelescope) : undefined),
+			...captureRequest(exposure, settings, capabilities, site?.timeZone, mainFocalLength, aimed && campaignAim(aimed)),
 			snoop,
 			...(dither.dither && { dither: dither.dither }),
 			...(darkFilter && wheelDevice && { darkFilter: { wheel: { connectionId: wheelDevice.connectionId, deviceId: wheelDevice.id }, ...darkFilter } }),
@@ -221,6 +233,7 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 			{dithers && <DitheringSection camera={camera} acquisition={settings} devices={ditherDevices} session={session} running={running} locked={locked} outcome={dither} />}
 			<CameraSettings device={device} settings={exposure} capabilities={capabilities} disabled={locked} onChange={updateExposure} />
 			<CollapsibleSection id="images.camera-acquisition.output" title="Output">
+				{main && settings.frameType === 'LIGHT' && <CaptureAimField device={device} cameraId={camera?.equipmentId} aim={settings.aim} focalLength={mainFocalLength} pixelSize={pixelSize} disabled={locked} onChange={(aim, object) => update({ aim, ...(object && { object }) })} />}
 				<TextInput label="Object" placeholder="Name of the target" value={settings.object ?? ''} disabled={locked} onChange={(e) => update({ object: e.target.value || undefined })} />
 				<SegmentedControl options={OUTPUT_MODES} value={settings.output.mode} format={(mode) => OUTPUT_MODE_LABELS[mode]} disabled={locked} onChange={(mode) => updateOutput({ mode })} />
 				{settings.output.mode === 'preview-save' && (
@@ -351,6 +364,30 @@ function CaptureState({ session }: CaptureStateProps) {
 	)
 }
 
+// Readouts of a measured frame: what an operator reads from a distance, each against the median of its session once it
+// has DEVIATION_MIN_SAMPLES measured frames. The background is a fraction of the full scale, shown in percent; HFD and
+// FWHM are pixels of the frame.
+function FrameMetricsReadouts({ metrics, session }: { readonly metrics: FrameMetrics; readonly session: readonly FrameMetrics[] }) {
+	const readouts: readonly { readonly label: string; readonly value?: number; readonly values: number[]; readonly text: (value: number) => string; readonly caption: (deviation: ReturnType<typeof deviationFromMedian>) => string | undefined }[] = [
+		{ label: 'HFD', value: metrics.hfd, values: session.flatMap((each) => (each.hfd === undefined ? [] : [each.hfd])), text: (value) => formatPixelLength(value), caption: (deviation) => deviationCaption(deviation, { unit: ' px' }) },
+		{ label: 'FWHM', value: metrics.fwhm, values: session.flatMap((each) => (each.fwhm === undefined ? [] : [each.fwhm])), text: (value) => formatPixelLength(value), caption: (deviation) => deviationCaption(deviation, { unit: ' px' }) },
+		{ label: 'Stars', value: metrics.stars, values: session.map((each) => each.stars), text: (value) => formatFixed(value, 0), caption: (deviation) => deviationCaption(deviation, { relative: true }) },
+		{ label: 'Eccentricity', value: metrics.eccentricity, values: session.flatMap((each) => (each.eccentricity === undefined ? [] : [each.eccentricity])), text: (value) => formatFixed(value, 2), caption: (deviation) => deviationCaption(deviation) },
+		{ label: 'Background', value: metrics.background, values: session.map((each) => each.background), text: (value) => `${formatFixed(value * 100, 2)} %`, caption: (deviation) => deviationCaption(deviation, { relative: true }) },
+		{ label: 'SNR', value: metrics.snr, values: session.flatMap((each) => (each.snr === undefined ? [] : [each.snr])), text: (value) => formatFixed(value, 1), caption: (deviation) => deviationCaption(deviation, { relative: true }) },
+	]
+
+	return (
+		<div className="grid grid-cols-2 gap-x-3 gap-y-2">
+			{readouts.map(({ label, value, values, text, caption }) => (
+				<Readout key={label} label={label} caption={caption(deviationFromMedian(value, values))}>
+					{value === undefined ? MISSING : text(value)}
+				</Readout>
+			))}
+		</div>
+	)
+}
+
 interface LastFrameProps {
 	// Latest previewed frame of the camera.
 	readonly frame: CaptureFrame
@@ -362,6 +399,10 @@ interface LastFrameProps {
 // Images camera tab.
 function LastFrame({ frame }: LastFrameProps) {
 	const timeZone = useActiveTimeZone()
+	const { cameras } = useSnapshot(frameMetricsRuntime)
+	// Measurements of the frames of the frame's session, the baseline its own is read against.
+	const session = (cameras[cameraKey(frame.connectionId, frame.deviceId)]?.samples ?? []).filter((sample) => sample.sessionId === frame.sessionId)
+	const measured = session.find((sample) => sample.generation === frame.generation)?.metrics
 	const { acquisition } = frame
 	const file = fileState(frame)
 	const rows: [string, string, boolean?][] = [
@@ -381,6 +422,7 @@ function LastFrame({ frame }: LastFrameProps) {
 
 	return (
 		<CollapsibleSection id="images.camera-acquisition.last-frame" title="Last Frame" summary={`#${frame.generation} · ${FILE_STATE_LABELS[file]}`}>
+			{measured && <FrameMetricsReadouts metrics={measured} session={session.map((sample) => sample.metrics)} />}
 			<DataList>
 				{rows.map(([label, value, danger]) => (
 					<DataRow key={label} label={label} tone={danger ? 'danger' : undefined}>

@@ -94,6 +94,8 @@ export function ImageStacking() {
 	const [qualityGroup, setQualityGroup] = useState<string>()
 	const [creating, setCreating] = useState(false)
 	const [importing, setImporting] = useState(false)
+	// Import job whose review the import dialog opens on, handed over by another tool; absent for a new import.
+	const [reviewed, setReviewed] = useState<string>()
 	const [editing, setEditing] = useState(false)
 	const panelState = useWorkspacePanel('tools')
 	const groups = (runtime.groups ?? []) as readonly StackingFilterGroup[]
@@ -115,6 +117,15 @@ export function ImageStacking() {
 	useEffect(() => {
 		void loadStackingProject(imageStackingRuntime, projectId)
 	}, [projectId, runtime.changes])
+
+	// Opens the review of an import another tool started for the project shown, once.
+	useEffect(() => {
+		const review = imageStackingRuntime.review
+		if (review === undefined || imageStackingRuntime.jobs[review]?.projectId !== projectId) return
+		imageStackingRuntime.review = undefined
+		setReviewed(review)
+		setImporting(true)
+	}, [runtime.review, projectId])
 
 	// Fetches the page of frames shown, again whenever the server reports a change or the analysis measures a frame.
 	useEffect(() => {
@@ -235,7 +246,16 @@ export function ImageStacking() {
 					}}
 				/>
 			)}
-			{importing && projectId !== undefined && <ImportDialog projectId={projectId} onClose={() => setImporting(false)} />}
+			{importing && projectId !== undefined && (
+				<ImportDialog
+					projectId={projectId}
+					{...(reviewed !== undefined && { jobId: reviewed })}
+					onClose={() => {
+						setImporting(false)
+						setReviewed(undefined)
+					}}
+				/>
+			)}
 		</WorkspaceLayout>
 	)
 }
@@ -514,13 +534,13 @@ function DeclareForm({ frame }: { readonly frame: StackingSourceDetail }) {
 
 // Chooses where to look, reads the headers there, and reviews what was found: every usable candidate is checked, and
 // only the checked ones enter the project when the review is committed, which closes the dialog.
-function ImportDialog({ projectId, onClose }: { readonly projectId: string; readonly onClose: () => void }) {
+function ImportDialog({ projectId, jobId: handed, onClose }: { readonly projectId: string; readonly jobId?: string; readonly onClose: () => void }) {
 	const { jobs, pending, errors } = useSnapshot(imageStackingRuntime)
 	const profiles = useSnapshot(profileState)
 	const [paths, setPaths] = useState<readonly string[]>([])
 	const [recursive, setRecursive] = useState(true)
 	const [choosing, setChoosing] = useState<'directory' | 'open'>()
-	const [jobId, setJobId] = useState<string>()
+	const [jobId, setJobId] = useState<string | undefined>(handed)
 	const [page, setPage] = useState<Page<StackingImportCandidate>>()
 	const [pageIndex, setPageIndex] = useState(0)
 	const [loading, setLoading] = useState(false)

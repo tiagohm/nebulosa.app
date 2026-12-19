@@ -151,7 +151,7 @@ function ToolsCatalog() {
 // Reads what the readiness of the tools depends on from the stores of the tab, for the active profile: its MOUNT role,
 // its observing site, the media gateway, the monitor, armed flip, running flip, and listeners of its mount, and whether
 // Safety can arm, or arms, the observatory of its setup.
-function useToolReadinessContext(): ToolReadinessContext {
+export function useToolReadinessContext(): ToolReadinessContext {
 	const mount = useRoleDevice('MOUNT')
 	const site = useActiveSite()
 	const { gateway } = useSnapshot(observatoryCamerasState)

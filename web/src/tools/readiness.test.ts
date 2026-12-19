@@ -47,6 +47,7 @@ describe('tool readiness', () => {
 		expect(toolReadiness('astro-weather', false, { ...READY, site: false })).toMatchObject({ label: 'Needs site', tone: 'muted' })
 		expect(toolReadiness('minor-bodies', false, { ...READY, site: false })).toMatchObject({ label: 'Needs site', tone: 'muted' })
 		expect(toolReadiness('minor-bodies', false, READY)).toBeUndefined()
+		expect(toolReadiness('night-report', false, { ...READY, site: false })).toMatchObject({ label: 'Needs site', tone: 'muted' })
 	})
 
 	test('Observatory Cameras follows the media gateway', () => {

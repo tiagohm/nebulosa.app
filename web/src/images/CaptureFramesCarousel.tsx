@@ -179,7 +179,7 @@ function FrameCard({ card, selected, focusable, loading, error, restored, newer,
 		>
 			<span className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xs bg-base-200 text-ink-300 max-sm:hidden">
 				{thumbnail ? (
-					<img src={captureFrameThumbnailUrl(thumbnail.frameId)} alt={`Frame #${thumbnail.generation}`} loading="lazy" decoding="async" draggable={false} onError={() => setBroken(thumbnail.frameId)} className="size-full object-contain" />
+					<img src={captureFrameThumbnailUrl(thumbnail.frameId)} alt={`Frame #${thumbnail.generation}`} loading="lazy" decoding="async" draggable={false} onError={() => setBroken(thumbnail.frameId)} className="night-image size-full object-contain" />
 				) : (
 					<Icon name={card.kind === 'latest' ? 'camera' : 'images'} className="size-8" />
 				)}

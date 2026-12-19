@@ -47,7 +47,7 @@ export function openNotificationTarget(target: NotificationTarget | undefined, c
 	if (!targetAvailable(target, { documents: context.images.documents, devices: context.devices })) return false
 
 	if (target.kind === 'tool') {
-		navigate(context.route, { workspace: 'tools', tool: target.tool, group: target.group }, context.history)
+		navigate(context.route, { workspace: 'tools', tool: target.tool, group: target.group, campaign: target.campaign }, context.history)
 	} else if (target.kind === 'sequencer') {
 		navigate(context.route, { workspace: 'sequencer', plan: target.planId }, context.history)
 	} else if (target.kind === 'cameraTool') {

@@ -51,8 +51,13 @@ const FALLBACK = '#9c9a92'
 // Font family used when no document defines one.
 const FALLBACK_FONT = 'ui-monospace, monospace'
 
-// Palette read on first use; the tokens never change while the page runs (the interface is dark only).
+// Palette read on first use, and again after invalidateSkyMapPalette, as when the red night mode changes the tokens.
 let palette: SkyMapPalette | undefined
+
+// Forgets the palette read, so the next drawing reads the tokens of the document again.
+export function invalidateSkyMapPalette() {
+	palette = undefined
+}
 
 // Returns the palette of the star map, reading the tokens of the document on first use.
 export function skyMapPalette(): SkyMapPalette {
@@ -97,7 +102,7 @@ export function skyMapTheme(): ThemeOptions {
 
 	return {
 		fontFamily: p.font,
-		stars: { labelColor: p.ink300, labelFont: skyMapFont(10) },
+		stars: { baseColor: p.ink100, labelColor: p.ink300, labelFont: skyMapFont(10) },
 		grid: { color: p.line, opacity: 0.35 },
 		azimuthalGrid: { color: p.horizon, opacity: 0.35 },
 		eclipticGrid: { color: p.ecliptic, opacity: 0.35 },

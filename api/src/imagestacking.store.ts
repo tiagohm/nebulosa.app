@@ -742,6 +742,16 @@ export class ImageStackingStore {
 	}
 
 	// Returns whether a project already holds a file, by its identity.
+	// Returns the paths of the files of the frames of a project.
+	sourcePaths(projectId: string): Set<string> {
+		return new Set(
+			this.database.db
+				.query<{ path: string }, [string]>('SELECT path FROM stack_sources WHERE project_id = ?')
+				.all(projectId)
+				.map((row) => row.path),
+		)
+	}
+
 	hasIdentity(projectId: string, identity: string) {
 		return this.database.db.query<{ found: number }, [string, string]>('SELECT 1 AS found FROM stack_sources WHERE project_id = ? AND identity = ?').get(projectId, identity) !== null
 	}

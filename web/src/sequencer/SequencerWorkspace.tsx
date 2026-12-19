@@ -1,4 +1,5 @@
 import type { SequencerNightWindows, SequencerPlan, SequencerProgressLoss } from 'api'
+import { angularDistanceHaversine } from 'nebulosa/src/astronomy/coordinates/coordinate'
 import { useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { downloadText } from '../download'
@@ -14,13 +15,15 @@ import { useMediaQuery } from '../shell/useMediaQuery'
 import { EmptyState, useWorkspacePanel, WorkspaceLayout } from '../shell/WorkspaceLayout'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
+import { LinkButton } from '../ui/LinkButton'
 import { List, ListItem } from '../ui/List'
 import { Modal, ModalActions } from '../ui/Modal'
 import { Notice } from '../ui/Notice'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import { StatusBadge } from '../ui/StatusBadge'
-import { clonePlan, duplicatePlan, exportPlanFile, newPlan, windowKey } from './plan'
+import { DUPLICATE_SEPARATION, sequencerHandoff, takeSequencerIntent, takesHandedTarget } from './handoff'
+import { clonePlan, duplicatePlan, exportPlanFile, insertTarget, newPlan, newTarget, removeTarget, windowKey } from './plan'
 import { type PlanCamera, PlanEditor, type PlanEditorFocus, type PlanField, type PlanSection, type PlanStepFix } from './PlanEditor'
 import { ProgressView } from './ProgressView'
 import { RunPanel } from './RunPanel'
@@ -79,6 +82,9 @@ export function SequencerWorkspace() {
 	// Saved plan the draft was taken from or last saved as, and its revision, which a save is checked against.
 	const [base, setBase] = useState<{ readonly plan: SequencerPlan; readonly revision: number }>()
 	const [view, setView] = useState<SequencerView>('plan')
+	// Target another tool handed over and the editor added, with the target of the plan it is within 1′ of, which the notice
+	// offers to undo.
+	const [added, setAdded] = useState<{ readonly planId: string; readonly targetId: string; readonly name: string; readonly duplicate?: string }>()
 	const [focus, setFocus] = useState<PlanEditorFocus>()
 	const [shownRunId, setShownRunId] = useState<string>()
 	// Windows of the draft, with the window key of the draft they were computed for.
@@ -230,6 +236,7 @@ export function SequencerWorkspace() {
 		const readoutMode = form.frameFormat && (!formats || formats.some((format) => format.name === form.frameFormat)) ? form.frameFormat : undefined
 		return {
 			defaults: { gain: clamp(form.gain, capabilities?.gain), offset: clamp(form.offset, capabilities?.offset), ...(readoutMode && { readoutMode }) },
+			exposure: form.exposureTime,
 			...(capabilities?.gain && { gain: capabilities.gain }),
 			...(capabilities?.offset && { offset: capabilities.offset }),
 			...(formats && { formats }),
@@ -369,6 +376,22 @@ export function SequencerWorkspace() {
 
 	const running = new Set(Object.values(state.runs).flatMap((run) => (run.endedAt === undefined ? [run.planId] : [])))
 	const isRunning = detail !== undefined && running.has(detail.plan.id)
+	const handed = useSnapshot(sequencerHandoff).intent
+
+	// Appends a target another tool handed over to the plan open and not running, once, as a typed target would be, and
+	// says so with an Undo; a plan running, no plan open, or a draft still of the plan shown before keeps it until one can
+	// take it.
+	useEffect(() => {
+		if (!handed || !draft || !takesHandedTarget({ planId: detail?.plan.id, draftId: draft.id, baseId: base?.plan.id, running: isRunning })) return
+		const intent = takeSequencerIntent()
+		if (!intent) return
+		const target = newTarget(intent.name, intent.rightAscension, intent.declination, draft.targets.at(-1)?.blocks.at(-1)?.filter, planCamera().defaults)
+		const oriented = intent.positionAngle === undefined ? target : { ...target, orientation: { positionAngle: intent.positionAngle, flipEquivalent: true } }
+		const duplicate = draft.targets.find((each) => angularDistanceHaversine(each.rightAscension, each.declination, intent.rightAscension, intent.declination) <= DUPLICATE_SEPARATION)
+		setDraft(insertTarget(draft, oriented))
+		setView('plan')
+		setAdded({ planId: draft.id, targetId: oriented.id, name: intent.name, ...(duplicate && { duplicate: duplicate.name }) })
+	}, [handed?.seq, draft?.id, base?.plan.id, detail?.plan.id, isRunning])
 	const blockName = (blockId: string) => {
 		for (const target of detail?.plan.targets ?? []) for (const block of target.blocks) if (block.id === blockId) return `${target.name} · ${block.filter ?? 'no filter'} ${block.exposure} s`
 		return blockId
@@ -475,7 +498,7 @@ export function SequencerWorkspace() {
 					{!draft || !detail ? (
 						<EmptyState
 							title={!state.loaded ? 'Loading the plans…' : state.plans.length === 0 ? 'No plan' : 'Loading the plan…'}
-							description="A plan holds the targets of a night, their blocks of exposures, and what to do at its start and its end."
+							description={handed ? `Open or create a plan to add ${handed.name} to it.` : 'A plan holds the targets of a night, their blocks of exposures, and what to do at its start and its end.'}
 							action={
 								state.loaded && state.plans.length === 0 ? (
 									<Button variant="primary" onClick={createNew}>
@@ -489,6 +512,28 @@ export function SequencerWorkspace() {
 							{error && (
 								<div className="flex-none border-b border-line-100 px-4 py-2">
 									<Notice error>{error}</Notice>
+								</div>
+							)}
+							{handed && isRunning && (
+								<div className="flex-none border-b border-line-100 px-4 py-2">
+									<Notice warning>{`${detail.plan.name} is running: open another plan to add ${handed.name} to it.`}</Notice>
+								</div>
+							)}
+							{added && added.planId === draft.id && draft.targets.some((each) => each.id === added.targetId) && (
+								<div className="flex-none border-b border-line-100 px-4 py-2">
+									<Notice>
+										<span className="flex flex-wrap items-center gap-x-3">
+											<span>{`Target added: ${added.name}${added.duplicate ? `, within 1′ of ${added.duplicate}` : ''}.`}</span>
+											<LinkButton
+												onClick={() => {
+													setDraft(removeTarget(draft, added.targetId))
+													setAdded(undefined)
+												}}
+											>
+												Undo
+											</LinkButton>
+										</span>
+									</Notice>
 								</div>
 							)}
 							{view === 'plan' ? (

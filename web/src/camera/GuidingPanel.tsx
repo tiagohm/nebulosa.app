@@ -8,7 +8,7 @@ import { type RoleAvailability, roleAvailability } from '../equipment/availabili
 import { type EquipmentDevice, EquipmentNotice } from '../equipment/EquipmentNotice'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import type { RoleDevice } from '../equipment/useEquipment'
-import { formatArcsec, formatDegrees, formatExposureTime, formatFixed, formatList, formatMillimeters, formatPixelLength, formatPixelPosition, formatPulse, formatSentence, formatTemperature, formatZonedDateTime } from '../format'
+import { formatArcsec, formatDegrees, formatExposureTime, formatFixed, formatList, formatMillimeters, formatPixelLength, formatPixelPosition, formatPulse, formatSentence, formatTemperature, formatZonedDateTime, MISSING } from '../format'
 import { effectiveFocalLength } from '../framing/geometry'
 import { useActiveTimeZone } from '../location/useLocation'
 import { operationsState } from '../operations'
@@ -640,7 +640,7 @@ function SessionStatus({ session, pixelScale }: SessionStatusProps) {
 			</SessionStateText>
 			{session.active && <FrameProgress exposure={session.exposureProgress} />}
 			{session.watchdog && <WatchdogStatus watchdog={session.watchdog} />}
-			{rms && rms.samples > 0 && !calibrating && <Readout caption={`RMS total of the last ${rms.samples === 1 ? 'step' : `${rms.samples} steps`} · RA ${formatGuideLength(rms.ra, pixelScale)} · DEC ${formatGuideLength(rms.dec, pixelScale)}`}>{formatGuideLength(rms.total, pixelScale)}</Readout>}
+			{rms && rms.samples > 0 && !calibrating && <GuidingReadouts session={session} pixelScale={pixelScale} />}
 			{calibrating && session.calibrating && (
 				<>
 					<DataList>
@@ -653,6 +653,26 @@ function SessionStatus({ session, pixelScale }: SessionStatusProps) {
 			{session.interruption && <Notice error>The mount slewed while guiding, commanded outside Nebulosa, so guiding stopped and the star was cleared. Select a star and start guiding again.</Notice>}
 			{session.failure && <Notice error>{session.failure.error ? guidingCommandErrorText(session.failure.error) : `The session ended: ${GUIDING_FAILURE_REASONS[session.failure.reason]}.`}</Notice>}
 		</>
+	)
+}
+
+// Readouts of a session that guided: the RMS total, RA, and DEC of its last steps, and the pulses of its last step.
+function GuidingReadouts({ session, pixelScale }: SessionStatusProps) {
+	const last = useSnapshot(guidingRuntime).telemetry[session.sessionId]?.at(-1)
+	const { rms } = session
+	if (!rms) return null
+
+	return (
+		<div className="grid grid-cols-2 gap-x-3 gap-y-2">
+			<Readout label="RMS total" caption={`last ${rms.samples === 1 ? 'step' : `${rms.samples} steps`}`}>
+				{formatGuideLength(rms.total, pixelScale)}
+			</Readout>
+			<Readout label="Last pulse" caption={last ? `RA ${last.ra.direction ?? 'none'} · DEC ${last.dec.direction ?? 'none'}` : undefined}>
+				{last ? `${formatPulse(last.ra.duration)} · ${formatPulse(last.dec.duration)}` : MISSING}
+			</Readout>
+			<Readout label="RMS RA">{formatGuideLength(rms.ra, pixelScale)}</Readout>
+			<Readout label="RMS DEC">{formatGuideLength(rms.dec, pixelScale)}</Readout>
+		</div>
 	)
 }
 

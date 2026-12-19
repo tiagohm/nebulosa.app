@@ -18,6 +18,7 @@ import {
 	startStackingImport,
 	updateStackingCohort,
 	updateStackingFrame,
+	reviewStackingImport,
 } from './projects'
 
 function runtime() {
@@ -197,4 +198,12 @@ describe('switching and failures', () => {
 		expect(await loadCompositionPreview('p', composition, undefined, fakeFetch({ '/api': { error: 'A newer preview was asked for', code: 'superseded' } }, 409).request)).toEqual({ status: 'superseded' })
 		expect(await loadCompositionPreview('p', composition, undefined, fakeFetch({ '/api': { error: 'The masters differ in size', code: 'notReady' } }, 409).request)).toEqual({ status: 'failed', error: 'The masters differ in size' })
 	})
+})
+
+test('an import another tool started is recorded and asked to open its review once', () => {
+	const state = runtime()
+	const job = { jobId: 'j', projectId: 'p', type: 'import', state: 'scanning', createdAt: 1, updatedAt: 1 } as StackingJobSummary
+	reviewStackingImport(state, job)
+	expect(state.jobs.j).toEqual(job)
+	expect(state.review).toBe('j')
 })

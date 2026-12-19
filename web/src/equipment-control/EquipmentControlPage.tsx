@@ -13,6 +13,7 @@ import { ConnectionHeader } from './ConnectionHeader'
 import { controlRuntime } from './control'
 import { DeviceDetail } from './DeviceDetail'
 import { DeviceSelect, DeviceSidebar } from './DeviceSidebar'
+import { EquipmentOverview } from './EquipmentOverview'
 import { type DeviceGroup, findGroup, groupDevices } from './groups'
 import { useWatchedIndiDevices } from './indi/useIndi'
 
@@ -20,8 +21,9 @@ import { useWatchedIndiDevices } from './indi/useIndi'
 // connections discovered, whether or not the equipment setup assigns it a role, and every device their INDI servers
 // report, even one Nebulosa does not manage, which shows its INDI properties only, listed by connection. The device
 // shown is part of the URL, so a reload shows it again; a device of a connection the profile does not use is never shown
-// in its place. Opening, leaving, or switching devices on this page never connects, disconnects, or stops anything, and
-// every command goes through the server.
+// in its place. While no device is shown, the overview of the devices of the profile's roles stands in its place.
+// Opening, leaving, or switching devices on this page never connects, disconnects, or stops anything, and every command
+// goes through the server.
 
 // Opens the connections modal.
 function openConnections() {
@@ -69,8 +71,10 @@ export function EquipmentControlPage() {
 
 		const detail = selected ? (
 			<DeviceDetail key={selected.hardwareId} group={selected} view={view} messages={open.find(({ serverId }) => serverId === selected.connectionId)?.connection.type === 'INDI'} />
+		) : deviceId ? (
+			<EmptyState title="Device not found" description="No open connection of this profile has such a device. It may have been removed." />
 		) : (
-			<EmptyState title={deviceId ? 'Device not found' : 'No device selected'} description={deviceId ? 'No open connection of this profile has such a device. It may have been removed.' : 'Select a device to control it.'} />
+			<EquipmentOverview groups={groups} runtime={runtime} onSelect={select} />
 		)
 
 		return wide ? (

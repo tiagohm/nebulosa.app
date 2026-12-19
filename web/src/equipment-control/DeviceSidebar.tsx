@@ -29,8 +29,8 @@ export interface DeviceListProps {
 	readonly onSelect: (group: DeviceGroup) => void
 }
 
-// Activity of a group as colored text.
-function useActivity(runtime: DeviceView) {
+// Returns the activity of a group, from the states, operations, and requests of its interfaces.
+export function useActivity(runtime: DeviceView) {
 	const control = useSnapshot(controlRuntime)
 	const operations = useSnapshot(operationsState)
 

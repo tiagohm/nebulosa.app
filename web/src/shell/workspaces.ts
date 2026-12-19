@@ -25,8 +25,7 @@ export interface WorkspaceDefinition {
 const DEFINITIONS: Readonly<Record<WorkspaceId, WorkspaceDefinition>> = {
 	images: { id: 'images', label: 'Images', icon: 'images', component: ImagesWorkspace },
 	sky: { id: 'sky', label: 'Sky', icon: 'sky', component: SkyWorkspace },
-	// Named by what it holds, since the rail has no room for its full name, which its header shows.
-	sequencer: { id: 'sequencer', label: 'Plans', icon: 'sequencer', component: SequencerWorkspace },
+	sequencer: { id: 'sequencer', label: 'Sequencer', icon: 'sequencer', component: SequencerWorkspace },
 	tools: { id: 'tools', label: 'Tools', icon: 'tools', component: ToolsWorkspace },
 }
 

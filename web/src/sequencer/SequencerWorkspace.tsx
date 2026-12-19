@@ -474,7 +474,7 @@ export function SequencerWorkspace() {
 								Import
 							</Button>
 						</div>
-						<div className="min-h-0 flex-1 overflow-auto">
+						<div className="min-h-0 flex-1 overflow-auto p-1">
 							<List emptyText={state.loaded ? 'No plan yet' : 'Loading…'}>
 								{state.plans.map((plan) => (
 									<ListItem

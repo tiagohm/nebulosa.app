@@ -57,13 +57,12 @@ function RailButton({ label, icon, active, onClick }: RailButtonProps) {
 			title={label}
 			onClick={onClick}
 			className={cn(
-				'relative flex w-14 flex-none cursor-pointer flex-col items-center gap-1 rounded-md border-0 px-0 py-2 font-mono transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none',
+				'relative flex size-14 flex-none cursor-pointer flex-col items-center justify-center rounded-md border-0 px-0 py-2 font-mono transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none',
 				active ? 'bg-accent-subtle text-accent' : 'bg-transparent text-ink-300 hover:bg-base-300 hover:text-ink-100',
 			)}
 		>
 			{active && <span className="absolute top-2 bottom-2 -left-1 w-1 rounded-full bg-accent" />}
-			<Icon name={icon} />
-			<span className={cn('text-xs leading-3', active && 'font-semibold')}>{label}</span>
+			<Icon name={icon} className="size-7" />
 		</button>
 	)
 }

@@ -784,7 +784,7 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 			db.query('UPDATE equipment_identities SET equipment_id = ? WHERE equipment_id = ?').run(into, id)
 			for (const table of ['focuser_backlash', 'profile_camera_settings', 'profile_mount_bindings', 'equipment_profiles']) db.query(`UPDATE OR IGNORE ${table} SET equipment_id = ? WHERE equipment_id = ?`).run(into, id)
 			db.query('UPDATE profile_equipment SET equipment_id = ? WHERE equipment_id = ?').run(into, id)
-			for (const table of ['capture_frames', 'live_stack_products', 'calibration_sources', 'calibration_masters', 'stack_sources', 'stack_cohorts', 'autofocus_runs']) db.query(`UPDATE ${table} SET camera_id = ? WHERE camera_id = ?`).run(into, id)
+			for (const table of ['capture_frames', 'live_stack_products', 'calibration_sources', 'calibration_masters', 'stack_sources', 'stack_cohorts', 'autofocus_runs', 'campaigns']) db.query(`UPDATE ${table} SET camera_id = ? WHERE camera_id = ?`).run(into, id)
 			for (const column of ['focuser_id', 'wheel_id']) db.query(`UPDATE autofocus_runs SET ${column} = ? WHERE ${column} = ?`).run(into, id)
 			// A configuration both records trained holds two values until its next training replaces them with one.
 			for (const column of ['camera_id', 'panel_id']) db.query(`UPDATE trained_flats SET ${column} = ? WHERE ${column} = ?`).run(into, id)

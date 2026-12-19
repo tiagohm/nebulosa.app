@@ -9,6 +9,7 @@ import { CalibrationLibrary, createCalibrationLibraryRoutes } from './calibratio
 import { CalibrationLibraryStore, DEFAULT_CALIBRATION_LIBRARY_DIRECTORY } from './calibrationlibrary.store'
 import { CameraCooling, createCameraCoolingRoutes } from './cameracooling'
 import { CameraCommands, createCameraRoutes } from './cameras'
+import { CampaignService, CampaignStore, createCampaignRoutes } from './campaigns'
 import { CaptureFrameRegistry, createCaptureFrameRoutes } from './captureframes'
 import { CameraCaptures, createCaptureRoutes } from './captures'
 import { CloseApproachesService, createCloseApproachRoutes } from './closeapproaches'
@@ -530,6 +531,27 @@ export type {
 	FramingTelescope,
 	FramingTelescopeSource,
 } from './framings'
+export type {
+	Campaign,
+	CampaignDecisionRequest,
+	CampaignDocument,
+	CampaignEntry,
+	CampaignErrorCode,
+	CampaignEvent,
+	CampaignFilterTotal,
+	CampaignFrameEntry,
+	CampaignFramePage,
+	CampaignFrameState,
+	CampaignGoal,
+	CampaignGoalProgress,
+	CampaignNight,
+	CampaignPace,
+	CampaignProgress,
+	CampaignSaveRequest,
+	CampaignsSnapshot,
+	CampaignSummary,
+} from './campaigns'
+export type { CampaignDecision, CampaignMembershipReason, CampaignOptics } from './campaigns.match'
 export type { MountRemoteClient, MountRemoteControlEvent, MountRemoteErrorCode, MountRemoteKey, MountRemoteProtocol, MountRemoteServer, MountRemoteSnapshot, MountRemoteStartRequest } from './mountremotecontrol'
 export type { ObservatoryCamera, ObservatoryCameraErrorCode, ObservatoryCameraEvent, ObservatoryCameraSaveRequest, ObservatoryCameraSecretKeyState, ObservatoryCameraStream, ObservatoryCameraStreamCode, ObservatoryCameraStreamState, ObservatoryCamerasSnapshot, RtspTransport } from './observatorycameras'
 export type {
@@ -1300,7 +1322,10 @@ const equipment = new EquipmentRegistry(database, {
 		notifications.consume(event)
 		// A device that resolves may be what a restored arm of Safety waits for.
 		if (event.type === 'equipment:resolved') safety.consume(event)
-		if (event.type === 'equipment:removed') captureFrames.equipmentRemoved(event.id, event.mergedInto)
+		if (event.type === 'equipment:removed') {
+			captureFrames.equipmentRemoved(event.id, event.mergedInto)
+			campaigns.equipmentRemoved()
+		}
 		if (event.type === 'equipment:resolved' || event.type === 'equipment:released') captureFrames.equipmentChanged()
 	},
 	profilesChanged: (ids) => workspace.publishProfiles(ids),
@@ -1520,15 +1545,26 @@ const imageStatistics = new ImageStatisticsService(images, broadcast)
 
 // Index of the captured frames of every camera, holding their documents for the Images workspace; the leases of a tab
 // follow its event sockets, and cameras are republished when their connection state changes.
-const captureFrames = new CaptureFrameRegistry(images, broadcast, {
-	database,
-	connected: (connectionId, deviceId) => {
-		const client = connections.client(connectionId)
-		return !!client && !!connections.devices.camera(client, deviceId)?.connected
+const captureFrames = new CaptureFrameRegistry(
+	images,
+	(event) => {
+		broadcast(event)
+		campaigns.frameChanged(event)
 	},
-	equipment,
-})
+	{
+		database,
+		connected: (connectionId, deviceId) => {
+			const client = connections.client(connectionId)
+			return !!client && !!connections.devices.camera(client, deviceId)?.connected
+		},
+		equipment,
+	},
+)
 connections.listen((event) => captureFrames.deviceChanged(event))
+
+// Campaigns, the fields an operator accumulates integration on, as views over the saved frames of their cameras, followed
+// through the events of the registry.
+const campaigns = new CampaignService({ store: new CampaignStore(database), frames: captureFrames, listener: broadcast })
 listenClients(captureFrames)
 listenClients(images)
 
@@ -2100,6 +2136,7 @@ export const routes = {
 	...createAstroWeatherRoutes(astroWeather),
 	...createObservingPlannerRoutes(observingPlanner),
 	...createFramingRoutes(framings),
+	...createCampaignRoutes(campaigns),
 	...createHipsCutoutRoutes(new HipsCutouts({ online: onlineServices.request })),
 	...createJupiterRoutes(jupiterPlanner),
 	...createSaturnRoutes(saturnPlanner),

@@ -149,7 +149,7 @@ export interface FrameCaptureSettings {
 // open connection, whose equipment the registry resolves.
 export type FrameCaptureInput = Omit<FrameCaptureSettings, 'rotator'> & { readonly rotator?: { readonly device: OperationDevice; readonly angle: number } }
 
-// A saved LIGHT frame of a capture, as matched flats read it.
+// A saved LIGHT frame of a capture, as matched flats and campaigns read it.
 export interface LightFrameRecord {
 	readonly frameId: string
 	// Instant the exposure was commanded, Unix milliseconds (UTC).
@@ -160,6 +160,14 @@ export interface LightFrameRecord {
 	readonly acquisition?: ImageAcquisition
 	// Width and height in pixels, channels, and CFA pattern; absent for a frame never decoded.
 	readonly geometry?: { readonly width: number; readonly height: number; readonly channels: number; readonly cfa?: string }
+	// What Frame Metrics measured of the frame; absent when it was not measured.
+	readonly metrics?: FrameMetrics
+}
+
+// A saved LIGHT frame of a capture with the equipment of its camera, as campaigns follow it frame by frame.
+export interface CameraLightFrameRecord extends LightFrameRecord {
+	// Equipment of the camera that took it; absent when its device resolved to none, or that equipment was deleted.
+	readonly cameraId?: string
 }
 
 // Metadata of a frame, as persisted. Every datum is the one of the acquisition, never changed later.
@@ -460,6 +468,22 @@ interface FrameRow {
 	readonly capture: string | null
 	// 1 when the frame keeps a thumbnail, else 0 (FRAME_COLUMNS).
 	readonly thumbnail: number
+}
+
+// Columns a saved LIGHT frame is read with (LightRow).
+const LIGHT_COLUMNS = 'frame_id, time, capture, acquisition, width, height, channels, cfa, metrics'
+
+// Row of a saved LIGHT frame.
+type LightRow = Pick<FrameRow, 'frame_id' | 'time' | 'capture' | 'acquisition' | 'width' | 'height' | 'channels' | 'cfa' | 'metrics'>
+
+// Returns the LIGHT frame of a row.
+function lightOf({ frame_id, time, capture, acquisition, width, height, channels, cfa, metrics }: LightRow): LightFrameRecord {
+	const light: Writable<LightFrameRecord> = { frameId: frame_id, time }
+	if (capture !== null) light.capture = JSON.parse(capture) as FrameCaptureSettings
+	if (acquisition !== null) light.acquisition = JSON.parse(acquisition) as ImageAcquisition
+	if (width !== null && height !== null && channels !== null) light.geometry = { width, height, channels, ...(cfa !== null && { cfa }) }
+	if (metrics !== null) light.metrics = JSON.parse(metrics) as FrameMetrics
+	return light
 }
 
 // Returns the saved frame of a row, as restored after a restart.
@@ -903,20 +927,15 @@ export class CaptureFrameRegistry implements Disposable {
 	}
 
 	// Returns the saved LIGHT frames of the captures of a camera equipment taken at since (Unix milliseconds) or later, oldest
-	// first, with what their captures used and what their headers said.
+	// first, with what their captures used, what their headers said, and what Frame Metrics measured.
 	lights(cameraId: string, since: number): LightFrameRecord[] {
-		const rows = this.database.db
-			.query<Pick<FrameRow, 'frame_id' | 'time' | 'capture' | 'acquisition' | 'width' | 'height' | 'channels' | 'cfa'>, [string, number]>(
-				"SELECT frame_id, time, capture, acquisition, width, height, channels, cfa FROM capture_frames WHERE camera_id = ? AND frame_type = 'LIGHT' AND origin = 'capture' AND time >= ? ORDER BY time",
-			)
-			.all(cameraId, since)
-		return rows.map(({ frame_id, time, capture, acquisition, width, height, channels, cfa }) => {
-			const light: Writable<LightFrameRecord> = { frameId: frame_id, time }
-			if (capture !== null) light.capture = JSON.parse(capture) as FrameCaptureSettings
-			if (acquisition !== null) light.acquisition = JSON.parse(acquisition) as ImageAcquisition
-			if (width !== null && height !== null && channels !== null) light.geometry = { width, height, channels, ...(cfa !== null && { cfa }) }
-			return light
-		})
+		return this.database.db.query<LightRow, [string, number]>(`SELECT ${LIGHT_COLUMNS} FROM capture_frames WHERE camera_id = ? AND frame_type = 'LIGHT' AND origin = 'capture' AND time >= ? ORDER BY time`).all(cameraId, since).map(lightOf)
+	}
+
+	// Returns a saved LIGHT frame of a capture with the equipment of its camera, or undefined when no such frame is saved.
+	light(frameId: string): CameraLightFrameRecord | undefined {
+		const row = this.database.db.query<LightRow & Pick<FrameRow, 'camera_id'>, [string]>(`SELECT ${LIGHT_COLUMNS}, camera_id FROM capture_frames WHERE frame_id = ? AND frame_type = 'LIGHT' AND origin = 'capture'`).get(frameId)
+		return row ? { ...lightOf(row), ...(row.camera_id !== null && { cameraId: row.camera_id }) } : undefined
 	}
 
 	// Returns what a capture used for a frame, with the snooped rotator resolved to its equipment, and optics the camera

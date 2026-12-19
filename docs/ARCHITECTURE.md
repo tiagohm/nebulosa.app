@@ -146,6 +146,7 @@ Reading order for a new contributor: the [Glossary](#glossary), the [Architectur
 
 - [Calibration Library](architecture/calibration-library.md)
 - [Image Stacking](architecture/image-stacking.md)
+- [Campaigns](architecture/campaigns.md)
 
 ### Sky
 

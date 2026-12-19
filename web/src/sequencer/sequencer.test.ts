@@ -1,0 +1,83 @@
+import { expect, test } from 'bun:test'
+import type { SequencerPlanDetail, SequencerRunSnapshot } from 'api'
+import { proxy } from 'valtio'
+import { activeRuns, deviceLines, doesStep, findRun, formatNightDuration, handleSequencerEvent, isLive, lastRunOf, runBadge, runActivity, type SequencerState } from './sequencer'
+
+function state(): SequencerState {
+	return proxy<SequencerState>({ plans: [], details: {}, runs: {}, history: [{ runId: 'old' } as never], windows: {}, loaded: true })
+}
+
+function run(patch: Partial<SequencerRunSnapshot> = {}): SequencerRunSnapshot {
+	return { runId: 'run', planId: 'plan', planName: 'Plan', planRevision: 1, profileId: 'profile', siteName: 'Site', state: 'running', phase: 'targets', guiding: 'none', summary: { targets: [], failures: [], frames: 0, autoFocusRuns: 0, flips: 0 }, log: [], startedAt: 1, revision: 1, ...patch }
+}
+
+test('a run snapshot replaces an older one of the same run, never a newer one', () => {
+	const mirror = state()
+	handleSequencerEvent(mirror, { type: 'sequencer:run', run: run({ revision: 2, summary: { targets: [], failures: [], frames: 2, autoFocusRuns: 0, flips: 0 } }) })
+	handleSequencerEvent(mirror, { type: 'sequencer:run', run: run({ revision: 1 }) })
+	expect(mirror.runs.run.summary.frames).toBe(2)
+	expect(activeRuns(mirror)).toHaveLength(1)
+	expect(runActivity(mirror.runs.run)).toBe('running')
+	expect(runActivity(run({ step: { kind: 'wait', description: 'Waiting', startedAt: 1 } }))).toBe('waiting')
+	expect(runActivity(run({ phase: 'ending' }))).toBe('ending')
+	expect(runActivity(run({ state: 'stopping' }))).toBe('stopping')
+})
+
+test('progress updates the plan the tab opened, and a deleted plan leaves the mirror', () => {
+	const mirror = state()
+	mirror.plans = [{ id: 'plan', name: 'Plan', revision: 1, updatedAt: 1, targets: 1, total: 10, acquired: 0 }]
+	mirror.details.plan = { plan: { id: 'plan' }, revision: 1, createdAt: 1, updatedAt: 1, progress: [] } as unknown as SequencerPlanDetail
+	handleSequencerEvent(mirror, { type: 'sequencer:progress', planId: 'plan', runId: 'run', progress: [{ blockId: 'b', acquired: 3, accepted: 3, updatedAt: 5 }] })
+	expect(mirror.details.plan.progress).toEqual([{ blockId: 'b', acquired: 3, accepted: 3, updatedAt: 5 }])
+
+	handleSequencerEvent(mirror, { type: 'sequencer:plan', planId: 'other', summary: { id: 'other', name: 'Other', revision: 1, updatedAt: 2, targets: 0, total: 0, acquired: 0 } })
+	expect(mirror.plans.map((plan) => plan.id)).toEqual(['other', 'plan'])
+	handleSequencerEvent(mirror, { type: 'sequencer:plan', planId: 'plan' })
+	expect(mirror.plans.map((plan) => plan.id)).toEqual(['other'])
+	expect(mirror.details.plan).toBeUndefined()
+})
+
+test('a clear of the history of a plan forgets its ended runs, and keeps its run going on and the runs of other plans', () => {
+	const mirror = state()
+	mirror.history = [{ runId: 'a', planId: 'plan' } as never, { runId: 'b', planId: 'other' } as never]
+	mirror.runs = { a: run({ runId: 'a', endedAt: 2 }), live: run({ runId: 'live' }), b: run({ runId: 'b', planId: 'other', endedAt: 3 }) }
+	handleSequencerEvent(mirror, { type: 'sequencer:history', planId: 'plan' })
+	expect(mirror.history.map((row) => row.runId)).toEqual(['b'])
+	expect(Object.keys(mirror.runs).toSorted()).toEqual(['b', 'live'])
+})
+
+test('the last run of a plan is its newest, from this process or the history', () => {
+	const mirror = state()
+	mirror.history = [{ runId: 'h', planId: 'plan', planName: 'Plan', planRevision: 1, site: {} as never, state: 'completed', startedAt: 5 }]
+	expect(lastRunOf(mirror, 'plan')?.runId).toBe('h')
+	mirror.runs.run = run({ startedAt: 9 })
+	expect(lastRunOf(mirror, 'plan')?.runId).toBe('run')
+	expect(lastRunOf(mirror, 'other')).toBeUndefined()
+})
+
+test('a length of the night drops its seconds from ten minutes on', () => {
+	expect(formatNightDuration(45)).toBe('45.0 s')
+	expect(formatNightDuration(3000)).toBe('50 min')
+	expect(formatNightDuration(6000)).toBe('1 h 40 min')
+})
+
+test('a live run is badged by what it does, an ended one by how it ended, and a run is found where it is', () => {
+	expect(runBadge(run({ step: { kind: 'wait', description: 'Waiting', startedAt: 1 } }))).toEqual({ label: 'Waiting', tone: 'neutral' })
+	expect(runBadge(run())).toEqual({ label: 'Running', tone: 'active' })
+	expect(runBadge(run({ state: 'stopped', endedAt: 5 }))).toEqual({ label: 'Stopped', tone: 'neutral' })
+	const mirror = state()
+	mirror.runs.run = run()
+	expect(findRun(mirror, 'run')?.runId).toBe('run')
+	expect(findRun(mirror, 'old')?.runId).toBe('old')
+	expect(isLive(mirror.runs.run)).toBeTrue()
+})
+
+test('devices that are not ready are gathered by what is wrong with them', () => {
+	expect(deviceLines(['The Main Camera of the setup is not connected', 'The Mount of the setup is not connected', 'The Dome of the setup is not assigned', 'Something else'])).toEqual(['Not connected: Main Camera, Mount', 'Not assigned: Dome', 'Something else'])
+})
+
+test('a step reads as what the run does', () => {
+	expect(doesStep('Park the mount')).toBe('parks the mount')
+	expect(doesStep('Close the dome or roof')).toBe('closes the dome or roof')
+	expect(doesStep('Warm the camera to 5 °C')).toBe('warms the camera to 5 °C')
+})

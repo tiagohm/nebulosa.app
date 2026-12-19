@@ -4,7 +4,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import type { OMM } from 'nebulosa/src/astronomy/orbits/propagation/sgp4'
 import { AppDatabase } from './database'
-import { canonicalNoradId, MANUAL_SOURCE_KEY, type SatelliteElementSet, type SatelliteObjectInput, type SatelliteSourceState, SatelliteStore, satelliteSearchText } from './satellites.store'
+import { canonicalNoradId, MANUAL_SOURCE_KEY, type SatelliteElementSet, type SatelliteObjectInput, type SatelliteSourceState, SatelliteStore } from './satellites.store'
 
 const STATIONS = 'gp:GROUP:STATIONS'
 const VISUAL = 'gp:GROUP:VISUAL'
@@ -30,8 +30,7 @@ function seeded(database = AppDatabase.memory()) {
 	return store
 }
 
-test('search text drops diacritics and case, and NORAD ids drop leading zeros', () => {
-	expect(satelliteSearchText('Ñandú Sát')).toBe('nandu sat')
+test('NORAD ids drop leading zeros', () => {
 	expect(canonicalNoradId(' 025544 ')).toBe('25544')
 	expect(canonicalNoradId('0')).toBe('0')
 	expect(canonicalNoradId('25544a')).toBeUndefined()

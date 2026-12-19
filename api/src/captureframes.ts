@@ -1050,7 +1050,8 @@ export class CaptureFrameRegistry implements Disposable {
 		this.listener({ type: 'captureFrame:updated', frame: this.#summary(source, frame), source: this.#sourceSummary(source) })
 	}
 
-	// Writes the row of a saved frame of source when it changed, or deletes the row of a frame no longer saved, and
+	// Writes the row of a saved frame of source when it changed, updating a row already written in place so the rows that
+	// reference it, such as the frames a Sequencer run recorded, are kept, or deletes the row of a frame no longer saved, and
 	// counts the saved frames of source again. A failure is reported on the console and never reaches the capture that
 	// produced the frame.
 	#persist(source: SourceEntry, frame: FrameEntry) {
@@ -1063,7 +1064,7 @@ export class CaptureFrameRegistry implements Disposable {
 			if (values)
 				this.database.db
 					.query(
-						'INSERT OR REPLACE INTO capture_frames (frame_id, sequence, connection_id, device_id, camera_name, camera_id, origin, session_id, generation, time, frame_type, width, height, channels, bitpix, cfa, acquisition, metrics, path, capture) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+						'INSERT INTO capture_frames (frame_id, sequence, connection_id, device_id, camera_name, camera_id, origin, session_id, generation, time, frame_type, width, height, channels, bitpix, cfa, acquisition, metrics, path, capture) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (frame_id) DO UPDATE SET sequence = excluded.sequence, connection_id = excluded.connection_id, device_id = excluded.device_id, camera_name = excluded.camera_name, camera_id = excluded.camera_id, origin = excluded.origin, session_id = excluded.session_id, generation = excluded.generation, time = excluded.time, frame_type = excluded.frame_type, width = excluded.width, height = excluded.height, channels = excluded.channels, bitpix = excluded.bitpix, cfa = excluded.cfa, acquisition = excluded.acquisition, metrics = excluded.metrics, path = excluded.path, capture = excluded.capture',
 					)
 					.run(...values)
 			else this.database.db.query('DELETE FROM capture_frames WHERE frame_id = ?').run(frame.frameId)

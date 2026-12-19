@@ -48,8 +48,8 @@ Rules of the workspace:
 ## Sequencer
 
 - Responsibility: configuring and observing server-run automation.
-- Features: planned ([Capture–Sequencer Compatibility Report](capture-sequencer-compatibility-report.md)).
-- Registry: a future entry of `WORKSPACE_IDS`.
+- Features: the plans of the [Sequencer](sequencer.md), edited and followed in separate views, and the Run panel that validates, starts, monitors, and stops their runs.
+- Registry: the `sequencer` entry of `WORKSPACE_IDS` (`web/src/shell/route.ts`), whose rail label is Plans.
 
 ## Equipment Control
 

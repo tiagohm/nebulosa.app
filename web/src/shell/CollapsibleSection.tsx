@@ -1,5 +1,5 @@
 import { cn } from 'cn'
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { useSnapshot } from 'valtio'
 import { DisclosureSummary } from '../ui/DisclosureSummary'
 import { Notice } from '../ui/Notice'
@@ -25,16 +25,22 @@ export interface CollapsibleSectionProps {
 	readonly className?: string
 	// Actions on the subject of the content, shown in the header while expanded.
 	readonly actions?: ReactNode
+	// Level of its heading: h3 inside a panel, under its h2 title (the default), h2 directly under a workspace's h1.
+	readonly heading?: 'h2' | 'h3'
+	// Ref of the details, such as one a caller scrolls into view.
+	readonly ref?: Ref<HTMLDetailsElement>
 }
 
 // Collapsible titled group of controls inside a contextual panel.
-export function CollapsibleSection({ id, title, summary, defaultOpen = true, children, className, actions }: CollapsibleSectionProps) {
+export function CollapsibleSection({ id, title, summary, defaultOpen = true, children, className, actions, heading, ref }: CollapsibleSectionProps) {
 	const open = sectionOpen(useSnapshot(collapsibleSections), id, defaultOpen)
 	const summaryContent = actions && open ? <span className="ml-auto min-w-0">{actions}</span> : summary && !open ? <span className="ml-auto min-w-0 truncate text-xs text-ink-200">{summary}</span> : undefined
 
 	return (
-		<details open={open} onToggle={(e) => e.currentTarget.open !== open && setSectionOpen(collapsibleSections, id, e.currentTarget.open)} className={cn('border-b border-line-100 px-4 last:border-b-0', className)}>
-			<DisclosureSummary title={title}>{summaryContent}</DisclosureSummary>
+		<details ref={ref} open={open} onToggle={(e) => e.currentTarget.open !== open && setSectionOpen(collapsibleSections, id, e.currentTarget.open)} className={cn('border-b border-line-100 px-4 last:border-b-0', className)}>
+			<DisclosureSummary title={title} heading={heading}>
+				{summaryContent}
+			</DisclosureSummary>
 			<div className="-mt-1 flex pb-3 flex-col gap-2 text-sm leading-5 text-ink-200">{children}</div>
 		</details>
 	)

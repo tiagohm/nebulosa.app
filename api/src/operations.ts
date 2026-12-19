@@ -201,8 +201,9 @@ export class OperationRegistry implements Disposable {
 	readonly #following = new Set<Promise<void>>()
 	// Devices lent between reservations and not given back yet (see lend).
 	readonly #loans = new Set<ReservationLoan>()
-	// What tells the holder of a reservation that a revocation took it, by reservation owner (see whenRevoked).
-	readonly #revocations = new Map<ResourceReservationOwner, VoidFunction>()
+	// What tells the holders of a reservation that a revocation took it, by reservation owner (see whenRevoked): the holder of
+	// the reservation and each tool it composes that asked to be told.
+	readonly #revocations = new Map<ResourceReservationOwner, Set<VoidFunction>>()
 	// Reservations a revocation took, so a loan they lent answers revoked (see lend).
 	readonly #revoked = new WeakSet<ResourceReservation>()
 
@@ -351,15 +352,20 @@ export class OperationRegistry implements Disposable {
 	}
 
 	// Calls revoked, once and synchronously, when a revocation takes the reservation (see revoke), before the operations
-	// started inside it are cancelled, so a run between two of its steps ends instead of starting the next. A second call
-	// for the same reservation replaces the first. Returns what removes it, for the holder to call once it released the
-	// reservation. Kept in process memory only.
+	// started inside it are cancelled, so a run between two of its steps ends instead of starting the next. Several callers
+	// may ask for one reservation, such as its holder and a tool it composes, and each is told, in the order they asked.
+	// Returns what removes this one, for its caller to call once it no longer needs to know. Kept in process memory only.
 	whenRevoked(reservation: ResourceReservation, revoked: VoidFunction): VoidFunction {
 		const owner = reservation.token.owner
-		this.#revocations.set(owner, revoked)
+		const listeners = this.#revocations.get(owner) ?? new Set<VoidFunction>()
+		this.#revocations.set(owner, listeners)
+		// Wrapped, so the same function asked for twice is told twice and removed once per call.
+		const listener = () => revoked()
+		listeners.add(listener)
 
 		return () => {
-			if (this.#revocations.get(owner) === revoked) this.#revocations.delete(owner)
+			listeners.delete(listener)
+			if (listeners.size === 0 && this.#revocations.get(owner) === listeners) this.#revocations.delete(owner)
 		}
 	}
 
@@ -383,9 +389,9 @@ export class OperationRegistry implements Disposable {
 		const revoked = [reserved.reservation, ...loans.map((loan) => loan.lender)]
 
 		for (const { token } of revoked) {
-			const notify = this.#revocations.get(token.owner)
+			const listeners = this.#revocations.get(token.owner)
 			this.#revocations.delete(token.owner)
-			notify?.()
+			for (const notify of listeners ?? []) notify()
 		}
 
 		// Cancelling closes every token for good before its first await, so nothing starts inside the reservations once they

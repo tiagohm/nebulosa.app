@@ -3,7 +3,7 @@ import type { Device } from 'nebulosa/src/devices/indi/device'
 import { type OperationContext, type OperationResult, successfulOperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { ConnectionManager } from './connection'
-import { type OperationEvent, OperationRegistry, settledResult } from './operations'
+import { type OperationEvent, OperationRegistry, settledResult, type ToolInvocation } from './operations'
 
 const disposables: Disposable[] = []
 
@@ -342,4 +342,40 @@ test('a loan of a lender its holder released has nothing left to take back', asy
 	expect(loan.return()).toBe('returned')
 	expect(operations.arbiter.reservationOwnerOf(key)?.id).toBe('flip')
 	borrower.reservation.release()
+})
+
+test('a session admitted under a reservation lends what it holds to that same reservation as guest, as guiding suspended for a flip of the same run does', async () => {
+	const { operations, mount } = await setup()
+	const key = resourceKey(mount)
+	const reserved = operations.arbiter.reserve({ id: 'run', kind: 'sequencer.run' }, [{ key, device: mount }])
+	if (!reserved.ok) throw new Error('not reserved')
+	const invocation: ToolInvocation = { reservation: reserved.reservation }
+	const loop = operations.scope(invocation).start('test.guiding', [{ key, device: mount }], ({ signal }: OperationContext) => {
+		const { promise, resolve } = Promise.withResolvers<OperationResult<undefined>>()
+		signal.addEventListener('abort', () => resolve(successfulOperationResult(undefined)))
+		return promise
+	})
+	await waitUntil(() => operations.arbiter.availability(key) === 'leased')
+	const root = operations.arbiter.snapshot(key).owner
+
+	expect(reserved.reservation.extend([{ key, device: mount, guest: root }]).ok).toBeTrue()
+	await loop.cancel()
+	expect(operations.reserves(mount, invocation)).toBeTrue()
+	expect(operations.admits(mount, invocation)).toBeTrue()
+	expect(await hold(operations, mount).result).toMatchObject({ ok: false, reason: 'busy' })
+	reserved.reservation.release()
+})
+
+test('every caller asking to be told of a revocation is told once, and one that stopped asking is not', async () => {
+	const { operations, mount } = await setup()
+	const reserved = operations.arbiter.reserve({ id: 'run', kind: 'test' }, [{ key: resourceKey(mount), device: mount }])
+	if (!reserved.ok) throw new Error('not reserved')
+	const told: string[] = []
+	operations.whenRevoked(reserved.reservation, () => told.push('run'))
+	const unwatch = operations.whenRevoked(reserved.reservation, () => told.push('flip'))
+	operations.whenRevoked(reserved.reservation, () => told.push('tool'))
+	unwatch()
+
+	await operations.revoke(mount)
+	expect(told).toEqual(['run', 'tool'])
 })

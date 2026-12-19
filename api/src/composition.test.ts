@@ -7,7 +7,8 @@ import { timeNow } from 'nebulosa/src/astronomy/time/time'
 import type { Device } from 'nebulosa/src/devices/indi/device'
 import { ClientSimulator } from 'nebulosa/src/devices/indi/simulator/client'
 import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
-import { hour } from 'nebulosa/src/math/units/angle'
+import { hour, toDeg } from 'nebulosa/src/math/units/angle'
+import { AstroWeatherNights } from './astroweather.night'
 import { type AutoFocusRequest, AutoFocusSessions } from './autofocus'
 import { CameraCooling } from './cameracooling'
 import { CameraCommands } from './cameras'
@@ -23,6 +24,7 @@ import { FlatPanelCommands } from './flatpanels'
 import { FocuserBacklashStore } from './focuserbacklash'
 import { FocuserCommands } from './focusers'
 import { type FocusOffsetCalibrationEvent, FocusOffsetCalibrations } from './focusoffsetcalibration'
+import { slotName } from './focusoffsets'
 import type { GuidingSessionSummary } from './guiding'
 import { ImageStore } from './images'
 import type { MeridianFlipMonitor } from './meridianflip'
@@ -30,6 +32,9 @@ import { type MeridianFlipExecution, MeridianFlipExecutor } from './meridianflip
 import { DEFAULT_MERIDIAN_FLIP_EXECUTOR_POLICY } from './meridianflipexecutor.policy'
 import { MountCommands } from './mounts'
 import { OperationRegistry, type ToolInvocation } from './operations'
+import { SequencerService } from './sequencer'
+import { SAMPLE_SETTINGS, sampleBlock, samplePlan, sampleTarget } from './sequencer.fixture'
+import { SequencerPlanStore, SequencerRunStore } from './sequencer.store'
 import { DEFAULT_STAR_DETECTION_SETTINGS, DEFAULT_STAR_ACCEPTANCE, StarDetectionService } from './stars'
 import { WheelCommands } from './wheels'
 
@@ -410,6 +415,189 @@ test('a meridian flip pauses a real capture at a frame boundary, flips the simul
 	await waitUntil(() => captures.snapshot().sessions.find((session) => session.sessionId === capture.sessionId)!.captured > captured)
 	captures.stopSession(capture.sessionId)
 	expect(await capture.ended).toMatchObject({ phase: 'stopped' })
+})
+
+test('a meridian flip admitted under the reservation of a run flips the simulator between frames and leaves every device in that reservation', async () => {
+	const context = await setup()
+	const { manager, client, id, cameraId, captures, operations, camera } = context
+	const resolve = (connectionId: string) => manager.client(connectionId)
+	const mounts = new MountCommands(
+		manager.devices,
+		resolve,
+		() => Promise.resolve(undefined),
+		operations,
+		() => {},
+	)
+	disposables.push(mounts)
+	const mountId = manager.devices.list(client).find((device) => device.type === 'mount')!.id
+	manager.devices.switch(client, mountId, true)
+	const mount = manager.devices.mount(client, mountId)!
+	await waitUntil(() => mount.connected && mount.canGoTo && operations.available(mount))
+	manager.devices.mounts.slewRate(mount, 'SPEED_7')
+
+	// Seconds past the meridian of its own site, tracking, as a run would find it at the frame boundary it flips at.
+	const lst = localSiderealTime(timeNow(true), mount.geographicCoordinate.longitude)
+	expect(await mounts.commander.sync(operations.coordinator, mount, { type: 'JNOW', JNOW: { x: lst + hour(2 / 3600), y: mount.geographicCoordinate.latitude } })).toMatchObject({ ok: true })
+	expect(await mounts.commander.setTracking(operations.coordinator, mount, true)).toMatchObject({ ok: true })
+	await Bun.sleep(3000)
+
+	const now = Date.now()
+	const monitor: MeridianFlipMonitor = {
+		monitorId: 'monitor',
+		connectionId: id,
+		deviceId: mountId,
+		revision: 1,
+		settings: { earlyWarningSeconds: 900, minimumSeconds: 0, maximumSeconds: 900, deadlineWarningSeconds: 180, settleSeconds: 2 },
+		settingsRevision: 1,
+		sampledAt: now,
+		contextId: 'context',
+		episodeId: 'episode',
+		mount: { mountType: 'EQ_GEM', pierSide: mount.pierSide, pierSideReported: false, tracking: true, trackMode: 'SIDEREAL' },
+		availability: 'monitoring',
+		timing: { phase: 'windowOpen', quality: 'valid', transitAt: now - 1000, windowOpensAt: now - 1000, windowClosesAt: now + 900000 },
+		mechanical: 'flipCandidate',
+	}
+	const none = () => Promise.reject(new Error('not used'))
+	const executor = new MeridianFlipExecutor(
+		manager.devices,
+		resolve,
+		operations,
+		{
+			monitor: { monitor: () => monitor },
+			mounts,
+			captures,
+			guiding: { runsOn: () => [], hold: () => ({ [Symbol.dispose]: () => {} }), suspendForMotion: none, restoreAfterMotion: none },
+			targetCentering: { admit: none, interrupt: () => false, solutionsOf: () => undefined },
+			autoFocus: {
+				admit: () => {
+					throw new Error('not used')
+				},
+				interrupt: () => Promise.resolve(false),
+			},
+		},
+		() => {},
+	)
+	disposables.push(executor)
+
+	const { invocation } = reserve(context, mount, camera)
+	const directory = mkdtempSync(join(root, 'frames-'))
+	expect(await capture(context, invocation, directory)).toMatchObject({ phase: 'completed' })
+
+	const admitted = executor.admit(id, mountId, { token: `token-${tokens++}`, setup: { camera: { connectionId: id, deviceId: cameraId } }, policy: { ...DEFAULT_MERIDIAN_FLIP_EXECUTOR_POLICY, recenterAfterFlip: false, mountSettleSeconds: 0 } }, invocation)
+	if (!admitted.ok) throw new Error(admitted.error)
+	const execution = await admitted.ended
+
+	// The simulator's pier side is simulated and nothing solved the field, so the flip stays unverified; the mount moved under
+	// the run's reservation, which still holds it and the camera for the next frame.
+	expect(execution).toMatchObject({ state: 'failed', trigger: 'run', verificationMode: 'none' })
+	expect(execution.outcome).toMatchObject({ verification: 'unverified', flipCommandCompleted: true, captureRestoration: 'notNeeded' })
+	expect(operations.reserves(mount, invocation)).toBeTrue()
+	expect(operations.reserves(camera, invocation)).toBeTrue()
+	expect(await capture(context, invocation, directory)).toMatchObject({ phase: 'completed' })
+})
+
+test('a run of the Sequencer takes two targets through four filters in balanced turns with the real capture, wheel, and mount, each frame describing itself', async () => {
+	const context = await setup()
+	const { manager, client, id, operations, captures, wheels, camera, wheel } = context
+	const resolve = (connectionId: string) => manager.client(connectionId)
+	const mounts = new MountCommands(
+		manager.devices,
+		resolve,
+		() => Promise.resolve(undefined),
+		operations,
+		() => {},
+	)
+	disposables.push(mounts)
+	const mountId = manager.devices.list(client).find((device) => device.type === 'mount')!.id
+	manager.devices.switch(client, mountId, true)
+	const mount = manager.devices.mount(client, mountId)!
+	await waitUntil(() => mount.connected && mount.canGoTo && operations.available(mount))
+	manager.devices.mounts.slewRate(mount, 'SPEED_7')
+
+	const database = AppDatabase.memory()
+	const plans = new SequencerPlanStore(database)
+	const runs = new SequencerRunStore(database)
+	const directory = mkdtempSync(join(root, 'sequencer-'))
+	const filters = [0, 1, 2, 3].map((slot) => slotName(wheel, slot))
+	// Two targets near the zenith of the simulated site, imaged all night through four filters in balanced turns.
+	const { latitude, longitude } = mount.geographicCoordinate
+	const lst = localSiderealTime(timeNow(true), longitude)
+	const target = (id: string, name: string, rightAscension: number) =>
+		sampleTarget({ id, name, rightAscension, declination: latitude, window: { horizon: false }, ordering: 'balanced', onArrival: { center: false, startGuiding: false, autoFocus: false }, blocks: filters.map((filter, index) => sampleBlock({ id: `${id}-${index}`, filter, exposure: 0.05, count: 1 })) })
+	const plan = samplePlan({
+		settings: { ...SAMPLE_SETTINGS, capture: { directory, format: 'FITS', measure: false } },
+		targets: [target('zenith', 'Zenith', lst), target('west', 'West', (lst - hour(0.5) + 2 * Math.PI) % (2 * Math.PI))],
+		end: { park: false, closeCover: false, closeDome: false, matchedFlats: false, warm: false },
+	})
+	expect(plans.save(plan, 0, false).status).toBe('saved')
+
+	const unused = () => {
+		throw new Error('not used')
+	}
+	const device = (deviceId: string) => ({ device: { connectionId: id, deviceId } })
+	const roles = Object.fromEntries((['GUIDE_CAMERA', 'FOCUSER', 'ROTATOR', 'GUIDE_OUTPUT', 'DOME', 'COVER', 'FLAT_PANEL', 'WEATHER'] as const).map((role) => [role, { status: 'notSelected' as const }]))
+	const nights = new AstroWeatherNights()
+	const service = new SequencerService(plans, runs, () => {}, {
+		services: {
+			devices: manager.devices,
+			client: resolve,
+			operations,
+			captures,
+			autoFocus: { admit: unused, interrupt: unused },
+			targetCentering: { admit: unused, interrupt: unused },
+			guiding: { admit: unused, admitStartGuiding: unused, admitStopGuiding: unused, summaryOf: () => undefined, clearTarget: unused, selectTarget: unused, rootOf: () => undefined },
+			dithering: { prepare: unused },
+			mounts,
+			wheels,
+			focusers: { admitMoveTo: unused },
+			covers: { admitOpen: unused, admitClose: unused },
+			domes: { admitShutter: unused, admitPark: unused, admitUnpark: unused },
+			domeSlaving: { admit: unused, disable: unused, rootOf: () => undefined },
+			focusCompensation: { admit: unused, disable: unused },
+			cooling: { admitCool: unused, admitWarm: unused },
+			matchedFlats: { admit: unused, planFor: unused, interrupt: unused },
+			flip: { admit: unused, decision: () => undefined, cancel: unused },
+			monitor: { monitor: () => undefined },
+			limits: { stoppedAt: () => undefined, pastMeridianSeconds: () => undefined },
+		},
+		setup: (profileId) => ({ profileId, roles: { ...roles, MAIN_CAMERA: device(camera.id), MOUNT: device(mountId), FILTER_WHEEL: device(wheel.id) } as never }),
+		night: (site, time) => nights.night({ observer: site, timeZone: site.timeZone, time }),
+		safety: () => ({ arms: [], restoring: [] }),
+		equipment: { resolvedEquipment: () => undefined, enclosureOf: () => undefined, domesCovering: () => [] },
+		solverUsable: () => Promise.resolve(true),
+		limits: { refusal: () => undefined },
+	})
+	disposables.push(service)
+
+	const site = { name: 'Simulator', latitude: toDeg(latitude), longitude: toDeg(longitude), elevation: 0, timeZone: 'UTC' }
+	const started = await service.start({ token: `token-${tokens++}`, planId: plan.id, expectedRevision: 1, profileId: 'profile', site, relations: {} })
+	const { runId } = (await started.json()) as { runId: string }
+	expect(started.status).toBe(202)
+	await service.run(runId)!.ended.promise
+
+	expect(service.run(runId)!.snapshot()).toMatchObject({
+		state: 'completed',
+		summary: {
+			frames: 8,
+			targets: [
+				{ outcome: 'completed', frames: 4 },
+				{ outcome: 'completed', frames: 4 },
+			],
+		},
+	})
+	expect(plans.progress(plan.id)).toHaveLength(8)
+	expect(plans.progress(plan.id).every(({ acquired }) => acquired === 1)).toBeTrue()
+	// Every saved file names its target, its filter, where the mount pointed, and its side of the pier.
+	const files = readdirSync(directory, { recursive: true, withFileTypes: true })
+		.filter((entry) => entry.isFile())
+		.map((entry) => join(entry.parentPath, entry.name))
+	expect(files).toHaveLength(8)
+	const headers = await Promise.all(files.map(async (file) => new TextDecoder().decode((await Bun.file(file).bytes()).subarray(0, 2880 * 4))))
+	const keyword = (header: string, name: string) => new RegExp(`^${name.padEnd(8)}= +'?([^'/]*?)'? *(/|$)`, 'm').exec(header.match(/.{80}/g)!.join('\n'))?.[1]?.trim()
+	expect(headers.map((header) => keyword(header, 'OBJECT')).toSorted((a, b) => (a ?? '').localeCompare(b ?? ''))).toEqual(['West', 'West', 'West', 'West', 'Zenith', 'Zenith', 'Zenith', 'Zenith'])
+	expect(new Set(headers.map((header) => keyword(header, 'FILTER')))).toEqual(new Set(filters))
+	for (const header of headers) for (const name of ['RA', 'DEC', 'PIERSIDE']) expect(keyword(header, name)).toBeDefined()
+	expect(operations.available(camera) && operations.available(mount) && operations.available(wheel)).toBeTrue()
 })
 
 // Auto Focus of every run of a calibration, snooping the wheel; exposureTime in seconds.

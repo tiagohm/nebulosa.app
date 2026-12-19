@@ -44,6 +44,7 @@ import type { PlateSolvingEvent } from './platesolving'
 import type { QuadIndexDownloadsEvent } from './platesolving.downloads'
 import type { SafetyEvent } from './safety'
 import type { SatellitesChangedEvent } from './satellites'
+import type { SequencerEvent } from './sequencer'
 import type { SpiceKernelEvent } from './spicekernels'
 import type { StarDetectionEvent } from './stars'
 import type { StreakDetectionEvent } from './streaks'
@@ -109,6 +110,7 @@ export type ServerEvent =
 	| SatellitesChangedEvent
 	| SpiceKernelEvent
 	| ObservingPlanEvent
+	| SequencerEvent
 	| FramingEvent
 	| JupiterGrsEvent
 	| MeteorShowersChangedEvent

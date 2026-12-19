@@ -1,4 +1,4 @@
-import type { LiveStackingSession, MeridianFlipMonitor, MountRemoteServer, OperationRecord, SafetyArm } from 'api'
+import type { LiveStackingSession, MeridianFlipMonitor, MountRemoteServer, OperationRecord, SafetyArm, SequencerRunSnapshot } from 'api'
 import { cn } from 'cn'
 import { type Ref, useState } from 'react'
 import { useSnapshot } from 'valtio'
@@ -22,6 +22,7 @@ import { mountPointingRuntime } from '../../mountpointing/mountpointing'
 import { notificationsState } from '../../notifications/notifications'
 import { operationsState } from '../../operations'
 import { profileState } from '../../profile/profile'
+import { runActivity } from '../../sequencer/sequencer'
 import { meridianFlipHeadline, meridianFlipStatusText } from '../../tools/meridianflip/meridianflip'
 import { connectEndpoints, listenersStatusText, MOUNT_REMOTE_PROTOCOL_LABELS } from '../../tools/mountremotecontrol/listeners'
 import { safetyHeadline } from '../../tools/safety/safety'
@@ -220,6 +221,37 @@ export function MeridianFlipItem({ monitor, name, executor }: MeridianFlipItemPr
 	return (
 		<button type="button" data-fixed title={`${title} · Open the tool`} onClick={() => navigate(routeState, { workspace: 'tools', tool: 'meridian-flip' })} className={cn('flex flex-none items-center gap-1', BUTTON_CLASS)}>
 			<Icon name="meridian" className="size-3.5 text-ink-300" />
+			<span className={cn('tabular-nums', BAR_BADGE_TEXT[tone])}>{text}</span>
+		</button>
+	)
+}
+
+interface SequencerItemProps {
+	// Runs of the Sequencer that have not ended, oldest first; at least one.
+	readonly runs: readonly SequencerRunSnapshot[]
+}
+
+// Tone and words of each activity of a run, the most urgent first.
+const SEQUENCER_ACTIVITIES = [
+	['stopping', 'warning', 'Stopping'],
+	['ending', 'warning', 'Ending'],
+	['running', 'active', 'Running'],
+	['waiting', 'neutral', 'Waiting'],
+] as const
+
+// Runs of the Sequencer while any goes on: its icon, how many, and the most urgent of what they do (stopping, ending,
+// running, waiting), with the frames of the block a single run takes and its step in the title, opening the workspace on its
+// plan.
+export function SequencerItem({ runs }: SequencerItemProps) {
+	const activities = new Set(runs.map(runActivity))
+	const [, tone, label] = SEQUENCER_ACTIVITIES.find(([activity]) => activities.has(activity)) ?? SEQUENCER_ACTIVITIES[2]
+	const block = runs.length === 1 ? runs[0].block : undefined
+	const text = runs.length === 1 ? (block ? `${label} · ${block.acquired}/${block.count}` : label) : `${runs.length} runs · ${label}`
+	const title = runs.length === 1 ? `Sequencer: ${runs[0].planName}${runs[0].step ? ` · ${runs[0].step.description}` : ''}` : `Sequencer: ${runs.map((run) => run.planName).join(', ')}`
+
+	return (
+		<button type="button" data-fixed title={`${title} · Open the Sequencer`} onClick={() => navigate(routeState, { workspace: 'sequencer', ...(runs.length === 1 && { plan: runs[0].planId }) })} className={cn('flex flex-none items-center gap-1', BUTTON_CLASS)}>
+			<Icon name="sequencer" className="size-3.5 text-ink-300" />
 			<span className={cn('tabular-nums', BAR_BADGE_TEXT[tone])}>{text}</span>
 		</button>
 	)

@@ -24,9 +24,10 @@ export type FlipVerificationMode = 'driverPierSide' | 'inference' | 'none'
 // How a flip is commanded, as the operator chooses it: auto takes the driver's own flip when it has one, else a forced GoTo.
 export type FlipStrategyChoice = 'auto' | MountFlipStrategy
 
-// What started a flip: an explicit request to flip now, or a one-shot request to flip once the window opens, which then
-// flips unattended.
-export type FlipTrigger = 'manual' | 'scheduled'
+// What started a flip: an explicit request to flip now, a one-shot request to flip once the window opens, which then
+// flips unattended, or a run composing the Executor under its reservation, which decides the instant itself and asks only
+// once the window is open (as scheduled, but a window not open yet is refused as notDue instead of waited for).
+export type FlipTrigger = 'manual' | 'scheduled' | 'run'
 
 // Policy of the Executor for one mount, as the operator configured it.
 export interface MeridianFlipExecutorPolicy {
@@ -81,6 +82,7 @@ export type MeridianFlipExecutorErrorCode =
 	| 'missingFocuser'
 	| 'guidingActive'
 	| 'captureHandoffFailed'
+	| 'unsupported'
 	| 'noFlipEvidence'
 	| 'unknownResult'
 	| 'externalChange'
@@ -212,6 +214,7 @@ export function evaluateEligibility({ now, trigger, monitor, mount, policy, canI
 
 	if (phase === 'before' || phase === 'approaching') {
 		if (trigger === 'manual') return refuse('notDue', 'The flip window has not opened; flip when eligible instead')
+		if (trigger === 'run') return refuse('notDue', 'The flip window has not opened')
 		if (lateWindow) return refuse('unsafeWindow', `The preferred flip window closes after ${limitName}; shorten the window`)
 		return wait('notDue', 'Waiting for the flip window to open', windowOpensAt === undefined ? undefined : Math.min(windowOpensAt, now + MAXIMUM_REEVALUATION_DELAY))
 	}

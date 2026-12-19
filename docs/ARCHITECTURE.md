@@ -26,6 +26,7 @@ Reading order for a new contributor: the [Glossary](#glossary), the [Architectur
 - **Session**: the record of a multi-step operation of one service (a capture, an Auto Focus run, a held mount nudge), with its own events.
 - **Image document**: decoded pixels in the server's `ImageStore`, addressed by an image id; files, camera frames, and derived images are all documents.
 - **Camera tab**: the permanent tab of Images for one connected camera, showing its frames and hosting its camera operations.
+- **Plan**, **run**, **block**, and **order mode**: a plan of the [Sequencer](architecture/sequencer.md) is the operator's document of one night: what to do at its start and end, and its targets, each with blocks of exposures (a filter, an exposure, a binning, and a count of frames) taken in an order mode (sequential, round-robin, or balanced); a run is one execution of a plan under one reservation, and the progress of each block is kept across runs.
 - **Lease**: a hold a client keeps on a server resource (a capture frame's document, a held motion) that the server releases when the client goes away.
 
 ## Architecture Map
@@ -179,4 +180,5 @@ Reading order for a new contributor: the [Glossary](#glossary), the [Architectur
 
 ### Sequencer
 
+- [Sequencer](architecture/sequencer.md)
 - [Capture–Sequencer Compatibility Report](architecture/capture-sequencer-compatibility-report.md)

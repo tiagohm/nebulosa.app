@@ -2,7 +2,7 @@ import { proxy } from 'valtio'
 
 // Navigation state of the tab: the active workspace, and for Tools the standalone tool shown. The URL path is the
 // source of truth, so each tab navigates independently and a reload reopens the same context.
-// Paths are /images, /sky, /tools, /tools/<tool>, /tools/calculator/<calculator id>, /tools/solar-eclipse-map/<eclipse id>,
+// Paths are /images, /sky, /sequencer, /sequencer/<plan id>, /tools, /tools/<tool>, /tools/calculator/<calculator id>, /tools/solar-eclipse-map/<eclipse id>,
 // /tools/lunar-eclipse-map/<eclipse id>, /tools/planet-observing-planner/<planet>, /tools/calibration-library/<group id>, /tools/image-stacking/<project id>/<step>,
 // /tools/artificial-satellites/<NORAD id>, /tools/observing-planner/<plan id>, /tools/framing/<framing id>, the Equipment
 // Control page
@@ -13,7 +13,7 @@ import { proxy } from 'valtio'
 // navigation rail; anything else opens the default route.
 
 // Main workspaces, in navigation order.
-export const WORKSPACE_IDS = ['images', 'sky', 'tools'] as const
+export const WORKSPACE_IDS = ['images', 'sky', 'sequencer', 'tools'] as const
 
 // Identifier of a main workspace; also its first path segment.
 export type WorkspaceId = (typeof WORKSPACE_IDS)[number]
@@ -137,7 +137,14 @@ export interface AboutRoute {
 
 // Location within the application: a workspace and, for Tools, the tool shown, the Equipment Control page and its
 // device, the Settings page and its external program, or the About page.
-export type Route = ToolsRoute | EquipmentRoute | SettingsRoute | AboutRoute | { readonly workspace: Exclude<WorkspaceId, 'tools'> }
+// Location in the Sequencer workspace: the plan shown, absent for its own choice.
+export interface SequencerRoute {
+	readonly workspace: 'sequencer'
+	// Id of the plan shown.
+	readonly plan?: string
+}
+
+export type Route = ToolsRoute | EquipmentRoute | SettingsRoute | AboutRoute | SequencerRoute | { readonly workspace: Exclude<WorkspaceId, 'tools' | 'sequencer'> }
 
 // Route opened for an empty or unknown path: Images, where the camera tabs are.
 export const DEFAULT_ROUTE: Route = { workspace: 'images' }
@@ -190,6 +197,7 @@ export function parseRoute(pathname: string): Route {
 	}
 	if (workspace === 'about') return { workspace }
 	if (!isWorkspaceId(workspace)) return DEFAULT_ROUTE
+	if (workspace === 'sequencer') return first ? { workspace, plan: decodeURIComponent(first) } : { workspace }
 
 	if (workspace === 'tools') {
 		if (!isToolId(first)) return { workspace }
@@ -218,6 +226,7 @@ export function routePath(route: Route): string {
 	if (route.workspace === 'tools' && route.tool === 'framing' && route.framing) return `/tools/${route.tool}/${encodeURIComponent(route.framing)}`
 	if (route.workspace === 'tools' && route.tool === 'calculator' && route.calculator) return `/tools/${route.tool}/${encodeURIComponent(route.calculator)}`
 	if (route.workspace === 'tools' && route.tool) return ECLIPSE_MAP_TOOLS.has(route.tool) && route.eclipse ? `/tools/${route.tool}/${encodeURIComponent(route.eclipse)}` : `/tools/${route.tool}`
+	if (route.workspace === 'sequencer' && route.plan) return `/sequencer/${encodeURIComponent(route.plan)}`
 	if (route.workspace === 'equipment') return route.device ? `/equipment/${encodeURIComponent(route.device)}${route.view ? `/${route.view}` : ''}` : '/equipment'
 	if (route.workspace === 'settings') {
 		const section = settingsSection(route)

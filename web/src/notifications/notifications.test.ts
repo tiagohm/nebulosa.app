@@ -270,3 +270,14 @@ test('names the connection of a notification by its saved connection, else by it
 	expect(connectionName(notification('c', 3, { source: { kind: 'capture', connectionId: 'e', endpoint: { type: 'ALPACA', host: 'obs', port: 11111 } } }), saved)).toBe('obs:11111')
 	expect(connectionName(notification('d', 4, { source: { kind: 'app' } }), saved)).toBeUndefined()
 })
+
+test('a new run of a plan clears the toasts of its earlier runs, not those of another plan', async () => {
+	const state = newState()
+	await refreshNotifications(state, respond())
+	const sequencer = (planId: string, runId: string) => ({ source: { kind: 'sequencer' as const, sessionId: runId }, target: { kind: 'sequencer' as const, planId } })
+
+	handleNotificationEvent(state, created(notification('failed', 1, { code: 'sequencer.failed', ...sequencer('plan', 'run1') })))
+	handleNotificationEvent(state, created(notification('other', 2, { code: 'sequencer.failed', message: 'Other.', ...sequencer('other', 'run2') })))
+	handleNotificationEvent(state, created(notification('started', 3, { level: 'info', code: 'sequencer.started', ...sequencer('plan', 'run3') })))
+	expect(state.toasts.map((t) => t.record.id)).toEqual(['other'])
+})

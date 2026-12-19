@@ -6,7 +6,6 @@ import { Jpeg } from 'nebulosa/src/bindings/imaging/libturbojpeg'
 import { readDbf } from './moon/dbf'
 import { normalizeLunarFeatures } from './moon/features'
 import { readTiff } from './moon/tiff'
-import { readZip } from './moon/zip'
 
 // Generates the Moon assets bundled by the web client for the Moon Inspector and its Lunar Surface
 // Explorer, into web/assets/moon (not committed): the NASA SVS CGI Moon Kit LROC color map at 2048×1024
@@ -170,11 +169,11 @@ await writeAtomically(outputFile(OUTPUT.texture4k), texture4k)
 console.info(`written ${OUTPUT.texture4k}: ${tiff.width}×${tiff.height}, ${texture4k.byteLength} bytes`)
 
 // The surface feature catalog, from the attribute table of the center-point shapefile.
-const archive = readZip(sources['MOON_nomenclature_center_pts.zip'])
+const archive = await new Bun.Archive(sources['MOON_nomenclature_center_pts.zip']).files()
 const dbf = archive.get('MOON_nomenclature_center_pts.dbf')
 if (!dbf) throw new Error('MOON_nomenclature_center_pts.zip has no attribute table')
-const encoding = new TextDecoder().decode(archive.get('MOON_nomenclature_center_pts.cpg') ?? new Uint8Array())
-const { rows, audit } = normalizeLunarFeatures(readDbf(dbf, encoding).records)
+const encoding = (await archive.get('MOON_nomenclature_center_pts.cpg')?.text()) ?? ''
+const { rows, audit } = normalizeLunarFeatures(readDbf(await dbf.bytes(), encoding).records)
 const generatedAt = new Date().toISOString()
 const catalog: MoonFeatureCatalog = {
 	schema: MOON_FEATURE_CATALOG_SCHEMA,

@@ -83,7 +83,7 @@ import { ObservingMinorBodyStore } from './observingplanner.minorbodies.store'
 import { ObservingPlanStore } from './observingplanner.store'
 import { createOnlineServicesRoutes, OnlineServices } from './onlineservices'
 import { createOperationHistoryRoutes, OperationRecorder } from './operationhistory'
-import { createOperationRoutes, OperationRegistry } from './operations'
+import { createOperationRoutes, OperationRegistry, within } from './operations'
 import { createOrbitalMechanicsRoutes, OrbitalMechanicsService } from './orbitalmechanics'
 import { createPlanetaryEventsRoutes, PlanetaryEventsService } from './planetaryevents'
 import { createPlanetRoutes, PlanetPlannerService } from './planets'
@@ -101,6 +101,8 @@ import { SatelliteStore } from './satellites.store'
 import { SatelliteSync } from './satellites.sync'
 import { createSaturnRoutes, SaturnPlannerService } from './saturn'
 import { MasterSecretKey, systemSecretStorage } from './secret'
+import { createSequencerRoutes, SequencerService } from './sequencer'
+import { SequencerPlanStore, SequencerRunStore } from './sequencer.store'
 import { annotationSky, createSkyApiRoutes, minorBodies, skyCatalog, skyLocator, spiceKernels, ssdRequests } from './sky'
 import { fieldBodies } from './sky/fieldbodies'
 import { createSolarEclipseRoutes, SolarEclipseService } from './solareclipses'
@@ -461,6 +463,51 @@ export type { SafetySourceReading, SafetyState } from './safety.policy'
 export type { MountLimitsStoppedEvent } from './mountlimits'
 export type { EnclosureDeclaration, MountLimitDeclaration } from './equipment'
 export type { HorizonPoint } from './workspace'
+export type {
+	SequencerErrorCode,
+	SequencerEvent,
+	SequencerPlanDetail,
+	SequencerPlanSaved,
+	SequencerPlanSaveRequest,
+	SequencerPlansSnapshot,
+	SequencerProgressResetRefusal,
+	SequencerProgressResetRequest,
+	SequencerRunsSnapshot,
+	SequencerRunStarted,
+	SequencerStartRefusal,
+	SequencerStopRequest,
+	SequencerWindowsRequest,
+} from './sequencer'
+export type { SequencerAcknowledgement, SequencerIssue, SequencerIssueCode, SequencerRelations, SequencerStartRequest, SequencerValidationReport } from './sequencer.validation'
+export type { SequencerInterval, SequencerNightWindows, SequencerTargetNight } from './sequencer.windows'
+export type { SequencerLogEntry, SequencerNoticeKind, SequencerRunEvent, SequencerRunLife, SequencerRunSnapshot } from './sequencer.runner'
+export type { SequencerActionKind, SequencerGuidingFacts } from './sequencer.policy'
+export type {
+	LocalTime,
+	SequencerArrival,
+	SequencerAutoFocusSettings,
+	SequencerAutoFocusTriggers,
+	SequencerBlock,
+	SequencerCaptureSettings,
+	SequencerCenteringSettings,
+	SequencerDither,
+	SequencerEnd,
+	SequencerFilterExposure,
+	SequencerFlatsFilter,
+	SequencerGuidingSettings,
+	SequencerOrdering,
+	SequencerOrientation,
+	SequencerPlan,
+	SequencerPlanFile,
+	SequencerPolicies,
+	SequencerSettings,
+	SequencerStart,
+	SequencerTarget,
+	SequencerTargetWindow,
+	SequencerTriggers,
+	SequencerWaitUntil,
+} from './sequencer.plan'
+export type { SequencerBlockProgress, SequencerFailure, SequencerFilterSummary, SequencerOpened, SequencerPlanSummary, SequencerProgressLoss, SequencerRunRecord, SequencerRunState, SequencerRunSummary, SequencerTargetOutcome, SequencerTargetSummary } from './sequencer.store'
 export type { ProfileEquipmentRole, ProfileRoleResolution, ProfileSetupResolution } from './profilesetup'
 export type { FramingCutoutErrorCode, FramingCutoutRequest } from './framings.hips'
 export type { HipsSurveyCatalog } from './framings.surveys'
@@ -1714,6 +1761,48 @@ const spiceKernelLibrary = new SpiceKernelLibrary(new SpiceKernelStore(database)
 	},
 })
 
+// Plans of the Sequencer, the progress of their blocks, and the runs, which compose the tools under one reservation each and
+// wake from their waits on the events of the devices and the meridian flip monitors.
+const sequencerRuns = new SequencerRunStore(database)
+const sequencer = new SequencerService(new SequencerPlanStore(database), sequencerRuns, publish, {
+	services: {
+		devices: connections.devices,
+		client: (id) => connections.client(id),
+		operations,
+		captures,
+		autoFocus,
+		targetCentering,
+		guiding,
+		dithering,
+		mounts,
+		wheels,
+		focusers,
+		covers,
+		domes,
+		domeSlaving,
+		focusCompensation,
+		cooling: cameraCooling,
+		matchedFlats,
+		flip: meridianFlipExecutor,
+		monitor: meridianFlip,
+		limits: mountLimits,
+	},
+	setup: (profileId) => {
+		const profile = workspace.profile(profileId)
+		return profile && resolveProfileSetup(profile, profileSetupSources)
+	},
+	night: (site, time) => astroWeather.night({ observer: site, timeZone: site.timeZone, time }),
+	kernels: () => spiceKernels.current(),
+	safety: () => safety.snapshot(),
+	equipment: { resolvedEquipment: (device) => equipment.resolvedEquipment(device), enclosureOf: (id) => equipment.enclosureOf(id), domesCovering: (id) => equipment.domesCovering(id) },
+	solverUsable: async () => {
+		const indexes = await quadIndexes.snapshot()
+		return !indexes.searched || indexes.bands.some((band) => band.installed !== 'missing')
+	},
+	limits: mountLimits,
+})
+events.subscribe((event) => sequencer.consume(event))
+
 // Annotation of the image documents with the sky catalog, SkyBoT, and the solar-system bodies of the SPICE Kernel
 // Library and the analytical theories, through the WCS of each image. The small bodies of the kernels are named as the
 // library names them.
@@ -1728,6 +1817,7 @@ export function startDatabase() {
 	workspace.ensureProfile()
 	operationHistory.interruptRunning()
 	pointingModels.store.interruptRunning()
+	sequencerRuns.interruptRunning()
 }
 
 // Closes the operational database, for a server about to stop.
@@ -1742,15 +1832,21 @@ const STOP_TIMEOUT = 3000
 // Cancels every running device operation and waits, at most STOP_TIMEOUT in all, for each one to stop what it commanded
 // and for the sessions to restore what they changed once their operations ended (a slew rate, the tracking, a flat panel
 // light), so a server about to exit never leaves a device moving, such as a mount under a held nudge, whose driver keeps
-// the motion once the connection closes, nor a light on. Called by the app before it closes the database; never rejects.
-export function stopOperations() {
-	return operations.stop(STOP_TIMEOUT)
+// the motion once the connection closes, nor a light on. The runs of the Sequencer are asked to stop first, without their
+// end, so none admits new work, such as a retried slew, once the operations were cancelled; their ends and the stop of the
+// operations then share the whole STOP_TIMEOUT, so a run slow to end never takes the time of the other devices. Called by
+// the app before it closes the database; never rejects.
+export async function stopOperations() {
+	// Each run takes its stop synchronously, before stopAll first awaits.
+	const runs = within(sequencer.stopAll(), STOP_TIMEOUT, 'The Sequencer runs could not be stopped')
+	await Promise.all([runs, operations.stop(STOP_TIMEOUT)])
 }
 
 // Services holding devices, sockets, listeners, timers, or workers, in the order a server stopping in place releases them:
 // the sessions and commands before the registries they use, the image documents once nothing closes one any more, the
 // connections last.
 const RESOURCES: readonly Disposable[] = [
+	sequencer,
 	meridianFlipExecutor,
 	liveStacking,
 	frameMetrics,
@@ -2013,6 +2109,7 @@ export const routes = {
 	...createAstronomicalTimeRoutes(astronomicalTime),
 	...createSatelliteRoutes(satellites),
 	...createSpiceKernelRoutes(spiceKernelLibrary),
+	...createSequencerRoutes(sequencer),
 	'/api/ws': {
 		// Upgrades to the event WebSocket, attaching the client id the tab names itself with; Bun sends the handshake
 		// response itself.

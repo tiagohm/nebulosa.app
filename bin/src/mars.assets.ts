@@ -6,7 +6,6 @@ import { Jpeg } from 'nebulosa/src/bindings/imaging/libturbojpeg'
 import { readDbf } from './moon/dbf'
 import { normalizeLongitude } from './moon/features'
 import { readTiff } from './moon/tiff'
-import { readZip } from './moon/zip'
 
 // Generates the Mars assets bundled by the web client for the Planet Observing Planner, into web/assets/mars (not
 // committed): an albedo map of Mars at 2048×1024 for the textured globe of the viewer, from the USGS Mars MGS TES Albedo
@@ -257,11 +256,11 @@ await writeAtomically(outputFile(OUTPUT.texture), texture)
 console.info(`written ${OUTPUT.texture}: ${TEXTURE[0]}×${TEXTURE[1]}, ${texture.byteLength} bytes`)
 
 // The albedo feature catalog, from the attribute table of the center-point shapefile.
-const archive = readZip(sources['MARS_nomenclature_center_pts.zip'])
+const archive = await new Bun.Archive(sources['MARS_nomenclature_center_pts.zip']).files()
 const dbf = archive.get('MARS_nomenclature_center_pts.dbf')
 if (!dbf) throw new Error('MARS_nomenclature_center_pts.zip has no attribute table')
-const encoding = new TextDecoder().decode(archive.get('MARS_nomenclature_center_pts.cpg') ?? new Uint8Array())
-const rows = albedoFeatures(readDbf(dbf, encoding).records)
+const encoding = (await archive.get('MARS_nomenclature_center_pts.cpg')?.text()) ?? ''
+const rows = albedoFeatures(readDbf(await dbf.bytes(), encoding).records)
 const generatedAt = new Date().toISOString()
 const catalog: MarsFeatureCatalog = {
 	schema: MARS_FEATURE_CATALOG_SCHEMA,

@@ -8,6 +8,8 @@ import { AppDatabase } from './database'
 import { type EquipmentResolver, NO_EQUIPMENT } from './equipment'
 import { insertEquipment } from './equipment.fixture'
 import { ImageStore } from './images'
+import { samplePlan } from './sequencer.fixture'
+import { SequencerPlanStore, SequencerRunStore } from './sequencer.store'
 
 const root = mkdtempSync(join(tmpdir(), 'nebulosa-capture-frames-'))
 const disposables: Disposable[] = []
@@ -495,6 +497,23 @@ describe('persistence', () => {
 		expect(reloaded.latest!.frameId).toBe('next:1')
 		expect(reloaded.latest!.sequence).toBeGreaterThan(reloaded.frames[0].sequence)
 		expect(restarted.registry.snapshot().sources[0].latestRestored).toBeFalse()
+	})
+
+	test('a saved frame measured later is updated in place and keeps the frame a Sequencer run recorded', async () => {
+		const { registry, preview, database } = setup()
+		await preview(1, { path: join(root, 'run-frame-1.fits') })
+		const plans = new SequencerPlanStore(database)
+		const runs = new SequencerRunStore(database)
+		const plan = samplePlan()
+		plans.save(plan, 0, false)
+		runs.start({ runId: 'run', planId: plan.id, planName: plan.name, planRevision: 1, site: { name: 'Site', latitude: -23, longitude: -46, elevation: 800, timeZone: 'America/Sao_Paulo' }, startedAt: 1 })
+		plans.recordFrame({ runId: 'run', planId: plan.id, frameId: 'session:1', targetId: plan.targets[0].id, block: plan.targets[0].blocks[0] })
+
+		registry.measured('session:1', { stars: 40, hfd: 2.5, background: 0.01, noise: 0.001 })
+
+		expect(database.db.query('SELECT metrics IS NOT NULL AS measured FROM capture_frames').all()).toEqual([{ measured: 1 }])
+		expect(runs.frames('run').map((entry) => entry.frameId)).toEqual(['session:1'])
+		expect(plans.list()[0]).toMatchObject({ acquired: 1 })
 	})
 
 	test('a restart never brings back an Auto Focus frame, which offers the newest saved frame as Latest saved', async () => {

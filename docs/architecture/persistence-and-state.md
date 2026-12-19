@@ -6,7 +6,7 @@ Where each kind of state lives, and why.
 
 ## Where State Lives
 
-- **The operational database** (server): what must survive a restart and be shared by every tab and browser: the workspace, settings of the server instance, objects an operator created, scientifically relevant records, and useful outcomes, such as saved frames, calibration masters, stacking projects, pointing models, guiding calibrations, the Auto Focus history, the trained flat values, the learned rotation senses of the rotators, framings, night plans, the satellite catalog, the SPICE kernels, and the outcomes of operations.
+- **The operational database** (server): what must survive a restart and be shared by every tab and browser: the workspace, settings of the server instance, objects an operator created, scientifically relevant records, and useful outcomes, such as saved frames, calibration masters, stacking projects, pointing models, guiding calibrations, the Auto Focus history, the trained flat values, the learned rotation senses of the rotators, framings, night plans, the plans of the Sequencer with the progress of their blocks and the history of its runs, the satellite catalog, the SPICE kernels, and the outcomes of operations.
 - **The workspace** (server, in the database): the saved connections, the observing sites, and the profiles with the saved connections each uses, its one equipment setup, preferences, and camera forms (`api/src/workspace.ts`); the inventory of equipment, the identities of its devices, and the profiles that use each equipment (`api/src/equipment.ts`) are kept beside it; removing a profile keeps the equipment it used.
   The tab edits it and writes back each unit that changed (`WorkspaceSync` of `web/src/profile/sync.ts`); a unit edited from an outdated revision is refused with what the server kept, and every write is published so the other tabs apply it.
   The shell waits for the first read and never runs on a profile of its own making.
@@ -36,6 +36,7 @@ Rules:
 - The schema is one migration file, `api/src/database/migrations/0001_initial.sql`, edited in place while the application is in development; numbered migrations start with the first release.
 - Writes are synchronous transactions that never wait on files or the network, and an event is broadcast only after its transaction committed.
 - In production only one server can use a data directory at a time; in development the database stays open to other processes.
+- Queries may call the SQL functions the server registers on its connections (`api/src/database/connection.ts`), but the schema never does, so another program still reads the file.
 - Nothing of a former storage is read, converted, or imported.
 
 ## No Migrations in Development

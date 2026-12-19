@@ -22,6 +22,7 @@ import type { MountPointingSessionSummary } from './mountpointing.sessions'
 import type { DeviceNameResolver } from './operationhistory'
 import type { OperationDevice, OperationKind, OperationRecord } from './operations'
 import type { SafetyStepKind, SafetyTransition } from './safety'
+import type { SequencerNoticeKind } from './sequencer.runner'
 import type { SpiceKernelJob } from './spicekernels.jobs'
 import type { TargetCenteringSessionSummary } from './targetcentering'
 import type { TppaSessionSummary } from './tppa'
@@ -69,10 +70,15 @@ export type NotificationTarget =
 			// Exact id of the device.
 			readonly deviceId: string
 	  }
+	| {
+			readonly kind: 'sequencer'
+			// Plan of the run, shown in the Sequencer workspace.
+			readonly planId: string
+	  }
 
 // What a notification is about.
 export interface NotificationSource {
-	// Service that reported the occurrence: connection, capture, liveStacking, autofocus, tppa, ipolar, mountPointing, targetCentering, flatWizard, darkLibraryWizard, calibrationLibrary, spiceKernels, guiding, darv, meridianFlip (the Monitor and the Executor), safety, weather, mountLimits, domeSlaving, focusCompensation, matchedFlats, operation, or indi (a global message of an INDI server).
+	// Service that reported the occurrence: connection, capture, liveStacking, autofocus, tppa, ipolar, mountPointing, targetCentering, flatWizard, darkLibraryWizard, calibrationLibrary, spiceKernels, guiding, darv, meridianFlip (the Monitor and the Executor), safety, weather, mountLimits, domeSlaving, focusCompensation, matchedFlats, sequencer, operation, or indi (a global message of an INDI server).
 	readonly kind: string
 	// Id of the connection involved; absent for an application-wide notification.
 	readonly connectionId?: string
@@ -163,11 +169,36 @@ const MERIDIAN_FLIP_FAILURE_TEXT: Readonly<Record<MeridianFlipExecutorErrorCode,
 	missingFocuser: 'the setup has no focuser',
 	guidingActive: 'guiding could not be suspended',
 	captureHandoffFailed: 'the capture could not hand its camera over',
+	unsupported: 'a capture of the main camera was running',
 	noFlipEvidence: 'no evidence confirmed the flip',
 	unknownResult: 'the result of a command could not be established',
 	externalChange: 'the guiding or the capture was changed meanwhile',
 	notReady: 'imaging could not be made ready again',
 	cancelled: 'it was cancelled',
+}
+
+// Severity of each occurrence of a run of the Sequencer.
+const SEQUENCER_LEVELS: Readonly<Record<SequencerNoticeKind, NotificationLevel>> = {
+	started: 'info',
+	completed: 'info',
+	stopped: 'info',
+	targetFailed: 'warning',
+	autoFocusFailed: 'warning',
+	endedEarly: 'warning',
+	flipUncertain: 'error',
+	endedBySafety: 'error',
+}
+
+// Title of each occurrence of a run of the Sequencer.
+const SEQUENCER_TITLES: Readonly<Record<SequencerNoticeKind, string>> = {
+	started: 'Sequencer started',
+	completed: 'Sequencer completed',
+	stopped: 'Sequencer stopped',
+	targetFailed: 'Sequencer target failed',
+	autoFocusFailed: 'Sequencer Auto Focus failed',
+	endedEarly: 'Sequencer ended early',
+	flipUncertain: 'Sequencer meridian flip in doubt',
+	endedBySafety: 'Sequencer ended by Safety',
 }
 
 // Names of the device types an operation kind starts with, for an operation whose device name is unknown.
@@ -358,6 +389,18 @@ export class NotificationClassifier {
 				]
 			case 'meridianFlipExecutor:updated':
 				return this.#meridianFlipExecution(event.execution)
+			case 'sequencer:notice':
+				return [
+					{
+						key: `sequencer:${event.runId}:${event.notice}:${event.at}`,
+						level: SEQUENCER_LEVELS[event.notice],
+						code: `sequencer.${event.notice}`,
+						title: SEQUENCER_TITLES[event.notice],
+						message: event.message,
+						source: { kind: 'sequencer', sessionId: event.runId },
+						target: { kind: 'sequencer', planId: event.planId },
+					},
+				]
 			case 'meridianFlipExecutor:armed':
 				if (event.arm) this.#flipArmed.add(flipKey(event.key.connectionId, event.key.deviceId))
 				else this.#flipArmed.delete(flipKey(event.key.connectionId, event.key.deviceId))

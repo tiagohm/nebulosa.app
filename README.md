@@ -69,7 +69,7 @@ The command-line options win over the environment variables. The executable also
 
 ### HTTPS
 
-Browsers only offer some features to pages from a secure context, such as the Screen Wake Lock that keeps a phone's screen on during a session. Give the server a certificate and its private key and it serves the UI, the API, and the event WebSocket (WSS) over TLS on the same port; nothing else changes:
+Browsers only offer some features to pages from a secure context, such as the Screen Wake Lock that keeps a phone's screen on during a session. Give the server a certificate and its private key and it serves the UI, the API, and the event WebSocket (WSS) over TLS on the same port, over HTTP/2 to browsers that offer it except under `bun dev`; nothing else changes:
 
 ```sh
 ./nebulosa --host 0.0.0.0 --cert nebulosa.pem --key nebulosa-key.pem

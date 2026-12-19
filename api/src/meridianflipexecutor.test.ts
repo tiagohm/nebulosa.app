@@ -94,6 +94,8 @@ async function setup(mountPatch: Partial<Mount> = {}) {
 	const calls: string[] = []
 	let monitor: MeridianFlipMonitor | undefined = openWindow(id, mountId)
 	let flip: MountFlipExecution | OperationResult<never> | Error = moved()
+	// What the flip motion waits for before it ends with flip.
+	let flipGate: Promise<void> = Promise.resolve()
 	// Whether the mount tracks after the flip, and what switching it on answers.
 	let trackingAfterFlip = true
 	let tracking: OperationResult<void> = successfulOperationResult(undefined)
@@ -132,7 +134,7 @@ async function setup(mountPatch: Partial<Mount> = {}) {
 				const record = { operationId: 'flip', kind: 'mount.flip', devices: [], state: 'running', startedAt: Date.now() } as const
 				flipped = true
 				mount.tracking = trackingAfterFlip
-				const result = flip instanceof Error ? Promise.reject(flip) : 'ok' in flip ? Promise.resolve(flip) : Promise.resolve(successfulOperationResult(flip))
+				const result = flipGate.then(() => (flip instanceof Error ? Promise.reject(flip) : 'ok' in flip ? flip : successfulOperationResult(flip)))
 				return { ok: true, admission: { record, finished: Promise.resolve({ ...record, state: 'succeeded' }), repeated: false }, result }
 			},
 			startTracking: (_, invocation) => {
@@ -250,6 +252,9 @@ async function setup(mountPatch: Partial<Mount> = {}) {
 		ended,
 		setMonitor: (value: MeridianFlipMonitor | undefined) => (monitor = value),
 		setFlip: (value: MountFlipExecution | OperationResult<never> | Error) => (flip = value),
+		setFlipGate: (value: Promise<void>) => {
+			flipGate = value
+		},
 		setTrackingAfterFlip: (value: boolean) => (trackingAfterFlip = value),
 		setTracking: (value: OperationResult<void>) => (tracking = value),
 		setCaptureResume: (value: 'resumed' | 'busy') => (captureResume = value),
@@ -269,6 +274,7 @@ async function setup(mountPatch: Partial<Mount> = {}) {
 		guide,
 		focuserId,
 		wheelId,
+		devices: { camera: manager.devices.device(client, 'camera', cameraId)!, guideOutput, focuser: manager.devices.device(client, 'focuser', focuserId)! },
 	}
 }
 
@@ -627,4 +633,97 @@ test('a revocation of the reservation while the mount settles cancels the execut
 	expect(execution.outcome).toMatchObject({ readyForImaging: 'notReady' })
 	expect(context.calls).not.toContain('center:center')
 	expect(context.calls).not.toContain('capture:resume')
+})
+
+// Reserves the setup of a run: the mount, the main camera, the guide output, and, unless left out, the focuser.
+function runReservation(context: Awaited<ReturnType<typeof setup>>, focuser = true) {
+	const devices = [context.mount, context.devices.camera, context.devices.guideOutput, ...(focuser ? [context.devices.focuser] : [])]
+	const reserved = context.operations.arbiter.reserve(
+		{ id: 'run', kind: 'sequencer.run' },
+		devices.map((device) => ({ key: resourceKey(device), device })),
+	)
+	if (!reserved.ok) throw new Error('not reserved')
+	disposables.push({ [Symbol.dispose]: () => reserved.reservation.release() })
+	return { devices, invocation: { reservation: reserved.reservation } satisfies ToolInvocation }
+}
+
+test('a flip admitted under the reservation of a run flips, restores guiding, and leaves every device in that reservation', async () => {
+	const context = await setup()
+	context.setCaptureRunning(false)
+	const { devices, invocation } = runReservation(context)
+
+	const admitted = context.executor.admit(context.id, context.mountId, context.request(), invocation)
+	if (!admitted.ok) throw new Error(admitted.error)
+	const execution = await admitted.ended
+
+	expect(execution).toMatchObject({ state: 'completed', trigger: 'run' })
+	expect(execution.outcome).toMatchObject({ verification: 'verified', recentering: 'completed', guidingRestoration: 'restored', captureRestoration: 'notNeeded', readyForImaging: 'ready' })
+	expect(context.calls).toEqual(['guiding:hold', 'guiding:suspend:reservation', 'flip:forcedGoto:reserved', 'center:center', 'guiding:restore', 'guiding:unhold'])
+	expect(context.centered[0].invocation?.reservation).toBe(invocation.reservation)
+	for (const device of devices) expect(context.operations.reserves(device, invocation)).toBeTrue()
+	expect(invocation.reservation.extend([]).ok).toBeTrue()
+})
+
+test('a flip under the reservation of a run is refused while a capture runs, and before the window', async () => {
+	const context = await setup()
+	const { invocation } = runReservation(context)
+
+	expect(context.executor.admit(context.id, context.mountId, context.request(), invocation)).toMatchObject({ ok: false, status: 409, code: 'unsupported' })
+	context.setCaptureRunning(false)
+
+	const now = Date.now()
+	context.setMonitor(openWindow(context.id, context.mountId, {}, { phase: 'approaching', windowOpensAt: now + 600000, windowClosesAt: now + 1200000, transitAt: now + 300000 }))
+	expect(context.executor.admit(context.id, context.mountId, context.request(), invocation)).toMatchObject({ ok: false, status: 409, code: 'notDue' })
+	expect(context.calls).toEqual([])
+})
+
+test('a flip under the reservation of a run fails before the mount moves when the reservation lacks a device of its setup', async () => {
+	const context = await setup()
+	context.setCaptureRunning(false)
+	const { invocation } = runReservation(context, false)
+	const admitted = context.executor.admit(context.id, context.mountId, context.request(), invocation)
+	if (!admitted.ok) throw new Error(admitted.error)
+	expect(await admitted.ended).toMatchObject({ state: 'failed', code: 'busy' })
+	expect(context.calls.some((call) => call.startsWith('flip:'))).toBeFalse()
+	expect(invocation.reservation.extend([]).ok).toBeTrue()
+})
+
+test('cancelling a flip under the reservation of a run while the mount flips cancels the flip motion, not the reservation', async () => {
+	const context = await setup()
+	context.setCaptureRunning(false)
+	const { invocation } = runReservation(context)
+	const gate = Promise.withResolvers<void>()
+	context.setFlipGate(gate.promise)
+	// The coordinator cancels the motion, which then ends aborted.
+	const cancel = spyOn(context.operations.coordinator, 'cancel').mockImplementation(() => {
+		context.setFlip(failedOperationResult('aborted', 'The flip was cancelled'))
+		gate.resolve()
+		return Promise.resolve()
+	})
+
+	const admitted = context.executor.admit(context.id, context.mountId, context.request(), invocation)
+	if (!admitted.ok) throw new Error(admitted.error)
+	await waitUntil(() => context.calls.includes('flip:forcedGoto:reserved'))
+
+	expect(context.executor.cancel(admitted.sessionId).status).toBe(202)
+	expect(cancel).toHaveBeenCalledWith('flip')
+	expect(await admitted.ended).toMatchObject({ state: 'cancelled' })
+	expect(invocation.reservation.extend([]).ok).toBeTrue()
+})
+
+test('a revocation of the reservation of a run cancels its flip and tells the run too', async () => {
+	const context = await setup()
+	context.setCaptureRunning(false)
+	const { invocation } = runReservation(context)
+	let told = 0
+	const unwatch = context.operations.whenRevoked(invocation.reservation, () => told++)
+
+	const admitted = context.executor.admit(context.id, context.mountId, context.request({}, { mountSettleSeconds: 30 }), invocation)
+	if (!admitted.ok) throw new Error(admitted.error)
+	await waitUntil(() => context.events.some((event) => event.type === 'meridianFlipExecutor:updated' && event.execution.steps.some((step) => step.step === 'settling')))
+
+	await context.operations.revoke(context.mount)
+	expect(await admitted.ended).toMatchObject({ state: 'cancelled', code: 'cancelled' })
+	unwatch()
+	expect(told).toBe(1)
 })

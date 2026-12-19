@@ -28,10 +28,14 @@ type SearchState = { readonly status: 'idle' | 'loading' } | { readonly status: 
 export interface CenterSearchProps {
 	// Called with the J2000 position (radians) and the name of the object chosen.
 	readonly onPick: (center: FramePoint, name: string) => void
+	// Label of the field; Object by default.
+	readonly label?: string
+	// Whether the field takes the focus when it appears, such as when the operator asked to add an object.
+	readonly autoFocus?: boolean
 }
 
 // Field that searches the sky catalog for the center of the preview.
-export function CenterSearch({ onPick }: CenterSearchProps) {
+export function CenterSearch({ onPick, label = 'Object', autoFocus = false }: CenterSearchProps) {
 	const [query, setQuery] = useState('')
 	const [open, setOpen] = useState(false)
 	const [active, setActive] = useState(0)
@@ -111,7 +115,8 @@ export function CenterSearch({ onPick }: CenterSearchProps) {
 		<div className="flex flex-col gap-2">
 			<div className="relative">
 				<TextInput
-					label="Object"
+					label={label}
+					autoFocus={autoFocus}
 					value={query}
 					placeholder="Search, such as M 42"
 					onFocus={() => setOpen(true)}

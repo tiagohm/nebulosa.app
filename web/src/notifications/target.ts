@@ -3,10 +3,10 @@ import { cameraTabKey } from '../images/cameratabs'
 import { type ImagesState, selectImage, selectImageTool } from '../images/images'
 import { navigate, type RouteState } from '../shell/route'
 
-// Opens the context of a notification: the camera tab and tool of a session, or a device in Equipment Control. The
-// target is resolved against what the tab shows now, so a context that is gone (a camera disconnected, another
-// connection watched, a restarted server) is reported unavailable instead of being recreated. Opening only changes
-// what is shown: it never switches profile or connection, commands a device, or touches a session.
+// Opens the context of a notification: the camera tab and tool of a session, a device in Equipment Control, or a plan in
+// the Sequencer. The target is resolved against what the tab shows now, so a context that is gone (a camera disconnected,
+// another connection watched, a restarted server) is reported unavailable instead of being recreated. Opening only
+// changes what is shown: it never switches profile or connection, commands a device, or touches a session.
 
 // What a target is resolved against.
 export interface NotificationTargetContext {
@@ -31,7 +31,7 @@ export interface NotificationTargetView {
 // Whether a target can be opened now: its camera tab is open, or its device is one of the watched connection.
 export function targetAvailable(target: NotificationTarget | undefined, view: NotificationTargetView): target is NotificationTarget {
 	if (!target) return false
-	if (target.kind === 'tool') return true
+	if (target.kind === 'tool' || target.kind === 'sequencer') return true
 	if (target.kind === 'cameraTool') return view.documents.some((document) => document.key === cameraTabKey(target.connectionId, target.deviceId))
 	return view.devices.some((device) => device.id === target.deviceId && device.connectionId === target.connectionId)
 }
@@ -48,6 +48,8 @@ export function openNotificationTarget(target: NotificationTarget | undefined, c
 
 	if (target.kind === 'tool') {
 		navigate(context.route, { workspace: 'tools', tool: target.tool, group: target.group }, context.history)
+	} else if (target.kind === 'sequencer') {
+		navigate(context.route, { workspace: 'sequencer', plan: target.planId }, context.history)
 	} else if (target.kind === 'cameraTool') {
 		const key = cameraTabKey(target.connectionId, target.deviceId)
 		// The camera tab and its tool are chosen only once the leave guard lets the tab go to Images.

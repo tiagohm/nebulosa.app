@@ -1,5 +1,5 @@
 import { cn } from 'cn'
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { IconButton } from '../ui/IconButton'
 import { SectionHeading } from '../ui/SectionHeading'
 import { type PanelAction, placePanelActions } from './panelActionLayout'
@@ -15,6 +15,7 @@ import { PanelActionBar, PanelActionButton, panelActionButtonMetrics, PanelActio
 // actions on the subject, those its content declares with PanelActions and then the panel's own, are icon buttons: the
 // primary ones, such as running the panel's operation and stopping it, beside the title when its line has room for
 // them without cutting the title short, and the others on a row under the title, which is left out when there is none.
+// A drawer takes the focus when it opens, so Escape closes it, and takes the whole width when its workspace asks to.
 
 // Space between the title, the primary actions, and the close button on the title's line, in rem: its gap-2 class.
 const TITLE_LINE_GAP_REM = 0.5
@@ -33,6 +34,8 @@ export interface ContextualPanelProps {
 	readonly docked: boolean
 	// Whether the undocked panel is a sheet in the layout under the content rather than a drawer over it.
 	readonly sheet?: boolean
+	// Whether the drawer takes the whole width of the screen.
+	readonly wide?: boolean
 	// Hides the panel.
 	readonly onClose: () => void
 	// Controls of the current context; scrolls vertically when taller than the panel.
@@ -40,13 +43,20 @@ export interface ContextualPanelProps {
 }
 
 // Right-hand panel of a workspace.
-export function ContextualPanel({ title, actions, aside, open, docked, sheet = false, onClose, children }: ContextualPanelProps) {
+export function ContextualPanel({ title, actions, aside, open, docked, sheet = false, wide = false, onClose, children }: ContextualPanelProps) {
 	const drawer = !docked && !sheet
 	const content = useRef<HTMLDivElement>(null)
 	const { registry, declared } = usePanelActionsRegistry()
 	const allActions = ([] as readonly PanelAction[]).concat(...declared.values(), actions ?? [])
 	const titleText = useRef<HTMLSpanElement>(null)
 	const end = useRef<HTMLDivElement>(null)
+	const panel = useRef<HTMLElement>(null)
+
+	// A drawer that opens takes the focus, unless it already holds it, so Escape closes it and the keyboard starts in it.
+	useEffect(() => {
+		if (drawer && open && !panel.current?.contains(document.activeElement)) panel.current?.focus({ preventScroll: true })
+	}, [drawer, open])
+
 	// Space the title's line leaves for primary actions beside the title's whole text, CSS pixels; unknown before layout.
 	const [room, setRoom] = useState<number>()
 	const { size, gap } = panelActionButtonMetrics()
@@ -80,16 +90,18 @@ export function ContextualPanel({ title, actions, aside, open, docked, sheet = f
 		<>
 			{drawer && open && <button type="button" title="Close panel" onClick={onClose} className="absolute inset-0 z-20 cursor-default border-0 bg-scrim/60 p-0" />}
 			<aside
+				ref={panel}
+				tabIndex={-1}
 				inert={!open}
 				data-docked-panel={docked && open ? '' : undefined}
 				onKeyDown={(e) => !docked && e.key === 'Escape' && onClose()}
 				className={cn(
-					'flex-none overflow-hidden bg-base-000 motion-reduce:transition-none',
+					'flex-none overflow-hidden bg-base-000 outline-none motion-reduce:transition-none',
 					docked
 						? cn('h-full border-line-100 transition-[width] duration-200', open ? 'w-80 border-l xl:w-88' : 'w-0')
 						: sheet
 							? cn('w-full border-line-100 transition-[height] duration-200', open ? 'h-1/2 border-t' : 'h-0')
-							: cn('absolute inset-y-0 right-0 z-30 w-[min(20rem,calc(100%-3rem))] border-l border-line-100 shadow-[-16px_0_48px_rgb(0_0_0/0.45)] transition-transform duration-200', open ? 'translate-x-0' : 'translate-x-full'),
+							: cn('absolute inset-y-0 right-0 z-30 border-l', wide ? 'w-full' : 'w-[min(20rem,calc(100%-3rem))]', 'border-line-100 shadow-[-16px_0_48px_rgb(0_0_0/0.45)] transition-transform duration-200', open ? 'translate-x-0' : 'translate-x-full'),
 				)}
 			>
 				<div className={cn('flex h-full flex-col', docked ? 'w-80 xl:w-88' : 'w-full')}>

@@ -2,6 +2,7 @@ import { cn } from 'cn'
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { activeProfile, panelOpen, profileState, setPanelOpen } from '../profile/profile'
+import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
 import { useLightDismiss } from '../ui/useLightDismiss'
 import { ContextualPanel } from './ContextualPanel'
@@ -39,6 +40,12 @@ export interface WorkspacePanel {
 	// Whether, on narrow screens, the panel is a sheet under the content rather than a drawer over it, for a workspace
 	// whose content is a live view its controls change, so both stay in sight while editing.
 	readonly sheet?: boolean
+	// Whether, as a drawer, the panel takes the whole width of the screen rather than a column beside the content, for one
+	// whose content is read at length on a phone, such as a night of the Sequencer.
+	readonly wide?: boolean
+	// Word of the button that shows the panel while it is a drawer, such as "Run", which names what the panel holds better than
+	// an icon; absent keeps the icon. Where the panel is docked, the icon toggles it.
+	readonly label?: string
 }
 
 // Filters of a workspace's search, shown in its contextual panel in place of the context.
@@ -183,13 +190,20 @@ export function WorkspaceLayout({ workspace, title, context, contextFill = false
 								onClick={() => (!open || !filtersShown ? show('filters') : panel ? show('context') : setOpen(false))}
 							/>
 						)}
-						{panel && <IconButton icon="panel" label={open ? 'Hide panel' : 'Show panel'} pressed={open} onClick={() => setOpen(!open)} />}
+						{panel &&
+							(panel.label && !docked ? (
+								<Button variant="secondary" onClick={() => setOpen(!open)}>
+									{panel.label}
+								</Button>
+							) : (
+								<IconButton icon="panel" label={open ? 'Hide panel' : 'Show panel'} pressed={open} onClick={() => setOpen(!open)} />
+							))}
 					</div>
 				</header>
 				<div className="relative min-h-0 flex-1 overflow-hidden">{children}</div>
 			</div>
 			{shown && (
-				<ContextualPanel title={shown.title} actions={shown.actions} aside={shown.aside} open={open} docked={docked} sheet={sheet} onClose={() => setOpen(false)}>
+				<ContextualPanel title={shown.title} actions={shown.actions} aside={shown.aside} open={open} docked={docked} sheet={sheet} wide={shown.wide} onClose={() => setOpen(false)}>
 					{shown.content}
 				</ContextualPanel>
 			)}

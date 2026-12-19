@@ -49,6 +49,8 @@ test('warnings, errors, and every Safety notification are forwarded while enable
 	forwarder.consume(created('info', 'capture'))
 	forwarder.consume(created('warning', 'connection'))
 	forwarder.consume(created('info', 'safety'))
+	// Both forwards wait for the one decryption of the URL, then leave in the order of their notifications.
+	while (sent.length < 2) await Bun.sleep(1)
 	await Bun.sleep(20)
 	expect(sent.map(({ url, body }) => [url, body.level, body.source])).toEqual([
 		['https://hooks.example/a', 'warning', 'connection'],

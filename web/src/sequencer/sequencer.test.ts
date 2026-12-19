@@ -8,7 +8,23 @@ function state(): SequencerState {
 }
 
 function run(patch: Partial<SequencerRunSnapshot> = {}): SequencerRunSnapshot {
-	return { runId: 'run', planId: 'plan', planName: 'Plan', planRevision: 1, profileId: 'profile', siteName: 'Site', state: 'running', phase: 'targets', guiding: 'none', summary: { targets: [], failures: [], frames: 0, autoFocusRuns: 0, flips: 0 }, log: [], startedAt: 1, revision: 1, ...patch }
+	return {
+		runId: 'run',
+		planId: 'plan',
+		planName: 'Plan',
+		planRevision: 1,
+		profileId: 'profile',
+		siteName: 'Site',
+		state: 'running',
+		phase: 'targets',
+		guiding: 'none',
+		summary: { targets: [], failures: [], frames: 0, autoFocusRuns: 0, flips: 0 },
+		log: [],
+		startedAt: 1,
+		revision: 1,
+		...patch,
+		forecast: patch.forecast ?? [],
+	}
 }
 
 test('a run snapshot replaces an older one of the same run, never a newer one', () => {

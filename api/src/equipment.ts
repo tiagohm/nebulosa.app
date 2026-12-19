@@ -235,10 +235,12 @@ export interface EquipmentResolver {
 	readonly equipmentName: (id: string) => string | undefined
 	// Returns the interface of a type of the present device that resolves to a record, or undefined when none does.
 	readonly presentInterface: (id: string, type: ManagedDeviceType) => OperationDevice | undefined
+	// Returns the sensor a person declared for a camera record, or undefined without one.
+	readonly equipmentSensor: (id: string) => EquipmentSensor | undefined
 }
 
 // Resolver of a process without an inventory, for tests and services composed without one.
-export const NO_EQUIPMENT: EquipmentResolver = { resolvedEquipment: () => undefined, equipmentName: () => undefined, presentInterface: () => undefined }
+export const NO_EQUIPMENT: EquipmentResolver = { resolvedEquipment: () => undefined, equipmentName: () => undefined, presentInterface: () => undefined, equipmentSensor: () => undefined }
 
 // Returns the equipment a device object of an open connection resolves to, or undefined when it resolves to none.
 export type DeviceEquipmentLookup = (device: Device) => string | undefined
@@ -504,6 +506,11 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 	// Returns the name of a record, or undefined.
 	equipmentName(id: string): string | undefined {
 		return this.#load().get(id)?.name
+	}
+
+	// Returns the sensor declared for a camera record, or undefined without one (EquipmentResolver).
+	equipmentSensor(id: string): EquipmentSensor | undefined {
+		return this.#load().get(id)?.sensor
 	}
 
 	// Returns the interface of a type of the present device that resolves to a record, or undefined (EquipmentResolver).

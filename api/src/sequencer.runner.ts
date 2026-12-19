@@ -23,7 +23,7 @@ import type { MountCommands } from './mounts'
 import type { OperationDevice, OperationRegistry, ToolInvocation } from './operations'
 import type { ProfileEquipmentRole } from './profilesetup'
 import { filterKey, type SequencerPlan, type SequencerTarget } from './sequencer.plan'
-import { apply, decide, enabledTargets, initialRunState, nextBlock, runSummary, type SequencerAction, type SequencerFacts, type SequencerFlipFacts, type SequencerGuidingFacts, type SequencerOutcome, type SequencerRunState } from './sequencer.policy'
+import { apply, decide, enabledTargets, forecast, initialRunState, nextBlock, runSummary, type SequencerAction, type SequencerFacts, type SequencerFlipFacts, type SequencerForecast, type SequencerGuidingFacts, type SequencerOutcome, type SequencerRunState } from './sequencer.policy'
 import type { SequencerPlanStore, SequencerRunRecord, SequencerRunStore, SequencerRunSummary } from './sequencer.store'
 import { ROLE_TEXT, requiredRoles, type SequencerStartRequest } from './sequencer.validation'
 import type { SequencerInterval, SequencerNightWindows } from './sequencer.windows'
@@ -85,6 +85,9 @@ export interface SequencerRunSnapshot {
 	readonly target?: { readonly targetId: string; readonly name: string; readonly window?: SequencerInterval }
 	readonly block?: { readonly blockId: string; readonly filter?: string; readonly exposure: number; readonly binning: number; readonly acquired: number; readonly count: number }
 	readonly guiding: SequencerGuidingFacts
+	// What the run expects next at its target, nearest first, estimated from its latest decision (forecast); empty once it
+	// ends, and before its first decision. Kept in memory only.
+	readonly forecast: SequencerForecast
 	// Last Auto Focus, and the flips and frames of the run.
 	readonly lastAutoFocusAt?: number
 	readonly summary: SequencerRunSummary
@@ -210,6 +213,8 @@ export class SequencerRun implements DeviceContext {
 	#state: SequencerRunState
 	#life: SequencerRunLife = 'running'
 	#step?: SequencerRunSnapshot['step']
+	// Facts of the latest decision, which the forecast of each snapshot reads; absent before the first.
+	#decided?: SequencerFacts
 	#stop?: { mode: 'afterStep' | 'now'; runEnd: boolean }
 	#revoked = false
 	#reason?: string
@@ -288,6 +293,7 @@ export class SequencerRun implements DeviceContext {
 			...(target && this.#state.phase !== 'ending' && this.#state.phase !== 'ended' && { target: { targetId: target.id, name: target.name, window: this.input.windows.targets.find((night) => night.targetId === target.id)?.window } }),
 			...(next && { block: { blockId: next.block.id, filter: next.block.filter, exposure: next.block.exposure, binning: next.block.binning, acquired: this.#state.acquired[next.block.id] ?? 0, count: next.block.count } }),
 			guiding: this.#guiding(),
+			forecast: this.#decided && this.active ? forecast(plan, this.#state, { ...this.#decided, now: this.now() }, { darknessEnd: this.input.windows.darkness.at(-1)?.end, sunrise: this.input.windows.sunrise }) : [],
 			lastAutoFocusAt: this.#state.autoFocusRuns > 0 ? this.#state.autoFocus.at : undefined,
 			summary: runSummary(plan, this.#state),
 			...(this.#stop && { stop: this.#stop }),
@@ -341,6 +347,7 @@ export class SequencerRun implements DeviceContext {
 				if (this.#draining) await this.#draining
 				this.#cut = false
 				const facts = this.#facts()
+				this.#decided = facts
 				const action = decide(this.input.plan, this.#state, facts)
 				const description = describe(this.input.plan, action)
 				// The log names each new step, but not every frame of a block, which would crowd out what matters.
@@ -877,7 +884,8 @@ export class SequencerRun implements DeviceContext {
 		return { ok: false, reason: execution.error ?? `The flip ended ${execution.state}`, code: execution.code, flip: dispatched ? 'uncertain' : 'impossible' }
 	}
 
-	// Takes one light frame of a block and records it with its progress once it was saved.
+	// Takes one light frame of a block, meant for the field of its target as the plan froze it and through the optics of the
+	// main telescope, and records it with its progress once it was saved.
 	async #capture(target: SequencerTarget, blockId: string): Promise<SequencerOutcome> {
 		const { devices, plan, request } = this.input
 		const block = target.blocks.find((each) => each.id === blockId)!
@@ -910,6 +918,8 @@ export class SequencerRun implements DeviceContext {
 				object: target.name,
 				measure: capture.measure,
 				snoop: this.#snoop(),
+				aim: { rightAscension: target.rightAscension, declination: target.declination, ...(target.orientation && { positionAngle: target.orientation.positionAngle, flipEquivalent: target.orientation.flipEquivalent }), source: 'sequencer' },
+				...(request.relations.mainFocalLength !== undefined && { focalLength: request.relations.mainFocalLength }),
 			},
 			{ invocation: this.invocation },
 		)

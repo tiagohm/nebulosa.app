@@ -17,6 +17,10 @@ import type { SequencerInterval } from './sequencer.windows'
 // to the attempts of a step; a target that fails after them is left, and the night goes on or ends as the plan says;
 // a failed Auto Focus or dither only warns; a lost device, a failed start, a mount stopped at its limit, or a flip left in
 // doubt end the night with only the steps that are safe to command. Instants are Unix milliseconds, durations seconds.
+//
+// What a run expects next at its target (forecast) is read off the same triggers and the same state, never kept: the next
+// dither and Auto Focus, the meridian flip, the change of target, and the end of the night, with the frames before each
+// and an estimate of its instant from the exposures and the measured overhead of the frames.
 
 // Steps of the start, in order.
 export const START_STEPS = ['cool', 'waitUntil', 'openDome', 'unpark', 'enableSlaving', 'openCover', 'enableCompensation'] as const
@@ -224,6 +228,137 @@ export type SequencerOutcome =
 			// What a failed flip leaves: the mount cannot flip for this target, or the flip left it in doubt.
 			readonly flip?: 'impossible' | 'uncertain'
 	  }
+
+// Trigger of a forecast Auto Focus: the first use of a filter, after a flip, a count of frames, minutes, or a change of the
+// temperature.
+export type SequencerForecastTrigger = 'firstUse' | 'afterFlip' | 'frames' | 'minutes' | 'temperature'
+
+// One thing a run expects to do at its current target, or the end of the night. frames is how many light frames it takes
+// before (0: at the next frame boundary); at estimates when, as Unix milliseconds, from the exposures and the measured
+// overhead of the frames, leaving out the time of the other actions. Each is an estimate, computed again at every decision.
+export type SequencerForecastEvent =
+	| { readonly kind: 'dither'; readonly frames: number; readonly at: number; readonly every: number }
+	| SequencerTimedAutoFocus
+	// A change of the temperature by delta °C, which has no instant; change is the one since the last Auto Focus, when known.
+	| { readonly kind: 'autoFocus'; readonly trigger: 'temperature'; readonly delta: number; readonly change?: number }
+	// The flip: due at the next frame boundary, or once its window opens at, before the mount reaches its limit at limitAt.
+	| { readonly kind: 'flip'; readonly due: boolean; readonly at?: number; readonly limitAt?: number }
+	// The run leaves its target, every block complete or its window ending, for the next target, absent after the last one.
+	| { readonly kind: 'targetChange'; readonly at: number; readonly reason: 'complete' | 'windowEnds'; readonly from: { readonly targetId: string; readonly name: string }; readonly to?: { readonly targetId: string; readonly name: string } }
+	// End of the astronomical darkness of the night.
+	| { readonly kind: 'nightEnd'; readonly at: number }
+
+// Auto Focus a forecast gives an instant: after a count of frames or minutes, which every is, or at the first use of a
+// filter or after a flip, which have none.
+export interface SequencerTimedAutoFocus {
+	readonly kind: 'autoFocus'
+	readonly trigger: Exclude<SequencerForecastTrigger, 'temperature'>
+	// Light frames before it.
+	readonly frames: number
+	// Estimated instant, Unix milliseconds.
+	readonly at: number
+	// Frames or minutes between two, for those triggers.
+	readonly every?: number
+}
+
+// What a run expects next, nearest first, the conditions without an instant after the others.
+export type SequencerForecast = readonly SequencerForecastEvent[]
+
+// Instants of the night a forecast is bounded by, Unix milliseconds: the end of its astronomical darkness and its sunrise;
+// each absent when the night has none.
+export interface SequencerForecastNight {
+	readonly darknessEnd?: number
+	readonly sunrise?: number
+}
+
+// Order of the kinds at one instant, the order decide takes them in: the flip, then Auto Focus, then the dither.
+const FORECAST_ORDER: Readonly<Record<SequencerForecastEvent['kind'], number>> = { flip: 0, autoFocus: 1, dither: 2, targetChange: 3, nightEnd: 4 }
+
+// Forecasts what a run does next at its current target, from the triggers of the plan applied to its state and the facts
+// of its latest decision at facts.now: the next dither and Auto Focus with the frames before them, the flip, when the run
+// leaves the target, and the end of the night. Frames begin at the latest of now, the start of the night, and the opening
+// of the window, and each takes the exposure of the next block and the overhead the run measured (frameOverhead); the time
+// of the actions between frames is left out. Nothing that would come after the target is left, or after sunrise, is listed;
+// a run that ends lists nothing. Pure.
+export function forecast(plan: SequencerPlan, state: SequencerRunState, facts: SequencerFacts, night: SequencerForecastNight): SequencerForecast {
+	if (state.phase !== 'starting' && state.phase !== 'targets') return []
+	const { now } = facts
+	const events: SequencerForecastEvent[] = []
+	const nightEnd = night.darknessEnd !== undefined && night.darknessEnd > now ? night.darknessEnd : undefined
+	if (nightEnd !== undefined) events.push({ kind: 'nightEnd', at: nightEnd })
+
+	const targets = enabledTargets(plan)
+	const target = targets[state.targetIndex]
+	const window = target && facts.windows[target.id]
+	const next = target && nextBlock(target, state.acquired, state.cursor)
+	if (!target || !window || !next || window.end <= now || state.leave || state.pendingEnd) return events
+
+	const overhead = frameOverhead(state)
+	const base = Math.max(now, facts.startAt ?? now, window.start)
+	const frame = (next.block.exposure + overhead) * 1000
+	const at = (frames: number) => base + frames * frame
+	// Seconds the target still needs, every block to its count.
+	let needed = 0
+	for (const block of target.blocks) if (block.enabled) needed += Math.max(0, block.count - (state.acquired[block.id] ?? 0)) * (block.exposure + overhead)
+	const completeAt = base + needed * 1000
+	const leaveAt = Math.min(completeAt, window.end)
+	// Whether an instant is before the run leaves the target and before sunrise.
+	const before = (instant: number) => instant < leaveAt && (night.sunrise === undefined || instant < night.sunrise)
+	const following = targets[state.targetIndex + 1]
+
+	if (night.sunrise === undefined || leaveAt <= night.sunrise) events.push({ kind: 'targetChange', at: leaveAt, reason: completeAt <= window.end ? 'complete' : 'windowEnds', from: { targetId: target.id, name: target.name }, ...(following && { to: { targetId: following.id, name: following.name } }) })
+
+	if (plan.triggers.meridianFlip && facts.flip) {
+		const { flip } = facts
+		if (flip.status === 'eligible') events.push({ kind: 'flip', due: true, at: base })
+		else if (flip.status === 'notDue' && flip.windowOpensAt !== undefined && before(flip.windowOpensAt)) events.push({ kind: 'flip', due: false, at: flip.windowOpensAt, ...(flip.limitAt !== undefined && { limitAt: flip.limitAt }) })
+	}
+
+	if (facts.equipment.focuser) {
+		const triggers = plan.triggers.autoFocus
+		const { block } = next
+		const perFilter = !facts.equipment.focusOffsets && triggers.firstUseOfEachFilter && block.filter !== undefined
+		const learned = perFilter ? state.autoFocus.filters[filterKey(block.filter)] : undefined
+		const reference = learned ?? state.autoFocus
+		const timed: SequencerTimedAutoFocus[] = []
+
+		if (perFilter && !learned) timed.push({ kind: 'autoFocus', trigger: 'firstUse', frames: 0, at: base })
+		else if (triggers.afterFlip && state.autoFocus.afterFlip) timed.push({ kind: 'autoFocus', trigger: 'afterFlip', frames: 0, at: base })
+		else {
+			if (triggers.afterFrames !== undefined) {
+				const frames = Math.max(0, triggers.afterFrames - state.autoFocus.frames)
+				timed.push({ kind: 'autoFocus', trigger: 'frames', frames, at: at(frames), every: triggers.afterFrames })
+			}
+
+			if (triggers.afterMinutes !== undefined) {
+				// Due at the first frame boundary once the minutes passed since the reference, set by the first frame when absent.
+				const due = (reference.at ?? base) + triggers.afterMinutes * 60_000
+				const frames = Math.max(0, Math.ceil((due - base) / frame))
+				timed.push({ kind: 'autoFocus', trigger: 'minutes', frames, at: at(frames), every: triggers.afterMinutes })
+			}
+		}
+
+		// The soonest criterion, the count of frames on a tie.
+		let soonest: SequencerTimedAutoFocus | undefined
+		for (const event of timed) if (soonest === undefined || event.frames < soonest.frames) soonest = event
+		if (soonest && before(soonest.at)) events.push(soonest)
+
+		if (triggers.afterTemperatureDelta !== undefined) {
+			const change = facts.temperature !== undefined && reference.temperature !== undefined ? Math.abs(facts.temperature - reference.temperature) : undefined
+			events.push({ kind: 'autoFocus', trigger: 'temperature', delta: triggers.afterTemperatureDelta, ...(change !== undefined && { change }) })
+		}
+	}
+
+	if (plan.triggers.dither) {
+		const { everyFrames } = plan.settings.dither
+		const frames = Math.max(0, everyFrames - (state.lastLight === target.id ? state.framesSinceDither : 0))
+		if (before(at(frames))) events.push({ kind: 'dither', frames, at: at(frames), every: everyFrames })
+	}
+
+	// Nearest first, the kinds of one instant in the order decide takes them, the conditions last.
+	const instant = (event: SequencerForecastEvent) => ('at' in event && event.at !== undefined ? event.at : Number.POSITIVE_INFINITY)
+	return events.sort((a, b) => instant(a) - instant(b) || FORECAST_ORDER[a.kind] - FORECAST_ORDER[b.kind])
+}
 
 // Returns the state a run starts with, from the progress of its plan by block id.
 export function initialRunState(plan: SequencerPlan, acquired: Readonly<Record<string, number>>): SequencerRunState {

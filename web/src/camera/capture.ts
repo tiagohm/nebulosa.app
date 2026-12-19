@@ -173,14 +173,15 @@ export function fitExposure(settings: Readonly<CameraExposureSettings>, capabili
 }
 
 // Builds the request of a capture from the exposure settings and the Camera Acquisition form of a camera, fitted to
-// its capabilities (see fitExposure); XISF is sent only to a driver that offers it, the object only when not blank, and
-// the measurement of the frames only for LIGHT frames.
-export function captureRequest(exposure: Readonly<CameraExposureSettings>, acquisition: Readonly<CameraAcquisitionSettings>, capabilities?: CameraCapabilities, timeZone?: string): CaptureRequest {
+// its capabilities (see fitExposure); XISF is sent only to a driver that offers it, the object only when not blank, the
+// measurement of the frames only for LIGHT frames, and focalLength, the effective focal length in mm of the telescope the
+// camera images through, only when known, for the optics the frames record.
+export function captureRequest(exposure: Readonly<CameraExposureSettings>, acquisition: Readonly<CameraAcquisitionSettings>, capabilities?: CameraCapabilities, timeZone?: string, focalLength?: number): CaptureRequest {
 	const { exposureMode, count, delay, frameType, output } = acquisition
 	const format = output.format === 'XISF' && capabilities && !capabilities.transferFormats.includes('XISF') ? 'FITS' : output.format
 	const object = acquisition.object?.trim()
 	const measure = frameType === 'LIGHT' && acquisition.measure === true
-	return { ...fitExposure(exposure, capabilities), exposureMode, count, delay, frameType, ...(object && { object }), ...(measure && { measure }), output: { ...output, format, ...(timeZone && { timeZone }) } }
+	return { ...fitExposure(exposure, capabilities), exposureMode, count, delay, frameType, ...(object && { object }), ...(measure && { measure }), ...(focalLength !== undefined && { focalLength }), output: { ...output, format, ...(timeZone && { timeZone }) } }
 }
 
 // What the dither of the next capture of a camera is built from: the camera's dithering preferences, and the setup's

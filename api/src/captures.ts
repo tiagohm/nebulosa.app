@@ -5,10 +5,11 @@ import { type Camera, type CameraTransferFormat, CLIENT, type Client, type PierS
 import { type FailedOperationResult, failedOperationResult, type OperationFailureReason, type OperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { type ResourceReservation, resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { numericKeyword } from 'nebulosa/src/io/formats/fits/util'
+import type { Angle } from 'nebulosa/src/math/units/angle'
 import { type CameraCaptureHandle, type CameraCaptureSuspension, CameraCapturer, type CameraCapturerFrameGate, type CameraFrameGate, type CameraFramePathRequest, type CameraFramePreparation, writeFrameExclusively } from 'nebulosa/src/observation/capture/capture'
 import type { CameraCaptureListener } from 'nebulosa/src/observation/capture/reporter'
 import { type CameraCaptureEvent, type CameraCaptureStart, type CameraCaptureTime, DEFAULT_CAMERA_CAPTURE_START } from 'nebulosa/src/observation/capture/types'
-import type { CaptureFrameRegistry, FrameCaptureInput } from './captureframes'
+import type { CaptureFrameRegistry, FrameCaptureInput, FrameOptics } from './captureframes'
 import { type CommandErrorCode, type CommandRefusal, type CommandRequest, type DeviceContext, findDevice, refusal, refusalResponse } from './commands'
 import type { CaptureDarkFilter, CaptureDarkFilterErrorCode, CaptureDarkFilterLoan, CaptureDarkFilterPlan, CaptureDarkFilterProgress, CaptureDarkFilters } from './darkfilter'
 import { DEFAULT_DATA_DIRECTORY } from './database'
@@ -138,6 +139,20 @@ export interface CaptureSnoop {
 }
 
 // Request of a capture, as its session keeps it. exposureTime and delay are in seconds.
+// Field the LIGHT frames of a capture are meant for, as whoever started the capture named it: what each frame records of
+// where it was meant to point, never measured, and never the coordinates the mount reports, which carry its pointing error.
+export interface CaptureAim {
+	// ICRS (J2000) center, in radians: right ascension in [0, 2π), declination in [−π/2, π/2].
+	readonly rightAscension: Angle
+	readonly declination: Angle
+	// Position angle of the image top, ICRS, from north through east, in radians, [0, 2π); absent when none was meant.
+	readonly positionAngle?: Angle
+	// Whether θ and θ + π frame the same field; present only with positionAngle.
+	readonly flipEquivalent?: boolean
+	// Who named it: a run of the Sequencer, from the target of its plan, or the operator.
+	readonly source: 'sequencer' | 'operator'
+}
+
 export interface CaptureRequest extends CaptureSettings {
 	// Destination of the frames.
 	readonly output: CaptureOutput
@@ -154,6 +169,12 @@ export interface CaptureRequest extends CaptureSettings {
 	// Opaque slot of the setup's Filter Wheel a DARK or BIAS capture blocks the light with (see darkfilter.ts); refused with
 	// another frame type. Absent, the capture leaves the wheel alone.
 	readonly darkFilter?: CaptureDarkFilter
+	// Field the frames are meant for, recorded with each LIGHT frame; a frame of another type records none. Absent records
+	// none.
+	readonly aim?: CaptureAim
+	// Effective focal length of the telescope the camera images through, focal multiplier included, in millimeters, > 0;
+	// recorded with each frame, with the pixel size of the camera, as its optics. Absent records no optics.
+	readonly focalLength?: number
 }
 
 // Body of POST /api/connections/:id/cameras/:deviceId/capture: a capture request and the token of the request.
@@ -648,6 +669,14 @@ export function snoopedDevices(context: Pick<DeviceContext, 'devices' | 'client'
 // closed, or when it does not have the device.
 export function snoopedDevice<T extends 'mount' | 'focuser' | 'wheel' | 'rotator'>(context: Pick<DeviceContext, 'devices' | 'client'>, type: T, device: OperationDevice | undefined) {
 	return device && findDevice(context, device.connectionId, type, device.deviceId)
+}
+
+// Returns the optics a frame is taken through: focalLength, the effective focal length the request names in millimeters,
+// with the unbinned pixel size the camera reports in micrometers, left out unless both of its components are positive
+// numbers (a driver may report 0 before it knows), for the registry to complete from the equipment of the camera.
+export function frameOptics(focalLength: number, camera: Pick<Camera, 'pixelSize'>): FrameOptics {
+	const { x, y } = camera.pixelSize
+	return Number.isFinite(x) && x > 0 && Number.isFinite(y) && y > 0 ? { focalLength, pixelSize: { x, y } } : { focalLength }
 }
 
 // Returns a capture listener that follows the progress of the frame being exposed for an operation that takes its own
@@ -1270,13 +1299,14 @@ export class CameraCaptures implements Disposable {
 	// capture still being saved has is skipped, and the session keeps counting from there; otherwise the existing file, or
 	// the frame being saved under the same name, fails the frame, as a file is never replaced.
 	async #framePath(capture: ActiveCapture, { generation, time, camera }: CameraFramePathRequest) {
-		const { output, frameType, object, exposureTime, gain, offset, binX, binY, frameFormat, snoop } = capture.session.request
+		const { output, frameType, object, exposureTime, gain, offset, binX, binY, frameFormat, snoop, aim, focalLength } = capture.session.request
 		const template = output.filenameTemplate ?? DEFAULT_FILENAME_TEMPLATE
 		const wheel = snoopedDevice(this, 'wheel', snoop?.wheel)
 		const mount = snoopedDevice(this, 'mount', snoop?.mount)
 		const focuser = snoopedDevice(this, 'focuser', snoop?.focuser)
 		const rotator = snoopedDevice(this, 'rotator', snoop?.rotator)
 		const filter = wheel?.connected ? slotName(wheel, wheel.position) : undefined
+		const optics = focalLength !== undefined ? frameOptics(focalLength, camera) : undefined
 		const used: FrameCaptureInput = {
 			...(object && { object }),
 			...(filter !== undefined && { filter }),
@@ -1286,6 +1316,9 @@ export class CameraCaptures implements Disposable {
 			offset,
 			readoutMode: frameFormat || camera.frameFormat || '',
 			...(rotator?.connected && snoop?.rotator && { rotator: { device: snoop.rotator, angle: rotator.angle.value } }),
+			exposure: exposureTime,
+			...(aim && frameType === 'LIGHT' && { aim }),
+			...(optics && { optics }),
 		}
 		const fields = {
 			camera: camera.name,

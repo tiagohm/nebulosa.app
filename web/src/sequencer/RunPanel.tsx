@@ -30,8 +30,9 @@ import { NightTimeline, type TimelineLane } from './NightTimeline'
 import { endStepsOf, overheadTitle, startStepsOf } from './plan'
 import type { PlanField, PlanSection, PlanStepFix } from './PlanEditor'
 import { RunConsole } from './RunConsole'
+import { RunOutcomeSection } from './RunOutcomeSection'
 import { RunTimeSection } from './RunTimeSection'
-import { activeRuns, deviceLines, doesStep, formatNightDuration, GUIDING_LABELS, isLive, latestRunOf, OUTCOME_LABELS, OUTCOME_TONES, type ReportSource, RUN_STATE_LABELS, RUN_STATE_TONES, runBadge, sequencerState, STEP_WORDS, startRun, stopRun, validateRun, clearHistory } from './sequencer'
+import { activeRuns, deviceLines, doesStep, formatNightDuration, GUIDING_LABELS, isLive, latestRunOf, OUTCOME_LABELS, OUTCOME_TONES, type ReportSource, RUN_STATE_LABELS, RUN_STATE_TONES, runBadge, runVerdict, sequencerState, startRun, stopRun, validateRun, clearHistory } from './sequencer'
 import { startRelations } from './start'
 
 // Run panel of the Sequencer, the controls of the runs: before a run, the profile and the site it starts with (the active
@@ -732,7 +733,6 @@ export function RunReport({ run, zone, plan }: RunReportProps) {
 	const live = isLive(run) ? run : undefined
 	const now = useNow(live !== undefined, 30_000)
 	const summary = run.summary
-	const names = new Map(summary?.targets.map((each) => [each.targetId, each.name]))
 
 	if (live) {
 		const { block, target, step } = live
@@ -780,12 +780,10 @@ export function RunReport({ run, zone, plan }: RunReportProps) {
 	// Warnings and errors of the log, those the failures already tell left out.
 	const reasons = summary?.failures.map((failure) => failure.reason) ?? []
 	const problems = (run.log ?? []).filter((entry) => entry.level !== 'info' && !reasons.some((reason) => entry.message.includes(reason)))
-	// The night in one sentence: how and when it ended, after how long, and what it got; then why, as the run says it.
-	const verdict = `${RUN_STATE_LABELS[run.state]}${run.endedAt === undefined ? '' : ` at ${formatClockTime(run.endedAt, zone)}, after ${formatNightDuration((run.endedAt - run.startedAt) / 1000)}`}, with ${summary === undefined || summary.frames === 0 ? 'no frame' : `${summary.frames} ${summary.frames === 1 ? 'frame' : 'frames'} and ${formatNightDuration(seconds)} of exposure`}.${run.reason ? ` ${run.reason.replace(/\.?$/, '.')}` : ''}`
 
 	return (
 		<div className="flex flex-col gap-3">
-			<p className="m-0 text-sm leading-5 text-pretty text-ink-100">{verdict}</p>
+			<p className="m-0 text-sm leading-5 text-pretty text-ink-100">{runVerdict(run, zone)}</p>
 			<DataList>
 				<DataRow label="Started">{formatZonedDateTime(run.startedAt, zone, false)}</DataRow>
 				{run.endedAt !== undefined && <DataRow label="Ended">{formatZonedDateTime(run.endedAt, zone, false)}</DataRow>}
@@ -804,40 +802,7 @@ export function RunReport({ run, zone, plan }: RunReportProps) {
 				)}
 			</DataList>
 			{summary && <RunTimeSection summary={summary} startedAt={run.startedAt} {...(run.endedAt !== undefined && { endedAt: run.endedAt })} />}
-			{summary && summary.targets.length > 0 && (
-				<div className="flex flex-col gap-1">
-					<SectionHeading>Targets</SectionHeading>
-					<ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-sm leading-5 tabular-nums">
-						{summary.targets.map((each) => (
-							<li key={each.targetId} className="flex flex-col">
-								<span className="flex flex-wrap items-baseline justify-between gap-x-3">
-									<span className="text-ink-100">{each.name}</span>
-									<span className="ml-auto text-right">
-										<span className={TONE_TEXT[OUTCOME_TONES[each.outcome]]}>{OUTCOME_LABELS[each.outcome]}</span> · {each.frames === 0 ? 'no frame' : formatNightDuration(each.seconds)}
-									</span>
-								</span>
-								{each.filters.length > 0 && <span className="text-ink-300">{each.filters.map((filter) => `${filter.filter ?? 'No filter'} ${formatNightDuration(filter.seconds)} (${filter.frames})`).join(' · ')}</span>}
-							</li>
-						))}
-					</ul>
-				</div>
-			)}
-			{summary && summary.failures.length > 0 && (
-				<div className="flex flex-col gap-1">
-					<SectionHeading>Failures</SectionHeading>
-					<ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-sm leading-5">
-						{summary.failures.map((failure, index) => (
-							<li key={`${failure.at}-${index}`} className="flex flex-col">
-								<span className="text-ink-100 tabular-nums">
-									{formatClockTime(failure.at, zone)} · {failure.targetId === undefined ? 'Outside a target' : (names.get(failure.targetId) ?? 'A target')} · {STEP_WORDS[failure.step] ?? failure.step}
-									{failure.attempt > 1 && `, attempt ${failure.attempt}`}
-								</span>
-								<span className="text-ink-300">{failure.reason}</span>
-							</li>
-						))}
-					</ul>
-				</div>
-			)}
+			{summary && <RunOutcomeSection summary={summary} zone={zone} />}
 			<RunLog entries={problems} zone={zone} heading="Warnings and errors" empty="None." />
 		</div>
 	)

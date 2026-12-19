@@ -562,7 +562,7 @@ export type {
 	CampaignSummary,
 } from './campaigns'
 export type { CampaignDecision, CampaignMembershipReason, CampaignOptics } from './campaigns.match'
-export type { NightGroup, NightList, NightReport, NightReportErrorCode, NightRun, NightSample, NightStatistic, NightSummary } from './nightreport'
+export type { NightFrame, NightGoal, NightGroup, NightList, NightReport, NightReportErrorCode, NightRun, NightStatistic, NightSummary } from './nightreport'
 export type { MountRemoteClient, MountRemoteControlEvent, MountRemoteErrorCode, MountRemoteKey, MountRemoteProtocol, MountRemoteServer, MountRemoteSnapshot, MountRemoteStartRequest } from './mountremotecontrol'
 export type { ObservatoryCamera, ObservatoryCameraErrorCode, ObservatoryCameraEvent, ObservatoryCameraSaveRequest, ObservatoryCameraSecretKeyState, ObservatoryCameraStream, ObservatoryCameraStreamCode, ObservatoryCameraStreamState, ObservatoryCamerasSnapshot, RtspTransport } from './observatorycameras'
 export type {
@@ -1860,7 +1860,14 @@ const spiceKernelLibrary = new SpiceKernelLibrary(new SpiceKernelStore(database)
 const sequencerRuns = new SequencerRunStore(database)
 
 // Night Report, read back from the saved frames, the campaigns they count toward, and the runs of the Sequencer.
-const nightReport = new NightReportService({ lights: (from, to) => captureFrames.lightsBetween(from, to), campaigns: (frames) => campaigns.campaignsOf(frames), runs: (from, to) => sequencerRuns.between(from, to) })
+const nightReport = new NightReportService({
+	lights: (from, to) => captureFrames.lightsBetween(from, to),
+	campaigns: (frames) => campaigns.campaignsOf(frames),
+	goals: (campaignId) => campaigns.goals(campaignId) ?? [],
+	paths: (frameIds) => captureFrames.paths(frameIds),
+	runs: (from, to) => sequencerRuns.between(from, to),
+	night: (request) => astroWeather.night(request),
+})
 const sequencer = new SequencerService(new SequencerPlanStore(database), sequencerRuns, publish, {
 	services: {
 		devices: connections.devices,

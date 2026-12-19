@@ -251,10 +251,11 @@ export interface CellProps {
 	readonly children?: ReactNode
 }
 
-// Cell of a row; its text keeps its line breaks and wraps.
+// Cell of a row; its text keeps its line breaks and wraps, except a number's, which stays on one line so a figure and its
+// unit are never split and the column stays aligned.
 export function Cell({ numeric = false, className, title, children }: CellProps) {
 	return (
-		<td title={title} className={cn('px-2 py-1.5 whitespace-pre-wrap', numeric && 'text-right', className)}>
+		<td title={title} className={cn('px-2 py-1.5 whitespace-pre-wrap', numeric && 'text-right whitespace-nowrap', className)}>
 			{children}
 		</td>
 	)

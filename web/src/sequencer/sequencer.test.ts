@@ -111,3 +111,16 @@ test('the time of an ended run splits by kind of action, the longest first, and 
 	])
 	expect(runTime(summary, 0, undefined)).toBeUndefined()
 })
+
+test('actions of the time of a run too short for a row of their own are folded into one Other row', () => {
+	const summary = { targets: [], durations: { capture: 3_000_000, unpark: 2000, beginEnd: 1000, slew: 570_000 } }
+	const time = runTime(summary, 0, 3_600_000)!
+	expect(time.shares.map((share) => [share.label, share.ms])).toEqual([
+		['Exposures, downloads, and saves', 3_000_000],
+		['Slews', 570_000],
+		['Between the steps', 27_000],
+		['Other', 3000],
+	])
+	// A single short action keeps its row.
+	expect(runTime({ targets: [], durations: { capture: 3_598_000, unpark: 2000 } }, 0, 3_600_000)!.shares.map((share) => share.label)).toEqual(['Exposures, downloads, and saves', 'Unparking the mount'])
+})

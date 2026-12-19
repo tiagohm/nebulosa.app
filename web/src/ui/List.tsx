@@ -59,6 +59,18 @@ export function List({ emptyText, className, children }: ListProps) {
 	)
 }
 
+// Properties of the heading of a group of items.
+export interface ListGroupHeadingProps {
+	// Name of the group, such as a month.
+	readonly children: ReactNode
+}
+
+// Heading of the items after it in a list, such as the month of the nights under it, in the uppercase label style; the
+// arrow keys pass over it.
+export function ListGroupHeading({ children }: ListGroupHeadingProps) {
+	return <li className="px-3 pt-3 pb-1 text-xs leading-4 font-medium tracking-[0.08em] text-ink-300 uppercase first:pt-0">{children}</li>
+}
+
 // Properties of a list item.
 export interface ListItemProps {
 	// Name of the item.

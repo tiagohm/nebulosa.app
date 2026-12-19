@@ -458,13 +458,7 @@ export class CampaignService {
 		const summary = totals.summary()
 		const stacking = this.#unstacked(campaign, timeZone)
 		const named = new Set(campaign.goals.map((goal) => (goal.filter === undefined ? '' : filterKey(goal.filter))))
-		const goals: CampaignGoalProgress[] = []
-
-		for (const { filter, hours } of campaign.goals) {
-			const total = totals.filters.get(filter === undefined ? '' : filterKey(filter))
-			goals.push({ ...(filter !== undefined && { filter }), hours, frames: total?.frames ?? 0, seconds: total?.seconds ?? 0, ...(total?.lastAt !== undefined && { lastAt: total.lastAt }) })
-		}
-
+		const goals = goalProgress(campaign, summary)
 		const others = Array.from(totals.filters.entries()).flatMap(([key, total]) => (named.has(key) ? [] : [total]))
 		const listed = Array.from(nights.entries(), ([night, { totals, hfd, fwhm }]): CampaignNight => {
 			const h = median(hfd)
@@ -473,6 +467,13 @@ export class CampaignService {
 		}).sort((a, b) => b.night.localeCompare(a.night))
 		const pace = campaignPace(goals, listed)
 		return { summary, goals, others, nights: listed, ...(pace && { pace }), ...(stacking && { stacking }), unknownExposure }
+	}
+
+	// Returns each goal of a campaign with what its filter got so far, in the order of the goals; undefined when it does not
+	// exist. Unlike progress, it reads no night and no file, so the Night Report asks it for every campaign of a night.
+	goals(id: string): CampaignGoalProgress[] | undefined {
+		const campaign = this.options.store.get(id)
+		return campaign && goalProgress(campaign, this.#summary(campaign))
 	}
 
 	// Returns the campaign's project of Image Stacking and the nights, latest first, whose accepted frames still on disk are
@@ -690,6 +691,17 @@ export class CampaignService {
 	#entry(campaign: Campaign): CampaignEntry {
 		return { ...campaign, summary: this.#summary(campaign) }
 	}
+}
+
+// Returns each goal of a campaign with the accepted frames of its filter in a summary (filters compared by filterKey), in
+// the order of the goals.
+function goalProgress(campaign: Pick<CampaignDocument, 'goals'>, summary: CampaignSummary): CampaignGoalProgress[] {
+	const totals = new Map(summary.filters.map((total) => [total.filter === undefined ? '' : filterKey(total.filter), total]))
+
+	return campaign.goals.map(({ filter, hours }) => {
+		const total = totals.get(filter === undefined ? '' : filterKey(filter))
+		return { ...(filter !== undefined && { filter }), hours, frames: total?.frames ?? 0, seconds: total?.seconds ?? 0, ...(total?.lastAt !== undefined && { lastAt: total.lastAt }) }
+	})
 }
 
 // Returns the goals of a campaign its accepted frames meet, by filter key ('' for no filter).

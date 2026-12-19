@@ -22,7 +22,7 @@ import type {
 } from 'api'
 import { nanoid } from 'nanoid'
 import { proxy } from 'valtio'
-import { formatDuration } from '../format'
+import { formatClockTime, formatDuration } from '../format'
 import { type ApiFetch, browserFetch, jsonInit, responseError, responseErrorBody } from '../http'
 import type { StatusTone } from '../ui/StatusBadge'
 
@@ -474,8 +474,13 @@ export interface RunTimeShare {
 	readonly share: number
 }
 
+// Least share of the length of a run a kind of action keeps a row of its own with in where the time went, in [0, 1]: two
+// or more below it are folded into one Other row, so actions of a few milliseconds do not crowd the table.
+export const RUN_TIME_MIN_SHARE = 0.005
+
 // Where the time of an ended run went: its length (ms), the exposure of its light frames (s), its efficiency (exposure over
-// length, in [0, 1]), and the time of each kind of action, the longest first, with the time no action accounts for last.
+// length, in [0, 1]), and the time of each kind of action, the longest first, with the time no action accounts for after
+// them and the kinds below RUN_TIME_MIN_SHARE folded into an Other row last.
 export interface RunTime {
 	readonly length: number
 	readonly exposure: number
@@ -500,7 +505,23 @@ export function runTime(summary: Pick<SequencerRunSummary, 'targets' | 'duration
 	}
 
 	shares.sort((a, b) => b.ms - a.ms)
-	const other = length - accounted
-	if (other > 0) shares.push({ label: 'Between the steps', ms: other, share: other / length })
-	return { length, exposure, efficiency: Math.min(1, (exposure * 1000) / length), shares }
+	const between = length - accounted
+	if (between > 0) shares.push({ label: 'Between the steps', ms: between, share: between / length })
+	const small = shares.filter((share) => share.share < RUN_TIME_MIN_SHARE)
+	if (small.length < 2) return { length, exposure, efficiency: Math.min(1, (exposure * 1000) / length), shares }
+	let other = 0
+	for (const share of small) other += share.ms
+	const kept = shares.filter((share) => share.share >= RUN_TIME_MIN_SHARE)
+	return { length, exposure, efficiency: Math.min(1, (exposure * 1000) / length), shares: [...kept, { label: 'Other', ms: other, share: other / length }] }
+}
+
+// Returns a run in one sentence: how and when it ended, after how long, and what it got; then why, as the run says it. A
+// run going on reads its state and what it got so far. Times are of an IANA zone.
+export function runVerdict(run: { readonly state: SequencerRunSnapshot['state']; readonly startedAt: number; readonly endedAt?: number; readonly summary?: Pick<SequencerRunSummary, 'frames' | 'targets'>; readonly reason?: string }, zone: string) {
+	const { summary } = run
+	let seconds = 0
+	for (const target of summary?.targets ?? []) seconds += target.seconds
+	const ended = run.endedAt === undefined ? '' : ` at ${formatClockTime(run.endedAt, zone)}, after ${formatNightDuration((run.endedAt - run.startedAt) / 1000)}`
+	const got = summary === undefined || summary.frames === 0 ? 'no frame' : `${summary.frames} ${summary.frames === 1 ? 'frame' : 'frames'} and ${formatNightDuration(seconds)} of exposure`
+	return `${RUN_STATE_LABELS[run.state]}${ended}, with ${got}.${run.reason ? ` ${run.reason.replace(/\.?$/, '.')}` : ''}`
 }

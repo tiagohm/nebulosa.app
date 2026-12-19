@@ -5,8 +5,9 @@ import type { ReactNode } from 'react'
 // settings pages, and tools.
 
 interface SectionHeadingProps {
-	// Heading level in the document outline: h2 for a page section, h3 (the default) inside a panel or a dialog.
-	readonly as?: 'h2' | 'h3'
+	// Heading level in the document outline: h2 for a page section, h3 (the default) inside a panel or a dialog, h5 for the
+	// parts of an item under an h4, such as a run in the Night Report.
+	readonly as?: 'h2' | 'h3' | 'h5'
 	// Extra classes, such as its spacing in the layout.
 	readonly className?: string
 	// Heading text.

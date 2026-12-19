@@ -15,7 +15,7 @@ The tool measures them with the photon transfer method from bias, flat, and dark
 
 - Holds the camera, and the flat panel and dust cover it uses, in one manual operation from start to end, while it waits for the operator too (see [Operation Lifecycle Rules](operation-lifecycle-rules.md)).
 - Takes its frames through the shared camera capturer at the gain, offset, binning, and readout mode of Camera Acquisition, shows each one through the [Capture Frames](capture-frames.md) registry without saving it as a capture, and cools a camera to the temperature asked through [Camera Cooling](camera-cooling.md).
-- Lights the flats with the flat panel of the setup or a source of the operator, and keeps the bias and darks dark with the cover of the setup or a cap of the operator, as the [Flat Wizard](flat-wizard.md) and the [Dark Library Wizard](dark-library-wizard.md) do.
+- Lights the flats with the flat panel of the setup, on the closed cover as the [Flat Wizard](flat-wizard.md) does, or with a source of the operator, the cover open; keeps the bias and darks dark with the cover of the setup or a cap of the operator, as the [Dark Library Wizard](dark-library-wizard.md) does.
 - Analyzes the frames with the sensor characterization of the toolkit (`nebulosa/src/imaging/analysis/sensor`) and searches the exposure of each flat level with its flat exposure estimate.
 - Keeps one result per operating point against the equipment of the camera ([Equipment Identity](equipment-identity.md)), in the operational database ([Persistence and State](persistence-and-state.md)); a camera not linked to an equipment is refused.
 - Its manual steps, cleanup warnings, and outcome raise [notifications](notifications.md).
@@ -24,10 +24,12 @@ The tool measures them with the photon transfer method from bias, flat, and dark
 ## Rules and Limitations
 
 - A result is for one operating point: CMOS gain and read noise change with the gain, the readout mode, and the binning, so another point is another measurement, and a new measurement of a point replaces its result. The temperature is a fact of the measurement, never part of the point.
-- Only the center of each frame is analyzed, so a session fits in the memory of its worker whatever the size of the sensor; a CFA keeps the phase of its pattern and is measured plane by plane.
+- Only the center of each frame is analyzed, so a session fits in the memory of its worker whatever the size of the sensor; a CFA keeps the phase of its pattern and is measured plane by plane, and only unbinned.
+- A flat is never longer than a minute, and a frame too dim or clipped to tell its exposure moves the search instead of being fitted, so a light that does not reach the sensor ends in skipped levels rather than in long exposures.
 - The light of the flats must stay steady and even through them; a drifting source, a gradient, or too few levels is reported in the diagnostics of the toolkit, and a result with an error among them is marked low confidence rather than refused.
 - Read noise in electrons is given only with a valid conversion gain fit, the electronic one when the toolkit can tell it from the quantization.
-- A session stopped or failed stores nothing and deletes its frames; frames are kept, in a dated folder, only when asked and only once the result was stored.
-- The light a session switched on is switched off when it ends, and then the cover it closed is opened again, only if no other operation took them first.
-- Nothing is resumed, and sessions do not survive a restart.
+- A session stopped or failed stores nothing and deletes its frames, and an analysis that measured no conversion gain fails, so it never replaces a result; frames are kept, in a dated folder, only when asked and only once the result was stored.
+- A full well no frame reached is the bound of the digital range and is shown as one, never as a measured well.
+- The light a session switched on is switched off when it ends, and then the cover is put back as it was, only if no other operation took them first.
+- Nothing is resumed, and sessions do not survive a restart: the frames a stopped server left are deleted when it starts again.
 - The sky-limited exposure is a planning criterion, read as "from ≈ t": it is shown only for a measured light whose operating point was characterized and whose background lies above the bias, takes the dark current as negligible when it was not characterized, and says nothing of tracking, seeing, or saturation.

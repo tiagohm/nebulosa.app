@@ -1,4 +1,4 @@
-import { mkdir, rename, rm } from 'fs/promises'
+import { mkdir, readdir, rename, rm } from 'fs/promises'
 import { join } from 'path'
 import type { CoverCommander } from 'nebulosa/src/devices/commanders/cover'
 import type { FlatPanelCommander } from 'nebulosa/src/devices/commanders/flatpanel'
@@ -23,7 +23,7 @@ import { errorResponse } from './http'
 import type { ImageStore } from './images'
 import { type OperationDevice, type OperationProgressReporter, type OperationRegistry, settledResult } from './operations'
 import type { SensorAnalysisFlatSet, SensorAnalysisSet, SensorCharacterizationAnalyzer } from './sensorcharacterization.analysis'
-import { acceptsLevel, CLIPPED_LEVEL, characterizationPlan, LEVEL_ATTEMPTS, nextFlatExposure, plannedFrames, type SensorCharacterizationPlan } from './sensorcharacterization.plan'
+import { acceptsLevel, characterizationPlan, type FlatExposureSearch, flatOutcome, LEVEL_ATTEMPTS, levelTarget, nextFlatExposure, plannedFrames, type SensorCharacterizationPlan } from './sensorcharacterization.plan'
 import type { SensorCharacterizationRecord, SensorCharacterizationStore, SensorOperatingPointKey } from './sensorcharacterization.store'
 
 // Sensor Characterization service: one server-owned session per camera that measures the camera at one operating point
@@ -33,15 +33,18 @@ import type { SensorCharacterizationRecord, SensorCharacterizationStore, SensorO
 // bias pairs; in light, the flat pairs of each level, whose exposure is searched over the levels already observed; in
 // darkness again, the darks matched to each flat exposure and, when asked, the long darks of the dark current. Darkness is
 // the cover closed with the panel off, or the telescope capped by the operator when there is no cover; light is the panel
-// switched on at the brightness asked, or a light source the operator sets up. A step the hardware cannot do waits for the
+// switched on at the brightness asked (on the closed cover, which carries it), or a light source the operator sets up with
+// the cover open. A step the hardware cannot do waits for the
 // operator, who confirms it. A cooled camera is first brought to the temperature asked and held there.
 //
 // Frames are written to a staging directory of the session and shown in the camera tab as they arrive, never saved as
 // captures. Once acquired, the frames are analyzed by the toolkit's characterizeSensor on a worker
 // (sensorcharacterization.analysis.ts) and the result replaces the one of the same operating point. The staging directory
 // is then deleted, or moved to a dated folder when the frames are to be kept. A session stopped or failed stores nothing
-// and deletes its frames. The light a session switched on is switched off once it ended, and then the cover it closed is
-// opened again. Nothing is kept to resume. Exposures are seconds, temperatures °C, levels digital numbers (DN).
+// and deletes its frames, and an analysis that measured no conversion gain fails, so it never replaces a result. The light
+// a session switched on is switched off once it ended, and then the cover is put back as it was. Nothing is kept to resume:
+// the staging directories a stopped server left are deleted when the service starts. Exposures are seconds, temperatures
+// °C, levels digital numbers (DN).
 
 // Directory, under the captures directory, of the frames being acquired, one directory per session.
 export const STAGING_DIRECTORY = '.sensor-characterization'
@@ -221,9 +224,11 @@ interface Session {
 	readonly darks: Map<number, KeptFrame[]>
 	// Observations of the flat levels above the bias, for the exposure search.
 	readonly observations: FlatExposureObservation[]
-	// Whether the session switched the panel on, or closed the cover, and has not undone it yet.
+	// Whether the session switched the panel on and has not switched it off yet.
 	panelLit: boolean
-	coverClosed: boolean
+	// Whether the cover was open when the session started, and whether the session moved it since; absent without a cover.
+	readonly coverOpen?: boolean
+	coverMoved: boolean
 	// Sequence of the next staged file.
 	sequence: number
 	handle?: OperationHandle<void>
@@ -240,6 +245,11 @@ function controls(property: { readonly min: number; readonly max: number }) {
 // Returns the operating point a request measures on a camera, its controls absent when the camera has none.
 export function operatingPointKey(cameraId: string, camera: Pick<Camera, 'gain' | 'offset' | 'frameFormats'>, { gain, offset, frameFormat, binX, binY }: SensorCharacterizationCaptureSettings): SensorOperatingPointKey {
 	return { cameraId, ...(controls(camera.gain) && { gain }), ...(controls(camera.offset) && { offset }), ...(camera.frameFormats.length > 0 && frameFormat && { readoutMode: frameFormat }), binX, binY }
+}
+
+// Whether a capture bins a color sensor, whose CFA planes the toolkit characterizes only unbinned.
+export function binnedColor(camera: Pick<Camera, 'cfa'>, { binX, binY }: Pick<SensorCharacterizationCaptureSettings, 'binX' | 'binY'>) {
+	return camera.cfa.type !== undefined && (binX > 1 || binY > 1)
 }
 
 // Returns a folder name of a camera name and an instant, safe on every file system: "ZWO ASI2600MM_2026-12-19T22-15-03".
@@ -285,6 +295,26 @@ export class SensorCharacterizationSessions {
 		readonly equipment: EquipmentResolver = NO_EQUIPMENT,
 	) {
 		this.#sessions = new CameraSessionRegistry(operations, (session) => listener({ type: 'sensorCharacterization:updated', session }))
+		void this.#sweep()
+	}
+
+	// Deletes the staging directories no session of this service owns: those a server that stopped in the middle of a
+	// session left, which nothing else would ever remove. A session started meanwhile is looked up at each deletion.
+	async #sweep() {
+		const root = join(this.capturesDir, STAGING_DIRECTORY)
+		let entries: string[]
+
+		try {
+			entries = await readdir(root)
+		} catch {
+			return
+		}
+
+		for (const entry of entries) {
+			const path = join(root, entry)
+			if (Array.from(this.#sessions.sessions()).some((session) => session.staging === path)) continue
+			await rm(path, { recursive: true, force: true }).catch((error: unknown) => console.warn('sensor characterization: a staging directory left by a stopped server could not be deleted', path, error))
+		}
 	}
 
 	// Returns the latest session of every camera.
@@ -325,6 +355,7 @@ export class SensorCharacterizationSessions {
 		if (cover instanceof Response) return cover
 		if (cover && !cover.canPark) return errorResponse('The cover cannot be opened and closed', 422, 'unsupported' satisfies SensorCharacterizationErrorCode)
 		if (request.temperature !== undefined && !camera.canSetTemperature) return errorResponse('The camera cannot be cooled to a temperature', 422, 'unsupported' satisfies SensorCharacterizationErrorCode)
+		if (binnedColor(camera, request.capture)) return errorResponse('A color sensor is characterized unbinned, plane by plane: set the binning to 1×1', 422, 'unsupported' satisfies SensorCharacterizationErrorCode)
 
 		const key = resourceKey(camera)
 		const previous = this.#sessions.of(key)
@@ -363,7 +394,8 @@ export class SensorCharacterizationSessions {
 			darks: new Map(),
 			observations: [],
 			panelLit: false,
-			coverClosed: false,
+			...(cover && { coverOpen: !cover.parked }),
+			coverMoved: false,
 			sequence: 0,
 			ended: Promise.withResolvers(),
 			summary: {
@@ -481,7 +513,7 @@ export class SensorCharacterizationSessions {
 		if (cover) {
 			if (cover.parked && !cover.parking) return successfulOperationResult(undefined)
 			this.#update(session, { state: 'darkening' })
-			session.coverClosed = true
+			session.coverMoved = true
 			return await this.covers.park(context, cover)
 		}
 
@@ -490,9 +522,19 @@ export class SensorCharacterizationSessions {
 	}
 
 	// Lights the sensor for the flats: the panel at its brightness, uncapped first when there is no cover; or the source of
-	// the operator.
+	// the operator, the cover opened first, since the session holds it and only it can open it.
 	async #lighten(session: Session, context: OperationContext, { panel, cover }: SessionDevices): Promise<OperationResult<void>> {
-		if (session.summary.light === 'manual') return await this.#gate(session, context, 'light', `${cover ? 'Open the light path to the sensor and light' : 'Take the cap off and light'} the telescope evenly with your source, steady until the flats end, then continue.`)
+		if (session.summary.light === 'manual') {
+			if (cover && (cover.parked || cover.parking)) {
+				this.#update(session, { state: 'lighting' })
+				session.coverMoved = true
+				const opened = await this.covers.unpark(context, cover)
+				if (!opened.ok) return opened
+			}
+
+			return await this.#gate(session, context, 'light', `${cover ? 'Light' : 'Take the cap off and light'} the telescope evenly with your source, steady until the flats end, then continue.`)
+		}
+
 		if (!panel) return failedOperationResult('unexpectedState', 'The flat panel is no longer available')
 
 		if (!cover) {
@@ -565,16 +607,24 @@ export class SensorCharacterizationSessions {
 		const fullScale = session.summary.fullScale ?? 65535
 		const exposureRange: readonly [number, number] = [camera.exposure.min > 0 ? camera.exposure.min : session.plan.bias.exposure, camera.exposure.max > 0 ? camera.exposure.max : 3600]
 		const used = new Set<number>()
+		// Latest frame when it told nothing (too dim or clipped), which the search moves away from, and the signal of the
+		// latest level taken, which a level must exceed to be another one.
+		let last: FlatExposureSearch['last']
+		let previous = 0
 
 		for (let index = 0; index < session.plan.levels.length; index++) {
 			const target = session.plan.levels[index]
-			const search = { observations: session.observations, target, fullScale, bias, exposureRange }
+			const search = (): FlatExposureSearch => ({ observations: session.observations, target, fullScale, bias, exposureRange, ...(last && { last }) })
+			const aim = levelTarget(search())
 			let accepted: { readonly path: string; readonly exposure: number; readonly level: number } | undefined
+			// Usable frame of the level closest to its target, kept in case no frame lands in its range, such as a level the
+			// sensor saturates under: that frame still shows the top of the curve.
+			let closest: { readonly path: string; readonly exposure: number; readonly level: number; readonly distance: number } | undefined
 			let attempts = 0
 			this.#level(session, index, { state: 'searching' })
 
 			while (accepted === undefined && attempts < LEVEL_ATTEMPTS) {
-				const step = nextFlatExposure(search)
+				const step = nextFlatExposure(search())
 				if (step.status === 'unreachable' || (step.bound && used.has(step.exposure))) break
 				attempts++
 				const taken = await this.#expose(session, context, devices, 'FLAT', step.exposure)
@@ -582,14 +632,34 @@ export class SensorCharacterizationSessions {
 				const measured = await this.#measure(session, context, taken.value)
 				if (!measured.ok) return measured
 				const { level } = measured.value
-				const clipped = level >= CLIPPED_LEVEL * fullScale
-				if (!clipped && level > bias) session.observations.push({ exposure: step.exposure, level: level - bias })
+				const outcome = flatOutcome(level, bias, fullScale)
 				this.#level(session, index, { attempts, exposure: step.exposure, level: level / fullScale })
 
-				if (!clipped && (step.bound !== undefined || acceptsLevel(level - bias, search))) accepted = { path: taken.value, exposure: step.exposure, level }
-				else await rm(taken.value, { force: true })
-				if (step.bound && !accepted) break
+				if (outcome !== 'usable') {
+					last = { exposure: step.exposure, outcome }
+					await rm(taken.value, { force: true })
+					if (step.bound) break
+					continue
+				}
+
+				last = undefined
+				session.observations.push({ exposure: step.exposure, level: level - bias })
+
+				if (step.bound !== undefined || acceptsLevel(level - bias, search())) {
+					accepted = { path: taken.value, exposure: step.exposure, level }
+					continue
+				}
+
+				const distance = Math.abs(level - bias - aim)
+
+				if (!closest || distance < closest.distance) {
+					if (closest) await rm(closest.path, { force: true })
+					closest = { path: taken.value, exposure: step.exposure, level, distance }
+				} else await rm(taken.value, { force: true })
 			}
+
+			if (!accepted && closest && closest.level - bias > previous * 1.05) accepted = closest
+			else if (closest) await rm(closest.path, { force: true })
 
 			if (!accepted) {
 				this.#level(session, index, { state: 'skipped', attempts })
@@ -597,6 +667,7 @@ export class SensorCharacterizationSessions {
 			}
 
 			used.add(accepted.exposure)
+			previous = accepted.level - bias
 			session.flats[index].push({ path: accepted.path, exposure: accepted.exposure })
 			this.#update(session, { frames: session.summary.frames + 1 })
 
@@ -665,6 +736,11 @@ export class SensorCharacterizationSessions {
 		} catch (error) {
 			if (context.signal.aborted) return failedOperationResult(abortReason(context.signal))
 			return this.#fail(session, 'analysisFailed', failedOperationResult('commandFailed', `The frames could not be analyzed: ${Error.isError(error) ? error.message : String(error)}`))
+		}
+
+		if (!result.planes.some((plane) => plane.gain !== undefined)) {
+			const cause = result.diagnostics.find((diagnostic) => diagnostic.severity === 'error')
+			return this.#fail(session, 'analysisFailed', failedOperationResult('unexpectedState', `The frames gave no conversion gain${cause ? `: ${cause.message}` : ''}`))
 		}
 
 		try {
@@ -738,8 +814,8 @@ export class SensorCharacterizationSessions {
 		}
 	}
 
-	// Ends a session: switches off the light it switched on and then opens the cover it closed, keeps or deletes its frames,
-	// and publishes its outcome.
+	// Ends a session: switches off the light it switched on and then puts the cover it moved back as it was, keeps or
+	// deletes its frames, and publishes its outcome.
 	async #ended(session: Session, { panel, cover }: SessionDevices, result: OperationResult<void>) {
 		const warnings: string[] = []
 		this.#update(session, { state: 'restoring', exposure: undefined, pending: undefined })
@@ -751,11 +827,14 @@ export class SensorCharacterizationSessions {
 			if (!panelOff) warnings.push(`The light of ${panel.name} may be on: ${disabled && !disabled.ok ? (disabled.error ?? disabled.reason) : 'the panel was not available'}`)
 		}
 
-		if (session.coverClosed && cover) {
-			if (!panelOff) warnings.push(`The cover ${cover.name} stayed closed because the panel light could not be confirmed off`)
+		if (session.coverMoved && cover && session.coverOpen !== undefined && session.coverOpen === cover.parked) {
+			const open = session.coverOpen
+
+			if (open && !panelOff) warnings.push(`The cover ${cover.name} stayed closed because the panel light could not be confirmed off`)
 			else {
-				const opened = cover.connected && this.operations.available(cover) ? await settledResult(this.covers.unpark(this.operations.coordinator, cover)) : undefined
-				if (!opened?.ok) warnings.push(`The cover ${cover.name} was left closed: ${opened && !opened.ok ? (opened.error ?? opened.reason) : 'the cover was not available'}`)
+				const available = cover.connected && this.operations.available(cover)
+				const moved = available ? await settledResult(open ? this.covers.unpark(this.operations.coordinator, cover) : this.covers.park(this.operations.coordinator, cover)) : undefined
+				if (!moved?.ok) warnings.push(`The cover ${cover.name} was left ${open ? 'closed' : 'open'}: ${moved && !moved.ok ? (moved.error ?? moved.reason) : 'the cover was not available'}`)
 			}
 		}
 

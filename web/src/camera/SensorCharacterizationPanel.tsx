@@ -24,7 +24,7 @@ import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
 import { ProgressBar } from '../ui/ProgressBar'
 import { SegmentedControl } from '../ui/SegmentedControl'
-import { cameraKey } from './capture'
+import { cameraKey, fitExposure } from './capture'
 import { FrameProgress } from './FrameProgress'
 import {
 	continueSensorCharacterization,
@@ -75,8 +75,11 @@ export function SensorCharacterizationSections({ device, availability, flatPanel
 	const control = useSnapshot(controlRuntime)
 	const operations = useSnapshot(operationsState)
 	const profile = activeProfile(useSnapshot(profileState))
-	const exposure = exposureSettings(profile.settings, identity)
+	const form = exposureSettings(profile.settings, identity)
 	const capabilities = watchedDeviceState(control, 'camera', device)
+	// Settings the frames are taken at: those of Camera Acquisition fitted to the camera, as its captures are, so a result
+	// is kept for the operating point the lights of Camera Acquisition match.
+	const exposure = fitExposure(form, capabilities)
 	const panelAssigned = flatPanel !== undefined && flatPanel.status !== 'notSelected'
 	const coverAssigned = cover !== undefined && cover.status !== 'notSelected'
 	const panelState = panelAssigned ? watchedDeviceState(control, 'flatPanel', flatPanel.device) : undefined
@@ -279,8 +282,10 @@ export function SensorResultCard({ record }: { readonly record: SensorCharacteri
 					{planes.length > 1 && <DataRow label="Plane">{SENSOR_PLANE_LABELS[plane.plane]}</DataRow>}
 					<DataRow label="Conversion gain">{plane.conversionGain === undefined ? '—' : `${formatFixed(plane.conversionGain, 3)} e⁻/ADU`}</DataRow>
 					<DataRow label="Read noise">{plane.readNoise === undefined ? `${formatFixed(plane.readNoiseDigital, 2)} ADU` : `${formatFixed(plane.readNoise, 2)} e⁻`}</DataRow>
-					<DataRow label="Full well">{plane.fullWell === undefined ? '—' : `${formatFixed(plane.fullWell, 0)} e⁻`}</DataRow>
-					{plane.dynamicRange !== undefined && <DataRow label="Dynamic range">{`${formatFixed(plane.dynamicRange, 1)} stops`}</DataRow>}
+					<DataRow label="Full well" title={plane.fullWellObserved ? undefined : 'No frame reached saturation: this is the charge at the upper limit of the digital range, which the well may fill below.'}>
+						{plane.fullWell === undefined ? '—' : `${plane.fullWellObserved ? '' : '≤ '}${formatFixed(plane.fullWell, 0)} e⁻${plane.fullWellObserved ? '' : ' (ADC limit, not reached)'}`}
+					</DataRow>
+					{plane.dynamicRange !== undefined && <DataRow label="Dynamic range">{`${plane.fullWellObserved ? '' : '≤ '}${formatFixed(plane.dynamicRange, 1)} stops`}</DataRow>}
 					{plane.darkCurrent !== undefined && <DataRow label="Dark current">{`${formatFixed(plane.darkCurrent, 4)} e⁻/s/px${plane.darkTemperature === undefined ? '' : ` at ≈ ${formatTemperature(plane.darkTemperature)}`}`}</DataRow>}
 					{plane.linearity && <DataRow label="Linearity">{`±${formatPercent(plane.linearity.error, 1)} from ${formatPercent(plane.linearity.from)} to ${formatPercent(plane.linearity.to)} of saturation`}</DataRow>}
 					<DataRow label="Bias">{`${formatFixed(plane.bias, 1)} ADU`}</DataRow>

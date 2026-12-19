@@ -39,6 +39,18 @@ export const FIRST_FLAT_EXPOSURE = 0.1
 // Fraction of the full scale above which a frame counts as clipped, never used to predict an exposure.
 export const CLIPPED_LEVEL = 0.97
 
+// Smallest signal above the bias, a fraction of the full scale, a flat must show to tell its exposure: 0.5 %, far above
+// the noise of the mean of the analysis area, so a light that does not reach the sensor is never extrapolated.
+export const MINIMUM_FLAT_SIGNAL = 0.005
+
+// Longest flat a session takes, in seconds: a light that needs more is too dim to characterize a sensor with.
+export const MAXIMUM_FLAT_EXPOSURE = 60
+
+// Factor the exposure changes by after a frame that told nothing, too dim or clipped, before any usable frame; and after
+// such a frame once the levels are fitted, whose fit would ask the same exposure again.
+export const SEARCH_FACTOR = 10
+export const SEARCH_STEP = 1.5
+
 // Side of the square at the center of the sensor the analysis reads, in pixels: large enough for a variance within a
 // fraction of a percent, small enough that every frame of a session fits in the memory of a worker.
 export const ANALYSIS_SIDE = 512
@@ -75,26 +87,30 @@ export function plannedFrames(plan: SensorCharacterizationPlan): number {
 	return plan.bias.frames + plan.levels.length * (plan.framesPerLevel + plan.darksPerLevel) + darks
 }
 
-// Returns the exposure time a plan spends at least, in seconds: its darks of the dark current and the bias; the flats are
-// left out, their exposures being found as they are taken.
-export function plannedDarkExposure(plan: SensorCharacterizationPlan): number {
-	let seconds = plan.bias.frames * plan.bias.exposure
-	if (plan.darkCurrent) for (const exposure of plan.darkCurrent.exposures) seconds += exposure * plan.darkCurrent.frames
-	return seconds
+// What a flat frame tells: usable (its signal above the bias tells its exposure), too dim to tell it, or clipped.
+export type FlatOutcome = 'usable' | 'dim' | 'clipped'
+
+// Returns what a flat frame of a level in DN tells, against the bias and the full scale in DN.
+export function flatOutcome(level: number, bias: number, fullScale: number): FlatOutcome {
+	if (level >= CLIPPED_LEVEL * fullScale) return 'clipped'
+	return level - bias >= MINIMUM_FLAT_SIGNAL * fullScale ? 'usable' : 'dim'
 }
 
-// Next exposure of a flat level: the exposure to take, with the end of the camera's range that forces it (its frame is then
-// kept whatever its level, the level asked lying beyond what the camera can expose), or that no exposure can be estimated.
+// Next exposure of a flat level: the exposure to take, with the end of the range that forces it (its frame is then kept
+// whatever its level, if usable, the level asked lying beyond what can be exposed), or that no exposure can reach it.
 export type FlatExposureStep = { readonly status: 'expose'; readonly exposure: number; readonly bound?: 'minimum' | 'maximum' } | { readonly status: 'unreachable' }
 
-// What the search of a level reads: the observed levels above the bias (approved, unclipped), the target of the level as a
-// fraction of the full scale, the full scale and the bias in DN, and the exposure range of the camera in seconds.
+// What the search of a level reads: the usable levels observed above the bias, the target of the level as a fraction of
+// the full scale, the full scale and the bias in DN, the exposure range of the camera in seconds, and the latest frame
+// when it told nothing.
 export interface FlatExposureSearch {
 	readonly observations: readonly FlatExposureObservation[]
 	readonly target: number
 	readonly fullScale: number
 	readonly bias: number
 	readonly exposureRange: readonly [number, number]
+	// Exposure, in seconds, of the latest frame when it was too dim or clipped; absent when it was usable.
+	readonly last?: { readonly exposure: number; readonly outcome: Exclude<FlatOutcome, 'usable'> }
 }
 
 // Returns the signal range above the bias, in DN, a frame of a level is accepted within.
@@ -103,14 +119,24 @@ export function levelRange({ target, fullScale, bias }: Pick<FlatExposureSearch,
 	return [signal * (1 - LEVEL_TOLERANCE), signal * (1 + LEVEL_TOLERANCE)]
 }
 
-// Returns the next exposure of a level from what was observed: FIRST_FLAT_EXPOSURE (clamped) before any observation, else
-// the exposure the least-squares fit through the origin of the observed signals over their exposures gives the target of
-// the level. A level beyond the camera's range is taken at the end it reaches, the shortest exposure giving a brighter
-// frame than asked and the longest a dimmer one; observations that give no positive response make it unreachable.
+// Returns the next exposure of a level, between the camera's shortest exposure and the shorter of its longest and
+// MAXIMUM_FLAT_EXPOSURE. Before any usable frame: FIRST_FLAT_EXPOSURE, then SEARCH_FACTOR times longer after a frame too
+// dim to tell its exposure, or shorter after a clipped one, until an end of the range told nothing either, which makes
+// the level unreachable. Once frames are usable: the exposure the least-squares fit through the origin of their signals
+// over their exposures gives the target, moved by SEARCH_STEP past the latest frame when that frame told nothing, so the
+// search never asks it again. A level beyond the range is taken at the end it reaches, the shortest exposure giving a
+// brighter frame than asked and the longest a dimmer one.
 export function nextFlatExposure(search: FlatExposureSearch): FlatExposureStep {
-	const [minimum, maximum] = search.exposureRange
+	const minimum = search.exposureRange[0]
+	const maximum = Math.max(minimum, Math.min(search.exposureRange[1], MAXIMUM_FLAT_EXPOSURE))
+	const { last } = search
 	const usable = search.observations.filter((observation) => observation.level > 0 && observation.exposure > 0)
-	if (usable.length === 0) return { status: 'expose', exposure: Math.min(maximum, Math.max(minimum, FIRST_FLAT_EXPOSURE)) }
+
+	if (usable.length === 0) {
+		if (!last) return { status: 'expose', exposure: Math.min(maximum, Math.max(minimum, FIRST_FLAT_EXPOSURE)) }
+		if (last.outcome === 'dim') return last.exposure >= maximum ? { status: 'unreachable' } : { status: 'expose', exposure: Math.min(maximum, last.exposure * SEARCH_FACTOR) }
+		return last.exposure <= minimum ? { status: 'unreachable' } : { status: 'expose', exposure: Math.max(minimum, last.exposure / SEARCH_FACTOR) }
+	}
 
 	let products = 0
 	let squares = 0
@@ -123,10 +149,19 @@ export function nextFlatExposure(search: FlatExposureSearch): FlatExposureStep {
 	const slope = products / squares
 	const [low, high] = levelRange(search)
 	if (!(slope > 0) || !(high > 0)) return { status: 'unreachable' }
-	const exposure = (low + high) / 2 / slope
+	let exposure = (low + high) / 2 / slope
+	if (last?.outcome === 'clipped' && exposure >= last.exposure) exposure = last.exposure / SEARCH_STEP
+	else if (last?.outcome === 'dim' && exposure <= last.exposure) exposure = last.exposure * SEARCH_STEP
+	if (last && (exposure <= minimum ? last.exposure <= minimum : exposure >= maximum && last.exposure >= maximum)) return { status: 'unreachable' }
 	if (exposure < minimum) return { status: 'expose', exposure: minimum, bound: 'minimum' }
 	if (exposure > maximum) return { status: 'expose', exposure: maximum, bound: 'maximum' }
 	return { status: 'expose', exposure }
+}
+
+// Returns the signal above the bias, in DN, a level aims at: the middle of its range.
+export function levelTarget(search: Pick<FlatExposureSearch, 'target' | 'fullScale' | 'bias'>) {
+	const [low, high] = levelRange(search)
+	return (low + high) / 2
 }
 
 // Whether a frame's signal above the bias, in DN, is accepted for a level.

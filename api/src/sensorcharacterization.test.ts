@@ -1,5 +1,5 @@
 import { afterAll, afterEach, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import type { SensorCharacterization } from 'nebulosa/src/imaging/analysis/sensor/characterization'
@@ -14,7 +14,7 @@ import { NO_EQUIPMENT } from './equipment'
 import { FlatPanelCommands } from './flatpanels'
 import { ImageStore } from './images'
 import { OperationRegistry } from './operations'
-import { KEPT_DIRECTORY, type SensorCharacterizationEvent, type SensorCharacterizationRequest, SensorCharacterizationSessions, STAGING_DIRECTORY } from './sensorcharacterization'
+import { binnedColor, KEPT_DIRECTORY, type SensorCharacterizationEvent, type SensorCharacterizationRequest, SensorCharacterizationSessions, STAGING_DIRECTORY } from './sensorcharacterization'
 import { measureLevelFile, type SensorAnalysisRequest } from './sensorcharacterization.analysis'
 import { SensorCharacterizationStore } from './sensorcharacterization.store'
 
@@ -41,7 +41,13 @@ let tokens = 0
 const BIAS = 500
 const RATE = 400_000
 
-async function setup() {
+// What a setup changes: a staging directory a stopped server left, and an analysis that measures no gain.
+interface SetupOptions {
+	readonly stale?: boolean
+	readonly noGain?: boolean
+}
+
+async function setup({ stale = false, noGain = false }: SetupOptions = {}) {
 	const manager = new ConnectionManager()
 	disposables.push(manager)
 	const { id } = await manager.connect({ type: 'SIMULATOR' })
@@ -67,6 +73,12 @@ async function setup() {
 	const events: SensorCharacterizationEvent[] = []
 	const analyzed: SensorAnalysisRequest[] = []
 	const directory = mkdtempSync(join(root, 'frames-'))
+	const left = join(directory, STAGING_DIRECTORY, 'left-by-a-stopped-server')
+
+	if (stale) {
+		mkdirSync(left, { recursive: true })
+		writeFileSync(join(left, '001_bias.fit'), 'frame')
+	}
 	// A linear sensor: the bias, and the flats rising with their exposure; the files are read for their full scale.
 	const analyzer = {
 		level: async (path: string) => {
@@ -75,7 +87,9 @@ async function setup() {
 		},
 		characterize: (request: SensorAnalysisRequest) => {
 			analyzed.push(request)
-			return Promise.resolve({ operatingPoint: { temperature: -10 }, planes: [], acquisition: {}, diagnostics: [] } as unknown as SensorCharacterization)
+			const planes = noGain ? [] : [{ plane: 'mono', gain: { conversion: 1 }, readNoise: { digital: 2, totalElectrons: 2 }, bias: { mean: BIAS } }]
+			const diagnostics = noGain ? [{ severity: 'error', code: 'unknownCfaOrigin', message: 'CFA analysis requires unbinned frames.' }] : []
+			return Promise.resolve({ operatingPoint: { temperature: -10 }, planes, acquisition: {}, diagnostics } as unknown as SensorCharacterization)
 		},
 	}
 	const service = new SensorCharacterizationSessions(manager.devices, resolve, operations, captures.capturer, cooling, panels.commander, covers.commander, images, frames, analyzer, store, (event) => events.push(event), directory, { ...NO_EQUIPMENT, resolvedEquipment: () => 'cam' })
@@ -110,7 +124,7 @@ async function setup() {
 		expect(service.continue(summary()!.sessionId, { stepId: summary()!.pending!.stepId }).status).toBe(204)
 	}
 
-	return { id, cameraId, service, store, events, analyzed, summary, request, staging, directory, camera, panel, cover, released, confirm }
+	return { id, cameraId, service, store, events, analyzed, summary, request, staging, directory, camera, panel, cover, released, confirm, left }
 }
 
 test('a session takes the bias, the flat pairs, and their darks, stores the result, and restores the panel and the cover', async () => {
@@ -164,3 +178,40 @@ test('without a cover and with a manual light the operator caps, lights, and dar
 	expect(summary()!.keptIn).toStartWith(join(directory, KEPT_DIRECTORY))
 	expect(readdirSync(summary()!.keptIn!).length).toBe(summary()!.frames)
 }, 180_000)
+
+test('with a manual light the cover opens for the flats and closes again for the darks, then is put back', async () => {
+	const { id, cameraId, service, store, summary, request, cover, released, confirm } = await setup()
+	expect(service.start(id, cameraId, request({ light: 'manual', panel: undefined })).status).toBe(202)
+	await waitUntil(() => summary()?.pending?.kind === 'light')
+	expect(cover.parked).toBe(false)
+	await confirm('light')
+	await waitUntil(() => summary()?.state === 'darks')
+	expect(cover.parked).toBe(true)
+	await waitUntil(() => summary()?.endedAt !== undefined, 120_000)
+
+	expect(summary()?.state).toBe('completed')
+	expect(store.list('cam')).toHaveLength(1)
+	await waitUntil(released)
+	expect(cover.parked).toBe(false)
+}, 180_000)
+
+test('an analysis that measures no conversion gain fails and stores nothing', async () => {
+	const { id, cameraId, service, store, summary, request } = await setup({ noGain: true })
+	expect(service.start(id, cameraId, request()).status).toBe(202)
+	await waitUntil(() => summary()?.endedAt !== undefined, 120_000)
+
+	expect(summary()).toMatchObject({ state: 'failed', code: 'analysisFailed' })
+	expect(summary()?.error).toContain('CFA analysis requires unbinned frames')
+	expect(store.list('cam')).toEqual([])
+}, 180_000)
+
+test('the staging directories a stopped server left are deleted when the service starts', async () => {
+	const { left } = await setup({ stale: true })
+	await waitUntil(() => !existsSync(left))
+})
+
+test('a color sensor is refused binned, and only binned', () => {
+	expect(binnedColor({ cfa: { offsetX: 0, offsetY: 0, type: 'RGGB' } }, { binX: 2, binY: 2 })).toBe(true)
+	expect(binnedColor({ cfa: { offsetX: 0, offsetY: 0, type: 'RGGB' } }, { binX: 1, binY: 1 })).toBe(false)
+	expect(binnedColor({ cfa: { offsetX: 0, offsetY: 0 } }, { binX: 2, binY: 2 })).toBe(false)
+})

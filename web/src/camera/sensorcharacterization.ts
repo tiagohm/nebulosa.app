@@ -120,8 +120,11 @@ export interface SensorPlaneFigures {
 	readonly readNoiseDigital: number
 	// Bias pedestal, DN.
 	readonly bias: number
-	// Full well, e⁻: the charge at the saturation the curve showed.
+	// Full well, e⁻: the charge at the saturation the curve showed, or, when no frame reached saturation, at the upper limit
+	// of the digital range, which only bounds it.
 	readonly fullWell?: number
+	// Whether the full well was observed, false for the bound of the digital range.
+	readonly fullWellObserved: boolean
 	// Dynamic range in stops, from the full well and the read noise.
 	readonly dynamicRange?: number
 	// Dark current, e⁻/s/px, and the temperature it was measured at.
@@ -147,6 +150,7 @@ export function sensorFigures(record: Pick<SensorCharacterizationRecord, 'result
 			readNoiseDigital: plane.readNoise.digital,
 			bias: plane.bias.mean,
 			...(plane.saturation?.capacity !== undefined && { fullWell: plane.saturation.capacity }),
+			fullWellObserved: plane.saturation !== undefined && plane.saturation.method !== 'digitalRange',
 			...(plane.dynamicRange && { dynamicRange: plane.dynamicRange.practical.stops }),
 			...(plane.darkCurrent && { darkCurrent: plane.darkCurrent.mean }),
 			...(plane.darkCurrent?.temperature !== undefined && { darkTemperature: plane.darkCurrent.temperature }),

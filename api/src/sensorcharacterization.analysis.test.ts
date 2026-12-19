@@ -3,7 +3,7 @@ import type { DigitalImage } from 'nebulosa/src/imaging/model/types'
 import { AppDatabase } from './database'
 import { lowConfidence, operatingPointKey } from './sensorcharacterization'
 import { characterizeFiles, cropDigital, frameLevel, type SensorAnalysisRequest } from './sensorcharacterization.analysis'
-import { acceptsLevel, ANALYSIS_SIDE, analysisArea, BIAS_FRAMES, characterizationPlan, flatLevels, nextFlatExposure, plannedFrames } from './sensorcharacterization.plan'
+import { acceptsLevel, ANALYSIS_SIDE, analysisArea, BIAS_FRAMES, flatOutcome, MAXIMUM_FLAT_EXPOSURE, characterizationPlan, flatLevels, nextFlatExposure, plannedFrames } from './sensorcharacterization.plan'
 import { SensorCharacterizationStore } from './sensorcharacterization.store'
 
 // Mulberry32: a small seeded generator, so the synthetic frames are the same on every run.
@@ -81,6 +81,30 @@ describe('plan', () => {
 		expect(step.status === 'expose' && step.exposure).toBeCloseTo(1.0756, 3)
 		expect(nextFlatExposure({ ...search, exposureRange: [0.001, 0.5], observations: [{ exposure: 0.1, level: 3000 }] })).toEqual({ status: 'expose', exposure: 0.5, bound: 'maximum' })
 		expect(nextFlatExposure({ ...search, target: 0.05, exposureRange: [0.5, 10], observations: [{ exposure: 1, level: 30000 }] })).toEqual({ status: 'expose', exposure: 0.5, bound: 'minimum' })
+	})
+
+	test('before a usable frame the search scales by ten from a dim or a clipped frame, until an end of the range told nothing', () => {
+		const search = { observations: [], target: 0.05, fullScale: 65535, bias: 500, exposureRange: [0.001, 3600] as const }
+		expect(nextFlatExposure({ ...search, last: { exposure: 0.1, outcome: 'dim' } })).toEqual({ status: 'expose', exposure: 1 })
+		// Flats are never longer than MAXIMUM_FLAT_EXPOSURE, whatever the camera allows.
+		expect(nextFlatExposure({ ...search, last: { exposure: 10, outcome: 'dim' } })).toEqual({ status: 'expose', exposure: MAXIMUM_FLAT_EXPOSURE })
+		expect(nextFlatExposure({ ...search, last: { exposure: MAXIMUM_FLAT_EXPOSURE, outcome: 'dim' } })).toEqual({ status: 'unreachable' })
+		expect(nextFlatExposure({ ...search, last: { exposure: 0.1, outcome: 'clipped' } }).status === 'expose' && nextFlatExposure({ ...search, last: { exposure: 0.1, outcome: 'clipped' } })).toMatchObject({ exposure: expect.closeTo(0.01, 10) })
+		expect(nextFlatExposure({ ...search, last: { exposure: 0.001, outcome: 'clipped' } })).toEqual({ status: 'unreachable' })
+	})
+
+	test('once levels are fitted, a frame that told nothing is never asked again', () => {
+		const search = { observations: [{ exposure: 1, level: 30000 }], target: 0.9, fullScale: 65535, bias: 500, exposureRange: [0.001, 100] as const }
+		// The fit asks about 1.95 s; that exposure clipped, so the next one is shorter.
+		const fitted = nextFlatExposure(search)
+		expect(fitted.status === 'expose' && fitted.exposure).toBeCloseTo(1.9493, 3)
+		expect(nextFlatExposure({ ...search, last: { exposure: 1.9493, outcome: 'clipped' } })).toMatchObject({ status: 'expose', exposure: expect.closeTo(1.9493 / 1.5, 3) })
+	})
+
+	test('a flat tells its exposure only above a noise floor and under the clip', () => {
+		expect(flatOutcome(367.02, 367, 65535)).toBe('dim')
+		expect(flatOutcome(367 + 0.006 * 65535, 367, 65535)).toBe('usable')
+		expect(flatOutcome(0.98 * 65535, 367, 65535)).toBe('clipped')
 	})
 
 	test('the next level of a linear sensor gets its own exposure, never the one of the level before', () => {

@@ -48,9 +48,12 @@ function record(patch: Partial<SensorCharacterizationRecord> = {}): SensorCharac
 }
 
 test('the figures of a plane read the electronic read noise, the full well, and the linear span', () => {
-	expect(sensorFigures(record())).toEqual([{ plane: 'mono', conversionGain: 0.8, readNoise: 3.05, readNoiseDigital: 3.9, bias: 500.4, fullWell: 40000, dynamicRange: 13.7, darkCurrent: 0.002, darkTemperature: -10.2, linearity: { error: 0.006, from: 0.05, to: 0.9 } }])
+	expect(sensorFigures(record())).toEqual([{ plane: 'mono', conversionGain: 0.8, readNoise: 3.05, readNoiseDigital: 3.9, bias: 500.4, fullWell: 40000, fullWellObserved: true, dynamicRange: 13.7, darkCurrent: 0.002, darkTemperature: -10.2, linearity: { error: 0.006, from: 0.05, to: 0.9 } }])
+	// A saturation no frame reached is the bound of the digital range, never an observed full well.
+	const bounded = record({ result: { ...record().result, planes: [{ ...record().result.planes[0], saturation: { signal: 65168, capacity: 49660, index: -1, method: 'digitalRange', confidence: 0.2 } }] } })
+	expect(sensorFigures(bounded)[0]).toMatchObject({ fullWell: 49660, fullWellObserved: false })
 	const bare = record({ result: { ...record().result, planes: [{ ...record().result.planes[0], gain: undefined, readNoise: { digital: 4, pairCount: 8, deviation: 0 }, saturation: undefined, dynamicRange: undefined, darkCurrent: undefined, linearity: undefined }] } })
-	expect(sensorFigures(bare)).toEqual([{ plane: 'mono', readNoiseDigital: 4, bias: 500.4 }])
+	expect(sensorFigures(bare)).toEqual([{ plane: 'mono', readNoiseDigital: 4, bias: 500.4, fullWellObserved: false }])
 })
 
 test('the operating point in words leaves out what the camera has not', () => {

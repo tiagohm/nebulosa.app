@@ -52,10 +52,12 @@ export interface FrameMetricsGraphProps {
 	readonly samples: readonly FrameMetricsSample[]
 	// How the frames of the camera fared.
 	readonly counters: FrameMetricsCounters
+	// Whether the graph is drawn small, such as in the run panel of the Sequencer: fewer ticks and no legend.
+	readonly compact?: boolean
 }
 
 // Frame Metrics graph, sized to its container's width.
-export function FrameMetricsGraph({ samples, counters }: FrameMetricsGraphProps) {
+export function FrameMetricsGraph({ samples, counters, compact = false }: FrameMetricsGraphProps) {
 	const [frame, width] = useFrameWidth()
 	const [chosen, setChosen] = useState(ALL_FILTERS)
 	const filters = sampleFilters(samples)
@@ -70,7 +72,7 @@ export function FrameMetricsGraph({ samples, counters }: FrameMetricsGraphProps)
 					Waiting for the first measured frame…
 				</p>
 			) : (
-				<Chart samples={shown} counters={counters} width={width} />
+				<Chart samples={shown} counters={counters} width={width} compact={compact} />
 			)}
 		</div>
 	)
@@ -83,10 +85,12 @@ interface ChartProps {
 	readonly counters: FrameMetricsCounters
 	// Width of the chart, in CSS pixels.
 	readonly width: number
+	// Whether it is drawn with fewer ticks and no legend.
+	readonly compact: boolean
 }
 
 // Plot of the samples.
-function Chart({ samples, counters, width }: ChartProps) {
+function Chart({ samples, counters, width, compact }: ChartProps) {
 	const plotWidth = Math.max(1, width - MARGIN.left - MARGIN.right)
 	const plotHeight = HEIGHT - MARGIN.top - MARGIN.bottom
 	const slot = plotWidth / FRAME_METRICS_GRAPH_SAMPLES
@@ -98,8 +102,8 @@ function Chart({ samples, counters, width }: ChartProps) {
 	const starsMax = Math.max(1, ...samples.map(({ metrics }) => metrics.stars)) * 1.15
 	const hy = (value: number) => MARGIN.top + (1 - value / hfdMax) * plotHeight
 	const sy = (value: number) => MARGIN.top + (1 - value / starsMax) * plotHeight
-	const hfdTicks = ticks(0, hfdMax, 4)
-	const starTicks = ticks(0, starsMax, 4)
+	const hfdTicks = ticks(0, hfdMax, compact ? 2 : 4)
+	const starTicks = ticks(0, starsMax, compact ? 2 : 4)
 	const stars = samples.map(({ metrics }, index) => `${sx(index)},${sy(metrics.stars)}`).join(' ')
 	const hfdStats = chartStats(hfds)
 	const starStats = chartStats(samples.map(({ metrics }) => metrics.stars))
@@ -140,20 +144,22 @@ function Chart({ samples, counters, width }: ChartProps) {
 					px
 				</text>
 			</svg>
-			<ChartLegend>
-				<LegendItem label="Median HFD (px)">
-					<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-axis-1)" strokeWidth="1.5" />
-				</LegendItem>
-				<LegendItem label="Stars">
-					<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-axis-2)" strokeWidth="1.5" strokeDasharray="4 3" />
-				</LegendItem>
-				{hfdStats && (
-					<LegendItem label="Median HFD of the frames shown">
-						<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-ink-300)" />
+			{!compact && (
+				<ChartLegend>
+					<LegendItem label="Median HFD (px)">
+						<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-axis-1)" strokeWidth="1.5" />
 					</LegendItem>
-				)}
-				<span>{`latest ${samples.length} frames · ${counters.skipped} skipped · ${counters.failed} failed`}</span>
-			</ChartLegend>
+					<LegendItem label="Stars">
+						<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-axis-2)" strokeWidth="1.5" strokeDasharray="4 3" />
+					</LegendItem>
+					{hfdStats && (
+						<LegendItem label="Median HFD of the frames shown">
+							<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-ink-300)" />
+						</LegendItem>
+					)}
+					<span>{`latest ${samples.length} frames · ${counters.skipped} skipped · ${counters.failed} failed`}</span>
+				</ChartLegend>
+			)}
 		</div>
 	)
 }

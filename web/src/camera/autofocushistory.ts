@@ -73,13 +73,18 @@ export async function loadTemperatureFit(state: AutoFocusHistoryMirror, focuserI
 	fitGenerations.set(focuserId, generation)
 
 	try {
-		const response = await request(`/api/autofocus/history/fit?focuser=${encodeURIComponent(focuserId)}${since === undefined ? '' : `&since=${Math.floor(since)}`}`)
-		if (!response.ok || fitGenerations.get(focuserId) !== generation) return
-		const fit = (await response.json()) as TemperatureCoefficientFit
-		if (fitGenerations.get(focuserId) === generation) state.fits[focuserId] = fit
+		const fit = await fetchTemperatureFit(focuserId, since, undefined, request)
+		if (fit && fitGenerations.get(focuserId) === generation) state.fits[focuserId] = fit
 	} catch {
 		// The server is unreachable; the next change of the history asks again.
 	}
+}
+
+// Fetches the temperature coefficient fitted from the runs of a focuser equipment since an instant (Unix ms; every run
+// without one), for a view that keeps it apart from the mirror's; undefined when the server refused it.
+export async function fetchTemperatureFit(focuserId: string, since?: number, signal?: AbortSignal, request: ApiFetch = browserFetch): Promise<TemperatureCoefficientFit | undefined> {
+	const response = await request(`/api/autofocus/history/fit?focuser=${encodeURIComponent(focuserId)}${since === undefined ? '' : `&since=${Math.floor(since)}`}`, signal && { signal })
+	return response.ok ? ((await response.json()) as TemperatureCoefficientFit) : undefined
 }
 
 // Fetches again the runs of every focuser the mirror holds, such as after the socket reopened.

@@ -15,6 +15,7 @@ function run(patch: Partial<SequencerRunSnapshot> = {}): SequencerRunSnapshot {
 		planRevision: 1,
 		profileId: 'profile',
 		siteName: 'Site',
+		devices: { camera: { connectionId: 'c', deviceId: 'camera' } },
 		state: 'running',
 		phase: 'targets',
 		guiding: 'none',

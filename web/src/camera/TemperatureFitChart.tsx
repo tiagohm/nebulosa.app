@@ -19,21 +19,23 @@ const OUTLIER_WEIGHT = 0.5
 export interface TemperatureFitChartProps {
 	// A fit that found a coefficient.
 	readonly fit: Extract<TemperatureCoefficientFit, { status: 'fitted' }>
+	// Whether the chart is drawn small, such as in the run panel of the Sequencer: fewer ticks.
+	readonly compact?: boolean
 }
 
 // Plot of a fit, sized to its container's width.
-export function TemperatureFitChart({ fit }: TemperatureFitChartProps) {
+export function TemperatureFitChart({ fit, compact = false }: TemperatureFitChartProps) {
 	const [frame, width] = useFrameWidth()
 
 	return (
 		<div ref={frame} className="relative w-full" style={{ height: HEIGHT }}>
-			{width > 0 && <Plot fit={fit} width={width} />}
+			{width > 0 && <Plot fit={fit} width={width} compact={compact} />}
 		</div>
 	)
 }
 
 // Plot of a fit at a width, in CSS pixels.
-function Plot({ fit, width }: TemperatureFitChartProps & { readonly width: number }) {
+function Plot({ fit, width, compact }: Required<TemperatureFitChartProps> & { readonly width: number }) {
 	const temperatures = fit.points.map((point) => point.temperature)
 	const positions = fit.points.map((point) => point.position)
 	const [minT, maxT] = [Math.min(...temperatures), Math.max(...temperatures)]
@@ -51,7 +53,7 @@ function Plot({ fit, width }: TemperatureFitChartProps & { readonly width: numbe
 	return (
 		<svg width={width} height={HEIGHT} fontSize={CHART_TEXT_PX} className="block">
 			<title>Best focus over temperature</title>
-			{ticks(y[0], y[1], 3).map((value) => (
+			{ticks(y[0], y[1], compact ? 2 : 3).map((value) => (
 				<g key={`y${value}`}>
 					<line x1={MARGIN.left} x2={MARGIN.left + plotWidth} y1={sy(value)} y2={sy(value)} stroke="var(--color-line-100)" />
 					<text x={MARGIN.left - 4} y={sy(value)} dy="0.35em" textAnchor="end" fill="var(--color-ink-300)">
@@ -59,7 +61,7 @@ function Plot({ fit, width }: TemperatureFitChartProps & { readonly width: numbe
 					</text>
 				</g>
 			))}
-			{ticks(x[0], x[1], Math.max(3, Math.floor(plotWidth / 50))).map((value) => (
+			{ticks(x[0], x[1], compact ? 3 : Math.max(3, Math.floor(plotWidth / 50))).map((value) => (
 				<text key={`x${value}`} x={sx(value)} y={bottom + 14} textAnchor="middle" fill="var(--color-ink-300)">
 					{formatTick(value)}
 				</text>

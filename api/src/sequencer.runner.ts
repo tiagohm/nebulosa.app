@@ -77,6 +77,9 @@ export interface SequencerRunSnapshot {
 	readonly planRevision: number
 	readonly profileId: string
 	readonly siteName: string
+	// Camera, guide camera, and focuser of the run, which the run panel follows the frames, guiding, and focus of; runtime
+	// ids, never persisted.
+	readonly devices: Pick<SequencerRunDevices, 'camera' | 'guideCamera' | 'focuser'>
 	readonly state: SequencerRunLife
 	readonly phase: SequencerRunState['phase']
 	// Action running, meant for people, and since when; absent once ended.
@@ -287,6 +290,7 @@ export class SequencerRun implements DeviceContext {
 			planRevision: revision,
 			profileId: request.profileId,
 			siteName: request.site.name,
+			devices: { camera: this.input.devices.camera, ...(this.input.devices.guideCamera && { guideCamera: this.input.devices.guideCamera }), ...(this.input.devices.focuser && { focuser: this.input.devices.focuser }) },
 			state: this.#life,
 			phase: this.#state.phase,
 			...(this.#step && { step: this.#step }),

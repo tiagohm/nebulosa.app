@@ -83,10 +83,12 @@ export interface GuidingGraphProps {
 	readonly telemetry?: readonly GuidingTelemetrySample[]
 	// Control events of the session known, in sequence order.
 	readonly events?: readonly GuidingEventRecord[]
+	// Whether the graph is drawn small, such as in the run panel of the Sequencer: fewer ticks and no legend.
+	readonly compact?: boolean
 }
 
 // Guiding graph, sized to its container's width.
-export function GuidingGraph({ session, telemetry, events }: GuidingGraphProps) {
+export function GuidingGraph({ session, telemetry, events, compact = false }: GuidingGraphProps) {
 	const [frame, width] = useFrameWidth()
 	const samples = telemetry?.slice(-GUIDING_GRAPH_SAMPLES) ?? []
 
@@ -97,7 +99,7 @@ export function GuidingGraph({ session, telemetry, events }: GuidingGraphProps) 
 					{session.active ? 'Waiting for the first guide steps…' : 'No guide steps.'}
 				</p>
 			) : (
-				<Chart samples={samples} events={events ?? []} pixelScale={session.pixelScale} width={width} />
+				<Chart samples={samples} events={events ?? []} pixelScale={session.pixelScale} width={width} compact={compact} />
 			)}
 		</div>
 	)
@@ -112,10 +114,12 @@ interface ChartProps {
 	readonly pixelScale?: number
 	// Width of the chart, in CSS pixels.
 	readonly width: number
+	// Whether it is drawn with fewer ticks and no legend.
+	readonly compact: boolean
 }
 
 // Plot of the samples.
-function Chart({ samples, events, pixelScale, width }: ChartProps) {
+function Chart({ samples, events, pixelScale, width, compact }: ChartProps) {
 	const scale = pixelScale ?? 1
 	const unit = pixelScale === undefined ? 'px' : '"'
 	const limit = guidingErrorLimit(samples, scale)
@@ -128,7 +132,7 @@ function Chart({ samples, events, pixelScale, width }: ChartProps) {
 	const sy = (value: number) => MARGIN.top + (1 - (value + limit) / (2 * limit)) * plotHeight
 	const band = MARGIN.top + plotHeight + 4
 	const longest = Math.max(1, ...samples.map((sample) => Math.max(sample.ra.duration, sample.dec.duration)))
-	const yTicks = ticks(-limit, limit, 4)
+	const yTicks = ticks(-limit, limit, compact ? 2 : 4)
 	const first = samples[0].timestamp
 	const last = samples.at(-1)!.timestamp
 	const markers = events.flatMap((record) => {
@@ -201,29 +205,31 @@ function Chart({ samples, events, pixelScale, width }: ChartProps) {
 					{unit}
 				</text>
 			</svg>
-			<ChartLegend>
-				<LegendItem label={`RA error (${unit})`}>
-					<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-axis-1)" strokeWidth="1.5" />
-				</LegendItem>
-				<LegendItem label={`DEC error (${unit})`}>
-					<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-axis-2)" strokeWidth="1.5" />
-				</LegendItem>
-				<LegendItem label={`Corrections, up to ${formatPulse(longest)}; solid at the axis maximum`}>
-					<rect x="3" y="2" width="4" height="8" fill="var(--color-axis-1)" fillOpacity={0.5} />
-					<rect x="9" y="4" width="4" height="6" fill="var(--color-axis-2)" fillOpacity={0.5} />
-				</LegendItem>
-				{lost && (
-					<LegendItem label="Star lost">
-						<rect x="4" y="0" width="8" height="10" fill="var(--color-danger)" fillOpacity={0.12} />
+			{!compact && (
+				<ChartLegend>
+					<LegendItem label={`RA error (${unit})`}>
+						<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-axis-1)" strokeWidth="1.5" />
 					</LegendItem>
-				)}
-				{marked.map((style) => (
-					<LegendItem key={style.label} label={style.label}>
-						<line x1="8" y1="0" x2="8" y2="10" stroke={style.stroke} strokeDasharray="2 3" />
+					<LegendItem label={`DEC error (${unit})`}>
+						<line x1="0" y1="5" x2="16" y2="5" stroke="var(--color-axis-2)" strokeWidth="1.5" />
 					</LegendItem>
-				))}
-				<span>{`latest ${samples.length} steps`}</span>
-			</ChartLegend>
+					<LegendItem label={`Corrections, up to ${formatPulse(longest)}; solid at the axis maximum`}>
+						<rect x="3" y="2" width="4" height="8" fill="var(--color-axis-1)" fillOpacity={0.5} />
+						<rect x="9" y="4" width="4" height="6" fill="var(--color-axis-2)" fillOpacity={0.5} />
+					</LegendItem>
+					{lost && (
+						<LegendItem label="Star lost">
+							<rect x="4" y="0" width="8" height="10" fill="var(--color-danger)" fillOpacity={0.12} />
+						</LegendItem>
+					)}
+					{marked.map((style) => (
+						<LegendItem key={style.label} label={style.label}>
+							<line x1="8" y1="0" x2="8" y2="10" stroke={style.stroke} strokeDasharray="2 3" />
+						</LegendItem>
+					))}
+					<span>{`latest ${samples.length} steps`}</span>
+				</ChartLegend>
+			)}
 		</div>
 	)
 }

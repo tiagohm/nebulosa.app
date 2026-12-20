@@ -236,10 +236,8 @@ function DraftForm({ formId, editing, onSaved, onCancel }: DraftFormProps) {
 				{opticsNote && !isFraming(field) && <Notice>{opticsNote}</Notice>}
 				<NumberInput label="Focal length" suffix="mm" min={0} step={1} placeholder="800" value={draft.optics.focalLength} classNames={{ input: opticsMissing(draft.optics.focalLength) }} onChange={(focalLength) => changeOptics({ focalLength })} />
 				<NumberInput label="Pixel size" suffix="µm" min={0} step={0.01} placeholder="3.76" value={draft.optics.pixelSize} classNames={{ input: opticsMissing(draft.optics.pixelSize) }} onChange={(pixelSize) => changeOptics({ pixelSize })} />
-				<div className="grid grid-cols-2 gap-2">
-					<NumberInput label="Width" suffix="px" min={0} step={1} placeholder="6248" value={draft.optics.width} classNames={{ input: opticsMissing(draft.optics.width) }} onChange={(width) => changeOptics({ width })} />
-					<NumberInput label="Height" suffix="px" min={0} step={1} placeholder="4176" value={draft.optics.height} classNames={{ input: opticsMissing(draft.optics.height) }} onChange={(height) => changeOptics({ height })} />
-				</div>
+				<NumberInput label="Width" suffix="px" min={0} step={1} placeholder="6248" value={draft.optics.width} classNames={{ input: opticsMissing(draft.optics.width) }} onChange={(width) => changeOptics({ width })} />
+				<NumberInput label="Height" suffix="px" min={0} step={1} placeholder="4176" value={draft.optics.height} classNames={{ input: opticsMissing(draft.optics.height) }} onChange={(height) => changeOptics({ height })} />
 				{isFraming(field) ? (
 					<DataList>
 						<DataRow label="Field of view">{`${formatAngularSize(field.width)} × ${formatAngularSize(field.height)}`}</DataRow>

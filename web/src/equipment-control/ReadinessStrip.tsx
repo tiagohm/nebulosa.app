@@ -9,19 +9,17 @@ import { formatCount, formatList, formatTemperature } from '../format'
 import { useActiveSite } from '../location/useLocation'
 import { activeProfile, activeSetup, profileState } from '../profile/profile'
 import { navigate, routeState, toolRoute } from '../shell/route'
-import { roleAbsent } from '../shell/statusbar/selectors'
 import { useEquipmentAlerts } from '../shell/statusbar/useEquipmentAlerts'
 import { safetyAnchor, safetyHeadline, safetyState, setupSafetyArm } from '../tools/safety/safety'
 import { useNow } from '../useNow'
 import { controlRuntime, watchedDeviceState } from './control'
+import { devicesReadiness, type ReadinessTone } from './rigreadiness'
 
 // Readiness strip of the Overview of Equipment: whether the rig of the active profile is ready, one item for each thing
 // a night needs, in words, each opening the screen that fixes it. The observing site, the profile's connections, the
 // devices of its setup that are connected, the cooling of the Main Camera when it has a cooler, what asks for attention
-// (the failures and warnings the status bar lists), and Safety. It is a view: it connects, cools, and arms nothing.
-
-// Tone of an item: fine, to look at, wrong, or not applicable.
-type ReadinessTone = 'ok' | 'warning' | 'danger' | 'muted'
+// (the failures and warnings the status bar lists), and Safety. It is a view: it connects, cools, and arms nothing. What
+// it says of the devices is the rule of rigreadiness.ts.
 
 // Colour of the dot of each tone; the words of the item always say it too.
 const TONE_DOTS: Readonly<Record<ReadinessTone, string>> = { ok: 'bg-success', warning: 'bg-warning', danger: 'bg-danger', muted: 'bg-ink-300' }
@@ -54,13 +52,15 @@ export function ReadinessStrip() {
 	const setup = activeSetup(activeProfile(profiles))
 	const arm = setupSafetyArm(safety.arms, safetyAnchor(setup)?.equipmentId)
 	const now = useNow(arm?.state === 'unsafePending' || arm?.state === 'recovering')
-	const statuses = ROLES.map(({ role }) => roleStatus(setup, role, devices, closed)).filter((each) => each !== 'notSelected')
-	const absent = statuses.filter(roleAbsent).length
-	const connected = statuses.filter((each) => each === 'connected').length
 	const cameraState = watchedDeviceState(control, 'camera', camera)
 	const [headline, safetyTone] = safetyHeadline(arm, now)
 	const attention = alerts.errors.length + alerts.warnings.length
 	const open = status === 'connected' || status === 'partial'
+	const rig = devicesReadiness(
+		ROLES.map(({ role }) => roleStatus(setup, role, devices, closed)),
+		open,
+		devices.loading,
+	)
 
 	const items: ReadinessItem[] = [
 		{ label: 'Site', text: site ? site.name : 'None chosen', tone: site ? 'ok' : 'warning', fix: 'Open Observing Sites', open: () => navigate(routeState, { workspace: 'settings', section: 'observing-sites' }) },
@@ -73,8 +73,8 @@ export function ReadinessStrip() {
 		},
 		{
 			label: 'Devices',
-			text: statuses.length === 0 ? 'No role assigned' : `${formatCount(connected)} of ${formatCount(statuses.length)} connected`,
-			tone: statuses.length === 0 ? 'warning' : !open ? 'muted' : absent > 0 ? 'danger' : connected === statuses.length ? 'ok' : 'warning',
+			text: rig.text,
+			tone: rig.tone,
 			fix: 'Open the Equipment Setup',
 			open: () => openEquipmentSetup(),
 		},

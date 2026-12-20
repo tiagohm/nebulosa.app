@@ -23,7 +23,7 @@ function ref(deviceId: string, connectionId = 's1') {
 }
 
 function newState(devices: DeviceSummary[] = [], watched: string[] = ['s1']): DeviceState {
-	return proxy<DeviceState>({ watched, devices, loading: false, pending: {}, errors: {}, open: false, tab: 'devices' })
+	return proxy<DeviceState>({ watched, devices, loading: false, pending: {}, errors: {} })
 }
 
 describe('role status', () => {

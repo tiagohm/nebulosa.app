@@ -148,7 +148,7 @@ export function MountPointingModel() {
 	)
 
 	return (
-		<WorkspaceLayout workspace="tools" title="Mount Pointing Model" actions={actions} panel={context ? { title: 'Model', content: <ModelPanel key={context.summary.modelId} context={context} /> } : undefined}>
+		<WorkspaceLayout workspace="equipment" title="Mount Pointing Model" actions={actions} panel={context ? { title: 'Model', content: <ModelPanel key={context.summary.modelId} context={context} /> } : undefined}>
 			<div className="flex h-full flex-col gap-3 overflow-y-auto bg-base-000 p-3">
 				<div className="flex flex-wrap items-center gap-3">
 					<span className="text-xs text-ink-300">Mount</span>

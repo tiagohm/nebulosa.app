@@ -9,21 +9,23 @@ import { useMediaQuery, WIDE_SCREEN } from '../shell/useMediaQuery'
 import { EmptyState } from '../shell/WorkspaceLayout'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
-import { ConnectionHeader } from './ConnectionHeader'
 import { controlRuntime } from './control'
 import { DeviceDetail } from './DeviceDetail'
 import { DeviceSelect, DeviceSidebar } from './DeviceSidebar'
+import { EquipmentHeader, RefreshButton } from './EquipmentHeader'
 import { EquipmentOverview } from './EquipmentOverview'
 import { type DeviceGroup, findGroup, groupDevices } from './groups'
 import { useWatchedIndiDevices } from './indi/useIndi'
+import { ReadinessStrip } from './ReadinessStrip'
 
-// Equipment, the Equipment Control page of the rail: manual control of every device the active profile's open
-// connections discovered, whether or not the equipment setup assigns it a role, and every device their INDI servers
-// report, even one Nebulosa does not manage, which shows its INDI properties only, listed by connection. The device
-// shown is part of the URL, so a reload shows it again; a device of a connection the profile does not use is never shown
-// in its place. While no device is shown, the overview of the devices of the profile's roles stands in its place.
-// Opening, leaving, or switching devices on this page never connects, disconnects, or stops anything, and every command
-// goes through the server.
+// Devices of Equipment, behind two of its tabs. Devices is the manual control of every device the active profile's open
+// connections discovered, whether or not the equipment setup assigns it a role, and of every device their INDI servers
+// report, even one Nebulosa does not manage, which shows its INDI properties only, listed by connection: a list and the
+// detail of the device chosen, which is part of the URL, so a reload shows it again; a device of a connection the
+// profile does not use is never shown in its place. Overview is the readiness of the rig over a tile for each device of
+// the profile's roles, and choosing one shows it in Devices. Both say what is missing while the profile has no open
+// connection. Opening, leaving, or switching devices here never connects, disconnects, or stops anything, and every
+// command goes through the server.
 
 // Opens the connections modal.
 function openConnections() {
@@ -37,8 +39,8 @@ const CONNECTIONS_ACTION = (
 	</Button>
 )
 
-// Equipment Control page.
-export function EquipmentControlPage() {
+// Overview or Devices tab of Equipment.
+export function EquipmentDevicesView({ tab }: { readonly tab: 'overview' | 'devices' }) {
 	const { route } = useSnapshot(routeState)
 	const { connections } = useSnapshot(connectionState)
 	const { connections: used, closed, status } = useProfileConnections()
@@ -59,7 +61,7 @@ export function EquipmentControlPage() {
 
 	function select(group: DeviceGroup) {
 		// A device no interface manages only has its INDI properties.
-		navigate(routeState, { workspace: 'equipment', device: group.id, view: group.primary ? undefined : 'indi' })
+		navigate(routeState, { workspace: 'equipment', tab: 'devices', device: group.id, view: group.primary ? undefined : 'indi' })
 	}
 
 	function body() {
@@ -74,8 +76,10 @@ export function EquipmentControlPage() {
 		) : deviceId ? (
 			<EmptyState title="Device not found" description="No open connection of this profile has such a device. It may have been removed." />
 		) : (
-			<EquipmentOverview groups={groups} runtime={runtime} onSelect={select} />
+			<EmptyState title="No device chosen" description="Choose a device to control it. Overview shows the devices of the roles of this profile at a glance." />
 		)
+
+		if (tab === 'overview') return <EquipmentOverview groups={groups} runtime={runtime} onSelect={select} />
 
 		return wide ? (
 			<div className="flex min-h-0 flex-1">
@@ -91,14 +95,15 @@ export function EquipmentControlPage() {
 	}
 
 	return (
-		<section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-			<ConnectionHeader />
+		<>
+			<EquipmentHeader tab={tab} actions={<RefreshButton />} />
+			{tab === 'overview' && <ReadinessStrip />}
 			{control.loadError && (status === 'connected' || status === 'partial') && (
 				<div className="flex-none border-b border-line-100 px-4 py-2">
 					<Notice error>{formatSentence(`The device states could not be loaded: ${control.loadError}`)}</Notice>
 				</div>
 			)}
 			<div className="relative flex min-h-0 flex-1 flex-col">{body()}</div>
-		</section>
+		</>
 	)
 }

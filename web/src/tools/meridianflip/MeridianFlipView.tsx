@@ -140,7 +140,7 @@ export function MeridianFlipView() {
 	const panel = <MeridianFlipPanel mount={mount} monitor={monitor} draft={draft} onDraftChange={(settings) => setDraft(normalizeMeridianFlipSettings(settings))} saved={saved} pending={!!pending} onApply={() => void apply()} />
 
 	return (
-		<WorkspaceLayout workspace="tools" title="Meridian Flip" actions={actions} panel={{ title: 'Flip Settings', content: panel }}>
+		<WorkspaceLayout workspace="equipment" title="Meridian Flip" actions={actions} panel={{ title: 'Flip Settings', content: panel }}>
 			<div className="h-full overflow-y-auto bg-base-000">
 				<div className="mx-auto flex max-w-5xl flex-col gap-5 p-4">
 					<div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm leading-5">

@@ -6,7 +6,7 @@ import { OPERATION_LABELS, operationsState, runningOn } from '../operations'
 import { controlRuntime, watchControl } from './control'
 
 // React binding of the control runtime: keeps it mirroring the active profile's server connections, for the
-// Equipment Control page and the status bar alike, and tells the controls of a device when its commands wait and why.
+// Devices tab of Equipment and the status bar alike, and tells the controls of a device when its commands wait and why.
 
 // Watches the active profile's server connections while mounted, switching whenever the profile, its connections, or the
 // server state changes. Leaving a connection sends nothing to its devices.

@@ -3,7 +3,7 @@
 Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 Mount Remote Control exposes the mount of the active profile's Equipment Setup to planetarium programs through LX200 and Stellarium listeners.
-It lives in `api/src/mountremotecontrol.ts`, over the toolkit's `Lx200ProtocolServer` and `StellariumProtocolServer`, and its tool of the Rig & Observatory group is `web/src/tools/mountremotecontrol/`.
+It lives in `api/src/mountremotecontrol.ts`, over the toolkit's `Lx200ProtocolServer` and `StellariumProtocolServer`, and its tool of the Observatory tab of Equipment is `web/src/tools/mountremotecontrol/`.
 
 ## Purpose
 
@@ -12,7 +12,7 @@ The listeners let them do so while Nebulosa keeps arbitrating the mount, checkin
 
 ## Relations
 
-- Hosted by the Tools workspace; it chooses no mount and offers the Equipment Setup without one, and the status bar shows the listeners of the profile's mount (see [UI Structure](ui-and-layout.md)).
+- Hosted by Equipment, in its Observatory tab; it chooses no mount and offers the Equipment Setup without one, and the status bar shows the listeners of the profile's mount (see [UI Structure](ui-and-layout.md)).
 - Commands run through the shared `MountCommands` commander and the operation registry: GoTos as `mount.goto` operations, corrected by the [Mount Pointing Model](mount-pointing-model.md), syncs, an LX200 client's manual motion as its own `mount.remoteMove` operation, and the site an LX200 client sends.
 - The [Meridian Flip Monitor](meridian-flip-monitor.md) sees its motions as mount motion.
 - The binding a listener was last started with is remembered in the profile per mount equipment and protocol; listeners themselves are memory only.

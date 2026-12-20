@@ -413,13 +413,12 @@ export interface ToolGroup {
 }
 
 // Groups of the catalog in the order of a night: planning it, running the rig, and the references used at any time.
-// Every tool of the catalog is in exactly one group; the tools Planner and Darkroom own are in none.
+// Every tool of the catalog is in exactly one group; the tools Planner, Darkroom, and Equipment own are in none.
 export const TOOL_GROUPS: readonly ToolGroup[] = [
 	{
 		label: 'Planning',
 		tools: ['planetary-events', 'meteor-showers', 'jupiter-observing-planner', 'saturn-observing-planner', 'planet-observing-planner', 'artificial-satellites', 'close-approaches', 'minor-bodies', 'solar-eclipse-map', 'lunar-eclipse-map'],
 	},
-	{ label: 'Rig & Observatory', tools: ['safety', 'meridian-flip', 'mount-remote-control', 'mount-pointing-model', 'observatory-cameras', 'alpaca-server'] },
 	{ label: 'Reference', tools: ['calculator', 'astronomical-time-converter', 'orbital-mechanics-explorer', 'spice-kernel-library'] },
 ]
 

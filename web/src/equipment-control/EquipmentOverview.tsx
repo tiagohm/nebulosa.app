@@ -20,10 +20,10 @@ import { readoutOf } from './header'
 import { type OverviewCard, overviewCards } from './overview'
 import { TONE_COLORS } from './parts'
 
-// Overview of the Equipment Control page, in place of a device detail while none is selected: a tile for each device of
+// Devices of the Overview tab of Equipment, under its readiness strip: a tile for each device of
 // the roles of the active profile's Equipment Setup, in the order of the roles, with its name, its roles, what it is
 // doing in words, and the live reading of its main interface the header of its detail shows; then the connected devices
-// no role names, as rows. Choosing a card or a row selects the device, which shows its detail. It is not a status surface:
+// no role names, as rows. Choosing a card or a row shows the device in the Devices tab. It is not a status surface:
 // it repeats nothing of the status bar and raises nothing, and it never connects, disconnects, or commands a device.
 
 export interface EquipmentOverviewProps {
@@ -48,7 +48,7 @@ export function EquipmentOverview({ groups, runtime, onSelect }: EquipmentOvervi
 				title="No roles assigned"
 				description="Assign the devices of this profile to their roles in Equipment Setup, or select a device to control it."
 				action={
-					<Button variant="secondary" onClick={() => openEquipmentSetup(deviceState, 'devices')}>
+					<Button variant="secondary" onClick={() => openEquipmentSetup('devices')}>
 						Open Equipment Setup
 					</Button>
 				}

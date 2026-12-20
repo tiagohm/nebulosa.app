@@ -227,7 +227,7 @@ function ConnectionList({ onNew, onEdit }: ConnectionListProps) {
 	// Closes this modal and opens the Equipment Setup of the profile.
 	function handleEquipment() {
 		connectionState.open = false
-		openEquipmentSetup(deviceState)
+		openEquipmentSetup()
 	}
 
 	const connectBlocker = selected === undefined ? 'Select a connection' : loading !== undefined && selectedLoading === undefined ? 'Wait for the pending request to finish' : undefined

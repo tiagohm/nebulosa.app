@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { TOOL_IDS, type ToolId, toolRoute, WORKSPACE_TABS } from '../shell/route'
+import { TOOL_IDS, type ToolId, toolRoute, WORKSPACE_TABS, OBSERVATORY_TOOLS } from '../shell/route'
 import { catalogGroups, matchesTool, RUNNING_GROUP_LABEL, TOOL_DEFINITIONS, TOOL_GROUPS, toolStatus } from './tools'
 
 describe('registry', () => {
@@ -58,7 +58,7 @@ describe('registry', () => {
 
 	test('puts every tool in exactly one group of the catalog, or in the tabs of the destination that owns it', () => {
 		const grouped: ToolId[] = TOOL_GROUPS.flatMap((group) => group.tools)
-		const tabbed: ToolId[] = Object.values(WORKSPACE_TABS).flatMap((tabs) => tabs.map((tab) => tab.tool))
+		const tabbed: ToolId[] = [...Object.values(WORKSPACE_TABS), OBSERVATORY_TOOLS].flatMap((tabs) => tabs.map((tab) => tab.tool))
 		expect([...grouped, ...tabbed].toSorted()).toEqual([...TOOL_IDS].toSorted())
 		for (const id of grouped) expect(toolRoute(id).workspace).toBe('tools')
 		for (const id of tabbed) expect(toolRoute(id).workspace).not.toBe('tools')
@@ -106,18 +106,18 @@ describe('catalog groups', () => {
 	const labels = (groups: readonly { label: string }[]) => groups.map((group) => group.label)
 
 	test('shows the groups of the night when nothing runs', () => {
-		expect(labels(catalogGroups('', () => false))).toEqual(['Planning', 'Rig & Observatory', 'Reference'])
+		expect(labels(catalogGroups('', () => false))).toEqual(['Planning', 'Reference'])
 	})
 
 	test('lifts running tools into a first group, out of their own', () => {
-		const running = (id: string) => id === 'meridian-flip' || id === 'mount-remote-control'
+		const running = (id: string) => id === 'calculator' || id === 'spice-kernel-library'
 		const groups = catalogGroups('', running)
-		expect(groups[0]).toEqual({ label: RUNNING_GROUP_LABEL, tools: ['meridian-flip', 'mount-remote-control'] })
-		expect(groups.find((group) => group.label === 'Rig & Observatory')?.tools).toEqual(['safety', 'mount-pointing-model', 'observatory-cameras', 'alpaca-server'])
+		expect(groups[0]).toEqual({ label: RUNNING_GROUP_LABEL, tools: ['calculator', 'spice-kernel-library'] })
+		expect(groups.find((group) => group.label === 'Reference')?.tools).toEqual(['astronomical-time-converter', 'orbital-mechanics-explorer'])
 	})
 
 	test('filters the running group like the others', () => {
-		const groups = catalogGroups('lx200', (id) => id === 'meridian-flip' || id === 'mount-remote-control')
-		expect(groups).toEqual([{ label: RUNNING_GROUP_LABEL, tools: ['mount-remote-control'] }])
+		const groups = catalogGroups('kernel', (id) => id === 'calculator' || id === 'spice-kernel-library')
+		expect(groups).toEqual([{ label: RUNNING_GROUP_LABEL, tools: ['spice-kernel-library'] }])
 	})
 })

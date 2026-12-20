@@ -15,7 +15,7 @@ An operator working remotely, or leaving the rig unattended, needs to see the ob
 - A camera may belong to an [observing site](observing-sites-and-time-zones.md), or be shared by every site.
 - The gateway is MediaMTX, configured in [External Tools](external-tools.md); only the signaling passes through the server, and the video goes from the gateway to the browser over WebRTC.
 - The catalog is one per server, in the operational database (see [Persistence and State](persistence-and-state.md)), with the address encrypted by a key from the environment or the credential storage of the operating system.
-- Hosted by the Tools workspace; a picture-in-picture window keeps playing in every workspace.
+- Hosted by Equipment, in its Observatory tab; a picture-in-picture window keeps playing in every workspace.
 
 ## Rules and Limitations
 

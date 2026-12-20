@@ -29,7 +29,7 @@ import { safetyHeadline } from '../../tools/safety/safety'
 import { Icon, type IconName } from '../../ui/Icon'
 import { type StatusTone as BadgeTone, TONE_TEXT } from '../../ui/StatusBadge'
 import { useNow } from '../../useNow'
-import { navigate, routeState } from '../route'
+import { navigate, routeState, toolRoute } from '../route'
 import { abortOperation, type OperationAbortStores } from './abort'
 import { type BarOperation, type ChipValue, operationInterruption, runPill, type ScopedDevice, serverLinkLabel, type StatusTone } from './selectors'
 
@@ -176,7 +176,7 @@ export function StatusChip({ icon, badge, label, word, leading = false, name, va
 	}
 
 	return (
-		<button type="button" title={`${title} · Open in Equipment Control`} onClick={() => navigate(routeState, device ? { workspace: 'equipment', device: device.id } : { workspace: 'equipment' })} className={cn(CHIP_CLASS, BUTTON_CLASS, leading && LEADER_CLASS)}>
+		<button type="button" title={`${title} · Open in Equipment`} onClick={() => navigate(routeState, device ? { workspace: 'equipment', device: device.id } : { workspace: 'equipment' })} className={cn(CHIP_CLASS, BUTTON_CLASS, leading && LEADER_CLASS)}>
 			{content}
 		</button>
 	)
@@ -198,7 +198,7 @@ export function SafetyItem({ arm, unsafe }: SafetyItemProps) {
 	const title = `Safety: ${text}${unsafe.length > 0 ? ` · Not safe: ${unsafe.join(', ')}` : ''}`
 
 	return (
-		<button type="button" data-fixed title={`${title} · Open the tool`} onClick={() => navigate(routeState, { workspace: 'tools', tool: 'safety' })} className={cn('flex flex-none items-center gap-1', BUTTON_CLASS)}>
+		<button type="button" data-fixed title={`${title} · Open the tool`} onClick={() => navigate(routeState, toolRoute('safety'))} className={cn('flex flex-none items-center gap-1', BUTTON_CLASS)}>
 			<Icon name="safetyMonitor" className="size-3.5 text-ink-300" />
 			<span className={cn('tabular-nums', BAR_BADGE_TEXT[tone])}>{text}</span>
 		</button>
@@ -228,7 +228,7 @@ export function MeridianFlipItem({ monitor, name, executor }: MeridianFlipItemPr
 	const title = `Meridian Flip Monitor${name ? ` of ${name}` : ''}: ${text}`
 
 	return (
-		<button type="button" data-fixed title={`${title} · Open the tool`} onClick={() => navigate(routeState, { workspace: 'tools', tool: 'meridian-flip' })} className={cn('flex flex-none items-center gap-1', BUTTON_CLASS)}>
+		<button type="button" data-fixed title={`${title} · Open the tool`} onClick={() => navigate(routeState, toolRoute('meridian-flip'))} className={cn('flex flex-none items-center gap-1', BUTTON_CLASS)}>
 			<Icon name="meridian" className="size-3.5 text-ink-300" />
 			<span className={cn('tabular-nums', BAR_BADGE_TEXT[tone])}>{text}</span>
 		</button>
@@ -301,7 +301,7 @@ export function MountRemoteItem({ servers, name }: MountRemoteItemProps) {
 	const title = `Mount Remote Control${name ? ` of ${name}` : ''}: ${text}. ${details}`
 
 	return (
-		<button type="button" data-fixed title={`${title} · Open the tool`} onClick={() => navigate(routeState, { workspace: 'tools', tool: 'mount-remote-control' })} className={cn('flex flex-none items-center gap-1', BUTTON_CLASS)}>
+		<button type="button" data-fixed title={`${title} · Open the tool`} onClick={() => navigate(routeState, toolRoute('mount-remote-control'))} className={cn('flex flex-none items-center gap-1', BUTTON_CLASS)}>
 			<Icon name="remote" className="size-3.5 text-ink-300" />
 			<span className="text-ink-200">{text}</span>
 		</button>

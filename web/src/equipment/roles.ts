@@ -3,7 +3,7 @@ import type { IconName } from '../ui/Icon'
 
 // Equipment roles of a profile's setup: the operational function each assigned device fills, grouped by
 // the part of the system it belongs to. The ROLES table is the single place to add a role; the
-// Equipment Setup modal and the setup store read it.
+// Equipment Setup and the setup store read it.
 
 // Operational function a device can be assigned to.
 export type EquipmentRole = 'MAIN_CAMERA' | 'GUIDE_CAMERA' | 'MOUNT' | 'FOCUSER' | 'FILTER_WHEEL' | 'ROTATOR' | 'GUIDE_OUTPUT' | 'DOME' | 'COVER' | 'FLAT_PANEL' | 'WEATHER'

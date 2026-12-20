@@ -43,7 +43,7 @@ const ROW_TONES: Readonly<Record<string, DataRowProps['tone']>> = { danger: 'dan
 const STEPS: Readonly<Record<FirstLightStepId, { readonly title: string; readonly action: string; readonly open: () => void }>> = {
 	site: { title: 'Observing site', action: 'Observing Sites', open: () => openObservingSites() },
 	connection: { title: 'Connection', action: 'Open Connections', open: () => (connectionState.open = true) },
-	camera: { title: 'Main Camera', action: 'Open Equipment Setup', open: () => openEquipmentSetup(deviceState, 'devices') },
+	camera: { title: 'Main Camera', action: 'Open Equipment Setup', open: () => openEquipmentSetup('devices') },
 }
 
 // First light checklist: what the profile lacks before its first frame, in the order it is set up.

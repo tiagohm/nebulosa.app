@@ -331,7 +331,7 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 				{wheelAssigned && (
 					<Notice>
 						{darkSlot ? `Dark filter: slot ${darkSlot.slot + 1} (${darkSlot.name}), from the ` : 'No dark filter designated in the '}
-						<LinkButton onClick={() => openEquipmentSetup(deviceState, 'relations')}>Equipment Setup</LinkButton>.
+						<LinkButton onClick={() => openEquipmentSetup('relations')}>Equipment Setup</LinkButton>.
 					</Notice>
 				)}
 				<Checkbox label="Close dust cover" checked={protection.closeCover} disabled={locked || !coverAssigned} onChange={(closeCover) => update({ closeCover })} />

@@ -57,7 +57,7 @@ export interface MountPointingRuntime {
 	plans: Record<string, PointingPlan>
 	// Why the last preview of a camera's plan failed, by camera key; cleared by its next preview or a change of the sky.
 	planErrors: Record<string, string>
-	// Model the Tools page shows, which Capture can hand over.
+	// Model the Mount Pointing Model tool shows, which Capture can hand over.
 	selectedModelId?: string
 	// Sequence of the latest event applied.
 	sequence: number
@@ -429,7 +429,7 @@ export function discardMountPointingPlan(state: MountPointingRuntime, key: strin
 	delete state.planErrors[key]
 }
 
-// Shows a model in the Tools page and fetches its record; absent shows none.
+// Shows a model in the Mount Pointing Model tool and fetches its record; absent shows none.
 export function selectPointingModel(state: MountPointingRuntime, modelId: string | undefined, request: ApiFetch = browserFetch) {
 	state.selectedModelId = modelId
 	if (modelId !== undefined) void loadPointingModel(state, modelId, request)

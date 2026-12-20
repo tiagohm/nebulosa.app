@@ -2,6 +2,7 @@ import type { ConnectionDependent, DeviceEvent, DeviceSummary, ServerEvent } fro
 import { proxy } from 'valtio'
 import { responseError, responseErrorBody } from '../http'
 import { ConnectionSnapshots } from '../refresh'
+import { type EquipmentSetupSection, navigate, routeState } from '../shell/route'
 import { type EquipmentRole, type EquipmentSetup, roleDefinition } from './roles'
 
 // Device runtime of the tab: the devices of the open server connections the active profile uses, their real connection
@@ -26,11 +27,7 @@ export interface DeviceState {
 	pending: Record<string, 'connect' | 'disconnect'>
 	// Last failure of each device, by deviceKey: a rejected request, a timeout, or a driver alert.
 	errors: Record<string, string>
-	// Whether the Equipment Setup modal is shown.
-	open: boolean
-	// Tab of the Equipment Setup modal shown.
-	tab: EquipmentTab
-	// What the Inventory tab shows beside its list; absent shows its list alone.
+	// What the Inventory of the Equipment Setup shows beside its list; absent shows its list alone.
 	inventoryItem?: InventoryItem
 	// Disconnections the server refused because work depends on the devices, until confirmed or cancelled.
 	guarded?: GuardedDevices
@@ -53,9 +50,9 @@ export type InventoryItem = { readonly kind: 'equipment'; readonly id: string; r
 // Physical device of an open connection, as its resolution names it.
 export type PhysicalDevice = Pick<DeviceSummary, 'connectionId' | 'hardwareId'>
 
-// Tab of the Equipment Setup modal: the devices assigned to the roles, the relations that tie them together, or the
+// Section of the Equipment Setup: the devices assigned to the roles, the relations that tie them together, or the
 // inventory of every physical device.
-export type EquipmentTab = 'devices' | 'relations' | 'inventory'
+export type EquipmentTab = EquipmentSetupSection
 
 // Read-only view of the device runtime used to resolve roles, satisfied by the state and its snapshots.
 export interface DeviceView {
@@ -96,26 +93,25 @@ export function summaryKey(device: Pick<DeviceSummary, 'connectionId' | 'id'>): 
 }
 
 // Device runtime of the tab.
-export const deviceState = proxy<DeviceState>({ watched: [], devices: [], loading: false, pending: {}, errors: {}, open: false, tab: 'devices' })
+export const deviceState = proxy<DeviceState>({ watched: [], devices: [], loading: false, pending: {}, errors: {} })
 
-// Opens the Equipment Setup modal on a tab, the devices by default.
-export function openEquipmentSetup(state: Pick<DeviceState, 'open' | 'tab'>, tab: EquipmentTab = 'devices') {
-	state.tab = tab
-	state.open = true
+// Opens the Equipment Setup, the Setup tab of Equipment, on a section, the devices by default. It only navigates.
+export function openEquipmentSetup(section: EquipmentTab = 'devices') {
+	navigate(routeState, { workspace: 'equipment', tab: 'setup', section })
 }
 
-// Opens the Equipment Setup modal on its Inventory tab, showing an equipment, or the list alone when id is undefined.
-export function openInventory(state: Pick<DeviceState, 'open' | 'tab' | 'inventoryItem'>, id?: string) {
+// Opens the Equipment Setup on its Inventory, showing an equipment, or the list alone when id is undefined.
+export function openInventory(state: Pick<DeviceState, 'inventoryItem'>, id?: string) {
 	if (id === undefined) delete state.inventoryItem
 	else state.inventoryItem = { kind: 'equipment', id }
-	openEquipmentSetup(state, 'inventory')
+	openEquipmentSetup('inventory')
 }
 
-// Opens the Equipment Setup modal on its Inventory tab, showing the form of a new equipment for a physical device, or for
-// the first device linked to no equipment when device is undefined.
-export function openNewEquipment(state: Pick<DeviceState, 'open' | 'tab' | 'inventoryItem'>, device?: PhysicalDevice) {
+// Opens the Equipment Setup on its Inventory, showing the form of a new equipment for a physical device, or for the
+// first device linked to no equipment when device is undefined.
+export function openNewEquipment(state: Pick<DeviceState, 'inventoryItem'>, device?: PhysicalDevice) {
 	state.inventoryItem = device === undefined ? { kind: 'new' } : { kind: 'new', device: { connectionId: device.connectionId, hardwareId: device.hardwareId } }
-	openEquipmentSetup(state, 'inventory')
+	openEquipmentSetup('inventory')
 }
 
 // Operational state of a role, as shown to the user. connectionClosed is an equipment no open connection of the profile

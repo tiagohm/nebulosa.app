@@ -45,7 +45,7 @@ export function MountRemoteControl() {
 	const identity = deviceIdentity(device)
 
 	return (
-		<WorkspaceLayout workspace="tools" title="Mount Remote Control">
+		<WorkspaceLayout workspace="equipment" title="Mount Remote Control">
 			<div className="h-full overflow-y-auto bg-base-000">
 				<div className="mx-auto flex max-w-5xl flex-col gap-4 p-4">
 					<div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm leading-5">

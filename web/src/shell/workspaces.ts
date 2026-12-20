@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import { EquipmentControlPage } from '../equipment-control/EquipmentControlPage'
+import { EquipmentWorkspace } from '../equipment-control/EquipmentWorkspace'
 import { CaptureWorkspace } from '../images/CaptureWorkspace'
 import { SequencerWorkspace } from '../sequencer/SequencerWorkspace'
 import { SkyWorkspace } from '../sky/SkyWorkspace'
@@ -41,7 +41,7 @@ const DEFINITIONS: Readonly<Record<WorkspaceId, Omit<WorkspaceDefinition, 'id' |
 	sky: { icon: 'sky', group: 'plan', component: SkyWorkspace },
 	planner: { icon: 'compass', group: 'plan', component: TabbedWorkspace },
 	sequencer: { icon: 'sequencer', group: 'plan', component: SequencerWorkspace },
-	equipment: { icon: 'mount', group: 'prepare', component: EquipmentControlPage },
+	equipment: { icon: 'mount', group: 'prepare', component: EquipmentWorkspace },
 	tonight: { icon: 'moon', group: 'observe', component: TonightWorkspace },
 	capture: { icon: 'camera', group: 'observe', component: CaptureWorkspace },
 	darkroom: { icon: 'stack', group: 'review', component: TabbedWorkspace },

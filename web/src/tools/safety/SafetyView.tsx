@@ -102,7 +102,7 @@ export function SafetyView() {
 	const panel = <SafetyPanel safety={safety} policy={policy} />
 
 	return (
-		<WorkspaceLayout workspace="tools" title="Safety" actions={actions} panel={{ title: 'Safety Policy', content: panel }}>
+		<WorkspaceLayout workspace="equipment" title="Safety" actions={actions} panel={{ title: 'Safety Policy', content: panel }}>
 			<div className="h-full overflow-y-auto bg-base-000">
 				<div className="mx-auto flex max-w-5xl flex-col gap-5 p-4">
 					{restoring && (

@@ -37,7 +37,7 @@ import { type CameraIdentity, POINTING_MODEL_MAXIMUM_POINTS, POINTING_MODEL_MINI
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { panelActionReason } from '../shell/panelActionLayout'
 import { PanelActions } from '../shell/PanelActions'
-import { navigate, routeState } from '../shell/route'
+import { navigate, routeState, toolRoute } from '../shell/route'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
@@ -54,10 +54,10 @@ import { SessionStateText } from './SessionStateText'
 
 // Contextual panel sections of the Pointing Model Builder, a camera operation of the Capture camera tabs. The session
 // leads: its state and counts, why a start is blocked with the way to fix it, and, once a session ended with samples no
-// fit measured yet, that Tools → Mount Pointing Model fits them; then what the latest fit measured, once there is one;
+// fit measured yet, that Equipment → Observatory → Mount Pointing Model fits them; then what the latest fit measured, once there is one;
 // then the sky the session samples with its previewed plan; then the camera,
 // plate solving, and equipment, collapsed with a summary. It builds samples and never touches a model: fitting options,
-// revisions, and activation belong to Tools → Mount Pointing Model. The exposure time is this form's; every other camera
+// revisions, and activation belong to Equipment → Observatory → Mount Pointing Model. The exposure time is this form's; every other camera
 // setting is that of the solve frames (Camera Acquisition's, with the fields the role overrides), and the solver only in the viewer → Plate Solver, both linked from here.
 // The forms are the camera's, kept in the profile, and stay locked showing the values applied while a session runs; the
 // session is the server's, shown here whichever tab started it, and keeps running when the panel unmounts. The commands
@@ -183,7 +183,7 @@ export function PointingModelBuilderSections({ device, availability, role, mount
 				{session && <SessionState session={session} />}
 				{unfitted && (
 					<Notice>
-						{unfitted.acceptedCount === 1 ? 'The sample is' : `The ${formatCount(unfitted.acceptedCount)} samples are`} kept in {unfitted.label}. Fit them in Tools → Mount Pointing Model to measure the model; Verify on the Sky follows once the fit passes.
+						{unfitted.acceptedCount === 1 ? 'The sample is' : `The ${formatCount(unfitted.acceptedCount)} samples are`} kept in {unfitted.label}. Fit them in Equipment → Observatory → Mount Pointing Model to measure the model; Verify on the Sky follows once the fit passes.
 					</Notice>
 				)}
 				{!running && unknownType && <Checkbox label="This mount is equatorial" checked={confirmed} onChange={setConfirmed} />}
@@ -313,10 +313,10 @@ export function PointingModelBuilderSections({ device, availability, role, mount
 	)
 }
 
-// Shows a model in Tools → Mount Pointing Model, where it is fitted and activated.
+// Shows a model in Equipment → Observatory → Mount Pointing Model, where it is fitted and activated.
 function openModel(modelId: string) {
 	selectPointingModel(mountPointingRuntime, modelId)
-	navigate(routeState, { workspace: 'tools', tool: 'mount-pointing-model' })
+	navigate(routeState, toolRoute('mount-pointing-model'))
 }
 
 // Returns what Start does to the mount, for its confirmation: the exact points of a previewed plan, or about the count of

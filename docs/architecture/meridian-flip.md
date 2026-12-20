@@ -2,7 +2,7 @@
 
 Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
-The Meridian Flip tool of the Rig & Observatory group shows the server's monitor and executor for the mount of the active profile's Equipment Setup.
+The Meridian Flip tool of the Observatory tab of Equipment shows the server's monitor and executor for the mount of the active profile's Equipment Setup.
 It reads where the passage stands, enables the monitor, and checks, arms, or runs a flip with the settings it will use.
 It lives in `web/src/tools/meridianflip/`, over `api/src/meridianflip.ts` and `api/src/meridianflipexecutor.ts`.
 
@@ -13,7 +13,7 @@ The operator needs one place to see, from across the room, how far the target is
 ## Relations
 
 - Mirrors the [Meridian Flip Monitor](meridian-flip-monitor.md) and the [Meridian Flip Executor](meridian-flip-executor.md); the status bar also shows the monitor (see [UI Structure](ui-and-layout.md)).
-- Hosted by the Tools workspace; like [Mount Remote Control](mount-remote-control.md) it chooses no mount and offers the Equipment Setup without one.
+- Hosted by Equipment, in its Observatory tab; like [Mount Remote Control](mount-remote-control.md) it chooses no mount and offers the Equipment Setup without one.
 - Builds its requests from the Equipment Setup and the main camera's Target Centering, plate solving, exposure, star detection, and Auto Focus forms the profile keeps, and opens those camera tools on the camera tab in Capture.
 - Remembers the flip window and policy in the profile, per mount.
 - Notices when the site the mount reports differs from the active [observing site](observing-sites-and-time-zones.md), and points to Equipment Control to send it.

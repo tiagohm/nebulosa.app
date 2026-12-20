@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { proxy } from 'valtio'
-import { DEFAULT_ROUTE, navigate, openWorkspace, parseRoute, redirect, type RouteState, routePath, setLeaveGuard, shownTool, TOOL_IDS, toolRoute, WORKSPACE_TABS } from './route'
+import { DEFAULT_ROUTE, equipmentTab, navigate, OBSERVATORY_TOOLS, openWorkspace, parseRoute, redirect, type RouteState, routePath, setLeaveGuard, shownTool, TOOL_IDS, toolRoute, WORKSPACE_TABS } from './route'
 
 function newState(): RouteState {
 	return proxy<RouteState>({ route: DEFAULT_ROUTE, lastPlaces: {} })
@@ -16,12 +16,12 @@ describe('parse', () => {
 	test('reads workspaces and tools', () => {
 		expect(parseRoute('/capture')).toEqual({ workspace: 'capture' })
 		expect(parseRoute('/tools/')).toEqual({ workspace: 'tools' })
-		expect(parseRoute('/tools/alpaca-server')).toEqual({ workspace: 'tools', tool: 'alpaca-server' })
+		expect(parseRoute('/tools/spice-kernel-library')).toEqual({ workspace: 'tools', tool: 'spice-kernel-library' })
 		expect(parseRoute('/tools/bogus')).toEqual({ workspace: 'tools' })
 		expect(parseRoute('/equipment')).toEqual({ workspace: 'equipment' })
-		expect(parseRoute('/equipment/abc123/extra')).toEqual({ workspace: 'equipment', device: 'abc123' })
+		expect(parseRoute('/equipment/devices/abc123/extra')).toEqual({ workspace: 'equipment', tab: 'devices', device: 'abc123' })
 		expect(routePath({ workspace: 'equipment' })).toBe('/equipment')
-		expect(routePath({ workspace: 'equipment', device: 'abc123' })).toBe('/equipment/abc123')
+		expect(routePath({ workspace: 'equipment', device: 'abc123' })).toBe('/equipment/devices/abc123')
 	})
 
 	test('reads the tabs of Planner and what each names, and writes them back', () => {
@@ -98,18 +98,47 @@ describe('parse', () => {
 		expect(routePath({ workspace: 'tools', tool: 'astronomical-time-converter', eclipse: '1786556760000' })).toBe('/tools/astronomical-time-converter')
 	})
 
+	test('Equipment names its tab, and what the tab shows', () => {
+		expect(parseRoute('/equipment/devices')).toEqual({ workspace: 'equipment', tab: 'devices' })
+		expect(parseRoute('/equipment/setup')).toEqual({ workspace: 'equipment', tab: 'setup' })
+		expect(parseRoute('/equipment/setup/inventory/extra')).toEqual({ workspace: 'equipment', tab: 'setup', section: 'inventory' })
+		expect(parseRoute('/equipment/setup/bogus')).toEqual({ workspace: 'equipment', tab: 'setup' })
+		expect(parseRoute('/equipment/observatory')).toEqual({ workspace: 'equipment', tab: 'observatory' })
+		expect(parseRoute('/equipment/observatory/remote-control')).toEqual({ workspace: 'equipment', tab: 'observatory', tool: 'mount-remote-control' })
+		expect(parseRoute('/equipment/observatory/bogus')).toEqual({ workspace: 'equipment', tab: 'observatory' })
+		expect(parseRoute('/equipment/bogus')).toEqual({ workspace: 'equipment' })
+		expect(routePath({ workspace: 'equipment', tab: 'observatory' })).toBe('/equipment/observatory/safety')
+		expect(routePath({ workspace: 'equipment', tab: 'setup', section: 'devices' })).toBe('/equipment/setup')
+	})
+
+	test('a route of Equipment without a tab shows the tab of what it names', () => {
+		expect(equipmentTab({ workspace: 'equipment' })).toBe('overview')
+		expect(equipmentTab({ workspace: 'equipment', device: 'abc123' })).toBe('devices')
+		expect(equipmentTab({ workspace: 'equipment', section: 'relations' })).toBe('setup')
+		expect(equipmentTab({ workspace: 'equipment', tool: 'safety' })).toBe('observatory')
+		expect(routePath({ workspace: 'equipment', device: 'abc123' })).toBe('/equipment/devices/abc123')
+	})
+
+	test('the tools of the observatory are routes of Equipment, never of Tools', () => {
+		for (const { tool, slug } of OBSERVATORY_TOOLS) {
+			expect(toolRoute(tool)).toEqual({ workspace: 'equipment', tab: 'observatory', tool })
+			expect(routePath(toolRoute(tool))).toBe(`/equipment/observatory/${slug}`)
+			expect(parseRoute(`/tools/${tool}`)).toEqual({ workspace: 'tools' })
+		}
+	})
+
 	test('reads the INDI properties view of a device', () => {
-		expect(parseRoute('/equipment/abc123/indi')).toEqual({ workspace: 'equipment', device: 'abc123', view: 'indi' })
-		expect(parseRoute('/equipment/abc123/indi/extra')).toEqual({ workspace: 'equipment', device: 'abc123', view: 'indi' })
-		expect(parseRoute('/equipment/abc123/other')).toEqual({ workspace: 'equipment', device: 'abc123' })
-		expect(routePath({ workspace: 'equipment', device: 'abc123', view: 'indi' })).toBe('/equipment/abc123/indi')
+		expect(parseRoute('/equipment/devices/abc123/indi')).toEqual({ workspace: 'equipment', tab: 'devices', device: 'abc123', view: 'indi' })
+		expect(parseRoute('/equipment/devices/abc123/indi/extra')).toEqual({ workspace: 'equipment', tab: 'devices', device: 'abc123', view: 'indi' })
+		expect(parseRoute('/equipment/devices/abc123/other')).toEqual({ workspace: 'equipment', tab: 'devices', device: 'abc123' })
+		expect(routePath({ workspace: 'equipment', device: 'abc123', view: 'indi' })).toBe('/equipment/devices/abc123/indi')
 	})
 
 	test('reads the INDI messages view of a device', () => {
-		expect(parseRoute('/equipment/abc123/messages')).toEqual({ workspace: 'equipment', device: 'abc123', view: 'messages' })
-		expect(parseRoute('/equipment/abc123/messages/extra')).toEqual({ workspace: 'equipment', device: 'abc123', view: 'messages' })
-		expect(parseRoute('/equipment/abc123/Messages')).toEqual({ workspace: 'equipment', device: 'abc123' })
-		expect(routePath({ workspace: 'equipment', device: 'abc123', view: 'messages' })).toBe('/equipment/abc123/messages')
+		expect(parseRoute('/equipment/devices/abc123/messages')).toEqual({ workspace: 'equipment', tab: 'devices', device: 'abc123', view: 'messages' })
+		expect(parseRoute('/equipment/devices/abc123/messages/extra')).toEqual({ workspace: 'equipment', tab: 'devices', device: 'abc123', view: 'messages' })
+		expect(parseRoute('/equipment/devices/abc123/Messages')).toEqual({ workspace: 'equipment', tab: 'devices', device: 'abc123' })
+		expect(routePath({ workspace: 'equipment', device: 'abc123', view: 'messages' })).toBe('/equipment/devices/abc123/messages')
 	})
 
 	test('reads the Settings page, its section, and its external program', () => {
@@ -184,9 +213,15 @@ describe('parse', () => {
 			'/planner/weather',
 			'/darkroom/nights',
 			'/darkroom/stacking/p1/quality',
-			'/equipment/abc123',
-			'/equipment/abc123/indi',
-			'/equipment/abc123/messages',
+			'/equipment/devices',
+			'/equipment/devices/abc123',
+			'/equipment/devices/abc123/indi',
+			'/equipment/devices/abc123/messages',
+			'/equipment/setup',
+			'/equipment/setup/relations',
+			'/equipment/setup/inventory',
+			'/equipment/observatory/safety',
+			'/equipment/observatory/pointing-model',
 			'/about',
 		])
 			expect(routePath(parseRoute(path))).toBe(path)
@@ -268,10 +303,10 @@ describe('navigate', () => {
 		const history = fakeHistory()
 
 		openWorkspace(state, 'tools', history)
-		navigate(state, { workspace: 'tools', tool: 'meridian-flip' }, history)
+		navigate(state, { workspace: 'tools', tool: 'calculator' }, history)
 		openWorkspace(state, 'capture', history)
 		openWorkspace(state, 'tools', history)
-		expect(state.route).toEqual({ workspace: 'tools', tool: 'meridian-flip' })
+		expect(state.route).toEqual({ workspace: 'tools', tool: 'calculator' })
 
 		openWorkspace(state, 'tools', history)
 		expect(state.route).toEqual({ workspace: 'tools' })
@@ -279,7 +314,7 @@ describe('navigate', () => {
 		openWorkspace(state, 'sky', history)
 		openWorkspace(state, 'tools', history)
 		expect(state.route).toEqual({ workspace: 'tools' })
-		expect(history.paths).toEqual(['/tools', '/tools/meridian-flip', '/capture', '/tools/meridian-flip', '/tools', '/sky', '/tools'])
+		expect(history.paths).toEqual(['/tools', '/tools/calculator', '/capture', '/tools/calculator', '/tools', '/sky', '/tools'])
 	})
 
 	test('the rail reopens the last tab of Planner and of Darkroom, and the first tab when pressed inside', () => {
@@ -309,14 +344,14 @@ describe('navigate', () => {
 		openWorkspace(state, 'equipment', history)
 
 		expect(state.route).toEqual({ workspace: 'equipment' })
-		expect(history.paths).toEqual(['/equipment/abc123', '/sky', '/equipment'])
+		expect(history.paths).toEqual(['/equipment/devices/abc123', '/sky', '/equipment'])
 	})
 
 	test('a redirected Tools route is the place the rail reopens', () => {
 		const state = newState()
 		const history = fakeHistory()
 
-		navigate(state, { workspace: 'tools', tool: 'alpaca-server' }, history)
+		navigate(state, { workspace: 'tools', tool: 'spice-kernel-library' }, history)
 		redirect(state, { workspace: 'tools' }, history)
 		openWorkspace(state, 'sky', history)
 		openWorkspace(state, 'tools', history)

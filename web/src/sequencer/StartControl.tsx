@@ -10,7 +10,7 @@ import { useActiveSite, useActiveTimeZone } from '../location/useLocation'
 import { activeProfile, activeSetup, profileState } from '../profile/profile'
 import { type PanelAction, panelActionReason } from '../shell/panelActionLayout'
 import { PanelActions } from '../shell/PanelActions'
-import { navigate, routeState } from '../shell/route'
+import { navigate, routeState, toolRoute } from '../shell/route'
 import { safetyState } from '../tools/safety/safety'
 import { Alert } from '../ui/Alert'
 import { Button } from '../ui/Button'
@@ -109,7 +109,6 @@ export function StartControl({ detail, saving, onShowTarget, onShowSection, onWa
 	const site = useActiveSite()
 	const watched = useWatchedDevices()
 	const control = useSnapshot(controlRuntime)
-	const { open: setupOpen } = useSnapshot(deviceState)
 	const { arms } = useSnapshot(safetyState)
 	const { windows } = useSnapshot(sequencerState)
 	const zone = useActiveTimeZone()
@@ -121,7 +120,6 @@ export function StartControl({ detail, saving, onShowTarget, onShowSection, onWa
 	// Whether the checks are shown under the badge.
 	const [open, setOpen] = useState(false)
 	const root = useRef<HTMLDivElement>(null)
-	const setupWasOpen = useRef(setupOpen)
 	// Why the plan cannot be checked nor started, in words; absent when it can.
 	const blocked = !site ? 'Choose an observing site first' : saving ? 'The last edit of the plan is being saved' : undefined
 	// What a check depends on beyond the plan: which devices are connected, whether the mount is parked, whether the dome or
@@ -214,12 +212,6 @@ export function StartControl({ detail, saving, onShowTarget, onShowSection, onWa
 		void validate()
 	}, [acknowledged])
 
-	// Validates again once the Equipment Setup closes, where most remedies are made.
-	useEffect(() => {
-		if (setupWasOpen.current && !setupOpen && !blocked) void validate()
-		setupWasOpen.current = setupOpen
-	}, [setupOpen])
-
 	// Validates again when the tab is seen again and every few minutes, since time alone changes what a report finds.
 	useEffect(() => {
 		const seen = () => document.visibilityState === 'visible' && validateRef.current?.()
@@ -251,17 +243,17 @@ export function StartControl({ detail, saving, onShowTarget, onShowSection, onWa
 	function remedyActions(issue: SequencerIssue): readonly RemedyAction[] {
 		const mount = roleDevice(activeSetup(profile), 'MOUNT', watched)
 		const openMount = mount ? [{ label: 'Open the mount', run: () => navigate(routeState, { workspace: 'equipment', device: mount.id }) }] : []
-		const openSafety = { label: 'Open Safety', run: () => navigate(routeState, { workspace: 'tools', tool: 'safety' }) }
+		const openSafety = { label: 'Open Safety', run: () => navigate(routeState, toolRoute('safety')) }
 
 		switch (issue.code) {
 			case 'stale':
 				return [{ label: 'Check again', run: () => void validate(), stays: true }]
 			case 'roleMissing':
-				return [...(disconnectedOnly ? [{ label: 'Connect them', run: () => void switchSetup(deviceState, activeSetup(profile), true), stays: true }] : []), { label: 'Open the Equipment Setup', run: () => openEquipmentSetup(deviceState) }]
+				return [...(disconnectedOnly ? [{ label: 'Connect them', run: () => void switchSetup(deviceState, activeSetup(profile), true), stays: true }] : []), { label: 'Open the Equipment Setup', run: () => openEquipmentSetup() }]
 			case 'noTemperatureSource':
 			case 'filtersWithoutOffsets':
 			case 'noMainFocalLength':
-				return [{ label: 'Open the Equipment Setup', run: () => openEquipmentSetup(deviceState, 'relations') }]
+				return [{ label: 'Open the Equipment Setup', run: () => openEquipmentSetup('relations') }]
 			case 'siteMismatch':
 				return openMount
 			case 'mountParked':
@@ -288,7 +280,7 @@ export function StartControl({ detail, saving, onShowTarget, onShowSection, onWa
 				return [...(wait === undefined ? [] : waitActions(wait, `, at least ${SAFE_WAIT_STEP / 60_000} min after it reads safe`)), openSafety]
 			}
 			case 'flipMonitorDisabled':
-				return [{ label: 'Open Meridian Flip', run: () => navigate(routeState, { workspace: 'tools', tool: 'meridian-flip' }) }]
+				return [{ label: 'Open Meridian Flip', run: () => navigate(routeState, toolRoute('meridian-flip')) }]
 			case 'solverUnusable':
 				return [{ label: 'Open the quad indexes', run: () => navigate(routeState, { workspace: 'settings', section: 'external-tools', tool: 'nebulosa' }) }]
 			case 'nothingToDo':

@@ -26,7 +26,7 @@ import { Icon } from '../../ui/Icon'
 import { LinkButton } from '../../ui/LinkButton'
 import { SectionHeading } from '../../ui/SectionHeading'
 import { useNow } from '../../useNow'
-import { navigate, routeState } from '../route'
+import { navigate, routeState, toolRoute } from '../route'
 import { astronomicalClockRuntime, clockApproximate, clockFreshness, clockReadingText, liveClock } from './astronomicalclock'
 import { useMonotonicNow } from './AstronomicalClockChip'
 import { type PanelPlacement, panelStyle, useBarPopover } from './popover'
@@ -168,13 +168,13 @@ function StatusDetailsPanel({ ref, placement, warnings, onClose }: StatusDetails
 
 	// Opens the Meridian Flip Monitor tool.
 	function openMeridianFlip() {
-		navigate(routeState, { workspace: 'tools', tool: 'meridian-flip' })
+		navigate(routeState, toolRoute('meridian-flip'))
 		onClose()
 	}
 
 	// Opens the Mount Remote Control tool.
 	function openRemoteControl() {
-		navigate(routeState, { workspace: 'tools', tool: 'mount-remote-control' })
+		navigate(routeState, toolRoute('mount-remote-control'))
 		onClose()
 	}
 
@@ -337,7 +337,7 @@ function EquipmentSection({ devices, online, onNavigate, capture }: EquipmentSec
 
 	// Opens the Equipment Setup of the profile.
 	function openSetup() {
-		openEquipmentSetup(deviceState)
+		openEquipmentSetup()
 		onNavigate()
 	}
 

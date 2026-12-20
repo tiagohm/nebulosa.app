@@ -57,7 +57,7 @@ Rules of the workspace:
 ## Tools
 
 - Responsibility: standalone utilities that need no camera or document and that no other destination owns ([Tools Integration](tools-integration.md)).
-- Features: [Calculator](calculator.md), [Astronomical Time Converter](astronomical-time-converter.md), [Solar Eclipse Map](solar-eclipse-map.md), [Lunar Eclipse Map](lunar-eclipse-map.md), [Close Approaches](close-approaches.md), [Minor Body Finder](minor-body-finder.md), [Orbital Mechanics Explorer](orbital-mechanics-explorer.md), [Meridian Flip](meridian-flip.md), [Safety](safety.md), [Jupiter Observing Planner](jupiter-observing-planner.md), [Saturn Observing Planner](saturn-observing-planner.md), [Planet Observing Planner](planet-observing-planner.md), [Planetary Events](planetary-events.md), [Meteor Showers](meteor-showers.md), [Artificial Satellites](artificial-satellites.md), [Mount Remote Control](mount-remote-control.md), Mount Pointing Model ([Mount Pointing Model](mount-pointing-model.md)), [Observatory Cameras](observatory-cameras.md), [SPICE Kernel Library](spice-kernel-library.md); Alpaca Server planned.
+- Features: [Calculator](calculator.md), [Astronomical Time Converter](astronomical-time-converter.md), [Solar Eclipse Map](solar-eclipse-map.md), [Lunar Eclipse Map](lunar-eclipse-map.md), [Close Approaches](close-approaches.md), [Minor Body Finder](minor-body-finder.md), [Orbital Mechanics Explorer](orbital-mechanics-explorer.md), [Jupiter Observing Planner](jupiter-observing-planner.md), [Saturn Observing Planner](saturn-observing-planner.md), [Planet Observing Planner](planet-observing-planner.md), [Planetary Events](planetary-events.md), [Meteor Showers](meteor-showers.md), [Artificial Satellites](artificial-satellites.md), [SPICE Kernel Library](spice-kernel-library.md).
 - Registry: `TOOL_DEFINITIONS` and `TOOL_GROUPS` (`web/src/tools/tools.ts`).
 
 ## Sequencer
@@ -74,9 +74,9 @@ Rules of the workspace:
 
 ## Equipment
 
-- Responsibility: preparing the rig: manual control of every device of the profile's open connections ([Equipment Control](equipment-control.md)), with the ways to the Equipment Setup and Connections in its header.
+- Responsibility: preparing the rig: is it ready, and how is it set up. Its page header has four tabs: Overview, the readiness of the rig and the devices of its roles; Devices, the manual control of every device of the profile's open connections ([Equipment Control](equipment-control.md)); Setup, the Equipment Setup of the active profile ([Equipment Identity](equipment-identity.md)), a page whose primary action is Connect all; and Observatory, the tools that guard, follow, serve, and correct the rig, as a list and the view of the one chosen: [Safety](safety.md), [Meridian Flip](meridian-flip.md), [Mount Remote Control](mount-remote-control.md), the [Mount Pointing Model](mount-pointing-model.md), the [Observatory Cameras](observatory-cameras.md), and the planned Alpaca Server.
 - Features: the controls of each managed device type, among them [Camera Cooling](camera-cooling.md), the [INDI Properties](indi-properties.md) of every device the INDI server reports, managed or not, and the [INDI Messages](indi-messages.md) of its drivers.
-- Registry: the `equipment` entry of `WORKSPACE_IDS`, and `CONTROLS` (`web/src/equipment-control/DeviceDetail.tsx`).
+- Registry: `EQUIPMENT_TABS` and `OBSERVATORY_TOOLS` (`web/src/shell/route.ts`), over `TOOL_DEFINITIONS`, and `CONTROLS` (`web/src/equipment-control/DeviceDetail.tsx`).
 
 ## Settings
 

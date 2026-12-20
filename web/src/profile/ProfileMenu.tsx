@@ -45,7 +45,7 @@ export function ProfileMenu() {
 				))}
 				<li className="mx-2 my-1 h-px bg-line-100" />
 				<MenuItem onSelect={() => (profileState.open = true)}>Manage Profiles</MenuItem>
-				<MenuItem onSelect={() => openEquipmentSetup(deviceState)}>Equipment Setup</MenuItem>
+				<MenuItem onSelect={() => openEquipmentSetup()}>Equipment Setup</MenuItem>
 			</Menu>
 		</NavigationMenu>
 	)

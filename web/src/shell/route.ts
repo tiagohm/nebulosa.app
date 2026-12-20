@@ -2,10 +2,11 @@ import { proxy } from 'valtio'
 
 // Navigation state of the tab: the destination shown and, within it, the tool, the plan, or the device shown. The URL
 // path is the source of truth, so each tab navigates independently and a reload reopens the same context.
-// Paths are /sky, /sequencer, /sequencer/<plan id>, /sequencer/<plan id>/<tab>, /tonight, /tonight/<run id>, /capture, /capture/<camera id>, the Equipment Control page
-// /equipment,
-// /equipment/<device id>, /equipment/<device id>/indi for the INDI properties of the device, and
-// /equipment/<device id>/messages for the messages its INDI driver sent, the tabs of Planner /planner/targets,
+// Paths are /sky, /sequencer, /sequencer/<plan id>, /sequencer/<plan id>/<tab>, /tonight, /tonight/<run id>, /capture, /capture/<camera id>, the tabs of Equipment: its overview
+// /equipment, its devices /equipment/devices, /equipment/devices/<device id>, /equipment/devices/<device id>/indi for the
+// INDI properties of the device, and /equipment/devices/<device id>/messages for the messages its INDI driver sent, the
+// Equipment Setup /equipment/setup, /equipment/setup/relations, and /equipment/setup/inventory, and the tools of the
+// observatory /equipment/observatory/<tool>, the tabs of Planner /planner/targets,
 // /planner/targets/<plan id>, /planner/framing, /planner/framing/<framing id>, and /planner/weather, the tabs of Darkroom
 // /darkroom/nights, /darkroom/nights/<night>, /darkroom/campaigns, /darkroom/campaigns/<campaign id>,
 // /darkroom/calibration, /darkroom/calibration/<group id>, /darkroom/stacking,
@@ -99,10 +100,23 @@ export const WORKSPACE_TABS = {
 // Identifier of a destination with tabs.
 export type TabbedWorkspaceId = keyof typeof WORKSPACE_TABS
 
-// Tools shown as the tabs of Planner and of Darkroom, and the tools left in the catalog of Tools.
+// Tools of the Observatory tab of Equipment, in list order: what guards, follows, serves, and corrects the rig. A tool
+// listed here is owned by Equipment and is not in the Tools catalog.
+export const OBSERVATORY_TOOLS = [
+	{ tool: 'safety', slug: 'safety', label: 'Safety' },
+	{ tool: 'meridian-flip', slug: 'meridian-flip', label: 'Meridian Flip' },
+	{ tool: 'mount-remote-control', slug: 'remote-control', label: 'Remote Control' },
+	{ tool: 'mount-pointing-model', slug: 'pointing-model', label: 'Pointing Model' },
+	{ tool: 'observatory-cameras', slug: 'cameras', label: 'Cameras' },
+	{ tool: 'alpaca-server', slug: 'alpaca-server', label: 'Alpaca Server' },
+] as const satisfies readonly WorkspaceTab[]
+
+// Tools shown as the tabs of Planner and of Darkroom, those of the Observatory tab of Equipment, and the tools left in
+// the catalog of Tools.
 export type PlannerToolId = (typeof WORKSPACE_TABS)['planner'][number]['tool']
 export type DarkroomToolId = (typeof WORKSPACE_TABS)['darkroom'][number]['tool']
-export type CatalogToolId = Exclude<ToolId, PlannerToolId | DarkroomToolId>
+export type ObservatoryToolId = (typeof OBSERVATORY_TOOLS)[number]['tool']
+export type CatalogToolId = Exclude<ToolId, PlannerToolId | DarkroomToolId | ObservatoryToolId>
 
 // What a tool route may name besides its tool, each read by the one tool it belongs to and ignored by every other.
 export interface ToolParameters {
@@ -156,7 +170,7 @@ const TOOL_PARAMETERS: Readonly<Partial<Record<ToolId, keyof ToolParameters>>> =
 	calculator: 'calculator',
 }
 
-// View of a device in the Equipment Control page besides its controls: its INDI properties, or the messages its INDI
+// View of a device in the Devices tab of Equipment besides its controls: its INDI properties, or the messages its INDI
 // driver sent.
 export type EquipmentView = 'indi' | 'messages'
 
@@ -165,15 +179,48 @@ function isEquipmentView(value: string): value is EquipmentView {
 	return value === 'indi' || value === 'messages'
 }
 
-// Location in Equipment, the Equipment Control page: the device shown, if any, and its view. It lists the devices of the
-// active profile's connections only.
+// Tabs of Equipment, in the order of its page header: whether the rig is ready, the manual control of its devices, how
+// it is set up, and the tools of the observatory. Also the second path segment of its routes, but for the overview.
+export const EQUIPMENT_TABS = ['overview', 'devices', 'setup', 'observatory'] as const
+
+// Identifier of a tab of Equipment.
+export type EquipmentTabId = (typeof EQUIPMENT_TABS)[number]
+
+// Name of each tab of Equipment in its page header.
+export const EQUIPMENT_TAB_LABELS: Readonly<Record<EquipmentTabId, string>> = { overview: 'Overview', devices: 'Devices', setup: 'Setup', observatory: 'Observatory' }
+
+// Sections of the Setup tab of Equipment, in display order: the devices assigned to the roles, the relations that tie them
+// together, and the inventory of every physical device. Also the third path segment of its route, but for the first.
+export const EQUIPMENT_SETUP_SECTIONS = ['devices', 'relations', 'inventory'] as const
+
+// Identifier of a section of the Setup tab of Equipment.
+export type EquipmentSetupSection = (typeof EQUIPMENT_SETUP_SECTIONS)[number]
+
+// Location in Equipment: the tab shown and, within it, the device and its view (Devices, which lists the devices of the
+// active profile's connections only), the section (Setup), or the tool (Observatory).
 export interface EquipmentRoute {
-	// Equipment Control page.
 	readonly workspace: 'equipment'
-	// Id of the device shown, on the active profile's connection; absent when none is selected.
+	// Tab shown; absent for the one the rest of the route implies (equipmentTab).
+	readonly tab?: EquipmentTabId
+	// Id of the device the Devices tab shows, on the active profile's connection; absent when none is selected.
 	readonly device?: string
 	// View of the device; absent for its controls.
 	readonly view?: EquipmentView
+	// Section the Setup tab shows; absent for the first one.
+	readonly section?: EquipmentSetupSection
+	// Tool the Observatory tab shows; absent for the first one.
+	readonly tool?: ObservatoryToolId
+}
+
+// Returns the tab an Equipment route shows: its own, else the one what it names belongs to (a device, a tool, a section),
+// else the overview.
+export function equipmentTab(route: EquipmentRoute): EquipmentTabId {
+	return route.tab ?? (route.device !== undefined ? 'devices' : route.tool !== undefined ? 'observatory' : route.section !== undefined ? 'setup' : 'overview')
+}
+
+// Returns the tool the Observatory tab shows for a route: its own, or the first one.
+export function observatoryTool(route: EquipmentRoute): ObservatoryToolId {
+	return route.tool ?? OBSERVATORY_TOOLS[0].tool
 }
 
 // Sections of the Settings page, in selector order; also the second path segment of a Settings route.
@@ -205,8 +252,8 @@ export interface AboutRoute {
 	readonly workspace: 'about'
 }
 
-// Location within the application: a workspace and, for Tools, the tool shown, the Equipment Control page and its
-// device, the Settings page and its external program, or the About page.
+// Location within the application: a workspace and, for Tools, the tool shown, the tab of Equipment and what it
+// shows, the Settings page and its external program, or the About page.
 // Tabs of a plan in the Sequencer, in the order of its page header; also the third path segment of its route.
 export const SEQUENCER_TABS = ['targets', 'night', 'settings', 'progress'] as const
 
@@ -277,13 +324,20 @@ function isDarkroomTool(tool: ToolId): tool is DarkroomToolId {
 	return WORKSPACE_TABS.darkroom.some((tab) => tab.tool === tool)
 }
 
+// Whether a tool is one of the Observatory tab of Equipment.
+function isObservatoryTool(tool: ToolId): tool is ObservatoryToolId {
+	return OBSERVATORY_TOOLS.some((tab) => tab.tool === tool)
+}
+
 // Whether a route is in a destination that shows tools.
 export function isToolsRoute(route: Route): route is ToolsRoute {
 	return route.workspace === 'tools' || route.workspace === 'planner' || route.workspace === 'darkroom'
 }
 
-// Returns the route of a tool under the destination that owns it, with what it names besides the tool.
-export function toolRoute(tool: ToolId, parameters: ToolParameters = {}): ToolsRoute {
+// Returns the route of a tool under the destination that owns it, with what it names besides the tool; a tool of the
+// observatory names nothing else.
+export function toolRoute(tool: ToolId, parameters: ToolParameters = {}): ToolsRoute | EquipmentRoute {
+	if (isObservatoryTool(tool)) return { workspace: 'equipment', tab: 'observatory', tool }
 	if (isPlannerTool(tool)) return { ...parameters, workspace: 'planner', tool }
 	if (isDarkroomTool(tool)) return { ...parameters, workspace: 'darkroom', tool }
 	return { ...parameters, workspace: 'tools', tool }
@@ -297,7 +351,7 @@ export function shownTool(route: ToolsRoute): ToolId | undefined {
 
 // Returns the route of a tool with what the path names after it: the parameter of the tool, and the step of Image
 // Stacking after its project.
-function withParameters(tool: ToolId, second: string, third: string): ToolsRoute {
+function withParameters(tool: ToolId, second: string, third: string): ToolsRoute | EquipmentRoute {
 	const parameter = TOOL_PARAMETERS[tool]
 	if (!parameter || !second) return toolRoute(tool)
 	return toolRoute(tool, { [parameter]: decodeURIComponent(second), ...(tool === 'image-stacking' && third && { stackingStep: third }) })
@@ -314,12 +368,28 @@ export function settingsSection(route: SettingsRoute): SettingsSectionId {
 }
 
 // Returns the route of a URL path. An unknown destination gives DEFAULT_ROUTE; an unknown tool opens the Tools catalog,
-// as does a tool another destination owns; an unknown tab of Planner or of Darkroom opens the first one; an unknown
+// as does a tool another destination owns; an unknown tab of Planner or of Darkroom opens the first one, as an unknown
+// tab of Equipment opens its overview, an unknown section of its Setup the first one, and an unknown tool of its
+// Observatory the first one; an unknown
 // Settings section opens the first one; extra segments are ignored, but for the program of External Tools, the service
 // of Online Services, the site of Observing Sites, and what a tool names after itself (TOOL_PARAMETERS).
 export function parseRoute(pathname: string): Route {
 	const [workspace = '', first = '', second = '', third = ''] = pathname.split('/').filter(Boolean)
-	if (workspace === 'equipment') return first ? (isEquipmentView(second) ? { workspace, device: first, view: second } : { workspace, device: first }) : { workspace }
+	if (workspace === 'equipment') {
+		if (first === 'devices') return second ? { workspace, tab: 'devices', device: decodeURIComponent(second), ...(isEquipmentView(third) && { view: third }) } : { workspace, tab: 'devices' }
+
+		if (first === 'setup') {
+			const section = EQUIPMENT_SETUP_SECTIONS.find((each) => each === second)
+			return { workspace, tab: 'setup', ...(section && { section }) }
+		}
+
+		if (first === 'observatory') {
+			const found = OBSERVATORY_TOOLS.find((each) => each.slug === second)
+			return { workspace, tab: 'observatory', ...(found && { tool: found.tool }) }
+		}
+
+		return { workspace }
+	}
 	if (workspace === 'settings') {
 		const section = isSettingsSectionId(first) ? first : SETTINGS_SECTION_IDS[0]
 		if (first === 'external-tools' && second) return { workspace, section, tool: second }
@@ -361,7 +431,13 @@ export function routePath(route: Route): string {
 	if (route.workspace === 'sequencer' && route.plan) return `/sequencer/${encodeURIComponent(route.plan)}${route.tab ? `/${route.tab}` : ''}`
 	if (route.workspace === 'tonight' && route.run) return `/tonight/${encodeURIComponent(route.run)}`
 	if (route.workspace === 'capture' && route.camera) return `/capture/${encodeURIComponent(route.camera)}`
-	if (route.workspace === 'equipment') return route.device ? `/equipment/${encodeURIComponent(route.device)}${route.view ? `/${route.view}` : ''}` : '/equipment'
+	if (route.workspace === 'equipment') {
+		const tab = equipmentTab(route)
+		if (tab === 'devices') return route.device ? `/equipment/devices/${encodeURIComponent(route.device)}${route.view ? `/${route.view}` : ''}` : '/equipment/devices'
+		if (tab === 'setup') return route.section && route.section !== EQUIPMENT_SETUP_SECTIONS[0] ? `/equipment/setup/${route.section}` : '/equipment/setup'
+		if (tab === 'observatory') return `/equipment/observatory/${OBSERVATORY_TOOLS.find((each) => each.tool === observatoryTool(route))!.slug}`
+		return '/equipment'
+	}
 	if (route.workspace === 'settings') {
 		const section = settingsSection(route)
 		if (section === 'external-tools' && route.tool) return `/settings/${section}/${encodeURIComponent(route.tool)}`

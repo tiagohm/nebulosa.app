@@ -12,7 +12,7 @@ import { openObservingSites } from '../../location/site'
 import { useActiveSite, useActiveTimeZone } from '../../location/useLocation'
 import { activeProfile, activeSetup, profileState } from '../../profile/profile'
 import { PanelSection } from '../../shell/ContextualPanel'
-import { navigate, routeState } from '../../shell/route'
+import { navigate, routeState, toolRoute } from '../../shell/route'
 import { formatDeclination, formatRightAscension } from '../../sky/format'
 import { horizontalOf } from '../../sky/mount'
 import { Actions } from '../../ui/Actions'
@@ -316,7 +316,7 @@ function TargetSection({ mount, deviceId, busy, observer }: TargetSectionProps) 
 			{!observer && (mount.canGoTo || mount.canFlip) && <Notice>Select an observing site in the top bar: a goto is refused below its horizon.</Notice>}
 			{(mount.canGoTo || mount.canFlip) && (
 				<Notice>
-					Flip only moves the mount. To flip at the meridian while pausing the capture and guiding around it, use the Executor of the <LinkButton onClick={() => navigate(routeState, { workspace: 'tools', tool: 'meridian-flip' })}>Meridian Flip tool</LinkButton>.
+					Flip only moves the mount. To flip at the meridian while pausing the capture and guiding around it, use the Executor of the <LinkButton onClick={() => navigate(routeState, toolRoute('meridian-flip'))}>Meridian Flip tool</LinkButton>.
 				</Notice>
 			)}
 		</PanelSection>

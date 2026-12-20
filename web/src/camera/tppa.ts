@@ -3,6 +3,7 @@ import { nanoid } from 'nanoid'
 import { DEG2RAD } from 'nebulosa/src/core/constants'
 import { arcmin } from 'nebulosa/src/math/units/angle'
 import { proxy } from 'valtio'
+import { mountReportsNoSite } from '../equipment-control/mountSite'
 import type { RoleAvailability } from '../equipment/availability'
 import { formatArcmin } from '../format'
 import { type ApiFetch, browserFetch, deviceUrl, jsonInit } from '../http'
@@ -153,7 +154,7 @@ export function tppaBlocker(camera: RoleAvailability, mount: RoleAvailability, s
 	if (mount.status !== 'ready') return mount.message
 	if (!state) return 'The mount state is not known yet.'
 	if (slewRate === undefined || !state.slewRates.some((rate) => rate.name === slewRate)) return 'Choose a slew rate.'
-	if (state.site.latitude === 0 && state.site.longitude === 0) return 'The mount reports no site; send it from Equipment.'
+	if (mountReportsNoSite(state)) return 'The mount reports no site; send it to the mount.'
 	if (state.parked || state.parking) return 'The mount is parked.'
 	if (!state.tracking && !state.canTracking) return 'The mount is not tracking and cannot start tracking.'
 	return undefined

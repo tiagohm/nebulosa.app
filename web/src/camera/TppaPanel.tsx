@@ -16,10 +16,8 @@ import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { panelActionReason } from '../shell/panelActionLayout'
 import { PanelActions } from '../shell/PanelActions'
 import { PanelGroupHeading, PanelState, type PanelStateTone } from '../shell/PanelAnatomy'
-import { navigate, routeState } from '../shell/route'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
-import { LinkButton } from '../ui/LinkButton'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
 import { Readout } from '../ui/Readout'
@@ -29,6 +27,7 @@ import { CameraAcquisitionSection } from './CameraAcquisitionSection'
 import { cameraKey } from './capture'
 import { ExposureTimeInput } from './ExposureTimeInput'
 import { FrameProgress } from './FrameProgress'
+import { MountBlockerLinks } from './MountBlockerLinks'
 import {
 	startTppa,
 	startTppaRefinement,
@@ -168,11 +167,7 @@ export function TppaSections({ device, availability, mount, settings: identity, 
 				{blocker && <Notice>{blocker}</Notice>}
 				{!running && <DarkFilterGuard wheel={wheel} />}
 				{!running && (mountAvailability.status === 'notSelected' || mountAvailability.status === 'unsupported') && <EquipmentSetupButton />}
-				{blockingMount && (
-					<LinkButton className="self-start text-xs" onClick={() => navigate(routeState, { workspace: 'equipment', device: blockingMount.id })}>
-						Open {blockingMount.name} in Equipment
-					</LinkButton>
-				)}
+				{blockingMount && <MountBlockerLinks mount={blockingMount} state={mountState} />}
 				{error && <Notice error>{formatSentence(error)}</Notice>}
 				{session && <SessionNotes session={session} />}
 			</CollapsibleSection>

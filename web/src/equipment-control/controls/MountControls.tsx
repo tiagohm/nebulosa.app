@@ -27,11 +27,13 @@ import { TextInput } from '../../ui/TextInput'
 import { controlRuntime, deviceStateOf, sendCommand, startCommand } from '../control'
 import { mountSiteDiffers } from '../mountSite'
 import { CollapsedSection, type InterfaceProps } from '../parts'
+import { SendSiteButton } from '../SendSiteButton'
 import { firstReason, useBusyReason } from '../useControl'
 
 // Controls of a mount: where it points, a coordinate to go to, flip to, or sync on, tracking and its rate, the
 // manual-motion speed, and park and home; then, collapsed, the commands that redefine its references (set home, set
-// park) and the site and clock it uses, opened by itself while its site is another place than the active one. Its
+// park) and the site and clock it uses, opened by itself while its site is another place than the active one, which the
+// warning beside its position also offers to send (SendSiteButton). Its
 // state and the stop of its motion are in the header of the device. Every value shown is the one the mount reports;
 // a command only says it was sent until the mount reports its effect. Manual motion stays in the Mount Nudge operation
 // of a Capture camera tab, reached from here.
@@ -115,7 +117,14 @@ export function MountControls({ device }: InterfaceProps) {
 					</>
 				)}
 				{mount.hasPierSide && <DataRow label="Pier side">{PIER_SIDE_LABELS[mount.pierSide]}</DataRow>}
-				{siteDiffers && observer && <Notice warning>The mount reports another site than {observer.name}, so it converts coordinates for another place. Send the active site to it in Configuration.</Notice>}
+				{siteDiffers && observer && (
+					<>
+						<Notice warning>The mount reports another site than {observer.name}, so it converts coordinates for another place.</Notice>
+						<Actions>
+							<SendSiteButton device={device} />
+						</Actions>
+					</>
+				)}
 				{horizontal ? (
 					<Notice>Altitude and azimuth are geometric, for the observing site of the profile.</Notice>
 				) : (
@@ -193,22 +202,7 @@ export function MountControls({ device }: InterfaceProps) {
 				<DataRow label="Site elevation">{formatElevation(mount.site.elevation)}</DataRow>
 				<DataRow label="Clock">{mount.time.utc > 0 ? formatZonedDateTime(mount.time.utc, timeZone) : 'Not reported'}</DataRow>
 				<Actions>
-					{observer ? (
-						<ConfirmButton
-							title={`Send ${observer.name} to the mount?`}
-							message={`The mount will use latitude ${observer.latitude}°, longitude ${observer.longitude}°, and elevation ${observer.elevation} m of the active site for its own coordinate conversions. Selecting a site never sends it by itself.`}
-							confirmLabel="Send"
-							disabled={!!busy}
-							tooltip={busy}
-							onConfirm={() => set('site', 'Send site', { site: { latitude: observer.latitude, longitude: observer.longitude, elevation: observer.elevation } })}
-						>
-							Send Active Site
-						</ConfirmButton>
-					) : (
-						<Button variant="secondary" disabled title="Select an observing site in the top bar">
-							Send Active Site
-						</Button>
-					)}
+					<SendSiteButton device={device}>Send Active Site</SendSiteButton>
 					<ConfirmButton
 						title="Send the computer clock?"
 						message="The mount clock is set to the current time of this computer and its time zone offset."

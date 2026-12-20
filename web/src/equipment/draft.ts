@@ -1,5 +1,6 @@
 import type { EnclosureDeclaration, Equipment, EquipmentFields, MountLimitDeclaration, MountState } from 'api'
 import type { CfaPattern } from 'nebulosa/src/imaging/model/types'
+import { mountReportsNoSite } from '../equipment-control/mountSite'
 import { checkEquipmentFields } from './inventory'
 
 // Draft of the editable fields of an equipment in the Inventory, as typed in its editor or in the form of a new one, and
@@ -214,7 +215,7 @@ export function pastMeridianSkipped(name: string, state: Pick<MountState, 'mount
 	if (state.mountType !== 'EQ_GEM') return `${name} does not report a German equatorial mount, so the limit past the meridian is not judged for it.`
 	if (!state.hasPierSide) return `${name} reports no pier side, so the limit past the meridian is not judged for it.`
 	// A site at latitude and longitude 0 is one the driver never reported, as the server reads it.
-	if (state.site.latitude === 0 && state.site.longitude === 0) return `${name} reports no site, so the limit past the meridian is not judged for it.`
+	if (mountReportsNoSite(state)) return `${name} reports no site, so the limit past the meridian is not judged for it.`
 	return undefined
 }
 

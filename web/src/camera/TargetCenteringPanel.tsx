@@ -26,13 +26,11 @@ import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { panelActionReason } from '../shell/panelActionLayout'
 import { PanelActions } from '../shell/PanelActions'
 import { PanelGroupHeading, PanelState, type PanelStateTone } from '../shell/PanelAnatomy'
-import { navigate, routeState } from '../shell/route'
 import { skyState } from '../sky/sky'
 import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
-import { LinkButton } from '../ui/LinkButton'
 import { Modal, ModalActions } from '../ui/Modal'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
@@ -42,6 +40,7 @@ import { CameraAcquisitionSection } from './CameraAcquisitionSection'
 import { cameraKey } from './capture'
 import { ExposureTimeInput } from './ExposureTimeInput'
 import { FrameProgress } from './FrameProgress'
+import { MountBlockerLinks } from './MountBlockerLinks'
 import {
 	formatSignedDegrees,
 	solveFilterText,
@@ -265,11 +264,7 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 				{!running && <BlockerNotice center={centerBlocker} verify={verifyBlocker} maximumCorrection={settings.maximumCorrection} />}
 				{!running && <DarkFilterGuard wheel={wheel} />}
 				{!running && mountAvailability.status === 'notSelected' && <EquipmentSetupButton />}
-				{blockingMount && (
-					<LinkButton className="self-start text-xs" onClick={() => navigate(routeState, { workspace: 'equipment', device: blockingMount.id })}>
-						Open {blockingMount.name} in Equipment
-					</LinkButton>
-				)}
+				{blockingMount && <MountBlockerLinks mount={blockingMount} state={mountState} />}
 				{error && <Notice error>{formatSentence(error)}</Notice>}
 			</CollapsibleSection>
 			<CollapsibleSection id="images.target-centering.target" title="Target" summary={shownTarget?.label ?? targetText(shownTarget, coordinates)}>

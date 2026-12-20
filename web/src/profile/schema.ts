@@ -471,12 +471,16 @@ export type FrameRoleOverride = Partial<Pick<CameraExposureSettings, 'gain' | 'o
 export type FrameRoleSettings = Partial<Record<FrameRole, FrameRoleOverride>>
 
 // Camera Acquisition form of one physical camera besides its exposure: the acquisition mode, the frame type, the object
-// the frames are of, the campaign they are meant for, whether Frame Metrics measures its light frames, the output the next
-// capture starts with, and its dithering. Delay in seconds.
+// the frames are of, the campaign they are meant for, whether Frame Metrics measures its light frames, the filter they
+// are taken through, the output the next capture starts with, and its dithering. Delay in seconds.
 export interface CameraAcquisitionSettings extends Pick<CaptureRequest, 'exposureMode' | 'count' | 'delay' | 'frameType' | 'object' | 'output'> {
 	// Whether Frame Metrics measures the LIGHT frames of the next capture, which fills the frame line, the Metrics graph, and
 	// the readouts of Tonight; on until unchecked.
 	measure: boolean
+	// Name of the filter of the setup's Filter Wheel the LIGHT and FLAT frames of the Main Camera are taken through, which
+	// the capture changes to before its first frame; absent leaves the wheel where it stands. A name the wheel no longer
+	// has keeps the capture from starting.
+	filter?: string
 	// Id of the campaign whose center and orientation each LIGHT frame of the Main Camera records as its aim; absent, or a
 	// campaign since deleted or archived, records none.
 	aim?: string

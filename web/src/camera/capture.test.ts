@@ -17,6 +17,7 @@ import {
 	captureRunning,
 	captureSnoop,
 	captureDarkFilterText,
+	captureFilterText,
 	captureStatus,
 	fileState,
 	handleCaptureEvent,
@@ -220,6 +221,15 @@ test('describes the state of a capture', () => {
 	expect(captureDarkFilterText({ ...darkFilter, from: 7, state: 'inPlace' })).toBe('Slot 8: Dark, where the wheel stood')
 	expect(captureDarkFilterText({ ...darkFilter, state: 'restored' })).toBe('Restored L')
 	expect(captureDarkFilterText({ ...darkFilter, state: 'notRestored', error: 'disconnected' })).toBe('Stayed at slot 8: Dark')
+	// The change to the filter of the capture reads by its step, and by the filter before the first step.
+	const filter = { slot: 2, name: 'Ha' }
+	expect(captureStatus(session({ phase: 'starting', filter: { ...filter, state: 'changing' } }))).toBe('Changing to Ha')
+	expect(captureStatus(session({ phase: 'starting', filter: { ...filter, state: 'changing', step: 'Focus offset +35' } }))).toBe('Focus offset +35')
+	expect(captureStatus(session({ filter: { ...filter, state: 'inPlace' } }))).toBe('Exposing')
+	expect(captureStatus(session({ phase: 'failed', reason: 'unexpectedState', error: 'the focus offset of Ha cannot be applied', filter: { ...filter, state: 'failed' } }))).toBe('Failed: the focus offset of Ha cannot be applied')
+	expect(captureFilterText({ ...filter, state: 'pending' })).toBe('Not changed yet')
+	expect(captureFilterText({ ...filter, state: 'inPlace' })).toBe('Slot 3: Ha')
+	expect(captureFilterText({ ...filter, state: 'failed' })).toBe('Not changed to Ha')
 	expect(captureCount(session({ captured: 12, count: 30 }))).toBe('Captured 12 / 30')
 	expect(captureCount(session({ captured: 152, count: undefined }))).toBe('Captured 152')
 	expect(captureFrames(session({ captured: 12, count: 30 }))).toBe('12 / 30')

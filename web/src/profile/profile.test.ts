@@ -298,14 +298,14 @@ describe('settings', () => {
 	test('panels are expanded by default and persisted per profile', () => {
 		const state = load()
 
-		expect(panelOpen(state.profiles[0].settings, 'images')).toBe(true)
-		setPanelOpen(state, 'images', true)
+		expect(panelOpen(state.profiles[0].settings, 'capture')).toBe(true)
+		setPanelOpen(state, 'capture', true)
 
-		setPanelOpen(state, 'images', false)
+		setPanelOpen(state, 'capture', false)
 		const other = createProfile(state, 'Other')!
 
-		expect(panelOpen(state.profiles[0].settings, 'images')).toBe(false)
-		expect(panelOpen(other.settings, 'images')).toBe(true)
+		expect(panelOpen(state.profiles[0].settings, 'capture')).toBe(false)
+		expect(panelOpen(other.settings, 'capture')).toBe(true)
 	})
 
 	test('remembers the last image directory', () => {
@@ -718,7 +718,7 @@ describe('camera forms', () => {
 		expect(astroWeatherPreferences(state.profiles[0].settings)).toEqual({ mode: 'planetary' })
 	})
 
-	test('display settings applied in Images are kept per camera and globally', () => {
+	test('display settings applied in the viewer are kept per camera and globally', () => {
 		const state = load()
 		const global = { ...ORIGINAL_DISPLAY_SETTINGS, stretch: { mode: 'manual', stretch: { shadow: 0.1, midtone: 0.3, highlight: 0.9 } }, invert: true } as const satisfies DisplaySettings
 		const camera = { ...ORIGINAL_DISPLAY_SETTINGS, debayer: { enabled: true, pattern: 'GRBG' }, gamma: 2 } as const satisfies DisplaySettings

@@ -2,7 +2,7 @@ import type { SkySearchResult } from 'api'
 import { cn } from 'cn'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { imagesState, selectImage, selectImageTool } from '../images/images'
+import { documentOf, documentScope, imagesState, selectImage, selectImageTool } from '../images/images'
 import { openCameraTool } from '../images/opencameratool'
 import { SECTION_LABELS } from '../settings/SettingsPage'
 import { openSkySearchResult } from '../sky/searchhandoff'
@@ -13,7 +13,7 @@ import { useToolReadinessContext } from '../tools/ToolsWorkspace'
 import { Modal } from '../ui/Modal'
 import { TextInput } from '../ui/TextInput'
 import { type CommandAction, type CommandEntry, commandEntries, commandPalette, rankCommands, rememberCommand } from './commands'
-import { navigate, routeState } from './route'
+import { navigate, routeState, toolRoute } from './route'
 
 // Command palette: a modal opened by Ctrl+K (⌘K on macOS) or the search button of the top bar that finds a place of the
 // app by a few letters and goes there: a workspace, a page, a tool, a settings section, an image tool, a camera tool of
@@ -38,12 +38,15 @@ function run(action: CommandAction) {
 	if (action.kind === 'navigate') navigate(routeState, action.route)
 	else if (action.kind === 'cameraTool') openCameraTool(action.connectionId, action.deviceId, action.tool)
 	else {
-		if (action.key !== undefined) {
-			selectImage(imagesState, action.key)
-			selectImageTool(imagesState, action.key, action.tool)
+		const document = action.key === undefined ? undefined : documentOf(imagesState, action.key)
+
+		if (document) {
+			selectImage(imagesState, document.key)
+			selectImageTool(imagesState, document.key, action.tool)
 		}
 
-		navigate(routeState, { workspace: 'images' })
+		// The tool opens where its document is shown: a camera tab in Capture, a file, or none yet, in Darkroom.
+		navigate(routeState, document && documentScope(document) === 'camera' ? { workspace: 'capture' } : toolRoute('image-files'))
 	}
 }
 
@@ -140,7 +143,7 @@ function PaletteBody({ onClose }: { readonly onClose: () => void }) {
 								data-row={at}
 								onMouseMove={() => setChosen(at)}
 								onClick={() => pick(row)}
-								className={cn('flex w-full cursor-pointer items-baseline gap-3 rounded-sm border-0 bg-transparent px-2 py-1.5 text-left font-mono text-sm', at === index ? 'bg-accent-subtle text-accent' : 'text-ink-100 hover:bg-base-300')}
+								className={cn('flex w-full cursor-pointer items-baseline gap-3 rounded-sm border-0 bg-transparent px-2 py-1.5 text-left text-sm', at === index ? 'bg-accent-subtle text-accent' : 'text-ink-100 hover:bg-base-300')}
 							>
 								<span className="min-w-0 flex-1 truncate">{row.kind === 'entry' ? row.entry.label : row.result.name}</span>
 								{row.kind === 'entry' && row.entry.hint && <span className="flex-none text-xs text-ink-300">{row.entry.hint}</span>}

@@ -5,7 +5,7 @@ import { operationsState } from '../operations'
 import { EmptyState } from '../shell/WorkspaceLayout'
 import type { ImageToolPanelProps } from './tools'
 
-// Target Centering tool of an Images camera tab: centers or measures a target with the tab's physical camera and the mount
+// Target Centering tool of a Capture camera tab: centers or measures a target with the tab's physical camera and the mount
 // its context associates with it (the setup's MOUNT), turning the setup's ROTATOR for an orientation when the camera is its
 // Main Camera, which the rotator carries. Its frames reach the tab through the latest frame of the camera, so
 // switching tool, frame, or tab never stops a session, which runs on the server.

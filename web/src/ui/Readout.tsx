@@ -1,24 +1,37 @@
-import type { ReactNode } from 'react'
-import { tv } from 'tailwind-variants'
+import { createContext, type ReactNode, useContext } from 'react'
+import { tv, type VariantProps } from 'tailwind-variants'
 import { SectionHeading } from './SectionHeading'
 
-// The readout of a panel or a tool: the one reading read from across the room, in the large readout type with tabular
-// figures. A stacked readout puts an optional name above the figure and what it is below; a headed readout puts the
-// figure at the end of a section heading. A panel that lays its reading out otherwise still writes it as a ReadoutFigure.
+// The readout of a panel, a tool, or a screen: a reading read from across the room, in the large readout type with
+// tabular figures. A stacked readout puts an optional name above the figure and what it is below; a headed readout puts
+// the figure at the end of a section heading. A panel that lays its reading out otherwise still writes it as a
+// ReadoutFigure. The live quantities of a screen stand together in a ReadoutGrid, which also chooses the size of its
+// figures: the Readout size, or Readout Small where the grid gives each a narrow column.
 
-// The figure, plain, or muted while it is no current measurement (nothing yet, stale, not monitoring).
+// The figure, in its size, plain, or muted while it is no current measurement (nothing yet, stale, not monitoring).
 const figure = tv({
-	base: 'm-0 text-3xl leading-9 font-semibold tracking-[-0.01em] wrap-break-word tabular-nums',
+	base: 'm-0 font-mono font-semibold tracking-[-0.01em] wrap-break-word tabular-nums',
 	variants: {
+		size: {
+			large: 'text-3xl leading-9',
+			small: 'text-xl leading-7',
+		},
 		muted: {
 			true: 'text-ink-300',
 			false: 'text-ink-100',
 		},
 	},
 	defaultVariants: {
+		size: 'large',
 		muted: false,
 	},
 })
+
+// Size of the figure of a readout: large is the Readout type (26.25 px), small the Readout Small type (17.5 px).
+export type ReadoutSize = NonNullable<VariantProps<typeof figure>['size']>
+
+// Size of the figures of the readouts below, set by the ReadoutGrid that holds them; large outside a grid.
+export const ReadoutSizeContext = createContext<ReadoutSize>('large')
 
 export interface ReadoutFigureProps {
 	// Whether the figure is no current measurement, shown muted.
@@ -30,10 +43,11 @@ export interface ReadoutFigureProps {
 	readonly children: ReactNode
 }
 
-// The large figure of a reading.
+// The large figure of a reading, in the size of the grid that holds it.
 export function ReadoutFigure({ muted = false, announced = false, children }: ReadoutFigureProps) {
+	const size = useContext(ReadoutSizeContext)
 	const Figure = announced ? 'output' : 'p'
-	return <Figure className={figure({ muted })}>{children}</Figure>
+	return <Figure className={figure({ size, muted })}>{children}</Figure>
 }
 
 export interface ReadoutProps extends ReadoutFigureProps {

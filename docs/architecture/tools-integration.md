@@ -3,7 +3,8 @@
 Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 The Tools workspace is the catalog of Nebulosa's standalone tools and the frame each one opens in (`TOOL_DEFINITIONS` and `TOOL_GROUPS` of `web/src/tools/tools.ts`, `toolReadiness` of `web/src/tools/readiness.ts`).
-Each tool belongs to exactly one group, in the order of a night (Planning, Rig & Observatory, Frames, Reference), opens at its own URL inside its own workspace layout, and its card shows a readiness word only by exception.
+Each tool of the catalog belongs to exactly one group, by subject (Solar System, Sky Events, Reference), opens at its own URL inside its own workspace layout, and its card shows a readiness word only by exception.
+The standalone tools another destination owns are registered with them but are not in the catalog: they are the tabs of Planner (the [Observing Planner](observing-planner.md), [Framing](framing.md), [Astro Weather](astro-weather.md)) and of Darkroom (the [Night Report](night-report.md), [Campaigns](campaigns.md), the [Calibration Library](calibration-library.md), [Image Stacking](image-stacking.md)), declared by `WORKSPACE_TABS` of `web/src/shell/route.ts`, and the tools of the Observatory tab of Equipment ([Safety](safety.md), [Meridian Flip](meridian-flip.md), [Mount Remote Control](mount-remote-control.md), the [Mount Pointing Model](mount-pointing-model.md), the [Observatory Cameras](observatory-cameras.md), and the planned Alpaca Server), declared by `OBSERVATORY_TOOLS` there.
 
 ## Purpose
 
@@ -12,10 +13,10 @@ The catalog lets the operator find them by the task at hand and tells at a glanc
 
 ## Relations
 
-- Follows the shell and layout rules of [UI Structure](ui-and-layout.md): a tool's header leads back to the catalog, and the rail reopens the last place shown in Tools.
+- Follows the shell and layout rules of [UI Structure](ui-and-layout.md): a tool's header leads back to the catalog, the header of a tool Planner or Darkroom owns names that destination and lists its tabs, and the rail reopens the last place shown in each of the three.
 - Readiness reads the stores of the tab, never second-guessing them: the profile's mount role for the [Meridian Flip Monitor](meridian-flip-monitor.md) and [Mount Remote Control](mount-remote-control.md), the active observing site for [Astro Weather](astro-weather.md), and the media gateway for [Observatory Cameras](observatory-cameras.md).
 - A tool keeping work running on the server (an enabled flip monitor, an armed or running [Meridian Flip](meridian-flip.md), a remote-control listener) is listed first while it runs.
-- Points to the Images and Sky workspaces for the tasks that live there (plate solving, star detection, focusing, guiding, polar alignment, framing and finding objects).
+- Points to Capture, Darkroom, and Sky for the tasks that live there (plate solving, star detection, focusing, guiding, polar alignment, framing and finding objects).
 - Each tool is described by the document of its feature; the [Workspace Responsibility Matrix](workspace-responsibility-matrix.md) lists them.
 
 ## Rules and Limitations

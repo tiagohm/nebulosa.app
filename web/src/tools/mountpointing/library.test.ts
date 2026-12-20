@@ -38,7 +38,7 @@ test('building goes to the tab of the Main Camera exactly, never to another came
 	const key = cameraTabKey('c', 'cam')
 
 	expect(buildTarget([{ key: 'other' }, { key }], camera)).toEqual({ key })
-	expect(buildTarget([{ key: cameraTabKey('c', 'guide') }], camera)).toEqual({ reason: 'The Main Camera has no tab in Images; connect it first.' })
+	expect(buildTarget([{ key: cameraTabKey('c', 'guide') }], camera)).toEqual({ reason: 'The Main Camera has no tab in Capture; connect it first.' })
 	expect(buildTarget([{ key }], undefined)).toEqual({ reason: 'No Main Camera is assigned in Equipment Setup.' })
 })
 

@@ -13,7 +13,7 @@ import type { CameraTabState } from './cameratabs'
 import { DEFAULT_AUTO_STRETCH_PRESET, ORIGINAL_DISPLAY_SETTINGS } from './display'
 import type { ImageToolId } from './tools'
 
-// Image documents open in the tab's Images workspace. Each open image is split in three objects under the
+// Image documents open in the tab's viewer workspace. Each open image is split in three objects under the
 // same key: the document (identity, origin, and the server-side image with its metadata), its view state
 // (zoom, pan, display settings, and the current rendering, a JPEG held as an object URL), and its tool
 // context (the contextual tool it shows, the Image Inspector at first). Two documents never share a view
@@ -251,6 +251,10 @@ export interface ImageToolContext {
 	tool: ImageToolId
 }
 
+// Where a document is shown: the camera tabs in Capture, the files opened from the server in the Files tab of Darkroom.
+// Both use the one shared viewer, one at a time.
+export type ImageScope = 'camera' | 'file'
+
 // Image documents of the tab.
 export interface ImagesState {
 	// Open documents in tab order.
@@ -261,6 +265,9 @@ export interface ImagesState {
 	tools: Record<string, ImageToolContext>
 	// Key of the document shown; absent when none is open.
 	activeKey?: string
+	// Key of the document each scope showed last, kept when the other scope takes the viewer; tab memory, absent until a
+	// scope was shown.
+	shown?: Partial<Record<ImageScope, string>>
 	// Whether a tool was chosen since the workspace last opened its contextual panel, which holds the tool; the workspace
 	// opens the panel, the sheet on narrow screens included, and clears it, so a tool chosen from another page shows too.
 	panelRequested?: boolean
@@ -413,6 +420,30 @@ export function documentOf(state: ImagesState, key: string): ImageDocument | und
 // Returns the document shown, if any.
 export function activeDocument(state: { readonly documents: readonly ImageDocument[]; readonly activeKey?: string }): ImageDocument | undefined {
 	return state.documents.find((d) => d.key === state.activeKey)
+}
+
+// Returns the scope a document is shown in: Capture for a camera tab, Files for any other.
+export function documentScope(document: Pick<ImageDocument, 'source'>): ImageScope {
+	return document.source.kind === 'camera' ? 'camera' : 'file'
+}
+
+// Returns the key of the document a scope shows: the active document when it is of the scope, else the one the scope
+// showed last while it is still open, else its first document; undefined when the scope has none.
+export function scopeKey(state: { readonly documents: readonly Pick<ImageDocument, 'key' | 'source'>[]; readonly activeKey?: string; readonly shown?: Readonly<Partial<Record<ImageScope, string>>> }, scope: ImageScope): string | undefined {
+	const documents = state.documents.filter((document) => documentScope(document) === scope)
+	const last = state.shown?.[scope]
+	return (documents.find((document) => document.key === state.activeKey) ?? documents.find((document) => document.key === last) ?? documents[0])?.key
+}
+
+// Gives the viewer to a scope, called by its workspace while it is on screen: remembers the document the scope shows,
+// so it comes back to it once the other scope took the viewer, and makes it the active one, so every tool and command
+// acts on what is on screen. A scope without a document leaves the active one as it is; its workspace then shows no
+// document.
+export function showImageScope(state: ImagesState, scope: ImageScope) {
+	const key = scopeKey(state, scope)
+	if (key === undefined) return
+	if (state.shown?.[scope] !== key) (state.shown ??= {})[scope] = key
+	if (key !== state.activeKey) state.activeKey = key
 }
 
 // Returns why a document has no image to work on yet, for the tools that edit their settings meanwhile and run once it

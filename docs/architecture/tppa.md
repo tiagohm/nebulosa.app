@@ -4,7 +4,7 @@ Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 TPPA (Three-Point Polar Alignment) measures the polar alignment error of an equatorial mount from three plate-solved frames taken at different RA positions, then keeps measuring while the operator turns the knobs.
 The session lives in `api/src/tppa.ts` and runs the toolkit's TPPA runner (`core/src/observation/alignment/`), which owns the RA motions, the acceptance of each pose, the geometry check, and the alignment.
-The web tool is a camera operation of the Images camera tabs (`web/src/images/TppaTool.tsx`, `web/src/camera/TppaPanel.tsx`), with an overlay over the frame it measured.
+The web tool is a camera operation of the Capture camera tabs (`web/src/images/TppaTool.tsx`, `web/src/camera/TppaPanel.tsx`), with an overlay over the frame it measured.
 
 ## Purpose
 

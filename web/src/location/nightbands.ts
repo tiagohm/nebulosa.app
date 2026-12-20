@@ -9,6 +9,17 @@ import type { TimeSpan } from 'api'
 // Part of a night by how dark it is.
 export type SkyBand = 'day' | 'twilight' | 'dark'
 
+// Fill of each part of a night behind a plot, as a CSS colour: three flat steps of the warm neutrals, the darkness the
+// darkest, never a gradient, so every chart that plots something over a night shades it the same way. The night band
+// (ui/NightBand) shades its tracks a step lighter, since a track must stand out of the surface it lies on.
+export const SKY_FILLS: Readonly<Record<SkyBand, string>> = { day: 'var(--color-base-300)', twilight: 'var(--color-base-200)', dark: 'var(--color-base-000)' }
+
+// The same fills as classes, for a drawing made of elements rather than of SVG shapes.
+export const SKY_FILL_CLASSES: Readonly<Record<SkyBand, string>> = { day: 'bg-base-300', twilight: 'bg-base-200', dark: 'bg-base-000' }
+
+// Name of each part of a night, in a legend or a tooltip.
+export const SKY_LABELS: Readonly<Record<SkyBand, string>> = { day: 'Sun up', twilight: 'Twilight', dark: 'Astronomical darkness' }
+
 // Interval of one darkness of the sky.
 export interface SkyBandSpan extends TimeSpan {
 	// Darkness of the interval.

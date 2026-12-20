@@ -181,7 +181,7 @@ export function VirtualList<T>({ items, itemKey, title, description, meta, toolt
 					<span className={cn('truncate text-sm leading-5 font-medium', isSelected ? 'text-accent' : 'text-ink-100')}>{title(item)}</span>
 					{description && <span className="truncate text-xs leading-4 text-ink-200">{description(item)}</span>}
 				</span>
-				{meta && <span className="flex flex-none items-center gap-2 text-xs leading-4 whitespace-nowrap text-ink-300 tabular-nums">{meta(item)}</span>}
+				{meta && <span className="flex flex-none items-center gap-2 font-mono text-xs leading-4 whitespace-nowrap text-ink-300 tabular-nums">{meta(item)}</span>}
 				{opens && <span className="mr-0.5 size-2 flex-[0_0_8px] rotate-45 border-t-[1.5px] border-r-[1.5px] border-ink-300 transition-[translate,border-color] duration-150 group-hover/row:translate-x-0.5 group-hover/row:border-accent motion-reduce:transition-none" />}
 			</div>,
 		)

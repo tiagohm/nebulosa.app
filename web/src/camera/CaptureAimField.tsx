@@ -1,7 +1,7 @@
 import type { DeviceSummary } from 'api'
 import { useSnapshot } from 'valtio'
 import { cameraCampaigns, campaignsState } from '../campaigns/campaigns'
-import { deviceState, openEquipmentSetup } from '../equipment/equipment'
+import { openEquipmentSetup } from '../equipment/equipment'
 import { imagesState } from '../images/images'
 import { Button } from '../ui/Button'
 import { LinkButton } from '../ui/LinkButton'
@@ -78,7 +78,7 @@ export function CaptureAimField({ device, cameraId, aim, focalLength, pixelSize,
 					</Notice>
 					{focalLength === undefined && (
 						<Notice warning>
-							The profile's main telescope has no focal length: the frames record no optics and will not count by themselves. Set it in the <LinkButton onClick={() => openEquipmentSetup(deviceState, 'relations')}>Equipment Setup</LinkButton>.
+							The profile's main telescope has no focal length: the frames record no optics and will not count by themselves. Set it in the <LinkButton onClick={() => openEquipmentSetup('relations')}>Equipment Setup</LinkButton>.
 						</Notice>
 					)}
 					{!pixelSize && <Notice warning>This camera has no known pixel size: declare its sensor in the Inventory of the Equipment Setup.</Notice>}

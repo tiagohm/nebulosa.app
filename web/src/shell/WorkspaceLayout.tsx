@@ -4,14 +4,15 @@ import { useSnapshot } from 'valtio'
 import { activeProfile, panelOpen, profileState, setPanelOpen } from '../profile/profile'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
+import { TabStrip } from '../ui/TabStrip'
 import { useLightDismiss } from '../ui/useLightDismiss'
 import { ContextualPanel } from './ContextualPanel'
 import type { PanelAction } from './panelActionLayout'
-import { navigate, routeState, type WorkspaceId } from './route'
+import { navigate, routeState, shownTool, type ToolId, toolRoute, WORKSPACE_LABELS, WORKSPACE_TABS, type WorkspaceId, type WorkspaceTab } from './route'
 import { NARROW_SCREEN, useMediaQuery, WIDE_SCREEN } from './useMediaQuery'
 
-// Common frame of every workspace: optional tabs spanning the whole workspace (Images keeps its document and camera
-// tabs in its content instead, above the viewer they select for, so its full screen takes them along), a header with the title (led in a tool of Tools by the way back to its catalog), the workspace's context controls (such as the Images tool bar)
+// Common frame of every workspace: optional tabs spanning the whole workspace (the viewer keeps its document or camera
+// tabs in its content instead, above the viewer they select for, so its full screen takes them along), a header with the title (led in a tool of Tools by the way back to its catalog; for a tool Planner or Darkroom owns, the name of that destination followed by its tabs, the tool shown underlined), the workspace's context controls (such as the tool picker of the viewer)
 // and actions, which wrap to a line of their own when they do not fit beside the title, the main content, and the
 // collapsible contextual panel. On
 // wide screens the panel's visibility is a preference of the active profile, kept per workspace; on
@@ -35,7 +36,7 @@ export interface WorkspacePanel {
 	// marking the inspected object as a favorite.
 	readonly actions?: readonly PanelAction[]
 	// Shown beside the panel's title, before its close button: a status of the subject, such as whether its edits are
-	// saved, or a control of the tool rather than an action on its subject, such as hiding the overlay of an Images tool.
+	// saved, or a control of the tool rather than an action on its subject, such as hiding the overlay of a viewer tool.
 	readonly aside?: ReactNode
 	// Whether, on narrow screens, the panel is a sheet under the content rather than a drawer over it, for a workspace
 	// whose content is a live view its controls change, so both stay in sight while editing.
@@ -108,7 +109,8 @@ export interface WorkspaceLayoutProps {
 	// Context controls shown after the title, such as an operational mode selector.
 	readonly context?: ReactNode
 	// Whether the context controls take all the room the title and the actions leave on the header's line, for controls
-	// that fit themselves to it (such as the Images tool bar) and so never push the actions to a line of their own.
+	// that fit themselves to it (such as the tool picker of the viewer) and so never push the actions to a line of their own;
+	// they keep a least width, so beside the tabs of a page on a phone they take the next line rather than none.
 	readonly contextFill?: boolean
 	// Actions shown at the end of the header, before the panel toggle; on a narrow screen, inside the More actions menu.
 	readonly actions?: ReactNode
@@ -138,6 +140,9 @@ export function WorkspaceLayout({ workspace, title, context, contextFill = false
 	const { route } = useSnapshot(routeState)
 	// A tool of the Tools workspace leads its title with the way back to the catalog.
 	const inTool = workspace === 'tools' && route.workspace === 'tools' && route.tool !== undefined
+	// A tool Planner or Darkroom owns is a tab of that destination: the header names the destination and lists its tabs.
+	const pageTabs: readonly WorkspaceTab[] | undefined = workspace === 'planner' || workspace === 'darkroom' ? WORKSPACE_TABS[workspace] : undefined
+	const tabShown = pageTabs && (route.workspace === 'planner' || route.workspace === 'darkroom') ? shownTool(route) : undefined
 	// A narrow panel that asked for a sheet stacks under the content instead of sliding over it.
 	const sheet = !docked && shown?.sheet === true
 	const narrow = useMediaQuery(NARROW_SCREEN)
@@ -155,7 +160,7 @@ export function WorkspaceLayout({ workspace, title, context, contextFill = false
 		<section className={cn('relative flex min-h-0 min-w-0 flex-1 overflow-clip', sheet && 'flex-col')}>
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
 				<header className={cn('flex min-h-12 flex-none items-center gap-x-3 gap-y-1 border-b border-line-100 bg-base-100 px-4 py-1', oneLine ? 'flex-nowrap' : 'flex-wrap')}>
-					<span className={cn('flex min-w-0 items-center gap-2 text-sm', oneLine ? 'shrink' : 'flex-none')}>
+					<span className={cn('flex min-w-0 items-center gap-2 text-sm', oneLine && !pageTabs ? 'shrink' : 'flex-none')}>
 						{inTool && (
 							<>
 								<button
@@ -169,11 +174,12 @@ export function WorkspaceLayout({ workspace, title, context, contextFill = false
 								<span className="flex-none text-ink-300">/</span>
 							</>
 						)}
-						<h1 data-workspace-title tabIndex={-1} title={title} className="m-0 min-w-0 truncate text-sm font-semibold text-ink-100 outline-none">
-							{title}
+						<h1 data-workspace-title tabIndex={-1} title={pageTabs ? WORKSPACE_LABELS[workspace] : title} className="m-0 min-w-0 truncate text-base font-semibold text-ink-100 outline-none">
+							{pageTabs ? WORKSPACE_LABELS[workspace] : title}
 						</h1>
 					</span>
-					{context && <div className={cn('flex min-w-0 items-center gap-2', contextFill && 'flex-1')}>{context}</div>}
+					{pageTabs && tabShown && <TabStrip<ToolId> ruled={false} className="min-w-0 shrink" tabs={pageTabs.map((tab) => tab.tool)} value={tabShown} format={(tool) => pageTabs.find((tab) => tab.tool === tool)?.label} onChange={(tool) => navigate(routeState, toolRoute(tool))} />}
+					{context && <div className={cn('flex items-center gap-2', contextFill ? 'min-w-28 flex-1' : 'min-w-0')}>{context}</div>}
 					{summary && (
 						<span title={summary} className="min-w-0 flex-1 truncate text-xs text-ink-300">
 							{summary}

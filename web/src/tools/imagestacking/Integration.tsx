@@ -4,6 +4,7 @@ import { type ReactNode, useEffect } from 'react'
 import { useSnapshot } from 'valtio'
 import { formatByteSize, formatDuration, formatSentence, formatZonedDateTime, MISSING } from '../../format'
 import { imagesState, openImage } from '../../images/images'
+import { openInFiles } from '../../images/opencameratool'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { navigate, routeState } from '../../shell/route'
 import { EmptyState } from '../../shell/WorkspaceLayout'
@@ -15,7 +16,6 @@ import { SectionHeading } from '../../ui/SectionHeading'
 import { Select } from '../../ui/Select'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { Cell, Row, Table } from '../../ui/Table'
-import { openInImages } from '../calibrationlibrary/parts'
 import { byFilter, INTERPOLATION_LABELS, INTERPOLATIONS, memoryText, METHOD_LABELS, METHODS, NORMALIZATION_LABELS, NORMALIZATIONS, PRODUCT_LABELS, PRODUCT_TONES, recipeText, REJECTION_METHODS, REJECTION_MIN_FRAMES, samplesText, SIGMA_METHODS, WEIGHTING_LABELS, WEIGHTINGS } from './format'
 import { JobProgress } from './JobProgress'
 import { cancelStackingRun, deleteStackingProduct, editStackingDraft, imageStackingRuntime, type IntegrationDraft, jobEnded, latestJob, loadStackingPreflight, loadStackingProduct, startStackingRun } from './projects'
@@ -24,7 +24,7 @@ import { cancelStackingRun, deleteStackingProduct, editStackingDraft, imageStack
 // project while the tab lives, and a new one starts from the recipe of its newest ready master; while a run works, the
 // form shows the recipe and memory that run works with, read from its job. What a run would do (frames, memory, disk,
 // reuse) is shown as the server answers; runs start, show their progress, and cancel here. The masters are listed by
-// filter with the recipe that made them, opened or their coverage opened in Images, and deleted. The server decides what
+// filter with the recipe that made them, opened or their coverage opened in the Files tab of Darkroom, and deleted. The server decides what
 // is integrated, reused, or refused; this view never computes it.
 
 // Recipe a project starts from without a master, the default of the server.
@@ -151,7 +151,7 @@ function MastersList() {
 
 	async function open(productId: string, coverage: boolean) {
 		const detail = await loadStackingProduct(productId)
-		if (detail) openInImages(coverage ? detail.coveragePath : detail.path)
+		if (detail) openInFiles(coverage ? detail.coveragePath : detail.path)
 	}
 
 	return (

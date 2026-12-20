@@ -35,7 +35,7 @@ import { useNow } from '../useNow'
 import { type AnnotationDensity, type AnnotationLayers, centerImageView, type ImageAnnotationState, imagesState, imageUnavailableReason, selectAnnotation, selectImageTool, setAnnotationView } from './images'
 import type { ImageToolPanelProps } from './tools'
 
-// Annotation tool of the Images workspace: identifies the catalog stars, deep-sky objects, and constellations, and the
+// Annotation tool of the viewer workspace: identifies the catalog stars, deep-sky objects, and constellations, and the
 // Sun, Moon, planets, satellites, asteroids, and comets in the field of the active document from its WCS, on the
 // server, and reads the frame as an answer to "what is in it": how many objects of each group, the list of them, which
 // the viewer centers when one is selected, and the object selected in the list or the viewer, which opens in the Sky

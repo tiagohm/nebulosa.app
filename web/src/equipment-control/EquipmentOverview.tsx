@@ -1,6 +1,6 @@
 import { cn } from 'cn'
 import { useSnapshot } from 'valtio'
-import { deviceState, type DeviceView, openEquipmentSetup, ROLE_STATUS_LABELS } from '../equipment/equipment'
+import { type DeviceView, openEquipmentSetup, ROLE_STATUS_LABELS } from '../equipment/equipment'
 import { roleDefinition, roleIcon } from '../equipment/roles'
 import { useClosedEquipment } from '../equipment/useEquipment'
 import { OPERATION_LABELS, operationsState, runningOn } from '../operations'
@@ -11,6 +11,7 @@ import { Icon, type IconName } from '../ui/Icon'
 import { List, ListItem } from '../ui/List'
 import { ReadoutFigure } from '../ui/Readout'
 import { SectionHeading } from '../ui/SectionHeading'
+import { Tile } from '../ui/Tile'
 import { controlRuntime } from './control'
 import { useActivity } from './DeviceSidebar'
 import { focuserBacklashKey, focuserBacklashRuntime } from './focuserBacklash'
@@ -19,10 +20,10 @@ import { readoutOf } from './header'
 import { type OverviewCard, overviewCards } from './overview'
 import { TONE_COLORS } from './parts'
 
-// Overview of the Equipment Control page, in place of a device detail while none is selected: a card for each device of
+// Devices of the Overview tab of Equipment, under its readiness strip: a tile for each device of
 // the roles of the active profile's Equipment Setup, in the order of the roles, with its name, its roles, what it is
 // doing in words, and the live reading of its main interface the header of its detail shows; then the connected devices
-// no role names, as rows. Choosing a card or a row selects the device, which shows its detail. It is not a status surface:
+// no role names, as rows. Choosing a card or a row shows the device in the Devices tab. It is not a status surface:
 // it repeats nothing of the status bar and raises nothing, and it never connects, disconnects, or commands a device.
 
 export interface EquipmentOverviewProps {
@@ -47,7 +48,7 @@ export function EquipmentOverview({ groups, runtime, onSelect }: EquipmentOvervi
 				title="No roles assigned"
 				description="Assign the devices of this profile to their roles in Equipment Setup, or select a device to control it."
 				action={
-					<Button variant="secondary" onClick={() => openEquipmentSetup(deviceState, 'devices')}>
+					<Button variant="secondary" onClick={() => openEquipmentSetup('devices')}>
 						Open Equipment Setup
 					</Button>
 				}
@@ -93,26 +94,25 @@ interface RoleCardProps {
 	readonly onSelect: (group: DeviceGroup) => void
 }
 
-// Card of the device of one or more roles: a button that selects the device, or, while no device of the profile's
-// connections resolves to the assigned equipment, a plain card that says why.
+// Card of the device of one or more roles: a tile that selects the device, or, while no device of the profile's
+// connections resolves to the assigned equipment, a plain tile that says why.
 function RoleCard({ card, activity, onSelect }: RoleCardProps) {
 	const { group, roles } = card
 	const roleNames = roles.map((role) => roleDefinition(role).label).join(' · ')
-	const className = 'flex min-w-0 flex-col gap-2 rounded-md border border-line-100 bg-base-000 p-3 text-left font-mono'
 
 	if (!group) {
 		return (
-			<div className={className}>
+			<Tile>
 				<CardHeading icon={roleIcon(roles[0])} name={roleNames} detail="Assigned equipment" state={ROLE_STATUS_LABELS[card.status]} tone="off" />
-			</div>
+			</Tile>
 		)
 	}
 
 	return (
-		<button type="button" onClick={() => onSelect(group)} title={`Show ${group.name}`} className={cn(className, 'cursor-pointer hover:border-line-200 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent')}>
+		<Tile onClick={() => onSelect(group)} title={`Show ${group.name}`}>
 			<CardHeading icon={roleIcon(roles[0])} name={group.name} detail={roleNames} state={activity?.label ?? ''} tone={activity?.tone ?? 'off'} device={group} />
 			{group.primary?.connected && <CardReadout group={group} />}
-		</button>
+		</Tile>
 	)
 }
 

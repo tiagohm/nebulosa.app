@@ -5,7 +5,7 @@ import { operationsState } from '../operations'
 import { EmptyState } from '../shell/WorkspaceLayout'
 import type { ImageToolPanelProps } from './tools'
 
-// Pointing Model Builder tool of an Images camera tab: acquires the samples of a mount pointing model with the tab's
+// Pointing Model Builder tool of a Capture camera tab: acquires the samples of a mount pointing model with the tab's
 // physical camera and the mount its context associates with it (the setup's MOUNT). Its frames reach the tab through the
 // latest frame of the camera, so switching tool, frame, or tab never stops a session, which runs on the server.
 

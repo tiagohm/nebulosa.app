@@ -19,6 +19,7 @@ import type { CameraIdentity } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { type PanelAction, panelActionReason } from '../shell/panelActionLayout'
 import { PanelActions } from '../shell/PanelActions'
+import { PanelGroupHeading, PanelState, type PanelStateTone } from '../shell/PanelAnatomy'
 import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
@@ -63,21 +64,22 @@ import {
 	startSensorCharacterization,
 	stopSensorCharacterization,
 } from './sensorcharacterization'
-import { SessionStateText } from './SessionStateText'
 import { matchingCharacterization } from './skylimited'
 
-// Contextual panel sections of Sensor Characterization, a camera operation of the Images camera tabs: it measures the
+// Contextual panel sections of Sensor Characterization, a camera operation of the Capture camera tabs: it measures the
 // conversion gain, read noise, full well, dark current, and linearity of the tab's camera at one or more operating points
 // in turn, the first at the gain and offset of Camera Acquisition and the others at gains and offsets added here, all at
-// its readout mode and binning, and keeps the result of each for the camera's equipment. The session leads: before Start,
-// the one sentence of what Start measures with what light and darkness, how long it takes, and the results it replaces,
-// or why it cannot start; while it runs, its state, the point in progress, the manual step it waits for with Continue, its
-// progress and the time elapsed; then what it kept, with the results of its points. Then the light (the setup's flat
-// panel at a brightness, or a source the operator sets up), the darkness (the setup's cover, or a cap the operator puts
-// on), the operating points with the temperature of a cooled camera and the plan, both read-only with the values a
-// running session applied, and the other results kept for this camera. Several results compare in a table of their main
-// figures, whose rows open their cards. A point takes 10 to 30 minutes, longer with the darks of the dark current; Stop
-// discards the frames of the point in progress, so it asks first once that point took any.
+// its readout mode and binning, and keeps the result of each for the camera's equipment. It follows the order of every
+// operation panel (PanelAnatomy). The state of the session in one line; then Run: before Start, the one sentence of what
+// Start measures with what light and darkness, how long it takes, and the results it replaces, or why it cannot start;
+// while it runs, the point in progress, the manual step it waits for with Continue, its progress and the time elapsed;
+// then what it kept, with the results of its points. Then what changes at every use, the operating points with the
+// temperature of a cooled camera and the plan, and the other results kept for this camera. Then, under Settings and
+// collapsed with its summary, the equipment, which holds what is set once: the light (the setup's flat panel at a
+// brightness, or a source the operator sets up) and the darkness (the setup's cover, or a cap the operator puts on). The
+// operating points and the equipment are read-only with the values a running session applied. Several results compare
+// in a table of their main figures, whose rows open their cards. A point takes 10 to 30 minutes, longer with the darks
+// of the dark current; Stop discards the frames of the point in progress, so it asks first once that point took any.
 
 // Operating point added in the panel, with the key that keeps its fields in place when another one is removed.
 interface AddedPoint extends SensorGainSetting {
@@ -246,9 +248,21 @@ export function SensorCharacterizationSections({ device, availability, flatPanel
 			? [session.state === 'stopping' ? { id: 'run', icon: 'stop', label: 'Stopping', primary: true, disabled: true } : { id: 'run', icon: 'stop', label: 'Stop (nothing is kept for the point in progress, and its frames are deleted)', primary: true, disabled: pending || ending, onClick: stop }]
 			: [{ id: 'run', icon: 'play', label: session ? 'Start Again' : 'Start', primary: true, disabled: startBlocker !== undefined || pending || device === undefined, reason: startBlocker && panelActionReason(startBlocker), onClick: start }]
 
+	// State of the session in one line: its step, the point in progress when it measures several, and the frames taken of
+	// that point while it runs, why it cannot start, or how the last one ended.
+	const state: { readonly tone: PanelStateTone; readonly text: string } =
+		running && session
+			? { tone: 'running', text: [SENSOR_STATE_LABELS[session.state], session.points.length > 1 && `point ${session.point + 1} of ${session.points.length}`, `${session.frames} of ${session.plannedFrames} frames`].filter(Boolean).join(' · ') }
+			: startBlocker
+				? { tone: 'blocked', text: `Not ready: ${startBlocker}` }
+				: session
+					? { tone: session.state === 'failed' ? 'failed' : session.state === 'completed' ? 'done' : 'idle', text: `Idle · last run: ${SENSOR_STATE_LABELS[session.state]}` }
+					: { tone: 'idle', text: 'Idle' }
+
 	return (
 		<>
-			<CollapsibleSection id="images.sensor-characterization.session" title={running ? 'Current Session' : session ? 'Last Session' : 'Session'} summary={session && SENSOR_STATE_LABELS[session.state]}>
+			<PanelState tone={state.tone}>{state.text}</PanelState>
+			<CollapsibleSection id="images.sensor-characterization.session" title="Run" summary={session && SENSOR_STATE_LABELS[session.state]}>
 				{session && <SessionState session={session} readout={readout} equipment={equipmentName(inventory.equipment, session.cameraId)} results={stored} />}
 				<PanelActions actions={actions} />
 				{running && session?.pending && (
@@ -278,37 +292,6 @@ export function SensorCharacterizationSections({ device, availability, flatPanel
 						</Button>
 					</ModalActions>
 				</Modal>
-			</CollapsibleSection>
-			<CollapsibleSection id="images.sensor-characterization.equipment" title="Equipment" summary={`${shownSource === 'panel' ? 'Panel' : 'Your source'} · ${shownCover ? 'Cover' : 'Cap'}`}>
-				<EquipmentList>
-					<EquipmentItem kind="CAMERA" device={device} />
-					<EquipmentItem kind="FLAT_PANEL" device={flatPanel?.device} fallback={panelAssigned ? 'Unavailable' : flatPanel === undefined ? 'Not used' : undefined} />
-					<EquipmentItem kind="COVER" device={cover?.device} fallback={coverAssigned ? 'Unavailable' : cover === undefined ? 'Not used' : undefined} />
-				</EquipmentList>
-				{!running && (!panelAssigned || !coverAssigned) && flatPanel !== undefined && <EquipmentSetupButton />}
-				{applied ? (
-					<DataList>
-						<DataRow label="Light">{applied.light === 'panel' ? `Flat panel${applied.brightness === undefined ? '' : ` at ${applied.brightness}`}` : 'Your source'}</DataRow>
-						<DataRow label="Darkness">{applied.cover === undefined ? 'Your cap' : applied.light === 'panel' ? 'Cover, always closed' : 'Cover for the darks'}</DataRow>
-					</DataList>
-				) : (
-					<FormControls readout={readout}>
-						<SegmentedControl
-							label="Light of the flats"
-							options={LIGHT_SOURCES}
-							value={source}
-							disabled={pending}
-							format={(option) => (option === 'panel' ? 'Flat panel' : 'Your source')}
-							disabledReason={(option) => (option === 'panel' && !panelAssigned ? (flatPanel === undefined ? 'Only the Main Camera of the equipment setup uses its flat panel' : 'No flat panel is assigned in the Equipment Setup') : undefined)}
-							onChange={setLight}
-						/>
-						{usePanel && panelState && <NumberInput label="Panel brightness" min={panelState.intensity.min} max={panelState.intensity.max} step={panelState.intensity.step || 1} value={shownBrightness ?? panelState.intensity.min} disabled={pending} onChange={setBrightness} />}
-						<Notice>{usePanel ? 'The exposure sets each level at this brightness, from a few percent to most of the full scale.' : 'When asked, light the telescope with a steady, even source, such as your own panel or an evenly lit screen.'}</Notice>
-						{coverAssigned && <Checkbox label={usePanel ? 'Close the cover for the whole session' : 'Use the cover for the bias and darks'} checked={useCover} disabled={pending} onChange={setUseCover} />}
-						<Notice>{darknessText(source, coverUsed)}</Notice>
-					</FormControls>
-				)}
-				{flatPanel === undefined && <Notice>Only the Main Camera of the equipment setup uses its flat panel and cover: with this camera you light the telescope and cap it yourself.</Notice>}
 			</CollapsibleSection>
 			<CollapsibleSection id="images.sensor-characterization.plan" title="Operating Points" summary={pointsText}>
 				<DataList>
@@ -385,6 +368,38 @@ export function SensorCharacterizationSections({ device, availability, flatPanel
 					<SensorResults records={others} error={resultsError} empty={records?.length === 0 ? NO_RESULT : undefined} />
 				</CollapsibleSection>
 			)}
+			<PanelGroupHeading>Settings</PanelGroupHeading>
+			<CollapsibleSection id="images.sensor-characterization.equipment" title="Equipment" summary={`${shownSource === 'panel' ? 'Panel' : 'Your source'} · ${shownCover ? 'Cover' : 'Cap'}`} defaultOpen={false}>
+				<EquipmentList>
+					<EquipmentItem kind="CAMERA" device={device} />
+					<EquipmentItem kind="FLAT_PANEL" device={flatPanel?.device} fallback={panelAssigned ? 'Unavailable' : flatPanel === undefined ? 'Not used' : undefined} />
+					<EquipmentItem kind="COVER" device={cover?.device} fallback={coverAssigned ? 'Unavailable' : cover === undefined ? 'Not used' : undefined} />
+				</EquipmentList>
+				{!running && (!panelAssigned || !coverAssigned) && flatPanel !== undefined && <EquipmentSetupButton />}
+				{applied ? (
+					<DataList>
+						<DataRow label="Light">{applied.light === 'panel' ? `Flat panel${applied.brightness === undefined ? '' : ` at ${applied.brightness}`}` : 'Your source'}</DataRow>
+						<DataRow label="Darkness">{applied.cover === undefined ? 'Your cap' : applied.light === 'panel' ? 'Cover, always closed' : 'Cover for the darks'}</DataRow>
+					</DataList>
+				) : (
+					<FormControls readout={readout}>
+						<SegmentedControl
+							label="Light of the flats"
+							options={LIGHT_SOURCES}
+							value={source}
+							disabled={pending}
+							format={(option) => (option === 'panel' ? 'Flat panel' : 'Your source')}
+							disabledReason={(option) => (option === 'panel' && !panelAssigned ? (flatPanel === undefined ? 'Only the Main Camera of the equipment setup uses its flat panel' : 'No flat panel is assigned in the Equipment Setup') : undefined)}
+							onChange={setLight}
+						/>
+						{usePanel && panelState && <NumberInput label="Panel brightness" min={panelState.intensity.min} max={panelState.intensity.max} step={panelState.intensity.step || 1} value={shownBrightness ?? panelState.intensity.min} disabled={pending} onChange={setBrightness} />}
+						<Notice>{usePanel ? 'The exposure sets each level at this brightness, from a few percent to most of the full scale.' : 'When asked, light the telescope with a steady, even source, such as your own panel or an evenly lit screen.'}</Notice>
+						{coverAssigned && <Checkbox label={usePanel ? 'Close the cover for the whole session' : 'Use the cover for the bias and darks'} checked={useCover} disabled={pending} onChange={setUseCover} />}
+						<Notice>{darknessText(source, coverUsed)}</Notice>
+					</FormControls>
+				)}
+				{flatPanel === undefined && <Notice>Only the Main Camera of the equipment setup uses its flat panel and cover: with this camera you light the telescope and cap it yourself.</Notice>}
+			</CollapsibleSection>
 		</>
 	)
 }
@@ -439,8 +454,8 @@ interface SessionStateProps {
 	readonly results: readonly SensorCharacterizationRecord[]
 }
 
-// State of a session: its state, the point in progress, the step it waits for, its progress and time, what it kept, and
-// the results of its points.
+// What a session adds to the state line of the panel: the step it waits for, its progress, the point in progress and
+// its counts and time, what it kept, and the results of its points.
 function SessionState({ session, readout, equipment, results }: SessionStateProps) {
 	const running = sensorCharacterizationRunning(session)
 	const now = useNow(running)
@@ -456,9 +471,6 @@ function SessionState({ session, readout, equipment, results }: SessionStateProp
 
 	return (
 		<div ref={readout} tabIndex={-1} className="flex flex-col gap-2 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-			<SessionStateText failed={session.state === 'failed'} succeeded={session.state === 'completed'}>
-				{SENSOR_STATE_LABELS[session.state]}
-			</SessionStateText>
 			{session.pending && <p className="m-0 text-sm leading-5 text-pretty text-ink-100">{session.pending.message}</p>}
 			<ProgressBar fraction={session.state === 'analyzing' ? undefined : fraction} tone={progressTone(session.state)} />
 			<DataList>

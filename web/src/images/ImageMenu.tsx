@@ -6,7 +6,7 @@ import { ContextMenu, type ContextMenuItem } from '../ui/ContextMenu'
 import { pixelAt, type Point, type Size } from '../viewer/transform'
 import { openInSky } from './skyHandoff'
 
-// Context menu of a point of a solved image in the Images workspace: copy its sky position (named by the frame of the
+// Context menu of a point of a solved image in the viewer workspace: copy its sky position (named by the frame of the
 // selected solution) or its zero-based pixel, mark it on the Sky map, add a marker there, or measure a distance from
 // it. Every action uses the point the menu was opened on, never where the pointer is later. A copy that fails keeps the
 // menu open and says so.

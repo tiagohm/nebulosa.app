@@ -36,6 +36,7 @@ import { cameraEquipment, inventoryState } from '../../equipment/inventory'
 import { FileExplorerModal } from '../../files/FileExplorerModal'
 import { IMAGE_EXTENSIONS } from '../../files/files'
 import { formatByteSize, formatCount, formatExposureTime, formatFixed, formatPercent, formatSentence, formatTemperature, formatZonedDateTime, MISSING } from '../../format'
+import { openInFiles } from '../../images/opencameratool'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { activeProfile, profileState, setLastCalibrationDirectory } from '../../profile/profile'
 import { CollapsibleSection, LoadingSection } from '../../shell/CollapsibleSection'
@@ -94,17 +95,17 @@ import {
 	suggestedCamera,
 	temperatureText,
 } from './library'
-import { EvidencedReadout, openInImages } from './parts'
+import { EvidencedReadout } from './parts'
 
 // Calibration Library tool: what calibration frames exist, what can be combined and why not, and which masters were made. It
-// works with no camera and starts no exposure; every capture stays in Images. State lives on the server, so a reload, another
+// works with no camera and starts no exposure; every capture stays in Capture. State lives on the server, so a reload, another
 // tab, or a wizard show the same builds. A master is built from the group it belongs to, whose form follows its build, and
 // every build makes a new master, told apart by its id and date, and can be cancelled until it publishes. Removing a frame or
 // a group, after a confirmation, takes it out of the library and deletes its files only when the operator asks, as this
 // browser remembers; deleting a master takes its file. Every frame and master is recorded against the equipment of a camera, which an
 // import asks for, the filters and lists name, and the coverage groups by. The filters of the list shown, applied as they
 // change, are in the contextual panel in place of the details of what is selected. The commands on what the details show
-// are icon buttons in the panel's header: Build Master (Cancel Build while it runs) of a group, Open in Images of a master
+// are icon buttons in the panel's header: Build Master (Cancel Build while it runs) of a group, Open in Files of a master
 // or a frame, and Open Group of a master; removals stay in their own collapsed section.
 
 // Fields of the recipe form.
@@ -148,7 +149,7 @@ function wide(label: string): TableColumn {
 export function CalibrationLibrary() {
 	const runtime = useSnapshot(calibrationLibraryRuntime)
 	const route = useSnapshot(routeState).route
-	const linked = route.workspace === 'tools' ? route.group : undefined
+	const linked = route.workspace === 'darkroom' ? route.group : undefined
 	const [section, setSection] = useState<LibrarySection>('library')
 	const [kind, setKind] = useState<KindFilter>('all')
 	const [cameraId, setCameraId] = useState('')
@@ -201,13 +202,13 @@ export function CalibrationLibrary() {
 
 	function selectGroup(groupId: string) {
 		select({ type: 'group', groupId })
-		navigate(routeState, { workspace: 'tools', tool: 'calibration-library', group: groupId })
+		navigate(routeState, { workspace: 'darkroom', tool: 'calibration-library', group: groupId })
 	}
 
 	// Forgets what was deleted, here or elsewhere, and the link to its group.
 	function deselect() {
 		setSelection(undefined)
-		if (linked !== undefined) navigate(routeState, { workspace: 'tools', tool: 'calibration-library' })
+		if (linked !== undefined) navigate(routeState, { workspace: 'darkroom', tool: 'calibration-library' })
 	}
 
 	// Every camera of the inventory, and any other camera the library records something against.
@@ -236,7 +237,7 @@ export function CalibrationLibrary() {
 	)
 
 	return (
-		<WorkspaceLayout workspace="tools" title="Calibration Library" actions={actions} panelState={panelState} panel={panel ? { title: 'Details', content: panel } : undefined} filters={{ content: filters }}>
+		<WorkspaceLayout workspace="darkroom" title="Calibration Library" actions={actions} panelState={panelState} panel={panel ? { title: 'Details', content: panel } : undefined} filters={{ content: filters }}>
 			<div className="flex h-full flex-col gap-3 overflow-y-auto bg-base-000 p-3">
 				{runtime.errors.refresh && <Notice error>{formatSentence(runtime.errors.refresh)}</Notice>}
 				<SegmentedControl className="self-start" options={LIBRARY_SECTIONS} value={section} format={(option) => SECTION_LABELS[option]} onChange={change(setSection)} />
@@ -634,7 +635,7 @@ function BuildForm({ groupId, kind, shown, onMaster }: { readonly groupId: strin
 	)
 }
 
-// Master, what went in, how to use it (Open in Images and Open Group in the panel's header), and its deletion, last.
+// Master, what went in, how to use it (Open in Files and Open Group in the panel's header), and its deletion, last.
 function MasterPanel({ onGroup, onDeleted }: { readonly onGroup: (groupId: string) => void; readonly onDeleted: () => void }) {
 	const timeZone = useActiveTimeZone()
 	const { master: snapshot, pending, errors } = useSnapshot(calibrationLibraryRuntime)
@@ -666,7 +667,7 @@ function MasterPanel({ onGroup, onDeleted }: { readonly onGroup: (groupId: strin
 				<Notice>{master.usage}</Notice>
 				<PanelActions
 					actions={[
-						{ id: 'images', icon: 'images', label: 'Open in Images', disabled: master.status === 'unavailable', reason: 'its file is unavailable', onClick: () => openInImages(master.path) },
+						{ id: 'images', icon: 'images', label: 'Open in Files', disabled: master.status === 'unavailable', reason: 'its file is unavailable', onClick: () => openInFiles(master.path) },
 						{ id: 'group', icon: 'layers', label: 'Open Group (the group the master was built from)', onClick: () => onGroup(master.groupId) },
 					]}
 				/>
@@ -744,7 +745,7 @@ function SourcePanel({ onDeleted }: { readonly onDeleted: () => void }) {
 				<DataRow label="Path">
 					<span className="break-all">{source.path}</span>
 				</DataRow>
-				<PanelActions actions={[{ id: 'images', icon: 'images', label: 'Open in Images', disabled: source.status === 'missing', reason: 'its file is missing', onClick: () => openInImages(source.path) }]} />
+				<PanelActions actions={[{ id: 'images', icon: 'images', label: 'Open in Files', disabled: source.status === 'missing', reason: 'its file is missing', onClick: () => openInFiles(source.path) }]} />
 				<DataRow label="Size">{formatByteSize(source.bytes)}</DataRow>
 				<DataRow label="Image">{`${metadata.width}×${metadata.height}×${metadata.channels}, BITPIX ${metadata.bitpix}${metadata.cfa ? `, ${metadata.cfa}` : ''}`}</DataRow>
 				<DataRow label="Camera">{cameraText(metadata, cameras)}</DataRow>

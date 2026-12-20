@@ -5,7 +5,8 @@ import { useSnapshot } from 'valtio'
 import { DeviceLink } from '../../equipment-control/DeviceLink'
 import { useRoleDevice } from '../../equipment/useEquipment'
 import { formatArcsec, formatDate, formatSentence, MISSING } from '../../format'
-import { imagesState, selectImage, selectImageTool } from '../../images/images'
+import { imagesState } from '../../images/images'
+import { openCameraTab } from '../../images/opencameratool'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { activatePointingModel, deactivatePointingModel, deletePointingModel, fitPointingModel, importPointingModel, mountPointingRuntime, patchPointingModel, pointingModelExportUrl, selectPointingModel } from '../../mountpointing/mountpointing'
 import { PIER_SIDE_WORDS, PointingDiagnostics, PointingMeasures, PointingSampleInspector, PointingVerdict } from '../../mountpointing/PointingDiagnostics'
@@ -14,7 +15,6 @@ import { shownRevision } from '../../mountpointing/skymap'
 import { formatPixelScale } from '../../platesolving/coordinates'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { PanelActions } from '../../shell/PanelActions'
-import { navigate, routeState } from '../../shell/route'
 import { EmptyState, WorkspaceLayout } from '../../shell/WorkspaceLayout'
 import { formatDeclination, formatRightAscension } from '../../sky/format'
 import { Actions } from '../../ui/Actions'
@@ -38,7 +38,7 @@ import { ACQUISITION_STATE_LABELS, buildTarget, draftFrom, type FitDraft, type F
 // started from the revision shown and kept per model while the tab is open, until Fit asks for a revision; every request
 // carries the revision of the model it was made from, and the revision a fit of this tab adds is then shown with how it
 // compares with the one it started from; Fit is the action of the Model panel's header, while its options stay in their
-// section. The model and every verdict are the server's. Build New Model is the only way from here to the Images
+// section. The model and every verdict are the server's. Build New Model is the only way from here to the Capture
 // workspace, and acquisition happens there: this tool starts no exposure and moves no mount.
 
 // Choices of the arrows of the map, in control order.
@@ -119,9 +119,7 @@ export function MountPointingModel() {
 
 	function build() {
 		if (!('key' in target)) return
-		selectImage(imagesState, target.key)
-		selectImageTool(imagesState, target.key, 'pointing-model-builder')
-		navigate(routeState, { workspace: 'images' })
+		openCameraTab(target.key, 'pointing-model-builder')
 	}
 
 	async function importFile({ target: { files } }: ChangeEvent<HTMLInputElement>) {
@@ -149,7 +147,7 @@ export function MountPointingModel() {
 	)
 
 	return (
-		<WorkspaceLayout workspace="tools" title="Mount Pointing Model" actions={actions} panel={context ? { title: 'Model', content: <ModelPanel key={context.summary.modelId} context={context} /> } : undefined}>
+		<WorkspaceLayout workspace="equipment" title="Mount Pointing Model" actions={actions} panel={context ? { title: 'Model', content: <ModelPanel key={context.summary.modelId} context={context} /> } : undefined}>
 			<div className="flex h-full flex-col gap-3 overflow-y-auto bg-base-000 p-3">
 				<div className="flex flex-wrap items-center gap-3">
 					<span className="text-xs text-ink-300">Mount</span>

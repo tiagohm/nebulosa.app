@@ -5,7 +5,7 @@ import { MISSING } from '../format'
 import { navigate, routeState } from '../shell/route'
 import { LinkButton } from '../ui/LinkButton'
 
-// Inline link from a device named in another workspace (such as the Equipment section of an Images camera
+// Inline link from a device named in another workspace (such as the Equipment section of a Capture camera
 // tool) to its page in Equipment Control.
 
 interface DeviceLinkProps {
@@ -25,7 +25,7 @@ export function DeviceLink({ device, fallback = MISSING, className, onNavigate }
 
 	return (
 		<LinkButton
-			title={`Open ${device.name} in Equipment Control`}
+			title={`Open ${device.name} in Equipment`}
 			className={cn('max-w-full truncate', className)}
 			onClick={() => {
 				navigate(routeState, { workspace: 'equipment', device: device.id })

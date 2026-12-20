@@ -5,7 +5,7 @@ import { operationsState } from '../operations'
 import { EmptyState } from '../shell/WorkspaceLayout'
 import type { ImageToolPanelProps } from './tools'
 
-// Guiding tool of an Images camera tab: the native guiding panel of the tab's physical camera, pulsing the guide output
+// Guiding tool of a Capture camera tab: the native guiding panel of the tab's physical camera, pulsing the guide output
 // its context associates with it (the setup's GUIDE_OUTPUT, for the Guide Camera only). Its frames reach the tab as
 // the latest frame of the camera with the guider's overlay drawn over them, so switching tool, frame, or tab never
 // stops a session, which runs on the server.

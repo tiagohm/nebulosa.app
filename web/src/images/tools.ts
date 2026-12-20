@@ -1,3 +1,4 @@
+import type { OperationDevice, OperationKind, OperationRecord } from 'api'
 import type { ComponentType } from 'react'
 import type { IconName } from '../ui/Icon'
 import { AnnotationPanel } from './AnnotationPanel'
@@ -22,52 +23,53 @@ import { StreakDetectionPanel } from './StreakDetectionPanel'
 import { TargetCenteringTool } from './TargetCenteringTool'
 import { TppaTool } from './TppaTool'
 
-// Static registry of the contextual tools of the Images workspace, in two categories: image tools, which work on the
+// Static registry of the contextual tools of the viewer workspace, in two categories: image tools, which work on the
 // document shown, and camera operations, which command the camera of a camera tab and the equipment associated with
 // it. A tool replaces the contextual panel of one document, and each document remembers the tool it shows, so two
 // documents can show different tools. The Image Inspector is the default. Camera operations are listed only on
 // camera tabs, never on a file document. A tool without a panel is listed but cannot be selected. Selecting
 // a tool never starts or stops an operation. A tool that draws over the image hides or shows that drawing from its
-// panel's header, apart from the other overlays. This registry is the only place Images tools are declared.
+// panel's header, apart from the other overlays. This registry is the only place viewer tools are declared, and it
+// gives the tool picker of the header its sections, its layout for the room it has, and the tools whose operation runs.
 
-// Contextual tools of the Images workspace, in tool bar order: the image tools, then the camera operations in the order of
-// the night, those that align the mount, those that capture, and those that calibrate.
+// Contextual tools of the viewer workspace, in tool picker order: the camera operations in the order of the night, those
+// that align the mount, those that capture, and those that calibrate, then the image tools.
 export const IMAGE_TOOLS = [
+	'darv',
+	'tppa',
+	'ipolar',
+	'pointing-model-builder',
+	'camera-acquisition',
+	'auto-focus',
+	'guiding',
+	'target-centering',
+	'mount-nudge',
+	'live-stacking',
+	'flat-wizard',
+	'dark-library-wizard',
+	'sensor-characterization',
 	'inspector',
 	'plate-solver',
 	'star-detection',
 	'star-profile',
 	'streak-detection',
 	'annotation',
-	'camera-acquisition',
-	'live-stacking',
-	'auto-focus',
-	'guiding',
-	'target-centering',
-	'mount-nudge',
-	'darv',
-	'tppa',
-	'ipolar',
-	'pointing-model-builder',
-	'flat-wizard',
-	'dark-library-wizard',
-	'sensor-characterization',
 ] as const
 
-// Identifier of an Images contextual tool.
+// Identifier of a contextual tool of the viewer.
 export type ImageToolId = (typeof IMAGE_TOOLS)[number]
 
 // Category of a tool: an image tool, or a camera operation of a camera tab.
 export type ImageToolCategory = 'image' | 'camera'
 
-// Heading of each category in the tool bar's overflow list.
-export const IMAGE_TOOL_CATEGORY_LABELS: Readonly<Record<ImageToolCategory, string>> = { image: 'Image Tools', camera: 'Camera Operations' }
-
 // Group of a camera operation, in the order of the night: aligning the mount, capturing, and calibrating.
 export type CameraToolGroup = 'align' | 'capture' | 'calibrate'
 
-// Heading of each group of camera operations in the tool bar's overflow list.
-export const CAMERA_TOOL_GROUP_LABELS: Readonly<Record<CameraToolGroup, string>> = { align: 'Align', capture: 'Capture', calibrate: 'Calibrate' }
+// Section of the tool picker: a group of camera operations, or the image tools.
+export type ToolPickerSectionId = CameraToolGroup | 'image'
+
+// Heading of each section of the tool picker.
+export const TOOL_PICKER_SECTION_LABELS: Readonly<Record<ToolPickerSectionId, string>> = { align: 'Align', capture: 'Capture', calibrate: 'Calibrate', image: 'Analyze' }
 
 // Properties of a tool's contextual panel.
 export interface ImageToolPanelProps {
@@ -81,13 +83,15 @@ export interface ImageToolPanelProps {
 	readonly onOpen: () => void
 }
 
-// Properties common to every Images contextual tool.
+// Properties common to every contextual tool of the viewer.
 interface ImageToolBase {
 	// Tool identifier.
 	readonly id: ImageToolId
-	// Display name, the tooltip of its button in the tool bar and its entry in the overflow list.
+	// Display name, the tooltip of its button in the tool picker and its entry in the picker's menus.
 	readonly label: string
-	// Icon of its button in the tool bar.
+	// Short name, the word of its button in the tool picker.
+	readonly short: string
+	// Icon of its entry in the picker's menus and in the command palette.
 	readonly icon: IconName
 	// Heading of the contextual panel.
 	readonly panelTitle: string
@@ -110,47 +114,40 @@ export interface CameraOperationTool extends ImageToolBase {
 	readonly group: CameraToolGroup
 }
 
-// Definition of an Images contextual tool.
+// Definition of a contextual tool of the viewer.
 export type ImageToolDefinition = ImageToolOnImage | CameraOperationTool
 
-// Definition of every Images contextual tool, by id.
+// Definition of every contextual tool of the viewer, by id.
 export const IMAGE_TOOL_DEFINITIONS: Readonly<Record<ImageToolId, ImageToolDefinition>> = {
-	inspector: { id: 'inspector', label: 'Image Inspector', panelTitle: 'Image Inspector', icon: 'histogram', category: 'image', panel: ImageInspector, overlay: true },
-	'plate-solver': { id: 'plate-solver', label: 'Plate Solving', panelTitle: 'Plate Solving', icon: 'plateSolve', category: 'image', panel: PlateSolverPanel, overlay: true },
-	'star-detection': { id: 'star-detection', label: 'Star Detection', panelTitle: 'Star Detection', icon: 'starDetection', category: 'image', panel: StarDetectionPanel, overlay: true },
-	'star-profile': { id: 'star-profile', label: 'Star Profile Inspector', panelTitle: 'Star Profile Inspector', icon: 'starProfile', category: 'image', panel: StarProfileInspectorPanel, overlay: true },
-	'streak-detection': { id: 'streak-detection', label: 'Streak Detection', panelTitle: 'Streak Detection', icon: 'streakDetection', category: 'image', panel: StreakDetectionPanel, overlay: true },
-	annotation: { id: 'annotation', label: 'Annotation', panelTitle: 'Annotation', icon: 'annotation', category: 'image', panel: AnnotationPanel, overlay: true },
-	'camera-acquisition': { id: 'camera-acquisition', label: 'Acquisition', panelTitle: 'Acquisition', icon: 'shutter', category: 'camera', group: 'capture', panel: CameraAcquisitionTool },
-	'live-stacking': { id: 'live-stacking', label: 'Live Stacking', panelTitle: 'Live Stacking', icon: 'liveStack', category: 'camera', group: 'capture', panel: LiveStackingTool },
-	'auto-focus': { id: 'auto-focus', label: 'Auto Focus', panelTitle: 'Auto Focus', icon: 'focusCurve', category: 'camera', group: 'capture', panel: AutoFocusTool },
-	'mount-nudge': { id: 'mount-nudge', label: 'Mount Nudge', panelTitle: 'Mount Nudge', icon: 'move', category: 'camera', group: 'capture', panel: MountNudgeTool },
-	guiding: { id: 'guiding', label: 'Guiding', panelTitle: 'Guiding', icon: 'guideStar', category: 'camera', group: 'capture', panel: GuidingTool, overlay: true },
-	darv: { id: 'darv', label: 'DARV', panelTitle: 'DARV', icon: 'darv', category: 'camera', group: 'align', panel: DarvTool, overlay: true },
-	tppa: { id: 'tppa', label: 'TPPA', panelTitle: 'TPPA', icon: 'threePoint', category: 'camera', group: 'align', panel: TppaTool, overlay: true },
-	ipolar: { id: 'ipolar', label: 'iPolar', panelTitle: 'iPolar', icon: 'polarScope', category: 'camera', group: 'align', panel: IPolarTool, overlay: true },
-	'pointing-model-builder': { id: 'pointing-model-builder', label: 'Pointing Model Builder', panelTitle: 'Pointing Model Builder', icon: 'pointingModel', category: 'camera', group: 'align', panel: PointingModelBuilderTool },
-	'target-centering': { id: 'target-centering', label: 'Target Centering', panelTitle: 'Target Centering', icon: 'target', category: 'camera', group: 'capture', panel: TargetCenteringTool, overlay: true },
-	'flat-wizard': { id: 'flat-wizard', label: 'Flat Wizard', panelTitle: 'Flat Wizard', icon: 'flatField', category: 'camera', group: 'calibrate', panel: FlatWizardTool },
-	'dark-library-wizard': { id: 'dark-library-wizard', label: 'Dark Library Wizard', panelTitle: 'Dark Library Wizard', icon: 'darkLibrary', category: 'camera', group: 'calibrate', panel: DarkLibraryWizardTool },
-	'sensor-characterization': { id: 'sensor-characterization', label: 'Sensor Characterization', panelTitle: 'Sensor Characterization', icon: 'sensorChip', category: 'camera', group: 'calibrate', panel: SensorCharacterizationTool },
+	inspector: { id: 'inspector', label: 'Image Inspector', short: 'Inspector', panelTitle: 'Image Inspector', icon: 'histogram', category: 'image', panel: ImageInspector, overlay: true },
+	'plate-solver': { id: 'plate-solver', label: 'Plate Solving', short: 'Plate solve', panelTitle: 'Plate Solving', icon: 'plateSolve', category: 'image', panel: PlateSolverPanel, overlay: true },
+	'star-detection': { id: 'star-detection', label: 'Star Detection', short: 'Stars', panelTitle: 'Star Detection', icon: 'starDetection', category: 'image', panel: StarDetectionPanel, overlay: true },
+	'star-profile': { id: 'star-profile', label: 'Star Profile Inspector', short: 'Star profile', panelTitle: 'Star Profile Inspector', icon: 'starProfile', category: 'image', panel: StarProfileInspectorPanel, overlay: true },
+	'streak-detection': { id: 'streak-detection', label: 'Streak Detection', short: 'Streaks', panelTitle: 'Streak Detection', icon: 'streakDetection', category: 'image', panel: StreakDetectionPanel, overlay: true },
+	annotation: { id: 'annotation', label: 'Annotation', short: 'Annotate', panelTitle: 'Annotation', icon: 'annotation', category: 'image', panel: AnnotationPanel, overlay: true },
+	'camera-acquisition': { id: 'camera-acquisition', label: 'Acquisition', short: 'Acquire', panelTitle: 'Acquisition', icon: 'shutter', category: 'camera', group: 'capture', panel: CameraAcquisitionTool },
+	'live-stacking': { id: 'live-stacking', label: 'Live Stacking', short: 'Live stack', panelTitle: 'Live Stacking', icon: 'liveStack', category: 'camera', group: 'capture', panel: LiveStackingTool },
+	'auto-focus': { id: 'auto-focus', label: 'Auto Focus', short: 'Focus', panelTitle: 'Auto Focus', icon: 'focusCurve', category: 'camera', group: 'capture', panel: AutoFocusTool },
+	'mount-nudge': { id: 'mount-nudge', label: 'Mount Nudge', short: 'Nudge', panelTitle: 'Mount Nudge', icon: 'move', category: 'camera', group: 'capture', panel: MountNudgeTool },
+	guiding: { id: 'guiding', label: 'Guiding', short: 'Guide', panelTitle: 'Guiding', icon: 'guideStar', category: 'camera', group: 'capture', panel: GuidingTool, overlay: true },
+	darv: { id: 'darv', label: 'DARV', short: 'DARV', panelTitle: 'DARV', icon: 'darv', category: 'camera', group: 'align', panel: DarvTool, overlay: true },
+	tppa: { id: 'tppa', label: 'TPPA', short: 'TPPA', panelTitle: 'TPPA', icon: 'threePoint', category: 'camera', group: 'align', panel: TppaTool, overlay: true },
+	ipolar: { id: 'ipolar', label: 'iPolar', short: 'iPolar', panelTitle: 'iPolar', icon: 'polarScope', category: 'camera', group: 'align', panel: IPolarTool, overlay: true },
+	'pointing-model-builder': { id: 'pointing-model-builder', label: 'Pointing Model Builder', short: 'Model', panelTitle: 'Pointing Model Builder', icon: 'pointingModel', category: 'camera', group: 'align', panel: PointingModelBuilderTool },
+	'target-centering': { id: 'target-centering', label: 'Target Centering', short: 'Center', panelTitle: 'Target Centering', icon: 'target', category: 'camera', group: 'capture', panel: TargetCenteringTool, overlay: true },
+	'flat-wizard': { id: 'flat-wizard', label: 'Flat Wizard', short: 'Flats', panelTitle: 'Flat Wizard', icon: 'flatField', category: 'camera', group: 'calibrate', panel: FlatWizardTool },
+	'dark-library-wizard': { id: 'dark-library-wizard', label: 'Dark Library Wizard', short: 'Darks', panelTitle: 'Dark Library Wizard', icon: 'darkLibrary', category: 'camera', group: 'calibrate', panel: DarkLibraryWizardTool },
+	'sensor-characterization': { id: 'sensor-characterization', label: 'Sensor Characterization', short: 'Sensor', panelTitle: 'Sensor Characterization', icon: 'sensorChip', category: 'camera', group: 'calibrate', panel: SensorCharacterizationTool },
 }
 
-// Returns the section of the tool bar a tool is in: the image tools, or the group of a camera operation.
-export function imageToolSection(id: ImageToolId): 'image' | CameraToolGroup {
+// Returns the section of the tool picker a tool is in: the group of a camera operation, or the image tools.
+export function imageToolSection(id: ImageToolId): ToolPickerSectionId {
 	const tool = IMAGE_TOOL_DEFINITIONS[id]
 	return tool.category === 'camera' ? tool.group : 'image'
 }
 
-// Returns the heading a tool is listed under in the tool bar's overflow list: the image tools, or the group of a camera
-// operation.
-export function imageToolGroup(id: ImageToolId): string {
-	const section = imageToolSection(id)
-	return section === 'image' ? IMAGE_TOOL_CATEGORY_LABELS.image : CAMERA_TOOL_GROUP_LABELS[section]
-}
-
-// Returns the tools of the tool bar of a document, in tool bar order: every image tool, plus the camera
-// operations only on a camera tab, so a file or no document never lists them.
+// Returns the tools of the tool picker of a document, in tool picker order: every image tool, with the camera operations
+// before them only on a camera tab, so a file or no document never lists them.
 export function imageToolsFor(document?: Pick<ImageDocument, 'source'>): readonly ImageToolId[] {
 	return document?.source.kind === 'camera' ? IMAGE_TOOLS : IMAGE_TOOLS.filter((id) => IMAGE_TOOL_DEFINITIONS[id].category === 'image')
 }
@@ -162,66 +159,78 @@ export function imageToolUnavailable(id: ImageToolId): string | undefined {
 	return IMAGE_TOOL_DEFINITIONS[id].panel ? undefined : 'Not available yet.'
 }
 
-// Width of a button of the tool bar, in CSS pixels: an IconButton (`size-9.5`).
-export const TOOL_BAR_BUTTON_WIDTH = 33.25
-
-// Space between two items of the tool bar, in CSS pixels (`gap-0.5`).
-export const TOOL_BAR_GAP = 2
-
-// Width of the divider between the image tools and the camera operations, margins included, in CSS pixels
-// (`w-px` with `mx-1`).
-export const TOOL_BAR_DIVIDER_WIDTH = 9
-
-// Tools of a tool bar split by the room it has.
-export interface ImageToolBarLayout {
-	// Tools shown as buttons, in tool bar order.
-	readonly shown: readonly ImageToolId[]
-	// Tools listed by the overflow button, in tool bar order; empty when every tool has a button and the overflow button
-	// is not shown.
-	readonly overflow: readonly ImageToolId[]
+// Section of the tool picker with its tools.
+export interface ToolPickerSection {
+	// Section.
+	readonly id: ToolPickerSectionId
+	// Heading of the section.
+	readonly label: string
+	// Tools of the section, in tool picker order.
+	readonly tools: readonly ImageToolId[]
 }
 
-// Returns the width, in CSS pixels, of a tool bar with a button for each of the given tools, in tool bar order, a
-// divider wherever the section changes (the image tools, then each group of camera operations), and the overflow button
-// when overflow is true.
-export function imageToolBarWidth(tools: readonly ImageToolId[], overflow: boolean): number {
-	let items = tools.length + (overflow ? 1 : 0)
-	let width = items * TOOL_BAR_BUTTON_WIDTH
+// Returns the sections of the tool picker for the tools of a document, in tool picker order, each with its tools; a
+// section without a tool is left out.
+export function toolPickerSections(tools: readonly ImageToolId[]): readonly ToolPickerSection[] {
+	const sections: { id: ToolPickerSectionId; label: string; tools: ImageToolId[] }[] = []
 
-	for (let i = 1; i < tools.length; i++) {
-		if (imageToolSection(tools[i]) !== imageToolSection(tools[i - 1])) {
-			width += TOOL_BAR_DIVIDER_WIDTH
-			items++
-		}
+	for (const id of tools) {
+		const section = imageToolSection(id)
+		const last = sections.at(-1)
+		if (last?.id === section) last.tools.push(id)
+		else sections.push({ id: section, label: TOOL_PICKER_SECTION_LABELS[section], tools: [id] })
 	}
 
-	return items > 0 ? width + (items - 1) * TOOL_BAR_GAP : 0
+	return sections
 }
 
-// Returns the first count tools, in tool bar order, with the selected tool in place of the last of them when it is not
-// already among them.
-function leadingTools(tools: readonly ImageToolId[], selected: ImageToolId, count: number): readonly ImageToolId[] {
-	const shown = tools.slice(0, count)
-	return shown.includes(selected) || !tools.includes(selected) ? shown : [...shown.slice(0, count - 1), selected]
+// Layout of the tool picker: a labelled button for each tool under the heading of its section (full), a menu button for
+// each section (groups), or one menu button for every tool (single).
+export type ToolPickerLayout = 'full' | 'groups' | 'single'
+
+// Least width of the tool picker of a camera tab that shows a button for each camera operation, in CSS pixels.
+export const TOOL_PICKER_FULL_WIDTH = 800
+
+// Least width of the tool picker of a file that shows a button for each image tool, in CSS pixels.
+export const TOOL_PICKER_IMAGE_WIDTH = 440
+
+// Least width of the tool picker that shows a menu button for each section, in CSS pixels.
+export const TOOL_PICKER_GROUPS_WIDTH = 400
+
+// Returns the layout of a tool picker width CSS pixels wide with the given sections: a button for each tool when they
+// fit, else a menu for each section, else one menu, as on a phone. A picker with one section, a file's, never shows a
+// lone section menu.
+export function toolPickerLayout(width: number, sections: readonly ToolPickerSection[]): ToolPickerLayout {
+	if (sections.length <= 1) return width >= TOOL_PICKER_IMAGE_WIDTH ? 'full' : 'single'
+	if (width >= TOOL_PICKER_FULL_WIDTH) return 'full'
+	return width >= TOOL_PICKER_GROUPS_WIDTH ? 'groups' : 'single'
 }
 
-// Splits the tools of a tool bar, in tool bar order, between buttons and the overflow list for a bar width CSS pixels
-// wide: every tool has a button when they all fit; otherwise as many leading tools as fit beside the overflow button,
-// the selected tool always among them, so the active tool stays visible. At least one button is shown however narrow the
-// bar is.
-export function fitImageToolBar(tools: readonly ImageToolId[], selected: ImageToolId, width: number): ImageToolBarLayout {
-	if (tools.length <= 1 || imageToolBarWidth(tools, false) <= width) return { shown: tools, overflow: [] }
+// Tool whose panel commands each kind of operation a camera takes part in.
+export const OPERATION_TOOLS: Readonly<Partial<Record<OperationKind, ImageToolId>>> = {
+	'camera.capture': 'camera-acquisition',
+	'focuser.autofocus': 'auto-focus',
+	'camera.guiding': 'guiding',
+	'mount.targetCentering': 'target-centering',
+	'mount.darv': 'darv',
+	'mount.tppa': 'tppa',
+	'camera.ipolar': 'ipolar',
+	'mount.pointingModel': 'pointing-model-builder',
+	'camera.flatWizard': 'flat-wizard',
+	'camera.matchedFlats': 'flat-wizard',
+	'camera.darkLibraryWizard': 'dark-library-wizard',
+	'camera.sensorCharacterization': 'sensor-characterization',
+}
 
-	let shown = leadingTools(tools, selected, 1)
+// Returns the tools whose operation runs on a camera, by its exact connection and device ids: those of the running
+// operations that hold it. An operation that does not hold the camera, such as a nudge of the mount, marks no tool.
+export function runningImageTools(operations: Iterable<Pick<OperationRecord, 'kind' | 'state' | 'devices'>>, camera: OperationDevice): ReadonlySet<ImageToolId> {
+	const running = new Set<ImageToolId>()
 
-	for (let count = tools.length - 1; count > 1; count--) {
-		const candidate = leadingTools(tools, selected, count)
-
-		if (imageToolBarWidth(candidate, true) <= width) {
-			shown = candidate
-			break
-		}
+	for (const operation of operations) {
+		const tool = OPERATION_TOOLS[operation.kind]
+		if (tool && operation.state === 'running' && operation.devices.some((device) => device.connectionId === camera.connectionId && device.deviceId === camera.deviceId)) running.add(tool)
 	}
 
-	return { shown, overflow: tools.filter((id) => !shown.includes(id)) }
+	return running
 }

@@ -26,7 +26,7 @@ export interface ContextualPanelProps {
 	// Actions on the subject of the content, shown in the header after those the content declares.
 	readonly actions?: readonly PanelAction[]
 	// Shown beside the title, before the close button: a status of the subject, such as whether its edits are saved, or a
-	// control of the panel's tool rather than an action on its subject, such as hiding the overlay of an Images tool.
+	// control of the panel's tool rather than an action on its subject, such as hiding the overlay of a viewer tool.
 	readonly aside?: ReactNode
 	// Whether the panel is shown.
 	readonly open: boolean

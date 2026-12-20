@@ -14,8 +14,8 @@ interface SwitchGuard {
 
 // Guarded vectors by name.
 const GUARDS: Readonly<Record<string, SwitchGuard>> = {
-	TELESCOPE_MOTION_NS: { message: 'The mount keeps moving north or south until Clear or Abort is sent. Mount Nudge, in an Images camera tab, moves it only while a direction is held.' },
-	TELESCOPE_MOTION_WE: { message: 'The mount keeps moving west or east until Clear or Abort is sent. Mount Nudge, in an Images camera tab, moves it only while a direction is held.' },
+	TELESCOPE_MOTION_NS: { message: 'The mount keeps moving north or south until Clear or Abort is sent. Mount Nudge, in a Capture camera tab, moves it only while a direction is held.' },
+	TELESCOPE_MOTION_WE: { message: 'The mount keeps moving west or east until Clear or Abort is sent. Mount Nudge, in a Capture camera tab, moves it only while a direction is held.' },
 	DOME_MOTION: { message: 'The dome keeps rotating until Clear or Abort is sent. The Hold buttons of Controls rotate it only while held.' },
 	TELESCOPE_HOME: { elements: ['FIND', 'SET'], message: 'Find moves the axes until the sensors find the home position, so nothing may obstruct the telescope. Set makes the current position the home position, replacing the one the mount knows.' },
 	TELESCOPE_PARK_OPTION: { message: 'These options replace, reset, or erase the park position the mount knows.' },

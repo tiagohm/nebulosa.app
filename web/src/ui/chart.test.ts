@@ -78,6 +78,7 @@ describe('deviation from the median', () => {
 	test('reads as a signed difference or a signed percent', () => {
 		expect(deviationCaption(deviationFromMedian(2.52, [2.4, 2.4, 2.4, 2.4, 2.4]), { unit: ' px' })).toBe('+0.12 px vs median')
 		expect(deviationCaption(deviationFromMedian(62, [100, 100, 100, 100, 100]), { relative: true })).toBe('−38 % vs median')
+		expect(deviationCaption(deviationFromMedian(62, [100, 100, 100, 100, 100]), { relative: true, bare: true })).toBe('−38 %')
 		expect(deviationCaption(deviationFromMedian(100, [100, 100, 100, 100, 100]), { relative: true })).toBe('±0 % vs median')
 		expect(deviationCaption(undefined)).toBeUndefined()
 	})

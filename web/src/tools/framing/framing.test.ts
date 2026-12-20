@@ -70,10 +70,10 @@ test('Open in Framing centers the tool on the J2000 position of the Sky selectio
 	expect(skySelectionCenter({ ref: mountRef, name: '' }, mount, false, time)).toBeUndefined()
 
 	const state = proxy<FramingPreviewState>({ source: 'sky', survey: 'x', fit: 'all', hidden: [] })
-	const route = proxy<RouteState>({ route: { workspace: 'sky' } })
+	const route = proxy<RouteState>({ route: { workspace: 'sky' }, lastPlaces: {} })
 	openFramingAt({ center: { rightAscension: 1.2, declination: -0.3 }, name: 'Sky Point' }, state, route, { pushState: () => undefined })
 	expect(state).toMatchObject({ center: { rightAscension: 1.2, declination: -0.3 }, centerName: 'Sky Point' })
-	expect(route.route).toEqual({ workspace: 'tools', tool: 'framing' })
+	expect(route.route).toEqual({ workspace: 'planner', tool: 'framing' })
 })
 
 test('the preview keeps the measured orientation and drops a malformed one', () => {
@@ -134,11 +134,11 @@ test('a rotator turned since a frame by more than half its step or 0.1°, across
 
 test('Open in Framing offers the orientation of a solved image and keeps the framing shown last', () => {
 	const state = proxy<FramingPreviewState>({ source: 'sky', survey: 'x', fit: 'all', hidden: [] })
-	const route = proxy<RouteState>({ route: { workspace: 'images' }, lastTools: { workspace: 'tools', tool: 'framing', framing: 'f1' } })
+	const route = proxy<RouteState>({ route: { workspace: 'capture' }, lastPlaces: { planner: { workspace: 'planner', tool: 'framing', framing: 'f1' } } })
 	const reference = { positionAngle: 30, source: 'image M31.fits' }
 	openFramingAt({ center: { rightAscension: 0.2, declination: 0.7 }, name: 'M 31', reference }, state, route, { pushState: () => undefined })
 	expect(state).toMatchObject({ center: { rightAscension: 0.2, declination: 0.7 }, centerName: 'M 31', reference })
-	expect(route.route).toEqual({ workspace: 'tools', tool: 'framing', framing: 'f1' })
+	expect(route.route).toEqual({ workspace: 'planner', tool: 'framing', framing: 'f1' })
 
 	// The Sky sends no orientation, so the one offered stays.
 	openFramingAt({ center: { rightAscension: 1, declination: 0 }, name: 'M 42' }, state, route, { pushState: () => undefined })

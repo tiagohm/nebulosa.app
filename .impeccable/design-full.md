@@ -1,6 +1,6 @@
 ---
 name: Nebulosa
-description: A warm, dark, monospace observatory console for a night of astronomical imaging.
+description: A warm, dark observatory console for a night of astronomical imaging, its words in Inter and its values in JetBrains Mono.
 colors:
     base-000: '#141413'
     base-100: '#1f1e1d'
@@ -51,7 +51,7 @@ colors:
     orbit-6: 'oklch(0.74 0.08 355)'
 typography:
     headline:
-        fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+        fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif"
         fontSize: '17.5px'
         fontWeight: 600
         lineHeight: '24.5px'
@@ -63,36 +63,47 @@ typography:
         lineHeight: '31.5px'
         letterSpacing: '-0.01em'
         fontFeature: 'tnum'
+    readout-small:
+        fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+        fontSize: '17.5px'
+        fontWeight: 600
+        lineHeight: '24.5px'
+        letterSpacing: '-0.01em'
+        fontFeature: 'tnum'
     wordmark:
         fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
         fontSize: '15.75px'
         fontWeight: 600
         lineHeight: '28px'
     title:
-        fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
-        fontSize: '12.25px'
+        fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif"
+        fontSize: '14px'
         fontWeight: 600
-        lineHeight: '17.5px'
+        lineHeight: '21px'
     body:
-        fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+        fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif"
         fontSize: '14px'
         fontWeight: 400
         lineHeight: '21px'
     body-dense:
+        fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif"
+        fontSize: '12.25px'
+        fontWeight: 400
+        lineHeight: '17.5px'
+    value:
         fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
         fontSize: '12.25px'
         fontWeight: 400
         lineHeight: '17.5px'
         fontFeature: 'tnum'
     label:
-        fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
-        fontSize: '10.5px'
+        fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif"
+        fontSize: '11px'
         fontWeight: 500
         lineHeight: '14px'
-        letterSpacing: '0.08em'
     caption:
-        fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
-        fontSize: '10.5px'
+        fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif"
+        fontSize: '11px'
         fontWeight: 400
         lineHeight: '14px'
 rounded:
@@ -145,7 +156,7 @@ components:
     input:
         backgroundColor: '{colors.base-200}'
         textColor: '{colors.ink-100}'
-        typography: '{typography.body-dense}'
+        typography: '{typography.value}'
         rounded: '{rounded.sm}'
         padding: '7px 10.5px'
         height: '33.25px'
@@ -159,6 +170,10 @@ components:
         padding: '0 8.75px'
         height: '21px'
     tool-card:
+        backgroundColor: '{colors.base-000}'
+        rounded: '{rounded.md}'
+        padding: '10.5px'
+    tile:
         backgroundColor: '{colors.base-000}'
         rounded: '{rounded.md}'
         padding: '10.5px'
@@ -176,14 +191,14 @@ components:
         height: '49px'
     navigation-rail:
         backgroundColor: '{colors.base-000}'
-        width: '56px'
+        width: '182px'
     status-bar:
         backgroundColor: '{colors.base-000}'
         typography: '{typography.caption}'
         height: '24.5px'
     contextual-panel:
         backgroundColor: '{colors.base-000}'
-        width: '280px'
+        width: '320px'
 ---
 
 # Design System: Nebulosa
@@ -194,18 +209,20 @@ components:
 
 Nebulosa looks like the control desk of a small observatory at night: a dense, calm surface of warm near-black panels, monospace readouts, and one ember glow that marks what is live or chosen. It is built for an operator in the dark, often across the room or on a phone, so the interface never competes with the sky. Chrome stays quiet; readings, status words, and the image or star map in the middle carry the screen.
 
-Density is high and deliberate. The root type size is 14 px, dense panels run at 12.25 px and 10.5 px, and the frame (top bar, navigation rail, status bar, contextual panel) is fixed so the eye always knows where status, navigation, and controls live. Depth comes from small tonal steps between warm darks and from one-pixel lines, not from shadows, gradients, or glow.
+Density is high and deliberate. The root type size is 14 px, dense panels run at 12.25 px and 11 px, and the frame (top bar, navigation rail, status bar, contextual panel) is fixed so the eye always knows where status, navigation, and controls live. Inside it, the screen belongs to the moment of the night: what the operator reads from across the room owns the centre, as a grid of large readings, and the panel beside it only edits. Depth comes from small tonal steps between warm darks and from one-pixel lines, not from shadows, gradients, or glow.
 
 The system rejects four looks outright: the neon sci-fi HUD (glowing cyan or purple, scanlines, space-game chrome), any light or bright theme, glossy consumer SaaS (gradients, big shadowed rounded cards, marketing flourishes inside the app), and the default cool blue-gray dark palette.
 
 **Key Characteristics:**
 
 - Dark only, warm neutrals, one ember accent.
-- One typeface for everything: JetBrains Mono, tabular figures for values.
+- Two voices: Inter for words, JetBrains Mono with tabular figures for values.
 - Flat, tonally layered surfaces divided by one-pixel lines.
-- Small uppercase tracked labels head every group.
+- Small uppercase tracked headings head every section; field labels are sentence case.
 - Status is always written in words; colour only reinforces it.
 - A fixed console frame around one swappable workspace.
+- Live readings in the centre, read from a metre away; configuration in the panel.
+- Controls labelled in words unless their icon is universal.
 
 ## Colors
 
@@ -262,26 +279,32 @@ The schematic disks of the Jupiter and Saturn Observing Planners (`jupiter-*`, `
 
 ## Typography
 
-**Body Font:** JetBrains Mono (with ui-monospace, SFMono-Regular, Menlo, Consolas, monospace), variable weight 100–800, bundled with the app (Latin, Latin Extended, Greek).
+**UI Font:** Inter (with ui-sans-serif, system-ui, sans-serif), variable weight 100–900, the page default (`font-sans`).
 
-**Character:** One monospace voice for labels, values, prose, and headings alike. It reads as instrument output: aligned digits, exact units, no typographic ornament.
+**Value Font:** JetBrains Mono (with ui-monospace, SFMono-Regular, Menlo, Consolas, monospace), variable weight 100–800, asked for with `font-mono`.
 
-The root font is 14 px, so every rem-based size is a multiple of 14 px (Tailwind `text-sm` is 12.25 px, `text-xs` 10.5 px).
+Both are bundled with the app (Latin, Latin Extended, Greek), so the executable needs no font service.
+
+**Character:** Two voices. Words are read in Inter: prose, labels, headings, buttons, and menus, narrower than the mono face and with the weights a hierarchy needs. Values are read in JetBrains Mono, as instrument output: aligned digits, exact units, no typographic ornament. A sentence, a button, and a reading no longer look alike.
+
+The root font is 14 px, so every rem-based size is a multiple of 14 px (Tailwind `text-sm` is 12.25 px); the caption size `text-xs` is set to 11 px on a 14 px line.
 
 ### Hierarchy
 
-- **Readout** (600, 26.25 px, 31.5 px line, −0.01em, tabular figures): the one live reading of a tool meant to be read from across the room or on a phone at arm's length, such as the time to the meridian transit of the Meridian Flip tool, or the frames captured by a camera tab's camera, which heads its bottom area. At most one in a tool's content and one in a camera tab, in Starlight Cream, never Ember.
-- **Headline** (600, 17.5 px, 24.5 px line, −0.01em): modal titles only.
-- **Wordmark** (600, 15.75 px, 28 px line): the "Nebulosa" name beside the logo in the top bar, hidden on phones.
-- **Title** (600, 12.25 px, 17.5 px line): workspace and tool titles in the header, tool card names, page titles.
-- **Body** (400, 14 px, 21 px line): the page default; modal copy and list item names.
-- **Body Dense** (400, 12.25 px, 17.5 px line, tabular figures): the working size. Controls, buttons, data rows, panel content, menus.
-- **Label** (500, 10.5 px, 14 px line, 0.08em tracking, uppercase): section headings, field labels, panel titles, status pills on tool cards.
-- **Caption** (400, 10.5 px, 14 px line): notes under a control, the status bar, table cells, badges.
+- **Readout** (JetBrains Mono 600, 26.25 px, 31.5 px line, −0.01em, tabular figures): a live reading meant to be read from across the room or on a phone at arm's length, such as the time to the meridian transit of the Meridian Flip tool, the frames captured by a camera tab's camera, or the reading of a device in the overview of Equipment Control. In Starlight Cream, never Ember.
+- **Readout Small** (JetBrains Mono 600, 17.5 px, 24.5 px line, −0.01em, tabular figures): the same reading where a grid gives each a column too narrow for the Readout size, such as the latest frame of a Sequencer run against the run's median beside its thumbnail.
+- **Headline** (Inter 600, 17.5 px, 24.5 px line, −0.01em): modal titles only.
+- **Wordmark** (JetBrains Mono 600, 15.75 px, 28 px line): the "Nebulosa" name beside the logo in the top bar, hidden on phones; the one word kept in the mono face, as the mark of the app.
+- **Title** (Inter 600, 14 px, 21 px line): workspace and tool titles in the header and page titles.
+- **Body** (Inter 400, 14 px, 21 px line): the page default; modal copy and list item names.
+- **Body Dense** (Inter 400, 12.25 px, 17.5 px line): the working size. Controls, buttons, the labels of data rows, panel content, menus.
+- **Value** (JetBrains Mono 400, 12.25 px, 17.5 px line, tabular figures): the values of data rows, numeric table cells, the fields that hold a number, an instant, or a coordinate, and, at caption size, their units, the status bar, and the text of every drawing (charts, overlays, maps).
+- **Label** (Inter 500, 11 px, 14 px line): field labels, in sentence case as they are written. A section heading, a panel title, or the heading of a group in a list or a table is the same type in uppercase with 0.08em tracking, and nothing else is uppercase.
+- **Caption** (Inter 400, 11 px, 14 px line): notes under a control, badges, the name and the caption of a readout.
 
 ### Named Rules
 
-**The One Voice Rule.** JetBrains Mono is the only typeface. Hierarchy comes from size, weight, case, and the three ink tones, never from a second family.
+**The Two Voices Rule.** Inter is the UI face of prose, labels, headings, buttons, and menus. JetBrains Mono is the face of every value that can change or be compared: readouts, coordinates, numeric table cells, times, counts, and fields that hold numbers. A number inside a sentence stays in the UI face with tabular figures. Hierarchy comes from the two voices, size, weight, and the three ink tones, never from a third family.
 
 **The Aligned Digits Rule.** Every value that can change or be compared (coordinates, temperatures, counts, times, table numbers) uses tabular figures and is right-aligned against its label.
 
@@ -289,13 +312,21 @@ The root font is 14 px, so every rem-based size is a multiple of 14 px (Tailwind
 
 The application is a fixed console frame around one workspace. From top to bottom: the top bar (49 px), then the navigation rail (56 px wide) beside the workspace, then the status bar (24.5 px). Only the workspace swaps on navigation.
 
-Each workspace has a header at least 42 px tall (title, context controls, actions, panel toggle; actions wrap to their own line rather than clip), its content, which scrolls itself, and the contextual panel on the right: 280 px, 308 px from 1280 px, docked from 1024 px and a drawer over the content below it, or, for a live view its controls change, a flat sheet taking the lower half under that content. Pages (Equipment Control, Settings) use a sidebar list and a detail area instead.
+Each workspace has a header at least 42 px tall (title, context controls, actions, panel toggle; actions wrap to their own line rather than clip), its content, which scrolls itself, and the contextual panel on the right: 320 px, 352 px from 1280 px, docked from 1024 px and a drawer over the content below it, or, for a live view its controls change, a flat sheet taking the lower half under that content. Pages (Equipment Control, Settings) use a sidebar list and a detail area instead.
 
 Spacing follows Tailwind's 0.25 rem step, which is 3.5 px here. The working rhythm is 3.5 / 7 / 10.5 / 14 / 21 px: 7 px between controls in a group, 10.5 px inside cards and popovers, 14 px gutter of bars and panel sections, 21 px inside modals. Grids of cards use `repeat(auto-fill, minmax(224px, 1fr))` with 7 px gaps.
 
 Layouts work from phone width up: secondary text hides below 640 px, the panel becomes a drawer, toolbars wrap, modals dock to the bottom edge, and nothing scrolls the page horizontally. Breakpoints keep Tailwind's 16 px-rem widths (640, 1024, 1280 px) even though the root font is 14 px.
 
-**The Fixed Frame Rule.** Status lives in the status bar, navigation in the rail, context in the right panel. A new screen fills the workspace slot and never invents a second frame, toolbar zone, or status surface.
+**The One Owner Rule.** Each feature has one owner screen, where it is configured and commanded. Its state may be shown read-only on the screen of any moment that needs it, as a view that links to the owner, never as a second editor. A view holds no state of its own and fetches nothing the tab does not already mirror. The commands that start, change, or stop an operation exist only on the owner and, as Abort, in the status bar; a view may repeat only the Stop of a Sequencer run and the Abort of an operation, the same commands the status bar sends.
+
+**The Moment Rule.** A screen belongs to a moment of the night, not to a resource: what do I shoot, how will the night go, is the rig ready, how is the night going, what is the camera doing, what did I get. A feature's owner is the screen of the moment it is used in, not of what it technically needs.
+
+**The Live Centre Rule.** The panel edits; the centre shows what is live. Status lives in the status bar (global) and in the content of the moment's screen (local), navigation in the rail and the page header, configuration in the contextual panel, and live state, results, and graphs in the content, never only in the panel. A panel leads with what is changed at every use; what is set once per rig follows under one Settings group of collapsed sections, each with its summary, and Equipment comes last, collapsed. A new screen fills the workspace slot and never invents a second frame or a second global status surface.
+
+**The Metre Rule.** What the operator reads from a distance is a Readout, and a screen shows its live quantities as a grid of three to eight of them, each against the median of the night or the run where one exists. Data rows remain for metadata and details.
+
+**The Labelled Rule.** A button whose meaning is not universal (play, stop, close, zoom, search, more) carries a visible word. Icon-only buttons are allowed in groups of at most six under a visible group label, and in the toolbar of the image viewer, where each is universal or its group is labelled.
 
 ## Elevation & Depth
 
@@ -331,12 +362,12 @@ Quiet and exact: controls step back so readings lead.
 
 ### Icon Buttons
 
-33.25 px square, the height of a field, 6 px corners, a 17.5 px line icon in Moonlight. Hover fills Horizon Haze and turns the icon Starlight Cream; pressed (a toggle) is Ember Wash with an Ember Clay icon. The label is the tooltip, with why while the button is disabled.
+33.25 px square, the height of a field, 6 px corners, a 17.5 px line icon in Moonlight. Hover fills Horizon Haze and turns the icon Starlight Cream; pressed (a toggle) is Ember Wash with an Ember Clay icon. The label is the tooltip, with why while the button is disabled. An icon stands alone only where the Labelled Rule allows it: a universal meaning, or a group of at most six under a visible group label; any other command is a button with its word.
 
 ### Inputs / Fields
 
-- **Style:** Twilight Ash fill, Graticule border, 6 px corners, 33.25 px tall, 12.25 px text, Zodiacal Gray placeholder; units (`mm`, `°`, `s`) sit inside the field at the right edge in caption size.
-- **Label:** above the control, in the uppercase Label style in Moonlight.
+- **Style:** Twilight Ash fill, Graticule border, 6 px corners, 33.25 px tall, 12.25 px text, Zodiacal Gray placeholder; units (`mm`, `°`, `s`) sit inside the field at the right edge in caption size. A field that holds a number, an instant, or a coordinate is in JetBrains Mono; free text and the choice of a select are in Inter.
+- **Label:** above the control, in the Label type in Moonlight, sentence case.
 - **Hover:** the border lightens to Zodiacal Gray.
 - **Focus:** the border turns Ember Clay with a 2 px Ember Clay outline inset by 1 px.
 - **Disabled:** Horizon Haze fill, Faint Meridian border, Zodiacal Gray text.
@@ -354,9 +385,15 @@ A 3.5 px Horizon Haze track with full-pill ends; the fill is Ember Clay while ru
 ### Cards / Containers
 
 - **Tool card:** Deep Night fill, Faint Meridian border lightening to Graticule on hover, 10 px corners, 10.5 px padding, a 31.5 px Twilight Ash icon tile, a semibold title, a caption description, and an uppercase availability pill.
+- **Tile:** Deep Night fill, 10 px corners, 10.5 px padding, no border and no shadow: it is told from the Nightfall page around it by tone alone, so it is never placed on a Deep Night surface. It holds one group of readings, such as a device of the Equipment Control overview with its Readout. A tile that opens what it shows is a button over its whole area and lightens to Twilight Ash under the pointer.
+- **Readout grid:** the live quantities of a screen or a section, two, three, or four Readouts to a row with a 10.5 px gutter, each with its name above and, where a baseline exists, its deviation from the median below. A grid too narrow for the Readout size steps down to Readout Small as a whole.
 - **Panel sections:** no box at all; sections are separated by Faint Meridian lines with 14 × 10.5 px padding.
 - **Modal:** Twilight Ash, Faint Meridian border, 24 px corners, Dialog shadow, 21 px padding, closing buttons in a wrapping row at the bottom right. From 640 px up it hangs 8 vh below the top edge and grows downward, so its title never moves as the content changes; below 640 px it docks to the bottom edge and, unless the content has its own closing buttons, ends with a full-width Close button within thumb reach.
 - **List:** rows of a name, a Moonlight description, and trailing meta, the selected row in Ember Clay. A chevron ends a row only when choosing it opens the item, as in the sidebar lists of pages; a list whose rows are only highlighted for the actions under it has none. The list is a single Tab stop and the arrow keys move within it. A list or select with no bound on its length (`VirtualList`, `VirtualSelect`) draws only the rows in view, every row one fixed height with its lines cut by an ellipsis, and may lead with a search field that keeps the rows holding every word typed.
+
+### Night Band
+
+A night drawn as one band, the same on every screen that places something on a night: the two-digit hours of the site's zone above, then one lane per thing placed, its track Twilight Ash for astronomical darkness, Horizon Haze for twilight, and Graticule for daylight, flat tones and never a gradient. A stretch something is possible in, such as the window of a target, is an outlined span; the stretch it happens in is a solid Zodiacal Gray span inside it, Ember Clay only for the one going on now, and fainter once over or left out. Now is a one-pixel Starlight Cream line and a planned instant a dashed Moonlight one. A legend of the marks and the sunset, the darkness, and the sunrise in words follow, since the shades alone say nothing exact.
 
 ### Toasts
 
@@ -368,13 +405,15 @@ The bell's Float panel reads like a toast stack you can scroll: rows share the t
 
 ### Navigation
 
-- **Top bar:** Deep Night, logo and wordmark, the Management menu, then the observing site, connection indicator, notifications, settings, and profile on the right.
-- **Navigation rail:** Deep Night, one stacked icon and caption per workspace in Zodiacal Gray, Horizon Haze on hover; the active one is Ember Wash with an Ember Clay icon, a semibold caption, and a 3.5 px Ember Clay bar on its left edge. The About button is anchored at the bottom.
-- **Status bar:** Deep Night, caption text in Moonlight, 24.5 px tall and 35 px below 640 px so a thumb can press it, every control pressed across its full height. Device chips and running operations are fitted to the room available, overflow counted on a details button. A chip's reading stays Moonlight while it is merely present; Aurora Green is kept for a good state (Tracking, Guiding), Vega Blue for a device that moves or is busy (Slewing, Moving, Exposing) and for a running operation, and Antares Red for a device of the setup that is not connected, which always says so in words. A warning, such as a mount reporting another site than the profile's, is an Arcturus Amber icon and count beside the failures, both opening the details. In the room the chips leave, after the clock, the object selected in the Sky is a Moonlight target icon and name that opens its place now and its actions in a Float panel above it.
+- **Top bar:** Deep Night, logo and wordmark on the left, the command palette in the centre as a Twilight Ash field that reads "Go to…" with its shortcut (an icon below 1024 px), then the observing site, connection indicator, wake lock, red mode, notifications, settings, and profile on the right.
+- **Navigation rail:** Deep Night, the destinations in the groups of a night (Plan, Prepare, Observe, Review, then Tools after a line). Expanded, 182 px, the default from 1280 px: each destination is its 17.5 px icon and its name on one 33.25 px row, under the uppercase Label of its group. Collapsed, 70 px, the default below 1280 px and the only form below 1024 px: its icon over its name in caption size, the groups parted by a Faint Meridian line. Idle items are Zodiacal Gray, Horizon Haze on hover; the active one is Ember Wash with Ember Clay icon and name, the name in medium weight, and a 3.5 px Ember Clay bar on its left edge. A destination that asks for attention carries a 7 px dot in its signal colour on its icon, with the words in its tooltip. The control of its width and the About button are anchored at the bottom.
+- **Bottom navigation:** on a phone held upright, in place of the rail: a 42 px Deep Night bar under the status bar with four destinations and More, each an icon over its name in caption size, Zodiacal Gray, Ember Clay for the one shown; More opens a Float sheet above the bar that lists the others.
+- **Page header:** one row: the Title of the destination, its underlined tabs when it has them (the one shown underlined in Ember Clay), the context controls, and the actions, of which at most one is a primary button.
+- **Status bar:** Deep Night, caption text in Moonlight, 24.5 px tall, every control pressed across its full height. A Sequencer run leads it as a pill with a Graticule border. The device chips follow in the groups of the Equipment Setup, a Faint Meridian hairline before each group; from 1280 px a chip is a short word in Inter and Zodiacal Gray before its reading in JetBrains Mono (Cam 18.0°C, Mount Tracking), and below it an icon and the reading. Device chips and running operations are fitted to the room available, overflow counted on a details button; on a phone the bar is a strip with no chip, and the details list them. A chip's reading stays Moonlight while it is merely present; Aurora Green is kept for a good state (Tracking, Guiding), Vega Blue for a device that moves or is busy (Slewing, Moving, Exposing) and for a running operation, and Antares Red for a device of the setup that is not connected, which always says so in words. A warning, such as a mount reporting another site than the profile's, is an Arcturus Amber icon and count beside the failures, both opening the details. In the room the chips leave, after the clock, the object selected in the Sky is a Moonlight target icon and name that opens its place now and its actions in a Float panel above it.
 
 ### Collapsible Section and Data Rows (signature)
 
-The contextual panel is a stack of collapsible sections: the heading is the toggle, an uppercase Label with a chevron that turns a quarter when open, and a one-line summary on the right while collapsed. Inside, every datum is a data row: the label in Zodiacal Gray on the left and the value in Starlight Cream with tabular figures pushed to the right, wrapping below the label when they do not fit. This pairing is the console's readout and the most repeated pattern in the app.
+The contextual panel is a stack of collapsible sections: the heading is the toggle, an uppercase Label with a chevron that turns a quarter when open, and a one-line summary on the right while collapsed. Inside, metadata and details are data rows: the label in Zodiacal Gray on the left and the value in Starlight Cream with tabular figures pushed to the right, wrapping below the label when they do not fit. This pairing is the most repeated pattern in the app; the live quantities a screen is read for are Readouts in its content instead (the Metre Rule).
 
 ## Do's and Don'ts
 
@@ -383,8 +422,11 @@ The contextual panel is a stack of collapsible sections: the heading is the togg
 - **Do** use the colour tokens (`base-000`…`base-300`, `line-100`/`line-200`, `ink-100`…`ink-300`, `accent`, the four signals) and add a new token in `web/src/index.css` before using a new colour.
 - **Do** keep Ember Clay to selection, focus, running state, and one primary action per group.
 - **Do** write every state as a word and every quantity with its unit, with colour only reinforcing it.
-- **Do** show every datum as a data row: muted label left, tabular value right.
-- **Do** head every group with the uppercase 10.5 px Label (0.08em tracking).
+- **Do** show metadata and details as data rows (muted label left, tabular value right), and the live quantities of a screen as a grid of three to eight Readouts in its content.
+- **Do** give a control a visible word unless its icon is universal or its group of at most six icons has a visible label.
+- **Do** keep configuration in the contextual panel and live state, results, and graphs in the content.
+- **Do** head every section with the uppercase 11 px Label (0.08em tracking), and write field labels in sentence case.
+- **Do** set every value that can change or be compared in JetBrains Mono (`font-mono`) with tabular figures, and every word in Inter.
 - **Do** use 6 px corners on controls, 10 px on buttons and cards, 24 px only on modals.
 - **Do** keep transitions at 150 ms on colour and honour `motion-reduce`.
 - **Do** compose new screens from the primitives in `web/src/ui/` and the shell frame.
@@ -396,7 +438,8 @@ The contextual panel is a stack of collapsible sections: the heading is the togg
 - **Don't** bring in glossy consumer SaaS styling: no gradients, no big rounded cards with drop shadows, no marketing flourishes inside the app.
 - **Don't** use cool blue-gray darks; every neutral stays warm.
 - **Don't** put a shadow on anything that sits in the layout; shadows are only for floating layers.
-- **Don't** add a second typeface.
+- **Don't** add a third typeface, set a value in the UI face, or set prose in the mono face.
 - **Don't** let colour carry a state alone.
-- **Don't** add a status surface, toolbar zone, or frame outside the fixed shell.
+- **Don't** add a second global status surface, a second frame, or a second editor of a feature; another screen shows its state as a read-only view that links to its owner.
+- **Don't** leave live state, results, or a graph only in the contextual panel.
 - **Don't** enlarge controls for touch or a coarse pointer; phones keep the desktop's compact sizes, since touch targets cost the vertical space a small screen lacks.

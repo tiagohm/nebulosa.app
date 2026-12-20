@@ -57,7 +57,7 @@ export interface MountPointingRuntime {
 	plans: Record<string, PointingPlan>
 	// Why the last preview of a camera's plan failed, by camera key; cleared by its next preview or a change of the sky.
 	planErrors: Record<string, string>
-	// Model the Tools page shows, which Images can hand over.
+	// Model the Mount Pointing Model tool shows, which Capture can hand over.
 	selectedModelId?: string
 	// Sequence of the latest event applied.
 	sequence: number
@@ -140,7 +140,7 @@ export function mountPointingBlocker(camera: RoleAvailability, mount: RoleAvaila
 	if (camera.status !== 'ready') return camera.message
 	if (mount.status !== 'ready') return mount.message
 	if (!state) return 'The mount state is not known yet.'
-	if (state.site.latitude === 0 && state.site.longitude === 0) return 'The mount reports no site; send it from Equipment Control.'
+	if (state.site.latitude === 0 && state.site.longitude === 0) return 'The mount reports no site; send it from Equipment.'
 	if (state.parked || state.parking) return 'The mount is parked.'
 	if (!state.tracking && !state.canTracking) return 'The mount is not tracking and cannot start tracking.'
 	if (!equatorial) return 'The mount does not report its type; confirm that it is equatorial.'
@@ -429,7 +429,7 @@ export function discardMountPointingPlan(state: MountPointingRuntime, key: strin
 	delete state.planErrors[key]
 }
 
-// Shows a model in the Tools page and fetches its record; absent shows none.
+// Shows a model in the Mount Pointing Model tool and fetches its record; absent shows none.
 export function selectPointingModel(state: MountPointingRuntime, modelId: string | undefined, request: ApiFetch = browserFetch) {
 	state.selectedModelId = modelId
 	if (modelId !== undefined) void loadPointingModel(state, modelId, request)

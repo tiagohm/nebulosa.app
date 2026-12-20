@@ -13,7 +13,8 @@ It answers what is worth observing tonight from the site, when, and for how long
 
 ## Relations
 
-- Hosted by the Tools workspace.
+- Hosted by Planner, as its Targets tab.
+- Shows, beside each catalog target of Discover, the [Campaigns](campaigns.md) of the setup's Main Camera it would count toward, read from the server's match of their fields; it only views them.
 - Hands a target of the sky catalog, by its J2000 position, to the plan the [Sequencer](sequencer.md) shows; a moving target (a solar-system body or a minor body) is refused, the targets of the Sequencer being fixed coordinates.
 - Observes from the active site and shows times in the profile's display zone; a plan keeps a copy of its site (see [Observing Sites and Time Zones](observing-sites-and-time-zones.md)).
 - Computes catalog objects, bodies, and coordinates locally from the embedded sky catalog, the toolkit's visibility search and observation score, and the fast [Ephemeris Chain](ephemeris-chain.md) (the kernels of the [SPICE Kernel Library](spice-kernel-library.md) when they cover the night, else the theories).

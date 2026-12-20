@@ -4,7 +4,7 @@ Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 iPolar measures the polar alignment error by calibrating the mechanical RA axis in the sensor frame from two plate-solved frames taken before and after an RA rotation, then measuring the error, and the way to move the mount pole on each axis, from every later frame while the operator adjusts the base.
 The session lives in `api/src/ipolar.ts` and runs the toolkit's iPolar runner (`core/src/observation/alignment/`), which owns the geometry, the quality gates, the motions, and the convergence; nothing is fitted in `api` or `web`.
-The web tool is a camera operation of the Images camera tabs (`web/src/images/IPolarTool.tsx`, `web/src/camera/IPolarPanel.tsx`), with an overlay of the axis and the pole over the frame it measured, kept dimmed over the later frames of the session until the next measurement.
+The web tool is a camera operation of the Capture camera tabs (`web/src/images/IPolarTool.tsx`, `web/src/camera/IPolarPanel.tsx`), with an overlay of the axis and the pole over the frame it measured, kept dimmed over the later frames of the session until the next measurement.
 
 ## Purpose
 

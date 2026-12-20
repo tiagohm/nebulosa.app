@@ -461,7 +461,7 @@ describe('handoff to the Sky', () => {
 	function handoff() {
 		const sky = proxy<SkyState>({ following: false, panel: 'display' })
 		const clock = proxy<SkyClock>({ mode: 'now', anchor: 0, startedAt: 0, rate: 1 })
-		const route = proxy<RouteState>({ route: { workspace: 'tools', tool: 'close-approaches' } })
+		const route = proxy<RouteState>({ route: { workspace: 'tools', tool: 'close-approaches' }, lastPlaces: {} })
 		const paths: unknown[] = []
 		return { sky, clock, route, io: { fetch: () => Promise.resolve(Response.json({ position: {} })), time: () => clock.anchor }, history: { pushState: (_: unknown, __: string, path?: string | URL | null) => void paths.push(path) }, paths }
 	}
@@ -535,7 +535,7 @@ describe('formats', () => {
 describe('handoff', () => {
 	test('another tool opens the tool on one object, which selects its next approach', async () => {
 		const state = newState()
-		const route = proxy<RouteState>({ route: { workspace: 'tools', tool: 'minor-bodies' } })
+		const route = proxy<RouteState>({ route: { workspace: 'tools', tool: 'minor-bodies' }, lastPlaces: {} })
 		const paths: unknown[] = []
 		showCloseApproachesOf({ spkId: '20099942', name: '99942 Apophis' }, state, route, { pushState: (_: unknown, __: string, path?: string | URL | null) => void paths.push(path) })
 		expect(route.route).toEqual({ workspace: 'tools', tool: 'close-approaches' })

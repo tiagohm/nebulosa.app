@@ -6,7 +6,7 @@ import { FetchedImages, latestOf, trackJob } from '../analysis'
 import { type ApiFetch, browserFetch, jsonInit, responseError } from '../http'
 import type { Point, Rect } from '../viewer/transform'
 
-// Streak detection jobs of the server as this tab knows them, for the Streak Detection tool of the Images workspace. The
+// Streak detection jobs of the server as this tab knows them, for the Streak Detection tool of the viewer workspace. The
 // server runs every job and keeps every result: this store mirrors the compact jobs of its snapshot and streaks:updated
 // events, remembers the latest job of each image id, and fetches the full result of a completed job (the streaks and
 // their classifications) only when a view needs it. The result shown is that of the newest completed job of the image,

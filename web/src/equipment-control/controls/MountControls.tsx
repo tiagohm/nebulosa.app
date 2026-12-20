@@ -6,12 +6,13 @@ import { roleDevice } from '../../equipment/equipment'
 import { useWatchedDevices } from '../../equipment/useEquipment'
 import { formatDegrees, formatElevation, formatFullTurn, formatGeographic, formatZonedDateTime } from '../../format'
 import { connectionCameraTab } from '../../images/cameratabs'
-import { imagesState, selectImage, selectImageTool } from '../../images/images'
+import { imagesState } from '../../images/images'
+import { openCameraTab } from '../../images/opencameratool'
 import { openObservingSites } from '../../location/site'
 import { useActiveSite, useActiveTimeZone } from '../../location/useLocation'
 import { activeProfile, activeSetup, profileState } from '../../profile/profile'
 import { PanelSection } from '../../shell/ContextualPanel'
-import { navigate, routeState } from '../../shell/route'
+import { navigate, routeState, toolRoute } from '../../shell/route'
 import { formatDeclination, formatRightAscension } from '../../sky/format'
 import { horizontalOf } from '../../sky/mount'
 import { Actions } from '../../ui/Actions'
@@ -33,7 +34,7 @@ import { firstReason, useBusyReason } from '../useControl'
 // park) and the site and clock it uses, opened by itself while its site is another place than the active one. Its
 // state and the stop of its motion are in the header of the device. Every value shown is the one the mount reports;
 // a command only says it was sent until the mount reports its effect. Manual motion stays in the Mount Nudge operation
-// of an Images camera tab, reached from here.
+// of a Capture camera tab, reached from here.
 
 // Frames a coordinate target can be entered in.
 const FRAMES = ['JNOW', 'J2000', 'ALTAZ', 'ECLIPTIC', 'GALACTIC'] as const satisfies readonly MountCoordinate['frame'][]
@@ -66,11 +67,9 @@ const TRACK_MODE_LABELS: Readonly<Record<MountState['trackMode'], string>> = { S
 // Display name of each pier side.
 const PIER_SIDE_LABELS: Readonly<Record<MountState['pierSide'], string>> = { EAST: 'East', WEST: 'West', NEITHER: 'Unknown' }
 
-// Opens the Images workspace on a camera tab with its Mount Nudge tool; nothing moves until a direction is held.
+// Opens Capture on a camera tab with its Mount Nudge tool; nothing moves until a direction is held.
 function openMountNudge(tab: string) {
-	selectImage(imagesState, tab)
-	selectImageTool(imagesState, tab, 'mount-nudge')
-	navigate(routeState, { workspace: 'images' })
+	openCameraTab(tab, 'mount-nudge')
 }
 
 // Controls of a mount.
@@ -182,7 +181,7 @@ export function MountControls({ device }: InterfaceProps) {
 									Open Mount Nudge
 								</Button>
 							</Actions>
-							{!nudgeTab && <Notice>Mount Nudge is a tool of the Images camera tabs; connect a camera of this connection to open it.</Notice>}
+							{!nudgeTab && <Notice>Mount Nudge is a tool of the Capture camera tabs; connect a camera of this connection to open it.</Notice>}
 						</>
 					) : (
 						<Notice>Mount Nudge moves the mount assigned to the Mount role in Equipment Setup; assign this mount to use it.</Notice>
@@ -317,7 +316,7 @@ function TargetSection({ mount, deviceId, busy, observer }: TargetSectionProps) 
 			{!observer && (mount.canGoTo || mount.canFlip) && <Notice>Select an observing site in the top bar: a goto is refused below its horizon.</Notice>}
 			{(mount.canGoTo || mount.canFlip) && (
 				<Notice>
-					Flip only moves the mount. To flip at the meridian while pausing the capture and guiding around it, use the Executor of the <LinkButton onClick={() => navigate(routeState, { workspace: 'tools', tool: 'meridian-flip' })}>Meridian Flip tool</LinkButton>.
+					Flip only moves the mount. To flip at the meridian while pausing the capture and guiding around it, use the Executor of the <LinkButton onClick={() => navigate(routeState, toolRoute('meridian-flip'))}>Meridian Flip tool</LinkButton>.
 				</Notice>
 			)}
 		</PanelSection>

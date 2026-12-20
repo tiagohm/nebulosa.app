@@ -15,6 +15,7 @@ import { type CameraIdentity, TPPA_MAXIMUM_ROTATION, TPPA_MINIMUM_ROTATION, type
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { panelActionReason } from '../shell/panelActionLayout'
 import { PanelActions } from '../shell/PanelActions'
+import { PanelGroupHeading, PanelState, type PanelStateTone } from '../shell/PanelAnatomy'
 import { navigate, routeState } from '../shell/route'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
@@ -28,7 +29,6 @@ import { CameraAcquisitionSection } from './CameraAcquisitionSection'
 import { cameraKey } from './capture'
 import { ExposureTimeInput } from './ExposureTimeInput'
 import { FrameProgress } from './FrameProgress'
-import { SessionStateText } from './SessionStateText'
 import {
 	startTppa,
 	startTppaRefinement,
@@ -55,12 +55,14 @@ import {
 } from './tppa'
 import { formatTppaTolerance } from './TppaOverlay'
 
-// Contextual panel sections of TPPA, a camera operation of the Images camera tabs. The session leads: its state, the
+// Contextual panel sections of TPPA, a camera operation of the Capture camera tabs, in the order of every operation
+// panel (PanelAnatomy). The state of the session in one line; then Run: the progress of the frame being exposed, the
 // polar error as the panel's one Readout with the moves of the pole in words, and why a start is blocked with the way to
-// fix it, its commands being actions of the panel's header; then the three points and their geometry; then the settings, collapsed with a summary
-// (alignment, acquisition, plate solving), and the equipment last. Frames are taken with the exposure time of this
-// form and the camera settings of the solve frames (Camera Acquisition's, with the fields the role overrides), and solved with the camera's plate solving
-// settings, edited only in Images → Plate Solver. The camera is the panel's target and the mount the MOUNT of the
+// fix it, its commands being actions of the panel's header; then the three points and their geometry; then, under
+// Settings and collapsed with their summaries, what is set once (alignment, acquisition, plate solving), and the
+// equipment last. Frames are taken with the exposure time of this form and the camera settings of the solve frames
+// (Camera Acquisition's, with the fields the role overrides), and solved with the camera's plate solving
+// settings, edited only in the viewer → Plate Solver. The camera is the panel's target and the mount the MOUNT of the
 // active equipment setup; a missing or unsuitable mount says why. The forms are the camera's, kept in the profile, and
 // stay locked showing the values applied while a session runs; the session is the server's, shown here whichever tab
 // started it, and keeps running when the panel unmounts. Its frames are shown by the latest frame of the camera with
@@ -122,9 +124,21 @@ export function TppaSections({ device, availability, mount, settings: identity, 
 		void startTppa(tppaRuntime, device.connectionId, device.id, tppaRequest(settings, exposure, solving, { connectionId: mount.device.connectionId, deviceId: mount.device.id }, slewRate, capabilities))
 	}
 
+	// State of the session in one line: its step and its point or polar error while it runs, why it cannot start, or how
+	// the last one ended.
+	const state: { readonly tone: PanelStateTone; readonly text: string } =
+		running && session
+			? { tone: 'running', text: tppaSummaryText(session) }
+			: blocker
+				? { tone: 'blocked', text: `Not ready: ${blocker}` }
+				: session
+					? { tone: session.state === 'failed' ? 'failed' : session.state === 'completed' ? 'done' : 'idle', text: `Idle · last run: ${tppaSummaryText(session)}` }
+					: { tone: 'idle', text: 'Idle' }
+
 	return (
 		<>
-			<CollapsibleSection id="images.tppa.session" title={running ? 'Current Session' : session ? 'Last Session' : 'Session'} summary={session && tppaSummaryText(session)}>
+			<PanelState tone={state.tone}>{state.text}</PanelState>
+			<CollapsibleSection id="images.tppa.session" title="Run" summary={session && tppaSummaryText(session)}>
 				{session && <SessionState session={session} />}
 				{session?.alignment && <PolarError alignment={session.alignment} details={details} ended={!running} />}
 				{session?.state === 'refining' && <Notice>Turn the azimuth and altitude knobs until the star sits on the target; the mount is not moved. The error refreshes with every frame.</Notice>}
@@ -156,13 +170,14 @@ export function TppaSections({ device, availability, mount, settings: identity, 
 				{!running && (mountAvailability.status === 'notSelected' || mountAvailability.status === 'unsupported') && <EquipmentSetupButton />}
 				{blockingMount && (
 					<LinkButton className="self-start text-xs" onClick={() => navigate(routeState, { workspace: 'equipment', device: blockingMount.id })}>
-						Open {blockingMount.name} in Equipment Control
+						Open {blockingMount.name} in Equipment
 					</LinkButton>
 				)}
 				{error && <Notice error>{formatSentence(error)}</Notice>}
 				{session && <SessionNotes session={session} />}
 			</CollapsibleSection>
 			{session && <Points session={session} details={details} />}
+			<PanelGroupHeading>Settings</PanelGroupHeading>
 			<CollapsibleSection id="images.tppa.alignment" title="Alignment" summary={`${TPPA_DIRECTION_LABELS[shown.direction]} · ${shown.rotation}° · settle ${shown.settleDelay} s`} defaultOpen={false}>
 				<SegmentedControl label="RA direction" options={TPPA_DIRECTIONS} value={shown.direction} format={(direction) => TPPA_DIRECTION_LABELS[direction]} disabled={locked} onChange={(direction) => update({ direction })} />
 				{slewRates.length > 0 ? (
@@ -298,15 +313,14 @@ function PolarError({ alignment, details, ended }: PolarErrorProps) {
 	)
 }
 
-// Headline of the running or last session: its state, the progress of the frame being exposed (a refinement frame only
-// once the driver reports it, since the refinement stays refining while it solves), and its failure.
+// What the running or last session adds to the state line of the panel: the progress of the frame being exposed (a
+// refinement frame only once the driver reports it, since the refinement stays refining while it solves), and its failure.
 function SessionState({ session }: { readonly session: TppaSessionSummary }) {
 	const failed = session.state === 'failed'
 	const exposing = session.state === 'capturing' || session.state === 'refining'
 
 	return (
 		<>
-			<SessionStateText failed={failed}>{TPPA_STATE_LABELS[session.state]}</SessionStateText>
 			{exposing && <FrameProgress exposure={session.exposure} />}
 			{failed && session.error && <Notice error>{formatSentence(session.error)}</Notice>}
 		</>

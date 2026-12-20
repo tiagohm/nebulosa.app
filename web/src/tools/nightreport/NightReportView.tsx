@@ -18,6 +18,7 @@ import { LinkButton } from '../../ui/LinkButton'
 import { List, ListGroupHeading, ListItem } from '../../ui/List'
 import { Notice } from '../../ui/Notice'
 import { Readout } from '../../ui/Readout'
+import { ReadoutGrid } from '../../ui/ReadoutGrid'
 import { SectionHeading } from '../../ui/SectionHeading'
 import { Select } from '../../ui/Select'
 import { TONE_TEXT } from '../../ui/StatusBadge'
@@ -37,7 +38,7 @@ import { adjacentNights, counted, darknessSeconds, earlierRange, fetchNight, fet
 
 // Shows a night, or the tool's own choice (the latest).
 function showNight(night: string | undefined) {
-	navigate(routeState, { workspace: 'tools', tool: 'night-report', ...(night !== undefined && { night }) })
+	navigate(routeState, { workspace: 'darkroom', tool: 'night-report', ...(night !== undefined && { night }) })
 }
 
 // Returns the message of a failed request.
@@ -64,7 +65,7 @@ export function NightReportView() {
 	const [reading, setReading] = useState(false)
 	const timeZone = site?.timeZone
 	const list = listed && listed.zone === timeZone ? listed : undefined
-	const requested = route.workspace === 'tools' ? route.night : undefined
+	const requested = route.workspace === 'darkroom' ? route.night : undefined
 	const night = requested ?? list?.nights[0]?.night
 
 	useEffect(() => {
@@ -109,7 +110,7 @@ export function NightReportView() {
 	)
 
 	return (
-		<WorkspaceLayout workspace="tools" title="Night Report">
+		<WorkspaceLayout workspace="darkroom" title="Night Report">
 			<div className="h-full overflow-y-auto bg-base-000 lg:overflow-hidden">
 				{!site ? (
 					<EmptyState
@@ -343,7 +344,7 @@ function NightBody({ report, timeZone }: NightBodyProps) {
 		<>
 			<div className="flex flex-col gap-4">
 				<p className="m-0 max-w-[75ch] text-sm leading-5 text-pretty text-ink-100">{nightVerdict(report, timeZone)}</p>
-				<div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+				<ReadoutGrid columns={4}>
 					<Readout label="Integration" caption={`${summary.frames > 0 ? counted(summary.frames, 'frame') : 'No frames'}${darkness ? ` · ${keepUnits(formatNightDuration(darkness))} dark` : ''}`}>
 						{keepUnits(formatNightDuration(summary.seconds))}
 					</Readout>
@@ -360,14 +361,14 @@ function NightBody({ report, timeZone }: NightBodyProps) {
 							{summary.failures === 0 ? 'None' : summary.failures}
 						</Readout>
 					)}
-				</div>
+				</ReadoutGrid>
 			</div>
 			<section className="flex flex-col gap-2">
 				<SectionHeading as="h3">Over the night</SectionHeading>
 				<NightCharts report={report} timeZone={timeZone} />
 				{summary.frames > 0 && summary.measured === 0 && (
 					<p className="m-0 text-sm leading-5 text-pretty text-ink-300">
-						No frame of this night was measured. For their HFD, stars, and background, turn on Measure frames in Camera Acquisition, or measure them in a Sequencer plan. <LinkButton onClick={() => navigate(routeState, { workspace: 'images' })}>Open Images</LinkButton>
+						No frame of this night was measured. For their HFD, stars, and background, turn on Measure frames in Camera Acquisition, or measure them in a Sequencer plan. <LinkButton onClick={() => navigate(routeState, { workspace: 'capture' })}>Open Capture</LinkButton>
 					</p>
 				)}
 			</section>
@@ -384,7 +385,7 @@ function TargetName({ group }: { readonly group: NightGroup }) {
 
 	return (
 		<>
-			<LinkButton className="text-left" title="Open the campaign" onClick={() => navigate(routeState, { workspace: 'tools', tool: 'campaigns', campaign: campaignId })}>
+			<LinkButton className="text-left" title="Open the campaign" onClick={() => navigate(routeState, { workspace: 'darkroom', tool: 'campaigns', campaign: campaignId })}>
 				{group.target}
 			</LinkButton>
 			<span className="ml-1.5 text-ink-300">campaign</span>

@@ -9,7 +9,7 @@ import { controlRuntime } from './control'
 import { type DeviceGroup, groupActivity, groupTypes, searchGroups } from './groups'
 import { TONE_COLORS } from './parts'
 
-// Device list of the Equipment Control page: every physical device of the profile's open connections, once, with its
+// Device list of the Devices tab of Equipment: every physical device of the profile's open connections, once, with its
 // type and what it reports doing, under the name of its connection when there are several, searchable by name or type;
 // ArrowDown in the search moves into the list. Wide screens show
 // it as a sidebar, the activity on the line under the name so names keep the whole row; narrow ones show a select

@@ -4,7 +4,7 @@ import { FetchedImages, latestOf, trackJob } from '../analysis'
 import { type ApiFetch, browserFetch, jsonInit, responseError } from '../http'
 import type { Point, Rect } from '../viewer/transform'
 
-// Star detection jobs of the server as this tab knows them, shared by the Images workspace (manual runs and
+// Star detection jobs of the server as this tab knows them, shared by the viewer workspace (manual runs and
 // the Auto Focus measurements of its frames). The server runs every job and keeps every result: this store
 // mirrors the compact jobs of its snapshot and stars:updated events, remembers the latest job of each image
 // id, and fetches the full result of a completed job (the stars) only when a view needs it, so the frames of

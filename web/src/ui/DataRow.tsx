@@ -9,7 +9,7 @@ import { tv, type VariantProps } from 'tailwind-variants'
 
 // Value of a row, by its tone: plain, a success, a reading that asks for attention, or a failure.
 const value = tv({
-	base: 'ml-auto max-w-full min-w-0 text-right wrap-break-word tabular-nums',
+	base: 'ml-auto max-w-full min-w-0 text-right font-mono wrap-break-word tabular-nums',
 	variants: {
 		tone: {
 			default: 'text-ink-100',

@@ -55,7 +55,7 @@ export interface ProfileSettings {
 	// Server directory an image was opened from last, where the file explorer starts; absent before the
 	// first image is opened. View state.
 	lastImageDirectory?: string
-	// Server directory an image of Images was saved to last, where the save dialog starts; absent before the first save.
+	// Server directory an image of the viewer was saved to last, where the save dialog starts; absent before the first save.
 	// View state.
 	lastSaveDirectory?: string
 	// Server directory listed last when directories or files were added to an Image Stacking import, where both choosers
@@ -69,13 +69,13 @@ export interface ProfileSettings {
 	guidingGraph?: GuidingGraphView
 	// Forms of each physical camera edited so far, by its equipment id.
 	cameras: Record<string, CameraSettings>
-	// Star detection request edited in Images → Star Detection, shared by every document and by the frames of Auto
+	// Star detection request edited in the viewer → Star Detection, shared by every document and by the frames of Auto
 	// Focus and Guiding, with the settings of each detector; absent until edited, and then DEFAULT_STAR_REQUEST holds.
 	starDetection?: StarDetectionRequest
 	// Settings of the Star Profile Inspector, shared by every document; absent until edited, and then
 	// DEFAULT_STAR_PROFILE_SETTINGS holds. The stars it measured are never stored.
 	starProfile?: StarProfileSettings
-	// Streak detector settings edited in Images → Streak Detection, shared by every document; absent until edited, and
+	// Streak detector settings edited in the viewer → Streak Detection, shared by every document; absent until edited, and
 	// then DEFAULT_STREAK_SETTINGS holds. The context jobs of a detection are chosen per document, never stored here.
 	streakDetection?: StreakDetectorSettings
 	// How Annotation draws and what it searches, which every document opened next starts with; absent until edited, and
@@ -84,10 +84,10 @@ export interface ProfileSettings {
 	// Plate solving settings shared by every document outside a camera tab, each of which keeps its own hints; absent until
 	// edited, and then DEFAULT_CAMERA_PLATE_SOLVING holds. A camera tab uses those of its camera (CameraSettings plateSolving).
 	imagePlateSolving?: CameraPlateSolvingSettings
-	// Whether the camera tabs of Images hide their bottom area (the frames carousel or the Focus Curve); absent shows it.
+	// Whether the camera tabs of Capture hide their bottom area (the frames carousel or the Focus Curve); absent shows it.
 	// View state.
 	framesHidden?: boolean
-	// Display settings applied last in Images to a file, which every image opened next starts with;
+	// Display settings applied last in the viewer to a file, which every image opened next starts with;
 	// absent until the first one is applied. Camera frames use those of their camera (CameraSettings display).
 	imageDisplay?: DisplaySettings
 	// Preferences of the Sky workspace.
@@ -132,7 +132,7 @@ export interface ProfileSettings {
 	// by Nebulosa moves the focuser with it, and Auto Focus records the temperature of its source; a preference only, which
 	// never starts or changes a running compensation.
 	temperatureCompensation?: Record<string, TemperatureCompensationEntry>
-	// Appearance of the astrometric aids of solved images in Images (coordinates, grid, crosshair, scale bar, orientation);
+	// Appearance of the astrometric aids of solved images in the viewer (coordinates, grid, crosshair, scale bar, orientation);
 	// absent until edited, and then DEFAULT_IMAGE_ASTROMETRY holds. Whether a document shows its grid is the document's.
 	imageAstrometry?: ImageAstrometrySettings
 	// Preferences of the status bar; absent until edited, and then DEFAULT_ASTRONOMICAL_CLOCK_PREFERENCES and
@@ -541,7 +541,7 @@ export const DEFAULT_MOUNT_DITHER_SETTINGS: MountDitherSettings = { rightAscensi
 // directory with the server's default names, as FITS.
 export const DEFAULT_ACQUISITION_SETTINGS: CameraAcquisitionSettings = { exposureMode: 'single', count: 10, delay: 0, frameType: 'LIGHT', output: { mode: 'preview-only', format: 'FITS' } }
 
-// Plate solving settings of one physical camera, shared by Images → Plate Solver on its camera tab and by the operations
+// Plate solving settings of one physical camera, shared by the viewer → Plate Solver on its camera tab and by the operations
 // that solve its frames. They hold how to solve, never where: positional hints stay with each image or come from the
 // operation. Scale tolerance is a fraction of the scale.
 export type CameraPlateSolvingSettings = Pick<PlateSolveRequest, 'strategy' | 'scaleTolerance'>
@@ -581,7 +581,7 @@ export interface CameraSettings {
 	liveStacking?: LiveStackingSettings
 	// Guiding form.
 	guiding?: GuidingSettings
-	// Display settings applied last to the frames of the camera in its Images tab, which its tab starts with.
+	// Display settings applied last to the frames of the camera in its Capture tab, which its tab starts with.
 	display?: DisplaySettings
 }
 

@@ -1,7 +1,7 @@
 import type { AstronomicalSample, AstroWeatherForecast, AstroWeatherNight, MeteorologySample } from 'api'
 import type { KeyboardEvent, MouseEvent } from 'react'
 import { formatClockTime } from '../../format'
-import type { SkyBand } from '../../location/nightbands'
+import { type SkyBand, SKY_LABELS } from '../../location/nightbands'
 import { CHART_TEXT_PX, useFrameWidth } from '../../ui/chart'
 import { ChartLegend, LegendItem } from '../../ui/ChartLegend'
 import { moveIndex } from '../../ui/navigation'
@@ -64,11 +64,9 @@ const PARTIAL_HOUR_TEXT = 0.6
 // Widest gap, in CSS pixels, between labels of the time axis.
 const TICK_SPACING = 56
 
-// Fill of each kind of sky, three clearly separate steps of the warm neutrals around the page's own background.
+// Fill of each kind of sky, three clearly separate steps of the warm neutrals around the page's own background: a step
+// lighter than the shared fills of the night plots (SKY_FILLS), since the readings are drawn over them at a low opacity.
 const SKY_FILLS: Readonly<Record<SkyBand, string>> = { day: 'var(--color-line-100)', twilight: 'var(--color-base-300)', dark: 'var(--color-base-000)' }
-
-// Name of each kind of sky.
-const SKY_LABELS: Readonly<Record<SkyBand, string>> = { day: 'Sun up', twilight: 'Twilight', dark: 'Astronomical darkness' }
 
 // Fill of each reading, drawn at OUTLOOK_OPACITY; unknown has none, so absence stays absence.
 const OUTLOOK_FILLS: Readonly<Record<Exclude<Outlook, 'unavailable'>, string>> = { favorable: 'var(--color-success)', variable: 'var(--color-warning)', unfavorable: 'var(--color-danger)' }

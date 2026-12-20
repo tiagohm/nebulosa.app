@@ -15,7 +15,7 @@ import { EmptyState, useWorkspacePanel, type WorkspacePanel, WorkspaceLayout } f
 import { openFramingAt, skySelectionCenter } from '../tools/framing/framing'
 import { meteorShowerSourcesState } from '../tools/meteorshowers/meteorshowers.sources'
 import { Button } from '../ui/Button'
-import { IconButton } from '../ui/IconButton'
+import { ToolbarButton } from '../ui/ToolbarButton'
 import type { CoordinateSystem } from './celestial/celestial'
 import { setSkyTimeNow, skyClock } from './clock'
 import { isSkyLayerVisible, METEOR_RADIANTS_LAYER, MOVING_BODIES_LAYER, SATELLITE_TRACKS_LIMIT, SATELLITES_LAYER } from './display'
@@ -56,6 +56,10 @@ let appliedObserver: string | undefined
 function currentSite() {
 	return activeSite(activeProfile(profileState), siteState.sites)
 }
+
+// Classes of the word of a tool of the toolbar: shown while the toolbar has the room for the words of all its tools
+// beside the search, hidden otherwise, when each tool is its icon with its name as the tooltip.
+const TOOL_WORD = '@max-[68rem]:hidden'
 
 // Sky workspace.
 export function SkyWorkspace() {
@@ -310,29 +314,33 @@ export function SkyWorkspace() {
 	return (
 		<WorkspaceLayout workspace="sky" title="Sky" context={context} panel={panels[sky.panel]()} panelState={panelState}>
 			<div className="flex h-full flex-col bg-base-000">
-				<div className="flex flex-none items-center gap-2 border-b border-line-100 bg-base-100 px-2 max-sm:flex-wrap max-sm:gap-y-1 max-sm:py-1 sm:h-11">
+				<div className="@container flex flex-none items-center gap-2 border-b border-line-100 bg-base-100 px-2 max-sm:flex-wrap max-sm:gap-y-1 max-sm:py-1 sm:h-11">
 					<SkySearch onSelect={handleSearchSelect} inputRef={searchRef} />
 					<div className="ml-auto flex flex-none items-center gap-1 max-sm:w-full max-sm:flex-wrap max-sm:justify-end">
-						<IconButton icon="mount" label={mountCenter ? 'Center on Mount' : 'Center on Mount (the mount position is shown in real time only, while connected)'} disabled={!mountCenter} onClick={centerOnMount} />
-						<IconButton
+						<ToolbarButton icon="mount" label="Mount" labelClassName={TOOL_WORD} title={mountCenter ? 'Center on Mount' : 'Center on Mount (the mount position is shown in real time only, while connected)'} disabled={!mountCenter} onClick={centerOnMount} />
+						<ToolbarButton
 							icon="reticle"
-							label={selectionCenter ? `Follow ${sky.selection?.name || 'Selection'}` : 'Follow Selection (select an object whose position is known)'}
+							label="Follow"
+							labelClassName={TOOL_WORD}
+							title={selectionCenter ? `Follow ${sky.selection?.name || 'Selection'}` : 'Follow Selection (select an object whose position is known)'}
 							disabled={!selectionCenter}
 							pressed={sky.following && !!selectionCenter}
 							onClick={() => (skyState.following = !skyState.following)}
 						/>
-						{footprint && <IconButton icon="images" label={`${handoffs.footprintHidden ? 'Show' : 'Hide'} the footprint of ${footprint.name}`} pressed={!handoffs.footprintHidden} onClick={() => toggleImageFootprint(skyImageState)} />}
-						{handoffs.intent?.mark && <IconButton icon="pin" label={`Clear the mark of ${handoffs.intent.label}`} onClick={() => clearSkyCoordinate(skyImageState)} />}
-						<IconButton
+						{footprint && <ToolbarButton icon="images" label="Footprint" labelClassName={TOOL_WORD} title={`${handoffs.footprintHidden ? 'Show' : 'Hide'} the footprint of ${footprint.name}`} pressed={!handoffs.footprintHidden} onClick={() => toggleImageFootprint(skyImageState)} />}
+						{handoffs.intent?.mark && <ToolbarButton icon="pin" label="Clear mark" labelClassName={TOOL_WORD} title={`Clear the mark of ${handoffs.intent.label}`} onClick={() => clearSkyCoordinate(skyImageState)} />}
+						<ToolbarButton
 							icon="smallBodies"
-							label={showMovingBodies ? 'All Asteroids & Comets' : `All Asteroids & Comets (show ${MOVING_BODIES_LAYER.label} in Display first)`}
+							label="Asteroids"
+							labelClassName={TOOL_WORD}
+							title={showMovingBodies ? 'All Asteroids & Comets' : `All Asteroids & Comets (show ${MOVING_BODIES_LAYER.label} in Display first)`}
 							disabled={!showMovingBodies}
 							pressed={showMovingBodies && display?.allSmallBodies === true}
 							onClick={() => setSkyAllSmallBodiesVisible(profileState, display?.allSmallBodies !== true)}
 						/>
-						<IconButton icon="clock" label="Time Bar" pressed={settings.timeBar === true} onClick={() => setSkyTimeBarVisible(profileState, settings.timeBar !== true)} />
-						<IconButton icon="frame" label="Framing" pressed={panelShows('framing')} onClick={() => togglePanel('framing')} />
-						<IconButton icon="layers" label="Display" pressed={panelShows('display')} onClick={() => togglePanel('display')} />
+						<ToolbarButton icon="clock" label="Time" labelClassName={TOOL_WORD} title="Time Bar" pressed={settings.timeBar === true} onClick={() => setSkyTimeBarVisible(profileState, settings.timeBar !== true)} />
+						<ToolbarButton icon="frame" label="Framing" labelClassName={TOOL_WORD} title="Framing" pressed={panelShows('framing')} onClick={() => togglePanel('framing')} />
+						<ToolbarButton icon="layers" label="Display" labelClassName={TOOL_WORD} title="Display" pressed={panelShows('display')} onClick={() => togglePanel('display')} />
 					</div>
 				</div>
 				<div className="relative isolate min-h-0 flex-1">

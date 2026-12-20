@@ -1,6 +1,6 @@
 {
 	"schemaVersion": 2,
-	"generatedAt": "2026-12-04T12:27:14.000Z",
+	"generatedAt": "2026-12-20T12:00:00.000Z",
 	"title": "Design System: Nebulosa",
 	"extensions": {
 		"colorMeta": {
@@ -286,13 +286,21 @@
 				"displayName": "Headline",
 				"purpose": "Modal titles only."
 			},
+			"readout": {
+				"displayName": "Readout",
+				"purpose": "A live reading read from across the room, in a grid of readouts or leading a section."
+			},
+			"readout-small": {
+				"displayName": "Readout Small",
+				"purpose": "The same reading where a grid gives each a column too narrow for the Readout size."
+			},
 			"wordmark": {
 				"displayName": "Wordmark",
 				"purpose": "The Nebulosa name beside the logo in the top bar, hidden on phones."
 			},
 			"title": {
 				"displayName": "Title",
-				"purpose": "Workspace and tool titles in the header, tool card names, page titles."
+				"purpose": "Workspace and tool titles in the header and page titles."
 			},
 			"body": {
 				"displayName": "Body",
@@ -300,15 +308,19 @@
 			},
 			"body-dense": {
 				"displayName": "Body Dense",
-				"purpose": "The working size: controls, buttons, data rows, panel content, menus."
+				"purpose": "The working size: controls, buttons, the labels of data rows, panel content, menus."
+			},
+			"value": {
+				"displayName": "Value",
+				"purpose": "Values of data rows, numeric table cells, fields that hold numbers, the status bar, and the text of drawings."
 			},
 			"label": {
 				"displayName": "Label",
-				"purpose": "Uppercase section headings, field labels, panel titles, status pills on tool cards."
+				"purpose": "Field labels in sentence case; uppercase with tracking for section headings and panel titles."
 			},
 			"caption": {
 				"displayName": "Caption",
-				"purpose": "Notes under a control, the status bar, table cells, badges."
+				"purpose": "Notes under a control, badges, the name and the caption of a readout."
 			}
 		},
 		"shadows": [
@@ -372,7 +384,7 @@
 			"refersTo": "button-primary",
 			"description": "The one primary action of a group: Solve Image, Start, Save.",
 			"html": "<button class=\"ds-btn-primary\">Solve Image</button>",
-			"css": ".ds-btn-primary { font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 14px; border-radius: 10px; border: 1px solid transparent; font-size: 12.25px; line-height: 17.5px; font-weight: 500; cursor: pointer; transition: background-color 150ms, border-color 150ms, color 150ms; background: var(--color-accent); color: var(--color-on-accent); } .ds-btn-primary:hover { background: var(--color-accent-hover); } .ds-btn-primary:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; } .ds-btn-primary:disabled { background: var(--color-base-300); color: var(--color-ink-300); cursor: not-allowed; }"
+			"css": ".ds-btn-primary { font-family: var(--font-sans, 'Inter', ui-sans-serif, system-ui, sans-serif); display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 14px; border-radius: 10px; border: 1px solid transparent; font-size: 12.25px; line-height: 17.5px; font-weight: 500; cursor: pointer; transition: background-color 150ms, border-color 150ms, color 150ms; background: var(--color-accent); color: var(--color-on-accent); } .ds-btn-primary:hover { background: var(--color-accent-hover); } .ds-btn-primary:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; } .ds-btn-primary:disabled { background: var(--color-base-300); color: var(--color-ink-300); cursor: not-allowed; }"
 		},
 		{
 			"name": "Secondary Button",
@@ -380,7 +392,7 @@
 			"refersTo": "button-secondary",
 			"description": "Every other command beside the primary one.",
 			"html": "<button class=\"ds-btn-secondary\">Test Configuration</button>",
-			"css": ".ds-btn-secondary { font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 14px; border-radius: 10px; border: 1px solid transparent; font-size: 12.25px; line-height: 17.5px; font-weight: 500; cursor: pointer; transition: background-color 150ms, border-color 150ms, color 150ms; background: transparent; color: var(--color-ink-100); border-color: var(--color-line-200); } .ds-btn-secondary:hover { background: var(--color-base-300); border-color: var(--color-ink-300); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }"
+			"css": ".ds-btn-secondary { font-family: var(--font-sans, 'Inter', ui-sans-serif, system-ui, sans-serif); display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 14px; border-radius: 10px; border: 1px solid transparent; font-size: 12.25px; line-height: 17.5px; font-weight: 500; cursor: pointer; transition: background-color 150ms, border-color 150ms, color 150ms; background: transparent; color: var(--color-ink-100); border-color: var(--color-line-200); } .ds-btn-secondary:hover { background: var(--color-base-300); border-color: var(--color-ink-300); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }"
 		},
 		{
 			"name": "Ghost Button",
@@ -388,7 +400,7 @@
 			"refersTo": "button-ghost",
 			"description": "A light command inside a section, in Ember Clay text.",
 			"html": "<button class=\"ds-btn-ghost\">Show Framing</button>",
-			"css": ".ds-btn-ghost { font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 14px; border-radius: 10px; border: 1px solid transparent; font-size: 12.25px; line-height: 17.5px; font-weight: 500; cursor: pointer; transition: background-color 150ms, border-color 150ms, color 150ms; background: transparent; color: var(--color-accent); } .ds-btn-ghost:hover { background: var(--color-accent-subtle); } .ds-btn-ghost:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }"
+			"css": ".ds-btn-ghost { font-family: var(--font-sans, 'Inter', ui-sans-serif, system-ui, sans-serif); display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 14px; border-radius: 10px; border: 1px solid transparent; font-size: 12.25px; line-height: 17.5px; font-weight: 500; cursor: pointer; transition: background-color 150ms, border-color 150ms, color 150ms; background: transparent; color: var(--color-accent); } .ds-btn-ghost:hover { background: var(--color-accent-subtle); } .ds-btn-ghost:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }"
 		},
 		{
 			"name": "Danger Button",
@@ -396,7 +408,7 @@
 			"refersTo": "button-danger",
 			"description": "Only the confirming button of a destructive confirmation (ConfirmButton with destructive).",
 			"html": "<button class=\"ds-btn-danger\">Delete</button>",
-			"css": ".ds-btn-danger { font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 14px; border-radius: 10px; border: 1px solid transparent; font-size: 12.25px; line-height: 17.5px; font-weight: 500; cursor: pointer; transition: background-color 150ms, border-color 150ms, color 150ms; background: var(--color-danger); color: var(--color-on-accent); } .ds-btn-danger:hover { background: color-mix(in srgb, var(--color-danger) 85%, transparent); } .ds-btn-danger:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }"
+			"css": ".ds-btn-danger { font-family: var(--font-sans, 'Inter', ui-sans-serif, system-ui, sans-serif); display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 14px; border-radius: 10px; border: 1px solid transparent; font-size: 12.25px; line-height: 17.5px; font-weight: 500; cursor: pointer; transition: background-color 150ms, border-color 150ms, color 150ms; background: var(--color-danger); color: var(--color-on-accent); } .ds-btn-danger:hover { background: color-mix(in srgb, var(--color-danger) 85%, transparent); } .ds-btn-danger:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }"
 		},
 		{
 			"name": "Icon Button",
@@ -412,7 +424,7 @@
 			"refersTo": "input",
 			"description": "A labelled numeric field between its − and + step buttons, its unit inside the right edge, the value centred in tabular figures.",
 			"html": "<div class=\"ds-field\"><label class=\"ds-field-label\" for=\"ds-exposure\">Exposure time</label><div class=\"ds-stepper\"><button class=\"ds-step ds-step--dec\" type=\"button\" tabindex=\"-1\" title=\"Decrease\">−</button><div class=\"ds-field-box\"><input id=\"ds-exposure\" class=\"ds-input\" type=\"text\" inputmode=\"decimal\" value=\"120\" /><span class=\"ds-field-unit\">s</span></div><button class=\"ds-step ds-step--inc\" type=\"button\" tabindex=\"-1\" title=\"Increase\">+</button></div></div>",
-			"css": ".ds-field { font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); display: flex; flex-direction: column; gap: 3.5px; width: 220px; } .ds-field-label { font-size: 10.5px; line-height: 14px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-ink-200); } .ds-stepper { display: flex; align-items: stretch; height: 33.25px; } .ds-step { font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); display: flex; flex: 0 0 38px; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--color-line-200); background: var(--color-base-300); color: var(--color-ink-100); font-size: 14px; line-height: 1; cursor: pointer; transition: background-color 150ms, color 150ms; } .ds-step--dec { border-right: 0; border-radius: 6px 0 0 6px; } .ds-step--inc { border-left: 0; border-radius: 0 6px 6px 0; } .ds-step:hover { background: var(--color-accent-subtle); color: var(--color-accent); } .ds-step:disabled { background: var(--color-base-200); color: var(--color-ink-300); cursor: not-allowed; } .ds-field-box { position: relative; display: flex; flex: 1; min-width: 0; } .ds-input { font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); position: relative; box-sizing: border-box; flex: 1; width: 100%; min-width: 0; height: 100%; padding: 7px calc(1ch + 17.5px) 7px 10.5px; border: 1px solid var(--color-line-200); border-radius: 0; background: var(--color-base-200); color: var(--color-ink-100); font-size: 12.25px; line-height: 17.5px; text-align: center; font-variant-numeric: tabular-nums; transition: border-color 150ms; } .ds-input:hover { border-color: var(--color-ink-300); } .ds-input:focus { z-index: 1; border-color: var(--color-accent); outline: 2px solid var(--color-accent); outline-offset: -1px; } .ds-field-unit { position: absolute; top: 50%; right: 10.5px; z-index: 2; transform: translateY(-50%); font-size: 10.5px; line-height: 1; color: var(--color-ink-300); pointer-events: none; } @media (prefers-reduced-motion: reduce) { .ds-step, .ds-input { transition: none; } }"
+			"css": ".ds-field { font-family: var(--font-sans, 'Inter', ui-sans-serif, system-ui, sans-serif); display: flex; flex-direction: column; gap: 3.5px; width: 220px; } .ds-field-label { font-size: 11px; line-height: 14px; font-weight: 500; color: var(--color-ink-200); } .ds-stepper { display: flex; align-items: stretch; height: 33.25px; } .ds-step { font-family: var(--font-sans, 'Inter', ui-sans-serif, system-ui, sans-serif); display: flex; flex: 0 0 38px; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--color-line-200); background: var(--color-base-300); color: var(--color-ink-100); font-size: 14px; line-height: 1; cursor: pointer; transition: background-color 150ms, color 150ms; } .ds-step--dec { border-right: 0; border-radius: 6px 0 0 6px; } .ds-step--inc { border-left: 0; border-radius: 0 6px 6px 0; } .ds-step:hover { background: var(--color-accent-subtle); color: var(--color-accent); } .ds-step:disabled { background: var(--color-base-200); color: var(--color-ink-300); cursor: not-allowed; } .ds-field-box { position: relative; display: flex; flex: 1; min-width: 0; } .ds-input { font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); position: relative; box-sizing: border-box; flex: 1; width: 100%; min-width: 0; height: 100%; padding: 7px calc(1ch + 17.5px) 7px 10.5px; border: 1px solid var(--color-line-200); border-radius: 0; background: var(--color-base-200); color: var(--color-ink-100); font-size: 12.25px; line-height: 17.5px; text-align: center; font-variant-numeric: tabular-nums; transition: border-color 150ms; } .ds-input:hover { border-color: var(--color-ink-300); } .ds-input:focus { z-index: 1; border-color: var(--color-accent); outline: 2px solid var(--color-accent); outline-offset: -1px; } .ds-field-unit { font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); position: absolute; top: 50%; right: 10.5px; z-index: 2; transform: translateY(-50%); font-size: 11px; line-height: 1; color: var(--color-ink-300); pointer-events: none; } @media (prefers-reduced-motion: reduce) { .ds-step, .ds-input { transition: none; } }"
 		},
 		{
 			"name": "Segmented Control",
@@ -420,7 +432,7 @@
 			"refersTo": "segmented-option-selected",
 			"description": "Two to five short options, the chosen one in Ember Wash.",
 			"html": "<div class=\"ds-seg\"><button class=\"ds-seg-opt\">Light</button><button class=\"ds-seg-opt ds-seg-opt--on\">Dark</button><button class=\"ds-seg-opt\">Flat</button><button class=\"ds-seg-opt\">Bias</button></div>",
-			"css": ".ds-seg { font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); display: flex; height: 33.25px; } .ds-seg-opt { font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); flex: 1; padding: 0 7px; border: 1px solid var(--color-line-200); background: var(--color-base-200); color: var(--color-ink-200); font-size: 12.25px; cursor: pointer; transition: background-color 150ms, color 150ms; } .ds-seg-opt + .ds-seg-opt { margin-left: -1px; } .ds-seg-opt:first-child { border-radius: 6px 0 0 6px; } .ds-seg-opt:last-child { border-radius: 0 6px 6px 0; } .ds-seg-opt:hover { background: var(--color-base-300); color: var(--color-ink-100); } .ds-seg-opt:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; position: relative; z-index: 2; } .ds-seg-opt--on, .ds-seg-opt--on:hover { position: relative; z-index: 1; border-color: var(--color-accent); background: var(--color-accent-subtle); color: var(--color-accent); }"
+			"css": ".ds-seg { font-family: var(--font-sans, 'Inter', ui-sans-serif, system-ui, sans-serif); display: flex; height: 33.25px; } .ds-seg-opt { font-family: var(--font-sans, 'Inter', ui-sans-serif, system-ui, sans-serif); flex: 1; padding: 0 7px; border: 1px solid var(--color-line-200); background: var(--color-base-200); color: var(--color-ink-200); font-size: 12.25px; cursor: pointer; transition: background-color 150ms, color 150ms; } .ds-seg-opt + .ds-seg-opt { margin-left: -1px; } .ds-seg-opt:first-child { border-radius: 6px 0 0 6px; } .ds-seg-opt:last-child { border-radius: 0 6px 6px 0; } .ds-seg-opt:hover { background: var(--color-base-300); color: var(--color-ink-100); } .ds-seg-opt:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; position: relative; z-index: 2; } .ds-seg-opt--on, .ds-seg-opt--on:hover { position: relative; z-index: 1; border-color: var(--color-accent); background: var(--color-accent-subtle); color: var(--color-accent); }"
 		},
 		{
 			"name": "Status Badge",
@@ -428,7 +440,7 @@
 			"refersTo": "status-badge",
 			"description": "A state in words, tinted by its tone.",
 			"html": "<span class=\"ds-badges\"><span class=\"ds-badge ds-badge--active\"><i></i>Exposing</span><span class=\"ds-badge ds-badge--success\"><i></i>Connected</span><span class=\"ds-badge ds-badge--warning\"><i></i>Flip soon</span><span class=\"ds-badge ds-badge--danger\"><i></i>Failed</span><span class=\"ds-badge ds-badge--muted\">Idle</span></span>",
-			"css": ".ds-badges { display: inline-flex; flex-wrap: wrap; gap: 7px; } .ds-badge { font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); display: inline-flex; align-items: center; gap: 5.25px; height: 21px; padding: 0 8.75px; border: 1px solid var(--color-line-100); border-radius: 9999px; font-size: 10.5px; line-height: 1; white-space: nowrap; color: var(--color-ink-200); } .ds-badge i { width: 5.25px; height: 5.25px; border-radius: 9999px; background: currentColor; } .ds-badge--active { color: var(--color-accent); border-color: color-mix(in srgb, var(--color-accent) 50%, transparent); } .ds-badge--active i { animation: ds-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; } .ds-badge--success { color: var(--color-success); border-color: color-mix(in srgb, var(--color-success) 50%, transparent); } .ds-badge--warning { color: var(--color-warning); border-color: color-mix(in srgb, var(--color-warning) 60%, transparent); } .ds-badge--danger { color: var(--color-danger); border-color: color-mix(in srgb, var(--color-danger) 60%, transparent); } .ds-badge--muted { color: var(--color-ink-300); border-style: dashed; } .ds-badge--muted i { display: none; } @keyframes ds-pulse { 50% { opacity: 0.5; } } @media (prefers-reduced-motion: reduce) { .ds-badge--active i { animation: none; } }"
+			"css": ".ds-badges { display: inline-flex; flex-wrap: wrap; gap: 7px; } .ds-badge { font-family: var(--font-sans, 'Inter', ui-sans-serif, system-ui, sans-serif); display: inline-flex; align-items: center; gap: 5.25px; height: 21px; padding: 0 8.75px; border: 1px solid var(--color-line-100); border-radius: 9999px; font-size: 11px; line-height: 1; white-space: nowrap; color: var(--color-ink-200); } .ds-badge i { width: 5.25px; height: 5.25px; border-radius: 9999px; background: currentColor; } .ds-badge--active { color: var(--color-accent); border-color: color-mix(in srgb, var(--color-accent) 50%, transparent); } .ds-badge--active i { animation: ds-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; } .ds-badge--success { color: var(--color-success); border-color: color-mix(in srgb, var(--color-success) 50%, transparent); } .ds-badge--warning { color: var(--color-warning); border-color: color-mix(in srgb, var(--color-warning) 60%, transparent); } .ds-badge--danger { color: var(--color-danger); border-color: color-mix(in srgb, var(--color-danger) 60%, transparent); } .ds-badge--muted { color: var(--color-ink-300); border-style: dashed; } .ds-badge--muted i { display: none; } @keyframes ds-pulse { 50% { opacity: 0.5; } } @media (prefers-reduced-motion: reduce) { .ds-badge--active i { animation: none; } }"
 		},
 		{
 			"name": "Progress Bar",
@@ -444,7 +456,7 @@
 			"refersTo": "tool-card",
 			"description": "An entry of the Tools catalog: icon tile, name, a status badge only when the tool is not simply ready, and a two-line summary.",
 			"html": "<button class=\"ds-tool-card\" type=\"button\"><span class=\"ds-tool-icon\"><svg viewBox=\"0 0 24 24\" width=\"17.5\" height=\"17.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3v2M12 8v2M12 13v2M12 18v3M7.5 9.2A9 9 0 0 1 21 17M19.3 15.3L21 17l1.7-1.7M5.6 9.1a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3\"/></svg></span><span class=\"ds-tool-body\"><span class=\"ds-tool-head\"><span class=\"ds-tool-name\">Meridian Flip</span><span class=\"ds-tool-badge\" title=\"The assigned mount is disconnected.\">Needs mount</span></span><span class=\"ds-tool-desc\">Watches the meridian, flips the mount.</span></span></button>",
-			"css": ".ds-tool-card { font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); display: flex; align-items: flex-start; gap: 10.5px; width: 300px; padding: 10.5px; border: 1px solid var(--color-line-100); border-radius: 10px; background: var(--color-base-000); color: inherit; text-align: left; cursor: pointer; transition: border-color 150ms, background-color 150ms; } .ds-tool-card:hover { border-color: var(--color-line-200); } .ds-tool-card:active { border-color: var(--color-line-200); background: var(--color-base-100); } .ds-tool-card:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; } .ds-tool-icon { display: flex; flex: none; align-items: center; justify-content: center; width: 31.5px; height: 31.5px; border-radius: 6px; background: var(--color-base-200); color: var(--color-ink-200); } .ds-tool-body { display: flex; flex: 1; flex-direction: column; gap: 3.5px; min-width: 0; } .ds-tool-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 3.5px 7px; } .ds-tool-name { min-width: 0; font-size: 12.25px; line-height: 17.5px; font-weight: 600; color: var(--color-ink-100); } .ds-tool-badge { display: inline-flex; flex: none; align-items: center; height: 21px; padding: 0 8.75px; border: 1px dashed var(--color-line-100); border-radius: 9999px; font-size: 10.5px; line-height: 1; white-space: nowrap; color: var(--color-ink-300); } .ds-tool-desc { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 12.25px; line-height: 17.5px; text-wrap: pretty; color: var(--color-ink-200); } @media (prefers-reduced-motion: reduce) { .ds-tool-card { transition: none; } }"
+			"css": ".ds-tool-card { font-family: var(--font-sans, 'Inter', ui-sans-serif, system-ui, sans-serif); display: flex; align-items: flex-start; gap: 10.5px; width: 300px; padding: 10.5px; border: 1px solid var(--color-line-100); border-radius: 10px; background: var(--color-base-000); color: inherit; text-align: left; cursor: pointer; transition: border-color 150ms, background-color 150ms; } .ds-tool-card:hover { border-color: var(--color-line-200); } .ds-tool-card:active { border-color: var(--color-line-200); background: var(--color-base-100); } .ds-tool-card:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; } .ds-tool-icon { display: flex; flex: none; align-items: center; justify-content: center; width: 31.5px; height: 31.5px; border-radius: 6px; background: var(--color-base-200); color: var(--color-ink-200); } .ds-tool-body { display: flex; flex: 1; flex-direction: column; gap: 3.5px; min-width: 0; } .ds-tool-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 3.5px 7px; } .ds-tool-name { min-width: 0; font-size: 12.25px; line-height: 17.5px; font-weight: 600; color: var(--color-ink-100); } .ds-tool-badge { display: inline-flex; flex: none; align-items: center; height: 21px; padding: 0 8.75px; border: 1px dashed var(--color-line-100); border-radius: 9999px; font-size: 11px; line-height: 1; white-space: nowrap; color: var(--color-ink-300); } .ds-tool-desc { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 12.25px; line-height: 17.5px; text-wrap: pretty; color: var(--color-ink-200); } @media (prefers-reduced-motion: reduce) { .ds-tool-card { transition: none; } }"
 		},
 		{
 			"name": "Toast",
@@ -452,7 +464,7 @@
 			"refersTo": "toast",
 			"description": "Floating notice above the status bar: severity icon and word, title, message; the whole body is the View action; errors and warnings stay until hidden.",
 			"html": "<div class=\"ds-toast ds-toast-error\"><button class=\"ds-toast-body\" type=\"button\" title=\"View\"><svg class=\"ds-toast-icon\" viewBox=\"0 0 24 24\" width=\"17.5\" height=\"17.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20M15 9l-6 6M9 9l6 6\"/></svg><span class=\"ds-toast-text\"><span class=\"ds-toast-level\">Error</span><span class=\"ds-toast-title\">Capture failed</span><span class=\"ds-toast-message\">Capture with Camera Simulator failed: a device disconnected.</span></span></button><button class=\"ds-toast-hide\" type=\"button\" title=\"Hide\"><svg viewBox=\"0 0 24 24\" width=\"17.5\" height=\"17.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 6l12 12M18 6L6 18\"/></svg></button></div>",
-			"css": ".ds-toast { font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); box-sizing: border-box; display: flex; align-items: flex-start; gap: 3.5px; width: 360px; padding: 3.5px; border-radius: 10px; border: 1px solid var(--color-line-100); background: var(--color-base-200); color: var(--color-ink-100); box-shadow: 0 12px 32px rgb(0 0 0 / 0.45); } .ds-toast-error { border-color: color-mix(in srgb, var(--color-danger) 50%, transparent); } .ds-toast-body { display: flex; flex: 1; gap: 8.75px; min-width: 0; padding: 7px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color 150ms; } .ds-toast-body:hover { background: var(--color-base-300); } .ds-toast-body:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; } .ds-toast-icon { flex: none; margin-top: 1px; color: var(--color-danger); } .ds-toast-text { display: flex; flex: 1; flex-direction: column; gap: 1.75px; min-width: 0; } .ds-toast-level { font-size: 10.5px; line-height: 14px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-danger); } .ds-toast-title { font-size: 12.25px; line-height: 17.5px; font-weight: 600; overflow-wrap: break-word; } .ds-toast-message { font-size: 10.5px; line-height: 14px; overflow-wrap: break-word; color: var(--color-ink-200); } .ds-toast-hide { display: flex; flex: none; align-items: center; justify-content: center; width: 33.25px; height: 33.25px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--color-ink-200); cursor: pointer; transition: background-color 150ms, color 150ms; } .ds-toast-hide:hover { background: color-mix(in srgb, var(--color-base-300) 70%, transparent); color: var(--color-ink-100); } .ds-toast-hide:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-toast-body, .ds-toast-hide { transition: none; } }"
+			"css": ".ds-toast { font-family: var(--font-sans, 'Inter', ui-sans-serif, system-ui, sans-serif); box-sizing: border-box; display: flex; align-items: flex-start; gap: 3.5px; width: 360px; padding: 3.5px; border-radius: 10px; border: 1px solid var(--color-line-100); background: var(--color-base-200); color: var(--color-ink-100); box-shadow: 0 12px 32px rgb(0 0 0 / 0.45); } .ds-toast-error { border-color: color-mix(in srgb, var(--color-danger) 50%, transparent); } .ds-toast-body { display: flex; flex: 1; gap: 8.75px; min-width: 0; padding: 7px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color 150ms; } .ds-toast-body:hover { background: var(--color-base-300); } .ds-toast-body:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; } .ds-toast-icon { flex: none; margin-top: 1px; color: var(--color-danger); } .ds-toast-text { display: flex; flex: 1; flex-direction: column; gap: 1.75px; min-width: 0; } .ds-toast-level { font-size: 11px; line-height: 14px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-danger); } .ds-toast-title { font-size: 12.25px; line-height: 17.5px; font-weight: 600; overflow-wrap: break-word; } .ds-toast-message { font-size: 11px; line-height: 14px; overflow-wrap: break-word; color: var(--color-ink-200); } .ds-toast-hide { display: flex; flex: none; align-items: center; justify-content: center; width: 33.25px; height: 33.25px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--color-ink-200); cursor: pointer; transition: background-color 150ms, color 150ms; } .ds-toast-hide:hover { background: color-mix(in srgb, var(--color-base-300) 70%, transparent); color: var(--color-ink-100); } .ds-toast-hide:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-toast-body, .ds-toast-hide { transition: none; } }"
 		},
 		{
 			"name": "Navigation Rail",
@@ -460,7 +472,7 @@
 			"refersTo": "navigation-rail",
 			"description": "The workspace switcher; the active entry carries the Ember Clay bar.",
 			"html": "<nav class=\"ds-rail\"><button class=\"ds-rail-btn\"><svg viewBox=\"0 0 24 24\" width=\"17.5\" height=\"17.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 5h16v14H4zM4 16l5-5l4 4l2-2l5 5M15.5 8a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3\"/></svg><span>Images</span></button><button class=\"ds-rail-btn ds-rail-btn--on\"><b></b><svg viewBox=\"0 0 24 24\" width=\"17.5\" height=\"17.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3l2.6 5.5l6 .8l-4.4 4.2l1.1 6L12 16.6l-5.3 2.9l1.1-6l-4.4-4.2l6-.8z\"/></svg><span>Sky</span></button><button class=\"ds-rail-btn\"><svg viewBox=\"0 0 24 24\" width=\"17.5\" height=\"17.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z\"/></svg><span>Tools</span></button></nav>",
-			"css": ".ds-rail { font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); display: flex; flex-direction: column; align-items: center; gap: 3.5px; width: 56px; padding: 7px 0; border-right: 1px solid var(--color-line-100); background: var(--color-base-000); } .ds-rail-btn { font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); position: relative; display: flex; flex-direction: column; align-items: center; gap: 3.5px; width: 49px; padding: 7px 0; border: 0; border-radius: 10px; background: transparent; color: var(--color-ink-300); cursor: pointer; transition: background-color 150ms, color 150ms; } .ds-rail-btn span { font-size: 10.5px; line-height: 10.5px; } .ds-rail-btn:hover { background: var(--color-base-300); color: var(--color-ink-100); } .ds-rail-btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; } .ds-rail-btn--on, .ds-rail-btn--on:hover { background: var(--color-accent-subtle); color: var(--color-accent); } .ds-rail-btn--on span { font-weight: 600; } .ds-rail-btn b { position: absolute; top: 7px; bottom: 7px; left: -3.5px; width: 3.5px; border-radius: 9999px; background: var(--color-accent); } @media (prefers-reduced-motion: reduce) { .ds-rail-btn { transition: none; } }"
+			"css": ".ds-rail { font-family: var(--font-sans, 'Inter', ui-sans-serif, system-ui, sans-serif); display: flex; flex-direction: column; align-items: center; gap: 3.5px; width: 56px; padding: 7px 0; border-right: 1px solid var(--color-line-100); background: var(--color-base-000); } .ds-rail-btn { font-family: var(--font-sans, 'Inter', ui-sans-serif, system-ui, sans-serif); position: relative; display: flex; flex-direction: column; align-items: center; gap: 3.5px; width: 49px; padding: 7px 0; border: 0; border-radius: 10px; background: transparent; color: var(--color-ink-300); cursor: pointer; transition: background-color 150ms, color 150ms; } .ds-rail-btn span { font-size: 11px; line-height: 10.5px; } .ds-rail-btn:hover { background: var(--color-base-300); color: var(--color-ink-100); } .ds-rail-btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; } .ds-rail-btn--on, .ds-rail-btn--on:hover { background: var(--color-accent-subtle); color: var(--color-accent); } .ds-rail-btn--on span { font-weight: 600; } .ds-rail-btn b { position: absolute; top: 7px; bottom: 7px; left: -3.5px; width: 3.5px; border-radius: 9999px; background: var(--color-accent); } @media (prefers-reduced-motion: reduce) { .ds-rail-btn { transition: none; } }"
 		},
 		{
 			"name": "Collapsible Section with Data Rows",
@@ -468,19 +480,21 @@
 			"refersTo": "contextual-panel",
 			"description": "The readout of every contextual panel: a disclosure heading over label and value rows.",
 			"html": "<div class=\"ds-panel\"><details class=\"ds-sec\" open><summary><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 6l6 6l-6 6\"/></svg><span>Position</span></summary><div class=\"ds-rows\"><div class=\"ds-row\"><span>Right Ascension</span><b>05h 35m 17.3s</b></div><div class=\"ds-row\"><span>Declination</span><b>−05° 23′ 28″</b></div><div class=\"ds-row\"><span>Altitude</span><b>42.7°</b></div><div class=\"ds-row\"><span>Magnitude</span><b>4.0</b></div></div></details><details class=\"ds-sec\"><summary><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 6l6 6l-6 6\"/></svg><span>Visibility</span><em>Rises 18:42</em></summary></details></div>",
-			"css": ".ds-panel { font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); width: 280px; background: var(--color-base-000); border: 1px solid var(--color-line-100); } .ds-sec { padding: 10.5px 14px; border-bottom: 1px solid var(--color-line-100); } .ds-sec:last-child { border-bottom: 0; } .ds-sec summary { display: flex; align-items: center; gap: 7px; list-style: none; cursor: pointer; font-size: 10.5px; line-height: 14px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-ink-300); } .ds-sec summary::-webkit-details-marker { display: none; } .ds-sec summary:focus-visible { outline: 2px solid var(--color-accent); } .ds-sec summary svg { flex: none; transition: transform 150ms; } .ds-sec[open] > summary svg { transform: rotate(90deg); } .ds-sec summary em { margin-left: auto; font-style: normal; text-transform: none; letter-spacing: 0; color: var(--color-ink-200); } .ds-sec[open] summary em { display: none; } .ds-rows { margin-top: 7px; display: flex; flex-direction: column; } .ds-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 10.5px; font-size: 12.25px; line-height: 17.5px; } .ds-row span { color: var(--color-ink-300); } .ds-row b { margin-left: auto; font-weight: 400; text-align: right; font-variant-numeric: tabular-nums; color: var(--color-ink-100); } @media (prefers-reduced-motion: reduce) { .ds-sec summary svg { transition: none; } }"
+			"css": ".ds-panel { font-family: var(--font-sans, 'Inter', ui-sans-serif, system-ui, sans-serif); width: 320px; background: var(--color-base-000); border: 1px solid var(--color-line-100); } .ds-sec { padding: 10.5px 14px; border-bottom: 1px solid var(--color-line-100); } .ds-sec:last-child { border-bottom: 0; } .ds-sec summary { display: flex; align-items: center; gap: 7px; list-style: none; cursor: pointer; font-size: 11px; line-height: 14px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-ink-300); } .ds-sec summary::-webkit-details-marker { display: none; } .ds-sec summary:focus-visible { outline: 2px solid var(--color-accent); } .ds-sec summary svg { flex: none; transition: transform 150ms; } .ds-sec[open] > summary svg { transform: rotate(90deg); } .ds-sec summary em { margin-left: auto; font-style: normal; text-transform: none; letter-spacing: 0; color: var(--color-ink-200); } .ds-sec[open] summary em { display: none; } .ds-rows { margin-top: 7px; display: flex; flex-direction: column; } .ds-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 10.5px; font-size: 12.25px; line-height: 17.5px; } .ds-row span { color: var(--color-ink-300); } .ds-row b { font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); margin-left: auto; font-weight: 400; text-align: right; font-variant-numeric: tabular-nums; color: var(--color-ink-100); } @media (prefers-reduced-motion: reduce) { .ds-sec summary svg { transition: none; } }"
 		}
 	],
 	"narrative": {
 		"northStar": "The Observatory Console",
-		"overview": "Nebulosa looks like the control desk of a small observatory at night: a dense, calm surface of warm near-black panels, monospace readouts, and one ember glow that marks what is live or chosen. It is built for an operator in the dark, often across the room or on a phone, so the interface never competes with the sky. Chrome stays quiet; readings, status words, and the image or star map in the middle carry the screen.\n\nDensity is high and deliberate. The root type size is 14 px, dense panels run at 12.25 px and 10.5 px, and the frame (top bar, navigation rail, status bar, contextual panel) is fixed so the eye always knows where status, navigation, and controls live. Depth comes from small tonal steps between warm darks and from one-pixel lines, not from shadows, gradients, or glow.\n\nThe system rejects four looks outright: the neon sci-fi HUD (glowing cyan or purple, scanlines, space-game chrome), any light or bright theme, glossy consumer SaaS (gradients, big shadowed rounded cards, marketing flourishes inside the app), and the default cool blue-gray dark palette.",
+		"overview": "Nebulosa looks like the control desk of a small observatory at night: a dense, calm surface of warm near-black panels, monospace readouts, and one ember glow that marks what is live or chosen. It is built for an operator in the dark, often across the room or on a phone, so the interface never competes with the sky. Chrome stays quiet; readings, status words, and the image or star map in the middle carry the screen.\n\nDensity is high and deliberate. The root type size is 14 px, dense panels run at 12.25 px and 11 px, and the frame (top bar, navigation rail, status bar, contextual panel) is fixed so the eye always knows where status, navigation, and controls live. Inside it, the screen belongs to the moment of the night: what the operator reads from across the room owns the centre, as a grid of large readings, and the panel beside it only edits. Depth comes from small tonal steps between warm darks and from one-pixel lines, not from shadows, gradients, or glow.\n\nThe system rejects four looks outright: the neon sci-fi HUD (glowing cyan or purple, scanlines, space-game chrome), any light or bright theme, glossy consumer SaaS (gradients, big shadowed rounded cards, marketing flourishes inside the app), and the default cool blue-gray dark palette.",
 		"keyCharacteristics": [
 			"Dark only, warm neutrals, one ember accent.",
-			"One typeface for everything: JetBrains Mono, tabular figures for values.",
+			"Two voices: Inter for words, JetBrains Mono with tabular figures for values.",
 			"Flat, tonally layered surfaces divided by one-pixel lines.",
-			"Small uppercase tracked labels head every group.",
+			"Small uppercase tracked headings head every section; field labels are sentence case.",
 			"Status is always written in words; colour only reinforces it.",
-			"A fixed console frame around one swappable workspace."
+			"A fixed console frame around one swappable workspace.",
+			"Live readings in the centre, read from a metre away; configuration in the panel.",
+			"Controls labelled in words unless their icon is universal."
 		],
 		"rules": [
 			{
@@ -499,8 +513,8 @@
 				"section": "colors"
 			},
 			{
-				"name": "The One Voice Rule",
-				"body": "JetBrains Mono is the only typeface. Hierarchy comes from size, weight, case, and the three ink tones, never from a second family.",
+				"name": "The Two Voices Rule",
+				"body": "Inter is the UI face of prose, labels, headings, buttons, and menus. JetBrains Mono is the face of every value that can change or be compared: readouts, coordinates, numeric table cells, times, counts, and fields that hold numbers. A number inside a sentence stays in the UI face with tabular figures. Hierarchy comes from the two voices, size, weight, and the three ink tones, never from a third family.",
 				"section": "typography"
 			},
 			{
@@ -509,8 +523,28 @@
 				"section": "typography"
 			},
 			{
-				"name": "The Fixed Frame Rule",
-				"body": "Status lives in the status bar, navigation in the rail, context in the right panel. A new screen fills the workspace slot and never invents a second frame, toolbar zone, or status surface.",
+				"name": "The One Owner Rule",
+				"body": "Each feature has one owner screen, where it is configured and commanded. Its state may be shown read-only on the screen of any moment that needs it, as a view that links to the owner, never as a second editor. A view holds no state of its own and fetches nothing the tab does not already mirror. The commands that start, change, or stop an operation exist only on the owner and, as Abort, in the status bar; a view may repeat only the Stop of a Sequencer run and the Abort of an operation, the same commands the status bar sends.",
+				"section": "layout"
+			},
+			{
+				"name": "The Moment Rule",
+				"body": "A screen belongs to a moment of the night, not to a resource: what do I shoot, how will the night go, is the rig ready, how is the night going, what is the camera doing, what did I get. A feature's owner is the screen of the moment it is used in, not of what it technically needs.",
+				"section": "layout"
+			},
+			{
+				"name": "The Live Centre Rule",
+				"body": "The panel edits; the centre shows what is live. Status lives in the status bar (global) and in the content of the moment's screen (local), navigation in the rail and the page header, configuration in the contextual panel, and live state, results, and graphs in the content, never only in the panel. A panel leads with what is changed at every use; what is set once per rig follows under one Settings group of collapsed sections, each with its summary, and Equipment comes last, collapsed. A new screen fills the workspace slot and never invents a second frame or a second global status surface.",
+				"section": "layout"
+			},
+			{
+				"name": "The Metre Rule",
+				"body": "What the operator reads from a distance is a Readout, and a screen shows its live quantities as a grid of three to eight of them, each against the median of the night or the run where one exists. Data rows remain for metadata and details.",
+				"section": "layout"
+			},
+			{
+				"name": "The Labelled Rule",
+				"body": "A button whose meaning is not universal (play, stop, close, zoom, search, more) carries a visible word. Icon-only buttons are allowed in groups of at most six under a visible group label, and in the toolbar of the image viewer, where each is universal or its group is labelled.",
 				"section": "layout"
 			},
 			{
@@ -523,8 +557,11 @@
 			"Do use the colour tokens (`base-000`…`base-300`, `line-100`/`line-200`, `ink-100`…`ink-300`, `accent`, the four signals) and add a new token in `web/src/index.css` before using a new colour.",
 			"Do keep Ember Clay to selection, focus, running state, and one primary action per group.",
 			"Do write every state as a word and every quantity with its unit, with colour only reinforcing it.",
-			"Do show every datum as a data row: muted label left, tabular value right.",
-			"Do head every group with the uppercase 10.5 px Label (0.08em tracking).",
+			"Do show metadata and details as data rows (muted label left, tabular value right), and the live quantities of a screen as a grid of three to eight Readouts in its content.",
+			"Do give a control a visible word unless its icon is universal or its group of at most six icons has a visible label.",
+			"Do keep configuration in the contextual panel and live state, results, and graphs in the content.",
+			"Do head every section with the uppercase 11 px Label (0.08em tracking), and write field labels in sentence case.",
+			"Do set every value that can change or be compared in JetBrains Mono (`font-mono`) with tabular figures, and every word in Inter.",
 			"Do use 6 px corners on controls, 10 px on buttons and cards, 24 px only on modals.",
 			"Do keep transitions at 150 ms on colour and honour `motion-reduce`.",
 			"Do compose new screens from the primitives in `web/src/ui/` and the shell frame."
@@ -535,9 +572,10 @@
 			"Don't bring in glossy consumer SaaS styling: no gradients, no big rounded cards with drop shadows, no marketing flourishes inside the app.",
 			"Don't use cool blue-gray darks; every neutral stays warm.",
 			"Don't put a shadow on anything that sits in the layout; shadows are only for floating layers.",
-			"Don't add a second typeface.",
+			"Don't add a third typeface, set a value in the UI face, or set prose in the mono face.",
 			"Don't let colour carry a state alone.",
-			"Don't add a status surface, toolbar zone, or frame outside the fixed shell.",
+			"Don't add a second global status surface, a second frame, or a second editor of a feature; another screen shows its state as a read-only view that links to its owner.",
+			"Don't leave live state, results, or a graph only in the contextual panel.",
 			"Don't enlarge controls for touch or a coarse pointer; phones keep the desktop's compact sizes, since touch targets cost the vertical space a small screen lacks."
 		]
 	}

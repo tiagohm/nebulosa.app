@@ -4,7 +4,7 @@ Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 The Night Report tells what each night of imaging gave: the frames and integration of each target and filter, how sharp and how starry they were over the night against its dark hours, and how the runs of the Sequencer spent their time and what failed.
 
-It is `NightReportService` (`api/src/nightreport.ts`). In the web, it is the Night Report tool of Tools (`web/src/tools/nightreport/`).
+It is `NightReportService` (`api/src/nightreport.ts`). In the web, it is the Nights tab of Darkroom (`web/src/tools/nightreport/`).
 
 ## Purpose
 
@@ -15,7 +15,7 @@ The morning after, an operator wants to know whether the night was worth it, per
 - **What it reads:** the saved LIGHT frames of the captures of every camera, with what their capture recorded, their headers, their files, and what [Frame Metrics](frame-metrics.md) measured, from [Capture Frames](capture-frames.md); the [Campaign](campaigns.md) each frame counts toward, with the goal of its filter and what the campaign accepted through it so far; and the runs of the [Sequencer](sequencer.md) with their summaries, told with the Sequencer's own words for how a run and its targets ended and where its time went.
 - **The Sun over the night:** the night of [Astro Weather](astro-weather.md) at the profile's observing site, for its sunset, darkness, and sunrise.
 - **Nights:** named by the evening they started on in the zone of the profile's observing site ([Observing Sites and Time Zones](observing-sites-and-time-zones.md)), the convention of the `{night}` token of the file names and of the Sequencer.
-- **Handoffs:** a frame opens in Images, a campaign's target in [Campaigns](campaigns.md), and a run's plan in the Sequencer.
+- **Handoffs:** a frame opens in the Files tab of Darkroom, a campaign's target in [Campaigns](campaigns.md), and a run's plan in the Sequencer.
 - **Persistence:** none of its own: every answer is computed again from the frames and runs of the operational database ([Persistence and State](persistence-and-state.md)).
 
 ## Rules and Limitations

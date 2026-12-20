@@ -4,6 +4,7 @@ import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react'
 import { CAMPAIGN_PAGE_SIZE, decideCampaignFrames, fetchCampaignFrames } from '../../campaigns/campaigns'
 import { formatAngularSize, formatClockTime, formatExposureTime, formatPixelLength, formatSentence } from '../../format'
 import { aborted } from '../../http'
+import { openInFiles } from '../../images/opencameratool'
 import { navigate, routeState } from '../../shell/route'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
@@ -14,11 +15,10 @@ import { SectionHeading } from '../../ui/SectionHeading'
 import { SegmentedControl } from '../../ui/SegmentedControl'
 import { Select } from '../../ui/Select'
 import { Cell, GroupRow, Row, Table } from '../../ui/Table'
-import { openInImages } from '../calibrationlibrary/parts'
 
 // Frames of a campaign in the Campaigns tool, where the operator reviews which frames count: three lists (matched,
 // candidates, and excluded) with how many each holds, of every night or of the one chosen, the newest first and grouped by
-// night. Each frame tells why it is or is not a member and how far its aim was from the center, and opens in Images. The
+// night. Each frame tells why it is or is not a member and how far its aim was from the center, and opens in the Files tab of Darkroom. The
 // operator attaches a candidate, excludes a member (or detaches one attached by hand), or includes an excluded one, frame
 // by frame or for the frames selected on the page, such as a whole cloudy night; every decision is said in place with an
 // Undo that puts back the decisions it replaced, and the focus moves there, since the rows decided leave the list. A list
@@ -276,7 +276,7 @@ function EmptyFrames({ state, night }: { readonly state: CampaignFrameState; rea
 				{`No frame${of} counts yet. Frames of this camera aimed at this field through these optics count as they are saved: from a target of a Sequencer plan, or from Camera Acquisition with this campaign as its Aim. `}
 				<LinkButton onClick={() => navigate(routeState, { workspace: 'sequencer' })}>Open the Sequencer</LinkButton>
 				{' · '}
-				<LinkButton onClick={() => navigate(routeState, { workspace: 'images' })}>Open Images</LinkButton>
+				<LinkButton onClick={() => navigate(routeState, { workspace: 'capture' })}>Open Capture</LinkButton>
 			</p>
 		)
 
@@ -296,7 +296,7 @@ interface FrameRowProps {
 	readonly onDecide: (decision: CampaignDecision | undefined, done: string) => void
 }
 
-// Row of a frame: its selection, time (which opens it in Images), filter, exposure, HFD, offset from the center, why it
+// Row of a frame: its selection, time (which opens it in the Files tab of Darkroom), filter, exposure, HFD, offset from the center, why it
 // is or is not a member, and its decisions: exclude a matched one (or detach one attached by hand), attach a candidate,
 // or include an excluded one.
 function FrameRow({ frame, state, timeZone, selected, disabled, onSelect, onDecide }: FrameRowProps) {
@@ -310,7 +310,7 @@ function FrameRow({ frame, state, timeZone, selected, disabled, onSelect, onDeci
 			</Cell>
 			<Cell className="whitespace-nowrap">
 				{path ? (
-					<LinkButton className="text-ink-200 hover:text-ink-100" title="Open in Images" onClick={() => openInImages(path)}>
+					<LinkButton className="text-ink-200 hover:text-ink-100" title="Open in Files" onClick={() => openInFiles(path)}>
 						{time}
 					</LinkButton>
 				) : (

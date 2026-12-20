@@ -4,6 +4,10 @@ import { proxy, snapshot } from 'valtio'
 import { ORIGINAL_DISPLAY_SETTINGS } from './display'
 import {
 	activeDocument,
+	documentScope,
+	type ImageDocument,
+	scopeKey,
+	showImageScope,
 	activeTool,
 	activeView,
 	adaptStatisticsArea,
@@ -651,5 +655,55 @@ describe('statistics area', () => {
 		expect(view.statistics).toEqual({ areaDropped: true })
 		adaptStatisticsArea(view, { width: 20, height: 10 }, { width: 30, height: 10 })
 		expect(view.statistics).toEqual({ areaDropped: true })
+	})
+})
+
+describe('scopes', () => {
+	const camera = (id: string): ImageDocument => ({ key: `camera:${id}`, name: id, source: { kind: 'camera', connectionId: 'conn', deviceId: id }, status: 'ready' })
+	const file = (name: string): ImageDocument => ({ key: `file:${name}`, name, source: { kind: 'file', path: `/images/${name}` }, status: 'ready' })
+
+	test('a document belongs to Capture when it is a camera tab, else to Files', () => {
+		expect(documentScope(camera('a'))).toBe('camera')
+		expect(documentScope(file('m42.fits'))).toBe('file')
+	})
+
+	test('a scope shows the active document when it is its own, else its first one', () => {
+		const state = proxy<ImagesState>({ documents: [camera('a'), camera('b'), file('m42.fits'), file('m31.fits')], views: {}, tools: {}, activeKey: 'camera:b' })
+
+		expect(scopeKey(state, 'camera')).toBe('camera:b')
+		expect(scopeKey(state, 'file')).toBe('file:m42.fits')
+		expect(scopeKey(proxy<ImagesState>({ documents: [camera('a')], views: {}, tools: {} }), 'file')).toBeUndefined()
+	})
+
+	test('each scope comes back to the document it showed when the other gave it the viewer', () => {
+		const state = proxy<ImagesState>({ documents: [camera('a'), camera('b'), file('m42.fits'), file('m31.fits')], views: {}, tools: {}, activeKey: 'camera:b' })
+
+		showImageScope(state, 'camera')
+		showImageScope(state, 'file')
+		expect(state.activeKey).toBe('file:m42.fits')
+		selectImage(state, 'file:m31.fits')
+		showImageScope(state, 'file')
+		showImageScope(state, 'camera')
+		expect(state.activeKey).toBe('camera:b')
+		showImageScope(state, 'file')
+		expect(state.activeKey).toBe('file:m31.fits')
+	})
+
+	test('a scope without a document leaves the active one as it is', () => {
+		const state = proxy<ImagesState>({ documents: [camera('a')], views: {}, tools: {}, activeKey: 'camera:a' })
+
+		showImageScope(state, 'file')
+		expect(state.activeKey).toBe('camera:a')
+		expect(scopeKey(state, 'file')).toBeUndefined()
+	})
+
+	test('a document closed since a scope showed it gives way to the first one', () => {
+		const state = proxy<ImagesState>({ documents: [camera('a'), file('m42.fits'), file('m31.fits')], views: {}, tools: {}, activeKey: 'file:m31.fits' })
+
+		showImageScope(state, 'file')
+		showImageScope(state, 'camera')
+		expect(scopeKey(state, 'file')).toBe('file:m31.fits')
+		state.documents = state.documents.filter((document) => document.key !== 'file:m31.fits')
+		expect(scopeKey(state, 'file')).toBe('file:m42.fits')
 	})
 })

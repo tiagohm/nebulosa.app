@@ -6,7 +6,7 @@ import type { ViewerInteraction } from '../viewer/interaction'
 import type { OverlayView, Point, Size } from '../viewer/transform'
 import { addMarker, addMeasurement, type ImageAstrometryState, imagesState, removeAstrometryItem, selectAstrometryItem, updateMarker, updateMeasurement } from './images'
 
-// Astrometric tool of the Images workspace: the viewer interaction that draws and edits the measurements and markers of
+// Astrometric tool of the viewer workspace: the viewer interaction that draws and edits the measurements and markers of
 // the document shown. While a measure mode is chosen it owns every press over the image (a drag draws, a click then
 // another click draws too, a click places a marker); with the Plate Solver tool shown it takes only presses on the
 // handles of measurements and on markers, leaving the rest to the pan and a click to select. Points are kept inside the

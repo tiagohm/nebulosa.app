@@ -2,7 +2,7 @@
 
 Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
-Capture frames are the frames every camera operation takes, indexed by physical camera, and the camera tabs of the Images workspace that show them.
+Capture frames are the frames every camera operation takes, indexed by physical camera, and the camera tabs of Capture that show them.
 `CaptureFrameRegistry` (`api/src/captureframes.ts`) records each frame, its origin operation, its storage state, the latest frame of each camera, and the history of saved frames, without holding pixels beyond the thumbnails of measured saved frames.
 Camera Acquisition (`api/src/captures.ts`) also feeds the frame sinks with each of its light frames and dithers between them (`api/src/dithering.ts`).
 The camera tabs (`web/src/images/cameratabs.ts`, `web/src/images/captureframes.ts`, `web/src/images/CaptureFramesCarousel.tsx`) show one frame of a camera at a time.
@@ -16,7 +16,7 @@ The registry gives every camera one place for its frames, keeps them reachable a
 
 - Producers: Camera Acquisition, [Auto Focus](auto-focus.md), [TPPA](tppa.md), [iPolar](ipolar.md), [Mount Pointing Model](mount-pointing-model.md), [Target Centering](target-centering.md), [DARV](darv.md), [Flat Wizard](flat-wizard.md), [Dark Library Wizard](dark-library-wizard.md), and [Guiding](guiding.md).
 - Frames are documents of the [Shared Image](shared-image.md) store; the registry owns their closing and leases them to clients.
-- The analyses and tools of Images run on the frame a camera tab shows; only the operator holds it, so a tab following the latest frame moves on while an analysis of an earlier frame runs.
+- The analyses and tools of the viewer run on the frame a camera tab shows; only the operator holds it, so a tab following the latest frame moves on while an analysis of an earlier frame runs.
 - The focus and solve frames of a camera, shared by the tools of each role, take the camera settings of Camera Acquisition but the gain, offset, binning, and readout mode their role overrides, which the Acquisition section of those tools edits; the subframe is always Camera Acquisition's.
 - [Live Stacking](live-stacking.md) receives Camera Acquisition frames through a frame sink and shows its stacks in the camera tab.
 - [Frame Metrics](frame-metrics.md) receives them through another frame sink, and the record of a frame keeps what it measured and the thumbnail its measurement made.

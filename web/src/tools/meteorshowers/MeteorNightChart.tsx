@@ -1,7 +1,7 @@
 import type { MeteorNightSample, MeteorObservingNight } from 'api'
 import { type KeyboardEvent, type MouseEvent, useState } from 'react'
 import { formatClockTime, formatDegrees } from '../../format'
-import type { SkyBand } from '../../location/nightbands'
+import { SKY_FILLS, SKY_LABELS } from '../../location/nightbands'
 import { CHART_TEXT_PX, useFrameWidth } from '../../ui/chart'
 import { ChartLegend, LegendItem } from '../../ui/ChartLegend'
 import { DataList, DataRow } from '../../ui/DataRow'
@@ -31,12 +31,6 @@ const GRID = [0, 30, 60, 90] as const
 
 // Samples a Page Up or Page Down moves the cursor: an hour of 10-minute samples.
 const PAGE_SAMPLES = 6
-
-// Fill of each band of the sky.
-const SKY_FILLS: Readonly<Record<SkyBand, string>> = { day: 'var(--color-base-300)', twilight: 'var(--color-base-200)', dark: 'var(--color-base-000)' }
-
-// Name of each band of the sky.
-const SKY_LABELS: Readonly<Record<SkyBand, string>> = { day: 'Sun up', twilight: 'Twilight', dark: 'Astronomical darkness' }
 
 // Colour of the radiant: the meteor radiant hue of the Sky, so the radiant reads the same in both places.
 const RADIANT = 'var(--color-map-radiant)'

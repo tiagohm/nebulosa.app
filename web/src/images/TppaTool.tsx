@@ -5,7 +5,7 @@ import { operationsState } from '../operations'
 import { EmptyState } from '../shell/WorkspaceLayout'
 import type { ImageToolPanelProps } from './tools'
 
-// TPPA tool of an Images camera tab: the three-point polar alignment panel of the tab's physical camera, rotating the
+// TPPA tool of a Capture camera tab: the three-point polar alignment panel of the tab's physical camera, rotating the
 // mount its context associates with it (the setup's MOUNT). Its frames reach the tab through the latest frame of the
 // camera with the correction guide over them, so switching tool, frame, or tab never stops a session, which runs on
 // the server.

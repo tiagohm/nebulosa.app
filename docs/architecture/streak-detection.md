@@ -4,7 +4,7 @@ Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 Streak detection finds the approximately straight trails of an image document and classifies them from the evidence of that same image.
 `StreakDetectionService` (`api/src/streaks.ts`, on its own worker `api/src/streaks.worker.ts`) runs the toolkit's detector and classifier on a full copy of the decoded samples.
-Images → Streak Detection (`web/src/images/StreakDetectionPanel.tsx`, store and lines in `web/src/streaks/`) runs it by hand and lists and draws the streaks.
+The viewer of Capture and of Darkroom › Files → Streak Detection (`web/src/images/StreakDetectionPanel.tsx`, store and lines in `web/src/streaks/`) runs it by hand and lists and draws the streaks.
 
 ## Purpose
 

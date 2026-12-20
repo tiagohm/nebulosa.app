@@ -1,17 +1,20 @@
-import type { AstroWeatherSunNight, ObservingCandidate, SkyCatalogClass } from 'api'
+import type { AstroWeatherSunNight, CampaignEntry, ObservingCandidate, SkyCatalogClass } from 'api'
 import { cn } from 'cn'
 import { type ReactNode, useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { campaignProgressText } from '../../campaigns/campaigns'
 import { formatAngularSize, formatHours, formatSpan, MISSING, formatSentence } from '../../format'
 import type { Framing } from '../../framing/geometry'
 import type { SiteLocation } from '../../location/site'
 import { sendToSequencer } from '../../sequencer/handoff'
+import { navigate, routeState, toolRoute } from '../../shell/route'
 import { formatMagnitude } from '../../sky/format'
 import { fetchSkyPosition } from '../../sky/sky'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
 import { Field } from '../../ui/Field'
 import { IconButton } from '../../ui/IconButton'
+import { LinkButton } from '../../ui/LinkButton'
 import { Notice } from '../../ui/Notice'
 import { NumberInput } from '../../ui/NumberInput'
 import { SegmentedControl } from '../../ui/SegmentedControl'
@@ -41,6 +44,7 @@ import {
 	sortCandidates,
 	stopDiscovery,
 } from './observingplanner'
+import { useCandidateCampaigns } from './useCandidateCampaigns'
 import { WindowBand } from './WindowBand'
 
 // Discover section of the Observing Planner: the static catalog listing, which needs no location, and the best targets of
@@ -248,6 +252,7 @@ function Candidates({ candidates, night, frame, stale, location, timeZone, onAdd
 	const sort = (useSnapshot(observingPlannerState) as ObservingPlannerState).candidateSort
 	const fits = new Map(candidates.map((candidate) => [candidate, fitOf(candidate, frame)]))
 	const sorted = sortCandidates(candidates, sort, (candidate) => fits.get(candidate)?.factor)
+	const campaignsOf = useCandidateCampaigns(candidates)
 
 	// Orders by a quantity, or reverses the order when it is the one already chosen.
 	function sortBy(key: CandidateSortKey) {
@@ -277,6 +282,7 @@ function Candidates({ candidates, night, frame, stale, location, timeZone, onAdd
 							<Cell>
 								<span className="text-ink-100">{candidate.name}</span>
 								{candidate.constellation && <span className="text-ink-300"> · {candidate.constellation}</span>}
+								<CandidateCampaigns campaigns={campaignsOf(candidate)} />
 							</Cell>
 							<Cell>{candidate.typeName ?? CLASS_LABELS[candidate.class]}</Cell>
 							<Cell numeric>{candidate.magnitude === undefined ? MISSING : formatMagnitude(candidate.magnitude)}</Cell>
@@ -323,11 +329,38 @@ function Candidates({ candidates, night, frame, stale, location, timeZone, onAdd
 							<span>{formatHours(candidate.longestWindowMs)}</span>
 							{candidate.majorAxis !== undefined && <span>{formatAngularSize(candidate.majorAxis)}</span>}
 							<FitLabel assessment={fits.get(candidate)} frame={frame} badge={false} />
+							<CandidateCampaigns campaigns={campaignsOf(candidate)} inline />
 						</TargetListItem>
 					)
 				})}
 			</TargetList>
 		</div>
+	)
+}
+
+// Campaigns a target of the table counts toward, each with what it has of its goals: a line of its own under the name
+// in the table, where each opens itself in Campaigns, or one more datum of the row on a phone, as words only, since the
+// whole row there is the button that analyzes the target. Nothing while the target counts toward none or that is not
+// known.
+function CandidateCampaigns({ campaigns, inline = false }: { readonly campaigns?: readonly CampaignEntry[]; readonly inline?: boolean }) {
+	if (!campaigns || campaigns.length === 0) return null
+	if (inline) return <span className="text-ink-100">{campaigns.map(campaignProgressText).join(' · ')}</span>
+
+	return (
+		<span className="flex flex-wrap gap-x-2 text-xs leading-4">
+			{campaigns.map((campaign) => (
+				<LinkButton
+					key={campaign.id}
+					title={`Open the campaign ${campaign.name}`}
+					onClick={(event) => {
+						event.stopPropagation()
+						navigate(routeState, toolRoute('campaigns', { campaign: campaign.id }))
+					}}
+				>
+					{campaignProgressText(campaign)}
+				</LinkButton>
+			))}
+		</span>
 	)
 }
 

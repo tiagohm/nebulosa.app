@@ -8,7 +8,7 @@ import type { RoleDevice } from './useEquipment'
 // device is connected and no operation holds it: being selected is not enough, and a device held by an
 // operation of any tab or service is busy. Busy is judged on the exact connection and device ids, so
 // two profiles assigning the same physical device see the same operation. Whether a feature is
-// implemented at all is declared by its own registry (Images tools, standalone tools). Whether a connected
+// implemented at all is declared by its own registry (viewer tools, standalone tools). Whether a connected
 // device can run a given operation (its mechanical design or capabilities, as the server reports them in the
 // device state) is judged by that operation, which passes the reason to the evaluation as unsupported.
 
@@ -46,7 +46,7 @@ export function roleAvailability(role: EquipmentRole, device: Pick<RoleDevice, '
 }
 
 // Evaluates a device and its state against the running operations, naming it by label in the messages, for a device
-// used for itself rather than through a role, such as the camera of an Images camera tab. A connected device the
+// used for itself rather than through a role, such as the camera of a Capture camera tab. A connected device the
 // operation does not support (unsupported, its reason) is unsupported before it is busy, since waiting for the
 // running operations would not make it usable.
 export function deviceAvailability(label: string, { device, status }: Pick<RoleDevice, 'device' | 'status'>, operations: Pick<OperationsState, 'operations'>, unsupported?: string): RoleAvailability {

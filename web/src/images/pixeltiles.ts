@@ -4,7 +4,7 @@ import { proxy } from 'valtio'
 import { type ApiFetch, browserFetch } from '../http'
 import type { Size } from '../viewer/transform'
 
-// Raw sample tiles of the pixel readout of the Images viewer: small tiles of the native decoded samples of an image
+// Raw sample tiles of the pixel readout of the image viewer: small tiles of the native decoded samples of an image
 // document (GET /api/images/:id/samples, the binary envelope of api/src/imagesamples.ts), never the rendered JPEG nor
 // anything the display applies. The pointer reads its pixel from the tile of the 64-pixel grid it is in, so moving inside
 // a tile already fetched asks the server nothing; entering another tile fetches it once, aborting a fetch of another tile

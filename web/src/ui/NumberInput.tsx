@@ -29,7 +29,7 @@ const stepButtonClassName =
 // Look of the text field between the step buttons: square corners against the buttons, centered tabular figures,
 // raised while focused so its focus ring is drawn over the buttons; disabled, the background of the disabled buttons, so
 // the field reads as one with them.
-export const stepperInputClassName = cn(inputClassName, 'relative flex-1 rounded-none text-center tabular-nums focus:z-1 disabled:bg-base-200')
+export const stepperInputClassName = cn(inputClassName, 'relative flex-1 rounded-none text-center font-mono tabular-nums focus:z-1 disabled:bg-base-200')
 
 // Look of the step buttons of a field that is disabled as a whole: the quiet border of a disabled text field, so the
 // buttons and the field between them read as one disabled control.

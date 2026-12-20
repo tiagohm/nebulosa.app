@@ -2,7 +2,7 @@
 
 Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
-Open Images brings back, after a reload of a tab, the files that tab had open in the Images workspace, each with its tab, its tool, and its view state.
+Open Images brings back, after a reload of a tab, the files that tab had open in the Files tab of Darkroom, each with its tab, its tool, and its view state.
 `openImagesEntry` and `restoreImage` (`web/src/images/openimages.ts`) keep and restore them as a view entry of the tab; `ImageStore.claim` (`api/src/images.ts`) lets the reloaded page take back the documents it held.
 
 ## Purpose

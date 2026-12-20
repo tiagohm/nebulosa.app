@@ -23,7 +23,7 @@ export function Pager({ page, total, pageSize, noun, loading = false, onPage }: 
 	if (pages < 2) return null
 
 	return (
-		<div className="flex items-center gap-2 text-xs text-ink-300 tabular-nums">
+		<div className="flex items-center gap-2 font-mono text-xs text-ink-300 tabular-nums">
 			<Button variant="secondary" disabled={page === 0 || loading} onClick={() => onPage(page - 1)}>
 				Previous
 			</Button>

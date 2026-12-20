@@ -284,7 +284,7 @@ describe('Sky clock', () => {
 
 test('opening from outside always shows the current time at the active site', () => {
 	const state: AstronomicalTimeState = { ...initialAstronomicalTimeState(), mode: 'custom', location: { mode: 'manual', latitude: 1, longitude: 2, elevation: 0, timeZone: 'UTC' } }
-	const route: RouteState = { route: { workspace: 'images' } }
+	const route: RouteState = { route: { workspace: 'capture' }, lastPlaces: {} }
 	const paths: (string | URL | null | undefined)[] = []
 	openAstronomicalTimeConverter(state, route, { pushState: (_, __, path) => paths.push(path) })
 	expect(state.mode).toBe('now')

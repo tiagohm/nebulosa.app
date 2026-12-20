@@ -6,7 +6,7 @@ import { ChartLegend, LegendItem } from '../ui/ChartLegend'
 import { moveIndex } from '../ui/navigation'
 import { errorArrowEnd, errorMagnification, type MapLegendCounts, mapLegendCounts, mapRings, type MapWaypoint, mapWaypoints } from './skymap'
 
-// Pointing Map: the local sky of a run, drawn once for Images and for Tools, with the waypoints and what is known of them.
+// Pointing Map: the local sky of a run, drawn once for Capture and for Tools, with the waypoints and what is known of them.
 // Each one is a mark by status, a withheld one is a diamond, a sample left out of the next fit is hollow and dashed, and an
 // error is an arrow magnified to read, so an arrow shows the shape of the errors and never their size, which the numbers
 // beside the map give. The map scales with its box, its cardinal points keep the caption size at any size, and its

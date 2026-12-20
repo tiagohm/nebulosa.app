@@ -4,7 +4,7 @@ Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 The Flat Wizard acquires FLAT frames for one camera, filter after filter: it searches the exposure that brings each filter to its target level with trial frames, or the brightness of the flat panel at a fixed exposure, then takes the final frames and keeps only the accepted ones.
 The session lives in `api/src/flatwizard.ts` and measures every frame on a worker of its own (`api/src/flatwizard.analysis.ts`) in the digital numbers of the file.
-The web tool is a camera operation of the Images camera tabs (`web/src/images/FlatWizardTool.tsx`, `web/src/camera/FlatWizardPanel.tsx`).
+The web tool is a camera operation of the Capture camera tabs (`web/src/images/FlatWizardTool.tsx`, `web/src/camera/FlatWizardPanel.tsx`).
 
 ## Purpose
 

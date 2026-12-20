@@ -103,7 +103,7 @@ export function ListItem({ title, description, icon, meta, selected = false, aut
 				data-autofocus={autoFocus || undefined}
 				data-selected={selected || undefined}
 				className={cn(
-					'group m-0 box-border flex w-full cursor-pointer items-center gap-4 rounded-md border-0 px-3 py-3 text-left font-mono text-inherit transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
+					'group m-0 box-border flex w-full cursor-pointer items-center gap-4 rounded-md border-0 px-3 py-3 text-left text-inherit transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
 					selected ? 'bg-accent-subtle' : 'bg-transparent hover:bg-base-300',
 				)}
 			>
@@ -112,7 +112,7 @@ export function ListItem({ title, description, icon, meta, selected = false, aut
 					<span className={cn('leading-6 font-medium wrap-break-word', selected ? 'text-accent' : 'text-ink-100')}>{title}</span>
 					{description && <span className="text-sm leading-5 text-ink-200">{description}</span>}
 				</span>
-				{meta && <span className="flex-none text-sm leading-5 whitespace-nowrap text-ink-300 tabular-nums">{meta}</span>}
+				{meta && <span className="flex-none font-mono text-sm leading-5 whitespace-nowrap text-ink-300 tabular-nums">{meta}</span>}
 				{opens && <span className="mr-0.5 size-2 flex-[0_0_8px] rotate-45 border-t-[1.5px] border-r-[1.5px] border-ink-300 transition-[translate,border-color] duration-150 group-hover:translate-x-0.5 group-hover:border-accent" />}
 			</button>
 		</li>

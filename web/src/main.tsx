@@ -61,6 +61,7 @@ import { handleQuadIndexEvent, quadIndexesState, refreshQuadIndexes } from './se
 import { collapsibleSections } from './shell/collapsible'
 import { commandPalette, commandPaletteEntry } from './shell/commands'
 import { nightMode, nightModeEntry, watchNightMode } from './shell/nightmode'
+import { railEntry, railState } from './shell/rail'
 import { routeState, watchHistory } from './shell/route'
 import { screenWakeLock, screenWakeLockEntry, watchScreenWakeLock } from './shell/wakelock'
 import { invalidateSkyMapPalette } from './sky/palette'
@@ -99,7 +100,7 @@ function newWorkspaceSync(kept: unknown) {
 	return new WorkspaceSync(connectionState, profileState)
 }
 
-// Gives the Images workspace a camera tab for each connected camera of the watched connections, named after its equipment
+// Gives the viewer workspace a camera tab for each connected camera of the watched connections, named after its equipment
 // (its driver name while it resolves to none) and ordered by the role it fills in the equipment setup of the active
 // profile (none before the workspace is read), and removes the tabs of the others.
 function syncCameraTabs() {
@@ -124,7 +125,7 @@ interface ServerStore {
 }
 
 // Stores mirroring server state. A refresh of the captured frames then reconciles the leases of the frames the camera
-// tabs of Images show and shows their selections again.
+// tabs of Capture show and shows their selections again.
 const SERVER_STORES: readonly ServerStore[] = [
 	{ handle: (event) => workspace.handle(event), refresh: () => workspace.refresh() },
 	{ handle: (event) => handleConnectionEvent(connectionState, event), refresh: () => refreshServers(connectionState) },
@@ -214,6 +215,7 @@ const stops = [
 		screenWakeLockEntry(screenWakeLock),
 		nightModeEntry(nightMode),
 		commandPaletteEntry(commandPalette),
+		railEntry(railState),
 	]),
 	watchNightMode(nightMode, () => {
 		invalidateSkyMapPalette()

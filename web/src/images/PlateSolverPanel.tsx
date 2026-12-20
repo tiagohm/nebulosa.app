@@ -47,7 +47,7 @@ import { MarkersSection, MeasurementsSection } from './MeasurementsSection'
 import { TargetOffsetSection } from './TargetOffsetSection'
 import type { ImageToolPanelProps } from './tools'
 
-// Plate Solver tool of the Images workspace: solves the active document on the server with the built-in solver, and
+// Plate Solver tool of the viewer workspace: solves the active document on the server with the built-in solver, and
 // shows the solution (centre in the frame of its WCS, scale, rotation, parity, field of view), the hints it used with
 // their origins, and its overlay. Solve, Cancel Solve in its place while a solve runs, and the actions on the solution
 // shown (Center Here, Open in Framing, Sync Mount, Show Footprint in Sky) are icon buttons of the panel's header. The

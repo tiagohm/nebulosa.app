@@ -164,5 +164,5 @@ export type BuildTarget = { readonly key: string } | { readonly reason: string }
 export function buildTarget(documents: readonly { readonly key: string }[], camera: { readonly id: string; readonly connectionId: string } | undefined): BuildTarget {
 	if (!camera) return { reason: 'No Main Camera is assigned in Equipment Setup.' }
 	const key = cameraTabKey(camera.connectionId, camera.id)
-	return documents.some((document) => document.key === key) ? { key } : { reason: 'The Main Camera has no tab in Images; connect it first.' }
+	return documents.some((document) => document.key === key) ? { key } : { reason: 'The Main Camera has no tab in Capture; connect it first.' }
 }

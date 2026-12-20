@@ -1,4 +1,5 @@
 import { useSnapshot } from 'valtio'
+import { openEquipmentSetup } from '../equipment/equipment'
 import { Menu, MenuItem, NavigationMenu } from '../ui/NavigationMenu'
 import { activeProfile, profileState, selectProfile } from './profile'
 
@@ -44,6 +45,7 @@ export function ProfileMenu() {
 				))}
 				<li className="mx-2 my-1 h-px bg-line-100" />
 				<MenuItem onSelect={() => (profileState.open = true)}>Manage Profiles</MenuItem>
+				<MenuItem onSelect={() => openEquipmentSetup()}>Equipment Setup</MenuItem>
 			</Menu>
 		</NavigationMenu>
 	)

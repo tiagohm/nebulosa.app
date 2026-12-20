@@ -1,15 +1,28 @@
 import type { ComponentType } from 'react'
-import { ImagesWorkspace } from '../images/ImagesWorkspace'
+import { EquipmentWorkspace } from '../equipment-control/EquipmentWorkspace'
+import { CaptureWorkspace } from '../images/CaptureWorkspace'
 import { SequencerWorkspace } from '../sequencer/SequencerWorkspace'
 import { SkyWorkspace } from '../sky/SkyWorkspace'
-import { ToolsWorkspace } from '../tools/ToolsWorkspace'
+import { TonightWorkspace } from '../tonight/TonightWorkspace'
+import { TabbedWorkspace, ToolsWorkspace } from '../tools/ToolsWorkspace'
 import type { IconName } from '../ui/Icon'
-import { WORKSPACE_IDS, type WorkspaceId } from './route'
+import { WORKSPACE_IDS, WORKSPACE_LABELS, type WorkspaceId } from './route'
 
-// Static registry of the main workspaces: what the navigation rail lists and the shell renders. A new
-// workspace is added to WORKSPACE_IDS and here; individual tools never are.
+// Static registry of the destinations of the navigation rail: what the rail lists, in the groups of a night, and what
+// the shell renders. A new destination is added to WORKSPACE_IDS and here; individual tools never are.
 
-// Definition of a main workspace.
+// Moment of a night a destination serves, the heading of its group in the rail.
+export type WorkspaceGroupId = 'plan' | 'prepare' | 'observe' | 'review'
+
+// Groups of the rail, in the order of a night, with their headings.
+export const WORKSPACE_GROUPS: readonly { readonly id: WorkspaceGroupId; readonly label: string }[] = [
+	{ id: 'plan', label: 'Plan' },
+	{ id: 'prepare', label: 'Prepare' },
+	{ id: 'observe', label: 'Observe' },
+	{ id: 'review', label: 'Review' },
+]
+
+// Definition of a destination.
 export interface WorkspaceDefinition {
 	// Stable identifier, also the first URL path segment.
 	readonly id: WorkspaceId
@@ -17,22 +30,28 @@ export interface WorkspaceDefinition {
 	readonly label: string
 	// Navigation rail icon.
 	readonly icon: IconName
-	// Component rendering the whole workspace, including its WorkspaceLayout.
+	// Group of the rail it is listed under; absent for one used at any moment, listed after the groups.
+	readonly group?: WorkspaceGroupId
+	// Component rendering the whole destination, including its WorkspaceLayout.
 	readonly component: ComponentType
 }
 
-// Definition of every workspace, by id.
-const DEFINITIONS: Readonly<Record<WorkspaceId, WorkspaceDefinition>> = {
-	images: { id: 'images', label: 'Images', icon: 'images', component: ImagesWorkspace },
-	sky: { id: 'sky', label: 'Sky', icon: 'sky', component: SkyWorkspace },
-	sequencer: { id: 'sequencer', label: 'Sequencer', icon: 'sequencer', component: SequencerWorkspace },
-	tools: { id: 'tools', label: 'Tools', icon: 'tools', component: ToolsWorkspace },
+// Icon, group, and component of every destination, by id.
+const DEFINITIONS: Readonly<Record<WorkspaceId, Omit<WorkspaceDefinition, 'id' | 'label'>>> = {
+	sky: { icon: 'sky', group: 'plan', component: SkyWorkspace },
+	planner: { icon: 'compass', group: 'plan', component: TabbedWorkspace },
+	sequencer: { icon: 'sequencer', group: 'plan', component: SequencerWorkspace },
+	equipment: { icon: 'mount', group: 'prepare', component: EquipmentWorkspace },
+	tonight: { icon: 'moon', group: 'observe', component: TonightWorkspace },
+	capture: { icon: 'camera', group: 'observe', component: CaptureWorkspace },
+	darkroom: { icon: 'stack', group: 'review', component: TabbedWorkspace },
+	tools: { icon: 'tools', component: ToolsWorkspace },
 }
 
-// Workspaces in navigation order.
-export const WORKSPACES: readonly WorkspaceDefinition[] = WORKSPACE_IDS.map((id) => DEFINITIONS[id])
+// Destinations in navigation order.
+export const WORKSPACES: readonly WorkspaceDefinition[] = WORKSPACE_IDS.map(workspaceDefinition)
 
-// Returns the definition of a workspace.
+// Returns the definition of a destination.
 export function workspaceDefinition(id: WorkspaceId): WorkspaceDefinition {
-	return DEFINITIONS[id]
+	return { id, label: WORKSPACE_LABELS[id], ...DEFINITIONS[id] }
 }

@@ -15,7 +15,7 @@ import { TextInput } from '../ui/TextInput'
 import { formatPixelScale } from './coordinates'
 import { STRATEGY_LABELS } from './platesolving'
 
-// Controls of a plate solving request of the Plate Solver tool of the Images workspace: the state of the solver in
+// Controls of a plate solving request of the Plate Solver tool of the viewer workspace: the state of the solver in
 // External Tools, the strategy, the hints, and the scale tolerance, with the one-line summary of each a collapsed section
 // shows. They edit a request through onChange and solve nothing. Hints left empty
 // are taken from the image on the server; the values the image offers are shown as placeholders when known. A position
@@ -177,7 +177,7 @@ export function AngleField({ label, hour = false, value, placeholder, disabled, 
 
 	return (
 		<>
-			<TextInput label={label} placeholder={placeholder ?? (hour ? 'From the header, such as 10h 44m 03s' : 'From the header, such as -59° 41′')} value={text} disabled={disabled} onChange={(e) => setText(e.target.value)} onBlur={commit} />
+			<TextInput label={label} numeric placeholder={placeholder ?? (hour ? 'From the header, such as 10h 44m 03s' : 'From the header, such as -59° 41′')} value={text} disabled={disabled} onChange={(e) => setText(e.target.value)} onBlur={commit} />
 			{invalid && <Notice error>Unreadable {hour ? 'right ascension' : 'declination'}.</Notice>}
 		</>
 	)

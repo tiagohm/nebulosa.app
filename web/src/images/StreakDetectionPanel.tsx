@@ -26,7 +26,7 @@ import { useNow } from '../useNow'
 import { type ImageStreaksState, imagesState, imageUnavailableReason, selectStreak, setStreakView } from './images'
 import type { ImageToolPanelProps } from './tools'
 
-// Streak Detection tool of the Images workspace: runs a detection of the straight streaks of the active document on the
+// Streak Detection tool of the viewer workspace: runs a detection of the straight streaks of the active document on the
 // server, on the samples of its image, and reads the frame as a verdict: how many streaks cross it and what they likely
 // are, then the streak selected in the list or the viewer, and how the lines are drawn. Run Detection, Cancel Detection
 // in its place while one runs, is the icon button of the panel's header. The panel has two states: before the image

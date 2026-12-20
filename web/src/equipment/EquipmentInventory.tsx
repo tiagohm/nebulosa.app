@@ -191,9 +191,8 @@ export function EquipmentInventory({ guard, onDirtyChange, onShowDevices }: Equi
 		setRefocus(id)
 	}
 
-	// Closes the modal and opens the Connections modal, where a connection is closed.
+	// Opens the Connections modal, where a connection is closed.
 	function openConnections() {
-		deviceState.open = false
 		connectionState.open = true
 	}
 

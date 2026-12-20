@@ -310,7 +310,7 @@ describe('chart readout', () => {
 
 describe('handoffs', () => {
 	function handoff() {
-		const route = proxy<RouteState>({ route: { workspace: 'tools' } })
+		const route = proxy<RouteState>({ route: { workspace: 'tools' }, lastPlaces: {} })
 		const sky = proxy<SkyState>({ following: false, panel: 'framing' })
 		const images = proxy<SkyImageState>({})
 		const clock = proxy<SkyClock>({ mode: 'fixed', anchor: 1000, startedAt: 0, rate: 1 })
@@ -332,10 +332,10 @@ describe('handoffs', () => {
 
 	test('adding from the Sky opens the tool with the target pending and changes nothing else', () => {
 		const state = createObservingPlannerState()
-		const route = proxy<RouteState>({ route: { workspace: 'sky' } })
+		const route = proxy<RouteState>({ route: { workspace: 'sky' }, lastPlaces: {} })
 		addToObservingPlanner({ target: { kind: 'catalog', id: 7 }, name: 'M 42' }, state, route, { pushState: () => undefined })
 		expect(state.pendingTarget).toEqual({ target: { kind: 'catalog', id: 7 }, name: 'M 42' })
-		expect(route.route).toEqual({ workspace: 'tools', tool: 'observing-planner', plan: undefined })
+		expect(route.route).toEqual({ workspace: 'planner', tool: 'observing-planner', plan: undefined })
 	})
 
 	test('showing a target selects it or marks its coordinates, never moving the clock', () => {

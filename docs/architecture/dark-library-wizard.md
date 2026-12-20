@@ -4,7 +4,7 @@ Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 The Dark Library Wizard acquires the raw DARK frames, or dark-flats, of a capture plan for one camera: groups of exposure and target temperature, each until it has its accepted frames.
 The session lives in `api/src/darklibrarywizard.ts`, its immutable plan in `api/src/darklibrarywizard.plan.ts`, and every frame is examined on a worker of its own (`api/src/darklibrarywizard.analysis.ts`) in the digital numbers of the file.
-The web tool is a camera operation of the Images camera tabs (`web/src/images/DarkLibraryWizardTool.tsx`, `web/src/camera/DarkLibraryWizardPanel.tsx`).
+The web tool is a camera operation of the Capture camera tabs (`web/src/images/DarkLibraryWizardTool.tsx`, `web/src/camera/DarkLibraryWizardPanel.tsx`).
 
 ## Purpose
 

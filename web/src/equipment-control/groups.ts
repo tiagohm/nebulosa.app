@@ -4,7 +4,7 @@ import { coverStateWord, domeMoving, domeStateWord, guideOutputStateWord } from 
 import { mountMotion } from './mountActivity'
 import { weatherSafety } from './weather'
 
-// Physical devices of the Equipment Control page. The server lists one entry per interface of a device
+// Physical devices of the Devices tab of Equipment. The server lists one entry per interface of a device
 // (a flip-flat is a cover and a flat panel, a mount is also a guide output), all sharing its hardware id,
 // so the page groups them back into one entry per physical device, shown once with a section per interface.
 // The INDI directory adds each device's INDI identity, and the devices of an INDI server that no interface

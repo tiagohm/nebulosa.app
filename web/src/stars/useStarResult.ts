@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { useSnapshot } from 'valtio'
 import { latestJob, latestResult, loadImageJobs, loadResult, starsState } from './stars'
 
-// Hook of the latest star detection of an image, shared by the views that show one (the Images workspace
+// Hook of the latest star detection of an image, shared by the views that show one (the viewer workspace
 // and Camera Capture): it returns the latest job of the image id and its result, and fetches the result
 // once the job completed, so only the images on screen ever download their stars. An image without a known job has its
 // kept jobs fetched once, so a frame analyzed before it was opened shows its stars without a new detection.

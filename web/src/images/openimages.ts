@@ -27,7 +27,7 @@ import {
 } from './images'
 import { type ImageToolId, imageToolsFor } from './tools'
 
-// Open Images: the files open in the Images workspace of a tab come back after a reload of that tab, in the same order,
+// Open Images: the files open in the viewer workspace of a tab come back after a reload of that tab, in the same order,
 // each with its key, its tool, and its view state (zoom and pan, the display settings applied, how its overlays are drawn,
 // its plate solving request, measurements, markers, and statistics area), as the openImages view entry of the tab's
 // session storage keeps them. A file document shown again first claims the image the page held, so its pixels and the

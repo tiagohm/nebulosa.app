@@ -4,7 +4,7 @@ Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 Live Stacking integrates the light frames of Camera Acquisition as they arrive into online stacks, one per filter and field, that a camera tab shows and an operator saves.
 It is a server-owned analysis session of one camera, not an operation: the session lives in `api/src/livestacking.ts`, the grouping policy in `livestacking.groups.ts`, the engine of fields and stacks in `livestacking.engine.ts` on a worker of its own, and the saved stacks in `livestacking.store.ts`, over the toolkit's live stacker.
-The web tool is a camera operation of the Images camera tabs (`web/src/images/LiveStackingTool.tsx`, `web/src/camera/LiveStackingPanel.tsx`, store `web/src/camera/livestacking.ts`).
+The web tool is a camera operation of the Capture camera tabs (`web/src/images/LiveStackingTool.tsx`, `web/src/camera/LiveStackingPanel.tsx`, store `web/src/camera/livestacking.ts`).
 
 ## Purpose
 
@@ -17,7 +17,7 @@ Live Stacking gives that view, calibrated when the operator chooses masters, and
 - Groups frames by filter and acquisition cohort as [Image Stacking](image-stacking.md) keys them, and composes color views of mono stacks as it composes masters, sharing its color presets.
 - Calibrates with the masters the operator chose from the [Calibration Library](calibration-library.md), limited to the camera's equipment ([Equipment Identity](equipment-identity.md)), leased while read.
 - Serves its views as derived documents of the image store, so the viewer shows them and saves what it integrates.
-- Saves stacks as products recorded in the database and on disk; a stack just saved opens in Images (see [Persistence and State](persistence-and-state.md)).
+- Saves stacks as products recorded in the database and on disk; a stack just saved opens in the Files tab of Darkroom (see [Persistence and State](persistence-and-state.md)).
 - Shows each session of the profile's connection in the status bar, though it is no operation, and reports a failed session and a capture that ended with nothing stacked through [Notifications](notifications.md).
 
 ## Rules and Limitations

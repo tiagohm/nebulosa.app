@@ -65,7 +65,7 @@ export function ObservatoryCamerasView() {
 	)
 
 	return (
-		<WorkspaceLayout workspace="tools" title="Observatory Cameras" actions={actions}>
+		<WorkspaceLayout workspace="equipment" title="Observatory Cameras" actions={actions}>
 			<div className="h-full overflow-y-auto bg-base-000">
 				<div className="mx-auto flex max-w-7xl flex-col gap-4 p-4">
 					<FeatureNotices cameraCount={Object.keys(state.cameras).length} />

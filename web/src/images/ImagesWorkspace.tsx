@@ -1,19 +1,13 @@
 import type { ImageInfo, SaveFormat } from 'api'
 import { cn } from 'cn'
-import { Fragment, type KeyboardEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { AnnotationOverlay, shownAnnotations } from '../annotations/AnnotationOverlay'
 import { annotationMatchesWcs, annotationPlateSolveJobId } from '../annotations/annotations'
 import { mergeProjections, pickAnnotation, projectAnnotations } from '../annotations/geometry'
 import { useAnnotationResult } from '../annotations/useAnnotationResult'
-import { AUTO_FOCUS_STATE_LABELS, autoFocusRunning, autoFocusRuntime } from '../camera/autofocus'
-import { cameraKey } from '../camera/capture'
 import { DarvOverlay, useDarvOverlay } from '../camera/DarvOverlay'
-import { FocusCurve } from '../camera/FocusCurve'
-import { frameMetricsRuntime } from '../camera/framemetrics'
-import { FrameMetricsGraph } from '../camera/FrameMetricsGraph'
-import { GUIDING_STATE_LABELS, guidingRuntime, selectGuidingTarget } from '../camera/guiding'
-import { GuidingGraphs } from '../camera/GuidingGraphs'
+import { guidingRuntime, selectGuidingTarget } from '../camera/guiding'
 import { GuidingOverlay, useGuidingOverlay } from '../camera/GuidingOverlay'
 import { IPolarOverlay, useIPolarOverlay } from '../camera/IPolarOverlay'
 import { useTargetCenteringOverlay } from '../camera/targetcentering.overlay'
@@ -21,9 +15,8 @@ import { TppaOverlay, useTppaOverlay } from '../camera/TppaOverlay'
 import { roleBadge } from '../equipment/roles'
 import { FileExplorerModal } from '../files/FileExplorerModal'
 import { IMAGE_EXTENSIONS } from '../files/files'
-import { formatCount, formatFixed, formatSentence, MISSING } from '../format'
-import { MOUNT_POINTING_STATE_LABELS, mountPointingRuntime } from '../mountpointing/mountpointing'
-import { PointingMapView } from '../mountpointing/PointingMapView'
+import { formatCount, formatSentence } from '../format'
+import { operationsState } from '../operations'
 import { ASTROMETRY_MODES, type AstrometryMode } from '../platesolving/measurement'
 import { usePlateSolution } from '../platesolving/usePlateSolution'
 import { WcsAidsOverlay } from '../platesolving/WcsAidsOverlay'
@@ -31,6 +24,7 @@ import { WcsCursorStatus } from '../platesolving/WcsCursorStatus'
 import { WcsGridOverlay } from '../platesolving/WcsGridOverlay'
 import { WcsOverlay } from '../platesolving/WcsOverlay'
 import { activeProfile, cameraFramesShown, imageAstrometrySettings, profileState, setCameraFramesShown, setLastImageDirectory, starProfileSettings } from '../profile/profile'
+import { redirect, routeState } from '../shell/route'
 import { NARROW_SCREEN, useMediaQuery } from '../shell/useMediaQuery'
 import { EmptyState, useWorkspacePanel, WorkspaceLayout } from '../shell/WorkspaceLayout'
 import { StarOverlay } from '../stars/StarOverlay'
@@ -42,21 +36,22 @@ import { StreakOverlay } from '../streaks/StreakOverlay'
 import { pickStreak } from '../streaks/streaks'
 import { useStreakResult } from '../streaks/useStreakResult'
 import { Button } from '../ui/Button'
-import { Icon, type IconName } from '../ui/Icon'
+import { Checkbox } from '../ui/Checkbox'
+import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { moveIndex } from '../ui/navigation'
 import { Popover } from '../ui/Popover'
 import { Select } from '../ui/Select'
+import { ToolbarButton } from '../ui/ToolbarButton'
 import { ImageViewer } from '../viewer/ImageViewer'
 import { Reticle } from '../viewer/Reticle'
 import { FIT_VIEW, pixelAt, type Point } from '../viewer/transform'
 import { useFullscreen } from '../viewer/useFullscreen'
 import { useAstrometryTool } from './astrometryTool'
-import { BOTTOM_VIEWS, type BottomView, cameraBottomViews, chooseBottomView, followAutoFocus } from './bottomview'
+import { CameraBottom } from './CameraBottom'
 import { useCameraOperationContext } from './cameracontext'
 import { holdCameraFrame, selectCameraFrame } from './cameratabs'
 import { captureFramesState, frameSourceKey } from './captureframes'
-import { CaptureFramesCarousel } from './CaptureFramesCarousel'
 import { DisplayToolbar } from './DisplayToolbar'
 import { ImageInspector } from './ImageInspector'
 import { ImageMenu } from './ImageMenu'
@@ -67,8 +62,11 @@ import {
 	activeView,
 	closeImage,
 	differsFromOriginal,
+	documentOf,
 	documentPath,
+	documentScope,
 	type ImageDocument,
+	type ImageScope,
 	type ImageViewState,
 	imagesState,
 	isClosable,
@@ -78,17 +76,19 @@ import {
 	selectImage,
 	selectImageTool,
 	selectStar,
+	scopeKey,
 	selectStreak,
 	setImageView,
+	showImageScope,
 	shownRendering,
 	toggleImageOverlays,
 	toggleToolOverlay,
 	toolOverlayShown,
 	toggleOriginal,
 } from './images'
-import { ImagesEmptyState } from './ImagesEmptyState'
-import { ImageToolBar } from './ImageToolBar'
+import { CaptureEmptyState, FilesEmptyState } from './ImagesEmptyState'
 import { MeasurementOverlay } from './MeasurementOverlay'
+import { openInFiles } from './opencameratool'
 import { PixelCursorStatus } from './PixelCursorStatus'
 import { pixelInspection } from './pixeltiles'
 import { PlannedFrameOverlay } from './PlannedFrameOverlay'
@@ -97,26 +97,33 @@ import { SaveImagePopover } from './SaveImagePopover'
 import { stopAreaSelection, useStatisticsAreaTool } from './statisticsArea'
 import { StatisticsAreaOverlay } from './StatisticsAreaOverlay'
 import { TargetOffsetOverlay } from './TargetOffsetOverlay'
-import { IMAGE_TOOL_DEFINITIONS, type ImageToolId, imageToolsFor } from './tools'
+import { ToolPicker } from './ToolPicker'
+import { IMAGE_TOOL_DEFINITIONS, type ImageToolId, imageToolsFor, runningImageTools } from './tools'
 
-// Images workspace: a permanent camera tab for each connected camera of the watched connection, showing the frames
-// its camera takes, then FITS and XISF images opened from the server, one closable tab each, shown in the shared
-// viewer, with the contextual tool each document selected (the Image Inspector at first) in the contextual panel, a
+// Workspace of the shared viewer, in one of two scopes that never mix their documents. In Capture (the camera scope) it
+// shows a permanent camera tab for each connected camera of the watched connection, with the frames its camera takes;
+// the camera shown is part of the route, so a reload reopens it, and with more than two cameras a selector in the
+// header replaces the tab strip. In the Files tab of Darkroom (the file scope) it shows the FITS and XISF images opened
+// from the server, one closable tab each, with Open Image in its header. Each scope remembers the document it showed
+// (showImageScope), and the frame shown by a camera tab opens as a file with Open in Darkroom. Either way the document
+// is shown in the shared viewer, with the contextual tool each document selected (the Image Inspector at first) in the
+// contextual panel, a
 // sheet under the viewer on narrow screens whatever the tool. That sheet and the bottom area of a camera tab share the
 // room under the viewer: while the sheet is open the bottom area folds to its header, and showing a view from that
 // header closes the panel, so one of them at a time sits under the frame and the frame stays in sight. It works without any connection or equipment; only the camera operations of a
-// camera tab command its camera, and the
-// toolbar of a camera tab shows the state of its capture whatever tool is selected, and its bottom area the Focus
-// Curve of its Auto Focus or the graph of its guiding on request; while Guiding is the tool, a click on the session's
-// current guide frame selects the star nearest it. Documents, with their own zoom,
+// camera tab command its camera. The header's tool picker names every tool under its section and marks those whose
+// operation runs on the camera of the tab (ToolPicker), and the bottom area of a camera tab says what the camera does
+// now and shows its frames, metrics, Focus Curve, and guiding graph in tabs (CameraBottom); while Guiding is the tool,
+// a click on the session's current guide frame selects the star nearest it. Documents, with their own zoom,
 // pan, display settings, and tool, stay open while the tab lives, across document and workspace switches; a camera
 // tab follows the latest frame of its camera until a saved frame is selected or Hold for analysis
 // holds the frame shown, and Return to Latest follows it again.
-// The viewer toolbar fills the screen with the tabs, the viewer, and the bottom area (Full screen), switches a document
-// between its adjusted rendering and its original one while they differ, and holds its display
-// controls (DisplayToolbar), whose popups close when another document is shown, and its Save control
-// (SaveImagePopover), which downloads a copy of any document or writes one to a server file chosen in the file
-// explorer (SaveImageModal). The star
+// The viewer toolbar fills the screen with the tabs, the viewer, and the bottom area (Full screen), and holds three
+// labelled menus and a labelled button: Display (DisplayToolbar), which switches a document between its adjusted
+// rendering and its original one while they differ and edits its display settings, and closes when another document is
+// shown; Overlays, with what is drawn over the image, the pixel readout, the reticle of a camera tab, and the measure
+// mode; Save (SaveImagePopover), which downloads a copy of any document or writes one to a server file chosen in the
+// file explorer (SaveImageModal); and, on a camera tab, Hold or Latest. The star
 // markers of the latest detection of the document's image are drawn over it while shown, and a click
 // selects a star while the Star Detection tool is open.
 // With a solution of the image shown, its grid, centre, passive aids (crosshair, orientation, scale bar), and the
@@ -132,6 +139,9 @@ import { IMAGE_TOOL_DEFINITIONS, type ImageToolId, imageToolsFor } from './tools
 // with the same effect on its clicks, measures, and area selection. With Inspect Pixels of the viewer toolbar on, the
 // status line adds the native samples under the pointer (PixelCursorStatus) after the sky coordinates of a solution.
 
+// Most cameras shown as tabs in Capture; with more, a selector in the header chooses the camera.
+const MAX_CAMERA_TABS = 2
+
 // Distance from the pointer a click looks for a star within, in screen pixels.
 const STAR_PICK_RADIUS = 8
 
@@ -145,9 +155,14 @@ const ANNOTATION_PICK_RADIUS = 8
 // Names of the measure modes of the viewer toolbar.
 const MODE_LABELS: Readonly<Record<AstrometryMode, string>> = { pan: 'No measure', distance: 'Distance', rectangle: 'Rectangle', circle: 'Circle', marker: 'Marker' }
 
-// Images workspace.
-export function ImagesWorkspace() {
-	const state = useSnapshot(imagesState)
+// Workspace of the shared viewer in a scope: the camera tabs, or the files opened from the server.
+export function ImagesWorkspace({ scope }: { readonly scope: ImageScope }) {
+	const all = useSnapshot(imagesState)
+	const route = useSnapshot(routeState).route
+	const activeKey = scopeKey(all, scope)
+	// The documents as the scope sees them: only its own, and the one it shows as the active one.
+	const state = { documents: all.documents, views: all.views, tools: all.tools, activeKey }
+	const documents = all.documents.filter((each) => documentScope(each) === scope)
 	const profiles = useSnapshot(profileState)
 	const [choosing, setChoosing] = useState(false)
 	// Whether camera tabs show their bottom area (frames carousel or a session view); collapsing it keeps the selection.
@@ -239,9 +254,9 @@ export function ImagesWorkspace() {
 	const viewerRef = useRef<HTMLDivElement>(null)
 	const { active: fullscreen, supported: fullscreenSupported, toggle: toggleFullscreen } = useFullscreen(viewerRef)
 	const narrow = useMediaQuery(NARROW_SCREEN)
-	const panelState = useWorkspacePanel('images')
+	const panelState = useWorkspacePanel(scope === 'camera' ? 'capture' : 'darkroom')
 	const { setOpen: setPanelOpen } = panelState
-	const panelRequested = state.panelRequested === true
+	const panelRequested = all.panelRequested === true
 	const selectingArea = !!areaTool
 	// Whether the panel is open as a sheet under the viewer on a narrow screen; the bottom area then folds to its header,
 	// so the frame the tool changes stays in sight.
@@ -255,8 +270,45 @@ export function ImagesWorkspace() {
 		setPanelOpen(true)
 	}, [panelRequested, setPanelOpen])
 
-	const toolBar = <ImageToolBar tools={imageToolsFor(document)} selected={tool} disabled={!document} onSelect={pickTool} />
-	const openButton = <IconButton icon="folder" onClick={() => setChoosing(true)} label="Open Image" />
+	// Gives the viewer to the scope, so the tools and the commands act on the document on screen.
+	useEffect(() => {
+		showImageScope(imagesState, scope)
+	}, [scope, activeKey, all.activeKey])
+
+	const routeCamera = route.workspace === 'capture' ? route.camera : undefined
+	const shownCamera = document?.source.kind === 'camera' ? document.source.deviceId : undefined
+
+	// Keeps the route and the camera tab shown together: a route that names a camera with a tab shows that tab; any other
+	// takes the camera of the tab shown, so a reload reopens it. While no camera has a tab the route is left as it is.
+	useEffect(() => {
+		if (scope !== 'camera' || routeState.route.workspace !== 'capture') return
+		const named = routeCamera === undefined ? undefined : imagesState.documents.find((each) => each.source.kind === 'camera' && each.source.deviceId === routeCamera)
+		if (named) {
+			if (named.key !== activeKey) selectImage(imagesState, named.key)
+		} else if (shownCamera !== undefined) {
+			redirect(routeState, { workspace: 'capture', camera: shownCamera })
+		}
+	}, [scope, routeCamera, shownCamera, activeKey])
+
+	// Shows a document of the scope; a camera tab also becomes the camera of the route.
+	function showDocument(key: string) {
+		selectImage(imagesState, key)
+		const shown = documentOf(imagesState, key)
+		if (scope === 'camera' && shown?.source.kind === 'camera') redirect(routeState, { workspace: 'capture', camera: shown.source.deviceId })
+	}
+
+	const operations = useSnapshot(operationsState).operations
+	// Tools whose operation runs on the camera of the tab shown.
+	const runningTools = useMemo(() => (camera ? runningImageTools(Object.values(operations), camera.camera) : undefined), [operations, camera])
+	// With more than two cameras the tab strip gives way to a selector in the header.
+	const cameraSelector = scope === 'camera' && documents.length > MAX_CAMERA_TABS
+	const toolBar = (
+		<>
+			{cameraSelector && activeKey !== undefined && <Select options={documents.map((each) => each.key)} value={activeKey} format={(key) => documents.find((each) => each.key === key)?.name ?? key} title="Camera" onChange={showDocument} className="w-48 flex-none max-sm:w-36" />}
+			<ToolPicker tools={imageToolsFor(document)} selected={tool} disabled={!document} running={runningTools} onSelect={pickTool} />
+		</>
+	)
+	const openButton = scope === 'file' ? <IconButton icon="folder" onClick={() => setChoosing(true)} label="Open Image" /> : undefined
 	const waiting = document?.camera && !document.info
 
 	// Shows or hides the view of the bottom area. Under an open sheet the area is folded whatever the preference, so showing
@@ -275,12 +327,12 @@ export function ImagesWorkspace() {
 		if (document) selectImageTool(imagesState, document.key, id)
 	}
 
-	const savingDocument = state.documents.find((d) => d.key === saving?.key)
+	const savingDocument = documents.find((d) => d.key === saving?.key)
 
 	return (
 		<WorkspaceLayout
-			workspace="images"
-			title="Images"
+			workspace={scope === 'camera' ? 'capture' : 'darkroom'}
+			title={scope === 'camera' ? 'Capture' : 'Files'}
 			actions={openButton}
 			compactActions
 			context={toolBar}
@@ -294,7 +346,7 @@ export function ImagesWorkspace() {
 			}}
 		>
 			<div ref={viewerRef} className="flex h-full flex-col bg-base-000">
-				{state.documents.length > 0 && <DocumentTabs documents={state.documents} activeKey={state.activeKey} onClose={(key) => closeImage(imagesState, key)} />}
+				{documents.length > 0 && !cameraSelector && <DocumentTabs documents={documents} activeKey={activeKey} onSelect={showDocument} onClose={(key) => closeImage(imagesState, key)} />}
 				<div className="relative min-h-0 flex-1">
 					<ImageViewer
 						view={view?.view ?? FIT_VIEW}
@@ -408,8 +460,10 @@ export function ImagesWorkspace() {
 										</Button>
 									}
 								/>
+							) : scope === 'file' ? (
+								<FilesEmptyState onOpenImage={() => setChoosing(true)} />
 							) : (
-								<ImagesEmptyState onOpenImage={() => setChoosing(true)} />
+								<CaptureEmptyState />
 							)
 						}
 					/>
@@ -451,7 +505,8 @@ export function ImagesWorkspace() {
 				onChoose={(path, directory) => {
 					setChoosing(false)
 					setLastImageDirectory(profileState, directory)
-					void openImage(imagesState, path)
+					if (scope === 'file') void openImage(imagesState, path)
+					else openInFiles(path)
 				}}
 			/>
 			<SaveImageModal document={savingDocument} format={saving?.format ?? 'fits'} onClose={() => setSaving(undefined)} />
@@ -459,7 +514,7 @@ export function ImagesWorkspace() {
 	)
 }
 
-// Props of the toggle between the original image and the display settings.
+// Props of the choice between the original image and the display settings.
 interface OriginalToggleProps {
 	// Key of the document.
 	readonly documentKey: string
@@ -469,20 +524,23 @@ interface OriginalToggleProps {
 	readonly info?: ImageInfo
 }
 
-// Show Original toggle of the viewer toolbar, with the name of what the original shows while it is on. It is always in
-// its place, and disabled, saying why, while the original looks like the applied rendering (differsFromOriginal).
+// Returns whether a view shows the original rendering of its image.
+function showsOriginal(view: ImageViewState): boolean {
+	return view.display.showOriginal
+}
+
+// Show original of the Display menu, with the name of what the original shows while it is on. It is always in its place,
+// and disabled, saying why, while the original looks like the applied rendering (differsFromOriginal).
 function OriginalToggle({ documentKey, view, info }: OriginalToggleProps) {
-	const on = view.display.showOriginal
+	const on = showsOriginal(view)
 	const { applied } = view.display
 	const offered = on || (!!info && !!applied && differsFromOriginal(info, applied))
 	const mosaic = !!info && isMosaic(info)
-	const label = on ? 'Show adjusted' : offered ? 'Show original' : 'Show original (the display settings leave the image as it is)'
 
 	return (
-		<>
-			<IconButton icon="original" label={label} pressed={on} disabled={!offered || !view.rendering || view.renderPending} onClick={() => void toggleOriginal(imagesState, documentKey)} />
-			{on && <span className="px-1 text-xs text-ink-200 max-sm:hidden">{mosaic ? 'Raw CFA / Mosaic' : 'Original'}</span>}
-		</>
+		<div className="border-b border-line-100 pb-2">
+			<Checkbox label={on && mosaic ? 'Show original (raw CFA mosaic)' : 'Show original'} title={offered ? undefined : 'The display settings leave the image as it is.'} checked={on} disabled={!offered || !view.rendering || view.renderPending} onChange={() => void toggleOriginal(imagesState, documentKey)} />
+		</div>
 	)
 }
 
@@ -529,7 +587,7 @@ interface ViewerToolbarProps {
 	readonly document: ImageDocument
 	// View state of the document.
 	readonly view: ImageViewState
-	// Whether the screen is a phone's, where the toolbar keeps one row.
+	// Whether the screen is a phone's, where the toolbar keeps one row and its menus show their icon alone.
 	readonly narrow: boolean
 	// Full screen of the viewer column.
 	readonly fullscreen: FullscreenControl
@@ -547,144 +605,58 @@ interface ViewerToolbarProps {
 	readonly onSaveToServer: (format: SaveFormat) => void
 }
 
-// Controls of the viewer toolbar of a document, after the zoom controls of the viewer: the view toggles, the display
-// controls, Save, the measure mode, and the frame controls of a camera tab. On a phone they keep one row: the display
-// controls are one Display popup, and Full Screen, Inspect Pixels, the reticle, and the measure mode a More menu.
+// Controls of the viewer toolbar of a document, after the view controls of the viewer: Full screen, an icon like them,
+// then the Display menu, the Overlays menu, Save, and Hold or Latest on a camera tab, each with its word. Every control
+// is always in its place (disabled, saying why, when it cannot be used), so no button moves between documents. On a
+// phone the same controls keep one row by showing their icon alone.
 function ViewerToolbar({ document, view, narrow, fullscreen, overlays, inspectPixels, reticle, onToggleReticle, measure, onSaveToServer }: ViewerToolbarProps) {
-	const fullscreenToggle: MenuToggle = {
-		icon: 'expand',
-		label: fullscreen.active ? 'Exit full screen' : 'Full screen',
-		title: fullscreen.supported ? undefined : 'Full screen (this browser cannot show a page element in full screen)',
-		pressed: fullscreen.active,
-		disabled: !fullscreen.supported,
-		onSelect: fullscreen.toggle,
-	}
-	const pixelsToggle: MenuToggle = {
-		icon: 'pixelInspect',
-		label: inspectPixels ? 'Stop inspecting pixels' : 'Inspect pixels',
-		title: inspectPixels ? undefined : document.info ? 'Inspect pixels: the samples under the pointer in the status line' : 'Inspect pixels (no image is shown yet)',
-		pressed: inspectPixels,
-		disabled: !document.info,
-		onSelect: () => (pixelInspection.enabled = !inspectPixels),
-	}
-	const reticleToggle: MenuToggle = { icon: 'reticle', label: reticle ? 'Hide reticle' : 'Show reticle', pressed: reticle, onSelect: onToggleReticle }
-	const overlaysButton = <IconButton icon="layers" label={overlays.hidden ? 'Show overlays' : overlays.available ? 'Hide overlays' : 'Hide overlays (nothing is drawn over the image)'} pressed={overlays.hidden} disabled={!overlays.available} onClick={() => toggleImageOverlays(imagesState, document.key)} />
-	const saveButton = <SaveImagePopover document={document} view={view} onSaveToServer={onSaveToServer} />
-	const measureSelect = (
-		<Select
-			label={narrow ? 'Measure' : undefined}
-			options={ASTROMETRY_MODES}
-			value={measure?.mode ?? 'pan'}
-			format={(option) => MODE_LABELS[option]}
-			disabled={!measure || measure.disabled}
-			title={measure ? undefined : 'Measuring needs a plate solution of the image.'}
-			onChange={(mode) => measure?.onChange(mode)}
-			className={narrow ? undefined : 'w-36 flex-none'}
-		/>
-	)
-
-	if (narrow) {
-		return (
-			<>
-				<OriginalToggle documentKey={document.key} view={view} info={document.info} />
-				{overlaysButton}
-				<DisplayToolbar key={document.key} documentKey={document.key} info={document.info} view={view} compact />
-				{saveButton}
-				{document.camera && <CameraFrameButton document={document} />}
-				<MoreMenu items={document.camera ? [fullscreenToggle, pixelsToggle, reticleToggle] : [fullscreenToggle, pixelsToggle]}>{measureSelect}</MoreMenu>
-			</>
-		)
-	}
-
-	// Groups in a fixed order, each control always in its place (disabled, saying why, when it cannot be used), so no
-	// button moves between documents; only a camera tab adds its frame controls, at the end.
-	const groups = [
+	return (
 		<>
-			<ToggleButton toggle={fullscreenToggle} />
-			<OriginalToggle documentKey={document.key} view={view} info={document.info} />
-			{overlaysButton}
-			<ToggleButton toggle={pixelsToggle} />
-		</>,
-		<DisplayToolbar key={document.key} documentKey={document.key} info={document.info} view={view} />,
-		saveButton,
-		measureSelect,
-	]
-
-	if (document.camera) {
-		groups.push(
-			<>
-				<CameraFrameButton document={document} />
-				<ToggleButton toggle={reticleToggle} />
-			</>,
-		)
-	}
-
-	return groups.map((group, index) => (
-		<Fragment key={index}>
-			{index > 0 && <span className="mx-1 h-5 w-px flex-none bg-line-100" />}
-			{group}
-		</Fragment>
-	))
+			<IconButton icon="expand" label={fullscreen.supported ? (fullscreen.active ? 'Exit full screen' : 'Full screen') : 'Full screen (this browser cannot show a page element in full screen)'} pressed={fullscreen.active} disabled={!fullscreen.supported} onClick={fullscreen.toggle} />
+			<span className="mx-1 h-5 w-px flex-none bg-line-100" />
+			<DisplayToolbar key={document.key} documentKey={document.key} info={document.info} view={view} labelled={!narrow} original={showsOriginal(view)}>
+				<OriginalToggle documentKey={document.key} view={view} info={document.info} />
+			</DisplayToolbar>
+			<OverlaysMenu document={document} labelled={!narrow} overlays={overlays} inspectPixels={inspectPixels} reticle={reticle} onToggleReticle={onToggleReticle} measure={measure} />
+			<SaveImagePopover document={document} view={view} onSaveToServer={onSaveToServer} labelled={!narrow} />
+			{document.camera && <CameraFrameButton document={document} labelled={!narrow} />}
+			{document.camera && <OpenInDarkroomButton document={document} labelled={!narrow} />}
+		</>
+	)
 }
 
-// Toggle of the viewer toolbar, an icon button on a wide screen and a row of the More menu on a phone.
-interface MenuToggle {
-	// Icon of the toggle.
-	readonly icon: IconName
-	// Name of its action in its current state, the row's text and the button's tooltip.
-	readonly label: string
-	// Longer tooltip, when the label alone does not say what the toggle does.
-	readonly title?: string
-	// Whether it is on.
-	readonly pressed: boolean
-	// Whether it cannot be used.
-	readonly disabled?: boolean
-	// Turns it on or off.
-	readonly onSelect: () => void
+// Props of the Overlays menu of the viewer toolbar.
+interface OverlaysMenuProps {
+	// Document shown.
+	readonly document: ImageDocument
+	// Whether the button shows its word beside its icon.
+	readonly labelled: boolean
+	// Whether the document has overlays to show, and whether they are hidden.
+	readonly overlays: { readonly available: boolean; readonly hidden: boolean }
+	// Whether Inspect Pixels is on.
+	readonly inspectPixels: boolean
+	// Whether the central reticle is drawn, on a camera tab.
+	readonly reticle: boolean
+	// Shows or hides the reticle.
+	readonly onToggleReticle: () => void
+	// Measure mode, while the document has a plate solution.
+	readonly measure?: MeasureControl
 }
 
-// Icon button of a toggle of the viewer toolbar.
-function ToggleButton({ toggle }: { readonly toggle: MenuToggle }) {
-	return <IconButton icon={toggle.icon} label={toggle.title ?? toggle.label} pressed={toggle.pressed} disabled={toggle.disabled} onClick={toggle.onSelect} />
-}
-
-// Props of the menu of the viewer toolbar that holds what does not fit.
-interface MoreMenuProps {
-	// Toggles of the menu, in display order.
-	readonly items: readonly MenuToggle[]
-	// Controls under the toggles, such as the measure mode.
-	readonly children?: ReactNode
-}
-
-// More menu of the viewer toolbar on a phone: a row for each toggle, the one on in the selection colour, which closes
-// the menu when chosen, then the other controls.
-function MoreMenu({ items, children }: MoreMenuProps) {
+// Overlays menu of the viewer toolbar: whether what the tools draw over the image is shown, the samples under the pointer
+// in the status line, the central reticle of a camera tab, and the measure mode of an image with a plate solution. Its
+// button says Hidden while the overlays are hidden, so what is missing from the image is named on the toolbar.
+function OverlaysMenu({ document, labelled, overlays, inspectPixels, reticle, onToggleReticle, measure }: OverlaysMenuProps) {
 	const [open, setOpen] = useState(false)
 
 	return (
-		<Popover icon="more" label="More" open={open} onOpenChange={setOpen}>
-			<div className="-mx-1 flex flex-col">
-				{items.map((item) => (
-					<button
-						key={item.icon}
-						type="button"
-						title={item.title}
-						disabled={item.disabled}
-						onClick={() => {
-							setOpen(false)
-							item.onSelect()
-						}}
-						className={cn(
-							'flex cursor-pointer items-center gap-2.5 rounded-sm border-0 px-2 py-1.5 text-left font-mono text-sm whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:bg-transparent disabled:text-ink-300 motion-reduce:transition-none',
-							item.pressed ? 'bg-accent-subtle text-accent' : 'bg-transparent text-ink-100 hover:bg-base-300',
-						)}
-					>
-						<Icon name={item.icon} className={item.pressed ? undefined : 'text-ink-200'} />
-						{item.label}
-					</button>
-				))}
+		<Popover icon="layers" label="Overlays" open={open} onOpenChange={setOpen} trigger={labelled ? (shown, toggle) => <ToolbarButton icon="layers" label={overlays.hidden ? 'Overlays hidden' : 'Overlays'} title="Overlays" menu pressed={shown || overlays.hidden} onClick={toggle} /> : undefined}>
+			<Checkbox label="Show overlays" title={overlays.available ? undefined : 'Nothing is drawn over the image.'} checked={!overlays.hidden} disabled={!overlays.available} onChange={() => toggleImageOverlays(imagesState, document.key)} />
+			<Checkbox label="Inspect pixels" title={document.info ? 'The samples under the pointer, in the status line' : 'No image is shown yet.'} checked={inspectPixels} disabled={!document.info} onChange={(enabled) => (pixelInspection.enabled = enabled)} />
+			{document.camera && <Checkbox label="Reticle" checked={reticle} onChange={onToggleReticle} />}
+			<div className="border-t border-line-100 pt-2">
+				<Select label="Measure" options={ASTROMETRY_MODES} value={measure?.mode ?? 'pan'} format={(option) => MODE_LABELS[option]} disabled={!measure || measure.disabled} title={measure ? undefined : 'Measuring needs a plate solution of the image.'} onChange={(mode) => measure?.onChange(mode)} />
 			</div>
-			{children && <div className="border-t border-line-100 pt-2">{children}</div>}
 		</Popover>
 	)
 }
@@ -711,156 +683,36 @@ function CameraSelectionCaption({ document }: { readonly document: ImageDocument
 	)
 }
 
-// Hold for Analysis while a camera tab follows the latest frame (the only way to keep the frame shown: no tool or
-// analysis holds it), and Return to Latest while it does not.
-function CameraFrameButton({ document }: { readonly document: ImageDocument }) {
+// Open in Darkroom of a camera tab: opens the file of the frame shown as a document of the Files tab of Darkroom, where
+// it stays open whatever the camera takes next. Disabled, saying why, while the frame shown has no file.
+function OpenInDarkroomButton({ document, labelled }: { readonly document: ImageDocument; readonly labelled: boolean }) {
+	const { info } = document
+	// File the frame shown was read from or saved to; a frame whose write has not ended, or failed, has none yet.
+	const file = info?.origin === 'file' ? info.path : info?.origin === 'capture' && document.camera?.shown?.frame.file === 'saved' ? info.path : undefined
+	const title = file ? 'Open the file of this frame in Darkroom › Files' : 'Open in Darkroom (the frame shown is not saved to a file)'
+
+	return labelled ? <ToolbarButton icon="images" label="Open in Darkroom" title={title} disabled={!file} onClick={() => file && openInFiles(file)} /> : <IconButton icon="images" label={title} disabled={!file} onClick={() => file && openInFiles(file)} />
+}
+
+// Hold while a camera tab follows the latest frame (the only way to keep the frame shown for analysis: no tool or
+// analysis holds it), and Latest while it does not, which follows the camera again; with their word where the toolbar
+// has room.
+function CameraFrameButton({ document, labelled }: { readonly document: ImageDocument; readonly labelled: boolean }) {
 	const camera = document.camera
 	if (!camera) return null
 
-	return camera.selection.kind === 'latest' ? (
-		<IconButton icon="pin" label="Hold for Analysis" disabled={!camera.shown} onClick={() => holdCameraFrame(imagesState, document.key)} />
-	) : (
-		<IconButton icon="skipToEnd" label="Return to Latest" onClick={() => void selectCameraFrame(imagesState, document.key, { kind: 'latest' }, captureFramesState)} />
-	)
-}
+	const latest = camera.selection.kind === 'latest'
+	const icon = latest ? 'pin' : 'skipToEnd'
+	const title = latest ? 'Hold for Analysis' : 'Return to Latest'
+	const disabled = latest && !camera.shown
 
-// Label of each view of the bottom area.
-const BOTTOM_VIEW_LABELS: Readonly<Record<BottomView, string>> = { frames: 'Captured Frames', metrics: 'Frame Metrics', curve: 'Focus Curve', guiding: 'Guiding Graph', pointing: 'Pointing Map' }
-
-// Short label of each view of the bottom area, so every view fits the header of a phone beside the state.
-const BOTTOM_VIEW_SHORT_LABELS: Readonly<Record<BottomView, string>> = { frames: 'Frames', metrics: 'Metrics', curve: 'Curve', guiding: 'Guiding', pointing: 'Pointing' }
-
-// Props of the bottom area of a camera tab.
-interface CameraBottomProps {
-	// Camera tab.
-	readonly document: ImageDocument
-	// Whether the view is shown under its header; the header stays when it is not.
-	readonly expanded: boolean
-	// Whether the area shares a narrow screen with the panel's sheet: the header names the views shortly, and the area
-	// takes at most half the column, scrolling what is taller, so the frame always keeps the other half.
-	readonly compact: boolean
-	// Shows or hides the view.
-	readonly onToggle: () => void
-}
-
-// Bottom area of a camera tab: a header that collapses it, then the capture frames carousel, the Frame Metrics graph once
-// its camera has measured frames, or, once its camera has an Auto Focus, a guiding, or a mount pointing session, the Focus
-// Curve, the guiding graph, or the Pointing Map of that session, chosen in the header. The header stays while the area is collapsed, so the choice and the way back are always
-// in sight; choosing a view expands the area. The views belong to the session, never to the frame selected, so they keep
-// updating whatever frame or tool is shown; choosing a view never changes the selection. A view whose session is gone
-// shows the carousel. The view is kept per camera tab (bottomview.ts), and a new Auto Focus session of the camera shows
-// its Focus Curve once.
-function CameraBottom({ document, expanded, compact, onToggle }: CameraBottomProps) {
-	const autoFocus = useSnapshot(autoFocusRuntime)
-	const bottom = useSnapshot(cameraBottomViews)
-	const guidingState = useSnapshot(guidingRuntime)
-	const mountPointing = useSnapshot(mountPointingRuntime)
-	const frames = useSnapshot(captureFramesState)
-	const frameMetrics = useSnapshot(frameMetricsRuntime)
-	const source = document.source.kind === 'camera' ? document.source : undefined
-	const key = source ? cameraKey(source.connectionId, source.deviceId) : undefined
-	const session = key ? autoFocus.sessions[key] : undefined
-	const following = session && autoFocusRunning(session) ? session.sessionId : undefined
-
-	useEffect(() => {
-		if (following) followAutoFocus(cameraBottomViews, document.key, following)
-	}, [document.key, following])
-
-	if (!key || !source) return null
-
-	const guiding = guidingState.sessions[key]
-	const pointing = mountPointing.sessions[key]
-	const metrics = frameMetrics.cameras[key]
-	const measured = metrics && metrics.samples.length > 0 ? metrics : undefined
-	const latest = measured?.samples.at(-1)?.metrics
-	const available = BOTTOM_VIEWS.filter((option) => option === 'frames' || (option === 'metrics' && measured) || (option === 'curve' && session) || (option === 'guiding' && guiding) || (option === 'pointing' && pointing))
-	const chosen = bottom.views[document.key] ?? 'frames'
-	const view = available.includes(chosen) ? chosen : 'frames'
-	const frameKey = frameSourceKey(source.connectionId, source.deviceId)
-	const savedCount = frames.sources[frameKey]?.count ?? frames.frames[frameKey]?.length
-	const state =
-		view === 'frames'
-			? `${savedCount === undefined ? MISSING : formatCount(savedCount)} saved`
-			: view === 'metrics' && latest
-				? `${formatCount(latest.stars)} stars · HFD ${formatFixed(latest.hfd, 2)}`
-				: view === 'pointing' && pointing
-					? MOUNT_POINTING_STATE_LABELS[pointing.state]
-					: view === 'guiding' && guiding
-						? guiding.active
-							? GUIDING_STATE_LABELS[guiding.state]
-							: 'Stopped'
-						: session && AUTO_FOCUS_STATE_LABELS[session.state]
-	const labels = compact ? BOTTOM_VIEW_SHORT_LABELS : BOTTOM_VIEW_LABELS
-
-	// Shows a view, expanding the area when it is collapsed.
-	function onView(next: BottomView) {
-		chooseBottomView(cameraBottomViews, document.key, next)
-		if (!expanded) onToggle()
+	// Holds the frame shown, or follows the latest frame of the camera again.
+	function toggle() {
+		if (latest) holdCameraFrame(imagesState, document.key)
+		else void selectCameraFrame(imagesState, document.key, { kind: 'latest' }, captureFramesState)
 	}
 
-	// Moves the choice of view, and the focus with it, by the arrow keys, Home, and End: the switch is one Tab stop.
-	function handleViewKey(e: KeyboardEvent<HTMLSpanElement>) {
-		const next = moveIndex(available.indexOf(view), available.length, e.key === 'ArrowUp' || e.key === 'ArrowDown' ? '' : e.key)
-		if (next === undefined) return
-		e.preventDefault()
-		onView(available[next])
-		e.currentTarget.querySelectorAll<HTMLElement>('[data-view]')[next]?.focus()
-	}
-
-	return (
-		<div className={cn('flex flex-none flex-col border-t border-line-100 bg-base-100', compact && 'max-h-1/2')}>
-			<div className={cn('flex min-h-8 flex-none items-center pr-3 pl-1 font-mono text-xs tracking-wide text-ink-300 uppercase', compact ? 'gap-2' : 'gap-3')}>
-				<button
-					type="button"
-					title={`${expanded ? 'Hide' : 'Show'} ${BOTTOM_VIEW_LABELS[view]}`}
-					onClick={onToggle}
-					className="flex size-7 flex-none cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-ink-300 transition-colors duration-150 hover:bg-base-300 hover:text-ink-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none"
-				>
-					<Icon name="stepForward" className={cn('size-3.5 transition-transform duration-150 motion-reduce:transition-none', expanded && 'rotate-90')} />
-				</button>
-				{available.length === 1 ? (
-					<span>{labels.frames}</span>
-				) : (
-					<span onKeyDown={handleViewKey} className={cn('flex min-w-0 overflow-x-auto scrollbar-none', compact ? 'gap-1' : 'gap-3')}>
-						{available.map((option) => (
-							<button
-								key={option}
-								type="button"
-								data-view
-								tabIndex={option === view ? 0 : -1}
-								onClick={() => onView(option)}
-								title={compact ? BOTTOM_VIEW_LABELS[option] : undefined}
-								className={cn(
-									'flex-none cursor-pointer border-0 bg-transparent font-mono text-xs tracking-wide whitespace-nowrap uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
-									compact ? 'px-1.5 py-2 focus-visible:-outline-offset-2' : 'p-0',
-									option === view ? 'text-accent' : 'text-ink-300 hover:text-ink-100',
-								)}
-							>
-								{labels[option]}
-							</button>
-						))}
-					</span>
-				)}
-				<span className="ml-auto flex-none">{state}</span>
-			</div>
-			{expanded &&
-				(view === 'frames' ? (
-					<CaptureFramesCarousel document={document} />
-				) : (
-					<div className="min-h-0 overflow-y-auto overscroll-contain px-2 pb-2">
-						{view === 'metrics' && measured ? (
-							<FrameMetricsGraph samples={measured.samples} counters={measured.counters} />
-						) : view === 'pointing' && pointing ? (
-							<PointingMapView session={pointing} />
-						) : view === 'guiding' && guiding ? (
-							<GuidingGraphs session={guiding} telemetry={guidingState.telemetry[guiding.sessionId]} events={guidingState.events[guiding.sessionId]} />
-						) : (
-							session && <FocusCurve summary={session} session={autoFocus.details[session.sessionId]} />
-						)}
-					</div>
-				))}
-		</div>
-	)
+	return labelled ? <ToolbarButton icon={icon} label={latest ? 'Hold' : 'Latest'} title={title} disabled={disabled} onClick={toggle} /> : <IconButton icon={icon} label={title} disabled={disabled} onClick={toggle} />
 }
 
 // Props of the strip of document tabs.
@@ -869,6 +721,8 @@ interface DocumentTabsProps {
 	readonly documents: readonly ImageDocument[]
 	// Key of the document shown.
 	readonly activeKey?: string
+	// Shows a document.
+	readonly onSelect: (key: string) => void
 	// Asks to close a document.
 	readonly onClose: (key: string) => void
 }
@@ -896,7 +750,7 @@ function DocumentName({ document }: { readonly document: ImageDocument }) {
 // scrolled into view. A camera tab has a camera icon and no way to close it. The close button of a tab not shown
 // appears on hover with a mouse and always on a touch screen, larger there; when the tabs overflow the strip, a list
 // of every open document at its end reaches the ones scrolled away.
-function DocumentTabs({ documents, activeKey, onClose }: DocumentTabsProps) {
+function DocumentTabs({ documents, activeKey, onSelect, onClose }: DocumentTabsProps) {
 	const stripRef = useRef<HTMLDivElement>(null)
 	const [overflowing, setOverflowing] = useState(false)
 	const [listOpen, setListOpen] = useState(false)
@@ -923,7 +777,7 @@ function DocumentTabs({ documents, activeKey, onClose }: DocumentTabsProps) {
 
 		if (next !== undefined) {
 			e.preventDefault()
-			selectImage(imagesState, documents[next].key)
+			onSelect(documents[next].key)
 			stripRef.current?.querySelectorAll<HTMLElement>('[data-tab]')[next]?.focus()
 		} else if (e.key === 'Delete' && index >= 0 && isClosable(documents[index])) {
 			e.preventDefault()
@@ -945,9 +799,9 @@ function DocumentTabs({ documents, activeKey, onClose }: DocumentTabsProps) {
 								data-tab
 								tabIndex={active ? 0 : -1}
 								title={documentTooltip(document)}
-								onClick={() => selectImage(imagesState, document.key)}
+								onClick={() => onSelect(document.key)}
 								onAuxClick={(e) => e.button === 1 && closable && onClose(document.key)}
-								className={cn('flex h-full min-w-0 cursor-pointer items-center gap-2 border-0 bg-transparent pl-3 font-mono text-xs text-inherit focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent', closable ? 'pr-1' : 'pr-3')}
+								className={cn('flex h-full min-w-0 cursor-pointer items-center gap-2 border-0 bg-transparent pl-3 text-xs text-inherit focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent', closable ? 'pr-1' : 'pr-3')}
 							>
 								<DocumentName document={document} />
 							</button>
@@ -976,10 +830,10 @@ function DocumentTabs({ documents, activeKey, onClose }: DocumentTabsProps) {
 								title={documentTooltip(document)}
 								onClick={() => {
 									setListOpen(false)
-									selectImage(imagesState, document.key)
+									onSelect(document.key)
 								}}
 								className={cn(
-									'flex min-w-0 cursor-pointer items-center gap-2 rounded-sm border-0 px-2 py-1.5 text-left font-mono text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none',
+									'flex min-w-0 cursor-pointer items-center gap-2 rounded-sm border-0 px-2 py-1.5 text-left text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none',
 									document.key === activeKey ? 'bg-accent-subtle text-accent' : 'bg-transparent text-ink-100 hover:bg-base-300',
 								)}
 							>

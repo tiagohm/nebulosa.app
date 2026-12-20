@@ -71,7 +71,7 @@ export function FramingView() {
 	const { framings: saved, loaded } = useSnapshot(framingsState)
 	const panel = useWorkspacePanel('tools')
 	const [error, setError] = useState<string>()
-	const selectedId = (route.workspace === 'tools' && route.framing) || EQUIPMENT_FRAMING_ID
+	const selectedId = (route.workspace === 'planner' && route.framing) || EQUIPMENT_FRAMING_ID
 	const selected = framings.find((framing) => framing.id === selectedId) ?? framings[0]
 	const editable = !isSetupFraming(selected.id)
 	const setupCampaigns = useSetupCampaigns()
@@ -125,7 +125,7 @@ export function FramingView() {
 	)
 
 	return (
-		<WorkspaceLayout workspace="tools" title="Framing" actions={actions} panelState={panel} panel={{ title: selected.name, aside: editable ? <SaveStatus id={selected.id} /> : undefined, content: <FramingEditor key={selected.id} framing={selected} /> }}>
+		<WorkspaceLayout workspace="planner" title="Framing" actions={actions} panelState={panel} panel={{ title: selected.name, aside: editable ? <SaveStatus id={selected.id} /> : undefined, content: <FramingEditor key={selected.id} framing={selected} /> }}>
 			<div className="h-full overflow-y-auto bg-base-000">
 				<div className="mx-auto flex max-w-7xl flex-col gap-4 p-4">
 					{error && <Notice error>{formatSentence(error)}</Notice>}
@@ -284,7 +284,7 @@ function OrientationControls({ framing, onApply }: OrientationControlsProps) {
 	const blocker = !mainCamera
 		? 'Assign a connected Main Camera in the Equipment Setup.'
 		: !document
-			? 'The Main Camera has no tab in Images; connect it first.'
+			? 'The Main Camera has no tab in Capture; connect it first.'
 			: !info
 				? 'The Main Camera has no frame yet.'
 				: !solution
@@ -501,7 +501,7 @@ function FramingLegend({ framings, selectedId, hidden, empty }: FramingLegendPro
 								data-framing={framing.id}
 								tabIndex={selected ? 0 : -1}
 								onClick={() => showFraming(framing.id)}
-								className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-sm border-0 bg-transparent py-2 pr-1 pl-3 text-left font-mono focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+								className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-sm border-0 bg-transparent py-2 pr-1 pl-3 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
 							>
 								<span className={cn('mt-1.5 size-3 flex-none rounded-full', frameSwatch(framing.color), off && 'opacity-40')} />
 								<span className="flex min-w-0 flex-1 flex-col">

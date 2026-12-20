@@ -7,7 +7,7 @@ import { Notice } from '../ui/Notice'
 
 // Star Detection section of the panels of the camera operations that detect stars in their frames, as Plate Solving is
 // for those that solve them: it says how the operation measures each frame with the profile's star detection settings,
-// which are edited only in Images → Star Detection, so this section has no controls of its own; Open Star Detection, an
+// which are edited only in the viewer → Star Detection, so this section has no controls of its own; Open Star Detection, an
 // action of the panel's header, opens that tool on the same camera tab, which commands nothing.
 
 interface CameraStarDetectionSectionProps {

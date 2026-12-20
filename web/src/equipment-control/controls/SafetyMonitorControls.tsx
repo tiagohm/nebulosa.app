@@ -1,6 +1,6 @@
 import { useSnapshot } from 'valtio'
 import { PanelSection } from '../../shell/ContextualPanel'
-import { navigate, routeState } from '../../shell/route'
+import { navigate, routeState, toolRoute } from '../../shell/route'
 import { DataRow } from '../../ui/DataRow'
 import { LinkButton } from '../../ui/LinkButton'
 import { Notice } from '../../ui/Notice'
@@ -21,7 +21,7 @@ export function SafetyMonitorControls({ device }: InterfaceProps) {
 			<DataRow label="Status">{monitor.safe ? 'Safe' : 'Unsafe'}</DataRow>
 			<Notice>Only an explicit safe status reads as safe: an unknown, warning, or alert status, and a disconnected monitor, read as unsafe.</Notice>
 			<Notice>
-				Reading unsafe changes nothing by itself. To shut the observatory down when it does, arm the <LinkButton onClick={() => navigate(routeState, { workspace: 'tools', tool: 'safety' })}>Safety tool</LinkButton>.
+				Reading unsafe changes nothing by itself. To shut the observatory down when it does, arm the <LinkButton onClick={() => navigate(routeState, toolRoute('safety'))}>Safety tool</LinkButton>.
 			</Notice>
 		</PanelSection>
 	)

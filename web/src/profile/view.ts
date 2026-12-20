@@ -11,7 +11,7 @@ import { type WorkspaceSyncState, workspaceSyncState } from './sync'
 // framings the Sky draws and the one the Observing Planner judges against, the bottom area of the camera tabs, the
 // preferences of Close Approaches and Astro Weather), which profile is active, and the view
 // entries kept outside the profiles (which panel sections are expanded, the tool and the bottom area of each camera tab, the
-// files open in Images with their view state, the document selected last in Images, the target being typed for each camera in Target Centering, the preview of the Framing tool, the section of the
+// files open in Darkroom with their view state, the document selected last in the viewer, the target being typed for each camera in Target Centering, the preview of the Framing tool, the section of the
 // Meridian Flip tool, whether the video of the observatory cameras is dimmed, whether a deletion in the Calibration Library also
 // deletes the files, whether the screen is kept awake).
 // VIEW_STORAGE says, for each one, the browser storage areas it is kept in: sessionStorage keeps it for this tab across
@@ -98,7 +98,23 @@ export type ViewFieldKey = keyof typeof VIEW_FIELDS
 const VIEW_FIELD_KEYS = Object.keys(VIEW_FIELDS) as ViewFieldKey[]
 
 // View state kept outside the profiles, each under one key of browser storage (ViewEntry).
-export type ViewEntryName = 'sections' | 'cameraTools' | 'openImages' | 'activeImage' | 'centeringTargets' | 'pixelInspection' | 'framingPreview' | 'meridianFlipSection' | 'observatoryCamerasView' | 'calibrationLibraryView' | 'cameraBottomViews' | 'planetPlannerView' | 'screenWakeLock' | 'nightMode' | 'commandPalette'
+export type ViewEntryName =
+	| 'sections'
+	| 'cameraTools'
+	| 'openImages'
+	| 'activeImage'
+	| 'centeringTargets'
+	| 'pixelInspection'
+	| 'framingPreview'
+	| 'meridianFlipSection'
+	| 'observatoryCamerasView'
+	| 'calibrationLibraryView'
+	| 'cameraBottomViews'
+	| 'planetPlannerView'
+	| 'screenWakeLock'
+	| 'nightMode'
+	| 'commandPalette'
+	| 'rail'
 
 // Storage areas of each field of the view, of the active profile, and of each view entry, in the order they are read;
 // every one listed is written. An empty list keeps it in the memory of the page only.
@@ -144,6 +160,7 @@ export const VIEW_STORAGE: Readonly<Record<ViewFieldKey | ViewEntryName | 'activ
 	screenWakeLock: ['local'],
 	nightMode: ['local'],
 	commandPalette: ['local'],
+	rail: ['local'],
 }
 
 // Document of the view of a profile in one storage area.
@@ -476,7 +493,7 @@ export function cameraToolsEntry(images: ImagesState): ViewEntry {
 	}
 }
 
-// Keeps the document of Images selected last, by key, and selects it again once it is back after a reload: a file
+// Keeps the document of the viewer selected last, by key, and selects it again once it is back after a reload: a file
 // document shown again (openImages) or the tab of its camera, since the tabs come back in their own order and the first
 // one is shown. Until then a document the workspace showed by itself never replaces it, but one the operator selects
 // does, and so does any later selection.

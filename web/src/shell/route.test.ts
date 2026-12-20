@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { proxy } from 'valtio'
-import { DEFAULT_ROUTE, navigate, openWorkspace, parseRoute, redirect, type RouteState, routePath, setLeaveGuard } from './route'
+import { DEFAULT_ROUTE, equipmentTab, navigate, OBSERVATORY_TOOLS, openWorkspace, parseRoute, redirect, type RouteState, routePath, setLeaveGuard, shownTool, TOOL_IDS, toolRoute, WORKSPACE_TABS } from './route'
 
 function newState(): RouteState {
-	return proxy<RouteState>({ route: DEFAULT_ROUTE })
+	return proxy<RouteState>({ route: DEFAULT_ROUTE, lastPlaces: {} })
 }
 
 function fakeHistory() {
@@ -14,47 +14,71 @@ function fakeHistory() {
 
 describe('parse', () => {
 	test('reads workspaces and tools', () => {
-		expect(parseRoute('/images')).toEqual({ workspace: 'images' })
+		expect(parseRoute('/capture')).toEqual({ workspace: 'capture' })
 		expect(parseRoute('/tools/')).toEqual({ workspace: 'tools' })
-		expect(parseRoute('/tools/alpaca-server')).toEqual({ workspace: 'tools', tool: 'alpaca-server' })
+		expect(parseRoute('/tools/spice-kernel-library')).toEqual({ workspace: 'tools', tool: 'spice-kernel-library' })
 		expect(parseRoute('/tools/bogus')).toEqual({ workspace: 'tools' })
 		expect(parseRoute('/equipment')).toEqual({ workspace: 'equipment' })
-		expect(parseRoute('/equipment/abc123/extra')).toEqual({ workspace: 'equipment', device: 'abc123' })
+		expect(parseRoute('/equipment/devices/abc123/extra')).toEqual({ workspace: 'equipment', tab: 'devices', device: 'abc123' })
 		expect(routePath({ workspace: 'equipment' })).toBe('/equipment')
-		expect(routePath({ workspace: 'equipment', device: 'abc123' })).toBe('/equipment/abc123')
+		expect(routePath({ workspace: 'equipment', device: 'abc123' })).toBe('/equipment/devices/abc123')
 	})
 
-	test('reads the group of the Calibration Library and writes it back', () => {
-		expect(parseRoute('/tools/calibration-library/abc')).toEqual({ workspace: 'tools', tool: 'calibration-library', group: 'abc' })
-		expect(routePath({ workspace: 'tools', tool: 'calibration-library', group: 'abc' })).toBe('/tools/calibration-library/abc')
-		expect(parseRoute('/tools/calibration-library')).toEqual({ workspace: 'tools', tool: 'calibration-library' })
+	test('reads the tabs of Planner and what each names, and writes them back', () => {
+		expect(parseRoute('/planner')).toEqual({ workspace: 'planner', tool: 'observing-planner' })
+		expect(parseRoute('/planner/bogus')).toEqual({ workspace: 'planner', tool: 'observing-planner' })
+		expect(parseRoute('/planner/targets/plan%20a')).toEqual({ workspace: 'planner', tool: 'observing-planner', plan: 'plan a' })
+		expect(routePath({ workspace: 'planner', tool: 'observing-planner', plan: 'plan a' })).toBe('/planner/targets/plan%20a')
+		expect(parseRoute('/planner/framing/f%201')).toEqual({ workspace: 'planner', tool: 'framing', framing: 'f 1' })
+		expect(routePath({ workspace: 'planner', tool: 'framing', framing: 'f 1' })).toBe('/planner/framing/f%201')
+		expect(parseRoute('/planner/framing')).toEqual({ workspace: 'planner', tool: 'framing' })
+		expect(parseRoute('/planner/weather/extra')).toEqual({ workspace: 'planner', tool: 'astro-weather' })
+		expect(routePath({ workspace: 'planner', tool: 'astro-weather', plan: 'ignored' })).toBe('/planner/weather')
+		// A destination with tabs is always written with its tab.
+		expect(routePath({ workspace: 'planner' })).toBe('/planner/targets')
+	})
+
+	test('reads the tabs of Darkroom and what each names, and writes them back', () => {
+		expect(parseRoute('/darkroom')).toEqual({ workspace: 'darkroom', tool: 'night-report' })
+		expect(parseRoute('/darkroom/nights/2026-12-18')).toEqual({ workspace: 'darkroom', tool: 'night-report', night: '2026-12-18' })
+		expect(routePath({ workspace: 'darkroom', tool: 'night-report', night: '2026-12-18' })).toBe('/darkroom/nights/2026-12-18')
+		expect(parseRoute('/darkroom/campaigns/c%201')).toEqual({ workspace: 'darkroom', tool: 'campaigns', campaign: 'c 1' })
+		expect(routePath({ workspace: 'darkroom', tool: 'campaigns', campaign: 'c 1' })).toBe('/darkroom/campaigns/c%201')
+		expect(parseRoute('/darkroom/calibration/abc')).toEqual({ workspace: 'darkroom', tool: 'calibration-library', group: 'abc' })
+		expect(routePath({ workspace: 'darkroom', tool: 'calibration-library', group: 'abc' })).toBe('/darkroom/calibration/abc')
+		expect(parseRoute('/darkroom/calibration')).toEqual({ workspace: 'darkroom', tool: 'calibration-library' })
+		expect(parseRoute('/darkroom/stacking/p%201')).toEqual({ workspace: 'darkroom', tool: 'image-stacking', project: 'p 1' })
+		expect(parseRoute('/darkroom/stacking/p%201/quality')).toEqual({ workspace: 'darkroom', tool: 'image-stacking', project: 'p 1', stackingStep: 'quality' })
+		expect(routePath({ workspace: 'darkroom', tool: 'image-stacking', project: 'p 1', stackingStep: 'quality' })).toBe('/darkroom/stacking/p%201/quality')
+		expect(routePath({ workspace: 'darkroom', tool: 'image-stacking', stackingStep: 'quality' })).toBe('/darkroom/stacking')
+		expect(routePath({ workspace: 'darkroom' })).toBe('/darkroom/nights')
+	})
+
+	test('a tool is only reached under the destination that owns it', () => {
+		// The former Tools paths of the moved tools open the catalog, as any unknown tool does.
+		for (const tabs of Object.values(WORKSPACE_TABS)) for (const tab of tabs) expect(parseRoute(`/tools/${tab.tool}/x`)).toEqual({ workspace: 'tools' })
+		expect(toolRoute('night-report', { night: '2026-12-18' })).toEqual({ workspace: 'darkroom', tool: 'night-report', night: '2026-12-18' })
+		expect(toolRoute('framing')).toEqual({ workspace: 'planner', tool: 'framing' })
+		expect(toolRoute('calculator')).toEqual({ workspace: 'tools', tool: 'calculator' })
+		// Every tool has a route that reads back as itself.
+		for (const tool of TOOL_IDS) expect(parseRoute(routePath(toolRoute(tool)))).toEqual(toolRoute(tool))
+		expect(shownTool({ workspace: 'planner' })).toBe('observing-planner')
+		expect(shownTool({ workspace: 'darkroom', tool: 'campaigns' })).toBe('campaigns')
+		expect(shownTool({ workspace: 'tools' })).toBeUndefined()
+	})
+
+	test('reads what a tool of the catalog names and writes it back', () => {
 		expect(parseRoute('/tools/astronomical-time-converter/abc')).toEqual({ workspace: 'tools', tool: 'astronomical-time-converter' })
-	})
-
-	test('reads the project of Image Stacking and writes it back', () => {
-		expect(parseRoute('/tools/image-stacking/p%201')).toEqual({ workspace: 'tools', tool: 'image-stacking', project: 'p 1' })
-		expect(routePath({ workspace: 'tools', tool: 'image-stacking', project: 'p 1' })).toBe('/tools/image-stacking/p%201')
-		expect(parseRoute('/tools/image-stacking')).toEqual({ workspace: 'tools', tool: 'image-stacking' })
-		expect(parseRoute('/tools/image-stacking/p%201/quality')).toEqual({ workspace: 'tools', tool: 'image-stacking', project: 'p 1', stackingStep: 'quality' })
-		expect(routePath({ workspace: 'tools', tool: 'image-stacking', project: 'p 1', stackingStep: 'quality' })).toBe('/tools/image-stacking/p%201/quality')
 		expect(parseRoute('/tools/artificial-satellites/270001')).toEqual({ workspace: 'tools', tool: 'artificial-satellites', satellite: '270001' })
 		expect(routePath({ workspace: 'tools', tool: 'artificial-satellites', satellite: '800000001' })).toBe('/tools/artificial-satellites/800000001')
 		expect(parseRoute('/tools/artificial-satellites')).toEqual({ workspace: 'tools', tool: 'artificial-satellites' })
 		expect(parseRoute('/tools/close-approaches/25544')).toEqual({ workspace: 'tools', tool: 'close-approaches' })
 		expect(routePath({ workspace: 'tools', tool: 'astronomical-time-converter', project: 'p' })).toBe('/tools/astronomical-time-converter')
-		expect(parseRoute('/tools/observing-planner/plan%20a')).toEqual({ workspace: 'tools', tool: 'observing-planner', plan: 'plan a' })
-		expect(routePath({ workspace: 'tools', tool: 'observing-planner', plan: 'plan a' })).toBe('/tools/observing-planner/plan%20a')
-		expect(parseRoute('/tools/observing-planner')).toEqual({ workspace: 'tools', tool: 'observing-planner' })
-		expect(parseRoute('/tools/framing/f%201')).toEqual({ workspace: 'tools', tool: 'framing', framing: 'f 1' })
-		expect(routePath({ workspace: 'tools', tool: 'framing', framing: 'f 1' })).toBe('/tools/framing/f%201')
-		expect(parseRoute('/tools/framing')).toEqual({ workspace: 'tools', tool: 'framing' })
-		expect(parseRoute('/tools/campaigns/c%201')).toEqual({ workspace: 'tools', tool: 'campaigns', campaign: 'c 1' })
-		expect(parseRoute('/tools/night-report/2026-12-18')).toEqual({ workspace: 'tools', tool: 'night-report', night: '2026-12-18' })
-		expect(routePath({ workspace: 'tools', tool: 'night-report', night: '2026-12-18' })).toBe('/tools/night-report/2026-12-18')
-		expect(routePath({ workspace: 'tools', tool: 'campaigns', campaign: 'c 1' })).toBe('/tools/campaigns/c%201')
 		expect(parseRoute('/tools/calculator/sampling')).toEqual({ workspace: 'tools', tool: 'calculator', calculator: 'sampling' })
 		expect(routePath({ workspace: 'tools', tool: 'calculator', calculator: 'sampling' })).toBe('/tools/calculator/sampling')
 		expect(parseRoute('/tools/calculator')).toEqual({ workspace: 'tools', tool: 'calculator' })
+		expect(parseRoute('/tools/meteor-showers/iau%3A4')).toEqual({ workspace: 'tools', tool: 'meteor-showers', meteorShower: 'iau:4' })
+		expect(parseRoute('/tools/planet-observing-planner/mars')).toEqual({ workspace: 'tools', tool: 'planet-observing-planner', planet: 'mars' })
 		expect(parseRoute('/tools/jupiter-observing-planner')).toEqual({ workspace: 'tools', tool: 'jupiter-observing-planner' })
 		expect(parseRoute('/tools/jupiter-observing-planner/extra')).toEqual({ workspace: 'tools', tool: 'jupiter-observing-planner' })
 		expect(routePath({ workspace: 'tools', tool: 'jupiter-observing-planner' })).toBe('/tools/jupiter-observing-planner')
@@ -74,18 +98,47 @@ describe('parse', () => {
 		expect(routePath({ workspace: 'tools', tool: 'astronomical-time-converter', eclipse: '1786556760000' })).toBe('/tools/astronomical-time-converter')
 	})
 
+	test('Equipment names its tab, and what the tab shows', () => {
+		expect(parseRoute('/equipment/devices')).toEqual({ workspace: 'equipment', tab: 'devices' })
+		expect(parseRoute('/equipment/setup')).toEqual({ workspace: 'equipment', tab: 'setup' })
+		expect(parseRoute('/equipment/setup/inventory/extra')).toEqual({ workspace: 'equipment', tab: 'setup', section: 'inventory' })
+		expect(parseRoute('/equipment/setup/bogus')).toEqual({ workspace: 'equipment', tab: 'setup' })
+		expect(parseRoute('/equipment/observatory')).toEqual({ workspace: 'equipment', tab: 'observatory' })
+		expect(parseRoute('/equipment/observatory/remote-control')).toEqual({ workspace: 'equipment', tab: 'observatory', tool: 'mount-remote-control' })
+		expect(parseRoute('/equipment/observatory/bogus')).toEqual({ workspace: 'equipment', tab: 'observatory' })
+		expect(parseRoute('/equipment/bogus')).toEqual({ workspace: 'equipment' })
+		expect(routePath({ workspace: 'equipment', tab: 'observatory' })).toBe('/equipment/observatory/safety')
+		expect(routePath({ workspace: 'equipment', tab: 'setup', section: 'devices' })).toBe('/equipment/setup')
+	})
+
+	test('a route of Equipment without a tab shows the tab of what it names', () => {
+		expect(equipmentTab({ workspace: 'equipment' })).toBe('overview')
+		expect(equipmentTab({ workspace: 'equipment', device: 'abc123' })).toBe('devices')
+		expect(equipmentTab({ workspace: 'equipment', section: 'relations' })).toBe('setup')
+		expect(equipmentTab({ workspace: 'equipment', tool: 'safety' })).toBe('observatory')
+		expect(routePath({ workspace: 'equipment', device: 'abc123' })).toBe('/equipment/devices/abc123')
+	})
+
+	test('the tools of the observatory are routes of Equipment, never of Tools', () => {
+		for (const { tool, slug } of OBSERVATORY_TOOLS) {
+			expect(toolRoute(tool)).toEqual({ workspace: 'equipment', tab: 'observatory', tool })
+			expect(routePath(toolRoute(tool))).toBe(`/equipment/observatory/${slug}`)
+			expect(parseRoute(`/tools/${tool}`)).toEqual({ workspace: 'tools' })
+		}
+	})
+
 	test('reads the INDI properties view of a device', () => {
-		expect(parseRoute('/equipment/abc123/indi')).toEqual({ workspace: 'equipment', device: 'abc123', view: 'indi' })
-		expect(parseRoute('/equipment/abc123/indi/extra')).toEqual({ workspace: 'equipment', device: 'abc123', view: 'indi' })
-		expect(parseRoute('/equipment/abc123/other')).toEqual({ workspace: 'equipment', device: 'abc123' })
-		expect(routePath({ workspace: 'equipment', device: 'abc123', view: 'indi' })).toBe('/equipment/abc123/indi')
+		expect(parseRoute('/equipment/devices/abc123/indi')).toEqual({ workspace: 'equipment', tab: 'devices', device: 'abc123', view: 'indi' })
+		expect(parseRoute('/equipment/devices/abc123/indi/extra')).toEqual({ workspace: 'equipment', tab: 'devices', device: 'abc123', view: 'indi' })
+		expect(parseRoute('/equipment/devices/abc123/other')).toEqual({ workspace: 'equipment', tab: 'devices', device: 'abc123' })
+		expect(routePath({ workspace: 'equipment', device: 'abc123', view: 'indi' })).toBe('/equipment/devices/abc123/indi')
 	})
 
 	test('reads the INDI messages view of a device', () => {
-		expect(parseRoute('/equipment/abc123/messages')).toEqual({ workspace: 'equipment', device: 'abc123', view: 'messages' })
-		expect(parseRoute('/equipment/abc123/messages/extra')).toEqual({ workspace: 'equipment', device: 'abc123', view: 'messages' })
-		expect(parseRoute('/equipment/abc123/Messages')).toEqual({ workspace: 'equipment', device: 'abc123' })
-		expect(routePath({ workspace: 'equipment', device: 'abc123', view: 'messages' })).toBe('/equipment/abc123/messages')
+		expect(parseRoute('/equipment/devices/abc123/messages')).toEqual({ workspace: 'equipment', tab: 'devices', device: 'abc123', view: 'messages' })
+		expect(parseRoute('/equipment/devices/abc123/messages/extra')).toEqual({ workspace: 'equipment', tab: 'devices', device: 'abc123', view: 'messages' })
+		expect(parseRoute('/equipment/devices/abc123/Messages')).toEqual({ workspace: 'equipment', tab: 'devices', device: 'abc123' })
+		expect(routePath({ workspace: 'equipment', device: 'abc123', view: 'messages' })).toBe('/equipment/devices/abc123/messages')
 	})
 
 	test('reads the Settings page, its section, and its external program', () => {
@@ -122,15 +175,55 @@ describe('parse', () => {
 		expect(routePath({ workspace: 'about' })).toBe('/about')
 	})
 
-	test('opens Images for empty and unknown paths, the removed Capture workspace included', () => {
-		expect(DEFAULT_ROUTE).toEqual({ workspace: 'images' })
+	test('opens Tonight for empty and unknown paths, the removed viewer workspace included, and names the run it follows', () => {
+		expect(DEFAULT_ROUTE).toEqual({ workspace: 'tonight' })
 		expect(parseRoute('/')).toEqual(DEFAULT_ROUTE)
-		expect(parseRoute('/capture')).toEqual(DEFAULT_ROUTE)
-		expect(parseRoute('/capture/main/auto-focus')).toEqual(DEFAULT_ROUTE)
+		expect(parseRoute('/images')).toEqual(DEFAULT_ROUTE)
+		expect(parseRoute('/nowhere/at/all')).toEqual(DEFAULT_ROUTE)
+		expect(parseRoute('/tonight/r%201/extra')).toEqual({ workspace: 'tonight', run: 'r 1' })
+		expect(routePath({ workspace: 'tonight', run: 'r 1' })).toBe('/tonight/r%201')
+		expect(routePath({ workspace: 'tonight' })).toBe('/tonight')
+	})
+
+	test('Capture names the camera whose tab it shows', () => {
+		expect(parseRoute('/capture/Camera%20Simulator/extra')).toEqual({ workspace: 'capture', camera: 'Camera Simulator' })
+		expect(routePath({ workspace: 'capture', camera: 'Camera Simulator' })).toBe('/capture/Camera%20Simulator')
+		expect(routePath({ workspace: 'capture' })).toBe('/capture')
+	})
+
+	test('Files is a tab of Darkroom', () => {
+		expect(parseRoute('/darkroom/files')).toEqual({ workspace: 'darkroom', tool: 'image-files' })
+		expect(toolRoute('image-files')).toEqual({ workspace: 'darkroom', tool: 'image-files' })
+		expect(parseRoute('/tools/image-files')).toEqual({ workspace: 'tools' })
 	})
 
 	test('round-trips canonical paths', () => {
-		for (const path of ['/images', '/sky', '/sequencer', '/sequencer/p1', '/tools', '/tools/calculator', '/tools/solar-eclipse-map/1786556760000', '/tools/lunar-eclipse-map/1803423600000', '/tools/observing-planner/p1', '/equipment/abc123', '/equipment/abc123/indi', '/equipment/abc123/messages', '/about'])
+		for (const path of [
+			'/capture',
+			'/capture/cam',
+			'/darkroom/files',
+			'/sky',
+			'/sequencer',
+			'/sequencer/p1',
+			'/tools',
+			'/tools/calculator',
+			'/tools/solar-eclipse-map/1786556760000',
+			'/tools/lunar-eclipse-map/1803423600000',
+			'/planner/targets/p1',
+			'/planner/weather',
+			'/darkroom/nights',
+			'/darkroom/stacking/p1/quality',
+			'/equipment/devices',
+			'/equipment/devices/abc123',
+			'/equipment/devices/abc123/indi',
+			'/equipment/devices/abc123/messages',
+			'/equipment/setup',
+			'/equipment/setup/relations',
+			'/equipment/setup/inventory',
+			'/equipment/observatory/safety',
+			'/equipment/observatory/pointing-model',
+			'/about',
+		])
 			expect(routePath(parseRoute(path))).toBe(path)
 	})
 })
@@ -140,7 +233,7 @@ describe('navigate', () => {
 		const state = newState()
 		const history = fakeHistory()
 
-		navigate(state, { workspace: 'images' }, history)
+		navigate(state, { workspace: 'tonight' }, history)
 		navigate(state, { workspace: 'sky' }, history)
 
 		expect(history.paths).toEqual(['/sky'])
@@ -156,11 +249,11 @@ describe('navigate', () => {
 			return false
 		})
 
-		navigate(state, { workspace: 'images' }, history)
+		navigate(state, { workspace: 'tonight' }, history)
 		expect(held).toBeUndefined()
 
 		navigate(state, { workspace: 'settings', section: 'observing-sites' }, history)
-		expect(state.route).toEqual({ workspace: 'images' })
+		expect(state.route).toEqual({ workspace: 'tonight' })
 		expect(history.paths).toEqual([])
 
 		held?.()
@@ -199,10 +292,10 @@ describe('navigate', () => {
 		const history = fakeHistory()
 
 		openWorkspace(state, 'sky', history)
-		openWorkspace(state, 'images', history)
+		openWorkspace(state, 'capture', history)
 
-		expect(state.route).toEqual({ workspace: 'images' })
-		expect(history.paths).toEqual(['/sky', '/images'])
+		expect(state.route).toEqual({ workspace: 'capture' })
+		expect(history.paths).toEqual(['/sky', '/capture'])
 	})
 
 	test('the rail reopens the last place of Tools, and the catalog when pressed inside Tools', () => {
@@ -210,10 +303,10 @@ describe('navigate', () => {
 		const history = fakeHistory()
 
 		openWorkspace(state, 'tools', history)
-		navigate(state, { workspace: 'tools', tool: 'meridian-flip' }, history)
-		openWorkspace(state, 'images', history)
+		navigate(state, { workspace: 'tools', tool: 'calculator' }, history)
+		openWorkspace(state, 'capture', history)
 		openWorkspace(state, 'tools', history)
-		expect(state.route).toEqual({ workspace: 'tools', tool: 'meridian-flip' })
+		expect(state.route).toEqual({ workspace: 'tools', tool: 'calculator' })
 
 		openWorkspace(state, 'tools', history)
 		expect(state.route).toEqual({ workspace: 'tools' })
@@ -221,14 +314,44 @@ describe('navigate', () => {
 		openWorkspace(state, 'sky', history)
 		openWorkspace(state, 'tools', history)
 		expect(state.route).toEqual({ workspace: 'tools' })
-		expect(history.paths).toEqual(['/tools', '/tools/meridian-flip', '/images', '/tools/meridian-flip', '/tools', '/sky', '/tools'])
+		expect(history.paths).toEqual(['/tools', '/tools/calculator', '/capture', '/tools/calculator', '/tools', '/sky', '/tools'])
+	})
+
+	test('the rail reopens the last tab of Planner and of Darkroom, and the first tab when pressed inside', () => {
+		const state = newState()
+		const history = fakeHistory()
+
+		openWorkspace(state, 'planner', history)
+		expect(state.route).toEqual({ workspace: 'planner' })
+		navigate(state, { workspace: 'planner', tool: 'framing', framing: 'f1' }, history)
+		navigate(state, { workspace: 'darkroom', tool: 'image-stacking', project: 'p1' }, history)
+		openWorkspace(state, 'planner', history)
+		expect(state.route).toEqual({ workspace: 'planner', tool: 'framing', framing: 'f1' })
+		openWorkspace(state, 'darkroom', history)
+		expect(state.route).toEqual({ workspace: 'darkroom', tool: 'image-stacking', project: 'p1' })
+
+		openWorkspace(state, 'darkroom', history)
+		expect(state.route).toEqual({ workspace: 'darkroom' })
+		expect(history.paths).toEqual(['/planner/targets', '/planner/framing/f1', '/darkroom/stacking/p1', '/planner/framing/f1', '/darkroom/stacking/p1', '/darkroom/nights'])
+	})
+
+	test('the rail opens Equipment, a destination like the others', () => {
+		const state = newState()
+		const history = fakeHistory()
+
+		navigate(state, { workspace: 'equipment', device: 'abc123' }, history)
+		openWorkspace(state, 'sky', history)
+		openWorkspace(state, 'equipment', history)
+
+		expect(state.route).toEqual({ workspace: 'equipment' })
+		expect(history.paths).toEqual(['/equipment/devices/abc123', '/sky', '/equipment'])
 	})
 
 	test('a redirected Tools route is the place the rail reopens', () => {
 		const state = newState()
 		const history = fakeHistory()
 
-		navigate(state, { workspace: 'tools', tool: 'alpaca-server' }, history)
+		navigate(state, { workspace: 'tools', tool: 'spice-kernel-library' }, history)
 		redirect(state, { workspace: 'tools' }, history)
 		openWorkspace(state, 'sky', history)
 		openWorkspace(state, 'tools', history)
@@ -242,4 +365,9 @@ test('the Sequencer route names the plan it shows, round trip', () => {
 	expect(parseRoute('/sequencer/a%20plan')).toEqual({ workspace: 'sequencer', plan: 'a plan' })
 	expect(routePath({ workspace: 'sequencer', plan: 'a plan' })).toBe('/sequencer/a%20plan')
 	expect(routePath({ workspace: 'sequencer' })).toBe('/sequencer')
+	// The tab of a plan follows it; an unknown one, and a tab without a plan, are left out.
+	expect(parseRoute('/sequencer/p1/night')).toEqual({ workspace: 'sequencer', plan: 'p1', tab: 'night' })
+	expect(parseRoute('/sequencer/p1/bogus')).toEqual({ workspace: 'sequencer', plan: 'p1' })
+	expect(routePath({ workspace: 'sequencer', plan: 'p1', tab: 'progress' })).toBe('/sequencer/p1/progress')
+	expect(routePath({ workspace: 'sequencer', tab: 'progress' })).toBe('/sequencer')
 })

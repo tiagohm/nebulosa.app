@@ -10,7 +10,7 @@ import { DataList, DataRow } from '../ui/DataRow'
 import { SectionHeading } from '../ui/SectionHeading'
 import { errorDistribution, errorInPixels, rejectionReasons } from './skymap'
 
-// Figures of a run, shared by Images and Tools: the verdict of a revision in one line (its offline gate, the error before
+// Figures of a run, shared by Capture and Tools: the verdict of a revision in one line (its offline gate, the error before
 // and on unseen sky, in arcseconds and in pixels of the frame, and its test on the sky), the measures grouped by what they
 // measure (the samples fitted, the sky the fit never saw, the coverage), the rejections and the warnings of the fit, and
 // the samples one by one. The measures are the server's, and a measure that does not exist is a dash, never a zero, since

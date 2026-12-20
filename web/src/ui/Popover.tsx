@@ -6,7 +6,8 @@ import { IconButton } from './IconButton'
 import { useLightDismiss } from './useLightDismiss'
 
 // Toolbar icon button that opens a small floating panel of controls below it; with a text, a field-height button showing
-// the icon and the text, like the trigger of a select, for a choice summarized in a form. The panel is fixed to the
+// the icon and the text, like the trigger of a select, for a choice summarized in a form; or a button of the caller's
+// own, such as a labelled toolbar button or the button of a menu. The panel is fixed to the
 // viewport, so no scrolling or clipping ancestor of the toolbar cuts it, and is mounted only while open: whatever state
 // its content keeps is discarded when it closes. It takes the width of its content, at most the viewport's less the gutters,
 // and starts at the left edge of the button, moved left as far as it needs to stay inside the viewport. It closes when
@@ -27,6 +28,9 @@ export interface PopoverProps {
 	readonly label: string
 	// What the button shows beside the icon, such as the choice made; absent for an icon button.
 	readonly text?: string
+	// Button drawn in place of the popover's own, given whether the panel is shown and what shows or hides it; the icon
+	// and the text are then unused.
+	readonly trigger?: (open: boolean, toggle: () => void) => ReactNode
 	// Whether the panel is shown.
 	readonly open: boolean
 	// Called to show or hide the panel.
@@ -50,7 +54,7 @@ interface PanelPosition {
 }
 
 // Icon button with a floating panel.
-export function Popover({ icon, label, text, open, onOpenChange, disabled = false, children, className }: PopoverProps) {
+export function Popover({ icon, label, text, trigger, open, onOpenChange, disabled = false, children, className }: PopoverProps) {
 	const rootRef = useRef<HTMLSpanElement>(null)
 	const panelRef = useRef<HTMLDivElement>(null)
 	const [position, setPosition] = useState<PanelPosition>()
@@ -102,7 +106,9 @@ export function Popover({ icon, label, text, open, onOpenChange, disabled = fals
 
 	return (
 		<span ref={rootRef} className={cn('flex flex-none', className)}>
-			{text === undefined ? (
+			{trigger ? (
+				trigger(open, () => (open ? onOpenChange(false) : show()))
+			) : text === undefined ? (
 				<IconButton icon={icon} label={label} pressed={open} disabled={disabled} onClick={() => (open ? onOpenChange(false) : show())} />
 			) : (
 				<button type="button" title={label} disabled={disabled} onClick={() => (open ? onOpenChange(false) : show())} className={cn(inputClassName, 'flex cursor-pointer items-center gap-2 text-left select-none', open && 'border-accent outline-2 -outline-offset-1 outline-accent')}>

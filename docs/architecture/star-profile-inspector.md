@@ -3,7 +3,7 @@
 Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 The Star Profile Inspector measures the one star an operator points at in an image: its centroid, HFD, FWHM, shape, SNR, cuts, and optionally a Moffat fit.
-The server measures it on request (`api/src/starprofile.ts`, on its own worker `api/src/starprofile.worker.ts`, science in `api/src/starprofile.analysis.ts`), and Images → Star Profile Inspector (`web/src/images/StarProfileInspectorPanel.tsx`, store `web/src/stars/starprofile.ts`) shows the marker, preview, and plot.
+The server measures it on request (`api/src/starprofile.ts`, on its own worker `api/src/starprofile.worker.ts`, science in `api/src/starprofile.analysis.ts`), and The viewer of Capture and of Darkroom › Files → Star Profile Inspector (`web/src/images/StarProfileInspectorPanel.tsx`, store `web/src/stars/starprofile.ts`) shows the marker, preview, and plot.
 
 ## Purpose
 

@@ -12,6 +12,7 @@ import { LinkButton } from '../../ui/LinkButton'
 import { Notice } from '../../ui/Notice'
 import { NumberInput } from '../../ui/NumberInput'
 import { Readout } from '../../ui/Readout'
+import { ReadoutGrid } from '../../ui/ReadoutGrid'
 import { COOLING_STOP, controlRuntime, deviceStateOf, sendCommand, startCommand, stopCommand } from '../control'
 import type { InterfaceProps } from '../parts'
 import { useBusyReason } from '../useControl'
@@ -19,7 +20,7 @@ import { useBusyReason } from '../useControl'
 // Auxiliary controls of a camera: what it is and what it can capture, as its driver reports it, and its cooling (cooler
 // switch, target temperature, cooler power, and the cooling and warm-up of Camera Cooling); its sensor temperature is in
 // the header of the device. The target typed here is only a request; the sensor temperature shown is the one reported,
-// never the target. Exposures are taken by the Camera Acquisition of the camera's tab in Images, and cooling changes are
+// never the target. Exposures are taken by the Camera Acquisition of the camera's tab in Capture, and cooling changes are
 // refused while an exposure runs. The cooling form belongs to the camera's equipment in the active profile.
 
 // Controls of a camera.
@@ -49,16 +50,16 @@ export function CameraControls({ device }: InterfaceProps) {
 				{camera.frameFormats.length > 0 && <DataRow label="Readout modes">{camera.frameFormats.map((format) => format.label).join(', ')}</DataRow>}
 				<DataRow label="State">{cooling ? 'Cooling' : capturing ? 'Capturing' : 'Idle'}</DataRow>
 				<Notice>
-					Exposures are taken with the <LinkButton onClick={() => openCameraTool(device.connectionId, device.id, 'camera-acquisition')}>Acquisition tool</LinkButton> of this camera's tab in Images.
+					Exposures are taken with the <LinkButton onClick={() => openCameraTool(device.connectionId, device.id, 'camera-acquisition')}>Acquisition tool</LinkButton> of this camera's tab in Capture.
 				</Notice>
 			</PanelSection>
 			{(camera.cooler !== undefined || camera.canSetTemperature) && (
 				<PanelSection title="Cooling">
-					<div className="grid grid-cols-3 gap-x-3">
+					<ReadoutGrid columns={3}>
 						<Readout label="Temperature">{camera.temperature === undefined ? MISSING : formatTemperature(camera.temperature)}</Readout>
 						{camera.canSetTemperature && <Readout label="Target">{formatTemperature(target)}</Readout>}
 						{camera.cooler && <Readout label="Power">{formatPercent(camera.cooler.power / 100)}</Readout>}
-					</div>
+					</ReadoutGrid>
 					{camera.cooler?.enabled !== undefined && (
 						<Checkbox label="Cooler on" checked={camera.cooler.enabled} disabled={!!busy} title={busy} onChange={(enabled) => void sendCommand(controlRuntime, { type: 'camera', deviceId: device.id, action: 'cooler', label: enabled ? 'Cooler on' : 'Cooler off', body: { enabled } })} />
 					)}

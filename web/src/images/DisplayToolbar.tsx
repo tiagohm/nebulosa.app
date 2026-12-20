@@ -1,39 +1,36 @@
 import type { DisplaySettings, DisplayStretch, ImageInfo, RenderResult, Stretch } from 'api'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { clampImageBrightness, NIGHT_IMAGE_BRIGHTNESS_MAX, NIGHT_IMAGE_BRIGHTNESS_MIN, nightMode } from '../shell/nightmode'
 import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
-import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
 import { Popover } from '../ui/Popover'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import { Slider } from '../ui/Slider'
+import { ToolbarButton } from '../ui/ToolbarButton'
 import { AUTO_STRETCH_PRESETS, type AutoStretchPreset, CFA_PATTERNS, type CfaPatternChoice, DEFAULT_AUTO_STRETCH_PRESET, DISPLAY_RANGES, type DisplaySection, type EnabledScnr, ORIGINAL_DISPLAY_SETTINGS, SCNR_CHANNELS, SCNR_METHODS, sectionPatch, STRETCH_MODES } from './display'
 import { applyDisplay, copySettings, currentDisplaySettings, type ImageViewState, imagesState, isMosaic, summaryStretch } from './images'
 
-// Display controls of the viewer toolbar of an image document: Debayer, Stretch, Brightness & Contrast, and Color
-// open a popup each, and Invert is a toggle. Debayer and Invert apply as soon as they change; Stretch, Brightness &
-// Contrast, and Color edit a draft started from the applied settings each time their popup opens, applied to the view
-// only by their Apply and discarded when it closes, and Reset restores the neutral values in the
-// draft without applying them. Every apply patches only its own settings (applyDisplay), and the settings applied are
-// saved in the profile. Debayer is disabled for an image that is not a CFA mosaic, and Color for a grayscale
-// rendering; everything is disabled until the document is first rendered. On a phone the toolbar is a single Display
-// popup instead, whose segments switch between the same sections, all kept mounted while it is open so a draft
-// survives a switch, with Invert as a checkbox under them.
+// Display menu of the viewer toolbar of an image document: Show original first, then the segments Debayer, Stretch,
+// Tone (brightness and contrast), and Color, then Invert, and the image brightness of the red night mode while it is
+// on. Debayer and Invert apply as soon as they change; Stretch, Tone, and Color edit a draft started from the applied
+// settings each time the menu opens, applied to the view only by their Apply and discarded when it closes, and Reset
+// restores the neutral values in the draft without applying them. Every apply patches only its own settings
+// (applyDisplay), and the settings applied are saved in the profile. Debayer cannot be chosen for an image that is not
+// a CFA mosaic, nor Color for a grayscale rendering; everything is disabled until the document is first rendered. The
+// sections are all kept mounted while the menu is open, so a draft survives a switch. Its button carries the word
+// Display where the toolbar has room, and says Original while the original rendering is shown.
 
-// Popup of the toolbar: Debayer, one of the sections applied with Apply, or all of them on a phone.
-type DisplayPopup = 'debayer' | DisplaySection | 'display' | 'night'
-
-// Section of the phone's Display popup: Debayer or a section applied with Apply.
+// Section of the Display menu: Debayer or a section applied with Apply.
 type DisplayPart = 'debayer' | DisplaySection
 
-// Sections of the phone's Display popup, in display order.
+// Sections of the Display menu, in display order.
 const DISPLAY_PARTS: readonly DisplayPart[] = ['debayer', 'stretch', 'tone', 'color']
 
-// Short names of the sections of the phone's Display popup, which fit four segments in its width.
+// Short names of the sections of the Display menu, which fit four segments in its width.
 const DISPLAY_PART_LABELS: Readonly<Record<DisplayPart, string>> = { debayer: 'Debayer', stretch: 'Stretch', tone: 'Tone', color: 'Color' }
 
 // CFA pattern choices: the image's own pattern, then every known pattern.
@@ -62,13 +59,17 @@ export interface DisplayToolbarProps {
 	readonly info?: ImageInfo
 	// View state of the document.
 	readonly view: ImageViewState
-	// Whether the controls are one Display popup, as on a phone.
-	readonly compact?: boolean
+	// Whether the button shows its word beside its icon; an icon alone on a phone, whose toolbar keeps one row.
+	readonly labelled?: boolean
+	// Whether the original rendering is shown, which the button says in place of its word.
+	readonly original?: boolean
+	// Control that shows the original rendering, first in the menu.
+	readonly children?: ReactNode
 }
 
-// Display controls of a document in the viewer toolbar.
-export function DisplayToolbar({ documentKey, info, view, compact = false }: DisplayToolbarProps) {
-	const [popup, setPopup] = useState<DisplayPopup>()
+// Display menu of a document in the viewer toolbar.
+export function DisplayToolbar({ documentKey, info, view, labelled = false, original = false, children }: DisplayToolbarProps) {
+	const [open, setOpen] = useState(false)
 	const [part, setPart] = useState<DisplayPart>('stretch')
 	const applied = view.display.applied
 	const rendering = view.rendering?.result
@@ -80,71 +81,42 @@ export function DisplayToolbar({ documentKey, info, view, compact = false }: Dis
 		void applyDisplay(imagesState, documentKey, patch)
 	}
 
-	// Returns the props that make a popover show one popup of the toolbar at a time.
-	function popover(id: DisplayPopup) {
-		return { open: popup === id, onOpenChange: (open: boolean) => setPopup(open ? id : undefined) }
-	}
-
 	// Inverts the image shown.
 	function invert() {
 		const current = currentDisplaySettings(imagesState, documentKey)
 		if (current) apply({ invert: !current.invert })
 	}
 
-	// Returns why a section of the phone's Display popup cannot be chosen, or undefined when it can.
+	// Returns why a section of the menu cannot be chosen, or undefined when it can.
 	function partUnavailable(id: DisplayPart): string | undefined {
 		if (id === 'debayer' && !(ready && isMosaic(info))) return 'The image is not a CFA mosaic.'
 		if (id === 'color' && !color) return 'The image is shown in grayscale.'
 		return undefined
 	}
 
-	if (compact) {
-		const shownPart = partUnavailable(part) ? 'stretch' : part
-
-		return (
-			<Popover icon="sliders" label="Display" disabled={!ready} {...popover('display')}>
-				{ready && (
-					<>
-						<SegmentedControl options={DISPLAY_PARTS} value={shownPart} format={(p) => DISPLAY_PART_LABELS[p]} disabledReason={partUnavailable} onChange={setPart} />
-						<div className={shownPart === 'debayer' ? 'contents' : 'hidden'}>{isMosaic(info) && <DebayerControls info={info} applied={applied} onApply={apply} />}</div>
-						<div className={shownPart === 'stretch' ? 'contents' : 'hidden'}>
-							<StretchControls applied={applied} color={color} rendering={rendering} onApply={apply} />
-						</div>
-						<div className={shownPart === 'tone' ? 'contents' : 'hidden'}>
-							<ToneControls applied={applied} onApply={apply} />
-						</div>
-						<div className={shownPart === 'color' ? 'contents' : 'hidden'}>{color && <ColorControls applied={applied} onApply={apply} />}</div>
-						<div className="border-t border-line-100 pt-2">
-							<Checkbox label="Invert" checked={applied.invert} onChange={invert} />
-						</div>
-						{night.enabled && <NightImageBrightness value={night.imageBrightness} />}
-					</>
-				)}
-			</Popover>
-		)
-	}
+	const shownPart = partUnavailable(part) ? 'stretch' : part
 
 	return (
-		<>
-			<Popover icon="debayer" label="Debayer" disabled={!ready || !isMosaic(info)} {...popover('debayer')}>
-				{ready && <DebayerControls info={info} applied={applied} onApply={apply} />}
-			</Popover>
-			<Popover icon="stretch" label="Stretch" disabled={!ready} {...popover('stretch')}>
-				{ready && <StretchControls applied={applied} color={color} rendering={rendering} onApply={apply} />}
-			</Popover>
-			<Popover icon="contrast" label="Brightness & Contrast" disabled={!ready} {...popover('tone')}>
-				{ready && <ToneControls applied={applied} onApply={apply} />}
-			</Popover>
-			<Popover icon="color" label="Color" disabled={!color} {...popover('color')}>
-				{ready && <ColorControls applied={applied} onApply={apply} />}
-			</Popover>
-			<IconButton icon="invert" label="Invert" pressed={applied?.invert === true} disabled={!ready} onClick={invert} />
-			{night.enabled && (
-				<Popover icon="moon" label="Image brightness in red mode" {...popover('night')}>
-					<NightImageBrightness value={night.imageBrightness} />
-				</Popover>
+		<Popover icon="sliders" label="Display" disabled={!ready} open={open} onOpenChange={setOpen} trigger={labelled ? (shown, toggle) => <ToolbarButton icon="sliders" label={original ? 'Original' : 'Display'} title="Display" menu pressed={shown || original} disabled={!ready} onClick={toggle} /> : undefined}>
+			{ready && (
+				<>
+					{children}
+					<SegmentedControl options={DISPLAY_PARTS} value={shownPart} format={(p) => DISPLAY_PART_LABELS[p]} disabledReason={partUnavailable} onChange={setPart} />
+					<div className={shownPart === 'debayer' ? 'contents' : 'hidden'}>{isMosaic(info) && <DebayerControls info={info} applied={applied} onApply={apply} />}</div>
+					<div className={shownPart === 'stretch' ? 'contents' : 'hidden'}>
+						<StretchControls applied={applied} color={color} rendering={rendering} onApply={apply} />
+					</div>
+					<div className={shownPart === 'tone' ? 'contents' : 'hidden'}>
+						<ToneControls applied={applied} onApply={apply} />
+					</div>
+					<div className={shownPart === 'color' ? 'contents' : 'hidden'}>{color && <ColorControls applied={applied} onApply={apply} />}</div>
+					<div className="border-t border-line-100 pt-2">
+						<Checkbox label="Invert" checked={applied.invert} onChange={invert} />
+					</div>
+					{night.enabled && <NightImageBrightness value={night.imageBrightness} />}
+				</>
 			)}
-		</>
+		</Popover>
 	)
 }
 

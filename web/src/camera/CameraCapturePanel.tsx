@@ -1,4 +1,4 @@
-import type { CameraCapabilities, CaptureFrame, FrameMetrics, CaptureOutputMode, CaptureRequest, CaptureSession, CaptureSnoop, DeviceSummary } from 'api'
+import type { CameraCapabilities, CaptureFrame, CaptureOutputMode, CaptureRequest, CaptureSession, CaptureSnoop, DeviceSummary } from 'api'
 import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { campaignAim, cameraCampaigns, campaignsState } from '../campaigns/campaigns'
@@ -10,7 +10,7 @@ import { filterSlotName } from '../equipment/filterslots'
 import { inventoryState } from '../equipment/inventory'
 import type { RoleDevice } from '../equipment/useEquipment'
 import { FileExplorerModal } from '../files/FileExplorerModal'
-import { formatClockDuration, formatDuration, formatExposureTime, formatFixed, formatPixelLength, formatSentence, formatTemperature, formatZonedDateTime, MISSING } from '../format'
+import { formatClockDuration, formatDuration, formatExposureTime, formatFixed, formatSentence, formatTemperature, formatZonedDateTime } from '../format'
 import { effectiveFocalLength } from '../framing/geometry'
 import { cameraTabKey, releaseCameraFrame } from '../images/cameratabs'
 import { captureFramesState } from '../images/captureframes'
@@ -22,14 +22,13 @@ import type { CameraAcquisitionSettings, CameraExposureSettings, CameraIdentity 
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { panelActionReason } from '../shell/panelActionLayout'
 import { PanelActions } from '../shell/PanelActions'
-import { deviationCaption, deviationFromMedian } from '../ui/chart'
+import { PanelGroupHeading, PanelState, type PanelStateTone } from '../shell/PanelAnatomy'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
 import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
 import { ProgressBar } from '../ui/ProgressBar'
-import { Readout } from '../ui/Readout'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import { TextInput } from '../ui/TextInput'
@@ -40,13 +39,14 @@ import { type DitherDevices, DitheringSection, useCaptureDither } from './Dither
 import { CameraSettings, ExposureSection } from './ExposureSettings'
 import { frameMetricsRuntime } from './framemetrics'
 import { loadSensorResults, sensorResults } from './sensorcharacterization'
-import { matchingCharacterization, type SensorPoint, type SkyLimitedHint, skyLimitedHint } from './skylimited'
+import { matchingCharacterization, type SensorPoint, skyLimitedHint } from './skylimited'
 
-// Contextual panel sections of Camera Acquisition, the camera operation of the Images camera tabs: the exposure, the
-// acquisition mode with why a capture cannot start, its start, stop, and abort commands being actions of the panel's
-// header, then what the operator reads at a glance, the state of the running or last capture and the latest frame,
-// whose own state and file state are shown apart from the outcome of the capture that took it, then the dithering of a
-// fixed or loop capture, the less frequent camera settings, and the output with a server directory chooser. The
+// Contextual panel sections of Camera Acquisition, the camera operation of the Capture camera tabs, in the order of
+// every operation panel (PanelAnatomy): the state of the capture in one line; what changes at every use, the exposure,
+// the acquisition mode with why a capture cannot start, its start, stop, and abort commands being actions of the
+// panel's header, and the output with a server directory chooser; the counts of the running or last capture and the
+// header of the latest frame, collapsed, since the frame line under the viewer and Tonight show what is live; then,
+// under Settings, the dithering of a fixed or loop capture, the less frequent camera settings, and the template tags. The
 // exposure and camera settings are the physical camera's, whose camera settings its other operations share, and the
 // rest of the form is its Camera Acquisition form, both kept in the profile; the capture it starts is the server's, run
 // on the camera the panel targets when it starts, and shown here from the server state whichever tab started it. A
@@ -195,8 +195,19 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 	// A single exposure never dithers, so the Dithering section is left out for it.
 	const dithers = (running && session ? session.request.exposureMode : settings.exposureMode) !== 'single'
 
+	// State of the capture in one line: what it does while it runs, why a new one cannot start, or how the last one ended.
+	const state: { readonly tone: PanelStateTone; readonly text: string } =
+		running && session
+			? { tone: 'running', text: `${captureStatus(session)} · ${captureFrames(session)}` }
+			: blocker
+				? { tone: 'blocked', text: `Not ready: ${blocker}` }
+				: session
+					? { tone: session.phase === 'failed' ? 'failed' : 'idle', text: `Idle · last capture: ${captureStatus(session)}` }
+					: { tone: 'idle', text: 'Idle' }
+
 	return (
 		<>
+			<PanelState tone={state.tone}>{state.text}</PanelState>
 			<ExposureSection settings={exposure} capabilities={capabilities} disabled={locked} onChange={updateExposure}>
 				<Select label="Frame type" options={FRAME_TYPES} value={settings.frameType} disabled={locked} onChange={(frameType) => update({ frameType })} />
 				{darkOffered && darkEntry && (
@@ -208,7 +219,7 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 				{lightBlocked && darkStatus === 'stale' && darkEntry && <Notice warning>{`The dark filter of the Equipment Setup was set for ${darkEntry.name}, which the wheel no longer names; set it again in Equipment Setup to use it.`}</Notice>}
 				{!lightBlocked && <DarkFilterGuard wheel={wheel} />}
 			</ExposureSection>
-			<CollapsibleSection id="images.camera-acquisition.acquisition" title="Acquisition">
+			<CollapsibleSection id="images.camera-acquisition.acquisition" title="Mode">
 				<SegmentedControl label="Mode" options={EXPOSURE_MODES} value={settings.exposureMode} format={(mode) => EXPOSURE_MODE_LABELS[mode]} disabled={locked} onChange={(exposureMode) => update({ exposureMode })} />
 				{settings.exposureMode === 'fixed' && <NumberInput label="Frame count" value={settings.count} min={1} max={MAX_FRAME_COUNT} disabled={locked} onChange={(count) => update({ count })} />}
 				{settings.exposureMode !== 'single' && <NumberInput label="Delay between frames" suffix="s" value={settings.delay} min={0} disabled={locked} onChange={(delay) => update({ delay })} />}
@@ -230,10 +241,6 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 				{!running && blocker && <Notice warning={availability.status === 'ready'}>{blocker}</Notice>}
 				{error && <Notice error>{formatSentence(error)}</Notice>}
 			</CollapsibleSection>
-			{session && <CaptureState session={session} />}
-			{frame && <LastFrame frame={frame} cameraId={camera?.equipmentId} {...(session?.sessionId === frame.sessionId && { point: { gain: session.request.gain, offset: session.request.offset, readoutMode: session.request.frameFormat, binX: session.request.binX, binY: session.request.binY } })} />}
-			{dithers && <DitheringSection camera={camera} acquisition={settings} devices={ditherDevices} session={session} running={running} locked={locked} outcome={dither} />}
-			<CameraSettings device={device} settings={exposure} capabilities={capabilities} disabled={locked} onChange={updateExposure} />
 			<CollapsibleSection id="images.camera-acquisition.output" title="Output">
 				{main && settings.frameType === 'LIGHT' && <CaptureAimField device={device} cameraId={camera?.equipmentId} aim={settings.aim} focalLength={mainFocalLength} pixelSize={pixelSize} disabled={locked} onChange={(aim, object) => update({ aim, ...(object && { object }) })} />}
 				<TextInput label="Object" placeholder="Name of the target" value={settings.object ?? ''} disabled={locked} onChange={(e) => update({ object: e.target.value || undefined })} />
@@ -251,6 +258,11 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 				)}
 				{settings.output.mode === 'preview-only' && <Notice>Frames are kept in memory for viewing only; nothing is written.</Notice>}
 			</CollapsibleSection>
+			{session && <CaptureState session={session} />}
+			{frame && <LastFrame frame={frame} cameraId={camera?.equipmentId} {...(session?.sessionId === frame.sessionId && { point: { gain: session.request.gain, offset: session.request.offset, readoutMode: session.request.frameFormat, binX: session.request.binX, binY: session.request.binY } })} />}
+			<PanelGroupHeading>Settings</PanelGroupHeading>
+			{dithers && <DitheringSection camera={camera} acquisition={settings} devices={ditherDevices} session={session} running={running} locked={locked} outcome={dither} />}
+			<CameraSettings device={device} settings={exposure} capabilities={capabilities} disabled={locked} onChange={updateExposure} />
 			{settings.output.mode === 'preview-save' && (
 				<CollapsibleSection id="images.camera-acquisition.template-tags" title="Template Tags" defaultOpen={false}>
 					<dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs leading-4">
@@ -342,7 +354,7 @@ function CaptureState({ session }: CaptureStateProps) {
 	const remaining = captureRemaining(session)
 
 	return (
-		<CollapsibleSection id="images.camera-acquisition.status" title={running ? 'Acquisition Status' : 'Last Acquisition'} summary={`${status} · ${frames}`}>
+		<CollapsibleSection id="images.camera-acquisition.status" title={running ? 'Acquisition Status' : 'Last Acquisition'} summary={`${status} · ${frames}`} defaultOpen={false}>
 			<output className={session.phase === 'failed' ? 'block text-danger' : 'block text-ink-100'}>{status}</output>
 			{running && <ProgressBar fraction={progress === undefined ? undefined : progress / 100} />}
 			<DataList>
@@ -366,39 +378,6 @@ function CaptureState({ session }: CaptureStateProps) {
 	)
 }
 
-// Readouts of a measured frame: what an operator reads from a distance, each against the median of its session once it
-// has DEVIATION_MIN_SAMPLES measured frames, and the sky-limited exposure when the camera's operating point was
-// characterized. The background is a fraction of the full scale, shown in percent; HFD and FWHM are pixels of the frame.
-function FrameMetricsReadouts({ metrics, session, hint }: { readonly metrics: FrameMetrics; readonly session: readonly FrameMetrics[]; readonly hint?: SkyLimitedHint }) {
-	const readouts: readonly { readonly label: string; readonly value?: number; readonly values: number[]; readonly text: (value: number) => string; readonly caption: (deviation: ReturnType<typeof deviationFromMedian>) => string | undefined }[] = [
-		{ label: 'HFD', value: metrics.hfd, values: session.flatMap((each) => (each.hfd === undefined ? [] : [each.hfd])), text: (value) => formatPixelLength(value), caption: (deviation) => deviationCaption(deviation, { unit: ' px' }) },
-		{ label: 'FWHM', value: metrics.fwhm, values: session.flatMap((each) => (each.fwhm === undefined ? [] : [each.fwhm])), text: (value) => formatPixelLength(value), caption: (deviation) => deviationCaption(deviation, { unit: ' px' }) },
-		{ label: 'Stars', value: metrics.stars, values: session.map((each) => each.stars), text: (value) => formatFixed(value, 0), caption: (deviation) => deviationCaption(deviation, { relative: true }) },
-		{ label: 'Eccentricity', value: metrics.eccentricity, values: session.flatMap((each) => (each.eccentricity === undefined ? [] : [each.eccentricity])), text: (value) => formatFixed(value, 2), caption: (deviation) => deviationCaption(deviation) },
-		{ label: 'Background', value: metrics.background, values: session.map((each) => each.background), text: (value) => `${formatFixed(value * 100, 2)} %`, caption: (deviation) => deviationCaption(deviation, { relative: true }) },
-		{ label: 'SNR', value: metrics.snr, values: session.flatMap((each) => (each.snr === undefined ? [] : [each.snr])), text: (value) => formatFixed(value, 1), caption: (deviation) => deviationCaption(deviation, { relative: true }) },
-	]
-
-	return (
-		<div className="grid grid-cols-2 gap-x-3 gap-y-2">
-			{readouts.map(({ label, value, values, text, caption }) => (
-				<Readout key={label} label={label} caption={caption(deviationFromMedian(value, values))}>
-					{value === undefined ? MISSING : text(value)}
-				</Readout>
-			))}
-			{hint && (
-				<Readout
-					label="Sky-limited from"
-					caption="read noise under 5 %"
-					title={`From this exposure the read noise adds less than about 5 % to the noise of the sky of this frame (${formatFixed(hint.skyRate, 2)} e⁻/s/px), by the Sensor Characterization of this operating point; ${hint.darkSubtracted ? `its dark current${hint.darkTemperature === undefined ? '' : `, measured at ≈ ${formatTemperature(hint.darkTemperature)},`} is subtracted` : 'the dark current was not characterized and is taken as negligible'}. Tracking, seeing, satellites, and saturation may call for shorter exposures.`}
-				>
-					{`≈ ${hint.exposure < 600 ? `${Math.round(hint.exposure)} s` : formatDuration(hint.exposure)}`}
-				</Readout>
-			)}
-		</div>
-	)
-}
-
 interface LastFrameProps {
 	// Latest previewed frame of the camera.
 	readonly frame: CaptureFrame
@@ -411,7 +390,8 @@ interface LastFrameProps {
 // State and metadata of the camera's latest frame, as its header and the capture report them; a datum the
 // frame does not carry is not shown. The frame and its file keep their own states whatever the outcome of
 // the capture, so the last frame of an aborted capture is still shown as saved. The frame itself is shown by the
-// Images camera tab.
+// Capture camera tab, and its measurements by the frame line under it and by Tonight; of them the section keeps only
+// the sky-limited exposure, when the camera's operating point was characterized.
 function LastFrame({ frame, cameraId, point }: LastFrameProps) {
 	const timeZone = useActiveTimeZone()
 	const { cameras } = useSnapshot(frameMetricsRuntime)
@@ -443,16 +423,24 @@ function LastFrame({ frame, cameraId, point }: LastFrameProps) {
 	if (frame.bitpix !== undefined) rows.push(['Bit depth', frame.bitpix < 0 ? `${-frame.bitpix}-bit float` : `${frame.bitpix}-bit`])
 	if (acquisition.temperature !== undefined) rows.push(['Temperature', formatTemperature(acquisition.temperature)])
 	rows.push(['Acquired', formatZonedDateTime(frame.time, timeZone)])
+	const skyLimited = hint && `≈ ${hint.exposure < 600 ? `${Math.round(hint.exposure)} s` : formatDuration(hint.exposure)}`
 
 	return (
-		<CollapsibleSection id="images.camera-acquisition.last-frame" title="Last Frame" summary={`#${frame.generation} · ${FILE_STATE_LABELS[file]}`}>
-			{measured && <FrameMetricsReadouts metrics={measured} session={session.map((sample) => sample.metrics)} {...(hint && { hint })} />}
+		<CollapsibleSection id="images.camera-acquisition.last-frame" title="Last Frame" summary={`#${frame.generation} · ${FILE_STATE_LABELS[file]}`} defaultOpen={false}>
 			<DataList>
 				{rows.map(([label, value, danger]) => (
 					<DataRow key={label} label={label} tone={danger ? 'danger' : undefined}>
 						{value}
 					</DataRow>
 				))}
+				{hint && skyLimited && (
+					<DataRow
+						label="Sky-limited from"
+						title={`From this exposure the read noise adds less than about 5 % to the noise of the sky of this frame (${formatFixed(hint.skyRate, 2)} e⁻/s/px), by the Sensor Characterization of this operating point; ${hint.darkSubtracted ? `its dark current${hint.darkTemperature === undefined ? '' : `, measured at ≈ ${formatTemperature(hint.darkTemperature)},`} is subtracted` : 'the dark current was not characterized and is taken as negligible'}. Tracking, seeing, satellites, and saturation may call for shorter exposures.`}
+					>
+						{skyLimited}
+					</DataRow>
+				)}
 			</DataList>
 			{frame.path && (
 				<p className="m-0 truncate font-mono text-xs leading-4 text-ink-300" title={frame.path}>

@@ -10,7 +10,7 @@ const tab = cameraTabKey('c', 'cam')
 
 function newContext() {
 	const images = proxy({ documents: [{ key: 'file:a' }, { key: tab }], views: {}, tools: { [tab]: { tool: 'inspector' } }, activeKey: 'file:a' } as unknown as ImagesState)
-	const route = proxy<RouteState>({ route: { workspace: 'sky' } })
+	const route = proxy<RouteState>({ route: { workspace: 'sky' }, lastPlaces: {} })
 	const paths: string[] = []
 	const history = { pushState: (_: unknown, __: string, path?: string | URL | null) => void paths.push(String(path)) }
 	return { images, route, devices: [{ id: 'mnt', connectionId: 'c' }], history, paths }
@@ -23,8 +23,8 @@ test('opens the tool of the camera tab of a session', () => {
 	expect(openNotificationTarget(target, context)).toBeTrue()
 	expect(context.images.activeKey).toBe(tab)
 	expect(context.images.tools[tab]?.tool).toBe('guiding')
-	expect(context.route.route).toEqual({ workspace: 'images' })
-	expect(context.paths).toEqual(['/images'])
+	expect(context.route.route).toEqual({ workspace: 'capture' })
+	expect(context.paths).toEqual(['/capture'])
 })
 
 test('a camera tab is chosen only once the leave guard lets the tab go', () => {
@@ -43,7 +43,7 @@ test('a camera tab is chosen only once the leave guard lets the tab go', () => {
 	removeGuard()
 	expect(context.images.activeKey).toBe(tab)
 	expect(context.images.tools[tab]?.tool).toBe('guiding')
-	expect(context.route.route).toEqual({ workspace: 'images' })
+	expect(context.route.route).toEqual({ workspace: 'capture' })
 })
 
 test('opens a device of the watched connection in Equipment Control', () => {

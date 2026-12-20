@@ -54,14 +54,14 @@ Devices and operations:
 - **Dome slaving with geometry and the dome-ready gate**: Implemented, started by the operator ([Dome Slaving](dome-slaving.md)).
 - **Power and GPS devices**: Integration Required, not managed by `api`; their INDI vectors are reachable through [INDI Properties](indi-properties.md).
 
-Images and camera operations:
+Image documents and camera operations:
 
 - **Image documents (FITS, XISF)**: Implemented ([Shared Image](shared-image.md)).
 - **Shared image viewer**: Implemented ([Shared Image](shared-image.md)).
 - **Display pipeline, save and download**: Implemented ([Shared Image](shared-image.md)).
 - **Overlays**: Partial, no region of interest overlay ([Overlays](overlay.md)).
 - **Camera capture and frames**: Implemented ([Capture Frames](capture-frames.md)).
-- **Camera tabs in Images**: Implemented ([Capture Frames](capture-frames.md)).
+- **Camera tabs in Capture**: Implemented ([Capture Frames](capture-frames.md)).
 - **Open files restored after a reload**: Implemented ([Open Images](open-images.md)).
 - **Histogram and statistics**: Implemented ([Image Statistics](image-statistics.md)).
 - **Star detection**: Implemented ([Star Detection](star-detection.md)).
@@ -86,7 +86,7 @@ Images and camera operations:
 - **Guiding watchdog**: Implemented, judged and notified; nothing acts on it yet ([Guiding](guiding.md)).
 - **Calibration library**: Implemented ([Calibration Library](calibration-library.md)).
 - **Image stacking**: Implemented ([Image Stacking](image-stacking.md)).
-- **Night Report**: Implemented, nights by target, filter, and binning with their statistics and the goals of their campaigns, the night on one time axis against its dark hours, and the time of the Sequencer runs; a frame opens in Images from the timeline ([Night Report](night-report.md)).
+- **Night Report**: Implemented, nights by target, filter, and binning with their statistics and the goals of their campaigns, the night on one time axis against its dark hours, and the time of the Sequencer runs; a frame opens in the Files tab of Darkroom from the timeline ([Night Report](night-report.md)).
 - **Campaigns**: Implemented, fields followed across nights by the aim their frames recorded, with goals, progress, nights, decisions, the Sequencer plan editor and progress, stacking in Image Stacking, and goal notifications; an Aim from the last centered target and campaigns of moving targets are not ([Campaigns](campaigns.md)).
 - **Sequencer**: Implemented for one imaging train and one night, started by a person: plans, progress across runs, order modes, windows, Auto Focus, dithers, guiding restored, the meridian flip, failure policies, and several runs at once on disjoint setups ([Sequencer](sequencer.md)). Restarting after Safety, suggesting the order, grading frames, interleaved darks, and several trains are not.
 - **Mosaic planning and night scheduling**: Integration Required.

@@ -2,7 +2,7 @@ import type { StarDetectionResult } from 'api'
 import type { OverlayView } from '../viewer/transform'
 import { markerRadius, starPaths } from './stars'
 
-// Star markers of a detection result over the shared image viewer, used by the Images workspace and Camera
+// Star markers of a detection result over the shared image viewer, used by the viewer workspace and Camera
 // Capture alike: a circle per star, as large as its HFD and never smaller than a few screen pixels, Moonlight for
 // accepted stars and dashed Graticule for rejected ones, and the selected star ringed in Ember Clay, the one marker
 // that glows (DESIGN.md, the One Ember Rule), with a heavier stroke so it stands out without its hue. It is

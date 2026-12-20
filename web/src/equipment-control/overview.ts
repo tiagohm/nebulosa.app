@@ -2,7 +2,7 @@ import { type DeviceView, type RoleStatus, roleDevice, roleStatus } from '../equ
 import { type EquipmentRole, type EquipmentSetup, ROLES } from '../equipment/roles'
 import { type DeviceGroup, groupConnected } from './groups'
 
-// What the Equipment Control page shows while no device is selected: the devices of the roles of the active profile's
+// What the Overview tab of Equipment shows: the devices of the roles of the active profile's
 // Equipment Setup, one card per physical device in the order of the roles, a device that fills several roles once with
 // all of them, and a card for an assigned equipment no device of the profile's connections resolves to, with why; then
 // the connected devices no role names. It only arranges what the device runtime and the setup say, never a status of its

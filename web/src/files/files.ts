@@ -4,7 +4,7 @@ import { jsonInit, responseError } from '../http'
 // Client of the server's file browsing API, used to choose files the server reads and to create the directories it
 // saves in, and the pure helpers that order and show the entries of a listing.
 
-// Extensions of the astronomical image files the Images workspace opens.
+// Extensions of the astronomical image files the viewer workspace opens.
 export const IMAGE_EXTENSIONS: readonly string[] = ['fit', 'fits', 'fts', 'xisf']
 
 // Order of the entries of a listing: by name, or by the time of their last modification; directories always come first.

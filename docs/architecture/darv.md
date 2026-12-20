@@ -4,7 +4,7 @@ Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 DARV, the drift alignment method of Robert Vice, measures polar misalignment from the drift between two star trails of one frame, exposed while the mount moves out in RA and back.
 The session lives in `api/src/darv.ts`, runs the toolkit's DARV runner (`core/src/observation/alignment/darv.runner.ts`) for each measurement, and analyzes the frame on a worker of its own (`api/src/darv.analysis.ts`).
-The web tool is a camera operation of the Images camera tabs (`web/src/images/DarvTool.tsx`, `web/src/camera/DarvPanel.tsx`), with an overlay of the trails it found.
+The web tool is a camera operation of the Capture camera tabs (`web/src/images/DarvTool.tsx`, `web/src/camera/DarvPanel.tsx`), with an overlay of the trails it found.
 
 ## Purpose
 

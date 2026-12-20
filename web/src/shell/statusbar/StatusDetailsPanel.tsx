@@ -8,7 +8,7 @@ import { useProfileConnections } from '../../connection/useProfileConnections'
 import { controlRuntime } from '../../equipment-control/control'
 import { DeviceLink } from '../../equipment-control/DeviceLink'
 import { EquipmentIcon } from '../../equipment-control/EquipmentList'
-import { type DeviceView, deviceState, openEquipmentSetup, roleDevice, roleStatus, summaryKey } from '../../equipment/equipment'
+import { type DeviceView, openEquipmentSetup, roleDevice, roleStatus, summaryKey } from '../../equipment/equipment'
 import { equipmentOf, inventoryState } from '../../equipment/inventory'
 import { type EquipmentRole, ROLE_GROUPS, ROLES } from '../../equipment/roles'
 import { useActiveServerIds, useClosedEquipment, useRoleDevice, useWatchedDevices } from '../../equipment/useEquipment'
@@ -26,7 +26,7 @@ import { Icon } from '../../ui/Icon'
 import { LinkButton } from '../../ui/LinkButton'
 import { SectionHeading } from '../../ui/SectionHeading'
 import { useNow } from '../../useNow'
-import { navigate, routeState } from '../route'
+import { navigate, routeState, toolRoute } from '../route'
 import { astronomicalClockRuntime, clockApproximate, clockFreshness, clockReadingText, liveClock } from './astronomicalclock'
 import { useMonotonicNow } from './AstronomicalClockChip'
 import { type PanelPlacement, panelStyle, useBarPopover } from './popover'
@@ -168,13 +168,13 @@ function StatusDetailsPanel({ ref, placement, warnings, onClose }: StatusDetails
 
 	// Opens the Meridian Flip Monitor tool.
 	function openMeridianFlip() {
-		navigate(routeState, { workspace: 'tools', tool: 'meridian-flip' })
+		navigate(routeState, toolRoute('meridian-flip'))
 		onClose()
 	}
 
 	// Opens the Mount Remote Control tool.
 	function openRemoteControl() {
-		navigate(routeState, { workspace: 'tools', tool: 'mount-remote-control' })
+		navigate(routeState, toolRoute('mount-remote-control'))
 		onClose()
 	}
 
@@ -337,7 +337,7 @@ function EquipmentSection({ devices, online, onNavigate, capture }: EquipmentSec
 
 	// Opens the Equipment Setup of the profile.
 	function openSetup() {
-		openEquipmentSetup(deviceState)
+		openEquipmentSetup()
 		onNavigate()
 	}
 
@@ -526,13 +526,13 @@ function Row({ label, children, tone, actions }: RowProps) {
 }
 
 interface OpenButtonProps {
-	// Text of the link; "Open in Images" by default.
+	// Text of the link; "Open in Capture" by default.
 	readonly label?: string
 	// Opens what the row is about.
 	readonly onClick: () => void
 }
 
-// Link opening what a row is about: the camera tab of a session in Images, or a tool.
-function OpenButton({ label = 'Open in Images', onClick }: OpenButtonProps) {
+// Link opening what a row is about: the camera tab of a session in Capture, or a tool.
+function OpenButton({ label = 'Open in Capture', onClick }: OpenButtonProps) {
 	return <LinkButton onClick={onClick}>{label}</LinkButton>
 }

@@ -32,7 +32,7 @@ Nebulosa is an integrated astronomical imaging application. It replaces the chai
 
 ## Capabilities and Constraints
 
-- Workspaces: Images (documents and camera tabs, with image tools and camera operations), Sky (planetarium, search, inspectors, framing), and Tools (standalone tools). Pages outside the navigation rail: Equipment Control, Settings, About.
+- Destinations of the navigation rail, in the order of a night: Sky (planetarium, search, inspectors), Planner (targets, framing, weather), Sequencer (plans and their runs), Equipment (the readiness of the rig, the manual control of its devices, its setup, and the tools of the observatory), Tonight (the console of the night, where the application opens), Capture (a tab for each camera, with its frames and its camera operations), Darkroom (nights, campaigns, calibration, stacking, and the image files with the image tools), and Tools (standalone tools). Pages outside the rail groups: Settings, About.
 - The full inventory and its status (Implemented, Partial, Integration Required, Planned) is [docs/architecture/capability-inventory.md](docs/architecture/capability-inventory.md). The next delivery is the Sequencer.
 - Terminology is fixed by the glossary of [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): connection, device, profile, equipment setup and role, Equipment Catalog, operation, reservation, session, image document, camera tab, lease.
 - The equipment setup is the absolute source of truth about the devices in use; no screen second-guesses it.

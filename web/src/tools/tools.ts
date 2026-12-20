@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react'
-import type { ToolId } from '../shell/route'
+import { ImageFiles } from '../images/CaptureWorkspace'
+import type { CatalogToolId, ToolId } from '../shell/route'
 import type { IconName } from '../ui/Icon'
 import { ArtificialSatellites } from './artificialsatellites/ArtificialSatellitesView'
 import { AstronomicalTimeConverter } from './astronomicaltime/AstronomicalTimeConverter'
@@ -28,10 +29,11 @@ import { SaturnPlanner } from './saturn/SaturnPlannerView'
 import { SolarEclipseMap } from './solareclipse/SolarEclipseMap'
 import { SpiceKernelLibrary } from './spicekernels/SpiceKernelLibrary'
 
-// Static registry of the Tools workspace: standalone utilities that need neither a camera view nor an
-// image document. The contextual tools and camera operations of Images are not listed
-// here; they belong to the selectors of their workspaces. A tool opens at /tools/<id> in the Tools
-// workspace; a tool without a view is planned and cannot be opened. A tool backed by a server service,
+// Static registry of the standalone tools: utilities that need neither a camera view nor an
+// image document. The contextual tools and camera operations of the viewer are not listed
+// here; they belong to the selectors of their workspaces. A tool of the catalog opens at /tools/<id> in the Tools
+// workspace, and a tool Planner or Darkroom owns as a tab of that destination (WORKSPACE_TABS of the route module); a
+// tool without a view is planned and cannot be opened. A tool backed by a server service,
 // such as the Alpaca Server, only shows and controls that service: closing its view never stops it.
 
 // Implementation state: openable, or planned and not openable.
@@ -324,6 +326,15 @@ export const TOOL_DEFINITIONS: Readonly<Record<ToolId, ToolDefinition>> = {
 		icon: 'stack',
 		view: ImageStacking,
 	},
+	'image-files': {
+		id: 'image-files',
+		label: 'Image Files',
+		summary: 'Opens and analyzes saved images.',
+		description: 'Opens FITS and XISF images of the server in the viewer, with the image tools: inspection, plate solving, star and streak detection, and annotation.',
+		keywords: ['open image', 'FITS', 'XISF', 'file', 'viewer', 'inspect', 'histogram', 'statistics', 'plate solve', 'star detection', 'star profile', 'streak', 'annotation', 'stretch', 'debayer', 'save'],
+		icon: 'images',
+		view: ImageFiles,
+	},
 	'mount-remote-control': {
 		id: 'mount-remote-control',
 		label: 'Mount Remote Control',
@@ -393,23 +404,20 @@ export function toolStatus(tool: Pick<ToolDefinition, 'view'>): ToolStatus {
 	return tool.view ? 'available' : 'planned'
 }
 
-// Group of the catalog: tools that serve one moment of a night, under one heading.
+// Group of the catalog: tools about one subject, under one heading.
 export interface ToolGroup {
 	// Heading of the group.
 	readonly label: string
 	// Tools of the group, in the order shown.
-	readonly tools: readonly ToolId[]
+	readonly tools: readonly CatalogToolId[]
 }
 
-// Groups of the catalog in the order of a night: planning it, running the rig, working the frames, and the references
-// used at any time. Every tool is in exactly one group.
+// Groups of the catalog, by subject: the bodies of the Solar System, what happens in the sky, and the references used
+// at any time.
+// Every tool of the catalog is in exactly one group; the tools Planner, Darkroom, and Equipment own are in none.
 export const TOOL_GROUPS: readonly ToolGroup[] = [
-	{
-		label: 'Planning',
-		tools: ['astro-weather', 'observing-planner', 'framing', 'planetary-events', 'meteor-showers', 'jupiter-observing-planner', 'saturn-observing-planner', 'planet-observing-planner', 'artificial-satellites', 'close-approaches', 'minor-bodies', 'solar-eclipse-map', 'lunar-eclipse-map'],
-	},
-	{ label: 'Rig & Observatory', tools: ['safety', 'meridian-flip', 'mount-remote-control', 'mount-pointing-model', 'observatory-cameras', 'alpaca-server'] },
-	{ label: 'Frames', tools: ['night-report', 'campaigns', 'calibration-library', 'image-stacking'] },
+	{ label: 'Solar System', tools: ['jupiter-observing-planner', 'saturn-observing-planner', 'planet-observing-planner', 'minor-bodies', 'close-approaches'] },
+	{ label: 'Sky Events', tools: ['planetary-events', 'meteor-showers', 'solar-eclipse-map', 'lunar-eclipse-map', 'artificial-satellites'] },
 	{ label: 'Reference', tools: ['calculator', 'astronomical-time-converter', 'orbital-mechanics-explorer', 'spice-kernel-library'] },
 ]
 

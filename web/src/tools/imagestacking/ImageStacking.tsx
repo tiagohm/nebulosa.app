@@ -6,6 +6,7 @@ import { FileExplorerModal } from '../../files/FileExplorerModal'
 import { IMAGE_EXTENSIONS } from '../../files/files'
 import { formatByteSize, formatCount, formatDuration, formatExposureTime, formatPixelLength, formatSentence, formatTemperature, formatZonedDateTime, MISSING } from '../../format'
 import { imagesState, openImage } from '../../images/images'
+import { openInFiles } from '../../images/opencameratool'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { activeProfile, profileState, setLastStackingDirectory } from '../../profile/profile'
 import { CollapsibleSection, LoadingSection } from '../../shell/CollapsibleSection'
@@ -27,7 +28,7 @@ import { StatusBadge } from '../../ui/StatusBadge'
 import { Cell, Row, Table } from '../../ui/Table'
 import { TextInput } from '../../ui/TextInput'
 import { EVIDENCE_LABELS, exposureText, settingsText, SOURCE_STATUS_LABELS, SOURCE_STATUS_TONES } from '../calibrationlibrary/library'
-import { EvidencedReadout, openInImages } from '../calibrationlibrary/parts'
+import { EvidencedReadout } from '../calibrationlibrary/parts'
 import { CompositionView } from './Composition'
 import { ALL_CANDIDATES, candidateChecked, candidateText, candidateUsable, committedCounts, type ImportSelection, isStackingSection, metricText, NO_CANDIDATES, registrationText, ROLE_LABELS, type StackingSection, stepStates, withCandidate } from './format'
 import { IntegrationView } from './Integration'
@@ -80,10 +81,10 @@ const STATUS_OPTIONS = ['all', 'available', 'missing', 'changed', 'corrupt'] as 
 export function ImageStacking() {
 	const runtime = useSnapshot(imageStackingRuntime)
 	const route = useSnapshot(routeState).route
-	const linked = route.workspace === 'tools' ? route.project : undefined
+	const linked = route.workspace === 'darkroom' ? route.project : undefined
 	const projects = runtime.snapshot?.projects ?? []
 	const projectId = linked ?? projects[0]?.projectId
-	const section: StackingSection = route.workspace === 'tools' && isStackingSection(route.stackingStep) ? route.stackingStep : 'frames'
+	const section: StackingSection = route.workspace === 'darkroom' && isStackingSection(route.stackingStep) ? route.stackingStep : 'frames'
 	const [group, setGroup] = useState<GroupFilter>({ all: true })
 	const [role, setRole] = useState<(typeof ROLE_OPTIONS)[number]>('all')
 	const [status, setStatus] = useState<(typeof STATUS_OPTIONS)[number]>('all')
@@ -143,14 +144,14 @@ export function ImageStacking() {
 		setGroup({ all: true })
 		setQualityGroup(undefined)
 		setPage(0)
-		navigate(routeState, next === undefined ? { workspace: 'tools', tool: 'image-stacking' } : { workspace: 'tools', tool: 'image-stacking', project: next })
+		navigate(routeState, next === undefined ? { workspace: 'darkroom', tool: 'image-stacking' } : { workspace: 'darkroom', tool: 'image-stacking', project: next })
 	}
 
 	// Shows a step of the project, its first page.
 	function showStep(step: StackingSection) {
 		if (projectId === undefined) return
 		setPage(0)
-		navigate(routeState, { workspace: 'tools', tool: 'image-stacking', project: projectId, ...(step !== 'frames' && { stackingStep: step }) })
+		navigate(routeState, { workspace: 'darkroom', tool: 'image-stacking', project: projectId, ...(step !== 'frames' && { stackingStep: step }) })
 	}
 
 	// Lists the frames of one filter group, or of every group.
@@ -180,7 +181,7 @@ export function ImageStacking() {
 	const actions = projectId !== undefined && <Button onClick={() => setImporting(true)}>Import Frames</Button>
 
 	return (
-		<WorkspaceLayout workspace="tools" title="Image Stacking" actions={actions} panelState={panelState} panel={panel ? { title: 'Frame', content: panel } : undefined}>
+		<WorkspaceLayout workspace="darkroom" title="Image Stacking" actions={actions} panelState={panelState} panel={panel ? { title: 'Frame', content: panel } : undefined}>
 			<div className="flex h-full flex-col gap-3 overflow-y-auto bg-base-000 p-3">
 				{runtime.errors.refresh && <Notice error>{formatSentence(runtime.errors.refresh)}</Notice>}
 				{projects.length === 0 && runtime.snapshot && <EmptyState title="No projects" description="A project holds the light frames of one target, saved on this server, grouped by filter." action={<Button onClick={() => setCreating(true)}>New Project</Button>} />}
@@ -433,7 +434,7 @@ function FramesView({ selected, onSelect, onImport }: { readonly selected?: stri
 	)
 }
 
-// Frame, how each value is known, what an operator may declare about it, and its removal from the project; Open in Images
+// Frame, how each value is known, what an operator may declare about it, and its removal from the project; Open in Files
 // is declared to the panel's header.
 function FramePanel({ onRemoved }: { readonly onRemoved: () => void }) {
 	const timeZone = useActiveTimeZone()
@@ -463,7 +464,7 @@ function FramePanel({ onRemoved }: { readonly onRemoved: () => void }) {
 				<DataRow label="Path">
 					<span className="break-all">{frame.path}</span>
 				</DataRow>
-				<PanelActions actions={[{ id: 'images', icon: 'images', label: 'Open in Images', disabled: frame.status === 'missing', reason: 'its file is missing', onClick: () => openInImages(frame.path) }]} />
+				<PanelActions actions={[{ id: 'images', icon: 'images', label: 'Open in Files', disabled: frame.status === 'missing', reason: 'its file is missing', onClick: () => openInFiles(frame.path) }]} />
 				<Actions>
 					<ConfirmButton title="Remove this frame?" message="The frame leaves this project. Its file stays where it is and can be imported again." confirmLabel="Remove" disabled={pending[`frame:${frame.sourceId}`] === true} onConfirm={() => void remove(frame.sourceId)}>
 						Remove

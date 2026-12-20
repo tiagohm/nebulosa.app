@@ -18,12 +18,14 @@ import type { AutoFocusSettings, CameraIdentity } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { panelActionReason } from '../shell/panelActionLayout'
 import { PanelActions } from '../shell/PanelActions'
+import { PanelGroupHeading, PanelState, type PanelStateTone } from '../shell/PanelAnatomy'
 import { CameraStarDetectionSection } from '../stars/CameraStarDetectionSection'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
 import { Readout } from '../ui/Readout'
+import { ReadoutGrid } from '../ui/ReadoutGrid'
 import { Select } from '../ui/Select'
 import { useNow } from '../useNow'
 import {
@@ -54,17 +56,17 @@ import { type ExposureUnit, ExposureTimeInput } from './ExposureTimeInput'
 import { calibrationRunning, focusOffsetCalibrationRuntime } from './focusoffsetcalibration'
 import { FocusOffsetCalibrationSection } from './FocusOffsetCalibrationSection'
 import { FrameProgress } from './FrameProgress'
-import { SessionStateText } from './SessionStateText'
 
-// Contextual panel sections of Auto Focus, a camera operation of the Images camera tabs. The session comes first: the
-// state of the running or last session, with the focuser position it reached as the one Readout of the panel, how it
-// ended and where it left the focuser, and why a run cannot start; its Start and Stop commands are the first action of
-// the panel's header. Then the routine the
-// server's runner follows (fitting, step size, positions per side, the sweep it plans from where the focuser stands,
-// and the advanced settings collapsed), and, collapsed with their summaries, the equipment it uses, each device linked
-// to Equipment Control, and the two sections it only mirrors: the frames are taken with the exposure time of this form
+// Contextual panel sections of Auto Focus, a camera operation of the Capture camera tabs, in the order of every
+// operation panel (PanelAnatomy). The state of the session in one line; then Run: the running or last session, with the
+// focuser position it reached, how it ended and where it left the focuser, and why a run cannot start, its Start and
+// Stop commands being the first action of the panel's header, and what changes at every use, the step size, the
+// positions per side with the sweep they plan from where the focuser stands, and the filter it focuses through. Then,
+// under Settings and collapsed with their summaries, the rest of the routine the server's runner follows (fitting and
+// the advanced settings), the focus offsets, the history, the two sections it only mirrors, and the equipment it uses
+// last, each device linked to Equipment Control. The two mirrored sections: the frames are taken with the exposure time of this form
 // and the camera settings of the focus frames (Camera Acquisition's, with the fields the role overrides), and measured with the profile's star detection
-// request, edited in Images → Star Detection. The camera is the panel's target and the focuser the one associated with
+// request, edited in the viewer → Star Detection. The camera is the panel's target and the focuser the one associated with
 // it; a camera without a focuser says how to associate one. The filter wheel of the setup, when assigned, is held by the
 // session and moved only to focus through a focus filter, changing to it and back with the focus offsets of the Equipment
 // Setup; the Focus Offsets section measures those offsets with Auto Focus (FocusOffsetCalibrationSection).
@@ -165,10 +167,20 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 	]
 	const focusFilterValue = settings.focusFilter === undefined ? FILTER_IN_PLACE : String(settings.focusFilter)
 	const direction = settings.reversed ? 'inward' : 'outward'
+	// State of the session in one line: its step while it runs, why a run cannot start, or how the last one ended.
+	const state: { readonly tone: PanelStateTone; readonly text: string } =
+		running && session
+			? { tone: 'running', text: AUTO_FOCUS_STATE_LABELS[session.state] }
+			: blocker
+				? { tone: 'blocked', text: `Not ready: ${blocker}` }
+				: session
+					? { tone: session.state === 'failed' ? 'failed' : session.state === 'completed' ? 'done' : 'idle', text: `Idle · last run: ${AUTO_FOCUS_STATE_LABELS[session.state]}` }
+					: { tone: 'idle', text: 'Idle' }
 
 	return (
 		<>
-			<CollapsibleSection id="images.auto-focus.current-session" title={running ? 'Current Session' : session ? 'Last Session' : 'Session'} summary={session && autoFocusSummaryText(session)}>
+			<PanelState tone={state.tone}>{state.text}</PanelState>
+			<CollapsibleSection id="images.auto-focus.current-session" title="Run" summary={session && autoFocusSummaryText(session)}>
 				{session && <SessionState session={session} position={position} moving={focuserState?.moving} />}
 				<PanelActions
 					actions={[
@@ -191,9 +203,6 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 				{!running && !focuserDevice && <EquipmentSetupButton />}
 				{running && <Notice>{session!.request.restoreOnStop ? 'A stop moves the focuser back to the start position; a second stop leaves it where it stands.' : 'A stop leaves the focuser where it stands.'}</Notice>}
 				{error && <Notice error>{formatSentence(error)}</Notice>}
-			</CollapsibleSection>
-			<CollapsibleSection id="images.auto-focus.algorithm" summary={`${FITTING_MODE_LABELS[settings.fittingMode]} · ${stepSize} steps`} title="Algorithm">
-				<Select label="Curve fitting" options={FITTING_MODES} value={settings.fittingMode} format={(mode) => FITTING_MODE_LABELS[mode]} disabled={locked} onChange={(fittingMode) => update({ fittingMode })} />
 				<NumberInput label="Step size" value={stepSize} min={1} max={focuserState?.connected ? Math.max(1, focuserState.position.max - focuserState.position.min) : undefined} suffix="steps" disabled={locked} onChange={(value) => update({ stepSize: value })} />
 				<NumberInput label="Positions per side" value={settings.initialOffsetSteps} min={1} max={50} disabled={locked} onChange={(initialOffsetSteps) => update({ initialOffsetSteps })} />
 				<Notice>
@@ -201,11 +210,6 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 						? `The sweep runs from ${sweep.far} to ${sweep.near} steps, then extends until both sides of the minimum have ${settings.initialOffsetSteps} positions.`
 						: `The sweep starts ${settings.initialOffsetSteps * stepSize} steps ${direction} of the focuser and extends until both sides of the minimum have ${settings.initialOffsetSteps} positions.`}
 				</Notice>
-				<Checkbox label="Return to the start position when stopped" checked={settings.restoreOnStop} disabled={locked} onChange={(restoreOnStop) => update({ restoreOnStop })} />
-				<Checkbox label="Start at the last focus" checked={settings.startAtLastFocus === true} disabled={locked} onChange={(startAtLastFocus) => update({ startAtLastFocus })} />
-				{settings.startAtLastFocus && (
-					<Notice>The focuser first moves to the best focus of the newest run of the History through the same filter{compensation?.coefficient ? ', corrected to the present temperature by the coefficient of the Temperature compensation relation' : ''}, and the sweep runs around it.</Notice>
-				)}
 				{wheel.device && (
 					<>
 						<Select
@@ -220,22 +224,24 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 					</>
 				)}
 			</CollapsibleSection>
+			<PanelGroupHeading>Settings</PanelGroupHeading>
+			<CollapsibleSection id="images.auto-focus.algorithm" summary={FITTING_MODE_LABELS[settings.fittingMode]} title="Algorithm" defaultOpen={false}>
+				<Select label="Curve fitting" options={FITTING_MODES} value={settings.fittingMode} format={(mode) => FITTING_MODE_LABELS[mode]} disabled={locked} onChange={(fittingMode) => update({ fittingMode })} />
+				<Checkbox label="Return to the start position when stopped" checked={settings.restoreOnStop} disabled={locked} onChange={(restoreOnStop) => update({ restoreOnStop })} />
+				<Checkbox label="Start at the last focus" checked={settings.startAtLastFocus === true} disabled={locked} onChange={(startAtLastFocus) => update({ startAtLastFocus })} />
+				{settings.startAtLastFocus && (
+					<Notice>The focuser first moves to the best focus of the newest run of the History through the same filter{compensation?.coefficient ? ', corrected to the present temperature by the coefficient of the Temperature compensation relation' : ''}, and the sweep runs around it.</Notice>
+				)}
+			</CollapsibleSection>
 			<CollapsibleSection id="images.auto-focus.advanced-settings" title="Advanced Settings" defaultOpen={false}>
 				<Checkbox label="Start the sweep inward" checked={settings.reversed} disabled={locked} onChange={(reversed) => update({ reversed })} />
 				<NumberInput label="Settle time" value={settings.settleDelay} min={0} max={600} step={0.1} suffix="s" disabled={locked} onChange={(settleDelay) => update({ settleDelay })} />
 				<NumberInput label="Measurement timeout" value={settings.measureTimeout} min={1} max={3600} suffix="s" disabled={locked} onChange={(measureTimeout) => update({ measureTimeout })} />
 				<NumberInput label="Max RMSD / HFD" value={settings.rmsdThreshold} min={0} max={10} step={0.01} disabled={locked} onChange={(rmsdThreshold) => update({ rmsdThreshold })} />
-				<Notice>A fitted curve whose error exceeds this fraction of its best HFD is rejected; 0 accepts any fit. Backlash is compensated as saved for the focuser in Equipment Control.</Notice>
+				<Notice>A fitted curve whose error exceeds this fraction of its best HFD is rejected; 0 accepts any fit. Backlash is compensated as saved for the focuser in Equipment.</Notice>
 			</CollapsibleSection>
 			<FocusOffsetCalibrationSection device={device} wheel={wheelSlots} request={request(false)} blocker={baseBlocker} focusing={running} />
 			<AutoFocusHistorySection focuserId={focuserDevice?.equipmentId} />
-			<CollapsibleSection id="images.auto-focus.equipment" title="Equipment" summary={focuserDevice?.name ?? 'No focuser'} defaultOpen={false}>
-				<EquipmentList>
-					<EquipmentItem kind="CAMERA" device={device} />
-					<EquipmentItem kind="FOCUSER" device={focuserDevice} />
-					{wheel.device && <EquipmentItem kind="FILTER_WHEEL" device={wheel.device} />}
-				</EquipmentList>
-			</CollapsibleSection>
 			<CameraAcquisitionSection
 				role={{ role: 'focus', camera: identity, disabled: locked }}
 				id="images.auto-focus.acquisition"
@@ -247,7 +253,7 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 				description={
 					<>
 						Frames are LIGHT, taken with the camera settings of the focus frames.
-						{wheel.device && ` Filter: ${filter ?? 'not reported'}. ${settings.focusFilter === undefined ? 'The Auto Focus measures through the current filter and never changes it.' : 'The Auto Focus measures through the focus filter of Algorithm.'}`}
+						{wheel.device && ` Filter: ${filter ?? 'not reported'}. ${settings.focusFilter === undefined ? 'The Auto Focus measures through the current filter and never changes it.' : 'The Auto Focus measures through the focus filter of Run.'}`}
 					</>
 				}
 			>
@@ -278,6 +284,13 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 				{wheelSlots && <Notice>{`The next session exposes ${formatExposureTime(focusExposure)} through ${filterSlotName(wheelSlots, settings.focusFilter ?? wheelSlots.position)}; a filter without its own exposure takes the one above.`}</Notice>}
 			</CameraAcquisitionSection>
 			<CameraStarDetectionSection id="images.auto-focus.star-detection" device={device} defaultOpen={false} description={(detector) => <>Each frame is measured by the median HFD of its accepted stars with the Star Detection settings ({detector} detector). Frames are kept in memory only.</>} />
+			<CollapsibleSection id="images.auto-focus.equipment" title="Equipment" summary={focuserDevice?.name ?? 'No focuser'} defaultOpen={false}>
+				<EquipmentList>
+					<EquipmentItem kind="CAMERA" device={device} />
+					<EquipmentItem kind="FOCUSER" device={focuserDevice} />
+					{wheel.device && <EquipmentItem kind="FILTER_WHEEL" device={wheel.device} />}
+				</EquipmentList>
+			</CollapsibleSection>
 		</>
 	)
 }
@@ -303,7 +316,7 @@ function lastFocusText(lastFocus: AutoFocusLastFocus) {
 	}
 }
 
-// State of the running or last session: its step and, as the panel's Readout, the focuser position while it runs or
+// State of the running or last session, under the state line of the panel: the focuser position while it runs or
 // the best focus it reached, with the HFD verified there; a session that did not complete says why and where it left
 // the focuser. Then the start position, the samples, the best focus the curve estimated, and the times.
 function SessionState({ session, position, moving }: SessionStateProps) {
@@ -323,20 +336,17 @@ function SessionState({ session, position, moving }: SessionStateProps) {
 
 	return (
 		<>
-			<SessionStateText failed={failed} succeeded={completed}>
-				{AUTO_FOCUS_STATE_LABELS[session.state]}
-			</SessionStateText>
 			{(session.state === 'exposing' || session.state === 'verifying') && <FrameProgress exposure={session.exposure} />}
 			{running && <Readout caption={`Focuser position${moving ? `, moving${session.target === undefined ? '' : ` to ${session.target} steps`}` : ''}`}>{position === undefined ? MISSING : `${position} steps`}</Readout>}
 			{completed && session.finalPosition !== undefined && (
-				<div className="grid grid-cols-2 gap-x-3 gap-y-2">
+				<ReadoutGrid>
 					<Readout label="Best focus" caption={session.verification === 'measured' && session.verifiedHfd !== undefined ? 'Verified there' : `${VERIFICATION_LABELS[session.verification]}.`}>{`${session.finalPosition} steps`}</Readout>
 					<Readout label="HFD" caption={session.verification === 'measured' && session.verifiedHfd !== undefined ? 'Measured at the best focus' : 'Estimated by the curve'}>
 						{formatPixelLength(session.verification === 'measured' && session.verifiedHfd !== undefined ? session.verifiedHfd : estimatedHfd)}
 					</Readout>
 					{session.temperature !== undefined && <Readout label="Temperature">{formatTemperature(session.temperature)}</Readout>}
 					<Readout label="Samples">{session.measurementCount}</Readout>
-				</div>
+				</ReadoutGrid>
 			)}
 			{failed && <Notice error>{autoFocusFailureText(session)}</Notice>}
 			{remedy && <Notice>{remedy}</Notice>}

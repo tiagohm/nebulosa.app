@@ -9,7 +9,7 @@ import { STRATEGY_LABELS } from './platesolving'
 
 // Plate Solving section of the panels of the camera operations that solve frames, as Star Detection is for those that
 // detect stars: it says how the operation solves each frame with the camera's plate solving settings, which are edited
-// only in Images → Plate Solver, so this section has no controls of its own; Open Plate Solving, an action of the panel's
+// only in the viewer → Plate Solver, so this section has no controls of its own; Open Plate Solving, an action of the panel's
 // header, opens that tool on the same camera tab, which commands nothing.
 
 interface CameraPlateSolvingSectionProps {

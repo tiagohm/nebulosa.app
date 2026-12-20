@@ -1,4 +1,4 @@
-import type { CampaignEntry, CameraCapabilities, CameraRange, SequencerBlock, SequencerDither, SequencerNightWindows, SequencerOrdering, SequencerPlan, SequencerPolicies, SequencerSettings, SequencerTarget, SequencerTargetNight } from 'api'
+import type { CampaignEntry, CameraCapabilities, CameraRange, SequencerBlock, SequencerDither, SequencerNightWindows, SequencerOrdering, SequencerPlan, SequencerPlanDetail, SequencerPolicies, SequencerSettings, SequencerTarget, SequencerTargetNight } from 'api'
 import { cn } from 'cn'
 import { DEG2RAD, RAD2DEG } from 'nebulosa/src/core/constants'
 import { formatDEC, formatRA } from 'nebulosa/src/math/units/angle'
@@ -54,10 +54,18 @@ import {
 	updateBlock,
 	updateTarget,
 } from './plan'
+import { PlanNight } from './PlanNight'
 import { formatNightDuration, loadDraftWindows } from './sequencer'
 import type { DitherKind } from './settings'
 import { ToolSettings } from './ToolSettings'
 
+// The editor shows one tab of the plan at a time, chosen by its caller. Targets: the list of the targets under the night
+// drawn as a timeline, beside the detail of the chosen one, which leads with its blocks, then its arrival steps and its
+// window; where the editor is too narrow for both, the list, and the detail in its place once a target is chosen. Night:
+// what the night does at its start and at its end, beside what a run of the plan as last saved would do tonight.
+// Settings: the name and notes of the plan, the settings of the tools, and the policies of the run, in two columns where
+// there is room. What follows describes the parts those tabs hold.
+//
 // Editor of a plan of the Sequencer, in the order of the night and then by tool: its name and notes; what the night does
 // at its start, one step per line in the order a run takes them, the cooling temperature beside its switch; its targets
 // on the night drawn as a timeline, each with its window tonight (computed for the draft once it changed), the stretch a
@@ -87,7 +95,11 @@ const FAILURES = ['nextTarget', 'endNight'] as const satisfies SequencerPolicies
 // Words of each policy after a failed target.
 const FAILURE_LABELS: Readonly<Record<SequencerPolicies['onTargetFailure'], string>> = { nextTarget: 'Go to the next target', endNight: 'End the night' }
 
-// Narrowest width of the editor's content at which the blocks of a target are a table, in CSS pixels: the widths of its
+// Width of the editor below which the list of targets and the detail of the chosen one are shown one at a time, in CSS
+// pixels.
+const NARROW_EDITOR_PX = 768
+
+// Narrowest width of the detail of a target at which its blocks are a table, in CSS pixels: the widths of its
 // columns, stepper fields included, at 14 px to the rem, with the room of its frame; without the Batch column of a
 // sequential target, narrower.
 const BLOCK_TABLE_WIDTH = { withBatch: 1230, withoutBatch: 1120 } as const
@@ -121,9 +133,18 @@ export interface PlanCamera {
 	readonly formats?: CameraCapabilities['frameFormats']
 }
 
+// Tab of the editor: the targets of the plan, its start and end, or its settings.
+export type PlanEditorTab = 'targets' | 'night' | 'settings'
+
 interface PlanEditorProps {
+	// Tab shown.
+	readonly tab: PlanEditorTab
 	// Draft of the plan.
 	readonly plan: SequencerPlan
+	// Plan as last saved, whose night the Night tab tells; absent until it is read.
+	readonly detail?: SequencerPlanDetail
+	// Whether an edit of the draft is not saved yet, so the night told is that of the plan as last saved.
+	readonly saving?: boolean
 	// Receives the draft changed.
 	readonly onChange: (plan: SequencerPlan) => void
 	// Windows of the targets of the draft tonight at the active site, when known.
@@ -152,22 +173,27 @@ interface PlanEditorProps {
 }
 
 // Editor of a plan.
-export function PlanEditor({ plan, onChange, windows, windowsPending = false, windowsFailed = false, filters, camera, focus, running = false, profileName, onCopySettings, profileSettings, ditherVariants }: PlanEditorProps) {
+export function PlanEditor({ tab, plan, detail, saving = false, onChange, windows, windowsPending = false, windowsFailed = false, filters, camera, focus, running = false, profileName, onCopySettings, profileSettings, ditherVariants }: PlanEditorProps) {
 	const [selected, setSelected] = useState<string | undefined>(plan.targets[0]?.id)
 	const [marked, setMarked] = useState<PlanField>()
 	const [adding, setAdding] = useState(false)
 	const target = plan.targets.find((each) => each.id === selected) ?? plan.targets[0]
-	const detailRef = useRef<HTMLDivElement>(null)
-	const startRef = useRef<HTMLDetailsElement>(null)
-	const endRef = useRef<HTMLDetailsElement>(null)
+	const startRef = useRef<HTMLElement>(null)
+	const endRef = useRef<HTMLElement>(null)
 	const ditherRef = useRef<HTMLDetailsElement>(null)
 	const [frame, width] = useFrameWidth()
+	// Width of the detail of the chosen target, which chooses between the table and the lines of its blocks.
+	const [pane, paneWidth] = useFrameWidth()
+	// Whether the detail of the chosen target is shown where the editor is too narrow for the list beside it.
+	const [detailOpen, setDetailOpen] = useState(false)
+	const narrow = width > 0 && width < NARROW_EDITOR_PX
+	const detailShown = detailOpen && target !== undefined
 	const zone = useActiveTimeZone()
 	const now = useNow(true, 60_000)
 	const { start, end, triggers, policies, settings } = plan
 	const { cooling, warming } = settings
 	const set = (patch: Partial<SequencerPlan['settings']>) => onChange({ ...plan, settings: { ...settings, ...patch } })
-	const sectionRefs: Readonly<Record<PlanSection, RefObject<HTMLDetailsElement | null>>> = { start: startRef, end: endRef, dither: ditherRef }
+	const sectionRefs: Readonly<Record<PlanSection, RefObject<HTMLElement | null>>> = { start: startRef, end: endRef, dither: ditherRef }
 	// What each section does, in a line, shown beside its heading while it is folded.
 	const startSummary = startStepsOf(plan).join(' · ') || 'Nothing before the first target'
 	// What the start opens or changes that the end leaves so, which the End says.
@@ -184,15 +210,14 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, wi
 	useEffect(() => {
 		if (!focus) return
 		if ('section' in focus) {
-			setSectionOpen(collapsibleSections, SECTION_IDS[focus.section], true)
+			if (focus.section === 'dither') setSectionOpen(collapsibleSections, SECTION_IDS[focus.section], true)
 			const ref = sectionRefs[focus.section]
 			requestAnimationFrame(() => ref.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
 			setMarked(focus.field)
 			return
 		}
-		setSectionOpen(collapsibleSections, 'sequencer.targets', true)
 		setSelected(focus.targetId)
-		requestAnimationFrame(() => detailRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+		setDetailOpen(true)
 	}, [focus?.at])
 
 	// A field outlined for a remedy stays so until the operator next presses a key or the pointer anywhere.
@@ -211,136 +236,172 @@ export function PlanEditor({ plan, onChange, windows, windowsPending = false, wi
 		}
 	}, [marked])
 
-	// Chooses a target to edit, bringing its detail into view when it is off the screen, such as below a long list.
+	// Chooses a target to edit, which shows its detail in place of the list where the editor is too narrow for both.
 	function choose(targetId: string) {
 		setSelected(targetId)
-		requestAnimationFrame(() => detailRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+		setDetailOpen(true)
+	}
+
+	const notice = running && (
+		<div className="flex-none border-b border-line-100 px-4 py-2">
+			<Notice warning>A run of this plan goes on from the version saved before it started; edits apply to the next run.</Notice>
+		</div>
+	)
+
+	if (tab === 'night') {
+		return (
+			<div className="flex min-h-0 flex-1 flex-col overflow-auto">
+				{notice}
+				<div className="grid flex-none grid-cols-1 xl:grid-cols-3">
+					<section ref={startRef} className="flex scroll-mt-2 flex-col gap-2 border-line-100 p-4 max-xl:border-b xl:border-r">
+						<SectionHeading as="h2">Start</SectionHeading>
+						<div className="flex flex-col gap-1.5">
+							<div className={cn('grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2 py-1', markClass(marked === 'wait'))}>
+								<NumberField
+									label="Wait for the Sun below"
+									suffix="°"
+									fallback={-12}
+									value={start.waitUntil?.sunBelow === undefined ? undefined : start.waitUntil.sunBelow * RAD2DEG}
+									min={-30}
+									max={0}
+									onChange={(value) => onChange({ ...plan, start: { ...start, waitUntil: { ...start.waitUntil, sunBelow: value === undefined ? undefined : value * DEG2RAD } } })}
+								/>
+								<LocalTimeInput label="Wait until, local time" value={start.waitUntil?.notBefore} onChange={(notBefore) => onChange({ ...plan, start: { ...start, waitUntil: { ...start.waitUntil, notBefore } } })} />
+							</div>
+							<StepRow field={start.cool && <NumberInput className="min-w-50" suffix="°C" value={cooling.target} min={-60} max={40} step={0.5} onChange={(target) => set({ cooling: { ...cooling, target } })} />}>
+								<Checkbox label="Cool the camera" checked={start.cool} onChange={(cool) => onChange({ ...plan, start: { ...start, cool } })} />
+							</StepRow>
+							<div className={markClass(marked === 'openDome')}>
+								<Checkbox label="Open the dome or roof" checked={start.openDome} onChange={(openDome) => onChange({ ...plan, start: { ...start, openDome } })} />
+							</div>
+							<div className={markClass(marked === 'unpark')}>
+								<Checkbox label="Unpark the mount" checked={start.unpark} onChange={(unpark) => onChange({ ...plan, start: { ...start, unpark } })} />
+							</div>
+							<Checkbox label="Slave the dome" checked={start.domeSlaving} onChange={(domeSlaving) => onChange({ ...plan, start: { ...start, domeSlaving } })} />
+							<Checkbox label="Open the cover" checked={start.openCover} onChange={(openCover) => onChange({ ...plan, start: { ...start, openCover } })} />
+							<Checkbox label="Compensate the focus for the temperature" checked={start.temperatureCompensation} onChange={(temperatureCompensation) => onChange({ ...plan, start: { ...start, temperatureCompensation } })} />
+						</div>
+					</section>
+					<section ref={endRef} className="flex scroll-mt-2 flex-col gap-2 border-line-100 p-4 max-xl:border-b xl:border-r">
+						<SectionHeading as="h2">End</SectionHeading>
+						<div className="flex flex-col gap-1.5">
+							<div className={markClass(marked === 'park')}>
+								<Checkbox label="Park the mount" checked={end.park} onChange={(park) => onChange({ ...plan, end: { ...end, park } })} />
+							</div>
+							<div className={markClass(marked === 'closeDome')}>
+								<Checkbox label="Close the dome or roof" checked={end.closeDome} onChange={(closeDome) => onChange({ ...plan, end: { ...end, closeDome } })} />
+							</div>
+							<Checkbox label="Take the matched flats" checked={end.matchedFlats} onChange={(matchedFlats) => onChange({ ...plan, end: { ...end, matchedFlats } })} />
+							<div className={markClass(marked === 'closeCover')}>
+								<Checkbox label="Close the cover" checked={end.closeCover} onChange={(closeCover) => onChange({ ...plan, end: { ...end, closeCover } })} />
+							</div>
+							<div className={markClass(marked === 'warm')}>
+								<StepRow field={end.warm && <NumberInput className="min-w-50" suffix="°C" value={warming.target} min={-20} max={40} step={0.5} onChange={(target) => set({ warming: { ...warming, target } })} />}>
+									<Checkbox label="Warm the camera" checked={end.warm} onChange={(warm) => onChange({ ...plan, end: { ...end, warm } })} />
+								</StepRow>
+							</div>
+						</div>
+						{end.matchedFlats && <Notice>Matched flats are taken after the dome closes, with the filters, binning, and settings of the lights of the run; the flat settings name {settings.flats.filters.length === 0 ? 'no filter' : settings.flats.filters.map((filter) => filter.filter).join(', ')}.</Notice>}
+					</section>
+					<section className="flex flex-col gap-2 p-4">{detail ? <PlanNight detail={detail} zone={zone} timeline heading={saving ? 'Tonight, as last saved' : 'Tonight'} /> : <p className="m-0 text-sm leading-5 text-ink-300">What a run would do tonight shows once the plan is saved.</p>}</section>
+				</div>
+			</div>
+		)
+	}
+
+	if (tab === 'settings') {
+		return (
+			<div className="flex min-h-0 flex-1 flex-col overflow-auto">
+				{notice}
+				<div className="xl:columns-2 xl:gap-0 xl:[column-rule:1px_solid_var(--color-line-100)] [&>*]:break-inside-avoid">
+					<CollapsibleSection id="sequencer.plan" title="Plan" heading="h2" summary={plan.name}>
+						<TextInput label="Name" value={plan.name} clearable={false} onChange={(e) => onChange({ ...plan, name: e.currentTarget.value })} onBlur={() => plan.name.trim() === '' && onChange({ ...plan, name: 'Untitled plan' })} />
+						<TextInput label="Notes" value={plan.notes ?? ''} onChange={(e) => onChange({ ...plan, notes: e.currentTarget.value || undefined })} />
+					</CollapsibleSection>
+					<ToolSettings plan={plan} onChange={onChange} filters={filters} camera={camera} ditherRef={ditherRef} profileName={profileName} onCopySettings={onCopySettings} profileSettings={profileSettings} ditherVariants={ditherVariants} />
+					<CollapsibleSection id="sequencer.policies" title="Policies" heading="h2" summary={policiesSummary} defaultOpen={false}>
+						<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
+							<Select label="When a target fails" options={FAILURES} value={policies.onTargetFailure} format={(value) => FAILURE_LABELS[value]} onChange={(onTargetFailure) => onChange({ ...plan, policies: { ...policies, onTargetFailure } })} />
+							<NumberInput label="Attempts per step" value={policies.stepAttempts} min={1} max={5} onChange={(stepAttempts) => onChange({ ...plan, policies: { ...policies, stepAttempts } })} />
+							<NumberInput label="Wait for a lost device" suffix="min" value={policies.deviceLossWaitMinutes} min={0} max={60} onChange={(deviceLossWaitMinutes) => onChange({ ...plan, policies: { ...policies, deviceLossWaitMinutes } })} />
+						</div>
+					</CollapsibleSection>
+				</div>
+			</div>
+		)
 	}
 
 	return (
-		<div ref={frame} className="flex min-h-0 flex-1 flex-col overflow-auto">
-			{running && (
-				<div className="flex-none border-b border-line-100 px-4 py-2">
-					<Notice warning>A run of this plan goes on from the version saved before it started; edits apply to the next run.</Notice>
-				</div>
-			)}
-			<CollapsibleSection id="sequencer.plan" title="Plan" heading="h2" summary={plan.name}>
-				<TextInput label="Name" value={plan.name} clearable={false} onChange={(e) => onChange({ ...plan, name: e.currentTarget.value })} onBlur={() => plan.name.trim() === '' && onChange({ ...plan, name: 'Untitled plan' })} />
-				<TextInput label="Notes" value={plan.notes ?? ''} onChange={(e) => onChange({ ...plan, notes: e.currentTarget.value || undefined })} />
-			</CollapsibleSection>
-
-			<CollapsibleSection ref={startRef} className="scroll-mt-2" id="sequencer.start" title="Start" heading="h2" summary={startSummary}>
-				<div className="flex flex-col gap-1.5">
-					<div className={cn('grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2 py-1', markClass(marked === 'wait'))}>
-						<NumberField
-							label="Wait for the Sun below"
-							suffix="°"
-							fallback={-12}
-							value={start.waitUntil?.sunBelow === undefined ? undefined : start.waitUntil.sunBelow * RAD2DEG}
-							min={-30}
-							max={0}
-							onChange={(value) => onChange({ ...plan, start: { ...start, waitUntil: { ...start.waitUntil, sunBelow: value === undefined ? undefined : value * DEG2RAD } } })}
-						/>
-						<LocalTimeInput label="Wait until, local time" value={start.waitUntil?.notBefore} onChange={(notBefore) => onChange({ ...plan, start: { ...start, waitUntil: { ...start.waitUntil, notBefore } } })} />
-					</div>
-					<StepRow field={start.cool && <NumberInput className="min-w-50" suffix="°C" value={cooling.target} min={-60} max={40} step={0.5} onChange={(target) => set({ cooling: { ...cooling, target } })} />}>
-						<Checkbox label="Cool the camera" checked={start.cool} onChange={(cool) => onChange({ ...plan, start: { ...start, cool } })} />
-					</StepRow>
-					<div className={markClass(marked === 'openDome')}>
-						<Checkbox label="Open the dome or roof" checked={start.openDome} onChange={(openDome) => onChange({ ...plan, start: { ...start, openDome } })} />
-					</div>
-					<div className={markClass(marked === 'unpark')}>
-						<Checkbox label="Unpark the mount" checked={start.unpark} onChange={(unpark) => onChange({ ...plan, start: { ...start, unpark } })} />
-					</div>
-					<Checkbox label="Slave the dome" checked={start.domeSlaving} onChange={(domeSlaving) => onChange({ ...plan, start: { ...start, domeSlaving } })} />
-					<Checkbox label="Open the cover" checked={start.openCover} onChange={(openCover) => onChange({ ...plan, start: { ...start, openCover } })} />
-					<Checkbox label="Compensate the focus for the temperature" checked={start.temperatureCompensation} onChange={(temperatureCompensation) => onChange({ ...plan, start: { ...start, temperatureCompensation } })} />
-				</div>
-			</CollapsibleSection>
-
-			<CollapsibleSection id="sequencer.targets" title="Targets" heading="h2" summary={plan.targets.length === 0 ? 'No target yet' : `${plan.targets.filter((each) => each.enabled).length} of ${plan.targets.length} enabled`}>
-				{windowsFailed && <Notice warning>The windows of the edited plan could not be computed: the timeline shows the last ones, dimmed, until the next edit asks again.</Notice>}
-				{windows && plan.targets.length > 0 && (
-					<NightTimeline
-						windows={windows}
-						lanes={plan.targets.map((each) => {
-							const night = windows.targets.find((entry) => entry.targetId === each.id)
-							const window = night?.window
-							return { id: each.id, name: each.name, window, scheduled: night?.scheduled, unreached: night !== undefined && window !== undefined && night.needed > 0 && !night.scheduled, pending: windowsPending, state: each.enabled ? 'planned' : 'off' }
-						})}
-						zone={zone}
-						now={now}
-						startAt={windows.startAt}
-						onSelect={choose}
-						chosen={target?.id}
-					/>
-				)}
-				<TargetList
-					plan={plan}
-					selected={target?.id}
-					onSelect={choose}
-					onChange={onChange}
-					windows={windows}
-					windowsPending={windowsPending}
-					windowsFailed={windowsFailed}
-					zone={zone}
-					adding={adding}
-					onAdding={setAdding}
-					camera={camera.defaults}
-					exposure={camera.exposure}
-					campaigns={campaigns}
-					onCreateCampaign={(each) => setupCampaigns.create(each.name, each, each.orientation && { orientation: each.orientation })}
-				/>
-				{target && (
-					<div ref={detailRef} className="scroll-mt-2">
-						<TargetDetail
-							key={target.id}
-							target={target}
-							onChange={(patch) => onChange(updateTarget(plan, target.id, patch))}
+		<div ref={frame} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+			{notice}
+			<div className="flex min-h-0 flex-1">
+				{(!narrow || !detailShown) && (
+					<div className={cn('flex min-h-0 flex-col gap-2 overflow-y-auto p-4', narrow ? 'flex-1' : 'w-72 flex-none border-r border-line-100')}>
+						<SectionHeading as="h2">Targets</SectionHeading>
+						{windowsFailed && <Notice warning>The windows of the edited plan could not be computed: the timeline shows the last ones, dimmed, until the next edit asks again.</Notice>}
+						{windows && plan.targets.length > 0 && (
+							<NightTimeline
+								windows={windows}
+								lanes={plan.targets.map((each) => {
+									const night = windows.targets.find((entry) => entry.targetId === each.id)
+									const window = night?.window
+									return { id: each.id, name: each.name, window, scheduled: night?.scheduled, unreached: night !== undefined && window !== undefined && night.needed > 0 && !night.scheduled, pending: windowsPending, state: each.enabled ? 'planned' : 'off' }
+								})}
+								zone={zone}
+								now={now}
+								startAt={windows.startAt}
+								onSelect={choose}
+								chosen={target?.id}
+							/>
+						)}
+						<TargetList
 							plan={plan}
-							onPlanChange={onChange}
-							searchable={!adding}
-							filters={filters}
-							camera={camera}
-							highlight={focus && 'targetId' in focus && focus.targetId === target.id ? focus.blockId : undefined}
-							width={width}
-							campaigns={matches[target.id]}
-							onCreateCampaign={() => setupCampaigns.create(target.name, target, target.orientation && { orientation: target.orientation })}
+							selected={target?.id}
+							onSelect={choose}
+							onChange={onChange}
+							windows={windows}
+							windowsPending={windowsPending}
+							windowsFailed={windowsFailed}
+							zone={zone}
+							adding={adding}
+							onAdding={setAdding}
+							camera={camera.defaults}
+							exposure={camera.exposure}
+							campaigns={campaigns}
+							onCreateCampaign={(each) => setupCampaigns.create(each.name, each, each.orientation && { orientation: each.orientation })}
 						/>
 					</div>
 				)}
-			</CollapsibleSection>
-
-			<CollapsibleSection ref={endRef} className="scroll-mt-2" id="sequencer.end" title="End" heading="h2" summary={endSummary}>
-				<div className="flex flex-col gap-1.5">
-					<div className={markClass(marked === 'park')}>
-						<Checkbox label="Park the mount" checked={end.park} onChange={(park) => onChange({ ...plan, end: { ...end, park } })} />
+				{(!narrow || detailShown) && (
+					<div ref={pane} className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto p-4">
+						{narrow && (
+							<div>
+								<Button variant="secondary" onClick={() => setDetailOpen(false)}>
+									Back to the targets
+								</Button>
+							</div>
+						)}
+						{target ? (
+							<TargetDetail
+								key={target.id}
+								target={target}
+								onChange={(patch) => onChange(updateTarget(plan, target.id, patch))}
+								plan={plan}
+								onPlanChange={onChange}
+								searchable={!adding}
+								filters={filters}
+								camera={camera}
+								highlight={focus && 'targetId' in focus && focus.targetId === target.id ? focus.blockId : undefined}
+								width={paneWidth}
+								campaigns={matches[target.id]}
+								onCreateCampaign={() => setupCampaigns.create(target.name, target, target.orientation && { orientation: target.orientation })}
+							/>
+						) : (
+							<p className="m-0 text-sm leading-5 text-ink-300">Add a target to give it blocks of exposures.</p>
+						)}
 					</div>
-					<div className={markClass(marked === 'closeDome')}>
-						<Checkbox label="Close the dome or roof" checked={end.closeDome} onChange={(closeDome) => onChange({ ...plan, end: { ...end, closeDome } })} />
-					</div>
-					<Checkbox label="Take the matched flats" checked={end.matchedFlats} onChange={(matchedFlats) => onChange({ ...plan, end: { ...end, matchedFlats } })} />
-					<div className={markClass(marked === 'closeCover')}>
-						<Checkbox label="Close the cover" checked={end.closeCover} onChange={(closeCover) => onChange({ ...plan, end: { ...end, closeCover } })} />
-					</div>
-					<div className={markClass(marked === 'warm')}>
-						<StepRow field={end.warm && <NumberInput className="min-w-50" suffix="°C" value={warming.target} min={-20} max={40} step={0.5} onChange={(target) => set({ warming: { ...warming, target } })} />}>
-							<Checkbox label="Warm the camera" checked={end.warm} onChange={(warm) => onChange({ ...plan, end: { ...end, warm } })} />
-						</StepRow>
-					</div>
-				</div>
-				{end.matchedFlats && <Notice>Matched flats are taken after the dome closes, with the filters, binning, and settings of the lights of the run; the flat settings name {settings.flats.filters.length === 0 ? 'no filter' : settings.flats.filters.map((filter) => filter.filter).join(', ')}.</Notice>}
-			</CollapsibleSection>
-
-			<ToolSettings plan={plan} onChange={onChange} filters={filters} camera={camera} ditherRef={ditherRef} profileName={profileName} onCopySettings={onCopySettings} profileSettings={profileSettings} ditherVariants={ditherVariants} />
-
-			<CollapsibleSection id="sequencer.policies" title="Policies" heading="h2" summary={policiesSummary} defaultOpen={false}>
-				<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
-					<Select label="When a target fails" options={FAILURES} value={policies.onTargetFailure} format={(value) => FAILURE_LABELS[value]} onChange={(onTargetFailure) => onChange({ ...plan, policies: { ...policies, onTargetFailure } })} />
-					<NumberInput label="Attempts per step" value={policies.stepAttempts} min={1} max={5} onChange={(stepAttempts) => onChange({ ...plan, policies: { ...policies, stepAttempts } })} />
-					<NumberInput label="Wait for a lost device" suffix="min" value={policies.deviceLossWaitMinutes} min={0} max={60} onChange={(deviceLossWaitMinutes) => onChange({ ...plan, policies: { ...policies, deviceLossWaitMinutes } })} />
-				</div>
-			</CollapsibleSection>
+				)}
+			</div>
 		</div>
 	)
 }
@@ -653,16 +714,17 @@ interface TargetDetailProps {
 	readonly onCreateCampaign: () => void
 }
 
-// Detail of a target under its name: its name, coordinates, and position angle, the coordinates applied as they are
-// typed so its window is computed again, or filled with the name by picking an object in the sky catalog under them; its
-// window, its arrival steps, and its blocks with their order mode and what it does.
+// Detail of the chosen target, beside the list: its name, coordinates, and position angle, the coordinates applied as
+// they are typed so its window is computed again, or filled with the name by picking an object in the sky catalog under
+// them; then its blocks first, with their order mode and what it does, since they are what is edited most, its arrival
+// steps, and its window.
 function TargetDetail({ target, onChange, plan, onPlanChange, filters, highlight, searchable, width, camera, campaigns, onCreateCampaign }: TargetDetailProps) {
 	const { window, onArrival } = target
 	const batched = target.ordering !== 'sequential'
 
 	return (
-		<div className="flex flex-col gap-2 border-t border-line-100 pt-3">
-			<SectionHeading>Chosen target</SectionHeading>
+		<div className="flex flex-col gap-2">
+			<SectionHeading as="h2">Target</SectionHeading>
 			<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
 				<TextInput label="Name" value={target.name} clearable={false} onChange={(e) => onChange({ name: e.currentTarget.value })} onBlur={() => target.name.trim() === '' && onChange({ name: 'Untitled target' })} />
 				<AngleInput label="RA (J2000)" value={target.rightAscension} hours live onChange={(rightAscension) => rightAscension !== undefined && onChange({ rightAscension })} />
@@ -680,6 +742,18 @@ function TargetDetail({ target, onChange, plan, onPlanChange, filters, highlight
 			</div>
 			{searchable && <CenterSearch label="Search the sky catalog" onPick={(center, name) => onChange({ name, rightAscension: center.rightAscension, declination: center.declination })} />}
 			<CampaignLine campaigns={campaigns} onCreate={onCreateCampaign} />
+			<SectionHeading className="pt-2">Blocks</SectionHeading>
+			<div className="flex flex-col gap-1">
+				<SegmentedControl label="Order mode" className="self-start" options={['sequential', 'roundRobin', 'balanced'] as const} value={target.ordering} format={(value) => ORDERING_LABELS[value]} onChange={(ordering) => onChange({ ordering })} />
+				{target.ordering !== 'sequential' && <Notice>{ORDERING_TEXT[target.ordering]}</Notice>}
+			</div>
+			<BlockList target={target} plan={plan} onPlanChange={onPlanChange} filters={filters} camera={camera} highlight={highlight} batched={batched} table={width >= (batched ? BLOCK_TABLE_WIDTH.withBatch : BLOCK_TABLE_WIDTH.withoutBatch)} />
+			<SectionHeading className="pt-2">On arrival</SectionHeading>
+			<div className="flex flex-wrap gap-x-4 gap-y-1">
+				<Checkbox label="Center" checked={onArrival.center} onChange={(center) => onChange({ onArrival: { ...onArrival, center } })} />
+				<Checkbox label="Start guiding" checked={onArrival.startGuiding} onChange={(startGuiding) => onChange({ onArrival: { ...onArrival, startGuiding } })} />
+				<Checkbox label="Auto Focus" checked={onArrival.autoFocus} onChange={(autoFocus) => onChange({ onArrival: { ...onArrival, autoFocus } })} />
+			</div>
 			<SectionHeading className="pt-2">Window</SectionHeading>
 			<div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
 				<NumberField label="Minimum altitude" suffix="°" fallback={30} value={window.minimumAltitude === undefined ? undefined : window.minimumAltitude * RAD2DEG} min={0} max={89} onChange={(value) => onChange({ window: { ...window, minimumAltitude: value === undefined ? undefined : value * DEG2RAD } })} />
@@ -696,18 +770,6 @@ function TargetDetail({ target, onChange, plan, onPlanChange, filters, highlight
 				<LocalTimeInput label="Not after" value={window.notAfter} onChange={(notAfter) => onChange({ window: { ...window, notAfter } })} />
 			</div>
 			<Checkbox label="Above the horizon profile of the site" checked={window.horizon} onChange={(horizon) => onChange({ window: { ...window, horizon } })} />
-			<SectionHeading className="pt-2">On arrival</SectionHeading>
-			<div className="flex flex-wrap gap-x-4 gap-y-1">
-				<Checkbox label="Center" checked={onArrival.center} onChange={(center) => onChange({ onArrival: { ...onArrival, center } })} />
-				<Checkbox label="Start guiding" checked={onArrival.startGuiding} onChange={(startGuiding) => onChange({ onArrival: { ...onArrival, startGuiding } })} />
-				<Checkbox label="Auto Focus" checked={onArrival.autoFocus} onChange={(autoFocus) => onChange({ onArrival: { ...onArrival, autoFocus } })} />
-			</div>
-			<SectionHeading className="pt-2">Blocks</SectionHeading>
-			<div className="flex flex-col gap-1">
-				<SegmentedControl label="Order mode" className="self-start" options={['sequential', 'roundRobin', 'balanced'] as const} value={target.ordering} format={(value) => ORDERING_LABELS[value]} onChange={(ordering) => onChange({ ordering })} />
-				{target.ordering !== 'sequential' && <Notice>{ORDERING_TEXT[target.ordering]}</Notice>}
-			</div>
-			<BlockList target={target} plan={plan} onPlanChange={onPlanChange} filters={filters} camera={camera} highlight={highlight} batched={batched} table={width >= (batched ? BLOCK_TABLE_WIDTH.withBatch : BLOCK_TABLE_WIDTH.withoutBatch)} />
 		</div>
 	)
 }
@@ -989,6 +1051,7 @@ function AngleInput({ label, value, hours = false, live = false, onChange }: Ang
 		<div className="flex min-w-0 flex-col gap-0.5">
 			<TextInput
 				label={label}
+				numeric
 				value={text}
 				invalid={invalid}
 				onChange={(e) => {

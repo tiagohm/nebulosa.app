@@ -41,6 +41,11 @@ import {
 	sessionOperationIds,
 	weatherChip,
 	wheelChip,
+	CHIP_ROLES,
+	CHIP_WORDS,
+	groupLeaders,
+	roleAbsent,
+	runPill,
 } from './selectors'
 
 function operation(operationId: string, kind: OperationKind, connectionId: string, deviceId: string, startedAt = 0, state: OperationRecord['state'] = 'running'): OperationRecord {
@@ -771,4 +776,45 @@ describe('interruption of an operation', () => {
 	test('a device of another connection is not stopped', () => {
 		expect(operationInterruption(operation('1', 'mount.slew', 'B', 'm1'), input({ mount: { m1: { connected: true, canAbort: true } } }))).toBeUndefined()
 	})
+})
+
+describe('groups of the chips', () => {
+	test('a hairline opens each group of the setup among the chips shown', () => {
+		expect([...groupLeaders(['MAIN_CAMERA', 'FILTER_WHEEL', 'FOCUSER', 'ROTATOR', 'MOUNT', 'GUIDE_CAMERA', 'DOME', 'COVER', 'FLAT_PANEL', 'WEATHER'])]).toEqual(['MAIN_CAMERA', 'MOUNT', 'DOME'])
+		// A chip left out hands the hairline to the next one of its group.
+		expect([...groupLeaders(['FOCUSER', 'GUIDE_CAMERA', 'WEATHER'])]).toEqual(['FOCUSER', 'GUIDE_CAMERA', 'WEATHER'])
+		expect([...groupLeaders(['DOME', 'COVER'])]).toEqual(['DOME'])
+		expect(groupLeaders([]).size).toBe(0)
+	})
+
+	test('every chip has a short word', () => {
+		for (const role of CHIP_ROLES) expect(CHIP_WORDS[role].length).toBeGreaterThan(0)
+		expect(new Set(Object.values(CHIP_WORDS)).size).toBe(CHIP_ROLES.length)
+	})
+})
+
+describe('run pill', () => {
+	const run = { planName: 'Autumn galaxies', state: 'running', phase: 'targets', step: { kind: 'capture', description: 'Exposing L 300 s', startedAt: 0 }, target: { targetId: 't1', name: 'M 42' }, block: { blockId: 'b1', filter: 'L', exposure: 300, binning: 1, acquired: 24, count: 40 } } as const
+
+	test('a single run names its target and the block it takes', () => {
+		expect(runPill([run])).toEqual({ text: 'Run · M 42 · L 300 s · 24/40', title: 'Sequencer: Autumn galaxies · Exposing L 300 s', tone: 'active' })
+		expect(runPill([{ ...run, block: { ...run.block, filter: undefined } }]).text).toBe('Run · M 42 · No filter 300 s · 24/40')
+	})
+
+	test('a run that waits, ends, or stops says so instead of its block', () => {
+		expect(runPill([{ ...run, step: { kind: 'wait', description: 'Waiting for M 42', startedAt: 0 } }])).toMatchObject({ text: 'Run · M 42 · Waiting', tone: 'neutral' })
+		expect(runPill([{ ...run, phase: 'ending' }])).toMatchObject({ text: 'Run · M 42 · Ending', tone: 'warning' })
+		expect(runPill([{ ...run, state: 'stopping' }])).toMatchObject({ text: 'Run · M 42 · Stopping', tone: 'warning' })
+		// Before its first target a run has neither a target nor a block.
+		expect(runPill([{ planName: 'Plan', state: 'running', phase: 'starting', step: undefined, target: undefined, block: undefined }]).text).toBe('Run · Running')
+	})
+
+	test('several runs are counted with the most urgent of what they do', () => {
+		expect(runPill([run, { ...run, planName: 'Second', state: 'stopping' }])).toEqual({ text: '2 runs · Stopping', title: 'Sequencer: Autumn galaxies, Second', tone: 'warning' })
+	})
+})
+
+test('a role is absent while its device is assigned but neither connected nor switching', () => {
+	for (const status of ['unavailable', 'connectionClosed', 'conflict', 'disconnected', 'error'] as const) expect(roleAbsent(status), status).toBeTrue()
+	for (const status of ['notSelected', 'connected', 'connecting', 'disconnecting'] as const) expect(roleAbsent(status), status).toBeFalse()
 })

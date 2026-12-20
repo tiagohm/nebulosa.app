@@ -76,8 +76,8 @@ export function FocusOffsetsRelation({ profile, setup }: FocusOffsetsRelationPro
 			)}
 			{!editable && rows.length > 0 && <p className={NOTE_CLASS_NAME}>Connect the Filter Wheel to edit the offsets of its filters.</p>}
 			<p className={NOTE_CLASS_NAME}>
-				A filter change in Equipment Control, the Flat Wizard, and Auto Focus through a focus filter moves the focuser by the difference of the offsets of the two filters; positive moves it to increasing positions. Only differences matter. A filter without an offset changes without moving the focuser. Auto
-				Focus can measure the offsets.
+				A filter change in Equipment, the Flat Wizard, and Auto Focus through a focus filter moves the focuser by the difference of the offsets of the two filters; positive moves it to increasing positions. Only differences matter. A filter without an offset changes without moving the focuser. Auto Focus can
+				measure the offsets.
 			</p>
 		</div>
 	)

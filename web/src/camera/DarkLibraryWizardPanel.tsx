@@ -5,7 +5,7 @@ import { controlRuntime, watchedDeviceState } from '../equipment-control/control
 import { EquipmentItem, EquipmentList } from '../equipment-control/EquipmentList'
 import { type RoleAvailability, roleAvailability } from '../equipment/availability'
 import { darkFilterRequest, darkFilterStatus, setupDarkFilter } from '../equipment/darkfilter'
-import { deviceState, openEquipmentSetup } from '../equipment/equipment'
+import { openEquipmentSetup } from '../equipment/equipment'
 import { EquipmentNotice, useEquipmentWarning } from '../equipment/EquipmentNotice'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import type { RoleDevice } from '../equipment/useEquipment'
@@ -18,6 +18,7 @@ import { type CameraIdentity, DARK_LIBRARY_WIZARD_MAXIMUM_COUNT, DARK_LIBRARY_WI
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { type PanelAction, panelActionReason } from '../shell/panelActionLayout'
 import { PanelActions } from '../shell/PanelActions'
+import { PanelGroupHeading, PanelState, type PanelStateTone } from '../shell/PanelAnatomy'
 import { navigate, routeState } from '../shell/route'
 import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
@@ -59,19 +60,20 @@ import {
 import { ExposureTimeInput } from './ExposureTimeInput'
 import { FrameProgress } from './FrameProgress'
 import { GroupDisclosure } from './GroupDisclosure'
-import { SessionStateText } from './SessionStateText'
 
-// Contextual panel sections of Dark Library Wizard, a camera operation of the Images camera tabs. The session leads: its
-// state, the step it waits for with Continue, and the readings of the group in progress; while no session runs, the one
-// sentence of what the operator vouches for at Start, or why it cannot start. Start and Stop share one place among the
-// actions of the panel header, Pause or Resume beside it, and, once a session saved frames, the Calibration Library. The results of each group follow, then the form, each section with its summary:
-// the equipment of the tab's camera, the capture plan (whether it takes darks or dark-flats, and the groups as one-line rows
-// that expand for editing), how the light is blocked (devices of the setup, or an opaque cap the operator fits when none
-// is selected), the thermal protocol, the output and its limits, and the camera settings. Frames take the gain, offset,
-// binning, subframe, and readout mode of Camera Acquisition, but never its exposure time, which each group sets. The form
-// is the camera's, kept in the profile; while a session runs the plan and the protection show what the session applied.
-// The dark slot is the dark filter of the Equipment Setup, shown with a way to it and used by default when designated;
-// the form only turns it off.
+// Contextual panel sections of Dark Library Wizard, a camera operation of the Capture camera tabs, in the order of every
+// operation panel (PanelAnatomy). The state of the session in one line; then Run: the exposure in flight, the step it
+// waits for with Continue, and the readings of the group in progress; while no session runs, the one sentence of what
+// the operator vouches for at Start, or why it cannot start. Start and Stop share one place among the actions of the
+// panel header, Pause or Resume beside it, and, once a session saved frames, the Calibration Library. The results of
+// each group follow, then what changes at every use: the capture plan (whether it takes darks or dark-flats, and the
+// groups as one-line rows that expand for editing). Then, under Settings and collapsed with their summaries, what is set
+// once: how the light is blocked (devices of the setup, or an opaque cap the operator fits when none is selected), the
+// thermal protocol, the output and its limits, the camera settings, and, last, the equipment of the tab's camera. Frames
+// take the gain, offset, binning, subframe, and readout mode of Camera Acquisition, but never its exposure time, which
+// each group sets. The form is the camera's, kept in the profile; while a session runs the plan and the protection show
+// what the session applied. The dark slot is the dark filter of the Equipment Setup, shown with a way to it and used by
+// default when designated; the form only turns it off.
 // Sessions are the server's, shown here whichever tab started them, and keep running when the panel unmounts. Start asks
 // for no confirmation: the warning with it says what no device verifies, and a later step is confirmed only by its
 // button. Every start makes a new plan, which is never listed or reused here; a plan may ask for its masters, and
@@ -246,12 +248,26 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 				]
 			: [
 					{ id: 'run', icon: 'play', label: session ? 'Start Again' : 'Start', primary: true, disabled: startBlocker !== undefined || pending || device === undefined, reason: startBlocker && panelActionReason(startBlocker), onClick: start },
-					...(followUp ? [{ id: 'calibrationLibrary', icon: 'archive', label: 'Open Calibration Library', onClick: () => navigate(routeState, { workspace: 'tools', tool: 'calibration-library' }) } as const] : []),
+					...(followUp ? [{ id: 'calibrationLibrary', icon: 'archive', label: 'Open Calibration Library', onClick: () => navigate(routeState, { workspace: 'darkroom', tool: 'calibration-library' }) } as const] : []),
 				]
+
+	// Group in progress of the running session, whose saved frames the state line counts.
+	const current = running && session ? (session.groups[session.group] as DarkLibraryWizardGroupRun | undefined) : undefined
+	// State of the session in one line: its step and the frames saved of the group in progress while it runs, why it
+	// cannot start, or how the last one ended.
+	const state: { readonly tone: PanelStateTone; readonly text: string } =
+		running && session
+			? { tone: 'running', text: current ? `${DARK_LIBRARY_WIZARD_STATE_LABELS[session.state]} · ${groupLabel(current)}, ${current.accepted + current.acceptedWithWarnings} of ${current.required}` : DARK_LIBRARY_WIZARD_STATE_LABELS[session.state] }
+			: startBlocker
+				? { tone: 'blocked', text: `Not ready: ${startBlocker}` }
+				: session
+					? { tone: session.state === 'failed' ? 'failed' : session.state === 'completed' ? 'done' : 'idle', text: `Idle · last run: ${DARK_LIBRARY_WIZARD_STATE_LABELS[session.state]}` }
+					: { tone: 'idle', text: 'Idle' }
 
 	return (
 		<>
-			<CollapsibleSection id="images.dark-library-wizard.session" title={running ? 'Current Session' : session ? 'Last Session' : 'Session'} summary={session && DARK_LIBRARY_WIZARD_STATE_LABELS[session.state]}>
+			<PanelState tone={state.tone}>{state.text}</PanelState>
+			<CollapsibleSection id="images.dark-library-wizard.session" title="Run" summary={session && DARK_LIBRARY_WIZARD_STATE_LABELS[session.state]}>
 				{session && <SessionState session={session} />}
 				<PanelActions actions={actions} />
 				{running && session?.pending && (
@@ -275,16 +291,6 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 				{session && running && <SessionReadings session={session} />}
 			</CollapsibleSection>
 			{session && <Results session={session} />}
-			<CollapsibleSection id="images.dark-library-wizard.equipment" title="Equipment" summary={equipment.length > 0 ? equipment.join(' · ') : 'Manual'}>
-				<EquipmentList>
-					<EquipmentItem kind="CAMERA" device={device} />
-					<EquipmentItem kind="FILTER_WHEEL" device={wheel?.device} fallback={wheelAssigned ? 'Unavailable' : undefined} />
-					<EquipmentItem kind="FLAT_PANEL" device={flatPanel?.device} fallback={panelAssigned ? 'Unavailable' : undefined} />
-					<EquipmentItem kind="COVER" device={cover?.device} fallback={coverAssigned ? 'Unavailable' : undefined} />
-				</EquipmentList>
-				{!running && (!wheelAssigned || !panelAssigned || !coverAssigned) && wheel !== undefined && <EquipmentSetupButton />}
-				{wheel === undefined && <Notice>Only the Main Camera of the equipment setup uses its filter wheel, flat panel, and cover, so for this camera only a manual cap can block the light.</Notice>}
-			</CollapsibleSection>
 			<CollapsibleSection id="images.dark-library-wizard.plan" title="Capture Plan" summary={`${DARK_FRAME_TYPE_LABELS[purpose]} · ${counted(groups.length, 'group')} · ${counted(estimate.frames, 'frame')}`}>
 				<SegmentedControl label="Frame type" options={DARK_FRAME_TYPES} value={purpose} format={(type) => DARK_FRAME_TYPE_LABELS[type]} disabled={locked} onChange={(type) => update({ purpose: type === 'darkFlat' ? 'darkFlat' : undefined })} />
 				<Notice>
@@ -326,12 +332,13 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 				</DataList>
 				<Notice>Estimates only: downloads, cooling, and rejected frames add to them. Groups of one temperature run together.</Notice>
 			</CollapsibleSection>
-			<CollapsibleSection id="images.dark-library-wizard.protection" title="Light Protection" summary={darkLibraryWizardProtectionSummary(protection)}>
+			<PanelGroupHeading>Settings</PanelGroupHeading>
+			<CollapsibleSection id="images.dark-library-wizard.protection" title="Light Protection" summary={darkLibraryWizardProtectionSummary(protection)} defaultOpen={false}>
 				<Checkbox label="Use dark filter" checked={protection.useDarkFilter} disabled={locked || darkFilter === undefined} onChange={(useDarkFilter) => update({ useDarkFilter })} />
 				{wheelAssigned && (
 					<Notice>
 						{darkSlot ? `Dark filter: slot ${darkSlot.slot + 1} (${darkSlot.name}), from the ` : 'No dark filter designated in the '}
-						<LinkButton onClick={() => openEquipmentSetup(deviceState, 'relations')}>Equipment Setup</LinkButton>.
+						<LinkButton onClick={() => openEquipmentSetup('relations')}>Equipment Setup</LinkButton>.
 					</Notice>
 				)}
 				<Checkbox label="Close dust cover" checked={protection.closeCover} disabled={locked || !coverAssigned} onChange={(closeCover) => update({ closeCover })} />
@@ -380,6 +387,16 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 				summary={`${capture.binX}×${capture.binY}`}
 				description={`Frames are raw ${frameNoun} frames taken with the camera settings of Camera Acquisition; each group of the Capture Plan sets its exposure.`}
 			/>
+			<CollapsibleSection id="images.dark-library-wizard.equipment" title="Equipment" summary={equipment.length > 0 ? equipment.join(' · ') : 'Manual'} defaultOpen={false}>
+				<EquipmentList>
+					<EquipmentItem kind="CAMERA" device={device} />
+					<EquipmentItem kind="FILTER_WHEEL" device={wheel?.device} fallback={wheelAssigned ? 'Unavailable' : undefined} />
+					<EquipmentItem kind="FLAT_PANEL" device={flatPanel?.device} fallback={panelAssigned ? 'Unavailable' : undefined} />
+					<EquipmentItem kind="COVER" device={cover?.device} fallback={coverAssigned ? 'Unavailable' : undefined} />
+				</EquipmentList>
+				{!running && (!wheelAssigned || !panelAssigned || !coverAssigned) && wheel !== undefined && <EquipmentSetupButton />}
+				{wheel === undefined && <Notice>Only the Main Camera of the equipment setup uses its filter wheel, flat panel, and cover, so for this camera only a manual cap can block the light.</Notice>}
+			</CollapsibleSection>
 			<FileExplorerModal
 				open={choosingDirectory}
 				mode="directory"
@@ -455,17 +472,14 @@ interface SessionProps {
 	readonly session: DarkLibraryWizardSessionSummary
 }
 
-// State of the running or last session: its phase, the exposure in flight, a pause on its way, its failure, and the step it
-// waits for, said as what Continue confirms.
+// What the running or last session adds to the state line of the panel: the exposure in flight, a pause on its way, its
+// failure, and the step it waits for, said as what Continue confirms.
 function SessionState({ session }: SessionProps) {
 	const failed = session.state === 'failed'
 	const step = session.pending
 
 	return (
 		<>
-			<SessionStateText failed={failed} succeeded={session.state === 'completed'}>
-				{DARK_LIBRARY_WIZARD_STATE_LABELS[session.state]}
-			</SessionStateText>
 			{session.state === 'exposing' && <FrameProgress exposure={session.exposure} />}
 			{session.pauseRequested && session.state !== 'paused' && <Notice>Pausing after the current frame.</Notice>}
 			{failed && session.error && <Notice error>{formatSentence(session.error)}</Notice>}

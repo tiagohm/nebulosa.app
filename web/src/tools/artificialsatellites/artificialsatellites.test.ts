@@ -317,7 +317,7 @@ test('a ground track is read when its view shows a satellite with elements', () 
 test('Open in Sky selects the satellite and moves the clock only when asked', () => {
 	const sky = proxy<SkyState>({ following: false, panel: 'display' })
 	const clock = proxy<SkyClock>({ mode: 'now', anchor: 0, startedAt: 0, rate: 1 })
-	const route = proxy<RouteState>({ route: { workspace: 'tools' } })
+	const route = proxy<RouteState>({ route: { workspace: 'tools' }, lastPlaces: {} })
 	const bodies: unknown[] = []
 	const fetch = (_: string, init?: RequestInit) => {
 		if (init?.body) bodies.push(JSON.parse(init.body as string))

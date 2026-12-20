@@ -2,7 +2,7 @@
 
 Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
-Equipment Control is the management page that lists the devices of the active profile's open connections, by connection, one entry per physical device, with the controls of each interface, read-only diagnostics, and the INDI views of the devices an INDI server reports.
+Equipment Control is the manual control of the Equipment destination of the rail, where the rig is prepared: its Devices tab lists the devices of the active profile's open connections, by connection, one entry per physical device, with the controls of each interface, read-only diagnostics, and the INDI views of the devices an INDI server reports, and its Overview tab says whether the rig is ready. The destination frames two more tabs it does not own: Setup, the Equipment Setup ([Equipment Identity](equipment-identity.md)), and Observatory, the tools that guard and serve the rig (`web/src/equipment-control/EquipmentWorkspace.tsx`).
 It lives in `web/src/equipment-control/`, and every command goes through `api` under the shared command contract of `api/src/commands.ts`.
 
 ## Purpose
@@ -16,7 +16,7 @@ It is the operator's place for direct manual control and inspection of each devi
 - Hosts the controls of [Camera Cooling](camera-cooling.md) on the page of a camera.
 - Hosts the [INDI Properties](indi-properties.md) and [INDI Messages](indi-messages.md) views of a device.
 - Device links of the camera operations, [Mount Remote Control](mount-remote-control.md), the [Mount Pointing Model](mount-pointing-model.md), the status bar, and [Notifications](notifications.md) open a device here.
-- While no device is shown, it shows the devices of the roles of the active profile's Equipment Setup ([Equipment Identity](equipment-identity.md)), with the live reading each device header shows, and the connected devices of no role; choosing one shows it.
+- Its Overview shows the readiness of the rig (the site, the connections, the devices of the setup connected, the cooling, what asks for attention, Safety), each item opening what fixes it, over the devices of the roles of the active profile's Equipment Setup ([Equipment Identity](equipment-identity.md)), with the live reading each device header shows, and the connected devices of no role; choosing one shows it in Devices. It is a view: it connects and commands nothing.
 - Its manual Flip only moves the mount and links to [Meridian Flip](meridian-flip.md).
 - A filter change of the setup's Filter Wheel applies the [Focus Offsets](focus-offsets.md) of the setup, moving its Focuser too, unless the operator unchecks it for that change; a change to the [Dark Filter](dark-filter.md) carries none.
 

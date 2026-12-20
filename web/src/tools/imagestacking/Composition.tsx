@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { formatByteSize, formatPercent, formatPixelPosition, formatSentence, formatZonedDateTime } from '../../format'
 import { imagesState, openImage } from '../../images/images'
+import { openInFiles } from '../../images/opencameratool'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { navigate, routeState } from '../../shell/route'
 import { EmptyState } from '../../shell/WorkspaceLayout'
@@ -16,7 +17,6 @@ import { Select } from '../../ui/Select'
 import { Slider } from '../../ui/Slider'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { Cell, Row, Table } from '../../ui/Table'
-import { openInImages } from '../calibrationlibrary/parts'
 import { compositeText, PRODUCT_LABELS, PRODUCT_TONES } from './format'
 import { JobProgress } from './JobProgress'
 import { COMPOSITION_PRESETS, CUSTOM_PRESET, resolvePreset, weightOf, withoutSource, withWeight } from './presets'
@@ -26,7 +26,7 @@ import { cancelStackingComposition, deleteStackingComposite, imageStackingRuntim
 // of fields for each master that wraps on a narrow screen and never clips its open lists, with an optional luminance,
 // previewed first as the server stretches it, validated by the server, and composed into a linear composite. No light
 // frame is read; changing the mix never integrates again. Composites are listed by their preset and
-// masters with their state, opened in Images, and deleted.
+// masters with their state, opened in the Files tab of Darkroom, and deleted.
 
 // Output channels, in the order of the weight fields.
 const CHANNELS = ['red', 'green', 'blue'] as const
@@ -139,7 +139,7 @@ export function CompositionView({ projectId }: { readonly projectId: string }) {
 
 	async function open(compositeId: string) {
 		const detail = await loadStackingComposite(compositeId)
-		if (detail) openInImages(detail.path)
+		if (detail) openInFiles(detail.path)
 	}
 
 	if (masters.length === 0) return <EmptyState title="No masters" description="Integrate the project first: a composite mixes its linear masters." />

@@ -28,7 +28,7 @@ import {
 	settleApplying,
 } from './images'
 
-// Camera tabs of the Images workspace. Every connected camera of the watched connection has a camera tab, created and
+// Camera tabs of the viewer workspace. Every connected camera of the watched connection has a camera tab, created and
 // removed with the camera and never closed by the operator. A camera tab shows one frame of the server's capture frame
 // registry at a time, chosen by its selection: the latest frame of the camera, which it follows as new frames arrive, a
 // saved frame, or a frame the operator held for analysis. Every frame it shows uses the same view state: zoom and pan

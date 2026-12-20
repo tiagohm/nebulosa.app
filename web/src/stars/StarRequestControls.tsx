@@ -3,7 +3,7 @@ import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
 import { DEFAULT_APERTURE_RADIUS, STAR_DETECTION_LIMIT, withAcceptance, withDetectorSettings } from './stars'
 
-// Controls of the star detection request of the profile, edited in the Star Detection tool of the Images workspace
+// Controls of the star detection request of the profile, edited in the Star Detection tool of the viewer workspace
 // and used by Auto Focus and Guiding too: the settings of the detector and the acceptance criteria, with the one-line
 // summaries their collapsed sections show. They edit a request through onChange and run nothing.
 

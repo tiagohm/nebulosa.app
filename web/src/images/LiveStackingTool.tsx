@@ -2,7 +2,7 @@ import { LiveStackingSections } from '../camera/LiveStackingPanel'
 import { EmptyState } from '../shell/WorkspaceLayout'
 import type { ImageToolPanelProps } from './tools'
 
-// Live Stacking tool of an Images camera tab: the live stacking session of the tab's physical camera, which integrates
+// Live Stacking tool of a Capture camera tab: the live stacking session of the tab's physical camera, which integrates
 // the frames Camera Acquisition takes with it. The tab shows its stacks or their color composition in place of the
 // latest frame when selected, and switching tool, frame, or tab never stops the session, which runs on the server.
 

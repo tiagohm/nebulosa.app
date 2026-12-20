@@ -13,6 +13,7 @@ import { type CameraIdentity, DARV_MAXIMUM_LEG_DURATION, DARV_MINIMUM_LEG_DURATI
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { panelActionReason } from '../shell/panelActionLayout'
 import { PanelActions } from '../shell/PanelActions'
+import { PanelGroupHeading, PanelState, type PanelStateTone } from '../shell/PanelAnatomy'
 import { navigate, routeState } from '../shell/route'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
@@ -55,17 +56,17 @@ import {
 	repeatDarv,
 	startDarv,
 } from './darv'
-import { SessionStateText } from './SessionStateText'
 
-// Contextual panel sections of DARV, a camera operation of the Images camera tabs. The session leads: its state, the
-// progress of the running measurement, the latest drift as the panel's one Readout with how it moved since the
-// previous comparable measurement in words, what to do with the knob next (the drift has no sign, so the loop reads its
-// trend: turn either way, keep going while it falls, turn back when it grows), the key of the trails drawn over the
-// frame, and why a start is blocked with the way to fix it, its commands being actions of the panel's header; then the details of the latest result and
-// the history of the session; then the settings, collapsed with a summary (measurement, acquisition), and the
-// equipment last. Frames take the camera settings of Camera Acquisition, but never its exposure time, which is derived
-// from the leg duration. The camera is the panel's target and the mount the MOUNT of the active equipment setup; a
-// missing or unsuitable mount says why. The form is the camera's, kept in the profile, and is locked showing the values
+// Contextual panel sections of DARV, a camera operation of the Capture camera tabs, in the order of every operation
+// panel (PanelAnatomy). The state of the session in one line; then Run: the progress of the running measurement, the
+// latest drift as the panel's one Readout with how it moved since the previous comparable measurement in words, what to
+// do with the knob next (the drift has no sign, so the loop reads its trend: turn either way, keep going while it falls,
+// turn back when it grows), the key of the trails drawn over the frame, the axis measured, which changes at every use,
+// and why a start is blocked with the way to fix it, its commands being actions of the panel's header; then the details
+// of the latest result and the history of the session; then, under Settings and collapsed with their summaries, what is
+// set once (the motion of the measurement, the acquisition), and the equipment last. Frames take the camera settings of
+// Camera Acquisition, but never its exposure time, which is derived from the leg duration. The camera is the panel's
+// target and the mount the MOUNT of the active equipment setup; a missing or unsuitable mount says why. The form is the camera's, kept in the profile, and is locked showing the values
 // applied while a measurement runs; the session is the server's, shown here whichever tab started it, and keeps
 // running when the panel unmounts. The drift is in pixels per second: DARV never solves its frames, so it is never
 // converted into a polar error, and it is compared only between measurements of equal settings.
@@ -130,15 +131,29 @@ export function DarvSections({ device, availability, mount, settings: identity }
 		else void startDarv(darvRuntime, device.connectionId, device.id, { connectionId: mount.device.connectionId, deviceId: mount.device.id }, body)
 	}
 
+	// State of the session in one line: the phase of the running measurement, why one cannot start, or how the last one
+	// ended; a session the operator finished says so, whatever its last measurement.
+	const state: { readonly tone: PanelStateTone; readonly text: string } = measuring
+		? { tone: 'running', text: latest ? `${DARV_STATE_LABELS[latest.state]} · #${latest.generation}` : 'Measuring' }
+		: blocker
+			? { tone: 'blocked', text: `Not ready: ${blocker}` }
+			: session?.state === 'finished'
+				? { tone: 'idle', text: 'Idle · last run: Finished' }
+				: latest
+					? { tone: latest.state === 'failed' ? 'failed' : latest.state === 'ready' ? 'done' : 'idle', text: `Idle · last run: ${DARV_STATE_LABELS[latest.state]} · #${latest.generation}` }
+					: { tone: 'idle', text: 'Idle' }
+
 	return (
 		<>
-			<CollapsibleSection id="images.darv.session" title={measuring ? 'Current Measurement' : open ? 'Session' : session ? 'Last Session' : 'Session'} summary={session && sessionSummaryText(session, reading)}>
+			<PanelState tone={state.tone}>{state.text}</PanelState>
+			<CollapsibleSection id="images.darv.session" title="Run" summary={session && sessionSummaryText(session, reading)}>
 				{session && <SessionState session={session} latest={latest} />}
 				{measuring && latest && <MeasurementProgress measurement={latest} />}
 				{reading && <DriftReadout reading={reading} ended={!open} />}
 				{notes.length > 0 && <Notice warning>{notes.join(' ')}</Notice>}
 				{advice && <Notice>{advice}</Notice>}
 				{reading && reading.measurement.result!.trailCount > 0 && <Notice>{trailKey(DARV_AXIS_LABELS[reading.measurement.request.axis])}</Notice>}
+				<SegmentedControl label="Axis" options={DARV_AXES} value={shown.axis} format={(axis) => DARV_AXIS_LABELS[axis]} disabled={locked} onChange={(axis) => update({ axis })} />
 				{!measuring && blocker === undefined && (
 					<Notice>
 						{!sameMount && `${DARV_AXIS_HINTS[shown.axis]} `}
@@ -160,7 +175,7 @@ export function DarvSections({ device, availability, mount, settings: identity }
 				{!measuring && (mountAvailability.status === 'notSelected' || mountAvailability.status === 'unsupported') && <EquipmentSetupButton />}
 				{blockingMount && (
 					<LinkButton className="self-start text-xs" onClick={() => navigate(routeState, { workspace: 'equipment', device: blockingMount.id })}>
-						Open {blockingMount.name} in Equipment Control
+						Open {blockingMount.name} in Equipment
 					</LinkButton>
 				)}
 				{error && <Notice error>{formatSentence(error)}</Notice>}
@@ -168,8 +183,8 @@ export function DarvSections({ device, availability, mount, settings: identity }
 			</CollapsibleSection>
 			{reading && <Result measurement={reading.measurement} />}
 			{session && session.measurements.length > 1 && <History measurements={session.measurements} mountState={mountState} />}
-			<CollapsibleSection id="images.darv.measurement" title="Measurement" summary={`${shown.axis === 'azimuth' ? 'Az' : 'Alt'} · ${DARV_DIRECTION_LABELS[shown.direction]} · ${rate ?? 'no rate'} · ${shown.legDuration} s`} defaultOpen={false}>
-				<SegmentedControl label="Axis" options={DARV_AXES} value={shown.axis} format={(axis) => DARV_AXIS_LABELS[axis]} disabled={locked} onChange={(axis) => update({ axis })} />
+			<PanelGroupHeading>Settings</PanelGroupHeading>
+			<CollapsibleSection id="images.darv.measurement" title="Measurement" summary={`${DARV_DIRECTION_LABELS[shown.direction]} · ${rate ?? 'no rate'} · ${shown.legDuration} s`} defaultOpen={false}>
 				<SegmentedControl label="First motion" options={DARV_DIRECTIONS} value={shown.direction} format={(direction) => DARV_DIRECTION_LABELS[direction]} disabled={locked} onChange={(direction) => update({ direction })} />
 				{slewRates.length > 0 ? (
 					<Select label="Slew rate" options={slewRates.map((rate) => rate.name)} value={slewRate ?? slewRates[0].name} format={(name) => slewRateLabel(name, mountState)} disabled={locked} onChange={(name) => update({ slewRate: name })} />
@@ -224,16 +239,14 @@ interface SessionStateProps {
 	readonly latest?: DarvMeasurement
 }
 
-// Headline of the session: Finished once the operator finished it, else the phase of the running or last measurement,
-// its failure, and the slew rate restoration.
+// What the running or last measurement of an open session adds to the state line of the panel: its failure, and the
+// slew rate that could not be restored; nothing once the operator finished the session.
 function SessionState({ session, latest }: SessionStateProps) {
-	if (session.state === 'finished') return <SessionStateText failed={false}>Finished</SessionStateText>
-	if (!latest) return null
+	if (session.state === 'finished' || !latest) return null
 	const failed = latest.state === 'failed'
 
 	return (
 		<>
-			<SessionStateText failed={failed}>{`${DARV_STATE_LABELS[latest.state]} · #${latest.generation}`}</SessionStateText>
 			{failed && latest.error && <Notice error>{formatSentence(latest.error)}</Notice>}
 			{latest.slewRateRestored === false && latest.previousSlewRate && <Notice>The slew rate could not be restored to {latest.previousSlewRate}.</Notice>}
 		</>

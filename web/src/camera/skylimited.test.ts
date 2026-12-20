@@ -21,7 +21,7 @@ function record(patch: Partial<SensorCharacterizationRecord> = {}, dark?: number
 					bias: { mean: 500, drift: 0, sampleCount: 1 },
 					gain: { system: 4, conversion: 0.25, intercept: 0, fit: {} as never, range: [0, 1] },
 					readNoise: { digital: 6.4, totalElectrons: 1.6, pairCount: 8, deviation: 0 },
-					...(dark !== undefined && { darkCurrent: { mean: dark, meanFit: {} as never, temperature: -10 } }),
+					...(dark !== undefined && { darkCurrent: { mean: dark, meanStandardError: 0, meanFit: {} as never, temperature: -10 } }),
 					photonTransfer: [],
 				},
 			],

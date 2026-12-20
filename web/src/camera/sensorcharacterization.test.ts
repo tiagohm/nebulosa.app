@@ -43,7 +43,7 @@ function record(patch: Partial<SensorCharacterizationRecord> = {}): SensorCharac
 					readNoise: { digital: 3.9, totalElectrons: 3.1, sensorElectrons: 3.05, pairCount: 8, deviation: 0.1 },
 					saturation: { signal: 50000, capacity: 40000, index: 11, method: 'unclippedLevel', confidence: 1 },
 					dynamicRange: { practical: { ratio: 13000, stops: 13.7, decibels: 82 }, emva: { ratio: 1, stops: 0, decibels: 0 } },
-					darkCurrent: { mean: 0.002, meanFit: {} as never, temperature: -10.2 },
+					darkCurrent: { mean: 0.002, meanStandardError: 0.0001, meanFit: {} as never, temperature: -10.2 },
 					linearity: {
 						slope: 1,
 						intercept: 0,

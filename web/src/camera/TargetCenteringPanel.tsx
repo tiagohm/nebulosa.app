@@ -25,6 +25,7 @@ import { type CameraIdentity, TARGET_CENTERING_LIMITS, type TargetCenteringSetti
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { panelActionReason } from '../shell/panelActionLayout'
 import { PanelActions } from '../shell/PanelActions'
+import { PanelGroupHeading, PanelState, type PanelStateTone } from '../shell/PanelAnatomy'
 import { navigate, routeState } from '../shell/route'
 import { skyState } from '../sky/sky'
 import { Actions } from '../ui/Actions'
@@ -41,7 +42,6 @@ import { CameraAcquisitionSection } from './CameraAcquisitionSection'
 import { cameraKey } from './capture'
 import { ExposureTimeInput } from './ExposureTimeInput'
 import { FrameProgress } from './FrameProgress'
-import { SessionStateText } from './SessionStateText'
 import {
 	formatSignedDegrees,
 	solveFilterText,
@@ -68,15 +68,17 @@ import {
 import { framingAngle, setTargetCenteringDraft } from './targetcentering.handoff'
 import { TargetCenteringBullseye } from './TargetCenteringBullseye'
 
-// Contextual panel sections of Target Centering, a camera operation of the Capture camera tabs. The session leads with its
-// verdict and why its commands cannot start, then the target with where it stands for the mount, what each attempt
-// measured, and the settings, collapsed with their summaries. Center and Verify Only are the two operations of this one
-// tool, actions of the panel's header with Stop in the place of Center while a session runs: Center slews only when the
-// mount stands farther than a correction may go, which the panel tells in a dialog before it is confirmed. The target is
-// explicit and always shown: nothing replaces it with where the mount points or with the latest solved center. The exposure
-// time is this form's; the other camera settings are those of the solve frames (Camera Acquisition's, with the fields the
-// role overrides), and the solver only in the viewer →
-// Plate Solver, both linked from here. The form is the camera's, kept in the profile; the session is the server's, shown
+// Contextual panel sections of Target Centering, a camera operation of the Capture camera tabs, in the order of every
+// operation panel (PanelAnatomy). The state of the session in one line, its verdict once it ended; then Run, with what
+// the session measured and why its commands cannot start; then what changes at every use, the target with where it
+// stands for the mount and the orientation asked of it, and what each attempt measured; then, under Settings and
+// collapsed with their summaries, what is set once (the centering and its limits, the acquisition, the plate solving),
+// and the equipment last. Center and Verify Only are the two operations of this one tool, actions of the panel's header
+// with Stop in the place of Center while a session runs: Center slews only when the mount stands farther than a
+// correction may go, which the panel tells in a dialog before it is confirmed. The target is explicit and always shown:
+// nothing replaces it with where the mount points or with the latest solved center. The exposure time is this form's;
+// the other camera settings are those of the solve frames (Camera Acquisition's, with the fields the role overrides),
+// and the solver only in the viewer → Plate Solver, both linked from here. The form is the camera's, kept in the profile; the session is the server's, shown
 // here whichever tab started it, and keeps running when the panel unmounts. Nothing here commands a device but Center,
 // Verify Only, and Stop. A target may also ask for an orientation, the position angle of the image top, typed or taken from
 // the latest solved frame of the tab: Verify Only measures it, and Center turns the rotator of the setup toward it. The
@@ -203,9 +205,26 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 		void startTargetCentering(targetCenteringRuntime, device.connectionId, device.id, targetCenteringRequest(mode, { rightAscension, declination, label, positionAngle }, settings, exposure, solving, devices, capabilities))
 	}
 
+	// Frames a running session took so far, said after its step once it took one.
+	const frameCount = running && session ? targetCenteringFrameCount(session) : 0
+	// Why the panel cannot start: what blocks Center, its first command, even while Verify Only still works.
+	const blocker = centerBlocker ?? verifyBlocker
+	// State of the session in one line: its step and frame while it runs, why it cannot start, or the verdict of the last
+	// one. A mount not confirmed stopped is a failure, and only a session that left the equipment ready for imaging ended
+	// well.
+	const state: { readonly tone: PanelStateTone; readonly text: string } =
+		running && session
+			? { tone: session.state === 'blocked' ? 'failed' : 'running', text: frameCount > 0 ? `${targetCenteringStateText(session)} · frame ${frameCount} of ${session.request.maximumFrames}` : targetCenteringStateText(session) }
+			: blocker
+				? { tone: 'blocked', text: `Not ready: ${blocker}` }
+				: session
+					? { tone: session.state === 'blocked' || session.state === 'failed' ? 'failed' : session.state === 'completed' && session.readyForImaging ? 'done' : 'idle', text: `Idle · last run: ${targetCenteringStateText(session)}` }
+					: { tone: 'idle', text: 'Idle' }
+
 	return (
 		<>
-			<CollapsibleSection id="images.target-centering.session" title={running ? 'Current Session' : session ? 'Last Session' : 'Session'} summary={session && targetCenteringStateText(session)}>
+			<PanelState tone={state.tone}>{state.text}</PanelState>
+			<CollapsibleSection id="images.target-centering.session" title="Run" summary={session && targetCenteringStateText(session)}>
 				{session && <SessionState session={session} style={coordinates} />}
 				{stale && <Notice>This result is for the previous target; Center or Verify Only measures the one entered now.</Notice>}
 				<PanelActions
@@ -248,7 +267,7 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 				{!running && mountAvailability.status === 'notSelected' && <EquipmentSetupButton />}
 				{blockingMount && (
 					<LinkButton className="self-start text-xs" onClick={() => navigate(routeState, { workspace: 'equipment', device: blockingMount.id })}>
-						Open {blockingMount.name} in Equipment Control
+						Open {blockingMount.name} in Equipment
 					</LinkButton>
 				)}
 				{error && <Notice error>{formatSentence(error)}</Notice>}
@@ -324,6 +343,7 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 				)}
 			</CollapsibleSection>
 			{session && session.attempts.length > 0 && <Diagnostics session={session} />}
+			<PanelGroupHeading>Settings</PanelGroupHeading>
 			<CollapsibleSection id="images.target-centering.settings" title="Centering Settings" summary={`${shown.tolerance}″ · ${shown.maximumCorrections} corrections · settle ${shown.settleDelay} s`} defaultOpen={false}>
 				<NumberInput label="Tolerance" value={shown.tolerance} min={TOLERANCE[0]} max={TOLERANCE[1]} step={1} suffix="″" disabled={locked} onChange={(tolerance) => update({ tolerance })} />
 				<NumberInput label="Corrections" value={shown.maximumCorrections} min={CORRECTIONS[0]} max={CORRECTIONS[1]} step={1} disabled={locked} onChange={(maximumCorrections) => update({ maximumCorrections })} />
@@ -480,8 +500,9 @@ function appliedSettings({ request }: Pick<TargetCenteringSessionSummary, 'reque
 	return { ...settings, exposureTime: capture.exposureTime, tolerance: toArcsec(tolerance), maximumCorrections, noSolutionRetries, maximumFrames, settleDelay, maximumCorrection: toDeg(maximumCorrection), blindRetry, coordinateGuiding: guiding === 'coordinate', ...oriented, solveFilter: solveFilter?.slot }
 }
 
-// State of the session as a verdict, its target in a coordinate style, the frames and the measured distance, the progress
-// of the frame being exposed, and how it left guiding and imaging.
+// What the running or last session adds to the state line of the panel, which says its verdict: its target in a
+// coordinate style, the frames and the measured distance, the progress of the frame being exposed, and how it left
+// guiding and imaging.
 function SessionState({ session, style }: { readonly session: TargetCenteringSessionSummary; readonly style: CoordinateStyle }) {
 	const { state, step, exposure, finalSeparation, finalPositionAngleError, positionVerified, orientationVerified, readyForImaging, guidingRestoration, error, warnings, request, endedAt, rotatorName, senseSource, solveFilter } = session
 	const ended = endedAt !== undefined
@@ -489,9 +510,6 @@ function SessionState({ session, style }: { readonly session: TargetCenteringSes
 
 	return (
 		<>
-			<SessionStateText failed={state === 'blocked' || state === 'failed'} succeeded={state === 'completed' && readyForImaging}>
-				{targetCenteringStateText(session)}
-			</SessionStateText>
 			<DataList>
 				<DataRow label={request.mode === 'verifyOnly' ? 'Measuring' : 'Centering'}>{target}</DataRow>
 				<DataRow label="Frames">{`${targetCenteringFrameCount(session)} of ${request.maximumFrames}`}</DataRow>

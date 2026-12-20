@@ -37,6 +37,7 @@ import { type CameraIdentity, POINTING_MODEL_MAXIMUM_POINTS, POINTING_MODEL_MINI
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { panelActionReason } from '../shell/panelActionLayout'
 import { PanelActions } from '../shell/PanelActions'
+import { PanelGroupHeading, PanelState, type PanelStateTone } from '../shell/PanelAnatomy'
 import { navigate, routeState, toolRoute } from '../shell/route'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
@@ -50,15 +51,16 @@ import { CameraAcquisitionSection } from './CameraAcquisitionSection'
 import { cameraKey } from './capture'
 import { ExposureTimeInput } from './ExposureTimeInput'
 import { FrameProgress } from './FrameProgress'
-import { SessionStateText } from './SessionStateText'
 
-// Contextual panel sections of the Pointing Model Builder, a camera operation of the Capture camera tabs. The session
-// leads: its state and counts, why a start is blocked with the way to fix it, and, once a session ended with samples no
-// fit measured yet, that Equipment → Observatory → Mount Pointing Model fits them; then what the latest fit measured, once there is one;
-// then the sky the session samples with its previewed plan; then the camera,
-// plate solving, and equipment, collapsed with a summary. It builds samples and never touches a model: fitting options,
-// revisions, and activation belong to Equipment → Observatory → Mount Pointing Model. The exposure time is this form's; every other camera
-// setting is that of the solve frames (Camera Acquisition's, with the fields the role overrides), and the solver only in the viewer → Plate Solver, both linked from here.
+// Contextual panel sections of the Pointing Model Builder, a camera operation of the Capture camera tabs, in the order
+// of every operation panel (PanelAnatomy). The state of the session in one line; then Run: its counts, why a start is
+// blocked with the way to fix it, and, once a session ended with samples no fit measured yet, that Equipment →
+// Observatory → Mount Pointing Model fits them; then what the latest fit measured, once there is one; then the sky the
+// session samples with its previewed plan, the count of points being what changes at every use; then, under Settings and
+// collapsed with their summaries, the camera, plate solving, and the equipment last. It builds samples and never touches
+// a model: fitting options, revisions, and activation belong to Equipment → Observatory → Mount Pointing Model. The
+// exposure time is this form's; every other camera setting is that of the solve frames (Camera Acquisition's, with the
+// fields the role overrides), and the solver only in the viewer → Plate Solver, both linked from here.
 // The forms are the camera's, kept in the profile, and stay locked showing the values applied while a session runs; the
 // session is the server's, shown here whichever tab started it, and keeps running when the panel unmounts. The commands
 // are actions of the panel's header: Start, with Stop in its place while a session runs, Pause or Resume, Verify on the
@@ -177,9 +179,21 @@ export function PointingModelBuilderSections({ device, availability, role, mount
 		return () => clearTimeout(timer)
 	}, [key, running, mountConnectionId, mountDeviceId, latitude, longitude, pattern, count, minimumAltitude, meridianAvoidance])
 
+	// State of the session in one line: its state, step, and point while it runs, why it cannot start, or how the last one
+	// ended with the samples it accepted. A mount not confirmed stopped is a failure, running or ended.
+	const state: { readonly tone: PanelStateTone; readonly text: string } =
+		running && session
+			? { tone: session.state === 'blocked' ? 'failed' : 'running', text: runningText(session) }
+			: blocker
+				? { tone: 'blocked', text: `Not ready: ${blocker}` }
+				: session
+					? { tone: session.state === 'blocked' ? 'failed' : session.state === 'completed' ? 'done' : 'idle', text: `Idle · last run: ${mountPointingSummaryText(session)}` }
+					: { tone: 'idle', text: 'Idle' }
+
 	return (
 		<>
-			<CollapsibleSection id="images.pointing-model-builder.session" title={running ? 'Current Session' : session ? 'Last Session' : 'Session'} summary={session && mountPointingSummaryText(session)}>
+			<PanelState tone={state.tone}>{state.text}</PanelState>
+			<CollapsibleSection id="images.pointing-model-builder.session" title="Run" summary={session && mountPointingSummaryText(session)}>
 				{session && <SessionState session={session} />}
 				{unfitted && (
 					<Notice>
@@ -228,7 +242,7 @@ export function PointingModelBuilderSections({ device, availability, role, mount
 				{!running && (mountAvailability.status === 'notSelected' || mountAvailability.status === 'unsupported' || role !== 'MAIN_CAMERA') && <EquipmentSetupButton />}
 				{blockingMount && (
 					<LinkButton className="self-start text-xs" onClick={() => navigate(routeState, { workspace: 'equipment', device: blockingMount.id })}>
-						Open {blockingMount.name} in Equipment Control
+						Open {blockingMount.name} in Equipment
 					</LinkButton>
 				)}
 				{error && <Notice error>{formatSentence(error)}</Notice>}
@@ -276,6 +290,7 @@ export function PointingModelBuilderSections({ device, availability, role, mount
 				{!running && <PlanState plan={plan} error={blocker === undefined ? planError : undefined} refused={planError !== undefined} connected={mountDevice !== undefined && mountState !== undefined} />}
 				{running && plan && <PlanSummary plan={plan} />}
 			</CollapsibleSection>
+			<PanelGroupHeading>Settings</PanelGroupHeading>
 			<CameraAcquisitionSection
 				role={{ role: 'solve', camera: identity, disabled: locked }}
 				id="images.pointing-model-builder.acquisition"
@@ -311,6 +326,12 @@ export function PointingModelBuilderSections({ device, availability, role, mount
 			</CollapsibleSection>
 		</>
 	)
+}
+
+// Returns the state of a running session in one line: its state, the step of the point being sampled, and that point in
+// the plan.
+function runningText({ state, step, waypoint, plannedCount }: Pick<MountPointingSessionSummary, 'state' | 'step' | 'waypoint' | 'plannedCount'>) {
+	return [MOUNT_POINTING_STATE_LABELS[state], step && MOUNT_POINTING_STEP_LABELS[step], waypoint !== undefined && `point ${waypoint + 1}/${plannedCount}`].filter(Boolean).join(' · ')
 }
 
 // Shows a model in Equipment → Observatory → Mount Pointing Model, where it is fitted and activated.
@@ -375,17 +396,13 @@ function PlanSummary({ plan }: { readonly plan: Readonly<PointingPlan> }) {
 	)
 }
 
-// Step of the session, its counts, the progress of the frame being exposed, and why it stopped.
+// What the running or last session adds to the state line of the panel: its counts, the progress of the frame being
+// exposed, and why it stopped.
 function SessionState({ session }: { readonly session: MountPointingSessionSummary }) {
-	const { state, step, waypoint, plannedCount, acceptedCount, rejectedCount, skippedCount, exposure, error, warnings } = session
-	const failed = state === 'blocked'
+	const { step, waypoint, plannedCount, acceptedCount, rejectedCount, skippedCount, exposure, error, warnings } = session
 
 	return (
 		<>
-			<SessionStateText failed={failed}>
-				{MOUNT_POINTING_STATE_LABELS[state]}
-				{step && ` · ${MOUNT_POINTING_STEP_LABELS[step]}`}
-			</SessionStateText>
 			<DataList>
 				{waypoint !== undefined && <DataRow label="Point">{`${waypoint + 1} of ${plannedCount}`}</DataRow>}
 				<DataRow label="Accepted" title="Samples measured, including those withheld from the fit to test it">{`${acceptedCount} of ${plannedCount}`}</DataRow>

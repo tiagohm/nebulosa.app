@@ -81,7 +81,6 @@ import {
 import { CalibrationProgress } from './GuidingCalibrationProgress'
 import { CALIBRATION_CANDIDATE_LABELS, CALIBRATION_QUALITY_LABELS, CALIBRATION_QUALITY_TONES, CALIBRATION_REJECTION_LABELS, GuidingCalibrationReview, type GuidingCalibrationReviewSource } from './GuidingCalibrationReview'
 import { StarProfileSection } from './GuidingStarProfile'
-import { SessionStateText } from './SessionStateText'
 
 // Contextual panel sections of Guiding, a camera operation of the Capture camera tabs. The session comes first: the guider
 // state in words, the guide exposure, the RMS total as the one Readout of the panel, the legs of a running calibration

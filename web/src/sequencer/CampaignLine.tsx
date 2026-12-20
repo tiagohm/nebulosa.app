@@ -1,6 +1,5 @@
 import type { CampaignEntry, SequencerTarget } from 'api'
-import { goalAcceptedHours, goalHours } from '../campaigns/campaigns'
-import { formatFixed } from '../format'
+import { campaignProgressText } from '../campaigns/campaigns'
 import { LinkButton } from '../ui/LinkButton'
 
 // Campaigns of the targets of a plan of the Sequencer (web/src/campaigns): the field a target's frames would be aimed at,
@@ -21,14 +20,7 @@ export function CampaignLine({ campaigns, onCreate }: { readonly campaigns?: rea
 	return (
 		<p className="m-0 flex flex-wrap items-center gap-x-2 text-sm leading-5 text-ink-300 tabular-nums">
 			{campaigns.length > 0 ? (
-				<span className="text-ink-200">
-					{`Counts toward ${campaigns
-						.map((campaign) => {
-							const goal = goalHours(campaign)
-							return goal > 0 ? `${campaign.name}: ${formatFixed(goalAcceptedHours(campaign, campaign.summary), 1)} of ${formatFixed(goal, 1)} h` : `${campaign.name}: ${formatFixed(campaign.summary.seconds / 3600, 1)} h`
-						})
-						.join(' · ')}`}
-				</span>
+				<span className="text-ink-200">{`Counts toward ${campaigns.map(campaignProgressText).join(' · ')}`}</span>
 			) : (
 				<>
 					<span>Counts toward no campaign.</span>

@@ -91,7 +91,7 @@ function ObservationSection({ mount, monitor, now }: MeridianFlipMonitorViewProp
 			{offset !== undefined && Math.abs(offset) > MOUNT_SITE_LONGITUDE_TOLERANCE && (
 				<Notice>
 					The forecast follows the site the mount reports, {formatFixed(Math.abs(offset), 2)}° {offset > 0 ? 'east' : 'west'} of the active observing site, so its instants come about {formatFixed(Math.abs(offset) * 4, 0)} min {offset > 0 ? 'early' : 'late'} for the sky of the site. Send the active site to the
-					mount from Equipment Control.
+					mount from Equipment.
 				</Notice>
 			)}
 		</FlipSection>

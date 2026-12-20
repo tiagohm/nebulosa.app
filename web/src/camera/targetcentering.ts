@@ -132,7 +132,7 @@ export function targetCenteringMountBlocker(mode: TargetCenteringMode, mount: Ro
 
 	const unsupported = targetCenteringMountSupport(state)
 	if (unsupported) return unsupported
-	if (state.site.latitude === 0 && state.site.longitude === 0) return 'The mount reports no site; send it from Equipment Control.'
+	if (state.site.latitude === 0 && state.site.longitude === 0) return 'The mount reports no site; send it from Equipment.'
 	if (state.parked || state.parking) return 'The mount is parked.'
 	if (!state.tracking && !state.canTracking) return 'The mount is not tracking and cannot start tracking.'
 	return undefined

@@ -140,7 +140,7 @@ export function mountPointingBlocker(camera: RoleAvailability, mount: RoleAvaila
 	if (camera.status !== 'ready') return camera.message
 	if (mount.status !== 'ready') return mount.message
 	if (!state) return 'The mount state is not known yet.'
-	if (state.site.latitude === 0 && state.site.longitude === 0) return 'The mount reports no site; send it from Equipment Control.'
+	if (state.site.latitude === 0 && state.site.longitude === 0) return 'The mount reports no site; send it from Equipment.'
 	if (state.parked || state.parking) return 'The mount is parked.'
 	if (!state.tracking && !state.canTracking) return 'The mount is not tracking and cannot start tracking.'
 	if (!equatorial) return 'The mount does not report its type; confirm that it is equatorial.'

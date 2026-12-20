@@ -11,7 +11,7 @@ import type { RoleDevice } from '../equipment/useEquipment'
 import { MISSING, formatSentence } from '../format'
 import { operationsState, runningOn } from '../operations'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
-import { useMediaQuery, WIDE_SCREEN } from '../shell/useMediaQuery'
+import { PanelState, type PanelStateTone } from '../shell/PanelAnatomy'
 import { formatDeclination, formatRightAscension } from '../sky/format'
 import { Button } from '../ui/Button'
 import { DataList, DataRow } from '../ui/DataRow'
@@ -25,7 +25,11 @@ import { AXIS_MAPPING, type NudgeOrientation, PAD_ARROW_ROTATIONS, PAD_CELL_LABE
 // Contextual panel sections of Mount Nudge, a camera operation of the Capture camera tabs:
 // press-and-hold manual motion of a mount, named with the camera in the Equipment section (each linked to Equipment
 // Control), on a pad of eight cells around a STOP, at a manual speed preset the mount reports, with the state of the
-// motion, the mount's tracking and position, and, read only, the camera's acquisition. The mount is the MOUNT of the
+// motion, the mount's tracking and position, and, read only, the camera's acquisition. It follows the order of every
+// operation panel (PanelAnatomy) as far as a panel without a session can: the state of the motion in one line (the press
+// held, why none can start, or that the last command failed); then what is used every time, the pad with the manual
+// speed, and the status of the motion; then the Equipment section, last and collapsed. Nothing here is set once, so it
+// has no Settings heading, and the pad keeps its own title in place of Run. The mount is the MOUNT of the
 // active equipment setup, the one associated with every camera of its connection; a missing one is reported, never
 // replaced by another connected mount. With the orientation of a solved frame of the camera (nudgepad.ts), each cell
 // moves the field toward that edge of the frame; without one, or once the mount reports another pier side than the
@@ -64,8 +68,6 @@ export function MountNudgeSections({ mount, camera, orientation }: MountNudgeTar
 	const operations = useSnapshot(operationsState)
 	const captures = useSnapshot(captureRuntime)
 	const devices = useSnapshot(deviceState)
-	// On a narrow screen the panel is a sheet under the viewer, so the Equipment section starts collapsed and the pad leads.
-	const wide = useMediaQuery(WIDE_SCREEN)
 	const device = mount.device
 	const connectionId = device?.connectionId
 	const id = device?.id
@@ -148,15 +150,14 @@ export function MountNudgeSections({ mount, camera, orientation }: MountNudgeTar
 
 	const stopReason = press || nudgeRunning(session) ? undefined : 'Nothing is moving.'
 	const speedReason = blocker?.reason ?? (press ? 'Release the direction held first.' : runtime.sending ? 'Changing the manual speed…' : undefined)
+	// State of the motion in one line: the press of this tab or another tab's nudge while the mount moves, why no press can
+	// start, that the latest command or press failed, or idle.
+	const motion: { readonly tone: PanelStateTone; readonly text: string } =
+		press || otherNudge ? { tone: 'running', text: movementStatus(press, blocker, otherNudge, false) } : blocker ? { tone: 'blocked', text: `Not ready: ${blocker.reason}` } : runtime.error ? { tone: 'failed', text: 'Idle · last command: Failed' } : { tone: 'idle', text: 'Idle' }
 
 	return (
 		<>
-			<CollapsibleSection id="images.mount-nudge.equipment" title="Equipment" summary={device?.name ?? (mount.status === 'notSelected' ? 'Not assigned' : 'Unavailable')} defaultOpen={wide}>
-				<EquipmentList>
-					<EquipmentItem kind="CAMERA" device={camera} />
-					<EquipmentItem kind="MOUNT" device={device} fallback={mount.status === 'notSelected' ? 'Not assigned' : 'Unavailable'} />
-				</EquipmentList>
-			</CollapsibleSection>
+			<PanelState tone={motion.tone}>{motion.text}</PanelState>
 			<CollapsibleSection id="images.mount-nudge.manual-movement" title="Manual Movement">
 				<div className="grid grid-cols-3 gap-3" onKeyDown={padKeyDown} onKeyUp={padKeyUp} onBlur={keyRelease}>
 					{PAD_GRID.map((cell) =>
@@ -213,6 +214,12 @@ export function MountNudgeSections({ mount, camera, orientation }: MountNudgeTar
 				</DataList>
 				{!blocker && !captureRunning(cameraSession) && <Notice>Start a loop in Acquisition to watch the field move; it keeps running when you come back here.</Notice>}
 				{runtime.error && <Notice error>{formatSentence(runtime.error)}</Notice>}
+			</CollapsibleSection>
+			<CollapsibleSection id="images.mount-nudge.equipment" title="Equipment" summary={device?.name ?? (mount.status === 'notSelected' ? 'Not assigned' : 'Unavailable')} defaultOpen={false}>
+				<EquipmentList>
+					<EquipmentItem kind="CAMERA" device={camera} />
+					<EquipmentItem kind="MOUNT" device={device} fallback={mount.status === 'notSelected' ? 'Not assigned' : 'Unavailable'} />
+				</EquipmentList>
 			</CollapsibleSection>
 		</>
 	)

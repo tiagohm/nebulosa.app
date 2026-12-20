@@ -404,7 +404,7 @@ export function toolStatus(tool: Pick<ToolDefinition, 'view'>): ToolStatus {
 	return tool.view ? 'available' : 'planned'
 }
 
-// Group of the catalog: tools that serve one moment of a night, under one heading.
+// Group of the catalog: tools about one subject, under one heading.
 export interface ToolGroup {
 	// Heading of the group.
 	readonly label: string
@@ -412,13 +412,12 @@ export interface ToolGroup {
 	readonly tools: readonly CatalogToolId[]
 }
 
-// Groups of the catalog in the order of a night: planning it, running the rig, and the references used at any time.
+// Groups of the catalog, by subject: the bodies of the Solar System, what happens in the sky, and the references used
+// at any time.
 // Every tool of the catalog is in exactly one group; the tools Planner, Darkroom, and Equipment own are in none.
 export const TOOL_GROUPS: readonly ToolGroup[] = [
-	{
-		label: 'Planning',
-		tools: ['planetary-events', 'meteor-showers', 'jupiter-observing-planner', 'saturn-observing-planner', 'planet-observing-planner', 'artificial-satellites', 'close-approaches', 'minor-bodies', 'solar-eclipse-map', 'lunar-eclipse-map'],
-	},
+	{ label: 'Solar System', tools: ['jupiter-observing-planner', 'saturn-observing-planner', 'planet-observing-planner', 'minor-bodies', 'close-approaches'] },
+	{ label: 'Sky Events', tools: ['planetary-events', 'meteor-showers', 'solar-eclipse-map', 'lunar-eclipse-map', 'artificial-satellites'] },
 	{ label: 'Reference', tools: ['calculator', 'astronomical-time-converter', 'orbital-mechanics-explorer', 'spice-kernel-library'] },
 ]
 

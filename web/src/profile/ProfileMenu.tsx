@@ -1,5 +1,5 @@
 import { useSnapshot } from 'valtio'
-import { deviceState, openEquipmentSetup } from '../equipment/equipment'
+import { openEquipmentSetup } from '../equipment/equipment'
 import { Menu, MenuItem, NavigationMenu } from '../ui/NavigationMenu'
 import { activeProfile, profileState, selectProfile } from './profile'
 

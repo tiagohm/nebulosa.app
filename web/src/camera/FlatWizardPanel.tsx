@@ -21,6 +21,7 @@ import { type CameraIdentity, DEFAULT_FLAT_WIZARD_EFFECTIVE_CLIP, DEFAULT_FLAT_W
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { type PanelAction, panelActionReason } from '../shell/panelActionLayout'
 import { PanelActions } from '../shell/PanelActions'
+import { PanelGroupHeading, PanelState, type PanelStateTone } from '../shell/PanelAnatomy'
 import { navigate, routeState } from '../shell/route'
 import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
@@ -60,18 +61,19 @@ import {
 import { FrameProgress } from './FrameProgress'
 import { GroupDisclosure } from './GroupDisclosure'
 import { MatchedFlatsSection } from './MatchedFlatsSection'
-import { SessionStateText } from './SessionStateText'
 import { TrainedFlatsSection } from './TrainedFlatsSection'
 
-// Contextual panel sections of Flat Wizard, a camera operation of the Capture camera tabs. The session leads: its state,
-// the manual step it waits for with Continue, the readings of the filter in progress, and, while no session runs, the one
-// sentence of what Start will move and ask for, or why it cannot start. Start and Stop share one place among the actions
-// of the panel header, followed, once a session saved flats, by what comes next (matching dark-flats, the Calibration
-// Library). The results of each filter follow, then the form: the equipment it uses (the
+// Contextual panel sections of Flat Wizard, a camera operation of the Capture camera tabs, in the order of every
+// operation panel (PanelAnatomy). The state of the session in one line; then Run: the exposure in flight, the manual
+// step it waits for with Continue, the readings of the filter in progress, and, while no session runs, the one sentence
+// of what Start will move and ask for, or why it cannot start. Start and Stop share one place among the actions of the
+// panel header, followed, once a session saved flats, by what comes next (matching dark-flats, the Calibration Library).
+// The results of each filter follow, then what changes at every use: the filter groups as one-line rows that expand for
+// editing (slot or name, frame count, exposure bounds, ADU target, panel brightness), and the flats matched to the
+// lights already taken. Then, under Settings and collapsed with their summaries, what is set once: the output (directory
+// and masters), the limits of the search, the trained values, the camera settings, and, last, the equipment it uses (the
 // tab's camera, and the filter wheel, flat panel, and cover of the setup when the camera has a role, else manual filters
-// and light and an untouched cover), the filter groups as one-line rows that expand for editing (slot or name, frame
-// count, exposure bounds, ADU target, panel brightness), the output (directory and masters), the limits of the search,
-// and the camera settings, the last ones collapsed with their summaries. Frames take the camera settings of Camera
+// and light and an untouched cover). Frames take the camera settings of Camera
 // Acquisition, but never its exposure time, which the wizard searches. Levels are the camera's original digital numbers
 // (DN), never the stretched view. The form is the camera's, kept in the profile, and shows the values applied while a
 // session runs; the session is the server's, shown here whichever tab started it, and keeps running when the panel
@@ -207,9 +209,23 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 						: []),
 				]
 
+	// Filter in progress of the running session, whose saved frames the state line counts.
+	const current = running && session ? (session.filters[session.filter] as FlatWizardSessionSummary['filters'][number] | undefined) : undefined
+	// State of the session in one line: its step and the flats saved of the filter in progress while it runs, why it
+	// cannot start, or how the last one ended.
+	const state: { readonly tone: PanelStateTone; readonly text: string } =
+		running && session
+			? { tone: 'running', text: current ? `${FLAT_WIZARD_STATE_LABELS[session.state]} · ${current.name}, ${current.accepted} of ${current.required}` : FLAT_WIZARD_STATE_LABELS[session.state] }
+			: startBlocker
+				? { tone: 'blocked', text: `Not ready: ${startBlocker}` }
+				: session
+					? { tone: session.state === 'failed' ? 'failed' : session.state === 'completed' ? 'done' : 'idle', text: `Idle · last run: ${FLAT_WIZARD_STATE_LABELS[session.state]}` }
+					: { tone: 'idle', text: 'Idle' }
+
 	return (
 		<>
-			<CollapsibleSection id="images.flat-wizard.session" title={running ? 'Current Session' : session ? 'Last Session' : 'Session'} summary={session && FLAT_WIZARD_STATE_LABELS[session.state]}>
+			<PanelState tone={state.tone}>{state.text}</PanelState>
+			<CollapsibleSection id="images.flat-wizard.session" title="Run" summary={session && FLAT_WIZARD_STATE_LABELS[session.state]}>
 				{session && <SessionState session={session} />}
 				<PanelActions actions={actions} />
 				{running && session?.pending && (
@@ -226,33 +242,6 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 				{session && <SessionReadings session={session} />}
 			</CollapsibleSection>
 			{session && <Results session={session} />}
-			<MatchedFlatsSection
-				device={device}
-				settings={settings}
-				wheelNames={wheelNames}
-				equipment={devices}
-				rotator={rotator.device && { connectionId: rotator.device.connectionId, deviceId: rotator.device.id }}
-				snoop={snoop}
-				blocker={running ? 'The Flat Wizard is running.' : panelAvailability && panelAvailability.status !== 'ready' ? panelAvailability.message : undefined}
-			/>
-			<CollapsibleSection id="images.flat-wizard.equipment" title="Equipment" summary={equipment.length > 0 ? equipment.join(' · ') : 'Manual'}>
-				<EquipmentList>
-					<EquipmentItem kind="CAMERA" device={device} />
-					<EquipmentItem kind="FILTER_WHEEL" device={wheel?.device} fallback={wheelAssigned ? 'Unavailable' : 'Manual'} />
-					<EquipmentItem kind="FLAT_PANEL" device={flatPanel?.device} fallback={panelAssigned ? 'Unavailable' : 'Manual'} />
-					<EquipmentItem kind="COVER" device={cover?.device} fallback={coverAssigned ? 'Unavailable' : 'Not used'} />
-				</EquipmentList>
-				{focus && (
-					<DataList>
-						<DataRow label="Focus offsets">Applied with each filter change</DataRow>
-					</DataList>
-				)}
-				{!running && wheelAvailability && wheelAvailability.status !== 'ready' && <Notice>{wheelAvailability.message}</Notice>}
-				{!running && panelAvailability && panelAvailability.status !== 'ready' && <Notice>{panelAvailability.message}</Notice>}
-				{!running && coverAvailability && coverAvailability.status !== 'ready' && <Notice>{coverAvailability.message}</Notice>}
-				{!running && (!wheelAssigned || !panelAssigned || !coverAssigned || coverAvailability?.status === 'unsupported') && wheel !== undefined && <EquipmentSetupButton />}
-				{wheel === undefined && <Notice>Only the Main Camera of the equipment setup uses its filter wheel, flat panel, and cover: with this camera you change the filter and the light yourself, and the cover is left as it is.</Notice>}
-			</CollapsibleSection>
 			<CollapsibleSection id="images.flat-wizard.filters" title="Filters" summary={`${shown.filters.length} ${shown.filters.length === 1 ? 'filter' : 'filters'} · ${frames} frames`}>
 				<div className="flex flex-col">
 					{shown.filters.map((filter, index) => (
@@ -280,6 +269,16 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 					</Button>
 				)}
 			</CollapsibleSection>
+			<MatchedFlatsSection
+				device={device}
+				settings={settings}
+				wheelNames={wheelNames}
+				equipment={devices}
+				rotator={rotator.device && { connectionId: rotator.device.connectionId, deviceId: rotator.device.id }}
+				snoop={snoop}
+				blocker={running ? 'The Flat Wizard is running.' : panelAvailability && panelAvailability.status !== 'ready' ? panelAvailability.message : undefined}
+			/>
+			<PanelGroupHeading>Settings</PanelGroupHeading>
 			<CollapsibleSection id="images.flat-wizard.output" title="Output" summary={`${shown.directory ?? 'Default directory'}${shown.generateMasters ? ' · masters' : ''}`} defaultOpen={false}>
 				<div className="flex items-end gap-1">
 					<TextInput label="Server directory" className="flex-1" placeholder="~/Nebulosa/captures" value={shown.directory ?? ''} disabled={locked} onChange={(e) => update({ directory: e.target.value.trim() || undefined })} />
@@ -315,6 +314,24 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 				summary={`${exposure.binX}×${exposure.binY}`}
 				description="Frames are FLAT frames taken with the camera settings of Camera Acquisition; the wizard searches their exposure. Levels are the original ADU of each file, not the stretched view."
 			/>
+			<CollapsibleSection id="images.flat-wizard.equipment" title="Equipment" summary={equipment.length > 0 ? equipment.join(' · ') : 'Manual'} defaultOpen={false}>
+				<EquipmentList>
+					<EquipmentItem kind="CAMERA" device={device} />
+					<EquipmentItem kind="FILTER_WHEEL" device={wheel?.device} fallback={wheelAssigned ? 'Unavailable' : 'Manual'} />
+					<EquipmentItem kind="FLAT_PANEL" device={flatPanel?.device} fallback={panelAssigned ? 'Unavailable' : 'Manual'} />
+					<EquipmentItem kind="COVER" device={cover?.device} fallback={coverAssigned ? 'Unavailable' : 'Not used'} />
+				</EquipmentList>
+				{focus && (
+					<DataList>
+						<DataRow label="Focus offsets">Applied with each filter change</DataRow>
+					</DataList>
+				)}
+				{!running && wheelAvailability && wheelAvailability.status !== 'ready' && <Notice>{wheelAvailability.message}</Notice>}
+				{!running && panelAvailability && panelAvailability.status !== 'ready' && <Notice>{panelAvailability.message}</Notice>}
+				{!running && coverAvailability && coverAvailability.status !== 'ready' && <Notice>{coverAvailability.message}</Notice>}
+				{!running && (!wheelAssigned || !panelAssigned || !coverAssigned || coverAvailability?.status === 'unsupported') && wheel !== undefined && <EquipmentSetupButton />}
+				{wheel === undefined && <Notice>Only the Main Camera of the equipment setup uses its filter wheel, flat panel, and cover: with this camera you change the filter and the light yourself, and the cover is left as it is.</Notice>}
+			</CollapsibleSection>
 			<FileExplorerModal
 				open={choosingDirectory}
 				mode="directory"
@@ -455,16 +472,13 @@ function FilterRow({ index, filter, name, wheel, dark, named, brightness, open, 
 	)
 }
 
-// State of the running or last session: its phase, the exposure in flight, its failure, and the manual step it waits for,
-// said as the instruction Continue confirms.
+// What the running or last session adds to the state line of the panel: the exposure in flight, its failure, and the
+// manual step it waits for, said as the instruction Continue confirms.
 function SessionState({ session }: { readonly session: FlatWizardSessionSummary }) {
 	const failed = session.state === 'failed'
 
 	return (
 		<>
-			<SessionStateText failed={failed} succeeded={session.state === 'completed'}>
-				{FLAT_WIZARD_STATE_LABELS[session.state]}
-			</SessionStateText>
 			{session.state === 'exposing' && <FrameProgress exposure={session.exposure} />}
 			{failed && session.error && <Notice error>{formatSentence(session.error)}</Notice>}
 			{session.pending && <p className="m-0 text-sm leading-5 text-pretty text-ink-100">{flatWizardStepText(session.pending, session.filters, session.panel !== undefined)}</p>}

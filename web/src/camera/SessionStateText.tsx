@@ -1,9 +1,9 @@
 import { cn } from 'cn'
 import type { ReactNode } from 'react'
 
-// Headline of the state of a camera operation's session (Auto Focus, TPPA, iPolar, DARV, Flat Wizard, Dark Library
-// Wizard, Target Centering, Pointing Model Builder): the state in words, in the danger color once the session failed, and in
-// the success color once it reached what it was run for when the operation says so.
+// Headline of the state of a session shown inside a section, such as the focus offset calibration of Auto Focus: the
+// state in words, in the danger color once the session failed, and in the success color once it reached what it was run
+// for when the operation says so. The panel of an operation says its own state in its state line (PanelAnatomy).
 
 interface SessionStateTextProps {
 	// Whether the session ended in failure.

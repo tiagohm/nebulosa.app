@@ -19,6 +19,7 @@ import { type CameraIdentity, DEFAULT_IPOLAR_DARK_SETTINGS, IPOLAR_MAXIMUM_ROTAT
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { panelActionReason } from '../shell/panelActionLayout'
 import { PanelActions } from '../shell/PanelActions'
+import { PanelGroupHeading, PanelState, type PanelStateTone } from '../shell/PanelAnatomy'
 import { navigate, routeState } from '../shell/route'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
@@ -45,7 +46,6 @@ import {
 	IPOLAR_MODE_LABELS,
 	IPOLAR_MODES,
 	IPOLAR_REJECTION_LABELS,
-	IPOLAR_STATE_LABELS,
 	ipolarBlocker,
 	ipolarMountSupport,
 	ipolarRequest,
@@ -61,21 +61,21 @@ import {
 	stopIPolarRefinement,
 } from './ipolar'
 import { loadLiveMasters } from './livestacking'
-import { SessionStateText } from './SessionStateText'
 
-// Contextual panel sections of iPolar, a camera operation of the Capture camera tabs. The session leads: its state with
-// the time a solve or a rotation has taken, the polar error as the panel's one Readout with the moves of the mount pole
+// Contextual panel sections of iPolar, a camera operation of the Capture camera tabs, in the order of every operation
+// panel (PanelAnatomy). The state of the session in one line; then Run: the progress of the frame being exposed or the
+// time a solve or a rotation has taken, the polar error as the panel's one Readout with the moves of the mount pole
 // in words, as the server decided them from the visible pole, the step instruction with the Rotation Done answer to it,
-// the mode and what Start does, and why a start is blocked with the way to fix it, the other commands being actions of
-// the panel's header; then the calibration, collapsed once a measurement leads; then the settings, collapsed with a
-// summary (rotation, acquisition, dark, plate solving, refinement), and the equipment last. Frames are taken with the
-// exposure time of this form and the camera settings of the solve frames (Camera Acquisition's, with the fields the role
-// overrides), and solved with the
-// camera's plate solving settings; the site is always the profile's active observing site, which the panel does not
-// show. The camera is the panel's target and the mount the MOUNT of the active equipment setup, required only for the
-// automatic rotation. The forms are the camera's, kept in the profile, and stay locked showing the values applied while
-// a session runs. The session is the server's, shown here whichever tab started it, and keeps running when the panel
-// unmounts.
+// the mode, which is chosen at every use, and what Start does, and why a start is blocked with the way to fix it, the
+// other commands being actions of the panel's header; then the calibration, collapsed once a measurement leads; then,
+// under Settings and collapsed with their summaries, what is set once (rotation, acquisition, dark, plate solving,
+// refinement), and the equipment last; of them only the dark starts expanded, while it waits for the master that blocks
+// a start. Frames are taken with the exposure time of this form and the camera settings of the solve frames (Camera
+// Acquisition's, with the fields the role overrides), and solved with the camera's plate solving settings; the site is
+// always the profile's active observing site, which the panel does not show. The camera is the panel's target and the
+// mount the MOUNT of the active equipment setup, required only for the automatic rotation. The forms are the camera's,
+// kept in the profile, and stay locked showing the values applied while a session runs. The session is the server's,
+// shown here whichever tab started it, and keeps running when the panel unmounts.
 
 // Time a frame has been solving after which the panel says a solve over the whole sky can take minutes, in seconds.
 const SLOW_SOLVE = 20
@@ -140,9 +140,21 @@ export function IPolarSections({ device, availability, mount, settings: identity
 		void startIPolar(ipolarRuntime, device.connectionId, device.id, ipolarRequest(settings, exposure, solving, site, used, slewRate, capabilities))
 	}
 
+	// State of the session in one line: its step and its polar error while it runs, why it cannot start, or how the last
+	// one ended.
+	const state: { readonly tone: PanelStateTone; readonly text: string } =
+		running && session
+			? { tone: 'running', text: ipolarSummaryText(session) }
+			: blocker
+				? { tone: 'blocked', text: `Not ready: ${blocker}` }
+				: session
+					? { tone: session.state === 'failed' ? 'failed' : session.state === 'completed' ? 'done' : 'idle', text: `Idle · last run: ${ipolarSummaryText(session)}` }
+					: { tone: 'idle', text: 'Idle' }
+
 	return (
 		<>
-			<CollapsibleSection id="images.ipolar.session" title={running ? 'Current Session' : session ? 'Last Session' : 'Session'} summary={session && ipolarSummaryText(session)}>
+			<PanelState tone={state.tone}>{state.text}</PanelState>
+			<CollapsibleSection id="images.ipolar.session" title="Run" summary={session && ipolarSummaryText(session)}>
 				{session && <SessionState session={session} details={details} />}
 				{session?.measurement && <PolarError session={session} ended={!running} timeZone={site?.timeZone} />}
 				{session?.state === 'waitingForRotation' && (
@@ -189,13 +201,14 @@ export function IPolarSections({ device, availability, mount, settings: identity
 				)}
 				{fix === 'mount' && mount.device && (
 					<LinkButton className="self-start text-xs" onClick={() => navigate(routeState, { workspace: 'equipment', device: mount.device!.id })}>
-						Open {mount.device.name} in Equipment Control
+						Open {mount.device.name} in Equipment
 					</LinkButton>
 				)}
 				{error && <Notice error>{formatSentence(error)}</Notice>}
 				{session && <SessionNotes session={session} />}
 			</CollapsibleSection>
 			{session && <Calibration session={session} details={details} />}
+			<PanelGroupHeading>Settings</PanelGroupHeading>
 			<CollapsibleSection id="images.ipolar.rotation" title="Rotation" summary={automatic ? `${IPOLAR_MODE_LABELS.automatic} · ${direction} · ${formatFixed(shown.rotation, 0)}° · settle ${shown.settleDelay} s` : `${IPOLAR_MODE_LABELS.manual} · settle ${shown.settleDelay} s`} defaultOpen={false}>
 				{automatic && (
 					<>
@@ -289,9 +302,9 @@ interface SessionStateProps {
 	readonly details?: IPolarSession
 }
 
-// Headline of the running or last session: its state; the progress of the frame being exposed; while a frame solves or
-// the mount turns, the time the step has taken, measured from when this tab saw it begin, with the rotation the last
-// candidate reached and why a solve can be slow; and its failure.
+// What the running or last session adds to the state line of the panel: the progress of the frame being exposed; while
+// a frame solves or the mount turns, the time the step has taken, measured from when this tab saw it begin, with the
+// rotation the last candidate reached and why a solve can be slow; and its failure.
 function SessionState({ session, details }: SessionStateProps) {
 	const failed = session.state === 'failed'
 	const exposing = session.state === 'capturing' || session.state === 'refining'
@@ -304,7 +317,6 @@ function SessionState({ session, details }: SessionStateProps) {
 
 	return (
 		<>
-			<SessionStateText failed={failed}>{IPOLAR_STATE_LABELS[session.state]}</SessionStateText>
 			{exposing && <FrameProgress exposure={session.exposure} />}
 			{waiting && (
 				<p className="m-0 text-xs leading-4 text-ink-300 tabular-nums">

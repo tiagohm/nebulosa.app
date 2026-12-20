@@ -1,7 +1,7 @@
 import type { DeviceSummary } from 'api'
 import { useSnapshot } from 'valtio'
 import { cameraCampaigns, campaignsState } from '../campaigns/campaigns'
-import { deviceState, openEquipmentSetup } from '../equipment/equipment'
+import { openEquipmentSetup } from '../equipment/equipment'
 import { imagesState } from '../images/images'
 import { Button } from '../ui/Button'
 import { LinkButton } from '../ui/LinkButton'

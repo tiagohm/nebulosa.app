@@ -79,7 +79,7 @@ export const TPPA_OVERLAY_FAILURE_LABELS: Readonly<Record<NonNullable<TppaOverla
 	invalidOptions: 'its options are invalid',
 	invalidFrame: 'the frame has no usable size',
 	invalidWcs: 'the plate solution of the frame cannot be used',
-	missingLocation: 'the mount reports no site; send it from Equipment Control',
+	missingLocation: 'the mount reports no site; send it from Equipment',
 	invalidPole: 'the mount pole could not be placed on the sky',
 	invalidReference: 'the reference star could not be placed on the sky',
 	unprojectableReference: 'the reference star cannot be placed on the frame',
@@ -153,7 +153,7 @@ export function tppaBlocker(camera: RoleAvailability, mount: RoleAvailability, s
 	if (mount.status !== 'ready') return mount.message
 	if (!state) return 'The mount state is not known yet.'
 	if (slewRate === undefined || !state.slewRates.some((rate) => rate.name === slewRate)) return 'Choose a slew rate.'
-	if (state.site.latitude === 0 && state.site.longitude === 0) return 'The mount reports no site; send it from Equipment Control.'
+	if (state.site.latitude === 0 && state.site.longitude === 0) return 'The mount reports no site; send it from Equipment.'
 	if (state.parked || state.parking) return 'The mount is parked.'
 	if (!state.tracking && !state.canTracking) return 'The mount is not tracking and cannot start tracking.'
 	return undefined

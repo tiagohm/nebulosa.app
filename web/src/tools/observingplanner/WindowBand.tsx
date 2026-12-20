@@ -1,5 +1,5 @@
 import type { AstroWeatherSunNight, ObservingWindow } from 'api'
-import type { SkyBandSpan } from '../../location/nightbands'
+import { SKY_FILLS, type SkyBandSpan } from '../../location/nightbands'
 import { skyBands } from '../astroweather/astroweather'
 
 // Small band of a night beside the best window of a target in the Discover table of the Observing Planner: the light of
@@ -10,9 +10,6 @@ import { skyBands } from '../astroweather/astroweather'
 // Size of the band, in CSS pixels.
 const WIDTH = 120
 const HEIGHT = 8
-
-// Fill of each light of the night, as the night charts of the planner shade it.
-const SKY_FILLS: Readonly<Record<SkyBandSpan['band'], string>> = { day: 'var(--color-base-300)', twilight: 'var(--color-base-200)', dark: 'var(--color-base-000)' }
 
 // What the band draws: the light of the night and the best and longest windows, as fractions [0, 1] of the night shown.
 export interface WindowBandLayout {

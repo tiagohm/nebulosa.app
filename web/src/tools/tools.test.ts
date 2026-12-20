@@ -106,7 +106,7 @@ describe('catalog groups', () => {
 	const labels = (groups: readonly { label: string }[]) => groups.map((group) => group.label)
 
 	test('shows the groups of the night when nothing runs', () => {
-		expect(labels(catalogGroups('', () => false))).toEqual(['Planning', 'Reference'])
+		expect(labels(catalogGroups('', () => false))).toEqual(['Solar System', 'Sky Events', 'Reference'])
 	})
 
 	test('lifts running tools into a first group, out of their own', () => {

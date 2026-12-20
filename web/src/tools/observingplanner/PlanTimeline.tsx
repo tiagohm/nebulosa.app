@@ -2,7 +2,7 @@ import type { ObservingPlanDocument, ObservingPlanPreview } from 'api'
 import { cn } from 'cn'
 import { type KeyboardEvent, type PointerEvent, useRef, useState } from 'react'
 import { formatClockTime, formatSpan } from '../../format'
-import type { SkyBand } from '../../location/nightbands'
+import { SKY_FILL_CLASSES } from '../../location/nightbands'
 import { Icon } from '../../ui/Icon'
 import { moveIndex } from '../../ui/navigation'
 import { skyBands } from '../astroweather/astroweather'
@@ -15,9 +15,6 @@ import { conflictSentence, hourLabels } from './observingplanner'
 // unscheduled item, and a block is dragged by mouse, pen, or touch. Every move gives the same canonical start, rounded to
 // the minute. Drawn in HTML over percentages of the night, so its text keeps its size at any width. Nothing moves a block
 // on its own.
-
-// Fill of each band of the sky.
-const SKY_FILLS: Readonly<Record<SkyBand, string>> = { day: 'bg-base-300', twilight: 'bg-base-200', dark: 'bg-base-000' }
 
 // Hatch of an observing window, in the success tone.
 const WINDOW_HATCH = 'bg-[repeating-linear-gradient(45deg,var(--color-success)_0_1.5px,transparent_1.5px_6px)] opacity-40'
@@ -154,7 +151,7 @@ export function PlanTimeline({ plan, preview, timeZone, now, selected, onSelect,
 				</div>
 				<div ref={plot} className="relative">
 					{skyBands(preview.night).map((band) => (
-						<div key={band.start} className={cn('absolute inset-y-0', SKY_FILLS[band.band])} style={{ left: at(band.start), width: width(band.start, band.end) }} />
+						<div key={band.start} className={cn('absolute inset-y-0', SKY_FILL_CLASSES[band.band])} style={{ left: at(band.start), width: width(band.start, band.end) }} />
 					))}
 					{labels.map((time) => (
 						<div key={time} className="absolute inset-y-0 w-px bg-line-100" style={{ left: at(time) }} />

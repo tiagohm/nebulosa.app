@@ -3,7 +3,7 @@ import { horizonMinimumAltitudeLookup } from 'nebulosa/src/astronomy/observer/ho
 import { DEG2RAD } from 'nebulosa/src/core/constants'
 import { type KeyboardEvent, type MouseEvent, useMemo } from 'react'
 import { formatClockTime, formatDegrees, formatFixed, formatFullTurn } from '../../format'
-import type { SkyBand } from '../../location/nightbands'
+import { SKY_FILLS, SKY_LABELS } from '../../location/nightbands'
 import { CHART_TEXT_PX, useFrameWidth } from '../../ui/chart'
 import { ChartLegend, LegendItem } from '../../ui/ChartLegend'
 import { DataList, DataRow } from '../../ui/DataRow'
@@ -30,12 +30,6 @@ const MARGIN = { top: 12, right: 12, bottom: 28, left: 36 } as const
 
 // Altitudes of the grid lines, in degrees.
 const GRID = [0, 30, 60, 90] as const
-
-// Fill of each band of the sky.
-const SKY_FILLS: Readonly<Record<SkyBand, string>> = { day: 'var(--color-base-300)', twilight: 'var(--color-base-200)', dark: 'var(--color-base-000)' }
-
-// Name of each band of the sky.
-const SKY_LABELS: Readonly<Record<SkyBand, string>> = { day: 'Sun up', twilight: 'Twilight', dark: 'Astronomical darkness' }
 
 // Stroke and dash of the Moon's line.
 const MOON_STROKE = 'var(--color-ink-300)'

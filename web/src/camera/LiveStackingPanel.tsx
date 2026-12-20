@@ -16,6 +16,7 @@ import type { LiveStackingSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import type { PanelAction } from '../shell/panelActionLayout'
 import { PanelActions } from '../shell/PanelActions'
+import { PanelGroupHeading, PanelState, type PanelStateTone } from '../shell/PanelAnatomy'
 import { CUSTOM_PRESET } from '../tools/imagestacking/presets'
 import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
@@ -62,10 +63,13 @@ import {
 	wheelFilterNames,
 } from './livestacking'
 
-// Contextual panel sections of Live Stacking, a camera operation of the Capture camera tabs: the session of the tab's
-// camera led by what it stacked, with its frame counts and why frames were skipped, its commands (start, pause, resume,
-// stop, abort, a new field, reset, close) being actions of the panel header, the masters chosen per filter, the integration recipe, and which stack or color composition
-// the tab shows, saved from here. The session is the server's, shown here whichever tab
+// Contextual panel sections of Live Stacking, a camera operation of the Capture camera tabs, in the order of every
+// operation panel (PanelAnatomy). The state of the session of the tab's camera in one line; then Run: the session led by
+// what it stacked, with its frame counts and why frames were skipped, its commands (start, pause, resume, stop, abort, a
+// new field, reset, close) being actions of the panel header; then which stack or color composition the tab shows, saved
+// from here; then, under Settings and collapsed with their summaries, what is set once: the masters chosen per filter and
+// the integration recipe. The panel has no Equipment section: the camera is the tab's, named in Run. Nothing blocks a
+// start, so the state line never says the session is not ready. The session is the server's, shown here whichever tab
 // started it, and keeps running when the panel unmounts or the tab closes; it only ever reads the frames Camera
 // Acquisition takes, so the acquisition itself is set up in its own panel. The recipe and masters are the camera's form,
 // kept in the profile, and the recipe is locked while a session runs. What the tab shows is display only: stretching a
@@ -105,13 +109,21 @@ export function LiveStackingSections({ document, camera }: LiveStackingSectionsP
 	const { connectionId, deviceId } = camera.camera
 	const session = cameraLiveSession(runtime, connectionId, deviceId)
 	const settings = liveStackingSettings(activeProfile(profiles).settings, camera.settings)
+	// Whether the session ended: it stopped, keeping its stacks, or failed, losing them.
+	const ended = session?.state === 'stopped' || session?.state === 'failed'
+	// What the session stacked, said after its state; nothing before the first stacked frame or once it failed.
+	const stacked = session && session.state !== 'failed' && session.counters.accepted > 0 ? ` · ${frameCount(session.counters.accepted)} stacked` : ''
+	// State of the session in one line: what it does and what it stacked while it lives, or how the last one ended.
+	const state: { readonly tone: PanelStateTone; readonly text: string } = !session ? { tone: 'idle', text: 'Idle' } : ended ? { tone: session.state === 'failed' ? 'failed' : 'idle', text: `Idle · last run: ${liveStateLabel(session)}${stacked}` } : { tone: 'running', text: `${liveStateLabel(session)}${stacked}` }
 
 	return (
 		<>
+			<PanelState tone={state.tone}>{state.text}</PanelState>
 			<SessionSection document={document} camera={camera} session={session} settings={settings} />
+			{session && <DisplaySection document={document} session={session} />}
+			<PanelGroupHeading>Settings</PanelGroupHeading>
 			<CalibrationSection camera={camera} session={session} settings={settings} />
 			<IntegrationSection camera={camera} session={session} settings={settings} />
-			{session && <DisplaySection document={document} session={session} />}
 		</>
 	)
 }
@@ -123,10 +135,11 @@ interface SessionSectionProps {
 	readonly settings: Readonly<LiveStackingSettings>
 }
 
-// Session of the camera: what it stacked so far as the one Readout of the panel, its state and frame counts with why
-// frames were skipped, and the capture it follows; its commands are actions of the panel header. Start and Stop share
-// one place, Pause and Resume another beside it, Abort follows while the session runs or stops, and the commands that
-// discard stacks (a new session, Reset, Close) ask first while the session holds any.
+// Run section, the session of the camera under the state line of the panel: what it stacked so far as the one Readout of
+// the panel, its state and frame counts with why frames were skipped, and the capture it follows; its commands are
+// actions of the panel header. Start and Stop share one place, Pause and Resume another beside it, Abort follows while
+// the session runs or stops, and the commands that discard stacks (a new session, Reset, Close) ask first while the
+// session holds any.
 function SessionSection({ document, camera, session, settings }: SessionSectionProps) {
 	const runtime = useSnapshot(liveStackingRuntime)
 	const { connectionId, deviceId } = camera.camera
@@ -190,7 +203,7 @@ function SessionSection({ document, camera, session, settings }: SessionSectionP
 	}
 
 	return (
-		<CollapsibleSection id="images.liveStacking.session" title="Session" summary={session ? liveStateLabel(session) : 'Not started'}>
+		<CollapsibleSection id="images.liveStacking.session" title="Run" summary={session ? liveStateLabel(session) : 'Not started'}>
 			{session && <SessionReadout session={session} />}
 			<DataList>
 				<DataRow label="Camera">

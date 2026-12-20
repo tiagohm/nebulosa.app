@@ -2,7 +2,7 @@ import type { CaptureAim, CampaignDocument, CampaignEntry, CampaignFrameDecision
 import { nanoid } from 'nanoid'
 import { angularDistanceHaversine } from 'nebulosa/src/astronomy/coordinates/coordinate'
 import { proxy } from 'valtio'
-import { formatList } from '../format'
+import { formatFixed, formatList } from '../format'
 import { type FramePoint, type Framing, isFraming, type MissingFraming, resolveFraming } from '../framing/geometry'
 import type { ResolvedFraming } from '../framing/resolve'
 import { type ApiFetch, browserFetch, fetchJson, jsonInit, responseError } from '../http'
@@ -185,6 +185,13 @@ export function goalAcceptedHours(campaign: Pick<CampaignDocument, 'goals'>, sum
 	}
 
 	return hours
+}
+
+// Returns what a campaign has of its goals in a few words, such as "M 42 LRGB: 3.2 of 10.0 h", or its integration
+// alone when it has no goals, for the screens that show a campaign beside what counts toward it.
+export function campaignProgressText(campaign: Pick<CampaignEntry, 'name' | 'goals' | 'summary'>) {
+	const goal = goalHours(campaign)
+	return goal > 0 ? `${campaign.name}: ${formatFixed(goalAcceptedHours(campaign, campaign.summary), 1)} of ${formatFixed(goal, 1)} h` : `${campaign.name}: ${formatFixed(campaign.summary.seconds / 3600, 1)} h`
 }
 
 // Returns the hours a goal still lacks, 0 once its accepted frames meet it.

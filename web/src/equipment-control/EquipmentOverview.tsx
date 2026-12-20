@@ -1,6 +1,6 @@
 import { cn } from 'cn'
 import { useSnapshot } from 'valtio'
-import { deviceState, type DeviceView, openEquipmentSetup, ROLE_STATUS_LABELS } from '../equipment/equipment'
+import { type DeviceView, openEquipmentSetup, ROLE_STATUS_LABELS } from '../equipment/equipment'
 import { roleDefinition, roleIcon } from '../equipment/roles'
 import { useClosedEquipment } from '../equipment/useEquipment'
 import { OPERATION_LABELS, operationsState, runningOn } from '../operations'

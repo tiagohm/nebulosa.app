@@ -56,7 +56,6 @@ import { type ExposureUnit, ExposureTimeInput } from './ExposureTimeInput'
 import { calibrationRunning, focusOffsetCalibrationRuntime } from './focusoffsetcalibration'
 import { FocusOffsetCalibrationSection } from './FocusOffsetCalibrationSection'
 import { FrameProgress } from './FrameProgress'
-import { SessionStateText } from './SessionStateText'
 
 // Contextual panel sections of Auto Focus, a camera operation of the Capture camera tabs, in the order of every
 // operation panel (PanelAnatomy). The state of the session in one line; then Run: the running or last session, with the
@@ -239,7 +238,7 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 				<NumberInput label="Settle time" value={settings.settleDelay} min={0} max={600} step={0.1} suffix="s" disabled={locked} onChange={(settleDelay) => update({ settleDelay })} />
 				<NumberInput label="Measurement timeout" value={settings.measureTimeout} min={1} max={3600} suffix="s" disabled={locked} onChange={(measureTimeout) => update({ measureTimeout })} />
 				<NumberInput label="Max RMSD / HFD" value={settings.rmsdThreshold} min={0} max={10} step={0.01} disabled={locked} onChange={(rmsdThreshold) => update({ rmsdThreshold })} />
-				<Notice>A fitted curve whose error exceeds this fraction of its best HFD is rejected; 0 accepts any fit. Backlash is compensated as saved for the focuser in Equipment Control.</Notice>
+				<Notice>A fitted curve whose error exceeds this fraction of its best HFD is rejected; 0 accepts any fit. Backlash is compensated as saved for the focuser in Equipment.</Notice>
 			</CollapsibleSection>
 			<FocusOffsetCalibrationSection device={device} wheel={wheelSlots} request={request(false)} blocker={baseBlocker} focusing={running} />
 			<AutoFocusHistorySection focuserId={focuserDevice?.equipmentId} />

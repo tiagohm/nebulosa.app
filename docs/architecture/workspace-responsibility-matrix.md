@@ -45,7 +45,7 @@ Rules of the workspace:
 ## Planner
 
 - Responsibility: choosing what to shoot and when, before the night.
-- Features, each a tab of its page header: Targets ([Observing Planner](observing-planner.md)), Framing ([Framing](framing.md)), and Weather ([Astro Weather](astro-weather.md)).
+- Features, each a tab of its page header: Targets ([Observing Planner](observing-planner.md)), Framing ([Framing](framing.md)), and Weather ([Astro Weather](astro-weather.md)). The targets Discover lists show the [Campaigns](campaigns.md) they would count toward, a view that opens the campaign in Darkroom.
 - Registry: the `planner` entry of `WORKSPACE_TABS` (`web/src/shell/route.ts`), over `TOOL_DEFINITIONS`.
 
 ## Darkroom

@@ -3,7 +3,7 @@
 Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 The Tools workspace is the catalog of Nebulosa's standalone tools and the frame each one opens in (`TOOL_DEFINITIONS` and `TOOL_GROUPS` of `web/src/tools/tools.ts`, `toolReadiness` of `web/src/tools/readiness.ts`).
-Each tool of the catalog belongs to exactly one group, (Planning, Reference), opens at its own URL inside its own workspace layout, and its card shows a readiness word only by exception.
+Each tool of the catalog belongs to exactly one group, by subject (Solar System, Sky Events, Reference), opens at its own URL inside its own workspace layout, and its card shows a readiness word only by exception.
 The standalone tools another destination owns are registered with them but are not in the catalog: they are the tabs of Planner (the [Observing Planner](observing-planner.md), [Framing](framing.md), [Astro Weather](astro-weather.md)) and of Darkroom (the [Night Report](night-report.md), [Campaigns](campaigns.md), the [Calibration Library](calibration-library.md), [Image Stacking](image-stacking.md)), declared by `WORKSPACE_TABS` of `web/src/shell/route.ts`, and the tools of the Observatory tab of Equipment ([Safety](safety.md), [Meridian Flip](meridian-flip.md), [Mount Remote Control](mount-remote-control.md), the [Mount Pointing Model](mount-pointing-model.md), the [Observatory Cameras](observatory-cameras.md), and the planned Alpaca Server), declared by `OBSERVATORY_TOOLS` there.
 
 ## Purpose

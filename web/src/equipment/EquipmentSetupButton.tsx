@@ -1,5 +1,5 @@
 import { Button } from '../ui/Button'
-import { deviceState, openEquipmentSetup } from './equipment'
+import { openEquipmentSetup } from './equipment'
 
 // The Equipment Setup button a panel offers when the equipment it needs is not set up: it opens the Equipment Setup
 // of the active profile and changes nothing else.

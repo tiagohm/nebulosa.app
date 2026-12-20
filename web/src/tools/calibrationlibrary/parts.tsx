@@ -1,6 +1,4 @@
 import type { Evidenced } from 'api'
-import { imagesState, openImage } from '../../images/images'
-import { navigate, routeState } from '../../shell/route'
 import { DataRow } from '../../ui/DataRow'
 import { EVIDENCE_LABELS } from './library'
 

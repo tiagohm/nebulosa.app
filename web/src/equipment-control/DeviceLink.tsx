@@ -25,7 +25,7 @@ export function DeviceLink({ device, fallback = MISSING, className, onNavigate }
 
 	return (
 		<LinkButton
-			title={`Open ${device.name} in Equipment Control`}
+			title={`Open ${device.name} in Equipment`}
 			className={cn('max-w-full truncate', className)}
 			onClick={() => {
 				navigate(routeState, { workspace: 'equipment', device: device.id })

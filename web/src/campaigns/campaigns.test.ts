@@ -10,6 +10,7 @@ import {
 	campaignDocumentOf,
 	campaignDraftOf,
 	type CampaignHandoff,
+	campaignProgressText,
 	campaignVerdict,
 	cameraCampaigns,
 	formatIntegration,
@@ -180,4 +181,11 @@ test('a new campaign handed to the Campaigns tool opens once', () => {
 	expect(route.route).toEqual({ workspace: 'darkroom', tool: 'campaigns' })
 	expect(takeCampaignHandoff(state)).toMatchObject({ name: 'M42', cameraId: 'camera' })
 	expect(takeCampaignHandoff(state)).toBeUndefined()
+})
+
+test('a campaign says what it has of its goals, or its integration alone without goals', () => {
+	const summary = { frames: 3, seconds: 3 * 3600, filters: [{ filter: 'ha', frames: 3, seconds: 3 * 3600 }] }
+
+	expect(campaignProgressText({ name: 'Rosette', goals: [{ filter: 'Ha', hours: 10 }], summary })).toBe('Rosette: 3.0 of 10.0 h')
+	expect(campaignProgressText({ name: 'Rosette', goals: [], summary })).toBe('Rosette: 3.0 h')
 })

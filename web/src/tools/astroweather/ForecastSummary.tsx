@@ -94,8 +94,9 @@ function nightReasonsText(reasons: readonly ReasonCount[], missing: OutlookSegme
 	return [...reasons.slice(0, REASONS_SHOWN).map(({ reason, hours }) => `${REASON_LABELS[reason]} (${hours} of ${total} h)`), ...missingText(missing)].join('. ')
 }
 
-// Outlook of the night in the mode, with why and its window.
-function Verdict({ evaluation, mode, timeZone }: Pick<ForecastSummaryProps, 'evaluation' | 'mode' | 'timeZone'>) {
+// Outlook of the night in the mode, with why and its window: the one reading of a night, shown by the Weather tab and by
+// Tonight before the night, so the two never disagree.
+export function Verdict({ evaluation, mode, timeZone }: Pick<ForecastSummaryProps, 'evaluation' | 'mode' | 'timeZone'>) {
 	const { outlook, weather, best, marginal, block, scope, reasons, missing } = evaluation
 	const mark = OUTLOOK_MARKS[outlook]
 	const span = (window: { readonly start: number; readonly end: number }) => `${formatClockTime(window.start, timeZone)}–${formatClockTime(window.end, timeZone, { named: true })} (${formatHours(window.end - window.start)})`

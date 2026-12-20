@@ -2,7 +2,7 @@ import type { AstroWeatherForecast, AstroWeatherNight, AstroWeatherNightRequest,
 import { proxy } from 'valtio'
 import { formatClockTime, formatPercent, formatSpan } from '../../format'
 import { aborted, fetchJson } from '../../http'
-import { nightBands, type SkyBandSpan } from '../../location/nightbands'
+import { nightBands, type NightLight, type SkyBandSpan } from '../../location/nightbands'
 import { locationKey, type SiteLocation, siteObserver } from '../../location/site'
 import type { AstroWeatherMode } from '../../profile/schema'
 import { createRequestGuard } from '../../sky/selection'
@@ -253,6 +253,15 @@ export function followSite(state: AstroWeatherState, site: SiteLocation, io: Ecl
 	}
 }
 
+// Starts showing a site as followSite does, on its current night: a later night left shown, such as one the Weather tab
+// stepped to, is replaced by the current one, for a screen that only ever shows tonight. Returns the function that cancels
+// what is in progress.
+export function followCurrentNight(state: AstroWeatherState, site: SiteLocation, io: EclipseIo = browserEclipseIo): () => void {
+	const stop = followSite(state, site, io)
+	if (state.night && state.night.sun.start !== state.currentNightStart) void loadCurrentNight(state, site, io)
+	return stop
+}
+
 // Shows the night before or after the one shown. Asks for no forecast, which already covers every night it can.
 export function stepNight(state: AstroWeatherState, site: SiteLocation, direction: -1 | 1, io: EclipseIo = browserEclipseIo) {
 	const { night } = state
@@ -280,10 +289,16 @@ export function coverage(span: TimeSpan, validFrom: number | undefined, validTo:
 	return validFrom <= span.start && validTo >= span.end ? 'full' : 'partial'
 }
 
+// Returns the light of a night as the charts of a night split it (nightBands) and the night band draws it (ui/NightBand):
+// its display window and the Sun's crossings, a Sun that never sets making a day.
+export function nightLight({ sun, display }: AstroWeatherSunNight): NightLight {
+	return { display, sunset: sun.sunset, sunrise: sun.sunrise, darkness: sun.darkness, continuousDaylight: sun.daylight === 'continuousAbove' }
+}
+
 // Returns the display window of a night split by how dark the sky is, in time order (nightBands), a Sun that never sets
 // making a day.
-export function skyBands({ sun, display }: AstroWeatherSunNight): readonly SkyBandSpan[] {
-	return nightBands({ display, sunset: sun.sunset, sunrise: sun.sunrise, darkness: sun.darkness, continuousDaylight: sun.daylight === 'continuousAbove' })
+export function skyBands(night: AstroWeatherSunNight): readonly SkyBandSpan[] {
+	return nightBands(nightLight(night))
 }
 
 // Returns the text of an interval of the Moon above the horizon within the display window of a night, in a time zone. An

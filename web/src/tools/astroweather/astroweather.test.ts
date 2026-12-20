@@ -3,7 +3,7 @@ import type { AstroWeatherForecast, AstroWeatherNight } from 'api'
 import { proxy } from 'valtio'
 import { resolveDisplayZone } from '../../location/zone'
 import type { EclipseIo } from '../eclipse/eclipse'
-import { type AstroWeatherState, coverage, firstNight, followSite, hasNextNight, keepNightsCurrent, loadCurrentNight, loadForecast, loadNight, moonSpanText, moonText, nightEnded, nightTitle, siteKey, skyBands, stepNight } from './astroweather'
+import { type AstroWeatherState, coverage, firstNight, followCurrentNight, followSite, hasNextNight, keepNightsCurrent, loadCurrentNight, loadForecast, loadNight, moonSpanText, moonText, nightEnded, nightLight, nightTitle, siteKey, skyBands, stepNight } from './astroweather'
 
 const SITE = { latitude: -22.4, longitude: -45.45, elevation: 850, timeZone: 'America/Sao_Paulo' }
 const OTHER = { ...SITE, latitude: 10 }
@@ -125,6 +125,26 @@ describe('requests', () => {
 		followSite(state, SITE, io)
 		await Bun.sleep(0)
 		expect(urls).toEqual([])
+	})
+
+	test('a screen that only shows tonight goes back to the current night from a later one, and asks for nothing on it', async () => {
+		const state = newState()
+		const { io, urls } = answering()
+		followCurrentNight(state, SITE, io)
+		await Bun.sleep(0)
+		expect(state.night?.sun.start).toBe(NIGHT.sun.start)
+		urls.length = 0
+
+		followCurrentNight(state, SITE, io)
+		await Bun.sleep(0)
+		expect(urls).toEqual([])
+
+		// The Weather tab stepped to the next night, which has not ended.
+		state.night = { ...NIGHT, sun: { ...NIGHT.sun, start: NIGHT.sun.end, end: NIGHT.sun.end + 24 * HOUR }, display: { start: NIGHT.display.start + 24 * HOUR, end: NIGHT.display.end + 24 * HOUR } }
+		followCurrentNight(state, SITE, io)
+		await Bun.sleep(0)
+		expect(urls).toEqual(['/api/astro-weather/night'])
+		expect(state.night?.sun.start).toBe(NIGHT.sun.start)
 	})
 
 	test('a night that ended is replaced by the night of now when the tool is opened again', async () => {
@@ -315,6 +335,13 @@ describe('Moon text', () => {
 				'UTC',
 			),
 		).toBe('87% lit, up until 21:00, from 08:00')
+	})
+})
+
+describe('night light', () => {
+	test('is the display window with the crossings of the Sun, as the night band draws it', () => {
+		expect(nightLight(NIGHT)).toEqual({ display: NIGHT.display, sunset: NIGHT.sun.sunset, sunrise: NIGHT.sun.sunrise, darkness: NIGHT.sun.darkness, continuousDaylight: false })
+		expect(nightLight({ ...NIGHT, sun: { ...NIGHT.sun, sunset: undefined, sunrise: undefined, darkness: [], daylight: 'continuousAbove' } })).toMatchObject({ darkness: [], continuousDaylight: true })
 	})
 })
 

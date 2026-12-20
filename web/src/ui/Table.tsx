@@ -5,10 +5,11 @@ import { moveIndex } from './navigation'
 import { useRowWindow } from './virtual'
 
 // Compact data tables of the tools: a frame that scrolls itself under a sticky header, header labels that may order the
-// table, rows that may select what they show, rows that head a group of them, and cells of text or numbers. A selectable
-// row is reached with Tab, moves to its selectable siblings with the arrow keys, Home, and End, skipping the group
-// headings, and selects with Enter or Space, like every other list of the app; a key pressed on a control inside a row is
-// left to that control. A virtual table holds any number of plain one-line rows and draws only the ones in view.
+// table, rows that may select what they show, rows that head a group of them, and cells of text or numbers. Cells are in
+// the Body Dense working size, a step over the headers, so the data leads and the labels support it. A selectable row is
+// reached with Tab, moves to its selectable siblings with the arrow keys, Home, and End, skipping the group headings, and
+// selects with Enter or Space, like every other list of the app; a key pressed on a control inside a row is left to that
+// control. A virtual table holds any number of plain one-line rows and draws only the ones in view.
 
 // Column of a table: a plain label, or a label with a stable key that may be a control (such as a sort button) and may hold
 // numbers, aligned to the end.
@@ -38,7 +39,7 @@ export interface TableProps {
 export function Table({ columns, className, children }: TableProps) {
 	return (
 		<div className={cn('min-h-0 overflow-auto rounded-md border border-line-100', className)}>
-			<table className="w-full border-collapse text-xs text-ink-200 tabular-nums">
+			<table className="w-full border-collapse text-sm text-ink-200 tabular-nums">
 				<thead className="sticky top-0 z-1 bg-base-100">
 					<tr className="border-b border-line-100">
 						{columns.map((column) =>
@@ -71,8 +72,9 @@ export interface VirtualTableProps<T> {
 	readonly className?: string
 }
 
-// Height of a row before one is measured, in pixels: a 14 px line between 5.25 px paddings and a 1 px border.
-const ESTIMATED_ROW_HEIGHT = 25.5
+// Height of a row before one is measured, in pixels: a 17.5 px line of the Body Dense size between 5.25 px paddings and a
+// 1 px border.
+const ESTIMATED_ROW_HEIGHT = 29
 
 // Table of any number of rows, in the frame and with the sticky header of Table, that draws only the rows in view between
 // two empty rows standing for the others. The height of a row is measured from a drawn one, and each column keeps the
@@ -119,7 +121,7 @@ export function VirtualTable<T>({ columns, rows, rowKey, renderRow, className }:
 
 	return (
 		<div ref={frameRef} onScroll={onScroll} className={cn('min-h-0 overflow-auto rounded-md border border-line-100', className)}>
-			<table className="w-full border-collapse text-xs text-ink-200 tabular-nums">
+			<table className="w-full border-collapse text-sm text-ink-200 tabular-nums">
 				<thead ref={headRef} className="sticky top-0 z-1 bg-base-100">
 					<tr className="border-b border-line-100">
 						{columns.map((column) =>
@@ -145,7 +147,7 @@ export function VirtualTable<T>({ columns, rows, rowKey, renderRow, className }:
 
 // Header cell of a column.
 function HeaderCell({ numeric = false, className, children }: { readonly numeric?: boolean; readonly className?: string; readonly children: ReactNode }) {
-	return <th className={cn('px-2 py-1.5 font-medium whitespace-nowrap text-ink-300', numeric ? 'text-right' : 'text-left', className)}>{children}</th>
+	return <th className={cn('px-2 py-1.5 text-xs font-medium whitespace-nowrap text-ink-300', numeric ? 'text-right' : 'text-left', className)}>{children}</th>
 }
 
 export interface SortHeaderProps {

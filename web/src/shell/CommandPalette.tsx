@@ -140,7 +140,7 @@ function PaletteBody({ onClose }: { readonly onClose: () => void }) {
 								data-row={at}
 								onMouseMove={() => setChosen(at)}
 								onClick={() => pick(row)}
-								className={cn('flex w-full cursor-pointer items-baseline gap-3 rounded-sm border-0 bg-transparent px-2 py-1.5 text-left font-mono text-sm', at === index ? 'bg-accent-subtle text-accent' : 'text-ink-100 hover:bg-base-300')}
+								className={cn('flex w-full cursor-pointer items-baseline gap-3 rounded-sm border-0 bg-transparent px-2 py-1.5 text-left text-sm', at === index ? 'bg-accent-subtle text-accent' : 'text-ink-100 hover:bg-base-300')}
 							>
 								<span className="min-w-0 flex-1 truncate">{row.kind === 'entry' ? row.entry.label : row.result.name}</span>
 								{row.kind === 'entry' && row.entry.hint && <span className="flex-none text-xs text-ink-300">{row.entry.hint}</span>}

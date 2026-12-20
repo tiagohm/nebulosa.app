@@ -169,7 +169,7 @@ export function SortHeader({ direction, title, onClick, children }: SortHeaderPr
 			type="button"
 			title={title}
 			onClick={onClick}
-			className={cn('inline-flex cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 font-mono text-xs font-medium whitespace-nowrap hover:text-ink-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent', direction ? 'text-accent' : 'text-ink-300')}
+			className={cn('inline-flex cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-xs font-medium whitespace-nowrap hover:text-ink-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent', direction ? 'text-accent' : 'text-ink-300')}
 		>
 			{children}
 			{direction && <Icon name={direction === 'down' ? 'arrowDown' : 'arrowUp'} className="size-3" />}
@@ -257,7 +257,7 @@ export interface CellProps {
 // unit are never split and the column stays aligned.
 export function Cell({ numeric = false, className, title, children }: CellProps) {
 	return (
-		<td title={title} className={cn('px-2 py-1.5 whitespace-pre-wrap', numeric && 'text-right whitespace-nowrap', className)}>
+		<td title={title} className={cn('px-2 py-1.5 whitespace-pre-wrap', numeric && 'text-right font-mono whitespace-nowrap', className)}>
 			{children}
 		</td>
 	)

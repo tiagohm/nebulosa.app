@@ -342,7 +342,7 @@ export function AbortButton({ id, label, inBar }: AbortButtonProps) {
 			title={stopping ? `Stopping ${label}` : `Abort ${label}`}
 			disabled={stopping}
 			onClick={() => void handleClick()}
-			className={cn('group flex flex-none cursor-pointer items-center border-0 bg-transparent p-0 font-mono text-xs leading-4 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:cursor-progress', inBar && HIT_CLASS)}
+			className={cn('group flex flex-none cursor-pointer items-center border-0 bg-transparent p-0 text-xs leading-4 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:cursor-progress', inBar && HIT_CLASS)}
 		>
 			<span className={cn('rounded-sm border px-1.5 transition-colors duration-150 motion-reduce:transition-none', stopping ? 'border-line-200 text-ink-300' : 'border-danger text-danger group-hover:bg-danger group-hover:text-base-000')}>{stopping ? 'Stopping' : 'Abort'}</span>
 		</button>

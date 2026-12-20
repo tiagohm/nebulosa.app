@@ -1,6 +1,6 @@
 ---
 name: Nebulosa
-description: A warm, dark, monospace observatory console for a night of astronomical imaging.
+description: A warm, dark observatory console for a night of astronomical imaging, its words in Inter and its values in JetBrains Mono.
 colors:
     base-000: '#141413'
     base-100: '#1f1e1d'
@@ -51,7 +51,7 @@ colors:
     orbit-6: 'oklch(0.74 0.08 355)'
 typography:
     headline:
-        fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+        fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif"
         fontSize: '17.5px'
         fontWeight: 600
         lineHeight: '24.5px'
@@ -63,36 +63,47 @@ typography:
         lineHeight: '31.5px'
         letterSpacing: '-0.01em'
         fontFeature: 'tnum'
+    readout-small:
+        fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+        fontSize: '17.5px'
+        fontWeight: 600
+        lineHeight: '24.5px'
+        letterSpacing: '-0.01em'
+        fontFeature: 'tnum'
     wordmark:
         fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
         fontSize: '15.75px'
         fontWeight: 600
         lineHeight: '28px'
     title:
-        fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
-        fontSize: '12.25px'
+        fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif"
+        fontSize: '14px'
         fontWeight: 600
-        lineHeight: '17.5px'
+        lineHeight: '21px'
     body:
-        fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+        fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif"
         fontSize: '14px'
         fontWeight: 400
         lineHeight: '21px'
     body-dense:
+        fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif"
+        fontSize: '12.25px'
+        fontWeight: 400
+        lineHeight: '17.5px'
+    value:
         fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
         fontSize: '12.25px'
         fontWeight: 400
         lineHeight: '17.5px'
         fontFeature: 'tnum'
     label:
-        fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
-        fontSize: '10.5px'
+        fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif"
+        fontSize: '11px'
         fontWeight: 500
         lineHeight: '14px'
-        letterSpacing: '0.08em'
     caption:
-        fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
-        fontSize: '10.5px'
+        fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif"
+        fontSize: '11px'
         fontWeight: 400
         lineHeight: '14px'
 rounded:
@@ -145,7 +156,7 @@ components:
     input:
         backgroundColor: '{colors.base-200}'
         textColor: '{colors.ink-100}'
-        typography: '{typography.body-dense}'
+        typography: '{typography.value}'
         rounded: '{rounded.sm}'
         padding: '7px 10.5px'
         height: '33.25px'
@@ -198,16 +209,16 @@ components:
 
 Nebulosa looks like the control desk of a small observatory at night: a dense, calm surface of warm near-black panels, monospace readouts, and one ember glow that marks what is live or chosen. It is built for an operator in the dark, often across the room or on a phone, so the interface never competes with the sky. Chrome stays quiet; readings, status words, and the image or star map in the middle carry the screen.
 
-Density is high and deliberate. The root type size is 14 px, dense panels run at 12.25 px and 10.5 px, and the frame (top bar, navigation rail, status bar, contextual panel) is fixed so the eye always knows where status, navigation, and controls live. Inside it, the screen belongs to the moment of the night: what the operator reads from across the room owns the centre, as a grid of large readings, and the panel beside it only edits. Depth comes from small tonal steps between warm darks and from one-pixel lines, not from shadows, gradients, or glow.
+Density is high and deliberate. The root type size is 14 px, dense panels run at 12.25 px and 11 px, and the frame (top bar, navigation rail, status bar, contextual panel) is fixed so the eye always knows where status, navigation, and controls live. Inside it, the screen belongs to the moment of the night: what the operator reads from across the room owns the centre, as a grid of large readings, and the panel beside it only edits. Depth comes from small tonal steps between warm darks and from one-pixel lines, not from shadows, gradients, or glow.
 
 The system rejects four looks outright: the neon sci-fi HUD (glowing cyan or purple, scanlines, space-game chrome), any light or bright theme, glossy consumer SaaS (gradients, big shadowed rounded cards, marketing flourishes inside the app), and the default cool blue-gray dark palette.
 
 **Key Characteristics:**
 
 - Dark only, warm neutrals, one ember accent.
-- One typeface for everything: JetBrains Mono, tabular figures for values.
+- Two voices: Inter for words, JetBrains Mono with tabular figures for values.
 - Flat, tonally layered surfaces divided by one-pixel lines.
-- Small uppercase tracked labels head every group.
+- Small uppercase tracked headings head every section; field labels are sentence case.
 - Status is always written in words; colour only reinforces it.
 - A fixed console frame around one swappable workspace.
 - Live readings in the centre, read from a metre away; configuration in the panel.
@@ -268,27 +279,32 @@ The schematic disks of the Jupiter and Saturn Observing Planners (`jupiter-*`, `
 
 ## Typography
 
-**Body Font:** JetBrains Mono (with ui-monospace, SFMono-Regular, Menlo, Consolas, monospace), variable weight 100–800, bundled with the app (Latin, Latin Extended, Greek).
+**UI Font:** Inter (with ui-sans-serif, system-ui, sans-serif), variable weight 100–900, the page default (`font-sans`).
 
-**Character:** One monospace voice for labels, values, prose, and headings alike. It reads as instrument output: aligned digits, exact units, no typographic ornament.
+**Value Font:** JetBrains Mono (with ui-monospace, SFMono-Regular, Menlo, Consolas, monospace), variable weight 100–800, asked for with `font-mono`.
 
-The root font is 14 px, so every rem-based size is a multiple of 14 px (Tailwind `text-sm` is 12.25 px, `text-xs` 10.5 px).
+Both are bundled with the app (Latin, Latin Extended, Greek), so the executable needs no font service.
+
+**Character:** Two voices. Words are read in Inter: prose, labels, headings, buttons, and menus, narrower than the mono face and with the weights a hierarchy needs. Values are read in JetBrains Mono, as instrument output: aligned digits, exact units, no typographic ornament. A sentence, a button, and a reading no longer look alike.
+
+The root font is 14 px, so every rem-based size is a multiple of 14 px (Tailwind `text-sm` is 12.25 px); the caption size `text-xs` is set to 11 px on a 14 px line.
 
 ### Hierarchy
 
-- **Readout** (600, 26.25 px, 31.5 px line, −0.01em, tabular figures): a live reading meant to be read from across the room or on a phone at arm's length, such as the time to the meridian transit of the Meridian Flip tool, the frames captured by a camera tab's camera, or the reading of a device in the overview of Equipment Control. In Starlight Cream, never Ember.
-- **Readout Small** (600, 17.5 px, 24.5 px line, −0.01em, tabular figures): the same reading where a grid gives each a column too narrow for the Readout size, such as the latest frame of a Sequencer run against the run's median beside its thumbnail.
-- **Headline** (600, 17.5 px, 24.5 px line, −0.01em): modal titles only.
-- **Wordmark** (600, 15.75 px, 28 px line): the "Nebulosa" name beside the logo in the top bar, hidden on phones.
-- **Title** (600, 12.25 px, 17.5 px line): workspace and tool titles in the header, tool card names, page titles.
-- **Body** (400, 14 px, 21 px line): the page default; modal copy and list item names.
-- **Body Dense** (400, 12.25 px, 17.5 px line, tabular figures): the working size. Controls, buttons, data rows, panel content, menus.
-- **Label** (500, 10.5 px, 14 px line, 0.08em tracking, uppercase): section headings, field labels, panel titles, status pills on tool cards.
-- **Caption** (400, 10.5 px, 14 px line): notes under a control, the status bar, table cells, badges.
+- **Readout** (JetBrains Mono 600, 26.25 px, 31.5 px line, −0.01em, tabular figures): a live reading meant to be read from across the room or on a phone at arm's length, such as the time to the meridian transit of the Meridian Flip tool, the frames captured by a camera tab's camera, or the reading of a device in the overview of Equipment Control. In Starlight Cream, never Ember.
+- **Readout Small** (JetBrains Mono 600, 17.5 px, 24.5 px line, −0.01em, tabular figures): the same reading where a grid gives each a column too narrow for the Readout size, such as the latest frame of a Sequencer run against the run's median beside its thumbnail.
+- **Headline** (Inter 600, 17.5 px, 24.5 px line, −0.01em): modal titles only.
+- **Wordmark** (JetBrains Mono 600, 15.75 px, 28 px line): the "Nebulosa" name beside the logo in the top bar, hidden on phones; the one word kept in the mono face, as the mark of the app.
+- **Title** (Inter 600, 14 px, 21 px line): workspace and tool titles in the header and page titles.
+- **Body** (Inter 400, 14 px, 21 px line): the page default; modal copy and list item names.
+- **Body Dense** (Inter 400, 12.25 px, 17.5 px line): the working size. Controls, buttons, the labels of data rows, panel content, menus.
+- **Value** (JetBrains Mono 400, 12.25 px, 17.5 px line, tabular figures): the values of data rows, numeric table cells, the fields that hold a number, an instant, or a coordinate, and, at caption size, their units, the status bar, and the text of every drawing (charts, overlays, maps).
+- **Label** (Inter 500, 11 px, 14 px line): field labels, in sentence case as they are written. A section heading, a panel title, or the heading of a group in a list or a table is the same type in uppercase with 0.08em tracking, and nothing else is uppercase.
+- **Caption** (Inter 400, 11 px, 14 px line): notes under a control, badges, the name and the caption of a readout.
 
 ### Named Rules
 
-**The One Voice Rule.** JetBrains Mono is the only typeface. Hierarchy comes from size, weight, case, and the three ink tones, never from a second family.
+**The Two Voices Rule.** Inter is the UI face of prose, labels, headings, buttons, and menus. JetBrains Mono is the face of every value that can change or be compared: readouts, coordinates, numeric table cells, times, counts, and fields that hold numbers. A number inside a sentence stays in the UI face with tabular figures. Hierarchy comes from the two voices, size, weight, and the three ink tones, never from a third family.
 
 **The Aligned Digits Rule.** Every value that can change or be compared (coordinates, temperatures, counts, times, table numbers) uses tabular figures and is right-aligned against its label.
 
@@ -350,8 +366,8 @@ Quiet and exact: controls step back so readings lead.
 
 ### Inputs / Fields
 
-- **Style:** Twilight Ash fill, Graticule border, 6 px corners, 33.25 px tall, 12.25 px text, Zodiacal Gray placeholder; units (`mm`, `°`, `s`) sit inside the field at the right edge in caption size.
-- **Label:** above the control, in the uppercase Label style in Moonlight.
+- **Style:** Twilight Ash fill, Graticule border, 6 px corners, 33.25 px tall, 12.25 px text, Zodiacal Gray placeholder; units (`mm`, `°`, `s`) sit inside the field at the right edge in caption size. A field that holds a number, an instant, or a coordinate is in JetBrains Mono; free text and the choice of a select are in Inter.
+- **Label:** above the control, in the Label type in Moonlight, sentence case.
 - **Hover:** the border lightens to Zodiacal Gray.
 - **Focus:** the border turns Ember Clay with a 2 px Ember Clay outline inset by 1 px.
 - **Disabled:** Horizon Haze fill, Faint Meridian border, Zodiacal Gray text.
@@ -407,7 +423,8 @@ The contextual panel is a stack of collapsible sections: the heading is the togg
 - **Do** show metadata and details as data rows (muted label left, tabular value right), and the live quantities of a screen as a grid of three to eight Readouts in its content.
 - **Do** give a control a visible word unless its icon is universal or its group of at most six icons has a visible label.
 - **Do** keep configuration in the contextual panel and live state, results, and graphs in the content.
-- **Do** head every group with the uppercase 10.5 px Label (0.08em tracking).
+- **Do** head every section with the uppercase 11 px Label (0.08em tracking), and write field labels in sentence case.
+- **Do** set every value that can change or be compared in JetBrains Mono (`font-mono`) with tabular figures, and every word in Inter.
 - **Do** use 6 px corners on controls, 10 px on buttons and cards, 24 px only on modals.
 - **Do** keep transitions at 150 ms on colour and honour `motion-reduce`.
 - **Do** compose new screens from the primitives in `web/src/ui/` and the shell frame.
@@ -419,7 +436,7 @@ The contextual panel is a stack of collapsible sections: the heading is the togg
 - **Don't** bring in glossy consumer SaaS styling: no gradients, no big rounded cards with drop shadows, no marketing flourishes inside the app.
 - **Don't** use cool blue-gray darks; every neutral stays warm.
 - **Don't** put a shadow on anything that sits in the layout; shadows are only for floating layers.
-- **Don't** add a second typeface.
+- **Don't** add a third typeface, set a value in the UI face, or set prose in the mono face.
 - **Don't** let colour carry a state alone.
 - **Don't** add a second global status surface, a second frame, or a second editor of a feature; another screen shows its state as a read-only view that links to its owner.
 - **Don't** leave live state, results, or a graph only in the contextual panel.

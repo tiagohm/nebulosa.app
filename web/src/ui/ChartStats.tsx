@@ -57,7 +57,7 @@ export function ChartFigures({ label, figures }: ChartFiguresProps) {
 			<span className="text-ink-200">{label}</span>
 			{figures.map((figure) => (
 				<span key={figure.label} className="whitespace-nowrap">
-					{figure.label} <span className="text-ink-100 tabular-nums">{figure.value}</span>
+					{figure.label} <span className="font-mono text-ink-100 tabular-nums">{figure.value}</span>
 				</span>
 			))}
 		</p>

@@ -989,6 +989,7 @@ function AngleInput({ label, value, hours = false, live = false, onChange }: Ang
 		<div className="flex min-w-0 flex-col gap-0.5">
 			<TextInput
 				label={label}
+				numeric
 				value={text}
 				invalid={invalid}
 				onChange={(e) => {

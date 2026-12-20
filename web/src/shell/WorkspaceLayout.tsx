@@ -169,7 +169,7 @@ export function WorkspaceLayout({ workspace, title, context, contextFill = false
 								<span className="flex-none text-ink-300">/</span>
 							</>
 						)}
-						<h1 data-workspace-title tabIndex={-1} title={title} className="m-0 min-w-0 truncate text-sm font-semibold text-ink-100 outline-none">
+						<h1 data-workspace-title tabIndex={-1} title={title} className="m-0 min-w-0 truncate text-base font-semibold text-ink-100 outline-none">
 							{title}
 						</h1>
 					</span>

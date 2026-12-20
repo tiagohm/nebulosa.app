@@ -160,7 +160,8 @@ export const CREDIT_GROUPS: readonly CreditGroup[] = [
 			},
 			{ name: 'IAU constellation boundaries', owner: 'E. Delporte, for the IAU', url: 'https://en.wikipedia.org/wiki/IAU_designated_constellations', use: 'The constellation a position of the Sky or a satellite lies in.', notice: 'Délimitation scientifique des constellations, Cambridge University Press, 1930.' },
 			{ name: 'World location map', owner: 'TUBS, Wikimedia Commons', url: 'https://commons.wikimedia.org/wiki/File:World_location_map_(equirectangular_180).svg', use: 'Basemap of the eclipse maps.', license: { name: 'CC BY-SA 3.0', url: 'https://creativecommons.org/licenses/by-sa/3.0/' } },
-			{ name: 'JetBrains Mono', owner: 'The JetBrains Mono Project Authors', url: 'https://github.com/JetBrains/JetBrainsMono', use: 'Typeface of the interface, bundled with the application.', license: { name: 'SIL Open Font License 1.1', url: 'https://openfontlicense.org/' } },
+			{ name: 'Inter', owner: 'The Inter Project Authors', url: 'https://github.com/rsms/inter', use: 'Typeface of the words of the interface, bundled with the application.', license: { name: 'SIL Open Font License 1.1', url: 'https://openfontlicense.org/' } },
+			{ name: 'JetBrains Mono', owner: 'The JetBrains Mono Project Authors', url: 'https://github.com/JetBrains/JetBrainsMono', use: 'Typeface of the values of the interface, bundled with the application.', license: { name: 'SIL Open Font License 1.1', url: 'https://openfontlicense.org/' } },
 			{
 				name: 'd3-celestial',
 				owner: 'Olaf Frohn',

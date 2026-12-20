@@ -164,7 +164,7 @@ export function NightBand({ night, lanes, zone, lines = [], legend = [], onSelec
 		<div ref={frame} className="flex flex-col gap-1.5 text-xs leading-4 tabular-nums">
 			<div className={cn('grid gap-x-2', side ? 'grid-cols-[minmax(0,6rem)_minmax(0,1fr)] gap-y-1' : 'grid-cols-1')}>
 				{side && <span />}
-				<div className="relative h-4 text-ink-300">
+				<div className="relative h-4 font-mono text-ink-300">
 					{hourTicks(display, zone, step).map((tick) => (
 						<span key={tick.time} className="absolute -translate-x-1/2" style={{ left: `${nightPosition(display, tick.time)}%` }}>
 							{tick.label}

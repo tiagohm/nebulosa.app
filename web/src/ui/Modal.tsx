@@ -46,7 +46,7 @@ export function Modal({ open, onClose, title, className, fit = false, children }
 				pressedOnBackdrop.current = e.target === e.currentTarget
 			}}
 			onClick={(e) => pressedOnBackdrop.current && e.target === e.currentTarget && onClose()}
-			className="fixed inset-0 m-0 box-border size-full max-h-none max-w-none overflow-y-auto overscroll-contain border-0 bg-scrim/72 p-6 font-mono whitespace-normal text-ink-100 backdrop-blur-xs transition-[background-color,backdrop-filter] duration-150 backdrop:bg-transparent open:flex max-sm:items-end max-sm:p-2 starting:open:bg-transparent starting:open:backdrop-blur-none motion-reduce:transition-none"
+			className="fixed inset-0 m-0 box-border size-full max-h-none max-w-none overflow-y-auto overscroll-contain border-0 bg-scrim/72 p-6 font-sans whitespace-normal text-ink-100 backdrop-blur-xs transition-[background-color,backdrop-filter] duration-150 backdrop:bg-transparent open:flex max-sm:items-end max-sm:p-2 starting:open:bg-transparent starting:open:backdrop-blur-none motion-reduce:transition-none"
 		>
 			<section
 				className={cn(

@@ -9,6 +9,9 @@ import { Icon } from './Icon'
 // Input types whose content is free text, the only ones a clear button empties; a date, time or password field never shows it.
 const CLEARABLE_TYPES: ReadonlySet<string> = new Set(['text', 'search', 'url', 'email', 'tel'])
 
+// Input types whose content is a number or an instant, written in the mono face with tabular figures.
+const NUMERIC_TYPES: ReadonlySet<string> = new Set(['number', 'date', 'time', 'datetime-local', 'month', 'week'])
+
 // Width of the clear button and its gap to the content or suffix on its right, reserved at the right of a field that shows it.
 const CLEAR_PADDING = '2rem'
 
@@ -22,10 +25,13 @@ export interface TextInputProps extends Omit<ComponentProps<'input'>, 'size'> {
 	readonly clearable?: boolean
 	// Whether the value cannot be accepted, which draws the field's border in the danger color; the caller says why under it.
 	readonly invalid?: boolean
+	// Whether the field holds a number, an instant, or a coordinate, written in the mono face with tabular figures rather
+	// than the UI face of free text; by default, a field with a unit, a numeric input mode, or a date or time type.
+	readonly numeric?: boolean
 }
 
 // Labeled text field; without an id of its own it gets a generated one for its label.
-export function TextInput({ id, label, suffix, clearable = true, invalid = false, className, type = 'text', style, autoCapitalize = 'off', spellCheck = false, ref, value, defaultValue, onChange, disabled, readOnly, ...props }: TextInputProps) {
+export function TextInput({ id, label, suffix, clearable = true, invalid = false, numeric, inputMode, className, type = 'text', style, autoCapitalize = 'off', spellCheck = false, ref, value, defaultValue, onChange, disabled, readOnly, ...props }: TextInputProps) {
 	const generated = useId()
 	const inputId = id ?? generated
 	const inputRef = useRef<HTMLInputElement | null>(null)
@@ -35,6 +41,7 @@ export function TextInput({ id, label, suffix, clearable = true, invalid = false
 	const showClear = clearable && CLEARABLE_TYPES.has(type) && filled && !disabled && !readOnly
 	const padding = showClear ? (suffix ? `calc(${suffixPadding(suffix)} + ${CLEAR_PADDING})` : CLEAR_PADDING) : suffix ? suffixPadding(suffix) : undefined
 	const inputStyle: CSSProperties | undefined = padding ? { ...style, paddingRight: padding } : style
+	const mono = numeric ?? (suffix !== undefined || NUMERIC_TYPES.has(type) || inputMode === 'numeric' || inputMode === 'decimal')
 
 	// Hands the input to both the caller's ref and the one the clear button uses.
 	function attach(input: HTMLInputElement | null) {
@@ -69,7 +76,8 @@ export function TextInput({ id, label, suffix, clearable = true, invalid = false
 					ref={attach}
 					id={inputId}
 					type={type}
-					className={cn(inputClassName, '[&::-webkit-search-cancel-button]:appearance-none', invalid && 'border-danger hover:border-danger')}
+					inputMode={inputMode}
+					className={cn(inputClassName, '[&::-webkit-search-cancel-button]:appearance-none', mono && 'font-mono tabular-nums', invalid && 'border-danger hover:border-danger')}
 					style={inputStyle}
 					autoCapitalize={autoCapitalize}
 					spellCheck={spellCheck}

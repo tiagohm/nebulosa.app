@@ -675,7 +675,7 @@ function MoreMenu({ items, children }: MoreMenuProps) {
 							item.onSelect()
 						}}
 						className={cn(
-							'flex cursor-pointer items-center gap-2.5 rounded-sm border-0 px-2 py-1.5 text-left font-mono text-sm whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:bg-transparent disabled:text-ink-300 motion-reduce:transition-none',
+							'flex cursor-pointer items-center gap-2.5 rounded-sm border-0 px-2 py-1.5 text-left text-sm whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:bg-transparent disabled:text-ink-300 motion-reduce:transition-none',
 							item.pressed ? 'bg-accent-subtle text-accent' : 'bg-transparent text-ink-100 hover:bg-base-300',
 						)}
 					>
@@ -809,7 +809,7 @@ function CameraBottom({ document, expanded, compact, onToggle }: CameraBottomPro
 
 	return (
 		<div className={cn('flex flex-none flex-col border-t border-line-100 bg-base-100', compact && 'max-h-1/2')}>
-			<div className={cn('flex min-h-8 flex-none items-center pr-3 pl-1 font-mono text-xs tracking-wide text-ink-300 uppercase', compact ? 'gap-2' : 'gap-3')}>
+			<div className={cn('flex min-h-8 flex-none items-center pr-3 pl-1 text-xs tracking-wide text-ink-300 uppercase', compact ? 'gap-2' : 'gap-3')}>
 				<button
 					type="button"
 					title={`${expanded ? 'Hide' : 'Show'} ${BOTTOM_VIEW_LABELS[view]}`}
@@ -831,7 +831,7 @@ function CameraBottom({ document, expanded, compact, onToggle }: CameraBottomPro
 								onClick={() => onView(option)}
 								title={compact ? BOTTOM_VIEW_LABELS[option] : undefined}
 								className={cn(
-									'flex-none cursor-pointer border-0 bg-transparent font-mono text-xs tracking-wide whitespace-nowrap uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+									'flex-none cursor-pointer border-0 bg-transparent text-xs tracking-wide whitespace-nowrap uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
 									compact ? 'px-1.5 py-2 focus-visible:-outline-offset-2' : 'p-0',
 									option === view ? 'text-accent' : 'text-ink-300 hover:text-ink-100',
 								)}
@@ -947,7 +947,7 @@ function DocumentTabs({ documents, activeKey, onClose }: DocumentTabsProps) {
 								title={documentTooltip(document)}
 								onClick={() => selectImage(imagesState, document.key)}
 								onAuxClick={(e) => e.button === 1 && closable && onClose(document.key)}
-								className={cn('flex h-full min-w-0 cursor-pointer items-center gap-2 border-0 bg-transparent pl-3 font-mono text-xs text-inherit focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent', closable ? 'pr-1' : 'pr-3')}
+								className={cn('flex h-full min-w-0 cursor-pointer items-center gap-2 border-0 bg-transparent pl-3 text-xs text-inherit focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent', closable ? 'pr-1' : 'pr-3')}
 							>
 								<DocumentName document={document} />
 							</button>
@@ -979,7 +979,7 @@ function DocumentTabs({ documents, activeKey, onClose }: DocumentTabsProps) {
 									selectImage(imagesState, document.key)
 								}}
 								className={cn(
-									'flex min-w-0 cursor-pointer items-center gap-2 rounded-sm border-0 px-2 py-1.5 text-left font-mono text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none',
+									'flex min-w-0 cursor-pointer items-center gap-2 rounded-sm border-0 px-2 py-1.5 text-left text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none',
 									document.key === activeKey ? 'bg-accent-subtle text-accent' : 'bg-transparent text-ink-100 hover:bg-base-300',
 								)}
 							>

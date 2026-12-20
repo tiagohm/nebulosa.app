@@ -44,7 +44,7 @@ export function TopBar() {
 			<div className="flex min-w-0 items-center gap-4">
 				<div className="flex flex-none items-center gap-2 max-sm:hidden">
 					<img src={logo} alt="" className="size-7" />
-					<span className="text-lg leading-8 font-semibold">Nebulosa</span>
+					<span className="font-mono text-lg leading-8 font-semibold">Nebulosa</span>
 				</div>
 				<NavigationMenu>
 					<Menu id="management" label="Management">

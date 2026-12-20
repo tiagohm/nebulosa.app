@@ -202,7 +202,7 @@ function ToolCard({ tool, planned, readiness }: ToolCardProps) {
 			disabled={planned}
 			title={planned ? `${tool.description} ${readiness?.reason ?? ''}`.trim() : tool.description}
 			onClick={() => navigate(routeState, { workspace: 'tools', tool: tool.id })}
-			className="flex items-start gap-3 rounded-md max-sm:items-center border border-line-100 bg-base-000 p-3 text-left font-mono text-inherit transition-colors duration-150 not-disabled:cursor-pointer not-disabled:hover:border-line-200 not-disabled:active:border-line-200 not-disabled:active:bg-base-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default motion-reduce:transition-none"
+			className="flex items-start gap-3 rounded-md max-sm:items-center border border-line-100 bg-base-000 p-3 text-left text-inherit transition-colors duration-150 not-disabled:cursor-pointer not-disabled:hover:border-line-200 not-disabled:active:border-line-200 not-disabled:active:bg-base-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default motion-reduce:transition-none"
 		>
 			<span className="flex size-9 flex-none items-center justify-center rounded-sm bg-base-200 text-ink-200">
 				<Icon name={tool.icon} />

@@ -10,7 +10,7 @@ import { SectionHeading } from './SectionHeading'
 
 // The figure, in its size, plain, or muted while it is no current measurement (nothing yet, stale, not monitoring).
 const figure = tv({
-	base: 'm-0 font-semibold tracking-[-0.01em] wrap-break-word tabular-nums',
+	base: 'm-0 font-mono font-semibold tracking-[-0.01em] wrap-break-word tabular-nums',
 	variants: {
 		size: {
 			large: 'text-3xl leading-9',

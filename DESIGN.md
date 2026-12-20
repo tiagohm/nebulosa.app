@@ -1,6 +1,6 @@
 ---
 name: Nebulosa
-description: A warm, dark, monospace observatory console for a night of astronomical imaging.
+description: A warm, dark observatory console for a night of astronomical imaging, its words in Inter and its values in JetBrains Mono.
 colors:
     base-000: '#141413'
     base-100: '#1f1e1d'
@@ -51,7 +51,7 @@ colors:
     orbit-6: 'oklch(0.74 0.08 355)'
 typography:
     headline:
-        fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+        fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif"
         fontSize: '17.5px'
         fontWeight: 600
         lineHeight: '24.5px'
@@ -63,36 +63,47 @@ typography:
         lineHeight: '31.5px'
         letterSpacing: '-0.01em'
         fontFeature: 'tnum'
+    readout-small:
+        fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+        fontSize: '17.5px'
+        fontWeight: 600
+        lineHeight: '24.5px'
+        letterSpacing: '-0.01em'
+        fontFeature: 'tnum'
     wordmark:
         fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
         fontSize: '15.75px'
         fontWeight: 600
         lineHeight: '28px'
     title:
-        fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
-        fontSize: '12.25px'
+        fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif"
+        fontSize: '14px'
         fontWeight: 600
-        lineHeight: '17.5px'
+        lineHeight: '21px'
     body:
-        fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+        fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif"
         fontSize: '14px'
         fontWeight: 400
         lineHeight: '21px'
     body-dense:
+        fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif"
+        fontSize: '12.25px'
+        fontWeight: 400
+        lineHeight: '17.5px'
+    value:
         fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
         fontSize: '12.25px'
         fontWeight: 400
         lineHeight: '17.5px'
         fontFeature: 'tnum'
     label:
-        fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
-        fontSize: '10.5px'
+        fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif"
+        fontSize: '11px'
         fontWeight: 500
         lineHeight: '14px'
-        letterSpacing: '0.08em'
     caption:
-        fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
-        fontSize: '10.5px'
+        fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif"
+        fontSize: '11px'
         fontWeight: 400
         lineHeight: '14px'
 rounded:
@@ -145,7 +156,7 @@ components:
     input:
         backgroundColor: '{colors.base-200}'
         textColor: '{colors.ink-100}'
-        typography: '{typography.body-dense}'
+        typography: '{typography.value}'
         rounded: '{rounded.sm}'
         padding: '7px 10.5px'
         height: '33.25px'
@@ -196,7 +207,7 @@ components:
 
 Name: Nebulosa
 Colors: primary: accent #d97757; neutral: base-000 #141413; signal: danger #e5675e; map: map-horizon oklch(0.6 0.08 40); measurement: axis-1 oklch(0.72 0.08 245); framing: frame-1 oklch(0.72 0.085 35) (+40 more in the sidecar)
-Fonts: JetBrains Mono (headline, readout, wordmark, title, body, body-dense, label, caption)
+Fonts: Inter (headline, title, body, body-dense, label, caption); JetBrains Mono (readout, readout-small, wordmark, value)
 Spacing: xs 3.5px, sm 7px, md 10.5px, lg 14px, xl 21px
 Radius: sm 6px, md 10px, lg 16px, xl 24px, full 9999px
 North Star: "The Observatory Console"
@@ -205,7 +216,7 @@ Rules:
 - The One Ember Rule. Ember Clay marks what is chosen, focused, running, or the one primary action.
 - The Warm Dark Rule. Every neutral is warm.
 - The Words First Rule. A signal colour never carries a state alone: the state is a word (Connected, Slewing, Failed) and the colour only tints it.
-- The One Voice Rule. JetBrains Mono is the only typeface.
+- The Two Voices Rule. Inter is the UI face of prose, labels, headings, buttons, and menus; JetBrains Mono is the face of every value that can change or be compared.
 - The Aligned Digits Rule. Every value that can change or be compared (coordinates, temperatures, counts, times, table numbers) uses tabular figures and is right-aligned against its label.
 - The One Owner Rule. Each feature has one owner screen, where it is configured and commanded; other screens show its state as read-only views that link to it.
 - The Moment Rule. A screen belongs to a moment of the night, not to a resource.
@@ -227,7 +238,7 @@ Don't:
 - Don't bring in glossy consumer SaaS styling: no gradients, no big rounded cards with drop shadows, no marketing flourishes inside the app.
 - Don't use cool blue-gray darks; every neutral stays warm.
 - Don't put a shadow on anything that sits in the layout; shadows are only for floating layers.
-- Don't add a second typeface.
+- Don't add a third typeface, set a value in the UI face, or set prose in the mono face.
 - Don't let colour carry a state alone.
 - Don't add a second global status surface, a second frame, or a second editor of a feature; another screen shows its state as a read-only view that links to its owner.
 - Don't leave live state, results, or a graph only in the contextual panel.
@@ -236,7 +247,7 @@ Don't:
 Do:
 
 - Do use the colour tokens (`base-000`…`base-300`, `line-100`/`line-200`, `ink-100`…`ink-300`, `accent`, the four signals) and add a new token in `web/src/index.css` before using a new colour.
-- (+9 more)
+- (+10 more)
 
 Map: web/src/sky/palette.ts
 Map: web/src/index.css

@@ -264,7 +264,7 @@ function TabStrip({ tabs, value, format, onChange }: TabStripProps) {
 						onClick={() => onChange(tab)}
 						onKeyDown={(event) => handleKeyDown(event, index)}
 						className={cn(
-							'flex h-9 flex-none cursor-pointer items-center border-0 border-b-2 border-solid bg-transparent px-2.5 font-mono text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-3',
+							'flex h-9 flex-none cursor-pointer items-center border-0 border-b-2 border-solid bg-transparent px-2.5 text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-3',
 							active ? 'border-accent text-ink-100' : 'border-transparent text-ink-300 hover:text-ink-100',
 						)}
 					>

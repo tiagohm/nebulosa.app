@@ -82,7 +82,7 @@ export function ImageToolBar({ tools, selected, disabled = false, onSelect }: Im
 										title={toolTitle(id)}
 										disabled={!!imageToolUnavailable(id)}
 										onClick={() => select(id)}
-										className="flex cursor-pointer items-center gap-2.5 rounded-sm border-0 bg-transparent px-2 py-1.5 text-left font-mono text-sm whitespace-nowrap text-ink-100 transition-colors duration-150 hover:bg-base-300 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:text-ink-300 disabled:hover:bg-transparent motion-reduce:transition-none"
+										className="flex cursor-pointer items-center gap-2.5 rounded-sm border-0 bg-transparent px-2 py-1.5 text-left text-sm whitespace-nowrap text-ink-100 transition-colors duration-150 hover:bg-base-300 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:text-ink-300 disabled:hover:bg-transparent motion-reduce:transition-none"
 									>
 										<Icon name={IMAGE_TOOL_DEFINITIONS[id].icon} className="text-ink-200" />
 										{IMAGE_TOOL_DEFINITIONS[id].label}

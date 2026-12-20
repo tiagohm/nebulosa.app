@@ -7,9 +7,10 @@ import { useCallback, useState } from 'react'
 // summary statistics of the values a chart draws, with the toolkit's median and percentile definitions.
 
 // Size of a chart's text, in CSS pixels: the caption size of the interface (text-xs).
-export const CHART_TEXT_PX = 10.5
+export const CHART_TEXT_PX = 11
 
-// Advance of a character of a chart's text, in CSS pixels: JetBrains Mono's 0.6 em at CHART_TEXT_PX, to fit labels.
+// Advance of a character of a chart's text, in CSS pixels: JetBrains Mono's 0.6 em at CHART_TEXT_PX, to fit labels; the
+// text of every drawing stays in the mono face (index.css), whatever the face of the interface around it.
 export const CHART_CHARACTER_PX = 0.6 * CHART_TEXT_PX
 
 // Smallest horizontal room between two time labels, in CSS pixels.

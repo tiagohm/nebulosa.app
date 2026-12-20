@@ -279,7 +279,7 @@ function DirectionButton({ cell, direction, framed, press, disabled, onKeyPress,
 			onKeyUp={keyUp}
 			onContextMenu={(event) => event.preventDefault()}
 			className={cn(
-				'flex h-14 cursor-pointer touch-none flex-col items-center justify-center gap-0.5 rounded-md border border-line-200 bg-transparent font-mono text-sm font-medium text-ink-100 transition-colors duration-150 select-none hover:border-ink-300 hover:bg-base-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:border-transparent disabled:bg-base-300 disabled:text-ink-300 disabled:hover:border-transparent motion-reduce:transition-none',
+				'flex h-14 cursor-pointer touch-none flex-col items-center justify-center gap-0.5 rounded-md border border-line-200 bg-transparent text-sm font-medium text-ink-100 transition-colors duration-150 select-none hover:border-ink-300 hover:bg-base-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:border-transparent disabled:bg-base-300 disabled:text-ink-300 disabled:hover:border-transparent motion-reduce:transition-none',
 				held && 'border-accent bg-accent-subtle text-accent hover:border-accent hover:bg-accent-subtle',
 			)}
 		>

@@ -271,6 +271,24 @@ test('names the connection of a notification by its saved connection, else by it
 	expect(connectionName(notification('d', 4, { source: { kind: 'app' } }), saved)).toBeUndefined()
 })
 
+test('a session that no longer waits for its manual step retires the toasts asking for it, not those of other sessions', async () => {
+	const state = newState()
+	await refreshNotifications(state, respond())
+	const step = (sessionId: string, message: string) => ({ level: 'warning' as const, code: 'sensorCharacterization.actionRequired', title: 'Sensor Characterization needs you', message, source: { kind: 'sensorCharacterization', connectionId: 'c', sessionId } })
+	const updated = (sessionId: string, pending?: { stepId: string }) => ({ type: 'sensorCharacterization:updated', session: { sessionId, ...(pending && { pending }) } }) as unknown as ServerEvent
+
+	handleNotificationEvent(state, created(notification('cap', 1, step('s1', 'Cap the telescope.'))))
+	handleNotificationEvent(state, created(notification('other', 2, step('s2', 'Light the telescope.'))))
+	handleNotificationEvent(state, created(notification('failed', 3, { source: { kind: 'capture', connectionId: 'c', sessionId: 's1' } })))
+
+	handleNotificationEvent(state, updated('s1', { stepId: 'cap' }))
+	expect(state.toasts.map((t) => t.record.id)).toEqual(['cap', 'other', 'failed'])
+
+	handleNotificationEvent(state, updated('s1'))
+	expect(state.toasts.map((t) => t.record.id)).toEqual(['other', 'failed'])
+	expect(state.records.map((r) => r.id)).toEqual(['failed', 'other', 'cap'])
+})
+
 test('a new run of a plan clears the toasts of its earlier runs, not those of another plan', async () => {
 	const state = newState()
 	await refreshNotifications(state, respond())

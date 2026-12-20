@@ -547,7 +547,7 @@ function FlatsSection({ plan, onChange, filters }: FlatsSectionProps) {
 				<NumberInput label="Panel settle" suffix="s" value={wizard.settleTime} min={0} max={600} step={0.5} onChange={(settleTime) => setWizard({ settleTime })} />
 				<NumberInput label="Trial frames" value={wizard.maximumTrials} min={1} max={20} onChange={(maximumTrials) => setWizard({ maximumTrials })} />
 				<NumberInput label="Rejections" value={wizard.maximumRejections} min={0} max={100} onChange={(maximumRejections) => setWizard({ maximumRejections })} />
-				<NumberField label="Effective clipping" suffix="DN" fallback={DEFAULT_FLAT_WIZARD_EFFECTIVE_CLIP} value={wizard.effectiveClip} min={1} max={1000000} onChange={(effectiveClip) => setWizard({ effectiveClip })} />
+				<NumberField label="Effective clipping" suffix="ADU" fallback={DEFAULT_FLAT_WIZARD_EFFECTIVE_CLIP} value={wizard.effectiveClip} min={1} max={1000000} onChange={(effectiveClip) => setWizard({ effectiveClip })} />
 			</div>
 			<div className="flex flex-col gap-1">
 				<Checkbox label="Generate masters after acquisition" checked={wizard.generateMasters === true} onChange={(generateMasters) => setWizard({ generateMasters: generateMasters || undefined })} />
@@ -625,8 +625,8 @@ function FlatFilterFields({ filter, filters, onChange, onRemove }: FlatFilterFie
 						/>
 					</>
 				)}
-				<NumberInput label="Target min" suffix="DN" value={filter.targetRange[0]} min={0} max={filter.targetRange[1]} step={100} onChange={(minimum) => onChange({ targetRange: [minimum, filter.targetRange[1]] })} />
-				<NumberInput label="Target max" suffix="DN" value={filter.targetRange[1]} min={filter.targetRange[0]} max={1000000} step={100} onChange={(maximum) => onChange({ targetRange: [filter.targetRange[0], maximum] })} />
+				<NumberInput label="Target min" suffix="ADU" value={filter.targetRange[0]} min={0} max={filter.targetRange[1]} step={100} onChange={(minimum) => onChange({ targetRange: [minimum, filter.targetRange[1]] })} />
+				<NumberInput label="Target max" suffix="ADU" value={filter.targetRange[1]} min={filter.targetRange[0]} max={1000000} step={100} onChange={(maximum) => onChange({ targetRange: [filter.targetRange[0], maximum] })} />
 				<NumberField label={search === 'brightness' ? 'First brightness' : 'Panel brightness'} fallback={0} value={filter.brightness} min={0} max={1000000} onChange={(brightness) => onChange({ brightness })} />
 			</div>
 			<div>

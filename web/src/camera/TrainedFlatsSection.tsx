@@ -40,7 +40,7 @@ export function TrainedFlatsSection({ cameraId, used }: TrainedFlatsSectionProps
 			{values && values.length > 0 ? (
 				<Table columns={['Filter', 'Bin', 'Gain', 'Found', '']} className="max-h-72">
 					{values.map((value) => (
-						<Row key={value.trainedId} title={`Offset ${value.offset}${value.readoutMode ? ` · ${value.readoutMode}` : ''} · ${Math.round(value.level)} DN`}>
+						<Row key={value.trainedId} title={`Offset ${value.offset}${value.readoutMode ? ` · ${value.readoutMode}` : ''} · ${Math.round(value.level)} ADU`}>
 							<Cell>{value.filterName}</Cell>
 							<Cell>{`${value.binX}×${value.binY}`}</Cell>
 							<Cell>{value.gain}</Cell>

@@ -521,7 +521,7 @@ function SessionReadings({ session }: SessionProps) {
 				{attempt?.verdict && <DataRow label="Last frame">{attempt.verdict === 'acceptedWithWarnings' ? 'Accepted with warnings' : attempt.verdict === 'accepted' ? 'Accepted' : 'Rejected'}</DataRow>}
 				{attempt?.planes.map((plane) => (
 					<DataRow key={plane.plane} label={DARK_PLANE_LABELS[plane.plane]}>
-						{plane.median === undefined ? MISSING : `${Math.round(plane.median)} DN`}
+						{plane.median === undefined ? MISSING : `${Math.round(plane.median)} ADU`}
 					</DataRow>
 				))}
 				{remaining > 0 && <DataRow label="Exposure left">{`at least ${formatDuration(remaining)}`}</DataRow>}

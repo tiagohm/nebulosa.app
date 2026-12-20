@@ -9,7 +9,8 @@ import { type ApiFetch, browserFetch, jsonInit } from '../http'
 // are asked of the server, so they reach every tab, and the tab applies them when their events arrive. Only
 // notifications that arrive live after the first synchronization become toasts, so a reload or a reconnect never
 // replays them. Toasts that read the same merge into one with a count; errors and warnings stay until hidden or viewed,
-// and a full stack drops a success before either of them. The store also follows the event socket itself, so the tab can
+// except a toast asking for a manual step, which leaves once its session no longer waits for one, and a full stack drops
+// a success before either of them. The store also follows the event socket itself, so the tab can
 // tell when it lost the server, which no server notification can report. For the panel, it merges the history into groups
 // that read the same, tells which need the operator, and says the unread notifications in words.
 
@@ -120,8 +121,29 @@ function applyNotificationEvent(state: NotificationsState, event: NotificationEv
 	}
 }
 
-// Applies a notification event; any other event is ignored.
+// Code of the notification that asks the operator for a manual step, by the update event of the operation whose sessions
+// wait for one.
+const STEP_REQUEST_CODES = {
+	'sensorCharacterization:updated': 'sensorCharacterization.actionRequired',
+	'flatWizard:updated': 'flatWizard.actionRequired',
+	'darkLibraryWizard:updated': 'darkLibraryWizard.actionRequired',
+} as const
+
+// Hides the toasts that ask for a manual step of a session once the session waits for none, since the step was confirmed
+// or the session ended; the notifications stay in the history.
+function retireStepToasts(state: NotificationsState, code: string, session: { readonly sessionId: string; readonly pending?: unknown }) {
+	if (session.pending !== undefined) return
+	const stale = state.toasts.filter((toast) => toast.record.code === code && toast.record.source.sessionId === session.sessionId)
+	if (stale.length > 0) state.toasts = state.toasts.filter((toast) => !stale.includes(toast))
+}
+
+// Applies a notification event, and retires the toasts of a manual step that no longer waits; any other event is ignored.
 export function handleNotificationEvent(state: NotificationsState, event: ServerEvent) {
+	if (event.type === 'sensorCharacterization:updated' || event.type === 'flatWizard:updated' || event.type === 'darkLibraryWizard:updated') {
+		retireStepToasts(state, STEP_REQUEST_CODES[event.type], event.session)
+		return
+	}
+
 	if (event.type !== 'notification:created' && event.type !== 'notification:read' && event.type !== 'notification:dismissed') return
 	pending?.push(event)
 	applyNotificationEvent(state, event, true)

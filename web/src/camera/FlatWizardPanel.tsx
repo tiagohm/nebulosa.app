@@ -70,7 +70,7 @@ import { TrainedFlatsSection } from './TrainedFlatsSection'
 // Library). The results of each filter follow, then the form: the equipment it uses (the
 // tab's camera, and the filter wheel, flat panel, and cover of the setup when the camera has a role, else manual filters
 // and light and an untouched cover), the filter groups as one-line rows that expand for editing (slot or name, frame
-// count, exposure bounds, DN target, panel brightness), the output (directory and masters), the limits of the search,
+// count, exposure bounds, ADU target, panel brightness), the output (directory and masters), the limits of the search,
 // and the camera settings, the last ones collapsed with their summaries. Frames take the camera settings of Camera
 // Acquisition, but never its exposure time, which the wizard searches. Levels are the camera's original digital numbers
 // (DN), never the stretched view. The form is the camera's, kept in the profile, and shows the values applied while a
@@ -291,11 +291,11 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 			</CollapsibleSection>
 			<CollapsibleSection id="images.flat-wizard.limits" title="Limits" summary={limitsSummary(shown)} defaultOpen={false}>
 				<Checkbox label="Known effective clipping" checked={shown.effectiveClip !== undefined} disabled={locked} onChange={(known) => update({ effectiveClip: known ? DEFAULT_FLAT_WIZARD_EFFECTIVE_CLIP : undefined })} />
-				{shown.effectiveClip !== undefined && <NumberInput label="Effective clipping" value={shown.effectiveClip} min={1} step={1} suffix="DN" disabled={locked} onChange={(effectiveClip) => update({ effectiveClip })} />}
+				{shown.effectiveClip !== undefined && <NumberInput label="Effective clipping" value={shown.effectiveClip} min={1} step={1} suffix="ADU" disabled={locked} onChange={(effectiveClip) => update({ effectiveClip })} />}
 				<Notice>
 					{shown.effectiveClip === undefined
 						? 'Without the level at which the sensor saturates, a frame inside its target is accepted, but the absence of saturation is reported as unknown.'
-						: 'Samples at or above this level are clipped; a clipped frame is rejected. Keep it a little below the highest value the camera writes, which can be under the 65535 DN of the file format.'}
+						: 'Samples at or above this level are clipped; a clipped frame is rejected. Keep it a little below the highest value the camera writes, which can be under the 65535 ADU of the file format.'}
 				</Notice>
 				{panelAssigned && <NumberInput label="Settle time" value={shown.settleTime} min={0} max={600} step={0.5} suffix="s" disabled={locked} onChange={(settleTime) => update({ settleTime })} />}
 				<div className="grid grid-cols-2 gap-2">
@@ -313,7 +313,7 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 				capabilities={capabilities}
 				defaultOpen={false}
 				summary={`${exposure.binX}×${exposure.binY}`}
-				description="Frames are FLAT frames taken with the camera settings of Camera Acquisition; the wizard searches their exposure. Levels are the original digital numbers (DN) of each file, not the stretched view."
+				description="Frames are FLAT frames taken with the camera settings of Camera Acquisition; the wizard searches their exposure. Levels are the original ADU of each file, not the stretched view."
 			/>
 			<FileExplorerModal
 				open={choosingDirectory}
@@ -351,7 +351,7 @@ function appliedSettings({ request }: Pick<FlatWizardSessionSummary, 'request'>)
 // Returns the one-line summary of the limits, short enough to fit beside the heading: the clipping level when known,
 // and the frame limits.
 function limitsSummary(settings: Readonly<FlatWizardSettings>) {
-	return [...(settings.effectiveClip === undefined ? [] : [`${settings.effectiveClip} DN`]), `${settings.maximumTrials} trials`, `${settings.maximumRejections} rejections`].join(' · ')
+	return [...(settings.effectiveClip === undefined ? [] : [`${settings.effectiveClip} ADU`]), `${settings.maximumTrials} trials`, `${settings.maximumRejections} rejections`].join(' · ')
 }
 
 interface FilterRowProps {
@@ -401,7 +401,7 @@ function FilterRow({ index, filter, name, wheel, dark, named, brightness, open, 
 	const range = filter.brightnessRange ?? (brightness ? [Math.max(1, brightness.min), brightness.max] : [1, 255])
 
 	return (
-		<GroupDisclosure title={`${index + 1}. ${name}`} status={invalid ? 'Check the fields' : `${filter.count} ${filter.count === 1 ? 'frame' : 'frames'} · ${filter.targetRange[0]}–${filter.targetRange[1]} DN${searchesBrightness ? ' · brightness search' : ''}`} invalid={invalid} open={open} onToggle={onToggle}>
+		<GroupDisclosure title={`${index + 1}. ${name}`} status={invalid ? 'Check the fields' : `${filter.count} ${filter.count === 1 ? 'frame' : 'frames'} · ${filter.targetRange[0]}–${filter.targetRange[1]} ADU${searchesBrightness ? ' · brightness search' : ''}`} invalid={invalid} open={open} onToggle={onToggle}>
 			{named && <TextInput label="Filter name" placeholder={`Filter ${filter.slot + 1}`} value={filter.name ?? ''} disabled={disabled} onChange={(e) => onChange({ name: e.target.value || undefined })} />}
 			{slots ? (
 				<Select label="Wheel slot" options={slots} value={String(filter.slot)} format={(value) => `${Number(value) + 1}: ${flatWizardFilterName(wheel?.names ?? [], Number(value))}`} disabled={disabled} onChange={(value) => onChange({ slot: Number(value) })} />
@@ -435,8 +435,8 @@ function FilterRow({ index, filter, name, wheel, dark, named, brightness, open, 
 				</>
 			)}
 			{problems.exposure && <Notice error>{formatSentence(problems.exposure)}</Notice>}
-			<NumberInput label="Target min" value={filter.targetRange[0]} min={0} step={100} suffix="DN" disabled={disabled} onChange={(minimum) => onChange({ targetRange: [minimum, filter.targetRange[1]] })} />
-			<NumberInput label="Target max" value={filter.targetRange[1]} min={0} step={100} suffix="DN" disabled={disabled} onChange={(maximum) => onChange({ targetRange: [filter.targetRange[0], maximum] })} />
+			<NumberInput label="Target min" value={filter.targetRange[0]} min={0} step={100} suffix="ADU" disabled={disabled} onChange={(minimum) => onChange({ targetRange: [minimum, filter.targetRange[1]] })} />
+			<NumberInput label="Target max" value={filter.targetRange[1]} min={0} step={100} suffix="ADU" disabled={disabled} onChange={(maximum) => onChange({ targetRange: [filter.targetRange[0], maximum] })} />
 			<Notice error={problems.target !== undefined}>{problems.target ?? 'The target applies to the brightest plane of the frame; the other planes of a color sensor are only checked for clipping.'}</Notice>
 			{brightness && (
 				<>
@@ -493,7 +493,7 @@ function SessionReadings({ session }: { readonly session: FlatWizardSessionSumma
 				{attempt && <DataRow label="Last frame">{`${FLAT_WIZARD_VERDICT_LABELS[attempt.verdict]}, ${formatExposureTime(attempt.exposure)}`}</DataRow>}
 				{attempt?.planes.map((plane) => (
 					<DataRow key={plane.plane} label={FLAT_WIZARD_PLANE_LABELS[plane.plane]}>
-						{plane.median === undefined ? MISSING : `${Math.round(plane.median)} DN${plane.upperClipping === 'present' ? ', clipped' : ''}`}
+						{plane.median === undefined ? MISSING : `${Math.round(plane.median)} ADU${plane.upperClipping === 'present' ? ', clipped' : ''}`}
 					</DataRow>
 				))}
 			</DataList>

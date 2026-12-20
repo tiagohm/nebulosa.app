@@ -1,13 +1,14 @@
 import { proxy } from 'valtio'
-import { IMAGE_TOOL_DEFINITIONS, IMAGE_TOOLS, type ImageToolId } from '../images/tools'
+import type { CameraRole } from '../equipment/roles'
+import { cameraToolsFor, IMAGE_TOOL_DEFINITIONS, IMAGE_TOOLS, type ImageToolId } from '../images/tools'
 import type { ViewEntry } from '../profile/view'
 import { foldText, TOOL_DEFINITIONS, TOOL_GROUPS, toolStatus } from '../tools/tools'
 import { type Route, SETTINGS_SECTION_IDS, type SettingsSectionId, type ToolId, toolRoute, WORKSPACE_IDS, WORKSPACE_LABELS, WORKSPACE_TABS } from './route'
 
 // Entries of the command palette (CommandPalette.tsx) and how a query ranks them. Every entry navigates and nothing
 // else: a destination, Settings and their sections, About, a tool of Planner, Darkroom, or Tools, an image tool of the shown
-// document, or a camera tool of an open camera tab, whose panel shows its settings and sessions without starting
-// anything. Picking a sky object is the palette's own entry, which selects it in the Sky. The last picks are kept per
+// document, or a camera tool of an open camera tab, among those the tab lists for the role of its camera, whose panel shows
+// its settings and sessions without starting anything. Picking a sky object is the palette's own entry, which selects it in the Sky. The last picks are kept per
 // browser and break the ties of a ranking.
 
 // Picks kept per browser for the ranking.
@@ -38,6 +39,8 @@ export interface CommandCameraTab {
 	readonly deviceId: string
 	// Name of the camera.
 	readonly name: string
+	// Role of the camera in the Equipment Setup, whose operations its tab lists; absent lists every operation.
+	readonly role?: CameraRole
 }
 
 // What the entries depend on: the camera tabs open, the document shown in the viewer, the settings section names, and the
@@ -75,9 +78,9 @@ export function commandEntries(context: CommandContext): CommandEntry[] {
 	}
 
 	for (const camera of context.cameras) {
-		for (const id of IMAGE_TOOLS) {
+		for (const id of cameraToolsFor(camera.role)) {
 			const tool = IMAGE_TOOL_DEFINITIONS[id]
-			if (tool.category === 'camera') entries.push({ id: `camera:${camera.connectionId}:${camera.deviceId}:${id}`, label: `${tool.label}: ${camera.name}`, kind: 'Camera tool', action: { kind: 'cameraTool', connectionId: camera.connectionId, deviceId: camera.deviceId, tool: id } })
+			entries.push({ id: `camera:${camera.connectionId}:${camera.deviceId}:${id}`, label: `${tool.label}: ${camera.name}`, kind: 'Camera tool', action: { kind: 'cameraTool', connectionId: camera.connectionId, deviceId: camera.deviceId, tool: id } })
 		}
 	}
 

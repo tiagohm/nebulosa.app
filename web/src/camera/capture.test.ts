@@ -164,20 +164,22 @@ test('records the aim of a campaign only for LIGHT frames', () => {
 	expect('aim' in DEFAULT_REQUEST).toBeFalse()
 })
 
-test('asks Frame Metrics to measure only LIGHT frames, and only when checked', () => {
+test('asks Frame Metrics to measure only LIGHT frames, by default and until unchecked', () => {
 	expect(captureRequest(DEFAULT_EXPOSURE_SETTINGS, { ...DEFAULT_ACQUISITION_SETTINGS, frameType: 'LIGHT', measure: true }).measure).toBeTrue()
 	expect('measure' in captureRequest(DEFAULT_EXPOSURE_SETTINGS, { ...DEFAULT_ACQUISITION_SETTINGS, frameType: 'DARK', measure: true })).toBeFalse()
-	expect('measure' in captureRequest(DEFAULT_EXPOSURE_SETTINGS, { ...DEFAULT_ACQUISITION_SETTINGS, frameType: 'LIGHT' })).toBeFalse()
+	expect(captureRequest(DEFAULT_EXPOSURE_SETTINGS, DEFAULT_ACQUISITION_SETTINGS).measure).toBeTrue()
+	expect('measure' in captureRequest(DEFAULT_EXPOSURE_SETTINGS, { ...DEFAULT_ACQUISITION_SETTINGS, frameType: 'LIGHT', measure: false })).toBeFalse()
 })
 
 test('composes the exposure settings and the acquisition form of a camera, fitted to its capabilities', () => {
 	const exposure = { ...DEFAULT_EXPOSURE_SETTINGS, exposureTime: 0.0001, gain: 500, binX: 8, binY: 8, subframe: true, x: 900, y: 0, width: 400, height: 200, frameFormat: 'RGB' }
-	const acquisition = { exposureMode: 'loop', count: DEFAULT_ACQUISITION_SETTINGS.count, delay: 3, frameType: 'FLAT', output: { mode: 'preview-save', format: 'XISF' } } as const
+	const form = { exposureMode: 'loop', count: DEFAULT_ACQUISITION_SETTINGS.count, delay: 3, frameType: 'FLAT', output: { mode: 'preview-save', format: 'XISF' } } as const
+	const acquisition = { ...form, measure: true }
 
-	expect(captureRequest(exposure, acquisition, CAPABILITIES)).toEqual({ ...exposure, ...acquisition, exposureTime: 0.0001, gain: 300, binX: 4, binY: 4, x: 600, frameFormat: '', output: { mode: 'preview-save', format: 'FITS' } })
+	expect(captureRequest(exposure, acquisition, CAPABILITIES)).toEqual({ ...exposure, ...form, exposureTime: 0.0001, gain: 300, binX: 4, binY: 4, x: 600, frameFormat: '', output: { mode: 'preview-save', format: 'FITS' } })
 	expect(captureRequest({ ...exposure, exposureTime: 0.000001 }, acquisition, CAPABILITIES).exposureTime).toBe(0.00001)
 	expect(captureRequest(exposure, acquisition, { ...CAPABILITIES, subframe: undefined, bin: undefined, gain: undefined, transferFormats: ['FITS', 'XISF'] })).toMatchObject({ subframe: false, width: 0, height: 0, binX: 1, binY: 1, gain: 500, output: { format: 'XISF' } })
-	expect(captureRequest(exposure, acquisition)).toEqual({ ...exposure, ...acquisition })
+	expect(captureRequest(exposure, acquisition)).toEqual({ ...exposure, ...form })
 	// The exposure alone is fitted the same way, without any acquisition field.
 	expect(fitExposure(exposure, CAPABILITIES)).toEqual({ ...exposure, gain: 300, binX: 4, binY: 4, x: 600, frameFormat: '' })
 })

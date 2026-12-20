@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { IMAGE_TOOL_DEFINITIONS, IMAGE_TOOLS, imageToolSection, imageToolsFor, imageToolUnavailable, OPERATION_TOOLS, runningImageTools, TOOL_PICKER_FULL_WIDTH, TOOL_PICKER_GROUPS_WIDTH, TOOL_PICKER_IMAGE_WIDTH, toolPickerLayout, toolPickerSections } from './tools'
+import { cameraToolsFor, IMAGE_TOOL_DEFINITIONS, IMAGE_TOOLS, type ImageToolId, imageToolSection, imageToolsFor, imageToolUnavailable, OPERATION_TOOLS, runningImageTools, shownImageTool, TOOL_PICKER_FULL_WIDTH, TOOL_PICKER_GROUPS_WIDTH, TOOL_PICKER_IMAGE_WIDTH, toolPickerLayout, toolPickerSections } from './tools'
 
 const CAMERA_TAB = { source: { kind: 'camera', connectionId: 'conn', deviceId: 'cam' } } as const
 const FILE = { source: { kind: 'file', path: '/images/m42.fits' } } as const
@@ -25,8 +25,27 @@ describe('tool registry', () => {
 		for (const id of IMAGE_TOOLS) expect(imageToolUnavailable(id)).toBeUndefined()
 	})
 
-	test('a camera tab lists every tool', () => {
+	test('the tab of a camera without a role lists every tool', () => {
 		expect(imageToolsFor(CAMERA_TAB)).toEqual(IMAGE_TOOLS)
+		expect(cameraToolsFor(undefined)).toEqual(IMAGE_TOOLS.filter((id) => IMAGE_TOOL_DEFINITIONS[id].category === 'camera'))
+	})
+
+	test('the tab of a camera with a role lists the operations that role can run', () => {
+		const shared: ImageToolId[] = ['darv', 'tppa', 'ipolar', 'camera-acquisition', 'mount-nudge', 'live-stacking', 'dark-library-wizard']
+		const main: ImageToolId[] = ['pointing-model-builder', 'auto-focus', 'target-centering', 'flat-wizard', 'sensor-characterization']
+		expect([...cameraToolsFor('MAIN_CAMERA')].sort()).toEqual([...shared, ...main].sort())
+		expect([...cameraToolsFor('GUIDE_CAMERA')].sort()).toEqual([...shared, 'guiding' as const].sort())
+		// The order of the picker is kept, and the image tools follow whatever the role.
+		expect(imageToolsFor(CAMERA_TAB, 'GUIDE_CAMERA')).toEqual(IMAGE_TOOLS.filter((id) => IMAGE_TOOL_DEFINITIONS[id].category === 'image' || cameraToolsFor('GUIDE_CAMERA').includes(id)))
+		expect(imageToolsFor(FILE, 'MAIN_CAMERA')).toEqual(imageToolsFor(FILE))
+	})
+
+	test('a tool the document does not list shows Camera Acquisition on a camera tab and the Image Inspector elsewhere', () => {
+		expect(shownImageTool('guiding', imageToolsFor(CAMERA_TAB, 'GUIDE_CAMERA'))).toBe('guiding')
+		expect(shownImageTool('guiding', imageToolsFor(CAMERA_TAB, 'MAIN_CAMERA'))).toBe('camera-acquisition')
+		expect(shownImageTool('auto-focus', imageToolsFor(CAMERA_TAB, 'GUIDE_CAMERA'))).toBe('camera-acquisition')
+		expect(shownImageTool('plate-solver', imageToolsFor(CAMERA_TAB, 'GUIDE_CAMERA'))).toBe('plate-solver')
+		expect(shownImageTool('guiding', imageToolsFor(FILE))).toBe('inspector')
 	})
 
 	test('camera operations are listed only on camera tabs', () => {

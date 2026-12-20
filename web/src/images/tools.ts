@@ -1,5 +1,6 @@
 import type { OperationDevice, OperationKind, OperationRecord } from 'api'
 import type { ComponentType } from 'react'
+import type { CameraRole } from '../equipment/roles'
 import type { IconName } from '../ui/Icon'
 import { AnnotationPanel } from './AnnotationPanel'
 import { AutoFocusTool } from './AutoFocusTool'
@@ -27,7 +28,9 @@ import { TppaTool } from './TppaTool'
 // document shown, and camera operations, which command the camera of a camera tab and the equipment associated with
 // it. A tool replaces the contextual panel of one document, and each document remembers the tool it shows, so two
 // documents can show different tools. The Image Inspector is the default. Camera operations are listed only on
-// camera tabs, never on a file document. A tool without a panel is listed but cannot be selected. Selecting
+// camera tabs, never on a file document, and a tab of the Main Camera or of the Guide Camera lists only those its role
+// can run; a camera without a role lists them all, since its panels say what is missing. A tab asked for a tool it does
+// not list shows Camera Acquisition instead. A tool without a panel is listed but cannot be selected. Selecting
 // a tool never starts or stops an operation. A tool that draws over the image hides or shows that drawing from its
 // panel's header, apart from the other overlays. This registry is the only place viewer tools are declared, and it
 // gives the tool picker of the header its sections, its layout for the room it has, and the tools whose operation runs.
@@ -112,6 +115,9 @@ export interface CameraOperationTool extends ImageToolBase {
 	readonly category: 'camera'
 	// Group it is listed in.
 	readonly group: CameraToolGroup
+	// Roles of the Equipment Setup whose camera tab lists it; absent lists it for every role. A camera without a role lists
+	// every operation.
+	readonly roles?: readonly CameraRole[]
 }
 
 // Definition of a contextual tool of the viewer.
@@ -127,17 +133,17 @@ export const IMAGE_TOOL_DEFINITIONS: Readonly<Record<ImageToolId, ImageToolDefin
 	annotation: { id: 'annotation', label: 'Annotation', short: 'Annotate', panelTitle: 'Annotation', icon: 'annotation', category: 'image', panel: AnnotationPanel, overlay: true },
 	'camera-acquisition': { id: 'camera-acquisition', label: 'Acquisition', short: 'Acquire', panelTitle: 'Acquisition', icon: 'shutter', category: 'camera', group: 'capture', panel: CameraAcquisitionTool },
 	'live-stacking': { id: 'live-stacking', label: 'Live Stacking', short: 'Live stack', panelTitle: 'Live Stacking', icon: 'liveStack', category: 'camera', group: 'capture', panel: LiveStackingTool },
-	'auto-focus': { id: 'auto-focus', label: 'Auto Focus', short: 'Focus', panelTitle: 'Auto Focus', icon: 'focusCurve', category: 'camera', group: 'capture', panel: AutoFocusTool },
+	'auto-focus': { id: 'auto-focus', label: 'Auto Focus', short: 'Focus', panelTitle: 'Auto Focus', icon: 'focusCurve', category: 'camera', group: 'capture', panel: AutoFocusTool, roles: ['MAIN_CAMERA'] },
 	'mount-nudge': { id: 'mount-nudge', label: 'Mount Nudge', short: 'Nudge', panelTitle: 'Mount Nudge', icon: 'move', category: 'camera', group: 'capture', panel: MountNudgeTool },
-	guiding: { id: 'guiding', label: 'Guiding', short: 'Guide', panelTitle: 'Guiding', icon: 'guideStar', category: 'camera', group: 'capture', panel: GuidingTool, overlay: true },
+	guiding: { id: 'guiding', label: 'Guiding', short: 'Guide', panelTitle: 'Guiding', icon: 'guideStar', category: 'camera', group: 'capture', panel: GuidingTool, overlay: true, roles: ['GUIDE_CAMERA'] },
 	darv: { id: 'darv', label: 'DARV', short: 'DARV', panelTitle: 'DARV', icon: 'darv', category: 'camera', group: 'align', panel: DarvTool, overlay: true },
 	tppa: { id: 'tppa', label: 'TPPA', short: 'TPPA', panelTitle: 'TPPA', icon: 'threePoint', category: 'camera', group: 'align', panel: TppaTool, overlay: true },
 	ipolar: { id: 'ipolar', label: 'iPolar', short: 'iPolar', panelTitle: 'iPolar', icon: 'polarScope', category: 'camera', group: 'align', panel: IPolarTool, overlay: true },
-	'pointing-model-builder': { id: 'pointing-model-builder', label: 'Pointing Model Builder', short: 'Model', panelTitle: 'Pointing Model Builder', icon: 'pointingModel', category: 'camera', group: 'align', panel: PointingModelBuilderTool },
-	'target-centering': { id: 'target-centering', label: 'Target Centering', short: 'Center', panelTitle: 'Target Centering', icon: 'target', category: 'camera', group: 'capture', panel: TargetCenteringTool, overlay: true },
-	'flat-wizard': { id: 'flat-wizard', label: 'Flat Wizard', short: 'Flats', panelTitle: 'Flat Wizard', icon: 'flatField', category: 'camera', group: 'calibrate', panel: FlatWizardTool },
+	'pointing-model-builder': { id: 'pointing-model-builder', label: 'Pointing Model Builder', short: 'Model', panelTitle: 'Pointing Model Builder', icon: 'pointingModel', category: 'camera', group: 'align', panel: PointingModelBuilderTool, roles: ['MAIN_CAMERA'] },
+	'target-centering': { id: 'target-centering', label: 'Target Centering', short: 'Center', panelTitle: 'Target Centering', icon: 'target', category: 'camera', group: 'capture', panel: TargetCenteringTool, overlay: true, roles: ['MAIN_CAMERA'] },
+	'flat-wizard': { id: 'flat-wizard', label: 'Flat Wizard', short: 'Flats', panelTitle: 'Flat Wizard', icon: 'flatField', category: 'camera', group: 'calibrate', panel: FlatWizardTool, roles: ['MAIN_CAMERA'] },
 	'dark-library-wizard': { id: 'dark-library-wizard', label: 'Dark Library Wizard', short: 'Darks', panelTitle: 'Dark Library Wizard', icon: 'darkLibrary', category: 'camera', group: 'calibrate', panel: DarkLibraryWizardTool },
-	'sensor-characterization': { id: 'sensor-characterization', label: 'Sensor Characterization', short: 'Sensor', panelTitle: 'Sensor Characterization', icon: 'sensorChip', category: 'camera', group: 'calibrate', panel: SensorCharacterizationTool },
+	'sensor-characterization': { id: 'sensor-characterization', label: 'Sensor Characterization', short: 'Sensor', panelTitle: 'Sensor Characterization', icon: 'sensorChip', category: 'camera', group: 'calibrate', panel: SensorCharacterizationTool, roles: ['MAIN_CAMERA'] },
 }
 
 // Returns the section of the tool picker a tool is in: the group of a camera operation, or the image tools.
@@ -146,10 +152,27 @@ export function imageToolSection(id: ImageToolId): ToolPickerSectionId {
 	return tool.category === 'camera' ? tool.group : 'image'
 }
 
+// Returns the camera operations the tab of a camera lists, in tool picker order: those of its role in the Equipment
+// Setup, or every one for a camera without a role.
+export function cameraToolsFor(role: CameraRole | undefined): readonly ImageToolId[] {
+	return IMAGE_TOOLS.filter((id) => {
+		const tool = IMAGE_TOOL_DEFINITIONS[id]
+		return tool.category === 'camera' && (role === undefined || tool.roles === undefined || tool.roles.includes(role))
+	})
+}
+
 // Returns the tools of the tool picker of a document, in tool picker order: every image tool, with the camera operations
-// before them only on a camera tab, so a file or no document never lists them.
-export function imageToolsFor(document?: Pick<ImageDocument, 'source'>): readonly ImageToolId[] {
-	return document?.source.kind === 'camera' ? IMAGE_TOOLS : IMAGE_TOOLS.filter((id) => IMAGE_TOOL_DEFINITIONS[id].category === 'image')
+// of the role of its camera (cameraToolsFor) before them only on a camera tab, so a file or no document never lists them.
+export function imageToolsFor(document?: Pick<ImageDocument, 'source'>, role?: CameraRole): readonly ImageToolId[] {
+	const image = IMAGE_TOOLS.filter((id) => IMAGE_TOOL_DEFINITIONS[id].category === 'image')
+	return document?.source.kind === 'camera' ? [...cameraToolsFor(role), ...image] : image
+}
+
+// Returns the tool a document shows when it is asked for one, among the tools it lists: the tool itself, or, for one it
+// does not list (a handoff to an operation of another role, or a role assigned since), Camera Acquisition on a camera tab
+// and the Image Inspector elsewhere.
+export function shownImageTool(tool: ImageToolId, tools: readonly ImageToolId[]): ImageToolId {
+	return tools.includes(tool) ? tool : tools.includes('camera-acquisition') ? 'camera-acquisition' : 'inspector'
 }
 
 // Returns why a listed tool cannot be selected, or undefined when it can: a tool without a panel is not implemented

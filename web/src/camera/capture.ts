@@ -181,7 +181,7 @@ export function captureRequest(exposure: Readonly<CameraExposureSettings>, acqui
 	const { exposureMode, count, delay, frameType, output } = acquisition
 	const format = output.format === 'XISF' && capabilities && !capabilities.transferFormats.includes('XISF') ? 'FITS' : output.format
 	const object = acquisition.object?.trim()
-	const measure = frameType === 'LIGHT' && acquisition.measure === true
+	const measure = frameType === 'LIGHT' && acquisition.measure
 	const aimed = frameType === 'LIGHT' ? aim : undefined
 	return { ...fitExposure(exposure, capabilities), exposureMode, count, delay, frameType, ...(object && { object }), ...(measure && { measure }), ...(focalLength !== undefined && { focalLength }), ...(aimed && { aim: aimed }), output: { ...output, format, ...(timeZone && { timeZone }) } }
 }

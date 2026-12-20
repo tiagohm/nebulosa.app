@@ -98,7 +98,7 @@ import { stopAreaSelection, useStatisticsAreaTool } from './statisticsArea'
 import { StatisticsAreaOverlay } from './StatisticsAreaOverlay'
 import { TargetOffsetOverlay } from './TargetOffsetOverlay'
 import { ToolPicker } from './ToolPicker'
-import { IMAGE_TOOL_DEFINITIONS, type ImageToolId, imageToolsFor, runningImageTools } from './tools'
+import { IMAGE_TOOL_DEFINITIONS, type ImageToolId, imageToolsFor, runningImageTools, shownImageTool } from './tools'
 
 // Workspace of the shared viewer, in one of two scopes that never mix their documents. In Capture (the camera scope) it
 // shows a permanent camera tab for each connected camera of the watched connection, with the frames its camera takes;
@@ -183,7 +183,11 @@ export function ImagesWorkspace({ scope }: { readonly scope: ImageScope }) {
 	const shown = view && shownRendering(view)
 	// Why the viewer shows no image: the document, its camera frame, or its rendering.
 	const viewerError = document?.error ?? document?.camera?.error ?? view?.error
-	const tool = activeTool(state)?.tool ?? 'inspector'
+	const camera = useCameraOperationContext(document)
+	// Tools the document lists, a camera tab only the operations of the role of its camera; a tool it does not list, asked
+	// for by a handoff or chosen before the role was assigned, shows Camera Acquisition instead.
+	const tools = imageToolsFor(document, camera?.role)
+	const tool = shownImageTool(activeTool(state)?.tool ?? 'inspector', tools)
 	const definition = IMAGE_TOOL_DEFINITIONS[tool]
 	const Panel = definition.panel ?? ImageInspector
 	// Whether the overlay of a tool is drawn by the toggle of its panel's header.
@@ -213,7 +217,6 @@ export function ImagesWorkspace({ scope }: { readonly scope: ImageScope }) {
 	const astrometry = imageAstrometrySettings(activeProfile(profiles).settings)
 	const centered = solutionDrawn && (view?.plateSolving.overlay || astrometry.orientation === 'center') ? solution : undefined
 	const grid = view?.plateSolving.grid ? solutionDrawn : undefined
-	const camera = useCameraOperationContext(document)
 	const tppaOverlay = useTppaOverlay(document)
 	const guide = drawn('tppa') ? tppaOverlay : undefined
 	const ipolarOverlay = useIPolarOverlay(document)
@@ -305,7 +308,7 @@ export function ImagesWorkspace({ scope }: { readonly scope: ImageScope }) {
 	const toolBar = (
 		<>
 			{cameraSelector && activeKey !== undefined && <Select options={documents.map((each) => each.key)} value={activeKey} format={(key) => documents.find((each) => each.key === key)?.name ?? key} title="Camera" onChange={showDocument} className="w-48 flex-none max-sm:w-36" />}
-			<ToolPicker tools={imageToolsFor(document)} selected={tool} disabled={!document} running={runningTools} onSelect={pickTool} />
+			<ToolPicker tools={tools} selected={tool} disabled={!document} running={runningTools} onSelect={pickTool} />
 		</>
 	)
 	const openButton = scope === 'file' ? <IconButton icon="folder" onClick={() => setChoosing(true)} label="Open Image" /> : undefined

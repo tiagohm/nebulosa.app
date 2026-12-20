@@ -21,11 +21,11 @@ describe('tool registry', () => {
 		expect(imageToolsFor(FILE)).toContain('star-profile')
 	})
 
-	test('groups every camera operation in the order of the night: align, capture, calibrate', () => {
+	test('groups every camera operation in the order: capture, align, calibrate', () => {
 		const camera = IMAGE_TOOLS.filter((id) => IMAGE_TOOL_DEFINITIONS[id].category === 'camera')
 		const sections = camera.map(imageToolSection)
-		expect([...new Set(sections)]).toEqual(['align', 'capture', 'calibrate'])
-		expect(sections).toEqual(sections.toSorted((a, b) => ['align', 'capture', 'calibrate'].indexOf(a) - ['align', 'capture', 'calibrate'].indexOf(b)))
+		expect([...new Set(sections)]).toEqual(['capture', 'align', 'calibrate'])
+		expect(sections).toEqual(sections.toSorted((a, b) => ['align', 'capture', 'calibrate'].indexOf(a) - ['capture', 'align', 'calibrate'].indexOf(b)))
 		expect(camera.filter((id) => imageToolSection(id) === 'align')).toEqual(['darv', 'tppa', 'ipolar', 'pointing-model-builder'])
 		expect(camera.filter((id) => imageToolSection(id) === 'calibrate')).toEqual(['flat-wizard', 'dark-library-wizard', 'sensor-characterization'])
 	})

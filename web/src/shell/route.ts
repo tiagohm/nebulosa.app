@@ -2,7 +2,8 @@ import { proxy } from 'valtio'
 
 // Navigation state of the tab: the destination shown and, within it, the tool, the plan, or the device shown. The URL
 // path is the source of truth, so each tab navigates independently and a reload reopens the same context.
-// Paths are /sky, /sequencer, /sequencer/<plan id>, /images, the Equipment Control page /equipment,
+// Paths are /sky, /sequencer, /sequencer/<plan id>, /tonight, /tonight/<run id>, /images, the Equipment Control page
+// /equipment,
 // /equipment/<device id>, /equipment/<device id>/indi for the INDI properties of the device, and
 // /equipment/<device id>/messages for the messages its INDI driver sent, the tabs of Planner /planner/targets,
 // /planner/targets/<plan id>, /planner/framing, /planner/framing/<framing id>, and /planner/weather, the tabs of Darkroom
@@ -16,8 +17,9 @@ import { proxy } from 'valtio'
 // navigation rail; Settings and About are not destinations of the rail. Anything else opens the default route.
 
 // Destinations of the navigation rail, in the order of a night: planning it (Sky, Planner, Sequencer), preparing the rig
-// (Equipment), observing (Images), reviewing what it gave (Darkroom), and the references used at any time (Tools).
-export const WORKSPACE_IDS = ['sky', 'planner', 'sequencer', 'equipment', 'images', 'darkroom', 'tools'] as const
+// (Equipment), observing (Tonight, Images), reviewing what it gave (Darkroom), and the references used at any time
+// (Tools).
+export const WORKSPACE_IDS = ['sky', 'planner', 'sequencer', 'equipment', 'tonight', 'images', 'darkroom', 'tools'] as const
 
 // Identifier of a destination of the rail; also its first path segment.
 export type WorkspaceId = (typeof WORKSPACE_IDS)[number]
@@ -28,6 +30,7 @@ export const WORKSPACE_LABELS: Readonly<Record<WorkspaceId, string>> = {
 	planner: 'Planner',
 	sequencer: 'Sequencer',
 	equipment: 'Equipment',
+	tonight: 'Tonight',
 	images: 'Images',
 	darkroom: 'Darkroom',
 	tools: 'Tools',
@@ -209,10 +212,19 @@ export interface SequencerRoute {
 	readonly plan?: string
 }
 
-export type Route = ToolsRoute | EquipmentRoute | SettingsRoute | AboutRoute | SequencerRoute | { readonly workspace: Exclude<WorkspaceId, ToolsRoute['workspace'] | 'sequencer' | 'equipment'> }
+// Location in Tonight, the console of the night: the Sequencer run it follows when several go on, absent for its own
+// choice, the first one.
+export interface TonightRoute {
+	readonly workspace: 'tonight'
+	// Id of the run followed.
+	readonly run?: string
+}
 
-// Route opened for an empty or unknown path: Images, where the camera tabs are.
-export const DEFAULT_ROUTE: Route = { workspace: 'images' }
+export type Route = ToolsRoute | EquipmentRoute | SettingsRoute | AboutRoute | SequencerRoute | TonightRoute | { readonly workspace: Exclude<WorkspaceId, ToolsRoute['workspace'] | 'sequencer' | 'equipment' | 'tonight'> }
+
+// Route opened for an empty or unknown path: Tonight, the screen to come back to, which lists what a profile lacks
+// before its first frame.
+export const DEFAULT_ROUTE: Route = { workspace: 'tonight' }
 
 // Navigation store of the tab.
 export interface RouteState {
@@ -298,6 +310,7 @@ export function parseRoute(pathname: string): Route {
 	if (workspace === 'about') return { workspace }
 	if (!isWorkspaceId(workspace)) return DEFAULT_ROUTE
 	if (workspace === 'sequencer') return first ? { workspace, plan: decodeURIComponent(first) } : { workspace }
+	if (workspace === 'tonight') return first ? { workspace, run: decodeURIComponent(first) } : { workspace }
 
 	if (workspace === 'planner' || workspace === 'darkroom') {
 		const tabs: readonly WorkspaceTab[] = WORKSPACE_TABS[workspace]
@@ -322,6 +335,7 @@ export function routePath(route: Route): string {
 		return `/${route.workspace}/${segment}/${encodeURIComponent(value)}${tool === 'image-stacking' && route.stackingStep ? `/${encodeURIComponent(route.stackingStep)}` : ''}`
 	}
 	if (route.workspace === 'sequencer' && route.plan) return `/sequencer/${encodeURIComponent(route.plan)}`
+	if (route.workspace === 'tonight' && route.run) return `/tonight/${encodeURIComponent(route.run)}`
 	if (route.workspace === 'equipment') return route.device ? `/equipment/${encodeURIComponent(route.device)}${route.view ? `/${route.view}` : ''}` : '/equipment'
 	if (route.workspace === 'settings') {
 		const section = settingsSection(route)

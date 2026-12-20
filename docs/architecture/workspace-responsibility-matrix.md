@@ -6,7 +6,7 @@ Where each feature lives in the UI, and the registry that declares it.
 
 - Each feature has one owner screen, where it is configured and commanded. The commands that start, change, or stop an operation exist only there and, as Abort, in the status bar.
 - The state of a feature may be shown on the screen of any moment that needs it, read-only, as a view that links to the owner, never as a second editor. A view holds no state of its own and fetches nothing the tab does not already mirror; the only commands it may repeat are the Stop of a Sequencer run and the Abort of an operation, the same ones the status bar sends.
-- A feature's owner is the screen of the moment of the night it is used in (planning, preparing the rig, observing, reviewing), not of the resource it needs. The destinations of the rail are grouped by those moments: Plan (Sky, Planner, Sequencer), Prepare (Equipment), Observe (Images), Review (Darkroom), then Tools. Images and Tools below predate this rule and still place some of their features by resource (a camera tab, a document, nothing); a new feature follows the rule.
+- A feature's owner is the screen of the moment of the night it is used in (planning, preparing the rig, observing, reviewing), not of the resource it needs. The destinations of the rail are grouped by those moments: Plan (Sky, Planner, Sequencer), Prepare (Equipment), Observe (Tonight, Images), Review (Darkroom), then Tools. Images and Tools below predate this rule and still place some of their features by resource (a camera tab, a document, nothing); a new feature follows the rule.
 - Workspaces share services, not interfaces.
 - A registry entry without an implementation is planned: listed with its reason, never selectable or openable, and no placeholder panel is created.
 - Selecting a workspace, mode, tool, tab, or profile never starts, stops, or redirects an operation.
@@ -34,7 +34,7 @@ Rules of the workspace:
 - There is no Capture workspace: acquisition and the assisted operations of equipment are camera operations of the camera tabs.
 - The equipment of a camera operation is the `CameraOperationContext` of the tab (`web/src/images/cameracontext.ts`), read from the active equipment setup across the profile's connections: the setup's mount for every camera of the profile, the focuser, filter wheel, flat panel, and cover only for the main camera, and the guide output only for the guide camera.
 - A missing assignment is reported by the operation's panel, which offers Equipment Setup, never replaced by another connected device.
-- While no image is open and no camera of the profile is connected, the workspace lists what the profile lacks before its first capture (an observing site, an open connection, a connected Main Camera), each with the screen that provides it; it stores nothing and does nothing for the operator.
+- While no image is open, the workspace invites the operator to open one and, while the profile lacks something before its first frame, points at Tonight, which lists what it lacks.
 - The devices a camera operation uses are named as links to their page in Equipment Control.
 
 ## Sky
@@ -64,8 +64,14 @@ Rules of the workspace:
 ## Sequencer
 
 - Responsibility: configuring and observing server-run automation.
-- Features: the plans of the [Sequencer](sequencer.md), edited and followed in separate views, and the Run panel that validates, starts, monitors, and stops their runs.
+- Features: the plans of the [Sequencer](sequencer.md), edited and reported in separate views, and the Run panel that validates, starts, and stops their runs and tells what a run does; the console of a run going on is a view of [Tonight](tonight.md).
 - Registry: the `sequencer` entry of `WORKSPACE_IDS` (`web/src/shell/route.ts`).
+
+## Tonight
+
+- Responsibility: the console of the night, and the screen the application opens on ([Tonight](tonight.md)).
+- Features: none of its own. It shows, read-only, the Sequencer run going on or the night run by hand with its latest frame, its readings against the median of the night, guiding, and the conditions; the first light checklist of a profile that lacks a site, a connection, or a camera; the outcome of the run that just ended; and the plans that could run tonight. Its only commands are the Stop of the run it follows and the Abort of an operation.
+- Registry: the `tonight` entry of `WORKSPACE_IDS` (`web/src/shell/route.ts`), whose state is chosen by `tonightView` (`web/src/tonight/tonight.ts`).
 
 ## Equipment
 

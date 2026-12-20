@@ -184,4 +184,5 @@ Reading order for a new contributor: the [Glossary](#glossary), the [Architectur
 ### Sequencer
 
 - [Sequencer](architecture/sequencer.md)
+- [Tonight](architecture/tonight.md)
 - [Capture–Sequencer Compatibility Report](architecture/capture-sequencer-compatibility-report.md)

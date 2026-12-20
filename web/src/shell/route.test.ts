@@ -146,11 +146,14 @@ describe('parse', () => {
 		expect(routePath({ workspace: 'about' })).toBe('/about')
 	})
 
-	test('opens Images for empty and unknown paths, the removed Capture workspace included', () => {
-		expect(DEFAULT_ROUTE).toEqual({ workspace: 'images' })
+	test('opens Tonight for empty and unknown paths, the removed Capture workspace included, and names the run it follows', () => {
+		expect(DEFAULT_ROUTE).toEqual({ workspace: 'tonight' })
 		expect(parseRoute('/')).toEqual(DEFAULT_ROUTE)
 		expect(parseRoute('/capture')).toEqual(DEFAULT_ROUTE)
 		expect(parseRoute('/capture/main/auto-focus')).toEqual(DEFAULT_ROUTE)
+		expect(parseRoute('/tonight/r%201/extra')).toEqual({ workspace: 'tonight', run: 'r 1' })
+		expect(routePath({ workspace: 'tonight', run: 'r 1' })).toBe('/tonight/r%201')
+		expect(routePath({ workspace: 'tonight' })).toBe('/tonight')
 	})
 
 	test('round-trips canonical paths', () => {
@@ -181,7 +184,7 @@ describe('navigate', () => {
 		const state = newState()
 		const history = fakeHistory()
 
-		navigate(state, { workspace: 'images' }, history)
+		navigate(state, { workspace: 'tonight' }, history)
 		navigate(state, { workspace: 'sky' }, history)
 
 		expect(history.paths).toEqual(['/sky'])
@@ -197,11 +200,11 @@ describe('navigate', () => {
 			return false
 		})
 
-		navigate(state, { workspace: 'images' }, history)
+		navigate(state, { workspace: 'tonight' }, history)
 		expect(held).toBeUndefined()
 
 		navigate(state, { workspace: 'settings', section: 'observing-sites' }, history)
-		expect(state.route).toEqual({ workspace: 'images' })
+		expect(state.route).toEqual({ workspace: 'tonight' })
 		expect(history.paths).toEqual([])
 
 		held?.()

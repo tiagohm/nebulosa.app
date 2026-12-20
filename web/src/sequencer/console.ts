@@ -1,9 +1,9 @@
 import type { CaptureFrameSummary, FrameMetrics, FrameMetricsSample, SequencerRunSnapshot } from 'api'
 
-// Pure helpers of the night console of a Sequencer run (RunConsole.tsx): the frames and measurements of the run, picked
-// from the mirrors of the tab by the run's camera and start, and the quantities of a measurement. A frame belongs to the
-// run when its camera is the run's and its exposure was commanded at its start or later, which holds while one run
-// images with a camera at a time, as the arbiter keeps it.
+// Pure helpers of the night console of Tonight (web/src/tonight/RunConsole.tsx): the frames and measurements of a
+// Sequencer run, or of a night run by hand, picked from the mirrors of the tab by a camera and a start, and the
+// quantities of a measurement. A frame belongs to a run when its camera is the run's and its exposure was commanded at
+// its start or later, which holds while one run images with a camera at a time, as the arbiter keeps it.
 
 // Quantities of the latest frame the console reads out.
 export type ConsoleQuantity = 'hfd' | 'stars' | 'eccentricity' | 'background'
@@ -19,16 +19,14 @@ export function runSamples(samples: readonly FrameMetricsSample[], run: Pick<Seq
 	return samples.filter((sample) => ofRun(run, sample.connectionId, sample.deviceId, sample.time))
 }
 
+// Returns the saved light frames of the captures of a run among frames, newest first.
+export function runLights(frames: readonly CaptureFrameSummary[], run: Pick<SequencerRunSnapshot, 'devices' | 'startedAt'>): CaptureFrameSummary[] {
+	return frames.filter((frame) => frame.frameType === 'LIGHT' && frame.origin === 'capture' && ofRun(run, frame.connectionId, frame.deviceId, frame.time)).toSorted((a, b) => b.time - a.time)
+}
+
 // Returns the latest saved light frame of a capture of a run among frames, newest first or not; undefined without one.
 export function runLastLight(frames: readonly CaptureFrameSummary[], run: Pick<SequencerRunSnapshot, 'devices' | 'startedAt'>): CaptureFrameSummary | undefined {
-	let latest: CaptureFrameSummary | undefined
-
-	for (const frame of frames) {
-		if (frame.frameType !== 'LIGHT' || frame.origin !== 'capture' || !ofRun(run, frame.connectionId, frame.deviceId, frame.time)) continue
-		if (!latest || frame.time > latest.time) latest = frame
-	}
-
-	return latest
+	return runLights(frames, run).at(0)
 }
 
 // Returns a quantity of a measurement; undefined when it has none, such as an HFD without stars.

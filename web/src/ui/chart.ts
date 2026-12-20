@@ -93,13 +93,14 @@ export function deviationFromMedian(value: number | undefined, samples: Iterable
 }
 
 // Returns the caption of a deviation: the signed difference with digits decimals and its unit, such as "+0.12 px vs
-// median", or, relative, the signed percent, such as "−38 % vs median"; undefined without a deviation.
-export function deviationCaption(deviation: MedianDeviation | undefined, { digits = 2, unit = '', relative = false }: { readonly digits?: number; readonly unit?: string; readonly relative?: boolean } = {}) {
+// median", or, relative, the signed percent, such as "−38 % vs median"; bare, without the words that name the baseline,
+// for a grid whose heading names it once; undefined without a deviation.
+export function deviationCaption(deviation: MedianDeviation | undefined, { digits = 2, unit = '', relative = false, bare = false }: { readonly digits?: number; readonly unit?: string; readonly relative?: boolean; readonly bare?: boolean } = {}) {
 	if (!deviation) return undefined
 	const amount = relative ? (deviation.fraction ?? 0) * 100 : deviation.difference
 	const text = Math.abs(amount).toFixed(relative ? 0 : digits)
 	const sign = Number(text) === 0 ? '±' : amount < 0 ? '−' : '+'
-	return `${sign}${text}${relative ? ' %' : unit} vs median`
+	return `${sign}${text}${relative ? ' %' : unit}${bare ? '' : ' vs median'}`
 }
 
 // Returns the root mean square of the finite values, √(mean(x²)), the others left out; undefined without one.

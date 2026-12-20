@@ -1,10 +1,14 @@
 import { cn } from 'cn'
 import { Fragment, type KeyboardEvent, useRef } from 'react'
 import { useSnapshot } from 'valtio'
+import { useActiveServerIds } from '../equipment/useEquipment'
+import { operationsState } from '../operations'
+import { activeRuns, sequencerState } from '../sequencer/sequencer'
 import { Icon, type IconName } from '../ui/Icon'
 import { moveIndex } from '../ui/navigation'
 import { railCollapsed, railState } from './rail'
 import { navigate, openWorkspace, routeState } from './route'
+import { scopedRunningOperations } from './statusbar/selectors'
 import { useEquipmentAlerts } from './statusbar/useEquipmentAlerts'
 import { ROOMY_SCREEN, useMediaQuery, WIDE_SCREEN } from './useMediaQuery'
 import { WORKSPACE_GROUPS, WORKSPACES, type WorkspaceDefinition } from './workspaces'
@@ -14,13 +18,14 @@ import { WORKSPACE_GROUPS, WORKSPACES, type WorkspaceDefinition } from './worksp
 // rail's own width control and the About page anchored below it. Expanded, each destination is its icon and its name
 // under the heading of its group; collapsed, its icon over its name, the groups parted by a line. The width is the
 // choice of this browser (rail.ts), and below 1024 px the rail is always collapsed. A phone has no rail: the bottom
-// navigation stands in for it. Equipment carries a dot while a device of the setup is not connected or failed, or a warning is open, with
+// navigation stands in for it. Tonight carries a dot while a Sequencer run or an operation of the profile goes on, and
+// Equipment while a device of the setup is not connected or failed, or a warning is open, each with
 // the words in its tooltip; the status bar says the rest. Arrow keys, Home, and End move the focus between all of its
 // buttons. Switching only changes what is shown.
 
 // Dot of a destination that asks for attention: its signal tone, and the words of its tooltip.
 interface RailBadge {
-	readonly tone: 'danger' | 'warning'
+	readonly tone: 'danger' | 'warning' | 'info'
 	readonly text: string
 }
 
@@ -37,7 +42,10 @@ export function NavigationRail() {
 	const roomy = useMediaQuery(ROOMY_SCREEN)
 	const collapsed = railCollapsed(choice, wide, roomy)
 	const { errors, absent, warnings } = useEquipmentAlerts()
+	const runs = activeRuns(useSnapshot(sequencerState)).length
+	const operations = scopedRunningOperations(useSnapshot(operationsState).operations, useActiveServerIds()).length
 	const navRef = useRef<HTMLElement>(null)
+	const tonightBadge: RailBadge | undefined = runs > 0 ? { tone: 'info', text: runs === 1 ? 'a Sequencer run is going on' : `${runs} Sequencer runs are going on` } : operations > 0 ? { tone: 'info', text: `${counted(operations, 'operation')} running` } : undefined
 	const equipmentBadge: RailBadge | undefined =
 		absent.length > 0 ? { tone: 'danger', text: `${counted(absent.length, 'device')} of the setup not connected` } : errors.length > 0 ? { tone: 'danger', text: counted(errors.length, 'device failure') } : warnings.length > 0 ? { tone: 'warning', text: counted(warnings.length, 'warning') } : undefined
 
@@ -49,7 +57,7 @@ export function NavigationRail() {
 		buttons[index]?.focus()
 	}
 
-	const button = ({ id, label, icon }: WorkspaceDefinition) => <RailButton key={id} label={label} icon={icon} collapsed={collapsed} active={route.workspace === id} badge={id === 'equipment' ? equipmentBadge : undefined} onClick={() => openWorkspace(routeState, id)} />
+	const button = ({ id, label, icon }: WorkspaceDefinition) => <RailButton key={id} label={label} icon={icon} collapsed={collapsed} active={route.workspace === id} badge={id === 'equipment' ? equipmentBadge : id === 'tonight' ? tonightBadge : undefined} onClick={() => openWorkspace(routeState, id)} />
 
 	return (
 		<nav ref={navRef} onKeyDown={handleKeyDown} className={cn('flex flex-none flex-col overflow-hidden border-r border-line-100 bg-base-000 max-sm:hidden', collapsed ? 'w-20' : 'w-52')}>
@@ -105,7 +113,7 @@ function RailButton({ label, title, icon, collapsed, active, badge, onClick }: R
 			{active && <span className="absolute top-2 bottom-2 -left-1 w-1 rounded-full bg-accent" />}
 			<span className="relative flex flex-none">
 				<Icon name={icon} className="size-5" />
-				{badge && <span className={cn('absolute -top-0.5 -right-1 size-2 rounded-full', badge.tone === 'danger' ? 'bg-danger' : 'bg-warning')} />}
+				{badge && <span className={cn('absolute -top-0.5 -right-1 size-2 rounded-full', badge.tone === 'danger' ? 'bg-danger' : badge.tone === 'warning' ? 'bg-warning' : 'bg-info')} />}
 			</span>
 			<span className={cn('min-w-0 truncate', collapsed ? 'max-w-full px-0.5 text-xs leading-4' : 'text-sm leading-5', active && 'font-medium')}>{label}</span>
 		</button>

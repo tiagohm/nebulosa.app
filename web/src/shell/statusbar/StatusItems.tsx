@@ -241,13 +241,13 @@ interface SequencerItemProps {
 }
 
 // Runs of the Sequencer while any goes on, a pill that leads the bar: for a single run, its target and the block it takes
-// (runPill), with its plan and its step in the title, opening the Sequencer on its plan, where the run is followed and
-// stopped; for several, how many and what they do.
+// (runPill), with its plan and its step in the title, opening Tonight on it, where the run is followed and stopped;
+// for several, how many and what they do.
 export function RunPillItem({ runs }: SequencerItemProps) {
 	const { text, title, tone } = runPill(runs)
 
 	return (
-		<button type="button" title={`${title} · Open the Sequencer`} onClick={() => navigate(routeState, { workspace: 'sequencer', ...(runs.length === 1 && { plan: runs[0].planId }) })} className={cn('flex min-w-0 flex-none items-center gap-1 rounded-full border border-line-200 px-2', BUTTON_CLASS)}>
+		<button type="button" title={`${title} · Open Tonight`} onClick={() => navigate(routeState, { workspace: 'tonight', ...(runs.length === 1 && { run: runs[0].runId }) })} className={cn('flex min-w-0 flex-none items-center gap-1 rounded-full border border-line-200 px-2', BUTTON_CLASS)}>
 			<Icon name="sequencer" className="size-3.5 flex-none text-ink-300" />
 			<span className={cn('max-w-72 truncate tabular-nums max-sm:max-w-44', BAR_BADGE_TEXT[tone])}>{text}</span>
 		</button>

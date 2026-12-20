@@ -14,7 +14,8 @@ import { StatusBadge } from '../ui/StatusBadge'
 import { Cell, Row, Table } from '../ui/Table'
 import { CampaignLine, targetAim } from './CampaignLine'
 import { remainingOf } from './plan'
-import { RunReport, StopRunButton } from './RunPanel'
+import { RunReport } from './RunPanel'
+import { StopRunButton } from './RunParts'
 import { acquiredOf, findRun, formatNightDuration, isLive, lastRunOf, resetProgress, runBadge, sequencerState } from './sequencer'
 
 // Progress of a plan of the Sequencer, which a plan that ran opens on, and the report of its runs: first its latest run, or

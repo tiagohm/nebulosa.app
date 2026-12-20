@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { CaptureFrameSummary, FrameMetricsSample } from 'api'
-import { metricValue, runLastLight, runSamples } from './console'
+import { metricValue, runLastLight, runLights, runSamples } from './console'
 
 const RUN = { devices: { camera: { connectionId: 'c', deviceId: 'cam' } }, startedAt: 1000 }
 
@@ -17,6 +17,7 @@ test('the frames of a run are those of its camera from its start', () => {
 	expect(runSamples(samples, RUN).map((each) => each.frameId)).toEqual(['a', 'b'])
 	expect(runLastLight([frame('b', 2000), frame('flat', 3000, { frameType: 'FLAT' }), frame('focus', 3500, { origin: 'autofocus' }), frame('a', 1000), frame('old', 500)], RUN)?.frameId).toBe('b')
 	expect(runLastLight([frame('old', 500)], RUN)).toBeUndefined()
+	expect(runLights([frame('b', 2000), frame('flat', 3000, { frameType: 'FLAT' }), frame('a', 1000), frame('old', 500)], RUN).map((each) => each.frameId)).toEqual(['b', 'a'])
 })
 
 test('a quantity of a measurement is absent when the frame has none', () => {

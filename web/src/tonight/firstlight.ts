@@ -1,9 +1,9 @@
 import type { ProfileConnectionsStatus } from '../connection/useProfileConnections'
 import type { RoleStatus } from '../equipment/equipment'
 
-// First light checklist of the Images workspace: what the active profile still lacks before its first capture, shown in
-// place of the empty state while no image is open and no camera of the profile is connected. Each step says whether it is
-// done; nothing is stored, dismissed, or done for the operator, and the checklist goes away as soon as a camera connects.
+// First light checklist of Tonight: what the active profile still lacks before its first capture, shown while no camera
+// of the profile is connected and nothing runs. Each step says whether it is done; nothing is stored, dismissed, or done
+// for the operator, and the checklist goes away as soon as a camera connects.
 // Plate solving has no step: the built-in solver is always configured, so no single signal says it is ready.
 
 // Step of the checklist: the observing site of the profile, an open connection, and the connected Main Camera.

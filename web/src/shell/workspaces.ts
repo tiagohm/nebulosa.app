@@ -3,6 +3,7 @@ import { EquipmentControlPage } from '../equipment-control/EquipmentControlPage'
 import { ImagesWorkspace } from '../images/ImagesWorkspace'
 import { SequencerWorkspace } from '../sequencer/SequencerWorkspace'
 import { SkyWorkspace } from '../sky/SkyWorkspace'
+import { TonightWorkspace } from '../tonight/TonightWorkspace'
 import { TabbedWorkspace, ToolsWorkspace } from '../tools/ToolsWorkspace'
 import type { IconName } from '../ui/Icon'
 import { WORKSPACE_IDS, WORKSPACE_LABELS, type WorkspaceId } from './route'
@@ -41,6 +42,7 @@ const DEFINITIONS: Readonly<Record<WorkspaceId, Omit<WorkspaceDefinition, 'id' |
 	planner: { icon: 'compass', group: 'plan', component: TabbedWorkspace },
 	sequencer: { icon: 'sequencer', group: 'plan', component: SequencerWorkspace },
 	equipment: { icon: 'mount', group: 'prepare', component: EquipmentControlPage },
+	tonight: { icon: 'moon', group: 'observe', component: TonightWorkspace },
 	images: { icon: 'images', group: 'observe', component: ImagesWorkspace },
 	darkroom: { icon: 'stack', group: 'review', component: TabbedWorkspace },
 	tools: { icon: 'tools', component: ToolsWorkspace },

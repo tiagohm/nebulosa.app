@@ -20,7 +20,7 @@ import { useBusyReason } from '../useControl'
 // Auxiliary controls of a camera: what it is and what it can capture, as its driver reports it, and its cooling (cooler
 // switch, target temperature, cooler power, and the cooling and warm-up of Camera Cooling); its sensor temperature is in
 // the header of the device. The target typed here is only a request; the sensor temperature shown is the one reported,
-// never the target. Exposures are taken by the Camera Acquisition of the camera's tab in Images, and cooling changes are
+// never the target. Exposures are taken by the Camera Acquisition of the camera's tab in Capture, and cooling changes are
 // refused while an exposure runs. The cooling form belongs to the camera's equipment in the active profile.
 
 // Controls of a camera.
@@ -50,7 +50,7 @@ export function CameraControls({ device }: InterfaceProps) {
 				{camera.frameFormats.length > 0 && <DataRow label="Readout modes">{camera.frameFormats.map((format) => format.label).join(', ')}</DataRow>}
 				<DataRow label="State">{cooling ? 'Cooling' : capturing ? 'Capturing' : 'Idle'}</DataRow>
 				<Notice>
-					Exposures are taken with the <LinkButton onClick={() => openCameraTool(device.connectionId, device.id, 'camera-acquisition')}>Acquisition tool</LinkButton> of this camera's tab in Images.
+					Exposures are taken with the <LinkButton onClick={() => openCameraTool(device.connectionId, device.id, 'camera-acquisition')}>Acquisition tool</LinkButton> of this camera's tab in Capture.
 				</Notice>
 			</PanelSection>
 			{(camera.cooler !== undefined || camera.canSetTemperature) && (

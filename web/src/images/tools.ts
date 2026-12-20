@@ -23,16 +23,16 @@ import { StreakDetectionPanel } from './StreakDetectionPanel'
 import { TargetCenteringTool } from './TargetCenteringTool'
 import { TppaTool } from './TppaTool'
 
-// Static registry of the contextual tools of the Images workspace, in two categories: image tools, which work on the
+// Static registry of the contextual tools of the viewer workspace, in two categories: image tools, which work on the
 // document shown, and camera operations, which command the camera of a camera tab and the equipment associated with
 // it. A tool replaces the contextual panel of one document, and each document remembers the tool it shows, so two
 // documents can show different tools. The Image Inspector is the default. Camera operations are listed only on
 // camera tabs, never on a file document. A tool without a panel is listed but cannot be selected. Selecting
 // a tool never starts or stops an operation. A tool that draws over the image hides or shows that drawing from its
-// panel's header, apart from the other overlays. This registry is the only place Images tools are declared, and it
+// panel's header, apart from the other overlays. This registry is the only place viewer tools are declared, and it
 // gives the tool picker of the header its sections, its layout for the room it has, and the tools whose operation runs.
 
-// Contextual tools of the Images workspace, in tool picker order: the camera operations in the order of the night, those
+// Contextual tools of the viewer workspace, in tool picker order: the camera operations in the order of the night, those
 // that align the mount, those that capture, and those that calibrate, then the image tools.
 export const IMAGE_TOOLS = [
 	'darv',
@@ -56,7 +56,7 @@ export const IMAGE_TOOLS = [
 	'annotation',
 ] as const
 
-// Identifier of an Images contextual tool.
+// Identifier of a contextual tool of the viewer.
 export type ImageToolId = (typeof IMAGE_TOOLS)[number]
 
 // Category of a tool: an image tool, or a camera operation of a camera tab.
@@ -83,7 +83,7 @@ export interface ImageToolPanelProps {
 	readonly onOpen: () => void
 }
 
-// Properties common to every Images contextual tool.
+// Properties common to every contextual tool of the viewer.
 interface ImageToolBase {
 	// Tool identifier.
 	readonly id: ImageToolId
@@ -114,10 +114,10 @@ export interface CameraOperationTool extends ImageToolBase {
 	readonly group: CameraToolGroup
 }
 
-// Definition of an Images contextual tool.
+// Definition of a contextual tool of the viewer.
 export type ImageToolDefinition = ImageToolOnImage | CameraOperationTool
 
-// Definition of every Images contextual tool, by id.
+// Definition of every contextual tool of the viewer, by id.
 export const IMAGE_TOOL_DEFINITIONS: Readonly<Record<ImageToolId, ImageToolDefinition>> = {
 	inspector: { id: 'inspector', label: 'Image Inspector', short: 'Inspector', panelTitle: 'Image Inspector', icon: 'histogram', category: 'image', panel: ImageInspector, overlay: true },
 	'plate-solver': { id: 'plate-solver', label: 'Plate Solving', short: 'Plate solve', panelTitle: 'Plate Solving', icon: 'plateSolve', category: 'image', panel: PlateSolverPanel, overlay: true },

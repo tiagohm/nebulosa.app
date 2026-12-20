@@ -18,7 +18,7 @@ For a new profile it is also where the first night starts, since it says what st
 - **A night by hand:** the running operations of the profile's connections ([Operation Lifecycle Rules](operation-lifecycle-rules.md)) and the [Live Stacking](live-stacking.md) sessions, read for the cameras and the focuser of the Equipment Setup.
 - **Conditions:** [Safety](safety.md) while it arms the observatory of the setup, and the weather station of the setup.
 - **Before a night:** the site, the connections, and the devices of the roles of the active profile ([Equipment Identity](equipment-identity.md)), and the plans of the Sequencer with what a run of each would do tonight.
-- **Handoffs:** every part opens the screen that owns it: the Sequencer, the camera tab in Images, Equipment, the Night Report, and the weather of Planner.
+- **Handoffs:** every part opens the screen that owns it: the Sequencer, the camera tab in Capture, Equipment, the Night Report, and the weather of Planner.
 - **The shell:** the pill of the runs in the status bar opens it, and the rail marks it while a run or an operation goes on ([UI Structure](ui-and-layout.md)).
 - **Persistence:** none: it keeps no state, and nothing of it is stored.
 

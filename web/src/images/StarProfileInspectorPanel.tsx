@@ -26,7 +26,7 @@ import { SegmentedControl } from '../ui/SegmentedControl'
 import { clearStarProfile, type ImageStarProfileState, imagesState, imageUnavailableReason, isMosaic, toolOverlayShown } from './images'
 import type { ImageToolPanelProps } from './tools'
 
-// Star Profile Inspector tool of the Images workspace: a click on a star of the image shown measures it on the server, on
+// Star Profile Inspector tool of the viewer workspace: a click on a star of the image shown measures it on the server, on
 // the samples of the image and whatever its display settings, with no star detection first, and this panel shows the
 // samples around it, the cuts through it, and every measurement of its profile. Its HFD is the one Readout of the panel,
 // with one status word that names the flags of the measurement and the peak level against the full scale of the image,

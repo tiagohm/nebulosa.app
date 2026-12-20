@@ -6,6 +6,7 @@ import { FileExplorerModal } from '../../files/FileExplorerModal'
 import { IMAGE_EXTENSIONS } from '../../files/files'
 import { formatByteSize, formatCount, formatDuration, formatExposureTime, formatPixelLength, formatSentence, formatTemperature, formatZonedDateTime, MISSING } from '../../format'
 import { imagesState, openImage } from '../../images/images'
+import { openInFiles } from '../../images/opencameratool'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { activeProfile, profileState, setLastStackingDirectory } from '../../profile/profile'
 import { CollapsibleSection, LoadingSection } from '../../shell/CollapsibleSection'
@@ -27,7 +28,7 @@ import { StatusBadge } from '../../ui/StatusBadge'
 import { Cell, Row, Table } from '../../ui/Table'
 import { TextInput } from '../../ui/TextInput'
 import { EVIDENCE_LABELS, exposureText, settingsText, SOURCE_STATUS_LABELS, SOURCE_STATUS_TONES } from '../calibrationlibrary/library'
-import { EvidencedReadout, openInImages } from '../calibrationlibrary/parts'
+import { EvidencedReadout } from '../calibrationlibrary/parts'
 import { CompositionView } from './Composition'
 import { ALL_CANDIDATES, candidateChecked, candidateText, candidateUsable, committedCounts, type ImportSelection, isStackingSection, metricText, NO_CANDIDATES, registrationText, ROLE_LABELS, type StackingSection, stepStates, withCandidate } from './format'
 import { IntegrationView } from './Integration'
@@ -433,7 +434,7 @@ function FramesView({ selected, onSelect, onImport }: { readonly selected?: stri
 	)
 }
 
-// Frame, how each value is known, what an operator may declare about it, and its removal from the project; Open in Images
+// Frame, how each value is known, what an operator may declare about it, and its removal from the project; Open in Files
 // is declared to the panel's header.
 function FramePanel({ onRemoved }: { readonly onRemoved: () => void }) {
 	const timeZone = useActiveTimeZone()
@@ -463,7 +464,7 @@ function FramePanel({ onRemoved }: { readonly onRemoved: () => void }) {
 				<DataRow label="Path">
 					<span className="break-all">{frame.path}</span>
 				</DataRow>
-				<PanelActions actions={[{ id: 'images', icon: 'images', label: 'Open in Images', disabled: frame.status === 'missing', reason: 'its file is missing', onClick: () => openInImages(frame.path) }]} />
+				<PanelActions actions={[{ id: 'images', icon: 'images', label: 'Open in Files', disabled: frame.status === 'missing', reason: 'its file is missing', onClick: () => openInFiles(frame.path) }]} />
 				<Actions>
 					<ConfirmButton title="Remove this frame?" message="The frame leaves this project. Its file stays where it is and can be imported again." confirmLabel="Remove" disabled={pending[`frame:${frame.sourceId}`] === true} onConfirm={() => void remove(frame.sourceId)}>
 						Remove

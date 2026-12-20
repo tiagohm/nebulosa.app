@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { useSnapshot } from 'valtio'
 import { annotationsState, latestAnnotationJob, loadAnnotationContext, loadAnnotationResult, loadImageAnnotations, shownAnnotationJob, shownAnnotationResult } from './annotations'
 
-// Hooks of the annotations of an image, shared by the Images workspace and its Annotation tool: the latest job of a kind
+// Hooks of the annotations of an image, shared by the viewer workspace and its Annotation tool: the latest job of a kind
 // of the image id whatever its state, the job of that kind whose result is shown (the newest completed one, so a run
 // that waits, fails, or is cancelled keeps the earlier result), and that result, fetched once the job completed, so
 // only the images on screen ever download their objects (an image without a known job has its kept jobs fetched

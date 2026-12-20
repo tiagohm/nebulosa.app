@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { useSnapshot } from 'valtio'
 import { latestStreakJob, loadImageStreakJobs, loadStreakResult, shownStreakJob, shownStreakResult, streaksState } from './streaks'
 
-// Hook of the streak detection of an image, shared by the Images workspace and its Streak Detection tool: it returns the
+// Hook of the streak detection of an image, shared by the viewer workspace and its Streak Detection tool: it returns the
 // latest job of the image id whatever its state, the job whose result is shown (the newest completed one, so a
 // detection that runs, fails, or is cancelled keeps the earlier result), and that result, fetched once the job
 // completed, so only the images on screen ever download their streaks. An image without a known job has its kept jobs

@@ -25,6 +25,7 @@ describe('registry', () => {
 			'campaigns',
 			'calibration-library',
 			'image-stacking',
+			'image-files',
 			'mount-remote-control',
 			'mount-pointing-model',
 			'meridian-flip',
@@ -95,7 +96,7 @@ describe('filter', () => {
 		expect(found('pier side')).toEqual(['meridian-flip'])
 		expect(found('perseids')).toEqual(['meteor-showers'])
 		expect(found('retrograde')).toEqual(['planetary-events'])
-		expect(found('xisf')).toEqual(['calibration-library'])
+		expect(found('xisf')).toEqual(['calibration-library', 'image-files'])
 		expect(found('sigma clip')).toEqual(['image-stacking'])
 		expect(found('jupiter')).toEqual(['jupiter-observing-planner', 'planetary-events'])
 	})

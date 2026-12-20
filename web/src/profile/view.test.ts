@@ -98,7 +98,7 @@ describe('view state', () => {
 		const before = await tab(first)
 
 		selectProfile(before.profiles, 'p2')
-		setPanelOpen(before.profiles, 'images', false)
+		setPanelOpen(before.profiles, 'capture', false)
 		setLastImageDirectory(before.profiles, '/data/frames')
 		setSkyTimeBarVisible(before.profiles, true)
 		setCameraFramesShown(before.profiles, false)
@@ -108,13 +108,13 @@ describe('view state', () => {
 		// A reload of the same tab keeps its session.
 		const reloaded = await tab(first)
 		expect(reloaded.profiles.activeId).toBe('p2')
-		expect(snapshot(reloaded.profiles).profiles[1].settings).toMatchObject({ panels: { images: false }, lastImageDirectory: '/data/frames', framesHidden: true, sky: { timeBar: true } })
+		expect(snapshot(reloaded.profiles).profiles[1].settings).toMatchObject({ panels: { capture: false }, lastImageDirectory: '/data/frames', framesHidden: true, sky: { timeBar: true } })
 		expect(reloaded.profiles.profiles[0].settings.panels).toEqual({})
 
 		// A new tab of the same browser keeps what is local, and starts on the profile used last.
 		const other = await tab({ local, session: new MemoryStorage() })
 		expect(other.profiles.activeId).toBe('p2')
-		expect(snapshot(other.profiles).profiles[1].settings).toMatchObject({ panels: { images: false }, lastImageDirectory: '/data/frames' })
+		expect(snapshot(other.profiles).profiles[1].settings).toMatchObject({ panels: { capture: false }, lastImageDirectory: '/data/frames' })
 		expect(other.profiles.profiles[1].settings.sky.timeBar).toBeUndefined()
 
 		await settle(other.sync)
@@ -178,14 +178,14 @@ describe('view state', () => {
 	test('storage that cannot be used leaves the view in memory', async () => {
 		const { profiles, sync } = await tab({ local: BLOCKED, session: BLOCKED })
 		expect(profiles.activeId).toBe('p1')
-		setPanelOpen(profiles, 'images', false)
+		setPanelOpen(profiles, 'capture', false)
 		await settle(sync)
-		expect(profiles.profiles[0].settings.panels).toEqual({ images: false })
+		expect(profiles.profiles[0].settings.panels).toEqual({ capture: false })
 	})
 })
 
 describe('view entries', () => {
-	// Camera tab of an Images state, showing tool.
+	// Camera tab of an images state, showing tool.
 	function cameraTab(images: ImagesState, key: string, tool = 'inspector') {
 		images.documents.push({ key, camera: { selection: { kind: 'latest' } } } as never)
 		images.tools[key] = { tool } as never

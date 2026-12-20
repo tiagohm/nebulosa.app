@@ -140,7 +140,8 @@ function ToolsCatalog() {
 						title={`No tool matches "${query.trim()}"`}
 						description={
 							<>
-								Plate solving, star detection, focusing, guiding, and polar alignment are in <LinkButton onClick={() => openWorkspace(routeState, 'images')}>Images</LinkButton>; framing and finding objects are in <LinkButton onClick={() => openWorkspace(routeState, 'sky')}>Sky</LinkButton>.
+								Focusing, guiding, and polar alignment are in <LinkButton onClick={() => openWorkspace(routeState, 'capture')}>Capture</LinkButton>, and plate solving and star detection also on the files of <LinkButton onClick={() => navigate(routeState, toolRoute('image-files'))}>Darkroom</LinkButton>;
+								framing and finding objects are in <LinkButton onClick={() => openWorkspace(routeState, 'sky')}>Sky</LinkButton>.
 							</>
 						}
 						action={

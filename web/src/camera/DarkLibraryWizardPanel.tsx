@@ -61,7 +61,7 @@ import { FrameProgress } from './FrameProgress'
 import { GroupDisclosure } from './GroupDisclosure'
 import { SessionStateText } from './SessionStateText'
 
-// Contextual panel sections of Dark Library Wizard, a camera operation of the Images camera tabs. The session leads: its
+// Contextual panel sections of Dark Library Wizard, a camera operation of the Capture camera tabs. The session leads: its
 // state, the step it waits for with Continue, and the readings of the group in progress; while no session runs, the one
 // sentence of what the operator vouches for at Start, or why it cannot start. Start and Stop share one place among the
 // actions of the panel header, Pause or Resume beside it, and, once a session saved frames, the Calibration Library. The results of each group follow, then the form, each section with its summary:

@@ -5,7 +5,7 @@ import { operationsState } from '../operations'
 import { EmptyState } from '../shell/WorkspaceLayout'
 import type { ImageToolPanelProps } from './tools'
 
-// Sensor Characterization tool of an Images camera tab: the characterization panel of the tab's physical camera, using the
+// Sensor Characterization tool of a Capture camera tab: the characterization panel of the tab's physical camera, using the
 // flat panel and cover its context associates with it (the setup's FLAT_PANEL and COVER when the camera has a role). Its
 // frames reach the tab as the latest frame of the camera, so switching tool, frame, or tab never stops a session, which
 // runs on the server.

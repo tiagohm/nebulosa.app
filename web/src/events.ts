@@ -6,7 +6,7 @@ import { nanoid } from 'nanoid'
 // run every time the socket opens, so state missed while it was closed can be fetched again, and close listeners every
 // time an open socket closes, so the tab can tell it lost the server. The socket names the
 // page with a client id, the same for every reopen while the page lives, so the server keeps what the page holds
-// (such as the captured frames its Images tabs show) while its socket is closed, such as when a phone locks. A
+// (such as the captured frames its Capture tabs show) while its socket is closed, such as when a phone locks. A
 // few views also send control messages over the socket, such as the subscription to the INDI properties of a
 // device, which the server ties to the socket itself, so they send them again on every open. A hot reload of this module
 // under the development server keeps the connection of the page (see Connection).

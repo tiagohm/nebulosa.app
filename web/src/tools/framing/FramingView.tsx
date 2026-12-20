@@ -284,7 +284,7 @@ function OrientationControls({ framing, onApply }: OrientationControlsProps) {
 	const blocker = !mainCamera
 		? 'Assign a connected Main Camera in the Equipment Setup.'
 		: !document
-			? 'The Main Camera has no tab in Images; connect it first.'
+			? 'The Main Camera has no tab in Capture; connect it first.'
 			: !info
 				? 'The Main Camera has no frame yet.'
 				: !solution

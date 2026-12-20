@@ -14,7 +14,7 @@ The operator needs one place to see, from across the room, how far the target is
 
 - Mirrors the [Meridian Flip Monitor](meridian-flip-monitor.md) and the [Meridian Flip Executor](meridian-flip-executor.md); the status bar also shows the monitor (see [UI Structure](ui-and-layout.md)).
 - Hosted by the Tools workspace; like [Mount Remote Control](mount-remote-control.md) it chooses no mount and offers the Equipment Setup without one.
-- Builds its requests from the Equipment Setup and the main camera's Target Centering, plate solving, exposure, star detection, and Auto Focus forms the profile keeps, and opens those camera tools on the camera tab in Images.
+- Builds its requests from the Equipment Setup and the main camera's Target Centering, plate solving, exposure, star detection, and Auto Focus forms the profile keeps, and opens those camera tools on the camera tab in Capture.
 - Remembers the flip window and policy in the profile, per mount.
 - Notices when the site the mount reports differs from the active [observing site](observing-sites-and-time-zones.md), and points to Equipment Control to send it.
 - The manual Flip of [Equipment Control](equipment-control.md) only moves the mount and links here; Camera Acquisition shows a capture a flip left paused and resumes it.

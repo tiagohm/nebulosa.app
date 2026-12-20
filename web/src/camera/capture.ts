@@ -15,7 +15,7 @@ import { SnapshotRefreshes } from '../refresh'
 // in progress and never starts a second one because it found no local state. Cameras are addressed by
 // their exact connection and device ids, never by role; their capabilities are the camera states the control
 // runtime mirrors. The store also keeps the outcome of this tab's last command to each camera. Frames are shown by the
-// Images camera tabs through the capture frame registry, never rendered here.
+// Capture camera tabs through the capture frame registry, never rendered here.
 
 // Phases of a capture that has ended.
 const ENDED_PHASES: ReadonlySet<CaptureSession['phase']> = new Set(['completed', 'stopped', 'aborted', 'failed'])

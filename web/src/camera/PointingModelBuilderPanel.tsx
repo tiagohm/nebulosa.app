@@ -52,13 +52,13 @@ import { ExposureTimeInput } from './ExposureTimeInput'
 import { FrameProgress } from './FrameProgress'
 import { SessionStateText } from './SessionStateText'
 
-// Contextual panel sections of the Pointing Model Builder, a camera operation of the Images camera tabs. The session
+// Contextual panel sections of the Pointing Model Builder, a camera operation of the Capture camera tabs. The session
 // leads: its state and counts, why a start is blocked with the way to fix it, and, once a session ended with samples no
 // fit measured yet, that Tools → Mount Pointing Model fits them; then what the latest fit measured, once there is one;
 // then the sky the session samples with its previewed plan; then the camera,
 // plate solving, and equipment, collapsed with a summary. It builds samples and never touches a model: fitting options,
 // revisions, and activation belong to Tools → Mount Pointing Model. The exposure time is this form's; every other camera
-// setting is that of the solve frames (Camera Acquisition's, with the fields the role overrides), and the solver only in Images → Plate Solver, both linked from here.
+// setting is that of the solve frames (Camera Acquisition's, with the fields the role overrides), and the solver only in the viewer → Plate Solver, both linked from here.
 // The forms are the camera's, kept in the profile, and stay locked showing the values applied while a session runs; the
 // session is the server's, shown here whichever tab started it, and keeps running when the panel unmounts. The commands
 // are actions of the panel's header: Start, with Stop in its place while a session runs, Pause or Resume, Verify on the

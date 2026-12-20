@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 import { useSnapshot } from 'valtio'
 import { latestJob, loadPlateSolveResult, loadSolutions, plateSolvingState, selectedJob, selectedSolution } from './platesolving'
 
-// Hook of the plate solution of an image a view shows, shared by the Images workspace and Camera Capture: it returns the
+// Hook of the plate solution of an image a view shows, shared by the viewer workspace and Camera Capture: it returns the
 // selected job of the image id (or the job of its latest solution), its result and solution once fetched, the latest
 // job of the image whatever its state, and the solution of the header. It fetches the solutions of the image once and
 // the result of a completed job when shown, so only the images on screen ever download a WCS.

@@ -58,7 +58,7 @@ import { FocusOffsetCalibrationSection } from './FocusOffsetCalibrationSection'
 import { FrameProgress } from './FrameProgress'
 import { SessionStateText } from './SessionStateText'
 
-// Contextual panel sections of Auto Focus, a camera operation of the Images camera tabs, in the order of every
+// Contextual panel sections of Auto Focus, a camera operation of the Capture camera tabs, in the order of every
 // operation panel (PanelAnatomy). The state of the session in one line; then Run: the running or last session, with the
 // focuser position it reached, how it ended and where it left the focuser, and why a run cannot start, its Start and
 // Stop commands being the first action of the panel's header, and what changes at every use, the step size, the
@@ -67,7 +67,7 @@ import { SessionStateText } from './SessionStateText'
 // the advanced settings), the focus offsets, the history, the two sections it only mirrors, and the equipment it uses
 // last, each device linked to Equipment Control. The two mirrored sections: the frames are taken with the exposure time of this form
 // and the camera settings of the focus frames (Camera Acquisition's, with the fields the role overrides), and measured with the profile's star detection
-// request, edited in Images → Star Detection. The camera is the panel's target and the focuser the one associated with
+// request, edited in the viewer → Star Detection. The camera is the panel's target and the focuser the one associated with
 // it; a camera without a focuser says how to associate one. The filter wheel of the setup, when assigned, is held by the
 // session and moved only to focus through a focus filter, changing to it and back with the focus offsets of the Equipment
 // Setup; the Focus Offsets section measures those offsets with Auto Focus (FocusOffsetCalibrationSection).

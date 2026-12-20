@@ -9,7 +9,7 @@ import { ObservingSitesSettings } from './ObservingSitesSettings'
 import { OnlineServicesActions, OnlineServicesSettings } from './OnlineServicesSettings'
 import { StatusBarSettings } from './StatusBarSettings'
 
-// Settings page (the gear button of the top bar): a selector of its sections in the header, like the Images tool
+// Settings page (the gear button of the top bar): a selector of its sections in the header, like the viewer tool
 // selector, with the actions of the section shown beside it, and the section below. The section shown is part of
 // the URL. External Tools, Online Services, Observing Sites, the Ephemeris Sources, and Notifications belong to the
 // server instance,

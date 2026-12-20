@@ -57,7 +57,7 @@ import {
 } from './darv'
 import { SessionStateText } from './SessionStateText'
 
-// Contextual panel sections of DARV, a camera operation of the Images camera tabs. The session leads: its state, the
+// Contextual panel sections of DARV, a camera operation of the Capture camera tabs. The session leads: its state, the
 // progress of the running measurement, the latest drift as the panel's one Readout with how it moved since the
 // previous comparable measurement in words, what to do with the knob next (the drift has no sign, so the loop reads its
 // trend: turn either way, keep going while it falls, turn back when it grows), the key of the trails drawn over the

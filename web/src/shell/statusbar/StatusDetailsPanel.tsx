@@ -526,13 +526,13 @@ function Row({ label, children, tone, actions }: RowProps) {
 }
 
 interface OpenButtonProps {
-	// Text of the link; "Open in Images" by default.
+	// Text of the link; "Open in Capture" by default.
 	readonly label?: string
 	// Opens what the row is about.
 	readonly onClick: () => void
 }
 
-// Link opening what a row is about: the camera tab of a session in Images, or a tool.
-function OpenButton({ label = 'Open in Images', onClick }: OpenButtonProps) {
+// Link opening what a row is about: the camera tab of a session in Capture, or a tool.
+function OpenButton({ label = 'Open in Capture', onClick }: OpenButtonProps) {
 	return <LinkButton onClick={onClick}>{label}</LinkButton>
 }

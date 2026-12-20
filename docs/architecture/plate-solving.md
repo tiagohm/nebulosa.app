@@ -4,7 +4,7 @@ Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 Plate solving finds where an image document points, its scale, and its orientation, as a WCS solution, with the built-in Nebulosa solver, the only one: no external solver or online service is used.
 `PlateSolvingService` (`api/src/platesolving.ts`, hints in `api/src/platesolving.hints.ts`, the built-in solver in `api/src/platesolving.native.ts` on its worker `api/src/platesolving.worker.ts`, its downloadable index bands in `api/src/platesolving.downloads.ts`) solves for every consumer.
-Images → Plate Solver (`web/src/images/PlateSolverPanel.tsx`, `web/src/platesolving/`) solves by hand, chooses the solution shown, and offers the astrometric tools built on it: measurements and markers, target offset, the context menu, and Sync Mount.
+The viewer of Capture and of Darkroom › Files → Plate Solver (`web/src/images/PlateSolverPanel.tsx`, `web/src/platesolving/`) solves by hand, chooses the solution shown, and offers the astrometric tools built on it: measurements and markers, target offset, the context menu, and Sync Mount.
 
 ## Purpose
 

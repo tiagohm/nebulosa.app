@@ -4,7 +4,7 @@ Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 Sensor Characterization measures one or more operating points of a camera (each a gain and offset, at a readout mode and binning they share) in one session, point after point: the conversion gain, read noise, bias, full well, dynamic range, linearity, and, when asked, the dark current.
 The session lives in `api/src/sensorcharacterization.ts`, its acquisition plan in `api/src/sensorcharacterization.plan.ts`, the analysis of its frames on a worker of its own (`api/src/sensorcharacterization.analysis.ts`), and the results in `api/src/sensorcharacterization.store.ts`.
-The web tool is a camera operation of the Images camera tabs in the Calibrate group (`web/src/images/SensorCharacterizationTool.tsx`, `web/src/camera/SensorCharacterizationPanel.tsx`), and the Inventory of the Equipment Setup lists the results of each camera.
+The web tool is a camera operation of the Capture camera tabs in the Calibrate group (`web/src/images/SensorCharacterizationTool.tsx`, `web/src/camera/SensorCharacterizationPanel.tsx`), and the Inventory of the Equipment Setup lists the results of each camera.
 
 ## Purpose
 

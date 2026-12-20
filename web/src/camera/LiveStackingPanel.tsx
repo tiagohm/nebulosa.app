@@ -9,7 +9,8 @@ import { formatByteSize, formatCount, formatDuration, formatExposureTime, format
 import type { CameraOperationContext } from '../images/cameracontext'
 import { selectCameraFrame } from '../images/cameratabs'
 import { captureFramesState } from '../images/captureframes'
-import { type ImageDocument, imagesState, openImage, selectImageTool } from '../images/images'
+import { type ImageDocument, imagesState, selectImageTool } from '../images/images'
+import { openInFiles } from '../images/opencameratool'
 import { activeProfile, liveStackingSettings, profileState, setLiveStackingSettings } from '../profile/profile'
 import type { LiveStackingSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
@@ -61,7 +62,7 @@ import {
 	wheelFilterNames,
 } from './livestacking'
 
-// Contextual panel sections of Live Stacking, a camera operation of the Images camera tabs: the session of the tab's
+// Contextual panel sections of Live Stacking, a camera operation of the Capture camera tabs: the session of the tab's
 // camera led by what it stacked, with its frame counts and why frames were skipped, its commands (start, pause, resume,
 // stop, abort, a new field, reset, close) being actions of the panel header, the masters chosen per filter, the integration recipe, and which stack or color composition
 // the tab shows, saved from here. The session is the server's, shown here whichever tab
@@ -552,7 +553,7 @@ function DisplaySection({ document, session }: SessionProps) {
 						Save Stack
 					</Button>
 					{saved && (
-						<Button variant="ghost" onClick={() => void openImage(imagesState, saved)}>
+						<Button variant="ghost" onClick={() => openInFiles(saved)}>
 							Open Saved
 						</Button>
 					)}
@@ -609,7 +610,7 @@ function DisplaySection({ document, session }: SessionProps) {
 									Save Color
 								</Button>
 								{saved && (
-									<Button variant="ghost" onClick={() => void openImage(imagesState, saved)}>
+									<Button variant="ghost" onClick={() => openInFiles(saved)}>
 										Open Saved
 									</Button>
 								)}

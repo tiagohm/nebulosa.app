@@ -14,7 +14,7 @@ function fakeHistory() {
 
 describe('parse', () => {
 	test('reads workspaces and tools', () => {
-		expect(parseRoute('/images')).toEqual({ workspace: 'images' })
+		expect(parseRoute('/capture')).toEqual({ workspace: 'capture' })
 		expect(parseRoute('/tools/')).toEqual({ workspace: 'tools' })
 		expect(parseRoute('/tools/alpaca-server')).toEqual({ workspace: 'tools', tool: 'alpaca-server' })
 		expect(parseRoute('/tools/bogus')).toEqual({ workspace: 'tools' })
@@ -146,19 +146,33 @@ describe('parse', () => {
 		expect(routePath({ workspace: 'about' })).toBe('/about')
 	})
 
-	test('opens Tonight for empty and unknown paths, the removed Capture workspace included, and names the run it follows', () => {
+	test('opens Tonight for empty and unknown paths, the removed viewer workspace included, and names the run it follows', () => {
 		expect(DEFAULT_ROUTE).toEqual({ workspace: 'tonight' })
 		expect(parseRoute('/')).toEqual(DEFAULT_ROUTE)
-		expect(parseRoute('/capture')).toEqual(DEFAULT_ROUTE)
-		expect(parseRoute('/capture/main/auto-focus')).toEqual(DEFAULT_ROUTE)
+		expect(parseRoute('/images')).toEqual(DEFAULT_ROUTE)
+		expect(parseRoute('/nowhere/at/all')).toEqual(DEFAULT_ROUTE)
 		expect(parseRoute('/tonight/r%201/extra')).toEqual({ workspace: 'tonight', run: 'r 1' })
 		expect(routePath({ workspace: 'tonight', run: 'r 1' })).toBe('/tonight/r%201')
 		expect(routePath({ workspace: 'tonight' })).toBe('/tonight')
 	})
 
+	test('Capture names the camera whose tab it shows', () => {
+		expect(parseRoute('/capture/Camera%20Simulator/extra')).toEqual({ workspace: 'capture', camera: 'Camera Simulator' })
+		expect(routePath({ workspace: 'capture', camera: 'Camera Simulator' })).toBe('/capture/Camera%20Simulator')
+		expect(routePath({ workspace: 'capture' })).toBe('/capture')
+	})
+
+	test('Files is a tab of Darkroom', () => {
+		expect(parseRoute('/darkroom/files')).toEqual({ workspace: 'darkroom', tool: 'image-files' })
+		expect(toolRoute('image-files')).toEqual({ workspace: 'darkroom', tool: 'image-files' })
+		expect(parseRoute('/tools/image-files')).toEqual({ workspace: 'tools' })
+	})
+
 	test('round-trips canonical paths', () => {
 		for (const path of [
-			'/images',
+			'/capture',
+			'/capture/cam',
+			'/darkroom/files',
 			'/sky',
 			'/sequencer',
 			'/sequencer/p1',
@@ -243,10 +257,10 @@ describe('navigate', () => {
 		const history = fakeHistory()
 
 		openWorkspace(state, 'sky', history)
-		openWorkspace(state, 'images', history)
+		openWorkspace(state, 'capture', history)
 
-		expect(state.route).toEqual({ workspace: 'images' })
-		expect(history.paths).toEqual(['/sky', '/images'])
+		expect(state.route).toEqual({ workspace: 'capture' })
+		expect(history.paths).toEqual(['/sky', '/capture'])
 	})
 
 	test('the rail reopens the last place of Tools, and the catalog when pressed inside Tools', () => {
@@ -255,7 +269,7 @@ describe('navigate', () => {
 
 		openWorkspace(state, 'tools', history)
 		navigate(state, { workspace: 'tools', tool: 'meridian-flip' }, history)
-		openWorkspace(state, 'images', history)
+		openWorkspace(state, 'capture', history)
 		openWorkspace(state, 'tools', history)
 		expect(state.route).toEqual({ workspace: 'tools', tool: 'meridian-flip' })
 
@@ -265,7 +279,7 @@ describe('navigate', () => {
 		openWorkspace(state, 'sky', history)
 		openWorkspace(state, 'tools', history)
 		expect(state.route).toEqual({ workspace: 'tools' })
-		expect(history.paths).toEqual(['/tools', '/tools/meridian-flip', '/images', '/tools/meridian-flip', '/tools', '/sky', '/tools'])
+		expect(history.paths).toEqual(['/tools', '/tools/meridian-flip', '/capture', '/tools/meridian-flip', '/tools', '/sky', '/tools'])
 	})
 
 	test('the rail reopens the last tab of Planner and of Darkroom, and the first tab when pressed inside', () => {

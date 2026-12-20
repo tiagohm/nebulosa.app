@@ -134,7 +134,7 @@ test('a rotator turned since a frame by more than half its step or 0.1°, across
 
 test('Open in Framing offers the orientation of a solved image and keeps the framing shown last', () => {
 	const state = proxy<FramingPreviewState>({ source: 'sky', survey: 'x', fit: 'all', hidden: [] })
-	const route = proxy<RouteState>({ route: { workspace: 'images' }, lastPlaces: { planner: { workspace: 'planner', tool: 'framing', framing: 'f1' } } })
+	const route = proxy<RouteState>({ route: { workspace: 'capture' }, lastPlaces: { planner: { workspace: 'planner', tool: 'framing', framing: 'f1' } } })
 	const reference = { positionAngle: 30, source: 'image M31.fits' }
 	openFramingAt({ center: { rightAscension: 0.2, declination: 0.7 }, name: 'M 31', reference }, state, route, { pushState: () => undefined })
 	expect(state).toMatchObject({ center: { rightAscension: 0.2, declination: 0.7 }, centerName: 'M 31', reference })

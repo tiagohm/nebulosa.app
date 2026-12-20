@@ -3,7 +3,7 @@ import { proxy, ref } from 'valtio'
 import { FetchedImages, latestOf, trackJob } from '../analysis'
 import { type ApiFetch, browserFetch, jsonInit, responseError } from '../http'
 
-// Annotation jobs of the server as this tab knows them, for the Annotation tool of the Images workspace. The server
+// Annotation jobs of the server as this tab knows them, for the Annotation tool of the viewer workspace. The server
 // runs every job and keeps every result: this store mirrors the compact jobs of its snapshot and annotations:updated
 // events, remembers the latest job of each kind (the catalog annotation, the solar-system search) of each image id, and
 // fetches the full result of a completed job (the objects, the constellation figures, and the WCS they were selected

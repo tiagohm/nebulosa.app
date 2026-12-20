@@ -63,7 +63,7 @@ import { MatchedFlatsSection } from './MatchedFlatsSection'
 import { SessionStateText } from './SessionStateText'
 import { TrainedFlatsSection } from './TrainedFlatsSection'
 
-// Contextual panel sections of Flat Wizard, a camera operation of the Images camera tabs. The session leads: its state,
+// Contextual panel sections of Flat Wizard, a camera operation of the Capture camera tabs. The session leads: its state,
 // the manual step it waits for with Continue, the readings of the filter in progress, and, while no session runs, the one
 // sentence of what Start will move and ask for, or why it cannot start. Start and Stop share one place among the actions
 // of the panel header, followed, once a session saved flats, by what comes next (matching dark-flats, the Calibration

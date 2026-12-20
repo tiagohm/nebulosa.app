@@ -10,7 +10,7 @@ import { type ApiFetch, browserFetch, responseError } from '../http'
 // kept current by the same events, so a frame joins the saved frames only once its file is written. Older saved frames
 // are fetched a page at a time on request (loadOlderFrames), and the frames of a camera that has some are never trimmed. A change
 // carries a revision, so a late event never replaces newer news, and a snapshot or page fetched while newer events
-// arrived keeps them. Nothing here holds pixels or opens documents; the Images workspace opens frames through
+// arrived keeps them. Nothing here holds pixels or opens documents; the viewer workspace opens frames through
 // images.ts.
 
 // Captured frames of the tab.

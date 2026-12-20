@@ -18,7 +18,7 @@ import { documentPath, imageUnavailableReason } from './images'
 import { ImageStatisticsSection } from './ImageStatisticsSection'
 import type { ImageToolPanelProps } from './tools'
 
-// Image Inspector, the default contextual tool of the Images workspace. It leads with the properties, the camera, origin,
+// Image Inspector, the default contextual tool of the viewer workspace. It leads with the properties, the camera, origin,
 // session, and storage of the frame a camera tab shows (with the focuser position of an Auto Focus frame when its session
 // recorded it), the provenance of a live stack snapshot, acquisition data, the parameters of the current rendering, the
 // histogram and statistics of its original samples (ImageStatisticsSection, measured only while expanded), and the header

@@ -22,7 +22,7 @@ import { useNow } from '../useNow'
 import { type ImageStarsState, imagesState, imageUnavailableReason, setStarMarkers } from './images'
 import type { ImageToolPanelProps } from './tools'
 
-// Star Detection tool of the Images workspace: runs a detection of the active document on the server with the built-in
+// Star Detection tool of the viewer workspace: runs a detection of the active document on the server with the built-in
 // detector, and reads the frame as a focus and seeing gauge: the aggregate HFD of its accepted stars, the star
 // selected in the viewer, and how the markers are drawn. Run Detection, Cancel Detection in its place while one runs,
 // is the icon button of the panel's header. The panel has two states: before the image has a detection (or after one

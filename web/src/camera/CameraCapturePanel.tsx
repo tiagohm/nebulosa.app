@@ -41,7 +41,7 @@ import { frameMetricsRuntime } from './framemetrics'
 import { loadSensorResults, sensorResults } from './sensorcharacterization'
 import { matchingCharacterization, type SensorPoint, skyLimitedHint } from './skylimited'
 
-// Contextual panel sections of Camera Acquisition, the camera operation of the Images camera tabs, in the order of
+// Contextual panel sections of Camera Acquisition, the camera operation of the Capture camera tabs, in the order of
 // every operation panel (PanelAnatomy): the state of the capture in one line; what changes at every use, the exposure,
 // the acquisition mode with why a capture cannot start, its start, stop, and abort commands being actions of the
 // panel's header, and the output with a server directory chooser; the counts of the running or last capture and the
@@ -390,7 +390,7 @@ interface LastFrameProps {
 // State and metadata of the camera's latest frame, as its header and the capture report them; a datum the
 // frame does not carry is not shown. The frame and its file keep their own states whatever the outcome of
 // the capture, so the last frame of an aborted capture is still shown as saved. The frame itself is shown by the
-// Images camera tab, and its measurements by the frame line under it and by Tonight; of them the section keeps only
+// Capture camera tab, and its measurements by the frame line under it and by Tonight; of them the section keeps only
 // the sky-limited exposure, when the camera's operating point was characterized.
 function LastFrame({ frame, cameraId, point }: LastFrameProps) {
 	const timeZone = useActiveTimeZone()

@@ -16,7 +16,7 @@ The catalog lets the operator find them by the task at hand and tells at a glanc
 - Follows the shell and layout rules of [UI Structure](ui-and-layout.md): a tool's header leads back to the catalog, the header of a tool Planner or Darkroom owns names that destination and lists its tabs, and the rail reopens the last place shown in each of the three.
 - Readiness reads the stores of the tab, never second-guessing them: the profile's mount role for the [Meridian Flip Monitor](meridian-flip-monitor.md) and [Mount Remote Control](mount-remote-control.md), the active observing site for [Astro Weather](astro-weather.md), and the media gateway for [Observatory Cameras](observatory-cameras.md).
 - A tool keeping work running on the server (an enabled flip monitor, an armed or running [Meridian Flip](meridian-flip.md), a remote-control listener) is listed first while it runs.
-- Points to the Images and Sky workspaces for the tasks that live there (plate solving, star detection, focusing, guiding, polar alignment, framing and finding objects).
+- Points to Capture, Darkroom, and Sky for the tasks that live there (plate solving, star detection, focusing, guiding, polar alignment, framing and finding objects).
 - Each tool is described by the document of its feature; the [Workspace Responsibility Matrix](workspace-responsibility-matrix.md) lists them.
 
 ## Rules and Limitations

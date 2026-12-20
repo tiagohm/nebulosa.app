@@ -4,7 +4,7 @@ import { pointAt } from '../platesolving/wcs'
 import { overlayFromScreen, overlayToScreen } from '../viewer/orientation'
 import type { OverlayView, Point } from '../viewer/transform'
 
-// Pure geometry of the annotation overlay of the Images workspace, in viewer coordinates (image pixels whose origin is
+// Pure geometry of the annotation overlay of the viewer workspace, in viewer coordinates (image pixels whose origin is
 // the top-left corner of the first pixel, +X right, +Y down). Sky positions are projected with the WCS their result was
 // computed with through pointAt of platesolving/wcs.ts, so rotation, parity, and SIP distortion are followed and the
 // FITS half-pixel offset is applied there only. The extent of a deep-sky object is an ellipse sampled on the sphere

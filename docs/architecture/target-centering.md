@@ -6,7 +6,7 @@ Target Centering brings a fixed J2000 target to the center of one camera, or onl
 Optionally it also brings the field to a requested orientation, the position angle of the image top, by turning the setup's rotator, or only measures it.
 Optionally its frames are taken through a solve filter of the setup's filter wheel, the filter in place returning at the end.
 The session lives in `api/src/targetcentering.ts` and runs the toolkit's centering loop (`core/src/observation/mount/centering.ts`).
-The web tool is a camera operation of the Images camera tabs (`web/src/images/TargetCenteringTool.tsx`, `web/src/camera/TargetCenteringPanel.tsx`), with Center and Verify Only as actions of one tool.
+The web tool is a camera operation of the Capture camera tabs (`web/src/images/TargetCenteringTool.tsx`, `web/src/camera/TargetCenteringPanel.tsx`), with Center and Verify Only as actions of one tool.
 
 ## Purpose
 

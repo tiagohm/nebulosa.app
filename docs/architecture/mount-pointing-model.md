@@ -14,7 +14,7 @@ A model measured on the sky, and judged on sky it has not seen before it is used
 ## Relations
 
 - The fit, the prediction, and the inverse correction are the toolkit's (`core/src/observation/mount/pointing.ts`); samples are reduced with the [Ephemeris Chain](ephemeris-chain.md).
-- Images → Pointing Model Builder, a camera operation of the Main Camera's tab, acquires and verifies on the sky with the setup's mount, as `mount.pointingModel` and `mount.pointingVerification` operations holding the camera and the mount; it solves with [Plate Solving](plate-solving.md).
+- Capture → Pointing Model Builder, a camera operation of the Main Camera's tab, acquires and verifies on the sky with the setup's mount, as `mount.pointingModel` and `mount.pointingVerification` operations holding the camera and the mount; it solves with [Plate Solving](plate-solving.md).
 - Tools → Mount Pointing Model manages the models of the setup's mount without moving anything, and opens the builder on the Main Camera's tab.
 - `MountCommands` applies the model in force to GoTos: the goto route, [Mount Remote Control](mount-remote-control.md), and the first slew of [Target Centering](target-centering.md).
 - A Sync, a disconnection, a site or clock change, or an [INDI Properties](indi-properties.md) write of the mount's coordinates, site, or time suspends it.

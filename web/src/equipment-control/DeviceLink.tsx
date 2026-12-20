@@ -5,7 +5,7 @@ import { MISSING } from '../format'
 import { navigate, routeState } from '../shell/route'
 import { LinkButton } from '../ui/LinkButton'
 
-// Inline link from a device named in another workspace (such as the Equipment section of an Images camera
+// Inline link from a device named in another workspace (such as the Equipment section of a Capture camera
 // tool) to its page in Equipment Control.
 
 interface DeviceLinkProps {

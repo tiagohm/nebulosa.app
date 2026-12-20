@@ -55,12 +55,12 @@ import {
 } from './tppa'
 import { formatTppaTolerance } from './TppaOverlay'
 
-// Contextual panel sections of TPPA, a camera operation of the Images camera tabs. The session leads: its state, the
+// Contextual panel sections of TPPA, a camera operation of the Capture camera tabs. The session leads: its state, the
 // polar error as the panel's one Readout with the moves of the pole in words, and why a start is blocked with the way to
 // fix it, its commands being actions of the panel's header; then the three points and their geometry; then the settings, collapsed with a summary
 // (alignment, acquisition, plate solving), and the equipment last. Frames are taken with the exposure time of this
 // form and the camera settings of the solve frames (Camera Acquisition's, with the fields the role overrides), and solved with the camera's plate solving
-// settings, edited only in Images → Plate Solver. The camera is the panel's target and the mount the MOUNT of the
+// settings, edited only in the viewer → Plate Solver. The camera is the panel's target and the mount the MOUNT of the
 // active equipment setup; a missing or unsuitable mount says why. The forms are the camera's, kept in the profile, and
 // stay locked showing the values applied while a session runs; the session is the server's, shown here whichever tab
 // started it, and keeps running when the panel unmounts. Its frames are shown by the latest frame of the camera with

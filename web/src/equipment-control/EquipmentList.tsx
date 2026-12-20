@@ -4,7 +4,7 @@ import { type EquipmentRole, roleBadge, roleDefinition, roleIcon } from '../equi
 import { Icon } from '../ui/Icon'
 import { DeviceLink } from './DeviceLink'
 
-// The one list of the devices a panel works with, such as the Equipment section of an Images camera tool or of a Tools
+// The one list of the devices a panel works with, such as the Equipment section of a Capture camera tool or of a Tools
 // panel: a row per device, the icon of its role in place of the role's name, which the row gives as its tooltip, then
 // the device that opens it in Equipment Control, or muted text without one.
 

@@ -368,7 +368,7 @@ function NightBody({ report, timeZone }: NightBodyProps) {
 				<NightCharts report={report} timeZone={timeZone} />
 				{summary.frames > 0 && summary.measured === 0 && (
 					<p className="m-0 text-sm leading-5 text-pretty text-ink-300">
-						No frame of this night was measured. For their HFD, stars, and background, turn on Measure frames in Camera Acquisition, or measure them in a Sequencer plan. <LinkButton onClick={() => navigate(routeState, { workspace: 'images' })}>Open Images</LinkButton>
+						No frame of this night was measured. For their HFD, stars, and background, turn on Measure frames in Camera Acquisition, or measure them in a Sequencer plan. <LinkButton onClick={() => navigate(routeState, { workspace: 'capture' })}>Open Capture</LinkButton>
 					</p>
 				)}
 			</section>

@@ -5,7 +5,7 @@ Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 Guiding is native autoguiding, without any PHD2 process: one guide camera loops exposures, a guide star is tracked, and corrections are pulsed through a guide output (the mount, or the ST4 port of a camera).
 The session lives in `api/src/guiding.ts`, decodes and measures its frames on a worker of its own (`api/src/guiding.worker.ts`), and runs the toolkit's interactive guiding session (`core/src/observation/guiding/`), which owns the states, the tracking, the calibration, the controller, the pulses, dithering, and the settle.
 Saved calibrations live in `api/src/guidingcalibration.store.ts`, and the evaluators of the watchdog in `api/src/guidingwatchdog.ts`.
-The web tool is a camera operation of the Images camera tabs (`web/src/images/GuidingTool.tsx`, `web/src/camera/GuidingPanel.tsx`, store `web/src/camera/guiding.ts`), with the guiding graphs under the camera tab and the calibration review.
+The web tool is a camera operation of the Capture camera tabs (`web/src/images/GuidingTool.tsx`, `web/src/camera/GuidingPanel.tsx`, store `web/src/camera/guiding.ts`), with the guiding graphs under the camera tab and the calibration review.
 
 ## Purpose
 

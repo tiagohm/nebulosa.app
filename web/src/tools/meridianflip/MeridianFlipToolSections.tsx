@@ -19,7 +19,7 @@ import { Notice } from '../../ui/Notice'
 // Sections of the contextual panel of the Meridian Flip tool that summarize the camera tools a flip invokes on the
 // MAIN_CAMERA of the Equipment Setup, as the panels of the camera operations do: the acquisition of its frames, the plate
 // solving they go through, and the Target Centering and Auto Focus settings, each shown only and opened in its own tool
-// on the camera tab of the Images workspace by an action of the panel's header, which commands nothing. The values are
+// on the camera tab of the viewer workspace by an action of the panel's header, which commands nothing. The values are
 // the camera's in the profile, the ones a flip copies into its request when it is asked for or armed.
 
 interface MeridianFlipToolSectionsProps {

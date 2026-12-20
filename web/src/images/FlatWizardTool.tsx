@@ -5,7 +5,7 @@ import { operationsState } from '../operations'
 import { EmptyState } from '../shell/WorkspaceLayout'
 import type { ImageToolPanelProps } from './tools'
 
-// Flat Wizard tool of an Images camera tab: the flat acquisition panel of the tab's physical camera, moving the filter
+// Flat Wizard tool of a Capture camera tab: the flat acquisition panel of the tab's physical camera, moving the filter
 // wheel, lighting the flat panel, and closing the cover its context associates with it (the setup's FILTER_WHEEL,
 // FLAT_PANEL, and COVER when the camera has a role). Its frames reach the tab as the latest frame of the camera, so
 // switching tool, frame, or tab never stops a session, which runs on the server.

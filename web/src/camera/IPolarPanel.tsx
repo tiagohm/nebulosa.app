@@ -63,7 +63,7 @@ import {
 import { loadLiveMasters } from './livestacking'
 import { SessionStateText } from './SessionStateText'
 
-// Contextual panel sections of iPolar, a camera operation of the Images camera tabs. The session leads: its state with
+// Contextual panel sections of iPolar, a camera operation of the Capture camera tabs. The session leads: its state with
 // the time a solve or a rotation has taken, the polar error as the panel's one Readout with the moves of the mount pole
 // in words, as the server decided them from the visible pole, the step instruction with the Rotation Done answer to it,
 // the mode and what Start does, and why a start is blocked with the way to fix it, the other commands being actions of

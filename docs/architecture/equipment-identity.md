@@ -21,7 +21,7 @@ Runtime ids are hashes of the endpoint, so they cannot carry that memory; equipm
 - A mount's declared limits hold it through the [Mount Limits](mount-limits.md).
 - A dome's declared enclosure, a roll-off roof with the mounts under it, holds the roof and those mounts through the interlocks of [Safety](safety.md), always in force.
 - A camera's declared sensor completes the field of view of the Equipment Setup, the Sky, [Framing](framing.md), and the [Calculator](calculator.md) with what its device does not report, and stands for it while it is disconnected; model searches fill it from the camera model catalog that `bun make:cameras` bundles into `web`.
-- Operation history, notifications, the status bar, and the camera tabs of Images name a device by its equipment when it has one.
+- Operation history, notifications, the status bar, and the camera tabs of Capture name a device by its equipment when it has one.
 
 ## Rules and Limitations
 

@@ -16,7 +16,7 @@ export const RECENT_COMMANDS = 5
 // Kind of an entry, its heading in the palette.
 export type CommandKind = 'Workspace' | 'Tool' | 'Settings' | 'Image tool' | 'Camera tool'
 
-// What an entry does: navigate to a route, or open a tool of Images on a document or a camera tab.
+// What an entry does: navigate to a route, or open a tool of the viewer on a document or a camera tab.
 export type CommandAction = { readonly kind: 'navigate'; readonly route: Route } | { readonly kind: 'imageTool'; readonly key?: string; readonly tool: ImageToolId } | { readonly kind: 'cameraTool'; readonly connectionId: string; readonly deviceId: string; readonly tool: ImageToolId }
 
 // Entry of the palette.
@@ -32,7 +32,7 @@ export interface CommandEntry {
 	readonly action: CommandAction
 }
 
-// Camera tab of Images, which lists the camera tools of its camera.
+// Camera tab of Capture, which lists the camera tools of its camera.
 export interface CommandCameraTab {
 	readonly connectionId: string
 	readonly deviceId: string
@@ -40,11 +40,11 @@ export interface CommandCameraTab {
 	readonly name: string
 }
 
-// What the entries depend on: the camera tabs open, the document shown in Images, the settings section names, and the
+// What the entries depend on: the camera tabs open, the document shown in the viewer, the settings section names, and the
 // readiness word of each tool.
 export interface CommandContext {
 	readonly cameras: readonly CommandCameraTab[]
-	// Key of the document Images shows; absent when none is open.
+	// Key of the document the viewer shows; absent when none is open.
 	readonly document?: string
 	readonly sectionLabels: Readonly<Record<SettingsSectionId, string>>
 	readonly readiness: (id: ToolId) => string | undefined

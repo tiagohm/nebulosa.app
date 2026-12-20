@@ -7,7 +7,7 @@ import type { RoleAvailability } from '../equipment/availability'
 import { type ApiFetch, browserFetch, jsonInit, responseError } from '../http'
 import type { CameraPlateSolvingSettings } from '../profile/schema'
 
-// Plate solving jobs of the server as this tab knows them, used by the Images workspace (manual solves). The server
+// Plate solving jobs of the server as this tab knows them, used by the viewer workspace (manual solves). The server
 // runs every job and keeps every result: this store mirrors the compact jobs of its snapshot and plateSolving:updated
 // events, remembers the latest job of each image id, and fetches the full result of a completed job (the WCS) only
 // when a view needs it. A result is always matched to the image id it solved, so a late result never lands on another

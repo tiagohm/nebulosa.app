@@ -2,14 +2,14 @@ import { proxy } from 'valtio'
 
 // Navigation state of the tab: the destination shown and, within it, the tool, the plan, or the device shown. The URL
 // path is the source of truth, so each tab navigates independently and a reload reopens the same context.
-// Paths are /sky, /sequencer, /sequencer/<plan id>, /sequencer/<plan id>/<tab>, /tonight, /tonight/<run id>, /images, the Equipment Control page
+// Paths are /sky, /sequencer, /sequencer/<plan id>, /sequencer/<plan id>/<tab>, /tonight, /tonight/<run id>, /capture, /capture/<camera id>, the Equipment Control page
 // /equipment,
 // /equipment/<device id>, /equipment/<device id>/indi for the INDI properties of the device, and
 // /equipment/<device id>/messages for the messages its INDI driver sent, the tabs of Planner /planner/targets,
 // /planner/targets/<plan id>, /planner/framing, /planner/framing/<framing id>, and /planner/weather, the tabs of Darkroom
 // /darkroom/nights, /darkroom/nights/<night>, /darkroom/campaigns, /darkroom/campaigns/<campaign id>,
-// /darkroom/calibration, /darkroom/calibration/<group id>, /darkroom/stacking, and
-// /darkroom/stacking/<project id>/<step>, the catalog of Tools /tools and its tools /tools/<tool>, with
+// /darkroom/calibration, /darkroom/calibration/<group id>, /darkroom/stacking,
+// /darkroom/stacking/<project id>/<step>, and /darkroom/files, the catalog of Tools /tools and its tools /tools/<tool>, with
 // /tools/calculator/<calculator id>, /tools/solar-eclipse-map/<eclipse id>, /tools/lunar-eclipse-map/<eclipse id>,
 // /tools/planet-observing-planner/<planet>, /tools/meteor-showers/<shower id>, and
 // /tools/artificial-satellites/<NORAD id>, the Settings page /settings/<section>, with
@@ -17,9 +17,9 @@ import { proxy } from 'valtio'
 // navigation rail; Settings and About are not destinations of the rail. Anything else opens the default route.
 
 // Destinations of the navigation rail, in the order of a night: planning it (Sky, Planner, Sequencer), preparing the rig
-// (Equipment), observing (Tonight, Images), reviewing what it gave (Darkroom), and the references used at any time
+// (Equipment), observing (Tonight, Capture), reviewing what it gave (Darkroom), and the references used at any time
 // (Tools).
-export const WORKSPACE_IDS = ['sky', 'planner', 'sequencer', 'equipment', 'tonight', 'images', 'darkroom', 'tools'] as const
+export const WORKSPACE_IDS = ['sky', 'planner', 'sequencer', 'equipment', 'tonight', 'capture', 'darkroom', 'tools'] as const
 
 // Identifier of a destination of the rail; also its first path segment.
 export type WorkspaceId = (typeof WORKSPACE_IDS)[number]
@@ -31,7 +31,7 @@ export const WORKSPACE_LABELS: Readonly<Record<WorkspaceId, string>> = {
 	sequencer: 'Sequencer',
 	equipment: 'Equipment',
 	tonight: 'Tonight',
-	images: 'Images',
+	capture: 'Capture',
 	darkroom: 'Darkroom',
 	tools: 'Tools',
 }
@@ -59,6 +59,7 @@ export const TOOL_IDS = [
 	'campaigns',
 	'calibration-library',
 	'image-stacking',
+	'image-files',
 	'mount-remote-control',
 	'mount-pointing-model',
 	'meridian-flip',
@@ -91,6 +92,7 @@ export const WORKSPACE_TABS = {
 		{ tool: 'campaigns', slug: 'campaigns', label: 'Campaigns' },
 		{ tool: 'calibration-library', slug: 'calibration', label: 'Calibration' },
 		{ tool: 'image-stacking', slug: 'stacking', label: 'Stacking' },
+		{ tool: 'image-files', slug: 'files', label: 'Files' },
 	],
 } as const satisfies Readonly<Record<string, readonly WorkspaceTab[]>>
 
@@ -221,6 +223,14 @@ export interface SequencerRoute {
 	readonly tab?: SequencerTab
 }
 
+// Location in Capture, the camera tabs: the camera whose tab is shown, absent for the workspace's own choice, the tab it
+// showed last or the first one.
+export interface CaptureRoute {
+	readonly workspace: 'capture'
+	// Id of the device of the camera shown, on the watched connection.
+	readonly camera?: string
+}
+
 // Location in Tonight, the console of the night: the Sequencer run it follows when several go on, absent for its own
 // choice, the first one.
 export interface TonightRoute {
@@ -229,7 +239,7 @@ export interface TonightRoute {
 	readonly run?: string
 }
 
-export type Route = ToolsRoute | EquipmentRoute | SettingsRoute | AboutRoute | SequencerRoute | TonightRoute | { readonly workspace: Exclude<WorkspaceId, ToolsRoute['workspace'] | 'sequencer' | 'equipment' | 'tonight'> }
+export type Route = ToolsRoute | EquipmentRoute | SettingsRoute | AboutRoute | SequencerRoute | TonightRoute | CaptureRoute | { readonly workspace: Exclude<WorkspaceId, ToolsRoute['workspace'] | 'sequencer' | 'equipment' | 'tonight' | 'capture'> }
 
 // Route opened for an empty or unknown path: Tonight, the screen to come back to, which lists what a profile lacks
 // before its first frame.
@@ -324,6 +334,7 @@ export function parseRoute(pathname: string): Route {
 		return { workspace, plan: decodeURIComponent(first), ...(tab && { tab }) }
 	}
 	if (workspace === 'tonight') return first ? { workspace, run: decodeURIComponent(first) } : { workspace }
+	if (workspace === 'capture') return first ? { workspace, camera: decodeURIComponent(first) } : { workspace }
 
 	if (workspace === 'planner' || workspace === 'darkroom') {
 		const tabs: readonly WorkspaceTab[] = WORKSPACE_TABS[workspace]
@@ -349,6 +360,7 @@ export function routePath(route: Route): string {
 	}
 	if (route.workspace === 'sequencer' && route.plan) return `/sequencer/${encodeURIComponent(route.plan)}${route.tab ? `/${route.tab}` : ''}`
 	if (route.workspace === 'tonight' && route.run) return `/tonight/${encodeURIComponent(route.run)}`
+	if (route.workspace === 'capture' && route.camera) return `/capture/${encodeURIComponent(route.camera)}`
 	if (route.workspace === 'equipment') return route.device ? `/equipment/${encodeURIComponent(route.device)}${route.view ? `/${route.view}` : ''}` : '/equipment'
 	if (route.workspace === 'settings') {
 		const section = settingsSection(route)

@@ -3,10 +3,10 @@ import { cn } from 'cn'
 import { timeZoneOffsetAt } from 'nebulosa/src/astronomy/time/temporal'
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useState } from 'react'
 import { formatClockTime, formatFixed, formatPercent, formatSpan, MISSING } from '../../format'
+import { openInFiles } from '../../images/opencameratool'
 import { RUN_STATE_LABELS } from '../../sequencer/sequencer'
 import { CHART_CHARACTER_PX, CHART_TEXT_PX, chartStats, formatTick, ticks, useFrameWidth } from '../../ui/chart'
 import { ChartStats } from '../../ui/ChartStats'
-import { openInImages } from '../calibrationlibrary/parts'
 import { filterText, frameValue, hourTicks, type NightQuantity, nearestFrame, nightSegments, skyBands, skyText, targetLanes, timelineSpan, valueRange } from './nightreport'
 
 // The night of the Night Report on one time axis, from an hour before sunset to an hour after sunrise (widened to every
@@ -15,7 +15,7 @@ import { filterText, frameValue, hourTicks, type NightQuantity, nearestFrame, ni
 // not measure it), and the median half-flux diameter, the detected stars, and the background of every measured frame, each
 // a chart with the range of its own values, so a drift fills it, and a line per stretch of one group, open where the
 // target, filter, or binning changes or the frames are far apart. One crosshair reads the frame nearest the pointer, or the
-// one the arrow keys move to, in words under the charts; a click or Enter opens it in Images. Below, a legend of the marks
+// one the arrow keys move to, in words under the charts; a click or Enter opens it in the Files tab of Darkroom. Below, a legend of the marks
 // and the Sun in words, since shades alone say nothing exact. Times are those of the zone given.
 
 // Margins of the plot area of every row, for the value labels on the left, in CSS pixels.
@@ -69,7 +69,7 @@ export interface NightChartsProps {
 // Returns a frame in words: its time, target, filter and binning, and what Frame Metrics measured of it.
 function frameText(frame: NightFrame, group: NightGroup, timeZone: string) {
 	const measured = frame.measured ? `HFD ${frame.hfd === undefined ? MISSING : `${formatFixed(frame.hfd, 2)} px`} · ${frame.stars ?? 0} stars · background ${formatPercent(frame.background ?? 0, 2)}` : 'not measured'
-	return `${formatClockTime(frame.time, timeZone, { seconds: true })} · ${group.target} · ${filterText(group)} · ${measured}${frame.path ? ' · click or Enter opens it in Images' : ''}`
+	return `${formatClockTime(frame.time, timeZone, { seconds: true })} · ${group.target} · ${filterText(group)} · ${measured}${frame.path ? ' · click or Enter opens it in the Files tab of Darkroom' : ''}`
 }
 
 // Entry of the legend: a sample of a mark, drawn by its classes, and what it stands for.
@@ -205,10 +205,10 @@ export function NightCharts({ report, timeZone }: NightChartsProps) {
 		return nearestFrame(frames, span.start + ((left - PLOT.left) / plotWidth) * (span.end - span.start))
 	}
 
-	// Opens the file of a frame in Images, when it has one.
+	// Opens the file of a frame in the Files tab of Darkroom, when it has one.
 	function open(index: number | undefined) {
 		const path = index === undefined ? undefined : frames[index].path
-		if (path) openInImages(path)
+		if (path) openInFiles(path)
 	}
 
 	// Moves the crosshair with the arrow keys, Home, and End, opens its frame with Enter, and leaves with Escape.
@@ -284,7 +284,7 @@ export function NightCharts({ report, timeZone }: NightChartsProps) {
 					</>
 				)}
 			</div>
-			<p className="m-0 min-h-4 text-xs leading-4 text-pretty text-ink-200 tabular-nums">{focused ? frameText(focused, groups[focused.group], timeZone) : 'Point at the night, or focus it and use the arrow keys, to read a frame; click or Enter opens it in Images.'}</p>
+			<p className="m-0 min-h-4 text-xs leading-4 text-pretty text-ink-200 tabular-nums">{focused ? frameText(focused, groups[focused.group], timeZone) : 'Point at the night, or focus it and use the arrow keys, to read a frame; click or Enter opens it in the Files tab of Darkroom.'}</p>
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs leading-4 text-ink-300">
 				<LegendMark className="h-3 w-0.5 bg-ink-200">measured frame</LegendMark>
 				{unmeasured && <LegendMark className="h-3 w-0.5 bg-line-300">frame not measured</LegendMark>}

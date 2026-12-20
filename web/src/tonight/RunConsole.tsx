@@ -100,7 +100,7 @@ export function useConsole(scope: ConsoleScope): ConsoleData {
 }
 
 // Latest light frame of the night, as large as its place allows: its thumbnail, which opens the tab of its camera in
-// Images, where the frame itself is; a note while the night saved none. The image is never tinted, only dimmed in red
+// Capture, where the frame itself is; a note while the night saved none. The image is never tinted, only dimmed in red
 // night mode.
 export function LatestFrame({ frame, scope }: { readonly frame?: CaptureFrameSummary; readonly scope: ConsoleScope }) {
 	const { camera } = scope.devices
@@ -112,7 +112,7 @@ export function LatestFrame({ frame, scope }: { readonly frame?: CaptureFrameSum
 	return (
 		<button
 			type="button"
-			title={`Frame #${frame.generation} · Open the camera in Images`}
+			title={`Frame #${frame.generation} · Open the camera in Capture`}
 			onClick={() => openCameraTool(camera.connectionId, camera.deviceId, 'camera-acquisition')}
 			className="flex h-full min-h-32 w-full cursor-pointer items-center justify-center overflow-hidden rounded-md border-0 bg-base-000 p-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
 		>
@@ -122,7 +122,7 @@ export function LatestFrame({ frame, scope }: { readonly frame?: CaptureFrameSum
 }
 
 // Strip of the latest frames of the night, newest first: each its thumbnail with its number and, once measured, its HFD
-// and stars, the latest one outlined. It only shows them; the frames are opened in Images.
+// and stars, the latest one outlined. It only shows them; the frames are opened in Capture.
 export function FrameStrip({ frames, zone }: { readonly frames: readonly CaptureFrameSummary[]; readonly zone: string }) {
 	if (frames.length === 0) return null
 

@@ -4,7 +4,7 @@ Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 Annotation identifies what an image document shows from its WCS, never from its pixels: catalog stars, deep-sky objects, constellations, and, on request, solar-system bodies.
 `AnnotationService` (`api/src/annotations.ts`) reads the stars and deep-sky objects of the field from one catalog: the embedded sky catalog (`api/src/sky/`), or, on request, SIMBAD or Gaia DR3 online. For the solar-system bodies of the same field it asks either the IMCCE SkyBoT service online or the server's own ephemeris offline (`api/src/sky/fieldbodies.ts`).
-Images → Annotation (`web/src/images/AnnotationPanel.tsx`, store and overlay in `web/src/annotations/`) runs it, lists the objects in the field, and draws them.
+The viewer of Capture and of Darkroom › Files → Annotation (`web/src/images/AnnotationPanel.tsx`, store and overlay in `web/src/annotations/`) runs it, lists the objects in the field, and draws them.
 
 ## Purpose
 

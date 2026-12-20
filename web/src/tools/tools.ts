@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import { ImageFiles } from '../images/CaptureWorkspace'
 import type { CatalogToolId, ToolId } from '../shell/route'
 import type { IconName } from '../ui/Icon'
 import { ArtificialSatellites } from './artificialsatellites/ArtificialSatellitesView'
@@ -29,7 +30,7 @@ import { SolarEclipseMap } from './solareclipse/SolarEclipseMap'
 import { SpiceKernelLibrary } from './spicekernels/SpiceKernelLibrary'
 
 // Static registry of the standalone tools: utilities that need neither a camera view nor an
-// image document. The contextual tools and camera operations of Images are not listed
+// image document. The contextual tools and camera operations of the viewer are not listed
 // here; they belong to the selectors of their workspaces. A tool of the catalog opens at /tools/<id> in the Tools
 // workspace, and a tool Planner or Darkroom owns as a tab of that destination (WORKSPACE_TABS of the route module); a
 // tool without a view is planned and cannot be opened. A tool backed by a server service,
@@ -324,6 +325,15 @@ export const TOOL_DEFINITIONS: Readonly<Record<ToolId, ToolDefinition>> = {
 		keywords: ['stack', 'stacking', 'integrate', 'integration', 'lights', 'light frames', 'master', 'registration', 'align', 'rejection', 'sigma clip', 'winsorized', 'HFD', 'FWHM', 'SNR', 'eccentricity', 'RGB', 'LRGB', 'SHO', 'HOO', 'narrowband', 'color', 'combine'],
 		icon: 'stack',
 		view: ImageStacking,
+	},
+	'image-files': {
+		id: 'image-files',
+		label: 'Image Files',
+		summary: 'Opens and analyzes saved images.',
+		description: 'Opens FITS and XISF images of the server in the viewer, with the image tools: inspection, plate solving, star and streak detection, and annotation.',
+		keywords: ['open image', 'FITS', 'XISF', 'file', 'viewer', 'inspect', 'histogram', 'statistics', 'plate solve', 'star detection', 'star profile', 'streak', 'annotation', 'stretch', 'debayer', 'save'],
+		icon: 'images',
+		view: ImageFiles,
 	},
 	'mount-remote-control': {
 		id: 'mount-remote-control',

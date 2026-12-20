@@ -68,14 +68,14 @@ import {
 import { framingAngle, setTargetCenteringDraft } from './targetcentering.handoff'
 import { TargetCenteringBullseye } from './TargetCenteringBullseye'
 
-// Contextual panel sections of Target Centering, a camera operation of the Images camera tabs. The session leads with its
+// Contextual panel sections of Target Centering, a camera operation of the Capture camera tabs. The session leads with its
 // verdict and why its commands cannot start, then the target with where it stands for the mount, what each attempt
 // measured, and the settings, collapsed with their summaries. Center and Verify Only are the two operations of this one
 // tool, actions of the panel's header with Stop in the place of Center while a session runs: Center slews only when the
 // mount stands farther than a correction may go, which the panel tells in a dialog before it is confirmed. The target is
 // explicit and always shown: nothing replaces it with where the mount points or with the latest solved center. The exposure
 // time is this form's; the other camera settings are those of the solve frames (Camera Acquisition's, with the fields the
-// role overrides), and the solver only in Images →
+// role overrides), and the solver only in the viewer →
 // Plate Solver, both linked from here. The form is the camera's, kept in the profile; the session is the server's, shown
 // here whichever tab started it, and keeps running when the panel unmounts. Nothing here commands a device but Center,
 // Verify Only, and Stop. A target may also ask for an orientation, the position angle of the image top, typed or taken from

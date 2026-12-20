@@ -57,7 +57,7 @@ export interface MountPointingRuntime {
 	plans: Record<string, PointingPlan>
 	// Why the last preview of a camera's plan failed, by camera key; cleared by its next preview or a change of the sky.
 	planErrors: Record<string, string>
-	// Model the Tools page shows, which Images can hand over.
+	// Model the Tools page shows, which Capture can hand over.
 	selectedModelId?: string
 	// Sequence of the latest event applied.
 	sequence: number

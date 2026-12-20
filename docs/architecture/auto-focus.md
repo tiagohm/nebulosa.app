@@ -4,7 +4,7 @@ Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 Auto Focus finds the best focuser position for one camera by sweeping the focuser, measuring the stars of a frame at each position, and fitting a curve to them.
 The session lives in `api/src/autofocus.ts` and runs the toolkit's auto focus runner, which owns the sampling, the fitting, and the best position.
-The web tool is a camera operation of the Images camera tabs (`web/src/images/AutoFocusTool.tsx`, `web/src/camera/AutoFocusPanel.tsx`).
+The web tool is a camera operation of the Capture camera tabs (`web/src/images/AutoFocusTool.tsx`, `web/src/camera/AutoFocusPanel.tsx`).
 
 ## Purpose
 

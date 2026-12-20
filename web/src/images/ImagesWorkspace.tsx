@@ -24,6 +24,7 @@ import { WcsCursorStatus } from '../platesolving/WcsCursorStatus'
 import { WcsGridOverlay } from '../platesolving/WcsGridOverlay'
 import { WcsOverlay } from '../platesolving/WcsOverlay'
 import { activeProfile, cameraFramesShown, imageAstrometrySettings, profileState, setCameraFramesShown, setLastImageDirectory, starProfileSettings } from '../profile/profile'
+import { redirect, routeState } from '../shell/route'
 import { NARROW_SCREEN, useMediaQuery } from '../shell/useMediaQuery'
 import { EmptyState, useWorkspacePanel, WorkspaceLayout } from '../shell/WorkspaceLayout'
 import { StarOverlay } from '../stars/StarOverlay'
@@ -61,8 +62,11 @@ import {
 	activeView,
 	closeImage,
 	differsFromOriginal,
+	documentOf,
 	documentPath,
+	documentScope,
 	type ImageDocument,
+	type ImageScope,
 	type ImageViewState,
 	imagesState,
 	isClosable,
@@ -72,16 +76,19 @@ import {
 	selectImage,
 	selectImageTool,
 	selectStar,
+	scopeKey,
 	selectStreak,
 	setImageView,
+	showImageScope,
 	shownRendering,
 	toggleImageOverlays,
 	toggleToolOverlay,
 	toolOverlayShown,
 	toggleOriginal,
 } from './images'
-import { ImagesEmptyState } from './ImagesEmptyState'
+import { CaptureEmptyState, FilesEmptyState } from './ImagesEmptyState'
 import { MeasurementOverlay } from './MeasurementOverlay'
+import { openInFiles } from './opencameratool'
 import { PixelCursorStatus } from './PixelCursorStatus'
 import { pixelInspection } from './pixeltiles'
 import { PlannedFrameOverlay } from './PlannedFrameOverlay'
@@ -93,9 +100,14 @@ import { TargetOffsetOverlay } from './TargetOffsetOverlay'
 import { ToolPicker } from './ToolPicker'
 import { IMAGE_TOOL_DEFINITIONS, type ImageToolId, imageToolsFor, runningImageTools } from './tools'
 
-// Images workspace: a permanent camera tab for each connected camera of the watched connection, showing the frames
-// its camera takes, then FITS and XISF images opened from the server, one closable tab each, shown in the shared
-// viewer, with the contextual tool each document selected (the Image Inspector at first) in the contextual panel, a
+// Workspace of the shared viewer, in one of two scopes that never mix their documents. In Capture (the camera scope) it
+// shows a permanent camera tab for each connected camera of the watched connection, with the frames its camera takes;
+// the camera shown is part of the route, so a reload reopens it, and with more than two cameras a selector in the
+// header replaces the tab strip. In the Files tab of Darkroom (the file scope) it shows the FITS and XISF images opened
+// from the server, one closable tab each, with Open Image in its header. Each scope remembers the document it showed
+// (showImageScope), and the frame shown by a camera tab opens as a file with Open in Darkroom. Either way the document
+// is shown in the shared viewer, with the contextual tool each document selected (the Image Inspector at first) in the
+// contextual panel, a
 // sheet under the viewer on narrow screens whatever the tool. That sheet and the bottom area of a camera tab share the
 // room under the viewer: while the sheet is open the bottom area folds to its header, and showing a view from that
 // header closes the panel, so one of them at a time sits under the frame and the frame stays in sight. It works without any connection or equipment; only the camera operations of a
@@ -127,6 +139,9 @@ import { IMAGE_TOOL_DEFINITIONS, type ImageToolId, imageToolsFor, runningImageTo
 // with the same effect on its clicks, measures, and area selection. With Inspect Pixels of the viewer toolbar on, the
 // status line adds the native samples under the pointer (PixelCursorStatus) after the sky coordinates of a solution.
 
+// Most cameras shown as tabs in Capture; with more, a selector in the header chooses the camera.
+const MAX_CAMERA_TABS = 2
+
 // Distance from the pointer a click looks for a star within, in screen pixels.
 const STAR_PICK_RADIUS = 8
 
@@ -140,9 +155,14 @@ const ANNOTATION_PICK_RADIUS = 8
 // Names of the measure modes of the viewer toolbar.
 const MODE_LABELS: Readonly<Record<AstrometryMode, string>> = { pan: 'No measure', distance: 'Distance', rectangle: 'Rectangle', circle: 'Circle', marker: 'Marker' }
 
-// Images workspace.
-export function ImagesWorkspace() {
-	const state = useSnapshot(imagesState)
+// Workspace of the shared viewer in a scope: the camera tabs, or the files opened from the server.
+export function ImagesWorkspace({ scope }: { readonly scope: ImageScope }) {
+	const all = useSnapshot(imagesState)
+	const route = useSnapshot(routeState).route
+	const activeKey = scopeKey(all, scope)
+	// The documents as the scope sees them: only its own, and the one it shows as the active one.
+	const state = { documents: all.documents, views: all.views, tools: all.tools, activeKey }
+	const documents = all.documents.filter((each) => documentScope(each) === scope)
 	const profiles = useSnapshot(profileState)
 	const [choosing, setChoosing] = useState(false)
 	// Whether camera tabs show their bottom area (frames carousel or a session view); collapsing it keeps the selection.
@@ -234,9 +254,9 @@ export function ImagesWorkspace() {
 	const viewerRef = useRef<HTMLDivElement>(null)
 	const { active: fullscreen, supported: fullscreenSupported, toggle: toggleFullscreen } = useFullscreen(viewerRef)
 	const narrow = useMediaQuery(NARROW_SCREEN)
-	const panelState = useWorkspacePanel('images')
+	const panelState = useWorkspacePanel(scope === 'camera' ? 'capture' : 'darkroom')
 	const { setOpen: setPanelOpen } = panelState
-	const panelRequested = state.panelRequested === true
+	const panelRequested = all.panelRequested === true
 	const selectingArea = !!areaTool
 	// Whether the panel is open as a sheet under the viewer on a narrow screen; the bottom area then folds to its header,
 	// so the frame the tool changes stays in sight.
@@ -250,11 +270,45 @@ export function ImagesWorkspace() {
 		setPanelOpen(true)
 	}, [panelRequested, setPanelOpen])
 
+	// Gives the viewer to the scope, so the tools and the commands act on the document on screen.
+	useEffect(() => {
+		showImageScope(imagesState, scope)
+	}, [scope, activeKey, all.activeKey])
+
+	const routeCamera = route.workspace === 'capture' ? route.camera : undefined
+	const shownCamera = document?.source.kind === 'camera' ? document.source.deviceId : undefined
+
+	// Keeps the route and the camera tab shown together: a route that names a camera with a tab shows that tab; any other
+	// takes the camera of the tab shown, so a reload reopens it. While no camera has a tab the route is left as it is.
+	useEffect(() => {
+		if (scope !== 'camera' || routeState.route.workspace !== 'capture') return
+		const named = routeCamera === undefined ? undefined : imagesState.documents.find((each) => each.source.kind === 'camera' && each.source.deviceId === routeCamera)
+		if (named) {
+			if (named.key !== activeKey) selectImage(imagesState, named.key)
+		} else if (shownCamera !== undefined) {
+			redirect(routeState, { workspace: 'capture', camera: shownCamera })
+		}
+	}, [scope, routeCamera, shownCamera, activeKey])
+
+	// Shows a document of the scope; a camera tab also becomes the camera of the route.
+	function showDocument(key: string) {
+		selectImage(imagesState, key)
+		const shown = documentOf(imagesState, key)
+		if (scope === 'camera' && shown?.source.kind === 'camera') redirect(routeState, { workspace: 'capture', camera: shown.source.deviceId })
+	}
+
 	const operations = useSnapshot(operationsState).operations
 	// Tools whose operation runs on the camera of the tab shown.
 	const runningTools = useMemo(() => (camera ? runningImageTools(Object.values(operations), camera.camera) : undefined), [operations, camera])
-	const toolBar = <ToolPicker tools={imageToolsFor(document)} selected={tool} disabled={!document} running={runningTools} onSelect={pickTool} />
-	const openButton = <IconButton icon="folder" onClick={() => setChoosing(true)} label="Open Image" />
+	// With more than two cameras the tab strip gives way to a selector in the header.
+	const cameraSelector = scope === 'camera' && documents.length > MAX_CAMERA_TABS
+	const toolBar = (
+		<>
+			{cameraSelector && activeKey !== undefined && <Select options={documents.map((each) => each.key)} value={activeKey} format={(key) => documents.find((each) => each.key === key)?.name ?? key} title="Camera" onChange={showDocument} className="w-48 flex-none max-sm:w-36" />}
+			<ToolPicker tools={imageToolsFor(document)} selected={tool} disabled={!document} running={runningTools} onSelect={pickTool} />
+		</>
+	)
+	const openButton = scope === 'file' ? <IconButton icon="folder" onClick={() => setChoosing(true)} label="Open Image" /> : undefined
 	const waiting = document?.camera && !document.info
 
 	// Shows or hides the view of the bottom area. Under an open sheet the area is folded whatever the preference, so showing
@@ -273,12 +327,12 @@ export function ImagesWorkspace() {
 		if (document) selectImageTool(imagesState, document.key, id)
 	}
 
-	const savingDocument = state.documents.find((d) => d.key === saving?.key)
+	const savingDocument = documents.find((d) => d.key === saving?.key)
 
 	return (
 		<WorkspaceLayout
-			workspace="images"
-			title="Images"
+			workspace={scope === 'camera' ? 'capture' : 'darkroom'}
+			title={scope === 'camera' ? 'Capture' : 'Files'}
 			actions={openButton}
 			compactActions
 			context={toolBar}
@@ -292,7 +346,7 @@ export function ImagesWorkspace() {
 			}}
 		>
 			<div ref={viewerRef} className="flex h-full flex-col bg-base-000">
-				{state.documents.length > 0 && <DocumentTabs documents={state.documents} activeKey={state.activeKey} onClose={(key) => closeImage(imagesState, key)} />}
+				{documents.length > 0 && !cameraSelector && <DocumentTabs documents={documents} activeKey={activeKey} onSelect={showDocument} onClose={(key) => closeImage(imagesState, key)} />}
 				<div className="relative min-h-0 flex-1">
 					<ImageViewer
 						view={view?.view ?? FIT_VIEW}
@@ -406,8 +460,10 @@ export function ImagesWorkspace() {
 										</Button>
 									}
 								/>
+							) : scope === 'file' ? (
+								<FilesEmptyState onOpenImage={() => setChoosing(true)} />
 							) : (
-								<ImagesEmptyState onOpenImage={() => setChoosing(true)} />
+								<CaptureEmptyState />
 							)
 						}
 					/>
@@ -449,7 +505,8 @@ export function ImagesWorkspace() {
 				onChoose={(path, directory) => {
 					setChoosing(false)
 					setLastImageDirectory(profileState, directory)
-					void openImage(imagesState, path)
+					if (scope === 'file') void openImage(imagesState, path)
+					else openInFiles(path)
 				}}
 			/>
 			<SaveImageModal document={savingDocument} format={saving?.format ?? 'fits'} onClose={() => setSaving(undefined)} />
@@ -563,6 +620,7 @@ function ViewerToolbar({ document, view, narrow, fullscreen, overlays, inspectPi
 			<OverlaysMenu document={document} labelled={!narrow} overlays={overlays} inspectPixels={inspectPixels} reticle={reticle} onToggleReticle={onToggleReticle} measure={measure} />
 			<SaveImagePopover document={document} view={view} onSaveToServer={onSaveToServer} labelled={!narrow} />
 			{document.camera && <CameraFrameButton document={document} labelled={!narrow} />}
+			{document.camera && <OpenInDarkroomButton document={document} labelled={!narrow} />}
 		</>
 	)
 }
@@ -625,6 +683,17 @@ function CameraSelectionCaption({ document }: { readonly document: ImageDocument
 	)
 }
 
+// Open in Darkroom of a camera tab: opens the file of the frame shown as a document of the Files tab of Darkroom, where
+// it stays open whatever the camera takes next. Disabled, saying why, while the frame shown has no file.
+function OpenInDarkroomButton({ document, labelled }: { readonly document: ImageDocument; readonly labelled: boolean }) {
+	const { info } = document
+	// File the frame shown was read from or saved to; a frame whose write has not ended, or failed, has none yet.
+	const file = info?.origin === 'file' ? info.path : info?.origin === 'capture' && document.camera?.shown?.frame.file === 'saved' ? info.path : undefined
+	const title = file ? 'Open the file of this frame in Darkroom › Files' : 'Open in Darkroom (the frame shown is not saved to a file)'
+
+	return labelled ? <ToolbarButton icon="images" label="Open in Darkroom" title={title} disabled={!file} onClick={() => file && openInFiles(file)} /> : <IconButton icon="images" label={title} disabled={!file} onClick={() => file && openInFiles(file)} />
+}
+
 // Hold while a camera tab follows the latest frame (the only way to keep the frame shown for analysis: no tool or
 // analysis holds it), and Latest while it does not, which follows the camera again; with their word where the toolbar
 // has room.
@@ -652,6 +721,8 @@ interface DocumentTabsProps {
 	readonly documents: readonly ImageDocument[]
 	// Key of the document shown.
 	readonly activeKey?: string
+	// Shows a document.
+	readonly onSelect: (key: string) => void
 	// Asks to close a document.
 	readonly onClose: (key: string) => void
 }
@@ -679,7 +750,7 @@ function DocumentName({ document }: { readonly document: ImageDocument }) {
 // scrolled into view. A camera tab has a camera icon and no way to close it. The close button of a tab not shown
 // appears on hover with a mouse and always on a touch screen, larger there; when the tabs overflow the strip, a list
 // of every open document at its end reaches the ones scrolled away.
-function DocumentTabs({ documents, activeKey, onClose }: DocumentTabsProps) {
+function DocumentTabs({ documents, activeKey, onSelect, onClose }: DocumentTabsProps) {
 	const stripRef = useRef<HTMLDivElement>(null)
 	const [overflowing, setOverflowing] = useState(false)
 	const [listOpen, setListOpen] = useState(false)
@@ -706,7 +777,7 @@ function DocumentTabs({ documents, activeKey, onClose }: DocumentTabsProps) {
 
 		if (next !== undefined) {
 			e.preventDefault()
-			selectImage(imagesState, documents[next].key)
+			onSelect(documents[next].key)
 			stripRef.current?.querySelectorAll<HTMLElement>('[data-tab]')[next]?.focus()
 		} else if (e.key === 'Delete' && index >= 0 && isClosable(documents[index])) {
 			e.preventDefault()
@@ -728,7 +799,7 @@ function DocumentTabs({ documents, activeKey, onClose }: DocumentTabsProps) {
 								data-tab
 								tabIndex={active ? 0 : -1}
 								title={documentTooltip(document)}
-								onClick={() => selectImage(imagesState, document.key)}
+								onClick={() => onSelect(document.key)}
 								onAuxClick={(e) => e.button === 1 && closable && onClose(document.key)}
 								className={cn('flex h-full min-w-0 cursor-pointer items-center gap-2 border-0 bg-transparent pl-3 text-xs text-inherit focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent', closable ? 'pr-1' : 'pr-3')}
 							>
@@ -759,7 +830,7 @@ function DocumentTabs({ documents, activeKey, onClose }: DocumentTabsProps) {
 								title={documentTooltip(document)}
 								onClick={() => {
 									setListOpen(false)
-									selectImage(imagesState, document.key)
+									onSelect(document.key)
 								}}
 								className={cn(
 									'flex min-w-0 cursor-pointer items-center gap-2 rounded-sm border-0 px-2 py-1.5 text-left text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none',

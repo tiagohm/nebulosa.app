@@ -66,7 +66,7 @@ import {
 import { SessionStateText } from './SessionStateText'
 import { matchingCharacterization } from './skylimited'
 
-// Contextual panel sections of Sensor Characterization, a camera operation of the Images camera tabs: it measures the
+// Contextual panel sections of Sensor Characterization, a camera operation of the Capture camera tabs: it measures the
 // conversion gain, read noise, full well, dark current, and linearity of the tab's camera at one or more operating points
 // in turn, the first at the gain and offset of Camera Acquisition and the others at gains and offsets added here, all at
 // its readout mode and binning, and keeps the result of each for the camera's equipment. The session leads: before Start,

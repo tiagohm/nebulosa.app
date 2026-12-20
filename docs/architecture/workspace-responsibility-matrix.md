@@ -6,7 +6,7 @@ Where each feature lives in the UI, and the registry that declares it.
 
 - Each feature has one owner screen, where it is configured and commanded. The commands that start, change, or stop an operation exist only there and, as Abort, in the status bar.
 - The state of a feature may be shown on the screen of any moment that needs it, read-only, as a view that links to the owner, never as a second editor. A view holds no state of its own and fetches nothing the tab does not already mirror; the only commands it may repeat are the Stop of a Sequencer run and the Abort of an operation, the same ones the status bar sends.
-- A feature's owner is the screen of the moment of the night it is used in (planning, preparing the rig, observing, reviewing), not of the resource it needs. The destinations of the rail are grouped by those moments: Plan (Sky, Planner, Sequencer), Prepare (Equipment), Observe (Tonight, Images), Review (Darkroom), then Tools. Images and Tools below predate this rule and still place some of their features by resource (a camera tab, a document, nothing); a new feature follows the rule.
+- A feature's owner is the screen of the moment of the night it is used in (planning, preparing the rig, observing, reviewing), not of the resource it needs. The destinations of the rail are grouped by those moments: Plan (Sky, Planner, Sequencer), Prepare (Equipment), Observe (Tonight, Capture), Review (Darkroom), then Tools. Tools below predates this rule and still places some of its features by resource; a new feature follows the rule.
 - Workspaces share services, not interfaces.
 - A registry entry without an implementation is planned: listed with its reason, never selectable or openable, and no placeholder panel is created.
 - Selecting a workspace, mode, tool, tab, or profile never starts, stops, or redirects an operation.
@@ -18,10 +18,10 @@ Where each feature lives in the UI, and the registry that declares it.
 - Features: the Connections, Equipment Setup, and Profiles modals (modals of the shell, not routes, opened from the connection indicator, the profile menu, and the header of Equipment), the observing site menu ([Observing Sites and Time Zones](observing-sites-and-time-zones.md)), the notification bell ([Notifications](notifications.md)), and the status bar, the only global status surface ([UI Structure](ui-and-layout.md)).
 - Registry: `WORKSPACES` (`web/src/shell/workspaces.ts`).
 
-## Images
+## Capture
 
-- Responsibility: image documents, image work, and the camera operations of the camera tabs; the files open in a tab come back after its reloads ([Open Images](open-images.md)).
-- Image tools: Image Inspector ([Image Statistics](image-statistics.md)), [Plate Solving](plate-solving.md), [Star Detection](star-detection.md), [Star Profile Inspector](star-profile-inspector.md), [Streak Detection](streak-detection.md), [Annotation](annotation.md).
+- Responsibility: the camera tabs, one for each connected camera of the watched connection, with the frames its camera takes and its camera operations; the camera shown is part of the route. The files opened from the server are documents of Darkroom, in its Files tab; both are shown by the one shared viewer, with the same image tools, and the frame a camera tab shows opens there as a file.
+- Image tools, of the viewer wherever it shows a document, here and in the Files tab of Darkroom: Image Inspector ([Image Statistics](image-statistics.md)), [Plate Solving](plate-solving.md), [Star Detection](star-detection.md), [Star Profile Inspector](star-profile-inspector.md), [Streak Detection](streak-detection.md), [Annotation](annotation.md).
 - Camera operations: Camera Acquisition ([Capture Frames](capture-frames.md)), [Live Stacking](live-stacking.md), [Auto Focus](auto-focus.md), Mount Nudge, [Guiding](guiding.md), [DARV](darv.md), [TPPA](tppa.md), [iPolar](ipolar.md), Pointing Model Builder ([Mount Pointing Model](mount-pointing-model.md)), [Target Centering](target-centering.md), [Flat Wizard](flat-wizard.md), [Dark Library Wizard](dark-library-wizard.md), [Sensor Characterization](sensor-characterization.md).
 - Registry: `IMAGE_TOOL_DEFINITIONS` (`web/src/images/tools.ts`), whose `category` tells an image tool from a camera operation.
 
@@ -31,10 +31,9 @@ Rules of the workspace:
 - An image tool declares its outputs: a new rendering of the document, a new temporary document, or an analysis that leaves the pixels untouched.
 - Camera operations are listed only on a camera tab and have no outputs: their frames reach the tab as the camera's latest frame, and a view of a session (such as a focus curve, a guiding graph, or a pointing map) or of the camera ([Frame Metrics](frame-metrics.md)) belongs to the bottom area of the tab. That area leads with the frame line, which says what the camera does now (the capture and its frame, the latest measurements against the median, the guiding RMS) and repeats no command, and shows the frames, the Frame Metrics, the focus curve, and the guiding graph as tabs; the guiding shown is the session of the tab's camera, else the Guide Camera's, and a new Auto Focus or a guiding calibration shows its tab once.
 - The tool picker lists the camera operations in three sections in the order of the night, then the image tools: Align (DARV, TPPA, iPolar, the Pointing Model Builder), Capture (Acquisition, Auto Focus, Guiding, Target Centering, Mount Nudge, Live Stacking), Calibrate (the Flat and Dark Library Wizards, Sensor Characterization), and Analyze. It marks the tools whose operation runs on the camera of the tab, whatever tool is selected.
-- There is no Capture workspace: acquisition and the assisted operations of equipment are camera operations of the camera tabs.
 - The equipment of a camera operation is the `CameraOperationContext` of the tab (`web/src/images/cameracontext.ts`), read from the active equipment setup across the profile's connections: the setup's mount for every camera of the profile, the focuser, filter wheel, flat panel, and cover only for the main camera, and the guide output only for the guide camera.
 - A missing assignment is reported by the operation's panel, which offers Equipment Setup, never replaced by another connected device.
-- While no image is open, the workspace invites the operator to open one and, while the profile lacks something before its first frame, points at Tonight, which lists what it lacks.
+- While no camera is connected, the workspace points at Equipment and, while the profile lacks something before its first frame, at Tonight, which lists what it lacks.
 - The devices a camera operation uses are named as links to their page in Equipment Control.
 
 ## Sky
@@ -52,7 +51,7 @@ Rules of the workspace:
 ## Darkroom
 
 - Responsibility: everything after the shutter closes.
-- Features, each a tab of its page header: Nights ([Night Report](night-report.md)), [Campaigns](campaigns.md), Calibration ([Calibration Library](calibration-library.md)), and Stacking ([Image Stacking](image-stacking.md)).
+- Features, each a tab of its page header: Nights ([Night Report](night-report.md)), [Campaigns](campaigns.md), Calibration ([Calibration Library](calibration-library.md)), Stacking ([Image Stacking](image-stacking.md)), and Files, the images opened from the server as documents of the shared viewer ([Shared Image](shared-image.md)) with the image tools, which come back after a reload ([Open Images](open-images.md)). A file another feature opens, such as a frame of a night or a master, opens there.
 - Registry: the `darkroom` entry of `WORKSPACE_TABS` (`web/src/shell/route.ts`), over `TOOL_DEFINITIONS`.
 
 ## Tools

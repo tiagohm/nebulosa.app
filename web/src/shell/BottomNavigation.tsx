@@ -11,7 +11,7 @@ import { WORKSPACES, workspaceDefinition } from './workspaces'
 // and the About page. Switching only changes what is shown. It is not drawn from 640 px, where the rail is.
 
 // Destinations with a place of their own in the bar, in its order; the others are listed under More.
-const BAR_WORKSPACES: readonly WorkspaceId[] = ['tonight', 'images', 'sky', 'equipment']
+const BAR_WORKSPACES: readonly WorkspaceId[] = ['tonight', 'capture', 'sky', 'equipment']
 
 // Bottom navigation of the application on a phone.
 export function BottomNavigation() {

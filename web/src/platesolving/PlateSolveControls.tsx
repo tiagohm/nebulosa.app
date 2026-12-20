@@ -15,7 +15,7 @@ import { TextInput } from '../ui/TextInput'
 import { formatPixelScale } from './coordinates'
 import { STRATEGY_LABELS } from './platesolving'
 
-// Controls of a plate solving request of the Plate Solver tool of the Images workspace: the state of the solver in
+// Controls of a plate solving request of the Plate Solver tool of the viewer workspace: the state of the solver in
 // External Tools, the strategy, the hints, and the scale tolerance, with the one-line summary of each a collapsed section
 // shows. They edit a request through onChange and solve nothing. Hints left empty
 // are taken from the image on the server; the values the image offers are shown as placeholders when known. A position

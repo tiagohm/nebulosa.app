@@ -5,7 +5,7 @@ import { Popover } from '../ui/Popover'
 import { SectionHeading } from '../ui/SectionHeading'
 import { IMAGE_TOOL_DEFINITIONS, type ImageToolId, imageToolUnavailable, toolPickerLayout, type ToolPickerSection, toolPickerSections } from './tools'
 
-// Tool picker of the Images header: the tools of the active document by their short names, under the heading of their
+// Tool picker of the viewer's header: the tools of the active document by their short names, under the heading of their
 // section (Align, Capture, Calibrate, Analyze), so no tool is an icon to decode. With room, a camera tab shows a button
 // for each camera operation and a menu of the image tools; with less, a menu button for each section, which names the
 // selected tool when it holds it; on a phone, one menu button with every section. A file shows a button for each image
@@ -13,7 +13,7 @@ import { IMAGE_TOOL_DEFINITIONS, type ImageToolId, imageToolUnavailable, toolPic
 // (toolPickerLayout). A tool whose operation runs on the camera of the tab carries a dot and the word Running, in its
 // tooltip and in the menus, whatever tool is selected. Choosing a tool never starts or stops an operation.
 
-// Props of the tool picker of the Images workspace.
+// Props of the tool picker of the viewer workspace.
 export interface ToolPickerProps {
 	// Tools of the active document, in tool picker order.
 	readonly tools: readonly ImageToolId[]
@@ -49,7 +49,7 @@ function RunningDot() {
 	return <span className="size-1.5 flex-none rounded-full bg-info" />
 }
 
-// Labelled tool picker of the Images header.
+// Labelled tool picker of the viewer's header.
 export function ToolPicker({ tools, selected, disabled = false, running, onSelect }: ToolPickerProps) {
 	const ref = useRef<HTMLDivElement>(null)
 	const [width, setWidth] = useState<number>()

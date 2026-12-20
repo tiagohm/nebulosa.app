@@ -13,7 +13,7 @@ It explains every decision and every blocker of a stack instead of guessing, so 
 
 ## Relations
 
-- Hosted by Darkroom, as its Stacking tab; frames, masters, coverage maps, and composites open in Images.
+- Hosted by Darkroom, as its Stacking tab; frames, masters, coverage maps, and composites open in its Files tab.
 - Uses the [Calibration Library](calibration-library.md) to scan headers, to match each group of lights against its masters, and to read and lease the masters the operator chose.
 - The camera of a light is the camera equipment ([Equipment Identity](equipment-identity.md)) its capture recorded (see [Capture Frames](capture-frames.md)), or the one an operator declares.
 - Uses the toolkit for star detection, registration, normalization, subframe quality, stacking, debayering, calibration, and channel composition.

@@ -224,7 +224,7 @@ export function setPanelOpen(state: ProfileState, workspace: WorkspaceId, open: 
 	profile.settings.panels[workspace] = open
 }
 
-// Returns whether the camera tabs of Images show their bottom area (the frames carousel or the Focus Curve).
+// Returns whether the camera tabs of Capture show their bottom area (the frames carousel or the Focus Curve).
 export function cameraFramesShown(settings: Pick<ProfileSettings, 'framesHidden'>): boolean {
 	return settings.framesHidden !== true
 }
@@ -494,13 +494,13 @@ export function setGuidingSettings(state: ProfileState, camera: CameraIdentity |
 	setCameraForm(state, camera, 'guiding', guidingSettings(activeProfile(state).settings, camera), patch)
 }
 
-// Returns the display settings applied last in Images to the frames of a camera, or to every other image without a
+// Returns the display settings applied last in the viewer to the frames of a camera, or to every other image without a
 // camera; undefined before the first one is applied.
 export function imageDisplaySettings(settings: Pick<ProfileSettings, 'cameras' | 'imageDisplay'>, camera?: CameraIdentity): Readonly<DisplaySettings> | undefined {
 	return camera ? cameraSettings(settings, camera)?.display : settings.imageDisplay
 }
 
-// Remembers in the active profile the display settings just applied in Images, as a plain copy: those of the frames of
+// Remembers in the active profile the display settings just applied in the viewer, as a plain copy: those of the frames of
 // a camera, or those of every other image without a camera.
 export function setImageDisplaySettings(state: ProfileState, camera: CameraIdentity | undefined, settings: DisplaySettings) {
 	if (camera) {

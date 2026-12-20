@@ -22,7 +22,7 @@ import { cameraKey, captureRunning, captureRuntime } from './capture'
 import { NUDGE_DIRECTION_LABELS, nudgeDirectionSupported, nudgeKey, type NudgePress, nudgeRunning, nudgeRuntime, pressNudge, releaseNudge, setNudgeSlewRate, stopNudges, watchNudgeMount } from './nudge'
 import { AXIS_MAPPING, type NudgeOrientation, PAD_ARROW_ROTATIONS, PAD_CELL_LABELS, PAD_GRID, PAD_KEYS, type PadCell, padMapping, orientationStale } from './nudgepad'
 
-// Contextual panel sections of Mount Nudge, a camera operation of the Images camera tabs:
+// Contextual panel sections of Mount Nudge, a camera operation of the Capture camera tabs:
 // press-and-hold manual motion of a mount, named with the camera in the Equipment section (each linked to Equipment
 // Control), on a pad of eight cells around a STOP, at a manual speed preset the mount reports, with the state of the
 // motion, the mount's tracking and position, and, read only, the camera's acquisition. The mount is the MOUNT of the

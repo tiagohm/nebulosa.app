@@ -5,7 +5,7 @@ import { OVERLAY_LABEL_PX, overlayHalo } from '../viewer/overlayText'
 import type { OverlayView, Point, Size } from '../viewer/transform'
 import { skyDirections } from './wcs'
 
-// Solved centre of a plate solution over the shared image viewer, used by the Images workspace for files and camera
+// Solved centre of a plate solution over the shared image viewer, used by the viewer workspace for files and camera
 // frames alike: a marker at the centre of the image and, when the orientation is drawn at the centre, arrows towards
 // north and east from the WCS there (so they follow
 // its rotation and parity). The directions are computed once per solution; zoom and pan only change sizes kept constant

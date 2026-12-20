@@ -10,7 +10,7 @@ import { navigate, type RouteState, toolRoute } from '../shell/route'
 
 // What a target is resolved against.
 export interface NotificationTargetContext {
-	// Images store, whose camera tabs are those of the connected cameras of the watched connection.
+	// Image documents store, whose camera tabs are those of the connected cameras of the watched connection.
 	readonly images: ImagesState
 	// Navigation store of the tab.
 	readonly route: RouteState
@@ -22,7 +22,7 @@ export interface NotificationTargetContext {
 
 // What the tab shows that a target needs, of the stores or of snapshots of them.
 export interface NotificationTargetView {
-	// Open documents of Images, among them the camera tabs.
+	// Open documents of the viewer, among them the camera tabs.
 	readonly documents: readonly { readonly key: string }[]
 	// Devices of the watched connection.
 	readonly devices: readonly { readonly id: string; readonly connectionId: string }[]
@@ -52,8 +52,8 @@ export function openNotificationTarget(target: NotificationTarget | undefined, c
 		navigate(context.route, { workspace: 'sequencer', plan: target.planId }, context.history)
 	} else if (target.kind === 'cameraTool') {
 		const key = cameraTabKey(target.connectionId, target.deviceId)
-		// The camera tab and its tool are chosen only once the leave guard lets the tab go to Images.
-		navigate(context.route, { workspace: 'images' }, context.history, () => {
+		// The camera tab and its tool are chosen only once the leave guard lets the tab go to Capture.
+		navigate(context.route, { workspace: 'capture' }, context.history, () => {
 			selectImage(context.images, key)
 			selectImageTool(context.images, key, target.tool)
 		})

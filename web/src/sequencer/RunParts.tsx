@@ -14,7 +14,7 @@ import { forecastLine } from './forecast'
 import { endStepsOf } from './plan'
 import { doesStep, sequencerState, stopRun } from './sequencer'
 
-// Parts of a Sequencer run going on that every screen showing it shares, so the Run panel and the report of the
+// Parts of a Sequencer run going on that every screen showing it shares, so the header and the report of the
 // Sequencer and Tonight tell it the same way: what it expects next, its log, and its Stop, which sends the one command
 // that stops a run wherever it is pressed.
 

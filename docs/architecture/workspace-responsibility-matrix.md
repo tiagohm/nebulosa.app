@@ -63,8 +63,8 @@ Rules of the workspace:
 
 ## Sequencer
 
-- Responsibility: configuring and observing server-run automation.
-- Features: the plans of the [Sequencer](sequencer.md), edited and reported in separate views, and the Run panel that validates, starts, and stops their runs and tells what a run does; the console of a run going on is a view of [Tonight](tonight.md).
+- Responsibility: building the plans of a night and starting their runs.
+- Features: the plans of the [Sequencer](sequencer.md), each built in the tabs of its page header: Targets (the list of its targets beside the chosen one, with its blocks), Night (its start and end, with what a run would do tonight), Settings (the settings of the tools and the policies), and Progress (its frames, the reports of its runs, and their history). The header checks the plan, tells the verdict, and starts a run; a run going on is watched in [Tonight](tonight.md), and stopped from there, from the header, or from the status bar.
 - Registry: the `sequencer` entry of `WORKSPACE_IDS` (`web/src/shell/route.ts`).
 
 ## Tonight

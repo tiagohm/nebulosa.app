@@ -14,12 +14,12 @@ import { StatusBadge } from '../ui/StatusBadge'
 import { Cell, Row, Table } from '../ui/Table'
 import { CampaignLine, targetAim } from './CampaignLine'
 import { remainingOf } from './plan'
-import { RunReport } from './RunPanel'
 import { StopRunButton } from './RunParts'
+import { RunReport } from './RunReport'
 import { acquiredOf, findRun, formatNightDuration, isLive, lastRunOf, resetProgress, runBadge, sequencerState } from './sequencer'
 
 // Progress of a plan of the Sequencer, which a plan that ran opens on, and the report of its runs: first its latest run, or
-// one chosen in the history of the Run panel with the way back to the latest, the one going on with its reading and Stop, or the last one with how long it lasted, why it ended, each target's
+// one chosen in the history beside it with the way back to the latest, the one going on with its reading and Stop, or the last one with how long it lasted, why it ended, each target's
 // outcome and exposure per filter, and its failures, read from the history once the server restarted; then the only
 // place the progress of the blocks shows: for each target, each block as its filter, exposure, and binning, with the
 // frames wanted and acquired (and those rejected, when any was), a bar, and the time of its last frame, totals per
@@ -32,7 +32,7 @@ const BLOCK_TABLE_WIDTH = 600
 
 interface ProgressViewProps {
 	readonly detail: SequencerPlanDetail
-	// Run of the history to report in place of the latest, chosen in the history of the Run panel; absent for the latest.
+	// Run of the history to report in place of the latest, chosen in the history beside it; absent for the latest.
 	readonly runId?: string
 	// Goes back to the report of the latest run.
 	readonly onShowLatest: () => void

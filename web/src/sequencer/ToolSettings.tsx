@@ -68,7 +68,7 @@ interface ToolSettingsProps {
 	readonly filters?: readonly string[]
 	// Camera of the setup: the ranges of its gain and offset and its readout modes, for the frames of the tools.
 	readonly camera: PlanCamera
-	// Ref of the Dither section, which a remedy of the Run panel scrolls into view.
+	// Ref of the Dither section, which a remedy of the checks of the plan scrolls into view.
 	readonly ditherRef: Ref<HTMLDetailsElement>
 	// Name of the active profile, whose forms Copy from profile reads.
 	readonly profileName: string
@@ -417,7 +417,7 @@ function WatchdogCriterion({ label, on, onToggle, children }: { readonly label: 
 }
 
 interface DitherSectionProps extends SectionProps {
-	// Ref of the section, which a remedy of the Run panel scrolls into view.
+	// Ref of the section, which a remedy of the checks of the plan scrolls into view.
 	readonly sectionRef: Ref<HTMLDetailsElement>
 	// Returns the dither of each kind from the forms of the active profile, which choosing a kind takes.
 	readonly ditherVariants: () => Readonly<Record<DitherKind, SequencerDither>>

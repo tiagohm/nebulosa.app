@@ -316,4 +316,9 @@ test('the Sequencer route names the plan it shows, round trip', () => {
 	expect(parseRoute('/sequencer/a%20plan')).toEqual({ workspace: 'sequencer', plan: 'a plan' })
 	expect(routePath({ workspace: 'sequencer', plan: 'a plan' })).toBe('/sequencer/a%20plan')
 	expect(routePath({ workspace: 'sequencer' })).toBe('/sequencer')
+	// The tab of a plan follows it; an unknown one, and a tab without a plan, are left out.
+	expect(parseRoute('/sequencer/p1/night')).toEqual({ workspace: 'sequencer', plan: 'p1', tab: 'night' })
+	expect(parseRoute('/sequencer/p1/bogus')).toEqual({ workspace: 'sequencer', plan: 'p1' })
+	expect(routePath({ workspace: 'sequencer', plan: 'p1', tab: 'progress' })).toBe('/sequencer/p1/progress')
+	expect(routePath({ workspace: 'sequencer', tab: 'progress' })).toBe('/sequencer')
 })

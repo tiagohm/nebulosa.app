@@ -2,7 +2,7 @@ import { proxy } from 'valtio'
 
 // Navigation state of the tab: the destination shown and, within it, the tool, the plan, or the device shown. The URL
 // path is the source of truth, so each tab navigates independently and a reload reopens the same context.
-// Paths are /sky, /sequencer, /sequencer/<plan id>, /tonight, /tonight/<run id>, /images, the Equipment Control page
+// Paths are /sky, /sequencer, /sequencer/<plan id>, /sequencer/<plan id>/<tab>, /tonight, /tonight/<run id>, /images, the Equipment Control page
 // /equipment,
 // /equipment/<device id>, /equipment/<device id>/indi for the INDI properties of the device, and
 // /equipment/<device id>/messages for the messages its INDI driver sent, the tabs of Planner /planner/targets,
@@ -205,11 +205,20 @@ export interface AboutRoute {
 
 // Location within the application: a workspace and, for Tools, the tool shown, the Equipment Control page and its
 // device, the Settings page and its external program, or the About page.
-// Location in the Sequencer workspace: the plan shown, absent for its own choice.
+// Tabs of a plan in the Sequencer, in the order of its page header; also the third path segment of its route.
+export const SEQUENCER_TABS = ['targets', 'night', 'settings', 'progress'] as const
+
+// Identifier of a tab of a plan in the Sequencer.
+export type SequencerTab = (typeof SEQUENCER_TABS)[number]
+
+// Location in the Sequencer workspace: the plan shown, absent for its own choice, and the tab of the plan, absent for
+// the workspace's own choice (its targets, or its progress once it ran).
 export interface SequencerRoute {
 	readonly workspace: 'sequencer'
 	// Id of the plan shown.
 	readonly plan?: string
+	// Tab of the plan shown; only with a plan.
+	readonly tab?: SequencerTab
 }
 
 // Location in Tonight, the console of the night: the Sequencer run it follows when several go on, absent for its own
@@ -309,7 +318,11 @@ export function parseRoute(pathname: string): Route {
 	}
 	if (workspace === 'about') return { workspace }
 	if (!isWorkspaceId(workspace)) return DEFAULT_ROUTE
-	if (workspace === 'sequencer') return first ? { workspace, plan: decodeURIComponent(first) } : { workspace }
+	if (workspace === 'sequencer') {
+		if (!first) return { workspace }
+		const tab = SEQUENCER_TABS.find((each) => each === second)
+		return { workspace, plan: decodeURIComponent(first), ...(tab && { tab }) }
+	}
 	if (workspace === 'tonight') return first ? { workspace, run: decodeURIComponent(first) } : { workspace }
 
 	if (workspace === 'planner' || workspace === 'darkroom') {
@@ -334,7 +347,7 @@ export function routePath(route: Route): string {
 		if (!value) return `/${route.workspace}/${segment}`
 		return `/${route.workspace}/${segment}/${encodeURIComponent(value)}${tool === 'image-stacking' && route.stackingStep ? `/${encodeURIComponent(route.stackingStep)}` : ''}`
 	}
-	if (route.workspace === 'sequencer' && route.plan) return `/sequencer/${encodeURIComponent(route.plan)}`
+	if (route.workspace === 'sequencer' && route.plan) return `/sequencer/${encodeURIComponent(route.plan)}${route.tab ? `/${route.tab}` : ''}`
 	if (route.workspace === 'tonight' && route.run) return `/tonight/${encodeURIComponent(route.run)}`
 	if (route.workspace === 'equipment') return route.device ? `/equipment/${encodeURIComponent(route.device)}${route.view ? `/${route.view}` : ''}` : '/equipment'
 	if (route.workspace === 'settings') {

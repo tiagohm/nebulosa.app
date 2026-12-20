@@ -9,7 +9,7 @@ import { NightTimeline, type TimelineLane } from './NightTimeline'
 import { endStepsOf, overheadTitle, startStepsOf } from './plan'
 import { formatNightDuration, OUTCOME_LABELS, OUTCOME_TONES, sequencerState } from './sequencer'
 
-// The night of a saved plan, as the Run panel of the Sequencer and Tonight show it: what a run of the plan does tonight,
+// The night of a saved plan, as the Night tab of the Sequencer and Tonight show it: what a run of the plan does tonight,
 // in the order it does it, drawn as a timeline and told in words.
 
 export interface PlanNightProps {

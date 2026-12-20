@@ -66,10 +66,16 @@ function record(patch: Partial<SensorCharacterizationRecord> = {}): SensorCharac
 }
 
 test('the figures of a plane read the electronic read noise, the full well, and the linear span', () => {
-	expect(sensorFigures(record())).toEqual([{ plane: 'mono', conversionGain: 0.8, readNoise: 3.05, readNoiseKind: 'sensor', readNoiseDigital: 3.9, bias: 500.4, fullWell: 40000, fullWellObserved: true, dynamicRange: 13.7, darkCurrent: 0.002, darkTemperature: -10.2, linearity: { error: 0.006, from: 0.05, to: 0.9 } }])
+	expect(sensorFigures(record())).toEqual([
+		{ plane: 'mono', conversionGain: 0.8, readNoise: 3.05, readNoiseKind: 'sensor', readNoiseDigital: 3.9, bias: 500.4, fullWell: 40000, fullWellObserved: true, dynamicRange: 13.7, darkCurrent: 0.002, darkCurrentResolved: true, darkTemperature: -10.2, linearity: { error: 0.006, from: 0.05, to: 0.9 } },
+	])
 	// A saturation no frame reached is the bound of the digital range, never an observed full well.
 	const bounded = record({ result: { ...record().result, planes: [{ ...record().result.planes[0], saturation: { signal: 65168, capacity: 49660, index: -1, method: 'digitalRange', confidence: 0.2 } }] } })
 	expect(sensorFigures(bounded)[0]).toMatchObject({ fullWell: 49660, fullWellObserved: false })
+	// A dark signal within its noise gives the bound the toolkit states, three standard errors, never the clamped mean.
+	const unresolved = record({ result: { ...record().result, diagnostics: [{ severity: 'warning', code: 'darkCurrentUnresolved', message: 'Unresolved.', plane: 'mono' }] } })
+	expect(sensorFigures(unresolved)[0].darkCurrent).toBeCloseTo(0.0003, 12)
+	expect(sensorFigures(unresolved)[0].darkCurrentResolved).toBeFalse()
 	const bare = record({ result: { ...record().result, planes: [{ ...record().result.planes[0], gain: undefined, readNoise: { digital: 4, pairCount: 8, deviation: 0 }, saturation: undefined, dynamicRange: undefined, darkCurrent: undefined, linearity: undefined }] } })
 	expect(sensorFigures(bare)).toEqual([{ plane: 'mono', readNoiseKind: 'digital', readNoiseDigital: 4, bias: 500.4, fullWellObserved: false }])
 })
@@ -85,6 +91,7 @@ test('the qualifiers of the figures are said once: a bound full well, the linear
 	expect(sensorFigureNotes([{ ...mono, fullWellObserved: false, readNoiseKind: 'total', linearity: undefined, darkCurrent: undefined }])).toBe(
 		'≤ marks a bound: no frame reached saturation, so the full well is the charge at the limit of the digital range, which the well may fill below. Read noise includes the quantization, which could not be told apart from it.',
 	)
+	expect(sensorFigureNotes([{ ...mono, darkCurrentResolved: false, linearity: undefined }])).toBe('Dark current at ≈ -10.2 °C. A dark current after ≤ is a bound: its signal did not rise above the noise of the darks.')
 	expect(sensorFigureNotes([{ plane: 'mono', readNoiseKind: 'sensor', readNoiseDigital: 1, bias: 1, fullWellObserved: false }])).toBeUndefined()
 })
 
@@ -94,7 +101,7 @@ test('the preflight says what Start measures, with what light and darkness, how 
 		'Start measures Gain 0 · Offset 0 · 1×1 with the flat panel at 255 behind the closed cover: 64 frames, about 10 to 30 min. The result is kept for ASI2600MM.',
 	)
 	expect(sensorPreflight({ points: [zero], shared: 'RAW16 · 1×1', light: 'manual', cover: true, temperature: -10, darkCurrent: true, equipment: 'ASI2600MM', replaces: [{ point: zero, measured: '2026-12-19 21:59' }] })).toBe(
-		'Start cools the sensor to -10.0 °C, then measures Gain 0 · Offset 0 · RAW16 · 1×1 with your light source and the cover for the bias and darks: 70 frames, about 30 to 50 min plus cooling. The result is kept for ASI2600MM, replacing the one measured 2026-12-19 21:59.',
+		'Start cools the sensor to -10.0 °C, then measures Gain 0 · Offset 0 · RAW16 · 1×1 with your light source and the cover for the bias and darks: 76 frames, about 35 to 55 min plus cooling. The result is kept for ASI2600MM, replacing the one measured 2026-12-19 21:59.',
 	)
 	expect(sensorPreflight({ points: [zero], shared: '1×1', light: 'panel', cover: false, darkCurrent: false, replaces: [] })).toBe('Start measures Gain 0 · Offset 0 · 1×1 with the flat panel and your cap for the bias and darks: 64 frames, about 10 to 30 min.')
 	const points = [zero, { gain: 100, offset: 0 }, { gain: 200, offset: 10 }]
@@ -105,10 +112,10 @@ test('the preflight says what Start measures, with what light and darkness, how 
 
 test('the plan lists its frames and lasts longer with each point, and an ended session says what it kept', () => {
 	expect(sensorPlanFrames(false)).toBe(64)
-	expect(sensorPlanFrames(true)).toBe(70)
-	expect(sensorPlanText(true)).toBe('16 bias frames, then 12 flat levels from 5% to 90% of the full scale, each with 2 flats and 2 darks at its exposure; finding the exposure of a level adds a few frames. The dark current adds 2 darks at each of 60, 180, and 300 s.')
+	expect(sensorPlanFrames(true)).toBe(76)
+	expect(sensorPlanText(true)).toBe('16 bias frames, then 12 flat levels from 5% to 90% of the full scale, each with 2 flats and 2 darks at its exposure; finding the exposure of a level adds a few frames. The dark current adds 2 darks at each of 10, 30, 60, 120, 180, and 300 s.')
 	expect(sensorPlanDuration(false, false, 2)).toBe('about 20 to 60 min')
-	expect(sensorPlanDuration(true, true, 3)).toBe('about 1.5 to 2.5 h plus cooling')
+	expect(sensorPlanDuration(true, true, 3)).toBe('about 1.8 to 2.8 h plus cooling')
 	expect(sensorOutcome('completed', 'ASI2600MM', 1, 1)).toStartWith('Kept for ASI2600MM.')
 	expect(sensorOutcome('completed', 'ASI2600MM', 3, 3)).toStartWith('Kept for ASI2600MM at 3 operating points.')
 	expect(sensorOutcome('cancelled', 'ASI2600MM', 0, 2)).toBe('Nothing was kept, and the frames were deleted.')

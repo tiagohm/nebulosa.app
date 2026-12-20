@@ -611,7 +611,12 @@ const FIGURES: readonly Figure[] = [
 	{ label: 'Read noise', unit: 'e⁻', title: 'Noise of a zero-length frame, in electrons when the conversion gain was fitted.', value: (plane) => (plane.readNoise === undefined ? { text: formatFixed(plane.readNoiseDigital, 2), unit: 'ADU' } : { text: formatFixed(plane.readNoise, 2) }) },
 	{ label: 'Full well', unit: 'e⁻', title: 'Charge at saturation; ≤ marks the charge at the limit of the digital range when no frame reached saturation.', value: (plane) => ({ text: plane.fullWell === undefined ? MISSING : `${plane.fullWellObserved ? '' : '≤ '}${formatFixed(plane.fullWell, 0)}` }) },
 	{ label: 'Dynamic range', unit: 'stops', title: 'Full well over read noise, in doublings.', value: (plane) => (plane.dynamicRange === undefined ? undefined : { text: `${plane.fullWellObserved ? '' : '≤ '}${formatFixed(plane.dynamicRange, 1)}` }) },
-	{ label: 'Dark current', unit: 'e⁻/s/px', title: 'Thermal electrons each pixel collects per second, at the temperature of the darks.', value: (plane) => (plane.darkCurrent === undefined ? undefined : { text: formatFixed(plane.darkCurrent, 4) }) },
+	{
+		label: 'Dark current',
+		unit: 'e⁻/s/px',
+		title: 'Thermal electrons each pixel collects per second, at the temperature of the darks; ≤ marks a bound when the dark signal stayed within its noise.',
+		value: (plane) => (plane.darkCurrent === undefined ? undefined : { text: `${plane.darkCurrentResolved === false ? '≤ ' : ''}${formatFixed(plane.darkCurrent, 4)}` }),
+	},
 	{ label: 'Linearity', unit: '%', title: 'Largest departure from a straight response over the levels fitted.', value: (plane) => (plane.linearity === undefined ? undefined : { text: `±${formatFixed(plane.linearity.error * 100, 1)}` }) },
 	{ label: 'Bias', unit: 'ADU', title: 'Mean level of a zero-length frame, the pedestal the offset sets.', value: (plane) => ({ text: formatFixed(plane.bias, 1) }) },
 ]

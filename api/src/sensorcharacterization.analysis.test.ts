@@ -69,7 +69,7 @@ describe('plan', () => {
 		const plan = characterizationPlan(0.000032, false)
 		expect(plan.bias).toEqual({ frames: BIAS_FRAMES, exposure: 0.000032 })
 		expect(plannedFrames(plan)).toBe(16 + 12 * 4)
-		expect(plannedFrames(characterizationPlan(undefined, true))).toBe(16 + 12 * 4 + 6)
+		expect(plannedFrames(characterizationPlan(undefined, true))).toBe(16 + 12 * 4 + 12)
 		expect(characterizationPlan(0, false).bias.exposure).toBe(0.001)
 	})
 

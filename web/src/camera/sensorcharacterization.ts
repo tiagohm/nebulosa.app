@@ -133,17 +133,26 @@ export interface SensorPlaneFigures {
 	readonly fullWellObserved: boolean
 	// Dynamic range in stops, from the full well and the read noise.
 	readonly dynamicRange?: number
-	// Dark current, e⁻/s/px, and the temperature it was measured at.
+	// Dark current, e⁻/s/px: the measured one or, when its signal did not rise above the noise of the darks, the bound the
+	// toolkit states; and the temperature it was measured at.
 	readonly darkCurrent?: number
+	// Whether the dark current was resolved, false for the bound; present with darkCurrent.
+	readonly darkCurrentResolved?: boolean
 	readonly darkTemperature?: number
 	// Largest relative departure from a linear response over the points fitted, as a fraction, and the span of signal they
 	// cover as fractions of the saturation signal.
 	readonly linearity?: { readonly error: number; readonly from: number; readonly to: number }
 }
 
+// Standard errors of its slope the toolkit's darkCurrentUnresolved diagnostic requires of a dark current; an unresolved one
+// is shown as this many standard errors, the bound that diagnostic states.
+const DARK_CURRENT_BOUND_SIGMA = 3
+
 // Returns what a card shows of each plane of a result.
 export function sensorFigures(record: Pick<SensorCharacterizationRecord, 'result'>): SensorPlaneFigures[] {
 	return record.result.planes.map((plane) => {
+		const unresolved = record.result.diagnostics.some((diagnostic) => diagnostic.code === 'darkCurrentUnresolved' && diagnostic.plane === plane.plane)
+		const darkCurrent = plane.darkCurrent && (unresolved ? DARK_CURRENT_BOUND_SIGMA * plane.darkCurrent.meanStandardError : plane.darkCurrent.mean)
 		const conversionGain = plane.gain?.conversion
 		const readNoise = plane.readNoise.sensorElectrons ?? plane.readNoise.totalElectrons
 		const saturation = plane.saturation?.signal
@@ -159,7 +168,7 @@ export function sensorFigures(record: Pick<SensorCharacterizationRecord, 'result
 			...(plane.saturation?.capacity !== undefined && { fullWell: plane.saturation.capacity }),
 			fullWellObserved: plane.saturation !== undefined && plane.saturation.method !== 'digitalRange',
 			...(plane.dynamicRange && { dynamicRange: plane.dynamicRange.practical.stops }),
-			...(plane.darkCurrent && { darkCurrent: plane.darkCurrent.mean }),
+			...(darkCurrent !== undefined && { darkCurrent, darkCurrentResolved: !unresolved }),
 			...(plane.darkCurrent?.temperature !== undefined && { darkTemperature: plane.darkCurrent.temperature }),
 			...(linearity && { linearity }),
 		}
@@ -204,7 +213,7 @@ export function operatingPointText(record: Pick<SensorCharacterizationRecord, 'g
 // Plan of a session as the server takes it (api/src/sensorcharacterization.plan.ts), which the panel describes before
 // Start: the bias frames, the flat levels and their span as fractions of the full scale, the flats and the darks at the
 // exposure of each level, and the exposures of the long darks of the dark current, in seconds, with the frames of each.
-const SENSOR_PLAN = { bias: 16, levels: 12, range: [0.05, 0.9], flatsPerLevel: 2, darksPerLevel: 2, darkCurrentExposures: [60, 180, 300], darkCurrentFrames: 2 } as const
+const SENSOR_PLAN = { bias: 16, levels: 12, range: [0.05, 0.9], flatsPerLevel: 2, darksPerLevel: 2, darkCurrentExposures: [10, 30, 60, 120, 180, 300], darkCurrentFrames: 2 } as const
 
 // Returns the frames a session plans: the bias, then the flats and darks of every level, and the long darks of the dark
 // current when asked; the searched flat frames it discards are left out.
@@ -214,15 +223,15 @@ export function sensorPlanFrames(darkCurrent: boolean) {
 }
 
 // Returns how long a session of `points` operating points (at least one) takes in words, such as "about 10 to 30 min":
-// each point takes 10 to 30 minutes, 30 to 50 with the darks of the dark current, said in hours once it passes an hour,
+// each point takes 10 to 30 minutes, 35 to 55 with the darks of the dark current, said in hours once it passes an hour,
 // plus the time a cooled camera takes to reach its temperature, which depends on the camera and the night.
 export function sensorPlanDuration(darkCurrent: boolean, cooling: boolean, points: number = 1) {
-	const [low, high] = darkCurrent ? [30 * points, 50 * points] : [10 * points, 30 * points]
+	const [low, high] = darkCurrent ? [35 * points, 55 * points] : [10 * points, 30 * points]
 	const span = low >= 60 ? `about ${formatFixed(low / 60, 1)} to ${formatFixed(high / 60, 1)} h` : `about ${low} to ${high} min`
 	return `${span}${cooling ? ' plus cooling' : ''}`
 }
 
-// Most operating points one session measures: each takes 10 to 50 minutes, so more belong to another session.
+// Most operating points one session measures: each takes 10 to 55 minutes, so more belong to another session.
 export const SENSOR_MAXIMUM_POINTS = 8
 
 // Returns a gain and offset in words, such as "Gain 100 · Offset 50".
@@ -363,7 +372,7 @@ export function byOperatingPoint(a: Pick<SensorCharacterizationRecord, 'gain' | 
 
 // Returns the qualifiers of the figures of a result in sentences, said once under them so each value stays a number and
 // its unit: the bound of a full well no frame reached, the span of signal the linearity covers, the temperature of the
-// dark current, and a read noise that is not the electronic one; undefined when none applies.
+// dark current and its bound when unresolved, and a read noise that is not the electronic one; undefined when none applies.
 export function sensorFigureNotes(planes: readonly SensorPlaneFigures[]) {
 	const notes: string[] = []
 	if (planes.some((plane) => plane.fullWell !== undefined && !plane.fullWellObserved)) notes.push('≤ marks a bound: no frame reached saturation, so the full well is the charge at the limit of the digital range, which the well may fill below.')
@@ -371,6 +380,7 @@ export function sensorFigureNotes(planes: readonly SensorPlaneFigures[]) {
 	if (spans.length > 0) notes.push(`Linearity is measured from ${formatPercent(Math.min(...spans.map((span) => span.from)))} to ${formatPercent(Math.max(...spans.map((span) => span.to)))} of saturation.`)
 	const dark = planes.find((plane) => plane.darkCurrent !== undefined && plane.darkTemperature !== undefined)?.darkTemperature
 	if (dark !== undefined) notes.push(`Dark current at ≈ ${formatTemperature(dark)}.`)
+	if (planes.some((plane) => plane.darkCurrentResolved === false)) notes.push('A dark current after ≤ is a bound: its signal did not rise above the noise of the darks.')
 	if (planes.some((plane) => plane.readNoiseKind === 'total')) notes.push('Read noise includes the quantization, which could not be told apart from it.')
 	if (planes.some((plane) => plane.readNoiseKind === 'digital')) notes.push('Read noise is in ADU where the conversion gain could not be fitted.')
 	return notes.length > 0 ? notes.join(' ') : undefined

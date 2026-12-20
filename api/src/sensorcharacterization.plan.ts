@@ -4,7 +4,7 @@ import type { FlatExposureObservation } from 'nebulosa/src/imaging/analysis/flat
 // is measured from, the policy of the API rather than of the toolkit, whose characterizeSensor only analyzes. Bias pairs at
 // the shortest exposure give the pedestal and the read noise; flat pairs at levels spaced geometrically from a few percent
 // to most of the full scale give the photon transfer curve, the conversion gain, and the saturation, each with a pair of
-// darks at its exposure; darks of several long exposures give the dark current when asked. The geometric spacing samples
+// darks at its exposure; darks of six exposures up to five minutes give the dark current when asked. The geometric spacing samples
 // the low levels, where the read noise dominates the variance, as densely as the high ones. The exposure of a level is
 // predicted by a fit through the origin of the signals already observed above the bias over their exposures, the sensor
 // being linear there; the Flat Wizard's estimate is not used, since it keeps the exposure of the latest frame whenever
@@ -21,8 +21,10 @@ export const FLAT_LEVEL_RANGE: readonly [number, number] = [0.05, 0.9]
 export const FRAMES_PER_LEVEL = 2
 export const DARKS_PER_LEVEL = 2
 
-// Exposures of the darks that give the dark current, in seconds, and the frames of each.
-export const DARK_CURRENT_EXPOSURES: readonly number[] = [60, 180, 300]
+// Exposures of the darks that give the dark current, in seconds, and the frames of each: the six exposure times EMVA 1288
+// asks for, below which the toolkit warns, denser at the short end so the fit of their slope keeps the leverage of the
+// extremes for 23 minutes of darks.
+export const DARK_CURRENT_EXPOSURES: readonly number[] = [10, 30, 60, 120, 180, 300]
 export const DARK_CURRENT_FRAMES = 2
 
 // Relative distance from its target, of the signal above the bias, within which a flat frame is accepted for its level:

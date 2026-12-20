@@ -148,7 +148,7 @@ function wide(label: string): TableColumn {
 export function CalibrationLibrary() {
 	const runtime = useSnapshot(calibrationLibraryRuntime)
 	const route = useSnapshot(routeState).route
-	const linked = route.workspace === 'tools' ? route.group : undefined
+	const linked = route.workspace === 'darkroom' ? route.group : undefined
 	const [section, setSection] = useState<LibrarySection>('library')
 	const [kind, setKind] = useState<KindFilter>('all')
 	const [cameraId, setCameraId] = useState('')
@@ -201,13 +201,13 @@ export function CalibrationLibrary() {
 
 	function selectGroup(groupId: string) {
 		select({ type: 'group', groupId })
-		navigate(routeState, { workspace: 'tools', tool: 'calibration-library', group: groupId })
+		navigate(routeState, { workspace: 'darkroom', tool: 'calibration-library', group: groupId })
 	}
 
 	// Forgets what was deleted, here or elsewhere, and the link to its group.
 	function deselect() {
 		setSelection(undefined)
-		if (linked !== undefined) navigate(routeState, { workspace: 'tools', tool: 'calibration-library' })
+		if (linked !== undefined) navigate(routeState, { workspace: 'darkroom', tool: 'calibration-library' })
 	}
 
 	// Every camera of the inventory, and any other camera the library records something against.
@@ -236,7 +236,7 @@ export function CalibrationLibrary() {
 	)
 
 	return (
-		<WorkspaceLayout workspace="tools" title="Calibration Library" actions={actions} panelState={panelState} panel={panel ? { title: 'Details', content: panel } : undefined} filters={{ content: filters }}>
+		<WorkspaceLayout workspace="darkroom" title="Calibration Library" actions={actions} panelState={panelState} panel={panel ? { title: 'Details', content: panel } : undefined} filters={{ content: filters }}>
 			<div className="flex h-full flex-col gap-3 overflow-y-auto bg-base-000 p-3">
 				{runtime.errors.refresh && <Notice error>{formatSentence(runtime.errors.refresh)}</Notice>}
 				<SegmentedControl className="self-start" options={LIBRARY_SECTIONS} value={section} format={(option) => SECTION_LABELS[option]} onChange={change(setSection)} />

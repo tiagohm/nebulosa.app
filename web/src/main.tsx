@@ -61,6 +61,7 @@ import { handleQuadIndexEvent, quadIndexesState, refreshQuadIndexes } from './se
 import { collapsibleSections } from './shell/collapsible'
 import { commandPalette, commandPaletteEntry } from './shell/commands'
 import { nightMode, nightModeEntry, watchNightMode } from './shell/nightmode'
+import { railEntry, railState } from './shell/rail'
 import { routeState, watchHistory } from './shell/route'
 import { screenWakeLock, screenWakeLockEntry, watchScreenWakeLock } from './shell/wakelock'
 import { invalidateSkyMapPalette } from './sky/palette'
@@ -214,6 +215,7 @@ const stops = [
 		screenWakeLockEntry(screenWakeLock),
 		nightModeEntry(nightMode),
 		commandPaletteEntry(commandPalette),
+		railEntry(railState),
 	]),
 	watchNightMode(nightMode, () => {
 		invalidateSkyMapPalette()

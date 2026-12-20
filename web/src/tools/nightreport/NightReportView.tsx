@@ -38,7 +38,7 @@ import { adjacentNights, counted, darknessSeconds, earlierRange, fetchNight, fet
 
 // Shows a night, or the tool's own choice (the latest).
 function showNight(night: string | undefined) {
-	navigate(routeState, { workspace: 'tools', tool: 'night-report', ...(night !== undefined && { night }) })
+	navigate(routeState, { workspace: 'darkroom', tool: 'night-report', ...(night !== undefined && { night }) })
 }
 
 // Returns the message of a failed request.
@@ -65,7 +65,7 @@ export function NightReportView() {
 	const [reading, setReading] = useState(false)
 	const timeZone = site?.timeZone
 	const list = listed && listed.zone === timeZone ? listed : undefined
-	const requested = route.workspace === 'tools' ? route.night : undefined
+	const requested = route.workspace === 'darkroom' ? route.night : undefined
 	const night = requested ?? list?.nights[0]?.night
 
 	useEffect(() => {
@@ -110,7 +110,7 @@ export function NightReportView() {
 	)
 
 	return (
-		<WorkspaceLayout workspace="tools" title="Night Report">
+		<WorkspaceLayout workspace="darkroom" title="Night Report">
 			<div className="h-full overflow-y-auto bg-base-000 lg:overflow-hidden">
 				{!site ? (
 					<EmptyState
@@ -385,7 +385,7 @@ function TargetName({ group }: { readonly group: NightGroup }) {
 
 	return (
 		<>
-			<LinkButton className="text-left" title="Open the campaign" onClick={() => navigate(routeState, { workspace: 'tools', tool: 'campaigns', campaign: campaignId })}>
+			<LinkButton className="text-left" title="Open the campaign" onClick={() => navigate(routeState, { workspace: 'darkroom', tool: 'campaigns', campaign: campaignId })}>
 				{group.target}
 			</LinkButton>
 			<span className="ml-1.5 text-ink-300">campaign</span>

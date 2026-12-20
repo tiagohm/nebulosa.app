@@ -4,7 +4,7 @@ Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 A campaign is a field of the sky an operator accumulates integration on over as many nights as it takes: its center and an optional orientation, the camera that images it, the optics its field is computed from, and goals of accepted hours per filter. It answers how much a field has, through which filters, over which nights, and at what pace.
 
-It is `CampaignService` and `CampaignStore` (`api/src/campaigns.ts`), with the pure membership rule in `api/src/campaigns.match.ts`. In the web, it is the Campaigns tool of Tools (`web/src/tools/campaigns/`) over the mirror of `web/src/campaigns/campaigns.ts`.
+It is `CampaignService` and `CampaignStore` (`api/src/campaigns.ts`), with the pure membership rule in `api/src/campaigns.match.ts`. In the web, it is the Campaigns tab of Darkroom (`web/src/tools/campaigns/`) over the mirror of `web/src/campaigns/campaigns.ts`.
 
 ## Purpose
 

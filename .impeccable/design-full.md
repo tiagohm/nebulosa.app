@@ -191,7 +191,7 @@ components:
         height: '49px'
     navigation-rail:
         backgroundColor: '{colors.base-000}'
-        width: '56px'
+        width: '182px'
     status-bar:
         backgroundColor: '{colors.base-000}'
         typography: '{typography.caption}'
@@ -405,9 +405,11 @@ The bell's Float panel reads like a toast stack you can scroll: rows share the t
 
 ### Navigation
 
-- **Top bar:** Deep Night, logo and wordmark, the Management menu, then the observing site, connection indicator, notifications, settings, and profile on the right.
-- **Navigation rail:** Deep Night, one stacked icon and caption per workspace in Zodiacal Gray, Horizon Haze on hover; the active one is Ember Wash with an Ember Clay icon, a semibold caption, and a 3.5 px Ember Clay bar on its left edge. The About button is anchored at the bottom.
-- **Status bar:** Deep Night, caption text in Moonlight, 24.5 px tall and 35 px below 640 px so a thumb can press it, every control pressed across its full height. Device chips and running operations are fitted to the room available, overflow counted on a details button. A chip's reading stays Moonlight while it is merely present; Aurora Green is kept for a good state (Tracking, Guiding), Vega Blue for a device that moves or is busy (Slewing, Moving, Exposing) and for a running operation, and Antares Red for a device of the setup that is not connected, which always says so in words. A warning, such as a mount reporting another site than the profile's, is an Arcturus Amber icon and count beside the failures, both opening the details. In the room the chips leave, after the clock, the object selected in the Sky is a Moonlight target icon and name that opens its place now and its actions in a Float panel above it.
+- **Top bar:** Deep Night, logo and wordmark on the left, the command palette in the centre as a Twilight Ash field that reads "Go to…" with its shortcut (an icon below 1024 px), then the observing site, connection indicator, wake lock, red mode, notifications, settings, and profile on the right.
+- **Navigation rail:** Deep Night, the destinations in the groups of a night (Plan, Prepare, Observe, Review, then Tools after a line). Expanded, 182 px, the default from 1280 px: each destination is its 17.5 px icon and its name on one 33.25 px row, under the uppercase Label of its group. Collapsed, 70 px, the default below 1280 px and the only form below 1024 px: its icon over its name in caption size, the groups parted by a Faint Meridian line. Idle items are Zodiacal Gray, Horizon Haze on hover; the active one is Ember Wash with Ember Clay icon and name, the name in medium weight, and a 3.5 px Ember Clay bar on its left edge. A destination that asks for attention carries a 7 px dot in its signal colour on its icon, with the words in its tooltip. The control of its width and the About button are anchored at the bottom.
+- **Bottom navigation:** on a phone held upright, in place of the rail: a 42 px Deep Night bar under the status bar with four destinations and More, each an icon over its name in caption size, Zodiacal Gray, Ember Clay for the one shown; More opens a Float sheet above the bar that lists the others.
+- **Page header:** one row: the Title of the destination, its underlined tabs when it has them (the one shown underlined in Ember Clay), the context controls, and the actions, of which at most one is a primary button.
+- **Status bar:** Deep Night, caption text in Moonlight, 24.5 px tall, every control pressed across its full height. A Sequencer run leads it as a pill with a Graticule border. The device chips follow in the groups of the Equipment Setup, a Faint Meridian hairline before each group; from 1280 px a chip is a short word in Inter and Zodiacal Gray before its reading in JetBrains Mono (Cam 18.0°C, Mount Tracking), and below it an icon and the reading. Device chips and running operations are fitted to the room available, overflow counted on a details button; on a phone the bar is a strip with no chip, and the details list them. A chip's reading stays Moonlight while it is merely present; Aurora Green is kept for a good state (Tracking, Guiding), Vega Blue for a device that moves or is busy (Slewing, Moving, Exposing) and for a running operation, and Antares Red for a device of the setup that is not connected, which always says so in words. A warning, such as a mount reporting another site than the profile's, is an Arcturus Amber icon and count beside the failures, both opening the details. In the room the chips leave, after the clock, the object selected in the Sky is a Moonlight target icon and name that opens its place now and its actions in a Float panel above it.
 
 ### Collapsible Section and Data Rows (signature)
 

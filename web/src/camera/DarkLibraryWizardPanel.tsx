@@ -246,7 +246,7 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 				]
 			: [
 					{ id: 'run', icon: 'play', label: session ? 'Start Again' : 'Start', primary: true, disabled: startBlocker !== undefined || pending || device === undefined, reason: startBlocker && panelActionReason(startBlocker), onClick: start },
-					...(followUp ? [{ id: 'calibrationLibrary', icon: 'archive', label: 'Open Calibration Library', onClick: () => navigate(routeState, { workspace: 'tools', tool: 'calibration-library' }) } as const] : []),
+					...(followUp ? [{ id: 'calibrationLibrary', icon: 'archive', label: 'Open Calibration Library', onClick: () => navigate(routeState, { workspace: 'darkroom', tool: 'calibration-library' }) } as const] : []),
 				]
 
 	return (

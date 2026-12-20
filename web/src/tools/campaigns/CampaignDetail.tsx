@@ -236,7 +236,7 @@ function NightsSection({ campaign, progress, timeZone, onShowNight }: NightsSect
 			{project && (
 				<p className="m-0 flex flex-wrap items-center gap-x-2 text-sm leading-5 text-ink-300">
 					<span>{stacked ? 'Every night is in its Image Stacking project.' : `${project.unstacked.length} ${project.unstacked.length === 1 ? 'night is' : 'nights are'} not in its Image Stacking project yet.`}</span>
-					<LinkButton onClick={() => navigate(routeState, { workspace: 'tools', tool: 'image-stacking', project: project.projectId })}>Open the project</LinkButton>
+					<LinkButton onClick={() => navigate(routeState, { workspace: 'darkroom', tool: 'image-stacking', project: project.projectId })}>Open the project</LinkButton>
 				</p>
 			)}
 			{stacking && <StackDialog campaign={campaign} progress={progress} timeZone={timeZone} onClose={() => setStacking(false)} />}
@@ -310,7 +310,7 @@ function StackDialog({ campaign, progress, timeZone, onClose }: StackDialogProps
 		try {
 			const { projectId, job } = await stackCampaign(campaign.id, [...chosen], timeZone)
 			if (job) reviewStackingImport(imageStackingRuntime, job)
-			navigate(routeState, { workspace: 'tools', tool: 'image-stacking', project: projectId })
+			navigate(routeState, { workspace: 'darkroom', tool: 'image-stacking', project: projectId })
 		} catch (failure) {
 			setError(failure instanceof Error ? failure.message : String(failure))
 			setPending(false)

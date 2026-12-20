@@ -1,6 +1,6 @@
 import type { LiveStackingSession, MeridianFlipMonitor, MountRemoteServer, OperationRecord, SafetyArm, SequencerRunSnapshot } from 'api'
 import { cn } from 'cn'
-import { type Ref, useState } from 'react'
+import { useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { autoFocusRuntime } from '../../camera/autofocus'
 import { captureRuntime } from '../../camera/capture'
@@ -23,7 +23,6 @@ import { mountPointingRuntime } from '../../mountpointing/mountpointing'
 import { notificationsState } from '../../notifications/notifications'
 import { operationsState } from '../../operations'
 import { profileState } from '../../profile/profile'
-import { runActivity } from '../../sequencer/sequencer'
 import { meridianFlipHeadline, meridianFlipStatusText } from '../../tools/meridianflip/meridianflip'
 import { connectEndpoints, listenersStatusText, MOUNT_REMOTE_PROTOCOL_LABELS } from '../../tools/mountremotecontrol/listeners'
 import { safetyHeadline } from '../../tools/safety/safety'
@@ -32,7 +31,7 @@ import { type StatusTone as BadgeTone, TONE_TEXT } from '../../ui/StatusBadge'
 import { useNow } from '../../useNow'
 import { navigate, routeState } from '../route'
 import { abortOperation, type OperationAbortStores } from './abort'
-import { type BarOperation, type ChipValue, operationInterruption, type ScopedDevice, serverLinkLabel, type StatusTone } from './selectors'
+import { type BarOperation, type ChipValue, operationInterruption, runPill, type ScopedDevice, serverLinkLabel, type StatusTone } from './selectors'
 
 // Items of the status bar, as small as they can be: the server link is an icon alone while it is online and says its
 // state otherwise, each chip an icon and a short reading, its name and full reading in its title, its icon red while it
@@ -57,8 +56,12 @@ export const TONE_CLASSES: Readonly<Record<StatusTone, string>> = {
 // badges, but a running one busy in Vega Blue, as the chips and operations are.
 export const BAR_BADGE_TEXT: Readonly<Record<BadgeTone, string>> = { ...TONE_TEXT, active: TONE_CLASSES.active }
 
-// Classes shared by the chips: the separator and the spacing.
-const CHIP_CLASS = 'flex flex-none items-center gap-1 border-l border-line-100 pl-3'
+// Classes shared by the chips.
+const CHIP_CLASS = 'relative flex flex-none items-center gap-1'
+
+// Classes of a chip that opens a group: a hairline in the middle of the gap before it, which takes no room of its own,
+// so a chip is as wide whether or not it opens its group.
+const LEADER_CLASS = "after:absolute after:inset-y-0 after:-left-2 after:w-px after:bg-line-100 after:content-['']"
 
 // Classes that extend the area a control of the bar is pressed in across the whole height of the bar, at any of its
 // heights, without changing how it looks; the bar clips what goes past its edges.
@@ -111,21 +114,16 @@ export function useOperationAbortable() {
 	return (operation: OperationRecord) => operationInterruption(operation, { link, control, captures, guiding, autoFocus, tppa, ipolar, darv, flatWizard, matchedFlats, darkLibraryWizard, sensorCharacterization, targetCentering, mountPointing, domeSlaving }) !== undefined
 }
 
-interface ServerLinkItemProps {
-	// Element of the item, measured by the bar.
-	readonly ref?: Ref<HTMLSpanElement>
-}
-
 // Link of the tab to the application server: a green server icon while the event socket is open, and otherwise a red
 // one followed by the state in words, since everything else the bar shows is then only the last state known. The
 // connection itself is managed by the top bar.
-export function ServerLinkItem({ ref }: ServerLinkItemProps) {
+export function ServerLinkItem() {
 	const { server } = useSnapshot(notificationsState)
 	const text = serverLinkLabel(server)
 	const online = server === 'online'
 
 	return (
-		<span ref={ref} title={online ? text : `${text}: the bar shows the last state known`} className={cn('flex flex-none items-center gap-1', online ? 'text-success' : 'text-danger')}>
+		<span title={online ? text : `${text}: the bar shows the last state known`} className={cn('flex flex-none items-center gap-1', online ? 'text-success' : 'text-danger')}>
 			<Icon name="server" className="size-3.5" />
 			{!online && <span>{text}</span>}
 		</span>
@@ -139,6 +137,11 @@ interface StatusChipProps {
 	readonly badge?: IconName
 	// Name of the chip, such as "Mount", read through its title.
 	readonly label: string
+	// Short word of the chip shown before its reading, such as "Cam", in place of the icon; absent where the bar has no
+	// room for words, which shows the icon alone.
+	readonly word?: string
+	// Whether the chip opens a group of the bar, drawn with a hairline before it.
+	readonly leading?: boolean
 	// Name of the device of the Equipment Setup, read through its title.
 	readonly name?: string
 	// Reading of the chip.
@@ -150,13 +153,16 @@ interface StatusChipProps {
 	readonly measure?: boolean
 }
 
-// Icon and short reading of a device, a button opening it in Equipment Control. The icon is red while the chip shows a
-// failure, which is all a disconnected device shows.
-export function StatusChip({ icon, badge, label, name, value, device, measure }: StatusChipProps) {
+// Short reading of a device, a button opening it in Equipment Control: its word and its reading where the bar has room
+// for words, else its icon and its reading. The icon is always shown, in red, while the chip shows a failure, which is
+// all a disconnected device shows.
+export function StatusChip({ icon, badge, label, word, leading = false, name, value, device, measure }: StatusChipProps) {
 	const title = `${label}${name ? ` ${name}` : ''}: ${value.title}`
+	const failed = value.tone === 'error'
 	const content = (
 		<>
-			<Icon name={icon} badge={badge} className={cn('size-3.5', value.tone === 'error' ? TONE_CLASSES.error : 'text-ink-300')} />
+			{(!word || failed) && <Icon name={icon} badge={badge} className={cn('size-3.5', failed ? TONE_CLASSES.error : 'text-ink-300')} />}
+			{word && <span className={cn('font-sans', failed ? TONE_CLASSES.error : 'text-ink-300')}>{word}</span>}
 			{value.text && <span className={cn('max-w-44 truncate', TONE_CLASSES[value.tone])}>{value.text}</span>}
 		</>
 	)
@@ -170,7 +176,7 @@ export function StatusChip({ icon, badge, label, name, value, device, measure }:
 	}
 
 	return (
-		<button type="button" title={`${title} · Open in Equipment Control`} onClick={() => navigate(routeState, device ? { workspace: 'equipment', device: device.id } : { workspace: 'equipment' })} className={cn(CHIP_CLASS, BUTTON_CLASS)}>
+		<button type="button" title={`${title} · Open in Equipment Control`} onClick={() => navigate(routeState, device ? { workspace: 'equipment', device: device.id } : { workspace: 'equipment' })} className={cn(CHIP_CLASS, BUTTON_CLASS, leading && LEADER_CLASS)}>
 			{content}
 		</button>
 	)
@@ -234,28 +240,16 @@ interface SequencerItemProps {
 	readonly runs: readonly SequencerRunSnapshot[]
 }
 
-// Tone and words of each activity of a run, the most urgent first.
-const SEQUENCER_ACTIVITIES = [
-	['stopping', 'warning', 'Stopping'],
-	['ending', 'warning', 'Ending'],
-	['running', 'active', 'Running'],
-	['waiting', 'neutral', 'Waiting'],
-] as const
-
-// Runs of the Sequencer while any goes on: its icon, how many, and the most urgent of what they do (stopping, ending,
-// running, waiting), with the frames of the block a single run takes and its step in the title, opening the workspace on its
-// plan.
-export function SequencerItem({ runs }: SequencerItemProps) {
-	const activities = new Set(runs.map(runActivity))
-	const [, tone, label] = SEQUENCER_ACTIVITIES.find(([activity]) => activities.has(activity)) ?? SEQUENCER_ACTIVITIES[2]
-	const block = runs.length === 1 ? runs[0].block : undefined
-	const text = runs.length === 1 ? (block ? `${label} · ${block.acquired}/${block.count}` : label) : `${runs.length} runs · ${label}`
-	const title = runs.length === 1 ? `Sequencer: ${runs[0].planName}${runs[0].step ? ` · ${runs[0].step.description}` : ''}` : `Sequencer: ${runs.map((run) => run.planName).join(', ')}`
+// Runs of the Sequencer while any goes on, a pill that leads the bar: for a single run, its target and the block it takes
+// (runPill), with its plan and its step in the title, opening the Sequencer on its plan, where the run is followed and
+// stopped; for several, how many and what they do.
+export function RunPillItem({ runs }: SequencerItemProps) {
+	const { text, title, tone } = runPill(runs)
 
 	return (
-		<button type="button" data-fixed title={`${title} · Open the Sequencer`} onClick={() => navigate(routeState, { workspace: 'sequencer', ...(runs.length === 1 && { plan: runs[0].planId }) })} className={cn('flex flex-none items-center gap-1', BUTTON_CLASS)}>
-			<Icon name="sequencer" className="size-3.5 text-ink-300" />
-			<span className={cn('tabular-nums', BAR_BADGE_TEXT[tone])}>{text}</span>
+		<button type="button" title={`${title} · Open the Sequencer`} onClick={() => navigate(routeState, { workspace: 'sequencer', ...(runs.length === 1 && { plan: runs[0].planId }) })} className={cn('flex min-w-0 flex-none items-center gap-1 rounded-full border border-line-200 px-2', BUTTON_CLASS)}>
+			<Icon name="sequencer" className="size-3.5 flex-none text-ink-300" />
+			<span className={cn('max-w-72 truncate tabular-nums max-sm:max-w-44', BAR_BADGE_TEXT[tone])}>{text}</span>
 		</button>
 	)
 }

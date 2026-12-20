@@ -13,7 +13,7 @@ Its night is the one definition of an observing night that the planning tools sh
 
 ## Relations
 
-- Hosted by the Tools workspace.
+- Hosted by Planner, as its Weather tab.
 - Reads the hourly weather of Open-Meteo and the seeing and transparency of 7Timer! ASTRO, two free public services, through the shared remote cache, each apart so one failing leaves the other.
 - Computes nights through the fast [Ephemeris Chain](ephemeris-chain.md): the kernels of the [SPICE Kernel Library](spice-kernel-library.md) when they cover the night, else the theories, with the almanac convention of the [Sun Inspector](sun-inspector.md).
 - Its nights are read in process by the [Observing Planner](observing-planner.md), [Meteor Showers](meteor-showers.md), and the [Jupiter](jupiter-observing-planner.md), [Saturn](saturn-observing-planner.md), and [Planet](planet-observing-planner.md) Observing Planners, by the Tonight view of [Artificial Satellites](artificial-satellites.md), and by the [Night Report](night-report.md), which draws a past night against its Sun; Meteor Showers also reads its forecast.

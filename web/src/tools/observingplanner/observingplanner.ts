@@ -33,7 +33,7 @@ import { proxy } from 'valtio'
 import { aborted, type ApiFetch, ApiResponseError, browserFetch, fetchJson, jsonInit, responseError } from '../../http'
 import type { SiteLocation } from '../../location/site'
 import { zonedWallTime } from '../../location/zone'
-import { navigate, type RouteState, routeState } from '../../shell/route'
+import { navigate, type RouteState, routeState, shownTool } from '../../shell/route'
 import { type SkyClock, skyClock } from '../../sky/clock'
 import { showCoordinateInSky, type SkyImageState, skyImageState } from '../../sky/footprint'
 import { createRequestGuard } from '../../sky/selection'
@@ -858,13 +858,13 @@ export function newPlanDocument(name: string, location: SiteLocation, observingS
 // Opens a plan in the tool.
 export function openPlan(state: ObservingPlannerState, id: string | undefined, route: RouteState = routeState, history: Pick<History, 'pushState'> = window.history) {
 	state.section = 'plan'
-	navigate(route, { workspace: 'tools', tool: 'observing-planner', plan: id }, history)
+	navigate(route, { workspace: 'planner', tool: 'observing-planner', plan: id }, history)
 }
 
 // Opens the tool with a target the Sky asked to add to a plan; nothing is added until the operator chooses the plan.
 export function addToObservingPlanner(target: NamedTarget, state: ObservingPlannerState = observingPlannerState, route: RouteState = routeState, history: Pick<History, 'pushState'> = window.history) {
 	state.pendingTarget = { target: plain(target.target), name: target.name }
-	navigate(route, { workspace: 'tools', tool: 'observing-planner', plan: route.route.workspace === 'tools' && route.route.tool === 'observing-planner' ? route.route.plan : undefined }, history)
+	navigate(route, { workspace: 'planner', tool: 'observing-planner', plan: route.route.workspace === 'planner' && shownTool(route.route) === 'observing-planner' ? route.route.plan : undefined }, history)
 }
 
 // Places the Sky changes when a target is shown, replaced in tests.

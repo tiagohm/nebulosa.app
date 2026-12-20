@@ -3,7 +3,7 @@ import { useSnapshot } from 'valtio'
 import { useRoleDevice } from '../equipment/useEquipment'
 import { useActiveSite } from '../location/useLocation'
 import { activeProfile, activeSetup, profileState } from '../profile/profile'
-import { navigate, openWorkspace, redirect, routeState, type ToolId } from '../shell/route'
+import { isToolsRoute, navigate, openWorkspace, redirect, routeState, shownTool, type ToolId, toolRoute } from '../shell/route'
 import { EmptyState, WorkspaceLayout } from '../shell/WorkspaceLayout'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
@@ -21,6 +21,8 @@ import { safetyHeadline } from './safety/safety'
 import { useSafetySetup } from './safety/useSafety'
 import { catalogGroups, TOOL_DEFINITIONS, type ToolDefinition, toolStatus } from './tools'
 
+// The destinations that show standalone tools. Planner and Darkroom show the tool their tab names, whose header lists
+// the tabs (WorkspaceLayout).
 // Tools workspace: the catalog of standalone tools, grouped in the order of a night and narrowed by a filter, and the
 // view of the tool the URL names. A card names its tool and
 // shows one word only by exception (readiness.ts): planned, blocked by the active profile, or running on the server.
@@ -33,6 +35,25 @@ const APP_TITLE = 'Nebulosa'
 // What the catalog remembers for the tab while a tool or another workspace is shown, never persisted: how far it was
 // scrolled, in CSS pixels.
 const catalogMemory: { scrollTop: number } = { scrollTop: 0 }
+
+// Planner or Darkroom: the view of the tool the tab of the route names, the first tab when it names none. The page is
+// named after the tool shown, so tabs and history tell them apart.
+export function TabbedWorkspace() {
+	const { route } = useSnapshot(routeState)
+	const tool = isToolsRoute(route) ? shownTool(route) : undefined
+	const definition = tool && TOOL_DEFINITIONS[tool]
+	const View = definition?.view
+	const label = definition?.label
+
+	useEffect(() => {
+		if (label) document.title = `${label} · ${APP_TITLE}`
+		return () => {
+			document.title = APP_TITLE
+		}
+	}, [label])
+
+	return View ? <View /> : null
+}
 
 // Tools workspace.
 export function ToolsWorkspace() {
@@ -100,7 +121,7 @@ function ToolsCatalog() {
 
 	// Opens the only openable tool the filter leaves on Enter.
 	function handleFilterKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-		if (e.key === 'Enter' && openable.length === 1) navigate(routeState, { workspace: 'tools', tool: openable[0] })
+		if (e.key === 'Enter' && openable.length === 1) navigate(routeState, toolRoute(openable[0]))
 	}
 
 	// Clears the filter and keeps the focus in it, so the next query can be typed at once.
@@ -201,7 +222,7 @@ function ToolCard({ tool, planned, readiness }: ToolCardProps) {
 			data-tool-card={tool.id}
 			disabled={planned}
 			title={planned ? `${tool.description} ${readiness?.reason ?? ''}`.trim() : tool.description}
-			onClick={() => navigate(routeState, { workspace: 'tools', tool: tool.id })}
+			onClick={() => navigate(routeState, toolRoute(tool.id))}
 			className="flex items-start gap-3 rounded-md max-sm:items-center border border-line-100 bg-base-000 p-3 text-left text-inherit transition-colors duration-150 not-disabled:cursor-pointer not-disabled:hover:border-line-200 not-disabled:active:border-line-200 not-disabled:active:bg-base-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default motion-reduce:transition-none"
 		>
 			<span className="flex size-9 flex-none items-center justify-center rounded-sm bg-base-200 text-ink-200">

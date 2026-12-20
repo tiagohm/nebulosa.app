@@ -191,7 +191,7 @@ components:
         height: '49px'
     navigation-rail:
         backgroundColor: '{colors.base-000}'
-        width: '56px'
+        width: '182px'
     status-bar:
         backgroundColor: '{colors.base-000}'
         typography: '{typography.caption}'

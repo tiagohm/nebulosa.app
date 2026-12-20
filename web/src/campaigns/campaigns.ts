@@ -409,7 +409,7 @@ export const campaignHandoff = proxy<CampaignHandoff>({})
 // saves it there.
 export function openNewCampaign(document: CampaignDraft, state: CampaignHandoff = campaignHandoff, route: RouteState = routeState, history: Pick<History, 'pushState'> = window.history) {
 	state.pending = { document, at: Date.now() }
-	navigate(route, { workspace: 'tools', tool: 'campaigns' }, history)
+	navigate(route, { workspace: 'darkroom', tool: 'campaigns' }, history)
 }
 
 // Takes the new campaign handed to the Campaigns tool, if any, so it opens once.

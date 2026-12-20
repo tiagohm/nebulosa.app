@@ -6,16 +6,16 @@ Where each feature lives in the UI, and the registry that declares it.
 
 - Each feature has one owner screen, where it is configured and commanded. The commands that start, change, or stop an operation exist only there and, as Abort, in the status bar.
 - The state of a feature may be shown on the screen of any moment that needs it, read-only, as a view that links to the owner, never as a second editor. A view holds no state of its own and fetches nothing the tab does not already mirror; the only commands it may repeat are the Stop of a Sequencer run and the Abort of an operation, the same ones the status bar sends.
-- A feature's owner is the screen of the moment of the night it is used in (planning, preparing the rig, observing, reviewing), not of the resource it needs. Images and Tools below predate this rule and still place their features by resource (a camera tab, a document, nothing); a new feature follows the rule.
+- A feature's owner is the screen of the moment of the night it is used in (planning, preparing the rig, observing, reviewing), not of the resource it needs. The destinations of the rail are grouped by those moments: Plan (Sky, Planner, Sequencer), Prepare (Equipment), Observe (Images), Review (Darkroom), then Tools. Images and Tools below predate this rule and still place some of their features by resource (a camera tab, a document, nothing); a new feature follows the rule.
 - Workspaces share services, not interfaces.
 - A registry entry without an implementation is planned: listed with its reason, never selectable or openable, and no placeholder panel is created.
 - Selecting a workspace, mode, tool, tab, or profile never starts, stops, or redirects an operation.
-- The URL path is the source of truth for navigation (`web/src/shell/route.ts`); the workspaces of the navigation rail are the entries of `WORKSPACE_IDS`.
+- The URL path is the source of truth for navigation (`web/src/shell/route.ts`); the destinations of the navigation rail are the entries of `WORKSPACE_IDS`, and a tool is only reached under the destination that owns it.
 
 ## Shell
 
 - Responsibility: what every workspace shares, always mounted while navigating.
-- Features: the Connections, Equipment Setup, and Profiles modals (modals of the shell, not routes), the observing site menu ([Observing Sites and Time Zones](observing-sites-and-time-zones.md)), the notification bell ([Notifications](notifications.md)), and the status bar, the only global status surface ([UI Structure](ui-and-layout.md)).
+- Features: the Connections, Equipment Setup, and Profiles modals (modals of the shell, not routes, opened from the connection indicator, the profile menu, and the header of Equipment), the observing site menu ([Observing Sites and Time Zones](observing-sites-and-time-zones.md)), the notification bell ([Notifications](notifications.md)), and the status bar, the only global status surface ([UI Structure](ui-and-layout.md)).
 - Registry: `WORKSPACES` (`web/src/shell/workspaces.ts`).
 
 ## Images
@@ -43,23 +43,35 @@ Rules of the workspace:
 - Features: the planetarium, search with favorites, the time bar, and mount center and follow ([Sky Map](sky-map.md)); the panel views Object Inspector (with the inspectors of the [Sun](sun-inspector.md), the [Moon](moon-inspector.md), artificial satellites, and the mount), Observer, Display, and Framing ([Framing](framing.md)).
 - Registry: `SkyPanelView` (`web/src/sky/sky.ts`).
 
+## Planner
+
+- Responsibility: choosing what to shoot and when, before the night.
+- Features, each a tab of its page header: Targets ([Observing Planner](observing-planner.md)), Framing ([Framing](framing.md)), and Weather ([Astro Weather](astro-weather.md)).
+- Registry: the `planner` entry of `WORKSPACE_TABS` (`web/src/shell/route.ts`), over `TOOL_DEFINITIONS`.
+
+## Darkroom
+
+- Responsibility: everything after the shutter closes.
+- Features, each a tab of its page header: Nights ([Night Report](night-report.md)), [Campaigns](campaigns.md), Calibration ([Calibration Library](calibration-library.md)), and Stacking ([Image Stacking](image-stacking.md)).
+- Registry: the `darkroom` entry of `WORKSPACE_TABS` (`web/src/shell/route.ts`), over `TOOL_DEFINITIONS`.
+
 ## Tools
 
-- Responsibility: standalone utilities that need no camera or document ([Tools Integration](tools-integration.md)).
-- Features: [Calculator](calculator.md), [Astronomical Time Converter](astronomical-time-converter.md), [Solar Eclipse Map](solar-eclipse-map.md), [Lunar Eclipse Map](lunar-eclipse-map.md), [Close Approaches](close-approaches.md), [Minor Body Finder](minor-body-finder.md), [Orbital Mechanics Explorer](orbital-mechanics-explorer.md), [Astro Weather](astro-weather.md), [Meridian Flip](meridian-flip.md), [Observing Planner](observing-planner.md), [Framing](framing.md), [Jupiter Observing Planner](jupiter-observing-planner.md), [Saturn Observing Planner](saturn-observing-planner.md), [Planet Observing Planner](planet-observing-planner.md), [Planetary Events](planetary-events.md), [Meteor Showers](meteor-showers.md), [Artificial Satellites](artificial-satellites.md), [Night Report](night-report.md), [Campaigns](campaigns.md), [Calibration Library](calibration-library.md), [Image Stacking](image-stacking.md), [Mount Remote Control](mount-remote-control.md), Mount Pointing Model ([Mount Pointing Model](mount-pointing-model.md)), [Observatory Cameras](observatory-cameras.md), [SPICE Kernel Library](spice-kernel-library.md); Alpaca Server planned.
-- Registry: `TOOL_DEFINITIONS` (`web/src/tools/tools.ts`).
+- Responsibility: standalone utilities that need no camera or document and that no other destination owns ([Tools Integration](tools-integration.md)).
+- Features: [Calculator](calculator.md), [Astronomical Time Converter](astronomical-time-converter.md), [Solar Eclipse Map](solar-eclipse-map.md), [Lunar Eclipse Map](lunar-eclipse-map.md), [Close Approaches](close-approaches.md), [Minor Body Finder](minor-body-finder.md), [Orbital Mechanics Explorer](orbital-mechanics-explorer.md), [Meridian Flip](meridian-flip.md), [Safety](safety.md), [Jupiter Observing Planner](jupiter-observing-planner.md), [Saturn Observing Planner](saturn-observing-planner.md), [Planet Observing Planner](planet-observing-planner.md), [Planetary Events](planetary-events.md), [Meteor Showers](meteor-showers.md), [Artificial Satellites](artificial-satellites.md), [Mount Remote Control](mount-remote-control.md), Mount Pointing Model ([Mount Pointing Model](mount-pointing-model.md)), [Observatory Cameras](observatory-cameras.md), [SPICE Kernel Library](spice-kernel-library.md); Alpaca Server planned.
+- Registry: `TOOL_DEFINITIONS` and `TOOL_GROUPS` (`web/src/tools/tools.ts`).
 
 ## Sequencer
 
 - Responsibility: configuring and observing server-run automation.
 - Features: the plans of the [Sequencer](sequencer.md), edited and followed in separate views, and the Run panel that validates, starts, monitors, and stops their runs.
-- Registry: the `sequencer` entry of `WORKSPACE_IDS` (`web/src/shell/route.ts`), whose rail label is Plans.
+- Registry: the `sequencer` entry of `WORKSPACE_IDS` (`web/src/shell/route.ts`).
 
-## Equipment Control
+## Equipment
 
-- Responsibility: manual control of every device of the profile's open connections, a page opened from the Management menu ([Equipment Control](equipment-control.md)).
+- Responsibility: preparing the rig: manual control of every device of the profile's open connections ([Equipment Control](equipment-control.md)), with the ways to the Equipment Setup and Connections in its header.
 - Features: the controls of each managed device type, among them [Camera Cooling](camera-cooling.md), the [INDI Properties](indi-properties.md) of every device the INDI server reports, managed or not, and the [INDI Messages](indi-messages.md) of its drivers.
-- Registry: `CONTROLS` (`web/src/equipment-control/DeviceDetail.tsx`).
+- Registry: the `equipment` entry of `WORKSPACE_IDS`, and `CONTROLS` (`web/src/equipment-control/DeviceDetail.tsx`).
 
 ## Settings
 

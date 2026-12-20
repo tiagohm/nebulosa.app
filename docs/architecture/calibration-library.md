@@ -14,7 +14,7 @@ The library is that single owner: every feature that calibrates frames takes its
 
 ## Relations
 
-- Hosted by the Tools workspace; frames and masters open in Images.
+- Hosted by Darkroom, as its Calibration tab; frames and masters open in Images.
 - Frames come from the [Dark Library Wizard](dark-library-wizard.md) and the [Flat Wizard](flat-wizard.md), which publish what they acquire and may ask for masters when their session ends, and from directories and files an operator imports.
 - Every frame and master is recorded against the equipment of its camera ([Equipment Identity](equipment-identity.md)), the one its device resolved to in a wizard or the one the operator declares on import, never taken from a header.
 - [Image Stacking](image-stacking.md), [Live Stacking](live-stacking.md), [Guiding](guiding.md), and [iPolar](ipolar.md) calibrate their frames with masters chosen from the library.

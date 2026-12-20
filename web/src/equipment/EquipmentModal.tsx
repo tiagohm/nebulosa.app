@@ -1,5 +1,5 @@
 import { cn } from 'cn'
-import { type KeyboardEvent, type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { connectAll, connectionState, profileConnections, serverOf } from '../connection/connection'
 import { formatList } from '../format'
@@ -7,7 +7,7 @@ import { activeProfile, activeSetup, profileState } from '../profile/profile'
 import { Button } from '../ui/Button'
 import { ConfirmButton } from '../ui/ConfirmButton'
 import { Modal, ModalActions } from '../ui/Modal'
-import { moveIndex } from '../ui/navigation'
+import { TabStrip } from '../ui/TabStrip'
 import { deviceState, type EquipmentTab, roleDevice, switchSetup, summaryKey } from './equipment'
 import { EquipmentDevices } from './EquipmentDevices'
 import { EquipmentInventory } from './EquipmentInventory'
@@ -139,7 +139,7 @@ export function EquipmentModal() {
 	function connectionCallout() {
 		if (used.length === 0)
 			return (
-				<ConnectionCallout text={tab === 'inventory' ? 'This profile uses no connection, so none of its devices can be linked. Choose the servers whose devices it uses in Management → Connections.' : 'This profile uses no connection. Choose the servers whose devices it uses in Management → Connections.'}>
+				<ConnectionCallout text={tab === 'inventory' ? 'This profile uses no connection, so none of its devices can be linked. Choose the servers whose devices it uses in Connections.' : 'This profile uses no connection. Choose the servers whose devices it uses in Connections.'}>
 					<Button data-autofocus onClick={openConnections}>
 						Open Connections
 					</Button>
@@ -220,59 +220,6 @@ export function EquipmentModal() {
 				</ModalActions>
 			</Modal>
 		</Modal>
-	)
-}
-
-interface TabStripProps {
-	// Tabs in display order.
-	readonly tabs: readonly EquipmentTab[]
-	// Tab shown.
-	readonly value: EquipmentTab
-	// Label of a tab.
-	readonly format: (value: EquipmentTab) => ReactNode
-	// Shows a tab.
-	readonly onChange: (value: EquipmentTab) => void
-}
-
-// Underlined tabs of the modal, one stop of the Tab order on the tab shown; the arrow keys, Home, and End move to and
-// show another one. A strip wider than the modal scrolls by itself, so the modal never scrolls sideways.
-function TabStrip({ tabs, value, format, onChange }: TabStripProps) {
-	const buttons = useRef<(HTMLButtonElement | null)[]>([])
-
-	// Shows and focuses the tab a navigation key moves to.
-	function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-		const next = moveIndex(index, tabs.length, event.key)
-		if (next === undefined) return
-		event.preventDefault()
-		buttons.current[next]?.focus()
-		onChange(tabs[next])
-	}
-
-	return (
-		<div className="flex flex-none overflow-x-auto shadow-[inset_0_-1px_0_var(--color-line-100)] [scrollbar-width:none] sm:gap-1">
-			{tabs.map((tab, index) => {
-				const active = tab === value
-
-				return (
-					<button
-						key={tab}
-						ref={(button) => {
-							buttons.current[index] = button
-						}}
-						type="button"
-						tabIndex={active ? 0 : -1}
-						onClick={() => onChange(tab)}
-						onKeyDown={(event) => handleKeyDown(event, index)}
-						className={cn(
-							'flex h-9 flex-none cursor-pointer items-center border-0 border-b-2 border-solid bg-transparent px-2.5 text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-3',
-							active ? 'border-accent text-ink-100' : 'border-transparent text-ink-300 hover:text-ink-100',
-						)}
-					>
-						{format(tab)}
-					</button>
-				)
-			})}
-		</div>
 	)
 }
 

@@ -6,6 +6,10 @@ import { useCallback, useSyncExternalStore } from 'react'
 // Media query of Tailwind's lg breakpoint (64rem), above which the contextual panel is a docked column.
 export const WIDE_SCREEN = '(min-width: 64rem)'
 
+// Media query of Tailwind's xl breakpoint (80rem), above which the navigation rail has room for the names of its
+// destinations beside their icons, and the status bar for a word on each chip.
+export const ROOMY_SCREEN = '(min-width: 80rem)'
+
 // Media query below Tailwind's sm breakpoint (40rem), a phone held upright, where a toolbar keeps one row by moving its
 // less used controls into a menu.
 export const NARROW_SCREEN = '(width < 40rem)'

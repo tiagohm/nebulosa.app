@@ -4,7 +4,7 @@ Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 The Night Report tells what each night of imaging gave: the frames and integration of each target and filter, how sharp and how starry they were over the night against its dark hours, and how the runs of the Sequencer spent their time and what failed.
 
-It is `NightReportService` (`api/src/nightreport.ts`). In the web, it is the Night Report tool of Tools (`web/src/tools/nightreport/`).
+It is `NightReportService` (`api/src/nightreport.ts`). In the web, it is the Nights tab of Darkroom (`web/src/tools/nightreport/`).
 
 ## Purpose
 

@@ -71,7 +71,7 @@ export function FramingView() {
 	const { framings: saved, loaded } = useSnapshot(framingsState)
 	const panel = useWorkspacePanel('tools')
 	const [error, setError] = useState<string>()
-	const selectedId = (route.workspace === 'tools' && route.framing) || EQUIPMENT_FRAMING_ID
+	const selectedId = (route.workspace === 'planner' && route.framing) || EQUIPMENT_FRAMING_ID
 	const selected = framings.find((framing) => framing.id === selectedId) ?? framings[0]
 	const editable = !isSetupFraming(selected.id)
 	const setupCampaigns = useSetupCampaigns()
@@ -125,7 +125,7 @@ export function FramingView() {
 	)
 
 	return (
-		<WorkspaceLayout workspace="tools" title="Framing" actions={actions} panelState={panel} panel={{ title: selected.name, aside: editable ? <SaveStatus id={selected.id} /> : undefined, content: <FramingEditor key={selected.id} framing={selected} /> }}>
+		<WorkspaceLayout workspace="planner" title="Framing" actions={actions} panelState={panel} panel={{ title: selected.name, aside: editable ? <SaveStatus id={selected.id} /> : undefined, content: <FramingEditor key={selected.id} framing={selected} /> }}>
 			<div className="h-full overflow-y-auto bg-base-000">
 				<div className="mx-auto flex max-w-7xl flex-col gap-4 p-4">
 					{error && <Notice error>{formatSentence(error)}</Notice>}

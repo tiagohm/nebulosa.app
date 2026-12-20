@@ -202,7 +202,7 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 					...(followUp
 						? [
 								{ id: 'darkFlats', icon: 'darkLibrary', label: 'Prepare Matching Dark Flats (fills the Dark Library Wizard with the exposures of these flats; nothing moves until it is started)', onClick: prepareDarkFlats } as const,
-								{ id: 'calibrationLibrary', icon: 'archive', label: 'Open Calibration Library', onClick: () => navigate(routeState, { workspace: 'tools', tool: 'calibration-library' }) } as const,
+								{ id: 'calibrationLibrary', icon: 'archive', label: 'Open Calibration Library', onClick: () => navigate(routeState, { workspace: 'darkroom', tool: 'calibration-library' }) } as const,
 							]
 						: []),
 				]

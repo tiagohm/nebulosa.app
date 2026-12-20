@@ -1,7 +1,7 @@
 import type { NotificationTarget } from 'api'
 import { cameraTabKey } from '../images/cameratabs'
 import { type ImagesState, selectImage, selectImageTool } from '../images/images'
-import { navigate, type RouteState } from '../shell/route'
+import { navigate, type RouteState, toolRoute } from '../shell/route'
 
 // Opens the context of a notification: the camera tab and tool of a session, a device in Equipment Control, or a plan in
 // the Sequencer. The target is resolved against what the tab shows now, so a context that is gone (a camera disconnected,
@@ -47,7 +47,7 @@ export function openNotificationTarget(target: NotificationTarget | undefined, c
 	if (!targetAvailable(target, { documents: context.images.documents, devices: context.devices })) return false
 
 	if (target.kind === 'tool') {
-		navigate(context.route, { workspace: 'tools', tool: target.tool, group: target.group, campaign: target.campaign }, context.history)
+		navigate(context.route, toolRoute(target.tool, { group: target.group, campaign: target.campaign }), context.history)
 	} else if (target.kind === 'sequencer') {
 		navigate(context.route, { workspace: 'sequencer', plan: target.planId }, context.history)
 	} else if (target.kind === 'cameraTool') {

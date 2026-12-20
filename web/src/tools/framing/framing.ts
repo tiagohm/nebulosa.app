@@ -208,8 +208,8 @@ export function skySelectionCenter(selection: Pick<SkySelection, 'ref' | 'name' 
 export function openFramingAt({ center, name, reference }: FramingCenter, state: FramingPreviewState = framingPreviewState, route: RouteState = routeState, history: Pick<History, 'pushState'> = window.history) {
 	setPreviewCenter(state, center, name)
 	if (reference) setPreviewReference(state, reference)
-	const framing = route.lastTools?.tool === 'framing' ? route.lastTools.framing : undefined
-	navigate(route, { workspace: 'tools', tool: 'framing', ...(framing && { framing }) }, history)
+	const framing = route.lastPlaces.planner?.tool === 'framing' ? route.lastPlaces.planner.framing : undefined
+	navigate(route, { workspace: 'planner', tool: 'framing', ...(framing && { framing }) }, history)
 }
 
 // Returns the document of a new framing named name in a colour, without rotation: the Main Telescope and Main Camera of the
@@ -235,5 +235,5 @@ export function newFramingName(names: readonly string[]) {
 
 // Shows a framing in the tool, or the Equipment Setup's.
 export function showFraming(id: string, route: RouteState = routeState, history: Pick<History, 'pushState'> = window.history) {
-	navigate(route, { workspace: 'tools', tool: 'framing', framing: id === EQUIPMENT_FRAMING_ID ? undefined : id }, history)
+	navigate(route, { workspace: 'planner', tool: 'framing', framing: id === EQUIPMENT_FRAMING_ID ? undefined : id }, history)
 }

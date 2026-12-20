@@ -174,10 +174,10 @@ test('a capture aims at the center and orientation of a campaign of its camera t
 
 test('a new campaign handed to the Campaigns tool opens once', () => {
 	const state: CampaignHandoff = {}
-	const route = { route: { workspace: 'sky' } } as RouteState
+	const route: RouteState = { route: { workspace: 'sky' }, lastPlaces: {} }
 	const history = { pushState: () => {} }
 	openNewCampaign(newCampaignDraft('M42', 'camera', OPTICS, CENTER), state, route, history)
-	expect(route.route).toEqual({ workspace: 'tools', tool: 'campaigns' })
+	expect(route.route).toEqual({ workspace: 'darkroom', tool: 'campaigns' })
 	expect(takeCampaignHandoff(state)).toMatchObject({ name: 'M42', cameraId: 'camera' })
 	expect(takeCampaignHandoff(state)).toBeUndefined()
 })

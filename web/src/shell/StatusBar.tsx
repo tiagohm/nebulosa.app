@@ -30,6 +30,7 @@ import {
 	type BarOperation,
 	barOperations,
 	CHIP_ROLES,
+	CHIP_WORDS,
 	type ChipRole,
 	type ChipValue,
 	chipShown,
@@ -37,24 +38,27 @@ import {
 	fitClocks,
 	fitItems,
 	fitOperations,
+	groupLeaders,
 	MOUNT_MOTION_ID,
 	mountAbortTarget,
 	mountChip,
 	mountMotionRunning,
 	mountMoving,
 	type ScopedDevice,
-	scopedDeviceErrors,
 	scopedRunningOperations,
-	scopedWarnings,
 	SKY_SELECTION_ID,
 } from './statusbar/selectors'
 import { SkySelectionItem } from './statusbar/SkySelectionItem'
 import { StatusDetails } from './statusbar/StatusDetailsPanel'
-import { EphemerisOfflineItem, LiveStackingItem, MeridianFlipItem, MountRemoteItem, OperationItem, SafetyItem, SequencerItem, ServerLinkItem, StatusChip, useOperationAbortable } from './statusbar/StatusItems'
+import { EphemerisOfflineItem, LiveStackingItem, MeridianFlipItem, MountRemoteItem, OperationItem, RunPillItem, SafetyItem, ServerLinkItem, StatusChip, useOperationAbortable } from './statusbar/StatusItems'
+import { useEquipmentAlerts } from './statusbar/useEquipmentAlerts'
+import { NARROW_SCREEN, ROOMY_SCREEN, useMediaQuery } from './useMediaQuery'
 
 // Compact bar at the bottom of the window, visible from every workspace, showing everything the active profile has in
-// as little room as it can: the tab's link to the application server, a chip per device of the Equipment Setup's
-// roles, the safety monitor and the weather station included, the device operations running on the profile's server
+// as little room as it can: the tab's link to the application server, the pill of the Sequencer runs while any goes on, a
+// chip per device of the Equipment Setup's roles, the safety monitor and the weather station included, in the groups of
+// the setup (imaging, mount and guiding, observatory) parted by a hairline, each with a short word before its reading
+// from 1280 px and its icon alone below, the device operations running on the profile's server
 // connection, guiding with its state among them, each with its Abort, Safety while it arms the
 // profile's safety monitor, the Meridian Flip Monitor of the profile's mount while it is enabled, the Mount Remote Control listeners of that mount while one runs, the
 // Live Stacking sessions of the profile's connection, which hold no device,
@@ -68,11 +72,13 @@ import { EphemerisOfflineItem, LiveStackingItem, MeridianFlipItem, MountRemoteIt
 // it, and it interrupts that operation alone; a motion of the mount of the profile that no operation holds has one too.
 // In the room all of that leaves, the bar shows the real-time clock the profile asks for, which opens the Astronomical
 // Time Converter, then the object selected in the Sky, which opens its place and actions; neither ever takes room from
-// anything else, and the clock is never the Sky simulation clock. Below 640 px the bar
-// is taller, so its controls can be pressed with a thumb.
+// anything else, and the clock is never the Sky simulation clock. On a phone held upright
+// the bar is a strip over the bottom navigation: the server link, the run pill or else the first operation with its
+// Abort, Safety, the failures, the warnings, and the details button, which counts and lists everything else, the device
+// chips included.
 
-// Gap between the items of the bar, in CSS pixels (gap-3).
-const ITEM_GAP = 12
+// Gap between the items of the bar, in CSS pixels (gap-4).
+const ITEM_GAP = 14
 
 // Horizontal padding of the bar, in CSS pixels (px-4 on each side).
 const BAR_PADDING = 32
@@ -105,6 +111,8 @@ interface BarChip {
 	readonly badge?: IconName
 	// Name of the chip.
 	readonly label: string
+	// Short word of the chip, shown before its reading where the bar has room for words.
+	readonly word: string
 	// Name of the device the Equipment Setup assigns to the role.
 	readonly name: string
 	// Reading of the chip.
@@ -118,7 +126,7 @@ interface BarChip {
 // Status bar of the application.
 export function StatusBar() {
 	const footerRef = useRef<HTMLElement>(null)
-	const serverRef = useRef<HTMLSpanElement>(null)
+	const leadRef = useRef<HTMLSpanElement>(null)
 	const groupRef = useRef<HTMLSpanElement>(null)
 	const measureRef = useRef<HTMLDivElement>(null)
 	const [fitted, setFitted] = useState<FittedBar>()
@@ -140,6 +148,9 @@ export function StatusBar() {
 	const remoteControl = useSnapshot(mountRemoteControlState)
 	const ephemerisOffline = useSnapshot(spiceKernelsState).snapshot?.offline === true
 	const sequencerRuns = activeRuns(useSnapshot(sequencerState))
+	// A phone held upright shows a strip; from 1280 px the chips have room for a word.
+	const narrow = useMediaQuery(NARROW_SCREEN)
+	const roomy = useMediaQuery(ROOMY_SCREEN)
 	const abortable = useOperationAbortable()
 	const devices = useWatchedDevices()
 	const closed = useClosedEquipment()
@@ -166,8 +177,7 @@ export function StatusBar() {
 	const stackings = Object.values(liveStacking.sessions).filter((candidate) => serverIds.includes(candidate.connectionId))
 	const capture = activeCapture(captures.sessions, mainCamera)
 	const session = activeGuiding(guiding.sessions, roleDevice(setup, 'GUIDE_CAMERA', devices))
-	const errors = scopedDeviceErrors({ serverIds, devices, control })
-	const warnings = scopedWarnings({ serverIds, mount, mountState, observer })
+	const { errors, warnings } = useEquipmentAlerts()
 	const selected = useSnapshot(skyState).selection !== undefined
 	const abort = mountAbortTarget({ link, serverIds, watched: control.watched, mount, state: mountState, operations: running })
 	const online = link === 'online'
@@ -189,6 +199,7 @@ export function StatusBar() {
 			icon: roleIcon(role),
 			badge: roleBadge(role),
 			label: roleDefinition(role).label,
+			word: CHIP_WORDS[role],
 			name: equipmentOf(equipment, setup[role]?.equipmentId)?.name ?? device?.name ?? '',
 			value: { ...value, moving },
 			active: (role === 'GUIDE_CAMERA' && !!session) || (role === 'MAIN_CAMERA' && !!capture),
@@ -235,34 +246,42 @@ export function StatusBar() {
 		const widths = new Map(Array.from(measure.children, (child) => [(child as HTMLElement).dataset.chip, (child as HTMLElement).offsetWidth]))
 		const fixed = Array.from(group.querySelectorAll<HTMLElement>('[data-fixed]'))
 		const groupWidth = GROUP_INSET + fixed.reduce((sum, element) => sum + element.offsetWidth, 0) + ITEM_GAP * Math.max(0, fixed.length - 1)
-		const room = footer.clientWidth - BAR_PADDING - (serverRef.current?.offsetWidth ?? 0) - ITEM_GAP - groupWidth
-		const shown = fitOperations(
-			operations.map(({ id }) => ({ id, width: widths.get(id) ?? 0 })),
-			room,
-			ITEM_GAP,
-		)
+		const room = footer.clientWidth - BAR_PADDING - (leadRef.current?.offsetWidth ?? 0) - ITEM_GAP - groupWidth
+		// The strip of a phone shows the run pill, or else the first operation, and no chip: the details list the others.
+		const shown =
+			narrow && sequencerRuns.length > 0
+				? { visible: new Set<string>(), width: 0 }
+				: fitOperations(
+						operations.map(({ id }) => ({ id, width: widths.get(id) ?? 0 })),
+						room,
+						ITEM_GAP,
+					)
 		const items = chips.map((chip) => ({ id: chip.id, failed: chip.value.tone === 'error', moving: chip.value.moving, active: chip.active, width: widths.get(chip.id) ?? 0 }))
 		const left = room - shown.width
-		const next = fitItems(items, left, ITEM_GAP, operations.length - shown.visible.size)
+		const next = narrow ? { visible: new Set<string>(), hidden: chips.length + operations.length - shown.visible.size } : fitItems(items, left, ITEM_GAP, operations.length - shown.visible.size)
 		setFitted((current) => (current && current.hidden === next.hidden && sameIds(current.chips, next.visible) && sameIds(current.operations, shown.visible) ? current : { chips: next.visible, operations: shown.visible, hidden: next.hidden }))
-		const clocks = fitClocks(
-			[...readings, ...(zoneShown ? [CLOCK_ZONE_ID] : []), ...(selected ? [SKY_SELECTION_ID] : [])].map((id) => ({ id, width: widths.get(id) ?? 0 })),
-			items,
-			next,
-			left,
-			ITEM_GAP,
-		)
+		const clocks = narrow
+			? new Set<string>()
+			: fitClocks(
+					[...readings, ...(zoneShown ? [CLOCK_ZONE_ID] : []), ...(selected ? [SKY_SELECTION_ID] : [])].map((id) => ({ id, width: widths.get(id) ?? 0 })),
+					items,
+					next,
+					left,
+					ITEM_GAP,
+				)
 		setFittedClocks((current) => (current && sameIds(current, clocks) ? current : clocks))
 	})
 
 	const hidden = fitted?.hidden ?? 0
+	const shownChips = chips.filter((chip) => !fitted || fitted.chips.has(chip.id))
+	const leaders = groupLeaders(shownChips.map((chip) => chip.id))
 
 	return (
-		<footer ref={footerRef} className="relative flex h-7 flex-none items-center gap-3 overflow-clip border-t border-line-100 bg-base-000 px-4 font-mono text-xs leading-4 whitespace-nowrap text-ink-200">
+		<footer ref={footerRef} className="relative flex h-7 flex-none items-center gap-4 overflow-clip border-t border-line-100 bg-base-000 px-4 font-mono text-xs leading-4 whitespace-nowrap text-ink-200">
 			<div ref={measureRef} className="pointer-events-none invisible absolute top-0 left-0 flex">
 				{chips.map((chip) => (
 					<span key={chip.id} data-chip={chip.id} className="flex">
-						<StatusChip icon={chip.icon} badge={chip.badge} label={chip.label} name={chip.name} value={chip.value} measure />
+						<StatusChip icon={chip.icon} badge={chip.badge} label={chip.label} word={roomy ? chip.word : undefined} name={chip.name} value={chip.value} measure />
 					</span>
 				))}
 				{operations.map((operation) => (
@@ -282,21 +301,21 @@ export function StatusBar() {
 					<SkySelectionItem measure />
 				</span>
 			</div>
-			<ServerLinkItem ref={serverRef} />
-			{chips.map((chip) => (!fitted || fitted.chips.has(chip.id)) && <StatusChip key={chip.id} icon={chip.icon} badge={chip.badge} label={chip.label} name={chip.name} value={chip.value} device={chip.device} />)}
-			<span ref={groupRef} className="ml-auto flex min-w-0 items-center gap-3 border-l border-line-100 pl-3">
+			<span ref={leadRef} className="flex flex-none items-center gap-4">
+				<ServerLinkItem />
+				{sequencerRuns.length > 0 && <RunPillItem runs={sequencerRuns} />}
+			</span>
+			{!narrow && shownChips.map((chip) => <StatusChip key={chip.id} icon={chip.icon} badge={chip.badge} label={chip.label} word={roomy ? chip.word : undefined} leading={leaders.has(chip.id)} name={chip.name} value={chip.value} device={chip.device} />)}
+			<span ref={groupRef} className="ml-auto flex min-w-0 items-center gap-4 border-l border-line-100 pl-3">
 				{operations.map((operation) => (!fitted || fitted.operations.has(operation.id)) && <OperationItem key={operation.id} operation={operation} online={online} />)}
 				{fittedClocks?.has(SKY_SELECTION_ID) && <SkySelectionItem />}
 				{readings.map((reading) => fittedClocks?.has(reading) && <AstronomicalClockChip key={reading} reading={reading} timeZone={timeZone} showSeconds={clock.showSeconds} hasSite={observer !== undefined} />)}
 				{fittedClocks?.has(CLOCK_ZONE_ID) && <ClockZoneChip timeZone={timeZone} />}
-				{sequencerRuns.length > 0 && <SequencerItem runs={sequencerRuns} />}
 				{arm && <SafetyItem arm={arm} unsafe={unsafeSources} />}
-				{monitor && <MeridianFlipItem monitor={monitor} name={mount?.name} executor={executor} />}
-				{listeners.length > 0 && <MountRemoteItem servers={listeners} name={mount?.name} />}
-				{stackings.map((stacking) => (
-					<LiveStackingItem key={stacking.sessionId} session={stacking} />
-				))}
-				{ephemerisOffline && <EphemerisOfflineItem />}
+				{!narrow && monitor && <MeridianFlipItem monitor={monitor} name={mount?.name} executor={executor} />}
+				{!narrow && listeners.length > 0 && <MountRemoteItem servers={listeners} name={mount?.name} />}
+				{!narrow && stackings.map((stacking) => <LiveStackingItem key={stacking.sessionId} session={stacking} />)}
+				{!narrow && ephemerisOffline && <EphemerisOfflineItem />}
 				<StatusDetails hidden={hidden} errors={errors} warnings={warnings} />
 			</span>
 		</footer>

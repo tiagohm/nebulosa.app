@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { TOOL_IDS } from '../shell/route'
+import { TOOL_IDS, type ToolId, toolRoute, WORKSPACE_TABS } from '../shell/route'
 import { catalogGroups, matchesTool, RUNNING_GROUP_LABEL, TOOL_DEFINITIONS, TOOL_GROUPS, toolStatus } from './tools'
 
 describe('registry', () => {
@@ -55,9 +55,12 @@ describe('registry', () => {
 		expect(new Set(icons).size).toBe(icons.length)
 	})
 
-	test('puts every tool in exactly one group', () => {
-		const grouped = TOOL_GROUPS.flatMap((group) => group.tools)
-		expect(grouped.toSorted()).toEqual([...TOOL_IDS].toSorted())
+	test('puts every tool in exactly one group of the catalog, or in the tabs of the destination that owns it', () => {
+		const grouped: ToolId[] = TOOL_GROUPS.flatMap((group) => group.tools)
+		const tabbed: ToolId[] = Object.values(WORKSPACE_TABS).flatMap((tabs) => tabs.map((tab) => tab.tool))
+		expect([...grouped, ...tabbed].toSorted()).toEqual([...TOOL_IDS].toSorted())
+		for (const id of grouped) expect(toolRoute(id).workspace).toBe('tools')
+		for (const id of tabbed) expect(toolRoute(id).workspace).not.toBe('tools')
 	})
 
 	test('keeps every card summary within two lines of the narrowest card', () => {
@@ -102,7 +105,7 @@ describe('catalog groups', () => {
 	const labels = (groups: readonly { label: string }[]) => groups.map((group) => group.label)
 
 	test('shows the groups of the night when nothing runs', () => {
-		expect(labels(catalogGroups('', () => false))).toEqual(['Planning', 'Rig & Observatory', 'Frames', 'Reference'])
+		expect(labels(catalogGroups('', () => false))).toEqual(['Planning', 'Rig & Observatory', 'Reference'])
 	})
 
 	test('lifts running tools into a first group, out of their own', () => {

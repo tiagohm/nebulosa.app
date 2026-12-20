@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import type { ToolId } from '../shell/route'
+import type { CatalogToolId, ToolId } from '../shell/route'
 import type { IconName } from '../ui/Icon'
 import { ArtificialSatellites } from './artificialsatellites/ArtificialSatellitesView'
 import { AstronomicalTimeConverter } from './astronomicaltime/AstronomicalTimeConverter'
@@ -28,10 +28,11 @@ import { SaturnPlanner } from './saturn/SaturnPlannerView'
 import { SolarEclipseMap } from './solareclipse/SolarEclipseMap'
 import { SpiceKernelLibrary } from './spicekernels/SpiceKernelLibrary'
 
-// Static registry of the Tools workspace: standalone utilities that need neither a camera view nor an
+// Static registry of the standalone tools: utilities that need neither a camera view nor an
 // image document. The contextual tools and camera operations of Images are not listed
-// here; they belong to the selectors of their workspaces. A tool opens at /tools/<id> in the Tools
-// workspace; a tool without a view is planned and cannot be opened. A tool backed by a server service,
+// here; they belong to the selectors of their workspaces. A tool of the catalog opens at /tools/<id> in the Tools
+// workspace, and a tool Planner or Darkroom owns as a tab of that destination (WORKSPACE_TABS of the route module); a
+// tool without a view is planned and cannot be opened. A tool backed by a server service,
 // such as the Alpaca Server, only shows and controls that service: closing its view never stops it.
 
 // Implementation state: openable, or planned and not openable.
@@ -398,18 +399,17 @@ export interface ToolGroup {
 	// Heading of the group.
 	readonly label: string
 	// Tools of the group, in the order shown.
-	readonly tools: readonly ToolId[]
+	readonly tools: readonly CatalogToolId[]
 }
 
-// Groups of the catalog in the order of a night: planning it, running the rig, working the frames, and the references
-// used at any time. Every tool is in exactly one group.
+// Groups of the catalog in the order of a night: planning it, running the rig, and the references used at any time.
+// Every tool of the catalog is in exactly one group; the tools Planner and Darkroom own are in none.
 export const TOOL_GROUPS: readonly ToolGroup[] = [
 	{
 		label: 'Planning',
-		tools: ['astro-weather', 'observing-planner', 'framing', 'planetary-events', 'meteor-showers', 'jupiter-observing-planner', 'saturn-observing-planner', 'planet-observing-planner', 'artificial-satellites', 'close-approaches', 'minor-bodies', 'solar-eclipse-map', 'lunar-eclipse-map'],
+		tools: ['planetary-events', 'meteor-showers', 'jupiter-observing-planner', 'saturn-observing-planner', 'planet-observing-planner', 'artificial-satellites', 'close-approaches', 'minor-bodies', 'solar-eclipse-map', 'lunar-eclipse-map'],
 	},
 	{ label: 'Rig & Observatory', tools: ['safety', 'meridian-flip', 'mount-remote-control', 'mount-pointing-model', 'observatory-cameras', 'alpaca-server'] },
-	{ label: 'Frames', tools: ['night-report', 'campaigns', 'calibration-library', 'image-stacking'] },
 	{ label: 'Reference', tools: ['calculator', 'astronomical-time-converter', 'orbital-mechanics-explorer', 'spice-kernel-library'] },
 ]
 

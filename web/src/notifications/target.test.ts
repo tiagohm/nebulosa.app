@@ -10,7 +10,7 @@ const tab = cameraTabKey('c', 'cam')
 
 function newContext() {
 	const images = proxy({ documents: [{ key: 'file:a' }, { key: tab }], views: {}, tools: { [tab]: { tool: 'inspector' } }, activeKey: 'file:a' } as unknown as ImagesState)
-	const route = proxy<RouteState>({ route: { workspace: 'sky' } })
+	const route = proxy<RouteState>({ route: { workspace: 'sky' }, lastPlaces: {} })
 	const paths: string[] = []
 	const history = { pushState: (_: unknown, __: string, path?: string | URL | null) => void paths.push(String(path)) }
 	return { images, route, devices: [{ id: 'mnt', connectionId: 'c' }], history, paths }

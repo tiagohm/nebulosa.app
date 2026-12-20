@@ -87,7 +87,7 @@ export function AstroWeather() {
 
 	if (!location) {
 		return (
-			<WorkspaceLayout workspace="tools" title="Astro Weather">
+			<WorkspaceLayout workspace="planner" title="Astro Weather">
 				<EmptyState
 					title="No observing site"
 					description="Set the observing site of this profile."
@@ -111,7 +111,7 @@ export function AstroWeather() {
 	)
 
 	return (
-		<WorkspaceLayout workspace="tools" title="Astro Weather" context={context} actions={actions} panel={{ title: 'Details', content: panel }}>
+		<WorkspaceLayout workspace="planner" title="Astro Weather" context={context} actions={actions} panel={{ title: 'Details', content: panel }}>
 			<div className="h-full overflow-y-auto">
 				<div className="flex flex-col gap-5 p-4">
 					<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">

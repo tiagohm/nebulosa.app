@@ -1,4 +1,4 @@
-import type { CameraCapabilities, CapturePhase, CaptureSession, CoverState, DeviceSummary, DomeState, FlatPanelState, FocuserState, GuidingSessionSummary, MountState, OperationKind, OperationProgress, OperationRecord, RotatorState, WeatherState, WheelState } from 'api'
+import type { CameraCapabilities, CapturePhase, CaptureSession, CoverState, DeviceSummary, DomeState, FlatPanelState, FocuserState, GuidingSessionSummary, MountState, OperationKind, OperationProgress, OperationRecord, RotatorState, WeatherState, WheelState, SequencerRunSnapshot } from 'api'
 import { formatDEC, formatRA, normalizeAngle } from 'nebulosa/src/math/units/angle'
 import type { AutoFocusRuntime } from '../../camera/autofocus'
 import { type CaptureRuntime, cameraKey, captureRunning, frameProgress } from '../../camera/capture'
@@ -18,12 +18,13 @@ import { mountMotion } from '../../equipment-control/mountActivity'
 import { mountSiteDiffers, mountSiteDistance } from '../../equipment-control/mountSite'
 import { weatherReadings, weatherSafety } from '../../equipment-control/weather'
 import { ROLE_STATUS_LABELS, type RoleStatus, summaryKey } from '../../equipment/equipment'
-import type { EquipmentRole } from '../../equipment/roles'
-import { formatClockDuration, formatFixed, formatFullTurn, formatKilometers, formatTemperature, MISSING } from '../../format'
+import { type EquipmentRole, roleDefinition } from '../../equipment/roles'
+import { formatClockDuration, formatExposureTime, formatFixed, formatFullTurn, formatKilometers, formatTemperature, MISSING } from '../../format'
 import type { MountPointingRuntime } from '../../mountpointing/mountpointing'
 import type { ServerLink } from '../../notifications/notifications'
 import { OPERATION_LABELS } from '../../operations'
 import { DEFAULT_STATUS_CHIPS, type StatusChipField, type StatusChipRole } from '../../profile/schema'
+import { runActivity } from '../../sequencer/sequencer'
 import type { IconName } from '../../ui/Icon'
 
 // Pure view-model selectors of the status bar. Every selector is scoped to the active profile's open server
@@ -290,6 +291,69 @@ export type ChipRole = (typeof CHIP_ROLES)[number]
 // Whether a role has a device chip in the status bar.
 export function isChipRole(role: EquipmentRole): role is ChipRole {
 	return (CHIP_ROLES as readonly EquipmentRole[]).includes(role)
+}
+
+// Short word of each chip, shown before its reading where the bar has room for it (from 1280 px), so two cameras, or an
+// Open and an Off, are told apart without a tooltip.
+export const CHIP_WORDS: Readonly<Record<ChipRole, string>> = {
+	MAIN_CAMERA: 'Cam',
+	FILTER_WHEEL: 'Filter',
+	FOCUSER: 'Focus',
+	ROTATOR: 'Rot',
+	MOUNT: 'Mount',
+	GUIDE_CAMERA: 'Guide',
+	DOME: 'Dome',
+	COVER: 'Cover',
+	FLAT_PANEL: 'Panel',
+	WEATHER: 'Weather',
+}
+
+// Returns the chips that open a group of the bar: the first chip shown, and each one whose role is of another group of
+// the Equipment Setup (imaging, mount and guiding, observatory) than the chip shown before it. A hairline is drawn before
+// them, so the groups are told apart and the chips within one stand together.
+export function groupLeaders(shown: readonly ChipRole[]): ReadonlySet<ChipRole> {
+	const leaders = new Set<ChipRole>()
+	let previous: string | undefined
+
+	for (const role of shown) {
+		const group = roleDefinition(role).group
+		if (group !== previous) leaders.add(role)
+		previous = group
+	}
+
+	return leaders
+}
+
+// What the pill of the Sequencer runs says in the bar.
+export interface RunPill {
+	// Words of the pill.
+	readonly text: string
+	// The same and more for its tooltip: the plans, and the step of a single run.
+	readonly title: string
+	// Tone of the most urgent of what the runs do.
+	readonly tone: 'warning' | 'active' | 'neutral'
+}
+
+// Tone and words of each activity of a run, the most urgent first.
+const RUN_ACTIVITIES = [
+	['stopping', 'warning', 'Stopping'],
+	['ending', 'warning', 'Ending'],
+	['running', 'active', 'Running'],
+	['waiting', 'neutral', 'Waiting'],
+] as const
+
+// Returns the pill of the runs of the Sequencer going on (at least one): for a single run, its target and, while it takes
+// a block, the filter, the exposure, and the frames of that block, such as "Run · M 42 · L 300 s · 24/40", else what it
+// does (Waiting, Ending, Stopping); for several, how many and the most urgent of what they do.
+export function runPill(runs: readonly Pick<SequencerRunSnapshot, 'planName' | 'state' | 'phase' | 'step' | 'target' | 'block'>[]): RunPill {
+	const activities = new Set(runs.map(runActivity))
+	const [activity, tone, label] = RUN_ACTIVITIES.find(([each]) => activities.has(each)) ?? RUN_ACTIVITIES[2]
+
+	if (runs.length !== 1) return { text: `${runs.length} runs · ${label}`, title: `Sequencer: ${runs.map((run) => run.planName).join(', ')}`, tone }
+
+	const [{ planName, step, target, block }] = runs
+	const doing = activity === 'running' && block ? `${block.filter ?? 'No filter'} ${formatExposureTime(block.exposure)} · ${block.acquired}/${block.count}` : label
+	return { text: ['Run', target?.name, doing].filter((part) => part !== undefined).join(' · '), title: `Sequencer: ${planName}${step ? ` · ${step.description}` : ''}`, tone }
 }
 
 // Roles in the order a narrow bar keeps their chips, within each group of fitItems: what tells at a glance whether the

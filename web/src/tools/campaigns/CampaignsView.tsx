@@ -80,7 +80,7 @@ type Done = { readonly kind: 'archived' | 'deleted'; readonly campaign: Campaign
 
 // Shows a campaign, or the tool's own choice.
 function showCampaign(id: string | undefined) {
-	navigate(routeState, { workspace: 'tools', tool: 'campaigns', ...(id !== undefined && { campaign: id }) })
+	navigate(routeState, { workspace: 'darkroom', tool: 'campaigns', ...(id !== undefined && { campaign: id }) })
 }
 
 // Returns the document of a saved campaign, without what the server adds.
@@ -109,7 +109,7 @@ export function CampaignsView() {
 	// Whether the list is long enough for a search and an order to help find a campaign.
 	const long = shown.length > LONG_LIST
 	const listed = orderCampaigns(shown, order, long ? search : '')
-	const requested = route.workspace === 'tools' ? route.campaign : undefined
+	const requested = route.workspace === 'darkroom' ? route.campaign : undefined
 	const named = requested !== undefined ? (campaigns[requested] as CampaignEntry | undefined) : undefined
 	// A campaign archived while the archived ones are hidden leaves the list, and the next one is shown.
 	const selected = (named && (archived || !named.archived) ? named : undefined) ?? listed[0] ?? shown[0]
@@ -181,7 +181,7 @@ export function CampaignsView() {
 	// Centers the Framing preview on a campaign and opens the Framing tool.
 	function openInFraming(campaign: CampaignEntry) {
 		setPreviewCenter(framingPreviewState, campaign, campaign.name)
-		navigate(routeState, { workspace: 'tools', tool: 'framing' })
+		navigate(routeState, { workspace: 'planner', tool: 'framing' })
 	}
 
 	const actions = (
@@ -241,7 +241,7 @@ export function CampaignsView() {
 	)
 
 	return (
-		<WorkspaceLayout workspace="tools" title="Campaigns" actions={actions} compactActions={narrow} panelState={panel} panel={editor ?? undefined}>
+		<WorkspaceLayout workspace="darkroom" title="Campaigns" actions={actions} compactActions={narrow} panelState={panel} panel={editor ?? undefined}>
 			<div className="h-full overflow-y-auto bg-base-000 lg:overflow-hidden">
 				{!loaded ? (
 					<div className="flex flex-col items-start gap-2 p-4">

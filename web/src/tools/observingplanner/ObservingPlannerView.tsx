@@ -7,7 +7,7 @@ import { openObservingSites } from '../../location/site'
 import { useActiveLocation, useDisplayZone } from '../../location/useLocation'
 import { activeProfile, profileState } from '../../profile/profile'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
-import { routeState } from '../../shell/route'
+import { routeState, shownTool } from '../../shell/route'
 import { useWorkspacePanel, WorkspaceLayout } from '../../shell/WorkspaceLayout'
 import { Button } from '../../ui/Button'
 import { Icon } from '../../ui/Icon'
@@ -39,7 +39,7 @@ export function ObservingPlanner() {
 	const profile = activeProfile(profiles)
 	const location = useActiveLocation()
 	const displayZone = useDisplayZone(location)
-	const planId = route.route.workspace === 'tools' && route.route.tool === 'observing-planner' ? route.route.plan : undefined
+	const planId = route.route.workspace === 'planner' && shownTool(route.route) === 'observing-planner' ? route.route.plan : undefined
 	const [adding, setAdding] = useState<NamedTarget>()
 	const panelState = useWorkspacePanel('tools')
 	const scroller = useRef<HTMLDivElement>(null)
@@ -104,7 +104,7 @@ export function ObservingPlanner() {
 
 	return (
 		<WorkspaceLayout
-			workspace="tools"
+			workspace="planner"
 			title="Observing Planner"
 			context={<SegmentedControl options={OBSERVING_PLANNER_SECTIONS} value={state.section} format={(section) => SECTION_LABELS[section]} onChange={(section) => (observingPlannerState.section = section)} />}
 			panel={{ title: 'Night and Constraints', content: panel }}

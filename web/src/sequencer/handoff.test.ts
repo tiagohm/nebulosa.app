@@ -4,7 +4,7 @@ import { type SequencerHandoff, sendToSequencer, takeSequencerIntent, takesHande
 
 test('a target handed to the Sequencer is taken once, each handoff with its own number', () => {
 	const state: SequencerHandoff = {}
-	const route = { route: { workspace: 'tools' } } as RouteState
+	const route: RouteState = { route: { workspace: 'tools' }, lastPlaces: {} }
 	const history = { pushState: () => {} }
 	sendToSequencer({ name: 'NGC 7000', rightAscension: 5.48, declination: 0.77, source: 'observing-planner' }, state, route, history)
 	expect(route.route).toEqual({ workspace: 'sequencer' })

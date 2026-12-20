@@ -2,10 +2,10 @@ import { proxy } from 'valtio'
 import { IMAGE_TOOL_DEFINITIONS, IMAGE_TOOLS, type ImageToolId } from '../images/tools'
 import type { ViewEntry } from '../profile/view'
 import { foldText, TOOL_DEFINITIONS, TOOL_GROUPS, toolStatus } from '../tools/tools'
-import { type Route, SETTINGS_SECTION_IDS, type SettingsSectionId, type ToolId } from './route'
+import { type Route, SETTINGS_SECTION_IDS, type SettingsSectionId, type ToolId, toolRoute, WORKSPACE_IDS, WORKSPACE_LABELS, WORKSPACE_TABS } from './route'
 
 // Entries of the command palette (CommandPalette.tsx) and how a query ranks them. Every entry navigates and nothing
-// else: a workspace, Equipment Control, Settings and their sections, About, a tool of Tools, an image tool of the shown
+// else: a destination, Settings and their sections, About, a tool of Planner, Darkroom, or Tools, an image tool of the shown
 // document, or a camera tool of an open camera tab, whose panel shows its settings and sessions without starting
 // anything. Picking a sky object is the palette's own entry, which selects it in the Sky. The last picks are kept per
 // browser and break the ties of a ranking.
@@ -50,26 +50,21 @@ export interface CommandContext {
 	readonly readiness: (id: ToolId) => string | undefined
 }
 
-// Workspaces and pages, in the order of the navigation, with their names.
-const PAGES: readonly (readonly [string, Route])[] = [
-	['Images', { workspace: 'images' }],
-	['Sky', { workspace: 'sky' }],
-	['Plans', { workspace: 'sequencer' }],
-	['Tools', { workspace: 'tools' }],
-	['Equipment Control', { workspace: 'equipment' }],
-	['Settings', { workspace: 'settings' }],
-	['About', { workspace: 'about' }],
-]
+// Destinations and pages, in the order of the navigation, with their names.
+const PAGES: readonly (readonly [string, Route])[] = [...WORKSPACE_IDS.map((workspace) => [WORKSPACE_LABELS[workspace], { workspace }] as const), ['Settings', { workspace: 'settings' }], ['About', { workspace: 'about' }]]
+
+// Every tool the palette lists: the tabs of Planner and Darkroom, then the catalog of Tools in its groups.
+const TOOLS: readonly ToolId[] = [...Object.values(WORKSPACE_TABS).flatMap((tabs) => tabs.map((tab) => tab.tool)), ...TOOL_GROUPS.flatMap((group) => group.tools)]
 
 // Returns every entry of the palette in a context.
 export function commandEntries(context: CommandContext): CommandEntry[] {
 	const entries: CommandEntry[] = PAGES.map(([label, route]) => ({ id: `page:${route.workspace}`, label, kind: 'Workspace', action: { kind: 'navigate', route } }))
 
-	for (const id of TOOL_GROUPS.flatMap((group) => group.tools)) {
+	for (const id of TOOLS) {
 		const tool = TOOL_DEFINITIONS[id]
 		if (toolStatus(tool) !== 'available') continue
 		const hint = context.readiness(id)
-		entries.push({ id: `tool:${id}`, label: tool.label, kind: 'Tool', keywords: `${tool.summary} ${tool.keywords.join(' ')}`, ...(hint && { hint }), action: { kind: 'navigate', route: { workspace: 'tools', tool: id } } })
+		entries.push({ id: `tool:${id}`, label: tool.label, kind: 'Tool', keywords: `${tool.summary} ${tool.keywords.join(' ')}`, ...(hint && { hint }), action: { kind: 'navigate', route: toolRoute(id) } })
 	}
 
 	for (const section of SETTINGS_SECTION_IDS) entries.push({ id: `settings:${section}`, label: `Settings: ${context.sectionLabels[section]}`, kind: 'Settings', action: { kind: 'navigate', route: { workspace: 'settings', section } } })

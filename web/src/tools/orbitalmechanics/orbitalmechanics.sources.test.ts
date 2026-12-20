@@ -120,7 +120,7 @@ test('an ambiguous name lists its candidates, and an SPK failure points to the k
 test('a handoff carries the identity only and shows the orbit once the explorer opens', async () => {
 	const { io, calls } = fakeIo(() => Response.json(RESOLVED))
 	const state = scene(EARTH)
-	const route: RouteState = { route: { workspace: 'sky' } }
+	const route: RouteState = { route: { workspace: 'sky' }, lastPlaces: {} }
 	const pushed: string[] = []
 
 	exploreMinorBody({ spkId: '20099942', name: '99942 Apophis' }, { state, route, history: { pushState: (_, __, url) => pushed.push(String(url)) } })

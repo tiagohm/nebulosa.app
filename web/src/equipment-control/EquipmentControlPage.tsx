@@ -17,7 +17,7 @@ import { EquipmentOverview } from './EquipmentOverview'
 import { type DeviceGroup, findGroup, groupDevices } from './groups'
 import { useWatchedIndiDevices } from './indi/useIndi'
 
-// Equipment Control page (Management → Equipment Control): manual control of every device the active profile's open
+// Equipment, the Equipment Control page of the rail: manual control of every device the active profile's open
 // connections discovered, whether or not the equipment setup assigns it a role, and every device their INDI servers
 // report, even one Nebulosa does not manage, which shows its INDI properties only, listed by connection. The device
 // shown is part of the URL, so a reload shows it again; a device of a connection the profile does not use is never shown
@@ -63,10 +63,10 @@ export function EquipmentControlPage() {
 	}
 
 	function body() {
-		if (connections.length === 0) return <EmptyState title="No connections" description="Add the server of your equipment in Management → Connections." action={CONNECTIONS_ACTION} />
-		if (used.length === 0) return <EmptyState title="No connection used" description="Choose the connections of this profile in Management → Connections." action={CONNECTIONS_ACTION} />
+		if (connections.length === 0) return <EmptyState title="No connections" description="Add the server of your equipment in Connections." action={CONNECTIONS_ACTION} />
+		if (used.length === 0) return <EmptyState title="No connection used" description="Choose the connections of this profile in Connections." action={CONNECTIONS_ACTION} />
 		if (status === 'connecting') return <EmptyState title={`Connecting to ${formatList(closed.map((c) => c.name))}…`} />
-		if (status === 'disconnected') return <EmptyState title={`${names} ${used.length === 1 ? 'is' : 'are'} not connected`} description="Connect in Management → Connections. This page never opens or closes a connection." action={CONNECTIONS_ACTION} />
+		if (status === 'disconnected') return <EmptyState title={`${names} ${used.length === 1 ? 'is' : 'are'} not connected`} description="Connect in Connections. This page never opens or closes a connection." action={CONNECTIONS_ACTION} />
 		if (groups.length === 0) return <EmptyState title={runtime.loading ? 'Loading devices…' : 'No devices discovered'} description={runtime.loading ? undefined : `${formatList(open.map(({ connection }) => connection.name))} ${open.length === 1 ? 'has' : 'have'} not reported any device yet.`} />
 
 		const detail = selected ? (

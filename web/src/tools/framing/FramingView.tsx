@@ -199,10 +199,10 @@ function CenterControls() {
 					<CenterSearch onPick={(center, name) => setPreviewCenter(framingPreviewState, center, name)} />
 				</div>
 				<div className="w-[calc(50%-0.375rem)] sm:w-44">
-					<AngleField label="RA (J2000)" hour value={rightAscension} placeholder="Such as 05h 35m 17s" onChange={(value) => type(value, declination)} />
+					<AngleField label="RA (J2000)" hour value={rightAscension} placeholder="05 35 17" onChange={(value) => type(value, declination)} />
 				</div>
 				<div className="w-[calc(50%-0.375rem)] sm:w-44">
-					<AngleField label="Dec (J2000)" value={declination} placeholder="Such as −05° 23′" onChange={(value) => type(rightAscension, value)} />
+					<AngleField label="Dec (J2000)" value={declination} placeholder="−05 23 45" onChange={(value) => type(rightAscension, value)} />
 				</div>
 				<div className="flex flex-wrap gap-2 self-end">
 					<Button

@@ -6,7 +6,7 @@ import { useResolvedFramings } from '../framing/resolve'
 import { aborted } from '../http'
 import { activeProfile, activeSetup, profileState } from '../profile/profile'
 import { useRoleSensors } from '../sky/useSkyDevices'
-import { campaignOpticsOf, campaignsState, fetchCampaignMatches, newCampaignDocument, newCampaignName, openNewCampaign } from './campaigns'
+import { campaignOpticsOf, campaignsState, fetchCampaignMatches, newCampaignDraft, newCampaignName, openNewCampaign } from './campaigns'
 
 // Campaigns as the Equipment Setup of the active profile sees them: the equipment of its Main Camera and the optics it
 // captures through (the effective focal length of the main telescope and the pixel size of the camera), which tell which
@@ -37,7 +37,7 @@ export function useSetupCampaigns() {
 
 	// Opens the Campaigns tool on a new campaign of the setup's Main Camera.
 	function create(name: string | undefined, center: FramePoint, { orientation, optics: copied }: NewCampaignOverrides = {}) {
-		const document = newCampaignDocument(name?.trim() || newCampaignName(Object.values(campaignsState.campaigns).map((campaign) => campaign.name)), cameraId, copied ?? campaignOpticsOf(framings[0]), center)
+		const document = newCampaignDraft(name?.trim() || newCampaignName(Object.values(campaignsState.campaigns).map((campaign) => campaign.name)), cameraId, copied ?? campaignOpticsOf(framings[0]), center)
 		openNewCampaign(orientation ? { ...document, orientation } : document)
 	}
 

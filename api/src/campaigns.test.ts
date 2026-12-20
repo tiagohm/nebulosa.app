@@ -126,17 +126,49 @@ describe('campaigns', () => {
 		insertLight(database, 'f', 2, NIGHT, 'camera', { exposure: 120, filter: 'Ha' } as FrameCaptureSettings)
 		service.save('c1', M42)
 
-		const decide = (frameId: string, decision: string) => routes['/api/campaigns/:id/frames/:frameId'].PUT(request(`/api/campaigns/c1/frames/${frameId}`, { id: 'c1', frameId }, { method: 'PUT', body: JSON.stringify({ decision }) }))
-		expect((await decide('f', 'attached')).status).toBe(204)
+		const decide = (id: string, decisions: readonly object[]) => routes['/api/campaigns/:id/frames'].PUT(request(`/api/campaigns/${id}/frames`, { id }, { method: 'PUT', body: JSON.stringify({ decisions }) }))
+		expect((await decide('c1', [{ frameId: 'f', decision: 'attached' }])).status).toBe(204)
 		expect(events.at(-1)).toMatchObject({ type: 'campaign:progress', id: 'c1', summary: { frames: 2, seconds: 420 } })
-		expect((await decide('a', 'excluded')).status).toBe(204)
+
+		// Decisions about several frames are applied together and publish the totals once; a frame that does not exist is passed over.
+		const published = events.length
+		expect(
+			(
+				await decide('c1', [
+					{ frameId: 'a', decision: 'excluded' },
+					{ frameId: 'missing', decision: 'attached' },
+				])
+			).status,
+		).toBe(204)
+		expect(events.length).toBe(published + 1)
 		expect(service.campaign('c1')?.summary).toMatchObject({ frames: 1, seconds: 120 })
 		expect(service.frames('c1', 'excluded')?.frames.map((frame) => frame.frameId)).toEqual(['a'])
-		expect((await decide('missing', 'attached')).status).toBe(404)
+		expect((await decide('missing', [{ frameId: 'a', decision: 'excluded' }])).status).toBe(404)
 
-		const cleared = routes['/api/campaigns/:id/frames/:frameId'].DELETE(request('/api/campaigns/c1/frames/a', { id: 'c1', frameId: 'a' }, { method: 'DELETE' }))
-		expect(cleared.status).toBe(204)
-		expect(service.campaign('c1')?.summary).toMatchObject({ frames: 2 })
+		// An absent decision lets the geometry decide again.
+		expect((await decide('c1', [{ frameId: 'a' }, { frameId: 'f' }])).status).toBe(204)
+		expect(service.campaign('c1')?.summary).toMatchObject({ frames: 1, seconds: 300 })
+	})
+
+	test('a page counts the frames of every state, of one night when asked, with their offset and file', async () => {
+		const { database, service, routes } = setup()
+		insertLight(database, 'a', 1, NIGHT, 'camera', capture('Ha'))
+		insertLight(database, 'b', 2, NIGHT + 86_400_000, 'camera', capture('Ha', deg(0.05)))
+		insertLight(database, 'c', 3, NIGHT + 86_400_000, 'camera', capture('Ha', deg(0.15)))
+		insertLight(database, 'd', 4, NIGHT + 86_400_000, 'camera', { exposure: 300, filter: 'Ha' } as FrameCaptureSettings)
+		service.save('c1', M42)
+		service.decide('c1', [{ frameId: 'd', decision: 'excluded' }])
+
+		const page = (night?: string) => routes['/api/campaigns/:id/frames'].GET(request(`/api/campaigns/c1/frames?state=matched${night ? `&night=${night}&zone=America/Sao_Paulo` : ''}`, { id: 'c1' })).json() as Promise<CampaignFramePage>
+		const all = await page()
+		expect(all.counts).toEqual({ matched: 2, candidates: 1, excluded: 1 })
+		expect(all.frames.map((frame) => frame.frameId)).toEqual(['b', 'a'])
+		expect(all.frames[0].offset).toBeCloseTo(deg(0.05), 6)
+		expect(all.frames[1]).toMatchObject({ offset: 0, path: '/a.fit' })
+
+		const second = await page('2026-12-19')
+		expect(second.counts).toEqual({ matched: 1, candidates: 1, excluded: 1 })
+		expect(second.frames.map((frame) => frame.frameId)).toEqual(['b'])
 	})
 
 	test('follows the frames of the registry as they are written and deleted', () => {
@@ -222,9 +254,9 @@ test('a goal is announced once when the accepted frames first meet it, never whe
 	expect(reached()).toHaveLength(1)
 
 	// Excluded below the goal and included again, it crosses once more.
-	service.decide('c1', 'b', 'excluded')
-	service.decide('c1', 'c', 'excluded')
-	service.decide('c1', 'c', undefined)
+	service.decide('c1', [{ frameId: 'b', decision: 'excluded' }])
+	service.decide('c1', [{ frameId: 'c', decision: 'excluded' }])
+	service.decide('c1', [{ frameId: 'c' }])
 	expect(reached()).toHaveLength(2)
 })
 

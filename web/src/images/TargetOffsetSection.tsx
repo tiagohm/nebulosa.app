@@ -80,8 +80,8 @@ export function TargetOffsetSection({ documentKey, solution, image, astrometry, 
 				))}
 			{source === 'manual' && (
 				<>
-					<AngleField label={`RA (${frame})`} hour value={typed.rightAscension} placeholder="Such as 10h 45m 03s" onChange={(rightAscension) => type({ rightAscension })} />
-					<AngleField label={`Dec (${frame})`} value={typed.declination} placeholder="Such as -59° 41′ 04″" onChange={(declination) => type({ declination })} />
+					<AngleField label={`RA (${frame})`} hour value={typed.rightAscension} placeholder="10 45 03" onChange={(rightAscension) => type({ rightAscension })} />
+					<AngleField label={`Dec (${frame})`} value={typed.declination} placeholder="-59 41 04" onChange={(declination) => type({ declination })} />
 				</>
 			)}
 			{source === 'sky' && (

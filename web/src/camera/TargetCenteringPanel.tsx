@@ -254,8 +254,8 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 				{error && <Notice error>{formatSentence(error)}</Notice>}
 			</CollapsibleSection>
 			<CollapsibleSection id="images.target-centering.target" title="Target" summary={shownTarget?.label ?? targetText(shownTarget, coordinates)}>
-				<AngleField label="RA (J2000)" hour value={shownTarget?.rightAscension} placeholder="Such as 10h 45m 03s" disabled={locked} onChange={(rightAscension) => edit({ ...draft, rightAscension })} />
-				<AngleField label="Dec (J2000)" value={shownTarget?.declination} placeholder="Such as -59° 41′ 04″" disabled={locked} onChange={(declination) => edit({ ...draft, declination })} />
+				<AngleField label="RA (J2000)" hour value={shownTarget?.rightAscension} placeholder="10 45 03" disabled={locked} onChange={(rightAscension) => edit({ ...draft, rightAscension })} />
+				<AngleField label="Dec (J2000)" value={shownTarget?.declination} placeholder="-59 41 04" disabled={locked} onChange={(declination) => edit({ ...draft, declination })} />
 				<Actions>
 					<Button
 						variant="secondary"

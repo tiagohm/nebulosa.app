@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { angularDistanceHaversine } from 'nebulosa/src/astronomy/coordinates/coordinate'
 import { timeZoneOffsetAt, nightDate } from 'nebulosa/src/astronomy/time/temporal'
 import { medianOf } from 'nebulosa/src/math/numerical/statistics'
 import type { Angle } from 'nebulosa/src/math/units/angle'
@@ -159,15 +160,21 @@ export interface CampaignFrameEntry {
 	readonly hfd?: number
 	// Object its capture named, shown and never used to decide.
 	readonly object?: string
+	// Separation of the aim its capture recorded from the center of the campaign, in radians; absent without an aim.
+	readonly offset?: Angle
+	// Path of its file on the server, which Images opens; absent when the registry keeps none.
+	readonly path?: string
 	readonly reason: CampaignMembershipReason
 	// Decision of an operator about it; absent when the geometry decides.
 	readonly decision?: CampaignDecision
 }
 
-// Answer of GET /api/campaigns/:id/frames: a page of frames, newest first, and how many the state lists in all.
+// Answer of GET /api/campaigns/:id/frames: a page of frames, newest first, how many the state lists in all, and how many
+// each state lists, all of the night asked when one is.
 export interface CampaignFramePage {
 	readonly frames: readonly CampaignFrameEntry[]
 	readonly total: number
+	readonly counts: Readonly<Record<CampaignFrameState, number>>
 }
 
 // A field a capture would be aimed at, which a match asks the campaigns of: ICRS (J2000) center and optional orientation,
@@ -216,9 +223,16 @@ export interface CampaignStacking {
 	readonly import: (projectId: string, paths: readonly string[]) => Promise<StackingJobSummary>
 }
 
-// Body of PUT /api/campaigns/:id/frames/:frameId.
-export interface CampaignDecisionRequest {
-	readonly decision: CampaignDecision
+// Decision about one frame of a decision request: attached, excluded, or absent to let the geometry decide again.
+export interface CampaignFrameDecision {
+	readonly frameId: string
+	readonly decision?: CampaignDecision
+}
+
+// Body of PUT /api/campaigns/:id/frames: the decisions about frames of the campaign, applied together; a frame that does
+// not exist is passed over.
+export interface CampaignDecisionsRequest {
+	readonly decisions: readonly CampaignFrameDecision[]
 }
 
 // Codes of the errors of the campaign routes.
@@ -320,14 +334,22 @@ export class CampaignStore {
 		return new Map(rows.map((row) => [row.frame_id, row.decision]))
 	}
 
-	// Records the decision about a saved frame of a campaign, or clears it when decision is undefined. Returns false when the
-	// campaign or the frame does not exist.
-	decide(id: string, frameId: string, decision: CampaignDecision | undefined, now: number = Date.now()): boolean {
+	// Records the decisions about saved frames of a campaign in one transaction, clearing those whose decision is absent; a
+	// frame that does not exist is passed over. Returns false when the campaign does not exist.
+	decide(id: string, decisions: readonly CampaignFrameDecision[], now: number = Date.now()): boolean {
 		return this.database.write(() => {
 			const { db } = this.database
-			if (db.query('SELECT 1 FROM campaigns WHERE id = ?').get(id) === null || db.query('SELECT 1 FROM capture_frames WHERE frame_id = ?').get(frameId) === null) return false
-			if (decision === undefined) db.query('DELETE FROM campaign_frames WHERE campaign_id = ? AND frame_id = ?').run(id, frameId)
-			else db.query('INSERT INTO campaign_frames (campaign_id, frame_id, decision, decided_at) VALUES (?, ?, ?, ?) ON CONFLICT (campaign_id, frame_id) DO UPDATE SET decision = excluded.decision, decided_at = excluded.decided_at').run(id, frameId, decision, now)
+			if (db.query('SELECT 1 FROM campaigns WHERE id = ?').get(id) === null) return false
+			const exists = db.query<unknown, [string]>('SELECT 1 FROM capture_frames WHERE frame_id = ?')
+			const clear = db.query('DELETE FROM campaign_frames WHERE campaign_id = ? AND frame_id = ?')
+			const record = db.query('INSERT INTO campaign_frames (campaign_id, frame_id, decision, decided_at) VALUES (?, ?, ?, ?) ON CONFLICT (campaign_id, frame_id) DO UPDATE SET decision = excluded.decision, decided_at = excluded.decided_at')
+
+			for (const { frameId, decision } of decisions) {
+				if (exists.get(frameId) === null) continue
+				if (decision === undefined) clear.run(id, frameId)
+				else record.run(id, frameId, decision, now)
+			}
+
 			return true
 		})
 	}
@@ -519,23 +541,31 @@ export class CampaignService {
 		return { projectId, job: await this.options.stacking.import(projectId, paths) }
 	}
 
-	// Returns a page of the frames of the camera of a campaign in a state, newest first; undefined when it does not exist.
-	frames(id: string, state: CampaignFrameState, offset = 0, limit = MAX_CAMPAIGN_FRAME_PAGE): CampaignFramePage | undefined {
+	// Returns a page of the frames of the camera of a campaign in a state, newest first, with how many each state lists, all
+	// of one night (YYYY-MM-DD, the evening it started on in the IANA zone given, the server's without one) when night is
+	// given; undefined when the campaign does not exist.
+	frames(id: string, state: CampaignFrameState, offset = 0, limit = MAX_CAMPAIGN_FRAME_PAGE, night?: string, timeZone?: string): CampaignFramePage | undefined {
 		const campaign = this.options.store.get(id)
 		if (!campaign) return undefined
 		const decisions = this.options.store.decisions(id)
-		const listed: CampaignFrameEntry[] = []
+		const listed: { readonly frame: LightFrameRecord; readonly membership: CampaignMembership; readonly decision?: CampaignDecision }[] = []
+		const counts: Record<CampaignFrameState, number> = { matched: 0, candidates: 0, excluded: 0 }
 
 		for (const frame of this.#lights(campaign.cameraId)) {
+			if (night !== undefined && nightDate(frame.time, timeZoneOffsetAt(frame.time, timeZone)) !== night) continue
 			const decision = decisions.get(frame.frameId)
 			const membership = this.#membership(campaign, frame, decision)
-			const shown = state === 'matched' ? membership.member : state === 'excluded' ? decision === 'excluded' : !membership.member && membership.candidate
-			if (shown) listed.push(entryOf(frame, membership, decision))
+			const of: CampaignFrameState | undefined = membership.member ? 'matched' : decision === 'excluded' ? 'excluded' : membership.candidate ? 'candidates' : undefined
+			if (of === undefined) continue
+			counts[of]++
+			if (of === state) listed.push({ frame, membership, ...(decision && { decision }) })
 		}
 
-		listed.sort((a, b) => b.time - a.time)
+		listed.sort((a, b) => b.frame.time - a.frame.time)
 		const start = Math.max(0, Math.trunc(offset))
-		return { frames: listed.slice(start, start + Math.min(Math.max(1, Math.trunc(limit)), MAX_CAMPAIGN_FRAME_PAGE)), total: listed.length }
+		const page = listed.slice(start, start + Math.min(Math.max(1, Math.trunc(limit)), MAX_CAMPAIGN_FRAME_PAGE))
+		const paths = this.options.frames.paths(page.map(({ frame }) => frame.frameId))
+		return { frames: page.map(({ frame, membership, decision }) => entryOf(campaign, frame, membership, decision, paths.get(frame.frameId))), total: listed.length, counts }
 	}
 
 	// Returns, for each field of a request, the campaigns a frame of the camera aimed at it through the optics would count
@@ -568,12 +598,12 @@ export class CampaignService {
 		return { matches }
 	}
 
-	// Records an operator's decision about a frame of a campaign, or clears it, publishing the new totals. Returns false when
-	// the campaign or the frame does not exist.
-	decide(id: string, frameId: string, decision: CampaignDecision | undefined): boolean {
+	// Records an operator's decisions about frames of a campaign, clearing those whose decision is absent, and publishes the
+	// new totals once. Returns false when the campaign does not exist.
+	decide(id: string, decisions: readonly CampaignFrameDecision[]): boolean {
 		const before = this.options.store.get(id)
 		if (before) this.#count(before)
-		if (!this.options.store.decide(id, frameId, decision)) return false
+		if (!this.options.store.decide(id, decisions)) return false
 		const campaign = this.options.store.get(id)
 		if (campaign) this.#publish(campaign)
 		return true
@@ -729,12 +759,25 @@ export function campaignPace(goals: readonly Pick<CampaignGoalProgress, 'hours' 
 	return { hoursPerNight, nights: hours.length, remainingNights: hoursPerNight > 0 ? Math.ceil(remaining / hoursPerNight) : 0 }
 }
 
-// Returns the entry of a frame of a page.
-function entryOf(frame: LightFrameRecord, { reason }: CampaignMembership, decision: CampaignDecision | undefined): CampaignFrameEntry {
+// Returns the entry of a frame of a page of a campaign, with the path of its file when the registry keeps one.
+function entryOf(campaign: Pick<CampaignDocument, 'rightAscension' | 'declination'>, frame: LightFrameRecord, { reason }: CampaignMembership, decision: CampaignDecision | undefined, path: string | undefined): CampaignFrameEntry {
 	const filter = frameFilter(frame)
 	const exposure = frameExposure(frame)
 	const object = frame.capture?.object ?? frame.acquisition?.object
-	return { frameId: frame.frameId, time: frame.time, ...(filter !== undefined && { filter }), ...(exposure !== undefined && { exposure }), ...(frame.metrics?.hfd !== undefined && { hfd: frame.metrics.hfd }), ...(object && { object }), reason, ...(decision && { decision }) }
+	const aim = frame.capture?.aim
+	const offset = aim && angularDistanceHaversine(aim.rightAscension, aim.declination, campaign.rightAscension, campaign.declination)
+	return {
+		frameId: frame.frameId,
+		time: frame.time,
+		...(filter !== undefined && { filter }),
+		...(exposure !== undefined && { exposure }),
+		...(frame.metrics?.hfd !== undefined && { hfd: frame.metrics.hfd }),
+		...(object && { object }),
+		...(offset !== undefined && { offset }),
+		...(path !== undefined && { path }),
+		reason,
+		...(decision && { decision }),
+	}
 }
 
 // Answers a write of a campaign: the saved campaign, 409 conflict with the current one (null when it was deleted), or 404.
@@ -798,22 +841,18 @@ export function createCampaignRoutes(service: CampaignService) {
 			},
 		},
 		'/api/campaigns/:id/frames': {
-			// A page of the frames of a ?state (matched, candidates, excluded), newest first, from ?offset, at most ?limit
-			// (CampaignFramePage); 404.
+			// A page of the frames of a ?state (matched, candidates, excluded), newest first, from ?offset, at most ?limit, of
+			// the ?night (YYYY-MM-DD) in the IANA zone of ?zone when one is given (CampaignFramePage); 404.
 			GET: (req) => {
 				const { searchParams } = new URL(req.url)
-				const page = service.frames(req.params.id, (searchParams.get('state') ?? 'matched') as CampaignFrameState, Number(searchParams.get('offset') ?? 0), Number(searchParams.get('limit') ?? MAX_CAMPAIGN_FRAME_PAGE))
+				const page = service.frames(req.params.id, (searchParams.get('state') ?? 'matched') as CampaignFrameState, Number(searchParams.get('offset') ?? 0), Number(searchParams.get('limit') ?? MAX_CAMPAIGN_FRAME_PAGE), searchParams.get('night') ?? undefined, searchParams.get('zone') ?? undefined)
 				return page ? Response.json(page) : notFound()
 			},
-		},
-		'/api/campaigns/:id/frames/:frameId': {
-			// Attaches or excludes a frame (CampaignDecisionRequest), overriding the geometry; 404 when either does not exist.
+			// Attaches, excludes, or lets the geometry decide again about frames (CampaignDecisionsRequest), together; 404.
 			PUT: async (req) => {
-				const { decision } = (await req.json()) as CampaignDecisionRequest
-				return service.decide(req.params.id, decodeURIComponent(req.params.frameId), decision) ? new Response(undefined, { status: 204 }) : errorResponse('Campaign or frame not found', 404, 'notFound' satisfies CampaignErrorCode)
+				const { decisions } = (await req.json()) as CampaignDecisionsRequest
+				return service.decide(req.params.id, decisions) ? new Response(undefined, { status: 204 }) : notFound()
 			},
-			// Clears the decision about a frame, so the geometry decides again; 404 when either does not exist.
-			DELETE: (req) => (service.decide(req.params.id, decodeURIComponent(req.params.frameId), undefined) ? new Response(undefined, { status: 204 }) : errorResponse('Campaign or frame not found', 404, 'notFound' satisfies CampaignErrorCode)),
 		},
 	} as const satisfies Bun.Serve.Routes<undefined, string>
 }

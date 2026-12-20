@@ -2,9 +2,33 @@ import { describe, expect, test } from 'bun:test'
 import type { CampaignEntry } from 'api'
 import { deg } from 'nebulosa/src/math/units/angle'
 import type { RouteState } from '../shell/route'
-import { campaignAim, campaignBlocker, type CampaignHandoff, cameraCampaigns, openNewCampaign, takeCampaignHandoff, type CampaignsState, goalAcceptedHours, handleCampaignEvent, newCampaignDocument, newCampaignName, overlappingCampaigns, paceSentence, saveCampaign, sortedCampaigns } from './campaigns'
+import {
+	campaignAim,
+	campaignBlocker,
+	campaignBlockers,
+	campaignBuildUp,
+	campaignDocumentOf,
+	campaignDraftOf,
+	type CampaignHandoff,
+	campaignVerdict,
+	cameraCampaigns,
+	formatIntegration,
+	openNewCampaign,
+	orderCampaigns,
+	takeCampaignHandoff,
+	type CampaignsState,
+	goalAcceptedHours,
+	handleCampaignEvent,
+	newCampaignDraft,
+	newCampaignName,
+	overlappingCampaigns,
+	saveCampaign,
+	sortedCampaigns,
+} from './campaigns'
 
 const OPTICS = { focalLength: 800, pixelSize: { x: 3.76, y: 3.76 }, width: 6248, height: 4176 }
+
+const CENTER = { rightAscension: deg(83.8), declination: deg(-5.4) }
 
 function entry(id: string, patch: Partial<CampaignEntry> = {}): CampaignEntry {
 	return { id, name: id, rightAscension: deg(83.8), declination: deg(-5.4), cameraId: 'camera', optics: OPTICS, goals: [], archived: false, revision: 1, createdAt: 1, updatedAt: 1, summary: { frames: 0, seconds: 0, filters: [] }, ...patch }
@@ -39,18 +63,20 @@ describe('mirror', () => {
 		const mirror = state()
 		const theirs = entry('a', { revision: 3, name: 'Theirs' })
 		const fetch = () => Promise.resolve(Response.json({ error: 'changed', code: 'conflict', campaign: theirs }, { status: 409 }))
-		expect(await saveCampaign(mirror, newCampaignDocument('Mine', 'camera', OPTICS), 2, 'a', fetch)).toEqual({ status: 'conflict', current: theirs })
+		expect(await saveCampaign(mirror, campaignDocumentOf(newCampaignDraft('Mine', 'camera', OPTICS, CENTER))!, 2, 'a', fetch)).toEqual({ status: 'conflict', current: theirs })
 		expect(mirror.campaigns.a.name).toBe('Theirs')
 	})
 })
 
 describe('drafts', () => {
-	test('a campaign needs a name, a camera, optics with a field, and one goal of positive hours per filter', () => {
-		const document = newCampaignDocument('M42', 'camera', OPTICS)
+	test('a campaign needs a name, a center, a camera, optics with a field, and one goal of positive hours per filter', () => {
+		const document = newCampaignDraft('M42', 'camera', OPTICS, CENTER)
 		expect(campaignBlocker(document)).toBeUndefined()
 		expect(campaignBlocker({ ...document, name: ' ' })).toBe('Name the campaign.')
-		expect(campaignBlocker(newCampaignDocument('M42', undefined, OPTICS))).toBe('Choose the camera.')
-		expect(campaignBlocker(newCampaignDocument('M42', 'camera', undefined))).toStartWith('Enter the focal length')
+		expect(campaignBlocker(newCampaignDraft('M42', 'camera', OPTICS))).toStartWith('Choose the center')
+		expect(campaignBlocker(newCampaignDraft('M42', undefined, OPTICS, CENTER))).toBe('Choose the camera.')
+		expect(campaignBlocker(newCampaignDraft('M42', 'camera', undefined, CENTER))).toStartWith('Enter the focal length')
+		expect(campaignBlockers(newCampaignDraft(' ', undefined, undefined)).map((blocker) => blocker.field)).toEqual(['name', 'center', 'camera', 'optics'])
 		expect(campaignBlocker({ ...document, goals: [{ filter: 'Ha', hours: 0 }] })).toBe('Give every goal its hours.')
 		expect(
 			campaignBlocker({
@@ -70,12 +96,20 @@ describe('drafts', () => {
 
 	test('points out another campaign of the camera centered on the same field', () => {
 		const campaigns = [entry('a'), entry('b', { declination: deg(-3) }), entry('c', { cameraId: 'other' })]
-		expect(overlappingCampaigns(newCampaignDocument('New', 'camera', OPTICS, { rightAscension: deg(83.81), declination: deg(-5.4) }), undefined, campaigns).map((campaign) => campaign.id)).toEqual(['a'])
-		expect(overlappingCampaigns({ ...entry('a') }, 'a', campaigns)).toEqual([])
+		expect(overlappingCampaigns(newCampaignDraft('New', 'camera', OPTICS, { rightAscension: deg(83.81), declination: deg(-5.4) }), undefined, campaigns).map((campaign) => campaign.id)).toEqual(['a'])
+		expect(overlappingCampaigns(campaignDraftOf(entry('a')), 'a', campaigns)).toEqual([])
+		expect(overlappingCampaigns(newCampaignDraft('New', 'camera', OPTICS), undefined, campaigns)).toEqual([])
+	})
+
+	test('a draft keeps its center and optics absent until given, and saves once it has a center', () => {
+		const draft = newCampaignDraft('New', 'camera', undefined)
+		expect(draft).toEqual({ name: 'New', cameraId: 'camera', optics: {}, goals: [], archived: false })
+		expect(campaignDocumentOf(draft)).toBeUndefined()
+		expect(campaignDocumentOf({ ...campaignDraftOf(entry('a')), name: 'A' })).toMatchObject({ name: 'A', optics: OPTICS })
 	})
 })
 
-test('each goal counts at most its own hours, and the pace reads as a sentence', () => {
+test('each goal counts at most its own hours toward the goals', () => {
 	const campaign = {
 		goals: [
 			{ filter: 'Ha', hours: 1 },
@@ -85,8 +119,49 @@ test('each goal counts at most its own hours, and the pace reads as a sentence',
 	const summary = { frames: 3, seconds: 3 * 3600, filters: [{ filter: 'ha', frames: 2, seconds: 3 * 3600 }] }
 	expect(goalAcceptedHours(campaign, summary)).toBe(1)
 	expect(goalAcceptedHours({ goals: [] }, summary)).toBe(3)
-	expect(paceSentence({ hoursPerNight: 2.14, nights: 5, remainingNights: 6 })).toBe('≈ 6 more nights at your pace (median 2.1 h per night over 5 nights)')
-	expect(paceSentence({ hoursPerNight: 2, nights: 3, remainingNights: 0 })).toBe('Goals reached (median 2.0 h per night over 3 nights)')
+})
+
+test('campaigns are found by name and ordered by name, latest frame, or progress, those that lack it last', () => {
+	const goals = [{ filter: 'Ha', hours: 2 }]
+	const listed = [
+		entry('a', { name: 'Andromeda', goals, summary: { frames: 1, seconds: 3600, filters: [{ filter: 'Ha', frames: 1, seconds: 3600 }], lastAt: 10 } }),
+		entry('b', { name: 'Bubble', summary: { frames: 0, seconds: 0, filters: [] } }),
+		entry('c', { name: 'Crescent', goals, summary: { frames: 2, seconds: 7200, filters: [{ filter: 'ha', frames: 2, seconds: 7200 }], lastAt: 5 } }),
+	]
+	expect(orderCampaigns(listed, 'name').map((campaign) => campaign.id)).toEqual(['a', 'b', 'c'])
+	expect(orderCampaigns(listed, 'latest').map((campaign) => campaign.id)).toEqual(['a', 'c', 'b'])
+	expect(orderCampaigns(listed, 'progress').map((campaign) => campaign.id)).toEqual(['c', 'a', 'b'])
+	expect(orderCampaigns(listed, 'name', ' cres ').map((campaign) => campaign.id)).toEqual(['c'])
+})
+
+test('integration reads in hours with two decimals, a time too short for them told apart from none', () => {
+	expect(formatIntegration(0)).toBe('0.00 h')
+	expect(formatIntegration(3)).toBe('< 0.01 h')
+	expect(formatIntegration(900)).toBe('0.25 h')
+	expect(formatIntegration(12.4 * 3600)).toBe('12.40 h')
+})
+
+test('the verdict tells the hours toward the goals, what each lacks, and the nights it takes at the pace', () => {
+	const night = (date: string, seconds: number, filter = 'Ha') => ({ night: date, frames: 1, seconds, filters: [{ filter, frames: 1, seconds }] })
+	const goals = [
+		{ filter: 'Ha', hours: 2, frames: 2, seconds: 3600 },
+		{ filter: 'OIII', hours: 1, frames: 0, seconds: 0 },
+	]
+	const summary = { frames: 3, seconds: 4500, filters: [] }
+	const nights = [night('2026-12-19', 1800), night('2026-12-18', 1800), night('2026-12-17', 900, 'SII')]
+	expect(campaignVerdict({ summary, goals, others: [{ filter: 'SII', frames: 1, seconds: 900 }], nights, pace: { hoursPerNight: 0.5, nights: 3, remainingNights: 4 } })).toBe(
+		'1.00 h of 3.00 h toward the goals over 3 nights; 1.00 h of Ha and 1.00 h of OIII to go, about 4 more nights at the median 0.50 h a night. Another 0.25 h went through filters no goal names.',
+	)
+	expect(campaignVerdict({ summary, goals, others: [], nights: nights.slice(0, 1) })).toBe('1.00 h of 3.00 h toward the goals over 1 night; 1.00 h of Ha and 1.00 h of OIII to go. The pace shows after three nights with frames.')
+	expect(campaignVerdict({ summary, goals: [{ filter: 'Ha', hours: 1, frames: 2, seconds: 3600 }], others: [], nights })).toBe('Every goal reached: 1.00 h over 3 nights.')
+	expect(campaignVerdict({ summary: { frames: 0, seconds: 0, filters: [] }, goals: [], others: [], nights: [] })).toBe('No frame counts yet, and the campaign has no goal.')
+
+	const built = campaignBuildUp({ goals, nights })
+	expect(built.map((each) => [each.label, each.goal, each.nights.map((step) => step.total)])).toEqual([
+		['Ha', 2, [0, 0.5, 1]],
+		['OIII', 1, [0, 0, 0]],
+	])
+	expect(campaignBuildUp({ goals: [], nights })[0]).toMatchObject({ key: '*', label: 'Every filter', nights: [{ night: '2026-12-17', added: 0.25, total: 0.25 }, { total: 0.75 }, { total: 1.25 }] })
 })
 
 test('a capture aims at the center and orientation of a campaign of its camera that is not archived', () => {
@@ -101,7 +176,7 @@ test('a new campaign handed to the Campaigns tool opens once', () => {
 	const state: CampaignHandoff = {}
 	const route = { route: { workspace: 'sky' } } as RouteState
 	const history = { pushState: () => {} }
-	openNewCampaign(newCampaignDocument('M42', 'camera', OPTICS), state, route, history)
+	openNewCampaign(newCampaignDraft('M42', 'camera', OPTICS, CENTER), state, route, history)
 	expect(route.route).toEqual({ workspace: 'tools', tool: 'campaigns' })
 	expect(takeCampaignHandoff(state)).toMatchObject({ name: 'M42', cameraId: 'camera' })
 	expect(takeCampaignHandoff(state)).toBeUndefined()

@@ -538,12 +538,13 @@ export type {
 } from './framings'
 export type {
 	Campaign,
-	CampaignDecisionRequest,
+	CampaignDecisionsRequest,
 	CampaignDocument,
 	CampaignEntry,
 	CampaignErrorCode,
 	CampaignEvent,
 	CampaignFilterTotal,
+	CampaignFrameDecision,
 	CampaignFrameEntry,
 	CampaignFramePage,
 	CampaignFrameState,

@@ -1,10 +1,10 @@
-import type { CampaignEntry, CampaignFrameEntry, CampaignFramePage, CampaignFrameState, CampaignMembershipReason, CampaignProgress } from 'api'
+import type { CampaignEntry, CampaignProgress } from 'api'
 import { toDeg } from 'nebulosa/src/math/units/angle'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { CAMPAIGN_PAGE_SIZE, campaignFraming, campaignsState, decideCampaignFrame, fetchCampaignFrames, fetchCampaignProgress, goalHours, paceSentence, stackCampaign } from '../../campaigns/campaigns'
+import { type CampaignBuildUp, campaignBuildUp, campaignFraming, campaignsState, campaignVerdict, fetchCampaignProgress, formatIntegration, goalHours, goalRemainingHours, stackCampaign } from '../../campaigns/campaigns'
 import { inventoryState } from '../../equipment/inventory'
-import { formatAngularSize, formatCivilDate, formatCount, formatDateTime, formatExposureTime, formatFixed, formatPixelLength, formatSentence } from '../../format'
+import { formatAngularSize, formatCount, formatDateTime, formatFixed, formatPixelLength, formatSentence } from '../../format'
 import { isFraming } from '../../framing/geometry'
 import { aborted } from '../../http'
 import { formatDeclinationAs, formatRightAscensionAs } from '../../platesolving/coordinates'
@@ -17,46 +17,26 @@ import { DataList, DataRow } from '../../ui/DataRow'
 import { LinkButton } from '../../ui/LinkButton'
 import { Modal } from '../../ui/Modal'
 import { Notice } from '../../ui/Notice'
-import { Pager } from '../../ui/Pager'
 import { ProgressBar } from '../../ui/ProgressBar'
+import { Readout } from '../../ui/Readout'
 import { SectionHeading } from '../../ui/SectionHeading'
-import { SegmentedControl } from '../../ui/SegmentedControl'
 import { Cell, Row, Table } from '../../ui/Table'
 import { imageStackingRuntime, reviewStackingImport } from '../imagestacking/projects'
+import { CampaignBuildUpCharts } from './CampaignBuildUp'
+import { FramesSection } from './CampaignFrames'
 
-// Detail of a campaign in the Campaigns tool: its field (center, orientation, camera, field of view, image scale, and
-// notes), its progress toward each goal with the pace, its nights, and its frames in three lists (matched, candidates,
-// and excluded) where the operator attaches, excludes, or includes a frame. Stack in Image Stacking imports the accepted
-// frames of the nights chosen into the campaign's project there (created the first time) and opens their review; the
-// nights not in it yet are pointed out. The progress and the frames are read again whenever the campaign's frames or
-// decisions change on the server; nights are evenings of the display zone.
+// Detail of a campaign in the Campaigns tool, led by how far it is: its progress in a sentence (the hours toward the goals,
+// what each goal lacks, and the nights that takes at the pace), a readout per goal with what it lacks, and how the hours
+// built up night by night; then the progress per filter, its nights with a Show frames per night, its frames in three
+// lists where the operator attaches, excludes, or includes them, and last its field (center, orientation, camera, field of
+// view, image scale, and notes). Stack in Image Stacking imports the accepted frames of the nights chosen into the
+// campaign's project there (created the first time) and opens their review, and becomes the main action once every goal
+// is met; the nights not in it yet are pointed out. The progress and the frames are read again whenever the campaign's
+// frames or decisions change on the server; nights are evenings of the display zone. All integration is in hours.
 
-// Lists of the Frames section, in order.
-const FRAME_STATES: readonly CampaignFrameState[] = ['matched', 'candidates', 'excluded']
-
-// Labels of the lists of the Frames section.
-const FRAME_STATE_LABELS: Readonly<Record<CampaignFrameState, string>> = { matched: 'Matched', candidates: 'Candidates', excluded: 'Excluded' }
-
-// Why a frame is or is not a member, for people.
-const REASON_LABELS: Readonly<Record<CampaignMembershipReason, string>> = {
-	matched: 'Matched',
-	attached: 'Attached',
-	excluded: 'Excluded',
-	otherCamera: 'Another camera',
-	noAim: 'No aim recorded',
-	noOptics: 'No optics recorded',
-	otherScale: 'Other image scale',
-	offCenter: 'Off center',
-	noOrientation: 'No orientation recorded',
-	otherOrientation: 'Other orientation',
-}
-
-// Returns an integration time in seconds in the unit that shows it: hours with one decimal from an hour ("12.4 h"),
-// whole minutes from a minute ("25 min"), else whole seconds ("40 s").
-function hours(seconds: number) {
-	if (seconds >= 3600) return `${formatFixed(seconds / 3600, 1)} h`
-	return seconds >= 60 ? `${Math.round(seconds / 60)} min` : `${Math.round(seconds)} s`
-}
+// Classes of a column of a table hidden in a narrow detail (a phone, or beside the docked panel), which keeps the columns a
+// decision needs.
+const NARROW_HIDDEN = '@max-xl:hidden'
 
 // Props of the detail.
 export interface CampaignDetailProps {
@@ -70,6 +50,10 @@ export function CampaignDetail({ campaign, timeZone }: CampaignDetailProps) {
 	const changes = useSnapshot(campaignsState).changes[campaign.id] ?? 0
 	const [progress, setProgress] = useState<CampaignProgress>()
 	const [error, setError] = useState<string>()
+	const [attempt, setAttempt] = useState(0)
+	// Night the Frames section lists, YYYY-MM-DD; absent for every night.
+	const [night, setNight] = useState<string>()
+	const frames = useRef<HTMLElement>(null)
 
 	useEffect(() => {
 		const controller = new AbortController()
@@ -84,126 +68,218 @@ export function CampaignDetail({ campaign, timeZone }: CampaignDetailProps) {
 			})
 
 		return () => controller.abort()
-	}, [campaign.id, timeZone, changes])
+	}, [campaign.id, timeZone, changes, attempt])
+
+	// Lists the frames of a night and brings them into view.
+	function showNight(date: string) {
+		setNight(date)
+		frames.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+	}
 
 	return (
-		<div className="flex flex-col gap-4">
+		<div className="flex flex-col gap-6">
+			{error && (
+				<div className="flex flex-col items-start gap-2">
+					<Notice error>{`Could not read the progress: ${formatSentence(error)}`}</Notice>
+					<Button variant="secondary" onClick={() => setAttempt((value) => value + 1)}>
+						Retry
+					</Button>
+				</div>
+			)}
+			{progress ? (
+				<>
+					<Overview progress={progress} />
+					<ProgressSection progress={progress} timeZone={timeZone} />
+					<NightsSection campaign={campaign} progress={progress} timeZone={timeZone} onShowNight={showNight} />
+				</>
+			) : (
+				!error && <p className="m-0 text-sm leading-5 text-ink-300">Reading the progress…</p>
+			)}
+			<FramesSection ref={frames} campaign={campaign} changes={changes} timeZone={timeZone} nights={progress?.nights.map((each) => each.night) ?? []} night={night} onNight={setNight} />
 			<FieldSection campaign={campaign} />
-			{error && <Notice error>{formatSentence(error)}</Notice>}
-			{progress && <ProgressSection progress={progress} timeZone={timeZone} />}
-			{progress && <NightsSection campaign={campaign} progress={progress} timeZone={timeZone} />}
-			<FramesSection campaign={campaign} changes={changes} timeZone={timeZone} />
 		</div>
 	)
 }
 
-// Field of a campaign.
-function FieldSection({ campaign }: { readonly campaign: CampaignEntry }) {
-	const { equipment } = useSnapshot(inventoryState)
-	const { coordinates } = imageAstrometrySettings(activeProfile(useSnapshot(profileState)).settings)
-	const camera = campaign.cameraId === undefined ? undefined : equipment.find((item) => item.id === campaign.cameraId)
-	const field = campaignFraming(campaign.optics)
-	const { orientation } = campaign
+// How far a campaign is: the sentence of its progress, a readout per goal with what it lacks and a bar, and the build-up
+// of its hours night by night from its second night on.
+function Overview({ progress }: { readonly progress: CampaignProgress }) {
+	const { goals, summary, nights } = progress
+	const buildUp: readonly CampaignBuildUp[] = nights.length > 1 ? campaignBuildUp(progress) : []
 
 	return (
-		<section className="flex flex-col gap-2">
-			<SectionHeading as="h2">Field</SectionHeading>
-			<DataList>
-				<DataRow label="Center (J2000)">{`${formatRightAscensionAs(campaign.rightAscension, coordinates)} ${formatDeclinationAs(campaign.declination, coordinates)}`}</DataRow>
-				<DataRow label="Orientation">{orientation ? `PA ${formatFixed(toDeg(orientation.positionAngle), 1)}°${orientation.flipEquivalent ? ' or + 180°' : ''}` : 'Any'}</DataRow>
-				<DataRow label="Camera" tone={camera ? undefined : 'danger'}>
-					{camera?.name ?? 'Deleted: no frame counts'}
-				</DataRow>
-				<DataRow label="Field of view">{isFraming(field) ? `${formatAngularSize(field.width)} × ${formatAngularSize(field.height)}` : 'Unknown'}</DataRow>
-				{isFraming(field) && field.scale !== undefined && <DataRow label="Image scale">{`${formatFixed(field.scale, 2)}″/px`}</DataRow>}
-				<DataRow label="Focal length">{`${formatFixed(campaign.optics.focalLength, 0)} mm`}</DataRow>
-				{campaign.notes && <DataRow label="Notes">{campaign.notes}</DataRow>}
-			</DataList>
+		<section className="flex flex-col gap-4">
+			<p className="m-0 max-w-[75ch] text-sm leading-5 text-pretty text-ink-100">{campaignVerdict(progress)}</p>
+			<div className="grid grid-cols-2 gap-x-4 gap-y-3 @xl:grid-cols-3 @4xl:grid-cols-4">
+				{goals.length > 0 ? (
+					goals.map((goal) => {
+						const remaining = goalRemainingHours(goal)
+						return (
+							<div key={goal.filter ?? ''} className="flex min-w-0 flex-col gap-1.5">
+								<Readout label={goal.filter ?? 'No filter'} caption={`of ${formatIntegration(goal.hours * 3600)} · ${remaining > 0 ? `${formatIntegration(remaining * 3600)} to go` : 'Reached'}`}>
+									{formatIntegration(goal.seconds)}
+								</Readout>
+								<ProgressBar fraction={goal.seconds / 3600 / goal.hours} tone={remaining > 0 ? 'neutral' : 'success'} />
+							</div>
+						)
+					})
+				) : (
+					<Readout label="Accepted" caption={`${formatCount(summary.frames)} ${summary.frames === 1 ? 'frame' : 'frames'} over ${nights.length} ${nights.length === 1 ? 'night' : 'nights'}`}>
+						{formatIntegration(summary.seconds)}
+					</Readout>
+				)}
+			</div>
+			{buildUp.length > 0 && <CampaignBuildUpCharts series={buildUp} />}
 		</section>
 	)
 }
 
-// Progress of a campaign toward each goal, with the filters no goal names and the pace.
+// Progress of a campaign toward each goal, with the filters no goal names, every accepted frame in all, and the frames
+// whose exposure is unknown.
 function ProgressSection({ progress, timeZone }: { readonly progress: CampaignProgress; readonly timeZone: string }) {
-	const { goals, others, summary, pace, unknownExposure } = progress
+	const { goals, others, summary, unknownExposure } = progress
+	const lastFrame = (time: number | undefined) => (time === undefined ? '—' : formatDateTime(time, timeZone, false))
 
 	return (
 		<section className="flex flex-col gap-2">
-			<SectionHeading as="h2">Progress</SectionHeading>
-			<Table columns={['Filter', { key: 'accepted', label: 'Accepted', numeric: true }, { key: 'goal', label: 'Goal', numeric: true }, { key: 'bar', label: '', className: 'w-1/4' }, { key: 'frames', label: 'Frames', numeric: true }, 'Last frame']}>
-				{goals.map((goal) => (
-					<Row key={goal.filter ?? ''}>
-						<Cell>{goal.filter ?? 'No filter'}</Cell>
-						<Cell numeric>{hours(goal.seconds)}</Cell>
-						<Cell numeric>{`${formatFixed(goal.hours, 1)} h`}</Cell>
-						<Cell className="w-1/4">
-							<ProgressBar fraction={goal.seconds / 3600 / goal.hours} tone={goal.seconds / 3600 >= goal.hours ? 'success' : 'accent'} />
-						</Cell>
-						<Cell numeric>{formatCount(goal.frames)}</Cell>
-						<Cell>{goal.lastAt === undefined ? '—' : formatDateTime(goal.lastAt, timeZone, false)}</Cell>
-					</Row>
-				))}
+			<SectionHeading as="h3">Progress</SectionHeading>
+			<Table
+				columns={[
+					'Filter',
+					{ key: 'accepted', label: 'Accepted', numeric: true },
+					{ key: 'goal', label: 'Goal', numeric: true, className: NARROW_HIDDEN },
+					{ key: 'remaining', label: 'To go', numeric: true },
+					{ key: 'frames', label: 'Frames', numeric: true },
+					{ key: 'last', label: 'Last frame', className: NARROW_HIDDEN },
+				]}
+			>
+				{goals.map((goal) => {
+					const remaining = goalRemainingHours(goal)
+					return (
+						<Row key={goal.filter ?? ''}>
+							<Cell className="whitespace-nowrap">{goal.filter ?? 'No filter'}</Cell>
+							<Cell numeric>{formatIntegration(goal.seconds)}</Cell>
+							<Cell numeric className={NARROW_HIDDEN}>
+								{formatIntegration(goal.hours * 3600)}
+							</Cell>
+							<Cell numeric className={remaining > 0 ? undefined : 'text-success'}>
+								{remaining > 0 ? formatIntegration(remaining * 3600) : 'Reached'}
+							</Cell>
+							<Cell numeric>{formatCount(goal.frames)}</Cell>
+							<Cell className={NARROW_HIDDEN}>{lastFrame(goal.lastAt)}</Cell>
+						</Row>
+					)
+				})}
 				{others.map((total) => (
-					<Row key={`other:${total.filter ?? ''}`} title="Not in the goals">
-						<Cell>{`${total.filter ?? 'No filter'} (not in the goals)`}</Cell>
-						<Cell numeric>{hours(total.seconds)}</Cell>
+					<Row key={`other:${total.filter ?? ''}`} title="Accepted frames of a filter no goal names, which count toward no goal">
+						<Cell className="whitespace-nowrap">{`${total.filter ?? 'No filter'} (no goal)`}</Cell>
+						<Cell numeric>{formatIntegration(total.seconds)}</Cell>
+						<Cell numeric className={NARROW_HIDDEN}>
+							—
+						</Cell>
 						<Cell numeric>—</Cell>
-						<Cell className="w-1/4" />
 						<Cell numeric>{formatCount(total.frames)}</Cell>
-						<Cell>{total.lastAt === undefined ? '—' : formatDateTime(total.lastAt, timeZone, false)}</Cell>
+						<Cell className={NARROW_HIDDEN}>{lastFrame(total.lastAt)}</Cell>
 					</Row>
 				))}
-				<Row>
-					<Cell className="font-medium text-ink-100">Total</Cell>
+				<Row title="Every accepted frame, those of filters no goal names included">
+					<Cell className="font-medium whitespace-nowrap text-ink-100">All accepted</Cell>
 					<Cell numeric className="font-medium text-ink-100">
-						{hours(summary.seconds)}
+						{formatIntegration(summary.seconds)}
 					</Cell>
-					<Cell numeric>{goals.length > 0 ? `${formatFixed(goalHours(progress), 1)} h` : '—'}</Cell>
-					<Cell className="w-1/4" />
+					<Cell numeric className={NARROW_HIDDEN}>
+						{goals.length > 0 ? formatIntegration(goalHours(progress) * 3600) : '—'}
+					</Cell>
+					<Cell numeric />
 					<Cell numeric className="font-medium text-ink-100">
 						{formatCount(summary.frames)}
 					</Cell>
-					<Cell>{summary.lastAt === undefined ? '—' : formatDateTime(summary.lastAt, timeZone, false)}</Cell>
+					<Cell className={NARROW_HIDDEN}>{lastFrame(summary.lastAt)}</Cell>
 				</Row>
 			</Table>
-			{pace ? <p className="m-0 text-sm leading-5 text-ink-200">{paceSentence(pace)}</p> : summary.frames > 0 && <p className="m-0 text-sm leading-5 text-ink-300">The pace shows after three nights with frames.</p>}
 			{unknownExposure > 0 && <Notice warning>{`${formatCount(unknownExposure)} accepted ${unknownExposure === 1 ? 'frame records' : 'frames record'} no exposure and ${unknownExposure === 1 ? 'adds' : 'add'} no time.`}</Notice>}
 		</section>
 	)
 }
 
-// Nights of a campaign, the latest first.
-function NightsSection({ campaign, progress, timeZone }: { readonly campaign: CampaignEntry; readonly progress: CampaignProgress; readonly timeZone: string }) {
+// Props of the Nights section.
+interface NightsSectionProps {
+	readonly campaign: CampaignEntry
+	readonly progress: CampaignProgress
+	readonly timeZone: string
+	// Lists the frames of a night (YYYY-MM-DD) in the Frames section.
+	readonly onShowNight: (night: string) => void
+}
+
+// Nights of a campaign, the latest first: a column of hours per goal filter, and the frames of each a click away.
+function NightsSection({ campaign, progress, timeZone, onShowNight }: NightsSectionProps) {
 	const [stacking, setStacking] = useState(false)
 	if (progress.nights.length === 0) return null
-	const { stacking: project } = progress
+	const { stacking: project, goals } = progress
+	const keys = goals.map((goal) => goal.filter?.trim().toLowerCase() ?? '')
+	const met = goals.length > 0 && goals.every((goal) => goalRemainingHours(goal) === 0)
+	const stacked = project !== undefined && project.unstacked.length === 0
+	const filterHours = (night: CampaignProgress['nights'][number], key: string) => night.filters.reduce((total, filter) => total + ((filter.filter?.trim().toLowerCase() ?? '') === key ? filter.seconds : 0), 0)
+	const otherHours = (night: CampaignProgress['nights'][number]) => night.filters.reduce((total, filter) => total + (keys.includes(filter.filter?.trim().toLowerCase() ?? '') ? 0 : filter.seconds), 0)
+	const others = progress.others.length > 0
 
 	return (
 		<section className="flex flex-col gap-2">
 			<div className="flex flex-wrap items-center gap-2">
-				<SectionHeading as="h2" className="mr-auto">
+				<SectionHeading as="h3" className="mr-auto">
 					Nights
 				</SectionHeading>
-				<Button variant="secondary" onClick={() => setStacking(true)}>
+				<Button variant={met && !stacked ? 'primary' : 'secondary'} disabled={stacked} title={stacked ? 'Every night is in its Image Stacking project already.' : undefined} onClick={() => setStacking(true)}>
 					Stack in Image Stacking
 				</Button>
 			</div>
 			{project && (
 				<p className="m-0 flex flex-wrap items-center gap-x-2 text-sm leading-5 text-ink-300">
-					<span>{project.unstacked.length === 0 ? 'Every night is in its Image Stacking project.' : `${project.unstacked.length} ${project.unstacked.length === 1 ? 'night is' : 'nights are'} not in its Image Stacking project yet.`}</span>
+					<span>{stacked ? 'Every night is in its Image Stacking project.' : `${project.unstacked.length} ${project.unstacked.length === 1 ? 'night is' : 'nights are'} not in its Image Stacking project yet.`}</span>
 					<LinkButton onClick={() => navigate(routeState, { workspace: 'tools', tool: 'image-stacking', project: project.projectId })}>Open the project</LinkButton>
 				</p>
 			)}
 			{stacking && <StackDialog campaign={campaign} progress={progress} timeZone={timeZone} onClose={() => setStacking(false)} />}
-			<Table columns={['Night', 'Filters', { key: 'frames', label: 'Frames', numeric: true }, { key: 'hours', label: 'Time', numeric: true }, { key: 'hfd', label: 'HFD', numeric: true }, { key: 'fwhm', label: 'FWHM', numeric: true }]} className="max-h-80">
+			<Table
+				columns={[
+					'Night',
+					...(goals.length > 0 ? goals.map((goal, index) => ({ key: `goal:${keys[index]}`, label: goal.filter ?? 'No filter', numeric: true, className: NARROW_HIDDEN })) : []),
+					...(others || goals.length === 0 ? [{ key: 'others', label: goals.length === 0 ? 'Filters' : 'Others', numeric: goals.length > 0, className: NARROW_HIDDEN }] : []),
+					{ key: 'frames', label: 'Frames', numeric: true },
+					{ key: 'hours', label: 'Time', numeric: true },
+					{ key: 'hfd', label: 'HFD', numeric: true, className: NARROW_HIDDEN },
+					{ key: 'fwhm', label: 'FWHM', numeric: true, className: NARROW_HIDDEN },
+					{ key: 'show', label: '' },
+				]}
+				className="max-h-80"
+			>
 				{progress.nights.map((night) => (
 					<Row key={night.night}>
-						<Cell>{formatCivilDate(night.night)}</Cell>
-						<Cell>{night.filters.map((filter) => `${filter.filter ?? 'No filter'} ${hours(filter.seconds)}`).join(' · ')}</Cell>
+						<Cell className="whitespace-nowrap">{night.night}</Cell>
+						{goals.map((goal, index) => (
+							<Cell key={goal.filter ?? ''} numeric className={NARROW_HIDDEN}>
+								{formatIntegration(filterHours(night, keys[index]))}
+							</Cell>
+						))}
+						{goals.length === 0 && <Cell className={NARROW_HIDDEN}>{night.filters.map((filter) => `${filter.filter ?? 'No filter'} ${formatIntegration(filter.seconds)}`).join(' · ')}</Cell>}
+						{goals.length > 0 && others && (
+							<Cell numeric className={NARROW_HIDDEN}>
+								{formatIntegration(otherHours(night))}
+							</Cell>
+						)}
 						<Cell numeric>{formatCount(night.frames)}</Cell>
-						<Cell numeric>{hours(night.seconds)}</Cell>
-						<Cell numeric>{formatPixelLength(night.hfd)}</Cell>
-						<Cell numeric>{formatPixelLength(night.fwhm)}</Cell>
+						<Cell numeric>{formatIntegration(night.seconds)}</Cell>
+						<Cell numeric className={NARROW_HIDDEN}>
+							{formatPixelLength(night.hfd)}
+						</Cell>
+						<Cell numeric className={NARROW_HIDDEN}>
+							{formatPixelLength(night.fwhm)}
+						</Cell>
+						<Cell className="text-right">
+							<LinkButton title={`List the frames of ${night.night}`} onClick={() => onShowNight(night.night)}>
+								Frames
+							</LinkButton>
+						</Cell>
 					</Row>
 				))}
 			</Table>
@@ -249,11 +325,11 @@ function StackDialog({ campaign, progress, timeZone, onClose }: StackDialogProps
 						? 'The accepted frames of the nights chosen that are not in the project of this campaign are imported into it, for you to review there.'
 						: 'A project of Image Stacking named after this campaign is created, and the accepted frames of the nights chosen are imported into it, for you to review there.'}
 				</p>
-				<div className="flex max-h-72 flex-col gap-1 overflow-y-auto">
+				<div className={progress.nights.length > 8 ? 'flex max-h-72 flex-col gap-1 overflow-y-auto' : 'flex flex-col gap-1'}>
 					{progress.nights.map((night) => (
 						<Checkbox
 							key={night.night}
-							label={`${formatCivilDate(night.night)} · ${formatCount(night.frames)} ${night.frames === 1 ? 'frame' : 'frames'} · ${hours(night.seconds)}${progress.stacking && !progress.stacking.unstacked.includes(night.night) ? ' · in the project' : ''}`}
+							label={`${night.night} · ${formatCount(night.frames)} ${night.frames === 1 ? 'frame' : 'frames'} · ${formatIntegration(night.seconds)}${progress.stacking && !progress.stacking.unstacked.includes(night.night) ? ' · in the project' : ''}`}
 							checked={chosen.has(night.night)}
 							onChange={(checked) => {
 								const next = new Set(chosen)
@@ -269,7 +345,7 @@ function StackDialog({ campaign, progress, timeZone, onClose }: StackDialogProps
 					<Button variant="secondary" onClick={onClose}>
 						Cancel
 					</Button>
-					<Button disabled={pending || chosen.size === 0} onClick={() => void stack()}>
+					<Button disabled={pending || chosen.size === 0} title={pending ? 'The nights are being imported.' : chosen.size === 0 ? 'Choose a night to stack.' : undefined} onClick={() => void stack()}>
 						Stack
 					</Button>
 				</Actions>
@@ -278,115 +354,30 @@ function StackDialog({ campaign, progress, timeZone, onClose }: StackDialogProps
 	)
 }
 
-// Props of the Frames section.
-interface FramesSectionProps {
-	readonly campaign: CampaignEntry
-	// Counter of the changes of the campaign's frames, which reads the page again.
-	readonly changes: number
-	readonly timeZone: string
-}
-
-// Frames of a campaign in three lists, with the decisions an operator makes about them.
-function FramesSection({ campaign, changes, timeZone }: FramesSectionProps) {
-	const [state, setState] = useState<CampaignFrameState>('matched')
-	const [page, setPage] = useState(0)
-	const [frames, setFrames] = useState<CampaignFramePage>()
-	const [loading, setLoading] = useState(false)
-	const [error, setError] = useState<string>()
-
-	useEffect(() => {
-		const controller = new AbortController()
-		setLoading(true)
-
-		fetchCampaignFrames(campaign.id, state, page, controller.signal)
-			.then((value) => {
-				setFrames(value)
-				setError(undefined)
-				setLoading(false)
-			})
-			.catch((failure: unknown) => {
-				if (aborted(failure)) return
-				setError(failure instanceof Error ? failure.message : String(failure))
-				setLoading(false)
-			})
-
-		return () => controller.abort()
-	}, [campaign.id, state, page, changes])
-
-	// Records a decision about a frame, or clears it; the event of the server reads the page again.
-	async function decide(frame: CampaignFrameEntry, decision: 'attached' | 'excluded' | undefined) {
-		try {
-			await decideCampaignFrame(campaign.id, frame.frameId, decision)
-		} catch (failure) {
-			setError(failure instanceof Error ? failure.message : String(failure))
-		}
-	}
+// Field of a campaign: its center, orientation, camera, and the optics its field is computed from.
+function FieldSection({ campaign }: { readonly campaign: CampaignEntry }) {
+	const { equipment } = useSnapshot(inventoryState)
+	const { coordinates } = imageAstrometrySettings(activeProfile(useSnapshot(profileState)).settings)
+	const camera = campaign.cameraId === undefined ? undefined : equipment.find((item) => item.id === campaign.cameraId)
+	const field = campaignFraming(campaign.optics)
+	const { orientation } = campaign
 
 	return (
 		<section className="flex flex-col gap-2">
-			<SectionHeading as="h2">Frames</SectionHeading>
-			<SegmentedControl
-				options={FRAME_STATES}
-				value={state}
-				format={(value) => FRAME_STATE_LABELS[value]}
-				onChange={(value) => {
-					setState(value)
-					setPage(0)
-				}}
-			/>
-			{error && <Notice error>{formatSentence(error)}</Notice>}
-			{frames && frames.total === 0 && (
-				<p className="m-0 text-sm leading-5 text-ink-300">
-					{state === 'matched' ? 'No frame counts yet: frames taken by the Sequencer at this field, through these optics, count as they are saved.' : state === 'candidates' ? 'No candidate: every frame of this camera either counts or is elsewhere.' : 'No frame is excluded.'}
-				</p>
-			)}
-			{frames && frames.total > 0 && (
-				<Table columns={['Time', 'Filter', { key: 'exposure', label: 'Exposure', numeric: true }, { key: 'hfd', label: 'HFD', numeric: true }, 'Object', 'State', { key: 'action', label: '' }]} className="max-h-[32rem]">
-					{frames.frames.map((frame) => (
-						<Row key={frame.frameId}>
-							<Cell>{formatDateTime(frame.time, timeZone)}</Cell>
-							<Cell>{frame.filter ?? '—'}</Cell>
-							<Cell numeric>{frame.exposure === undefined ? '—' : formatExposureTime(frame.exposure)}</Cell>
-							<Cell numeric>{formatPixelLength(frame.hfd)}</Cell>
-							<Cell>{frame.object ?? '—'}</Cell>
-							<Cell>{REASON_LABELS[frame.reason]}</Cell>
-							<Cell>
-								<FrameAction frame={frame} state={state} onDecide={(decision) => void decide(frame, decision)} />
-							</Cell>
-						</Row>
-					))}
-				</Table>
-			)}
-			{frames && frames.total > CAMPAIGN_PAGE_SIZE && <Pager page={page} total={frames.total} pageSize={CAMPAIGN_PAGE_SIZE} noun="frames" loading={loading} onPage={setPage} />}
+			<SectionHeading as="h3">Field</SectionHeading>
+			<DataList>
+				<DataRow label="RA (J2000)">{formatRightAscensionAs(campaign.rightAscension, coordinates)}</DataRow>
+				<DataRow label="Dec (J2000)">{formatDeclinationAs(campaign.declination, coordinates)}</DataRow>
+				<DataRow label="Orientation">{orientation ? `PA ${formatFixed(toDeg(orientation.positionAngle), 1)}°${orientation.flipEquivalent ? ' or + 180°' : ''}` : 'Any'}</DataRow>
+				<DataRow label="Camera" tone={camera ? undefined : 'danger'}>
+					{camera?.name ?? 'Deleted: no frame counts'}
+				</DataRow>
+				<DataRow label="Field of view">{isFraming(field) ? `${formatAngularSize(field.width)} × ${formatAngularSize(field.height)}` : 'Unknown'}</DataRow>
+				{isFraming(field) && field.scale !== undefined && <DataRow label="Image scale">{`${formatFixed(field.scale, 2)}″/px`}</DataRow>}
+				<DataRow label="Focal length">{`${formatFixed(campaign.optics.focalLength, 0)} mm`}</DataRow>
+				<DataRow label="Pixel size">{`${formatFixed(campaign.optics.pixelSize.x, 2)} µm`}</DataRow>
+				{campaign.notes && <DataRow label="Notes">{campaign.notes}</DataRow>}
+			</DataList>
 		</section>
-	)
-}
-
-// Decision an operator can make about a frame of a list: exclude a matched one (or clear its attachment), attach a
-// candidate, or include an excluded one again.
-function FrameAction({ frame, state, onDecide }: { readonly frame: CampaignFrameEntry; readonly state: CampaignFrameState; readonly onDecide: (decision: 'attached' | 'excluded' | undefined) => void }) {
-	if (state === 'candidates')
-		return (
-			<Button variant="secondary" onClick={() => onDecide('attached')}>
-				Attach
-			</Button>
-		)
-	if (state === 'excluded')
-		return (
-			<Button variant="secondary" onClick={() => onDecide(undefined)}>
-				Include
-			</Button>
-		)
-	return (
-		<span className="flex gap-1">
-			{frame.decision === 'attached' && (
-				<Button variant="secondary" title="Let the geometry decide again" onClick={() => onDecide(undefined)}>
-					Detach
-				</Button>
-			)}
-			<Button variant="secondary" onClick={() => onDecide('excluded')}>
-				Exclude
-			</Button>
-		</span>
 	)
 }

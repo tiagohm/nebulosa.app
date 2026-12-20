@@ -5,8 +5,12 @@ import { displayValue, isNumberText, parseNumberText, snapToStep } from './numbe
 
 export interface NumberInputProps {
 	readonly label?: string
-	readonly value: number
+	// Value shown; undefined shows an empty field (absence, never zero), which the + button and Arrow Up start from the
+	// minimum, else 0.
+	readonly value: number | undefined
 	readonly onChange: (value: number) => void
+	// Example shown while the field is empty.
+	readonly placeholder?: string
 	readonly min?: number
 	readonly max?: number
 	readonly step?: number
@@ -68,7 +72,7 @@ export function StepperFrame({ decreaseDisabled, increaseDisabled, onDecrease, o
 // decimal keypad, so the value is always written with a dot, whatever the browser's locale; a typed comma is read as
 // the decimal dot. A field of whole non-negative values (an integer step and a minimum of zero or more), such as a TCP
 // port, opens the digits keypad instead, which has neither a dot nor a minus sign. Its label names the text field.
-export function NumberInput({ label, value, onChange, min, max, step = 1, className, classNames, disabled, suffix }: NumberInputProps) {
+export function NumberInput({ label, value, onChange, placeholder, min, max, step = 1, className, classNames, disabled, suffix }: NumberInputProps) {
 	// Text being typed; undefined shows the committed value.
 	const [draft, setDraft] = useState<string>()
 	const id = useId()
@@ -77,15 +81,21 @@ export function NumberInput({ label, value, onChange, min, max, step = 1, classN
 		onChange(snapToStep(next, step, min, max))
 	}
 
+	// Steps the value by delta steps; an empty field takes the minimum, else 0, whichever way it steps.
+	function stepBy(delta: number) {
+		commit(value === undefined ? (min ?? 0) : value + delta * step)
+	}
+
 	return (
 		<Field label={label} htmlFor={id} className={className}>
-			<StepperFrame disabled={disabled} decreaseDisabled={!!disabled || (min !== undefined && value <= min)} increaseDisabled={!!disabled || (max !== undefined && value >= max)} onDecrease={() => commit(value - step)} onIncrease={() => commit(value + step)}>
+			<StepperFrame disabled={disabled} decreaseDisabled={!!disabled || value === undefined || (min !== undefined && value <= min)} increaseDisabled={!!disabled || (value !== undefined && max !== undefined && value >= max)} onDecrease={() => stepBy(-1)} onIncrease={() => stepBy(1)}>
 				<input
 					id={id}
 					type="text"
 					inputMode={Number.isInteger(step) && min !== undefined && min >= 0 ? 'numeric' : 'decimal'}
 					disabled={disabled}
-					value={draft ?? String(displayValue(value, step, min, max))}
+					placeholder={placeholder}
+					value={draft ?? (value === undefined ? '' : String(displayValue(value, step, min, max)))}
 					onChange={(e) => {
 						const text = e.target.value
 						if (!isNumberText(text)) return
@@ -97,7 +107,7 @@ export function NumberInput({ label, value, onChange, min, max, step = 1, classN
 						if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
 						e.preventDefault()
 						setDraft(undefined)
-						commit(value + (e.key === 'ArrowUp' ? step : -step))
+						stepBy(e.key === 'ArrowUp' ? 1 : -1)
 					}}
 					onBlur={() => setDraft(undefined)}
 					style={suffix ? { paddingRight: suffixPadding(suffix) } : undefined}

@@ -650,6 +650,12 @@ export function roleChip(role: ChipRole, device: Pick<DeviceSummary, 'id' | 'con
 // Status of a role whose device the Equipment Setup assigns.
 export type AssignedStatus = Exclude<RoleStatus, 'notSelected'>
 
+// Returns whether a role of the setup has a device that is not there for the night: assigned, yet neither connected nor
+// on its way to or from it. The rail marks Equipment while any role is so, as the bar draws its chip in red.
+export function roleAbsent(status: RoleStatus): boolean {
+	return status !== 'notSelected' && status !== 'connected' && status !== 'connecting' && status !== 'disconnecting'
+}
+
 // Returns whether the bar gives the device of a role a chip, from whether the profile shows it (visible) and the status
 // of the role: a hidden device leaves the bar only while it is connected, since one of the setup that is not connected
 // always says so.

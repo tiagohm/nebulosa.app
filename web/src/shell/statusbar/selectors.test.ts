@@ -44,6 +44,7 @@ import {
 	CHIP_ROLES,
 	CHIP_WORDS,
 	groupLeaders,
+	roleAbsent,
 	runPill,
 } from './selectors'
 
@@ -811,4 +812,9 @@ describe('run pill', () => {
 	test('several runs are counted with the most urgent of what they do', () => {
 		expect(runPill([run, { ...run, planName: 'Second', state: 'stopping' }])).toEqual({ text: '2 runs · Stopping', title: 'Sequencer: Autumn galaxies, Second', tone: 'warning' })
 	})
+})
+
+test('a role is absent while its device is assigned but neither connected nor switching', () => {
+	for (const status of ['unavailable', 'connectionClosed', 'conflict', 'disconnected', 'error'] as const) expect(roleAbsent(status), status).toBeTrue()
+	for (const status of ['notSelected', 'connected', 'connecting', 'disconnecting'] as const) expect(roleAbsent(status), status).toBeFalse()
 })

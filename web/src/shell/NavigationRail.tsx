@@ -14,7 +14,7 @@ import { WORKSPACE_GROUPS, WORKSPACES, type WorkspaceDefinition } from './worksp
 // rail's own width control and the About page anchored below it. Expanded, each destination is its icon and its name
 // under the heading of its group; collapsed, its icon over its name, the groups parted by a line. The width is the
 // choice of this browser (rail.ts), and below 1024 px the rail is always collapsed. A phone has no rail: the bottom
-// navigation stands in for it. Equipment carries a dot while a device of the profile failed or a warning is open, with
+// navigation stands in for it. Equipment carries a dot while a device of the setup is not connected or failed, or a warning is open, with
 // the words in its tooltip; the status bar says the rest. Arrow keys, Home, and End move the focus between all of its
 // buttons. Switching only changes what is shown.
 
@@ -36,9 +36,10 @@ export function NavigationRail() {
 	const wide = useMediaQuery(WIDE_SCREEN)
 	const roomy = useMediaQuery(ROOMY_SCREEN)
 	const collapsed = railCollapsed(choice, wide, roomy)
-	const { errors, warnings } = useEquipmentAlerts()
+	const { errors, absent, warnings } = useEquipmentAlerts()
 	const navRef = useRef<HTMLElement>(null)
-	const equipmentBadge: RailBadge | undefined = errors.length > 0 ? { tone: 'danger', text: counted(errors.length, 'device failure') } : warnings.length > 0 ? { tone: 'warning', text: counted(warnings.length, 'warning') } : undefined
+	const equipmentBadge: RailBadge | undefined =
+		absent.length > 0 ? { tone: 'danger', text: `${counted(absent.length, 'device')} of the setup not connected` } : errors.length > 0 ? { tone: 'danger', text: counted(errors.length, 'device failure') } : warnings.length > 0 ? { tone: 'warning', text: counted(warnings.length, 'warning') } : undefined
 
 	function handleKeyDown(e: KeyboardEvent<HTMLElement>) {
 		const buttons = Array.from(navRef.current?.querySelectorAll('button') ?? [])

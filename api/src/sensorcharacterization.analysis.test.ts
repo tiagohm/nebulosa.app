@@ -170,7 +170,7 @@ describe('analysis', () => {
 
 test('the operating point leaves out the controls a camera does not have', () => {
 	const camera = { gain: { min: 0, max: 600, value: 100, step: 1 }, offset: { min: 0, max: 0, value: 0, step: 1 }, frameFormats: [] }
-	expect(operatingPointKey('cam', camera, { gain: 100, offset: 50, frameFormat: 'RAW16', binX: 2, binY: 2 })).toEqual({ cameraId: 'cam', gain: 100, binX: 2, binY: 2 })
+	expect(operatingPointKey('cam', camera, { frameFormat: 'RAW16', binX: 2, binY: 2 }, { gain: 100, offset: 50 })).toEqual({ cameraId: 'cam', gain: 100, binX: 2, binY: 2 })
 })
 
 test('a characterization replaces the one of the same operating point, and absent controls match each other', () => {

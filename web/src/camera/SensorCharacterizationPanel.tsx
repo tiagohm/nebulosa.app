@@ -1,4 +1,5 @@
-import type { CaptureSnoop, DeviceSummary, SensorCharacterizationRecord, SensorCharacterizationSessionSummary, SensorCharacterizationState, SensorLightSource } from 'api'
+import type { CaptureSnoop, DeviceSummary, SensorCharacterizationRecord, SensorCharacterizationSessionSummary, SensorCharacterizationState, SensorGainSetting, SensorLightSource } from 'api'
+import { nanoid } from 'nanoid'
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
@@ -28,15 +29,21 @@ import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
 import { ProgressBar } from '../ui/ProgressBar'
 import { SegmentedControl } from '../ui/SegmentedControl'
+import { Cell, Row, Table } from '../ui/Table'
 import { useNow } from '../useNow'
 import { cameraKey, fitExposure, frameProgress } from './capture'
 import { FrameProgress } from './FrameProgress'
 import {
+	byOperatingPoint,
 	continueSensorCharacterization,
 	deleteSensorResult,
+	gainSettingText,
 	loadSensorResults,
 	lowConfidence,
+	nextSensorPoint,
 	operatingPointText,
+	repeatedSensorPoint,
+	SENSOR_MAXIMUM_POINTS,
 	SENSOR_PLANE_LABELS,
 	SENSOR_STATE_LABELS,
 	sensorCharacterizationRunning,
@@ -49,24 +56,33 @@ import {
 	sensorPlanFrames,
 	sensorPlanText,
 	type SensorPlaneFigures,
+	sensorPointColumn,
 	sensorPreflight,
 	sensorResults,
+	sensorSummaryFigures,
 	startSensorCharacterization,
 	stopSensorCharacterization,
 } from './sensorcharacterization'
 import { SessionStateText } from './SessionStateText'
-import { matchingCharacterization, type SensorPoint } from './skylimited'
+import { matchingCharacterization } from './skylimited'
 
 // Contextual panel sections of Sensor Characterization, a camera operation of the Images camera tabs: it measures the
-// conversion gain, read noise, full well, dark current, and linearity of the tab's camera at the gain, offset, binning,
-// and readout mode of Camera Acquisition, and keeps the result for the camera's equipment. The session leads: before
-// Start, the one sentence of what Start measures with what light and darkness, how long it takes, and the result it
-// replaces, or why it cannot start; while it runs, its state, the manual step it waits for with Continue, its progress
-// and the time elapsed; once it ended, what it kept, with the result itself when it completed. Then the light (the setup's
-// flat panel at a brightness, or a source the operator sets up), the darkness (the setup's cover, or a cap the operator
-// puts on), the operating point with the temperature of a cooled camera and the plan, both read-only with the values a
-// running session applied, and the other results kept for this camera. A run takes 10 to 30 minutes, longer with the
-// darks of the dark current; Stop discards its frames, so it asks first once the session took any.
+// conversion gain, read noise, full well, dark current, and linearity of the tab's camera at one or more operating points
+// in turn, the first at the gain and offset of Camera Acquisition and the others at gains and offsets added here, all at
+// its readout mode and binning, and keeps the result of each for the camera's equipment. The session leads: before Start,
+// the one sentence of what Start measures with what light and darkness, how long it takes, and the results it replaces,
+// or why it cannot start; while it runs, its state, the point in progress, the manual step it waits for with Continue, its
+// progress and the time elapsed; then what it kept, with the results of its points. Then the light (the setup's flat
+// panel at a brightness, or a source the operator sets up), the darkness (the setup's cover, or a cap the operator puts
+// on), the operating points with the temperature of a cooled camera and the plan, both read-only with the values a
+// running session applied, and the other results kept for this camera. Several results compare in a table of their main
+// figures, whose rows open their cards. A point takes 10 to 30 minutes, longer with the darks of the dark current; Stop
+// discards the frames of the point in progress, so it asks first once that point took any.
+
+// Operating point added in the panel, with the key that keeps its fields in place when another one is removed.
+interface AddedPoint extends SensorGainSetting {
+	readonly id: string
+}
 
 // Sources of the light of the flats in display order.
 const LIGHT_SOURCES: readonly SensorLightSource[] = ['panel', 'manual']
@@ -76,7 +92,7 @@ const LIGHT_SOURCES: readonly SensorLightSource[] = ['panel', 'manual']
 const FRAME_PROGRESS_MINIMUM = 1
 
 // Text of the Results section of a camera that has none.
-const NO_RESULT = 'No result yet: Start measures the operating point above.'
+const NO_RESULT = 'No result yet: Start measures the operating points above.'
 
 // Properties of the panel.
 export interface SensorCharacterizationTarget {
@@ -117,6 +133,8 @@ export function SensorCharacterizationSections({ device, availability, flatPanel
 	const [temperature, setTemperature] = useState(-10)
 	const [darkCurrent, setDarkCurrent] = useState(false)
 	const [keepFrames, setKeepFrames] = useState(false)
+	// Operating points measured after the one of Camera Acquisition, in order.
+	const [extraPoints, setExtraPoints] = useState<readonly AddedPoint[]>([])
 	const [confirmingStop, setConfirmingStop] = useState(false)
 	// Readout of the session, which takes the focus of a control the start of a session replaced.
 	const readout = useRef<HTMLDivElement>(null)
@@ -126,7 +144,7 @@ export function SensorCharacterizationSections({ device, availability, flatPanel
 	const running = sensorCharacterizationRunning(session)
 	const pending = key !== undefined && runtime.pending[key] === true
 	const error = key ? runtime.errors[key] : undefined
-	const { records, error: resultsError } = useSensorResults(device?.equipmentId, session?.characterizationId)
+	const { records, error: resultsError } = useSensorResults(device?.equipmentId, session?.points.findLast((point) => point.characterizationId !== undefined)?.characterizationId)
 	// Values the running session applied, shown read-only in place of the form.
 	const applied = running ? session : undefined
 	// The panel lights the flats only when the setup assigns one; otherwise the light is the operator's.
@@ -138,11 +156,20 @@ export function SensorCharacterizationSections({ device, availability, flatPanel
 	const shownBrightness = brightness ?? (panelState && (panelState.intensity.value > panelState.intensity.min ? panelState.intensity.value : panelState.intensity.max))
 	const panelAvailability = usePanel ? roleAvailability('FLAT_PANEL', flatPanel, operations) : undefined
 	const coverAvailability = coverUsed ? roleAvailability('COVER', cover, operations, coverState && !coverState.canPark ? 'The cover cannot be opened and closed.' : undefined) : undefined
-	const point: SensorPoint = { gain: exposure.gain, offset: exposure.offset, ...(exposure.frameFormat && { readoutMode: exposure.frameFormat }), binX: exposure.binX, binY: exposure.binY }
-	const shownPoint: SensorPoint = applied ? { gain: applied.capture.gain, offset: applied.capture.offset, ...(applied.capture.frameFormat && { readoutMode: applied.capture.frameFormat }), binX: applied.capture.binX, binY: applied.capture.binY } : point
-	const pointText = operatingPointText(shownPoint)
-	// Result of this operating point a new one replaces.
-	const replaced = matchingCharacterization(records, point)
+	// Operating points a session measures: the one of Camera Acquisition first, then those added here, all at its readout
+	// mode and binning.
+	const points: readonly SensorGainSetting[] = [{ gain: exposure.gain, offset: exposure.offset }, ...extraPoints.map(({ gain, offset }) => ({ gain, offset }))]
+	const shownCapture = applied?.capture ?? exposure
+	const shownPoints = applied?.points ?? points
+	const shared = [shownCapture.frameFormat, `${shownCapture.binX}×${shownCapture.binY}`].filter(Boolean).join(' · ')
+	const pointsText = shownPoints.length === 1 ? `${gainSettingText(shownPoints[0])} · ${shared}` : `${shownPoints.length} points · ${shared}`
+	// Results of these operating points the new ones replace, with when each was measured.
+	const replaces = points.flatMap((point) => {
+		const replaced = matchingCharacterization(records, { ...point, ...(exposure.frameFormat && { readoutMode: exposure.frameFormat }), binX: exposure.binX, binY: exposure.binY })
+		return replaced ? [{ point, measured: formatDateTime(replaced.measuredAt, timeZone, false) }] : []
+	})
+	// Range more points take their gain from; absent for a camera without a gain control, whose points would all be one.
+	const gainRange = capabilities?.gain && capabilities.gain.max > capabilities.gain.min ? capabilities.gain : undefined
 	const blocker = running
 		? undefined
 		: availability.status !== 'ready'
@@ -151,34 +178,40 @@ export function SensorCharacterizationSections({ device, availability, flatPanel
 				? panelAvailability.message
 				: coverAvailability && coverAvailability.status !== 'ready'
 					? coverAvailability.message
-					: point.binX !== point.binY
+					: exposure.binX !== exposure.binY
 						? 'Use the same binning on both axes in Camera Acquisition.'
-						: undefined
+						: repeatedSensorPoint(points)
+							? 'Two operating points have the same gain and offset: change one.'
+							: undefined
 	// A camera linked to no equipment cannot keep a result; EquipmentNotice says why and opens the Inventory when it knows.
 	const unlinked = device?.equipmentId === undefined ? 'Link the camera to an equipment in the Inventory of the Equipment Setup: the result is kept for it.' : undefined
 	const startBlocker = blocker ?? (equipmentWarning === undefined ? unlinked : `${equipmentWarning}.`)
 	const preflight = sensorPreflight({
-		point: pointText,
+		points,
+		shared,
 		light: source,
 		...(usePanel && shownBrightness !== undefined && { brightness: shownBrightness }),
 		cover: coverUsed,
 		...(cooling && { temperature }),
 		darkCurrent,
 		...(device?.equipmentId !== undefined && { equipment: equipmentName(inventory.equipment, device.equipmentId) }),
-		...(replaced && { replaces: formatDateTime(replaced.measuredAt, timeZone, false) }),
+		replaces,
 	})
-	// Result a completed session stored, shown with it; the Results section lists the others.
-	const latest = session?.state === 'completed' ? records?.find((record) => record.characterizationId === session.characterizationId) : undefined
-	const others = records?.filter((record) => record !== latest)
+	// Results the session stored, in the order of its points, shown with it; the Results section lists the others.
+	const stored = session ? session.points.flatMap((point) => records?.find((record) => record.characterizationId === point.characterizationId) ?? []) : []
+	const others = records?.filter((record) => !stored.includes(record))
+	// Point in progress of the running session.
+	const current = applied?.points[applied.point]
 	const shownSource = applied?.light ?? source
 	const shownCover = applied ? applied.cover !== undefined : coverUsed
 
-	// Starts a session at the settings of Camera Acquisition.
+	// Starts a session at the operating points, sharing the readout mode and binning of Camera Acquisition.
 	function start() {
 		if (!device) return
-		const { gain, offset, frameFormat, binX, binY } = exposure
+		const { frameFormat, binX, binY } = exposure
 		void startSensorCharacterization(sensorCharacterizationRuntime, device.connectionId, device.id, {
-			capture: { gain, offset, frameFormat, binX, binY },
+			capture: { frameFormat, binX, binY },
+			points,
 			light: source,
 			...(usePanel && flatPanel.device && { panel: { connectionId: flatPanel.device.connectionId, deviceId: flatPanel.device.id } }),
 			...(usePanel && shownBrightness !== undefined && { brightness: shownBrightness }),
@@ -190,7 +223,17 @@ export function SensorCharacterizationSections({ device, availability, flatPanel
 		})
 	}
 
-	// Stops the session: at once before its first frame, else once the operator confirms discarding its frames.
+	// Updates one of the points added after the one of Camera Acquisition.
+	function updatePoint(id: string, patch: Partial<SensorGainSetting>) {
+		setExtraPoints(extraPoints.map((point) => (point.id === id ? { ...point, ...patch } : point)))
+	}
+
+	// Removes one of the points added after the one of Camera Acquisition; the points after it take its place.
+	function removePoint(id: string) {
+		setExtraPoints(extraPoints.filter((point) => point.id !== id))
+	}
+
+	// Stops the session: at once before the point in progress took a frame, else once the operator confirms discarding them.
 	function stop() {
 		if (!session) return
 		if (session.frames > 0) setConfirmingStop(true)
@@ -200,13 +243,13 @@ export function SensorCharacterizationSections({ device, availability, flatPanel
 	const ending = session?.state === 'stopping' || session?.state === 'restoring'
 	const actions: PanelAction[] =
 		running && session
-			? [session.state === 'stopping' ? { id: 'run', icon: 'stop', label: 'Stopping', primary: true, disabled: true } : { id: 'run', icon: 'stop', label: 'Stop (nothing is kept, and the frames are deleted)', primary: true, disabled: pending || ending, onClick: stop }]
+			? [session.state === 'stopping' ? { id: 'run', icon: 'stop', label: 'Stopping', primary: true, disabled: true } : { id: 'run', icon: 'stop', label: 'Stop (nothing is kept for the point in progress, and its frames are deleted)', primary: true, disabled: pending || ending, onClick: stop }]
 			: [{ id: 'run', icon: 'play', label: session ? 'Start Again' : 'Start', primary: true, disabled: startBlocker !== undefined || pending || device === undefined, reason: startBlocker && panelActionReason(startBlocker), onClick: start }]
 
 	return (
 		<>
 			<CollapsibleSection id="images.sensor-characterization.session" title={running ? 'Current Session' : session ? 'Last Session' : 'Session'} summary={session && SENSOR_STATE_LABELS[session.state]}>
-				{session && <SessionState session={session} readout={readout} equipment={equipmentName(inventory.equipment, session.cameraId)} result={latest} />}
+				{session && <SessionState session={session} readout={readout} equipment={equipmentName(inventory.equipment, session.cameraId)} results={stored} />}
 				<PanelActions actions={actions} />
 				{running && session?.pending && (
 					<Actions>
@@ -219,7 +262,7 @@ export function SensorCharacterizationSections({ device, availability, flatPanel
 				{!running && equipmentWarning !== undefined && <EquipmentNotice device={device} lead="The result will be kept for" />}
 				{error && <Notice error>{formatSentence(error)}</Notice>}
 				<Modal open={confirmingStop && running} onClose={() => setConfirmingStop(false)} title="Stop and discard the frames?" className="max-w-md">
-					<div className="m-0 text-sm leading-5 text-ink-200">{session && `The ${session.frames} ${session.frames === 1 ? 'frame' : 'frames'} taken so far are deleted, and nothing is kept for ${pointText}.`}</div>
+					<div className="m-0 text-sm leading-5 text-ink-200">{session && current && stopText(session.frames, current, session.points.filter((point) => point.state === 'stored').length)}</div>
 					<ModalActions>
 						<Button variant="secondary" onClick={() => setConfirmingStop(false)} data-autofocus>
 							Cancel
@@ -267,12 +310,22 @@ export function SensorCharacterizationSections({ device, availability, flatPanel
 				)}
 				{flatPanel === undefined && <Notice>Only the Main Camera of the equipment setup uses its flat panel and cover: with this camera you light the telescope and cap it yourself.</Notice>}
 			</CollapsibleSection>
-			<CollapsibleSection id="images.sensor-characterization.plan" title="Operating Point" summary={pointText}>
+			<CollapsibleSection id="images.sensor-characterization.plan" title="Operating Points" summary={pointsText}>
 				<DataList>
-					<DataRow label="Gain">{shownPoint.gain}</DataRow>
-					<DataRow label="Offset">{shownPoint.offset}</DataRow>
-					{shownPoint.readoutMode && <DataRow label="Readout mode">{shownPoint.readoutMode}</DataRow>}
-					<DataRow label="Binning">{`${shownPoint.binX}×${shownPoint.binY}`}</DataRow>
+					{shownPoints.length === 1 ? (
+						<>
+							<DataRow label="Gain">{shownPoints[0].gain}</DataRow>
+							<DataRow label="Offset">{shownPoints[0].offset}</DataRow>
+						</>
+					) : (
+						shownPoints.slice(0, applied ? undefined : 1).map((point, index) => (
+							<DataRow key={index} label={`Point ${index + 1}`}>
+								{gainSettingText(point)}
+							</DataRow>
+						))
+					)}
+					{shownCapture.frameFormat && <DataRow label="Readout mode">{shownCapture.frameFormat}</DataRow>}
+					<DataRow label="Binning">{`${shownCapture.binX}×${shownCapture.binY}`}</DataRow>
 				</DataList>
 				{applied ? (
 					<DataList>
@@ -282,9 +335,28 @@ export function SensorCharacterizationSections({ device, availability, flatPanel
 					</DataList>
 				) : (
 					<>
-						<Notice>Camera Acquisition sets these, and each operating point keeps its own result.</Notice>
+						<FormControls readout={readout}>
+							{extraPoints.map((point, index) => (
+								<div key={point.id} className="flex flex-col gap-1 bg-neutral-300/5 p-2 rounded-md">
+									<div className="flex items-center justify-between gap-2">
+										<span className="text-sm leading-5 text-ink-200">{`Point ${index + 2}`}</span>
+										<IconButton icon="trash" label={`Remove point ${index + 2}`} disabled={pending} onClick={() => removePoint(point.id)} />
+									</div>
+									<div className="grid grid-cols-2 gap-1">
+										<NumberInput label="Gain" className="min-w-0" min={gainRange?.min} max={gainRange?.max} value={point.gain} disabled={pending} onChange={(gain) => updatePoint(point.id, { gain })} />
+										<NumberInput label="Offset" className="min-w-0" min={capabilities?.offset?.min} max={capabilities?.offset?.max} value={point.offset} disabled={pending} onChange={(offset) => updatePoint(point.id, { offset })} />
+									</div>
+								</div>
+							))}
+						</FormControls>
+						<Notice>{gainRange ? 'Camera Acquisition sets the first point, the readout mode, and the binning; Add Gain measures more points in the same session, each keeping its own result.' : 'Camera Acquisition sets these, and each operating point keeps its own result.'}</Notice>
 						{device && (
 							<Actions>
+								{gainRange && points.length < SENSOR_MAXIMUM_POINTS && (
+									<Button variant="secondary" disabled={pending} onClick={() => setExtraPoints([...extraPoints, { id: nanoid(), ...nextSensorPoint(points, gainRange) }])}>
+										Add Gain
+									</Button>
+								)}
 								<Button variant="secondary" onClick={() => selectImageTool(imagesState, cameraTabKey(device.connectionId, device.id), 'camera-acquisition')}>
 									Change in Camera Acquisition
 								</Button>
@@ -301,16 +373,16 @@ export function SensorCharacterizationSections({ device, availability, flatPanel
 							<Checkbox label="Keep the frames" checked={keepFrames} disabled={pending} onChange={setKeepFrames} />
 						</FormControls>
 						<DataList>
-							<DataRow label="Frames">{sensorPlanFrames(darkCurrent)}</DataRow>
-							<DataRow label="Duration">{sensorPlanDuration(darkCurrent, cooling)}</DataRow>
+							<DataRow label={points.length === 1 ? 'Frames' : 'Frames per point'}>{sensorPlanFrames(darkCurrent)}</DataRow>
+							<DataRow label="Duration">{sensorPlanDuration(darkCurrent, cooling, points.length)}</DataRow>
 						</DataList>
 						<Notice>{sensorPlanText(darkCurrent)}</Notice>
 					</>
 				)}
 			</CollapsibleSection>
-			{device?.equipmentId !== undefined && (latest === undefined || (others !== undefined && others.length > 0) || resultsError !== undefined) && (
-				<CollapsibleSection id="images.sensor-characterization.results" title={latest ? 'Other Results' : 'Results'} summary={others && `${others.length} ${others.length === 1 ? 'operating point' : 'operating points'}`}>
-					<SensorResultCards records={others} error={resultsError} empty={records?.length === 0 ? NO_RESULT : undefined} />
+			{device?.equipmentId !== undefined && (stored.length === 0 || (others !== undefined && others.length > 0) || resultsError !== undefined) && (
+				<CollapsibleSection id="images.sensor-characterization.results" title={stored.length > 0 ? 'Other Results' : 'Results'} summary={others && `${others.length} ${others.length === 1 ? 'operating point' : 'operating points'}`}>
+					<SensorResults records={others} error={resultsError} empty={records?.length === 0 ? NO_RESULT : undefined} />
 				</CollapsibleSection>
 			)}
 		</>
@@ -344,6 +416,13 @@ function FormControls({ readout, children }: { readonly readout: RefObject<HTMLD
 	)
 }
 
+// Returns what Stop discards, said by the dialog that confirms it: the frames the point in progress took, and that the
+// points already stored keep their results.
+function stopText(frames: number, point: SensorGainSetting, stored: number) {
+	const kept = stored === 0 ? '' : ` The ${stored === 1 ? 'operating point' : `${stored} operating points`} already measured keep their results.`
+	return `The ${frames} ${frames === 1 ? 'frame' : 'frames'} of ${gainSettingText(point)} taken so far are deleted, and nothing is kept for it.${kept}`
+}
+
 // Tone of the progress bar of a session: the accent while it runs, success once completed, danger once failed, and neutral
 // once stopped.
 function progressTone(state: SensorCharacterizationState) {
@@ -354,21 +433,26 @@ interface SessionStateProps {
 	readonly session: SensorCharacterizationSessionSummary
 	// Readout of the session, focusable by the panel.
 	readonly readout: RefObject<HTMLDivElement | null>
-	// Name of the equipment the result is kept for.
+	// Name of the equipment the results are kept for.
 	readonly equipment: string
-	// Result the session stored, once it completed and was read.
-	readonly result?: SensorCharacterizationRecord
+	// Results the session stored and that were read, in the order of its points.
+	readonly results: readonly SensorCharacterizationRecord[]
 }
 
-// State of a session: its state, the step it waits for, its progress and time, what it kept, and its result.
-function SessionState({ session, readout, equipment, result }: SessionStateProps) {
+// State of a session: its state, the point in progress, the step it waits for, its progress and time, what it kept, and
+// the results of its points.
+function SessionState({ session, readout, equipment, results }: SessionStateProps) {
 	const running = sensorCharacterizationRunning(session)
 	const now = useNow(running)
 	const levels = session.levels.filter((level) => level.state === 'done').length
 	const current = session.levels.find((level) => level.state === 'searching')
 	const frame = frameProgress(session.exposure)
-	const outcome = sensorOutcome(session.state, equipment)
+	const total = session.points.length
+	const stored = session.points.filter((point) => point.state === 'stored').length
+	const outcome = sensorOutcome(session.state, equipment, stored, total)
 	const elapsed = ((session.endedAt ?? now) - session.startedAt) / 1000
+	// Share of the whole session done: the points stored and the frames of the point in progress.
+	const fraction = session.state === 'completed' ? 1 : (session.point + session.frames / session.plannedFrames) / total
 
 	return (
 		<div ref={readout} tabIndex={-1} className="flex flex-col gap-2 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
@@ -376,21 +460,22 @@ function SessionState({ session, readout, equipment, result }: SessionStateProps
 				{SENSOR_STATE_LABELS[session.state]}
 			</SessionStateText>
 			{session.pending && <p className="m-0 text-sm leading-5 text-pretty text-ink-100">{session.pending.message}</p>}
-			<ProgressBar fraction={session.state === 'analyzing' ? undefined : session.frames / session.plannedFrames} tone={progressTone(session.state)} />
+			<ProgressBar fraction={session.state === 'analyzing' ? undefined : fraction} tone={progressTone(session.state)} />
 			<DataList>
+				{running && total > 1 && <DataRow label={`Point ${session.point + 1} of ${total}`}>{gainSettingText(session.points[session.point])}</DataRow>}
 				<DataRow label="Frames">{`${session.frames} of ${session.plannedFrames}`}</DataRow>
 				<DataRow label="Flat levels">{`${levels} of ${session.levels.length}`}</DataRow>
 				{current && <DataRow label="Searching">{`${formatPercent(current.target)} of the full scale`}</DataRow>}
 				{current?.level !== undefined && <DataRow label="Last frame">{formatPercent(current.level, 1)}</DataRow>}
 				<DataRow label={running ? 'Elapsed' : 'Duration'}>{formatDuration(Math.max(0, elapsed))}</DataRow>
-				{running && <DataRow label="Expected">{sensorPlanDuration(session.darkCurrent, session.targetTemperature !== undefined)}</DataRow>}
+				{running && <DataRow label="Expected">{sensorPlanDuration(session.darkCurrent, session.targetTemperature !== undefined, total)}</DataRow>}
 				{session.bias !== undefined && <DataRow label="Bias">{`${formatFixed(session.bias, 1)} ADU`}</DataRow>}
 				{session.temperature !== undefined && <DataRow label="Sensor">{formatTemperature(session.temperature)}</DataRow>}
 			</DataList>
 			{running && frame && frame.elapsed + frame.remaining >= FRAME_PROGRESS_MINIMUM && <FrameProgress exposure={session.exposure} />}
 			{session.state === 'failed' && session.error && <Notice error>{formatSentence(session.error)}</Notice>}
 			{outcome && <Notice>{outcome}</Notice>}
-			{session.lowConfidence && <Notice warning>The analysis reported an error: part of the result is uncertain. See its diagnostics below.</Notice>}
+			{session.points.some((point) => point.lowConfidence) && <Notice warning>The analysis reported an error: part of a result is uncertain. See its diagnostics below.</Notice>}
 			{session.keptIn && <p className="m-0 text-xs leading-5 break-all text-ink-300">{`Frames kept in ${session.keptIn}`}</p>}
 			{session.previewError && <Notice warning>{formatSentence(session.previewError)}</Notice>}
 			{session.cleanupWarnings.map((warning) => (
@@ -398,7 +483,7 @@ function SessionState({ session, readout, equipment, result }: SessionStateProps
 					{formatSentence(warning)}
 				</Notice>
 			))}
-			{result && <SensorResultCard record={result} />}
+			{results.length > 0 && <SensorResultsBrowser records={results} />}
 		</div>
 	)
 }
@@ -415,32 +500,97 @@ function useSensorResults(cameraId: string | undefined, latest?: string): { read
 	return cameraId === undefined ? {} : { records: results[cameraId], error: errors[cameraId] }
 }
 
-interface SensorResultCardsProps {
-	// Characterizations to show, newest first; absent until read.
+interface SensorResultsProps {
+	// Characterizations to show; absent until read.
 	readonly records?: readonly SensorCharacterizationRecord[]
 	// Why the latest read or deletion failed.
 	readonly error?: string
-	// Text shown in place of the cards, such as when the camera has none.
+	// Text shown in place of the results, such as when the camera has none.
 	readonly empty?: string
 }
 
-// Cards of characterizations, with why they could not be read, or a text in their place.
-function SensorResultCards({ records, error, empty }: SensorResultCardsProps) {
+// Characterizations, with why they could not be read, or a text in their place.
+function SensorResults({ records, error, empty }: SensorResultsProps) {
 	return (
 		<>
 			{error && <Notice error>{formatSentence(error)}</Notice>}
 			{empty && <p className="m-0 text-sm leading-5 text-ink-300">{empty}</p>}
-			{records?.map((record) => (
-				<SensorResultCard key={record.characterizationId} record={record} />
-			))}
+			{records && records.length > 0 && <SensorResultsBrowser records={records} />}
 		</>
 	)
 }
 
-// Characterizations kept for a camera equipment, newest first, as the Inventory of the Equipment Setup lists them.
+// Characterizations kept for a camera equipment, as the Inventory of the Equipment Setup lists them.
 export function SensorResultsList({ cameraId }: { readonly cameraId: string }) {
 	const { records, error } = useSensorResults(cameraId)
-	return <SensorResultCards records={records} error={error} empty={records?.length === 0 ? 'No operating point of this camera was characterized yet: the Sensor Characterization of its camera tab measures one.' : undefined} />
+	return <SensorResults records={records} error={error} empty={records?.length === 0 ? 'No operating point of this camera was characterized yet: the Sensor Characterization of its camera tab measures one.' : undefined} />
+}
+
+// Results of operating points to compare: one shows its card at once; several are a table of their main figures, ordered
+// by operating point, whose row opens the card of its result under it.
+function SensorResultsBrowser({ records }: { readonly records: readonly SensorCharacterizationRecord[] }) {
+	const [selected, setSelected] = useState<string>()
+	if (records.length === 1) return <SensorResultCard record={records[0]} />
+	const ordered = records.toSorted(byOperatingPoint)
+	const shown = ordered.find((record) => record.characterizationId === selected)
+
+	return (
+		<>
+			<SensorResultsTable records={ordered} selected={selected} onSelect={(id) => setSelected(id === selected ? undefined : id)} />
+			{shown ? <SensorResultCard record={shown} /> : <Notice>Choose an operating point to read its whole result.</Notice>}
+		</>
+	)
+}
+
+// Columns of the table of results after the operating point: the main figures, each with its unit, named in full by its
+// tooltip. Charges of the full well are thousands of electrons.
+const RESULT_COLUMNS = [
+	{ key: 'conversionGain', label: <span title="Conversion gain, e⁻/ADU">e⁻/ADU</span>, numeric: true, className: 'px-1.5' },
+	{ key: 'readNoise', label: <span title="Read noise, e⁻">RN e⁻</span>, numeric: true, className: 'px-1.5' },
+	{ key: 'fullWell', label: <span title="Full well, thousands of e⁻; ≤ marks the limit of the digital range">FW ke⁻</span>, numeric: true, className: 'px-1.5' },
+	{ key: 'dynamicRange', label: <span title="Dynamic range, stops">DR</span>, numeric: true, className: 'px-1.5' },
+] as const
+
+interface SensorResultsTableProps {
+	// Characterizations, one per row, in the order shown.
+	readonly records: readonly SensorCharacterizationRecord[]
+	// Characterization whose card is open; absent when none is.
+	readonly selected?: string
+	// Opens or closes the card of a characterization.
+	readonly onSelect: (characterizationId: string) => void
+}
+
+// Table of the main figures of characterizations: a color sensor shows the medians of its planes.
+function SensorResultsTable({ records, selected, onSelect }: SensorResultsTableProps) {
+	const { header, labels } = sensorPointColumn(records)
+
+	return (
+		<Table columns={[{ key: 'point', label: header, numeric: header === 'Gain', className: 'px-1.5' }, ...RESULT_COLUMNS]}>
+			{records.map((record, index) => {
+				const figures = sensorSummaryFigures(record)
+				const bound = figures.fullWellObserved ? '' : '≤ '
+				return (
+					<Row key={record.characterizationId} selected={record.characterizationId === selected} onSelect={() => onSelect(record.characterizationId)} title={`${operatingPointText(record)}${lowConfidence(record) ? ' · low confidence' : ''}`}>
+						<Cell numeric={header === 'Gain'} className="px-1.5">
+							{labels[index]}
+						</Cell>
+						<Cell numeric className="px-1.5">
+							{formatFixed(figures.conversionGain, 3)}
+						</Cell>
+						<Cell numeric className="px-1.5">
+							{formatFixed(figures.readNoise, 2)}
+						</Cell>
+						<Cell numeric className="px-1.5">
+							{figures.fullWell === undefined ? MISSING : `${bound}${formatFixed(figures.fullWell / 1000, 1)}`}
+						</Cell>
+						<Cell numeric className="px-1.5">
+							{figures.dynamicRange === undefined ? MISSING : `${bound}${formatFixed(figures.dynamicRange, 1)}`}
+						</Cell>
+					</Row>
+				)
+			})}
+		</Table>
+	)
 }
 
 // Figure of a result as a card shows it.

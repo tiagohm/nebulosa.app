@@ -1105,7 +1105,9 @@ export type {
 	SensorCharacterizationStartResponse,
 	SensorCharacterizationState,
 	SensorFlatLevelRun,
+	SensorGainSetting,
 	SensorLightSource,
+	SensorPointRun,
 } from './sensorcharacterization'
 export type { SensorCharacterizationRecord, SensorOperatingPointKey } from './sensorcharacterization.store'
 export type { SensorCharacterization, SensorDiagnostic, SensorPlaneCharacterization } from 'nebulosa/src/imaging/analysis/sensor/characterization'

@@ -26,25 +26,27 @@ import type { SensorAnalysisFlatSet, SensorAnalysisSet, SensorCharacterizationAn
 import { acceptsLevel, characterizationPlan, type FlatExposureSearch, flatOutcome, LEVEL_ATTEMPTS, levelTarget, nextFlatExposure, plannedFrames, type SensorCharacterizationPlan } from './sensorcharacterization.plan'
 import type { SensorCharacterizationRecord, SensorCharacterizationStore, SensorOperatingPointKey } from './sensorcharacterization.store'
 
-// Sensor Characterization service: one server-owned session per camera that measures the camera at one operating point
-// (gain, offset, readout mode, and binning) and stores the result for its equipment. A session is one
-// `camera.sensorCharacterization` operation holding the camera and the flat panel and cover it uses from start to end. It
-// follows the plan of sensorcharacterization.plan.ts in three stretches, so the light changes only twice: in darkness, the
-// bias pairs; in light, the flat pairs of each level, whose exposure is searched over the levels already observed; in
-// darkness again, the darks matched to each flat exposure and, when asked, the long darks of the dark current. Darkness is
-// the cover closed with the panel off, or the telescope capped by the operator when there is no cover; light is the panel
-// switched on at the brightness asked (on the closed cover, which carries it), or a light source the operator sets up with
-// the cover open. A step the hardware cannot do waits for the
-// operator, who confirms it. A cooled camera is first brought to the temperature asked and held there.
+// Sensor Characterization service: one server-owned session per camera that measures the camera at one or more operating
+// points in turn (each a gain and offset, at the readout mode and binning they share) and stores the result of each for
+// its equipment. A session is one `camera.sensorCharacterization` operation holding the camera and the flat panel and
+// cover it uses from start to end. Each point follows the plan of sensorcharacterization.plan.ts in three stretches, so
+// the light changes only twice per point: in darkness, the bias pairs; in light, the flat pairs of each level, whose
+// exposure is searched over the levels of that point already observed; in darkness again, the darks matched to each flat
+// exposure and, when asked, the long darks of the dark current. The darks of a point leave the telescope dark for the bias
+// of the next one. Darkness is the cover closed with the panel off, or the telescope capped by the operator when there is
+// no cover; light is the panel switched on at the brightness asked (on the closed cover, which carries it), or a light
+// source the operator sets up with the cover open. A step the hardware cannot do waits for the operator, who confirms it,
+// at every point. A cooled camera is first brought to the temperature asked and held there for every point.
 //
-// Frames are written to a staging directory of the session and shown in the camera tab as they arrive, never saved as
-// captures. Once acquired, the frames are analyzed by the toolkit's characterizeSensor on a worker
-// (sensorcharacterization.analysis.ts) and the result replaces the one of the same operating point. The staging directory
-// is then deleted, or moved to a dated folder when the frames are to be kept. A session stopped or failed stores nothing
-// and deletes its frames, and an analysis that measured no conversion gain fails, so it never replaces a result. The light
-// a session switched on is switched off once it ended, and then the cover is put back as it was. Nothing is kept to resume:
-// the staging directories a stopped server left are deleted when the service starts. Exposures are seconds, temperatures
-// °C, levels digital numbers (DN).
+// Frames are written to a staging directory of the point and shown in the camera tab as they arrive, never saved as
+// captures. Once a point is acquired, its frames are analyzed by the toolkit's characterizeSensor on a worker
+// (sensorcharacterization.analysis.ts) and the result replaces the one of the same operating point; the frames of the
+// point are then deleted, or moved to a dated folder of the session when the frames are to be kept. A session stopped or
+// failed keeps the results of the points it stored and deletes the frames of the point in progress, and an analysis that
+// measured no conversion gain fails the session, so it never replaces a result. The light a session switched on is
+// switched off once it ended, and then the cover is put back as it was. Nothing is kept to resume: the staging directories
+// a stopped server left are deleted when the service starts. Exposures are seconds, temperatures °C, levels digital numbers
+// (DN).
 
 // Directory, under the captures directory, of the frames being acquired, one directory per session.
 export const STAGING_DIRECTORY = '.sensor-characterization'
@@ -62,7 +64,14 @@ const MEASURED_BIAS_FRAMES = 2
 
 // Camera settings of the frames of a session, as the camera form has them.
 // The subframe is the whole sensor unless asked: the analysis reads the center of the frames anyway.
-export interface SensorCharacterizationCaptureSettings extends Pick<CameraCaptureStart, 'gain' | 'offset' | 'frameFormat' | 'binX' | 'binY'>, Partial<Pick<CameraCaptureStart, 'subframe' | 'x' | 'y' | 'width' | 'height'>> {}
+// Every operating point of a session shares them; each point sets its own gain and offset.
+export interface SensorCharacterizationCaptureSettings extends Pick<CameraCaptureStart, 'frameFormat' | 'binX' | 'binY'>, Partial<Pick<CameraCaptureStart, 'subframe' | 'x' | 'y' | 'width' | 'height'>> {}
+
+// Gain and offset of one operating point of a session, in the camera's own units.
+export interface SensorGainSetting {
+	readonly gain: number
+	readonly offset: number
+}
 
 // Where the light of the flats comes from: the flat panel, or a source the operator sets up and confirms.
 export type SensorLightSource = 'panel' | 'manual'
@@ -70,6 +79,8 @@ export type SensorLightSource = 'panel' | 'manual'
 // Body of the start of a session.
 export interface SensorCharacterizationRequest extends CommandRequest {
 	readonly capture: SensorCharacterizationCaptureSettings
+	// Gain and offset of each operating point, measured in this order; at least one.
+	readonly points: readonly SensorGainSetting[]
 	// Temperature a cooled camera is brought to and held at, °C; absent takes the frames at whatever the sensor reads.
 	readonly temperature?: number
 	readonly light: SensorLightSource
@@ -93,9 +104,10 @@ export interface SensorCharacterizationRequest extends CommandRequest {
 // - preparing: the request was accepted; cooling: the camera reaches and holds the temperature asked.
 // - darkening: the panel switches off and the cover closes; lighting: the panel switches on.
 // - waitingForOperator: a manual step waits for its confirmation (pending).
-// - bias, flats, darks: the frames of a stretch are taken; analyzing: the toolkit characterizes them.
+// - bias, flats, darks: the frames of a stretch of the point in progress are taken; analyzing: the toolkit characterizes
+//   them. The stretches repeat for each point.
 // - stopping, restoring: the session ends and restores the panel and the cover.
-// - completed (stored), cancelled (stopped, nothing stored), failed (nothing stored).
+// - completed (every point stored), cancelled (stopped), failed; the points stored before the end keep their results.
 export type SensorCharacterizationState = 'preparing' | 'cooling' | 'darkening' | 'lighting' | 'waitingForOperator' | 'bias' | 'flats' | 'darks' | 'analyzing' | 'stopping' | 'restoring' | 'completed' | 'cancelled' | 'failed'
 
 // Codes of the refusals and failures of a session.
@@ -123,7 +135,19 @@ export interface SensorFlatLevelRun {
 	readonly attempts: number
 }
 
-// Session as published.
+// Run of one operating point of a session.
+export interface SensorPointRun extends SensorGainSetting {
+	// pending (not reached, or interrupted by the end of the session), running (its frames are taken or analyzed), or
+	// stored (its result is kept).
+	readonly state: 'pending' | 'running' | 'stored'
+	// Result stored for the point; absent until stored.
+	readonly characterizationId?: string
+	// Whether the toolkit reported an error that invalidates part of its result.
+	readonly lowConfidence?: boolean
+}
+
+// Session as published. Frames, levels, the bias, and the full scale are those of the point in progress, or of the last
+// point reached once the session ended.
 export interface SensorCharacterizationSessionSummary {
 	readonly sessionId: string
 	readonly operationId: string
@@ -136,13 +160,17 @@ export interface SensorCharacterizationSessionSummary {
 	readonly cover?: OperationDevice
 	readonly coverName?: string
 	readonly capture: SensorCharacterizationCaptureSettings
+	// Operating points in the order measured.
+	readonly points: readonly SensorPointRun[]
+	// Index of the point in progress, or of the last one reached once the session ended.
+	readonly point: number
 	readonly targetTemperature?: number
 	readonly light: SensorLightSource
 	readonly brightness?: number
 	readonly darkCurrent: boolean
 	readonly keepFrames: boolean
 	readonly state: SensorCharacterizationState
-	// Frames kept so far and in the plan, the searched flat frames discarded left out.
+	// Frames of the point kept so far and in its plan, the searched flat frames discarded left out.
 	readonly frames: number
 	readonly plannedFrames: number
 	// Flat levels in order.
@@ -156,11 +184,7 @@ export interface SensorCharacterizationSessionSummary {
 	// Exposure in flight; absent between frames.
 	readonly exposure?: CameraCaptureTime
 	readonly pending?: SensorCharacterizationPendingStep
-	// Result stored once completed.
-	readonly characterizationId?: string
-	// Whether the toolkit reported an error that invalidates part of the result.
-	readonly lowConfidence?: boolean
-	// Folder the frames were kept in; absent when they were deleted.
+	// Folder the frames of the stored points were kept in, one folder per point; absent while none was kept.
 	readonly keptIn?: string
 	// Why the latest frame could not be shown in the camera tab; absent when it was.
 	readonly previewError?: string
@@ -209,21 +233,32 @@ interface KeptFrame {
 	readonly exposure: number
 }
 
-// Session as the service keeps it.
-interface Session {
-	summary: SensorCharacterizationSessionSummary
-	readonly plan: SensorCharacterizationPlan
-	readonly snoop?: CaptureSnoop
-	readonly staging: string
-	readonly directory: string
+// Frames of the operating point a session measures, in a staging directory of their own.
+interface PointFrames {
 	// Equipment the result is stored for: the camera and the operating point.
 	readonly key: SensorOperatingPointKey
+	// Gain and offset the frames are taken at.
+	readonly setting: SensorGainSetting
+	// Staging directory of the frames, under the one of the session.
+	readonly staging: string
 	// Frames kept of each stretch.
 	readonly bias: KeptFrame[]
 	readonly flats: KeptFrame[][]
 	readonly darks: Map<number, KeptFrame[]>
 	// Observations of the flat levels above the bias, for the exposure search.
 	readonly observations: FlatExposureObservation[]
+}
+
+// Session as the service keeps it.
+interface Session {
+	summary: SensorCharacterizationSessionSummary
+	readonly plan: SensorCharacterizationPlan
+	readonly snoop?: CaptureSnoop
+	// Staging directory of the session, holding one directory per point while it is measured.
+	readonly staging: string
+	readonly directory: string
+	// What keeping or deleting the frames of a stored point could not do, said with the end of the session.
+	readonly warnings: string[]
 	// Whether the session switched the panel on and has not switched it off yet.
 	panelLit: boolean
 	// Whether the cover was open when the session started, and whether the session moved it since; absent without a cover.
@@ -242,9 +277,15 @@ function controls(property: { readonly min: number; readonly max: number }) {
 	return property.max > property.min
 }
 
-// Returns the operating point a request measures on a camera, its controls absent when the camera has none.
-export function operatingPointKey(cameraId: string, camera: Pick<Camera, 'gain' | 'offset' | 'frameFormats'>, { gain, offset, frameFormat, binX, binY }: SensorCharacterizationCaptureSettings): SensorOperatingPointKey {
+// Returns an operating point a request measures on a camera, of the settings its points share and the gain and offset of
+// one, its controls absent when the camera has none.
+export function operatingPointKey(cameraId: string, camera: Pick<Camera, 'gain' | 'offset' | 'frameFormats'>, { frameFormat, binX, binY }: SensorCharacterizationCaptureSettings, { gain, offset }: SensorGainSetting): SensorOperatingPointKey {
 	return { cameraId, ...(controls(camera.gain) && { gain }), ...(controls(camera.offset) && { offset }), ...(camera.frameFormats.length > 0 && frameFormat && { readoutMode: frameFormat }), binX, binY }
+}
+
+// Returns the folder name of the kept frames of a point, such as "gain-100_offset-50".
+function pointFolderName({ gain, offset }: SensorGainSetting) {
+	return `gain-${gain}_offset-${offset}`
 }
 
 // Whether a capture bins a color sensor, whose CFA planes the toolkit characterizes only unbinned.
@@ -388,11 +429,7 @@ export class SensorCharacterizationSessions {
 			...(request.snoop && { snoop: request.snoop }),
 			staging: join(this.capturesDir, STAGING_DIRECTORY, sessionId),
 			directory: request.directory || this.capturesDir,
-			key: operatingPointKey(cameraId, camera, request.capture),
-			bias: [],
-			flats: plan.levels.map(() => []),
-			darks: new Map(),
-			observations: [],
+			warnings: [],
 			panelLit: false,
 			...(cover && { coverOpen: !cover.parked }),
 			coverMoved: false,
@@ -407,6 +444,8 @@ export class SensorCharacterizationSessions {
 				...(request.panel && panel && { panel: request.panel, panelName: panel.name }),
 				...(request.cover && cover && { cover: request.cover, coverName: cover.name }),
 				capture: request.capture,
+				points: request.points.map(({ gain, offset }) => ({ gain, offset, state: 'pending' as const })),
+				point: 0,
 				...(request.temperature !== undefined && { targetTemperature: request.temperature }),
 				light: request.light,
 				...(brightness !== undefined && { brightness }),
@@ -434,9 +473,9 @@ export class SensorCharacterizationSessions {
 		return new Response(null, { status: 204 })
 	}
 
-	// Stops a running session wherever it stands: the exposure in flight is lost, nothing is stored, and the frames are
-	// deleted. Resolves once the panel and the cover were restored. Responds 204, 404 when the session is unknown, and 409
-	// when it already ended.
+	// Stops a running session wherever it stands: the exposure in flight is lost, nothing is stored for the point in
+	// progress, and its frames are deleted; the points already stored keep their results. Resolves once the panel and the
+	// cover were restored. Responds 204, 404 when the session is unknown, and 409 when it already ended.
 	async stop(sessionId: string): Promise<Response> {
 		const session = this.#sessions.find(sessionId)
 		if (!session) return errorResponse('Sensor Characterization session not found', 404, 'notFound' satisfies SensorCharacterizationErrorCode)
@@ -458,33 +497,76 @@ export class SensorCharacterizationSessions {
 		return result
 	}
 
-	// Starts the operation of a session, holding its devices until the result was stored.
+	// Starts the operation of a session, holding its devices until the result of its last point was stored.
 	#run(session: Session, devices: SessionDevices): OperationHandle<void> {
 		const resources = new Map<string, ResourceRequest>()
 		for (const device of [devices.camera, devices.panel, devices.cover]) if (device) resources.set(resourceKey(device), { key: resourceKey(device), device })
 
 		return this.operations.coordinator.start<void>('sensorCharacterizationSession', Array.from(resources.values()), async (context) => {
-			try {
-				await mkdir(session.staging, { recursive: true })
-			} catch (error) {
-				return this.#fail(session, 'stagingFailed', failedOperationResult('commandFailed', `Unable to create the staging directory: ${Error.isError(error) ? error.message : String(error)}`))
+			const cooled = await this.#cool(session, context, devices)
+			if (!cooled.ok) return cooled
+
+			for (let index = 0; index < session.summary.points.length; index++) {
+				const measured = await this.#measurePoint(session, context, devices, index)
+				if (!measured.ok) return measured
 			}
 
-			for (const step of [
-				() => this.#cool(session, context, devices),
-				() => this.#darken(session, context, devices, true),
-				() => this.#acquireBias(session, context, devices),
-				() => this.#lighten(session, context, devices),
-				() => this.#acquireFlats(session, context, devices),
-				() => this.#darken(session, context, devices, false),
-				() => this.#acquireDarks(session, context, devices),
-			]) {
-				const result = await step()
-				if (!result.ok) return result
-			}
-
-			return await this.#analyze(session, context)
+			return successfulOperationResult(undefined)
 		})
+	}
+
+	// Measures one operating point: its bias in darkness (made dark first for the first point, already dark after the darks
+	// of the one before), its flats in light, and its darks, then stores its result and keeps or deletes its frames.
+	async #measurePoint(session: Session, context: OperationContext, devices: SessionDevices, index: number): Promise<OperationResult<void>> {
+		const { gain, offset } = session.summary.points[index]
+		const setting = { gain, offset }
+		const point: PointFrames = { key: operatingPointKey(session.summary.cameraId, devices.camera, session.summary.capture, setting), setting, staging: join(session.staging, String(index + 1)), bias: [], flats: session.plan.levels.map(() => []), darks: new Map(), observations: [] }
+
+		try {
+			await mkdir(point.staging, { recursive: true })
+		} catch (error) {
+			return this.#fail(session, 'stagingFailed', failedOperationResult('commandFailed', `Unable to create the staging directory: ${Error.isError(error) ? error.message : String(error)}`))
+		}
+
+		this.#update(session, { point: index, points: this.#pointsWith(session, index, { state: 'running' }), frames: 0, levels: session.plan.levels.map((target) => ({ target, state: 'pending', attempts: 0 })), bias: undefined, fullScale: undefined })
+
+		for (const step of [
+			() => (index === 0 ? this.#darken(session, context, devices, true) : Promise.resolve(successfulOperationResult(undefined))),
+			() => this.#acquireBias(session, context, devices, point),
+			() => this.#lighten(session, context, devices),
+			() => this.#acquireFlats(session, context, devices, point),
+			() => this.#darken(session, context, devices, false),
+			() => this.#acquireDarks(session, context, devices, point),
+			() => this.#analyze(session, context, point, index),
+		]) {
+			const result = await step()
+			if (!result.ok) return result
+		}
+
+		await this.#release(session, point)
+		return successfulOperationResult(undefined)
+	}
+
+	// Returns the points of a session with one of them patched.
+	#pointsWith(session: Session, index: number, patch: Partial<SensorPointRun>): SensorPointRun[] {
+		return session.summary.points.map((point, i) => (i === index ? { ...point, ...patch } : point))
+	}
+
+	// Keeps the frames of a stored point in the dated folder of the session when asked, else deletes them; what fails is
+	// said with the end of the session, never fatal.
+	async #release(session: Session, point: PointFrames) {
+		const { keepFrames, cameraName, startedAt } = session.summary
+		const keptIn = join(session.directory, KEPT_DIRECTORY, keptFolderName(cameraName, startedAt))
+
+		try {
+			if (keepFrames) {
+				await mkdir(keptIn, { recursive: true })
+				await rename(point.staging, join(keptIn, pointFolderName(point.setting)))
+				if (session.summary.keptIn === undefined) this.#update(session, { keptIn })
+			} else await rm(point.staging, { recursive: true, force: true })
+		} catch (error) {
+			session.warnings.push(`The frames of gain ${point.setting.gain} and offset ${point.setting.offset} could not be ${keepFrames ? 'kept' : 'deleted'}: ${Error.isError(error) ? error.message : String(error)}`)
+		}
 	}
 
 	// Brings a cooled camera to the temperature asked and holds it there; nothing without one.
@@ -574,16 +656,16 @@ export class SensorCharacterizationSessions {
 		}
 	}
 
-	// Takes the bias frames at the shortest exposure and measures the level of the first ones, the bias the flat levels
-	// are counted above.
-	async #acquireBias(session: Session, context: OperationContext, devices: SessionDevices): Promise<OperationResult<void>> {
+	// Takes the bias frames of a point at the shortest exposure and measures the level of the first ones, the bias the flat
+	// levels are counted above.
+	async #acquireBias(session: Session, context: OperationContext, devices: SessionDevices, point: PointFrames): Promise<OperationResult<void>> {
 		this.#update(session, { state: 'bias' })
 		const levels: number[] = []
 
 		for (let index = 0; index < session.plan.bias.frames; index++) {
-			const taken = await this.#expose(session, context, devices, 'BIAS', session.plan.bias.exposure)
+			const taken = await this.#expose(session, context, devices, point, 'BIAS', session.plan.bias.exposure)
 			if (!taken.ok) return taken
-			session.bias.push({ path: taken.value, exposure: session.plan.bias.exposure })
+			point.bias.push({ path: taken.value, exposure: session.plan.bias.exposure })
 			this.#update(session, { frames: session.summary.frames + 1 })
 
 			if (index < MEASURED_BIAS_FRAMES) {
@@ -597,10 +679,10 @@ export class SensorCharacterizationSessions {
 		return successfulOperationResult(undefined)
 	}
 
-	// Takes the flat pairs of every level: the first frame of a level at the exposure the search predicts, kept when its
-	// level is accepted (or forced by the camera's exposure range), then the second at the same exposure. A level no
-	// exposure reaches is skipped; a session without two levels fails.
-	async #acquireFlats(session: Session, context: OperationContext, devices: SessionDevices): Promise<OperationResult<void>> {
+	// Takes the flat pairs of every level of a point: the first frame of a level at the exposure the search predicts, kept
+	// when its level is accepted (or forced by the camera's exposure range), then the second at the same exposure. A level
+	// no exposure reaches is skipped; a point without two levels fails the session.
+	async #acquireFlats(session: Session, context: OperationContext, devices: SessionDevices, point: PointFrames): Promise<OperationResult<void>> {
 		this.#update(session, { state: 'flats' })
 		const { camera } = devices
 		const bias = session.summary.bias ?? 0
@@ -614,7 +696,7 @@ export class SensorCharacterizationSessions {
 
 		for (let index = 0; index < session.plan.levels.length; index++) {
 			const target = session.plan.levels[index]
-			const search = (): FlatExposureSearch => ({ observations: session.observations, target, fullScale, bias, exposureRange, ...(last && { last }) })
+			const search = (): FlatExposureSearch => ({ observations: point.observations, target, fullScale, bias, exposureRange, ...(last && { last }) })
 			const aim = levelTarget(search())
 			let accepted: { readonly path: string; readonly exposure: number; readonly level: number } | undefined
 			// Usable frame of the level closest to its target, kept in case no frame lands in its range, such as a level the
@@ -627,7 +709,7 @@ export class SensorCharacterizationSessions {
 				const step = nextFlatExposure(search())
 				if (step.status === 'unreachable' || (step.bound && used.has(step.exposure))) break
 				attempts++
-				const taken = await this.#expose(session, context, devices, 'FLAT', step.exposure)
+				const taken = await this.#expose(session, context, devices, point, 'FLAT', step.exposure)
 				if (!taken.ok) return taken
 				const measured = await this.#measure(session, context, taken.value)
 				if (!measured.ok) return measured
@@ -643,7 +725,7 @@ export class SensorCharacterizationSessions {
 				}
 
 				last = undefined
-				session.observations.push({ exposure: step.exposure, level: level - bias })
+				point.observations.push({ exposure: step.exposure, level: level - bias })
 
 				if (step.bound !== undefined || acceptsLevel(level - bias, search())) {
 					accepted = { path: taken.value, exposure: step.exposure, level }
@@ -668,13 +750,13 @@ export class SensorCharacterizationSessions {
 
 			used.add(accepted.exposure)
 			previous = accepted.level - bias
-			session.flats[index].push({ path: accepted.path, exposure: accepted.exposure })
+			point.flats[index].push({ path: accepted.path, exposure: accepted.exposure })
 			this.#update(session, { frames: session.summary.frames + 1 })
 
 			for (let frame = 1; frame < session.plan.framesPerLevel; frame++) {
-				const taken = await this.#expose(session, context, devices, 'FLAT', accepted.exposure)
+				const taken = await this.#expose(session, context, devices, point, 'FLAT', accepted.exposure)
 				if (!taken.ok) return taken
-				session.flats[index].push({ path: taken.value, exposure: accepted.exposure })
+				point.flats[index].push({ path: taken.value, exposure: accepted.exposure })
 				this.#update(session, { frames: session.summary.frames + 1 })
 			}
 
@@ -687,18 +769,18 @@ export class SensorCharacterizationSessions {
 
 	// Takes the darks matched to the exposure of every flat level that was reached, then the long darks of the dark
 	// current when asked.
-	async #acquireDarks(session: Session, context: OperationContext, devices: SessionDevices): Promise<OperationResult<void>> {
+	async #acquireDarks(session: Session, context: OperationContext, devices: SessionDevices, point: PointFrames): Promise<OperationResult<void>> {
 		this.#update(session, { state: 'darks' })
 		const exposures = session.summary.levels.flatMap((level) => (level.state === 'done' && level.exposure !== undefined ? [level.exposure] : []))
 		const plan: { readonly exposure: number; readonly frames: number }[] = exposures.map((exposure) => ({ exposure, frames: session.plan.darksPerLevel }))
 		if (session.plan.darkCurrent) for (const exposure of session.plan.darkCurrent.exposures) plan.push({ exposure, frames: session.plan.darkCurrent.frames })
 
 		for (const { exposure, frames } of plan) {
-			const kept = session.darks.get(exposure) ?? []
-			session.darks.set(exposure, kept)
+			const kept = point.darks.get(exposure) ?? []
+			point.darks.set(exposure, kept)
 
 			for (let frame = 0; frame < frames; frame++) {
-				const taken = await this.#expose(session, context, devices, 'DARK', exposure)
+				const taken = await this.#expose(session, context, devices, point, 'DARK', exposure)
 				if (!taken.ok) return taken
 				kept.push({ path: taken.value, exposure })
 				this.#update(session, { frames: session.summary.frames + 1 })
@@ -708,29 +790,29 @@ export class SensorCharacterizationSessions {
 		return successfulOperationResult(undefined)
 	}
 
-	// Characterizes the frames on the worker and stores the result for the operating point.
-	async #analyze(session: Session, context: OperationContext): Promise<OperationResult<void>> {
+	// Characterizes the frames of a point on the worker and stores the result for the operating point.
+	async #analyze(session: Session, context: OperationContext, point: PointFrames, index: number): Promise<OperationResult<void>> {
 		this.#update(session, { state: 'analyzing', exposure: undefined })
 		const paths = (frames: readonly KeptFrame[]) => frames.map((frame) => frame.path)
 		const flats: SensorAnalysisFlatSet[] = []
 
-		for (const frames of session.flats) {
+		for (const frames of point.flats) {
 			if (frames.length < 2) continue
 			const { exposure } = frames[0]
-			flats.push({ exposure, paths: paths(frames), darks: paths(session.darks.get(exposure)?.slice(0, session.plan.darksPerLevel) ?? []) })
+			flats.push({ exposure, paths: paths(frames), darks: paths(point.darks.get(exposure)?.slice(0, session.plan.darksPerLevel) ?? []) })
 		}
 
 		const darks: SensorAnalysisSet[] = (session.plan.darkCurrent?.exposures ?? []).flatMap((exposure) => {
-			const frames = session.darks.get(exposure)?.slice(-(session.plan.darkCurrent?.frames ?? 0)) ?? []
+			const frames = point.darks.get(exposure)?.slice(-(session.plan.darkCurrent?.frames ?? 0)) ?? []
 			return frames.length >= 2 ? [{ exposure, paths: paths(frames) }] : []
 		})
 
-		const { gain, offset, readoutMode, binX, binY } = session.key
+		const { gain, offset, readoutMode, binX, binY } = point.key
 		let result: SensorCharacterization
 
 		try {
 			result = await this.analyzer.characterize(
-				{ operatingPoint: { ...(gain !== undefined && { gain }), ...(offset !== undefined && { offset }), ...(readoutMode !== undefined && { readoutMode }), binning: [binX, binY], camera: session.summary.cameraName }, bias: { exposure: session.plan.bias.exposure, paths: paths(session.bias) }, flats, darks },
+				{ operatingPoint: { ...(gain !== undefined && { gain }), ...(offset !== undefined && { offset }), ...(readoutMode !== undefined && { readoutMode }), binning: [binX, binY], camera: session.summary.cameraName }, bias: { exposure: session.plan.bias.exposure, paths: paths(point.bias) }, flats, darks },
 				context.signal,
 			)
 		} catch (error) {
@@ -744,9 +826,9 @@ export class SensorCharacterizationSessions {
 		}
 
 		try {
-			const record = this.store.save(session.key, result, result.operatingPoint.temperature)
-			this.#update(session, { characterizationId: record.characterizationId, ...(lowConfidence(result) && { lowConfidence: true }) })
-			this.listener({ type: 'sensorCharacterization:stored', cameraId: session.key.cameraId })
+			const record = this.store.save(point.key, result, result.operatingPoint.temperature)
+			this.#update(session, { points: this.#pointsWith(session, index, { state: 'stored', characterizationId: record.characterizationId, ...(lowConfidence(result) && { lowConfidence: true }) }) })
+			this.listener({ type: 'sensorCharacterization:stored', cameraId: point.key.cameraId })
 			return successfulOperationResult(undefined)
 		} catch (error) {
 			return this.#fail(session, 'storeFailed', failedOperationResult('commandFailed', `The result could not be stored: ${Error.isError(error) ? error.message : String(error)}`))
@@ -768,14 +850,16 @@ export class SensorCharacterizationSessions {
 		}
 	}
 
-	// Takes one frame of a type at an exposure into the staging directory, shows it in the camera tab, and returns its path.
-	async #expose(session: Session, context: OperationContext, { camera }: SessionDevices, frameType: 'BIAS' | 'FLAT' | 'DARK', exposure: number): Promise<OperationResult<string>> {
+	// Takes one frame of a type at an exposure into the staging directory of a point, at its gain and offset, shows it in
+	// the camera tab, and returns its path.
+	async #expose(session: Session, context: OperationContext, { camera }: SessionDevices, point: PointFrames, frameType: 'BIAS' | 'FLAT' | 'DARK', exposure: number): Promise<OperationResult<string>> {
 		const sequence = ++session.sequence
 		const name = `${String(sequence).padStart(3, '0')}_${frameType.toLowerCase()}.fit`
-		const path = join(session.staging, name)
+		const path = join(point.staging, name)
 		const request: CameraCaptureStart = {
 			...structuredClone(DEFAULT_CAMERA_CAPTURE_START),
 			...session.summary.capture,
+			...point.setting,
 			exposureTime: exposure,
 			exposureTimeUnit: 'second',
 			frameType,
@@ -786,7 +870,7 @@ export class SensorCharacterizationSessions {
 			autoSubFolderMode: 'off',
 			transferFormat: 'FITS',
 			compressed: false,
-			outputPath: session.staging,
+			outputPath: point.staging,
 			outputName: name,
 			...snoopedDevices(this, session.snoop),
 		}
@@ -814,10 +898,11 @@ export class SensorCharacterizationSessions {
 		}
 	}
 
-	// Ends a session: switches off the light it switched on and then puts the cover it moved back as it was, keeps or
-	// deletes its frames, and publishes its outcome.
+	// Ends a session: switches off the light it switched on and then puts the cover it moved back as it was, deletes the
+	// frames of the point in progress (those of the stored points were kept or deleted as each was stored), and publishes
+	// its outcome.
 	async #ended(session: Session, { panel, cover }: SessionDevices, result: OperationResult<void>) {
-		const warnings: string[] = []
+		const warnings = [...session.warnings]
 		this.#update(session, { state: 'restoring', exposure: undefined, pending: undefined })
 		let panelOff = !panel || !session.panelLit
 
@@ -838,25 +923,19 @@ export class SensorCharacterizationSessions {
 			}
 		}
 
-		let keptIn: string | undefined
-
 		try {
-			if (result.ok && session.summary.keepFrames) {
-				keptIn = join(session.directory, KEPT_DIRECTORY, keptFolderName(session.summary.cameraName, session.summary.startedAt))
-				await mkdir(join(session.directory, KEPT_DIRECTORY), { recursive: true })
-				await rename(session.staging, keptIn)
-			} else await rm(session.staging, { recursive: true, force: true })
+			await rm(session.staging, { recursive: true, force: true })
 		} catch (error) {
-			keptIn = undefined
-			warnings.push(`The frames could not be ${session.summary.keepFrames ? 'kept' : 'deleted'}: ${Error.isError(error) ? error.message : String(error)}`)
+			warnings.push(`The frames could not be deleted: ${Error.isError(error) ? error.message : String(error)}`)
 		}
 
 		const levels = session.summary.levels.map((level) => (level.state === 'searching' ? { ...level, state: 'pending' as const } : level))
+		const points = session.summary.points.map((point) => (point.state === 'running' ? { ...point, state: 'pending' as const } : point))
 		if (warnings.length > 0) this.#update(session, { cleanupWarnings: warnings })
 
-		if (result.ok) this.#update(session, { state: 'completed', levels, ...(keptIn && { keptIn }), endedAt: Date.now() })
-		else if (result.reason === 'aborted') this.#update(session, { state: 'cancelled', levels, endedAt: Date.now() })
-		else this.#update(session, { state: 'failed', levels, reason: result.reason, ...(result.error !== undefined && { error: result.error }), endedAt: Date.now() })
+		if (result.ok) this.#update(session, { state: 'completed', levels, points, endedAt: Date.now() })
+		else if (result.reason === 'aborted') this.#update(session, { state: 'cancelled', levels, points, endedAt: Date.now() })
+		else this.#update(session, { state: 'failed', levels, points, reason: result.reason, ...(result.error !== undefined && { error: result.error }), endedAt: Date.now() })
 
 		session.ended.resolve()
 	}

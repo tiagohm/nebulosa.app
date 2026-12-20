@@ -1,7 +1,8 @@
-import type { SensorCharacterizationRecord, SensorCharacterizationRequest, SensorCharacterizationSessionSummary, SensorCharacterizationState, SensorLightSource, SensorPlaneCharacterization, ServerEvent } from 'api'
+import type { SensorCharacterizationRecord, SensorCharacterizationRequest, SensorCharacterizationSessionSummary, SensorCharacterizationState, SensorGainSetting, SensorLightSource, SensorPlaneCharacterization, ServerEvent } from 'api'
 import { nanoid } from 'nanoid'
+import { medianOf } from 'nebulosa/src/math/numerical/statistics'
 import { proxy } from 'valtio'
-import { formatPercent, formatTemperature } from '../format'
+import { formatFixed, formatPercent, formatTemperature, MISSING } from '../format'
 import { type ApiFetch, browserFetch, deviceUrl, jsonInit, responseError } from '../http'
 import { SnapshotRefreshes } from '../refresh'
 import { cameraKey } from './capture'
@@ -212,10 +213,40 @@ export function sensorPlanFrames(darkCurrent: boolean) {
 	return bias + levels * (flatsPerLevel + darksPerLevel) + (darkCurrent ? darkCurrentExposures.length * darkCurrentFrames : 0)
 }
 
-// Returns how long a session takes in words, such as "about 10 to 30 min": longer with the darks of the dark current, and
+// Returns how long a session of `points` operating points (at least one) takes in words, such as "about 10 to 30 min":
+// each point takes 10 to 30 minutes, 30 to 50 with the darks of the dark current, said in hours once it passes an hour,
 // plus the time a cooled camera takes to reach its temperature, which depends on the camera and the night.
-export function sensorPlanDuration(darkCurrent: boolean, cooling: boolean) {
-	return `${darkCurrent ? 'about 30 to 50 min' : 'about 10 to 30 min'}${cooling ? ' plus cooling' : ''}`
+export function sensorPlanDuration(darkCurrent: boolean, cooling: boolean, points: number = 1) {
+	const [low, high] = darkCurrent ? [30 * points, 50 * points] : [10 * points, 30 * points]
+	const span = low >= 60 ? `about ${formatFixed(low / 60, 1)} to ${formatFixed(high / 60, 1)} h` : `about ${low} to ${high} min`
+	return `${span}${cooling ? ' plus cooling' : ''}`
+}
+
+// Most operating points one session measures: each takes 10 to 50 minutes, so more belong to another session.
+export const SENSOR_MAXIMUM_POINTS = 8
+
+// Returns a gain and offset in words, such as "Gain 100 · Offset 50".
+export function gainSettingText({ gain, offset }: SensorGainSetting) {
+	return `Gain ${gain} · Offset ${offset}`
+}
+
+// Returns the gain and offset of a point added after the others: the gain a tenth of the camera's gain range above the
+// last one, kept inside the range, at the offset of the last. The range is in the camera's units; without it the gain
+// rises by one.
+export function nextSensorPoint(points: readonly SensorGainSetting[], range?: { readonly min: number; readonly max: number }): SensorGainSetting {
+	const last = points.at(-1) ?? { gain: 0, offset: 0 }
+	const step = range ? Math.max(1, Math.round((range.max - range.min) / 10)) : 1
+	return { gain: range ? Math.min(range.max, last.gain + step) : last.gain + step, offset: last.offset }
+}
+
+// Whether two points share their gain and offset, which would measure one operating point twice.
+export function repeatedSensorPoint(points: readonly SensorGainSetting[]) {
+	return new Set(points.map(({ gain, offset }) => `${gain}:${offset}`)).size < points.length
+}
+
+// Returns items in words: "A", "A and B", "A, B, and C".
+function listText(items: readonly string[]) {
+	return items.length < 3 ? items.join(' and ') : `${items.slice(0, -1).join(', ')}, and ${items.at(-1)}`
 }
 
 // Returns the plan of a session in words: its bias frames, its flat levels and their span, and the long darks of the dark
@@ -228,8 +259,10 @@ export function sensorPlanText(darkCurrent: boolean) {
 
 // What Start of a session takes, said before it starts.
 export interface SensorPreflight {
-	// Operating point in words, as operatingPointText gives it.
-	readonly point: string
+	// Gain and offset of each operating point, in the order measured; at least one.
+	readonly points: readonly SensorGainSetting[]
+	// What the points share in words, the readout mode and the binning, such as "RAW16 · 1×1".
+	readonly shared: string
 	readonly light: SensorLightSource
 	// Brightness the flat panel lights the flats at, in its own units; absent when it is not known.
 	readonly brightness?: number
@@ -239,28 +272,93 @@ export interface SensorPreflight {
 	readonly temperature?: number
 	// Whether the long darks of the dark current are taken.
 	readonly darkCurrent: boolean
-	// Name of the equipment the result is kept for; absent while the camera resolves to none.
+	// Name of the equipment the results are kept for; absent while the camera resolves to none.
 	readonly equipment?: string
-	// When the result of the same operating point the new one replaces was measured, in words; absent when it has none.
-	readonly replaces?: string
+	// Points whose stored result a new one replaces, each with when that result was measured, in words.
+	readonly replaces: readonly { readonly point: SensorGainSetting; readonly measured: string }[]
 }
 
-// Returns what Start does in a sentence: the cooling, the operating point, the light and the darkness, the frames and the
-// time they take, and the equipment the result is kept for, replacing the one of the same point when there is one.
-export function sensorPreflight({ point, light, brightness, cover, temperature, darkCurrent, equipment, replaces }: SensorPreflight) {
+// Returns what Start does in a sentence: the cooling, the operating points in the order measured, the light and the
+// darkness, the frames and the time they take, and the equipment the results are kept for, replacing those of the same
+// points.
+export function sensorPreflight({ points, shared, light, brightness, cover, temperature, darkCurrent, equipment, replaces }: SensorPreflight) {
 	const lead = temperature === undefined ? 'Start measures' : `Start cools the sensor to ${formatTemperature(temperature)}, then measures`
 	const darkness = cover ? 'the cover for the bias and darks' : 'your cap for the bias and darks'
 	const lighting = light === 'panel' ? `with the flat panel${brightness === undefined ? '' : ` at ${brightness}`}${cover ? ' behind the closed cover' : ` and ${darkness}`}` : `with your light source and ${darkness}`
-	const kept = equipment === undefined ? '' : ` The result is kept for ${equipment}${replaces === undefined ? '' : `, replacing the one measured ${replaces}`}.`
-	return `${lead} ${point} ${lighting}: ${sensorPlanFrames(darkCurrent)} frames, ${sensorPlanDuration(darkCurrent, temperature !== undefined)}.${kept}`
+	const duration = sensorPlanDuration(darkCurrent, temperature !== undefined, points.length)
+	const frames = sensorPlanFrames(darkCurrent)
+
+	if (points.length === 1) {
+		const kept = equipment === undefined ? '' : ` The result is kept for ${equipment}${replaces.length === 0 ? '' : `, replacing the one measured ${replaces[0].measured}`}.`
+		return `${lead} ${gainSettingText(points[0])} · ${shared} ${lighting}: ${frames} frames, ${duration}.${kept}`
+	}
+
+	const kept = equipment === undefined ? '' : ` The results are kept for ${equipment}${replaces.length === 0 ? '' : `, replacing those of ${listText(replaces.map(({ point }) => gainSettingText(point)))}`}.`
+	return `${lead} ${points.length} operating points at ${shared} in turn, ${listText(points.map(gainSettingText))}, ${lighting}: ${frames} frames each, ${duration}.${kept}`
 }
 
 // Returns what an ended session left, said under its state: what a completed one kept, for the equipment named, and where
-// it is used, and that a stopped or failed one kept nothing; undefined while the session runs.
-export function sensorOutcome(state: SensorCharacterizationState, equipment: string) {
-	if (state === 'completed') return `Kept for ${equipment}. Camera Acquisition now uses it for the sky-limited exposure of the lights it measures at this operating point.`
-	if (state === 'cancelled' || state === 'failed') return 'Nothing was kept, and the frames were deleted.'
+// it is used, or how many of its `total` points a stopped or failed one kept (`stored`), the frames of the point in
+// progress deleted; undefined while the session runs.
+export function sensorOutcome(state: SensorCharacterizationState, equipment: string, stored: number, total: number) {
+	if (state === 'completed')
+		return total === 1
+			? `Kept for ${equipment}. Camera Acquisition now uses it for the sky-limited exposure of the lights it measures at this operating point.`
+			: `Kept for ${equipment} at ${total} operating points. Camera Acquisition now uses each for the sky-limited exposure of the lights it measures at its point.`
+	if (state === 'cancelled' || state === 'failed') return stored === 0 ? 'Nothing was kept, and the frames were deleted.' : `Kept for ${equipment} at ${stored} of ${total} operating points; the frames of the point in progress were deleted.`
 	return undefined
+}
+
+// What the table of results shows of a characterization: the figures of its mono plane, or the medians of those of its
+// CFA planes, each absent when no plane has it. Charges are electrons, the dynamic range stops.
+export interface SensorSummaryFigures {
+	// Conversion gain, e⁻/ADU.
+	readonly conversionGain?: number
+	// Read noise in electrons, e⁻ RMS.
+	readonly readNoise?: number
+	// Full well, e⁻.
+	readonly fullWell?: number
+	// Whether every plane observed its full well, false when one is the bound of the digital range.
+	readonly fullWellObserved: boolean
+	readonly dynamicRange?: number
+}
+
+// Returns the median of the defined values, or undefined without one.
+function medianOfDefined(values: readonly (number | undefined)[]) {
+	const defined = values.filter((value): value is number => value !== undefined && Number.isFinite(value)).toSorted((a, b) => a - b)
+	return defined.length > 0 ? medianOf(defined) : undefined
+}
+
+// Returns what the table of results shows of a characterization.
+export function sensorSummaryFigures(record: Pick<SensorCharacterizationRecord, 'result'>): SensorSummaryFigures {
+	const planes = sensorFigures(record)
+	const conversionGain = medianOfDefined(planes.map((plane) => plane.conversionGain))
+	const readNoise = medianOfDefined(planes.map((plane) => plane.readNoise))
+	const fullWell = medianOfDefined(planes.map((plane) => plane.fullWell))
+	const dynamicRange = medianOfDefined(planes.map((plane) => plane.dynamicRange))
+	return { ...(conversionGain !== undefined && { conversionGain }), ...(readNoise !== undefined && { readNoise }), ...(fullWell !== undefined && { fullWell }), fullWellObserved: planes.every((plane) => plane.fullWellObserved), ...(dynamicRange !== undefined && { dynamicRange }) }
+}
+
+// First column of a table of results: its header, and the operating point of each record in the order given.
+export interface SensorPointColumn {
+	readonly header: 'Gain' | 'Point'
+	readonly labels: readonly string[]
+}
+
+// Returns the first column of a table of results: the gain alone when the records differ by nothing else, else the parts
+// of their operating points that differ, in words.
+export function sensorPointColumn(records: readonly Pick<SensorCharacterizationRecord, 'gain' | 'offset' | 'readoutMode' | 'binX' | 'binY'>[]): SensorPointColumn {
+	const varies = (value: (record: (typeof records)[number]) => unknown) => new Set(records.map(value)).size > 1
+	const offset = varies((record) => record.offset)
+	const readout = varies((record) => record.readoutMode)
+	const binning = varies((record) => `${record.binX}×${record.binY}`)
+	if (!offset && !readout && !binning) return { header: 'Gain', labels: records.map((record) => (record.gain === undefined ? MISSING : String(record.gain))) }
+	return { header: 'Point', labels: records.map((record) => [record.gain !== undefined && `Gain ${record.gain}`, offset && record.offset !== undefined && `Offset ${record.offset}`, readout && record.readoutMode, binning && `${record.binX}×${record.binY}`].filter(Boolean).join(' · ')) }
+}
+
+// Orders records by their operating point: gain, offset, readout mode, then binning.
+export function byOperatingPoint(a: Pick<SensorCharacterizationRecord, 'gain' | 'offset' | 'readoutMode' | 'binX' | 'binY'>, b: Pick<SensorCharacterizationRecord, 'gain' | 'offset' | 'readoutMode' | 'binX' | 'binY'>) {
+	return (a.gain ?? 0) - (b.gain ?? 0) || (a.offset ?? 0) - (b.offset ?? 0) || (a.readoutMode ?? '').localeCompare(b.readoutMode ?? '') || a.binX - b.binX || a.binY - b.binY
 }
 
 // Returns the qualifiers of the figures of a result in sentences, said once under them so each value stays a number and

@@ -781,7 +781,9 @@ export class NotificationClassifier {
 
 	// Reports a Sensor Characterization waiting for the operator, leaving a device in an unintended state, and its outcome.
 	#sensorCharacterization(session: SensorCharacterizationSessionSummary): NotificationDraft[] {
-		const { sessionId, camera, cameraName, state, pending, reason, cleanupWarnings, lowConfidence } = session
+		const { sessionId, camera, cameraName, state, pending, reason, cleanupWarnings, points } = session
+		const stored = points.filter((point) => point.state === 'stored').length
+		const lowConfidence = points.some((point) => point.lowConfidence)
 		const source = this.#source('sensorCharacterization', camera.connectionId, camera.deviceId, session.operationId, sessionId)
 		const target = cameraTool(camera.connectionId, camera.deviceId, 'sensor-characterization')
 		const drafts: NotificationDraft[] = []
@@ -791,9 +793,26 @@ export class NotificationClassifier {
 		if (cleanupWarnings.length > 0)
 			drafts.push({ key: `sensor.cleanup:${sessionId}`, level: 'warning', code: 'sensorCharacterization.cleanupWarning', title: 'Sensor Characterization left a device changed', message: `Check the panel and the cover of ${cameraName}: the Sensor Characterization could not restore them.`, source, target })
 
-		if (state === 'completed') drafts.push({ key: `sensor:${sessionId}`, level: 'success', code: 'sensorCharacterization.completed', title: 'Sensor Characterization completed', message: `${cameraName} was characterized${lowConfidence ? ', with low confidence in part of the result' : ''}.`, source, target })
+		if (state === 'completed')
+			drafts.push({
+				key: `sensor:${sessionId}`,
+				level: 'success',
+				code: 'sensorCharacterization.completed',
+				title: 'Sensor Characterization completed',
+				message: `${cameraName} was characterized${points.length > 1 ? ` at ${points.length} operating points` : ''}${lowConfidence ? ', with low confidence in part of the result' : ''}.`,
+				source,
+				target,
+			})
 		else if (state === 'failed' && !this.#quiet(camera.connectionId, reason))
-			drafts.push({ key: `sensor:${sessionId}`, level: 'error', code: 'sensorCharacterization.failed', title: 'Sensor Characterization failed', message: `Sensor Characterization of ${cameraName} failed: ${failureText(reason, session.error)}.`, source, target })
+			drafts.push({
+				key: `sensor:${sessionId}`,
+				level: 'error',
+				code: 'sensorCharacterization.failed',
+				title: 'Sensor Characterization failed',
+				message: `Sensor Characterization of ${cameraName} failed: ${failureText(reason, session.error)}.${stored > 0 ? ` The results of ${stored} of ${points.length} operating points were kept.` : ''}`,
+				source,
+				target,
+			})
 
 		return drafts
 	}

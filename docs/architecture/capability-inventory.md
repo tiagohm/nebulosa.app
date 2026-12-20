@@ -78,7 +78,7 @@ Images and camera operations:
 - **Flat panel brightness search, trained flat values, and unattended Flat Wizard admission**: Implemented ([Flat Wizard](flat-wizard.md)).
 - **Flats matched to the night's lights, with the rotator restored**: Implemented, started by the operator or admitted under a caller's reservation ([Matched Flats](matched-flats.md)).
 - **Dark acquisition**: Implemented ([Dark Library Wizard](dark-library-wizard.md)).
-- **Sensor characterization**: Implemented ([Sensor Characterization](sensor-characterization.md)): conversion gain, read noise, full well, dark current, and linearity of an operating point.
+- **Sensor characterization**: Implemented ([Sensor Characterization](sensor-characterization.md)): conversion gain, read noise, full well, dark current, and linearity of one or more operating points per session, compared side by side.
 - **Live stacking**: Implemented ([Live Stacking](live-stacking.md)).
 - **Light frame metrics**: Implemented ([Frame Metrics](frame-metrics.md)).
 - **Target Centering**: Implemented, with an optional orientation through the setup's rotator and an optional solve filter of the setup's wheel ([Target Centering](target-centering.md)).

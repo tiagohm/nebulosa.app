@@ -1,6 +1,24 @@
 import { expect, test } from 'bun:test'
 import type { SensorCharacterizationRecord } from 'api'
-import { deleteSensorResult, handleSensorCharacterizationEvent, operatingPointText, type SensorResultsState, sensorDiagnosticLines, sensorFigureNotes, sensorFigures, sensorOutcome, sensorPlanFrames, sensorPlanText, sensorPreflight } from './sensorcharacterization'
+import {
+	byOperatingPoint,
+	deleteSensorResult,
+	handleSensorCharacterizationEvent,
+	nextSensorPoint,
+	operatingPointText,
+	repeatedSensorPoint,
+	type SensorResultsState,
+	sensorDiagnosticLines,
+	sensorFigureNotes,
+	sensorFigures,
+	sensorOutcome,
+	sensorPlanDuration,
+	sensorPlanFrames,
+	sensorPlanText,
+	sensorPointColumn,
+	sensorPreflight,
+	sensorSummaryFigures,
+} from './sensorcharacterization'
 
 function record(patch: Partial<SensorCharacterizationRecord> = {}): SensorCharacterizationRecord {
 	return {
@@ -70,21 +88,68 @@ test('the qualifiers of the figures are said once: a bound full well, the linear
 	expect(sensorFigureNotes([{ plane: 'mono', readNoiseKind: 'sensor', readNoiseDigital: 1, bias: 1, fullWellObserved: false }])).toBeUndefined()
 })
 
-test('the preflight says what Start measures, with what light and darkness, how long, and the result it replaces', () => {
-	expect(sensorPreflight({ point: 'Gain 0 · 1×1', light: 'panel', brightness: 255, cover: true, darkCurrent: false, equipment: 'ASI2600MM' })).toBe('Start measures Gain 0 · 1×1 with the flat panel at 255 behind the closed cover: 64 frames, about 10 to 30 min. The result is kept for ASI2600MM.')
-	expect(sensorPreflight({ point: 'Gain 0 · 1×1', light: 'manual', cover: true, temperature: -10, darkCurrent: true, equipment: 'ASI2600MM', replaces: '2026-12-19 21:59' })).toBe(
-		'Start cools the sensor to -10.0 °C, then measures Gain 0 · 1×1 with your light source and the cover for the bias and darks: 70 frames, about 30 to 50 min plus cooling. The result is kept for ASI2600MM, replacing the one measured 2026-12-19 21:59.',
+test('the preflight says what Start measures, with what light and darkness, how long, and the results it replaces', () => {
+	const zero = { gain: 0, offset: 0 }
+	expect(sensorPreflight({ points: [zero], shared: '1×1', light: 'panel', brightness: 255, cover: true, darkCurrent: false, equipment: 'ASI2600MM', replaces: [] })).toBe(
+		'Start measures Gain 0 · Offset 0 · 1×1 with the flat panel at 255 behind the closed cover: 64 frames, about 10 to 30 min. The result is kept for ASI2600MM.',
 	)
-	expect(sensorPreflight({ point: '1×1', light: 'panel', cover: false, darkCurrent: false })).toBe('Start measures 1×1 with the flat panel and your cap for the bias and darks: 64 frames, about 10 to 30 min.')
+	expect(sensorPreflight({ points: [zero], shared: 'RAW16 · 1×1', light: 'manual', cover: true, temperature: -10, darkCurrent: true, equipment: 'ASI2600MM', replaces: [{ point: zero, measured: '2026-12-19 21:59' }] })).toBe(
+		'Start cools the sensor to -10.0 °C, then measures Gain 0 · Offset 0 · RAW16 · 1×1 with your light source and the cover for the bias and darks: 70 frames, about 30 to 50 min plus cooling. The result is kept for ASI2600MM, replacing the one measured 2026-12-19 21:59.',
+	)
+	expect(sensorPreflight({ points: [zero], shared: '1×1', light: 'panel', cover: false, darkCurrent: false, replaces: [] })).toBe('Start measures Gain 0 · Offset 0 · 1×1 with the flat panel and your cap for the bias and darks: 64 frames, about 10 to 30 min.')
+	const points = [zero, { gain: 100, offset: 0 }, { gain: 200, offset: 10 }]
+	expect(sensorPreflight({ points, shared: '1×1', light: 'panel', brightness: 255, cover: true, darkCurrent: false, equipment: 'ASI2600MM', replaces: [{ point: zero, measured: 'yesterday' }] })).toBe(
+		'Start measures 3 operating points at 1×1 in turn, Gain 0 · Offset 0, Gain 100 · Offset 0, and Gain 200 · Offset 10, with the flat panel at 255 behind the closed cover: 64 frames each, about 30 to 90 min. The results are kept for ASI2600MM, replacing those of Gain 0 · Offset 0.',
+	)
 })
 
-test('the plan lists its frames, and an ended session says what it kept', () => {
+test('the plan lists its frames and lasts longer with each point, and an ended session says what it kept', () => {
 	expect(sensorPlanFrames(false)).toBe(64)
 	expect(sensorPlanFrames(true)).toBe(70)
 	expect(sensorPlanText(true)).toBe('16 bias frames, then 12 flat levels from 5% to 90% of the full scale, each with 2 flats and 2 darks at its exposure; finding the exposure of a level adds a few frames. The dark current adds 2 darks at each of 60, 180, and 300 s.')
-	expect(sensorOutcome('completed', 'ASI2600MM')).toStartWith('Kept for ASI2600MM.')
-	expect(sensorOutcome('cancelled', 'ASI2600MM')).toBe('Nothing was kept, and the frames were deleted.')
-	expect(sensorOutcome('flats', 'ASI2600MM')).toBeUndefined()
+	expect(sensorPlanDuration(false, false, 2)).toBe('about 20 to 60 min')
+	expect(sensorPlanDuration(true, true, 3)).toBe('about 1.5 to 2.5 h plus cooling')
+	expect(sensorOutcome('completed', 'ASI2600MM', 1, 1)).toStartWith('Kept for ASI2600MM.')
+	expect(sensorOutcome('completed', 'ASI2600MM', 3, 3)).toStartWith('Kept for ASI2600MM at 3 operating points.')
+	expect(sensorOutcome('cancelled', 'ASI2600MM', 0, 2)).toBe('Nothing was kept, and the frames were deleted.')
+	expect(sensorOutcome('failed', 'ASI2600MM', 1, 3)).toBe('Kept for ASI2600MM at 1 of 3 operating points; the frames of the point in progress were deleted.')
+	expect(sensorOutcome('flats', 'ASI2600MM', 0, 1)).toBeUndefined()
+})
+
+test('a point added takes a tenth of the gain range above the last, and a repeated point is told', () => {
+	expect(nextSensorPoint([{ gain: 0, offset: 50 }], { min: 0, max: 570 })).toEqual({ gain: 57, offset: 50 })
+	expect(nextSensorPoint([{ gain: 560, offset: 50 }], { min: 0, max: 570 })).toEqual({ gain: 570, offset: 50 })
+	expect(
+		repeatedSensorPoint([
+			{ gain: 0, offset: 0 },
+			{ gain: 100, offset: 0 },
+		]),
+	).toBe(false)
+	expect(
+		repeatedSensorPoint([
+			{ gain: 100, offset: 0 },
+			{ gain: 100, offset: 0 },
+		]),
+	).toBe(true)
+})
+
+test('the table of results names a point by its gain alone unless the points differ in more', () => {
+	expect(sensorPointColumn([record(), record({ gain: 200 })])).toEqual({ header: 'Gain', labels: ['100', '200'] })
+	expect(sensorPointColumn([record(), record({ gain: 200, binX: 2, binY: 2 })])).toEqual({ header: 'Point', labels: ['Gain 100 · 1×1', 'Gain 200 · 2×2'] })
+	expect([record({ gain: 200 }), record({ gain: 0 })].toSorted(byOperatingPoint).map((each) => each.gain)).toEqual([0, 200])
+	// A color sensor shows the median of its planes, and a bound full well of any plane marks the row.
+	const [mono] = record().result.planes
+	const color = record({
+		result: {
+			...record().result,
+			planes: [
+				{ ...mono, plane: 'red', readNoise: { ...mono.readNoise, sensorElectrons: 3 } },
+				{ ...mono, plane: 'green1', readNoise: { ...mono.readNoise, sensorElectrons: 2 } },
+				{ ...mono, plane: 'blue', readNoise: { ...mono.readNoise, sensorElectrons: 1 }, saturation: { signal: 65168, capacity: 49660, index: -1, method: 'digitalRange', confidence: 0.2 } },
+			],
+		},
+	})
+	expect(sensorSummaryFigures(color)).toMatchObject({ conversionGain: 0.8, readNoise: 2, fullWell: 40000, fullWellObserved: false })
 })
 
 test('a stored event reads the camera again only when a view asked for it, and a deletion drops the record', async () => {

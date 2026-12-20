@@ -109,7 +109,8 @@ async function setup({ stale = false, noGain = false }: SetupOptions = {}) {
 	const summary = () => events.findLast((event) => event.type === 'sensorCharacterization:updated')?.session
 	const request = (patch: Partial<SensorCharacterizationRequest> = {}): SensorCharacterizationRequest => ({
 		token: `token-${tokens++}`,
-		capture: { gain: 0, offset: 0, frameFormat: '', binX: 1, binY: 1, subframe: true, x: 0, y: 0, width: 64, height: 64 },
+		capture: { frameFormat: '', binX: 1, binY: 1, subframe: true, x: 0, y: 0, width: 64, height: 64 },
+		points: [{ gain: 0, offset: 0 }],
 		light: 'panel',
 		panel: { connectionId: id, deviceId: panelId },
 		cover: { connectionId: id, deviceId: coverId },
@@ -143,7 +144,7 @@ test('a session takes the bias, the flat pairs, and their darks, stores the resu
 	expect(request0.flats[0].exposure).toBeLessThan(request0.flats[11].exposure / 10)
 	for (let i = 1; i < request0.flats.length; i++) expect(request0.flats[i].exposure).toBeGreaterThan(request0.flats[i - 1].exposure * 1.2)
 	expect(store.list('cam')).toHaveLength(1)
-	expect(summary()!.characterizationId).toBe(store.list('cam')[0].characterizationId)
+	expect(summary()!.points).toEqual([{ gain: 0, offset: 0, state: 'stored', characterizationId: store.list('cam')[0].characterizationId }])
 	expect(events.some((event) => event.type === 'sensorCharacterization:stored')).toBe(true)
 	expect(existsSync(join(staging, summary()!.sessionId))).toBe(false)
 	await waitUntil(released)
@@ -165,19 +166,97 @@ test('a session stopped halfway stores nothing and deletes its frames', async ()
 	expect(cover.parked).toBe(false)
 }, 120_000)
 
-test('without a cover and with a manual light the operator caps, lights, and darkens, and the frames are kept', async () => {
+test('a session measures each operating point in turn and stores a result for each', async () => {
+	const { id, cameraId, service, store, analyzed, summary, request, staging, released } = await setup()
+	expect(
+		service.start(
+			id,
+			cameraId,
+			request({
+				points: [
+					{ gain: 0, offset: 0 },
+					{ gain: 100, offset: 10 },
+				],
+			}),
+		).status,
+	).toBe(202)
+	await waitUntil(() => summary()?.point === 1 && summary()?.state === 'bias', 120_000)
+	// The second point starts afresh while the first keeps its result.
+	expect(summary()!.points.map((point) => point.state)).toEqual(['stored', 'running'])
+	expect(summary()!.frames).toBeLessThan(summary()!.plannedFrames)
+	await waitUntil(() => summary()?.endedAt !== undefined, 240_000)
+
+	expect(summary()?.state).toBe('completed')
+	expect(analyzed.map((each) => [each.operatingPoint.gain, each.operatingPoint.offset])).toEqual([
+		[0, 0],
+		[100, 10],
+	])
+	const stored = store.list('cam')
+	expect(stored.map((record) => [record.gain, record.offset]).toSorted((a, b) => (a[0] ?? 0) - (b[0] ?? 0))).toEqual([
+		[0, 0],
+		[100, 10],
+	])
+	expect(new Set(summary()!.points.map((point) => point.characterizationId))).toEqual(new Set(stored.map((record) => record.characterizationId)))
+	expect(existsSync(join(staging, summary()!.sessionId))).toBe(false)
+	await waitUntil(released)
+}, 300_000)
+
+test('a session stopped at its second point keeps the result of the first and deletes the frames of the second', async () => {
+	const { id, cameraId, service, store, summary, request, staging, released } = await setup()
+	expect(
+		service.start(
+			id,
+			cameraId,
+			request({
+				points: [
+					{ gain: 0, offset: 0 },
+					{ gain: 100, offset: 0 },
+				],
+			}),
+		).status,
+	).toBe(202)
+	await waitUntil(() => summary()?.point === 1 && summary()?.state === 'flats', 120_000)
+	expect((await service.stop(summary()!.sessionId)).status).toBe(204)
+
+	expect(summary()?.state).toBe('cancelled')
+	expect(summary()!.points.map((point) => point.state)).toEqual(['stored', 'pending'])
+	expect(store.list('cam').map((record) => record.gain)).toEqual([0])
+	expect(existsSync(join(staging, summary()!.sessionId))).toBe(false)
+	await waitUntil(released)
+}, 180_000)
+
+test('without a cover and with a manual light the operator caps, then lights and darkens at each point, and the frames are kept', async () => {
 	const { id, cameraId, service, store, summary, request, directory, confirm } = await setup()
-	expect(service.start(id, cameraId, request({ light: 'manual', panel: undefined, cover: undefined, keepFrames: true })).status).toBe(202)
+	expect(
+		service.start(
+			id,
+			cameraId,
+			request({
+				light: 'manual',
+				panel: undefined,
+				cover: undefined,
+				keepFrames: true,
+				points: [
+					{ gain: 0, offset: 0 },
+					{ gain: 50, offset: 0 },
+				],
+			}),
+		).status,
+	).toBe(202)
 	await confirm('cap')
+	await confirm('light')
+	await confirm('dark')
+	// The darks of the first point leave the telescope capped for the bias of the second.
 	await confirm('light')
 	await confirm('dark')
 	await waitUntil(() => summary()?.endedAt !== undefined, 120_000)
 
 	expect(summary()?.state).toBe('completed')
-	expect(store.list('cam')).toHaveLength(1)
+	expect(store.list('cam')).toHaveLength(2)
 	expect(summary()!.keptIn).toStartWith(join(directory, KEPT_DIRECTORY))
-	expect(readdirSync(summary()!.keptIn!).length).toBe(summary()!.frames)
-}, 180_000)
+	expect(readdirSync(summary()!.keptIn!).toSorted()).toEqual(['gain-0_offset-0', 'gain-50_offset-0'])
+	expect(readdirSync(join(summary()!.keptIn!, 'gain-50_offset-0')).length).toBe(summary()!.frames)
+}, 300_000)
 
 test('with a manual light the cover opens for the flats and closes again for the darks, then is put back', async () => {
 	const { id, cameraId, service, store, summary, request, cover, released, confirm } = await setup()
